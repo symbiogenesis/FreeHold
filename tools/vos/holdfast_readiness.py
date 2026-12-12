@@ -15,6 +15,8 @@ from vos import (
     composition_packet,
     copy_envelope,
     copy_q25bb_client,
+    holdfast_copy,
+    holdfast_footprint,
     holdfast_handoff_census,
     holdfast_packet_entry,
     holdfast_pin,
@@ -148,7 +150,7 @@ _PACKET_GUARD_INPUT_REVISION: Final = "6e00873d5fe0a85ffd954e099cc71fa6cfb75660"
 _PACKET_DESTINATION_WRITE_REVISION: Final = "faab8f01a17d0b474c9eddab08dec7a315848cd9"
 _PACKET_RETURN_SYNTAX_REVISION: Final = "6d4c8a208438190dce280a128f95852cbd9e51b1"
 _PACKET_HELPER_SYNTAX_REVISION: Final = "8cb76e0c6328f3eed1d7ce79494fdd262656a201"
-_PACKET_BODY_SYNTAX_REVISION: Final = "d52b107d1c88472550222fc8b609388a6b385e6a"
+_PACKET_BODY_SYNTAX_REVISION: Final = holdfast_handoff_census.BODY_REVISION
 _PRE_KERNEL_ERASURE_COMPOSED: Final = frozenset({
     "94a5d8832267a9db640c1b575ca7a3315ab74b15", "3969cf3d1df68c61657c6f57594b3d001b968030",
     _COPY_LIVE_ID_REVISION,
@@ -163,6 +165,7 @@ _PACKET_COMPOSED_REVISIONS: Final = frozenset({
     _PACKET_RETURN_SYNTAX_REVISION,
     _PACKET_HELPER_SYNTAX_REVISION,
     _PACKET_BODY_SYNTAX_REVISION,
+    holdfast_handoff_census.REVIEWED_REVISION,
 })
 # These pilot revisions predate the guard parser evidence and the entry audit tool identities.
 _PRE_GUARD_AND_ENTRY_REVISIONS: Final = _PRE_RETURNED_VIEW_REVISIONS | _PRE_KERNEL_ERASURE_COMPOSED | {
@@ -220,6 +223,13 @@ _PACKET_HELPERS: Final = ("ComputePacketChecksum", "CopyPacketToDst")
 # same reviewed source. The new binding and both extended proof sources were
 # reproduced from the committed generator and frozen byte projection.
 _PRE_BODY_SYNTAX_REVISIONS: Final = _PRE_HELPER_SYNTAX_REVISIONS | {_PACKET_HELPER_SYNTAX_REVISION}
+_PRE_CONTRACT_REVISIONS: Final = _PRE_BODY_SYNTAX_REVISIONS | {_PACKET_BODY_SYNTAX_REVISION}
+_PACKET_CONTRACT_PROJECTION: Final = "a9107babde8f579274c3a4dffaaf665b065a193e55c9542533de63b632c00765"
+_PACKET_CONTRACT_UNITS: Final = {
+    "packet_authored_core.v": "20e4c650d1e8e6959b9eecfcc08ec042044d8fd2fc12716ce23d42c71b1f9a82",
+    "PacketAuthoredBinding.v": "6748d0bbf8807306b6b9f5bbd08362e171e5d3ac303000c24a2997474750927c",
+}
+_PACKET_CONTRACT_THEOREMS: Final = ("binding_parses_packet_contracts", "binding_guards_supply_helper_requirements")
 _PACKET_BODY_PROJECTION: Final = "42ce8f17ed01247e2cd688aff726f0822d5d032c1b0580ba12ee879e07f16a96"
 _PACKET_DECLARATION_PROJECTION: Final = "7abba3b40dc0f58653897d67d3104c03b1278e54463c46ad144f45efde20d8a2"
 _PACKET_BODY_UNITS: Final = {
@@ -935,6 +945,28 @@ def verify_packet_guard_source(core: Mapping[str, Any], source: bytes) -> None:
             start, end = _source_byte_span(header.get("span"), f"packet declaration {name}")
             if end > len(source) or header.get("header_hex") != source[start:end].hex():
                 raise ReadinessError(f"packet declaration {name} bytes differ from the committed source window")
+    if "contract_blocks" in core:
+        _verify_contract_blocks(core, source=source)
+
+
+def _verify_contract_blocks(core: Mapping[str, Any], *, source: bytes | None = None) -> None:
+    """Check the entire gap between each reviewed signature and its opening brace."""
+    blocks = _as_dict(core.get("contract_blocks"), "packet contract blocks")
+    headers = _as_dict(core.get("declaration_headers"), "packet declaration headers")
+    bodies = {**_as_dict(core.get("helper_bodies"), "packet helpers"),
+              "PrepareAndValidatePacket": core.get("validator_body")}
+    if blocks.keys() != bodies.keys() or blocks.keys() != set(_PACKET_INTERFACE[2:]):
+        raise ReadinessError("packet contract blocks must cover the validator and both helpers")
+    for name, value in blocks.items():
+        block = _as_dict(value, f"packet contract {name}")
+        header = _as_dict(headers.get(name), f"packet declaration {name}")
+        body = _as_dict(bodies[name], f"packet body {name}")
+        start, stop = _source_byte_span(block.get("span"), f"packet contract {name}")
+        if (start != _source_byte_span(header.get("span"), f"packet declaration {name}")[1]
+                or stop != _source_byte_span(body.get("span"), f"packet body {name}")[0]):
+            raise ReadinessError(f"packet contract {name} must fill the signature-to-body interval")
+        if source is not None and (stop > len(source) or block.get("contract_hex") != source[start:stop].hex()):
+            raise ReadinessError(f"packet contract {name} bytes differ from the committed source window")
 
 
 def _verify_packet_guard_inputs(core: Mapping[str, Any], package: Mapping[str, Any]) -> None:
@@ -1066,6 +1098,9 @@ def _verify_packet_body_and_declarations(core: Mapping[str, Any], package: Mappi
 
 def verify_packet_guard_proof(core: Mapping[str, Any], rocq: Mapping[str, Any], revision: str) -> None:
     """Bind parser equations to the frozen source and audited syntax coverage."""
+    contracts_required = revision not in _PRE_CONTRACT_REVISIONS
+    if not contracts_required and ("contract_blocks" in core or "contract_syntax_theorems" in rocq):
+        raise ReadinessError("historical packet guard proof cannot claim unaudited contract syntax")
     body_required = revision not in _PRE_BODY_SYNTAX_REVISIONS
     if not body_required and (
         "validator_body" in core or "declaration_headers" in core
@@ -1118,7 +1153,9 @@ def verify_packet_guard_proof(core: Mapping[str, Any], rocq: Mapping[str, Any], 
         raise ReadinessError("packet guard proof units differ from the reviewed byte parser and generated binding")
     if inputs_required:
         _verify_packet_guard_inputs(core, package)
-        if body_required:
+        if contracts_required:
+            expected_units = _PACKET_CONTRACT_UNITS
+        elif body_required:
             expected_units = _PACKET_BODY_UNITS
         elif helpers_required:
             expected_units = _PACKET_HELPER_UNITS
@@ -1151,6 +1188,13 @@ def verify_packet_guard_proof(core: Mapping[str, Any], rocq: Mapping[str, Any], 
         if rocq.get("declaration_syntax_theorems") != list(_PACKET_DECLARATION_THEOREMS):
             raise ReadinessError("packet declaration proof requires the audited parser equation")
         _verify_packet_body_and_declarations(core, package)
+    if contracts_required:
+        if rocq.get("contract_syntax_theorems") != list(_PACKET_CONTRACT_THEOREMS):
+            raise ReadinessError("packet contracts require the parser and helper requirement theorems")
+        _verify_contract_blocks(core)
+        projection = {"source_sha256": package.get("source_sha256"), "contract_blocks": core["contract_blocks"]}
+        if _sha256_bytes(_canonical_json(projection)) != _PACKET_CONTRACT_PROJECTION:
+            raise ReadinessError("packet contract bytes differ from the frozen validator")
 
 
 def _verify_handoff_entry_bridge(handoff: Mapping[str, Any]) -> dict[str, Any] | None:
@@ -1261,14 +1305,21 @@ def _verify_handoff_source_core(handoff: Mapping[str, Any], *, required: bool) -
     return coverage
 
 
-def _verify_packet_source_package(
-    coverage: Mapping[str, Any], handoff: Mapping[str, Any], receipt_path: Path, *, gzipped: bool = False,
-) -> dict[str, str]:
+def _packet_qualification(
+    handoff: Mapping[str, Any], receipt_path: Path, *, gzipped: bool = False,
+) -> dict[str, Any]:
     replay = _as_dict(handoff.get("packet_replay"), "handoff.packet_replay")
     receipt_sha = _require_sha256(replay.get("receipt_sha256"), "handoff.packet_replay.receipt_sha256")
     receipt = _load_json_object(receipt_path, gzipped=gzipped, sha256=receipt_sha)
     _require_revision(receipt.get("producer_revision"), "packet qualification producer_revision", handoff["git_revision"])
+    return receipt
+
+
+def _verify_packet_source_package(
+    coverage: Mapping[str, Any], handoff: Mapping[str, Any], receipt: Mapping[str, Any],
+) -> dict[str, str]:
     if _verify_packet_destination_frame(handoff) is not None:
+        replay = _as_dict(handoff.get("packet_replay"), "handoff.packet_replay")
         audit = _as_dict(replay.get("source_proof_audit"), "packet replay source proof audit")
         if receipt.get("packet_source_correspondence") != audit.get("packet_source_correspondence"):
             raise ReadinessError("packet destination frame classifier audit differs from the first-slice qualification")
@@ -1458,8 +1509,8 @@ def verify_portable_bundle(
         "primetime_ready": False,
     }
     coverage = verified["packet_source_core"]
+    qualification = _packet_qualification(handoff, receipt_path) if coverage is not None or entry_tools is not None else {}
     if entry_tools is not None:
-        qualification = _load_json_object(receipt_path, sha256=expected_receipt_sha)
         execution = _as_dict(qualification.get("execution_inputs"), "portable packet qualification execution inputs")
         files = _as_dict(execution.get("files"), "portable packet qualification execution files")
         if (execution.get("compcert_available") is not True
@@ -1468,7 +1519,7 @@ def verify_portable_bundle(
         result["packet_entry_tools"] = entry_tools
     if coverage is not None:
         core = coverage["core"]
-        source_core: dict[str, Any] = {"source_package": _verify_packet_source_package(coverage, handoff, receipt_path)}
+        source_core: dict[str, Any] = {"source_package": _verify_packet_source_package(coverage, handoff, qualification)}
         for projection in ("framing", "length", "checksum", "copy"):
             if (program := f"{projection}_program") in core:
                 sites = f"{projection}_sites"
@@ -1497,6 +1548,9 @@ def verify_portable_bundle(
             source_core["declaration_syntax_theorems"] = coverage["rocq"]["declaration_syntax_theorems"]
             source_core["declarations"] = len(core["declaration_headers"])
             source_core["destination_frame_theorems"] = verified["packet_destination_frame"]
+        if "contract_blocks" in core:
+            source_core["contract_blocks"] = len(core["contract_blocks"])
+            source_core["contract_syntax_theorems"] = coverage["rocq"]["contract_syntax_theorems"]
         if "runtime_projection_sha256" in core:
             source_core["runtime_projection_sha256"] = core["runtime_projection_sha256"]
             source_core["composed_proof_units"] = coverage["rocq"]["unit_sha256"]
@@ -1723,6 +1777,11 @@ def _verify_readiness_audits(
                 "declarations": len(sc_core["declaration_headers"]),
                 "destination_frame_theorems": verified_handoff["packet_destination_frame"],
             })
+        if "contract_blocks" in sc_core:
+            audits_out["Q25at_source_core"].update({
+                "contract_blocks": len(sc_core["contract_blocks"]),
+                "contract_syntax_theorems": sc_rocq["contract_syntax_theorems"],
+            })
         if "runtime_projection_sha256" in sc_core:
             if coverage is None:
                 raise ReadinessError("q25ba: missing packet source-core coverage for the composed execution")
@@ -1867,7 +1926,8 @@ def _load_copy_members(
     documents: dict[str, dict[str, Any]] = {}
     digests: dict[str, str] = {}
     for name in ("comparison.json", "report.json", "envelope.json", "controls.json", "native-parity.json",
-                 "holdfast-qualification.json", "adapter-footprint.json"):
+                 "holdfast-qualification.json", "adapter-footprint.json", "retained-native-caller.json",
+                 "package-cases.json", "original.lock", "reordered.lock", "stale-provider-lock.log"):
         entry = _as_dict(files.get(name), f"q25bb manifest member {name}")
         path = directory / name
         if (entry.get("path") != name or entry.get("encoding") != "identity"
@@ -1875,7 +1935,11 @@ def _load_copy_members(
                 or type(entry.get("bytes")) is not int or entry["bytes"] != path.stat().st_size):
             raise ReadinessError(f"q25bb manifest member {name} has an invalid path, encoding or size")
         sha = _require_sha256(entry.get("sha256"), f"q25bb manifest member {name}")
-        documents[name] = _load_json_object(path, sha256=sha)
+        if name == "stale-provider-lock.log":
+            if _sha256_file(path) != sha:
+                raise ReadinessError("q25bb stale provider refusal log digest differs")
+        else:
+            documents[name] = _load_json_object(path, sha256=sha)
         digests[name] = sha
     return documents, digests
 
@@ -2089,6 +2153,10 @@ def _verify_copy_target_replay(
     purecap = _as_dict(summary.get("purecap_footprint"), "q25bb footprint comparison summary")
     if purecap.get("receipt_sha256") != digests["adapter-footprint.json"]:
         raise ReadinessError("q25bb purecap footprint comparison does not bind the footprint receipt")
+    try:
+        holdfast_footprint.verify_observations(footprint)
+    except ValueError as error:
+        raise ReadinessError(str(error)) from error
     for label, observation in (("current", baseline), ("previous", previous)):
         if type(observation.get("htif_code")) is not int or observation["htif_code"] != 0:
             raise ReadinessError(f"q25bb {label} purecap footprint has no passing exit")
@@ -2109,6 +2177,45 @@ def _verify_copy_target_replay(
         "production_admission": False,
         "trial_acceptance": False,
     }
+
+
+def _deployment_dependencies(
+    handoff: Mapping[str, Any], verification: Mapping[str, Any],
+    packet: Mapping[str, Any], copy: Mapping[str, Any],
+) -> Mapping[str, str]:
+    """Reconstruct the handoff from both clients' outstanding evidence."""
+    inventory = _as_dict(packet.get("inventory"), "packet foundation inventory")
+    dependencies = _as_dict(inventory.get("blocking_dependencies"), "packet blocking dependencies")
+    pending = _as_dict(copy.get("pending_external_producers"), "copy pending producers")
+    expected = {
+        "M7.1", "Q2b", "Q25am", "Q25an", "Q25ao", "Q25ap", "Q25aq", "Q25as", "Q25at",
+        "Q35b / Q35o / Q35p", "Q35c / Q35m / Q35k / Q35l", "Q35d / M1.2g / Q35j", "Q35n / Q35q", "Q39", "Q43",
+    }
+    combined = {key: value for key, value in dependencies.items() if isinstance(value, str) and value.strip()}
+    installation = pending.get("M7.1")
+    if (dependencies.keys() != expected or combined.keys() != expected
+            or not isinstance(installation, str) or not installation.strip()):
+        raise ReadinessError("packet or copy deployment dependencies missing")
+    combined["M7.1"] += f" {installation}"
+    if (handoff.get("blocking_dependencies") != combined
+            or type(verification.get("blocking_dependencies_count")) is not int
+            or verification["blocking_dependencies_count"] != len(combined)):
+        raise ReadinessError("handoff deployment dependencies differ from packet and copy receipts")
+    claims = _as_dict(handoff.get("deployed_claims"), "handoff claims")
+    expected_claims = {client: dict.fromkeys(names, False) for client, names in _EXPECTED_DEPLOYED_CLAIMS.items()}
+    if (claims.keys() != expected_claims.keys()
+            or _canonical_json(_as_dict(verification.get("deployed_claims"), "verified claims"))
+            != _canonical_json(expected_claims)):
+        raise ReadinessError("verified deployment claims differ from the expected clients or obligations")
+    for client, fields in expected_claims.items():
+        claimed = _as_dict(claims[client], f"{client} deployment claims")
+        descriptions = _as_dict(claimed.get("descriptions"), f"{client} deployment descriptions")
+        if (claimed.keys() != fields.keys() | {"descriptions"} or descriptions.keys() != fields.keys()
+                or any(not isinstance(text, str) or not text.strip() for text in descriptions.values())
+                or any(claimed[name] is not False for name in fields)
+                or (client == "Q25ba" and descriptions != inventory.get("missing_deployed_evidence"))):
+            raise ReadinessError(f"{client} deployment claim inventory differs")
+    return combined
 
 
 def verify_active_pin(root: Path) -> dict[str, Any]:
@@ -2157,6 +2264,8 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
         raise ReadinessError("q25ba: the active pin requires a replay with the authored helper proof")
     if revision not in _PRE_BODY_SYNTAX_REVISIONS and q25ba_rev in _PRE_BODY_SYNTAX_REVISIONS:
         raise ReadinessError("q25ba: the active pin requires a replay with the complete validator body and declaration proof")
+    if revision not in _PRE_CONTRACT_REVISIONS and q25ba_rev in _PRE_CONTRACT_REVISIONS:
+        raise ReadinessError("q25ba: the active pin requires a replay with the packet contract proof")
     handoff_verify_path = q25ba_dir / "handoff-verify.json"
     handoff_verify = _load_json_object(handoff_verify_path) if handoff_verify_path.is_file() else {}
     handoff = _load_json_object(q25ba_dir / "verifiedos-handoff.json.gz", gzipped=True)
@@ -2315,8 +2424,18 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
         required=revision in {_COPY_LIVE_ID_REVISION, _PACKET_KERNEL_ERASURE_REVISION},
     )
     copy_source_law_bound = q25ba_rev not in _PRE_BODY_SYNTAX_REVISIONS
+    packet_qualification = _packet_qualification(handoff, q25ba_dir / "qualification.json.gz", gzipped=True)
+    dependencies = None
     if copy_source_law_bound:
         _verify_copy_source_law_join(handoff, handoff_verify, qual)
+        dependencies = _deployment_dependencies(handoff, handoff_verify, packet_qualification, qual)
+        try:
+            copy_target_replay["providers"] = holdfast_copy.verify_providers(
+                {**copy_documents, "packet-qualification": packet_qualification}, copy_digests,
+                _as_dict(handoff.get("source_closure"), "handoff source closure"),
+            )
+        except ValueError as error:
+            raise ReadinessError(f"q25bb retained providers: {error}") from error
 
     q35_report = _load_json_object(bundle_dirs["q35"] / "report.json")
     q35_hf = _as_dict(q35_report.get("holdfast"), "q35.report.holdfast")
@@ -2348,12 +2467,14 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
         "non_acceptance_flags_preserved_false",
         "q25bb_retained_target_envelope_and_native_parity",
         "q25bb_copy_caller_closure_and_adapter_binding",
+        "q25bb_caller_accesses_and_overread_control",
     ]
     if verified_handoff["producer_census_bound"]:
         ready_locally.extend(("q25ar_retained_producer_census_source_closure",
                               "q25as_retained_abstract_caller_restoration_and_shared_authority"))
     if copy_source_law_bound:
-        ready_locally.append("q25bb_retained_source_laws_handoff_and_qualification")
+        ready_locally.extend(("q25bb_retained_source_laws_handoff_and_qualification",
+                              "q25bb_retained_caller_provider_locks_and_link_destinations"))
     if readiness_audits is not None:
         if "Q25ap_entry_audit" in readiness_audits:
             ready_locally.append("q25ap_q25aq_entry_exclusion_and_scalar_profile")
@@ -2363,7 +2484,7 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
             ready_locally.append("q25at_authored_packet_source_core")
             if (coverage := verified_handoff["packet_source_core"]) is not None:
                 readiness_audits["Q25at_source_core"]["source_package"] = _verify_packet_source_package(
-                    coverage, handoff, q25ba_dir / "qualification.json.gz", gzipped=True,
+                    coverage, handoff, packet_qualification,
                 )
             if "runtime_projection_sha256" in readiness_audits["Q25at_source_core"]:
                 ready_locally.append("q25at_composed_source_execution_and_runtime_erasure")
@@ -2382,6 +2503,8 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
             if "declarations" in readiness_audits["Q25at_source_core"]:
                 ready_locally.extend(("q25at_complete_validator_body_and_declaration_bytes",
                                       "q25ba_abstract_destination_metadata_and_suffix_frame"))
+            if "contract_blocks" in readiness_audits["Q25at_source_core"]:
+                ready_locally.append("q25at_packet_contract_bytes_and_helper_requirements")
         if "Q25fe_smt_trial" in readiness_audits:
             ready_locally.append("q25fe_reflective_smt_checker")
 
@@ -2400,11 +2523,13 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
         "copy_service_target_replay": copy_target_replay,
         "ready_locally": ready_locally,
         "pending_verifiedos_hosted_ci": ["Q35o", "Q35q", "Q35n", "Q39", "Q43"],
-        "pending_verifiedos_producers": ["Q35p", "Q35b", "M7.1"],
-        "pending_holdfast_producers": ["Q25am", "Q25an", "Q25ao", "Q25ap", "Q25aq", "Q25ar"],
+        "pending_verifiedos_producers": ["Q35p", "Q35b", "Q2b", "Q35k", "Q35l", "Q35d", "M7.1"],
+        "pending_holdfast_producers": ["Q25am", "Q25an", "Q25ao", "Q25ap", "Q25aq", "Q25ar", "Q25as", "Q25at"],
         "deployed_claims": verified_handoff["deployed_claims"],
         "primetime_ready": False,
     }
+    if dependencies is not None:
+        scorecard["blocking_dependencies"] = dependencies
     if readiness_audits is not None:
         scorecard["readiness_audits"] = readiness_audits
     if copy_live_id is not None:

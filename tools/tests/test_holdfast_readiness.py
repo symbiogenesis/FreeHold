@@ -208,9 +208,19 @@ def _live_pin_readiness_passes() -> None:
         "pending hosted CI must match the open emitter, support, compiler, and reuse checks",
     )
     ensure(
-        scorecard["pending_verifiedos_producers"] == ["Q35p", "Q35b", "M7.1"],
-        "pending producer work must match the open binding, canonical term, and installation work",
+        scorecard["pending_verifiedos_producers"] == ["Q35p", "Q35b", "Q2b", "Q35k", "Q35l", "Q35d", "M7.1"],
+        "pending producers must include machine logic, the two contracts and installation",
     )
+    ensure({"Q25as", "Q25at"} <= set(scorecard["pending_holdfast_producers"]),
+           "abstract caller and syntax checks leave concrete correspondence open")
+    if "providers" in copy_replay:
+        providers = copy_replay["providers"]
+        ensure(set(providers["provider_lock_sha256"]) == {"original", "reordered"}
+               and providers["linked_calls_per_provider"] > 0
+               and providers["images_replayed"] is providers["production_admission"] is False,
+               "both provider locks must be bound without granting installation")
+        ensure({"M7.1", "Q25as", "Q25at"} <= scorecard["blocking_dependencies"].keys(),
+               "both clients' deployment dependencies must be reported")
     for suite, suite_claims in scorecard["deployed_claims"].items():
         for name, value in suite_claims.items():
             ensure(value is False, f"{suite}.{name} must remain False")
@@ -259,6 +269,11 @@ def _refuses_rehashed_copy_target_evidence() -> None:
         ("parity", "native/target exit mismatch"),
         ("caller", "target/qualification caller differs from handoff"),
         ("adapter", "purecap footprint baseline differs from the qualified adapter"),
+        ("extra_read", "baseline caller accesses differ at stale-submit"),
+        ("wrong_width", "baseline caller accesses differ at accepted-take"),
+        ("missed_overread", "read-source-extent caller accesses differ at accepted-submit"),
+        ("stale_summary", "previous-adapter totals or differences disagree"),
+        ("missing_control", "harness or variant inventory differs"),
         ("qualification", "revised adapter qualification or compilation binding differs"),
         ("reviewed_change", "reviewed adapter adapter_sha256 differs from current qualification"),
         ("placement_extent", "fixed development join extent or RX digest differs"),
@@ -307,9 +322,22 @@ def _refuses_rehashed_copy_target_evidence() -> None:
                     report["holdfast_client_c_sha256"] = "0" * 64
                 report["native_parity_sha256"] = rewrite("native-parity.json", parity)
                 rewrite("report.json", report)
-            elif mutation == "adapter":
+            elif mutation in {"adapter", "extra_read", "wrong_width", "missed_overread", "stale_summary", "missing_control"}:
                 footprint = read("adapter-footprint.json")
-                footprint["observations"]["baseline"]["adapter_sha256"] = "0" * 64
+                observations = footprint["observations"]
+                baseline = observations["baseline"]
+                if mutation == "adapter":
+                    baseline["adapter_sha256"] = "0" * 64
+                elif mutation == "extra_read":
+                    baseline["operations"][1]["caller_arena_accesses"].append(["R", 0, 1])
+                elif mutation == "wrong_width":
+                    baseline["operations"][-1]["caller_arena_accesses"][0][2] = True
+                elif mutation == "missed_overread":
+                    observations["read-source-extent"]["operations"][4]["caller_arena_accesses"].pop()
+                elif mutation == "stale_summary":
+                    observations["previous-adapter"]["caller_footprint_differences"] = []
+                else:
+                    del observations["read-source-extent"]
                 comparison = read("comparison.json")
                 comparison["holdfast_local_qualification"]["purecap_footprint"]["receipt_sha256"] = rewrite(
                     "adapter-footprint.json", footprint,
@@ -561,6 +589,7 @@ def _reused_q25ba_q25bb_bundles_follow_reused_from() -> None:
         historical_returns = holdfast_readiness._PRE_RETURN_SYNTAX_REVISIONS
         historical_helpers = holdfast_readiness._PRE_HELPER_SYNTAX_REVISIONS
         historical_bodies = holdfast_readiness._PRE_BODY_SYNTAX_REVISIONS
+        historical_contracts = holdfast_readiness._PRE_CONTRACT_REVISIONS
         # A synthetic later pin cannot carry a pre-return proof. Before
         # exercising generic reuse, also check that this exact stale replay
         # refuses. A synthetic same-coverage historical revision is needed
@@ -588,10 +617,18 @@ def _reused_q25ba_q25bb_bundles_follow_reused_from() -> None:
                     lambda: holdfast_readiness.verify_active_pin(root), "reused stale body proof",
                 )
                 historical_bodies = historical_bodies | {active_rev}
+        if orig_rev in historical_contracts and orig_rev not in historical_bodies:
+            _expect_readiness_error(
+                "active pin requires a replay with the packet contract proof",
+                lambda: holdfast_readiness.verify_active_pin(root), "reused stale packet contracts",
+            )
+        if orig_rev in historical_contracts:
+            historical_contracts = historical_contracts | {active_rev}
         with (
             patch.object(holdfast_readiness, "_PRE_RETURN_SYNTAX_REVISIONS", historical_returns),
             patch.object(holdfast_readiness, "_PRE_HELPER_SYNTAX_REVISIONS", historical_helpers),
             patch.object(holdfast_readiness, "_PRE_BODY_SYNTAX_REVISIONS", historical_bodies),
+            patch.object(holdfast_readiness, "_PRE_CONTRACT_REVISIONS", historical_contracts),
         ):
             scorecard = holdfast_readiness.verify_active_pin(root)
             ensure(scorecard["pin_ok"] is True, "reused pin_ok must be True")
@@ -628,7 +665,10 @@ def _packet_entry_target_identities() -> None:
         handoff.update(run_live_checks=True, local_producers={"Q25ap": {"live_check": live}})
         report = json.loads((bundle / "protected/report.json").read_bytes())
         report["producers"] = {"configuration": tools["profile"], "simulator": tools["simulator"], "ccomp": tools["ccomp"]}
-        qualification: dict[str, Any] = {"execution_inputs": {"compcert_available": True, "files": deepcopy(tools)}}
+        qualification: dict[str, Any] = {
+            "producer_revision": PRE_LENGTH_REVISION,
+            "execution_inputs": {"compcert_available": True, "files": deepcopy(tools)},
+        }
 
         def write_member(path: str, doc: dict[str, Any]) -> str:
             raw = json.dumps(doc).encode()
@@ -643,6 +683,9 @@ def _packet_entry_target_identities() -> None:
             return holdfast_readiness.verify_portable_bundle(bundle, expected_revision=PRE_LENGTH_REVISION)
 
         ensure(portable()["packet_entry_tools"] == tools, "portable packet replays bind the three live target tools")
+        qualification["producer_revision"] = "f" * 40
+        _expect_readiness_error("packet qualification producer_revision", portable, "substituted qualification revision")
+        qualification["producer_revision"] = PRE_LENGTH_REVISION
         for role in tools:
             live["target_tools"][role]["path"] += ".other"
             _expect_readiness_error("live target tools differ", portable, f"alternate live {role} path")
@@ -1879,6 +1922,61 @@ def _authored_body_and_declaration_controls() -> None:
         source[pos] ^= 1
 
 
+def _packet_contract_refusals() -> None:
+    directory = ROOT / holdfast_pin.EVIDENCE_REL / "holdfast-q25ba-3726f1b-20261212"
+    report = json.loads((directory / "packet-source-core.json").read_bytes())
+    core, rocq = report["core"], report["rocq"]
+    verify = holdfast_readiness.verify_packet_guard_proof
+    revision = "3726f1b98f2be40389de8f2dc80adc58c85796f0"
+    verify(core, rocq, revision)
+    _expect_readiness_error("unaudited contract syntax", lambda: verify(
+        core, rocq, holdfast_readiness._PACKET_BODY_SYNTAX_REVISION,
+    ), "historical contract overclaim")
+    for label, pattern, mutate in (
+        ("missing contract", "both helpers", lambda c, r: c["contract_blocks"].pop("ComputePacketChecksum")),
+        ("gap", "signature-to-body", lambda c, r: c["contract_blocks"]["CopyPacketToDst"]["span"].__setitem__(0, 1)),
+        ("replaced postconditions", "contract bytes", lambda c, r: c["contract_blocks"]["PrepareAndValidatePacket"].update(
+            contract_hex=c["contract_blocks"]["CopyPacketToDst"]["contract_hex"])),
+        ("omitted guard consequence", "helper requirement", lambda c, r: r["contract_syntax_theorems"].pop()),
+        ("old parser", "reviewed byte parser", lambda c, r: r["unit_sha256"].update(holdfast_readiness._PACKET_BODY_UNITS)),
+    ):
+        changed, audit = deepcopy(core), deepcopy(rocq)
+        mutate(changed, audit)
+        _expect_readiness_error(pattern, lambda c=changed, r=audit: verify(c, r, revision), label)
+    source = bytearray(core["validator_body"]["span"][1])
+    for block in core["contract_blocks"].values():
+        lo, hi = block["span"]
+        source[lo:hi] = bytes.fromhex(block["contract_hex"])
+    holdfast_readiness._verify_contract_blocks(core, source=bytes(source))
+    source[source.index(b"SpecPacketOutcome")] ^= 1
+    _expect_readiness_error("committed source window", lambda: holdfast_readiness._verify_contract_blocks(
+        core, source=bytes(source),
+    ), "changed specification reference with unchanged body")
+
+
+def _deployment_dependency_refusals() -> None:
+    evidence = ROOT / holdfast_pin.EVIDENCE_REL
+    directory = evidence / "holdfast-q25ba-3726f1b-20261212"
+    packet = json.loads(gzip.decompress((directory / "qualification.json.gz").read_bytes()))
+    handoff = json.loads(gzip.decompress((directory / "verifiedos-handoff.json.gz").read_bytes()))
+    verification = json.loads((directory / "handoff-verify.json").read_bytes())
+    copy = json.loads((evidence / "holdfast-q25bb-pin-3726f1b-20261212/holdfast-qualification.json").read_bytes())
+    verify = holdfast_readiness._deployment_dependencies
+    ensure(verify(handoff, verification, packet, copy) == handoff["blocking_dependencies"], "deployment producer join")
+    for label, pattern, mutate in (
+        ("missing concrete core", "deployment dependencies", lambda h, v: h["blocking_dependencies"].pop("Q25as")),
+        ("omitted copy installation", "deployment dependencies", lambda h, v: h["blocking_dependencies"].update(
+            {"M7.1": packet["inventory"]["blocking_dependencies"]["M7.1"]})),
+        ("false admission", "verified deployment claims", lambda h, v: v["deployed_claims"]["Q25bb"].update(
+            copy_service_exact_image_admission=True)),
+        ("renamed packet obligation", "claim inventory", lambda h, v: h["deployed_claims"]["Q25ba"]["descriptions"].update(
+            packet_functional_result="different evidence")),
+    ):
+        altered, receipt = deepcopy(handoff), deepcopy(verification)
+        mutate(altered, receipt)
+        _expect_readiness_error(pattern, lambda h=altered, v=receipt: verify(h, v, packet, copy), label)
+
+
 def _copy_live_id_refusals() -> None:
     evidence = ROOT / holdfast_pin.EVIDENCE_REL
     q25ba = evidence / "holdfast-q25ba-7281618-20261205"
@@ -1955,5 +2053,7 @@ def cases() -> list[Case]:
         Case("holdfast-readiness-authored-return-controls", _authored_return_controls),
         Case("holdfast-readiness-authored-helper-controls", _authored_helper_controls),
         Case("holdfast-readiness-authored-body-declaration-controls", _authored_body_and_declaration_controls),
+        Case("holdfast-readiness-packet-contract-refusals", _packet_contract_refusals),
+        Case("holdfast-readiness-deployment-dependency-refusals", _deployment_dependency_refusals),
         Case("holdfast-readiness-portable-bundle-positive-and-refusals", _portable_bundle_positive_and_tamper_refusals),
     ]

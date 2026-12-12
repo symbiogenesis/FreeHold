@@ -1,0 +1,22 @@
+{
+  "client_ir_sha256": {
+    "copy_service": "58455f57680c961096403c090848b1592b7e5f15f9912e305476ca651ef58716",
+    "first_slice": "af0eb1b429c0628282f8554e5d2ca7cc17bce2736e40522f2da0ccd0ac9af2c1"
+  },
+  "holdfast_handoff_sha256": "e23cd7d145f6458fd36d7e90c2707670caf07b1b6e9cf1af054e6d7d6c03c621",
+  "holdfast_revision": "3726f1b98f2be40389de8f2dc80adc58c85796f0",
+  "observations_sha256": "5053dc7b829b73fe1911ecb9bf3515e400284f01ec227717bcbdbf3999da0b4c",
+  "q25ba_manifest_sha256": "40651834325c7ee6ad11b2152b178c2f40379a032b572d2a58cead3f81a12b58",
+  "report_sha256": "06cabc6a3ae982b0e7a23c1550b9144581e384394661a412cb888251571f49d9",
+  "reviewed_verifiedos_inputs_sha256": {
+    "docs/hardware/isa-profile.md": "9b2ef2770a8092319e5fe3ec5a99efc9d1babc02d47ae2f85766f347f39945e1",
+    "docs/implementation/contracts/purecap-abi.md": "7852e758bf9f101e9b123a32825e0ff0577e95b7cf3f4a57ae18ec1e7399b9bc",
+    "model/config/verifiedos.json": "7ff6f9dec6fbe0c164d52eea4862cc2cd29fd5d73fe59f498ca6011a1b6f88c2"
+  },
+  "sources_sha256": {
+    "examples/copy_service.hf": "895303801ffe7d8cd6f156868dfb6b1c95ad6e5143a51561d041c21e9e23c9c2",
+    "examples/first_slice.hf": "60a0238a1f6cc6436d72e5533671166b317a226676751e599f554e16bd125fd3",
+    "tools/rocq/native_stage0_ir.v": "690972fe70cfb6eab4a30a5764d536da2a878fd664b6f3380ec62315967aedad",
+    "tools/toolchain/native_stage0_ir.py": "7cb020f042e3914173eada552953b53017a3599b5f45ca2e00d76bd068e541ce"
+  }
+}
