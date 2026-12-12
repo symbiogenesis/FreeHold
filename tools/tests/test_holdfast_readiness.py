@@ -259,6 +259,11 @@ def _refuses_rehashed_copy_target_evidence() -> None:
         ("parity", "native/target exit mismatch"),
         ("caller", "target/qualification caller differs from handoff"),
         ("adapter", "purecap footprint baseline differs from the qualified adapter"),
+        ("extra_read", "baseline caller accesses differ at stale-submit"),
+        ("wrong_width", "baseline caller accesses differ at accepted-take"),
+        ("missed_overread", "read-source-extent caller accesses differ at accepted-submit"),
+        ("stale_summary", "previous-adapter totals or differences disagree"),
+        ("missing_control", "harness or variant inventory differs"),
         ("qualification", "revised adapter qualification or compilation binding differs"),
         ("reviewed_change", "reviewed adapter adapter_sha256 differs from current qualification"),
         ("placement_extent", "fixed development join extent or RX digest differs"),
@@ -307,9 +312,22 @@ def _refuses_rehashed_copy_target_evidence() -> None:
                     report["holdfast_client_c_sha256"] = "0" * 64
                 report["native_parity_sha256"] = rewrite("native-parity.json", parity)
                 rewrite("report.json", report)
-            elif mutation == "adapter":
+            elif mutation in {"adapter", "extra_read", "wrong_width", "missed_overread", "stale_summary", "missing_control"}:
                 footprint = read("adapter-footprint.json")
-                footprint["observations"]["baseline"]["adapter_sha256"] = "0" * 64
+                observations = footprint["observations"]
+                baseline = observations["baseline"]
+                if mutation == "adapter":
+                    baseline["adapter_sha256"] = "0" * 64
+                elif mutation == "extra_read":
+                    baseline["operations"][1]["caller_arena_accesses"].append(["R", 0, 1])
+                elif mutation == "wrong_width":
+                    baseline["operations"][-1]["caller_arena_accesses"][0][2] = True
+                elif mutation == "missed_overread":
+                    observations["read-source-extent"]["operations"][4]["caller_arena_accesses"].pop()
+                elif mutation == "stale_summary":
+                    observations["previous-adapter"]["caller_footprint_differences"] = []
+                else:
+                    del observations["read-source-extent"]
                 comparison = read("comparison.json")
                 comparison["holdfast_local_qualification"]["purecap_footprint"]["receipt_sha256"] = rewrite(
                     "adapter-footprint.json", footprint,

@@ -28,6 +28,7 @@ from vos import (
     copy_package,
     copy_q25bb_client,
     copy_target,
+    holdfast_footprint,
     holdfast_packet_entry,
     holdfast_pin,
     holdfast_q25ba,
@@ -228,7 +229,6 @@ _Q25BB_HASHING_DIGESTS: Final = (
 )
 _Q25BB_PLACEMENT_BUNDLE: Final = "holdfast-q25bb-pin-74753bf-20261130"
 _Q25BB_PLACEMENT_MANIFEST_SHA: Final = "4e92dbfde6a3c1c9ccfb752a48d59839b3927b4d0d2ccdaefb488848b9e71152"
-_PRIOR_ADAPTER_PIN: Final = "f65ac6a68a285860348d764c4d5be7198b7bccea"
 
 _Q35_DEPENDENCIES: Final[tuple[str, ...]] = (
     "q25am",
@@ -323,53 +323,6 @@ _Q25BB_CLIENT_CLOSURE: Final[tuple[str, ...]] = (
     "tools/toolchain/cli/holdfast_copy_trial.py",
     "tools/toolchain/hashing.py",
 )
-_FOOTPRINT_HARNESS: Final = """\
-#include "adapter.h"
-
-int copy_footprint(vos_copy_ring *ring, uint8_t *arena)
-{
-    uint8_t *const source = arena;
-    uint8_t *const destination = arena + 8;
-    uint32_t signal = 17u;
-    uint32_t request = 19u;
-    size_t length = 23u;
-    for (size_t i = 0u; i < 4u; ++i) {
-        source[i] = (uint8_t)(i + 1u);
-        destination[i] = (uint8_t)(i + 5u);
-    }
-    if (vos_copy_init_generation(ring, 1u) != 1) return 1;
-    if (vos_copy_take(ring, destination, 4u, &length, &request) != 0) return 2;
-    if (vos_copy_submit(ring, 2u, 7u, 0u, source, 4u, 3u, &signal) != 0) return 3;
-    if (vos_copy_submit(ring, 1u, 7u, 0u, source, 2u, 3u, &signal) != 0) return 4;
-    if (vos_copy_submit(ring, 1u, 7u, 2u, source, 4u, 3u, &signal) != 0) return 5;
-    if (signal != 17u || length != 23u || request != 19u) return 6;
-    if (vos_copy_submit(ring, 1u, 7u, 0u, source, 4u, 3u, &signal) != 1) return 7;
-    if (vos_copy_submit(ring, 1u, 7u, 0u, source, 4u, 3u, &signal) != 0) return 8;
-    if (vos_copy_take(ring, destination, 2u, &length, &request) != 0) return 9;
-    if (length != 23u || request != 19u) return 10;
-    for (size_t i = 0u; i < 4u; ++i) {
-        if (destination[i] != (uint8_t)(i + 5u)) return 11;
-    }
-    if (vos_copy_take(ring, destination, 4u, &length, &request) != 1) return 12;
-    if (length != 3u || request != 7u) return 13;
-    for (size_t i = 0u; i < 3u; ++i) {
-        if (destination[i] != source[i]) return 14;
-    }
-    if (destination[3] != 8u) return 15;
-    return 0;
-}
-"""
-_FOOTPRINT_OPERATIONS: Final[tuple[tuple[str, str, list[list[object]]], ...]] = (
-    ("empty-take", "vos_copy_take", []),
-    ("stale-submit", "vos_copy_submit", []),
-    ("short-source-submit", "vos_copy_submit", []),
-    ("invalid-operation-submit", "vos_copy_submit", []),
-    ("accepted-submit", "vos_copy_submit", [["R", i, 1] for i in range(3)]),
-    ("duplicate-submit", "vos_copy_submit", []),
-    ("short-destination-take", "vos_copy_take", []),
-    ("accepted-take", "vos_copy_take", [["W", i, 1] for i in range(8, 11)]),
-)
-
 
 def _log(message: str) -> None:
     print(f"== holdfast-pin: {message}", file=sys.stderr, flush=True)
@@ -2477,7 +2430,7 @@ print(json.dumps({
 def _footprint_observe(elf: Path, log: Path, symbols: Mapping[str, Any]) -> dict[str, Any]:
     text = copy_envelope.read_elf(elf.read_bytes())
     start = int(symbols["q25bb_arena"][1])
-    entries = {int(symbols[name][1]): name for _, name, _ in _FOOTPRINT_OPERATIONS}
+    entries = {int(symbols[name][1]): name for _, name, _ in holdfast_footprint.OPERATIONS}
     records = trace.iter_commit(log.read_text(encoding="utf-8").splitlines())
     active: dict[str, Any] | None = None
     return_pc: int | None = None
@@ -2524,9 +2477,9 @@ def _footprint_observe(elf: Path, log: Path, symbols: Mapping[str, Any]) -> dict
         else:
             _require(kind != "T", f"unexpected trap in footprint replay: {record}")
     _require(active is None and terminal == [("W", 8, 0, 1)], f"unexpected terminal HTIF: {terminal}")
-    _require(len(observations) == len(_FOOTPRINT_OPERATIONS), "operation count mismatch")
+    _require(len(observations) == len(holdfast_footprint.OPERATIONS), "operation count mismatch")
     differences: list[str] = []
-    for observation, (label, entry, accesses) in zip(observations, _FOOTPRINT_OPERATIONS, strict=True):
+    for observation, (label, entry, accesses) in zip(observations, holdfast_footprint.OPERATIONS, strict=True):
         _require(observation["entry"] == entry, f"entry mismatch for {label}")
         observation["case"] = label
         if observation["caller_arena_accesses"] != accesses:
@@ -2571,7 +2524,7 @@ print(json.dumps({
     "prior_adapter": prior,
 }))
 """,
-        [str(source), _PRIOR_ADAPTER_PIN, str(out_dir)],
+        [str(source), holdfast_footprint.PRIOR_ADAPTER_PIN, str(out_dir)],
         env=env,
     )
     wrapper = copy_q25bb_client.entry_wrapper(16).replace(
@@ -2579,14 +2532,14 @@ print(json.dumps({
         "",
     ).replace("call holdfast_copy_trial", "call copy_footprint")
     c_path = out_dir / "footprint.c"
-    c_path.write_text(_FOOTPRINT_HARNESS, encoding="utf-8")
+    c_path.write_text(holdfast_footprint.HARNESS, encoding="utf-8")
     profile = root / "model/config/verifiedos.json"
     conf = compiler.with_name("compcert.ini")
     adapter = str(probe["adapter"])
     prior = str(probe["prior_adapter"])
     definitions = (
         ("baseline", adapter, []),
-        ("previous-adapter", prior, [name for name, _, _ in _FOOTPRINT_OPERATIONS]),
+        ("previous-adapter", prior, [name for name, _, _ in holdfast_footprint.OPERATIONS]),
         ("read-source-extent", adapter.replace("i < length; ++i", "i < extent; ++i", 1), ["accepted-submit"]),
     )
 
@@ -2595,7 +2548,7 @@ print(json.dumps({
         _require(name == "baseline" or body != adapter, f"control {name} did not alter adapter")
         variant_dir = out_dir / name
         variant_dir.mkdir(parents=True, exist_ok=True)
-        (variant_dir / "footprint.c").write_text(_FOOTPRINT_HARNESS, encoding="utf-8")
+        (variant_dir / "footprint.c").write_text(holdfast_footprint.HARNESS, encoding="utf-8")
         header = variant_dir / "adapter.h"
         header.write_text(body, encoding="utf-8")
         assembly, elf = variant_dir / f"{name}.s", variant_dir / f"{name}.elf"
@@ -2634,7 +2587,7 @@ print(json.dumps({
     report = {
         "schema": "verifiedos-holdfast-copy-adapter-footprint/1",
         "holdfast_revision": revision,
-        "previous_holdfast_revision": _PRIOR_ADAPTER_PIN,
+        "previous_holdfast_revision": holdfast_footprint.PRIOR_ADAPTER_PIN,
         "previous_adapter_producer_sha256": probe["prior_producer_sha256"],
         "holdfast_example_sha256": probe["example_sha256"],
         "holdfast_adapter_producer_sha256": probe["producer_sha256"],
@@ -2647,6 +2600,7 @@ print(json.dumps({
         "observations": observations,
         **copy_q25bb_client.NON_ACCEPTANCE_FLAGS,
     }
+    holdfast_footprint.verify_observations(report)
     _write_json(out_dir / "report.json", report)
     return report
 

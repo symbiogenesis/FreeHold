@@ -15,6 +15,7 @@ from vos import (
     composition_packet,
     copy_envelope,
     copy_q25bb_client,
+    holdfast_footprint,
     holdfast_handoff_census,
     holdfast_packet_entry,
     holdfast_pin,
@@ -2139,6 +2140,10 @@ def _verify_copy_target_replay(
     purecap = _as_dict(summary.get("purecap_footprint"), "q25bb footprint comparison summary")
     if purecap.get("receipt_sha256") != digests["adapter-footprint.json"]:
         raise ReadinessError("q25bb purecap footprint comparison does not bind the footprint receipt")
+    try:
+        holdfast_footprint.verify_observations(footprint)
+    except ValueError as error:
+        raise ReadinessError(str(error)) from error
     for label, observation in (("current", baseline), ("previous", previous)):
         if type(observation.get("htif_code")) is not int or observation["htif_code"] != 0:
             raise ReadinessError(f"q25bb {label} purecap footprint has no passing exit")
@@ -2400,6 +2405,7 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
         "non_acceptance_flags_preserved_false",
         "q25bb_retained_target_envelope_and_native_parity",
         "q25bb_copy_caller_closure_and_adapter_binding",
+        "q25bb_caller_accesses_and_overread_control",
     ]
     if verified_handoff["producer_census_bound"]:
         ready_locally.extend(("q25ar_retained_producer_census_source_closure",
