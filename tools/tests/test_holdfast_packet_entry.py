@@ -253,16 +253,14 @@ def _caller_trace_controls() -> None:
     cases = json.loads((bundle / "protected-entry-report.json").read_bytes())["cases"]
     for name, case in cases.items():
         lines = gzip.decompress((bundle / f"{name}.sail.log.gz").read_bytes()).decode().splitlines()
-        coordinates = (case["guard_pc"], case["resume_pc"], case["result_address"])
-        observation = holdfast_packet_caller.observe(lines, name, *coordinates, layout)
+        observation = holdfast_packet_caller.observe(lines, name, case["symbols"], case["result_address"], layout)
         ensure(observation["packet_span"] == ({"arena_offset": 68, "bytes": 8} if name == "overlap"
                                               else {"arena_offset": 128, "bytes": 3}), name)
 
     def refuses(lines: list[str], expected: str) -> None:
         case = cases["short"]
         try:
-            holdfast_packet_caller.observe(lines, "short", case["guard_pc"], case["resume_pc"],
-                                          case["result_address"], layout)
+            holdfast_packet_caller.observe(lines, "short", case["symbols"], case["result_address"], layout)
         except ValueError as exc:
             ensure(expected in str(exc), f"unexpected caller refusal: {exc}")
         else:
@@ -270,8 +268,7 @@ def _caller_trace_controls() -> None:
 
     lines = gzip.decompress((bundle / "short.sail.log.gz").read_bytes()).decode().splitlines()
     case = cases["short"]
-    observation = holdfast_packet_caller.observe(lines, "short", case["guard_pc"], case["resume_pc"],
-                                                case["result_address"], layout)
+    observation = holdfast_packet_caller.observe(lines, "short", case["symbols"], case["result_address"], layout)
     bases = observation["object_bases"]
     write_permission = bases["packet_descriptor"] + layout["descriptor_fields"]["write_permission"]["offset"]
     store = f"W {write_permission:016X} 4 0 00000001"
@@ -281,6 +278,27 @@ def _caller_trace_controls() -> None:
     refuses([line.replace(f" {seal:08X}", f" {_NOP:08X}") for line in lines], "seal and call")
     mask = dialect.encode("candperm", [13, 13, 5], 0)
     refuses([line.replace(f" {mask:08X}", f" {_NOP:08X}") for line in lines], "derivation differs")
+    guard = case["guard_pc"]
+
+    def changed_effect(pc: int, bit: int) -> list[str]:
+        changed = lines.copy()
+        index = next(i for i, line in enumerate(lines) if f" {pc:016X} " in line and line.startswith("I "))
+        target, bits = lines[index + 1].rsplit(" ", 1)
+        ensure(target.startswith("X "), f"missing control register write at {pc:#x}")
+        changed[index + 1] = f"{target} {int(bits, 16) ^ (1 << bit):016X}"
+        return changed
+
+    # Keep the low 36 cursor bits intact while changing bounds, rights or the sentry type.
+    for bit in (36, 42, 50, 55, 59):
+        refuses(changed_effect(case["resume_pc"] - 20, bit), "derivation differs")
+    for offset in (4, 8, 12):
+        refuses(changed_effect(case["resume_pc"] - offset, 55), "seal and call")
+    for offset in (0, 8, 16, 20, 36, 48):
+        refuses(changed_effect(guard + offset, 0), "guard word or effect")
+    guard_tag = dialect.encode("cgettag", [5, 10], guard)
+    refuses([line.replace(f" {guard_tag:08X}", f" {_NOP:08X}") for line in lines], "guard word or effect")
+    raw = case["body_pc"]
+    refuses([f"I 0 {raw:016X} {_NOP:08X}", *lines], "did not reach the checked entry")
 
 
 def cases() -> list[Case]:

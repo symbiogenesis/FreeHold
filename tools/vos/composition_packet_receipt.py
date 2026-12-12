@@ -309,7 +309,7 @@ def _retained_trace_observations(q25ba_dir: Path, q25ba_manifest: Mapping[str, A
         raw = holdfast_pin_replay._bundle_member_bytes(q25ba_dir, q25ba_manifest, f"{name}.sail.log.gz")
         guards[name] = holdfast_packet_entry.observe_retained_case(name, case, raw)
         callers[name] = holdfast_packet_caller.observe(
-            raw.decode("utf-8").splitlines(), name, case["guard_pc"], case["resume_pc"], case["result_address"], idl)
+            raw.decode("utf-8").splitlines(), name, case["symbols"], case["result_address"], idl)
     _equal(recorded_replay, {
         "scope": holdfast_packet_entry._SCOPE, "producer_revision": report["producer_revision"],
         "report_sha256": package_artifacts.digest(active_report), "cases": guards,
