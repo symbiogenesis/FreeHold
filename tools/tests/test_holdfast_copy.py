@@ -1,0 +1,159 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Rehash Q25bb receipts after substitutions so the independent joins decide."""
+
+import gzip
+import hashlib
+import json
+from collections.abc import Callable
+from copy import deepcopy
+from typing import Any
+
+from tests.harness import Case, ensure
+from vos import holdfast_copy, holdfast_pin
+from vos.corpus import find_root
+from vos.jsonutil import unique_object
+
+INDEPENDENT_CASES = True
+type Documents = dict[str, dict[str, Any]]
+type Fixture = tuple[Documents, dict[str, str], dict[str, Any]]
+
+
+def _fixture() -> Fixture:
+    evidence = find_root() / holdfast_pin.EVIDENCE_REL
+    packet = evidence / "holdfast-q25ba-d52b107-20261206"
+    directory = evidence / "holdfast-q25bb-pin-d52b107-20261206"
+    members = ("holdfast-qualification.json", "retained-native-caller.json", "comparison.json",
+               "package-cases.json", "original.lock", "reordered.lock")
+    documents = {name: json.loads((directory / name).read_bytes(), object_pairs_hook=unique_object)
+                 for name in members}
+    digests = {name: hashlib.sha256((directory / name).read_bytes()).hexdigest()
+               for name in (*members, "stale-provider-lock.log")}
+
+    def read(name: str) -> dict[str, Any]:
+        return json.loads(gzip.decompress((packet / name).read_bytes()), object_pairs_hook=unique_object)
+
+    documents["packet-qualification"] = read("qualification.json.gz")
+    return documents, digests, read("verifiedos-handoff.json.gz")["source_closure"]
+
+
+def _rehash(documents: Documents, digests: dict[str, str]) -> None:
+    comparison = documents["comparison.json"]
+    summary = comparison["holdfast_retained_native_caller"]
+    caller = documents["retained-native-caller.json"]
+
+    def update(name: str) -> str:
+        data = (json.dumps(documents[name], sort_keys=True, indent=2) + "\n").encode()
+        digests[name] = hashlib.sha256(data).hexdigest()
+        return digests[name]
+
+    for variant in ("original", "reordered"):
+        name = variant + ".lock"
+        lock = documents[name]
+        entry = lock["packages"]["copy-service"]
+        subject = ["copy-service", {k: v for k, v in entry.items() if k != "instance"}, {}]
+        entry["instance"] = hashlib.sha256(json.dumps(subject, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+        data = json.dumps(lock, sort_keys=True, separators=(",", ":")).encode() + b"\n"
+        digests[name] = hashlib.sha256(data).hexdigest()
+        caller["providers"][variant]["lock_sha256"] = digests[name]
+        summary["provider_lock_sha256"][variant] = digests[name]
+    for field in ("caller_object_sha256", "abi_sha256"):
+        summary[field] = caller[field]
+    summary["receipt_sha256"] = update("retained-native-caller.json")
+    summary["independent_stale_provider_lock_log_sha256"] = digests["stale-provider-lock.log"]
+    comparison["holdfast_local_qualification"]["receipt_sha256"] = update("holdfast-qualification.json")
+    comparison["holdfast_package_cases"]["receipt_sha256"] = update("package-cases.json")
+    update("comparison.json")
+
+
+def _refuse(fixture: Fixture, expected: str) -> None:
+    documents, digests, _ = fixture
+    _rehash(documents, digests)
+    try:
+        holdfast_copy.verify_providers(*fixture)
+    except ValueError as error:
+        ensure(expected in str(error), f"expected {expected}, got {error}")
+    else:
+        raise AssertionError(f"accepted substituted {expected}")
+
+
+def _links() -> None:
+    baseline = _fixture()
+    result = holdfast_copy.verify_providers(*baseline)
+    ensure(result["checked_claims"] == 111 and result["linked_calls_per_provider"] == 24,
+           "host-native observations and package claims")
+    ensure(result["production_admission"] is result["images_replayed"] is result["proof_replayed"] is False,
+           "offline provider joins must retain the development boundary")
+    changes: tuple[tuple[str, Callable[[dict[str, Any]], object]], ...] = (
+        ("linked call destinations", lambda p: p["linked_call_destinations"]["vos_copy_submit"].pop()),
+        ("linked call destinations", lambda p: p["linked_call_destinations"].update(vos_copy_payload_limit=[12316])),
+        ("provenance", lambda p: p.update(image_sha256="a" * 64)),
+        ("provenance", lambda p: p.update(caller_object_sha256="b" * 64)),
+        ("provenance", lambda p: p.update(kernel_assumptions=["unreviewed"])),
+        ("provenance", lambda p: p.update(exit_code=False)),
+    )
+    for message, change in changes:
+        altered = deepcopy(baseline)
+        for row in altered[0]["retained-native-caller.json"]["providers"].values():
+            change(row)
+        _refuse(altered, message)
+    for mutation in ("abi", "refusal", "scope"):
+        altered = deepcopy(baseline)
+        caller = altered[0]["retained-native-caller.json"]
+        if mutation == "abi":
+            caller["abi_sha256"] = caller["caller_input_sha256"]["vos_copy_service.h"] = "f" * 64
+        elif mutation == "refusal":
+            del caller["refusals"]["wrong_abi"]
+        else:
+            caller["production_admission"] = True
+        _refuse(altered, "host-native caller")
+
+
+def _locks() -> None:
+    baseline = _fixture()
+    for mutation in ("source", "producer", "parser", "root", "target"):
+        altered = deepcopy(baseline)
+        lock = altered[0]["reordered.lock"]
+        if mutation == "source":
+            lock["packages"]["copy-service"]["files"]["CopyService.hf"] = "0" * 64
+        elif mutation == "producer":
+            lock["producer"]["frontend_sha256"] = "1" * 64
+        elif mutation == "parser":
+            lock["producer"]["parser_toolchain"]["binary_sha256"]["menhir"] = "2" * 64
+        elif mutation == "root":
+            lock["root"][1] = "original"
+        else:
+            lock["packages"]["copy-service"]["files"]["target.cfg"] = "3" * 64
+        _refuse(altered, "reordered provider lock")
+    altered = deepcopy(baseline)
+    altered[1]["stale-provider-lock.log"] = hashlib.sha256(b"unrelated parse failure\n").hexdigest()
+    _refuse(altered, "stale provider lock diagnostic")
+    altered = deepcopy(baseline)
+    altered[2]["tools/toolchain/elaborate.py"] = "4" * 64
+    _refuse(altered, "original provider lock")
+
+
+def _packages() -> None:
+    baseline = _fixture()
+    for mutation in ("harness", "observations", "claims", "diagnostic", "lowering"):
+        altered = deepcopy(baseline)
+        native, proof, refusal = altered[0]["package-cases.json"]["cases"]
+        if mutation == "harness":
+            native["harness_sha256"] = "c" * 64
+        elif mutation == "observations":
+            native["observations"]["optimizations"]["-O2"]["returncode"] = False
+        elif mutation == "claims":
+            proof["checked_claims"] -= 1
+            altered[0]["comparison.json"]["holdfast_package_cases"]["checked_claims"] = proof["checked_claims"]
+        elif mutation == "diagnostic":
+            refusal["diagnostic"]["message"] = "unrelated refusal"
+        else:
+            native["lowering_receipt"]["resolved_calls"].pop()
+        _refuse(altered, "package observations")
+
+
+def cases() -> list[Case]:
+    return [
+        Case("holdfast-copy-native-links-and-controls", _links),
+        Case("holdfast-copy-provider-locks", _locks),
+        Case("holdfast-copy-package-receipts", _packages),
+    ]
