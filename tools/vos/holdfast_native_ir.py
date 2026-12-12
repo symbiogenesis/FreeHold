@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Offline reader for the pinned HoldFast Stage 0 IR development evidence.
+"""Reader for the pinned HoldFast Stage 0 IR development evidence.
 
 The producer still owns source interpretation and the kernel replay. This
-reader independently checks the retained structural inventories and identities;
-it neither interprets the executable IR nor qualifies the resident compiler.
+reader checks retained structural inventories and identities offline. Raw
+exports also support bounded comparisons with the development clients.
 """
 
 import gzip
@@ -14,7 +14,7 @@ from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import Any, Final, cast
 
-from vos import holdfast_pin
+from vos import holdfast_native_execution, holdfast_pin
 from vos.jsonutil import unique_object
 
 SCHEMA: Final = "verifiedos-holdfast-native-ir/1"
@@ -430,11 +430,19 @@ def observe_documents(report_raw: bytes, client_raw: Mapping[str, bytes]) -> dic
     The caller must authenticate the source closure; neither the intermediate
     instructions nor source spans are returned or retained by this projection.
     """
+    observations, _ = _read_exports(report_raw, client_raw)
+    return observations
+
+
+def _read_exports(
+    report_raw: bytes, client_raw: Mapping[str, bytes],
+) -> tuple[dict[str, object], dict[str, dict[str, Any]]]:
     report = _json(report_raw, "Stage 0 report")
     summaries = _obj(report.get("clients"), "report clients")
     _require(set(client_raw) == set(summaries) == set(_CLIENTS), "native client inventory mismatch")
     observed = {}
     call_frames = {}
+    programs = {}
     for name, raw in client_raw.items():
         summary = _obj(summaries[name], "report client")
         source_sha = summary.get("source_sha256")
@@ -442,10 +450,13 @@ def observe_documents(report_raw: bytes, client_raw: Mapping[str, bytes]) -> dic
             raise ValueError("client source digest is missing")
         doc = _json(raw, name)
         observed[name] = _validate_client(name, doc, summary, source_sha)
-        call_frames[name] = _call_frames(doc["erased_ir"]["functions"])
-    return {"schema": _OBSERVATION_SCHEMA, "report_sha256": _sha(report_raw),
-            "client_ir_sha256": {name: _sha(raw) for name, raw in client_raw.items()},
-            "clients": observed, "call_frames": call_frames, "proof_replayed": False, "source_interpretation_checked": False}
+        functions = doc["erased_ir"]["functions"]
+        call_frames[name] = _call_frames(functions)
+        programs[name] = {fn["name"]: fn for fn in functions}
+    return ({"schema": _OBSERVATION_SCHEMA, "report_sha256": _sha(report_raw),
+             "client_ir_sha256": {name: _sha(raw) for name, raw in client_raw.items()},
+             "clients": observed, "call_frames": call_frames, "proof_replayed": False,
+             "source_interpretation_checked": False}, programs)
 
 
 def _natural(value: object, label: str) -> int:
@@ -537,6 +548,11 @@ def _observed_call_frames(name: str, value: object, observed: dict[str, Any]) ->
 
 def active_inputs(root: Path) -> dict[str, Any]:
     """Authenticate the live Q25dd producer and its exact source and target identities."""
+    inputs, _, _ = _active_bundle(root)
+    return inputs
+
+
+def _active_bundle(root: Path) -> tuple[dict[str, Any], Path, dict[str, Any]]:
     pin = _json((root / holdfast_pin.PIN_FILE).read_bytes(), "HoldFast pin")
     revision = pin.get("revision")
     _require(pin.get("schema") == holdfast_pin.SCHEMA and isinstance(revision, str)
@@ -585,15 +601,73 @@ def active_inputs(root: Path) -> dict[str, Any]:
     target = {path: _sha((root / path).read_bytes()) for path in _TARGET_PATHS}
     profile = _obj(_obj(handoff.get("verifiedos_tools"), "handoff tools").get("profile"), "handoff profile")
     _equal(profile.get("sha256"), target["model/config/verifiedos.json"], "handoff configuration")
-    return {"holdfast_revision": revision, "holdfast_handoff_sha256": handoff_digest,
-            "q25ba_manifest_sha256": qsha, "sources_sha256": sources, "reviewed_verifiedos_inputs_sha256": target}
+    return ({"holdfast_revision": revision, "holdfast_handoff_sha256": handoff_digest,
+             "q25ba_manifest_sha256": qsha, "sources_sha256": sources, "reviewed_verifiedos_inputs_sha256": target},
+            qmanifest, qfiles)
+
+
+def _copy_gaps(functions: dict[str, Any]) -> dict[str, object]:
+    """Locate where the erased export lacks values needed for interpretation."""
+    missing: set[str] = set()
+    empty_arms: set[str] = set()
+    missing_patterns: set[str] = set()
+    for name, fn in functions.items():
+        slots = {slot["name"] for slot in fn["frame"]["spill_slots"]}
+        for node in _nodes(fn["frame"]["body"]):
+            op = node["op"]
+            if op == "var" and node["name"] not in slots | {"u8", "u32", "usize"}:
+                missing.add(node["name"])
+            if op in ("pattern_test", "branch_arm") and node.get("pattern_kind") == "constructor_pattern":
+                if "ctor" not in node:
+                    missing_patterns.add(name)
+                if op == "branch_arm" and node["body"]["op"] == "nop":
+                    empty_arms.add(name)
+    return {"unbound_names": sorted(missing), "missing_constructor_patterns": sorted(missing_patterns),
+            "empty_match_bodies": sorted(empty_arms)}
+
+
+def _execute(
+    programs: dict[str, dict[str, Any]], inputs: dict[str, Any], qmanifest: Path, qfiles: dict[str, Any],
+) -> dict[str, object]:
+    from vos.holdfast_q25ba import EXPECTED_ENTRY_MISMATCHES
+
+    raw = _member(qmanifest, qfiles, "qualification.json.gz", compressed=True)
+    qualification = _json(raw, "Q25ba qualification")
+    _require(qualification.get("producer_revision") == inputs["holdfast_revision"]
+             and qualification.get("source_sha256") == inputs["sources_sha256"]["examples/first_slice.hf"]
+             and qualification.get("scope") == "holdfast-first-slice-qualification"
+             and qualification.get("accepted") is True and qualification.get("production_admission") is False,
+             "Stage 0 packet comparison lacks the corresponding Q25ba development qualification")
+    runs = _obj(qualification.get("target_entry_observations"), "packet entry observations")
+    packet = _obj(runs.get("first_slice"), "first-slice observations")
+    _require(packet.get("scope") == "compiled-development-scalar-descriptor", "packet comparison scope differs")
+    calls = [_obj(call, "packet call") for call in _array(packet.get("calls"), "packet calls")]
+    try:
+        matched = holdfast_native_execution.packet_checks(programs["first_slice"], calls)
+        detected = {}
+        for name, case in (("perturbed-empty-view-origin", "empty"), ("perturbed-full-view-origin", "full"),
+                           ("perturbed-writable-partial-view", "partial")):
+            control = _obj(runs.get(name), name)
+            _equal(control.get("scope"), packet["scope"], f"{name} scope")
+            changed = [_obj(call, name) for call in _array(control.get("calls"), name)]
+            holdfast_native_execution.packet_control(
+                programs["first_slice"], calls, changed, case, EXPECTED_ENTRY_MISMATCHES[name],
+            )
+            detected[name] = EXPECTED_ENTRY_MISMATCHES[name]
+        return {"qualification_sha256": _sha(raw), "matched_packet_calls": matched,
+                "detected_packet_controls": detected,
+                "copy_cases": holdfast_native_execution.copy_checks(programs["copy_service"]),
+                "copy_interpretation_gaps": _copy_gaps(programs["copy_service"]),
+                "full_interpretation_checked": False}
+    except (KeyError, TypeError, IndexError, RecursionError) as err:
+        raise ValueError(f"malformed Stage 0 execution input: {err}") from err
 
 
 def verify_active(
     root: Path, manifest_path: Path, expected_manifest_sha256: str, *, ir_dir: Path | None = None,
 ) -> dict[str, object]:
     """Check the native bundle against the exact-pin live handoff and optionally the raw IR exports."""
-    inputs = active_inputs(root)
+    inputs, qmanifest, qfiles = _active_bundle(root)
     manifest_path = root / manifest_path if not manifest_path.is_absolute() else manifest_path
     files = _manifest(manifest_path, expected_manifest_sha256)
     _require(set(files) == {"input-bindings.json", "native-stage0-ir.json", "native-observations.json"},
@@ -651,15 +725,18 @@ def verify_active(
         clients[name] = _validate_observed_client(name, observed[name], summary[name], source_sha)
         if not legacy:
             clients[name].update(_observed_call_frames(name, call_frames[name], observed[name]))
+    execution = {}
     if ir_dir is not None:
         client_raw = {name: (ir_dir / f"{name}-ir.json").read_bytes() for name in _CLIENTS}
-        recomputed = observe_documents(report_raw, client_raw)
+        _equal({name: _sha(raw) for name, raw in client_raw.items()}, ir_digests, "native IR input digest")
+        recomputed, programs = _read_exports(report_raw, client_raw)
         if legacy:
             del recomputed["call_frames"]
             recomputed["schema"] = _LEGACY_OBSERVATION_SCHEMA
         _equal(recomputed, observations, "recomputed native IR observations")
+        execution["development_execution"] = _execute(programs, inputs, qmanifest, qfiles)
     return {"schema": SCHEMA, "revision": inputs["holdfast_revision"], "native_manifest_sha256": expected_manifest_sha256,
             "handoff_sha256": inputs["holdfast_handoff_sha256"], "clients": clients, "theorems": len(_THEOREMS),
             "refusal_controls": len(_CONTROLS), "proof_replayed": False, "production_admission": False,
             "interim_compiler_retired": False, "source_interpretation_checked": False,
-            "raw_ir_rechecked": ir_dir is not None}
+            "raw_ir_rechecked": ir_dir is not None, **execution}
