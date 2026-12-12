@@ -1,0 +1,93 @@
+{
+  "clients": {
+    "copy_service": {
+      "borrowed_arguments": 21,
+      "erased_ghost_nodes": 0,
+      "erased_ir_sha256": "726e4a8c8d0cefe4990529217b2413a3a7bc89605f345558a2a57272df05c507",
+      "functions": 20,
+      "parameter_slots": 61,
+      "runtime_nodes": 1023,
+      "static_calls": 48
+    },
+    "first_slice": {
+      "borrowed_arguments": 3,
+      "erased_ghost_nodes": 3,
+      "erased_ir_sha256": "53ee379830292325dff9b2501e20593961ac75e697ef64a2bdf693065f3c11d6",
+      "functions": 5,
+      "parameter_slots": 18,
+      "runtime_nodes": 239,
+      "static_calls": 2
+    }
+  },
+  "development_execution": {
+    "copy_cases": {
+      "CopyStagedPrefix": 4,
+      "DecodeSlotState": 7,
+      "InitGeneration": 3,
+      "ReadU32": 3,
+      "RingOccupancy": 6
+    },
+    "copy_interpretation_gaps": {
+      "empty_match_bodies": [
+        "CanTransitionSlot",
+        "LowByte",
+        "SlotStateCode",
+        "UsizeToU32"
+      ],
+      "missing_constructor_patterns": [
+        "CanSubmit",
+        "CanTake",
+        "CanTransitionSlot",
+        "HasLiveRequestId",
+        "LowByte",
+        "SlotStateCode",
+        "Submit",
+        "Take",
+        "UsizeToU32"
+      ],
+      "unbound_names": [
+        "CAPACITY",
+        "LIMIT_FLUSH",
+        "LIMIT_POLL_STATUS",
+        "LIMIT_QUERY_GEOMETRY",
+        "LIMIT_READ_EXTENT",
+        "LIMIT_WRITE_EXTENT",
+        "MAX_PAYLOAD",
+        "META_BYTES",
+        "META_STRIDE",
+        "OPERATION_COUNT",
+        "STAGE_STRIDE",
+        "STAGING_BYTES"
+      ]
+    },
+    "detected_packet_controls": {
+      "perturbed-empty-view-origin": "view.cursor",
+      "perturbed-full-view-origin": "view.cursor",
+      "perturbed-writable-partial-view": "view.perm_write"
+    },
+    "full_interpretation_checked": false,
+    "matched_packet_calls": [
+      "empty",
+      "full",
+      "partial",
+      "short",
+      "bad-magic",
+      "oversized",
+      "checksum",
+      "overlap",
+      "bad-flags-and-oversized"
+    ],
+    "qualification_sha256": "cea7dc37021091ff9c4518fa65405852ae101f0e7acc9c3116bde0cefa8466a2"
+  },
+  "handoff_sha256": "e23cd7d145f6458fd36d7e90c2707670caf07b1b6e9cf1af054e6d7d6c03c621",
+  "interim_compiler_retired": false,
+  "native_manifest_sha256": "f5097f76fa993fe087cc75a3320af37bf00c206ceaa681b64e4dc63599abd10a",
+  "production_admission": false,
+  "proof_replayed": false,
+  "raw_ir_rechecked": true,
+  "refusal_controls": 5,
+  "revision": "3726f1b98f2be40389de8f2dc80adc58c85796f0",
+  "schema": "verifiedos-holdfast-native-ir/1",
+  "source_interpretation_checked": false,
+  "theorems": 8
+}
