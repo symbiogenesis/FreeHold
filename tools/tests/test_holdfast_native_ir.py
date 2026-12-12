@@ -14,7 +14,8 @@ from typing import Any
 from unittest.mock import patch
 
 from tests.harness import Case, ensure
-from vos import holdfast_native_ir, holdfast_pin
+from vos import holdfast_native_execution as execution
+from vos import holdfast_native_ir, holdfast_native_replay, holdfast_pin
 from vos.corpus import find_root
 
 INDEPENDENT_CASES = True
@@ -126,6 +127,7 @@ def _exact_replay() -> None:
                and result["source_interpretation_checked"] is False and result["interim_compiler_retired"] is False,
                "offline evidence is not source/target or resident acceptance")
         ensure(result["raw_ir_rechecked"] is False, "offline reader must not claim raw IR recheck")
+        ensure("development_execution" not in result, "offline reader cannot report IR execution")
         clients: Any = result["clients"]
         ensure(clients["first_slice"]["runtime_nodes"] == 239 and clients["first_slice"]["erased_ghost_nodes"] == 3
                and clients["copy_service"]["runtime_nodes"] == 1023
@@ -403,6 +405,105 @@ def _call_frame_observations() -> None:
         _refuse(root, manifest, retarget(), "call frame client inventory")
 
 
+def _reject_execution(action: Callable[[], object], reason: str) -> None:
+    try:
+        action()
+    except ValueError as error:
+        ensure(reason in str(error), f"expected {reason!r}, got {error}")
+    else:
+        raise AssertionError(f"accepted invalid IR execution: {reason}")
+
+
+def _raw_replay_identity() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        manifest = _fixture(root)
+        _reject_execution(lambda: holdfast_native_replay.recheck(root, root), "no native IR receipt")
+        for name in ("first_slice", "copy_service"):
+            _write(root / f"{name}-ir.json", {})
+        _reject_execution(lambda: holdfast_native_ir.verify_active(root, manifest, _NATIVE_SHA, ir_dir=root),
+                          "native IR input digest")
+
+
+def _literal(value: int) -> execution.Node:
+    return {"op": "const_nat", "literal": value}
+
+
+def _execution_spans() -> None:
+    src = {"op": "var", "name": "src"}
+    dst = {"op": "var", "name": "dst"}
+    narrow = {"op": "cap_narrow", "cap": src, "args": [_literal(1), _literal(3)],
+              "bounds_checked": True, "widens_bounds": False}
+    copy = {"op": "mem_copyprefix", "cap": dst, "args": [narrow, _literal(2)]}
+    routine = {"parameters": [{"mode": "ref", "name": "dst"}, {"mode": "in", "name": "src"}],
+               "frame": {"body": {"op": "eval_stmt", "expr": copy}}, "result_type": "Unit"}
+    arena = bytearray(b"abcdXYZ")
+    machine = execution.Machine({"copy": routine}, arena)
+    source, target = execution.Span(0, 4, True), execution.Span(4, 3, True)
+    machine.call("copy", target, source)
+    ensure(arena == b"abcdbcZ" and machine.reads == {1, 2} and machine.writes == {4, 5},
+           "only the copied prefix and selected source bytes are accessed")
+    _reject_execution(lambda: machine.call("copy", source, source), "overlapping")
+    _reject_execution(lambda: machine.call("copy", target, target), "bounds")
+    _reject_execution(lambda: machine.call("copy", execution.Span(6, 2, True), source), "leaves the arena")
+    narrow["bounds_checked"] = 1
+    _reject_execution(lambda: machine.call("copy", target, source), "unchecked")
+    narrow["bounds_checked"] = True
+    copy.update(cap=narrow, args=[dst, _literal(2)])
+    _reject_execution(lambda: machine.call("copy", target, source), "read-only")
+    ensure(arena == b"abcdbcZ", "refusals preserve backing bytes")
+
+
+def _packet_differential() -> None:
+    # A tiny synthetic empty-payload result exercises the target comparison
+    # without including any emitted HoldFast terms in the repository.
+    sub = {"op": "cap_narrow", "cap": {"op": "var", "name": "dst"}, "args": [_literal(4), _literal(0)],
+           "bounds_checked": True, "widens_bounds": False}
+    ro = {"op": "cap_attenuate", "cap": sub, "keep_read": True, "keep_write": False, "raises_perms": False}
+    payload = {"op": "construct_value", "ctor": "ValidatedPacket", "args": [_literal(0), ro]}
+    result = {"op": "construct_value", "ctor": "Ok", "args": [payload]}
+    body = {"op": "ret", "value": result, "loans_restored": True}
+    functions = {"PrepareAndValidatePacket": {"frame": {"body": body}, "result_type": "Result",
+                 "parameters": [{"mode": "ref", "name": "dst"}, {"mode": "in", "name": "pkt"}]}}
+    view = {"base": 68, "cursor": 68, "length": 0, "perm_read": 1, "perm_write": 0, "tag": 1}
+    case = {"case": "empty", "input": "56005a01", "before": "ab" * 8, "after": "ab" * 8, "copied": 0,
+            "error": 0, "backing_reads": [], "backing_writes": [], "mismatches": [], "view": view}
+    execution._packet_case(functions, case)
+    _reject_execution(lambda: execution.packet_checks(functions, [case]), "complete first-slice")
+    altered = case | {"view": view | {"cursor": 132}, "mismatches": ["view.cursor"]}
+    execution.packet_control(functions, [case], [altered], "empty", "view.cursor")
+    _reject_execution(lambda: execution.packet_control(functions, [case], [case], "empty", "view.cursor"),
+                      "did not change")
+    for key, changed in (("after", "00" * 8), ("backing_reads", [128]), ("error", False),
+                         ("copied", 1), ("view", view | {"perm_write": 1})):
+        _reject_execution(lambda k=key, v=changed: execution._packet_case(functions, case | {k: v}), key)
+    sub["cap"] = {"op": "var", "name": "pkt"}
+    _reject_execution(lambda: execution._packet_case(functions, case), "misdirected")
+    ro["keep_write"] = True
+    _reject_execution(lambda: execution._packet_case(functions, case), "attenuation")
+
+
+def _copy_gaps_and_limits() -> None:
+    missing = {"op": "var", "name": "CAPACITY"}
+    arm = {"op": "branch_arm", "pattern_kind": "constructor_pattern", "body": {"op": "nop"}}
+    test = {"op": "pattern_test", "pattern_kind": "constructor_pattern", "value": missing}
+    body = {"op": "branch_match", "scrutinee": test, "arms": [arm]}
+    functions = {"choose": {"frame": {"body": body, "spill_slots": []}, "parameters": []}}
+    ensure(holdfast_native_ir._copy_gaps(functions) == {
+        "unbound_names": ["CAPACITY"], "missing_constructor_patterns": ["choose"],
+        "empty_match_bodies": ["choose"],
+    }, "missing copy semantics are reported without guessing")
+    machine = execution.Machine(functions, bytearray())
+    _reject_execution(lambda: machine.call("choose"), "branch_match")
+    _reject_execution(lambda: machine._expr(missing, {}), "unbound")
+    _reject_execution(lambda: machine._expr(test, {}), "pattern_test")
+    sub = {"op": "scalar_intrinsic", "intrinsic": "WrappingSub", "target": _literal(0), "args": [_literal(1)]}
+    ensure(machine._expr(sub, {}) == 0xFFFFFFFF, "unsigned ring subtraction wraps at 32 bits")
+    loop = {"op": "loop_bounded", "iter": "i", "start": _literal(0), "end": _literal(2**63),
+            "body": {"op": "nop"}}
+    _reject_execution(lambda: machine._statement(loop, {}), "budget exceeded")
+
+
 def cases() -> list[Case]:
     return [
         Case("holdfast-native-ir-exact-replay", _exact_replay),
@@ -414,4 +515,8 @@ def cases() -> list[Case]:
         Case("holdfast-native-ir-static-call-and-frame-bindings", _call_frame_controls),
         Case("holdfast-native-ir-finite-range-shapes", _finite_range_shapes),
         Case("holdfast-native-ir-required-call-frame-observations", _call_frame_observations),
+        Case("holdfast-native-ir-raw-replay-identity", _raw_replay_identity),
+        Case("holdfast-native-ir-execution-span-authority", _execution_spans),
+        Case("holdfast-native-ir-packet-differential", _packet_differential),
+        Case("holdfast-native-ir-copy-interpretation-gaps", _copy_gaps_and_limits),
     ]

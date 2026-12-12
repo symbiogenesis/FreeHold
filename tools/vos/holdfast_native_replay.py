@@ -32,6 +32,17 @@ def emit(holdfast_repo: Path, revision: str, menhir_revision: str, work: Path) -
         (work / f"{name}-ir.json").write_bytes(holdfast_native_ir._canonical(client) + b"\n")
 
 
+def recheck(root: Path, ir_dir: Path) -> dict[str, object]:
+    """Recheck both native exports against the active development receipt."""
+    pin = holdfast_pin.load_pin(root)
+    route = holdfast_pin.route_replays(root, pin)
+    if route is None or route["revision"] != pin["revision"]:
+        raise ValueError("no native IR receipt selected for the active HoldFast revision")
+    ir = route["native_ir"]
+    manifest = root / holdfast_pin.EVIDENCE_REL / ir["path"]
+    return {"verification": holdfast_native_ir.verify_active(root, manifest, ir["sha256"], ir_dir=ir_dir)}
+
+
 def stage(root: Path, holdfast_repo: Path) -> dict[str, object]:
     """Export only the checked report, observations and bindings to the checkout."""
     pin = holdfast_pin.load_pin(root)
