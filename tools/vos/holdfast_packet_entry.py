@@ -253,7 +253,7 @@ def _replay_case(directory: Path, name: str, case: dict[str, object],
         raise ValueError(f"{name}: invalid image-bound trace: {detail}")
     observations = _observe_case(name, case, lines, symbols, addresses, result, projection)
     if layout is not None:
-        holdfast_packet_caller.observe(lines, name, addresses["guard"], addresses["resume"], result, layout)
+        holdfast_packet_caller.observe(lines, name, symbols, result, layout)
     return observations
 
 

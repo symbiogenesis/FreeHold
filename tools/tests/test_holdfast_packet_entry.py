@@ -253,16 +253,21 @@ def _caller_trace_controls() -> None:
     cases = json.loads((bundle / "protected-entry-report.json").read_bytes())["cases"]
     for name, case in cases.items():
         lines = gzip.decompress((bundle / f"{name}.sail.log.gz").read_bytes()).decode().splitlines()
-        coordinates = (case["guard_pc"], case["resume_pc"], case["result_address"])
-        observation = holdfast_packet_caller.observe(lines, name, *coordinates, layout)
+        observation = holdfast_packet_caller.observe(lines, name, case["symbols"], case["result_address"], layout)
         ensure(observation["packet_span"] == ({"arena_offset": 68, "bytes": 8} if name == "overlap"
                                               else {"arena_offset": 128, "bytes": 3}), name)
+        effects = observation["call_effects"]
+        if name == "truncated":
+            ensure(not any(effects.values()), "descriptor refusal must be memory-free")
+        else:
+            ensure(effects["descriptor_reads"] >= 2 and effects["caller_status_reads"] == 2
+                   and effects["result_stores"] == len(layout["result_fields"]) + len(layout["descriptor_fields"]),
+                   "FramingShort result, descriptor or caller effect missing")
 
     def refuses(lines: list[str], expected: str) -> None:
         case = cases["short"]
         try:
-            holdfast_packet_caller.observe(lines, "short", case["guard_pc"], case["resume_pc"],
-                                          case["result_address"], layout)
+            holdfast_packet_caller.observe(lines, "short", case["symbols"], case["result_address"], layout)
         except ValueError as exc:
             ensure(expected in str(exc), f"unexpected caller refusal: {exc}")
         else:
@@ -270,8 +275,7 @@ def _caller_trace_controls() -> None:
 
     lines = gzip.decompress((bundle / "short.sail.log.gz").read_bytes()).decode().splitlines()
     case = cases["short"]
-    observation = holdfast_packet_caller.observe(lines, "short", case["guard_pc"], case["resume_pc"],
-                                                case["result_address"], layout)
+    observation = holdfast_packet_caller.observe(lines, "short", case["symbols"], case["result_address"], layout)
     bases = observation["object_bases"]
     write_permission = bases["packet_descriptor"] + layout["descriptor_fields"]["write_permission"]["offset"]
     store = f"W {write_permission:016X} 4 0 00000001"
@@ -281,6 +285,48 @@ def _caller_trace_controls() -> None:
     refuses([line.replace(f" {seal:08X}", f" {_NOP:08X}") for line in lines], "seal and call")
     mask = dialect.encode("candperm", [13, 13, 5], 0)
     refuses([line.replace(f" {mask:08X}", f" {_NOP:08X}") for line in lines], "derivation differs")
+    guard = case["guard_pc"]
+
+    def changed_effect(pc: int, bit: int) -> list[str]:
+        changed = lines.copy()
+        index = next(i for i, line in enumerate(lines) if f" {pc:016X} " in line and line.startswith("I "))
+        target, bits = lines[index + 1].rsplit(" ", 1)
+        ensure(target.startswith("X "), f"missing control register write at {pc:#x}")
+        changed[index + 1] = f"{target} {int(bits, 16) ^ (1 << bit):016X}"
+        return changed
+
+    # Keep the low 36 cursor bits intact while changing bounds, rights or the sentry type.
+    for bit in (36, 42, 50, 55, 59):
+        refuses(changed_effect(case["resume_pc"] - 20, bit), "derivation differs")
+    for offset in (4, 8, 12):
+        refuses(changed_effect(case["resume_pc"] - offset, 55), "seal and call")
+    for offset in (0, 8, 16, 20, 36, 48):
+        refuses(changed_effect(guard + offset, 0), "guard word or effect")
+    guard_tag = dialect.encode("cgettag", [5, 10], guard)
+    refuses([line.replace(f" {guard_tag:08X}", f" {_NOP:08X}") for line in lines], "guard word or effect")
+    raw = case["body_pc"]
+    refuses([f"I 0 {raw:016X} {_NOP:08X}", *lines], "did not reach the checked entry")
+
+    def insert_after_entry(effect: str) -> list[str]:
+        index = next(i for i, line in enumerate(lines) if line.startswith("I ") and f" {raw:016X} " in line)
+        return [*lines[:index + 1], effect, *lines[index + 1:]]
+
+    refuses(insert_after_entry(f"R {bases['arena']:016X} 1 0 00"), "initialized descriptor")
+    refuses(insert_after_entry(f"W {bases['arena']:016X} 1 0 00"), "expected result fields")
+    refuses(insert_after_entry(store), "expected result fields")
+    length_offset = layout["descriptor_fields"]["length"]["offset"]
+    length_read = f"R {bases['packet_descriptor'] + length_offset:016X} 8 0 0000000000000003"
+    refuses([length_read[:-1] + "4" if line == length_read else line for line in lines], "initialized descriptor")
+    view = bases["result"] + layout["returned_view_descriptor_offset"]
+    for field in ("tag", "read_permission", "write_permission"):
+        address = view + layout["descriptor_fields"][field]["offset"]
+        write = f"W {address:016X} 4 0 00000000"
+        refuses([write[:-1] + "1" if line == write else line for line in lines], "expected result fields")
+    read = f"R {bases['result']:016X} 4 0 00000000"
+    refuses([line for line in lines if line != read], "incomplete packet refusal effects")
+    resume = next(i for i, line in enumerate(lines) if line.startswith("I ") and f" {case['resume_pc']:016X} " in line)
+    refuses([*lines[:resume - 1], f"X 1 0 {case['resume_pc']:016X}", *lines[resume - 1:]], "restore")
+    refuses([*lines[:resume - 1], lines[resume - 1][:-8] + f"{_NOP:08X}", *lines[resume:]], "bypassed")
 
 
 def cases() -> list[Case]:

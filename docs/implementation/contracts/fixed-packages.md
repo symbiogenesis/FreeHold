@@ -143,18 +143,39 @@ uses that same field layout. The checked guard validates capabilities before the
 body can read the fields.
 
 For the three development ELFs, the [caller trace reader](../../../tools/vos/holdfast_packet_caller.py)
-checks the stack-relative derivation, bounds-setting and permission mask for
-each IDL argument. It observes the sealed call to the checked entry, four
-disjoint objects and fresh stores to every descriptor field and represented
-backing byte. The short and overlap cases reach the body with 40-byte packet
-descriptors. The caller bounds the third packet descriptor to 32 bytes and
-the guard refuses it before a metadata load. Readiness repeats the caller and
-[guard trace checks](../../../tools/vos/holdfast_packet_entry.py) on the
-report-bound retained traces. It independently matches the normalized trace
-digests, guard paths, fresh results and exit observations to the recorded
-replay. Only the exact package replay checks the native ELFs and CAS; retained
-trace words do not establish ELF identity. The installed import sentry,
-measured switcher and caller, and exact-image admission remain open. [Packet sequencing](../../../PLAN.md#sequencing)
+checks the packed stack bounds, the stack-relative derivation and exact
+rights of each IDL argument, and the forward and backward sentry bits.
+It requires four disjoint objects and fresh stores to every descriptor field
+and represented backing byte. The [guard program](../../../tools/vos/composition_packet.py#guard_program)
+determines each expected instruction word. The reader checks the scalar
+register effects and branch decisions against the observed capabilities.
+
+The caller bounds the truncated packet descriptor to 32 bytes. The guard
+refuses it before a metadata load. The short and overlap cases reach the body
+with 40-byte packet descriptors. On both paths the reader checks descriptor
+loads against fresh caller stores, excludes arena accesses and checks each
+result store. The caller receives `FramingShort`, zero copied bytes and
+a view with the destination extent, tag cleared and no read or write rights.
+The reader checks return through the original link with restored stack
+authority and observes the caller reading both status fields.
+
+The [native receipt verifier](../../../tools/vos/composition_packet_receipt.py#verify_active)
+matches each retired component instruction at its offset in the package RX
+bytes. It reconstructs the complete composed ELF from the checked placement
+and rejects a symbol alias to the internal entry even when all loaded bytes
+match and the image digest has been recomputed. The receipt binds the digest
+of each case's ordered offsets and words, the development ELFs, composed
+image, RX and call layout. The
+[retained verifier](../../../tools/vos/composition_packet_receipt.py#verify_retained)
+reconstructs these observations from the report-bound traces and checks
+agreement at shared offsets. The historical `d52b107` package predates
+the offset digest. Only native verification reads the complete ELFs and CAS.
+
+The fixture caller seals the checked entry in `c14` under a shared privileged
+PCC. Its observed calls establish no exclusion of other callers. The
+[installed protocol](purecap-abi.md#4-calls-and-returns) requires a
+composition-bound switcher sentry in `c5`, a measured switcher and caller,
+raw-entry exclusion and exact-image admission. [Packet sequencing](../../../PLAN.md#sequencing)
 
 At `8cb76e0` the package replay matched all 3,248 executable bytes in each
 of the three development ELFs and at three first-class memory placements.

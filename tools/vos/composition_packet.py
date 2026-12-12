@@ -16,6 +16,7 @@ from vos import (
     dialect,
     fixed_boot,
     fixed_composition,
+    image,
     package_artifacts,
     schema,
 )
@@ -208,12 +209,13 @@ def _case_assembly(path: Path, case: Mapping[str, Any]) -> str:
     return contents.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
 
 
-def _expected_guard_words(
+def guard_program(
     text_base: int,
     bound_check_addr: int,
     refusal_addr: int,
     raw_entry_addr: int,
-) -> list[int]:
+) -> list[tuple[str, list[int]]]:
+    """Generate the common guard for the assembled image and retired-call checks."""
     insns: list[tuple[str, list[int]]] = []
     observed_bound_pc: int | None = None
     for index, (role, cap_reg, expected_bytes, expected_perm) in enumerate(_GUARD_SPECS):
@@ -256,7 +258,7 @@ def _expected_guard_words(
         ("addiw", [10, 0, 1]),
         ("cjalr", [0, 1, 0]),
     ])
-    return [dialect.encode(op, ops, text_base + 4 * idx) for idx, (op, ops) in enumerate(insns)]
+    return insns
 
 
 def verify_guard_machine_code(
@@ -286,12 +288,13 @@ def verify_guard_machine_code(
     if not checked_addr < bound_addr < refusal_addr < raw_addr:
         raise PacketPackageError("packet guard symbols are not in checked < bound < refusal < raw order")
 
-    expected_words = _expected_guard_words(text_base, bound_addr, refusal_addr, raw_addr)
-    guard_bytes = 4 * len(expected_words)
+    program = guard_program(text_base, bound_addr, refusal_addr, raw_addr)
+    guard_bytes = 4 * len(program)
     if len(rx) < guard_bytes:
         raise PacketPackageError("assembled RX bytes shorter than expected guard prologue")
 
-    for idx, expected_word in enumerate(expected_words):
+    for idx, (op, operands) in enumerate(program):
+        expected_word = dialect.encode(op, operands, text_base + 4 * idx)
         actual_word = int.from_bytes(rx[4 * idx : 4 * (idx + 1)], "little")
         if actual_word != expected_word:
             raise PacketPackageError(
@@ -565,6 +568,13 @@ def export_fixed_package(
     }
 
 
+def verify_composed_elf(placement: package_artifacts.Placement, expected_sha256: object) -> None:
+    """Require the exact image with no symbol table exports beyond the package manifest."""
+    canonical = image.elf_bytes(placement.sections, {}, placement.entry)
+    if package_artifacts.digest(canonical) != expected_sha256:
+        raise PacketPackageError("packet ELF differs from canonical composition without symbol aliases")
+
+
 def compose_and_verify_fixed_package(
     root: Path,
     assembled: Mapping[str, Any],
@@ -650,14 +660,14 @@ def compose_and_verify_fixed_package(
         }
         recipe_path = root / recipe_rel
         recipe_path.write_bytes(package_artifacts.canonical(recipe_doc))
-        fixed_composition.compose(root, recipe_rel, store_rel, image_rel)
+        produced = fixed_composition.compose(root, recipe_rel, store_rel, image_rel)
 
         observed: dict[str, object] = {}
 
         def _check_members(placements: tuple[package_artifacts.Placement, ...]) -> None:
             package_artifacts.validate_memory(placements, memory)
             matches = [item for item in placements if item.artifact.package_id == PACKAGE_ID]
-            if len(matches) != 1:
+            if len(placements) != 1 or len(matches) != 1:
                 raise PacketPackageError("composed packet image must contain one holdfast-packet-validator")
             placement = matches[0]
             if len(placement.sections) != 1 or not placement.sections[0].executable:
@@ -667,6 +677,7 @@ def compose_and_verify_fixed_package(
                 raise PacketPackageError("composed packet ELF section differs from verified RX bytes")
             if dict(placement.exports) != {EXPORT_NAME: base} or placement.entry != base:
                 raise PacketPackageError("composed packet exports or entry violate raw-entry exclusion")
+            verify_composed_elf(placement, cast(dict[str, str], produced["image"])["sha256"])
             declared = placement.artifact.document()["regions"][0]
             if declared["memory_class"] != 0:
                 raise PacketPackageError("composed packet region must be placed in FirstClass memory")
@@ -690,9 +701,8 @@ def compose_and_verify_fixed_package(
     except (OSError, ValueError, package_artifacts.PackageError) as exc:
         raise PacketPackageError(f"fixed-package packet composition failed: {exc}") from exc
 
-    elf_bytes = (root / image_rel).read_bytes()
-    if b"__holdfast_packet_raw_entry" in elf_bytes or b"__holdfast_packet_entry_refused" in elf_bytes:
-        raise PacketPackageError("composed packet ELF must not expose internal guard/raw symbol names")
+    if binding["image"] != produced["image"]:
+        raise PacketPackageError("composed packet ELF changed before validation")
 
     receipt["composed_image"] = {
         "store": store_rel,
