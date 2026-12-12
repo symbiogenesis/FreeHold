@@ -260,6 +260,16 @@ def _cmd_packet_package(root: Path, args: argparse.Namespace) -> int:
     receipt["protected_report_sha256"] = report_sha
     if pin_revision is not None:
         receipt["q25ba_pin_revision"] = pin_revision
+        if args.compose_dir:
+            from vos import composition_packet_receipt, fixed_composition
+            from vos.atomic import atomic_path
+
+            directory = fixed_composition.store_path(root, args.compose_dir)
+            with atomic_path(directory / "packet-package.json") as pending:
+                pending.write_text(json.dumps(receipt, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
+                verified = composition_packet_receipt.verify_active(root, pending, protected_dir)
+            with atomic_path(directory / "verification.json") as pending:
+                pending.write_text(json.dumps(verified, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
     if args.json:
         print(json.dumps(receipt, indent=2, sort_keys=True))
     else:
@@ -487,7 +497,7 @@ def main(argv: list[str] | None = None) -> int:
     p_pkg.add_argument("--check-base", action="append", help="translated FirstClass placement base (repeatable)")
     p_pkg.add_argument(
         "--compose-dir",
-        help="optional checkout-relative directory under out/ to store CAS + compose and verify ELF",
+        help="directory under out/ for CAS and composed ELF. With --active-q25ba also stage the independently checked receipts",
     )
     p_pkg.add_argument("--json", action="store_true", help="emit JSON package receipt")
 

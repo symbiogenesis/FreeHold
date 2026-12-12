@@ -894,6 +894,27 @@ def _packet_package_binds_active_q25ba_report() -> None:
             ensure(holdfast_pin_cli.main(args) == 1, "substituted local report was accepted")
             ensure("SHA-256 differs from the active Q25ba replay" in stderr.getvalue(), stderr.getvalue())
             replay.assert_called_once()
+            report_path.write_bytes(report_raw)
+            directory = root / "out/composed"
+            directory.mkdir(parents=True)
+            composed = args + ["--compose-dir", "out/composed"]
+            with (
+                patch.object(holdfast_pin_cli.composition_packet, "compose_and_verify_fixed_package",
+                             side_effect=[{"rx_bytes": 4}, {"rx_bytes": 8}]),
+                patch("vos.composition_packet_receipt.verify_active", return_value={"checked": True}) as verify,
+            ):
+                ensure(holdfast_pin_cli.main(composed) == 0, stderr.getvalue())
+                checked = directory / "verification.json"
+                package = directory / "packet-package.json"
+                ensure(json.loads(checked.read_bytes()) == {"checked": True}, "independent check was not staged")
+                ensure(json.loads(package.read_bytes())["q25ba_pin_revision"] == active, "wrong staged revision")
+                ensure(verify.call_args.args[0] == root and verify.call_args.args[2] == protected,
+                       "independent check used different source or protected directory")
+                previous = package.read_bytes()
+                verify.side_effect = ValueError("unmatched retired instruction")
+                ensure(holdfast_pin_cli.main(composed) == 1, "failed independent packet verification was ignored")
+                ensure(package.read_bytes() == previous and json.loads(checked.read_bytes()) == {"checked": True},
+                       "failed verification replaced checked evidence")
 
 
 def cases() -> list[Case]:
