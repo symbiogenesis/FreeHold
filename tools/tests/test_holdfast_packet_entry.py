@@ -256,6 +256,13 @@ def _caller_trace_controls() -> None:
         observation = holdfast_packet_caller.observe(lines, name, case["symbols"], case["result_address"], layout)
         ensure(observation["packet_span"] == ({"arena_offset": 68, "bytes": 8} if name == "overlap"
                                               else {"arena_offset": 128, "bytes": 3}), name)
+        effects = observation["call_effects"]
+        if name == "truncated":
+            ensure(not any(effects.values()), "descriptor refusal must be memory-free")
+        else:
+            ensure(effects["descriptor_reads"] >= 2 and effects["caller_status_reads"] == 2
+                   and effects["result_stores"] == len(layout["result_fields"]) + len(layout["descriptor_fields"]),
+                   "FramingShort result, descriptor or caller effect missing")
 
     def refuses(lines: list[str], expected: str) -> None:
         case = cases["short"]
@@ -299,6 +306,27 @@ def _caller_trace_controls() -> None:
     refuses([line.replace(f" {guard_tag:08X}", f" {_NOP:08X}") for line in lines], "guard word or effect")
     raw = case["body_pc"]
     refuses([f"I 0 {raw:016X} {_NOP:08X}", *lines], "did not reach the checked entry")
+
+    def insert_after_entry(effect: str) -> list[str]:
+        index = next(i for i, line in enumerate(lines) if line.startswith("I ") and f" {raw:016X} " in line)
+        return [*lines[:index + 1], effect, *lines[index + 1:]]
+
+    refuses(insert_after_entry(f"R {bases['arena']:016X} 1 0 00"), "initialized descriptor")
+    refuses(insert_after_entry(f"W {bases['arena']:016X} 1 0 00"), "expected result fields")
+    refuses(insert_after_entry(store), "expected result fields")
+    length_offset = layout["descriptor_fields"]["length"]["offset"]
+    length_read = f"R {bases['packet_descriptor'] + length_offset:016X} 8 0 0000000000000003"
+    refuses([length_read[:-1] + "4" if line == length_read else line for line in lines], "initialized descriptor")
+    view = bases["result"] + layout["returned_view_descriptor_offset"]
+    for field in ("tag", "read_permission", "write_permission"):
+        address = view + layout["descriptor_fields"][field]["offset"]
+        write = f"W {address:016X} 4 0 00000000"
+        refuses([write[:-1] + "1" if line == write else line for line in lines], "expected result fields")
+    read = f"R {bases['result']:016X} 4 0 00000000"
+    refuses([line for line in lines if line != read], "incomplete packet refusal effects")
+    resume = next(i for i, line in enumerate(lines) if line.startswith("I ") and f" {case['resume_pc']:016X} " in line)
+    refuses([*lines[:resume - 1], f"X 1 0 {case['resume_pc']:016X}", *lines[resume - 1:]], "restore")
+    refuses([*lines[:resume - 1], lines[resume - 1][:-8] + f"{_NOP:08X}", *lines[resume:]], "bypassed")
 
 
 def cases() -> list[Case]:
