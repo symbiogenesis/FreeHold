@@ -84,6 +84,91 @@ def _guard(steps: list[_Step], guard: int, bound: int, refusal: int, raw: int,
     raise ValueError("incomplete packet guard")
 
 
+def _return_effects(steps: list[_Step], *, resume: int, guard: int, refusal: int, truncated: bool,
+                    stack_base: int, frame_cap: int, objects_end: int, layout: dict[str, Any],
+                    bases: dict[str, int], descriptors: dict[str, dict[str, int]]) -> dict[str, int]:
+    """Check the two FramingShort executions and the guard's direct refusal."""
+    frame = frame_cap % _ADDRESS_LIMIT
+    link = _DEVELOPMENT_PCC | _BACKWARD | resume
+    fields = layout["descriptor_fields"]
+    metadata: dict[tuple[int, int], int] = {}
+    lengths: set[tuple[int, int]] = set()
+    stores: dict[tuple[int, int], int] = {}
+    status: dict[tuple[int, int], int] = {}
+    if not truncated:
+        for role, descriptor in descriptors.items():
+            for name, field in fields.items():
+                key = bases[role] + field["offset"], field["bytes"]
+                metadata[key] = descriptor[name]
+                if name == "length":
+                    lengths.add(key)
+        result = bases["result"]
+        for name, field in layout["result_fields"].items():
+            key = result + field["offset"], field["bytes"]
+            stores[key] = {"ok_flag": 0, "error_code": 1, "copied_bytes": 0}[name]
+            if name != "copied_bytes":
+                status[key] = stores[key]
+        view = result + layout["returned_view_descriptor_offset"]
+        destination = descriptors["destination_descriptor"]
+        for name, field in fields.items():
+            stores[view + field["offset"], field["bytes"]] = (
+                destination[name] if name in {"cursor", "logical_base", "length"} else 0)
+
+    returned = False
+    reads = 0
+    expected_stores, expected_status = len(stores), len(status)
+    sp, ra = (1, frame_cap), (1, link)
+    for index, step in enumerate(steps):
+        if step.pc == resume:
+            if returned or ra != (1, link) or sp != (1, frame_cap):
+                raise ValueError("packet return did not restore the caller's link and stack")
+            if not truncated:
+                previous = steps[index - 1]
+                previous.check(previous.pc, "cjalr", [0, 1, 0], None, "packet return bypassed the link")
+            returned = True
+        if (returned and step.pc >= guard) or (not returned and step.pc < refusal + 8):
+            raise ValueError("packet execution escaped its caller or validator")
+        for effect in step.effects:
+            parts = effect.split()
+            kind = parts[0]
+            if kind == "X" and not returned:
+                if parts[1] == "1":
+                    ra = int(parts[2]), int(parts[3], 16)
+                if parts[1] == "2":
+                    sp = int(parts[2]), int(parts[3], 16)
+                    cursor = sp[1] % _ADDRESS_LIMIT
+                    if (sp != (1, frame_cap - frame + cursor) or cursor % 16
+                            or not stack_base <= cursor <= frame):
+                        raise ValueError("packet validator changed the stack authority")
+            if kind not in {"R", "W"}:
+                continue
+            address, width = int(parts[1], 16), int(parts[2])
+            if width not in (1, 2, 4, 8) or len(parts[4]) != width * 2:
+                raise ValueError("unexpected packet memory access width")
+            if returned and (address >= objects_end or address + width <= frame):
+                continue
+            if not returned and sp[1] % _ADDRESS_LIMIT <= address and address + width <= frame:
+                continue
+            key = address, width
+            value = int(parts[4], 16)
+            if parts[3] != "0":
+                raise ValueError("tagged packet IDL access")
+            if returned:
+                if kind != "R" or status.pop(key, None) != value:
+                    raise ValueError("packet caller result readback differs")
+            elif kind == "W":
+                if stores.pop(key, None) != value:
+                    raise ValueError("packet refusal wrote outside its expected result fields")
+            else:
+                if metadata.get(key) != value:
+                    raise ValueError("packet refusal read outside its initialized descriptor fields")
+                lengths.discard(key)
+                reads += 1
+    if not returned or lengths or stores or status:
+        raise ValueError("incomplete packet refusal effects or caller readback")
+    return {"descriptor_reads": reads, "result_stores": expected_stores, "caller_status_reads": expected_status}
+
+
 def observe(lines: Iterable[str], name: str, symbols: Mapping[str, object], result: int,
             layout: dict[str, Any]) -> dict[str, dict[str, int]]:
     """Check the report-bound development call and the authority actually observed there."""
@@ -206,6 +291,7 @@ def observe(lines: Iterable[str], name: str, symbols: Mapping[str, object], resu
             raise ValueError(f"packet caller byte {exc.args[0]:#x} lacks a fresh scalar value") from exc
 
     arena_size = next(arg["bytes"] for arg in layout["arguments"] if arg["role"] == "arena")
+    descriptors: dict[str, dict[str, int]] = {}
 
     def span(role: str) -> range:
         descriptor = {
@@ -217,6 +303,7 @@ def observe(lines: Iterable[str], name: str, symbols: Mapping[str, object], resu
                 or any(descriptor[key] != 1 for key in ("tag", "read_permission", "write_permission"))):
             raise ValueError(f"packet caller {role} does not represent its backing span")
         initialized(bases["arena"] + start, size)
+        descriptors[role] = descriptor
         return range(start, start + size)
 
     destination = span("destination_descriptor")
@@ -228,8 +315,12 @@ def observe(lines: Iterable[str], name: str, symbols: Mapping[str, object], resu
     start = _guard(callee, guard, bound, refusal, raw, getters, truncated)
     if len(callee) <= start or callee[start].pc != (resume if truncated else raw):
         raise ValueError("packet guard transfer differs from the protected entry path")
+    effects = _return_effects(callee[start:], resume=resume, guard=guard, refusal=refusal, truncated=truncated,
+                              stack_base=stack_base, frame_cap=registers[2][1], objects_end=end,
+                              layout=layout, bases=bases, descriptors=descriptors)
     return {
         "object_bases": bases,
+        "call_effects": effects,
         "destination_span": {"arena_offset": destination.start, "bytes": len(destination)},
         "packet_span": {"arena_offset": packet.start, "bytes": len(packet)},
     }

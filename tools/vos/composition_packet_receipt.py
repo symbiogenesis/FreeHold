@@ -16,6 +16,7 @@ from vos import (
     holdfast_pin,
     holdfast_pin_replay,
     package_artifacts,
+    trace,
 )
 from vos.jsonutil import unique_object
 
@@ -212,7 +213,7 @@ def _bases(receipt: Mapping[str, Any]) -> list[int]:
 
 def verify_active(root: Path, receipt_path: Path, protected_directory: Path) -> dict[str, object]:
     """Check an existing composed package against the active pin and local protected replay bytes."""
-    pin_revision, revision, active_report, recorded_replay, _, _ = _active_inputs(root)
+    pin_revision, revision, active_report, recorded_replay, q25ba_dir, q25ba_manifest = _active_inputs(root)
     digest = package_artifacts.digest(active_report)
     raw = receipt_path.read_bytes()
     receipt = _object(json.loads(raw, object_pairs_hook=unique_object), "receipt")
@@ -247,6 +248,9 @@ def verify_active(root: Path, receipt_path: Path, protected_directory: Path) -> 
         configuration=configuration, call_layout=layout,
     )
     result["protected_entry_replay"] = replay
+    observations = _retained_trace_observations(q25ba_dir, q25ba_manifest, active_report, recorded_replay,
+                                                 layout, receipt, rx=assembled["rx"])
+    result["retired_component"] = observations["retired_component"]
     result["receipt_sha256"] = package_artifacts.digest(raw)
     if configuration_path.read_bytes() != configuration:
         raise composition_packet.PacketPackageError("packet receipt configuration changed during validation")
@@ -288,40 +292,93 @@ def verify_retained(root: Path, manifest_path: Path, expected_manifest_sha256: s
     configuration_path = root / "model/config/verifiedos.json"
     configuration = configuration_path.read_bytes()
     recipe = read(manifest_path.parent, manifest, "recipe.json")
+    observations = _retained_trace_observations(q25ba_dir, q25ba_manifest, active_report,
+                                                 recorded_replay, layout, receipt)
     result = _compare_retained_metadata(
         receipt, receipt_raw, verification, recipe, layout, configuration_path, configuration,
-        pin_revision, revision, active_report, recorded_replay, expected_manifest_sha256)
-    return {**result, **_retained_trace_observations(q25ba_dir, q25ba_manifest, active_report,
-                                                    recorded_replay, layout)}
+        pin_revision, revision, active_report, recorded_replay, expected_manifest_sha256,
+        observations["retired_component"])
+    return {**result, **observations}
+
+
+def _component_words(lines: list[str], case: Mapping[str, Any], receipt: Mapping[str, Any],
+                     words: dict[int, int], rx: bytes | None) -> dict[str, object]:
+    """Relate every retired component instruction to one package-relative word."""
+    guard, resume = case["guard_pc"], case["resume_pc"]
+    size = receipt.get("rx_bytes")
+    if type(size) is not int or size <= 0 or size % 4 or guard + size > package_artifacts.ADDRESS_LIMIT:
+        raise composition_packet.PacketPackageError("invalid packet trace RX extent")
+    _equal(case["symbols"][composition_packet.RAW_ENTRY_SYMBOL] - guard,
+           receipt.get("raw_entry_internal_offset"), "translated raw entry")
+    retired: list[tuple[int, int]] = []
+    resumed = False
+    for group in trace.instruction_groups(trace.iter_commit(lines)):
+        _, pc_hex, word_hex = group[0].split()
+        pc, word = int(pc_hex, 16), int(word_hex, 16)
+        if pc == resume:
+            resumed = True
+        offset = pc - guard
+        if (not retired or resumed) and offset < 0:
+            continue
+        if resumed or not 0 <= offset < size or offset % 4 or (not retired and offset):
+            raise composition_packet.PacketPackageError("retirement outside the protected packet call")
+        if words.setdefault(offset, word) != word:
+            raise composition_packet.PacketPackageError("conflicting trace words at a packet RX offset")
+        if rx is not None and rx[offset:offset + 4] != word.to_bytes(4, "little"):
+            raise composition_packet.PacketPackageError("translated trace word differs from actual packet RX")
+        retired.append((offset, word))
+    if not retired or not resumed:
+        raise composition_packet.PacketPackageError("incomplete protected packet call")
+    return {
+        "development_elf_sha256": case["elf_sha256"], "guard_pc": guard,
+        "retired": len(retired), "ordered_words_sha256": package_artifacts.digest(package_artifacts.canonical(retired)),
+    }
 
 
 def _retained_trace_observations(q25ba_dir: Path, q25ba_manifest: Mapping[str, Any], active_report: bytes,
-                                 recorded_replay: Mapping[str, Any], layout: bytes) -> dict[str, object]:
+                                 recorded_replay: Mapping[str, Any], layout: bytes,
+                                 receipt: Mapping[str, Any], *, rx: bytes | None = None) -> dict[str, object]:
     """Read both guard and caller observations; trace words alone do not establish ELF identity."""
     report = _object(json.loads(active_report, object_pairs_hook=unique_object), "active report")
     cases = _object(report.get("cases"), "active cases")
     _equal(sorted(cases), ["overlap", "short", "truncated"], "retained entry cases")
     idl = json.loads(layout, object_pairs_hook=unique_object)
+    composition_packet._call_layout_digest(layout)
+    if rx is not None:
+        _equal(package_artifacts.digest(rx), receipt.get("rx_sha256"), "native RX digest")
+        _equal(len(rx), receipt.get("rx_bytes"), "native RX length")
+    words: dict[int, int] = {}
+    projections = {}
     callers = {}
     guards = {}
     for name, raw_case in cases.items():
         case = _object(raw_case, f"{name} case")
         raw = holdfast_pin_replay._bundle_member_bytes(q25ba_dir, q25ba_manifest, f"{name}.sail.log.gz")
         guards[name] = holdfast_packet_entry.observe_retained_case(name, case, raw)
-        callers[name] = holdfast_packet_caller.observe(
-            raw.decode("utf-8").splitlines(), name, case["symbols"], case["result_address"], idl)
+        lines = raw.decode("utf-8").splitlines()
+        callers[name] = holdfast_packet_caller.observe(lines, name, case["symbols"], case["result_address"], idl)
+        projections[name] = _component_words(lines, case, receipt, words, rx)
     _equal(recorded_replay, {
         "scope": holdfast_packet_entry._SCOPE, "producer_revision": report["producer_revision"],
         "report_sha256": package_artifacts.digest(active_report), "cases": guards,
     }, "retained protected entry trace observations")
-    return {"development_caller_traces": callers, "development_guard_traces": guards}
+    image = _object(_object(receipt.get("composed_image"), "composed image").get("image"), "image")
+    return {
+        "development_caller_traces": callers, "development_guard_traces": guards,
+        "retired_component": {
+            "cases": projections, "distinct_offsets": len(words),
+            "rx_sha256": package_artifacts._hash(receipt.get("rx_sha256")),
+            "call_layout_sha256": package_artifacts.digest(layout),
+            "composed_image_sha256": package_artifacts._hash(image.get("sha256")),
+        },
+    }
 
 
 def _compare_retained_metadata(
     receipt: Mapping[str, Any], receipt_raw: bytes, verification: Mapping[str, Any],
     recipe: bytes, layout_bytes: bytes, configuration_path: Path, configuration: bytes,
     pin_revision: str, revision: str, active_report: bytes, recorded_replay: Mapping[str, Any],
-    manifest_sha256: str,
+    manifest_sha256: str, projection: object,
 ) -> dict[str, object]:
     sha = package_artifacts.digest
     report = _object(json.loads(active_report, object_pairs_hook=unique_object), "active report")
@@ -382,6 +439,10 @@ def _compare_retained_metadata(
         "installed_wiring": "pending-import-sentry-and-caller-derivation",
         "protected_entry_replay": recorded_replay, "receipt_sha256": sha(receipt_raw),
     }
+    # Preserve the selected d52b107 receipt, which predates this projection.
+    # A new package for that same revision must include the join too.
+    if manifest_sha256 != "5b62fc9045f01dd638a7dc5a67c8efb624e33e60a0fb7fbf0c2a8289217cfe62":
+        expected_verification["retired_component"] = projection
     _equal(verification, expected_verification, "retained verification")
     return {**expected_verification, "scope": "retained-holdfast-development-package-metadata",
             "manifest_sha256": manifest_sha256, "exact_elf_cas_replayed": False}

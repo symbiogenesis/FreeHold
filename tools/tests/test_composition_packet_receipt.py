@@ -163,6 +163,8 @@ def _retained_metadata() -> None:
         raw = package_artifacts.canonical(receipt)
         # This fixture tests metadata comparisons, not real trace execution.
         observations = {"scope": "synthetic-replay-fixture"}
+        projection = {"cases": {}, "distinct_offsets": 0}
+        result["retired_component"] = projection
         result.update({"receipt_sha256": package_artifacts.digest(raw), "protected_entry_replay": observations})
         recipe = (root / receipt["composed_image"]["recipe"]).read_bytes()
 
@@ -170,7 +172,7 @@ def _retained_metadata() -> None:
             return composition_packet_receipt._compare_retained_metadata(
                 receipt, raw, verification, recipe_bytes, inputs["call_layout"],
                 root / "model/config/verifiedos.json", inputs["configuration"],
-                REVISION, REVISION, inputs["report_bytes"], observations, "a" * 64)
+                REVISION, REVISION, inputs["report_bytes"], observations, "a" * 64, projection)
 
         verified = compare(result)
         ensure(verified["exact_elf_cas_replayed"] is False, "metadata-only validator claimed byte replay")
@@ -181,21 +183,31 @@ def _retained_metadata() -> None:
         changed = copy.deepcopy(result)
         changed["protected_entry_replay"] = {"scope": "different-replay"}
         _expect_packet_error("retained verification differs", lambda: compare(changed), "different retained replay")
+        changed = result.copy()
+        del changed["retired_component"]
+        _expect_packet_error("retained verification differs", lambda: compare(changed), "missing RX projection")
+        changed["retired_component"] = projection | {"distinct_offsets": 1}
+        _expect_packet_error("retained verification differs", lambda: compare(changed), "changed RX projection")
         _expect_packet_error("retained recipe differs", lambda: compare(result, recipe + b"\n"),
                              "changed recipe bytes")
 
 
 def _retained_trace_observations() -> None:
-    bundle = ROOT / holdfast_pin.EVIDENCE_REL / "holdfast-q25ba-6e00873-20261205"
+    evidence = ROOT / holdfast_pin.EVIDENCE_REL
+    bundle = evidence / "holdfast-q25ba-d52b107-20261206"
+    receipt = json.loads((evidence / "holdfast-packet-package-d52b107-20261206/packet-package.json").read_bytes())
     manifest = json.loads((bundle / "manifest.json").read_bytes())
     active_report = (bundle / "protected-entry-report.json").read_bytes()
     recorded = json.loads((bundle / "protected-entry-replay.json").read_bytes())
 
     def observe(replay: dict[str, Any]) -> dict[str, object]:
         return composition_packet_receipt._retained_trace_observations(
-            bundle, manifest, active_report, replay, CALL_LAYOUT_PATH.read_bytes())
+            bundle, manifest, active_report, replay, CALL_LAYOUT_PATH.read_bytes(), receipt)
 
     observed = observe(recorded)
+    projection = cast(dict[str, Any], observed["retired_component"])
+    ensure(set(projection["cases"]) == set(recorded["cases"]), "partial packet component projection")
+    ensure(0 < projection["distinct_offsets"] < receipt["rx_bytes"] // 4, "unexpected RX coverage")
     ensure(observed["development_guard_traces"] == recorded["cases"], "retained guard observations differ")
     ensure(sorted(cast(dict[str, object], observed["development_caller_traces"])) == sorted(recorded["cases"]),
            "retained traces are missing caller observations")
@@ -203,6 +215,33 @@ def _retained_trace_observations() -> None:
     changed["cases"]["short"]["retired"] += 1
     _expect_packet_error("retained protected entry trace observations differs", lambda: observe(changed),
                          "changed retained observation")
+
+
+def _translated_component_words() -> None:
+    guard, resume = 0x80004000, 0x80000040
+    raw = guard + 8
+    case = {"guard_pc": guard, "resume_pc": resume, "symbols": {composition_packet.RAW_ENTRY_SYMBOL: raw},
+            "elf_sha256": "a" * 64}
+    receipt = {"rx_bytes": 12, "raw_entry_internal_offset": raw - guard}
+    image = bytes.fromhex("13000000 00000000 67800000")
+    lines = [f"I {i} {pc:016X} {word:08X}" for i, (pc, word) in enumerate((
+        (resume - 4, 0x700e7), (guard, 0x13), (raw, 0x8067), (resume, 0x13),
+    ))]
+    words: dict[int, int] = {}
+    project = composition_packet_receipt._component_words
+    result = project(lines, case, receipt, words, image)
+    ensure(result["retired"] == 2 and words == {0: 0x13, 8: 0x8067}, "wrong translated footprint")
+    ensure(project(lines, case, receipt, words, None) == result, "native and trace projections differ")
+    _expect_packet_error("actual packet RX", lambda: project(lines, case, receipt, {}, bytes(len(image))),
+                         "changed native instruction")
+    _expect_packet_error("translated raw entry", lambda: project(
+        lines, case, receipt | {"raw_entry_internal_offset": 4}, {}, image), "rebound raw entry")
+    _expect_packet_error("conflicting trace words", lambda: project(lines, case, receipt, {0: 0}, None),
+                         "same offset with a different word")
+    _expect_packet_error("outside the protected packet call", lambda: project(
+        [*lines, lines[2]], case, receipt, {}, None), "raw reentry after return")
+    _expect_packet_error("outside the protected packet call", lambda: project(
+        lines, case, receipt | {"rx_bytes": 8}, {}, None), "retired PC outside fixed RX")
 
 
 def cases() -> list[Case]:
@@ -214,4 +253,5 @@ def cases() -> list[Case]:
         Case("composition-packet-receipt-stale-pin-refused", _refuses_wrong_active_pin),
         Case("composition-packet-receipt-retained-metadata", _retained_metadata),
         Case("composition-packet-receipt-retained-trace-observations", _retained_trace_observations),
+        Case("composition-packet-receipt-translated-component-words", _translated_component_words),
     ]
