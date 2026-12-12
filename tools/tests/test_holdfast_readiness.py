@@ -561,6 +561,7 @@ def _reused_q25ba_q25bb_bundles_follow_reused_from() -> None:
         historical_returns = holdfast_readiness._PRE_RETURN_SYNTAX_REVISIONS
         historical_helpers = holdfast_readiness._PRE_HELPER_SYNTAX_REVISIONS
         historical_bodies = holdfast_readiness._PRE_BODY_SYNTAX_REVISIONS
+        historical_contracts = holdfast_readiness._PRE_CONTRACT_REVISIONS
         # A synthetic later pin cannot carry a pre-return proof. Before
         # exercising generic reuse, also check that this exact stale replay
         # refuses. A synthetic same-coverage historical revision is needed
@@ -588,10 +589,18 @@ def _reused_q25ba_q25bb_bundles_follow_reused_from() -> None:
                     lambda: holdfast_readiness.verify_active_pin(root), "reused stale body proof",
                 )
                 historical_bodies = historical_bodies | {active_rev}
+        if orig_rev in historical_contracts and orig_rev not in historical_bodies:
+            _expect_readiness_error(
+                "active pin requires a replay with the packet contract proof",
+                lambda: holdfast_readiness.verify_active_pin(root), "reused stale packet contracts",
+            )
+        if orig_rev in historical_contracts:
+            historical_contracts = historical_contracts | {active_rev}
         with (
             patch.object(holdfast_readiness, "_PRE_RETURN_SYNTAX_REVISIONS", historical_returns),
             patch.object(holdfast_readiness, "_PRE_HELPER_SYNTAX_REVISIONS", historical_helpers),
             patch.object(holdfast_readiness, "_PRE_BODY_SYNTAX_REVISIONS", historical_bodies),
+            patch.object(holdfast_readiness, "_PRE_CONTRACT_REVISIONS", historical_contracts),
         ):
             scorecard = holdfast_readiness.verify_active_pin(root)
             ensure(scorecard["pin_ok"] is True, "reused pin_ok must be True")
