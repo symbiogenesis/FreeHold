@@ -160,6 +160,7 @@ def _compare_payload(
         if len(placement.sections) != 1 or placement.sections[0].data != rx:
             raise composition_packet.PacketPackageError("packet receipt composed RX differs from checked assembly")
         package_artifacts.validate_memory(placements, memory)
+        composition_packet.verify_composed_elf(placement, image_record.get("sha256"))
 
     verified = fixed_composition.validate(root, recipe_path, store, image_path, check_members=check_members)
     _equal(verified["recipe_sha256"], sha(package_artifacts.canonical(recipe)), "recipe")
@@ -169,11 +170,6 @@ def _compare_payload(
         "static_storage": _storage(base, size, artifact),
     }
     _equal(composed, expected_composed, "composed image")
-    # Compare against the exact checked load image, not merely its own receipt.
-    image_bytes = (root / image_path).read_bytes()
-    _equal(sha(image_bytes), image_record["sha256"], "image bytes")
-    if any(name.encode() in image_bytes for name in composition_packet._FORBIDDEN_EXPORT_NAMES):
-        raise composition_packet.PacketPackageError("packet receipt image exposes an internal entry symbol")
     return {
         "scope": "active-holdfast-development-packet-package",
         "status": "matched", "pin_revision": pin_revision, "producer_revision": revision,

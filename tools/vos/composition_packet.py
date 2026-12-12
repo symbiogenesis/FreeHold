@@ -16,6 +16,7 @@ from vos import (
     dialect,
     fixed_boot,
     fixed_composition,
+    image,
     package_artifacts,
     schema,
 )
@@ -567,6 +568,13 @@ def export_fixed_package(
     }
 
 
+def verify_composed_elf(placement: package_artifacts.Placement, expected_sha256: object) -> None:
+    """Require the exact image with no symbol table exports beyond the package manifest."""
+    canonical = image.elf_bytes(placement.sections, {}, placement.entry)
+    if package_artifacts.digest(canonical) != expected_sha256:
+        raise PacketPackageError("packet ELF differs from canonical composition without symbol aliases")
+
+
 def compose_and_verify_fixed_package(
     root: Path,
     assembled: Mapping[str, Any],
@@ -652,14 +660,14 @@ def compose_and_verify_fixed_package(
         }
         recipe_path = root / recipe_rel
         recipe_path.write_bytes(package_artifacts.canonical(recipe_doc))
-        fixed_composition.compose(root, recipe_rel, store_rel, image_rel)
+        produced = fixed_composition.compose(root, recipe_rel, store_rel, image_rel)
 
         observed: dict[str, object] = {}
 
         def _check_members(placements: tuple[package_artifacts.Placement, ...]) -> None:
             package_artifacts.validate_memory(placements, memory)
             matches = [item for item in placements if item.artifact.package_id == PACKAGE_ID]
-            if len(matches) != 1:
+            if len(placements) != 1 or len(matches) != 1:
                 raise PacketPackageError("composed packet image must contain one holdfast-packet-validator")
             placement = matches[0]
             if len(placement.sections) != 1 or not placement.sections[0].executable:
@@ -669,6 +677,7 @@ def compose_and_verify_fixed_package(
                 raise PacketPackageError("composed packet ELF section differs from verified RX bytes")
             if dict(placement.exports) != {EXPORT_NAME: base} or placement.entry != base:
                 raise PacketPackageError("composed packet exports or entry violate raw-entry exclusion")
+            verify_composed_elf(placement, cast(dict[str, str], produced["image"])["sha256"])
             declared = placement.artifact.document()["regions"][0]
             if declared["memory_class"] != 0:
                 raise PacketPackageError("composed packet region must be placed in FirstClass memory")
@@ -692,9 +701,8 @@ def compose_and_verify_fixed_package(
     except (OSError, ValueError, package_artifacts.PackageError) as exc:
         raise PacketPackageError(f"fixed-package packet composition failed: {exc}") from exc
 
-    elf_bytes = (root / image_rel).read_bytes()
-    if b"__holdfast_packet_raw_entry" in elf_bytes or b"__holdfast_packet_entry_refused" in elf_bytes:
-        raise PacketPackageError("composed packet ELF must not expose internal guard/raw symbol names")
+    if binding["image"] != produced["image"]:
+        raise PacketPackageError("composed packet ELF changed before validation")
 
     receipt["composed_image"] = {
         "store": store_rel,
