@@ -208,12 +208,13 @@ def _case_assembly(path: Path, case: Mapping[str, Any]) -> str:
     return contents.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
 
 
-def _expected_guard_words(
+def guard_program(
     text_base: int,
     bound_check_addr: int,
     refusal_addr: int,
     raw_entry_addr: int,
-) -> list[int]:
+) -> list[tuple[str, list[int]]]:
+    """Generate the common guard for the assembled image and retired-call checks."""
     insns: list[tuple[str, list[int]]] = []
     observed_bound_pc: int | None = None
     for index, (role, cap_reg, expected_bytes, expected_perm) in enumerate(_GUARD_SPECS):
@@ -256,7 +257,7 @@ def _expected_guard_words(
         ("addiw", [10, 0, 1]),
         ("cjalr", [0, 1, 0]),
     ])
-    return [dialect.encode(op, ops, text_base + 4 * idx) for idx, (op, ops) in enumerate(insns)]
+    return insns
 
 
 def verify_guard_machine_code(
@@ -286,12 +287,13 @@ def verify_guard_machine_code(
     if not checked_addr < bound_addr < refusal_addr < raw_addr:
         raise PacketPackageError("packet guard symbols are not in checked < bound < refusal < raw order")
 
-    expected_words = _expected_guard_words(text_base, bound_addr, refusal_addr, raw_addr)
-    guard_bytes = 4 * len(expected_words)
+    program = guard_program(text_base, bound_addr, refusal_addr, raw_addr)
+    guard_bytes = 4 * len(program)
     if len(rx) < guard_bytes:
         raise PacketPackageError("assembled RX bytes shorter than expected guard prologue")
 
-    for idx, expected_word in enumerate(expected_words):
+    for idx, (op, operands) in enumerate(program):
+        expected_word = dialect.encode(op, operands, text_base + 4 * idx)
         actual_word = int.from_bytes(rx[4 * idx : 4 * (idx + 1)], "little")
         if actual_word != expected_word:
             raise PacketPackageError(
