@@ -2323,6 +2323,9 @@ print(json.dumps({
                 sc_rocq["declaration_syntax_theorems"],
             )
             readiness_audits["Q25at_source_core"]["declarations"] = len(source_core["declaration_headers"])
+        if "contract_blocks" in source_core:
+            readiness_audits["Q25at_source_core"]["contract_syntax_theorems"] = len(sc_rocq["contract_syntax_theorems"])
+            readiness_audits["Q25at_source_core"]["contract_blocks"] = len(source_core["contract_blocks"])
         if all(name in classifier["theorems"] for name in holdfast_q25ba.DESTINATION_FRAME_THEOREMS):
             readiness_audits["Q25at_source_core"]["destination_frame_theorems"] = list(
                 holdfast_q25ba.DESTINATION_FRAME_THEOREMS,

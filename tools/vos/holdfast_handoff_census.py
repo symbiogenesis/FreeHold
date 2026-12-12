@@ -40,7 +40,8 @@ LEGACY_REVISIONS: Final = frozenset({
 })
 
 PRIOR_REVIEWED_REVISION: Final = "8cb76e0c6328f3eed1d7ce79494fdd262656a201"
-REVIEWED_REVISION: Final = "d52b107d1c88472550222fc8b609388a6b385e6a"
+BODY_REVISION: Final = "d52b107d1c88472550222fc8b609388a6b385e6a"
+REVIEWED_REVISION: Final = "3726f1b98f2be40389de8f2dc80adc58c85796f0"
 
 # Review the producer's exact scope and the core checker/proof pair together.
 _PRIOR_REVIEWED_SOURCES: Final = {
@@ -49,7 +50,7 @@ _PRIOR_REVIEWED_SOURCES: Final = {
     "tools/rocq/sync_core.v": "f34b456b0f0144d113a982f3156b630e6574e70a3012f10d0e6b3b54adcc657c",
 }
 
-_REVIEWED_SOURCES: Final = {
+_BODY_SOURCES: Final = {
     "tools/toolchain/verifiedos_handoff.py": "dc67cd48e545021c2962933b1f6811497e0a15a3c6ed9e8abaa65b5e5e58daea",
     "tools/toolchain/core_soundness.py": "5d33302e8b451ea178331bbfe83dd3fac62d37f91352c11bcc3ab3f0530197f1",
     "tools/rocq/sync_core.v": "24a1d90b45b61b410679812eb4ec25a20c8424057ba180f38c871e4cf0b3ae03",
@@ -57,6 +58,14 @@ _REVIEWED_SOURCES: Final = {
     "tools/toolchain/copy_live_id_binding.py": "6811dc16241d1a21aa9dfcc8c93f174919b19ae9e5503d52e936a83b34fe54d0",
     "tools/rocq/copy_service_laws.v": "1a82e5d9762f4d52cc2b1fe348f2011ac889534636a26581d886ac62031ca48e",
     "examples/copy_service.hf": "895303801ffe7d8cd6f156868dfb6b1c95ad6e5143a51561d041c21e9e23c9c2",
+}
+
+_REVIEWED_SOURCES: Final = {
+    **_BODY_SOURCES,
+    "tools/toolchain/verifiedos_handoff.py": "9acd310e024d6a32fc591871540fa4a2aaf4966235c4db920369a2a566e7af52",
+    "tools/toolchain/core_soundness.py": "97c58348e9d5e1167cf14e8dc4048bdc271a5dfcf579bf23d8a483b90dea1648",
+    "tools/rocq/sync_core.v": "4ca1018c90ad3e344d6fbdc5b2ff548fb60b7399f2e3ab46b428afcd60d431d4",
+    "tools/toolchain/packet_source_core.py": "80102839dedc6213803390ebb0d99e7a48ef7e09e82ea353cc69d1b418853817",
 }
 
 _QUALIFIED: Final = "local-qualified-pending-external"
@@ -276,6 +285,8 @@ def validate_handoff_census(
     closure = _mapping(handoff.get("source_closure"), "source_closure")
     strengthened = has_copy_source_law_coverage(revision)
     reviewed_sources = _REVIEWED_SOURCES if strengthened else _PRIOR_REVIEWED_SOURCES
+    if revision == BODY_REVISION:
+        reviewed_sources = _BODY_SOURCES
     for path, digest in reviewed_sources.items():
         _require(_closure_digest(closure, path) == digest, f"unreviewed source_closure input {path}")
     _require(_module_path("loop_borrowing") not in closure, "unreviewed Q25cf optional sibling")
@@ -310,6 +321,9 @@ def validate_handoff_census(
             core_live = live
         if item == "Q25bb" and strengthened:
             _check_copy_report(live, closure)
+        if item == "Q25fg" and revision not in {PRIOR_REVIEWED_REVISION, BODY_REVISION}:
+            _require(live.get("accepted") is True and live.get("rocq_replayed") is True,
+                     "Q25fg requires both trial and package proof replay")
     if core_report is not None:
         _check_core_report(core_report, live=False, kernel_erasure=strengthened)
         _require(core_live is not None and dict(core_report) == {

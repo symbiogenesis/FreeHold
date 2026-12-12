@@ -99,9 +99,28 @@ def _reviewed_and_historical() -> None:
     ensure(holdfast_handoff_census.has_copy_source_law_coverage(current["git_revision"]), "new copy-law scope")
     holdfast_handoff_census.validate_handoff_census(current, core_report=core)
     holdfast_handoff_census.validate_handoff_census(current)
-    # A later revision may reuse the same reviewed producer and proof scope.
+    # A later revision needs the caller read theorem and packet contract producer.
     current["git_revision"] = "1" * 40
+    try:
+        holdfast_handoff_census.validate_handoff_census(current, core_report=core)
+    except ValueError as error:
+        ensure("unreviewed source_closure" in str(error), "later revision retained old source identities")
+    else:
+        raise AssertionError("new handoff reused the earlier core checker without the caller read theorem")
+    closure = current["source_closure"]
+    closure.update(holdfast_handoff_census._REVIEWED_SOURCES)
+    producers = current["local_producers"]
+    producers["Q25as"]["module_sha256"] = closure["tools/toolchain/core_soundness.py"]
+    producer = "tools/toolchain/packet_source_core.py"
+    producers["Q25at"]["optional_sibling_modules"][producer] = closure[producer]
     holdfast_handoff_census.validate_handoff_census(current, core_report=core)
+    producers["Q25fg"]["live_check"]["rocq_replayed"] = False
+    try:
+        holdfast_handoff_census.validate_handoff_census(current, core_report=core)
+    except ValueError as error:
+        ensure("Q25fg" in str(error), "expected skipped opaque loan proof refusal")
+    else:
+        raise AssertionError("new handoff accepted skipped opaque loan proof replay")
     # But later revisions cannot select either prior compatibility path by
     # omitting the newly checked evidence or claiming older proof identities.
     for handoff, retained in ((old, old_core), (prior, prior_core)):

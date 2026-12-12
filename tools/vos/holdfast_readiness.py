@@ -148,7 +148,7 @@ _PACKET_GUARD_INPUT_REVISION: Final = "6e00873d5fe0a85ffd954e099cc71fa6cfb75660"
 _PACKET_DESTINATION_WRITE_REVISION: Final = "faab8f01a17d0b474c9eddab08dec7a315848cd9"
 _PACKET_RETURN_SYNTAX_REVISION: Final = "6d4c8a208438190dce280a128f95852cbd9e51b1"
 _PACKET_HELPER_SYNTAX_REVISION: Final = "8cb76e0c6328f3eed1d7ce79494fdd262656a201"
-_PACKET_BODY_SYNTAX_REVISION: Final = "d52b107d1c88472550222fc8b609388a6b385e6a"
+_PACKET_BODY_SYNTAX_REVISION: Final = holdfast_handoff_census.BODY_REVISION
 _PRE_KERNEL_ERASURE_COMPOSED: Final = frozenset({
     "94a5d8832267a9db640c1b575ca7a3315ab74b15", "3969cf3d1df68c61657c6f57594b3d001b968030",
     _COPY_LIVE_ID_REVISION,
@@ -163,6 +163,7 @@ _PACKET_COMPOSED_REVISIONS: Final = frozenset({
     _PACKET_RETURN_SYNTAX_REVISION,
     _PACKET_HELPER_SYNTAX_REVISION,
     _PACKET_BODY_SYNTAX_REVISION,
+    holdfast_handoff_census.REVIEWED_REVISION,
 })
 # These pilot revisions predate the guard parser evidence and the entry audit tool identities.
 _PRE_GUARD_AND_ENTRY_REVISIONS: Final = _PRE_RETURNED_VIEW_REVISIONS | _PRE_KERNEL_ERASURE_COMPOSED | {
@@ -220,6 +221,13 @@ _PACKET_HELPERS: Final = ("ComputePacketChecksum", "CopyPacketToDst")
 # same reviewed source. The new binding and both extended proof sources were
 # reproduced from the committed generator and frozen byte projection.
 _PRE_BODY_SYNTAX_REVISIONS: Final = _PRE_HELPER_SYNTAX_REVISIONS | {_PACKET_HELPER_SYNTAX_REVISION}
+_PRE_CONTRACT_REVISIONS: Final = _PRE_BODY_SYNTAX_REVISIONS | {_PACKET_BODY_SYNTAX_REVISION}
+_PACKET_CONTRACT_PROJECTION: Final = "a9107babde8f579274c3a4dffaaf665b065a193e55c9542533de63b632c00765"
+_PACKET_CONTRACT_UNITS: Final = {
+    "packet_authored_core.v": "20e4c650d1e8e6959b9eecfcc08ec042044d8fd2fc12716ce23d42c71b1f9a82",
+    "PacketAuthoredBinding.v": "6748d0bbf8807306b6b9f5bbd08362e171e5d3ac303000c24a2997474750927c",
+}
+_PACKET_CONTRACT_THEOREMS: Final = ("binding_parses_packet_contracts", "binding_guards_supply_helper_requirements")
 _PACKET_BODY_PROJECTION: Final = "42ce8f17ed01247e2cd688aff726f0822d5d032c1b0580ba12ee879e07f16a96"
 _PACKET_DECLARATION_PROJECTION: Final = "7abba3b40dc0f58653897d67d3104c03b1278e54463c46ad144f45efde20d8a2"
 _PACKET_BODY_UNITS: Final = {
@@ -935,6 +943,28 @@ def verify_packet_guard_source(core: Mapping[str, Any], source: bytes) -> None:
             start, end = _source_byte_span(header.get("span"), f"packet declaration {name}")
             if end > len(source) or header.get("header_hex") != source[start:end].hex():
                 raise ReadinessError(f"packet declaration {name} bytes differ from the committed source window")
+    if "contract_blocks" in core:
+        _verify_contract_blocks(core, source=source)
+
+
+def _verify_contract_blocks(core: Mapping[str, Any], *, source: bytes | None = None) -> None:
+    """Check the entire gap between each reviewed signature and its opening brace."""
+    blocks = _as_dict(core.get("contract_blocks"), "packet contract blocks")
+    headers = _as_dict(core.get("declaration_headers"), "packet declaration headers")
+    bodies = {**_as_dict(core.get("helper_bodies"), "packet helpers"),
+              "PrepareAndValidatePacket": core.get("validator_body")}
+    if blocks.keys() != bodies.keys() or blocks.keys() != set(_PACKET_INTERFACE[2:]):
+        raise ReadinessError("packet contract blocks must cover the validator and both helpers")
+    for name, value in blocks.items():
+        block = _as_dict(value, f"packet contract {name}")
+        header = _as_dict(headers.get(name), f"packet declaration {name}")
+        body = _as_dict(bodies[name], f"packet body {name}")
+        start, stop = _source_byte_span(block.get("span"), f"packet contract {name}")
+        if (start != _source_byte_span(header.get("span"), f"packet declaration {name}")[1]
+                or stop != _source_byte_span(body.get("span"), f"packet body {name}")[0]):
+            raise ReadinessError(f"packet contract {name} must fill the signature-to-body interval")
+        if source is not None and (stop > len(source) or block.get("contract_hex") != source[start:stop].hex()):
+            raise ReadinessError(f"packet contract {name} bytes differ from the committed source window")
 
 
 def _verify_packet_guard_inputs(core: Mapping[str, Any], package: Mapping[str, Any]) -> None:
@@ -1066,6 +1096,9 @@ def _verify_packet_body_and_declarations(core: Mapping[str, Any], package: Mappi
 
 def verify_packet_guard_proof(core: Mapping[str, Any], rocq: Mapping[str, Any], revision: str) -> None:
     """Bind parser equations to the frozen source and audited syntax coverage."""
+    contracts_required = revision not in _PRE_CONTRACT_REVISIONS
+    if not contracts_required and ("contract_blocks" in core or "contract_syntax_theorems" in rocq):
+        raise ReadinessError("historical packet guard proof cannot claim unaudited contract syntax")
     body_required = revision not in _PRE_BODY_SYNTAX_REVISIONS
     if not body_required and (
         "validator_body" in core or "declaration_headers" in core
@@ -1118,7 +1151,9 @@ def verify_packet_guard_proof(core: Mapping[str, Any], rocq: Mapping[str, Any], 
         raise ReadinessError("packet guard proof units differ from the reviewed byte parser and generated binding")
     if inputs_required:
         _verify_packet_guard_inputs(core, package)
-        if body_required:
+        if contracts_required:
+            expected_units = _PACKET_CONTRACT_UNITS
+        elif body_required:
             expected_units = _PACKET_BODY_UNITS
         elif helpers_required:
             expected_units = _PACKET_HELPER_UNITS
@@ -1151,6 +1186,13 @@ def verify_packet_guard_proof(core: Mapping[str, Any], rocq: Mapping[str, Any], 
         if rocq.get("declaration_syntax_theorems") != list(_PACKET_DECLARATION_THEOREMS):
             raise ReadinessError("packet declaration proof requires the audited parser equation")
         _verify_packet_body_and_declarations(core, package)
+    if contracts_required:
+        if rocq.get("contract_syntax_theorems") != list(_PACKET_CONTRACT_THEOREMS):
+            raise ReadinessError("packet contracts require the parser and helper requirement theorems")
+        _verify_contract_blocks(core)
+        projection = {"source_sha256": package.get("source_sha256"), "contract_blocks": core["contract_blocks"]}
+        if _sha256_bytes(_canonical_json(projection)) != _PACKET_CONTRACT_PROJECTION:
+            raise ReadinessError("packet contract bytes differ from the frozen validator")
 
 
 def _verify_handoff_entry_bridge(handoff: Mapping[str, Any]) -> dict[str, Any] | None:
@@ -1497,6 +1539,9 @@ def verify_portable_bundle(
             source_core["declaration_syntax_theorems"] = coverage["rocq"]["declaration_syntax_theorems"]
             source_core["declarations"] = len(core["declaration_headers"])
             source_core["destination_frame_theorems"] = verified["packet_destination_frame"]
+        if "contract_blocks" in core:
+            source_core["contract_blocks"] = len(core["contract_blocks"])
+            source_core["contract_syntax_theorems"] = coverage["rocq"]["contract_syntax_theorems"]
         if "runtime_projection_sha256" in core:
             source_core["runtime_projection_sha256"] = core["runtime_projection_sha256"]
             source_core["composed_proof_units"] = coverage["rocq"]["unit_sha256"]
@@ -1722,6 +1767,11 @@ def _verify_readiness_audits(
                 "declaration_syntax_theorems": sc_rocq["declaration_syntax_theorems"],
                 "declarations": len(sc_core["declaration_headers"]),
                 "destination_frame_theorems": verified_handoff["packet_destination_frame"],
+            })
+        if "contract_blocks" in sc_core:
+            audits_out["Q25at_source_core"].update({
+                "contract_blocks": len(sc_core["contract_blocks"]),
+                "contract_syntax_theorems": sc_rocq["contract_syntax_theorems"],
             })
         if "runtime_projection_sha256" in sc_core:
             if coverage is None:
@@ -2157,6 +2207,8 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
         raise ReadinessError("q25ba: the active pin requires a replay with the authored helper proof")
     if revision not in _PRE_BODY_SYNTAX_REVISIONS and q25ba_rev in _PRE_BODY_SYNTAX_REVISIONS:
         raise ReadinessError("q25ba: the active pin requires a replay with the complete validator body and declaration proof")
+    if revision not in _PRE_CONTRACT_REVISIONS and q25ba_rev in _PRE_CONTRACT_REVISIONS:
+        raise ReadinessError("q25ba: the active pin requires a replay with the packet contract proof")
     handoff_verify_path = q25ba_dir / "handoff-verify.json"
     handoff_verify = _load_json_object(handoff_verify_path) if handoff_verify_path.is_file() else {}
     handoff = _load_json_object(q25ba_dir / "verifiedos-handoff.json.gz", gzipped=True)
@@ -2382,6 +2434,8 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
             if "declarations" in readiness_audits["Q25at_source_core"]:
                 ready_locally.extend(("q25at_complete_validator_body_and_declaration_bytes",
                                       "q25ba_abstract_destination_metadata_and_suffix_frame"))
+            if "contract_blocks" in readiness_audits["Q25at_source_core"]:
+                ready_locally.append("q25at_packet_contract_bytes_and_helper_requirements")
         if "Q25fe_smt_trial" in readiness_audits:
             ready_locally.append("q25fe_reflective_smt_checker")
 
