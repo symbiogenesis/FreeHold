@@ -18,6 +18,7 @@ from vos import (
     compiler_provenance,
     copy_envelope,
     copy_q25bb_client,
+    holdfast_handoff_census,
     holdfast_pin,
     holdfast_readiness,
 )
@@ -624,7 +625,15 @@ def _reused_q25ba_q25bb_bundles_follow_reused_from() -> None:
             )
         if orig_rev in historical_contracts:
             historical_contracts = historical_contracts | {active_rev}
+        file_required = holdfast_handoff_census.requires_packet_file
+        if orig_rev == holdfast_handoff_census.CONTRACT_REVISION:
+            _expect_readiness_error(
+                "active pin requires the complete packet file",
+                lambda: holdfast_readiness.verify_active_pin(root), "reused stale packet file proof",
+            )
         with (
+            patch.object(holdfast_handoff_census, "requires_packet_file",
+                         lambda rev: file_required(orig_rev if rev == active_rev else rev)),
             patch.object(holdfast_readiness, "_PRE_RETURN_SYNTAX_REVISIONS", historical_returns),
             patch.object(holdfast_readiness, "_PRE_HELPER_SYNTAX_REVISIONS", historical_helpers),
             patch.object(holdfast_readiness, "_PRE_BODY_SYNTAX_REVISIONS", historical_bodies),

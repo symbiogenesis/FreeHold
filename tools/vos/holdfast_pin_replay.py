@@ -2279,6 +2279,12 @@ print(json.dumps({
         if "contract_blocks" in source_core:
             readiness_audits["Q25at_source_core"]["contract_syntax_theorems"] = len(sc_rocq["contract_syntax_theorems"])
             readiness_audits["Q25at_source_core"]["contract_blocks"] = len(source_core["contract_blocks"])
+        if "packet_file" in source_core:
+            readiness_audits["Q25at_source_core"].update({
+                "file_declarations": len(source_core["packet_file"]["declarations"]),
+                "package_theorems": len(sc_rocq["package_theorems"]),
+                "outcome_theorems": len(sc_rocq["outcome_theorems"]),
+            })
         if all(name in classifier["theorems"] for name in holdfast_q25ba.DESTINATION_FRAME_THEOREMS):
             readiness_audits["Q25at_source_core"]["destination_frame_theorems"] = list(
                 holdfast_q25ba.DESTINATION_FRAME_THEOREMS,
