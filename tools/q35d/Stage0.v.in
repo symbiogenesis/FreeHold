@@ -1,0 +1,222 @@
+(* SPDX-License-Identifier: Apache-2.0 *)
+(* Q35d development reduction on the exact hart-0 candidate. *)
+From SailStdpp Require Import Base ConcurrencyInterfaceTypes ConcurrencyInterface ConcurrencyInterfaceBuiltins.
+From stdpp Require Import bitvector.definitions.
+Require Import rv64d_types rv64d.
+Import ListNotations.
+
+(* INPUTS *)
+
+(* Follow the actual model's deterministic configuration writes, stopping
+   before the block of unspecified architectural register initializers. *)
+Fixpoint configured (fuel : nat) (p : M unit) (st : regfile) : option regfile :=
+  match fuel with
+  | O => None
+  | S f =>
+    match p with
+    | Interface.Ret _ => None
+    | Interface.Next oc k =>
+      match oc in Interface.outcome _ T return (T -> M unit) -> option regfile with
+      | Interface.RegWrite r _ v => fun next =>
+        let st' := put st r v in
+        if Decidable_eq_register r hart_state then Some st'
+        else configured f (next tt) st'
+      | _ => fun _ => None
+      end k
+    end
+  end.
+
+Definition entry_regs (st : regfile) : regfile :=
+  let st := put st retire_count (w64 0) in
+  let st := put st mip (w64 0) in
+  let st := put st PC (w64 entry_addr) in
+  let st := put st PCC code in
+  let st := put st nextPC (w64 entry_addr) in
+  let st := put st nextPCC code in
+  let st := put st x1 back in
+  let st := put st x2 stack in
+  let st := put st x10 (arg slot_left) in
+  put st x11 (arg slot_right).
+
+(* Little-endian initialized bytes, separate from raw-key validity tags. *)
+Definition bytes := Z -> option Z.
+Definition tags := Z -> bool.
+Definition byte_of (value index : Z) := Z.land (Z.shiftr value (8 * index)) 255.
+Definition store64 (m : bytes) (base value : Z) : bytes :=
+  fun a => if (base <=? a) && (a <? base + 8)
+           then Some (byte_of value (a-base)) else m a.
+Fixpoint load_le (m : bytes) (a : Z) (width : nat) : option Z :=
+  match width with
+  | O => Some 0
+  | S n => match m a, load_le m (a+1) n with
+           | Some b, Some rest => Some (b + 256 * rest)
+           | _, _ => None
+           end
+  end.
+
+Definition install (program : list Z) : bytes :=
+  fun a => if a <? entry_addr then None
+           else if a <? entry_addr + Z.of_nat (List.length program)
+                then List.nth_error program (Z.to_nat (a - entry_addr))
+                else None.
+
+Definition place_slot (m : bytes) (a : Z) (s : Slot unit) : bytes :=
+  let m := store64 m a (Z.of_nat (slot_width s)) in
+  let m := store64 m (a+8) (Z.of_nat (slot_offset s)) in
+  let m := store64 m (a+16) (Z.of_nat (slot_bound s)) in
+  let m := store64 m (a+24) (Z.of_nat (slot_period s)) in
+  store64 m (a+32) 0.
+
+Definition spill (a : Z) := (a =? stack_end-16) || (a =? stack_end-8).
+Definition field (a : Z) :=
+  (a =? slot_left) || (a =? slot_left + 8) ||
+  (a =? slot_right) || (a =? slot_right + 8).
+Definition ordinary (kind : Access_kind RISCV_strong_access) : bool :=
+  match kind with
+  | AK_explicit {| Explicit_access_kind_variety := AV_plain;
+                   Explicit_access_kind_strength := AS_normal |} => true
+  | _ => false
+  end.
+(* The selected hart fetches two halfwords. The physical read primitive
+   emits plain explicit accesses for these fetches and for data. *)
+Definition readable (st : regfile) (kind : Access_kind RISCV_strong_access) (a : Z) (width : N) :=
+  ordinary kind &&
+    if N.eqb width 2 then
+      match st PC with
+      | Some pc => (entry_addr <=? a) && (a + 2 <=? entry_addr + Z.of_nat (List.length text_bytes))
+                   && ((a =? uint pc) || (a =? uint pc + 2))
+      | None => false
+      end
+    else N.eqb width 8 && (field a || spill a).
+
+Inductive verdict :=
+  | Budget
+  | InitRefused
+  | MissingRegister (r : register)
+  | ReadRefused (addr : Z) (width : N)
+  | WriteRefused (addr : Z) (width : N)
+  | TagRefused (key : Z)
+  | EventRefused
+  | Halted
+  | NoRetirement
+  | BadReturn
+  | Returned (pc result steps : Z).
+
+Definition machine := (regfile * bytes * tags)%type.
+(* DropStackTag is a compiled fault control for the first spilled word. *)
+Inductive variant := Intact | NoPMA | ShortText | NoOffset | DropStackTag.
+Fixpoint step (mode : variant) (fuel : nat) (p : M bool) (st : regfile) (m : bytes) (t : tags)
+  : verdict + machine :=
+  match fuel with
+  | O => inl Budget
+  | S f =>
+    match p with
+    | Interface.Ret true => inl Halted
+    | Interface.Ret false => inr (st, m, t)
+    | Interface.Next oc k =>
+      match oc in Interface.outcome _ T return (T -> M bool) -> verdict + machine with
+      | Interface.RegRead r _ => fun next =>
+        match st r with
+        | Some v => step mode f (next v) st m t
+        | None => inl (MissingRegister r)
+        end
+      | Interface.RegWrite r _ v => fun next => step mode f (next tt) (put st r v) m t
+      | Interface.MemRead n req => fun next =>
+        let a := uint (Interface.ReadReq.pa req) in
+        if readable st (Interface.ReadReq.access_kind req) a n && negb (Interface.ReadReq.tag req)
+        then match load_le m a (N.to_nat n) with
+             | Some data => step mode f (next (inl (Z_to_bv _ data, None))) st m t
+             | None => inl (ReadRefused a n)
+             end
+        else inl (ReadRefused a n)
+      | Interface.MemWrite n req => fun next =>
+        let a := uint (Interface.WriteReq.pa req) in
+        if ordinary (Interface.WriteReq.access_kind req) && N.eqb n 8 && spill a &&
+           is_none (Interface.WriteReq.tag req)
+        then step mode f (next (inl None)) st (store64 m a (bv_unsigned (Interface.WriteReq.value req))) t
+        else inl (WriteRefused a n)
+      | Interface.TagRead key => fun next =>
+        if spill (8 * uint key) then step mode f (next (t (uint key))) st m t
+        else inl (TagRefused (uint key))
+      | Interface.TagWrite key v => fun next =>
+        if spill (8 * uint key)
+        then let v' := match mode with
+                       | DropStackTag => v && negb (8 * uint key =? stack_end - 16)
+                       | _ => v
+                       end in
+             step mode f (next tt) st m (fun i => if i =? uint key then v' else t i)
+        else inl (TagRefused (uint key))
+      | Interface.InstrAnnounce _ => fun next => step mode f (next tt) st m t
+      | Interface.BranchAnnounce _ _ => fun next => step mode f (next tt) st m t
+      | _ => fun _ => inl EventRefused
+      end k
+    end
+  end.
+
+Definition same_cap (a b : Capability) : bool :=
+  if Decidable_eq_Capability a b then true else false.
+Definition finish (st : regfile) (count : Z) : verdict :=
+  match st PCC, st x1, st x2, st x10 with
+  | Some pcc, Some cra, Some csp, Some result =>
+    if same_cap pcc (unsealCap back) && same_cap cra back && same_cap csp stack &&
+       negb result.(Capability_tag)
+    then Returned return_addr (uint (regval_from_reg result)) count
+    else BadReturn
+  | _, _, _, _ => BadReturn
+  end.
+
+Fixpoint execute_case (mode : variant) (fuel : nat) (count : Z) (st : regfile) (m : bytes) (t : tags)
+  : verdict :=
+  match fuel with
+  | O => Budget
+  | S f =>
+    match step mode 256 (try_step count true) st m t with
+    | inl reason => reason
+    | inr (st', m', t') =>
+      match st' PC, st' retire_count with
+      | Some pc, Some retired =>
+        if uint retired =? count + 1 then
+          if uint pc =? return_addr then finish st' (count + 1)
+          else execute_case mode f (count + 1) st' m' t'
+        else NoRetirement
+      | _, _ => NoRetirement
+      end
+    end
+  end.
+
+Definition fixture (offset width : nat) : Slot unit :=
+  {| slot_offset := offset; slot_width := width; slot_bound := 1;
+     slot_period := 64; slot_tenant := tt |}.
+Definition trial (mode : variant) (l r : Slot unit) :=
+  match configured 128 (sail_model_init tt) empty_regs with
+  | None => InitRefused
+  | Some st =>
+    let regs := entry_regs st in
+    let regs' : regfile := fun r =>
+      match mode with
+      | NoPMA => if Decidable_eq_register r pma_regions then None else regs r
+      | _ => regs r
+      end in
+    let m := place_slot (place_slot (install text_bytes) slot_left l) slot_right r in
+    let m' : bytes := fun a =>
+      match mode with
+      | ShortText => if a =? entry_addr + Z.of_nat (List.length text_bytes) - 1 then None else m a
+      | NoOffset => if a =? slot_left + 15 then None else m a
+      | _ => m a
+      end in
+    execute_case mode (Nat.div (List.length text_bytes) 4) 0 regs' m' (fun _ => false)
+  end.
+
+(* Cover overlap, touching and reverse strict separation to reach both true exits. *)
+Definition cases := [
+  (fixture 4 8, fixture 10 5);
+  (fixture 4 8, fixture 12 5);
+  (fixture 16 8, fixture 4 5)
+].
+Definition observe (pair : Slot unit * Slot unit) :=
+  let '(l,r) := pair in
+  (Z.of_nat (slot_offset l), Z.of_nat (slot_width l),
+   Z.of_nat (slot_offset r), Z.of_nat (slot_width r), disjoint l r, trial Intact l r).
+Eval vm_compute in (map observe cases).
+Eval vm_compute in (map (fun mode => trial mode (fixture 4 8) (fixture 10 5))
+                         [NoPMA; ShortText; NoOffset; DropStackTag]).

@@ -457,6 +457,9 @@ def main(argv: list[str] | None = None) -> int:
     p_status.add_argument("--revision", help="target HoldFast commit/ref (defaults to HEAD)")
     p_status.add_argument("--json", action="store_true", help="emit JSON status report")
 
+    p_stage0 = sub.add_parser("stage0", help="reduce the Q35d slot cases on the private canonical term")
+    p_stage0.add_argument("--term", type=Path, required=True, help="absolute guest strict-candidate directory")
+
     sub.add_parser("check", help="validate tools/holdfast-pin.json, retained bundles, and pinned docs")
 
     p_readiness = sub.add_parser(
@@ -521,6 +524,11 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.subcommand == "status":
             return _cmd_status(root, args)
+        if args.subcommand == "stage0":
+            from vos import q35d
+
+            print(json.dumps(q35d.stage(root, args.term), indent=2, sort_keys=True))
+            return 0
         if args.subcommand == "check":
             return _cmd_check(root)
         if args.subcommand == "readiness":

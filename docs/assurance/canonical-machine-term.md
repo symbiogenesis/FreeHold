@@ -307,10 +307,10 @@ The generation receipt matches the Q35 emitter preflight's model sources,
 project, target and configuration. The exact re-emission compiles against
 the reviewed private support at the locked prover without diagnostics; a
 recursive kernel check reproduces the retained context byte for byte,
-including its classified floating-point axioms. The new receipt binds the
-actual compiled objects and local resource measurements, making the private
-candidate available for Q35d's bounded Stage 0 input. This is not an
-entry-state reduction verdict or qualification of the production support.
+including its classified floating-point axioms. The receipt binds the
+compiled objects and local resource measurements. [Q35d Stage 0](machine-logic-breakdown.md#q35d-stage-0)
+uses those objects for a bounded reduction through the kernel function's
+return. Production support qualification remains open.
 [Private matched canonical input at `d52b107`](../implementation/retained-evidence/holdfast-canonical-input-d52b107-20261206/manifest.json), SHA256 `26be7f155da68f460aa5b2bfbc08a8324a8ee73de9ee12a92f189e8ad69ce63f`.
 [Prior input binding and missing-object finding at `8cb76e0`](../implementation/retained-evidence/holdfast-canonical-input-8cb76e0-20261206/manifest.json), SHA256 `6f5a73d7f8ff48b7b4a50ab90715ef45c412dfa7536bdc809070747e11bf2b65`.
 

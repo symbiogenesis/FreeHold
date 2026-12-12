@@ -15,24 +15,44 @@ work assigned below. Q35b's canonical-term compile and closure remain its own
 prerequisites. Q35d's Stage 0 may precede the logic, under its existing stop and
 reject conditions; its function proofs wait on the separately landed foundations.
 
-**Q35d Stage 0 entry-state input.** The bounded probe at HoldFast pin
-`d52b107` assembles the committed kernel corpus and checks the selected
-`vos_slot_disjoint` interval against the ELF load: 160 bytes at 40 instruction
-sites. The private strictly compiled canonical hart-0 term reduces the
-constructed entry capabilities to the expected tagged bounds, permission
-masks, cursors and backward-edge return sentry. A partial evaluator of its
-actual `try_step` refuses the first missing input, `pma_regions`, before a
-memory response or function result. The focused probe compiles without
-diagnostics in 1.84 s at 509,460 KiB peak RSS. It supplies neither an independent
-signed-image byte comparison nor an installed memory handler. The next input
-is the configuration-bound PMA register inventory and a byte/tag memory
-handler: install the exact selected bytes and slot records, reduce through the
-return, and compare all three overlapping, touching and separated cases with
-the Gallina result. This is an unfinished entry-state construction, not an
-irreducible canonical-term observation or a Stage 0 reject/adopt verdict.
-[Q35d Stage 0 partial entry-state probe](../implementation/retained-evidence/q35d-stage0-entry-d52b107-20261206/manifest.json), SHA256 `907afbae1c23c4ed60ea0f75ff755814e49868cbc48a568cd40aafce729b24de`.
-
 The [Q35m dependency trial](machine-logic-dependency-trial.md) reproduces strict-source refusals in both required framework chains and records a separately scoped unpriced continuation. Its [upstream import cleanup](machine-logic-dependency-trial.md#the-programequality-imports-separate-assumption-conflict) supplies the source route for F-786 without a local patch; complete framework audits remain unavailable. Q35k requires compatible, carried libraries and remains closed.
+
+## Q35d Stage 0
+
+The [replay at `8631ad30`](../../tools/vos/q35d.py) reduces the assembled
+[`vos_slot_disjoint`](../../corpus/kernel-instance.s) through its return on
+the [private hart-0 candidate](canonical-machine-term.md#8-what-stays-owed-and-the-blocking-input)
+at HoldFast pin `d52b107`. The ELF load matches the bound instruction sites.
+The [entry-state probe](../implementation/retained-evidence/q35d-stage0-entry-d52b107-20261206/manifest.json),
+SHA256 `907afbae1c23c4ed60ea0f75ff755814e49868cbc48a568cd40aafce729b24de`,
+supplies the byte binding, capability constructors and expected entry observations.
+
+The [interpreter](../../tools/q35d/Stage0.v.in) takes the deterministic
+register writes through `hart_state` from the emitted `sail_model_init`,
+including the configuration's PMA regions. It supplies the call state,
+initializes little-endian code and slot bytes and tracks separate raw-key
+tags for the two capability spills. Each `try_step` must retire one
+instruction. Return requires the caller's PC and unsealed PCC, the original
+backward sentry and stack capability, and an untagged integer result.
+The generated input takes the slot record and
+[`disjoint`](../../proofs/CyclicExecutive.v#disjoint) directly from the
+Gallina source.
+
+Overlap, touching and reverse separation returned 0, 1 and 1 in `x10`
+after 36, 23 and 37 retirements respectively, matching the oracle on
+both true branches and the false branch. Removing the PMA register, the
+last instruction byte or a slot-offset byte stopped at the missing input.
+Dropping the saved stack tag failed the return check. Strict compilation
+including all reductions took 1.65 s at 539,848 KiB peak RSS.
+[Q35d Stage 0 private canonical returns](../implementation/retained-evidence/q35d-stage0-returns-d52b107-20261212/manifest.json), SHA256 `67cfd37b808beae2d3294ba95b692761da9b2d9d4395cbefa905c8e0360d41ef`.
+
+Run `python tools/run.py holdfast-pin stage0 --term <absolute-guest-directory>`
+in a linked worktree with the retained strict candidate's sources, objects
+and kernel context in that directory and the probe's support paths available.
+The [host controls](../../tools/tests/test_q35d.py) check the generated input
+and reject substitutions in the returns, refusals and byte identities.
+This bounded development result leaves signed-image correspondence,
+production support, Q35k/Q35l and both general function contracts open.
 
 ## 1. Source identities, terms and qualification
 

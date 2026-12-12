@@ -1,0 +1,34 @@
+{
+  "files": {
+    "Stage0.v.txt": {
+      "bytes": 12176,
+      "encoding": "identity",
+      "path": "Stage0.v.txt",
+      "sha256": "bd54719b3a4dfbb49ddd063b14d9aca5d23b1244840e50f6fed389a6f2653ac4"
+    },
+    "report.json": {
+      "bytes": 3520,
+      "encoding": "identity",
+      "path": "report.json",
+      "sha256": "fba7c94f0f61a058206a2dd49b4d5cdaaf3e9ed2d13966aa1bf9967202116dab"
+    },
+    "stderr.txt": {
+      "bytes": 0,
+      "encoding": "identity",
+      "path": "stderr.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "stdout.txt": {
+      "bytes": 710,
+      "encoding": "identity",
+      "path": "stdout.txt",
+      "sha256": "94ec46305887836ecd74864e00f7b0542faa0750c5af7b5d607189fd701f1a5f"
+    },
+    "usage.txt": {
+      "bytes": 12,
+      "encoding": "identity",
+      "path": "usage.txt",
+      "sha256": "e22d89d8621bdaf1be6eedc0dcce9871cedfa751edc824b0b47ddf9b020d401a"
+    }
+  }
+}
