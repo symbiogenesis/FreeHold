@@ -161,8 +161,11 @@ authority and observes the caller reading both status fields.
 
 The [native receipt verifier](../../../tools/vos/composition_packet_receipt.py#verify_active)
 matches each retired component instruction at its offset in the package RX
-bytes. It binds the ordered offset and word digest for each case, the
-development ELFs, composed image, RX and call layout. The
+bytes. It reconstructs the complete composed ELF from the checked placement
+and rejects a symbol alias to the internal entry even when all loaded bytes
+match and the image digest has been recomputed. The receipt binds the digest
+of each case's ordered offsets and words, the development ELFs, composed
+image, RX and call layout. The
 [retained verifier](../../../tools/vos/composition_packet_receipt.py#verify_retained)
 reconstructs these observations from the report-bound traces and checks
 agreement at shared offsets. The historical `d52b107` package predates

@@ -20,7 +20,13 @@ from tests.test_composition_packet import (
     _expect_packet_error,
     _write_protected_dir,
 )
-from vos import composition_packet, composition_packet_receipt, holdfast_pin, package_artifacts
+from vos import (
+    composition_packet,
+    composition_packet_receipt,
+    holdfast_pin,
+    image,
+    package_artifacts,
+)
 from vos.cli.holdfast_pin import _cmd_packet_package
 
 INDEPENDENT_CASES = True
@@ -146,6 +152,22 @@ def _refuses_changed_payload() -> None:
             raise AssertionError("changed stored object accepted")
 
 
+def _refuses_raw_alias() -> None:
+    with _package() as (root, receipt, assembled, inputs):
+        record = receipt["composed_image"]["image"]
+        path = root / record["path"]
+        original = image.read_fixed_loads(path.read_bytes())
+        base = assembled["base"]
+        section = image.FixedSection(f".{composition_packet.PACKAGE_ID}.text", base, assembled["rx"], executable=True)
+        alias = {"alternate_entry": (section.name, base + receipt["raw_entry_internal_offset"])}
+        changed = image.elf_bytes([section], alias, base)
+        ensure(image.read_fixed_loads(changed) == original, "alias control changed physical loads")
+        path.write_bytes(changed)
+        record["sha256"] = package_artifacts.digest(changed)
+        _expect_packet_error("without symbol aliases", lambda: composition_packet_receipt._compare_payload(
+            root, receipt, assembled, **inputs), "rebound image with a raw entry alias")
+
+
 def _refuses_wrong_active_pin() -> None:
     pin = holdfast_pin.load_pin(ROOT)
     other = "0" * 40 if pin["revision"] != "0" * 40 else "1" * 40
@@ -250,6 +272,7 @@ def cases() -> list[Case]:
         Case("composition-packet-receipt-metadata-refusals", _refuses_metadata_drift),
         Case("composition-packet-receipt-recipe-refused", _refuses_substituted_recipe),
         Case("composition-packet-receipt-payload-refused", _refuses_changed_payload),
+        Case("composition-packet-receipt-raw-alias-refused", _refuses_raw_alias),
         Case("composition-packet-receipt-stale-pin-refused", _refuses_wrong_active_pin),
         Case("composition-packet-receipt-retained-metadata", _retained_metadata),
         Case("composition-packet-receipt-retained-trace-observations", _retained_trace_observations),
