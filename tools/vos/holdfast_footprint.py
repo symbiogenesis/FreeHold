@@ -80,7 +80,7 @@ def verify_observations(footprint: Mapping[str, Any]) -> None:
             or observations.keys() != {"baseline", "previous-adapter", "read-source-extent"}):
         raise ValueError("Q25bb footprint harness or variant inventory differs")
     for variant, reading in observations.items():
-        if not isinstance(reading, dict):
+        if not isinstance(reading, dict) or not reading:
             raise ValueError(f"Q25bb footprint lacks the {variant} observation")
         operations = reading.get("operations")
         if (type(reading.get("htif_code")) is not int or reading["htif_code"] != 0
@@ -95,8 +95,8 @@ def verify_observations(footprint: Mapping[str, Any]) -> None:
                 raise ValueError(f"Q25bb footprint {variant} operation differs at {case}")
             expected = _expected(variant, case, baseline)
             accesses = operation.get("caller_arena_accesses")
-            if accesses != expected or any(type(offset) is not int or type(width) is not int
-                                           for _, offset, width in accesses):
+            if (not isinstance(accesses, list) or accesses != expected
+                    or any(type(offset) is not int or type(width) is not int for _, offset, width in accesses)):
                 raise ValueError(f"Q25bb footprint {variant} caller accesses differ at {case}")
             if expected != baseline:
                 differences.append(case)
