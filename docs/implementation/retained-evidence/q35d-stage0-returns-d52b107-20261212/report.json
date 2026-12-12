@@ -1,0 +1,118 @@
+{
+  "argv": [
+    "timeout",
+    "-k",
+    "5",
+    "1800",
+    "/usr/bin/time",
+    "-f",
+    "%e %M",
+    "-o",
+    "usage.txt",
+    "/root/.opam/verifiedos-rocq-9.3.0-ocaml-5.4.1/bin/rocq",
+    "c",
+    "-boot",
+    "-R",
+    "/root/.opam/verifiedos-rocq-9.3.0-ocaml-5.4.1/lib/coq/theories",
+    "Corelib",
+    "-Q",
+    "/root/.opam/verifiedos-rocq-9.3.0-ocaml-5.4.1/lib/coq/user-contrib/Stdlib",
+    "Stdlib",
+    "-Q",
+    "/root/build/fanout-retained/4b3b843a3b9fe80d0323/holdfast-20261124-canonical/lane/replay-inputs/private/lib/coq/user-contrib/stdpp",
+    "stdpp",
+    "-R",
+    "/root/build/fanout-retained/4b3b843a3b9fe80d0323/holdfast-20261124-canonical/lane/replay-inputs/canonical-support",
+    "SailStdpp",
+    "-R",
+    "/root/build/lane-hf-machine/q35d-stage0/tmpyvfjnviz",
+    "",
+    "-q",
+    "-w",
+    "+default,-abstract-large-number",
+    "-set",
+    "Default Goal Selector=!",
+    "-disallow-sprop",
+    "Stage0.v"
+  ],
+  "canonical_manifest_sha256": "26be7f155da68f460aa5b2bfbc08a8324a8ee73de9ee12a92f189e8ad69ce63f",
+  "cases": [
+    {
+      "case": "overlap",
+      "disjoint": false,
+      "left": {
+        "offset": 4,
+        "width": 8
+      },
+      "retired": 36,
+      "return_pc": 2147490504,
+      "right": {
+        "offset": 10,
+        "width": 5
+      },
+      "x10": 0
+    },
+    {
+      "case": "touching",
+      "disjoint": true,
+      "left": {
+        "offset": 4,
+        "width": 8
+      },
+      "retired": 23,
+      "return_pc": 2147490504,
+      "right": {
+        "offset": 12,
+        "width": 5
+      },
+      "x10": 1
+    },
+    {
+      "case": "separated",
+      "disjoint": true,
+      "left": {
+        "offset": 16,
+        "width": 8
+      },
+      "retired": 37,
+      "return_pc": 2147490504,
+      "right": {
+        "offset": 4,
+        "width": 5
+      },
+      "x10": 1
+    }
+  ],
+  "elapsed_seconds": 1.65,
+  "entry_manifest_sha256": "907afbae1c23c4ed60ea0f75ff755814e49868cbc48a568cd40aafce729b24de",
+  "exit": 0,
+  "function_contracts_proved": false,
+  "holdfast_revision": "d52b107d1c88472550222fc8b609388a6b385e6a",
+  "peak_rss_kib": 539848,
+  "production_qualification": false,
+  "prover": {
+    "bytes": 8850368,
+    "path": "/root/.opam/verifiedos-rocq-9.3.0-ocaml-5.4.1/bin/rocq",
+    "sha256": "e514e102881b5501b5d4d665e191ac1d0a8429e1a30094a719e73dfb1b545e90"
+  },
+  "refusal_controls": [
+    "NoPMA",
+    "ShortText",
+    "NoOffset",
+    "DropStackTag"
+  ],
+  "scope": "Q35d Stage 0 private canonical reduction",
+  "signed_image_bytes_independently_matched": false,
+  "sources_sha256": {
+    "corpus/kernel-instance.s": "7c7d6689bd46328bdfadcf898a6cb1be8e702c70563f7bc48b325b92509ce625",
+    "model/config/verifiedos.json": "7ff6f9dec6fbe0c164d52eea4862cc2cd29fd5d73fe59f498ca6011a1b6f88c2",
+    "proofs/CyclicExecutive.v": "1c67b0f3dcd6de12a67cd7aefa032ad8a87315c77893a72e68c3e823d61e0913",
+    "tools/q35d/Stage0.v.in": "c7ff1c700b9e67f0d144bb564a63d09d89ff2a8a9df849f83419e0c0ef7a96dc",
+    "tools/vos/asm.py": "89aa4fd77963291609a6756bc872c97f26aca61a4815fa0727a54b756da7de0b",
+    "tools/vos/dialect.py": "65fe9d83f372d22b71363759f67884f2fc500c40da6f06739a2bb51314d2ea49",
+    "tools/vos/image.py": "439cae4cfba6c5924dacd1d97fc30618fb694520b21ce25b6e78042fed6a6f17",
+    "tools/vos/q35d.py": "540c8d41ba38dfd91e91b954e5dcfbbda7b6e91629ded961f92bec192db832b9"
+  },
+  "term": "/root/build/fanout-retained/d4bcb0d6dc1873214a10/holdfast-pin-d52b107/lane/strict-candidate",
+  "work": "/root/build/lane-hf-machine/q35d-stage0/tmpyvfjnviz"
+}

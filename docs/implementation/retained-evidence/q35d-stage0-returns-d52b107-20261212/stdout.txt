@@ -1,0 +1,13 @@
+     = [(true, false, (2147485696, 2147522560), 2147489996, 2507);
+        (true, false, (2147532800, 2147540992), 2147540992, 254);
+        (true, true, (2147485696, 2147522560), 2147490504, 2507);
+        (true, false, (2164260864, 2164260904), 2164260864, 2);
+        (true, false, (2164260928, 2164260968), 2164260928, 2)]
+     : list (bool * bool * (Z * Z) * Z * Z)
+     = [(4, 8, 10, 5, false, Returned 2147490504 0 36);
+        (4, 8, 12, 5, true, Returned 2147490504 1 23);
+        (16, 8, 4, 5, true, Returned 2147490504 1 37)]
+     : list (Z * Z * Z * Z * bool * verdict)
+     = [MissingRegister pma_regions; ReadRefused 2147490154 2;
+        ReadRefused 2164260872 8; BadReturn]
+     : list verdict
