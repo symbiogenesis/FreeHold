@@ -162,17 +162,37 @@ The retained per-function call counts and argument modes agree with the
 callee signatures and the operation census. The raw reader resolves an acyclic
 call graph and checks the finite-range loop structure of both packet loops and
 the copy-service loop, including their iterator slots and declared bound shapes.
-This is a structural check against the selected fragment, not a termination
-or semantic interpretation proof. The raw IR stays in native build storage.
+The raw IR stays in native build storage.
 [Independent reader](../../../tools/vos/holdfast_native_ir.py) ·
 [External HoldFast containment](../../../THIRD-PARTY.md#used-by-the-build-not-conveyed) ·
 [Q25dd Stage 0 replay at `d52b107`](../retained-evidence/holdfast-native-ir-d52b107-20261206/manifest.json), SHA256 `a3ecb857eddbaba5ef1873013c5b22ea06ffddc491073570b2d7193cab7f98d1`.
 
-Offline verification checks the observations against the active Q25ba handoff
+Offline readiness checks the observations against the active Q25ba handoff
 and reviewed target identities. Stale revisions, changed target inputs,
 inventory omissions and premature acceptance claims refuse even with
-recomputed manifest hashes. Rechecking the emitted terms requires the two
-native exports.
+recomputed manifest hashes. Rechecking the terms requires both native exports.
+Use `run.py holdfast-pin native-ir --ir-dir <guest-directory>` with the existing
+exports or `--holdfast <checkout>` to generate them. Both modes run the
+[bounded interpreter](../../../tools/vos/holdfast_native_execution.py)
+on the erased IR after matching the raw digests and structural observations.
+
+At `d52b107`, the interpreted packet validator matched every first-slice call
+in the [retained Sail qualification](../retained-evidence/holdfast-q25ba-d52b107-20261206/manifest.json),
+SHA256 `ca174fc8332e129bf00ee177e9469aed4fb35f4bb9eb307b60210a2bf6b3c5e4`.
+The comparison covers the result, copied length, returned descriptor, packet and
+destination bytes, and the sets of backing addresses read and written. It
+detects the redirected empty and full views and the writable partial view.
+The interpreter also checks ring occupancy across wraparound, successful
+and refused generation changes, slot decoding, little-endian reads and staged
+prefix copies against independent examples.
+
+The copy-service export omits the values of module constants and the identity
+of constructors in pattern tests. Its match arms in `CanTransitionSlot`,
+`SlotStateCode`, `LowByte` and `UsizeToU32` contain only `nop`. Q25dd must
+preserve these inputs and arm bodies before the complete `Submit` and `Take`
+paths can be interpreted. The reader reports these gaps and rejects execution
+of unsupported operations. The bounded comparisons establish neither general
+termination nor source or machine correspondence.
 
 The trial checks the abstract Rocq evaluator separately from the two clients'
 lowered IR. Q25dd still needs a checked interpretation of those emitted terms.

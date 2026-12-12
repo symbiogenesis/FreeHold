@@ -1,0 +1,359 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Bounded development execution of selected erased HoldFast Stage 0 terms.
+
+The interpreter consumes frame-checked IR. Its spans address one initialized
+byte arena per call. A shared borrow cannot write through a derived span.
+There is no source evaluator, target instruction model or admission judgment.
+"""
+
+import json
+import operator
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, replace
+from types import MappingProxyType
+from typing import Any, Final
+
+type Node = dict[str, Any]
+type Frame = dict[str, object]
+_BINARY: Final[dict[str, Callable[[int, int], int]]] = {
+    "+": operator.add, "^": operator.xor, "&": operator.and_, "|": operator.or_,
+    "==": operator.eq, "!=": operator.ne, "<": operator.lt, ">": operator.gt, "<=": operator.le,
+}
+_ERRORS: Final = {"FramingShort": 1, "BadMagicOrFlags": 2, "LengthOutOfBounds": 3, "ChecksumRejected": 4}
+_PACKET_CASES: Final = ("empty", "full", "partial", "short", "bad-magic", "oversized",
+                        "checksum", "overlap", "bad-flags-and-oversized")
+
+
+def _uint(value: object, width: int = 64) -> int:
+    if type(value) is not int or not 0 <= value < (1 << width):
+        raise ValueError(f"Stage 0 expected an unsigned {width}-bit integer")
+    return value
+
+
+def _boolean(value: object) -> bool:
+    if type(value) is not bool:
+        raise ValueError("Stage 0 expected a boolean")
+    return value
+
+
+@dataclass(frozen=True)
+class Span:
+    base: int
+    length: int
+    writable: bool
+
+    def subspan(self, offset: object, count: object) -> Span:
+        start, size = _uint(offset), _uint(count)
+        if start + size > self.length:
+            raise ValueError("Stage 0 span bounds exceeded")
+        return Span(self.base + start, size, self.writable)
+
+    def disjoint(self, other: Span) -> bool:
+        return self.base + self.length <= other.base or other.base + other.length <= self.base
+
+
+def _span(value: object) -> Span:
+    if not isinstance(value, Span):
+        raise TypeError("Stage 0 expected a span")
+    return value
+
+
+@dataclass(frozen=True)
+class _Return:
+    value: object
+
+
+class Machine:
+    """Execute only the operations needed for the bounded comparisons."""
+
+    def __init__(self, functions: Mapping[str, Node], arena: bytearray) -> None:
+        self.functions = functions
+        self.arena = arena
+        self.reads: set[int] = set()
+        self.writes: set[int] = set()
+        self.remaining = 4096
+
+    def _tick(self) -> None:
+        self.remaining -= 1
+        if self.remaining < 0:
+            raise ValueError("Stage 0 development execution budget exceeded")
+
+    def bounds(self, span: Span) -> slice:
+        end = span.base + span.length
+        if end > len(self.arena) or span.base < 0 or span.length < 0:
+            raise ValueError("Stage 0 span leaves the arena")
+        return slice(span.base, end)
+
+    def _extent(self, span: Span, *, write: bool) -> slice:
+        extent = self.bounds(span)
+        if write and not span.writable:
+            raise ValueError("Stage 0 write through read-only span")
+        (self.writes if write else self.reads).update(range(extent.start, extent.stop))
+        return extent
+
+    def call(self, name: str, *args: object) -> object:
+        fn = self.functions[name]
+        frame: Frame = {}
+        for param, value in zip(fn["parameters"], args, strict=True):
+            binding = value
+            if param["mode"] == "in" and isinstance(value, Span):
+                binding = replace(value, writable=False)
+            elif isinstance(value, dict) and param["mode"] != "ref":
+                binding = MappingProxyType(value) if param["mode"] == "in" else value.copy()
+            frame[param["name"]] = binding
+        result = self._statement(fn["frame"]["body"], frame)
+        if result is None:
+            if fn["result_type"] != "Unit":
+                raise ValueError(f"{name}: non-unit function fell through")
+            return None
+        return result.value
+
+    def _statement(self, node: Node, frame: Frame) -> _Return | None:
+        self._tick()
+        op = node["op"]
+        if op == "seq":
+            for stmt in node["stmts"]:
+                result = self._statement(stmt, frame)
+                if result is not None:
+                    return result
+        elif op in ("ret", "fail_exit"):
+            if node["loans_restored"] is not True or (op == "fail_exit" and node["pending_loans"] != []):
+                raise ValueError("Stage 0 return has outstanding loans")
+            return _Return(self._expr(node["value"], frame))
+        elif op == "branch":
+            arm = "then" if _boolean(self._expr(node["cond"], frame)) else "else"
+            return self._statement(node[arm], frame)
+        elif op == "loop_bounded":
+            start = _uint(self._expr(node["start"], frame))
+            end = _uint(self._expr(node["end"], frame))
+            for index in range(start, end):
+                frame[node["iter"]] = index
+                result = self._statement(node["body"], frame)
+                if result is not None:
+                    return result
+        elif op in ("val_assign", "cap_move"):
+            value = self._expr(node["expr"], frame)
+            if (op == "cap_move") != isinstance(value, Span):
+                raise ValueError("Stage 0 assignment representation mismatch")
+            frame[node["dst"]] = value
+        elif op == "cap_spill":
+            _span(frame[node["src"]])
+        elif op == "place_write":
+            place = node["place"]
+            if node["operator"] != "=":
+                raise ValueError("unsupported Stage 0 update")
+            value = self._expr(node["value"], frame)
+            if place == "ring.Generation" and isinstance(ring := frame["ring"], dict):
+                ring["Generation"] = _uint(value, 32)
+            elif place == "acc" and place in frame:
+                frame[place] = _uint(value, 8)
+            else:
+                raise ValueError("unsupported Stage 0 place")
+        elif op == "mem_write":
+            span = _span(self._expr(node["cap"], frame)).subspan(self._expr(node["index"], frame), 1)
+            byte = _uint(self._expr(node["value"], frame), 8)
+            self.arena[self._extent(span, write=True)] = bytes([byte])
+        elif op == "eval_stmt":
+            self._expr(node["expr"], frame)
+        elif op != "nop":
+            raise ValueError(f"unsupported Stage 0 statement {op}")
+        return None
+
+    def _expr(self, node: Node, frame: Frame) -> object:
+        self._tick()
+        op = node["op"]
+
+        def child(key: str) -> object:
+            return self._expr(node[key], frame)
+
+        def args() -> list[object]:
+            return [self._expr(item, frame) for item in node["args"]]
+
+        if op == "var":
+            if node["name"] not in frame:
+                raise ValueError(f"unbound Stage 0 name {node['name']}")
+            return frame[node["name"]]
+        if op == "const_nat":
+            literal = node["literal"]
+            return _uint(int(literal, 0) if isinstance(literal, str) else literal)
+        if op == "const_bool":
+            return _boolean(node["literal"])
+        if op == "const_unit" and node["literal"] is None:
+            return None
+        if op == "read_field":
+            target = child("target")
+            if isinstance(target, Mapping):
+                return _uint(target[node["field"]], 32)
+            if node["field"] == "Length":
+                return _span(target).length
+        if op == "scalar_unary" and node["operator"] == "!":
+            return not _boolean(child("expr"))
+        if op == "short_circuit_branch" and node["operator"] == "||":
+            return _boolean(child("left")) or _boolean(child("right"))
+        if op == "scalar_binary" and node["operator"] in _BINARY:
+            result = _BINARY[node["operator"]](_uint(child("left")), _uint(child("right")))
+            return result if type(result) is bool else _uint(result)
+        if op == "scalar_intrinsic":
+            arg, = args()
+            target = node["target"]
+            if node["intrinsic"] == "From" and target["op"] == "var" and target["name"] in ("u32", "usize"):
+                return _uint(arg, 32 if target["name"] == "u32" else 64)
+            if node["intrinsic"] == "WrappingSub":
+                return (_uint(child("target"), 32) - _uint(arg, 32)) % (1 << 32)
+            if node["intrinsic"] == "ShiftLeft":
+                return _uint(_uint(child("target"), 32) << _uint(arg, 5), 32)
+        if op == "construct_union":
+            return node["ctor"]
+        if op == "construct_value":
+            return (node["ctor"], *args())
+        if op == "call_static":
+            return self.call(node["callee"], *args())
+        if op == "cap_borrow" and node["mode"] in ("in", "ref"):
+            return child("expr")
+        if op == "cap_attenuate":
+            if node["keep_read"] is not True or node["keep_write"] is not False or node["raises_perms"] is not False:
+                raise ValueError("Stage 0 expected read-only attenuation")
+            return replace(_span(child("cap")), writable=False)
+        if op == "cap_narrow":
+            if node["bounds_checked"] is not True or node["widens_bounds"] is not False:
+                raise ValueError("unchecked Stage 0 narrowing")
+            start, size = args()
+            return _span(child("cap")).subspan(start, size)
+        if op == "cap_disjoint":
+            other, = args()
+            return _span(child("cap")).disjoint(_span(other))
+        if op == "mem_read":
+            src = _span(child("cap")).subspan(child("index"), 1)
+            return self.arena[self._extent(src, write=False)][0]
+        if op == "mem_fill":
+            start, size, byte = args()
+            dst = _span(child("cap")).subspan(start, size)
+            target_slice = self._extent(dst, write=True)
+            self.arena[target_slice] = bytes([_uint(byte, 8)]) * dst.length
+            return None
+        if op == "mem_copyprefix":
+            source, count = args()
+            src = _span(source).subspan(0, count)
+            dst = _span(child("cap")).subspan(0, count)
+            if not src.disjoint(dst):
+                raise ValueError("overlapping Stage 0 copy")
+            self.arena[self._extent(dst, write=True)] = self.arena[self._extent(src, write=False)]
+            return None
+        raise ValueError(f"unsupported Stage 0 expression {op}")
+
+
+def _packet_result(value: object, dst: Span) -> tuple[int, int, dict[str, int]]:
+    match value:
+        case ("Ok", ("ValidatedPacket", copied, Span() as view)):
+            count = _uint(copied)
+            if view != Span(dst.base + 4, count, False) or count > 4:
+                raise ValueError("Stage 0 returned a misdirected or writable payload view")
+            error = 0
+        case ("Err", str(reason)) if reason in _ERRORS:
+            count, error, view = 0, _ERRORS[reason], dst
+        case _:
+            raise ValueError("Stage 0 invalid packet result")
+    # The scalar ABI encodes an error with an invalid descriptor over dst.
+    return error, count, {"base": view.base, "cursor": view.base, "length": view.length,
+                          "tag": int(not error), "perm_read": int(not error), "perm_write": 0}
+
+
+def _packet_case(functions: Mapping[str, Node], case: Node, *, expected_difference: str | None = None) -> None:
+    name = case["case"]
+    data, before = bytes.fromhex(case["input"]), bytes.fromhex(case["before"])
+    dst = Span(64, len(before), True)
+    packet = Span(68 if name == "overlap" else 128, len(data), False)
+    arena = bytearray(136)
+    machine = Machine(functions, arena)
+    dst_slice = machine.bounds(dst)
+    pkt_slice = machine.bounds(packet)
+    arena[dst_slice], arena[pkt_slice] = before, data
+    if arena[dst_slice] != before:
+        raise ValueError("inconsistent overlapping packet inputs")
+    result = machine.call("PrepareAndValidatePacket", dst, packet)
+    error, copied, view = _packet_result(result, dst)
+    mismatches = []
+    if expected_difference is not None:
+        key = expected_difference.removeprefix("view.")
+        changed = {"cursor": packet.base + 4, "perm_write": 1}[key]
+        if error or view[key] == changed or case["view"][key] != changed:
+            raise ValueError(f"Stage 0 packet {name}: control did not change {expected_difference}")
+        view = view | {key: changed}
+        mismatches.append(expected_difference)
+    observed = {"error": error, "copied": copied, "view": view, "after": arena[dst_slice].hex(),
+                "input": arena[pkt_slice].hex(), "backing_reads": sorted(machine.reads),
+                "backing_writes": sorted(machine.writes), "mismatches": mismatches}
+    for key, value in observed.items():
+        if json.dumps(case[key], sort_keys=True) != json.dumps(value, sort_keys=True):
+            raise ValueError(f"Stage 0 packet {name}: {key} differs from the retained Sail call")
+
+
+def packet_checks(functions: Mapping[str, Node], calls: list[Node]) -> list[str]:
+    names = [case["case"] for case in calls]
+    if tuple(names) != _PACKET_CASES:
+        raise ValueError("Stage 0 packet comparison requires the complete first-slice call inventory")
+    for case in calls:
+        _packet_case(functions, case)
+    arena = bytearray(10)
+    machine = Machine(functions, arena)
+    dst = Span(0, len(arena), True)
+    machine.call("WritePacket8", dst, *range(1, 9))
+    if arena != bytes(range(1, 9)) + bytes(2):
+        raise ValueError("Stage 0 packet writer disagrees with the input bytes")
+    arena[:] = b"\xaa" * len(arena)
+    if machine.call("PrepareSliceHeader", dst) != Span(0, 4, False) or arena != b"V\0\0\1" + bytes(6):
+        raise ValueError("Stage 0 slice header initialization or view differs")
+    return list(_PACKET_CASES)
+
+
+def packet_control(
+    functions: Mapping[str, Node], calls: list[Node], altered: list[Node], case: str, difference: str,
+) -> None:
+    """Require the named view mismatch for the same inputs as the accepted call."""
+    if not altered or len(altered) > len(calls) or altered[-1]["case"] != case:
+        raise ValueError("Stage 0 packet control uses the wrong case")
+    for reference, candidate in zip(calls[:len(altered)], altered, strict=True):
+        if any(candidate[key] != reference[key] for key in ("case", "input", "before")):
+            raise ValueError("Stage 0 packet control changes its inputs")
+        _packet_case(functions, candidate, expected_difference=difference if candidate["case"] == case else None)
+
+
+def copy_checks(functions: Mapping[str, Node]) -> dict[str, int]:
+    """Exercise self-contained copy routines without filling in missing module constants."""
+    counts: dict[str, int] = {}
+
+    def check(name: str, *args: object, expected: object, arena: bytearray | None = None) -> Machine:
+        machine = Machine(functions, bytearray() if arena is None else arena)
+        value = machine.call(name, *args)
+        if type(value) is not type(expected) or value != expected:
+            raise ValueError(f"Stage 0 {name}: unexpected result")
+        counts[name] = counts.get(name, 0) + 1
+        return machine
+
+    for produced, consumed in ((0, 0), (64, 0), (0, 255), (1, 2), (0, 0xFFFFFFFF), (0xFFFFFFFF, 256)):
+        check("RingOccupancy", produced, consumed, expected=(produced - consumed) % 256)
+    for generation, produced, accepted in ((0, 7, False), (2, 8, False), (2, 7, True)):
+        ring = {"Generation": 1, "Produced": produced, "Consumed": 7}
+        expected_ring = ring | {"Generation": generation if accepted else 1}
+        check("InitGeneration", ring, generation, expected=accepted)
+        if ring != expected_ring:
+            raise ValueError("Stage 0 generation update changed the wrong fields")
+    for code, ctor in enumerate(("Free", "Writing", "Submitted", "Accepted", "Terminal", "Reclaimed", "Free")):
+        check("DecodeSlotState", code, expected=ctor)
+    data = bytes.fromhex("deadbeef0192")
+    for offset in (0, 1, 2):
+        read = check("ReadU32", Span(0, len(data), False), offset, arena=bytearray(data),
+                     expected=int.from_bytes(data[offset:offset + 4], "little"))
+        if read.reads != set(range(offset, offset + 4)) or read.writes:
+            raise ValueError("Stage 0 little-endian read footprint differs")
+    for offset, count in ((0, 0), (3, 1), (1, 4), (0, len(data))):
+        arena = bytearray(data + b"\x99" * 8)
+        expected = arena.copy()
+        base = len(data)
+        expected[base:base + count] = data[offset:offset + count]
+        copy = check("CopyStagedPrefix", Span(base, 8, True), Span(0, base, False), offset, count,
+                     expected=None, arena=arena)
+        if (arena != expected or copy.reads != set(range(offset, offset + count))
+                or copy.writes != set(range(base, base + count))):
+            raise ValueError("Stage 0 staged prefix contents or footprint differ")
+    return counts
