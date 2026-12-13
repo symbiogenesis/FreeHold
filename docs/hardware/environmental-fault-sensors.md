@@ -31,7 +31,7 @@ coverage and rates do not become FreeHold values.
 | Datapath timing margin | Locally placed critical-path replica/canary driven by fixed public excitation, comparing its physical delay with a fixed margin | [Alnajjar et al., *PVT-induced timing error detection through replica circuits and time redundancy*, 2013](https://www.jstage.jst.go.jp/article/elex/10/5/10_10.20130081/_pdf), studies replica-path monitoring and mismatch with functional paths. This selection uses a monitor-only replica, not execution recovery, replay, or an architectural operand comparison. Replica correspondence and local coverage must be qualified. |
 | Logic-tier illumination | Distributed direct CMOS photodiode/photocurrent detector with threshold output | [The authors' institutional record of *Silicon Proven … Sub-Vt Optical Sensor for Hardware Security Applications*, 2023](https://cris.biu.ac.il/en/publications/silicon-proven-129-%CE%BCm-18-%CE%BCm-65nm-sub-vt-optical-sensor-for-hardwa/) identifies direct optical sensing inside the digital logic fabric; the publication is [IEEE Access, DOI 10.1109/ACCESS.2023.3338001](https://doi.org/10.1109/ACCESS.2023.3338001). Device/process transfer, spectral response and placement are qualification work. No reported sensitivity or false-positive rate is imported. |
 
-OpenTitan is read at this repository's gitlink revision
+The sensor comparison uses OpenTitan
 `7d46c648e2016d23275a6c50b6e5393e1806cc8e`, under its
 [root Apache-2.0 LICENSE](https://github.com/lowRISC/opentitan/blob/7d46c648e2016d23275a6c50b6e5393e1806cc8e/LICENSE)
 and the inspected RTL's Apache-2.0 headers, re-read on 2026-11-08. The
@@ -39,7 +39,9 @@ sensor-controller and alert-handler RTL and all three operation documents
 remain byte-identical to the preceding source reading, while `ast.sv` and
 `ast_part_secondary.sv` narrow partition clock/reset/bypass ports without
 changing the structures below. [Exact source identities](../implementation/retained-evidence/submodules-20261108/hardware.json)
-record this comparison. This document incorporates no source.
+record this comparison. The [source census](../implementation/evidence/upstream-source-refresh-20261213.json)
+shows that the current OpenTitan gitlink changes the AST sources. The findings
+below apply only to the reviewed revision. This document incorporates no source.
 Its existing [third-party row](../../THIRD-PARTY.md#pinned-as-submodules) remains the
 licensing/provenance owner; an implementation that copies or adapts code owes its
 own incorporation reading and distribution record.

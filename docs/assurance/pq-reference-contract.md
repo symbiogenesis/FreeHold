@@ -14,9 +14,12 @@ Acceptance is conjunctive. A structural scheme with abstract oracles, finite exa
 
 ## Executable-oracle dependency refresh
 
-The independent OpenSSL oracle selects the 3.5 LTS line. A refresh to 3.5.9
-uses its exact official source archive, revision and own Apache-2.0 license
-instruments. A single source/build identity owner governs the boot-signature,
+The independent oracle uses OpenSSL 3.5.9 on the 3.5 LTS line. The
+[hosted qualification workflow](../../tools/ci/README.md#openssl-oracle-refresh)
+can select 3.5.10 for the three campaigns below. Focused native checks alone
+do not qualify the candidate. Each release has its own
+[archive, revision and license record](../../THIRD-PARTY.md#post-quantum-validation-inputs).
+A single source/build identity owner governs the boot-signature,
 ML-KEM, ML-DSA and image-signing consumers. Private source installation leaves
 the system package unchanged. A source-built receipt identifies its source
 license and successful build; it must not claim the distribution package's
