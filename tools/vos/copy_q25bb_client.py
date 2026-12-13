@@ -29,6 +29,7 @@ from vos import (  # noqa: E402
     copy_service,
     copy_target,
     corpus,
+    holdfast_handoff_census,
     image,
     trace,
 )
@@ -598,6 +599,7 @@ def run_native_parity(
     holdfast_repo: Path,
     prepared_header: Path,
     *,
+    holdfast_rev: str,
     cc: str = "cc",
     timeout: int = 120,
 ) -> dict[str, object]:
@@ -614,7 +616,7 @@ def run_native_parity(
             "raise SystemExit(main(sys.argv[1:]))"
         ),
         str(holdfast_repo / "tools"),
-        "--verifiedos-git-dir",
+        f"--{holdfast_handoff_census.handoff_project(holdfast_rev)}-git-dir",
         str(git_dir),
         "--prepared-header",
         str(prepared_header),
@@ -638,6 +640,18 @@ def run_native_parity(
     return cast(dict[str, object], parsed)
 
 
+def _check_native_baseline(report: Mapping[str, object]) -> None:
+    schema = report.get("schema")
+    if schema == "holdfast-copy-trial-native/2":
+        field = "freehold_revision"
+    elif schema == "holdfast-copy-trial-native/1":
+        field = "verifiedos_revision"
+    else:
+        raise ValueError(f"unexpected native parity schema: {schema!r}")
+    _require(report.keys() & {"freehold_revision", "verifiedos_revision"} == {field}
+             and report.get(field) == FROZEN_SOURCE_REVISION, f"native parity {field} mismatch")
+
+
 def build_native_parity_report(
     holdfast_rev: str,
     native_report: Mapping[str, object],
@@ -645,14 +659,7 @@ def build_native_parity_report(
     controls: Mapping[str, object],
 ) -> dict[str, object]:
     """Compare HoldFast host-native exit codes against purecap target exit codes."""
-    _require(
-        native_report.get("schema") == "holdfast-copy-trial-native/1",
-        f"unexpected native parity schema: {native_report.get('schema')!r}",
-    )
-    _require(
-        native_report.get("verifiedos_revision") == FROZEN_SOURCE_REVISION,
-        f"native parity verifiedos_revision mismatch: {native_report.get('verifiedos_revision')!r}",
-    )
+    _check_native_baseline(native_report)
     _require(
         native_report.get("target_declarations_syntax_exit") == 0,
         "native parity target declaration syntax check failed",
@@ -821,6 +828,7 @@ def _replay(
             root,
             holdfast_sources,
             prepared / "include/copy_service_config.h",
+            holdfast_rev=holdfast_rev,
             cc=cc,
             timeout=timeout,
         )
@@ -1101,14 +1109,7 @@ def _validate_native_parity(
     native_report = native_parity.get("native_report")
     _require(isinstance(native_report, Mapping), "native_parity: missing native_report")
     nr_map = cast(Mapping[str, object], native_report)
-    _require(
-        nr_map.get("schema") == "holdfast-copy-trial-native/1",
-        "native_parity: unexpected native_report schema",
-    )
-    _require(
-        nr_map.get("verifiedos_revision") == FROZEN_SOURCE_REVISION,
-        "native_parity: native_report verifiedos_revision mismatch",
-    )
+    _check_native_baseline(nr_map)
     _require(
         nr_map.get("target_declarations_syntax_exit") == 0,
         "native_parity: target_declarations_syntax_exit must be 0",

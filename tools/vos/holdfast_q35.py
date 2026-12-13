@@ -256,15 +256,18 @@ def _continuity(
                  f"Q35 producer contract identity differs: {name}")
     files = holdfast["consumer_files"]
     old_files = previous["holdfast"]["consumer_files"]
-    owners = set(holdfast_pin.Q35_SOURCE_PRODUCERS)
-    _require(owners <= files.keys() and owners <= old_files.keys(), "Q35 producer source inventory is incomplete")
+    prior_owners = holdfast_pin.q35_source_producers(previous_revision)
+    current_owners = holdfast_pin.q35_source_producers(revision)
+    owners = prior_owners | current_owners
+    _require(owners <= files.keys() and prior_owners <= old_files.keys(), "Q35 producer source inventory is incomplete")
     for path, identity in files.items():
         _require(set(identity) == {"before", "after"}
                  and all(value is None or _hex(value, 40) for value in identity.values())
                  and (identity["before"] is not None or identity["after"] is not None)
                  and (path not in owners or (
-                     identity["before"] is not None and identity["after"] is not None
-                     and identity["before"] == old_files[path]["after"])),
+                     (identity["before"] is not None) == (path in prior_owners)
+                     and (identity["after"] is not None) == (path in current_owners)
+                     and (path not in prior_owners or identity["before"] == old_files[path]["after"]))),
                  f"Q35 producer source continuity differs: {path}")
     changed = sorted(path for path in owners if files[path]["before"] != files[path]["after"])
     _require(changed == holdfast["changed_producer_files"], "Q35 changed producer source inventory differs")

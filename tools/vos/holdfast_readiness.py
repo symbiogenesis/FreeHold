@@ -1470,18 +1470,23 @@ def verify_handoff_payload(
                     )
                 normalized_claims[suite][extra_key] = False
 
-    tools_raw = _as_dict(payload.get("verifiedos_tools"), "handoff.verifiedos_tools")
+    project = holdfast_handoff_census.handoff_project(revision)
+    tools_key = f"{project}_tools"
+    if (payload.keys() & {"freehold_tools", "verifiedos_tools"} != {tools_key}
+            or payload.get("scope") != f"holdfast-{project}-handoff-v1"):
+        raise ReadinessError("handoff scope or target tool field differs from the pinned revision")
+    tools_raw = _as_dict(payload.get(tools_key), f"handoff.{tools_key}")
     tools: dict[str, str] = {}
     for tool_name in ("ccomp", "simulator", "profile"):
-        tool_entry = _as_dict(tools_raw.get(tool_name), f"handoff.verifiedos_tools.{tool_name}")
+        tool_entry = _as_dict(tools_raw.get(tool_name), f"handoff.{tools_key}.{tool_name}")
         tools[tool_name] = _require_sha256(
-            tool_entry.get("sha256"), f"handoff.verifiedos_tools.{tool_name}.sha256"
+            tool_entry.get("sha256"), f"handoff.{tools_key}.{tool_name}.sha256"
         )
 
     result: dict[str, Any] = {
         "revision": revision,
         "manifest_sha256": claimed_digest,
-        "verifiedos_tools": tools,
+        "target_tools": tools,
         "packet_entry_tools": _verify_entry_tools(payload, tools_raw, revision),
         "deployed_claims": normalized_claims,
         "non_acceptance": dict.fromkeys(_NON_ACCEPTANCE_TOP_FLAGS, False),
@@ -1721,9 +1726,10 @@ def _verify_readiness_audits(
         if entry_tools is not None:
             if ea.get("sail_executed") is not True or ea.get("ccomp_used") is not True:
                 raise ReadinessError("Q25ap retained entry audit requires compiler and Sail execution")
+            project = holdfast_handoff_census.handoff_project(verified_handoff["revision"])
             if (set(sail_producers) != {"simulator", "profile"}
                     or {"ccomp": ea.get("ccomp_producer"), **sail_producers} != entry_tools
-                    or handoff_verify.get("verifiedos_tools") != entry_tools
+                    or handoff_verify.get(f"{project}_tools") != entry_tools
                     or handoff_verify.get("manifest_sha256") != verified_handoff["manifest_sha256"]):
                 raise ReadinessError("Q25ap retained target tools or verification receipt differ from the live handoff")
         elif "ccomp_producer" in ea:
@@ -2378,7 +2384,7 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
     ):
         coverage = _as_dict(verified_handoff["packet_source_core"], "q25ba reused packet source-core coverage")
         _verify_packet_kernel_erasure(coverage["pure_inline_proof_neighbor"], coverage["core"]["source_package"], revision=revision)
-    tools = cast(dict[str, str], verified_handoff["verifiedos_tools"])
+    tools = cast(dict[str, str], verified_handoff["target_tools"])
     ccomp_sha = tools["ccomp"]
     simulator_sha = tools["simulator"]
     profile_sha = tools["profile"]

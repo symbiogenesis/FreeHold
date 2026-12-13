@@ -9,7 +9,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, Final, cast
 
-from vos import copy_q25bb_client
+from vos import copy_q25bb_client, holdfast_handoff_census
 
 PIN_FILE: Final = "tools/holdfast-pin.json"
 SCHEMA: Final = "verifiedos-holdfast-pin/1"
@@ -36,7 +36,6 @@ Q35_SOURCE_PRODUCERS: Final[tuple[str, ...]] = (
     "tools/toolchain/menhir_fork.py",
     "tools/toolchain/packet_protected.py",
     "tools/toolchain/parser_checked.py",
-    "tools/toolchain/verifiedos_handoff.py",
 )
 Q25BA_IMPACT_PREFIXES: Final[tuple[str, ...]] = (
     "examples/first_slice.hf",
@@ -46,6 +45,7 @@ Q25BA_IMPACT_PREFIXES: Final[tuple[str, ...]] = (
     "tools/toolchain/first_slice.py",
     "tools/toolchain/packet_",
     "tools/toolchain/verifiedos_handoff.py",
+    "tools/toolchain/freehold_handoff.py",
     "tools/toolchain/core_soundness.py",
 )
 Q25BB_IMPACT_PREFIXES: Final[tuple[str, ...]] = (
@@ -132,6 +132,11 @@ def _extract_menhir_revision(source_bytes: bytes) -> str:
     return str(match.group(1))
 
 
+def q35_source_producers(revision: str) -> set[str]:
+    project = holdfast_handoff_census.handoff_project(revision)
+    return {*Q35_SOURCE_PRODUCERS, f"tools/toolchain/{project}_handoff.py"}
+
+
 def inspect_holdfast(
     repo: Path,
     pin_doc: Mapping[str, Any],
@@ -178,7 +183,7 @@ def inspect_holdfast(
     changed_files = sorted(name for name in diff_raw.decode("utf-8").split("\0") if name)
     commit_count = int(_git(repo, "rev-list", "--count", f"{current}..{resolved}").decode("utf-8").strip())
 
-    q35_producers = sorted(set(changed_files) & set(Q35_SOURCE_PRODUCERS))
+    q35_producers = sorted(set(changed_files) & (q35_source_producers(current) | q35_source_producers(resolved)))
     q25ba_touched = sorted(
         path for path in changed_files if path.startswith(Q25BA_IMPACT_PREFIXES)
     )
@@ -342,7 +347,10 @@ def _render_pin_region(
                 p2 += " The reviewed diagnostics change the generated lexer and parser implementations."
             else:
                 p2 += " The Menhir grammar refactor changes the generated parser implementation."
-        if comp.get("codegen_changes"):
+        if set(comp.get("codegen_changes", {})) == {"lowered_c_sha256"}:
+            p2 = p2.replace("lowered C, Clight and assembly.", "Clight and assembly. "
+                            "The FreeHold profile name changes a comment in the lowered C.")
+        elif comp.get("codegen_changes"):
             p2 = (
                 f"The compiler-backed Q25ba replay matches `{prev_short}` on all {elf_count} development ELFs, "
                 f"{call_count} call observations, normalized Sail traces, Clight and assembly. "
@@ -426,6 +434,7 @@ def _render_pin_region(
         return f"{p1}\n\n{p2}"
 
     if name == "protected-entry":
+        project = holdfast_handoff_census.handoff_project(revision)
         comp = _load_active_replay_json(evidence_root, pin_doc, "q25ba", "comparison.json", cache)
         prev_short = str(comp.get("previous_revision") or pin_doc["previous_revision"])[:7]
         protected_count = len(cast(Mapping[str, Any], comp["matching_protected_entry_fields"]))
@@ -438,7 +447,7 @@ def _render_pin_region(
                 "The [FreeHold reader](tools/vos/holdfast_packet_entry.py) identity matches and FreeHold "
                 "HoldFast tests pass; composition still owes the installed import sentry, IDL and caller "
                 "derivation, raw-entry exclusion and exact-image admission. "
-                f"[Handoff replay procedure]({repo_url}/blob/{revision}/tools/README.md#verifiedos-packet-pilot-replay)."
+                f"[Handoff replay procedure]({repo_url}/blob/{revision}/tools/README.md#{project}-packet-pilot-replay)."
             )
         return (
             f"The `{short}` handoff reconstructs the protected component from the checked lowering, "
@@ -450,7 +459,7 @@ def _render_pin_region(
             "Legal short and overlapping spans with 40-byte descriptors reach the validator and freshly write `FramingShort`. "
             "The harness uses a trusted caller and shared PCC. The composition still owes the installed import sentry, "
             "IDL and caller derivation, raw-entry exclusion and exact-image admission. "
-            f"[Handoff replay procedure]({repo_url}/blob/{revision}/tools/README.md#verifiedos-packet-pilot-replay)."
+            f"[Handoff replay procedure]({repo_url}/blob/{revision}/tools/README.md#{project}-packet-pilot-replay)."
         )
 
     if name == "q35":
@@ -513,7 +522,9 @@ def _render_pin_region(
                 f"and catches all {fp_controls} footprint fault controls."
             )
         syntax_clause = ""
-        if qual.get("source_example_changes"):
+        if qual.get("source_example_changes") and holdfast_handoff_census.handoff_project(revision) == "freehold":
+            syntax_clause = " The replay binds the renamed FreeHold example and regenerated copy-service Gallina."
+        elif qual.get("source_example_changes"):
             syntax_clause = " The replay binds the canonical effect syntax and regenerated copy-service Gallina."
         if qual.get("reviewed_adapter_changes"):
             syntax_clause += (

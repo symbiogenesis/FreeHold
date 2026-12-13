@@ -14,7 +14,7 @@ from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import Any, Final, cast
 
-from vos import holdfast_native_execution, holdfast_pin
+from vos import holdfast_handoff_census, holdfast_native_execution, holdfast_pin
 from vos.jsonutil import unique_object
 
 SCHEMA: Final = "verifiedos-holdfast-native-ir/1"
@@ -591,9 +591,6 @@ def _active_bundle(root: Path) -> tuple[dict[str, Any], Path, dict[str, Any]]:
     handoff = _json(_member(qmanifest, qfiles, "verifiedos-handoff.json.gz", compressed=True), "handoff")
     receipt = _json(_member(qmanifest, qfiles, "handoff-verify.json"), "handoff verification")
     handoff_digest = _sha(_canonical({k: v for k, v in handoff.items() if k != "manifest_sha256"}))
-    for item in (handoff, receipt):
-        _equal(item.get("schema"), 1, "handoff schema")
-        _equal(item.get("scope"), "holdfast-verifiedos-handoff-v1", "handoff scope")
     _require(handoff.get("manifest_sha256") == handoff_digest
              and receipt.get("manifest_sha256") == handoff_digest
              and handoff.get("git_revision") == revision and receipt.get("git_revision") == revision
@@ -601,6 +598,10 @@ def _active_bundle(root: Path) -> tuple[dict[str, Any], Path, dict[str, Any]]:
              and handoff.get("run_live_checks") is True and handoff.get("replay_rocq") is True
              and all(handoff.get(flag) is False and receipt.get(flag) is False for flag in _NON_ACCEPTANCE),
              "active Q25ba handoff is not the exact checked development producer")
+    project = holdfast_handoff_census.handoff_project(str(revision))
+    for item in (handoff, receipt):
+        _equal(item.get("schema"), 1, "handoff schema")
+        _equal(item.get("scope"), f"holdfast-{project}-handoff-v1", "handoff scope")
     claimed = _obj(handoff.get("deployed_claims"), "handoff deployed claims")
     expected_claims = {item: dict.fromkeys(names, False) for item, names in _DEPLOYED_CLAIMS.items()}
     _equal(receipt.get("deployed_claims"), expected_claims, "receipt deployed claims")
@@ -623,7 +624,7 @@ def _active_bundle(root: Path) -> tuple[dict[str, Any], Path, dict[str, Any]]:
     _require(all(isinstance(sha, str) and _SHA256.fullmatch(sha) is not None for sha in sources.values())
              and native.get("module_sha256") == sources[_SOURCE_PRODUCER], "Q25dd source closure mismatch")
     target = {path: _sha((root / path).read_bytes()) for path in _TARGET_PATHS}
-    profile = _obj(_obj(handoff.get("verifiedos_tools"), "handoff tools").get("profile"), "handoff profile")
+    profile = _obj(_obj(handoff.get(f"{project}_tools"), "handoff tools").get("profile"), "handoff profile")
     _equal(profile.get("sha256"), target["model/config/verifiedos.json"], "handoff configuration")
     return ({"holdfast_revision": revision, "holdfast_handoff_sha256": handoff_digest,
              "q25ba_manifest_sha256": qsha, "sources_sha256": sources, "reviewed_verifiedos_inputs_sha256": target},
@@ -756,7 +757,8 @@ def verify_active(
                  and isinstance(c.get("reason"), str) and c["reason"] for c in controls),
              "native control lacks refusal evidence")
     prerequisites = _obj(report.get("open_prerequisites"), "native open prerequisites")
-    _require(set(prerequisites) == {"verifiedos_m1_10_selection", "Q25dh", "Q25dk"}
+    project = holdfast_handoff_census.handoff_project(inputs["holdfast_revision"])
+    _require(set(prerequisites) == {f"{project}_m1_10_selection", "Q25dh", "Q25dk"}
              and all(isinstance(v, str) and v for v in prerequisites.values()),
              "native open prerequisite inventory mismatch")
     summary = _obj(report.get("clients"), "native clients")

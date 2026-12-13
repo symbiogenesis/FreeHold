@@ -6,6 +6,8 @@ import json
 from collections.abc import Mapping
 from typing import Any, Final
 
+from vos import holdfast_handoff_census
+
 type Record = Mapping[str, Any]
 
 _THEOREMS: Final = [
@@ -204,7 +206,8 @@ def _verify(report: Record, producer: Record, handoff: Record, packet: Record, c
     pairs = report["equivalence_pairs"]
     _match([pair["name"] for pair in pairs], _PAIRS, "literal equivalence examples")
     _match(live["equivalence_pairs"], _PAIRS, "live literal examples")
-    compiler = handoff["verifiedos_tools"]["ccomp"]["path"]
+    project = holdfast_handoff_census.handoff_project(handoff["git_revision"])
+    compiler = handoff[f"{project}_tools"]["ccomp"]["path"]
     for pair in pairs:
         _match((pair["c11_byte_identical"], pair["gallina_equivalent"]), (True, True), "literal equivalence")
         _execution(pair, compiler)
