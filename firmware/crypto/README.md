@@ -111,9 +111,9 @@ report with an incomplete or failed status.
 controls. Its native cases compile C, accept both public fixtures and refuse
 their corrupted neighbors as well as invalid lengths and all-zero signatures.
 The [fixtures](fixtures.json) are authored inputs signed by OpenSSL, not NIST
-vectors or copied implementation. Each uses the message
-`VerifiedOS offline signature acceptance fixture`, a zero byte, then all byte
-values in order; the context is `VerifiedOS`, zero, then byte 255. The recipe is
+vectors or copied implementation. Decode each fixture's `message` and `context`
+from hex to reproduce its exact signed inputs. Both messages end with a zero
+byte followed by every byte value from 0 through 255 in order. The recipe is
 `openssl genpkey -algorithm SLH-DSA-SHAKE-256s` (respectively `ML-DSA-87`),
 `openssl pkey -pubout -outform DER`, and `openssl pkeyutl -sign` with
 `-pkeyopt hexcontext-string:56657269666965644f5300ff`. Random generated signing
