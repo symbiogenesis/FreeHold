@@ -516,14 +516,23 @@ stores. It checks service reads and writes against the active argument and
 stack extents and requires each stack word to be cleared with a zero tag
 before and after each call.
 
-`python tools/run.py test --only test_composition_copy_activation` checks
-the [retained lower-placement image and replay](../../docs/implementation/contracts/boot-roster.md#private-caller-frame-in-the-standalone-copy-handoff)
-against the historical target record. Its refusal controls include a
-surviving frame register, a global return link, missing cleanup, a private
-slot read and a write using the previous call's grant. This test rechecks
-the observations offline. Running the retained driver with the original
-compiler stream and simulator also exercises the translated placement and
-the three target traps.
+Pass the selected entry as `fault` to check a
+[terminal service fault](../../docs/implementation/contracts/boot-roster.md#terminal-copy-service-cleanup)
+against the original service body. The observer reconstructs the changed
+load and checks the tagged return spill, stack pointer loss, trap and every
+handler instruction and effect through the failed HTIF store. The default
+successful path also checks private frame destruction. Only the older
+[private-frame replay](../../docs/implementation/contracts/boot-roster.md#private-caller-frame-in-the-standalone-copy-handoff)
+uses `archived=True`. That caller lacks the cleanup handler and cannot supply
+fault evidence.
+
+`python tools/run.py test --only test_composition_copy_activation` rechecks
+the retained lower-placement images and traces offline against the historical
+target record. Refusal controls include a surviving frame register, a global
+return link, a private slot read, a stale argument grant, a missing scrub,
+a surviving tag, a changed trap and a false success. The retained cleanup
+driver exercises every selected call at both placements with the original
+compiler stream and simulator.
 
 ### Placement and build bindings
 

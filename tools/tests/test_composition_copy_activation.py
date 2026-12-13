@@ -189,7 +189,60 @@ def _private_handoff() -> None:
                  reason)
 
 
+def _terminal_cleanup() -> None:
+    bundle = TOOLS.parent / "docs/implementation/retained-evidence/m71a-copy-cleanup-20261213"
+    report = json.loads((bundle / "report.json").read_bytes())
+    target, _ = composition_copy._retained_report(
+        TOOLS.parent, {}, Path(composition_copy.QUALIFIED_ACTIVATION).with_name("target-record.json").as_posix(),
+        composition_copy.QUALIFIED_ACTIVATION_SHA256)
+    assembly = target["assembly_observation"]
+    offsets = assembly["public_entry_offsets"]
+    generation = report["generation"]
+    clean = image.read_fixed_loads(gzip.decompress((bundle / "success.elf.gz").read_bytes()))
+    body = clean.segments[-1].data[:assembly["sections"][".text"]["bytes"]]
+    ensure(digest_bytes(body) == assembly["sections"][".text"]["sha256"],
+           "cleanup must bind the complete retained service")
+    for stem, fault in (("success", None), ("aborted", _CALLS[0])):
+        result = report["results"]["lower" if fault is None else "lower-" + fault]
+        blob = gzip.decompress((bundle / f"{stem}.elf.gz").read_bytes())
+        raw = gzip.decompress((bundle / f"{stem}.log.gz").read_bytes())
+        ensure(digest_bytes(blob) == result["image_sha256"] and digest_bytes(raw) == result["replay_sha256"],
+               "mismatched cleanup image or trace")
+        loads = image.read_fixed_loads(blob)
+        lines = raw.decode().splitlines()
+        checked = activation.observe_isolated(loads, offsets, body, generation, lines, fault=fault)
+        ensure(composer.canonical_bytes(checked) == composer.canonical_bytes(result["observed"])
+               and checked["frame_scrub_bytes"] == 128 and checked["production_admission"] is False,
+               "reproduce the terminal cleanup at both exits")
+        _refused(lambda: activation.observe_isolated(loads, offsets, body, generation, lines, fault=_CALLS[1]),
+                 "physical loads")
+        text = "\n".join(lines)
+        controls = [
+            ("S 29 0 0000000000000000", "S 29 1 4874000080281000"),
+            ("W 0000000080281078 8 0 0000000000000000", ""),
+            ("W 0000000080281030 8 0 0000000000000000", "W 0000000080281030 8 1 0000000000000000"),
+            ("X 31 0 0000000000000000", "X 31 1 4874000080281000")]
+        if fault:
+            controls += [
+                ("W 0000000080280FF8 8 1", "W 0000000080280FF8 8 0"),
+                ("C 343 00000000000007B8", "C 343 0000000000000041"),
+                ("T 0 28", "X 5 1 4874000080281000\nT 0 28"),
+                ("S 31 0 0000000000000000", ""),
+                ("R 0000000080281050 8 1", "R 0000000080281050 8 0"),
+                ("W 0000000080280FF8 8 0 0000000000000000", ""),
+                ("W 00000000802810A8 8 0 0000000000000139", "W 00000000802810A8 8 0 0000000000000001")]
+        for marker, replacement in controls:
+            before, found, after = text.rpartition(marker)
+            ensure(bool(found), f"missing cleanup effect {marker}")
+            changed = (before + replacement + after).splitlines()
+            _refused(lambda: activation.observe_isolated(loads, offsets, body, generation, changed, fault=fault),
+                     "terminal cleanup")
+        _refused(lambda: activation.observe_isolated(loads, offsets, body, generation, lines[:-1], fault=fault),
+                 "terminal status")
+
+
 def cases() -> list[Case]:
     return [Case("copy-activation-frame-transfers-and-bounds", _grant_controls),
             Case("copy-activation-private-frame-sail-replay-and-refusals", _private_handoff),
+            Case("copy-activation-terminal-scrub-sail-replays-and-refusals", _terminal_cleanup),
             Case("copy-activation-retained-image-trace-and-code-coverage", _receipt_controls)]
