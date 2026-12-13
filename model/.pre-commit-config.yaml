@@ -24,7 +24,7 @@ repos:
       - id: check-executables-have-shebangs
       - id: check-shebang-scripts-are-executable
   - repo: https://github.com/pre-commit/mirrors-clang-format
-    rev: 411d0309a2a80e90997f6f2596219563e21023a5 # frozen: v23.1.4
+    rev: ce4bd7270237e95464b37d808b942f02785192c4 # frozen: v23.1.5
     hooks:
       - id: clang-format
         types_or: [c, c++] # Don't try running clang-format on .json files
@@ -35,11 +35,11 @@ repos:
         args: ['\t']
         exclude: '.*\.(diff|dump|patch|svg|S|old)|Makefile*'
   - repo: https://github.com/rbubley/mirrors-prettier
-    rev: 331f33fa4dfbcbca7c3da3620c137fde0faab273 # frozen: v3.9.10
+    rev: 82ec50716e4107c0131e9d07e4c115d8973d6892 # frozen: v3.10.2
     hooks:
       - id: prettier
   - repo: https://github.com/crate-ci/typos
-    rev: 4c8b7f51ca60df14e3c5ca82770dfbbe6c3dae85 # frozen: v1.52.0
+    rev: 530a344fe896d73d3051f14d9985d10463c95fba # frozen: v1.53.0
     hooks:
       - id: typos
         name: Model spelling (advisory)

@@ -1236,7 +1236,7 @@
       "tool": "clang-format",
       "subject": "the reviewed release",
       "reviewed": [
-        "23.1.4"
+        "23.1.5"
       ],
       "owners": [
         {
@@ -1256,7 +1256,7 @@
       "tool": "clang-format",
       "subject": "the reviewed commit",
       "reviewed": [
-        "411d0309a2a80e90997f6f2596219563e21023a5"
+        "ce4bd7270237e95464b37d808b942f02785192c4"
       ],
       "owners": [
         {
@@ -1271,7 +1271,7 @@
       "tool": "prettier",
       "subject": "the reviewed release",
       "reviewed": [
-        "3.9.10"
+        "3.10.2"
       ],
       "owners": [
         {
@@ -1286,7 +1286,7 @@
       "tool": "prettier",
       "subject": "the reviewed commit",
       "reviewed": [
-        "331f33fa4dfbcbca7c3da3620c137fde0faab273"
+        "82ec50716e4107c0131e9d07e4c115d8973d6892"
       ],
       "owners": [
         {
@@ -1301,7 +1301,7 @@
       "tool": "typos",
       "subject": "the reviewed release",
       "reviewed": [
-        "1.52.0"
+        "1.53.0"
       ],
       "owners": [
         {
@@ -1321,7 +1321,7 @@
       "tool": "typos",
       "subject": "the reviewed commit",
       "reviewed": [
-        "4c8b7f51ca60df14e3c5ca82770dfbbe6c3dae85"
+        "530a344fe896d73d3051f14d9985d10463c95fba"
       ],
       "owners": [
         {
@@ -2481,7 +2481,7 @@
       "id": "prettier",
       "tool": "prettier",
       "license": "`MIT`; bundled code under the terms its notices list",
-      "standing": "The model's JSON, Markdown and YAML formatter. The reviewed `v${prettier_87_0}` revision `${prettier_88_0}` of `rbubley/mirrors-prettier` has `LICENSE`, blob `d86d9ea06347dbd79c04079484155ea94fa2c3ed`, copyright 2014 Anthony Sottile, and installs npm's `prettier` of the same release. That package declares MIT; its `LICENSE`, SHA-256 `b0f2417199889f1c0d28ec4e0244eacf1a15de5819d61f641dd7d8f45153ac9c`, credits James Long and contributors, and its `THIRD-PARTY-NOTICES.md`, SHA-256 `3f58498bc5cc36173c44f33a33e2f7b30a2771274edf84bd75b8dc2d7a741dfd`, puts the bundled code under MIT, ISC, BSD-3-Clause, Apache-2.0, BSD-2-Clause and BlueOak-1.0.0 terms. prek runs it on the Node.js and npm on `PATH`. The package declares no dependency, and npm checks it against the registry's integrity hash, which nothing here fixes, as nothing here fixes the Node.js or npm that install it. Nothing is redistributed here.",
+      "standing": "The model's JSON, Markdown and YAML formatter. The reviewed `v${prettier_87_0}` revision `${prettier_88_0}` of `rbubley/mirrors-prettier` has `LICENSE`, blob `d86d9ea06347dbd79c04079484155ea94fa2c3ed`, copyright 2014 Anthony Sottile, and installs npm's `prettier` of the same release. That package declares MIT; its `LICENSE`, SHA-256 `b0f2417199889f1c0d28ec4e0244eacf1a15de5819d61f641dd7d8f45153ac9c`, credits James Long and contributors, and its `THIRD-PARTY-NOTICES.md`, SHA-256 `5321c18612f8d72985609157ad87017df9d344619cb284126611b50a371046f9`, puts the bundled code under MIT, ISC, BSD-3-Clause, Apache-2.0, BSD-2-Clause and BlueOak-1.0.0 terms. prek runs it on the Node.js and npm on `PATH`. The package declares no dependency, and npm checks it against the registry's integrity hash, which nothing here fixes, as nothing here fixes the Node.js or npm that install it. Nothing is redistributed here.",
       "reviews": [
         "prettier_87",
         "prettier_88"
@@ -2491,7 +2491,7 @@
       "id": "typos",
       "tool": "typos",
       "license": "`MIT OR Apache-2.0`",
-      "standing": "The model's advisory source-code spell checker, reading [model/.typos.toml](model/.typos.toml). The reviewed `v${typos_89_0}` revision `${typos_90_0}` of `crate-ci/typos` has [LICENSE-MIT](https://github.com/crate-ci/typos/blob/4c8b7f51ca60df14e3c5ca82770dfbbe6c3dae85/LICENSE-MIT), blob `a2d01088b6ce55e837a6d193943580f978fb2d2e` and SHA-256 `6efb0476a1cc085077ed49357026d8c173bf33017278ef440f222fb9cbcb66e6`, copyright individual contributors, and [LICENSE-APACHE](https://github.com/crate-ci/typos/blob/4c8b7f51ca60df14e3c5ca82770dfbbe6c3dae85/LICENSE-APACHE), blob `6aa81fe0175d388df89cf5c127af4b0f44ea55cb` and SHA-256 `249fdb6694467dd615b259f7ddde07be3f8ae5a72cecebb0e24f6629af4215fe`, read on 2026-11-09, and installs PyPI's `typos` wheel of the same release, which [tools/ci/model-hooks-constraints.txt](tools/ci/model-hooks-constraints.txt) also fixes by hash; uv builds the repository's placeholder package with the setuptools [tools/ci/model-hooks-build-constraints.txt](tools/ci/model-hooks-build-constraints.txt) fixes by hash. Its bundled CycloneDX SBOM states each statically linked Rust crate's terms, every one permissive or offering a permissive election. No hook source or executable is redistributed here.",
+      "standing": "The model's advisory source-code spell checker, reading [model/.typos.toml](model/.typos.toml). The reviewed `v${typos_89_0}` revision `${typos_90_0}` of `crate-ci/typos` has [LICENSE-MIT](https://github.com/crate-ci/typos/blob/${typos_90_0}/LICENSE-MIT), blob `a2d01088b6ce55e837a6d193943580f978fb2d2e` and SHA-256 `6efb0476a1cc085077ed49357026d8c173bf33017278ef440f222fb9cbcb66e6`, copyright individual contributors, and [LICENSE-APACHE](https://github.com/crate-ci/typos/blob/${typos_90_0}/LICENSE-APACHE), blob `6aa81fe0175d388df89cf5c127af4b0f44ea55cb` and SHA-256 `249fdb6694467dd615b259f7ddde07be3f8ae5a72cecebb0e24f6629af4215fe`, read on 2026-12-13, and installs PyPI's `typos` wheel of the same release, which [tools/ci/model-hooks-constraints.txt](tools/ci/model-hooks-constraints.txt) also fixes by hash; uv builds the repository's placeholder package with the setuptools [tools/ci/model-hooks-build-constraints.txt](tools/ci/model-hooks-build-constraints.txt) fixes by hash. Its bundled CycloneDX SBOM states each statically linked Rust crate's terms, every one permissive or offering a permissive election. No hook source or executable is redistributed here.",
       "reviews": [
         "typos_89",
         "typos_90"
