@@ -191,12 +191,10 @@ SITE_RESIDUE: dict[tuple[str, str], str] = {
        )},
     **{("docs/hardware/cheri-version-matrix.md", ident): reason
        for oid, reason in {
-           "721256fe7e6da4f04ff7dd19fa465a7a0ff15ee2":
-               "the Alliance fork's main comparison, not the riscv/sail-riscv gitlink",
+           "f76bb1985d22a779e1131002617d06ddb9cbee3b":
+               "the Alliance fork's main comparison",
            "7726ab7586de0ef4a4a23e2d37fd4310fd43bedd":
                "the Alliance fork's codasip comparison branch",
-           "ea45b63d95c6529cc3c51ca1df0d760563998d38":
-               "the Alliance QEMU main comparison, not the CTSRD-CHERI oracle gitlink",
            "d847ab5e94692d7edd2402bb0523f4a592396fc9":
                "the Cambridge 0.9.9-upgrade comparison, not the selected master oracle",
            "157a45a70f9d3ceea4b25e07d0777240ade56f38":
@@ -206,8 +204,43 @@ SITE_RESIDUE: dict[tuple[str, str], str] = {
            "5b12002f14900341fe79fa3fbb00a4b45505d187":
                "the TestRIG RVY-support comparison, not its selected master gitlink",
        }.items() for ident in (oid[:8], oid)},
+    ("docs/hardware/cheri-version-matrix.md", "721256fe7e6da4f04ff7dd19fa465a7a0ff15ee2"):
+        "the preceding Alliance Sail comparison point",
     ("docs/hardware/cheri-version-matrix.md", "96c96126f48fd7e73bb3aedffd35a70547dfaf49"):
         "the archived Alliance standalone model, not the Cambridge oracle gitlink",
+    ("docs/background/architectural-alternatives.md", "8a4123b4"):
+        "the historical CHERIoT-Ibex stack-zeroing fix",
+    ("docs/hardware/cheri-version-matrix.md", "8a4123b4"):
+        "the historical CHERIoT-Ibex stack-zeroing fix",
+    ("docs/hardware/environmental-fault-sensors.md", "7d46c648e2016d23275a6c50b6e5393e1806cc8e"):
+        "the selected edition of the Earl Grey sensor design used by the contract",
+    ("docs/hardware/rtl-reparameterization-delta.md", "464c027e"):
+        "the dated survey of Mocha integration around the imported datapath",
+    **{(f"docs/implementation/retained-evidence/submodules-20261108/{name}.json", ident):
+       "the source revision selected by the 2026-11-08 source and license survey"
+       for name, revisions in {
+           "hardware": (
+               "464c027ebf284d10183bcc6e261f124632c181e5",
+               "f408a7b96b841bb0c35bea09cad9c9d7c0742fa1",
+               "7d46c648e2016d23275a6c50b6e5393e1806cc8e",
+               "626034d7557ab85a6d989b13011b44296bad26fa",
+           ),
+           "llvm-project": (
+               "6997de0f739de546382ec99bea2f9376dca333f7",
+           ),
+           "model": (
+               "8118453168a11439fd88318e7e1192eb938efcd1",
+               "4f7cef1e8e10d5a0d244c64ffd8e26c9137ea40a",
+           ),
+       }.items() for ident in revisions},
+    **{(f"docs/implementation/retained-evidence/{receipt}",
+        "cf36cfd4fca0bd10a5906651bf48b9674ccd0a2b"):
+       "the Cambridge Sail oracle revision captured by the retained model build receipt"
+       for receipt in (
+           "dependencies-20261019/component-vector/model-build.json",
+           "dependencies-20261019/component-vector/result.json.archive.gz",
+           "m71b-manifest-reader-20261206/model-build.json.gz",
+       )},
     **{(file, "47bc545117348495f71aad9e20d5c9bb9ed3a757"):
        "the historical Katamaran source measured by the recorded Q35 dependency trial"
        for file in (
