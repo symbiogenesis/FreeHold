@@ -57,14 +57,15 @@ physical bounds, transitions, a new deadline or the target implementation proof.
 | [List edge coloring](../../background/open-math-conjectures.md#list-edge-coloring-conjecture) and [Goldberg-Seymour](../../background/open-math-conjectures.md#goldberg-seymour-and-the-number-of-transfer-rounds) | Prove conflicts are exactly shared endpoints for unit transfers, with repeated transfers as parallel edges; bind colors and permitted lists to actual grants. The ordinary coloring theorem and the disputed constructive preprints offer a round bound and candidate algorithms whose colorings remain directly checkable, not a list-coloring theorem. Use solved bipartite or stated prime-order special cases only after recognition. Check endpoint conflicts, a forbidden listed slot, an extra routed-resource conflict and unequal durations before claiming the model fits. |
 | [Unique-machine precedence scheduling](../../background/open-math-conjectures.md#unique-machine-precedence-scheduling-and-communication-delays) | Model fixed-core visits with cross-core dependencies as this problem, and fabric latency as a communication delay, only after proving grant conflicts are absent or separately scheduled. The constant-factor hardness allows unbounded machine counts. For fixed `m`, serial topological order gives an `m`-approximation in the basic model. Check deadlines and grants separately. A duplicated job, an omitted grant conflict or a cyclic frame treated as one acyclic instance rejects the reduction. |
 
-The survey's [real-period pinwheel artifact and dual covering result](../../background/open-math-conjectures.md#pinwheel-scheduling-the-56-theorem-and-relaxed-synthesis)
-offer separate synthesis leads. The inspected Lean theorem covers exactly four
-positive sorted real-period tasks; the manuscript's arbitrary multiplicities of
-four distinct values require a separate aggregation/splitting proof. Preserve
-the requirement of at least `ell` executions in every `ceil(ell*a_i)` slots for
-all positive `ell`, and prove a bounded finite periodic realization before
-encoding the infinite schedule as `ModeSchedule`. Matching mean rates or rounding
-each period once is insufficient. Dual covering enforces minimum rest between
+The [real-period pinwheel results](../../background/open-math-conjectures.md#pinwheel-scheduling-the-56-theorem-and-relaxed-synthesis)
+offer periodic candidates. The general 5/6 and minimum-period-four 17/20
+bounds allow exponentially long words. The 13/15 result requires a minimum
+period of five and at most four distinct values. Check the actual frame
+size and every task after expanding batches. For rational inputs the
+[finite word test](../../background/pinwheel-evidence/README.md#rational-service-windows)
+checks at least `ell` executions in every `ceil(ell*a_i)` slots for all
+positive `ell`. Matching mean rates or rounding each period once is
+insufficient. Dual covering enforces minimum rest between
 executions; a covering schedule that misses a replenishment deadline is a
 negative witness, even when it satisfies the covering density threshold.
 The [HYM004 replay](../../background/pinwheel-evidence/README.md#a-cover-that-misses-a-service-deadline)

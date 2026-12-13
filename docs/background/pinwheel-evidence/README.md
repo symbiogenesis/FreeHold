@@ -103,3 +103,11 @@ one-visit gaps but missing a two-visit window, and a word failing only
 at longer lengths for lack of mean service. Compare small words against
 direct cyclic window counts. Run these controls with the kernel example
 using the command above. This checks supplied words only.
+
+The [checker](check.py#rational_controls) agreed with direct counts on
+all binary words of lengths one through six for all ordered pairs of
+periods drawn from `5/3, 2, 5/2, 3`. It also checked an 18-slot word for
+the [seven-task example](https://hexagonmath.org/pdf/2612.00093v2#page=2).
+For a task of period `5/2`, cyclic gaps `3,3,2,2` meet the mean and the
+three-slot limit, yet the five slots between the endpoints of the two
+successive long gaps contain only one visit.
