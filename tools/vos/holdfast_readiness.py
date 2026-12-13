@@ -17,6 +17,7 @@ from vos import (
     copy_q25bb_client,
     holdfast_copy,
     holdfast_footprint,
+    holdfast_frontend,
     holdfast_handoff_census,
     holdfast_packet_entry,
     holdfast_pin,
@@ -165,6 +166,7 @@ _PACKET_COMPOSED_REVISIONS: Final = frozenset({
     _PACKET_RETURN_SYNTAX_REVISION,
     _PACKET_HELPER_SYNTAX_REVISION,
     _PACKET_BODY_SYNTAX_REVISION,
+    holdfast_handoff_census.CONTRACT_REVISION,
     holdfast_handoff_census.REVIEWED_REVISION,
 })
 # These pilot revisions predate the guard parser evidence and the entry audit tool identities.
@@ -230,6 +232,20 @@ _PACKET_CONTRACT_UNITS: Final = {
     "PacketAuthoredBinding.v": "6748d0bbf8807306b6b9f5bbd08362e171e5d3ac303000c24a2997474750927c",
 }
 _PACKET_CONTRACT_THEOREMS: Final = ("binding_parses_packet_contracts", "binding_guards_supply_helper_requirements")
+_PACKET_FILE_UNITS: Final = {
+    **_PACKET_CONTRACT_UNITS,
+    "PacketAuthoredBinding.v": "3af5df3898a59856c6cc2688296d270d60ff1bb4200c562bafb289da77b3b534",
+}
+_PACKET_FILE_THEOREMS: Final = {
+    "package_theorems": (
+        "binding_parses_packet_file", "binding_packet_file_coverage", "binding_parses_outcome_definitions",
+        "binding_packet_outcome_equality", "binding_elaborated_outcome", "binding_caller_restoration",
+        "binding_reduced_limit_counterexample",
+    ),
+    "outcome_theorems": (
+        "checked_outcome_classifier", "checked_outcome_equality", "changed_outcome_refused", "reduced_limit_breaks_equality",
+    ),
+}
 _PACKET_BODY_PROJECTION: Final = "42ce8f17ed01247e2cd688aff726f0822d5d032c1b0580ba12ee879e07f16a96"
 _PACKET_DECLARATION_PROJECTION: Final = "7abba3b40dc0f58653897d67d3104c03b1278e54463c46ad144f45efde20d8a2"
 _PACKET_BODY_UNITS: Final = {
@@ -824,9 +840,13 @@ def _verify_packet_composed(
     if rocq.get("core_theorems") != list(_PACKET_CORE_INVENTORY) or bindings != list(_PACKET_BINDING_INVENTORY):
         raise ReadinessError("packet source-core composed proof inventory differs")
     package = _as_dict(core.get("source_package"), "packet source-core source package")
+    committed: tuple[str, ...] = (
+        "packet_authored_core.v", "packet_source_correspondence.v", "packet_span_layout.v", "packet_elaborated_execution.v",
+    )
+    if holdfast_handoff_census.requires_packet_file(revision):
+        committed += ("packet_package_syntax.v", "packet_outcome_syntax.v", "sync_core.v", "packet_caller.v")
     _verify_packet_proof_units(
-        rocq.get("unit_sha256"), closure,
-        ("packet_authored_core.v", "packet_source_correspondence.v", "packet_span_layout.v", "packet_elaborated_execution.v"),
+        rocq.get("unit_sha256"), closure, committed,
         {
             "FirstSlice.v": _require_sha256(package.get("elaboration_sha256"), "packet source-core elaboration_sha256"),
             "PacketAuthoredBinding.v": _require_sha256(rocq.get("binding_sha256"), "packet source-core binding_sha256"),
@@ -1096,9 +1116,51 @@ def _verify_packet_body_and_declarations(core: Mapping[str, Any], package: Mappi
         raise ReadinessError("packet validator body does not contain its first guard and final return")
 
 
+def _verify_packet_file(core: Mapping[str, Any], rocq: Mapping[str, Any]) -> None:
+    """Recover all top-level intervals from the exact FirstSlice source, including its outcome definitions."""
+    for field, names in _PACKET_FILE_THEOREMS.items():
+        if rocq.get(field) != list(names):
+            raise ReadinessError(f"packet file {field} inventory differs from the audited equations")
+    record = _as_dict(core.get("packet_file"), "packet file")
+    raw = record.get("source_hex")
+    if record.keys() != {"source_hex", "declarations"} or not isinstance(raw, str):
+        raise ReadinessError("packet file requires the complete source and declaration inventory")
+    try:
+        source = bytes.fromhex(raw)
+    except ValueError as error:
+        raise ReadinessError("invalid packet file source hex") from error
+    if source.hex() != raw:
+        raise ReadinessError("packet file source hex is not canonical")
+    verify_packet_guard_source(core, source)
+
+    # FirstSlice has one unindented signature per declaration. Strip the
+    # optional region binder before reading the last identifier of the prefix.
+    starts = [m.start() for m in re.finditer(rb"(?m)^(?:private|public) ", source)]
+    declarations: list[dict[str, Any]] = []
+    for start, next_start in pairwise([*starts, len(source)]):
+        fragment = source[start:next_start].rstrip()
+        signature = fragment.partition(b"\n")[0].partition(b"(")[0].partition(b"<region ")[0]
+        name = signature.split()[-1]
+        if not re.fullmatch(rb"[A-Za-z_][A-Za-z0-9_]*", name):
+            raise ReadinessError("unexpected packet file declaration syntax")
+        declarations.append({"name": name.decode("ascii"), "span": [start, start + len(fragment)]})
+    if _canonical_json(record) != _canonical_json({"source_hex": raw, "declarations": declarations}):
+        raise ReadinessError("packet file declarations differ from the complete ordered source intervals")
+
+
+def _file_audit(core: Mapping[str, Any], rocq: Mapping[str, Any]) -> dict[str, Any]:
+    return {
+        "file_declarations": len(core["packet_file"]["declarations"]),
+        **{field: rocq[field] for field in _PACKET_FILE_THEOREMS},
+    }
+
+
 def verify_packet_guard_proof(core: Mapping[str, Any], rocq: Mapping[str, Any], revision: str) -> None:
     """Bind parser equations to the frozen source and audited syntax coverage."""
     contracts_required = revision not in _PRE_CONTRACT_REVISIONS
+    file_required = holdfast_handoff_census.requires_packet_file(revision)
+    if not file_required and ("packet_file" in core or _PACKET_FILE_THEOREMS.keys() & rocq.keys()):
+        raise ReadinessError("historical packet proof cannot claim unaudited file or outcome coverage")
     if not contracts_required and ("contract_blocks" in core or "contract_syntax_theorems" in rocq):
         raise ReadinessError("historical packet guard proof cannot claim unaudited contract syntax")
     body_required = revision not in _PRE_BODY_SYNTAX_REVISIONS
@@ -1153,7 +1215,9 @@ def verify_packet_guard_proof(core: Mapping[str, Any], rocq: Mapping[str, Any], 
         raise ReadinessError("packet guard proof units differ from the reviewed byte parser and generated binding")
     if inputs_required:
         _verify_packet_guard_inputs(core, package)
-        if contracts_required:
+        if file_required:
+            expected_units = _PACKET_FILE_UNITS
+        elif contracts_required:
             expected_units = _PACKET_CONTRACT_UNITS
         elif body_required:
             expected_units = _PACKET_BODY_UNITS
@@ -1195,6 +1259,8 @@ def verify_packet_guard_proof(core: Mapping[str, Any], rocq: Mapping[str, Any], 
         projection = {"source_sha256": package.get("source_sha256"), "contract_blocks": core["contract_blocks"]}
         if _sha256_bytes(_canonical_json(projection)) != _PACKET_CONTRACT_PROJECTION:
             raise ReadinessError("packet contract bytes differ from the frozen validator")
+    if file_required:
+        _verify_packet_file(core, rocq)
 
 
 def _verify_handoff_entry_bridge(handoff: Mapping[str, Any]) -> dict[str, Any] | None:
@@ -1551,6 +1617,8 @@ def verify_portable_bundle(
         if "contract_blocks" in core:
             source_core["contract_blocks"] = len(core["contract_blocks"])
             source_core["contract_syntax_theorems"] = coverage["rocq"]["contract_syntax_theorems"]
+        if "packet_file" in core:
+            source_core.update(_file_audit(core, coverage["rocq"]))
         if "runtime_projection_sha256" in core:
             source_core["runtime_projection_sha256"] = core["runtime_projection_sha256"]
             source_core["composed_proof_units"] = coverage["rocq"]["unit_sha256"]
@@ -1782,6 +1850,10 @@ def _verify_readiness_audits(
                 "contract_blocks": len(sc_core["contract_blocks"]),
                 "contract_syntax_theorems": sc_rocq["contract_syntax_theorems"],
             })
+        if "packet_file" in sc_core:
+            if coverage is None:
+                raise ReadinessError("q25ba: missing packet source-core coverage for the full file")
+            audits_out["Q25at_source_core"].update(_file_audit(sc_core, sc_rocq))
         if "runtime_projection_sha256" in sc_core:
             if coverage is None:
                 raise ReadinessError("q25ba: missing packet source-core coverage for the composed execution")
@@ -2266,13 +2338,19 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
         raise ReadinessError("q25ba: the active pin requires a replay with the complete validator body and declaration proof")
     if revision not in _PRE_CONTRACT_REVISIONS and q25ba_rev in _PRE_CONTRACT_REVISIONS:
         raise ReadinessError("q25ba: the active pin requires a replay with the packet contract proof")
+    if (holdfast_handoff_census.requires_packet_file(revision)
+            and not holdfast_handoff_census.requires_packet_file(q25ba_rev)):
+        raise ReadinessError("q25ba: the active pin requires the complete packet file, outcome and caller proofs")
     handoff_verify_path = q25ba_dir / "handoff-verify.json"
     handoff_verify = _load_json_object(handoff_verify_path) if handoff_verify_path.is_file() else {}
     handoff = _load_json_object(q25ba_dir / "verifiedos-handoff.json.gz", gzipped=True)
     core_report = None
+    frontend_producer = None
     if q25ba_rev not in holdfast_handoff_census.LEGACY_REVISIONS:
         full_comparison = _load_json_object(q25ba_dir / "comparison.json")
         producers = _as_dict(full_comparison.get("live_producers"), "q25ba.comparison.live_producers")
+        if holdfast_handoff_census.requires_packet_file(q25ba_rev):
+            frontend_producer = _as_dict(producers.get("Q25at"), "q25ba.comparison.live_producers.Q25at")
         q25as = _as_dict(producers.get("Q25as"), "q25ba.comparison.live_producers.Q25as")
         report_sha = _require_sha256(q25as.get("report_sha256"), "q25ba.comparison.Q25as.report_sha256")
         core_report = _load_json_object(q25ba_dir / "core.json", sha256=report_sha)
@@ -2505,6 +2583,8 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
                                       "q25ba_abstract_destination_metadata_and_suffix_frame"))
             if "contract_blocks" in readiness_audits["Q25at_source_core"]:
                 ready_locally.append("q25at_packet_contract_bytes_and_helper_requirements")
+            if "file_declarations" in readiness_audits["Q25at_source_core"]:
+                ready_locally.extend(("q25at_packet_file_and_outcome_equations", "q25as_authored_caller_restoration"))
         if "Q25fe_smt_trial" in readiness_audits:
             ready_locally.append("q25fe_reflective_smt_checker")
 
@@ -2532,6 +2612,16 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
         scorecard["blocking_dependencies"] = dependencies
     if readiness_audits is not None:
         scorecard["readiness_audits"] = readiness_audits
+    if frontend_producer is not None:
+        digest = _require_sha256(frontend_producer.get("report_sha256"), "q25ba.comparison.Q25at.report_sha256")
+        frontend = _load_json_object(q25ba_dir / "frontend.json", sha256=digest)
+        try:
+            scorecard["frontend"] = holdfast_frontend.verify(
+                frontend, frontend_producer, handoff, packet_qualification, qual,
+            )
+        except ValueError as error:
+            raise ReadinessError(f"retained frontend trial: {error}") from error
+        ready_locally.append("q25at_packet_and_copy_guarded_lowerings")
     if copy_live_id is not None:
         scorecard["copy_live_id"] = copy_live_id
         ready_locally.append("q25bb_copy_live_id_source_binding")

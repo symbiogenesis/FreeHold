@@ -113,6 +113,14 @@ def _reviewed_and_historical() -> None:
     producers["Q25as"]["module_sha256"] = closure["tools/toolchain/core_soundness.py"]
     producer = "tools/toolchain/packet_source_core.py"
     producers["Q25at"]["optional_sibling_modules"][producer] = closure[producer]
+    try:
+        holdfast_handoff_census.validate_handoff_census(current, core_report=core)
+    except ValueError as error:
+        ensure("rocq_units" in str(error), f"expected missing caller units: {error}")
+    else:
+        raise AssertionError("new handoff reused the old erasure proof without the generated caller")
+    core["rocq_units"][-1:-1] = ["packet_span_layout", "packet_authored_core", "packet_caller"]
+    producers["Q25as"]["live_check"]["rocq_units"] = list(core["rocq_units"])
     holdfast_handoff_census.validate_handoff_census(current, core_report=core)
     producers["Q25fg"]["live_check"]["rocq_replayed"] = False
     try:

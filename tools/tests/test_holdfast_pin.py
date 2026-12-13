@@ -773,7 +773,15 @@ def _route_selection_and_joined_readiness() -> None:
     if route is None:
         # A future newly pinned checkout can still be awaiting its supplementary replays.
         return
-    for kind in ("packet_package", "native_ir"):
+    incomplete = deepcopy(pin)
+    del incomplete["route_replays"]["native_execution"]
+    try:
+        holdfast_pin.route_replays(_ROOT, incomplete)
+    except ValueError as error:
+        ensure("native execution" in str(error), str(error))
+    else:
+        raise AssertionError("selected supplementary receipts without execution evidence")
+    for kind in ("packet_package", "native_ir", "native_execution"):
         wrong = deepcopy(pin)
         wrong["route_replays"][kind]["sha256"] = "0" * 64
         try:
@@ -796,6 +804,10 @@ def _route_selection_and_joined_readiness() -> None:
                "offline metadata cannot claim a new ELF/CAS replay")
         ensure(joined["native_ir"]["raw_ir_rechecked"] is False,
                "offline metadata cannot claim a raw IR replay")
+        ensure(joined["native_execution"]["retained_execution_checked"] is True
+               and joined["native_execution"]["raw_ir_rechecked"] is False
+               and "q25dd_retained_execution" in scorecard["ready_locally"],
+               "offline readiness must check the execution receipt without claiming to run the IR")
     else:
         ensure(joined == {"status": "refresh_required", "previous_revision": route["revision"]},
                "stale route receipts must not receive current credit")
@@ -894,6 +906,27 @@ def _packet_package_binds_active_q25ba_report() -> None:
             ensure(holdfast_pin_cli.main(args) == 1, "substituted local report was accepted")
             ensure("SHA-256 differs from the active Q25ba replay" in stderr.getvalue(), stderr.getvalue())
             replay.assert_called_once()
+            report_path.write_bytes(report_raw)
+            directory = root / "out/composed"
+            directory.mkdir(parents=True)
+            composed = args + ["--compose-dir", "out/composed"]
+            with (
+                patch.object(holdfast_pin_cli.composition_packet, "compose_and_verify_fixed_package",
+                             side_effect=[{"rx_bytes": 4}, {"rx_bytes": 8}]),
+                patch("vos.composition_packet_receipt.verify_active", return_value={"checked": True}) as verify,
+            ):
+                ensure(holdfast_pin_cli.main(composed) == 0, stderr.getvalue())
+                checked = directory / "verification.json"
+                package = directory / "packet-package.json"
+                ensure(json.loads(checked.read_bytes()) == {"checked": True}, "independent check was not staged")
+                ensure(json.loads(package.read_bytes())["q25ba_pin_revision"] == active, "wrong staged revision")
+                ensure(verify.call_args.args[0] == root and verify.call_args.args[2] == protected,
+                       "independent check used different source or protected directory")
+                previous = package.read_bytes()
+                verify.side_effect = ValueError("unmatched retired instruction")
+                ensure(holdfast_pin_cli.main(composed) == 1, "failed independent packet verification was ignored")
+                ensure(package.read_bytes() == previous and json.loads(checked.read_bytes()) == {"checked": True},
+                       "failed verification replaced checked evidence")
 
 
 def cases() -> list[Case]:

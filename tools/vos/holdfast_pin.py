@@ -373,6 +373,7 @@ def _render_pin_region(
                 src_theorems += int(src_info.get("validator_body_syntax_theorems", 0))
                 src_theorems += int(src_info.get("declaration_syntax_theorems", 0))
                 src_theorems += int(src_info.get("contract_syntax_theorems", 0))
+                src_theorems += int(src_info.get("package_theorems", 0)) + int(src_info.get("outcome_theorems", 0))
                 p2 += (
                     f" Additional readiness audits check the {int(entry_info['cases'])}-case protected-entry exclusion "
                     f"matrix and cold-branch scalar-profile refusal ({int(entry_info['theorems'])} zero-axiom "
@@ -411,6 +412,11 @@ def _render_pin_region(
                 p2 += (
                     f" The contract proof reads {contracts} complete signature-to-body intervals and derives "
                     "the helper preconditions from the entry permissions and successful framing and length checks."
+                )
+            if "file_declarations" in src_info:
+                p2 += (
+                    f" The file proof covers all {int(src_info['file_declarations'])} declarations and the bytes between them."
+                    " The bounded proof relates the outcome definitions to all five exits and checks caller restoration."
                 )
             if "destination_frame_theorems" in src_info:
                 count = len(cast(list[str], src_info["destination_frame_theorems"]))
@@ -742,12 +748,13 @@ def route_replays(root: Path, pin_doc: Mapping[str, Any]) -> dict[str, Any] | No
     route = pin_doc.get("route_replays")
     if route is None:
         return None
-    _require(isinstance(route, dict) and set(route) == {"revision", "packet_package", "native_ir"},
-             "route_replays must select one revision and both packet-package and native-IR receipts")
+    kinds = ("packet_package", "native_ir", "native_execution")
+    _require(isinstance(route, dict) and set(route) == {"revision", *kinds},
+             "route_replays must select one revision and packet-package, native-IR and native execution receipts")
     revision = route.get("revision")
     _require(isinstance(revision, str) and _HEX40_RE.fullmatch(revision) is not None,
              "route_replays.revision must be a 40-hex SHA")
-    for kind in ("packet_package", "native_ir"):
+    for kind in kinds:
         entry = route.get(kind)
         _require(isinstance(entry, dict) and set(entry) == {"path", "sha256"},
                  f"route_replays.{kind} must bind exactly a path and manifest SHA-256")

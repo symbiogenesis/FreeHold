@@ -41,7 +41,8 @@ LEGACY_REVISIONS: Final = frozenset({
 
 PRIOR_REVIEWED_REVISION: Final = "8cb76e0c6328f3eed1d7ce79494fdd262656a201"
 BODY_REVISION: Final = "d52b107d1c88472550222fc8b609388a6b385e6a"
-REVIEWED_REVISION: Final = "3726f1b98f2be40389de8f2dc80adc58c85796f0"
+CONTRACT_REVISION: Final = "3726f1b98f2be40389de8f2dc80adc58c85796f0"
+REVIEWED_REVISION: Final = "ad7cbdb5df73aacf5fc3f361488e3fb152d23c7f"
 
 # Review the producer's exact scope and the core checker/proof pair together.
 _PRIOR_REVIEWED_SOURCES: Final = {
@@ -60,12 +61,28 @@ _BODY_SOURCES: Final = {
     "examples/copy_service.hf": "895303801ffe7d8cd6f156868dfb6b1c95ad6e5143a51561d041c21e9e23c9c2",
 }
 
-_REVIEWED_SOURCES: Final = {
+_CONTRACT_SOURCES: Final = {
     **_BODY_SOURCES,
     "tools/toolchain/verifiedos_handoff.py": "9acd310e024d6a32fc591871540fa4a2aaf4966235c4db920369a2a566e7af52",
     "tools/toolchain/core_soundness.py": "97c58348e9d5e1167cf14e8dc4048bdc271a5dfcf579bf23d8a483b90dea1648",
     "tools/rocq/sync_core.v": "4ca1018c90ad3e344d6fbdc5b2ff548fb60b7399f2e3ab46b428afcd60d431d4",
     "tools/toolchain/packet_source_core.py": "80102839dedc6213803390ebb0d99e7a48ef7e09e82ea353cc69d1b418853817",
+}
+
+_REVIEWED_SOURCES: Final = {
+    **_BODY_SOURCES,
+    "tools/toolchain/verifiedos_handoff.py": "bc034a40fb88111464f37b9baffdebd75a655b2ccd67829c0de01dfbe042d298",
+    "tools/toolchain/core_soundness.py": "2bf585fedfe0d9529189bbcbfd43aa36459d3699602a16775a712918d928f15c",
+    "tools/toolchain/packet_source_core.py": "d9023fafeb11aeac981f87b179e949a445278a75c3c5860685d3750ee7885c0c",
+    "tools/rocq/sync_core.v": "1aa825b7f5ea0077f917c1d7c6fbe9daa991f43e45c670a7a68b7f0dc50bc1e1",
+    "tools/rocq/packet_caller.v": "d1c0a1d4729a01089f1283c15f9f1ea605fa8ad4794079c4afd040b6d6158649",
+    "tools/toolchain/frontend_correspondence.py": "19cfeca62c9d10a39aa14633e888448cc93916dca0174490b2d8bb54539be69c",
+    "tools/rocq/frontend_correspondence.v": "f4fde9daaac9aef1dbdfa9e3fa71d1b95e423f603db8074b4ec89a404972824f",
+    "tools/rocq/packet_span_layout.v": "040f81d37c80d87f165561441a0060dfa41a42c84f88c3eba4f927ebf5a04daf",
+    "tools/rocq/packet_authored_core.v": "20e4c650d1e8e6959b9eecfcc08ec042044d8fd2fc12716ce23d42c71b1f9a82",
+    "tools/rocq/packet_package_syntax.v": "07c08e0b3e29bef7f986ed34def7ced19d62af4e342fa46d3c5e9c0ec91a502e",
+    "tools/rocq/packet_outcome_syntax.v": "f92401acced9c639aac49fddadff8b383837131d67385a4b393e1e56098377b4",
+    "examples/first_slice.hf": "60a0238a1f6cc6436d72e5533671166b317a226676751e599f554e16bd125fd3",
 }
 
 _QUALIFIED: Final = "local-qualified-pending-external"
@@ -248,8 +265,17 @@ def _check_copy_report(report: Mapping[str, object], closure: Mapping[str, objec
     _check_exact_fields(report, expected, "Q25bb")
 
 
-def _check_core_report(report: Mapping[str, object], *, live: bool, kernel_erasure: bool) -> None:
-    units = (*_CORE_ROCQ_UNITS, "packet_core_erasure") if kernel_erasure else _CORE_ROCQ_UNITS
+def requires_packet_file(revision: str) -> bool:
+    """Require the complete packet file, outcome comparison and caller law together."""
+    return has_copy_source_law_coverage(revision) and revision not in {BODY_REVISION, CONTRACT_REVISION}
+
+
+def _check_core_report(report: Mapping[str, object], *, live: bool, revision: str) -> None:
+    units = list(_CORE_ROCQ_UNITS)
+    if requires_packet_file(revision):
+        units.extend(("packet_span_layout", "packet_authored_core", "packet_caller"))
+    if has_copy_source_law_coverage(revision):
+        units.append("packet_core_erasure")
     expected: dict[str, object] = {
         "accepted": True,
         "positive_cases": list(_PACKET_OUTCOMES),
@@ -257,7 +283,7 @@ def _check_core_report(report: Mapping[str, object], *, live: bool, kernel_erasu
         "negative_controls": _CORE_NEGATIVE_CONTROLS,
         "proof_erasure_verified": True,
         "rocq_verified": True,
-        "rocq_units": list(units),
+        "rocq_units": units,
     }
     if live:
         expected.update({"ran": True, "check": "packet-core-model"})
@@ -287,6 +313,8 @@ def validate_handoff_census(
     reviewed_sources = _REVIEWED_SOURCES if strengthened else _PRIOR_REVIEWED_SOURCES
     if revision == BODY_REVISION:
         reviewed_sources = _BODY_SOURCES
+    elif revision == CONTRACT_REVISION:
+        reviewed_sources = _CONTRACT_SOURCES
     for path, digest in reviewed_sources.items():
         _require(_closure_digest(closure, path) == digest, f"unreviewed source_closure input {path}")
     _require(_module_path("loop_borrowing") not in closure, "unreviewed Q25cf optional sibling")
@@ -317,7 +345,7 @@ def validate_handoff_census(
         _require(live.get("ran") is True and type(live.get("accepted")) is bool,
                  f"{item} live_check lacks a Boolean result from an executed check")
         if item == "Q25as":
-            _check_core_report(live, live=True, kernel_erasure=strengthened)
+            _check_core_report(live, live=True, revision=revision)
             core_live = live
         if item == "Q25bb" and strengthened:
             _check_copy_report(live, closure)
@@ -325,7 +353,7 @@ def validate_handoff_census(
             _require(live.get("accepted") is True and live.get("rocq_replayed") is True,
                      "Q25fg requires both trial and package proof replay")
     if core_report is not None:
-        _check_core_report(core_report, live=False, kernel_erasure=strengthened)
+        _check_core_report(core_report, live=False, revision=revision)
         _require(core_live is not None and dict(core_report) == {
             field: value for field, value in core_live.items() if field not in {"ran", "check"}
         }, "retained core report differs from handoff Q25as live_check")

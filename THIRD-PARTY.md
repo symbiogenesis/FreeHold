@@ -317,7 +317,7 @@ Both pins nest `logsem/machine_utils` at the head of its `cerise` branch, and [G
 
 The [pilot plan](PLAN.md#sequencing) pins the external HoldFast first-slice
 harness, its packet-validator binding checker and the copy-service trial driver.
-That revision's [license manifest](https://github.com/symbiogenesis/VelaLang/blob/3726f1b98f2be40389de8f2dc80adc58c85796f0/REUSE.toml)
+That revision's [license manifest](https://github.com/symbiogenesis/HoldFast/blob/ad7cbdb5df73aacf5fc3f361488e3fb152d23c7f/REUSE.toml)
 assigns Apache-2.0 to the tools and examples. The license texts match the
 previous pilot revision. The GitHub mark in `docs/github.svg` and the web
 assets stay in the external checkout. HoldFast builds its parser generator and checked
@@ -326,11 +326,11 @@ The [generator license](https://github.com/symbiogenesis/Menhir/blob/3f178a1fe1f
 is GPL-2.0-only and the [Rocq support library](https://github.com/symbiogenesis/Menhir/blob/3f178a1fe1fb22edde7fc8333864d1dcf4997256/coq-menhirlib/LICENSE)
 is LGPL-3.0-or-later. VerifiedOS retains harness and binding reports,
 simulator traces and compiler-input digests as development evidence. The packet
-binding report includes hexadecimal source bytes for the reviewed declarations,
-contracts, validator and helper bodies in `examples/first_slice.hf`
+binding report includes the complete hexadecimal source and declaration spans
+of `examples/first_slice.hf`
 (copyright 2026 Edward Miller, Apache-2.0).
 The full HoldFast sources, compiled parser, generated proofs and executables
-stay in the external checkout and native build storage. [HoldFast parser licensing record](https://github.com/symbiogenesis/VelaLang/blob/3726f1b98f2be40389de8f2dc80adc58c85796f0/THIRD-PARTY.md#development-parser-generator)
+stay in the external checkout and native build storage. [HoldFast parser licensing record](https://github.com/symbiogenesis/HoldFast/blob/ad7cbdb5df73aacf5fc3f361488e3fb152d23c7f/THIRD-PARTY.md#development-parser-generator)
 
 ### GMP, linked into the golden emulator
 
