@@ -1598,8 +1598,8 @@ CASES: list[Case] = [
      _literal("tools/generated/fiat-crypto/manifest.json",
               '"prover": "9.3.0"', '"prover": "9.2.0"')),
     ("K-88", "the Fiat wrapper changed without regenerating its emission",
-     _literal("tools/fiat_crypto_emit.py", "Inclusion wrapper added by VerifiedOS",
-              "Inclusion wrapper revised by VerifiedOS")),
+     _literal("tools/fiat_crypto_emit.py", "FreeHold added the inclusion wrapper",
+              "FreeHold revised the inclusion wrapper")),
     ("K-88", "a device-register package recording an owner commit the Mocha gitlink "
              "does not carry",
      _first_match("rtl/vos_device_regs_pkg.sv",

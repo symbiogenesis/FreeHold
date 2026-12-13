@@ -36,7 +36,7 @@ def digest(data: bytes) -> str:
 
 def wrap(name: str, raw: bytes) -> bytes:
     """Only the recorded inclusion wrapper surrounds the unaltered generator body."""
-    guard = "VERIFIEDOS_FIAT_" + name.replace(".", "_").upper()
+    guard = "FREEHOLD_FIAT_" + name.replace(".", "_").upper()
     preamble = (
         "// SPDX-License-Identifier: Apache-2.0\n"
         "// Copyright 2015-2020 the fiat-crypto authors.\n"
@@ -44,7 +44,7 @@ def wrap(name: str, raw: bytes) -> bytes:
         "// Massachusetts Institute of Technology; Zoe Paraskevopoulou.\n"
         "// Generated from Fiat-Crypto " + PIN + ".\n"
         "// Apache-2.0 elected from upstream COPYRIGHT; see ../../../COPYRIGHT.md.\n"
-        "// Inclusion wrapper added by VerifiedOS; generated body below is unchanged.\n"
+        "// FreeHold added the inclusion wrapper. The generated body below is unchanged.\n"
         "#ifndef " + guard + "\n#define " + guard + "\n"
     ).encode("utf-8")
     return preamble + raw + b"\n#endif\n"
