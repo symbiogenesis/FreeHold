@@ -284,11 +284,11 @@ Recent successful Host CI runs established the scheduling bottleneck:
 
 | Baseline run | Tested revision | Longest gate step |
 | --- | --- | --- |
-| [40957610618](https://github.com/symbiogenesis/VerifiedOS/actions/runs/40957610618) | `ea919d9da6b29c7185ff588ad6008068fe32818e` | 978 s |
-| [40953563369](https://github.com/symbiogenesis/VerifiedOS/actions/runs/40953563369) | `47e6afe5535ba868ea8d7f5dec5c2f73798cce87` | 1,041 s |
-| [40935682020](https://github.com/symbiogenesis/VerifiedOS/actions/runs/40935682020) | `67bce3a2972189f24c60096a8f13e3be2961c72e` | 1,032 s |
-| [40928723699](https://github.com/symbiogenesis/VerifiedOS/actions/runs/40928723699) | `d1617e1c50b9afcf1ef8b97e7bdfb8e455722647` | 963 s |
-| [40914345900](https://github.com/symbiogenesis/VerifiedOS/actions/runs/40914345900) | `754f90f3550044d8c2cef6af9f189a2a7ac26256` | 1,114 s |
+| [40957610618](https://github.com/symbiogenesis/FreeHold/actions/runs/40957610618) | `ea919d9da6b29c7185ff588ad6008068fe32818e` | 978 s |
+| [40953563369](https://github.com/symbiogenesis/FreeHold/actions/runs/40953563369) | `47e6afe5535ba868ea8d7f5dec5c2f73798cce87` | 1,041 s |
+| [40935682020](https://github.com/symbiogenesis/FreeHold/actions/runs/40935682020) | `67bce3a2972189f24c60096a8f13e3be2961c72e` | 1,032 s |
+| [40928723699](https://github.com/symbiogenesis/FreeHold/actions/runs/40928723699) | `d1617e1c50b9afcf1ef8b97e7bdfb8e455722647` | 963 s |
+| [40914345900](https://github.com/symbiogenesis/FreeHold/actions/runs/40914345900) | `754f90f3550044d8c2cef6af9f189a2a7ac26256` | 1,114 s |
 
 Each maximum belonged to an Ubuntu mutation-test shard. In the first listed run,
 Ubuntu selftest members took 673.27–977.36 s while behavioral-test members took

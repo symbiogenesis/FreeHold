@@ -4156,7 +4156,7 @@ Each entry states one atomic obligation with criteria sufficient to decide it. R
 · Accept: the plane's three functions each carry a disposition here rather than in the commentary, which is what the decline owes under R-15-013a: uninitialized *pointers* are covered by the validity tag the word already carries, prior-tenant *disclosure* by the eager zeroize at the partition boundary, and use of uninitialized *data* by [§5](#5-languages--verification)'s definite-initialization attribute with the verified HAL and TCB proofs beside it. What the plane alone would still catch is a certifier or metatheorem error, which is the formally-verified-primary failure R-15-013 declines a hedge against, so the enumeration closes rather than leaving a member silent.
 · Trace: CJ-RTL-SAIL, CJ-TAL-SOUND
 
-**R-15-036** MUST NOT: The C (compressed) extension is excluded, and a restricted `VerifiedOS-C` profile with it; the code-size cost is no longer accepted but recovered by the dictionary encoding (R-15-036a), which is denser and deletes the ambiguity rather than mitigating it.
+**R-15-036** MUST NOT: The C (compressed) extension is excluded, and a restricted `FreeHold-C` profile with it; the code-size cost is no longer accepted but recovered by the dictionary encoding (R-15-036a), which is denser and deletes the ambiguity rather than mitigating it.
 · Accept: no overlapping 16-bit-aligned decodings, no decode ambiguity for binary-level proofs (R-05-035), and no variable-length fetch, mid-instruction reinterpretation, or alignment-fragment machinery anywhere in the front end.
 · Trace: CJ-SAIL, CJ-TAL-SOUND
 

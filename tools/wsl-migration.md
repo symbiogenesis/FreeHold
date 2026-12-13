@@ -13,8 +13,9 @@ native C/C++ tools, the [reviewed opam client](vos/opam_client.py), the
 `python tools/run.py provision --check --only gate` passes.
 From Windows, `python tools/run.py model lane` reports native ext4 build and log roots.
 
-The separate ARM64 WSL2 distribution `VerifiedOS-Restored` uses
-`C:\Users\symbi\WSL-Recovered-20261124\VerifiedOS-Restored\ext4.vhdx`.
+The separate ARM64 WSL2 distribution uses the recovered image under
+`C:\Users\symbi\WSL-Recovered-20261124`. Use `wsl --list --verbose` to find
+its registered name ending in `-Restored`.
 Before registration, the copy matched the source image's SHA-256 on `D:`.
 It contains both sealed Q39 VM compilation candidates, the Q43 controller
 receipt and cache index, installed switches and build logs. The compiler
@@ -47,7 +48,7 @@ documents distribution export, import, termination and default selection.
 ```powershell
 wsl --list --verbose
 $oldDistro = 'Ubuntu'
-$transfer = 'E:\VerifiedOS-transfer'
+$transfer = 'E:\FreeHold-transfer'
 New-Item -ItemType Directory -Force -Path $transfer | Out-Null
 
 $oldArchitecture = wsl --distribution $oldDistro --user root -- uname -m
@@ -78,7 +79,7 @@ $oldRepos = 'C:\Users\symbi\source\repos'
 $compilerSource = Join-Path $oldRepos 'verifiedos-cheri-compcert'
 $repositories = @{
     'verifiedos-cheri-compcert' = $compilerSource
-    'VerifiedOS' = Join-Path $oldRepos 'VerifiedOS'
+    'FreeHold' = Join-Path $oldRepos 'FreeHold'
 }
 foreach ($repoName in $repositories.Keys) {
     $source = $repositories[$repoName]
@@ -103,7 +104,7 @@ Verify the transferred archive against its saved SHA-256. For a VHDX backup,
 use the saved digest and architecture for that image.
 
 ```powershell
-$transfer = 'E:\VerifiedOS-transfer'
+$transfer = 'E:\FreeHold-transfer'
 $expected = (Get-Content -LiteralPath "$transfer\Ubuntu.tar.sha256" -Raw -ErrorAction Stop).Trim()
 $archiveHash = (Get-FileHash -Algorithm SHA256 -LiteralPath "$transfer\Ubuntu.tar" -ErrorAction Stop).Hash
 if ($archiveHash -ne $expected) {
@@ -133,14 +134,14 @@ Import under a fresh name and directory to preserve the installed guest.
 [Microsoft's custom-distribution guide](https://learn.microsoft.com/en-us/windows/wsl/use-custom-distro)
 
 ```powershell
-wsl --import VerifiedOS-Restored C:\WSL\VerifiedOS-Restored "$transfer\Ubuntu.tar" --version 2
+wsl --import FreeHold-Restored C:\WSL\FreeHold-Restored "$transfer\Ubuntu.tar" --version 2
 if ($LASTEXITCODE -ne 0) { throw 'WSL import failed' }
 ```
 
 For a verified offline `ext4.vhdx` backup, use the VHDX import command.
 
 ```powershell
-wsl --import VerifiedOS-Restored C:\WSL\VerifiedOS-Restored "$transfer\ext4.vhdx" --vhd
+wsl --import FreeHold-Restored C:\WSL\FreeHold-Restored "$transfer\ext4.vhdx" --vhd
 if ($LASTEXITCODE -ne 0) { throw 'WSL import failed' }
 ```
 
@@ -148,9 +149,9 @@ After the import, check the restored paths before selecting the distribution
 for the repository dispatcher, which invokes the default distribution as root.
 
 ```powershell
-wsl --distribution VerifiedOS-Restored --user root -- ls -ld /root/build /root/.opam /root/logs
+wsl --distribution FreeHold-Restored --user root -- ls -ld /root/build /root/.opam /root/logs
 if ($LASTEXITCODE -ne 0) { throw 'Expected retained paths are missing' }
-wsl --set-default VerifiedOS-Restored
+wsl --set-default FreeHold-Restored
 if ($LASTEXITCODE -ne 0) { throw 'Could not set the WSL default' }
 ```
 
@@ -162,7 +163,7 @@ archive path for the transfer drive.
 ```powershell
 wsl --distribution $newDistro --user root -- mkdir /root/old-wsl-snapshot
 if ($LASTEXITCODE -ne 0) { throw 'Use a fresh snapshot directory' }
-wsl --distribution $newDistro --user root -- tar --numeric-owner --same-permissions -xpf /mnt/e/VerifiedOS-transfer/Ubuntu.tar -C /root/old-wsl-snapshot
+wsl --distribution $newDistro --user root -- tar --numeric-owner --same-permissions -xpf /mnt/e/FreeHold-transfer/Ubuntu.tar -C /root/old-wsl-snapshot
 if ($LASTEXITCODE -ne 0) { throw 'Snapshot extraction failed' }
 wsl --distribution $newDistro --user root -- ls -ld /root/old-wsl-snapshot/root/build /root/old-wsl-snapshot/root/.opam /root/old-wsl-snapshot/root/logs
 if ($LASTEXITCODE -ne 0) { throw 'Expected retained paths are missing' }
@@ -186,9 +187,9 @@ if (Test-Path -LiteralPath $privateRepo) { throw 'Private destination already ex
 robocopy "$transfer\WindowsRepos\verifiedos-cheri-compcert" $privateRepo /E /COPY:DAT /DCOPY:DAT /XJ /R:2 /W:2
 if ($LASTEXITCODE -ge 8) { throw 'Private repository restore failed' }
 
-$oldPublicRepo = 'C:\Users\symbi\source\repos\VerifiedOS-old-snapshot'
+$oldPublicRepo = 'C:\Users\symbi\source\repos\FreeHold-old-snapshot'
 if (Test-Path -LiteralPath $oldPublicRepo) { throw 'Public snapshot destination already exists' }
-robocopy "$transfer\WindowsRepos\VerifiedOS" $oldPublicRepo /E /COPY:DAT /DCOPY:DAT /XJ /R:2 /W:2
+robocopy "$transfer\WindowsRepos\FreeHold" $oldPublicRepo /E /COPY:DAT /DCOPY:DAT /XJ /R:2 /W:2
 if ($LASTEXITCODE -ge 8) { throw 'Public snapshot restore failed' }
 ```
 

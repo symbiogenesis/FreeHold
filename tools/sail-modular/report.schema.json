@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/symbiogenesis/VerifiedOS/tools/sail-modular/report.schema.json",
+  "$id": "https://github.com/symbiogenesis/FreeHold/tools/sail-modular/report.schema.json",
   "title": "Sail static-library qualification evidence",
   "type": "object",
   "additionalProperties": false,

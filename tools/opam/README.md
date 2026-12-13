@@ -24,7 +24,7 @@ closure retain dune below 3.24. QuickChick resolution and qualification use only
 the hosted instrument route; no local QuickChick switch was imported or built.
 
 The current QuickChick lock is the byte-exact export from the
-[2026-10-19 hosted recipe run](https://github.com/symbiogenesis/VerifiedOS/actions/runs/39348906266),
+[2026-10-19 hosted recipe run](https://github.com/symbiogenesis/FreeHold/actions/runs/39348906266),
 tested at `b9b451560f1f551ee8dae37f8828fcac60978d0b`. Its fresh build, property
 checks, independent clean import and export comparison passed. The lock selects
 ppxlib 0.39.0. The separate lock-adoption commit
@@ -95,7 +95,7 @@ Q39's separate whole-environment kernel acceptance open.
 
 The recipe and snapshot take released `coq-ext-lib` 0.13.2, whose compiled
 sources match the former pin and whose published bounds admit Rocq 9.3.0. The
-[hosted qualification](https://github.com/symbiogenesis/VerifiedOS/actions/runs/37571154640)
+[hosted qualification](https://github.com/symbiogenesis/FreeHold/actions/runs/37571154640)
 passes the clean recipe build, randomized property checks and import into a second
 fresh root at revision `1f11f2be8a5c44fb3600675bd03e620ef0102f81`. Its
 [retained report](../../docs/implementation/retained-evidence/out/instrument-ci/37571154640/artifacts/instrument-join-1f11f2be8a5c44fb3600675bd03e620ef0102f81/report.json),

@@ -46,7 +46,7 @@ records the accepted migration.
 
 ## Migration evidence
 
-The [hosted comparison](https://github.com/symbiogenesis/VerifiedOS/actions/runs/41008675464)
+The [hosted comparison](https://github.com/symbiogenesis/FreeHold/actions/runs/41008675464)
 passed on 2026-10-30. Both generators compiled against the same unchanged model
 source bytes and produced identical complete ordered data streams. The comparison
 controls detected altered, truncated, reordered and whitespace-changed data while

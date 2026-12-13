@@ -462,7 +462,7 @@ separate Guest CI handoff still finishes without waiting for Guest CI.
 
 The [complete hosted OpenSSL qualification](../../docs/implementation/retained-evidence/dependencies-20261019/openssl-hosted/manifest.json),
 SHA256 `bbcb9b4ee5a315b2e48335e0038d6a10f23cf94a1609d34976b2f2bb71d8d206`,
-retains all three successful jobs from the [refresh run](https://github.com/symbiogenesis/VerifiedOS/actions/runs/39358955434).
+retains all three successful jobs from the [refresh run](https://github.com/symbiogenesis/FreeHold/actions/runs/39358955434).
 The boot campaign records 184 passing checks with Gallina comparison; ML-KEM
 records 154 unrestricted reference checks and 225 independent comparisons;
 ML-DSA records 160 official and 26 authored reference cases, followed by twelve

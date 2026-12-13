@@ -56,7 +56,7 @@ The resident toolchain builds and proves software locally. Native builds execute
 
 The inventory covers the release design and its limits. Native guarantees apply to admitted binaries, including interpreter hosts. Every production Wasm guest needs checked object bounds, lifetimes, initialization and import behavior for its exact artifact before execution, including on public inputs. [Implementation status](PLAN.md#current-summary) · [Guest admission](docs/spec.md#r-14-013i)
 
-[RISC-V and microarchitecture](#risc-v-and-microarchitectural-omissions) · [CHERI bounds](#cheri-capability-tags-bounds-and-monotonicity) · [Compartments and lifetime](#cheriot-lineage-compartments-sentries-and-lifetime) · [Time partitioning](#static-time-partitioning) · [Write-before-read](#mon-chéri-property-re-homed-without-a-second-tag-plane) · [Binary admission](#cheri-tal-and-binary-admission) · [OS and supply chain](#verified-os-io-storage-and-supply-chain-construction) · [Detected faults](#faults-the-machine-detects-rather-than-prevents) · [Transferred obligations](#obligations-discharged-elsewhere) · [Proof artifacts](#the-proof-artifacts-themselves) · [Limits](#what-this-inventory-does-not-claim)
+[RISC-V and microarchitecture](#risc-v-and-microarchitectural-omissions) · [CHERI bounds](#cheri-capability-tags-bounds-and-monotonicity) · [Compartments and lifetime](#cheriot-lineage-compartments-sentries-and-lifetime) · [Time partitioning](#static-time-partitioning) · [Write-before-read](#mon-chéri-property-re-homed-without-a-second-tag-plane) · [Binary admission](#cheri-tal-and-binary-admission) · [OS and supply chain](#freehold-os-io-storage-and-supply-chain-construction) · [Detected faults](#faults-the-machine-detects-rather-than-prevents) · [Transferred obligations](#obligations-discharged-elsewhere) · [Proof artifacts](#the-proof-artifacts-themselves) · [Limits](#what-this-inventory-does-not-claim)
 
 - 🕳️ **Absent** · Design omits the enabling mechanism.
 - 🛡️ **Enforced** · Runtime protection applies.
@@ -196,7 +196,7 @@ CHERI-TAL checks Mon CHÉRI's **write-before-read** property at admission.
 | Compiler-created memory-safety regressions | Safety is checked from the final machine code and its derivation; compiler pedigree is not an admission input | **✋&nbsp;Rejected** |
 | Compiler or build-farm output that does not implement its included source | Each package carries its exact content-addressed source closure and a correspondence theorem through assembly, linking and the final image. Installation checks the proof and binary types on-device | **✋&nbsp;Rejected**<br>**✅&nbsp;Proved** |
 
-### Verified OS, I/O, storage, and supply-chain construction
+### FreeHold OS, I/O, storage, and supply-chain construction
 
 | Potential bug, fault, or attack class | Construction | Mode |
 | --- | --- | --- |
@@ -273,8 +273,6 @@ Residual risks include memory leaks, incorrect app intent, specification errors,
 [Design, requirements, evidence and implementation guides](docs/README.md)
 
 ## Repository layout
-
-FreeHold retains the `vos` and `verifiedos` identifiers in existing interfaces, toolchain names and model profiles so that pinned tools and recorded evidence remain usable.
 
 | Directory | What it owns |
 | --- | --- |
