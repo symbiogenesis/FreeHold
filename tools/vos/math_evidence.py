@@ -28,6 +28,7 @@ REQUIRED_IDS = frozenset({
     "eth378", "real-sum-paths", "type-fpt", "rational-lp", "two-stack", "composer-dictionaries",
     "dirichlet-grh", "forced-navier-stokes", "unforced-navier-stokes",
     "logspace103", "comparator", "shortest-path", "linear-mst", "deterministic-dlp", "li-li",
+    "dedekind-erh", "external-assumptions", "inference-policy", "residue-cover", "streaming-matching",
 })
 STAGES = ("source inspection", "supplied replay", "independent replay", "production acceptance")
 DISPOSITIONS = ("evaluate now", "await workload", "monitor security")
@@ -120,6 +121,10 @@ def _source(root: Path, raw: object, where: str) -> dict[str, str]:
                 or re.fullmatch(r"\d{4}\.\d{4,5}v[1-9]\d*", identity) is None
                 or parsed.path not in (f"/abs/{identity}", f"/html/{identity}", f"/pdf/{identity}")):
             raise EvidenceError(f"{where}: arXiv source requires an explicit numbered version")
+    elif kind == "hexagon":
+        if (re.fullmatch(r"[0-9]{2}(?:0[1-9]|1[0-2])\.[0-9]{5}v[1-9][0-9]*", identity) is None
+                or url != f"https://hexagonmath.org/{identity}"):
+            raise EvidenceError(f"{where}: Hexagon source requires a matching versioned landing page")
     elif kind == "eprint":
         match = re.fullmatch(r"(\d{4}/\d+)@(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)", identity)
         if (match is None or parsed.scheme != "https" or parsed.hostname != "eprint.iacr.org"

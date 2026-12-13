@@ -86,6 +86,22 @@ def _source_refusals() -> None:
         _reject(changed, f"accepted unversioned or stale source: {source}")
 
 
+def _hexagon_versions() -> None:
+    document = evidence.load(ROOT)
+    identity = "2612.00740v2"
+    url = f"https://hexagonmath.org/{identity}"
+    source = {"kind": "hexagon", "identity": identity, "url": url}
+    document["entries"][0]["sources"] = [source]
+    evidence.validate(ROOT, document)
+    for invalid in (url[:-2], url[:-1] + "1", url + "?v=2", url + "#abstract",
+                    url.replace(".org/", ".org.example/"), url.replace(".org/", ".org/pdf/")):
+        source["url"] = invalid
+        _reject(document, f"accepted a moving or mismatched Hexagon URL: {invalid}")
+    for invalid in ("2612.00740", "2612.00740v0", "2612.00740v02", "2613.00740v1", "2612.0740v1"):
+        source.update(identity=invalid, url=f"https://hexagonmath.org/{invalid}")
+        _reject(document, f"accepted an invalid Hexagon edition: {invalid}")
+
+
 def _generated_missing_and_drift() -> None:
     original = evidence.load(ROOT)
     names = {evidence.MANIFEST, *evidence.SHAPE_SOURCES}
@@ -181,6 +197,7 @@ def _real_shape_binding() -> None:
 def cases() -> list[Case]:
     return [Case("metadata-refusals", _metadata_refusals),
             Case("source-refusals", _source_refusals),
+            Case("hexagon-versions", _hexagon_versions),
             Case("generated-missing-and-drift", _generated_missing_and_drift),
             Case("dictionary-semantics", _dictionary_semantics),
             Case("real-shape-binding", _real_shape_binding)]

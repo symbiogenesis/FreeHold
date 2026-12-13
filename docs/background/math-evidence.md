@@ -8,15 +8,18 @@ This validates metadata and finite host/reference behavior. It supplies no theor
 | --- | --- | --- | --- |
 | [VP versus VNP and polynomial identity testing](#arithmetic-hierarchy) | source inspection | await workload | 2026-11-25 |
 | [Classical integer factorization and finite-field discrete logarithms](#cogentic-factoring-dlp) | source inspection | monitor security | 2026-11-25 |
-| [Deterministic communication upper bound below square-root rank](#cogentic-logrank) | source inspection | await workload | 2026-11-25 |
+| [Deterministic two-party communication and real rank](#cogentic-logrank) | source inspection | await workload | 2026-12-12 |
 | [Lean Comparator maintenance route](#comparator) | source inspection | evaluate now | 2026-10-20 |
 | [Immutable composer dictionary shapes](#composer-dictionaries) | independent replay | evaluate now | 2026-11-25 |
 | [Disputed DCP attack and MLWE premise](#dcp) | source inspection | monitor security | 2026-10-20 |
-| [Deterministic subexponential discrete logarithm preprint](#deterministic-dlp) | source inspection | monitor security | 2026-11-27 |
+| [Dedekind zeta and finite-order Hecke zeros](#dedekind-erh) | supplied replay | await workload | 2026-12-12 |
+| [December discrete logarithm results and finite security estimates](#deterministic-dlp) | source inspection | monitor security | 2026-12-12 |
 | [Riemann hypothesis and Dirichlet GRH](#dirichlet-grh) | supplied replay | await workload | 2026-11-25 |
 | [Reported ETH refutation by deterministic bounded-width SAT](#eth378) | supplied replay | await workload | 2026-11-25 |
+| [Explicit theorem hypotheses and imported axioms](#external-assumptions) | source inspection | evaluate now | 2026-12-12 |
 | [Exact finite Fourier transforms](#finite-fourier) | source inspection | await workload | 2026-11-25 |
 | [Forced three-dimensional Navier–Stokes breakdown](#forced-navier-stokes) | supplied replay | await workload | 2026-11-25 |
+| [Inference certificates and exact output policy](#inference-policy) | source inspection | await workload | 2026-12-12 |
 | [Integer multiplication on tapes and earlier constructions](#integer109) | source inspection | await workload | 2026-11-25 |
 | [Undirected multiple-unicast counterexample](#li-li) | independent replay | await workload | 2026-12-12 |
 | [Deterministic linear-time minimum spanning tree](#linear-mst) | source inspection | await workload | 2026-11-27 |
@@ -27,8 +30,10 @@ This validates metadata and finite host/reference behavior. It supplies no theor
 | [Finite 48-product matrix multiplication](#rank48) | independent replay | await workload | 2026-12-12 |
 | [Strongly polynomial rational LP and polytope diameter](#rational-lp) | source inspection | await workload | 2026-11-25 |
 | [Real-input 3SUM and all-pairs shortest paths](#real-sum-paths) | source inspection | await workload | 2026-11-25 |
+| [Distinct covering systems and conflicting service deadlines](#residue-cover) | independent replay | evaluate now | 2026-12-12 |
 | [Shortest-path implementation evidence scope](#shortest-path) | source inspection | await workload | 2026-10-20 |
-| [DeepMind Signal binary proof and exceptional inputs](#signal-binary) | source inspection | await workload | 2026-11-25 |
+| [DeepMind Signal binary proof and exceptional inputs](#signal-binary) | source inspection | await workload | 2026-12-12 |
+| [Streaming weighted matching for optional transfers](#streaming-matching) | source inspection | await workload | 2026-12-12 |
 | [Local exact two-stack lifetime placement](#two-stack) | independent replay | evaluate now | 2026-12-12 |
 | [Few-type packing and scheduling](#type-fpt) | source inspection | await workload | 2026-10-20 |
 | [Unforced three-dimensional Navier–Stokes claim](#unforced-navier-stokes) | source inspection | await workload | 2026-11-25 |
@@ -77,19 +82,20 @@ Local evidence: [docs/background/open-math-conjectures.md#classical-integer-fact
 
 Next action: Identify a reduction to an actual configured group or primitive and concrete parameter costs before revising any security estimate. Check the companion statements when published.
 
-## Deterministic communication upper bound below square-root rank <a id="cogentic-logrank"></a>
+## Deterministic two-party communication and real rank <a id="cogentic-logrank"></a>
 
-Cogentic reports an upper bound of 750*2^38*r^(1/2-0.000005) bits for Boolean matrices of real rank r >= 2. The polylogarithmic log-rank conjecture remains open.
+Cogentic reports at most 750*2^38*r^(1/2-0.000005) bits for Boolean matrices of real rank r >= 2. Song and Zhang claim O(r^(1/3) log^7(2r)) for every finite total Boolean function of rank r >= 1. Neither upper bound settles the polylogarithmic conjecture.
 
-Evidence stage: **source inspection**. Disposition: **await workload**. Inspected: 2026-11-25.
+Evidence stage: **source inspection**. Disposition: **await workload**. Inspected: 2026-12-12.
 
 Selected sources:
 
 - [git](https://github.com/google-research/google-research/blob/4a7bc8ab0bc770e71a259b7966c500496b99010a/cogentic_research_papers/logrank_conjecture/paper.pdf); identity `4a7bc8ab0bc770e71a259b7966c500496b99010a`.
+- [hexagon](https://hexagonmath.org/2612.01226v1); identity `2612.01226v1`.
 
 Assumptions and exclusions:
 
-- The bound concerns deterministic two-party computation of a known Boolean predicate. The published manuscript announces a future Lean release.
+- Both are manuscript bounds on deterministic two-party communication. The cube-root bound hides constants. No local replay or bound on padded, authenticated traffic follows.
 
 Consumer: [docs/assurance/proof-reuse/protocols.md#research-handoff-for-future-communication-proofs](../assurance/proof-reuse/protocols.md#research-handoff-for-future-communication-proofs). Owner: Q23d communication and scheduled traffic.
 
@@ -162,27 +168,54 @@ Local evidence: [docs/assurance/proof-reuse/crypto.md#what-the-attack-correction
 
 Next action: Acquire the exact October 8 revision and bind its bytes, compare the changed algorithm and advantage argument with the pinned refutation's register, rounding and oracle assumptions, and record a substantive disposition only after that comparison.
 
-## Deterministic subexponential discrete logarithm preprint <a id="deterministic-dlp"></a>
+## Dedekind zeta and finite-order Hecke zeros <a id="dedekind-erh"></a>
 
-Liu, Zhang and Ren claim a uniform deterministic multitape Turing machine solving discrete logarithms on prime-order elliptic curves E(F_p) (p > 3) and in prime fields F_p* in worst-case time 2^O(b/sqrt(log log b)) = p^o(1) and space 2^O(b/(log b)^(1/4)), where b = ceil(log2 p), with zero randomness and neither GRH nor smoothness heuristics, assuming OpenAI's October 2026 Cauchy-Hermite Boolean tensor contraction construction. The abstract also cites Las Vegas subexponential prime-field ECDLP algorithms by Akshima et al. (2026) and Kaarelson (2026).
+OpenAI family 384 covers Dedekind zeta zeros over all number fields and finite-order Hecke zeros in the open strip, including finite Euler-factor omissions for Hecke characters. Its Artin statement allows poles on the critical line. External checks report successful comparisons and kernel replays of the selected exports.
 
-Evidence stage: **source inspection**. Disposition: **monitor security**. Inspected: 2026-11-27.
+Evidence stage: **supplied replay**. Disposition: **await workload**. Inspected: 2026-12-12.
 
 Selected sources:
 
-- [eprint](https://eprint.iacr.org/2026/3020); identity `2026/3020@2026-11-24T11:37:07Z`.
+- [git](https://github.com/openai/math/blob/0a7d702ba75db81ba09de7600adeefcd637588c1/lean/ComparatorChallenges/ExtendedRiemannHypothesis.lean); identity `0a7d702ba75db81ba09de7600adeefcd637588c1`.
+- [git](https://github.com/openai/math/blob/0a7d702ba75db81ba09de7600adeefcd637588c1/lean/ComparatorChallenges/HeckeArtin.lean); identity `0a7d702ba75db81ba09de7600adeefcd637588c1`.
+- [git](https://github.com/openai/math/blob/0a7d702ba75db81ba09de7600adeefcd637588c1/lean/docs/384.md); identity `0a7d702ba75db81ba09de7600adeefcd637588c1`.
+- [git](https://github.com/openai/math/blob/0a7d702ba75db81ba09de7600adeefcd637588c1/preprints/Deterministic-Polynomial-Factorization-over-Prime-Fields-October-4-2026/build/sections/10-analytic.tex); identity `0a7d702ba75db81ba09de7600adeefcd637588c1`.
 
 Assumptions and exclusions:
 
-- Inspection covers the ePrint metadata page and abstract (received 2026-11-24, approved 2026-11-27); the PDF endpoint returned HTTP 403, so immutable PDF bytes, full proofs, constants and any AI-assistance disclosure have not been acquired or inspected here.
-- The claim is conditional on OpenAI's October 2026 Cauchy-Hermite Boolean tensor contraction construction, which is distinct from the fixed-width SAT Comparator target recorded in eth378 and has not been independently verified or replayed here; no peer review or machine-checked formalization is recorded.
-- The bound is purely asymptotic with unpriced hidden constants in the exponent and yields no concrete cost or crossover at 255- or 256-bit curves; classical ECDLP is only the classical hedge inside FreeHold's hybrid key exchange, while ROM boot uses SLH-DSA and PQ sessions use ML-KEM-1024 and ML-DSA-87.
+- Sutherland's report linked in the survey concerns the published Lean statements. FreeHold did not replay them. The Dirichlet export here quantifies over primitive characters.
+- The auxiliary-prime argument in family 142 also needs the line Re(s)=1 with the principal pole permitted. Remaining estimates, finite algorithm and bit complexity need separate checks.
+
+Consumer: [docs/implementation/fiat-crypto-emission.md#research-handoff-for-future-field-and-code-parameters](../implementation/fiat-crypto-emission.md#research-handoff-for-future-field-and-code-parameters). Owner: Field and code parameter generation.
+
+Local evidence: [docs/background/open-math-conjectures.md#extended-riemann-hypothesis-and-hecke-l-functions](open-math-conjectures.md#extended-riemann-hypothesis-and-hecke-l-functions); [docs/background/open-math-conjectures.md#deterministic-polynomial-factorization-over-finite-fields](open-math-conjectures.md#deterministic-polynomial-factorization-over-finite-fields).
+
+Next action: Match the characters and factors and justify the boundary before using the analytic bound. Verify each finite factorization by reconstruction, multiplicities and irreducibility.
+
+## December discrete logarithm results and finite security estimates <a id="deterministic-dlp"></a>
+
+Liu, Zhang and Ren retain a conditional deterministic subexponential bound for prime-order curves and prime-field multiplicative groups. Saroha reports that the specified November procedure is slower than exhaustive search at 255–256 bits. Akshima et al. give an expected-time claim for known point order with arbitrary cofactor. Sulmone distinguishes conditional elliptic-curve results from a separate deterministic finite-field time and polynomial-space theorem.
+
+Evidence stage: **source inspection**. Disposition: **monitor security**. Inspected: 2026-12-12.
+
+Selected sources:
+
+- [eprint](https://eprint.iacr.org/2026/3020); identity `2026/3020@2026-12-03T10:54:55Z`.
+- [eprint](https://eprint.iacr.org/2026/3145); identity `2026/3145@2026-12-01T07:00:44Z`.
+- [eprint](https://eprint.iacr.org/2026/3187); identity `2026/3187@2026-12-03T12:50:19Z`.
+- [hexagon](https://hexagonmath.org/2612.00740v2); identity `2612.00740v2`.
+- [hexagon](https://hexagonmath.org/2612.00587v1); identity `2612.00587v1`.
+
+Assumptions and exclusions:
+
+- The tensor contraction premise and the fixed-width SAT target differ. The reported finite comparison concerns one procedure. It supplies no general lower bound or cost for a revised algorithm.
+- Selected group-theory lemmas do not certify the conditional running times. The reported end-to-end Lean time and space result takes a field presentation and concerns its multiplicative group. No external formalization was replayed here.
 
 Consumer: [docs/assurance/proof-reuse/crypto.md#research-handoff-for-unfinished-security-proofs](../assurance/proof-reuse/crypto.md#research-handoff-for-unfinished-security-proofs). Owner: Q28 cryptographic premise monitoring.
 
 Local evidence: [docs/background/open-math-conjectures.md#classical-elliptic-curve-discrete-logarithm-and-diffie-hellman-hardness](open-math-conjectures.md#classical-elliptic-curve-discrete-logarithm-and-diffie-hellman-hardness); [docs/assurance/proof-reuse/crypto.md#factoring-estimates-and-the-confidentiality-horizon](../assurance/proof-reuse/crypto.md#factoring-estimates-and-the-confidentiality-horizon); [docs/assurance/proof-reuse/crypto.md#research-handoff-for-unfinished-security-proofs](../assurance/proof-reuse/crypto.md#research-handoff-for-unfinished-security-proofs).
 
-Next action: Acquire the PDF bytes for 2026/3020 and locate the cited Akshima et al. (2026) and Kaarelson (2026) preprints; check the exact Cauchy-Hermite tensor-contraction premise, hidden exponent constants and prime-order subgroup conditions before revising any classical-hedge security estimate, and retain the hybrid-combiner witness requirement that PQ security holds if the classical component fails.
+Next action: Compare exact group, cofactor, point-order knowledge, computational premise and finite cost before changing an estimate. Keep the combiner proof for a compromised classical component.
 
 ## Riemann hypothesis and Dirichlet GRH <a id="dirichlet-grh"></a>
 
@@ -235,6 +268,28 @@ Local evidence: [docs/background/open-math-conjectures.md#exponential-time-hypot
 
 Next action: For a named bounded-width SAT consumer, prove the reduction and decoded-output relation, count encoding bits and auxiliary variables, declare finite time/workspace limits and compare on CI. Reassess ETH/SETH-only barriers without claiming a faster implementation or accepting solver verdicts as certificates.
 
+## Explicit theorem hypotheses and imported axioms <a id="external-assumptions"></a>
+
+PaperLib records a union of dependencies per paper. Axiom's group-theory solutions distinguish importing a classification proof from assuming its conclusion. Tencent's HYM072 completeness statement takes a hardness hypothesis explicitly.
+
+Evidence stage: **source inspection**. Disposition: **evaluate now**. Inspected: 2026-12-12.
+
+Selected sources:
+
+- [git](https://github.com/google-deepmind/formal-papers/blob/6fbdced1be1cb1154052f19f5ca64052e32dc819/README.md); identity `6fbdced1be1cb1154052f19f5ca64052e32dc819`.
+- [git](https://github.com/AxiomMath/LeanEval-solutions/blob/88fe48fb09ede5083add0877f1b2247f68c7a5dd/README.md); identity `88fe48fb09ede5083add0877f1b2247f68c7a5dd`.
+- [git](https://github.com/Tencent-Hunyuan/Hyra-results/blob/c418ac717723e5d85bbfc80aa9e24d126dfe947a/AI4Science/Results%20of%20benchmark%20HYM140/13%20more%20open%20mathematical%20problems%20solved%20by%20HyProve/HYM072/Lean/README.md); identity `c418ac717723e5d85bbfc80aa9e24d126dfe947a`.
+
+Assumptions and exclusions:
+
+- A private literature axiom may affect only an appendix. Explicit hypotheses can survive a standard-axiom check. No package was rebuilt here.
+
+Consumer: [docs/assurance/proof-assistance.md#research-handoff-for-future-proof-producers](../assurance/proof-assistance.md#research-handoff-for-future-proof-producers). Owner: Portable proof assistance and external formal-artifact review.
+
+Local evidence: [docs/background/open-math-conjectures.md#what-the-december-formalizations-establish](open-math-conjectures.md#what-the-december-formalizations-establish).
+
+Next action: Read the exact statement, inspect remaining arguments and measure dependencies per theorem. Record kernel checks and statement comparisons separately.
+
 ## Exact finite Fourier transforms <a id="finite-fourier"></a>
 
 For finite abelian groups of order n, OpenAI reports a lower bound of order n*sqrt(log n) and an upper bound O_epsilon(n*(log n)^(1/2+epsilon)) on binary linear gates for each fixed positive epsilon.
@@ -277,6 +332,27 @@ Consumer: [docs/assurance/proof-assistance.md#research-handoff-for-future-proof-
 Local evidence: [docs/background/open-math-conjectures.md#three-dimensional-navierstokes-breakdown](open-math-conjectures.md#three-dimensional-navierstokes-breakdown).
 
 Next action: Use the forced case as a comparison when reviewing a numerical proof. Record the chosen data, forcing, domain and solution class before transferring any claim.
+
+## Inference certificates and exact output policy <a id="inference-policy"></a>
+
+FlashProve distinguishes exact token equality from compliance with a clipped-gap serving policy. The selected public policy changes what acceptance establishes.
+
+Evidence stage: **source inspection**. Disposition: **await workload**. Inspected: 2026-12-12.
+
+Selected sources:
+
+- [git](https://github.com/anthropics/FlashProve/blob/9e2bdd8ff5bf9c62f18263d7dac189b0400b260c/guide/what-is-proved.md); identity `9e2bdd8ff5bf9c62f18263d7dac189b0400b260c`.
+- [git](https://github.com/anthropics/FlashProve/blob/9e2bdd8ff5bf9c62f18263d7dac189b0400b260c/lean/THEOREM.md); identity `9e2bdd8ff5bf9c62f18263d7dac189b0400b260c`.
+
+Assumptions and exclusions:
+
+- Soundness concerns the Lean verifier in a random-oracle model. Testing the C++ verifier and CUDA prover leaves their correspondence open.
+
+Consumer: [docs/performance/inference-demand.md#research-handoff-to-unwritten-inference-proofs](../performance/inference-demand.md#research-handoff-to-unwritten-inference-proofs). Owner: Q4b inference comparison and M6.6 session descriptor.
+
+Local evidence: [docs/background/open-math-conjectures.md#inference-proof-and-output-policy](open-math-conjectures.md#inference-proof-and-output-policy).
+
+Next action: Bind the output policy and test a permitted near-tie that differs from exact selection. Account for refusals, verifier bytes and work per request.
 
 ## Integer multiplication on tapes and earlier constructions <a id="integer109"></a>
 
@@ -518,6 +594,28 @@ Local evidence: [docs/background/open-math-conjectures.md#modern-3sum-conjecture
 
 Next action: For a named guest, prove how its numeric representation preserves the reduction and compare all encoding, workspace and arithmetic costs with its baseline.
 
+## Distinct covering systems and conflicting service deadlines <a id="residue-cover"></a>
+
+The Hy4 HYM004 classes cover all integers with distinct moduli from 6 to 165. Assigning each slot to the smallest eligible modulus respects minimum rest, yet task 7 misses the window from 30 through 36.
+
+Evidence stage: **independent replay**. Disposition: **evaluate now**. Inspected: 2026-12-12.
+
+Selected sources:
+
+- [git](https://github.com/Tencent-Hunyuan/Hyra-results/blob/c418ac717723e5d85bbfc80aa9e24d126dfe947a/AI4Science/Results%20of%20benchmark%20HYM140/52%20open%20mathematical%20problems%20solved%20by%20Hy4/HYM004/Solution.md); identity `c418ac717723e5d85bbfc80aa9e24d126dfe947a`.
+- [arxiv](https://arxiv.org/pdf/2508.18062v1); identity `2508.18062v1`.
+- [docs/background/pinwheel-evidence/cover.py](pinwheel-evidence/cover.py); identity `7fe49d2468c8d9043fd254492216093d12bd991e18db9cdb933dd1608d6d9c24`.
+
+Assumptions and exclusions:
+
+- The replay checked all 1,663,200 residues including wraparound. Maximum service gaps would require at least 3,317,838 unit grants in that frame. The result concerns one grant per slot and gives no platform timing bound.
+
+Consumer: [docs/implementation/contracts/schedule-record.md#research-handoff-for-schedule-synthesis](../implementation/contracts/schedule-record.md#research-handoff-for-schedule-synthesis). Owner: Q23d ensemble schedule admission.
+
+Local evidence: [docs/background/open-math-conjectures.md#pinwheel-scheduling-the-56-theorem-and-relaxed-synthesis](open-math-conjectures.md#pinwheel-scheduling-the-56-theorem-and-relaxed-synthesis); [docs/background/pinwheel-evidence/README.md#a-cover-that-misses-a-service-deadline](pinwheel-evidence/README.md#a-cover-that-misses-a-service-deadline).
+
+Next action: Use this negative case when evaluating a periodic producer. Check each original service window across the join even if every slot is occupied.
+
 ## Shortest-path implementation evidence scope <a id="shortest-path"></a>
 
 The selected practical evaluation measures particular implementations of the Duan et al. 2025 sub-sorting shortest-path algorithm. Its measured slowdowns and projected crossover do not measure the later algorithms surveyed.
@@ -541,24 +639,45 @@ Next action: Keep Dijkstra as the baseline. For a named graph pass, record its s
 
 ## DeepMind Signal binary proof and exceptional inputs <a id="signal-binary"></a>
 
-The released development relates a particular AArch64 Signal messenger binary to symbolic and classical computational security models under explicit primitive and environment assumptions.
+DeepMind's December revision relates the unpatched AArch64 libsignal-cli ELF to symbolic and computational session security. Rust panic paths execute through musl abort to SIGABRT with no external hooks or instruction overrides.
 
-Evidence stage: **source inspection**. Disposition: **await workload**. Inspected: 2026-11-25.
+Evidence stage: **source inspection**. Disposition: **await workload**. Inspected: 2026-12-12.
 
 Selected sources:
 
-- [git](https://github.com/google-deepmind/code-verification/blob/8c8d371f1962ac73435c8eb148678991f5c3470d/docs/PAPER_MAP.md); identity `8c8d371f1962ac73435c8eb148678991f5c3470d`.
-- [git](https://github.com/google-deepmind/code-verification/blob/8c8d371f1962ac73435c8eb148678991f5c3470d/README.md); identity `8c8d371f1962ac73435c8eb148678991f5c3470d`.
+- [git](https://github.com/google-deepmind/code-verification/blob/72cffaefbd014bdc9dea1765251eb851cf02914a/docs/PAPER_MAP.md); identity `72cffaefbd014bdc9dea1765251eb851cf02914a`.
+- [git](https://github.com/google-deepmind/code-verification/blob/72cffaefbd014bdc9dea1765251eb851cf02914a/README.md); identity `72cffaefbd014bdc9dea1765251eb851cf02914a`.
 
 Assumptions and exclusions:
 
-- The checked interface intercepts panic entries and retains a lattice-sampler exceptional event. Its probability bound has a separate justification outside the Lean proof.
+- The model has 1 GiB of memory and an 8 MiB stack. Symbol resolution identifies six SampleNTT entry points. Divergent seeds remain an exception to progress and contribute a term whose probability is unbounded in Lean.
+- The computational result uses Round-3 Kyber-1024 assumptions. The second clause adds a handshake HKDF random-oracle soundness premise. This inspection supplies no replay or CHERI-RV64 correspondence.
 
-Consumer: [docs/assurance/proof-reuse/protocols.md](../assurance/proof-reuse/protocols.md). Owner: M6.9b/M6.9c and U-20 session proofs.
+Consumer: [docs/assurance/proof-reuse/protocols.md#signal-session-security-at-the-binary](../assurance/proof-reuse/protocols.md#signal-session-security-at-the-binary). Owner: M6.9b/M6.9c and U-20 session proofs.
 
 Local evidence: [docs/background/open-math-conjectures.md#signal-session-security-at-the-binary](open-math-conjectures.md#signal-session-security-at-the-binary); [docs/assurance/pq-reference-contract.md](../assurance/pq-reference-contract.md).
 
-Next action: Compare the implementation-to-protocol relation with the local binary and its actual sampler, finite-fuel refusal paths and observation model before reusing any theorem.
+Next action: Trace both success and observable finite-fuel exhaustion to the same FreeHold executable and security game. Account for a sampler that would eventually succeed after the local budget runs out.
+
+## Streaming weighted matching for optional transfers <a id="streaming-matching"></a>
+
+Tencent's Hy4 HYM128 manuscript reports a deterministic (1−ε) approximation in O(ε^-3) insertion-only passes and O(n poly(1/ε) log n) bits including the output.
+
+Evidence stage: **source inspection**. Disposition: **await workload**. Inspected: 2026-12-12.
+
+Selected sources:
+
+- [git](https://github.com/Tencent-Hunyuan/Hyra-results/blob/c418ac717723e5d85bbfc80aa9e24d126dfe947a/AI4Science/Results%20of%20benchmark%20HYM140/52%20open%20mathematical%20problems%20solved%20by%20Hy4/HYM128/Solution.md); identity `c418ac717723e5d85bbfc80aa9e24d126dfe947a`.
+
+Assumptions and exclusions:
+
+- Simple undirected graph, nonnegative O(log n)-bit weights and rational 0 < ε < 1/2. Even a maximum-weight solution can omit a mandatory transfer.
+
+Consumer: [docs/implementation/contracts/schedule-record.md#research-handoff-for-schedule-synthesis](../implementation/contracts/schedule-record.md#research-handoff-for-schedule-synthesis). Owner: Q23d ensemble schedule admission.
+
+Local evidence: [docs/background/open-math-conjectures.md#streaming-weighted-matching](open-math-conjectures.md#streaming-weighted-matching).
+
+Next action: Charge storage and input replay for the actual graph. Check all mandatory transfers and resource conflicts separately from the matching weight.
 
 ## Local exact two-stack lifetime placement <a id="two-stack"></a>
 
@@ -671,7 +790,7 @@ Sorted reference payload SHA-256: `23b690105f12b96f3ef7a997cf508a5b775e70bcaf077
 | [tools/uv.lock](../../tools/uv.lock) | `c27d5da3492b06d894227bf7fb6f812606dd1df4984e7b1ee1a30e01418e279f` |
 | [tools/vos/composer.py](../../tools/vos/composer.py) | `149a1e4ed115698ad731322b07023df9520f5c8fa0aad3d377e69a6316a89f17` |
 | [proofs/HandlerGraph.v](../../proofs/HandlerGraph.v) | `55c6d8415eebf9b84c36cc51e084d12d3daa016ed893ba3446f56c5c711274d3` |
-| [tools/vos/math_evidence.py](../../tools/vos/math_evidence.py) | `d6df0667312b90890dd32b586027c964e77a2afa3f2970010eb72564dcc8fbef` |
+| [tools/vos/math_evidence.py](../../tools/vos/math_evidence.py) | `7568a217db53b39bef1ac699cb8dcf5d121db26cb70910f20afc59ae0e8f10e7` |
 | [tools/vos/__init__.py](../../tools/vos/__init__.py) | `f4bf65b676335680ed2e74c496374a83a2d37380cb6bc32a0af94d192c788e36` |
 | [tools/vos/atomic.py](../../tools/vos/atomic.py) | `384e706e945f8cead1e1b3791f916f6e7f8783a7497c17dd3a551a765e670471` |
 | [tools/vos/copy_package_sources.py](../../tools/vos/copy_package_sources.py) | `56c485b22965d08be561ec09906059da62bfea2f242c7a50326ec5246b6aa092` |
