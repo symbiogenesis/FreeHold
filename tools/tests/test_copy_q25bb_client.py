@@ -121,6 +121,23 @@ def _retained_bundle_positive() -> None:
     )
 
 
+def _native_report_schema() -> None:
+    report, envelope, controls = q25bb.validate_bundle_dir(BUNDLE_DIR)
+    native = json.loads(read_record(BUNDLE_DIR / "native-parity.json"))["native_report"]
+    native["schema"] = "holdfast-copy-trial-native/2"
+    native["freehold_revision"] = native.pop("verifiedos_revision")
+    parity = q25bb.build_native_parity_report(F594585, native, report["code"], controls["controls"])
+    q25bb.validate_bundle(report, envelope, controls, parity)
+    for mutation in (
+        {"schema": "holdfast-copy-trial-native/1"},
+        {"verifiedos_revision": q25bb.FROZEN_SOURCE_REVISION},
+        {"freehold_revision": "0" * 40},
+    ):
+        wrong = native | mutation
+        _refuse(lambda: q25bb.validate_bundle(report, envelope, controls, parity | {"native_report": wrong}),
+                "native parity")
+
+
 def _pinned_snapshot() -> None:
     with tempfile.TemporaryDirectory(prefix="vos-holdfast-copy-test-") as temporary:
         root = Path(temporary)
@@ -486,6 +503,7 @@ def _qualified_compiler_provenance() -> None:
 def cases() -> list[Case]:
     return [
         Case("copy-q25bb-client-retained-bundle-passes", _retained_bundle_positive),
+        Case("copy-q25bb-client-binds-native-report-schema", _native_report_schema),
         Case("copy-q25bb-client-stages-exact-pinned-inputs", _pinned_snapshot),
         Case("copy-q25bb-client-wrapper-and-scoping", _wrapper_and_client_scoping),
         Case("copy-q25bb-client-preserves-trace-fingerprint", _trace_fingerprint),

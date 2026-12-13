@@ -717,6 +717,41 @@ def _diagnostic_parser_and_client_transition() -> None:
             raise AssertionError("unreviewed client helper transition accepted")
 
 
+def _freehold_transition() -> None:
+    before, after = holdfast_pin_replay._FREEHOLD_REVISIONS
+    digests = holdfast_pin_replay._FREEHOLD_DIGESTS
+    old = {key: pair[0] for key, pair in digests.items()}
+    new = {key: pair[1] for key, pair in digests.items()}
+    compare = holdfast_pin_replay._check_effect_syntax_digests
+    ensure(len(compare(before, after, old, new)) == len(digests), "FreeHold source transition refused")
+    path = holdfast_pin_replay._Q25BB_COPY_TRIAL
+    old_digest, new_digest = holdfast_pin_replay._Q25BB_RENAME_DIGESTS
+    previous = dict.fromkeys(holdfast_pin_replay._Q25BB_CLIENT_CLOSURE, "0" * 64) | {path: old_digest}
+    current = previous | {path: new_digest}
+    closure = holdfast_pin_replay._check_q25bb_client_closure
+    ensure(set(closure(before, after, previous, current)) == {path}, "copy trial rename refused")
+    retained = _ROOT / holdfast_pin.EVIDENCE_REL / "holdfast-q25bb-pin-ad7cbdb-20261212"
+    prior = json.loads(read_record(retained / "holdfast-qualification.json"))
+    candidate = deepcopy(prior)
+    laws = holdfast_pin_replay._FREEHOLD_LAWS_SHA256
+    binding = candidate["source_example"]["live_id_binding"]
+    binding["laws_sha256"] = laws
+    check_laws = holdfast_pin_replay._check_copy_live_id_laws
+    check_laws(before, after, prior, candidate, laws)
+    binding["binding_sha256"] = "0" * 64
+    for substitution in (
+        lambda: compare(before, after, old, new | {"lowered_c_sha256": "0" * 64}),
+        lambda: closure(before, after, previous, current | {path: "0" * 64}),
+        lambda: check_laws(before, after, prior, candidate, laws),
+    ):
+        try:
+            substitution()
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("unreviewed FreeHold transition accepted")
+
+
 def _reviewed_q25bb_adapter_transition() -> None:
     before, after = holdfast_pin_replay._DIAGNOSTIC_REVISIONS
     retained = _ROOT / holdfast_pin.EVIDENCE_REL / "holdfast-q25bb-pin-483efb3-20261205"
@@ -987,6 +1022,7 @@ def cases() -> list[Case]:
         Case("holdfast-pin-diagnostic-parser-and-client-transition", _diagnostic_parser_and_client_transition),
         Case("holdfast-pin-reviewed-copy-adapter-transition", _reviewed_q25bb_adapter_transition),
         Case("holdfast-pin-copy-live-id-law-transition", _copy_live_id_law_transition),
+        Case("holdfast-pin-freehold-transition", _freehold_transition),
         Case("holdfast-pin-route-selection-and-joined-readiness", _route_selection_and_joined_readiness),
         Case("holdfast-pin-packet-checksum-requires-checked-program-and-claims",
              _packet_checksum_requires_checked_program_and_claims),

@@ -15,6 +15,7 @@ from tests.harness import Case, ensure
 from tests.retained import copy_records
 from vos import holdfast_pin, holdfast_q35, q35d, receipts
 from vos.corpus import find_root
+from vos.retained_evidence import read_record
 
 ROOT = find_root()
 INDEPENDENT_CASES = True
@@ -47,6 +48,34 @@ def retained_q35() -> None:
            == [("overlap", 0), ("touching", 1), ("separated", 1)]
            and reduction["refusal_controls"] == ["NoPMA", "ShortText", "NoOffset", "DropStackTag"],
            "incomplete Stage 0 observation inventory")
+
+
+def handoff_source_rename() -> None:
+    retained = ROOT / holdfast_pin.EVIDENCE_REL / "holdfast-q35-ad7cbdb-20261212"
+    previous = json.loads(read_record(retained / "report.json"))
+    current = deepcopy(previous)
+    record = current["holdfast"]
+    old_revision, revision = record["revision"], "a" * 40
+    record.update(revision=revision, previous_revision=old_revision)
+    for entry in record["producer_contracts"].values():
+        entry.update(before_sha256=entry["after_sha256"], non_contract_changed=False)
+    files = {
+        name: dict.fromkeys(("before", "after"), record["consumer_files"][name]["after"])
+        for name in holdfast_pin.q35_source_producers(old_revision)
+    }
+    old_name = "tools/toolchain/verifiedos_handoff.py"
+    new_name = "tools/toolchain/freehold_handoff.py"
+    files[old_name]["after"] = None
+    files[new_name] = {"before": None, "after": "e" * 40}
+    record.update(consumer_files=files, changed_producer_files=sorted([old_name, new_name]))
+    holdfast_q35._continuity(current, previous, previous, revision, old_revision)
+    files[old_name]["before"] = "0" * 40
+    try:
+        holdfast_q35._continuity(current, previous, previous, revision, old_revision)
+    except holdfast_q35.Q35ReceiptError as exc:
+        ensure("source continuity" in str(exc), str(exc))
+    else:
+        raise AssertionError("renamed producer accepted a substituted prior object")
 
 
 def _copy(root: Path, relative: Path | str) -> None:
@@ -216,6 +245,7 @@ def stage0_controls() -> None:
 def cases() -> list[Case]:
     return [
         Case("retained native development identities, pending production inputs", retained_q35),
+        Case("handoff rename binds the retired and replacement modules", handoff_source_rename),
         Case("recomputed manifest and changed source refusal controls", recomputed_manifest_controls),
         Case("Q35d reduction refuses stale inputs, changed outcomes and rehashed claims", stage0_controls),
     ]

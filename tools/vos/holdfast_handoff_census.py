@@ -44,6 +44,18 @@ BODY_REVISION: Final = "d52b107d1c88472550222fc8b609388a6b385e6a"
 CONTRACT_REVISION: Final = "3726f1b98f2be40389de8f2dc80adc58c85796f0"
 REVIEWED_REVISION: Final = "ad7cbdb5df73aacf5fc3f361488e3fb152d23c7f"
 
+# Retained pins predate the FreeHold spelling of the handoff protocol.
+_PRE_RENAME_REVISIONS: Final = LEGACY_REVISIONS | {
+    PRIOR_REVIEWED_REVISION, BODY_REVISION, CONTRACT_REVISION, REVIEWED_REVISION,
+    "db9179c7ee6e5aa042d245738359f39d47f39de1",
+}
+
+
+def handoff_project(revision: str) -> str:
+    """Select the command, Python module and receipt vocabulary for the pinned producer."""
+    return "verifiedos" if revision in _PRE_RENAME_REVISIONS else "freehold"
+
+
 # Review the producer's exact scope and the core checker/proof pair together.
 _PRIOR_REVIEWED_SOURCES: Final = {
     "tools/toolchain/verifiedos_handoff.py": "2febbfa42f736104b0998366b27e44e6fbabe699bad51d9840f9a9b890e518bb",

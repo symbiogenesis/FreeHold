@@ -154,6 +154,7 @@ def _write_portable_bundle(bundle_dir: Path, *, revision: str) -> None:
 
     handoff: dict[str, Any] = {
         "schema": 1,
+        "scope": "holdfast-verifiedos-handoff-v1",
         "git_revision": revision,
         "artifact_accepted": False,
         "production_admission": False,
@@ -712,13 +713,18 @@ def _packet_entry_target_identities() -> None:
         qualification["execution_inputs"]["files"].pop("profile")
         _expect_readiness_error("qualification target tools", portable, "rehashed packet qualification with missing profile")
 
-        successor = {**handoff, "git_revision": "f" * 40}
+        successor = {**handoff, "git_revision": "f" * 40, "scope": "holdfast-freehold-handoff-v1"}
+        successor["manifest_sha256"] = holdfast_readiness.canonical_handoff_digest(successor)
+        _expect_readiness_error("target tool field", lambda: holdfast_readiness.verify_handoff_payload(successor),
+                                "legacy tools field on a FreeHold receipt")
+        successor["freehold_tools"] = successor.pop("verifiedos_tools")
         del live["target_tools"]
         successor["manifest_sha256"] = holdfast_readiness.canonical_handoff_digest(successor)
         _expect_readiness_error("live target tools differ", lambda: holdfast_readiness.verify_handoff_payload(successor),
                                 "entire live tool inventory omitted from a successor")
 
         verified = {
+            "revision": PRE_LENGTH_REVISION,
             "packet_entry_tools": tools, "manifest_sha256": "a" * 64, "packet_source_core": None, "packet_entry_bridge": None,
         }
         receipt = {"verifiedos_tools": deepcopy(tools), "manifest_sha256": verified["manifest_sha256"]}
