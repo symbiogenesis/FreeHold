@@ -418,24 +418,24 @@ These figures cover the priced reference-build, assessment and named hardening b
 <!-- estimate-summary:start -->
 | Measure | Value |
 | --- | --- |
-| Total estimate midpoint h | 5,058.6 |
-| Total estimate range h | 3,474.5–6,642.7 |
-| Completed scope h | 1,492.1 |
-| Complete by estimate % | 29.5 |
-| Remaining h | 3,566.5 |
-| Committed remaining h | 2,078.5 |
-| Open class I h | 531.4 |
-| Open class X h | 3,035.1 |
+| Total estimate midpoint h | 5,041 |
+| Total estimate range h | 3,464.9–6,617.1 |
+| Completed scope h | 1,492.5 |
+| Complete by estimate % | 29.6 |
+| Remaining h | 3,548.5 |
+| Committed remaining h | 2,071.5 |
+| Open class I h | 528.4 |
+| Open class X h | 3,020.1 |
 | Retained completion estimate h | 888.2 |
 | Unmeasured completed items | 90 |
-| Calibrated total h | 6,179.2 |
-| Committed M8a open h | 60.1 |
+| Calibrated total h | 6,156.2 |
+| Committed M8a open h | 56.1 |
 | Committed M8b open h | 102 |
-| Other committed open h | 1,916.4 |
+| Other committed open h | 1,913.4 |
 | Conditional open h | 1,008.5 |
-| Unfunded option open h | 479.5 |
-| Committed M8a open class X h | 16 |
-| Committed M8a open range h | 38–82.2 |
+| Unfunded option open h | 468.5 |
+| Committed M8a open class X h | 12 |
+| Committed M8a open range h | 36–76.2 |
 <!-- estimate-summary:end -->
 
 Item cells and [calibration records](#calibration-record) generate this summary. Completed scope includes retained estimates with unavailable actuals. The calibrated total uses [attended authority-pool ratios](#estimate-and-schedule-basis), keeping execution clocks separate. **Committed remaining** sums open M8a, M8b and other committed leaves; **Remaining** also includes conditional work and unfunded options. Reclassifying optional work changes commitment, not full backlog effort. Q34j holds optional Wasm work after the minimal workflow checkpoint; unselected optimizations remain uncommissioned.
@@ -509,8 +509,7 @@ Mutual joins can close together. Even `n/a` requires the leaf's own predicate.
 <!-- work-order:start -->
 | Leaf | Authoring inputs | Open acceptance joins |
 | --- | --- | --- |
-| U-26-i | available for authoring | n/a |
-| U-26-ii | blocked: U-26-i; Q35b-ii; checked R-13-016 agreement and R-13-017 rule for the record instance | n/a |
+| U-26-ii | blocked: Q35b-ii; checked R-13-016 agreement and R-13-017 rule for the record instance | n/a |
 | Q44-ii | available for authoring | M5.3d-ii-b-ii-b: real authenticated storage owner and two-instance target trace |
 | M5.3d-ii-b-ii-b | available for authoring | Q44-ii: resident-read lifetime, writer observations and sweep before reuse on both instances |
 | M7.1a-ii | available for authoring | Q39-ii: qualified locked compiler identity for the final shared target capture; Q43-ii: genuine unchanged compiler reuse before repeated final builds; M5.3d-ii-b-ii-b: storage and separate crypto compartment; M7.1b-ii-b: authenticated target supervisor and full-roster lifecycle observations; M7.1c: image-bound admission record; M7.1d-ii-b: typed composition input, recipe membership and package graph |
@@ -1255,7 +1254,7 @@ No assessment completion automatically increases a performance estimate. For an 
   * [ ] **Q50k · Replay routed-layout equivalence for one security decision** · 32 h, range 16–48 · X
     * **Start:** [digital equivalence at tapeout](docs/spec.md#r-18-013a), Q50a's reviewed manifest, Q50d's selected commit and reset boundary, and a frozen library and routed block. **Owns:** first independently extracted digital netlist and replayable certificate for a stateful authority commit across RTL, synthesized gates and routed layout. **Check:** accept the correct block, detect a changed recipient or reset behavior and refuse an unmodeled cell or mismatched extraction. **Join:** all reachable production logic, characterized cells and physical assumptions, layout identity and separate fabrication qualification. Price full-chip extraction and proof engineering against the selected flow before dispatch.
 
-**Q subtotal:** 3,213.1 h · 64% · 626.8 h complete · open range 1,451.8–3,720.8 h.
+**Q subtotal:** 3,199.4 h · 63% · 627.1 h complete · open range 1,443.8–3,700.8 h.
 
 ### M0 · Hardware reference
 
@@ -1351,7 +1350,7 @@ Later device-native artifacts use purecap and follow the [GC-free lowering contr
     * **Check:** every component admitted at its declared tier with its certificate, no compartment holding execute authority over its own output, each pool's exhaustion exercised at its declared threshold, and the self-build producing an artifact the on-device checkers admit. **Join:** M6.10 consumes these compartments as the composer's producers; Q26 prices what they occupy.
     * **Done when** a composed roster carries the toolchain, the self-build runs inside its declared mode and pools, and the closure audit's residue is assigned rather than absorbed: a component that cannot shed its host assumptions is a named sub-port with its own estimate, never an `unsafe` exception.
 
-**M1 subtotal:** 199.2 h · 4% · 113.7 h complete · open range 53–118 h.
+**M1 subtotal:** 195.3 h · 4% · 113.8 h complete · open range 51–112 h.
 
 ### M3 · Boot chain
 
@@ -1909,10 +1908,10 @@ against the first real clients before widening scope.
 | attended | X-read | 14 | 45.5 | 26.9 | 0.59 |
 | attended | X-authored | 3 | 18 | 25.5 | 1.42 |
 | attended | All | 63 | 323.9 | 238.4 | 0.74 |
-| agent-parallel | I | 48 | 387.9 | 131.2 | 0.34 |
+| agent-parallel | I | 49 | 390.9 | 131.3 | 0.34 |
 | agent-parallel | X-read | 11 | 107.5 | 36.9 | 0.34 |
-| agent-parallel | X-authored | 24 | 254.4 | 43.1 | 0.17 |
-| agent-parallel | All | 83 | 749.8 | 211.3 | 0.28 |
+| agent-parallel | X-authored | 26 | 269.4 | 43.5 | 0.16 |
+| agent-parallel | All | 86 | 767.8 | 211.7 | 0.28 |
 <!-- calibration-results:end -->
 
 ### Calibration record
