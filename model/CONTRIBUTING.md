@@ -1,6 +1,6 @@
 # Contributing
 
-For work in this curated model, follow the [VerifiedOS repository
+For work in this curated model, follow the [FreeHold repository
 instructions](../AGENTS.md#before-editing-the-model-or-rtl) and the
 [model's code style](CODE_STYLE.md).
 

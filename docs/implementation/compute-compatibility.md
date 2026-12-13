@@ -43,7 +43,7 @@ full ROCm stack. A conforming profile remains a qualification question.
 ## Prior art and what it establishes
 
 The primary sources below supply candidate and feasibility evidence, not
-dependency pins or VerifiedOS qualification results.
+dependency pins or FreeHold qualification results.
 The [candidate review](compute-upstream-review.md) selects exact source revisions
 and records the component-level license and dependency readings behind Q30a.
 

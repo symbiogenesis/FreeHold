@@ -2,7 +2,7 @@
 
 This is an optional host research interface for bounded components. It implements
 the placement and adapter work proposed in the desktop integration assessment.
-The [requirements register](../requirements-register.md) governs VerifiedOS
+The [requirements register](../requirements-register.md) governs FreeHold
 admission; this library supplies no new production admission path. Q5b owns the
 comparison on an actual composed workload, and Q22 owns qualified reuse evidence.
 
@@ -18,7 +18,7 @@ describing every permitted use.
 Compile-time planning assigns backing from program structure and bounds.
 Configuration-time planning specializes a bounded component before activation.
 Repeatedly planning a new graph immediately before execution is another possible
-desktop use, but does not satisfy VerifiedOS's prohibition on runtime placement.
+desktop use, but does not satisfy FreeHold's prohibition on runtime placement.
 The same algorithm must run at the horizon its deployment permits.
 
 Useful non-ML boundaries include bounded service workspaces, parser and codec

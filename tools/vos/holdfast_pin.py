@@ -283,7 +283,7 @@ def _render_pin_region(
             return (
                 f"At `{short}`, Q25ba inputs match the originating full replay at `{orig_short}` "
                 f"(manifest SHA256 `{orig_sha}`) across all HoldFast source, Rocq, parser, and "
-                f"VerifiedOS tool and reader identities. Local VerifiedOS HoldFast tests pass "
+                f"FreeHold tool and reader identities. Local FreeHold HoldFast tests pass "
                 f"({vos_cases} case(s)), carrying forward the {closure_count}-path Q25ar closure, "
                 f"25 refusal controls, {hf_cases} focused HoldFast cases across {hf_modules} modules, "
                 f"and {elf_count} development ELFs without re-running unchanged HoldFast builds. "
@@ -321,7 +321,7 @@ def _render_pin_region(
             "All 25 controls with recomputed manifest digests refuse, including omissions and substitutions "
             "in the proof audits and deployed-claim inventory. "
             f"All {hf_cases} focused HoldFast cases across the {hf_modules} packet-pilot modules pass with zero failures, "
-            f"{rel_clause}, and all {vos_cases} VerifiedOS HoldFast cases pass{portable_clause}. "
+            f"{rel_clause}, and all {vos_cases} FreeHold HoldFast cases pass{portable_clause}. "
             f"[Packet-validator development replay at `{short}`]({EVIDENCE_REL}/{entry['path']}), "
             f"SHA256 `{entry['sha256']}`."
         )
@@ -435,7 +435,7 @@ def _render_pin_region(
             return (
                 f"At `{short}`, the protected component lowering, assembly, {protected_count} development ELFs, "
                 f"and normalized Sail traces are unchanged from the verified full replay at `{orig_short}`. "
-                "The [VerifiedOS reader](tools/vos/holdfast_packet_entry.py) identity matches and VerifiedOS "
+                "The [FreeHold reader](tools/vos/holdfast_packet_entry.py) identity matches and FreeHold "
                 "HoldFast tests pass; composition still owes the installed import sentry, IDL and caller "
                 "derivation, raw-entry exclusion and exact-image admission. "
                 f"[Handoff replay procedure]({repo_url}/blob/{revision}/tools/README.md#verifiedos-packet-pilot-replay)."
@@ -444,7 +444,7 @@ def _render_pin_region(
             f"The `{short}` handoff reconstructs the protected component from the checked lowering, "
             f"reassembles all {protected_count} development ELFs and replays their Sail traces. "
             f"Protected assembly, ELFs and normalized traces match `{prev_short}`. "
-            "The [VerifiedOS reader](tools/vos/holdfast_packet_entry.py) independently uses the verified report digest "
+            "The [FreeHold reader](tools/vos/holdfast_packet_entry.py) independently uses the verified report digest "
             "and producer revision to check the retired instructions and complete guard path. "
             "The 32-byte descriptor takes the bound refusal before any guard memory event. "
             "Legal short and overlapping spans with 40-byte descriptors reach the validator and freshly write `FramingShort`. "
@@ -497,8 +497,8 @@ def _render_pin_region(
             return (
                 f"At `{short}`, Q25bb inputs match the originating full replay at `{orig_short}` "
                 f"(manifest SHA256 `{orig_sha}`) across copy-service sources, accounting thresholds, "
-                f"client closure, {prepared} prepared outputs, and VerifiedOS tool identities. "
-                f"Local VerifiedOS copy-service and envelope tests pass, carrying forward all {elfs} ELFs, "
+                f"client closure, {prepared} prepared outputs, and FreeHold tool identities. "
+                f"Local FreeHold copy-service and envelope tests pass, carrying forward all {elfs} ELFs, "
                 f"{exits} native-to-target exits, {rx_bytes:,} RX bytes, {abi_count} public ABI offsets, "
                 f"{laws} copy-service laws, and {claims} package claims. "
                 f"[Copy-service development replay at `{short}`]({EVIDENCE_REL}/{entry['path']}), "

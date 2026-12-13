@@ -2135,7 +2135,7 @@ Campaigns require genuine negative controls, disabling/self-fault cases, refutat
 
 Focused document/whitespace checks passed at handoff `c9b043f638eb51204130a60495ed4dda5bfbd521`.
 
-  * Finding: **The pinned OpenTitan structure supplies no VerifiedOS physical detector or immutable fail-stop qualification.** AST's secondary partition ties detector pairs inactive; software-selected sensor/alert policy does not establish this contract's boundary. Standing: source reuse is structural only, with actual cells and fail-stop implementation at Q41a and process-specific measurement at Q41b. F-784.
+  * Finding: **The pinned OpenTitan structure supplies no FreeHold physical detector or immutable fail-stop qualification.** AST's secondary partition ties detector pairs inactive; software-selected sensor/alert policy does not establish this contract's boundary. Standing: source reuse is structural only, with actual cells and fail-stop implementation at Q41a and process-specific measurement at Q41b. F-784.
 
 Calibration: original estimate 14 h, range 8–20; retained estimate, actual n/a · agent-parallel. Discovery and complete author/review intervals are missing; the partial interval is not a full actual and is excluded from measured calibration.
 

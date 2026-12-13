@@ -2,7 +2,7 @@
 
 *The [requirements register](requirements-register.md) defines the obligations and takes precedence if the two disagree (R-05-152). After either document changes, rule K-61 reports the affected pairs and `tools/run.py coread` records the review.*
 
-VerifiedOS targets a formally verified capability OS with transactional updates, stateless operation and fault recovery. Compatibility follows open standards where guarantees permit, and performance is subordinate to security. Budget the engineering effort that choice requires. <a id="r-01-006-2"></a>
+FreeHold targets a formally verified capability OS with transactional updates, stateless operation and fault recovery. Compatibility follows open standards where guarantees permit, and performance is subordinate to security. Budget the engineering effort that choice requires. <a id="r-01-006-2"></a>
 
 - **Shipped trust base.** Minimize it, verify it as deeply as possible and use one proof logic, Coq. Prove the seL4-inspired kernel, VeriBetrFS-inspired storage and cryptographic reductions in Coq. Importing seL4's Isabelle proof or EverParse's F\*/Z3 checker would widen the trust base. [Verification](#5-languages--verification)
 - **Interim anchors.** F\*/Z3 via libcrux/HACL\* and EasyCrypt's Why3/SMT require named Coq replacements and recorded retirement debt. Their claims remain conditional until replacement. [Verification](#5-languages--verification) · [Retirement debt](#17-residual-risks-the-honest-ceiling)

@@ -3,7 +3,7 @@
 ## Delivery contract
 
 Q43 makes validated reuse the default build policy. The private compiler
-repository owns compilation and qualification. VerifiedOS owns the
+repository owns compilation and qualification. FreeHold owns the
 `compiler-build` command, request framing and lane-local cache index. Contained
 compiler source, proof objects and executables stay in the private repository
 and its build lanes. [Compiler incorporation policy](../../../THIRD-PARTY.md#compcert-and-secomp)

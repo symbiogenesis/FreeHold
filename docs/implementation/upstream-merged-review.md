@@ -1,7 +1,7 @@
 # Merged upstream opportunities
 
 Selected gitlink availability checked **2026-10-31 (America/Chicago)**. The
-retrospective window is **2026-07-22 through 2026-10-22**, reviewed against VerifiedOS
+retrospective window is **2026-07-22 through 2026-10-22**, reviewed against FreeHold
 `7a183c2b9d1ca41e1df2c8b470a4781cf815dac0`. The [PR tracker](upstream-prs.md) owns
 contributions and open watches; this review owns the retrospective adoption
 judgments below. It changes no dependency pin, implementation estimate or
@@ -110,7 +110,7 @@ repositories, including OpenTitan, Verilator and Yosys.
 
 Adoption comparisons run in both directions. Prefer consuming the upstream
 implementation when it meets the local contract, preserving any demonstrably
-stronger local behavior. If that remaining behavior is useful beyond VerifiedOS,
+stronger local behavior. If that remaining behavior is useful beyond FreeHold,
 prepare the smallest upstream change and a distinguishing regression. A local
 fork, stricter policy or different architecture is not by itself evidence of a
 better implementation.

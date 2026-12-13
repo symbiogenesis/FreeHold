@@ -1633,7 +1633,7 @@ A defect this repository's own work introduced and the same item closed is a `me
 · Raised: Q39
 · Disposition: standing, the proof audit's refusal of functors and module signatures in authored sources covering the form
 
-**F-784** measurement: OpenTitan AST's pinned secondary partition ties detector pairs inactive, and its software-selected sensor/alert policy supplies no VerifiedOS physical detector or immutable fail-stop qualification
+**F-784** measurement: OpenTitan AST's pinned secondary partition ties detector pairs inactive, and its software-selected sensor/alert policy supplies no FreeHold physical detector or immutable fail-stop qualification
 · Raised: Q41
 · Disposition: standing, structural source reference only; Q41a owns actual cells and the fail-stop boundary and Q41b owns process-specific characterization
 

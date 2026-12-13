@@ -10,7 +10,7 @@ placement and leaves optimality unknown.
 
 This is evidence-producing research under
 [R-05-011b and R-15-094](../../requirements-register.md), outside the admitted
-VerifiedOS production toolchain. **Its acceptance criterion is that no native
+FreeHold production toolchain. **Its acceptance criterion is that no native
 checker verdict or receipt is the ground of a refinement claim or an admitted
 optimality or infeasibility verdict.** R-05-016, R-05-020, R-05-065, R-05-066 and
 R-05-104 through R-05-106 remain unchanged. The experiment does not reopen
@@ -25,7 +25,7 @@ experiment evidence tier, `grounds_refinement: false`, `admitted_verdict: false`
 and `instance_lrat_replayed_by_rocq: false`. Receipt replay refuses absent or
 altered fields. Within this scope, `checked optimal` and `checked infeasible`
 describe results for the supplied finite model under the stated implementation
-and native execution assumptions; they are never admitted VerifiedOS verdicts.
+and native execution assumptions; they are never admitted FreeHold verdicts.
 
 ## Selected upstreams and trust endpoint
 

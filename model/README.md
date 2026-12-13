@@ -8,7 +8,7 @@ with capability semantics transplanted from
 purecap-only machine.
 
 The model defines assembly syntax, instruction encodings and execution semantics
-for the [VerifiedOS ISA profile](../docs/hardware/isa-profile.md).
+for the [FreeHold ISA profile](../docs/hardware/isa-profile.md).
 
 ## What is Sail?
 
@@ -27,7 +27,7 @@ model (`sail_riscv_model.{h,cpp}`), which is built with the C++ harness as the
 `sail_riscv_sim` emulator. [Sail project](model/riscv.sail_project)
 
 Pass a JSON configuration to the emulator with `--config FILE`. For the
-VerifiedOS scalar profile, use [`verifiedos.json`](config/verifiedos.json).
+FreeHold scalar profile, use [`verifiedos.json`](config/verifiedos.json).
 With no configuration file, the emulator uses its compiled-in default.
 Use `--print-default-config` to print that JSON or inspect the
 [CMake configuration template](config/config.json.in).
@@ -232,7 +232,7 @@ For tandem verification of random instruction streams, the tools support the
 protocols used in [TestRIG](https://github.com/CTSRD-CHERI/TestRIG) to
 directly inject instructions into the emulator and produce trace
 information in RVFI format. Upstream used the protocol to compare Sail with Spike and the Bluespec RVBS
-model. VerifiedOS uses the differential corpus for the profile's own comparison
+model. FreeHold uses the differential corpus for the profile's own comparison
 boundary. [Differential corpus](../docs/assurance/differential-corpus.md) ·
 [RVBS](https://github.com/CTSRD-CHERI/RVBS)
 

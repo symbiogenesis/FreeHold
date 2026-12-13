@@ -1,7 +1,7 @@
 # Code Style
 
 Follow these conventions in the curated Sail model. When this guide is silent,
-match nearby code and follow the [VerifiedOS model editing
+match nearby code and follow the [FreeHold model editing
 rules](../AGENTS.md#before-editing-the-model-or-rtl).
 
 For C and C++, the formatting rules should be followed where applicable.

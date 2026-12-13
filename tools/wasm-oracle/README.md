@@ -82,8 +82,10 @@ imports are staged and compiled in dependency order with the repository's
 [supported Python](../pyproject.toml). The proof gate's `.vo` files belong to a
 different switch and cannot serve this oracle.
 
+Start in the assigned FreeHold worktree in WSL and replace `NAME` with its lane name.
+
 ```bash
-repo=/mnt/c/Users/symbi/source/repos/VerifiedOS/.worktrees/NAME
+repo=$(git rev-parse --show-toplevel)
 work=/root/build/lane-NAME/wasm
 mkdir -p "$work"
 cp "$repo/tools/wasm-oracle/ipc_oracle.v" "$repo/tools/wasm-oracle/run_demo.mjs" \

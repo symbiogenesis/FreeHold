@@ -3,7 +3,7 @@
 [interfaces.json](interfaces.json) pins the upstream boundaries and records the
 licenses read before integration. This directory contains authored adapter code;
 it vendors no upstream code. These are standalone host integrations and do not
-admit a new dependency into the VerifiedOS production toolchain.
+admit a new dependency into the FreeHold production toolchain.
 
 ## MiniMalloc
 

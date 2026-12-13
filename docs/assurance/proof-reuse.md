@@ -1,7 +1,7 @@
 # Proof reuse inventory
 
 This inventory identifies established external proofs that can support
-VerifiedOS's completed proof artifacts and its remaining proof obligations.
+FreeHold's completed proof artifacts and its remaining proof obligations.
 It records the theorem or proof development, authorship, source edition,
 language, licence, assumptions and the gap to the local obligation. Source
 editions, review dates and qualification limits live in the subject records. They

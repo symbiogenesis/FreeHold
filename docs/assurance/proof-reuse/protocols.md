@@ -18,7 +18,7 @@ The unfinished computational session proofs also consume the [crypto research ha
 
 Chaudhuri et al. use a shared binary refinement to connect a Signal CLI's AArch64 execution to a symbolic trace model and to a classical computational game. The pinned release executes the linked primitives and handles 18 panic entries through a modelled abort. Its computational theorem assumes bounds for specified primitives and carries a probability term for inputs on which the Kyber sampler may fail to terminate. The authors name this term explicitly and leave its magnitude unbounded in Lean. The source inspection covered the release description and paper-to-theorem map. [Technical paper](https://deepmind.google/documents/36/Formal_Verification_of_Signal_4.pdf) · [Pinned release scope](https://github.com/google-deepmind/code-verification/blob/8c8d371f1962ac73435c8eb148678991f5c3470d/README.md) · [Theorem map and deviations](https://github.com/google-deepmind/code-verification/blob/8c8d371f1962ac73435c8eb148678991f5c3470d/docs/PAPER_MAP.md)
 
-For M6.9b and M6.9c, the reusable idea is to connect the **same executable** to its public protocol events and its concrete security game. A VerifiedOS application needs the [selected attested TLS exchange](../../implementation/attested-tls-protocol.md#outstanding-joins), the CHERI-RV64 image, its memory and termination contract, and a bound for each primitive or exceptional event in that game. The Signal release supplies an external example for reviewing that connection.
+For M6.9b and M6.9c, the reusable idea is to connect the **same executable** to its public protocol events and its concrete security game. A FreeHold application needs the [selected attested TLS exchange](../../implementation/attested-tls-protocol.md#outstanding-joins), the CHERI-RV64 image, its memory and termination contract, and a bound for each primitive or exceptional event in that game. The Signal release supplies an external example for reviewing that connection.
 
 ## Cerisier: local attestation and capability authority
 
@@ -175,7 +175,7 @@ U-18 still owes the tracked source, the pairing state machine, its rule-to-trans
 
 ## Evidence boundaries and retrieval identities
 
-The archive identities below support reproducible source inspection. They are hashes of retrieved archives, not proof success evidence or artifacts shipped by VerifiedOS.
+The archive identities below support reproducible source inspection. They are hashes of retrieved archives, not proof success evidence or artifacts shipped by FreeHold.
 
 | Archive | SHA-256 |
 | --- | --- |

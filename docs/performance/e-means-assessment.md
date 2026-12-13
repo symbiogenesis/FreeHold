@@ -60,7 +60,7 @@ e-means (suspected revival interaction), and clustering pre-quantized vectors
 orthogonal footprint and compute reduction that requires its own quality gate.
 
 These are the authors' host GPU and CPU measurements; universal quality, query
-balance and a VerifiedOS performance factor remain unestablished. The
+balance and a FreeHold performance factor remain unestablished. The
 [e-means project page](https://e-means.github.io/) and SuperEMeans post are
 discovery and experimental records; versioned papers and exact upstream
 revisions govern any later reuse. No implementation source, dataset or
@@ -83,7 +83,7 @@ decision before its deployment cost is compared.
 For high-dimensional, multi-epoch clustering of public embeddings on CPU or
 vector hardware, SuperEMeans is the stronger training-time candidate over plain
 e-means once upfront rotation and unpruned epoch 0 amortize. It is not an
-unconditional drop-in upgrade under VerifiedOS's invariants: ADSampling pruning
+unconditional drop-in upgrade under FreeHold's invariants: ADSampling pruning
 is probabilistic (approximate) rather than exact distance minimization,
 out-of-place rotation and columnar PDX layouts increase working storage (roughly
 doubling dataset memory unless run in-place, plus rotation, unrotation and

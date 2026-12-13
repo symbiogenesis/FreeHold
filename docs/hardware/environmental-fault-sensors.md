@@ -22,7 +22,7 @@ they are not an empty inventory that passes.
 The following are family selections for process-specific implementation, not
 selections of commercial parts or permission to incorporate their circuits.
 Published results identify mechanisms; their electrical values, geometry,
-coverage and rates do not become VerifiedOS values.
+coverage and rates do not become FreeHold values.
 
 | Guard | Selected family | Primary source and limit of the reading |
 | --- | --- | --- |
@@ -46,7 +46,7 @@ own incorporation reading and distribution record.
 
 The exact structural references are:
 
-| Pinned artifact | Structure read | Boundary that VerifiedOS must supply |
+| Pinned artifact | Structure read | Boundary that FreeHold must supply |
 | --- | --- | --- |
 | [Earl Grey `sensor_ctrl.sv`](https://github.com/lowRISC/opentitan/blob/7d46c648e2016d23275a6c50b6e5393e1806cc8e/hw/top_earlgrey/ip/sensor_ctrl/rtl/sensor_ctrl.sv) and its [operation document](https://github.com/lowRISC/opentitan/blob/7d46c648e2016d23275a6c50b6e5393e1806cc8e/hw/top_earlgrey/ip/sensor_ctrl/doc/theory_of_operation.md) | Independent synchronization of active-high/active-low sensor indications; assertion of either active polarity forms an event; fatal events persist without acknowledging the sensor. | It also has writable alert enables, fatal/recoverable selection, trigger/test fields and a filtered wake path. Those policies are not this contract's immutable, unconditional fail-stop path. |
 | [Earl Grey `alert_handler.sv`](https://github.com/lowRISC/opentitan/blob/7d46c648e2016d23275a6c50b6e5393e1806cc8e/hw/top_earlgrey/ip_autogen/alert_handler/rtl/alert_handler.sv) and its [operation document](https://github.com/lowRISC/opentitan/blob/7d46c648e2016d23275a6c50b6e5393e1806cc8e/hw/top_earlgrey/ip_autogen/alert_handler/doc/theory_of_operation.md) | Alert receivers, channel pinging, signal-integrity failures, escalation senders and hardened controller state. | Configurable classes, accumulation, interrupts and escalation waits do not establish an immediate RoT latch, an independent RoT bite or physical sensor health. Channel pinging alone cannot discover a detached transducer that still returns a healthy channel response. |

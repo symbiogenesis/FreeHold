@@ -340,7 +340,7 @@ evidence with that scope, not universal proofs.
 with splitting generated emulator C into extension libraries and adding static
 or dynamic bindings. Its AI-assisted module generation is future work, not a
 delivered agent interface. The experiment concerns emulator packaging; it does
-not supply a compositional correctness proof for VerifiedOS.
+not supply a compositional correctness proof for FreeHold.
 
 Source-level modules are already available upstream and in this repository's
 `riscv.sail_project`. They select and order sources and control visibility;
@@ -351,7 +351,7 @@ at the historical source reading emits one model translation unit from selected 
 [fork](https://github.com/imec-csa/sail-riscv/tree/aa8cb46a9284b30b537bcd803cd163d5517f2e2e)
 instead uses generated-C rewriting, shared-state handling and loader hooks.
 
-`sail-modular` adapts the separate-compilation idea to VerifiedOS's actual C++
+`sail-modular` adapts the separate-compilation idea to FreeHold's actual C++
 backend. It uses libclang's C API through Python's standard-library `ctypes` to
 obtain declaration byte ranges, preserves generated method bodies verbatim and
 assigns shared helpers/state one owner. The default four method partitions and

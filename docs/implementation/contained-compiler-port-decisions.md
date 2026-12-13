@@ -51,7 +51,7 @@ This comparison supplies no separate clean-build, kernel or target verdict.
 ## Focused simulator dependency for compiler replay
 
 Q39's HELLO and large-argument replay consume a focused simulator-build receipt.
-The producer configures the current verifiedos profile and builds only the
+The producer configures the current FreeHold profile and builds only the
 explicit `sail_riscv_sim` CMake target with its normal dependencies. Its distinct
 schema and profile identify successful configure and target-build stages, exact
 commands, model-file population and digests, profile digest, simulator digest,
@@ -75,7 +75,7 @@ fixture's observations on the source-bound simulator. It supplies no complete
 model verdict, qualified compiler, real-roster admission or final target acceptance.
 Other target consumers retain their complete-build receipt requirements.
 
-The reviewed implementation at VerifiedOS
+The reviewed implementation at FreeHold
 `603bcd302fb194ae19886240134636b13ad16f49` has passing focused controls. Its
 accepted focused build passes configure and the simulator target; the native
 receipt is
@@ -94,7 +94,7 @@ signatures with OpenSSL. Only successful joins may update source, include,
 compiler and freeze identities. Missing or invalid artifacts, signatures or
 layouts refuse publication. Unchanged image bytes alone establish no join.
 
-VerifiedOS `528ebbda807cba456e268e191ec28fafdde26bb4` checks signer identity
+FreeHold `528ebbda807cba456e268e191ec28fafdde26bb4` checks signer identity
 before publication and actual OpenSSL executable and linked-library identities
 before and after verification in both staging routes. All nineteen focused
 chain cases pass, including signer/verifier drift controls that require refusal
@@ -156,7 +156,7 @@ drift in the trusted exclusive lane; it claims no race-free executable pinning.
 HELLO's description and wrong-compiler diagnostic name Q39's locked rebuilt
 compiler.
 
-The reviewed repair at VerifiedOS
+The reviewed repair at FreeHold
 `7e72e607a8ec3f1bca84d8de202b3c79837e58ff` passes twenty-one compiler-diff cases
 and four HELLO cases, including actual child-written drift refusals and unchanged
 present/absent-receipt positives across both routes. Focused Ruff and strict

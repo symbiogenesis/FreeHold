@@ -136,7 +136,7 @@ ordinary checked fallback remains available.
 
 Elapsed values are measurements from the current run, including the indicated
 Python checking work. These synthetic traces are not the paper's benchmark
-suite, a composed VerifiedOS roster, target timing evidence, or a demonstration
+suite, a composed FreeHold roster, target timing evidence, or a demonstration
 of the upstream paper's large-instance scaling claims. Repeated execution may
 change timings and stochastic candidates. The
 [existing scaling and transformation experiments](experiments.md)

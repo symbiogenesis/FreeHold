@@ -1,6 +1,6 @@
 # Third-Party Components
 
-This document records third-party components, their licenses, and how VerifiedOS uses or distributes them. [COPYRIGHT.md](COPYRIGHT.md) covers content authored by this project. The upstream license texts govern each component; this record summarizes their application here.
+This document records third-party components, their licenses, and how FreeHold uses or distributes them. [COPYRIGHT.md](COPYRIGHT.md) covers content authored by this project. The upstream license texts govern each component; this record summarizes their application here.
 
 The [2026-11-08 dependency review](docs/implementation/evidence/dependency-refresh-20261108.json)
 and the [2026-11-27 Rocq/opam refresh](docs/implementation/evidence/rocq-dependency-refresh-20261127.json)
@@ -126,7 +126,7 @@ reading is recorded under [Sail agent assistance references](#sail-agent-assista
 Rust tooling, Cargo dependencies, caches, source and executables stay in the
 native guest lane; their individual licenses and pinned dependency closure
 remain applicable. This is an untrusted candidate producer, not code installed
-in a VerifiedOS image.
+in a FreeHold image.
 
 The [certificate integration](docs/implementation/static-memory/certificates.md)
 fetches `lrat_isa` and CaDiCaL using [its pinned manifest](tools/memory-planner/certificates.json).
@@ -324,7 +324,7 @@ assets stay in the external checkout. HoldFast builds its parser generator and c
 parser support from the same [Menhir fork revision](https://github.com/symbiogenesis/Menhir/tree/3f178a1fe1fb22edde7fc8333864d1dcf4997256).
 The [generator license](https://github.com/symbiogenesis/Menhir/blob/3f178a1fe1fb22edde7fc8333864d1dcf4997256/LICENSE)
 is GPL-2.0-only and the [Rocq support library](https://github.com/symbiogenesis/Menhir/blob/3f178a1fe1fb22edde7fc8333864d1dcf4997256/coq-menhirlib/LICENSE)
-is LGPL-3.0-or-later. VerifiedOS retains harness and binding reports,
+is LGPL-3.0-or-later. FreeHold retains harness and binding reports,
 simulator traces and compiler-input digests as development evidence. The packet
 binding report includes the complete hexadecimal source and declaration spans
 of `examples/first_slice.hf`

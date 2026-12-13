@@ -1,6 +1,6 @@
 # Proof reuse: parsing, formats, media and WebAssembly
 
-This inventory qualifies published proof developments against this project's actual obligations. Entries identify inspected editions; the latest source qualification, dated **2026-10-23**, covers WasmCert and vasn. A strong published example is not an already discharged VerifiedOS requirement. No external parser, interpreter or proof term is incorporated by this document, and no candidate below is rebuilt in the project's Rocq switch. Source inspection, upstream claims and local qualification are distinguished explicitly.
+This inventory qualifies published proof developments against this project's actual obligations. Entries identify inspected editions; the latest source qualification, dated **2026-10-23**, covers WasmCert and vasn. A strong published example is not an already discharged FreeHold requirement. No external parser, interpreter or proof term is incorporated by this document, and no candidate below is rebuilt in the project's Rocq switch. Source inspection, upstream claims and local qualification are distinguished explicitly.
 
 ## Local consumers and the qualification boundary
 

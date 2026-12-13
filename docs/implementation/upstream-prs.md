@@ -12,7 +12,7 @@ Submitted PRs: **16**; open: **9**; merged: **7**; closed without merge: **0**; 
 
 Upstream PR watches: **14**; open: **8**; merged: **6**; closed without merge: **0**.
 
-The review inspected diffs, PR descriptions, public checks and discussion. Build and test evidence is attributed per entry. An upstream merge does not establish adoption or qualification of the change in VerifiedOS. An absent check result, action-required run, or neutral result is not a passing gate.
+The review inspected diffs, PR descriptions, public checks and discussion. Build and test evidence is attributed per entry. An upstream merge does not establish adoption or qualification of the change in FreeHold. An absent check result, action-required run, or neutral result is not a passing gate.
 
 ## Candidate status
 
@@ -149,7 +149,7 @@ Proposed PRs remain unsubmitted until an authored PR is mapped. Backport follow-
 
 **Project benefit:** Addresses known locked-prover defects and creates a path to retiring the specific local proof restrictions after qualified release adoption.
 
-**Scope and readiness:** Release-manager follow-up; no backport request or submission is recorded here. The cofixpoint, inductive-subtyping and checker fixes below are merged on master. Candidate 20 separately tracks the merged universe-checking fix 22624; candidate 39 tracks the merged forged-alias checker fix 22456. Fix 22494 and candidate 20 are milestoned 9.3.1; candidate 39 is milestoned 9.4+rc1. No published 9.3.1 release or tag was found at observation. Upstream release managers decide carriage; publication and VerifiedOS lock adoption remain separate acts.
+**Scope and readiness:** Release-manager follow-up; no backport request or submission is recorded here. The cofixpoint, inductive-subtyping and checker fixes below are merged on master. Candidate 20 separately tracks the merged universe-checking fix 22624; candidate 39 tracks the merged forged-alias checker fix 22456. Fix 22494 and candidate 20 are milestoned 9.3.1; candidate 39 is milestoned 9.4+rc1. No published 9.3.1 release or tag was found at observation. Upstream release managers decide carriage; publication and FreeHold lock adoption remain separate acts.
 
 **Evidence and acceptance:**
 
@@ -170,7 +170,7 @@ Proposed PRs remain unsubmitted until an authored PR is mapped. Backport follow-
 
 **Project benefit:** Enables broader instruction-level SMT properties without weakening the strict compiler flags.
 
-**Scope and readiness:** Existing issue 1770 is open and unassigned with a reduced reproducer; no matching open PR was found. Its sail-riscv execute(ext_decode(...)) example loses caller constraints during specialization. Today's VerifiedOS helper selection does not establish a failure of the current capability-helper suite.
+**Scope and readiness:** Existing issue 1770 is open and unassigned with a reduced reproducer; no matching open PR was found. Its sail-riscv execute(ext_decode(...)) example loses caller constraints during specialization. Today's FreeHold helper selection does not establish a failure of the current capability-helper suite.
 
 **Evidence and acceptance:**
 
@@ -242,7 +242,7 @@ Proposed PRs remain unsubmitted until an authored PR is mapped. Backport follow-
 
 - [F-520’s proof-reuse record](../assurance/proof-reuse/languages.md#secomp-robust-preservation-components-with-an-unfinished-join) and [U-25](../assurance/unassigned-proof-map.md#7-the-next-slices) prohibit reusing results resting on step_fix_fix.
 - [PR 19](https://github.com/secure-compilation/SECOMP/pull/19) explicitly preserves theorem statements/assumptions; [PR 1](https://github.com/secure-compilation/SECOMP/pull/1) is the original unfinished back-translation work. No independent upstream build was run.
-- Acceptance retains public-pointer, public-struct-copy, signature and builtin-register counterexamples and checks the informative-trace assumptions. A scalar-only public-memory restriction cannot silently satisfy VerifiedOS’s broader robust-preservation obligation.
+- Acceptance retains public-pointer, public-struct-copy, signature and builtin-register counterexamples and checks the informative-trace assumptions. A scalar-only public-memory restriction cannot silently satisfy FreeHold’s broader robust-preservation obligation.
 
 [Next action in PLAN.md](../../PLAN.md#upstream-contributions-and-adoption).
 
@@ -366,7 +366,7 @@ Current head: `c29feede338c303df5a3ae8cdfb9a2acfc110376`.
 **Additional evidence:**
 
 - [Reply to Alasdair](https://github.com/rems-project/sail/pull/1786#issuecomment-6420582589) records the narrowed scope and validation.
-- Local validation of `c29feede338c303df5a3ae8cdfb9a2acfc110376` passed: Libsail and LSP release builds, 16 focused protocol tests, one source-snapshot unit test, and OCamlformat 0.29.0. The history split preserved the tested tree exactly. Full upstream CI remains subject to maintainer approval; these focused checks supply no VerifiedOS model or proof acceptance.
+- Local validation of `c29feede338c303df5a3ae8cdfb9a2acfc110376` passed: Libsail and LSP release builds, 16 focused protocol tests, one source-snapshot unit test, and OCamlformat 0.29.0. The history split preserved the tested tree exactly. Full upstream CI remains subject to maintainer approval; these focused checks supply no FreeHold model or proof acceptance.
 - The matrix and formatting workflows for this head now report failure with zero jobs recorded, after waiting for approval. They provide no executed matrix or formatting verdict.
 - [The optional LSP tool](../../tools/sail-lsp/README.md) already uses a release-bound local patch.
 
@@ -453,7 +453,7 @@ Merged: `2026-11-04T13:55:49Z`.
 
 Current head: `bbd7a3f0e55419d9703f87143fabd2c12d8884c7`.
 
-**Project benefit:** Allows specialization of constant-argument extension dispatch in generated model executors; the VerifiedOS speedup remains unmeasured.
+**Project benefit:** Allows specialization of constant-argument extension dispatch in generated model executors; the FreeHold speedup remains unmeasured.
 
 **Static review:** Adds repeatable --c-split for enum/union arguments and scattered calls, with refusal of unsupported shapes and name collisions. Generated-call and execution fixtures are included. No actionable static defect found. No maintainer review or comments recorded.
 
@@ -496,7 +496,7 @@ Current head: `75116a2423ad5ea8eba121fb859ac672ac0722c5`.
 **Additional evidence:**
 
 - The matrix and formatting workflows report failure on the reviewed head with zero jobs recorded. The separate local harness supplies focused runtime evidence.
-- [VerifiedOS focused runtime qualification](https://github.com/symbiogenesis/VerifiedOS/actions/runs/39372528576) passed for exact PR head 75116a2423ad5ea8eba121fb859ac672ac0722c5 using harness revision 95ba606d6f18012560ac439d4323ebab0669b52f. This is separate focused evidence, not an upstream matrix pass.
+- [FreeHold focused runtime qualification](https://github.com/symbiogenesis/VerifiedOS/actions/runs/39372528576) passed for exact PR head 75116a2423ad5ea8eba121fb859ac672ac0722c5 using harness revision 95ba606d6f18012560ac439d4323ebab0669b52f. This is separate focused evidence, not an upstream matrix pass.
 - [The emulator dump](../../model/c_emulator/riscv_sim.cpp) currently reads one byte at a time when filling its output buffer.
 
 [Next action in PLAN.md](../../PLAN.md#upstream-contributions-and-adoption).
@@ -608,7 +608,7 @@ Current head: `f3015e6a9f82ca8b08522d1e1e108d556c16d902`.
 
 **Project benefit:** Repairs upstream validation infrastructure for the bootstrap fix and subsequent CertiRocq contributions.
 
-**Static review:** Updated the image dependency route and main-branch trigger; merged with four passing Nix checks while its own recorded Docker run failed in tests/axioms with a print_lst segfault (Error 139). Subsequent upstream PRs 178 and 181 migrated .github/workflows/build.yml to an on-demand OPAM CI workflow on rocq/rocq-prover:9.1-ocaml-4.14-flambda, bounded rocq-mathcomp-ssreflect < 2.6~, repaired the Linux bootstrap inlined_constants double-boxing segfault and tests/config.mk installed-package test wiring, and passed on workflow_dispatch. Upstream CI restoration supplies no VerifiedOS adoption verdict for candidate 14.
+**Static review:** Updated the image dependency route and main-branch trigger; merged with four passing Nix checks while its own recorded Docker run failed in tests/axioms with a print_lst segfault (Error 139). Subsequent upstream PRs 178 and 181 migrated .github/workflows/build.yml to an on-demand OPAM CI workflow on rocq/rocq-prover:9.1-ocaml-4.14-flambda, bounded rocq-mathcomp-ssreflect < 2.6~, repaired the Linux bootstrap inlined_constants double-boxing segfault and tests/config.mk installed-package test wiring, and passed on workflow_dispatch. Upstream CI restoration supplies no FreeHold adoption verdict for candidate 14.
 
 Merged: `2026-10-21T06:50:11Z`.
 
@@ -628,7 +628,7 @@ Merged: `2026-10-21T06:50:11Z`.
 **Additional evidence:**
 
 - [Recorded failed Docker run](https://github.com/CertiRocq/certirocq/actions/runs/39468861002) on PR 168 passes dependency installation and compiler construction but fails the axioms runtime test.
-- Merged 2026-10-21 at b7138434cb8d844d3d9bc196e3db8e02308ac9eb. Follow-up [PR 178](https://github.com/CertiRocq/certirocq/pull/178) and [PR 181](https://github.com/CertiRocq/certirocq/pull/181) repair the Linux bootstrap crash and installed-package test configuration, passing in [dispatched OPAM CI run 41534292823](https://github.com/CertiRocq/certirocq/actions/runs/41534292823); neither supplies a VerifiedOS adoption verdict.
+- Merged 2026-10-21 at b7138434cb8d844d3d9bc196e3db8e02308ac9eb. Follow-up [PR 178](https://github.com/CertiRocq/certirocq/pull/178) and [PR 181](https://github.com/CertiRocq/certirocq/pull/181) repair the Linux bootstrap crash and installed-package test configuration, passing in [dispatched OPAM CI run 41534292823](https://github.com/CertiRocq/certirocq/actions/runs/41534292823); neither supplies a FreeHold adoption verdict.
 
 [Next action in PLAN.md](../../PLAN.md#upstream-contributions-and-adoption).
 
@@ -641,7 +641,7 @@ Current head: `35e6f2210be1cd480d4fb76b0eeeed64cfcc6272`.
 
 **Project benefit:** Makes incomplete module-signature output explicit so typed consumers can reject it; Q35q's complete native census remains a separate qualification.
 
-**Static review:** The merged diff adds default-enabled module-printing-fallback after names-only fallback, shared by Print Module and Print Module Type. Explicit short printing stays silent; warning promotion rejects incomplete rich output. This reports incompleteness without repairing typed rendering or implementing the native census. The original rocq-census exporter is local VerifiedOS tooling over the installed native APIs; it is not delivered by this PR and has no matching public authored PR recorded.
+**Static review:** The merged diff adds default-enabled module-printing-fallback after names-only fallback, shared by Print Module and Print Module Type. Explicit short printing stays silent; warning promotion rejects incomplete rich output. This reports incompleteness without repairing typed rendering or implementing the native census. The original rocq-census exporter is local FreeHold tooling over the installed native APIs; it is not delivered by this PR and has no matching public authored PR recorded.
 
 Merged: `2026-10-22T08:05:22Z`.
 
@@ -695,7 +695,7 @@ Current head: `8d473384f9aaaf90053886d8444c1d527c46fa9d`.
 **Additional evidence:**
 
 - [Issue 66](https://github.com/YosysHQ/riscv-formal/issues/66) reports the defect with the rs1=7, rs2=0x0000000100000000 example.
-- The author's local evidence was not committed upstream: an Icarus Verilog run over about 20,000 directed and random vectors per case compared with a separate Python reference, an SBY/bitwuzla proof against a reference written from the ISA manual, and `make check` in `cores/nerv`, where all 96 checks pass. It supplies no VerifiedOS R2 qualification. The SBY property compares rd only when the low word of rs2 is zero; the nonzero division is covered by simulation.
+- The author's local evidence was not committed upstream: an Icarus Verilog run over about 20,000 directed and random vectors per case compared with a separate Python reference, an SBY/bitwuzla proof against a reference written from the ISA manual, and `make check` in `cores/nerv`, where all 96 checks pass. It supplies no FreeHold R2 qualification. The SBY property compares rd only when the low word of rs2 is zero; the nonzero division is covered by simulation.
 - [The R2 plan](../../tools/vos/bmc.py) reports remuw as owing a corrected reference model while retaining it in scope.
 
 [Next action in PLAN.md](../../PLAN.md#upstream-contributions-and-adoption).
@@ -762,7 +762,7 @@ Current head: `0b010c25476a592d9ad54276498e845dad4c9d2e`.
 **Additional evidence:**
 
 - [Issue 67](https://github.com/YosysHQ/riscv-formal/issues/67) requests the models.
-- The author's local evidence was not committed upstream: an Icarus Verilog run over about 20,000 directed and random vectors per case compared with a separate Python reference, an SBY/bitwuzla proof against a reference written from the ISA manual, and `make check` in `cores/nerv`, where all 96 checks pass. It supplies no VerifiedOS R2 qualification. The proof covers RV32 and RV64. A local NERV copy with Zicond added passes `insn_czero_eqz_ch0`, `insn_czero_nez_ch0` and `ill_ch0`; stock NERV and a swapped-instruction mutant fail both czero checks.
+- The author's local evidence was not committed upstream: an Icarus Verilog run over about 20,000 directed and random vectors per case compared with a separate Python reference, an SBY/bitwuzla proof against a reference written from the ISA manual, and `make check` in `cores/nerv`, where all 96 checks pass. It supplies no FreeHold R2 qualification. The proof covers RV32 and RV64. A local NERV copy with Zicond added passes `insn_czero_eqz_ch0`, `insn_czero_nez_ch0` and `ill_ch0`; stock NERV and a swapped-instruction mutant fail both czero checks.
 - [The R2 smoke contract](../assurance/rtl-cosimulation-harness.md#7-the-bounded-model-checking-smoke) and [MODELS_OWED](../../tools/vos/bmc.py) name the missing conditional-zero forms; [the curated Zicond clause](../../model/model/extensions/Zicond/zicond_insts.sail) remains the local comparison target.
 
 [Next action in PLAN.md](../../PLAN.md#upstream-contributions-and-adoption).
@@ -880,7 +880,7 @@ Current head: `5afc5ba2dc575d5c7de23d94a64b3381d33d6ed2`.
 
 **Project benefit:** Makes an unsafe typing flag visible to the exact-assumption and whole-context audits instead of allowing a clean-looking report when a plugin disabled elimination checking.
 
-**Static review:** Merged upstream reporting change for unchecked sort eliminations. The reviewed diff adds compiler and checker reporting, keeps the new checker section absent when empty, and exercises a plugin that disables elimination checking independently of universe checking. No independent upstream build was run. This is an audit-visibility repair, not evidence that current VerifiedOS proofs use the bypass.
+**Static review:** Merged upstream reporting change for unchecked sort eliminations. The reviewed diff adds compiler and checker reporting, keeps the new checker section absent when empty, and exercises a plugin that disables elimination checking independently of universe checking. No independent upstream build was run. This is an audit-visibility repair, not evidence that current FreeHold proofs use the bypass.
 
 Merged: `2026-10-29T18:51:51Z`.
 
@@ -968,7 +968,7 @@ Current head: `e22f4edbc252db399f52d30b02c36a30c0fc9a16`.
 **Additional evidence:**
 
 - [F-522](../assurance/findings-register.md) records the unused inconsistent axiom; Q39 owns the contained-file removal and the scope of each proof receipt.
-- Acceptance replays the locked compiler build and exact assumption/kernel audits on the actual contained source; author-reported upstream builds are not independent VerifiedOS evidence.
+- Acceptance replays the locked compiler build and exact assumption/kernel audits on the actual contained source; author-reported upstream builds are not independent FreeHold evidence.
 
 [Next action in PLAN.md](../../PLAN.md#upstream-contributions-and-adoption).
 
@@ -1072,7 +1072,7 @@ Current head: `6dca11b316413b05728719da1d25bdbffe49aebe`.
 
 **Project benefit:** Improves the Rocq backend's bitvector-cast heuristic and is relevant to canonical machine-term generation.
 
-**Static review:** Existing maintainer-authored PR prefers structural equality before arithmetic unification and adds a Rocq regression. Fewer unnecessary casts may ease generated-term elaboration, but no VerifiedOS size, timing or blocker-removal improvement has been measured.
+**Static review:** Existing maintainer-authored PR prefers structural equality before arithmetic unification and adds a Rocq regression. Fewer unnecessary casts may ease generated-term elaboration, but no FreeHold size, timing or blocker-removal improvement has been measured.
 
 Merged: `2026-10-23T16:48:17Z`.
 
@@ -1095,7 +1095,7 @@ Merged: `2026-10-23T16:48:17Z`.
 
 **Additional evidence:**
 
-- The PR's motivating example avoids solving a type variable as (n - 1) + 1 when n suffices. Its Rocq regression supplies upstream scope, not a canonical VerifiedOS consumer verdict.
+- The PR's motivating example avoids solving a type variable as (n - 1) + 1 when n suffices. Its Rocq regression supplies upstream scope, not a canonical FreeHold consumer verdict.
 - Candidates 16 through 18 retain higher implementation priority because they address measured semantic and strict-compilation blockers.
 
 [Next action in PLAN.md](../../PLAN.md#upstream-contributions-and-adoption).
@@ -1180,7 +1180,7 @@ Current head: `f1a7ab03d588c64078255b71a15698665e5b4a4d`.
 
 **Project benefit:** Strengthens the independent checker trusted by R-05-018a and R-05-163 against crafted compiled libraries that give incompatible declarations the same canonical identity.
 
-**Static review:** Merged hotfix uses module-subtyping checks to validate serialized constant and inductive aliases against their canonical declarations, while preserving legitimate transparent strengthening. Its regressions rewrite valid compiled libraries and recompute segment digests, then require rejection of both forgeries. The maintainer describes the delta-resolver design as needing a broader repair and merged despite an identified unrelated CI failure. This is separate from resolver-substitution repair 22556. VerifiedOS recompiles sources and binds cached objects by hash; this review demonstrated no bypass of its fresh gate or passing full upstream pipeline.
+**Static review:** Merged hotfix uses module-subtyping checks to validate serialized constant and inductive aliases against their canonical declarations, while preserving legitimate transparent strengthening. Its regressions rewrite valid compiled libraries and recompute segment digests, then require rejection of both forgeries. The maintainer describes the delta-resolver design as needing a broader repair and merged despite an identified unrelated CI failure. This is separate from resolver-substitution repair 22556. FreeHold recompiles sources and binds cached objects by hash; this review demonstrated no bypass of its fresh gate or passing full upstream pipeline.
 
 Merged: `2026-11-01T20:43:29Z`.
 

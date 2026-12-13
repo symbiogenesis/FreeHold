@@ -1,12 +1,12 @@
 # The Typed Assembly Language
 
 > **What this is.**
-> This document specifies the typed machine-code language, and its admission check, by which [VerifiedOS](../spec.md) admits binaries.
+> This document specifies the typed machine-code language, and its admission check, by which [FreeHold](../spec.md) admits binaries.
 > Its requirements are independent of the operating system: they depend on the target's machine semantics and the language's type theory, not on a particular kernel, storage stack, or authority model.
 >
 > **Authority.**
-> This document states the language's numbered requirements and acceptance criteria. VerifiedOS uses one version-pinned instantiation.
-> The [requirements register](../requirements-register.md) governs VerifiedOS obligations; this document governs the language itself.
+> This document states the language's numbered requirements and acceptance criteria. FreeHold uses one version-pinned instantiation.
+> The [requirements register](../requirements-register.md) governs FreeHold obligations; this document governs the language itself.
 >
 > **How to read it.**
 > Sections 1 to 15 contain the normative `TAL-` requirements; surrounding prose is rationale.
@@ -15,7 +15,7 @@
 >
 > **The name is provisional.**
 > *Typed Assembly Language* is descriptive rather than chosen.
-> The VerifiedOS corpus calls the CHERI-RISC-V instantiation *CHERI-TAL*.
+> The FreeHold corpus calls the CHERI-RISC-V instantiation *CHERI-TAL*.
 >
 > **Implementation status.**
 > The type system, checker and soundness proof remain unbuilt. This specification supports independent review and shared implementation across consumers.
@@ -146,7 +146,7 @@ This document says what is expressible and decidable; the consumer's own specifi
 · Accept: no other section of this document enumerates the menu; [§4.2](#42-the-facets) partitions it and cites this entry.
 · Trace: [§4.2](#42-the-facets)
 
-VerifiedOS requires the whole menu, canonically enumerated at R-05-029 of its register, and its lower assurance tier scopes a stated subset of the same list rather than a list of its own.
+FreeHold requires the whole menu, canonically enumerated at R-05-029 of its register, and its lower assurance tier scopes a stated subset of the same list rather than a list of its own.
 
 ### 4.2 The facets
 
@@ -203,7 +203,7 @@ The literature usually treats these two as proof obligations rather than as type
 · Trace: [§8.7](#87-declared-premises), [§10.3](#103-the-complexity-contract)
 
 **TAL-016** MUST NOT: No facet is discharged by producer identity, by a signature over the artifact, by a build record, or by any property of the pipeline that produced it. A consumer may run a second check at install over evidence of its own, and that check is the consumer's act: it discharges no facet and is no input to this one.
-· Accept: the checker reads the artifact, the certificate, and the profile, and nothing else; removing every producer attestation changes no verdict. For the VerifiedOS instantiation the second act is the proof kernel checking the artifact-local source-correspondence theorem on the device, beside this check and before wiring (R-13-027); removing it changes no verdict here either.
+· Accept: the checker reads the artifact, the certificate, and the profile, and nothing else; removing every producer attestation changes no verdict. For the FreeHold instantiation the second act is the proof kernel checking the artifact-local source-correspondence theorem on the device, beside this check and before wiring (R-13-027); removing it changes no verdict here either.
 · Trace: [§12](#12-producers)
 
 ### 4.5 The deep tier stays out
@@ -364,7 +364,7 @@ Each profile has two tables over the same sixteen facets: what the checker consu
 
 ### 6.2 `cheri-rv64`
 
-The profile VerifiedOS pins. Bounds, tags, monotone derivation, and sealed entry are architectural, so the type system carries only the residual the hardware does not enforce.
+The profile FreeHold pins. Bounds, tags, monotone derivation, and sealed entry are architectural, so the type system carries only the residual the hardware does not enforce.
 
 | Facet | Route | Move | Certificate evidence | Scope |
 | --- | --- | --- | --- | --- |
@@ -571,7 +571,7 @@ The closed vocabulary is the grammar of [§8.2](#82-types) and nothing beside it
 
 This is evaluation of fixed rules on closed data, not an arithmetic decision procedure over unknowns. Multiplication of two such numerals does not introduce Hilbert's tenth problem. Complexity claims about [first-order Presburger arithmetic](https://upload.wikimedia.org/wikipedia/commons/0/03/Super-exponential_Complexity_of_Presburger_Arithmetic_by_Fischer_and_Rabin_%281974%29_-_MIT-LCS-TM-043.pdf) concern a quantified formula language absent here; results for [quantified bit-vectors with binary-encoded widths](https://arxiv.org/abs/1612.01263) also depend on quantification and encoding and cannot be transferred to this grammar. A richer side-condition language requires TAL-037's amendment review, not a solver added behind a rule.
 
-Soundness does not promise admission of every semantically safe binary. The frozen grammar, numeral limits and available premise evidence can exclude a safe program. The consumer's CIC checker may additionally refuse a well-typed proof on budget exhaustion. Exhaustion is not evidence of ill-typing, and a larger budget or a different proof is not guaranteed to fit the device's finite capacity. VerifiedOS records that delivery and availability boundary in R-17-030e and R-17-038; the TAL checker's own traversal still has its language-defined termination and work bound.
+Soundness does not promise admission of every semantically safe binary. The frozen grammar, numeral limits and available premise evidence can exclude a safe program. The consumer's CIC checker may additionally refuse a well-typed proof on budget exhaustion. Exhaustion is not evidence of ill-typing, and a larger budget or a different proof is not guaranteed to fit the device's finite capacity. FreeHold records that delivery and availability boundary in R-17-030e and R-17-038; the TAL checker's own traversal still has its language-defined termination and work bound.
 
 ### 7.7 The theory binds the checker, not the producer
 
@@ -643,7 +643,7 @@ G   ::= { r1 : t1 g1 l1 , ... }                   register-file type
 ### 8.3 The decoded image and the control-flow graph
 
 **TAL-045** MUST: The checker decodes the artifact itself, using the profile's decode function, and does not read an instruction stream the certificate supplies.
-· Accept: removing every instruction field from the certificate changes no verdict; the certificate supplies types and structure, never code. For the VerifiedOS instantiation the decode function is the slot-indexed function of R-15-036b.
+· Accept: removing every instruction field from the certificate changes no verdict; the certificate supplies types and structure, never code. For the FreeHold instantiation the decode function is the slot-indexed function of R-15-036b.
 · Trace: [§9.2](#92-decode-binding)
 
 **TAL-046** MUST: The certificate's block table partitions the decoded instructions of every executable extent exactly: every decoded instruction belongs to exactly one block, blocks do not overlap, and every declared entry point is the first instruction of some block.
@@ -760,11 +760,11 @@ Some facets need a number the checker cannot infer and must not guess: a trip bo
 · Trace: [§10.4](#104-acceptance-and-rejection), [§5.5](#55-the-assumption-ledger)
 
 **TAL-061** MUST: The only permitted premise classes are trip bounds, recursion-depth bounds, and operand range bounds at arithmetic sites. No other premise class exists, and in particular no premise asserts a path, a feasibility, an aliasing fact, or a safety property beyond the numeral it states.
-· Accept: a certificate declaring any other class is rejected; the checker's premise vocabulary is closed. A range premise is one closed numeral per operand that the site's overflow side condition (TAL-039) compares like any other, read by that rule alone and by no attribute; for the VerifiedOS instantiation its evidence tag names R-05-146's release-time obligation in the proof kernel.
+· Accept: a certificate declaring any other class is rejected; the checker's premise vocabulary is closed. A range premise is one closed numeral per operand that the site's overflow side condition (TAL-039) compares like any other, read by that rule alone and by no attribute; for the FreeHold instantiation its evidence tag names R-05-146's release-time obligation in the proof kernel.
 · Trace: [§4.4](#44-what-the-language-does-not-admit-as-evidence)
 
 **TAL-062** MUST: A structurally inferable bound is inferred, never declared. A premise whose statement the checker could decide from the loop's own instruction sequence, or from operand bounds that are already closed numerals at the site, is a rejection, not a shortcut.
-· Accept: the rule table marks the structural loop forms; a premise at such a loop, or a range premise where the operand bounds are closed, rejects. For the VerifiedOS instantiation the discharge of a non-structural bound is R-05-107's Coq obligation against source.
+· Accept: the rule table marks the structural loop forms; a premise at such a loop, or a range premise where the operand bounds are closed, rejects. For the FreeHold instantiation the discharge of a non-structural bound is R-05-107's Coq obligation against source.
 · Trace: [§4.4](#44-what-the-language-does-not-admit-as-evidence)
 
 ### 8.8 Canonical serialization
@@ -800,7 +800,7 @@ A derivation about bytes that are not the installed bytes proves nothing about w
 · Trace: [§8.1](#81-the-certificate), [§10.2](#102-the-algorithm)
 
 **TAL-068** MUST: Admission is over the post-link, post-layout, post-encoding installed artifact. No pre-layout, relocatable, or symbolically addressed form is an admissible input.
-· Accept: the checker requires a concrete layout and refuses a certificate whose binding names unresolved addresses. For the VerifiedOS instantiation the artifact is the content-addressed capability image of R-13-003, and the wiring table of R-13-006 is the relocation state the binding covers.
+· Accept: the checker requires a concrete layout and refuses a certificate whose binding names unresolved addresses. For the FreeHold instantiation the artifact is the content-addressed capability image of R-13-003, and the wiring table of R-13-006 is the relocation state the binding covers.
 · Trace: [§3](#3-definitions)
 
 ### 9.2 Decode binding
