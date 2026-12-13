@@ -66,6 +66,41 @@ They leave the journal protocol and media layout choices with their existing own
   writes cannot consume the repair reserve and that incomplete work reports
   backpressure or failure without acknowledging a partial transaction.
 
+### Scrub and space recovery under load
+
+In [Padoka's filesystem comparison](https://www.padoka.org/2026/09/25/checksums-won-btrfs-bcachefs-openzfs-xfs-ntfs-and-refs-in-late-2026/),
+the tracked file could survive because an overwrite missed its blocks or a
+read selected a healthy copy. The [benchmark](https://github.com/fenio/modern-fs-benchmark#the-point-is-data-integrity-not-the-winners-podium)
+limits its verdict to that file. Adapt its [corruption, snapshot and capacity workloads](https://github.com/fenio/modern-fs-benchmark#why)
+when qualifying the
+[physical storage service](../../interfaces/block-device-contract.md#physical-nand-refinement-boundary).
+
+* **Confirm the fault.** Select data and metadata reachable from current and
+  retained roots. Record the root, logical block and physical copy, verify
+  the changed bytes independently and trace which copy the read or patrol
+  examined. An unconfirmed hit is inconclusive. A deliberately missed injection
+  and a read from a healthy alternate copy must earn no repair credit.
+* **Verify repair.** Record detection, refusal before release, authenticated
+  reconstruction and durable repair separately. For repair, trace the persistent
+  rewrite and any mapping change. Discard volatile state, reopen and verify the
+  repaired copy or its replacement against the expected parent authenticator
+  with fallback disabled. Check repaired parity against an independent
+  recomputation over authenticated data. Fail any case that delivers incorrect
+  bytes.
+* **Recover space.** At allocation failure, distinguish a committed deletion
+  from reusable space. Keep a snapshot pinning the deleted extent and check
+  that it remains readable. Release the last reference, bound reclamation
+  and use the reclaimed capacity for a new write. Verify the acknowledged
+  write after reset. This case requires a reclaiming allocator. The
+  [append-only PIO fixture](../../components/storage/README.md#typed-device-layout-and-codec)
+  still refuses exhaustion.
+* **Measure interference.** Compare small [durable saves](../spec.md#r-10-013j)
+  at idle and during bulk writes, patrol and reclamation with retained snapshots.
+  Record p99 and maximum observed time from acceptance through sealing and
+  acknowledgement. Count refusals, time spent under backpressure and physical
+  bytes written through deferred cleanup. Check the declared service bound
+  separately. A measured percentile cannot establish a worst case.
+
 ## Early executable publication checkpoint
 
 ### Storage critique repair acceptance
