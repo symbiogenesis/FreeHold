@@ -66,6 +66,11 @@ context and authored changes carry BSD-2-Clause; the selected upstream
 server source is otherwise vendored. Patch application requires the existing
 native `patch` utility and refuses mismatched context (`--fuzz=0`).
 
+The upstream dependency-refresh PR also covers symlink retargeting for open
+buffers. Run the pinned FreeHold integration with its existing dependency and
+project-isolation checks and a symlink-retarget case before retiring the patch.
+[Upstream PR tracker](../../docs/implementation/upstream-prs.md#upstream-2)
+
 `qualify` uses tracked two-file fixtures and opens the actual curated CHERI
 source. It exercises initialization, diagnostics, hover, definition navigation,
 an unsaved edit, a saved dependency edit, request cancellation, and a fresh
