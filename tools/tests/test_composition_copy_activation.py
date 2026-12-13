@@ -155,11 +155,13 @@ def _private_handoff() -> None:
     offsets = assembly["public_entry_offsets"]
     generation = report["generation"]
     lines = raw.decode().splitlines()
-    observed = activation.observe_isolated(loads, offsets, body, generation, lines)
+    observed = activation.observe_isolated(loads, offsets, body, generation, lines, archived=True)
     ensure(composer.canonical_bytes(observed) == composer.canonical_bytes(lower["observed"])
            and observed["installed_authority"] is None and observed["production_admission"] is False,
            "recompute every retained observation while withholding production authority")
-    _refused(lambda: activation.observe_isolated(loads, offsets, body[:-4], generation, lines), "physical loads")
+    _refused(lambda: activation.observe_isolated(loads, offsets, body, generation, lines), "physical loads")
+    _refused(lambda: activation.observe_isolated(loads, offsets, body[:-4], generation, lines, archived=True),
+             "physical loads")
     _refused(lambda: copy_activation.controller(loads.entry, offsets, body[:-1], generation), "complete instructions")
     _refused(lambda: copy_activation.controller(loads.entry, {**offsets, _CALLS[0]: len(body)}, body, generation),
              "entries or generation")
@@ -167,7 +169,8 @@ def _private_handoff() -> None:
     last = "W 0000000080280FF8 8 0 0000000000000000"
     start, marker, end = text.rpartition(last)
     ensure(bool(marker), "missing final scrub store")
-    _refused(lambda: activation.observe_isolated(loads, offsets, body, generation, (start + end).splitlines()),
+    _refused(lambda: activation.observe_isolated(loads, offsets, body, generation, (start + end).splitlines(),
+                                                archived=True),
              "stack scrub")
     for before, after, reason in (
             ("S 29 1 4874000080281000", "S 29 1 4860000080280000", "MTDC binding"),
@@ -181,7 +184,8 @@ def _private_handoff() -> None:
             ("X 31 1 4874000080281000\nI 7934", "X 31 0 4874000080281000\nI 7934", "frame recovery")):
         ensure(before in text, f"missing control site {before}")
         changed = text.replace(before, after, 1).splitlines()
-        _refused(lambda changed=changed: activation.observe_isolated(loads, offsets, body, generation, changed),
+        _refused(lambda changed=changed: activation.observe_isolated(loads, offsets, body, generation, changed,
+                                                                    archived=True),
                  reason)
 
 

@@ -5,6 +5,7 @@ against its exact ELF, target record and retirement stream.
 
 from collections.abc import Iterator
 from dataclasses import dataclass
+from itertools import chain
 from pathlib import Path
 from typing import Any, Final
 
@@ -79,12 +80,14 @@ def _project(caller: image.LoadSegment, service: image.LoadSegment, tohost: int,
     return projection
 
 
-def _check_results(grants: dict[str, _Grant], results: list[tuple[str, int, int, int, int]]) -> None:
-    if results != [
+def _check_results(grants: dict[str, _Grant], results: list[tuple[str, int, int, int, int]],
+                   completed: int = len(_CALLS)) -> None:
+    expected = [
             ("vos_copy_submit", grants["signal"].base, 4, 0, 0),
             ("vos_copy_take", grants["destination"].base, 1, 0, 123),
             ("vos_copy_take", grants["length"].base, 8, 0, 1),
-            ("vos_copy_take", grants["request"].base, 4, 0, 7)]:
+            ("vos_copy_take", grants["request"].base, 4, 0, 7)]
+    if results != [row for row in expected if row[0] in tuple(_CALLS)[:completed]]:
         raise ValueError("copy activation stores differ from the granted result writes")
 
 
@@ -242,16 +245,83 @@ def _caller_path(controller: copy_activation.Controller, stack: _Grant) -> Itera
         yield pc, None
 
 
+def _terminal_path(controller: copy_activation.Controller, frame: _Grant, grants: dict[str, _Grant],
+                   fault: str | None, link: _Grant | None) -> Iterator[tuple[int, list[str]]]:
+    """Expected effects from the injected spill or normal finish through the sole HTIF store."""
+    zero = "0 0000000000000000"
+    stack = grants["service_stack"]
+    status = 0
+    if fault is not None:
+        if link is None:
+            raise ValueError("isolated copy fault without a link")
+        entry = grants[fault]
+        pc = entry.cursor
+        yield pc, [f"W {stack.base + stack.size - 8:016X} 8 1 {link.bits():016X}"]
+        yield pc + 4, [f"X 2 {zero}"]
+        saved = (entry.bits() & ~holdfast_packet_caller._FORWARD) + 8
+        yield pc + 8, [f"S 31 1 {saved:016X}", "C 300 0000000000000000", "C 342 000000000000001C",
+                       "C 343 00000000000007B8", f"C 341 {pc + 8:016X}", "T 0 28"]
+        trap = controller.symbols["trap"][1]
+        yield trap, [f"X {r} {zero}" for r in range(1, 16)]
+        yield trap + 4, [f"X {r} {zero}" for r in range(16, 32)]
+        yield trap + 8, [f"X 31 1 {frame.bits():016X}"]
+        yield trap + 12, [f"S 31 {zero}"]
+        yield trap + 16, [f"R {frame.base + 80:016X} 8 1 {stack.bits():016X}", f"X 2 1 {stack.bits():016X}"]
+        yield trap + 20, [f"X 5 0 {stack.size // 8:016X}"]
+        loop = controller.symbols["abort_cleanup"][1]
+        for offset in range(0, stack.size, 8):
+            yield loop, [f"W {stack.base + offset:016X} 8 {zero}"]
+            yield loop + 4, [f"X 2 1 {stack.bits() + offset + 8:016X}"]
+            yield loop + 8, [f"X 5 0 {(stack.size - offset) // 8 - 1:016X}"]
+            yield loop + 12, []
+        yield loop + 16, ["X 5 0 000000000000001C"]
+        status = 128 | 28
+        yield loop + 20, [f"X 5 0 {status:016X}"]
+    pc = controller.symbols["finish"][1]
+    tohost = grants["tohost"]
+    yield pc, [f"R {frame.base + 48:016X} 8 1 {tohost.bits():016X}", f"X 7 1 {tohost.bits():016X}"]
+    yield pc + 4, [f"X {r} {zero}" for r in range(1, 16) if r not in (5, 7)]
+    yield pc + 8, [f"X {r} {zero}" for r in range(16, 31)]
+    yield pc + 12, [f"S 29 {zero}"]
+    for offset in range(0, frame.size, 8):
+        yield pc + 16 + offset // 2, [f"W {frame.base + offset:016X} 8 {zero}"]
+    pc += 16 + frame.size // 2
+    yield pc, [f"X 31 {zero}"]
+    yield pc + 4, [f"X 5 0 {status << 1:016X}"]
+    yield pc + 8, [f"X 5 0 {status << 1 | 1:016X}"]
+    yield pc + 12, [f"W {tohost.base:016X} 8 0 {status << 1 | 1:016X}"]
+
+
+def _check_terminal(groups: Iterator[list[str]], expected: Iterator[tuple[int, list[str]]],
+                    projection: boot.Projection, status: int) -> int:
+    count = 0
+    for pc, effects in expected:
+        group = next(groups, None)
+        if not group or int(group[0].split()[1], 16) != pc or group[1:] != effects:
+            raise ValueError(f"isolated copy terminal cleanup differs at {pc:#x}")
+        count += 1
+    if (next(groups, None) is not None or projection.htif_exit != status
+            or boot.verdict_code(projection.verdict) != status):
+        raise ValueError("isolated copy terminal status or end differs")
+    return count
+
+
 def observe_isolated(loads: image.FixedElfLoads, offsets: dict[str, int], body: bytes,
-                     generation: int, lines: list[str]) -> dict[str, Any]:
+                     generation: int, lines: list[str], *, fault: str | None = None,
+                     archived: bool = False) -> dict[str, Any]:
     """Check a complete controller and the observed [switcher transfers](../../docs/implementation/contracts/purecap-abi.md#4-calls-and-returns).
 
-    The producer supplies the independently bound service body and offsets.
+    The producer supplies the independently bound original service body and offsets.
+    A named fault requires exactly the injected control at that entry.
     """
     if len(loads.segments) != 3:
         raise ValueError("isolated copy activation requires exactly three loads")
     caller, data, service = loads.segments
-    controller = copy_activation.controller(loads.entry, offsets, body, generation)
+    controller = copy_activation.controller(loads.entry, offsets, body, generation, archived=archived)
+    if fault is not None:
+        if archived:
+            raise ValueError("archived copy controller lacks fault cleanup")
+        body = copy_activation.fault_control(body, offsets, fault)
     rx = image.PF_R | image.PF_X
     address = loads.entry + copy_activation.SERVICE_OFFSET
     if (caller != image.LoadSegment(loads.entry, rx, controller.text)
@@ -274,7 +344,9 @@ def observe_isolated(loads: image.FixedElfLoads, offsets: dict[str, int], body: 
     scrub_bytes = 0
     bound = terminated = False
     retired = reads = writes = 0
-    for group in trace.instruction_groups(trace.iter_commit(lines)):
+    terminal: dict[str, Any] = {}
+    groups = trace.instruction_groups(trace.iter_commit(lines))
+    for group in groups:
         _, pc_text, instruction = group[0].split()
         pc, word = int(pc_text, 16), int(instruction, 16)
         if terminated or (previous is None and pc != loads.entry):
@@ -285,10 +357,26 @@ def observe_isolated(loads: image.FixedElfLoads, offsets: dict[str, int], body: 
                 raise ValueError("isolated copy entry without a call")
             if previous is not None and previous[0] < service.address and pc != grants[calls[-1]["entry"]].cursor:
                 raise ValueError("isolated copy public entry differs")
+            if fault == calls[-1]["entry"]:
+                _check_results(grants, results, len(calls) - 1)
+                expected = _terminal_path(controller, frame, grants, fault, link)
+                steps = _check_terminal(chain([group], groups), expected, projection, 156)
+                return {"trace_digest": projection.trace_digest, "fault_entry": fault, "htif_exit": 156,
+                        "calls": calls, "stack_scrub_bytes": scrub_bytes + stack.size,
+                        "frame_scrub_bytes": frame.size, "trap_handler_steps": steps - 3,
+                        "authenticated_handoff": False, "installed_authority": None, "production_admission": False}
         else:
             expected_pc, scrub = next(path, (None, None))
             if pc != expected_pc:
                 raise ValueError("isolated copy caller path differs")
+            if not archived and pc == controller.symbols["finish"][1]:
+                if fault is not None or link is not None or len(calls) != len(_CALLS):
+                    raise ValueError("isolated copy missing expected call or fault")
+                expected = _terminal_path(controller, frame, grants, None, None)
+                terminal = {"frame_scrub_bytes": frame.size,
+                            "finish_steps": _check_terminal(chain([group], groups), expected, projection, 0)}
+                terminated = True
+                break
             if scrub is not None:
                 if not bound or group[1:] != [f"W {scrub:016X} 8 0 0000000000000000"]:
                     raise ValueError("isolated copy stack scrub differs")
@@ -355,18 +443,18 @@ def observe_isolated(loads: image.FixedElfLoads, offsets: dict[str, int], body: 
                             raise ValueError("isolated copy private frame grant differs")
                         initialized.add(addr)
                     elif addr == tohost:
-                        if len(calls) != len(_CALLS) or (width, tag, value) != (8, 0, 1):
+                        if not archived or len(calls) != len(_CALLS) or (width, tag, value) != (8, 0, 1):
                             raise ValueError("isolated copy HTIF write differs")
                         terminated = True
                     else:
                         raise ValueError("isolated copy unexpected caller store")
         previous = pc, word
-    if (not terminated or link is not None or next(path, None) is not None
+    if (not terminated or link is not None or (archived and next(path, None) is not None)
             or scrub_bytes != 2 * len(_CALLS) * stack.size
             or projection.htif_exit != 0 or projection.verdict != "SUCCESS"):
         raise ValueError("incomplete isolated copy activation")
     _check_results(grants, results)
-    return {"trace_digest": projection.trace_digest, "private_frame": frame.describe(),
+    return {"trace_digest": projection.trace_digest, "private_frame": frame.describe(), **terminal,
             "grants": {name: grant.describe() for name, grant in grants.items()},
             "calls": calls, "stack_scrub_bytes": scrub_bytes, "retired_service_words": retired,
             "service_reads": reads, "service_writes": writes, "result_writes": results,
