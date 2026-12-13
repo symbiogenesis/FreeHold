@@ -194,6 +194,24 @@ R-15-036k fixes the optimistic break-even in *p*; the [packing-corrected model](
 
 ### FD-2 · Bundle, header, and slot widths
 
+**Open format conflict.** The [profile](../../hardware/isa-profile.md#11-the-instruction-encoding)
+also calls for an eight-slot, 128-bit comparison under R-15-036a and
+R-15-036j. Four verbatim escapes consume all 128 bits. The eight required
+start bits raise the minimum to 136. Shrinking the dictionary to 15-bit
+indices leaves only 30 payload bits per escape if each slot reserves a bit.
+Neither arrangement supplies the claimed packing under the existing rules.
+Do not report an eight-slot density result from the unconstrained placement
+model. The [feasibility controls](../../../tools/tests/test_dictionary_feasibility.py)
+separate the capacity bound from the no-waste rule below.
+
+The same controls check the proposed per-composition index permutation
+against R-15-036i. For distinct canonical words, moving an index while
+holding the ROM fixed changes the decoded instruction. A corresponding
+ROM permutation would change the frozen mapping. The placement tool can
+compare such tables during selection. Its results do not authorize changing
+the mapping for later compositions. The register and profile owners must
+reconcile both conflicts before [decoder implementation](../../../PLAN.md#dictionary-decoder).
+
 **Question** (R-15-036a). The bundle width, the header width *h*, and the slot count *k* at the reference instantiation of 128, 16, and 7, carried as a DSE parameter. This is the one structural item in the delta, and it allocates no opcode and changes no instruction semantics.
 
 **The slot width is not free, and the contract says so rather than sweeping it.** Three constraints pin it. An escape is exactly two slots carrying one canonical 32-bit instruction **verbatim** (R-15-036a), so `2w >= 32` and `w >= 16`; any `w > 16` wastes `2(w - 16)` bits on every escape and buys index space the profile does not use, the dictionary already being bounded at 2^16 entries; and a slot must index the dictionary, so `w >= log2(N)`. The reference `w = 16` is therefore the only non-wasteful width, and the real knob is the pair `(h, k)` with `bundle = h + 16k`, subject to `h >= k` because the header carries one escape-start bit per slot. The declared candidate set in [§8](#8-declared-parameters) is that pair, and a report sweeping `w` is reporting a wider space than the format admits.
