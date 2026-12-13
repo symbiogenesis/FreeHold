@@ -384,11 +384,13 @@ static int live_read_controls(struct capture *capture, const struct vos_storage_
 
     /* Change only the device bytes after open to exercise the live read. */
     const size_t offset = layouts[index].extents.first_block * BLOCK;
+    memcpy(output, untouched, sizeof(output));
+    length = 999u;
     capture->durable[offset] ^= 0x81u;
     REQUIRE(!vos_storage_typed_read_pio(
         pio, store, domain, &capture->key, output, sizeof(output), &length));
     capture->durable[offset] ^= 0x81u;
-    REQUIRE(length == sizeof(payload) && memcmp(output, payload, sizeof(payload)) == 0);
+    REQUIRE(length == 999u && memcmp(output, untouched, sizeof(output)) == 0);
     REQUIRE(capture->reads == reads + 2u && capture->changed_blocks == writes &&
             store->open && !device.requires_reset);
     return 1;
@@ -599,6 +601,86 @@ static int refusal_controls(void)
     return 1;
 }
 
+static int zeroed_extent_controls(struct capture *capture,
+                                  const struct vos_storage_typed_tx_spec *tx,
+                                  const struct vos_storage_typed_pio_payload *input)
+{
+    /* Force the allocator to rely on authenticated leaves alone. */
+    struct vos_storage_typed_store *store = &stores[capture->index];
+    uint8_t *bytes = capture->durable + layouts[capture->index].extents.first_block * BLOCK;
+    const size_t length = capture->pio.extent_length;
+    const unsigned writes = capture->changed_blocks;
+    uint8_t saved[sizeof(capture->extents)];
+    memcpy(saved, bytes, length);
+    memset(bytes, 0, length);
+    REQUIRE(reopen_pio(capture) && capture->pio.protected_extent_bytes == length);
+    REQUIRE(!vos_storage_typed_reserve_pio(&capture->pio, store, tx->key.domain, tx, input, 1u));
+    REQUIRE(store->open && !store->attempt.reserved && capture->changed_blocks == writes);
+    memcpy(bytes, saved, length);
+    REQUIRE(reopen_pio(capture) && observe_prefix(capture));
+    return 1;
+}
+
+static int retained_delete_controls(struct capture *capture,
+                                    const struct vos_storage_typed_key *key,
+                                    const struct vos_storage_typed_pio_payload *original)
+{
+    struct vos_storage_typed_store *store = &stores[capture->index];
+    const struct vos_storage_typed_medium *medium = store->medium;
+    const uint64_t retained = store->committed_generation;
+    const uint64_t root = store->committed_root;
+    REQUIRE(vos_storage_typed_retain_snapshot(store, key->domain, retained));
+    const struct vos_storage_typed_tx_spec deletion = {
+        .op_kind = VOS_STORAGE_OP_DELETE, .commit_mode = VOS_STORAGE_COMMIT_ROLLBACKABLE,
+        .key = *key
+    };
+    /* Fail the redo flush, then interrupt on either side of checkpoint publication. */
+    const uint32_t cuts[] = {
+        VOS_STORAGE_CUT_NONE, VOS_STORAGE_CUT_BEFORE_CHECKPOINT, VOS_STORAGE_CUT_BEFORE_ACK
+    };
+    for (size_t i = 0u; i < sizeof(cuts) / sizeof(cuts[0]); ++i) {
+        capture->newest = medium->nonce_record.reserved_generation + 1u;
+        REQUIRE(vos_storage_typed_reserve(store, key->domain, &deletion));
+        REQUIRE(vos_storage_typed_stage(store, key->domain));
+        uint64_t ack = 999u;
+        capture->fail_flush = cuts[i] == VOS_STORAGE_CUT_NONE;
+        REQUIRE(!vos_storage_typed_publish(store, key->domain, cuts[i], &ack));
+        REQUIRE(ack == 999u && !medium->journal_reusable && medium->journal_count != 0u);
+        if (cuts[i] == VOS_STORAGE_CUT_NONE) {
+            REQUIRE(!capture->fail_flush && !store->open &&
+                    capture->last_flushed_writes < capture->changed_blocks);
+        } else {
+            REQUIRE(store->open && capture->last_flushed_writes == capture->changed_blocks);
+        }
+        REQUIRE(reset_and_bind(capture->index) && reopen_pio(capture));
+        const struct vos_storage_typed_checkpoint *cp = &medium->checkpoint;
+        REQUIRE(cp->snapshot_count == 1u && cp->snapshots[0] == retained);
+        REQUIRE(medium->journal_reusable && medium->nonce_record.reserved_generation == capture->newest);
+        const uint32_t reads = capture->reads;
+        uint8_t output[sizeof(capture->extents)];
+        uint8_t untouched[sizeof(output)];
+        memset(untouched, 0xa5, sizeof(untouched));
+        memcpy(output, untouched, sizeof(output));
+        size_t length = 999u;
+        const int released = vos_storage_typed_read_pio(
+            &capture->pio, store, key->domain, key, output, sizeof(output), &length);
+        if (cuts[i] != VOS_STORAGE_CUT_BEFORE_ACK) {
+            REQUIRE(store->committed_generation == retained && store->committed_root == root &&
+                    cp->dead_count == 0u);
+            REQUIRE(released && length == original->length &&
+                    memcmp(output, original->bytes, length) == 0);
+        } else {
+            REQUIRE(store->committed_generation == capture->newest && cp->dead_count == 1u &&
+                    cp->deadlist[0].node_id == root && cp->deadlist[0].birth_generation == retained);
+            struct vos_storage_extent extent = {0};
+            REQUIRE(vos_storage_typed_lookup(store, key->domain, key, &extent) == VOS_TREE_MISSING);
+            REQUIRE(!released && capture->reads == reads && length == 999u &&
+                    memcmp(output, untouched, sizeof(output)) == 0);
+        }
+    }
+    return 1;
+}
+
 static int placed_extent_controls(void)
 {
     struct vos_storage_typed_device_profile placed = profile;
@@ -649,6 +731,19 @@ static int placed_extent_controls(void)
     uint8_t untouched[sizeof(result)];
     memcpy(untouched, result, sizeof(result));
     size_t length = 999u;
+    /* A valid first block must stay private if the last ciphertext byte fails. */
+    const size_t last = (block + 1u) * BLOCK + sizeof(next) - 1u;
+    const uint32_t before_damage = capture->reads;
+    const uint32_t before_writes = capture->changed_blocks;
+    capture->durable[last] ^= 0x01u;
+    REQUIRE(!vos_storage_typed_read_pio(
+        &capture->pio, store, part->domain_id, &tx.key, result, sizeof(result), &length));
+    REQUIRE(length == 999u && memcmp(result, untouched, sizeof(result)) == 0);
+    REQUIRE(capture->reads == before_damage + 2u && capture->changed_blocks == before_writes &&
+            store->open && !device.requires_reset);
+    REQUIRE(observe_prefix(capture));
+    capture->durable[last] ^= 0x01u;
+
     const uint32_t reads = capture->reads;
     capture->fail_read_ack_at = reads + 2u;
     REQUIRE(!vos_storage_typed_read_pio(
@@ -680,14 +775,12 @@ static int placed_extent_controls(void)
     REQUIRE(refused_ack == 999u && !store->open && capture->changed_blocks == reserved_writes);
     REQUIRE(reopen_pio(capture) && observe_prefix(capture));
 
-    /* Allocation protection follows authenticated descriptors even if durable
-     * ciphertext is zero or has been corrupted to zero. */
-    memset(capture->durable + block * BLOCK, 0, part->extent_bytes);
-    REQUIRE(reopen_pio(capture) && capture->pio.protected_extent_bytes == part->extent_bytes);
-    REQUIRE(!vos_storage_typed_reserve_pio(&capture->pio, store, part->domain_id, &tx, &input, 1u));
-    REQUIRE(capture->changed_blocks == reserved_writes);
-    printf("placed extents: %u changed-block prefixes, partial last block, overwrite refusal"
-           " and failed second-block read acknowledgment\n", writes);
+    REQUIRE(zeroed_extent_controls(capture, &tx, &input));
+    REQUIRE(retained_delete_controls(capture, &tx.key, &input));
+    /* Only the retained leaf still names the tail. */
+    REQUIRE(zeroed_extent_controls(capture, &tx, &input));
+    printf("placed extents: %u changed-block prefixes, final-block corruption, lost read ACK,"
+           " interrupted deletion and retained extent protection\n", capture->changed_blocks);
     return 1;
 }
 
