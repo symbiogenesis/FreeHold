@@ -130,6 +130,11 @@
         }
       ]
     },
+    "manifest_base": {
+      "description": "Physical address of the scalar supervisor manifest slot. Null or absent leaves it unresolved.",
+      "type": ["string", "null"],
+      "pattern": "^0x[0-9a-f]+$"
+    },
     "graph_placement": {
       "anyOf": [
         {

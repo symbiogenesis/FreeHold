@@ -74,7 +74,6 @@ def _build_record(root: Path, args: argparse.Namespace) -> None:
                  for relative in (transport, args.graph, *projection_paths.values())}
     outputs = {name: snapshots[relative] for name, relative in projection_paths.items()}
     graph = snapshots[args.graph]
-    image = production.reference(root, args.image)
 
     def recheck_transport() -> None:
         for relative, data in snapshots.items():
@@ -82,6 +81,7 @@ def _build_record(root: Path, args: argparse.Namespace) -> None:
                 raise production.CompositionError(f"stale build record input: {relative}")
 
     if checking:
+        image = production.reference(root, args.image)
         record = production._decode_json(root / transport, snapshots[transport])
         if args.installed_layout or args.installed_assembly:
             inspect = (production.inspect_installed_assembly if args.installed_assembly else
@@ -95,6 +95,28 @@ def _build_record(root: Path, args: argparse.Namespace) -> None:
         print("ok composer: production build record binds current bytes; admission remains open")
         return
     artifacts = _artifacts(root, root / transport, snapshots[transport])
+    if args.command == "compose-assembly":
+        blob = production.assembly_image(root, args.source, outputs, graph, artifacts)
+        binding = json.loads(outputs["manifest.json"])["binding"]
+        source = production._json(production._path(root, args.source), binding["input"]["sha256"])
+        inputs = {args.source, *snapshots, *(ref["path"] for ref in artifacts.values()),
+                  *_reference_paths(binding), *_reference_paths(source)}
+        destination = _record_destination(root, args.image, inputs)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        with atomic_path(destination) as pending:
+            pending.write_bytes(blob)
+            staged = {"path": pending.relative_to(root.resolve()).as_posix(), "sha256": production.digest(blob)}
+            candidate = production.build_record(root, args.source, outputs, artifacts, staged, graph)
+            recheck_transport()
+            if _record_destination(root, args.image, inputs) != destination:
+                raise production.CompositionError("assembly image destination changed before publication")
+            if pending.read_bytes() != blob:
+                raise production.CompositionError("pending assembly image differs from composed bytes")
+        print(json.dumps({"image": args.image, "image_sha256": staged["sha256"],
+                          "graph_sha256": candidate["graph_sha256"], "production_admission": False,
+                          "final_target_acceptance": False}, indent=2))
+        return
+    image = production.reference(root, args.image)
     record = production.build_record(root, args.source, outputs, artifacts, image, graph)
     bound_source = production._json(production._path(root, args.source),
                                     json.loads(outputs["manifest.json"])["binding"]["input"]["sha256"])
@@ -190,6 +212,7 @@ def main(argv: list[str] | None = None) -> int:
     check_project.add_argument("source", nargs="?", default=production.EXAMPLE)
     check_project.add_argument("--output", default=production.GENERATED)
     for command, help_text in (
+            ("compose-assembly", "write a placed assembly ELF with its graph and supervisor manifest"),
             ("build-record", "bind published projections and produced artifacts to the final image"),
             ("check-build-record", "revalidate a saved production build record against current bytes")):
         build = commands.add_parser(command, suggest_on_error=True, help=help_text)
@@ -197,9 +220,10 @@ def main(argv: list[str] | None = None) -> int:
         build.add_argument("--projections", default=production.GENERATED)
         build.add_argument("--graph", required=True)
         build.add_argument("--image", required=True)
-        if command == "build-record":
+        if command != "check-build-record":
             build.add_argument("--artifacts", required=True, help="JSON object mapping runtime slots to paths")
-            build.add_argument("--output", required=True)
+            if command == "build-record":
+                build.add_argument("--output", required=True)
         else:
             build.add_argument("--record", required=True)
             observation = build.add_mutually_exclusive_group()
@@ -270,7 +294,7 @@ def main(argv: list[str] | None = None) -> int:
                 root, args.source, args.products, args.slot, args.unit, args.artifact)
             print(json.dumps(result, indent=2))
             return 0
-        if args.command in ("build-record", "check-build-record"):
+        if args.command in ("compose-assembly", "build-record", "check-build-record"):
             _build_record(root, args)
             return 0
         if args.command == "project":

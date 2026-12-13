@@ -529,7 +529,7 @@ the three target traps.
 
 Image entries may be unresolved; a declared entry follows the boot contract's
 `_start` rule. Planned text/data extents must fit executable/writable MainMemory,
-with no overlap with each other, the graph reservation or aligned HTIF word.
+with no overlap with each other, the graph, supervisor manifest or aligned HTIF word.
 Placement checks parse the exact configuration byte snapshot whose digest matches
 the declared source binding. A valid memory-map substitution after an earlier
 digest read receives a `stale source binding` refusal; configuration drift is also
@@ -563,6 +563,35 @@ substitution preserves every byte digest. Distinct files may carry identical byt
 The skeleton contains no final image digest or certificate,
 and generated derivation references supply no proof evidence. Neither the byte
 binding API nor the generated files perform the M7.1c derivation checks.
+
+Use `composer compose-assembly` to build the candidate ELF from the same
+projections and artifact map used by the record commands. Supply a fully
+placed composition with `manifest_base` set to a slot-aligned physical address.
+The checked-in roster leaves that address unresolved. Partial development
+records can omit the reservation.
+
+```console
+python tools/run.py composer compose-assembly INPUT --projections PROJECTION_DIRECTORY --artifacts ARTIFACT_PATHS --graph GRAPH --image out/roster.elf
+```
+
+Each image member supplies UTF-8 assembly. The writer resolves imports at
+the declared entries, qualifies member symbols and places the graph, cleared
+HTIF word and [scalar supervisor policy](../../components/supervisor/README.md#read-only-manifest-in-the-target-image).
+The kernel and supervisor can refer to `supervisor_manifest` at the declared
+address. The [scalar layout](../vos/supervisor_manifest.py#manifest_bytes)
+fixes the supported service order, authority edges and restart set. The
+read-only `.supervisor_manifest` load holds the policy and zero padding.
+For any declared slot, even ordinary build records check those physical bytes
+and permissions. Installed layout inspection also binds the symbol and requires
+the whole slot in its own load.
+
+The command validates the ELF layout and rechecks staged bytes and inputs before replacing
+the candidate under `out/`. Run the record command with that image and
+`check-build-record --installed-assembly` to replay the member comparisons.
+The [fixture controls](../tests/test_composition_assembly_image.py) exercise
+both placements, imports, substitutions and interrupted publication. The
+physical address supplies no runtime capability. Authenticated handoff,
+actual member products and generation admission remain open.
 
 `composer build-record INPUT --projections PROJECTION_DIRECTORY --artifacts ARTIFACT_PATHS --graph GRAPH --image IMAGE --output out/build-record.json`
 publishes the build binding as canonical JSON after consuming the actual projection
