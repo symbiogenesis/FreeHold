@@ -878,7 +878,7 @@
         },
         {
           "path": "tools/vos/composition_packet.py",
-          "sha256": "aa46ab1b2e22c6aef09a2d8e069f8b226968405265bdfade4c591f4cd2ebe691"
+          "sha256": "13a32d8700d9d350aebce7d02ae6f836b68b090834f159fc2af0510420ffc71a"
         },
         {
           "path": "tools/vos/composition_staged.py",
@@ -958,7 +958,7 @@
         },
         {
           "path": "tools/vos/holdfast_packet_caller.py",
-          "sha256": "29bc59e2d133865bd6bbb8c01c5cfde7dcfdbf7fea9ac84e1ba4d80f07698de7"
+          "sha256": "a50940fc57641e7374d9a3b11bcd5320f82a008ff499b60eef0bd23a9ee21ed4"
         },
         {
           "path": "tools/vos/image.py",
@@ -1055,7 +1055,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/composer.json",
-        "sha256": "c4a54126e70d7083522c9cd462d9655f700c37ca653b49c275cc02ad5601b5b3"
+        "sha256": "6e43ec5bfbb072d4df10c02753a019c21d2eeca1b204afcd427102f9db0b6114"
       },
       "artifact_slot": "composer-artifact",
       "entry": null,
