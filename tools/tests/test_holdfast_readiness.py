@@ -496,6 +496,17 @@ def _portable_bundle_positive_and_tamper_refusals() -> None:
         verdict = holdfast_readiness.verify_portable_bundle(bundle, expected_revision=rev)
         ensure(verdict["ok"] is True, "portable verdict must be ok")
         ensure(verdict["primetime_ready"] is False, "portable primetime_ready must be False")
+        identities = verdict["packet_identities"]
+        holdfast_readiness.verify_portable_bundle(bundle, expected_revision=rev, expected_identities=identities)
+        for group, key in (("target_tools", "ccomp"), ("target_tools", "profile"),
+                           ("target_tools", "simulator"), ("component", "component_sha256")):
+            other = json.loads(json.dumps(identities))
+            other[group][key] = "e" * 64
+            _expect_readiness_error(
+                "differ from the active Q25ba replay",
+                lambda expected=other: holdfast_readiness.verify_portable_bundle(bundle, expected_identities=expected),
+                f"portable {key} borrowed from another replay",
+            )
 
         for target, message in (
             (bundle / "protected" / "compiler" / "packet_component.s", "packet_component.s SHA-256 mismatch"),

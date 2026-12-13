@@ -106,6 +106,7 @@ def _cmd_readiness(root: Path, args: argparse.Namespace) -> int:
         scorecard["portable_bundle"] = holdfast_readiness.verify_portable_bundle(
             Path(args.portable_bundle),
             expected_revision=scorecard["revision"],
+            expected_identities=scorecard["packet_identities"],
             configuration_path=cfg_path if cfg_path.is_file() else None,
         )
     if args.json:

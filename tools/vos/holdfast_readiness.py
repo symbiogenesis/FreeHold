@@ -1633,11 +1633,27 @@ def verify_handoff_payload(
     return result
 
 
+def _packet_identities(
+    verified: Mapping[str, Any], report: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Compare stable inputs and outputs across exports made in different build directories."""
+    keys = ("assembly_sha256", "elf_sha256", "normalized_trace_digest")
+    return {
+        "target_tools": verified["target_tools"],
+        "component": {key: report.get(key) for key in (
+            "component_sha256", "preprocessed_sha256", "component_assembly_sha256",
+        )},
+        "cases": {name: {key: report["cases"][name].get(key) for key in keys}
+                  for name in ("overlap", "short", "truncated")},
+    }
+
+
 def verify_portable_bundle(
     bundle_dir: Path,
     *,
     expected_revision: str | None = None,
     configuration_path: Path | None = None,
+    expected_identities: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Verify an exported HoldFast portable handoff directory offline."""
     if not bundle_dir.is_dir():
@@ -1655,7 +1671,16 @@ def verify_portable_bundle(
     report_path = protected_dir / "report.json"
     report = _load_json_object(report_path, sha256=expected_report_sha)
     _verify_protected_entry_cases(report, revision, "portable.protected.report")
-    if revision not in _PRE_BODY_SYNTAX_REVISIONS:
+    identities = _packet_identities(verified, report)
+    if expected_identities is not None and identities != expected_identities:
+        raise ReadinessError("portable tools, component or protected cases differ from the active Q25ba replay")
+    full_export = holdfast_handoff_census.requires_packet_reconstruction(revision)
+    if full_export:
+        try:
+            holdfast_packet_entry.replay(report_path, expected_report_sha, revision)
+        except (ValueError, OSError, TypeError) as exc:
+            raise ReadinessError(f"portable protected image replay: {exc}") from exc
+    elif revision not in _PRE_BODY_SYNTAX_REVISIONS:
         try:
             holdfast_packet_entry.verify_compiler_process_logs(
                 report, lambda name: (protected_dir / "compiler" / name).read_bytes(),
@@ -1701,6 +1726,7 @@ def verify_portable_bundle(
         "revision": revision,
         "manifest_sha256": verified["manifest_sha256"],
         "protected_report_sha256": expected_report_sha,
+        "packet_identities": identities,
         "packet_receipt_sha256": actual_receipt_sha,
         "component_assembly_sha256": asm_sha,
         "deployed_claims": verified["deployed_claims"],
@@ -1761,7 +1787,7 @@ def verify_portable_bundle(
         result["source_core"] = source_core
     if (bridge := verified["packet_entry_bridge"]) is not None:
         result["entry_bridge"] = bridge
-    if (protected_dir / "short.s").is_file():
+    if full_export or (protected_dir / "short.s").is_file():
         stream, prot_report = composition_packet.extract_protected_stream(
             protected_dir, expected_revision=revision
         )
@@ -1770,7 +1796,9 @@ def verify_portable_bundle(
             elf_path = protected_dir / f"{case_name}.elf"
             case_obj = _as_dict(prot_report["cases"].get(case_name), f"portable.protected.cases.{case_name}")
             guard_pc = case_obj.get("guard_pc")
-            if elf_path.is_file() and isinstance(guard_pc, int):
+            if full_export and (type(guard_pc) is not int or not elf_path.is_file()):
+                raise ReadinessError(f"portable protected case {case_name} lacks its ELF or guard PC")
+            if elf_path.is_file() and type(guard_pc) is int:
                 elf_checks.append((elf_path, guard_pc))
         assembled = composition_packet.assemble_standalone(
             stream,
@@ -2746,6 +2774,7 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
             "profile_sha256": profile_sha,
         },
         "active_bundles": bundle_manifests,
+        "packet_identities": _packet_identities(verified_handoff, protected_report),
         "copy_service_target_replay": copy_target_replay,
         "ready_locally": ready_locally,
         "pending_verifiedos_hosted_ci": ["Q35o", "Q35q", "Q35n", "Q39", "Q43"],

@@ -108,11 +108,13 @@ def _fixture(root: Path, pin: dict[str, Any]) -> Path:
     ):
         _copy(root, relative)
     active = evidence / str(pin["replays"]["q35"]["path"])
-    previous = next(item for item in pin["historical_replays"]
-                    if item["kind"] == "q35" and item["revision"] == pin["previous_revision"])
-    for relative in (active.parent, (evidence / previous["path"]).parent):
-        if not (root / relative).is_dir():
-            _copy(root, relative)
+    for kind in ("q35", "q25ba"):
+        previous = next(item for item in pin["historical_replays"]
+                        if item["kind"] == kind and item["revision"] == pin["previous_revision"])
+        for entry in (pin["replays"][kind], previous):
+            relative = (evidence / entry["path"]).parent
+            if not (root / relative).is_dir():
+                _copy(root, relative)
     return root / active
 
 
@@ -151,12 +153,26 @@ def _refuses(root: Path, pin: dict[str, Any], diagnostic: str) -> None:
         raise AssertionError(f"accepted changed Q35 input: {diagnostic}")
 
 
+def _invert_example_change(report: dict[str, Any]) -> None:
+    """Keep the Git producer list internally consistent while contradicting the packet handoffs."""
+    owners = report["holdfast"]
+    changed = set(owners["changed_producer_files"])
+    name = "examples/first_slice.hf"
+    example = owners["consumer_files"][name]
+    example["after"] = example["before"] if name in changed else "f" * 40
+    owners["changed_producer_files"] = sorted(changed ^ {name})
+
+
 def recomputed_manifest_controls() -> None:
     pin = holdfast_pin.load_pin(ROOT)
     with tempfile.TemporaryDirectory(prefix="vos-holdfast-q35-") as temp:
         root = Path(temp)
         manifest = _fixture(root, pin)
-        _verify(root, pin)
+        changes = _verify(root, pin)["packet_source_changes"]
+        if changes and changes["status"] == "matched":
+            _report_variant(root, pin, manifest, lambda report: report["holdfast"]["consumer_files"].update(
+                {"unreported.py": {"before": None, "after": "f" * 40}}), "consumer paths differ")
+            _report_variant(root, pin, manifest, _invert_example_change, "consumer change differs")
         for mutate, message in (
             (lambda report: report["private_replay"].update(closed_declaration_count=1078),
              "private replay inventory"),

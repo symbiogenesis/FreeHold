@@ -1,0 +1,2357 @@
+{
+  "artifact_accepted": false,
+  "blocking_dependencies_count": 15,
+  "copy_service_source_laws": {
+    "accepted": true,
+    "check": "copy-service-source-laws",
+    "ran": true,
+    "rocq_laws_axioms": [],
+    "rocq_laws_theorems": [
+      "occupancy_wrap_exact",
+      "occupancy_empty_vs_full_distinct",
+      "represented_live_id_scan_exact",
+      "represented_live_id_scan_membership",
+      "wrapped_live_id_scan_witness",
+      "reclaim_refused_while_readers_active",
+      "fifo_submit_take_order",
+      "staged_snapshot_immune_to_source_mutation",
+      "take_initializes_prefix_preserves_suffix",
+      "refusals_preserve_ring_and_outputs",
+      "disjoint_views_preserved",
+      "overlapping_views_refused",
+      "opaque_caller_survives_rep_change",
+      "weakened_law_refuses_caller",
+      "tightened_limit_excludes_frozen_caller"
+    ],
+    "rocq_laws_verified": true,
+    "source_example": {
+      "gallina_sha256": "1180f6527c999dbeee8424710c645904eb4322625c12a5ca28437eee7d7c8f2d",
+      "live_id_binding": {
+        "binding_sha256": "0729a4a88e92e310d2bc622fa51b7842f7524a0b3a46885cd669851bcddb2f4b",
+        "laws_sha256": "8e25b5d00ac9a217d69afcc5ae25929316f18c42b19778471cb47bf20b8bee9d",
+        "rocq_replayed": true,
+        "theorems": [
+          "CopyLiveIdBinding.authored_live_id_scan_exact",
+          "CopyLiveIdBinding.authored_live_id_scan_membership"
+        ]
+      },
+      "rocq_axioms": [],
+      "rocq_replayed": true,
+      "solver_ledger": [],
+      "source_sha256": "621bcbbc53e57ff7a6d0e5da31517a900fdea58709e1fbc9677f9c87b413a9ad"
+    }
+  },
+  "deployed_claims": {
+    "Q25ba": {
+      "entry_descriptor_validity": false,
+      "packet_functional_result": false,
+      "returned_view_authority": false
+    },
+    "Q25bb": {
+      "copy_service_exact_image_admission": false,
+      "copy_service_installed_wiring": false,
+      "copy_service_target_envelopes": false
+    }
+  },
+  "freehold_tools": {
+    "ccomp": {
+      "path": "/root/build/lane-q39-replan-20261203/qual-v2-1/qualified/compiler/ccomp",
+      "sha256": "72f7895dafb721732fbc31c8cd48fd0ac9d900dadc4f704405a5bd5d133cce7a"
+    },
+    "profile": {
+      "path": "/mnt/c/Users/symbi/source/repos/FreeHold/.worktrees/hf13pin/model/config/verifiedos.json",
+      "sha256": "7ff6f9dec6fbe0c164d52eea4862cc2cd29fd5d73fe59f498ca6011a1b6f88c2"
+    },
+    "simulator": {
+      "path": "/root/build/q25b-simulator-1125/build/c_emulator/sail_riscv_sim",
+      "sha256": "dae7008727781fe22368c8a1dbaa7c387e33af10a3e2613ef6c23fcbec11560f"
+    }
+  },
+  "full_machine_refinement_closed": false,
+  "git_revision": "6bd31752d5834781dab8b3a5d3996bac2c4bf29b",
+  "local_producer_count": 39,
+  "manifest": "/root/build/lane-hf13pin/pin/q25ba/freehold-handoff.json",
+  "manifest_sha256": "2e48424d93cf0c8af0816cc9a09f5308512d97db50d7f750ecef13859df973a1",
+  "packet_replay": {
+    "proof_replayed": false,
+    "receipt": "/root/build/lane-hf13pin/pin/build/holdfast-first-slice/qualification.json",
+    "receipt_sha256": "95c66e9c5ee4e7aa940acd704161d7e6deadaf1d7cc9015e76416d01940fe085",
+    "source_proof_audit": {
+      "assumption_exports_count": 84,
+      "packet_source_correspondence": {
+        "statements_sha256": "22a548a403c6db0479276bf32cc791a552edffe40f9ee56fbabddda336cfd0f6",
+        "theorems": [
+          "validator_exit_matches_classifier",
+          "framing_refusal_preserves_destination",
+          "protocol_rejection_zeroes_work_area",
+          "destination_suffix_is_preserved",
+          "accepted_view_has_read_only_extent",
+          "accepted_destination_bytes",
+          "destination_metadata_preserved",
+          "original_destination_suffix_is_preserved"
+        ]
+      },
+      "packet_span_layout": {
+        "statements_sha256": "e4315067f22fed7e009f9d86b99aa428ac4dcc41bba52edf18aecc219ce02a78",
+        "theorems": [
+          "represented_backing_byte",
+          "logical_disjoint_matches_backing",
+          "framing_accepts_disjoint_backing",
+          "valid_short_reaches_framing_refusal",
+          "valid_overlap_reaches_framing_refusal",
+          "mismatched_cursor_breaks_the_representation",
+          "pre_metadata_descriptor_fields_readable",
+          "truncated_descriptor_bounds_refuse",
+          "development_guard_establishes_entry",
+          "wrapped_guard_order_allows_overlap_without_address_limit",
+          "protected_entry_metadata_and_backing",
+          "protected_entry_short_and_overlap_reach_framing",
+          "protected_entry_objects_refuse",
+          "result_fields_writable_and_disjoint",
+          "truncated_result_bounds_refuse",
+          "returned_view_narrowing_sound",
+          "returned_view_refuses_write_or_packet_origin",
+          "guard_refuses_writable_packet_and_misaligned_or_shifted_cursor",
+          "packet_usize_add_no_overflow"
+        ]
+      },
+      "solver_trusted_count": 0,
+      "statements_sha256": "db415bfb3fca27add5860228ddd9bc11d646d90ebc40f97f1ec9bc32728e44be"
+    }
+  },
+  "packet_source_core": {
+    "accepted": true,
+    "core": {
+      "checksum_program": {
+        "limit": 4,
+        "payload_offset": 4,
+        "seed": 90,
+        "start": 0
+      },
+      "checksum_sites": [
+        {
+          "operation": "seed",
+          "span": [
+            9962,
+            9975
+          ]
+        },
+        {
+          "operation": "loop range",
+          "span": [
+            9999,
+            10008
+          ]
+        },
+        {
+          "operation": "payload guard",
+          "span": [
+            10028,
+            10042
+          ]
+        },
+        {
+          "operation": "payload read",
+          "span": [
+            10078,
+            10088
+          ]
+        },
+        {
+          "operation": "accumulator update",
+          "span": [
+            10066,
+            10089
+          ]
+        },
+        {
+          "operation": "return value",
+          "span": [
+            10117,
+            10120
+          ]
+        }
+      ],
+      "contract_blocks": {
+        "ComputePacketChecksum": {
+          "contract_hex": "726571756972657320706b742e43616e526561640a202020207265717569726573207061796c6f61644c656e203c3d20340a2020202072657175697265732034202b207061796c6f61644c656e203c3d20706b742e4c656e6774680a",
+          "span": [
+            9851,
+            9943
+          ]
+        },
+        "CopyPacketToDst": {
+          "contract_hex": "7265717569726573206473742e43616e526561640a202020207265717569726573206473742e43616e57726974650a20202020726571756972657320706b742e43616e526561640a202020207265717569726573206473742e4c656e677468203e3d20380a20202020726571756972657320706b742e4c656e677468203e3d20340a202020207265717569726573206473742e4469736a6f696e7428706b74290a202020207265717569726573207061796c6f61644c656e203c3d20340a2020202072657175697265732034202b207061796c6f61644c656e203c3d20706b742e4c656e6774680a2020202072657175697265732034202b207061796c6f61644c656e203c3d206473742e4c656e6774680a",
+          "span": [
+            9340,
+            9614
+          ]
+        },
+        "PrepareAndValidatePacket": {
+          "contract_hex": "7265717569726573206473742e43616e526561640a202020207265717569726573206473742e43616e57726974650a20202020726571756972657320706b742e43616e526561640a20202020656e7375726573202869662028726573756c74206973204f6b2856616c6964617465645061636b657428636f706965642c207061796c6f6164566965772929290a2020202020202020636f70696564203c3d2034202626207061796c6f6164566965772e4c656e677468203d3d20636f70696564202626207061796c6f6164566965772e43616e5265616420262620217061796c6f6164566965772e43616e57726974650a20202020656c7365206473742e4c656e677468203d3d206f6c64286473742e4c656e67746829202626206473742e43616e52656164202626206473742e43616e5772697465290a20202020656e737572657320537065635061636b657456616c696428696e206f6c6428647374292c20696e20706b7429203c3d3d3e2028726573756c74206973204f6b285f29290a20202020656e73757265732028726573756c7420697320457272284672616d696e6753686f72742929203d3d3e20647374203d3d206f6c6428647374290a20202020656e7375726573202828726573756c7420697320457272285f2929202626202128726573756c7420697320457272284672616d696e6753686f72742929202626206473742e4c656e677468203e3d203829203d3d3e0a20202020202020206473742e536c69636528302c2038292e4d6f64656c2e416c6c2862203d3e2062203d3d2030783030290a20202020656e73757265732028726573756c74206973204f6b285f2929203d3d3e206473742e536c69636528302c2034292e4d6f64656c203d3d20706b742e536c69636528302c2034292e4d6f64656c0a20202020656e7375726573202828726573756c74206973204f6b285f2929202626206473742e4c656e677468203e3d203820262620706b742e4c656e677468203e3d2034202626207573697a652e46726f6d28706b745b315d29203c3d20340a202020202020202026262034202b207573697a652e46726f6d28706b745b315d29203c3d206473742e4c656e67746829203d3d3e0a2020202020202020726573756c74203d3d204f6b2856616c6964617465645061636b6574287573697a652e46726f6d28706b745b315d292c20696e206473742e536c69636528342c207573697a652e46726f6d28706b745b315d29292e526561644f6e6c79282929290a20202020656e73757265732028666f72616c6c20287573697a65206929207768656e20726573756c74206973204f6b2856616c6964617465645061636b657428636f706965642c205f292920262620636f70696564203c3d20340a202020202020202026262069203e3d20342026262069203c2034202b20636f706965642026262069203c206473742e4c656e6774682026262069203c20706b742e4c656e6774680a20202020202020203d3e206473745b695d203d3d20706b745b695d290a20202020656e73757265732028666f72616c6c20287573697a65206929207768656e20726573756c74206973204f6b2856616c6964617465645061636b657428636f706965642c205f292920262620636f70696564203c3d20340a202020202020202026262069203e3d2034202b20636f706965642026262069203e3d20342026262069203c20382026262069203c206473742e4c656e6774680a20202020202020203d3e206473745b695d203d3d2030783030290a20202020656e73757265732028666f72616c6c20287573697a65206929207768656e2069203e3d20382026262069203c206473742e4c656e6774682026262069203c206f6c64286473742e4c656e677468290a20202020202020203d3e206473745b695d203d3d206f6c6428647374295b695d290a20202020656e7375726573205061636b65744f7574636f6d6528726573756c7429203d3d20537065635061636b65744f7574636f6d6528696e206f6c6428647374292c20696e20706b74290a",
+          "span": [
+            10306,
+            11795
+          ]
+        }
+      },
+      "copy_program": {
+        "destination_offset": 4,
+        "header_writes": [
+          [
+            0,
+            0
+          ],
+          [
+            1,
+            1
+          ],
+          [
+            2,
+            2
+          ],
+          [
+            3,
+            3
+          ]
+        ],
+        "packet_offset": 4
+      },
+      "copy_sites": [
+        {
+          "index": 0,
+          "operation": "header write",
+          "span": [
+            12482,
+            12497
+          ]
+        },
+        {
+          "index": 1,
+          "operation": "header write",
+          "span": [
+            12502,
+            12518
+          ]
+        },
+        {
+          "index": 2,
+          "operation": "header write",
+          "span": [
+            12523,
+            12549
+          ]
+        },
+        {
+          "index": 3,
+          "operation": "header write",
+          "span": [
+            12554,
+            12569
+          ]
+        },
+        {
+          "operation": "payload helper call",
+          "span": [
+            12574,
+            12619
+          ]
+        },
+        {
+          "operation": "destination slice",
+          "span": [
+            9638,
+            9662
+          ]
+        },
+        {
+          "operation": "packet slice",
+          "span": [
+            9685,
+            9709
+          ]
+        },
+        {
+          "operation": "payload copy",
+          "span": [
+            9715,
+            9761
+          ]
+        }
+      ],
+      "declaration_headers": {
+        "ComputePacketChecksum": {
+          "header_hex": "7072697661746520753820436f6d707574655061636b6574436865636b73756d28696e205370616e3c627974653e20706b742c207538207261774c656e2c207573697a65207061796c6f61644c656e290a20202020",
+          "span": [
+            9766,
+            9851
+          ]
+        },
+        "CopyPacketToDst": {
+          "header_hex": "7072697661746520556e697420436f70795061636b6574546f44737428726566205370616e3c627974653e206473742c20696e205370616e3c627974653e20706b742c207573697a65207061796c6f61644c656e290a20202020",
+          "span": [
+            9250,
+            9340
+          ]
+        },
+        "PrepareAndValidatePacket": {
+          "header_hex": "7075626c696320526573756c743c56616c6964617465645061636b65743c276473743e2c2056616c69646174696f6e4572726f723e2050726570617265416e6456616c69646174655061636b65743c726567696f6e20276473743e280a202020207265663c276473743e205370616e3c627974653e206473742c0a20202020696e205370616e3c627974653e20706b74290a202020207e3e2077726974657328647374292c20726561647328706b74290a20202020",
+          "span": [
+            10125,
+            10306
+          ]
+        },
+        "ValidatedPacket": {
+          "header_hex": "7075626c6963207265636f72642056616c6964617465645061636b65743c726567696f6e20276473743e280a202020207573697a6520436f7069656442797465732c0a20202020696e3c276473743e205370616e3c627974653e205061796c6f616456696577293b",
+          "span": [
+            289,
+            393
+          ]
+        },
+        "ValidationError": {
+          "header_hex": "7075626c696320756e696f6e2056616c69646174696f6e4572726f720a7b0a202020204672616d696e6753686f72743b0a202020204261644d616769634f72466c6167733b0a202020204c656e6774684f75744f66426f756e64733b0a20202020436865636b73756d52656a65637465643b0a7d",
+          "span": [
+            171,
+            287
+          ]
+        }
+      },
+      "deployed_claims_closed": false,
+      "destination_write_statements": [
+        {
+          "span": [
+            11911,
+            11932
+          ],
+          "statement_hex": "6473742e46696c6c28302c20382c2030783030293b"
+        },
+        {
+          "span": [
+            12482,
+            12497
+          ],
+          "statement_hex": "6473745b305d203d206d616769633b"
+        },
+        {
+          "span": [
+            12502,
+            12518
+          ],
+          "statement_hex": "6473745b315d203d207261774c656e3b"
+        },
+        {
+          "span": [
+            12523,
+            12549
+          ],
+          "statement_hex": "6473745b325d203d206578706563746564436865636b73756d3b"
+        },
+        {
+          "span": [
+            12554,
+            12569
+          ],
+          "statement_hex": "6473745b335d203d20666c6167733b"
+        }
+      ],
+      "effects": {
+        "ComputePacketChecksum": {
+          "calls": [],
+          "parameters": [
+            {
+              "lifetime": null,
+              "modifier": "in",
+              "name": "pkt"
+            },
+            {
+              "lifetime": null,
+              "modifier": null,
+              "name": "rawLen"
+            },
+            {
+              "lifetime": null,
+              "modifier": null,
+              "name": "payloadLen"
+            }
+          ],
+          "reads": [],
+          "writes": []
+        },
+        "CopyPacketToDst": {
+          "calls": [],
+          "parameters": [
+            {
+              "lifetime": null,
+              "modifier": "ref",
+              "name": "dst"
+            },
+            {
+              "lifetime": null,
+              "modifier": "in",
+              "name": "pkt"
+            },
+            {
+              "lifetime": null,
+              "modifier": null,
+              "name": "payloadLen"
+            }
+          ],
+          "reads": [],
+          "writes": []
+        },
+        "PrepareAndValidatePacket": {
+          "calls": [
+            "ComputePacketChecksum",
+            "CopyPacketToDst"
+          ],
+          "parameters": [
+            {
+              "lifetime": "'dst",
+              "modifier": "ref",
+              "name": "dst"
+            },
+            {
+              "lifetime": null,
+              "modifier": "in",
+              "name": "pkt"
+            }
+          ],
+          "reads": [
+            "pkt"
+          ],
+          "writes": [
+            "dst"
+          ]
+        },
+        "WritePacket8": {
+          "calls": [],
+          "parameters": [
+            {
+              "lifetime": null,
+              "modifier": "ref",
+              "name": "pkt"
+            },
+            {
+              "lifetime": null,
+              "modifier": null,
+              "name": "b0"
+            },
+            {
+              "lifetime": null,
+              "modifier": null,
+              "name": "b1"
+            },
+            {
+              "lifetime": null,
+              "modifier": null,
+              "name": "b2"
+            },
+            {
+              "lifetime": null,
+              "modifier": null,
+              "name": "b3"
+            },
+            {
+              "lifetime": null,
+              "modifier": null,
+              "name": "b4"
+            },
+            {
+              "lifetime": null,
+              "modifier": null,
+              "name": "b5"
+            },
+            {
+              "lifetime": null,
+              "modifier": null,
+              "name": "b6"
+            },
+            {
+              "lifetime": null,
+              "modifier": null,
+              "name": "b7"
+            }
+          ],
+          "reads": [],
+          "writes": [
+            "pkt"
+          ]
+        }
+      },
+      "erased_runtime_steps": [
+        "StepCheckFraming",
+        "StepScrubWorkArea",
+        "StepCheckHeader",
+        "StepCheckLength",
+        "StepCheckChecksum",
+        "StepCopyPayload",
+        "StepReturnReadOnlyView"
+      ],
+      "expected_checksum_offset": 2,
+      "framing_program": {
+        "destination_minimum": 8,
+        "packet_minimum": 4
+      },
+      "framing_sites": [
+        {
+          "operation": "destination extent",
+          "span": [
+            11805,
+            11819
+          ]
+        },
+        {
+          "operation": "packet extent",
+          "span": [
+            11823,
+            11837
+          ]
+        },
+        {
+          "operation": "disjoint call",
+          "span": [
+            11842,
+            11859
+          ]
+        }
+      ],
+      "guard_headers": [
+        {
+          "condition_span": [
+            11805,
+            11859
+          ],
+          "header_hex": "696620286473742e4c656e677468203c2038207c7c20706b742e4c656e677468203c2034207c7c20216473742e4469736a6f696e7428706b7429290a20202020",
+          "header_span": [
+            11801,
+            11865
+          ],
+          "predicate": [
+            "||",
+            [
+              "||",
+              [
+                "<",
+                [
+                  "member",
+                  "dst",
+                  "Length"
+                ],
+                8
+              ],
+              [
+                "<",
+                [
+                  "member",
+                  "pkt",
+                  "Length"
+                ],
+                4
+              ]
+            ],
+            [
+              "!",
+              [
+                "call",
+                [
+                  "member",
+                  "dst",
+                  "Disjoint"
+                ],
+                "pkt"
+              ]
+            ]
+          ]
+        },
+        {
+          "condition_span": [
+            12090,
+            12120
+          ],
+          "header_hex": "696620286d6167696320213d2030783536207c7c20666c61677320213d2030783031290a20202020",
+          "header_span": [
+            12086,
+            12126
+          ],
+          "predicate": [
+            "||",
+            [
+              "!=",
+              "magic",
+              86
+            ],
+            [
+              "!=",
+              "flags",
+              1
+            ]
+          ]
+        },
+        {
+          "condition_span": [
+            12179,
+            12255
+          ],
+          "header_hex": "696620287061796c6f61644c656e203e2034207c7c2034202b207061796c6f61644c656e203e20706b742e4c656e677468207c7c2034202b207061796c6f61644c656e203e206473742e4c656e677468290a20202020",
+          "header_span": [
+            12175,
+            12261
+          ],
+          "predicate": [
+            "||",
+            [
+              "||",
+              [
+                ">",
+                "payloadLen",
+                4
+              ],
+              [
+                ">",
+                [
+                  "+",
+                  4,
+                  "payloadLen"
+                ],
+                [
+                  "member",
+                  "pkt",
+                  "Length"
+                ]
+              ]
+            ],
+            [
+              ">",
+              [
+                "+",
+                4,
+                "payloadLen"
+              ],
+              [
+                "member",
+                "dst",
+                "Length"
+              ]
+            ]
+          ]
+        },
+        {
+          "condition_span": [
+            12392,
+            12426
+          ],
+          "header_hex": "6966202861637475616c436865636b73756d20213d206578706563746564436865636b73756d290a20202020",
+          "header_span": [
+            12388,
+            12432
+          ],
+          "predicate": [
+            "!=",
+            "actualChecksum",
+            "expectedChecksum"
+          ]
+        }
+      ],
+      "guard_input_bindings": {
+        "expectedChecksum": {
+          "statement_hex": "6c6574206578706563746564436865636b73756d203d20706b745b325d3b",
+          "statement_span": [
+            11986,
+            12016
+          ],
+          "value_span": [
+            12009,
+            12015
+          ]
+        },
+        "flags": {
+          "statement_hex": "6c657420666c616773203d20706b745b335d3b",
+          "statement_span": [
+            12021,
+            12040
+          ],
+          "value_span": [
+            12033,
+            12039
+          ]
+        },
+        "magic": {
+          "statement_hex": "6c6574206d61676963203d20706b745b305d3b",
+          "statement_span": [
+            11937,
+            11956
+          ],
+          "value_span": [
+            11949,
+            11955
+          ]
+        },
+        "payloadLen": {
+          "statement_hex": "6c6574207061796c6f61644c656e203d207573697a652e46726f6d287261774c656e293b",
+          "statement_span": [
+            12045,
+            12081
+          ],
+          "value_span": [
+            12062,
+            12080
+          ]
+        },
+        "rawLen": {
+          "statement_hex": "6c6574207261774c656e203d20706b745b315d3b",
+          "statement_span": [
+            11961,
+            11981
+          ],
+          "value_span": [
+            11974,
+            11980
+          ]
+        }
+      },
+      "guarded_usize_add_sites": [
+        {
+          "c_expression": "(4UL + i)",
+          "c_span": [
+            4951,
+            4960
+          ],
+          "declaration": "ComputePacketChecksum",
+          "guard_discharged": true,
+          "guard_theorems": [
+            "HoldFast_HoldFast_FirstSlice.holdfast_word_10082_10087_0",
+            "HoldFast_HoldFast_FirstSlice.holdfast_word_10082_10087_1",
+            "HoldFast_HoldFast_FirstSlice.holdfast_word_10082_10087_2",
+            "HoldFast_HoldFast_FirstSlice.holdfast_word_10082_10087_3"
+          ],
+          "lowered_c_tag": 1,
+          "operand_spans": [
+            [
+              10082,
+              10083
+            ],
+            [
+              10086,
+              10087
+            ]
+          ],
+          "operand_width_bits": 64,
+          "operator": "+",
+          "site_index": 0,
+          "span": [
+            10082,
+            10087
+          ],
+          "width": "usize"
+        },
+        {
+          "c_expression": "(4UL + payloadLen)",
+          "c_span": [
+            6849,
+            6867
+          ],
+          "declaration": "PrepareAndValidatePacket",
+          "guard_discharged": true,
+          "guard_theorems": [
+            "HoldFast_HoldFast_FirstSlice.holdfast_word_12197_12211_4"
+          ],
+          "lowered_c_tag": 2,
+          "operand_spans": [
+            [
+              12197,
+              12198
+            ],
+            [
+              12201,
+              12211
+            ]
+          ],
+          "operand_width_bits": 64,
+          "operator": "+",
+          "site_index": 1,
+          "span": [
+            12197,
+            12211
+          ],
+          "width": "usize"
+        },
+        {
+          "c_expression": "(4UL + payloadLen)",
+          "c_span": [
+            7070,
+            7088
+          ],
+          "declaration": "PrepareAndValidatePacket",
+          "guard_discharged": true,
+          "guard_theorems": [
+            "HoldFast_HoldFast_FirstSlice.holdfast_word_12228_12242_5"
+          ],
+          "lowered_c_tag": 3,
+          "operand_spans": [
+            [
+              12228,
+              12229
+            ],
+            [
+              12232,
+              12242
+            ]
+          ],
+          "operand_width_bits": 64,
+          "operator": "+",
+          "site_index": 2,
+          "span": [
+            12228,
+            12242
+          ],
+          "width": "usize"
+        }
+      ],
+      "header_program": {
+        "flags_byte": 1,
+        "flags_offset": 3,
+        "magic_byte": 86,
+        "magic_offset": 0
+      },
+      "header_sites": [
+        {
+          "operation": "magic byte read",
+          "span": [
+            11949,
+            11955
+          ]
+        },
+        {
+          "operation": "magic comparison",
+          "span": [
+            12090,
+            12103
+          ]
+        },
+        {
+          "operation": "flags byte read",
+          "span": [
+            12033,
+            12039
+          ]
+        },
+        {
+          "operation": "flags comparison",
+          "span": [
+            12107,
+            12120
+          ]
+        }
+      ],
+      "helper_bodies": {
+        "ComputePacketChecksum": {
+          "body_hex": "7b0a2020202076617220753820616363203d2030783541205e207261774c656e3b0a20202020666f726561636820286c6574206920696e20302e2e347573697a65290a202020207b0a20202020202020206966202869203c207061796c6f61644c656e290a20202020202020207b0a202020202020202020202020616363203d20616363205e20706b745b34202b20695d3b0a20202020202020207d0a202020207d0a2020202072657475726e206163633b0a7d",
+          "span": [
+            9943,
+            10123
+          ]
+        },
+        "CopyPacketToDst": {
+          "body_hex": "7b0a20202020766172207061796c6f616456696577203d206473742e536c69636528342c207061796c6f61644c656e293b0a202020206c657420706b745061796c6f6164203d20706b742e536c69636528342c207061796c6f61644c656e293b0a202020207061796c6f6164566965772e436f707950726566697828706b745061796c6f61642c207061796c6f61644c656e293b0a7d",
+          "span": [
+            9614,
+            9764
+          ]
+        }
+      },
+      "helper_call_statements": {
+        "ComputePacketChecksum": {
+          "span": [
+            12312,
+            12383
+          ],
+          "statement_hex": "6c65742061637475616c436865636b73756d203d20436f6d707574655061636b6574436865636b73756d28696e20706b742c207261774c656e2c207061796c6f61644c656e293b"
+        },
+        "CopyPacketToDst": {
+          "span": [
+            12574,
+            12619
+          ],
+          "statement_hex": "436f70795061636b6574546f44737428726566206473742c20696e20706b742c207061796c6f61644c656e293b"
+        }
+      },
+      "inline_proof_statements": [],
+      "item": "Q25at",
+      "length_program": {
+        "byte_offset": 1,
+        "destination_offset": 4,
+        "packet_offset": 4,
+        "payload_limit": 4
+      },
+      "length_sites": [
+        {
+          "operation": "length byte read",
+          "span": [
+            11974,
+            11980
+          ]
+        },
+        {
+          "operation": "length widening",
+          "span": [
+            12062,
+            12080
+          ]
+        },
+        {
+          "operation": "payload limit",
+          "span": [
+            12179,
+            12193
+          ]
+        },
+        {
+          "operation": "packet extent",
+          "span": [
+            12197,
+            12224
+          ]
+        },
+        {
+          "operation": "destination extent",
+          "span": [
+            12228,
+            12255
+          ]
+        }
+      ],
+      "loan_disposal_summary": [
+        {
+          "dst_restored_on_err": true,
+          "exit": "FramingShort",
+          "local_loans_closed": true,
+          "observed_inputs": [],
+          "outcome": "Err",
+          "returned_view_region": null,
+          "span": [
+            11875,
+            11900
+          ]
+        },
+        {
+          "dst_restored_on_err": true,
+          "exit": "BadMagicOrFlags",
+          "local_loans_closed": true,
+          "observed_inputs": [],
+          "outcome": "Err",
+          "returned_view_region": null,
+          "span": [
+            12136,
+            12164
+          ]
+        },
+        {
+          "dst_restored_on_err": true,
+          "exit": "LengthOutOfBounds",
+          "local_loans_closed": true,
+          "observed_inputs": [],
+          "outcome": "Err",
+          "returned_view_region": null,
+          "span": [
+            12271,
+            12301
+          ]
+        },
+        {
+          "dst_restored_on_err": true,
+          "exit": "ChecksumRejected",
+          "local_loans_closed": true,
+          "observed_inputs": [],
+          "outcome": "Err",
+          "returned_view_region": null,
+          "span": [
+            12442,
+            12471
+          ]
+        },
+        {
+          "dst_restored_on_err": false,
+          "exit": "ValidatedPacket",
+          "local_loans_closed": true,
+          "observed_inputs": [
+            "dst"
+          ],
+          "outcome": "Ok",
+          "returned_view_region": "'dst",
+          "span": [
+            12624,
+            12703
+          ]
+        }
+      ],
+      "lowered_c_hex": "2f2a20535044582d4c6963656e73652d4964656e7469666965723a204170616368652d322e30202a2f0a2f2a204c6f77657265642066726f6d206578616d706c65732f66697273745f736c6963652e686620285348413235363a203630613032333861316636636336343336643732653535333336373131363662333137613232363637363735316535393966353534653136626431323566643329202a2f0a2f2a20536f757263652070726f66696c653a2066726565686f6c642d7363616c61722d736f757263652d7631202a2f0a0a23646566696e6520564f535f4552525f4672616d696e6753686f727420310a23646566696e6520564f535f4552525f4261644d616769634f72466c61677320320a23646566696e6520564f535f4552525f4c656e6774684f75744f66426f756e647320330a23646566696e6520564f535f4552525f436865636b73756d52656a656374656420340a0a73747275637420686f6c64666173745f7370616e5f62797465207b0a20202020756e7369676e6564206c6f6e6720637572736f723b0a20202020756e7369676e6564206c6f6e6720626173653b0a20202020756e7369676e6564206c6f6e67206c656e6774683b0a20202020696e74207461673b0a20202020696e74207065726d5f726561643b0a20202020696e74207065726d5f77726974653b0a7d3b0a0a73747275637420686f6c64666173745f56616c6964617465645061636b6574207b0a20202020756e7369676e6564206c6f6e6720436f7069656442797465733b0a2020202073747275637420686f6c64666173745f7370616e5f62797465205061796c6f6164566965773b0a7d3b0a0a73747275637420686f6c64666173745f526573756c745f56616c6964617465645061636b65745f56616c69646174696f6e4572726f72207b0a20202020696e742069735f6f6b3b0a20202020696e74206572723b0a2020202073747275637420686f6c64666173745f56616c6964617465645061636b6574206f6b3b0a7d3b0a0a73746174696320766f696420686f6c64666173745f7370616e5f636f70795f6d6574612873747275637420686f6c64666173745f7370616e5f62797465202a6473742c2073747275637420686f6c64666173745f7370616e5f62797465202a737263290a7b0a202020206473742d3e637572736f72203d207372632d3e637572736f723b0a202020206473742d3e62617365203d207372632d3e626173653b0a202020206473742d3e6c656e677468203d207372632d3e6c656e6774683b0a202020206473742d3e746167203d207372632d3e7461673b0a202020206473742d3e7065726d5f72656164203d207372632d3e7065726d5f726561643b0a202020206473742d3e7065726d5f7772697465203d207372632d3e7065726d5f77726974653b0a7d0a0a73746174696320766f696420686f6c64666173745f7370616e5f616c6c6f635f7a65726f6564280a20202020756e7369676e65642063686172202a6261636b696e672c0a2020202073747275637420686f6c64666173745f7370616e5f62797465202a6f75742c0a20202020756e7369676e6564206c6f6e6720626173652c0a20202020756e7369676e6564206c6f6e67206c656e677468290a7b0a20202020756e7369676e6564206c6f6e6720693b0a20202020666f72202869203d2030554c3b2069203c206c656e6774683b20692b2b29207b0a20202020202020206261636b696e675b62617365202b20695d203d2030553b0a202020207d0a202020206f75742d3e637572736f72203d20626173653b0a202020206f75742d3e62617365203d20626173653b0a202020206f75742d3e6c656e677468203d206c656e6774683b0a202020206f75742d3e746167203d20313b0a202020206f75742d3e7065726d5f72656164203d20313b0a202020206f75742d3e7065726d5f7772697465203d20313b0a7d0a0a73746174696320756e7369676e6564206368617220686f6c64666173745f7370616e5f7265616428756e7369676e65642063686172202a6261636b696e672c2073747275637420686f6c64666173745f7370616e5f62797465202a732c20756e7369676e6564206c6f6e6720696478290a7b0a2020202072657475726e206261636b696e675b732d3e637572736f72202b206964785d3b0a7d0a0a73746174696320766f696420686f6c64666173745f7370616e5f7772697465280a20202020756e7369676e65642063686172202a6261636b696e672c0a2020202073747275637420686f6c64666173745f7370616e5f62797465202a732c0a20202020756e7369676e6564206c6f6e67206964782c0a20202020756e7369676e656420636861722076616c290a7b0a202020206261636b696e675b732d3e637572736f72202b206964785d203d2076616c3b0a7d0a0a73746174696320766f696420686f6c64666173745f7370616e5f66696c6c280a20202020756e7369676e65642063686172202a6261636b696e672c0a2020202073747275637420686f6c64666173745f7370616e5f62797465202a732c0a20202020756e7369676e6564206c6f6e67206f66662c0a20202020756e7369676e6564206c6f6e6720636f756e742c0a20202020756e7369676e656420636861722076616c290a7b0a20202020756e7369676e6564206c6f6e6720693b0a20202020666f72202869203d2030554c3b2069203c20636f756e743b20692b2b29207b0a20202020202020206261636b696e675b732d3e637572736f72202b206f6666202b20695d203d2076616c3b0a202020207d0a7d0a0a73746174696320766f696420686f6c64666173745f7370616e5f736c696365280a2020202073747275637420686f6c64666173745f7370616e5f62797465202a6f75742c0a2020202073747275637420686f6c64666173745f7370616e5f62797465202a732c0a20202020756e7369676e6564206c6f6e67206f66662c0a20202020756e7369676e6564206c6f6e6720636f756e74290a7b0a202020206f75742d3e637572736f72203d20732d3e637572736f72202b206f66663b0a202020206f75742d3e62617365203d20732d3e62617365202b206f66663b0a202020206f75742d3e6c656e677468203d20636f756e743b0a202020206f75742d3e746167203d20732d3e7461673b0a202020206f75742d3e7065726d5f72656164203d20732d3e7065726d5f726561643b0a202020206f75742d3e7065726d5f7772697465203d20732d3e7065726d5f77726974653b0a7d0a0a73746174696320766f696420686f6c64666173745f7370616e5f726561646f6e6c792873747275637420686f6c64666173745f7370616e5f62797465202a6f75742c2073747275637420686f6c64666173745f7370616e5f62797465202a73290a7b0a20202020686f6c64666173745f7370616e5f636f70795f6d657461286f75742c2073293b0a202020206f75742d3e7065726d5f7772697465203d20303b0a7d0a0a73746174696320766f696420686f6c64666173745f7370616e5f696e76616c69646174652873747275637420686f6c64666173745f7370616e5f62797465202a6f75742c2073747275637420686f6c64666173745f7370616e5f62797465202a73290a7b0a202020206f75742d3e637572736f72203d20732d3e637572736f723b0a202020206f75742d3e62617365203d20732d3e626173653b0a202020206f75742d3e6c656e677468203d20732d3e6c656e6774683b0a202020206f75742d3e746167203d20303b0a202020206f75742d3e7065726d5f72656164203d20303b0a202020206f75742d3e7065726d5f7772697465203d20303b0a7d0a0a73746174696320696e7420686f6c64666173745f7370616e5f6469736a6f696e742873747275637420686f6c64666173745f7370616e5f62797465202a612c2073747275637420686f6c64666173745f7370616e5f62797465202a62290a7b0a2020202069662028612d3e6c656e677468203d3d2030554c207c7c20622d3e6c656e677468203d3d2030554c29207b0a202020202020202072657475726e20313b0a202020207d0a2020202069662028612d3e62617365203c3d20622d3e6261736529207b0a202020202020202072657475726e20612d3e6c656e677468203c3d20622d3e62617365202d20612d3e626173653b0a202020207d0a2020202072657475726e20622d3e6c656e677468203c3d20612d3e62617365202d20622d3e626173653b0a7d0a0a73746174696320766f696420686f6c64666173745f7370616e5f636f70795f707265666978280a20202020756e7369676e65642063686172202a6261636b696e672c0a2020202073747275637420686f6c64666173745f7370616e5f62797465202a6473742c0a2020202073747275637420686f6c64666173745f7370616e5f62797465202a7372632c0a20202020756e7369676e6564206c6f6e6720636f756e74290a7b0a20202020756e7369676e6564206c6f6e6720693b0a20202020666f72202869203d2030554c3b2069203c20636f756e743b20692b2b29207b0a20202020202020206261636b696e675b6473742d3e637572736f72202b20695d203d206261636b696e675b7372632d3e637572736f72202b20695d3b0a202020207d0a7d0a0a73746174696320766f69642057726974655061636b657438280a20202020756e7369676e65642063686172202a6261636b696e672c0a2020202073747275637420686f6c64666173745f7370616e5f62797465202a706b742c0a20202020756e7369676e656420636861722062302c0a20202020756e7369676e656420636861722062312c0a20202020756e7369676e656420636861722062322c0a20202020756e7369676e656420636861722062332c0a20202020756e7369676e656420636861722062342c0a20202020756e7369676e656420636861722062352c0a20202020756e7369676e656420636861722062362c0a20202020756e7369676e65642063686172206237290a7b0a20202020686f6c64666173745f7370616e5f7772697465286261636b696e672c20706b742c2030554c2c206230293b0a20202020686f6c64666173745f7370616e5f7772697465286261636b696e672c20706b742c2031554c2c206231293b0a20202020686f6c64666173745f7370616e5f7772697465286261636b696e672c20706b742c2032554c2c206232293b0a20202020686f6c64666173745f7370616e5f7772697465286261636b696e672c20706b742c2033554c2c206233293b0a20202020686f6c64666173745f7370616e5f7772697465286261636b696e672c20706b742c2034554c2c206234293b0a20202020686f6c64666173745f7370616e5f7772697465286261636b696e672c20706b742c2035554c2c206235293b0a20202020686f6c64666173745f7370616e5f7772697465286261636b696e672c20706b742c2036554c2c206236293b0a20202020686f6c64666173745f7370616e5f7772697465286261636b696e672c20706b742c2037554c2c206237293b0a7d0a0a73746174696320766f696420436f70795061636b6574546f447374280a20202020756e7369676e65642063686172202a6261636b696e672c0a2020202073747275637420686f6c64666173745f7370616e5f62797465202a6473742c0a2020202073747275637420686f6c64666173745f7370616e5f62797465202a706b742c0a20202020756e7369676e6564206c6f6e67207061796c6f61644c656e290a7b0a2020202073747275637420686f6c64666173745f7370616e5f62797465207061796c6f6164566965773b0a2020202073747275637420686f6c64666173745f7370616e5f6279746520706b745061796c6f61643b0a0a20202020686f6c64666173745f7370616e5f736c69636528267061796c6f6164566965772c206473742c2034554c2c207061796c6f61644c656e293b0a20202020686f6c64666173745f7370616e5f736c6963652826706b745061796c6f61642c20706b742c2034554c2c207061796c6f61644c656e293b0a20202020686f6c64666173745f7370616e5f636f70795f707265666978286261636b696e672c20267061796c6f6164566965772c2026706b745061796c6f61642c207061796c6f61644c656e293b0a7d0a0a73746174696320756e7369676e6564206368617220436f6d707574655061636b6574436865636b73756d280a20202020756e7369676e65642063686172202a6261636b696e672c0a2020202073747275637420686f6c64666173745f7370616e5f62797465202a706b742c0a20202020756e7369676e65642063686172207261774c656e2c0a20202020756e7369676e6564206c6f6e67207061796c6f61644c656e290a7b0a20202020756e7369676e65642063686172206163633b0a20202020756e7369676e6564206c6f6e6720693b0a20202020756e7369676e6564206368617220686f6c64666173745f6576616c5f303b0a0a20202020616363203d2028756e7369676e65642063686172292828756e7369676e656420696e74293078354155205e2028756e7369676e656420696e74297261774c656e293b0a20202020666f72202869203d2030554c3b2069203c2034554c3b20692b2b29207b0a2020202020202020696620282869203c207061796c6f61644c656e2929207b0a202020202020202020202020686f6c64666173745f6576616c5f30203d20686f6c64666173745f7370616e5f72656164286261636b696e672c20706b742c202834554c202b206929293b0a202020202020202020202020616363203d2028756e7369676e65642063686172292828756e7369676e656420696e7429616363205e2028756e7369676e656420696e7429686f6c64666173745f6576616c5f30293b0a20202020202020207d0a202020207d0a2020202072657475726e206163633b0a7d0a0a73746174696320766f69642050726570617265416e6456616c69646174655061636b6574280a20202020756e7369676e65642063686172202a6261636b696e672c0a2020202073747275637420686f6c64666173745f526573756c745f56616c6964617465645061636b65745f56616c69646174696f6e4572726f72202a6f75742c0a2020202073747275637420686f6c64666173745f7370616e5f62797465202a6473742c0a2020202073747275637420686f6c64666173745f7370616e5f62797465202a706b74290a7b0a20202020756e7369676e65642063686172206d616769633b0a20202020756e7369676e65642063686172207261774c656e3b0a20202020756e7369676e65642063686172206578706563746564436865636b73756d3b0a20202020756e7369676e6564206368617220666c6167733b0a20202020756e7369676e6564206c6f6e67207061796c6f61644c656e3b0a20202020756e7369676e656420636861722061637475616c436865636b73756d3b0a20202020756e7369676e6564206c6f6e6720686f6c64666173745f6576616c5f303b0a20202020756e7369676e6564206c6f6e6720686f6c64666173745f6576616c5f313b0a20202020696e7420686f6c64666173745f6576616c5f323b0a20202020756e7369676e6564206c6f6e6720686f6c64666173745f6576616c5f333b0a20202020756e7369676e6564206c6f6e6720686f6c64666173745f6576616c5f343b0a20202020696e7420686f6c64666173745f6576616c5f353b0a20202020756e7369676e6564206c6f6e6720686f6c64666173745f6576616c5f363b0a20202020756e7369676e6564206c6f6e6720686f6c64666173745f6576616c5f373b0a20202020696e7420686f6c64666173745f6576616c5f383b0a0a20202020686f6c64666173745f6576616c5f30203d206473742d3e6c656e6774683b0a20202020686f6c64666173745f6576616c5f32203d2028686f6c64666173745f6576616c5f30203c2038554c293b0a202020206966202821686f6c64666173745f6576616c5f3229207b0a2020202020202020686f6c64666173745f6576616c5f31203d20706b742d3e6c656e6774683b0a2020202020202020686f6c64666173745f6576616c5f32203d2028686f6c64666173745f6576616c5f31203c2034554c293b0a202020207d0a202020206966202828686f6c64666173745f6576616c5f32207c7c2021686f6c64666173745f7370616e5f6469736a6f696e74286473742c20706b74292929207b0a20202020202020206f75742d3e69735f6f6b203d20303b0a20202020202020206f75742d3e657272203d20564f535f4552525f4672616d696e6753686f72743b0a20202020202020206f75742d3e6f6b2e436f706965644279746573203d2030554c3b0a2020202020202020686f6c64666173745f7370616e5f696e76616c696461746528266f75742d3e6f6b2e5061796c6f6164566965772c20647374293b0a202020202020202072657475726e3b0a202020207d0a20202020686f6c64666173745f7370616e5f66696c6c286261636b696e672c206473742c2030554c2c2038554c2c203078303055293b0a202020206d61676963203d20686f6c64666173745f7370616e5f72656164286261636b696e672c20706b742c2030554c293b0a202020207261774c656e203d20686f6c64666173745f7370616e5f72656164286261636b696e672c20706b742c2031554c293b0a202020206578706563746564436865636b73756d203d20686f6c64666173745f7370616e5f72656164286261636b696e672c20706b742c2032554c293b0a20202020666c616773203d20686f6c64666173745f7370616e5f72656164286261636b696e672c20706b742c2033554c293b0a202020207061796c6f61644c656e203d2028756e7369676e6564206c6f6e67297261774c656e3b0a202020206966202828286d6167696320213d20307835365529207c7c2028666c61677320213d203078303155292929207b0a20202020202020206f75742d3e69735f6f6b203d20303b0a20202020202020206f75742d3e657272203d20564f535f4552525f4261644d616769634f72466c6167733b0a20202020202020206f75742d3e6f6b2e436f706965644279746573203d2030554c3b0a2020202020202020686f6c64666173745f7370616e5f696e76616c696461746528266f75742d3e6f6b2e5061796c6f6164566965772c20647374293b0a202020202020202072657475726e3b0a202020207d0a20202020686f6c64666173745f6576616c5f35203d20287061796c6f61644c656e203e2034554c293b0a202020206966202821686f6c64666173745f6576616c5f3529207b0a2020202020202020686f6c64666173745f6576616c5f33203d202834554c202b207061796c6f61644c656e293b0a2020202020202020686f6c64666173745f6576616c5f34203d20706b742d3e6c656e6774683b0a2020202020202020686f6c64666173745f6576616c5f35203d2028686f6c64666173745f6576616c5f33203e20686f6c64666173745f6576616c5f34293b0a202020207d0a20202020686f6c64666173745f6576616c5f38203d20686f6c64666173745f6576616c5f353b0a202020206966202821686f6c64666173745f6576616c5f3829207b0a2020202020202020686f6c64666173745f6576616c5f36203d202834554c202b207061796c6f61644c656e293b0a2020202020202020686f6c64666173745f6576616c5f37203d206473742d3e6c656e6774683b0a2020202020202020686f6c64666173745f6576616c5f38203d2028686f6c64666173745f6576616c5f36203e20686f6c64666173745f6576616c5f37293b0a202020207d0a2020202069662028686f6c64666173745f6576616c5f3829207b0a20202020202020206f75742d3e69735f6f6b203d20303b0a20202020202020206f75742d3e657272203d20564f535f4552525f4c656e6774684f75744f66426f756e64733b0a20202020202020206f75742d3e6f6b2e436f706965644279746573203d2030554c3b0a2020202020202020686f6c64666173745f7370616e5f696e76616c696461746528266f75742d3e6f6b2e5061796c6f6164566965772c20647374293b0a202020202020202072657475726e3b0a202020207d0a2020202061637475616c436865636b73756d203d20436f6d707574655061636b6574436865636b73756d286261636b696e672c20706b742c207261774c656e2c207061796c6f61644c656e293b0a20202020696620282861637475616c436865636b73756d20213d206578706563746564436865636b73756d2929207b0a20202020202020206f75742d3e69735f6f6b203d20303b0a20202020202020206f75742d3e657272203d20564f535f4552525f436865636b73756d52656a65637465643b0a20202020202020206f75742d3e6f6b2e436f706965644279746573203d2030554c3b0a2020202020202020686f6c64666173745f7370616e5f696e76616c696461746528266f75742d3e6f6b2e5061796c6f6164566965772c20647374293b0a202020202020202072657475726e3b0a202020207d0a20202020686f6c64666173745f7370616e5f7772697465286261636b696e672c206473742c2030554c2c206d61676963293b0a20202020686f6c64666173745f7370616e5f7772697465286261636b696e672c206473742c2031554c2c207261774c656e293b0a20202020686f6c64666173745f7370616e5f7772697465286261636b696e672c206473742c2032554c2c206578706563746564436865636b73756d293b0a20202020686f6c64666173745f7370616e5f7772697465286261636b696e672c206473742c2033554c2c20666c616773293b0a20202020436f70795061636b6574546f447374286261636b696e672c206473742c20706b742c207061796c6f61644c656e293b0a202020206f75742d3e69735f6f6b203d20313b0a202020206f75742d3e657272203d20303b0a202020206f75742d3e6f6b2e436f706965644279746573203d207061796c6f61644c656e3b0a20202020686f6c64666173745f7370616e5f736c69636528266f75742d3e6f6b2e5061796c6f6164566965772c206473742c2034554c2c207061796c6f61644c656e293b0a2020202028266f75742d3e6f6b2e5061796c6f616456696577292d3e7065726d5f7772697465203d20303b0a2020202072657475726e3b0a7d0a0a73746174696320696e74207061636b65745f766965775f6d6174636865732873747275637420686f6c64666173745f7370616e5f62797465202a766965772c20756e7369676e6564206c6f6e6720626173652c20756e7369676e6564206c6f6e67206c656e677468290a7b0a2020202072657475726e20766965772d3e637572736f72203d3d206261736520262620766965772d3e62617365203d3d206261736520262620766965772d3e6c656e677468203d3d206c656e6774680a2020202020202020262620766965772d3e746167203d3d203120262620766965772d3e7065726d5f72656164203d3d203120262620766965772d3e7065726d5f7772697465203d3d20303b0a7d0a0a696e74206d61696e28766f6964290a7b0a20202020756e7369676e65642063686172206172656e615b3133365d3b0a20202020756e7369676e65642063686172206265666f72655b385d3b0a20202020756e7369676e6564206c6f6e6720693b0a2020202073747275637420686f6c64666173745f7370616e5f62797465206473743b0a2020202073747275637420686f6c64666173745f7370616e5f6279746520706b743b0a2020202073747275637420686f6c64666173745f526573756c745f56616c6964617465645061636b65745f56616c69646174696f6e4572726f72206f75743b0a0a202020202f2a20312e2056616c6964617465456d7074795061636b65744f6b3a2076616c696420302d62797465207061796c6f6164202b206c697665206672616d6520707265736572766174696f6e20617420696e6465782038202a2f0a20202020686f6c64666173745f7370616e5f616c6c6f635f7a65726f6564286172656e612c20266473742c203634554c2c203130554c293b0a20202020686f6c64666173745f7370616e5f7772697465286172656e612c20266473742c2038554c2c203078433355293b0a20202020686f6c64666173745f7370616e5f616c6c6f635f7a65726f6564286172656e612c2026706b742c20313238554c2c2038554c293b0a2020202057726974655061636b657438286172656e612c2026706b742c2030783536552c2030783030552c2030783541552c2030783031552c2030783030552c2030783030552c2030783030552c203078303055293b0a2020202050726570617265416e6456616c69646174655061636b6574286172656e612c20266f75742c20266473742c2026706b74293b0a20202020696620286f75742e69735f6f6b20213d2031290a202020202020202072657475726e20313b0a20202020696620286f75742e65727220213d2030290a202020202020202072657475726e20323b0a20202020696620286f75742e6f6b2e436f70696564427974657320213d2030554c290a202020202020202072657475726e20333b0a2020202069662028217061636b65745f766965775f6d61746368657328266f75742e6f6b2e5061796c6f6164566965772c203638554c2c2030554c29290a202020202020202072657475726e20343b0a20202020696620286473742e6261736520213d203634554c207c7c206473742e6c656e67746820213d203130554c207c7c206473742e7065726d5f777269746520213d2031207c7c20686f6c64666173745f7370616e5f72656164286172656e612c20266473742c2038554c2920213d203078433355290a202020202020202072657475726e20353b0a0a202020202f2a20322e2056616c696461746546756c6c5061636b65744f6b3a2076616c696420342d62797465207061796c6f6164205b307831302c20307832302c20307833302c20307834305d202a2f0a20202020686f6c64666173745f7370616e5f616c6c6f635f7a65726f6564286172656e612c20266473742c203634554c2c2038554c293b0a20202020686f6c64666173745f7370616e5f616c6c6f635f7a65726f6564286172656e612c2026706b742c20313238554c2c2038554c293b0a2020202057726974655061636b657438286172656e612c2026706b742c2030783536552c2030783034552c2030783145552c2030783031552c2030783130552c2030783230552c2030783330552c203078343055293b0a2020202050726570617265416e6456616c69646174655061636b6574286172656e612c20266f75742c20266473742c2026706b74293b0a20202020696620286f75742e69735f6f6b20213d2031207c7c206f75742e65727220213d2030207c7c206f75742e6f6b2e436f70696564427974657320213d2034554c0a20202020202020207c7c20217061636b65745f766965775f6d61746368657328266f75742e6f6b2e5061796c6f6164566965772c203638554c2c2034554c29290a202020202020202072657475726e20363b0a2020202069662028686f6c64666173745f7370616e5f72656164286172656e612c20266f75742e6f6b2e5061796c6f6164566965772c2030554c2920213d20313655290a202020202020202072657475726e20373b0a2020202069662028686f6c64666173745f7370616e5f72656164286172656e612c20266f75742e6f6b2e5061796c6f6164566965772c2031554c2920213d2030783230550a20202020202020207c7c20686f6c64666173745f7370616e5f72656164286172656e612c20266f75742e6f6b2e5061796c6f6164566965772c2032554c2920213d2030783330550a20202020202020207c7c20686f6c64666173745f7370616e5f72656164286172656e612c20266f75742e6f6b2e5061796c6f6164566965772c2033554c2920213d20363455290a202020202020202072657475726e20383b0a2020202069662028686f6c64666173745f7370616e5f72656164286172656e612c20266473742c2030554c2920213d203078353655207c7c20686f6c64666173745f7370616e5f72656164286172656e612c20266473742c2037554c2920213d203078343055290a202020202020202072657475726e20393b0a0a202020202f2a20332e2056616c69646174655061727469616c5061636b65745363727562735374616c65416e64547261696c696e6742797465733a20322d62797465207061796c6f616420736372756273205b362e2e382920616e6420707265736572766573206672616d65205b382e2e313029202a2f0a20202020686f6c64666173745f7370616e5f616c6c6f635f7a65726f6564286172656e612c20266473742c203634554c2c203130554c293b0a20202020686f6c64666173745f7370616e5f66696c6c286172656e612c20266473742c2030554c2c203130554c2c203078414155293b0a20202020686f6c64666173745f7370616e5f616c6c6f635f7a65726f6564286172656e612c2026706b742c20313238554c2c2038554c293b0a2020202057726974655061636b657438286172656e612c2026706b742c2030783536552c2030783032552c2030783642552c2030783031552c2030783131552c2030783232552c2030784445552c203078414455293b0a2020202050726570617265416e6456616c69646174655061636b6574286172656e612c20266f75742c20266473742c2026706b74293b0a20202020696620286f75742e69735f6f6b20213d2031207c7c206f75742e6f6b2e436f70696564427974657320213d2032554c0a20202020202020207c7c20217061636b65745f766965775f6d61746368657328266f75742e6f6b2e5061796c6f6164566965772c203638554c2c2032554c29290a202020202020202072657475726e2031303b0a2020202069662028686f6c64666173745f7370616e5f72656164286172656e612c20266f75742e6f6b2e5061796c6f6164566965772c2030554c2920213d203078313155207c7c20686f6c64666173745f7370616e5f72656164286172656e612c20266f75742e6f6b2e5061796c6f6164566965772c2031554c2920213d203078323255290a202020202020202072657475726e2031313b0a2020202069662028686f6c64666173745f7370616e5f72656164286172656e612c20266473742c2036554c2920213d203055207c7c20686f6c64666173745f7370616e5f72656164286172656e612c20266473742c2037554c2920213d203078303055207c7c20686f6c64666173745f7370616e5f72656164286172656e612c20266473742c2039554c2920213d203078414155290a202020202020202072657475726e2031323b0a0a202020202f2a20342e2052656a6563744672616d696e6753686f72743a20706b742e6c656e677468203c2034202a2f0a20202020686f6c64666173745f7370616e5f616c6c6f635f7a65726f6564286172656e612c20266473742c203634554c2c2038554c293b0a20202020686f6c64666173745f7370616e5f616c6c6f635f7a65726f6564286172656e612c2026706b742c20313238554c2c2033554c293b0a2020202050726570617265416e6456616c69646174655061636b6574286172656e612c20266f75742c20266473742c2026706b74293b0a20202020696620286f75742e69735f6f6b20213d2030207c7c206f75742e65727220213d2031207c7c206f75742e6f6b2e5061796c6f6164566965772e74616720213d2030290a202020202020202072657475726e2031333b0a0a202020202f2a20352e2052656a6563744261644d616769633a20686561646572206d6167696320213d2030783536202a2f0a20202020686f6c64666173745f7370616e5f616c6c6f635f7a65726f6564286172656e612c20266473742c203634554c2c2038554c293b0a20202020686f6c64666173745f7370616e5f616c6c6f635f7a65726f6564286172656e612c2026706b742c20313238554c2c2038554c293b0a2020202057726974655061636b657438286172656e612c2026706b742c2030783030552c2030783032552c2030783341552c2030783031552c2030784141552c2030784343552c2030783030552c203078303055293b0a2020202050726570617265416e6456616c69646174655061636b6574286172656e612c20266f75742c20266473742c2026706b74293b0a20202020696620286f75742e69735f6f6b20213d2030207c7c206f75742e65727220213d2032207c7c206f75742e6f6b2e5061796c6f6164566965772e74616720213d2030290a202020202020202072657475726e2031343b0a0a202020202f2a20362e2052656a6563744c656e6774684f75744f66426f756e64733a207261774c656e203d3d2035203e2034202a2f0a20202020686f6c64666173745f7370616e5f616c6c6f635f7a65726f6564286172656e612c20266473742c203634554c2c2038554c293b0a20202020686f6c64666173745f7370616e5f616c6c6f635f7a65726f6564286172656e612c2026706b742c20313238554c2c2038554c293b0a2020202057726974655061636b657438286172656e612c2026706b742c2030783536552c2030783035552c2030783546552c2030783031552c2030783130552c2030783230552c2030783330552c203078343055293b0a2020202050726570617265416e6456616c69646174655061636b6574286172656e612c20266f75742c20266473742c2026706b74293b0a20202020696620286f75742e69735f6f6b20213d2030207c7c206f75742e65727220213d2033207c7c206f75742e6f6b2e5061796c6f6164566965772e74616720213d2030290a202020202020202072657475726e2031353b0a0a202020202f2a20372e2052656a656374436865636b73756d53637275627344657374696e6174696f6e416e64526573746f7265733a2062616420636865636b73756d20736372756273205b302e2e38292c20707265736572766573206672616d6520617420382c20726573746f72657320647374202a2f0a20202020686f6c64666173745f7370616e5f616c6c6f635f7a65726f6564286172656e612c20266473742c203634554c2c203130554c293b0a20202020686f6c64666173745f7370616e5f66696c6c286172656e612c20266473742c2030554c2c203130554c2c203078373755293b0a20202020686f6c64666173745f7370616e5f616c6c6f635f7a65726f6564286172656e612c2026706b742c20313238554c2c2038554c293b0a2020202057726974655061636b657438286172656e612c2026706b742c2030783536552c2030783034552c2030784646552c2030783031552c2030783130552c2030783230552c2030783330552c203078343055293b0a2020202050726570617265416e6456616c69646174655061636b6574286172656e612c20266f75742c20266473742c2026706b74293b0a20202020696620286f75742e69735f6f6b20213d2030207c7c206f75742e65727220213d2034207c7c206f75742e6f6b2e5061796c6f6164566965772e74616720213d2030290a202020202020202072657475726e2031363b0a2020202069662028686f6c64666173745f7370616e5f72656164286172656e612c20266473742c2030554c2920213d2030550a20202020202020207c7c20686f6c64666173745f7370616e5f72656164286172656e612c20266473742c2034554c2920213d2030783030550a20202020202020207c7c20686f6c64666173745f7370616e5f72656164286172656e612c20266473742c2037554c2920213d2030783030550a20202020202020207c7c20686f6c64666173745f7370616e5f72656164286172656e612c20266473742c2038554c2920213d203078373755290a202020202020202072657475726e2031373b0a20202020696620286473742e6261736520213d203634554c207c7c206473742e6c656e67746820213d203130554c207c7c206473742e7065726d5f777269746520213d2031290a202020202020202072657475726e2031383b0a0a202020202f2a204f7665726c617070696e672062797465207669657773206f766572207468652073616d6520616c6c6f636174696f6e206d7573742062652072656a6563746564206265666f7265206569746865722076696577207772697465732e202a2f0a20202020686f6c64666173745f7370616e5f616c6c6f635f7a65726f6564286172656e612c20266473742c203634554c2c2038554c293b0a20202020686f6c64666173745f7370616e5f616c6c6f635f7a65726f6564286172656e612c2026706b742c203638554c2c2038554c293b0a2020202057726974655061636b657438286172656e612c2026706b742c2030783536552c2030783034552c2030783145552c2030783031552c2030783130552c2030783230552c2030783330552c203078343055293b0a20202020686f6c64666173745f7370616e5f7772697465286172656e612c20266473742c2030554c2c203078413355293b0a20202020666f72202869203d2030554c3b2069203c2038554c3b20692b2b29207b0a20202020202020206265666f72655b695d203d20686f6c64666173745f7370616e5f72656164286172656e612c20266473742c2069293b0a202020207d0a20202020696620286265666f72655b345d20213d203078353655207c7c206265666f72655b375d20213d203078303155290a202020202020202072657475726e2031393b0a2020202050726570617265416e6456616c69646174655061636b6574286172656e612c20266f75742c20266473742c2026706b74293b0a20202020696620286f75742e69735f6f6b20213d2030207c7c206f75742e65727220213d20564f535f4552525f4672616d696e6753686f7274207c7c206f75742e6f6b2e5061796c6f6164566965772e74616720213d2030290a202020202020202072657475726e2031393b0a20202020666f72202869203d2030554c3b2069203c2038554c3b20692b2b29207b0a202020202020202069662028686f6c64666173745f7370616e5f72656164286172656e612c20266473742c20692920213d206265666f72655b695d290a20202020202020202020202072657475726e2031393b0a202020207d0a0a202020202f2a2042616420666c6167732074616b6520707265636564656e6365206f76657220746865206f76657273697a6564206c656e6774683b20707265736572766520746865207375666669782e202a2f0a20202020686f6c64666173745f7370616e5f616c6c6f635f7a65726f6564286172656e612c20266473742c203634554c2c203130554c293b0a20202020686f6c64666173745f7370616e5f66696c6c286172656e612c20266473742c2030554c2c203130554c2c203078413555293b0a20202020686f6c64666173745f7370616e5f616c6c6f635f7a65726f6564286172656e612c2026706b742c20313238554c2c2038554c293b0a2020202057726974655061636b657438286172656e612c2026706b742c2030783536552c2030783035552c2030783030552c2030783030552c2030783131552c2030783232552c2030783333552c203078343455293b0a2020202050726570617265416e6456616c69646174655061636b6574286172656e612c20266f75742c20266473742c2026706b74293b0a20202020696620286f75742e69735f6f6b20213d2030207c7c206f75742e65727220213d20564f535f4552525f4261644d616769634f72466c616773207c7c206f75742e6f6b2e5061796c6f6164566965772e74616720213d2030290a202020202020202072657475726e2032303b0a20202020666f72202869203d2030554c3b2069203c2038554c3b20692b2b29207b0a202020202020202069662028686f6c64666173745f7370616e5f72656164286172656e612c20266473742c20692920213d203078303055290a20202020202020202020202072657475726e2032303b0a202020207d0a2020202069662028686f6c64666173745f7370616e5f72656164286172656e612c20266473742c2038554c2920213d203078413555207c7c20686f6c64666173745f7370616e5f72656164286172656e612c20266473742c2039554c2920213d203078413555290a202020202020202072657475726e2032303b0a0a2020202072657475726e20303b0a7d0a",
+      "module": "HoldFast.FirstSlice",
+      "module_proof_blocks": [
+        {
+          "declaration": "MakePacket8",
+          "kind": "definition",
+          "span": [
+            395,
+            850
+          ]
+        },
+        {
+          "declaration": "InhabitedByteSpan",
+          "kind": "definition",
+          "span": [
+            1372,
+            1475
+          ]
+        },
+        {
+          "declaration": "LawInhabitedByteCase",
+          "kind": "theorem",
+          "span": [
+            1477,
+            1783
+          ]
+        },
+        {
+          "declaration": "LawAllocZeroedRead",
+          "kind": "theorem",
+          "span": [
+            1785,
+            2015
+          ]
+        },
+        {
+          "declaration": "LawReadOverWriteSame",
+          "kind": "theorem",
+          "span": [
+            2017,
+            2408
+          ]
+        },
+        {
+          "declaration": "LawReadOverWriteOther",
+          "kind": "theorem",
+          "span": [
+            2410,
+            2791
+          ]
+        },
+        {
+          "declaration": "LawLoopFramePreservesDisjointSuffix",
+          "kind": "theorem",
+          "span": [
+            2793,
+            3595
+          ]
+        },
+        {
+          "declaration": "LawFillAndFrame",
+          "kind": "theorem",
+          "span": [
+            3597,
+            4090
+          ]
+        },
+        {
+          "declaration": "LawSymbolicFillFrame",
+          "kind": "theorem",
+          "span": [
+            4092,
+            4423
+          ]
+        },
+        {
+          "declaration": "LawSliceMetadataAndRead",
+          "kind": "theorem",
+          "span": [
+            4425,
+            5015
+          ]
+        },
+        {
+          "declaration": "LawReadOnlyAndInvalidate",
+          "kind": "theorem",
+          "span": [
+            5017,
+            5422
+          ]
+        },
+        {
+          "declaration": "LawDisjointCopyAndFrame",
+          "kind": "theorem",
+          "span": [
+            5424,
+            6282
+          ]
+        },
+        {
+          "declaration": "LawCapacityInvarianceSmall",
+          "kind": "theorem",
+          "span": [
+            6896,
+            7289
+          ]
+        },
+        {
+          "declaration": "LawCapacityInvarianceLarge",
+          "kind": "theorem",
+          "span": [
+            7291,
+            7720
+          ]
+        },
+        {
+          "declaration": "SpecPacketChecksum",
+          "kind": "definition",
+          "span": [
+            7722,
+            8155
+          ]
+        },
+        {
+          "declaration": "SpecPacketOutcome",
+          "kind": "definition",
+          "span": [
+            8157,
+            8802
+          ]
+        },
+        {
+          "declaration": "SpecPacketValid",
+          "kind": "definition",
+          "span": [
+            8804,
+            8987
+          ]
+        },
+        {
+          "declaration": "PacketOutcome",
+          "kind": "definition",
+          "span": [
+            8989,
+            9248
+          ]
+        },
+        {
+          "declaration": "ValidateEmptyPacketOk",
+          "kind": "theorem",
+          "span": [
+            12707,
+            14299
+          ]
+        },
+        {
+          "declaration": "ValidateFullPacketOk",
+          "kind": "theorem",
+          "span": [
+            14301,
+            16020
+          ]
+        },
+        {
+          "declaration": "ValidatePartialPacketScrubsStaleAndTrailingBytes",
+          "kind": "theorem",
+          "span": [
+            16022,
+            17374
+          ]
+        },
+        {
+          "declaration": "RejectFramingShort",
+          "kind": "theorem",
+          "span": [
+            17376,
+            18056
+          ]
+        },
+        {
+          "declaration": "RejectBadMagic",
+          "kind": "theorem",
+          "span": [
+            18058,
+            18747
+          ]
+        },
+        {
+          "declaration": "RejectLengthOutOfBounds",
+          "kind": "theorem",
+          "span": [
+            18749,
+            19570
+          ]
+        },
+        {
+          "declaration": "RejectChecksumScrubsDestinationAndRestores",
+          "kind": "theorem",
+          "span": [
+            19572,
+            20786
+          ]
+        }
+      ],
+      "open_refinement_claims": {
+        "Q25ao": "Target Clight-to-Sail compiler refinement remains open",
+        "Q35d": "Sail-to-Clight/CompCert refinement producer remains open"
+      },
+      "packet_file": {
+        "declarations": [
+          {
+            "name": "ValidationError",
+            "span": [
+              171,
+              287
+            ]
+          },
+          {
+            "name": "ValidatedPacket",
+            "span": [
+              289,
+              393
+            ]
+          },
+          {
+            "name": "MakePacket8",
+            "span": [
+              395,
+              850
+            ]
+          },
+          {
+            "name": "WritePacket8",
+            "span": [
+              852,
+              1370
+            ]
+          },
+          {
+            "name": "InhabitedByteSpan",
+            "span": [
+              1372,
+              1475
+            ]
+          },
+          {
+            "name": "LawInhabitedByteCase",
+            "span": [
+              1477,
+              1783
+            ]
+          },
+          {
+            "name": "LawAllocZeroedRead",
+            "span": [
+              1785,
+              2015
+            ]
+          },
+          {
+            "name": "LawReadOverWriteSame",
+            "span": [
+              2017,
+              2408
+            ]
+          },
+          {
+            "name": "LawReadOverWriteOther",
+            "span": [
+              2410,
+              2791
+            ]
+          },
+          {
+            "name": "LawLoopFramePreservesDisjointSuffix",
+            "span": [
+              2793,
+              3595
+            ]
+          },
+          {
+            "name": "LawFillAndFrame",
+            "span": [
+              3597,
+              4090
+            ]
+          },
+          {
+            "name": "LawSymbolicFillFrame",
+            "span": [
+              4092,
+              4423
+            ]
+          },
+          {
+            "name": "LawSliceMetadataAndRead",
+            "span": [
+              4425,
+              5015
+            ]
+          },
+          {
+            "name": "LawReadOnlyAndInvalidate",
+            "span": [
+              5017,
+              5422
+            ]
+          },
+          {
+            "name": "LawDisjointCopyAndFrame",
+            "span": [
+              5424,
+              6282
+            ]
+          },
+          {
+            "name": "PrepareSliceHeader",
+            "span": [
+              6284,
+              6894
+            ]
+          },
+          {
+            "name": "LawCapacityInvarianceSmall",
+            "span": [
+              6896,
+              7289
+            ]
+          },
+          {
+            "name": "LawCapacityInvarianceLarge",
+            "span": [
+              7291,
+              7720
+            ]
+          },
+          {
+            "name": "SpecPacketChecksum",
+            "span": [
+              7722,
+              8155
+            ]
+          },
+          {
+            "name": "SpecPacketOutcome",
+            "span": [
+              8157,
+              8802
+            ]
+          },
+          {
+            "name": "SpecPacketValid",
+            "span": [
+              8804,
+              8987
+            ]
+          },
+          {
+            "name": "PacketOutcome",
+            "span": [
+              8989,
+              9248
+            ]
+          },
+          {
+            "name": "CopyPacketToDst",
+            "span": [
+              9250,
+              9764
+            ]
+          },
+          {
+            "name": "ComputePacketChecksum",
+            "span": [
+              9766,
+              10123
+            ]
+          },
+          {
+            "name": "PrepareAndValidatePacket",
+            "span": [
+              10125,
+              12705
+            ]
+          },
+          {
+            "name": "ValidateEmptyPacketOk",
+            "span": [
+              12707,
+              14299
+            ]
+          },
+          {
+            "name": "ValidateFullPacketOk",
+            "span": [
+              14301,
+              16020
+            ]
+          },
+          {
+            "name": "ValidatePartialPacketScrubsStaleAndTrailingBytes",
+            "span": [
+              16022,
+              17374
+            ]
+          },
+          {
+            "name": "RejectFramingShort",
+            "span": [
+              17376,
+              18056
+            ]
+          },
+          {
+            "name": "RejectBadMagic",
+            "span": [
+              18058,
+              18747
+            ]
+          },
+          {
+            "name": "RejectLengthOutOfBounds",
+            "span": [
+              18749,
+              19570
+            ]
+          },
+          {
+            "name": "RejectChecksumScrubsDestinationAndRestores",
+            "span": [
+              19572,
+              20786
+            ]
+          }
+        ],
+        "source_hex": "2f2f20535044582d4c6963656e73652d4964656e7469666965723a204170616368652d322e300a2f2f20426f756e64656420627974652d7061636b65742076616c696461746f722e2053656520746865205b7061636b65742077616c6b7468726f7567685d282e2e2f646f63732f746f6f6c696e672f7061636b65742d77616c6b7468726f7567682e6d64292e0a6d6f64756c6520486f6c64466173742e4669727374536c6963653b0a0a7075626c696320756e696f6e2056616c69646174696f6e4572726f720a7b0a202020204672616d696e6753686f72743b0a202020204261644d616769634f72466c6167733b0a202020204c656e6774684f75744f66426f756e64733b0a20202020436865636b73756d52656a65637465643b0a7d0a0a7075626c6963207265636f72642056616c6964617465645061636b65743c726567696f6e20276473743e280a202020207573697a6520436f7069656442797465732c0a20202020696e3c276473743e205370616e3c627974653e205061796c6f616456696577293b0a0a7075626c696320646566696e6974696f6e205370616e3c627974653e204d616b655061636b657438280a202020207573697a6520626173652c0a20202020627974652062302c0a20202020627974652062312c0a20202020627974652062322c0a20202020627974652062332c0a20202020627974652062342c0a20202020627974652062352c0a20202020627974652062362c0a2020202062797465206237290a202020203d3e0a202020206c6574207330203d205370616e2e416c6c6f635a65726f656428626173652c20382920696e0a202020206c6574207331203d2073302e577269746528302c2062302920696e0a202020206c6574207332203d2073312e577269746528312c2062312920696e0a202020206c6574207333203d2073322e577269746528322c2062322920696e0a202020206c6574207334203d2073332e577269746528332c2062332920696e0a202020206c6574207335203d2073342e577269746528342c2062342920696e0a202020206c6574207336203d2073352e577269746528352c2062352920696e0a202020206c6574207337203d2073362e577269746528362c2062362920696e0a2020202073372e577269746528372c206237293b0a0a7075626c696320556e69742057726974655061636b657438280a20202020726566205370616e3c627974653e20706b742c0a20202020627974652062302c0a20202020627974652062312c0a20202020627974652062322c0a20202020627974652062332c0a20202020627974652062342c0a20202020627974652062352c0a20202020627974652062362c0a2020202062797465206237290a202020207e3e2077726974657328706b74290a20202020726571756972657320706b742e43616e5265616420262620706b742e43616e577269746520262620706b742e4c656e677468203e3d20380a20202020656e737572657320706b745b305d203d3d20623020262620706b745b315d203d3d20623120262620706b745b325d203d3d20623220262620706b745b335d203d3d2062330a20202020656e737572657320706b745b345d203d3d20623420262620706b745b355d203d3d20623520262620706b745b365d203d3d20623620262620706b745b375d203d3d2062370a7b0a20202020706b745b305d203d2062303b0a20202020706b745b315d203d2062313b0a20202020706b745b325d203d2062323b0a20202020706b745b335d203d2062333b0a20202020706b745b345d203d2062343b0a20202020706b745b355d203d2062353b0a20202020706b745b365d203d2062363b0a20202020706b745b375d203d2062373b0a7d0a0a7075626c696320646566696e6974696f6e205370616e3c627974653e20496e68616269746564427974655370616e28290a202020203d3e0a202020205370616e2e416c6c6f635a65726f6564283078313030302c2038292e577269746528302c2030783536293b0a0a7075626c6963207468656f72656d204c6177496e68616269746564427974654361736528290a20202020656e73757265732065786973747320285370616e3c627974653e207329203d3e0a2020202020202020732e43616e5265616420262620732e43616e577269746520262620732e4c656e677468203d3d203820262620735b305d203d3d20307835360a2020202070726f6f660a202020207b0a20202020202020206173736572742065786973747320285370616e3c627974653e207329203d3e0a202020202020202020202020732e43616e5265616420262620732e43616e577269746520262620732e4c656e677468203d3d203820262620735b305d203d3d20307835360a202020202020202020202020627920496e68616269746564427974655370616e28293b0a202020207d0a0a7075626c6963207468656f72656d204c6177416c6c6f635a65726f656452656164287573697a6520626173652c207573697a6520696478290a20202020656e73757265732069662028696478203c203829205370616e2e416c6c6f635a65726f656428626173652c2038295b6964785d203d3d203078303020656c736520747275650a2020202070726f6f660a202020207b0a20202020202020206173736572742069662028696478203c203829205370616e2e416c6c6f635a65726f656428626173652c2038295b6964785d203d3d203078303020656c736520747275653b0a202020207d0a0a7075626c6963207468656f72656d204c6177526561644f766572577269746553616d6528726566205370616e3c627974653e20732c207573697a65206964782c20627974652076616c290a20202020726571756972657320732e43616e5265616420262620732e43616e577269746520262620696478203c20732e4c656e6774680a20202020656e737572657320735b6964785d203d3d2076616c20262620732e42617365203d3d206f6c6428732e426173652920262620732e4c656e677468203d3d206f6c6428732e4c656e6774682920262620732e43616e5265616420262620732e43616e57726974650a2020202070726f6f660a202020207b0a2020202020202020735b6964785d203d2076616c3b0a202020202020202061737365727420735b6964785d203d3d2076616c20262620732e42617365203d3d206f6c6428732e426173652920262620732e4c656e677468203d3d206f6c6428732e4c656e6774682920262620732e43616e5265616420262620732e43616e57726974653b0a202020207d0a0a7075626c6963207468656f72656d204c6177526561644f76657257726974654f7468657228726566205370616e3c627974653e20732c207573697a652077726974654964782c207573697a6520726561644964782c20627974652076616c290a20202020726571756972657320732e43616e5265616420262620732e43616e5772697465202626207772697465496478203c20732e4c656e6774682026262072656164496478203c20732e4c656e67746820262620777269746549647820213d20726561644964780a20202020656e737572657320735b77726974654964785d203d3d2076616c20262620735b726561644964785d203d3d206f6c6428735b726561644964785d290a2020202070726f6f660a202020207b0a2020202020202020735b77726974654964785d203d2076616c3b0a202020202020202061737365727420735b77726974654964785d203d3d2076616c20262620735b726561644964785d203d3d206f6c6428735b726561644964785d293b0a202020207d0a0a7075626c6963207468656f72656d204c61774c6f6f704672616d655072657365727665734469736a6f696e7453756666697828726566205370616e3c627974653e20732c207573697a6520626f756e642c207573697a65206672616d654964782c20627974652066696c6c42797465290a20202020726571756972657320732e43616e5265616420262620732e43616e57726974650a20202020726571756972657320626f756e64203c3d20732e4c656e6774680a20202020726571756972657320626f756e64203c3d206672616d65496478203c20732e4c656e6774680a20202020656e737572657320732e42617365203d3d206f6c6428732e426173652920262620732e4c656e677468203d3d206f6c6428732e4c656e6774682920262620732e43616e5265616420262620732e43616e577269746520262620735b6672616d654964785d203d3d206f6c6428735b6672616d654964785d290a2020202070726f6f660a202020207b0a2020202020202020666f726561636820286c6574206920696e20302e2e626f756e64290a202020202020202020202020696e76617269616e742069203c3d20626f756e640a202020202020202020202020696e76617269616e7420732e43616e5265616420262620732e43616e577269746520262620732e42617365203d3d206f6c6428732e426173652920262620732e4c656e677468203d3d206f6c6428732e4c656e677468290a202020202020202020202020696e76617269616e7420735b6672616d654964785d203d3d206f6c6428735b6672616d654964785d290a20202020202020202020202064656372656173657320626f756e64202d20690a20202020202020207b0a202020202020202020202020735b695d203d2066696c6c427974653b0a20202020202020207d0a202020202020202061737365727420732e42617365203d3d206f6c6428732e426173652920262620732e4c656e677468203d3d206f6c6428732e4c656e6774682920262620732e43616e5265616420262620732e43616e577269746520262620735b6672616d654964785d203d3d206f6c6428735b6672616d654964785d293b0a202020207d0a0a7075626c6963207468656f72656d204c617746696c6c416e644672616d6528726566205370616e3c627974653e20732c207573697a65206672616d654964782c20627974652066696c6c56616c290a20202020726571756972657320732e43616e5265616420262620732e43616e577269746520262620732e4c656e677468203e3d20380a2020202072657175697265732036203c3d206672616d65496478203c20732e4c656e6774680a20202020656e737572657320735b315d203d3d206f6c6428735b315d290a2020202020202020262620735b325d203d3d2066696c6c56616c0a2020202020202020262620735b355d203d3d2066696c6c56616c0a2020202020202020262620735b6672616d654964785d203d3d206f6c6428735b6672616d654964785d290a2020202070726f6f660a202020207b0a2020202020202020732e46696c6c28322c20342c2066696c6c56616c293b0a202020202020202061737365727420735b315d203d3d206f6c6428735b315d290a202020202020202020202020262620735b325d203d3d2066696c6c56616c0a202020202020202020202020262620735b355d203d3d2066696c6c56616c0a202020202020202020202020262620735b6672616d654964785d203d3d206f6c6428735b6672616d654964785d293b0a202020207d0a0a7075626c6963207468656f72656d204c617753796d626f6c696346696c6c4672616d6528726566205370616e3c627974653e20732c207573697a6520636f756e742c207573697a652069290a20202020726571756972657320732e43616e5265616420262620732e43616e57726974650a20202020726571756972657320636f756e74203c3d20315f3030305f3030305f3030302026262034202b20636f756e74203c3d20732e4c656e6774680a20202020726571756972657320315f3030305f3030305f303034203c3d2069203c20732e4c656e6774680a20202020656e737572657320735b695d203d3d206f6c642873295b695d0a2020202070726f6f660a202020207b0a2020202020202020732e46696c6c28342c20636f756e742c2030293b0a202020202020202061737365727420735b695d203d3d206f6c642873295b695d3b0a202020207d0a0a7075626c6963207468656f72656d204c6177536c6963654d65746164617461416e645265616428696e205370616e3c627974653e20732c207573697a6520696478290a20202020726571756972657320732e43616e5265616420262620732e42617365203c3d203078464646465f3030303020262620732e4c656e677468203e3d203820262620696478203c20330a20202020656e73757265730a20202020202020206c657420737562203d20732e536c69636528342c20332920696e0a20202020202020207375622e42617365203d3d20732e42617365202b20340a2020202020202020202020202626207375622e4c656e677468203d3d20330a2020202020202020202020202626207375622e43616e526561640a2020202020202020202020202626207375622e43616e5772697465203d3d20732e43616e57726974650a2020202020202020202020202626207375625b6964785d203d3d20735b34202b206964785d0a2020202070726f6f660a202020207b0a20202020202020206c657420737562203d20732e536c69636528342c2033293b0a2020202020202020617373657274207375622e42617365203d3d20732e42617365202b20340a2020202020202020202020202626207375622e4c656e677468203d3d20330a2020202020202020202020202626207375622e43616e526561640a2020202020202020202020202626207375622e43616e5772697465203d3d20732e43616e57726974650a2020202020202020202020202626207375625b6964785d203d3d20735b34202b206964785d3b0a202020207d0a0a7075626c6963207468656f72656d204c6177526561644f6e6c79416e64496e76616c696461746528696e205370616e3c627974653e2073290a20202020726571756972657320732e43616e5265616420262620732e43616e57726974650a20202020656e73757265730a20202020202020206c657420726f203d20732e526561644f6e6c79282920696e0a20202020202020206c657420696e76203d20732e496e76616c6964617465282920696e0a2020202020202020726f2e43616e526561642026262021726f2e43616e57726974652026262021696e762e43616e526561642026262021696e762e43616e57726974650a2020202070726f6f660a202020207b0a20202020202020206c657420726f203d20732e526561644f6e6c7928293b0a20202020202020206c657420696e76203d20732e496e76616c696461746528293b0a202020202020202061737365727420726f2e43616e526561642026262021726f2e43616e57726974652026262021696e762e43616e526561642026262021696e762e43616e57726974653b0a202020207d0a0a7075626c6963207468656f72656d204c61774469736a6f696e74436f7079416e644672616d6528726566205370616e3c627974653e206473742c20696e205370616e3c627974653e207372632c207573697a65206672616d65496478290a202020207265717569726573206473742e43616e52656164202626206473742e43616e5772697465202626207372632e43616e526561640a202020207265717569726573206473742e4c656e677468203e3d2038202626207372632e4c656e677468203e3d20360a202020207265717569726573206473742e4469736a6f696e7428737263290a2020202072657175697265732036203c3d206672616d65496478203c206473742e4c656e6774680a20202020656e7375726573206473742e42617365203d3d206f6c64286473742e42617365290a20202020202020202626206473742e4c656e677468203d3d206f6c64286473742e4c656e677468290a20202020202020202626206473745b335d203d3d206f6c64286473745b335d290a20202020202020202626206473745b345d203d3d207372635b345d0a20202020202020202626206473745b355d203d3d207372635b355d0a20202020202020202626206473745b6672616d654964785d203d3d206f6c64286473745b6672616d654964785d290a2020202070726f6f660a202020207b0a202020202020202076617220647374537562203d206473742e536c69636528342c2032293b0a20202020202020206c657420737263537562203d207372632e536c69636528342c2032293b0a20202020202020206473745375622e436f7079507265666978287372635375622c2032293b0a2020202020202020617373657274206473742e42617365203d3d206f6c64286473742e42617365290a2020202020202020202020202626206473742e4c656e677468203d3d206f6c64286473742e4c656e677468290a2020202020202020202020202626206473745b335d203d3d206f6c64286473745b335d290a2020202020202020202020202626206473745b345d203d3d207372635b345d0a2020202020202020202020202626206473745b355d203d3d207372635b355d0a2020202020202020202020202626206473745b6672616d654964785d203d3d206f6c64286473745b6672616d654964785d293b0a202020207d0a0a7075626c6963205370616e3c627974653e2050726570617265536c69636548656164657228726566205370616e3c627974653e20647374290a202020207e3e2077726974657328647374290a202020207265717569726573206473742e43616e526561640a202020207265717569726573206473742e43616e57726974650a202020207265717569726573206473742e4c656e677468203e3d20380a20202020656e7375726573206473742e4c656e677468203d3d206f6c64286473742e4c656e677468290a20202020656e737572657320726573756c742e4c656e677468203d3d20340a20202020656e73757265732021726573756c742e43616e57726974650a7b0a20202020666f726561636820286c6574206920696e20302e2e6473742e4c656e677468290a2020202020202020696e76617269616e742069203c3d206473742e4c656e6774680a2020202020202020696e76617269616e74206473742e43616e52656164202626206473742e43616e5772697465202626206473742e42617365203d3d206f6c64286473742e4261736529202626206473742e4c656e677468203d3d206f6c64286473742e4c656e677468290a2020202020202020646563726561736573206473742e4c656e677468202d20690a202020207b0a20202020202020206473745b695d203d20307830303b0a202020207d0a202020206473745b305d203d20307835363b0a202020206473745b335d203d20307830313b0a202020206c657420726f56696577203d206473742e536c69636528302c2034292e526561644f6e6c7928293b0a2020202072657475726e20726f566965773b0a7d0a0a7075626c6963207468656f72656d204c61774361706163697479496e76617269616e6365536d616c6c28726566205370616e3c627974653e2073290a20202020726571756972657320732e43616e5265616420262620732e43616e577269746520262620732e4c656e677468203d3d20380a20202020656e737572657320732e4c656e677468203d3d203820262620735b305d203d3d203078353620262620735b335d203d3d20307830310a2020202070726f6f660a202020207b0a20202020202020206c657420726f56696577203d2050726570617265536c696365486561646572287265662073293b0a202020202020202061737365727420732e4c656e677468203d3d20380a202020202020202020202020262620726f566965772e4c656e677468203d3d20340a20202020202020202020202026262021726f566965772e43616e57726974650a202020202020202020202020262620735b305d203d3d20307835360a202020202020202020202020262620735b335d203d3d20307830313b0a202020207d0a0a7075626c6963207468656f72656d204c61774361706163697479496e76617269616e63654c6172676528726566205370616e3c627974653e2073290a20202020726571756972657320732e43616e5265616420262620732e43616e577269746520262620732e4c656e677468203d3d20315f3030305f3030305f3030300a20202020656e737572657320732e4c656e677468203d3d20315f3030305f3030305f30303020262620735b305d203d3d203078353620262620735b335d203d3d20307830310a2020202070726f6f660a202020207b0a20202020202020206c657420726f56696577203d2050726570617265536c696365486561646572287265662073293b0a202020202020202061737365727420732e4c656e677468203d3d20315f3030305f3030305f3030300a202020202020202020202020262620726f566965772e4c656e677468203d3d20340a20202020202020202020202026262021726f566965772e43616e57726974650a202020202020202020202020262620735b305d203d3d20307835360a202020202020202020202020262620735b335d203d3d20307830313b0a202020207d0a0a7075626c696320646566696e6974696f6e20753820537065635061636b6574436865636b73756d28696e205370616e3c627974653e20706b742c207538207261774c656e2c207573697a65207061796c6f61644c656e290a20202020726571756972657320706b742e43616e526561640a202020207265717569726573207061796c6f61644c656e203c3d20340a2020202072657175697265732034202b207061796c6f61644c656e203c3d20706b742e4c656e6774680a202020203d3e0a202020206c6574206330203d2030783541205e207261774c656e20696e0a202020206c6574206331203d206966202830203c207061796c6f61644c656e29206330205e20706b745b345d20656c736520633020696e0a202020206c6574206332203d206966202831203c207061796c6f61644c656e29206331205e20706b745b355d20656c736520633120696e0a202020206c6574206333203d206966202832203c207061796c6f61644c656e29206332205e20706b745b365d20656c736520633220696e0a202020206966202833203c207061796c6f61644c656e29206333205e20706b745b375d20656c73652063333b0a0a7075626c696320646566696e6974696f6e20526573756c743c7573697a652c2056616c69646174696f6e4572726f723e20537065635061636b65744f7574636f6d6528696e205370616e3c627974653e206473742c20696e205370616e3c627974653e20706b74290a202020207265717569726573206473742e43616e52656164202626206473742e43616e577269746520262620706b742e43616e526561640a202020203d3e0a20202020696620286473742e4c656e677468203c2038207c7c20706b742e4c656e677468203c2034207c7c20216473742e4469736a6f696e7428706b7429290a2020202020202020457272284672616d696e6753686f7274290a20202020656c73652069662028706b745b305d20213d2030783536207c7c20706b745b335d20213d2030783031290a2020202020202020457272284261644d616769634f72466c616773290a20202020656c736520696620287573697a652e46726f6d28706b745b315d29203e20340a20202020202020207c7c2034202b207573697a652e46726f6d28706b745b315d29203e20706b742e4c656e6774680a20202020202020207c7c2034202b207573697a652e46726f6d28706b745b315d29203e206473742e4c656e677468290a2020202020202020457272284c656e6774684f75744f66426f756e6473290a20202020656c73652069662028537065635061636b6574436865636b73756d28696e20706b742c20706b745b315d2c207573697a652e46726f6d28706b745b315d292920213d20706b745b325d290a202020202020202045727228436865636b73756d52656a6563746564290a20202020656c73650a20202020202020204f6b287573697a652e46726f6d28706b745b315d29293b0a0a7075626c696320646566696e6974696f6e20626f6f6c20537065635061636b657456616c696428696e205370616e3c627974653e206473742c20696e205370616e3c627974653e20706b74290a202020207265717569726573206473742e43616e52656164202626206473742e43616e577269746520262620706b742e43616e526561640a202020203d3e20537065635061636b65744f7574636f6d6528696e206473742c20696e20706b7429206973204f6b285f293b0a0a7075626c696320646566696e6974696f6e20526573756c743c7573697a652c2056616c69646174696f6e4572726f723e205061636b65744f7574636f6d653c726567696f6e20276473743e280a20202020526573756c743c56616c6964617465645061636b65743c276473743e2c2056616c69646174696f6e4572726f723e2061637475616c290a202020203d3e206d61746368202861637475616c290a202020207b0a20202020202020204f6b2856616c6964617465645061636b657428636f706965642c205f2929203d3e204f6b28636f70696564292c0a202020202020202045727228726561736f6e29203d3e2045727228726561736f6e290a202020207d3b0a0a7072697661746520556e697420436f70795061636b6574546f44737428726566205370616e3c627974653e206473742c20696e205370616e3c627974653e20706b742c207573697a65207061796c6f61644c656e290a202020207265717569726573206473742e43616e526561640a202020207265717569726573206473742e43616e57726974650a20202020726571756972657320706b742e43616e526561640a202020207265717569726573206473742e4c656e677468203e3d20380a20202020726571756972657320706b742e4c656e677468203e3d20340a202020207265717569726573206473742e4469736a6f696e7428706b74290a202020207265717569726573207061796c6f61644c656e203c3d20340a2020202072657175697265732034202b207061796c6f61644c656e203c3d20706b742e4c656e6774680a2020202072657175697265732034202b207061796c6f61644c656e203c3d206473742e4c656e6774680a7b0a20202020766172207061796c6f616456696577203d206473742e536c69636528342c207061796c6f61644c656e293b0a202020206c657420706b745061796c6f6164203d20706b742e536c69636528342c207061796c6f61644c656e293b0a202020207061796c6f6164566965772e436f707950726566697828706b745061796c6f61642c207061796c6f61644c656e293b0a7d0a0a7072697661746520753820436f6d707574655061636b6574436865636b73756d28696e205370616e3c627974653e20706b742c207538207261774c656e2c207573697a65207061796c6f61644c656e290a20202020726571756972657320706b742e43616e526561640a202020207265717569726573207061796c6f61644c656e203c3d20340a2020202072657175697265732034202b207061796c6f61644c656e203c3d20706b742e4c656e6774680a7b0a2020202076617220753820616363203d2030783541205e207261774c656e3b0a20202020666f726561636820286c6574206920696e20302e2e347573697a65290a202020207b0a20202020202020206966202869203c207061796c6f61644c656e290a20202020202020207b0a202020202020202020202020616363203d20616363205e20706b745b34202b20695d3b0a20202020202020207d0a202020207d0a2020202072657475726e206163633b0a7d0a0a7075626c696320526573756c743c56616c6964617465645061636b65743c276473743e2c2056616c69646174696f6e4572726f723e2050726570617265416e6456616c69646174655061636b65743c726567696f6e20276473743e280a202020207265663c276473743e205370616e3c627974653e206473742c0a20202020696e205370616e3c627974653e20706b74290a202020207e3e2077726974657328647374292c20726561647328706b74290a202020207265717569726573206473742e43616e526561640a202020207265717569726573206473742e43616e57726974650a20202020726571756972657320706b742e43616e526561640a20202020656e7375726573202869662028726573756c74206973204f6b2856616c6964617465645061636b657428636f706965642c207061796c6f6164566965772929290a2020202020202020636f70696564203c3d2034202626207061796c6f6164566965772e4c656e677468203d3d20636f70696564202626207061796c6f6164566965772e43616e5265616420262620217061796c6f6164566965772e43616e57726974650a20202020656c7365206473742e4c656e677468203d3d206f6c64286473742e4c656e67746829202626206473742e43616e52656164202626206473742e43616e5772697465290a20202020656e737572657320537065635061636b657456616c696428696e206f6c6428647374292c20696e20706b7429203c3d3d3e2028726573756c74206973204f6b285f29290a20202020656e73757265732028726573756c7420697320457272284672616d696e6753686f72742929203d3d3e20647374203d3d206f6c6428647374290a20202020656e7375726573202828726573756c7420697320457272285f2929202626202128726573756c7420697320457272284672616d696e6753686f72742929202626206473742e4c656e677468203e3d203829203d3d3e0a20202020202020206473742e536c69636528302c2038292e4d6f64656c2e416c6c2862203d3e2062203d3d2030783030290a20202020656e73757265732028726573756c74206973204f6b285f2929203d3d3e206473742e536c69636528302c2034292e4d6f64656c203d3d20706b742e536c69636528302c2034292e4d6f64656c0a20202020656e7375726573202828726573756c74206973204f6b285f2929202626206473742e4c656e677468203e3d203820262620706b742e4c656e677468203e3d2034202626207573697a652e46726f6d28706b745b315d29203c3d20340a202020202020202026262034202b207573697a652e46726f6d28706b745b315d29203c3d206473742e4c656e67746829203d3d3e0a2020202020202020726573756c74203d3d204f6b2856616c6964617465645061636b6574287573697a652e46726f6d28706b745b315d292c20696e206473742e536c69636528342c207573697a652e46726f6d28706b745b315d29292e526561644f6e6c79282929290a20202020656e73757265732028666f72616c6c20287573697a65206929207768656e20726573756c74206973204f6b2856616c6964617465645061636b657428636f706965642c205f292920262620636f70696564203c3d20340a202020202020202026262069203e3d20342026262069203c2034202b20636f706965642026262069203c206473742e4c656e6774682026262069203c20706b742e4c656e6774680a20202020202020203d3e206473745b695d203d3d20706b745b695d290a20202020656e73757265732028666f72616c6c20287573697a65206929207768656e20726573756c74206973204f6b2856616c6964617465645061636b657428636f706965642c205f292920262620636f70696564203c3d20340a202020202020202026262069203e3d2034202b20636f706965642026262069203e3d20342026262069203c20382026262069203c206473742e4c656e6774680a20202020202020203d3e206473745b695d203d3d2030783030290a20202020656e73757265732028666f72616c6c20287573697a65206929207768656e2069203e3d20382026262069203c206473742e4c656e6774682026262069203c206f6c64286473742e4c656e677468290a20202020202020203d3e206473745b695d203d3d206f6c6428647374295b695d290a20202020656e7375726573205061636b65744f7574636f6d6528726573756c7429203d3d20537065635061636b65744f7574636f6d6528696e206f6c6428647374292c20696e20706b74290a7b0a20202020696620286473742e4c656e677468203c2038207c7c20706b742e4c656e677468203c2034207c7c20216473742e4469736a6f696e7428706b7429290a202020207b0a202020202020202072657475726e20457272284672616d696e6753686f7274293b0a202020207d0a202020206473742e46696c6c28302c20382c2030783030293b0a202020206c6574206d61676963203d20706b745b305d3b0a202020206c6574207261774c656e203d20706b745b315d3b0a202020206c6574206578706563746564436865636b73756d203d20706b745b325d3b0a202020206c657420666c616773203d20706b745b335d3b0a202020206c6574207061796c6f61644c656e203d207573697a652e46726f6d287261774c656e293b0a20202020696620286d6167696320213d2030783536207c7c20666c61677320213d2030783031290a202020207b0a202020202020202072657475726e20457272284261644d616769634f72466c616773293b0a202020207d0a20202020696620287061796c6f61644c656e203e2034207c7c2034202b207061796c6f61644c656e203e20706b742e4c656e677468207c7c2034202b207061796c6f61644c656e203e206473742e4c656e677468290a202020207b0a202020202020202072657475726e20457272284c656e6774684f75744f66426f756e6473293b0a202020207d0a202020206c65742061637475616c436865636b73756d203d20436f6d707574655061636b6574436865636b73756d28696e20706b742c207261774c656e2c207061796c6f61644c656e293b0a202020206966202861637475616c436865636b73756d20213d206578706563746564436865636b73756d290a202020207b0a202020202020202072657475726e2045727228436865636b73756d52656a6563746564293b0a202020207d0a202020206473745b305d203d206d616769633b0a202020206473745b315d203d207261774c656e3b0a202020206473745b325d203d206578706563746564436865636b73756d3b0a202020206473745b335d203d20666c6167733b0a20202020436f70795061636b6574546f44737428726566206473742c20696e20706b742c207061796c6f61644c656e293b0a2020202072657475726e204f6b2856616c6964617465645061636b6574287061796c6f61644c656e2c20696e206473742e536c69636528342c207061796c6f61644c656e292e526561644f6e6c79282929293b0a7d0a0a7075626c6963207468656f72656d2056616c6964617465456d7074795061636b65744f6b28726566205370616e3c627974653e206473742c20696e205370616e3c627974653e20706b742c207573697a65206672616d65496478290a202020207265717569726573206473742e43616e52656164202626206473742e43616e5772697465202626206473742e42617365203c3d203078464646465f30303030202626206473742e4c656e677468203e3d20380a20202020726571756972657320706b742e43616e5265616420262620706b742e4c656e677468203e3d20340a202020207265717569726573206473742e4469736a6f696e7428706b74290a20202020726571756972657320706b745b305d203d3d203078353620262620706b745b315d203d3d203078303020262620706b745b325d203d3d203078354120262620706b745b335d203d3d20307830310a2020202072657175697265732038203c3d206672616d65496478203c206473742e4c656e6774680a20202020656e7375726573206473742e42617365203d3d206f6c64286473742e42617365290a20202020202020202626206473742e4c656e677468203d3d206f6c64286473742e4c656e677468290a20202020202020202626206473742e43616e526561640a20202020202020202626206473742e43616e57726974650a20202020202020202626206473745b305d203d3d20307835360a20202020202020202626206473745b315d203d3d20307830300a20202020202020202626206473745b325d203d3d20307835410a20202020202020202626206473745b335d203d3d20307830310a20202020202020202626206473745b345d203d3d20307830300a20202020202020202626206473745b375d203d3d20307830300a20202020202020202626206473745b6672616d654964785d203d3d206f6c64286473745b6672616d654964785d290a2020202070726f6f660a202020207b0a20202020202020206c6574206f7574636f6d65203d2050726570617265416e6456616c69646174655061636b657428726566206473742c20696e20706b74293b0a202020202020202061737365727420537065635061636b657456616c696428696e206f6c6428647374292c20696e20706b74290a2020202020202020202020202626206d6174636820286f7574636f6d65290a2020202020202020202020207b0a202020202020202020202020202020204f6b2856616c6964617465645061636b657428636f706965642c207061796c6f6164566965772929203d3e0a2020202020202020202020202020202020202020636f70696564203d3d20300a20202020202020202020202020202020202020202626207061796c6f6164566965772e42617365203d3d206473742e42617365202b20340a20202020202020202020202020202020202020202626207061796c6f6164566965772e4c656e677468203d3d20300a20202020202020202020202020202020202020202626207061796c6f6164566965772e43616e526561640a2020202020202020202020202020202020202020262620217061796c6f6164566965772e43616e57726974652c0a20202020202020202020202020202020457272285f29203d3e2066616c73650a2020202020202020202020207d3b0a2020202020202020617373657274206473742e42617365203d3d206f6c64286473742e42617365290a2020202020202020202020202626206473742e4c656e677468203d3d206f6c64286473742e4c656e677468290a2020202020202020202020202626206473742e43616e526561640a2020202020202020202020202626206473742e43616e57726974650a2020202020202020202020202626206473745b305d203d3d20307835360a2020202020202020202020202626206473745b315d203d3d20307830300a2020202020202020202020202626206473745b325d203d3d20307835410a2020202020202020202020202626206473745b335d203d3d20307830310a2020202020202020202020202626206473745b345d203d3d20307830300a2020202020202020202020202626206473745b375d203d3d20307830300a2020202020202020202020202626206473745b6672616d654964785d203d3d206f6c64286473745b6672616d654964785d293b0a202020207d0a0a7075626c6963207468656f72656d2056616c696461746546756c6c5061636b65744f6b280a20202020726566205370616e3c627974653e206473742c0a20202020696e205370616e3c627974653e20706b742c0a20202020627974652062302c0a20202020627974652062312c0a20202020627974652062322c0a20202020627974652062332c0a202020207573697a65206672616d65496478290a202020207265717569726573206473742e43616e52656164202626206473742e43616e5772697465202626206473742e42617365203c3d203078464646465f30303030202626206473742e4c656e677468203e3d20380a20202020726571756972657320706b742e43616e5265616420262620706b742e4c656e677468203e3d20380a202020207265717569726573206473742e4469736a6f696e7428706b74290a20202020726571756972657320706b745b305d203d3d203078353620262620706b745b315d203d3d203078303420262620706b745b335d203d3d20307830310a20202020726571756972657320706b745b345d203d3d20623020262620706b745b355d203d3d20623120262620706b745b365d203d3d20623220262620706b745b375d203d3d2062330a20202020726571756972657320706b745b325d203d3d20282830783541205e203078303429205e20286230205e206231205e206232205e20623329290a2020202072657175697265732038203c3d206672616d65496478203c206473742e4c656e6774680a20202020656e7375726573206473742e42617365203d3d206f6c64286473742e42617365290a20202020202020202626206473742e4c656e677468203d3d206f6c64286473742e4c656e677468290a20202020202020202626206473745b345d203d3d2062300a20202020202020202626206473745b355d203d3d2062310a20202020202020202626206473745b365d203d3d2062320a20202020202020202626206473745b375d203d3d2062330a20202020202020202626206473745b6672616d654964785d203d3d206f6c64286473745b6672616d654964785d290a2020202070726f6f660a202020207b0a20202020202020206c6574206f7574636f6d65203d2050726570617265416e6456616c69646174655061636b657428726566206473742c20696e20706b74293b0a202020202020202061737365727420537065635061636b657456616c696428696e206f6c6428647374292c20696e20706b74290a2020202020202020202020202626206d6174636820286f7574636f6d65290a2020202020202020202020207b0a202020202020202020202020202020204f6b2856616c6964617465645061636b657428636f706965642c207061796c6f6164566965772929203d3e0a2020202020202020202020202020202020202020636f70696564203d3d20340a20202020202020202020202020202020202020202626207061796c6f6164566965772e42617365203d3d206473742e42617365202b20340a20202020202020202020202020202020202020202626207061796c6f6164566965772e4c656e677468203d3d20340a20202020202020202020202020202020202020202626207061796c6f6164566965772e43616e526561640a2020202020202020202020202020202020202020262620217061796c6f6164566965772e43616e57726974650a20202020202020202020202020202020202020202626207061796c6f6164566965775b305d203d3d2062300a20202020202020202020202020202020202020202626207061796c6f6164566965775b315d203d3d2062310a20202020202020202020202020202020202020202626207061796c6f6164566965775b325d203d3d2062320a20202020202020202020202020202020202020202626207061796c6f6164566965775b335d203d3d2062332c0a20202020202020202020202020202020457272285f29203d3e2066616c73650a2020202020202020202020207d3b0a2020202020202020617373657274206473742e42617365203d3d206f6c64286473742e42617365290a2020202020202020202020202626206473742e4c656e677468203d3d206f6c64286473742e4c656e677468290a2020202020202020202020202626206473745b345d203d3d2062300a2020202020202020202020202626206473745b355d203d3d2062310a2020202020202020202020202626206473745b365d203d3d2062320a2020202020202020202020202626206473745b375d203d3d2062330a2020202020202020202020202626206473745b6672616d654964785d203d3d206f6c64286473745b6672616d654964785d293b0a202020207d0a0a7075626c6963207468656f72656d2056616c69646174655061727469616c5061636b65745363727562735374616c65416e64547261696c696e674279746573280a20202020726566205370616e3c627974653e206473742c0a20202020696e205370616e3c627974653e20706b742c0a20202020627974652062302c0a20202020627974652062312c0a202020207573697a65206672616d65496478290a202020207265717569726573206473742e43616e52656164202626206473742e43616e5772697465202626206473742e4c656e677468203e3d20380a20202020726571756972657320706b742e43616e5265616420262620706b742e4c656e677468203e3d20360a202020207265717569726573206473742e4469736a6f696e7428706b74290a20202020726571756972657320706b745b305d203d3d203078353620262620706b745b315d203d3d203078303220262620706b745b335d203d3d20307830310a20202020726571756972657320706b745b345d203d3d20623020262620706b745b355d203d3d2062310a20202020726571756972657320706b745b325d203d3d20282830783541205e203078303229205e20286230205e20623129290a2020202072657175697265732038203c3d206672616d65496478203c206473742e4c656e6774680a20202020656e7375726573206473745b345d203d3d2062300a20202020202020202626206473745b355d203d3d2062310a20202020202020202626206473745b365d203d3d20307830300a20202020202020202626206473745b375d203d3d20307830300a20202020202020202626206473745b6672616d654964785d203d3d206f6c64286473745b6672616d654964785d290a2020202070726f6f660a202020207b0a20202020202020206c6574206f7574636f6d65203d2050726570617265416e6456616c69646174655061636b657428726566206473742c20696e20706b74293b0a202020202020202061737365727420537065635061636b657456616c696428696e206f6c6428647374292c20696e20706b74290a2020202020202020202020202626206d6174636820286f7574636f6d65290a2020202020202020202020207b0a202020202020202020202020202020204f6b2856616c6964617465645061636b657428636f706965642c207061796c6f6164566965772929203d3e0a2020202020202020202020202020202020202020636f70696564203d3d20320a20202020202020202020202020202020202020202626207061796c6f6164566965772e4c656e677468203d3d20320a20202020202020202020202020202020202020202626207061796c6f6164566965772e43616e526561640a2020202020202020202020202020202020202020262620217061796c6f6164566965772e43616e57726974650a20202020202020202020202020202020202020202626207061796c6f6164566965775b305d203d3d2062300a20202020202020202020202020202020202020202626207061796c6f6164566965775b315d203d3d2062312c0a20202020202020202020202020202020457272285f29203d3e2066616c73650a2020202020202020202020207d3b0a2020202020202020617373657274206473745b345d203d3d2062300a2020202020202020202020202626206473745b355d203d3d2062310a2020202020202020202020202626206473745b365d203d3d20307830300a2020202020202020202020202626206473745b375d203d3d20307830300a2020202020202020202020202626206473745b6672616d654964785d203d3d206f6c64286473745b6672616d654964785d293b0a202020207d0a0a7075626c6963207468656f72656d2052656a6563744672616d696e6753686f727428726566205370616e3c627974653e206473742c20696e205370616e3c627974653e20706b742c207573697a6520696478290a202020207265717569726573206473742e43616e52656164202626206473742e43616e57726974650a20202020726571756972657320706b742e43616e5265616420262620706b742e4c656e677468203c20340a20202020726571756972657320696478203c206473742e4c656e6774680a20202020656e7375726573206473742e42617365203d3d206f6c64286473742e42617365290a20202020202020202626206473742e4c656e677468203d3d206f6c64286473742e4c656e677468290a20202020202020202626206473742e43616e57726974650a20202020202020202626206473745b6964785d203d3d206f6c64286473745b6964785d290a2020202070726f6f660a202020207b0a20202020202020206c6574206f7574636f6d65203d2050726570617265416e6456616c69646174655061636b657428726566206473742c20696e20706b74293b0a20202020202020206173736572742021537065635061636b657456616c696428696e206f6c6428647374292c20696e20706b74290a202020202020202020202020262620286f7574636f6d6520697320457272284672616d696e6753686f727429293b0a2020202020202020617373657274206473742e42617365203d3d206f6c64286473742e42617365290a2020202020202020202020202626206473742e4c656e677468203d3d206f6c64286473742e4c656e677468290a2020202020202020202020202626206473742e43616e57726974650a2020202020202020202020202626206473745b6964785d203d3d206f6c64286473745b6964785d293b0a202020207d0a0a7075626c6963207468656f72656d2052656a6563744261644d6167696328726566205370616e3c627974653e206473742c20696e205370616e3c627974653e20706b742c207573697a65206672616d65496478290a202020207265717569726573206473742e43616e52656164202626206473742e43616e5772697465202626206473742e4c656e677468203e3d20380a20202020726571756972657320706b742e43616e5265616420262620706b742e4c656e677468203e3d20340a202020207265717569726573206473742e4469736a6f696e7428706b74290a20202020726571756972657320706b745b305d20213d20307835360a2020202072657175697265732038203c3d206672616d65496478203c206473742e4c656e6774680a20202020656e7375726573206473745b305d203d3d20307830300a20202020202020202626206473745b375d203d3d20307830300a20202020202020202626206473745b6672616d654964785d203d3d206f6c64286473745b6672616d654964785d290a2020202070726f6f660a202020207b0a20202020202020206c6574206f7574636f6d65203d2050726570617265416e6456616c69646174655061636b657428726566206473742c20696e20706b74293b0a20202020202020206173736572742021537065635061636b657456616c696428696e206f6c6428647374292c20696e20706b74290a202020202020202020202020262620286f7574636f6d6520697320457272284261644d616769634f72466c61677329293b0a2020202020202020617373657274206473745b305d203d3d20307830300a2020202020202020202020202626206473745b375d203d3d20307830300a2020202020202020202020202626206473745b6672616d654964785d203d3d206f6c64286473745b6672616d654964785d293b0a202020207d0a0a7075626c6963207468656f72656d2052656a6563744c656e6774684f75744f66426f756e647328726566205370616e3c627974653e206473742c20696e205370616e3c627974653e20706b742c207573697a65206672616d65496478290a202020207265717569726573206473742e43616e52656164202626206473742e43616e5772697465202626206473742e4c656e677468203e3d20380a20202020726571756972657320706b742e43616e5265616420262620706b742e4c656e677468203e3d20340a202020207265717569726573206473742e4469736a6f696e7428706b74290a20202020726571756972657320706b745b305d203d3d203078353620262620706b745b335d203d3d203078303120262620706b745b315d203e20307830340a2020202072657175697265732038203c3d206672616d65496478203c206473742e4c656e6774680a20202020656e7375726573206473742e4c656e677468203d3d206f6c64286473742e4c656e677468290a20202020202020202626206473745b305d203d3d20307830300a20202020202020202626206473745b375d203d3d20307830300a20202020202020202626206473745b6672616d654964785d203d3d206f6c64286473745b6672616d654964785d290a2020202070726f6f660a202020207b0a20202020202020206c6574206f7574636f6d65203d2050726570617265416e6456616c69646174655061636b657428726566206473742c20696e20706b74293b0a20202020202020206173736572742021537065635061636b657456616c696428696e206f6c6428647374292c20696e20706b74290a202020202020202020202020262620286f7574636f6d6520697320457272284c656e6774684f75744f66426f756e647329293b0a2020202020202020617373657274206473742e4c656e677468203d3d206f6c64286473742e4c656e677468290a2020202020202020202020202626206473745b305d203d3d20307830300a2020202020202020202020202626206473745b375d203d3d20307830300a2020202020202020202020202626206473745b6672616d654964785d203d3d206f6c64286473745b6672616d654964785d293b0a202020207d0a0a7075626c6963207468656f72656d2052656a656374436865636b73756d53637275627344657374696e6174696f6e416e64526573746f726573280a20202020726566205370616e3c627974653e206473742c0a20202020696e205370616e3c627974653e20706b742c0a20202020627974652062302c0a20202020627974652062312c0a202020207573697a65206672616d65496478290a202020207265717569726573206473742e43616e52656164202626206473742e43616e5772697465202626206473742e4c656e677468203e3d20380a20202020726571756972657320706b742e43616e5265616420262620706b742e4c656e677468203e3d20360a202020207265717569726573206473742e4469736a6f696e7428706b74290a20202020726571756972657320706b745b305d203d3d203078353620262620706b745b315d203d3d203078303220262620706b745b335d203d3d20307830310a20202020726571756972657320706b745b345d203d3d20623020262620706b745b355d203d3d2062310a20202020726571756972657320706b745b325d20213d20282830783541205e203078303229205e20286230205e20623129290a2020202072657175697265732038203c3d206672616d65496478203c206473742e4c656e6774680a20202020656e7375726573206473742e42617365203d3d206f6c64286473742e42617365290a20202020202020202626206473742e4c656e677468203d3d206f6c64286473742e4c656e677468290a20202020202020202626206473742e43616e57726974650a20202020202020202626206473745b305d203d3d20307830300a20202020202020202626206473745b345d203d3d20307830300a20202020202020202626206473745b355d203d3d20307830300a20202020202020202626206473745b375d203d3d20307830300a20202020202020202626206473745b6672616d654964785d203d3d206f6c64286473745b6672616d654964785d290a2020202070726f6f660a202020207b0a20202020202020206c6574206f7574636f6d65203d2050726570617265416e6456616c69646174655061636b657428726566206473742c20696e20706b74293b0a20202020202020206173736572742021537065635061636b657456616c696428696e206f6c6428647374292c20696e20706b74290a202020202020202020202020262620286f7574636f6d652069732045727228436865636b73756d52656a656374656429293b0a2020202020202020617373657274206473742e42617365203d3d206f6c64286473742e42617365290a2020202020202020202020202626206473742e4c656e677468203d3d206f6c64286473742e4c656e677468290a2020202020202020202020202626206473742e43616e57726974650a2020202020202020202020202626206473745b305d203d3d20307830300a2020202020202020202020202626206473745b345d203d3d20307830300a2020202020202020202020202626206473745b355d203d3d20307830300a2020202020202020202020202626206473745b375d203d3d20307830300a2020202020202020202020202626206473745b6672616d654964785d203d3d206f6c64286473745b6672616d654964785d293b0a202020207d0a"
+      },
+      "proof_erasure_runtime_projection_identical": true,
+      "return_paths": [
+        {
+          "exit": "FramingShort",
+          "outcome": "Err",
+          "predicate_span": [
+            11805,
+            11859
+          ],
+          "readonly_view": false,
+          "span": [
+            11875,
+            11900
+          ]
+        },
+        {
+          "exit": "BadMagicOrFlags",
+          "outcome": "Err",
+          "predicate_span": [
+            12090,
+            12120
+          ],
+          "readonly_view": false,
+          "span": [
+            12136,
+            12164
+          ]
+        },
+        {
+          "exit": "LengthOutOfBounds",
+          "outcome": "Err",
+          "predicate_span": [
+            12179,
+            12255
+          ],
+          "readonly_view": false,
+          "span": [
+            12271,
+            12301
+          ]
+        },
+        {
+          "exit": "ChecksumRejected",
+          "outcome": "Err",
+          "predicate_span": [
+            12392,
+            12426
+          ],
+          "readonly_view": false,
+          "span": [
+            12442,
+            12471
+          ]
+        },
+        {
+          "exit": "ValidatedPacket",
+          "outcome": "Ok",
+          "readonly_view": true,
+          "span": [
+            12624,
+            12703
+          ]
+        }
+      ],
+      "return_statements": [
+        {
+          "span": [
+            11875,
+            11900
+          ],
+          "statement_hex": "72657475726e20457272284672616d696e6753686f7274293b"
+        },
+        {
+          "span": [
+            12136,
+            12164
+          ],
+          "statement_hex": "72657475726e20457272284261644d616769634f72466c616773293b"
+        },
+        {
+          "span": [
+            12271,
+            12301
+          ],
+          "statement_hex": "72657475726e20457272284c656e6774684f75744f66426f756e6473293b"
+        },
+        {
+          "span": [
+            12442,
+            12471
+          ],
+          "statement_hex": "72657475726e2045727228436865636b73756d52656a6563746564293b"
+        },
+        {
+          "span": [
+            12624,
+            12703
+          ],
+          "statement_hex": "72657475726e204f6b2856616c6964617465645061636b6574287061796c6f61644c656e2c20696e206473742e536c69636528342c207061796c6f61644c656e292e526561644f6e6c79282929293b"
+        }
+      ],
+      "returned_view": {
+        "length_binding": "payloadLen",
+        "offset": 4,
+        "origin": "dst",
+        "read_only": true,
+        "read_only_span": [
+          12665,
+          12700
+        ],
+        "slice_span": [
+          12665,
+          12689
+        ]
+      },
+      "runtime_projection_sha256": {
+        "ComputePacketChecksum": "c9cedb4e326e615b2115f16702d6e2203f16f683b64b3307e9632cb3faa66830",
+        "CopyPacketToDst": "a81ff7a27df902f1b2a5b3f7065ff1580333465dbd2641cf089e26e0a7355192",
+        "PrepareAndValidatePacket": "40dda78f51cdbe616eb3daffdda5277a432d29375e477cd8a4dd4fc82516ebe8",
+        "WritePacket8": "d2244b868e6422b6a2cec6db3f54abdb69e42ff19572efa2ea78bd496fa4bc7b"
+      },
+      "runtime_statement_count": 17,
+      "schema": 1,
+      "scrub_calls": [
+        {
+          "fill": 0,
+          "length": 8,
+          "offset": 0,
+          "span": [
+            11911,
+            11932
+          ],
+          "target": "dst"
+        }
+      ],
+      "source_package": {
+        "elaboration_sha256": "77b98b16ba873b0c6f2388d9c69798d2fa0ab7c416e7d7db4ada5dba177e48c9",
+        "lowered_c_sha256": "89fc0429af354b072952b0601617e7f4c5d840ec483bdcbf5e84a821bf72465c",
+        "module": "HoldFast.FirstSlice",
+        "source_sha256": "60a0238a1f6cc6436d72e5533671166b317a226676751e599f554e16bd125fd3",
+        "syntax_sha256": "c7e621cc003e1ea0ad77a37d0bf17242d9206f57a73af3c57f3600d24860143a"
+      },
+      "steps": [
+        {
+          "span": [
+            11801,
+            11906
+          ],
+          "step": "StepCheckFraming"
+        },
+        {
+          "span": [
+            11911,
+            11932
+          ],
+          "step": "StepScrubWorkArea"
+        },
+        {
+          "span": [
+            12086,
+            12170
+          ],
+          "step": "StepCheckHeader"
+        },
+        {
+          "span": [
+            12175,
+            12307
+          ],
+          "step": "StepCheckLength"
+        },
+        {
+          "span": [
+            12388,
+            12477
+          ],
+          "step": "StepCheckChecksum"
+        },
+        {
+          "span": [
+            12574,
+            12619
+          ],
+          "step": "StepCopyPayload"
+        },
+        {
+          "span": [
+            12624,
+            12703
+          ],
+          "step": "StepReturnReadOnlyView"
+        }
+      ],
+      "validator_body": {
+        "body_hex": "7b0a20202020696620286473742e4c656e677468203c2038207c7c20706b742e4c656e677468203c2034207c7c20216473742e4469736a6f696e7428706b7429290a202020207b0a202020202020202072657475726e20457272284672616d696e6753686f7274293b0a202020207d0a202020206473742e46696c6c28302c20382c2030783030293b0a202020206c6574206d61676963203d20706b745b305d3b0a202020206c6574207261774c656e203d20706b745b315d3b0a202020206c6574206578706563746564436865636b73756d203d20706b745b325d3b0a202020206c657420666c616773203d20706b745b335d3b0a202020206c6574207061796c6f61644c656e203d207573697a652e46726f6d287261774c656e293b0a20202020696620286d6167696320213d2030783536207c7c20666c61677320213d2030783031290a202020207b0a202020202020202072657475726e20457272284261644d616769634f72466c616773293b0a202020207d0a20202020696620287061796c6f61644c656e203e2034207c7c2034202b207061796c6f61644c656e203e20706b742e4c656e677468207c7c2034202b207061796c6f61644c656e203e206473742e4c656e677468290a202020207b0a202020202020202072657475726e20457272284c656e6774684f75744f66426f756e6473293b0a202020207d0a202020206c65742061637475616c436865636b73756d203d20436f6d707574655061636b6574436865636b73756d28696e20706b742c207261774c656e2c207061796c6f61644c656e293b0a202020206966202861637475616c436865636b73756d20213d206578706563746564436865636b73756d290a202020207b0a202020202020202072657475726e2045727228436865636b73756d52656a6563746564293b0a202020207d0a202020206473745b305d203d206d616769633b0a202020206473745b315d203d207261774c656e3b0a202020206473745b325d203d206578706563746564436865636b73756d3b0a202020206473745b335d203d20666c6167733b0a20202020436f70795061636b6574546f44737428726566206473742c20696e20706b742c207061796c6f61644c656e293b0a2020202072657475726e204f6b2856616c6964617465645061636b6574287061796c6f61644c656e2c20696e206473742e536c69636528342c207061796c6f61644c656e292e526561644f6e6c79282929293b0a7d",
+        "span": [
+          11795,
+          12705
+        ]
+      }
+    },
+    "deployed_claims_closed": false,
+    "item": "Q25at",
+    "module_erasure": {
+      "contract_equalities": [
+        "contract_WritePacket8_restores_0_Base",
+        "contract_WritePacket8_restores_0_Length",
+        "contract_WritePacket8_restores_0_Tag",
+        "contract_WritePacket8_restores_0_PermRead",
+        "contract_WritePacket8_restores_0_PermWrite",
+        "contract_WritePacket8_ensures_0",
+        "contract_WritePacket8_ensures_1",
+        "contract_PrepareSliceHeader_restores_0_Base",
+        "contract_PrepareSliceHeader_restores_0_Length",
+        "contract_PrepareSliceHeader_restores_0_Tag",
+        "contract_PrepareSliceHeader_restores_0_PermRead",
+        "contract_PrepareSliceHeader_restores_0_PermWrite",
+        "contract_PrepareSliceHeader_ensures_0",
+        "contract_PrepareSliceHeader_ensures_1",
+        "contract_PrepareSliceHeader_ensures_2",
+        "contract_CopyPacketToDst_restores_0_Base",
+        "contract_CopyPacketToDst_restores_0_Length",
+        "contract_CopyPacketToDst_restores_0_Tag",
+        "contract_CopyPacketToDst_restores_0_PermRead",
+        "contract_CopyPacketToDst_restores_0_PermWrite",
+        "contract_PrepareAndValidatePacket_restores_0_Base",
+        "contract_PrepareAndValidatePacket_restores_0_Length",
+        "contract_PrepareAndValidatePacket_restores_0_Tag",
+        "contract_PrepareAndValidatePacket_restores_0_PermRead",
+        "contract_PrepareAndValidatePacket_restores_0_PermWrite",
+        "contract_PrepareAndValidatePacket_ensures_0",
+        "contract_PrepareAndValidatePacket_ensures_1",
+        "contract_PrepareAndValidatePacket_ensures_2",
+        "contract_PrepareAndValidatePacket_ensures_3",
+        "contract_PrepareAndValidatePacket_ensures_4",
+        "contract_PrepareAndValidatePacket_ensures_5",
+        "contract_PrepareAndValidatePacket_ensures_6",
+        "contract_PrepareAndValidatePacket_ensures_7",
+        "contract_PrepareAndValidatePacket_ensures_8",
+        "contract_PrepareAndValidatePacket_ensures_9"
+      ],
+      "contract_statements_sha256": "65a8fc49311f71d77de26e966292920d679320d3fa4aff4c41f918fdcc00434b",
+      "contract_witnesses": [
+        "Original.holdfast_d10_WritePacket8_restores_0_Base",
+        "Original.holdfast_d10_WritePacket8_restores_0_Length",
+        "Original.holdfast_d10_WritePacket8_restores_0_Tag",
+        "Original.holdfast_d10_WritePacket8_restores_0_PermRead",
+        "Original.holdfast_d10_WritePacket8_restores_0_PermWrite",
+        "Original.holdfast_d10_WritePacket8_ensures_0",
+        "Original.holdfast_d10_WritePacket8_ensures_1",
+        "Original.holdfast_d30_PrepareSliceHeader_restores_0_Base",
+        "Original.holdfast_d30_PrepareSliceHeader_restores_0_Length",
+        "Original.holdfast_d30_PrepareSliceHeader_restores_0_Tag",
+        "Original.holdfast_d30_PrepareSliceHeader_restores_0_PermRead",
+        "Original.holdfast_d30_PrepareSliceHeader_restores_0_PermWrite",
+        "Original.holdfast_d30_PrepareSliceHeader_ensures_0",
+        "Original.holdfast_d30_PrepareSliceHeader_ensures_1",
+        "Original.holdfast_d30_PrepareSliceHeader_ensures_2",
+        "Original.holdfast_d46_CopyPacketToDst_restores_0_Base",
+        "Original.holdfast_d46_CopyPacketToDst_restores_0_Length",
+        "Original.holdfast_d46_CopyPacketToDst_restores_0_Tag",
+        "Original.holdfast_d46_CopyPacketToDst_restores_0_PermRead",
+        "Original.holdfast_d46_CopyPacketToDst_restores_0_PermWrite",
+        "Original.holdfast_d54_PrepareAndValidatePacket_restores_0_Base",
+        "Original.holdfast_d54_PrepareAndValidatePacket_restores_0_Length",
+        "Original.holdfast_d54_PrepareAndValidatePacket_restores_0_Tag",
+        "Original.holdfast_d54_PrepareAndValidatePacket_restores_0_PermRead",
+        "Original.holdfast_d54_PrepareAndValidatePacket_restores_0_PermWrite",
+        "Original.holdfast_d54_PrepareAndValidatePacket_ensures_0",
+        "Original.holdfast_d54_PrepareAndValidatePacket_ensures_1",
+        "Original.holdfast_d54_PrepareAndValidatePacket_ensures_2",
+        "Original.holdfast_d54_PrepareAndValidatePacket_ensures_3",
+        "Original.holdfast_d54_PrepareAndValidatePacket_ensures_4",
+        "Original.holdfast_d54_PrepareAndValidatePacket_ensures_5",
+        "Original.holdfast_d54_PrepareAndValidatePacket_ensures_6",
+        "Original.holdfast_d54_PrepareAndValidatePacket_ensures_7",
+        "Original.holdfast_d54_PrepareAndValidatePacket_ensures_8",
+        "Original.holdfast_d54_PrepareAndValidatePacket_ensures_9",
+        "Erased.holdfast_d10_WritePacket8_restores_0_Base",
+        "Erased.holdfast_d10_WritePacket8_restores_0_Length",
+        "Erased.holdfast_d10_WritePacket8_restores_0_Tag",
+        "Erased.holdfast_d10_WritePacket8_restores_0_PermRead",
+        "Erased.holdfast_d10_WritePacket8_restores_0_PermWrite",
+        "Erased.holdfast_d10_WritePacket8_ensures_0",
+        "Erased.holdfast_d10_WritePacket8_ensures_1",
+        "Erased.holdfast_d20_PrepareSliceHeader_restores_0_Base",
+        "Erased.holdfast_d20_PrepareSliceHeader_restores_0_Length",
+        "Erased.holdfast_d20_PrepareSliceHeader_restores_0_Tag",
+        "Erased.holdfast_d20_PrepareSliceHeader_restores_0_PermRead",
+        "Erased.holdfast_d20_PrepareSliceHeader_restores_0_PermWrite",
+        "Erased.holdfast_d20_PrepareSliceHeader_ensures_0",
+        "Erased.holdfast_d20_PrepareSliceHeader_ensures_1",
+        "Erased.holdfast_d20_PrepareSliceHeader_ensures_2",
+        "Erased.holdfast_d34_CopyPacketToDst_restores_0_Base",
+        "Erased.holdfast_d34_CopyPacketToDst_restores_0_Length",
+        "Erased.holdfast_d34_CopyPacketToDst_restores_0_Tag",
+        "Erased.holdfast_d34_CopyPacketToDst_restores_0_PermRead",
+        "Erased.holdfast_d34_CopyPacketToDst_restores_0_PermWrite",
+        "Erased.holdfast_d42_PrepareAndValidatePacket_restores_0_Base",
+        "Erased.holdfast_d42_PrepareAndValidatePacket_restores_0_Length",
+        "Erased.holdfast_d42_PrepareAndValidatePacket_restores_0_Tag",
+        "Erased.holdfast_d42_PrepareAndValidatePacket_restores_0_PermRead",
+        "Erased.holdfast_d42_PrepareAndValidatePacket_restores_0_PermWrite",
+        "Erased.holdfast_d42_PrepareAndValidatePacket_ensures_0",
+        "Erased.holdfast_d42_PrepareAndValidatePacket_ensures_1",
+        "Erased.holdfast_d42_PrepareAndValidatePacket_ensures_2",
+        "Erased.holdfast_d42_PrepareAndValidatePacket_ensures_3",
+        "Erased.holdfast_d42_PrepareAndValidatePacket_ensures_4",
+        "Erased.holdfast_d42_PrepareAndValidatePacket_ensures_5",
+        "Erased.holdfast_d42_PrepareAndValidatePacket_ensures_6",
+        "Erased.holdfast_d42_PrepareAndValidatePacket_ensures_7",
+        "Erased.holdfast_d42_PrepareAndValidatePacket_ensures_8",
+        "Erased.holdfast_d42_PrepareAndValidatePacket_ensures_9"
+      ],
+      "elaboration_sha256": "86a8486fdade8106e05e90dc9e7d45a9651905718cd5f58a7b2d12c1ed542365",
+      "erased_theorems": [
+        "LawInhabitedByteCase",
+        "LawAllocZeroedRead",
+        "LawReadOverWriteSame",
+        "LawReadOverWriteOther",
+        "LawLoopFramePreservesDisjointSuffix",
+        "LawFillAndFrame",
+        "LawSymbolicFillFrame",
+        "LawSliceMetadataAndRead",
+        "LawReadOnlyAndInvalidate",
+        "LawDisjointCopyAndFrame",
+        "LawCapacityInvarianceSmall",
+        "LawCapacityInvarianceLarge",
+        "ValidateEmptyPacketOk",
+        "ValidateFullPacketOk",
+        "ValidatePartialPacketScrubsStaleAndTrailingBytes",
+        "RejectFramingShort",
+        "RejectBadMagic",
+        "RejectLengthOutOfBounds",
+        "RejectChecksumScrubsDestinationAndRestores"
+      ],
+      "original_elaboration_sha256": "77b98b16ba873b0c6f2388d9c69798d2fa0ab7c416e7d7db4ada5dba177e48c9",
+      "rocq_verified": true,
+      "source_sha256": "24cf2848c99c7cc550316d658ce5a13f7da7adea8d2ac90e21b3d7d62ec3f12b",
+      "syntax_sha256": "75f721c0d0a2b2edb8c18f82296c12d18d766e8fe513b2c0fdc0295291c74244",
+      "theorems": [
+        "retained_ValidationError",
+        "retained_ValidationError_FramingShort",
+        "retained_ValidationError_BadMagicOrFlags",
+        "retained_ValidationError_LengthOutOfBounds",
+        "retained_ValidationError_ChecksumRejected",
+        "retained_ValidatedPacket",
+        "retained_ValidatedPacket_ctor",
+        "retained_ValidatedPacket_CopiedBytes",
+        "retained_ValidatedPacket_PayloadView",
+        "retained_MakePacket8",
+        "retained_WritePacket8",
+        "retained_WritePacket8_post_pkt",
+        "retained_InhabitedByteSpan",
+        "retained_PrepareSliceHeader",
+        "retained_PrepareSliceHeader_post_dst",
+        "retained_SpecPacketChecksum",
+        "retained_SpecPacketOutcome",
+        "retained_SpecPacketValid",
+        "retained_PacketOutcome",
+        "retained_CopyPacketToDst",
+        "retained_CopyPacketToDst_post_dst",
+        "retained_ComputePacketChecksum",
+        "retained_PrepareAndValidatePacket",
+        "retained_PrepareAndValidatePacket_post_dst"
+      ],
+      "unit_sha256": {
+        "FirstSlice.v": "910a10d0000cf091728d57cfabffa08e899795a7bca374860a71e5d4cfb2cefd",
+        "HoldFastPrelude.v": "05b27a6c7c40568053cb019d5eb583c7df997503f6d325680d5a19272103cbf3",
+        "PacketModuleErasure.v": "e7349373d3720bd36dddc67402b2bc229d7d0e88efd859560ee4ab86bb7de0bb",
+        "PacketWithoutTheorems.v": "75615c5c3b958f66ba3130308b0d6851f2da32657e5d36e23614d96def848b40"
+      }
+    },
+    "negative_controls": [
+      {
+        "exception_type": "ValueError",
+        "message": "swapped error exit precedence or malformed pipeline: expected ('StepCheckFraming', 'StepScrubWorkArea', 'StepCheckHeader', 'StepCheckLength', 'StepCheckChecksum', 'StepCopyPayload', 'StepReturnReadOnlyView'), got ('StepCheckFraming', 'StepScrubWorkArea', 'StepCheckLength', 'StepCheckHeader', 'StepCheckChecksum', 'StepCopyPayload', 'StepReturnReadOnlyView')",
+        "name": "swapped_error_precedence",
+        "refused": true
+      },
+      {
+        "exception_type": "ValueError",
+        "message": "missing protocol work-area scrub before protocol error returns",
+        "name": "missing_protocol_scrub",
+        "refused": true
+      },
+      {
+        "exception_type": "ValueError",
+        "message": "writable returned view breaks authority: ValidatedPacket.PayloadView must end with .ReadOnly()",
+        "name": "writable_returned_view",
+        "refused": true
+      },
+      {
+        "exception_type": "HoldFastError",
+        "message": "statement 'assignment' requires the full frontend",
+        "name": "impure_inline_proof_neighbor",
+        "refused": true
+      },
+      {
+        "exception_type": "ValueError",
+        "message": "SourcePackage source_sha256 mismatch: expected 4f9157b1b076e9760f6e2f26416a8d81c652c45fefff7833e9852806bd6e9c67, got 60a0238a1f6cc6436d72e5533671166b317a226676751e599f554e16bd125fd3",
+        "name": "stale_source_package_digest",
+        "refused": true
+      },
+      {
+        "exception_type": "ValueError",
+        "message": "diverged lowered C guard site at PrepareAndValidatePacket [12197, 12211]",
+        "name": "diverged_lowered_c_guard_site",
+        "refused": true
+      },
+      {
+        "exception_type": "ValueError",
+        "message": "packet predicate for FramingShort differs from the classifier",
+        "name": "changed_framing_predicate",
+        "refused": true
+      },
+      {
+        "exception_type": "ValueError",
+        "message": "packet predicate for FramingShort differs from the classifier",
+        "name": "changed_framing_packet_extent",
+        "refused": true
+      },
+      {
+        "exception_type": "ValueError",
+        "message": "packet predicate for FramingShort differs from the classifier",
+        "name": "changed_framing_disjoint_call",
+        "refused": true
+      },
+      {
+        "exception_type": "ValueError",
+        "message": "packet work-area scrub must write eight zero bytes at destination offset zero",
+        "name": "changed_scrub_offset",
+        "refused": true
+      },
+      {
+        "exception_type": "ValueError",
+        "message": "packet work-area scrub must write eight zero bytes at destination offset zero",
+        "name": "changed_scrub_length",
+        "refused": true
+      },
+      {
+        "exception_type": "ValueError",
+        "message": "packet work-area scrub must write eight zero bytes at destination offset zero",
+        "name": "changed_scrub_value",
+        "refused": true
+      },
+      {
+        "exception_type": "ValueError",
+        "message": "packet work-area scrub must write eight zero bytes at destination offset zero",
+        "name": "changed_scrub_receiver",
+        "refused": true
+      },
+      {
+        "exception_type": "ValueError",
+        "message": "packet work-area scrub must call Span.Fill directly",
+        "name": "substituted_scrub_helper",
+        "refused": true
+      },
+      {
+        "exception_type": "ValueError",
+        "message": "packet predicate for BadMagicOrFlags differs from the classifier",
+        "name": "changed_header_predicate",
+        "refused": true
+      },
+      {
+        "exception_type": "ValueError",
+        "message": "packet predicate for BadMagicOrFlags differs from the classifier",
+        "name": "changed_flags_predicate",
+        "refused": true
+      },
+      {
+        "exception_type": "ValueError",
+        "message": "packet predicate input magic differs from the classifier",
+        "name": "changed_magic_read_offset",
+        "refused": true
+      },
+      {
+        "exception_type": "ValueError",
+        "message": "packet predicate input flags differs from the classifier",
+        "name": "changed_flags_read_offset",
+        "refused": true
+      },
+      {
+        "exception_type": "ValueError",
+        "message": "packet header read magic must follow framing and precede protocol checks",
+        "name": "header_read_before_framing",
+        "refused": true
+      },
+      {
+        "exception_type": "ValueError",
+        "message": "packet predicate for LengthOutOfBounds differs from the classifier",
+        "name": "changed_length_predicate",
+        "refused": true
+      },
+      {
+        "exception_type": "ValueError",
+        "message": "packet predicate for LengthOutOfBounds differs from the classifier",
+        "name": "changed_length_packet_offset",
+        "refused": true
+      },
+      {
+        "exception_type": "ValueError",
+        "message": "packet predicate for LengthOutOfBounds differs from the classifier",
+        "name": "changed_length_destination_offset",
+        "refused": true
+      },
+      {
+        "exception_type": "ValueError",
+        "message": "packet predicate input payloadLen differs from the classifier",
+        "name": "changed_length_widening",
+        "refused": true
+      },
+      {
+        "exception_type": "ValueError",
+        "message": "packet checksum calculation must follow the length guard",
+        "name": "checksum_before_length_guard",
+        "refused": true
+      },
+      {
+        "exception_type": "ValueError",
+        "message": "packet predicate for ChecksumRejected differs from the classifier",
+        "name": "changed_checksum_predicate",
+        "refused": true
+      },
+      {
+        "exception_type": "ValueError",
+        "message": "packet predicate input rawLen differs from the classifier",
+        "name": "changed_payload_input",
+        "refused": true
+      },
+      {
+        "exception_type": "ValueError",
+        "message": "PayloadView extent must be dst.Slice(4, payloadLen)",
+        "name": "changed_slice_offset",
+        "refused": true
+      },
+      {
+        "exception_type": "ValueError",
+        "message": "PayloadView extent must be dst.Slice(4, payloadLen)",
+        "name": "changed_slice_length",
+        "refused": true
+      },
+      {
+        "exception_type": "ValueError",
+        "message": "PayloadView must originate from dst.Slice(...).ReadOnly()",
+        "name": "changed_slice_origin",
+        "refused": true
+      },
+      {
+        "exception_type": "ValueError",
+        "message": "ValidatedPacket copied count must be payloadLen",
+        "name": "changed_copied_count",
+        "refused": true
+      },
+      {
+        "exception_type": "ValueError",
+        "message": "packet header write differs from the ordered success-path copy",
+        "name": "changed_header_write",
+        "refused": true
+      },
+      {
+        "exception_type": "ValueError",
+        "message": "packet header write differs from the ordered success-path copy",
+        "name": "changed_header_operator",
+        "refused": true
+      },
+      {
+        "exception_type": "ValueError",
+        "message": "packet header write differs from the ordered success-path copy",
+        "name": "duplicate_header_write",
+        "refused": true
+      },
+      {
+        "exception_type": "ValueError",
+        "message": "packet payload copy call differs from the success-path copy",
+        "name": "changed_copy_argument",
+        "refused": true
+      },
+      {
+        "exception_type": "ValueError",
+        "message": "CopyPacketToDst destination slice differs from the classifier",
+        "name": "changed_destination_slice",
+        "refused": true
+      },
+      {
+        "exception_type": "ValueError",
+        "message": "CopyPacketToDst packet slice differs from the classifier",
+        "name": "changed_packet_slice",
+        "refused": true
+      },
+      {
+        "exception_type": "ValueError",
+        "message": "CopyPacketToDst packet slice differs from the classifier",
+        "name": "changed_packet_slice_offset",
+        "refused": true
+      },
+      {
+        "exception_type": "ValueError",
+        "message": "CopyPacketToDst payload copy differs from the classifier",
+        "name": "changed_copy_extent",
+        "refused": true
+      },
+      {
+        "exception_type": "ValueError",
+        "message": "CopyPacketToDst must slice both operands and copy the payload exactly once",
+        "name": "extra_helper_write",
+        "refused": true
+      },
+      {
+        "exception_type": "ValueError",
+        "message": "ComputePacketChecksum seed must initialize a u8 with 0x5A ^ rawLen",
+        "name": "changed_checksum_seed",
+        "refused": true
+      },
+      {
+        "exception_type": "ValueError",
+        "message": "ComputePacketChecksum loop range must be 0..4usize",
+        "name": "changed_checksum_range_start",
+        "refused": true
+      },
+      {
+        "exception_type": "ValueError",
+        "message": "ComputePacketChecksum loop range must be 0..4usize",
+        "name": "changed_checksum_range_end",
+        "refused": true
+      },
+      {
+        "exception_type": "ValueError",
+        "message": "ComputePacketChecksum payload guard must be i < payloadLen with no else branch",
+        "name": "changed_checksum_payload_guard",
+        "refused": true
+      },
+      {
+        "exception_type": "ValueError",
+        "message": "ComputePacketChecksum accumulator update must XOR acc with pkt[4 + i]",
+        "name": "changed_checksum_accumulation",
+        "refused": true
+      },
+      {
+        "exception_type": "ValueError",
+        "message": "ComputePacketChecksum accumulator update must XOR acc with pkt[4 + i]",
+        "name": "changed_checksum_read_offset",
+        "refused": true
+      },
+      {
+        "exception_type": "ValueError",
+        "message": "ComputePacketChecksum must return the checksum accumulator",
+        "name": "changed_checksum_return",
+        "refused": true
+      },
+      {
+        "exception_type": "ValueError",
+        "message": "ComputePacketChecksum must update the accumulator exactly once per selected byte",
+        "name": "extra_checksum_read",
+        "refused": true
+      },
+      {
+        "exception_type": "ValueError",
+        "message": "runtime projection differs for WritePacket8",
+        "name": "changed_runtime_projection_WritePacket8",
+        "refused": true
+      },
+      {
+        "exception_type": "ValueError",
+        "message": "runtime projection differs for CopyPacketToDst",
+        "name": "changed_runtime_projection_CopyPacketToDst",
+        "refused": true
+      },
+      {
+        "exception_type": "ValueError",
+        "message": "runtime projection differs for ComputePacketChecksum",
+        "name": "changed_runtime_projection_ComputePacketChecksum",
+        "refused": true
+      },
+      {
+        "exception_type": "ValueError",
+        "message": "runtime projection differs for PrepareAndValidatePacket",
+        "name": "changed_runtime_projection_PrepareAndValidatePacket",
+        "refused": true
+      }
+    ],
+    "open_refinement_claims": {
+      "Q25ao": "Target Clight-to-Sail compiler refinement remains open",
+      "Q35d": "Sail-to-Clight/CompCert refinement producer remains open"
+    },
+    "pure_inline_proof_neighbor": {
+      "erased_steps_identical": true,
+      "inline_proof_count": 6,
+      "inline_proof_declarations": [
+        "WritePacket8",
+        "CopyPacketToDst",
+        "ComputePacketChecksum",
+        "PrepareAndValidatePacket"
+      ],
+      "normalized_c11_identical": true,
+      "refusal_control": "swapped_destination_arguments",
+      "rocq_verified": true,
+      "runtime_projection_identical": true,
+      "source_package": {
+        "elaboration_sha256": "9497f6cc86a40dc35aa620f553b1b62b0b53ae7c666e52fcf32181cbdbd47d87",
+        "lowered_c_sha256": "14cd1c94450ca1897ae0a708bf2ff49339b5249c9722f9c04586a7dadffe5734",
+        "module": "HoldFast.FirstSlice",
+        "source_sha256": "09586fad6dbf440841111555e54ff487b58a4dab21050f8423dcc63ab64cfa86",
+        "syntax_sha256": "5b71f823db19ff7b023ffc5683acaf50dc8ca860927cb954875d539a2a937e66"
+      },
+      "theorems": [
+        "equal_holdfast_d10_WritePacket8",
+        "equal_holdfast_d10_WritePacket8_post_pkt",
+        "equal_holdfast_d46_CopyPacketToDst",
+        "equal_holdfast_d46_CopyPacketToDst_post_dst",
+        "equal_holdfast_d53_ComputePacketChecksum",
+        "equal_holdfast_d54_PrepareAndValidatePacket",
+        "equal_holdfast_d54_PrepareAndValidatePacket_post_dst"
+      ],
+      "unit_sha256": {
+        "FirstSlice.v": "910a10d0000cf091728d57cfabffa08e899795a7bca374860a71e5d4cfb2cefd",
+        "HoldFastPrelude.v": "05b27a6c7c40568053cb019d5eb583c7df997503f6d325680d5a19272103cbf3",
+        "PacketInstrumented.v": "a437947a399235f4417e58e535aa60c46f10c3abd32986aa6670989b05ed35db",
+        "PacketProofErasure.v": "c2ae696d25a767fdbc936ea7eab30cb51be273ac42bfe112bff399c99e0f36aa"
+      }
+    },
+    "rocq": {
+      "axioms": [],
+      "binding_sha256": "37caa1d9eee066e1ad6b66045750ef3790b260db08d5021f55f5fd8cc7f07802",
+      "binding_theorems": [
+        "binding_erasure_canonical",
+        "binding_matches_five_exits",
+        "binding_framing_preserves_dst",
+        "binding_protocol_error_scrubs_work_area",
+        "binding_protocol_error_scrub_extent",
+        "binding_accepted_destination_matches_reference",
+        "binding_accepted_returns_readonly_view",
+        "binding_returned_view_reads_payload",
+        "binding_rejected_returns_no_view",
+        "binding_loans_restored_every_exit",
+        "binding_guards_all_bound",
+        "binding_guard_provenance_complete",
+        "binding_framing_sites_present",
+        "binding_framing_matches_reference",
+        "binding_framing_accepts_disjoint_backing",
+        "binding_header_matches_reference",
+        "binding_header_reads_present_bytes",
+        "binding_length_matches_reference",
+        "binding_length_read_present",
+        "binding_length_guards_payload_extents",
+        "binding_checksum_matches_reference",
+        "binding_checksum_reads_present_bytes",
+        "binding_copy_sites_present",
+        "binding_elaborated_execution",
+        "binding_elaborated_classifier"
+      ],
+      "contract_syntax_theorems": [
+        "binding_parses_packet_contracts",
+        "binding_guards_supply_helper_requirements"
+      ],
+      "core_theorems": [
+        "authored_core_matches_five_exits",
+        "authored_core_framing_preserves_dst",
+        "authored_core_protocol_error_scrubs_work_area",
+        "authored_core_protocol_error_scrub_extent",
+        "authored_core_accepted_destination_matches_reference",
+        "authored_core_accepted_returns_readonly_view",
+        "authored_core_returned_view_reads_payload",
+        "authored_core_rejected_returns_no_view",
+        "authored_core_proof_erasure_preserves_semantics",
+        "authored_core_loans_restored_every_exit",
+        "authored_core_guard_provenance_complete",
+        "swapped_precedence_breaks_correspondence",
+        "writable_view_breaks_authority",
+        "authored_framing_matches_reference",
+        "authored_framing_accepts_disjoint_backing",
+        "authored_framing_case_controls",
+        "authored_header_matches_reference",
+        "authored_header_reads_present_bytes",
+        "authored_header_case_controls",
+        "authored_length_matches_reference",
+        "authored_length_read_present",
+        "authored_length_guards_payload_extents",
+        "authored_length_case_controls",
+        "authored_checksum_matches_reference",
+        "authored_checksum_reads_payload_prefix",
+        "authored_checksum_reads_present_bytes",
+        "authored_checksum_case_controls",
+        "authored_copy_case_controls",
+        "authored_returned_view_case_controls"
+      ],
+      "declaration_syntax_theorems": [
+        "binding_parses_packet_declarations"
+      ],
+      "destination_write_syntax_theorems": [
+        "binding_parses_authored_destination_writes"
+      ],
+      "guard_site_theorems": [
+        "binding_guard_source_sites",
+        "binding_guard_word_equations",
+        "binding_guard_nonoverflow"
+      ],
+      "helper_syntax_theorems": [
+        "binding_parses_authored_helpers"
+      ],
+      "outcome_theorems": [
+        "checked_outcome_classifier",
+        "checked_outcome_equality",
+        "changed_outcome_refused",
+        "reduced_limit_breaks_equality"
+      ],
+      "package_theorems": [
+        "binding_parses_packet_file",
+        "binding_packet_file_coverage",
+        "binding_parses_outcome_definitions",
+        "binding_packet_outcome_equality",
+        "binding_elaborated_outcome",
+        "binding_caller_restoration",
+        "binding_reduced_limit_counterexample",
+        "binding_theorem_erasure_coverage",
+        "binding_resolves_packet",
+        "binding_typed_packet_erasure",
+        "binding_resolved_execution",
+        "binding_retained_resolution",
+        "binding_retained_contract",
+        "binding_auxiliary_erasure",
+        "binding_packet_laws",
+        "binding_resource_restoration",
+        "binding_typed_file_erasure",
+        "binding_erased_execution",
+        "binding_erased_header",
+        "binding_erased_scenarios",
+        "binding_reconstructed_packet"
+      ],
+      "predicate_syntax_theorems": [
+        "binding_parses_authored_predicates",
+        "binding_parses_authored_guard_inputs"
+      ],
+      "reconstruction_theorems": [
+        "PacketTyping.resolve_sound",
+        "PacketTyping.typing_controls",
+        "PacketTyping.file_erasure_sound",
+        "PacketContract.elaborated_guarantees",
+        "PacketContract.execution_contract",
+        "PacketAuxiliary.check_sound",
+        "PacketAuxiliary.auxiliary_controls",
+        "PacketAuxiliary.Loop.loop_annotations",
+        "PacketAuxiliary.Loop.loop_controls",
+        "PacketAuxiliary.header_execution",
+        "PacketAuxiliary.header_control",
+        "PacketLaws.fill_loop_witness",
+        "PacketLaws.scenario_execution",
+        "PacketLaws.view_controls",
+        "PacketLaws.span_witnesses",
+        "PacketLaws.packet_witnesses",
+        "PacketLaws.check_sound",
+        "PacketLaws.law_controls",
+        "PacketResources.arena_preservation",
+        "PacketResources.resource_restoration",
+        "PacketResources.resource_controls"
+      ],
+      "return_syntax_theorems": [
+        "binding_parses_authored_returns"
+      ],
+      "rocq_verified": true,
+      "unit_sha256": {
+        "FirstSlice.v": "910a10d0000cf091728d57cfabffa08e899795a7bca374860a71e5d4cfb2cefd",
+        "HoldFastPrelude.v": "05b27a6c7c40568053cb019d5eb583c7df997503f6d325680d5a19272103cbf3",
+        "PacketAuthoredBinding.v": "37caa1d9eee066e1ad6b66045750ef3790b260db08d5021f55f5fd8cc7f07802",
+        "PacketModuleErasure.v": "e7349373d3720bd36dddc67402b2bc229d7d0e88efd859560ee4ab86bb7de0bb",
+        "PacketWithoutTheorems.v": "75615c5c3b958f66ba3130308b0d6851f2da32657e5d36e23614d96def848b40",
+        "packet_authored_core.v": "83aa335ce04e3c6a38b4161a89977880467b2c4474104118eb09a6b6950483bd",
+        "packet_auxiliary.v": "8d733caba8f8f1f4265287244f586b1c0adf98884825ee692cce77fd5d6e16fd",
+        "packet_caller.v": "d1c0a1d4729a01089f1283c15f9f1ea605fa8ad4794079c4afd040b6d6158649",
+        "packet_contract.v": "d0dc42b9cd5dcf81c669fda9b8de27a82a7f85485f77fe917db42fd4903f1978",
+        "packet_elaborated_execution.v": "6a70462c7f37c0508837ddaf47abfdc9f9584a778ccd33e05adcf231a6e5fd4e",
+        "packet_laws.v": "564bd0f84c560e51ff9fa0f0fd7a3bf582552f42a74a1b12ceb2004d33ad2473",
+        "packet_outcome_syntax.v": "f92401acced9c639aac49fddadff8b383837131d67385a4b393e1e56098377b4",
+        "packet_package_syntax.v": "6363c40b4e58caa68c62a8cc7ed54f648c703372a740b1918cc10a8c18c72f7e",
+        "packet_resources.v": "dda3bb3c433c1d77c046c59a4717d28414dca0a8510c71221f6d373e5488d1fa",
+        "packet_source_correspondence.v": "2cf78275c4c713646994e3a486508319568dc6b1a7d425b214f8e559e89fdcf0",
+        "packet_span_layout.v": "040f81d37c80d87f165561441a0060dfa41a42c84f88c3eba4f927ebf5a04daf",
+        "sync_core.v": "1aa825b7f5ea0077f917c1d7c6fbe9daa991f43e45c670a7a68b7f0dc50bc1e1"
+      },
+      "validator_body_syntax_theorems": [
+        "binding_parses_authored_validator_body"
+      ]
+    },
+    "schema": 1
+  },
+  "production_admission": false,
+  "protected_entry": {
+    "report": "/root/build/lane-hf13pin/pin/build/holdfast-first-slice/protected-entry-d_0i8bgr/report.json",
+    "report_sha256": "ce48631e1d967c2dc373a8c897f750c878c4a791be70a974eb7e371ccc0ef993"
+  },
+  "protected_entry_scope": {
+    "cases": {
+      "overlap": {
+        "elf_sha256": "d51b5a27a269e4780af2c643c92f21d0d5af69b9dde391d345dd3225ab6d5fa9",
+        "linked_path": [
+          "__holdfast_packet_checked_entry",
+          "__holdfast_packet_raw_entry",
+          "__holdfast_packet_caller_resume"
+        ],
+        "observation": "FramingShort result with the backing arena untouched"
+      },
+      "short": {
+        "elf_sha256": "72b849e847e5b0fb186e6d10fb1c9d5917cba39f90f2f938c3270241006672e0",
+        "linked_path": [
+          "__holdfast_packet_checked_entry",
+          "__holdfast_packet_raw_entry",
+          "__holdfast_packet_caller_resume"
+        ],
+        "observation": "FramingShort result with the backing arena untouched"
+      },
+      "truncated": {
+        "elf_sha256": "7f34df7055c8b604e1b27713c2dc56118952b97eb55d1c21eb26ff4bd363f5a5",
+        "linked_path": [
+          "__holdfast_packet_checked_entry",
+          "__holdfast_packet_entry_refused",
+          "__holdfast_packet_caller_resume"
+        ],
+        "observation": "Descriptor bound refusal before metadata reads"
+      }
+    },
+    "endpoint": "compiled-development-protected-packet-entry",
+    "instruction_limit": 2000,
+    "premises": {
+      "caller": "The development caller constructs the aligned capability arguments and initializes the fixtures",
+      "linkage": "The development image links the fixture caller, guard and checked packet lowering",
+      "machine": "The pinned Sail executable and target configuration supply instruction semantics"
+    },
+    "validation": "retained-trace-replay"
+  },
+  "schema": 1,
+  "scope": "holdfast-freehold-handoff-v1",
+  "source_closure_count": 804,
+  "status": "matched"
+}
