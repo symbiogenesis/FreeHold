@@ -459,7 +459,7 @@ would put the proof work behind the entire software build.
 | Start on | First handoff | What can proceed before final acceptance |
 | --- | --- | --- |
 | M7.1a/d with the qualified copy product | Export actual installed bytes, activation, entry points, layout and authority wiring together. M7.1d owns the projections and M7.1a owns the image. | Select the smallest complete eligible member. Its emitted population fixes the TAL rule and certificate work. M7.1b can bind the projected manifest while admission checks the candidate. |
-| [U-26](#u-26) and the machine logic | Compare sources and settle the record interface while the [dependency continuation](#machine-logic-compatibility-continuation), selected agreement and U-08 are scoped and priced. | Seek one shared checked instruction with Q35k. Q35l and U-26 can consume the rules they need independently of the two Q35d function proofs. |
+| [U-26](#u-26) and the machine logic | Use the [record interface](docs/assurance/encoding-validation.md#proposed-record-interface) to scope the [dependency continuation](#machine-logic-compatibility-continuation), selected agreement and U-08. | Seek one shared checked instruction with Q35k. Q35l and U-26 can consume the rules they need independently of the two Q35d function proofs. |
 | Q35o-ii alongside Q35q, then Q35n-ii on the accepted census | Join the hosted emitter and cold support results at Q35p-ii and Q35b-ii. | Prepare the binding controls and strict consumer against one frozen input set. The user owns hosted runs, including all native census work. Keep both qualification verdicts. |
 | M5.3d with Q44-ii | Use the same two-instance target campaign for authenticated reads, writer effects, crash cuts and retirement through sweep. | Check lifetime and storage recovery independently. In parallel define the installed reader, filesystem and protected M5.4 transactor boundaries for M7.1c. |
 | R1b, R1c-ii-b and R2 | Use the [reviewed memory ports](docs/hardware/core-port-contract.md#memory-request-boundary-inside-the-core) for SRAM, store and load paths, the device top and effect probes. Scope and price the dictionary decoder now. | R3 can prepare image loading. Full curation still needs the decoder contract and implementation. Integrated comparison needs real ports, devices, tag wiring, revocation and the R2 corpus and BMC results. |
@@ -1322,9 +1322,7 @@ Later device-native artifacts use purecap and follow the [GC-free lowering contr
 <a id="u-26"></a>
 
 * [ ] **U-26 · Decide the validation instrument and state one record**
-  * Q2c's artifact-admission owner uses R-05-023, R-05-023a, R-05-023b and R-07-050. The source comparison can proceed while the canonical term and instruction rule are qualified. The decision requires both children.
-  * [ ] **U-26-i · Compare validation sources and specify the record interface** · 4 h, range 2–6 · X
-    * **Start** with M1.4′'s assembler and composer and Q35c's reviewed logic breakdown. **Own** the comparison and proposed fields for decompilation into the required logic. Read the selected CompCertELF and verified-assembler revisions' own licences and record the dated dispositions. **Check** how the ELF object boundary and declarative encoder/decoder pattern cover CHERI encodings, sealed forms, tags, linking and image construction under M1.1a's containment. Name missing connections before incorporating any source. **Join** the reviewed interface to U-26-ii. Return incompatible rules to the machine-logic owner for scope and pricing.
+  * [U-26-i](docs/implementation/completion-log.md#u-26-i-compare-validation-sources-and-specify-the-record-interface) supplies the [proposed record and byte control](docs/assurance/encoding-validation.md#local-checks-and-first-instance) for Q2c's artifact-admission work under R-05-023, R-05-023a, R-05-023b and R-07-050. The instrument decision still requires the checked instance.
   * [ ] **U-26-ii · Check the encoding record and decide the instrument** · 12 h, range 7–17 · X
     * **Start** with U-26-i, Q35b's accepted canonical term (U-21) and the checked R-13-016 agreement and R-13-017 rule for the instance. **Own** the instrument decision, Gallina record type and one hand-constructed instance. **Execute** against the [first unary rule](docs/assurance/machine-logic-breakdown.md#4-per-theory-work-and-the-first-checkable-increments) for `addi` if the actual encoding and required premises match. **Check** that the instance lifts the pinned term's decode, a changed byte fails and the locked kernel checks the instance with exactly the declared transitive assumptions.
     * **Join.** The artifact-admission workstream uses this decision to scope and price the production decompiler and per-artifact records in the [admission handoff](#production-admission-foundations). The R-07-050 fast-path proof can use the record shape under its own implementation scope.
@@ -1566,11 +1564,13 @@ The ring data plane is brought up in its contract order: the common ring schema 
 
 Prepare these scopes in parallel using the [production admission contract](docs/implementation/contracts/production-admission.md). M7.1a/d supply a candidate installed mapping with exact object and wiring identities before the checker verdict. Each owner lands a separate construction estimate at entry once the selected artifact, rule or proof population, reusable implementation and remaining gap are known. The existing M7.1c estimate covers integration and reference comparisons. These construction scopes remain outside the priced total. [Mandatory work](#mandatory-work-outside-the-priced-total)
 
-Start the [copy-service export](docs/implementation/contracts/production-admission.md#first-case-eligibility-and-consumer-disposition)
-and the offline CIC consumer decision together. Compare the required term,
-proposition, serializer, environment commitment and resource accounting with
-M6.2b-0a's interface. Reuse each checked bridge only where the identities and
-judgments agree. A gap needs its own priced bridge. The offline path must
+Use the [copy-service export](docs/implementation/contracts/production-admission.md#first-case-eligibility-and-consumer-disposition)
+to identify the proof population for the [offline CIC consumer](docs/implementation/contracts/production-admission.md#offline-cic-consumer).
+Composition uses the bounded Gallina PCUIC judgment. Check the real term,
+expected proposition, serializer, environment commitment, assumptions and
+cumulative resource accounting against M6.2b-0a's interface. Reuse each
+checked bridge only where the identities and judgments agree. Price each
+missing bridge before construction. The offline path must
 supply real checking before M8a without waiting for the resident checker,
 M5.4-ii's end-to-end update or M6.10-ii's resident build. Deliver the protected
 publication and restore operations below on the early path and reuse them
@@ -1580,7 +1580,7 @@ in those later integrations.
 | --- | --- |
 | Executable CHERI-TAL profile and checker, R-18-018(b) workstream | Use the [language](docs/languages/typed-assembly-language.md) and the complete emitted instruction population of the first eligible installed member. Identify the canonical term and decoder bindings, full rule table, representation and per-rule evidence. Qualify the independent decode of installed bytes, the checker equivalence under R-06-015d and the profile's soundness under TAL-082 through TAL-085, with the requirement-indexed conformance results. Each admitted member's executable owner supplies its canonical derivation and tier evidence. |
 | Post-CompCert validation and artifact records, Q2c artifact-admission workstream | Use [U-26's decision](#u-26), the qualified canonical term and required machine-logic agreement, the actual source closures, and M7.1a/d's exact installed mapping. Deliver the producer and checked refinement records for assembly, linking and image construction under R-05-023 and R-05-023a. Supply each required R-05-026 theorem over the final installed artifact and its exact source closure. Check the kernel terms with the declared assumption sets and refuse changed installed bytes or a term for a different source closure. |
-| Artifact-local CIC consumer, M7.1c | Select and bind the actual composition-time consumer, its committed environment, serialized proof/decoder connection and resource enforcement. Check real correspondence, tier and fresh linkage propositions with their declared assumptions and inhabited hypotheses. Refuse a mismatched proposition or environment, malformed term and exhausted step or working-set budget. Discharge R-06-015d at the shipped checker boundary. M6.2b owns the resident bounded checker foundation and purecap delivery. |
+| Artifact-local CIC consumer, M7.1c | Implement and bind the selected composition-time consumer, its committed environment, serialized proof/decoder connection and resource enforcement. Check real correspondence, tier and fresh linkage propositions with their declared assumptions and inhabited hypotheses. Refuse a mismatched proposition or environment, malformed term and exhausted step or working-set budget. Discharge R-06-015d at the shipped checker boundary. M6.2b owns the resident bounded checker foundation and purecap delivery. |
 | Installed storage roles, M5.3d and M5.4 with M7.1a/d | From the [storage role boundary](docs/implementation/contracts/production-admission.md#storage-role-decision-still-owed), inventory the complete installed filesystem, integrity reader and A/B transactor, and declare each entry, capability, root, call and proof route. Show the contained filesystem supplies bytes across the declared boundary, the independent reader refuses a corrupted base object before release, and the protected transactor enforces the anti-rollback floor. M5.3d supplies the filesystem and reader, M5.4 the transactor, M7.1a/d the installed mapping, and M7.1c checks their distinct proof evidence. |
 | Authenticated checked-state transaction, M7.1c with M5.4 and M6.10 | Bind the current checked-state root to the authenticated booted generation. Stage successor verdicts until package-local verdicts and fresh layout, linkage and global checks pass, then publish the root with the other generation roots via the [reuse contract](docs/implementation/contracts/production-admission.md#fixed-artifacts-and-authenticated-checking-reuse). Demonstrate restore across a boot, unchanged package reuse with fresh layout and generation checking, rejection of a wrong root or forged prior verdicts, and recovery without a reusable successor after an interrupted commit. M5.4 owns protected root publication. M6.10 consumes the transaction on the later resident path. |
 
@@ -2196,6 +2196,7 @@ One row per completed item marked `agent-parallel`, using the [calibration recor
 | Q49f-ii-a | I | 1.5 |
 | M7.1b-ii-a | I | 0.5 |
 | Q10-i | I | 3 |
+| U-26-i | X-authored | 4 |
 
 ## Static-memory research
 

@@ -3288,6 +3288,18 @@ The findings retain configuration-union/site-ID ownership gaps, explicitly refus
 
   * Landed: Tier B under **K-88**, which holds the generated table byte-for-byte against the generator that writes it, running that generator at the gate and not trusting the index. The rule id this item was priced against stays unspent and is not named here, on S14's own ground: [check-rules.md](../../tools/check-rules.md) registers a rule when a check carries it, so an id written in a document and registered nowhere is a citation no reader can resolve. Extending the generated table with a `host` lane is one edit where a rule of its own would have been three and a mutant, and the rule that already exists is the one whose subject this extends.
 
+<a id="u-26-i-compare-validation-sources-and-specify-the-record-interface"></a>
+
+#### U-26-i · Compare validation sources and specify the record interface
+
+**Archived estimate** · M1 · 0.12 h actual · agent-parallel
+
+On 2026-12-12 at `4b80dc39f`, the [validation comparison](../assurance/encoding-validation.md) traced the object, encoding, linkage and image boundaries to the in-tree assembler, fixed composer and machine logic. The [licence review](../../THIRD-PARTY.md#post-compcert-validation-references) read both exact artifacts and declined incorporation. The proposed interface binds the fetched instruction and all operands to the installed bytes, tagged authority and checked step.
+
+The Q35d spot check at `3fe55add` matched the probe, source and function hashes. At `0x800018e0`, changing one byte preserves the `addi` opcode and changes its immediate from 8 to 9. U-26-ii must reject that substitution with the checked instruction rule. The Gallina instance, canonical agreement and full producer remain open.
+
+Landed: Tier A.
+
 <a id="m15-run-the-certicoq-to-wasm-oracle"></a>
 
 ### M1.5 · Run the CertiCoq-to-Wasm oracle

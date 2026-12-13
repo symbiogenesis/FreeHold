@@ -260,6 +260,7 @@
       "item": "U-26-ii",
       "start": ["U-26-i", "Q35b-ii"],
       "artifacts": [
+        "docs/assurance/encoding-validation.md",
         "docs/requirements-register.md",
         "docs/assurance/canonical-machine-term.md",
         "docs/assurance/machine-logic-breakdown.md"
