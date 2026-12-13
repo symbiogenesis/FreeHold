@@ -164,7 +164,7 @@
     },
     {
       "path": "tools/vos/corpus.py",
-      "sha256": "be898aa390d5d3167b4d9d1b6be0b19b7d86e7d1c87897654ab5ddd1a15cbb5a"
+      "sha256": "5ae4209bd763c79c00c0b388d62d9cd1f322a68735ab9f8d8c8ae19bbf30736d"
     },
     {
       "path": "tools/vos/device_registers.py",
@@ -256,7 +256,7 @@
     },
     {
       "path": "tools/vos/retained_evidence.py",
-      "sha256": "b868d2dcd742900899352ee97f97b7830a60a78748afb08edde3f1eac8b58173"
+      "sha256": "9e41970e7f406fe400a3b25e055a119394d7d6d675929e8c79af98f7d89a996b"
     },
     {
       "path": "tools/vos/ring.py",

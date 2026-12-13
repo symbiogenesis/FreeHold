@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 
 from vos import corpus, pins
 from vos.report import sites
+from vos.retained_evidence import is_compressed_evidence
 
 from .interims import archive_needles
 
@@ -84,7 +85,7 @@ def _texts(ctx: Context) -> Iterator[tuple[str, str]]:
     sensitive, folded = archive_needles() if cache.shared else ((), ())
     if cache.shared:
         gz_files = [rel for rel in ctx.corpus.tracked
-                    if corpus.is_compressed_evidence(rel)]
+                    if is_compressed_evidence(rel)]
         if gz_files:
             names = tuple(needle for needle, _, _ in
                           pins.spellings(pins.read_record(ctx.text(pins.RECORD)).rows))
@@ -102,7 +103,7 @@ def _texts(ctx: Context) -> Iterator[tuple[str, str]]:
             yield rel, doc.raw
             continue
         try:
-            if corpus.is_compressed_evidence(rel):
+            if is_compressed_evidence(rel):
                 blob = gz_blobs.pop(rel, None)
                 if blob is None:
                     blob = (ctx.root / rel).read_bytes()

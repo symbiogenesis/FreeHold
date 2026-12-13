@@ -59,6 +59,7 @@ from vos.memplan import ARTIFACT as MEMORY_PLAN
 from vos.proofcites import DERIVED_BEGIN
 from vos.register import REQ_ID_PATTERN, REQ_TOKEN_RE, read_artifacts, read_register
 from vos.report import Reporter
+from vos.retained_evidence import ARCHIVE_SUFFIX
 from vos.sailbundle import BUNDLE
 from vos.seeded import KILLED, SURVIVED, UNSEEDED, Verdict, summarize
 from vos.sharding import Shard
@@ -93,8 +94,8 @@ class Sandbox:
         self.touched: set[str] = set()
 
     def read(self, rel: str) -> str:
-        if rel.endswith(corpus_mod.ARCHIVE_SUFFIX):
-            return corpus_mod.scan_bytes(self.path, rel).decode("utf-8")
+        if rel.endswith(ARCHIVE_SUFFIX):
+            return corpus_mod.gzip_contents((self.path / rel).read_bytes()).decode("utf-8")
         with (self.path / rel).open(encoding="utf-8", newline="") as f:
             return f.read()
 
@@ -108,7 +109,7 @@ class Sandbox:
         target = self.path / rel
         # Unlink before writing so hardlinks into the template are never modified in place.
         target.unlink()
-        if rel.endswith(corpus_mod.ARCHIVE_SUFFIX):
+        if rel.endswith(ARCHIVE_SUFFIX):
             target.write_bytes(gzip.compress(text.encode("utf-8"), mtime=0))
         else:
             target.write_text(text, encoding="utf-8", newline="")

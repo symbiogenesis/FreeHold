@@ -16,8 +16,7 @@ from tests.harness import TOOLS, Case, ensure
 from tests.retained import copy_records
 from vos import copy_q25bb_client, holdfast_pin, holdfast_pin_replay
 from vos.cli import holdfast_pin as holdfast_pin_cli
-from vos.corpus import ARCHIVE_SUFFIX
-from vos.retained_evidence import read_record
+from vos.retained_evidence import ARCHIVE_SUFFIX, read_record
 
 INDEPENDENT_CASES = True
 _ROOT = TOOLS.parent

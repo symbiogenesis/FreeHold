@@ -23,6 +23,7 @@ from vos.jsonutil import unique_object
 from vos.q39_parser_observation import Capture, DigestLedger, Observation, ReplayError, replay
 from vos.q39_parser_static import FileBinding, StaticEvidence, derive_static_map, replay_static_map
 from vos.receipts import digest
+from vos.retained_evidence import ARCHIVE_SUFFIX
 
 _BASIS = Path("/root/build/lane-checklist-20261010-c/q39/vm-qualified-build-1")
 _SWITCH = _BASIS.parent / "opam-root/q39-port"
@@ -289,7 +290,7 @@ class InputSources:
         if identities.get(catalog.path.as_posix()) != catalog.sha256:
             raise ReplayError("Q39 catalog is absent from the measured ledger")
         payload = _bound_bytes(catalog)
-        if catalog.path.name.endswith(corpus.ARCHIVE_SUFFIX):
+        if catalog.path.name.endswith(ARCHIVE_SUFFIX):
             payload = corpus.gzip_contents(payload)
         raw = _object(payload)
         revision = _object(_bound_bytes(self.historical_operation)).get("source_revision")

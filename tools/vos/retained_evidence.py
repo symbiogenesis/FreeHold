@@ -25,15 +25,20 @@ from typing import BinaryIO, cast
 from urllib.parse import quote, unquote
 
 from vos import corpus, receipts
-from vos.corpus import ARCHIVE_SUFFIX
 from vos.jsonutil import unique_object
 
 EVIDENCE = "docs/implementation/retained-evidence"
+ARCHIVE_SUFFIX = ".archive.gz"
 # A label describes the record; the resolved indexed target and hash identify it.
 _LINK = re.compile(r"\[(?P<label>[^\]\r\n]+)\]\((?P<target><[^>\r\n]+>|[^)\s]+)\)"
                    r"(?:\s*[,(]?\s*(?:has\s+)?SHA-?256\s+`(?P<sha>[0-9a-f]{64})`)?")
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 _COPY_CHUNK = 256 * 1024
+
+
+def is_compressed_evidence(rel: str) -> bool:
+    """Recognize archived records and the native gzip members of retained bundles."""
+    return rel.endswith(ARCHIVE_SUFFIX) or (rel.startswith(corpus.COMPRESSED_EVIDENCE) and rel.endswith(".gz"))
 
 
 def _cited(rel: str) -> str:

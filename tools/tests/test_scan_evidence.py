@@ -10,6 +10,7 @@ from vos import corpus
 from vos.checks import Context, glyphs
 from vos.register import Artifacts, Register
 from vos.report import Reporter
+from vos.retained_evidence import ARCHIVE_SUFFIX, is_compressed_evidence, read_record
 
 INDEPENDENT_CASES = True
 
@@ -37,7 +38,8 @@ def _expanded_reads_keep_scope_and_refresh() -> None:
         archived = "docs/assurance/sail-assistance-evidence/report.json.archive.gz"
         (root / archived).parent.mkdir(parents=True)
         (root / archived).write_bytes(path.read_bytes())
-        ensure(corpus.scan_bytes(root, archived) == second, "standalone archives retain their original bytes")
+        ensure(is_compressed_evidence(archived) and read_record(root / archived.removesuffix(ARCHIVE_SUFFIX)) == second,
+               "standalone archives retain their original bytes")
         for bad in (b"", b"plaintext", gzip.compress(first)[:-3]):
             path.write_bytes(bad)
             try:

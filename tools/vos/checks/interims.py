@@ -26,16 +26,10 @@ from typing import TYPE_CHECKING, cast
 from vos import findings as plan_mod
 from vos import literalsearch, sailbundle
 from vos import pins as pins_mod
-from vos.corpus import (
-    ARCHIVE_SUFFIX,
-    HEADING_RE,
-    UNREAD_PREFIX,
-    Document,
-    from_text,
-    is_compressed_evidence,
-)
+from vos.corpus import HEADING_RE, UNREAD_PREFIX, Document, from_text
 from vos.corpus import gzip_contents as _gzip_contents
 from vos.register import REGISTER, REQ_ID_PATTERN, REQ_TOKEN_RE
+from vos.retained_evidence import ARCHIVE_SUFFIX, is_compressed_evidence
 
 if TYPE_CHECKING:
     from . import Context

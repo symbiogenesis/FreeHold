@@ -25,12 +25,6 @@ if TYPE_CHECKING:
 # Retained text may have a lossless compressed representation. Scanners read its
 # original bytes so a storage change does not hide a citation or encoding defect.
 COMPRESSED_EVIDENCE = "docs/implementation/retained-evidence/"
-ARCHIVE_SUFFIX = ".archive.gz"
-
-
-def is_compressed_evidence(rel: str) -> bool:
-    """Recognize archived records and the native gzip members of retained bundles."""
-    return rel.endswith(ARCHIVE_SUFFIX) or (rel.startswith(COMPRESSED_EVIDENCE) and rel.endswith(".gz"))
 
 
 def gzip_contents(blob: bytes) -> bytes:
@@ -43,7 +37,7 @@ def gzip_contents(blob: bytes) -> bytes:
 def scan_bytes(root: Path, rel: str) -> bytes:
     """Read one indexed surface, expanding retained gzip evidence losslessly."""
     blob = (root / rel).read_bytes()
-    if is_compressed_evidence(rel):
+    if rel.startswith(COMPRESSED_EVIDENCE) and rel.endswith(".gz"):
         return gzip_contents(blob)
     return blob
 

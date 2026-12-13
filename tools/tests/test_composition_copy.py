@@ -32,7 +32,7 @@ from vos import (
 from vos import composition as production
 from vos.cli import composer as composer_cli
 from vos.copy_package_sources import ADAPTERS
-from vos.corpus import ARCHIVE_SUFFIX
+from vos.retained_evidence import ARCHIVE_SUFFIX
 
 BASE = 0x80000000
 NOP = bytes.fromhex("13000000")

@@ -3,8 +3,7 @@
 
 from pathlib import Path
 
-from vos.corpus import ARCHIVE_SUFFIX
-from vos.retained_evidence import read_record
+from vos.retained_evidence import ARCHIVE_SUFFIX, read_record
 
 
 def copy_records(source: Path, destination: Path) -> None:

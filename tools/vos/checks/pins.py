@@ -29,6 +29,7 @@ from vos import pins as pins_mod
 from vos.checks import generated
 from vos.checks.interims import archive_needles
 from vos.report import apart
+from vos.retained_evidence import is_compressed_evidence
 
 if TYPE_CHECKING:
     from . import Context
@@ -393,7 +394,7 @@ def _sources(ctx: Context, named: list[tuple[str, str, pins_mod.Pin]]) -> Iterat
         if rel in machine:
             continue
         try:
-            if corpus_mod.is_compressed_evidence(rel):
+            if is_compressed_evidence(rel):
                 # Static parser inputs, not a decision from the later rule group.
                 # Sharing them keeps the archive's candidate facts in one pass.
                 blob = (ctx.root / rel).read_bytes()
@@ -433,7 +434,7 @@ def _sources(ctx: Context, named: list[tuple[str, str, pins_mod.Pin]]) -> Iterat
             text = text.replace("\r\n", "\n").replace("\r", "\n")
         except OSError, UnicodeDecodeError, EOFError, ValueError, zlib.error:
             continue
-        if corpus_mod.is_compressed_evidence(rel):
+        if is_compressed_evidence(rel):
             lowered = text.lower()
             candidate = any(needle in lowered for needle in minimal)
             del lowered
