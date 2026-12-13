@@ -145,6 +145,9 @@ def _archived_records() -> None:
             ensure(retained_evidence.record_exists(root / path)
                    and retained_evidence.read_record(root / path) == expected,
                    f"logical record {path} must deliver the observed bytes")
+            physical = path if path in files else path + suffix
+            ensure(retained_evidence.read_record_snapshot(root / path) == (root / physical, files[physical], expected),
+                   f"the snapshot must bind both the stored and observed bytes for {path}")
         ensure(not retained_evidence.record_exists(root / "absent"), "missing record must stay absent")
         for name, damaged, expected_finding in (
                 (report + suffix, b"", "invalid record archive"),

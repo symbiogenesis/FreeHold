@@ -61,9 +61,8 @@ def record_exists(path: Path) -> bool:
     return _record_path(path).is_file()
 
 
-def _read_stored(path: Path) -> bytes:
+def _decode_record(path: Path, blob: bytes) -> bytes:
     """Remove only the outer archive layer, preserving any native compression."""
-    blob = path.read_bytes()
     if not path.name.endswith(ARCHIVE_SUFFIX):
         return blob
     try:
@@ -72,9 +71,16 @@ def _read_stored(path: Path) -> bytes:
         raise ValueError(f"invalid record archive {path}: {error}") from error
 
 
+def read_record_snapshot(path: Path) -> tuple[Path, bytes, bytes]:
+    """Capture the physical path, stored bytes and original bytes in one read."""
+    stored = _record_path(path)
+    blob = stored.read_bytes()
+    return stored, blob, _decode_record(stored, blob)
+
+
 def read_record(path: Path) -> bytes:
     """Read the bytes originally observed at a logical record path."""
-    return _read_stored(_record_path(path))
+    return read_record_snapshot(path)[2]
 
 
 def _tracked(root: Path) -> list[str]:
@@ -246,7 +252,7 @@ def _bundles(evidence: Path, names: set[str], data: dict[str, bytes], copies: di
 def _read_copy(path: Path, rel: str) -> tuple[bytes | None, _Identity | None, list[str]]:
     local_findings: list[str] = []
     try:
-        blob = _read_stored(path)
+        blob = _decode_record(path, path.read_bytes())
     except (OSError, ValueError) as error:
         local_findings.append(f"{rel}: retained copy cannot be read ({error})")
         return None, None, local_findings
@@ -279,9 +285,10 @@ def _scan_tracked_file(
         text = (root / name).read_text(encoding="utf-8", errors="replace")
     else:
         try:
-            if _record_path(root / logical) != root / name:
+            stored_path = _record_path(root / logical)
+            if stored_path != root / name:
                 raise ValueError("missing indexed archive")
-            text = _read_stored(root / name).decode("utf-8")
+            text = _decode_record(stored_path, stored_path.read_bytes()).decode("utf-8")
         except (OSError, ValueError) as error:
             return [f"{name}: citation record cannot be read ({error})"], set(), set(), 0
     # An exact citation must contain its directory prefix, including the slash.
