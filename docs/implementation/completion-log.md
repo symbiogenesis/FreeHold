@@ -2398,6 +2398,18 @@ Landed: Tier A.
 
 Landed: Tier A.
 
+<a id="q50a-i-check-evidence-reuse-across-quarantined-scalar-trials"></a>
+
+#### Q50a-i · Check evidence reuse across quarantined scalar trials
+
+**Archived estimate** · Q · 0.16 h actual · agent-parallel
+
+On 2026-12-12 at `823d87dbd` and `172854af7`, the [quarantined trial](contracts/product-gate.md#offline-trial-and-evidence-reuse) checked admission and staging observations before reusing evidence. Changing a reviewed subject invalidated its dependents even when the receipt bytes stayed identical. A configuration change required replay of every claim. In [interrupted publication](contracts/product-gate.md#atomic-publication-of-a-trial-receipt), process exit on opposite sides of replacement left either the predecessor or the complete successor usable for a further trial.
+
+All 47 focused cases passed. The quarantine gate passed K-58 and K-77 and killed all four mutants. The fixture supplies no production authentication, isolation proof, actual witness replay or power-loss guarantee. Q50a-ii retains those joins. The original 14–34 h assigns 3–7 h to the host trial and 11–27 h to production.
+
+Landed: Tier A.
+
 ## M0 · Hardware reference
 
 <a id="m01-pin-upstream-models"></a>
@@ -4355,6 +4367,18 @@ The [standalone RV64M reference](../assurance/rtl-cosimulation-harness.md#rv64m-
 Both Verilator campaigns replayed at `9fc52e4f` with the pinned binaries. The historical Sail simulator regenerated the same ELF, commit-trace digest and vector bytes. The profile and both exercised execute files match that simulator's recorded inputs. Other model sources differ. R2 retains formal front-end qualification, instruction selection, RVFI PC and writeback checks, the live-core corpus comparison and the bounded smoke.
 
 Calibration. The 22–32 h R2 range assigns 1–3 h to the standalone reference modules, vectors and compiled controls. The integrated harness and smoke retain 21–29 h. Complete authoring intervals are unavailable.
+
+Landed: Tier A.
+
+<a id="r2b-qualify-the-capability-load-observer-and-adjacent-granule-reference"></a>
+
+#### R2b · Qualify the capability load observer and adjacent-granule reference
+
+**Archived estimate** · RTL · 0.17 h actual · agent-parallel
+
+On 2026-12-12 at `ae8bcc1ff`, the [first capability comparison](../assurance/rtl-cosimulation-harness.md#first-capability-comparison) used Q49g's simulator and profile. Both standing members matched their manifest entries. Both two-pair programs read the same tagged bytes, and only the restricted loads cleared their destination tags. The derived program observed the overwritten granule clear and its neighbour still tagged after the same ordinary store.
+
+Across eight loads the synthetic frame controls distinguished all 32 changes to responses, deliveries and their probes at the affected retirement. The four focused host cases passed, including replay from [Sail traces and observer controls](retained-evidence/r2-capability-observer-20261212/manifest.json), SHA256 `733ab704252184cbc1ad1a48343b36debf4485134170ece3998030ae3fcdc385`. The 21–29 h range assigns 2–4 h to this comparison and 19–25 h to R2. Live core probes, memory timing, corpus co-simulation and bounded smoke remain open.
 
 Landed: Tier A.
 
