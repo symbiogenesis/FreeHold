@@ -101,7 +101,7 @@ def _reviewed_and_historical() -> None:
     holdfast_handoff_census.validate_handoff_census(current, core_report=core)
     holdfast_handoff_census.validate_handoff_census(current)
     # A later revision needs the caller read theorem and packet contract producer.
-    current["git_revision"] = "1" * 40
+    current["git_revision"] = holdfast_handoff_census.REVIEWED_REVISION
     try:
         holdfast_handoff_census.validate_handoff_census(current, core_report=core)
     except ValueError as error:
@@ -140,6 +140,54 @@ def _reviewed_and_historical() -> None:
             except ValueError:
                 continue
             raise AssertionError("unreviewed later revision received historical exception")
+
+
+def _reconstruction_census() -> None:
+    # Project just the census fields onto the last packet-file handoff.
+    # The retained report is still the earlier producer's core replay.
+    source = find_root() / "docs/implementation/retained-evidence/holdfast-q25ba-ad7cbdb-20261212"
+    handoff = json.loads(gzip.decompress(read_record(source / "verifiedos-handoff.json.gz")))
+    core = json.loads(read_record(source / "core.json"))
+    holdfast_handoff_census.validate_handoff_census(handoff, core_report=core)
+    handoff["git_revision"] = "1" * 40
+    ensure(holdfast_handoff_census.requires_packet_reconstruction(handoff["git_revision"]),
+           "later pins require the reconstructed packet")
+
+    def reject(changed: dict[str, Any], field: str) -> None:
+        try:
+            holdfast_handoff_census.validate_handoff_census(changed, core_report=core)
+        except ValueError as error:
+            ensure(field in str(error), f"expected {field} in reconstruction refusal: {error}")
+        else:
+            raise AssertionError(f"census accepted changed {field}")
+
+    reject(handoff, "source_closure")
+    closure = handoff["source_closure"]
+    del closure["tools/toolchain/verifiedos_handoff.py"]
+    closure.update(holdfast_handoff_census.RECONSTRUCTION_SOURCES)
+    for entry in handoff["local_producers"].values():
+        entry["module_sha256"] = closure[entry["module_path"]]
+        for sibling in entry["optional_sibling_modules"]:
+            entry["optional_sibling_modules"][sibling] = closure[sibling]
+    example = _copy_live(handoff)["source_example"]
+    example["source_sha256"] = closure["examples/copy_service.hf"]
+    example["live_id_binding"]["laws_sha256"] = closure["tools/rocq/copy_service_laws.v"]
+    holdfast_handoff_census.validate_handoff_census(handoff, core_report=core)
+    for path in (
+        "tools/toolchain/freehold_handoff.py", "tools/toolchain/packet_entry_audit.py",
+        "tools/rocq/packet_entry_bridge.v", "tools/rocq/packet_entry_exclusion.v", "tools/rocq/packet_span_layout.v",
+        "tools/rocq/packet_contract.v", "tools/rocq/packet_auxiliary.v", "tools/rocq/packet_laws.v",
+        "tools/rocq/packet_resources.v", "tools/rocq/copy_service_laws.v", "examples/copy_service.hf",
+    ):
+        changed = deepcopy(handoff)
+        changed["source_closure"][path] = "f" * 64
+        reject(changed, f"unreviewed source_closure input {path}")
+    for item in ("Q25ap", "Q25at", "Q25ba", "Q25bb", "Q25dd"):
+        changed = deepcopy(handoff)
+        changed["local_producers"][item]["live_check"]["accepted"] = item == "Q25ba"
+        reject(changed, item)
+    handoff["local_producers"]["Q25ba"]["live_check"]["missing_deployed_claims"].pop()
+    reject(handoff, "missing_deployed_claims")
 
 
 def _inventory_refusals() -> None:
@@ -267,6 +315,7 @@ def _copy_law_refusals() -> None:
 def cases() -> list[Case]:
     return [
         Case("holdfast-handoff-census-reviewed-and-historical", _reviewed_and_historical),
+        Case("holdfast-handoff-census-packet-reconstruction", _reconstruction_census),
         Case("holdfast-handoff-census-item-and-module-inventory", _inventory_refusals),
         Case("holdfast-handoff-census-optional-sibling-inventory", _sibling_refusals),
         Case("holdfast-handoff-census-core-source-binding", _core_source_refusals),
