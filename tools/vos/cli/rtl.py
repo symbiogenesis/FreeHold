@@ -504,7 +504,8 @@ def cmd_device_port_check(_args: argparse.Namespace) -> int:
     try:
         _check_device_registers(root)
         if (root / socmap.ARTIFACT).read_text(encoding="utf-8") != socmap.emit(root):
-            raise ValueError(f"{socmap.ARTIFACT} differs from the composition")
+            print(f"FAIL device port inputs: {socmap.ARTIFACT} differs from the composition")
+            return 1
         flags, args = _port_fixture(root)
     except (OSError, ValueError) as error:
         print(f"FAIL device port inputs: {error}")
