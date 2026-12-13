@@ -131,8 +131,8 @@ cancels a load between its two phases, and `data_gnt`, `data_rvalid` and
 The contract fixes the interfaces the top binds; it does not implement them.
 The core's own readings of `boot_addr_i`, of the commit, exception-return and
 trap-vector PCs at the frontend, and of the load/store address are register-width
-readings in the staging contract's next layer. The flat-SRAM replacement, the
-TSO store buffer and the revocation load filter are not written, and the tag
-plane behind the AXI side is R1c-ii's and the fabric's. Whole-SoC elaboration
-waits for those; the map-facing and device packages proceed against this
-contract.
+readings in the staging contract's next layer. The flat-SRAM replacement and
+TSO store buffer must supply their results to the
+[mapped revocation filter](platform-device-contracts.md#mapped-revocation-and-load-filter)
+before capability writeback. R1c-ii and the fabric own the AXI tag plane.
+Whole-SoC elaboration needs these connections.

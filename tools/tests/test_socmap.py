@@ -116,6 +116,10 @@ def _revocation_owner(granules: int, expression: str = "2 ^ (log2_revocation_gra
 
 def _the_revocation_window_uses_the_modeled_size() -> None:
     unsized = json.loads(json.dumps(_MINIMAL))
+    unsized["memory"]["regions"].append({
+        "base": {"len": 64, "value": "0x80000000"}, "size": {"len": 64, "value": "0x20000"},
+        "attributes": {"mem_type": "MainMemory", "executable": False, "readable": True, "writable": True},
+    })
     unsized["platform"] = {
         "revocation": {"supported": True, "base": 35651584,
                        "interval_base": 2147516416, "interval_size": 32768},
@@ -128,6 +132,17 @@ def _the_revocation_window_uses_the_modeled_size() -> None:
                f"the revocation aperture must join the sized windows; got:\n{text}")
         ensure(f"base: 64'h0000_0000_0220_0000, size: 64'h0000_0000_0000_{size}" in text,
                f"the aperture extent must follow the modeled bitmap; got:\n{text}")
+        ensure("VosRevocationBase = 64'h0000_0000_8000_8000;" in text
+               and "VosRevocationBytes = 64'h0000_0000_0000_8000;" in text,
+               "the covered interval must follow the composition even with spare bitmap bits")
+
+    for key, value in (("interval_base", 0x80008001), ("interval_base", 0x2000100),
+                       ("interval_base", 0x8001ffc0), ("interval_size", 0), ("interval_size", 8),
+                       ("interval_size", 32768 + 64), ("interval_size", True), ("base", 0x2200001),
+                       ("base", 1 << 36)):
+        invalid = json.loads(json.dumps(unsized))
+        invalid["platform"]["revocation"][key] = value
+        _refused(invalid, f"accepted invalid {key}={value}", _revocation_owner(12))
 
     _refused(unsized, "accepted a revocation window without the model bundle")
     _refused(unsized, "accepted unsupported revocation size syntax", _revocation_owner(12, "512"))

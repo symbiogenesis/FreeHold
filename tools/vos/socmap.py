@@ -106,6 +106,7 @@ class Aperture:
     key: str
     base: int
     size: int | None
+    covered: tuple[int, int] | None = None
 
     @property
     def name(self) -> str:
@@ -117,7 +118,8 @@ class Aperture:
                    size=_int(node, "size") if "size" in node else None)
 
 
-def _revocation_size(root: Path, bundle: sailbundle.Bundle | None) -> int:
+def revocation_size(root: Path, bundle: sailbundle.Bundle | None = None) -> int:
+    """Return the modeled register window size in bytes."""
     try:
         if bundle is None:
             bundle = sailbundle.load(root)
@@ -143,7 +145,8 @@ def _revocation_size(root: Path, bundle: sailbundle.Bundle | None) -> int:
     return 1 << exponent
 
 
-def _apertures(root: Path, platform: Json, bundle: sailbundle.Bundle | None) -> list[Aperture]:
+def _apertures(root: Path, platform: Json, bundle: sailbundle.Bundle | None,
+               regions: list[Region], width: int) -> list[Aperture]:
     """Discover enabled MMIO apertures in `platform` by `{supported: true, base: int}` shape."""
     if not isinstance(platform, dict):
         raise MapError(f"{COMPOSITION} declares no platform")
@@ -164,10 +167,21 @@ def _apertures(root: Path, platform: Json, bundle: sailbundle.Bundle | None) -> 
         if key != "revocation":
             found.append(aperture)
             continue
-        size = _revocation_size(root, bundle)
+        size = revocation_size(root, bundle)
         if aperture.size is not None and aperture.size != size:
             raise MapError(f"{COMPOSITION}'s revocation size disagrees with {REVOCATION_MODEL}")
-        modeled.append(Aperture(key=key, base=aperture.base, size=size))
+        if (not 1 <= width <= 64 or aperture.base < 0 or aperture.base % 8
+                or size < 8 or aperture.base + size > 1 << width):
+            raise MapError(f"{COMPOSITION}'s revocation register window cannot hold aligned words")
+        start = _int(node, "interval_base")
+        length = _int(node, "interval_size")
+        # One bit per eight-byte capability granule (R-08-005a).
+        if (start < 0 or start % 64 or length <= 0 or length % 64 or length > size * 64
+                or start + length > 1 << width
+                or not any(not r.io and r.base <= start and start + length <= r.base + r.size
+                           for r in regions)):
+            raise MapError(f"{COMPOSITION}'s revocation interval must fit main memory and the bitmap")
+        modeled.append(Aperture(key=key, base=aperture.base, size=size, covered=(start, length)))
     if not found and not modeled:
         raise MapError(f"{COMPOSITION} declares no aperture at all, so a map "
                        "emitted from it would state a die with no device on it")
@@ -260,6 +274,12 @@ def _aperture_table(apertures: list[Aperture]) -> list[str]:
             "  // this package can find it in the composition under the same name."]
     out += [f"  localparam int unsigned VosAp{a.name} = {i};"
             for i, (a, _) in enumerate(sized)]
+    for aperture in apertures:
+        if aperture.covered is not None:
+            start, length = aperture.covered
+            out += ["", "  // Main memory covered by the bitmap behind the register aperture.",
+                    f"  localparam logic [63:0] VosRevocationBase = {_hex64(start)};",
+                    f"  localparam logic [63:0] VosRevocationBytes = {_hex64(length)};"]
     if unsized:
         # Keep the emitted comment generic over any unsized window rather than naming a
         # specific device, since windows are discovered by shape.
@@ -297,14 +317,14 @@ def emit(root: Path, bundle: sailbundle.Bundle | None = None) -> str:
     if not isinstance(raw_regions, list) or not raw_regions:
         raise MapError(f"{COMPOSITION} declares no memory region")
     regions = [Region.from_json(i, node) for i, node in enumerate(raw_regions)]
-    apertures = _apertures(root, loaded.get("platform"), bundle)
+    width = _int(memory, "physaddr_bits")
+    apertures = _apertures(root, loaded.get("platform"), bundle, regions, width)
 
     lines = [_HEADER, f"package {PACKAGE};", ""]
     lines += [
         "  // R-15-002a: one physical address space, this wide. Every base and size",
         "  // below is stated at 64 bits and lies inside it.",
-        f"  localparam int unsigned VosPhysAddrBits = "
-        f"{_int(memory, 'physaddr_bits')};",
+        f"  localparam int unsigned VosPhysAddrBits = {width};",
         "",
         "  // Where the attested devicetree is written (R-09-007). It shares the ROM",
         "  // region with the boot ROM and the two are held apart at composition and",

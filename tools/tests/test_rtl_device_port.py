@@ -18,16 +18,18 @@ def _fixture() -> None:
     platform = {
         "instructions_per_tick": 1,
         "uart": {"supported": True, "base": 4096, "size": 64},
+        "revocation": {"supported": True, "base": 16384, "interval_base": 32768, "interval_size": 4096},
         "blkdev": {"supported": True, "base": 8192, "size": 512, "block_bytes": 16,
                    "block_count": 3, "backing": list(range(48)),
                    "read_steps": 9, "write_steps": 8, "flush_steps": 7},
     }
     content = json.dumps({"platform": platform, "memory": {"physaddr_bits": 36}})
     with sandbox_tree({socmap.COMPOSITION: content}) as root:
-        flags, args = rtl._port_fixture(root)
+        flags, args = rtl._port_fixture(root, 128)
     ensure(flags == ("-GBlockBytes=16", "-GBlockCount=3", "-GReadSteps=9",
                      "-GWriteSteps=8", "-GFlushSteps=7"), "RTL parameters do not follow composition")
-    ensure(args == ("4096", "64", "8192", "512", "16", "3", "9", "8", "7", bytes(range(48)).hex()),
+    ensure(args == ("4096", "64", "8192", "512", "16", "3", "9", "8", "7", bytes(range(48)).hex(),
+                    "16384", "128", "32768", "4096"),
            "testbench did not receive the complete ordered fixture")
 
 
@@ -41,13 +43,16 @@ def _refusals() -> None:
         ("blkdev", "backing", [], "backing"),
         ("blkdev", "write_steps", True, "write_steps"),
         ("blkdev", "read_steps", 1 << 32, "bounded"),
+        ("revocation", "supported", False, "revocation"),
+        ("revocation", "base", None, "revocation"),
+        ("revocation", "interval_size", 32832, "revocation"),
     ):
         data = json.loads(jsonc.strip_comments(base))
         platform = data["platform"]
         platform[device][key] = platform["blkdev"]["base"] if replacement is None else replacement
         with sandbox_tree({socmap.COMPOSITION: json.dumps(data)}) as root:
             try:
-                rtl._port_fixture(root)
+                rtl._port_fixture(root, 512)
             except ValueError as exc:
                 ensure(reason in str(exc), f"unexpected {device}.{key} refusal: {exc}")
             else:
