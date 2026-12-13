@@ -106,6 +106,10 @@ def _reference_policy() -> None:
         external = {"$ref": "https://example.invalid/outside"}
         ensure(strict_integer_validator({branch: external}).is_valid("resolve"),
                f"{branch} without if attempted retrieval")
+        authored = _compiled_authored_schema(json.dumps({branch: external, "type": "string"}))
+        compiled = authored._compiled
+        ensure(compiled is not None and compiled.is_valid("resolve") and not compiled.is_valid(0),
+               f"compiled schema failed to ignore {branch} without if or lost the sibling type")
         condition = {"const": "resolve"} if active else {"not": {"const": "resolve"}}
         validator = strict_integer_validator({"if": condition, branch: external})
         ensure(validator.is_valid("dormant"), f"dormant {branch} attempted retrieval")
