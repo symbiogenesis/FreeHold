@@ -26,7 +26,7 @@ CRYPTO_INCLUDE = ROOT / "components/storage" / "include"
 CRYPTO_SOURCE = ROOT / "components/storage" / "src" / "crypto_core.c"
 PROOFS_V = ROOT / "proofs" / "AttestedSession.v"
 
-DOMAIN = b"VerifiedOS/Q22c/TLS-attestation/v1"
+DOMAIN = b"FreeHold/Q22c/TLS-attestation/v1"
 ROLE = b"tls-attesting-client"
 OP_ATTEST_LOCAL = 1
 

@@ -28,7 +28,7 @@ CRYPTO_INCLUDE = ROOT / "components/storage" / "include"
 CRYPTO_SOURCE = ROOT / "components/storage" / "src" / "crypto_core.c"
 BRIDGE_V = ROOT / "proofs" / "AttestedCustodyBridge.v"
 
-DOMAIN = b"VerifiedOS/Q22c/TLS-attestation/v1"
+DOMAIN = b"FreeHold/Q22c/TLS-attestation/v1"
 ROLE = b"tls-attesting-client"
 EXPORTER_LABEL = b"EXPORTER-Channel-Binding\x00\x00"
 
