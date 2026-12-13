@@ -57,6 +57,9 @@ def _modern_and_legacy() -> None:
     ])
     ensure(len(legacy) == 2 and legacy[0]["result"]["protocolVersion"] == sailmcp.LEGACY,
            "legacy initialization must negotiate its exact version without answering notifications")
+    ensure(discovery["_meta"][sailmcp.PREFIX + "serverInfo"]["name"]
+           == legacy[0]["result"]["serverInfo"]["name"] == "freehold-sail",
+           "discovery and initialization must identify the same FreeHold server")
     ensure("resultType" not in legacy[1]["result"], "legacy results retain their version's shape")
 
 

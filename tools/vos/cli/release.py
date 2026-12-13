@@ -86,7 +86,7 @@ def render(root: Path, inventory: object) -> tuple[dict[str, Any], dict[str, Any
         dependencies[key] = set(edges)
         component_rows.append({"type": "library", "bom-ref": f"component:{key}",
                                "name": _text(row["name"], key), "version": _text(row["version"], key),
-                               "properties": [{"name": "verifiedos:source", "value": _text(row["source"], key)}]})
+                               "properties": [{"name": "freehold:source", "value": _text(row["source"], key)}]})
 
     files = _object(source["files"], "release files")
     actual = _population(root) - _OUTPUTS

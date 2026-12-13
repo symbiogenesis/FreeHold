@@ -299,7 +299,7 @@ type Placement = tuple[int, int, str]     # size, mtime_ns, "copy" | "empty"
 def _cache_root(repo: Path) -> Path:
     """Return the per-checkout template cache directory in the system temp dir."""
     digest = hashlib.sha256(str(repo).casefold().encode()).hexdigest()[:12]
-    return Path(tempfile.gettempdir()) / f"verifiedos-selftest-cache-{digest}"
+    return Path(tempfile.gettempdir()) / f"freehold-selftest-cache-{digest}"
 
 
 def _newest_snapshot(cache: Path) -> tuple[Path, int, dict[str, list[int | str]],
@@ -1790,7 +1790,7 @@ def main(argv: list[str] | None = None) -> int:
     record = timings.claim()
     clock = timings.Clock(snapshot=record)
 
-    sandbox = args.sandbox or Path(tempfile.mkdtemp(prefix="verifiedos-selftest-"))
+    sandbox = args.sandbox or Path(tempfile.mkdtemp(prefix="freehold-selftest-"))
 
     repo = corpus_mod.find_root()
     case_jobs = min(max(1, args.jobs), len(selected))

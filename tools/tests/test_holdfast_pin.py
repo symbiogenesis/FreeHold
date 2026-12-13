@@ -104,7 +104,7 @@ def _make_fixture(base: Path) -> tuple[Path, Path, str]:
     reuse_sha = hashlib.sha256((hf_repo / "REUSE.toml").read_bytes()).hexdigest()
     lic_tree = subprocess.check_output(["git", "-C", str(hf_repo), "rev-parse", "HEAD:LICENSES"], text=True, timeout=30).strip()
 
-    vos_root = base / "VerifiedOS"
+    vos_root = base / "FreeHold"
     ev_root = vos_root / holdfast_pin.EVIDENCE_REL
     replays = {
         "q25ba": _write_bundle(ev_root, "holdfast-q25ba-test", {

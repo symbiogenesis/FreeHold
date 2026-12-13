@@ -123,7 +123,7 @@ def _mount_type_reads_the_table() -> None:
     # test touches, which is what the lint the noqa names is for
     volatile = "/tmp/vos"  # noqa: S108
     for path, kind in (("/root/build/lane-x", "ext4"), ("/mnt/c", "9p"),
-                       ("/mnt/c/Users/x/VerifiedOS", "9p"), (volatile, "tmpfs"),
+                       ("/mnt/c/Users/x/FreeHold", "9p"), (volatile, "tmpfs"),
                        ("/mnt/cd/x", "cifs"), ("/mnt/cdrom", "ext4"),
                        ("/mnt/with space/log", "xfs")):
         ensure(env.mount_type(_MOUNTINFO, path) == kind,

@@ -380,7 +380,7 @@ explicitly. The unmodified greedy generator operates on a private graph copy.
         self.upstream = upstream
         self.work_budget = _integer(work_budget, "work_budget")
         self.last_evidence: dict[str, object] = {}
-        self.__name__ = "verifiedos_checked_planner"
+        self.__name__ = "freehold_checked_planner"
 
     def __call__(self, alignment: int, specs: set[TensorSpec],
                  graph_module: GraphModule, graph_signature: object,

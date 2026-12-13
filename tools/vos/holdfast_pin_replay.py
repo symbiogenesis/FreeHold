@@ -181,7 +181,7 @@ _DIAGNOSTIC_ELABORATOR_DIGESTS: Final = (
     "f5e80b83daa58d40ea8de3e4e597b91d290371c29e747f5cdf0017937729f2d0",
 )
 # The subtraction-based disjoint-extent helper changes the adapted HoldFast
-# client's C and assembly, not the frozen VerifiedOS C baseline or its cases.
+# client's C and assembly, not the frozen FreeHold C baseline or its cases.
 # The same revision also suppresses unused backing arguments in lowering.
 _Q25BB_ADAPTER_CHANGES: Final[dict[str, tuple[str | int, str | int]]] = {
     "adapter_sha256": (
@@ -1137,7 +1137,7 @@ def rebind_q35(
             check=False,
         )
         combined = proc.stdout + proc.stderr
-        _require(proc.returncode == 0, f"VerifiedOS {test_mod} failed:\n{combined}")
+        _require(proc.returncode == 0, f"FreeHold {test_mod} failed:\n{combined}")
         matches = [
             match
             for line in combined.splitlines()
@@ -1280,7 +1280,7 @@ def _check_q25ba_refusals(
         "changed-compiler": (
             ("verifiedos_tools", "ccomp", "sha256"),
             "0" * 64,
-            "recorded VerifiedOS ccomp SHA-256 changed",
+            "recorded FreeHold ccomp SHA-256 changed",
         ),
         "changed-packet-receipt": (
             ("packet_replay", "receipt_sha256"),
@@ -1596,12 +1596,12 @@ def replay_q25ba(
         vos_log = vos_proc.stdout + vos_proc.stderr
         _require(
             vos_proc.returncode == 0 and "the tools behave as their tests hold them to." in vos_log,
-            f"VerifiedOS holdfast tests failed:\n{vos_log}",
+            f"FreeHold holdfast tests failed:\n{vos_log}",
         )
         counts = dict(re.findall(r"^ok (test_\w+): (\d+) case\(s\)$", vos_log, re.MULTILINE))
         _require(
             {"test_holdfast_packet_entry", "test_holdfast_q25ba"} <= set(counts),
-            f"missing VerifiedOS holdfast test modules: {counts}",
+            f"missing FreeHold holdfast test modules: {counts}",
         )
         return {k: int(v) for k, v in counts.items()}, vos_log
 
@@ -1616,7 +1616,7 @@ def replay_q25ba(
         baseline_rel = str(reuse_ctx["baseline_rel"])
         baseline_sha = str(reuse_ctx["baseline_sha"])
         baseline_comp = cast(Mapping[str, Any], reuse_ctx["baseline_comp"])
-        _log(f"q25ba: inputs unchanged since {baseline_rev[:7]}; reusing verified baseline + running VerifiedOS tests")
+        _log(f"q25ba: inputs unchanged since {baseline_rev[:7]}; reusing verified baseline + running FreeHold tests")
         counts, vos_log = _run_vos_holdfast_tests()
         focused_cases = dict(cast(Mapping[str, int], baseline_comp["focused_test_cases"]))
         focused_cases["verifiedos-holdfast"] = sum(counts.values())
@@ -2803,7 +2803,7 @@ def replay_q25bb(
                 cwd=root, env=mod_env, capture_output=True, text=True, timeout=300, check=False,
             )
             combined = proc.stdout + proc.stderr
-            _require(proc.returncode == 0, f"VerifiedOS {mod} failed:\n{combined}")
+            _require(proc.returncode == 0, f"FreeHold {mod} failed:\n{combined}")
             return combined
 
         with ThreadPoolExecutor(max_workers=len(mods)) as pool:
@@ -2822,7 +2822,7 @@ def replay_q25bb(
         baseline_rel = str(reuse_ctx["baseline_rel"])
         baseline_sha = str(reuse_ctx["baseline_sha"])
         baseline_comp = cast(Mapping[str, Any], reuse_ctx["baseline_comp"])
-        _log(f"q25bb: inputs unchanged since {baseline_rev[:7]}; reusing verified baseline + running VerifiedOS tests")
+        _log(f"q25bb: inputs unchanged since {baseline_rev[:7]}; reusing verified baseline + running FreeHold tests")
         guest_log_path = _run_vos_tests()
         comparison: dict[str, Any] = {
             "schema": baseline_comp["schema"],
@@ -2868,7 +2868,7 @@ def replay_q25bb(
     placement_dir = evidence / _Q25BB_PLACEMENT_BUNDLE
     placement_manifest = _load_bound_json(placement_dir / "manifest.json", _Q25BB_PLACEMENT_MANIFEST_SHA)
 
-    _log("q25bb: running VerifiedOS tests, copy client, HoldFast qualification, and footprint/locks in parallel")
+    _log("q25bb: running FreeHold tests, copy client, HoldFast qualification, and footprint/locks in parallel")
 
     def _run_target_and_syntax() -> tuple[Path, dict[str, Any], dict[str, Any]]:
         copy_q25bb_client.run(

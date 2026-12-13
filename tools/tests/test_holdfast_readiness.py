@@ -230,7 +230,7 @@ def _live_pin_readiness_passes() -> None:
 
 def _refuses_tampered_handoff_manifest_digest() -> None:
     with tempfile.TemporaryDirectory() as tmp:
-        root = Path(tmp) / "VerifiedOS"
+        root = Path(tmp) / "FreeHold"
         _copy_pin_checkout(root)
         pin = holdfast_pin.load_pin(root)
         q25ba_dir = root / holdfast_pin.EVIDENCE_REL / Path(pin["replays"]["q25ba"]["path"]).parent
@@ -248,7 +248,7 @@ def _refuses_tampered_handoff_manifest_digest() -> None:
 
 def _refuses_cross_bundle_compiler_mismatch() -> None:
     with tempfile.TemporaryDirectory() as tmp:
-        root = Path(tmp) / "VerifiedOS"
+        root = Path(tmp) / "FreeHold"
         _copy_pin_checkout(root)
         pin = holdfast_pin.load_pin(root)
         q25bb_dir = root / holdfast_pin.EVIDENCE_REL / Path(pin["replays"]["q25bb"]["path"]).parent
@@ -284,7 +284,7 @@ def _refuses_rehashed_copy_target_evidence() -> None:
         ("placement_omission", "fixed development join public ABI inventory differs"),
     ):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp) / "VerifiedOS"
+            root = Path(tmp) / "FreeHold"
             _copy_pin_checkout(root)
             pin = holdfast_pin.load_pin(root)
             bundle = root / holdfast_pin.EVIDENCE_REL / Path(pin["replays"]["q25bb"]["path"]).parent
@@ -444,7 +444,7 @@ def _copy_fixed_development_join_refusals() -> None:
 
 def _refuses_live_profile_drift() -> None:
     with tempfile.TemporaryDirectory() as tmp:
-        root = Path(tmp) / "VerifiedOS"
+        root = Path(tmp) / "FreeHold"
         _copy_pin_checkout(root)
         cfg = root / "model" / "config" / "verifiedos.json"
         cfg.write_bytes(cfg.read_bytes() + b"\n// drifted\n")
@@ -457,7 +457,7 @@ def _refuses_live_profile_drift() -> None:
 
 def _refuses_premature_deployed_claim_or_acceptance() -> None:
     with tempfile.TemporaryDirectory() as tmp:
-        root = Path(tmp) / "VerifiedOS"
+        root = Path(tmp) / "FreeHold"
         _copy_pin_checkout(root)
         pin = holdfast_pin.load_pin(root)
         q25ba_dir = root / holdfast_pin.EVIDENCE_REL / Path(pin["replays"]["q25ba"]["path"]).parent
@@ -523,7 +523,7 @@ def _portable_bundle_positive_and_tamper_refusals() -> None:
 
 def _reused_q25ba_q25bb_bundles_follow_reused_from() -> None:
     with tempfile.TemporaryDirectory() as tmp:
-        root = Path(tmp) / "VerifiedOS"
+        root = Path(tmp) / "FreeHold"
         _copy_pin_checkout(root)
         pin = holdfast_pin.load_pin(root)
         orig_rev = pin["revision"]
@@ -747,7 +747,7 @@ def _packet_entry_target_identities() -> None:
 
 def _refuses_tampered_readiness_audit_receipts() -> None:
     with tempfile.TemporaryDirectory() as tmp:
-        root = Path(tmp) / "VerifiedOS"
+        root = Path(tmp) / "FreeHold"
         _copy_pin_checkout(root)
         pin = holdfast_pin.load_pin(root)
         q25ba_dir = root / holdfast_pin.EVIDENCE_REL / Path(pin["replays"]["q25ba"]["path"]).parent
@@ -844,7 +844,7 @@ def _refuses_tampered_readiness_audit_receipts() -> None:
 
 def _source_core_coverage_matches_retained_reports() -> None:
     with tempfile.TemporaryDirectory() as tmp:
-        root = Path(tmp) / "VerifiedOS"
+        root = Path(tmp) / "FreeHold"
         _copy_pin_checkout(root)
         pin = holdfast_pin.load_pin(root)
         q25ba = root / holdfast_pin.EVIDENCE_REL / Path(pin["replays"]["q25ba"]["path"]).parent

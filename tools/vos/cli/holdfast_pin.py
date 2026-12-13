@@ -119,7 +119,7 @@ def _cmd_readiness(root: Path, args: argparse.Namespace) -> int:
         print(f"  ready locally: {', '.join(scorecard['ready_locally'])}")
         print(f"  development route receipts: {scorecard['development_route']['status']}")
         print(f"  pending hosted CI: {', '.join(scorecard['pending_verifiedos_hosted_ci'])}")
-        print(f"  pending VerifiedOS: {', '.join(scorecard['pending_verifiedos_producers'])}")
+        print(f"  pending FreeHold: {', '.join(scorecard['pending_verifiedos_producers'])}")
         print(f"  pending HoldFast: {', '.join(scorecard['pending_holdfast_producers'])}")
     return 0
 

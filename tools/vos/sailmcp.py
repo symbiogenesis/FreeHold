@@ -19,7 +19,7 @@ from vos.jsonutil import finite_float, unique_object
 
 MODERN = "2026-07-28"
 LEGACY = "2025-11-25"
-INFO = {"name": "verifiedos-sail", "version": "1"}
+INFO = {"name": "freehold-sail", "version": "1"}
 PREFIX = "io.modelcontextprotocol/"
 MAX_MESSAGE = 1_048_576
 MAX_JSON_DEPTH = 64
