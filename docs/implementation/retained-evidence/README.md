@@ -3,19 +3,22 @@
 This directory keeps verbatim copies of the evidence records that tracked files cite
 by path, among them the [completion log](../completion-log.md), the
 [project plan](../../../PLAN.md), the
-[supervisor route record](../../../components/supervisor/route/result.json) and its
-[exchange result](../../../components/supervisor/route/exchange-result.json).
+[supervisor route record](../../../components/supervisor/route/result.json.archive.gz) and its
+[exchange result](../../../components/supervisor/route/exchange-result.json.archive.gz).
 Those paths name working storage: the guest build and log roots, and a checkout's
 ignored `out/` directory. A clone carries neither, later runs overwrite the tools'
 fixed work directories, and lane cleanup removes native outputs. The copies keep each
 cited record readable after its source is gone.
 
-**Each copy sits at its cited path.** A guest path `/root/<path>` is retained at
-`root/<path>`, and a checkout path `out/<path>` at `out/<path>`. Each Markdown
-citation links its copy, using either a path label or a readable description. The
-resolved indexed target identifies the copy. The bytes are unchanged, so a SHA-256
-recorded beside a citation, or bound to the path in a JSON record, also identifies
-the copy.
+**Each record keeps its original path and bytes.** The retained path for a guest
+record `/root/<path>` is `root/<path>`. A checkout record keeps its `out/<path>`
+path. A copy can be stored directly or in a gzip archive with `.archive.gz`
+appended to that path. Markdown links point to the actual indexed file. JSON
+references and bundle manifests keep the original names. To inspect an archive,
+decompress it once. The resulting bytes are the ones identified by the cited
+SHA-256, byte count and any manifest encoding. This also applies to archived
+JSON records outside this directory that cite retained evidence. Corrupt
+archives and duplicate plain and archived copies fail validation.
 `python tools/run.py test --only retained_evidence` checks those relations and
 exercises each refusal on a sandbox control.
 
@@ -29,9 +32,10 @@ and `bytes`. Members must be indexed files beneath the manifest's own directory;
 absolute paths, traversal, missing copies and mismatched hashes or sizes fail.
 For an `encoding: gzip` member, `stored_sha256` and `stored_bytes` bind the stored
 copy, and `sha256` and `bytes` also bind its decompressed contents. Only `identity`
-and `gzip` encodings are accepted. A lossless storage change preserves the recorded
-content hash and byte count, binds the new stored bytes, and refreshes the manifest's
-external hash citation; native paths inside historical records stay unchanged.
+and `gzip` encodings are accepted. Changing a member's encoding preserves the recorded
+content hash and byte count, binds the new stored bytes and refreshes the manifest's
+external hash citation. The outer `.archive.gz` layer leaves all those identities
+unchanged. Native paths inside historical records stay unchanged.
 Each manifest requires its own hash-checked
 citation from a tracked document or record outside this directory. Listing
 another manifest as a member binds its bytes but does not cite its children.
