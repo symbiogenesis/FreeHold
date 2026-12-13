@@ -37,10 +37,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scope: [checker, runner, proof-identity, census]
+        scope: [checker, runner, schema, proof-identity, census]
         exclude:
           - scope: ${{ inputs.census && !inputs.profile_only && 'none' || 'census' }}
           - scope: ${{ inputs.profile_only && 'runner' || 'none' }}
+          - scope: ${{ inputs.profile_only && 'schema' || 'none' }}
           - scope: ${{ inputs.profile_only && 'proof-identity' || 'none' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -146,6 +147,17 @@ jobs:
           uv run --project tools --locked --exact --no-python-downloads python \
             tools/ci/runner_benchmark.py --base "$PERFORMANCE_BASE" \
             --output "$RUNNER_TEMP/performance/runner.json"
+      - name: Compare the bound schema adapter with its Python validator
+        if: ${{ matrix.scope == 'schema' }}
+        timeout-minutes: 10
+        shell: bash
+        env:
+          REQUESTED_REVISION: ${{ inputs.revision || github.sha }}
+          UV_PROJECT_ENVIRONMENT: out/venv-linux
+        run: |
+          uv run --project tools --locked --exact --no-python-downloads python \
+            tools/ci/schema_benchmark.py --revision "$REQUESTED_REVISION" \
+            --output "$RUNNER_TEMP/performance/schema.json"
       - name: Compare installed proof identities and run native controls
         if: ${{ matrix.scope == 'proof-identity' }}
         timeout-minutes: 60

@@ -216,6 +216,16 @@ diagnostic call costs. Its overhead supplies no baseline/candidate timing eviden
 The diagnostic-only input selects that worker without the paired comparisons;
 it supplies no performance or checker-acceptance verdict.
 
+The [schema comparison](ci/schema_benchmark.py) runs both validators from the
+requested revision in one process. It binds each schema once and exhausts
+`iter_errors` on the same values for the Python validator and the complete
+[adapter](vos/schema.py). This includes the input walk, Python pattern callback
+and diagnostic retries. File I/O and schema construction are outside the timed
+calls. The [untimed controls](tests/test_schema_benchmark.py) check route
+selection and ordered diagnostics. The workflow records samples and medians in
+`schema.json` for acceptance, rejection, floating-point inputs, conversion
+errors and schemas that require Python.
+
 The [retained comparison evidence](../docs/performance/tool-benchmarks-2026-10-30/README.md)
 records the completed runner improvement, proof-context timing limits and rejected
 checker experiments. The selected scanner improves both complete checker samples
