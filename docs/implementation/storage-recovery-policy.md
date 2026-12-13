@@ -42,6 +42,30 @@ The block-device contract remains unchanged. It permits non-prefix bit tears, mi
 
 The [BeamFS layout assessment](../background/architectural-alternatives.md#beamfs-style-single-device-fec-deferred) records optional logical-block FEC under R-10-021, beyond R-12-026–R-12-030's mandatory media correction and patrol. It selects no additional format. Reconstructed bytes still pass the independent decoder/authentication and complete-transaction bridge above. Successful correction neither establishes freshness nor authorizes suffix salvage. Any persistent repair must preserve the same acknowledged prefix and retained roots across its own crash cuts; a readable authenticated candidate alone supplies no durable repair verdict.
 
+The [Bcachefs 1.40 releases](https://github.com/koverstreet/bcachefs-tools/blob/v1.40.1/Changelog.mdwn)
+add independent journal replication settings and stripe identities on
+backpointers. They also report lost failure-domain settings, premature loss
+of a good copy during relocation and volatile writes counted as durable.
+Use these cases when qualifying the [availability-only block services](../spec.md#r-10-021).
+They leave the journal protocol and media layout choices with their existing owners.
+
+* **Journal copies.** Vary journal and data placement independently. Drop a
+  failure-domain assignment and check that the affected copies earn no credit
+  for independent survival. Present stale, torn and unflushed copies at reset,
+  including a failed flush during a transition to read-only operation. Check
+  recovery against the authenticated checkpoint and complete payload. Replica
+  count alone cannot select a generation or authorize acknowledgment.
+* **Stripe replacement.** Let old and replacement stripes share a block.
+  Check that each backpointer identifies the right stripe. Corrupt a later
+  fragment during relocation and reopen at every persistent write. The last
+  good source must survive until the replacement is durable and verifiable.
+  Check both the current and retained roots before allowing reuse.
+* **Bounded progress.** Exhaust the byte and operation limits on outstanding
+  writes separately. Charge stripe buffers and bound retries and copying GC
+  scans. With a device offline or the reserve exhausted, check that foreground
+  writes cannot consume the repair reserve and that incomplete work reports
+  backpressure or failure without acknowledging a partial transaction.
+
 ## Early executable publication checkpoint
 
 ### Storage critique repair acceptance
