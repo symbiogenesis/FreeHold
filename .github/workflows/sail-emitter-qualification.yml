@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       revision:
-        description: Full VerifiedOS commit already on main (empty selects dispatch SHA)
+        description: Full FreeHold commit already on main (empty selects dispatch SHA)
         type: string
         default: ""
 

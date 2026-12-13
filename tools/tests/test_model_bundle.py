@@ -14,7 +14,7 @@ from tests.harness import TOOLS, Case, ensure
 from vos import env, sailbundle
 from vos.cli import model
 
-_CI_LIBRARY = Path("/home/runner/verifiedos-guest/opam") / env.SAIL_SWITCH / "share/sail"
+_CI_LIBRARY = Path("/home/runner/freehold-guest/opam") / env.SAIL_SWITCH / "share/sail"
 
 
 def _relocated(data: bytes, library: Path) -> bytes:

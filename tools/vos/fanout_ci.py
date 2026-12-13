@@ -247,7 +247,7 @@ class GitHub:
             data=json.dumps(payload).encode("utf-8") if payload is not None else None,
             headers={"Accept": "application/vnd.github+json", "Content-Type": "application/json",
                      "Authorization": f"Bearer {self._token}",
-                     "X-GitHub-Api-Version": API_VERSION, "User-Agent": "VerifiedOS-fanout"})
+                     "X-GitHub-Api-Version": API_VERSION, "User-Agent": "FreeHold-fanout"})
         try:
             # All URLs use a fixed HTTPS origin and repository-relative paths.
             with urllib.request.build_opener(_NoRedirect).open(request, timeout=30) as response:

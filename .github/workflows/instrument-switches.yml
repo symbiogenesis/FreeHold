@@ -121,7 +121,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: instrument-plan-${{ steps.plan.outputs.label || 'unnamed' }}
-          path: ~/verifiedos-instrument/upload/
+          path: ~/freehold-instrument/upload/
           if-no-files-found: warn
           overwrite: true
           retention-days: 30
@@ -246,7 +246,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: instrument-build-${{ needs.plan.outputs.revision }}
-          path: ~/verifiedos-instrument/upload/
+          path: ~/freehold-instrument/upload/
           if-no-files-found: warn
           overwrite: true
           retention-days: 30
@@ -371,7 +371,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: instrument-import-${{ needs.plan.outputs.revision }}
-          path: ~/verifiedos-instrument/upload/
+          path: ~/freehold-instrument/upload/
           if-no-files-found: warn
           overwrite: true
           retention-days: 30
@@ -490,7 +490,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: instrument-seed-${{ matrix.run }}-${{ matrix.run == 'base' && needs.plan.outputs.base_revision || needs.plan.outputs.revision }}
-          path: ~/verifiedos-instrument/upload/
+          path: ~/freehold-instrument/upload/
           if-no-files-found: warn
           overwrite: true
           retention-days: 30
@@ -555,7 +555,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: instrument-join-${{ needs.plan.outputs.revision }}
-          path: ~/verifiedos-instrument/upload/
+          path: ~/freehold-instrument/upload/
           if-no-files-found: warn
           overwrite: true
           retention-days: 30

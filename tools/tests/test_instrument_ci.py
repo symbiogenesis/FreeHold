@@ -26,7 +26,7 @@ from vos.cli import instrument_ci as reader
 # state, and a sharded run spreads them over every shard (vos/cli/test.py).
 INDEPENDENT_CASES = True
 
-REPO = "example/verifiedos"
+REPO = "example/freehold"
 NONCE = "0123456789abcdef"
 
 
@@ -446,7 +446,7 @@ def _reader_decides_a_refused_plan() -> None:
             "id": 9, "path": f".github/workflows/{reader.WORKFLOW_FILE}",
             "event": "workflow_dispatch", "head_sha": commits["tip"], "status": "completed",
                "display_title": f"instrument-switches:ic-{NONCE} abc1234",
-               "html_url": "https://github.com/example/verifiedos/actions/runs/9"}
+               "html_url": "https://github.com/example/freehold/actions/runs/9"}
         jobs = [_job("plan", "failure"), *(_job(name, "skipped") for name in ("build", "import", "join"))]
         lines, held, calls = _read(root, run, jobs, artifacts)
         ensure(held and "== verdict: refused by the plan; no later job started" in lines
@@ -484,7 +484,7 @@ def _reader_reproduces_and_compares() -> None:
             "id": 9, "path": f".github/workflows/{reader.WORKFLOW_FILE}",
             "event": "workflow_dispatch", "head_sha": tip, "status": "completed",
                "display_title": f"instrument-switches:{tip}",
-               "html_url": "https://github.com/example/verifiedos/actions/runs/9"}
+               "html_url": "https://github.com/example/freehold/actions/runs/9"}
         lines, held, _ = _read(root, run, jobs, artifacts, parent=tip)
         ensure(held and "== verdict: passed" in lines and "== closing evidence: holds" in lines
                and any(line.startswith(f"== git diff --quiet {tip} {tip} -- <")

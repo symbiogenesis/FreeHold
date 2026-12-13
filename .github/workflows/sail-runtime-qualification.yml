@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       revision:
-        description: Full VerifiedOS commit SHA already on main
+        description: Full FreeHold commit SHA already on main
         type: string
         required: true
       candidate_revision:
