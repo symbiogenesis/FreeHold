@@ -112,7 +112,7 @@ difference remains inconclusive. The raw records identify the measured source
 revision; later evidence-only commits do not supply additional timing samples.
 
 The [initial attempt](https://github.com/symbiogenesis/FreeHold/actions/runs/41108543698)
-retains [partial runner evidence](41108543698-runner.json) and its
+retains [partial runner evidence](41108543698-runner.json.archive.gz) and its
 [proof-context record](41108543698-proof-identity.json). Baseline source placement
 outside the repository prevented imports from locating repository-owned data. The
 checker failed before recording samples; the runner stopped before its complete

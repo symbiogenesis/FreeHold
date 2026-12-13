@@ -372,11 +372,11 @@ optional path; the implementation makes no presumed build-speed improvement.
 
 ## Recorded qualification
 
-The 2026-09-21 [journal](sail-assistance-evidence/assist.json),
-[compiler controls](sail-assistance-evidence/assist-controls.json),
-[LSP](sail-assistance-evidence/lsp.json), [Isla](sail-assistance-evidence/isla.json)
-and [static-library](sail-assistance-evidence/modular.json) reports are verbatim
-exports from the commands' native output files. Their schemas are exercised by
+The 2026-09-21 [journal](sail-assistance-evidence/assist.json.archive.gz),
+[compiler controls](sail-assistance-evidence/assist-controls.json.archive.gz),
+[LSP](sail-assistance-evidence/lsp.json.archive.gz), [Isla](sail-assistance-evidence/isla.json.archive.gz)
+and [static-library](sail-assistance-evidence/modular.json.archive.gz) reports are gzip archives
+of the original command outputs. Their schemas are exercised by
 `python tools/run.py test --only sail_assistance_evidence`. These are historical
 observations for their recorded bytes, not current reusable build receipts.
 Absolute native paths identify retained logs and artifacts on the qualification

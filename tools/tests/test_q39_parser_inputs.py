@@ -172,6 +172,10 @@ def _joins_original_basis() -> None:
         selected, catalog = bind([candidate])
         measured = selected.measure()
         basis = selected.retained_basis(catalog, measured)
+        packed = _write(root / "catalog.json.archive.gz", gzip.compress(catalog.path.read_bytes()))
+        archived = replace(sources, additional=(packed,))
+        ensure(archived.retained_basis(packed, archived.measure()) == replace(basis, catalog=packed),
+               "the archived catalog must bind the same candidate as the original")
         ensure(basis.original_root == original and basis.receipt.path == receipt, str(basis))
         ensure(basis.copied_seal.path == copied_seal and basis.configuration.path.parent == receipt.parent,
                str(basis))

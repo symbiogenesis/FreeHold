@@ -15,7 +15,7 @@ from itertools import batched
 from pathlib import Path
 from typing import cast
 
-from vos import env
+from vos import corpus, env
 from vos.cli.worktree import WorktreeError
 from vos.cli.worktree import verify as verify_worktree
 from vos.compiler_relocation import CATALOG
@@ -288,7 +288,10 @@ class InputSources:
         identities = dict(measured)
         if identities.get(catalog.path.as_posix()) != catalog.sha256:
             raise ReplayError("Q39 catalog is absent from the measured ledger")
-        raw = _object(_bound_bytes(catalog))
+        payload = _bound_bytes(catalog)
+        if catalog.path.name.endswith(corpus.ARCHIVE_SUFFIX):
+            payload = corpus.gzip_contents(payload)
+        raw = _object(payload)
         revision = _object(_bound_bytes(self.historical_operation)).get("source_revision")
         members = raw.get("candidates")
         if raw.get("schema") != CATALOG or not isinstance(members, list):

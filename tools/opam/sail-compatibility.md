@@ -168,7 +168,7 @@ unchanged. Q35o owns the matching canonical backend spelling.
 
 The [frozen-query inventory](../../docs/implementation/retained-evidence/q35n-20261013/frozen-query-inventory.json)
 names the queries and public declarations. Its
-[comparison](../../docs/implementation/retained-evidence/q35n-20261013/frozen-comparison.json)
+[comparison](../../docs/implementation/retained-evidence/q35n-20261013/frozen-comparison.json.archive.gz)
 records byte-identical elaborated types, universes and transparent bodies for
 823 declarations across 21 modules, including Inhabited's two aliases.
 Those are the inventory's counts; neither source-name enumeration nor a

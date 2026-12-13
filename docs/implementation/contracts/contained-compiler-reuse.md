@@ -243,7 +243,7 @@ remains pending with the shared batch.
 
 ## Retained incomplete compilation
 
-[The recorded candidate catalog](../retained-evidence/q39/compilation-candidates-20261012.json)
+[The recorded candidate catalog](../retained-evidence/q39/compilation-candidates-20261012.json.archive.gz)
 preserves source revisions, archive/compiler/input/lock hashes, original commands,
 logs and timings, producer identities and native retention locations. It is a
 dated observation, not a live index or a backup of the contained bytes. Compiler

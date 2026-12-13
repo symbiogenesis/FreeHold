@@ -52,8 +52,8 @@ def _observe_parser(source: Path, revision: str, owner: str, lane_root: Path,
                         "de44b9407ee1cfe375709f93a61bcbeb6e5a838f02fa6db2533aa7f703a78af9"),
             source, tool("git"), driver,
         )
-        catalog = FileBinding(evidence / "compilation-candidates-20261012.json",
-                              "fe0f3e5f8829afd5e287eb7c74ed8937cdc1c5ce846b09439fa0f22a5dcd9dca")
+        catalog = FileBinding(evidence / "compilation-candidates-20261012.json.archive.gz",
+                              "ff32223d8175be3e5d9723f592b7d837aebd88a36ffdb3e7b9f2df0be7e72ea0")
         objdump, addr2line = tool("objdump"), tool("addr2line")
         prepared = prepare(sources, catalog=catalog, objdump=objdump, addr2line=addr2line)
         if timed_preflight:

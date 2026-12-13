@@ -695,7 +695,7 @@ reducing the right-hand side of a nested comparison in the fallback for two
 flexible heads. A surrounding frame is checking a let body.
 
 Match `stop.json`, `mi.log`, `inferior.maps` and `continuation.json` to the
-native artifact identities in the [matched stop report](../retained-evidence/q39/parser-matched-20261129/report.json).
+native artifact identities in the [matched stop report](../retained-evidence/q39/parser-matched-20261129/report.json.archive.gz).
 Check the ELF, installed sources and the two binutils against the continuation
 ledger. For the stopped frame, subtract the executable mapping base
 `0xb6fac7fc0000` from its saved PC. For a caller, subtract a further four
@@ -725,7 +725,7 @@ needs a landed capture method and bound under the
 
 The exact checker ELF and its `typeops.ml` identify places to read the argument
 index and delimit its conversion. The
-[matched stop report](../retained-evidence/q39/parser-matched-20261129/report.json)
+[matched stop report](../retained-evidence/q39/parser-matched-20261129/report.json.archive.gz)
 binds the continuation ledger, which records the checker, source and `objdump`
 used for this static reading. Inspect `0x4a7fd0` through `0x4a843b` in that ELF.
 `type_of_apply` starts the loop at argument zero. The loop saves the tagged OCaml
@@ -768,7 +768,7 @@ predicate before implementing or running the timed observer. A result applies
 to the selected interval and retains the exact observed prefix.
 
 Use only the sealed `vm-clean-rebuild-1` basis from the
-[matched stop](../retained-evidence/q39/parser-matched-20261129/report.json).
+[matched stop](../retained-evidence/q39/parser-matched-20261129/report.json.archive.gz).
 Its continuation record has SHA-256
 `8f2ac8b3f021c8f628f2bbe5b8b028d312c0849bc2710ed18ed3bb64dcd5b75b` and its
 checker has SHA-256

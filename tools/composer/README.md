@@ -370,7 +370,7 @@ It binds the prepared outputs, compiler stream, generated adapters and both
 retained ELF replicas to the
 [standalone assembly evidence](../../docs/implementation/retained-evidence/holdfast-q25bb-standalone-assembly-20261125/manifest.json),
 SHA256 `566158ee04d4b70fbd5a54928357a98d1f0945c16da5ffa1f3ba94b5b294d34b`.
-The [retained runtime receipt](../../docs/implementation/retained-evidence/holdfast-q25bb-standalone-runtime-20261125/report.json)
+The [retained runtime receipt](../../docs/implementation/retained-evidence/holdfast-q25bb-standalone-runtime-20261125/report.json.archive.gz)
 records the native location of the replicas.
 
 The command assembles the complete compiler stream and adapters at the recorded

@@ -6,6 +6,7 @@ import json
 from jsonschema import Draft202012Validator
 
 from tests.harness import TOOLS, Case, ensure
+from vos.retained_evidence import read_record
 
 
 def _published_reports() -> None:
@@ -20,7 +21,7 @@ def _published_reports() -> None:
     reports = {}
     for name, path in contracts.items():
         schema = json.loads(path.read_text(encoding="utf-8"))
-        report = json.loads((evidence / f"{name}.json").read_text(encoding="utf-8"))
+        report = json.loads(read_record(evidence / f"{name}.json"))
         Draft202012Validator(schema).validate(report)
         reports[name] = report
     ensure(reports["assist"]["state"] == "closed" and

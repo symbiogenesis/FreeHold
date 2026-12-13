@@ -19,7 +19,7 @@ from typing import Any
 
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
-from vos import jsonc, socmap  # noqa: E402
+from vos import corpus, jsonc, socmap  # noqa: E402
 
 ROOT = TOOLS.parent
 DECLARATION = "interfaces/device-registers.json"
@@ -35,7 +35,7 @@ REQUIRED_MODEL_SOURCES = ("model/model/sys/block_device.sail", "model/model/sys/
                           "model/c_emulator/riscv_platform_if.cpp", socmap.COMPOSITION)
 MODEL_SOURCE_PREFIXES = ("model/model/", "model/c_emulator/", "model/dependencies/",
                          "model/config/", "model/handwritten_support/", "model/sail_runtime/")
-VERILATOR_RECEIPT = "docs/implementation/retained-evidence/q48a-pinned-verilator-20261130/receipt.json"
+VERILATOR_RECEIPT = "docs/implementation/retained-evidence/q48a-pinned-verilator-20261130/receipt.json.archive.gz"
 
 
 def digest(path: Path) -> str:
@@ -137,7 +137,7 @@ def run(args: argparse.Namespace) -> None:
         raise ValueError("generated RTL map differs from the declared composition")
     verilator = args.verilator.resolve()
     version = subprocess.check_output([verilator, "--version"], text=True).strip()
-    pin = json.loads((ROOT / VERILATOR_RECEIPT).read_text(encoding="utf-8"))["tool"]
+    pin = json.loads(corpus.scan_bytes(ROOT, VERILATOR_RECEIPT))["tool"]
     if version.split()[1:2] != [pin["version"]]:
         raise ValueError(f"expected Q48a's pinned Verilator, found {version}")
     tool_artifacts = {path: digest(path) for path in
