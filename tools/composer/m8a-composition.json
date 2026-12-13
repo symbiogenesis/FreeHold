@@ -76,7 +76,7 @@
         },
         {
           "path": "tools/vos/receipts.py",
-          "sha256": "f8a610ba6dbc6c2ab69fa18506f974cfa71decdb58278c3fb6765e9e08560ca0"
+          "sha256": "4f636a0e3a28476dbdd6c3cdfcef7572c40542cb8c45e765f98afff401435514"
         },
         {
           "path": "tools/vos/rocqterm.py",
@@ -137,7 +137,7 @@
         },
         {
           "path": "tools/vos/config.py",
-          "sha256": "66c87ce0bbaaf1e1c110710b9b8612795f25578eb7becba57c1610fa6fc4f19c"
+          "sha256": "eeb4e21b0cb7ecf5c594d85d6cfee8e96d22cfc99d3799bbcc4017d0b6aaf879"
         },
         {
           "path": "tools/vos/copy_package_sources.py",
@@ -145,7 +145,7 @@
         },
         {
           "path": "tools/vos/corpus.py",
-          "sha256": "5ae4209bd763c79c00c0b388d62d9cd1f322a68735ab9f8d8c8ae19bbf30736d"
+          "sha256": "1090df8775db233d175870702c19c1d07a231288612d94c4871b2632862eaa26"
         },
         {
           "path": "tools/vos/dialect.py",
@@ -197,7 +197,7 @@
         },
         {
           "path": "tools/vos/receipts.py",
-          "sha256": "f8a610ba6dbc6c2ab69fa18506f974cfa71decdb58278c3fb6765e9e08560ca0"
+          "sha256": "4f636a0e3a28476dbdd6c3cdfcef7572c40542cb8c45e765f98afff401435514"
         },
         {
           "path": "tools/vos/rocqterm.py",
@@ -550,7 +550,7 @@
         },
         {
           "path": "tools/vos/config.py",
-          "sha256": "66c87ce0bbaaf1e1c110710b9b8612795f25578eb7becba57c1610fa6fc4f19c"
+          "sha256": "eeb4e21b0cb7ecf5c594d85d6cfee8e96d22cfc99d3799bbcc4017d0b6aaf879"
         },
         {
           "path": "tools/vos/copy_envelope.py",
@@ -582,7 +582,7 @@
         },
         {
           "path": "tools/vos/corpus.py",
-          "sha256": "5ae4209bd763c79c00c0b388d62d9cd1f322a68735ab9f8d8c8ae19bbf30736d"
+          "sha256": "1090df8775db233d175870702c19c1d07a231288612d94c4871b2632862eaa26"
         },
         {
           "path": "tools/vos/device_registers.py",
@@ -674,11 +674,15 @@
         },
         {
           "path": "tools/vos/receipts.py",
-          "sha256": "f8a610ba6dbc6c2ab69fa18506f974cfa71decdb58278c3fb6765e9e08560ca0"
+          "sha256": "4f636a0e3a28476dbdd6c3cdfcef7572c40542cb8c45e765f98afff401435514"
         },
         {
           "path": "tools/vos/register.py",
-          "sha256": "b59170d22a2a2074c3cdade9510362c8e1fa0a1086694f89afa1b3d7efe67534"
+          "sha256": "851e2bc8d1722f06673dd6aeaa0afaffed0589cd8bb58002e96b3c4d71b21fc1"
+        },
+        {
+          "path": "tools/vos/requirement_ids.py",
+          "sha256": "fe795a28fcd850afde2dd3a3c897c1be0abb6f7bcb3b58fc7ee6b1495521c8b9"
         },
         {
           "path": "tools/vos/ring.py",
@@ -727,7 +731,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/copy-service.json",
-        "sha256": "930f7ddfa412d1d7304804621bc907412e266226d971af4bfda4bb58beff7654"
+        "sha256": "02b68be079a30f6fb59c56bb22f70544e96dcd0fa8753556951573e02aab3efe"
       },
       "artifact_slot": "copy-service-artifact",
       "entry": null,
@@ -886,7 +890,7 @@
         },
         {
           "path": "tools/vos/config.py",
-          "sha256": "66c87ce0bbaaf1e1c110710b9b8612795f25578eb7becba57c1610fa6fc4f19c"
+          "sha256": "eeb4e21b0cb7ecf5c594d85d6cfee8e96d22cfc99d3799bbcc4017d0b6aaf879"
         },
         {
           "path": "tools/vos/copy_activation.py",
@@ -918,7 +922,7 @@
         },
         {
           "path": "tools/vos/corpus.py",
-          "sha256": "5ae4209bd763c79c00c0b388d62d9cd1f322a68735ab9f8d8c8ae19bbf30736d"
+          "sha256": "1090df8775db233d175870702c19c1d07a231288612d94c4871b2632862eaa26"
         },
         {
           "path": "tools/vos/device_registers.py",
@@ -1010,11 +1014,15 @@
         },
         {
           "path": "tools/vos/receipts.py",
-          "sha256": "f8a610ba6dbc6c2ab69fa18506f974cfa71decdb58278c3fb6765e9e08560ca0"
+          "sha256": "4f636a0e3a28476dbdd6c3cdfcef7572c40542cb8c45e765f98afff401435514"
         },
         {
           "path": "tools/vos/register.py",
-          "sha256": "b59170d22a2a2074c3cdade9510362c8e1fa0a1086694f89afa1b3d7efe67534"
+          "sha256": "851e2bc8d1722f06673dd6aeaa0afaffed0589cd8bb58002e96b3c4d71b21fc1"
+        },
+        {
+          "path": "tools/vos/requirement_ids.py",
+          "sha256": "fe795a28fcd850afde2dd3a3c897c1be0abb6f7bcb3b58fc7ee6b1495521c8b9"
         },
         {
           "path": "tools/vos/retained_evidence.py",
@@ -1055,7 +1063,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/composer.json",
-        "sha256": "9f238bb797c3b5c516e3c95b0f1a8b19b0e0f84ffd3824bdeb074cd790c5558a"
+        "sha256": "5ce6aea035d7aa02e5caf529272a6f6181dc5036a974be17033044724392c05d"
       },
       "artifact_slot": "composer-artifact",
       "entry": null,
@@ -1166,7 +1174,7 @@
         },
         {
           "path": "tools/vos/config.py",
-          "sha256": "66c87ce0bbaaf1e1c110710b9b8612795f25578eb7becba57c1610fa6fc4f19c"
+          "sha256": "eeb4e21b0cb7ecf5c594d85d6cfee8e96d22cfc99d3799bbcc4017d0b6aaf879"
         },
         {
           "path": "tools/vos/copy_package_sources.py",
@@ -1174,7 +1182,7 @@
         },
         {
           "path": "tools/vos/corpus.py",
-          "sha256": "5ae4209bd763c79c00c0b388d62d9cd1f322a68735ab9f8d8c8ae19bbf30736d"
+          "sha256": "1090df8775db233d175870702c19c1d07a231288612d94c4871b2632862eaa26"
         },
         {
           "path": "tools/vos/dialect.py",
@@ -1230,11 +1238,15 @@
         },
         {
           "path": "tools/vos/receipts.py",
-          "sha256": "f8a610ba6dbc6c2ab69fa18506f974cfa71decdb58278c3fb6765e9e08560ca0"
+          "sha256": "4f636a0e3a28476dbdd6c3cdfcef7572c40542cb8c45e765f98afff401435514"
         },
         {
           "path": "tools/vos/register.py",
-          "sha256": "b59170d22a2a2074c3cdade9510362c8e1fa0a1086694f89afa1b3d7efe67534"
+          "sha256": "851e2bc8d1722f06673dd6aeaa0afaffed0589cd8bb58002e96b3c4d71b21fc1"
+        },
+        {
+          "path": "tools/vos/requirement_ids.py",
+          "sha256": "fe795a28fcd850afde2dd3a3c897c1be0abb6f7bcb3b58fc7ee6b1495521c8b9"
         },
         {
           "path": "tools/vos/rocqterm.py",
@@ -1259,7 +1271,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/admission.json",
-        "sha256": "50720422e882dc6f4935cf7914f54eb646cdff2d9e89358c2327851f697ad40a"
+        "sha256": "6619654121ef520feb274c693ba36564b168cfa4b8752bf1b4ad14a1305aded9"
       },
       "artifact_slot": "admission-artifact",
       "entry": null,
