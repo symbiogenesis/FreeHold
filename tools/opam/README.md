@@ -103,12 +103,12 @@ SHA-256 `9eceede2ed458b4ce5a2ea7a5906a9103d27a5b026fbfc825b5f3b129eada89f`, reco
 snapshot export, SHA-256 `91bf54af8abad50f2809f7a1797e4e8f84cd36653cc77c073681c6036e7cd7d0`,
 and the byte-identical re-export. The remaining commit pins are listed below.
 
-| Package | Upstream | Commit | Why no release serves | Retired by |
+| Package | Upstream | Commit | Original constraint | Adoption requirement |
 | --- | --- | --- | --- | --- |
-| `coq-quickchick` | [QuickChick/QuickChick](https://github.com/QuickChick/QuickChick) | `3d4d6c0e9f72172a9f0b26db61c5496ec8e0f568` | 2.2.0, the latest release, cannot install: the latest release of its `coq-simple-io` dependency, 1.11.0, caps Coq below 9.2. The commit, one past 2.2.0, is the one Rocq V9.3.0's own CI overlay builds, and adapts the plugin to [rocq#22207](https://github.com/rocq-prover/rocq/pull/22207)'s record syntax | the first `coq-quickchick` release admitting Rocq 9.3.0 |
-| `coq-simple-io` | [Lysxia/rocq-simple-io](https://github.com/Lysxia/rocq-simple-io) | `d035c0a85f0bde4ad56c31a9fa9ef3cb5e8d0f18` | 1.11.0, the latest release, caps Coq below 9.2 and dune below 3.22. The commit, the overlay's, states neither cap | the first `coq-simple-io` release admitting Rocq 9.3.0 |
+| `coq-quickchick` | [QuickChick/QuickChick](https://github.com/QuickChick/QuickChick) | `3d4d6c0e9f72172a9f0b26db61c5496ec8e0f568` | QuickChick 2.2.0 requires the old Simple IO package, whose release caps Coq below 9.2. Rocq V9.3.0's CI overlay builds this commit, which adapts the plugin to [rocq#22207](https://github.com/rocq-prover/rocq/pull/22207)'s record syntax. | The hosted export of the candidate below |
+| `coq-simple-io` | [Lysxia/rocq-simple-io](https://github.com/Lysxia/rocq-simple-io) | `d035c0a85f0bde4ad56c31a9fa9ef3cb5e8d0f18` | Release 1.11.0 caps Coq below 9.2 and Dune below 3.22. Rocq's overlay selects this commit to permit the newer toolchain. | The hosted export using `rocq-simple-io` 1.12.0 |
 
-The QuickChick recipe uses dune 3.23.1. Its MathComp dependency brings in
+The qualified QuickChick snapshot uses Dune 3.23.1. Its MathComp dependency brings in
 `rocq-elpi` 3.5.1 through `rocq-hierarchy-builder`. That version of Elpi requires
 dune 3.13 or later and below 3.24.
 
@@ -171,50 +171,43 @@ To refresh a resolution, update repository metadata, review `opam upgrade --swit
 
 ## Rocq dependency refresh
 
-The current upstream review is dated 2026-11-27. Released metadata was read at
-opam-repository revision
-[`f23eddce`](https://github.com/ocaml/opam-repository/tree/f23eddce580789b915c0a29ed3b90a3f8c8e214d/packages)
-and rocq-released revision
-[`d8e26478`](https://github.com/rocq-prover/opam/tree/d8e264789b0dd225a865ea6c923b0f75b82ad93f/released/packages).
-Rocq, Stdlib, stdpp, ExtLib, CertiRocq and the released lowering packages remain
-at the versions above. The qualified snapshots retain their 2026-10-19 evidence.
-The [package enumeration](../../docs/implementation/evidence/rocq-dependency-refresh-20261127.json)
-records the reviewed lock entries against those metadata revisions. The
-[Guest bootstrap](../ci/bootstrap_guest.py) consumes the exact reviewed files
-from digest-pinned archives and rechecks them on cache reuse. Local and
-experimental import recipes use their own repository setup. Availability,
-consumer constraints, and native build and kernel qualification still apply.
-The QuickChick candidate moves
-to the latest `master` commit and unblocked dune/elpi closure below; Q45 retains
-qualification and production-lock adoption.
+The 2026-12-13 review selects
+[`615c2035`](https://github.com/ocaml/opam-repository/tree/615c20356c202f0e50ee5b3903c92b878de7c2a8/packages)
+for the default opam repository and
+[`f62cac9a`](https://github.com/rocq-prover/opam/tree/f62cac9a3fd64e9541e0976be6c00160f5c7cedc/released/packages)
+for `rocq-released`. The archive comparison found byte-identical package
+definitions and patches for the releases named by the existing snapshots.
+[Guest bootstrap](../ci/bootstrap_guest.py) uses the refreshed digests for
+installation and cache reuse. The
+[2026-11-27 enumeration](../../docs/implementation/evidence/rocq-dependency-refresh-20261127.json)
+records the earlier candidate selection. The optional
+[Sail LSP closure](../sail-lsp/sources.lock.json) already uses the newest
+published versions of those packages.
 
-The next QuickChick recipe selects QuickChick commit
-`3e9d210807ed7f4185ed04e2d7900cf64d5184a6`, simple-io commit
-`5c70625af00af6182817e490d93247cdefbed2e1`, `dune.3.25.0`, and
-`ocaml_intrinsics_kernel.v0.17.3`. Keep Rocq 9.3.0, OCaml 5.4.1, findlib 1.9.8,
-Stdlib 9.2.0 and ExtLib 0.13.2. Released `rocq-elpi` 3.7.0 and `elpi` 4.1.1
-remove the `dune < 3.24` cap, allowing `dune` 3.25.0 alongside
-`rocq-hierarchy-builder` 1.10.4 and `cmdliner` 2.1.2. The source comparison for
-[QuickChick](https://github.com/QuickChick/QuickChick/compare/3d4d6c0e9f72172a9f0b26db61c5496ec8e0f568...3e9d210807ed7f4185ed04e2d7900cf64d5184a6)
-and [simple-io](https://github.com/Lysxia/rocq-simple-io/compare/d035c0a85f0bde4ad56c31a9fa9ef3cb5e8d0f18...5c70625af00af6182817e490d93247cdefbed2e1)
-retain the old APIs below Rocq 9.4 through version guards, and QuickChick fixes
-`Nat.sub`, `Hexadecimal.int` and `Number.int` extraction. Although
-`Lysxia/rocq-simple-io` published `rocq-simple-io` 1.12.0 admitting `rocq-core <
-9.4`, commit `8cedb0c8` renames its opam package from `coq-simple-io` to
-`rocq-simple-io`, whereas `coq-quickchick.opam` still requires `coq-simple-io >=
-1.6.0`; the recipe therefore stays at `5c70625af00af6182817e490d93247cdefbed2e1`.
-Simple-io also propagates the universe state returned by `interp_constr`;
-qualification must exercise polymorphic extraction as well as the existing
-property harness. Static review supplies no build verdict. Selected license
-readings belong to [the third-party ledger](../../THIRD-PARTY.md#development-tools-contained-by-use).
+The QuickChick recipe selects the
+[`v2.2.1` tag](https://github.com/QuickChick/QuickChick/tree/6c5777252afba58405cbf755c44d3c36cbe071a0)
+by commit pending publication of its opam package. Its
+[package declaration](https://github.com/QuickChick/QuickChick/blob/6c5777252afba58405cbf755c44d3c36cbe071a0/coq-quickchick.opam)
+accepts both Simple IO package names and requires `dune >= 3.21 & < 3.24`.
+The recipe pairs Dune 3.23.1 with published `rocq-simple-io` 1.12.0, whose
+[opam declaration](https://github.com/rocq-prover/opam/blob/f62cac9a3fd64e9541e0976be6c00160f5c7cedc/released/packages/rocq-simple-io/rocq-simple-io.1.12.0/opam)
+requires Dune 3.23 or later and Rocq below 9.4. Rocq 9.3.0, OCaml 5.4.1,
+findlib 1.9.8, Stdlib 9.2.0, ExtLib 0.13.2 and `ocaml_intrinsics_kernel`
+v0.17.3 are the other selected roots. The isolated opam dry run resolved
+this recipe with Rocq-Elpi 3.7.0, Elpi 4.1.1, Hierarchy Builder 1.10.4 and
+Cmdliner 2.1.2. QuickChick 2.2.1 changes extraction of `Nat.sub`,
+`Hexadecimal.int`, `Number.int` and random draws over large ranges.
+Simple IO propagates the universe state returned by
+`interp_constr`. Qualification must exercise polymorphic extraction and the
+existing property harness. [Selected licenses](../../THIRD-PARTY.md#development-tools-contained-by-use)
 
-Before moving recipe pins, ordinary checks and provisioning must recognize
-the qualified lock's source, while `--recipe` recognizes only the candidate's
-source. Focused controls must accept each source in its own mode and reject
-crossed sources before staging. The recipe remains a candidate until the
-[hosted instrument route](../ci/README.md#instrument-switch-route) passes its
-fresh build, property checks, independent import and seeded comparison against
-the qualified lock. Only that passing run's export replaces the lock. Stop on
+Ordinary checks and provisioning require the qualified lock's source.
+`--recipe` requires the candidate's source. Focused controls must accept each
+source in its own mode and reject crossed sources before staging.
+Candidate adoption requires a passing fresh build, property checks, independent
+import and seeded comparison against the qualified lock through the
+[hosted instrument route](../ci/README.md#instrument-switch-route).
+Only that passing run's export replaces the lock. Stop on
 a changed statement, assumption, unsupported API or failed property. Compatible
 released packages retire the source pins under the existing rule.
 
@@ -244,11 +237,10 @@ together with: (1) Fiat-Crypto generator rebuild and re-emission
 [manifest.json](../generated/fiat-crypto/manifest.json) to `rocq.lock`'s exact
 SHA-256 under `K-88`), (2) [sail-support-qualification.json](sail-support-qualification.json)'s
 `base_lock.sha256` refresh, (3) [development-tools.json](../development-tools.json)'s
-`dune_109` and `dune_110` update, and (4) Guest CI acceptance. `quickchick.lock`
-retains `dune.3.23.1` (`quickchick.py`'s `DUNE`) until a passing hosted
-[instrument-switches.yml](../../.github/workflows/instrument-switches.yml)
-(`build=recipe`) run exports the `RECIPE_DUNE = "3.25.0"` switch, collapsing
-`DUNE` and `RECIPE_DUNE` back to `3.25.0`. `contained-compiler.lock` remains at
+`dune_109` and `dune_110` update, and (4) Guest CI acceptance. The
+[hosted instrument route](../ci/README.md#instrument-switch-route) owns
+QuickChick adoption. Both its qualified and candidate recipes select Dune
+3.23.1. `contained-compiler.lock` remains at
 `dune.3.24.2` (with `ocaml-base-compiler.4.14.5` and `dune.3.25.0` as
 candidates) pending Q39's contained-compiler rebuild because
 [compiler_provenance.py](../vos/compiler_provenance.py) binds retained target
@@ -257,16 +249,15 @@ receipts to that lock's SHA-256. `rupicola.lock` (Rocq 9.2.0) and
 `rocq-runtime` (`dune < 3.24`) until those stacks move to Rocq 9.3.0.
 
 Retained versions have concrete constraints: CertiRocq's
-[published metadata](https://github.com/rocq-prover/opam/blob/d8e264789b0dd225a865ea6c923b0f75b82ad93f/released/packages/rocq-certirocq/rocq-certirocq.0.9.1%2B9.1/opam)
+[published metadata](https://github.com/rocq-prover/opam/blob/f62cac9a3fd64e9541e0976be6c00160f5c7cedc/released/packages/rocq-certirocq/rocq-certirocq.0.9.1%2B9.1/opam)
 requires WasmCert exactly 2.2.0 and Rocq below 9.2; `rocq-equations.1.3.2+9.3` is
 now published for Rocq 9.3, while MetaRocq (`1.5.1+9.2`, no `+9.3` release),
 `coq-wasm` (`2.2.1`, `< 9.3~`) and `coq-menhirlib` (`20260209`, `< 9.3`) still
 exclude released Rocq 9.3.0 adoption. `rocq-elpi` 3.7.0 and `elpi` 4.1.1 lift
 the `dune < 3.24` cap from 9.3.0 closures, while `rocq-runtime` 9.1.1 and 9.2.0
 retain it. Stable findlib 1.9.8 still excludes OCaml 5.5 and later (`1.9.9~preview`
-is marked `avoid-version`). The `rocq-sail-stdpp` 0.20.3 (`< 9.3~`),
-`coq-quickchick` 2.2.0 / `coq-simple-io` 1.11.0, and released lowering-package
-refusals above remain applicable.
+is marked `avoid-version`). The `rocq-sail-stdpp` 0.20.3 (`< 9.3~`) and
+released lowering-package refusals above remain applicable.
 
 [Q45-i](../../docs/implementation/completion-log.md#q45-i-separate-the-quickchick-candidate-recipe-from-the-qualified-lock)
 accepts candidate and qualified source separation. Q45-ii in [the plan](../../PLAN.md)

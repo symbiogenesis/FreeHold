@@ -986,20 +986,18 @@ def _the_quickchick_lock_is_the_qualified_switch() -> None:
 
 
 def _the_recipe_pins_whole_commits_and_is_asked_by_name() -> None:
-    """QuickChick's recipe pins each upstream to one whole commit, creates the switch the
-    recipe's constants name at the repository's OCaml, pins before it installs, and
-    installs the released ExtLib and every pinned package beside the Rocq, Stdlib and
-    dune it states; and
-    `check --recipe` asks that switch alone and holds the pinned commit, a release
-    refused there."""
+    """The candidate pins QuickChick's exact source and installs released dependencies.
+
+    `check --recipe` asks the candidate switch alone and requires the pinned commit.
+    """
     convention = (f"verifiedos-quickchick-{gallina.QUICKCHICK_RECIPE_ROCQ_VERSION}-ocaml-"
                   f"{env.OCAML_VERSION}")
     ensure(convention == gallina.QUICKCHICK_RECIPE_SWITCH,
            "the recipe's switch does not follow the project's naming convention")
     pins = {name: (url, commit) for name, url, commit in quickchick.RECIPE_PINS}
-    ensure(set(pins) == {"coq-simple-io", quickchick.PACKAGE}
+    ensure(set(pins) == {quickchick.PACKAGE}
            and all(re.fullmatch(r"[0-9a-f]{40}", commit) for _, commit in pins.values()),
-           f"the recipe pins the two unreleased upstreams, each to one whole commit: {pins}")
+           f"the recipe pins QuickChick to one whole commit: {pins}")
     switch = gallina.QUICKCHICK_RECIPE_SWITCH
     create, *pinning, install = quickchick.RECIPE
     ensure(create[:4] == ("opam", "switch", "create", switch)
@@ -1011,12 +1009,13 @@ def _the_recipe_pins_whole_commits_and_is_asked_by_name() -> None:
            f"the recipe pins each package to its commit before installing: {pinning}")
     ensure(install[:3] == ("opam", "install", f"--switch={switch}")
            and {f"rocq-core.{gallina.QUICKCHICK_RECIPE_ROCQ_VERSION}",
-                f"rocq-stdlib.{quickchick.STDLIB}", f"dune.{quickchick.RECIPE_DUNE}",
+                f"rocq-stdlib.{quickchick.STDLIB}", f"dune.{quickchick.DUNE}",
                 f"coq-ext-lib.{quickchick.EXTLIB}",
                 f"ocaml_intrinsics_kernel.{quickchick.INTRINSICS}",
+                f"rocq-simple-io.{quickchick.RECIPE_SIMPLE_IO}",
                 *(f"{name}.dev" for name in pins)} <= set(install)
-           and "coq-ext-lib.dev" not in install,
-           f"the recipe installs released ExtLib and pinned packages beside its Rocq and dune: {install}")
+           and "coq-ext-lib.dev" not in install and "coq-simple-io.dev" not in install,
+           f"the recipe installs released ExtLib and Simple IO beside its pinned QuickChick: {install}")
     url, commit = pins[quickchick.PACKAGE]
     ensure(f"git+{url}#{commit}" == quickchick.RECIPE_PIN,
            "the pin a check holds is QuickChick's in the recipe")
