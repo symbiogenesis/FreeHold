@@ -8,6 +8,7 @@ from pathlib import Path
 from vos import (
     composer,
     composition_copy,
+    composition_copy_activation,
     composition_mmode,
     composition_staged,
     corpus,
@@ -163,6 +164,12 @@ def main(argv: list[str] | None = None) -> int:
                                          help="replay the retained Q39-qualified copy-service product")
     qualified_copy.add_argument("prepared", type=Path, help="retained copy-package input directory")
     qualified_copy.add_argument("target", type=Path, help="retained copy-package target directory")
+    activation = commands.add_parser("inspect-copy-activation", suggest_on_error=True,
+                                     help="inspect the exact retained copy-service ELF and Sail handoff")
+    activation.add_argument("elf", type=Path)
+    activation.add_argument("trace", type=Path)
+    activation.add_argument("--require-contained-code", action="store_true",
+                            help="refuse executable authority extending beyond the loaded caller or service")
     for command in (copy, qualified_copy):
         code_object = command.add_mutually_exclusive_group()
         code_object.add_argument("--code-object", help="publish the exact raw development code object under out/")
@@ -234,6 +241,11 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps({"output": args.output, "member": record["member"],
                               "payload": record["payload"], "installed_mapping": record["installed_mapping"],
                               "production_admission": False, "final_target_acceptance": False}, indent=2))
+            return 0
+        if args.command == "inspect-copy-activation":
+            report = composition_copy_activation.inspect(
+                root, args.elf, args.trace, require_contained_code=args.require_contained_code)
+            print(composer.canonical_bytes(report).decode(), end="")
             return 0
         if args.command in ("export-staged-copy", "export-qualified-copy"):
             if args.configuration is not None and args.check_composed is None:

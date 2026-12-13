@@ -473,6 +473,36 @@ member artifact, loaded text extent and memory class. It identifies the qualifie
 code range separately within the member. Installed authority, target cycles, runtime
 storage peaks and exact-image admission remain open.
 
+### Qualified copy activation observations
+
+Run `python tools/run.py composer inspect-copy-activation ELF TRACE` with the
+matching fixed ELF and raw Sail replay log for either placement in the
+[qualified activation](../../docs/implementation/retained-evidence/m71a-manifest-copy-activation-20261204/manifest.json),
+SHA256 `83e23394eed0b3b9fd2a894d52eb7f93f934e8557dc3f54487e367c3b1420f9d`.
+Use guest paths on Windows. The reader requires both original file digests.
+It matches the service load to the retained target record, checks the caller's
+initializer and exports the service bytes, physical load identities and public
+entry addresses. The original source-record digest identifies the historical
+producer. Rebuilding from current sources requires the separate
+[qualified export](#qualified-copy-service-bytes).
+
+The [observer](../vos/composition_copy_activation.py#observe) checks ordered
+retirement against the executable loads, tagged grants written into the caller
+frame and the stack and argument capabilities at each crossing. It checks the
+forward sentry, backward link, return instruction and resumed address for
+initialization, submit and take. The trace must show the expected result stores
+and end with a successful HTIF write and emulator verdict. The register inventory
+covers observed writes. It supplies no census of unobserved machine state.
+
+Add `--require-contained-code` to refuse any executable grant extending past
+the corresponding loaded text. Both retained placements fail this check.
+The service sentries and caller links cover bytes beyond their respective
+loads. The observer reports the uncovered lengths separately and assumes
+nothing about those bytes. The shared stack exposes the caller's `tohost`
+grant. At the take entry, `c17` still holds submit's tagged signal pointer
+in both replays. Neither placement establishes isolated installed authority,
+authenticated activation or production admission.
+
 ### Placement and build bindings
 
 Image entries may be unresolved; a declared entry follows the boot contract's
