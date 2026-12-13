@@ -14,6 +14,7 @@ from typing import Any, cast
 
 from tests.harness import TOOLS, Case, ensure
 from vos import copy_q25bb_client as q25bb
+from vos.retained_evidence import read_record
 
 REPO_ROOT = TOOLS.parent
 EVIDENCE_ROOT = REPO_ROOT / "docs/implementation/retained-evidence"
@@ -42,7 +43,7 @@ def _check_manifest(bundle_dir: Path, expected_members: set[str]) -> None:
     files = cast(dict[str, Any], manifest["files"])
     ensure(set(files.keys()) == expected_members, f"unexpected bundle members: {sorted(files)}")
     for name in expected_members:
-        raw = (bundle_dir / name).read_bytes()
+        raw = read_record(bundle_dir / name)
         entry = cast(dict[str, Any], files[name])
         ensure(
             entry["bytes"] == len(raw) and entry["sha256"] == _sha256(raw),
@@ -70,7 +71,7 @@ def _retained_bundle_positive() -> None:
         {"report.json", "envelope.json", "controls.json", "native-parity.json", "driver.py.txt"},
     )
     ensure(
-        _sha256((BUNDLE_DIR / "driver.py.txt").read_bytes())
+        _sha256(read_record(BUNDLE_DIR / "driver.py.txt"))
         == "4303a6681edff4de9dccb6beac5fbb9ec6dd80b2694c6c83303b2cb62b4f9fbe",
         "the archived replay retains its original driver identity",
     )
@@ -110,7 +111,7 @@ def _retained_bundle_positive() -> None:
         and ctrl_map["mutated-untagged-ring-cap"]["trap_cause"] == 28,
         f"unexpected negative control results: {ctrl_map}",
     )
-    native_parity = json.loads((BUNDLE_DIR / "native-parity.json").read_text(encoding="utf-8"))
+    native_parity = json.loads(read_record(BUNDLE_DIR / "native-parity.json"))
     ensure(
         native_parity["all_parity_matched"] is True
         and native_parity["holdfast_revision"] == F594585
@@ -270,7 +271,7 @@ def _wrapper_and_client_scoping() -> None:
 
 def _mutated_report_refusals() -> None:
     report, envelope, controls = q25bb.validate_bundle_dir(BUNDLE_DIR)
-    native_parity = json.loads((BUNDLE_DIR / "native-parity.json").read_text(encoding="utf-8"))
+    native_parity = json.loads(read_record(BUNDLE_DIR / "native-parity.json"))
 
     _refuse(lambda: q25bb.validate_bundle_dir(BUNDLE_DIR, expected_revision="0" * 40),
             "HoldFast revision differs from requested pin")
@@ -414,7 +415,7 @@ def _mutated_report_refusals() -> None:
 
 def _resource_evidence_refusals() -> None:
     report, envelope, controls = q25bb.validate_bundle_dir(BUNDLE_74753BF, expected_revision=PIN_74753BF)
-    native_parity = json.loads((BUNDLE_74753BF / "native-parity.json").read_text(encoding="utf-8"))
+    native_parity = json.loads(read_record(BUNDLE_74753BF / "native-parity.json"))
     wrong_source = {**report, "frozen_source_revision": "0" * 40}
     _refuse(lambda: q25bb.validate_bundle(wrong_source, envelope, controls, native_parity),
             "report: frozen_source_revision")
@@ -450,9 +451,9 @@ def _trace_fingerprint() -> None:
 
 def _qualified_compiler_provenance() -> None:
     report, envelope, controls = q25bb.validate_bundle_dir(BUNDLE_DIR)
-    native_parity = json.loads((BUNDLE_DIR / "native-parity.json").read_bytes())
+    native_parity = json.loads(read_record(BUNDLE_DIR / "native-parity.json"))
     qualification_path = EVIDENCE_ROOT / "q39/validator-repair-qualification-20261203/report.json"
-    qualification = json.loads(qualification_path.read_bytes())
+    qualification = json.loads(read_record(qualification_path))
     primary = qualification["compiler_provenance_read_verdict"]["qual-v2-1"]
     toolchain = next(
         entry["toolchain"] for entry in qualification["qualifications"]

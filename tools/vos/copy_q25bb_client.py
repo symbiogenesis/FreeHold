@@ -30,6 +30,7 @@ from vos import (  # noqa: E402
     copy_target,
     corpus,
     image,
+    retained_evidence,
     trace,
 )
 
@@ -1305,9 +1306,9 @@ def validate_bundle_dir(
     expected_revision: str | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
     """Read, hash-verify, and validate `report.json`, `envelope.json`, `controls.json`, and `native-parity.json`."""
-    report_bytes = (bundle_dir / "report.json").read_bytes()
-    envelope_bytes = (bundle_dir / "envelope.json").read_bytes()
-    controls_bytes = (bundle_dir / "controls.json").read_bytes()
+    report_bytes = retained_evidence.read_record(bundle_dir / "report.json")
+    envelope_bytes = retained_evidence.read_record(bundle_dir / "envelope.json")
+    controls_bytes = retained_evidence.read_record(bundle_dir / "controls.json")
     report = json.loads(report_bytes.decode("utf-8"))
     envelope = json.loads(envelope_bytes.decode("utf-8"))
     controls = json.loads(controls_bytes.decode("utf-8"))
@@ -1326,8 +1327,8 @@ def validate_bundle_dir(
     native_parity: dict[str, Any] | None = None
     if require_native_parity:
         parity_path = bundle_dir / "native-parity.json"
-        _require(parity_path.is_file(), "bundle missing native-parity.json")
-        parity_bytes = parity_path.read_bytes()
+        _require(retained_evidence.record_exists(parity_path), "bundle missing native-parity.json")
+        parity_bytes = retained_evidence.read_record(parity_path)
         native_parity = json.loads(parity_bytes.decode("utf-8"))
         _require(isinstance(native_parity, dict), "native-parity.json must be an object")
         _require(

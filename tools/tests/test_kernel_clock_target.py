@@ -11,6 +11,7 @@ from typing import Any, cast
 
 from tests.harness import TOOLS, Case, ensure
 from vos import kernel_clock_target as kct
+from vos.retained_evidence import read_record
 
 REPO_ROOT = TOOLS.parent
 BUNDLE_DIR = REPO_ROOT / "docs/implementation/retained-evidence/q46b-kernel-clock-target-20261126"
@@ -35,7 +36,7 @@ def _retained_bundle_positive() -> None:
     expected_members = {"report.json", "controls.json", "driver.py.txt"}
     ensure(set(files.keys()) == expected_members, f"unexpected bundle members: {sorted(files)}")
     for name in expected_members:
-        raw = (BUNDLE_DIR / name).read_bytes()
+        raw = read_record(BUNDLE_DIR / name)
         entry = cast(dict[str, Any], files[name])
         ensure(
             entry["bytes"] == len(raw) and entry["sha256"] == _sha256(raw),
@@ -161,7 +162,7 @@ def _mutated_report_refusals() -> None:
         tampered_report = copy.deepcopy(report)
         tampered_report["controls_sha256"] = "0" * 64
         (tmp_dir / "report.json").write_text(json.dumps(tampered_report), encoding="utf-8")
-        (tmp_dir / "controls.json").write_bytes((BUNDLE_DIR / "controls.json").read_bytes())
+        (tmp_dir / "controls.json").write_bytes(read_record(BUNDLE_DIR / "controls.json"))
         _refuse(
             lambda: kct.validate_bundle_dir(tmp_dir),
             "controls_sha256 disagrees",

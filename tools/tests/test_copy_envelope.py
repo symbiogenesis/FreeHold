@@ -11,6 +11,7 @@ from typing import Any, cast
 
 from tests.harness import TOOLS, Case, ensure
 from vos import asm, copy_envelope, image
+from vos.retained_evidence import read_record
 
 REPO_ROOT = TOOLS.parent
 ARCHIVE_DIR = REPO_ROOT / "docs/implementation/retained-evidence"
@@ -300,8 +301,8 @@ def _synthetic_positive() -> None:
 
 
 def _archived_trace_positive() -> None:
-    assembly = json.loads(ASSEMBLY_REPORT.read_text(encoding="utf-8"))
-    runtime = json.loads(RUNTIME_REPORT.read_text(encoding="utf-8"))
+    assembly = json.loads(read_record(ASSEMBLY_REPORT))
+    runtime = json.loads(read_record(RUNTIME_REPORT))
     raw_trace = gzip.decompress(RUNTIME_TRACE.read_bytes()).decode("utf-8")
     lines = raw_trace.splitlines()
 

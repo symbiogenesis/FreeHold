@@ -27,6 +27,7 @@ from vos import (  # noqa: E402
     kernelrun,
     native_build,
     receipts,
+    retained_evidence,
     simulator_build,
     trace,
 )
@@ -1291,8 +1292,8 @@ def validate_bundle(report: Mapping[str, object], controls: Mapping[str, object]
 
 def validate_bundle_dir(bundle_dir: Path) -> tuple[dict[str, Any], dict[str, Any]]:
     """Read, hash-verify, and validate `report.json` and `controls.json` in `bundle_dir`."""
-    report_bytes = (bundle_dir / "report.json").read_bytes()
-    controls_bytes = (bundle_dir / "controls.json").read_bytes()
+    report_bytes = retained_evidence.read_record(bundle_dir / "report.json")
+    controls_bytes = retained_evidence.read_record(bundle_dir / "controls.json")
     report = json.loads(report_bytes.decode("utf-8"))
     controls = json.loads(controls_bytes.decode("utf-8"))
     _require(

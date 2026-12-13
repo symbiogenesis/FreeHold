@@ -2,6 +2,7 @@
 """Controls for exporting the complete standalone copy-service byte map."""
 
 import contextlib
+import gzip
 import io
 import json
 import struct
@@ -31,6 +32,7 @@ from vos import (
 from vos import composition as production
 from vos.cli import composer as composer_cli
 from vos.copy_package_sources import ADAPTERS
+from vos.corpus import ARCHIVE_SUFFIX
 
 BASE = 0x80000000
 NOP = bytes.fromhex("13000000")
@@ -368,6 +370,42 @@ def _production_image_binding() -> None:
             _refused(bind, phrase)
 
 
+def _archived_receipt() -> None:
+    with tempfile.TemporaryDirectory(prefix="vos-copy-receipt-") as directory:
+        root = Path(directory).resolve()
+        archive, _, manifest_digest = _archive(root)
+        logical = root / composition_copy.RECEIPT
+        physical = logical.with_name(logical.name + ARCHIVE_SUFFIX)
+        raw = logical.read_bytes()
+        with patch.object(composition_copy, "MANIFEST_SHA256", manifest_digest):
+            original = composition_copy.export(root, archive)
+            physical.write_bytes(gzip.compress(raw, mtime=0))
+            logical.unlink()
+            ensure(composition_copy.export(root, archive) == original,
+                   "compression preserves the report path, digest and exported code")
+            output = root / "out/member.bin"
+            output.parent.mkdir()
+            output.hardlink_to(physical)
+
+            def publish() -> None:
+                composition_copy.export(root, archive, code_object="out/member.bin")
+
+            _refused(publish, "would overwrite an input")
+            output.unlink()
+            write_bytes = Path.write_bytes
+
+            def repack(path: Path, data: bytes) -> int:
+                if path.name.startswith(f".{output.name}."):
+                    write_bytes(physical, gzip.compress(raw, mtime=1))
+                return write_bytes(path, data)
+
+            with patch.object(Path, "write_bytes", repack):
+                _refused(publish, "input changed during export")
+            ensure(not output.exists(), "repacking a receipt during staging prevents publication")
+            physical.write_bytes(gzip.compress(raw.replace(b"false", b"true ", 1), mtime=0))
+            _refused(publish, "differs from the retained manifest")
+
+
 def _raw_code_publication_refusals() -> None:
     with tempfile.TemporaryDirectory(prefix="vos-copy-code-refusals-") as directory:
         root = Path(directory).resolve()
@@ -600,6 +638,7 @@ def cases() -> list[Case]:
             Case("translated-placements-preserve-retained-bytes", _translated_placements),
             Case("translated-placement-refuses-address-sensitive-bytes", _address_sensitive_emission),
             Case("publish-and-replay-development-code-object", _raw_code_handoff),
+            Case("archived-receipt-identity-alias-and-drift", _archived_receipt),
             Case("bind-qualified-copy-stream-compiler-source-and-placements", _qualified_copy_handoff),
             Case("bind-qualified-copy-code-and-abi-to-production-image", _production_image_binding),
             Case("refuse-code-publication-drift-and-alias", _raw_code_publication_refusals),
