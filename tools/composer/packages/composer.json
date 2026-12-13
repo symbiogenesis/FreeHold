@@ -128,7 +128,7 @@
     },
     {
       "path": "tools/vos/composition_copy_activation.py",
-      "sha256": "411370b2b352d330b4788519543ebc26c621c22ddd62d42d2f75232241cbd329"
+      "sha256": "9644688181f56bcd20a81f2a66cd775825a26983c50866a28c735eb9f3a61cc5"
     },
     {
       "path": "tools/vos/composition_mmode.py",
@@ -148,7 +148,7 @@
     },
     {
       "path": "tools/vos/copy_activation.py",
-      "sha256": "b4062d7de8a73a03b34447c3732902766262fa99cf6ff339756cab6a6ed31546"
+      "sha256": "9021935d3da28dfb674db846f44514ce00f24d45dc877cdcdb6c71f8bab86ae8"
     },
     {
       "path": "tools/vos/copy_envelope.py",
@@ -304,7 +304,7 @@
     },
     {
       "path": "tools/vos/socmap.py",
-      "sha256": "68685bda1b2d671cce418982b91ed84101a3f9e9052757c497c696df6f3ff871"
+      "sha256": "5046fb96d028cd8d722834bed4ed9f82d03ccce78b59f9ff2663dbb6bbe4a893"
     },
     {
       "path": "tools/vos/supervisor.py",
@@ -338,7 +338,7 @@
       "id": "composition-projections",
       "source": {
         "path": "docs/implementation/contracts/boot-roster.md",
-        "sha256": "dc1bc0445d4fc07556658f16bcbbbe89a510ef02d1d821fe64d0f41f7a32300e"
+        "sha256": "695cd5b4aeb6e9157bfbf0d84d1529dd74eeb32e8cf0a158827e7658c4412ef1"
       }
     }
   ],

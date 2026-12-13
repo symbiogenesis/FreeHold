@@ -89,4 +89,8 @@ package vos_soc_map_pkg;
   localparam int unsigned VosApBlkdev = 10;
   localparam int unsigned VosApRevocation = 11;
 
+  // Main memory covered by the bitmap behind the register aperture.
+  localparam logic [63:0] VosRevocationBase = 64'h0000_0000_8000_8000;
+  localparam logic [63:0] VosRevocationBytes = 64'h0000_0000_0000_8000;
+
 endpackage : vos_soc_map_pkg
