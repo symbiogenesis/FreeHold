@@ -8,7 +8,7 @@ from collections.abc import Mapping
 from pathlib import PurePosixPath
 from typing import Any, Final
 
-from vos import copy_q25bb_client, holdfast_pin
+from vos import copy_q25bb_client, holdfast_handoff_census, holdfast_pin
 from vos.corpus import find_root
 from vos.jsonutil import unique_object
 
@@ -21,6 +21,14 @@ _CALLER: Final = "holdfast-q25bb-pin-d52b107-20261206/retained-native-caller.jso
 _CALLER_SHA: Final = "72d3798750c4efc06defcd2365e814e41172838260f74976e468541e524d3c3e"
 _STALE: Final = "stale package lock: inputs for copy-service@original changed"
 _VARIANTS: Final = ("original", "reordered")
+_RENAME_REVISION: Final = "6bd31752d5834781dab8b3a5d3996bac2c4bf29b"
+_PARSER_INPUTS: Final = {
+    "tools/opam/menhir.lock",
+    *(f"tools/toolchain/{name}.py" for name in (
+        "_isolated_worker", "atomic", "hashing", "jsonutil", "menhir_fork", "parser", "proofenv",
+    )),
+    *(f"tools/toolchain/parser/{name}" for name in ("ast.ml", "lexer.mll", "main.ml", "parser.mly")),
+}
 
 # Independent scope of the reviewed package frontend. A new producer input
 # needs review before its digest can authorize the same lock format.
@@ -67,8 +75,8 @@ def _producer(packet: Document, closure: Mapping[str, Any], lock: Document) -> D
     tools = parser["toolchain"]
     execution = packet["execution_inputs"]
     parser_inputs = parser["inputs"]
-    if not isinstance(parser_inputs, dict) or not parser_inputs:
-        raise ValueError("q25bb missing parser inputs")
+    if not isinstance(parser_inputs, dict) or parser_inputs.keys() != _PARSER_INPUTS:
+        raise ValueError("q25bb parser input inventory differs")
     for path, digest in parser_inputs.items():
         _equal(digest, _digest(closure[path], path), "parser input " + path)
     parser_sha = _digest(parser["generated_sha256"]["holdfast-parser"], "parser")
@@ -83,7 +91,10 @@ def _producer(packet: Document, closure: Mapping[str, Any], lock: Document) -> D
     if (not path.is_absolute() or ".." in path.parts or path.parts[-3:] != expected.parts[-3:]
             or path.name != "menhir"):
         raise ValueError("q25bb provider Menhir executable location differs")
-    sources = {name: _digest(closure["tools/" + name], name) for name in _FRONTEND}
+    frontend = _FRONTEND
+    if holdfast_handoff_census.handoff_project(packet["producer_revision"]) == "freehold":
+        frontend += ("toolchain/elaborate_ranges.py",)
+    sources = {name: _digest(closure["tools/" + name], name) for name in frontend}
     return {"frontend_sha256": _sha(_encoded(sources)), "parser_inputs": parser_inputs,
             "parser_toolchain": tools | {"menhir_executable": str(path)}, "parser_sha256": parser_sha,
             "ocamlrun_sha256": binary["ocamlrun"], "python": execution["python_version"],
@@ -153,6 +164,37 @@ def _packages(
     return int(cases["cases"][1]["checked_claims"])
 
 
+def _provider_sources(comparison: Document, packet: Document, reference: Document) -> None:
+    """Apply only the two reviewed provenance changes to each frozen native link."""
+    revision = comparison["holdfast_revision"]
+    project = holdfast_handoff_census.handoff_project(revision)
+    _equal(holdfast_handoff_census.handoff_project(packet["producer_revision"]), project, "provider frontend generation")
+    original = reference["providers"]["original"]
+    previous = {key: original[key] for key in ("source_sha256", "gallina_sha256")}
+    if project == "freehold":
+        original.update(
+            source_sha256=holdfast_handoff_census.RECONSTRUCTION_SOURCES["examples/copy_service.hf"],
+            gallina_sha256=holdfast_handoff_census.COPY_GALLINA_TRANSITION[1],
+        )
+        reference["providers"]["reordered"].update(
+            source_sha256="153c75042e0466b1e721bc21c763e8cd73d42cf9c9c3257e84ed1bd33fde269a",
+            gallina_sha256="977d55ff362dbe733a8497342df2a06972da117f0977a6205e6ba9a793cc1faa",
+        )
+    summary = comparison["holdfast_local_qualification"]
+    expected: Document
+    if revision == _RENAME_REVISION:
+        _equal(comparison["previous_holdfast_revision"], holdfast_handoff_census.REVIEWED_REVISION,
+               "provider rename baseline")
+        expected = {"source_example_changes": {
+            f"copy_service.{key}": {"previous_sha256": digest, "current_sha256": original[key]}
+            for key, digest in previous.items()
+        }}
+    else:
+        expected = {"matching_gallina_sha256": original["gallina_sha256"]}
+    _equal({key: summary[key] for key in ("source_example_changes", "matching_gallina_sha256") if key in summary},
+           expected, "native comparison source and Gallina")
+
+
 def _verify(
     documents: Mapping[str, Document], digests: Mapping[str, str], closure: Mapping[str, Any],
 ) -> dict[str, object]:
@@ -167,6 +209,7 @@ def _verify(
     raw = (find_root() / holdfast_pin.EVIDENCE_REL / _CALLER).read_bytes()
     _equal(_sha(raw), _CALLER_SHA, "reviewed native caller receipt")
     reference = json.loads(raw, object_pairs_hook=unique_object)
+    _provider_sources(comparison, documents["packet-qualification"], reference)
     producer = _producer(documents["packet-qualification"], closure, documents["original.lock"])
     locks = {}
     for variant in _VARIANTS:
@@ -189,8 +232,6 @@ def _verify(
     lowered = qualified["source_example"]["lowered_receipt"]
     for key in ("source_sha256", "gallina_sha256", "lowered_c_sha256"):
         _equal(original[key], lowered[key], "original provider " + key)
-    _equal(comparison["holdfast_local_qualification"]["matching_gallina_sha256"], original["gallina_sha256"],
-           "native comparison Gallina")
     log = _sha(f"FAIL holdfast-parser: {_STALE}\n".encode("ascii"))
     _equal(digests["stale-provider-lock.log"], log, "stale provider lock diagnostic")
     _equal(comparison["holdfast_retained_native_caller"], {
