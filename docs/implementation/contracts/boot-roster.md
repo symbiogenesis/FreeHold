@@ -613,13 +613,40 @@ old first sentry length stopped the caller before entry. Redirecting that
 entry to the guard word produced a breakpoint trap at the first byte after
 the original code. Both refusals left the expected digests unset.
 
+The tight-bounds controller still exposed the caller's HTIF grant on its
+shared stack. The [private-frame controller](../../../tools/vos/copy_activation.py#controller)
+keeps the same guarded service code and places that grant in a separate frame.
+
+### Private caller frame in the standalone copy handoff
+
+At `335d7d269`, the controller gives the service its own local stack, disjoint
+from the ring, caller frame and argument objects. MTDC holds the caller's
+frame capability. Each call transfers its declared scalar arguments and
+local data grants. The service can spill capabilities only on its stack.
+The controller clears unused registers and calls through `c1`, replacing the
+service sentry with a local, sealed continuation. On normal return it
+recovers its frame from MTDC and reloads the cleanup bound from there.
+The [activation observer](../../../tools/composer/README.md#private-frame-activation)
+checks a full stack clear before and after each of the three calls.
+
+[Isolated copy-service Sail replay](../retained-evidence/m71a-isolated-copy-20261212/manifest.json),
+SHA256 `187b5e23900257a67df2634d653243a4a7d1653cc5d279fe91dedf9cc8297fd7`.
+Capture and replay at both placements returned HTIF 0 and matched on every
+normalized instruction and effect. At each placement 6,753 service instructions
+retired. The controller cleared 24,576 bytes across the six stack passes.
+Three lower-placement controls replace the first service instruction. A
+capability load and a store to the caller's HTIF slot through the service
+stack both raised a bounds violation. Reading MTDC raised a system-register
+permission violation. All three trapped before the attempted effect, returned
+HTIF 156 and left expected digests unset.
+
 The simulator receipt matches the archived model at `a33576f3`. Only model
-documentation differed at the trial revision. The experiment uses an older
-compiler stream and changes the package identity. It leaves the shared stack
-and its HTIF grant visible to the service. Installed wiring must isolate that
-authority, and admission must cover every executable word, including any
-padding. The run supplies no new compiler qualification, authenticated
-handoff or roster verdict.
+documentation differed. This development package uses the historical compiler
+stream. Its single trusted caller and terminal trap handler leave the measured
+[kernel switcher](purecap-abi.md#4-calls-and-returns), descriptor and phase
+checks, fault cleanup before reuse, current compiler qualification and
+authenticated roster execution open. Admission must cover every executable
+word including padding.
 
 ## 7. Exit codes
 
