@@ -8,8 +8,8 @@ Checks that:
   notes use the derived form rather than spelling `#r-<id>` out by hand.
 - **K-03**: Every `<a id="...">` bookmark in a document is unique.
 - **K-04**: No `<a id="...">` bookmark appears inside a fenced code or diagram block.
-- **K-05**: Every requirement has a `· Trace:` line.
-- **K-06**: Every requirement has at least one `· Accept:` line.
+- **K-05**: Every requirement has a `· Trace:` line naming a crown-jewel target.
+- **K-06**: Every requirement has at least one nonempty `· Accept:` line.
 - **K-07**: Every `· Accept:` line precedes any conferral (`· Fail-closed:`,
   `· RoT-fresh:`) or `· Trace:` line in its entry.
 - **K-08**: Every `r-*` bookmark in [docs/spec.md](../../../docs/spec.md) names a live
@@ -22,7 +22,7 @@ import re
 from typing import TYPE_CHECKING
 
 from vos.corpus import PROSE
-from vos.register import REQ_ID_PATTERN
+from vos.register import CJ_TOKEN_RE, REQ_ID_PATTERN
 
 if TYPE_CHECKING:
     from . import Context
@@ -62,10 +62,11 @@ def run(ctx: Context) -> None:
 
         # written out, so it departs from the derived form and must say how
         for shown_section, anchor in links:
-            if anchor not in anchors and anchor in spec_targets:
-                bad_target.append(
-                    f"{ident} cites #{anchor}, which is a heading in the prose and not a bookmark"
-                )
+            if anchor not in anchors:
+                reason = ("is a heading in the prose and not a bookmark"
+                          if anchor in spec_targets else "is missing from the prose")
+                bad_target.append(f"{ident} cites #{anchor}, which {reason}")
+                continue
             shown = shown_section.split(".")[0]
             actual = corpus.anchor_sec.get(anchor)
             if bool(actual) and shown != actual:
@@ -86,15 +87,15 @@ def run(ctx: Context) -> None:
                corpus.declared_twice, "every bookmark id is unique where it is declared")
     rep.report("K-04", "bookmark(s) buried in a fenced block", corpus.buried,
                "every bookmark is addressable where it is written")
-    rep.report("K-05", "requirement(s) with no trace",
-               [i for i in reg.ids if i not in reg.trace_of],
-               "every requirement carries a trace")
+    rep.report("K-05", "requirement(s) with no CJ- target on a trace line:",
+               [i for i in reg.ids if not CJ_TOKEN_RE.search(reg.trace_of.get(i, ""))],
+               "every requirement traces to a crown-jewel target")
 
     # An entry with no criterion is an obligation nothing decides, which is the one
     # thing this register is for; an entry whose criteria straddle its conferrals reads
     # as though the lines below the first one were something other than the criterion.
     rep.report("K-06", "requirement(s) with no acceptance criterion:",
-               [f"{i} carries no · Accept: line" for i in reg.ids if not reg.accepts[i]],
+               [f"{i} carries no nonempty · Accept: line" for i in reg.ids if not reg.accepts[i]],
                "every requirement carries at least one acceptance criterion")
     rep.report("K-07", "requirement(s) whose criteria straddle a conferral or the trace:",
                [f"{i} states a criterion below a line that must follow the criteria"
