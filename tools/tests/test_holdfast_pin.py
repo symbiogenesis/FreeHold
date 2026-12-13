@@ -909,7 +909,7 @@ def _packet_package_binds_active_q25ba_report() -> None:
             report_path.write_bytes(report_raw)
             directory = root / "out/composed"
             directory.mkdir(parents=True)
-            composed = args + ["--compose-dir", "out/composed"]
+            composed = [*args, "--compose-dir", "out/composed"]
             with (
                 patch.object(holdfast_pin_cli.composition_packet, "compose_and_verify_fixed_package",
                              side_effect=[{"rx_bytes": 4}, {"rx_bytes": 8}]),
