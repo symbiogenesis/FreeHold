@@ -4249,6 +4249,18 @@ Calibration. The 10–20 h range assigns 1–3 h of the authenticated target bri
 
 Landed: Tier A.
 
+<a id="m71a-iv-clear-the-standalone-copy-caller-on-a-terminal-service-fault"></a>
+
+#### M7.1a-iv · Clear the standalone copy caller on a terminal service fault
+
+**Archived estimate** · M7 · 0.2 h actual · agent-parallel
+
+On 2026-12-13 at `8ff35275e`, the [standalone caller](contracts/boot-roster.md#terminal-copy-service-cleanup) passed paired Sail capture and replay at both placements. The normal runs returned HTIF 0. At every call site a control spilled the tagged return link, discarded the stack pointer and attempted a forbidden MTDC read. All six fault pairs recovered the trusted frame, cleared the stack, private slots, MEPCC and MTDC, returned HTIF 156 and refused digest refresh. All four focused copy activation cases passed. [Retained observations](retained-evidence/m71a-copy-cleanup-20261213/manifest.json), SHA256 `64980a4d2df1fb4c23862839d22381f99f304f95442db995b6cf135944eb7d3b`.
+
+The historical simulator and compiler stream cover synchronous terminal cleanup. The campaign records differing build inputs including SoftFloat. M7.1a-ii retains current qualification, the installed switcher, phase and descriptor checks, nested and timer aborts, reuse, restart and authenticated replay. The prior 9–17 h assigns 1–2 h to this control and 8–15 h to the remainder.
+
+Landed: Tier A.
+
 <a id="m71b-i-qualify-the-generated-manifest-on-the-scalar-target"></a>
 
 #### M7.1b-i · Qualify the generated manifest on the scalar target
@@ -4304,6 +4316,18 @@ Landed: Tier A.
 On 2026-12-06 at `0b379fc4e38831498965eda9ce8c1857edf208db`, the [installed assembly observer](../../tools/composer/README.md#placement-and-build-bindings) reassembled each digest-bound assembly member at its declared placement using the recipe's imported entries and `tohost` binding, and checked the entry, text and initializer bytes against the physical ELF loads. All seven `run.py test --only test_composition_assembly` cases passed with refreshed source bindings, including a six-member fixture with an independently encoded instruction and controls for changed source, loaded text/data, imports, entry, missing and extra regions, and input drift. Selected Python preparation passed. [Focused tests](../../tools/tests/test_composition_assembly.py).
 
 This is an opt-in assembly-to-load check with the in-tree assembler, not independent encoder qualification, compiler semantics, an accepted installed roster or production admission. M7.1d-ii-b retains actual product and composition binding and the final handoff. The original 3–7 h range partitions into 0.5–1.5 h for the fixture correspondence and 2.5–5.5 h for the remaining target obligations. Actual agent time is rounded to a tenth of an hour.
+
+Landed: Tier A.
+
+<a id="m71d-ii-c-compose-the-assembly-image-with-its-immutable-supervisor-manifest"></a>
+
+#### M7.1d-ii-c · Compose the assembly image with its immutable supervisor manifest
+
+**Archived estimate** · M7 · 0.2 h actual · agent-parallel
+
+On 2026-12-13 at `990034513`, the [assembly composer](../../tools/composer/README.md#placement-and-build-bindings) placed all six fixture products, the typed graph, the HTIF word and a read-only supervisor manifest. Both manifest addresses passed saved-record replay and physical assembly comparison. The [image controls](../../tools/tests/test_composition_assembly_image.py) independently checked instruction bytes, kernel and supervisor addresses, policy fields and padding. Overlap, consumer substitution, missing loads, input drift, output aliases and short writes refused. All twelve focused assembly and three supervisor image cases passed with regenerated source bindings.
+
+The writer resolves addresses. M7.1d-ii-b still requires the real products, installed capability wiring and final image and admission handoff. M7.1b retains authenticated execution. The 2.5–5.5 h range assigns 0.5–1.5 h to composition on fixtures and 2–4 h to the remainder. Agent time is rounded to a tenth of an hour.
 
 Landed: Tier A.
 
@@ -4458,6 +4482,18 @@ Landed: Tier A.
 On 2026-12-12 at `17582bd71`, `rtl device-port-check` on pinned Verilator 5.054 exercised the [mapped device port](../hardware/platform-device-contracts.md#mapped-device-port). The bench distinguished route selection, slave strobes and effects. It checked UART backpressure and response IDs, refused unauthorized, malformed and high-address requests, and observed block writes through flush, reopen and read. Reset during the last write step preserved the expected torn bytes and the raw neighbour. The standalone device and image checks and all three focused host cases passed.
 
 The bench supplied decoded requests and authority. R1c-ii-b retains AXI assembly, actual core permission checks, tag and revocation wiring, Sail alignment and whole-SoC acceptance. The prior 5–10 h assigns 1–2 h to the mapped device port and 4–8 h to integration.
+
+Landed: Tier A.
+
+<a id="r1c-ii-d-exercise-mapped-revocation-and-capability-load-filtering"></a>
+
+#### R1c-ii-d · Exercise mapped revocation and capability load filtering
+
+**Archived estimate** · RTL · 0.19 h actual · agent-parallel
+
+On 2026-12-13 at `4920e08c2`, the [mapped revocation port](../hardware/platform-device-contracts.md#mapped-revocation-and-load-filter) passed `rtl device-port-check` with Verilator 5.054. The bench exercised all 64 words and 4,096 granules. Each publication distinguished the live input before the clock edge from the revoked result after it. The filter preserved payloads, used the capability base even for interior cursors and respected both interval edges. Malformed and unauthorized requests refused. Reset, stalled responses and the existing UART and block cases passed. All eight focused map and simulation binding controls passed.
+
+The bench supplies normalized requests and memory results. R1c-ii-b and R1b retain core transport, authority, forwarding, tag wiring, integrated reset, ECC and the committed load observation. The original 4–8 h assigns 1–2 h to the mapped port and 3–6 h to SoC integration.
 
 Landed: Tier A.
 
@@ -4805,6 +4841,18 @@ Landed: Tier A. Local C17 compilation, ASan/UBSan test run, differential trace c
 Calibration: retained estimate 8 h (range 5–11 h); actual execution time recorded as `n/a · agent-parallel` in the agent-parallel series; excluded from the human fit.
 
 Landed: Tier A. Local correspondence proofs, tampered-model rejection, ASan/UBSan execution, and mutant checks passed; hosted proof CI remains user-managed.
+
+<a id="q44-iii-authenticate-typed-resident-reads-across-both-native-pio-volumes"></a>
+
+### Q44-iii · Authenticate typed resident reads across both native PIO volumes
+
+**Archived estimate** · Q · 0.3 h actual · agent-parallel
+
+On 2026-12-13 at `5dd1c94a2`, the [typed resident adapter](../../components/storage/resident-reads.md#typed-pio-admission-and-completion) passed `test --only storage_typed_device` in WSL with callback and fixed PIO dispatch. Both volumes served two holders without device operations or shared writes during completion. Read-only mappings caught same-value stores. Controls rejected changed key attributes, damage outside a requested window, stale key or Fresh state and expired open identities. Publishing a snapshot with the same generation, root and current key invalidated a pending completion without releasing output.
+
+The [existing numeric correspondence harness](../../tools/tests/test_resident_correspondence.py) shares the write guard. All three focused cases passed, including the compiled mutation controls and Gallina kernel recheck. The native typed verifier checks the current authenticated extent. Q44-ii retains installed writer and holder coverage, predecessor lifetime, target correspondence, barriers and sweep before reuse on both instances. The prior 3–5 h assigns 0.5–1.5 h to the native join and 2.5–3.5 h to the target work.
+
+Landed: Tier A.
 
 <a id="m44b-ii-a-author-gc-free-c17-groupelastic-executive-and-general-csr-restoration"></a>
 
