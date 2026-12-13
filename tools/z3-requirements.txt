@@ -4,6 +4,6 @@
 # only these two wheels install, never a solver compiled from the source archive.
 # The hashes are PyPI's for the manylinux_2_27_x86_64 and manylinux_2_38_aarch64
 # wheels, in that order, and equal the digests of the release's own wheel assets.
-z3-solver==5.3.3.0 \
-    --hash=sha256:0431023a82278dab706c02a320f63178ee0755fb8f10a5c980f0bfe3c84f6f96 \
-    --hash=sha256:701619d4995695819e150e9fa10218b67a5a2241868f31dddccfe2d3fe15f986
+z3-solver==5.5.0.0 \
+    --hash=sha256:fd14a8733748c4e5a6f8aa458ab592753436c97ee0900a17bcfd6f618bc7d060 \
+    --hash=sha256:c5b8e9128dc835a341ab603541e8439af2c8643ee90900f77dc37e8edd6442f4

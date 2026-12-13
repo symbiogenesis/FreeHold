@@ -34,7 +34,7 @@ Each component retains its upstream license file, unmodified, beside the governe
 | Transplanted capability semantics | n/a | `CTSRD-CHERI/sail-cheri-riscv` | `BSD-2-Clause` | [model/LICENCE.cheri](model/LICENCE.cheri) |
 | Transcribed capability-helper properties, `model/model/unit_tests/cap_properties.sail` | `4da8fd10` | `CTSRD-CHERI/sail-cheri-riscv-verif` | `BSD-2-Clause` | [model/LICENCE.cheri-verif](model/LICENCE.cheri-verif) |
 | ELFIO | `660e9051`, on `main`; the header reports 3.14 | Serge Lamikhov-Center | `MIT` | `model/dependencies/elfio/LICENSE.txt` |
-| Berkeley SoftFloat | `a0c6494c`, on `master`, with two locally changed files | The Regents of the University of California, John R. Hauser | `BSD-3-Clause` | `model/dependencies/softfloat/berkeley-softfloat-3/COPYING.txt` |
+| Berkeley SoftFloat | `7ba79654`, on `master`, with one locally changed file | The Regents of the University of California, John R. Hauser | `BSD-3-Clause` | `model/dependencies/softfloat/berkeley-softfloat-3/COPYING.txt` |
 
 These licenses are permissive. Redistribution must retain the applicable notices, conditions, and disclaimers; BSD-3-Clause also restricts endorsement using the holders' or contributors' names. None requires source disclosure or restricts a field of use.
 
@@ -54,7 +54,16 @@ comparison gitlink or the curated tree's recorded starting revision.
 
 ELFIO has no release after `Release_3.12`. The vendored headers and README are the untagged `main` commit `660e90514a2e80fba1c55f2cee07bbeda3d1c601`, which includes bounds, overflow and use-after-free fixes, absent from that release, on the non-lazy load path the emulator's loader uses. Its `LICENSE.txt`, SHA-256 `54e2f5ccbae52ada660f9a38658cac957506b3fb94871fc0f056e9916c34aa2f` and read at that commit on 2026-09-29, states MIT, as does the notice each header except `elfio_version.hpp` carries. The local `CMakeLists.txt` is `Release_3.12`'s with a `SYSTEM` include and `SKIP_LINTING` added; it omits the upstream `ario` target and upstream's later top-level-only packaging changes.
 
-SoftFloat is the `ucb-bar/berkeley-softfloat-3` repository at `master` commit `a0c6494cdc11865811dec815d5c0049fba9d82a8` (2025-03-07), which adds BF16 conversions and build and typo fixes to Release 3e; the repository has no tags. Every vendored file is that commit's blob except `build/Linux-x86_64-GCC/platform.h`, whose local changes define `INLINE` as `static inline` rather than `inline` and drop upstream's trailing blank line, and `source/include/internals.h`, which incorporates only the BF16 NaN predicate correction from [PR 44](https://github.com/ucb-bar/berkeley-softfloat-3/pull/44) at [the selected revision](https://github.com/ucb-bar/berkeley-softfloat-3/tree/73e3f397e84d6d2a34bded52b0a77af3f4062ac2). No other BF16 operations are imported. `COPYING.txt`, SHA-256 `145ea96b4a4a04a1a7738d2a2bf9e830f861971e69606187b018d9e8fc0b95c7`, is the Release 3e license, BSD-3-Clause. Both the base and selected correction revisions carry bytes identical to the retained notice. The source remains distributed with the curated model under those terms.
+SoftFloat is [Berkeley SoftFloat Release 3e development source](https://github.com/ucb-bar/berkeley-softfloat-3/tree/7ba7965422693f5f45b41378481f25916673d3b1)
+at `7ba7965422693f5f45b41378481f25916673d3b1`. The
+[license](https://github.com/ucb-bar/berkeley-softfloat-3/blob/7ba7965422693f5f45b41378481f25916673d3b1/COPYING.txt)
+was read on 2026-12-13 and matches the retained BSD-3-Clause notice, SHA-256
+`145ea96b4a4a04a1a7738d2a2bf9e830f861971e69606187b018d9e8fc0b95c7`.
+Upstream has the corrected BF16 NaN predicate and the x86_64 `static inline`
+definition. The vendored tree preserves the local x86_64 header's end-of-file
+format and omits the upstream CI configuration. The library adds BF16 entry
+points. The curated model's instruction set and SoftFloat call sites retain
+their existing scope. The source is distributed with the model.
 
 ## Fetched at build time
 
@@ -71,25 +80,32 @@ prepared tree contains no symbolic links.
 | Component | Version | Upstream | Integrity hash | License | License text |
 | --- | --- | --- | --- | --- | --- |
 | CLI11 | 2.7.2 development source | University of Cincinnati, Henry Schreiner | `SHA256` | `BSD-3-Clause` | `model/dependencies/CLI11/LICENSE` |
-| Asio | 1.38.2 | Christopher M. Kohlhoff | `SHA3_256` | `BSL-1.0` | `model/dependencies/asio/LICENSE_1_0.txt` |
+| Asio | 1.39.0 | Christopher M. Kohlhoff | `SHA3_256` | `BSL-1.0` | `model/dependencies/asio/LICENSE_1_0.txt` |
 | jsoncons | 1.10.0 | Daniel Parker | `SHA3_256` | `BSL-1.0` | `model/dependencies/jsoncons/LICENSE` |
 
 CLI11 uses the immutable source at
-[`1764a057b760e8873eab03f4635b4aaed5303a04`](https://github.com/CLIUtils/CLI11/tree/1764a057b760e8873eab03f4635b4aaed5303a04),
+[`e0081476ab5ce61a4efc2d8e7f3196a9cb3f137f`](https://github.com/CLIUtils/CLI11/tree/e0081476ab5ce61a4efc2d8e7f3196a9cb3f137f),
 carrying [PR 1472's unsigned conversion refusal](https://github.com/CLIUtils/CLI11/pull/1472)
-after release 2.7.2. Its own `LICENSE`, read on 2026-11-03, is byte-identical to
+after release 2.7.2. Its own `LICENSE`, read on 2026-12-13, is byte-identical to
 the retained BSD-3-Clause text, SHA-256
 `cfc76368aef8f51868fa1cda6bcfa26e583406a4cf8e48e725e7624df24d8855`.
-The 2026-11-03 refresh retains that refusal and adds the subsequent validator
-repairs; the selected license is unchanged. The source archive is fetched with the SHA-256 owned by
+The focused native regression confirms the current commit retains that refusal.
+The source archive is fetched with the SHA-256 owned by
 [its build declaration](model/dependencies/CLI11/CMakeLists.txt); no upstream
 implementation is tracked here. The emulator uses the upstream multi-header
 interface. The [bounded adoption contract](docs/implementation/upstream-adoption.md)
 owns parser qualification and the fresh hosted model-build requirement.
 
-Hashes identify the downloaded bytes; the licenses govern their use. Dependency updates maintain these pins locally and verify them through a fresh model build. Upstream reconciliation preserves a newer local dependency pin. Asio uses its official GitHub tag archive because the SourceForge endpoint does not reliably return archive bytes.
+Hashes identify the downloaded bytes; the licenses govern their use. Dependency updates maintain these pins locally and verify them through a fresh model build. Upstream reconciliation preserves a newer local dependency pin. Asio uses its official GitHub tag archive. The
+[Asio 1.39.0 license](https://github.com/chriskohlhoff/asio/blob/190a8d8daf1cc62909b4e0c72ff491ba264ca98e/LICENSE_1_0.txt)
+was read from the selected archive on 2026-12-13. It is byte-identical to the
+retained BSL-1.0 notice, SHA-256 `c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566`.
 
-For direct online CMake configuration, [model/test/CMakeLists.txt](model/test/CMakeLists.txt) declares the downloadable test release and the SHA-256 the release publishes for each tarball it can download. Configure refuses an enabled suite with no recorded digest and fails a download whose bytes differ. After extracting a verified tarball it writes `<suite>.manifest` beside the suite, listing the tarball's digest and each extracted file's SHA-256 and path. Every later configure re-hashes the suite and keeps it only when that listing equals the manifest; a suite with no manifest, one that disagrees, or one holding a symbolic link or a name with `;` or `\` is deleted and downloaded again. Configure does not tell a FIFO or device node from a file, and reading one can stall it; the verified `riscv-tests` tarball contains neither, and the sweep and `trace-diff` named next refuse a suite holding one. [tools/vos/cli/model.py](tools/vos/cli/model.py) seeds a new build lane only with a copy that verifies against its manifest, and the profile-refusal sweep and `trace-diff --corpus` read only the declared release's suite, and only when it verifies. The manifest is a record configure keeps in the build tree, not a signature: it detects a suite no verifying configure extracted or one changed since, not a coordinated edit of the suite and its manifest. The `sail-riscv-tests` wrapper is Apache-2.0 and the `riscv-tests` sources are BSD-3-Clause; their license instruments are unchanged in the recorded release. No test binary is tracked or distributed here.
+For direct online CMake configuration, [model/test/CMakeLists.txt](model/test/CMakeLists.txt) declares the downloadable test release and the SHA-256 the release publishes for each tarball it can download. Configure refuses an enabled suite with no recorded digest and fails a download whose bytes differ. After extracting a verified tarball it writes `<suite>.manifest` beside the suite, listing the tarball's digest and each extracted file's SHA-256 and path. Every later configure re-hashes the suite and keeps it only when that listing equals the manifest; a suite with no manifest, one that disagrees, or one holding a symbolic link or a name with `;` or `\` is deleted and downloaded again. Configure does not tell a FIFO or device node from a file, and reading one can stall it; the verified `riscv-tests` tarball contains neither, and the sweep and `trace-diff` named next refuse a suite holding one. [tools/vos/cli/model.py](tools/vos/cli/model.py) seeds a new build lane only with a copy that verifies against its manifest, and the profile-refusal sweep and `trace-diff --corpus` read only the declared release's suite, and only when it verifies. The manifest is a record configure keeps in the build tree, not a signature: it detects a suite no verifying configure extracted or one changed since, not a coordinated edit of the suite and its manifest. The `sail-riscv-tests` wrapper is Apache-2.0 and the `riscv-tests` sources are BSD-3-Clause; their license instruments are unchanged in the recorded release. No test binary is tracked or distributed here. The
+[2026-12-09 release](https://github.com/riscv-software-src/sail-riscv-tests/releases/tag/2026-12-09)
+publishes the asset digests. Its
+[wrapper license](https://github.com/riscv-software-src/sail-riscv-tests/blob/76714a676c15c27a54deafef1f478be2a518dbc7/LICENSE)
+was read at the release commit. The source and binary packages stay external.
 
 jsoncons 1.10.0's selected archive was read on 2026-10-06. Its `LICENSE` is
 byte-identical to the retained BSL-1.0 text. The verified SHA3-256 archive pin
@@ -114,6 +130,14 @@ ACVP data.
 
 The independent oracle selects OpenSSL 3.5.9 on the 3.5 LTS line, tag-resolved commit `45e844fa2a14ec92d146bd8f5778ac130b6625fb`, from the official archive with SHA-256 `603f5602e2eef00d77fbd429d34dcd5822bb301757a1bc9cdb24c670f1eb859a`. Its own `LICENSE.txt`, read on 2026-10-19, offers Apache-2.0 and has SHA-256 `7d5450cb2d142651b8afa315b5f238efc805dad827d91ba367d8516bc9d49e7a`. The archive's separate `external/perl/Text-Template-1.56/LICENSE`, SHA-256 `9837f05336ef3cbacb6a96e1672a0426d81ad01191f214b8d48e22ca62338181`, offers the build-time template machinery under the same terms as Perl 5, Artistic-1.0 OR GPL-1.0-or-later. The private source build retains its manifest; consumers bind the actual executable, loaded libraries and configuration. The [hosted refresh route](tools/ci/README.md#openssl-oracle-refresh) owns the full functional acceptance. The [native build and focused-control bundle](docs/implementation/retained-evidence/dependencies-20261019/native-toolchains/manifest.json), SHA-256 `123319f4a3241d7c916fa6f9e6374bd0743844055de530ae3dfeea69dd10a8eb`, records the actual source build and 28 API/signing controls; it does not replace the full hosted campaigns. Historical Ubuntu 3.5.5 receipts retain their measured package and binary identities. No OpenSSL implementation, source archive or binary is copied or distributed here; these functional comparisons admit no new proof foundation.
 
+The hosted oracle workflow can select [OpenSSL 3.5.10](https://github.com/openssl/openssl/releases/tag/openssl-3.5.10)
+for qualification. The official archive at commit
+`938b2b47eb2a7c2d12fd0f23aa14b560249883ca` has SHA-256
+`809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03`.
+Its Apache-2.0 notice and the bundled Perl template license both match the
+reviewed 3.5.9 archive. Ordinary oracle consumers select 3.5.9 pending the
+complete hosted comparison. [Oracle qualification](tools/ci/README.md#openssl-oracle-refresh)
+
 ### Optional static-memory research tools
 
 The [candidate integration](docs/implementation/static-memory/candidates.md)
@@ -121,7 +145,7 @@ fetches idealloc's `coreba` implementation at the revision and source hashes in
 [its manifest](tools/memory-planner/idealloc.json). Its upstream MIT license is
 read before integration and retained with the fetched source. The tracked Rust
 bridge is authored here. The Rust toolchain is installed from the same
-hash-pinned 1.99.1 component archives as the optional Isla tools, whose license
+hash-pinned 1.100.1 component archives as the optional Isla tools, whose license
 reading is recorded under [Sail agent assistance references](#sail-agent-assistance-references).
 Rust tooling, Cargo dependencies, caches, source and executables stay in the
 native guest lane; their individual licenses and pinned dependency closure
@@ -1211,7 +1235,7 @@ and its verbatim notice have an explicit BSD-2-Clause entry in the
 | OCaml LSP/JSON-RPC 1.28.1 | [ocaml-lsp LICENSE.md](https://github.com/ocaml/ocaml-lsp/blob/1.28.1/LICENSE.md), ISC, read from the pinned archive on 2026-11-08 | Optional protocol libraries built in the private LSP prefix, without changing the shared opam switch. |
 | topkg 1.1.1 and uutf 1.0.4 | Their selected release license texts, ISC; topkg's read from the 1.1.1 archive on 2026-09-29 | Optional LSP build dependencies, built in the same private prefix. |
 | ppx_yojson_conv_lib v0.17.0 | Selected release `LICENSE.md`, MIT | Optional LSP JSON support; source/archive hashes are recorded by its build recipe. |
-| Rust 1.99.1 and SHA2 | Rust core license texts (`COPYRIGHT`, `LICENSE-APACHE`, `LICENSE-MIT`), read in the 1.99.1 component archives on 2026-10-19, and sha2 0.8.2 license texts; MIT OR Apache-2.0. Cargo's `LICENSE-THIRD-PARTY` in the same archives lists the terms of libraries linked into the Cargo binary, including OpenSSL, libgit2 (GPL-2.0 with its linking exception), libssh2 and libcurl; they govern that tool binary, not its build outputs. The rustc archives, whose notice files are byte-identical for both targets, were read on 2026-10-19. The compiler links the LLVM 23.1 library the archive ships (`lib/libLLVM.so.23.1-rust-1.99.1-stable`), which `share/doc/rust/COPYRIGHT.html` (SHA-256 `d518ae2d76bc7a1f0cbf0069b8deafb56efc39c2614cab74a859ef0b467f8373`) lists as Apache-2.0 WITH LLVM-exception AND NCSA; that governs the compiler binary. `share/doc/rust/COPYRIGHT-library.html` (SHA-256 `5647be074c8edf7339fd863055923a8fc80bc5610a8d4661ec3b767b9d392c27`) gives the standard library's terms, Apache-2.0 OR MIT with Unicode-3.0 and BSD-2-Clause file exceptions, and the notices of the out-of-tree crates used to build it; the standard-library parts linked into a build output carry those notices | Optional lane-local Rust build tool, installed from the component archives the [shared Rust pin](tools/rust-toolchain.json) fixes for these tools and the [idealloc candidate build](#optional-static-memory-research-tools), and authored-driver dependency. Locked transitive Cargo sources remain native build inputs, not tracked source or normal host-gate prerequisites. Distribution of a resulting executable must retain the applicable dependency notices, including those `COPYRIGHT-library.html` lists for the standard-library parts linked into it. |
+| Rust 1.100.1 and SHA2 | Rust core license texts (`COPYRIGHT`, `LICENSE-APACHE`, `LICENSE-MIT`), read in the 1.100.1 component archives on 2026-12-13, and sha2 0.8.2 license texts; MIT OR Apache-2.0. Cargo's `LICENSE-THIRD-PARTY` in the same archives (SHA-256 `cbc759b1f17a2ac38fe3eb9e9563b1a08ba0f900611c49faaf68b46907b6d898`) lists the terms of libraries linked into the Cargo binary, including OpenSSL, libgit2 (GPL-2.0 with its linking exception), libssh2 and libcurl; they govern that tool binary, not its build outputs. The rustc archives, whose notice files are byte-identical for both targets, were read on 2026-12-13. The compiler links the LLVM 23.1 library the archive ships (`lib/libLLVM.so.23.1-rust-1.100.1-stable`), which `share/doc/rust/COPYRIGHT.html` (SHA-256 `d5a611d33c23248dec086ca86ce6123ecfc26b2b9666e34beaa4dda012d53e4b`) lists as Apache-2.0 WITH LLVM-exception AND NCSA; that governs the compiler binary. `share/doc/rust/COPYRIGHT-library.html` (SHA-256 `626556344c12679d7cab2c1aa2ce80de01937b62c2c88c62f0650a469be18799`) gives the standard library's terms, Apache-2.0 OR MIT with Unicode-3.0 and BSD-2-Clause file exceptions, and the notices of the out-of-tree crates used to build it; the standard-library parts linked into a build output carry those notices | Optional lane-local Rust build tool, installed from the component archives the [shared Rust pin](tools/rust-toolchain.json) fixes for these tools and the [idealloc candidate build](#optional-static-memory-research-tools), and authored-driver dependency. Locked transitive Cargo sources remain native build inputs, not tracked source or normal host-gate prerequisites. Distribution of a resulting executable must retain the applicable dependency notices, including those `COPYRIGHT-library.html` lists for the standard-library parts linked into it. |
 | LLVM libclang 21.1.8 | Installed `libclang1-21` 21.1.8-6ubuntu1 copyright and [release license](https://github.com/llvm/llvm-project/blob/2078da43e25a4623cab2d0d60decddf709aaea28/LICENSE.TXT); Apache-2.0 WITH LLVM-exception with its separately licensed third-party/legacy notices | Optional system-provided compiler AST API called through standard-library ctypes, separate from the compiler-development gitlink. No LLVM source or binary is redistributed in this tree. Exact selected tool/library bytes enter the qualification receipt. |
 
 The 2026-12-13 [QuickChick candidate](tools/opam/README.md#rocq-dependency-refresh)

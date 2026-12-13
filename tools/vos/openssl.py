@@ -18,10 +18,12 @@ from vos.receipts import digest as _sha
 
 VERSION = "3.5.9"
 REVISION = "45e844fa2a14ec92d146bd8f5778ac130b6625fb"
-URL = (f"https://github.com/openssl/openssl/releases/download/openssl-{VERSION}/"
-       f"openssl-{VERSION}.tar.gz")
 ARCHIVE_SHA256 = "603f5602e2eef00d77fbd429d34dcd5822bb301757a1bc9cdb24c670f1eb859a"
 LICENSE_SHA256 = "7d5450cb2d142651b8afa315b5f238efc805dad827d91ba367d8516bc9d49e7a"
+CANDIDATE_VERSION = "3.5.10"
+CANDIDATE_REVISION = "938b2b47eb2a7c2d12fd0f23aa14b560249883ca"
+CANDIDATE_ARCHIVE_SHA256 = "809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03"
+SELECTION = "VOS_OPENSSL_QUALIFICATION_SOURCE"
 SCHEMA = "verifiedos-openssl-source-build/1"
 MANIFEST = "build-manifest.json"
 MARKER = ".verifiedos-openssl"
@@ -29,9 +31,17 @@ ARTIFACTS = ("bin/openssl", "lib/libcrypto.so.3", "lib/libssl.so.3", "ssl/openss
 
 
 def pin() -> dict[str, str]:
-    return {"version": VERSION, "revision": REVISION, "url": URL,
-            "archive_sha256": ARCHIVE_SHA256, "license_sha256": LICENSE_SHA256,
-            "license": "Apache-2.0"}
+    selection = os.environ.get(SELECTION, "qualified")
+    if selection == "qualified":
+        version, revision, archive = VERSION, REVISION, ARCHIVE_SHA256
+    elif selection == "candidate":
+        version, revision, archive = CANDIDATE_VERSION, CANDIDATE_REVISION, CANDIDATE_ARCHIVE_SHA256
+    else:
+        raise ValueError(f"unknown OpenSSL qualification source: {selection}")
+    url = (f"https://github.com/openssl/openssl/releases/download/openssl-{version}/"
+           f"openssl-{version}.tar.gz")
+    return {"version": version, "revision": revision, "url": url,
+            "archive_sha256": archive, "license_sha256": LICENSE_SHA256, "license": "Apache-2.0"}
 
 
 def root() -> Path:
@@ -67,10 +77,11 @@ def identity(prefix: Path | None = None) -> dict[str, Any]:
     for key, wanted in environment(prefix).items():
         if key != "VOS_OPENSSL_ROOT" and os.environ.get(key, wanted) != wanted:
             raise ValueError(f"foreign OpenSSL configuration: {key}")
+    selected = pin()
     manifest = prefix / MANIFEST
     record = json.loads(manifest.read_text(encoding="utf-8"))
     if (not isinstance(record, dict) or record.get("schema") != SCHEMA or record.get("passed") is not True
-            or record.get("source") != pin() or record.get("prefix") != str(prefix)):
+            or record.get("source") != selected or record.get("prefix") != str(prefix)):
         raise ValueError("OpenSSL source/build identity is not the selected release")
     steps = record.get("steps")
     if (not isinstance(steps, list) or len(steps) != 3
@@ -87,12 +98,13 @@ def identity(prefix: Path | None = None) -> dict[str, Any]:
         if (path.is_symlink() or not path.resolve().is_relative_to(prefix)
                 or not path.is_file() or _sha(path) != digest):
             raise ValueError(f"stale OpenSSL build identity: {relative}")
-    if bindings["source/LICENSE.txt"] != LICENSE_SHA256:
+    if bindings["source/LICENSE.txt"] != selected["license_sha256"]:
         raise ValueError("OpenSSL source license differs from the selected release")
     executable = prefix / "bin/openssl"
     version = _run([str(executable), "version", "-a"], prefix)
-    if (not version.startswith(f"OpenSSL {VERSION} ")
-            or f"(Library: OpenSSL {VERSION} " not in version.splitlines()[0]):
+    release = selected["version"]
+    if (not version.startswith(f"OpenSSL {release} ")
+            or f"(Library: OpenSSL {release} " not in version.splitlines()[0]):
         raise ValueError("OpenSSL executable is not the selected release")
     linkage = _run(["ldd", str(executable)], prefix)
     pairs = re.findall(r"(lib(?:crypto|ssl)\.so\.3) => (\S+)", linkage)
@@ -102,7 +114,7 @@ def identity(prefix: Path | None = None) -> dict[str, Any]:
     for name, path in loaded.items():
         if Path(path).resolve() != prefix / "lib" / name:
             raise ValueError(f"foreign OpenSSL loaded library: {name}: {path}")
-    return {"version": version, "source": pin(), "build_manifest": str(manifest),
+    return {"version": version, "source": selected, "build_manifest": str(manifest),
             "build_manifest_sha256": _sha(manifest), "binaries": {
                 str(prefix / name): bindings[name] for name in ARTIFACTS[:3]},
             "configuration_sha256": bindings["ssl/openssl.cnf"]}
@@ -132,6 +144,7 @@ def install(prefix: Path, jobs: int) -> dict[str, Any]:
     if (prefix == Path("/") or prefix == Path.home()
             or prefix.is_relative_to(Path(__file__).resolve().parents[2])):
         raise ValueError("OpenSSL prefix must be private and outside the checkout")
+    selected = pin()
     marker = prefix / MARKER
     if prefix.exists() and any(prefix.iterdir()):
         if marker.is_symlink() or not marker.is_file() or marker.read_text() != "1\n":
@@ -146,16 +159,16 @@ def install(prefix: Path, jobs: int) -> dict[str, Any]:
         fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
         if (prefix / MANIFEST).exists():
             return identity(prefix)
-        return _install(prefix, jobs)
+        return _install(prefix, jobs, selected)
 
 
-def _install(prefix: Path, jobs: int) -> dict[str, Any]:
+def _install(prefix: Path, jobs: int, selected: dict[str, str]) -> dict[str, Any]:
     targets = {"aarch64": "linux-aarch64", "arm64": "linux-aarch64", "x86_64": "linux-x86_64"}
     target = targets.get(platform.machine().lower())
     if target is None:
         raise ValueError(f"no reviewed OpenSSL source target for {platform.machine()}")
     archive = prefix / "source.tar.gz"
-    receipts.download(URL, archive, ARCHIVE_SHA256)
+    receipts.download(selected["url"], archive, selected["archive_sha256"])
     source = prefix / "source"
     if source.exists():
         if source.is_symlink() or source.resolve().parent != prefix:
@@ -167,9 +180,9 @@ def _install(prefix: Path, jobs: int) -> dict[str, Any]:
     staging.mkdir()
     with tarfile.open(archive) as contents:
         contents.extractall(staging, filter="data")
-    (staging / f"openssl-{VERSION}").rename(source)
+    (staging / f"openssl-{selected['version']}").rename(source)
     staging.rmdir()
-    if _sha(source / "LICENSE.txt") != LICENSE_SHA256:
+    if _sha(source / "LICENSE.txt") != selected["license_sha256"]:
         raise ValueError("OpenSSL selected archive license mismatch")
     commands = [
         ("configure", ["perl", "Configure", target, f"--prefix={prefix}",
@@ -178,7 +191,7 @@ def _install(prefix: Path, jobs: int) -> dict[str, Any]:
         ("build", ["make", f"-j{jobs}", "build_sw"]),
         ("install", ["make", "install_sw", "install_ssldirs"]),
     ]
-    record: dict[str, Any] = {"schema": SCHEMA, "passed": False, "source": pin(),
+    record: dict[str, Any] = {"schema": SCHEMA, "passed": False, "source": selected,
                               "prefix": str(prefix), "steps": [], "tools": {}}
     for name in ("gcc", "make", "perl"):
         path = shutil.which(name)
@@ -186,7 +199,7 @@ def _install(prefix: Path, jobs: int) -> dict[str, Any]:
             raise ValueError(f"OpenSSL bootstrap requires {name}")
         record["tools"][name] = {"path": path, "sha256": _sha(Path(path))}
     for name, argv in commands:
-        print(f"OpenSSL {VERSION}: {name}", flush=True)
+        print(f"OpenSSL {selected['version']}: {name}", flush=True)
         started = time.monotonic()
         with (prefix / f"{name}.log").open("w") as log:
             done = subprocess.run(argv, cwd=source, stdout=log, stderr=subprocess.STDOUT, check=False)

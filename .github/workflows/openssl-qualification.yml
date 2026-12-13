@@ -9,6 +9,13 @@ on:
         description: Full commit SHA already on main (empty selects current main)
         type: string
         default: ""
+      source:
+        description: Reviewed OpenSSL source to qualify
+        type: choice
+        options:
+          - qualified
+          - candidate
+        default: qualified
 permissions:
   contents: read
 concurrency:
@@ -21,6 +28,7 @@ env:
   PYTHONUTF8: "1"
   PYTHONUNBUFFERED: "1"
   TESTED_REVISION: ${{ inputs.revision || github.sha }}
+  VOS_OPENSSL_QUALIFICATION_SOURCE: ${{ inputs.source || 'qualified' }}
 jobs:
   qualification:
     name: OpenSSL oracle (${{ matrix.suite }})
@@ -60,7 +68,7 @@ jobs:
               raise SystemExit("Checkout does not match the requested revision")
           subprocess.run(["git", "merge-base", "--is-ancestor", revision,
                           os.environ["DISPATCH_MAIN_SHA"]], check=True)
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version-file: tools/pyproject.toml
           enable-cache: false
@@ -74,7 +82,7 @@ jobs:
         timeout-minutes: 20
         run: |
           python3 -B tools/ci/bootstrap_openssl.py \
-            --prefix "$RUNNER_TEMP/openssl-qualification-root/openssl/3.5.9" \
+            --prefix "$RUNNER_TEMP/openssl-qualification-root/openssl" \
             --jobs 2 --github-env "$GITHUB_ENV" --github-path "$GITHUB_PATH" \
             2>&1 | tee "$RUNNER_TEMP/openssl-bootstrap.log"
       - name: Run the complete reference and oracle populations
@@ -88,6 +96,7 @@ jobs:
             VOS_ROCQ="$VOS_ROCQ" VOS_ROCQCHK="$VOS_ROCQCHK" OPAMROOT="$OPAMROOT" \
             VOS_ROOT="$GITHUB_WORKSPACE" VOS_BUILD_ROOT="$VOS_BUILD_ROOT" VOS_LOG_DIR="$VOS_LOG_DIR" \
             VOS_OPENSSL_ROOT="$VOS_OPENSSL_ROOT" OPENSSL_CONF="$OPENSSL_CONF" \
+            VOS_OPENSSL_QUALIFICATION_SOURCE="$VOS_OPENSSL_QUALIFICATION_SOURCE" \
             OPENSSL_MODULES="$OPENSSL_MODULES" TMPDIR="$TMPDIR" UV_CACHE_DIR="$UV_CACHE_DIR" \
             PYTHONUTF8=1 PYTHONUNBUFFERED=1 GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory \
             GIT_CONFIG_VALUE_0="$GITHUB_WORKSPACE" python3 - <<'PY' 2>&1 | tee "$RUNNER_TEMP/qualification.log"
@@ -128,6 +137,7 @@ jobs:
                   "--work", lane / "mldsa-openssl")
           (lane / "qualification.json").write_text(json.dumps({
               "revision": os.environ["TESTED_REVISION"], "suite": suite, "passed": True,
+              "source": os.environ["VOS_OPENSSL_QUALIFICATION_SOURCE"],
               "run_url": "https://github.com/" + os.environ["GITHUB_REPOSITORY"] + "/actions/runs/" + os.environ["GITHUB_RUN_ID"],
           }, indent=2) + "\n")
           PY
@@ -154,7 +164,7 @@ jobs:
                   target = output / "campaign" / source.relative_to(lane)
                   target.parent.mkdir(parents=True, exist_ok=True)
                   shutil.copyfile(source, target)
-          prefix = temporary / "openssl-qualification-root/openssl/3.5.9"
+          prefix = temporary / "openssl-qualification-root/openssl"
           for name in ("build-manifest.json", "build-progress.json", "configure.log", "build.log", "install.log"):
               source = prefix / name
               if source.is_file():
