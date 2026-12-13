@@ -3,10 +3,12 @@
 
 import json
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from typing import Any
 
 from vos import receipts
+from vos.composer import canonical_bytes
 from vos.jsonutil import unique_object
 
 SCOPE = "scalar-dossier-fixture"
@@ -98,9 +100,9 @@ def _bytes_hashes(blobs: Mapping[str, bytes], expected: dict[str, str], where: s
             raise DossierError(f"{where}/{name}: reviewed digest differs")
 
 
-def _closure(graph: dict[str, set[str]], roots: set[str]) -> None:
-    """Reject cycles and evidence not needed by any reviewed subject."""
-    done: set[str] = set()
+def _closure(graph: dict[str, set[str]], roots: set[str]) -> tuple[str, ...]:
+    """Return dependency-first order, refusing cycles and orphaned evidence."""
+    done: dict[str, None] = {}
     active: set[str] = set()
     for root in sorted(roots):
         work = [(root, False)]
@@ -108,15 +110,26 @@ def _closure(graph: dict[str, set[str]], roots: set[str]) -> None:
             name, exit_node = work.pop()
             if exit_node:
                 active.remove(name)
-                done.add(name)
+                done[name] = None
             elif name not in done:
                 if name in active:
                     raise DossierError(f"claim/{name}: cyclic dependency")
                 active.add(name)
                 work.append((name, True))
                 work.extend((dependency, False) for dependency in sorted(graph[name]))
-    if done != graph.keys():
+    if done.keys() != graph.keys():
         raise DossierError("claims: orphaned evidence")
+    return tuple(done)
+
+
+@dataclass(frozen=True)
+class _Inspection:
+    verdict: dict[str, object]
+    configuration: dict[str, str]
+    population: dict[str, set[str]]
+    claims: dict[str, Any]
+    order: tuple[str, ...]
+    evidence: dict[str, bytes]
 
 
 def check(review_bytes: bytes, review_sha256: str, manifest_bytes: bytes,
@@ -128,6 +141,11 @@ def check(review_bytes: bytes, review_sha256: str, manifest_bytes: bytes,
     it from the candidate manifest. Actual proof, physical and signature replays
     are outside this fixture. There is no production-release path.
     """
+    return _inspect(review_bytes, review_sha256, manifest_bytes, configuration_bytes, receipt_bytes).verdict
+
+
+def _inspect(review_bytes: bytes, review_sha256: str, manifest_bytes: bytes,
+             configuration_bytes: Mapping[str, bytes], receipt_bytes: Mapping[str, bytes]) -> _Inspection:
     if receipts.digest_bytes(review_bytes) != _sha(review_sha256, "review identity"):
         raise DossierError("review: independent expectation digest differs")
     review = _record(review_bytes, "review", _COMMON | {"claims"})
@@ -177,7 +195,7 @@ def check(review_bytes: bytes, review_sha256: str, manifest_bytes: bytes,
         reviewed_digests[name] = _sha(claim["receipt_sha256"], f"{where}/receipt")
     if covered != subjects:
         raise DossierError("claims: omitted population subject")
-    _closure(graph, roots)
+    order = _closure(graph, roots)
 
     manifest_digests = _hashes(manifest["receipts"], "manifest receipts", set(claims))
     if manifest_digests != reviewed_digests:
@@ -199,7 +217,158 @@ def check(review_bytes: bytes, review_sha256: str, manifest_bytes: bytes,
         if _hashes(entry["dependencies"], f"{where}/dependencies", graph[name]) != expected_dependencies:
             raise DossierError(f"{where}: dependency identities differ from review")
 
-    return {"scope": SCOPE, "tier": "research-structure", "decision": "fixture-pass",
-            "production_release": False, "review_sha256": review_sha256,
-            "manifest_sha256": receipts.digest_bytes(manifest_bytes),
-            "claims_checked": len(claims), "subjects_covered": len(subjects)}
+    verdict: dict[str, object] = {
+        "scope": SCOPE, "tier": "research-structure", "decision": "fixture-pass",
+        "production_release": False, "review_sha256": review_sha256,
+        "manifest_sha256": receipts.digest_bytes(manifest_bytes),
+        "claims_checked": len(claims), "subjects_covered": len(subjects),
+    }
+    return _Inspection(verdict, config, population, claims, order, receipt_snapshots)
+
+
+@dataclass(frozen=True, kw_only=True)
+class Trial:
+    """Candidate and independent scalar trial observations, supplied as separate inputs."""
+
+    review: bytes
+    review_sha256: str
+    manifest: bytes
+    configuration: Mapping[str, bytes]
+    evidence: Mapping[str, bytes]
+    synthetic_inputs: bytes
+    workload_conditions: bytes
+    observations: bytes
+    observations_sha256: str
+
+
+@dataclass(frozen=True)
+class Witness:
+    name: str
+    subject: tuple[str, str]
+    receipt: bytes
+    dependencies: tuple[tuple[str, str], ...]
+    synthetic_inputs: bytes
+    workload_conditions: bytes
+
+
+@dataclass(frozen=True)
+class TrialResult:
+    """An immutable fixture receipt and the checker's actual replay partition."""
+
+    snapshot: bytes
+    replayed: tuple[str, ...]
+    reused: tuple[str, ...]
+
+    @property
+    def root(self) -> str:
+        return receipts.digest_bytes(self.snapshot)
+
+
+_DENIED = {"holder_secrets", "active_grants", "production_outputs", "rollback_control"}
+_OBSERVED = _COMMON | {
+    "prior_sha256", "manifest_sha256", "admitted_image_sha256", "isolated_from_prior", "access",
+    "synthetic_only", "synthetic_inputs_sha256", "workload_conditions_sha256", "replay_sha256",
+}
+_SNAPSHOT = {
+    "review_sha256", "manifest_sha256", "observations_sha256", "prior_sha256",
+    "production_release", "tier", "claim_keys",
+}
+
+
+def _prior_keys(snapshot: bytes | None, expected: str | None) -> dict[str, str]:
+    if expected is None and snapshot is None:
+        return {}
+    if (type(snapshot) is not bytes or expected is None
+            or receipts.digest_bytes(snapshot) != _sha(expected, "prior identity")):
+        raise DossierError("prior: missing or stale fixture snapshot")
+    row = _record(snapshot, "prior", _SNAPSHOT)
+    if row["production_release"] is not False or row["tier"] != "research-structure":
+        raise DossierError("prior: expected a quarantined trial")
+    for field in ("review_sha256", "manifest_sha256", "observations_sha256"):
+        _sha(row[field], f"prior/{field}")
+    if row["prior_sha256"] is not None:
+        _sha(row["prior_sha256"], "prior/predecessor")
+    keys = _object(row["claim_keys"], "prior/claim_keys")
+    if not keys:
+        raise DossierError("prior: empty claim set")
+    return {_name(name, "prior claim"): _sha(value, "prior key") for name, value in keys.items()}
+
+
+def _trial_context(trial: Trial, checked: _Inspection, prior_sha256: str | None,
+                   replay_sha256: str) -> str:
+    if receipts.digest_bytes(trial.observations) != _sha(trial.observations_sha256, "observations"):
+        raise DossierError("trial: independent observation digest differs")
+    row = _record(trial.observations, "trial", _OBSERVED)
+    if row["prior_sha256"] != prior_sha256:
+        raise DossierError("trial: predecessor differs")
+    if row["manifest_sha256"] != checked.verdict["manifest_sha256"]:
+        raise DossierError("trial: observations cover another manifest")
+    if row["admitted_image_sha256"] != checked.configuration["image"]:
+        raise DossierError("trial: admission covers another image")
+    _configuration(row["configuration"], checked.configuration, "trial configuration")
+    if _population(row["population"]) != checked.population:
+        raise DossierError("trial: exercised population differs")
+    _protections(row["protections_enabled"], "trial")
+    access = _object(row["access"], "trial/access", _DENIED)
+    if (row["isolated_from_prior"] is not True or row["synthetic_only"] is not True
+            or any(value is not False for value in access.values())):
+        raise DossierError("trial: isolation refused")
+    for field, data in (("synthetic_inputs", trial.synthetic_inputs),
+                        ("workload_conditions", trial.workload_conditions)):
+        if type(data) is not bytes or not data or row[f"{field}_sha256"] != receipts.digest_bytes(data):
+            raise DossierError(f"trial: missing or mismatched {field}")
+    if row["replay_sha256"] != _sha(replay_sha256, "replay identity"):
+        raise DossierError("trial: evidence checker differs")
+
+    # Manifest and predecessor are fresh joins on every trial. The manifest
+    # commits to all receipts, including siblings a claim does not consume.
+    context = {k: v for k, v in row.items() if k not in {"prior_sha256", "manifest_sha256"}}
+    return receipts.digest_bytes(canonical_bytes(context))
+
+
+def prepare(trial: Trial, *, replay: Callable[[Witness], bool], replay_sha256: str,
+            prior: bytes | None, prior_sha256: str | None) -> TrialResult:
+    """Check the complete candidate and replay each new witness after its dependencies.
+
+    The caller supplies the trusted checker with its identity, independent review
+    and observation digests, and the current accepted fixture root. No candidate
+    record can authorize skipping checks or enable production release.
+    """
+    if not callable(replay):
+        raise DossierError("trial: missing evidence checker")
+    if any(type(data) is not bytes for data in (trial.review, trial.manifest, trial.observations)):
+        raise DossierError("trial: expected immutable record bytes")
+    previous = _prior_keys(prior, prior_sha256)
+    checked = _inspect(trial.review, trial.review_sha256, trial.manifest,
+                       trial.configuration, trial.evidence)
+    context = _trial_context(trial, checked, prior_sha256, replay_sha256)
+    keys: dict[str, str] = {}
+    replayed: list[str] = []
+    reused: list[str] = []
+    for name in checked.order:
+        claim = checked.claims[name]
+        # A receipt omits the reviewed subject. Carry that binding transitively
+        # even when every dependency still presents identical receipt bytes.
+        dependencies = {dep: keys[dep] for dep in claim["dependencies"]}
+        key = receipts.digest_bytes(canonical_bytes({
+            "context": context, "name": name, "claim": claim, "dependencies": dependencies,
+        }))
+        if previous.get(name) == key:
+            reused.append(name)
+        else:
+            subject = claim["subject"]
+            witness = Witness(name, (subject["category"], subject["id"]), checked.evidence[name],
+                              tuple(sorted(dependencies.items())), trial.synthetic_inputs,
+                              trial.workload_conditions)
+            if replay(witness) is not True:
+                raise DossierError(f"trial/{name}: witness replay refused")
+            replayed.append(name)
+        keys[name] = key
+
+    snapshot = canonical_bytes({
+        "schema_version": 1, "scope": SCOPE, "tier": checked.verdict["tier"],
+        "production_release": False, "prior_sha256": prior_sha256,
+        "review_sha256": trial.review_sha256, "manifest_sha256": checked.verdict["manifest_sha256"],
+        "observations_sha256": trial.observations_sha256, "claim_keys": keys,
+    })
+    return TrialResult(snapshot, tuple(replayed), tuple(reused))

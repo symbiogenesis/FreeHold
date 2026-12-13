@@ -236,10 +236,41 @@ malformed records and cyclic or orphaned evidence. Altering a candidate
 manifest's digests to agree with changed receipt bytes does not establish
 independent review. A structural pass always has `production_release: false`.
 
-**Join:** a real Q50a release decision must separately authenticate the
-reviewed expectation and replay the actual admission, proof, physical,
-workload and extension witnesses. It still owes the R-18-004f quarantined
-trial, checked reuse on changed dependencies, independent review and power-safe
-promotion. The [fixture reader](../../../tools/quarantine/release_dossier.py)
-is not imported by the default check or release loop and does not authorize
-enabling either decision.
+### Offline trial and evidence reuse
+
+The [trial coordinator](../../../tools/quarantine/release_dossier.py#prepare)
+checks a scalar fixture against independently identified staging observations.
+It requires the previously admitted image and the final dossier manifest to
+match their respective observed digests. The observed configuration, enabled
+protections and exercised population must agree with the candidate. The
+caller supplies the exact synthetic inputs and proposed workload conditions
+whose digests the observation records. The fixture must attest isolation
+from the predecessor, synthetic inputs only, and no access to holder secrets,
+active grants, persistent production outputs or rollback control. These
+checks establish agreement between records. They do not prove isolation.
+
+The caller independently supplies the current accepted fixture root, the
+observation digest and the witness checker with its identity. The initial
+trial has neither a predecessor root nor a prior receipt. Subsequent trials
+bind the observed predecessor to the supplied root and hash the prior receipt
+against it. A corrupt or missing receipt refuses reuse and stops preparation.
+
+Every trial checks all structural evidence bytes again. The coordinator then
+visits dependencies before their consumers. A reuse key covers the observed
+configuration and population, trial conditions and inputs, isolation policy,
+checker, reviewed claim including its subject, assumptions and receipt hash,
+and each direct dependency's key. Rebinding a subject therefore invalidates
+all dependent results even if their receipt bytes are unchanged. A changed
+configuration invalidates every result. There is no preservation shortcut.
+The predecessor and whole-manifest bindings are checked afresh outside the
+keys so an independent claim can survive a sibling's evidence change. A
+missing key or mismatch requires successful replay by the supplied checker.
+The [controls](../../../tools/quarantine/tests/test_release_dossier.py#cases)
+compare the reported replay set with actual callback invocations.
+
+Q50a still requires independent authentication, real isolation and
+equivalence evidence, and replay of the actual admission, proof, physical,
+workload and extension witnesses. The fixture callbacks supply no such
+verdicts. Production promotion remains open under
+[R-18-004f](../../spec.md#r-18-004f). The fixture stays outside the default
+check and release loop.
