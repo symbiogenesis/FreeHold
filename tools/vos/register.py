@@ -37,7 +37,7 @@ class Register:
     trace_of: dict[str, str] = field(default_factory=dict)            # id -> · Trace: line
     per_section: dict[str, int] = field(default_factory=dict)         # section -> entry count
     confers: dict[str, dict[str, str]] = field(default_factory=dict)  # kind -> (id -> line)
-    accepts: dict[str, int] = field(default_factory=dict)             # id -> · Accept: line count
+    accepts: dict[str, int] = field(default_factory=dict)             # id -> nonempty criterion count
     accept_text: dict[str, str] = field(default_factory=dict)         # id -> joined accept lines
     late_accept: list[str] = field(default_factory=list)              # criteria after conferral/trace
 
@@ -82,7 +82,8 @@ def read_register(corpus: Corpus) -> Register:
             if bool(entry) and line.startswith("· Accept:"):
                 # `entry` remains set after `· Trace:` clears `current`, so acceptance
                 # criteria placed after a conferral or trace line are recorded in `late_accept`.
-                reg.accepts[entry] += 1
+                if line.removeprefix("· Accept:").strip():
+                    reg.accepts[entry] += 1
                 reg.entry_lines[entry].append(i)
                 reg.accept_text[entry] += " " + line
                 if saw_tail:

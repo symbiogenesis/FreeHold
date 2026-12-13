@@ -25,12 +25,12 @@ def _fixture() -> dict[str, str]:
     entries = [f"**{ident}** MUST hold the {word} obligation.\n"
                f"· Accept: {word} criterion.\n"
                f"· Fail-closed: {word} seam.\n"
-               "· Trace: derived\n"
+               "· Trace: CJ-T\n"
                for ident, word in zip(_IDS, _WORDS, strict=True)]
     prose = [f'{word} prose. <a id="{ident.lower()}"></a>\n'
              for ident, word in zip(_IDS, _WORDS, strict=True)]
     prose.append('double repeated. <a id="r-17-030za-2"></a>\n')
-    return {REGISTER: "# Register\n\n## §17\n\n" + "".join(entries),
+    return {REGISTER: "# Register\n\n| `CJ-T` | Fixture |\n\n## §17\n\n" + "".join(entries),
             PROSE: "# Specification\n\n## 17. Fixture\n\n" + "\n".join(prose)}
 
 
@@ -72,6 +72,16 @@ def _entry_and_coread_boundaries() -> None:
         ensure(coread.bookmarks(ctx.corpus, ctx.reg)["R-17-030za"]
                == ["r-17-030za", "r-17-030za-2"],
                "the base bookmark and its repeat are distinct sites of one ID")
+
+
+def _empty_criterion() -> None:
+    files = _fixture()
+    files[REGISTER] = files[REGISTER].replace("· Accept: double criterion.", "· Accept: \t ")
+    with sandbox_tree(files) as root:
+        ctx = _context(root)
+        traces.run(ctx)
+        ensure(ctx.rep.findings == 1 and any("R-17-030za carries no" in line for line in ctx.rep.out),
+               f"a blank criterion must not discharge the obligation: {ctx.rep.out!r}")
 
 
 def _names_resolve_complete_ids() -> None:
@@ -157,6 +167,7 @@ def cases() -> list[Case]:
     return [
         Case("tokens-are-complete", _tokens_are_complete),
         Case("entry-and-coread-boundaries", _entry_and_coread_boundaries),
+        Case("empty-criterion", _empty_criterion),
         Case("names-resolve-complete-ids", _names_resolve_complete_ids),
         Case("numeric-repeats-keep-their-requirement", _numeric_repeats_keep_their_requirement),
         Case("proof-manifests-and-dead-citations", _proof_manifests_and_dead_citations),
