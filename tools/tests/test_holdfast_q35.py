@@ -8,10 +8,11 @@ from collections.abc import Callable
 from copy import deepcopy
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 from ci import sail_emitter_qualification as emitter
 from tests.harness import Case, ensure
-from vos import holdfast_pin, holdfast_q35, receipts
+from vos import holdfast_pin, holdfast_q35, q35d, receipts
 from vos.corpus import find_root
 
 ROOT = find_root()
@@ -37,6 +38,14 @@ def retained_q35() -> None:
     ensure(result["f480_classification_landed"] is True, "named FP axioms receive their landed classification")
     ensure(result["pending_production_machine_inputs"] == ["Q35p-ii", "Q35b-ii"],
            "production inputs remain pending")
+    reduction = result["historical_q35d_stage0"]
+    ensure(reduction["holdfast_revision"] == "d52b107d1c88472550222fc8b609388a6b385e6a"
+           and reduction["function_contracts_proved"] is reduction["production_qualification"] is False
+           and reduction["signed_image_bytes_independently_matched"] is False, "incorrect Stage 0 scope")
+    ensure([(case["case"], case["x10"]) for case in reduction["cases"]]
+           == [("overlap", 0), ("touching", 1), ("separated", 1)]
+           and reduction["refusal_controls"] == ["NoPMA", "ShortText", "NoOffset", "DropStackTag"],
+           "incomplete Stage 0 observation inventory")
 
 
 def _copy(root: Path, relative: Path | str) -> None:
@@ -55,12 +64,14 @@ def _fixture(root: Path, pin: dict[str, Any]) -> Path:
         "tools/vos", "tools/sail-tag-outcomes", "tools/sail-source.json",
         "tools/opam/sail.lock", "tools/opam/rocq.lock", "tools/opam/sail-support-qualification.json",
         "model/config/verifiedos.json", "model/model", "model/handwritten_support/riscv_extras.v",
+        q35d.KERNEL, q35d.ORACLE, q35d.TEMPLATE,
         "docs/requirements-register.md",
         emitter.SCOPED, emitter.BUILD_INPUT, emitter.REPLAY, emitter.FROZEN, emitter.REFRESH,
         *(evidence / name for name in (
             "holdfast-q35-db9179c-20261202", "holdfast-q35-9cdf5ce-20261129",
             "q35p-holdfast-emulator-refresh-20261125", "q35-holdfast-canonical-20261124",
             "q35p-canonical-callers-20261125", "q35p-canonical-tag-effects-20261127",
+            "holdfast-q35-d52b107-20261206", q35d.CANONICAL, q35d.ENTRY, holdfast_q35._RETURNS,
         )),
     ):
         _copy(root, relative)
@@ -151,8 +162,57 @@ def recomputed_manifest_controls() -> None:
         _refuses(root, pin, "live caller input differs")
 
 
+def stage0_controls() -> None:
+    pin = holdfast_pin.load_pin(ROOT)
+    with tempfile.TemporaryDirectory(prefix="vos-q35d-controls-") as temp:
+        root = Path(temp)
+        _fixture(root, pin)
+        run = root / holdfast_pin.EVIDENCE_REL / holdfast_q35._RETURNS
+        manifest = run / "manifest.json"
+        original = manifest.read_bytes()
+
+        def substitute(name: str, change: Callable[[bytes], bytes], diagnostic: str) -> None:
+            member = run / name
+            before = member.read_bytes()
+            after = change(before)
+            ensure(after != before, f"inactive control for {name}")
+            revised = json.loads(original)
+            revised["files"][name].update(bytes=len(after), sha256=receipts.digest_bytes(after))
+            member.write_bytes(after)
+            manifest.write_text(json.dumps(revised), encoding="utf-8")
+            with patch.object(holdfast_q35, "_RETURNS_SHA", receipts.digest(manifest)):
+                _refuses(root, pin, diagnostic)
+            member.write_bytes(before)
+            manifest.write_bytes(original)
+
+        for key, value, message in (
+            ("holdfast_revision", pin["revision"], "reduction provenance"),
+            ("canonical_manifest_sha256", "0" * 64, "reduction provenance"),
+            ("argv", ["rocq", "c", "Stage0.v"], "reduction command"),
+            ("function_contracts_proved", True, "reduction status"),
+            ("signed_image_bytes_independently_matched", True, "reduction status"),
+            ("refusal_controls", [], "refusal controls"),
+            ("peak_rss_kib", 1, "resource measurement"),
+        ):
+            def alter(raw: bytes, field: str = key, changed: object = value) -> bytes:
+                return json.dumps({**json.loads(raw), field: changed}).encode()
+
+            substitute("report.json", alter, message)
+        substitute("Stage0.v.txt", lambda data: data + b"\n", "reduction source")
+        substitute("stdout.txt", lambda data: data.replace(b"BadReturn", b"Budget"), "refusal")
+        substitute("stdout.txt", lambda data: data.replace(b"0 36)", b"1 36)"), "slot oracle")
+        no_anchor = deepcopy(pin)
+        no_anchor["historical_replays"] = [item for item in pin["historical_replays"]
+                                           if not item["path"].startswith("holdfast-q35-d52b107-")]
+        _refuses(root, no_anchor, "historical handoff revision")
+        source = root / q35d.ORACLE
+        source.write_bytes(source.read_bytes() + b"\n")
+        _refuses(root, pin, "live reduction inputs")
+
+
 def cases() -> list[Case]:
     return [
         Case("retained native development identities, pending production inputs", retained_q35),
         Case("recomputed manifest and changed source refusal controls", recomputed_manifest_controls),
+        Case("Q35d reduction refuses stale inputs, changed outcomes and rehashed claims", stage0_controls),
     ]
