@@ -239,4 +239,67 @@ qualification remain open. Complete hosted model/proof acceptance follows the
 repository validation handoff; behavior counts here supply no benchmark or
 throughput claim.
 
+## Callback effects and completion identity
+
+Q49e-iii checks the [observable callback interface](../../docs/assurance/proof-reuse/systems.md#sys-cris-executable-effects-with-ownership-assertions)
+in the [native correspondence harness](host/resident_reads_correspondence.c).
+Run `python3 tools/run.py test --only test_resident_correspondence` with the
+guest toolchain. The [comparison generator](../../tools/tests/test_resident_correspondence.py#_callback_gallina)
+checks each attempt against an executable Gallina relation over the same
+[two-slot state](../../proofs/ResidentReads.v#TwoSlotState) as the storage campaign.
+
+At publication, the first holder has an outstanding read of the original
+object. One branch completes it alone. A second branch admits the peer to
+the successor and starts a read inside its window. The original user-data
+request fails the current-tree check and then succeeds with its pinned
+receipt, returning exactly the original bytes. A system-image generation
+change prevents the original verifier call altogether. Quarantine prevents
+a late completion and leaves the peer's request intact. The peer receives
+the successor slice. Replaying its sequence immediately or during a fresh
+read of that same slice yields no call or bytes. Only the fresh sequence
+can discharge the new request.
+
+Each attempt records the following observations.
+
+- The call event contains the actual isolated identity, whole backing and
+  verifier verdict. A wrong domain or substituted version fails before the
+  call. In separate forks the verifier authenticates the successor, then
+  the harness revokes its grant or advances the owner generation before
+  returning success. Both attempts leave the caller's buffer and length
+  untouched. The generation cut exercises the adapter's common-state
+  stability check even for user data.
+- The Linux harness places the complete common owner state, storage,
+  medium, crypto core and receipt in a read-only mapping during completion.
+  Only the injected grant or generation change temporarily enables writes.
+  The next page starts at the holder-private requests. Child processes
+  attempt same-value stores to the common token counter, committed generation
+  and receipt version. Each must fault, including stores invisible to the
+  adapter's explicit write observer. That observer checks the classified
+  stores and snapshots check the final state.
+- The Gallina observation includes the payload, grants, clock, generation,
+  both reservations with their complete handles and expiry, and each
+  holder's sequence and pending token, interval and request identity.
+- The model preserves the event on a failed verification or authority
+  recheck. C retains the pending request for retry in these cases.
+  [L2 terminal completion](../../proofs/ResidentReads.v#ts_complete) clears
+  a matching request even on refusal. The comparison takes that transition
+  only on delivery. A refused attempt can still change authority and the
+  event history. A protocol treating every attempt as terminal would lose
+  the pending identity on the retry.
+
+The [ordinary atomic history](../../docs/assurance/proof-reuse/systems.md#sys-lhl-compositional-linearizability-beyond-one-atomic-point)
+with separate attempts suffices for these serial traces. The prefix fixes
+the authenticated root, version and handle window. Publication changes
+the current root while the outstanding reservation still selects its own
+backing. Retirement removes only that reservation. The holder, token and
+sequence determine each completion, so the trial needs no alternative
+history set or extra [permission model](../../docs/assurance/proof-reuse/systems.md#sys-tulip-permissioned-state-machines).
+
+Compiled controls omit the verifier, publish a length before rechecking,
+or ignore the supplied sequence. This finite comparison covers the two
+storage verifiers and the named cuts. It supplies no general C refinement,
+callback termination or cost bound, or coverage of arbitrary opaque writes.
+Q44 retains the [target writer and lifetime checks](../../docs/implementation/contracts/resident-object-reads.md#qualification-and-controls).
+Q47 retains the [linked native callback obligations](../../docs/implementation/contracts/runtime-boundary-hardening.md#callback-safety-predicate).
+
 This document uses `CC-BY-4.0` under [COPYRIGHT.md](../../COPYRIGHT.md).

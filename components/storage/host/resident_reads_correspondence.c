@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
+#define _DEFAULT_SOURCE
 #include "vos_resident_reads.h"
 #include "vos_resident_scalar.h"
 #include "vos_crypto_core.h"
 #include "vos_storage_publish.h"
 
 #include <inttypes.h>
+#include <signal.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/mman.h>
+#include <sys/wait.h>
+#include <unistd.h>
 
 #define FAIL(msg) do { \
     fprintf(stderr, "resident correspondence error at %d: %s\n", __LINE__, (msg)); \
@@ -543,10 +548,212 @@ static int run_single_slot_campaign(uint32_t kind, int first_campaign)
     return 1;
 }
 
-static int run_two_slot_campaign(uint32_t kind, int first_campaign)
-{
+enum callback_action { CURRENT, RETAINED, REVOKE, ADVANCE };
+enum callback_outcome { NO_CALL, BAD_BINDING, LOST_AUTHORITY, DELIVER };
+
+/* This Linux guest fixture places the two storage objects and owner.common
+ * in a protected prefix. The first writable page starts at owner.pending. */
+struct callback_fixture {
+    size_t protected_bytes;
     struct storage_env env;
-    if (!init_storage_env(&env, kind)) {
+    struct vos_storage_resident_receipt receipt;
+};
+
+static void blocked_write(int signo)
+{
+    _exit(signo == SIGSEGV ? 0 : 1);
+}
+
+/* Exercise a store invisible to both a snapshot and the PUT observer.
+ * A child confines the expected fault to this single instruction. */
+static int rejects_silent_store(volatile uint64_t *cell)
+{
+    const uint64_t same = *cell;
+    const pid_t child = fork();
+    if (child < 0) return 0;
+    if (child == 0) {
+        if (signal(SIGSEGV, blocked_write) == SIG_ERR) _exit(1);
+        *cell = same;
+        _exit(1);
+    }
+    int status = 0;
+    return waitpid(child, &status, 0) == child && WIFEXITED(status) && WEXITSTATUS(status) == 0;
+}
+
+struct callback_probe {
+    struct vos_resident_owner *owner;
+    struct callback_fixture *fixture;
+    enum callback_action action;
+    unsigned calls;
+    struct vos_resident_identity identity;
+    uint8_t bytes[CORR_PAYLOAD_LEN];
+    int verified;
+    int invalid;
+};
+
+/* The opaque owner alias permits only the explicitly injected lifecycle cut.
+ * The real crypto verifier still sees the adapter's original arguments. */
+static int observe_verifier(void *opaque, const struct vos_resident_identity *id,
+                            const uint8_t *bytes, size_t length)
+{
+    struct callback_probe *p = opaque;
+    const struct write_log *log = p->owner->observation;
+    if (++p->calls != 1u || length != sizeof(p->bytes) || log->cell_count != 0u ||
+        in_range(id, sizeof(*id), p->owner, sizeof(*p->owner)) ||
+        in_range(bytes, length, p->owner, sizeof(*p->owner))) {
+        p->invalid = 1;
+        return 0;
+    }
+    p->identity = *id;
+    memcpy(p->bytes, bytes, length);
+    struct callback_fixture *f = p->fixture;
+    p->verified = p->action == RETAINED
+        ? vos_storage_verify_retained_resident(&f->receipt, id, bytes, length)
+        : vos_storage_verify_resident(&f->env.store, id, bytes, length);
+    if (p->action == REVOKE || p->action == ADVANCE) {
+        if (mprotect(f, f->protected_bytes, PROT_READ | PROT_WRITE) != 0) {
+            p->invalid = 1;
+            return 0;
+        }
+        if (p->action == REVOKE) vos_resident_grants(p->owner, 1u);
+        else vos_resident_generation(p->owner, p->owner->common.generation + 1u);
+        if (mprotect(f, f->protected_bytes, PROT_READ) != 0) p->invalid = 1;
+    }
+    return p->verified;
+}
+
+static int observe_attempt(const char *name, struct callback_probe *probe,
+                           const struct vos_resident_handle *handle,
+                           uint64_t domain, uint64_t sequence,
+                           enum callback_action action, enum callback_outcome expected)
+{
+    struct vos_resident_owner *owner = probe->owner;
+    struct write_log *log = owner->observation;
+    reset_log(log, owner);
+    struct vos_resident_owner after;
+    memcpy(&after, owner, sizeof(after));
+    struct callback_fixture *f = probe->fixture;
+    struct callback_probe call = {.owner = owner, .fixture = f, .action = action};
+    uint8_t output[CORR_PAYLOAD_LEN] = {0};
+    size_t length = SIZE_MAX;
+    if (mprotect(f, f->protected_bytes, PROT_READ) != 0) FAIL("protect callback metadata");
+    if (strcmp(name, "alone") == 0 &&
+        (!rejects_silent_store(&owner->common.next_token) ||
+         !rejects_silent_store(&f->env.store.committed_generation) ||
+         !rejects_silent_store(&f->receipt.identity.version))) FAIL("silent metadata store escaped");
+    const int ok = vos_resident_complete(owner, handle, domain, sequence, 1u,
+                                         observe_verifier, &call,
+                                         output, sizeof(output), &length);
+    if (mprotect(f, f->protected_bytes, PROT_READ | PROT_WRITE) != 0)
+        FAIL("restore callback metadata");
+    if (call.invalid || call.calls != (unsigned)(expected != NO_CALL) ||
+        call.verified != (expected == DELIVER || expected == LOST_AUTHORITY)) {
+        FAIL("wrong verifier event");
+    }
+    if (action == REVOKE) after.common.grants = 1u;
+    if (action == ADVANCE) ++after.common.generation;
+    const uint32_t h = handle->holder;
+    const struct vos_resident_request *request = &after.pending[h];
+    const struct vos_resident_backing *b = &after.common.backing[after.common.reservation[h].backing];
+    if (call.calls && (memcmp(call.bytes, b->bytes, sizeof(call.bytes)) != 0 ||
+                       memcmp(call.identity.root, b->identity.root, sizeof(call.identity.root)) != 0)) {
+        FAIL("wrong verifier snapshot");
+    }
+    uint8_t wanted[CORR_PAYLOAD_LEN] = {0};
+    if (expected == DELIVER) {
+        memcpy(wanted, b->bytes + request->offset, request->length);
+        after.pending[h].active = 0u;
+    }
+    if (ok != (expected == DELIVER) || length != (expected == DELIVER ? request->length : SIZE_MAX) ||
+        memcmp(output, wanted, sizeof(output)) != 0 ||
+        memcmp(owner, &after, sizeof(after)) != 0 || log->misclassified ||
+        log->common_writes != (unsigned)(expected == LOST_AUTHORITY) ||
+        log->response_writes != (expected == DELIVER ? request->length + 1u : 0u) ||
+        log->private_writes != (unsigned)(expected == DELIVER) ||
+        (ok && log->cell_holder[log->cell_count - 1u] != (int32_t)h)) {
+        FAIL("wrong callback publication or pending identity");
+    }
+    printf(",\"%s\":{\"event\":", name);
+    if (call.calls) {
+        printf("{\"identity\":");
+        print_identity_json(&call.identity);
+        printf(",\"bytes\":");
+        print_bytes_json(call.bytes, sizeof(call.bytes));
+        printf(",\"verified\":%s}", call.verified ? "true" : "false");
+    } else {
+        printf("null");
+    }
+    printf(",\"payload\":");
+    if (ok) print_bytes_json(output, length);
+    else printf("null");
+    printf(",\"state\":");
+    print_owner_state_json(owner, 1u, 1);
+    putchar('}');
+    return 1;
+}
+
+static int callback_history(struct callback_fixture *fixture,
+                            const struct vos_resident_owner *published,
+                            const struct vos_resident_handle *old,
+                            const struct vos_resident_identity *current)
+{
+    struct callback_fixture before;
+    memcpy(&before, fixture, sizeof(before));
+    struct vos_resident_owner *owner = (void *)((uint8_t *)fixture + fixture->protected_bytes
+                                               - offsetof(struct vos_resident_owner, pending));
+    *owner = *published;
+    struct write_log log = {0};
+    owner->observation = &log;
+    reset_log(&log, owner);
+    struct callback_probe probe = {.owner = owner, .fixture = fixture};
+    const int user = current->kind == VOS_RESIDENT_USER;
+    const enum callback_outcome predecessor = user ? DELIVER : NO_CALL;
+    const uint64_t seq0 = owner->pending[0].sequence;
+    printf(",{\"op\":\"callbacks\"");
+    if (!observe_attempt("alone", &probe, old, CORR_DOMAIN, seq0, RETAINED, predecessor)) return 0;
+
+    /* Fork the same published state with a live successor read. */
+    *owner = *published;
+    owner->observation = &log;
+    struct vos_resident_handle fresh = {0};
+    uint64_t seq1 = 0u;
+    if (!vos_resident_admit(owner, 1u, CORR_DOMAIN, current, 4u, 8u,
+                            1u, 1u + CORR_RETENTION_BOUND, &fresh) ||
+        !vos_resident_begin(owner, &fresh, CORR_DOMAIN, 2u, 4u, 1u, &seq1)) {
+        FAIL("callback successor admission");
+    }
+    struct vos_resident_handle swapped = fresh;
+    swapped.identity = old->identity;
+    if (!observe_attempt("wrong_domain", &probe, &fresh, CORR_DOMAIN + 1u, seq1, CURRENT, NO_CALL)) return 0;
+    if (!observe_attempt("swapped", &probe, &swapped, CORR_DOMAIN, seq1, CURRENT, NO_CALL)) return 0;
+    if (!observe_attempt("wrong_root", &probe, old, CORR_DOMAIN, seq0, CURRENT,
+                         user ? BAD_BINDING : NO_CALL)) return 0;
+
+    /* Lifecycle challenges start from the same two outstanding requests. */
+    const struct vos_resident_owner pair = *owner;
+    if (!observe_attempt("revoked", &probe, &fresh, CORR_DOMAIN, seq1, REVOKE, LOST_AUTHORITY)) return 0;
+    *owner = pair;
+    if (!observe_attempt("advanced", &probe, &fresh, CORR_DOMAIN, seq1, ADVANCE, LOST_AUTHORITY)) return 0;
+    *owner = pair;
+    if (!observe_attempt("retained", &probe, old, CORR_DOMAIN, seq0, RETAINED, predecessor)) return 0;
+    if (vos_resident_retire_predecessor(owner, &old->identity, 0)) FAIL("callback quarantine");
+    if (!observe_attempt("late", &probe, old, CORR_DOMAIN, seq0, RETAINED, NO_CALL)) return 0;
+    if (!observe_attempt("successor", &probe, &fresh, CORR_DOMAIN, seq1, CURRENT, DELIVER)) return 0;
+    if (!observe_attempt("duplicate", &probe, &fresh, CORR_DOMAIN, seq1, CURRENT, NO_CALL)) return 0;
+    uint64_t next = 0u;
+    if (!vos_resident_begin(owner, &fresh, CORR_DOMAIN, 2u, 4u, 1u, &next)) FAIL("callback retry");
+    if (!observe_attempt("stale", &probe, &fresh, CORR_DOMAIN, seq1, CURRENT, NO_CALL)) return 0;
+    if (!observe_attempt("retry", &probe, &fresh, CORR_DOMAIN, next, CURRENT, DELIVER)) return 0;
+    putchar('}');
+    if (memcmp(&before, fixture, sizeof(before)) != 0)
+        FAIL("callback changed authenticated storage or receipt");
+    return 1;
+}
+
+static int two_slot_trace(struct callback_fixture *fixture, uint32_t kind, int first_campaign)
+{
+    struct storage_env *env = &fixture->env;
+    if (!init_storage_env(env, kind)) {
         FAIL("two-slot storage setup");
     }
     uint8_t p1[CORR_PAYLOAD_LEN], p2[CORR_PAYLOAD_LEN], p3[CORR_PAYLOAD_LEN];
@@ -557,13 +764,13 @@ static int run_two_slot_campaign(uint32_t kind, int first_campaign)
     }
 
     struct vos_resident_identity id1 = {0}, id2 = {0}, id3 = {0};
-    if (!commit_resident_object(&env, kind, 1u, p1, sizeof(p1), &id1)) {
+    if (!commit_resident_object(env, kind, 1u, p1, sizeof(p1), &id1)) {
         FAIL("two-slot v1 commit");
     }
-    struct vos_storage_resident_receipt receipt1 = {0};
+    struct vos_storage_resident_receipt *receipt1 = &fixture->receipt;
     if (kind == VOS_RESIDENT_USER) {
-        if (!vos_storage_retain_snapshot(&env.store, CORR_DOMAIN, id1.generation) ||
-            !vos_storage_admit_resident(&env.store, &id1, p1, sizeof(p1), &receipt1)) {
+        if (!vos_storage_retain_snapshot(&env->store, CORR_DOMAIN, id1.generation) ||
+            !vos_storage_admit_resident(&env->store, &id1, p1, sizeof(p1), receipt1)) {
             FAIL("two-slot v1 snapshot/receipt");
         }
     }
@@ -604,15 +811,10 @@ static int run_two_slot_campaign(uint32_t kind, int first_campaign)
     }
 
     /* Commit v2 in storage now so id2 is known for JSON header, before replace step. */
-    if (!commit_resident_object(&env, kind, 2u, p2, sizeof(p2), &id2)) {
+    if (!commit_resident_object(env, kind, 2u, p2, sizeof(p2), &id2)) {
         FAIL("two-slot v2 commit");
     }
-    /* Prepare id3 identity/commit preview? Wait: if we commit v3 into env.store now,
-     * SystemImage v2 check would see gen 4 instead of gen 3! So commit v3 only when
-     * step 10 runs, and print steps array first or pre-bind id3?
-     * Even simpler: print id1, id2, and id3 in a separate metadata field or embed
-     * id1/id2/id3 inside each step's handle_out / backing state! Yes! Every backing
-     * in each step's state already contains its full Identity! */
+    /* Delay v3 until the v2 callbacks have observed the active checkpoint. */
     printf(",\"id2\":");
     print_identity_json(&id2);
     printf(",\"steps\":[");
@@ -645,6 +847,7 @@ static int run_two_slot_campaign(uint32_t kind, int first_campaign)
         FAIL("two-slot replace_cow v2");
     }
     print_step_json(0, "replace_cow_v2", 1, &log, NULL, 0u, 0, NULL, &owner, clock, 1);
+    const struct vos_resident_owner published = owner;
 
     /* Step 4: complete h0 (predecessor) */
     reset_log(&log, &owner);
@@ -652,7 +855,7 @@ static int run_two_slot_campaign(uint32_t kind, int first_campaign)
         &owner, &h0, CORR_DOMAIN, seq0, clock,
         kind == VOS_RESIDENT_USER ? vos_storage_verify_retained_resident
                                   : vos_storage_verify_resident,
-        kind == VOS_RESIDENT_USER ? (void *)&receipt1 : (void *)&env.store,
+        kind == VOS_RESIDENT_USER ? (void *)receipt1 : (void *)&env->store,
         out_buf, sizeof(out_buf), &out_len);
     if (log.misclassified || log.common_writes != 0u) {
         FAIL("common write during read traffic");
@@ -720,16 +923,17 @@ static int run_two_slot_campaign(uint32_t kind, int first_campaign)
     /* Step 9: complete h1 on current v2 -> succeeds! */
     reset_log(&log, &owner);
     if (!vos_resident_complete(&owner, &h1, CORR_DOMAIN, seq1, clock,
-                               vos_storage_verify_resident, &env.store,
+                               vos_storage_verify_resident, &env->store,
                                out_buf, sizeof(out_buf), &out_len) ||
         log.misclassified || log.common_writes != 0u ||
         out_len != 8u || memcmp(out_buf, p2 + 4u, 8u) != 0) {
         FAIL("current peer failed after predecessor retirement");
     }
     print_step_json(0, "complete_cur_h1", 1, &log, out_buf, out_len, 1, NULL, &owner, clock, 1);
+    if (!callback_history(fixture, &published, &h0, &id2)) return 0;
 
     /* Step 10: commit v3 in storage and replace_cow_v3 -> reuses freed slot! */
-    if (!commit_resident_object(&env, kind, 3u, p3, sizeof(p3), &id3)) {
+    if (!commit_resident_object(env, kind, 3u, p3, sizeof(p3), &id3)) {
         FAIL("two-slot v3 commit");
     }
     reset_log(&log, &owner);
@@ -746,7 +950,7 @@ static int run_two_slot_campaign(uint32_t kind, int first_campaign)
     const uint64_t seq1_before = owner.sequence[1];
     reset_log(&log, &owner);
     if (!vos_resident_crash(&owner, 1u) ||
-        !vos_storage_reopen(&env.medium, &env.store, &env.crypto, env.slot, CORR_DOMAIN) ||
+        !vos_storage_reopen(&env->medium, &env->store, &env->crypto, env->slot, CORR_DOMAIN) ||
         owner.common.boot != 1u ||
         owner.common.backing[0].accepting != 0u ||
         owner.common.backing[1].accepting != 0u ||
@@ -765,6 +969,25 @@ static int run_two_slot_campaign(uint32_t kind, int first_campaign)
 
     printf("]}");
     return 1;
+}
+
+static int run_two_slot_campaign(uint32_t kind, int first_campaign)
+{
+    const long page_size = sysconf(_SC_PAGESIZE);
+    const size_t offset = offsetof(struct vos_resident_owner, pending);
+    const size_t alignment = _Alignof(struct vos_resident_owner);
+    if (page_size <= 0 || (size_t)page_size % alignment || offset % alignment)
+        FAIL("unsupported owner alignment");
+    const size_t page = (size_t)page_size;
+    const size_t prefix = (sizeof(struct callback_fixture) + offset + page - 1u) / page * page;
+    const size_t size = prefix + sizeof(struct vos_resident_owner) - offset;
+    struct callback_fixture *fixture = mmap(NULL, size, PROT_READ | PROT_WRITE,
+                                             MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (fixture == MAP_FAILED) FAIL("map callback metadata");
+    fixture->protected_bytes = prefix;
+    const int ok = two_slot_trace(fixture, kind, first_campaign);
+    if (munmap(fixture, size) != 0) FAIL("unmap callback metadata");
+    return ok;
 }
 
 static int run_scalar_campaign(uint32_t kind, int first_campaign)
