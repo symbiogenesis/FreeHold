@@ -1,13 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 """Focused controls for the retained copy activation observer."""
 
+import gzip
+import json
 import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
-from tests.harness import Case, ensure
+from tests.harness import TOOLS, Case, ensure
 from tests.test_composition_copy import _refused
-from vos import composer, composition_copy, copy_envelope, copy_target, image, trace
+from vos import (
+    composer,
+    composition_copy,
+    copy_activation,
+    copy_envelope,
+    copy_target,
+    image,
+    trace,
+)
 from vos import composition_copy_activation as activation
 from vos.receipts import digest_bytes
 
@@ -126,6 +136,56 @@ def _receipt_controls() -> None:
             _refused(lambda: activation.inspect(root, elf, replay), "exact retained ELF")
 
 
+def _private_handoff() -> None:
+    bundle = TOOLS.parent / "docs/implementation/retained-evidence/m71a-isolated-copy-20261212"
+    report = json.loads((bundle / "report.json").read_bytes())
+    lower = report["results"]["lower"]
+    blob = gzip.decompress((bundle / "lower.elf.gz").read_bytes())
+    raw = gzip.decompress((bundle / "lower.log.gz").read_bytes())
+    ensure(digest_bytes(blob) == lower["image_sha256"] and digest_bytes(raw) == lower["replay_sha256"],
+           "the ELF and replay must be the actual lower pair")
+    loads = image.read_fixed_loads(blob)
+    body = loads.segments[-1].data[:report["service_body_bytes"]]
+    target, _ = composition_copy._retained_report(
+        TOOLS.parent, {}, Path(composition_copy.QUALIFIED_ACTIVATION).with_name("target-record.json").as_posix(),
+        composition_copy.QUALIFIED_ACTIVATION_SHA256)
+    assembly = target["assembly_observation"]
+    ensure(digest_bytes(body) == assembly["sections"][".text"]["sha256"],
+           "the guarded service must start with the complete historical product")
+    offsets = assembly["public_entry_offsets"]
+    generation = report["generation"]
+    lines = raw.decode().splitlines()
+    observed = activation.observe_isolated(loads, offsets, body, generation, lines)
+    ensure(composer.canonical_bytes(observed) == composer.canonical_bytes(lower["observed"])
+           and observed["installed_authority"] is None and observed["production_admission"] is False,
+           "recompute every retained observation while withholding production authority")
+    _refused(lambda: activation.observe_isolated(loads, offsets, body[:-4], generation, lines), "physical loads")
+    _refused(lambda: copy_activation.controller(loads.entry, offsets, body[:-1], generation), "complete instructions")
+    _refused(lambda: copy_activation.controller(loads.entry, {**offsets, _CALLS[0]: len(body)}, body, generation),
+             "entries or generation")
+    text = "\n".join(lines)
+    last = "W 0000000080280FF8 8 0 0000000000000000"
+    start, marker, end = text.rpartition(last)
+    ensure(bool(marker), "missing final scrub store")
+    _refused(lambda: activation.observe_isolated(loads, offsets, body, generation, (start + end).splitlines()),
+             "stack scrub")
+    for before, after, reason in (
+            ("S 29 1 4874000080281000", "S 29 1 4860000080280000", "MTDC binding"),
+            ("W 0000000080281030 8 1", "W 0000000080281030 8 0", "private frame grant"),
+            ("W 0000000080280000 8 0", "W 0000000080280000 8 1", "stack scrub"),
+            ("X 1 1 696C03E080000288", "X 1 1 E96C03E080000288", "local backward link"),
+            ("X 31 0 0000000000000000\nI 2205", "X 31 1 4874000080281000\nI 2205", "register transfer"),
+            ("R 0000000080281080 1 0 7B", "R 0000000080281030 8 1 107EA300802810A8", "outside"),
+            ("W 0000000080281088 1 0 7B", "W 0000000080281090 1 0 7B", "outside"),
+            ("W 0000000080281088 1 0 7B", "W 0000000080281088 1 0 7C", "result writes"),
+            ("X 31 1 4874000080281000\nI 7934", "X 31 0 4874000080281000\nI 7934", "frame recovery")):
+        ensure(before in text, f"missing control site {before}")
+        changed = text.replace(before, after, 1).splitlines()
+        _refused(lambda changed=changed: activation.observe_isolated(loads, offsets, body, generation, changed),
+                 reason)
+
+
 def cases() -> list[Case]:
     return [Case("copy-activation-frame-transfers-and-bounds", _grant_controls),
+            Case("copy-activation-private-frame-sail-replay-and-refusals", _private_handoff),
             Case("copy-activation-retained-image-trace-and-code-coverage", _receipt_controls)]

@@ -503,6 +503,28 @@ grant. At the take entry, `c17` still holds submit's tagged signal pointer
 in both replays. Neither placement establishes isolated installed authority,
 authenticated activation or production admission.
 
+### Private-frame activation
+
+The [development controller](../vos/copy_activation.py#controller) builds a
+separate caller around the historical service body and a breakpoint guard.
+The [observer](../vos/composition_copy_activation.py#observe_isolated) takes the
+physical ELF loads, public offsets, original service body, generation and
+Sail trace. It reconstructs the executable and initializer loads and checks
+the controller path, MTDC binding, private capability slots, all merged
+registers at each transfer, sentry replacement, normal return and result
+stores. It checks service reads and writes against the active argument and
+stack extents and requires each stack word to be cleared with a zero tag
+before and after each call.
+
+`python tools/run.py test --only test_composition_copy_activation` checks
+the [retained lower-placement image and replay](../../docs/implementation/contracts/boot-roster.md#private-caller-frame-in-the-standalone-copy-handoff)
+against the historical target record. Its refusal controls include a
+surviving frame register, a global return link, missing cleanup, a private
+slot read and a write using the previous call's grant. This test rechecks
+the observations offline. Running the retained driver with the original
+compiler stream and simulator also exercises the translated placement and
+the three target traps.
+
 ### Placement and build bindings
 
 Image entries may be unresolved; a declared entry follows the boot contract's
