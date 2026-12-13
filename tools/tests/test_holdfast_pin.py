@@ -804,8 +804,10 @@ def _route_selection_and_joined_readiness() -> None:
                "offline metadata cannot claim a new ELF/CAS replay")
         ensure(joined["native_ir"]["raw_ir_rechecked"] is False,
                "offline metadata cannot claim a raw IR replay")
-        ensure("native_execution" in joined and "q25dd_retained_execution" in scorecard["ready_locally"],
-               "missing retained execution comparison")
+        ensure(joined["native_execution"]["retained_execution_checked"] is True
+               and joined["native_execution"]["raw_ir_rechecked"] is False
+               and "q25dd_retained_execution" in scorecard["ready_locally"],
+               "offline readiness must check the execution receipt without claiming to run the IR")
     else:
         ensure(joined == {"status": "refresh_required", "previous_revision": route["revision"]},
                "stale route receipts must not receive current credit")
