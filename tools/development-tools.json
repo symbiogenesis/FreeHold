@@ -1191,7 +1191,7 @@
       "tool": "ruamel.yaml and filelock",
       "subject": "filelock's locked release",
       "reviewed": [
-        "4.4.1"
+        "4.4.2"
       ],
       "owners": [
         {
