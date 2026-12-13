@@ -13,7 +13,7 @@ from vos import rtl_width as width
 from vos.corpus import find_root
 
 _TEXT = "// upstream notice\npackage p; old old endpackage\n"
-_NOTICE = "// Modified by VerifiedOS test\n"
+_NOTICE = "// Modified by FreeHold test\n"
 _PIN = "a" * 40
 _SOURCE = width.Source("core/p.sv", width.digest(_TEXT),
                        width.digest(_NOTICE + _TEXT.replace("old", "new")),
@@ -161,7 +161,7 @@ _ABSENT_MEMBER = re.compile(
 def _checked_in_registry_loads_with_exact_identities() -> None:
     pin, notice, sources = width.load(find_root())
     ensure(len(pin) == 40 and sources != (), "the checked-in registry names a pin and sources")
-    ensure(notice.startswith("// Modified by VerifiedOS"), "the modification notice is carried")
+    ensure(notice.startswith("// Modified by FreeHold"), "the modification notice is carried")
     for source in sources:
         ensure(source.source_sha256 != source.output_sha256,
                f"{source.path}: a transform that changes nothing is not a transform")
