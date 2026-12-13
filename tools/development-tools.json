@@ -2418,7 +2418,7 @@
       "id": "CPython",
       "tool": "CPython ${cpython_63_0}",
       "license": "`PSF-2.0`, with the historical terms its `LICENSE` carries",
-      "standing": "The Python tools use an installed interpreter in the ${cpython_64_0} series selected by [the manifest](tools/pyproject.toml), with `actions/setup-python` providing it in CI. The reviewed `v${cpython_65_0}.2` tag's [LICENSE](https://github.com/python/cpython/blob/v${cpython_65_0}.2/LICENSE), blob `20cf39097c68baa17cc566b64e76d34ebf034044`, applies the PSF License Version 2 and includes the historical BeOpen, CNRI and CWI agreements. Documentation code is also available under `0BSD`, and incorporated software carries its own terms. No interpreter or library is redistributed here.",
+      "standing": "The Python tools use an installed interpreter in the ${cpython_64_0} series selected by [the manifest](tools/pyproject.toml), with `actions/setup-python` providing it in CI. The reviewed `v${cpython_65_0}.3` tag's [LICENSE](https://github.com/python/cpython/blob/v${cpython_65_0}.3/LICENSE), blob `20cf39097c68baa17cc566b64e76d34ebf034044`, applies the PSF License Version 2 and includes the historical BeOpen, CNRI and CWI agreements. Documentation code is also available under `0BSD`, and incorporated software carries its own terms. No interpreter or library is redistributed here.",
       "reviews": [
         "cpython_63",
         "cpython_64",
