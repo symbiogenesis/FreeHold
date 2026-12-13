@@ -156,6 +156,48 @@ def _declaration_and_heading_renames() -> None:
         ensure(len(source_refs.findings(root, corpus)) == 2, "heading and explicit anchor removal must fail")
 
 
+def _conditional_scopes() -> None:
+    text = ('class Worker:\n'
+            '    try:\n'
+            '        import optional\n'
+            '    except ImportError:\n'
+            '        def fallback(self):\n'
+            '            """See [choice](#Worker.choice)."""\n'
+            '    match mode:\n'
+            '        case 0:\n'
+            '            choice: int = 0\n'
+            '        case _:\n'
+            '            async def run(self):\n'
+            '                """See [fallback](#Worker.fallback)."""\n'
+            '                try:\n'
+            '                    pass\n'
+            '                except* ValueError:\n'
+            '                    result = None\n')
+    names = source_refs.python_names(text)
+    ensure(names == {"Worker", "Worker.choice", "Worker.fallback", "Worker.run", "Worker.run.result"},
+           f"conditional declarations must keep their lexical owner: {names}")
+    with _tree({"live.py": text}) as (root, corpus):
+        ensure(not source_refs.findings(root, corpus), "conditional docstring references must resolve")
+        changed = text.replace("def fallback", "def renamed").replace("#Worker.choice", "#choice")
+        (root / "live.py").write_text(changed, encoding="utf-8")
+        faults = source_refs.findings(root, corpus)
+        ensure(len(faults) == 2 and any("live.py:6" in fault for fault in faults)
+               and any("live.py:12" in fault for fault in faults),
+               f"both conditional docstrings must reject stale or unqualified names: {faults}")
+
+
+def _standalone_autolinks() -> None:
+    for name, comment in (("main.c", "// {}"), ("proof.v", "(* {} *)"),
+                          ("model.sail", "// {}"), ("core.sv", "// {}")):
+        with _tree({name: comment.format("<file:///missing.txt>")}) as (root, corpus):
+            faults = source_refs.findings(root, corpus)
+            ensure(len(faults) == 1 and "file: URL" in faults[0],
+                   f"{name}: a standalone file autolink must reach local path validation: {faults}")
+            (root / name).write_text(comment.format("<https://example.invalid> `<file:///missing.txt>`"),
+                                     encoding="utf-8")
+            ensure(not source_refs.findings(root, corpus), f"{name}: ignore network and code examples")
+
+
 def _membership_and_path_safety() -> None:
     targets = ["../untracked.txt", "../TARGET.py", "../../outside.txt", "/absolute.txt",
                "file:///outside.txt", "file://localhost/missing.py", "file://host/missing.py",
@@ -231,6 +273,8 @@ def cases() -> list[Case]:
             Case("Complete concatenated and escaped docstring values", _complete_docstring_values),
             Case("Gallina, Sail, C and RTL comment boundaries", _comment_dialects_and_reference_links),
             Case("Declaration, heading and file renames", _declaration_and_heading_renames),
+            Case("Conditional declaration and docstring scope", _conditional_scopes),
+            Case("Standalone file autolinks", _standalone_autolinks),
             Case("Indexed membership and safe local paths", _membership_and_path_safety),
             Case("Historical scope and unreadable referring sources", _historical_scope_and_unreadable_sources),
             Case("Indexed directories and directory refusal controls", _indexed_directories),
