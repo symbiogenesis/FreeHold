@@ -318,6 +318,26 @@ def packet_control(
         _packet_case(functions, candidate, expected_difference=difference if candidate["case"] == case else None)
 
 
+def copy_guard_checks(functions: Mapping[str, Node]) -> dict[str, int]:
+    """Check rejection paths which return before any unresolved name or pattern."""
+    counts: dict[str, int] = {}
+    for name, gen, produced, consumed, args in (
+        ("CanSubmit", 0, 0, 0, (0, 1, 0, 1, 1)),
+        ("CanSubmit", 1, 0, 0, (2, 1, 0, 1, 1)),
+        ("CanTake", 1, 0, 0, (1,)),
+        ("CanTake", 1, 255, 255, (1,)),
+    ):
+        ring = {"Generation": gen, "Produced": produced, "Consumed": consumed}
+        before = ring.copy()
+        arena = bytearray(b"\xa5" * 1024)
+        machine = Machine(functions, arena)
+        result = machine.call(name, ring, Span(0, len(arena), False), *args)
+        if result is not False or machine.reads or machine.writes or ring != before:
+            raise ValueError(f"Stage 0 {name}: guard failed to reject before metadata access")
+        counts[name] = counts.get(name, 0) + 1
+    return counts
+
+
 def copy_checks(functions: Mapping[str, Node]) -> dict[str, int]:
     """Exercise self-contained copy routines without filling in missing module constants."""
     counts: dict[str, int] = {}
@@ -330,30 +350,40 @@ def copy_checks(functions: Mapping[str, Node]) -> dict[str, int]:
         counts[name] = counts.get(name, 0) + 1
         return machine
 
-    for produced, consumed in ((0, 0), (64, 0), (0, 255), (1, 2), (0, 0xFFFFFFFF), (0xFFFFFFFF, 256)):
+    for produced in range(256):
+        for consumed in range(256):
+            check("RingOccupancy", produced, consumed, expected=(produced - consumed) % 256)
+    for produced, consumed in ((0, 0xFFFFFFFF), (0xFFFFFFFF, 256)):
         check("RingOccupancy", produced, consumed, expected=(produced - consumed) % 256)
+    for op in (5, 0xFFFFFFFF):
+        check("PayloadLimit", op, expected=0)
     for generation, produced, accepted in ((0, 7, False), (2, 8, False), (2, 7, True)):
         ring = {"Generation": 1, "Produced": produced, "Consumed": 7}
         expected_ring = ring | {"Generation": generation if accepted else 1}
         check("InitGeneration", ring, generation, expected=accepted)
         if ring != expected_ring:
             raise ValueError("Stage 0 generation update changed the wrong fields")
-    for code, ctor in enumerate(("Free", "Writing", "Submitted", "Accepted", "Terminal", "Reclaimed", "Free")):
-        check("DecodeSlotState", code, expected=ctor)
+    states = ("Free", "Writing", "Submitted", "Accepted", "Terminal", "Reclaimed")
+    for code in range(256):
+        check("DecodeSlotState", code, expected=states[code] if code < len(states) else "Free")
     data = bytes.fromhex("deadbeef0192")
     for offset in (0, 1, 2):
         read = check("ReadU32", Span(0, len(data), False), offset, arena=bytearray(data),
                      expected=int.from_bytes(data[offset:offset + 4], "little"))
         if read.reads != set(range(offset, offset + 4)) or read.writes:
             raise ValueError("Stage 0 little-endian read footprint differs")
-    for offset, count in ((0, 0), (3, 1), (1, 4), (0, len(data))):
-        arena = bytearray(data + b"\x99" * 8)
+    # Include the full final staging slot, with guard bytes outside both spans.
+    staging = bytes(i % 251 for i in range(262144))
+    for source, offset, count in ((data, 0, 0), (data, 3, 1), (data, 1, 4),
+                                  (data, 0, len(data)), (staging, 258048, 4096)):
+        capacity = max(8, count)
+        arena = bytearray(b"\x99" + source + b"\x99" * (capacity + 1))
         expected = arena.copy()
-        base = len(data)
-        expected[base:base + count] = data[offset:offset + count]
-        copy = check("CopyStagedPrefix", Span(base, 8, True), Span(0, base, False), offset, count,
+        base = 1 + len(source)
+        expected[base:base + count] = source[offset:offset + count]
+        copy = check("CopyStagedPrefix", Span(base, capacity, True), Span(1, len(source), False), offset, count,
                      expected=None, arena=arena)
-        if (arena != expected or copy.reads != set(range(offset, offset + count))
+        if (arena != expected or copy.reads != set(range(1 + offset, 1 + offset + count))
                 or copy.writes != set(range(base, base + count))):
             raise ValueError("Stage 0 staged prefix contents or footprint differ")
     return counts

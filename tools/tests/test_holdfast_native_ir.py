@@ -314,6 +314,27 @@ def _call_frame_controls() -> None:
             raise AssertionError("accepted recursive call graph")
 
 
+def _frame_bounds() -> None:
+    def function(kinds: str, *calls: str) -> dict[str, Any]:
+        slots = [{"slot_kind": kind} for kind in kinds.split()]
+        body = [{"op": "call_static", "callee": target} for target in calls]
+        return {"frame": {"spill_slots": slots, "body": body}}
+
+    functions = {
+        "Caller": function("int", "A", "A", "B"),
+        "A": function("cap", "Leaf"),
+        "B": function("int int int"),
+        "Leaf": function("cap"),
+    }
+    bounds = holdfast_native_ir._frame_bounds(functions)
+    ensure(bounds["Caller"] == {"frames": 3, "slots": 4, "cap_slots": 2, "int_slots": 4},
+           "repeated calls reuse depth and independent maxima can follow different branches")
+    ensure(bounds["Leaf"] == {"frames": 1, "slots": 1, "cap_slots": 1, "int_slots": 0},
+           "a leaf needs only its own frame")
+    functions["Leaf"] = function("cap", "Caller")
+    _reject_execution(lambda: holdfast_native_ir._frame_bounds(functions), "contains a cycle")
+
+
 def _finite_range_shapes() -> None:
     slots = [
         {"name": "i", "slot": 0, "slot_kind": "int", "type": "usize"},
@@ -483,6 +504,27 @@ def _packet_differential() -> None:
     _reject_execution(lambda: execution._packet_case(functions, case), "attenuation")
 
 
+def _copy_guard_refusals() -> None:
+    def guard(arity: int) -> dict[str, Any]:
+        parameters = [{"name": name, "mode": "in"} for name in ("ring", "meta")]
+        parameters.extend({"name": str(i), "mode": "byval"} for i in range(arity))
+        body = {"op": "ret", "loans_restored": True, "value": {"op": "const_bool", "literal": False}}
+        return {"parameters": parameters, "frame": {"body": body}}
+
+    functions = {"CanSubmit": guard(5), "CanTake": guard(1)}
+    ensure(execution.copy_guard_checks(functions) == {"CanSubmit": 2, "CanTake": 2},
+           "guard paths include both empty cursors and both generation refusals")
+    body = functions["CanTake"]["frame"]["body"]
+    body["value"] = _literal(0)
+    _reject_execution(lambda: execution.copy_guard_checks(functions), "guard failed")
+    body["value"] = {"op": "var", "name": "CAPACITY"}
+    _reject_execution(lambda: execution.copy_guard_checks(functions), "unbound")
+    body["value"] = {"op": "const_bool", "literal": False}
+    read = {"op": "mem_read", "cap": {"op": "var", "name": "meta"}, "index": _literal(0)}
+    functions["CanTake"]["frame"]["body"] = {"op": "seq", "stmts": [{"op": "eval_stmt", "expr": read}, body]}
+    _reject_execution(lambda: execution.copy_guard_checks(functions), "before metadata access")
+
+
 def _copy_gaps_and_limits() -> None:
     missing = {"op": "var", "name": "CAPACITY"}
     arm = {"op": "branch_arm", "pattern_kind": "constructor_pattern", "body": {"op": "nop"}}
@@ -513,10 +555,12 @@ def cases() -> list[Case]:
         Case("holdfast-native-ir-refuses-consistent-but-invalid-observation-drift", _observation_refusals),
         Case("holdfast-native-ir-local-raw-reader-synthetic-controls", _raw_reader_synthetic_controls),
         Case("holdfast-native-ir-static-call-and-frame-bindings", _call_frame_controls),
+        Case("holdfast-native-ir-static-frame-bounds", _frame_bounds),
         Case("holdfast-native-ir-finite-range-shapes", _finite_range_shapes),
         Case("holdfast-native-ir-required-call-frame-observations", _call_frame_observations),
         Case("holdfast-native-ir-raw-replay-identity", _raw_replay_identity),
         Case("holdfast-native-ir-execution-span-authority", _execution_spans),
         Case("holdfast-native-ir-packet-differential", _packet_differential),
+        Case("holdfast-native-ir-copy-guard-refusals", _copy_guard_refusals),
         Case("holdfast-native-ir-copy-interpretation-gaps", _copy_gaps_and_limits),
     ]

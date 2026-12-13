@@ -358,13 +358,35 @@ def _check_argument(
     return cast(str, mode)
 
 
-def _acyclic_calls(edges: Mapping[str, set[str]]) -> None:
-    """The selected Stage 0 clients have no direct or mutual recursion."""
+def _call_order(edges: Mapping[str, set[str]]) -> list[str]:
+    """Check acyclicity and order callees before their callers."""
     pending = dict(edges)
+    order: list[str] = []
     while pending:
         leaves = {name for name, targets in pending.items() if not targets}
         _require(bool(leaves), "static call graph contains a cycle")
+        order.extend(sorted(leaves))
         pending = {name: targets - leaves for name, targets in pending.items() if name not in leaves}
+    return order
+
+
+def _frame_bounds(functions: Mapping[str, dict[str, Any]]) -> dict[str, dict[str, int]]:
+    """Bound simultaneous IR frames and slots along each static call path.
+
+    Calls in sequence or in separate iterations reuse the caller's depth.
+    Maxima are independent, with no physical stack layout or byte costs assumed.
+    """
+    edges = {name: {node["callee"] for node in _nodes(fn["frame"]) if node["op"] == "call_static"}
+             for name, fn in functions.items()}
+    bounds: dict[str, dict[str, int]] = {}
+    for name in _call_order(edges):
+        slots = functions[name]["frame"]["spill_slots"]
+        local = {"frames": 1, "slots": len(slots),
+                 "cap_slots": sum(slot["slot_kind"] == "cap" for slot in slots),
+                 "int_slots": sum(slot["slot_kind"] == "int" for slot in slots)}
+        bounds[name] = {key: count + max((bounds[target][key] for target in edges[name]), default=0)
+                        for key, count in local.items()}
+    return bounds
 
 
 def _call_frames(functions: list[Any]) -> dict[str, Any]:
@@ -420,7 +442,7 @@ def _call_frames(functions: list[Any]) -> dict[str, Any]:
                 callees[target] = callees.get(target, 0) + 1
         summary[name] = {"parameters": formal_slots, "callees": callees, "argument_modes": arguments}
         edges[name] = set(callees)
-    _acyclic_calls(edges)
+    _call_order(edges)
     return summary
 
 
@@ -542,7 +564,7 @@ def _observed_call_frames(name: str, value: object, observed: dict[str, Any]) ->
     _require(all(slots[kind] <= observed["purecap_frame_check"][f"total_{kind}_slots"] for kind in slots),
              "observed parameters exceed frame slots")
     _require(borrows <= observed["census"]["family_counts"]["capability"], "observed borrows exceed capability census")
-    _acyclic_calls({name: set(frame["callees"]) for name, frame in frames.items()})
+    _call_order({name: set(frame["callees"]) for name, frame in frames.items()})
     return {"static_calls": calls, "borrowed_arguments": borrows, "parameter_slots": sum(slots.values())}
 
 
@@ -656,7 +678,9 @@ def _execute(
             detected[name] = EXPECTED_ENTRY_MISMATCHES[name]
         return {"qualification_sha256": _sha(raw), "matched_packet_calls": matched,
                 "detected_packet_controls": detected,
+                "static_frame_bounds": {name: _frame_bounds(program) for name, program in programs.items()},
                 "copy_cases": holdfast_native_execution.copy_checks(programs["copy_service"]),
+                "copy_guard_refusals": holdfast_native_execution.copy_guard_checks(programs["copy_service"]),
                 "copy_interpretation_gaps": _copy_gaps(programs["copy_service"]),
                 "full_interpretation_checked": False}
     except (KeyError, TypeError, IndexError, RecursionError) as err:
