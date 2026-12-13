@@ -177,6 +177,38 @@ The core's capability checks, AXI channel assembly, shared tag wiring,
 revocation endpoint, Sail fallback alignment and whole-SoC differential
 execution remain open.
 
+## Mapped revocation and load filter
+
+Use the [mapped port](#mapped-device-port) for the kernel's ordinary
+[bitmap word transactions](../../model/model/sys/platform.sail#revocation_word_index).
+The [bitmap declaration](../../model/model/core/revocation.sail#revocation_bitmap_bytes)
+sets the full aperture size. The [scalar composition](../../model/config/verifiedos.json)
+sets the distinct main-memory interval that those bits cover. Only authorized,
+aligned eight-byte accesses reach a word. Writes require all byte lanes and a
+clear tag. A successful store replaces the whole word at the acceptance edge.
+A read returns that word without a tag. Refusal preserves the bitmap. Cold
+reset starts a new simulation with a clear bitmap and no pending response.
+The integrated reset sequence must prevent stale memory or holder reuse.
+
+The [load filter](../../model/model/extensions/CHERI/cheri_mem.sail#revocation_filter)
+reads that same bitmap directly. Its input is a capability-width memory result
+after any required tag stripping. Decode the stored word and select the granule
+containing the capability's base. Preserve every payload bit. An incoming tag
+survives exactly when that base is outside the interval or the selected bit
+is clear. A lookup samples the bitmap as it stands before the edge. A write
+on that edge is visible after it. The core must order publication before the
+next affected load. The filter has no stall input or fabric request.
+
+**Focused acceptance.** Drive the generated map through the device port and
+check every word and covered granule against independently packed memory
+values. Distinguish the base from an interior cursor, hit both interval
+boundaries, and check live, revoked, untagged and re-enabled values. Exercise
+word and aperture edges, malformed and unauthorized requests, a stalled
+response, simultaneous lookup and publication, and reset. This check ends at
+the filtered response. It supplies no proof of island placement, ECC, kernel
+authority distribution, load retirement, fixed physical latency, or the
+[multi-holder completion and reuse protocol](../assurance/rtl-cosimulation-harness.md#8-the-revocation-join).
+
 ## Focused acceptance
 
 Generated register constants equal their owners. UART simulation checks status,
