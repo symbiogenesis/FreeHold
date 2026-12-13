@@ -88,7 +88,7 @@ def observe(loads: image.FixedElfLoads, offsets: dict[str, int], lines: list[str
     registers: dict[int, tuple[int, int]] = {}
     executable = image.ExecutableImage(((caller.address, caller.data), (service.address, service.data)))
     projection = boot.project(lines, {}, grants["tohost"].base, image_word=executable.word, strict_trace=True)
-    if projection.trace_finding:
+    if projection.trace_finding is not None:
         raise ValueError(projection.trace_finding)
     if projection.instruction_findings:
         raise ValueError(f"copy activation retirement differs from the physical image: {projection.instruction_findings[0]}")
