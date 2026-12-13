@@ -3602,6 +3602,10 @@ A defect this repository's own work introduced and the same item closed is a `me
 · Raised: M7.1, in prose
 · Disposition: closed in the [commit-trace schema](differential-corpus.md#4-the-commit-trace-schema-version-1). The Sail callback emits one `I` per traced step, including traps and interrupts, and increments the commit-stream order for each record. The boot harness already counts those records. R2's RTL interrupt comparison remains open under F-396.
 
+**F-788** owed-act: the standalone copy-service handoff exposes the caller's HTIF grant through the shared stack
+· Raised: M7.1a-ii, in prose
+· Disposition: open, M7.1a/d must isolate caller authority during installed activation. The bounded development replay closes the executable gaps and clears the prior signal register only.
+
 **F-718** owed-act: the boot signature campaign's receipts record no per-case timeout and the join's shared keys omit it, so a join would accept interfaces run under different timeouts
 · Raised: M7.1f
 · Disposition: closed, each interface receipt records its case timeout and instruction limit and the join refuses a shard lacking either or differing in either

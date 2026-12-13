@@ -1,0 +1,214 @@
+# SPDX-License-Identifier: Apache-2.0
+"""M7.1 development replay. Run from the reported checkout with tools on PYTHONPATH.
+Arguments: retained package.s, simulator, build receipt, activation observer, new native output directory.
+"""
+import io
+import json
+import runpy
+import subprocess
+import sys
+import tarfile
+from pathlib import Path
+from vos import asm, compiler_diff, composition_copy as copy, fixed_boot, fixed_composition, image
+from vos import memplan, model_build_receipt, package_artifacts as cas, receipts, trace
+
+ROOT = Path.cwd()
+HISTORY = ROOT / "docs/implementation/retained-evidence"
+FIXTURE = HISTORY / "m71a-copy-activation-20261129/driver.py.txt"
+PACKAGER = HISTORY / "m71a-retained-copy-fixed-replay-20261129/driver.py.txt"
+PROFILE = "model/config/verifiedos.json"
+BREAK = bytes.fromhex("73001000")
+
+
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def git(*args):
+    return subprocess.check_output(["git", *args], cwd=ROOT)
+
+
+def model_binding(sim, receipt):
+    require(receipts.digest(receipt) == "49e7b3f1dbdd914ca224bfab4a2e0413b5b68402257298eec4dee11a6f15521b",
+            "unexpected development model receipt")
+    build = json.loads(receipt.read_bytes())
+    revision = git("rev-parse", build["observed_revision"] + "^{commit}").decode().strip()
+    tree = git("-c", "core.autocrlf=false", "archive", revision, "model")
+    with tarfile.open(fileobj=io.BytesIO(tree)) as archive:
+        original = {f.name: cas.digest(archive.extractfile(f).read()) for f in archive if f.isfile()}
+    model_build_receipt.require_build(build, receipts.digest(sim), original)
+    current = receipts.inputs(ROOT, "model")
+    drift = sorted(k for k in original.keys() | current.keys() if original.get(k) != current.get(k))
+    require(all(k.endswith(".md") for k in drift), f"model source drift {drift}")
+    return {"revision": revision, "different_model_documents": drift}
+
+
+def padded(code, base):
+    require(len(code) % 4 == 0, "partial instruction")
+    while len(code) % memplan.representable_granule(len(code)):
+        code += BREAK
+    require(base % memplan.representable_granule(len(code)) == 0, "misaligned executable")
+    return code
+
+
+def caller(fixture, base, abi, case, service_size):
+    controller = fixture["controller"]
+    controller.__globals__["CODE_BYTES"] = service_size
+    source, _, old, probes = controller(ROOT, base, abi, case)
+    labels = {name: probes[pc] for name, (_, pc) in old.items() if pc in probes and name.startswith("probe_")}
+    require(len(labels) == len(probes), "ambiguous probe relabelling")
+    pattern = "    la c6, _start\n    li x5, 4096\n"
+    require(source.count(pattern) == 2 and source.count("    lc c30, 72(c2)\n    lc c10, 0(c2)") == 1, "caller shape")
+    source = source.replace("    lc c30, 72(c2)\n    lc c10, 0(c2)", "    cmove c17, cnull\n    lc c30, 72(c2)\n    lc c10, 0(c2)")
+    if case == "wide":
+        pair = f"    la c7, service_code\n    li x5, {service_size}\n"
+        require(source.count(pair) == 3, "missing sentry creation")
+        source = source.replace(pair, "    la c7, service_code\n    li x5, 8192\n", 1)
+    if case == "guard":
+        entry = fixture["CALLS"][0]
+        original = f".equ {entry}, {base + fixture['COPY_OFFSET'] + abi[entry]:#x}"
+        require(source.count(original) == 1, "ambiguous entry")
+        source = source.replace(original, f".equ {entry}, {base + fixture['COPY_OFFSET'] + service_size - 4:#x}")
+    aperture = 4096
+    for _ in range(4):
+        proposed = source.replace(pattern, f"    la c6, _start\n    li x5, {aperture}\n")
+        sections, symbols, start = asm.Assembler(
+            proposed, case, text_base=base, data_base=base + fixture["DATA_OFFSET"]).assemble()
+        body, data = (bytes(s.data) for s in sections)
+        code = padded(body, base)
+        if len(code) == aperture:
+            break
+        aperture = len(code)
+    else:
+        raise ValueError("no stable caller size")
+    require(start == base, "caller entry")
+    return proposed, code, len(body), data, symbols, {symbols[name][1]: value for name, value in labels.items()}
+
+
+def main(stream, simulator, receipt, observer, native):
+    model = model_binding(simulator, receipt)
+    require(receipts.digest(FIXTURE) == "f226592d27d939017be90d07cd9336c69ba59b0b070fc6f075f079c31c8e7daf"
+            and receipts.digest(PACKAGER) == "d0e39a0f21ac8b6ee4e3097b60d90b5a3f8a2668b9157f4b3f03298ace1c1de5",
+            "historical harness drift")
+    fixture, layout = runpy.run_path(str(FIXTURE)), runpy.run_path(str(PACKAGER))
+    require(observer.read_bytes() == git("show", "2c5d69cd4124f6ca7e14354123fc7b78121768f4:tools/vos/composition_copy_activation.py"),
+            "unexpected activation observer")
+    observe = runpy.run_path(str(observer))["observe"]
+    captured = {}
+    def history(name):
+        path = Path(copy.QUALIFIED_ACTIVATION).with_name(name).as_posix()
+        return copy._retained_report(ROOT, captured, path, copy.QUALIFIED_ACTIVATION_SHA256)
+    reference, ref = history("report.json")
+    target, product = history("target-record.json")
+    expected = {Path(p).name: v for p, v in reference["inputs_sha256"].items()}
+    require(target["assembly_sha256"] == receipts.digest(stream) == expected["package.s"]
+            and product["sha256"] == expected["target-record.json"]
+            and target["source_record_sha256"] == expected["source-record.json"]
+            and receipts.digest(ROOT / PROFILE) == expected["verifiedos.json"], "historical inputs")
+    tracked = {p: receipts.digest(p) for p in (stream, ROOT / PROFILE, simulator, receipt, observer,
+                                               FIXTURE, PACKAGER, Path(__file__))}
+    sections, symbols, _ = asm.Assembler(compiler_diff.normalize(stream.read_text()), "retained copy").assemble()
+    text, data = sections
+    body = bytes(text.data)
+    abi = target["assembly_observation"]["public_entry_offsets"]
+    require(not data.data and all(symbols[name] == (".text", text.addr + offset) for name, offset in abi.items())
+            and all(r["code_sha256"] == cas.digest(body) and r["code_bytes"] == len(body)
+                    for r in reference["results"].values()), "historical RX or ABI drift")
+    service = padded(body, 0)
+    require(service == body + BREAK, "guard word shape changed")
+    output = Path("out") / native.name
+    native.mkdir(parents=True)
+    (ROOT / output).mkdir(parents=True)
+    context = {field: cas.digest(("copy-tight-development/" + field).encode()) for field in
+               ("target", "specification", "model", "descriptor", "profile", "decoder", "dictionary")}
+    package = layout["package"]
+    member = package(ROOT, output, "copy-service", context, cas.canonical(product),
+                     [("text", "code", 0, 4, service)], abi[fixture["CALLS"][0]], abi)
+    results = {}
+    for case in ("lower", "upper", "wide", "guard"):
+        placement = "upper" if case == "upper" else "lower"
+        base = layout["LAYOUTS"][placement]
+        address = base + fixture["COPY_OFFSET"]
+        require(address == int(reference["results"][placement]["copy_base"], 16)
+                and padded(body, address) == service, "wrong placement")
+        src, code, size, initial, table, probes = caller(fixture, base, abi, case, len(service))
+        tohost = table["tohost"][1]
+        identity = package(ROOT, output, "activation-caller", context, src.encode(),
+                           [("text", "code", 0, 4, code), ("data", "initializer", fixture["DATA_OFFSET"], 8, initial)],
+                           0, {"tohost": tohost - base})
+        recipe = output / f"{case}-composition.json"
+        elf = output / f"{case}.elf"
+        store = (output / "store").as_posix()
+        recipe.write_bytes(cas.canonical({
+            "schema_version": 1, "context": context, "entry": identity,
+            "packages": [{"artifact": identity, "base": base}, {"artifact": member, "base": address}],
+            "memory": [{"base": 0x80000000, "size": 0x80000000, "memory_class": 0,
+                        "writable": True, "executable": True}]}))
+        fixed_composition.compose(ROOT, recipe.as_posix(), store, elf.as_posix())
+        loads = image.read_fixed_loads(elf.read_bytes())
+        require({s.address: s.data for s in loads.segments if s.flags & image.PF_X} == {base: code, address: service},
+                "physical executable population")
+        observation = output / f"{case}-observation.json"
+        observation.write_bytes(cas.canonical({
+            "schema_version": 1, "name": case, "composition": recipe.as_posix(), "store": store,
+            "image": elf.as_posix(), "configuration": PROFILE, "inst_limit": 100000,
+            "tohost": hex(tohost), "expected": None}))
+        positive = case in ("lower", "upper")
+        details = {}
+        for capture in ([True, False] if positive else [True]):
+            work = native / case / ("capture" if capture else "replay")
+            run = fixed_boot.run(ROOT, fixed_boot.load_recipe(ROOT, observation.as_posix()), work, simulator,
+                                 timeout=30, refresh=capture, keep_trace=True)
+            path = work / "trace.log"
+            print(case, run["htif_exit"], run["trace_digest"], run["findings"])
+            require(not run["timed_out"] and run["refreshed"] == (capture and positive)
+                    and bool(run["findings"]) != positive, (case, run["findings"]))
+            lines = path.read_text().splitlines()
+            if positive:
+                observed = fixture["observe"](path, body, address, abi, code[:size], base, probes, table, case)
+                grants = observe(loads, abi, lines, caller_bytes=len(code), service_bytes=len(service))
+                require(not grants["unbacked_caller_bytes"] and not grants["unbacked_service_bytes"]
+                        and run["htif_exit"] == 0, "executable bounds or exit")
+                for call in grants["calls"]:
+                    require(set(call["observed_tagged_registers"]) == {"c1", "c2", "c30", *call["arguments"]}, call)
+                raw_sha = observed.pop("trace_sha256")
+                verdict = {"observation": observed, "trace_digest": run["trace_digest"], "grants": grants}
+                if capture:
+                    details = verdict
+                    first_sha = raw_sha
+                    first_records = trace.normalize_commit(lines)
+                else:
+                    require(verdict == details and trace.normalize_commit(lines) == first_records, "changed replay")
+                    details.update(capture_sha256=first_sha, replay_sha256=raw_sha)
+            else:
+                require(fixed_boot.load_recipe(ROOT, observation.as_posix()).expected is None, "refused refresh")
+                sites = [(int(g[0].split()[1], 16), g) for g in trace.instruction_groups(trace.iter_commit(lines))]
+                visits = [(pc, g) for pc, g in sites if address <= pc < address + len(service)]
+                if case == "wide":
+                    effect = [g for pc, g in sites if pc == table["probe_sentry_0_len"][1]]
+                    require(not visits and run["htif_exit"] == 1 and len(effect) == 1
+                            and "X 5 0 0000000000002000" in effect[0], ("excess grant", effect))
+                else:
+                    effect = visits
+                    require(len(visits) == 1 and visits[0][0] == address + len(body)
+                            and "T 0 3" in visits[0][1] and run["htif_exit"] == 131, ("guard", visits[:1]))
+                details = {"service_instructions": len(visits), "trace_digest": run["trace_digest"],
+                           "trace_sha256": receipts.digest(path), "findings": run["findings"],
+                           "effect": effect, "refreshed": False}
+        results[case] = {**details, "htif_exit": run["htif_exit"], "image_sha256": receipts.digest(elf),
+                         "caller": identity, "caller_body": size, "caller_extent": len(code),
+                         "service_base": hex(address)}
+    require(all(receipts.digest(p) == d for p, d in tracked.items())
+            and all(p.read_bytes() == data for p, data in captured.items()), "input drift")
+    report = {"revision": git("rev-parse", "HEAD").decode().strip(), "inputs": {str(p): d for p, d in tracked.items()},
+              "model": model, "historical_copy_revision": reference["revision"], "reference": ref,
+              "service": member, "service_body": len(body), "service_extent": len(service),
+              "service_rx_sha256": cas.digest(service), "public_entry_offsets": abi, "guard_hex": BREAK.hex(),
+              "results": results, "shared_stack_with_htif": True, "production_admission": False,
+              "authenticated_handoff": False, "full_roster": False, "current_compiler_qualification": False}
+    (output / "report.json").write_bytes(cas.canonical(report))
+
+
+if __name__ == "__main__":
+    main(*(Path(arg).resolve() for arg in sys.argv[1:]))
