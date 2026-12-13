@@ -177,16 +177,13 @@ PCC. Its observed calls establish no exclusion of other callers. The
 composition-bound switcher sentry in `c5`, a measured switcher and caller,
 raw-entry exclusion and exact-image admission. [Packet sequencing](../../../PLAN.md#sequencing)
 
-At `8cb76e0` the package replay matched all 3,248 executable bytes in each
-of the three development ELFs and at three first-class memory placements.
-The independent reader reconstructed the five CAS object references,
-rechecked the report-bound protected-entry traces and verified the loaded
-ELF against the composition recipe.
-[Q25ba-bound packet package at `8cb76e0`](../retained-evidence/holdfast-packet-package-8cb76e0-20261206/manifest.json), SHA256 `a06a1ce03f5b1c7f71c037e7db0612df2b2b42dd5d156ac93f88a18d007dba01`.
-The executable bytes, composed ELF, call layout and case observations match the
-[package at `6d4c8a2`](../retained-evidence/holdfast-packet-package-6d4c8a2-20261206/manifest.json), SHA256 `a273958d3c55087bc05e50b7eaeac9c9a45abb29d0d52884c9953f33fc1600c4`.
-The package and recipe identities change with the producer binding. The
-replay is development evidence, not production admission.
+At `6bd3175` the package replay matched all 3,248 executable bytes in each
+of the three development ELFs and at three FirstClass placements. The
+independent reader reconstructed the five CAS object references, rechecked
+the report-bound protected-entry traces and verified the loaded ELF against
+the composition recipe. These observations apply to the development fixtures.
+[Q25ba-bound packet package at `6bd3175`](../retained-evidence/holdfast-packet-package-6bd3175-20261213/manifest.json),
+SHA256 `e5d7378f33991853c922632a79f0466d4c901bfeaf570b57447c0aad456b9b6e`.
 
 ## Composition without rewriting
 
