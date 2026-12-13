@@ -124,7 +124,7 @@
       "evidence": [
         "Focused builds and before/after assumption comparisons are author-reported and were not independently rerun.",
         "Merged 2026-10-22 at 48824e03a5915cc1ae375ce4fe0b86cb3da20dff. The Nix workflow and its matrix.rocq job were skipped; they supply no passing hosted evidence.",
-        "The deferred upstream/katamaran reference selects 4f7cef1e8e10d5a0d244c64ffd8e26c9137ea40a, containing this cleanup and subsequent upstream changes. [The dependency-trial continuation](../assurance/machine-logic-dependency-trial.md#separately-scoped-unpriced-continuation) takes the import removal directly; historical trial inputs and qualification refusals remain unchanged."
+        "The deferred Katamaran reference contains this cleanup. The [third-party source record](../../THIRD-PARTY.md#pinned-as-submodules) owns its selected revision. [The dependency-trial continuation](../assurance/machine-logic-dependency-trial.md#separately-scoped-unpriced-continuation) takes the import removal directly; historical trial inputs and qualification refusals remain unchanged."
       ]
     },
     {

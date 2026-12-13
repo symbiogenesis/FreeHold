@@ -81,7 +81,7 @@ LOG_ROOT = Path("/root/logs")
 
 PROFILE_CONFIG = "config/verifiedos.json"
 BUILD_LOCK_HELD = "VOS_BUILD_LOCK_HELD"
-ORACLE_TREE = "sail-cheri-riscv-cf36cfd4"
+ORACLE_TREE = "sail-cheri-riscv-db4f21d8"
 
 OCAMLFIND_VERSION = "1.9.8"
 SAIL_VERSION = "0.20.3"

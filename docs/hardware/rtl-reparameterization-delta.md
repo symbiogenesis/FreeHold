@@ -15,8 +15,8 @@ Every site below is read from the tree at a pin, not from a description of it.
 | Interconnect | The `axi-cheri-tagcontroller` edition selected by CVA6-CHERI's `vendor/zero-day/axi_tagcontroller` gitlink | `173646d5` | 2026-08-23 |
 | Integration | `upstream/mocha`, `hw/top_chip/` | `464c027e`, on `main` | 2026-11-08 |
 
-The standalone tag-controller gitlink follows current upstream work. The interconnect reading here concerns the nested edition the imported datapath actually selects, which retains the flat store and wrapper described below. Mocha's current pin retains that tag-controller lock, adding only an output-assertion patch to its vendored wrapper, and its CVA6-CHERI vendor lock selects the implementation revision above; its clock-manager, verification-agent, reset-documentation and Sonata-SoC update changes do not change this capability-format delta. The UART, primitive and primitive-generic source trees consumed here remain byte-identical to the preceding pin.
-The [source comparison](../implementation/retained-evidence/submodules-20261108/hardware.json) records their identities.
+The standalone tag-controller gitlink follows current upstream work. The interconnect reading here concerns the nested edition the imported datapath actually selects, which retains the flat store and wrapper described below. The surveyed Mocha edition retained that tag-controller lock, adding only an output-assertion patch to its vendored wrapper, and its CVA6-CHERI vendor lock selects the implementation revision above; its clock-manager, verification-agent, reset-documentation and Sonata-SoC update changes do not change this capability-format delta. The UART, primitive and primitive-generic source trees consumed here remain byte-identical to the preceding pin.
+The [2026-11-08 source comparison](../implementation/retained-evidence/submodules-20261108/hardware.json) records the integration reading. The [current source census](../implementation/evidence/upstream-source-refresh-20261213.json) records the selected Mocha revision and unchanged UART and primitive inputs.
 
 The two capability formats, stated as their own sources state them:
 

@@ -266,19 +266,17 @@ Correctness for the CHERIoT-Ibex Processor*](https://arxiv.org/abs/2502.04738),
 2025. The paper describes unbounded SVA proof using Jasper, memory-trace
 equivalence, a compressed-capability data-type invariant and bounded-response
 premises for liveness. At the project's pin
-`8a4123b4f4fee095c3b301e1bafaec5012eb4d3c`,
-[dv/formal/README.md](https://github.com/microsoft/cheriot-ibex/blob/8a4123b4f4fee095c3b301e1bafaec5012eb4d3c/dv/formal/README.md)
+`cc4b8873530360e3b883300a659b7c0353e36c5b`,
+[dv/formal/README.md](https://github.com/microsoft/cheriot-ibex/blob/cc4b8873530360e3b883300a659b7c0353e36c5b/dv/formal/README.md)
 instead says there is currently no liveness and exposes `prove_no_liveness`.
-It excludes stack zeroing and reservation/revocation. The 2026-11-03 source comparison
-confirms that this formal README is unchanged. The pin fixes a stack-zeroing stall
-for unaligned accesses straddling the base; that RTL change has no new formal replay.
-This discrepancy needs
-resolution before claiming the pinned artifact replays the paper's whole result.
+It excludes stack zeroing and reservation/revocation. The [source census](../../implementation/evidence/upstream-source-refresh-20261213.json)
+records the unchanged formal README and the RTL changes for compressed HINTs and
+tag-shadow bounds. The paper’s full result still requires a formal replay.
 
 **Reuse:** the closest concrete CHERI RTL-to-Sail methodology for R1/R2 and
 CJ-RTL-SAIL. It needs the lowRISC Sail fork, `psgen`, Nix and JasperGold, with
 reset and clock-gating configuration changes. The
-[Apache-2.0 LICENSE](https://github.com/microsoft/cheriot-ibex/blob/8a4123b4f4fee095c3b301e1bafaec5012eb4d3c/LICENSE)
+[Apache-2.0 LICENSE](https://github.com/microsoft/cheriot-ibex/blob/cc4b8873530360e3b883300a659b7c0353e36c5b/LICENSE)
 permits source reuse with its notices. RV32 CHERIoT, its modified specification,
 microarchitecture-specific invariants and unchecked Sail-to-SV translation
 do not discharge the frozen RV64 CVA6 theorem or its Rocq proof endpoint.
@@ -371,19 +369,19 @@ and possible separately contained library use need an explicit future choice.
 **Standing: established hardware project proof suite.** The lowRISC
 contributors' [SECDED generator documentation](https://opentitan.org/book/util/design/index.html)
 describes generated RTL, assertions and formal targets. At local upstream pin
-`7d46c648`,
-[prim_secded_39_32_assert_fpv.sv](https://github.com/lowRISC/opentitan/blob/7d46c648e2016d23275a6c50b6e5393e1806cc8e/hw/ip/prim/fpv/vip/prim_secded_39_32_assert_fpv.sv)
+`b40178a9`,
+[prim_secded_39_32_assert_fpv.sv](https://github.com/lowRISC/opentitan/blob/b40178a90b2d36a46e62ee21d3e4729b7ee06b67/hw/ip/prim/fpv/vip/prim_secded_39_32_assert_fpv.sv)
 contains `SingleErrorCorrect_A`, single/double detection and syndrome properties,
 under `MaxTwoErrors_M`, which assumes at most two injected errors.
-[util/design/secded_gen.py](https://github.com/lowRISC/opentitan/blob/7d46c648e2016d23275a6c50b6e5393e1806cc8e/util/design/secded_gen.py)
-generates the assertion family. The 2026-11-08 reading confirms byte-identical
-39/32 assertion and generator sources against the preceding reading. The generator
+[util/design/secded_gen.py](https://github.com/lowRISC/opentitan/blob/b40178a90b2d36a46e62ee21d3e4729b7ee06b67/util/design/secded_gen.py)
+generates the assertion family. The [source census](../../implementation/evidence/upstream-source-refresh-20261213.json)
+records byte-identical 39/32 assertion and generator sources. The generator
 supports data widths through 256 bits with an iterative selection algorithm for larger
 Hsiao codes, rewrites the emitted encoders, and computes software parity with integers,
 applying inverted-code masks after parity generation. Any selected output still
 requires qualification. Both file headers name Apache-2.0 and lowRISC
 contributors, under the root
-[LICENSE](https://github.com/lowRISC/opentitan/blob/7d46c648e2016d23275a6c50b6e5393e1806cc8e/LICENSE).
+[LICENSE](https://github.com/lowRISC/opentitan/blob/b40178a90b2d36a46e62ee21d3e4729b7ee06b67/LICENSE).
 
 **Reuse:** nearest permissible verification-IP template for the data-code half
 of R-15-175/R-15-179/R-15-181a. The inspected instance is 39/32, not the local
