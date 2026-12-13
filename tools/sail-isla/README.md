@@ -46,6 +46,16 @@ The build does not request the optional web or litmus executables, LLVM, or a
 new opam solution. Cargo still
 builds transitive libraries required by the two selected crate graphs.
 
+The December 2026 refresh keeps the upstream source revisions and the standalone
+lock's exact dependency graph. The refreshed standalone executor and authored
+driver both passed native Cargo release builds with their locks enforced.
+The shipped registry license files were read for all changed crates. `byteorder`,
+`memchr` and `walkdir` offer MIT or the Unlicense. The updated regular-expression
+crates, `smallvec`, `unicode-segmentation`, `hashbrown`, Serde crates and
+`siphasher` offer MIT or Apache-2.0. `zerocopy` and `zerocopy-derive` also
+offer BSD-2-Clause. These crates are external build inputs for the optional
+campaign. [License inventory](../../THIRD-PARTY.md#sail-agent-assistance-references)
+
 The Isla lock override still carries two RustSec advisories, as OSV listed them
 on 2026-10-20: rand 0.7.3
 ([RUSTSEC-2026-0097](https://rustsec.org/advisories/RUSTSEC-2026-0097.html),
