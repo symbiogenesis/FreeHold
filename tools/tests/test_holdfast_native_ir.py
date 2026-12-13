@@ -171,6 +171,35 @@ def _identity_refusals() -> None:
         _refuse(root, manifest, _NATIVE_SHA, "exact checked development producer")
 
 
+def _profile_editions() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        manifest = _fixture(root)
+        binding = _read(manifest.parent / "input-bindings.json")
+        key = "reviewed_verifiedos_inputs_sha256"
+        profile = "docs/hardware/isa-profile.md"
+        # A real profile from a different retained producer is still a substitution.
+        binding[key][profile] = holdfast_native_ir._AFTER_RENAME
+        forged = _retarget_member(manifest, "input-bindings.json", json.dumps(binding).encode())
+        _refuse(root, manifest, forged, "source/target/receipt binding")
+
+        # The same reader must accept a newly bound receipt for the live bytes.
+        binding[key][profile] = _sha((root / profile).read_bytes())
+        fresh = _retarget_member(manifest, "input-bindings.json", json.dumps(binding).encode())
+        holdfast_native_ir.verify_active(root, manifest, fresh)
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        manifest = _fixture(root)
+        inputs, packet, files = holdfast_native_ir._active_bundle(root)
+        # Keep the same observation schema while changing the claimed producer.
+        inputs["holdfast_revision"] = "3476540ad1f9ecd85de367dc329e21ab4ba3855c"
+        binding = _read(manifest.parent / "input-bindings.json")
+        binding["holdfast_revision"] = inputs["holdfast_revision"]
+        forged = _retarget_member(manifest, "input-bindings.json", json.dumps(binding).encode())
+        with patch.object(holdfast_native_ir, "_active_bundle", return_value=(inputs, packet, files)):
+            _refuse(root, manifest, forged, "source/target/receipt binding")
+
+
 def _staging_rejects_mixed_source() -> None:
     from vos import holdfast_native_replay as replay
 
@@ -682,6 +711,7 @@ def cases() -> list[Case]:
     return [
         Case("holdfast-native-ir-exact-replay", _exact_replay),
         Case("holdfast-native-ir-refuses-stale-and-substituted-identities", _identity_refusals),
+        Case("holdfast-native-ir-profile-editions", _profile_editions),
         Case("holdfast-native-ir-staging-refuses-substituted-source", _staging_rejects_mixed_source),
         Case("holdfast-native-ir-refuses-inventory-and-acceptance-overclaims", _summary_refusals),
         Case("holdfast-native-ir-refuses-consistent-but-invalid-observation-drift", _observation_refusals),
