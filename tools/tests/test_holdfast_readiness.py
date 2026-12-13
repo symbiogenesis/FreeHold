@@ -2037,11 +2037,11 @@ def _packet_reconstruction_refusals() -> None:
     for field in ("erased_theorems", "theorems", "contract_equalities", "contract_witnesses"):
         altered = deepcopy(original)
         altered["module_erasure"][field].pop()
-        _expect_readiness_error("module erasure", lambda: verify(altered), field)
+        _expect_readiness_error("module erasure", lambda candidate=altered: verify(candidate), field)
     for field in ("package_theorems", "reconstruction_theorems", "guard_site_theorems"):
         altered = deepcopy(original)
         altered["rocq"][field].reverse()
-        _expect_readiness_error(field, lambda: verify(altered), field)
+        _expect_readiness_error(field, lambda candidate=altered: verify(candidate), field)
     for label, pattern, mutate in (
         ("omitted erasure", "module erasure", lambda c: c.pop("module_erasure")),
         ("contract digest", "module erasure", lambda c: c["module_erasure"].update(contract_statements_sha256="0" * 64)),
@@ -2057,7 +2057,7 @@ def _packet_reconstruction_refusals() -> None:
     ):
         altered = deepcopy(original)
         mutate(altered)
-        _expect_readiness_error(pattern, lambda: verify(altered), label)
+        _expect_readiness_error(pattern, lambda candidate=altered: verify(candidate), label)
 
 
 def _frontend_lowering_refusals() -> None:

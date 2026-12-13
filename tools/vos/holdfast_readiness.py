@@ -919,7 +919,7 @@ def _module_proof_units(coverage: Mapping[str, Any], package: Mapping[str, Any])
     inputs = {key: value for key, value in erasure.items() if key != "rocq_verified"}
     if _sha256_bytes(_canonical_json(inputs)) != _PACKET_MODULE_ERASURE:
         raise ReadinessError("packet module erasure differs from the reviewed terms, contract statements and proof units")
-    return units
+    return {name: _require_sha256(value, f"packet module erasure {name}") for name, value in units.items()}
 
 
 def _verify_packet_composed(
@@ -1407,7 +1407,7 @@ def _verify_handoff_entry_bridge(handoff: Mapping[str, Any]) -> dict[str, Any] |
     if bridge.get("premises") != list(_PACKET_ENTRY_BRIDGE_PREMISES):
         raise ReadinessError("Q25ap entry bridge premise inventory differs")
     if (history_required != ("store_history" in bridge)
-            or history_required and bridge["store_history"] != _PACKET_STORE_HISTORY):
+            or (history_required and bridge["store_history"] != _PACKET_STORE_HISTORY)):
         raise ReadinessError("Q25ap entry bridge store history inventory differs")
     closure = _as_dict(handoff.get("source_closure"), "Q25ap entry bridge source closure")
     _verify_packet_proof_units(
