@@ -4,9 +4,8 @@
 import re
 from dataclasses import dataclass, field
 
+from . import requirement_ids
 from .corpus import Corpus
-from .requirement_ids import REQ_ID_PATTERN as REQ_ID_PATTERN
-from .requirement_ids import REQ_TOKEN_RE as REQ_TOKEN_RE
 
 REGISTER = "docs/requirements-register.md"
 CROWN_JEWELS = "docs/assurance/crown-jewels.md"
@@ -14,6 +13,8 @@ ABSENCE_CONTRACT = "docs/hardware/absence-contract.md"
 ISA_PROFILE = "docs/hardware/isa-profile.md"
 COVERAGE_MATRIX = "docs/assurance/coverage-matrix.md"
 
+REQ_ID_PATTERN = requirement_ids.REQ_ID_PATTERN
+REQ_TOKEN_RE = requirement_ids.REQ_TOKEN_RE
 CJ_ID_PATTERN = r"CJ-[A-Z][A-Z-]*"
 CJ_TOKEN_RE = re.compile(rf"(?<![\w-]){CJ_ID_PATTERN}(?![\w-])")
 CJ_ROW_RE = re.compile(rf"^\| `({CJ_ID_PATTERN})` \|")

@@ -100,13 +100,15 @@ def read_ledger(root: Path, *, strict: bool = False) -> dict[str, tuple[str, str
     path = root / LEDGER
     try:
         raw = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_object)
-        if not isinstance(raw, dict):
-            raise ValueError("expected a JSON object of co-read pairs")
     except FileNotFoundError:
         return {}
     except OSError, ValueError:
         if strict:
             raise
+        return {}
+    if not isinstance(raw, dict):
+        if strict:
+            raise ValueError("expected a JSON object of co-read pairs")
         return {}
     rows: dict[str, tuple[str, str]] = {}
     for ident, pair in raw.items():

@@ -48,7 +48,7 @@ def _licence_tables(text: str) -> Iterator[tuple[str, dict[int, Token]]]:
         elif token.type == "table_open" and token.level == 0 and section in LICENCE_TABLES:
             rows = {}
         elif rows is not None:
-            if token.type == "inline" and token.map:
+            if token.type == "inline" and token.map is not None:
                 rows[token.map[0] + 1] = token
             elif token.type == "table_close":
                 yield section, rows
@@ -66,6 +66,14 @@ def _pointers(cell: Token) -> Iterator[tuple[str, bool]]:
             in_link = False
         elif part.type == "code_inline" and not in_link:
             yield part.content, False
+
+
+def _licence_path(target: str, *, linked: bool) -> str:
+    """Code spans are literal paths. Only links use URL escaping."""
+    resolved = source_refs.local_target(THIRD_PARTY, target if linked else quote(target))
+    if not target or resolved is None or resolved[1]:
+        raise ValueError("expected a local file without a fragment")
+    return resolved[0]
 
 
 def licence_findings(corpus: Corpus) -> tuple[int, list[str]]:
@@ -100,14 +108,10 @@ def licence_findings(corpus: Corpus) -> tuple[int, list[str]]:
             for target, linked in pointers:
                 count += 1
                 try:
-                    # Code spans are literal paths. Only links use URL escaping.
-                    resolved = source_refs.local_target(THIRD_PARTY, target if linked else quote(target))
-                    if not target or resolved is None or resolved[1]:
-                        raise ValueError("expected a local file without a fragment")
+                    path = _licence_path(target, linked=linked)
                 except ValueError as exc:
                     faults.append(f"{site} invalid licence path {target!r}: {exc}")
                     continue
-                path = resolved[0]
                 if path in tracked:
                     continue
                 if linked and path not in corpus.gitlinks and not (corpus.root / path).exists():

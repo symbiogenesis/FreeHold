@@ -36,7 +36,6 @@ from vos import (
     holdfast_q35,
     holdfast_readiness,
     image,
-    receipts,
     retained_evidence,
     rocqterm,
     trace,

@@ -233,7 +233,7 @@ Unrelated too.
 '''
     with sandbox_tree({PROSE: prose, REGISTER: _REGISTER}) as root:
         spans = coread.spans(corpus_mod.load(root))
-        ensure(spans["r-01-001"].rstrip() == prose.split("  ##")[0].rstrip(),
+        ensure(spans["r-01-001"].rstrip() == prose.partition("  ##")[0].rstrip(),
                "only a parsed heading can end the span before the next bookmark")
         ensure(spans["r-01-002"].rstrip() == 'Second. <a id="r-01-002"></a>',
                "a Setext heading cuts the span at its title")
