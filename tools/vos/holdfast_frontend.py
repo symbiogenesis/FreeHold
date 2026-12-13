@@ -38,7 +38,7 @@ def _location(source: bytes, start: int) -> dict[str, int]:
     return {"source_line": source.count(b"\n", 0, start) + 1, "source_column": start - source.rfind(b"\n", 0, start)}
 
 
-def _packet_guards(example: Record, core: Record, lowering: Record, source: bytes) -> int:
+def packet_additions(core: Record, source: bytes, *, reconstruct: bool) -> list[Record]:
     # The checksum loop has one proof per possible payload byte. Each subsequent
     # length comparison needs a single sum. Recover positions from the parsed
     # read and comparison spans, independently of either lowering's site list.
@@ -50,30 +50,52 @@ def _packet_guards(example: Record, core: Record, lowering: Record, source: byte
         (core["length_sites"][3], "PrepareAndValidatePacket", "payloadLen", 1),
         (core["length_sites"][4], "PrepareAndValidatePacket", "payloadLen", 1),
     )
-    guards = example["partial_word_guards"]
-    additions = [op for op in lowering["integer_arithmetic_and_literals"] if op["operation"] == "+"]
-    offset = 0
-    for index, (site, guard, projected, lowered, op) in enumerate(zip(
-        sites, guards, core["guarded_usize_add_sites"], lowering["partial_word_guards"], additions, strict=True,
-    )):
-        window, declaration, rhs, count = site
+    lowered_c = b""
+    if reconstruct:
+        raw = core["lowered_c_hex"]
+        lowered_c = bytes.fromhex(raw)
+        if (not lowered_c or lowered_c.hex() != raw
+                or hashlib.sha256(lowered_c).hexdigest() != core["source_package"]["lowered_c_sha256"]):
+            raise ValueError("Q25at packet C bytes differ from the source package")
+    offset = cursor = 0
+    additions: list[Record] = []
+    projection: list[Record] = []
+    for index, (window, declaration, rhs, count) in enumerate(sites):
         lo, hi = window["span"]
         expression = f"4 + {rhs}".encode()
         start = source.index(expression, lo, hi)
         end = start + len(expression)
         shared = {"declaration": declaration, "span": [start, end], "width": "usize"}
         emitted = f"(4UL + {rhs})"
-        _match(projected, {
+        projected: dict[str, Any] = {
             **shared, "operator": "+", "site_index": index, "lowered_c_tag": index + 1,
             "operand_width_bits": 64, "guard_discharged": True, "c_expression": emitted,
-        }, "projected addition")
-        _match(op, {
-            **shared, "kind": "binary", "operation": "+", "c_expression": emitted,
-            "operand_spans": [[start, start + 1], [end - len(rhs), end]],
-        }, "addition operand spans or emitted primitive")
+        }
+        operands = [[start, start + 1], [end - len(rhs), end]]
         theorems = [f"HoldFast_HoldFast_FirstSlice.holdfast_word_{start}_{end}_{i}" for i in range(offset, offset + count)]
-        _match(lowered, {**op, "guard_theorems": theorems}, "guard theorem assignment")
+        if reconstruct:
+            # Both length checks use the same text. Consume their C occurrences in source order.
+            location = lowered_c.index(emitted.encode(), cursor)
+            cursor = location + len(emitted)
+            projected.update(operand_spans=operands, guard_theorems=theorems, c_span=[location, cursor])
+        additions.append({**shared, "kind": "binary", "operation": "+", "c_expression": emitted,
+                          "operand_spans": operands, "guard_theorems": theorems})
+        projection.append(projected)
         offset += count
+    _match(core["guarded_usize_add_sites"], projection, "projected addition")
+    return additions
+
+
+def _packet_guards(example: Record, core: Record, lowering: Record, source: bytes, *, reconstruct: bool) -> int:
+    additions = [op for op in lowering["integer_arithmetic_and_literals"] if op["operation"] == "+"]
+    expected = packet_additions(core, source, reconstruct=reconstruct)
+    for guard, lowered, op, site in zip(
+        example["partial_word_guards"], lowering["partial_word_guards"], additions, expected, strict=True,
+    ):
+        _match(op, {k: v for k, v in site.items() if k != "guard_theorems"}, "addition operand spans or emitted primitive")
+        _match(lowered, site, "guard theorem assignment")
+        shared = {key: site[key] for key in ("declaration", "span", "width")}
+        start = site["span"][0]
         _match({k: v for k, v in guard.items() if k not in ("c_start_line", "c_end_line")}, {
             **shared, **_location(source, start), "operator": "+", "guard_proved": True,
             "rocq_theorem": _ADD, "c_primitive": _ADD, "guard_obligation": "representable_sum_in_range",
@@ -81,10 +103,10 @@ def _packet_guards(example: Record, core: Record, lowering: Record, source: byte
         first, last = guard["c_start_line"], guard["c_end_line"]
         if type(first) is not int or type(last) is not int or not 0 < first <= last:
             raise ValueError("Q25at invalid C interval")
-    return offset
+    return sum(len(site["guard_theorems"]) for site in expected)
 
 
-def _packet(example: Record, core: Record, qualification: Record) -> dict[str, int]:
+def _packet(example: Record, core: Record, qualification: Record, *, reconstruct: bool) -> dict[str, int]:
     lowering = qualification["lowering_provenance"]
     source = bytes.fromhex(core["packet_file"]["source_hex"])
     package = example["source_package"]
@@ -130,7 +152,7 @@ def _packet(example: Record, core: Record, qualification: Record) -> dict[str, i
     _match(lowering["packet_return_paths"],
            [{key: row[key] for key in ("span", "outcome", "observed_inputs")} for row in transfer],
            "lowered return authority")
-    proofs = _packet_guards(example, core, lowering, source)
+    proofs = _packet_guards(example, core, lowering, source, reconstruct=reconstruct)
     return {"erased_declarations": len(erased), "guard_theorems": proofs,
             "guarded_additions": len(example["partial_word_guards"]), "loan_exits": len(transfer)}
 
@@ -224,7 +246,8 @@ def _verify(report: Record, producer: Record, handoff: Record, packet: Record, c
     _match([g["guard_proved"] for g in guards], [True] * len(guards), "guard proofs")
     _match(fixture["proof_erasure_byte_identical"], True, "partial word erasure")
     return {
-        "packet": _packet(examples[0], live["packet_source_core"]["core"], packet),
+        "packet": _packet(examples[0], live["packet_source_core"]["core"], packet,
+                          reconstruct=holdfast_handoff_census.requires_packet_reconstruction(handoff["git_revision"])),
         "copy_guarded_operations": _copy(examples[1], copy["source_example"]["lowered_receipt"]),
         "frontend_theorems": len(_THEOREMS), "individual_example_proofs_replayed": False,
         "whole_frontend_correspondence": False, "production_admission": False,

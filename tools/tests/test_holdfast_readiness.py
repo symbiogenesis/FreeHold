@@ -630,12 +630,20 @@ def _reused_q25ba_q25bb_bundles_follow_reused_from() -> None:
         if orig_rev in historical_contracts:
             historical_contracts = historical_contracts | {active_rev}
         file_required = holdfast_handoff_census.requires_packet_file
+        reconstruction_required = holdfast_handoff_census.requires_packet_reconstruction
         if orig_rev == holdfast_handoff_census.CONTRACT_REVISION:
             _expect_readiness_error(
                 "active pin requires the complete packet file",
                 lambda: holdfast_readiness.verify_active_pin(root), "reused stale packet file proof",
             )
+        if orig_rev == holdfast_handoff_census.REVIEWED_REVISION:
+            _expect_readiness_error(
+                "active pin requires packet reconstruction",
+                lambda: holdfast_readiness.verify_active_pin(root), "reused stale packet reconstruction",
+            )
         with (
+            patch.object(holdfast_handoff_census, "requires_packet_reconstruction",
+                         lambda rev: reconstruction_required(orig_rev if rev == active_rev else rev)),
             patch.object(holdfast_handoff_census, "requires_packet_file",
                          lambda rev: file_required(orig_rev if rev == active_rev else rev)),
             patch.object(holdfast_readiness, "_PRE_RETURN_SYNTAX_REVISIONS", historical_returns),
@@ -760,8 +768,9 @@ def _refuses_tampered_readiness_audit_receipts() -> None:
         pin = holdfast_pin.load_pin(root)
         q25ba_dir = root / holdfast_pin.EVIDENCE_REL / Path(pin["replays"]["q25ba"]["path"]).parent
         handoff = json.loads(gzip.decompress((q25ba_dir / "verifiedos-handoff.json.gz").read_bytes()).decode("utf-8"))
-        sim_sha = handoff["verifiedos_tools"]["simulator"]["sha256"]
-        prof_sha = handoff["verifiedos_tools"]["profile"]["sha256"]
+        project = holdfast_handoff_census.handoff_project(handoff["git_revision"])
+        sim_sha = handoff[f"{project}_tools"]["simulator"]["sha256"]
+        prof_sha = handoff[f"{project}_tools"]["profile"]["sha256"]
 
         def _write_q25ba_json(name: str, payload: dict[str, Any]) -> None:
             raw = (json.dumps(payload, indent=2, sort_keys=True) + "\n").encode("utf-8")
@@ -2007,6 +2016,50 @@ def _packet_file_refusals() -> None:
         ), unit)
 
 
+def _packet_reconstruction_refusals() -> None:
+    pin = holdfast_pin.load_pin(ROOT)
+    directory = ROOT / holdfast_pin.EVIDENCE_REL / Path(pin["replays"]["q25ba"]["path"]).parent
+    handoff = json.loads(gzip.decompress((directory / "verifiedos-handoff.json.gz").read_bytes()))
+    revision = handoff["git_revision"]
+    original = handoff["local_producers"]["Q25at"]["live_check"]["packet_source_core"]
+    if not holdfast_handoff_census.requires_packet_reconstruction(revision):
+        _expect_readiness_error("reviewed byte parser", lambda: holdfast_readiness.verify_packet_guard_proof(
+            original["core"], original["rocq"], "d" * 40,
+        ), "previous file proof substituted for the reconstructed packet")
+        return
+
+    def verify(candidate: dict[str, Any]) -> None:
+        handoff["local_producers"]["Q25at"]["live_check"]["packet_source_core"] = candidate
+        handoff["manifest_sha256"] = holdfast_readiness.canonical_handoff_digest(handoff)
+        holdfast_readiness.verify_handoff_payload(handoff, expected_revision=revision)
+
+    verify(original)
+    for field in ("erased_theorems", "theorems", "contract_equalities", "contract_witnesses"):
+        altered = deepcopy(original)
+        altered["module_erasure"][field].pop()
+        _expect_readiness_error("module erasure", lambda: verify(altered), field)
+    for field in ("package_theorems", "reconstruction_theorems", "guard_site_theorems"):
+        altered = deepcopy(original)
+        altered["rocq"][field].reverse()
+        _expect_readiness_error(field, lambda: verify(altered), field)
+    for label, pattern, mutate in (
+        ("omitted erasure", "module erasure", lambda c: c.pop("module_erasure")),
+        ("contract digest", "module erasure", lambda c: c["module_erasure"].update(contract_statements_sha256="0" * 64)),
+        ("shared prelude", "inline proof", lambda c: c["pure_inline_proof_neighbor"]["unit_sha256"].update(
+            {"HoldFastPrelude.v": "f" * 64})),
+        ("law unit", "proof-unit digest", lambda c: c["rocq"]["unit_sha256"].update({"packet_laws.v": "f" * 64})),
+        ("theorem spans", "theorem erasure", lambda c: c["core"]["module_proof_blocks"].pop()),
+        ("replaced C", "packet C bytes", lambda c: c["core"].update(lowered_c_hex="00")),
+        ("reused occurrence", "projected addition", lambda c: c["core"]["guarded_usize_add_sites"][2].update(
+            c_span=c["core"]["guarded_usize_add_sites"][1]["c_span"])),
+        ("wrong operands", "projected addition", lambda c: c["core"]["guarded_usize_add_sites"][0]["operand_spans"].reverse()),
+        ("missing word", "projected addition", lambda c: c["core"]["guarded_usize_add_sites"][0]["guard_theorems"].pop()),
+    ):
+        altered = deepcopy(original)
+        mutate(altered)
+        _expect_readiness_error(pattern, lambda: verify(altered), label)
+
+
 def _frontend_lowering_refusals() -> None:
     evidence = ROOT / holdfast_pin.EVIDENCE_REL
     directory = evidence / "holdfast-q25ba-ad7cbdb-20261212"
@@ -2167,6 +2220,7 @@ def cases() -> list[Case]:
         Case("holdfast-readiness-authored-body-declaration-controls", _authored_body_and_declaration_controls),
         Case("holdfast-readiness-packet-contract-refusals", _packet_contract_refusals),
         Case("holdfast-readiness-packet-file-refusals", _packet_file_refusals),
+        Case("holdfast-readiness-packet-reconstruction-refusals", _packet_reconstruction_refusals),
         Case("holdfast-readiness-frontend-lowering-refusals", _frontend_lowering_refusals),
         Case("holdfast-readiness-deployment-dependency-refusals", _deployment_dependency_refusals),
         Case("holdfast-readiness-portable-bundle-positive-and-refusals", _portable_bundle_positive_and_tamper_refusals),

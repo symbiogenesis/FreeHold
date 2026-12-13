@@ -247,6 +247,30 @@ _PACKET_FILE_THEOREMS: Final = {
         "checked_outcome_classifier", "checked_outcome_equality", "changed_outcome_refused", "reduced_limit_breaks_equality",
     ),
 }
+_PACKET_RECONSTRUCTION_THEOREMS: Final = {
+    **_PACKET_FILE_THEOREMS,
+    "package_theorems": (
+        *_PACKET_FILE_THEOREMS["package_theorems"],
+        "binding_theorem_erasure_coverage", "binding_resolves_packet", "binding_typed_packet_erasure",
+        "binding_resolved_execution", "binding_retained_resolution", "binding_retained_contract",
+        "binding_auxiliary_erasure", "binding_packet_laws", "binding_resource_restoration",
+        "binding_typed_file_erasure", "binding_erased_execution", "binding_erased_header",
+        "binding_erased_scenarios", "binding_reconstructed_packet",
+    ),
+    "guard_site_theorems": ("binding_guard_source_sites", "binding_guard_word_equations", "binding_guard_nonoverflow"),
+    "reconstruction_theorems": (
+        "PacketTyping.resolve_sound", "PacketTyping.typing_controls", "PacketTyping.file_erasure_sound",
+        "PacketContract.elaborated_guarantees", "PacketContract.execution_contract",
+        "PacketAuxiliary.check_sound", "PacketAuxiliary.auxiliary_controls", "PacketAuxiliary.Loop.loop_annotations",
+        "PacketAuxiliary.Loop.loop_controls", "PacketAuxiliary.header_execution", "PacketAuxiliary.header_control",
+        "PacketLaws.fill_loop_witness", "PacketLaws.scenario_execution", "PacketLaws.view_controls",
+        "PacketLaws.span_witnesses", "PacketLaws.packet_witnesses", "PacketLaws.check_sound", "PacketLaws.law_controls",
+        "PacketResources.arena_preservation", "PacketResources.resource_restoration", "PacketResources.resource_controls",
+    ),
+}
+_PACKET_RECONSTRUCTION_BINDING: Final = "37caa1d9eee066e1ad6b66045750ef3790b260db08d5021f55f5fd8cc7f07802"
+_PACKET_INLINE_COMPARISON: Final = "c2ae696d25a767fdbc936ea7eab30cb51be273ac42bfe112bff399c99e0f36aa"
+_PACKET_MODULE_ERASURE: Final = "9fd0647c5efc029191a122c3b278e3ebf1bf93f9acf8d8e1edc3ed2dd7b5d5b8"
 _PACKET_BODY_PROJECTION: Final = "42ce8f17ed01247e2cd688aff726f0822d5d032c1b0580ba12ee879e07f16a96"
 _PACKET_DECLARATION_PROJECTION: Final = "7abba3b40dc0f58653897d67d3104c03b1278e54463c46ad144f45efde20d8a2"
 _PACKET_BODY_UNITS: Final = {
@@ -744,9 +768,9 @@ def _verify_packet_returned_view(core: Mapping[str, Any], rocq: Mapping[str, Any
 def _composed_packet_required(handoff: Mapping[str, Any], proof_path: str) -> bool:
     closure = handoff.get("source_closure")
     revision = handoff.get("git_revision")
-    return (isinstance(revision, str) and revision in _PACKET_COMPOSED_REVISIONS) or (
-        isinstance(closure, dict) and proof_path in closure
-    )
+    return (isinstance(revision, str) and (
+        revision in _PACKET_COMPOSED_REVISIONS or holdfast_handoff_census.requires_packet_reconstruction(revision)
+    )) or (isinstance(closure, dict) and proof_path in closure)
 
 
 def _verify_packet_checksum(core: Mapping[str, Any], rocq: Mapping[str, Any], *, required: bool) -> None:
@@ -833,13 +857,59 @@ def _verify_packet_kernel_erasure(neighbor: Mapping[str, Any], clean: Mapping[st
         if _require_sha256(package[field], f"packet kernel erasure instrumented {field}") == clean_digest:
             raise ReadinessError(f"packet kernel erasure instrumented {field} matches the original")
     units = _as_dict(neighbor.get("unit_sha256"), "packet kernel erasure proof units")
-    if units.keys() != _PACKET_ERASURE_UNITS or units["PacketProofErasure.v"] != _PACKET_ERASURE_COMPARISON:
+    expected_units = _PACKET_ERASURE_UNITS
+    comparison = _PACKET_ERASURE_COMPARISON
+    if holdfast_handoff_census.requires_packet_reconstruction(revision):
+        expected_units = expected_units - {"PacketOriginal.v"} | {"FirstSlice.v"}
+        comparison = _PACKET_INLINE_COMPARISON
+    if units.keys() != expected_units or units["PacketProofErasure.v"] != comparison:
         raise ReadinessError("packet kernel erasure proof-unit inventory or comparison differs")
     if len({_require_sha256(value, f"packet kernel erasure {name}") for name, value in units.items()}) != len(units):
         raise ReadinessError("packet kernel erasure proof units must be distinct")
     inputs = {"original": clean, "instrumented": package, "units": units}
     if revision == _PACKET_KERNEL_ERASURE_REVISION and _sha256_bytes(_canonical_json(inputs)) != _PACKET_ERASURE_INPUT_DIGEST:
         raise ReadinessError("packet kernel erasure inputs differ from the reviewed source and proof units")
+
+
+def _verify_module_erasure(coverage: Mapping[str, Any]) -> None:
+    """Recover the exact theorem-free file, retaining the byte offsets of all survivors."""
+    erasure = _as_dict(coverage.get("module_erasure"), "packet module erasure")
+    core = _as_dict(coverage.get("core"), "packet module erasure core")
+    record = _as_dict(core.get("packet_file"), "packet module erasure file")
+    # The file reader has already compared the complete declaration list with the source.
+    source = bytearray.fromhex(record["source_hex"])
+    removed = []
+    blocks = []
+    for declaration in record["declarations"]:
+        start, end = declaration["span"]
+        kind = source[start:end].split(None, 2)[1].decode("ascii")
+        if kind in ("definition", "theorem"):
+            blocks.append({"kind": kind, "declaration": declaration["name"], "span": declaration["span"]})
+        if kind == "theorem":
+            removed.append(declaration["name"])
+            source[start:end] = b" " * (end - start)
+    if (len(removed) != 19 or erasure.get("erased_theorems") != removed
+            or erasure.get("source_sha256") != _sha256_bytes(bytes(source))
+            or _canonical_json({"blocks": core.get("module_proof_blocks")}) != _canonical_json({"blocks": blocks})):
+        raise ReadinessError("packet theorem erasure differs from the complete source")
+
+
+def _module_proof_units(coverage: Mapping[str, Any], package: Mapping[str, Any]) -> dict[str, str]:
+    erasure = _as_dict(coverage.get("module_erasure"), "packet module erasure")
+    if erasure.get("rocq_verified") is not True or erasure.get("original_elaboration_sha256") != package["elaboration_sha256"]:
+        raise ReadinessError("packet module erasure requires Rocq replay on the original elaboration")
+    units = _as_dict(erasure.get("unit_sha256"), "packet module erasure proof units")
+    neighbor = _as_dict(coverage.get("pure_inline_proof_neighbor"), "packet inline proof neighbor")
+    inline = _as_dict(neighbor.get("unit_sha256"), "packet inline erasure proof units")
+    if (units.keys() != {"HoldFastPrelude.v", "FirstSlice.v", "PacketWithoutTheorems.v", "PacketModuleErasure.v"}
+            or any(units[name] != inline.get(name) for name in ("HoldFastPrelude.v", "FirstSlice.v"))):
+        raise ReadinessError("packet module erasure proof units differ from the inline proof")
+    # The reviewed comparison binds the erased syntax and elaboration, the 24 surviving
+    # terms, 35 contract equalities and their witnesses in both numbered modules.
+    inputs = {key: value for key, value in erasure.items() if key != "rocq_verified"}
+    if _sha256_bytes(_canonical_json(inputs)) != _PACKET_MODULE_ERASURE:
+        raise ReadinessError("packet module erasure differs from the reviewed terms, contract statements and proof units")
+    return units
 
 
 def _verify_packet_composed(
@@ -861,13 +931,17 @@ def _verify_packet_composed(
     )
     if holdfast_handoff_census.requires_packet_file(revision):
         committed += ("packet_package_syntax.v", "packet_outcome_syntax.v", "sync_core.v", "packet_caller.v")
-    _verify_packet_proof_units(
-        rocq.get("unit_sha256"), closure, committed,
-        {
-            "FirstSlice.v": _require_sha256(package.get("elaboration_sha256"), "packet source-core elaboration_sha256"),
-            "PacketAuthoredBinding.v": _require_sha256(rocq.get("binding_sha256"), "packet source-core binding_sha256"),
-        }, "packet source-core composed proof",
-    )
+    generated = {
+        "FirstSlice.v": _require_sha256(package.get("elaboration_sha256"), "packet source-core elaboration_sha256"),
+        "PacketAuthoredBinding.v": _require_sha256(rocq.get("binding_sha256"), "packet source-core binding_sha256"),
+    }
+    if holdfast_handoff_census.requires_packet_reconstruction(revision):
+        committed += ("packet_contract.v", "packet_auxiliary.v", "packet_laws.v", "packet_resources.v")
+        # FirstSlice now imports a shared prelude, unlike the complete elaboration in the package.
+        generated.update(_module_proof_units(coverage, package))
+    elif "module_erasure" in coverage:
+        raise ReadinessError("historical packet proof cannot claim module erasure")
+    _verify_packet_proof_units(rocq.get("unit_sha256"), closure, committed, generated, "packet source-core composed proof")
     projections = _as_dict(core.get("runtime_projection_sha256"), "packet source-core runtime projection")
     if projections.keys() != set(_PACKET_RUNTIME_FUNCTIONS):
         raise ReadinessError("packet source-core runtime projection function inventory differs")
@@ -1132,9 +1206,10 @@ def _verify_packet_body_and_declarations(core: Mapping[str, Any], package: Mappi
         raise ReadinessError("packet validator body does not contain its first guard and final return")
 
 
-def _verify_packet_file(core: Mapping[str, Any], rocq: Mapping[str, Any]) -> None:
+def _verify_packet_file(core: Mapping[str, Any], rocq: Mapping[str, Any], *, reconstruct: bool) -> None:
     """Recover all top-level intervals from the exact FirstSlice source, including its outcome definitions."""
-    for field, names in _PACKET_FILE_THEOREMS.items():
+    theorems = _PACKET_RECONSTRUCTION_THEOREMS if reconstruct else _PACKET_FILE_THEOREMS
+    for field, names in theorems.items():
         if rocq.get(field) != list(names):
             raise ReadinessError(f"packet file {field} inventory differs from the audited equations")
     record = _as_dict(core.get("packet_file"), "packet file")
@@ -1162,9 +1237,21 @@ def _verify_packet_file(core: Mapping[str, Any], rocq: Mapping[str, Any]) -> Non
         declarations.append({"name": name.decode("ascii"), "span": [start, start + len(fragment)]})
     if _canonical_json(record) != _canonical_json({"source_hex": raw, "declarations": declarations}):
         raise ReadinessError("packet file declarations differ from the complete ordered source intervals")
+    if reconstruct:
+        try:
+            holdfast_frontend.packet_additions(core, source, reconstruct=True)
+        except (IndexError, KeyError, TypeError, ValueError, OverflowError) as error:
+            raise ReadinessError(f"packet guard source and C sites differ: {error}") from error
 
 
-def _file_audit(core: Mapping[str, Any], rocq: Mapping[str, Any]) -> dict[str, Any]:
+def _file_audit(coverage: Mapping[str, Any]) -> dict[str, Any]:
+    core, rocq = coverage["core"], coverage["rocq"]
+    if "module_erasure" in coverage:
+        return {
+            "file_declarations": len(core["packet_file"]["declarations"]),
+            **{field: rocq[field] for field in _PACKET_RECONSTRUCTION_THEOREMS},
+            "module_erasure": coverage["module_erasure"],
+        }
     return {
         "file_declarations": len(core["packet_file"]["declarations"]),
         **{field: rocq[field] for field in _PACKET_FILE_THEOREMS},
@@ -1175,6 +1262,9 @@ def verify_packet_guard_proof(core: Mapping[str, Any], rocq: Mapping[str, Any], 
     """Bind parser equations to the frozen source and audited syntax coverage."""
     contracts_required = revision not in _PRE_CONTRACT_REVISIONS
     file_required = holdfast_handoff_census.requires_packet_file(revision)
+    reconstruct = holdfast_handoff_census.requires_packet_reconstruction(revision)
+    if not reconstruct and ("lowered_c_hex" in core or "guard_site_theorems" in rocq or "reconstruction_theorems" in rocq):
+        raise ReadinessError("historical packet proof cannot claim unaudited packet reconstruction")
     if not file_required and ("packet_file" in core or _PACKET_FILE_THEOREMS.keys() & rocq.keys()):
         raise ReadinessError("historical packet proof cannot claim unaudited file or outcome coverage")
     if not contracts_required and ("contract_blocks" in core or "contract_syntax_theorems" in rocq):
@@ -1231,7 +1321,12 @@ def verify_packet_guard_proof(core: Mapping[str, Any], rocq: Mapping[str, Any], 
         raise ReadinessError("packet guard proof units differ from the reviewed byte parser and generated binding")
     if inputs_required:
         _verify_packet_guard_inputs(core, package)
-        if file_required:
+        if reconstruct:
+            expected_units = {
+                "packet_authored_core.v": holdfast_handoff_census.RECONSTRUCTION_SOURCES[_PACKET_SOURCE_CORE_PROOF],
+                "PacketAuthoredBinding.v": _PACKET_RECONSTRUCTION_BINDING,
+            }
+        elif file_required:
             expected_units = _PACKET_FILE_UNITS
         elif contracts_required:
             expected_units = _PACKET_CONTRACT_UNITS
@@ -1276,7 +1371,7 @@ def verify_packet_guard_proof(core: Mapping[str, Any], rocq: Mapping[str, Any], 
         if _sha256_bytes(_canonical_json(projection)) != _PACKET_CONTRACT_PROJECTION:
             raise ReadinessError("packet contract bytes differ from the frozen validator")
     if file_required:
-        _verify_packet_file(core, rocq)
+        _verify_packet_file(core, rocq, reconstruct=reconstruct)
 
 
 def _verify_handoff_entry_bridge(handoff: Mapping[str, Any]) -> dict[str, Any] | None:
@@ -1384,6 +1479,8 @@ def _verify_handoff_source_core(handoff: Mapping[str, Any], *, required: bool) -
     _verify_packet_checksum(core, rocq, required=composed_required)
     _verify_packet_composed(coverage, closure, revision=revision, required=composed_required)
     verify_packet_guard_proof(core, rocq, revision)
+    if holdfast_handoff_census.requires_packet_reconstruction(revision):
+        _verify_module_erasure(coverage)
     return coverage
 
 
@@ -1639,7 +1736,7 @@ def verify_portable_bundle(
             source_core["contract_blocks"] = len(core["contract_blocks"])
             source_core["contract_syntax_theorems"] = coverage["rocq"]["contract_syntax_theorems"]
         if "packet_file" in core:
-            source_core.update(_file_audit(core, coverage["rocq"]))
+            source_core.update(_file_audit(coverage))
         if "runtime_projection_sha256" in core:
             source_core["runtime_projection_sha256"] = core["runtime_projection_sha256"]
             source_core["composed_proof_units"] = coverage["rocq"]["unit_sha256"]
@@ -1875,7 +1972,7 @@ def _verify_readiness_audits(
         if "packet_file" in sc_core:
             if coverage is None:
                 raise ReadinessError("q25ba: missing packet source-core coverage for the full file")
-            audits_out["Q25at_source_core"].update(_file_audit(sc_core, sc_rocq))
+            audits_out["Q25at_source_core"].update(_file_audit(coverage))
         if "runtime_projection_sha256" in sc_core:
             if coverage is None:
                 raise ReadinessError("q25ba: missing packet source-core coverage for the composed execution")
@@ -2369,6 +2466,9 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
     if (holdfast_handoff_census.requires_packet_file(revision)
             and not holdfast_handoff_census.requires_packet_file(q25ba_rev)):
         raise ReadinessError("q25ba: the active pin requires the complete packet file, outcome and caller proofs")
+    if (holdfast_handoff_census.requires_packet_reconstruction(revision)
+            and not holdfast_handoff_census.requires_packet_reconstruction(q25ba_rev)):
+        raise ReadinessError("q25ba: the active pin requires packet reconstruction and theorem erasure")
     handoff_verify_path = q25ba_dir / "handoff-verify.json"
     handoff_verify = _retained_json(handoff_verify_path) if record_exists(handoff_verify_path) else {}
     handoff = _load_json_object(q25ba_dir / "verifiedos-handoff.json.gz", gzipped=True)
@@ -2396,7 +2496,7 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
     )
     if revision not in _PRE_GUARD_AND_ENTRY_REVISIONS and verified_handoff["packet_entry_tools"] is None:
         raise ReadinessError("q25ba: the active pin requires a replay with Q25ap live target tools")
-    if revision in _PACKET_COMPOSED_REVISIONS and (
+    if (revision in _PACKET_COMPOSED_REVISIONS or holdfast_handoff_census.requires_packet_reconstruction(revision)) and (
         verified_handoff["packet_entry_bridge"] is None
         or "runtime_projection_sha256" not in verified_handoff["packet_source_core"]["core"]
     ):
@@ -2609,6 +2709,8 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
                 ready_locally.append("q25at_packet_contract_bytes_and_helper_requirements")
             if "file_declarations" in readiness_audits["Q25at_source_core"]:
                 ready_locally.extend(("q25at_packet_file_and_outcome_equations", "q25as_authored_caller_restoration"))
+            if "module_erasure" in readiness_audits["Q25at_source_core"]:
+                ready_locally.extend(("q25at_packet_module_erasure_and_reconstruction", "q25at_packet_guard_word_equations"))
         if "Q25fe_smt_trial" in readiness_audits:
             ready_locally.append("q25fe_reflective_smt_checker")
 
