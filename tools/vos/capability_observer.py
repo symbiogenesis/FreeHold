@@ -78,7 +78,7 @@ class Sample:
     delivered: int
 
 
-class LoadFault(ValueError):
+class LoadMismatchError(ValueError):
     def __init__(self, order: int, kind: str) -> None:
         self.order = order
         self.kind = kind
@@ -117,15 +117,15 @@ def compare(golden: list[str], frame: bytes, samples: Sequence[Sample]) -> None:
         order = want.order
         if (got.order != order or got.pc != want.pc or got.source not in ("bank", "forwarded")
                 or order >= len(actual) or actual[order][0] != reference[order][0]):
-            raise LoadFault(order, "load identity")
+            raise LoadMismatchError(order, "load identity")
         if (got.address, got.memory) != (want.address, want.memory):
-            raise LoadFault(order, "memory response")
+            raise LoadMismatchError(order, "memory response")
         if (got.destination, got.delivered) != (want.destination, want.delivered):
-            raise LoadFault(order, "register delivery")
+            raise LoadMismatchError(order, "register delivery")
         if actual[order][1:2] != reference[order][1:2]:
-            raise LoadFault(order, "read probe")
+            raise LoadMismatchError(order, "read probe")
         if actual[order][2:] != reference[order][2:]:
-            raise LoadFault(order, "write probe")
+            raise LoadMismatchError(order, "write probe")
     result = trace.adjudicate(golden, decoded.records)
     if not result.ok or result.compared != len(golden) or result.compared != len(decoded.records):
         raise ValueError(f"incomplete or divergent frame: {result.line()}")
@@ -156,7 +156,7 @@ def controls(golden: list[str]) -> dict[str, object]:
             observed[index] = change
             try:
                 compare(golden, wire, observed)
-            except LoadFault as exc:
+            except LoadMismatchError as exc:
                 if (exc.order, exc.kind) != (order, kind):
                     raise
                 detections.append((order, kind))
