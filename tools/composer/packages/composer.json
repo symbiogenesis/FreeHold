@@ -128,7 +128,7 @@
     },
     {
       "path": "tools/vos/composition_copy_activation.py",
-      "sha256": "8bf48ee62ef571f99130403a5ad570d9bf79a6e89e844daf8cbc6307541c50b6"
+      "sha256": "9fe5221475b129a998bcb1c367646dc91542189f21f17b0937843d4191b2ce21"
     },
     {
       "path": "tools/vos/composition_mmode.py",
@@ -145,6 +145,10 @@
     {
       "path": "tools/vos/config.py",
       "sha256": "66c87ce0bbaaf1e1c110710b9b8612795f25578eb7becba57c1610fa6fc4f19c"
+    },
+    {
+      "path": "tools/vos/copy_activation.py",
+      "sha256": "b4062d7de8a73a03b34447c3732902766262fa99cf6ff339756cab6a6ed31546"
     },
     {
       "path": "tools/vos/copy_envelope.py",
@@ -225,6 +229,10 @@
     {
       "path": "tools/vos/jsonutil.py",
       "sha256": "651b6cf84e7e3d3af970df71a286b5c700eea9b2b1b88f2db7dd44f572bfd8e5"
+    },
+    {
+      "path": "tools/vos/memplan.py",
+      "sha256": "7ab2f7785a86d1a254503d8783b4267fcad88643e2f6c38feb303515ca1f93e9"
     },
     {
       "path": "tools/vos/model_build_receipt.py",
@@ -322,7 +330,7 @@
       "id": "composition-projections",
       "source": {
         "path": "docs/implementation/contracts/boot-roster.md",
-        "sha256": "8c724a6e5eea16d158fa4b5d78bf09c004782b62f6b6b8e834e55cfb5abbd6eb"
+        "sha256": "dc1bc0445d4fc07556658f16bcbbbe89a510ef02d1d821fe64d0f41f7a32300e"
       }
     }
   ],
