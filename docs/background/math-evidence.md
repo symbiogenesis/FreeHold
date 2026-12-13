@@ -7,6 +7,7 @@ This validates metadata and finite host/reference behavior. It supplies no theor
 | Topic | Evidence stage | Disposition | Inspected |
 | --- | --- | --- | --- |
 | [VP versus VNP and polynomial identity testing](#arithmetic-hierarchy) | source inspection | await workload | 2026-11-25 |
+| [Binary lower bounds for small matrix products](#binary-rank) | source inspection | await workload | 2026-12-12 |
 | [Classical integer factorization and finite-field discrete logarithms](#cogentic-factoring-dlp) | source inspection | monitor security | 2026-11-25 |
 | [Deterministic two-party communication and real rank](#cogentic-logrank) | source inspection | await workload | 2026-12-12 |
 | [Lean Comparator maintenance route](#comparator) | source inspection | evaluate now | 2026-10-20 |
@@ -26,6 +27,7 @@ This validates metadata and finite host/reference behavior. It supplies no theor
 | [Family 103 logspace derandomization formalization](#logspace103) | source inspection | await workload | 2026-10-20 |
 | [Exact matrix exponents and element-distinctness circuit bounds](#matrix-exponent) | source inspection | await workload | 2026-12-04 |
 | [Quasi-polynomial quantum algorithms for module lattices](#module-lattice-quantum) | source inspection | monitor security | 2026-11-30 |
+| [Exact rational service windows in periodic schedules](#pinwheel-windows) | independent replay | evaluate now | 2026-12-12 |
 | [Finite rank of three-by-three multiplication](#rank-three) | source inspection | await workload | 2026-12-12 |
 | [Finite 48-product matrix multiplication](#rank48) | independent replay | await workload | 2026-12-12 |
 | [Strongly polynomial rational LP and polytope diameter](#rational-lp) | source inspection | await workload | 2026-11-25 |
@@ -33,7 +35,7 @@ This validates metadata and finite host/reference behavior. It supplies no theor
 | [Distinct covering systems and conflicting service deadlines](#residue-cover) | independent replay | evaluate now | 2026-12-12 |
 | [Shortest-path implementation evidence scope](#shortest-path) | source inspection | await workload | 2026-10-20 |
 | [DeepMind Signal binary proof and exceptional inputs](#signal-binary) | source inspection | await workload | 2026-12-12 |
-| [Streaming weighted matching for optional transfers](#streaming-matching) | source inspection | await workload | 2026-12-12 |
+| [Optional transfers by matching and set packing](#streaming-matching) | source inspection | await workload | 2026-12-12 |
 | [Local exact two-stack lifetime placement](#two-stack) | independent replay | evaluate now | 2026-12-12 |
 | [Few-type packing and scheduling](#type-fpt) | source inspection | await workload | 2026-10-20 |
 | [Unforced three-dimensional Navier–Stokes claim](#unforced-navier-stokes) | source inspection | await workload | 2026-11-25 |
@@ -59,6 +61,26 @@ Consumer: [docs/implementation/contracts/compute-semantic.md#arithmetic-research
 Local evidence: [docs/background/open-math-conjectures.md#vp-versus-vnp-and-the-arithmetic-hierarchy](open-math-conjectures.md#vp-versus-vnp-and-the-arithmetic-hierarchy); [docs/background/open-math-conjectures.md#deterministic-polynomial-time-polynomial-identity-testing](open-math-conjectures.md#deterministic-polynomial-time-polynomial-identity-testing).
 
 Next action: For a proposed identity test, identify the field, degree bound, input representation and the applicable derandomization bound. Price and check the resulting finite procedure.
+
+## Binary lower bounds for small matrix products <a id="binary-rank"></a>
+
+Wu and Peng report exact bilinear rank at least 32 for the 3-by-4-by-4 tensor and 39 for the 4-by-4-by-4 tensor over F2. Reduction modulo two extends the bounds to integer coefficients and rational coefficients with odd denominators.
+
+Evidence stage: **source inspection**. Disposition: **await workload**. Inspected: 2026-12-12.
+
+Selected sources:
+
+- [hexagon](https://hexagonmath.org/2612.00461v1); identity `2612.00461v1`.
+
+Assumptions and exclusions:
+
+- The local rational 48-product replay uses halves. This reduction does not apply to that scheme. No verification program from the lower-bound paper was rerun here.
+
+Consumer: [docs/implementation/contracts/compute-semantic.md#arithmetic-research-handoff](../implementation/contracts/compute-semantic.md#arithmetic-research-handoff). Owner: Q30g finite arithmetic comparison.
+
+Local evidence: [docs/background/open-math-conjectures.md#finite-matrix-multiplication-with-48-products](open-math-conjectures.md#finite-matrix-multiplication-with-48-products); [docs/background/rank48-replay.md](rank48-replay.md).
+
+Next action: Match field, shape and coefficient domain before comparing exact product counts. Evaluate numerical behavior and finite resource costs independently.
 
 ## Classical integer factorization and finite-field discrete logarithms <a id="cogentic-factoring-dlp"></a>
 
@@ -506,6 +528,28 @@ Local evidence: [docs/background/open-math-conjectures.md#quasi-polynomial-quant
 
 Next action: At release or parameter amendment, check revisions and related attack families against the selected FIPS distributions and games. Reassess the concrete margin when an applicable method supplies success probability, time, memory and quantum resources at degree 256.
 
+## Exact rational service windows in periodic schedules <a id="pinwheel-windows"></a>
+
+The local check accepts an 18-slot word for periods (6,6,6,9,9,9,65/2). It rejects a period-5/2 task with cyclic gaps 3,3,2,2 despite satisfying the mean and every one-visit constraint.
+
+Evidence stage: **independent replay**. Disposition: **evaluate now**. Inspected: 2026-12-12.
+
+Selected sources:
+
+- [arxiv](https://arxiv.org/abs/2611.10624v1); identity `2611.10624v1`.
+- [hexagon](https://hexagonmath.org/2612.00093v2); identity `2612.00093v2`.
+- [docs/background/pinwheel-evidence/check.py](pinwheel-evidence/check.py); identity `79010abcf9d60c76cb4c178167607b454a1fd3579c15a5fed221a5d86b271a3f`.
+
+Assumptions and exclusions:
+
+- The replay covers finite words under unit service. Direct cyclic counts agree on the small controls. The general 5/6 result, the 17/20 result with minimum period four and the 13/15 result with minimum five and at most four distinct periods remain external claims.
+
+Consumer: [docs/implementation/contracts/schedule-record.md#research-handoff-for-schedule-synthesis](../implementation/contracts/schedule-record.md#research-handoff-for-schedule-synthesis). Owner: Q23d ensemble schedule admission.
+
+Local evidence: [docs/background/open-math-conjectures.md#pinwheel-scheduling-the-56-theorem-and-relaxed-synthesis](open-math-conjectures.md#pinwheel-scheduling-the-56-theorem-and-relaxed-synthesis); [docs/background/pinwheel-evidence/README.md#rational-service-windows](pinwheel-evidence/README.md#rational-service-windows).
+
+Next action: Verify the expanded word against original periods before charging frame storage, service overhead, resource conflicts and joint traffic.
+
 ## Finite rank of three-by-three multiplication <a id="rank-three"></a>
 
 Tomar reports exact tensor rank 23 for 3-by-3 multiplication over F2. Reduction modulo two and Laderman's construction give the same optimum for integers and for rational coefficients with odd denominators. Ivanov reports a lower bound of 21 over every field, leaving rational rank between 21 and 23.
@@ -659,19 +703,20 @@ Local evidence: [docs/background/open-math-conjectures.md#signal-session-securit
 
 Next action: Trace both success and observable finite-fuel exhaustion to the same FreeHold executable and security game. Account for a sampler that would eventually succeed after the local budget runs out.
 
-## Streaming weighted matching for optional transfers <a id="streaming-matching"></a>
+## Optional transfers by matching and set packing <a id="streaming-matching"></a>
 
-Tencent's Hy4 HYM128 manuscript reports a deterministic (1−ε) approximation in O(ε^-3) insertion-only passes and O(n poly(1/ε) log n) bits including the output.
+Tencent's Hy4 HYM128 manuscript reports a deterministic (1−ε) approximation in O(ε^-3) insertion-only passes and O(n poly(1/ε) log n) bits including the output. Hajiaghayi and Mittal give a (1/4+o(1))k approximation factor for maximum-weight packing of disjoint sets of size at most k.
 
 Evidence stage: **source inspection**. Disposition: **await workload**. Inspected: 2026-12-12.
 
 Selected sources:
 
 - [git](https://github.com/Tencent-Hunyuan/Hyra-results/blob/c418ac717723e5d85bbfc80aa9e24d126dfe947a/AI4Science/Results%20of%20benchmark%20HYM140/52%20open%20mathematical%20problems%20solved%20by%20Hy4/HYM128/Solution.md); identity `c418ac717723e5d85bbfc80aa9e24d126dfe947a`.
+- [arxiv](https://arxiv.org/abs/2612.07662v2); identity `2612.07662v2`.
 
 Assumptions and exclusions:
 
-- Simple undirected graph, nonnegative O(log n)-bit weights and rational 0 < ε < 1/2. Even a maximum-weight solution can omit a mandatory transfer.
+- The matching stream is a simple undirected graph with nonnegative O(log n)-bit weights and rational 0 < ε < 1/2. Set packing requires conflicts to be exactly set intersections. Even an optimum can omit a mandatory transfer.
 
 Consumer: [docs/implementation/contracts/schedule-record.md#research-handoff-for-schedule-synthesis](../implementation/contracts/schedule-record.md#research-handoff-for-schedule-synthesis). Owner: Q23d ensemble schedule admission.
 
@@ -790,7 +835,7 @@ Sorted reference payload SHA-256: `23b690105f12b96f3ef7a997cf508a5b775e70bcaf077
 | [tools/uv.lock](../../tools/uv.lock) | `c27d5da3492b06d894227bf7fb6f812606dd1df4984e7b1ee1a30e01418e279f` |
 | [tools/vos/composer.py](../../tools/vos/composer.py) | `149a1e4ed115698ad731322b07023df9520f5c8fa0aad3d377e69a6316a89f17` |
 | [proofs/HandlerGraph.v](../../proofs/HandlerGraph.v) | `55c6d8415eebf9b84c36cc51e084d12d3daa016ed893ba3446f56c5c711274d3` |
-| [tools/vos/math_evidence.py](../../tools/vos/math_evidence.py) | `7568a217db53b39bef1ac699cb8dcf5d121db26cb70910f20afc59ae0e8f10e7` |
+| [tools/vos/math_evidence.py](../../tools/vos/math_evidence.py) | `9a07f8cd79562ea40783a975728e7cadfc2dd5aeb8ac846c512a06ac1476ac4c` |
 | [tools/vos/__init__.py](../../tools/vos/__init__.py) | `f4bf65b676335680ed2e74c496374a83a2d37380cb6bc32a0af94d192c788e36` |
 | [tools/vos/atomic.py](../../tools/vos/atomic.py) | `384e706e945f8cead1e1b3791f916f6e7f8783a7497c17dd3a551a765e670471` |
 | [tools/vos/copy_package_sources.py](../../tools/vos/copy_package_sources.py) | `56c485b22965d08be561ec09906059da62bfea2f242c7a50326ec5246b6aa092` |

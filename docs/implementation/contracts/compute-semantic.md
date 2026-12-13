@@ -298,6 +298,11 @@ and classical, Strassen and rank-49 baselines. The current FP32 pilot still
 requires its increasing-`k` FMA sequence and zero-ULP comparison; the algebraic
 identity cannot replace that numerical contract.
 
+The [binary lower bounds](../../background/open-math-conjectures.md#finite-matrix-multiplication-with-48-products)
+apply to exact bilinear schemes that reduce modulo two. Before comparing
+a proposed product count against them, check the coefficient domain.
+Requiring an inverse of two rules out that reduction.
+
 Candidate generation may remain untrusted. Selection needs a finite input and
 resource contract before a new implementation is priced; the existing pilot
 proofs proceed without solving any of these conjectures. Q30b/Q30c reuse their

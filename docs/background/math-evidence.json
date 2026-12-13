@@ -1141,19 +1141,24 @@
     },
     {
       "id": "streaming-matching",
-      "title": "Streaming weighted matching for optional transfers",
-      "claim": "Tencent's Hy4 HYM128 manuscript reports a deterministic (1−ε) approximation in O(ε^-3) insertion-only passes and O(n poly(1/ε) log n) bits including the output.",
+      "title": "Optional transfers by matching and set packing",
+      "claim": "Tencent's Hy4 HYM128 manuscript reports a deterministic (1−ε) approximation in O(ε^-3) insertion-only passes and O(n poly(1/ε) log n) bits including the output. Hajiaghayi and Mittal give a (1/4+o(1))k approximation factor for maximum-weight packing of disjoint sets of size at most k.",
       "sources": [
         {
           "url": "https://github.com/Tencent-Hunyuan/Hyra-results/blob/c418ac717723e5d85bbfc80aa9e24d126dfe947a/AI4Science/Results%20of%20benchmark%20HYM140/52%20open%20mathematical%20problems%20solved%20by%20Hy4/HYM128/Solution.md",
           "kind": "git",
           "identity": "c418ac717723e5d85bbfc80aa9e24d126dfe947a"
+        },
+        {
+          "url": "https://arxiv.org/abs/2612.07662v2",
+          "kind": "arxiv",
+          "identity": "2612.07662v2"
         }
       ],
       "inspected": "2026-12-12",
       "stage": "source inspection",
       "assumptions": [
-        "Simple undirected graph, nonnegative O(log n)-bit weights and rational 0 < ε < 1/2. Even a maximum-weight solution can omit a mandatory transfer."
+        "The matching stream is a simple undirected graph with nonnegative O(log n)-bit weights and rational 0 < ε < 1/2. Set packing requires conflicts to be exactly set intersections. Even an optimum can omit a mandatory transfer."
       ],
       "consumer": {
         "artifact": "docs/implementation/contracts/schedule-record.md#research-handoff-for-schedule-synthesis",
@@ -1163,6 +1168,70 @@
       "next_action": "Charge storage and input replay for the actual graph. Check all mandatory transfers and resource conflicts separately from the matching weight.",
       "evidence": [
         "docs/background/open-math-conjectures.md#streaming-weighted-matching"
+      ]
+    },
+    {
+      "id": "pinwheel-windows",
+      "title": "Exact rational service windows in periodic schedules",
+      "claim": "The local check accepts an 18-slot word for periods (6,6,6,9,9,9,65/2). It rejects a period-5/2 task with cyclic gaps 3,3,2,2 despite satisfying the mean and every one-visit constraint.",
+      "sources": [
+        {
+          "url": "https://arxiv.org/abs/2611.10624v1",
+          "kind": "arxiv",
+          "identity": "2611.10624v1"
+        },
+        {
+          "url": "https://hexagonmath.org/2612.00093v2",
+          "kind": "hexagon",
+          "identity": "2612.00093v2"
+        },
+        {
+          "url": "docs/background/pinwheel-evidence/check.py",
+          "kind": "local-sha256",
+          "identity": "79010abcf9d60c76cb4c178167607b454a1fd3579c15a5fed221a5d86b271a3f"
+        }
+      ],
+      "inspected": "2026-12-12",
+      "stage": "independent replay",
+      "assumptions": [
+        "The replay covers finite words under unit service. Direct cyclic counts agree on the small controls. The general 5/6 result, the 17/20 result with minimum period four and the 13/15 result with minimum five and at most four distinct periods remain external claims."
+      ],
+      "consumer": {
+        "artifact": "docs/implementation/contracts/schedule-record.md#research-handoff-for-schedule-synthesis",
+        "owner": "Q23d ensemble schedule admission"
+      },
+      "disposition": "evaluate now",
+      "next_action": "Verify the expanded word against original periods before charging frame storage, service overhead, resource conflicts and joint traffic.",
+      "evidence": [
+        "docs/background/open-math-conjectures.md#pinwheel-scheduling-the-56-theorem-and-relaxed-synthesis",
+        "docs/background/pinwheel-evidence/README.md#rational-service-windows"
+      ]
+    },
+    {
+      "id": "binary-rank",
+      "title": "Binary lower bounds for small matrix products",
+      "claim": "Wu and Peng report exact bilinear rank at least 32 for the 3-by-4-by-4 tensor and 39 for the 4-by-4-by-4 tensor over F2. Reduction modulo two extends the bounds to integer coefficients and rational coefficients with odd denominators.",
+      "sources": [
+        {
+          "url": "https://hexagonmath.org/2612.00461v1",
+          "kind": "hexagon",
+          "identity": "2612.00461v1"
+        }
+      ],
+      "inspected": "2026-12-12",
+      "stage": "source inspection",
+      "assumptions": [
+        "The local rational 48-product replay uses halves. This reduction does not apply to that scheme. No verification program from the lower-bound paper was rerun here."
+      ],
+      "consumer": {
+        "artifact": "docs/implementation/contracts/compute-semantic.md#arithmetic-research-handoff",
+        "owner": "Q30g finite arithmetic comparison"
+      },
+      "disposition": "await workload",
+      "next_action": "Match field, shape and coefficient domain before comparing exact product counts. Evaluate numerical behavior and finite resource costs independently.",
+      "evidence": [
+        "docs/background/open-math-conjectures.md#finite-matrix-multiplication-with-48-products",
+        "docs/background/rank48-replay.md"
       ]
     }
   ]
