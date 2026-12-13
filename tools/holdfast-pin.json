@@ -251,18 +251,18 @@
   "revision": "6bd31752d5834781dab8b3a5d3996bac2c4bf29b",
   "route_replays": {
     "native_execution": {
-      "path": "holdfast-native-execution-ad7cbdb-20261212/manifest.json",
-      "sha256": "3e0af8ccc1f3b31b2fedf8827e329cc8236ac8cb22b0f0fbe503d6a5f573ebd7"
+      "path": "holdfast-native-execution-6bd3175-20261213/manifest.json",
+      "sha256": "935b581e873815bdf6fab08248e4fe64678f4821910c2d7196a31be340a8cfae"
     },
     "native_ir": {
-      "path": "holdfast-native-ir-ad7cbdb-20261212/manifest.json",
-      "sha256": "4926124d292e096e237929dc6da9ece7f65c2aad4f1856aa16b0911ae2c01733"
+      "path": "holdfast-native-ir-6bd3175-20261213/manifest.json",
+      "sha256": "32550c01388420b32cae91b4d64e5a4475928ef69c81c044278f5077010f7c05"
     },
     "packet_package": {
-      "path": "holdfast-packet-package-ad7cbdb-20261212/manifest.json",
-      "sha256": "a6be2c37c2ff2ffc40a98bd3fcc829db78c56c63d5b55a3cf7886792f3a2cb81"
+      "path": "holdfast-packet-package-6bd3175-20261213/manifest.json",
+      "sha256": "e5d7378f33991853c922632a79f0466d4c901bfeaf570b57447c0aad456b9b6e"
     },
-    "revision": "ad7cbdb5df73aacf5fc3f361488e3fb152d23c7f"
+    "revision": "6bd31752d5834781dab8b3a5d3996bac2c4bf29b"
   },
   "schema": "verifiedos-holdfast-pin/1"
 }
