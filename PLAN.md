@@ -2337,47 +2337,14 @@ and release acceptance checks.
 
 ## Tool-library simplifications
 
-### Python validation consistency
-
-Start with the existing checker rules and [tool conventions](tools/README.md#the-conventions).
-Keep the changes in Python readers, their callers and focused controls.
-
-- **Document readers.** Share parsed bookmarks and entry locations across
-  co-read and the woven view. Check fenced examples, real headings, adjacent
-  entries and damaged ledgers. Preserve valid pair digests and require an
-  explicit reading for every change.
-- **Source and licence references.** Check local links and Python declaration
-  scopes under K-12 and every licence pointer under K-80. Exercise mixed cells,
-  missing owners, malformed tables and external links with focused fixtures.
-- **Synthesis provenance.** Check the complete binding cell against the
-  [binding grammar](rtl/synthesis-provenance.md#1-how-to-read-this) under K-76.
-  Exercise missing rationale, invalid settings and real configuration literals.
-- **Comparison and schema readers.** Use one [CI selection](tools/ci/README.md#change-selection)
-  decision per event. Test invalid comparisons and frozen selections. Combine
-  declarations across schema conjunctions and check both undeclared keys and
-  ordinary schema refusals.
-- **Evidence helpers.** Hash streams through EOF across short reads. Check
-  late failures and invalid chunk sizes. Reuse whole-file hashing for equivalent
-  source manifests and check embedded replay guards under Python optimization.
-  Preserve source names, order, digests and missing-file refusals.
-- **Retained native IR.** In the [offline reader](tools/vos/holdfast_native_ir.py#verify_active)
-  bind the retained producer revisions to their exact ISA profile editions
-  across the FreeHold rename and RVY comparison edit. Keep new inputs bound
-  to current bytes. Exercise retained execution, joined readiness and refusal
-  of changed live bytes, substituted editions and unrelated producers.
-- **Proof citation inputs.** Separate the requirement token grammar from the
-  register parser. Share the Q35 reader comparison between replay and offline
-  validation. Accept the reviewed source transition only with exact file
-  identities. Exercise the retained reports, changed and missing dependencies,
-  the CLI fixtures and requirement suffixes.
-
-Join through focused behavioral controls, affected checker mutants and the
-[local handoff](AGENTS.md#tool-execution-and-validation). Keep hosted verdicts
-and native campaigns separate.
-
 The [completion log](docs/implementation/completion-log.md#markdown-validator-installation)
 records the accepted library changes. Host CI retains Linux validator installation
 permission and native lock controls.
+
+### Python validation consistency
+
+The document readers share parsed locations, and proof citations use a separate
+identifier grammar. [Validation evidence](docs/implementation/completion-log.md#python-validation-consistency)
 
 ### Boot observation and commit trace identity
 
