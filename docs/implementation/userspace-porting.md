@@ -259,6 +259,8 @@ compartments.
 
 ### Zed: the reference editor
 
+(NOTE: Unless rscode gets fully vetted and seems superior. The VS Code style of interface and extension compatibility is preferred. Vet it out before proceeding with any Zed integration.)
+
 Port the Tier-2 editor core (rope, multi-buffer, diagnostics and Git
 integration). GPUI renders a fixed 2D primitive set with roughly a dozen
 shaders. Rectangles, glyphs and sprites suit vectorized signed-distance
