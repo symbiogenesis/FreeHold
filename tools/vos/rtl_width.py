@@ -73,7 +73,7 @@ def load(root: Path) -> tuple[str, str, tuple[Source, ...]]:
     if not isinstance(data, dict) or data.get("schema") != "vos.rtl-width-transforms/1":
         raise ValueError(f"{REGISTRY}: unsupported registry")
     pin, notice, rows = _pin(data), data.get("notice"), data.get("sources")
-    if not isinstance(notice, str) or not notice.startswith("// Modified by VerifiedOS"):
+    if not isinstance(notice, str) or not notice.startswith("// Modified by FreeHold"):
         raise ValueError(f"{REGISTRY}: missing modification notice")
     if not isinstance(rows, list) or not rows:
         raise ValueError(f"{REGISTRY}: empty transform population")

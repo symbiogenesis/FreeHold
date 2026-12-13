@@ -12,6 +12,7 @@ from tests.harness import Case, ensure
 from vos import holdfast_copy, holdfast_pin
 from vos.corpus import find_root
 from vos.jsonutil import unique_object
+from vos.retained_evidence import read_record
 
 INDEPENDENT_CASES = True
 type Documents = dict[str, dict[str, Any]]
@@ -24,10 +25,9 @@ def _fixture() -> Fixture:
     directory = evidence / "holdfast-q25bb-pin-d52b107-20261206"
     members = ("holdfast-qualification.json", "retained-native-caller.json", "comparison.json",
                "package-cases.json", "original.lock", "reordered.lock")
-    documents = {name: json.loads((directory / name).read_bytes(), object_pairs_hook=unique_object)
-                 for name in members}
-    digests = {name: hashlib.sha256((directory / name).read_bytes()).hexdigest()
-               for name in (*members, "stale-provider-lock.log")}
+    records = {name: read_record(directory / name) for name in (*members, "stale-provider-lock.log")}
+    documents = {name: json.loads(records[name], object_pairs_hook=unique_object) for name in members}
+    digests = {name: hashlib.sha256(data).hexdigest() for name, data in records.items()}
 
     def read(name: str) -> dict[str, Any]:
         return json.loads(gzip.decompress((packet / name).read_bytes()), object_pairs_hook=unique_object)

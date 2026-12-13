@@ -14,6 +14,7 @@ from typing import Any
 from unittest.mock import patch
 
 from tests.harness import Case, ensure
+from tests.retained import copy_records
 from vos import (
     compiler_provenance,
     copy_envelope,
@@ -24,6 +25,7 @@ from vos import (
     holdfast_readiness,
 )
 from vos.corpus import find_root
+from vos.retained_evidence import read_record
 
 INDEPENDENT_CASES = True
 ROOT = find_root()
@@ -64,13 +66,13 @@ def _copy_pin_checkout(dest_root: Path, *, historical: bool = False) -> None:
         manifest_rel = Path(entry["path"])
         src_dir = ROOT / holdfast_pin.EVIDENCE_REL / manifest_rel.parent
         dst_dir = dest_root / holdfast_pin.EVIDENCE_REL / manifest_rel.parent
-        shutil.copytree(src_dir, dst_dir, dirs_exist_ok=True)
+        copy_records(src_dir, dst_dir)
     # The independently fixed placement anchor is needed even when unrelated
     # historical replay bundles are elided by this fixture.
     placement = Path(holdfast_pin.EVIDENCE_REL) / holdfast_readiness._COPY_PLACEMENT_BUNDLE
     (dest_root / placement).mkdir(parents=True, exist_ok=True)
     for name in ("manifest.json", "fixed-development-join.json"):
-        shutil.copy2(ROOT / placement / name, dest_root / placement / name)
+        (dest_root / placement / name).write_bytes(read_record(ROOT / placement / name))
 
 
 def _protected_report_field_types() -> None:
@@ -189,7 +191,7 @@ def _live_pin_readiness_passes() -> None:
     ensure(scorecard["primetime_ready"] is False, "primetime_ready must remain False")
     copy_replay = scorecard["copy_service_target_replay"]
     comparison_path = ROOT / holdfast_pin.EVIDENCE_REL / Path(pin["replays"]["q25bb"]["path"]).parent / "comparison.json"
-    comparison = json.loads(comparison_path.read_bytes())
+    comparison = json.loads(read_record(comparison_path))
     expected_artifact = (comparison["reused_from"]["revision"] if comparison.get("replay_mode") == "reused"
                          else pin["revision"])
     ensure(copy_replay["artifact_revision"] == expected_artifact, "copy replay revision differs")
@@ -399,12 +401,12 @@ def _copy_fixed_development_join_refusals() -> None:
     pin = holdfast_pin.load_pin(ROOT)
     evidence = ROOT / holdfast_pin.EVIDENCE_REL
     bundle = evidence / Path(pin["replays"]["q25bb"]["path"]).parent
-    comparison = json.loads((bundle / "comparison.json").read_bytes())
+    comparison = json.loads(read_record(bundle / "comparison.json"))
     if comparison.get("replay_mode") == "reused":
         bundle = evidence / Path(comparison["reused_from"]["path"]).parent
-        comparison = json.loads((bundle / "comparison.json").read_bytes())
-    report = json.loads((bundle / "report.json").read_bytes())
-    envelope = json.loads((bundle / "envelope.json").read_bytes())
+        comparison = json.loads(read_record(bundle / "comparison.json"))
+    report = json.loads(read_record(bundle / "report.json"))
+    envelope = json.loads(read_record(bundle / "envelope.json"))
     verify = holdfast_readiness._verify_copy_fixed_development_join
     ensure(verify(ROOT, report, envelope, comparison)["elf_replayed"] is False,
            "placement reading is not ELF execution")
@@ -426,7 +428,7 @@ def _copy_fixed_development_join_refusals() -> None:
         directory.mkdir(parents=True)
         member_name = "fixed-development-join.json"
         for name in ("manifest.json", member_name):
-            shutil.copy2(ROOT / rel / name, directory / name)
+            (directory / name).write_bytes(read_record(ROOT / rel / name))
         verify(root, report, envelope, comparison)
         member = directory / member_name
         prior = json.loads(member.read_bytes())
@@ -2002,11 +2004,11 @@ def _packet_file_refusals() -> None:
 def _frontend_lowering_refusals() -> None:
     evidence = ROOT / holdfast_pin.EVIDENCE_REL
     directory = evidence / "holdfast-q25ba-ad7cbdb-20261212"
-    frontend = json.loads((directory / "frontend.json").read_bytes())
-    producer = json.loads((directory / "comparison.json").read_bytes())["live_producers"]["Q25at"]
+    frontend = json.loads(read_record(directory / "frontend.json"))
+    producer = json.loads(read_record(directory / "comparison.json"))["live_producers"]["Q25at"]
     handoff = json.loads(gzip.decompress((directory / "verifiedos-handoff.json.gz").read_bytes()))
     packet = json.loads(gzip.decompress((directory / "qualification.json.gz").read_bytes()))
-    copy = json.loads((evidence / "holdfast-q25bb-pin-ad7cbdb-20261212/holdfast-qualification.json").read_bytes())
+    copy = json.loads(read_record(evidence / "holdfast-q25bb-pin-ad7cbdb-20261212/holdfast-qualification.json"))
     result = holdfast_frontend.verify(frontend, producer, handoff, packet, copy)
     ensure(result["packet"] == {"guarded_additions": 3, "guard_theorems": 6, "loan_exits": 5, "erased_declarations": 25},
            "incomplete source and return coverage")
@@ -2063,8 +2065,8 @@ def _deployment_dependency_refusals() -> None:
     directory = evidence / "holdfast-q25ba-3726f1b-20261212"
     packet = json.loads(gzip.decompress((directory / "qualification.json.gz").read_bytes()))
     handoff = json.loads(gzip.decompress((directory / "verifiedos-handoff.json.gz").read_bytes()))
-    verification = json.loads((directory / "handoff-verify.json").read_bytes())
-    copy = json.loads((evidence / "holdfast-q25bb-pin-3726f1b-20261212/holdfast-qualification.json").read_bytes())
+    verification = json.loads(read_record(directory / "handoff-verify.json"))
+    copy = json.loads(read_record(evidence / "holdfast-q25bb-pin-3726f1b-20261212/holdfast-qualification.json"))
     verify = holdfast_readiness._deployment_dependencies
     ensure(verify(handoff, verification, packet, copy) == handoff["blocking_dependencies"], "deployment producer join")
     for label, pattern, mutate in (
@@ -2086,8 +2088,8 @@ def _copy_live_id_refusals() -> None:
     q25ba = evidence / "holdfast-q25ba-7281618-20261205"
     q25bb = evidence / "holdfast-q25bb-pin-7281618-20261205"
     handoff = json.loads(gzip.decompress((q25ba / "verifiedos-handoff.json.gz").read_bytes()))
-    qual = json.loads((q25bb / "holdfast-qualification.json").read_bytes())
-    comparison = json.loads((q25bb / "comparison.json").read_bytes())
+    qual = json.loads(read_record(q25bb / "holdfast-qualification.json"))
+    comparison = json.loads(read_record(q25bb / "comparison.json"))
 
     def verify(
         source_handoff: dict[str, Any], qualification: dict[str, Any], comp: dict[str, Any],

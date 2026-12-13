@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any, Final, cast
 
 from vos import copy_q25bb_client
+from vos.retained_evidence import read_record, record_exists
 
 PIN_FILE: Final = "tools/holdfast-pin.json"
 SCHEMA: Final = "verifiedos-holdfast-pin/1"
@@ -698,9 +699,9 @@ def _load_bundle_member_json(
         raise ValueError(f"{bundle_dir.name}: missing manifest entry {member_name}")
     entry = cast(Mapping[str, Any], files[member_name])
     member_path = bundle_dir / str(entry.get("path", member_name))
-    if not member_path.is_file():
+    if not record_exists(member_path):
         raise FileNotFoundError(f"{bundle_dir.name}: missing member file {member_name}")
-    raw = member_path.read_bytes()
+    raw = read_record(member_path)
     expected_sha = entry.get("sha256")
     expected_bytes = entry.get("bytes")
     if _sha256_bytes(raw) != expected_sha or len(raw) != expected_bytes:

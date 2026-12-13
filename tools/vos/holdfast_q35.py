@@ -12,6 +12,7 @@ from typing import Any, Final, cast
 from ci import sail_emitter_qualification as emitter
 from vos import holdfast_pin, proofaudit, python_dependencies, receipts, register
 from vos.jsonutil import unique_object
+from vos.retained_evidence import read_record, record_exists
 
 # The immutable native anchors are also named by the Q35 replay producer.
 _CALLER: Final = "holdfast-q35-db9179c-20261202"
@@ -50,13 +51,13 @@ def _hex(value: object, width: int) -> bool:
     return isinstance(value, str) and _HEX[width].fullmatch(value) is not None
 
 
-def _path(root: Path, name: str) -> Path:
+def _path(root: Path, name: str, *, member: bool = False) -> Path:
     portable = PurePosixPath(name)
     _require(bool(name) and ":" not in name and "\\" not in name
              and not portable.is_absolute() and ".." not in portable.parts,
              f"unsafe Q35 evidence path {name!r}")
-    path = (root / name).resolve()
-    _require(path.is_relative_to(root.resolve()) and path.is_file(),
+    path = root / name
+    _require(path.resolve().is_relative_to(root.resolve()) and (record_exists(path) if member else path.is_file()),
              f"missing or escaping Q35 evidence path {name!r}")
     return path
 
@@ -82,7 +83,7 @@ class _Bundle:
     def member(self, name: str) -> bytes:
         info = self.files[name]
         _require(info["path"] == name, f"Q35 member path differs: {name}")
-        raw = _path(self.path.parent, name).read_bytes()
+        raw = read_record(_path(self.path.parent, name, member=True))
         if info["encoding"] == "gzip":
             _require(len(raw) == info["stored_bytes"]
                      and receipts.digest_bytes(raw) == info["stored_sha256"],

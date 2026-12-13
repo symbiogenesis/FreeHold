@@ -59,7 +59,7 @@
     }
   ],
   "owners": {
-    "tools/fiat_crypto_emit.py": "8012315740e4b6cd5e137b9adecc36973f7396b68196441e861bc0541b89115e"
+    "tools/fiat_crypto_emit.py": "11bb60ee8f2b4ecb03a0c29e2268c0581d2ce926183c9d8ea42ad2c4bc7044bb"
   },
   "recipes": {
     "25519_32.h": [
@@ -113,11 +113,11 @@
   "outputs": {
     "25519_32.h": {
       "raw_sha256": "0600b8d461d3bf94199efced49097c7682623ed27a4c146d7dde103859338ef0",
-      "header_sha256": "73cad2027e43d7e5b7989aa6af789506795fb31827613416724747794f089a41"
+      "header_sha256": "0b51084681bee768dc4b6ff1832d2c7ac70efb7435fb67707b4af1bd8e46d2d7"
     },
     "p256_32.h": {
       "raw_sha256": "1cce0302f067c020553c06eae6547430bd6f1ff8d9198cd1258de2c8888ea0ca",
-      "header_sha256": "17de0b48a08adb55607294254659e0218c417447e2d7f23adce69e09468b1d85"
+      "header_sha256": "216d91df3b85e12bca12a21ba3dea385a9cd5aedd5ac126e075cb52ab6c672c4"
     }
   }
 }

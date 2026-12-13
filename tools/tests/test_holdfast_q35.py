@@ -12,6 +12,7 @@ from unittest.mock import patch
 
 from ci import sail_emitter_qualification as emitter
 from tests.harness import Case, ensure
+from tests.retained import copy_records
 from vos import holdfast_pin, holdfast_q35, q35d, receipts
 from vos.corpus import find_root
 
@@ -51,7 +52,9 @@ def retained_q35() -> None:
 def _copy(root: Path, relative: Path | str) -> None:
     src, dst = ROOT / relative, root / relative
     dst.parent.mkdir(parents=True, exist_ok=True)
-    if src.is_dir():
+    if src.is_dir() and Path(relative).is_relative_to(holdfast_pin.EVIDENCE_REL):
+        copy_records(src, dst)
+    elif src.is_dir():
         shutil.copytree(src, dst, ignore=shutil.ignore_patterns("__pycache__"))
     else:
         shutil.copy2(src, dst)

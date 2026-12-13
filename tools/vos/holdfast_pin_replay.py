@@ -593,7 +593,7 @@ def _bundle_member_bytes(bundle_dir: Path, manifest: Mapping[str, Any], name: st
     files = cast(Mapping[str, Any], manifest["files"])
     _require(name in files, f"missing bundle member {name} in {bundle_dir}")
     entry = cast(Mapping[str, Any], files[name])
-    stored = (bundle_dir / str(entry.get("path", name))).read_bytes()
+    stored = retained_evidence.read_record(bundle_dir / str(entry.get("path", name)))
     encoding = entry.get("encoding", "identity")
     if encoding == "gzip":
         _require(

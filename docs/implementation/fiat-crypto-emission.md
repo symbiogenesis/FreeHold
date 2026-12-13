@@ -75,7 +75,13 @@ build log, executable and unchanged proof-switch exports. Its
 [isolated emission replay](retained-evidence/dependencies-20261019/fiat/independent-emission.json),
 SHA-256 `f20b97d0c8a9ed30f459051fb363107fe4e3a8be3d0adfe5a6822ab8035cf0a8`,
 executes each recipe twice using the reviewed generator and reproduces both
-wrapped headers.
+headers with their original wrappers.
+
+The current [FreeHold wrapper](../../tools/fiat_crypto_emit.py#wrap) updates
+the attribution and inclusion guards. Both field bodies match the raw stdout
+hashes from each independent replay. The [native vector check](../../tools/fiat_crypto_vectors.py)
+passed with the current headers under C17. Replaying the generator against the
+current wrappers remains pending because the recorded executable was unavailable.
 
 The [license receipt](retained-evidence/dependencies-20261019/fiat/licenses.json)
 binds the parent and nested inputs to their own license instruments and verifies

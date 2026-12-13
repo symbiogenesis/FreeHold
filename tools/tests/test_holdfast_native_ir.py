@@ -14,9 +14,11 @@ from typing import Any
 from unittest.mock import patch
 
 from tests.harness import Case, ensure
+from tests.retained import copy_records
 from vos import holdfast_native_execution as execution
 from vos import holdfast_native_ir, holdfast_native_replay, holdfast_pin
 from vos.corpus import find_root
+from vos.retained_evidence import read_record
 
 INDEPENDENT_CASES = True
 ROOT = find_root()
@@ -45,11 +47,11 @@ def _fixture(root: Path) -> Path:
     evidence = root / holdfast_pin.EVIDENCE_REL
     source = ROOT / holdfast_pin.EVIDENCE_REL
     native = evidence / _NATIVE
-    shutil.copytree(source / _NATIVE, native)
+    copy_records(source / _NATIVE, native)
     handoff_dir = evidence / _Q25BA
     handoff_dir.mkdir(parents=True)
     for name in ("manifest.json", "verifiedos-handoff.json.gz", "handoff-verify.json"):
-        shutil.copy2(source / _Q25BA / name, handoff_dir / name)
+        (handoff_dir / name).write_bytes(read_record(source / _Q25BA / name))
     for rel in _read(native / "input-bindings.json")["reviewed_verifiedos_inputs_sha256"]:
         dest = root / rel
         dest.parent.mkdir(parents=True, exist_ok=True)
@@ -147,8 +149,18 @@ def _identity_refusals() -> None:
         root = Path(tmp)
         manifest = _fixture(root)
         path = root / "docs/hardware/isa-profile.md"
+        live = holdfast_native_ir.active_inputs(root)["reviewed_verifiedos_inputs_sha256"]
+        ensure(live["docs/hardware/isa-profile.md"] == _sha(path.read_bytes()),
+               "new receipts must bind the current profile bytes")
         path.write_bytes(path.read_bytes() + b"\n")
         _refuse(root, manifest, _NATIVE_SHA, "source/target/receipt binding")
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        manifest = _fixture(root)
+        binding = _read(manifest.parent / "input-bindings.json")
+        binding["reviewed_verifiedos_inputs_sha256"]["docs/hardware/isa-profile.md"] = "0" * 64
+        forged = _retarget_member(manifest, "input-bindings.json", json.dumps(binding).encode())
+        _refuse(root, manifest, forged, "source/target/receipt binding")
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         manifest = _fixture(root)
@@ -455,10 +467,10 @@ def _retained_execution() -> None:
         evidence = root / holdfast_pin.EVIDENCE_REL
         source = ROOT / holdfast_pin.EVIDENCE_REL
         for directory in (native, run):
-            shutil.copytree(source / directory, evidence / directory)
+            copy_records(source / directory, evidence / directory)
         (evidence / packet).mkdir()
         for name in ("manifest.json", "verifiedos-handoff.json.gz", "handoff-verify.json", "qualification.json.gz"):
-            shutil.copy2(source / packet / name, evidence / packet / name)
+            (evidence / packet / name).write_bytes(read_record(source / packet / name))
         bindings = _read(evidence / native / "input-bindings.json")
         for rel in bindings["reviewed_verifiedos_inputs_sha256"]:
             (root / rel).parent.mkdir(parents=True, exist_ok=True)

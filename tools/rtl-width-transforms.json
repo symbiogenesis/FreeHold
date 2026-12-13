@@ -1,12 +1,12 @@
 {
   "schema": "vos.rtl-width-transforms/1",
   "pin": "0c7b3adf3458012210a0612efba72058c1dbd84b",
-  "notice": "// Modified by VerifiedOS scalar-width staging; see docs/hardware/scalar-width-transform-contract.md.\n",
+  "notice": "// Modified by FreeHold scalar-width staging; see docs/hardware/scalar-width-transform-contract.md.\n",
   "sources": [
     {
       "path": "core/include/ariane_pkg.sv",
       "source_sha256": "f29a6b4d91f59a228b691c7509e937445d37f3829516fcb7586049e430e42a8c",
-      "output_sha256": "d132de6c6f05c88235229b5aaeafb681a9b67616e33e687d8bd97fd71b5c61dd",
+      "output_sha256": "9300bc5aeba6f83d7c6ac78b451eea7b996f1101dd3b0abdb18768f1d1795259",
       "edits": [
         {
           "old": "localparam CLEN = CheriPresent ? 2 * XLEN : XLEN;",
@@ -33,7 +33,7 @@
     {
       "path": "core/include/build_config_pkg.sv",
       "source_sha256": "a584baf2ee31c2c506359e82ab5fb3fcce6cf724cc783d251ef67832ba66c6fc",
-      "output_sha256": "f4cd64b9d01aa9d65119b0f05cfa5e2beed3ad44aef3df5ded2d2b580fcdcf72",
+      "output_sha256": "fe6f6a08ffd9083bb55dae178d37fa95458e997cab498faf7f43872c4f75400a",
       "edits": [
         {
           "old": "cfg.CLEN = CheriPresent ? (CVA6Cfg.XLEN * 2) : CVA6Cfg.XLEN;",
@@ -45,7 +45,7 @@
     {
       "path": "core/branch_unit.sv",
       "source_sha256": "4be691d6ab951f5976b021e866356a1bddb27cec377757fb0f6ca4e3dae46e01",
-      "output_sha256": "8181220f6ded36cb01bdf1cfb29aa1402781211ecf8cdf0344e1a9267553d628",
+      "output_sha256": "e7d9eeebfa3692cbecdd08c6af8323ce6c515f06c8a3b9925451d36f3a7d2801",
       "edits": [
         {
           "old": "  cva6_cheri_pkg::cap_meta_data_t target_pcc_meta;",
@@ -137,7 +137,7 @@
     {
       "path": "core/issue_read_operands.sv",
       "source_sha256": "92971a15045fd619b27710a31a13bdd1e0838e43f3f5012469990326183c6861",
-      "output_sha256": "0b370b00fd94706327b5a25c5e68f8fd916c794a59ca500078592fa26a35cfa3",
+      "output_sha256": "349998e5df13c608c7fac579017ff3ee4636cdedc5620cd057cbbfb0a370deef",
       "edits": [
         {
           "old": "  cva6_cheri_pkg::cap_meta_data_t pcc_meta;",
@@ -234,7 +234,7 @@
     {
       "path": "core/load_store_unit.sv",
       "source_sha256": "3f49206ef5e4ecd3534639ee7df8d3ca6f8c0c3e61905fbaa66d29bf304036f3",
-      "output_sha256": "0b8ecc4ebca229c5af462b74a66f94565c802542760ac5caa02f963f93713385",
+      "output_sha256": "098fa8b58e166ee9f7754e956f372f976f36f1c42518ca33324ff54e77ca4daf",
       "edits": [
         {
           "old": "  cva6_cheri_pkg::cap_meta_data_t check_cap_meta_data;",
@@ -336,7 +336,7 @@
     {
       "path": "core/csr_regfile.sv",
       "source_sha256": "5f0a8cfca5f393bfb58e824d740221911d9eaa8b4d8c743d4115bbefb7e1bd2f",
-      "output_sha256": "bdbcf5d86a437303b8a1b5b19e83961861eafbedda0822cf60760243f8932532",
+      "output_sha256": "5ad6f6ef71c7604a6fe7e21769f124d3ef378bcc45d673e445cfadda4535d576",
       "edits": [
         {
           "old": "      automatic\n      cap_meta_data_t\n      csr_update_cap_meta = get_cap_reg_meta_data(\n          csr_update_cap_prelegal\n      );",
@@ -398,7 +398,7 @@
     {
       "path": "core/cheri_unit.sv",
       "source_sha256": "189a7dc04eb17680a440b405cc10aa00ee9186278fc1bfb4d9feb77787825897",
-      "output_sha256": "5ac98abd7b6384b5b9bec0959a32b806a91fbb84442d99377756b511da2261ad",
+      "output_sha256": "fdbc3d92b965067ee7bc1ad236dbb52ca1e1250eaf0ae3073c21b5dc7d76d7cd",
       "edits": [
         {
           "old": "  cap_meta_data_t op_a_meta_info;",
@@ -540,7 +540,7 @@
     {
       "path": "core/store_unit.sv",
       "source_sha256": "ae6205415e3f9de2192ff43f390afd5569f5c9748fc51b6e4a2eddf84d02382d",
-      "output_sha256": "dc2992f3f985575d4683e2c02b9b071516d3db321a617991b79fddd556d3b638",
+      "output_sha256": "f8f8979c4f77d066c6d3f8835e0f83b8c07ad017ff71ccdf063a36ab3bf302c6",
       "edits": [
         {
           "old": "  function automatic [CVA6Cfg.CLEN-1:0] data_align(logic [3:0] addr, logic [CVA6Cfg.CLEN-1:0] data);\n    // Set addr[2] to 1'b0 when 32bits\n    logic [3:0] addr_tmp = {\n      (addr[3] && CVA6Cfg.IS_XLEN64 && CVA6Cfg.CheriPresent),\n      (addr[2] && CVA6Cfg.IS_XLEN64),\n      addr[1:0]\n    };\n    logic [CVA6Cfg.CLEN-1:0] data_tmp = {CVA6Cfg.CLEN{1'b0}};\n    case (addr_tmp)\n      4'b0000: data_tmp[CVA6Cfg.XLEN-1:0] = {data[CVA6Cfg.XLEN-1:0]};\n      4'b0001:\n      data_tmp[CVA6Cfg.XLEN-1:0] = {data[CVA6Cfg.XLEN-9:0], data[CVA6Cfg.XLEN-1:CVA6Cfg.XLEN-8]};\n      4'b0010:\n      data_tmp[CVA6Cfg.XLEN-1:0] = {data[CVA6Cfg.XLEN-17:0], data[CVA6Cfg.XLEN-1:CVA6Cfg.XLEN-16]};\n      4'b0011:\n      data_tmp[CVA6Cfg.XLEN-1:0] = {data[CVA6Cfg.XLEN-25:0], data[CVA6Cfg.XLEN-1:CVA6Cfg.XLEN-24]};\n      default: begin\n        if (CVA6Cfg.CheriPresent) begin\n          case (addr_tmp)\n            4'b1000: data_tmp[CVA6Cfg.CLEN-1:CVA6Cfg.XLEN] = {data[CVA6Cfg.XLEN-1:0]};\n            4'b1001:\n            data_tmp[CVA6Cfg.CLEN-1:CVA6Cfg.XLEN] = {\n              data[CVA6Cfg.XLEN-9:0], data[CVA6Cfg.XLEN-1:CVA6Cfg.XLEN-8]\n            };\n            4'b1010:\n            data_tmp[CVA6Cfg.CLEN-1:CVA6Cfg.XLEN] = {\n              data[CVA6Cfg.XLEN-17:0], data[CVA6Cfg.XLEN-1:CVA6Cfg.XLEN-16]\n            };\n            4'b1011:\n            data_tmp[CVA6Cfg.CLEN-1:CVA6Cfg.XLEN] = {\n              data[CVA6Cfg.XLEN-25:0], data[CVA6Cfg.XLEN-1:CVA6Cfg.XLEN-24]\n            };\n            4'b1100: data_tmp[CVA6Cfg.CLEN-1:CVA6Cfg.XLEN] = {data[31:0], data[63:32]};\n            4'b1101: data_tmp[CVA6Cfg.CLEN-1:CVA6Cfg.XLEN] = {data[23:0], data[63:24]};\n            4'b1110: data_tmp[CVA6Cfg.CLEN-1:CVA6Cfg.XLEN] = {data[15:0], data[63:16]};\n            4'b1111: data_tmp[CVA6Cfg.CLEN-1:CVA6Cfg.XLEN] = {data[7:0], data[63:8]};\n            default: data_tmp[CVA6Cfg.CLEN-1:CVA6Cfg.XLEN] = '0;\n          endcase\n        end\n        if (CVA6Cfg.IS_XLEN64) begin\n          case (addr_tmp)\n            4'b0100: data_tmp[CVA6Cfg.XLEN-1:0] = {data[31:0], data[63:32]};\n            4'b0101: data_tmp[CVA6Cfg.XLEN-1:0] = {data[23:0], data[63:24]};\n            4'b0110: data_tmp[CVA6Cfg.XLEN-1:0] = {data[15:0], data[63:16]};\n            4'b0111: data_tmp[CVA6Cfg.XLEN-1:0] = {data[7:0], data[63:8]};\n            default: data_tmp[CVA6Cfg.XLEN-1:0] = {data[63:0]};\n          endcase\n        end\n      end\n    endcase\n    return data_tmp;\n  endfunction",
@@ -552,7 +552,7 @@
     {
       "path": "core/commit_stage.sv",
       "source_sha256": "27e4004bcd7cd29b94d1a863b77c44df1ff1e3563f17cf41f48c70aafd889639",
-      "output_sha256": "d3b33b410251c09ed5797a6d903ec304b0e085f9ecb513d5c20b50129b17415e",
+      "output_sha256": "b517993eff5d6f25abc1eff7c222855e97f0b81f192e7abb617acd003b70d3c9",
       "edits": [
         {
           "old": "    pcc_o = cva6_cheri_pkg::set_cap_reg_flags(pcc_o, commit_instr_i[0].int_mode);\n",
@@ -564,7 +564,7 @@
     {
       "path": "core/cva6.sv",
       "source_sha256": "ef0401dbbd06fc459445b6093dd8b900036bd79863d54c1175bed03dc3dfe14e",
-      "output_sha256": "d909fbca1c56eb2e78765a316c4e8d2f2c74e521dcff4a52e7679eea52d9e25f",
+      "output_sha256": "9165c7d7202eba0c9a327139434e664e4f2800ee62f85c9d55aefe40964ecc91",
       "edits": [
         {
           "old": "      .int_mode_resolved_branch_i(cva6_cheri_pkg::get_cap_reg_flags(\n          resolved_branch.target_address\n      )),\n",
@@ -581,7 +581,7 @@
     {
       "path": "core/ariane_regfile_ff.sv",
       "source_sha256": "33cae31cf370eaf0487eb4e6656bdd204ffa0b8e718eae7cf2225b72b65ade52",
-      "output_sha256": "c7fa0748ce67a06f746a6f52deb27f2fd3a0f3f03926c2316beaac1d6a96c787",
+      "output_sha256": "a08330e4ff40920747547639f12d6748f2da53824c46749e682b8837b9b2faef",
       "edits": [
         {
           "old": "    parameter logic                  [DATA_WIDTH-1:0] ZERO_VAL      = '0\n) (",
@@ -598,7 +598,7 @@
     {
       "path": "core/id_stage.sv",
       "source_sha256": "72ec810e32ca16c771f018a2a8d1101b5d55d54ae0e43b5d28a406bb042797cf",
-      "output_sha256": "d67358f6c9943176f205f9918db289e7b1471bf20468272587d642c3792d5a9f",
+      "output_sha256": "d570300f9dc290f4a01725e4a070ed200c3ac1de3043a46d2b4fb7294be7a54f",
       "edits": [
         {
           "old": "  assign int_mode_prev[0] = int_mode_q;\n",
@@ -615,7 +615,7 @@
     {
       "path": "core/decoder.sv",
       "source_sha256": "1e6065d48ba93e5a011a3442ab3c3bd821c14f5aa7e3e4a55273423502a698a3",
-      "output_sha256": "a1e4f5038bc0c0544bb5a97e144ca0f6f09e92aa942fa13669b3e3e89006997a",
+      "output_sha256": "b7362d2e449238e431417dee9bca9db9fe5ab8da53aa41b2acfb21cf9725a6e4",
       "edits": [
         {
           "old": "                {7'b000_0110, 3'b101} : instruction_o.op = ariane_pkg::CBLD;\n",
@@ -682,7 +682,7 @@
     {
       "path": "core/load_unit.sv",
       "source_sha256": "466dcf8f2cbb3eb5e86c0483fe40524f29415b3cfb86097549a59bf8839ecd4c",
-      "output_sha256": "321578fe5cf647a0fc91d86b6dab1c78b4a08e7d1a40567fd1378a0fcb383a94",
+      "output_sha256": "19474320d2d44ba278ce8f99f072284c4f8aa4105c63ada122b71c801d2320a0",
       "edits": [
         {
           "old": "    logic                                clr_elevate;\n    logic                                clr_cap_level;\n",
