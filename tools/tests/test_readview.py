@@ -168,11 +168,26 @@ def _source_destinations_are_refused() -> None:
         ensure(done.returncode == 1 and tracked.read_bytes() == b"retained source\n",
                "a tracked path must be refused even when its directory is ignored")
 
+        linked = root / "out/hard-link.md"
+        linked.hardlink_to(source)
+        done = _run(root, "--out", str(linked))
+        ensure(done.returncode == 0 and not linked.samefile(source) and source.read_bytes() == before,
+               "publication must replace the output without modifying a hard-linked source")
+
         alias = root / "out/source-alias.md"
-        alias.symlink_to(source)
+        try:
+            alias.symlink_to(source)
+        except OSError as exc:
+            if getattr(exc, "winerror", None) != 1314:
+                raise
+            # Without the Windows symlink privilege, point an ignored directory at the sources.
+            junction = root / "out/docs"
+            subprocess.run(["cmd", "/c", "mklink", "/J", str(junction), str(source.parent)],
+                           capture_output=True, check=True, timeout=30)
+            alias = junction / source.name
         done = _run(root, "--out", str(alias))
         ensure(done.returncode == 1 and source.read_bytes() == before,
-               "an ignored symlink must not authorize overwriting its source target")
+               "an ignored alias must not authorize overwriting its source target")
 
 
 def _explicit_outputs_remain_supported() -> None:

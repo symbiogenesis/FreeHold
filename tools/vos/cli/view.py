@@ -16,6 +16,7 @@ from pathlib import Path
 
 from vos import coread
 from vos import corpus as corpus_mod
+from vos.atomic import atomic_path
 from vos.corpus import PROSE, Corpus
 from vos.register import REGISTER, read_register
 
@@ -110,7 +111,8 @@ def main(argv: list[str] | None = None) -> int:
         corpus = corpus_mod.load(root)
         lines, placed, homeless = weave(corpus)
         out_path.parent.mkdir(parents=True, exist_ok=True)
-        out_path.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="")
+        with atomic_path(out_path) as pending:
+            pending.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="")
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         print(f"FAIL view: {error}")
         return 1
