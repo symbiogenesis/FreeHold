@@ -122,6 +122,27 @@ RECONSTRUCTION_SOURCES: Final = {
     "examples/copy_service.hf": "621bcbbc53e57ff7a6d0e5da31517a900fdea58709e1fbc9677f9c87b413a9ad",
 }
 
+RECONSTRUCTION_REVISION: Final = "6bd31752d5834781dab8b3a5d3996bac2c4bf29b"
+CLIGHT_SOURCES: Final = {
+    **RECONSTRUCTION_SOURCES,
+    "tools/toolchain/parser/parser.mly": "5c78b025f12473cad049c2ff889bac1651895cddc3a5f52bb2821bc826acc2bc",
+    "tools/toolchain/freehold_handoff.py": "7c4e9b55f9725de6dd865cdf24d1f5d50cf626f080e7d8d8db352ceb3e5a77be",
+    "tools/toolchain/elaborate.py": "2a40ee70a475738d186b04ec00d15c0cfef38b1c825b19613a64b39001f4d1f9",
+    "tools/toolchain/packet_source_core.py": "50168db9a33ab833d72fbbad2a12d8679c816644fcfc5d87302d0341117bb4ff",
+    "tools/toolchain/opaque_loan_trial.py": "88875d60b47183eab73f68c758990ac1fbb9aff160769a7ad5acee603b50c6fb",
+    "tools/toolchain/loan_pair_routes.py": "b52b142a86c48594a605bfa5afd90ff70c7e0c445237ede9d8d49406554ec0e7",
+    "tools/toolchain/packet_clight.py": "5d335eab8f93e457ddfe5079cbfcecb20e43e9061a98b1bde1980db54d466da1",
+    "tools/toolchain/packet_clight_dump.py": "d93cc510b147e7cda4a117221a46377c9223baec4ddd2ff6b9fd07a707e05bcb",
+    "tools/toolchain/packet_clight_sites.py": "2386156afe54faddc7726a3cacbe3eb8f056f3bf794d9b0b658e35803561c21a",
+    "tools/rocq/packet_resources.v": "68df9b573558464fc485ceb531f41d123c39e8bb8a8ac03ed6ca421765bbe440",
+}
+
+
+def requires_clight(revision: str) -> bool:
+    """New packet handoffs bind erased span resources and the Q39 replay together."""
+    return requires_packet_reconstruction(revision) and revision != RECONSTRUCTION_REVISION
+
+
 _QUALIFIED: Final = "local-qualified-pending-external"
 _PARTIAL: Final = "local-partial-pending-external"
 _CLOSED: Final = "closed"
@@ -365,7 +386,8 @@ def validate_handoff_census(
         BODY_REVISION: _BODY_SOURCES,
         CONTRACT_REVISION: _CONTRACT_SOURCES,
         REVIEWED_REVISION: _REVIEWED_SOURCES,
-    }.get(revision, RECONSTRUCTION_SOURCES)
+        RECONSTRUCTION_REVISION: RECONSTRUCTION_SOURCES,
+    }.get(revision, CLIGHT_SOURCES)
     for path, digest in reviewed_sources.items():
         _require(_closure_digest(closure, path) == digest, f"unreviewed source_closure input {path}")
     _require(_module_path("loop_borrowing") not in closure, "unreviewed Q25cf optional sibling")
@@ -373,7 +395,10 @@ def validate_handoff_census(
     producers = _mapping(handoff.get("local_producers"), "local_producers")
     _require(producers.keys() == _SPECS.keys(), "local_producers item inventory differs from reviewed census")
     core_live: Mapping[str, object] | None = None
-    for item, (stem, command, status, siblings) in _SPECS.items():
+    for item, spec in _SPECS.items():
+        stem, command, status, siblings = spec
+        if item == "Q25fg" and requires_clight(revision):
+            status, siblings = _CLOSED, ("loan_pair_routes",)
         entry = _mapping(producers[item], item)
         path = _module_path(stem)
         expected: dict[str, object] = {
@@ -414,6 +439,13 @@ def validate_handoff_census(
         if item == "Q25fg" and revision not in {PRIOR_REVIEWED_REVISION, BODY_REVISION}:
             _require(live.get("accepted") is True and live.get("rocq_replayed") is True,
                      "Q25fg requires both trial and package proof replay")
+            if requires_clight(revision):
+                _check_exact_fields(live, {
+                    "ran": True, "accepted": True, "rocq_replayed": True,
+                    "siblings": {_module_path("loan_pair_routes"): {
+                        "accepted": True, "entrypoint": None, "module": "toolchain.loan_pair_routes",
+                    }},
+                }, item)
     if core_report is not None:
         _check_core_report(core_report, live=False, revision=revision)
         _require(core_live is not None and dict(core_report) == {

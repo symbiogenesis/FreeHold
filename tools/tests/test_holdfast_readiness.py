@@ -2045,6 +2045,14 @@ def _packet_reconstruction_refusals() -> None:
         holdfast_readiness.verify_handoff_payload(handoff, expected_revision=revision)
 
     verify(original)
+    if holdfast_handoff_census.requires_clight(revision):
+        for field, theorem in (
+            ("package_theorems", "binding_erased_resources"),
+            ("reconstruction_theorems", "PacketResources.span_resources"),
+        ):
+            altered = deepcopy(original)
+            altered["rocq"][field].remove(theorem)
+            _expect_readiness_error(field, lambda candidate=altered: verify(candidate), theorem)
     for field in ("erased_theorems", "theorems", "contract_equalities", "contract_witnesses"):
         altered = deepcopy(original)
         altered["module_erasure"][field].pop()

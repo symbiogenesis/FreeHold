@@ -164,7 +164,14 @@ def _reconstruction_census() -> None:
     reject(handoff, "source_closure")
     closure = handoff["source_closure"]
     del closure["tools/toolchain/verifiedos_handoff.py"]
-    closure.update(holdfast_handoff_census.RECONSTRUCTION_SOURCES)
+    closure.update(holdfast_handoff_census.CLIGHT_SOURCES)
+    loan = handoff["local_producers"]["Q25fg"]
+    loan["local_status"] = "closed"
+    sibling = "tools/toolchain/loan_pair_routes.py"
+    loan["optional_sibling_modules"] = {sibling: closure[sibling]}
+    loan["live_check"]["siblings"] = {
+        sibling: {"accepted": True, "entrypoint": None, "module": "toolchain.loan_pair_routes"},
+    }
     for entry in handoff["local_producers"].values():
         entry["module_sha256"] = closure[entry["module_path"]]
         for sibling in entry["optional_sibling_modules"]:
@@ -175,7 +182,15 @@ def _reconstruction_census() -> None:
     reject(handoff, "gallina_sha256")
     example["gallina_sha256"] = holdfast_handoff_census.COPY_GALLINA_TRANSITION[1]
     holdfast_handoff_census.validate_handoff_census(handoff, core_report=core)
+    changed = deepcopy(handoff)
+    changed["local_producers"]["Q25fg"]["optional_sibling_modules"].clear()
+    reject(changed, "optional_sibling_modules")
+    changed = deepcopy(handoff)
+    changed["local_producers"]["Q25fg"]["live_check"]["siblings"][sibling]["accepted"] = False
+    reject(changed, "siblings")
     for path in (
+        "tools/toolchain/parser/parser.mly",
+        "tools/toolchain/packet_clight.py", "tools/toolchain/packet_clight_sites.py", "tools/toolchain/packet_clight_dump.py",
         "tools/toolchain/freehold_handoff.py", "tools/toolchain/packet_entry_audit.py",
         "tools/rocq/packet_entry_bridge.v", "tools/rocq/packet_entry_exclusion.v", "tools/rocq/packet_span_layout.v",
         "tools/rocq/packet_contract.v", "tools/rocq/packet_auxiliary.v", "tools/rocq/packet_laws.v",

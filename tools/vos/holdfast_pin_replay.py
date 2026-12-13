@@ -188,6 +188,16 @@ _DIAGNOSTIC_PARSER_DIGESTS: Final = {
         _GUARDED_QUANTIFIER_DIGESTS["parser.mli"][1],
     ),
 }
+# The new Menhir grammar factors operator precedence and the boundary between
+# grouped expressions and lambda arguments. Only the implementation changes.
+_PRECEDENCE_REVISIONS: Final = (
+    holdfast_handoff_census.RECONSTRUCTION_REVISION,
+    "724b31752fe7c17d5f1d810c5c037b30aaa59884",
+)
+_PRECEDENCE_PARSER_DIGESTS: Final = {
+    name: (current, "5a03c674368deaaafd99aef6e20f0d01f935496709e4dfc12b23f91754a147a4" if name == "parser.ml" else current)
+    for name, (_, current) in _DIAGNOSTIC_PARSER_DIGESTS.items()
+}
 _DIAGNOSTIC_ELABORATOR_PATH: Final = "tools/toolchain/__init__.py"
 _DIAGNOSTIC_ELABORATOR_DIGESTS: Final = (
     "643122eaa796eba4bc0e42c9c63d423b35d3276ee7dbf503bf9922cf4151a4b7",
@@ -399,8 +409,8 @@ def _check_generated_parser_digests(
     revisions = (baseline_revision, target_revision)
     if revisions in _REVIEWED_SYNTAX_DIGESTS:
         return _check_effect_syntax_digests(baseline_revision, target_revision, previous, current)
-    if revisions == _DIAGNOSTIC_REVISIONS:
-        expected = _DIAGNOSTIC_PARSER_DIGESTS
+    if revisions in (_DIAGNOSTIC_REVISIONS, _PRECEDENCE_REVISIONS):
+        expected = _DIAGNOSTIC_PARSER_DIGESTS if revisions == _DIAGNOSTIC_REVISIONS else _PRECEDENCE_PARSER_DIGESTS
         for name, pair in expected.items():
             _require((previous[name], current[name]) == pair,
                      f"generated parser outputs drifted: {name}")
@@ -2008,6 +2018,17 @@ def replay_q25ba(
                 env=pr_env,
             )
 
+        def _run_clight() -> bytes:
+            clight_env = dict(env)
+            clight_env["PYTHONPYCACHEPREFIX"] = str(q_lane / "pycache" / "clight")
+            proc = _run_holdfast_cli(
+                source, ["holdfast-parser", "check-packet-clight", str(receipt_path), "--ccomp", str(compiler)],
+                env=clight_env, timeout=1800,
+            )
+            _require(proc.returncode == 0, f"check-packet-clight failed:\n{proc.stdout}\n{proc.stderr}")
+            return proc.stdout.encode("utf-8")
+
+        f_clight = pool.submit(_run_clight) if holdfast_handoff_census.requires_clight(target_revision) else None
         f_verify = pool.submit(_run_verify)
         f_portable = pool.submit(_run_portable)
         f_bindings = pool.submit(_run_bindings)
@@ -2236,6 +2257,14 @@ def replay_q25ba(
 
     readiness_audits: dict[str, Any] = {}
     extra_audit_files: list[tuple[str, bytes, str]] = []
+    if f_clight is not None:
+        clight_raw = f_clight.result()
+        dump = (receipt_dir / "first_slice/first_slice.light.c").read_bytes()
+        readiness_audits["packet_clight"] = holdfast_readiness.verify_packet_clight(clight_raw, dump, receipt, handoff)
+        extra_audit_files.extend((
+            ("packet-clight.json", clight_raw, "identity"),
+            ("first_slice.light.c.gz", gzip.compress(dump, mtime=0), "gzip"),
+        ))
     if entry_audit_res is not None:
         ea_doc, ea_raw = entry_audit_res
         _require(
@@ -2322,6 +2351,8 @@ def replay_q25ba(
             readiness_audits["Q25at_source_core"].update({
                 "file_declarations": len(source_core["packet_file"]["declarations"]),
                 "package_theorems": len(sc_rocq["package_theorems"]),
+                "guard_site_theorems": len(sc_rocq.get("guard_site_theorems", [])),
+                "reconstruction_theorems": len(sc_rocq.get("reconstruction_theorems", [])),
                 "outcome_theorems": len(sc_rocq["outcome_theorems"]),
             })
         if all(name in classifier["theorems"] for name in holdfast_q25ba.DESTINATION_FRAME_THEOREMS):

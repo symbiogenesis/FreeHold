@@ -383,12 +383,19 @@ def _render_pin_region(
                 src_theorems += int(src_info.get("declaration_syntax_theorems", 0))
                 src_theorems += int(src_info.get("contract_syntax_theorems", 0))
                 src_theorems += int(src_info.get("package_theorems", 0)) + int(src_info.get("outcome_theorems", 0))
+                src_theorems += int(src_info.get("guard_site_theorems", 0)) + int(src_info.get("reconstruction_theorems", 0))
                 p2 += (
                     f" Additional readiness audits check the {int(entry_info['cases'])}-case protected-entry exclusion "
                     f"matrix and cold-branch scalar-profile refusal ({int(entry_info['theorems'])} zero-axiom "
                     f"`PacketEntryExclusion` theorems), Q25at authored packet source-core binding ({src_theorems} "
                     f"zero-axiom theorems), and the Q25fe reflective SMT trial ({int(smt_info['discharged_in_fragment'])} "
                     "in-fragment obligations with zero axioms and search-off replay), with `production_admission: false`."
+                )
+            if clight := audits.get("packet_clight"):
+                p2 += (
+                    f" The Q39 replay matches {clight['matched_instructions']} typed operations to instructions and "
+                    f"checks {clight['temporaries']} temporary producers for {clight['sites']} addition sites. "
+                    f"The {clight['theorems']} Clight theorems use {clight['assumptions']} distinct assumptions."
                 )
             if "checksum_sites" in src_info:
                 sites = int(src_info["checksum_sites"])

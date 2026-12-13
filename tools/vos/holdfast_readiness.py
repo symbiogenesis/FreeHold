@@ -15,6 +15,7 @@ from vos import (
     composition_packet,
     copy_envelope,
     copy_q25bb_client,
+    holdfast_clight,
     holdfast_copy,
     holdfast_entry_audit,
     holdfast_footprint,
@@ -269,6 +270,18 @@ _PACKET_RECONSTRUCTION_THEOREMS: Final = {
         "PacketResources.arena_preservation", "PacketResources.resource_restoration", "PacketResources.resource_controls",
     ),
 }
+_PACKET_SPAN_THEOREMS: Final = {
+    **_PACKET_RECONSTRUCTION_THEOREMS,
+    "package_theorems": (
+        *_PACKET_RECONSTRUCTION_THEOREMS["package_theorems"][:-1],
+        "binding_erased_resources", "binding_reconstructed_packet",
+    ),
+    "reconstruction_theorems": (
+        *_PACKET_RECONSTRUCTION_THEOREMS["reconstruction_theorems"],
+        "PacketResources.span_classifier", "PacketResources.span_resources", "PacketResources.span_controls",
+    ),
+}
+_PACKET_SPAN_BINDING: Final = "d41c2f34727edbc8619785a2077a8b195d9c0d108f065423bc2c9cc16dd2610f"
 _PACKET_RECONSTRUCTION_BINDING: Final = "37caa1d9eee066e1ad6b66045750ef3790b260db08d5021f55f5fd8cc7f07802"
 _PACKET_INLINE_COMPARISON: Final = "c2ae696d25a767fdbc936ea7eab30cb51be273ac42bfe112bff399c99e0f36aa"
 _PACKET_MODULE_ERASURE: Final = "9fd0647c5efc029191a122c3b278e3ebf1bf93f9acf8d8e1edc3ed2dd7b5d5b8"
@@ -1217,9 +1230,12 @@ def _verify_packet_body_and_declarations(core: Mapping[str, Any], package: Mappi
         raise ReadinessError("packet validator body does not contain its first guard and final return")
 
 
-def _verify_packet_file(core: Mapping[str, Any], rocq: Mapping[str, Any], *, reconstruct: bool) -> None:
+def _verify_packet_file(core: Mapping[str, Any], rocq: Mapping[str, Any], revision: str) -> None:
     """Recover all top-level intervals from the exact FirstSlice source, including its outcome definitions."""
+    reconstruct = holdfast_handoff_census.requires_packet_reconstruction(revision)
     theorems = _PACKET_RECONSTRUCTION_THEOREMS if reconstruct else _PACKET_FILE_THEOREMS
+    if holdfast_handoff_census.requires_clight(revision):
+        theorems = _PACKET_SPAN_THEOREMS
     for field, names in theorems.items():
         if rocq.get(field) != list(names):
             raise ReadinessError(f"packet file {field} inventory differs from the audited equations")
@@ -1335,7 +1351,9 @@ def verify_packet_guard_proof(core: Mapping[str, Any], rocq: Mapping[str, Any], 
         if reconstruct:
             expected_units = {
                 "packet_authored_core.v": holdfast_handoff_census.RECONSTRUCTION_SOURCES[_PACKET_SOURCE_CORE_PROOF],
-                "PacketAuthoredBinding.v": _PACKET_RECONSTRUCTION_BINDING,
+                "PacketAuthoredBinding.v": (
+                    _PACKET_SPAN_BINDING if holdfast_handoff_census.requires_clight(revision) else _PACKET_RECONSTRUCTION_BINDING
+                ),
             }
         elif file_required:
             expected_units = _PACKET_FILE_UNITS
@@ -1382,7 +1400,7 @@ def verify_packet_guard_proof(core: Mapping[str, Any], rocq: Mapping[str, Any], 
         if _sha256_bytes(_canonical_json(projection)) != _PACKET_CONTRACT_PROJECTION:
             raise ReadinessError("packet contract bytes differ from the frozen validator")
     if file_required:
-        _verify_packet_file(core, rocq, reconstruct=reconstruct)
+        _verify_packet_file(core, rocq, revision)
 
 
 def _verify_handoff_entry_bridge(handoff: Mapping[str, Any]) -> dict[str, Any] | None:
@@ -1839,6 +1857,27 @@ def _resolve_artifact_bundle(
     if orig_comp.get("replay_mode") == "reused":
         raise ReadinessError(f"{kind}.comparison.reused_from must reference a full replay, not another reused bundle")
     return orig_dir, orig_rev
+
+
+def verify_packet_clight(
+    raw: bytes, dump: bytes, qualification: dict[str, Any], handoff: dict[str, Any],
+) -> dict[str, Any]:
+    """Check the packet replay before staging and reconstruct its summary offline."""
+    report = _json_object(Path("packet-clight.json"), raw, None)
+    try:
+        holdfast_clight.verify(report, qualification, handoff["packet_replay"]["receipt_sha256"], handoff, dump)
+    except (KeyError, TypeError, ValueError) as error:
+        raise ReadinessError(f"packet Clight replay differs: {error}") from error
+    assumptions = report["rocq"]["theorem_assumptions"]
+    return {
+        "sha256": _sha256_bytes(raw),
+        "sites": len(report["sites"]),
+        "temporaries": len(report["typed_temporaries"]),
+        "matched_instructions": report["typed_record"]["matched_instruction_count"],
+        "theorems": len(assumptions),
+        "assumptions": len({item for items in assumptions.values() for item in items}),
+        "production_admission": report["production_admission"],
+    }
 
 
 def _verify_readiness_audits(
@@ -2522,6 +2561,8 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
     if (holdfast_handoff_census.requires_packet_reconstruction(revision)
             and not holdfast_handoff_census.requires_packet_reconstruction(q25ba_rev)):
         raise ReadinessError("q25ba: the active pin requires packet reconstruction and theorem erasure")
+    if holdfast_handoff_census.requires_clight(revision) and not holdfast_handoff_census.requires_clight(q25ba_rev):
+        raise ReadinessError("q25ba: the active pin requires the packet Clight replay")
     handoff_verify_path = q25ba_dir / "handoff-verify.json"
     handoff_verify = _retained_json(handoff_verify_path) if record_exists(handoff_verify_path) else {}
     handoff = _load_json_object(q25ba_dir / "verifiedos-handoff.json.gz", gzipped=True)
@@ -2711,6 +2752,18 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
         q25ba_dir, simulator_sha, profile_sha, full_comparison, verified_handoff, handoff_verify, protected_report,
     )
 
+    if holdfast_handoff_census.requires_clight(q25ba_rev):
+        try:
+            dump = gzip.decompress(_retained_bytes(q25ba_dir / "first_slice.light.c.gz"))
+        except (OSError, EOFError) as error:
+            raise ReadinessError("invalid packet Clight dump") from error
+        clight = verify_packet_clight(_retained_bytes(q25ba_dir / "packet-clight.json"), dump, packet_qualification, handoff)
+        metadata = _as_dict(full_comparison.get("readiness_audits"), "q25ba.readiness_audits")
+        expected = _as_dict(metadata.get("packet_clight"), "q25ba.packet_clight")
+        if readiness_audits is None or _canonical_json(expected) != _canonical_json(clight):
+            raise ReadinessError("packet Clight summary differs from the verified replay")
+        readiness_audits["packet_clight"] = clight
+
     live_profile_path = root / "model" / "config" / "verifiedos.json"
     live_profile_sha = _sha256_file(live_profile_path)
     if live_profile_sha != profile_sha:
@@ -2770,6 +2823,8 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
                 ready_locally.extend(("q25at_packet_file_and_outcome_equations", "q25as_authored_caller_restoration"))
             if "module_erasure" in readiness_audits["Q25at_source_core"]:
                 ready_locally.extend(("q25at_packet_module_erasure_and_reconstruction", "q25at_packet_guard_word_equations"))
+        if "packet_clight" in readiness_audits:
+            ready_locally.extend(("q25at_erased_packet_span_resources", "q25ba_typed_clight_additions"))
         if "Q25fe_smt_trial" in readiness_audits:
             ready_locally.append("q25fe_reflective_smt_checker")
 
