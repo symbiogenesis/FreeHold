@@ -49,6 +49,44 @@ report idle while the backend is still shifting that byte.
   Record any external device backends. A host emulating a missing instruction
   or completing a boot step on the target's behalf invalidates the run.
 
+### Scalar loader rehearsal
+
+The [host loader](../../tools/vos/rtl_boot.py#load) takes the reviewed
+[boot recipe](../implementation/contracts/boot-roster.md#4-the-image-recipe),
+the ELF and configuration bytes, and an independent configuration digest.
+It checks the image digest, disjoint physical loads, executable member
+entries, first reset PC, initialized HTIF doubleword and placement under
+the [SoC memory attributes](../../tools/vos/socmap.py#Region). The current
+recipe uses one executable load per member and initializes data with
+ordinary untagged bytes. Segment flags identify the expected loads.
+Checking them does not establish capability confinement.
+
+The [testbench port](../../tools/vos/rtl_boot.py#Port) must hold reset and
+invalidate old work on every new attempt. It closes the write path before
+reading back all physical loads in address order, their flags and tags,
+the bound configuration identity, reset vector and reset state. Obtain the
+readback independently from the staged target. A buffer of transmitted bytes
+cannot detect a misrouted store. Release must atomically check the same
+sealed attempt and fail if reset intervened. A running target must refuse
+another load and all loader writes.
+
+The [capture reader](../../tools/vos/rtl_boot.py#compare) takes that attempt's
+[version-2 frame](../assurance/rtl-cosimulation-harness.md#411-version-2-wire-format)
+and independent console bytes. Report a complete capture only after a clean
+run and full transport drain without timeout or overflow. The reader checks
+the hart and initial PC, issued words, synchronous traps, HTIF exit, console
+and event digests under the [boot observation contract](../implementation/contracts/boot-roster.md#6-the-run-the-event-log-and-the-digests).
+It refuses interrupts until the adapter's convention is qualified.
+
+The [focused controls](../../tools/tests/test_rtl_boot.py#cases) load the
+[composed fixture](../../tools/boot/fixture-recipe.json) into a sparse
+memory test double and exercise interrupted writes, reset after readback,
+substitution, truncation, write lockout and clean reload. A synthetic frame
+at the fixture's actual entry, trap and HTIF store sites reproduces the
+reviewed console and event digests. This tests the projection only. R3
+still needs the real port, physical readback, actual execution of the
+accepted image and a versioned RTL artifact. M9 owns board transport.
+
 ## Separate execution from transport
 
 Record host elapsed time for loading, waiting for the target, draining results
