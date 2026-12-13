@@ -81,3 +81,25 @@ windows of length `m` separately for each task. Each task needs at least
 `L/m` grants. The sum is 3,317,838, exceeding the available slots even
 without overhead. The replay also rejected a one-bit input change, a cover
 missing slot 3 modulo 4 and a word with too little rest only at the join.
+
+## Rational service windows
+
+For a finite word and exact rational periods `a ≥ 1`, require at least
+`k` visits in every `ceil(k*a)` slots for **all** positive integers `k`.
+The existing periodic word check must preserve integer results, reject
+missing tasks and invalid labels, and evaluate the following finite test
+without rounding periods. [Wu and Peng, §3](https://hexagonmath.org/pdf/2612.00093v2#page=3)
+
+Let a task occur `m` times in a frame of length `P`, at positions `t_i`
+extended by `t_(i+m) = t_i + P`. Require `m*a ≥ P` for the mean rate.
+For each starting visit and each `1 ≤ k ≤ m`, require
+`t_(i+k) − t_i − 1 < k*a`. The left side counts intervening slots,
+the longest possible window with fewer than `k` visits for this start.
+Increasing `k` by `m` adds `P` to the left and at least `P` to the right.
+This covers every longer window and the join between frames.
+
+Check a nonintegral positive example, a word meeting the mean and all
+one-visit gaps but missing a two-visit window, and a word failing only
+at longer lengths for lack of mean service. Compare small words against
+direct cyclic window counts. Run these controls with the kernel example
+using the command above. This checks supplied words only.
