@@ -1985,7 +1985,7 @@
       "tool": "rumdl",
       "subject": "the reviewed Markdown table-linter release",
       "reviewed": [
-        "0.3.2"
+        "0.4.2"
       ],
       "owners": [
         {
@@ -2582,7 +2582,7 @@
       "id": "rumdl",
       "tool": "rumdl",
       "license": "`MIT`",
-      "standing": "Pinned Markdown table syntax validation (`MD055` and `MD056`) at `${rumdl_0}`. The release commit `1e0f1d13c87418c31e0d59dacddd98f27a02efcc` carries [LICENSE](https://github.com/rvben/rumdl/blob/1e0f1d13c87418c31e0d59dacddd98f27a02efcc/LICENSE), blob `44201427072c79d3676ef3ab0063e7b56ca7376b`, SHA-256 `8b282c0b4d86c2e0d12f38998b0054b6f793afaffa2eba42628aa94a322779b8`, read on 2026-11-07 and crediting Ruben J. Jongejan and Titus Wormer. The adapter verifies archive and executable hashes in the managed tool environment. No source or executable is conveyed here.",
+      "standing": "Pinned Markdown table syntax validation (`MD055` and `MD056`) at `${rumdl_0}`. The release commit `237760b9734bb27a55594226f9a5aa91eeb33d90` carries [LICENSE](https://github.com/rvben/rumdl/blob/237760b9734bb27a55594226f9a5aa91eeb33d90/LICENSE), blob `44201427072c79d3676ef3ab0063e7b56ca7376b`, SHA-256 `8b282c0b4d86c2e0d12f38998b0054b6f793afaffa2eba42628aa94a322779b8`, read on 2026-12-13 and crediting Ruben J. Jongejan and Titus Wormer. The adapter verifies archive and executable hashes in the managed tool environment. No source or executable is conveyed here.",
       "reviews": [
         "rumdl"
       ]
