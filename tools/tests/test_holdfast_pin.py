@@ -236,6 +236,7 @@ def _archived_member() -> None:
         ensure(holdfast_pin._load_bundle_member_json(source, manifest, name) == {"ok": True},
                "archived bytes must satisfy the original member binding")
         copy_records(source, fixture)
+        copy_records(source, fixture)  # Readiness and Q35 share this bundle.
         ensure((fixture / name).read_bytes() == raw and not (fixture / archive.name).exists(),
                "mutable fixture must contain the original logical bytes only")
         (fixture / name).write_bytes(b"mutation")

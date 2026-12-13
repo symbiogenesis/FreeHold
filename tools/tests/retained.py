@@ -7,7 +7,7 @@ from vos.retained_evidence import ARCHIVE_SUFFIX, read_record
 
 
 def copy_records(source: Path, destination: Path) -> None:
-    """Expand the storage layer only, refusing linked or duplicate members."""
+    """Expand each logical member once when fixtures share a retained bundle."""
     if source.is_symlink() or destination.is_symlink():
         raise ValueError("linked evidence fixture directory")
     destination.mkdir(parents=True, exist_ok=True)
@@ -17,5 +17,8 @@ def copy_records(source: Path, destination: Path) -> None:
         else:
             name = member.name.removesuffix(ARCHIVE_SUFFIX)
             data = read_record(source / name)
-            with (destination / name).open("xb") as stream:
+            target = destination / name
+            if target.is_file() and read_record(target) == data:
+                continue
+            with target.open("xb") as stream:
                 stream.write(data)
