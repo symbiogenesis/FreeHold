@@ -207,7 +207,7 @@ def _private_grants(data: image.LoadSegment, service: image.LoadSegment,
 def _check_transfer(registers: dict[int, tuple[int, int]], grants: dict[str, _Grant],
                     name: str, generation: int) -> None:
     """Check every merged register immediately before the linked call."""
-    expected = {reg: (0, 0) for reg in range(1, 32)}
+    expected: dict[int, tuple[int, int]] = dict.fromkeys(range(1, 32), (0, 0))
     expected[1] = (1, grants[name].bits())
     # The stack starts one past the last byte. It grows down on the first spill.
     expected[2] = (1, grants["service_stack"].bits() + _STACK_BYTES)

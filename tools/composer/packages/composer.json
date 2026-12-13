@@ -128,7 +128,7 @@
     },
     {
       "path": "tools/vos/composition_copy_activation.py",
-      "sha256": "9fe5221475b129a998bcb1c367646dc91542189f21f17b0937843d4191b2ce21"
+      "sha256": "411370b2b352d330b4788519543ebc26c621c22ddd62d42d2f75232241cbd329"
     },
     {
       "path": "tools/vos/composition_mmode.py",
