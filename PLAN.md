@@ -2271,7 +2271,7 @@ independent comparison instruments at their existing assurance boundaries.
 - **Emulator and oracle distribution. Start:** the hosted model snapshot and
   the locked Wasm oracle. **Owns:** dynamic system GMP by default for standalone
   builds, retirement or equivalent qualification of inherited binary packaging,
-  and the reviewed Node 26.13.1 LTS pin and archive identities. **Check:** the
+  and the reviewed Node 26.15.0 LTS pin and archive identities. **Check:** the
   maintained packaging route retains the snapshot's notice and library checks;
   the explicit static build is confined to development. Node archive identities
   match the release's own manifest and the oracle's positive and refusal
@@ -2312,6 +2312,17 @@ independent comparison instruments at their existing assurance boundaries.
   Existing local links and qualified proof consumers retain their checks.
   Historical source identities remain available. **Join:** focused controls and
   hosted release, dependency report and affected model/proof checks.
+
+The [upstream adoption tracker](docs/implementation/upstream-prs.md) governs
+changes that need consumer qualification. The proof lock stays on Rocq 9.3.0
+pending publication and qualification of the 9.3.1 backports. The locked Sail
+release remains the baseline for the SystemVerilog signedness comparison, and
+the LSP retains its dependency-refresh patch pending the symlink-retarget
+control. The Sail-RISC-V comparison pin carries no resolution of the open
+vector-memory ordering question. [Rocq backports](docs/implementation/upstream-prs.md#upstream-r-2) ·
+[Sail SystemVerilog emitter](docs/implementation/upstream-prs.md#upstream-42) ·
+[Sail LSP](docs/implementation/upstream-prs.md#upstream-2) ·
+[Sail-RISC-V vector memory](docs/implementation/upstream-prs.md#upstream-33)
 
 The integrator owns shared dependency licence records, derived views and the
 settled local validation handoff. Hosted, cold and performance acceptance
