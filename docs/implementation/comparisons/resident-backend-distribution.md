@@ -131,22 +131,10 @@ The copy source names FreeHold in a comment and its IR digest changes.
 Both clients retain the same function, call and slot inventories. The
 receipt binds the new producer and scalar profile document to the Q25ba
 manifest, the handoff, the unchanged model configuration and purecap ABI.
-[Prior replay at `d52b107`](../retained-evidence/holdfast-native-ir-d52b107-20261206/manifest.json), SHA256 `a3ecb857eddbaba5ef1873013c5b22ea06ffddc491073570b2d7193cab7f98d1`.
-[Prior replay at `8cb76e0`](../retained-evidence/holdfast-native-ir-8cb76e0-20261206/manifest.json), SHA256 `8256d1cbcf4ed866819941d57cf1e86ffd6d0a91cca2a75bc3a122771c630dde`.
-[Prior replay at `6d4c8a2`](../retained-evidence/holdfast-native-ir-6d4c8a2-20261206/manifest.json), SHA256 `a1f91d7431993fd700f97b048b3ec090586dc9918aeb472f598abe3f56969d33`.
-[Prior replay at `faab8f0`](../retained-evidence/holdfast-native-ir-faab8f0-20261206/manifest.json), SHA256 `946437e08347eae1dc6363230aec96193f1b97fe4840dd7cffec3e285e0cd139`.
-[Prior replay at `6e00873`](../retained-evidence/holdfast-native-ir-6e00873-20261206/manifest.json), SHA256 `9790f27876234c6b6a442fc9fb5a3e29163c321bba368340ee9342887b07fc6c`.
-[Prior replay at `483efb3`](../retained-evidence/holdfast-native-ir-483efb3-20261205/manifest.json), SHA256 `daee4ae4758fab2ed540a53333a11ffde156d20b75bebe1b9987214d95377be7`.
-[Prior replay at `3476540`](../retained-evidence/holdfast-native-ir-3476540-20261205/manifest.json), SHA256 `60f346904fd639866a3f8bd74c086d80272b31202f21b1e3745a8cea549f3951`.
 
 The authored guarded quantifiers at `7281618` changed the packet IR digest
 from `3969cf3`. The copy-service digest and both client inventories matched.
 [Replay at `7281618`](../retained-evidence/holdfast-native-ir-7281618-20261205/manifest.json), SHA256 `61db18d1f4b55df817506c7ca8cb96b5b0eddaec81ed7891ad4336f19ff8a632`.
-[Prior replay at `3969cf3`](../retained-evidence/holdfast-native-ir-3969cf3-20261204/manifest.json),
-SHA256 `f5123c7367a199835d0697fc59ebaaccacd3c16d1dd41a30c77860bd950a8212`.
-The earlier [comparison at `94a5d88`](../retained-evidence/holdfast-native-ir-94a5d88-20261204/manifest.json),
-SHA256 `6567e627e0e917711f6e82221f1ce895d864b4443162cf3447bbfbafa2f36d35`,
-has the same report as `3969cf3`.
 
 `run.py holdfast-pin native-ir` checks both clients across nine IR rule
 families with zero unknown sites. Rocq and `rocqchk` check eight theorems
@@ -168,7 +156,6 @@ The raw IR stays in native build storage.
 [External HoldFast containment](../../../THIRD-PARTY.md#used-by-the-build-not-conveyed) ·
 [Q25dd Stage 0 replay at `6bd3175`](../retained-evidence/holdfast-native-ir-6bd3175-20261213/manifest.json), SHA256 `32550c01388420b32cae91b4d64e5a4475928ef69c81c044278f5077010f7c05`.
 [Prior replay at `ad7cbdb`](../retained-evidence/holdfast-native-ir-ad7cbdb-20261212/manifest.json), SHA256 `4926124d292e096e237929dc6da9ece7f65c2aad4f1856aa16b0911ae2c01733`.
-[Prior replay at `3726f1b`](../retained-evidence/holdfast-native-ir-3726f1b-20261212/manifest.json), SHA256 `f5097f76fa993fe087cc75a3320af37bf00c206ceaa681b64e4dc63599abd10a`.
 
 Offline readiness checks the observations against the active Q25ba handoff
 and reviewed target identities. Stale revisions, changed target inputs,
@@ -205,7 +192,6 @@ convention, spills and frame layout.
 [Prior bounded execution at `ad7cbdb`](../retained-evidence/holdfast-native-execution-ad7cbdb-20261212/manifest.json), SHA256 `3e0af8ccc1f3b31b2fedf8827e329cc8236ac8cb22b0f0fbe503d6a5f573ebd7`.
 [Prior Sail qualification at `ad7cbdb`](../retained-evidence/holdfast-q25ba-ad7cbdb-20261212/manifest.json), SHA256 `91651aaebceff2a0976c1b99dcf4f2c101a5ff1aeebf501fa775508591017d46`.
 [Prior Sail qualification at `3726f1b`](../retained-evidence/holdfast-q25ba-3726f1b-20261212/manifest.json), SHA256 `40651834325c7ee6ad11b2152b178c2f40379a032b572d2a58cead3f81a12b58`.
-[Prior bounded execution at `3726f1b`](../retained-evidence/holdfast-native-execution-3726f1b-20261212/manifest.json), SHA256 `827dcaf775df88a9c44c5dd50cb532ec4c034caccacfd485d63938d0e3ff654f`.
 
 The copy-service export omits the values of module constants and the identity
 of constructors in pattern tests. Its match arms in `CanTransitionSlot`,
