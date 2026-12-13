@@ -2398,6 +2398,18 @@ Landed: Tier A.
 
 Landed: Tier A.
 
+<a id="q50a-i-check-evidence-reuse-across-quarantined-scalar-trials"></a>
+
+#### Q50a-i · Check evidence reuse across quarantined scalar trials
+
+**Archived estimate** · Q · 0.16 h actual · agent-parallel
+
+On 2026-12-12 at `823d87dbd` and `172854af7`, the [quarantined trial](contracts/product-gate.md#offline-trial-and-evidence-reuse) checked admission and staging observations before reusing evidence. Changing a reviewed subject invalidated its dependents even when the receipt bytes stayed identical. A configuration change required replay of every claim. In [interrupted publication](contracts/product-gate.md#atomic-publication-of-a-trial-receipt), process exit on opposite sides of replacement left either the predecessor or the complete successor usable for a further trial.
+
+All 47 focused cases passed. The quarantine gate passed K-58 and K-77 and killed all four mutants. The fixture supplies no production authentication, isolation proof, actual witness replay or power-loss guarantee. Q50a-ii retains those joins. The original 14–34 h assigns 3–7 h to the host trial and 11–27 h to production.
+
+Landed: Tier A.
+
 ## M0 · Hardware reference
 
 <a id="m01-pin-upstream-models"></a>
@@ -4358,6 +4370,18 @@ Calibration. The 22–32 h R2 range assigns 1–3 h to the standalone reference 
 
 Landed: Tier A.
 
+<a id="r2b-qualify-the-capability-load-observer-and-adjacent-granule-reference"></a>
+
+#### R2b · Qualify the capability load observer and adjacent-granule reference
+
+**Archived estimate** · RTL · 0.17 h actual · agent-parallel
+
+On 2026-12-12 at `ae8bcc1ff`, the [first capability comparison](../assurance/rtl-cosimulation-harness.md#first-capability-comparison) used Q49g's simulator and profile. Both standing members matched their manifest entries. Both two-pair programs read the same tagged bytes, and only the restricted loads cleared their destination tags. The derived program observed the overwritten granule clear and its neighbour still tagged after the same ordinary store.
+
+Across eight loads the synthetic frame controls distinguished all 32 changes to responses, deliveries and their probes at the affected retirement. The four focused host cases passed, including replay from [Sail traces and observer controls](retained-evidence/r2-capability-observer-20261212/manifest.json), SHA256 `733ab704252184cbc1ad1a48343b36debf4485134170ece3998030ae3fcdc385`. The 21–29 h range assigns 2–4 h to this comparison and 19–25 h to R2. Live core probes, memory timing, corpus co-simulation and bounded smoke remain open.
+
+Landed: Tier A.
+
 <a id="r1a-the-capability-formats-algebra-and-the-cross-check-that-decides-it"></a>
 
 #### R1a · The capability format's algebra, and the cross-check that decides it
@@ -4422,6 +4446,30 @@ The [block-image adapter](../../tools/cheri-equiv/vos_block_image.h) binds the a
 At `24748c1a`, `run.py rtl block-image-check` passed on pinned Verilator 5.054. The bench checks actual write and flush synchronization before DONE, raw reopen and neighbor preservation, invalid geometry and concurrent-open refusals, misplaced and failed reads, write and reset tears, and sticky host I/O failure. An injected sync failure on reset prevents the edge. The existing direct device bench passed 259 assertions using checked-in constants. Q49c's RTL wrapper lint passed. R1c-ii-b owns the integrated UART and block backends, core and tag wiring, whole-SoC elaboration and integrated comparison. [Focused bench](../../tools/cheri-equiv/vos_block_image_test.cpp)
 
 Calibration. The previous R1c-ii range of 6–12 h assigns 1–2 h to the standalone wrapper and persistence boundary and 5–10 h to integration. This retains the estimate for the standalone scope because the earlier wrapper authoring interval is unavailable.
+
+Landed: Tier A.
+
+<a id="r1c-ii-c-exercise-routed-uart-and-block-transactions-at-the-device-boundary"></a>
+
+#### R1c-ii-c · Exercise routed UART and block transactions at the device boundary
+
+**Archived estimate** · RTL · 0.3 h actual · agent-parallel
+
+On 2026-12-12 at `17582bd71`, `rtl device-port-check` on pinned Verilator 5.054 exercised the [mapped device port](../hardware/platform-device-contracts.md#mapped-device-port). The bench distinguished route selection, slave strobes and effects. It checked UART backpressure and response IDs, refused unauthorized, malformed and high-address requests, and observed block writes through flush, reopen and read. Reset during the last write step preserved the expected torn bytes and the raw neighbour. The standalone device and image checks and all three focused host cases passed.
+
+The bench supplied decoded requests and authority. R1c-ii-b retains AXI assembly, actual core permission checks, tag and revocation wiring, Sail alignment and whole-SoC acceptance. The prior 5–10 h assigns 1–2 h to the mapped device port and 4–8 h to integration.
+
+Landed: Tier A.
+
+<a id="r3a-rehearse-verified-image-loading-and-reset-release"></a>
+
+#### R3a · Rehearse verified image loading and reset release
+
+**Archived estimate** · RTL · 0.13 h actual · agent-parallel
+
+On 2026-12-12 at `8d170b747`, the [loader rehearsal](../hardware/fpga-bring-up.md#scalar-loader-rehearsal) passed all 20 focused cases. The loader checked every physical load, permission, tag state and reset entry against the composed fixture. Substitution, truncation and interrupted transfer prevented release. The tests covered clean reload, reset between verification and release, and write lockout after release.
+
+A synthetic retirement frame at the loaded entry, trap and exit sites reproduced the reviewed console and event digests. R3 still needs the physical testbench port, actual RTL execution and publication. M9 owns board transport. The previous 10–20 h assigns 1–3 h to the rehearsal and 9–17 h to R3.
 
 Landed: Tier A.
 
