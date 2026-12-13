@@ -16,6 +16,7 @@ from vos import (
     copy_envelope,
     copy_q25bb_client,
     holdfast_copy,
+    holdfast_entry_audit,
     holdfast_footprint,
     holdfast_frontend,
     holdfast_handoff_census,
@@ -1819,6 +1820,7 @@ def _verify_readiness_audits(
     q25ba_comparison: Mapping[str, Any],
     verified_handoff: Mapping[str, Any],
     handoff_verify: Mapping[str, Any],
+    protected_report: Mapping[str, Any] | None = None,
 ) -> dict[str, Any] | None:
     meta = q25ba_comparison.get("readiness_audits")
     has_files = any(
@@ -1835,7 +1837,8 @@ def _verify_readiness_audits(
     ea_path = q25ba_dir / "packet-entry-audit.json"
     if (record_exists(ea_path) or (isinstance(meta, Mapping) and "Q25ap_entry_audit" in meta)
             or bridge is not None or entry_tools is not None):
-        ea = _retained_json(ea_path)
+        ea_raw = _retained_bytes(ea_path)
+        ea = _json_object(ea_path, ea_raw, None)
         if ea.get("production_admission") is not False:
             raise ReadinessError("q25ba/packet-entry-audit.json: production_admission must be False")
         if ea.get("rocq_verified") is not True or ea.get("axioms") != []:
@@ -1868,11 +1871,7 @@ def _verify_readiness_audits(
         cold = _as_dict(ea.get("cold_branch_control"), "q25ba.packet-entry-audit.cold_branch_control")
         if cold.get("scanner_refused") is not True or cold.get("sail_passing_trace_matches") is not True:
             raise ReadinessError("q25ba/packet-entry-audit.json: cold-branch scalar-profile control failed")
-        audits_out["Q25ap_entry_audit"] = {
-            "cases": len(cast(list[Any], ea.get("cases", []))),
-            "theorems": len(cast(list[Any], ea.get("theorems", []))),
-            "axioms": [],
-        }
+        audits_out["Q25ap_entry_audit"] = {"axioms": []}
         if entry_tools is not None:
             audits_out["Q25ap_entry_audit"]["target_tools"] = entry_tools
         if bridge is not None:
@@ -1882,6 +1881,16 @@ def _verify_readiness_audits(
             audits_out["Q25ap_entry_audit"]["entry_bridge"] = bridge
         elif "entry_bridge" in ea:
             raise ReadinessError("q25ba/packet-entry-audit.json entry bridge lacks live handoff binding")
+        if holdfast_handoff_census.requires_packet_file(verified_handoff["revision"]):
+            summary = _as_dict(_as_dict(meta, "q25ba.readiness_audits").get("Q25ap_entry_audit"), "Q25ap summary")
+            if protected_report is None:
+                raise ReadinessError("Q25ap requires the protected entry report")
+            try:
+                stops = holdfast_entry_audit.verify(ea, protected_report, summary, _sha256_bytes(ea_raw))
+            except (ValueError, TypeError, KeyError, IndexError) as exc:
+                raise ReadinessError(f"Q25ap adversarial audit: {exc}") from exc
+            audits_out["Q25ap_entry_audit"]["refusal_guard_steps"] = stops
+        audits_out["Q25ap_entry_audit"].update(cases=len(ea.get("cases", [])), theorems=len(ea.get("theorems", [])))
 
     sc_path = q25ba_dir / "packet-source-core.json"
     sc_meta = meta.get("Q25at_source_core") if isinstance(meta, Mapping) else None
@@ -2489,6 +2498,7 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
     handoff = _load_json_object(q25ba_dir / "verifiedos-handoff.json.gz", gzipped=True)
     core_report = None
     frontend_producer = None
+    full_comparison = q25ba_comparison
     if q25ba_rev not in holdfast_handoff_census.LEGACY_REVISIONS:
         full_comparison = _retained_json(q25ba_dir / "comparison.json")
         producers = _as_dict(full_comparison.get("live_producers"), "q25ba.comparison.live_producers")
@@ -2669,7 +2679,7 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
         raise ReadinessError(f"q35/report.json configuration_sha256 {q35_cfg_sha} != {profile_sha}")
 
     readiness_audits = _verify_readiness_audits(
-        q25ba_dir, simulator_sha, profile_sha, q25ba_comparison, verified_handoff, handoff_verify,
+        q25ba_dir, simulator_sha, profile_sha, full_comparison, verified_handoff, handoff_verify, protected_report,
     )
 
     live_profile_path = root / "model" / "config" / "verifiedos.json"
