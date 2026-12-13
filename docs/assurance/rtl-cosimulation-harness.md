@@ -245,6 +245,42 @@ remain open.
 
 The gate's run configuration declares any excluded members with their class, and each remains an open finding against R2's predicate until discharged.
 
+### 5.1 First capability comparison <a id="first-capability-comparison"></a>
+
+Prepare [Q49g's paired workloads](differential-corpus.md#97-generated-workloads-that-complete-capability-memory-accesses)
+with `model corpus --capability-traffic --workload-pairs 2` on Sail, including
+both reference member checks. Once R1b supports the generated programs,
+load each ELF and run it through the core's fetch path with matching reset
+grants and entry PC. Bind the RTL revision, configuration and fetch format
+to the workload receipt. Compare each complete
+[version-2 frame](#41-the-selected-observation-boundary) through successful
+`tohost` exit against its own Sail trace. Canonical fetch gives development
+evidence only. [Full curation](../../PLAN.md#rtl-track) requires the dictionary decoder.
+
+**Check the observer.** Both arms must read the same tagged bytes. Only the
+restricted arm clears the destination tag. The [generated programs](../../tools/vos/capability_traffic.py)
+check scratch bounds but can exit successfully with an incorrect load result.
+For each load, compare the [memory response](../hardware/core-port-contract.md#memory-request-boundary-inside-the-core)
+or forwarded value with `R`, and read the committed destination independently
+of the [write probe](#412-scalar-register-file-write-probe) to check `X`.
+On a restricted load, a tagged register indicates a delivery fault. A clear
+register tag with a tagged `X` implicates the observation path. Seed each
+fault separately, require detection at that load and retain the raw observations.
+
+Next derive a standalone program from [cap-memory](../../corpus/cap-memory.s)
+through its adjacent-granule check, preserving its success and failure exits.
+Require the ordinary store to clear just the overwritten granule's tag.
+Compare the whole new image against its own Sail run. This leaves the original
+member and its block operations due under the [corpus predicate](#5-the-corpus-green-predicate).
+
+When R1c-ii binds scheduled memory, replay with separate static scratch
+placements in [both classes](../hardware/isa-profile.md#7-microarchitectural-mandates-carried-by-the-profile).
+Exercise legal grants on either side of a reserved bulk refresh slot.
+Distinguish forwarded loads from bank reads and record pre-grant waits
+separately from fixed service latency. Reject a grant during that bank's
+refresh, any deviation from the class latency, or any missing,
+repeated or changed retirement effect against the matching Sail run.
+
 ## 6. Generated streams over RVFI-DII
 
 The rig's socket is the other route to the core and it needs no frame: the harness answers the version probe with version 2, carries the destination's tag in the integer extension's padding bit and each access's tag one bit above its byte mask ([the rig's dialect](differential-corpus.md#94-a-dialect-of-the-standard-packet-and-not-an-extension-of-it)), resets registers, memory and the program counter on an end-of-trace, and `testrig run` then drives it as the second executor with its generator, its seeded defects and its shrinker unchanged. The packet carries no cause, so a trap there is compared as a boolean.
