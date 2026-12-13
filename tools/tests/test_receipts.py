@@ -9,7 +9,7 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import IO
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from tests.harness import Case, ensure, sandbox_tree
 from vos import receipts
@@ -230,6 +230,26 @@ def _digest_bytes_and_streams() -> None:
            "concurrent digest_bytes calls must produce identical SHA-256 digests")
 
 
+def _short_reads() -> None:
+    stream = Mock()
+    stream.read.side_effect = [b"ab", b"c", b"def", b""]
+    ensure(receipts.digest_stream(stream, chunk_size=4) == (hashlib.sha256(b"abcdef").hexdigest(), 6),
+           "short reads before EOF must contribute every byte to the digest and count")
+    stream.read.side_effect = [b"ab", OSError("late failure")]
+    try:
+        receipts.digest_stream(stream)
+    except OSError as error:
+        ensure(str(error) == "late failure", "the original read error must reach the caller")
+    else:
+        raise AssertionError("a short read masked the subsequent I/O error")
+    for size in (0, -1, 2**32):
+        try:
+            receipts.digest_stream(io.BytesIO(b"nonempty"), chunk_size=size)
+        except ValueError:
+            continue
+        raise AssertionError(f"accepted invalid chunk size {size}")
+
+
 def cases() -> list[Case]:
     return [Case("download-integrity", _download_integrity),
             Case("corrupt-download", _bad_download_never_published),
@@ -241,4 +261,5 @@ def cases() -> list[Case]:
             Case("atomic-failure", _atomic_failure),
             Case("nonfinite-values-refuse", _nonfinite_values_refuse),
             Case("manifest-boundaries", _manifest_boundaries),
+            Case("short-reads", _short_reads),
             Case("digest-bytes-and-streams", _digest_bytes_and_streams)]

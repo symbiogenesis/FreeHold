@@ -97,9 +97,12 @@ def digest_bytes(data: bytes | bytearray | memoryview) -> str:
 
 def digest_stream(stream: _Readable, *, chunk_size: int = 1024 * 1024) -> tuple[str, int]:
     """Return `(sha256_hex, byte_count)` by reading `stream` sequentially to EOF."""
+    # Windows CNG receives each buffer length as an unsigned 32-bit integer.
+    if not 1 <= chunk_size <= 0xFFFFFFFF:
+        raise ValueError("chunk_size must be a positive 32-bit unsigned integer")
     first = stream.read(chunk_size)
-    if len(first) < chunk_size:
-        return digest_bytes(first), len(first)
+    if not first:
+        return digest_bytes(first), 0
     second = stream.read(chunk_size)
     if not second:
         return digest_bytes(first), len(first)
