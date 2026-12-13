@@ -15,6 +15,7 @@ from vos.jsonc import Json
 from vos.replay_record import Binding, Interface, RecordError
 
 _KEY = bytes(range(32))  # Published development fixture, never a device secret.
+_ORACLE_DOMAIN = b"FreeHold host replay envelope\x00"
 _ORIGIN = b"development reset epoch\x00\x01"
 _TRACE = b"public fixture input\x00\xff\n"
 _INTERFACE = "a" * 64
@@ -62,7 +63,7 @@ def _oracle_mac(key: bytes, message: bytes) -> bytes:
 
 def _wire(*, key: bytes = _KEY, origin: bytes = _ORIGIN, trace: bytes = _TRACE,
           body: bytes = _BODY, version: int = 1) -> bytes:
-    message = b"VerifiedOS host replay envelope\x00" + bytes([version])
+    message = _ORACLE_DOMAIN + bytes([version])
     for item in (origin, trace, body):
         message += len(item).to_bytes(8, "big")
     message += origin + trace + body
@@ -174,7 +175,7 @@ def _framing_refusals() -> None:
         _refused(partial(_verify, _wire(version=version)))
     # Independently reauthenticate malformed lengths, so MAC failure cannot
     # disguise a parser that trusts a length or accepts a trailing artifact.
-    lengths_start = len(b"VerifiedOS host replay envelope\x00") + 1
+    lengths_start = len(_ORACLE_DOMAIN) + 1
     for index, field in enumerate((_ORIGIN, _TRACE, _BODY)):
         offset = lengths_start + 8 * index
         ensure(int.from_bytes(value[offset:offset + 8], "big") == len(field),

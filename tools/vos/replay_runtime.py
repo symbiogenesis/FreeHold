@@ -37,7 +37,7 @@ _PUBLIC = (
     "rejected-pet", "bitten", "latched-refusal",
 )
 _COORDINATE = re.compile(rb"(B|E|V) ([0-9]+) ([0-9]+) ([0-9]+) ([0-9]+)(?: ([01])(?: ([0-9a-f]{16}))?)?")
-_DOMAIN = b"VerifiedOS development entropy commitment\x00"
+_DOMAIN = b"FreeHold development entropy commitment\x00"
 
 
 class ReplayRuntimeError(ValueError):
