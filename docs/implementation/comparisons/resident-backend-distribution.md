@@ -126,8 +126,8 @@ the first-slice and copy-service evaluations during that work.
 
 ### VerifiedOS inputs for native IR review
 
-At pilot pin `3726f1b`, both release clients reproduce the Stage 0 IR exports,
-qualification report and independent observations from `d52b107`. The client
+At pilot pin `ad7cbdb`, both release clients reproduce the Stage 0 IR exports,
+qualification report and independent observations from `3726f1b`. The client
 IR, source and reviewed target-input digests match. The receipt binds those
 inputs to the new Q25ba manifest and HoldFast handoff identities. The
 independent reader records the calls and parameter slots in each function.
@@ -166,27 +166,38 @@ the copy-service loop, including their iterator slots and declared bound shapes.
 The raw IR stays in native build storage.
 [Independent reader](../../../tools/vos/holdfast_native_ir.py) ·
 [External HoldFast containment](../../../THIRD-PARTY.md#used-by-the-build-not-conveyed) ·
-[Q25dd Stage 0 replay at `3726f1b`](../retained-evidence/holdfast-native-ir-3726f1b-20261212/manifest.json), SHA256 `f5097f76fa993fe087cc75a3320af37bf00c206ceaa681b64e4dc63599abd10a`.
+[Q25dd Stage 0 replay at `ad7cbdb`](../retained-evidence/holdfast-native-ir-ad7cbdb-20261212/manifest.json), SHA256 `4926124d292e096e237929dc6da9ece7f65c2aad4f1856aa16b0911ae2c01733`.
+[Prior replay at `3726f1b`](../retained-evidence/holdfast-native-ir-3726f1b-20261212/manifest.json), SHA256 `f5097f76fa993fe087cc75a3320af37bf00c206ceaa681b64e4dc63599abd10a`.
 
 Offline readiness checks the observations against the active Q25ba handoff
 and reviewed target identities. Stale revisions, changed target inputs,
 inventory omissions and premature acceptance claims refuse even with
-recomputed manifest hashes. Rechecking the terms requires both native exports.
+recomputed manifest hashes. The selected execution report binds the
+packet comparisons, copy cases, frame bounds and missing IR semantics to
+the checked observations. Rechecking the terms requires both native exports.
 Use `run.py holdfast-pin native-ir --ir-dir <guest-directory>` with the existing
 exports or `--holdfast <checkout>` to generate them. Both modes run the
 [bounded interpreter](../../../tools/vos/holdfast_native_execution.py)
 on the erased IR after matching the raw digests and structural observations.
 
-At `3726f1b`, the interpreted packet validator matched every first-slice call
-in the [retained Sail qualification](../retained-evidence/holdfast-q25ba-3726f1b-20261212/manifest.json),
-SHA256 `40651834325c7ee6ad11b2152b178c2f40379a032b572d2a58cead3f81a12b58`.
+At `ad7cbdb`, the interpreted packet validator matched every first-slice call
+in the [retained Sail qualification](../retained-evidence/holdfast-q25ba-ad7cbdb-20261212/manifest.json),
+SHA256 `91651aaebceff2a0976c1b99dcf4f2c101a5ff1aeebf501fa775508591017d46`.
 The comparison covers the result, copied length, returned descriptor, packet and
 destination bytes, and the sets of backing addresses read and written. It
 detects the redirected empty and full views and the writable partial view.
-The interpreter also checks ring occupancy across wraparound, successful
-and refused generation changes, slot decoding, little-endian reads and staged
-prefix copies against independent examples.
-[Q25dd bounded execution at `3726f1b`](../retained-evidence/holdfast-native-execution-3726f1b-20261212/manifest.json), SHA256 `827dcaf775df88a9c44c5dd50cb532ec4c034caccacfd485d63938d0e3ff654f`.
+The interpreter checks ring occupancy for every byte cursor pair, every
+slot-state byte, generation changes, unknown operation codes, little-endian
+reads and staged prefix copies through the last full slot. It checks the
+early generation and empty-queue refusals before metadata access.
+
+The static call graph bounds simultaneous frames and slots at 2 and 13 for
+`PrepareAndValidatePacket`, 4 and 51 for `Submit`, and 3 and 32 for `Take`.
+These are IR bounds. Physical stack bytes depend on the emitted calling
+convention, spills and frame layout.
+[Q25dd bounded execution at `ad7cbdb`](../retained-evidence/holdfast-native-execution-ad7cbdb-20261212/manifest.json), SHA256 `3e0af8ccc1f3b31b2fedf8827e329cc8236ac8cb22b0f0fbe503d6a5f573ebd7`.
+[Prior Sail qualification at `3726f1b`](../retained-evidence/holdfast-q25ba-3726f1b-20261212/manifest.json), SHA256 `40651834325c7ee6ad11b2152b178c2f40379a032b572d2a58cead3f81a12b58`.
+[Prior bounded execution at `3726f1b`](../retained-evidence/holdfast-native-execution-3726f1b-20261212/manifest.json), SHA256 `827dcaf775df88a9c44c5dd50cb532ec4c034caccacfd485d63938d0e3ff654f`.
 
 The copy-service export omits the values of module constants and the identity
 of constructors in pattern tests. Its match arms in `CanTransitionSlot`,
