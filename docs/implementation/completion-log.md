@@ -729,6 +729,18 @@ Original range 8–20 h. The original decision's full authoring and review inter
 
 Landed: Tier A.
 
+<a id="q10-i-review-the-process-and-macro-delivery-path"></a>
+
+#### Q10-i · Review the process and macro delivery path
+
+**Archived estimate** · Q · 0.09 h actual · agent-parallel
+
+On 2026-12-12 at `924ec330f`, the [provider review](../hardware/memory-supply-screen.md#nanoic-edram-delivery-review) rejected imec's NanoIC eDRAM v0.0 kit as a delivery path. The licence and technical annex cover simulation. The reported cell measurements and macro projections establish no same-stack fabrication, repaired specimen, preparation or laboratory access. The review checked Q5a's placement constraints and R4's measurement boundary, and corrected the screen's attribution of the second-class payload minimum to both classes. Neither class has qualified usable capacity or sustained service evidence.
+
+Supply remains undecided for the unchanged laptop. The [unresolved inputs](../hardware/memory-supply-screen.md#4-unresolved-evidence-and-owners) retain their owners. Q34f/g/h and Q41a/b remain gated. No physical coefficient, procurement, replacement product or Q10-ii verdict follows.
+
+Landed: Tier A.
+
 <a id="q11-bound-the-reach-of-a-run-ahead-fetch-or-record-that-it-is-unbounded"></a>
 
 ### Q11 · Bound the reach of a run-ahead fetch, or record that it is unbounded

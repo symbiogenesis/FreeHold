@@ -478,12 +478,12 @@ to M8a and the comparison to M8b independently. [MVP gates](#m8m10-and-later)
 
 **Reuse the locally qualified producer for scalar integration.** Q39's sealed compiler pair and staged manifests support focused target work. Q43 demonstrates unchanged complete-tier reuse. Bind the final shared M7.1 capture to the qualified identity. Q39 and Q43 still require Host CI and cold Guest CI verdicts for M8a. [Compiler qualification and restaging](docs/implementation/contained-compiler-port-decisions.md#consumer-qualification-and-restaging-verdict) · [Complete-tier reuse](docs/implementation/contracts/contained-compiler-reuse.md#complete-tier-default-reuse-checkpoint)
 
-**Review supply alongside the scalar work.** Q6a left supply undecided.
-[Q10-i](#supply-decision) takes new process and specimen evidence as it
-arrives. Only a credible result releases the supply dependency for broad
-Q34f/g/h and Q41a/b work. Prepare their contracts and independent interfaces
-while waiting. Keep the M8a and task-specific gates. The later Q10 product
-decision needs the resulting workload.
+**Keep the supply gate on laptop implementation.** [Q10-i](#supply-decision)
+rejected the simulation kit as a delivery path. Revisit supply when a provider
+offers new process or specimen evidence. Only a credible result releases the
+supply dependency for broad Q34f/g/h and Q41a/b work. Prepare their contracts
+and independent interfaces while waiting. Keep the M8a and task-specific
+gates. The later Q10 product decision needs the resulting workload.
 
 **After M8a, use separate proof teams where review capacity permits.**
 The [Wasm engine and producer](#wasm-delivery) can advance together once
@@ -821,10 +821,7 @@ These trials add no prerequisite to the current M7.1 realization route. A failed
 <a id="supply-decision"></a>
 
 * [ ] **Q10 · Choose the product the slice demonstrates**
-  * [ ] **Q10-i · Review the process and macro delivery path** · 3 h, range 2–4 · I
-    * **Start** with [Q6a's undecided result](docs/hardware/memory-supply-screen.md#1-decision-and-spending-boundary) and new evidence for a named candidate. **Own** the product owner's supply decision against the unchanged release workload, Q5a placement constraints and R4 measurands. Q4a remains an optional inference stress case.
-    * **Check** the [provider and evidence gaps](docs/hardware/memory-supply-screen.md#4-unresolved-evidence-and-owners) against actual kit terms, same-stack support, both classes' usable payload and sustained fixed-grant bandwidth, repaired specimen delivery, preparation and laboratory access. Record sources, missing inputs and owners. An unchanged roadmap cannot reopen the decision.
-    * **Join** only a credible result to broad implementation. On an adverse or undecided result keep that work blocked and return the [scope choices](docs/hardware/memory-supply-screen.md#5-q10-disposition-and-acceptance-review) to the product owner. Price procurement and fabrication separately before commissioning. R5, R5a, M9a and the full product decision still require their evidence.
+  * [Q10-i](docs/implementation/completion-log.md#q10-i-review-the-process-and-macro-delivery-path) rejected the NanoIC kit as a fabrication route. Overall supply remains undecided. The product owner retains the [scope choices](docs/hardware/memory-supply-screen.md#5-q10-disposition-and-acceptance-review). Reopen on new evidence against the [provider and specimen requirements](docs/hardware/memory-supply-screen.md#4-unresolved-evidence-and-owners) before broad laptop implementation.
   * [ ] **Q10-ii · Decide the product on the integrated workload** · 15 h, range 10–20 · I · after the M8a gate
     * **Execute:** Consume Q10-i's decision and M7.1/R3's accepted image, roster and boot evidence. Prepare product and adverse-condition cases alongside integration, share captures where predicates permit, and return component defects to their owners. Close only the additional usefulness, resource and physical-feasibility decision here.
     * **Dispatch. Start:** the product and adverse-condition cases the bullets below enumerate, authorable alongside M7.1 and R3's integration. **Owns:** the additional usefulness, resource and physical-feasibility decision, and the scope arms if the simultaneous laptop floor does not close. **Check:** the Done-when clause below. **Join:** M7.1's and R3's accepted image, roster and boot evidence.
@@ -2197,6 +2194,7 @@ One row per completed item marked `agent-parallel`, using the [calibration recor
 | M5.3d-ii-b-ii-a | I | 0.4 |
 | Q49f-ii-a | I | 1.5 |
 | M7.1b-ii-a | I | 0.5 |
+| Q10-i | I | 3 |
 
 ## Static-memory research
 
