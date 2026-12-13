@@ -191,11 +191,11 @@ SITE_RESIDUE: dict[tuple[str, str], str] = {
        )},
     **{("docs/hardware/cheri-version-matrix.md", ident): reason
        for oid, reason in {
-           "721256fe7e6da4f04ff7dd19fa465a7a0ff15ee2":
-               "the Alliance fork's main comparison, not the riscv/sail-riscv gitlink",
+           "f76bb1985d22a779e1131002617d06ddb9cbee3b":
+               "the Alliance fork's main comparison",
            "7726ab7586de0ef4a4a23e2d37fd4310fd43bedd":
                "the Alliance fork's codasip comparison branch",
-           "ea45b63d95c6529cc3c51ca1df0d760563998d38":
+           "7a32bf894de8bc5c3a19009af47abad1f3fec040":
                "the Alliance QEMU main comparison, not the CTSRD-CHERI oracle gitlink",
            "d847ab5e94692d7edd2402bb0523f4a592396fc9":
                "the Cambridge 0.9.9-upgrade comparison, not the selected master oracle",
@@ -206,6 +206,8 @@ SITE_RESIDUE: dict[tuple[str, str], str] = {
            "5b12002f14900341fe79fa3fbb00a4b45505d187":
                "the TestRIG RVY-support comparison, not its selected master gitlink",
        }.items() for ident in (oid[:8], oid)},
+    ("docs/hardware/cheri-version-matrix.md", "721256fe7e6da4f04ff7dd19fa465a7a0ff15ee2"):
+        "the preceding Alliance Sail comparison point",
     ("docs/hardware/cheri-version-matrix.md", "96c96126f48fd7e73bb3aedffd35a70547dfaf49"):
         "the archived Alliance standalone model, not the Cambridge oracle gitlink",
     **{(file, "47bc545117348495f71aad9e20d5c9bb9ed3a757"):
