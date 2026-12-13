@@ -45,3 +45,28 @@ slots. If any such schedule had an idle slot in every 35-slot window,
 assigning those slots to task six would contradict infeasibility at 35.
 The finite check does not replay external Lean proofs or decide the general
 complexity of pinwheel feasibility.
+
+## A cover that misses a service deadline
+
+[Tencent Hunyuan's HYM004 solution](https://github.com/Tencent-Hunyuan/Hyra-results/blob/c418ac717723e5d85bbfc80aa9e24d126dfe947a/AI4Science/Results%20of%20benchmark%20HYM140/52%20open%20mathematical%20problems%20solved%20by%20Hy4/HYM004/Solution.md)
+gives a finite counterexample to [Klein's Conjecture 1](https://arxiv.org/pdf/2508.18062v1#page=2).
+It also supplies the [schedule synthesis handoff](../../implementation/contracts/schedule-record.md#research-handoff-for-schedule-synthesis)
+with a minimum-rest schedule that fails a maximum-gap requirement.
+
+Save the [pinned raw solution](https://raw.githubusercontent.com/Tencent-Hunyuan/Hyra-results/c418ac717723e5d85bbfc80aa9e24d126dfe947a/AI4Science/Results%20of%20benchmark%20HYM140/52%20open%20mathematical%20problems%20solved%20by%20Hy4/HYM004/Solution.md)
+outside the checkout without converting line endings. Run the following
+command from the root with the project Python.
+
+```console
+python docs/background/pinwheel-evidence/cover.py PATH_TO_SOLUTION.md
+```
+
+The replay must bind the input by digest and read only the displayed
+residue classes as data. Require distinct moduli with minimum 6 and maximum
+below 168. Assign each slot in their least common period to the smallest
+eligible modulus. Check full coverage and every minimum rest gap including
+the join to the next period. Exhibit a missed service window and show that
+the aggregate unit demand exceeds the frame length, so no alternative
+tie-breaking can meet all maximum gaps. Refuse a changed input, an uncovered
+slot and a rest violation confined to the frame join. A failed check must
+exit nonzero. The replay supplies no platform admission verdict.

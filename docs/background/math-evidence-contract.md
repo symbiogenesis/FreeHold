@@ -24,6 +24,12 @@ inputs and stale output. The ordinary generated-artifact gate checks the view
 without network access. Checking metadata supplies no theorem or source-truth
 verdict.
 
+For a Hexagon preprint, accept only the publisher's versioned landing page
+(`https://hexagonmath.org/YYMM.NNNNNvN`) with a matching identity, a valid
+month and a positive version. Refuse an unversioned or mismatched URL, a
+different host, or extra URL components. A preprint's internal draft number
+can differ from the publisher's version. Keep the latter as the source identity.
+
 The same command reports finite shapes from the existing host/reference composer:
 component and edge counts, immutable key/value encoding widths and bytes, absent
 key behavior, and a deterministic sorted-array baseline. It binds the fixture
