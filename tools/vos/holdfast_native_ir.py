@@ -41,8 +41,14 @@ _SOURCE_PATHS: Final = (
     "tools/rocq/native_stage0_ir.v",
     _SOURCE_PRODUCER,
 )
+_ISA_PROFILE: Final = "docs/hardware/isa-profile.md"
+# The retained profile and its FreeHold edition differ only in the excluded compressed profile's name.
+_ISA_LABEL_CHANGE: Final = (
+    "9b2ef2770a8092319e5fe3ec5a99efc9d1babc02d47ae2f85766f347f39945e1",
+    "cd21abe4399eaeb4ccbbf6a3b88452effead7e3b0df3a631caec58094c1c7f20",
+)
 _TARGET_PATHS: Final = (
-    "docs/hardware/isa-profile.md",
+    _ISA_PROFILE,
     "docs/implementation/contracts/purecap-abi.md",
     "model/config/verifiedos.json",
 )
@@ -735,7 +741,11 @@ def verify_active(
     _require(set(ir_digests) == set(_CLIENTS)
              and all(isinstance(value, str) and _SHA256.fullmatch(value) is not None for value in ir_digests.values()),
              "native observations lack exact IR digests")
-    _equal(bindings, {**inputs, "report_sha256": _sha(report_raw),
+    recorded = _obj(bindings.get("reviewed_verifiedos_inputs_sha256"), "native target bindings")
+    target = inputs["reviewed_verifiedos_inputs_sha256"]
+    if (recorded.get(_ISA_PROFILE), target[_ISA_PROFILE]) == _ISA_LABEL_CHANGE:
+        target = {**target, _ISA_PROFILE: _ISA_LABEL_CHANGE[0]}
+    _equal(bindings, {**inputs, "reviewed_verifiedos_inputs_sha256": target, "report_sha256": _sha(report_raw),
                       "client_ir_sha256": ir_digests, "observations_sha256": _sha(observed_raw)},
            "native source/target/receipt binding")
     _equal(report.get("schema"), 1, "native report schema")

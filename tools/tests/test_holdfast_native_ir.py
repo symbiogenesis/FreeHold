@@ -149,8 +149,18 @@ def _identity_refusals() -> None:
         root = Path(tmp)
         manifest = _fixture(root)
         path = root / "docs/hardware/isa-profile.md"
+        live = holdfast_native_ir.active_inputs(root)["reviewed_verifiedos_inputs_sha256"]
+        ensure(live["docs/hardware/isa-profile.md"] == _sha(path.read_bytes()),
+               "new receipts must bind the current profile bytes")
         path.write_bytes(path.read_bytes() + b"\n")
         _refuse(root, manifest, _NATIVE_SHA, "source/target/receipt binding")
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        manifest = _fixture(root)
+        binding = _read(manifest.parent / "input-bindings.json")
+        binding["reviewed_verifiedos_inputs_sha256"]["docs/hardware/isa-profile.md"] = "0" * 64
+        forged = _retarget_member(manifest, "input-bindings.json", json.dumps(binding).encode())
+        _refuse(root, manifest, forged, "source/target/receipt binding")
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         manifest = _fixture(root)
