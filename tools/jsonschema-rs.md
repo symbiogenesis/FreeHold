@@ -16,18 +16,20 @@ exact Python `int` type check.
 | Boundary | Raw Rust 0.65.0 | VerifiedOS behavior |
 | --- | --- | --- |
 | `type: integer` with `1.0` or `1e0` | Accepts whole-valued floats | Requires an exact decoded `int`. |
-| `multipleOf: 0.1` with `0.3` | Accepts | Preserves the locked Python implementation's binary float decision. |
-| `type: number` with `float("nan")` | Rejects | Accepts at the schema layer. Readers can reject non-finite values during decoding. |
+| `multipleOf: 0.1` | Accepts `0.3` and `0.5`, rejects `0.35` | Accepts `0.5` and rejects both `0.3` and `0.35` under Python binary float arithmetic. |
+| `type: number` with NaN or either infinity | Rejects | Accepts at the schema layer. Readers can reject non-finite values during decoding. |
 | `pattern: "a$"` with `"a\n"` and `^\w+$` with `"é"` | Rejects | Uses Python `re.search`, including inside `not` and `propertyNames`. |
 | `patternProperties` maps `^\w+$` to `false` and the key is `"é"` | Accepts | Rejects. Matching keys affect both their property constraint and `additionalProperties`. |
 | `type: array` with a tuple | Accepts | Requires Python lists. Shared acyclic lists work. |
-| Lone surrogate in a Python string | Raises during conversion | A bare `type: string` accepts it. |
+| Lone surrogate in a Python string or escaped in a schema's `const` | Raises during conversion or schema compilation | A bare `type: string` accepts it. Python checks the exact constant. |
+| Draft 7 root with a string `$ref` and sibling `maxLength: 1` | Draft selection ignores the sibling and accepts `"ab"` | The caller binds a Draft 2020-12 root and rejects `"ab"`. |
+| Draft 2019-09 object with a child `$recursiveRef` to the root | Rejects an integer child | The caller's Draft 2020-12 validator ignores the older keyword and accepts the child. |
 | External `$ref` in a dormant `then` or `else` with a sibling `if` | Fails during construction | Only a reference in a branch the instance reaches must resolve offline. |
 | An invalid subschema at an absent property | Construction checks the schema | The caller decides whether to check the whole schema at binding time. |
 | Wrong value type | Reports Rust paths and messages | Preserves Python exception types, paths, wording and error order. The authored helper sorts by JSONPath. |
 
-A bare object schema accepts an integer-keyed dict. Schemas that
-evaluate keys still need separate coverage. Draft 2020-12 permits whole-valued
+A bare object schema accepts an integer-keyed dict. Closing that schema with
+`additionalProperties: false` rejects the extra key. Draft 2020-12 permits whole-valued
 numbers as integers and recommends ECMAScript regex syntax. VerifiedOS's typed
 readers rely on the decoded integer and Python regex policies above. The
 focused controls also cover local references, evaluated properties and items,
@@ -46,6 +48,22 @@ members before either engine runs. The lock checks distribution hashes, and
 the dependency review records the release license and wheel metadata.
 [Migration contract](../PLAN.md#dependency-review-implementation) ·
 [Review inventory](../THIRD-PARTY.md) · [Hosted performance checks](performance.md)
+
+## Published wheel evidence
+
+For 0.65.0, locked CPython 3.15 dry runs with all dependency groups and
+source builds disabled resolved on Windows and glibc Linux, each on x86-64
+and ARM64. These were cross-platform resolution checks. The
+[package policy](pyproject.toml) requires a published wheel.
+
+The downloaded `cp310-abi3` wheels for those targets matched the SHA-256
+digests in the [lock](uv.lock) and the [PyPI publish attestations](https://pypi.org/project/jsonschema-rs/0.65.0/#files).
+Each signature verified with its embedded certificate key. The certificates name
+the [release workflow](https://github.com/Stranger6667/jsonschema/blob/7e3356ca6c23efa549f6d1d841d535b4fe7b105d/.github/workflows/python-release.yml)
+at `python-v0.65.0` and the reviewed commit `7e3356ca6c23efa549f6d1d841d535b4fe7b105d`.
+The [publish predicate](https://docs.pypi.org/attestations/publish/v1/) identifies
+the uploader. Independent certificate-chain and transparency-log verification
+and reproducible builds remain outside this check.
 
 ## Census boundary
 
