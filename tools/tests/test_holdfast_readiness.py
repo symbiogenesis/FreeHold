@@ -18,6 +18,7 @@ from vos import (
     compiler_provenance,
     copy_envelope,
     copy_q25bb_client,
+    holdfast_frontend,
     holdfast_handoff_census,
     holdfast_pin,
     holdfast_readiness,
@@ -1963,6 +1964,95 @@ def _packet_contract_refusals() -> None:
     ), "changed specification reference with unchanged body")
 
 
+def _packet_file_refusals() -> None:
+    directory = ROOT / holdfast_pin.EVIDENCE_REL / "holdfast-q25ba-ad7cbdb-20261212"
+    handoff = json.loads(gzip.decompress((directory / "verifiedos-handoff.json.gz").read_bytes()))
+    revision = handoff["git_revision"]
+    verify = holdfast_readiness.verify_packet_guard_proof
+    coverage = handoff["local_producers"]["Q25at"]["live_check"]["packet_source_core"]
+    core, rocq = coverage["core"], coverage["rocq"]
+    verify(core, rocq, revision)
+    _expect_readiness_error("unaudited file", lambda: verify(
+        core, rocq, holdfast_handoff_census.CONTRACT_REVISION,
+    ), "historical packet file overclaim")
+    for label, pattern, change in (
+        ("missing file", "packet file", lambda c, r: c.pop("packet_file")),
+        ("missing last declaration", "ordered source", lambda c, r: c["packet_file"]["declarations"].pop()),
+        ("renamed outcome", "ordered source", lambda c, r: c["packet_file"]["declarations"][19].update(name="Valid")),
+        ("shifted interval", "ordered source", lambda c, r: c["packet_file"]["declarations"][1].update(span=[0, 1])),
+        ("reordered inventory", "ordered source", lambda c, r: c["packet_file"]["declarations"].reverse()),
+        ("noncanonical hex", "canonical", lambda c, r: c["packet_file"].update(source_hex=" 00")),
+        ("changed header comment", "source package", lambda c, r: c["packet_file"].update(
+            source_hex="00" + c["packet_file"]["source_hex"][2:])),
+        ("missing caller", "package_theorems", lambda c, r: r["package_theorems"].remove("binding_caller_restoration")),
+        ("wrong outcome proof", "outcome_theorems", lambda c, r: r["outcome_theorems"].reverse()),
+        ("old binding", "reviewed byte parser", lambda c, r: r["unit_sha256"].update(holdfast_readiness._PACKET_CONTRACT_UNITS)),
+    ):
+        changed, audit = deepcopy(core), deepcopy(rocq)
+        change(changed, audit)
+        _expect_readiness_error(pattern, lambda c=changed, r=audit: verify(c, r, revision), label)
+    for unit in ("packet_package_syntax.v", "packet_outcome_syntax.v", "sync_core.v", "packet_caller.v"):
+        altered = deepcopy(coverage)
+        altered["rocq"]["unit_sha256"][unit] = "0" * 64
+        _expect_readiness_error("proof-unit digest", lambda subject=altered: holdfast_readiness._verify_packet_composed(
+            subject, handoff["source_closure"], revision=revision, required=True,
+        ), unit)
+
+
+def _frontend_lowering_refusals() -> None:
+    evidence = ROOT / holdfast_pin.EVIDENCE_REL
+    directory = evidence / "holdfast-q25ba-ad7cbdb-20261212"
+    frontend = json.loads((directory / "frontend.json").read_bytes())
+    producer = json.loads((directory / "comparison.json").read_bytes())["live_producers"]["Q25at"]
+    handoff = json.loads(gzip.decompress((directory / "verifiedos-handoff.json.gz").read_bytes()))
+    packet = json.loads(gzip.decompress((directory / "qualification.json.gz").read_bytes()))
+    copy = json.loads((evidence / "holdfast-q25bb-pin-ad7cbdb-20261212/holdfast-qualification.json").read_bytes())
+    result = holdfast_frontend.verify(frontend, producer, handoff, packet, copy)
+    ensure(result["packet"] == {"guarded_additions": 3, "guard_theorems": 6, "loan_exits": 5, "erased_declarations": 25},
+           "incomplete source and return coverage")
+    ensure(result["copy_guarded_operations"] == 19 and result["whole_frontend_correspondence"] is False
+           and result["production_admission"] is False and result["individual_example_proofs_replayed"] is False,
+           "the bounded trial has the wrong scope")
+
+    def changed_loan(report: dict[str, Any], live: dict[str, Any]) -> None:
+        for receipt in (report, live):
+            loans = receipt["packet_source_core"]["core"]["loan_disposal_summary"]
+            loans[-1]["dst_restored_on_err"] = True
+
+    for pattern, change in (
+        ("frontend laws", lambda f, p, h, a, b: f["theorems"].pop()),
+        ("frontend refusals", lambda f, p, h, a, b: f["negative_controls"].pop()),
+        ("example proof scope", lambda f, p, h, a, b: f["examples"][0].update(rocq_verified=True)),
+        ("erased packet", lambda f, p, h, a, b: f["examples"][0]["erased_proof_sites"].pop()),
+        ("executable signatures", lambda f, p, h, a, b: a["executable_signatures"].pop()),
+        ("helper resolution", lambda f, p, h, a, b: a["resolved_calls"][0].update(callee_span=[0, 1])),
+        ("guard theorem", lambda f, p, h, a, b: a["partial_word_guards"][0]["guard_theorems"].pop()),
+        ("frontend addition", lambda f, p, h, a, b: f["examples"][0]["partial_word_guards"][0].update(guard_proved=1)),
+        ("addition operand", lambda f, p, h, a, b: next(
+            op for op in a["integer_arithmetic_and_literals"] if op["operation"] == "+"
+        ).update(c_expression="(4UL - i)")),
+        ("loan restoration", lambda f, p, h, a, b: changed_loan(p, h)),
+        ("return authority", lambda f, p, h, a, b: a["packet_return_paths"][-1].update(observed_inputs=["pkt"])),
+        ("copy guarded", lambda f, p, h, a, b: f["examples"][1]["partial_word_guards"].pop()),
+        ("copy primitive", lambda f, p, h, a, b: next(
+            op for op in b["operation_receipts"] if op["holdfast_op"] == "u32.CheckedShiftRight"
+        ).update(c_symbol="holdfast_sync_shiftright_u32")),
+        ("native optimized", lambda f, p, h, a, b: f["partial_word_fixture"]["execution"]["optimizations"].pop("-O2")),
+        ("target execution", lambda f, p, h, a, b: f["equivalence_pairs"][1]["execution"]["compcert_sail"].update(
+            exit_code=False)),
+    ):
+        altered = deepcopy((frontend, producer, handoff, packet, copy))
+        f, p, h, a, b = altered
+        change(f, p, h["local_producers"]["Q25at"]["live_check"], a["lowering_provenance"],
+               b["source_example"]["lowered_receipt"])
+        try:
+            holdfast_frontend.verify(*altered)
+        except ValueError as error:
+            ensure(pattern in str(error), f"expected {pattern}: {error}")
+        else:
+            raise AssertionError(f"accepted altered {pattern}")
+
+
 def _deployment_dependency_refusals() -> None:
     evidence = ROOT / holdfast_pin.EVIDENCE_REL
     directory = evidence / "holdfast-q25ba-3726f1b-20261212"
@@ -2063,6 +2153,8 @@ def cases() -> list[Case]:
         Case("holdfast-readiness-authored-helper-controls", _authored_helper_controls),
         Case("holdfast-readiness-authored-body-declaration-controls", _authored_body_and_declaration_controls),
         Case("holdfast-readiness-packet-contract-refusals", _packet_contract_refusals),
+        Case("holdfast-readiness-packet-file-refusals", _packet_file_refusals),
+        Case("holdfast-readiness-frontend-lowering-refusals", _frontend_lowering_refusals),
         Case("holdfast-readiness-deployment-dependency-refusals", _deployment_dependency_refusals),
         Case("holdfast-readiness-portable-bundle-positive-and-refusals", _portable_bundle_positive_and_tamper_refusals),
     ]

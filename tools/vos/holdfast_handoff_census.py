@@ -76,6 +76,8 @@ _REVIEWED_SOURCES: Final = {
     "tools/toolchain/packet_source_core.py": "d9023fafeb11aeac981f87b179e949a445278a75c3c5860685d3750ee7885c0c",
     "tools/rocq/sync_core.v": "1aa825b7f5ea0077f917c1d7c6fbe9daa991f43e45c670a7a68b7f0dc50bc1e1",
     "tools/rocq/packet_caller.v": "d1c0a1d4729a01089f1283c15f9f1ea605fa8ad4794079c4afd040b6d6158649",
+    "tools/toolchain/frontend_correspondence.py": "19cfeca62c9d10a39aa14633e888448cc93916dca0174490b2d8bb54539be69c",
+    "tools/rocq/frontend_correspondence.v": "f4fde9daaac9aef1dbdfa9e3fa71d1b95e423f603db8074b4ec89a404972824f",
     "tools/rocq/packet_span_layout.v": "040f81d37c80d87f165561441a0060dfa41a42c84f88c3eba4f927ebf5a04daf",
     "tools/rocq/packet_authored_core.v": "20e4c650d1e8e6959b9eecfcc08ec042044d8fd2fc12716ce23d42c71b1f9a82",
     "tools/rocq/packet_package_syntax.v": "07c08e0b3e29bef7f986ed34def7ced19d62af4e342fa46d3c5e9c0ec91a502e",

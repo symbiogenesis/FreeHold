@@ -17,6 +17,7 @@ from vos import (
     copy_q25bb_client,
     holdfast_copy,
     holdfast_footprint,
+    holdfast_frontend,
     holdfast_handoff_census,
     holdfast_packet_entry,
     holdfast_pin,
@@ -2344,9 +2345,12 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
     handoff_verify = _load_json_object(handoff_verify_path) if handoff_verify_path.is_file() else {}
     handoff = _load_json_object(q25ba_dir / "verifiedos-handoff.json.gz", gzipped=True)
     core_report = None
+    frontend_producer = None
     if q25ba_rev not in holdfast_handoff_census.LEGACY_REVISIONS:
         full_comparison = _load_json_object(q25ba_dir / "comparison.json")
         producers = _as_dict(full_comparison.get("live_producers"), "q25ba.comparison.live_producers")
+        if holdfast_handoff_census.requires_packet_file(q25ba_rev):
+            frontend_producer = _as_dict(producers.get("Q25at"), "q25ba.comparison.live_producers.Q25at")
         q25as = _as_dict(producers.get("Q25as"), "q25ba.comparison.live_producers.Q25as")
         report_sha = _require_sha256(q25as.get("report_sha256"), "q25ba.comparison.Q25as.report_sha256")
         core_report = _load_json_object(q25ba_dir / "core.json", sha256=report_sha)
@@ -2608,6 +2612,16 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
         scorecard["blocking_dependencies"] = dependencies
     if readiness_audits is not None:
         scorecard["readiness_audits"] = readiness_audits
+    if frontend_producer is not None:
+        digest = _require_sha256(frontend_producer.get("report_sha256"), "q25ba.comparison.Q25at.report_sha256")
+        frontend = _load_json_object(q25ba_dir / "frontend.json", sha256=digest)
+        try:
+            scorecard["frontend"] = holdfast_frontend.verify(
+                frontend, frontend_producer, handoff, packet_qualification, qual,
+            )
+        except ValueError as error:
+            raise ReadinessError(f"retained frontend trial: {error}") from error
+        ready_locally.append("q25at_packet_and_copy_guarded_lowerings")
     if copy_live_id is not None:
         scorecard["copy_live_id"] = copy_live_id
         ready_locally.append("q25bb_copy_live_id_source_binding")
