@@ -208,6 +208,13 @@ At the measured weight density, the projected three-billion-parameter model need
 
 ## Research handoff to unwritten inference proofs
 
+For a candidate using [inference certificates](../background/open-math-conjectures.md#inference-proof-and-output-policy),
+bind the output policy alongside the model and inputs. Test a token that
+satisfies the allowed score gap but differs from the exact choice. A proof
+of the relaxed policy cannot justify an exact-token claim. Include the
+observable refusal case, verifier memory and per-request verification work
+in the comparison.
+
 The [e-means and SuperEMeans assessment](e-means-assessment.md#consumer-selection-and-acceptance)
 adds a conditional codebook-training lead for Q4b only when a concrete inference
 candidate uses clustering. Faster training, including dimension-pruned

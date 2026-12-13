@@ -490,6 +490,14 @@ accepted Rocq proof. Qualification still follows the existing incorporation,
 non-vacuity and fresh-gate boundaries. This applies equally to new, AI-assisted
 and established repositories.
 
+The [December examples](../background/open-math-conjectures.md#what-the-december-formalizations-establish)
+give two useful controls. Compare a result importing a classification proof
+with one taking classification as an explicit argument. Both can pass the
+same axiom allowlist. Conversely, a paper-wide dependency list can include
+an axiom used only in an appendix. Read the selected theorem's parameters
+and measure its own dependency closure. Keep separate verdicts for kernel
+replay, comparison to the frozen statement and any incomplete checks.
+
 Two [surveyed formalizations](../background/open-math-conjectures.md#eleven-square-packing-and-certificate-trust)
 make that distinction concrete. Eleven-square packing combines geometric
 arguments and checked numerical cases, with native compiler trust explicitly

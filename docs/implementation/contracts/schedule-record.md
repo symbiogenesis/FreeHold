@@ -77,6 +77,12 @@ still requires all joint traffic alternatives, refresh and completion occupancy.
 A matching-round schedule can pass endpoint coloring while failing that boundary;
 this is a useful negative comparison for a proposed transfer reduction.
 
+For [streaming weighted matching](../../background/open-math-conjectures.md#streaming-weighted-matching),
+count each input pass and the storage for retained edges and the output.
+Use a round with disjoint edges of weights one and zero, both required.
+Returning just the first attains the optimal weight but fails admission.
+Check required transfers and their windows separately from weight.
+
 ### No-wait synthesis for line topologies
 
 Li et al. encode each path along a daisy chain as an interval of directed egress
