@@ -30,6 +30,7 @@ from vos import (
     receipts,
     supervisor,
     supervisor_image,
+    supervisor_manifest,
     trace,
 )
 
@@ -39,9 +40,9 @@ TEXT_BASE = 0x80200000
 DATA_BASE = 0x80008000
 SLOT = 200000
 STACK = 16384
-MANIFEST_SLOT = 512
+MANIFEST_SLOT = supervisor_manifest.SLOT
 IMAGE_MANIFEST_BASE = DATA_BASE - MANIFEST_SLOT
-IMAGE_MANIFEST_SECTION = ".supervisor_manifest"
+IMAGE_MANIFEST_SECTION = supervisor_manifest.SECTION
 GRANTS_PER_GENERATION = 3
 INPUTS = ("components/supervisor/include", "components/supervisor/src", "components/supervisor/test/context_join.c",
           "kernel/include", "kernel/src", "tools/vos/lifecycle_target.py",
@@ -50,7 +51,7 @@ INPUTS = ("components/supervisor/include", "components/supervisor/src", "compone
           "tools/vos/kernel_target.py", "tools/vos/kernelrun.py", "tools/vos/trace.py",
           "tools/vos/boot_handoff.py", "tools/vos/jsonc.py", *model_build_receipt.INPUTS,
           "tools/vos/compiler_diff.py", "tools/vos/supervisor.py", "tools/vos/supervisor_image.py",
-          "tools/vos/package_artifacts.py")
+          "tools/vos/supervisor_manifest.py", "tools/vos/package_artifacts.py")
 
 
 _MANIFEST_LOAD_FORMS: dict[int, tuple[dialect.Row, ...]] = {

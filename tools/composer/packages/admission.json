@@ -36,11 +36,11 @@
     },
     {
       "path": "tools/vos/composition.py",
-      "sha256": "9cbedddddc8a981886c575e6c2a527e1e651e95c74b47a4679f8391f663c57ee"
+      "sha256": "48abf132b4c29db726c424a56382380847e514290eecf03a2d851a6efbede40a"
     },
     {
       "path": "tools/composer/composition.schema.json",
-      "sha256": "e8aa98a5919e92242e6006e334897bf44a64942ed4b98988c6159dfc21708244"
+      "sha256": "004a5f6f3326c332a6b44e2847349de59457c250dd71edef9bc4a971bdab8941"
     },
     {
       "path": "tools/composer/package.schema.json",
@@ -185,6 +185,10 @@
     {
       "path": "tools/vos/schema.py",
       "sha256": "fbd6cedfc035470c88f73ee36653157829ae4b2d88a6151fd222b31065f69fd6"
+    },
+    {
+      "path": "tools/vos/supervisor_manifest.py",
+      "sha256": "72ffae1deecab31e873b83087543e6fb388675acba3510c5aa5c974c60441144"
     },
     {
       "path": "tools/vos/trace.py",

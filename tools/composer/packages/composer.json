@@ -28,11 +28,11 @@
     },
     {
       "path": "tools/vos/composition.py",
-      "sha256": "9cbedddddc8a981886c575e6c2a527e1e651e95c74b47a4679f8391f663c57ee"
+      "sha256": "48abf132b4c29db726c424a56382380847e514290eecf03a2d851a6efbede40a"
     },
     {
       "path": "tools/composer/composition.schema.json",
-      "sha256": "e8aa98a5919e92242e6006e334897bf44a64942ed4b98988c6159dfc21708244"
+      "sha256": "004a5f6f3326c332a6b44e2847349de59457c250dd71edef9bc4a971bdab8941"
     },
     {
       "path": "tools/composer/package.schema.json",
@@ -44,7 +44,7 @@
     },
     {
       "path": "tools/vos/cli/composer.py",
-      "sha256": "944384debc1a2e88414bcb69bacbd924f1309fa4898c9065ec6dd2a3c5fc903b"
+      "sha256": "cf6989bfd03c2a2aa8bbe10dfc025e4bf70371b58c381af7bacc7ae8388ed7c3"
     },
     {
       "path": "tools/composer/fixed-package.schema.json",
@@ -311,6 +311,10 @@
       "sha256": "87b81f29528a556c3c4ba6990596bd9f65d7b6d80fbed1171e7fd7a3a39b15fa"
     },
     {
+      "path": "tools/vos/supervisor_manifest.py",
+      "sha256": "72ffae1deecab31e873b83087543e6fb388675acba3510c5aa5c974c60441144"
+    },
+    {
       "path": "tools/vos/trace.py",
       "sha256": "bd8c4e7fa21a4ab6f53cecf3e7e1f2b01fd5df009450c55465990cec407b9483"
     }
@@ -320,7 +324,7 @@
       "id": "composition-input",
       "source": {
         "path": "tools/composer/composition.schema.json",
-        "sha256": "e8aa98a5919e92242e6006e334897bf44a64942ed4b98988c6159dfc21708244"
+        "sha256": "004a5f6f3326c332a6b44e2847349de59457c250dd71edef9bc4a971bdab8941"
       }
     },
     {

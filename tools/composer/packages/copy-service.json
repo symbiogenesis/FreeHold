@@ -140,7 +140,7 @@
     },
     {
       "path": "tools/vos/composition.py",
-      "sha256": "9cbedddddc8a981886c575e6c2a527e1e651e95c74b47a4679f8391f663c57ee"
+      "sha256": "48abf132b4c29db726c424a56382380847e514290eecf03a2d851a6efbede40a"
     },
     {
       "path": "tools/vos/config.py",
@@ -232,7 +232,7 @@
     },
     {
       "path": "tools/vos/lifecycle_target.py",
-      "sha256": "bee6aeee53d8ced62891c1979ff795406581dda80bc0c9091d4c757ac017f178"
+      "sha256": "52e451eab5c0bed66e26fabad354e9bde2f9c438e57906df4be9a01355691422"
     },
     {
       "path": "tools/vos/model_build_receipt.py",
@@ -316,7 +316,11 @@
     },
     {
       "path": "tools/vos/supervisor_image.py",
-      "sha256": "63677352aad3b8f92046a3bfdbefaeeb05536b885bc97e59f06cfe4f9162ae71"
+      "sha256": "e9c3f362e6f04648391abc87c7d6aed636bac5c2f8feb6b505a1864a61db4ec5"
+    },
+    {
+      "path": "tools/vos/supervisor_manifest.py",
+      "sha256": "72ffae1deecab31e873b83087543e6fb388675acba3510c5aa5c974c60441144"
     },
     {
       "path": "tools/vos/trace.py",

@@ -16,7 +16,15 @@ from functools import lru_cache
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast, override
 
-from vos import asm, boot, composer, package_artifacts, receipts, source_bindings
+from vos import (
+    asm,
+    boot,
+    composer,
+    package_artifacts,
+    receipts,
+    source_bindings,
+    supervisor_manifest,
+)
 from vos import image as elf_image
 from vos.jsonutil import unique_object
 from vos.schema import strict_integer_validator
@@ -234,14 +242,15 @@ def _placements(root: Path, raw: dict[str, Any], roster: boot.Roster) -> None:
                        for region in memory):
                 raise CompositionError(f"{member['id']} {section}: misplaced extent")
             extents.append((f"{member['id']} {section}", start, size))
-    for extent_field, width in (("tohost", 8), ("graph_placement", None)):
-        value = raw[extent_field]
+    for extent_field, width in (("tohost", boot.HTIF_BYTES), ("graph_placement", None),
+                                ("manifest_base", supervisor_manifest.SLOT)):
+        value = raw.get(extent_field)
         if value is None:
             continue
         start = int(value if width is not None else value["base"], 16)
         size = width if width is not None else value["bytes"]
-        if ((width is not None and start % 8)
-                or not any(region.holds(start, size) and (width is None or region.writable)
+        if ((width is not None and start % width)
+                or not any(region.holds(start, size) and (extent_field != "tohost" or region.writable)
                            for region in memory)):
             raise CompositionError(f"{extent_field}: misplaced extent")
         extents.append((extent_field, start, size))
@@ -369,7 +378,8 @@ def _load(root: Path, source: str) -> tuple[dict[str, Any], dict[str, str], boot
             if declared.kind != "image" and member["imports"]:
                 raise CompositionError(f"{member['id']}: only image members have image imports")
             for symbol, target in member["imports"].items():
-                if (re.fullmatch(r"[A-Za-z_][A-Za-z_0-9]*", symbol) is None or symbol == "tohost"
+                if (re.fullmatch(r"[A-Za-z_][A-Za-z_0-9]*", symbol) is None
+                        or symbol in ("tohost", supervisor_manifest.SYMBOL)
                         or target == member["id"] or target not in roster.by_id()
                         or roster.by_id()[target].kind != "image"):
                     raise CompositionError(f"{member['id']}: invalid image import {symbol}")
@@ -394,6 +404,8 @@ def _load(root: Path, source: str) -> tuple[dict[str, Any], dict[str, str], boot
                 or any(delay > policy["ceiling"] for delay in policy["backoff"])):
             raise CompositionError("supervisor policy violates the immutable C manifest bounds")
         _placements(root, raw, roster)
+        if raw.get("manifest_base") is not None:
+            supervisor_manifest.manifest_bytes(_manifest(raw))
         _graph(root, raw, roster)
         return raw, {"path": source, "sha256": digest(data)}, roster, roster_binding
 
@@ -491,6 +503,7 @@ def _projections(root: Path, raw: dict[str, Any], input_binding: dict[str, str],
                 "name": raw["name"], "roster": boot.CONTRACT,
                 "configuration": raw["configuration"], "tohost": raw["tohost"],
                 "graph_placement": raw["graph_placement"], "inst_limit": raw["inst_limit"],
+                "manifest_base": raw.get("manifest_base"),
                 "members": [{**m, "status": roster.by_id()[m["id"]].status} for m in image]}),
             "admission-request.json": envelope("production-admission-request-skeleton", {
                 "image_slot": "main-die-image", "image_sha256": None, "graph_sha256": None,
@@ -578,9 +591,9 @@ def _distinct_artifacts(root: Path, artifacts: dict[str, dict[str, str]]) -> Non
             raise CompositionError("build record: runtime members share a substituted artifact")
 
 
-def _image_graph(root: Path, image: dict[str, str], graph: bytes,
-                 placement: dict[str, Any] | None) -> None:
-    """Join the regenerated graph to the actual physical image-load bytes."""
+def _image_attachments(root: Path, image: dict[str, str], graph: bytes, raw: dict[str, Any]) -> None:
+    """Join the regenerated graph and any declared manifest to physical image bytes."""
+    placement = raw["graph_placement"]
     if placement is None:
         raise CompositionError("build record: unresolved graph placement")
     snapshot = _path(root, image["path"]).read_bytes()
@@ -596,29 +609,44 @@ def _image_graph(root: Path, image: dict[str, str], graph: bytes,
         raise CompositionError("build record: graph/image binding: embedded graph bytes differ")
     if len(section.data) > placement["bytes"]:
         raise CompositionError("build record: graph/image binding: graph exceeds reserved extent")
+    if raw.get("manifest_base") is not None:
+        try:
+            manifest = elf_image.read_only_section(snapshot, supervisor_manifest.SECTION)
+        except ValueError as error:
+            raise CompositionError(f"build record: manifest/image binding: {error}") from error
+        if (manifest.addr != int(raw["manifest_base"], 16)
+                or manifest.data != supervisor_manifest.slot_bytes(_manifest(raw))):
+            raise CompositionError("build record: supervisor manifest address, policy or padding differs")
+
+
+def _build_inputs(root: Path, source: str, outputs: dict[str, bytes],
+                  artifacts: dict[str, dict[str, str]], graph: bytes,
+                  ) -> tuple[dict[str, Any], dict[str, str], dict[str, str]]:
+    raw, input_binding, roster, roster_binding = _load(root, source)
+    if outputs != _projections(root, raw, input_binding, roster, roster_binding):
+        raise CompositionError("build record: stale projection bindings")
+    composed = _graph(root, raw, roster)
+    if composed is None or composer.graph_bytes(composed) != graph:
+        raise CompositionError("build record: stale or missing graph binding")
+    slots = {m["artifact_slot"] for m in raw["members"] if roster.by_id()[m["id"]].kind != "offline"}
+    if not isinstance(artifacts, dict):
+        raise CompositionError("build record: malformed artifact map: expected an object")
+    if set(artifacts) != slots:
+        raise CompositionError("build record: artifact slots differ from the runtime roster")
+    with _checked_scope():
+        for ref in artifacts.values():
+            _bound(root, ref)
+    _distinct_artifacts(root, artifacts)
+    return raw, input_binding, roster_binding
 
 
 def build_record(root: Path, source: str, outputs: dict[str, bytes],
                  artifacts: dict[str, dict[str, str]], image: dict[str, str], graph: bytes) -> dict[str, object]:
     """Resolve produced artifact slots separately; this is byte binding, not admission."""
     with _session_scope(root):
-        raw, input_binding, roster, roster_binding = _load(root, source)
-        expected = _projections(root, raw, input_binding, roster, roster_binding)
-        if outputs != expected:
-            raise CompositionError("build record: stale projection bindings")
-        composed = _graph(root, raw, roster)
-        if composed is None or composer.graph_bytes(composed) != graph:
-            raise CompositionError("build record: stale or missing graph binding")
-        slots = {m["artifact_slot"] for m in raw["members"] if roster.by_id()[m["id"]].kind != "offline"}
-        if not isinstance(artifacts, dict):
-            raise CompositionError("build record: malformed artifact map: expected an object")
-        if set(artifacts) != slots:
-            raise CompositionError("build record: artifact slots differ from the runtime roster")
-        with _checked_scope():
-            for ref in [*artifacts.values(), image]:
-                _bound(root, ref)
-        _distinct_artifacts(root, artifacts)
-        _image_graph(root, image, graph, raw["graph_placement"])
+        raw, input_binding, roster_binding = _build_inputs(root, source, outputs, artifacts, graph)
+        _bound(root, image)
+        _image_attachments(root, image, graph, raw)
         binding = _binding(root, raw, input_binding, roster_binding)
         # Produced bytes can drift while source bindings are constructed. Recheck
         # their declared identities at this publication boundary as well.
@@ -697,6 +725,18 @@ def inspect_installed_layout(root: Path, source: str, record: object,
     snapshot = _path(root, image["path"]).read_bytes()
     if digest(snapshot) != image["sha256"]:
         raise CompositionError(f"stale source binding: {image['path']}")
+    inventory = _layout_inventory(snapshot, recipe, checked["artifacts"])
+    # Recheck that the physical snapshot and all build inputs remain bound when
+    # reporting the inventory, without changing the saved build record.
+    validate_build_record(root, source, record, outputs, graph, image)
+    return {"schema_version": 1, "kind": "installed-layout-observation",
+            "image": image, "build_record_sha256": digest(composer.canonical_bytes(record)),
+            **inventory, "production_admission": False, "final_target_acceptance": False}
+
+
+def _layout_inventory(snapshot: bytes, recipe: dict[str, Any],
+                      artifacts: dict[str, dict[str, str]]) -> dict[str, object]:
+    """Check one immutable ELF snapshot against the already validated recipe."""
     try:
         loads = elf_image.read_fixed_loads(snapshot, allow_empty_loads=True)
     except ValueError as error:
@@ -716,7 +756,7 @@ def inspect_installed_layout(root: Path, source: str, record: object,
         entry_symbol = f"{name}.{member['entry']}"
         expected_symbols.append((entry_symbol, f".text.{name}", entry,
                                  elf_image.SHF_ALLOC | elf_image.SHF_EXECINSTR))
-        members.append({"member": name, "artifact": checked["artifacts"][member["artifact_slot"]],
+        members.append({"member": name, "artifact": artifacts[member["artifact_slot"]],
                         "declared_entry": entry, "entry_symbol": entry_symbol})
         for kind, flags in (("text", elf_image.PF_R | elf_image.PF_X),
                             ("data", elf_image.PF_R | elf_image.PF_W)):
@@ -730,6 +770,11 @@ def inspect_installed_layout(root: Path, source: str, record: object,
     graph_base = int(graph_placement["base"], 16)
     reservations[tohost] = ("tohost", boot.HTIF_BYTES, elf_image.PF_R | elf_image.PF_W, True)
     reservations[graph_base] = ("handler graph", graph_placement["bytes"], elf_image.PF_R, True)
+    if recipe["manifest_base"] is not None:
+        manifest_base = int(recipe["manifest_base"], 16)
+        reservations[manifest_base] = ("supervisor manifest", supervisor_manifest.SLOT, elf_image.PF_R, True)
+        expected_symbols.append((supervisor_manifest.SYMBOL, supervisor_manifest.SECTION, manifest_base,
+                                 elf_image.SHF_ALLOC))
     if loads.entry != members[0]["declared_entry"]:
         raise CompositionError("installed layout: ELF entry differs from the first member")
 
@@ -751,13 +796,84 @@ def inspect_installed_layout(root: Path, source: str, record: object,
         inventory.append({"name": name, "base": base, "reserved_bytes": size,
                           "flags": flags, "loaded": observed.get(base)})
     _verify_installed_symbols(snapshot, loads, expected_symbols)
-    # Recheck that the physical snapshot and all build inputs remain bound when
-    # reporting the inventory, without changing the saved build record.
-    validate_build_record(root, source, record, outputs, graph, image)
-    return {"schema_version": 1, "kind": "installed-layout-observation",
-            "image": image, "build_record_sha256": digest(composer.canonical_bytes(record)),
-            "entry": loads.entry, "tohost": tohost, "members": members, "reservations": inventory,
-            "production_admission": False, "final_target_acceptance": False}
+    return {"entry": loads.entry, "tohost": tohost, "members": members, "reservations": inventory}
+
+
+@dataclass
+class _Product:
+    name: str
+    artifact: dict[str, str]
+    entry: int
+    imports: dict[str, int]
+    sections: list[elf_image.Section]
+    symbols: dict[str, tuple[str, int]]
+
+
+def _assemble_products(root: Path, recipe: dict[str, Any],
+                       artifacts: dict[str, dict[str, str]]) -> Generator[_Product]:
+    """Resolve entry imports and consume exactly the digest-bound source snapshots."""
+    for member in recipe["members"]:
+        if member["placement"] is None or member["entry"] is None:
+            raise CompositionError(f"installed assembly: unresolved {member['id']} placement or entry")
+    if recipe["tohost"] is None:
+        raise CompositionError("installed assembly: unresolved tohost placement")
+    entries = {member["id"]: int(member["placement"]["text_base"], 16)
+               for member in recipe["members"]}
+    for member in recipe["members"]:
+        name = member["id"]
+        artifact = artifacts[member["artifact_slot"]]
+        data = _path(root, artifact["path"]).read_bytes()
+        if digest(data) != artifact["sha256"]:
+            raise CompositionError(f"stale source binding: {artifact['path']}")
+        placement = member["placement"]
+        resolved = {"tohost": int(recipe["tohost"], 16),
+                    **{symbol: entries[target] for symbol, target in member["imports"].items()}}
+        if recipe["manifest_base"] is not None and name in ("kernel", "supervisor"):
+            resolved[supervisor_manifest.SYMBOL] = int(recipe["manifest_base"], 16)
+        try:
+            unit = asm.Assembler(data.decode("utf-8"), artifact["path"],
+                                 text_base=entries[name], data_base=int(placement["data_base"], 16),
+                                 externals=resolved)
+            sections, symbols, entry = unit.assemble()
+        except (UnicodeError, asm.AsmError, ValueError, ArithmeticError) as error:
+            raise CompositionError(f"installed assembly: {name}: {error}") from error
+        if symbols.get("_start") != (".text", entries[name]) or entry != entries[name]:
+            raise CompositionError(f"installed assembly: {name}: _start must name the first text byte")
+        for kind, section in zip(("text", "data"), sections, strict=True):
+            if len(section.data) > placement[f"{kind}_bytes"]:
+                raise CompositionError(f"installed assembly: {name} {kind} exceeds its reservation")
+        yield _Product(name, artifact, entry, resolved, sections, symbols)
+
+
+def assembly_image(root: Path, source: str, outputs: dict[str, bytes], graph: bytes,
+                   artifacts: dict[str, dict[str, str]]) -> bytes:
+    """Construct the physical ELF for a fully declared assembly composition."""
+    with _session_scope(root):
+        _build_inputs(root, source, outputs, artifacts, graph)
+    recipe = json.loads(outputs["recipe-members.json"])["payload"]
+    if recipe["manifest_base"] is None or recipe["graph_placement"] is None:
+        raise CompositionError("assembly image: unresolved manifest or graph placement")
+    sections: list[elf_image.Section] = []
+    symbols: dict[str, tuple[str, int]] = {}
+    for product in _assemble_products(root, recipe, artifacts):
+        for region in product.sections:
+            sections.append(replace(region, name=f"{region.name}.{product.name}"))
+        for name, (section, address) in product.symbols.items():
+            symbols[f"{product.name}.{name}"] = (f"{section}.{product.name}", address)
+    manifest = supervisor_manifest.slot_bytes(json.loads(outputs["manifest.json"])["payload"])
+    for symbol, attachment in (
+            ("tohost", elf_image.Section(".htif", int(recipe["tohost"], 16),
+                                         bytearray(boot.HTIF_BYTES), writable=True)),
+            ("handler_graph", elf_image.Section(".handler_graph", int(recipe["graph_placement"]["base"], 16),
+                                                bytearray(graph))),
+            (supervisor_manifest.SYMBOL, elf_image.Section(supervisor_manifest.SECTION,
+                                                          int(recipe["manifest_base"], 16), bytearray(manifest)))):
+        sections.append(attachment)
+        symbols[symbol] = (attachment.name, attachment.addr)
+    entry = int(recipe["members"][0]["placement"]["text_base"], 16)
+    blob = elf_image.elf_bytes(sections, symbols, entry)
+    _layout_inventory(blob, recipe, artifacts)
+    return blob
 
 
 def inspect_installed_assembly(root: Path, source: str, record: object,
@@ -777,36 +893,17 @@ def inspect_installed_assembly(root: Path, source: str, record: object,
         raise CompositionError(f"stale source binding: {image['path']}")
     loads = elf_image.read_fixed_loads(snapshot, allow_empty_loads=True)
     loaded = {segment.address: segment.data for segment in loads.segments}
-    entries = {member["id"]: int(member["placement"]["text_base"], 16)
-               for member in recipe["members"]}
     comparisons: list[dict[str, object]] = []
-    for member in recipe["members"]:
-        name = member["id"]
-        artifact = checked["artifacts"][member["artifact_slot"]]
-        data = _path(root, artifact["path"]).read_bytes()
-        if digest(data) != artifact["sha256"]:
-            raise CompositionError(f"stale source binding: {artifact['path']}")
-        placement = member["placement"]
-        resolved = {"tohost": int(recipe["tohost"], 16),
-                    **{symbol: entries[target] for symbol, target in member["imports"].items()}}
-        try:
-            unit = asm.Assembler(data.decode("utf-8"), artifact["path"],
-                                 text_base=entries[name], data_base=int(placement["data_base"], 16),
-                                 externals=resolved)
-            sections, symbols, entry = unit.assemble()
-        except (UnicodeError, asm.AsmError, ValueError, ArithmeticError) as error:
-            raise CompositionError(f"installed assembly: {name}: {error}") from error
-        if symbols.get("_start") != (".text", entries[name]) or entry != entries[name]:
-            raise CompositionError(f"installed assembly: {name}: _start must name the first text byte")
+    for product in _assemble_products(root, recipe, checked["artifacts"]):
         regions: dict[str, object] = {}
-        for kind, section in zip(("text", "data"), sections, strict=True):
+        for kind, section in zip(("text", "data"), product.sections, strict=True):
             expected = bytes(section.data)
             if expected != loaded.get(section.addr, b""):
-                raise CompositionError(f"installed assembly: {name} {kind} bytes differ from physical load")
+                raise CompositionError(f"installed assembly: {product.name} {kind} bytes differ from physical load")
             regions[kind] = {"base": section.addr, "bytes": len(expected),
                              "sha256": digest(expected)}
-        comparisons.append({"member": name, "artifact": artifact, "entry": entry,
-                            "resolved_imports": resolved, **regions})
+        comparisons.append({"member": product.name, "artifact": product.artifact, "entry": product.entry,
+                            "resolved_imports": product.imports, **regions})
     # Check input identities again after all product bytes were consumed. The
     # report does not claim that these host reads form an atomic snapshot.
     validate_build_record(root, source, record, outputs, graph, image)
