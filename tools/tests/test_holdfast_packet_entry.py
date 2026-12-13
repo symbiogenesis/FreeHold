@@ -18,6 +18,7 @@ from vos import (
     image,
     trace,
 )
+from vos.retained_evidence import read_record
 
 _REVISION = "a" * 40
 _BASE = 0x80000000
@@ -250,7 +251,7 @@ def _caller_trace_controls() -> None:
     root = Path(__file__).resolve().parents[2]
     bundle = root / "docs/implementation/retained-evidence/holdfast-q25ba-7281618-20261205"
     layout = json.loads((root / composition_packet.CALL_LAYOUT_REL).read_bytes())
-    cases = json.loads((bundle / "protected-entry-report.json").read_bytes())["cases"]
+    cases = json.loads(read_record(bundle / "protected-entry-report.json"))["cases"]
     for name, case in cases.items():
         lines = gzip.decompress((bundle / f"{name}.sail.log.gz").read_bytes()).decode().splitlines()
         observation = holdfast_packet_caller.observe(lines, name, case["symbols"], case["result_address"], layout)

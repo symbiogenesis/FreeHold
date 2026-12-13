@@ -24,6 +24,7 @@ from vos import (
     holdfast_q25ba,
 )
 from vos.jsonutil import unique_object
+from vos.retained_evidence import read_record, record_exists
 
 SCHEMA: Final = "verifiedos-holdfast-readiness/1"
 
@@ -392,6 +393,21 @@ def _load_json_object(path: Path, *, gzipped: bool = False, sha256: str | None =
             raw = gzip.decompress(raw)
     except (OSError, EOFError) as exc:
         raise ReadinessError(f"cannot read JSON object from {path}: {exc}") from exc
+    return _json_object(path, raw, sha256)
+
+
+def _retained_bytes(path: Path) -> bytes:
+    try:
+        return read_record(path)
+    except (OSError, ValueError) as exc:
+        raise ReadinessError(f"cannot read retained record {path}: {exc}") from exc
+
+
+def _retained_json(path: Path, *, sha256: str | None = None) -> dict[str, Any]:
+    return _json_object(path, _retained_bytes(path), sha256)
+
+
+def _json_object(path: Path, raw: bytes, sha256: str | None) -> dict[str, Any]:
     if sha256 is not None and _sha256_bytes(raw) != sha256:
         raise ReadinessError(f"{path} SHA-256 mismatch with receipt")
     try:
@@ -1673,7 +1689,7 @@ def _resolve_artifact_bundle(
     if actual_sha != expected_sha:
         raise ReadinessError(f"{kind}.comparison.reused_from manifest SHA-256 {actual_sha} != {expected_sha}")
     orig_dir = manifest_path.parent
-    orig_comp = _load_json_object(orig_dir / "comparison.json")
+    orig_comp = _retained_json(orig_dir / "comparison.json")
     if orig_comp.get("replay_mode") == "reused":
         raise ReadinessError(f"{kind}.comparison.reused_from must reference a full replay, not another reused bundle")
     return orig_dir, orig_rev
@@ -1689,7 +1705,7 @@ def _verify_readiness_audits(
 ) -> dict[str, Any] | None:
     meta = q25ba_comparison.get("readiness_audits")
     has_files = any(
-        (q25ba_dir / name).is_file()
+        record_exists(q25ba_dir / name)
         for name in ("packet-entry-audit.json", "packet-source-core.json", "smt-trial.json")
     )
     coverage = verified_handoff["packet_source_core"]
@@ -1700,9 +1716,9 @@ def _verify_readiness_audits(
     audits_out: dict[str, Any] = {}
 
     ea_path = q25ba_dir / "packet-entry-audit.json"
-    if (ea_path.is_file() or (isinstance(meta, Mapping) and "Q25ap_entry_audit" in meta)
+    if (record_exists(ea_path) or (isinstance(meta, Mapping) and "Q25ap_entry_audit" in meta)
             or bridge is not None or entry_tools is not None):
-        ea = _load_json_object(ea_path)
+        ea = _retained_json(ea_path)
         if ea.get("production_admission") is not False:
             raise ReadinessError("q25ba/packet-entry-audit.json: production_admission must be False")
         if ea.get("rocq_verified") is not True or ea.get("axioms") != []:
@@ -1751,11 +1767,11 @@ def _verify_readiness_audits(
 
     sc_path = q25ba_dir / "packet-source-core.json"
     sc_meta = meta.get("Q25at_source_core") if isinstance(meta, Mapping) else None
-    if sc_path.is_file() or sc_meta is not None or coverage is not None:
+    if record_exists(sc_path) or sc_meta is not None or coverage is not None:
         expected_sha = None
         if isinstance(sc_meta, Mapping) and "sha256" in sc_meta:
             expected_sha = _require_sha256(sc_meta["sha256"], "q25ba.comparison.Q25at_source_core.sha256")
-        sc = _load_json_object(sc_path, sha256=expected_sha)
+        sc = _retained_json(sc_path, sha256=expected_sha)
         if sc.get("accepted") is not True or sc.get("deployed_claims_closed") is not False:
             raise ReadinessError("q25ba/packet-source-core.json: must be accepted with deployed_claims_closed False")
         sc_rocq = _as_dict(sc.get("rocq"), "q25ba.packet-source-core.rocq")
@@ -1867,8 +1883,8 @@ def _verify_readiness_audits(
                 audits_out["Q25at_source_core"]["kernel_erasure"] = neighbor
 
     st_path = q25ba_dir / "smt-trial.json"
-    if st_path.is_file() or (isinstance(meta, Mapping) and "Q25fe_smt_trial" in meta):
-        st = _load_json_object(st_path)
+    if record_exists(st_path) or (isinstance(meta, Mapping) and "Q25fe_smt_trial" in meta):
+        st = _retained_json(st_path)
         if st.get("production_admission") is not False:
             raise ReadinessError("q25ba/smt-trial.json: production_admission must be False")
         st_rocq = _as_dict(st.get("rocq_replay"), "q25ba.smt-trial.rocq_replay")
@@ -1989,6 +2005,18 @@ def _verify_copy_source_law_join(
         raise ReadinessError("copy source-law live or verification coverage differs from the retained qualification")
 
 
+def _identity_member(directory: Path, name: str, entry: Mapping[str, Any], label: str) -> bytes:
+    """Check the manifest against the logical record, independent of archive storage."""
+    path = directory / name
+    if (entry.get("path") != name or entry.get("encoding") != "identity"
+            or not path.resolve().is_relative_to(directory.resolve()) or type(entry.get("bytes")) is not int):
+        raise ReadinessError(f"{label} has an invalid path, encoding or size")
+    raw = _retained_bytes(path)
+    if entry["bytes"] != len(raw):
+        raise ReadinessError(f"{label} has an invalid size")
+    return raw
+
+
 def _load_copy_members(
     directory: Path, manifest_sha: str,
 ) -> tuple[dict[str, dict[str, Any]], dict[str, str]]:
@@ -2000,18 +2028,15 @@ def _load_copy_members(
     for name in ("comparison.json", "report.json", "envelope.json", "controls.json", "native-parity.json",
                  "holdfast-qualification.json", "adapter-footprint.json", "retained-native-caller.json",
                  "package-cases.json", "original.lock", "reordered.lock", "stale-provider-lock.log"):
-        entry = _as_dict(files.get(name), f"q25bb manifest member {name}")
-        path = directory / name
-        if (entry.get("path") != name or entry.get("encoding") != "identity"
-                or not path.resolve().is_relative_to(directory.resolve()) or not path.is_file()
-                or type(entry.get("bytes")) is not int or entry["bytes"] != path.stat().st_size):
-            raise ReadinessError(f"q25bb manifest member {name} has an invalid path, encoding or size")
-        sha = _require_sha256(entry.get("sha256"), f"q25bb manifest member {name}")
+        label = f"q25bb manifest member {name}"
+        entry = _as_dict(files.get(name), label)
+        raw = _identity_member(directory, name, entry, label)
+        sha = _require_sha256(entry.get("sha256"), label)
         if name == "stale-provider-lock.log":
-            if _sha256_file(path) != sha:
+            if _sha256_bytes(raw) != sha:
                 raise ReadinessError("q25bb stale provider refusal log digest differs")
         else:
-            documents[name] = _load_json_object(path, sha256=sha)
+            documents[name] = _json_object(directory / name, raw, sha)
         digests[name] = sha
     return documents, digests
 
@@ -2027,14 +2052,11 @@ def _verify_copy_fixed_development_join(
     manifest = _load_json_object(directory / "manifest.json", sha256=_COPY_PLACEMENT_MANIFEST_SHA)
     files = _as_dict(manifest.get("files"), "q25bb fixed placement manifest files")
     name = "fixed-development-join.json"
-    entry = _as_dict(files.get(name), "q25bb fixed placement manifest member")
-    path = directory / name
-    if (entry.get("path") != name or entry.get("encoding") != "identity"
-            or not path.resolve().is_relative_to(directory.resolve()) or not path.is_file()
-            or type(entry.get("bytes")) is not int or entry["bytes"] != path.stat().st_size):
-        raise ReadinessError("q25bb fixed placement manifest member has an invalid path, encoding or size")
-    digest = _require_sha256(entry.get("sha256"), "q25bb fixed placement member")
-    prior = _load_json_object(path, sha256=digest)
+    label = "q25bb fixed placement manifest member"
+    entry = _as_dict(files.get(name), label)
+    raw = _identity_member(directory, name, entry, label)
+    digest = _require_sha256(entry.get("sha256"), label)
+    prior = _json_object(directory / name, raw, digest)
     if (prior.get("schema") != "verifiedos-holdfast-q25bb-fixed-development-join/1"
             or prior.get("frozen_source_revision") != copy_q25bb_client.FROZEN_SOURCE_REVISION
             or comparison.get("frozen_source_revision") != prior["frozen_source_revision"]
@@ -2316,7 +2338,7 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
         bundle_dirs[kind] = manifest_path.parent
         bundle_manifests[kind] = {"manifest": rel, "sha256": sha}
 
-    q25ba_comparison = _load_json_object(bundle_dirs["q25ba"] / "comparison.json")
+    q25ba_comparison = _retained_json(bundle_dirs["q25ba"] / "comparison.json")
     q25ba_dir, q25ba_rev = _resolve_artifact_bundle(
         ev_root, bundle_dirs["q25ba"], q25ba_comparison, "q25ba", revision
     )
@@ -2342,18 +2364,18 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
             and not holdfast_handoff_census.requires_packet_file(q25ba_rev)):
         raise ReadinessError("q25ba: the active pin requires the complete packet file, outcome and caller proofs")
     handoff_verify_path = q25ba_dir / "handoff-verify.json"
-    handoff_verify = _load_json_object(handoff_verify_path) if handoff_verify_path.is_file() else {}
+    handoff_verify = _retained_json(handoff_verify_path) if record_exists(handoff_verify_path) else {}
     handoff = _load_json_object(q25ba_dir / "verifiedos-handoff.json.gz", gzipped=True)
     core_report = None
     frontend_producer = None
     if q25ba_rev not in holdfast_handoff_census.LEGACY_REVISIONS:
-        full_comparison = _load_json_object(q25ba_dir / "comparison.json")
+        full_comparison = _retained_json(q25ba_dir / "comparison.json")
         producers = _as_dict(full_comparison.get("live_producers"), "q25ba.comparison.live_producers")
         if holdfast_handoff_census.requires_packet_file(q25ba_rev):
             frontend_producer = _as_dict(producers.get("Q25at"), "q25ba.comparison.live_producers.Q25at")
         q25as = _as_dict(producers.get("Q25as"), "q25ba.comparison.live_producers.Q25as")
         report_sha = _require_sha256(q25as.get("report_sha256"), "q25ba.comparison.Q25as.report_sha256")
-        core_report = _load_json_object(q25ba_dir / "core.json", sha256=report_sha)
+        core_report = _retained_json(q25ba_dir / "core.json", sha256=report_sha)
         if (
             any(q25as.get(key) != value for key, value in core_report.items())
             or type(handoff_verify.get("source_closure_count")) is not int
@@ -2383,7 +2405,7 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
     simulator_sha = tools["simulator"]
     profile_sha = tools["profile"]
 
-    bindings = _load_json_object(q25ba_dir / "bindings.json")
+    bindings = _retained_json(q25ba_dir / "bindings.json")
     exec_inputs = _as_dict(bindings.get("execution_inputs"), "q25ba.bindings.execution_inputs")
     exec_files = _as_dict(exec_inputs.get("files"), "q25ba.bindings.execution_inputs.files")
     for key, expected_sha in (("ccomp", ccomp_sha), ("simulator", simulator_sha), ("profile", profile_sha)):
@@ -2394,7 +2416,7 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
                 f"q25ba/bindings.json {key} SHA-256 {actual} differs from handoff {expected_sha}"
             )
 
-    protected_report = _load_json_object(q25ba_dir / "protected-entry-report.json")
+    protected_report = _retained_json(q25ba_dir / "protected-entry-report.json")
     _verify_protected_entry_cases(protected_report, q25ba_rev, "q25ba.protected-entry-report")
     if q25ba_rev not in _PRE_BODY_SYNTAX_REVISIONS:
         full_packet_manifest_sha = (
@@ -2405,15 +2427,11 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
         members = _as_dict(packet_manifest.get("files"), "q25ba manifest files")
 
         def read_compiler_log(name: str) -> bytes:
-            entry = _as_dict(members.get(name), f"q25ba manifest member {name}")
-            path = q25ba_dir / name
-            if (entry.get("path") != name or entry.get("encoding") != "identity"
-                    or not path.resolve().is_relative_to(q25ba_dir.resolve()) or not path.is_file()
-                    or type(entry.get("bytes")) is not int or entry["bytes"] != path.stat().st_size):
-                raise ReadinessError(f"q25ba manifest member {name} has an invalid path, encoding or size")
-            raw = path.read_bytes()
-            if _sha256_bytes(raw) != _require_sha256(entry.get("sha256"), f"q25ba manifest member {name}"):
-                raise ReadinessError(f"q25ba manifest member {name} digest differs")
+            label = f"q25ba manifest member {name}"
+            entry = _as_dict(members.get(name), label)
+            raw = _identity_member(q25ba_dir, name, entry, label)
+            if _sha256_bytes(raw) != _require_sha256(entry.get("sha256"), label):
+                raise ReadinessError(f"{label} digest differs")
             return raw
 
         try:
@@ -2431,7 +2449,7 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
                 f"q25ba/protected-entry-report.json {key} SHA-256 {actual} differs from handoff {expected_sha}"
             )
 
-    q25bb_comparison = _load_json_object(bundle_dirs["q25bb"] / "comparison.json")
+    q25bb_comparison = _retained_json(bundle_dirs["q25bb"] / "comparison.json")
     _require_revision(q25bb_comparison.get("holdfast_revision"), "q25bb.comparison.holdfast_revision", revision)
     for flag, expected_val in copy_q25bb_client.NON_ACCEPTANCE_FLAGS.items():
         if q25bb_comparison.get(flag) is not expected_val:
@@ -2443,7 +2461,7 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
     )
     orig_q25bb_comparison = q25bb_comparison
     if q25bb_dir != bundle_dirs["q25bb"]:
-        orig_q25bb_comparison = _load_json_object(q25bb_dir / "comparison.json")
+        orig_q25bb_comparison = _retained_json(q25bb_dir / "comparison.json")
         _require_revision(
             orig_q25bb_comparison.get("holdfast_revision"),
             "q25bb.reused_from.comparison.holdfast_revision",
@@ -2515,7 +2533,7 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
         except ValueError as error:
             raise ReadinessError(f"q25bb retained providers: {error}") from error
 
-    q35_report = _load_json_object(bundle_dirs["q35"] / "report.json")
+    q35_report = _retained_json(bundle_dirs["q35"] / "report.json")
     q35_hf = _as_dict(q35_report.get("holdfast"), "q35.report.holdfast")
     _require_revision(q35_hf.get("revision"), "q35.report.holdfast.revision", revision)
     preflight = _as_dict(q35_report.get("emitter_preflight"), "q35.report.emitter_preflight")
@@ -2614,7 +2632,7 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
         scorecard["readiness_audits"] = readiness_audits
     if frontend_producer is not None:
         digest = _require_sha256(frontend_producer.get("report_sha256"), "q25ba.comparison.Q25at.report_sha256")
-        frontend = _load_json_object(q25ba_dir / "frontend.json", sha256=digest)
+        frontend = _retained_json(q25ba_dir / "frontend.json", sha256=digest)
         try:
             scorecard["frontend"] = holdfast_frontend.verify(
                 frontend, frontend_producer, handoff, packet_qualification, qual,

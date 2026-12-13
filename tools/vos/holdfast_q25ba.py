@@ -18,6 +18,7 @@ if str(_TOOLS) not in sys.path:
     sys.path.insert(0, str(_TOOLS))
 
 from vos.jsonutil import unique_object  # noqa: E402
+from vos.retained_evidence import read_record, record_exists  # noqa: E402
 
 DEFAULT_BUNDLE_REL: Final = "docs/implementation/retained-evidence/holdfast-q25ba-f594585-20261127"
 EXPECTED_REUSE_TOML_SHA256: Final = (
@@ -222,8 +223,8 @@ def validate_manifest(
             f"manifest.files.{name}: path must equal {name!r}, got {entry.get('path')!r}",
         )
         member_path = bundle_dir / name
-        _require(member_path.is_file(), f"manifest member missing on disk: {name}")
-        raw = member_path.read_bytes()
+        _require(record_exists(member_path), f"manifest member missing on disk: {name}")
+        raw = read_record(member_path)
 
         encoding = entry.get("encoding")
         if name == "qualification.json.gz":

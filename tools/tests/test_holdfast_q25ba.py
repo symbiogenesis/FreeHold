@@ -5,13 +5,13 @@ import copy
 import gzip
 import hashlib
 import json
-import shutil
 import tempfile
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any, cast
 
 from tests.harness import TOOLS, Case, ensure
+from tests.retained import copy_records
 from vos import holdfast_q25ba as q25ba
 
 INDEPENDENT_CASES = True
@@ -320,7 +320,7 @@ def _suite_refusals() -> None:
 def _manifest_digest_refusals() -> None:
     with tempfile.TemporaryDirectory(prefix="q25ba-manifest-") as td:
         bundle = Path(td) / "bundle"
-        shutil.copytree(LIVE_BUNDLE_DIR, bundle)
+        copy_records(LIVE_BUNDLE_DIR, bundle)
         q25ba.validate_bundle_dir(bundle)
 
         # Corrupt identity member digest

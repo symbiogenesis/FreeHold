@@ -10,6 +10,7 @@ from typing import Any
 from tests.harness import Case, ensure
 from vos import holdfast_handoff_census
 from vos.corpus import find_root
+from vos.retained_evidence import read_record
 
 INDEPENDENT_CASES = True
 _SOURCE = (
@@ -38,7 +39,7 @@ def _prior() -> tuple[dict[str, Any], dict[str, Any]]:
 
 
 def _copy_qualification() -> dict[str, Any]:
-    return json.loads((_COPY / "holdfast-qualification.json").read_bytes())
+    return json.loads(read_record(_COPY / "holdfast-qualification.json"))
 
 
 def _copy_live_coverage() -> dict[str, Any]:

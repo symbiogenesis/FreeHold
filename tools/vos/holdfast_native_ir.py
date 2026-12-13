@@ -16,6 +16,7 @@ from typing import Any, Final, cast
 
 from vos import holdfast_native_execution, holdfast_pin
 from vos.jsonutil import unique_object
+from vos.retained_evidence import read_record
 
 SCHEMA: Final = "verifiedos-holdfast-native-ir/1"
 _SCOPE: Final = "holdfast-native-stage0-ir-v1"
@@ -145,9 +146,9 @@ def _member(path: Path, files: Mapping[str, Any], name: str, *, compressed: bool
     entry = _obj(files.get(name), name)
     _require(entry.get("path") == name and entry.get("encoding") == ("gzip" if compressed else "identity"),
              f"{name}: unexpected path or encoding")
-    source = (path.parent / name).resolve()
-    _require(source.is_relative_to(path.parent.resolve()), f"{name}: member escapes bundle")
-    raw = source.read_bytes()
+    source = path.parent / name
+    _require(source.resolve().is_relative_to(path.parent.resolve()), f"{name}: member escapes bundle")
+    raw = read_record(source)
     if compressed:
         _equal(entry.get("stored_bytes"), len(raw), f"{name} stored size")
         _equal(entry.get("stored_sha256"), _sha(raw), f"{name} stored digest")

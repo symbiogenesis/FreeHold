@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Behavioral tests and refusal controls for `vos.holdfast_pin` and `run.py holdfast-pin`."""
 
+import gzip
 import hashlib
 import json
 import subprocess
@@ -12,8 +13,11 @@ from typing import Any, cast
 from unittest.mock import patch
 
 from tests.harness import TOOLS, Case, ensure
+from tests.retained import copy_records
 from vos import copy_q25bb_client, holdfast_pin, holdfast_pin_replay
 from vos.cli import holdfast_pin as holdfast_pin_cli
+from vos.corpus import ARCHIVE_SUFFIX
+from vos.retained_evidence import read_record
 
 INDEPENDENT_CASES = True
 _ROOT = TOOLS.parent
@@ -217,6 +221,38 @@ def _manifest_json_uses_verified_bytes() -> None:
             checked = holdfast_pin._check_manifest_entry(root, entry, "test")
         ensure(checked == (manifest.resolve(), {"files": {}}), f"incorrect verification: {checked}")
         ensure(opened.call_count == 1, f"expected one manifest read, got {opened.call_count}")
+
+
+def _archived_member() -> None:
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        source, fixture = root / "bundle", root / "fixture"
+        source.mkdir()
+        name = "comparison.json"
+        raw = b'{"ok": true}\r\n'
+        entry = {"path": name, "bytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest()}
+        manifest = {"files": {name: entry}}
+        archive = source / (name + ARCHIVE_SUFFIX)
+        archive.write_bytes(gzip.compress(raw))
+        ensure(holdfast_pin._load_bundle_member_json(source, manifest, name) == {"ok": True},
+               "archived bytes must satisfy the original member binding")
+        copy_records(source, fixture)
+        ensure((fixture / name).read_bytes() == raw and not (fixture / archive.name).exists(),
+               "mutable fixture must contain the original logical bytes only")
+        (fixture / name).write_bytes(b"mutation")
+        try:
+            copy_records(source, fixture)
+        except FileExistsError:
+            ensure((fixture / name).read_bytes() == b"mutation", "fixture collision replaced a mutation")
+        else:
+            raise AssertionError("fixture copy permitted a destination collision")
+        archive.write_bytes(gzip.compress(raw.replace(b"true", b"null")))
+        try:
+            holdfast_pin._load_bundle_member_json(source, manifest, name)
+        except ValueError as exc:
+            ensure("digest or byte count mismatch" in str(exc), str(exc))
+        else:
+            raise AssertionError("modified archived member passed the original digest")
 
 
 def _non_acceptance_flag_refused() -> None:
@@ -684,7 +720,7 @@ def _diagnostic_parser_and_client_transition() -> None:
 def _reviewed_q25bb_adapter_transition() -> None:
     before, after = holdfast_pin_replay._DIAGNOSTIC_REVISIONS
     retained = _ROOT / holdfast_pin.EVIDENCE_REL / "holdfast-q25bb-pin-483efb3-20261205"
-    previous = json.loads((retained / "holdfast-qualification.json").read_text(encoding="utf-8"))
+    previous = json.loads(read_record(retained / "holdfast-qualification.json"))
     candidate = deepcopy(previous)
     changes = holdfast_pin_replay._Q25BB_ADAPTER_CHANGES
     for name, (_, new) in changes.items():
@@ -727,7 +763,7 @@ def _reviewed_q25bb_adapter_transition() -> None:
 def _copy_live_id_law_transition() -> None:
     before, after = holdfast_pin_replay._GUARDED_QUANTIFIER_REVISIONS
     retained = _ROOT / holdfast_pin.EVIDENCE_REL / "holdfast-q25bb-pin-3969cf3-20261204"
-    prior = json.loads((retained / "holdfast-qualification.json").read_text(encoding="utf-8"))
+    prior = json.loads(read_record(retained / "holdfast-qualification.json"))
     new = deepcopy(prior)
     binding = deepcopy(holdfast_pin_replay._LIVE_ID_BINDING)
     new["source_example"]["live_id_binding"] = binding
@@ -936,6 +972,7 @@ def cases() -> list[Case]:
         Case("holdfast-pin-stale-url-refused-and-repaired", _stale_url_refused_and_repaired),
         Case("holdfast-pin-manifest-digest-mismatch-refused", _manifest_digest_mismatch_refused),
         Case("holdfast-pin-manifest-json-uses-verified-bytes", _manifest_json_uses_verified_bytes),
+        Case("holdfast-pin-archived-member", _archived_member),
         Case("holdfast-pin-non-acceptance-flag-refused", _non_acceptance_flag_refused),
         Case("holdfast-pin-mismatched-report-revision-refused", _mismatched_report_revision_refused),
         Case("holdfast-pin-license-change-refused", _license_change_refused_unless_acknowledged),
