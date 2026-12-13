@@ -2337,6 +2337,34 @@ and release acceptance checks.
 
 ## Tool-library simplifications
 
+### Python validation consistency
+
+Start with the existing checker rules and [tool conventions](tools/README.md#the-conventions).
+Keep the changes in Python readers, their callers and focused controls.
+
+- **Document readers.** Share parsed bookmarks and entry locations across
+  co-read and the woven view. Check fenced examples, real headings, adjacent
+  entries and damaged ledgers. Preserve valid pair digests and require an
+  explicit reading for every change.
+- **Source and licence references.** Check local links and Python declaration
+  scopes under K-12 and every licence pointer under K-80. Exercise mixed cells,
+  missing owners, malformed tables and external links with focused fixtures.
+- **Synthesis provenance.** Check the complete binding cell against the
+  [binding grammar](rtl/synthesis-provenance.md#1-how-to-read-this) under K-76.
+  Exercise missing rationale, invalid settings and real configuration literals.
+- **Comparison and schema readers.** Use one [CI selection](tools/ci/README.md#change-selection)
+  decision per event. Test invalid comparisons and frozen selections. Combine
+  declarations across schema conjunctions and check both undeclared keys and
+  ordinary schema refusals.
+- **Evidence helpers.** Hash streams through EOF across short reads. Check
+  late failures and invalid chunk sizes. Reuse whole-file hashing for equivalent
+  source manifests and check embedded replay guards under Python optimization.
+  Preserve source names, order, digests and missing-file refusals.
+
+Join through focused behavioral controls, affected checker mutants and the
+[local handoff](AGENTS.md#tool-execution-and-validation). Keep hosted verdicts
+and native campaigns separate.
+
 The [completion log](docs/implementation/completion-log.md#markdown-validator-installation)
 records the accepted library changes. Host CI retains Linux validator installation
 permission and native lock controls.
