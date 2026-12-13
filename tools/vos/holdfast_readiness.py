@@ -368,6 +368,16 @@ _PACKET_ENTRY_BRIDGE_PREMISES: Final = (
     "initialized_descriptor_fields",
     "represented_destination_and_packet_spans",
 )
+_PACKET_STORE_HISTORY: Final = {
+    "theorems": [
+        "decoded_descriptor_valid", "caller_stores_establish_entry",
+        "short_caller_stores_enter_layout", "invalid_caller_stores_refused",
+    ],
+    "premises": [
+        "decoded_tag_seal_and_permissions", "36_bit_address_bounds",
+        "exact_pre_entry_store_history", "successful_destination_and_packet_decoding",
+    ],
+}
 
 
 class ReadinessError(ValueError):
@@ -1283,7 +1293,9 @@ def _verify_handoff_entry_bridge(handoff: Mapping[str, Any]) -> dict[str, Any] |
     producers = handoff.get("local_producers")
     producer = producers.get("Q25ap") if isinstance(producers, dict) else None
     live = producer.get("live_check") if isinstance(producer, dict) else None
-    required = _composed_packet_required(handoff, _PACKET_ENTRY_BRIDGE_PROOF)
+    revision = _require_revision(handoff.get("git_revision"), "handoff.git_revision")
+    history_required = holdfast_handoff_census.requires_packet_reconstruction(revision)
+    required = history_required or _composed_packet_required(handoff, _PACKET_ENTRY_BRIDGE_PROOF)
     if not (required or (isinstance(live, dict) and "entry_bridge" in live)):
         return None
     live = _as_dict(live, "Q25ap entry bridge live check")
@@ -1299,6 +1311,9 @@ def _verify_handoff_entry_bridge(handoff: Mapping[str, Any]) -> dict[str, Any] |
         raise ReadinessError("Q25ap entry bridge theorem inventory differs")
     if bridge.get("premises") != list(_PACKET_ENTRY_BRIDGE_PREMISES):
         raise ReadinessError("Q25ap entry bridge premise inventory differs")
+    if (history_required != ("store_history" in bridge)
+            or history_required and bridge["store_history"] != _PACKET_STORE_HISTORY):
+        raise ReadinessError("Q25ap entry bridge store history inventory differs")
     closure = _as_dict(handoff.get("source_closure"), "Q25ap entry bridge source closure")
     _verify_packet_proof_units(
         bridge.get("unit_sha256"), closure,
@@ -2396,6 +2411,9 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
     )
     if revision not in _PRE_GUARD_AND_ENTRY_REVISIONS and verified_handoff["packet_entry_tools"] is None:
         raise ReadinessError("q25ba: the active pin requires a replay with Q25ap live target tools")
+    if (holdfast_handoff_census.requires_packet_reconstruction(revision)
+            and "store_history" not in (verified_handoff["packet_entry_bridge"] or {})):
+        raise ReadinessError("q25ba: the active pin requires the caller store history proof")
     if revision in _PACKET_COMPOSED_REVISIONS and (
         verified_handoff["packet_entry_bridge"] is None
         or "runtime_projection_sha256" not in verified_handoff["packet_source_core"]["core"]
@@ -2582,6 +2600,8 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
             ready_locally.append("q25ap_q25aq_entry_exclusion_and_scalar_profile")
             if "entry_bridge" in readiness_audits["Q25ap_entry_audit"]:
                 ready_locally.append("q25ap_abstract_guard_layout_bridge")
+                if "store_history" in readiness_audits["Q25ap_entry_audit"]["entry_bridge"]:
+                    ready_locally.append("q25ap_abstract_caller_store_history")
         if "Q25at_source_core" in readiness_audits:
             ready_locally.append("q25at_authored_packet_source_core")
             if (coverage := verified_handoff["packet_source_core"]) is not None:
