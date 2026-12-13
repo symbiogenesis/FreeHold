@@ -814,19 +814,24 @@
     },
     {
       "id": "cogentic-logrank",
-      "title": "Deterministic communication upper bound below square-root rank",
-      "claim": "Cogentic reports an upper bound of 750*2^38*r^(1/2-0.000005) bits for Boolean matrices of real rank r >= 2. The polylogarithmic log-rank conjecture remains open.",
+      "title": "Deterministic two-party communication and real rank",
+      "claim": "Cogentic reports at most 750*2^38*r^(1/2-0.000005) bits for Boolean matrices of real rank r >= 2. Song and Zhang claim O(r^(1/3) log^7(2r)) for every finite total Boolean function of rank r >= 1. Neither upper bound settles the polylogarithmic conjecture.",
       "sources": [
         {
           "url": "https://github.com/google-research/google-research/blob/4a7bc8ab0bc770e71a259b7966c500496b99010a/cogentic_research_papers/logrank_conjecture/paper.pdf",
           "kind": "git",
           "identity": "4a7bc8ab0bc770e71a259b7966c500496b99010a"
+        },
+        {
+          "url": "https://hexagonmath.org/2612.01226v1",
+          "kind": "hexagon",
+          "identity": "2612.01226v1"
         }
       ],
-      "inspected": "2026-11-25",
+      "inspected": "2026-12-12",
       "stage": "source inspection",
       "assumptions": [
-        "The bound concerns deterministic two-party computation of a known Boolean predicate. The published manuscript announces a future Lean release."
+        "Both are manuscript bounds on deterministic two-party communication. The cube-root bound hides constants. No local replay or bound on padded, authenticated traffic follows."
       ],
       "consumer": {
         "artifact": "docs/assurance/proof-reuse/protocols.md#research-handoff-for-future-communication-proofs",
@@ -841,30 +846,31 @@
     {
       "id": "signal-binary",
       "title": "DeepMind Signal binary proof and exceptional inputs",
-      "claim": "The released development relates a particular AArch64 Signal messenger binary to symbolic and classical computational security models under explicit primitive and environment assumptions.",
+      "claim": "DeepMind's December revision relates the unpatched AArch64 libsignal-cli ELF to symbolic and computational session security. Rust panic paths execute through musl abort to SIGABRT with no external hooks or instruction overrides.",
       "sources": [
         {
-          "url": "https://github.com/google-deepmind/code-verification/blob/8c8d371f1962ac73435c8eb148678991f5c3470d/docs/PAPER_MAP.md",
+          "url": "https://github.com/google-deepmind/code-verification/blob/72cffaefbd014bdc9dea1765251eb851cf02914a/docs/PAPER_MAP.md",
           "kind": "git",
-          "identity": "8c8d371f1962ac73435c8eb148678991f5c3470d"
+          "identity": "72cffaefbd014bdc9dea1765251eb851cf02914a"
         },
         {
-          "url": "https://github.com/google-deepmind/code-verification/blob/8c8d371f1962ac73435c8eb148678991f5c3470d/README.md",
+          "url": "https://github.com/google-deepmind/code-verification/blob/72cffaefbd014bdc9dea1765251eb851cf02914a/README.md",
           "kind": "git",
-          "identity": "8c8d371f1962ac73435c8eb148678991f5c3470d"
+          "identity": "72cffaefbd014bdc9dea1765251eb851cf02914a"
         }
       ],
-      "inspected": "2026-11-25",
+      "inspected": "2026-12-12",
       "stage": "source inspection",
       "assumptions": [
-        "The checked interface intercepts panic entries and retains a lattice-sampler exceptional event. Its probability bound has a separate justification outside the Lean proof."
+        "The model has 1 GiB of memory and an 8 MiB stack. Symbol resolution identifies six SampleNTT entry points. Divergent seeds remain an exception to progress and contribute a term whose probability is unbounded in Lean.",
+        "The computational result uses Round-3 Kyber-1024 assumptions. The second clause adds a handshake HKDF random-oracle soundness premise. This inspection supplies no replay or CHERI-RV64 correspondence."
       ],
       "consumer": {
-        "artifact": "docs/assurance/proof-reuse/protocols.md",
+        "artifact": "docs/assurance/proof-reuse/protocols.md#signal-session-security-at-the-binary",
         "owner": "M6.9b/M6.9c and U-20 session proofs"
       },
       "disposition": "await workload",
-      "next_action": "Compare the implementation-to-protocol relation with the local binary and its actual sampler, finite-fuel refusal paths and observation model before reusing any theorem.",
+      "next_action": "Trace both success and observable finite-fuel exhaustion to the same FreeHold executable and security game. Account for a sampler that would eventually succeed after the local budget runs out.",
       "evidence": [
         "docs/background/open-math-conjectures.md#signal-session-security-at-the-binary",
         "docs/assurance/pq-reference-contract.md"
@@ -939,32 +945,293 @@
     },
     {
       "id": "deterministic-dlp",
-      "title": "Deterministic subexponential discrete logarithm preprint",
-      "claim": "Liu, Zhang and Ren claim a uniform deterministic multitape Turing machine solving discrete logarithms on prime-order elliptic curves E(F_p) (p > 3) and in prime fields F_p* in worst-case time 2^O(b/sqrt(log log b)) = p^o(1) and space 2^O(b/(log b)^(1/4)), where b = ceil(log2 p), with zero randomness and neither GRH nor smoothness heuristics, assuming OpenAI's October 2026 Cauchy-Hermite Boolean tensor contraction construction. The abstract also cites Las Vegas subexponential prime-field ECDLP algorithms by Akshima et al. (2026) and Kaarelson (2026).",
+      "title": "December discrete logarithm results and finite security estimates",
+      "claim": "Liu, Zhang and Ren retain a conditional deterministic subexponential bound for prime-order curves and prime-field multiplicative groups. Saroha reports that the specified November procedure is slower than exhaustive search at 255–256 bits. Akshima et al. give an expected-time claim for known point order with arbitrary cofactor. Sulmone distinguishes conditional elliptic-curve results from a separate deterministic finite-field time and polynomial-space theorem.",
       "sources": [
         {
           "url": "https://eprint.iacr.org/2026/3020",
           "kind": "eprint",
-          "identity": "2026/3020@2026-11-24T11:37:07Z"
+          "identity": "2026/3020@2026-12-03T10:54:55Z"
+        },
+        {
+          "url": "https://eprint.iacr.org/2026/3145",
+          "kind": "eprint",
+          "identity": "2026/3145@2026-12-01T07:00:44Z"
+        },
+        {
+          "url": "https://eprint.iacr.org/2026/3187",
+          "kind": "eprint",
+          "identity": "2026/3187@2026-12-03T12:50:19Z"
+        },
+        {
+          "url": "https://hexagonmath.org/2612.00740v2",
+          "kind": "hexagon",
+          "identity": "2612.00740v2"
+        },
+        {
+          "url": "https://hexagonmath.org/2612.00587v1",
+          "kind": "hexagon",
+          "identity": "2612.00587v1"
         }
       ],
-      "inspected": "2026-11-27",
+      "inspected": "2026-12-12",
       "stage": "source inspection",
       "assumptions": [
-        "Inspection covers the ePrint metadata page and abstract (received 2026-11-24, approved 2026-11-27); the PDF endpoint returned HTTP 403, so immutable PDF bytes, full proofs, constants and any AI-assistance disclosure have not been acquired or inspected here.",
-        "The claim is conditional on OpenAI's October 2026 Cauchy-Hermite Boolean tensor contraction construction, which is distinct from the fixed-width SAT Comparator target recorded in eth378 and has not been independently verified or replayed here; no peer review or machine-checked formalization is recorded.",
-        "The bound is purely asymptotic with unpriced hidden constants in the exponent and yields no concrete cost or crossover at 255- or 256-bit curves; classical ECDLP is only the classical hedge inside FreeHold's hybrid key exchange, while ROM boot uses SLH-DSA and PQ sessions use ML-KEM-1024 and ML-DSA-87."
+        "The tensor contraction premise and the fixed-width SAT target differ. The reported finite comparison concerns one procedure. It supplies no general lower bound or cost for a revised algorithm.",
+        "Selected group-theory lemmas do not certify the conditional running times. The reported end-to-end Lean time and space result takes a field presentation and concerns its multiplicative group. No external formalization was replayed here."
       ],
       "consumer": {
         "artifact": "docs/assurance/proof-reuse/crypto.md#research-handoff-for-unfinished-security-proofs",
         "owner": "Q28 cryptographic premise monitoring"
       },
       "disposition": "monitor security",
-      "next_action": "Acquire the PDF bytes for 2026/3020 and locate the cited Akshima et al. (2026) and Kaarelson (2026) preprints; check the exact Cauchy-Hermite tensor-contraction premise, hidden exponent constants and prime-order subgroup conditions before revising any classical-hedge security estimate, and retain the hybrid-combiner witness requirement that PQ security holds if the classical component fails.",
+      "next_action": "Compare exact group, cofactor, point-order knowledge, computational premise and finite cost before changing an estimate. Keep the combiner proof for a compromised classical component.",
       "evidence": [
         "docs/background/open-math-conjectures.md#classical-elliptic-curve-discrete-logarithm-and-diffie-hellman-hardness",
         "docs/assurance/proof-reuse/crypto.md#factoring-estimates-and-the-confidentiality-horizon",
         "docs/assurance/proof-reuse/crypto.md#research-handoff-for-unfinished-security-proofs"
+      ]
+    },
+    {
+      "id": "dedekind-erh",
+      "title": "Dedekind zeta and finite-order Hecke zeros",
+      "claim": "OpenAI family 384 covers Dedekind zeta zeros over all number fields and finite-order Hecke zeros in the open strip, including finite Euler-factor omissions for Hecke characters. Its Artin statement allows poles on the critical line. External checks report successful comparisons and kernel replays of the selected exports.",
+      "sources": [
+        {
+          "url": "https://github.com/openai/math/blob/0a7d702ba75db81ba09de7600adeefcd637588c1/lean/ComparatorChallenges/ExtendedRiemannHypothesis.lean",
+          "kind": "git",
+          "identity": "0a7d702ba75db81ba09de7600adeefcd637588c1"
+        },
+        {
+          "url": "https://github.com/openai/math/blob/0a7d702ba75db81ba09de7600adeefcd637588c1/lean/ComparatorChallenges/HeckeArtin.lean",
+          "kind": "git",
+          "identity": "0a7d702ba75db81ba09de7600adeefcd637588c1"
+        },
+        {
+          "url": "https://github.com/openai/math/blob/0a7d702ba75db81ba09de7600adeefcd637588c1/lean/docs/384.md",
+          "kind": "git",
+          "identity": "0a7d702ba75db81ba09de7600adeefcd637588c1"
+        },
+        {
+          "url": "https://github.com/openai/math/blob/0a7d702ba75db81ba09de7600adeefcd637588c1/preprints/Deterministic-Polynomial-Factorization-over-Prime-Fields-October-4-2026/build/sections/10-analytic.tex",
+          "kind": "git",
+          "identity": "0a7d702ba75db81ba09de7600adeefcd637588c1"
+        }
+      ],
+      "inspected": "2026-12-12",
+      "stage": "supplied replay",
+      "assumptions": [
+        "Sutherland's report linked in the survey concerns the published Lean statements. FreeHold did not replay them. The Dirichlet export here quantifies over primitive characters.",
+        "The auxiliary-prime argument in family 142 also needs the line Re(s)=1 with the principal pole permitted. Remaining estimates, finite algorithm and bit complexity need separate checks."
+      ],
+      "consumer": {
+        "artifact": "docs/implementation/fiat-crypto-emission.md#research-handoff-for-future-field-and-code-parameters",
+        "owner": "Field and code parameter generation"
+      },
+      "disposition": "await workload",
+      "next_action": "Match the characters and factors and justify the boundary before using the analytic bound. Verify each finite factorization by reconstruction, multiplicities and irreducibility.",
+      "evidence": [
+        "docs/background/open-math-conjectures.md#extended-riemann-hypothesis-and-hecke-l-functions",
+        "docs/background/open-math-conjectures.md#deterministic-polynomial-factorization-over-finite-fields"
+      ]
+    },
+    {
+      "id": "external-assumptions",
+      "title": "Explicit theorem hypotheses and imported axioms",
+      "claim": "PaperLib records a union of dependencies per paper. Axiom's group-theory solutions distinguish importing a classification proof from assuming its conclusion. Tencent's HYM072 completeness statement takes a hardness hypothesis explicitly.",
+      "sources": [
+        {
+          "url": "https://github.com/google-deepmind/formal-papers/blob/6fbdced1be1cb1154052f19f5ca64052e32dc819/README.md",
+          "kind": "git",
+          "identity": "6fbdced1be1cb1154052f19f5ca64052e32dc819"
+        },
+        {
+          "url": "https://github.com/AxiomMath/LeanEval-solutions/blob/88fe48fb09ede5083add0877f1b2247f68c7a5dd/README.md",
+          "kind": "git",
+          "identity": "88fe48fb09ede5083add0877f1b2247f68c7a5dd"
+        },
+        {
+          "url": "https://github.com/Tencent-Hunyuan/Hyra-results/blob/c418ac717723e5d85bbfc80aa9e24d126dfe947a/AI4Science/Results%20of%20benchmark%20HYM140/13%20more%20open%20mathematical%20problems%20solved%20by%20HyProve/HYM072/Lean/README.md",
+          "kind": "git",
+          "identity": "c418ac717723e5d85bbfc80aa9e24d126dfe947a"
+        }
+      ],
+      "inspected": "2026-12-12",
+      "stage": "source inspection",
+      "assumptions": [
+        "A private literature axiom may affect only an appendix. Explicit hypotheses can survive a standard-axiom check. No package was rebuilt here."
+      ],
+      "consumer": {
+        "artifact": "docs/assurance/proof-assistance.md#research-handoff-for-future-proof-producers",
+        "owner": "Portable proof assistance and external formal-artifact review"
+      },
+      "disposition": "evaluate now",
+      "next_action": "Read the exact statement, inspect remaining arguments and measure dependencies per theorem. Record kernel checks and statement comparisons separately.",
+      "evidence": [
+        "docs/background/open-math-conjectures.md#what-the-december-formalizations-establish"
+      ]
+    },
+    {
+      "id": "inference-policy",
+      "title": "Inference certificates and exact output policy",
+      "claim": "FlashProve distinguishes exact token equality from compliance with a clipped-gap serving policy. The selected public policy changes what acceptance establishes.",
+      "sources": [
+        {
+          "url": "https://github.com/anthropics/FlashProve/blob/9e2bdd8ff5bf9c62f18263d7dac189b0400b260c/guide/what-is-proved.md",
+          "kind": "git",
+          "identity": "9e2bdd8ff5bf9c62f18263d7dac189b0400b260c"
+        },
+        {
+          "url": "https://github.com/anthropics/FlashProve/blob/9e2bdd8ff5bf9c62f18263d7dac189b0400b260c/lean/THEOREM.md",
+          "kind": "git",
+          "identity": "9e2bdd8ff5bf9c62f18263d7dac189b0400b260c"
+        }
+      ],
+      "inspected": "2026-12-12",
+      "stage": "source inspection",
+      "assumptions": [
+        "Soundness concerns the Lean verifier in a random-oracle model. Testing the C++ verifier and CUDA prover leaves their correspondence open."
+      ],
+      "consumer": {
+        "artifact": "docs/performance/inference-demand.md#research-handoff-to-unwritten-inference-proofs",
+        "owner": "Q4b inference comparison and M6.6 session descriptor"
+      },
+      "disposition": "await workload",
+      "next_action": "Bind the output policy and test a permitted near-tie that differs from exact selection. Account for refusals, verifier bytes and work per request.",
+      "evidence": [
+        "docs/background/open-math-conjectures.md#inference-proof-and-output-policy"
+      ]
+    },
+    {
+      "id": "residue-cover",
+      "title": "Distinct covering systems and conflicting service deadlines",
+      "claim": "The Hy4 HYM004 classes cover all integers with distinct moduli from 6 to 165. Assigning each slot to the smallest eligible modulus respects minimum rest, yet task 7 misses the window from 30 through 36.",
+      "sources": [
+        {
+          "url": "https://github.com/Tencent-Hunyuan/Hyra-results/blob/c418ac717723e5d85bbfc80aa9e24d126dfe947a/AI4Science/Results%20of%20benchmark%20HYM140/52%20open%20mathematical%20problems%20solved%20by%20Hy4/HYM004/Solution.md",
+          "kind": "git",
+          "identity": "c418ac717723e5d85bbfc80aa9e24d126dfe947a"
+        },
+        {
+          "url": "https://arxiv.org/pdf/2508.18062v1",
+          "kind": "arxiv",
+          "identity": "2508.18062v1"
+        },
+        {
+          "url": "docs/background/pinwheel-evidence/cover.py",
+          "kind": "local-sha256",
+          "identity": "7fe49d2468c8d9043fd254492216093d12bd991e18db9cdb933dd1608d6d9c24"
+        }
+      ],
+      "inspected": "2026-12-12",
+      "stage": "independent replay",
+      "assumptions": [
+        "The replay checked all 1,663,200 residues including wraparound. Maximum service gaps would require at least 3,317,838 unit grants in that frame. The result concerns one grant per slot and gives no platform timing bound."
+      ],
+      "consumer": {
+        "artifact": "docs/implementation/contracts/schedule-record.md#research-handoff-for-schedule-synthesis",
+        "owner": "Q23d ensemble schedule admission"
+      },
+      "disposition": "evaluate now",
+      "next_action": "Use this negative case when evaluating a periodic producer. Check each original service window across the join even if every slot is occupied.",
+      "evidence": [
+        "docs/background/open-math-conjectures.md#pinwheel-scheduling-the-56-theorem-and-relaxed-synthesis",
+        "docs/background/pinwheel-evidence/README.md#a-cover-that-misses-a-service-deadline"
+      ]
+    },
+    {
+      "id": "streaming-matching",
+      "title": "Optional transfers by matching and set packing",
+      "claim": "Tencent's Hy4 HYM128 manuscript reports a deterministic (1−ε) approximation in O(ε^-3) insertion-only passes and O(n poly(1/ε) log n) bits including the output. Hajiaghayi and Mittal give a (1/4+o(1))k approximation factor for maximum-weight packing of disjoint sets of size at most k.",
+      "sources": [
+        {
+          "url": "https://github.com/Tencent-Hunyuan/Hyra-results/blob/c418ac717723e5d85bbfc80aa9e24d126dfe947a/AI4Science/Results%20of%20benchmark%20HYM140/52%20open%20mathematical%20problems%20solved%20by%20Hy4/HYM128/Solution.md",
+          "kind": "git",
+          "identity": "c418ac717723e5d85bbfc80aa9e24d126dfe947a"
+        },
+        {
+          "url": "https://arxiv.org/abs/2612.07662v2",
+          "kind": "arxiv",
+          "identity": "2612.07662v2"
+        }
+      ],
+      "inspected": "2026-12-12",
+      "stage": "source inspection",
+      "assumptions": [
+        "The matching stream is a simple undirected graph with nonnegative O(log n)-bit weights and rational 0 < ε < 1/2. Set packing requires conflicts to be exactly set intersections. Even an optimum can omit a mandatory transfer."
+      ],
+      "consumer": {
+        "artifact": "docs/implementation/contracts/schedule-record.md#research-handoff-for-schedule-synthesis",
+        "owner": "Q23d ensemble schedule admission"
+      },
+      "disposition": "await workload",
+      "next_action": "Charge storage and input replay for the actual graph. Check all mandatory transfers and resource conflicts separately from the matching weight.",
+      "evidence": [
+        "docs/background/open-math-conjectures.md#streaming-weighted-matching"
+      ]
+    },
+    {
+      "id": "pinwheel-windows",
+      "title": "Exact rational service windows in periodic schedules",
+      "claim": "The local check accepts an 18-slot word for periods (6,6,6,9,9,9,65/2). It rejects a period-5/2 task with cyclic gaps 3,3,2,2 despite satisfying the mean and every one-visit constraint.",
+      "sources": [
+        {
+          "url": "https://arxiv.org/abs/2611.10624v1",
+          "kind": "arxiv",
+          "identity": "2611.10624v1"
+        },
+        {
+          "url": "https://hexagonmath.org/2612.00093v2",
+          "kind": "hexagon",
+          "identity": "2612.00093v2"
+        },
+        {
+          "url": "docs/background/pinwheel-evidence/check.py",
+          "kind": "local-sha256",
+          "identity": "79010abcf9d60c76cb4c178167607b454a1fd3579c15a5fed221a5d86b271a3f"
+        }
+      ],
+      "inspected": "2026-12-12",
+      "stage": "independent replay",
+      "assumptions": [
+        "The replay covers finite words under unit service. Direct cyclic counts agree on the small controls. The general 5/6 result, the 17/20 result with minimum period four and the 13/15 result with minimum five and at most four distinct periods remain external claims."
+      ],
+      "consumer": {
+        "artifact": "docs/implementation/contracts/schedule-record.md#research-handoff-for-schedule-synthesis",
+        "owner": "Q23d ensemble schedule admission"
+      },
+      "disposition": "evaluate now",
+      "next_action": "Verify the expanded word against original periods before charging frame storage, service overhead, resource conflicts and joint traffic.",
+      "evidence": [
+        "docs/background/open-math-conjectures.md#pinwheel-scheduling-the-56-theorem-and-relaxed-synthesis",
+        "docs/background/pinwheel-evidence/README.md#rational-service-windows"
+      ]
+    },
+    {
+      "id": "binary-rank",
+      "title": "Binary lower bounds for small matrix products",
+      "claim": "Wu and Peng report exact bilinear rank at least 32 for the 3-by-4-by-4 tensor and 39 for the 4-by-4-by-4 tensor over F2. Reduction modulo two extends the bounds to integer coefficients and rational coefficients with odd denominators.",
+      "sources": [
+        {
+          "url": "https://hexagonmath.org/2612.00461v1",
+          "kind": "hexagon",
+          "identity": "2612.00461v1"
+        }
+      ],
+      "inspected": "2026-12-12",
+      "stage": "source inspection",
+      "assumptions": [
+        "The local rational 48-product replay uses halves. This reduction does not apply to that scheme. No verification program from the lower-bound paper was rerun here."
+      ],
+      "consumer": {
+        "artifact": "docs/implementation/contracts/compute-semantic.md#arithmetic-research-handoff",
+        "owner": "Q30g finite arithmetic comparison"
+      },
+      "disposition": "await workload",
+      "next_action": "Match field, shape and coefficient domain before comparing exact product counts. Evaluate numerical behavior and finite resource costs independently.",
+      "evidence": [
+        "docs/background/open-math-conjectures.md#finite-matrix-multiplication-with-48-products",
+        "docs/background/rank48-replay.md"
       ]
     }
   ]

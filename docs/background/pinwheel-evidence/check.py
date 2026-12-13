@@ -13,6 +13,8 @@ successor.
 
 import sys
 from collections import deque
+from fractions import Fraction
+from itertools import product
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -20,6 +22,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 from vos.pyversion import require_supported
 
 type Vector = tuple[int, ...]
+type Periods = tuple[int | Fraction, ...]
 
 PREFIX = (3, 4, 5, 20, 22)
 
@@ -84,24 +87,69 @@ def feasible(periods: Vector) -> tuple[bool, int]:
     return start not in removed, len(succ)
 
 
-def word_serves(word: Vector, periods: Vector) -> bool:
-    """Whether repeating word meets every window, the initial ones included."""
+def word_serves(word: Vector, periods: Periods) -> bool:
+    """Check all [rational service windows](README.md#rational-service-windows)."""
     n = len(word)
     if not n or any(type(task) is not int or not 0 <= task < len(periods) for task in word):
         return False
     for task, period in enumerate(periods):
-        slots = [t for t, x in enumerate(word) if x == task]
-        if not slots or slots[0] >= period:
+        if type(period) not in (int, Fraction) or period < 1:
             return False
-        for here, there in zip(slots, slots[1:] + [slots[0] + n], strict=True):
-            if there - here > period:
+        slots = [t for t, x in enumerate(word) if x == task]
+        m = len(slots)
+        p, q = period.numerator, period.denominator
+        if m * p < n * q:
+            return False
+        cyclic = slots + [t + n for t in slots]
+        # Integer windows concatenate exactly, so checking one gap suffices.
+        limit = 1 if q == 1 else m
+        for k in range(1, limit + 1):
+            if any((cyclic[i + k] - t - 1) * q >= k * p for i, t in enumerate(slots)):
                 return False
     return True
 
 
+def direct_windows(word: Vector, periods: Periods) -> bool:
+    """Small-word oracle. Peel off whole frames and count each possible remainder."""
+    n = len(word)
+    doubled = word * 2
+    for task, period in enumerate(periods):
+        if word.count(task) * period < n:
+            return False
+        for length in range(1, n):
+            minimum = length // period
+            if any(doubled[i:i + length].count(task) < minimum for i in range(n)):
+                return False
+    return True
+
+
+def rational_controls() -> list[str]:
+    failures = []
+    if not word_serves((0, 1, 0, 1, 1), (Fraction(5, 2), Fraction(5, 3))):
+        failures.append("exact fractional rates")
+    # Task zero has gaps 3, 3, 2, 2. Slots 1 through 5 contain only one zero.
+    if word_serves((0, 1, 1, 0, 1, 1, 0, 1, 0, 1), (Fraction(5, 2), 2)):
+        failures.append("two-visit window")
+    if word_serves((0, 1, 1), (Fraction(5, 2), 2)):
+        failures.append("insufficient mean rate")
+    periods = (6, 6, 6, 9, 9, 9, Fraction(65, 2))
+    witness = (0, 1, 3, 2, 6, 4, 0, 1, 5, 2, 6, 3, 0, 1, 4, 2, 6, 5)
+    if not word_serves(witness, periods) or not direct_windows(witness, periods):
+        failures.append("seven-task witness")
+    choices = (Fraction(5, 3), 2, Fraction(5, 2), 3)
+    for n in range(1, 7):
+        for word in product((0, 1), repeat=n):
+            for pair in product(choices, repeat=2):
+                if word_serves(word, pair) != direct_windows(word, pair):
+                    failures.append(f"window count disagreement on {word} with {pair}")
+                    return failures
+    return failures
+
+
 def main() -> int:
     require_supported(ROOT)
-    failures = []
+    failures = rational_controls()
+    print("rational service windows and direct counts agree:", not failures)
     for periods, want in CONTROLS.items():
         got = feasible(periods)[0]
         print(f"control {periods}: feasible={got}")

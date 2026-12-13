@@ -31,6 +31,14 @@ For a future field or code construction, make the finite representation explicit
 
 For example, a generator that needs a square root modulo a new odd prime `p` can use Tonelli–Shanks with a quadratic nonresidue found by a deterministic search. Dirichlet GRH supplies the analytic premise that bounds this search to `O((log p)^2)` candidates. Cogentic reports a direct deterministic construction with a subexponential bit bound independent of that analytic argument. For a proposed workload, specify the modulus size, count modular operations and scratch, and verify the selected nonresidue `z` by checking `z^((p-1)/2) = -1 mod p`. A consumer can check a proposed root by squaring it. These checks need only the selected prime field. [Nonresidue bound](https://arxiv.org/html/2404.08380v2#S1.SS1) · [Cogentic, Theorem 1.2](https://github.com/google-research/google-research/blob/4a7bc8ab0bc770e71a259b7966c500496b99010a/cogentic_research_papers/deterministic_factoring_l34/README.md)
 
+The [extended Riemann and Hecke results](../background/open-math-conjectures.md#extended-riemann-hypothesis-and-hecke-l-functions)
+provide a candidate argument for the uniform zero-free strip used to find
+auxiliary primes. Match the finite-order characters and omitted factors.
+Check the boundary at real part one separately, allowing the principal
+pole. A zero-free open strip alone leaves that boundary undecided. Retain
+the finite primality and reconstruction checks regardless of the search
+method.
+
 ## Acceptance predicate
 
 The generation half is accepted only when:
