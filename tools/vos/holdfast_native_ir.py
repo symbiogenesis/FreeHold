@@ -91,6 +91,8 @@ _CONTROLS: Final = (
     "missing_error_exit_restoration_refused",
 )
 _NON_ACCEPTANCE: Final = ("artifact_accepted", "production_admission", "full_machine_refinement_closed")
+_PACKET_CONTROLS: Final = (("perturbed-empty-view-origin", "empty"), ("perturbed-full-view-origin", "full"),
+                           ("perturbed-writable-partial-view", "partial"))
 _DEPLOYED_CLAIMS: Final = {
     "Q25ba": ("entry_descriptor_validity", "packet_functional_result", "returned_view_authority"),
     "Q25bb": ("copy_service_exact_image_admission", "copy_service_installed_wiring", "copy_service_target_envelopes"),
@@ -358,13 +360,35 @@ def _check_argument(
     return cast(str, mode)
 
 
-def _acyclic_calls(edges: Mapping[str, set[str]]) -> None:
-    """The selected Stage 0 clients have no direct or mutual recursion."""
+def _call_order(edges: Mapping[str, set[str]]) -> list[str]:
+    """Check acyclicity and order callees before their callers."""
     pending = dict(edges)
+    order: list[str] = []
     while pending:
         leaves = {name for name, targets in pending.items() if not targets}
         _require(bool(leaves), "static call graph contains a cycle")
+        order.extend(sorted(leaves))
         pending = {name: targets - leaves for name, targets in pending.items() if name not in leaves}
+    return order
+
+
+def _frame_bounds(functions: Mapping[str, dict[str, Any]]) -> dict[str, dict[str, int]]:
+    """Bound simultaneous IR frames and slots along each static call path.
+
+    Calls in sequence or in separate iterations reuse the caller's depth.
+    Maxima are independent, with no physical stack layout or byte costs assumed.
+    """
+    edges = {name: {node["callee"] for node in _nodes(fn["frame"]) if node["op"] == "call_static"}
+             for name, fn in functions.items()}
+    bounds: dict[str, dict[str, int]] = {}
+    for name in _call_order(edges):
+        slots = functions[name]["frame"]["spill_slots"]
+        local = {"frames": 1, "slots": len(slots),
+                 "cap_slots": sum(slot["slot_kind"] == "cap" for slot in slots),
+                 "int_slots": sum(slot["slot_kind"] == "int" for slot in slots)}
+        bounds[name] = {key: count + max((bounds[target][key] for target in edges[name]), default=0)
+                        for key, count in local.items()}
+    return bounds
 
 
 def _call_frames(functions: list[Any]) -> dict[str, Any]:
@@ -420,7 +444,7 @@ def _call_frames(functions: list[Any]) -> dict[str, Any]:
                 callees[target] = callees.get(target, 0) + 1
         summary[name] = {"parameters": formal_slots, "callees": callees, "argument_modes": arguments}
         edges[name] = set(callees)
-    _acyclic_calls(edges)
+    _call_order(edges)
     return summary
 
 
@@ -542,7 +566,7 @@ def _observed_call_frames(name: str, value: object, observed: dict[str, Any]) ->
     _require(all(slots[kind] <= observed["purecap_frame_check"][f"total_{kind}_slots"] for kind in slots),
              "observed parameters exceed frame slots")
     _require(borrows <= observed["census"]["family_counts"]["capability"], "observed borrows exceed capability census")
-    _acyclic_calls({name: set(frame["callees"]) for name, frame in frames.items()})
+    _call_order({name: set(frame["callees"]) for name, frame in frames.items()})
     return {"static_calls": calls, "borrowed_arguments": borrows, "parameter_slots": sum(slots.values())}
 
 
@@ -626,9 +650,9 @@ def _copy_gaps(functions: dict[str, Any]) -> dict[str, object]:
             "empty_match_bodies": sorted(empty_arms)}
 
 
-def _execute(
-    programs: dict[str, dict[str, Any]], inputs: dict[str, Any], qmanifest: Path, qfiles: dict[str, Any],
-) -> dict[str, object]:
+def _packet_inputs(
+    inputs: dict[str, Any], qmanifest: Path, qfiles: dict[str, Any],
+) -> tuple[str, list[dict[str, Any]], dict[str, list[dict[str, Any]]]]:
     from vos.holdfast_q25ba import EXPECTED_ENTRY_MISMATCHES
 
     raw = _member(qmanifest, qfiles, "qualification.json.gz", compressed=True)
@@ -642,21 +666,42 @@ def _execute(
     packet = _obj(runs.get("first_slice"), "first-slice observations")
     _require(packet.get("scope") == "compiled-development-scalar-descriptor", "packet comparison scope differs")
     calls = [_obj(call, "packet call") for call in _array(packet.get("calls"), "packet calls")]
+    _equal([call.get("case") for call in calls], holdfast_native_execution.PACKET_CASES, "packet call inventory")
+    _require(all(call.get("mismatches") == [] for call in calls), "packet qualification contains mismatches")
+    controls = {}
+    for name, case in _PACKET_CONTROLS:
+        control = _obj(runs.get(name), name)
+        _equal(control.get("scope"), packet["scope"], f"{name} scope")
+        changed = [_obj(call, name) for call in _array(control.get("calls"), name)]
+        _require(0 < len(changed) <= len(calls) and changed[-1].get("case") == case, f"{name} case mismatch")
+        for observed, reference in zip(changed, calls[:len(changed)], strict=True):
+            for key in ("case", "input", "before"):
+                _equal(observed.get(key), reference.get(key), f"{name} {key}")
+        _require(all(call.get("mismatches") == [] for call in changed[:-1]), f"{name} unexpected earlier mismatch")
+        _equal(changed[-1].get("mismatches"), [EXPECTED_ENTRY_MISMATCHES[name]], f"{name} mismatch inventory")
+        controls[name] = changed
+    return _sha(raw), calls, controls
+
+
+def _execute(
+    programs: dict[str, dict[str, Any]], inputs: dict[str, Any], qmanifest: Path, qfiles: dict[str, Any],
+) -> dict[str, object]:
+    from vos.holdfast_q25ba import EXPECTED_ENTRY_MISMATCHES
+
+    digest, calls, controls = _packet_inputs(inputs, qmanifest, qfiles)
     try:
         matched = holdfast_native_execution.packet_checks(programs["first_slice"], calls)
         detected = {}
-        for name, case in (("perturbed-empty-view-origin", "empty"), ("perturbed-full-view-origin", "full"),
-                           ("perturbed-writable-partial-view", "partial")):
-            control = _obj(runs.get(name), name)
-            _equal(control.get("scope"), packet["scope"], f"{name} scope")
-            changed = [_obj(call, name) for call in _array(control.get("calls"), name)]
+        for name, case in _PACKET_CONTROLS:
             holdfast_native_execution.packet_control(
-                programs["first_slice"], calls, changed, case, EXPECTED_ENTRY_MISMATCHES[name],
+                programs["first_slice"], calls, controls[name], case, EXPECTED_ENTRY_MISMATCHES[name],
             )
             detected[name] = EXPECTED_ENTRY_MISMATCHES[name]
-        return {"qualification_sha256": _sha(raw), "matched_packet_calls": matched,
+        return {"qualification_sha256": digest, "matched_packet_calls": matched,
                 "detected_packet_controls": detected,
+                "static_frame_bounds": {name: _frame_bounds(program) for name, program in programs.items()},
                 "copy_cases": holdfast_native_execution.copy_checks(programs["copy_service"]),
+                "copy_guard_refusals": holdfast_native_execution.copy_guard_checks(programs["copy_service"]),
                 "copy_interpretation_gaps": _copy_gaps(programs["copy_service"]),
                 "full_interpretation_checked": False}
     except (KeyError, TypeError, IndexError, RecursionError) as err:
@@ -740,3 +785,93 @@ def verify_active(
             "refusal_controls": len(_CONTROLS), "proof_replayed": False, "production_admission": False,
             "interim_compiler_retired": False, "source_interpretation_checked": False,
             "raw_ir_rechecked": ir_dir is not None, **execution}
+
+
+def _retained_frame_bounds(bounds: object, observations: dict[str, Any]) -> None:
+    """Recover local slot counts from the retained peaks and the authenticated call graph."""
+    clients = _obj(bounds, "static frame bounds")
+    _require(set(clients) == set(_CLIENTS), "static frame client inventory mismatch")
+    graph = _obj(observations.get("call_frames"), "native call frames")
+    for name, (_, functions) in _CLIENTS.items():
+        frames = graph[name]
+        totals = observations["clients"][name]["purecap_frame_check"]
+        peaks = _obj(clients[name], "static frame bounds")
+        _require(set(peaks) == set(functions), "static frame function inventory mismatch")
+        edges = {fn: set(frames[fn]["callees"]) for fn in functions}
+        slots = {"cap_slots": 0, "int_slots": 0}
+        for fn in _call_order(edges):
+            peak = _obj(peaks[fn], "static frame bound")
+            _require(set(peak) == {"frames", "slots", *slots}, "static frame bound shape mismatch")
+            local = {key: _natural(value, "static frame bound") -
+                     max((peaks[callee][key] for callee in edges[fn]), default=0) for key, value in peak.items()}
+            _require(local["frames"] == 1 and local["slots"] == local["int_slots"] + local["cap_slots"],
+                     f"{fn} static frame depth or slot total mismatch")
+            for key in slots:
+                params = sum(p["slot_kind"] == key.removesuffix("_slots") for p in frames[fn]["parameters"])
+                _require(local[key] >= params, f"{fn} static frame omits parameter slots")
+                slots[key] += local[key]
+        for key, count in slots.items():
+            _equal(count, totals[f"total_{key}"], f"{name} static frame {key} census")
+
+
+def verify_retained_execution(
+    root: Path, manifest_path: Path, expected_manifest_sha256: str, *, verification: Mapping[str, object],
+) -> dict[str, object]:
+    """Check the recorded comparison, distinguishing an offline read from a fresh raw replay."""
+    from vos.holdfast_q25ba import EXPECTED_ENTRY_MISMATCHES
+
+    manifest = root / manifest_path if not manifest_path.is_absolute() else manifest_path
+    files = _manifest(manifest, expected_manifest_sha256)
+    _require(set(files) == {"verification.json"}, "native execution bundle member inventory mismatch")
+    raw = _member(manifest, files, "verification.json")
+    record = _json(raw, "native execution")
+    live = verification.get("raw_ir_rechecked")
+    _require(type(live) is bool and live == ("development_execution" in verification),
+             "inconsistent native execution replay mode")
+    execution = _obj(record.get("development_execution"), "development execution")
+    _equal(record, {**verification, "raw_ir_rechecked": True, "development_execution": execution},
+           "native execution identity")
+    _require(all(record.get(key) is False for key in ("proof_replayed", "production_admission",
+                                                     "interim_compiler_retired", "source_interpretation_checked")),
+             "native execution cannot claim proof replay or admission")
+    if live:
+        _require(raw == (json.dumps(dict(verification), indent=2, sort_keys=True, allow_nan=False) + "\n").encode(),
+                 "native execution bytes differ from raw replay")
+
+    inputs, qmanifest, qfiles = _active_bundle(root)
+    route = holdfast_pin.route_replays(root, holdfast_pin.load_pin(root))
+    if route is None or route["revision"] != inputs["holdfast_revision"]:
+        raise ValueError("native execution requires the active native IR selection")
+    ir = route["native_ir"]
+    _equal(record.get("revision"), route["revision"], "native execution revision")
+    _equal(record.get("native_manifest_sha256"), ir["sha256"], "native execution IR digest")
+    _equal(record.get("handoff_sha256"), inputs["holdfast_handoff_sha256"], "native execution handoff")
+    ir_manifest = root / holdfast_pin.EVIDENCE_REL / ir["path"]
+    observations = _json(_member(ir_manifest, _manifest(ir_manifest, ir["sha256"]), "native-observations.json"),
+                         "native observations")
+    digest, calls, controls = _packet_inputs(inputs, qmanifest, qfiles)
+    # The reviewed finite campaign and known export omissions are part of the receipt contract.
+    _equal(execution, {
+        "qualification_sha256": digest,
+        "matched_packet_calls": [call["case"] for call in calls],
+        "detected_packet_controls": {name: EXPECTED_ENTRY_MISMATCHES[name] for name in controls},
+        "copy_cases": {"CopyStagedPrefix": 5, "DecodeSlotState": 256, "InitGeneration": 3,
+                       "PayloadLimit": 2, "ReadU32": 3, "RingOccupancy": 256 ** 2 + 2},
+        "copy_guard_refusals": {"CanSubmit": 2, "CanTake": 2},
+        "copy_interpretation_gaps": {
+            "empty_match_bodies": ["CanTransitionSlot", "LowByte", "SlotStateCode", "UsizeToU32"],
+            "missing_constructor_patterns": ["CanSubmit", "CanTake", "CanTransitionSlot", "HasLiveRequestId",
+                                             "LowByte", "SlotStateCode", "Submit", "Take", "UsizeToU32"],
+            "unbound_names": ["CAPACITY", "LIMIT_FLUSH", "LIMIT_POLL_STATUS", "LIMIT_QUERY_GEOMETRY",
+                              "LIMIT_READ_EXTENT", "LIMIT_WRITE_EXTENT", "MAX_PAYLOAD", "META_BYTES",
+                              "META_STRIDE", "OPERATION_COUNT", "STAGE_STRIDE", "STAGING_BYTES"],
+        },
+        "static_frame_bounds": execution.get("static_frame_bounds"),
+        "full_interpretation_checked": False,
+    }, "native execution coverage or claims")
+    _retained_frame_bounds(execution.get("static_frame_bounds"), observations)
+    return {"revision": route["revision"], "execution_manifest_sha256": expected_manifest_sha256,
+            "retained_execution_checked": True, "raw_ir_rechecked": live,
+            "matched_packet_calls": len(calls), "detected_packet_controls": len(controls),
+            "full_interpretation_checked": False, "proof_replayed": False, "production_admission": False,
+            "interim_compiler_retired": False, "source_interpretation_checked": False}

@@ -1,0 +1,254 @@
+{
+  "clients": {
+    "copy_service": {
+      "borrowed_arguments": 21,
+      "erased_ghost_nodes": 0,
+      "erased_ir_sha256": "726e4a8c8d0cefe4990529217b2413a3a7bc89605f345558a2a57272df05c507",
+      "functions": 20,
+      "parameter_slots": 61,
+      "runtime_nodes": 1023,
+      "static_calls": 48
+    },
+    "first_slice": {
+      "borrowed_arguments": 3,
+      "erased_ghost_nodes": 3,
+      "erased_ir_sha256": "53ee379830292325dff9b2501e20593961ac75e697ef64a2bdf693065f3c11d6",
+      "functions": 5,
+      "parameter_slots": 18,
+      "runtime_nodes": 239,
+      "static_calls": 2
+    }
+  },
+  "development_execution": {
+    "copy_cases": {
+      "CopyStagedPrefix": 5,
+      "DecodeSlotState": 256,
+      "InitGeneration": 3,
+      "PayloadLimit": 2,
+      "ReadU32": 3,
+      "RingOccupancy": 65538
+    },
+    "copy_guard_refusals": {
+      "CanSubmit": 2,
+      "CanTake": 2
+    },
+    "copy_interpretation_gaps": {
+      "empty_match_bodies": [
+        "CanTransitionSlot",
+        "LowByte",
+        "SlotStateCode",
+        "UsizeToU32"
+      ],
+      "missing_constructor_patterns": [
+        "CanSubmit",
+        "CanTake",
+        "CanTransitionSlot",
+        "HasLiveRequestId",
+        "LowByte",
+        "SlotStateCode",
+        "Submit",
+        "Take",
+        "UsizeToU32"
+      ],
+      "unbound_names": [
+        "CAPACITY",
+        "LIMIT_FLUSH",
+        "LIMIT_POLL_STATUS",
+        "LIMIT_QUERY_GEOMETRY",
+        "LIMIT_READ_EXTENT",
+        "LIMIT_WRITE_EXTENT",
+        "MAX_PAYLOAD",
+        "META_BYTES",
+        "META_STRIDE",
+        "OPERATION_COUNT",
+        "STAGE_STRIDE",
+        "STAGING_BYTES"
+      ]
+    },
+    "detected_packet_controls": {
+      "perturbed-empty-view-origin": "view.cursor",
+      "perturbed-full-view-origin": "view.cursor",
+      "perturbed-writable-partial-view": "view.perm_write"
+    },
+    "full_interpretation_checked": false,
+    "matched_packet_calls": [
+      "empty",
+      "full",
+      "partial",
+      "short",
+      "bad-magic",
+      "oversized",
+      "checksum",
+      "overlap",
+      "bad-flags-and-oversized"
+    ],
+    "qualification_sha256": "dd58a181063b7619facef63fcc357acfd18a5a0d99626f20d765ae8daf5cbb40",
+    "static_frame_bounds": {
+      "copy_service": {
+        "CanSubmit": {
+          "cap_slots": 6,
+          "frames": 3,
+          "int_slots": 25,
+          "slots": 31
+        },
+        "CanTake": {
+          "cap_slots": 4,
+          "frames": 2,
+          "int_slots": 11,
+          "slots": 15
+        },
+        "CanTransitionSlot": {
+          "cap_slots": 0,
+          "frames": 1,
+          "int_slots": 3,
+          "slots": 3
+        },
+        "CopyStagedPrefix": {
+          "cap_slots": 4,
+          "frames": 1,
+          "int_slots": 2,
+          "slots": 6
+        },
+        "DecodeSlotState": {
+          "cap_slots": 0,
+          "frames": 1,
+          "int_slots": 1,
+          "slots": 1
+        },
+        "HasLiveRequestId": {
+          "cap_slots": 4,
+          "frames": 2,
+          "int_slots": 15,
+          "slots": 19
+        },
+        "InitGeneration": {
+          "cap_slots": 0,
+          "frames": 2,
+          "int_slots": 5,
+          "slots": 5
+        },
+        "LowByte": {
+          "cap_slots": 0,
+          "frames": 1,
+          "int_slots": 1,
+          "slots": 1
+        },
+        "PayloadLimit": {
+          "cap_slots": 0,
+          "frames": 1,
+          "int_slots": 1,
+          "slots": 1
+        },
+        "ReadU32": {
+          "cap_slots": 2,
+          "frames": 1,
+          "int_slots": 5,
+          "slots": 7
+        },
+        "RingOccupancy": {
+          "cap_slots": 0,
+          "frames": 1,
+          "int_slots": 3,
+          "slots": 3
+        },
+        "SlotIndex": {
+          "cap_slots": 0,
+          "frames": 1,
+          "int_slots": 2,
+          "slots": 2
+        },
+        "SlotStateCode": {
+          "cap_slots": 0,
+          "frames": 1,
+          "int_slots": 1,
+          "slots": 1
+        },
+        "StepSlotTransition": {
+          "cap_slots": 0,
+          "frames": 2,
+          "int_slots": 6,
+          "slots": 6
+        },
+        "Submit": {
+          "cap_slots": 12,
+          "frames": 4,
+          "int_slots": 39,
+          "slots": 51
+        },
+        "Take": {
+          "cap_slots": 8,
+          "frames": 3,
+          "int_slots": 24,
+          "slots": 32
+        },
+        "UsizeToU32": {
+          "cap_slots": 0,
+          "frames": 1,
+          "int_slots": 1,
+          "slots": 1
+        },
+        "ViewValid": {
+          "cap_slots": 0,
+          "frames": 2,
+          "int_slots": 5,
+          "slots": 5
+        },
+        "WriteSlotStateBytes": {
+          "cap_slots": 2,
+          "frames": 1,
+          "int_slots": 3,
+          "slots": 5
+        },
+        "WriteU32": {
+          "cap_slots": 2,
+          "frames": 2,
+          "int_slots": 3,
+          "slots": 5
+        }
+      },
+      "first_slice": {
+        "ComputePacketChecksum": {
+          "cap_slots": 1,
+          "frames": 1,
+          "int_slots": 4,
+          "slots": 5
+        },
+        "CopyPacketToDst": {
+          "cap_slots": 4,
+          "frames": 1,
+          "int_slots": 1,
+          "slots": 5
+        },
+        "PrepareAndValidatePacket": {
+          "cap_slots": 6,
+          "frames": 2,
+          "int_slots": 10,
+          "slots": 13
+        },
+        "PrepareSliceHeader": {
+          "cap_slots": 2,
+          "frames": 1,
+          "int_slots": 1,
+          "slots": 3
+        },
+        "WritePacket8": {
+          "cap_slots": 1,
+          "frames": 1,
+          "int_slots": 8,
+          "slots": 9
+        }
+      }
+    }
+  },
+  "handoff_sha256": "2f8798e24f5c724fd4a9a6d6dd42a3aae7b85ec0aa505287c5c7f4c648df77d3",
+  "interim_compiler_retired": false,
+  "native_manifest_sha256": "4926124d292e096e237929dc6da9ece7f65c2aad4f1856aa16b0911ae2c01733",
+  "production_admission": false,
+  "proof_replayed": false,
+  "raw_ir_rechecked": true,
+  "refusal_controls": 5,
+  "revision": "ad7cbdb5df73aacf5fc3f361488e3fb152d23c7f",
+  "schema": "verifiedos-holdfast-native-ir/1",
+  "source_interpretation_checked": false,
+  "theorems": 8
+}
