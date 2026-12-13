@@ -21,13 +21,19 @@ named synthesis setting against the RTL configuration package (`R-15-103`).
 """
 
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, NotRequired, TypedDict
 
 from vos import provenance
+from vos.corpus import from_text
 from vos.register import (
     ABSENCE_CONTRACT,
+    CJ_ROW_RE,
+    CJ_TOKEN_RE,
     COVERAGE_MATRIX,
+    CROWN_JEWELS,
+    ISA_PROFILE,
     REQ_TOKEN_RE,
     Artifacts,
     Register,
@@ -54,14 +60,14 @@ class View(TypedDict):
 
 # Declared views; the floors group checks every register citation in this table.
 VIEWS: list[View] = [
-    View(file="docs/hardware/isa-profile.md", governing="R-15-001a",
+    View(file=ISA_PROFILE, governing="R-15-001a",
          secs=["15.1", "15.3", "15.4", "15.5", "15.6", "15.7", "15.8",
                "15.9", "15.10", "15.11", "15.12"],
          csr_rows=True),
     View(file=ABSENCE_CONTRACT, governing="R-15-100a", secs=["15.14"]),
-    View(file="docs/assurance/crown-jewels.md", governing="R-17-016a",
+    View(file=CROWN_JEWELS, governing="R-17-016a",
          body=r"crown.jewel spec", targets=True),
-    View(file="docs/assurance/coverage-matrix.md", governing="R-17-001b", cells=True),
+    View(file=COVERAGE_MATRIX, governing="R-17-001b", cells=True),
     # Entries deferring decisions to the freeze measurement or stating its gating artifacts.
     View(file="docs/implementation/contracts/freeze-measurement.md", governing="R-15-014a",
          body=r"R-15-014a|the freeze from measurement|re-derived at the freeze"),
@@ -102,7 +108,7 @@ _CM_MODE_RE = re.compile(r"\*\*([a-z][a-z-]*)\*\* where")
 _SEC17_RE = re.compile(r"R-17-\d")
 
 
-def _discharge(lines: list[str], cells: dict[str, str]) -> tuple[list[str], int, list[str]]:
+def _discharge(lines: Iterable[str], cells: dict[str, str]) -> tuple[list[str], int, list[str]]:
     """Validate coverage-matrix discharge modes and §17 residual bookings (`K-74`).
 
     Returns `(vocab, residual_count, gaps)`. Every cell's mode must belong to the
@@ -146,13 +152,11 @@ def _discharge(lines: list[str], cells: dict[str, str]) -> tuple[list[str], int,
 # the header's to declare and K-38 already holds a row against its header.
 _CM_ROW_RE = re.compile(
     r"^(?P<head>\| `B-\d\d` \| `P-\d` \|(?:[^|\r\n]*\|){3}) (?P<standing>[^|\r\n]*?) "
-    r"\|(?P<tail>[ \t]*)$")
-_CJ_TOKEN_RE = re.compile(r"CJ-[A-Z][A-Z-]*")
+    r"\|[ \t]*$")
 # The inventory's two tables, read by the shape each row opens with: a specification
 # row by its number, a theorem row by its target, and a theorem's premises by the
 # inventory rows its own last column names.
 _CJ_SPEC_ROW_RE = re.compile(r"^\| (\d+) \|")
-_CJ_THEOREM_ROW_RE = re.compile(r"^\| `(CJ-[A-Z][A-Z-]*)` \|")
 _CJ_PREMISE_RE = re.compile(r"\brows? ((?:\d+(?:, )?)+)")
 # The inventory's three classes, spelled as its status column spells them.
 _STANDING_OF = {"authored": "authored", "partial": "partial", "unauthored": "not authored"}
@@ -186,12 +190,12 @@ def _inventory(art: Artifacts) -> tuple[dict[str, list[int]], dict[int, str | No
             continue
         number = int(m.group(1))
         status[number] = cj_class(row)
-        for target in _CJ_TOKEN_RE.findall(cols[2]):
+        for target in CJ_TOKEN_RE.findall(cols[2]):
             rows_of.setdefault(target, []).append(number)
 
     premises = 0
     for line in art.cj_lines:
-        m = _CJ_THEOREM_ROW_RE.match(line)
+        m = CJ_ROW_RE.match(line)
         if m is None:
             continue
         cols = [c.strip() for c in line.strip().strip("|").split("|")]
@@ -220,15 +224,14 @@ def _standing(ctx: Context, reg: Register, art: Artifacts) -> Standing:
 
     counts = {"authored": 0, "partial": 0, "unauthored": 0}
     reached_any: set[int] = set()
-    lines = ctx.text(COVERAGE_MATRIX).split("\n")
-    for i, line in enumerate(lines):
-        m = _CM_ROW_RE.match(line)
-        if m is None:
-            continue
+    matrix = (from_text(ctx.fixed[COVERAGE_MATRIX], COVERAGE_MATRIX)
+              if COVERAGE_MATRIX in ctx.fixed else ctx.corpus.by_name[COVERAGE_MATRIX])
+    lines = matrix.raw.split("\n")
+    for i, m in matrix.unfenced("|", _CM_ROW_RE):
         cols = [c.strip() for c in m.group("head").strip().strip("|").split("|")]
         pair = f"{cols[0].strip('`')} by {cols[1].strip('`')}"
         reached = {n for ident in REQ_TOKEN_RE.findall(cols[4])
-                   for target in _CJ_TOKEN_RE.findall(reg.trace_of.get(ident, ""))
+                   for target in CJ_TOKEN_RE.findall(reg.trace_of.get(ident, ""))
                    for n in rows_of.get(target, [])}
         if not reached:
             result.gaps.append(f"{pair} cites requirements constraining no inventory "
@@ -252,7 +255,8 @@ def _standing(ctx: Context, reg: Register, art: Artifacts) -> Standing:
         if found == want:
             continue
         if ctx.fix:
-            lines[i] = f"{m.group('head')} {want} |{m.group('tail')}"
+            start, end = m.span("standing")
+            lines[i] = lines[i][:start] + want + lines[i][end:]
             result.fixed.append(f"fixed: {COVERAGE_MATRIX}: {pair}'s standing "
                                 f"{found} -> {want}")
         else:
@@ -334,12 +338,12 @@ def run(ctx: Context) -> None:
         if doc is None:
             continue
 
-        cited = set(REQ_TOKEN_RE.findall(doc.raw))
-
         # a view declares what it must carry either by owning subsections or by a
         # pattern over the entry bodies; which of the two it is changes only where the
         # members come from, so the membership test itself is stated once
         if bool(view.get("secs")) or bool(view.get("body")):
+            cited = {ident for line in doc.unfenced_lines() if "R-" in line
+                     for ident in REQ_TOKEN_RE.findall(line)}
             if bool(view.get("secs")):
                 bearing = [i for i in reg.ids if reg.subsection.get(i) in view["secs"]]
             else:
@@ -366,7 +370,7 @@ def run(ctx: Context) -> None:
                         if not REQ_TOKEN_RE.search(row)],
                        "every cell cites a requirement", "  ")
 
-            modes, residual, unanswered = _discharge(doc.lines, art.cm_cells)
+            modes, residual, unanswered = _discharge(doc.unfenced_lines(), art.cm_cells)
             ctx.shared["cm_modes"] = len(modes)
             ctx.shared["cm_residual"] = residual
             rep.report("K-74", "cell(s) whose mode its own citations do not answer:",
@@ -405,9 +409,10 @@ def run(ctx: Context) -> None:
 
         # a view standing in for the CJ- vocabulary must account for every target
         if bool(view.get("targets")):
-            lowered = doc.raw.lower()
+            targets = {target for line in art.cj_lines if "CJ-" in line
+                       for target in CJ_TOKEN_RE.findall(line)}
             rep.report("K-17", "CJ- target(s) unaccounted for:",
-                       [t for t in reg.cj_targets if t.lower() not in lowered],
+                       [t for t in reg.cj_targets if t not in targets],
                        f"all {len(reg.cj_targets)} CJ- targets accounted for", "  ")
 
     # The absence contract is the one view whose discharge has a second half living

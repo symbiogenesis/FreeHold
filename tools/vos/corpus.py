@@ -125,6 +125,10 @@ class Document:
     def is_fenced(self, offset: int) -> bool:
         return self.fenced[self.line_of(offset)]
 
+    def unfenced_lines(self) -> Iterator[str]:
+        """Yield source lines outside Markdown code blocks in document order."""
+        return (line for i, line in enumerate(self.lines) if not self.fenced[i])
+
     def unfenced(self, lead: str,
                  pattern: re.Pattern[str]) -> Iterator[tuple[int, re.Match[str]]]:
         """Yield `(0_based_line_index, match)` for unfenced lines containing `lead` and matching `pattern`."""
