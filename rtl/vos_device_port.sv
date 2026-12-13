@@ -27,6 +27,11 @@ module vos_device_port
 
   // Separate route and actual slave strobes for the accepted request edge.
   output logic route_uart_o, route_block_o, uart_valid_o, block_valid_o,
+  output logic route_revocation_o, revocation_valid_o,
+  input logic [63:0] load_data_i,
+  input logic load_tag_i,
+  output logic [63:0] filtered_data_o,
+  output logic filtered_tag_o,
   input logic rx_valid_i,
   input logic [7:0] rx_data_i,
   output logic rx_ready_o,
@@ -44,10 +49,12 @@ module vos_device_port
   localparam int unsigned IndexWidth = $clog2(VosApertureCount);
   localparam logic [63:0] UartBase = VosApertures[VosApUart].base;
   localparam logic [63:0] BlockBase = VosApertures[VosApBlkdev].base;
+  localparam logic [63:0] BitmapBase = VosApertures[VosApRevocation].base;
   logic [IndexWidth-1:0] endpoint;
   logic aperture, dtb, memory, decode_error;
   logic issue, mapped, allowed, uart_error, block_error, uart_tag, block_tag;
-  logic [63:0] uart_data, block_data;
+  logic [63:0] uart_data, block_data, revocation_data;
+  logic revocation_error;
   logic pending_q;
 
   initial begin
@@ -68,6 +75,7 @@ module vos_device_port
                   && aperture && !decode_error && !memory && !dtb;
   assign route_uart_o = mapped && endpoint == IndexWidth'(VosApUart);
   assign route_block_o = mapped && endpoint == IndexWidth'(VosApBlkdev);
+  assign route_revocation_o = mapped && endpoint == IndexWidth'(VosApRevocation);
   assign allowed = req_authorized_i && req_ordinary_i && !req_fetch_i
                    && (!req_write_i || (!req_tag_i &&
                        ((req_bytes_i == 8 && req_strb_i == 8'hff) ||
@@ -94,6 +102,12 @@ module vos_device_port
     .backend_commit_o, .backend_tear_o, .backend_command_o,
     .backend_block_o, .backend_payload_o);
 
+  vos_revocation sidecar(
+    .clk_i, .reset_i, .req_valid_i(route_revocation_o && allowed), .req_write_i,
+    .req_offset_i(req_addr_i - BitmapBase), .req_data_i, .req_bytes_i,
+    .rsp_valid_o(revocation_valid_o), .rsp_error_o(revocation_error), .rsp_data_o(revocation_data),
+    .load_data_i, .load_tag_i, .filtered_data_o, .filtered_tag_o);
+
   assign rsp_valid_o = pending_q && !reset_i;
   assign rsp_tag_o = 1'b0;
 
@@ -114,6 +128,9 @@ module vos_device_port
       end else if (block_valid_o && !block_error && !block_tag) begin
         rsp_error_o <= 1'b0;
         rsp_data_o <= block_data;
+      end else if (revocation_valid_o && !revocation_error) begin
+        rsp_error_o <= 1'b0;
+        rsp_data_o <= revocation_data;
       end else begin
         rsp_error_o <= 1'b1;
         rsp_data_o <= '0;

@@ -24,7 +24,16 @@ struct fixture {
   uint64_t uart, uart_size, block, block_size;
   blkdev::geometry geometry;
   unsigned read_steps, write_steps, flush_steps;
+  uint64_t bitmap, bitmap_bytes, interval, interval_bytes;
 };
+
+// Pack a 16-byte, unsealed read capability independently of the RTL.
+// [Stored fields](../../model/model/core/cap_format.sail#encCapToBits) use exponent zero
+// for these short bounds. The unsealed type cancels with the NULL mask.
+uint64_t memory_cap(uint64_t base, unsigned cursor_offset) {
+  return (1ULL << 59) | (31ULL << 50) | ((base & 255) << 42)
+         | (((base + 16) & 63) << 36) | (base + cursor_offset);
+}
 
 uint64_t word(std::span<const uint8_t> data, size_t offset) {
   uint64_t result = 0;
@@ -54,6 +63,8 @@ public:
       : f(f), image(path.string(), blkdev::image::mode::open, f.geometry, {}), adapter(rtl, image) {
     rtl.clk_i = rtl.req_valid_i = rtl.rsp_ready_i = 0;
     rtl.rx_valid_i = rtl.tx_ready_i = 0;
+    rtl.load_tag_i = false;
+    rtl.load_data_i = 0;
     adapter.advance(true, false);
   }
 
@@ -62,7 +73,7 @@ public:
     rtl.final();
   }
 
-  uint64_t transfer(access a, bool error = false, bool collide = false) {
+  uint64_t transfer(access a, bool error = false, bool collide = false, bool publishing = false) {
     rtl.req_valid_i = true;
     rtl.req_id_i = id;
     rtl.req_addr_i = a.address;
@@ -82,13 +93,19 @@ public:
              && a.address >= base && a.address - base <= length - a.bytes;
     };
     const bool uart = inside(f.uart, f.uart_size), block = inside(f.block, f.block_size);
-    check(rtl.route_uart_o == uart && rtl.route_block_o == block, "wrong endpoint");
+    const bool bitmap = inside(f.bitmap, f.bitmap_bytes);
+    check(rtl.route_uart_o == uart && rtl.route_block_o == block && rtl.route_revocation_o == bitmap,
+          "wrong endpoint");
     const bool strobes = (a.bytes == 8 && a.strobe == 0xff)
         || (a.bytes == 4 && a.strobe == ((a.address & 4) ? 0xf0 : 0x0f));
     const bool forwarded = a.authorized && (!a.write || (!a.tag && strobes));
-    check(rtl.uart_valid_o == (uart && forwarded) && rtl.block_valid_o == (block && forwarded),
+    check(rtl.uart_valid_o == (uart && forwarded) && rtl.block_valid_o == (block && forwarded)
+          && rtl.revocation_valid_o == (bitmap && forwarded),
           "wrong physical slave strobe");
+    if (publishing) check(rtl.filtered_tag_o, "publication took effect before acceptance");
     adapter.advance(false, collide);
+    if (publishing) check(!rtl.filtered_tag_o && rtl.filtered_data_o == rtl.load_data_i,
+                          "publication did not clear only the tag at the acceptance edge");
     const uint64_t result = rtl.rsp_data_o;
     check(!(error || a.write) || result == 0, "fault or store returned data");
 
@@ -106,7 +123,8 @@ public:
       rtl.eval();
       check(rtl.rsp_valid_o && rtl.rsp_id_o == id && rtl.rsp_error_o == error
             && !rtl.rsp_tag_o && rtl.rsp_data_o == result, "wrong or unstable response");
-      check(!rtl.req_ready_o && !rtl.uart_valid_o && !rtl.block_valid_o, "reissue while stalled");
+      check(!rtl.req_ready_o && !rtl.uart_valid_o && !rtl.block_valid_o && !rtl.revocation_valid_o,
+            "reissue while stalled");
       adapter.advance(false, false);
     }
     check(!rtl.rsp_valid_o && rtl.req_ready_o && rtl.block_valid_o && !rtl.uart_valid_o,
@@ -122,6 +140,69 @@ public:
           "response not retired");
     id = (id + 1) & 15;
     return result;
+  }
+
+  void lookup(uint64_t data, bool tagged, bool expected) {
+    rtl.load_data_i = data;
+    rtl.load_tag_i = tagged;
+    rtl.eval();
+    check(rtl.filtered_data_o == data && rtl.filtered_tag_o == expected,
+          "revocation lookup changed data or returned the wrong tag");
+  }
+
+  void revocation() {
+    const uint64_t first = f.bitmap, end = first + f.bitmap_bytes;
+    const uint64_t probe = memory_cap(f.interval, 8);
+    for (auto address = first; address < end; address += 8) {
+      check(transfer({address}) == 0, "bitmap not clear after cold reset");
+      transfer({address, 8, true, UINT64_MAX});
+    }
+    // Even a bitmap full of ones leaves the two neighboring intervals live.
+    lookup(memory_cap(f.interval - 1, 8), true, true);
+    lookup(memory_cap(f.interval + f.interval_bytes, 0), true, true);
+    lookup(memory_cap(f.interval + f.interval_bytes - 1, 0), true, false);
+    lookup(probe, true, false);
+    lookup(0x0123456789abcdefULL, false, false);
+    for (auto address = first; address < end; address += 8) {
+      check(transfer({address}) == UINT64_MAX, "bitmap word lost");
+      transfer({address, 8, true, 0});
+    }
+
+    // Set only the selected bit. A cursor in the next granule must still
+    // lose its tag while a capability based at that cursor remains live.
+    for (uint64_t offset = 0; offset < f.interval_bytes; offset += 8) {
+      const auto base = f.interval + offset;
+      const auto address = first + (offset / 512) * 8;
+      const uint64_t mask = 1ULL << ((offset / 8) % 64);
+      lookup(memory_cap(base, 8), true, true);
+      transfer({address, 8, true, mask}, false, false, true);
+      check(transfer({address}) == mask, "bitmap bit did not round-trip");
+      lookup(memory_cap(base, 0), true, false);
+      lookup(memory_cap(base + 7, 0), true, false);
+      lookup(memory_cap(base + 8, 0), true, true);
+      lookup(memory_cap(base, 0), false, false);
+      transfer({address, 8, true, 0});
+      lookup(memory_cap(base, 8), true, true);
+      lookup(memory_cap(base, 0), false, false);
+    }
+
+    transfer({first, 8, true, 1});
+    transfer({.address = first, .write = true, .authorized = false}, true);
+    transfer({.address = first, .write = true, .ordinary = false}, true);
+    transfer({.address = first, .write = true, .fetch = true}, true);
+    transfer({.address = first, .write = true, .tag = true}, true);
+    transfer({first, 8, true, 0, 0xfe}, true);
+    transfer({first, 4, true, 0, 0x0f}, true);
+    transfer({first, 4}, true);
+    transfer({first + 1, 8, true}, true);
+    transfer({first | (1ULL << 63), 8, true}, true);
+    transfer({end - 4, 8, true}, true);
+    transfer({end, 8, true}, true);
+    check(transfer({first}) == 1, "refused request mutated bitmap");
+    lookup(probe, true, false);
+    adapter.advance(true, false);
+    lookup(probe, true, true);
+    check(transfer({first}) == 0, "reset retained revocation bit");
   }
 
   void uart() {
@@ -246,10 +327,11 @@ private:
 
 int main(int argc, char **argv) {
   try {
-    check(argc == 12, "missing device-port composition");
+    check(argc == 16, "missing device-port composition");
     const fixture f{std::stoull(argv[2]), std::stoull(argv[3]), std::stoull(argv[4]), std::stoull(argv[5]),
                     {std::stoull(argv[6]), std::stoull(argv[7])},
-                    unsigned(std::stoul(argv[8])), unsigned(std::stoul(argv[9])), unsigned(std::stoul(argv[10]))};
+                    unsigned(std::stoul(argv[8])), unsigned(std::stoul(argv[9])), unsigned(std::stoul(argv[10])),
+                    std::stoull(argv[12]), std::stoull(argv[13]), std::stoull(argv[14]), std::stoull(argv[15])};
     const auto path = std::filesystem::path(argv[1]) / "device.img";
     const auto width = f.geometry.block_bytes;
     const std::string hex = argv[11];
@@ -264,6 +346,7 @@ int main(int argc, char **argv) {
     {
       bench device(f, path);
       device.reset_pending();
+      device.revocation();
       device.uart();
       device.refusals();
       device.submit(incoming);
@@ -298,7 +381,8 @@ int main(int argc, char **argv) {
       device.close();
     }
     raw(path, expected);
-    std::cout << "PASS mapped UART and persistent block device, route, refusal, stalled response, "
+    std::cout << "PASS mapped revocation (" << f.bitmap_bytes / 8 << " words, " << f.interval_bytes / 8
+              << " granules), UART and persistent block device, route, refusal, stalled response, "
                  "write/flush/reopen/read and reset tear\n";
     return 0;
   } catch (const std::exception &error) {

@@ -8,7 +8,7 @@ Subcommands:
 - `lint`: run Verilator `--lint-only` over standalone authored and generated sources in `rtl/`.
 - `widthcheck` / `device-regs` / `devicescheck`: verify scalar transport widths and standalone device wrappers.
 - `block-image-check`: run the RTL block device against the synchronous host image.
-- `device-port-check`: exercise the mapped UART and persistent block device under backpressure.
+- `device-port-check`: exercise mapped UART, persistent block and revocation transactions.
 - `vectors` / `crosscheck`: emit capability-format vectors from Sail and replay them through
   `rtl/vos_cheri_pkg.sv`.
 - `elaborate` / `wait`: elaborate the imported CVA6 core at the curated and stock configurations
@@ -40,6 +40,7 @@ from vos import (
     receipts,
     rtl_vectors,
     rtl_width,
+    sailbundle,
     sailrig,
     socmap,
 )
@@ -67,6 +68,7 @@ DEVICE_SOURCES = (
     "rtl/vos_soc_decode.sv",
     "rtl/vos_uart.sv",
     "rtl/vos_block_device.sv",
+    "rtl/vos_revocation.sv",
     "rtl/vos_device_route.sv",
     "rtl/vos_device_port.sv",
 )
@@ -473,7 +475,7 @@ def cmd_block_image_check(_args: argparse.Namespace) -> int:
                         flags=("-LDFLAGS", "-Wl,--wrap=fdatasync"))
 
 
-def _port_fixture(root: Path) -> tuple[tuple[str, ...], tuple[str, ...]]:
+def _port_fixture(root: Path, bitmap_bytes: int) -> tuple[tuple[str, ...], tuple[str, ...]]:
     """Bind the RTL parameters and independent C++ expectations to the scalar composition."""
     path = root / socmap.COMPOSITION
     block = block_authority.fixture(root)
@@ -487,6 +489,17 @@ def _port_fixture(root: Path) -> tuple[tuple[str, ...], tuple[str, ...]]:
             or block.base + block.size > 1 << width or block.size >= 1 << 32
             or (block.base < uart + uart_size and uart < block.base + block.size)):
         raise ValueError("device windows overlap or exceed the port widths")
+    bitmap = config.integer(path, "platform", "revocation", "base")
+    start = config.integer(path, "platform", "revocation", "interval_base")
+    length = config.integer(path, "platform", "revocation", "interval_size")
+    if (config.value(path, "platform", "revocation", "supported") is not True
+            or bitmap is None or bitmap < 0 or bitmap % 8 or bitmap + bitmap_bytes > 1 << width
+            or any(base < bitmap + bitmap_bytes and bitmap < base + size
+                   for base, size in ((uart, uart_size), (block.base, block.size)))
+            or start is None or start < 64 or start % 64 or length is None
+            or length < 64 or length % 64 or length > bitmap_bytes * 64
+            or start + length >= 1 << width):
+        raise ValueError("expected disjoint revocation registers and room to probe both interval edges")
     params = {"BlockBytes": block.block_bytes, "BlockCount": block.block_count}
     for command in ("read", "write", "flush"):
         steps = config.integer(path, "platform", "blkdev", f"{command}_steps")
@@ -494,7 +507,8 @@ def _port_fixture(root: Path) -> tuple[tuple[str, ...], tuple[str, ...]]:
             raise ValueError(f"{command} steps outside the bounded device-port campaign")
         params[f"{command.title()}Steps"] = steps
     flags = tuple(f"-G{name}={value}" for name, value in params.items())
-    args = tuple(map(str, (uart, uart_size, block.base, block.size, *params.values(), block.backing.hex())))
+    args = tuple(map(str, (uart, uart_size, block.base, block.size, *params.values(), block.backing.hex(),
+                           bitmap, bitmap_bytes, start, length)))
     return flags, args
 
 
@@ -503,14 +517,15 @@ def cmd_device_port_check(_args: argparse.Namespace) -> int:
     root = find_root()
     try:
         _check_device_registers(root)
-        if (root / socmap.ARTIFACT).read_text(encoding="utf-8") != socmap.emit(root):
+        bundle = sailbundle.load(root)
+        if (root / socmap.ARTIFACT).read_text(encoding="utf-8") != socmap.emit(root, bundle):
             print(f"FAIL device port inputs: {socmap.ARTIFACT} differs from the composition")
             return 1
-        flags, args = _port_fixture(root)
-    except (OSError, ValueError) as error:
+        flags, args = _port_fixture(root, socmap.revocation_size(root, bundle))
+    except (OSError, ValueError, sailbundle.BundleError) as error:
         print(f"FAIL device port inputs: {error}")
         return 1
-    sources = (*GENERATED, *DEVICE_SOURCES, "tools/cheri-equiv/vos_device_port_test.cpp")
+    sources = (*GENERATED, FORMAT_PACKAGE, *DEVICE_SOURCES, "tools/cheri-equiv/vos_device_port_test.cpp")
     return _image_bench(root, "vos_device_port", sources, flags=flags, args=args)
 
 
@@ -1165,7 +1180,7 @@ COMMANDS: cli.Table = {
     "device-regs": (cmd_device_regs, "emit wrapper register constants from their owners"),
     "devicescheck": (cmd_devicescheck, "check register constants and execute standalone devices"),
     "block-image-check": (cmd_block_image_check, "exercise standalone RTL against a persistent host image"),
-    "device-port-check": (cmd_device_port_check, "exercise mapped UART and persistent block transactions"),
+    "device-port-check": (cmd_device_port_check, "exercise mapped UART, persistent block and revocation transactions"),
     "vectors": (cmd_vectors,
                 "the model's own answers about the capability format, as text"),
     "crosscheck": (cmd_crosscheck,
