@@ -338,6 +338,143 @@ def _two_slot_gallina(idx: int, camp: JSONObject) -> list[str]:
     ]
 
 
+# Generate the observable boundary over the same finite L2 witness. A C
+# attempt can fail without consuming a request. Only a successful handoff
+# advances the terminal completion relation in [L2](../../proofs/ResidentReads.v#ts_complete).
+_CALLBACK_MODEL = """
+Inductive CallbackAction := CheckCurrent | CheckRetained | RevokeGrant | AdvanceGeneration.
+
+Definition callback_cut (s : TwoSlotState) (a : CallbackAction) : TwoSlotState :=
+  let c := ts_common s in
+  ts_set_common s
+    {| current_backing := current_backing c; predecessor_backing := predecessor_backing c;
+       ts_reservations := ts_reservations c;
+       ts_authority := match a with RevokeGrant => set (ts_authority c) 1 false
+                                   | _ => ts_authority c end;
+       ts_next_token := ts_next_token c; ts_clock := 1; ts_current_boot := ts_current_boot c;
+       ts_current_generation := match a with AdvanceGeneration => S (ts_current_generation c)
+                                            | _ => ts_current_generation c end;
+       ts_common_counter := ts_common_counter c |}.
+
+Record Attempt := { cb_after : TwoSlotState;
+                    cb_call : option (Identity * list nat * bool);
+                    cb_payload : option (list nat) }.
+
+Definition callback_attempt (s : TwoSlotState) (h : Handle) (d seq : nat)
+                            (a : CallbackAction) : Attempt :=
+  let refuse := {| cb_after := s; cb_call := None; cb_payload := None |} in
+  let c := ts_common s in
+  let id := handle_identity h in
+  let i := holder h in
+  match pending (ts_sessions s i), slot_backing c id with
+  | Some q, Some r =>
+    if handle_eq_dec (request_handle q) h then
+    if (seq =? request_sequence q) && ts_live c h d id then
+      let selected := match a with CheckRetained => predecessor_backing c
+                                 | _ => current_backing c end in
+      let verified := match selected with
+                      | Some b => if identity_eq_dec (resident_identity b) id
+                                  then corr_verify (resident_bytes r) (root_digest id)
+                                  else false
+                      | None => false end in
+      let call := Some (id, resident_bytes r, verified) in
+      let t := callback_cut s a in
+      let c' := ts_common t in
+      if verified && ts_live c' h d id &&
+         (ts_current_generation c =? ts_current_generation c') then
+        let done := ts_complete corr_verify t i seq in
+        {| cb_after := ts_after done; cb_call := call; cb_payload := ts_payload done |}
+      else {| cb_after := t; cb_call := call; cb_payload := None |}
+    else refuse else refuse
+  | _, _ => refuse end.
+
+Definition cb_holder (s : TwoSlotState) (i : nat) :=
+  let c := ts_common s in
+  let p := ts_sessions s i in
+  (ts_authority c i, ts_reservations c i, sequence p,
+   match pending p with
+   | Some q => let h := request_handle q in
+               Some (request_sequence q, token h, window_start h + offset q, count q)
+   | None => None end).
+
+Definition cb_observe (a : Attempt) :=
+  let s := cb_after a in
+  (cb_call a, cb_payload a, ts_current_generation (ts_common s),
+   ts_clock (ts_common s), cb_holder s 0, cb_holder s 1).
+"""
+
+
+def _callback_holder(state: JSONObject, holder: int) -> str:
+    grants = cast("int", state["grants"])
+    allowed = "true" if grants & (1 << holder) else "false"
+    reservation = cast("list[JSONObject | None]", state["reservations"])[holder]
+    held = "None"
+    if reservation is not None:
+        handle = _handle_term(cast("JSONObject", reservation["reserved_handle"]))
+        held = f"Some {{| reserved_handle := {handle}; expires := {reservation['expires']} |}}"
+    session = cast("list[JSONObject]", state["sessions"])[holder]
+    request = cast("JSONObject | None", session["pending"])
+    pending = "None"
+    if request is not None:
+        pending = (f"Some ({request['sequence']}, {request['token']}, "
+                   f"{request['offset']}, {request['length']})")
+    return f"({allowed}, {held}, {session['sequence']}, {pending})"
+
+
+def _callback_observation(row: JSONObject) -> str:
+    event = cast("JSONObject | None", row["event"])
+    call = "None"
+    if event is not None:
+        identity = _identity_term(cast("JSONObject", event["identity"]))
+        snapshot = _nat_list(cast("list[int]", event["bytes"]))
+        verified = "true" if event["verified"] else "false"
+        call = f"Some ({identity}, {snapshot}, {verified})"
+    payload = cast("list[int] | None", row["payload"])
+    reply = "None" if payload is None else f"Some {_nat_list(payload)}"
+    state = cast("JSONObject", row["state"])
+    return (f"({call}, {reply}, {state['generation']}, {state['clock']}, "
+            f"{_callback_holder(state, 0)}, {_callback_holder(state, 1)})")
+
+
+def _callback_gallina(prefix: str, history: JSONObject) -> list[str]:
+    # Each fork starts before its lifecycle cut. Serial retries consume the
+    # preceding state, including the original reservation on a failed attempt.
+    old, fresh, ident = f"{prefix}_h0", f"{prefix}_h1", f"{prefix}_id2"
+    lines = [
+        f"Module Callback_{prefix}.",
+        f"Definition published := callback_cut {prefix}_s3 CheckCurrent.",
+        f"Definition admitted := fst (ts_admit corr_bounds published 1 7 {ident} 4 8).",
+        f"Definition pair_pending := ts_begun_state (ts_begin_read corr_bounds admitted {fresh} 7 {ident} 2 4).",
+        f"Definition other := {{| token := token {fresh}; boot_epoch := boot_epoch {fresh};",
+        f"   holder := 1; handle_identity := {prefix}_id1; window_start := 4; window_length := 8 |}}.",
+    ]
+    attempts = {
+        "alone": f"published {old} 7 1 CheckRetained",
+        "wrong_domain": f"pair_pending {fresh} 8 1 CheckCurrent",
+        "swapped": "(cb_after wrong_domain) other 7 1 CheckCurrent",
+        "wrong_root": f"(cb_after swapped) {old} 7 1 CheckCurrent",
+        "revoked": f"(cb_after wrong_root) {fresh} 7 1 RevokeGrant",
+        "advanced": f"(cb_after wrong_root) {fresh} 7 1 AdvanceGeneration",
+        "retained": f"(cb_after wrong_root) {old} 7 1 CheckRetained",
+        "late": f"(ts_retire_predecessor (cb_after retained) false) {old} 7 1 CheckRetained",
+        "successor": f"(cb_after late) {fresh} 7 1 CheckCurrent",
+        "duplicate": f"(cb_after successor) {fresh} 7 1 CheckCurrent",
+        "stale": (f"(ts_begun_state (ts_begin_read corr_bounds (cb_after duplicate) "
+                  f"{fresh} 7 {ident} 2 4)) {fresh} 7 1 CheckCurrent"),
+        "retry": f"(cb_after stale) {fresh} 7 2 CheckCurrent",
+    }
+    ensure(list(history) == ["op", *attempts], "missing or reordered callback attempt")
+    for name, args in attempts.items():
+        observed = _callback_observation(cast("JSONObject", history[name]))
+        lines.extend([
+            f"Definition {name} := callback_attempt {args}.",
+            f"Example {name}_observed : cb_observe {name} = {observed}.",
+            "Proof. vm_compute; reflexivity. Qed.",
+        ])
+    lines.append(f"End Callback_{prefix}.")
+    return lines
+
+
 def _scalar_gallina(idx: int, camp: JSONObject) -> list[str]:
     prefix = f"sc_{idx}"
     gen0 = int(cast("int", camp["initial_generation"]))
@@ -399,12 +536,16 @@ def _build_correspondence_module(trace: JSONObject) -> str:
             + " then true else false else false)"
         )
     lines.append("  " + (" ||\n  ".join(clauses) if clauses else "false") + ".")
-    lines.append("")
+    lines.append(_CALLBACK_MODEL)
 
     for idx, camp in enumerate(cast("list[JSONObject]", trace["single_slot"])):
         lines.extend(_single_slot_gallina(idx, camp))
     for idx, camp in enumerate(cast("list[JSONObject]", trace["two_slot"])):
         lines.extend(_two_slot_gallina(idx, camp))
+        steps = cast("list[JSONObject]", camp["steps"])
+        histories = [step for step in steps if step["op"] == "callbacks"]
+        ensure(len(histories) == 1, "expected one callback history per root")
+        lines.extend(_callback_gallina(f"ts_{idx}", histories[0]))
     for idx, camp in enumerate(cast("list[JSONObject]", trace["scalar_retire"])):
         lines.extend(_scalar_gallina(idx, camp))
     return "\n".join(lines) + "\n"
@@ -542,7 +683,12 @@ def _python_oracle() -> None:
     }
     ts_state_quar: JSONObject = {**ts_state_v3, "predecessor_backing": res_false}
     ts_state_cur3: JSONObject = {**ts_state_v3, "current_backing": ts_cur3}
+    history: JSONObject = {"op": "callbacks"}
+    for attempt in ("alone", "wrong_domain", "swapped", "wrong_root", "revoked", "advanced",
+                    "retained", "late", "successor", "duplicate", "stale", "retry"):
+        history[attempt] = {"event": None, "payload": None, "state": ts_state_v3}
     ts_steps = [
+        history,
         {"op": "admit_h0", "ok": True, "cells": [], "payload_out": None, "handle_out": h0, "state": ts_state_v3},
         {"op": "complete_pred_h0", "ok": True, "cells": [], "payload_out": p1, "handle_out": None, "state": ts_state_v3},
         {"op": "admit_h1", "ok": True, "cells": [], "payload_out": None, "handle_out": {**h1, "handle_identity": sample_id2, "window_start": 4, "window_length": 8}, "state": ts_state_v3},
@@ -563,6 +709,7 @@ def _python_oracle() -> None:
     ensure("Example ss_0_read_0_g_nocommon" in source and "Example ts_0_crash_eq" in source,
            "missing expected correspondence examples")
     ensure("Example sc_0_ret_eq" in source, "missing scalar correspondence example")
+    ensure("Example retry_observed" in source, "missing callback correspondence example")
     # Duplicate JSON keys must be rejected by unique_object.
     rejected = False
     try:
@@ -577,8 +724,24 @@ def _native_c_and_mutants() -> None:
     work.mkdir(parents=True, exist_ok=True)
     res_src = RESIDENT_SOURCE.read_text(encoding="utf-8")
     sca_src = SCALAR_SOURCE.read_text(encoding="utf-8")
+    # Move the length store ahead of the recheck without adding a second
+    # store. A successful read still returns the same data and store counts.
+    advance = "PUT(o, VOS_RESIDENT_RESPONSE, *length, r.length);"
+    start = res_src.index("if (memcmp(&o->common, &before, sizeof(before)) != 0 ||")
+    checks_and_copy = res_src[start:res_src.index(advance, start)]
 
     mutants: list[tuple[str, str, str, str, str]] = [
+        ("resident", "drop-verifier-event",
+         "if (!verify(verification, &id, snapshot, resident_length)) return 0;",
+         "(void)verification; (void)id;",
+         "wrong verifier event"),
+        ("resident", "publish-before-recheck", checks_and_copy + advance,
+         advance + "\n    " + checks_and_copy.rstrip(),
+         "wrong callback publication or pending identity"),
+        ("resident", "stale-completion",
+         "!r.active || r.sequence != sequence || r.token != h->token",
+         "!r.active || ((void)sequence, 0) || r.token != h->token",
+         "wrong verifier event"),
         ("resident", "common-counter",
          "    /* BEGIN_TRAFFIC: all persistent read stores are holder-private or output. */",
          "    /* BEGIN_TRAFFIC: all persistent read stores are holder-private or output. */\n"
