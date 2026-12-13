@@ -1,0 +1,266 @@
+{
+  "all_controls_passed": true,
+  "controls": {
+    "mutated-duplicate-request": {
+      "code": 5,
+      "detail": "HTIF 5: main returned 5",
+      "elf_sha256": "50358036f9220bb33663cb75f8cc2ac55e20392471918ad4ce1437f00ecb76db",
+      "expected_codes": [
+        5
+      ],
+      "expected_verdict": "fail",
+      "kind": "c-mutation",
+      "name": "mutated-duplicate-request",
+      "passed": true,
+      "raw_log_sha256": "65de3c2cf675635665f8cc06dd7aeee010c89db55be7029d27900151f54d7673",
+      "records": 408627,
+      "trace_sha256": "544b9ff17412a27be9d97a071465e1bda635c694dbd9d101011993e31e53213f",
+      "trap_cause": null,
+      "verdict": "fail"
+    },
+    "mutated-full-ring": {
+      "code": 11,
+      "detail": "HTIF 11: main returned 11",
+      "elf_sha256": "59c77c39a746225c13481aa9c1006658b090b24e0155dc51910b545814e04743",
+      "expected_codes": [
+        11
+      ],
+      "expected_verdict": "fail",
+      "kind": "c-mutation",
+      "name": "mutated-full-ring",
+      "passed": true,
+      "raw_log_sha256": "0a8fbf324f9ec1cf3b0a71c3adf6dbac7a28d476a49cb4012e6cc6cd2a2435a8",
+      "records": 1264385,
+      "trace_sha256": "d81473a5cd8f9b8f41ffbd4ba3fa4b9f358c4f2421b71390893a98400b0e3e25",
+      "trap_cause": null,
+      "verdict": "fail"
+    },
+    "mutated-narrow-arena-cap": {
+      "code": 284,
+      "detail": "HTIF 284: cause 28 reached the handler",
+      "elf_sha256": "57f6b3dd47eb75a826487fb91d995b591dc4191b992681120199bd9000f72586",
+      "expected_codes": [
+        284
+      ],
+      "expected_verdict": "trap",
+      "kind": "capability-bounds-narrowing",
+      "name": "mutated-narrow-arena-cap",
+      "passed": true,
+      "raw_log_sha256": "c2c34333a1e3b7b1e9cdfab8476a42aa3cd8d2d9ba912026c641b660d20db8d7",
+      "records": 196944,
+      "trace_sha256": "57b444e293e2b7ecc5980ba510c82da8edc3e69d24999949cbb322c848223649",
+      "trap_cause": 28,
+      "verdict": "trap"
+    },
+    "mutated-narrow-ring-cap": {
+      "code": 284,
+      "detail": "HTIF 284: cause 28 reached the handler",
+      "elf_sha256": "ca48b42c77892500a456093aa78f2d64f3a42a1bc05d9e66e35c09a6213561e3",
+      "expected_codes": [
+        284
+      ],
+      "expected_verdict": "trap",
+      "kind": "ring-bounds-narrowing",
+      "name": "mutated-narrow-ring-cap",
+      "passed": true,
+      "raw_log_sha256": "324431e64c1d9df62061a6a35ca4d3b70cda3beac684533b6ed6cd2dd59a7e19",
+      "records": 197299,
+      "trace_sha256": "07269310a712125d823149b3dbe7c43bdd06406aff20bd7836672e9905d08685",
+      "trap_cause": 28,
+      "verdict": "trap"
+    },
+    "mutated-overlapping-views": {
+      "code": 9,
+      "detail": "HTIF 9: main returned 9",
+      "elf_sha256": "b81930e9a36bb3c3bb13c474a4dd2d06fe0818b39eb6b7942b1b593c95cb8478",
+      "expected_codes": [
+        9
+      ],
+      "expected_verdict": "fail",
+      "kind": "client-mutation",
+      "name": "mutated-overlapping-views",
+      "passed": true,
+      "raw_log_sha256": "0e2827d27c7098f464ba3fc77654c3d7f5ae06db406eca10de4021c1df8ea715",
+      "records": 704827,
+      "trace_sha256": "a76933ce44062cbce852c79a5d4e787f60f94b9eff414e54283fa84776114f25",
+      "trap_cause": null,
+      "verdict": "fail"
+    },
+    "mutated-payload-limit": {
+      "code": 14,
+      "detail": "HTIF 14: main returned 14",
+      "elf_sha256": "7c59cae264fe5d612667380b71f24a30e6536bdc905da1f97a7c44987b1825eb",
+      "expected_codes": [
+        14
+      ],
+      "expected_verdict": "fail",
+      "kind": "c-mutation",
+      "name": "mutated-payload-limit",
+      "passed": true,
+      "raw_log_sha256": "87875b203be72aa9215088a79292390c852f46bbaf76865cd9eb455d182d2f2f",
+      "records": 6834381,
+      "trace_sha256": "12b3ef6f16532a3ad4386776650cd1a64825de04b2161357ec0569b25222b42d",
+      "trap_cause": null,
+      "verdict": "fail"
+    },
+    "mutated-read-only-arena-cap": {
+      "code": 284,
+      "detail": "HTIF 284: cause 28 reached the handler",
+      "elf_sha256": "b34b62a2d8c2a43d4aa3bbfdc777cfab0112accee250361b095b8c9d65e5dbfb",
+      "expected_codes": [
+        284
+      ],
+      "expected_verdict": "trap",
+      "kind": "capability-permission-narrowing",
+      "name": "mutated-read-only-arena-cap",
+      "passed": true,
+      "raw_log_sha256": "cb52d1df09a9a1e304e815706c5378272d95ce8f1e36b878c89628387ecf498d",
+      "records": 236,
+      "trace_sha256": "41aecb6b3183cab880ad822512d000c1d55c2ba945d456025397d47bdf0da89a",
+      "trap_cause": 28,
+      "verdict": "trap"
+    },
+    "mutated-read-only-ring-cap": {
+      "code": 284,
+      "detail": "HTIF 284: cause 28 reached the handler",
+      "elf_sha256": "19468a49cf99012fea1bc3f596f0f5651d9636d419adc1dc9d1e40102e96a011",
+      "expected_codes": [
+        284
+      ],
+      "expected_verdict": "trap",
+      "kind": "ring-permission-narrowing",
+      "name": "mutated-read-only-ring-cap",
+      "passed": true,
+      "raw_log_sha256": "ccd2401458ce73f9af2d527bf1e2ac6dfb17d0d908e7dc37fb65405f0319a28f",
+      "records": 197055,
+      "trace_sha256": "69a6cba2ecdf961468109cdd9c630b440ee378e91928dcf3e59e91401dfe1fcb",
+      "trap_cause": 28,
+      "verdict": "trap"
+    },
+    "mutated-refusal-output": {
+      "code": 2,
+      "detail": "HTIF 2: main returned 2",
+      "elf_sha256": "214e8ab450883cd24ddabb1d7ecc633ddbf8eeef69a46fe1832e66dec9c415c6",
+      "expected_codes": [
+        2,
+        6
+      ],
+      "expected_verdict": "fail",
+      "kind": "c-mutation",
+      "name": "mutated-refusal-output",
+      "passed": true,
+      "raw_log_sha256": "02e3b2f3ca531420aa571131d6fdd02987d300dd7b83d292a95d173e3ff170f8",
+      "records": 307085,
+      "trace_sha256": "d4255df39c9efba5f1cbc41b6f11320a898c3b1e06a03668a59a644525640ac3",
+      "trap_cause": null,
+      "verdict": "fail"
+    },
+    "mutated-snapshot-byte": {
+      "code": 7,
+      "detail": "HTIF 7: main returned 7",
+      "elf_sha256": "501adba9dc1043d6b8e331cdbd9c76e80262efed63d83bf303739cad660a2ccb",
+      "expected_codes": [
+        7
+      ],
+      "expected_verdict": "fail",
+      "kind": "c-mutation",
+      "name": "mutated-snapshot-byte",
+      "passed": true,
+      "raw_log_sha256": "dfe256c643fdc696b7941a5e5ca1501d40331b93a6cd64741a9b620299f6395c",
+      "records": 508130,
+      "trace_sha256": "6371ee21e3c4d6fb29a661e0c03b6b3b68b85b1db659c89eae8e7ffc1f00e061",
+      "trap_cause": null,
+      "verdict": "fail"
+    },
+    "mutated-stale-generation": {
+      "code": 3,
+      "detail": "HTIF 3: main returned 3",
+      "elf_sha256": "64bf01dd6341f404071a69ce3ec2a09eb21cb77aaff94fbb7f4af3d32bdadc6a",
+      "expected_codes": [
+        3
+      ],
+      "expected_verdict": "fail",
+      "kind": "c-mutation",
+      "name": "mutated-stale-generation",
+      "passed": true,
+      "raw_log_sha256": "1fb644f6192dc528e24ed8f9c4a589f9470e929a56db1764f57a9a80af2bba53",
+      "records": 406657,
+      "trace_sha256": "db0f24a82712ddbe804d227b9d119500caf7fac83d0699ff5884306feb2e7a43",
+      "trap_cause": null,
+      "verdict": "fail"
+    },
+    "mutated-suffix-clobber": {
+      "code": 8,
+      "detail": "HTIF 8: main returned 8",
+      "elf_sha256": "34b003e31f1cd4befde21de35a1cb58af97b10ac86df710fc7e2f7cfd88d9d18",
+      "expected_codes": [
+        8
+      ],
+      "expected_verdict": "fail",
+      "kind": "c-mutation",
+      "name": "mutated-suffix-clobber",
+      "passed": true,
+      "raw_log_sha256": "557f74108918a3145a0848dad8ab1c9ea445a20a6bc8f0a8bd633f1cd70e6eac",
+      "records": 508221,
+      "trace_sha256": "7443d1755a19b8d51796ff93cae25d7a51c706458980bc7888c843900e5a1fb2",
+      "trap_cause": null,
+      "verdict": "fail"
+    },
+    "mutated-too-small-dst": {
+      "code": 6,
+      "detail": "HTIF 6: main returned 6",
+      "elf_sha256": "2bed1f03050a2eff5b1594ca85138f6f6ec1e50f1d3aa7ad5b0566a6b27ea927",
+      "expected_codes": [
+        6
+      ],
+      "expected_verdict": "fail",
+      "kind": "c-mutation",
+      "name": "mutated-too-small-dst",
+      "passed": true,
+      "raw_log_sha256": "641e3feaa50e1a5d9fc38c7da7218c35bfc78f9ee2f4908070f81ca8dd0ee536",
+      "records": 408454,
+      "trace_sha256": "aeec85d5883c9be9d9180a522afe766f26409f655c8207a973d91f301007bfd2",
+      "trap_cause": null,
+      "verdict": "fail"
+    },
+    "mutated-untagged-arena-cap": {
+      "code": 284,
+      "detail": "HTIF 284: cause 28 reached the handler",
+      "elf_sha256": "4024aaaa0118c18f56edd12f01f429157441bf2bf259a9583a44206c908109ae",
+      "expected_codes": [
+        284
+      ],
+      "expected_verdict": "trap",
+      "kind": "capability-tag-clearing",
+      "name": "mutated-untagged-arena-cap",
+      "passed": true,
+      "raw_log_sha256": "f1349a42cbd1f8280a17bd8737f01e6c9592ba85e91f6a492092be9196c9065a",
+      "records": 232,
+      "trace_sha256": "eaac5a618478e801c44245b0392ef8e2fe89baf51e87afc57b7920a6f2fcc6e1",
+      "trap_cause": 28,
+      "verdict": "trap"
+    },
+    "mutated-untagged-ring-cap": {
+      "code": 284,
+      "detail": "HTIF 284: cause 28 reached the handler",
+      "elf_sha256": "d8e13c720cd153addad6e5b8b1c14adb2be43264f9dd246b5679041600f66e93",
+      "expected_codes": [
+        284
+      ],
+      "expected_verdict": "trap",
+      "kind": "ring-tag-clearing",
+      "name": "mutated-untagged-ring-cap",
+      "passed": true,
+      "raw_log_sha256": "44d6efd05dc9a866e8fb2abb98d062aeb8b131911d6c7d49ca279e2b1b4d69d3",
+      "records": 197051,
+      "trace_sha256": "506083a6ce26f0eb54b8ddcee3d2af6faac551be09f216903b7cf62badc02d4e",
+      "trap_cause": 28,
+      "verdict": "trap"
+    }
+  },
+  "installed_entry": null,
+  "production_admission": false,
+  "qualified_producer": false,
+  "scope": "Q25bb purecap HoldFast client target-side negative controls",
+  "trial_acceptance": false
+}
