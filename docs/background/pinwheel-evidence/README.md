@@ -61,7 +61,7 @@ command from the root with the project Python.
 python docs/background/pinwheel-evidence/cover.py PATH_TO_SOLUTION.md
 ```
 
-The replay must bind the input by digest and read only the displayed
+The [replay](cover.py#replay) must bind the input by digest and read only the displayed
 residue classes as data. Require distinct moduli with minimum 6 and maximum
 below 168. Assign each slot in their least common period to the smallest
 eligible modulus. Check full coverage and every minimum rest gap including
@@ -70,3 +70,14 @@ the aggregate unit demand exceeds the frame length, so no alternative
 tie-breaking can meet all maximum gaps. Refuse a changed input, an uncovered
 slot and a rest violation confined to the frame join. A failed check must
 exit nonzero. The replay supplies no platform admission verdict.
+
+The check covered all 1,663,200 slots. Every grant to agent `m` belongs to
+one residue class modulo `m`, so even across the join its gaps are multiples
+of `m`. In slot 36, agent 6 takes precedence over agent 7. Agent 7 runs at
+29 and 43, missing the entire seven-slot window from 30 through 36.
+
+For the service problem, partition a frame of length `L` into disjoint
+windows of length `m` separately for each task. Each task needs at least
+`L/m` grants. The sum is 3,317,838, exceeding the available slots even
+without overhead. The replay also rejected a one-bit input change, a cover
+missing slot 3 modulo 4 and a word with too little rest only at the join.

@@ -67,6 +67,10 @@ encoding the infinite schedule as `ModeSchedule`. Matching mean rates or roundin
 each period once is insufficient. Dual covering enforces minimum rest between
 executions; a covering schedule that misses a replenishment deadline is a
 negative witness, even when it satisfies the covering density threshold.
+The [HYM004 replay](../../background/pinwheel-evidence/README.md#a-cover-that-misses-a-service-deadline)
+provides such a witness. A grant in every slot leaves task 7 unserved in
+slots 30 through 36. Even a different assignment cannot fit the required
+number of services in the frame.
 
 The [phase-service extraction boundary](../phase-service/prerequisite-contract.md#schedule-and-resource-extraction)
 still requires all joint traffic alternatives, refresh and completion occupancy.
