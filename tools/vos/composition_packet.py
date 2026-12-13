@@ -65,6 +65,10 @@ _OBJECT_ALIGNMENT: Final = 8
 
 _SOURCE_MARKER: Final = "# source-profile:"
 _OPCODE_MASK: Final = 0x7F
+_STORE_WIDTHS: Final = {
+    dialect.TABLE["sb"]: 1, dialect.TABLE["sh"]: 2, dialect.TABLE["sw"]: 4,
+    dialect.TABLE["sd"]: 8, dialect.TABLE["sc"]: 8,
+}
 
 
 class PacketPackageError(ValueError):
@@ -274,6 +278,8 @@ def verify_guard_machine_code(
         section, address = symbols[sym]
         if section != ".text":
             raise PacketPackageError(f"packet symbol {sym} must reside in .text, found {section}")
+        if type(address) is not int or address % 4 or not text_base <= address <= text_base + len(rx) - 4:
+            raise PacketPackageError(f"packet symbol {sym} must name an aligned instruction inside RX")
         addrs[sym] = address
 
     checked_addr = addrs[CHECKED_ENTRY_SYMBOL]
@@ -292,6 +298,8 @@ def verify_guard_machine_code(
     guard_bytes = 4 * len(program)
     if len(rx) < guard_bytes:
         raise PacketPackageError("assembled RX bytes shorter than expected guard prologue")
+    if not text_base + guard_bytes <= addrs[BODY_ENTRY_SYMBOL] < raw_addr:
+        raise PacketPackageError("packet validator and raw wrapper must follow the entire guard and refusal stub")
 
     for idx, (op, operands) in enumerate(program):
         expected_word = dialect.encode(op, operands, text_base + 4 * idx)
@@ -352,22 +360,125 @@ def _row_matches_word(word: int, row: dialect.Row) -> bool:
     return True
 
 
-def verify_scalar_profile_words(rx: bytes, text_base: int) -> dict[str, Any]:
-    """Verify every 32-bit instruction in ``rx`` (including cold paths) fits the scalar profile."""
+def _verify_packet_transfers(
+    words: list[int], rows: list[dialect.Row], offsets: Mapping[str, int],
+) -> None:
+    """Check the direct edges and return sequences of this packet lowering.
+
+    The compiler emits single-return routines in callee-first order. Work in
+    RX-relative bytes so the check applies at every byte-identical placement.
+    The stack slots' runtime contents still require caller and memory proofs.
+    """
+    start = offsets[REFUSAL_SYMBOL] + 8
+    raw = offsets[RAW_ENTRY_SYMBOL]
+    body = offsets[BODY_ENTRY_SYMBOL]
+    entries: set[int] = set()
+    epilogue = [
+        dialect.encode("lc", [1, 8, 2], 0),
+        dialect.encode("lc", [2, 0, 2], 0),
+        dialect.encode("cjalr", [0, 1, 0], 0),
+    ]
+    for index in range(start // 4, len(words)):
+        if rows[index].ctor != "CJALR":
+            continue
+        end = 4 * (index + 1)
+        restore = end - 4 * len(epilogue)
+        if restore < start + 16 or words[index - 2:index + 1] != epilogue:
+            raise PacketPackageError(f"packet indirect transfer lacks a canonical return at {index * 4:#x}")
+        first = start // 4
+        frame = -_decode_slot(words[first + 1], dialect.TABLE["cincoffsetimm"].slots[2])
+        if frame <= 0 or frame % 16 or words[first:first + 4] != [
+            dialect.encode("cmove", [30, 2], 0),
+            dialect.encode("cincoffsetimm", [2, 2, -frame], 0),
+            dialect.encode("sc", [30, 0, 2], 0),
+            dialect.encode("sc", [1, 8, 2], 0),
+        ]:
+            raise PacketPackageError(f"packet routine lacks a canonical stack and link save at {start:#x}")
+
+        if start == body and end != raw:
+            raise PacketPackageError("packet validator must end immediately before the raw wrapper")
+        if start == raw:
+            # The guard's success jump is the only edge into this wrapper.
+            # Pass each checked argument unchanged to the validator exactly once.
+            if end != len(words) * 4 or words[first + 4:index - 2] != [
+                *(dialect.encode("cmove", [reg, reg], 0) for _, reg, _, _ in _GUARD_SPECS),
+                dialect.encode("cjal", [1, body], restore - 4),
+            ]:
+                raise PacketPackageError("packet raw wrapper must call only the validator and return")
+        else:
+            _verify_packet_edges(words, rows, start + 16, restore, entries, frame)
+        entries.add(start)
+        start = end
+
+    if start != len(words) * 4 or raw not in entries or body not in entries:
+        raise PacketPackageError("packet RX must end in a distinct validator and raw wrapper with no fallthrough")
+
+
+def _verify_packet_edges(
+    words: list[int], rows: list[dialect.Row], begin: int, restore: int, callees: set[int], frame: int,
+) -> None:
+    """Inspect every non-guard routine word, including untaken paths."""
+    for pc in range(begin, restore, 4):
+        word, row = words[pc // 4], rows[pc // 4]
+        if row.ctor in {"BTYPE", "CJAL"}:
+            target = pc + _decode_slot(word, row.slots[-1])
+            if target % 4 or not 0 <= target < len(words) * 4:
+                raise PacketPackageError(f"packet transfer at {pc:#x} has an unaligned or external RX target")
+            link = _decode_slot(word, row.slots[0]) if row.ctor == "CJAL" else 0
+            if link:
+                if link != 1 or target not in callees:
+                    raise PacketPackageError(f"packet call at {pc:#x} must link through cra to an earlier routine")
+            elif not begin <= target <= restore:
+                raise PacketPackageError(f"packet branch at {pc:#x} leaves its routine or bypasses link restoration")
+        elif row.ctor == "CClear" or (
+            row.slots and row.slots[0].name in {"rd", "cd"} and _decode_slot(word, row.slots[0]) in {1, 2}
+        ):
+            raise PacketPackageError(f"packet instruction at {pc:#x} can overwrite the stack or link register")
+        elif row.ctor == "CIndexedStore" and _decode_slot(word, row.slots[1]) == 2:
+            raise PacketPackageError(f"packet indexed stack store at {pc:#x} can overwrite saved links")
+        elif row.ctor in {"STORE", "StoreCapImm"} and _decode_slot(word, row.slots[2]) == 2:
+            width = _STORE_WIDTHS[row]
+            offset = _decode_slot(word, row.slots[1])
+            if offset % width or not 16 <= offset <= frame - width:
+                raise PacketPackageError(f"packet stack store at {pc:#x} is outside the routine's local slots")
+
+
+def verify_scalar_profile_words(
+    rx: bytes, text_base: int, *, offsets: Mapping[str, int] | None = None,
+) -> dict[str, Any]:
+    """Check the scalar profile and, for a located component, all packet control transfers."""
     if not rx or len(rx) % 4:
         raise PacketPackageError("packet RX image must be a non-empty sequence of 32-bit instructions")
     rows_by_opcode = _scalar_profile_rows_by_opcode()
-    for index, (word,) in enumerate(struct.iter_unpack("<I", rx)):
-        if not any(_row_matches_word(word, row) for row in rows_by_opcode[word & _OPCODE_MASK]):
+    words = [word for (word,) in struct.iter_unpack("<I", rx)]
+    rows: list[dialect.Row] = []
+    for index, word in enumerate(words):
+        for row in rows_by_opcode[word & _OPCODE_MASK]:
+            if _row_matches_word(word, row):
+                rows.append(row)
+                break
+        else:
             off = index * 4
             pc = text_base + off
             raise PacketPackageError(
                 f"out-of-profile instruction at offset {off:#x} (pc {pc:#x}): {word:#010x}"
             )
+    if offsets is not None:
+        _verify_packet_transfers(words, rows, offsets)
     return {
         "instruction_count": len(rx) // 4,
         "scalar_profile_verified": True,
         "disallowed_words": 0,
+    }
+
+
+def _checked_code(rx: bytes, symbols: Mapping[str, tuple[str, int]], base: int) -> dict[str, Any]:
+    offsets = verify_guard_machine_code(rx, symbols, base)
+    return {
+        "rx_bytes": len(rx),
+        "rx_sha256": _sha256_bytes(rx),
+        "offsets": offsets,
+        "scalar_profile": verify_scalar_profile_words(rx, base, offsets=offsets),
     }
 
 
@@ -422,8 +533,7 @@ def assemble_standalone(
     if any(section != ".text" for section, _ in symbols.values()):
         raise PacketPackageError("packet component symbols must reside exclusively in .text")
 
-    offsets = verify_guard_machine_code(rx, symbols, base)
-    scalar_profile = verify_scalar_profile_words(rx, base)
+    checked = _checked_code(rx, symbols, base)
     all_bases = [base, *check_placements]
     _check_first_class_placements(all_bases, len(rx), configuration_path)
 
@@ -453,14 +563,11 @@ def assemble_standalone(
             raise PacketPackageError(f"standalone packet RX bytes differ from ELF {elf_path} at {guard_pc:#x}")
 
     return {
+        **checked,
         "rx": rx,
-        "rx_bytes": len(rx),
-        "rx_sha256": _sha256_bytes(rx),
         "base": base,
         "checked_code_bases": all_bases,
-        "offsets": offsets,
         "symbols": symbols,
-        "scalar_profile": scalar_profile,
     }
 
 
@@ -485,7 +592,11 @@ def export_fixed_package(
     if context.get("descriptor", layout_digest) != layout_digest:
         raise PacketPackageError("fixed-package descriptor context differs from the call layout SHA-256")
 
-    offsets = cast(dict[str, int], assembled["offsets"])
+    # A mutable assembly record can change between assembly and publication.
+    checked = _checked_code(assembled["rx"], assembled["symbols"], assembled["base"])
+    if any(assembled.get(key) != value for key, value in checked.items()):
+        raise PacketPackageError("packet assembly metadata differs from the verified RX words")
+    offsets = cast(dict[str, int], checked["offsets"])
     checked_offset = offsets[CHECKED_ENTRY_SYMBOL]
     raw_offset = offsets[RAW_ENTRY_SYMBOL]
     refusal_offset = offsets[REFUSAL_SYMBOL]
@@ -517,8 +628,8 @@ def export_fixed_package(
             f"{EXPORT_NAME} export offset {export_offset!r} must equal {checked_offset}"
         )
 
-    rx_bytes = cast(int, assembled["rx_bytes"])
-    rx_sha = cast(str, assembled["rx_sha256"])
+    rx_bytes = cast(int, checked["rx_bytes"])
+    rx_sha = cast(str, checked["rx_sha256"])
 
     fixed_package: dict[str, Any] = {
         "schema_version": 1,
@@ -557,9 +668,7 @@ def export_fixed_package(
         "fixed_package_sha256": _sha256_bytes(package_canonical),
         "rx_bytes": rx_bytes,
         "rx_sha256": rx_sha,
-        "scalar_profile": dict(cast(Mapping[str, Any], assembled["scalar_profile"]))
-        if "scalar_profile" in assembled
-        else None,
+        "scalar_profile": checked["scalar_profile"],
         "checked_code_bases": list(cast(Sequence[int], assembled["checked_code_bases"])),
         "raw_entry_excluded_from_exports": True,
         "raw_entry_internal_offset": raw_offset,
