@@ -496,8 +496,9 @@ bytes. Upgrades and changes to pins, dependencies or cooldown trigger resolution
 and can replace an excluded locked release with an older eligible one.
 [Lock options](uv.lock)
 
-`[tool.uv.exclude-newer-package]` preserves releases locked before they aged
-past the new cooldown and pins each until removal. Set the cutoff to the next
+`[tool.uv.exclude-newer-package]` preserves grandfathered releases. The
+one-time exception for the [reviewed jsonschema-rs wheel](jsonschema-rs.md#published-wheel-evidence)
+ends at the last upload of that release. Set the cutoff to the next
 whole second after the last file's upload. The index uses microseconds, so a
 lockfile's millisecond timestamp can silently exclude a file. Remove an entry
 three days after its cutoff, at the unchecked date in its manifest comment.
@@ -1136,10 +1137,10 @@ To refresh resolution within the declared constraints and the
 [release cooldown](#running-them), use `uv lock --project tools --upgrade`. The
 cooldown binds the dependency groups' exact `==` pins too: a pin to a release
 uploaded within the cooldown does not resolve, and uv reports the requirement
-unsatisfiable because the release was published after the cutoff. Move such a pin
-once its release has aged past the cooldown, and never by adding an
-`exclude-newer-package` entry, which is reserved for the releases grandfathered when
-the cooldown was adopted. Normal commands synchronize each checkout on its next
+unsatisfiable because the release was published after the cutoff. Wait until a
+new release has aged past the cooldown. Do not add or extend
+`exclude-newer-package` entries for future upgrades.
+Normal commands synchronize each checkout on its next
 invocation, so no manual reinstall window exists across worktrees or OSes.
 
 The manifest sets `no-build = true`, so uv installs published wheels only and

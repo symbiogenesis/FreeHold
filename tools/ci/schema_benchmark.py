@@ -1,0 +1,106 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Compare the bound schema adapter and its Python oracle on GitHub Actions."""
+
+import argparse
+import json
+import os
+import platform
+import sys
+import time
+from importlib.metadata import version
+from pathlib import Path
+from statistics import median
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from ci import paired_benchmark
+from vos.schema import _AuthoredValidator, _compiled_authored_schema, _compiled_domain
+
+_REPETITIONS = 6
+_CALLS = 2000
+
+
+def _fixtures() -> dict[str, tuple[_AuthoredValidator, object]]:
+    schema = {
+        "type": "object",
+        "properties": {
+            "names": {"type": "array", "items": {"type": "string", "pattern": "^[a-z]+$"}},
+            "score": {"type": "number"},
+            "note": {"type": "string", "not": {"const": "reserved"}},
+        },
+        "required": ["names", "score", "note"],
+    }
+    bound = _compiled_authored_schema(json.dumps(schema))
+    python_only = _compiled_authored_schema(json.dumps(
+        schema | {"patternProperties": {"^note$": {"type": "string"}}}))
+    value = {"names": ["alpha", "beta", "gamma"], "score": 3, "note": "text"}
+    return {
+        "accepted": (bound, value),
+        "rejected": (bound, value | {"names": ["alpha", "B", "3"]}),
+        "domain_fallback": (bound, value | {"score": 3.5}),
+        "conversion_fallback": (bound, value | {"note": "\ud800"}),
+        "schema_fallback": (python_only, value),
+    }
+
+
+def _check_case(name: str, bound: _AuthoredValidator, value: object) -> None:
+    """Require the named route and the same ordered diagnostics before timing."""
+    compiled = bound._compiled
+    if compiled is None:
+        route = "schema_fallback"
+    elif not _compiled_domain(value):
+        route = "domain_fallback"
+    else:
+        try:
+            route = "accepted" if compiled.is_valid(value) else "rejected"
+        except UnicodeEncodeError:
+            route = "conversion_fallback"
+    if route != name:
+        raise RuntimeError(f"{name} used {route}")
+    oracle = [(e.json_path, e.message) for e in bound._python.iter_errors(value)]
+    actual = [(e.json_path, e.message) for e in bound.iter_errors(value)]
+    if actual != oracle or bool(oracle) != (name == "rejected"):
+        raise RuntimeError(f"{name} has unexpected diagnostics: {actual!r} vs {oracle!r}")
+
+
+def _compare(bound: _AuthoredValidator, value: object) -> dict[str, object]:
+    engines = {"baseline": bound._python.iter_errors, "candidate": bound.iter_errors}
+    samples: dict[str, list[float]] = {key: [] for key in engines}
+    for iteration in range(_REPETITIONS):
+        for key in paired_benchmark.paired_order(iteration):
+            validate = engines[key]
+            start = time.perf_counter_ns()
+            for _ in range(_CALLS):
+                list(validate(value))
+            samples[key].append((time.perf_counter_ns() - start) / _CALLS)
+    return {label: {"ns_per_call": samples[key], "median_ns_per_call": median(samples[key])}
+            for key, label in (("baseline", "python"), ("candidate", "adapter"))}
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--revision", required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args(argv)
+    if os.environ.get("GITHUB_ACTIONS") != "true":
+        parser.error("schema measurements run only on GitHub Actions")
+    root = Path(__file__).resolve().parents[2]
+    paired_benchmark.verify_unchanged_checkout(root, args.revision)
+    fixtures = _fixtures()
+    for name, (bound, value) in fixtures.items():
+        _check_case(name, bound, value)
+    results = {name: _compare(bound, value) for name, (bound, value) in fixtures.items()}
+    paired_benchmark.verify_unchanged_checkout(root, args.revision)
+    report = {
+        "revision": args.revision, "command": sys.orig_argv, "python": sys.version,
+        "platform": platform.platform(), "workers": 1, "repetitions": _REPETITIONS,
+        "calls_per_sample": _CALLS, "jsonschema": version("jsonschema"),
+        "jsonschema-rs": version("jsonschema-rs"), "cases": results,
+    }
+    paired_benchmark.write_json_atomic(args.output, report)
+    print(json.dumps(results, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

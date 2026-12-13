@@ -2264,15 +2264,20 @@ independent comparison instruments at their existing assurance boundaries.
   Host CI, every cold Guest lane and boot target workflows.
 - **Rust-only schema qualification. Start:** the shared validator, native census
   and [upstream conditional-reference fix](https://github.com/Stranger6667/jsonschema/pull/2057).
-  **Owns:** disable implicit retrieval in the census path and qualify newer
-  `jsonschema-rs` releases after the [release cooldown](tools/README.md#running-them)
-  with the existing Python implementation as the oracle. Keep authored-schema
-  duplicate-key refusal and the current pin until the candidate is eligible.
-  **Check:** the upgrade preserves each caller's acceptance, local reference
-  behavior and diagnostic paths. Remove `jsonschema` only after a published
+  **Owns:** qualify published `jsonschema-rs` wheels against the Python oracle
+  under the [release cooldown](tools/README.md#running-them). Keep authored-schema
+  duplicate-key refusal and offline resolution. **Check:** preserve each caller's
+  acceptance, local reference behavior and diagnostic paths. In the
+  [hosted performance workflow](.github/workflows/guardrail-performance.yml),
+  compare the complete bound adapter with its Python validator on identical
+  inputs. Check decisions and ordered diagnostics before reporting separate
+  timings for acceptance, rejection and each fallback path.
+  Remove `jsonschema` only after a published
   wheel contains the upstream fix and Rust-only validation meets the existing
   caller and census contracts. **Join:** focused controls, Host CI and the
-  hosted comparison on unchanged inputs.
+  hosted comparison on unchanged inputs. Verify the offline census validator
+  accepts whole-valued floats for integer fields and retains parity through
+  [full hosted replay and corruption controls](#native-sail-census-validation).
 - **Dependency inventory and release evidence. Start:** the exact dependency
   owners, release receipt formats and R-13-029. **Owns:** generated release SBOM
   binding and proof-artifact verification, recurring exact-lock advisory reports,
