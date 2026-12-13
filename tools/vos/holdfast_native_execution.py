@@ -64,7 +64,7 @@ class _Return:
     value: object
 
 
-class _UnboundName(ValueError):
+class _UnboundNameError(ValueError):
     def __init__(self, name: str) -> None:
         super().__init__(f"unbound Stage 0 name {name}")
         self.name = name
@@ -183,7 +183,7 @@ class Machine:
 
         if op == "var":
             if node["name"] not in frame:
-                raise _UnboundName(node["name"])
+                raise _UnboundNameError(node["name"])
             return frame[node["name"]]
         if op == "const_nat":
             literal = node["literal"]
@@ -395,7 +395,7 @@ def copy_entry_checks(functions: Mapping[str, Node]) -> dict[str, list[str]]:
                 fields.append("Length")
             try:
                 result = machine.call(name, ring, meta, staging, *args)
-            except _UnboundName as error:
+            except _UnboundNameError as error:
                 if not (readable and writable and error.name == "META_BYTES"):
                     raise
                 outcomes.append("blocked_at_META_BYTES")

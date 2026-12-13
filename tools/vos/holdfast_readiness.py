@@ -1899,14 +1899,14 @@ def _verify_readiness_audits(
         cold = _as_dict(ea.get("cold_branch_control"), "q25ba.packet-entry-audit.cold_branch_control")
         if cold.get("scanner_refused") is not True or cold.get("sail_passing_trace_matches") is not True:
             raise ReadinessError("q25ba/packet-entry-audit.json: cold-branch scalar-profile control failed")
-        audits_out["Q25ap_entry_audit"] = {"axioms": []}
+        entry_audit: dict[str, Any] = {"axioms": []}
         if entry_tools is not None:
-            audits_out["Q25ap_entry_audit"]["target_tools"] = entry_tools
+            entry_audit["target_tools"] = entry_tools
         if bridge is not None:
             audit_bridge = _as_dict(ea.get("entry_bridge"), "q25ba.packet-entry-audit.entry_bridge")
             if _canonical_json(audit_bridge) != _canonical_json(bridge):
                 raise ReadinessError("q25ba/packet-entry-audit.json entry bridge differs from handoff")
-            audits_out["Q25ap_entry_audit"]["entry_bridge"] = bridge
+            entry_audit["entry_bridge"] = bridge
         elif "entry_bridge" in ea:
             raise ReadinessError("q25ba/packet-entry-audit.json entry bridge lacks live handoff binding")
         if holdfast_handoff_census.requires_packet_file(verified_handoff["revision"]):
@@ -1917,8 +1917,9 @@ def _verify_readiness_audits(
                 stops = holdfast_entry_audit.verify(ea, protected_report, summary, _sha256_bytes(ea_raw))
             except (ValueError, TypeError, KeyError, IndexError) as exc:
                 raise ReadinessError(f"Q25ap adversarial audit: {exc}") from exc
-            audits_out["Q25ap_entry_audit"]["refusal_guard_steps"] = stops
-        audits_out["Q25ap_entry_audit"].update(cases=len(ea.get("cases", [])), theorems=len(ea.get("theorems", [])))
+            entry_audit["refusal_guard_steps"] = stops
+        entry_audit.update(cases=len(ea.get("cases", [])), theorems=len(ea.get("theorems", [])))
+        audits_out["Q25ap_entry_audit"] = entry_audit
 
     sc_path = q25ba_dir / "packet-source-core.json"
     sc_meta = meta.get("Q25at_source_core") if isinstance(meta, Mapping) else None
