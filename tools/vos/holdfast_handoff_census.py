@@ -97,6 +97,31 @@ _REVIEWED_SOURCES: Final = {
     "examples/first_slice.hf": "60a0238a1f6cc6436d72e5533671166b317a226676751e599f554e16bd125fd3",
 }
 
+# The renamed handoff binds the entry bridge and the packet reconstruction
+# to the same committed proof sources as the core, frontend and copy checks.
+RECONSTRUCTION_SOURCES: Final = {
+    **{path: digest for path, digest in _REVIEWED_SOURCES.items() if path != "tools/toolchain/verifiedos_handoff.py"},
+    "tools/toolchain/freehold_handoff.py": "1a51f5635b3ddaac03f5265ac64b77fe0159e62e4bfc3d1a54a8eee73e361772",
+    "tools/toolchain/packet_source_core.py": "7dcaca4750c43d2058f6addb14469eb51fea76aff1e9b1ef5046879a8064603f",
+    "tools/toolchain/packet_entry_audit.py": "9f0654f3b4ac5a836a190a6aff5104c198195d682a762c0c38a359d895f1bdb8",
+    "tools/toolchain/frontend_correspondence.py": "c1af48e8126e66929dffa595331c8ef9f64363f44c27966bd3f66490f3623e8f",
+    "tools/toolchain/first_slice.py": "07baf49cb59a184305be84f4d897b45036356ef3ef831c5c345e320bd696c57b",
+    "tools/toolchain/elaborate.py": "220b2fa7e0a6b04cec8d2ea1586757ba536e3df6d4ffda35e32f3ef223a89437",
+    "tools/toolchain/copy_service_trial.py": "8358200a8eff1d958af18a33db46dad8e131a4d792e634c4203076170027effd",
+    "tools/rocq/copy_service_laws.v": "8e25b5d00ac9a217d69afcc5ae25929316f18c42b19778471cb47bf20b8bee9d",
+    "tools/rocq/packet_authored_core.v": "83aa335ce04e3c6a38b4161a89977880467b2c4474104118eb09a6b6950483bd",
+    "tools/rocq/packet_package_syntax.v": "6363c40b4e58caa68c62a8cc7ed54f648c703372a740b1918cc10a8c18c72f7e",
+    "tools/rocq/packet_source_correspondence.v": "2cf78275c4c713646994e3a486508319568dc6b1a7d425b214f8e559e89fdcf0",
+    "tools/rocq/packet_elaborated_execution.v": "6a70462c7f37c0508837ddaf47abfdc9f9584a778ccd33e05adcf231a6e5fd4e",
+    "tools/rocq/packet_contract.v": "d0dc42b9cd5dcf81c669fda9b8de27a82a7f85485f77fe917db42fd4903f1978",
+    "tools/rocq/packet_auxiliary.v": "8d733caba8f8f1f4265287244f586b1c0adf98884825ee692cce77fd5d6e16fd",
+    "tools/rocq/packet_laws.v": "564bd0f84c560e51ff9fa0f0fd7a3bf582552f42a74a1b12ceb2004d33ad2473",
+    "tools/rocq/packet_resources.v": "dda3bb3c433c1d77c046c59a4717d28414dca0a8510c71221f6d373e5488d1fa",
+    "tools/rocq/packet_entry_exclusion.v": "6c6569134fcc513220ae82078b8da12ae537d2b66f8458c7e53a96d5c5abcefd",
+    "tools/rocq/packet_entry_bridge.v": "794203fd36045891f630e27949918b65005601e2450e9442c155b9c7bd0d4e21",
+    "examples/copy_service.hf": "621bcbbc53e57ff7a6d0e5da31517a900fdea58709e1fbc9677f9c87b413a9ad",
+}
+
 _QUALIFIED: Final = "local-qualified-pending-external"
 _PARTIAL: Final = "local-partial-pending-external"
 _CLOSED: Final = "closed"
@@ -282,6 +307,11 @@ def requires_packet_file(revision: str) -> bool:
     return has_copy_source_law_coverage(revision) and revision not in {BODY_REVISION, CONTRACT_REVISION}
 
 
+def requires_packet_reconstruction(revision: str) -> bool:
+    """Require the module erasure and reconstructed packet proof subjects together."""
+    return requires_packet_file(revision) and revision != REVIEWED_REVISION
+
+
 def _check_core_report(report: Mapping[str, object], *, live: bool, revision: str) -> None:
     units = list(_CORE_ROCQ_UNITS)
     if requires_packet_file(revision):
@@ -322,11 +352,13 @@ def validate_handoff_census(
              "reviewed handoff requires live checks and producer Rocq replay")
     closure = _mapping(handoff.get("source_closure"), "source_closure")
     strengthened = has_copy_source_law_coverage(revision)
-    reviewed_sources = _REVIEWED_SOURCES if strengthened else _PRIOR_REVIEWED_SOURCES
-    if revision == BODY_REVISION:
-        reviewed_sources = _BODY_SOURCES
-    elif revision == CONTRACT_REVISION:
-        reviewed_sources = _CONTRACT_SOURCES
+    reconstruction = requires_packet_reconstruction(revision)
+    reviewed_sources = {
+        PRIOR_REVIEWED_REVISION: _PRIOR_REVIEWED_SOURCES,
+        BODY_REVISION: _BODY_SOURCES,
+        CONTRACT_REVISION: _CONTRACT_SOURCES,
+        REVIEWED_REVISION: _REVIEWED_SOURCES,
+    }.get(revision, RECONSTRUCTION_SOURCES)
     for path, digest in reviewed_sources.items():
         _require(_closure_digest(closure, path) == digest, f"unreviewed source_closure input {path}")
     _require(_module_path("loop_borrowing") not in closure, "unreviewed Q25cf optional sibling")
@@ -356,6 +388,17 @@ def validate_handoff_census(
         live = _mapping(entry["live_check"], f"{item}.live_check")
         _require(live.get("ran") is True and type(live.get("accepted")) is bool,
                  f"{item} live_check lacks a Boolean result from an executed check")
+        if reconstruction:
+            if item == "Q25ba":
+                _check_exact_fields(live, {
+                    "ran": True, "accepted": False, "check": "foundation-inventory",
+                    "carrier_laws_count": 12,
+                    "missing_deployed_claims": [
+                        "entry_descriptor_validity", "packet_functional_result", "returned_view_authority",
+                    ],
+                }, item)
+            else:
+                _require(live["accepted"] is True, f"{item} local producer did not accept")
         if item == "Q25as":
             _check_core_report(live, live=True, revision=revision)
             core_live = live
