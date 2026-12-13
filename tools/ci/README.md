@@ -463,9 +463,12 @@ separate Guest CI handoff still finishes without waiting for Guest CI.
 The [complete hosted OpenSSL qualification](../../docs/implementation/retained-evidence/dependencies-20261019/openssl-hosted/manifest.json),
 SHA256 `bbcb9b4ee5a315b2e48335e0038d6a10f23cf94a1609d34976b2f2bb71d8d206`,
 retains all three successful jobs from the [refresh run](https://github.com/symbiogenesis/FreeHold/actions/runs/39358955434).
-The boot campaign records 184 passing checks with Gallina comparison; ML-KEM
-records 154 unrestricted reference checks and 225 independent comparisons;
-ML-DSA records 160 official and 26 authored reference cases, followed by twelve
+The [boot campaign](https://github.com/symbiogenesis/FreeHold/actions/runs/39358955434/job/118420322852)
+records 184 passing checks with Gallina comparison.
+[ML-KEM](https://github.com/symbiogenesis/FreeHold/actions/runs/39358955434/job/118420323048)
+records 154 unrestricted reference checks and 225 independent comparisons.
+[ML-DSA](https://github.com/symbiogenesis/FreeHold/actions/runs/39358955434/job/118420323036)
+records 160 official and 26 authored reference cases, followed by twelve
 passing comparisons for each of three independent seeds. Each receipt preserves
 its applicable exclusions, tested revision and source/build identities. The
 bundle also retains the source-match verification, private-build manifests,
