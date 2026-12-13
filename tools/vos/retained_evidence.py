@@ -56,6 +56,13 @@ def _record_path(path: Path, safe_dirs: set[Path] | None = None) -> Path:
     return archive
 
 
+def _indexed_record(path: Path, stored: Path, safe_dirs: set[Path] | None = None) -> Path:
+    """Require exactly the storage representation named by the index."""
+    if _record_path(path, safe_dirs) != stored:
+        raise ValueError("stored path differs from the index")
+    return stored
+
+
 def record_exists(path: Path) -> bool:
     """Check for a plain or losslessly archived record by its original name."""
     return _record_path(path).is_file()
@@ -285,9 +292,7 @@ def _scan_tracked_file(
         text = (root / name).read_text(encoding="utf-8", errors="replace")
     else:
         try:
-            stored_path = _record_path(root / logical)
-            if stored_path != root / name:
-                raise ValueError("missing indexed archive")
+            stored_path = _indexed_record(root / logical, root / name)
             text = _decode_record(stored_path, stored_path.read_bytes()).decode("utf-8")
         except (OSError, ValueError) as error:
             return [f"{name}: citation record cannot be read ({error})"], set(), set(), 0
@@ -395,8 +400,7 @@ def findings(root: Path) -> tuple[list[str], int]:
     readable: list[str] = []
     for rel in sorted(names):
         try:
-            if _record_path(root / prefix / rel, safe_dirs) != root / prefix / stored_paths[rel]:
-                raise ValueError("stored path differs from the index")
+            _indexed_record(root / prefix / rel, root / prefix / stored_paths[rel], safe_dirs)
         except (OSError, ValueError) as error:
             findings.append(f"{rel}: retained copy cannot be read ({error})")
         else:

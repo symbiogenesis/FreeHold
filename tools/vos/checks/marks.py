@@ -65,6 +65,7 @@ MARKABLE: dict[str, tuple[str, str]] = {
 REFUSED: dict[str, str] = {
     ".md": f"{LICENSE_MAP} governs prose by path, so a per-file mark would restate it",
     ".json": "JSON admits no comment, so a mark would make the file unparseable",
+    ".json.archive.gz": "a lossless archive preserves the original JSON bytes",
     ".lock": "resolver-generated dependency metadata rather than authored content",
     ".patch": "a unified diff must preserve upstream context and hunk bytes",
     ".gitattributes": "git's own metadata rather than authored content",
@@ -84,6 +85,8 @@ REFUSED_TREES: dict[str, str] = {
 def kind_of(path: str) -> str:
     """Return a path's file kind: its `.in` compound suffix, its suffix, or its filename."""
     p = PurePosixPath(path)
+    if p.name.endswith(".json.archive.gz"):
+        return ".json.archive.gz"
     if p.suffix == ".in":
         return "".join(p.suffixes[-2:])
     return p.suffix or p.name
