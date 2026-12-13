@@ -260,9 +260,11 @@ The [four-layer stack](docs/spec.md#10-storage--state) composes Gallina modules 
   on the same codebase ([§10](docs/spec.md#10-storage--state)).
 
   Carry the [typed device recovery cases](components/storage/README.md#typed-device-layout-and-codec)
-  into M5.3d's installed storage campaign. Defer replication, erasure coding,
-  tiering, copygc and the FTL to the safe Rust availability workstream, including
-  its [journal, stripe repair and writeback cases](docs/implementation/storage-recovery-policy.md#correction-below-authenticated-recovery).
+  into M5.3d's installed storage campaign, including successful device reads
+  that return the other volume's ciphertext. The safe Rust availability
+  workstream owns replication, erasure coding, tiering, copygc and the FTL.
+  Its qualification covers [journal copies, stripe repair and writeback](docs/implementation/storage-recovery-policy.md#correction-below-authenticated-recovery)
+  as well as [scrub and space recovery under load](docs/implementation/storage-recovery-policy.md#scrub-and-space-recovery-under-load).
 
 ---
 

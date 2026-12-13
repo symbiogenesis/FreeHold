@@ -447,7 +447,11 @@ last block. Exhaustion and an overwrite attempt issue no writes, and bypassing
 placement refuses before publishing redo.
 Live controls in both volumes check authenticated nonempty and empty reads,
 cross-domain and short-buffer refusals before device reads, and ciphertext
-corruption after open. Corruption of the final ciphertext byte of a two-block
+corruption after open. For the same plaintext in both volumes, the fixture
+also returns the other volume's intact ciphertext with `DONE`. It checks the
+bytes received by the reader, refusal with the caller's buffer and length
+unchanged, and successful retry on the correct block without reset or writes.
+Corruption of the final ciphertext byte of a two-block
 extent leaves the caller's buffer and length untouched. The earlier object
 remains readable. Losing the second read acknowledgment also preserves both
 outputs and requires reset and reopen before retry.

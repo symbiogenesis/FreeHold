@@ -172,6 +172,7 @@ struct device_fixture {
     uint32_t selected;
     size_t staged_bytes;
     uint8_t staging[BLOCK];
+    const uint8_t *misplaced_read;
 };
 
 static FILE *publication_trace;
@@ -236,7 +237,12 @@ static int issue_fixture_command(struct device_fixture *bus, uint64_t command)
     REQUIRE(bus->selected);
     const size_t offset = (size_t)(bus->block - first) * BLOCK;
     if (command == COMMAND_READ) {
-        memcpy(bus->staging, capture->durable + offset, BLOCK);
+        const uint8_t *source = capture->durable + offset;
+        if (bus->misplaced_read != NULL) {
+            REQUIRE(bus->block == first + layouts[bus->index].extents.first_block);
+            source = bus->misplaced_read;
+        }
+        memcpy(bus->staging, source, BLOCK);
         ++capture->reads;
         return 1;
     }
@@ -740,6 +746,39 @@ static int exercise(uint32_t index, uint32_t crypto_slot, uint32_t mode)
     return resident_read_controls(capture);
 }
 
+static int misplaced_read_controls(uint32_t index)
+{
+    struct capture *capture = &captures[index];
+    struct vos_storage_typed_store *store = &stores[index];
+    const uint64_t domain = capture->key.domain;
+    const uint32_t peer = 1u - index;
+    const uint8_t *wrong = captures[peer].durable + layouts[peer].extents.first_block * BLOCK;
+    const uint8_t *expected = capture->durable + layouts[index].extents.first_block * BLOCK;
+    REQUIRE(memcmp(expected, wrong, sizeof(payload)) != 0);
+    REQUIRE(reset_and_bind(index) && reopen_pio(capture));
+    const uint32_t reads = capture->reads;
+    const uint32_t writes = capture->changed_blocks;
+    uint8_t output[sizeof(payload)];
+    uint8_t untouched[sizeof(output)];
+    memset(untouched, 0xa5, sizeof(untouched));
+    memcpy(output, untouched, sizeof(output));
+    size_t length = 999u;
+
+    /* Return the peer's intact ciphertext for the same plaintext with DONE.
+     * The ordinary command ACK clears the substitution. */
+    fixture.misplaced_read = wrong;
+    REQUIRE(!vos_storage_typed_read_pio(
+        &capture->pio, store, domain, &capture->key, output, sizeof(output), &length));
+    REQUIRE(capture->reads == reads + 1u && memcmp(capture->encoded, wrong, BLOCK) == 0);
+    REQUIRE(length == 999u && memcmp(output, untouched, sizeof(output)) == 0);
+    REQUIRE(store->open && !device.requires_reset && fixture.status == STATUS_IDLE);
+    REQUIRE(vos_storage_typed_read_pio(
+        &capture->pio, store, domain, &capture->key, output, sizeof(output), &length));
+    REQUIRE(length == sizeof(payload) && memcmp(output, payload, length) == 0);
+    REQUIRE(capture->reads == reads + 2u && capture->changed_blocks == writes);
+    return 1;
+}
+
 static int refusal_controls(void)
 {
     struct capture *system = &captures[0];
@@ -752,6 +791,10 @@ static int refusal_controls(void)
     REQUIRE(vos_storage_typed_lookup(&stores[1], profile.stores[1].domain_id, &user->key,
                                      &extents[1]) == VOS_TREE_FOUND);
     REQUIRE(memcmp(extents[0].content_digest, extents[1].content_digest, VOS_CRYPTO_DIGEST_BYTES) != 0);
+    for (uint32_t i = 0u; i < VOS_STORAGE_TYPED_DEVICE_STORES; ++i) {
+        REQUIRE(extents[i].block_address == profile.stores[i].first_block + layouts[i].extents.first_block);
+        REQUIRE(misplaced_read_controls(i));
+    }
     REQUIRE(!vos_storage_typed_reopen_device_store(
         &profile, 0u, user->durable, VOLUME, &reopened_medium, &reopened_store, &crypto,
         system->crypto_slot) && !reopened_store.open);
