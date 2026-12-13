@@ -124,7 +124,7 @@
       "id": "storage-boundary",
       "source": {
         "path": "components/storage/README.md",
-        "sha256": "9e04da11136e187ea00f3f5c8519fa4afd8c283497e994c606917c6c7f2d6fc3"
+        "sha256": "8099e0cea605aace36a5a5bebb3f3b4977ceec22dba081d179dded20e209c902"
       }
     },
     {
@@ -138,7 +138,7 @@
       "id": "storage-recovery",
       "source": {
         "path": "docs/implementation/storage-recovery-policy.md",
-        "sha256": "072242867f2479d9b7d19d8871ddf4a1274497148c18ddd69e22f622265f49cd"
+        "sha256": "17ed7c62e49cb3970bbfbbb574b90547e524fa2f7db4783401485c2d1257f174"
       }
     },
     {
