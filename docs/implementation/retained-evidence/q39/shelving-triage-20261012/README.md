@@ -21,7 +21,7 @@ advanced-past library prefix was emitted near the beginning of each checker run;
 the subsequent CPU time supplies no completed declaration or remaining-time
 measurement. Emission timestamps are not proof-completion timings.
 
-[The stop-readiness capture](stop-readiness.json) records exact checker/driver
+[The stop-readiness capture](stop-readiness.json.archive.gz) records exact checker/driver
 identities and retention paths. [The control inspection](control-inspection.json)
 sent no signals. Source, installed-library and tool populations remain historical
 sealed observations, not new complete population revalidation. All native roots,

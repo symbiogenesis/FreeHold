@@ -9,11 +9,11 @@ contains a compilation tier alone. This evidence closes the unperformed real
 compilation-index observation; Q43's genuine complete qualification reuse still
 requires Q39's accepted pair.
 
-[The prime observation](prime-observation.json) and
-[default status observation](default-status-observation.json) record actual argv,
+[The prime observation](prime-observation.json.archive.gz) and
+[default status observation](default-status-observation.json.archive.gz) record actual argv,
 operation timestamps, verdicts, current validation times and distinct historical
 compilation timing. They measure these checks alone, not implementation time or
-compiler throughput. The [controller receipt](controller-compilation.json) and
+compiler throughput. The [controller receipt](controller-compilation.json.archive.gz) and
 [index](index.json) are exact byte copies of their native metadata files. Default
 status preserved those bytes and the original unsuccessful compiler receipt.
 

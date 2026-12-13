@@ -3,8 +3,8 @@
   "scope": "Authenticated compilation-only prime and default read-only status metadata; no complete qualification or Q39/Q43 acceptance.",
   "files": {
     "README.md": {
-      "sha256": "b0916418cfea318fef442befc82de536575ab1ead39b10c6265362b64fea577f",
-      "bytes": 2537
+      "sha256": "f07f002bb61170cbb5138c531c600fb15c4afbee64db1b7f1a852642d4c1d7fd",
+      "bytes": 2570
     },
     "capture.json": {
       "sha256": "f7c772e4ae67dd50b0919242c0cc15d293da26cf70b0cdd26f4fe1e755d9d4d2",

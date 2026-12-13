@@ -14,7 +14,7 @@ receipts record `passed: false` at capture, with whole-environment kernel
 qualification, exact axiom classification and final input stability outstanding.
 
 [The manifest](manifest.json) binds both stored and decompressed payload bytes.
-[The capture record](capture.json) retains original paths, capture intervals,
+[The capture record](capture.json.archive.gz) retains original paths, capture intervals,
 before/after file observations, process identities and exact checker argv.
 Captures are independent observations, not a globally atomic four-run snapshot.
 The [supplement](capture-supplement.json) distinguishes later inode/device
@@ -46,11 +46,21 @@ The library-count fraction gives neither a workload percentage nor an ETA.
 Constant-entry messages do not establish completed constant checks. A log prefix
 provides no resumable checker certificate or complete audit reuse basis.
 
-To reproduce the summary from the public bundle without WSL, a compiler, a prover,
-network access or any live native-tree reads, run from the repository root:
+The original offline verifier reads the uncompressed capture. From the repository
+root, unpack it in a temporary copy and verify the summary there.
 
 ```powershell
-python docs/implementation/retained-evidence/q39/pending-audits-20261012/verify.py
+@'
+import gzip, shutil, subprocess, sys, tempfile
+from pathlib import Path
+
+source = Path("docs/implementation/retained-evidence/q39/pending-audits-20261012")
+with tempfile.TemporaryDirectory() as temp:
+    bundle = shutil.copytree(source, Path(temp) / "bundle")
+    capture = gzip.decompress((bundle / "capture.json.archive.gz").read_bytes())
+    (bundle / "capture.json").write_bytes(capture)
+    subprocess.run([sys.executable, bundle / "verify.py"], check=True)
+'@ | python -
 ```
 
 `--write-summary` regenerates only this bundle's `summary.json`. This historical
@@ -60,7 +70,7 @@ for the original qualification driver. [Focused consistency and refusal
 controls](verification.json) record the verifier's checks; their success supplies
 no passing kernel verdict. To revalidate compilation reuse, use the
 private validator through the [reuse contract](../../../contracts/contained-compiler-reuse.md).
-The [earlier candidate catalog](../compilation-candidates-20261012.json) contains
+The [earlier candidate catalog](../compilation-candidates-20261012.json.archive.gz) contains
 separate VM compilation reuse observations and older interrupted records. Those
 older records are not the current standard pair.
 

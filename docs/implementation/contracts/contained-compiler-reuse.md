@@ -299,7 +299,7 @@ before construction. Genuine Q39-qualified whole-set/default reuse remains open.
 Neither fixture priming nor this catalog closes Q39, clears the firmware
 provenance blockers, or supplies successful hosted qualification.
 
-[Actual compilation-index bundle](../retained-evidence/q43/compilation-index-20261013/manifest.json), SHA256 `2b7605ceca6fe2ddbf5c92329fa8126139258e51cc6ec5e3530887fc4ad15828`,
+[Actual compilation-index bundle](../retained-evidence/q43/compilation-index-20261013/manifest.json), SHA256 `999243add4e7b256e12ccd61ceab0f6a39f702d975b55e29a73626a20ad1b1ac`,
 records the later actual `compiler-build prime` and default read-only `status`
 operations. Both returned 0 on the historical `vm-clean-rebuild-1` compilation
 basis; default status authenticated that indexed basis and reported compile
