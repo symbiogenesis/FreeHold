@@ -4449,6 +4449,18 @@ Calibration. The previous R1c-ii range of 6–12 h assigns 1–2 h to the standa
 
 Landed: Tier A.
 
+<a id="r1c-ii-c-exercise-routed-uart-and-block-transactions-at-the-device-boundary"></a>
+
+#### R1c-ii-c · Exercise routed UART and block transactions at the device boundary
+
+**Archived estimate** · RTL · 0.3 h actual · agent-parallel
+
+On 2026-12-12 at `17582bd71`, `rtl device-port-check` on pinned Verilator 5.054 exercised the [mapped device port](../hardware/platform-device-contracts.md#mapped-device-port). The bench distinguished route selection, slave strobes and effects. It checked UART backpressure and response IDs, refused unauthorized, malformed and high-address requests, and observed block writes through flush, reopen and read. Reset during the last write step preserved the expected torn bytes and the raw neighbour. The standalone device and image checks and all three focused host cases passed.
+
+The bench supplied decoded requests and authority. R1c-ii-b retains AXI assembly, actual core permission checks, tag and revocation wiring, Sail alignment and whole-SoC acceptance. The prior 5–10 h assigns 1–2 h to the mapped device port and 4–8 h to integration.
+
+Landed: Tier A.
+
 <a id="r4-second-class-macro-architecture-specification"></a>
 
 ### R4 · Second-class macro architecture specification
