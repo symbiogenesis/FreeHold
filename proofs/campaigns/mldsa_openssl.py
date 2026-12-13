@@ -25,6 +25,8 @@ def der(tag: int, data: bytes) -> bytes:
 
 
 ALGORITHM = der(0x30, der(6, bytes.fromhex("608648016503040313")))
+# Preserve the context bytes used in the original signature comparisons.
+CONTEXT_PREFIX = bytes.fromhex("0056657269666965644f53206f7261636c65ff")
 
 
 def public_der(pk: bytes) -> bytes:
@@ -76,7 +78,7 @@ def main() -> int:
         stage = work / f"case-{index}"; stage.mkdir(exist_ok=True)
         seed = bytes((j + 67 * index) % 256 for j in range(32))
         rnd = bytes((255 - j - 19 * index) % 256 for j in range(32))
-        context = b"\x00VerifiedOS oracle\xff" + bytes([index])
+        context = CONTEXT_PREFIX + bytes([index])
         message = b"Independent ML-DSA-87 comparison\x00" + bytes(range(256)) + bytes([index])
         pair = campaign.invoke(baseline, "keygen", [seed.hex()])
         if len(pair) != 2:

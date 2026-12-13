@@ -16,6 +16,7 @@ from unittest.mock import patch
 from tests.harness import TOOLS, Case, ensure
 from vos import asm, copy_notification, copy_service, corpus, image
 from vos.cli import ring_measurement as cli
+from vos.retained_evidence import read_record
 from vos.ring import DECLARATION
 from vos.ring_measurement import analyze, project_scalar
 from vos.ring_trace import (
@@ -531,8 +532,8 @@ def _retained_inputs() -> tuple[bytes, CopyRingInputs, str, int]:
     retained = root / "docs/implementation/retained-evidence"
     runtime = retained / "holdfast-q25bb-standalone-runtime-20261125"
     envelope = retained / "holdfast-q25bb-target-envelope-20261126"
-    report = json.loads((runtime / "report.json").read_bytes())
-    envelope_report = json.loads((envelope / "archived-notification-envelope.json").read_bytes())
+    report = json.loads(read_record(runtime / "report.json"))
+    envelope_report = json.loads(read_record(envelope / "archived-notification-envelope.json"))
     ensure(envelope_report["elf_sha256"] == report["elf_sha256"],
            "layout and trace describe different executable images")
     ensure(envelope_report["raw_log_sha256"] == report["raw_log_sha256"],

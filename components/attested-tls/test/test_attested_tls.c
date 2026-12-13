@@ -156,6 +156,10 @@ static int test_wire_codecs_and_canonical_refusals(void)
           "decode challenge ok");
     CHECK(chal_dec.nonce_len == 5u && memcmp(chal_dec.nonce, "n-001", 5u) == 0,
           "challenge nonce preserved");
+    const char domain[] = "FreeHold/Q22c/TLS-attestation/v1";
+    CHECK(chal_dec.domain_len == sizeof(domain) - 1u &&
+              memcmp(chal_dec.domain, domain, sizeof(domain) - 1u) == 0,
+          "challenge carries the exact TLS domain without a trailing NUL");
 
     /* Trailing bytes rejected. */
     chal_wire[chal_len] = 0xAAu;

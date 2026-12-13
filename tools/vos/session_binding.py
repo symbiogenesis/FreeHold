@@ -14,7 +14,7 @@ from itertools import product
 from typing import Literal, override
 
 type Scope = Literal["software", "unit"]
-DOMAIN = "VerifiedOS/Q22c/TLS-attestation/v1"
+DOMAIN = "FreeHold/Q22c/TLS-attestation/v1"
 ROLE = "tls-attesting-client"
 OPERATION = "attest-local-session"
 
@@ -383,7 +383,7 @@ def experiment() -> Experiment:
 # Q23c's ensemble link session (R-12-015d), the second member of inventory row 27.
 # ---------------------------------------------------------------------------
 
-ENSEMBLE_DOMAIN = "VerifiedOS/Q23c/ensemble-link-session/v1"
+ENSEMBLE_DOMAIN = "FreeHold/Q23c/ensemble-link-session/v1"
 ADMISSIBLE_SUITE = "hybrid-kem-plus-classical/v1"   # R-12-043a's one configuration.
 SECOND_SUITE = "classical-only/v1"                  # Offered only to be terminated.
 COMPOSITION = "ensemble-identity-1"

@@ -27,7 +27,7 @@ from vos.replay_record import (
 
 # Every byte preceding the tag is authenticated, including the domain and
 # version. The three unsigned big-endian lengths name origin, trace, then body.
-_DOMAIN = b"VerifiedOS host replay envelope\x00"
+_DOMAIN = b"FreeHold host replay envelope\x00"
 _VERSION = 1
 _HEADER = struct.Struct(">BQQQ")
 _TAG_BYTES = 32

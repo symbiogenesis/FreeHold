@@ -22,6 +22,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 from vos import extracted_proofs
 from vos import openssl as oracle
 
+# Preserve the public seed derivation used in the original key and ciphertext comparisons.
+SEED_PREFIX = bytes.fromhex("56657269666965644f5320696e646570656e64656e74204d4c2d4b454d207465737420")
+
 
 def sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -101,7 +104,7 @@ def main() -> int:
             directory = args.build / f"case-{index:03d}"
             directory.mkdir(exist_ok=True)
             def seed(label: str, case: int = index) -> bytes:
-                return hashlib.sha256(f"VerifiedOS independent ML-KEM test {case} {label}".encode()).digest()
+                return hashlib.sha256(SEED_PREFIX + f"{case} {label}".encode("ascii")).digest()
             d, z, m = seed("d"), seed("z"), seed("m")
             ek, dk = [bytes.fromhex(s) for s in reference("keygen", d, z).split(":")]
             (directory / "public.der").write_bytes(public_key(ek))

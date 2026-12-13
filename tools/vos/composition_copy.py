@@ -18,6 +18,7 @@ from vos import (
     fixed_composition,
     image,
     package_artifacts,
+    retained_evidence,
 )
 from vos import composition as production
 from vos.atomic import atomic_path
@@ -140,15 +141,19 @@ def _check_layouts(stream: str, code: bytes, symbols: dict[str, tuple[str, int]]
 
 
 def _retained_report(root: Path, inputs: dict[Path, bytes], relative: str,
-                     manifest_sha: str) -> dict[str, Any]:
+                     manifest_sha: str) -> tuple[dict[str, Any], dict[str, str]]:
     path = root / relative
     manifest_path = path.with_name("manifest.json")
     manifest = _object(manifest_path, _capture(inputs, manifest_path, manifest_sha))
     reference = manifest["files"][path.name]
-    raw = _capture(inputs, path, reference["sha256"])
-    if reference["path"] != path.name or reference["bytes"] != len(raw):
+    physical, stored, raw = retained_evidence.read_record_snapshot(path)
+    digest = production.digest(raw)
+    if (reference["path"] != path.name or reference["bytes"] != len(raw)
+            or reference["sha256"] != digest):
         raise production.CompositionError(f"copy development report differs from the retained manifest: {path}")
-    return _object(path, raw)
+    # Publication guards the actual file while the receipt identifies the original report.
+    inputs[physical] = stored
+    return _object(path, raw), {"path": relative, "sha256": digest}
 
 
 def _stable(inputs: dict[Path, bytes]) -> None:
@@ -341,8 +346,7 @@ def export(root: Path, archive: Path, *, code_object: str | None = None,
     root = root.resolve()
     archive = archive.absolute()
     inputs: dict[Path, bytes] = {}
-    report_path = root / RECEIPT
-    report = _retained_report(root, inputs, RECEIPT, MANIFEST_SHA256)
+    report, assembly_receipt = _retained_report(root, inputs, RECEIPT, MANIFEST_SHA256)
     if (report["qualified_producer"] is not False or report["installed_entry"] is not None
             or report["production_admission"] is not False):
         raise production.CompositionError("copy development receipt has an unexpected acceptance claim")
@@ -372,7 +376,7 @@ def export(root: Path, archive: Path, *, code_object: str | None = None,
         "schema_version": 1,
         "kind": "retained-copy-development-export",
         "member": "copy-service",
-        "assembly_receipt": {"path": RECEIPT, "sha256": production.digest(inputs[report_path])},
+        "assembly_receipt": assembly_receipt,
         "source_record_sha256": report["source_record_sha256"],
         "compiler_stream_sha256": production.digest(compiled_raw),
         "adapter_sha256": report["adapters"],
@@ -416,8 +420,10 @@ def export_qualified(root: Path, prepared: Path, target: Path, *,
     root = root.resolve()
     prepared, target = prepared.absolute(), target.absolute()
     inputs: dict[Path, bytes] = {}
-    activation = _retained_report(root, inputs, QUALIFIED_ACTIVATION, QUALIFIED_ACTIVATION_SHA256)
-    qualification = _retained_report(root, inputs, COMPILER_QUALIFICATION, COMPILER_QUALIFICATION_SHA256)
+    activation, activation_receipt = _retained_report(
+        root, inputs, QUALIFIED_ACTIVATION, QUALIFIED_ACTIVATION_SHA256)
+    qualification, qualification_receipt = _retained_report(
+        root, inputs, COMPILER_QUALIFICATION, COMPILER_QUALIFICATION_SHA256)
     artifacts = {Path(path).name: sha for path, sha in activation["inputs_sha256"].items()}
     record_path = target / copy_package.TARGET_RECORD
     record = _object(record_path, _capture(inputs, record_path, artifacts[record_path.name]))
@@ -481,10 +487,8 @@ def export_qualified(root: Path, prepared: Path, target: Path, *,
     }
     result: dict[str, object] = {
         "schema_version": 1, "kind": "retained-copy-qualified-export", "member": "copy-service",
-        "activation_receipt": {"path": QUALIFIED_ACTIVATION,
-                               "sha256": production.digest(inputs[root / QUALIFIED_ACTIVATION])},
-        "qualification_receipt": {"path": COMPILER_QUALIFICATION,
-                                  "sha256": production.digest(inputs[root / COMPILER_QUALIFICATION])},
+        "activation_receipt": activation_receipt,
+        "qualification_receipt": qualification_receipt,
         "target_record_sha256": production.digest(inputs[record_path]),
         "source_record_sha256": record["source_record_sha256"],
         "assembly_sha256": record["assembly_sha256"], "compiler_provenance": producer,

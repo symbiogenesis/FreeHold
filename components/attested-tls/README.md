@@ -12,7 +12,7 @@ stack remains part of M6.9. [Implementation](src/attested_tls.c),
 ## Protocol surfaces
 
 - **Canonical wire codecs**: `Challenge` (`VOSATLC1`, domain
-  `VerifiedOS/Q22c/TLS-attestation/v1`), `Evidence` (`VOSATLE1` with
+  `FreeHold/Q22c/TLS-attestation/v1`), `Evidence` (`VOSATLE1` with
   SHA-256/HMAC-SHA-256 seal), `ObjectFetchRequest` (`VOSATLR1`), and
   `ObjectFetchReply` (`VOSATLP1`). Positive composition bounds are checked
   before parsing, and trailing bytes or non-canonical lengths are refused.

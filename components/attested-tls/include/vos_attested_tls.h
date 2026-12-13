@@ -7,13 +7,13 @@
 
 #include "vos_crypto_core.h"
 
-#define VOS_ATLS_DOMAIN_STR "VerifiedOS/Q22c/TLS-attestation/v1"
+#define VOS_ATLS_DOMAIN_STR "FreeHold/Q22c/TLS-attestation/v1"
 #define VOS_ATLS_ROLE_STR "tls-attesting-client"
 
 enum {
     VOS_ATLS_DIGEST_BYTES = VOS_CRYPTO_DIGEST_BYTES,
     VOS_ATLS_EXPORTER_BYTES = 32u,
-    VOS_ATLS_DOMAIN_BYTES = 35u,
+    VOS_ATLS_DOMAIN_BYTES = sizeof(VOS_ATLS_DOMAIN_STR) - 1u,
     VOS_ATLS_ROLE_BYTES = 20u,
     VOS_ATLS_MAX_DOMAIN_BYTES = 64u,
     VOS_ATLS_MAX_ORIGIN_BYTES = 64u,
