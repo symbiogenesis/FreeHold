@@ -41,6 +41,14 @@ def _expect_exit(fn: Callable[[], object], fragment: str, what: str) -> None:
     raise AssertionError(f"{what}: expected a SystemExit naming {fragment}")
 
 
+def _holdfast_target() -> None:
+    target = json.loads((TOOLS / "holdfast-target.json").read_bytes())
+    ensure(target["model_tree"] == env.MODEL_TREE and target["profile_config"] == env.PROFILE_CONFIG,
+           "HoldFast must resolve the same Sail build and scalar profile as FreeHold")
+    ensure((TOOLS.parent / "model" / target["profile_config"]).is_file(), "missing HoldFast scalar profile")
+    ensure(target["typed_ccomp_flag"] == "-fverifiedos-typed", "HoldFast requires the Q39 typed compiler mode")
+
+
 def _lane_shapes() -> None:
     with tempfile.TemporaryDirectory(prefix="vos-test-") as td:
         root = Path(td)
@@ -675,6 +683,7 @@ def cases() -> list[Case]:
         Case("binds-the-proof-gate-environment", _binds_the_proof_gate_environment),
         Case("oracle-tree-keys-the-edition", _oracle_tree_keys_the_edition),
         Case("solver-install-is-hashed", _solver_install_is_hashed),
+        Case("HoldFast target settings", _holdfast_target),
         Case("lane-shapes", _lane_shapes),
         Case("lane-override", _lane_override),
         Case("lane-roots-compose", _lane_roots_compose),

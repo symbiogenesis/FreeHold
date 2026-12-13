@@ -1,0 +1,5 @@
+{
+  "model_tree": "verifiedos-model",
+  "profile_config": "config/verifiedos.json",
+  "typed_ccomp_flag": "-fverifiedos-typed"
+}
