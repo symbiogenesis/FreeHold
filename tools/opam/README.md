@@ -11,17 +11,15 @@ Each `.lock` file records the complete compiler, root-package and installed-pack
 | [rupicola.lock](rupicola.lock) | `verifiedos-rupicola-9.2.0-ocaml-5.4.1` | Rupicola 0.0.11, bedrock2 compiler 0.0.9, Rocq 9.2.0 |
 | [contained-compiler.lock](contained-compiler.lock) | `verifiedos-contained-compiler-9.3.0-ocaml-4.14.4` | Rocq 9.3.0, Stdlib 9.2.0, OCaml 4.14.4, dune 3.24.2, Menhir 20260209 |
 
-The package-resolution snapshot is dated 2026-10-19 and uses opam 2.6.1 in a private
-root. Constraining the qualified root versions leaves the Sail, proof and
-Rupicola snapshots current. The latest stable findlib remains 1.9.8; its OCaml
-bound still prevents a stable 5.5 compiler in those switches. CertiRocq stays
-on Rocq 9.1.1 under the qualified release's bounds; the
-[bounded 9.3 qualification](certirocq-compatibility.md#native-trial-verdict)
-builds CompCert but stops at a WasmCert executable-definition adaptation;
-its OCaml 4.14 closure also cannot take the newer Jane Street PPX packages
-that require OCaml 5.1. Rupicola's Rocq 9.2 runtime and QuickChick's Rocq-Elpi
-closure retain dune below 3.24. QuickChick resolution and qualification use only
-the hosted instrument route; no local QuickChick switch was imported or built.
+The [December dependency review](#rocq-dependency-refresh) checked the
+existing snapshots against refreshed repository metadata. The qualified
+switches keep their tested package versions until the affected consumers
+pass their checks. CertiRocq stays on Rocq 9.1.1 under its release bounds.
+The [bounded 9.3 qualification](certirocq-compatibility.md#native-trial-verdict)
+builds CompCert but stops at a WasmCert executable-definition adaptation.
+CertiRocq's OCaml 4.14 closure also excludes Jane Street PPX packages that
+require OCaml 5.1. Rupicola's Rocq 9.2 runtime and the QuickChick 2.2.1
+package each require Dune below 3.24.
 
 The current QuickChick lock is the byte-exact export from the
 [2026-10-19 hosted recipe run](https://github.com/symbiogenesis/FreeHold/actions/runs/39348906266),
@@ -94,7 +92,17 @@ Q39's separate whole-environment kernel acceptance open.
 
 **Qualified compatibility sources.** A reviewed recipe may select an immutable upstream commit or a checksummed release archive with bounded compatibility patches when no released package serves the locked toolchain. This applies beyond QuickChick. Its contract must name the affected consumer, unchanged semantic guarantees, exact package versions, source and patch digests, actual licence readings, stopping condition and retirement condition. A mutable branch, unrecorded patch or resolver-selected downgrade is refused. Preserve the locked prover and every dependency version unless the owner separately approves and qualifies a change; a library downgrade is not a shortcut around a compatibility failure. Keep trials in the assigned native lane and preserve shared switches byte for byte. Compile the complete selected closure under the consumer's existing settings, compare frozen elaborated readings where source semantics change, audit exact assumptions and run recursive kernel checks. A changed statement, definition or assumption returns to its owner. The affected hosted acceptance, fresh when required, must pass before exporting a production snapshot. A metadata-only build supplies no semantic or assumption acceptance. The [Sail support trial](sail-compatibility.md) is the first bounded non-QuickChick route.
 
-**Existing QuickChick pins.** Where no release of a package in QuickChick's closure installs beside Rocq 9.3.0, [quickchick.py](../vos/cli/quickchick.py) records the qualified source in `PINS` and the candidate source in `RECIPE_PINS`. The table below describes the hosted-qualified snapshot; the [refresh contract](#rocq-dependency-refresh) describes the newer candidate. opam records each pin as an entry of a snapshot's `pinned:` list and a package block whose `url` names the upstream repository and the full commit, `git+URL#COMMIT`, and an import fetches that commit. No archive checksum covers such a source: it is verified by its commit, a git object id, so a build takes that commit or fails, and an upstream that rewrites or deletes it breaks the build rather than changing what it builds. A snapshot of the recipe is tracked only from a hosted run that built the switch from the recipe and passed the randomized half's checks on it, the snapshot tracked being that run's export; [quickchick.lock](quickchick.lock) is such an export. Each pin is listed below with its upstream, its commit, why no release serves, and the condition that retires it, that project's first release admitting Rocq 9.3.0: a release whose published bounds admit `rocq-core` 9.3.0 and which builds in the recipe's closure. When that release arrives, the recipe takes it in the pin's place, a hosted run exports the snapshot again, the row here leaves, and the licence is read again at the release. Refreshing a candidate moves the recipe and [THIRD-PARTY.md](../../THIRD-PARTY.md)'s licence reading together. The qualified-pin table and `PINS` move only when the hosted export is adopted.
+**Qualified QuickChick pins.** The table records the commits in
+[quickchick.lock](quickchick.lock). Each opam pin binds a package to a
+`git+URL#COMMIT` source. Import fails if the commit is unavailable.
+[quickchick.py](../vos/cli/quickchick.py) uses `PINS` for that snapshot and
+`RECIPE_PINS` for the [candidate recipe](#rocq-dependency-refresh).
+The candidate pins QuickChick alone and installs Simple IO from a release.
+
+When a published package admits the locked prover and builds with the other
+roots, replace its candidate pin and update the
+[license inventory](../../THIRD-PARTY.md#development-tools-contained-by-use).
+Update the table and `PINS` only when adopting a qualified hosted export.
 
 The recipe and snapshot take released `coq-ext-lib` 0.13.2, whose compiled
 sources match the former pin and whose published bounds admit Rocq 9.3.0. The
@@ -184,8 +192,8 @@ definitions and patches for the releases named by the existing snapshots.
 installation and cache reuse. The
 [2026-11-27 enumeration](../../docs/implementation/evidence/rocq-dependency-refresh-20261127.json)
 records the earlier candidate selection. The optional
-[Sail LSP closure](../sail-lsp/sources.lock.json) already uses the newest
-published versions of those packages.
+[Sail LSP closure](../sail-lsp/sources.lock.json) already selects the latest
+published releases of its dependencies at the review date.
 
 The QuickChick recipe selects the
 [`v2.2.1` tag](https://github.com/QuickChick/QuickChick/tree/6c5777252afba58405cbf755c44d3c36cbe071a0)
@@ -196,7 +204,7 @@ The recipe pairs Dune 3.23.1 with published `rocq-simple-io` 1.12.0, whose
 [opam declaration](https://github.com/rocq-prover/opam/blob/f62cac9a3fd64e9541e0976be6c00160f5c7cedc/released/packages/rocq-simple-io/rocq-simple-io.1.12.0/opam)
 requires Dune 3.23 or later and Rocq below 9.4. Rocq 9.3.0, OCaml 5.4.1,
 findlib 1.9.8, Stdlib 9.2.0, ExtLib 0.13.2 and `ocaml_intrinsics_kernel`
-v0.17.3 are the other selected roots. The isolated opam dry run resolved
+v0.17.3 are the other selected roots. A solver dry run without a switch build resolved
 this recipe with Rocq-Elpi 3.7.0, Elpi 4.1.1, Hierarchy Builder 1.10.4 and
 Cmdliner 2.1.2. QuickChick 2.2.1 changes extraction of `Nat.sub`,
 `Hexadecimal.int`, `Number.int` and random draws over large ranges.
@@ -242,7 +250,7 @@ SHA-256 under `K-88`), (2) [sail-support-qualification.json](sail-support-qualif
 `base_lock.sha256` refresh, (3) [development-tools.json](../development-tools.json)'s
 `dune_109` and `dune_110` update, and (4) Guest CI acceptance. The
 [hosted instrument route](../ci/README.md#instrument-switch-route) owns
-QuickChick adoption. Both its qualified and candidate recipes select Dune
+QuickChick adoption. The qualified lock and candidate recipe both select Dune
 3.23.1. `contained-compiler.lock` remains at
 `dune.3.24.2` (with `ocaml-base-compiler.4.14.5` and `dune.3.25.0` as
 candidates) pending Q39's contained-compiler rebuild because

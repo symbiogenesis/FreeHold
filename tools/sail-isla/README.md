@@ -48,7 +48,8 @@ builds transitive libraries required by the two selected crate graphs.
 
 The December 2026 refresh keeps the upstream source revisions and the standalone
 lock's exact dependency graph. The refreshed standalone executor and authored
-driver both passed native Cargo release builds with their locks enforced.
+driver both passed locked native release builds with Rust 1.99.1. Rebuild both
+with the shared Rust 1.100.1 pin before qualifying the updated campaign.
 The shipped registry license files were read for all changed crates. `byteorder`,
 `memchr` and `walkdir` offer MIT or the Unlicense. The updated regular-expression
 crates, `smallvec`, `unicode-segmentation`, `hashbrown`, Serde crates and

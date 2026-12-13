@@ -9,8 +9,8 @@ of the target loop. [Project plan](../../PLAN.md)
 
 The [bounded Rocq 9.3 qualification](../opam/certirocq-compatibility.md#native-trial-verdict)
 stops at a WasmCert executable-definition adaptation. Its contract owns the next
-candidate and adoption checks. The environment below is the qualified oracle
-snapshot.
+candidate and adoption checks. The compiler, prover and OCaml versions below belong to the qualified
+opam snapshot. The Node.js runtime has separate acceptance checks.
 
 * **Compiler**: CertiRocq **0.9.1 for Rocq 9.1** (`rocq-certirocq.0.9.1+9.1` from the `rocq-released` opam repository, MIT). The released package includes both the merged CertiCoq-Wasm backend (`theories/CodegenWasm`, mechanized against WasmCert-Coq, CPP 2025) and released `rocq-metarocq-erasure-plugin` / `rocq-metarocq-safechecker-plugin` (`>= 1.5.1`), with the erasure inlining toggle already placed in `unsafe_passes`, so no git pin or compatibility patch is needed.
 * **Prover**: Rocq 9.1.1. CertiRocq requires `rocq-core {>= "9.1" & < "9.2~"}`, and its `coq-wasm` dependency also requires Coq below 9.2. The [proof gate](../vos/cli/proofs.py) independently uses Rocq 9.3.0.
