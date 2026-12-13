@@ -748,12 +748,13 @@ def route_replays(root: Path, pin_doc: Mapping[str, Any]) -> dict[str, Any] | No
     route = pin_doc.get("route_replays")
     if route is None:
         return None
-    _require(isinstance(route, dict) and set(route) == {"revision", "packet_package", "native_ir"},
-             "route_replays must select one revision and both packet-package and native-IR receipts")
+    kinds = ("packet_package", "native_ir", "native_execution")
+    _require(isinstance(route, dict) and set(route) == {"revision", *kinds},
+             "route_replays must select one revision and packet-package, native-IR and native execution receipts")
     revision = route.get("revision")
     _require(isinstance(revision, str) and _HEX40_RE.fullmatch(revision) is not None,
              "route_replays.revision must be a 40-hex SHA")
-    for kind in ("packet_package", "native_ir"):
+    for kind in kinds:
         entry = route.get(kind)
         _require(isinstance(entry, dict) and set(entry) == {"path", "sha256"},
                  f"route_replays.{kind} must bind exactly a path and manifest SHA-256")

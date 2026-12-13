@@ -773,7 +773,15 @@ def _route_selection_and_joined_readiness() -> None:
     if route is None:
         # A future newly pinned checkout can still be awaiting its supplementary replays.
         return
-    for kind in ("packet_package", "native_ir"):
+    incomplete = deepcopy(pin)
+    del incomplete["route_replays"]["native_execution"]
+    try:
+        holdfast_pin.route_replays(_ROOT, incomplete)
+    except ValueError as error:
+        ensure("native execution" in str(error), str(error))
+    else:
+        raise AssertionError("selected supplementary receipts without execution evidence")
+    for kind in ("packet_package", "native_ir", "native_execution"):
         wrong = deepcopy(pin)
         wrong["route_replays"][kind]["sha256"] = "0" * 64
         try:
@@ -796,6 +804,8 @@ def _route_selection_and_joined_readiness() -> None:
                "offline metadata cannot claim a new ELF/CAS replay")
         ensure(joined["native_ir"]["raw_ir_rechecked"] is False,
                "offline metadata cannot claim a raw IR replay")
+        ensure("native_execution" in joined and "q25dd_retained_execution" in scorecard["ready_locally"],
+               "missing retained execution comparison")
     else:
         ensure(joined == {"status": "refresh_required", "previous_revision": route["revision"]},
                "stale route receipts must not receive current credit")

@@ -86,16 +86,20 @@ def _cmd_readiness(root: Path, args: argparse.Namespace) -> int:
         from vos import composition_packet_receipt, holdfast_native_ir
 
         evidence = root / holdfast_pin.EVIDENCE_REL
-        packet, ir = route["packet_package"], route["native_ir"]
+        packet, ir, execution = route["packet_package"], route["native_ir"], route["native_execution"]
+        native = holdfast_native_ir.verify_active(root, evidence / ir["path"], ir["sha256"])
         scorecard["development_route"] = {
             "status": "matched",
             "packet_package": composition_packet_receipt.verify_retained(
                 root, evidence / packet["path"], packet["sha256"],
             ),
-            "native_ir": holdfast_native_ir.verify_active(root, evidence / ir["path"], ir["sha256"]),
+            "native_ir": native,
+            "native_execution": holdfast_native_ir.verify_retained_execution(
+                root, evidence / execution["path"], execution["sha256"], verification=native,
+            ),
         }
         scorecard["ready_locally"].extend(
-            ("q25ba_retained_fixed_package_metadata", "q25dd_native_ir_observations")
+            ("q25ba_retained_fixed_package_metadata", "q25dd_native_ir_observations", "q25dd_retained_execution")
         )
     if args.portable_bundle:
         cfg_path = root / "model" / "config" / "verifiedos.json"
