@@ -236,10 +236,64 @@ malformed records and cyclic or orphaned evidence. Altering a candidate
 manifest's digests to agree with changed receipt bytes does not establish
 independent review. A structural pass always has `production_release: false`.
 
-**Join:** a real Q50a release decision must separately authenticate the
-reviewed expectation and replay the actual admission, proof, physical,
-workload and extension witnesses. It still owes the R-18-004f quarantined
-trial, checked reuse on changed dependencies, independent review and power-safe
-promotion. The [fixture reader](../../../tools/quarantine/release_dossier.py)
-is not imported by the default check or release loop and does not authorize
-enabling either decision.
+### Offline trial and evidence reuse
+
+The [trial coordinator](../../../tools/quarantine/release_dossier.py#prepare)
+checks a scalar fixture against independently identified staging observations.
+It requires the previously admitted image and the final dossier manifest to
+match their respective observed digests. The observed configuration, enabled
+protections and exercised population must agree with the candidate. The
+caller supplies the exact synthetic inputs and proposed workload conditions
+whose digests the observation records. The fixture must attest isolation
+from the predecessor, synthetic inputs only, and no access to holder secrets,
+active grants, persistent production outputs or rollback control. These
+checks establish agreement between records. They do not prove isolation.
+
+The caller independently supplies the current accepted fixture root, the
+observation digest and the witness checker with its identity. The initial
+trial has neither a predecessor root nor a prior receipt. Subsequent trials
+bind the observed predecessor to the supplied root and hash the prior receipt
+against it. A corrupt or missing receipt refuses reuse and stops preparation.
+
+Every trial checks all structural evidence bytes again. The coordinator then
+visits dependencies before their consumers. A reuse key covers the observed
+configuration and population, trial conditions and inputs, isolation policy,
+checker, reviewed claim including its subject, assumptions and receipt hash,
+and each direct dependency's key. Rebinding a subject therefore invalidates
+all dependent results even if their receipt bytes are unchanged. A changed
+configuration invalidates every result. There is no preservation shortcut.
+The predecessor and whole-manifest bindings are checked afresh outside the
+keys so an independent claim can survive a sibling's evidence change. A
+missing key or mismatch requires successful replay by the supplied checker.
+The [controls](../../../tools/quarantine/tests/test_release_dossier.py#cases)
+compare the reported replay set with actual callback invocations.
+
+### Atomic publication of a trial receipt
+
+The [host publisher](../../../tools/quarantine/release_dossier.py#promote)
+reads the predecessor from a private directory and runs the trial before
+acquiring the publication lock. It checks the predecessor again under the
+lock, writes and synchronizes a complete sibling file, and requires the
+caller to retain the proposed digest alongside the current root. It checks
+both files before atomically replacing `current.json`. The published receipt
+binds the review, manifest, staging observations, predecessor and every
+checked claim key. It always withholds production release.
+
+After an interrupted write, [recovery](../../../tools/quarantine/release_dossier.py#recover)
+recognizes only the predecessor or its retained proposal. The caller supplies
+both identities independently of the directory and retires the losing choice
+after recovery. An abrupt child-process exit immediately before replacement
+leaves the predecessor selected. An exit immediately after replacement selects
+the complete successor. Each recovered receipt supports a further trial. The
+controls also refuse failed synchronization, missing proposal retention,
+corrupted receipts and a writer whose predecessor changed during replay.
+
+This exercises process interruption on the host filesystem. Production needs
+protected storage for the selection and recovery roots, durability across
+power loss, and atomic publication of the actual generation.
+
+Q50a still requires independent authentication, real isolation and
+equivalence evidence, and replay of the actual admission, proof, physical,
+workload and extension witnesses under [R-18-004f](../../spec.md#r-18-004f).
+The fixture callbacks supply no such verdicts. The fixture stays outside
+the default check and release loop.

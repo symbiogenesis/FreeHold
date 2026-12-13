@@ -2,11 +2,16 @@
 """Check structural scalar closure with independent identities, never production claims."""
 
 import json
+import os
+import subprocess
+import sys
+import tempfile
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import partial
 from pathlib import Path
-from typing import Any
+from typing import Any, Never
+from unittest.mock import patch
 
 from quarantine import release_dossier as dossier
 from tests.harness import Case, ensure
@@ -15,6 +20,7 @@ from vos import jsonc, receipts
 ROOT = Path(__file__).resolve().parents[3]
 BASIS = "fixture-basis"
 WORKLOAD = "workload/scalar-copy"
+CHECKER = receipts.digest_bytes(b"fixture evidence replayer")
 
 
 def _encode(row: dict[str, Any]) -> bytes:
@@ -275,6 +281,285 @@ def _unknown_field() -> None:
     _refused(fixture.check, "manifest: invalid object fields")
 
 
+def _trial(fixture: Fixture, prior: dossier.TrialResult | None = None,
+           *, checker: str = CHECKER, inputs: bytes = b"synthetic copy request",
+           conditions: bytes = b"fixture workload envelope") -> dossier.Trial:
+    manifest = _encode(fixture.manifest)
+    observations = _encode({
+        "schema_version": 1, "scope": dossier.SCOPE, "protections_enabled": True,
+        "configuration": fixture.review["configuration"], "population": fixture.review["population"],
+        "prior_sha256": prior.root if prior else None,
+        "manifest_sha256": receipts.digest_bytes(manifest),
+        "admitted_image_sha256": fixture.review["configuration"]["image"],
+        "access": {"holder_secrets": False, "active_grants": False,
+                   "production_outputs": False, "rollback_control": False},
+        "isolated_from_prior": True, "synthetic_only": True,
+        "synthetic_inputs_sha256": receipts.digest_bytes(inputs),
+        "workload_conditions_sha256": receipts.digest_bytes(conditions), "replay_sha256": checker,
+    })
+    review = _encode(fixture.review)
+    return dossier.Trial(
+        review=review, review_sha256=receipts.digest_bytes(review), manifest=manifest,
+        configuration=fixture.configuration, evidence=fixture.evidence,
+        synthetic_inputs=inputs, workload_conditions=conditions,
+        observations=observations, observations_sha256=receipts.digest_bytes(observations),
+    )
+
+
+def _alter(trial: dossier.Trial, change: Callable[[dict[str, Any]], None]) -> dossier.Trial:
+    row = json.loads(trial.observations)
+    change(row)
+    data = _encode(row)
+    return replace(trial, observations=data, observations_sha256=receipts.digest_bytes(data))
+
+
+def _prepare(trial: dossier.Trial, prior: dossier.TrialResult | None = None,
+             *, checker: str = CHECKER) -> dossier.TrialResult:
+    seen: list[str] = []
+
+    def replay(witness: dossier.Witness) -> bool:
+        row = json.loads(witness.receipt)
+        ensure(row["claim"] == witness.name and row["verdict"] == "fixture-pass", "wrong witness")
+        ensure(dict(witness.dependencies).keys() == row["dependencies"].keys(), "wrong dependencies")
+        ensure(witness.synthetic_inputs == trial.synthetic_inputs
+               and witness.workload_conditions == trial.workload_conditions, "wrong trial data")
+        seen.append(witness.name)
+        return True
+
+    result = dossier.prepare(trial, replay=replay, replay_sha256=checker,
+                             prior=prior.snapshot if prior else None,
+                             prior_sha256=prior.root if prior else None)
+    ensure(result.replayed == tuple(seen), "report must measure actual invocations")
+    ensure({*seen, *result.reused} == trial.evidence.keys()
+           and len(seen) + len(result.reused) == len(trial.evidence), "incomplete partition")
+    ensure(json.loads(result.snapshot)["production_release"] is False, "research tier only")
+    return result
+
+
+def _reuse() -> None:
+    fixture = _fixture()
+    first = _prepare(_trial(fixture))
+    ensure(not first.reused and first.replayed[:2] == (BASIS, "support"), "dependency order")
+    again = _prepare(_trial(fixture, first), first)
+    ensure(not again.replayed and again.reused == first.replayed, "unchanged reuse")
+    ensure(first.root != again.root, "fresh trial must bind the predecessor")
+    fixture.review["claims"][WORKLOAD]["assumptions"].append("ReviewedPremise")
+    fixture.mutate_receipt(WORKLOAD, lambda row: row["assumptions"].append("ReviewedPremise"),
+                           reviewed=True)
+    revised = _prepare(_trial(fixture, again), again)
+    ensure(revised.replayed == (WORKLOAD,), "unrelated claims should remain reusable")
+
+
+def _rebind_subjects() -> None:
+    fixture = _fixture()
+    claims = fixture.review["claims"]
+    cores = [name for name in claims if claims[name]["subject"]["category"] == "core"]
+    first, second = cores
+    # Put the workload two edges above a core. Rebinding the two reviewed
+    # subjects leaves all receipts and their dependency hashes unchanged.
+    for name, dep in (("endpoint/copy", first), (WORKLOAD, "endpoint/copy")):
+        claims[name]["dependencies"].append(dep)
+        fixture.mutate_receipt(name, lambda row, dep=dep: row["dependencies"].update(
+            {dep: receipts.digest_bytes(fixture.evidence[dep])}), reviewed=True)
+    prior = _prepare(_trial(fixture))
+    claims[first]["subject"], claims[second]["subject"] = claims[second]["subject"], claims[first]["subject"]
+    fixture.rebind_review()
+    next_trial = _trial(fixture, prior)
+    revised = _prepare(next_trial, prior)
+    order = revised.replayed
+    ensure(set(order) == {*cores, "endpoint/copy", WORKLOAD}
+           and order.index(first) < order.index("endpoint/copy") < order.index(WORKLOAD),
+           "transitive subject drift must replay in dependency order")
+    _refused(lambda: dossier.prepare(next_trial, replay=lambda w: w.name != WORKLOAD,
+                                     replay_sha256=CHECKER, prior=prior.snapshot,
+                                     prior_sha256=prior.root), f"{WORKLOAD}: witness replay refused")
+
+
+def _trial_drift(field: str) -> None:
+    fixture = _fixture()
+    prior = _prepare(_trial(fixture))
+    checker = CHECKER
+    if field == "checker":
+        checker = receipts.digest_bytes(b"new witness checker")
+        trial = _trial(fixture, prior, checker=checker)
+    elif field == "inputs":
+        trial = _trial(fixture, prior, inputs=b"changed request")
+    elif field == "conditions":
+        trial = _trial(fixture, prior, conditions=b"other conditions")
+    else:
+        fixture.configuration[field] = b"other qualified fixture object"
+        identity = receipts.digest_bytes(fixture.configuration[field])
+        fixture.review["configuration"][field] = identity
+        fixture.manifest["configuration"][field] = identity
+
+        def update(row: dict[str, Any]) -> None:
+            row["configuration"][field] = identity
+            for dep in row["dependencies"]:
+                row["dependencies"][dep] = receipts.digest_bytes(fixture.evidence[dep])
+
+        for name in fixture.evidence:
+            fixture.mutate_receipt(name, update, reviewed=True)
+        trial = _trial(fixture, prior)
+    ensure(not _prepare(trial, prior, checker=checker).reused, f"stale {field} reuse")
+
+
+def _trial_access(field: str) -> None:
+    trial = _trial(_fixture())
+    _refused(lambda: _prepare(_alter(trial, lambda row: row["access"].update({field: True}))),
+             "isolation refused")
+
+
+def _observations() -> None:
+    trial = _trial(_fixture())
+    _refused(lambda: _prepare(replace(trial, observations=trial.observations + b" ")),
+             "independent observation")
+    _refused(lambda: _prepare(replace(trial, synthetic_inputs=b"")), "synthetic_inputs")
+    _refused(lambda: _prepare(replace(trial, workload_conditions=b"other")), "workload_conditions")
+    _refused(lambda: _prepare(_alter(trial, lambda row: row.update(replay_sha256="0" * 64))),
+             "evidence checker differs")
+    _refused(lambda: _prepare(_alter(trial, lambda row: row.update(admitted_image_sha256="0" * 64))),
+             "another image")
+    _refused(lambda: _prepare(_alter(trial, lambda row: row.update(manifest_sha256="0" * 64))),
+             "another manifest")
+    _refused(lambda: _prepare(_alter(trial, lambda row: row["configuration"].update(schedule="0" * 64))),
+             "trial configuration/schedule")
+    _refused(lambda: _prepare(_alter(trial, lambda row: row["population"]["core"].pop())),
+             "exercised population")
+    _refused(lambda: _prepare(_alter(trial, lambda row: row["access"].pop("holder_secrets"))),
+             "trial/access")
+    _refused(lambda: _prepare(_alter(trial, lambda row: row["access"].update(holder_secrets=0))),
+             "isolation refused")
+    _refused(lambda: _prepare(_alter(trial, lambda row: row.update(isolated_from_prior=False))),
+             "isolation refused")
+    _refused(lambda: _prepare(_alter(trial, lambda row: row.update(synthetic_only=False))),
+             "isolation refused")
+    _refused(lambda: _prepare(_alter(trial, lambda row: row.update(protections_enabled=False))),
+             "protections")
+
+
+def _prior_binding() -> None:
+    fixture = _fixture()
+    prior = _prepare(_trial(fixture))
+    trial = _trial(fixture, prior)
+    _refused(lambda: _prepare(trial), "predecessor differs")
+    for data, root in ((None, prior.root), (prior.snapshot, None), (prior.snapshot + b" ", prior.root)):
+        _refused(partial(dossier.prepare, trial, replay=lambda _: True, replay_sha256=CHECKER,
+                         prior=data, prior_sha256=root), "stale fixture")
+    fixture.evidence[WORKLOAD] += b" "
+    _refused(lambda: _prepare(trial, prior), f"receipts/{WORKLOAD}: reviewed digest differs")
+
+
+def _initial(home: Path, fixture: Fixture) -> dossier.TrialResult:
+    roots: list[str] = []
+
+    def retain(root: str) -> bool:
+        roots.append(root)
+        return True
+
+    result = dossier.promote(home, _trial(fixture), prior_sha256=None,
+                             replay=lambda _: True, replay_sha256=CHECKER,
+                             remember_proposal=retain)
+    ensure(roots == [result.root] and (home / "current.json").read_bytes() == result.snapshot,
+           "the caller must learn the exact pending identity before publication")
+    return result
+
+
+def _publication_refusals() -> None:
+    with tempfile.TemporaryDirectory() as temporary:
+        home = Path(temporary).resolve()
+        fixture = _fixture()
+        prior = _initial(home, fixture)
+        trial = _trial(fixture, prior, conditions=b"new workload")
+        publish = partial(dossier.promote, home, prior_sha256=prior.root,
+                          replay=lambda _: True, replay_sha256=CHECKER, remember_proposal=lambda _: True)
+        _refused(lambda: publish(_alter(trial, lambda row: row["access"].update(rollback_control=True))),
+                 "isolation refused")
+        _refused(lambda: publish(trial, replay=lambda w: w.name != WORKLOAD), "witness replay refused")
+        _refused(lambda: publish(trial, remember_proposal=lambda _: False), "proposal retention refused")
+        _refused(lambda: publish(trial, prior_sha256=None), "stale fixture")
+        with patch.object(os, "fsync", side_effect=OSError("interrupted synchronization")):
+            try:
+                publish(trial)
+            except OSError as error:
+                ensure("interrupted synchronization" in str(error), "refused at the wrong boundary")
+            else:
+                raise AssertionError("published after synchronization failed")
+        ensure(dossier.recover(home, prior_sha256=prior.root, proposed_sha256=None) == prior.root,
+               "refusals must leave the predecessor available")
+        (home / "current.json").write_bytes(prior.snapshot[:-1])
+        _refused(lambda: dossier.recover(home, prior_sha256=prior.root, proposed_sha256=None),
+                 "unrecognized fixture")
+        _refused(lambda: publish(trial), "stale fixture")
+
+
+def _competing_promotion() -> None:
+    with tempfile.TemporaryDirectory() as temporary:
+        home = Path(temporary).resolve()
+        fixture = _fixture()
+        prior = _initial(home, fixture)
+        winner: list[str] = []
+        publish = partial(dossier.promote, home, prior_sha256=prior.root,
+                          replay_sha256=CHECKER, remember_proposal=lambda _: True)
+
+        def compete(_witness: dossier.Witness) -> bool:
+            if not winner:
+                other = publish(_trial(fixture, prior), replay=lambda _: True)
+                winner.append(other.root)
+            return True
+
+        _refused(lambda: publish(_trial(fixture, prior, inputs=b"other request"), replay=compete),
+                 "predecessor changed during checking")
+        ensure(dossier.recover(home, prior_sha256=prior.root, proposed_sha256=winner[0]) == winner[0],
+               "a stale writer must not overwrite the new receipt")
+        _refused(lambda: dossier.recover(home, prior_sha256=None, proposed_sha256=winner[0]),
+                 "different predecessor")
+
+
+def _cut(home: Path, when: str) -> None:
+    """Child process. Stop without unwinding pending files or the publication lock."""
+    fixture = _fixture()
+    prior = _prepare(_trial(fixture))
+    replace_path = Path.replace
+
+    def interrupt(source: Path, target: Path) -> Never:
+        if when == "after":
+            replace_path(source, target)
+        os._exit(91)
+
+    def remember(root: str) -> bool:
+        print(root, flush=True)
+        return True
+
+    with patch.object(Path, "replace", interrupt):
+        dossier.promote(home, _trial(fixture, prior, conditions=b"new workload"),
+                        prior_sha256=prior.root, replay=lambda _: True, replay_sha256=CHECKER,
+                        remember_proposal=remember)
+
+
+def _interruption(when: str) -> None:
+    with tempfile.TemporaryDirectory() as temporary:
+        home = Path(temporary).resolve()
+        fixture = _fixture()
+        prior = _initial(home, fixture)
+        child = subprocess.run(
+            [sys.executable, "-c",
+             "import sys; from pathlib import Path; from quarantine.tests.test_release_dossier import _cut; "
+             "_cut(Path(sys.argv[1]), sys.argv[2])", str(home), when],
+            cwd=ROOT / "tools", capture_output=True, text=True, check=False, timeout=60)
+        ensure(child.returncode == 91, f"missed interruption: {child.stderr}")
+        pending = child.stdout.strip()
+        ensure(len(pending) == 64 and pending != prior.root, "missing or stale proposal")
+        root = dossier.recover(home, prior_sha256=prior.root, proposed_sha256=pending)
+        ensure(root == (prior.root if when == "before" else pending), f"wrong recovery {when} replace")
+        # The surviving snapshot must actually work for the next trial.
+        surviving = dossier.TrialResult((home / "current.json").read_bytes(), (), ())
+        conditions = b"new workload" if when == "after" else b"fixture workload envelope"
+        result = dossier.promote(home, _trial(fixture, surviving, conditions=conditions),
+                                 prior_sha256=root, replay=lambda _: False, replay_sha256=CHECKER,
+                                 remember_proposal=lambda _: True)
+        ensure(not result.replayed, "recovered evidence was unusable")
+
+
 def cases() -> list[Case]:
     return [
         Case("nonempty-structural-fixture-only", _positive),
@@ -300,4 +585,16 @@ def cases() -> list[Case]:
         Case("duplicate-json-field", _duplicate_json),
         Case("wrong-scope", _wrong_scope),
         Case("unknown-production-flag", _unknown_field),
+        Case("trial-unchanged-and-partial-reuse", _reuse),
+        Case("trial-transitive-subject-drift", _rebind_subjects),
+        Case("trial-fresh-observations", _observations),
+        Case("trial-prior-binding", _prior_binding),
+        *(Case(f"trial-drift-{field}", partial(_trial_drift, field))
+          for field in ("inputs", "conditions", "checker", "image", "schedule", "lot")),
+        *(Case(f"trial-deny-{field}", partial(_trial_access, field))
+          for field in ("holder_secrets", "active_grants", "production_outputs", "rollback_control")),
+        Case("trial-publication-refusals", _publication_refusals),
+        Case("trial-competing-promotion", _competing_promotion),
+        *(Case(f"trial-interrupted-{when}-replace", partial(_interruption, when))
+          for when in ("before", "after")),
     ]
