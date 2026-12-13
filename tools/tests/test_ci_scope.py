@@ -98,6 +98,8 @@ def _comparisons() -> None:
             ensure(broad["host_full"] and broad["model_hooks"]
                    and broad["guest_lanes"] == list(scope.ALL_GUEST_LANES),
                    f"missing history or an empty comparison cannot skip CI: {missing}")
+            ensure(scope.validate_selection(broad, revision) == broad,
+                   "full validation records round trip even for unavailable comparisons")
         forced = scope.select_changes(root, base, revision, force_full=True)
         ensure(forced["guest_lanes"] == list(scope.ALL_GUEST_LANES)
                and forced["reason"] == "full override" and forced["paths"] == selected["paths"],
@@ -126,29 +128,41 @@ def _hosted_events() -> None:
         _git(root, "add", "--", "model/core.sail")
         main = _commit(root)
 
-        def run(event_name: str, event: dict[str, object], attempt: str = "1") -> dict[str, object]:
+        def run(event_name: str, event: object, attempt: str = "1") -> dict[str, object]:
             event_path, output, summary = root / "event.json", root / "output", root / "summary"
-            event_path.write_text(json.dumps(event), encoding="utf-8")
+            event_path.write_text(event if isinstance(event, str) else json.dumps(event), encoding="utf-8")
             output.write_text("", encoding="utf-8")
             environment = {"GITHUB_EVENT_NAME": event_name, "GITHUB_EVENT_PATH": str(event_path),
                            "GITHUB_SHA": prose, "GITHUB_OUTPUT": str(output),
                            "GITHUB_STEP_SUMMARY": str(summary), "GITHUB_RUN_ATTEMPT": attempt}
             captured = io.StringIO()
-            with patch.dict(os.environ, environment), patch.object(
-                    hosted, "__file__", str(root / "tools/ci/select_changes.py")), redirect_stdout(captured):
+            with (patch.dict(os.environ, environment),
+                  patch.object(hosted, "__file__", str(root / "tools/ci/select_changes.py")),
+                  patch.object(hosted, "select_changes", wraps=scope.select_changes) as decide,
+                  redirect_stdout(captured)):
                 hosted.main()
+                decide.assert_called_once()
             return cast("dict[str, object]", json.loads(captured.getvalue()))
 
         ensure(run("push", {"before": base})["host_full"] is False,
                "a push selects its complete before/after comparison")
-        ensure(run("pull_request", {"pull_request": {"base": {"sha": main}, "head": {"sha": prose}}})
-               ["host_full"] is False,
-               "a PR selects its head against the merge base, excluding main's independent changes")
-        ensure(run("pull_request", {"pull_request": {"base": {}, "head": {}}})["host_full"] is True,
-               "unavailable PR history keeps full CI")
+        pull = {"pull_request": {"base": {"sha": main}, "head": {"sha": prose}}}
+        with patch.dict(os.environ, {"CI_REVISION": "a" * 40}):
+            selected = run("pull_request", pull)
+            ensure(selected["host_full"] is False and selected["paths"] == ["README.md"]
+                   and selected["base"] == base and selected["revision"] == "a" * 40,
+                   "a PR compares its source head with the merge base and records the tested merge")
+        with patch.object(hosted.subprocess, "run", side_effect=subprocess.TimeoutExpired("git", 30)):
+            ensure(run("pull_request", pull)["host_full"] is True, "unavailable PR history keeps full CI")
         with patch.object(hosted.subprocess, "run", side_effect=AssertionError("unvalidated Git input")):
-            ensure(run("pull_request", {"pull_request": {"base": {"sha": "--help"}, "head": {"sha": prose}}})
-                   ["host_full"] is True, "malformed PR revisions never reach Git")
+            for body in (None, [], {"base": {}, "head": {}},
+                         {"base": {"sha": "--help"}, "head": {"sha": prose}},
+                         {"base": {"sha": main}, "head": {"sha": "0" * 40}}):
+                ensure(run("pull_request", {"pull_request": body})["host_full"] is True,
+                       "malformed pull requests never reach Git")
+            for event in (None, "{", '{"before":null,"before":"' + base + '"}'):
+                ensure(run("push", event)["host_full"] is True,
+                       "malformed and ambiguous events select full validation")
         ensure(run("workflow_dispatch", {})["host_full"] is True
                and run("push", {"before": base}, "2")["host_full"] is True,
                "manual dispatch and explicit reruns request complete Host CI")
@@ -172,6 +186,7 @@ def _guest_overrides() -> None:
                "the narrower override round trips through its journal validator")
         for broken in (dict(selected, host_full=True), dict(selected, model_hooks=True),
                        dict(selected, guest_lanes=["proofs"]), dict(selected, base=None),
+                       dict(selected, base="0" * 40), dict(selected, base=revision),
                        dict(selected, paths=[])):
             try:
                 scope.validate_selection(broken, revision)
@@ -194,6 +209,7 @@ def _malformed_journal() -> None:
     selected: scope.Selection = {**scope.classify(paths), "base": "b" * 40,
                                  "revision": "a" * 40, "paths": paths, "reason": "changed paths"}
     for field, value in (("paths", ["../README.md"]), ("base", "HEAD"),
+                         ("base", "0" * 40), ("base", selected["revision"]),
                          ("paths", ["README.md", "README.md"]), ("guest_lanes", ["unknown"]),
                          ("paths", []), ("base", None)):
         broken: dict[str, object] = copy.deepcopy(dict(selected))

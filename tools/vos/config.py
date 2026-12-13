@@ -9,6 +9,7 @@ Provides:
 """
 
 import json
+from collections.abc import Iterator
 from functools import lru_cache
 from pathlib import Path
 from typing import cast
@@ -102,26 +103,34 @@ def compare_keys(left_path: Path, right_path: Path) -> tuple[int, list[str]]:
     return 0, [f"key sets agree ({len(left)} keys)"]
 
 
-def _undeclared(config: Json, schema: Json, path: str = "") -> list[str]:
-    """Return config key paths not declared in `schema`'s `properties` / `allOf` subschemas."""
-    found: list[str] = []
-
-    def add(paths: list[str]) -> None:
-        found.extend(p for p in paths if p not in found)
-
-    if not (isinstance(config, dict) and isinstance(schema, dict)):
-        return found
+def _property_maps(schema: Json) -> Iterator[dict[str, Json]]:
+    """Yield the unconditional property declarations at one object level."""
+    if not isinstance(schema, dict):
+        return
+    props = schema.get("properties")
+    if isinstance(props, dict):
+        yield props
     members = schema.get("allOf")
     if isinstance(members, list):
         for member in members:
-            add(_undeclared(config, member, path))
-    props = schema.get("properties")
-    if not isinstance(props, dict):
-        return found
+            yield from _property_maps(member)
 
+
+def _undeclared(config: Json, schema: Json, path: str = "") -> list[str]:
+    """Check each key against all declarations, including those split across `allOf`."""
+    if not isinstance(config, dict):
+        return []
+    declarations = list(_property_maps(schema))
+    if not declarations:
+        return []
+    found: list[str] = []
     for key, value in config.items():
         here = f"{path}/{key}" if path else key
-        add([here] if key not in props else _undeclared(value, props[key], here))
+        children = [props[key] for props in declarations if key in props]
+        if not children:
+            found.append(here)
+        elif isinstance(value, dict):
+            found.extend(_undeclared(value, {"allOf": children}, here))
     return found
 
 

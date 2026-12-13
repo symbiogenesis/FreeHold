@@ -9,6 +9,7 @@ edit whose mtime moved. The corner pinned hardest is `_is_value`, because the
 failure mode of widening it is a run that still prints "key sets agree".
 """
 
+import json
 import os
 import tempfile
 from pathlib import Path
@@ -221,6 +222,37 @@ def _undeclared_walk() -> None:
            f"three stray keys once each")
 
 
+def _split_declarations() -> None:
+    left: dict[str, Json] = {"properties": {"left": {"type": "integer"}}}
+    right: dict[str, Json] = {"properties": {"right": {}}}
+    schema: Json = {
+        "properties": {"root": {}, "pair": left},
+        "allOf": [{"properties": {"other": {}, "pair": right}},
+                  {"allOf": [{"properties": {"pair": left}}]}],
+    }
+    with tempfile.TemporaryDirectory(prefix="vos-test-") as td:
+        spec, cfg = Path(td) / "schema.json", Path(td) / "config.json"
+        spec.write_text(json.dumps(schema), encoding="utf-8")
+        cfg.write_text('{"root":1,"pair":{"left":1,"right":2},"other":3}', encoding="utf-8")
+        code, lines = config.validate(spec, cfg)
+        ensure(code == 0, f"all conjuncts contribute declarations at each level: {lines}")
+
+        cfg.write_text('{"pair":{"extra":0,"left":1,"right":2},"typo":1}', encoding="utf-8")
+        code, lines = config.validate(spec, cfg)
+        ensure(code == 1 and lines == [
+            f"UNDECLARED CONFIG KEY {key}: not in the regenerated schema"
+            for key in ("pair/extra", "typo")],
+            f"report stray keys once in configuration order: {lines}")
+
+        # A declaration in a sibling cannot override a closed object's constraints.
+        spec.write_text(json.dumps({"allOf": [left, {**right, "additionalProperties": False}]}),
+                        encoding="utf-8")
+        cfg.write_text('{"left":1,"right":2}', encoding="utf-8")
+        code, lines = config.validate(spec, cfg)
+        ensure(code == 1 and len(lines) == 1 and lines[0].startswith("SCHEMA MISMATCH at <root>"),
+               f"ordinary validation must still enforce each conjunct: {lines}")
+
+
 def cases() -> list[Case]:
     return [
         Case("value-contract", _value_contract),
@@ -234,4 +266,5 @@ def cases() -> list[Case]:
         Case("memo-reuses-successful-parses", _memo_reuses_successful_parses),
         Case("memo-sees-changes-with-preserved-mtime", _memo_sees_changes_with_preserved_mtime),
         Case("undeclared-walk", _undeclared_walk),
+        Case("split-property-declarations", _split_declarations),
     ]

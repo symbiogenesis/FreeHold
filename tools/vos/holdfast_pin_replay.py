@@ -1590,6 +1590,36 @@ def _q25ba_reuse_check(
     }
 
 
+_PROOF_PROBE: Final = """
+import json, sys
+from hashlib import sha256
+from pathlib import Path
+from toolchain import first_slice, proofenv, solver_ledger
+receipt = json.loads(Path(sys.argv[1]).read_bytes())
+source = Path(sys.argv[2])
+directory = Path(receipt["directory"])
+proof = first_slice.PACKET_SOURCE_PROOF
+step, = (s for s in receipt["steps"] if Path(s["log"]).name == "PacketSourceCorrespondence.assumptions.log")
+ev = proof.evidence(
+    first_slice._read_retained_stdout(step).decode("utf-8"),
+    (directory / "PacketSourceCorrespondence.kernel.log").read_text(encoding="utf-8"),
+    allowed_axioms=(),
+)
+if ev != receipt["packet_source_correspondence"]:
+    raise ValueError("packet source evidence differs from the receipt")
+if (directory / "packet_source_correspondence.v").read_bytes() != (source / proof.source).read_bytes():
+    raise ValueError("packet source proof differs from the checked source")
+if (directory / "PacketSourceCorrespondenceAssumptions.v").read_bytes() != proof.audit().encode("utf-8"):
+    raise ValueError("packet source assumptions differ from the generated audit")
+solver_ledger.audit_rocqchk_context((directory / "FirstSlice.kernel.log").read_text(encoding="utf-8"), allowed_axioms=())
+tools = {"rocq": proofenv.rocq_command(), "rocqchk": proofenv.rocqchk_command()}
+print(json.dumps({
+    "lock_sha256": sha256((source / "tools/opam/rocq.lock").read_bytes()).hexdigest(),
+    "tool_identities": {k: {"command": c, "sha256": sha256(Path(c[0]).read_bytes()).hexdigest()} for k, c in tools.items()},
+}))
+"""
+
+
 def replay_q25ba(
     root: Path,
     source: Path,
@@ -1974,31 +2004,7 @@ def replay_q25ba(
             pr_env["PYTHONPYCACHEPREFIX"] = str(q_lane / "pycache" / "proof-probe")
             return _run_holdfast_probe(
                 source,
-                """
-import json, sys
-from hashlib import sha256
-from pathlib import Path
-from toolchain import first_slice, proofenv, solver_ledger
-receipt = json.loads(Path(sys.argv[1]).read_bytes())
-source = Path(sys.argv[2])
-directory = Path(receipt["directory"])
-proof = first_slice.PACKET_SOURCE_PROOF
-step, = (s for s in receipt["steps"] if Path(s["log"]).name == "PacketSourceCorrespondence.assumptions.log")
-ev = proof.evidence(
-    first_slice._read_retained_stdout(step).decode("utf-8"),
-    (directory / "PacketSourceCorrespondence.kernel.log").read_text(encoding="utf-8"),
-    allowed_axioms=(),
-)
-assert ev == receipt["packet_source_correspondence"]
-assert (directory / "packet_source_correspondence.v").read_bytes() == (source / proof.source).read_bytes()
-assert (directory / "PacketSourceCorrespondenceAssumptions.v").read_bytes() == proof.audit().encode("utf-8")
-solver_ledger.audit_rocqchk_context((directory / "FirstSlice.kernel.log").read_text(encoding="utf-8"), allowed_axioms=())
-tools = {"rocq": proofenv.rocq_command(), "rocqchk": proofenv.rocqchk_command()}
-print(json.dumps({
-    "lock_sha256": sha256((source / "tools/opam/rocq.lock").read_bytes()).hexdigest(),
-    "tool_identities": {k: {"command": c, "sha256": sha256(Path(c[0]).read_bytes()).hexdigest()} for k, c in tools.items()},
-}))
-""",
+                _PROOF_PROBE,
                 [str(receipt_path), str(source)],
                 env=pr_env,
             )
@@ -2527,19 +2533,7 @@ def _footprint_observe(elf: Path, log: Path, symbols: Mapping[str, Any]) -> dict
     return {"operations": observations, "retired": retired, "caller_footprint_differences": differences}
 
 
-def _replay_adapter_footprint(
-    root: Path,
-    source: Path,
-    revision: str,
-    compiler: Path,
-    simulator: Path,
-    out_dir: Path,
-    env: Mapping[str, str],
-) -> dict[str, Any]:
-    out_dir.mkdir(parents=True, exist_ok=True)
-    probe = _run_holdfast_probe(
-        source,
-        """
+_ADAPTER_PROBE: Final = """
 import json, runpy, subprocess, sys
 from hashlib import sha256
 from pathlib import Path
@@ -2554,7 +2548,8 @@ adapter = copy_service_trial._render_vos_copy_service_header(lowered.c_source)
 prior_py = scratch / "prior_copy_service_trial.py"
 prior_py.write_bytes(subprocess.check_output(["git", "-C", str(source), "show", f"{prior_pin}:tools/toolchain/copy_service_trial.py"], timeout=30))
 prior = runpy.run_path(str(prior_py))["_render_vos_copy_service_header"](lowered.c_source)
-assert adapter != prior
+if adapter == prior:
+    raise ValueError("the previous adapter matches the current adapter")
 print(json.dumps({
     "example_sha256": sha256(data).hexdigest(),
     "producer_sha256": sha256((source / "tools/toolchain/copy_service_trial.py").read_bytes()).hexdigest(),
@@ -2563,7 +2558,22 @@ print(json.dumps({
     "adapter": adapter,
     "prior_adapter": prior,
 }))
-""",
+"""
+
+
+def _replay_adapter_footprint(
+    root: Path,
+    source: Path,
+    revision: str,
+    compiler: Path,
+    simulator: Path,
+    out_dir: Path,
+    env: Mapping[str, str],
+) -> dict[str, Any]:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    probe = _run_holdfast_probe(
+        source,
+        _ADAPTER_PROBE,
         [str(source), holdfast_footprint.PRIOR_ADAPTER_PIN, str(out_dir)],
         env=env,
     )
