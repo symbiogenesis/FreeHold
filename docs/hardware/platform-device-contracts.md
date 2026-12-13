@@ -1,7 +1,7 @@
 # Platform device wrapper contracts
 
 This contract defines the R1c-ii simulation interfaces for the UART, block
-device, route and [mapped port](#mapped-device-port). Connecting that port
+device, revocation bitmap, route and [mapped port](#mapped-device-port). Connecting that port
 to the scalar core depends on R1b's memory path. Whole-SoC comparison and
 production-device qualification remain open.
 
@@ -135,7 +135,8 @@ observed route and device effects.
 ## Mapped device port
 
 The [device port](../../rtl/vos_device_port.sv) connects the generated map,
-route, UART and block device at the boundary after transport decoding. It
+route, UART, block device and [revocation bitmap](#mapped-revocation-and-load-filter)
+at the boundary after transport decoding. It
 accepts one complete physical access on a rising edge with both `req_valid_i`
 and `req_ready_o`. The sender supplies the original byte count, access kind,
 authorization result and [memory-side](core-port-contract.md#memory-side)
@@ -144,19 +145,19 @@ transport must reject split or burst conversions that would turn a forbidden
 access into a legal register operation.
 
 The port rejects high address bits before enabling a slave. It selects only
-the UART and block apertures. RAM, DTB, other apertures and holes yield an
+the UART, block and revocation apertures. RAM, DTB, other apertures and holes yield an
 error if sent here. The full map still needs separate destinations for RAM,
 the immutable DTB and each remaining device. An authority refusal inhibits
-both slaves. Fetches, nonordinary requests, tagged writes and incomplete or
+all slaves. Fetches, nonordinary requests, tagged writes and incomplete or
 misplaced strobes cannot change device state. The UART word occupies the
-addressed half of the beat. Block transfers occupy the full beat.
+addressed half of the beat. Block and bitmap transfers occupy the full beat.
 
 The route strobes report aperture selection for the accepted request.
 The slave strobes report which device received it, including register-level
 refusals. A successful slave operation takes effect at the acceptance edge.
 The port holds one response with the original ID, data, clear tag and error
 status until `rsp_ready_i` accepts it. A pending response prevents reissue.
-Reset discards the response and clears the UART and volatile controller state.
+Cold reset discards the response and clears the bitmap, UART and volatile controller state.
 The [block reset rule](../../interfaces/block-device-contract.md#persistence-faults-and-reset)
 still applies to a pending write.
 
@@ -174,7 +175,7 @@ reader checks the tear mask and unchanged neighbors.
 
 The test supplies the authorization bit and drives normalized requests.
 The core's capability checks, AXI channel assembly, shared tag wiring,
-revocation endpoint, Sail fallback alignment and whole-SoC differential
+load writeback, Sail fallback alignment and whole-SoC differential
 execution remain open.
 
 ## Mapped revocation and load filter
@@ -208,6 +209,17 @@ response, simultaneous lookup and publication, and reset. This check ends at
 the filtered response. It supplies no proof of island placement, ECC, kernel
 authority distribution, load retirement, fixed physical latency, or the
 [multi-holder completion and reuse protocol](../assurance/rtl-cosimulation-harness.md#8-the-revocation-join).
+
+The [sidecar](../../rtl/vos_revocation.sv) shares the device port's acceptance
+edge. The separate `load_data_i` and `load_tag_i` inputs feed its combinational
+lookup. Use `filtered_data_o` and `filtered_tag_o` before
+[load transitivity](../../model/model/extensions/CHERI/cheri_mem.sail#cap_load).
+Keep the raw memory tag for `cloadtags`. The
+[device-port simulation](../../tools/cheri-equiv/vos_device_port_test.cpp)
+compares the filter with the expected tag for each single-bit publication
+and checks payload preservation even for untagged data. It drives the memory
+result directly. Whole-system comparison still needs the actual memory and
+forwarding paths and the committed destination.
 
 ## Focused acceptance
 

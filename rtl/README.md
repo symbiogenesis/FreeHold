@@ -1,6 +1,6 @@
 # RTL
 
-This tree contains the curated scalar configuration and capability format, the SoC address map and decoder, and a mapped UART and block port. The release requires a versioned, lint-clean, elaborated SoC top. Core and fabric integration remain open.
+This tree contains the curated scalar configuration and capability format, the SoC address map and decoder, and a mapped port for UART, block and revocation transactions. The release requires a versioned, lint-clean, elaborated SoC top. Core and fabric integration remain open.
 
 ## 1. Source ownership <a id="1-the-rule-this-tree-keeps"></a>
 
@@ -20,12 +20,13 @@ Imported cores stay in their upstream repositories. `rtl filelist` combines the 
 | [vos_uart.sv](vos_uart.sv) | authored | Bounded polled character backend, no physical UART timing |
 | [vos_block_device.sv](vos_block_device.sv) | authored | Logical PIO/progress/reset/tear interface to a synchronous external medium |
 | [vos_device_route.sv](vos_device_route.sv) | authored | DTB/error routing over the composed map |
-| [vos_device_port.sv](vos_device_port.sv) | authored | Physical access routing, word lanes and response handshakes for UART and block PIO |
+| [vos_device_port.sv](vos_device_port.sv) | authored | Physical access routing, word lanes and response handshakes for UART, block and revocation PIO |
+| [vos_revocation.sv](vos_revocation.sv) | authored | Bitmap register slave and [base-keyed tag filter](../docs/hardware/platform-device-contracts.md#mapped-revocation-and-load-filter) over the scalar composition's covered interval |
 | [vos_device_regs_pkg.sv](vos_device_regs_pkg.sv) | generated | `rtl device-regs` emits UART constants and modeled block geometry bounds. K-88 checks the indexed bytes, Mocha revision, UART declarations and block bounds. `rtl devicescheck` reads the UART values from Mocha |
 | [generated/device_registers_pkg.sv](generated/device_registers_pkg.sv) | generated | `device-registers emit` derives MMIO offsets and bit fields from the [register declarations](../interfaces/device-registers.json). K-88 checks the output |
 
 The [platform device contracts](../docs/hardware/platform-device-contracts.md)
-define standalone and mapped UART, block-device and routing acceptance.
+define standalone and mapped UART, block-device, revocation and routing acceptance.
 
 ## 3. Validation evidence <a id="3-what-each-has-been-held-to-and-what-it-has-not"></a>
 
