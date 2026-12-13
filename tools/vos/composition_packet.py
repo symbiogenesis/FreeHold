@@ -362,17 +362,18 @@ def _row_matches_word(word: int, row: dialect.Row) -> bool:
 
 def _verify_packet_transfers(
     words: list[int], rows: list[dialect.Row], offsets: Mapping[str, int],
-) -> None:
-    """Check the direct edges and return sequences of this packet lowering.
+) -> int:
+    """Check calls and returns and bound the simultaneous bytes in canonical frames.
 
     The compiler emits single-return routines in callee-first order. Work in
     RX-relative bytes so the check applies at every byte-identical placement.
-    The stack slots' runtime contents still require caller and memory proofs.
+    Each routine owns its frame plus the largest nested requirement, including
+    untaken calls. This assumes intact saved links and normal returns.
     """
     start = offsets[REFUSAL_SYMBOL] + 8
     raw = offsets[RAW_ENTRY_SYMBOL]
     body = offsets[BODY_ENTRY_SYMBOL]
-    entries: set[int] = set()
+    stack_bytes: dict[int, int] = {}
     epilogue = [
         dialect.encode("lc", [1, 8, 2], 0),
         dialect.encode("lc", [2, 0, 2], 0),
@@ -400,24 +401,27 @@ def _verify_packet_transfers(
         if start == raw:
             # The guard's success jump is the only edge into this wrapper.
             # Pass each checked argument unchanged to the validator exactly once.
-            if end != len(words) * 4 or words[first + 4:index - 2] != [
+            if body not in stack_bytes or end != len(words) * 4 or words[first + 4:index - 2] != [
                 *(dialect.encode("cmove", [reg, reg], 0) for _, reg, _, _ in _GUARD_SPECS),
                 dialect.encode("cjal", [1, body], restore - 4),
             ]:
                 raise PacketPackageError("packet raw wrapper must call only the validator and return")
+            nested = stack_bytes[body]
         else:
-            _verify_packet_edges(words, rows, start + 16, restore, entries, frame)
-        entries.add(start)
+            nested = _verify_packet_edges(words, rows, start + 16, restore, stack_bytes, frame)
+        stack_bytes[start] = frame + nested
         start = end
 
-    if start != len(words) * 4 or raw not in entries or body not in entries:
+    if start != len(words) * 4 or raw not in stack_bytes or body not in stack_bytes:
         raise PacketPackageError("packet RX must end in a distinct validator and raw wrapper with no fallthrough")
+    return stack_bytes[raw]
 
 
 def _verify_packet_edges(
-    words: list[int], rows: list[dialect.Row], begin: int, restore: int, callees: set[int], frame: int,
-) -> None:
+    words: list[int], rows: list[dialect.Row], begin: int, restore: int, callees: Mapping[int, int], frame: int,
+) -> int:
     """Inspect every non-guard routine word, including untaken paths."""
+    nested = 0
     for pc in range(begin, restore, 4):
         word, row = words[pc // 4], rows[pc // 4]
         if row.ctor in {"BTYPE", "CJAL"}:
@@ -428,6 +432,7 @@ def _verify_packet_edges(
             if link:
                 if link != 1 or target not in callees:
                     raise PacketPackageError(f"packet call at {pc:#x} must link through cra to an earlier routine")
+                nested = max(nested, callees[target])
             elif not begin <= target <= restore:
                 raise PacketPackageError(f"packet branch at {pc:#x} leaves its routine or bypasses link restoration")
         elif row.ctor == "CClear" or (
@@ -441,6 +446,7 @@ def _verify_packet_edges(
             offset = _decode_slot(word, row.slots[1])
             if offset % width or not 16 <= offset <= frame - width:
                 raise PacketPackageError(f"packet stack store at {pc:#x} is outside the routine's local slots")
+    return nested
 
 
 def verify_scalar_profile_words(
@@ -463,22 +469,25 @@ def verify_scalar_profile_words(
             raise PacketPackageError(
                 f"out-of-profile instruction at offset {off:#x} (pc {pc:#x}): {word:#010x}"
             )
-    if offsets is not None:
-        _verify_packet_transfers(words, rows, offsets)
-    return {
+    profile: dict[str, Any] = {
         "instruction_count": len(rx) // 4,
         "scalar_profile_verified": True,
         "disallowed_words": 0,
     }
+    if offsets is not None:
+        profile["stack_bound_bytes"] = _verify_packet_transfers(words, rows, offsets)
+    return profile
 
 
 def _checked_code(rx: bytes, symbols: Mapping[str, tuple[str, int]], base: int) -> dict[str, Any]:
     offsets = verify_guard_machine_code(rx, symbols, base)
+    profile = verify_scalar_profile_words(rx, base, offsets=offsets)
     return {
         "rx_bytes": len(rx),
         "rx_sha256": _sha256_bytes(rx),
         "offsets": offsets,
-        "scalar_profile": verify_scalar_profile_words(rx, base, offsets=offsets),
+        "stack_bound_bytes": profile.pop("stack_bound_bytes"),
+        "scalar_profile": profile,
     }
 
 

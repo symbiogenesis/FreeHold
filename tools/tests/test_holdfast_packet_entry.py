@@ -258,6 +258,10 @@ def _caller_trace_controls() -> None:
         ensure(observation["packet_span"] == ({"arena_offset": 68, "bytes": 8} if name == "overlap"
                                               else {"arena_offset": 128, "bytes": 3}), name)
         effects = observation["call_effects"]
+        stack = observation["stack"]
+        ensure(stack["peak_bytes"] == (0 if name == "truncated" else 112)
+               and stack["calls"] == {"short": 3, "overlap": 4, "truncated": 0}[name]
+               and stack["available_bytes"] == 16384 - 320, "incorrect packet frame use")
         if name == "truncated":
             ensure(not any(effects.values()), "descriptor refusal must be memory-free")
         else:
@@ -307,6 +311,22 @@ def _caller_trace_controls() -> None:
     refuses([line.replace(f" {guard_tag:08X}", f" {_NOP:08X}") for line in lines], "guard word or effect")
     raw = case["body_pc"]
     refuses([f"I 0 {raw:016X} {_NOP:08X}", *lines], "did not reach the checked entry")
+
+    def alter_stack_event(prefix: str, reason: str) -> None:
+        index = next(i for i, line in enumerate(lines) if line.startswith(prefix))
+        changed = lines.copy()
+        changed[index] = changed[index].replace(" 8 1 ", " 8 0 ")
+        refuses(changed, reason)
+        changed[index] = f"{lines[index][:-16]}{int(lines[index][-16:], 16) ^ 8:016X}"
+        refuses(changed, reason)
+
+    # Change the inner frame, leaving the eventual caller link and status untouched.
+    for address in (0x8000BF50, 0x8000BF58):
+        alter_stack_event(f"W {address:016X} ", "link save differs")
+        alter_stack_event(f"R {address:016X} ", "link restore differs")
+    alter_stack_event("W 000000008000BF78 ", "argument spill differs")
+    alter_stack_event("R 000000008000BF78 ", "argument spill differs")
+    refuses([line for line in lines if not line.startswith("W 000000008000BF78 ")], "argument spill differs")
 
     def insert_after_entry(effect: str) -> list[str]:
         index = next(i for i, line in enumerate(lines) if line.startswith("I ") and f" {raw:016X} " in line)

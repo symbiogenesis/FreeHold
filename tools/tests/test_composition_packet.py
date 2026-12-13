@@ -386,6 +386,22 @@ def _refuses_cold_transfers() -> None:
         _expect_packet_error(reason, lambda code=changed: _assemble_component(code, 0x180000000), instruction)
 
 
+def _packet_frame_bounds() -> None:
+    # The repeated call within the branch loop reuses the same helper frame.
+    original = _assemble_component(_COMPONENT_S)
+    ensure(original["stack_bound_bytes"] == 3 * 32, "wrapper, validator and helper must all be counted")
+    cold = _COMPONENT_S.replace("helper:", f"deep:\n{_SAVE.replace('-32', '-160')}\n{_RESTORE}\nhelper:")
+    ensure(_assemble_component(cold)["stack_bound_bytes"] == 96, "an uncalled routine cannot grow the peak")
+    cold = cold.replace("sc c10, 16(c2)", "cjal cra, deep")
+    for base in (0x80000000, 0x180000000):
+        ensure(_assemble_component(cold, base)["stack_bound_bytes"] == 32 + 32 + 160,
+               "an untaken call must contribute to the largest nested frame")
+    original["stack_bound_bytes"] -= 16
+    _expect_packet_error("assembly metadata differs",
+                         lambda: composition_packet.export_fixed_package(original, report={}, **_dummy_package_inputs()),
+                         "understated frame bound")
+
+
 def _refuses_reentry_and_raw_bypass() -> None:
     for old, replacement, reason in (
         ("cjal cra, helper", "j __holdfast_packet_raw_entry + 16", "leaves its routine"),
@@ -555,6 +571,7 @@ def cases() -> list[Case]:
         Case("composition-packet-mutated-guard-refused", _refuses_mutated_guard_or_bad_branch_target),
         Case("composition-packet-transfer-boundaries", _packet_transfer_boundaries),
         Case("composition-packet-cold-transfers-refused", _refuses_cold_transfers),
+        Case("composition-packet-frame-bounds", _packet_frame_bounds),
         Case("composition-packet-reentry-and-raw-bypass-refused", _refuses_reentry_and_raw_bypass),
         Case("composition-packet-rebound-rx-on-export-refused", _refuses_rebound_rx_on_export),
         Case("composition-packet-data-placement-admission-refused", _refuses_data_section_out_of_first_class_or_premature_admission),
