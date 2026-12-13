@@ -1,0 +1,283 @@
+{
+  "arms": {
+    "adjacent": {
+      "input": {
+        "adjacent.elf": "54c4788d57c7be1ef93002821bef4824a191dd26e190a13a75b3442fad314650",
+        "adjacent.s": "60d74be90a29848e4fbc9cc16d9b0461685530cbb3950f68ba364ddcd6a38804"
+      },
+      "observer": {
+        "detected": [
+          [
+            8,
+            "memory response"
+          ],
+          [
+            8,
+            "read probe"
+          ],
+          [
+            8,
+            "register delivery"
+          ],
+          [
+            8,
+            "write probe"
+          ],
+          [
+            17,
+            "memory response"
+          ],
+          [
+            17,
+            "read probe"
+          ],
+          [
+            17,
+            "register delivery"
+          ],
+          [
+            17,
+            "write probe"
+          ],
+          [
+            24,
+            "memory response"
+          ],
+          [
+            24,
+            "read probe"
+          ],
+          [
+            24,
+            "register delivery"
+          ],
+          [
+            24,
+            "write probe"
+          ],
+          [
+            28,
+            "memory response"
+          ],
+          [
+            28,
+            "read probe"
+          ],
+          [
+            28,
+            "register delivery"
+          ],
+          [
+            28,
+            "write probe"
+          ]
+        ],
+        "frame_sha256": "5ac63dadcf6085559663048bedbb79824d12f93d703107e6a2efbd827580ccb5",
+        "samples": [
+          {
+            "address": 2147516480,
+            "delivered": 32858262881295138816,
+            "destination": 11,
+            "memory": 32858262881295138816,
+            "order": 8,
+            "pc": 2147483680,
+            "source": "bank"
+          },
+          {
+            "address": 2147516480,
+            "delivered": 0,
+            "destination": 12,
+            "memory": 0,
+            "order": 17,
+            "pc": 2147483716,
+            "source": "bank"
+          },
+          {
+            "address": 2147516488,
+            "delivered": 32858262881295138816,
+            "destination": 12,
+            "memory": 32858262881295138816,
+            "order": 24,
+            "pc": 2147483744,
+            "source": "bank"
+          },
+          {
+            "address": 2147516480,
+            "delivered": 0,
+            "destination": 12,
+            "memory": 0,
+            "order": 28,
+            "pc": 2147483760,
+            "source": "bank"
+          }
+        ],
+        "scope": "synthetic-observer"
+      },
+      "scratch": 2147516480,
+      "trace_records": 76,
+      "trace_sha256": "0ad16f13645c3dfe967d108e51f27c627507b48b5b5774768f2733c031df2fc5"
+    },
+    "filtered": {
+      "body": [
+        2147483704,
+        2147483720
+      ],
+      "filtered_loads": 2,
+      "input": {
+        "filtered.elf": "f753e7dca23785d7cebc52a96f329f48a543f4d1932d594ff4bb4cd39fd4ee12",
+        "filtered.s": "bc521b704976bf80b1f06e939535fb8caf2c793b78236e322035b62b0ecb9df5"
+      },
+      "observer": {
+        "detected": [
+          [
+            15,
+            "memory response"
+          ],
+          [
+            15,
+            "read probe"
+          ],
+          [
+            15,
+            "register delivery"
+          ],
+          [
+            15,
+            "write probe"
+          ],
+          [
+            17,
+            "memory response"
+          ],
+          [
+            17,
+            "read probe"
+          ],
+          [
+            17,
+            "register delivery"
+          ],
+          [
+            17,
+            "write probe"
+          ]
+        ],
+        "frame_sha256": "a765549041eb04a65369c830056cf63534bb3ee20c976c9775d82d07d60718bd",
+        "samples": [
+          {
+            "address": 2147516432,
+            "delivered": 14446494274612658192,
+            "destination": 13,
+            "memory": 32893238348322209808,
+            "order": 15,
+            "pc": 2147483708,
+            "source": "bank"
+          },
+          {
+            "address": 2147516440,
+            "delivered": 14446494274612658192,
+            "destination": 13,
+            "memory": 32893238348322209808,
+            "order": 17,
+            "pc": 2147483716,
+            "source": "bank"
+          }
+        ],
+        "scope": "synthetic-observer"
+      },
+      "scratch": 2147516432,
+      "stored_encoding": "C87C420080008010",
+      "tagged_loads": 0,
+      "tagged_stores": 2,
+      "trace_records": 49,
+      "trace_sha256": "3818e29500d8cdbd344504b2dfef1c6faa7911e29992338bb5c9d9dcb063e33b",
+      "traps": 0
+    },
+    "tagged": {
+      "body": [
+        2147483704,
+        2147483720
+      ],
+      "filtered_loads": 0,
+      "input": {
+        "tagged.elf": "5b7d51b2f1e8fc2fb109beeb51e4a511e10760a5050dd989f2eb2ae52c8a17a7",
+        "tagged.s": "ba7344b115cc9b6e1332622bcd282fcff256268dc3aef0a74ee3bedaffe18349"
+      },
+      "observer": {
+        "detected": [
+          [
+            15,
+            "memory response"
+          ],
+          [
+            15,
+            "read probe"
+          ],
+          [
+            15,
+            "register delivery"
+          ],
+          [
+            15,
+            "write probe"
+          ],
+          [
+            17,
+            "memory response"
+          ],
+          [
+            17,
+            "read probe"
+          ],
+          [
+            17,
+            "register delivery"
+          ],
+          [
+            17,
+            "write probe"
+          ]
+        ],
+        "frame_sha256": "15c2ad243a3173b02fa12e04ab383cf337f39c4afd78bc90b586803393b69f7b",
+        "samples": [
+          {
+            "address": 2147516432,
+            "delivered": 32893238348322209808,
+            "destination": 13,
+            "memory": 32893238348322209808,
+            "order": 15,
+            "pc": 2147483708,
+            "source": "bank"
+          },
+          {
+            "address": 2147516440,
+            "delivered": 32893238348322209808,
+            "destination": 13,
+            "memory": 32893238348322209808,
+            "order": 17,
+            "pc": 2147483716,
+            "source": "bank"
+          }
+        ],
+        "scope": "synthetic-observer"
+      },
+      "scratch": 2147516432,
+      "stored_encoding": "C87C420080008010",
+      "tagged_loads": 2,
+      "tagged_stores": 2,
+      "trace_records": 49,
+      "trace_sha256": "6d8f5ca39327a443418d322c6bc400510d34c536d73cebda76927de879f6adcd",
+      "traps": 0
+    }
+  },
+  "input": {
+    "cap-memory.s": "534e6e2ecdf99252aa572095faa023fe4e79072f3193dd52d44fa73a49b9124f",
+    "cap-revoke.s": "43b344a49169443e2028ab0f3a696472418fff153f71a4e7c3092012672d05d1",
+    "manifest.json": "ee1e7d95dd31c1d706cf5c61425761680412be951baef61600b48d7aa07d8d2c",
+    "sail_riscv_sim": "c29388da23bb6b2522672e3d7b2667ef0bf34182c953a910a6160f8f190fdd75",
+    "verifiedos.json": "7ff6f9dec6fbe0c164d52eea4862cc2cd29fd5d73fe59f498ca6011a1b6f88c2"
+  },
+  "pairs": 2,
+  "rtl_executed": false,
+  "version": 2
+}

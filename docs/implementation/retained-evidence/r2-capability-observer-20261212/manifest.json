@@ -1,0 +1,28 @@
+{
+  "files": {
+    "adjacent.trace": {
+      "bytes": 2119,
+      "encoding": "identity",
+      "path": "adjacent.trace",
+      "sha256": "0ad16f13645c3dfe967d108e51f27c627507b48b5b5774768f2733c031df2fc5"
+    },
+    "filtered.trace": {
+      "bytes": 1343,
+      "encoding": "identity",
+      "path": "filtered.trace",
+      "sha256": "3818e29500d8cdbd344504b2dfef1c6faa7911e29992338bb5c9d9dcb063e33b"
+    },
+    "report.json": {
+      "bytes": 7001,
+      "encoding": "identity",
+      "path": "report.json",
+      "sha256": "cf2f6c8bcf5fb77028405fdcc061bc69b54015ec99105ee03a31d474c962fbd2"
+    },
+    "tagged.trace": {
+      "bytes": 1343,
+      "encoding": "identity",
+      "path": "tagged.trace",
+      "sha256": "6d8f5ca39327a443418d322c6bc400510d34c536d73cebda76927de879f6adcd"
+    }
+  }
+}

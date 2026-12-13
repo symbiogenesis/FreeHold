@@ -572,7 +572,12 @@ REASONS: Final = {
 
 def carry_v2(reference: list[str]) -> bytes:
     """Reframe a golden trace for a transport check with synthesized hart and next PCs."""
-    groups = list(trace.instruction_groups(trace.iter_commit(reference)))
+    return carry_normalized_v2(trace.iter_commit(reference))
+
+
+def carry_normalized_v2(records: Iterable[str]) -> bytes:
+    """Frame the already normalized output of the corpus runner."""
+    groups = list(trace.instruction_groups(records))
     if not groups:
         raise ValueError("the golden trace has no instructions")
     instructions = [group[0].split() for group in groups]

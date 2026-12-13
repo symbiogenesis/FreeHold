@@ -1988,6 +1988,10 @@ def cmd_corpus(e: env.Environment, args: argparse.Namespace) -> int:
     observe_traffic = getattr(args, "capability_traffic", False)
     persistence_only = getattr(args, "persistence_only", False)
     pairs = getattr(args, "workload_pairs", None)
+    check_observer = getattr(args, "check_observer", False)
+    if check_observer and pairs != 2:
+        print("--check-observer requires --workload-pairs 2", file=sys.stderr)
+        return 1
     if pairs is not None and (not observe_traffic or args.member or not 2 <= pairs <= 64):
         print("--workload-pairs requires both capability-traffic members and 2 to 64 pairs",
               file=sys.stderr)
@@ -2015,6 +2019,9 @@ def cmd_corpus(e: env.Environment, args: argparse.Namespace) -> int:
             print("--capability-traffic supports cap-memory and cap-revoke", file=sys.stderr)
             return 1
     members = [m for m in corpus.members if not wanted or m.name in wanted]
+    if check_observer and sorted(m.name for m in members) != sorted(capability_traffic.COMPARISONS):
+        print("the observer requires each standing capability member exactly once", file=sys.stderr)
+        return 1
     if wanted - {m.name for m in members}:
         print(f"no such member: {', '.join(sorted(wanted - {m.name for m in members}))}",
               file=sys.stderr)
@@ -2022,6 +2029,16 @@ def cmd_corpus(e: env.Environment, args: argparse.Namespace) -> int:
 
     out_dir.mkdir(parents=True, exist_ok=True)
     profile = e.profile
+    observer_inputs = None
+    if check_observer:
+        from vos import receipts
+
+        sources = [corpus.directory / differential.MANIFEST, *(corpus.source(m) for m in members)]
+        try:
+            observer_inputs = {p: receipts.digest(p) for p in (profile, e.simulator, *sources)}
+        except OSError as exc:
+            print(f"FAIL capability observer inputs ({exc})", file=sys.stderr)
+            return 1
     passed = 0
     failed = 0
     measured: dict[str, tuple[int, int, str]] = {}
@@ -2079,29 +2096,32 @@ def cmd_corpus(e: env.Environment, args: argparse.Namespace) -> int:
           f"(corpus v{corpus.version}, trace schema v{corpus.trace_schema})")
     if pairs is not None and not failed:
         try:
-            receipt = _capability_workload(e, out_dir, args.timeout, pairs)
+            receipt = _capability_workload(e, out_dir, args.timeout, pairs, observer_inputs)
         except (OSError, ValueError, asm.AsmError) as exc:
             print(f"FAIL capability workload ({exc})", file=sys.stderr)
             return 1
+        if check_observer:
+            print("PASS adjacent-granule Sail check and synthetic load observer controls")
         print(f"PASS capability workload ({pairs} tagged and {pairs} filtered loads, {receipt})")
         return 0
     persistence = _corpus_persistence(e, out_dir, args.timeout) if not wanted else 0
     return 1 if failed or persistence else 0
 
 
-def _capability_workload(e: env.Environment, out_dir: Path, timeout: int, pairs: int) -> Path:
-    from vos import asm, capability_traffic, image, receipts
+def _capability_workload(e: env.Environment, out_dir: Path, timeout: int, pairs: int,
+                         observer_inputs: dict[Path, str] | None = None) -> Path:
+    from vos import asm, capability_observer, capability_traffic, image, receipts
 
     inputs = (e.profile, e.simulator)
     target = Path(tempfile.mkdtemp(prefix="capability-workload-", dir=out_dir))
-    before = {path.name: receipts.digest(path) for path in inputs}
+    before = (observer_inputs if observer_inputs is not None
+              else {path: receipts.digest(path) for path in inputs})
     arms: dict[str, dict[str, object]] = {}
-    for arm, filtered in (("tagged", False), ("filtered", True)):
-        workload = capability_traffic.Workload(pairs, filtered)
+
+    def capture(arm: str, program: str) -> tuple[asm.Assembler, dict[str, tuple[str, int]], list[str]]:
         source = target / f"{arm}.s"
         elf = source.with_suffix(".elf")
         trace_file = source.with_suffix(".trace")
-        program = workload.source()
         source.write_text(program, encoding="utf-8", newline="\n")
         assembler = asm.Assembler(program, source.name)
         sections, symbols, entry = assembler.assemble()
@@ -2114,23 +2134,49 @@ def _capability_workload(e: env.Environment, out_dir: Path, timeout: int, pairs:
             raise ValueError(f"{arm} arm failed to exit successfully{detail}")
         if artifact_digests != {path.name: receipts.digest(path) for path in (source, elf)}:
             raise ValueError(f"{arm} arm source or image changed during capture")
-        storage = workload.check(records, assembler.sites, symbols)
+        if observer_inputs is not None:
+            capability_observer.check_path(records, assembler.sites, symbols, adjacent=arm == "adjacent")
         arms[arm] = {
             "input": artifact_digests,
             "trace_sha256": receipts.digest(trace_file),
             "trace_records": len(records),
+            "scratch": symbols["scratch"][1],
+        }
+        return assembler, symbols, records
+
+    for arm, filtered in (("tagged", False), ("filtered", True)):
+        workload = capability_traffic.Workload(pairs, filtered)
+        assembler, symbols, records = capture(arm, workload.source())
+        storage = workload.check(records, assembler.sites, symbols)
+        arms[arm].update({
             "body": [symbols[label][1] for label in ("body_start", "body_end")],
-            "scratch": symbols["scratch"][1], "stored_encoding": storage,
+            "stored_encoding": storage,
             "tagged_stores": pairs, "tagged_loads": 0 if filtered else pairs,
             "filtered_loads": pairs if filtered else 0, "traps": 0,
-        }
+        })
+        if observer_inputs is not None:
+            arms[arm]["observer"] = capability_observer.controls(records)
     if any(arms["tagged"][key] != arms["filtered"][key]
            for key in ("body", "scratch", "stored_encoding")):
         raise ValueError("workload arms disagree on layout or stored capability")
-    if before != {path.name: receipts.digest(path) for path in inputs}:
-        raise ValueError("workload simulator or profile changed during capture")
+    payload: dict[str, object] = {"version": 1, "pairs": pairs, "arms": arms,
+                                  "input": {p.name: digest for p, digest in before.items()}}
+    if observer_inputs is not None:
+        from vos import differential
+
+        corpus = differential.load(e.root)
+        member, = (m for m in corpus.members if m.name == "cap-memory")
+        original = corpus.source(member).read_bytes()
+        if receipts.digest_bytes(original) != observer_inputs.get(corpus.source(member)):
+            raise ValueError("cap-memory source changed during capture")
+        program = capability_observer.adjacent_source(original.decode("utf-8"))
+        _, _, records = capture("adjacent", program)
+        arms["adjacent"]["observer"] = capability_observer.controls(records)
+        payload.update(version=2, rtl_executed=False)
+    if any(receipts.digest(path) != digest for path, digest in before.items()):
+        raise ValueError("workload inputs changed during capture")
     receipt = target / "report.json"
-    receipts.write(receipt, {"version": 1, "pairs": pairs, "input": before, "arms": arms})
+    receipts.write(receipt, payload)
     return receipt
 
 
@@ -2501,6 +2547,8 @@ def main(argv: list[str] | None = None) -> int:
                     help="observe completed tagged stores and loads in cap-memory and cap-revoke")
     cp.add_argument("--workload-pairs", type=int, metavar="N",
                     help="also generate and check two matched ordinary-fetch workloads (2 to 64 pairs)")
+    cp.add_argument("--check-observer", action="store_true",
+                    help="with two pairs, check adjacent tag clearing and synthetic RTL probe faults")
     cp.add_argument("--out", help="where to write the images")
     cp.add_argument("--refresh", action="store_true",
                     help="rewrite the manifest's record counts and trace digests")
