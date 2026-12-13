@@ -1,19 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The synthesis-provenance parse, held to what K-76 and the RTL lane rely on.
-
-`vos/provenance.py` is the one parse of rtl/synthesis-provenance.md, and its contract
-has four load-bearing edges. A binding cell yields settings or it is `n/a`, and a cell
-that is neither must read as unbound rather than as an empty list of settings, because
-those two are the same value and opposite verdicts. A table is found by its heading and
-ends at the next one, so prose between the two tables cannot be read as rows. The header
-row is dropped by the separator that follows it rather than by counting, so a table that
-grows a column keeps its first data row. And a field's value is read out of the
-configuration package as the integer literals on its line, with a field the package does
-not state told apart from one it states differently.
-"""
+"""Check complete synthesis bindings and their configuration literals under K-76."""
 
 from tests.harness import Case, ensure, sandbox_tree
-from vos import provenance
+from vos import corpus, provenance
+from vos.checks import Context, views
+from vos.register import ABSENCE_CONTRACT, Register, read_artifacts
+from vos.report import Reporter
 
 _RECORD = """\
 # The Synthesis-Configuration Provenance Record
@@ -32,6 +24,10 @@ Prose that mentions `Thing = 3` and must not be read as a row.
 | A-99 | Bound to nothing | it just is not there | none |
 
 Prose after the table, with a stray | pipe that is not a row.
+
+~~~
+| A-88 | A display example | `RVS = 0` | none |
+~~~
 
 ## 3. The profile's ISA-visible removals, and the parameters that take them
 
@@ -93,13 +89,49 @@ def _identifiers_selected() -> None:
            "a removal row's subject is not an absence identifier")
 
 
+def _whole_binding_required() -> None:
+    invalid = ("", "n/a", "n/a:", "n/a,", "n/anything", "n/a: `RVS = 0`",
+               "`RVS = bad`", "`RVS = 1'`", "`RVS = 0`,", "`RVS = 0` and more",
+               "`MmuPresent = 0`, `RVS = bad`", "RVS = 0, `MmuPresent = 0`")
+    valid = ("n/a, as above", "n/a **authoring work**", "`MmuPresent=0`, `RVS = 0`")
+    lines = [f"| A-{i} | fixture | {text} | none |"
+             for i, text in enumerate((*invalid, *valid))]
+    with sandbox_tree({provenance.RECORD: _RECORD.replace(
+            "| A-99 | Bound to nothing | it just is not there | none |", "\n".join(lines))}) as root:
+        rows = provenance.read(root).absences[3:]
+    ensure([row.binding_text for row in rows if not row.is_bound] == list(invalid),
+           f"only complete settings or a grounded n/a may bind: {rows!r}")
+    ensure([row.binding_text for row in rows if row.is_bound] == list(valid),
+           "valid settings and the record's rationale forms must still bind")
+
+
 def _config_values_read() -> None:
-    ensure(provenance.config_values(_CONFIG, "BHTEntries") == (0,),
-           "a field set to zero reads back as one zero literal")
-    ensure(provenance.config_values(_CONFIG, "RVS") == (1,),
-           "a field set to one reads back as one literal, not as the record's value")
-    ensure(provenance.config_values(_CONFIG, "NoSuchField") is None,
-           "a field the package does not state must be told apart from a mismatch")
+    fields = provenance.config_literals(_CONFIG + """
+        Count: int'(1_024), // A-14
+        Plain: 0, /* 2 */
+        /* Example:
+        Hidden: bit'(1),
+        */
+        Expression: !bit'(0),
+        Identifier: NO_CACHE_0,
+        RVC: bit'(0)
+    """)
+    ensure(fields == {"BHTEntries": "0", "MmuPresent": "0", "RVS": "1", "RVC": None,
+                      "Count": "1024", "Plain": "0", "Expression": None, "Identifier": None},
+           f"only a unique literal can supply a binding: {fields!r}")
+
+
+def _binding_findings() -> None:
+    contract = ("A prose mention of **A-88**.\n\n"
+                + "".join(f"| **{name}** | fixture |\n" for name in ("A-01", "A-04", "A-14", "A-99")))
+    files = {ABSENCE_CONTRACT: contract, provenance.CONFIG: _CONFIG,
+             provenance.RECORD: _RECORD.replace("it just is not there", "`Bad = value`")}
+    with sandbox_tree(files) as root:
+        docs = corpus.load(root)
+        ctx = Context(root, docs, Register(), read_artifacts(docs), Reporter())
+        gaps = views._provenance(ctx)
+    ensure(len(gaps) == 2 and "A-99" in gaps[0] and "A-14 binds `RVS = 0`" in gaps[1],
+           f"a malformed binding must leave the other rows checked: {gaps!r}")
 
 
 def _absent_record_reported() -> None:
@@ -113,7 +145,9 @@ def cases() -> list[Case]:
     return [
         Case("tables-found-by-heading", _tables_found),
         Case("binding-forms-told-apart", _binding_forms_told_apart),
+        Case("whole-binding-required", _whole_binding_required),
         Case("identifiers-selected", _identifiers_selected),
         Case("config-values-read", _config_values_read),
+        Case("binding-findings", _binding_findings),
         Case("absent-record-reported", _absent_record_reported),
     ]

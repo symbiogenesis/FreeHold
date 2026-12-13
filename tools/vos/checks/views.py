@@ -25,7 +25,14 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, NotRequired, TypedDict
 
 from vos import provenance
-from vos.register import COVERAGE_MATRIX, REQ_TOKEN_RE, Artifacts, Register, cj_class
+from vos.register import (
+    ABSENCE_CONTRACT,
+    COVERAGE_MATRIX,
+    REQ_TOKEN_RE,
+    Artifacts,
+    Register,
+    cj_class,
+)
 
 if TYPE_CHECKING:
     from . import Context
@@ -51,7 +58,7 @@ VIEWS: list[View] = [
          secs=["15.1", "15.3", "15.4", "15.5", "15.6", "15.7", "15.8",
                "15.9", "15.10", "15.11", "15.12"],
          csr_rows=True),
-    View(file="docs/hardware/absence-contract.md", governing="R-15-100a", secs=["15.14"]),
+    View(file=ABSENCE_CONTRACT, governing="R-15-100a", secs=["15.14"]),
     View(file="docs/assurance/crown-jewels.md", governing="R-17-016a",
          body=r"crown.jewel spec", targets=True),
     View(file="docs/assurance/coverage-matrix.md", governing="R-17-001b", cells=True),
@@ -259,10 +266,6 @@ def _standing(ctx: Context, reg: Register, art: Artifacts) -> Standing:
     return result
 
 
-ABSENCE_CONTRACT = "docs/hardware/absence-contract.md"
-_ABSENCE_ID_RE = re.compile(r"\*\*(A-\d+[a-z]?)\*\*")
-
-
 def _provenance(ctx: Context) -> list[str]:
     """Check bidirectional bindings between the absence contract, provenance record, and RTL config (`K-76`).
 
@@ -273,8 +276,7 @@ def _provenance(ctx: Context) -> list[str]:
     grounded `n/a`), and every named setting matches the RTL configuration package.
     """
     record = provenance.read(ctx.root)
-    contract = ctx.text(ABSENCE_CONTRACT)
-    declared = dict.fromkeys(_ABSENCE_ID_RE.findall(contract))
+    declared = dict.fromkeys(ctx.art.absence_ids)
     ctx.shared["absence_ids"] = len(declared)
     ctx.shared["provenance_rows"] = len(record.rows)
 
@@ -291,8 +293,8 @@ def _provenance(ctx: Context) -> list[str]:
             for ident in declared if ident not in stated]
     gaps += [f"{ident} is bound by the record and the contract declares no such "
              "absence" for ident in stated if ident not in declared]
-    gaps += [f"{row.subject} states a binding that is neither a setting nor `n/a` "
-             "with a ground, so what removes it is not written down"
+    gaps += [f"{provenance.RECORD}:{row.line}: {row.subject} needs a comma-separated "
+             "list of `Name = value` settings or `n/a` with a reason"
              for row in record.rows if not row.is_bound]
 
     config = ctx.root / provenance.CONFIG
@@ -300,16 +302,15 @@ def _provenance(ctx: Context) -> list[str]:
         return [*gaps, f"{provenance.CONFIG} is not in the repository, so no setting "
                        "the record names is held against the build that takes it"]
 
-    text = config.read_text(encoding="utf-8")
+    fields = provenance.config_literals(config.read_text(encoding="utf-8"))
     for subject, name, value in record.settings:
-        found = provenance.config_values(text, name)
-        if found is None:
+        if name not in fields:
             gaps.append(f"{subject} binds `{name}`, which {provenance.CONFIG} does "
                         "not state")
-        elif found != (int(value),):
+        elif fields[name] != provenance.decimal(value):
             gaps.append(f"{subject} binds `{name} = {value}` and "
                         f"{provenance.CONFIG} states it as "
-                        f"{', '.join(str(v) for v in found) or 'no literal'}")
+                        f"{fields[name] or 'no unique decimal literal'}")
     return gaps
 
 
