@@ -40,8 +40,11 @@ def _packet_guards(example: Record, core: Record, lowering: Record, source: byte
     # The checksum loop has one proof per possible payload byte. Each subsequent
     # length comparison needs a single sum. Recover positions from the parsed
     # read and comparison spans, independently of either lowering's site list.
+    limit: object = core["checksum_program"]["limit"]
+    if type(limit) is not int or limit != 4:
+        raise ValueError("Q25at checksum proof count differs from the four-byte payload bound")
     sites = (
-        (core["checksum_sites"][3], "ComputePacketChecksum", "i", core["checksum_program"]["limit"]),
+        (core["checksum_sites"][3], "ComputePacketChecksum", "i", limit),
         (core["length_sites"][3], "PrepareAndValidatePacket", "payloadLen", 1),
         (core["length_sites"][4], "PrepareAndValidatePacket", "payloadLen", 1),
     )

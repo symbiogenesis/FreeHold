@@ -2019,6 +2019,10 @@ def _frontend_lowering_refusals() -> None:
             loans = receipt["packet_source_core"]["core"]["loan_disposal_summary"]
             loans[-1]["dst_restored_on_err"] = True
 
+    def changed_limit(report: dict[str, Any], live: dict[str, Any]) -> None:
+        for receipt in (report, live):
+            receipt["packet_source_core"]["core"]["checksum_program"]["limit"] = 4.0
+
     for pattern, change in (
         ("frontend laws", lambda f, p, h, a, b: f["theorems"].pop()),
         ("frontend refusals", lambda f, p, h, a, b: f["negative_controls"].pop()),
@@ -2032,6 +2036,7 @@ def _frontend_lowering_refusals() -> None:
             op for op in a["integer_arithmetic_and_literals"] if op["operation"] == "+"
         ).update(c_expression="(4UL - i)")),
         ("loan restoration", lambda f, p, h, a, b: changed_loan(p, h)),
+        ("checksum proof count", lambda f, p, h, a, b: changed_limit(p, h)),
         ("return authority", lambda f, p, h, a, b: a["packet_return_paths"][-1].update(observed_inputs=["pkt"])),
         ("copy guarded", lambda f, p, h, a, b: f["examples"][1]["partial_word_guards"].pop()),
         ("copy primitive", lambda f, p, h, a, b: next(
