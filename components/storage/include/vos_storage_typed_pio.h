@@ -9,7 +9,9 @@
  * profile and disjoint work buffers. Keep the binding fields fixed and the
  * buffers alive while the recovered store is in use. The mutable
  * extent backing and placement state are maintained by the adapter.
- * Callers must not write to them while the store is open. */
+ * Callers must not write to them while the store is open. Initialize
+ * open_epoch to zero once and preserve it across every reopen. Discard
+ * all reservations and receipts before replacing the adapter. */
 struct vos_storage_typed_pio {
     struct vos_storage_pio_device *device;
     const struct vos_storage_typed_device_profile *profile;
@@ -23,6 +25,7 @@ struct vos_storage_typed_pio {
     size_t protected_extent_bytes;
     size_t staged_extent_bytes;
     uint64_t staged_extent_generation;
+    uint64_t open_epoch;
 };
 
 struct vos_storage_typed_pio_payload {
@@ -54,6 +57,33 @@ int vos_storage_typed_read_pio(
     struct vos_storage_typed_pio *pio, struct vos_storage_typed_store *store,
     uint64_t caller_domain, const struct vos_storage_typed_key *key,
     uint8_t *plaintext_out, size_t plaintext_capacity, size_t *length_out);
+
+/* Private to the serialized owner. A receipt is live only for its original
+ * open, crypto context and checkpoint. Never accept one from a reader. */
+struct vos_storage_typed_resident_receipt {
+    const struct vos_storage_typed_pio *pio;
+    const struct vos_storage_typed_store *store;
+    const struct vos_storage_typed_medium *medium;
+    const struct vos_crypto_core *crypto;
+    struct vos_storage_typed_key key;
+    struct vos_resident_identity identity;
+    size_t length;
+};
+
+/* Authenticate the exact typed key and copy its complete extent into an
+ * empty resident owner. The owner, receipt, key and adapter buffers must
+ * be disjoint. Failure leaves the owner and receipt untouched. */
+int vos_storage_typed_publish_resident_pio(
+    struct vos_storage_typed_pio *pio, struct vos_storage_typed_store *store,
+    uint64_t caller_domain, const struct vos_storage_typed_key *key,
+    uint64_t owner_id, struct vos_resident_owner *owner,
+    struct vos_storage_typed_resident_receipt *receipt);
+
+/* Completion callback for that receipt. Authenticate the entire backing,
+ * including for a zero-length request, without device I/O. */
+int vos_storage_typed_verify_resident_pio(
+    void *verification, const struct vos_resident_identity *identity,
+    const uint8_t *bytes, size_t length);
 
 /* Insert or batch-insert payloads in specification order. Extent descriptors
  * in spec are ignored. Inputs must be disjoint from the store and work buffers.
