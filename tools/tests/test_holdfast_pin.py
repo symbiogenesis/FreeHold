@@ -717,6 +717,23 @@ def _diagnostic_parser_and_client_transition() -> None:
             raise AssertionError("unreviewed client helper transition accepted")
 
 
+def _focused_modules_once() -> None:
+    count = holdfast_pin_replay._focused_counts
+    packet = ("test_packet", 3, "ok test_packet_entry: 1 case(s)\nok test_packet_core: 2 case(s)\n")
+    ensure(count([packet]) == {"test_packet_entry": 1, "test_packet_core": 2}, "selector hid module counts")
+    for unexpected in [
+        ("test_packet_core", 2, "ok test_packet_core: 2 case(s)\n"),
+        ("test_other", 1, "ok test_unrelated: 1 case(s)\n"),
+        ("test_other", 2, "ok test_other: 1 case(s)\n"),
+        ("test_other", 0, ""),
+    ]:
+        try:
+            count([packet, unexpected])
+        except ValueError:
+            continue
+        raise AssertionError(f"accepted duplicate or inconsistent test summary {unexpected}")
+
+
 def _freehold_transition() -> None:
     before, after = holdfast_pin_replay._FREEHOLD_REVISIONS
     digests = holdfast_pin_replay._FREEHOLD_DIGESTS
@@ -1023,6 +1040,7 @@ def cases() -> list[Case]:
         Case("holdfast-pin-reviewed-copy-adapter-transition", _reviewed_q25bb_adapter_transition),
         Case("holdfast-pin-copy-live-id-law-transition", _copy_live_id_law_transition),
         Case("holdfast-pin-freehold-transition", _freehold_transition),
+        Case("holdfast-pin-count-focused-modules-once", _focused_modules_once),
         Case("holdfast-pin-route-selection-and-joined-readiness", _route_selection_and_joined_readiness),
         Case("holdfast-pin-packet-checksum-requires-checked-program-and-claims",
              _packet_checksum_requires_checked_program_and_claims),

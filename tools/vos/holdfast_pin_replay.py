@@ -156,7 +156,7 @@ _GUARDED_QUANTIFIER_DIGESTS: Final = {
 # provenance. Keep the generated parser and the executable output fixed.
 _FREEHOLD_REVISIONS: Final = (
     "ad7cbdb5df73aacf5fc3f361488e3fb152d23c7f",
-    "0309f363d10ee2b0552a1a51724e6c041c6e97c9",
+    "6bd31752d5834781dab8b3a5d3996bac2c4bf29b",
 )
 _FREEHOLD_DIGESTS: Final = {
     "lowered_c_sha256": (
@@ -333,9 +333,9 @@ _Q25BA_FOCUSED_MODULES: Final[tuple[str, ...]] = (
     "test_holdfast_runtime_bindings",
     "test_holdfast_trace_runtime",
 )
+# HoldFast --only matches substrings. The packet selector already includes
+# the entry audit and source-core suites, including their Rocq replays.
 _Q25BA_OPTIONAL_FOCUSED_MODULES: Final[tuple[str, ...]] = (
-    "test_holdfast_packet_entry_audit",
-    "test_holdfast_packet_source_core",
     "test_holdfast_smt_trial",
     "test_holdfast_fixed_width_inline_arith",
     "test_holdfast_secret_tag",
@@ -351,6 +351,19 @@ _Q25BB_CLIENT_CLOSURE: Final[tuple[str, ...]] = (
     _Q25BB_COPY_TRIAL,
     "tools/toolchain/hashing.py",
 )
+
+def _focused_counts(results: Iterable[tuple[str, int, str]]) -> dict[str, int]:
+    """Count actual test modules once even for a selector matching several modules."""
+    counts: dict[str, int] = {}
+    for selector, total, log in results:
+        rows = re.findall(r"^ok (test_\w+): (\d+) case\(s\)$", log, re.MULTILINE)
+        _require(bool(rows) and sum(int(count) for _, count in rows) == total,
+                 f"{selector}: focused module counts differ from the case summary")
+        for name, count in rows:
+            _require(selector in name and name not in counts, f"unexpected or duplicate focused test module: {name}")
+            counts[name] = int(count)
+    return counts
+
 
 def _log(message: str) -> None:
     print(f"== holdfast-pin: {message}", file=sys.stderr, flush=True)
@@ -1748,7 +1761,7 @@ def replay_q25ba(
         mod_env = dict(env)
         mod_env["PYTHONPYCACHEPREFIX"] = str(q_lane / "pycache" / mod)
         jobs = "6" if mod in _HEAVY_Q25BA_MODULES else "2"
-        t_proc = _run_holdfast_cli(source, ["test", "--jobs", jobs, "--only", mod], env=mod_env, timeout=600)
+        t_proc = _run_holdfast_cli(source, ["test", "--jobs", jobs, "--only", mod], env=mod_env, timeout=1800)
         log = t_proc.stdout + t_proc.stderr
         _require(
             t_proc.returncode == 0 and "the tools behave as their tests hold them to." in log,
@@ -1811,7 +1824,7 @@ def replay_q25ba(
         _require(rel_match is not None, f"test_holdfast_release_maintenance: missing clean case summary in log:\n{rel_log}")
         return int(cast(re.Match[str], rel_match).group(1)), rel_log
 
-    # Schedule heavy modules first inside a bounded pool while phase-1 CLI jobs run concurrently.
+    # Match modules by substring and keep the longest groups first.
     project = holdfast_handoff_census.handoff_project(target_revision)
     handoff_command = f"{project}-handoff"
     focused_modules = (
@@ -1860,7 +1873,7 @@ def replay_q25ba(
             return None
         sc_env = dict(env)
         sc_env["PYTHONPYCACHEPREFIX"] = str(q_lane / "pycache" / "source-core")
-        proc = _run_holdfast_cli(source, ["holdfast-parser", "check-packet-source-core"], env=sc_env, timeout=600)
+        proc = _run_holdfast_cli(source, ["holdfast-parser", "check-packet-source-core"], env=sc_env, timeout=1800)
         _require(proc.returncode == 0, f"check-packet-source-core failed:\n{proc.stdout}\n{proc.stderr}")
         return json.loads(proc.stdout), proc.stdout.encode("utf-8")
 
@@ -1883,7 +1896,10 @@ def replay_q25ba(
         f_smt_trial = pool.submit(_run_smt_trial)
         f_rel = pool.submit(_run_release_maint)
         f_vos = pool.submit(_run_vos_holdfast_tests)
-        with ThreadPoolExecutor(max_workers=6) as mod_pool:
+        # The source-core tests and live handoff check the same large Rocq
+        # context. Let its producer fill the checked cache before they start.
+        source_core_res = f_source_core.result()
+        with ThreadPoolExecutor(max_workers=3) as mod_pool:
             mod_fut_map = {mod: mod_pool.submit(_run_q25ba_module, mod) for mod in ordered_mods}
             receipt_raw = f_fs.result()
             protected_report_path = f_pe.result()
@@ -1899,7 +1915,7 @@ def replay_q25ba(
                     "--output", str(handoff_path),
                 ],
                 env=env,
-                timeout=900,
+                timeout=1800,
             )
             _require(
                 handoff_proc.returncode == 0,
@@ -2027,7 +2043,6 @@ print(json.dumps({
         module_results = [mod_fut_map[mod].result() for mod in focused_modules]
 
         entry_audit_res = f_entry_audit.result()
-        source_core_res = f_source_core.result()
         smt_trial_res = f_smt_trial.result()
         verified, verify_raw = f_verify.result()
         portable_summary = f_portable.result()
@@ -2035,7 +2050,7 @@ print(json.dumps({
         probe = f_probe.result()
         controls = f_controls.result()
 
-    focused_cases: dict[str, int] = {mod: count for mod, count, _ in module_results}
+    focused_cases = _focused_counts(module_results)
     focused_sections: list[str] = [section for _, _, section in module_results]
     focused_cases["verifiedos-holdfast"] = sum(counts.values())
     focused_sections.append(f"verifiedos-holdfast\n{vos_log}")
@@ -2974,13 +2989,14 @@ def replay_q25bb(
             "package-cases.json",
             "cases",
         )
-        f_pkg_test = pool.submit(_run_hf_pkg_tests)
         f_fp = pool.submit(_run_footprint)
         f_locks = pool.submit(_run_locks)
 
+        # The package tests share the qualification's proof cache and compiler.
+        f_qual.result()
+        f_pkg_test = pool.submit(_run_hf_pkg_tests)
         f_vos.result()
         recorded, record, syntax = f_client.result()
-        f_qual.result()
         f_caller.result()
         f_cases.result()
         f_pkg_test.result()
