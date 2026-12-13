@@ -33,9 +33,9 @@ from vos import (
     holdfast_packet_entry,
     holdfast_pin,
     holdfast_q25ba,
+    holdfast_q35,
     holdfast_readiness,
     image,
-    python_dependencies,
     receipts,
     retained_evidence,
     rocqterm,
@@ -54,11 +54,6 @@ _Q35_CALLER_MANIFEST_SHA: Final = "b21a457291162450c68d167ff49738b271ab6bb3e697d
 _Q35_EMULATOR_BUNDLE: Final = "holdfast-q35-9cdf5ce-20261129"
 _Q35_EMULATOR_MANIFEST_SHA: Final = "1d22a1a2382f7ee6a0b9e697473ace5eefcd495a496e65d4de02c59baa39c1fa"
 _Q35_PAIR_BUNDLE: Final = "q35p-holdfast-emulator-refresh-20261125"
-_Q35_PROOFAUDIT_PATH: Final = "tools/vos/proofaudit.py"
-_Q35_PROOFAUDIT_DIGESTS: Final = (
-    "4e40105a6abeda8b9efcbd680fe98fbbdd66baf9d7ac366e3d5ab480deac1a78",
-    "794d2e491edf5e1152540606c8ca8acbbed968804091af0a03d141bba518e15d",
-)
 _COMPILER_BACKED_ENTRY_AUDIT: Final = "b11c541e2778a47d2385451c394419c5bdde4473"
 _GENERATED_PARSER_ML_DIGESTS: Final = (
     "6b8db10460191e78f70f96faff20944172038bcd8bf7dd52a3de85d93c4f430a",
@@ -919,22 +914,6 @@ def _read_q35_contracts(
     return results
 
 
-def _verify_q35_readers(root: Path, recorded: Mapping[str, str]) -> dict[str, str]:
-    current = {
-        name: receipts.digest(root / name)
-        for name in python_dependencies.sources(root, (_Q35_PROOFAUDIT_PATH,))
-    }
-    if current != recorded:
-        # The new printing mode is opt-in. The historical caller uses the default.
-        _require(
-            (recorded.get(_Q35_PROOFAUDIT_PATH), current.get(_Q35_PROOFAUDIT_PATH))
-            == _Q35_PROOFAUDIT_DIGESTS
-            and _without(current, _Q35_PROOFAUDIT_PATH) == _without(recorded, _Q35_PROOFAUDIT_PATH),
-            "Rocq reading implementation changed",
-        )
-    return current
-
-
 def _verify_q35_recorded_inputs(
     root: Path,
     caller_dir: Path,
@@ -962,7 +941,7 @@ def _verify_q35_recorded_inputs(
     checked.update(cast(Mapping[str, str], caller_report["private_replay"]["verifiedos_producer_lock_sha256"]))
     for path, expected in checked.items():
         closure.require_sha(root / path, expected)
-    _verify_q35_readers(root, recorded["reading_sources_sha256"])
+    holdfast_q35.verify_reader_sources(root, recorded["reading_sources_sha256"])
     assumptions = _bundle_member_json(caller_dir, caller_manifest, "assumptions.json.gz")
     kernel = _bundle_member_json(caller_dir, caller_manifest, "kernel-check.json")
     installed = _bundle_member_json(caller_dir, caller_manifest, "installed-comparison.json")
@@ -1009,7 +988,6 @@ def _verify_q35_private_replay(
     }
     for key, path in bound_files.items():
         closure.require_sha(path, recorded[key])
-    reading_sources = _verify_q35_readers(root, recorded["reading_sources_sha256"])
     support_cfg = json.loads(support_path.read_text(encoding="utf-8"))
     whole_term = closure.verify_whole_term_inputs(
         Path(closure.DEFAULT_WHOLE_TERM_DIR), diag.parent / "compile-result.json",
@@ -1034,7 +1012,7 @@ def _verify_q35_private_replay(
         "whole_term_module_count": len(whole_term),
         "support_module_count": len(support),
         "stdpp_file_count": len(stdpp),
-        "reader_source_count": len(reading_sources),
+        "reader_source_count": len(recorded["reading_sources_sha256"]),
         "closed_declaration_count": assumptions["total_declarations"],
         "kernel_targets": kernel["target_modules"],
         "recursive_kernel_axioms": kernel["expected_axioms"],
@@ -1160,7 +1138,7 @@ def rebind_q35(
     private = _verify_q35_private_replay(root, caller_dir, caller_manifest)
     _require(private == previous["private_replay"], "private caller inputs changed")
     preflight, emulator_pair, pair_inputs = _verify_q35_emitter(root, previous)
-    readers = _verify_q35_readers(root, retained["reader_sources_sha256"])
+    readers = holdfast_q35.verify_reader_sources(root, retained["reader_sources_sha256"])
 
     out_dir = lane / "q35"
     out_dir.mkdir(parents=True, exist_ok=True)

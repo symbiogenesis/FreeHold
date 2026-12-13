@@ -5,17 +5,14 @@ import re
 from dataclasses import dataclass, field
 
 from .corpus import Corpus
+from .requirement_ids import REQ_ID_PATTERN as REQ_ID_PATTERN
+from .requirement_ids import REQ_TOKEN_RE as REQ_TOKEN_RE
 
 REGISTER = "docs/requirements-register.md"
 CROWN_JEWELS = "docs/assurance/crown-jewels.md"
 ABSENCE_CONTRACT = "docs/hardware/absence-contract.md"
 ISA_PROFILE = "docs/hardware/isa-profile.md"
 COVERAGE_MATRIX = "docs/assurance/coverage-matrix.md"
-
-# Alphabetic suffixes can grow without renumbering permanent requirement IDs.
-# Numeric -n suffixes belong to repeated prose bookmarks, never to an ID.
-REQ_ID_PATTERN = r"R-\d\d-\d+[a-z]*"
-REQ_TOKEN_RE = re.compile(REQ_ID_PATTERN)
 
 _SECTION_RE = re.compile(r"^## §(\d+)")
 _SUBSECTION_RE = re.compile(r"^### (\d+\.\d+) ")
