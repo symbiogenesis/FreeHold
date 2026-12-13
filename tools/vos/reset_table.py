@@ -236,10 +236,9 @@ def _validate_labels_and_power_vector(
                 if pstate != expected:
                     raise ResetTableError(
                         f"R-15-247t violation: session-derived domain {dom_id} in mode {mode_id} must be {expected}, got {pstate}")
-            elif dom["retention_label"] == "image_derived":
-                if resident and pstate != "ON":
-                    raise ResetTableError(
-                        f"image-derived domain {dom_id} must be ON when island is resident in mode {mode_id}")
+            elif dom["retention_label"] == "image_derived" and resident and pstate != "ON":
+                raise ResetTableError(
+                    f"image-derived domain {dom_id} must be ON when island is resident in mode {mode_id}")
 
 
 def _validate_cold_walk_and_staging(

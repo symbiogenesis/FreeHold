@@ -721,7 +721,7 @@ def _kill_tree(root: int) -> None:
         for pid in found - tree:
             with contextlib.suppress(ProcessLookupError):
                 os.kill(pid, signal.SIGSTOP)
-        tree |= found
+        tree.update(found)
         children = _children()
         frontier = list(tree)
         while frontier:
