@@ -5355,6 +5355,34 @@ measured product comparison remain open. [Local artifact disposition](static-mem
 
 **Change-aware CI selection.** Hosted checks and local fan-out use one classifier for prose, executable Markdown, model, RTL, proof and mixed changes. Focused selection, override and resumption controls and static analysis passed. Full-source Host CI passed at `6ddfd5dc8ab739f6271912f90d32fd7a40862c9d`, and every Guest lane was dispatched for that revision. `ci-scope-20261101-final` recorded the prose-only hosted control. [Host CI](https://github.com/symbiogenesis/FreeHold/actions/runs/41316405666) · [Guest dispatch](https://github.com/symbiogenesis/FreeHold/actions/runs/41317609248) · [Selection contract](../../tools/ci/README.md#change-selection) · [Local handoff contract](../../tools/fanout.md)
 
+### Python validation consistency
+
+**Archived completion**
+
+The 13 December 2026 batch `py-review-9a2b` shares the register's source
+locations across co-read and the woven view. At `31a49022b` all live pairs
+matched the existing ledger. Focused Windows tests covered adjacent entries,
+code examples, damaged ledgers and atomic publication. The reference and
+provenance controls at `c2f79e643` and `a04cadb3f` cover conditional Python
+declarations, mixed licence pointers, complete target names and binding cells.
+The synthesis reader checks the curated literal forms.
+
+The CI and schema fixtures at `209707295` cover unavailable comparisons and
+conjunctive declarations. Source manifest controls at `61f9a1a8e` cover order,
+short reads and late failures. Optimized Python probes at `25c11b324` retained
+their refusal checks.
+
+The [native IR reader](../../tools/vos/holdfast_native_ir.py#verify_active)
+at `aa1b50324` binds the historical producers across the excluded profile
+rename and the RVY comparison update in `7d7f1ea53` and `361771847`. The
+[Q35 reader](../../tools/vos/holdfast_q35.py#verify_reader_sources) at
+`f6d074476` checks the complete source maps before and after isolating the
+unchanged requirement grammar. Offline controls refused substituted profile
+editions, partial manifests and changed grammar bytes. The retained records
+are unchanged. Native replay and hosted verdicts remain separate.
+
+Landed: Tier A.
+
 ### Repeated validation work
 
 **Archived completion**

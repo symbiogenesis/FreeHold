@@ -2352,6 +2352,11 @@ The [completion log](docs/implementation/completion-log.md#markdown-validator-in
 records the accepted library changes. Host CI retains Linux validator installation
 permission and native lock controls.
 
+### Python validation consistency
+
+The document readers share parsed locations, and proof citations use a separate
+identifier grammar. [Validation evidence](docs/implementation/completion-log.md#python-validation-consistency)
+
 ### Boot observation and commit trace identity
 
 - **Boot observation. Start:** the two run paths in `vos/cli/boot.py` and

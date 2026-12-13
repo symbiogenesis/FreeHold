@@ -18,6 +18,7 @@ from vos import config, phase_completion
 from vos.jsonc import Json, strip_comments
 from vos.jsonutil import unique_object
 from vos.phase_service import Batch, Contract, Result, check, scenarios
+from vos.receipts import file_digests
 
 CONFIG = "model/config/verifiedos.json"
 
@@ -109,8 +110,7 @@ def _receipt(root: Path, flags: dict[str, Json], *, completion: bool = False) ->
     if completion:
         sources += ("tools/vos/phase_completion.py", "tools/tests/test_phase_completion.py")
     because: list[Json] = list(open_because(flags))
-    digests: dict[str, Json] = {name: hashlib.sha256((root / name).read_bytes()).hexdigest()
-                                for name in sources}
+    digests: dict[str, Json] = dict(file_digests(root, sources))
     return {
         "scope": "synthetic-finite-phase-service",
         "target_comparison": "open" if because else "evaluable",

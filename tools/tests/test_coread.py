@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """The co-read pairing and its ledger, held to what the recorded digests pin.
 
-The 1338 recorded digests pin `digest()`'s flattening exactly: any change to it
+The recorded digests pin `digest()`'s flattening exactly: any change to it
 dirties the whole ledger at once and forces a mass re-bless, so the flattening is
 held here against the two-regex semantics it was proven byte-identical to, and
 against golden values that a rewrite cannot drift past. The ledger writer is the
@@ -143,10 +143,12 @@ def _ledger_damage_reads_empty() -> None:
         path.write_text("[1, 2]", encoding="utf-8")
         ensure(coread.read_ledger(root) == {}, "a non-dict document reads as empty")
 
-        path.write_text('{"a": ["only-one"], "b": "x", "c": ["p", "e"]}',
+        path.write_text('{"a": ["only-one"], "b": "x", "c": ["p", "e"], "d": ["p", 1]}',
                         encoding="utf-8")
         ensure(coread.read_ledger(root) == {"c": ("p", "e")},
                "a malformed row is dropped and its well-formed neighbours kept")
+        path.write_text('{"a": ["old", "e"], "a": ["new", "e"]}', encoding="utf-8")
+        ensure(coread.read_ledger(root) == {}, "duplicate identities invalidate the reading")
 
 
 _SPEC = '''# Spec
@@ -211,6 +213,32 @@ def _spans_boundaries() -> None:
                "an anchor a fence displays is text, not a bookmark")
 
 
+def _markdown_boundaries() -> None:
+    prose = '''First. <a id="r-01-001"></a>
+#define EXAMPLE
+
+```
+# Example heading
+```
+Still first.
+
+  ## Indented heading
+Unrelated.
+
+Second. <a id="r-01-002"></a>
+
+Setext heading
+--------------
+Unrelated too.
+'''
+    with sandbox_tree({PROSE: prose, REGISTER: _REGISTER}) as root:
+        spans = coread.spans(corpus_mod.load(root))
+        ensure(spans["r-01-001"].rstrip() == prose.split("  ##")[0].rstrip(),
+               "only a parsed heading can end the span before the next bookmark")
+        ensure(spans["r-01-002"].rstrip() == 'Second. <a id="r-01-002"></a>',
+               "a Setext heading cuts the span at its title")
+
+
 def _pairs_rules() -> None:
     with sandbox_tree({PROSE: _SPEC, REGISTER: _REGISTER}) as root:
         corpus = corpus_mod.load(root)
@@ -250,5 +278,6 @@ def cases() -> list[Case]:
         Case("ledger-atomic-no-strays", _ledger_atomic_no_strays),
         Case("ledger-damage-reads-empty", _ledger_damage_reads_empty),
         Case("spans-boundaries", _spans_boundaries),
+        Case("markdown-boundaries", _markdown_boundaries),
         Case("pairs-rules", _pairs_rules),
     ]

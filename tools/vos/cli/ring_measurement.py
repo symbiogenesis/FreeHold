@@ -2,7 +2,6 @@
 """Compare supplied ring observations with their bound identities and declaration."""
 
 import argparse
-import hashlib
 import json
 import sys
 from dataclasses import asdict
@@ -10,6 +9,7 @@ from pathlib import Path
 
 from vos import corpus
 from vos import ring as ring_owner
+from vos.receipts import file_digests
 from vos.ring_measurement import SCOPE, analyze, project_scalar
 from vos.roster_measurement import read_inputs
 
@@ -63,10 +63,11 @@ def main(argv: list[str] | None = None) -> int:
     root = corpus.find_root()
     report: dict[str, object] = {"scope": SCOPE, "milestone_acceptance": "open"}
     try:
-        sources = {name: hashlib.sha256((root / name).read_bytes()).hexdigest()
-                   for name in ("tools/vos/ring_measurement.py", "tools/vos/jsonutil.py",
-                                "tools/vos/cli/ring_measurement.py", "tools/vos/roster_measurement.py",
-                                "tools/vos/ring.py", "tools/vos/schema.py", "docs/implementation/contracts/roster-measurement.md")}
+        sources = file_digests(root, (
+            "tools/vos/ring_measurement.py", "tools/vos/jsonutil.py",
+            "tools/vos/cli/ring_measurement.py", "tools/vos/roster_measurement.py",
+            "tools/vos/ring.py", "tools/vos/schema.py", "docs/implementation/contracts/roster-measurement.md",
+        ))
         report["sources_sha256"] = sources
         inputs = read_inputs((("capture", args.capture), ("expected_identity", args.expected_identity),
                               ("declaration", root / ring_owner.DECLARATION)), report.__setitem__)

@@ -18,16 +18,23 @@ from pathlib import Path
 
 from vos import coread
 from vos import corpus as corpus_mod
-from vos.corpus import ANCHOR_RE, PROSE
+from vos.corpus import PROSE
 from vos.register import REGISTER, read_register
 
 RULE = "tools/run.py coread"
 
 
+def _ledger(root: Path) -> dict[str, tuple[str, str]]:
+    try:
+        return coread.read_ledger(root, strict=True)
+    except (OSError, ValueError) as error:
+        raise SystemExit(f"cannot read {coread.LEDGER}: {error}") from error
+
+
 def _state(root: Path) -> tuple[dict[str, tuple[str, str]], dict[str, tuple[str, str]]]:
     """Return current `(prose_digest, entry_digest)` pairs and the recorded ledger."""
     corpus = corpus_mod.load(root)
-    return coread.current(corpus, read_register(corpus)), coread.read_ledger(root)
+    return coread.current(corpus, read_register(corpus)), _ledger(root)
 
 
 def _pending(live: dict[str, tuple[str, str]],
@@ -71,7 +78,7 @@ def _show(root: Path, idents: list[str], everything: bool) -> int:
     corpus = corpus_mod.load(root)
     reg = read_register(corpus)
     pairs = coread.pairs(corpus, reg)
-    ledger = coread.read_ledger(root)
+    ledger = _ledger(root)
 
     if everything:
         live = {i: (coread.digest(p), coread.digest(e)) for i, (p, e) in pairs.items()}
@@ -119,28 +126,17 @@ def _where(root: Path, idents: list[str]) -> int:
     if unknown:
         raise SystemExit(f"no requirement '{', '.join(unknown)}' in the register")
 
-    doc = corpus.by_name[PROSE]
     anchor_at: dict[str, int] = {}
-    for m in ANCHOR_RE.finditer(doc.raw):
-        i = doc.line_of(m.start())
-        if not doc.fenced[i] and m.group(1) not in anchor_at:
-            anchor_at[m.group(1)] = i + 1
-
-    regdoc = corpus.by_name[REGISTER]
-    entry_at: dict[str, int] = {}
-    for i, line in enumerate(regdoc.lines):
-        for ident in idents:
-            if ident not in entry_at and line.startswith(f"**{ident}** "):
-                entry_at[ident] = i + 1
+    for i, anchors in corpus.prose_anchors.items():
+        for anchor in anchors:
+            anchor_at.setdefault(anchor, i + 1)
 
     marks = coread.bookmarks(corpus, reg)
     for ident in idents:
         print(f"{ident}:")
         for mark in marks[ident]:
-            if mark in anchor_at:
-                print(f"  {PROSE}:{anchor_at[mark]}  #{mark}")
-        if ident in entry_at:
-            print(f"  {REGISTER}:{entry_at[ident]}")
+            print(f"  {PROSE}:{anchor_at[mark]}  #{mark}")
+        print(f"  {REGISTER}:{reg.entry_lines[ident][0] + 1}")
     return 0
 
 

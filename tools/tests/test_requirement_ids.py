@@ -21,17 +21,16 @@ _IDS = ["R-17-030", "R-17-030z", "R-17-030za", "R-17-030zab"]
 _WORDS = ["base", "single", "double", "triple"]
 
 
-def _fixture(spaced: bool = False) -> dict[str, str]:
+def _fixture() -> dict[str, str]:
     entries = [f"**{ident}** MUST hold the {word} obligation.\n"
                f"· Accept: {word} criterion.\n"
                f"· Fail-closed: {word} seam.\n"
-               "· Trace: derived\n"
+               "· Trace: CJ-T\n"
                for ident, word in zip(_IDS, _WORDS, strict=True)]
     prose = [f'{word} prose. <a id="{ident.lower()}"></a>\n'
              for ident, word in zip(_IDS, _WORDS, strict=True)]
     prose.append('double repeated. <a id="r-17-030za-2"></a>\n')
-    return {REGISTER: "# Register\n\n## §17\n\n"
-                     + ("\n" if spaced else "").join(entries),
+    return {REGISTER: "# Register\n\n| `CJ-T` | Fixture |\n\n## §17\n\n" + "".join(entries),
             PROSE: "# Specification\n\n## 17. Fixture\n\n" + "\n".join(prose)}
 
 
@@ -73,6 +72,16 @@ def _entry_and_coread_boundaries() -> None:
         ensure(coread.bookmarks(ctx.corpus, ctx.reg)["R-17-030za"]
                == ["r-17-030za", "r-17-030za-2"],
                "the base bookmark and its repeat are distinct sites of one ID")
+
+
+def _empty_criterion() -> None:
+    files = _fixture()
+    files[REGISTER] = files[REGISTER].replace("· Accept: double criterion.", "· Accept: \t ")
+    with sandbox_tree(files) as root:
+        ctx = _context(root)
+        traces.run(ctx)
+        ensure(ctx.rep.findings == 1 and any("R-17-030za carries no" in line for line in ctx.rep.out),
+               f"a blank criterion must not discharge the obligation: {ctx.rep.out!r}")
 
 
 def _names_resolve_complete_ids() -> None:
@@ -130,13 +139,19 @@ def _proof_manifests_and_dead_citations() -> None:
 
 
 def _view_places_complete_entries() -> None:
-    with sandbox_tree(_fixture(spaced=True)) as root:
+    files = _fixture()
+    files[REGISTER] = "```\n**R-17-030** MUST decoy.\n```\n" + files[REGISTER]
+    with sandbox_tree(files) as root:
         lines, placed, homeless = view.weave(corpus_mod.load(root))
         ensure(placed == len(_IDS) and not homeless,
                f"multi-letter entries must have homes: {placed}, {homeless!r}")
+        ensure(not any("decoy" in line for line in lines), "fenced headers are examples")
         for ident, word in zip(_IDS, _WORDS, strict=True):
-            ensure(lines.count(f"> **{ident}** MUST hold the {word} obligation.") == 1,
-                   f"the complete block of {ident} must appear once")
+            block = f"> **{ident}** MUST hold the {word} obligation."
+            site = lines.index(f'{word} prose. <a id="{ident.lower()}"></a>')
+            ensure(lines.count(block) == 1 and lines[site + 2:site + 5] == [
+                block, f"> · Accept: {word} criterion.", f"> · Fail-closed: {word} seam."],
+                f"the complete block of {ident} belongs only under its own bookmark")
         ensure(any("cited here again: R-17-030za," in line for line in lines),
                "a repeat must cite the full ID without reprinting its block")
 
@@ -152,6 +167,7 @@ def cases() -> list[Case]:
     return [
         Case("tokens-are-complete", _tokens_are_complete),
         Case("entry-and-coread-boundaries", _entry_and_coread_boundaries),
+        Case("empty-criterion", _empty_criterion),
         Case("names-resolve-complete-ids", _names_resolve_complete_ids),
         Case("numeric-repeats-keep-their-requirement", _numeric_repeats_keep_their_requirement),
         Case("proof-manifests-and-dead-citations", _proof_manifests_and_dead_citations),

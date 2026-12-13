@@ -24,7 +24,7 @@ from vos.proofs import (
     strip_comments,
     void_flag,
 )
-from vos.register import REQ_TOKEN_RE
+from vos.requirement_ids import REQ_TOKEN_RE
 
 PROOFS = "proofs"
 SUFFIX = ".v"

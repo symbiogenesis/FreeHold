@@ -2,7 +2,7 @@
 """Pair each requirement entry in [requirements-register.md](../../docs/requirements-register.md) with its cited prose span in [spec.md](../../docs/spec.md) and manage [tools/co-read.json](../co-read.json).
 
 - A bookmark `<a id="r-..."></a>` in [spec.md](../../docs/spec.md) owns the lines from its
-  declaration line up to the next bookmark line or Markdown heading (`#`). Bookmarks on
+  declaration line up to the next bookmark line or Markdown heading. Bookmarks on
   the same line share that span.
 - An entry's prose side is the union of the bookmark derived from its ID (`r-nn-nnn`),
   any `-2`/`-3` repeat bookmarks for that ID, and any explicit `(spec.md#...)` bookmark
@@ -18,10 +18,12 @@ import contextlib
 import hashlib
 import json
 import re
+from itertools import pairwise
 from pathlib import Path
 
 from .atomic import atomic_path
-from .corpus import ANCHOR_RE, PROSE, Corpus
+from .corpus import PROSE, Corpus
+from .jsonutil import unique_object
 from .register import REQ_ID_PATTERN, Register
 
 LEDGER = "tools/co-read.json"
@@ -43,31 +45,22 @@ def digest(text: str) -> str:
 def spans(corpus: Corpus) -> dict[str, str]:
     """Return `{bookmark_id: owned_prose_text}` for every unfenced bookmark in [spec.md](../../docs/spec.md)."""
     doc = corpus.by_name[PROSE]
-    lines = doc.lines
-
-    at: dict[int, list[str]] = {}
-    for m in ANCHOR_RE.finditer(doc.raw):
-        i = doc.line_of(m.start())
-        if not doc.fenced[i]:
-            at.setdefault(i, []).append(m.group(1))
-
-    starts = sorted(at)
+    at = corpus.prose_anchors
+    boundaries = sorted(at.keys() | {i for i, _ in doc.headings} | {len(doc.lines)})
     out: dict[str, str] = {}
-    for n, start in enumerate(starts):
-        stop = starts[n + 1] if n + 1 < len(starts) else len(lines)
-        end = start + 1
-        while end < stop and not lines[end].startswith("#"):
-            end += 1
-        text = "\n".join(lines[start:end])
+    for start, end in pairwise(boundaries):
+        if start not in at:
+            continue
+        text = "\n".join(doc.lines[start:end])
         for ident in at[start]:
             out[ident] = text
     return out
 
 
-def _bookmarks(by_span: dict[str, str], reg: Register) -> dict[str, list[str]]:
-    """Return `{requirement_id: sorted_prose_bookmark_ids}` across `by_span`."""
+def bookmarks(corpus: Corpus, reg: Register) -> dict[str, list[str]]:
+    """Return the sorted prose bookmarks cited by each requirement."""
     carried: dict[str, list[str]] = {}
-    for ident in by_span:
+    for ident in corpus.anchor_count:
         if _PROSE_ID_RE.match(ident):
             carried.setdefault(_CITATION_SUFFIX_RE.sub(r"\1", ident), []).append(ident)
 
@@ -77,20 +70,15 @@ def _bookmarks(by_span: dict[str, str], reg: Register) -> dict[str, list[str]]:
         targets = set(carried.get(derived, ()))
         trace = reg.trace_of.get(ident, "")
         if "(spec.md#" in trace:
-            targets.update(a for a in _TRACE_ANCHOR_RE.findall(trace) if a in by_span)
+            targets.update(a for a in _TRACE_ANCHOR_RE.findall(trace) if a in corpus.anchor_count)
         out[ident] = sorted(targets)
     return out
-
-
-def bookmarks(corpus: Corpus, reg: Register) -> dict[str, list[str]]:
-    """Return `{requirement_id: sorted_prose_bookmark_ids}` for `corpus` and `reg`."""
-    return _bookmarks(spans(corpus), reg)
 
 
 def pairs(corpus: Corpus, reg: Register) -> dict[str, tuple[str, str]]:
     """Return `{requirement_id: (prose_text, entry_text)}` for every requirement in `reg`."""
     by_span = spans(corpus)
-    marks = _bookmarks(by_span, reg)
+    marks = bookmarks(corpus, reg)
     return {ident: ("\n".join(by_span[t] for t in marks[ident]), entry_text(reg, ident))
             for ident in reg.ids}
 
@@ -107,17 +95,26 @@ def current(corpus: Corpus, reg: Register) -> dict[str, tuple[str, str]]:
     return {i: (digest(p), digest(e)) for i, (p, e) in pairs(corpus, reg).items()}
 
 
-def read_ledger(root: Path) -> dict[str, tuple[str, str]]:
-    """Read [tools/co-read.json](../co-read.json) under `root`, returning `{}` if missing or malformed."""
+def read_ledger(root: Path, *, strict: bool = False) -> dict[str, tuple[str, str]]:
+    """Read [tools/co-read.json](../co-read.json). Strict consumers must see any damage before accepting or writing."""
     path = root / LEDGER
     try:
-        raw = json.loads(path.read_text(encoding="utf-8"))
+        raw = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_object)
+        if not isinstance(raw, dict):
+            raise ValueError("expected a JSON object of co-read pairs")
+    except FileNotFoundError:
+        return {}
     except OSError, ValueError:
+        if strict:
+            raise
         return {}
-    if not isinstance(raw, dict):
-        return {}
-    return {k: (v[0], v[1]) for k, v in raw.items()
-            if isinstance(v, list) and len(v) == 2}
+    rows: dict[str, tuple[str, str]] = {}
+    for ident, pair in raw.items():
+        if isinstance(pair, list) and len(pair) == 2 and all(isinstance(d, str) for d in pair):
+            rows[ident] = (pair[0], pair[1])
+        elif strict:
+            raise ValueError(f"{ident}: expected two digest strings")
+    return rows
 
 
 def write_ledger(root: Path, rows: dict[str, tuple[str, str]]) -> None:

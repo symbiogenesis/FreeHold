@@ -2,10 +2,10 @@
 """Compare bounded storage index cases under one conditional redo contract."""
 
 import argparse
-import hashlib
 import json
 from pathlib import Path
 
+from vos.receipts import file_digests
 from vos.storage_index import experiment
 
 
@@ -19,11 +19,11 @@ def main(argv: list[str] | None = None) -> int:
         print(f"FAIL storage-index: {error}")
         return 1
     root = Path(__file__).resolve().parents[3]
-    result["sources_sha256"] = {
-        name: hashlib.sha256((root / name).read_bytes()).hexdigest()
-        for name in ("tools/vos/storage_index.py", "tools/vos/cli/storage_index.py",
-                     "tools/tests/test_storage_index.py", "proofs/JournalIndex.v",
-                     "docs/implementation/comparisons/storage-index.md")}
+    result["sources_sha256"] = file_digests(root, (
+        "tools/vos/storage_index.py", "tools/vos/cli/storage_index.py",
+        "tools/tests/test_storage_index.py", "proofs/JournalIndex.v",
+        "docs/implementation/comparisons/storage-index.md",
+    ))
     if args.json:
         print(json.dumps(result, indent=2))
     else:

@@ -10,6 +10,7 @@ from typing import cast
 
 from vos import phase_completion, phase_cost, phase_modes, phase_schedule, phase_service
 from vos.jsonc import Json
+from vos.receipts import file_digests
 
 SINGLE_MODE_SCOPE = "declared-single-mode-zero-wait-comparison"
 MODE_PRODUCT_SCOPE = "declared-mode-product-zero-wait-comparison"
@@ -135,9 +136,7 @@ def main(argv: list[str] | None = None) -> int:
             "acceptance": asdict(acceptance), "completion": asdict(completion),
             "cost": arithmetic,
         })
-        report["sources_sha256"] = {
-            path: hashlib.sha256((root / path).read_bytes()).hexdigest() for path in sources
-        }
+        report["sources_sha256"] = dict(file_digests(root, sources))
     except (OSError, TypeError, ValueError) as error:
         report.update({"branch_verdict": "malformed", "error": str(error)})
         print(json.dumps(report, indent=2) if args.json else f"malformed comparison join: {error}")

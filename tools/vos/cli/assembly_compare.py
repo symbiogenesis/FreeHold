@@ -2,12 +2,12 @@
 """Compare stock compiler assembly while masking only compartment-comment digits."""
 
 import argparse
-import hashlib
 import json
 from dataclasses import asdict
 from pathlib import Path
 
 from vos.assembly_compare import compare
+from vos.receipts import file_digests
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -19,10 +19,11 @@ def main(argv: list[str] | None = None) -> int:
     root = Path(__file__).resolve().parents[3]
     try:
         left, right = args.left.read_bytes(), args.right.read_bytes()
-        sources = {name: hashlib.sha256((root / name).read_bytes()).hexdigest()
-                   for name in ("tools/vos/assembly_compare.py",
-                                "tools/vos/cli/assembly_compare.py",
-                                "docs/implementation/comparisons/compiler-assembly.md")}
+        sources = file_digests(root, (
+            "tools/vos/assembly_compare.py",
+            "tools/vos/cli/assembly_compare.py",
+            "docs/implementation/comparisons/compiler-assembly.md",
+        ))
     except OSError as err:
         if args.json:
             print(json.dumps({"verdict": "unsupported", "reason": str(err),

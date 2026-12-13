@@ -28,6 +28,7 @@ from vos import static_memory_repr as representability
 from vos import static_memory_scale as scale
 from vos import static_memory_structure as structure
 from vos import static_memory_transform as transform
+from vos.receipts import file_digests as digests
 
 SOURCES = (
     "tools/vos/static_memory.py", "tools/vos/static_memory_corpus.py",
@@ -70,11 +71,6 @@ EXPERIMENT_SOURCES: dict[str, tuple[str, ...]] = {
                "docs/implementation/static-memory/phases.md",
                "docs/assurance/revocation-qualification.md"),
 }
-
-
-def digests(root: Path, names: tuple[str, ...]) -> dict[str, str]:
-    """Hash the same source bytes for experiment identities and inventory entries."""
-    return {name: hashlib.sha256((root / name).read_bytes()).hexdigest() for name in names}
 
 
 def identity(root: Path, names: tuple[str, ...]) -> dict[str, Any]:

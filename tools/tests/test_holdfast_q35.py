@@ -210,6 +210,33 @@ def recomputed_manifest_controls() -> None:
         _refuses(root, pin, "live caller input differs")
 
 
+def reader_sources() -> None:
+    pin = holdfast_pin.load_pin(ROOT)
+    with tempfile.TemporaryDirectory(prefix="vos-holdfast-q35-") as temp:
+        root = Path(temp)
+        manifest = _fixture(root, pin)
+        report = json.loads(manifest.with_name("report.json").read_bytes())
+        original = report["retained_caller_replay"]["reader_sources_sha256"]
+        live = holdfast_q35.verify_reader_sources(root, original)
+        grammar = "tools/vos/requirement_ids.py"
+        ensure(grammar in live and not {"tools/vos/register.py", "tools/vos/corpus.py"} & live.keys(),
+               "proof citations need the token grammar alone")
+        ensure(holdfast_q35.verify_reader_sources(root, live) == live, "current sources match directly")
+        for damaged in (dict(original), dict(live)):
+            damaged.pop("tools/vos/proofcites.py")
+            try:
+                holdfast_q35.verify_reader_sources(root, damaged)
+            except holdfast_q35.Q35ReceiptError:
+                continue
+            raise AssertionError("a partial reader manifest received credit")
+        _report_variant(root, pin, manifest,
+                        lambda r: r["private_replay"].update(reader_source_count=0),
+                        "private replay inventory")
+        path = root / grammar
+        path.write_bytes(path.read_bytes() + b"\n")
+        _refuses(root, pin, "live proof reader closure differs")
+
+
 def stage0_controls() -> None:
     pin = holdfast_pin.load_pin(ROOT)
     with tempfile.TemporaryDirectory(prefix="vos-q35d-controls-") as temp:
@@ -263,5 +290,6 @@ def cases() -> list[Case]:
         Case("retained native development identities, pending production inputs", retained_q35),
         Case("handoff rename binds the retired and replacement modules", handoff_source_rename),
         Case("recomputed manifest and changed source refusal controls", recomputed_manifest_controls),
+        Case("exact proof reader transitions", reader_sources),
         Case("Q35d reduction refuses stale inputs, changed outcomes and rehashed claims", stage0_controls),
     ]

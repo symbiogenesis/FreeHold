@@ -29,6 +29,7 @@ from tests.harness import TOOLS, Case, cli_argv, ensure, sandbox_tree
 
 # The live sources the sandbox copy of the tool runs on, relative to the root.
 _SOURCES = ("tools/vos/cli/__init__.py", "tools/vos/cli/coread.py",
+            "tools/vos/jsonutil.py", "tools/vos/requirement_ids.py",
             "tools/vos/__init__.py", "tools/vos/coread.py", "tools/vos/atomic.py",
             "tools/vos/corpus.py", "tools/vos/proofenv.py", "tools/vos/register.py")
 
@@ -163,6 +164,12 @@ def _where_pair() -> None:
            f"--where names both sides' file:line sites, got {done.stdout!r}")
     ensure("r-01-001" not in done.stdout and "r-01-003" not in done.stdout,
            f"--where prints one pair's sites, not the register's, got {done.stdout!r}")
+    files = _fixture()
+    files["docs/requirements-register.md"] = "```\n**R-01-002** MUST decoy.\n```\n" + _REGISTER
+    with sandbox_tree(files) as root:
+        done = _run(root, "--where", "R-01-002")
+        ensure(done.returncode == 0 and "docs/requirements-register.md:12" in done.stdout,
+               f"--where must skip the fenced header: {done.stdout!r}")
 
 
 def _bless_one_then_all() -> None:
@@ -312,6 +319,21 @@ def _refusals() -> None:
                f"{done.returncode}: {done.stderr!r}")
 
 
+def _damaged_ledger_preserved() -> None:
+    with sandbox_tree(_fixture()) as root:
+        path = _ledger(root)
+        for damaged, message in (
+            ('{"a": ["old", "e"], "a": ["new", "e"]}', "duplicate JSON key"),
+            ('{"a": ["p", "e"], "b": [null, "e"]}', "two digest strings"),
+            ('{"a":', "cannot read"),
+        ):
+            path.write_bytes(damaged.encode())
+            done = _run(root, "--bless", "R-01-001")
+            ensure(done.returncode != 0 and message in done.stderr
+                   and path.read_bytes() == damaged.encode(),
+                   f"blessing must report and preserve a damaged ledger: {done.stderr!r}")
+
+
 def _teardown() -> None:
     if _FLOW.stack is not None:
         _FLOW.stack.close()
@@ -335,5 +357,6 @@ def cases() -> list[Case]:
         Case("stale-row-purged", _stale_row_purged, lane="host"),
         Case("moved-pair-owed-then-settled", _moved_pair_owed_then_settled, lane="host"),
         Case("refusals", _refusals, lane="host"),
+        Case("damaged-ledger-preserved", _damaged_ledger_preserved, lane="host"),
         Case("teardown", _teardown, lane="host"),
     ]

@@ -2,7 +2,7 @@
 """coread: check that every requirement entry and its cited prose have been co-read (K-61).
 
 While [`traces`](traces.py#run) checks that trace bookmarks resolve, K-61 checks
-[vos/coread.py](../coread.py)'s digest ledger (`tools/coread-ledger.tsv`) to ensure that
+the [co-read ledger](../../co-read.json) against [current digests](../coread.py#current) to ensure that
 every live requirement and the prose span under its trace bookmark match the digests
 recorded when they were last read together (R-05-151a).
 
@@ -26,8 +26,13 @@ def run(ctx: Context) -> None:
     rep = ctx.rep
     rep.line(HEADING)
 
+    try:
+        ledger = coread.read_ledger(ctx.root, strict=True)
+    except (OSError, ValueError) as error:
+        rep.report("K-61", "unreadable co-read ledger:", [f"{coread.LEDGER}: {error}"])
+        rep.line()
+        return
     live = coread.current(ctx.corpus, ctx.reg)
-    ledger = coread.read_ledger(ctx.root)
     empty = coread.digest("")
 
     findings: list[str] = []

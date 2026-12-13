@@ -33,11 +33,14 @@ _PRODUCERS: Final = frozenset((
     "q25am", "q25an", "q25ao", "q25ap", "q25aq", "q25ar", "q25as", "q25at", "q25ba",
 ))
 _READER: Final = "tools/vos/proofaudit.py"
-# The historical caller used the default printing mode before the opt-in mode.
-_READER_CHANGE: Final = (
-    "4e40105a6abeda8b9efcbd680fe98fbbdd66baf9d7ac366e3d5ab480deac1a78",
-    "794d2e491edf5e1152540606c8ca8acbbed968804091af0a03d141bba518e15d",
-)
+# Each digest covers the entire path-to-SHA256 map. The native caller uses the
+# default printing mode. The opt-in printer leaves that mode intact. The next
+# revision isolates [requirement IDs](requirement_ids.py) without changing the
+# pattern used by the [proof citation reader](proofcites.py).
+_NATIVE_READERS: Final = "fef09e1bb2056ad1e696a65d0074c0cef5da4bb2022a29deea1a34298ed83396"
+_OPT_IN_READERS: Final = "5a0a3bd7b0a4ed0abbda567200b8f93371a1a769fe5f0e501bcdb5d4db002d82"
+_ISOLATED_READERS: Final = "1e5c29e384fc3d8525168ff18955d4230a05a60dab0704d158c68d81d30b4be7"
+_OPT_IN_DRIVER: Final = "ac225a9f90cb1a4dcc2e994c347736b9530cc1422eb834615dc86067af3433d0"
 _TESTS: Final = {
     "test_sail_emitter_qualification": "emitter-tests.log",
     "test_sail_tag_outcomes": "tag-outcomes-tests.log",
@@ -106,6 +109,21 @@ class _Bundle:
         return _json(self.member(name), name)
 
 
+def _reader_digest(sources: Mapping[str, str]) -> str:
+    return receipts.digest_bytes(json.dumps(sources, sort_keys=True, separators=(",", ":")).encode())
+
+
+def verify_reader_sources(root: Path, recorded: Mapping[str, str]) -> dict[str, str]:
+    """Check the native caller's exact source transition and return the live manifest."""
+    live = {name: receipts.digest(_path(root, name))
+            for name in python_dependencies.sources(root, (_READER,))}
+    if live != recorded:
+        _require(_reader_digest(recorded) == _NATIVE_READERS
+                 and _reader_digest(live) in {_OPT_IN_READERS, _ISOLATED_READERS},
+                 "Q35 live proof reader closure differs")
+    return live
+
+
 def _caller(root: Path, evidence: Path, report: Mapping[str, Any]) -> dict[str, Any]:
     closure = importlib.import_module("sail-tag-outcomes.canonical_closure")
     bundle = _Bundle(evidence, f"{_CALLER}/manifest.json", _CALLER_SHA)
@@ -138,16 +156,13 @@ def _caller(root: Path, evidence: Path, report: Mapping[str, Any]) -> dict[str, 
                  f"Q35 live caller input differs: {path}")
 
     recorded_readers = inputs["reading_sources_sha256"]
-    readers = {name: receipts.digest(_path(root, name))
-               for name in python_dependencies.sources(root, (_READER,))}
-    if readers != recorded_readers:
-        _require(
-            (recorded_readers.get(_READER), readers.get(_READER)) == _READER_CHANGE
-            and {k: v for k, v in readers.items() if k != _READER}
-            == {k: v for k, v in recorded_readers.items() if k != _READER},
-            "Q35 live proof reader closure differs",
-        )
-    _require(report["current_reader_sources_sha256"] == readers, "Q35 recorded current readers differ")
+    readers = verify_reader_sources(root, recorded_readers)
+    reported = report["current_reader_sources_sha256"]
+    if reported != readers:
+        _require(report["driver_sha256"] == _OPT_IN_DRIVER
+                 and _reader_digest(reported) == _OPT_IN_READERS
+                 and _reader_digest(readers) == _ISOLATED_READERS,
+                 "Q35 recorded current readers differ")
     closure.verify_frozen_canonical_closure(
         _path(root, frozen["path"]), frozen["sha256"], assumptions, kernel, installed,
     )
@@ -178,7 +193,7 @@ def _caller(root: Path, evidence: Path, report: Mapping[str, Any]) -> dict[str, 
         "whole_term_module_count": len(inputs["whole_term_files"]),
         "support_module_count": len(inputs["canonical_support_modules"]),
         "stdpp_file_count": len(inputs["stdpp_sha256"]),
-        "reader_source_count": len(readers),
+        "reader_source_count": len(recorded_readers),
         "closed_declaration_count": closed,
         "kernel_targets": targets,
         "recursive_kernel_axioms": axioms,

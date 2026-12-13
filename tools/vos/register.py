@@ -5,17 +5,14 @@ import re
 from dataclasses import dataclass, field
 
 from .corpus import Corpus
+from .requirement_ids import REQ_ID_PATTERN as REQ_ID_PATTERN
+from .requirement_ids import REQ_TOKEN_RE as REQ_TOKEN_RE
 
 REGISTER = "docs/requirements-register.md"
 CROWN_JEWELS = "docs/assurance/crown-jewels.md"
 ABSENCE_CONTRACT = "docs/hardware/absence-contract.md"
 ISA_PROFILE = "docs/hardware/isa-profile.md"
 COVERAGE_MATRIX = "docs/assurance/coverage-matrix.md"
-
-# Alphabetic suffixes can grow without renumbering permanent requirement IDs.
-# Numeric -n suffixes belong to repeated prose bookmarks, never to an ID.
-REQ_ID_PATTERN = r"R-\d\d-\d+[a-z]*"
-REQ_TOKEN_RE = re.compile(REQ_ID_PATTERN)
 
 _SECTION_RE = re.compile(r"^## §(\d+)")
 _SUBSECTION_RE = re.compile(r"^### (\d+\.\d+) ")
@@ -33,10 +30,11 @@ class Register:
     cj_targets: list[str] = field(default_factory=list)
     subsection: dict[str, str | None] = field(default_factory=dict)   # id -> "15.4"
     body: dict[str, str] = field(default_factory=dict)                # id -> entry line
+    entry_lines: dict[str, list[int]] = field(default_factory=dict)   # id -> source line indices
     trace_of: dict[str, str] = field(default_factory=dict)            # id -> · Trace: line
     per_section: dict[str, int] = field(default_factory=dict)         # section -> entry count
     confers: dict[str, dict[str, str]] = field(default_factory=dict)  # kind -> (id -> line)
-    accepts: dict[str, int] = field(default_factory=dict)             # id -> · Accept: line count
+    accepts: dict[str, int] = field(default_factory=dict)             # id -> nonempty criterion count
     accept_text: dict[str, str] = field(default_factory=dict)         # id -> joined accept lines
     late_accept: list[str] = field(default_factory=list)              # criteria after conferral/trace
 
@@ -71,6 +69,7 @@ def read_register(corpus: Corpus) -> Register:
                 reg.ids.append(current)
                 reg.subsection[current] = subsec
                 reg.body[current] = line
+                reg.entry_lines[current] = [i]
                 reg.accepts[current] = 0
                 reg.accept_text[current] = ""
                 if bool(section):
@@ -80,7 +79,9 @@ def read_register(corpus: Corpus) -> Register:
             if bool(entry) and line.startswith("· Accept:"):
                 # `entry` remains set after `· Trace:` clears `current`, so acceptance
                 # criteria placed after a conferral or trace line are recorded in `late_accept`.
-                reg.accepts[entry] += 1
+                if line.removeprefix("· Accept:").strip():
+                    reg.accepts[entry] += 1
+                reg.entry_lines[entry].append(i)
                 reg.accept_text[entry] += " " + line
                 if saw_tail:
                     reg.late_accept.append(entry)
@@ -88,9 +89,11 @@ def read_register(corpus: Corpus) -> Register:
                 m = _CONFER_RE.match(line)
                 if m:
                     reg.confers.setdefault(m.group(1), {})[current] = line
+                    reg.entry_lines[current].append(i)
                     saw_tail = True
                 elif line.startswith("· Trace:"):
                     reg.trace_of[current] = line
+                    reg.entry_lines[current].append(i)
                     current = None
                     saw_tail = True
 

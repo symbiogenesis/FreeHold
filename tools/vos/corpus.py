@@ -236,6 +236,7 @@ class Corpus:
         # repeat is a fault, and the link check needs the whole set, not the prose's.
         self.anchor_count: dict[str, int] = {}   # prose bookmark -> how often declared
         self.anchor_sec: dict[str, str | None] = {}  # prose bookmark -> the §n it sits in
+        self.prose_anchors: dict[int, list[str]] = {}  # line index -> bookmarks in source order
         self.buried: list[str] = []              # anchors code displays instead of declaring
         self.declared_twice: list[str] = []
         for d in docs:
@@ -268,6 +269,7 @@ class Corpus:
                     "a link to it resolves to whichever comes first"
                 )
             if prose:
+                self.prose_anchors.setdefault(i, []).append(ident)
                 self.anchor_count[ident] = self.anchor_count.get(ident, 0) + 1
                 if ident not in self.anchor_sec:
                     j = bisect.bisect_right(head_offsets, m.start()) - 1
