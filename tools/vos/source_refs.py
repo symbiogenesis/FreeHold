@@ -252,7 +252,8 @@ def prose(rel: str, text: str) -> Iterator[_Prose]:
 
 
 @cache
-def _markdown() -> MarkdownIt:
+def link_parser(*, tables: bool = False) -> MarkdownIt:
+    """Read link destinations offline, including schemes disabled for rendering."""
     from markdown_it import MarkdownIt
 
     class LinkParser(MarkdownIt):
@@ -262,7 +263,8 @@ def _markdown() -> MarkdownIt:
             # file: destinations visible so local-path policy can refuse them.
             return True
 
-    return LinkParser("commonmark")
+    parser = LinkParser("commonmark")
+    return parser.enable("table") if tables else parser
 
 
 def references(rel: str, text: str) -> Iterator[Reference]:
@@ -271,7 +273,7 @@ def references(rel: str, text: str) -> Iterator[Reference]:
         if not _has_link_syntax(block.text):
             continue
         lines = block.text.split("\n")
-        for token in _markdown().parse(block.text):
+        for token in link_parser().parse(block.text):
             if token.type != "inline" or token.children is None or token.map is None:
                 continue
             cursor = token.map[0]
@@ -291,7 +293,8 @@ def references(rel: str, text: str) -> Iterator[Reference]:
                 yield Reference(block.lines[line], target)
 
 
-def _local(source: str, target: str) -> tuple[str, str] | None:
+def local_target(source: str, target: str) -> tuple[str, str] | None:
+    """Resolve a repository-relative URL or return None for an external destination."""
     parsed = urlsplit(target)
     if re.match(r"^[A-Za-z]:", target):
         raise ValueError("local references cannot use a Windows drive path")
@@ -300,7 +303,7 @@ def _local(source: str, target: str) -> tuple[str, str] | None:
     if parsed.scheme or parsed.netloc:
         return None
     path, fragment = unquote(parsed.path), unquote(parsed.fragment)
-    if (parsed.scheme or parsed.query or "\\" in path or "\0" in path
+    if (parsed.query or "\\" in path
             or any(ord(char) < 32 for char in path + fragment) or path.startswith("/")):
         raise ValueError("local references require a relative file path without a query")
     if not path:
@@ -418,7 +421,7 @@ def findings(root: Path, corpus: Corpus, *,
         return symbols[rel]
 
     def validate(source: str, ref: Reference) -> None:
-        resolved = _local(source, ref.target)
+        resolved = local_target(source, ref.target)
         if resolved is None:
             return
         target, fragment = resolved
