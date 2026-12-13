@@ -19,10 +19,10 @@ type Documents = dict[str, dict[str, Any]]
 type Fixture = tuple[Documents, dict[str, str], dict[str, Any]]
 
 
-def _fixture() -> Fixture:
+def _fixture(bundle: str = "d52b107-20261206") -> Fixture:
     evidence = find_root() / holdfast_pin.EVIDENCE_REL
-    packet = evidence / "holdfast-q25ba-d52b107-20261206"
-    directory = evidence / "holdfast-q25bb-pin-d52b107-20261206"
+    packet = evidence / f"holdfast-q25ba-{bundle}"
+    directory = evidence / f"holdfast-q25bb-pin-{bundle}"
     members = ("holdfast-qualification.json", "retained-native-caller.json", "comparison.json",
                "package-cases.json", "original.lock", "reordered.lock")
     records = {name: read_record(directory / name) for name in (*members, "stale-provider-lock.log")}
@@ -132,6 +132,55 @@ def _locks() -> None:
     _refuse(altered, "original provider lock")
 
 
+def _renamed_providers() -> None:
+    old = _fixture()
+    renamed = _fixture("6bd3175-20261213")
+    previous = holdfast_copy.verify_providers(*old)
+    current = holdfast_copy.verify_providers(*renamed)
+    ensure(previous["provider_lock_sha256"] != current["provider_lock_sha256"], "the rename changes provider locks")
+    for field in ("caller_object_sha256", "abi_sha256", "image_sha256", "linked_calls_per_provider"):
+        ensure(previous[field] == current[field], f"the rename changed {field}")
+
+    for key in ("copy_service.source_sha256", "copy_service.gallina_sha256"):
+        for side in ("previous_sha256", "current_sha256"):
+            altered = deepcopy(renamed)
+            summary = altered[0]["comparison.json"]["holdfast_local_qualification"]
+            summary["source_example_changes"][key][side] = "f" * 64
+            _refuse(altered, "native comparison source and Gallina")
+    altered = deepcopy(renamed)
+    summary = altered[0]["comparison.json"]["holdfast_local_qualification"]
+    summary["matching_gallina_sha256"] = summary["source_example_changes"]["copy_service.gallina_sha256"]["current_sha256"]
+    _refuse(altered, "native comparison source and Gallina")
+    altered = deepcopy(renamed)
+    altered[0]["comparison.json"]["previous_holdfast_revision"] = "a" * 40
+    _refuse(altered, "rename baseline")
+    altered = deepcopy(renamed)
+    altered[0]["packet-qualification"] = old[0]["packet-qualification"]
+    _refuse(altered, "frontend generation")
+    altered = deepcopy(renamed)
+    altered[2]["tools/toolchain/elaborate_ranges.py"] = "a" * 64
+    _refuse(altered, "original provider lock")
+    altered = deepcopy(renamed)
+    documents = altered[0]
+    # Even consistent omissions across both locks and the packet parser must fail.
+    missing = "tools/toolchain/parser/lexer.mll"
+    del documents["packet-qualification"]["parser"]["inputs"][missing]
+    for variant in ("original", "reordered"):
+        del documents[f"{variant}.lock"]["producer"]["parser_inputs"][missing]
+    _refuse(altered, "parser input inventory")
+
+    for variant in ("original", "reordered"):
+        for key in ("gallina_sha256", "provider_object_sha256", "image_sha256"):
+            altered = deepcopy(renamed)
+            altered[0]["retained-native-caller.json"]["providers"][variant][key] = "f" * 64
+            _refuse(altered, "provenance")
+        altered = deepcopy(renamed)
+        old_source = old[0]["retained-native-caller.json"]["providers"][variant]["source_sha256"]
+        altered[0]["retained-native-caller.json"]["providers"][variant]["source_sha256"] = old_source
+        altered[0][f"{variant}.lock"]["packages"]["copy-service"]["files"]["CopyService.hf"] = old_source
+        _refuse(altered, f"{variant} provider lock")
+
+
 def _packages() -> None:
     baseline = _fixture()
     for mutation in ("harness", "observations", "claims", "diagnostic", "lowering"):
@@ -155,5 +204,6 @@ def cases() -> list[Case]:
     return [
         Case("holdfast-copy-native-links-and-controls", _links),
         Case("holdfast-copy-provider-locks", _locks),
+        Case("holdfast-copy-renamed-providers", _renamed_providers),
         Case("holdfast-copy-package-receipts", _packages),
     ]
