@@ -668,6 +668,38 @@ their identities and terms.
 
 These reviews support future incorporation decisions in the [implementation plan](PLAN.md). No candidate source is vendored or fetched here. Existing RTL and cryptography references are identified in [the submodule table](#pinned-as-submodules). Review the applicable terms at the milestone that would incorporate a component.
 
+### Post-CompCert validation references
+
+On 2026-12-12, [U-26-i](docs/assurance/encoding-validation.md) reviewed
+two research artifacts for their proof interfaces. Both remain reading
+references. FreeHold incorporates and distributes no source, generated proof,
+compiled library or executable from either artifact.
+
+- **CompCertELF.** The [authors' OOPSLA artifact](https://flint.cs.yale.edu/flint/publications/compcertelf.html)
+  points to `CertiKOS/compcert`, branch `oopsla-arti`. At
+  [`d537ac441ff2fb25afbab3c423499b71da868e22`](https://github.com/CertiKOS/compcert/blob/d537ac441ff2fb25afbab3c423499b71da868e22/LICENSE),
+  the root `LICENSE` covers CompCert 3.0.1. Its GPL-2.0-or-later option
+  for named files omits the ELF passes, x86 relocation proofs and compiler
+  driver. The [driver](https://github.com/CertiKOS/compcert/blob/d537ac441ff2fb25afbab3c423499b71da868e22/driver/Compiler.v)
+  carries the INRIA non-commercial notice.
+- **Verified assembler.** [Wu et al., APLAS 2023 artifact v2](https://zenodo.org/records/8363543),
+  `verified-assembler.zip`, SHA-256
+  `88cdbfadd790f83ccad638d942a0afa73f7356106f4f5f052f952cff77b9b66f`.
+  The deposit lists CC BY 4.0. The archive's `verified-assembler/LICENSE`
+  covers CompCert 3.8 and omits `assembler/`, `csled/` and
+  `riscV/TranslateInstr.v` from its GPL-2.0-or-later option.
+  Both `driver/Compiler.v` and `riscV/TargetPrinter.ml` carry the INRIA
+  non-commercial notice. The metadata alone leaves redistribution of
+  this combined source unresolved.
+
+Both root agreements restrict use to non-commercial purposes, limit
+derivative work to academic non-commercial research, require the same
+terms on distribution and require research credit. Both direct commercial
+users to a separate AbsInt agreement. M1.1a's [compiler containment](#compcert-and-secomp)
+grants no rights in these extensions. Any proposed adoption needs a fresh
+reading of the exact dependency closure and rights for the intended use
+and distribution, including the contributors' additions.
+
 ### Selected implementation-source reuse
 
 The readings below select implementation starting points and proof-interface
