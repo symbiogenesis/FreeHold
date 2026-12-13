@@ -10,17 +10,19 @@
   in the Git index.
 """
 
-import re
 import subprocess
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
+from urllib.parse import quote
 
 from vos import lychee, sailbundle, source_refs
-from vos.corpus import Document
 
 if TYPE_CHECKING:
+    from markdown_it.token import Token
+
+    from vos.corpus import Corpus
+
     from . import Context
 
 HEADING = "=== links: every cross-reference against what it points at ==="
@@ -34,91 +36,86 @@ THIRD_PARTY = "THIRD-PARTY.md"
 LICENCE_TABLES = ("Vendored, and redistributed here", "Fetched at build time")
 LICENCE_COLUMN = "License text"
 
-_CELL_PATH_RE = re.compile(r"`([^`]+)`")
-_CELL_LINK_RE = re.compile(r"\[[^\]]*\]\(([^)\s#]+)\)")
-_H2_RE = re.compile(r"## +(.*)")
+
+def _licence_tables(text: str) -> Iterator[tuple[str, dict[int, Token]]]:
+    """Read the last cell of each row, including the header, keyed by source line."""
+    tokens = source_refs.link_parser(tables=True).parse(text)
+    section = ""
+    rows: dict[int, Token] | None = None
+    for i, token in enumerate(tokens):
+        if token.type == "heading_open" and token.level == 0 and token.tag in {"h1", "h2"}:
+            section = tokens[i + 1].content if token.tag == "h2" else ""
+        elif token.type == "table_open" and token.level == 0 and section in LICENCE_TABLES:
+            rows = {}
+        elif rows is not None:
+            if token.type == "inline" and token.map:
+                rows[token.map[0] + 1] = token
+            elif token.type == "table_close":
+                yield section, rows
+                rows = None
 
 
-def _licence_texts(ctx: Context) -> tuple[list[tuple[int, str, bool]], list[str]]:
-    """Every path THIRD-PARTY.md names as a component's licence text, with its line.
+def _pointers(cell: Token) -> Iterator[tuple[str, bool]]:
+    """Read each destination and standalone code path, ignoring code inside link labels."""
+    in_link = False
+    for part in cell.children or ():
+        if part.type == "link_open":
+            in_link = True
+            yield str(part.attrs["href"]), True
+        elif part.type == "link_close":
+            in_link = False
+        elif part.type == "code_inline" and not in_link:
+            yield part.content, False
 
-    Fail-closed in the reading, which matters more here than in most of this group:
-    the claim is about redistribution, so a table this rule cannot find has to be a
-    finding rather than a comparison made against an empty set. The page missing, a
-    named section missing, a section carrying no table, and a table whose last column
-    is no longer the licence text are four separate stops, each worded as itself.
 
-    The third member of each tuple says whether the cell wrote a link, because a link
-    at a file that is not there at all is K-12's finding, so the same missing file
-    is not reported twice.
-    """
-    doc = ctx.corpus.get(THIRD_PARTY)
+def licence_findings(corpus: Corpus) -> tuple[int, list[str]]:
+    """Check every licence pointer against tracked files and return the enumeration size."""
+    doc = corpus.get(THIRD_PARTY)
     if doc is None:
-        return [], [f"{THIRD_PARTY} is not in the repository, so no component's "
-                    "licence text can be located at all"]
+        return 0, [f"{THIRD_PARTY} is not in the repository, so no component's "
+                   "licence text can be located at all"]
 
-    found: list[tuple[int, str, bool]] = []
+    tracked = corpus.indexed.intersection(corpus.tracked)
+    seen: set[str] = set()
     faults: list[str] = []
-    for wanted in LICENCE_TABLES:
-        rows = [(i, line) for i, line in _table_rows(doc, wanted)]
+    count = 0
+    for section, rows in _licence_tables(doc.raw):
         if not rows:
-            faults.append(f"{THIRD_PARTY} carries no table under '{wanted}', so the "
-                          "components it lists cannot be read")
+            faults.append(f"{THIRD_PARTY} cannot locate the rows under '{section}'")
             continue
-        header = [c.strip() for c in rows[0][1].strip().strip("|").split("|")]
-        if not header or header[-1] != LICENCE_COLUMN:
-            faults.append(f"{THIRD_PARTY}:{rows[0][0] + 1} the '{wanted}' table's last "
-                          f"column is '{header[-1] if header else ''}' and not "
-                          f"'{LICENCE_COLUMN}', so this rule is reading the wrong cell")
+        seen.add(section)
+        cells = iter(rows.items())
+        first, header = next(cells)
+        if header.content != LICENCE_COLUMN:
+            faults.append(f"{THIRD_PARTY}:{first} the '{section}' table's last column is "
+                          f"'{header.content}' and not '{LICENCE_COLUMN}'")
             continue
-        for i, line in rows[2:]:
-            cell = line.strip().strip("|").split("|")[-1].strip()
-            link = _CELL_LINK_RE.search(cell)
-            if link:
-                found.append((i + 1, resolve(THIRD_PARTY, link.group(1)), True))
-                continue
-            paths = _CELL_PATH_RE.findall(cell)
-            if not paths:
-                faults.append(f"{THIRD_PARTY}:{i + 1} names no licence text at all, so "
-                              "the row claims a component and locates its terms nowhere")
-                continue
-            found += [(i + 1, resolve(THIRD_PARTY, p), False) for p in paths]
-    return found, faults
-
-
-def _table_rows(doc: Document, heading: str) -> Iterator[tuple[int, str]]:
-    """The `|`-led lines of the first table under a `##` heading, header row first."""
-    inside = False
-    started = False
-    for i, line in enumerate(doc.lines):
-        if doc.fenced[i]:
-            continue
-        if m := _H2_RE.match(line):
-            if started:
-                return
-            inside = m.group(1).strip() == heading
-            continue
-        if not inside:
-            continue
-        if line.startswith("|"):
-            started = True
-            yield i, line
-        elif started:
-            return
-
-
-def resolve(base: str, target: str) -> str:
-    """A relative link target, against the document that carries it and not the root."""
-    if not target:
-        return base
-    parts: list[str] = []
-    for part in (PurePosixPath(base).parent / target).parts:
-        if part == "..":
-            if parts:
-                parts.pop()
-        elif part != ".":
-            parts.append(part)
-    return "/".join(parts)
+        if len(rows) == 1:
+            faults.append(f"{THIRD_PARTY}:{first} the '{section}' table has no component rows")
+        for line, cell in cells:
+            site = f"{THIRD_PARTY}:{line}"
+            pointers = list(_pointers(cell))
+            if not pointers:
+                faults.append(f"{site} names no licence text")
+            for target, linked in pointers:
+                count += 1
+                try:
+                    # Code spans are literal paths. Only links use URL escaping.
+                    resolved = source_refs.local_target(THIRD_PARTY, target if linked else quote(target))
+                    if not target or resolved is None or resolved[1]:
+                        raise ValueError("expected a local file without a fragment")
+                except ValueError as exc:
+                    faults.append(f"{site} invalid licence path {target!r}: {exc}")
+                    continue
+                path = resolved[0]
+                if path in tracked:
+                    continue
+                if linked and path not in corpus.gitlinks and not (corpus.root / path).exists():
+                    continue  # K-12 owns absent local links.
+                faults.append(f"{site} locates licence text at {path}, which the index does not carry")
+    faults.extend(f"{THIRD_PARTY} carries no table under '{name}'" for name in LICENCE_TABLES
+                  if name not in seen)
+    return count, faults
 
 
 def run(ctx: Context) -> None:
@@ -150,25 +147,8 @@ def run(ctx: Context) -> None:
                "Markdown and source-comment links resolve; fragments name headings, "
                "anchors or supported source declarations")
 
-    # The membership is the index and not the filesystem, which is the whole of what
-    # separates this from K-12: a licence file present but untracked is one this
-    # repository does not redistribute, so the page's claim over it is false while the
-    # file sits right there. `tracked` is the index's own listing, so a licence text
-    # staged for deletion reports here before the deletion lands.
-    texts, faults = _licence_texts(ctx)
-    tracked = set(corpus.tracked)
-    findings = list(faults)
-    for line, path, was_link in texts:
-        if path in tracked:
-            continue
-        if was_link and not (ctx.root / path).exists():
-            continue                           # K-12's finding; not priced twice
-        findings.append(
-            f"{THIRD_PARTY}:{line} locates a component's licence text at {path}, which "
-            "the index does not carry, so the page claims to redistribute terms this "
-            "repository does not ship")
-    ctx.shared["licence_texts"] = len(texts)
+    count, findings = licence_findings(corpus)
+    ctx.shared["licence_texts"] = count
     rep.report("K-80", "licence text(s) the repository does not carry:", findings,
-               f"all {len(texts)} licence texts the third-party page locates are "
-               "tracked files")
+               f"all {count} licence texts the third-party page locates are tracked files")
     rep.line()

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Source links retain their comment boundary, index membership and declarations."""
+"""Source links and licence pointers retain their syntax, membership and declarations."""
 
 import hashlib
 import json
@@ -10,6 +10,7 @@ from pathlib import Path
 
 from tests.harness import Case, ensure
 from vos import sailbundle, source_refs
+from vos.checks import links
 from vos.corpus import Corpus, from_text
 
 
@@ -156,6 +157,48 @@ def _declaration_and_heading_renames() -> None:
         ensure(len(source_refs.findings(root, corpus)) == 2, "heading and explicit anchor removal must fail")
 
 
+def _conditional_scopes() -> None:
+    text = ('class Worker:\n'
+            '    try:\n'
+            '        import optional\n'
+            '    except ImportError:\n'
+            '        def fallback(self):\n'
+            '            """See [choice](#Worker.choice)."""\n'
+            '    match mode:\n'
+            '        case 0:\n'
+            '            choice: int = 0\n'
+            '        case _:\n'
+            '            async def run(self):\n'
+            '                """See [fallback](#Worker.fallback)."""\n'
+            '                try:\n'
+            '                    pass\n'
+            '                except* ValueError:\n'
+            '                    result = None\n')
+    names = source_refs.python_names(text)
+    ensure(names == {"Worker", "Worker.choice", "Worker.fallback", "Worker.run", "Worker.run.result"},
+           f"conditional declarations must keep their lexical owner: {names}")
+    with _tree({"live.py": text}) as (root, corpus):
+        ensure(not source_refs.findings(root, corpus), "conditional docstring references must resolve")
+        changed = text.replace("def fallback", "def renamed").replace("#Worker.choice", "#choice")
+        (root / "live.py").write_text(changed, encoding="utf-8")
+        faults = source_refs.findings(root, corpus)
+        ensure(len(faults) == 2 and any("live.py:6" in fault for fault in faults)
+               and any("live.py:12" in fault for fault in faults),
+               f"both conditional docstrings must reject stale or unqualified names: {faults}")
+
+
+def _standalone_autolinks() -> None:
+    for name, comment in (("main.c", "// {}"), ("proof.v", "(* {} *)"),
+                          ("model.sail", "// {}"), ("core.sv", "// {}")):
+        with _tree({name: comment.format("<file:///missing.txt>")}) as (root, corpus):
+            faults = source_refs.findings(root, corpus)
+            ensure(len(faults) == 1 and "file: URL" in faults[0],
+                   f"{name}: a standalone file autolink must reach local path validation: {faults}")
+            (root / name).write_text(comment.format("<https://example.invalid> `<file:///missing.txt>`"),
+                                     encoding="utf-8")
+            ensure(not source_refs.findings(root, corpus), f"{name}: ignore network and code examples")
+
+
 def _membership_and_path_safety() -> None:
     targets = ["../untracked.txt", "../TARGET.py", "../../outside.txt", "/absolute.txt",
                "file:///outside.txt", "file://localhost/missing.py", "file://host/missing.py",
@@ -226,12 +269,62 @@ def _sail_identity() -> None:
                f"stale compiler identity must not validate declarations: {faults}")
 
 
+def _licence_page(cell: str) -> str:
+    return ("## Vendored, and redistributed here\n\n"
+            "| Component | License text |\n"
+            "| --- | --- |\n"
+            f"| First | {cell} |\n\n"
+            "## Fetched at build time\n\n"
+            "| Component | License text |\n"
+            "| --- | --- |\n"
+            "| Second | `LICENSE` |\n")
+
+
+def _licence_pointers() -> None:
+    cell = '[`label`](LICENSE "title"), `notice%20text`, [copy][copy], [absent](absent)'
+    page = _licence_page(cell) + "\n[copy]: notice%20text\n"
+    files = {"THIRD-PARTY.md": page, "LICENSE": "", "notice text": "", "notice%20text": ""}
+    with _tree(files) as (_, corpus):
+        ensure(links.licence_findings(corpus) == (5, []),
+               "read each path once, preserving literal code paths and leaving absent links to K-12")
+    mixed = "[first](LICENSE), [second](untracked), `missing`"
+    with _tree({"THIRD-PARTY.md": _licence_page(mixed), "LICENSE": ""},
+               untracked={"untracked": ""}) as (_, corpus):
+        count, faults = links.licence_findings(corpus)
+        ensure(count == 4 and len(faults) == 2 and "untracked" in faults[0] and "missing" in faults[1]
+               and all("THIRD-PARTY.md:5 " in fault for fault in faults),
+               f"all later untracked pointers must fail in source order: {faults}")
+    for cell in ("[upstream](https://example.invalid/LICENSE)", "<file:///LICENSE>",
+                 "[escape](%2E%2E/LICENSE)", "`../LICENSE`", "[missing]()", "plain text"):
+        with _tree({"THIRD-PARTY.md": _licence_page(cell), "LICENSE": ""}) as (_, corpus):
+            _, faults = links.licence_findings(corpus)
+            ensure(len(faults) == 1 and "THIRD-PARTY.md:5 " in faults[0],
+                   f"a licence needs a local file pointer even if link validation skips {cell}: {faults}")
+
+
+def _licence_table_shape() -> None:
+    page = _licence_page("`LICENSE`")
+    for broken in (page.replace("## Vendored", "## Renamed"),
+                   page.replace("| --- | --- |\n", "", 1),
+                   page.replace("| First | `LICENSE` |\n", ""),
+                   page.replace("License text", "Location", 1),
+                   page.replace("## Vendored", "```md\n## Vendored").replace("## Fetched", "```\n## Fetched")):
+        with _tree({"THIRD-PARTY.md": broken, "LICENSE": ""}) as (_, corpus):
+            count, faults = links.licence_findings(corpus)
+            ensure(count == 1 and len(faults) == 1 and "Vendored" in faults[0],
+                   f"an unreadable table cannot borrow the other section's licence count: {faults}")
+
+
 def cases() -> list[Case]:
     return [Case("Python source comments and docstrings", _python_comments_and_docstrings),
             Case("Complete concatenated and escaped docstring values", _complete_docstring_values),
             Case("Gallina, Sail, C and RTL comment boundaries", _comment_dialects_and_reference_links),
             Case("Declaration, heading and file renames", _declaration_and_heading_renames),
+            Case("Conditional declaration and docstring scope", _conditional_scopes),
+            Case("Standalone file autolinks", _standalone_autolinks),
             Case("Indexed membership and safe local paths", _membership_and_path_safety),
             Case("Historical scope and unreadable referring sources", _historical_scope_and_unreadable_sources),
             Case("Indexed directories and directory refusal controls", _indexed_directories),
-            Case("Sail declarations require a current compiler identity", _sail_identity)]
+            Case("Sail declarations require a current compiler identity", _sail_identity),
+            Case("Licence pointers in mixed cells", _licence_pointers),
+            Case("Licence table shape and scope", _licence_table_shape)]

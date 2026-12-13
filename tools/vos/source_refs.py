@@ -106,30 +106,40 @@ def _has_link_syntax(text: str) -> bool:
     return _LINK_SYNTAX.search(text) is not None
 
 
-def _iter_docstring_owners(tree: ast.Module) -> Iterator[ast.Module | ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef]:
-    """Yield every module/class/function node by traversing only statement-bearing blocks."""
-    yield tree
-    blocks: list[list[ast.stmt]] = [tree.body]
+_SCOPES = (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
+
+
+def _statements(tree: ast.Module) -> Iterator[tuple[str, ast.stmt]]:
+    """Walk statement blocks with the lexical prefix shared by names and docstrings."""
+    blocks: list[tuple[str, list[ast.stmt]]] = [("", tree.body)]
     while blocks:
-        for stmt in blocks.pop():
-            if isinstance(stmt, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
-                yield stmt
-                blocks.append(stmt.body)
+        prefix, body = blocks.pop()
+        for stmt in body:
+            yield prefix, stmt
+            if isinstance(stmt, _SCOPES):
+                blocks.append((prefix + stmt.name + ".", stmt.body))
             elif isinstance(stmt, (ast.With, ast.AsyncWith)):
-                blocks.append(stmt.body)
+                blocks.append((prefix, stmt.body))
             elif isinstance(stmt, (ast.For, ast.AsyncFor, ast.While, ast.If)):
-                blocks.append(stmt.body)
+                blocks.append((prefix, stmt.body))
                 if stmt.orelse:
-                    blocks.append(stmt.orelse)
+                    blocks.append((prefix, stmt.orelse))
             elif isinstance(stmt, (ast.Try, ast.TryStar)):
-                blocks.append(stmt.body)
-                blocks.extend(handler.body for handler in stmt.handlers)
+                blocks.append((prefix, stmt.body))
+                blocks.extend((prefix, handler.body) for handler in stmt.handlers)
                 if stmt.orelse:
-                    blocks.append(stmt.orelse)
+                    blocks.append((prefix, stmt.orelse))
                 if stmt.finalbody:
-                    blocks.append(stmt.finalbody)
+                    blocks.append((prefix, stmt.finalbody))
             elif isinstance(stmt, ast.Match):
-                blocks.extend(case.body for case in stmt.cases)
+                blocks.extend((prefix, case.body) for case in stmt.cases)
+
+
+def _iter_docstring_owners(tree: ast.Module) -> Iterator[ast.Module | ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef]:
+    yield tree
+    for _, node in _statements(tree):
+        if isinstance(node, _SCOPES):
+            yield node
 
 
 def _python(text: str, *, only_candidates: bool = False) -> Iterator[_Prose]:
@@ -242,7 +252,8 @@ def prose(rel: str, text: str) -> Iterator[_Prose]:
 
 
 @cache
-def _markdown() -> MarkdownIt:
+def link_parser(*, tables: bool = False) -> MarkdownIt:
+    """Read link destinations offline, including schemes disabled for rendering."""
     from markdown_it import MarkdownIt
 
     class LinkParser(MarkdownIt):
@@ -252,7 +263,8 @@ def _markdown() -> MarkdownIt:
             # file: destinations visible so local-path policy can refuse them.
             return True
 
-    return LinkParser("commonmark")
+    parser = LinkParser("commonmark")
+    return parser.enable("table") if tables else parser
 
 
 def references(rel: str, text: str) -> Iterator[Reference]:
@@ -261,7 +273,7 @@ def references(rel: str, text: str) -> Iterator[Reference]:
         if not _has_link_syntax(block.text):
             continue
         lines = block.text.split("\n")
-        for token in _markdown().parse(block.text):
+        for token in link_parser().parse(block.text):
             if token.type != "inline" or token.children is None or token.map is None:
                 continue
             cursor = token.map[0]
@@ -281,7 +293,8 @@ def references(rel: str, text: str) -> Iterator[Reference]:
                 yield Reference(block.lines[line], target)
 
 
-def _local(source: str, target: str) -> tuple[str, str] | None:
+def local_target(source: str, target: str) -> tuple[str, str] | None:
+    """Resolve a repository-relative URL or return None for an external destination."""
     parsed = urlsplit(target)
     if re.match(r"^[A-Za-z]:", target):
         raise ValueError("local references cannot use a Windows drive path")
@@ -290,7 +303,7 @@ def _local(source: str, target: str) -> tuple[str, str] | None:
     if parsed.scheme or parsed.netloc:
         return None
     path, fragment = unquote(parsed.path), unquote(parsed.fragment)
-    if (parsed.scheme or parsed.query or "\\" in path or "\0" in path
+    if (parsed.query or "\\" in path
             or any(ord(char) < 32 for char in path + fragment) or path.startswith("/")):
         raise ValueError("local references require a relative file path without a query")
     if not path:
@@ -321,27 +334,16 @@ def python_names(text: str) -> set[str]:
         elif isinstance(target, ast.Starred):
             yield from bindings(target.value)
 
-    def visit(nodes: list[ast.stmt], prefix: str) -> None:
-        for node in nodes:
-            if isinstance(node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
-                name = prefix + node.name
-                names.add(name)
-                visit(node.body, name + ".")
-            elif isinstance(node, ast.Assign):
-                for target in node.targets:
-                    names.update(prefix + name for name in bindings(target))
-            elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
-                names.add(prefix + node.target.id)
-            elif isinstance(node, ast.TypeAlias):
-                names.add(prefix + node.name.id)
-            else:
-                # Conditional declarations retain their lexical owner. Local
-                # imports are references, not declarations defined by this file.
-                for _field, value in ast.iter_fields(node):
-                    if isinstance(value, list) and value and all(isinstance(n, ast.stmt) for n in value):
-                        visit(value, prefix)
-
-    visit(ast.parse(text).body, "")
+    for prefix, node in _statements(ast.parse(text)):
+        if isinstance(node, _SCOPES):
+            names.add(prefix + node.name)
+        elif isinstance(node, ast.Assign):
+            for target in node.targets:
+                names.update(prefix + name for name in bindings(target))
+        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+            names.add(prefix + node.target.id)
+        elif isinstance(node, ast.TypeAlias):
+            names.add(prefix + node.name.id)
     return names
 
 
@@ -419,7 +421,7 @@ def findings(root: Path, corpus: Corpus, *,
         return symbols[rel]
 
     def validate(source: str, ref: Reference) -> None:
-        resolved = _local(source, ref.target)
+        resolved = local_target(source, ref.target)
         if resolved is None:
             return
         target, fragment = resolved
@@ -445,11 +447,8 @@ def findings(root: Path, corpus: Corpus, *,
     for source in sources:
         try:
             text = read(source)
-            # A CommonMark local link or reference definition contains a closing
-            # label followed by a destination, label or colon. Skip unrelated
-            # source before paying for AST/tokenization and comment projection.
-            if (not source.endswith(".py")
-                    and not re.search(r"\][ \t\r\n]*(?:\(|\[|:)", text)):
+            # Python literals can assemble links across tokens and escapes.
+            if not source.endswith(".py") and not _has_link_syntax(text):
                 continue
             refs = list(references(source, text))
         except (OSError, UnicodeError, ValueError, TypeError, SyntaxError, tokenize.TokenError) as exc:
