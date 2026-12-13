@@ -68,7 +68,7 @@
     },
     {
       "path": "docs/requirements-register.md",
-      "sha256": "7c27d3e877c4245c81ad6160eb6bc5e15c6085ba232f117256087033aaf98e61"
+      "sha256": "9bcd903b652385af76ed8f0df1f26a1269ded7d7900296391481f77ee7a4ce90"
     },
     {
       "path": "tools/vos/__init__.py",
@@ -104,7 +104,7 @@
     },
     {
       "path": "tools/vos/corpus.py",
-      "sha256": "5ae4209bd763c79c00c0b388d62d9cd1f322a68735ab9f8d8c8ae19bbf30736d"
+      "sha256": "be898aa390d5d3167b4d9d1b6be0b19b7d86e7d1c87897654ab5ddd1a15cbb5a"
     },
     {
       "path": "tools/vos/dialect.py",

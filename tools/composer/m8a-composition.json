@@ -145,7 +145,7 @@
         },
         {
           "path": "tools/vos/corpus.py",
-          "sha256": "5ae4209bd763c79c00c0b388d62d9cd1f322a68735ab9f8d8c8ae19bbf30736d"
+          "sha256": "be898aa390d5d3167b4d9d1b6be0b19b7d86e7d1c87897654ab5ddd1a15cbb5a"
         },
         {
           "path": "tools/vos/dialect.py",
@@ -239,7 +239,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/rot-firmware.json",
-        "sha256": "475ddb112b25ab63bfb0c9c7e935c64217323fc66201b7e0bcc54bbf4e308034"
+        "sha256": "77c96244395864465d6973e5914f56c64128d625f069505893ef423281c5bafb"
       },
       "artifact_slot": "rot-firmware-artifact",
       "entry": null,
@@ -582,7 +582,7 @@
         },
         {
           "path": "tools/vos/corpus.py",
-          "sha256": "5ae4209bd763c79c00c0b388d62d9cd1f322a68735ab9f8d8c8ae19bbf30736d"
+          "sha256": "be898aa390d5d3167b4d9d1b6be0b19b7d86e7d1c87897654ab5ddd1a15cbb5a"
         },
         {
           "path": "tools/vos/device_registers.py",
@@ -727,7 +727,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/copy-service.json",
-        "sha256": "a3b530fc40d870d4b662982d410ab544bf69d61dcf7000bdd936484b0eba3f2b"
+        "sha256": "a3d6d33ea2068b12af65f2f0becb134af9919859818ba00230fc46b80df3ca31"
       },
       "artifact_slot": "copy-service-artifact",
       "entry": null,
@@ -866,7 +866,7 @@
         },
         {
           "path": "tools/vos/composition_copy.py",
-          "sha256": "5bea653fd8c9b95616b374384685e15db26a0a9b5b4a88e4d49059bdb6c06961"
+          "sha256": "451f213346cf0571dbe6f7e13942f388da66a2b9fb8e221a27d7ad2d80131d7b"
         },
         {
           "path": "tools/vos/composition_mmode.py",
@@ -906,7 +906,7 @@
         },
         {
           "path": "tools/vos/corpus.py",
-          "sha256": "5ae4209bd763c79c00c0b388d62d9cd1f322a68735ab9f8d8c8ae19bbf30736d"
+          "sha256": "be898aa390d5d3167b4d9d1b6be0b19b7d86e7d1c87897654ab5ddd1a15cbb5a"
         },
         {
           "path": "tools/vos/device_registers.py",
@@ -997,6 +997,10 @@
           "sha256": "b59170d22a2a2074c3cdade9510362c8e1fa0a1086694f89afa1b3d7efe67534"
         },
         {
+          "path": "tools/vos/retained_evidence.py",
+          "sha256": "b868d2dcd742900899352ee97f97b7830a60a78748afb08edde3f1eac8b58173"
+        },
+        {
           "path": "tools/vos/ring.py",
           "sha256": "191d0e6fbb0912625bca4ff209168024a9fdb5aefc13a1e19c6024eea2a8b22d"
         },
@@ -1031,7 +1035,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/composer.json",
-        "sha256": "f387771bc69ba695b64af15c29fcce151395812822ac1582c20beacfb191a473"
+        "sha256": "c1954e9a09cc7678aaddfb29d874587b4297a53b0e2c52be533e469cdd5fac86"
       },
       "artifact_slot": "composer-artifact",
       "entry": null,
@@ -1114,7 +1118,7 @@
         },
         {
           "path": "docs/requirements-register.md",
-          "sha256": "7c27d3e877c4245c81ad6160eb6bc5e15c6085ba232f117256087033aaf98e61"
+          "sha256": "9bcd903b652385af76ed8f0df1f26a1269ded7d7900296391481f77ee7a4ce90"
         },
         {
           "path": "tools/vos/__init__.py",
@@ -1150,7 +1154,7 @@
         },
         {
           "path": "tools/vos/corpus.py",
-          "sha256": "5ae4209bd763c79c00c0b388d62d9cd1f322a68735ab9f8d8c8ae19bbf30736d"
+          "sha256": "be898aa390d5d3167b4d9d1b6be0b19b7d86e7d1c87897654ab5ddd1a15cbb5a"
         },
         {
           "path": "tools/vos/dialect.py",
@@ -1235,7 +1239,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/admission.json",
-        "sha256": "e8444fd53d00f9e1e4a259cfbe02c42cee3c4f58dd7f207ee5f6650a34baa4c9"
+        "sha256": "a28e4f69d936b6f8b92208a4a0629d6654df9dbe924445b268fba946db1650c6"
       },
       "artifact_slot": "admission-artifact",
       "entry": null,

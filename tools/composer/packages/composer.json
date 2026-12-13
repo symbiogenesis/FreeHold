@@ -124,7 +124,7 @@
     },
     {
       "path": "tools/vos/composition_copy.py",
-      "sha256": "5bea653fd8c9b95616b374384685e15db26a0a9b5b4a88e4d49059bdb6c06961"
+      "sha256": "451f213346cf0571dbe6f7e13942f388da66a2b9fb8e221a27d7ad2d80131d7b"
     },
     {
       "path": "tools/vos/composition_mmode.py",
@@ -164,7 +164,7 @@
     },
     {
       "path": "tools/vos/corpus.py",
-      "sha256": "5ae4209bd763c79c00c0b388d62d9cd1f322a68735ab9f8d8c8ae19bbf30736d"
+      "sha256": "be898aa390d5d3167b4d9d1b6be0b19b7d86e7d1c87897654ab5ddd1a15cbb5a"
     },
     {
       "path": "tools/vos/device_registers.py",
@@ -253,6 +253,10 @@
     {
       "path": "tools/vos/register.py",
       "sha256": "b59170d22a2a2074c3cdade9510362c8e1fa0a1086694f89afa1b3d7efe67534"
+    },
+    {
+      "path": "tools/vos/retained_evidence.py",
+      "sha256": "b868d2dcd742900899352ee97f97b7830a60a78748afb08edde3f1eac8b58173"
     },
     {
       "path": "tools/vos/ring.py",

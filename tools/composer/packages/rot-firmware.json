@@ -67,7 +67,7 @@
       "id": "boot-signature-boundary",
       "source": {
         "path": "firmware/crypto/README.md",
-        "sha256": "963fac48ad51b8cd318bb419033fd31845cc296353ed02d3f207a515cd491502"
+        "sha256": "3016f0870a5a9e44f304f8715e1dc9ad91bf35e609732b041998a64f3587c158"
       }
     }
   ],
