@@ -102,6 +102,7 @@ def collect(root: Path, *, runner_packages: bool = False) -> tuple[Inventory, di
         raise ValueError(f"{owner}: unable to identify the pinned Node release")
     version("GIT", "https://github.com/nodejs/node.git", f"v{node[1]}", owner)
     commit(openssl.REVISION, "tools/vos/openssl.py")
+    commit(openssl.CANDIDATE_REVISION, "tools/vos/openssl.py (qualification candidate)")
     version("GIT", "https://github.com/verilator/verilator.git", f"v{rtl.VERILATOR_PIN}", "tools/vos/cli/rtl.py")
     gaps["vendored model dependencies and other source-built tools"] = (
         "review exact source identities and upstream feeds in THIRD-PARTY.md; content hashes are not OSV identities")

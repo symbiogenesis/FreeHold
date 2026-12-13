@@ -442,6 +442,8 @@ polling or waiting for Guest CI.
 [openssl-qualification.yml](../../.github/workflows/openssl-qualification.yml)
 runs the full independent comparisons required when the source-bound OpenSSL
 oracle changes. Dispatch it on `main` with a full `revision` already on `main`.
+Select `source: candidate` for 3.5.10. The default `qualified` selection
+replays 3.5.9. [Source and license readings](../../THIRD-PARTY.md#post-quantum-validation-inputs)
 Every job cold-installs the locked Rocq toolchain and uses
 [bootstrap_openssl.py](bootstrap_openssl.py) to build the exact checksummed
 OpenSSL release in a private prefix. Consumers verify its source license,

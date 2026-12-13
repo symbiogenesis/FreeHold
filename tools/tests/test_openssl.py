@@ -31,7 +31,8 @@ def _probe(prefix: Path, *, version: str | None = None,
            foreign: bool = False) -> Callable[[list[str], Path], str]:
     def run(argv: list[str], _: Path) -> str:
         if argv[0] != "ldd":
-            return version or f"OpenSSL {openssl.VERSION} fixture (Library: OpenSSL {openssl.VERSION} fixture)"
+            release = openssl.pin()["version"]
+            return version or f"OpenSSL {release} fixture (Library: OpenSSL {release} fixture)"
         crypto = prefix.parent / "foreign.so" if foreign else prefix / "lib/libcrypto.so.3"
         return f"libcrypto.so.3 => {crypto}\nlibssl.so.3 => {prefix / 'lib/libssl.so.3'}\n"
     return run
@@ -106,7 +107,23 @@ def explicit_selection_and_owned_installation() -> None:
         ensure(marker.read_text() == "preserve", "bootstrap overwrote an unrelated installation")
 
 
+def candidate_requires_explicit_selection() -> None:
+    with tempfile.TemporaryDirectory(prefix="vos-openssl-test-") as name:
+        prefix = Path(name).resolve()
+        with (patch.dict(os.environ, openssl.environment(prefix) | {openssl.SELECTION: "candidate"}),
+              patch.object(openssl, "LICENSE_SHA256", hashlib.sha256(b"source/LICENSE.txt").hexdigest()),
+              patch.object(openssl, "_run", side_effect=_probe(prefix))):
+            _fixture(prefix)
+            ensure(openssl.identity()["source"]["revision"] == openssl.CANDIDATE_REVISION,
+                   "source qualification used the wrong immutable pin")
+            with patch.dict(os.environ, {openssl.SELECTION: "qualified"}):
+                _refuses(openssl.identity, "not the selected release")
+            with patch.dict(os.environ, {openssl.SELECTION: "3.5.99"}):
+                _refuses(openssl.identity, "unknown OpenSSL qualification source")
+
+
 def cases() -> list[Case]:
     return [Case("selected source and actual loaded libraries", selected_and_loaded_library),
             Case("stale source build and foreign configuration refuse", stale_build_and_configuration),
-            Case("explicit selection never replaces an unowned prefix", explicit_selection_and_owned_installation)]
+            Case("explicit selection never replaces an unowned prefix", explicit_selection_and_owned_installation),
+            Case("candidate requires the named qualification selection", candidate_requires_explicit_selection)]
