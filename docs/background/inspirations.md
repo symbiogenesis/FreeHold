@@ -1079,6 +1079,50 @@ Two live-design notes mirror seL4's "a live design, not a frozen one" (above): C
 
 ---
 
+## ZINC on FPGA <a id="zinc-fpga"></a>
+
+Mark Elvers built [ZINC](https://www.tunbury.org/2026/12/02/zinc-fpga/),
+an OCaml bytecode processor in Hardcaml on a Nexys A7. Its
+[simulation and board setups](https://github.com/mtelvers/zinc-fpga#how-it-fits-together)
+answer different questions. Simulation compared steps with the debug runtime.
+The board ran the OCaml toplevel with host support for missing primitives.
+FreeHold can apply the same testing method with Sail and the scalar RTL.
+
+**Check both observers.** Step comparison caught a missing integer tag
+immediately. [Library startup](https://www.tunbury.org/2026/12/02/zinc-fpga/#the-real-standard-library)
+exposed a mismatch between the 64-bit reference and 32-bit core.
+The reference trace printer itself
+mishandled infix pointers and float arrays.
+The [first capability comparison](../assurance/rtl-cosimulation-harness.md#first-capability-comparison)
+calls for checking the delivered value independently of its trace.
+ZINC could compare some pointers by shape. FreeHold needs exact capability
+bits and tags because two similar objects can confer different authority.
+
+**Exercise the whole board path.** ZINC's [board bring-up](https://www.tunbury.org/2026/12/02/zinc-fpga/#onto-the-board)
+started with serial protocol simulation. Once Elvers pipelined the multiplier,
+address routing to 64 RAM blocks limited timing. In the [DDR2 experiment](https://www.tunbury.org/2026/12/02/zinc-fpga/#ddr2)
+Vivado produced working reads. The openXC7 build failed every read and
+nextpnr warned that it ignored `INTERNAL_VREF`. The cause remains unconfirmed.
+The [board rehearsal](../hardware/fpga-bring-up.md) tests transport and
+constraint handling on the selected part. ZINC's [tiny-cache stress test](https://www.tunbury.org/2026/12/02/zinc-fpga/#the-toplevel) translates
+to legal variations in scheduled service on FreeHold's cacheless path.
+
+**Count repeated work.** A [toplevel profile](https://www.tunbury.org/2026/12/02/zinc-fpga/#making-the-toplevel-quick)
+charged 100 seconds to execution and
+waiting. Core cycles accounted for 0.6 seconds. Byte counts exposed 958
+retries that each rewrote 19 KB.
+The useful diagnostic is to [separate execution from transport](../hardware/fpga-bring-up.md#separate-execution-from-transport)
+before changing a datapath.
+
+**Keep the individual results.** The [article's pre-DDR run](https://www.tunbury.org/2026/12/02/zinc-fpga/#calling-it-done)
+passed 142 of 215 tests. The [repository report](https://raw.githubusercontent.com/mtelvers/zinc-fpga/master/conformance/results.md)
+read on 2026-12-12 lists 161 passes and classifies two out-of-memory
+exceptions as wrong results. The reports lack a common build identity for a
+controlled comparison. Keep each observed failure with its build and record
+the diagnosis separately.
+
+---
+
 ## Codasip X730: the first commercial CHERI-RISC-V application core, shipping evidence and a silicon path, not the base
 
 The **X730** (Codasip) is the first commercially licensable CHERI-RISC-V processor: a 64-bit, in-order, nine-stage, dual-issue application core whose register file and selected CSRs widen to 129 bits to hold a 128-bit capability and its tag, with a capability-checking unit that every instruction issues to alongside another execution unit, their outputs combined at commit.
