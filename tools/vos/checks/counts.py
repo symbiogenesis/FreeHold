@@ -42,7 +42,7 @@ from vos.checks.counts_model import citation_window, excluded_forms, model_citat
 from vos.checks.counts_owned import owned_figures
 from vos.checks.counts_tagplane import TAG_PLANE, tag_plane
 from vos.cli import provision
-from vos.register import REGISTER, cj_class, cj_status
+from vos.register import CJ_ROW_RE, REGISTER, cj_class, cj_status
 
 if TYPE_CHECKING:
     from . import Context
@@ -371,8 +371,7 @@ def _quantities(ctx: Context) -> dict[str, int]:
         "cj-authored": classes.count("authored"),
         "cj-partial": classes.count("partial"),
         "cj-unauthored": classes.count("unauthored"),
-        "cj-theorems": sum(1 for ln in art.cj_lines
-                           if re.match(r"^\| `CJ-[A-Z-]+` \|", ln)),
+        "cj-theorems": sum(1 for ln in art.cj_lines if CJ_ROW_RE.match(ln)),
         "cj-conferring": len(sh["cj_confer"]),
         "fc-seams": len(sh["fc_seams"]),
         "fc-conferrals": len(sh["fc_confer"]),

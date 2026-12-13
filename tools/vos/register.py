@@ -14,11 +14,14 @@ ABSENCE_CONTRACT = "docs/hardware/absence-contract.md"
 ISA_PROFILE = "docs/hardware/isa-profile.md"
 COVERAGE_MATRIX = "docs/assurance/coverage-matrix.md"
 
+CJ_ID_PATTERN = r"CJ-[A-Z][A-Z-]*"
+CJ_TOKEN_RE = re.compile(rf"(?<![\w-]){CJ_ID_PATTERN}(?![\w-])")
+CJ_ROW_RE = re.compile(rf"^\| `({CJ_ID_PATTERN})` \|")
+
 _SECTION_RE = re.compile(r"^## §(\d+)")
 _SUBSECTION_RE = re.compile(r"^### (\d+\.\d+) ")
 _ENTRY_RE = re.compile(rf"^\*\*({REQ_ID_PATTERN})\*\* (?:IS|MUST NOT|MUST)")
 _CONFER_RE = re.compile(r"^· (Fail-closed|RoT-fresh):")
-_CJ_TARGET_RE = re.compile(r"^\| `(CJ-[A-Z-]+)`")
 
 
 @dataclass
@@ -98,7 +101,7 @@ def read_register(corpus: Corpus) -> Register:
                     saw_tail = True
 
         elif lead == "|":
-            m = _CJ_TARGET_RE.match(line)
+            m = CJ_ROW_RE.match(line)
             if m:
                 reg.cj_targets.append(m.group(1))
 
@@ -151,21 +154,19 @@ def read_artifacts(corpus: Corpus) -> Artifacts:
 
     cj = corpus.get(CROWN_JEWELS)
     if cj:
-        art.cj_lines = cj.lines
-        art.cj_rows = [ln for ln in cj.lines if re.match(r"^\| \d+ \|", ln)]
+        art.cj_lines = list(cj.unfenced_lines())
+        art.cj_rows = [ln for ln in art.cj_lines if re.match(r"^\| \d+ \|", ln)]
 
     absence = corpus.get(ABSENCE_CONTRACT)
     if absence:
-        art.absence_ids = [
-            m.group(1) for m in (_ABSENCE_RE.match(ln) for ln in absence.lines) if m
-        ]
+        art.absence_ids = [m.group(1) for _, m in absence.unfenced("A-", _ABSENCE_RE)]
 
     # Collect CSR bank rows per §5.n table and §6 exclusion rows from `isa-profile.md`.
     profile = corpus.get(ISA_PROFILE)
     if profile:
         sec = None
         excluding = False
-        for line in profile.lines:
+        for line in profile.unfenced_lines():
             m = _CSR_SECTION_RE.match(line)
             if m:
                 sec = m.group(1)
@@ -182,7 +183,7 @@ def read_artifacts(corpus: Corpus) -> Artifacts:
 
     matrix = corpus.get(COVERAGE_MATRIX)
     if matrix:
-        for line in matrix.lines:
+        for line in matrix.unfenced_lines():
             cell = _CM_CELL_RE.match(line)
             if cell:
                 pair = f"{cell.group(1)} by {cell.group(2)}"

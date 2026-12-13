@@ -13,7 +13,7 @@
 import re
 from typing import TYPE_CHECKING
 
-from vos.register import REQ_ID_PATTERN
+from vos.register import CJ_ID_PATTERN, REQ_ID_PATTERN
 
 if TYPE_CHECKING:
     from . import Context
@@ -36,7 +36,7 @@ def run(ctx: Context) -> None:
 
     vocab = [
         ("requirement", REQ_ID_PATTERN, reg.ids, "the register"),
-        ("crown-jewel target", r"CJ-[A-Z][A-Z-]*", reg.cj_targets, "the register's CJ- table"),
+        ("crown-jewel target", CJ_ID_PATTERN, reg.cj_targets, "the register's CJ- table"),
         # the absence token carries the suffix for the same reason the requirement one
         # does: `A-12a` is an id, and a pattern stopping at the digits does not report
         # it as unknown but fails the right boundary and skips the citation entirely

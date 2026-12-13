@@ -7,11 +7,19 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from vos.corpus import fence_lines
+
 RECORD = "rtl/synthesis-provenance.md"
 CONFIG = "rtl/vos_c_class_config_pkg.sv"
 
-# Backticked `Name = value` parameter binding inside a table cell.
-SETTING_RE = re.compile(r"`([A-Za-z_][A-Za-z0-9_]*)\s*=\s*([A-Za-z0-9_']+)`")
+_NAME = r"[A-Za-z_][A-Za-z0-9_]*"
+_DECIMAL = r"[0-9]+(?:_[0-9]+)*"
+_SETTING_RE = re.compile(rf"`({_NAME})\s*=\s*({_DECIMAL})`")
+_RATIONALE_RE = re.compile(r"n/a(?=[\s:,]).*\w")
+_FIELD_RE = re.compile(rf"\s*({_NAME})\s*:\s*(.*)")
+_LITERAL_RE = re.compile(
+    rf"(?:(?:bit|int|unsigned)\s*'\s*\(\s*({_DECIMAL})\s*\)|({_DECIMAL}))\s*,?\s*")
+_SV_COMMENTS = re.compile(r'//[^\n]*|/\*.*?(?:\*/|\Z)', re.DOTALL)
 
 _ABSENCE_HEADING = "## 2. The absences the contract enumerates"
 _REMOVAL_HEADING = "## 3. The profile's ISA-visible removals"
@@ -31,7 +39,8 @@ class Row:
     @property
     def is_na(self) -> bool:
         """Return whether the row declares `n/a` (no synthesis parameter applies)."""
-        return not self.settings and self.binding_text.lstrip().startswith("n/a")
+        return (bool(_RATIONALE_RE.match(self.binding_text))
+                and not _SETTING_RE.search(self.binding_text))
 
     @property
     def is_bound(self) -> bool:
@@ -64,11 +73,22 @@ def _cells(line: str) -> list[str]:
     stripped = line.strip()
     if not stripped.startswith("|"):
         return []
-    return [cell.strip() for cell in stripped.strip("|").split("|")]
+    return [cell.strip() for cell in stripped[1:].removesuffix("|").split("|")]
+
+
+def _settings(binding: str) -> tuple[tuple[str, str], ...]:
+    """A setting list is valid only when every comma-separated item parses."""
+    settings: list[tuple[str, str]] = []
+    for item in binding.split(","):
+        match = _SETTING_RE.fullmatch(item.strip())
+        if not match:
+            return ()
+        settings.append((match[1], match[2]))
+    return tuple(settings)
 
 
 def _table(lines: list[str], heading: str, binding_col: int) -> tuple[Row, ...]:
-    """Parse table rows under `heading`, extracting `SETTING_RE` bindings from column `binding_col`."""
+    """Read the binding column of the table under the given heading."""
     rows: list[Row] = []
     inside = False
     for number, line in enumerate(lines, start=1):
@@ -88,7 +108,7 @@ def _table(lines: list[str], heading: str, binding_col: int) -> tuple[Row, ...]:
             continue
         binding = cells[binding_col]
         rows.append(Row(subject=cells[0],
-                        settings=tuple(SETTING_RE.findall(binding)),
+                        settings=_settings(binding),
                         binding_text=binding,
                         line=number))
     return tuple(rows)
@@ -100,6 +120,9 @@ def read(root: Path) -> Record:
     if not path.is_file():
         return Record(absences=(), removals=(), present=False)
     lines = path.read_text(encoding="utf-8").splitlines()
+    for index, hidden in enumerate(fence_lines(lines)):
+        if hidden:
+            lines[index] = ""
     return Record(absences=_table(lines, _ABSENCE_HEADING, binding_col=2),
                   removals=_table(lines, _REMOVAL_HEADING, binding_col=1),
                   present=True)
@@ -110,10 +133,20 @@ def stated_ids(record: Record) -> tuple[str, ...]:
     return tuple(row.subject for row in record.absences if _ID_RE.match(row.subject))
 
 
-def config_values(text: str, name: str) -> tuple[int, ...] | None:
-    """Return integer literals on the `name:` field line in `text`, or `None` if `name` is absent."""
-    pattern = re.compile(rf"^\s*{re.escape(name)}\s*:(.*)$", re.MULTILINE)
-    found = pattern.search(text)
-    if not found:
-        return None
-    return tuple(int(token) for token in re.findall(r"\d+", found.group(1)))
+def decimal(value: str) -> str:
+    """Compare validated decimal literals without a host integer conversion limit."""
+    return value.replace("_", "").lstrip("0") or "0"
+
+
+def config_literals(text: str) -> dict[str, str | None]:
+    """Index the curated package's decimal fields. Ambiguous or nonliteral fields map to None."""
+    fields: dict[str, str | None] = {}
+    for line in _SV_COMMENTS.sub(" ", text).splitlines():
+        field = _FIELD_RE.fullmatch(line)
+        if not field:
+            continue
+        name, value = field[1], field[2]
+        literal = _LITERAL_RE.fullmatch(value)
+        fields[name] = (decimal(literal[1] or literal[2])
+                        if literal and name not in fields else None)
+    return fields
