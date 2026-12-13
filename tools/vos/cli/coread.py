@@ -18,7 +18,7 @@ from pathlib import Path
 
 from vos import coread
 from vos import corpus as corpus_mod
-from vos.corpus import ANCHOR_RE, PROSE
+from vos.corpus import PROSE
 from vos.register import REGISTER, read_register
 
 RULE = "tools/run.py coread"
@@ -119,28 +119,17 @@ def _where(root: Path, idents: list[str]) -> int:
     if unknown:
         raise SystemExit(f"no requirement '{', '.join(unknown)}' in the register")
 
-    doc = corpus.by_name[PROSE]
     anchor_at: dict[str, int] = {}
-    for m in ANCHOR_RE.finditer(doc.raw):
-        i = doc.line_of(m.start())
-        if not doc.fenced[i] and m.group(1) not in anchor_at:
-            anchor_at[m.group(1)] = i + 1
-
-    regdoc = corpus.by_name[REGISTER]
-    entry_at: dict[str, int] = {}
-    for i, line in enumerate(regdoc.lines):
-        for ident in idents:
-            if ident not in entry_at and line.startswith(f"**{ident}** "):
-                entry_at[ident] = i + 1
+    for i, anchors in corpus.prose_anchors.items():
+        for anchor in anchors:
+            anchor_at.setdefault(anchor, i + 1)
 
     marks = coread.bookmarks(corpus, reg)
     for ident in idents:
         print(f"{ident}:")
         for mark in marks[ident]:
-            if mark in anchor_at:
-                print(f"  {PROSE}:{anchor_at[mark]}  #{mark}")
-        if ident in entry_at:
-            print(f"  {REGISTER}:{entry_at[ident]}")
+            print(f"  {PROSE}:{anchor_at[mark]}  #{mark}")
+        print(f"  {REGISTER}:{reg.entry_lines[ident][0] + 1}")
     return 0
 
 

@@ -11,14 +11,13 @@ its citing bookmark ([vos/coread.py](../coread.py)).
 """
 
 import argparse
-import re
 import subprocess
 from pathlib import Path
 
 from vos import coread
 from vos import corpus as corpus_mod
-from vos.corpus import ANCHOR_RE, PROSE, Corpus
-from vos.register import REGISTER, REQ_ID_PATTERN, read_register
+from vos.corpus import PROSE, Corpus
+from vos.register import REGISTER, read_register
 
 BANNER = (
     "*A generated reading view, never a source: the specification's prose with each "
@@ -28,42 +27,23 @@ BANNER = (
     "regenerate.*"
 )
 
-_ENTRY_LEAD_RE = re.compile(rf"^\*\*({REQ_ID_PATTERN})\*\* ")
-
-
-def _entry_blocks(corpus: Corpus, ids: set[str]) -> dict[str, list[str]]:
-    """Return each requirement entry's contiguous register lines as blockquote lines."""
-    doc = corpus.by_name[REGISTER]
-    out: dict[str, list[str]] = {}
-    i = 0
-    while i < len(doc.lines):
-        m = _ENTRY_LEAD_RE.match(doc.lines[i])
-        if m and m.group(1) in ids and m.group(1) not in out:
-            block: list[str] = []
-            j = i
-            while j < len(doc.lines) and doc.lines[j]:
-                block.append("> " + doc.lines[j])
-                j += 1
-            out[m.group(1)] = block
-            i = j
-        else:
-            i += 1
-    return out
-
 
 def weave(corpus: Corpus) -> tuple[list[str], int, list[str]]:
     """The woven lines, how many entries were placed, and any entry left homeless."""
     reg = read_register(corpus)
     spec = corpus.by_name[PROSE]
-    blocks = _entry_blocks(corpus, reg.id_set)
+    register = corpus.by_name[REGISTER].lines
     marks = coread.bookmarks(corpus, reg)
+
+    def quote(ident: str) -> list[str]:
+        return ["> " + register[i] for i in reg.entry_lines[ident]]
 
     home: dict[str, list[str]] = {}      # bookmark -> entries rendered beneath it
     repeats: dict[str, list[str]] = {}   # bookmark -> entries it cites again
     homeless: list[str] = []
     for ident in reg.ids:
         targets = marks.get(ident, [])
-        if not targets or ident not in blocks:
+        if not targets:
             homeless.append(ident)
             continue
         base = "r" + ident[1:].lower()
@@ -73,21 +53,14 @@ def weave(corpus: Corpus) -> tuple[list[str], int, list[str]]:
             if other != anchor:
                 repeats.setdefault(other, []).append(ident)
 
-    # every unfenced anchor, in order of appearance on its line
-    at: dict[int, list[str]] = {}
-    for m in ANCHOR_RE.finditer(spec.raw):
-        i = spec.line_of(m.start())
-        if not spec.fenced[i]:
-            at.setdefault(i, []).append(m.group(1))
-
     lines: list[str] = [BANNER, ""]
     placed = 0
     for i, line in enumerate(spec.lines):
         lines.append(line)
-        for anchor in at.get(i, ()):
+        for anchor in corpus.prose_anchors.get(i, ()):
             for ident in home.get(anchor, ()):
                 lines.append("")
-                lines.extend(blocks[ident])
+                lines.extend(quote(ident))
                 placed += 1
             cited = repeats.get(anchor, ())
             if cited:
@@ -100,7 +73,7 @@ def weave(corpus: Corpus) -> tuple[list[str], int, list[str]]:
         lines += ["", "## Entries no bookmark places", ""]
         for ident in homeless:
             lines.append("")
-            lines.extend(blocks.get(ident, [f"> **{ident}** (block unreadable)"]))
+            lines.extend(quote(ident))
     return lines, placed, homeless
 
 

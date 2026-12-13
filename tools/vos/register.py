@@ -33,6 +33,7 @@ class Register:
     cj_targets: list[str] = field(default_factory=list)
     subsection: dict[str, str | None] = field(default_factory=dict)   # id -> "15.4"
     body: dict[str, str] = field(default_factory=dict)                # id -> entry line
+    entry_lines: dict[str, list[int]] = field(default_factory=dict)   # id -> source line indices
     trace_of: dict[str, str] = field(default_factory=dict)            # id -> · Trace: line
     per_section: dict[str, int] = field(default_factory=dict)         # section -> entry count
     confers: dict[str, dict[str, str]] = field(default_factory=dict)  # kind -> (id -> line)
@@ -71,6 +72,7 @@ def read_register(corpus: Corpus) -> Register:
                 reg.ids.append(current)
                 reg.subsection[current] = subsec
                 reg.body[current] = line
+                reg.entry_lines[current] = [i]
                 reg.accepts[current] = 0
                 reg.accept_text[current] = ""
                 if bool(section):
@@ -81,6 +83,7 @@ def read_register(corpus: Corpus) -> Register:
                 # `entry` remains set after `· Trace:` clears `current`, so acceptance
                 # criteria placed after a conferral or trace line are recorded in `late_accept`.
                 reg.accepts[entry] += 1
+                reg.entry_lines[entry].append(i)
                 reg.accept_text[entry] += " " + line
                 if saw_tail:
                     reg.late_accept.append(entry)
@@ -88,9 +91,11 @@ def read_register(corpus: Corpus) -> Register:
                 m = _CONFER_RE.match(line)
                 if m:
                     reg.confers.setdefault(m.group(1), {})[current] = line
+                    reg.entry_lines[current].append(i)
                     saw_tail = True
                 elif line.startswith("· Trace:"):
                     reg.trace_of[current] = line
+                    reg.entry_lines[current].append(i)
                     current = None
                     saw_tail = True
 

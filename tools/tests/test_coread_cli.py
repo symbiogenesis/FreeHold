@@ -163,6 +163,12 @@ def _where_pair() -> None:
            f"--where names both sides' file:line sites, got {done.stdout!r}")
     ensure("r-01-001" not in done.stdout and "r-01-003" not in done.stdout,
            f"--where prints one pair's sites, not the register's, got {done.stdout!r}")
+    files = _fixture()
+    files["docs/requirements-register.md"] = "```\n**R-01-002** MUST decoy.\n```\n" + _REGISTER
+    with sandbox_tree(files) as root:
+        done = _run(root, "--where", "R-01-002")
+        ensure(done.returncode == 0 and "docs/requirements-register.md:12" in done.stdout,
+               f"--where must skip the fenced header: {done.stdout!r}")
 
 
 def _bless_one_then_all() -> None:
