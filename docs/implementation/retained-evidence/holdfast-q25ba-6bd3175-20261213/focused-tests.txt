@@ -1,0 +1,96 @@
+test_holdfast_bindings
+=== tests ===
+ok test_holdfast_bindings: 6 case(s)
+6 case(s) run; 0 slow case(s) skipped; 0 case(s) skipped for unavailable lanes.
+the tools behave as their tests hold them to.
+
+test_holdfast_elaborate
+=== tests ===
+ok test_holdfast_elaborate: 79 case(s)
+79 case(s) run; 0 slow case(s) skipped; 0 case(s) skipped for unavailable lanes.
+the tools behave as their tests hold them to.
+
+test_holdfast_first_slice
+=== tests ===
+ok test_holdfast_first_slice: 17 case(s)
+ok test_holdfast_first_slice_receipts: 22 case(s)
+39 case(s) run; 0 slow case(s) skipped; 0 case(s) skipped for unavailable lanes.
+the tools behave as their tests hold them to.
+
+test_holdfast_packet
+=== tests ===
+ok test_holdfast_packet_entry: 10 case(s)
+ok test_holdfast_packet_entry_audit: 8 case(s)
+ok test_holdfast_packet_erasure: 2 case(s)
+ok test_holdfast_packet_example: 3 case(s)
+ok test_holdfast_packet_outcome: 3 case(s)
+ok test_holdfast_packet_protected: 3 case(s)
+ok test_holdfast_packet_runtime: 2 case(s)
+ok test_holdfast_packet_source_core: 17 case(s)
+ok test_holdfast_packet_trace: 3 case(s)
+ok test_holdfast_packet_trace_reader: 1 case(s)
+52 case(s) run; 0 slow case(s) skipped; 0 case(s) skipped for unavailable lanes.
+the tools behave as their tests hold them to.
+
+test_holdfast_parser_cache
+=== tests ===
+ok test_holdfast_parser_cache: 6 case(s)
+6 case(s) run; 0 slow case(s) skipped; 0 case(s) skipped for unavailable lanes.
+the tools behave as their tests hold them to.
+
+test_holdfast_core_soundness
+=== tests ===
+ok test_holdfast_core_soundness: 16 case(s)
+16 case(s) run; 0 slow case(s) skipped; 0 case(s) skipped for unavailable lanes.
+the tools behave as their tests hold them to.
+
+test_holdfast_frontend_correspondence
+=== tests ===
+ok test_holdfast_frontend_correspondence: 5 case(s)
+5 case(s) run; 0 slow case(s) skipped; 0 case(s) skipped for unavailable lanes.
+the tools behave as their tests hold them to.
+
+test_holdfast_runtime_bindings
+=== tests ===
+ok test_holdfast_runtime_bindings: 3 case(s)
+3 case(s) run; 0 slow case(s) skipped; 0 case(s) skipped for unavailable lanes.
+the tools behave as their tests hold them to.
+
+test_holdfast_trace_runtime
+=== tests ===
+ok test_holdfast_trace_runtime: 8 case(s)
+8 case(s) run; 0 slow case(s) skipped; 0 case(s) skipped for unavailable lanes.
+the tools behave as their tests hold them to.
+
+test_holdfast_freehold
+=== tests ===
+ok test_holdfast_freehold_handoff: 16 case(s)
+ok test_holdfast_freehold_readiness_cli: 7 case(s)
+23 case(s) run; 0 slow case(s) skipped; 0 case(s) skipped for unavailable lanes.
+the tools behave as their tests hold them to.
+
+test_holdfast_smt_trial
+=== tests ===
+ok test_holdfast_smt_trial: 2 case(s)
+2 case(s) run; 0 slow case(s) skipped; 0 case(s) skipped for unavailable lanes.
+the tools behave as their tests hold them to.
+
+test_holdfast_fixed_width_inline_arith
+=== tests ===
+ok test_holdfast_fixed_width_inline_arith: 6 case(s)
+6 case(s) run; 0 slow case(s) skipped; 0 case(s) skipped for unavailable lanes.
+the tools behave as their tests hold them to.
+
+verifiedos-holdfast
+=== tests ===
+ok test_holdfast_copy: 3 case(s)
+ok test_holdfast_entry_bridge: 1 case(s)
+ok test_holdfast_handoff_census: 7 case(s)
+ok test_holdfast_native_ir: 16 case(s)
+ok test_holdfast_packet_entry: 6 case(s)
+ok test_holdfast_pin: 25 case(s)
+ok test_holdfast_q25ba: 10 case(s)
+ok test_holdfast_q35: 4 case(s)
+ok test_holdfast_readiness: 29 case(s)
+the tools behave as their tests hold them to.
+fatal: Not a valid object name unavailable-revision
