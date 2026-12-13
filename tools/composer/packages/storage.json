@@ -131,7 +131,7 @@
       "id": "resident-reads-boundary",
       "source": {
         "path": "components/storage/resident-reads.md",
-        "sha256": "d48c4760f16106e38b2de3653d39269290a7e42ffcdfda15d26dbbcfe9c650dd"
+        "sha256": "4d7af14095c31c9a82f22af481966afc1b8efc8251b7d31691ebc5f8095fb45d"
       }
     },
     {
@@ -152,7 +152,7 @@
       "id": "storage-compartment",
       "source": {
         "path": "docs/implementation/contracts/boot-roster.md",
-        "sha256": "1459d82c93b55148336ac6d001af3db1854b30be98e84f67ea2392bc86cea51d"
+        "sha256": "8c724a6e5eea16d158fa4b5d78bf09c004782b62f6b6b8e834e55cfb5abbd6eb"
       }
     },
     {

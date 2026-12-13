@@ -44,7 +44,7 @@
     },
     {
       "path": "tools/vos/cli/composer.py",
-      "sha256": "94b3a454c20984854ccb7a475f0f94c4a910337f432b44884030228eb1038f4e"
+      "sha256": "944384debc1a2e88414bcb69bacbd924f1309fa4898c9065ec6dd2a3c5fc903b"
     },
     {
       "path": "tools/composer/fixed-package.schema.json",
@@ -127,8 +127,16 @@
       "sha256": "451f213346cf0571dbe6f7e13942f388da66a2b9fb8e221a27d7ad2d80131d7b"
     },
     {
+      "path": "tools/vos/composition_copy_activation.py",
+      "sha256": "8bf48ee62ef571f99130403a5ad570d9bf79a6e89e844daf8cbc6307541c50b6"
+    },
+    {
       "path": "tools/vos/composition_mmode.py",
       "sha256": "553a0bc579feb64a2f18c4be6d76ed8e9a102ae4458f9c75349ceac5a9ce3be4"
+    },
+    {
+      "path": "tools/vos/composition_packet.py",
+      "sha256": "aa46ab1b2e22c6aef09a2d8e069f8b226968405265bdfade4c591f4cd2ebe691"
     },
     {
       "path": "tools/vos/composition_staged.py",
@@ -201,6 +209,10 @@
     {
       "path": "tools/vos/gallina.py",
       "sha256": "9b03d499ab655d036b86989f1daee2e61ed9f0da764dd6d1e75b71fcb3793f2f"
+    },
+    {
+      "path": "tools/vos/holdfast_packet_caller.py",
+      "sha256": "29bc59e2d133865bd6bbb8c01c5cfde7dcfdbf7fea9ac84e1ba4d80f07698de7"
     },
     {
       "path": "tools/vos/image.py",
@@ -310,7 +322,7 @@
       "id": "composition-projections",
       "source": {
         "path": "docs/implementation/contracts/boot-roster.md",
-        "sha256": "1459d82c93b55148336ac6d001af3db1854b30be98e84f67ea2392bc86cea51d"
+        "sha256": "8c724a6e5eea16d158fa4b5d78bf09c004782b62f6b6b8e834e55cfb5abbd6eb"
       }
     }
   ],
