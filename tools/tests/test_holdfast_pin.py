@@ -5,6 +5,7 @@ import gzip
 import hashlib
 import json
 import subprocess
+import sys
 import tempfile
 from copy import deepcopy
 from io import StringIO
@@ -629,6 +630,61 @@ def _cli_forwards_fresh_flag() -> None:
         ensure(rc == 0 and captured.get("fresh") is True, f"expected fresh=True, got {captured!r}")
 
 
+def _optimized_replay_probes() -> None:
+    # Run the same scripts in isolated optimized interpreters. Stand in for the
+    # external proof tools, compiler and prior revision with tiny fixed inputs.
+    fixture = """
+import subprocess, sys
+from pathlib import Path
+from unittest.mock import MagicMock
+toolchain = sys.modules["toolchain"] = MagicMock()
+proof = toolchain.first_slice.PACKET_SOURCE_PROOF
+proof.source = "original.v"
+proof.evidence.return_value = "checked"
+proof.audit.return_value = "audit"
+toolchain.proofenv.rocq_command.return_value = ["original.v"]
+toolchain.proofenv.rocqchk_command.return_value = ["original.v"]
+toolchain.copy_service_trial.COPY_SERVICE_EXAMPLE = "original.v"
+toolchain.sync_lowering.lower_module.return_value.c_source = "lowered"
+toolchain.copy_service_trial._render_vos_copy_service_header.return_value = Path("adapter").read_text(encoding="utf-8")
+subprocess.check_output = lambda *a, **kw: b'def _render_vos_copy_service_header(source): return "prior"'
+"""
+    with tempfile.TemporaryDirectory(prefix="vos-hf-probes-") as td:
+        root = Path(td)
+
+        def run(script: str, *args: str, refuse: bool = False) -> None:
+            result = subprocess.run(
+                [sys.executable, "-I", "-B", "-O", "-c", fixture + script, *args],
+                cwd=root, capture_output=True, text=True, timeout=30, check=False)
+            if refuse:
+                ensure(result.returncode != 0 and "ValueError" in result.stderr,
+                       f"optimized probe missed a mismatch: {result.stdout} {result.stderr}")
+            else:
+                ensure(result.returncode == 0 and isinstance(json.loads(result.stdout), dict), result.stderr)
+
+        receipt = {"directory": ".", "steps": [{"log": "PacketSourceCorrespondence.assumptions.log"}],
+                   "packet_source_correspondence": "checked"}
+        files = {"original.v": "proof", "packet_source_correspondence.v": "proof",
+                 "PacketSourceCorrespondenceAssumptions.v": "audit",
+                 "PacketSourceCorrespondence.kernel.log": "", "FirstSlice.kernel.log": "",
+                 "tools/opam/rocq.lock": "", "tools/toolchain/copy_service_trial.py": "",
+                 "receipt.json": json.dumps(receipt), "adapter": "current"}
+        for name, text in files.items():
+            (root / name).parent.mkdir(parents=True, exist_ok=True)
+            (root / name).write_text(text, encoding="utf-8")
+        run(holdfast_pin_replay._PROOF_PROBE, "receipt.json", ".")
+        for name, changed in (
+            ("receipt.json", json.dumps({**receipt, "packet_source_correspondence": "changed"})),
+            ("packet_source_correspondence.v", "changed"), ("PacketSourceCorrespondenceAssumptions.v", "changed"),
+        ):
+            (root / name).write_text(changed, encoding="utf-8")
+            run(holdfast_pin_replay._PROOF_PROBE, "receipt.json", ".", refuse=True)
+            (root / name).write_text(files[name], encoding="utf-8")
+        run(holdfast_pin_replay._ADAPTER_PROBE, ".", "pin", ".")
+        (root / "adapter").write_text("prior", encoding="utf-8")
+        run(holdfast_pin_replay._ADAPTER_PROBE, ".", "pin", ".", refuse=True)
+
+
 def _effect_syntax_replay_refuses_substitutions() -> None:
     before, after = holdfast_pin_replay._EFFECT_SYNTAX_REVISIONS
     field = "lowered_c_sha256"
@@ -1034,6 +1090,7 @@ def cases() -> list[Case]:
         Case("holdfast-pin-reuse-eligibility-fail-closed", _reuse_eligibility_fail_closed),
         Case("holdfast-pin-reused-bundles-checked-and-refused", _reused_bundles_checked_and_refused_on_tamper_or_chain),
         Case("holdfast-pin-cli-forwards-fresh-flag", _cli_forwards_fresh_flag),
+        Case("holdfast-pin-optimized-replay-probes", _optimized_replay_probes),
         Case("holdfast-pin-effect-syntax-refuses-substitutions", _effect_syntax_replay_refuses_substitutions),
         Case("holdfast-pin-guarded-quantifier-transition", _guarded_quantifier_transition_refuses_substitutions),
         Case("holdfast-pin-diagnostic-parser-and-client-transition", _diagnostic_parser_and_client_transition),
