@@ -2,12 +2,17 @@
 """Check a bounded scalar release-dossier fixture, never a production release."""
 
 import json
+import os
 import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
+from filelock import FileLock
+
 from vos import receipts
+from vos.atomic import atomic_path
 from vos.composer import canonical_bytes
 from vos.jsonutil import unique_object
 
@@ -281,17 +286,20 @@ def _prior_keys(snapshot: bytes | None, expected: str | None) -> dict[str, str]:
     if (type(snapshot) is not bytes or expected is None
             or receipts.digest_bytes(snapshot) != _sha(expected, "prior identity")):
         raise DossierError("prior: missing or stale fixture snapshot")
-    row = _record(snapshot, "prior", _SNAPSHOT)
+    return _snapshot(snapshot)[0]
+
+
+def _snapshot(data: bytes) -> tuple[dict[str, str], str | None]:
+    row = _record(data, "prior", _SNAPSHOT)
     if row["production_release"] is not False or row["tier"] != "research-structure":
         raise DossierError("prior: expected a quarantined trial")
     for field in ("review_sha256", "manifest_sha256", "observations_sha256"):
         _sha(row[field], f"prior/{field}")
-    if row["prior_sha256"] is not None:
-        _sha(row["prior_sha256"], "prior/predecessor")
+    predecessor = None if row["prior_sha256"] is None else _sha(row["prior_sha256"], "prior/predecessor")
     keys = _object(row["claim_keys"], "prior/claim_keys")
     if not keys:
         raise DossierError("prior: empty claim set")
-    return {_name(name, "prior claim"): _sha(value, "prior key") for name, value in keys.items()}
+    return {_name(name, "prior claim"): _sha(value, "prior key") for name, value in keys.items()}, predecessor
 
 
 def _trial_context(trial: Trial, checked: _Inspection, prior_sha256: str | None,
@@ -372,3 +380,61 @@ def prepare(trial: Trial, *, replay: Callable[[Witness], bool], replay_sha256: s
         "observations_sha256": trial.observations_sha256, "claim_keys": keys,
     })
     return TrialResult(snapshot, tuple(replayed), tuple(reused))
+
+
+def _current(directory: Path) -> bytes | None:
+    if not directory.is_absolute() or directory.resolve(strict=True) != directory:
+        raise DossierError("fixture directory must be absolute and must not redirect")
+    path = directory / "current.json"
+    if path.is_symlink() or path.resolve() != path:
+        raise DossierError("fixture receipt must not redirect")
+    try:
+        return path.read_bytes()
+    except FileNotFoundError:
+        return None
+
+
+def recover(directory: Path, *, prior_sha256: str | None, proposed_sha256: str | None) -> str | None:
+    """Recognize only the current or pending root retained by the trusted caller."""
+    data = _current(directory)
+    if data is None and prior_sha256 is None:
+        return None
+    if data is None:
+        raise DossierError("recovery: missing current receipt")
+    root = receipts.digest_bytes(data)
+    if root not in (prior_sha256, proposed_sha256):
+        raise DossierError("recovery: unrecognized fixture receipt")
+    _, predecessor = _snapshot(data)
+    if root != prior_sha256 and predecessor != prior_sha256:
+        raise DossierError("recovery: proposal belongs to a different predecessor")
+    return root
+
+
+def promote(directory: Path, trial: Trial, *, prior_sha256: str | None,
+            replay: Callable[[Witness], bool], replay_sha256: str,
+            remember_proposal: Callable[[str], bool]) -> TrialResult:
+    """Publish one complete quarantined receipt in a caller-owned private directory.
+
+    The trusted caller retains both recovery choices before replacement and
+    reconciles them with [recover](release_dossier.py#recover) after interruption.
+    Only a research receipt is published. This never selects a boot image.
+    """
+    prior = _current(directory)
+    result = prepare(trial, replay=replay, replay_sha256=replay_sha256,
+                     prior=prior, prior_sha256=prior_sha256)
+    lock = directory / ".promotion.lock"
+    if lock.is_symlink() or lock.resolve() != lock:
+        raise DossierError("fixture lock must not redirect")
+    with FileLock(lock, timeout=30, fallback_to_soft=False):
+        if _current(directory) != prior:
+            raise DossierError("promotion: predecessor changed during checking")
+        with atomic_path(directory / "current.json") as pending:
+            with pending.open("wb") as stream:
+                stream.write(result.snapshot)
+                stream.flush()
+                os.fsync(stream.fileno())
+            if remember_proposal(result.root) is not True:
+                raise DossierError("promotion: proposal retention refused")
+            if _current(directory) != prior or receipts.digest(pending) != result.root:
+                raise DossierError("promotion: receipt changed before publication")
+    return result

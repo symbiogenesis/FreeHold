@@ -268,9 +268,32 @@ missing key or mismatch requires successful replay by the supplied checker.
 The [controls](../../../tools/quarantine/tests/test_release_dossier.py#cases)
 compare the reported replay set with actual callback invocations.
 
+### Atomic publication of a trial receipt
+
+The [host publisher](../../../tools/quarantine/release_dossier.py#promote)
+reads the predecessor from a private directory and runs the trial before
+acquiring the publication lock. It checks the predecessor again under the
+lock, writes and synchronizes a complete sibling file, and requires the
+caller to retain the proposed digest alongside the current root. It checks
+both files before atomically replacing `current.json`. The published receipt
+binds the review, manifest, staging observations, predecessor and every
+checked claim key. It always withholds production release.
+
+After an interrupted write, [recovery](../../../tools/quarantine/release_dossier.py#recover)
+recognizes only the predecessor or its retained proposal. The caller supplies
+both identities independently of the directory and retires the losing choice
+after recovery. An abrupt child-process exit immediately before replacement
+leaves the predecessor selected. An exit immediately after replacement selects
+the complete successor. Each recovered receipt supports a further trial. The
+controls also refuse failed synchronization, missing proposal retention,
+corrupted receipts and a writer whose predecessor changed during replay.
+
+This exercises process interruption on the host filesystem. Production needs
+protected storage for the selection and recovery roots, durability across
+power loss, and atomic publication of the actual generation.
+
 Q50a still requires independent authentication, real isolation and
 equivalence evidence, and replay of the actual admission, proof, physical,
-workload and extension witnesses. The fixture callbacks supply no such
-verdicts. Production promotion remains open under
-[R-18-004f](../../spec.md#r-18-004f). The fixture stays outside the default
-check and release loop.
+workload and extension witnesses under [R-18-004f](../../spec.md#r-18-004f).
+The fixture callbacks supply no such verdicts. The fixture stays outside
+the default check and release loop.
