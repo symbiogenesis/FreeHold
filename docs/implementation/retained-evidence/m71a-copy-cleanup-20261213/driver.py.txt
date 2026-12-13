@@ -1,0 +1,179 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Replay the bounded M7.1a controller with tools on PYTHONPATH in its guest checkout.
+
+Arguments: retained package.s, simulator, model build receipt and fresh native output directory.
+The corresponding checkout output directory under out/ must be fresh too.
+"""
+
+import gzip
+import io
+import json
+import tarfile
+import runpy
+import sys
+from pathlib import Path
+
+from vos import asm, compiler_diff, composition_copy as copy, composition_copy_activation as observe
+from vos import copy_activation as act, copy_service, model_build_receipt, fixed_boot, fixed_composition, image
+from vos import package_artifacts as cas, receipts, trace
+
+ROOT = Path.cwd()
+PRIOR = ROOT / "docs/implementation/retained-evidence/m71a-tight-copy-20261212/driver.py.txt"
+
+
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def model_binding(sim, receipt, git):
+    require(receipts.digest(receipt) == "49e7b3f1dbdd914ca224bfab4a2e0413b5b68402257298eec4dee11a6f15521b",
+            "unexpected development model receipt")
+    build = json.loads(receipt.read_bytes())
+    revision = git("rev-parse", build["observed_revision"] + "^{commit}").decode().strip()
+    tree = git("-c", "core.autocrlf=false", "archive", revision, "model")
+    with tarfile.open(fileobj=io.BytesIO(tree)) as archive:
+        original = {f.name: cas.digest(archive.extractfile(f).read()) for f in archive if f.isfile()}
+    model_build_receipt.require_build(build, receipts.digest(sim), original)
+    current = receipts.inputs(ROOT, "model")
+    drift = sorted(k for k in original.keys() | current.keys() if original.get(k) != current.get(k))
+    require(not any(k.startswith(("model/model/", "model/config/", "model/c_emulator/")) for k in drift),
+            f"model execution sources changed: {drift}")
+    return {"revision": revision, "different_model_inputs": drift, "source_matched": not drift}
+
+
+def main(stream, simulator, receipt, native):
+    require(receipts.digest(PRIOR) == "6131597b39af3a04afb780cd28a4637be12fd9c355b8fc438bd1a62597e363b3",
+            "prior model binding changed")
+    prior = runpy.run_path(str(PRIOR))
+    packager = prior["PACKAGER"]
+    require(receipts.digest(packager) == "d0e39a0f21ac8b6ee4e3097b60d90b5a3f8a2668b9157f4b3f03298ace1c1de5",
+            "package construction changed")
+    layout = runpy.run_path(str(packager))
+    profile = prior["PROFILE"]
+    git = prior["git"]
+    revision = git("rev-parse", "HEAD").decode().strip()
+    require(not git("status", "--porcelain", "--ignore-submodules=all"), "dirty producer")
+    model = model_binding(simulator, receipt, git)
+    bound = {}
+    path = Path(copy.QUALIFIED_ACTIVATION)
+    reference, ref = copy._retained_report(ROOT, bound, path.as_posix(), copy.QUALIFIED_ACTIVATION_SHA256)
+    target, product = copy._retained_report(
+        ROOT, bound, path.with_name("target-record.json").as_posix(), copy.QUALIFIED_ACTIVATION_SHA256)
+    expected = {Path(p).name: v for p, v in reference["inputs_sha256"].items()}
+    tracked = {p: receipts.digest(p) for p in (
+        stream, simulator, receipt, PRIOR, packager, ROOT / profile, Path(__file__),
+        Path(act.__file__), Path(observe.__file__), ROOT / "interfaces/ring-reference.json")}
+    require(target["assembly_sha256"] == tracked[stream] == expected["package.s"]
+            and product["sha256"] == expected["target-record.json"]
+            and target["source_record_sha256"] == expected["source-record.json"]
+            and tracked[ROOT / profile] == expected["verifiedos.json"], "historical input drift")
+    sections, symbols, _ = asm.Assembler(compiler_diff.normalize(stream.read_text()), "retained copy").assemble()
+    text, data = sections
+    body = bytes(text.data)
+    offsets = target["assembly_observation"]["public_entry_offsets"]
+    require(not data.data and all(symbols[name] == (".text", text.addr + off) for name, off in offsets.items())
+            and all(row["code_sha256"] == cas.digest(body) and row["code_bytes"] == len(body)
+                    for row in reference["results"].values()), "historical RX or ABI drift")
+    generation = copy_service.configuration(ROOT).generation
+    output = Path("out") / native.name
+    native.mkdir(parents=True)
+    output.mkdir(parents=True)
+    controls = {f"{base}-{name}": name for name in act.CALLS for base in ("lower", "upper")}
+    context = {field: cas.digest(("copy-cleanup-development/" + field).encode()) for field in
+               ("target", "specification", "model", "descriptor", "profile", "decoder", "dictionary")}
+    package = layout["package"]
+    results = {}
+    first = offsets[act.CALLS[0]]
+    for case in ("lower", "upper", *controls):
+        directory = output / case
+        directory.mkdir()
+        placement = case.split("-")[0]
+        base = layout["LAYOUTS"][placement]
+        address = base + act.SERVICE_OFFSET
+        require(address == int(reference["results"][placement]["copy_base"], 16), "wrong placement")
+        positive = case not in controls
+        caller = act.controller(base, offsets, body, generation)
+        tohost = caller.symbols["tohost"][1]
+        service = act.padded(body, address)
+        source = cas.canonical(product)
+        if not positive:
+            fault = controls[case]
+            service = act.padded(act.fault_control(body, offsets, fault), address)
+            source = cas.canonical({"control": fault, "original": product, "offset": offsets[fault],
+                                    "bytes": service[offsets[fault]:offsets[fault]+12].hex()})
+        member = package(ROOT, directory, "copy-service", context, source,
+                         [("text", "code", 0, 4, service)], first, offsets)
+        identity = package(ROOT, directory, "activation-caller", context, caller.source.encode(),
+                           [("text", "code", 0, 4, caller.text),
+                            ("data", "initializer", act.DATA_OFFSET, 8, caller.initializer)],
+                           0, {"tohost": tohost - base})
+        recipe = directory / "composition.json"
+        elf = directory / "image.elf"
+        store = (directory / "store").as_posix()
+        recipe.write_bytes(cas.canonical({
+            "schema_version": 1, "context": context, "entry": identity,
+            "packages": [{"artifact": identity, "base": base}, {"artifact": member, "base": address}],
+            "memory": [{"base": 0x80000000, "size": 0x80000000, "memory_class": 0,
+                        "writable": True, "executable": True}]}))
+        fixed_composition.compose(ROOT, recipe.as_posix(), store, elf.as_posix())
+        blob = elf.read_bytes()
+        loads = image.read_fixed_loads(blob)
+        require([s.data for s in loads.segments] == [caller.text, caller.initializer, service], "load drift")
+        observation = directory / "observation.json"
+        observation.write_bytes(cas.canonical({
+            "schema_version": 1, "name": case, "composition": recipe.as_posix(), "store": store,
+            "image": elf.as_posix(), "configuration": profile, "inst_limit": 100000,
+            "tohost": hex(tohost), "expected": None}))
+        row = {"service_base": address, "service": member, "service_bytes": len(service),
+               "service_sha256": cas.digest(service), "caller": identity, "caller_bytes": len(caller.text),
+               "image_sha256": cas.digest(blob)}
+        for capture in (True, False):
+            phase = "capture" if capture else "replay"
+            work = native / case / phase
+            run = fixed_boot.run(ROOT, fixed_boot.load_recipe(ROOT, observation.as_posix()), work, simulator,
+                                 timeout=30, refresh=capture or not positive, keep_trace=True)
+            raw = (work / "trace.log").read_bytes()
+            lines = raw.decode().splitlines()
+            print(case, phase, run["htif_exit"], run["trace_digest"], run["findings"], flush=True)
+            require(not run["timed_out"] and run["refreshed"] == (capture and positive)
+                    and bool(run["findings"]) != positive and run["image_sha256"] == row["image_sha256"]
+                    and run["simulator_sha256"] == tracked[simulator], (case, run["findings"]))
+            row[phase + "_sha256"] = cas.digest(raw)
+            row["htif_exit"] = run["htif_exit"]
+            if not positive:
+                require(fixed_boot.load_recipe(ROOT, observation.as_posix()).expected is None, "refused refresh")
+                require(run["htif_exit"] == 156 and run["findings"] == [
+                    "the emulator process exited 1, whatever its output said", "HTIF exit 156",
+                    "--refresh refused: expected digests require a clean run and unchanged inputs"], run["findings"])
+                row.update(findings=run["findings"], refreshed=False)
+            checked = observe.observe_isolated(loads, offsets, body, generation, lines, fault=controls.get(case))
+            require(checked["trace_digest"] == run["trace_digest"] and run["htif_exit"] == (0 if positive else 156),
+                    "observer")
+            if capture:
+                row["observed"] = checked
+                records = trace.normalize_commit(lines)
+            else:
+                require(row["observed"] == checked and records == trace.normalize_commit(lines), "replay")
+                if case in ("lower", "lower-" + act.CALLS[0]):
+                    stem = "success" if positive else "aborted"
+                    (output / (stem + ".elf.gz")).write_bytes(gzip.compress(blob, mtime=0))
+                    (output / (stem + ".log.gz")).write_bytes(gzip.compress(raw, mtime=0))
+        results[case] = row
+    for suffix in ("", *("-" + name for name in act.CALLS)):
+        require(results["lower"+suffix]["service"] == results["upper"+suffix]["service"], "translated member")
+    require(all(receipts.digest(p) == d for p, d in tracked.items()) and
+            git("rev-parse", "HEAD").decode().strip() == revision and
+            not git("status", "--porcelain", "--ignore-submodules=all"), "source drift")
+    copy._stable(bound)
+    report = {"revision": revision, "inputs": {str(p): d for p, d in tracked.items()},
+              "model": model, "historical_copy_revision": reference["revision"], "reference": ref,
+              "generation": generation, "service_body_bytes": len(body), "service_body_sha256": cas.digest(body),
+              "public_entry_offsets": offsets, "results": results,
+              "production_admission": False, "authenticated_handoff": False, "full_roster": False,
+              "current_compiler_qualification": False}
+    (output / "report.json").write_bytes(cas.canonical(report))
+
+
+if __name__ == "__main__":
+    main(*(Path(arg).resolve() for arg in sys.argv[1:]))

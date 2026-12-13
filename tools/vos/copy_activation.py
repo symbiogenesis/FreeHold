@@ -9,7 +9,7 @@ still owns descriptor, context and phase checks in the
 from dataclasses import dataclass
 from typing import Final
 
-from vos import asm, copy_envelope, copy_target, memplan
+from vos import asm, copy_envelope, copy_target, dialect, memplan
 
 DATA_OFFSET: Final = 0x200000
 SERVICE_OFFSET: Final = 0x400000
@@ -38,7 +38,7 @@ def padded(text: bytes, base: int) -> bytes:
 
 
 def _source(base: int, offsets: dict[str, int], service_bytes: int, caller_bytes: int,
-            generation: int) -> str:
+            generation: int, archived: bool) -> str:
     service = base + SERVICE_OFFSET
     lines = [f".equ service_code, {service:#x}", ".text", ".globl _start", "_start:", "    cmove c4, c1"]
 
@@ -96,8 +96,21 @@ def _source(base: int, offsets: dict[str, int], service_bytes: int, caller_bytes
               "    lc c7, 32(c31)", "    ld x5, 0(c7)", "    li x6, 1", "    bne x5, x6, failed",
               "    lc c7, 40(c31)", "    lwu x5, 0(c7)", "    li x6, 7", "    bne x5, x6, failed",
               "    li x5, 0", "    j finish", "failed:", "    li x5, 1", "    j finish",
-              "trap:", "    cspecialrw c31, mtdc, cnull", "    csrr x5, mcause", "    ori x5, x5, 128",
-              "finish:", "    lc c7, 48(c31)", "    slli x5, x5, 1", "    ori x5, x5, 1", "    sd x5, 0(c7)",
+              "trap:"]
+    if archived:
+        # Reproduce the [original successful handoff](../composer/README.md#private-frame-activation).
+        lines.append("    cspecialrw c31, mtdc, cnull")
+    else:
+        lines += ["    cclear 0, 0xffff", "    cclear 1, 0xffff", "    cspecialrw c31, mtdc, cnull",
+                  "    cspecialrw cnull, mepcc, c5"]
+        scrub("abort_cleanup")
+    lines += ["    csrr x5, mcause", "    ori x5, x5, 128", "finish:", "    lc c7, 48(c31)"]
+    if not archived:
+        # Keep only the terminal status, HTIF grant and frame until the last store to the frame.
+        lines += ["    cclear 0, 0xff5f", "    cclear 1, 0x7fff", "    cspecialrw cnull, mtdc, c6"]
+        lines.extend(f"    sc cnull, {offset}(c31)" for offset in range(0, FRAME_BYTES, 8))
+        lines.append("    cmove c31, cnull")
+    lines += ["    slli x5, x5, 1", "    ori x5, x5, 1", "    sd x5, 0(c7)",
               "halt:", "    j halt", ".data", "ring:", f"    .space {copy_target.RING_BYTES}",
               "service_stack:", f"    .space {STACK_BYTES}", "private_frame:", f"    .space {FRAME_BYTES}",
               "payload:", "    .dword 123"]
@@ -106,7 +119,8 @@ def _source(base: int, offsets: dict[str, int], service_bytes: int, caller_bytes
     return "\n".join([*lines, ""])
 
 
-def controller(base: int, offsets: dict[str, int], service: bytes, generation: int) -> Controller:
+def controller(base: int, offsets: dict[str, int], service: bytes, generation: int, *,
+               archived: bool = False) -> Controller:
     """Resolve the caller's own executable bounds after instruction expansion."""
     text = padded(service, base + SERVICE_OFFSET)
     if (set(offsets) != set(copy_envelope.PUBLIC_ENTRIES) or len(set(offsets.values())) != len(offsets)
@@ -115,7 +129,7 @@ def controller(base: int, offsets: dict[str, int], service: bytes, generation: i
         raise ValueError("invalid copy activation entries or generation")
     size = 4096
     for _ in range(4):
-        source = _source(base, offsets, len(text), size, generation)
+        source = _source(base, offsets, len(text), size, generation, archived)
         sections, symbols, entry = asm.Assembler(
             source, "copy activation", text_base=base, data_base=base + DATA_OFFSET).assemble()
         code, data = sections
@@ -126,3 +140,18 @@ def controller(base: int, offsets: dict[str, int], service: bytes, generation: i
             return Controller(source, body, bytes(data.data), symbols)
         size = len(body)
     raise ValueError("unstable copy activation executable extent")
+
+
+def fault_control(body: bytes, offsets: dict[str, int], entry: str) -> bytes:
+    """Spill the sealed return, destroy the stack pointer and attempt a privileged read."""
+    if entry not in CALLS:
+        raise ValueError("unknown copy activation fault entry")
+    start = offsets[entry]
+    words = (("sc", [1, -8, 2]), ("cmove", [2, 0]), ("cspecialrw", [5, dialect.SCRS["mtdc"], 0]))
+    probe = b"".join(dialect.encode(op, args, start + 4 * i).to_bytes(4, "little")
+                     for i, (op, args) in enumerate(words))
+    end = start + len(probe)
+    if (start < 0 or end > len(body) or start % 4
+            or any(start < other < end for other in offsets.values())):
+        raise ValueError("copy activation fault control crosses an entry or code boundary")
+    return body[:start] + probe + body[end:]

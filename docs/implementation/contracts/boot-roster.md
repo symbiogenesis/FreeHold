@@ -640,13 +640,37 @@ stack both raised a bounds violation. Reading MTDC raised a system-register
 permission violation. All three trapped before the attempted effect, returned
 HTIF 156 and left expected digests unset.
 
-The simulator receipt matches the archived model at `a33576f3`. Only model
-documentation differed. This development package uses the historical compiler
-stream. Its single trusted caller and terminal trap handler leave the measured
-[kernel switcher](purecap-abi.md#4-calls-and-returns), descriptor and phase
-checks, fault cleanup before reuse, current compiler qualification and
-authenticated roster execution open. Admission must cover every executable
-word including padding.
+### Terminal copy-service cleanup
+
+At `8ff35275e`, the standalone caller clears the service stack on a synchronous
+service fault. The handler clears all merged registers, recovers the private
+frame from MTDC, invalidates MEPCC and reloads the stack grant from the frame.
+It clears every stack word and tag, regardless of the incoming stack pointer.
+On both success and fault the caller keeps only the status and HTIF grant
+after clearing MTDC, every private frame slot and its frame register.
+
+[Terminal copy-service cleanup on Sail](../retained-evidence/m71a-copy-cleanup-20261213/manifest.json),
+SHA256 `64980a4d2df1fb4c23862839d22381f99f304f95442db995b6cf135944eb7d3b`.
+Both placements replayed successfully with the original service, returning
+HTIF 0. At each of the three public call sites in turn, a
+[control](../../../tools/vos/copy_activation.py#fault_control) spills the tagged
+backward sentry, discards the stack pointer and attempts to read MTDC.
+At both placements the read trapped without returning a value. The handler
+executed 2,080 instructions from trap entry through the HTIF store, clearing
+the 4,096-byte stack and 128-byte frame before reporting HTIF 156. The boot
+observer refused to refresh expected digests. Each repeat matched the first
+run on every normalized instruction and effect.
+
+The retained compiler stream from `fbe1e9f23` and simulator from `a33576f3`
+establish a development result. The simulator receipt matches that archived model. The
+Sail, configuration and emulator sources agreed at the campaign revision,
+while other inputs including SoftFloat and build files differed. The report
+lists the differences. The handler terminates without reuse or restart.
+The measured [kernel switcher](purecap-abi.md#4-calls-and-returns), descriptor
+and phase checks, timer and nested aborts, cleanup of all affected objects
+before reuse, current producer qualification and authenticated roster
+execution remain open. Admission must cover every executable word including
+padding.
 
 ## 7. Exit codes
 
