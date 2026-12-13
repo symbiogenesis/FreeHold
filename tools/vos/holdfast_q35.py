@@ -10,7 +10,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any, Final, cast
 
 from ci import sail_emitter_qualification as emitter
-from vos import holdfast_pin, python_dependencies, receipts, register
+from vos import holdfast_pin, proofaudit, python_dependencies, receipts, register
 from vos.jsonutil import unique_object
 
 # The immutable native anchors are also named by the Q35 replay producer.
@@ -19,6 +19,8 @@ _CALLER_SHA: Final = "b21a457291162450c68d167ff49738b271ab6bb3e697d1a72d737a1729
 _EMULATOR: Final = "holdfast-q35-9cdf5ce-20261129"
 _EMULATOR_SHA: Final = "1d22a1a2382f7ee6a0b9e697473ace5eefcd495a496e65d4de02c59baa39c1fa"
 _PAIR: Final = "q35p-holdfast-emulator-refresh-20261125"
+_RETURNS: Final = "q35d-stage0-returns-d52b107-20261212"
+_RETURNS_SHA: Final = "67cfd37b808beae2d3294ba95b692761da9b2d9d4395cbefa905c8e0360d41ef"
 _PRODUCERS: Final = frozenset((
     "q25am", "q25an", "q25ao", "q25ap", "q25aq", "q25ar", "q25as", "q25at", "q25ba",
 ))
@@ -272,6 +274,120 @@ def _continuity(
     return sorted(contracts)
 
 
+def _stage0_term(
+    root: Path, pin: Mapping[str, Any], model: Mapping[str, Any], axioms: list[str], entry: Mapping[str, Any],
+) -> None:
+    """Join the archived Stage 0 objects to the current preflight and classified kernel context."""
+    from vos import q35d
+
+    evidence = root / holdfast_pin.EVIDENCE_REL
+    term = _Bundle(evidence, f"{q35d.CANONICAL}/manifest.json", q35d.CANONICAL_SHA)
+    binding = term.document("current-input-binding.json")
+    history = [item for item in pin["historical_replays"]
+               if item["kind"] == "q35" and item["revision"] == binding["holdfast_revision"]]
+    _require(len(history) == 1 and binding["holdfast_revision"] == entry["holdfast_pin"],
+             "Q35d historical handoff revision differs")
+    anchor = _Bundle(evidence, history[0]["path"], history[0]["sha256"])
+    _require(receipts.digest_bytes(anchor.member("report.json")) == binding["q35_report_sha256"]
+             and binding["generation_and_preflight_match"] is binding["stage_0_input_ready"] is True
+             and binding["production_qualification"] is False, "Q35d historical preflight differs")
+    generation = term.document("candidate-generation.json")
+    compile_result = term.document("compile-result.json")
+    closure = term.document("closure-reading.json")
+    for name in ("candidate-generation", "compile-result", "closure-reading"):
+        _require(binding[name.replace("-", "_") + "_sha256"] == term.files[f"{name}.json"]["sha256"],
+                 f"Q35d canonical input differs: {name}")
+    inputs = generation["inputs"]
+    _require(binding["model_inputs"] == model == {
+        "configuration_sha256": inputs["configuration"]["sha256"],
+        "project_file_sha256": inputs["project_file"]["sha256"],
+        "sources_aggregate": inputs["sources"]["aggregate"],
+        "sources_files": inputs["sources"]["files"],
+        "target_cmake_sha256": inputs["target_cmake"]["sha256"],
+    }, "Q35d model inputs differ from active preflight")
+    _require(entry["private_term_generation"]["sha256"] == binding["candidate_generation_sha256"]
+             == compile_result["candidate_generation_sha256"]
+             and compile_result["rocq_sha256"] == entry["prover"]["sha256"]
+             and compile_result["production_qualification"] is False, "Q35d compiler input differs")
+    results = compile_result["results"]
+    sources = {PurePosixPath(item["source"]["path"]).name: item["source"]["sha256"] for item in results}
+    expected = {name: item["sha256"] for name, item in generation["outputs"].items()}
+    expected["riscv_extras.v"] = receipts.digest(_path(root, "model/handwritten_support/riscv_extras.v"))
+    kernel = closure["kernel_check"]
+    files = [item[field] for item in results for field in ("source", "object")]
+    _require(sources == expected and len(results) == len(expected) and all(item["exit"] == 0 for item in results)
+             and [item["object"] for item in results] == closure["compiled_objects"]
+             and [*files, kernel["stderr"]] == entry["private_term_files"], "Q35d compiled term differs")
+    context = term.member("kernel-context.txt")
+    _require(kernel["exit"] == 0 and receipts.digest_bytes(context) == kernel["stderr"]["sha256"]
+             and closure["kernel_context_matches_retained"] is closure["stage_0_input_ready"] is True
+             and closure["production_qualification"] is False
+             and sorted(proofaudit.kernel_context(context.decode("utf-8"))) == closure["recursive_kernel_axioms"]
+             == sorted("rv64d." + name for name in generation["axioms"]["names"]) == axioms,
+             "Q35d recursive kernel context differs")
+
+
+def _stage0(
+    root: Path, pin: Mapping[str, Any], model: Mapping[str, Any], axioms: list[str],
+) -> dict[str, Any]:
+    """Rebuild the staged source and interpret the recorded returns without running the prover."""
+    from vos import q35d
+
+    evidence = root / holdfast_pin.EVIDENCE_REL
+    probe = _Bundle(evidence, f"{q35d.ENTRY}/manifest.json", q35d.ENTRY_SHA)
+    entry = probe.document("report.json")
+    _stage0_term(root, pin, model, axioms, entry)
+    for name, field in (("entry-probe.v.txt", "probe_source"), ("byte-binding.json", "byte_binding"),
+                        ("probe.stdout.txt", "stdout"), ("probe.stderr.txt", "stderr")):
+        _require(receipts.digest_bytes(probe.member(name)) == entry[field]["sha256"],
+                 f"Q35d entry input differs: {name}")
+    run = _Bundle(evidence, f"{_RETURNS}/manifest.json", _RETURNS_SHA)
+    report = run.document("report.json")
+    _require(set(run.files) == {"Stage0.v.txt", "report.json", "stdout.txt", "stderr.txt", "usage.txt"}
+             and report["scope"] == "Q35d Stage 0 private canonical reduction"
+             and report["entry_manifest_sha256"] == q35d.ENTRY_SHA
+             and report["canonical_manifest_sha256"] == q35d.CANONICAL_SHA
+             and report["holdfast_revision"] == entry["holdfast_pin"] and report["prover"] == entry["prover"],
+             "Q35d reduction provenance differs")
+    # The [reduction](q35d.py#stage) copies the objects into its work directory.
+    # Only that directory supplies the unqualified modules in this invocation.
+    flags = entry["compiled_probe_argv"][:-1]
+    old_term = str(PurePosixPath(entry["private_term_files"][0]["path"]).parent)
+    start = flags.index(old_term) - 1
+    _require(flags[start:start + 6] == ["-R", old_term, "", "-R", entry["tool_cwd"], ""],
+             "Q35d probe load paths differ")
+    flags[start:start + 6] = ["-R", report["work"], ""]
+    _require(PurePosixPath(report["work"]).is_absolute() and report["argv"] == [
+        "timeout", "-k", "5", str(q35d.LIMIT_SECONDS), "/usr/bin/time", "-f", "%e %M", "-o", "usage.txt",
+        *flags, "Stage0.v",
+    ], "Q35d reduction command differs")
+    sources = (q35d.KERNEL, q35d.ORACLE, q35d.TEMPLATE, "tools/vos/q35d.py", "tools/vos/asm.py",
+               "tools/vos/image.py", "tools/vos/dialect.py", "model/config/verifiedos.json")
+    _require(report["sources_sha256"] == {name: receipts.digest(_path(root, name)) for name in sources},
+             "Q35d live reduction inputs differ")
+    _require(q35d.render(root, probe).encode() == run.member("Stage0.v.txt"), "Q35d reduction source differs")
+    _require(report["production_qualification"] is report["function_contracts_proved"] is False
+             and report["signed_image_bytes_independently_matched"] is False
+             and type(report["exit"]) is int and report["exit"] == 0 and not run.member("stderr.txt"),
+             "Q35d reduction status differs")
+    seconds, peak = run.member("usage.txt").split()
+    _require(type(report["elapsed_seconds"]) is float and type(report["peak_rss_kib"]) is int
+             and 0 < float(seconds) == report["elapsed_seconds"] <= q35d.LIMIT_SECONDS
+             and 0 < int(peak) == report["peak_rss_kib"] <= q35d.LIMIT_BYTES // 1024,
+             "Q35d reduction resource measurement differs")
+    cases = q35d.observations(run.member("stdout.txt"), probe)
+    _require(json.dumps(cases, sort_keys=True) == json.dumps(report["cases"], sort_keys=True)
+             and report["refusal_controls"] == ["NoPMA", "ShortText", "NoOffset", "DropStackTag"],
+             "Q35d recorded returns or refusal controls differ")
+    return {
+        "manifest_sha256": _RETURNS_SHA, "holdfast_revision": entry["holdfast_pin"],
+        "cases": cases, "refusal_controls": report["refusal_controls"],
+        "elapsed_seconds": float(seconds), "peak_rss_kib": int(peak),
+        "production_qualification": False, "function_contracts_proved": False,
+        "signed_image_bytes_independently_matched": False,
+    }
+
+
 def _verify(
     root: Path, pin: Mapping[str, Any], profile_sha256: str,
 ) -> dict[str, Any]:
@@ -327,6 +443,8 @@ def _verify(
         "manifest_sha256": active["sha256"],
         "caller_manifest_sha256": _CALLER_SHA,
         "historical_private_replay": caller["private"],
+        "historical_q35d_stage0": _stage0(root, pin, emulator["current_model_inputs"],
+                                         caller["private"]["recursive_kernel_axioms"]),
         "emitter": emulator,
         "producer_contracts": contracts,
         "focused_check_cases": {name: result["cases"] for name, result in focused.items()},
