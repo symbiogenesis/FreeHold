@@ -2360,6 +2360,11 @@ Keep the changes in Python readers, their callers and focused controls.
   late failures and invalid chunk sizes. Reuse whole-file hashing for equivalent
   source manifests and check embedded replay guards under Python optimization.
   Preserve source names, order, digests and missing-file refusals.
+- **Retained native IR.** In the [offline reader](tools/vos/holdfast_native_ir.py#verify_active)
+  bind the retained producer revisions to their exact ISA profile editions
+  across the FreeHold rename and RVY comparison edit. Keep new inputs bound
+  to current bytes. Exercise retained execution, joined readiness and refusal
+  of changed live bytes, substituted editions and unrelated producers.
 
 Join through focused behavioral controls, affected checker mutants and the
 [local handoff](AGENTS.md#tool-execution-and-validation). Keep hosted verdicts
