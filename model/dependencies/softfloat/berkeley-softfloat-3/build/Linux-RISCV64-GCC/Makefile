@@ -152,6 +152,7 @@ OBJS_OTHERS = \
   s_mulAddF128$(OBJ) \
   softfloat_state$(OBJ) \
   ui32_to_f16$(OBJ) \
+  ui32_to_bf16$(OBJ) \
   ui32_to_f32$(OBJ) \
   ui32_to_f64$(OBJ) \
   ui32_to_extF80$(OBJ) \
@@ -166,6 +167,7 @@ OBJS_OTHERS = \
   ui64_to_f128$(OBJ) \
   ui64_to_f128M$(OBJ) \
   i32_to_f16$(OBJ) \
+  i32_to_bf16$(OBJ) \
   i32_to_f32$(OBJ) \
   i32_to_f64$(OBJ) \
   i32_to_extF80$(OBJ) \
@@ -181,6 +183,18 @@ OBJS_OTHERS = \
   i64_to_f128M$(OBJ) \
   bf16_isSignalingNaN$(OBJ) \
   bf16_to_f32$(OBJ) \
+  bf16_to_f64$(OBJ) \
+  bf16_to_i32$(OBJ) \
+  bf16_to_ui32$(OBJ) \
+  bf16_add$(OBJ) \
+  bf16_sub$(OBJ) \
+  bf16_mul$(OBJ) \
+  bf16_mulAdd$(OBJ) \
+  bf16_div$(OBJ) \
+  bf16_sqrt$(OBJ) \
+  bf16_eq$(OBJ) \
+  bf16_le$(OBJ) \
+  bf16_lt$(OBJ) \
   f16_to_ui32$(OBJ) \
   f16_to_ui64$(OBJ) \
   f16_to_i32$(OBJ) \
@@ -240,6 +254,7 @@ OBJS_OTHERS = \
   f32_le_quiet$(OBJ) \
   f32_lt_quiet$(OBJ) \
   f32_isSignalingNaN$(OBJ) \
+  f64_to_bf16$(OBJ) \
   f64_to_ui32$(OBJ) \
   f64_to_ui64$(OBJ) \
   f64_to_i32$(OBJ) \

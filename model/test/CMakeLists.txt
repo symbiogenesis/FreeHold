@@ -1,7 +1,7 @@
 # CMake options for test downloads
 option(VOS_MODEL_OFFLINE "Refuse dependency acquisition during model configuration" OFF)
 set(TEST_DOWNLOAD_URL "https://github.com/riscv-software-src/sail-riscv-tests/releases/download" CACHE STRING "Base URL to download precompiled riscv-tests and riscv-vector-tests from")
-set(TEST_DOWNLOAD_VERSION "2026-08-20" CACHE STRING "Version of precompiled tests to download")
+set(TEST_DOWNLOAD_VERSION "2026-12-09" CACHE STRING "Version of precompiled tests to download")
 
 # The SHA-256 of every release asset this file can download, as the GitHub
 # release publishes it, keyed by release and tarball name. Configure refuses an
@@ -13,6 +13,12 @@ set(TEST_DOWNLOAD_SHA256_2026-08-20_riscv-vector-tests-v64x64 "07bc6b49f4078a76c
 set(TEST_DOWNLOAD_SHA256_2026-08-20_riscv-vector-tests-v128x64 "a9c91631d4bb3c9f6af0463fcd81eb00a1f849170bb50f6dcfe844c92c8e8e76")
 set(TEST_DOWNLOAD_SHA256_2026-08-20_riscv-vector-tests-v256x64 "a4d150a38e5226bdd40bee9c15ba6d29d5474f25cc7206e1d57c15ae965e785f")
 set(TEST_DOWNLOAD_SHA256_2026-08-20_riscv-vector-tests-v512x64 "a968025ffd35fa9cb301ed9fb84c4108473ea9ec696f19e17b42a54857c92acf")
+set(TEST_DOWNLOAD_SHA256_2026-12-09_riscv-tests "861f631c8b131613b3a4fcbf1adf38eb153269b2ec458d44a0495fe81170938a")
+set(TEST_DOWNLOAD_SHA256_2026-12-09_riscv-arch-tests "5d6d8d6a72beb579d567a0f7121492eb72aa774984d616223ea3554f670295fe")
+set(TEST_DOWNLOAD_SHA256_2026-12-09_riscv-vector-tests-v64x64 "6a0347d106ee966b07950ce19df8f9458829a19c5440624c9e19a15fd63f5aa2")
+set(TEST_DOWNLOAD_SHA256_2026-12-09_riscv-vector-tests-v128x64 "9efbfe56a0b1f45b9dd9c3ecfa9f3a334b12d4a75fad71159e007a2055f2d636")
+set(TEST_DOWNLOAD_SHA256_2026-12-09_riscv-vector-tests-v256x64 "5e79b04e69735f828ba4fffc511b698944ec97b04418c7f5b3c56c5eabc9354c")
+set(TEST_DOWNLOAD_SHA256_2026-12-09_riscv-vector-tests-v512x64 "ef940bb45492ab60046bc49365175ae578043cc526bad8f17ee69dcfa5480b5f")
 
 # The listing an extracted suite is held to, which download_riscv_tests records
 # as <suite>.manifest beside a suite it has just extracted from a verified
