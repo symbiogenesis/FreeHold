@@ -8,6 +8,7 @@ Subcommands:
 - `lint`: run Verilator `--lint-only` over standalone authored and generated sources in `rtl/`.
 - `widthcheck` / `device-regs` / `devicescheck`: verify scalar transport widths and standalone device wrappers.
 - `block-image-check`: run the RTL block device against the synchronous host image.
+- `device-port-check`: exercise the mapped UART and persistent block device under backpressure.
 - `vectors` / `crosscheck`: emit capability-format vectors from Sail and replay them through
   `rtl/vos_cheri_pkg.sv`.
 - `elaborate` / `wait`: elaborate the imported CVA6 core at the curated and stock configurations
@@ -29,7 +30,9 @@ from pathlib import Path
 from typing import cast
 
 from vos import (
+    block_authority,
     cli,
+    config,
     device_registers,
     device_regs,
     env,
@@ -60,15 +63,20 @@ FORMAT_PACKAGE = "rtl/vos_cheri_pkg.sv"
 ADAPTER_PACKAGE = "rtl/vos_cva6_cheri_pkg.sv"
 WIDTH_PACKAGE = "rtl/vos_scalar_width_pkg.sv"
 
+DEVICE_SOURCES = (
+    "rtl/vos_soc_decode.sv",
+    "rtl/vos_uart.sv",
+    "rtl/vos_block_device.sv",
+    "rtl/vos_device_route.sv",
+    "rtl/vos_device_port.sv",
+)
+
 # Standalone-lintable authored sources in dependency order.
 AUTHORED: tuple[str, ...] = (
     FORMAT_PACKAGE,
     WIDTH_PACKAGE,
     ADAPTER_PACKAGE,
-    "rtl/vos_soc_decode.sv",
-    "rtl/vos_uart.sv",
-    "rtl/vos_block_device.sv",
-    "rtl/vos_device_route.sv",
+    *DEVICE_SOURCES,
 )
 
 # Generated sources under `rtl/`, linted ahead of `AUTHORED`.
@@ -405,19 +413,22 @@ def _run_bench(root: Path, work: Path, sources: tuple[str, ...], *, top: str, na
     return checked.returncode
 
 
+def _check_device_registers(root: Path) -> None:
+    """Require the reviewed UART owner and modeled MMIO offsets in both campaigns."""
+    if (root / device_regs.ARTIFACT).read_text(encoding="utf-8") != device_regs.emit(root):
+        raise ValueError(f"{device_regs.ARTIFACT}: differs from its owners; regenerate with rtl device-regs")
+    offsets = device_registers.render(root, device_registers.RTL_ARTIFACT,
+                                      device_registers.read(root)).encode("utf-8")
+    if (root / device_registers.RTL_ARTIFACT).read_bytes() != offsets:
+        raise ValueError(f"{device_registers.RTL_ARTIFACT}: differs from its owners; "
+                         "regenerate with device-registers emit")
+
+
 def cmd_devicescheck(_args: argparse.Namespace) -> int:
     """Check owner byte identity, then execute the standalone device harness."""
     root = find_root()
     try:
-        if (root / device_regs.ARTIFACT).read_text(encoding="utf-8") != device_regs.emit(root):
-            print(f"FAIL {device_regs.ARTIFACT}: differs from its owners; regenerate with rtl device-regs")
-            return 1
-        offsets = device_registers.render(root, device_registers.RTL_ARTIFACT,
-                                          device_registers.read(root)).encode("utf-8")
-        if (root / device_registers.RTL_ARTIFACT).read_bytes() != offsets:
-            print(f"FAIL {device_registers.RTL_ARTIFACT}: differs from its owners; "
-                  "regenerate with device-registers emit")
-            return 1
+        _check_device_registers(root)
     except (OSError, ValueError) as error:
         print(f"FAIL device register generation: {error}")
         return 1
@@ -426,34 +437,80 @@ def cmd_devicescheck(_args: argparse.Namespace) -> int:
     return _run_bench(root, work, sources, top="vos_devices_tb", name="devicescheck")
 
 
-def cmd_block_image_check(_args: argparse.Namespace) -> int:
-    """Check persistent block effects through the standalone RTL slave."""
-    root = find_root()
+def _image_bench(root: Path, top: str, sources: tuple[str, ...], *, flags: tuple[str, ...],
+                 args: tuple[str, ...] = ()) -> int:
+    """Build the selected image client and give it a fresh private medium."""
     findings: list[str] = []
     binary = _require_verilator(findings)
     if binary is None:
         print("\n".join(findings))
         return 1
     owner = root / "model/c_emulator"
-    sources = (
-        device_regs.ARTIFACT, device_registers.RTL_ARTIFACT, "rtl/vos_block_device.sv",
-        "tools/cheri-equiv/vos_block_image_test.cpp", "model/c_emulator/blkdev_image.cpp",
-    )
     with tempfile.TemporaryDirectory(prefix="block-image-", dir=_equiv_dir(env.load())) as directory:
         work = Path(directory)
         build = subprocess.run([
             binary, "--cc", "--exe", "--build", "-j", "2", "-Wall",
-            "-Wno-UNUSEDPARAM", "-Wno-UNUSEDSIGNAL", "--top-module", "vos_block_device",
+            "-Wno-UNUSEDPARAM", "-Wno-UNUSEDSIGNAL", "--top-module", top,
             "-CFLAGS", shlex.join(("-std=c++20", f"-I{owner}")),
-            "-LDFLAGS", "-Wl,--wrap=fdatasync", "--Mdir", str(work / "obj"),
-            *(str(root / source) for source in sources),
+            *flags, "--Mdir", str(work / "obj"),
+            *(str(root / source) for source in sources), str(owner / "blkdev_image.cpp"),
         ], cwd=work, capture_output=True, text=True, check=False)
         if build.returncode:
             print(build.stdout + build.stderr)
             return build.returncode
         return subprocess.run(
-            [str(work / "obj/Vvos_block_device"), str(work)], cwd=work, check=False,
+            [str(work / f"obj/V{top}"), str(work), *args], cwd=work, check=False,
         ).returncode
+
+
+def cmd_block_image_check(_args: argparse.Namespace) -> int:
+    """Check persistent block effects through the standalone RTL slave."""
+    sources = (
+        device_regs.ARTIFACT, device_registers.RTL_ARTIFACT, "rtl/vos_block_device.sv",
+        "tools/cheri-equiv/vos_block_image_test.cpp",
+    )
+    return _image_bench(find_root(), "vos_block_device", sources,
+                        flags=("-LDFLAGS", "-Wl,--wrap=fdatasync"))
+
+
+def _port_fixture(root: Path) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """Bind the RTL parameters and independent C++ expectations to the scalar composition."""
+    path = root / socmap.COMPOSITION
+    block = block_authority.fixture(root)
+    uart = config.integer(path, "platform", "uart", "base")
+    uart_size = config.integer(path, "platform", "uart", "size")
+    width = config.integer(path, "memory", "physaddr_bits")
+    if (config.value(path, "platform", "uart", "supported") is not True or uart is None
+            or uart < 0 or uart % 8 or uart_size is None or uart_size < 32):
+        raise ValueError("expected a mapped UART with aligned word lanes")
+    if (width is None or not 1 <= width < 64 or uart + uart_size > 1 << width
+            or block.base + block.size > 1 << width or block.size >= 1 << 32
+            or (block.base < uart + uart_size and uart < block.base + block.size)):
+        raise ValueError("device windows overlap or exceed the port widths")
+    params = {"BlockBytes": block.block_bytes, "BlockCount": block.block_count}
+    for command in ("read", "write", "flush"):
+        steps = config.integer(path, "platform", "blkdev", f"{command}_steps")
+        if steps is None or not 1 <= steps <= 100_000:
+            raise ValueError(f"{command} steps outside the bounded device-port campaign")
+        params[f"{command.title()}Steps"] = steps
+    flags = tuple(f"-G{name}={value}" for name, value in params.items())
+    args = tuple(map(str, (uart, uart_size, block.base, block.size, *params.values(), block.backing.hex())))
+    return flags, args
+
+
+def cmd_device_port_check(_args: argparse.Namespace) -> int:
+    """Exercise full-address PIO with independently observed routes, effects and responses."""
+    root = find_root()
+    try:
+        _check_device_registers(root)
+        if (root / socmap.ARTIFACT).read_text(encoding="utf-8") != socmap.emit(root):
+            raise ValueError(f"{socmap.ARTIFACT} differs from the composition")
+        flags, args = _port_fixture(root)
+    except (OSError, ValueError) as error:
+        print(f"FAIL device port inputs: {error}")
+        return 1
+    sources = (*GENERATED, *DEVICE_SOURCES, "tools/cheri-equiv/vos_device_port_test.cpp")
+    return _image_bench(root, "vos_device_port", sources, flags=flags, args=args)
 
 
 def cmd_widthcheck(_args: argparse.Namespace) -> int:
@@ -1107,6 +1164,7 @@ COMMANDS: cli.Table = {
     "device-regs": (cmd_device_regs, "emit wrapper register constants from their owners"),
     "devicescheck": (cmd_devicescheck, "check register constants and execute standalone devices"),
     "block-image-check": (cmd_block_image_check, "exercise standalone RTL against a persistent host image"),
+    "device-port-check": (cmd_device_port_check, "exercise mapped UART and persistent block transactions"),
     "vectors": (cmd_vectors,
                 "the model's own answers about the capability format, as text"),
     "crosscheck": (cmd_crosscheck,

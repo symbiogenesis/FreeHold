@@ -1,6 +1,6 @@
 # RTL
 
-This tree contains the curated scalar configuration and capability format, the SoC address map and decoder, and standalone device modules. The release requires a versioned, lint-clean, elaborated SoC top. Core and device integration remain open.
+This tree contains the curated scalar configuration and capability format, the SoC address map and decoder, and a mapped UART and block port. The release requires a versioned, lint-clean, elaborated SoC top. Core and fabric integration remain open.
 
 ## 1. Source ownership <a id="1-the-rule-this-tree-keeps"></a>
 
@@ -20,11 +20,12 @@ Imported cores stay in their upstream repositories. `rtl filelist` combines the 
 | [vos_uart.sv](vos_uart.sv) | authored | Bounded polled character backend, no physical UART timing |
 | [vos_block_device.sv](vos_block_device.sv) | authored | Logical PIO/progress/reset/tear interface to a synchronous external medium |
 | [vos_device_route.sv](vos_device_route.sv) | authored | DTB/error routing over the composed map |
+| [vos_device_port.sv](vos_device_port.sv) | authored | Physical access routing, word lanes and response handshakes for UART and block PIO |
 | [vos_device_regs_pkg.sv](vos_device_regs_pkg.sv) | generated | `rtl device-regs` emits UART constants and modeled block geometry bounds. K-88 checks the indexed bytes, Mocha revision, UART declarations and block bounds. `rtl devicescheck` reads the UART values from Mocha |
 | [generated/device_registers_pkg.sv](generated/device_registers_pkg.sv) | generated | `device-registers emit` derives MMIO offsets and bit fields from the [register declarations](../interfaces/device-registers.json). K-88 checks the output |
 
 The [platform device contracts](../docs/hardware/platform-device-contracts.md)
-define standalone UART, block-device and routing acceptance.
+define standalone and mapped UART, block-device and routing acceptance.
 
 ## 3. Validation evidence <a id="3-what-each-has-been-held-to-and-what-it-has-not"></a>
 
@@ -37,7 +38,7 @@ define standalone UART, block-device and routing acceptance.
 
 - **Datapath.** Distinguish integer reads from capability-address reads at the PC, jump, load/store and CSR sites. Map the imported decoder to the model's capability instruction encodings and set-bounds semantics. [Next datapath layer](../docs/hardware/scalar-width-transform-contract.md#the-next-layer)
 - **Structural removals.** Replace caches with flat SRAM and remove the PMP wrapper shells and capability-mode signals. [Synthesis provenance](synthesis-provenance.md#4-what-no-parameter-reaches-and-what-that-costs)
-- **SoC top.** Bind the memory ports at `CLEN = XLEN`. The register and PCC ports carry the decoded capability record, whose width sets `PCLEN`. Integration also requires removal of the mode wires, connection of the standalone devices and comparison of whole-map decode with Sail's `pmaCheck` and routing policy. [Memory and register widths](../docs/hardware/scalar-width-transform-contract.md#seam-2-decisions) · [Device integration](synthesis-provenance.md#4b-the-platform-devices-route-and-what-the-reference-carries-that-this-design-does-not)
+- **SoC top.** Bind the memory ports at `CLEN = XLEN`. The register and PCC ports carry the decoded capability record, whose width sets `PCLEN`. Integration also requires removal of the mode wires, connection of the [mapped device port](../docs/hardware/platform-device-contracts.md#mapped-device-port) to the core and comparison of whole-map decode with Sail's `pmaCheck` and routing policy. [Memory and register widths](../docs/hardware/scalar-width-transform-contract.md#seam-2-decisions) · [Device integration](synthesis-provenance.md#4b-the-platform-devices-route-and-what-the-reference-carries-that-this-design-does-not)
 
 The [ISA profile](../docs/hardware/isa-profile.md#6-exclusions) excludes `CRAM`, `CRRL` and `CSetBoundsExact` (R-15-007k, R-08-011). RTL uses bit-vector accessors for bounds, top and offset and `$countones` for permission narrowing. `capToString` is Sail's debug printer.
 

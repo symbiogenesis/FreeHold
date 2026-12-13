@@ -88,13 +88,13 @@ It is not. The three-route ladder permits a functional reference before the auth
 
 ## 4b. The platform devices' route, and what the reference carries that this design does not
 
-[The platform device contracts](../docs/hardware/platform-device-contracts.md)
-now select the DTB/error routing policy and define authored standalone UART and
-logical block wrappers. Their simulation evidence covers bounded character IO,
-PIO progress/reset/tear behavior and routing. It supplies no core-facing SoC top,
-physical UART timing, durable host-image backend, NAND controller or complete
-fabric differential/refinement result. The Sail fallback still needs alignment
-to the selected routing policy before a whole-SoC comparison.
+The [mapped device port](../docs/hardware/platform-device-contracts.md#mapped-device-port)
+connects the UART and logical block wrappers to the composed map and the
+synchronous host-image adapter in simulation. The checked request boundary
+starts after transport decoding. The core-facing SoC top, physical UART timing,
+NAND controller and fabric differential and refinement results remain open.
+The Sail fallback still needs alignment to the selected DTB/error routing
+policy before a whole-SoC comparison.
 
 **The boot ROM and serial-port sources in `lowRISC/mocha` are route-(c) references for R1c-ii's device work.** That pin supplies no block device, as the source inventory below records. The authored standalone wrappers implement their selected simulation contracts; SoC integration and production-device realization remain open; no completed whole-device/SoC differential receipt, FEV or Kôika/Kami refinement follows from this route disposition. R2/R3 must supply their own corpus and image evidence, which remains distinct from RTL ⊑ Sail proof.
 

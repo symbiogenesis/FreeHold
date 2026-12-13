@@ -266,8 +266,12 @@ The full boot roster, external-client transport and physical WCET stay separate.
 from Sail. It uses guest Git to stamp the populated
 `upstream/mocha` commit and requires that directory to be its own repository
 root. `rtl devicescheck` verifies those bytes and the generated modeled MMIO
-offsets before running the standalone UART, block and route simulations. These guest
-checks require upstreams beyond the default host fixtures.
+offsets before running the standalone UART, block and route simulations.
+`rtl block-image-check` exercises the standalone persistent block adapter.
+`rtl device-port-check` checks the same register owners and composed map, then
+drives the [mapped UART and persistent block port](../docs/hardware/platform-device-contracts.md#mapped-device-port)
+under backpressure and reset. Both register checks need the pinned Mocha UART
+checkout in the active lane.
 
 Each command module has a docstring, `argparse` and `main(argv)`. The command
 table maps names to modules and execution lanes. [Modules](vos/cli/) · [Command table](vos/commands.py)
