@@ -52,9 +52,9 @@ turn native compilation into a machine-code proof. The wrapper accepts only the
 checker's Boolean success result, while Python additionally requires exit success
 and exactly `s VERIFIED UNSAT` as the complete output.
 
-[CaDiCaL](https://github.com/arminbiere/cadical/tree/c60730422e758ef1cebe7aeddf2dda31c996bf04)
+[CaDiCaL 3.1.0](https://github.com/arminbiere/cadical/releases/tag/rel-3.1.0)
 is an untrusted producer under its own
-[MIT license](https://github.com/arminbiere/cadical/blob/c60730422e758ef1cebe7aeddf2dda31c996bf04/LICENSE).
+[MIT license](https://github.com/arminbiere/cadical/blob/6b3d70b9ce00ecbce3f829bab76d185f0e92618c/LICENSE).
 Its UNSAT status alone proves nothing. A SAT model is decoded and checked against
 the original portable instance; a valid smaller placement refutes the proposed
 optimality claim. The selected `lrat_isa` path consumes binary LRAT/LRUP, so the
