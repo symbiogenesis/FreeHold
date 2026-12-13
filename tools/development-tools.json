@@ -36,7 +36,7 @@
       "tool": "prek",
       "subject": "the reviewed release and its licence tag",
       "reviewed": [
-        "0.5.10"
+        "0.6.1"
       ],
       "owners": [
         {
@@ -51,7 +51,7 @@
       "tool": "zizmor",
       "subject": "the reviewed release and its licence tag",
       "reviewed": [
-        "1.32.0"
+        "1.33.1"
       ],
       "owners": [
         {
@@ -1011,7 +1011,7 @@
       "tool": "ruff",
       "subject": "the reviewed release",
       "reviewed": [
-        "0.17.3"
+        "0.17.6"
       ],
       "owners": [
         {
@@ -1026,7 +1026,7 @@
       "tool": "ty",
       "subject": "the reviewed release",
       "reviewed": [
-        "0.0.97"
+        "1.3.0"
       ],
       "owners": [
         {
@@ -1161,7 +1161,7 @@
       "tool": "jsonschema-rs",
       "subject": "jsonschema-rs's locked release",
       "reviewed": [
-        "0.63.2"
+        "0.65.0"
       ],
       "owners": [
         {
@@ -1191,7 +1191,7 @@
       "tool": "ruamel.yaml and filelock",
       "subject": "filelock's locked release",
       "reviewed": [
-        "4.2.9"
+        "4.4.1"
       ],
       "owners": [
         {
@@ -1955,7 +1955,7 @@
       "tool": "markdown-it-py",
       "subject": "the reviewed Markdown-tool dependency release",
       "reviewed": [
-        "4.2.0"
+        "4.3.0"
       ],
       "owners": [
         {
@@ -2159,7 +2159,7 @@
       "id": "prek",
       "tool": "prek",
       "license": "`MIT`",
-      "standing": "Runs the model's hooks, which Host CI's model-hooks job runs over `model/`. [tools/pyproject.toml](tools/pyproject.toml)'s `model` group pins the Rust runner and [tools/uv.lock](tools/uv.lock) records its wheel hashes, with no Python runtime dependencies. The reviewed `v${prek_2_0}` tag at commit `516f5bdce9eab921021edb1c22305ad569605d50` carries [LICENSE](https://github.com/j178/prek/blob/516f5bdce9eab921021edb1c22305ad569605d50/LICENSE), blob `345dbe469e04ab68abbd523d427d4caabd80b6ad` and SHA-256 `08215c44c901c7edf78c3a2b1e02558b0646a3ffa8161be0c112acfd3fb0c100`, read on 2026-11-09 and crediting j178, copyright 2024; the wheel's metadata states `License-Expression: MIT` and carries the same file beside `licenses/LICENSE.identify.txt`, blob `0ecc5db911dadf39c600843c4646aa2b5c3a0ed7`, copyright 2017 Chris Kuehl and Anthony Sottile, and `licenses/LICENSE.pre-commit.txt`, blob `4a071fc533d4fd07dbe81e1e8f0f0998b17220be`, crediting the pre-commit dev team, Anthony Sottile and Ken Struys, copyright 2014. Its bundled CycloneDX SBOM states each statically linked Rust crate's terms, every one permissive or offering a permissive election. No runner source or executable is redistributed here.",
+      "standing": "Runs the model's hooks, which Host CI's model-hooks job runs over `model/`. [tools/pyproject.toml](tools/pyproject.toml)'s `model` group pins the Rust runner and [tools/uv.lock](tools/uv.lock) records its wheel hashes, with no Python runtime dependencies. The reviewed `v${prek_2_0}` tag at commit `1832213e1560131685110d2294c112390a6f2a72` carries [LICENSE](https://github.com/j178/prek/blob/1832213e1560131685110d2294c112390a6f2a72/LICENSE), blob `345dbe469e04ab68abbd523d427d4caabd80b6ad` and SHA-256 `08215c44c901c7edf78c3a2b1e02558b0646a3ffa8161be0c112acfd3fb0c100`, read on 2026-12-12 and crediting j178, copyright 2024; the wheel's metadata states `License-Expression: MIT` and carries the same file beside `licenses/LICENSE.identify.txt`, blob `0ecc5db911dadf39c600843c4646aa2b5c3a0ed7`, copyright 2017 Chris Kuehl and Anthony Sottile, and `licenses/LICENSE.pre-commit.txt`, blob `4a071fc533d4fd07dbe81e1e8f0f0998b17220be`, crediting the pre-commit dev team, Anthony Sottile and Ken Struys, copyright 2014. Its bundled CycloneDX SBOM states each statically linked Rust crate's terms, every one permissive or offering a permissive election. No runner source or executable is redistributed here.",
       "reviews": [
         "prek_2"
       ]
@@ -2409,7 +2409,7 @@
       "id": "ty",
       "tool": "ty",
       "license": "`MIT`; embedded typeshed stubs `Apache-2.0` with MIT parts",
-      "standing": "Type-checks the tools in the same gate, at the `dev` group's pin. The reviewed `${ty_62_0}` tag of `astral-sh/ty` has an MIT `LICENSE`, blob `014835144877ea9c926d027ece3e1a26290cf481`, copyright 2025 Astral Software Inc. The binary embeds typeshed's stubs from that tag's `ruff` submodule at `fddb68af`, whose `crates/ty_vendored/vendor/typeshed/LICENSE`, blob `13264487581f82433dadf18a99613a7d215fd448`, is Apache-2.0 with MIT-licensed parts. No ty source or executable is redistributed here.",
+      "standing": "Type-checks the tools in the same gate, at the `dev` group's pin. The reviewed `${ty_62_0}` tag of `astral-sh/ty` has an MIT `LICENSE`, blob `014835144877ea9c926d027ece3e1a26290cf481`, copyright 2025 Astral Software Inc. The binary embeds typeshed's stubs from that tag's `ruff` submodule at `56e6969d`, whose `crates/ty_vendored/vendor/typeshed/LICENSE`, blob `13264487581f82433dadf18a99613a7d215fd448`, is Apache-2.0 with MIT-licensed parts. No ty source or executable is redistributed here.",
       "reviews": [
         "ty_62"
       ]
@@ -2442,7 +2442,7 @@
       "id": "jsonschema-rs",
       "tool": "jsonschema-rs",
       "license": "`MIT`",
-      "standing": "Direct host runtime dependency in [tools/pyproject.toml](tools/pyproject.toml), whose prebuilt `cp310-abi3` wheels [tools/uv.lock](tools/uv.lock) fixes by hash for compiled JSON Schema Draft 2020-12 validation on the host and in native Sail census replay. The reviewed `python-v${jsonschema_rs_71_0}` release commit `df8e75a0fe350e9364df50612888158aa8ea475a` carries [LICENSE](https://github.com/Stranger6667/jsonschema/blob/df8e75a0fe350e9364df50612888158aa8ea475a/LICENSE), blob `20c070f6401feda6f47be1b158f4f5a4a9d14062` and SHA-256 `117829c3ca21efb132d81a44b55363d395ab8eea18526873bc828da4c0e5f038`, granting MIT, copyright 2020-2026 Dmitry Dygalo. The reviewed Windows ARM64 wheel declares `License :: OSI Approved :: MIT License`, and its bundled `jsonschema-py.cyclonedx.json` lists permissive terms for the Rust dependencies. No jsonschema-rs source or compiled wheel is redistributed here.",
+      "standing": "Direct host runtime dependency in [tools/pyproject.toml](tools/pyproject.toml), whose prebuilt `cp310-abi3` wheels [tools/uv.lock](tools/uv.lock) fixes by hash for compiled JSON Schema Draft 2020-12 validation on the host and in native Sail census replay. The reviewed `python-v${jsonschema_rs_71_0}` release commit `7e3356ca6c23efa549f6d1d841d535b4fe7b105d` carries [LICENSE](https://github.com/Stranger6667/jsonschema/blob/7e3356ca6c23efa549f6d1d841d535b4fe7b105d/LICENSE), blob `20c070f6401feda6f47be1b158f4f5a4a9d14062` and SHA-256 `117829c3ca21efb132d81a44b55363d395ab8eea18526873bc828da4c0e5f038`, granting MIT, copyright 2020-2026 Dmitry Dygalo. The reviewed Windows ARM64 wheel declares `License :: OSI Approved :: MIT License`, and its bundled `jsonschema-py.cyclonedx.json` lists permissive terms for the Rust dependencies. No jsonschema-rs source or compiled wheel is redistributed here.",
       "reviews": [
         "jsonschema_rs_71"
       ]
@@ -2572,7 +2572,7 @@
       "id": "Markdown validation libraries",
       "tool": "Markdown validation libraries",
       "license": "`MIT`",
-      "standing": "Locked host documentation dependencies: `markdown-it-py` `${markdown_markdown_it_py_0}` and `mdurl` `${markdown_mdurl_0}`. The [selected-wheel licence reading](docs/implementation/evidence/markdown-tool-license-readings-20261029.json) records the reviewed wheel and licence-text hashes. No source, wheel or compiled library is conveyed here.",
+      "standing": "The host parses CommonMark with `markdown-it-py` `${markdown_markdown_it_py_0}` and `mdurl` `${markdown_mdurl_0}`. [The lockfile](tools/uv.lock) records the reviewed wheel hashes. The MIT notices in `markdown-it-py` are `LICENSE` (SHA-256 `4a2260d6e2cd0f5a151a1e86dbfe7d3ed552b1e2beabf9941c1ba5c49cbce484`) and `LICENSE.markdown-it` (SHA-256 `792c48c5a849a15fdf9e37e8bcf9e6d1dd13b32b46c642a748a0a46a9919d473`). The `mdurl` wheel carries `LICENSE` (SHA-256 `7c605df6e28667a9603118e98274f64a49ce3eed0d26fccce9534a345e0ef955`). No source, wheel or compiled library is conveyed here.",
       "reviews": [
         "markdown_markdown_it_py",
         "markdown_mdurl"
