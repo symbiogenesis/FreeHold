@@ -21,7 +21,7 @@ _CALLER: Final = "holdfast-q25bb-pin-d52b107-20261206/retained-native-caller.jso
 _CALLER_SHA: Final = "72d3798750c4efc06defcd2365e814e41172838260f74976e468541e524d3c3e"
 _STALE: Final = "stale package lock: inputs for copy-service@original changed"
 _VARIANTS: Final = ("original", "reordered")
-_RENAME_REVISION: Final = "6bd31752d5834781dab8b3a5d3996bac2c4bf29b"
+_RENAME_REVISION: Final = holdfast_handoff_census.RECONSTRUCTION_REVISION
 _PARSER_INPUTS: Final = {
     "tools/opam/menhir.lock",
     *(f"tools/toolchain/{name}.py" for name in (
@@ -94,6 +94,8 @@ def _producer(packet: Document, closure: Mapping[str, Any], lock: Document) -> D
     frontend = _FRONTEND
     if holdfast_handoff_census.handoff_project(packet["producer_revision"]) == "freehold":
         frontend += ("toolchain/elaborate_ranges.py",)
+        if packet["producer_revision"] != _RENAME_REVISION:
+            frontend += ("toolchain/elaborate_search.py",)
     sources = {name: _digest(closure["tools/" + name], name) for name in frontend}
     return {"frontend_sha256": _sha(_encoded(sources)), "parser_inputs": parser_inputs,
             "parser_toolchain": tools | {"menhir_executable": str(path)}, "parser_sha256": parser_sha,

@@ -1,0 +1,230 @@
+{
+  "cases": {
+    "overlap": {
+      "assembly_sha256": "813253e9b91ccabc99f9ada6df6766387d667a055d97764595130f175b275469",
+      "body_pc": 2147487348,
+      "elf_sha256": "d51b5a27a269e4780af2c643c92f21d0d5af69b9dde391d345dd3225ab6d5fa9",
+      "guard_memory_events": 0,
+      "guard_pc": 2147484148,
+      "log_sha256": "dc3fcf9af2be8958649a8c62221870ffb24d884f69896368cfd3e4caa0b1603b",
+      "normalized_trace_digest": "73f0e3b4c711e4c7",
+      "outcome": "FramingShort",
+      "packet_capability_length": 40,
+      "process": {
+        "command": [
+          "/root/build/q25b-simulator-1125/build/c_emulator/sail_riscv_sim",
+          "--config",
+          "/mnt/c/Users/symbi/source/repos/FreeHold/.worktrees/holdfast724/model/config/verifiedos.json",
+          "--trace-commit",
+          "--inst-limit",
+          "2000",
+          "--terminal-log",
+          "/root/build/lane-holdfast724/pin/build/holdfast-first-slice/protected-entry-pl5ojy7n/overlap.term",
+          "/root/build/lane-holdfast724/pin/build/holdfast-first-slice/protected-entry-pl5ojy7n/overlap.elf"
+        ],
+        "log": "/root/build/lane-holdfast724/pin/build/holdfast-first-slice/protected-entry-pl5ojy7n/overlap.sail.log",
+        "log_sha256": "dc3fcf9af2be8958649a8c62221870ffb24d884f69896368cfd3e4caa0b1603b",
+        "returncode": 0,
+        "stderr_bytes": 125,
+        "stderr_sha256": "6f1a0a9b6d989f2d459ff34362c104004aef80fa3d3014bf4e4d3c2fa3ff8a35",
+        "stdout_bytes": 20301,
+        "stdout_sha256": "feb587bd0c81902aa217c7d615bf550ccdc8f2e9bf6ce8e4af0857c1fbe98e9b"
+      },
+      "refusal_pc": null,
+      "result_address": 2147532872,
+      "resume_pc": 2147484104,
+      "symbols": {
+        "__holdfast_packet_caller_resume": 2147484104,
+        "__holdfast_packet_checked_entry": 2147484148,
+        "__holdfast_packet_descriptor_bound_check": 2147484392,
+        "__holdfast_packet_entry_refused": 2147484420,
+        "__holdfast_packet_raw_entry": 2147487348,
+        "tohost": 2147516416
+      }
+    },
+    "short": {
+      "assembly_sha256": "45a6fb6bd50241c6eb14b672d24fe67daa8acd9c88f444b5d78f72ce1f607d24",
+      "body_pc": 2147487308,
+      "elf_sha256": "72b849e847e5b0fb186e6d10fb1c9d5917cba39f90f2f938c3270241006672e0",
+      "guard_memory_events": 0,
+      "guard_pc": 2147484108,
+      "log_sha256": "a5824c945e21cf42a01c36744b020528e876eb27c4faa02471a50b51393a564a",
+      "normalized_trace_digest": "d7ab3a94d451c798",
+      "outcome": "FramingShort",
+      "packet_capability_length": 40,
+      "process": {
+        "command": [
+          "/root/build/q25b-simulator-1125/build/c_emulator/sail_riscv_sim",
+          "--config",
+          "/mnt/c/Users/symbi/source/repos/FreeHold/.worktrees/holdfast724/model/config/verifiedos.json",
+          "--trace-commit",
+          "--inst-limit",
+          "2000",
+          "--terminal-log",
+          "/root/build/lane-holdfast724/pin/build/holdfast-first-slice/protected-entry-pl5ojy7n/short.term",
+          "/root/build/lane-holdfast724/pin/build/holdfast-first-slice/protected-entry-pl5ojy7n/short.elf"
+        ],
+        "log": "/root/build/lane-holdfast724/pin/build/holdfast-first-slice/protected-entry-pl5ojy7n/short.sail.log",
+        "log_sha256": "a5824c945e21cf42a01c36744b020528e876eb27c4faa02471a50b51393a564a",
+        "returncode": 0,
+        "stderr_bytes": 123,
+        "stderr_sha256": "1496eb0d494f487716ea7c33131b1e81977228a2799a7ed6a4509b302df9a365",
+        "stdout_bytes": 16525,
+        "stdout_sha256": "eb668af44d5df408bb28738e9cdc963960ab0d1d4befc1022eca9f3951e8dbd8"
+      },
+      "refusal_pc": null,
+      "result_address": 2147532872,
+      "resume_pc": 2147484064,
+      "symbols": {
+        "__holdfast_packet_caller_resume": 2147484064,
+        "__holdfast_packet_checked_entry": 2147484108,
+        "__holdfast_packet_descriptor_bound_check": 2147484352,
+        "__holdfast_packet_entry_refused": 2147484380,
+        "__holdfast_packet_raw_entry": 2147487308,
+        "tohost": 2147516416
+      }
+    },
+    "truncated": {
+      "assembly_sha256": "0297ea6d47269859ada116f4c68fa67f94d6a3847ba3f56cb6a3a824023fe380",
+      "body_pc": null,
+      "elf_sha256": "7f34df7055c8b604e1b27713c2dc56118952b97eb55d1c21eb26ff4bd363f5a5",
+      "guard_memory_events": 0,
+      "guard_pc": 2147484096,
+      "log_sha256": "999a28ed98feb04cffd69343b0efbb7fc8b6279ea8b1a098dee8d624ac008771",
+      "normalized_trace_digest": "a46cd0115397c4ef",
+      "outcome": "descriptor-refused",
+      "packet_capability_length": 32,
+      "process": {
+        "command": [
+          "/root/build/q25b-simulator-1125/build/c_emulator/sail_riscv_sim",
+          "--config",
+          "/mnt/c/Users/symbi/source/repos/FreeHold/.worktrees/holdfast724/model/config/verifiedos.json",
+          "--trace-commit",
+          "--inst-limit",
+          "2000",
+          "--terminal-log",
+          "/root/build/lane-holdfast724/pin/build/holdfast-first-slice/protected-entry-pl5ojy7n/truncated.term",
+          "/root/build/lane-holdfast724/pin/build/holdfast-first-slice/protected-entry-pl5ojy7n/truncated.elf"
+        ],
+        "log": "/root/build/lane-holdfast724/pin/build/holdfast-first-slice/protected-entry-pl5ojy7n/truncated.sail.log",
+        "log_sha256": "999a28ed98feb04cffd69343b0efbb7fc8b6279ea8b1a098dee8d624ac008771",
+        "returncode": 0,
+        "stderr_bytes": 127,
+        "stderr_sha256": "f2f064d8ec8649e05b4904bbd0665068cceeed5d7f6038b6b927b496810cc23a",
+        "stdout_bytes": 8564,
+        "stdout_sha256": "f8f72be2cec9ef7de3e0ea3f1552b5ae8d64e422d19ebfd73410dd2f8cbda84d"
+      },
+      "refusal_pc": 2147484368,
+      "result_address": 2147532872,
+      "resume_pc": 2147484064,
+      "symbols": {
+        "__holdfast_packet_caller_resume": 2147484064,
+        "__holdfast_packet_checked_entry": 2147484096,
+        "__holdfast_packet_descriptor_bound_check": 2147484340,
+        "__holdfast_packet_entry_refused": 2147484368,
+        "__holdfast_packet_raw_entry": 2147487296,
+        "tohost": 2147516416
+      }
+    }
+  },
+  "compiler_processes": [
+    {
+      "command": [
+        "/root/build/lane-q39-replan-20261203/qual-v2-1/qualified/compiler/ccomp",
+        "-fverifiedos-typed",
+        "-dclight",
+        "-E",
+        "packet_component.c",
+        "-o",
+        "/root/build/lane-holdfast724/pin/build/holdfast-first-slice/protected-entry-pl5ojy7n/compiler/packet_component.i"
+      ],
+      "cwd": "/root/build/lane-holdfast724/pin/build/holdfast-first-slice/protected-entry-pl5ojy7n",
+      "log": "/root/build/lane-holdfast724/pin/build/holdfast-first-slice/protected-entry-pl5ojy7n/compiler/packet_component.preprocess.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "returncode": 0,
+      "stderr_bytes": 0,
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout_bytes": 0,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "command": [
+        "/root/build/lane-q39-replan-20261203/qual-v2-1/qualified/compiler/ccomp",
+        "-fverifiedos-typed",
+        "-dclight",
+        "-S",
+        "packet_component.i",
+        "-o",
+        "packet_component.s"
+      ],
+      "cwd": "/root/build/lane-holdfast724/pin/build/holdfast-first-slice/protected-entry-pl5ojy7n/compiler",
+      "log": "/root/build/lane-holdfast724/pin/build/holdfast-first-slice/protected-entry-pl5ojy7n/compiler/packet_component.compile.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "returncode": 0,
+      "stderr_bytes": 0,
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout_bytes": 0,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ],
+  "component_assembly_sha256": "56c602e23b40f72a1da06065b956b84cdf526103ba306560e0be1a0562a5f572",
+  "component_sha256": "41b3cf1fc6ff9fc92a363b0bc3ac661604fee0df951601cdd82fa74a7e00dd70",
+  "directory": "/root/build/lane-holdfast724/pin/build/holdfast-first-slice/protected-entry-pl5ojy7n",
+  "execution_scope": {
+    "cases": {
+      "overlap": {
+        "elf_sha256": "d51b5a27a269e4780af2c643c92f21d0d5af69b9dde391d345dd3225ab6d5fa9",
+        "linked_path": [
+          "__holdfast_packet_checked_entry",
+          "__holdfast_packet_raw_entry",
+          "__holdfast_packet_caller_resume"
+        ],
+        "observation": "FramingShort result with the backing arena untouched"
+      },
+      "short": {
+        "elf_sha256": "72b849e847e5b0fb186e6d10fb1c9d5917cba39f90f2f938c3270241006672e0",
+        "linked_path": [
+          "__holdfast_packet_checked_entry",
+          "__holdfast_packet_raw_entry",
+          "__holdfast_packet_caller_resume"
+        ],
+        "observation": "FramingShort result with the backing arena untouched"
+      },
+      "truncated": {
+        "elf_sha256": "7f34df7055c8b604e1b27713c2dc56118952b97eb55d1c21eb26ff4bd363f5a5",
+        "linked_path": [
+          "__holdfast_packet_checked_entry",
+          "__holdfast_packet_entry_refused",
+          "__holdfast_packet_caller_resume"
+        ],
+        "observation": "Descriptor bound refusal before metadata reads"
+      }
+    },
+    "endpoint": "compiled-development-protected-packet-entry",
+    "instruction_limit": 2000,
+    "premises": {
+      "caller": "The development caller constructs the aligned capability arguments and initializes the fixtures",
+      "linkage": "The development image links the fixture caller, guard and checked packet lowering",
+      "machine": "The pinned Sail executable and target configuration supply instruction semantics"
+    },
+    "validation": "simulator-observed"
+  },
+  "preprocessed_sha256": "813ae67cf079cb5f0ac5cedd88b6d8a3160ec916d87ab7622e0f485e2b7d7617",
+  "producer_revision": "724b31752fe7c17d5f1d810c5c037b30aaa59884",
+  "producers": {
+    "ccomp": {
+      "path": "/root/build/lane-q39-replan-20261203/qual-v2-1/qualified/compiler/ccomp",
+      "sha256": "72f7895dafb721732fbc31c8cd48fd0ac9d900dadc4f704405a5bd5d133cce7a"
+    },
+    "configuration": {
+      "path": "/mnt/c/Users/symbi/source/repos/FreeHold/.worktrees/holdfast724/model/config/verifiedos.json",
+      "sha256": "7ff6f9dec6fbe0c164d52eea4862cc2cd29fd5d73fe59f498ca6011a1b6f88c2"
+    },
+    "simulator": {
+      "path": "/root/build/q25b-simulator-1125/build/c_emulator/sail_riscv_sim",
+      "sha256": "dae7008727781fe22368c8a1dbaa7c387e33af10a3e2613ef6c23fcbec11560f"
+    }
+  },
+  "scope": "compiled-development-protected-packet-entry",
+  "source_sha256": "60a0238a1f6cc6436d72e5533671166b317a226676751e599f554e16bd125fd3"
+}

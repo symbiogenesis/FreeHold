@@ -177,13 +177,13 @@ PCC. Its observed calls establish no exclusion of other callers. The
 composition-bound switcher sentry in `c5`, a measured switcher and caller,
 raw-entry exclusion and exact-image admission. [Packet sequencing](../../../PLAN.md#sequencing)
 
-At `6bd3175` the package replay matched all 3,248 executable bytes in each
+At `724b317` the package replay matched all 3,248 executable bytes in each
 of the three development ELFs and at three FirstClass placements. The
 independent reader reconstructed the five CAS object references, rechecked
 the report-bound protected-entry traces and verified the loaded ELF against
 the composition recipe. These observations apply to the development fixtures.
-[Q25ba-bound packet package at `6bd3175`](../retained-evidence/holdfast-packet-package-6bd3175-20261213/manifest.json),
-SHA256 `e5d7378f33991853c922632a79f0466d4c901bfeaf570b57447c0aad456b9b6e`.
+[Q25ba-bound packet package at `724b317`](../retained-evidence/holdfast-packet-package-724b317-20261213/manifest.json),
+SHA256 `b09348026d8f67f5a6d5cbce6b7c14f2755bc6676fb885857ac09c713a02a453`.
 
 ## Composition without rewriting
 
