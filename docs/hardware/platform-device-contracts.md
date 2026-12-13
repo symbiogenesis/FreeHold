@@ -1,9 +1,9 @@
 # Platform device wrapper contracts
 
-This contract defines the R1c-ii simulation interfaces for the standalone UART,
-block device and route wrappers. R1c-ii integrates them into the SoC after R1b
-supplies the core ports and functional units. Whole-SoC and production-device
-acceptance require the integration checks below.
+This contract defines the R1c-ii simulation interfaces for the UART, block
+device, route and [mapped port](#mapped-device-port). Connecting that port
+to the scalar core depends on R1b's memory path. Whole-SoC comparison and
+production-device qualification remain open.
 
 ## Unclaimed IO and the attested device tree
 
@@ -122,7 +122,7 @@ reset/final-step ordering, media faults, misplaced reads and read/write/flush
 errors. Check reopened raw image bytes with an independent reader, including
 unchanged neighboring blocks. Independent transition evidence remains required.
 
-The [standalone adapter](../../tools/cheri-equiv/vos_block_image.h) services the
+The [host adapter](../../tools/cheri-equiv/vos_block_image.h) services the
 final request or reset tear before raising the clock. A host write or sync
 failure supplies no durable tear evidence. The image keeps the failure sticky,
 and the adapter stops before clocking a reset whose tear could not persist.
@@ -131,6 +131,51 @@ reopen, geometry and locking refusals, write-through and flush ordering, error
 and reset tears, misplaced reads, and sticky host I/O failure. The SoC top must
 connect this boundary to the integrated device and retain the separately
 observed route and device effects.
+
+## Mapped device port
+
+The [device port](../../rtl/vos_device_port.sv) connects the generated map,
+route, UART and block device at the boundary after transport decoding. It
+accepts one complete physical access on a rising edge with both `req_valid_i`
+and `req_ready_o`. The sender supplies the original byte count, access kind,
+authorization result and [memory-side](core-port-contract.md#memory-side)
+address, transaction ID, write data, byte enables and tag. An upstream
+transport must reject split or burst conversions that would turn a forbidden
+access into a legal register operation.
+
+The port rejects high address bits before enabling a slave. It selects only
+the UART and block apertures. RAM, DTB, other apertures and holes yield an
+error if sent here. The full map still needs separate destinations for RAM,
+the immutable DTB and each remaining device. An authority refusal inhibits
+both slaves. Fetches, nonordinary requests, tagged writes and incomplete or
+misplaced strobes cannot change device state. The UART word occupies the
+addressed half of the beat. Block transfers occupy the full beat.
+
+The route strobes report aperture selection for the accepted request.
+The slave strobes report which device received it, including register-level
+refusals. A successful slave operation takes effect at the acceptance edge.
+The port holds one response with the original ID, data, clear tag and error
+status until `rsp_ready_i` accepts it. A pending response prevents reissue.
+Reset discards the response and clears the UART and volatile controller state.
+The [block reset rule](../../interfaces/block-device-contract.md#persistence-faults-and-reset)
+still applies to a pending write.
+
+`python tools/run.py rtl device-port-check` checks the map and register
+owners, then supplies geometry, progress counts and initial medium bytes from
+the [scalar composition](../../model/config/verifiedos.json). The
+[input reader](../../tools/vos/cli/rtl.py#_port_fixture) uses the
+[bounded multi-block fixture](../../tools/vos/block_authority.py#fixture).
+The [testbench](../../tools/cheri-equiv/vos_device_port_test.cpp) independently
+checks physical routes, slave strobes, response IDs and effects. It exercises
+UART consumption and backpressure during a pending write, coincident progress
+and register refusal, persistence through flush and reopen, failed read,
+reset with a stalled response and reset at the final write step. A raw image
+reader checks the tear mask and unchanged neighbors.
+
+The test supplies the authorization bit and drives normalized requests.
+The core's capability checks, AXI channel assembly, shared tag wiring,
+revocation endpoint, Sail fallback alignment and whole-SoC differential
+execution remain open.
 
 ## Focused acceptance
 
@@ -143,7 +188,7 @@ An explicit external medium harness checks success persistence, torn-write masks
 read/flush errors, unchanged adjacent blocks and refusal after reset. The host
 adapter additionally checks startup geometry and locking refusals, injected host
 persistence failure, explicit reset with a pending write, and close/reopen raw
-bytes independently of `blkdev::image`; no run may publish DONE before its
+bytes independently of `blkdev::image`. No run may publish DONE before its
 persistence result. Route tests cover DTB read, write/fetch refusal, unrelated
 unclaimed IO and boundary crossing.
 Standalone wrapper tests do not discharge actual host-image durability; that
