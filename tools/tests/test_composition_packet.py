@@ -111,17 +111,43 @@ ret
 """
 
 
-_COMPONENT_S = """# source-profile: verifiedos-scalar-source-v1; no pointer round-trip integer types
+_SAVE = """cmove c30, c2
+cincoffsetimm c2, c2, -32
+sc c30, 0(c2)
+sc c1, 8(c2)"""
+_RESTORE = """lc c1, 8(c2)
+lc c2, 0(c2)
+cjalr cnull, cra, 0"""
+_COMPONENT_S = f"""# source-profile: verifiedos-scalar-source-v1; no pointer round-trip integer types
+.text
+helper:
+{_SAVE}
+{_RESTORE}
+
 .text
 .globl PrepareAndValidatePacket
 PrepareAndValidatePacket:
-\tcjalr cnull, cra, 0
+{_SAVE}
+.Lretry:
+\tbeq a0, zero, .Ldone
+\tcjal cra, helper
+\tbne a0, zero, .Lretry
+\tj .Ldone
+.Lcold:
+\tsc c10, 16(c2)
+.Ldone:
+{_RESTORE}
 
 .text
 .globl __holdfast_packet_raw_entry
 __holdfast_packet_raw_entry:
+{_SAVE}
+\tcmove c10, c10
+\tcmove c11, c11
+\tcmove c12, c12
+\tcmove c13, c13
 \tcjal cra, PrepareAndValidatePacket
-\tcjalr cnull, cra, 0
+{_RESTORE}
 """
 
 
@@ -304,6 +330,95 @@ def _refuses_mutated_guard_or_bad_branch_target() -> None:
         )
 
 
+def _assemble_component(component: str, base: int = 0x80000000) -> dict[str, Any]:
+    stream = (".text\n" + _guard_block() + component).replace("\t", " ")
+    return composition_packet.assemble_standalone(stream, base=base, check_placements=(base + 0x100000,))
+
+
+def _packet_transfer_boundaries() -> None:
+    original = _assemble_component(_COMPONENT_S)
+    translated = _assemble_component(_COMPONENT_S, 0x180000000)
+    ensure(original["rx"] == translated["rx"], "translated packet changed local calls or signed branches")
+    raw = composition_packet.RAW_ENTRY_SYMBOL
+    body = composition_packet.BODY_ENTRY_SYMBOL
+    for name in (raw, body):
+        for delta in (-4, 2, original["rx_bytes"]):
+            symbols = dict(original["symbols"])
+            symbols[name] = (".text", original["base"] + delta)
+            _expect_packet_error(
+                "aligned instruction inside RX",
+                lambda table=symbols: composition_packet.verify_guard_machine_code(
+                    original["rx"], table, original["base"],
+                ),
+                f"{name} at {delta}",
+            )
+    # The guard jump itself is reassembled with the one-past-the-end label.
+    truncated = _COMPONENT_S.partition(f"{raw}:")[0] + f"{raw}:\n"
+    _expect_packet_error("aligned instruction inside RX", lambda: _assemble_component(truncated), "missing raw code")
+
+
+def _refuses_cold_transfers() -> None:
+    # The unconditional jump skips this word. Exercise machine words as well
+    # as source mnemonics so assembly syntax cannot hide an escaping edge.
+    cold = "sc c10, 16(c2)"
+    for instruction, reason in (
+        (f".word {dialect.encode('cjal', [0, 4096], 0)}", "external RX target"),
+        (f".word {dialect.encode('bgeu', [11, 13, -2048], 0)}", "external RX target"),
+        ("beq a0, zero, .Ldone + 2", "unaligned"),
+        ("j .Lretry + 2", "unaligned"),
+        ("bne a0, zero, __holdfast_packet_descriptor_bound_check", "leaves its routine"),
+        ("j __holdfast_packet_entry_refused", "leaves its routine"),
+        ("j __holdfast_packet_raw_entry", "leaves its routine"),
+        ("j .Ldone + 4", "bypasses link restoration"),
+        ("cjal cra, __holdfast_packet_checked_entry", "earlier routine"),
+        ("cjal cra, helper + 4", "earlier routine"),
+        ("cjal cra, __holdfast_packet_raw_entry", "earlier routine"),
+        ("cjal c3, helper", "link through cra"),
+        ("cjalr cnull, c13, 0", "canonical return"),
+        ("cjalr cnull, cra, 4", "canonical return"),
+        ("cjalr cra, c13, 0", "canonical return"),
+        ("cmove cra, c13", "overwrite the stack or link"),
+        ("addi sp, zero, 0", "overwrite the stack or link"),
+        ("sc c10, 8(c2)", "outside the routine's local slots"),
+        ("sd x10, 28(c2)", "outside the routine's local slots"),
+    ):
+        changed = _COMPONENT_S.replace(cold, instruction)
+        _expect_packet_error(reason, lambda code=changed: _assemble_component(code, 0x180000000), instruction)
+
+
+def _refuses_reentry_and_raw_bypass() -> None:
+    for old, replacement, reason in (
+        ("cjal cra, helper", "j __holdfast_packet_raw_entry + 16", "leaves its routine"),
+        ("cjal cra, helper", "j __holdfast_packet_checked_entry", "leaves its routine"),
+        ("cjal cra, helper", "cjal cra, PrepareAndValidatePacket", "earlier routine"),
+        ("cjal cra, PrepareAndValidatePacket", "cjal cra, helper", "raw wrapper"),
+        ("cmove c13, c13", "cmove c13, c12", "raw wrapper"),
+        ("sc c1, 8(c2)", "sc c10, 8(c2)", "stack and link save"),
+        ("lc c1, 8(c2)", "lc c1, 16(c2)", "canonical return"),
+        ("cjalr cnull, cra, 0", "addi x10, x0, 0", "no fallthrough"),
+    ):
+        changed = _COMPONENT_S.replace(old, replacement)
+        _expect_packet_error(reason, lambda code=changed: _assemble_component(code), replacement)
+
+
+def _refuses_rebound_rx_on_export() -> None:
+    assembled = _assemble_component(_COMPONENT_S)
+
+    def export() -> None:
+        composition_packet.export_fixed_package(assembled, report={}, **_dummy_package_inputs())
+
+    raw = composition_packet.RAW_ENTRY_SYMBOL
+    assembled["offsets"][raw] += 4
+    _expect_packet_error("assembly metadata differs", export, "redirected raw offset")
+    assembled["offsets"][raw] -= 4
+    pc = assembled["symbols"][".Lcold"][1]
+    offset = pc - assembled["base"]
+    changed = bytearray(assembled["rx"])
+    changed[offset:offset + 4] = dialect.encode("cjal", [0, assembled["symbols"][raw][1]], pc).to_bytes(4, "little")
+    assembled.update(rx=bytes(changed), rx_sha256=hashlib.sha256(changed).hexdigest())
+    _expect_packet_error("leaves its routine", export, "recomputed digest after adding an edge to raw")
+
+
 def _refuses_data_section_out_of_first_class_or_premature_admission() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         pdir = _write_protected_dir(Path(tmp), extra_data="\n.data\n.word 1\n")
@@ -438,6 +553,10 @@ def cases() -> list[Case]:
         Case("composition-packet-call-layout-drift-refused", _refuses_call_layout_drift),
         Case("composition-packet-raw-entry-refused", _refuses_raw_entry_export_or_raw_entrypoint),
         Case("composition-packet-mutated-guard-refused", _refuses_mutated_guard_or_bad_branch_target),
+        Case("composition-packet-transfer-boundaries", _packet_transfer_boundaries),
+        Case("composition-packet-cold-transfers-refused", _refuses_cold_transfers),
+        Case("composition-packet-reentry-and-raw-bypass-refused", _refuses_reentry_and_raw_bypass),
+        Case("composition-packet-rebound-rx-on-export-refused", _refuses_rebound_rx_on_export),
         Case("composition-packet-data-placement-admission-refused", _refuses_data_section_out_of_first_class_or_premature_admission),
         Case("composition-packet-partial-opcode-mask", _opcode_index_handles_partial_masks),
         Case("composition-packet-cold-branch-scalar-profile-refused", _refuses_cold_branch_out_of_profile_word),
