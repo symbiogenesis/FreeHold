@@ -192,6 +192,8 @@ R-15-036k fixes the optimistic break-even in *p*; the [packing-corrected model](
 
 **Columns.** `N`, `policy`, `entries_allocated`, `indices_reserved`, `instructions`, `bundles`, `slots_used`, `slots_padding`, `escapes`, `p_hit` per `OC-1` to `OC-5`, `p_hit_invariant`, `p_hit_varying`, `encoded_text_bytes`, `canonical_text_bytes`, `bits_per_instruction`, `bits_per_instruction_model`, `model_residual`, `lambda_realized`.
 
+<a id="fd-2-bundle-header-and-slot-widths"></a>
+
 ### FD-2 · Bundle, header, and slot widths
 
 **Open format conflict.** The [profile](../../hardware/isa-profile.md#11-the-instruction-encoding)
