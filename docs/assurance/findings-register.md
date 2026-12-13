@@ -1637,6 +1637,10 @@ A defect this repository's own work introduced and the same item closed is a `me
 · Raised: Q41
 · Disposition: standing, structural source reference only; Q41a owns actual cells and the fail-stop boundary and Q41b owns process-specific characterization
 
+**F-787** method: a failed resident-read attempt can retain the request while terminal completion consumes it
+· Raised: Q49e-iii
+· Disposition: standing, the [callback comparison](../../components/storage/resident-reads.md#callback-effects-and-completion-identity) preserves the observed attempt separately from terminal delivery
+
 ## M0 · Hardware reference
 
 **F-001** upstream-defect: the CHERI upstream embeds an older `sail-riscv` than the base it would be reconciled against, so the two are not one shared base under two configurations

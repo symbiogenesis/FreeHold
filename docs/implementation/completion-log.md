@@ -2350,6 +2350,20 @@ The original midpoint was 10 h, range 5–15 h, class X. The initial harness con
 
 Landed: Tier A.
 
+<a id="q49e-iii-check-callback-effects-and-completion-identity-in-resident-reads"></a>
+
+#### Q49e-iii · Check callback effects and completion identity in resident reads
+
+**Archived estimate** · Q · 0.24 h actual · agent-parallel
+
+On 2026-12-12 at `5812680d1`, the [resident-read comparison](../../components/storage/resident-reads.md#callback-effects-and-completion-identity) checked both root kinds against an executable Gallina relation. The 24 native attempts produced six deliveries, thirteen refusals before callback invocation and five after it. The histories distinguish current authority, version, sequence and reservation across publication, quarantine, duplicate completion and retry.
+
+The three focused `test_resident_correspondence` cases passed in WSL with strict Rocq compilation and `rocqchk`. All six same-value metadata writes faulted on protected pages. All three additional mutants compiled and were killed when they omitted verification, published length early or ignored the supplied sequence.
+
+* Finding, the C adapter keeps a refused request pending for retry while [terminal completion](../../proofs/ResidentReads.v#ts_complete) consumes it. The relation records failed attempts and their observable effects separately, taking the terminal step on delivery. Ordinary serial histories retain the needed identity. Q44-ii still owes target lifetime and writer observations, and Q47-ii the linked callback checks.
+
+Landed: Tier A.
+
 <a id="q49f-i-compare-immutable-pool-layouts-over-bounded-host-demands"></a>
 
 ### Q49f-i · Compare immutable pool layouts over bounded host demands
