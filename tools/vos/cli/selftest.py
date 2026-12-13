@@ -93,6 +93,8 @@ class Sandbox:
         self.touched: set[str] = set()
 
     def read(self, rel: str) -> str:
+        if rel.endswith(corpus_mod.ARCHIVE_SUFFIX):
+            return corpus_mod.scan_bytes(self.path, rel).decode("utf-8")
         with (self.path / rel).open(encoding="utf-8", newline="") as f:
             return f.read()
 
@@ -106,7 +108,10 @@ class Sandbox:
         target = self.path / rel
         # Unlink before writing so hardlinks into the template are never modified in place.
         target.unlink()
-        target.write_text(text, encoding="utf-8", newline="")
+        if rel.endswith(corpus_mod.ARCHIVE_SUFFIX):
+            target.write_bytes(gzip.compress(text.encode("utf-8"), mtime=0))
+        else:
+            target.write_text(text, encoding="utf-8", newline="")
         return True
 
     def delete(self, rel: str) -> bool:
@@ -1451,7 +1456,7 @@ CASES: list[Case] = [
     ("K-81", "an upstream pin restated as a commit the record does not record",
      _literal(DELTA, "| `0c7b3adf` | 2026-09-24 |", "| `0c7b3ade` | 2026-09-24 |")),
     ("K-81", "a historical modular receipt gitlink changed outside its exact scoped edition",
-     _literal("docs/assurance/sail-assistance-evidence/modular.json",
+     _literal("docs/assurance/sail-assistance-evidence/modular.json.archive.gz",
               "gitlink:24c6e2d8531e6a6d0a9e29bde2a109484099aec9",
               "gitlink:0000000000000000000000000000000000000000")),
     ("K-81", "a scoped libclang license reading changed without its recorded edition",

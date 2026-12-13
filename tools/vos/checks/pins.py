@@ -64,7 +64,7 @@ _CAPTURED_GITLINKS: dict[str, str] = {
     "e6946985c9165b3270eae457c0fae887cd7b7b76": "fiat-crypto",
 }
 _CAPTURING_RECEIPTS: dict[str, str] = {
-    "docs/assurance/sail-assistance-evidence/modular.json":
+    "docs/assurance/sail-assistance-evidence/modular.json.archive.gz":
         "the historical modular Sail experiment",
     "docs/implementation/retained-evidence/root/logs/model-build-block-integration-20260919.json":
         "the retained block-integration model build receipt",
@@ -393,7 +393,7 @@ def _sources(ctx: Context, named: list[tuple[str, str, pins_mod.Pin]]) -> Iterat
         if rel in machine:
             continue
         try:
-            if rel.startswith(corpus_mod.COMPRESSED_EVIDENCE) and rel.endswith(".gz"):
+            if corpus_mod.is_compressed_evidence(rel):
                 # Static parser inputs, not a decision from the later rule group.
                 # Sharing them keeps the archive's candidate facts in one pass.
                 blob = (ctx.root / rel).read_bytes()
@@ -433,7 +433,7 @@ def _sources(ctx: Context, named: list[tuple[str, str, pins_mod.Pin]]) -> Iterat
             text = text.replace("\r\n", "\n").replace("\r", "\n")
         except OSError, UnicodeDecodeError, EOFError, ValueError, zlib.error:
             continue
-        if rel.startswith(corpus_mod.COMPRESSED_EVIDENCE) and rel.endswith(".gz"):
+        if corpus_mod.is_compressed_evidence(rel):
             lowered = text.lower()
             candidate = any(needle in lowered for needle in minimal)
             del lowered

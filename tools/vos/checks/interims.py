@@ -12,7 +12,7 @@ outside `EXCLUDED`:
   declaration and line fragment in `NON_PREMISE` must match at least one live site.
 
 Lineages are matched by prover/library/tool names (`TOKENS`) rather than generic solver
-names (`Z3`, `Why3`). Gzip files under `docs/implementation/retained-evidence/` are
+names (`Z3`, `Why3`). Archived records and native gzip evidence are
 decompressed before scanning. `K-93` is never auto-repaired.
 """
 
@@ -26,7 +26,14 @@ from typing import TYPE_CHECKING, cast
 from vos import findings as plan_mod
 from vos import literalsearch, sailbundle
 from vos import pins as pins_mod
-from vos.corpus import COMPRESSED_EVIDENCE, HEADING_RE, UNREAD_PREFIX, Document, from_text
+from vos.corpus import (
+    ARCHIVE_SUFFIX,
+    HEADING_RE,
+    UNREAD_PREFIX,
+    Document,
+    from_text,
+    is_compressed_evidence,
+)
 from vos.corpus import gzip_contents as _gzip_contents
 from vos.register import REGISTER, REQ_ID_PATTERN, REQ_TOKEN_RE
 
@@ -177,7 +184,7 @@ def _excludes(row: str, rel: str) -> bool:
 
 
 def _snapshot_pin(rel: str, text: str) -> bool:
-    return (rel.endswith(".json") and rel.startswith(SNAPSHOT_DIRS)
+    return (rel.removesuffix(ARCHIVE_SUFFIX).endswith(".json") and rel.startswith(SNAPSHOT_DIRS)
             and SNAPSHOT_PIN_RE.fullmatch(text) is not None)
 
 
@@ -527,7 +534,7 @@ def scan(ctx: Context, excluded: dict[str, str], snapshots: bool = False) -> Sca
                                       f"({err.strerror or err}), so whether it cites an "
                                       "interim's lineage is undecided")
                 continue
-        if rel.startswith(COMPRESSED_EVIDENCE) and rel.endswith(".gz"):
+        if is_compressed_evidence(rel):
             try:
                 try:
                     facts = ctx.archives.scan(rel, blob, (), sensitive, folded)
