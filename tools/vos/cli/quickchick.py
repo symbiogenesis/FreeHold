@@ -44,16 +44,14 @@ INSTALL: tuple[tuple[str, ...], ...] = (
 
 # Candidate recipe at Rocq 9.3.0; see [opam/README.md](../../opam/README.md).
 RECIPE_PINS: tuple[tuple[str, str, str], ...] = (
-    ("coq-simple-io", "https://github.com/Lysxia/rocq-simple-io.git",
-     "5c70625af00af6182817e490d93247cdefbed2e1"),
     (PACKAGE, "https://github.com/QuickChick/QuickChick.git",
-     "3e9d210807ed7f4185ed04e2d7900cf64d5184a6"),
+     "6c5777252afba58405cbf755c44d3c36cbe071a0"),
 )
 STDLIB = "9.2.0"
 DUNE = "3.23.1"
-RECIPE_DUNE = "3.25.0"
 EXTLIB = "0.13.2"
 INTRINSICS = "v0.17.3"
+RECIPE_SIMPLE_IO = "1.12.0"
 RECIPE_PIN = next(f"git+{url}#{commit}" for name, url, commit in RECIPE_PINS if name == PACKAGE)
 RECIPE: tuple[tuple[str, ...], ...] = (
     ("opam", "switch", "create", gallina.QUICKCHICK_RECIPE_SWITCH,
@@ -64,7 +62,8 @@ RECIPE: tuple[tuple[str, ...], ...] = (
     ("opam", "install", f"--switch={gallina.QUICKCHICK_RECIPE_SWITCH}", "-y",
      f"ocamlfind.{env.OCAMLFIND_VERSION}",
      f"rocq-core.{gallina.QUICKCHICK_RECIPE_ROCQ_VERSION}", f"rocq-stdlib.{STDLIB}",
-     f"dune.{RECIPE_DUNE}", f"coq-ext-lib.{EXTLIB}", f"ocaml_intrinsics_kernel.{INTRINSICS}",
+     f"dune.{DUNE}", f"coq-ext-lib.{EXTLIB}", f"ocaml_intrinsics_kernel.{INTRINSICS}",
+     f"rocq-simple-io.{RECIPE_SIMPLE_IO}",
      *(f"{name}.dev" for name, _, _ in RECIPE_PINS)),
 )
 
