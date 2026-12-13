@@ -585,7 +585,7 @@
       "next_action": "Reproduce the retained integer-memory cases, then coordinate a narrow legality-before-assertion repair under issue 1800 with valid controls and preserved capability fault ordering.",
       "evidence": [
         "[The curated memory clauses](../../model/model/extensions/V/vext_mem_insts.sail) retain the assertion ordering; the relevant path does not require floating-point extensions.",
-        "[Issue 1800](https://github.com/riscv/sail-riscv/issues/1800) tracks the early assertions. A [December 7 confirmation](https://github.com/riscv/sail-riscv/issues/1800#issuecomment-7489508201) and [upstream reproducer](https://github.com/riscv/sail-riscv/issues/1800#issuecomment-7496954100) document the continuing problem. [PR 1828](https://github.com/riscv/sail-riscv/pull/1828) remains closed without a merge.",
+        "The December 7 follow-up independently confirms the early assertions and attaches a reproducer. PR 1828 remains closed without a merge. [Issue 1800 discussion](https://github.com/riscv/sail-riscv/issues/1800), [PR 1828](https://github.com/riscv/sail-riscv/pull/1828)",
         "Acceptance covers lower and upper invalid EMUL combinations and adjacent valid controls for each retained form, architectural state at the trap and capability permission/fault precedence. A new upstream pin alone supplies no local model qualification."
       ]
     },
