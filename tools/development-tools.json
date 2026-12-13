@@ -1011,7 +1011,7 @@
       "tool": "ruff",
       "subject": "the reviewed release",
       "reviewed": [
-        "0.17.6"
+        "0.17.7"
       ],
       "owners": [
         {
@@ -2400,7 +2400,7 @@
       "id": "ruff",
       "tool": "ruff",
       "license": "`MIT`",
-      "standing": "Checks the tools in the `typecheck` gate, at the release the `dev` group of [tools/pyproject.toml](tools/pyproject.toml) pins. The reviewed `${ruff_61_0}` tag's `LICENSE`, blob `655a0c76fc5539b2f8e63b673741a5fd0e0c5799`, is MIT, copyright 2022 Charles Marsh, followed by the MIT notices of the projects parts of it derive from. No ruff source or executable is redistributed here.",
+      "standing": "Checks the tools in the `typecheck` gate, at the release the `dev` group of [tools/pyproject.toml](tools/pyproject.toml) pins. The reviewed `${ruff_61_0}` tag's `LICENSE`, blob `427ef947ba1c43f50828d4421f6a84c565c8402a`, is MIT, copyright 2022 Charles Marsh, 2025–2026 Astral Software Inc. and 2026 OpenAI, followed by the MIT notices of the projects parts of it derive from. No ruff source or executable is redistributed here.",
       "reviews": [
         "ruff_61"
       ]
