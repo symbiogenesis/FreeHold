@@ -10,7 +10,14 @@ from pathlib import Path, PurePosixPath
 from typing import Any, Final, cast
 
 from ci import sail_emitter_qualification as emitter
-from vos import holdfast_pin, proofaudit, python_dependencies, receipts, register
+from vos import (
+    holdfast_handoff_census,
+    holdfast_pin,
+    proofaudit,
+    python_dependencies,
+    receipts,
+    register,
+)
 from vos.jsonutil import unique_object
 from vos.retained_evidence import read_record, record_exists
 
@@ -278,6 +285,46 @@ def _continuity(
     return sorted(contracts)
 
 
+def _packet_source_changes(
+    evidence: Path, pin: Mapping[str, Any], files: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Compare Git additions, removals and changes with both independent packet source inventories."""
+    revision, prior = pin["revision"], pin["previous_revision"]
+    previous = [item for item in pin["historical_replays"]
+                if item["kind"] == "q25ba" and item["revision"] == prior]
+    _require(len(previous) == 1, "Q35 requires one preceding packet manifest")
+    closures = []
+    for entry, expected in ((previous[0], prior), (pin["replays"]["q25ba"], revision)):
+        bundle = _Bundle(evidence, entry["path"], entry["sha256"])
+        comparison = bundle.document("comparison.json")
+        _require(comparison["producer_revision"] == expected, "Q35 packet comparison revision differs")
+        if expected == revision:
+            _require(comparison["previous_revision"] == prior
+                     and comparison["previous_manifest_sha256"] == previous[0]["sha256"],
+                     "Q35 packet predecessor differs")
+        if comparison.get("replay_mode") == "reused":
+            # A baseline handoff describes the baseline tree, not the tree that reused it.
+            _require("verifiedos-handoff.json.gz" not in bundle.files and "reused_from" in comparison,
+                     "Q35 packet baseline reuse is inconsistent")
+            return {"status": "unavailable_for_reused_packet_replay"}
+        handoff = bundle.document("verifiedos-handoff.json.gz")
+        closure = handoff["source_closure"]
+        _require(handoff["git_revision"] == expected and isinstance(closure, dict) and bool(closure)
+                 and all(_hex(digest, 64) for digest in closure.values()), "Q35 packet source inventory differs")
+        closures.append(closure)
+    before, after = closures
+    changed = {path for path in before.keys() | after.keys() if before.get(path) != after.get(path)}
+    owners = holdfast_pin.q35_source_producers(prior) | holdfast_pin.q35_source_producers(revision)
+    _require(files.keys() == owners | changed, "Q35 consumer paths differ from packet source changes")
+    for path, identity in files.items():
+        _require((identity["before"] is not None) == (path in before)
+                 and (identity["after"] is not None) == (path in after)
+                 and (identity["before"] != identity["after"]) == (path in changed),
+                 f"Q35 consumer change differs from packet source inventories: {path}")
+    return {"status": "matched", "added": len(after.keys() - before.keys()),
+            "removed": len(before.keys() - after.keys()), "changed_paths": len(changed)}
+
+
 def _stage0_term(
     root: Path, pin: Mapping[str, Any], model: Mapping[str, Any], axioms: list[str], entry: Mapping[str, Any],
 ) -> None:
@@ -422,6 +469,8 @@ def _verify(
     predecessor = _Bundle(evidence, candidates[0]["path"], candidates[0]["sha256"]).document("report.json")
     caller = _caller(root, evidence, report)
     contracts = _continuity(report, predecessor, caller["native_report"], revision, previous_revision)
+    packet_changes = (_packet_source_changes(evidence, pin, report["holdfast"]["consumer_files"])
+                      if holdfast_handoff_census.requires_packet_reconstruction(revision) else None)
     emulator = _emulator(root, evidence, report, profile_sha256)
     _require(report["controls"] == {
         "stale_pin": {"verdict": "refused", "diagnostic": f"expected current HoldFast pin {revision}"},
@@ -451,6 +500,7 @@ def _verify(
                                          caller["private"]["recursive_kernel_axioms"]),
         "emitter": emulator,
         "producer_contracts": contracts,
+        "packet_source_changes": packet_changes,
         "focused_check_cases": {name: result["cases"] for name, result in focused.items()},
         "proof_replayed": False,
         "native_tools_replayed": False,
