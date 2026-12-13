@@ -247,9 +247,14 @@ The gate's run configuration declares any excluded members with their class, and
 
 ### 5.1 First capability comparison <a id="first-capability-comparison"></a>
 
-Prepare [Q49g's paired workloads](differential-corpus.md#97-generated-workloads-that-complete-capability-memory-accesses)
-with `model corpus --capability-traffic --workload-pairs 2` on Sail, including
-both reference member checks. Once R1b supports the generated programs,
+Run [Q49g's paired workloads](differential-corpus.md#97-generated-workloads-that-complete-capability-memory-accesses)
+and the adjacent-granule program with
+`python tools/run.py model corpus --capability-traffic --workload-pairs 2 --check-observer`.
+The two standing members must first match the Sail manifest. The command
+checks each generated arm's successful instruction path against the assembly
+and emits a version-2 receipt with source, executable and trace digests,
+synthetic observations and the fault site and diagnosis for each control.
+Once R1b supports the generated programs,
 load each ELF and run it through the core's fetch path with matching reset
 grants and entry PC. Bind the RTL revision, configuration and fetch format
 to the workload receipt. Compare each complete
@@ -267,10 +272,22 @@ On a restricted load, a tagged register indicates a delivery fault. A clear
 register tag with a tagged `X` implicates the observation path. Seed each
 fault separately, require detection at that load and retain the raw observations.
 
-Next derive a standalone program from [cap-memory](../../corpus/cap-memory.s)
-through its adjacent-granule check, preserving its success and failure exits.
-Require the ordinary store to clear just the overwritten granule's tag.
-Compare the whole new image against its own Sail run. This leaves the original
+The [comparator](../../tools/vos/capability_observer.py#compare) consumes a
+qualified normalized Sail trace, a complete hart-zero frame and an ordered
+[sample](../../tools/vos/capability_observer.py#Sample) per load. Each sample
+names the retirement, PC, response path, physical address and destination.
+The response and register each carry the tag above the 64 data bits.
+The [fixture controls](../../tools/vos/capability_observer.py#controls) synthesize
+samples and frames from Sail. They flip each tag in the probe alone and
+then in both the observed value and its probe. Actual delivery requires
+independent testbench inputs at those two locations.
+
+The [standalone program](../../tools/vos/capability_observer.py#adjacent_source)
+retains [cap-memory](../../corpus/cap-memory.s) through its adjacent-granule
+check and preserves its success and failure exits. An extra read after the
+neighbour check verifies that the overwritten granule remains clear after
+the same ordinary store. Compare the whole new image against its own Sail run.
+This leaves the original
 member and its block operations due under the [corpus predicate](#5-the-corpus-green-predicate).
 
 When R1c-ii binds scheduled memory, replay with separate static scratch
