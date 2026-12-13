@@ -652,7 +652,15 @@ def _reused_q25ba_q25bb_bundles_follow_reused_from() -> None:
                 "active pin requires packet reconstruction",
                 lambda: holdfast_readiness.verify_active_pin(root), "reused stale packet reconstruction",
             )
+        clight_required = holdfast_handoff_census.requires_clight
+        if orig_rev == holdfast_handoff_census.RECONSTRUCTION_REVISION:
+            _expect_readiness_error(
+                "active pin requires the packet Clight replay",
+                lambda: holdfast_readiness.verify_active_pin(root), "reused stale packet Clight replay",
+            )
         with (
+            patch.object(holdfast_handoff_census, "requires_clight",
+                         lambda rev: clight_required(orig_rev if rev == active_rev else rev)),
             patch.object(holdfast_handoff_census, "requires_packet_reconstruction",
                          lambda rev: reconstruction_required(orig_rev if rev == active_rev else rev)),
             patch.object(holdfast_handoff_census, "requires_packet_file",
@@ -2027,6 +2035,41 @@ def _packet_file_refusals() -> None:
         ), unit)
 
 
+def _portable_first_slice() -> None:
+    def sha(value: bytes) -> str:
+        return hashlib.sha256(value).hexdigest()
+
+    program = {"name": "first_slice", "source_sha256": sha(b"C"), "preprocessed_sha256": sha(b"preprocessed")}
+    programs = [program]
+    packet = {
+        "lowered_c_sha256": sha(b"C"),
+        "compcert_sail": {"programs": programs, "clight_sha256": sha(b"Clight"), "asm_sha256": sha(b"assembly")},
+    }
+    artifacts = {
+        "first_slice.c": b"C", "first_slice/first_slice.i": b"preprocessed",
+        "first_slice/first_slice.light.c": b"Clight", "first_slice/first_slice.s": b"assembly",
+    }
+    expected = holdfast_readiness._first_slice_artifacts(packet)
+    ensure(expected.keys() == artifacts.keys(), "incomplete compiler artifact inventory")
+    with tempfile.TemporaryDirectory() as tmp:
+        directory = Path(tmp)
+        (directory / "first_slice").mkdir()
+        for name, raw in artifacts.items():
+            (directory / name).write_bytes(raw)
+
+        def check() -> None:
+            holdfast_readiness._verify_first_slice_artifacts(directory, expected)
+
+        check()
+        for name, raw in artifacts.items():
+            (directory / name).write_bytes(raw + b"!")
+            _expect_readiness_error("portable packet artifact", check, name)
+            (directory / name).write_bytes(raw)
+    programs.append(program)
+    _expect_readiness_error("one compiled first_slice", lambda: holdfast_readiness._first_slice_artifacts(packet),
+                            "ambiguous compiled packet")
+
+
 def _packet_reconstruction_refusals() -> None:
     pin = holdfast_pin.load_pin(ROOT)
     directory = ROOT / holdfast_pin.EVIDENCE_REL / Path(pin["replays"]["q25ba"]["path"]).parent
@@ -2045,6 +2088,14 @@ def _packet_reconstruction_refusals() -> None:
         holdfast_readiness.verify_handoff_payload(handoff, expected_revision=revision)
 
     verify(original)
+    if holdfast_handoff_census.requires_clight(revision):
+        for field, theorem in (
+            ("package_theorems", "binding_erased_resources"),
+            ("reconstruction_theorems", "PacketResources.span_resources"),
+        ):
+            altered = deepcopy(original)
+            altered["rocq"][field].remove(theorem)
+            _expect_readiness_error(field, lambda candidate=altered: verify(candidate), theorem)
     for field in ("erased_theorems", "theorems", "contract_equalities", "contract_witnesses"):
         altered = deepcopy(original)
         altered["module_erasure"][field].pop()
@@ -2231,6 +2282,7 @@ def cases() -> list[Case]:
         Case("holdfast-readiness-authored-body-declaration-controls", _authored_body_and_declaration_controls),
         Case("holdfast-readiness-packet-contract-refusals", _packet_contract_refusals),
         Case("holdfast-readiness-packet-file-refusals", _packet_file_refusals),
+        Case("holdfast-readiness-portable-first-slice", _portable_first_slice),
         Case("holdfast-readiness-packet-reconstruction-refusals", _packet_reconstruction_refusals),
         Case("holdfast-readiness-frontend-lowering-refusals", _frontend_lowering_refusals),
         Case("holdfast-readiness-deployment-dependency-refusals", _deployment_dependency_refusals),

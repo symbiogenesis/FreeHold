@@ -181,6 +181,19 @@ def _renamed_providers() -> None:
         _refuse(altered, f"{variant} provider lock")
 
 
+def _search_frontend() -> None:
+    baseline = _fixture("6bd3175-20261213")
+    current = _fixture("724b317-20261213")
+    prior = holdfast_copy.verify_providers(*baseline)
+    reviewed = holdfast_copy.verify_providers(*current)
+    ensure(prior["image_sha256"] == reviewed["image_sha256"], "frontend changed linked images")
+    for variant in ("original", "reordered"):
+        ensure(baseline[1][variant + ".lock"] != current[1][variant + ".lock"],
+               "frontend change did not reach the provider lock")
+    current[2]["tools/toolchain/elaborate_search.py"] = "0" * 64
+    _refuse(current, "original provider lock")
+
+
 def _packages() -> None:
     baseline = _fixture()
     for mutation in ("harness", "observations", "claims", "diagnostic", "lowering"):
@@ -205,5 +218,6 @@ def cases() -> list[Case]:
         Case("holdfast-copy-native-links-and-controls", _links),
         Case("holdfast-copy-provider-locks", _locks),
         Case("holdfast-copy-renamed-providers", _renamed_providers),
+        Case("holdfast-copy-search-frontend", _search_frontend),
         Case("holdfast-copy-package-receipts", _packages),
     ]
