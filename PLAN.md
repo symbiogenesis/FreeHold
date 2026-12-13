@@ -1790,9 +1790,8 @@ The RTL track, in parallel from the M0 freeze:
     * At `75590974` the writer returned the synthetic fixture and the 20 whole members' 8,352 retirements field for field under Verilator 5.052, with 0 warning lines under `-Wall` and UNUSEDPARAM and UNUSEDSIGNAL waived.
     * At `c68e9163` the frame simulation's `--controls` run killed all 5 tracked writer mutants, none stillborn, and at `842249fd`, with R1b's root, mode and member seam merged, it killed the same 5 under the same waivers.
     * At `76a28723` an untracked scratch bench under the pinned Verilator 5.052 evaluated riscv-formal's generated division expressions as they stand at the revision HW-12 cites: `div` gave 0x5555555555555553 for -6 / 3 and 0 for -7 / -2, `rem` gave 1 for -6 rem 3 and 7 for 7 rem -2, `divw` gave 0x55555553 for -6 / 3, and `remw` gave 0 for -7 rem 2^32, where RV64M gives -2, 3, 0, 1, -2 and -7. The same expressions through a separately declared signed wire, with `remw`'s zero test on the low word, gave RV64M's values, and 6 / 3 agreed throughout. Yosys, which the smoke runs, was not run (F-402).
-* [ ] **R3a · Rehearse verified image loading and reset release** · 2 h, range 1–3 · I
-  * **Start** with the boot fixture and the [loader rehearsal](docs/hardware/fpga-bring-up.md#exercise-the-loader-end-to-end). **Own** the host loading path and readback controls. **Check** every physical extent, permission and entry before reset release. Reject a wrong image, a truncated or interrupted load and writes during execution. Require a clean reload after refusal. R3 owns the actual RTL attachment.
 * [ ] **R3 · Boot the image in co-simulation and publish the versioned RTL artifact** · 13 h, range 9–17 · I · beside the M8a chain
+  * [R3a](docs/implementation/completion-log.md#r3a-rehearse-verified-image-loading-and-reset-release) checks staged image readback, reset release and boot observation on a simulated memory fixture. The live RTL adapter and execution remain open.
   * **Execute:** Prepare image loading and digest comparison alongside R2/M7.1. Use their accepted artifacts for the final run without waiting for M7.2/M7.3. Publish the exact RTL, configuration and image identities together with the [load, reset and observation boundaries for M9 replay](docs/hardware/fpga-bring-up.md#exercise-the-loader-end-to-end). Keep the board driver and transport checks in M9.
   * **Dispatch. Start:** the image and trace contracts for boot-harness preparation. **Owns:** the RTL image-boot comparison and artifact publication. **Check:** the console and event digest criterion below. **Join:** R2's accepted RTL and M7.1's actual composed image and reference digest. M8b has a software-artifact dependency even though it does not wait for the M8a ceremony or M7's separate measurements.
   * The composed purecap image (M7's) boots on the RTL in Verilator to the same console and event digests as the golden emulator; the **RTL artifact of record** ([§11](#11-building-an-fpga-from-it-all)) is versioned and published.
@@ -2214,6 +2213,7 @@ One row per completed item marked `agent-parallel`, using the [calibration recor
 | Q50a-i | I | 5 |
 | R2b | I | 3 |
 | R1c-ii-c | X-authored | 1.5 |
+| R3a | I | 2 |
 
 ## Static-memory research
 

@@ -4461,6 +4461,18 @@ The bench supplied decoded requests and authority. R1c-ii-b retains AXI assembly
 
 Landed: Tier A.
 
+<a id="r3a-rehearse-verified-image-loading-and-reset-release"></a>
+
+#### R3a · Rehearse verified image loading and reset release
+
+**Archived estimate** · RTL · 0.13 h actual · agent-parallel
+
+On 2026-12-12 at `8d170b747`, the [loader rehearsal](../hardware/fpga-bring-up.md#scalar-loader-rehearsal) passed all 20 focused cases. The loader checked every physical load, permission, tag state and reset entry against the composed fixture. Substitution, truncation and interrupted transfer prevented release. The tests covered clean reload, reset between verification and release, and write lockout after release.
+
+A synthetic retirement frame at the loaded entry, trap and exit sites reproduced the reviewed console and event digests. R3 still needs the physical testbench port, actual RTL execution and publication. M9 owns board transport. The previous 10–20 h assigns 1–3 h to the rehearsal and 9–17 h to R3.
+
+Landed: Tier A.
+
 <a id="r4-second-class-macro-architecture-specification"></a>
 
 ### R4 · Second-class macro architecture specification
