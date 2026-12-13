@@ -142,31 +142,60 @@ def _reference_policy() -> None:
         ensure(compiled is not None and compiled.is_valid("resolve") and not compiled.is_valid(0),
                f"compiled schema failed to ignore {branch} without if or lost the sibling type")
         condition = {"const": "resolve"} if active else {"not": {"const": "resolve"}}
-        validator = strict_integer_validator({"if": condition, branch: external})
-        ensure(validator.is_valid("dormant"), f"dormant {branch} attempted retrieval")
-        try:
-            validator.is_valid("resolve")
-        except Unresolvable:
-            pass
-        else:
-            raise AssertionError(f"active {branch} allowed external retrieval")
+        conditional = {"if": condition, branch: external}
+        for bound in (strict_integer_validator(conditional),
+                      _compiled_authored_schema(json.dumps(conditional))):
+            ensure(not list(bound.iter_errors("dormant")), f"dormant {branch} attempted retrieval")
+            try:
+                list(bound.iter_errors("resolve"))
+            except Unresolvable:
+                pass
+            else:
+                raise AssertionError(f"active {branch} allowed external retrieval")
 
-    local = strict_integer_validator({
-        "$defs": {"fields": {"properties": {"count": {"type": "integer"}}}},
-        "$ref": "#/$defs/fields", "unevaluatedProperties": False,
-    })
-    ensure(local.is_valid({"count": 1}) and not local.is_valid({"count": 1, "extra": 0}),
-           "local references lost evaluated properties")
-    array = strict_integer_validator({"contains": {"type": "integer"}, "unevaluatedItems": False})
-    ensure(array.is_valid([1, 2]) and not array.is_valid([1, 2.0]),
-           "contains lost strict integers or evaluated items")
-    recursive = strict_integer_validator({
-        "$dynamicAnchor": "node", "type": "object", "properties": {
-            "count": {"type": "integer"}, "child": {"$dynamicRef": "#node"}},
-    })
-    ensure(recursive.is_valid({"child": {"count": 1}})
-           and not recursive.is_valid({"child": {"count": 1.0}}),
-           "local dynamic reference lost the integer constraint")
+
+def _reference_comparisons() -> None:
+    def compare(schema: dict[str, object], accepted: list[object], rejected: list[object],
+                *, native: bool) -> None:
+        caller = strict_integer_validator(schema)
+        authored = _compiled_authored_schema(json.dumps(schema))
+        compiled = authored._compiled
+        ensure((compiled is not None) == native, f"wrong reference engine for {schema!r}")
+        for values, expected in ((accepted, True), (rejected, False)):
+            for value in values:
+                ensure(caller.is_valid(value) == expected
+                       and bool(list(authored.iter_errors(value))) != expected,
+                       f"reference verdict changed for {schema!r} on {value!r}")
+                if compiled is not None and _compiled_domain(value):
+                    ensure(compiled.is_valid(value) == expected,
+                           f"compiled reference disagreed for {schema!r} on {value!r}")
+
+    # Each numeric pointer resolves against its own resource, including in a union.
+    compare({"$id": "https://example.invalid/root", "$defs": {
+        "0": {"type": "integer"},
+        "child": {"$id": "child", "$defs": {"0": {"type": "string"}}, "$ref": "#/$defs/0"}},
+        "oneOf": [{"$ref": "#/$defs/0"}, {"$ref": "child"}]},
+        [1, "text"], [False, {}], native=True)
+    compare({"$defs": {"fields": {"properties": {"count": {"type": "integer"}}}},
+             "$ref": "#/$defs/fields", "unevaluatedProperties": False},
+            [{"count": 1}], [{"count": 1, "extra": 0}], native=True)
+    compare({"$defs": {"count": {"type": "integer"}},
+             "contains": {"$ref": "#/$defs/count"}, "unevaluatedItems": False},
+            [[1, 2]], [[1, False], [1, 2.0]], native=True)
+
+    draft7 = "http://json-schema.org/draft-07/schema#"
+    compare({"$schema": draft7, "$defs": {"text": {"type": "string"}},
+             "$ref": "#/$defs/text", "maxLength": 1}, ["a"], ["ab", 0], native=False)
+    compare({"$defs": {"items": {"$schema": draft7, "type": "array",
+                                 "contains": {"type": "integer"}, "minContains": 2}},
+             "$ref": "#/$defs/items"}, [[1]], [["x"]], native=False)
+    compare({"$dynamicAnchor": "node", "type": "object", "properties": {
+        "count": {"type": "integer"}, "child": {"$dynamicRef": "#node"}}},
+        [{"child": {"count": 1}}], [{"child": {"count": 1.0}}, {"child": 1}], native=False)
+    # The caller binds a 2020-12 root and ignores the older recursive keyword.
+    compare({"$schema": "https://json-schema.org/draft/2019-09/schema", "type": "object",
+             "properties": {"child": {"$recursiveRef": "#"}}},
+            [{"child": {}}, {"child": 1}], [1], native=False)
 
 
 def _edited_subschema() -> None:
@@ -272,6 +301,7 @@ def cases() -> list[Case]:
             Case("caller-schema-policy-and-diagnostics", _caller_schema_policy),
             Case("python-values-and-patterns", _python_values_and_patterns),
             Case("offline-and-local-schema-references", _reference_policy),
+            Case("draft-and-reference-engine-comparisons", _reference_comparisons),
             Case("edited-subschema-has-no-stale-acceptance", _edited_subschema),
             Case("authored-schema-refusals", _authored_schema),
             Case("authored-native-validation-retains-constraints", _authored_acceleration),
