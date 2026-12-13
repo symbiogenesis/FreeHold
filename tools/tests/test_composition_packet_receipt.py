@@ -28,6 +28,7 @@ from vos import (
     package_artifacts,
 )
 from vos.cli.holdfast_pin import _cmd_packet_package
+from vos.retained_evidence import read_record
 
 INDEPENDENT_CASES = True
 
@@ -219,12 +220,12 @@ def _retained_trace_observations() -> None:
     bundle = evidence / "holdfast-q25ba-d52b107-20261206"
     receipt = json.loads((evidence / "holdfast-packet-package-d52b107-20261206/packet-package.json").read_bytes())
     manifest = json.loads((bundle / "manifest.json").read_bytes())
-    active_report = (bundle / "protected-entry-report.json").read_bytes()
+    active_report = read_record(bundle / "protected-entry-report.json")
     recorded = json.loads((bundle / "protected-entry-replay.json").read_bytes())
 
-    def observe(replay: dict[str, Any]) -> dict[str, object]:
+    def observe(replay: dict[str, Any], bound: int | None = None) -> dict[str, object]:
         return composition_packet_receipt._retained_trace_observations(
-            bundle, manifest, active_report, replay, CALL_LAYOUT_PATH.read_bytes(), receipt)
+            bundle, manifest, active_report, replay, CALL_LAYOUT_PATH.read_bytes(), receipt, stack_bound=bound)
 
     observed = observe(recorded)
     projection = cast(dict[str, Any], observed["retired_component"])
@@ -233,6 +234,12 @@ def _retained_trace_observations() -> None:
     ensure(observed["development_guard_traces"] == recorded["cases"], "retained guard observations differ")
     ensure(sorted(cast(dict[str, object], observed["development_caller_traces"])) == sorted(recorded["cases"]),
            "retained traces are missing caller observations")
+    callers = cast(dict[str, Any], observed["development_caller_traces"])
+    peak = max(case["stack"]["peak_bytes"] for case in callers.values())
+    available = min(case["stack"]["available_bytes"] for case in callers.values())
+    ensure(observe(recorded, peak) == observed == observe(recorded, available), "valid stack bounds changed observations")
+    _expect_packet_error("frame bound", lambda: observe(recorded, peak - 16), "peak beyond nested bound")
+    _expect_packet_error("frame bound", lambda: observe(recorded, available + 16), "insufficient caller stack")
     changed = copy.deepcopy(recorded)
     changed["cases"]["short"]["retired"] += 1
     _expect_packet_error("retained protected entry trace observations differs", lambda: observe(changed),

@@ -245,7 +245,8 @@ def verify_active(root: Path, receipt_path: Path, protected_directory: Path) -> 
     )
     result["protected_entry_replay"] = replay
     observations = _retained_trace_observations(q25ba_dir, q25ba_manifest, active_report, recorded_replay,
-                                                 layout, receipt, rx=assembled["rx"])
+                                                 layout, receipt, rx=assembled["rx"],
+                                                 stack_bound=assembled["stack_bound_bytes"])
     result["retired_component"] = observations["retired_component"]
     result["receipt_sha256"] = package_artifacts.digest(raw)
     if configuration_path.read_bytes() != configuration:
@@ -333,7 +334,8 @@ def _component_words(lines: list[str], case: Mapping[str, Any], receipt: Mapping
 
 def _retained_trace_observations(q25ba_dir: Path, q25ba_manifest: Mapping[str, Any], active_report: bytes,
                                  recorded_replay: Mapping[str, Any], layout: bytes,
-                                 receipt: Mapping[str, Any], *, rx: bytes | None = None) -> dict[str, object]:
+                                 receipt: Mapping[str, Any], *, rx: bytes | None = None,
+                                 stack_bound: int | None = None) -> dict[str, object]:
     """Read both guard and caller observations; trace words alone do not establish ELF identity."""
     report = _object(json.loads(active_report, object_pairs_hook=unique_object), "active report")
     cases = _object(report.get("cases"), "active cases")
@@ -353,6 +355,9 @@ def _retained_trace_observations(q25ba_dir: Path, q25ba_manifest: Mapping[str, A
         guards[name] = holdfast_packet_entry.observe_retained_case(name, case, raw)
         lines = raw.decode("utf-8").splitlines()
         callers[name] = holdfast_packet_caller.observe(lines, name, case["symbols"], case["result_address"], idl)
+        stack = callers[name]["stack"]
+        if stack_bound is not None and not stack["peak_bytes"] <= stack_bound <= stack["available_bytes"]:
+            raise composition_packet.PacketPackageError(f"{name} packet frame bound disagrees with the caller stack")
         projections[name] = _component_words(lines, case, receipt, words, rx)
     _equal(recorded_replay, {
         "scope": holdfast_packet_entry._SCOPE, "producer_revision": report["producer_revision"],

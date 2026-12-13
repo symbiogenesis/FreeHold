@@ -39,9 +39,9 @@ class _Step:
     word: int
     effects: list[str]
 
-    def check(self, pc: int, mnemonic: str, operands: list[int], write: str | None, label: str) -> None:
-        if (self.pc != pc or self.word != dialect.encode(mnemonic, operands, pc)
-                or self.effects != ([] if write is None else [write])):
+    def check(self, pc: int, mnemonic: str, operands: list[int], write: str | list[str] | None, label: str) -> None:
+        expected = [] if write is None else [write] if isinstance(write, str) else write
+        if self.pc != pc or self.word != dialect.encode(mnemonic, operands, pc) or self.effects != expected:
             raise ValueError(f"{label} at {pc:#x} ({mnemonic})")
 
 
@@ -82,6 +82,109 @@ def _guard(steps: list[_Step], guard: int, bound: int, refusal: int, raw: int,
             raise ValueError("unexpected packet guard branch decision")
         pc = target
     raise ValueError("incomplete packet guard")
+
+
+def _check_spill(step: _Step, sp: int, top: int, frame: int, slots: dict[int, int],
+                 arguments: Mapping[int, int]) -> None:
+    """Require a tagged, frame-local save before each reload, even for reused slots."""
+    for mnemonic in ("sc", "lc"):
+        row = dialect.TABLE[mnemonic]
+        if not composition_packet._row_matches_word(step.word, row):
+            continue
+        reg, offset, base = (composition_packet._decode_slot(step.word, slot) for slot in row.slots)
+        if base != 2:
+            break
+        address = sp + offset
+        if offset % 8 or not sp + 16 <= address <= top - 8:
+            raise ValueError("packet spill outside live local slots")
+        label = "packet argument spill differs"
+        if mnemonic == "sc":
+            if reg not in arguments:
+                raise ValueError("unexpected packet spill source")
+            slots[address] = arguments[reg]
+            step.check(step.pc, mnemonic, [reg, offset, base], f"W {address:016X} 8 1 {slots[address]:016X}", label)
+        else:
+            if address not in slots or reg < 3:
+                raise ValueError("uninitialized packet spill or invalid destination")
+            value = slots[address]
+            step.check(step.pc, mnemonic, [reg, offset, base],
+                       [f"R {address:016X} 8 1 {value:016X}", _write(reg, value, tagged=True)], label)
+        return
+    for effect in step.effects:
+        parts = effect.split()
+        if parts[0] == "X" and parts[1] in {"1", "2"}:
+            raise ValueError("packet changed link or stack outside a call or return")
+        if parts[0] in {"R", "W"} and int(parts[1], 16) < frame:
+            raise ValueError("packet accessed its stack outside a checked spill")
+
+
+def _observe_stack(steps: list[_Step], resume: int, base: int, frame_cap: int,
+                   arguments: Mapping[int, int]) -> dict[str, int]:
+    """Follow nested sentries, frame saves and the two refusal paths' argument spills."""
+    frame = frame_cap % _ADDRESS_LIMIT
+    sp = frame
+    peak = calls = 0
+    entering: int | None = resume
+    frames: list[tuple[int, int, dict[int, int]]] = []
+    index = 0
+    while index < len(steps) and steps[index].pc != resume:
+        step = steps[index]
+        pc = step.pc
+        if entering is not None:
+            if index + 4 >= len(steps):
+                raise ValueError("incomplete packet frame save")
+            size = -composition_packet._decode_slot(steps[index + 1].word, dialect.TABLE["cincoffsetimm"].slots[2])
+            if size <= 0 or size % 16 or sp - size < base:
+                raise ValueError("packet frame exceeds available stack or is misaligned")
+            parent = frame_cap - frame + sp
+            link = _DEVELOPMENT_PCC | _BACKWARD | entering
+            frames.append((sp, link, {}))
+            sp -= size
+            label = "packet stack or link save differs"
+            step.check(pc, "cmove", [30, 2], _write(30, parent, tagged=True), label)
+            steps[index + 1].check(pc + 4, "cincoffsetimm", [2, 2, -size], _write(2, parent - size, tagged=True), label)
+            steps[index + 2].check(pc + 8, "sc", [30, 0, 2], f"W {sp:016X} 8 1 {parent:016X}", label)
+            steps[index + 3].check(pc + 12, "sc", [1, 8, 2], f"W {sp + 8:016X} 8 1 {link:016X}", label)
+            peak = max(peak, frame - sp)
+            calls += 1
+            entering = None
+            index += 4
+            continue
+        if not frames:
+            raise ValueError("packet instruction outside a live frame")
+        top, link, slots = frames[-1]
+        if step.word == dialect.encode("lc", [1, 8, 2], pc):
+            if index + 3 >= len(steps) or steps[index + 3].pc != link % _ADDRESS_LIMIT:
+                raise ValueError("packet return did not resume at the saved link")
+            parent = frame_cap - frame + top
+            label = "packet stack or link restore differs"
+            step.check(pc, "lc", [1, 8, 2], [f"R {sp + 8:016X} 8 1 {link:016X}", _write(1, link, tagged=True)], label)
+            steps[index + 1].check(pc + 4, "lc", [2, 0, 2],
+                                   [f"R {sp:016X} 8 1 {parent:016X}", _write(2, parent, tagged=True)], label)
+            steps[index + 2].check(pc + 8, "cjalr", [0, 1, 0], None, label)
+            sp = top
+            frames.pop()
+            index += 3
+            continue
+        if composition_packet._row_matches_word(step.word, dialect.TABLE["cjal"]):
+            row = dialect.TABLE["cjal"]
+            target = pc + composition_packet._decode_slot(step.word, row.slots[1])
+            if index + 1 >= len(steps) or steps[index + 1].pc != target:
+                raise ValueError("packet jump target differs")
+            if composition_packet._decode_slot(step.word, row.slots[0]):
+                entering = pc + 4
+                sentry = _DEVELOPMENT_PCC | _BACKWARD | entering
+                step.check(pc, "cjal", [1, target], _write(1, sentry, tagged=True), "packet call link differs")
+            else:
+                step.check(pc, "cjal", [0, target], None, "packet jump effects differ")
+        elif composition_packet._row_matches_word(step.word, dialect.TABLE["cjalr"]):
+            raise ValueError("packet bypassed the saved return sequence")
+        else:
+            _check_spill(step, sp, top, frame, slots, arguments)
+        index += 1
+    if frames or index == len(steps) or (calls and entering is not None):
+        raise ValueError("incomplete packet frame traversal")
+    return {"available_bytes": frame - base, "peak_bytes": peak, "calls": calls}
 
 
 def _return_effects(steps: list[_Step], *, resume: int, guard: int, refusal: int, truncated: bool,
@@ -318,9 +421,12 @@ def observe(lines: Iterable[str], name: str, symbols: Mapping[str, object], resu
     effects = _return_effects(callee[start:], resume=resume, guard=guard, refusal=refusal, truncated=truncated,
                               stack_base=stack_base, frame_cap=registers[2][1], objects_end=end,
                               layout=layout, bases=bases, descriptors=descriptors)
+    stack_use = _observe_stack(callee[start:], resume, stack_base, registers[2][1],
+                               {reg: registers[reg][1] for reg in arguments})
     return {
         "object_bases": bases,
         "call_effects": effects,
+        "stack": stack_use,
         "destination_span": {"arena_offset": destination.start, "bytes": len(destination)},
         "packet_span": {"arena_offset": packet.start, "bytes": len(packet)},
     }
