@@ -9,6 +9,7 @@ from pathlib import Path
 
 from vos import phase_cost, phase_stall
 from vos.jsonc import Json
+from vos.receipts import file_digests
 
 SOURCES = ("tools/vos/phase_stall.py", "tools/vos/cli/phase_stall.py",
            "tools/vos/phase_cost.py", "tools/vos/phase_schedule.py",
@@ -52,9 +53,7 @@ def main(argv: list[str] | None = None) -> int:
     }
     # The receipt binds the instrument and every input it managed to read, so a
     # refusal still names the sources and the digests read before it.
-    report["sources_sha256"] = {
-        name: hashlib.sha256((root / name).read_bytes()).hexdigest() for name in SOURCES
-    }
+    report["sources_sha256"] = dict(file_digests(root, SOURCES))
     digests: dict[str, Json] = {}
     report["inputs_sha256"] = digests
     joined: dict[str, Json] | None = None

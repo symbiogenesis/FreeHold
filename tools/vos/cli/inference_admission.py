@@ -13,6 +13,7 @@ from vos.inference_contract import Ceiling, Costs, Shape, natural
 from vos.inference_grant import KvPlacement, per_token_bytes
 from vos.inference_residency import checked_routed_work
 from vos.jsonutil import unique_object
+from vos.receipts import file_digests
 
 
 def _unique(pairs: list[tuple[str, object]]) -> dict[str, object]:
@@ -84,8 +85,7 @@ def inspect(raw: bytes, root: Path) -> dict[str, object]:
     return {"schema_version": 1, "scope": "finite host reference with symbolic composition inputs",
             "production_admission": False,
             "input_sha256": hashlib.sha256(raw).hexdigest(),
-            "sources": {name: hashlib.sha256((root / name).read_bytes()).hexdigest()
-                        for name in owners},
+            "sources": file_digests(root, owners),
             "session_decision": "refused" if step.refusal is not None else "admitted",
             "refusal": step.refusal, "requested_rate": requested,
             "admitted_rate": step.admitted_rate, "bytes_per_token": per_token_bytes(shape, placement),

@@ -2,11 +2,11 @@
 """Run the bounded session-attestation assessments: Q22c's TLS part and Q23c's ensemble part."""
 
 import argparse
-import hashlib
 import json
 from dataclasses import asdict
 from pathlib import Path
 
+from vos.receipts import file_digests
 from vos.session_binding import ensemble_experiment, experiment
 
 
@@ -18,10 +18,11 @@ def main(argv: list[str] | None = None) -> int:
     ensemble = ensemble_experiment()
     passed = result.passed and ensemble.passed
     root = Path(__file__).resolve().parents[3]
-    sources = {name: hashlib.sha256((root / name).read_bytes()).hexdigest()
-               for name in ("tools/vos/session_binding.py", "tools/vos/cli/session_binding.py",
-                            "tools/tests/test_session_binding.py",
-                            "docs/assurance/session-binding-qualification.md")}
+    sources = file_digests(root, (
+        "tools/vos/session_binding.py", "tools/vos/cli/session_binding.py",
+        "tools/tests/test_session_binding.py",
+        "docs/assurance/session-binding-qualification.md",
+    ))
     if args.json:
         print(json.dumps({"scope": "bounded-symbolic-assessment", "passed": passed,
                           "production_adoption": "open", "sources_sha256": sources,

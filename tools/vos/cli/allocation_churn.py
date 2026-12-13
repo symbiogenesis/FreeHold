@@ -4,11 +4,11 @@
 import argparse
 import json
 import sys
-from hashlib import sha256
 from pathlib import Path
 
 from vos.allocation_churn import SCOPE, analyze, expected_identity, project_scalar
 from vos.jsonc import Json
+from vos.receipts import file_digests
 from vos.roster_measurement import read_inputs
 
 
@@ -46,12 +46,11 @@ def main(argv: list[str] | None = None) -> int:
     root = Path(__file__).resolve().parents[3]
     report: dict[str, Json] = {"scope": SCOPE, "milestone_acceptance": "open"}
     try:
-        report["sources_sha256"] = {
-            name: sha256((root / name).read_bytes()).hexdigest()
-            for name in ("tools/vos/allocation_churn.py", "tools/vos/cli/allocation_churn.py",
-                         "tools/vos/jsonutil.py", "tools/vos/roster_measurement.py",
-                         "docs/implementation/contracts/roster-measurement.md")
-        }
+        report["sources_sha256"] = dict(file_digests(root, (
+            "tools/vos/allocation_churn.py", "tools/vos/cli/allocation_churn.py",
+            "tools/vos/jsonutil.py", "tools/vos/roster_measurement.py",
+            "docs/implementation/contracts/roster-measurement.md",
+        )))
         inputs = read_inputs((("capture", args.capture), ("expected_identity", args.expected_identity)),
                              report.__setitem__)
         expected = expected_identity(inputs["expected_identity"])

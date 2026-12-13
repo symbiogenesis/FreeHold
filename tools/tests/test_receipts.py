@@ -204,6 +204,23 @@ def _manifest_boundaries() -> None:
         raise AssertionError("a manifest cannot escape its declared root")
 
 
+def _file_digests() -> None:
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        files = {"./z": b"\xff\r\n", "a": b"\x00"}
+        for name, data in files.items():
+            (root / name).write_bytes(data)
+        expected = [(name, hashlib.sha256(data).hexdigest()) for name, data in files.items()]
+        ensure(list(receipts.file_digests(root, iter(files)).items()) == expected,
+               "source identities must preserve exact bytes, order and spelling")
+        try:
+            receipts.file_digests(root, [*files, "missing", "later"])
+        except FileNotFoundError as error:
+            ensure(error.filename == str(root / "missing"), "refuse at the first missing input")
+        else:
+            raise AssertionError("a missing input cannot disappear from the source set")
+
+
 def _digest_bytes_and_streams() -> None:
     samples = (
         b"",
@@ -261,5 +278,6 @@ def cases() -> list[Case]:
             Case("atomic-failure", _atomic_failure),
             Case("nonfinite-values-refuse", _nonfinite_values_refuse),
             Case("manifest-boundaries", _manifest_boundaries),
+            Case("file-digests", _file_digests),
             Case("short-reads", _short_reads),
             Case("digest-bytes-and-streams", _digest_bytes_and_streams)]

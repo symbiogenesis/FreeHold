@@ -16,6 +16,7 @@ from vos import memory_planner_resources as resources
 from vos import memory_planner_structure as structure
 from vos.corpus import find_root
 from vos.memory_planner_json import unique_object
+from vos.receipts import file_digests
 
 
 def parser() -> argparse.ArgumentParser:
@@ -58,7 +59,7 @@ def source_identity(root: Path) -> dict[str, str]:
              "tools/vos/memory_planner_candidates.py", "tools/vos/memory_planner_json.py",
              "tools/vos/jsonutil.py", "tools/vos/receipts.py", "tools/vos/proofenv.py",
              "tools/vos/atomic.py")
-    return {name: hashlib.sha256((root / name).read_bytes()).hexdigest() for name in names}
+    return file_digests(root, names)
 
 
 def load_candidate(path: Path, inputs: dict[str, str], _: planner.Instance) -> planner.Placement:

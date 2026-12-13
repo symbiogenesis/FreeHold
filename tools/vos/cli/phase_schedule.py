@@ -19,6 +19,7 @@ from vos import phase_completion, phase_modes
 from vos.jsonc import Json
 from vos.phase_schedule import contract_bytes
 from vos.phase_service import check
+from vos.receipts import file_digests
 
 SOURCES = ("tools/vos/phase_schedule.py", "tools/vos/jsonutil.py", "tools/vos/cli/phase_schedule.py",
            "tools/vos/phase_service.py", "docs/implementation/phase-service/schedule-input.md")
@@ -82,9 +83,7 @@ def main(argv: list[str] | None = None) -> int:
         if completion is not None:
             report["completion"] = asdict(completion)
             sources += COMPLETION_SOURCES
-        report["sources_sha256"] = {
-            name: hashlib.sha256((root / name).read_bytes()).hexdigest() for name in sources
-        }
+        report["sources_sha256"] = dict(file_digests(root, sources))
         if args.output_contract is not None:
             output = _write_contract(args.output_contract, (args.schedule, args.resources), emitted)
             report["output_contract"] = str(output)

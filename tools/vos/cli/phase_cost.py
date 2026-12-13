@@ -8,6 +8,7 @@ from pathlib import Path
 
 from vos.jsonc import Json
 from vos.phase_cost import assess, bind_schedule, parse
+from vos.receipts import file_digests
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -25,8 +26,7 @@ def main(argv: list[str] | None = None) -> int:
         "open_because": ["workload completeness", "WCET soundness", "memory and timing qualification",
                          "ordering refinement", "physical correspondence"],
         "input": str(args.input.resolve()),
-        "sources_sha256": {name: hashlib.sha256((root / name).read_bytes()).hexdigest()
-                           for name in sources},
+        "sources_sha256": dict(file_digests(root, sources)),
     }
     try:
         raw = args.input.read_bytes()

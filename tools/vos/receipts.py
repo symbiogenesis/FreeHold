@@ -142,6 +142,11 @@ def digest(path: Path) -> str:
         return digest_stream(stream)[0]
 
 
+def file_digests(root: Path, names: Iterable[str]) -> dict[str, str]:
+    """Hash a caller's declared files in order, preserving their exact manifest keys."""
+    return {name: digest(root / name) for name in names}
+
+
 @contextmanager
 def atomic_path(path: Path) -> Generator[Path]:
     """Publish only on successful exit; callers close all handles before returning."""

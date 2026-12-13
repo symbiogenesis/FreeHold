@@ -2,12 +2,12 @@
 """Check a sustained GEMM report against its independently supplied campaign plan."""
 
 import argparse
-import hashlib
 import json
 from dataclasses import asdict
 from pathlib import Path
 
 from vos.matrix_margin import compare
+from vos.receipts import file_digests
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -19,10 +19,11 @@ def main(argv: list[str] | None = None) -> int:
     root = Path(__file__).resolve().parents[3]
     try:
         result = compare(args.plan.read_bytes(), args.report.read_bytes())
-        sources = {name: hashlib.sha256((root / name).read_bytes()).hexdigest()
-                   for name in ("tools/vos/matrix_margin.py", "tools/vos/jsonutil.py",
-                                "tools/vos/cli/matrix_margin.py",
-                                "docs/implementation/contracts/matrix-margin.md")}
+        sources = file_digests(root, (
+            "tools/vos/matrix_margin.py", "tools/vos/jsonutil.py",
+            "tools/vos/cli/matrix_margin.py",
+            "docs/implementation/contracts/matrix-margin.md",
+        ))
     except (OSError, ValueError, RecursionError) as error:
         if args.json:
             print(json.dumps({"verdict": "incomplete", "reason": str(error),
