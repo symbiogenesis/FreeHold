@@ -313,7 +313,7 @@ def main(argv: list[str] | None = None) -> int:
         sub.add_argument("--json", action="store_true", help="emit machine-readable absolute paths")
         sub.add_argument("--repo", type=Path,
                          help="explicit repository checkout, including a contained compiler; "
-                              "defaults to this VerifiedOS checkout")
+                              "defaults to this FreeHold checkout")
     args = parser.parse_args(argv)
     try:
         root = args.repo.resolve() if args.repo is not None else find_root()

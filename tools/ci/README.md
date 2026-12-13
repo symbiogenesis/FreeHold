@@ -591,7 +591,7 @@ under `docs/implementation/retained-evidence/`, each cited with its SHA-256.
 
 [sail-runtime-qualification.yml](../../.github/workflows/sail-runtime-qualification.yml)
 measures an upstream Sail runtime candidate on GitHub Actions. Dispatch on `main`
-with `revision` naming a full VerifiedOS commit already on main,
+with `revision` naming a full FreeHold commit already on main,
 `candidate_revision` recording the local Sail commit, `patch_sha256` naming the
 SHA-256 of its binary Git diff from Sail
 `8857cacf492c71b537e879a862ab5b62ba4abf81`, and `patch_gzip_base64` carrying that

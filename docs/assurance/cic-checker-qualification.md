@@ -266,7 +266,7 @@ verified procedures and producer-supplied proof witnesses: proving an egglog-sty
 saturation procedure sound inside Rocq removes per-run certificate generation for
 build-time compiler proofs, at the cost of shifting search time and memory into
 kernel reduction (~800 s and 6.4 GB peak RAM recorded on `PolyCompilers`, using
-`vm_cast_no_check`). In VerifiedOS, heavy reflective saturation belongs off-device
+`vm_cast_no_check`). In FreeHold, heavy reflective saturation belongs off-device
 at build time, whereas the on-device M6.2b-0 checker retains bounded PCUIC
 conversion or compact, canonically encoded producer witnesses verified within the
 bump-arena and cumulative step budgets ([resident working-set limits](../performance/toolchain-residency.md#research-leads-for-bounded-resident-passes)),

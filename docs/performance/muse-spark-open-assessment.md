@@ -41,7 +41,7 @@ The official overview gives approximately 1.65 TB of BF16 weights and
 537 GB of NVFP4 weights, the latter retaining some layers in BF16. The card's
 approximately 2 TB BF16 and at least 700 GB NVFP4 serving recommendations
 include room beyond weights. Keep those published capacity categories distinct;
-no figure is a target measurement, a complete session bound or a VerifiedOS fit.
+no figure is a target measurement, a complete session bound or a FreeHold fit.
 BF16 is the widest released reference and NVFP4 a separate native baseline.
 
 Sparse activation reduces expert arithmetic and selected expert reads; every
@@ -50,7 +50,7 @@ requires all experts resident with top-k fixed and refuses routed storage
 fetches. An ensemble must also meet
 [R-15-171a](../spec.md#r-15-171a): composition-fixed shard residency, exchanges
 and grants on each member. Meta's multi-machine desktop demonstration supplies
-no qualified VerifiedOS member, admitted sharding schedule or target token rate.
+no qualified FreeHold member, admitted sharding schedule or target token rate.
 It cannot remove the single-machine first-release obligation.
 
 Do not substitute 42B active parameters for 816B in a capacity calculation or
@@ -88,7 +88,7 @@ with Muse's final per-tensor zero census, actual scale groups and each competing
 packing's geometry. Include directories, panel offsets, padding, tails and
 guard storage. Neither a Bonsai histogram nor the ternary alphabet chooses
 the winner. Freeze the trained and quantized checkpoint before choosing its
-lossless layout; Intel CPU/GPU results supply no Muse or VerifiedOS speedup.
+lossless layout; Intel CPU/GPU results supply no Muse or FreeHold speedup.
 The existing RVV comparison remains a candidate lowering, not an implemented
 Muse kernel. Charge actual issued traffic and decode/compute scheduling.
 

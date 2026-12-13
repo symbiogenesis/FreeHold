@@ -21,11 +21,11 @@ runs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
-            ~/verifiedos-guest/.verifiedos-guest-root
-            ~/verifiedos-guest/opam
-            !~/verifiedos-guest/opam/download-cache
-            !~/verifiedos-guest/opam/log
-            !~/verifiedos-guest/opam/repo/state-*.cache
+            ~/freehold-guest/.freehold-guest-root
+            ~/freehold-guest/opam
+            !~/freehold-guest/opam/download-cache
+            !~/freehold-guest/opam/log
+            !~/freehold-guest/opam/repo/state-*.cache
           key: guest-toolchains-v2-sail-${{ runner.os }}-${{ runner.arch }}-${{ steps.image.outputs.version }}-${{ steps.recipe.outputs.identity }}
 
       - name: Restore guest source downloads
@@ -35,11 +35,11 @@ runs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
-            ~/verifiedos-guest/.verifiedos-guest-root
-            ~/verifiedos-guest/downloads/opam-repositories
-            ~/verifiedos-guest/opam/download-cache
-            ~/verifiedos-guest/opam-rocq/download-cache
-            ~/verifiedos-guest/build/verilator-*-source/*.tar.gz
+            ~/freehold-guest/.freehold-guest-root
+            ~/freehold-guest/downloads/opam-repositories
+            ~/freehold-guest/opam/download-cache
+            ~/freehold-guest/opam-rocq/download-cache
+            ~/freehold-guest/build/verilator-*-source/*.tar.gz
           key: guest-downloads-v2-model-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/opam/sail.lock', 'tools/opam/proof-gate.lock', 'tools/ci/bootstrap_guest.py', 'tools/vos/opam_client.py', 'tools/vos/cli/rtl.py', 'tools/vos/receipts.py') }}
           restore-keys: guest-downloads-v2-model-${{ runner.os }}-${{ runner.arch }}-
 

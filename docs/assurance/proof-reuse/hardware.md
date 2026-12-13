@@ -1,6 +1,6 @@
 # Hardware, ISA, capability and interconnect proof reuse
 
-This inventory records upstream proof subjects and their fit to VerifiedOS.
+This inventory records upstream proof subjects and their fit to FreeHold.
 Entries identify the inspected editions and terms. A published mechanization
 supplies evidence about its stated machine, parameters and assumptions. The local
 qualification at each entry states the correspondence and validation needed to
@@ -301,7 +301,7 @@ conclusion about every file's terms.
 **Reuse:** reference for security-property decomposition, R-15-007a and
 CJ-RTL-SAIL's hyperproperty half. No code is copied. The paper's CHERIoT RTL
 subject and its assumptions must be distinguished from the functional
-observational equivalence in HW-10 and from VerifiedOS noninterference.
+observational equivalence in HW-10 and from FreeHold noninterference.
 This entry is a qualified lead, not a claim that an importable completed proof
 was located. The dated branch reading has no immutable artifact pin here.
 

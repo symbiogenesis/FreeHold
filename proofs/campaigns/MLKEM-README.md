@@ -2,10 +2,10 @@
 
 These campaigns exercise [MlKem.v](../MlKem.v), [PqArith.v](../PqArith.v) and [Keccak.v](../Keccak.v). The [PQ acceptance contract](../../docs/assurance/pq-reference-contract.md) separates functional behavior from computational security, target refinement, constant time and masking. Standard vectors, an independently executed implementation, native theorem auditing and generated mutations are distinct evidence.
 
-Run the commands in the assigned WSL native lane. Sources stay in the verified Windows worktree; generated OCaml, compiled proofs, downloaded vectors, test keys and receipts stay under its `/root/build/lane-...` directory. No upstream algorithm code is copied or installed by these campaigns. Set the paths to the lane assigned by the integrator:
+Start in the assigned FreeHold worktree in WSL. Sources stay in the verified Windows worktree; generated OCaml, compiled proofs, downloaded vectors, test keys and receipts stay under its `/root/build/lane-...` directory. No upstream algorithm code is copied or installed by these campaigns. Set the paths to the lane assigned by the integrator:
 
 ```bash
-repo=/mnt/c/Users/symbi/source/repos/VerifiedOS/.worktrees/NAME
+repo=$(git rev-parse --show-toplevel)
 lane_root=/root/build/lane-NAME
 build="$lane_root/scratch/pq-reference"
 opam_bin=/root/.opam/verifiedos-rocq-9.3.0-ocaml-5.4.1/bin

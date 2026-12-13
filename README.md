@@ -1,6 +1,6 @@
-# VerifiedOS
+# FreeHold
 
-VerifiedOS is an in-order CHERI-RISC-V SoC and seL4-inspired multikernel in development. The project prioritizes security over performance and compatibility and aims to connect the specification, source, machine code, Sail model and RTL by proof. [Implementation status](PLAN.md#current-summary) The production laptop requires the software, hardware and workload evidence to identify the same configuration. [Production qualification](PLAN.md#production-security-qualification)
+FreeHold is an in-order CHERI-RISC-V SoC and seL4-inspired multikernel in development. The project prioritizes security over performance and compatibility and aims to connect the specification, source, machine code, Sail model and RTL by proof. [Implementation status](PLAN.md#current-summary) The production laptop requires the software, hardware and workload evidence to identify the same configuration. [Production qualification](PLAN.md#production-security-qualification)
 
 The first release targets a general-purpose laptop. The browser, handset and server ensemble come later. The project favors open standards that preserve the verification and security requirements. [Release scope](docs/spec.md#r-18-004) · [Laptop requirements](docs/spec.md#r-18-004a) · [Open standards policy](docs/spec.md#r-04-001a) · [Compute and graphics compatibility](docs/implementation/compute-compatibility.md)
 
@@ -273,6 +273,8 @@ Residual risks include memory leaks, incorrect app intent, specification errors,
 [Design, requirements, evidence and implementation guides](docs/README.md)
 
 ## Repository layout
+
+FreeHold retains the `vos` and `verifiedos` identifiers in existing interfaces, toolchain names and model profiles so that pinned tools and recorded evidence remain usable.
 
 | Directory | What it owns |
 | --- | --- |

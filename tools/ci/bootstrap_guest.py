@@ -42,7 +42,7 @@ from vos import (  # noqa: E402  (standalone bootstrap precedes the locked envir
 )
 from vos.cli import rtl  # noqa: E402
 
-MARKER = ".verifiedos-guest-root"
+MARKER = ".freehold-guest-root"
 # Installation order; the Sail entry includes its solver.
 TOOLCHAINS: tuple[str, ...] = ("sail", "rocq", "rtl")
 

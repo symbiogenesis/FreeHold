@@ -125,7 +125,7 @@ The logs are [build](../implementation/retained-evidence/root/build/lane-q35c-20
 [compiler audit](../implementation/retained-evidence/root/build/lane-q35c-20261010-logic/q35c/assumptions.log)
 and [kernel audit](../implementation/retained-evidence/root/build/lane-q35c-20261010-logic/q35c/kernel.log).
 The receipt records each exact argv, exit, duration and digest. These are focused
-qualification attempts, not a local execution of VerifiedOS's proof or guest gates.
+qualification attempts, not a local execution of FreeHold's proof or guest gates.
 
 The separate [source review](../implementation/retained-evidence/root/build/lane-q35c-20261010-logic/q35c/source-review.json)
 hashes the selected example and the local theory sources and records import text
@@ -225,7 +225,7 @@ interface, not a qualified producer for this frozen profile.
 
 The upstream RISC-V TOML enables compressed instructions, uses `rv64imac`
 assembly and the `PC`/integer-register scheme. That configuration does not
-implement VerifiedOS's bundle-slot decode, CHERI tag effects or merged-register
+implement FreeHold's bundle-slot decode, CHERI tag effects or merged-register
 discipline and is not reused as its profile. The existing `sail-isla` helper
 qualification supplies finite helper evidence under its own contract; it does
 not provide this complete instruction/trace connection. In particular a
@@ -264,7 +264,7 @@ and owned by the machine-logic hardening deliverable. A first finite agreement
 for Q35d's instruction family must be separately scoped and priced by that owner
 before its implementation opens; neither Q35c nor Q35k absorbs it.
 
-The proposed common instance is **`verifiedos_machine_lang`** of Iris 4.5.0:
+The proposed common instance is **`freehold_machine_lang`** of Iris 4.5.0:
 one primitive-step relation over the emitted term, one physical-memory/tag and
 merged-register state interpretation, and one authoritative immutable code-image
 resource indexed by final bytes and generation identity. Its unary theory
@@ -356,7 +356,7 @@ The dependency port, first agreement proof and whole-profile translation remain
 outside this cell. Missing prerequisites refuse dispatch rather than beginning a
 direct-over-term route silently.
 
-**Owns:** `verifiedos_machine_lang`, the physical byte/tag/merged-register
+**Owns:** `freehold_machine_lang`, the physical byte/tag/merged-register
 interpretation and code-image resource for primary-composition hart 0; the
 transported instruction rules actually reached by the two Q35d functions after
 decoding their exact released bytes; non-wrapping operand arithmetic, fault/trap

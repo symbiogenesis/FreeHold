@@ -5,8 +5,8 @@
 #include "tflm_checked_plan.h"
 
 int main() {
-  using verifiedos::BufferPlan;
-  using verifiedos::CheckedOfflinePlanner;
+  using freehold::BufferPlan;
+  using freehold::CheckedOfflinePlanner;
   constexpr BufferPlan rows[] = {{16, 0, 1, 0}, {16, 2, 3, 0}, {16, 0, 3, 16}};
   CheckedOfflinePlanner planner(rows, 3, 32, 16);
   tflite::MicroMemoryPlanner& api = planner;

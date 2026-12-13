@@ -245,10 +245,10 @@ jobs:
           # One name per interface and revision; a rerun of a failed interface replaces it.
           name: boot-crypto-shard-${{ matrix.mode }}-${{ env.CAMPAIGN_REVISION }}
           path: |
-            ~/verifiedos-guest/build/boot-crypto-target/report.json
-            ~/verifiedos-guest/build/boot-crypto-target/progress.json
-            ~/verifiedos-guest/build/boot-crypto-target/*/target.log
-            ~/verifiedos-guest/logs/
+            ~/freehold-guest/build/boot-crypto-target/report.json
+            ~/freehold-guest/build/boot-crypto-target/progress.json
+            ~/freehold-guest/build/boot-crypto-target/*/target.log
+            ~/freehold-guest/logs/
           # A shard refused before bootstrap has nothing to keep; the join names it.
           if-no-files-found: warn
           overwrite: true

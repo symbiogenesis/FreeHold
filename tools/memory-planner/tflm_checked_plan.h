@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-#ifndef VERIFIEDOS_TFLM_CHECKED_PLAN_H_
-#define VERIFIEDOS_TFLM_CHECKED_PLAN_H_
+#ifndef FREEHOLD_TFLM_CHECKED_PLAN_H_
+#define FREEHOLD_TFLM_CHECKED_PLAN_H_
 
 #include <cstddef>
 #include <limits>
 
 #include "tensorflow/lite/micro/memory_planner/micro_memory_planner.h"
 
-namespace verifiedos {
+namespace freehold {
 
 // These are immutable host-planned rows in AddBuffer call order. Their backing
 // must outlive the planner. The target owns no solver, heap, or scratch storage.
@@ -114,5 +114,5 @@ class CheckedOfflinePlanner final : public tflite::MicroMemoryPlanner {
   int added_ = 0;
 };
 
-}  // namespace verifiedos
-#endif  // VERIFIEDOS_TFLM_CHECKED_PLAN_H_
+}  // namespace freehold
+#endif  // FREEHOLD_TFLM_CHECKED_PLAN_H_

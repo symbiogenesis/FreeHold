@@ -5,7 +5,7 @@
 > Its [§4](#4-the-wire-format-mapping) defines the wire-format mapping designated `CJ-IDL` by R-12-013 and listed in row 3 of [the crown-jewel inventory](../assurance/crown-jewels.md).
 >
 > **Authority.**
-> This profile states numbered requirements and acceptance criteria, following [the typed assembly language](typed-assembly-language.md)'s form. The [requirements register](../requirements-register.md) governs VerifiedOS obligations; this document governs the profile's own language. A conflict over a VerifiedOS obligation is a defect in this document.
+> This profile states numbered requirements and acceptance criteria, following [the typed assembly language](typed-assembly-language.md)'s form. The [requirements register](../requirements-register.md) governs FreeHold obligations; this document governs the profile's own language. A conflict over a FreeHold obligation is a defect in this document.
 > Choices left open by the register appear as **declared parameters** in [§8](#8-declared-parameters), with rationale and conditions for changing them.
 >
 > **Normative form.**

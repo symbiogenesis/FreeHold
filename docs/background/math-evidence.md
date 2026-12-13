@@ -176,7 +176,7 @@ Assumptions and exclusions:
 
 - Inspection covers the ePrint metadata page and abstract (received 2026-11-24, approved 2026-11-27); the PDF endpoint returned HTTP 403, so immutable PDF bytes, full proofs, constants and any AI-assistance disclosure have not been acquired or inspected here.
 - The claim is conditional on OpenAI's October 2026 Cauchy-Hermite Boolean tensor contraction construction, which is distinct from the fixed-width SAT Comparator target recorded in eth378 and has not been independently verified or replayed here; no peer review or machine-checked formalization is recorded.
-- The bound is purely asymptotic with unpriced hidden constants in the exponent and yields no concrete cost or crossover at 255- or 256-bit curves; classical ECDLP is only the classical hedge inside VerifiedOS's hybrid key exchange, while ROM boot uses SLH-DSA and PQ sessions use ML-KEM-1024 and ML-DSA-87.
+- The bound is purely asymptotic with unpriced hidden constants in the exponent and yields no concrete cost or crossover at 255- or 256-bit curves; classical ECDLP is only the classical hedge inside FreeHold's hybrid key exchange, while ROM boot uses SLH-DSA and PQ sessions use ML-KEM-1024 and ML-DSA-87.
 
 Consumer: [docs/assurance/proof-reuse/crypto.md#research-handoff-for-unfinished-security-proofs](../assurance/proof-reuse/crypto.md#research-handoff-for-unfinished-security-proofs). Owner: Q28 cryptographic premise monitoring.
 
@@ -618,7 +618,7 @@ Selected sources:
 
 Assumptions and exclusions:
 
-- The selected release omits the numerical witness and interval-arithmetic run and reports the patched package had yet to be rebuilt. VerifiedOS has no fluid-solver workload depending on global smoothness.
+- The selected release omits the numerical witness and interval-arithmetic run and reports the patched package had yet to be rebuilt. FreeHold has no fluid-solver workload depending on global smoothness.
 
 Consumer: [docs/assurance/proof-assistance.md#research-handoff-for-future-proof-producers](../assurance/proof-assistance.md#research-handoff-for-future-proof-producers). Owner: Proof-producer certificate review.
 
@@ -667,8 +667,8 @@ Sorted reference payload SHA-256: `23b690105f12b96f3ef7a997cf508a5b775e70bcaf077
 | --- | --- |
 | [tools/vos/source_bindings.py](../../tools/vos/source_bindings.py) | `6fca5cbc2e000cd006237352adcf57f5510e69be26ab8ffb74ec2ec9301bdeb8` |
 | [proofs/ProofSupport.v](../../proofs/ProofSupport.v) | `530d3f148985f32bb42d64efc32db0feac46a3250e467ee4baeaa921fdbc5449` |
-| [tools/pyproject.toml](../../tools/pyproject.toml) | `6623c2156e52d4012fff6ab20f4f8c87aa9caf0d57db6e77be25b1c0e52f1b8b` |
-| [tools/uv.lock](../../tools/uv.lock) | `bd39c50497b699b108608a2d887b030fd6d33fecb9fe6b7764deba1ac7361d70` |
+| [tools/pyproject.toml](../../tools/pyproject.toml) | `69165654b167db1f3e6189ebb5f711908a22f7a62c120b56acad6e9f68aa88d1` |
+| [tools/uv.lock](../../tools/uv.lock) | `2a0f0fd2cba8e20c8fc02374a882e34cc0dbb2bf2a57e1a415d61cdbca50c804` |
 | [tools/vos/composer.py](../../tools/vos/composer.py) | `149a1e4ed115698ad731322b07023df9520f5c8fa0aad3d377e69a6316a89f17` |
 | [proofs/HandlerGraph.v](../../proofs/HandlerGraph.v) | `55c6d8415eebf9b84c36cc51e084d12d3daa016ed893ba3446f56c5c711274d3` |
 | [tools/vos/math_evidence.py](../../tools/vos/math_evidence.py) | `d6df0667312b90890dd32b586027c964e77a2afa3f2970010eb72564dcc8fbef` |

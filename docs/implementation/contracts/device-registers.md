@@ -151,7 +151,7 @@ R1c-ii and R2 carry the bounded block comparison into the composed map and
 transport. Barrelfish's hardware-configuration work queries an explicit
 address-decoding model. Sockeye uses a common language for decoding,
 platform configuration and property queries. Its SMT results are relative to
-the formalized hardware, including manual interpretations. For VerifiedOS,
+the formalized hardware, including manual interpretations. For FreeHold,
 the comparable evidence is independently derived endpoint reachability,
 access-width refusal and internal register decode against the generated
 physical map. Route acceptance, register effects and the authority check each

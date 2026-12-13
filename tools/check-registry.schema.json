@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "VerifiedOS checker registry",
+  "title": "FreeHold checker registry",
   "description": "The reader owns rule identity syntax, reach classes, unique IDs and executable binding.",
   "type": "object",
   "required": ["version", "rules", "inactive"],

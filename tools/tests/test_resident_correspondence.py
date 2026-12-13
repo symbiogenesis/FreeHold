@@ -377,7 +377,7 @@ def _build_correspondence_module(trace: JSONObject) -> str:
     lines: list[str] = [
         "(* SPDX-License-Identifier: Apache-2.0 *)",
         "From Stdlib Require Import Bool List Arith.",
-        "From VerifiedOS Require Import ResidentReads.",
+        "From FreeHold Require Import ResidentReads.",
         "",
         "Definition corr_bounds : Bounds := {|",
         f"  byte_bound := {bounds['byte_bound']};",
@@ -559,7 +559,7 @@ def _python_oracle() -> None:
         "scalar_retire": [{"kind": "UserData", "initial_generation": 2, "identity": sample_id, "payload": p1, "state": {**ts_state_v3, "current_backing": res_true}}],
     }
     source = _build_correspondence_module(sample_trace)
-    ensure("From VerifiedOS Require Import ResidentReads." in source, "missing ResidentReads import")
+    ensure("From FreeHold Require Import ResidentReads." in source, "missing ResidentReads import")
     ensure("Example ss_0_read_0_g_nocommon" in source and "Example ts_0_crash_eq" in source,
            "missing expected correspondence examples")
     ensure("Example sc_0_ret_eq" in source, "missing scalar correspondence example")
@@ -656,7 +656,7 @@ def _gallina_correspondence() -> None:
         vo = artifact.with_suffix(".vo")
         if not vo.is_file():
             done = subprocess.run(
-                [*env.rocq_command(), "-q", "-Q", str(stage_dir), "VerifiedOS",
+                [*env.rocq_command(), "-q", "-Q", str(stage_dir), "FreeHold",
                  *STRICT_ROCQ_FLAGS, str(artifact)],
                 cwd=stage_dir, capture_output=True, text=True, timeout=180, check=False,
             )
@@ -671,8 +671,8 @@ def _gallina_correspondence() -> None:
         comparison.write_text(source, encoding="utf-8", newline="")
 
         compiled = subprocess.run(
-            [*env.rocq_command(), "-q", "-Q", str(stage_dir), "VerifiedOS",
-             "-Q", str(temp), "VerifiedOS", *STRICT_ROCQ_FLAGS, str(comparison)],
+            [*env.rocq_command(), "-q", "-Q", str(stage_dir), "FreeHold",
+             "-Q", str(temp), "FreeHold", *STRICT_ROCQ_FLAGS, str(comparison)],
             cwd=temp, capture_output=True, text=True, timeout=180, check=False,
         )
         ensure(compiled.returncode == 0,
@@ -680,9 +680,9 @@ def _gallina_correspondence() -> None:
 
         checked = subprocess.run(
             [*env.rocqchk_command(), "-silent", "-o",
-             "-R", str(stage_dir), "VerifiedOS",
-             "-R", str(temp), "VerifiedOS",
-             "VerifiedOS.ResidentReadsCorrespondence"],
+             "-R", str(stage_dir), "FreeHold",
+             "-R", str(temp), "FreeHold",
+             "FreeHold.ResidentReadsCorrespondence"],
             cwd=temp, capture_output=True, text=True, timeout=180, check=False,
         )
         ensure(checked.returncode == 0,
@@ -703,8 +703,8 @@ def _gallina_correspondence() -> None:
         ensure(tampered_src != source, "tampered negative control failed to perturb source")
         tampered.write_text(tampered_src, encoding="utf-8", newline="")
         bad = subprocess.run(
-            [*env.rocq_command(), "-q", "-Q", str(stage_dir), "VerifiedOS",
-             "-Q", str(temp), "VerifiedOS", *STRICT_ROCQ_FLAGS, str(tampered)],
+            [*env.rocq_command(), "-q", "-Q", str(stage_dir), "FreeHold",
+             "-Q", str(temp), "FreeHold", *STRICT_ROCQ_FLAGS, str(tampered)],
             cwd=temp, capture_output=True, text=True, timeout=180, check=False,
         )
         ensure(bad.returncode != 0, "tampered C trace passed strict Rocq ResidentReads.v comparison")

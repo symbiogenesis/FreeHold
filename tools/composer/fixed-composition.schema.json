@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "VerifiedOS fixed-package host composition recipe",
+  "title": "FreeHold fixed-package host composition recipe",
   "description": "Producer-side placement of immutable artifacts. This recipe supplies no admission verdict or authenticated prior checked state.",
   "type": "object",
   "additionalProperties": false,

@@ -1,13 +1,13 @@
 # Inspirations & Prior Art (non-normative)
 
-This record names the design precedents and what carries into VerifiedOS. Reusing code or proofs requires separate provenance and correspondence evidence. [Specification](../spec.md) · [Proof reuse](../assurance/proof-reuse.md) · [Evaluated alternatives](architectural-alternatives.md)
+This record names the design precedents and what carries into FreeHold. Reusing code or proofs requires separate provenance and correspondence evidence. [Specification](../spec.md) · [Proof reuse](../assurance/proof-reuse.md) · [Evaluated alternatives](architectural-alternatives.md)
 
 ## seL4: a precedent for the minimal capability kernel
 
 seL4 supplies endpoint, notification and information-flow designs. Its static
 multikernel runs independent instances over disjoint kernel memory, with
 userspace sharing and interprocessor signals. The signal API has shipped and
-the multicore proof is in progress. VerifiedOS combines per-core kernels and
+the multicore proof is in progress. FreeHold combines per-core kernels and
 bounded shared rings with CheriOS's single address space, CHERIoT switching
 and sealing, and a table-driven cyclic executive. [Multikernel IPI API](https://sel4.github.io/rfcs/implemented/0170-multikernel-ipi-api.html) · [Verified configurations and roadmap](https://docs.sel4.systems/projects/sel4/verified-configurations.html) · [Multicore proof scope](https://github.com/seL4/seL4/blob/master/CAVEATS.md) · [Kernel](../spec.md#7-kernel) · [Authority](../spec.md#8-authority-model) · [Schedule](../spec.md#11-updates)
 
@@ -16,21 +16,21 @@ AArch64 security proof covers a non-MCS configuration and includes VCPU and
 floating-point state that can persist across context switches. RISC-V
 non-MCS configurations also have binary verification. The separate verified
 dynamic domain scheduler permits a domain schedule to be configured outside
-the kernel build. VerifiedOS fixes the schedule in the signed composition.
+the kernel build. FreeHold fixes the schedule in the signed composition.
 [seL4 16.0.0](https://docs.sel4.systems/releases/sel4/16.0.0.html) · [Verified configurations](https://docs.sel4.systems/projects/sel4/verified-configurations.html) · [Proofcraft 2026 milestones](https://proofcraft.systems/news-2026/) · [Scheduler contract](../spec.md#11-updates)
 
 CHERI and static composition replace untyped memory/retype, CSpace, the capability derivation tree and its revocation. The CHERIoT-shaped object model below retains zero post-boot allocation and uses local revocation. Removing the MMU, VSpace, paging objects, MCS, SMP shared-kernel concurrency, S/U modes, PMP and IOMMU removes their proof obligations. [Hardware](../spec.md#15-hardware-platform)
 
-- **Proof method.** seL4's Isabelle/HOL `l4v` and binary proof through decompilation and SMT translation validation differ from the Coq CompCert/SECOMP/Islaris/Cerise chain. CertiKOS contributes abstraction layers, deep specifications, CompCertX-style compilation and generic lower-layer proofs. Its Certified Concurrent Abstraction Layers handle mC2's shared mutable state. VerifiedOS can use sequential VST over CompCert and omit paging. [Verification](../spec.md#5-languages--verification) · [TCB](../spec.md#6-trusted-computing-base-exhaustive)
+- **Proof method.** seL4's Isabelle/HOL `l4v` and binary proof through decompilation and SMT translation validation differ from the Coq CompCert/SECOMP/Islaris/Cerise chain. CertiKOS contributes abstraction layers, deep specifications, CompCertX-style compilation and generic lower-layer proofs. Its Certified Concurrent Abstraction Layers handle mC2's shared mutable state. FreeHold can use sequential VST over CompCert and omit paging. [Verification](../spec.md#5-languages--verification) · [TCB](../spec.md#6-trusted-computing-base-exhaustive)
 - **Proof boundaries.** Proofcraft's architecture split factors shared refinement through an interface whose obligations are discharged per architecture. The seL4 kernel–userland work re-expresses one abstract kernel transition in smaller phases so concurrent components can reason about a call's effects. Time protection has a distinct hardware–software interface. The local refinement similarly needs explicit machine interfaces and call effects, plus the schedule premises that bound when effects are observable. [Proofcraft architecture split](https://proofcraft.systems/news-2026/#2026-09-21) · [Dividing Timelines, seL4 Summit 2025](https://www.youtube.com/watch?v=4n0H_ODM16s) · [Two interfaces for seL4 verification](https://trustworthy.systems/publications/papers/Sison_26.abstract) · [Time protection update](https://trustworthy.systems/publications/papers/Sison_26%3Asel4s.abstract.html)
-- **Purecap evidence.** The CHERI Alliance release supplies CHERI-seL4 and CHERI-Microkit for Morello and CHERI-RISC-V. The tested ports and mixed purecap, legacy and Rust protection domains are engineering evidence with a separate proof scope from upstream seL4. M4.1b records the kernel licence disposition. VerifiedOS owes its own purecap kernel refinement, multikernel non-interference and switcher correspondence against Sail. [CHERI Alliance release](https://cheri-alliance.org/cheri-sel4-and-cheri-microkit-released/) · [CHERI-Microkit](https://github.com/CHERI-Alliance/CHERI-Microkit) · [Kernel plan](../../PLAN.md#5-kernel-coq) · [Residuals](../spec.md#17-residual-risks-the-honest-ceiling)
+- **Purecap evidence.** The CHERI Alliance release supplies CHERI-seL4 and CHERI-Microkit for Morello and CHERI-RISC-V. The tested ports and mixed purecap, legacy and Rust protection domains are engineering evidence with a separate proof scope from upstream seL4. M4.1b records the kernel licence disposition. FreeHold owes its own purecap kernel refinement, multikernel non-interference and switcher correspondence against Sail. [CHERI Alliance release](https://cheri-alliance.org/cheri-sel4-and-cheri-microkit-released/) · [CHERI-Microkit](https://github.com/CHERI-Alliance/CHERI-Microkit) · [Kernel plan](../../PLAN.md#5-kernel-coq) · [Residuals](../spec.md#17-residual-risks-the-honest-ceiling)
 - **Specification faithfulness.** The local abstract specification, executable Gallina model, C and refinement need separate acceptance. This route omits seL4's C, Haskell model and `hs-to-coq` transcription. Agreement among local layers can still preserve a shared mistranscription. One prover reduces checker diversity and adds local specification and proof review. [Kernel reference](../../kernel/README.md) · [Plan](../../PLAN.md)
-- **KataOS.** Google's seL4-based system combines CantripOS's mostly Rust userspace, a CAmkES graph, and Sparrow's RISC-V/OpenTitan platform. SDKRuntime uses capabilities to confine dynamically loaded apps. Isabelle, borrow checking and a static graph supply engineering evidence. VerifiedOS separately needs artifact certificates, checked composition and proof-checked generation admission. CAmkES → capDL and Rust `capdl-loader` are initialization precedents. The public AmbiML release was archived and moved to OpenSecura in 2026. Microkit continues the initialization approach. [Supply chain](../spec.md#13-packaging--supply-chain)
+- **KataOS.** Google's seL4-based system combines CantripOS's mostly Rust userspace, a CAmkES graph, and Sparrow's RISC-V/OpenTitan platform. SDKRuntime uses capabilities to confine dynamically loaded apps. Isabelle, borrow checking and a static graph supply engineering evidence. FreeHold separately needs artifact certificates, checked composition and proof-checked generation admission. CAmkES → capDL and Rust `capdl-loader` are initialization precedents. The public AmbiML release was archived and moved to OpenSecura in 2026. Microkit continues the initialization approach. [Supply chain](../spec.md#13-packaging--supply-chain)
 
 The apex statement carries three practices forward.
 
 - capDL's verified initialization motivates refinement from the proved graph to the booted graph. Static composition simplifies the proof.
-- `l4v` indexes assumptions by theorem. VerifiedOS indexes *Ax* by claim class because security theorems can need more assumptions than functional ones.
+- `l4v` indexes assumptions by theorem. FreeHold indexes *Ax* by claim class because security theorems can need more assumptions than functional ones.
 - seL4 noninfluence motivates quantifying T over a victim-shaped adversary set, including influence direction.
 
 ---
@@ -47,14 +47,14 @@ static architecture separates drivers, policy and bulk queues to make
 component proofs tractable. The 2026 Pancake-to-Viper paper verifies an
 Ethernet driver at source level against device and OS models. The
 Pancake-to-Viper translation is a separate trust premise from Pancake's
-verified HOL4/CakeML compiler. VerifiedOS uses Rocq for its Ztso ring proof
+verified HOL4/CakeML compiler. FreeHold uses Rocq for its Ztso ring proof
 against Byzantine peers, Narcissus wire parsers and Vélus/Lustre control.
 [Microkit 2.4.0](https://docs.sel4.systems/releases/microkit/2.4.0) · [Microkit verification](https://trustworthy.systems/publications/papers/Weibel_KPSSH_24.abstract) · [LionsOS design](https://arxiv.org/abs/2501.06234) · [Pancake-to-Viper, PLOS 2026](https://doi.org/10.1145/3831586.3838153) · [Device protocol evidence](../implementation/contracts/device-registers.md#device-protocol-and-route-comparison) · [Verification](../spec.md#5-languages--verification)
 
-- **Scheduling.** Microkit's MCS uses budgets, scheduling contexts, priorities and protected calls. Its AArch64 MCS verification remains in progress. VerifiedOS uses a fixed cyclic executive and meters service against its slot (R-12-009). [Verified configurations](https://docs.sel4.systems/projects/sel4/verified-configurations.html)
-- **Queue authority.** sDDF relies on descriptors without usable references in shared pages. VerifiedOS removes capability-store permission (R-12-007) and checks slot ownership with CHERI-TAL (R-12-008a).
+- **Scheduling.** Microkit's MCS uses budgets, scheduling contexts, priorities and protected calls. Its AArch64 MCS verification remains in progress. FreeHold uses a fixed cyclic executive and meters service against its slot (R-12-009). [Verified configurations](https://docs.sel4.systems/projects/sel4/verified-configurations.html)
+- **Queue authority.** sDDF relies on descriptors without usable references in shared pages. FreeHold removes capability-store permission (R-12-007) and checks slot ownership with CHERI-TAL (R-12-008a).
 - **Peer agreement.** R-12-091 puts capacity, index width, four-word header, full refusal, notification arming, cancellation races and restart generation in the generated interface. Header convention alone can leave independent peers disagreeing on progress, WCET or proof assumptions.
-- **Legacy drivers.** LionsOS can re-export Linux driver VM I/O over sDDF. VerifiedOS lacks MMU and virtualization and excludes unverified device authority, including at the radio. Drivers need local implementations against the verified HAL. [Organizing principle](../spec.md#4-organizing-principle)
+- **Legacy drivers.** LionsOS can re-export Linux driver VM I/O over sDDF. FreeHold lacks MMU and virtualization and excludes unverified device authority, including at the radio. Drivers need local implementations against the verified HAL. [Organizing principle](../spec.md#4-organizing-principle)
 
 sDDF's measurements demonstrate the structure on MMU-and-cache platforms.
 The cacheless schedule still needs target bounds for notification, transport
@@ -69,13 +69,13 @@ storage are fixed before launch. [Carrels](https://trustworthy.systems/projects/
 
 DARPA's HACMS program (2012–2017) provides deployment evidence. The SMACCM team (Rockwell Collins, Galois, NICTA, Boeing and Minnesota) used seL4 to separate mission software from flight-critical code on a quadcopter and Boeing's optionally piloted Unmanned Little Bird. A red team with full access and crash privileges in the camera compartment could not reach the flight mission, including in a flight with two test pilots. This evidence is scoped to the starting privilege and tested boundary. [Threat model](../spec.md#3-threat-model) · [Residuals](../spec.md#17-residual-risks-the-honest-ceiling)
 
-Galois's Tower generated channels between statically described concurrent Ivory tasks. The flown SMACCMPilot used about 50,000 lines of Ivory. VerifiedOS similarly fixes the component graph and generates IPC. Ivory's Haskell embedding and generator enforce memory-safe C without proof objects, below the local verification requirement. The cyclic executive places mission and real-time tasks on one die, where HACMS separated the boards to accommodate legacy mission software. [Verification](../spec.md#5-languages--verification) · [Kernel](../spec.md#7-kernel) · [Hardware](../spec.md#15-hardware-platform)
+Galois's Tower generated channels between statically described concurrent Ivory tasks. The flown SMACCMPilot used about 50,000 lines of Ivory. FreeHold similarly fixes the component graph and generates IPC. Ivory's Haskell embedding and generator enforce memory-safe C without proof objects, below the local verification requirement. The cyclic executive places mission and real-time tasks on one die, where HACMS separated the boards to accommodate legacy mission software. [Verification](../spec.md#5-languages--verification) · [Kernel](../spec.md#7-kernel) · [Hardware](../spec.md#15-hardware-platform)
 
 ---
 
 ## SECOMP: the secure-compilation method, and the CHERI-CompCert backend the TCB compiles through
 
-MPI-SP's SECOMP extends CompCert with compartments and proves robust preservation in Coq, so source guarantees survive linking with fully adversarial contexts. VerifiedOS needs this on the compiler side and Cerise's universal contract for unknown code. [Compiler requirements](../spec.md#5-languages--verification) · [TCB](../spec.md#6-trusted-computing-base-exhaustive) · [Supply chain](../spec.md#13-packaging--supply-chain)
+MPI-SP's SECOMP extends CompCert with compartments and proves robust preservation in Coq, so source guarantees survive linking with fully adversarial contexts. FreeHold needs this on the compiler side and Cerise's universal contract for unknown code. [Compiler requirements](../spec.md#5-languages--verification) · [TCB](../spec.md#6-trusted-computing-base-exhaustive) · [Supply chain](../spec.md#13-packaging--supply-chain)
 
 SECOMP2CHERI (PriSC 2023) supplies workshop-stage CHERI-RISC-V engineering and SECOMP supplies the compartment layer for the priority-zero CHERI-CompCert backend. The published sibling's primary backend targets a tagged architecture. The local backend must match the frozen purecap Sail profile, with robust preservation deferred to hardening. [Hardware](../spec.md#15-hardware-platform) · [Realization](../spec.md#18-realization) · [Residual proofs](../spec.md#17-residual-risks-the-honest-ceiling)
 
@@ -99,7 +99,7 @@ The Lustre semantics and the control/data interface remain crown-jewel obligatio
 
 ## The verified-crypto stack: Fiat-Crypto, HACL\*/libcrux, formosa-crypto, and the Coq-native reduction layer, from implementation to reduction
 
-VerifiedOS joins three guarantees at each primitive's crown-jewel functional specification. Correctness ties code to its result, artifact-level constant-time checks timing leakage, and game-based reductions establish KEM IND-CCA or signature EUF-CMA under named hardness assumptions. [Verification](../spec.md#5-languages--verification)
+FreeHold joins three guarantees at each primitive's crown-jewel functional specification. Correctness ties code to its result, artifact-level constant-time checks timing leakage, and game-based reductions establish KEM IND-CCA or signature EUF-CMA under named hardness assumptions. [Verification](../spec.md#5-languages--verification)
 
 | Role | Adopted evidence |
 | --- | --- |
@@ -141,7 +141,7 @@ Structured constant-time uses taint typing in the CT-Wasm lineage. Structured WC
 
 The crown-jewel metatheorem must establish in Coq that well-typed CHERI-TAL binaries have the stated properties over Sail. A flawed typing rule could admit an unsafe binary. Cerise's universal contract supplies defense in depth against such errors and checker defects. [Hardware model](../spec.md#15-hardware-platform) · [Residuals](../spec.md#17-residual-risks-the-honest-ceiling)
 
-The language depends on machine semantics and type theory, so VerifiedOS pins its separately specified `cheri-rv64` profile. Each target obligation can cite hardware enforcement, attribute it to typing, or require an inserted runtime check. Hardware checks constrain arbitrary co-resident code. Attribution covers code checked under the typing discipline, so bare-target profiles do not inherit the open-world CHERI guarantee. Amendments enter VerifiedOS through a new pin. Sharing the language work does not retire the local verification tasks. [Typed assembly specification](../languages/typed-assembly-language.md)
+The language depends on machine semantics and type theory, so FreeHold pins its separately specified `cheri-rv64` profile. Each target obligation can cite hardware enforcement, attribute it to typing, or require an inserted runtime check. Hardware checks constrain arbitrary co-resident code. Attribution covers code checked under the typing discipline, so bare-target profiles do not inherit the open-world CHERI guarantee. Amendments enter FreeHold through a new pin. Sharing the language work does not retire the local verification tasks. [Typed assembly specification](../languages/typed-assembly-language.md)
 
 ---
 
@@ -167,7 +167,7 @@ What transfers is the source-safety discipline, TAL carrier, typed error model, 
 
 Barrelfish treats a multicore machine as independent kernel instances that
 coordinate changes to replicated state by explicit messages. It is inactive
-and its last listed release is March 2020. VerifiedOS adopts per-core
+and its last listed release is March 2020. FreeHold adopts per-core
 ownership and explicit messages, and fixes core assignments, authority and
 bounded SPSC channels at composition. Per-core proofs compose only once the
 shared rings, hardware and signed schedule satisfy their local contracts.
@@ -177,7 +177,7 @@ The live ETH successor for platform configuration is Sockeye. It checks
 properties of an explicit decoding and routing model against configuration
 assumptions. NrOS is a separate multikernel comparison that replicates
 sequential data structures per NUMA node and orders updates through shared
-logs. VerifiedOS can reuse the explicit routing and event specification
+logs. FreeHold can reuse the explicit routing and event specification
 patterns within its independently checked static map and scheduled rings.
 [Device route comparison](../implementation/contracts/device-registers.md#device-protocol-and-route-comparison) · [Sockeye, SOSP 2026](https://people.inf.ethz.ch/bfiedler/papers/sosp26_sockeye.pdf) · [NrOS, OSDI 2021](https://www.usenix.org/conference/osdi21/presentation/bhardwaj)
 
@@ -404,7 +404,7 @@ What transfers is therefore **evidence, not code**: the deployed demonstration t
 
 ## OpenAI and Broadcom Jalapeño: explicit locality and workload-driven inference design
 
-**The contribution is a design method and convergent locality evidence.** The accessible portion of [Silicon Co-Design's September 1, 2026 analysis](https://www.siliconcodesign.com/p/an-advanced-system-architecture-breakdown) points to the OpenAI presentation at Hot Chips. [OpenAI's June 24 announcement](https://openai.com/index/openai-broadcom-jalapeno-inference-chip/) identifies OpenAI's architecture work, Broadcom's implementation and networking contribution, and Celestica's system integration. The [August 25 results](https://openai.com/index/jalapeno-first-results/) report working silicon, with production qualification continuing and infrastructure deployment planned by year-end. This is measured accelerator evidence, not a completed deployment or a VerifiedOS admission artifact. The [companion alternative](architectural-alternatives.md#jalapeño-as-a-host-accelerator-or-ensemble-fabric-declined-under-the-current-contracts) evaluates the physical product separately.
+**The contribution is a design method and convergent locality evidence.** The accessible portion of [Silicon Co-Design's September 1, 2026 analysis](https://www.siliconcodesign.com/p/an-advanced-system-architecture-breakdown) points to the OpenAI presentation at Hot Chips. [OpenAI's June 24 announcement](https://openai.com/index/openai-broadcom-jalapeno-inference-chip/) identifies OpenAI's architecture work, Broadcom's implementation and networking contribution, and Celestica's system integration. The [August 25 results](https://openai.com/index/jalapeno-first-results/) report working silicon, with production qualification continuing and infrastructure deployment planned by year-end. This is measured accelerator evidence, not a completed deployment or a FreeHold admission artifact. The [companion alternative](architectural-alternatives.md#jalapeño-as-a-host-accelerator-or-ensemble-fabric-declined-under-the-current-contracts) evaluates the physical product separately.
 
 OpenAI's [locality diagram](https://www.servethehome.com/wp-content/uploads/2026/08/hot-chips-2026-openai-jalapeno-slide-25.jpg), reproduced by ServeTheHome, pairs core slices with HBM slices, supplies a specialized collective network, and retains a general shared NoC. Its [spatial-programming diagram](https://www.servethehome.com/wp-content/uploads/2026/08/hot-chips-2026-openai-jalapeno-slide-30.jpg) maps a Gluon thread block to a physical core whose tensor, SIMD and scalar engines share L1, with explicit tensor placement and a slower global memory view. These descriptions establish locality and programmability; neither the label L1 nor the global view establishes cache replacement policy, cross-chip coherence or host-memory authority.
 
@@ -491,7 +491,7 @@ address space and demonstrated a file system, networking and NGINX on a
 CHERI-MIPS FPGA. Its nanokernel supports private allocation through
 reservations and local attestation through foundations. CheriOS retains the
 MMU for paging. Its repository describes the CHERI-RISC-V port as basic.
-VerifiedOS adopts a single address space and fixes `satp` to Bare.
+FreeHold adopts a single address space and fixes `satp` to Bare.
 [CheriOS dissertation](https://www.cl.cam.ac.uk/techreports/UCAM-CL-TR-961.html) · [CheriOS source](https://github.com/CTSRD-CHERI/cherios) · [Kernel](../spec.md#7-kernel) · [Hardware](../spec.md#15-hardware-platform)
 
 The deletion is a proof and timing simplification, not merely a memory-layout choice.
@@ -518,7 +518,7 @@ This is distinct from the rejected PMP-only descent: that design deletes CHERI a
 
 CheriOS combines purecap C, temporal revocation, a protected stack and
 private reservations. CHERIoT adds quota-charged heap claims and a
-deterministic load filter. VerifiedOS's composition-time placement and
+deterministic load filter. FreeHold's composition-time placement and
 budgeted revocation need local proofs of holder discharge, safe reuse and
 binary admission. [CheriOS dissertation](https://www.cl.cam.ac.uk/techreports/UCAM-CL-TR-961.html) · [CHERIoT RTOS, SOSP 2025](https://www.cl.cam.ac.uk/research/security/ctsrd/pdfs/202510-sosp-cheriot-rtos.pdf) · [Authority](../spec.md#8-authority-model) · [Admission](../spec.md#13-packaging--supply-chain)
 
@@ -527,7 +527,7 @@ release runs a CHERI desktop and exposes stack-scanning APIs for collectors
 in library compartments, which the release notes describe as experimental.
 The CCS 2025 GPU-driver study separately demonstrates moving a low-level
 driver into a user process or a CHERI compartment and passing bounded
-references across the boundary. VerifiedOS takes the narrow buffer interface
+references across the boundary. FreeHold takes the narrow buffer interface
 as the comparison for its render and compositor compartments. The driver
 measurements use a discrete protection and execution model with GPU MMU
 and device-specific control. [CheriBSD 26.07](https://www.cheribsd.org/release-notes/26.07/index.html) · [GPU-driver compartmentalization, CCS 2025](https://www.repository.cam.ac.uk/items/c01d8f79-74f0-47b7-be4d-b74c6e0c9679) · [Graphics compatibility](../implementation/compute-compatibility.md#graphics-api-surface)
@@ -537,7 +537,7 @@ and device-specific control. [CheriBSD 26.07](https://www.cheribsd.org/release-n
 ## CHERIoT: privilege as a capability on the PCC, memory protection by CHERI alone, the switcher and sentries, and the object model that needs no CNodes
 
 CHERIoT's Machine-mode design, PCC authority, sentries, switcher and
-export/import tables are precedents for VerifiedOS. Its 1.0 specification
+export/import tables are precedents for FreeHold. Its 1.0 specification
 and SOSP 2025 RTOS paper describe an MMU-less, microcontroller-scale system
 with fault-tolerant compartments, heap lifetime claims and hardened
 interfaces. SCI Semiconductor announced first silicon in March 2026. The
@@ -550,7 +550,7 @@ theorem subjects. [CHERIoT 1.0](https://cheriot.org/sail/specification/release/2
   The platform carries that model to application-class multicore, where a compartment is already confined by the capabilities it holds, so the S/U ring would be a second in-band privilege mechanism beside CHERI; gating CSR access, context switching, and sealing by an unforgeable PCC permission removes the S-mode CSR bank, trap delegation, `sret`, and `Sstc` together with their mode-transition reasoning from the kernel proof.
 - **The switcher and sentries.**
   Its trusted **switcher** (~300 instructions, seL4-scale) mediates cross-compartment and cross-thread transitions holding one reserved register and is itself CHERI-constrained; its **sentries** are sealed entry points making domain entry an unforgeable jump rather than a mode transition.
-  VerifiedOS uses the same mechanisms with its own finite object types,
+  FreeHold uses the same mechanisms with its own finite object types,
   clearing rules and protected call/return ABI. [Kernel](../spec.md#7-kernel) · [Authority](../spec.md#8-authority-model) · [Sentry contract](../spec.md#r-15-068)
 - **Compartment export and import tables in place of a container format.**
   CHERIoT replaces container-style loading with export and import tables and entry points sealed by a loader, and the platform adopts that **structure** for its content-addressed capability image ([§13](../spec.md#13-packaging--supply-chain)) while re-grounding it on this platform's own RV64 capability format and a verified Narcissus reader, **rejecting** CHERIoT's encoding and its unverified loader: the same adopt-the-structure, reject-the-encoding move the ISA profile makes for the rest of CHERIoT. The platform's format is itself narrowed (64+1 bits over a 36-bit address space, R-15-007), which makes the point sharper rather than softer: what is rejected is a *second* encoding forking the model (R-15-005), not the idea of narrowing one.

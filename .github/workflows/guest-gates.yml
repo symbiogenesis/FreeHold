@@ -188,32 +188,32 @@ jobs:
       # Download caches and installed layers are independent. A private root's
       # ownership marker is shared, but its opam roots have disjoint destinations.
       GUEST_DOWNLOAD_PATHS: |
-        ~/verifiedos-guest/.verifiedos-guest-root
-        ~/verifiedos-guest/downloads/opam-repositories
-        ~/verifiedos-guest/opam/download-cache
-        ~/verifiedos-guest/opam-rocq/download-cache
-        ~/verifiedos-guest/build/verilator-*-source/*.tar.gz
+        ~/freehold-guest/.freehold-guest-root
+        ~/freehold-guest/downloads/opam-repositories
+        ~/freehold-guest/opam/download-cache
+        ~/freehold-guest/opam-rocq/download-cache
+        ~/freehold-guest/build/verilator-*-source/*.tar.gz
       GUEST_SAIL_PATHS: |
-        ~/verifiedos-guest/.verifiedos-guest-root
-        ~/verifiedos-guest/opam
-        !~/verifiedos-guest/opam/download-cache
-        !~/verifiedos-guest/opam/log
-        !~/verifiedos-guest/opam/repo/state-*.cache
+        ~/freehold-guest/.freehold-guest-root
+        ~/freehold-guest/opam
+        !~/freehold-guest/opam/download-cache
+        !~/freehold-guest/opam/log
+        !~/freehold-guest/opam/repo/state-*.cache
       GUEST_ROCQ_PATHS: |
-        ~/verifiedos-guest/.verifiedos-guest-root
-        ~/verifiedos-guest/opam-rocq
-        !~/verifiedos-guest/opam-rocq/download-cache
-        !~/verifiedos-guest/opam-rocq/log
-        !~/verifiedos-guest/opam-rocq/repo/state-*.cache
+        ~/freehold-guest/.freehold-guest-root
+        ~/freehold-guest/opam-rocq
+        !~/freehold-guest/opam-rocq/download-cache
+        !~/freehold-guest/opam-rocq/log
+        !~/freehold-guest/opam-rocq/repo/state-*.cache
       GUEST_VERILATOR_PATHS: |
-        ~/verifiedos-guest/.verifiedos-guest-root
-        ~/verifiedos-guest/build/toolchains
+        ~/freehold-guest/.freehold-guest-root
+        ~/freehold-guest/build/toolchains
       # Only the native receipt, staged sources and compiled objects are reusable.
       # The proof gate validates their bytes and context; a cache hit is no verdict.
       GUEST_PROOF_PATHS: |
-        ~/verifiedos-guest/build/proof-gate/proofs/*.v
-        ~/verifiedos-guest/build/proof-gate/proofs/*.vo
-        ~/verifiedos-guest/build/proof-gate/proofs/proof-evidence.json
+        ~/freehold-guest/build/proof-gate/proofs/*.v
+        ~/freehold-guest/build/proof-gate/proofs/*.vo
+        ~/freehold-guest/build/proof-gate/proofs/proof-evidence.json
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -345,7 +345,7 @@ jobs:
         run: |
           read -r -a toolchain_options <<< "$GUEST_TOOLCHAIN_OPTIONS"
           /usr/bin/time -f "$GUEST_TIME" python3 tools/ci/bootstrap_guest.py \
-            --root "$HOME/verifiedos-guest" --install-system "${toolchain_options[@]}" \
+            --root "$HOME/freehold-guest" --install-system "${toolchain_options[@]}" \
             --github-env "$GITHUB_ENV" --github-path "$GITHUB_PATH" \
             2>&1 | tee "$RUNNER_TEMP/guest-bootstrap-console.log"
 
@@ -753,6 +753,6 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: guest-${{ matrix.lane }}-${{ env.GUEST_REVISION }}-${{ github.run_attempt }}
-          path: ~/verifiedos-guest/logs/
+          path: ~/freehold-guest/logs/
           if-no-files-found: error
           retention-days: 14

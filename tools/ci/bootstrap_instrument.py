@@ -367,7 +367,7 @@ def export(args: argparse.Namespace) -> int:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(suggest_on_error=True, description=(__doc__ or "").splitlines()[0])
     parser.add_argument("--root", type=Path, default=route.ROOT,
-                        help="the job's private root (default: ~/verifiedos-instrument)")
+                        help="the job's private root (default: ~/freehold-instrument)")
     subs = parser.add_subparsers(dest="command", required=True)
     building = subs.add_parser("provision", suggest_on_error=True, help="build the side's switch in a fresh root")
     building.add_argument("--side", type=Path, required=True,

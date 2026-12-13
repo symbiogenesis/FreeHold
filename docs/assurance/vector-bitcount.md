@@ -68,7 +68,7 @@ regression campaign, not a universal bit-count theorem or silicon timing proof.
 
 [The vectorized CLZ/CTZ article](https://purplesyringa.moe/blog/vectorized-clz-and-ctz/)
 provides software fallbacks for machines without the native vector counts.
-VerifiedOS already carries those operations. M1.3's existing primitive and
+FreeHold already carries those operations. M1.3's existing primitive and
 RVV-autovectorization duties should qualify direct bit-count primitives and
 vectorized loops against the native forms, preserving the source language's
 zero semantics and the existing worst-case cost and image-size constraints.
@@ -78,7 +78,7 @@ The floating-point and x86 shuffle fallbacks add no required profile surface.
 [Andy Chiu's LPC 2026 kernel-vectorization experiments](https://lpc.events/event/20/contributions/2455/attachments/2183/4910/LPC2026%20Andy%20%283%29.pdf)
 identify block operations and bounded loops as candidates, with partial vector
 context saves, entry/IRQ exclusions and hardware-dependent regressions. Their
-Linux percentages are not VerifiedOS performance evidence. R-07-012's single
+Linux percentages are not FreeHold performance evidence. R-07-012's single
 scalar kernel binary and R-07-014a's zeroize-without-save discipline retain their
 existing contracts; enabling kernel vectors would create caller-state
 preservation, privileged spill/cleanup and class-specific timing obligations.

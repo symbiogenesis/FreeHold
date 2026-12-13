@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "VerifiedOS advisory Sail context, version 1",
+  "title": "FreeHold advisory Sail context, version 1",
   "description": "Compiler-recorded context checked against recorded local owners only. MD5 detects accidental source drift; SHA-256 identifies individual byte reads. Neither authenticates the bundle or establishes compilation or correctness.",
   "type": "object",
   "additionalProperties": false,

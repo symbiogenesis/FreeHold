@@ -79,7 +79,7 @@ class GitHub(fanout_ci.GitHub):
             headers={"Accept": "application/vnd.github+json",
                      "Authorization": f"Bearer {self._token}",
                      "X-GitHub-Api-Version": fanout_ci.API_VERSION,
-                     "User-Agent": "VerifiedOS-instrument-ci"})
+                     "User-Agent": "FreeHold-instrument-ci"})
         try:
             with urllib.request.build_opener(_Refused).open(request, timeout=30):
                 pass
@@ -98,7 +98,7 @@ def fetch(url: str, limit: int) -> bytes:
     parsed = urllib.parse.urlsplit(url)
     if parsed.scheme != "https" or not bool(parsed.hostname):
         raise fanout_ci.CIError("an artifact redirect must name an https address")
-    request = urllib.request.Request(url, headers={"User-Agent": "VerifiedOS-instrument-ci"})  # noqa: S310
+    request = urllib.request.Request(url, headers={"User-Agent": "FreeHold-instrument-ci"})  # noqa: S310
     try:
         with urllib.request.urlopen(request, timeout=120) as response:  # noqa: S310
             data = bytes(response.read(limit + 1))

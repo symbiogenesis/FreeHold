@@ -25,6 +25,53 @@ wheels = [
 ]
 
 [[package]]
+name = "freehold-tools"
+version = "0"
+source = { virtual = "." }
+dependencies = [
+    { name = "filelock" },
+    { name = "jsonschema" },
+    { name = "jsonschema-rs" },
+    { name = "markdown-it-py" },
+    { name = "referencing" },
+    { name = "ruamel-yaml" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "ruff" },
+    { name = "ty" },
+]
+model = [
+    { name = "prek" },
+]
+workflows = [
+    { name = "pyflakes" },
+    { name = "zizmor" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "filelock", specifier = "==4.4.1" },
+    { name = "jsonschema" },
+    { name = "jsonschema-rs", specifier = "==0.65.0" },
+    { name = "markdown-it-py", specifier = "==4.3.0" },
+    { name = "referencing", specifier = "==0.37.0" },
+    { name = "ruamel-yaml", specifier = "==0.19.1" },
+]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "ruff", specifier = "==0.17.6" },
+    { name = "ty", specifier = "==1.3.0" },
+]
+model = [{ name = "prek", specifier = "==0.6.1" }]
+workflows = [
+    { name = "pyflakes", specifier = "==4.1.0" },
+    { name = "zizmor", specifier = "==1.33.1" },
+]
+
+[[package]]
 name = "jsonschema"
 version = "4.26.0"
 source = { registry = "https://pypi.org/simple" }
@@ -245,53 +292,6 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/66/84/ffea280403dae7a22b842234a630d516c16b3749bc43965413c95ca380a3/ty-1.3.0-py3-none-win32.whl", hash = "sha256:469bf0aa231f46bdf5812647e15a2b7e2b890ecebfc7b23aaa91031efe66de56", size = 14960677, upload-time = "2026-12-07T21:35:26.119Z" },
     { url = "https://files.pythonhosted.org/packages/22/1a/3633ac2b43613c9ea78224d5023118ac9e25b21b726ceafc158541d4d5df/ty-1.3.0-py3-none-win_amd64.whl", hash = "sha256:669b36eab9c37b8e871c7bf0a8138a949bade9dc2ecb317fdef0d2ab9c73f819", size = 15859308, upload-time = "2026-12-07T21:35:28.061Z" },
     { url = "https://files.pythonhosted.org/packages/2c/2d/65c1ba4a780f0f45f7d638b55cfa0553a937f2f8f7d9a19a91bd5a33d1cd/ty-1.3.0-py3-none-win_arm64.whl", hash = "sha256:7dfd05d3ed3e8f0e744da6a204d6e87811a26a51ac32a8889d9b3157c32734b1", size = 15050424, upload-time = "2026-12-07T21:35:30.093Z" },
-]
-
-[[package]]
-name = "verifiedos-tools"
-version = "0"
-source = { virtual = "." }
-dependencies = [
-    { name = "filelock" },
-    { name = "jsonschema" },
-    { name = "jsonschema-rs" },
-    { name = "markdown-it-py" },
-    { name = "referencing" },
-    { name = "ruamel-yaml" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "ruff" },
-    { name = "ty" },
-]
-model = [
-    { name = "prek" },
-]
-workflows = [
-    { name = "pyflakes" },
-    { name = "zizmor" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "filelock", specifier = "==4.4.1" },
-    { name = "jsonschema" },
-    { name = "jsonschema-rs", specifier = "==0.65.0" },
-    { name = "markdown-it-py", specifier = "==4.3.0" },
-    { name = "referencing", specifier = "==0.37.0" },
-    { name = "ruamel-yaml", specifier = "==0.19.1" },
-]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "ruff", specifier = "==0.17.6" },
-    { name = "ty", specifier = "==1.3.0" },
-]
-model = [{ name = "prek", specifier = "==0.6.1" }]
-workflows = [
-    { name = "pyflakes", specifier = "==4.1.0" },
-    { name = "zizmor", specifier = "==1.33.1" },
 ]
 
 [[package]]

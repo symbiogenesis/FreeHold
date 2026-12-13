@@ -84,7 +84,7 @@ It checks the authored eight-byte destination scrub and the exact header and
 payload writes on success. The accepted destination agrees with the reference
 bytes, including the zero padding and unchanged suffix.
 The generated Rocq binding records the full SHA-256 digests of the authored
-source, parsed syntax, elaborated Gallina and lowered C. VerifiedOS compares
+source, parsed syntax, elaborated Gallina and lowered C. FreeHold compares
 each digest with the first-slice qualification. Full correspondence from
 authored source through parsing and erasure remains open.
 [Q25at source-core report](../retained-evidence/holdfast-q25ba-94a5d88-20261204/packet-source-core.json)
@@ -100,7 +100,7 @@ receipt identifies the owners of the missing proof inputs and outstanding
 claims. Exact-artifact acceptance requires checked source correspondence,
 deployed proofs of the packet result, descriptor validity before the first
 metadata read and returned-view authority, and admission of the exact image.
-[VerifiedOS packet pilot replay](https://github.com/symbiogenesis/HoldFast/blob/ad7cbdb5df73aacf5fc3f361488e3fb152d23c7f/tools/README.md#verifiedos-packet-pilot-replay) · [Foreign entry](https://github.com/symbiogenesis/HoldFast/blob/ad7cbdb5df73aacf5fc3f361488e3fb152d23c7f/docs/language/first-release.md#foreign-entry) · [Deployed claims](https://github.com/symbiogenesis/HoldFast/blob/ad7cbdb5df73aacf5fc3f361488e3fb152d23c7f/docs/assurance/compiler-route-contract.md#evidence-for-each-deployed-claim)
+[FreeHold packet pilot replay](https://github.com/symbiogenesis/HoldFast/blob/ad7cbdb5df73aacf5fc3f361488e3fb152d23c7f/tools/README.md#verifiedos-packet-pilot-replay) · [Foreign entry](https://github.com/symbiogenesis/HoldFast/blob/ad7cbdb5df73aacf5fc3f361488e3fb152d23c7f/docs/language/first-release.md#foreign-entry) · [Deployed claims](https://github.com/symbiogenesis/HoldFast/blob/ad7cbdb5df73aacf5fc3f361488e3fb152d23c7f/docs/assurance/compiler-route-contract.md#evidence-for-each-deployed-claim)
 
 The copy-service comparison still needs the qualified installed baseline and its
 frozen target envelopes, including per-case cycles and installed per-class storage
@@ -111,7 +111,7 @@ reviewed replacement duties. The direct backend still needs the admitted
 canonical semantics, concrete resource laws and final-byte preservation before
 it can replace the contained route. `Q25dk` additionally needs a qualified
 native compiler definition and an offline rebuild of its declared closure.
-[Native compiler contract](https://github.com/symbiogenesis/HoldFast/blob/ad7cbdb5df73aacf5fc3f361488e3fb152d23c7f/docs/extensions/unified-source-contract.md#native-verified-compiler-and-self-hosting) · [VerifiedOS producer dependencies](../../../PLAN.md#sequencing)
+[Native compiler contract](https://github.com/symbiogenesis/HoldFast/blob/ad7cbdb5df73aacf5fc3f361488e3fb152d23c7f/docs/extensions/unified-source-contract.md#native-verified-compiler-and-self-hosting) · [FreeHold producer dependencies](../../../PLAN.md#sequencing)
 
 ## 7. Resident route decision
 
@@ -122,9 +122,9 @@ proof and refusal evidence. `Q25dd` starts when the source interpretation,
 target contract and replacement duties are accepted. M1.10 qualifies the
 resident closure after M8a. The contained CHERI-CompCert/Sail route supports
 the first-slice and copy-service evaluations during that work.
-[Native backend plan](https://github.com/symbiogenesis/HoldFast/blob/ad7cbdb5df73aacf5fc3f361488e3fb152d23c7f/PLAN.md#q25dd) · [VerifiedOS sequencing](../../../PLAN.md#sequencing)
+[Native backend plan](https://github.com/symbiogenesis/HoldFast/blob/ad7cbdb5df73aacf5fc3f361488e3fb152d23c7f/PLAN.md#q25dd) · [FreeHold sequencing](../../../PLAN.md#sequencing)
 
-### VerifiedOS inputs for native IR review
+### FreeHold inputs for native IR review
 
 At pilot pin `ad7cbdb`, both release clients reproduce the Stage 0 IR exports,
 qualification report and independent observations from `3726f1b`. The client

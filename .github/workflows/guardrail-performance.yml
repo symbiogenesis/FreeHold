@@ -99,18 +99,18 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
-            ~/verifiedos-guest/.verifiedos-guest-root
-            ~/verifiedos-guest/opam-rocq
-            !~/verifiedos-guest/opam-rocq/download-cache
-            !~/verifiedos-guest/opam-rocq/log
-            !~/verifiedos-guest/opam-rocq/repo/state-*.cache
+            ~/freehold-guest/.freehold-guest-root
+            ~/freehold-guest/opam-rocq
+            !~/freehold-guest/opam-rocq/download-cache
+            !~/freehold-guest/opam-rocq/log
+            !~/freehold-guest/opam-rocq/repo/state-*.cache
           key: guest-toolchains-v2-rocq-${{ runner.os }}-${{ runner.arch }}-${{ steps.recipe.outputs.image }}-${{ steps.recipe.outputs.identity }}
       - name: Probe or install the locked proof toolchain
         if: ${{ matrix.scope == 'proof-identity' }}
         timeout-minutes: 120
         shell: bash
         run: |
-          python3 tools/ci/bootstrap_guest.py --root "$HOME/verifiedos-guest" \
+          python3 tools/ci/bootstrap_guest.py --root "$HOME/freehold-guest" \
             --toolchain rocq --install-system --github-env "$GITHUB_ENV" --github-path "$GITHUB_PATH"
       - name: Compare complete checker reports
         if: ${{ matrix.scope == 'checker' && !inputs.profile_only }}

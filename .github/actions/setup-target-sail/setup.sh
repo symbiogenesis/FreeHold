@@ -17,7 +17,7 @@ case "${1:-}" in
         ;;
     bootstrap)
         /usr/bin/time -f "$GUEST_TIME" timeout --kill-after=60s 120m python3 tools/ci/bootstrap_guest.py \
-            --root "$HOME/verifiedos-guest" --install-system --toolchain sail \
+            --root "$HOME/freehold-guest" --install-system --toolchain sail \
             --github-env "$GITHUB_ENV" --github-path "$GITHUB_PATH" \
             2>&1 | tee "$RUNNER_TEMP/guest-bootstrap-console.log"
         ;;

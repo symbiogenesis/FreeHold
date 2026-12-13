@@ -51,7 +51,7 @@ def collect(root: Path, *, runner_packages: bool = False) -> tuple[Inventory, di
     for row in uv:
         if "registry" in row["source"]:
             version("PyPI", row["name"], row["version"], owner)
-        elif row["name"] != "verifiedos-tools":
+        elif row["source"] != {"virtual": "."}:
             gaps[f"{owner}: {row['name']}"] = "non-registry Python source needs an advisory identity"
     for owner in _PIP_LOCKS:
         text = (root / owner).read_text(encoding="utf-8").replace("\\\n", " ")

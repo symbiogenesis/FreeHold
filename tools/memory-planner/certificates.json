@@ -1,6 +1,6 @@
 {
   "schema": "memory-lrat-dependencies-v1",
-  "role": "optional off-device research only; no VerifiedOS production admission",
+  "role": "optional off-device research only; no FreeHold production admission",
   "checker": {
     "repository": "https://github.com/lammich/lrat_isa",
     "commit": "99b832b501f473f7890f20b99755b5ace86eae48",

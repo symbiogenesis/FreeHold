@@ -21,7 +21,7 @@ required.
 
 Repeated readers need safe lifetimes; they need not each write a common lifetime
 counter. Linux's [folio-read proposal](https://kernel.googlesource.com/pub/scm/linux/kernel/git/torvalds/linux/%2B/refs/heads/noref-filemap-read-with-llm)
-addresses that bookkeeping and its CPU cache-coherence cost. VerifiedOS excludes
+addresses that bookkeeping and its CPU cache-coherence cost. FreeHold excludes
 that coherence machinery, but atomic counters still consume scheduled memory-bank
 and owner service work. An immutable resident window permits retention to be
 established at an explicit boundary and reused for several reads.

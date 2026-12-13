@@ -252,13 +252,13 @@ jobs:
           # One name per shard and revision; a rerun of a failed shard replaces it.
           name: boot-chain-shard-cold-boot-${{ env.CAMPAIGN_REVISION }}
           path: |
-            ~/verifiedos-guest/build/boot-chain-target/report.json
-            ~/verifiedos-guest/build/boot-chain-target/progress.json
-            ~/verifiedos-guest/build/boot-chain-target/*/*.log
-            ~/verifiedos-guest/build/boot-chain-target/*/rot-config.json
-            ~/verifiedos-guest/build/boot-chain-target/cold-boot/r1-capture.bin
-            ~/verifiedos-guest/build/boot-chain-target/cold-boot/r2-response.bin
-            ~/verifiedos-guest/logs/
+            ~/freehold-guest/build/boot-chain-target/report.json
+            ~/freehold-guest/build/boot-chain-target/progress.json
+            ~/freehold-guest/build/boot-chain-target/*/*.log
+            ~/freehold-guest/build/boot-chain-target/*/rot-config.json
+            ~/freehold-guest/build/boot-chain-target/cold-boot/r1-capture.bin
+            ~/freehold-guest/build/boot-chain-target/cold-boot/r2-response.bin
+            ~/freehold-guest/logs/
           # A shard refused before bootstrap has nothing to keep; the join names it.
           if-no-files-found: warn
           overwrite: true
@@ -372,11 +372,11 @@ jobs:
         with:
           name: boot-chain-shard-${{ matrix.case }}-${{ env.CAMPAIGN_REVISION }}
           path: |
-            ~/verifiedos-guest/build/boot-chain-target/report.json
-            ~/verifiedos-guest/build/boot-chain-target/progress.json
-            ~/verifiedos-guest/build/boot-chain-target/*/*.log
-            ~/verifiedos-guest/build/boot-chain-target/*/rot-config.json
-            ~/verifiedos-guest/logs/
+            ~/freehold-guest/build/boot-chain-target/report.json
+            ~/freehold-guest/build/boot-chain-target/progress.json
+            ~/freehold-guest/build/boot-chain-target/*/*.log
+            ~/freehold-guest/build/boot-chain-target/*/rot-config.json
+            ~/freehold-guest/logs/
           if-no-files-found: warn
           overwrite: true
           retention-days: 30
@@ -492,10 +492,10 @@ jobs:
         with:
           name: boot-chain-shard-main-die-${{ env.CAMPAIGN_REVISION }}
           path: |
-            ~/verifiedos-guest/build/boot-chain-target/report.json
-            ~/verifiedos-guest/build/boot-chain-target/progress.json
-            ~/verifiedos-guest/build/boot-chain-target/*/*.log
-            ~/verifiedos-guest/logs/
+            ~/freehold-guest/build/boot-chain-target/report.json
+            ~/freehold-guest/build/boot-chain-target/progress.json
+            ~/freehold-guest/build/boot-chain-target/*/*.log
+            ~/freehold-guest/logs/
           if-no-files-found: warn
           overwrite: true
           retention-days: 30
@@ -599,10 +599,10 @@ jobs:
         with:
           name: boot-chain-shard-watchdog-${{ env.CAMPAIGN_REVISION }}
           path: |
-            ~/verifiedos-guest/build/boot-chain-target/report.json
-            ~/verifiedos-guest/build/boot-chain-target/progress.json
-            ~/verifiedos-guest/build/boot-chain-target/*/*.log
-            ~/verifiedos-guest/logs/
+            ~/freehold-guest/build/boot-chain-target/report.json
+            ~/freehold-guest/build/boot-chain-target/progress.json
+            ~/freehold-guest/build/boot-chain-target/*/*.log
+            ~/freehold-guest/logs/
           if-no-files-found: warn
           overwrite: true
           retention-days: 30

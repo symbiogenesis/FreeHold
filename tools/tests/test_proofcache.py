@@ -765,12 +765,12 @@ def _joint_kernel_keeps_recursive_targets() -> None:
     with tempfile.TemporaryDirectory(prefix="vos-joint-kernel-") as temporary:
         root = Path(temporary)
         sources = [root / "proofs" / f"{name}.v"
-                   for name in ("Cached", "Changed", "VerifiedOSProofClosure")]
+                   for name in ("Cached", "Changed", "FreeHoldProofClosure")]
         answer = subprocess.CompletedProcess([], 0, stdout="", stderr="")
 
         def compile_join(base: Path, source: Path) -> subprocess.CompletedProcess[str]:
             ensure(base == root and source.is_relative_to(root), "join escaped its native lane")
-            ensure(source.stem == "VerifiedOSProofClosure_", "join collided with an authored module")
+            ensure(source.stem == "FreeHoldProofClosure_", "join collided with an authored module")
             ensure(source.read_text(encoding="utf-8") == "".join(
                 f"Require {item.stem}.\n" for item in sources),
                 "joint module must load every root, including disconnected cached ones")
@@ -783,10 +783,10 @@ def _joint_kernel_keeps_recursive_targets() -> None:
                    "joint kernel verdict was lost")
             command = run.call_args.args[0]
             ensure(command[:6] == ["rocqchk", "-silent", "-o", "-Q", "proofs", ""]
-                   and command[7:] == ["Changed", "VerifiedOSProofClosure", "-admit", "Cached"],
+                   and command[7:] == ["Changed", "FreeHoldProofClosure", "-admit", "Cached"],
                    "joint kernel changed explicit targets, admissions, default conversion "
                    "or its context summary")
-            ensure(Path(command[6]).stem == "VerifiedOSProofClosure_",
+            ensure(Path(command[6]).stem == "FreeHoldProofClosure_",
                    "joint environment was not an explicit kernel target")
 
 

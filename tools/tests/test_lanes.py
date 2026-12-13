@@ -386,7 +386,7 @@ def _holdfast_pin_fixture(action: str, scratch: Path) -> list[str]:
 
         # Readiness now joins the full retained target/parity records; use the
         # active evidence fixture rather than an incomplete synthetic handoff.
-        root = pin_dir / "VerifiedOS"
+        root = pin_dir / "FreeHold"
         _q35_fixture(root, holdfast_pin.load_pin(_ROOT))
         _copy_pin_checkout(root, historical=True)
         return []
@@ -410,7 +410,7 @@ def _holdfast_pin_fixture(action: str, scratch: Path) -> list[str]:
     reuse_sha = hashlib.sha256((hf_repo / "REUSE.toml").read_bytes()).hexdigest()
     lic_tree = subprocess.check_output(["git", "-C", str(hf_repo), "rev-parse", "HEAD:LICENSES"], text=True, timeout=30).strip()
 
-    vos_root = pin_dir / "VerifiedOS"
+    vos_root = pin_dir / "FreeHold"
     cfg_dir = vos_root / "model" / "config"
     cfg_dir.mkdir(parents=True, exist_ok=True)
     cfg_bytes = (
@@ -781,7 +781,7 @@ def _declared_subcommands_answer_on_this_lane() -> None:
             elif name in {"vector-bitcount", "copy-service"}:
                 isolated = patch.object(_MODULES[name], "find_root", lambda: scratch)
             elif name == "holdfast-pin":
-                isolated = patch.object(_MODULES[name], "find_root", lambda sub=sub: scratch / f"holdfast-pin-{sub}/VerifiedOS")
+                isolated = patch.object(_MODULES[name], "find_root", lambda sub=sub: scratch / f"holdfast-pin-{sub}/FreeHold")
             elif name in {"composer", "admission"}:
                 (scratch / "proofs").mkdir(exist_ok=True)
                 for relative in (composer.REFERENCE, admission.SOURCE):

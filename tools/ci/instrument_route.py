@@ -71,7 +71,7 @@ ROUTE_ROOTS: tuple[str, ...] = tuple(path for path in ROUTE_FILES if path.endswi
 
 # Where a job keeps everything it may upload. One root per job on a runner of its own,
 # so a side's switch is always built in a root no earlier run touched.
-ROOT = Path.home() / "verifiedos-instrument"
+ROOT = Path.home() / "freehold-instrument"
 LOGS = "logs"
 UPLOAD = "upload"
 RECEIPT = "receipt.json"
@@ -1795,7 +1795,7 @@ def cmd_join(args: argparse.Namespace) -> int:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(suggest_on_error=True, description=(__doc__ or "").splitlines()[0])
     parser.add_argument("--root", type=Path, default=ROOT,
-                        help="the job's private root (default: ~/verifiedos-instrument)")
+                        help="the job's private root (default: ~/freehold-instrument)")
     subs = parser.add_subparsers(dest="command", required=True)
     planning = subs.add_parser("plan", suggest_on_error=True, help="refuse a dispatch before any revision is checked out")
     planning.add_argument("--checkout", type=Path, default=TOOLS.parent,

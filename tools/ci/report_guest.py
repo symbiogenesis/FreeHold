@@ -183,7 +183,7 @@ def main() -> None:
         raise SystemExit(f"reading base {reading_base!r} is not a full lowercase commit SHA")
     summary = report(
         lane,
-        Path(os.environ.get("VOS_LOG_DIR", Path.home() / "verifiedos-guest" / "logs")),
+        Path(os.environ.get("VOS_LOG_DIR", Path.home() / "freehold-guest" / "logs")),
         Path(os.environ["RUNNER_TEMP"]) / "guest-bootstrap-console.log",
         ROOT / "proofs" / "proof-evidence.json",
         json.loads(os.environ["STEP_RESULTS"]),

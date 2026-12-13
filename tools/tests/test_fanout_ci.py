@@ -28,7 +28,7 @@ INDEPENDENT_CASES = True
 REVISION = "a" * 40
 NOW = "2026-09-27T16:00:00Z"
 OLD_ID = "5c6c433b07cb4212b594b83fffccdc48"
-REPO = "example/verifiedos"
+REPO = "example/freehold"
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -67,12 +67,12 @@ def _selection(paths: list[str]) -> ci_scope.Selection:
 
 
 def _remote_validation() -> None:
-    for url in ("https://github.com/example/verifiedos.git", "git@github.com:example/verifiedos.git",
-                "ssh://git@github.com/example/verifiedos"):
+    for url in ("https://github.com/example/freehold.git", "git@github.com:example/freehold.git",
+                "ssh://git@github.com/example/freehold"):
         result = subprocess.CompletedProcess([], 0, url + "\n", "")
         with patch.object(subprocess, "run", return_value=result):
             ensure(ci.repository(ROOT, "origin") == REPO, "parse supported GitHub remote")
-    for url in ("https://github.com.evil/example/verifiedos", "https://token@github.com/a/b",
+    for url in ("https://github.com.evil/example/freehold", "https://token@github.com/a/b",
                 "https://github.com/a/b/../../bad", "file:///tmp/example"):
         result = subprocess.CompletedProcess([], 0, url + "\n", "")
         with patch.object(subprocess, "run", return_value=result):

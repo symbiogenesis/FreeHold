@@ -17,7 +17,7 @@ def release_manifest() -> None:
         (stage / "image.bin").write_bytes(b"image")
         (stage / "proof.vo").write_bytes(b"proof")
         inventory = {
-            "schema": 1, "name": "VerifiedOS", "version": "fixture",
+            "schema": 1, "name": "FreeHold", "version": "fixture",
             "components": {"field": {"name": "field", "version": "fixture", "source": "generated",
                                      "depends_on": []}},
             "files": {"image.bin": {"sha256": receipts.digest(stage / "image.bin"), "kind": "payload",
@@ -31,6 +31,10 @@ def release_manifest() -> None:
         ensure(release.main(["emit", *args]) == 0 and release.main(["check", *args]) == 0,
                "the emitted release manifest should check")
         manifest = json.loads((stage / release.MANIFEST).read_text(encoding="utf-8"))
+        sbom = json.loads((stage / release.SBOM).read_text(encoding="utf-8"))
+        ensure(manifest["name"] == sbom["metadata"]["component"]["name"] == inventory["name"]
+               and sbom["components"][0]["properties"] == [{"name": "freehold:source", "value": "generated"}],
+               "the release and SBOM must identify the project and its component sources")
         ensure(manifest["sbom"]["sha256"] == receipts.digest(stage / release.SBOM)
                and manifest["proofs"]["proof.vo"] == receipts.digest(stage / "proof.vo"),
                "the release manifest must bind the SBOM and actual proof")

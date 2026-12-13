@@ -192,7 +192,7 @@ robocopy "$transfer\WindowsRepos\VerifiedOS" $oldPublicRepo /E /COPY:DAT /DCOPY:
 if ($LASTEXITCODE -ge 8) { throw 'Public snapshot restore failed' }
 ```
 
-Keep the active VerifiedOS checkout in place. Use the public snapshot to
+Keep the active FreeHold checkout in place. Use the public snapshot to
 reconcile ignored outputs and historical Git data. Snapshot worktrees may
 still point to their original paths. With matching architecture and paths,
 inspect the private worktrees and use the retained recipe to revalidate the

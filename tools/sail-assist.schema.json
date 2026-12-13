@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "VerifiedOS Sail assistance plan, checkpoint and process envelope, version 1",
+  "title": "FreeHold Sail assistance plan, checkpoint and process envelope, version 1",
   "description": "Advisory repair state. Raw logs and source identities record observations, not behavioral acceptance.",
   "oneOf": [{"$ref": "#/$defs/plan"}, {"$ref": "#/$defs/checkpoint"}, {"$ref": "#/$defs/status"}],
   "$defs": {

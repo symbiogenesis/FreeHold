@@ -315,7 +315,7 @@ def _recheck_joint(root: Path, sources: list[Path],
         return subprocess.run([*command, *changed], cwd=root, capture_output=True,
                               text=True, encoding="utf-8", check=False)
     with tempfile.TemporaryDirectory(prefix="kernel-", dir=root) as temporary:
-        name = "VerifiedOSProofClosure"
+        name = "FreeHoldProofClosure"
         stems = {source.stem for source in sources}
         while name in stems or (root / PROOFS / f"{name}.vo").exists():
             name += "_"

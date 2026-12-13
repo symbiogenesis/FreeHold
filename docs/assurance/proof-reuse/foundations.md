@@ -133,7 +133,7 @@ This inventory does not introduce Lean as a project trust language.
 
 ## Research-scale formalization as planning evidence
 
-These completed projects demonstrate that coordinated formalization can reach substantial research mathematics. They are evidence for feasibility and work organization, not a conversion from published calendar time to VerifiedOS engineering hours or a proof that its outstanding statements are true.
+These completed projects demonstrate that coordinated formalization can reach substantial research mathematics. They are evidence for feasibility and work organization, not a conversion from published calendar time to FreeHold engineering hours or a proof that its outstanding statements are true.
 
 | Project and primary account | Evidence and local limit |
 | --- | --- |
@@ -161,7 +161,7 @@ The useful transfer is to [proof review](../proof-assistance.md#research-handoff
 the [documented failures in Appendix C](https://arxiv.org/html/2609.19814v2)
 include intermediate records assuming their desired conclusions. Review the
 actual definitions and joint satisfiability of premises alongside axiom
-closure. This supplies no quantum-security premise for VerifiedOS or local
+closure. This supplies no quantum-security premise for FreeHold or local
 proof. No license file was found in the inspected snapshot; source adaptation
 remains unqualified. No code is copied, no replay is claimed and no estimate
 changes.

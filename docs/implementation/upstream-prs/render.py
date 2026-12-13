@@ -285,7 +285,7 @@ def render(snapshot: Snapshot) -> str:
         f"closed without merge: **{watch_counts['closed']}**.", "",
         "The review inspected diffs, PR descriptions, public checks and discussion. "
         "Build and test evidence is attributed per entry. An upstream merge does not "
-        "establish adoption or qualification of the change in VerifiedOS. "
+        "establish adoption or qualification of the change in FreeHold. "
         "An absent check result, action-required run, or neutral result is not a passing gate.", "",
         "## Candidate status", "",
         f"The unified [upstream backlog in PLAN.md]({PLAN_LINK}) owns priorities, "
