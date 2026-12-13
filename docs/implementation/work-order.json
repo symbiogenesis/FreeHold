@@ -13,10 +13,12 @@
       "M5.3d-ii-b-ii-b",
       "Q44-i",
       "Q44-ii",
+      "Q44-iii",
       "M6.1b-i",
       "M7.1a-i",
       "M7.1a-ii",
       "M7.1a-iii",
+      "M7.1a-iv",
       "M7.1b-i",
       "M7.1b-ii-a",
       "M7.1b-ii-b",
@@ -24,6 +26,7 @@
       "M7.1d-i",
       "M7.1d-ii-a",
       "M7.1d-ii-b",
+      "M7.1d-ii-c",
       "M7.1e",
       "M7.1f",
       "M7.2",
@@ -35,6 +38,7 @@
       "R1c-ii-a",
       "R1c-ii-b",
       "R1c-ii-c",
+      "R1c-ii-d",
       "R1d",
       "R2",
       "R2a",
@@ -339,6 +343,13 @@
       ]
     },
     {
+      "item": "Q44-iii",
+      "start": ["Q44-i", "M5.3d-ii-b-i"],
+      "artifacts": ["docs/implementation/contracts/resident-object-reads.md", "components/storage/README.md"],
+      "unmet": [],
+      "join": []
+    },
+    {
       "item": "Q44-ii",
       "start": [
         "Q44-i"
@@ -457,6 +468,13 @@
         "tools/vos/boot_chain_target.py",
         "docs/implementation/retained-evidence/m71a-current-model-signed-chain-20261204/manifest.json"
       ],
+      "unmet": [],
+      "join": []
+    },
+    {
+      "item": "M7.1a-iv",
+      "start": ["M7.1a-i", "M7.1d-i"],
+      "artifacts": ["docs/implementation/contracts/boot-roster.md", "tools/vos/copy_activation.py"],
       "unmet": [],
       "join": []
     },
@@ -616,6 +634,13 @@
       "item": "M7.1d-ii-a",
       "start": ["M7.1d-i"],
       "artifacts": ["docs/implementation/contracts/boot-roster.md"],
+      "unmet": [],
+      "join": []
+    },
+    {
+      "item": "M7.1d-ii-c",
+      "start": ["M7.1d-ii-a", "M7.1b-ii-a"],
+      "artifacts": ["docs/implementation/contracts/boot-roster.md", "tools/vos/supervisor_image.py"],
       "unmet": [],
       "join": []
     },
