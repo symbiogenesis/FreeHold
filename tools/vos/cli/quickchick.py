@@ -52,7 +52,8 @@ DUNE = "3.23.1"
 EXTLIB = "0.13.2"
 INTRINSICS = "v0.17.3"
 RECIPE_SIMPLE_IO = "1.12.0"
-RECIPE_PIN = next(f"git+{url}#{commit}" for name, url, commit in RECIPE_PINS if name == PACKAGE)
+_, _RECIPE_URL, _RECIPE_COMMIT = RECIPE_PINS[0]
+RECIPE_PIN = f"git+{_RECIPE_URL}#{_RECIPE_COMMIT}"
 RECIPE: tuple[tuple[str, ...], ...] = (
     ("opam", "switch", "create", gallina.QUICKCHICK_RECIPE_SWITCH,
      "--repos=rocq-released,default", f"--packages=ocaml-base-compiler.{env.OCAML_VERSION}",

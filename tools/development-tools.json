@@ -2107,7 +2107,7 @@
     "",
     "**Each GitHub Action runs at the revision its row reviewed.** Every workflow `uses:` line names the action's full commit with its release in a comment: a floating tag, or a release tag outside GitHub's immutable releases, can move under a reviewed row, and a full commit cannot. K-118 compares each reference with its structured action review and generates the row and licence URL from that identity. It also holds workflow analyzer rows to the locks or scripts that install them. A new action or release needs its license read and its reviewed identity declared before a workflow runs it.",
     "",
-    "**QuickChick.** No release of QuickChick or `coq-simple-io` installs beside the proof switch's Rocq, so [the QuickChick command](tools/vos/cli/quickchick.py)'s `RECIPE` builds each from an upstream commit, under [the opam guide's](tools/opam/README.md) rule for commit pins, which names each commit's reason and the release that retires it. [The QuickChick snapshot](tools/opam/quickchick.lock), a hosted run's export of that recipe once the randomized half's checks passed on it, is what provisioning imports. QuickChick's and `coq-simple-io`'s licences were read at their pinned commits on 2026-09-30; released `coq-ext-lib` ${the_section_s_paragraphs_121_0}'s licence was read on 2026-10-06. QuickChick's `LICENSE`, blob `5d159d5fc2fee360ec9381bc8dcef0e8f4c94ae7` and SHA-256 `6010f188d0030246256c850749c34754b1014a5171316173258530d515965031`, is the MIT License and credits Maxime Dénès, Catalin Hritcu, Leonidas Lampropoulos and Zoe Paraskevopoulou, copyright 2014. `coq-simple-io`'s `LICENSE`, blob `931983b2d74323c26bd1f38f8f6ee376923ff794` and SHA-256 `1b4f292e1d0dd5bc383a146f9234f382f8bf7533b56d26af0ed37046d07fd69d`, is the MIT grant, copyright 2018-2022 Li-yao Xia and Yishuai Li. `coq-ext-lib`'s [${the_section_s_paragraphs_122_0} LICENSE](https://github.com/rocq-community/coq-ext-lib/blob/dd32f1c56f41d699ed2ffd4193a876c87fc44926/LICENSE), blob `3ac855e52eec1323cd2d311404683abd3176466d` and SHA-256 `0b29ddb1e8bcd044cc74aaa8f6de8502f687013ebbc9a7dc788d1c726fb9e5c6`, is the BSD 2-Clause License, copyright 2013 Gregory M. Malecha. The opam metadata at each selected source declares the same terms. No source of the three, nor anything compiled from them, is distributed here.",
+    "**QuickChick.** Provisioning imports the [qualified QuickChick snapshot](tools/opam/quickchick.lock) from its passing hosted run. The [opam guide](tools/opam/README.md#rocq-dependency-refresh) records the candidate and its adoption criteria. QuickChick's and `coq-simple-io`'s licences were read at their qualified commits on 2026-09-30. Released `coq-ext-lib` ${the_section_s_paragraphs_121_0}'s licence was read on 2026-10-06. QuickChick's `LICENSE`, blob `5d159d5fc2fee360ec9381bc8dcef0e8f4c94ae7` and SHA-256 `6010f188d0030246256c850749c34754b1014a5171316173258530d515965031`, is the MIT License and credits Maxime Dénès, Catalin Hritcu, Leonidas Lampropoulos and Zoe Paraskevopoulou, copyright 2014. `coq-simple-io`'s `LICENSE`, blob `931983b2d74323c26bd1f38f8f6ee376923ff794` and SHA-256 `1b4f292e1d0dd5bc383a146f9234f382f8bf7533b56d26af0ed37046d07fd69d`, is the MIT grant, copyright 2018-2022 Li-yao Xia and Yishuai Li. `coq-ext-lib`'s [${the_section_s_paragraphs_122_0} LICENSE](https://github.com/rocq-community/coq-ext-lib/blob/dd32f1c56f41d699ed2ffd4193a876c87fc44926/LICENSE), blob `3ac855e52eec1323cd2d311404683abd3176466d` and SHA-256 `0b29ddb1e8bcd044cc74aaa8f6de8502f687013ebbc9a7dc788d1c726fb9e5c6`, is the BSD 2-Clause License, copyright 2013 Gregory M. Malecha. The opam metadata at each selected source declares the same terms. No source of the three, nor anything compiled from them, is distributed here.",
     "",
     "**Lowering stack.** Rupicola, Bedrock2, its compiler, and coqutil use MIT at their respective `LICENSE` files. `coq-riscv.${the_section_s_paragraphs_123_0}` uses BSD-3-Clause in `LICENSE.txt`, copyright 2017-2018 MIT, where MIT names the institution. [The lowering snapshot](tools/opam/rupicola.lock) fixes OCaml ${the_section_s_paragraphs_124_0}, Rocq ${the_section_s_paragraphs_125_0}, and the compatibility packages. No `run.py` command invokes this stack. [regenerate.py](tools/bedrock2-lowering/regenerate.py) is run manually; [DIGESTS.md](tools/bedrock2-lowering/DIGESTS.md) records its output digest and size. Emitted C includes Bedrock2's load-and-store preamble and stays outside the repository.",
     "",
@@ -2220,7 +2220,7 @@
       "id": "QuickChick",
       "tool": "QuickChick",
       "license": "`MIT`",
-      "standing": "Gallina input generator in a dedicated switch, built from the commit `${quickchick_7_0}`, which no release yet carries.",
+      "standing": "Gallina input generator in the qualified switch at commit `${quickchick_7_0}`.",
       "reviews": [
         "quickchick_7"
       ]
@@ -2229,7 +2229,7 @@
       "id": "coq-simple-io",
       "tool": "coq-simple-io",
       "license": "`MIT`",
-      "standing": "QuickChick's IO library, in its switch, built from the commit `${coq_simple_io_8_0}`, which no release yet carries.",
+      "standing": "QuickChick's IO library in the qualified switch at commit `${coq_simple_io_8_0}`.",
       "reviews": [
         "coq_simple_io_8"
       ]

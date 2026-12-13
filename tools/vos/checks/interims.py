@@ -124,6 +124,9 @@ EXCLUDED: dict[str, str] = {
     "docs/background/": _SURVEY,
     "docs/implementation/static-memory/literature.md": _SURVEY,
     "docs/implementation/upstream-merged-review.md": _SURVEY,
+    "docs/implementation/evidence/upstream-source-refresh-20261213.json":
+        "a branch, source and licence census for reference pins, without a "
+        "foreign-prover verdict or artifact admission",
     "docs/implementation/retained-evidence/submodules-20261108/census.json":
         "an exact branch-ref census for source references; names and URLs record "
         "which refs were inspected, with no foreign-prover verdict used as a "
