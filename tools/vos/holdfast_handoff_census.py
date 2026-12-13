@@ -276,7 +276,15 @@ def copy_source_law_coverage(qualification: Mapping[str, object]) -> dict[str, o
     }
 
 
-def _check_copy_report(report: Mapping[str, object], closure: Mapping[str, object]) -> None:
+# The renamed example changes provenance in its elaboration. The generated
+# live-ID comparison still has the same byte identity.
+COPY_GALLINA_TRANSITION: Final = (
+    "9f42ac7acf2a2b9235f61ec06c50827743edbb3f197c8172642a1e3dd589c575",
+    "1180f6527c999dbeee8424710c645904eb4322625c12a5ca28437eee7d7c8f2d",
+)
+
+
+def _check_copy_report(report: Mapping[str, object], closure: Mapping[str, object], *, revision: str) -> None:
     expected: dict[str, object] = {
         "ran": True,
         "check": "copy-service-source-laws",
@@ -286,8 +294,7 @@ def _check_copy_report(report: Mapping[str, object], closure: Mapping[str, objec
         "rocq_laws_theorems": list(COPY_SERVICE_LAWS),
         "source_example": {
             "source_sha256": _closure_digest(closure, "examples/copy_service.hf"),
-            # Unchanged elaboration and generated live-ID proof from the reviewed qualification.
-            "gallina_sha256": "9f42ac7acf2a2b9235f61ec06c50827743edbb3f197c8172642a1e3dd589c575",
+            "gallina_sha256": COPY_GALLINA_TRANSITION[1 if handoff_project(revision) == "freehold" else 0],
             "solver_ledger": [],
             "rocq_replayed": True,
             "rocq_axioms": [],
@@ -403,7 +410,7 @@ def validate_handoff_census(
             _check_core_report(live, live=True, revision=revision)
             core_live = live
         if item == "Q25bb" and strengthened:
-            _check_copy_report(live, closure)
+            _check_copy_report(live, closure, revision=revision)
         if item == "Q25fg" and revision not in {PRIOR_REVIEWED_REVISION, BODY_REVISION}:
             _require(live.get("accepted") is True and live.get("rocq_replayed") is True,
                      "Q25fg requires both trial and package proof replay")

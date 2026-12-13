@@ -172,6 +172,8 @@ def _reconstruction_census() -> None:
     example = _copy_live(handoff)["source_example"]
     example["source_sha256"] = closure["examples/copy_service.hf"]
     example["live_id_binding"]["laws_sha256"] = closure["tools/rocq/copy_service_laws.v"]
+    reject(handoff, "gallina_sha256")
+    example["gallina_sha256"] = holdfast_handoff_census.COPY_GALLINA_TRANSITION[1]
     holdfast_handoff_census.validate_handoff_census(handoff, core_report=core)
     for path in (
         "tools/toolchain/freehold_handoff.py", "tools/toolchain/packet_entry_audit.py",

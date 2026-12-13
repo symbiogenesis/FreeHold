@@ -109,7 +109,7 @@ _EFFECT_SYNTAX_DIGESTS: Final = {
     ),
     "copy_service.gallina_sha256": (
         "079f6859f1121d5da6ec4d5c7d3089984cb8a442cc325f5c6e25676860da8e0b",
-        "9f42ac7acf2a2b9235f61ec06c50827743edbb3f197c8172642a1e3dd589c575",
+        holdfast_handoff_census.COPY_GALLINA_TRANSITION[0],
     ),
 }
 # Guarded quantifiers preserve the runtime program; the singular effect
@@ -167,10 +167,7 @@ _FREEHOLD_DIGESTS: Final = {
         _EFFECT_SYNTAX_DIGESTS["copy_service.source_sha256"][1],
         "621bcbbc53e57ff7a6d0e5da31517a900fdea58709e1fbc9677f9c87b413a9ad",
     ),
-    "copy_service.gallina_sha256": (
-        _EFFECT_SYNTAX_DIGESTS["copy_service.gallina_sha256"][1],
-        "1180f6527c999dbeee8424710c645904eb4322625c12a5ca28437eee7d7c8f2d",
-    ),
+    "copy_service.gallina_sha256": holdfast_handoff_census.COPY_GALLINA_TRANSITION,
 }
 _REVIEWED_SYNTAX_DIGESTS: Final = {
     _FREEHOLD_REVISIONS: _FREEHOLD_DIGESTS,
