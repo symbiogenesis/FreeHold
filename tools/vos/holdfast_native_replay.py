@@ -40,11 +40,18 @@ def recheck(root: Path, ir_dir: Path) -> dict[str, object]:
         raise ValueError("no native IR receipt selected for the active HoldFast revision")
     ir = route["native_ir"]
     manifest = root / holdfast_pin.EVIDENCE_REL / ir["path"]
-    return {"verification": holdfast_native_ir.verify_active(root, manifest, ir["sha256"], ir_dir=ir_dir)}
+    verification = holdfast_native_ir.verify_active(root, manifest, ir["sha256"], ir_dir=ir_dir)
+    result: dict[str, object] = {"verification": verification}
+    if "native_execution" in route:
+        record = route["native_execution"]
+        result["native_execution"] = holdfast_native_ir.verify_retained_execution(
+            root, root / holdfast_pin.EVIDENCE_REL / record["path"], record["sha256"], verification=verification,
+        )
+    return result
 
 
 def stage(root: Path, holdfast_repo: Path) -> dict[str, object]:
-    """Export only the checked report, observations and bindings to the checkout."""
+    """Export the checked report, observations, bindings and bounded execution to the checkout."""
     pin = holdfast_pin.load_pin(root)
     inputs = holdfast_native_ir.active_inputs(root)
     if inputs["holdfast_revision"] != pin["revision"]:
@@ -75,5 +82,8 @@ def stage(root: Path, holdfast_repo: Path) -> dict[str, object]:
     target = export / "bundle"
     pending = export / "pending"
     shutil.copytree(bundle.manifest.parent, pending)
+    execution = export / "execution" / "verification.json"
+    replay._write_json(execution, checked)
     pending.rename(target)
-    return {"staging_manifest": str(target / "manifest.json"), "native_work": str(work), "verification": checked}
+    return {"staging_manifest": str(target / "manifest.json"), "staging_execution": str(execution),
+            "native_work": str(work), "verification": checked}

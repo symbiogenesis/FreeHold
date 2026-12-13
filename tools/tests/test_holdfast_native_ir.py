@@ -446,6 +446,74 @@ def _raw_replay_identity() -> None:
                           "native IR input digest")
 
 
+def _retained_execution() -> None:
+    native = "holdfast-native-ir-ad7cbdb-20261212"
+    run = "holdfast-native-execution-ad7cbdb-20261212"
+    packet = "holdfast-q25ba-ad7cbdb-20261212"
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        evidence = root / holdfast_pin.EVIDENCE_REL
+        source = ROOT / holdfast_pin.EVIDENCE_REL
+        for directory in (native, run):
+            shutil.copytree(source / directory, evidence / directory)
+        (evidence / packet).mkdir()
+        for name in ("manifest.json", "verifiedos-handoff.json.gz", "handoff-verify.json", "qualification.json.gz"):
+            shutil.copy2(source / packet / name, evidence / packet / name)
+        bindings = _read(evidence / native / "input-bindings.json")
+        for rel in bindings["reviewed_verifiedos_inputs_sha256"]:
+            (root / rel).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(ROOT / rel, root / rel)
+        revision = bindings["holdfast_revision"]
+        (root / "tools").mkdir()
+        _write(root / holdfast_pin.PIN_FILE, {
+            "schema": holdfast_pin.SCHEMA, "revision": revision,
+            "replays": {"q25ba": {"path": f"{packet}/manifest.json", "sha256": bindings["q25ba_manifest_sha256"]}},
+        })
+        manifest = evidence / run / "manifest.json"
+        digest = "3e0af8ccc1f3b31b2fedf8827e329cc8236ac8cb22b0f0fbe503d6a5f573ebd7"
+        live = _read(manifest.parent / "verification.json")
+        native_digest = live["native_manifest_sha256"]
+        offline = holdfast_native_ir.verify_active(root, evidence / native / "manifest.json", native_digest)
+        route = {"revision": revision, "native_ir": {"path": f"{native}/manifest.json", "sha256": native_digest},
+                 "native_execution": {"path": f"{run}/manifest.json", "sha256": digest}}
+
+        def verify(sha: str) -> dict[str, object]:
+            return holdfast_native_ir.verify_retained_execution(root, manifest, sha, verification=offline)
+
+        with patch.object(holdfast_pin, "route_replays", return_value=route):
+            result = verify(digest)
+            ensure(result["retained_execution_checked"] is True and result["raw_ir_rechecked"] is False,
+                   "offline evidence must not claim raw replay")
+            fresh = deepcopy(live)
+            with patch.object(holdfast_native_ir, "verify_active", return_value=fresh):
+                replay: Any = holdfast_native_replay.recheck(root, root)
+                ensure(replay["native_execution"]["raw_ir_rechecked"] is True, "fresh replay must compare all bytes")
+                fresh["development_execution"]["copy_cases"]["InitGeneration"] = 2
+                _reject_execution(lambda: holdfast_native_replay.recheck(root, root), "bytes differ")
+
+            _reject_execution(lambda: verify("0" * 64), "manifest SHA-256")
+            for reason, mutate in (
+                ("identity", lambda r, _d: r.update(production_admission=True)),
+                ("identity", lambda r, _d: r.update(native_manifest_sha256="0" * 64)),
+                ("identity", lambda r, _d: r.update(raw_ir_rechecked=1)),
+                ("coverage", lambda _r, d: d.update(qualification_sha256="0" * 64)),
+                ("coverage", lambda _r, d: d["matched_packet_calls"].pop()),
+                ("coverage", lambda _r, d: d["detected_packet_controls"].clear()),
+                ("coverage", lambda _r, d: d["copy_cases"].update(RingOccupancy=6)),
+                ("coverage", lambda _r, d: d["copy_guard_refusals"].update(CanTake=True)),
+                ("coverage", lambda _r, d: d["copy_interpretation_gaps"]["unbound_names"].pop()),
+                ("coverage", lambda _r, d: d.update(full_interpretation_checked=True)),
+                ("function inventory", lambda _r, d: d["static_frame_bounds"]["first_slice"].pop("WritePacket8")),
+                ("depth", lambda _r, d: d["static_frame_bounds"]["copy_service"]["Take"].update(frames=1)),
+                ("census", lambda _r, d: d["static_frame_bounds"]["copy_service"]["Submit"].update(
+                    int_slots=40, slots=52)),
+            ):
+                changed = deepcopy(live)
+                mutate(changed, changed["development_execution"])
+                sha = _retarget_member(manifest, "verification.json", json.dumps(changed).encode())
+                _reject_execution(lambda s=sha: verify(s), reason)
+
+
 def _literal(value: int) -> execution.Node:
     return {"op": "const_nat", "literal": value}
 
@@ -559,6 +627,7 @@ def cases() -> list[Case]:
         Case("holdfast-native-ir-finite-range-shapes", _finite_range_shapes),
         Case("holdfast-native-ir-required-call-frame-observations", _call_frame_observations),
         Case("holdfast-native-ir-raw-replay-identity", _raw_replay_identity),
+        Case("holdfast-native-ir-retained-execution", _retained_execution),
         Case("holdfast-native-ir-execution-span-authority", _execution_spans),
         Case("holdfast-native-ir-packet-differential", _packet_differential),
         Case("holdfast-native-ir-copy-guard-refusals", _copy_guard_refusals),

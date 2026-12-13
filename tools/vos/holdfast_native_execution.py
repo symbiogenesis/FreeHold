@@ -20,8 +20,8 @@ _BINARY: Final[dict[str, Callable[[int, int], int]]] = {
     "==": operator.eq, "!=": operator.ne, "<": operator.lt, ">": operator.gt, "<=": operator.le,
 }
 _ERRORS: Final = {"FramingShort": 1, "BadMagicOrFlags": 2, "LengthOutOfBounds": 3, "ChecksumRejected": 4}
-_PACKET_CASES: Final = ("empty", "full", "partial", "short", "bad-magic", "oversized",
-                        "checksum", "overlap", "bad-flags-and-oversized")
+PACKET_CASES: Final = ("empty", "full", "partial", "short", "bad-magic", "oversized",
+                       "checksum", "overlap", "bad-flags-and-oversized")
 
 
 def _uint(value: object, width: int = 64) -> int:
@@ -290,7 +290,7 @@ def _packet_case(functions: Mapping[str, Node], case: Node, *, expected_differen
 
 def packet_checks(functions: Mapping[str, Node], calls: list[Node]) -> list[str]:
     names = [case["case"] for case in calls]
-    if tuple(names) != _PACKET_CASES:
+    if tuple(names) != PACKET_CASES:
         raise ValueError("Stage 0 packet comparison requires the complete first-slice call inventory")
     for case in calls:
         _packet_case(functions, case)
@@ -303,7 +303,7 @@ def packet_checks(functions: Mapping[str, Node], calls: list[Node]) -> list[str]
     arena[:] = b"\xaa" * len(arena)
     if machine.call("PrepareSliceHeader", dst) != Span(0, 4, False) or arena != b"V\0\0\1" + bytes(6):
         raise ValueError("Stage 0 slice header initialization or view differs")
-    return list(_PACKET_CASES)
+    return list(PACKET_CASES)
 
 
 def packet_control(
