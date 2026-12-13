@@ -1652,13 +1652,38 @@ def verify_handoff_payload(
     return result
 
 
+def _first_slice_artifacts(qualification: Mapping[str, Any]) -> dict[str, str]:
+    """Select the files regenerated in the compiler-backed packet replay."""
+    target = _as_dict(qualification.get("compcert_sail"), "packet qualification target")
+    programs = target.get("programs")
+    if not isinstance(programs, list):
+        raise ReadinessError("packet qualification requires compiled programs")
+    slices = [row for row in programs if isinstance(row, dict) and row.get("name") == "first_slice"]
+    if len(slices) != 1 or slices[0].get("source_sha256") != qualification.get("lowered_c_sha256"):
+        raise ReadinessError("expected one compiled first_slice with the qualified C source")
+    return {
+        "first_slice.c": _require_sha256(qualification.get("lowered_c_sha256"), "lowered C"),
+        "first_slice/first_slice.i": _require_sha256(slices[0].get("preprocessed_sha256"), "preprocessed C"),
+        "first_slice/first_slice.light.c": _require_sha256(target.get("clight_sha256"), "Clight dump"),
+        "first_slice/first_slice.s": _require_sha256(target.get("asm_sha256"), "assembly"),
+    }
+
+
+def _verify_first_slice_artifacts(directory: Path, expected: Mapping[str, str]) -> None:
+    for name, digest in expected.items():
+        if _sha256_file(directory / name) != digest:
+            raise ReadinessError(f"portable packet artifact {name} differs from the qualification")
+
+
 def _packet_identities(
-    verified: Mapping[str, Any], report: Mapping[str, Any],
+    verified: Mapping[str, Any], report: Mapping[str, Any], qualification: Mapping[str, Any],
 ) -> dict[str, Any]:
     """Compare stable inputs and outputs across exports made in different build directories."""
     keys = ("assembly_sha256", "elf_sha256", "normalized_trace_digest")
     return {
         "target_tools": verified["target_tools"],
+        **({"first_slice": _first_slice_artifacts(qualification)}
+           if holdfast_handoff_census.requires_clight(verified["revision"]) else {}),
         "component": {key: report.get(key) for key in (
             "component_sha256", "preprocessed_sha256", "component_assembly_sha256",
         )},
@@ -1690,7 +1715,23 @@ def verify_portable_bundle(
     report_path = protected_dir / "report.json"
     report = _load_json_object(report_path, sha256=expected_report_sha)
     _verify_protected_entry_cases(report, revision, "portable.protected.report")
-    identities = _packet_identities(verified, report)
+    pkt_meta = _as_dict(handoff.get("packet_replay"), "handoff.packet_replay")
+    expected_receipt_sha = _require_sha256(
+        pkt_meta.get("receipt_sha256"), "handoff.packet_replay.receipt_sha256"
+    )
+    receipt_path = bundle_dir / "packet" / "qualification.json"
+    actual_receipt_sha = _sha256_file(receipt_path)
+    if actual_receipt_sha != expected_receipt_sha:
+        raise ReadinessError(
+            f"portable packet/qualification.json SHA-256 mismatch: {actual_receipt_sha} != {expected_receipt_sha}"
+        )
+
+    coverage = verified["packet_source_core"]
+    entry_tools = verified["packet_entry_tools"]
+    qualification = _packet_qualification(handoff, receipt_path) if coverage is not None or entry_tools is not None else {}
+    identities = _packet_identities(verified, report, qualification)
+    if "first_slice" in identities:
+        _verify_first_slice_artifacts(bundle_dir / "packet" / "artifacts", identities["first_slice"])
     if expected_identities is not None and identities != expected_identities:
         raise ReadinessError("portable tools, component or protected cases differ from the active Q25ba replay")
     full_export = holdfast_handoff_census.requires_packet_reconstruction(revision)
@@ -1706,7 +1747,6 @@ def verify_portable_bundle(
             )
         except (ValueError, OSError, TypeError) as exc:
             raise ReadinessError(f"portable protected compiler processes: {exc}") from exc
-    entry_tools = verified["packet_entry_tools"]
     if entry_tools is not None:
         expected = {"ccomp": entry_tools["ccomp"], "simulator": entry_tools["simulator"],
                     "configuration": entry_tools["profile"]}
@@ -1728,17 +1768,6 @@ def verify_portable_bundle(
         if actual != expected_sha:
             raise ReadinessError(f"portable protected/{rel} SHA-256 mismatch: {actual} != {expected_sha}")
 
-    pkt_meta = _as_dict(handoff.get("packet_replay"), "handoff.packet_replay")
-    expected_receipt_sha = _require_sha256(
-        pkt_meta.get("receipt_sha256"), "handoff.packet_replay.receipt_sha256"
-    )
-    receipt_path = bundle_dir / "packet" / "qualification.json"
-    actual_receipt_sha = _sha256_file(receipt_path)
-    if actual_receipt_sha != expected_receipt_sha:
-        raise ReadinessError(
-            f"portable packet/qualification.json SHA-256 mismatch: {actual_receipt_sha} != {expected_receipt_sha}"
-        )
-
     result: dict[str, Any] = {
         "ok": True,
         "bundle_dir": str(bundle_dir),
@@ -1752,8 +1781,6 @@ def verify_portable_bundle(
         "producer_census_bound": verified["producer_census_bound"],
         "primetime_ready": False,
     }
-    coverage = verified["packet_source_core"]
-    qualification = _packet_qualification(handoff, receipt_path) if coverage is not None or entry_tools is not None else {}
     if entry_tools is not None:
         execution = _as_dict(qualification.get("execution_inputs"), "portable packet qualification execution inputs")
         files = _as_dict(execution.get("files"), "portable packet qualification execution files")
@@ -2840,7 +2867,7 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
             "profile_sha256": profile_sha,
         },
         "active_bundles": bundle_manifests,
-        "packet_identities": _packet_identities(verified_handoff, protected_report),
+        "packet_identities": _packet_identities(verified_handoff, protected_report, packet_qualification),
         "copy_service_target_replay": copy_target_replay,
         "ready_locally": ready_locally,
         "pending_verifiedos_hosted_ci": ["Q35o", "Q35q", "Q35n", "Q39", "Q43"],
