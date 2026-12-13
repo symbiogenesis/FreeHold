@@ -196,6 +196,51 @@ fresh-token readmission. This host adapter retains byte authentication.
 Eliminating that hash requires the protected immutable backing and lifetime evidence in the
 [resident contract](../../docs/implementation/contracts/resident-object-reads.md).
 
+### Typed PIO admission and completion
+
+[The typed PIO adapter](src/storage_typed_pio.c) publishes the complete
+authenticated extent into an empty resident owner. It accepts a nonzero
+version in either the system or user crypto slot. The storage caller supplies
+its current domain and the owner supplies its own identifier. A failed lookup,
+oversize extent, corrupted ciphertext or refused publication leaves both the
+owner and the [private receipt](include/vos_storage_typed_pio.h) unchanged.
+
+The resident root binds the six-word key, owner, open epoch, crypto key
+context, committed generation, slot, length and checkpoint MAC. Initialize
+the adapter's open epoch to zero once. Each successful open advances it and
+exhaustion refuses before device reads. Discard receipts and reservations
+on reset and before replacing the adapter. This counter covers successive
+opens in one adapter lifetime.
+
+Each matching completion checks the store and device binding and repeats
+the authenticated tree lookup, including the current Fresh seal check.
+It authenticates the entire mutable backing against the leaf's content
+digest even for a partial or empty request. This path reads the in-memory
+authenticated tree and issues no device command. A changed checkpoint
+requires new admission, including a newly signed snapshot list at the same
+root and generation. The pinned predecessor path below uses the numeric
+store.
+
+On Linux, `python3 tools/run.py test --only storage_typed_device` runs
+[the two-volume campaign](host/typed_device.c) with both callback and fixed
+PIO dispatch. Each volume reopens from the device and serves two independent
+holders across suffixes of their admitted windows. The harness checks each
+reply against its original payload, classifies explicit resident stores by
+address and checks the device counters. During these reads it maps the
+common owner, typed store, medium, crypto core, device adapter, working
+buffers and receipt read-only. The [shared guard](host/resident_write_guard.h)
+exercises same-value stores in child processes. A writable mapping fails
+the control.
+
+The campaign also challenges an empty read with damaged backing outside
+its window, substitutes a second valid empty extent at another attribute,
+cycles the system key, advances the user Fresh seal, reopens at the same
+addresses and exhausts the open epoch. A pending read across snapshot
+publication must preserve its output and length on refusal. These checks
+cover the native fixture. The installed protected call path, target writer
+inventory, predecessor lifetime and sweep before reuse remain open under
+[the resident contract](../../docs/implementation/contracts/resident-object-reads.md#qualification-and-controls).
+
 ### Pinned predecessor
 
 `vos_storage_verify_retained_resident` adds a bounded rollbackable user-data

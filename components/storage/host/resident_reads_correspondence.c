@@ -4,14 +4,11 @@
 #include "vos_resident_scalar.h"
 #include "vos_crypto_core.h"
 #include "vos_storage_publish.h"
+#include "resident_write_guard.h"
 
 #include <inttypes.h>
-#include <signal.h>
 #include <stdio.h>
 #include <string.h>
-#include <sys/mman.h>
-#include <sys/wait.h>
-#include <unistd.h>
 
 #define FAIL(msg) do { \
     fprintf(stderr, "resident correspondence error at %d: %s\n", __LINE__, (msg)); \
@@ -559,27 +556,6 @@ struct callback_fixture {
     struct vos_storage_resident_receipt receipt;
 };
 
-static void blocked_write(int signo)
-{
-    _exit(signo == SIGSEGV ? 0 : 1);
-}
-
-/* Exercise a store invisible to both a snapshot and the PUT observer.
- * A child confines the expected fault to this single instruction. */
-static int rejects_silent_store(volatile uint64_t *cell)
-{
-    const uint64_t same = *cell;
-    const pid_t child = fork();
-    if (child < 0) return 0;
-    if (child == 0) {
-        if (signal(SIGSEGV, blocked_write) == SIG_ERR) _exit(1);
-        *cell = same;
-        _exit(1);
-    }
-    int status = 0;
-    return waitpid(child, &status, 0) == child && WIFEXITED(status) && WEXITSTATUS(status) == 0;
-}
-
 struct callback_probe {
     struct vos_resident_owner *owner;
     struct callback_fixture *fixture;
@@ -699,8 +675,7 @@ static int callback_history(struct callback_fixture *fixture,
 {
     struct callback_fixture before;
     memcpy(&before, fixture, sizeof(before));
-    struct vos_resident_owner *owner = (void *)((uint8_t *)fixture + fixture->protected_bytes
-                                               - offsetof(struct vos_resident_owner, pending));
+    struct vos_resident_owner *owner = mapped_owner(fixture, fixture->protected_bytes);
     *owner = *published;
     struct write_log log = {0};
     owner->observation = &log;
@@ -973,16 +948,8 @@ static int two_slot_trace(struct callback_fixture *fixture, uint32_t kind, int f
 
 static int run_two_slot_campaign(uint32_t kind, int first_campaign)
 {
-    const long page_size = sysconf(_SC_PAGESIZE);
-    const size_t offset = offsetof(struct vos_resident_owner, pending);
-    const size_t alignment = _Alignof(struct vos_resident_owner);
-    if (page_size <= 0 || (size_t)page_size % alignment || offset % alignment)
-        FAIL("unsupported owner alignment");
-    const size_t page = (size_t)page_size;
-    const size_t prefix = (sizeof(struct callback_fixture) + offset + page - 1u) / page * page;
-    const size_t size = prefix + sizeof(struct vos_resident_owner) - offset;
-    struct callback_fixture *fixture = mmap(NULL, size, PROT_READ | PROT_WRITE,
-                                             MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    size_t prefix = 0u, size = 0u;
+    struct callback_fixture *fixture = map_resident_fixture(sizeof(*fixture), &prefix, &size);
     if (fixture == MAP_FAILED) FAIL("map callback metadata");
     fixture->protected_bytes = prefix;
     const int ok = two_slot_trace(fixture, kind, first_campaign);

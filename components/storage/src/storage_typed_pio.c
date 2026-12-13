@@ -172,7 +172,7 @@ int vos_storage_typed_open_pio(
     struct vos_storage_typed_device_layout layouts[VOS_STORAGE_TYPED_DEVICE_STORES];
     if (pio == NULL || pio->device == NULL || pio->store_index >= VOS_STORAGE_TYPED_DEVICE_STORES ||
         pio->snapshot == NULL || pio->encoding == NULL || pio->extent_backing == NULL ||
-        medium == NULL || crypto == NULL ||
+        medium == NULL || crypto == NULL || pio->open_epoch == UINT64_MAX ||
         !vos_storage_typed_plan_device(
             pio->profile, pio->device->block_bytes, pio->device->block_count, layouts)) {
         return 0;
@@ -217,6 +217,7 @@ int vos_storage_typed_open_pio(
 #endif
     pio->bound_store = store;
     pio->staged_extent_generation = 0u;
+    ++pio->open_epoch;
     return 1;
 }
 
@@ -275,6 +276,104 @@ int vos_storage_typed_read_pio(
     }
     return vos_storage_wire_open_typed_extent(
         store, &extent, pio->encoding, length, plaintext_out, plaintext_capacity, length_out);
+}
+
+/* Commit the complete typed key, including the fields absent from the
+ * generic resident handle. The checkpoint MAC binds its authenticated
+ * leaf, whose content digest covers the resident bytes. */
+static int resident_root(const struct vos_storage_typed_pio *pio,
+                         const struct vos_storage_typed_store *store,
+                         const struct vos_storage_typed_key *key,
+                         uint64_t owner_id, size_t length,
+                         uint8_t root[VOS_CRYPTO_DIGEST_BYTES])
+{
+    struct vos_crypto_domain_binding binding;
+    uint8_t record[48u + VOS_STORAGE_TYPED_KEY_BYTES + VOS_CRYPTO_DIGEST_BYTES];
+    if (!vos_crypto_core_domain_binding(store->crypto, store->crypto_slot, &binding) ||
+        !vos_storage_typed_key_encode(key, record + 48u, VOS_STORAGE_TYPED_KEY_BYTES)) {
+        return 0;
+    }
+    put_le64(record, UINT64_C(0x3153455254534f56)); /* VOSTRES1 */
+    put_le64(record + 8u, owner_id);
+    put_le64(record + 16u, pio->open_epoch);
+    put_le64(record + 24u, binding.key_context);
+    put_le64(record + 32u, store->committed_generation);
+    put_le32(record + 40u, store->crypto_slot);
+    put_le32(record + 44u, (uint32_t)length);
+    copy_bytes(record + 48u + VOS_STORAGE_TYPED_KEY_BYTES,
+               store->medium->checkpoint.checkpoint_mac, VOS_CRYPTO_DIGEST_BYTES);
+    return vos_storage_typed_object_digest(store, record, sizeof(record), root);
+}
+
+int vos_storage_typed_publish_resident_pio(
+    struct vos_storage_typed_pio *pio, struct vos_storage_typed_store *store,
+    uint64_t caller_domain, const struct vos_storage_typed_key *key,
+    uint64_t owner_id, struct vos_resident_owner *owner,
+    struct vos_storage_typed_resident_receipt *receipt)
+{
+    if (!bound_to(pio, store) || owner == NULL || receipt == NULL || key == NULL ||
+        key->version == 0u || key->domain != caller_domain ||
+        (store->crypto_slot != VOS_CRYPTO_DOMAIN_SYSTEM &&
+         store->crypto_slot != VOS_CRYPTO_DOMAIN_USER)) {
+        return 0;
+    }
+    uint8_t bytes[VOS_RESIDENT_BYTES];
+    size_t length = 0u;
+    if (!vos_storage_typed_read_pio(
+            pio, store, caller_domain, key, bytes, sizeof(bytes), &length)) {
+        return 0;
+    }
+    struct vos_resident_identity id = {
+        .owner = owner_id, .domain = caller_domain, .object = key->object,
+        .version = key->version, .generation = store->committed_generation,
+        .kind = store->crypto_slot == VOS_CRYPTO_DOMAIN_SYSTEM ?
+                VOS_RESIDENT_SYSTEM : VOS_RESIDENT_USER
+    };
+    const int published = resident_root(pio, store, key, owner_id, length, id.root) &&
+                          vos_resident_publish(owner, &id, bytes, length);
+    zero_bytes(bytes, sizeof(bytes));
+    if (!published) {
+        return 0;
+    }
+    *receipt = (struct vos_storage_typed_resident_receipt){
+        .pio = pio, .store = store, .medium = store->medium, .crypto = store->crypto,
+        .key = *key, .identity = id, .length = length
+    };
+    return 1;
+}
+
+int vos_storage_typed_verify_resident_pio(
+    void *verification, const struct vos_resident_identity *identity,
+    const uint8_t *bytes, size_t length)
+{
+    const struct vos_storage_typed_resident_receipt *receipt = verification;
+    if (receipt == NULL || identity == NULL || length > VOS_RESIDENT_BYTES ||
+        length != receipt->length || (length != 0u && bytes == NULL) ||
+        !bound_to(receipt->pio, receipt->store) ||
+        receipt->pio->device->requires_reset != 0u) {
+        return 0;
+    }
+    const struct vos_storage_typed_store *store = receipt->store;
+    const struct vos_storage_typed_key *key = &receipt->key;
+    const struct vos_resident_identity *admitted = &receipt->identity;
+    if (store->medium != receipt->medium || store->crypto != receipt->crypto ||
+        identity->owner != admitted->owner || identity->kind != admitted->kind ||
+        identity->domain != admitted->domain || identity->object != admitted->object ||
+        identity->version != admitted->version || identity->generation != admitted->generation ||
+        admitted->domain != key->domain || admitted->object != key->object ||
+        admitted->version != key->version || admitted->generation != store->committed_generation ||
+        !equal_bytes_ct(identity->root, admitted->root, VOS_CRYPTO_DIGEST_BYTES)) {
+        return 0;
+    }
+    struct vos_storage_extent extent;
+    uint8_t root[VOS_CRYPTO_DIGEST_BYTES];
+    uint8_t digest[VOS_CRYPTO_DIGEST_BYTES];
+    return vos_storage_typed_lookup(store, identity->domain, key, &extent) == VOS_TREE_FOUND &&
+           extent.byte_length == length &&
+           resident_root(receipt->pio, store, key, identity->owner, length, root) &&
+           equal_bytes_ct(root, identity->root, sizeof(root)) &&
+           vos_storage_typed_object_digest(store, bytes, length, digest) &&
+           equal_bytes_ct(digest, extent.content_digest, sizeof(digest));
 }
 
 int vos_storage_typed_reserve_pio(

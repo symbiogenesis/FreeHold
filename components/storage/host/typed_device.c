@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
+#define _DEFAULT_SOURCE
+#include "resident_write_guard.h"
 #include "vos_crypto_core.h"
 #include "vos_storage_typed_pio.h"
 
@@ -38,6 +40,7 @@ static const struct vos_storage_typed_device_profile profile = {
 };
 
 static const uint8_t payload[] = "same extent bytes in both typed stores";
+static const uint8_t master_key[32] = {0x57, 0x19, 0x0e};
 static struct vos_crypto_core crypto;
 static struct vos_storage_typed_medium reopened_medium;
 static struct vos_storage_typed_store reopened_store;
@@ -396,6 +399,187 @@ static int live_read_controls(struct capture *capture, const struct vos_storage_
     return 1;
 }
 
+struct resident_traffic {
+    const struct vos_resident_owner *owner;
+    size_t common, private, replies, misclassified;
+};
+
+static void observe_resident(void *context, uint32_t kind, const void *address, size_t size)
+{
+    struct resident_traffic *traffic = context;
+    const uintptr_t at = (uintptr_t)address;
+    const uintptr_t common = (uintptr_t)&traffic->owner->common;
+    const uintptr_t owner = (uintptr_t)traffic->owner;
+    if (at >= common && at - common < sizeof(traffic->owner->common)) {
+        ++traffic->common;
+        traffic->misclassified += kind != VOS_RESIDENT_COMMON;
+    } else if (at >= owner && at - owner < sizeof(*traffic->owner)) {
+        ++traffic->private;
+        traffic->misclassified += kind != VOS_RESIDENT_PRIVATE;
+    } else {
+        ++traffic->replies;
+        traffic->misclassified += kind != VOS_RESIDENT_RESPONSE;
+    }
+    traffic->misclassified += size == 0u;
+}
+
+struct resident_environment {
+    struct vos_storage_typed_store store;
+    struct vos_storage_typed_medium medium;
+    struct vos_crypto_core crypto;
+    struct vos_storage_pio_device device;
+    struct device_fixture bus;
+    struct vos_storage_typed_pio pio;
+    uint8_t extent[3 * BLOCK], snapshot[VOLUME], encoding[VOLUME];
+    struct vos_storage_typed_resident_receipt receipt;
+};
+
+static int resident_check(struct capture *capture, struct resident_environment *env, size_t prefix)
+{
+    const uint32_t slot = capture->crypto_slot;
+    env->crypto = crypto;
+    env->bus = fixture;
+    env->device = device;
+    env->device.bus.context = &env->bus;
+    struct vos_storage_typed_pio *pio = &env->pio;
+    *pio = (struct vos_storage_typed_pio){
+        .device = &env->device, .profile = capture->pio.profile, .store_index = capture->index,
+        .snapshot = env->snapshot, .encoding = env->encoding, .volume_bytes = VOLUME,
+        .extent_backing = env->extent, .extent_length = capture->pio.extent_length
+    };
+    struct vos_storage_typed_store *store = &env->store;
+    REQUIRE(vos_storage_typed_open_pio(pio, &env->medium, store, &env->crypto, slot));
+    struct vos_resident_owner *owner = mapped_owner(env, prefix);
+    struct vos_storage_typed_resident_receipt *receipt = &env->receipt;
+    const struct vos_storage_typed_key *key = &capture->key;
+    const uint64_t domain = key->domain;
+    struct resident_traffic traffic = {.owner = owner};
+    REQUIRE(vos_resident_init(owner, 1u, store->committed_generation, UINT64_MAX,
+                              observe_resident, &traffic));
+    const uint32_t reads = capture->reads;
+    REQUIRE(!vos_storage_typed_publish_resident_pio(
+        pio, store, domain ^ 1u, key, 7u, owner, receipt));
+    struct vos_storage_typed_key wrong = *key;
+    ++wrong.attribute;
+    REQUIRE(!vos_storage_typed_publish_resident_pio(
+        pio, store, domain, &wrong, 7u, owner, receipt));
+    REQUIRE(capture->reads == reads);
+    const size_t offset = layouts[capture->index].extents.first_block * BLOCK;
+    capture->durable[offset] ^= 1u;
+    REQUIRE(!vos_storage_typed_publish_resident_pio(
+        pio, store, domain, key, 7u, owner, receipt));
+    capture->durable[offset] ^= 1u;
+    REQUIRE(capture->reads == reads + 1u && receipt->store == NULL && traffic.common == 0u);
+    REQUIRE(vos_storage_typed_publish_resident_pio(
+        pio, store, domain, key, 7u, owner, receipt));
+    const struct vos_resident_identity *id = &receipt->identity;
+    REQUIRE(traffic.common != 0u && id->domain == domain && id->owner == 7u &&
+            id->object == key->object && id->version == key->version &&
+            id->generation == store->committed_generation &&
+            id->kind == (capture->index == 0u ? VOS_RESIDENT_SYSTEM : VOS_RESIDENT_USER));
+    struct vos_resident_handle handles[VOS_RESIDENT_HOLDERS];
+    for (uint32_t h = 0u; h < VOS_RESIDENT_HOLDERS; ++h) {
+        REQUIRE(vos_resident_admit(owner, h, domain, id, h, sizeof(payload) - h,
+                                   1u, 99u, &handles[h]));
+    }
+    REQUIRE(!traffic.misclassified);
+    traffic = (struct resident_traffic){.owner = owner};
+    REQUIRE(mprotect(env, prefix, PROT_READ) == 0);
+    REQUIRE(rejects_silent_store(&owner->common.next_token) &&
+            rejects_silent_store(&store->committed_generation) &&
+            rejects_silent_store(&env->medium.checkpoint.generation) &&
+            rejects_silent_store(&env->crypto.domain_context[slot]) &&
+            rejects_silent_store(&pio->open_epoch) &&
+            rejects_silent_store(&receipt->identity.version));
+    const uint32_t writes = capture->changed_blocks;
+    const uint32_t flushes = capture->flushes;
+    uint8_t output[sizeof(payload)];
+    uint64_t sequence = 0u;
+    size_t length = 0u;
+    for (size_t start = 0u; start < sizeof(payload); ++start) {
+        for (uint32_t h = 0u; h < VOS_RESIDENT_HOLDERS; ++h) {
+            const size_t count = sizeof(payload) - h - start;
+            length = SIZE_MAX;
+            memset(output, 0xa5, sizeof(output));
+            REQUIRE(vos_resident_begin(owner, &handles[h], domain, start, count, 2u, &sequence));
+            REQUIRE(vos_resident_complete(owner, &handles[h], domain, sequence, 3u,
+                                          vos_storage_typed_verify_resident_pio, receipt,
+                                          output, sizeof(output), &length));
+            REQUIRE(length == count && (!count || memcmp(output, payload + h + start, count) == 0));
+        }
+    }
+    REQUIRE(!traffic.common && !traffic.misclassified && traffic.private && traffic.replies);
+    REQUIRE(capture->reads == reads + 2u && capture->changed_blocks == writes &&
+            capture->flushes == flushes);
+    REQUIRE(mprotect(env, prefix, PROT_READ | PROT_WRITE) == 0);
+
+    /* Corrupt a byte outside this holder's window. Even an empty request
+     * must reauthenticate the entire retained extent before completion. */
+    REQUIRE(vos_resident_begin(owner, &handles[1], domain, 0u, 0u, 4u, &sequence));
+    owner->common.backing[0].bytes[0] ^= 1u;
+    length = 999u;
+    REQUIRE(!vos_resident_complete(owner, &handles[1], domain, sequence, 5u,
+                                   vos_storage_typed_verify_resident_pio, receipt,
+                                   output, sizeof(output), &length));
+    REQUIRE(length == 999u && owner->pending[1].active);
+    owner->common.backing[0].bytes[0] ^= 1u;
+    REQUIRE(vos_resident_complete(owner, &handles[1], domain, sequence, 5u,
+                                  vos_storage_typed_verify_resident_pio, receipt,
+                                  output, sizeof(output), &length) && length == 0u);
+    store->medium->checkpoint.checkpoint_mac[0] ^= 1u;
+    REQUIRE(!vos_storage_typed_verify_resident_pio(receipt, id, payload, sizeof(payload)));
+    store->medium->checkpoint.checkpoint_mac[0] ^= 1u;
+    REQUIRE(vos_storage_typed_verify_resident_pio(receipt, id, payload, sizeof(payload)));
+    REQUIRE(vos_storage_typed_open_pio(pio, &env->medium, store, &env->crypto, slot));
+    REQUIRE(!vos_storage_typed_verify_resident_pio(receipt, id, payload, sizeof(payload)));
+
+    struct vos_storage_typed_key empty = *key;
+    ++empty.object;
+    REQUIRE(vos_resident_init(owner, 2u, store->committed_generation, UINT64_MAX, NULL, NULL));
+    REQUIRE(vos_storage_typed_publish_resident_pio(
+        pio, store, domain, &empty, 7u, owner, receipt));
+    REQUIRE(receipt->length == 0u && vos_storage_typed_verify_resident_pio(receipt, id, NULL, 0u));
+    if (slot == VOS_CRYPTO_DOMAIN_SYSTEM) {
+        /* Both keys name valid empty extents with identical public object
+         * and version. Substituting only the attribute must fail. */
+        struct vos_storage_extent neighbor;
+        ++receipt->key.attribute;
+        REQUIRE(vos_storage_typed_lookup(store, domain, &receipt->key, &neighbor) == VOS_TREE_FOUND);
+        REQUIRE(!neighbor.byte_length && !vos_storage_typed_verify_resident_pio(receipt, id, NULL, 0u));
+        --receipt->key.attribute;
+        REQUIRE(vos_storage_typed_verify_resident_pio(receipt, id, NULL, 0u));
+        REQUIRE(vos_crypto_core_lock_domain(&env->crypto, slot));
+        REQUIRE(!vos_storage_typed_verify_resident_pio(receipt, id, NULL, 0u));
+        REQUIRE(vos_crypto_core_unlock_domain(
+            &env->crypto, slot, domain, 1u, master_key, sizeof(master_key)));
+        REQUIRE(vos_storage_typed_lookup(store, domain, &empty, &neighbor) == VOS_TREE_FOUND);
+        REQUIRE(!vos_storage_typed_verify_resident_pio(receipt, id, NULL, 0u));
+    } else {
+        const struct vos_storage_typed_checkpoint *cp = &env->medium.checkpoint;
+        uint64_t epoch = 0u;
+        uint8_t root[VOS_CRYPTO_DIGEST_BYTES];
+        REQUIRE(vos_crypto_core_seal_epoch(&env->crypto, slot, cp->fresh_region_id,
+                                           cp->fresh_region_version + 1u, cp->fresh_state_digest,
+                                           &epoch, root));
+        REQUIRE(epoch > cp->sealed_epoch && !vos_storage_typed_verify_resident_pio(receipt, id, NULL, 0u));
+    }
+    const uint32_t before_exhaustion = capture->reads;
+    pio->open_epoch = UINT64_MAX;
+    REQUIRE(!vos_storage_typed_open_pio(pio, &env->medium, store, &env->crypto, slot));
+    REQUIRE(!store->open && pio->open_epoch == UINT64_MAX && capture->reads == before_exhaustion);
+    return 1;
+}
+
+static int resident_read_controls(struct capture *capture)
+{
+    size_t prefix = 0u, size = 0u;
+    struct resident_environment *env = map_resident_fixture(sizeof(*env), &prefix, &size);
+    REQUIRE(env != MAP_FAILED);
+    const int ok = resident_check(capture, env, prefix);
+    REQUIRE(munmap(env, size) == 0);
+    return ok;
+}
+
 static int exercise(uint32_t index, uint32_t crypto_slot, uint32_t mode)
 {
     REQUIRE(format_and_open(&profile, index, crypto_slot, mode));
@@ -443,6 +627,10 @@ static int exercise(uint32_t index, uint32_t crypto_slot, uint32_t mode)
             domain, 0x1122334455667788, 0x8877665544332211, 0xfedcba9876543220 + i,
             0x9988776655443322, 0x2000300040005000
         };
+    }
+    if (tx.entry_count == 3u) {
+        tx.entries[2].key = tx.entries[1].key;
+        ++tx.entries[2].key.attribute;
     }
     capture->key = tx.entries[0].key;
     capture->newest = 2u;
@@ -549,7 +737,7 @@ static int exercise(uint32_t index, uint32_t crypto_slot, uint32_t mode)
         REQUIRE(observe_prefix(capture) && reopened_medium.checkpoint.snapshot_count == 1u &&
                 reopened_medium.checkpoint.snapshots[0] == ack);
     }
-    return 1;
+    return resident_read_controls(capture);
 }
 
 static int refusal_controls(void)
@@ -629,7 +817,31 @@ static int retained_delete_controls(struct capture *capture,
     const struct vos_storage_typed_medium *medium = store->medium;
     const uint64_t retained = store->committed_generation;
     const uint64_t root = store->committed_root;
+    /* A signed snapshot update changes the checkpoint at the same root
+     * and generation, while this admitted read is pending. */
+    struct vos_resident_owner owner;
+    struct vos_storage_typed_resident_receipt receipt;
+    struct vos_resident_handle handle;
+    uint64_t sequence = 0u;
+    REQUIRE(vos_resident_init(&owner, 1u, retained, UINT64_MAX, NULL, NULL));
+    REQUIRE(vos_storage_typed_publish_resident_pio(
+        &capture->pio, store, key->domain, key, 7u, &owner, &receipt));
+    REQUIRE(vos_resident_admit(&owner, 0u, key->domain, &receipt.identity, 0u,
+                               original->length, 1u, 99u, &handle));
+    REQUIRE(vos_resident_begin(&owner, &handle, key->domain, 0u, 1u, 2u, &sequence));
+    REQUIRE(vos_storage_typed_verify_resident_pio(
+        &receipt, &handle.identity, original->bytes, original->length));
     REQUIRE(vos_storage_typed_retain_snapshot(store, key->domain, retained));
+    REQUIRE(store->committed_generation == retained && store->committed_root == root);
+    struct vos_storage_extent committed;
+    REQUIRE(vos_storage_typed_lookup(store, key->domain, key, &committed) == VOS_TREE_FOUND);
+    uint8_t refused = 0xa5u;
+    size_t refused_length = 999u;
+    REQUIRE(!vos_resident_complete(&owner, &handle, key->domain, sequence, 3u,
+                                    vos_storage_typed_verify_resident_pio, &receipt,
+                                    &refused, 1u, &refused_length));
+    REQUIRE(refused == 0xa5u && refused_length == 999u && owner.pending[0].active);
+    REQUIRE(vos_resident_close(&owner, &handle, key->domain));
     const struct vos_storage_typed_tx_spec deletion = {
         .op_kind = VOS_STORAGE_OP_DELETE, .commit_mode = VOS_STORAGE_COMMIT_ROLLBACKABLE,
         .key = *key
@@ -699,7 +911,7 @@ static int placed_extent_controls(void)
     static struct vos_storage_typed_tx_spec tx = {
         .op_kind = VOS_STORAGE_OP_INSERT, .commit_mode = VOS_STORAGE_COMMIT_ROLLBACKABLE
     };
-    tx.key = (struct vos_storage_typed_key){.domain = part->domain_id, .object = 1u};
+    tx.key = (struct vos_storage_typed_key){.domain = part->domain_id, .object = 1u, .version = 1u};
     capture->key = tx.key;
     struct vos_storage_typed_pio_payload input = {payload, sizeof(payload)};
     uint64_t ack = 0u;
@@ -856,7 +1068,6 @@ static int target_exchange(int produce, int damaged)
 
 int main(int argc, char **argv)
 {
-    uint8_t master_key[32] = {0x57, 0x19, 0x0e};
     vos_crypto_core_init(&crypto, 16u);
     if (!layout_controls() ||
         !vos_crypto_core_unlock_domain(&crypto, VOS_CRYPTO_DOMAIN_SYSTEM,
