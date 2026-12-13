@@ -2365,6 +2365,11 @@ Keep the changes in Python readers, their callers and focused controls.
   across the FreeHold rename and RVY comparison edit. Keep new inputs bound
   to current bytes. Exercise retained execution, joined readiness and refusal
   of changed live bytes, substituted editions and unrelated producers.
+- **Proof citation inputs.** Separate the requirement token grammar from the
+  register parser. Share the Q35 reader comparison between replay and offline
+  validation. Accept the reviewed source transition only with exact file
+  identities. Exercise the retained reports, changed and missing dependencies,
+  the CLI fixtures and requirement suffixes.
 
 Join through focused behavioral controls, affected checker mutants and the
 [local handoff](AGENTS.md#tool-execution-and-validation). Keep hosted verdicts
