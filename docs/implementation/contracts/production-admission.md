@@ -25,7 +25,7 @@ Before implementation expands, the M7.1 integrator records these owner decisions
 | M7.1c, with the R-18-018(b) TAL workstream | Identify the pinned executable `cheri-rv64` profile, its machine-term/decoder identities, complete rule table and checked metatheory; assign and price absent construction before opening it. The language prose and the demo metadata are insufficient inputs. |
 | Each eligible admitted member's executable owner, joined by M7.1a | Assign its actual tier, emit the canonical typing derivation for those installed objects, and provide its fixed-artifact source-correspondence theorem, placement contract and required tier evidence. The member's producer owns missing derivation generation; M7.1c owns concrete-layout and package-local checking. Bootstrap/TCB members retain their release-proof route. |
 | Q2c's `artifact-admission` foundation owner | [U-26](../../../PLAN.md#u-26) delivers the instrument decision, record type and one checked instance. The separately scoped producer and per-artifact correspondence records consume that decision and the installed artifact mapping. |
-| M7.1c integrator | Select the composition-time CIC consumer for actual correspondence/tier terms and the trusted current-state adapter for authenticated verdict reuse, including their committed environment, assumption audit and resource contract. An unrelated successful proof-gate receipt cannot stand for that check or supply a prior-state root. |
+| M7.1c integrator | Bind the [offline CIC consumer](#offline-cic-consumer) to the correspondence, tier and linkage terms. Supply the trusted current-state adapter for authenticated verdict reuse. An unrelated successful proof-gate receipt cannot stand for that check or supply a prior-state root. |
 
 The [unassigned proof map](../../assurance/unassigned-proof-map.md#8-mandatory-work-outside-the-priced-total)
 keeps CHERI-TAL soundness and the correspondence producer outside the priced
@@ -262,13 +262,117 @@ The available consumers have the following concrete boundaries:
 | --- | --- | --- |
 | Executable TAL profile, decoder, rule table and metatheory | [The language status](../../languages/typed-assembly-language.md#15-status) leaves the type system, checker and soundness proof unbuilt. [The certificate carrier](../../../proofs/AdmissionPath.v#Cert) contains versions, an artifact binding and judgment/move/facet/site metadata; [the host decision](../../../tools/vos/admission.py#decide) checks that metadata. [The assembler](../../../tools/vos/dialect.py#encode) encodes selected mnemonic rows; [the excluded-mnemonic matcher](../../../tools/vos/decode.py#encoder_rows) does not decode installed bytes. None supplies TAL-045's independent decoder or the rule-table judgment. | R-18-018(b) owns construction and its estimate before M7.1c consumes it. |
 | Concrete member certificate and source correspondence | The qualified standalone product supplies the copy-service code object and placement evidence. Its canonical TAL derivation and theorem connecting the installed member to its exact source closure remain open. | The copy-service executable owner supplies the derivation. [Q2c's artifact-admission workstream](../../../PLAN.md#production-admission-foundations) supplies the correspondence instrument and record. M7.1a/d supply the actual installed mapping. |
-| Actual CIC consumer for package and fresh linkage terms | [The reuse coordinator](../../../tools/vos/package_admission.py#Checkers) receives package, layout, linkage, generation and current-context checks as caller callbacks. [The CIC corpus reader](../../../tools/vos/cic_corpus.py#Constant) records queried declaration metadata and is no proof-term consumer. [The CIC qualification](../../assurance/cic-checker-qualification.md) retains the actual checker, serialized-term connection, assumptions and bounded-refinement requirements. A normal repository proof-gate receipt does not check the required artifact-local proposition on this install path. | M7.1c selects and binds the actual composition-time consumer; M6.2b retains its deferred checker-foundation and native implementation duties. |
+| Actual CIC consumer for package and fresh linkage terms | [The reuse coordinator](../../../tools/vos/package_admission.py#Checkers) receives package, layout, linkage, generation and current-context checks as caller callbacks. [The CIC corpus reader](../../../tools/vos/cic_corpus.py#Constant) records queried declaration metadata and is no proof-term consumer. | M7.1c owns the [offline execution and missing connections](#offline-cic-consumer). M6.2b retains full corpus qualification and native refinement. |
 | Authenticated current-state reuse | [CurrentGeneration](../../../tools/vos/package_admission.py#CurrentGeneration) is a protocol for an externally supplied protected root. [Restoration](../../../tools/vos/package_admission.py#restore) verifies saved bytes against that supplied root; it does not obtain the root from an admitted generation or commit a successor transaction. The callbacks and root exercised in the host tests are fixtures. | M7.1c/M6.10 supply the trusted current-generation and authenticated transaction adapters. |
 
 These readings return specific missing inputs. They do not commission the TAL
 foundation, a new proof consumer or a permissive production checker under M7.1c's
 existing integration estimate. The first-case selection stays open until an
 eligible complete member and those consumers are available.
+
+## Offline CIC consumer
+
+Select **the bounded Gallina PCUIC checker evaluated at composition time**
+for M7.1c. Use M6.2b-0a's [reference interface](../../assurance/cic-checker-qualification.md#guard-scope-and-the-first-checked-example)
+on the actual proof population of the first eligible member and its
+generation. The offline runner uses the locked Rocq kernel to check the
+closed application of that checker to the bound inputs. This selects the
+execution path. **No qualifying implementation is available.** The
+[inspected MetaRocq entry points](../../assurance/cic-checker-qualification.md#actual-source-interfaces-and-every-explicit-premise)
+still require guard and normalization evidence. Inferring a type with
+`typecheck_program` would also leave the expected proposition unchecked.
+
+This path serves the [offline roster](boot-roster.md#2-the-roster) before
+M8a. Keep its scope independent of M6.2b-0b's later full corpus and
+M6.2b-ii's resident C implementation. Device installation still requires
+R-05-027 and the [shipped checkers](../../requirements-register.md#62-the-two-admission-checkers),
+including R-06-012 compilation, R-06-014 bootstrap and R-06-015d equivalence.
+Boot verification of the signed image adds no proof-term execution.
+
+### Judgment and inputs
+
+1. The current policy and tier select fixed statement templates. Check
+   their instantiation on the actual inputs in Gallina to obtain each
+   closed proposition `P`. Neither the composer nor a verification-condition
+   generator can choose that statement. For `Checkers.package`, use
+   the [fixed artifact](fixed-packages.md#artifact-identity-and-construction)
+   to bind the code, initializer, exports, exact source closure, contract
+   and applicable tier obligations. Bind the resulting proof objects to
+   their outer manifest without making a proof contain its own digest.
+   For `Checkers.linkage`, require a fresh theorem instantiating those
+   package claims at the submitted image, placements, entries, initial
+   authority and cross-package wiring. A proof of a different layout,
+   or of a weaker statement over the right bytes, refuses.
+2. For each proof use the [bounded envelope](../../assurance/cic-checker-qualification.md#bounded-wire-and-arena-contract).
+   Check correspondence from the actual exported proof `t`, proposition
+   and ordered environment `Σ` through the serializer and canonical decoder.
+   Commit declaration names, types, bodies including opaque proofs, opacity,
+   universe data and constraints, and check each environment extension in
+   order. Compare the decoded proposition and environment with the required
+   ones before checking the term. Pass candidate bytes as data only. Never
+   load a candidate plugin, execute candidate vernacular or trust a supplied
+   compiled library.
+3. At the [frozen PCUIC profile](../../assurance/cic-checker-qualification.md#the-published-profile-and-metatheory-decision),
+   require the [bounded decision](../../assurance/cic-checker-qualification.md#partial-checker-proof-obligations)
+   `B_check(limits, profile, Σ, t, P) = Accept` and its instantiated
+   soundness theorem yielding a valid environment and `Σ ;;; [] |- t : P`.
+   These are schematic. Prove soundness on **every** accepted input to the
+   offline subset. Refuse unsupported features before checking. Recheck
+   the closed result and its dependencies with `rocqchk`. The checked
+   conclusion must include the successful decode of the exact envelope
+   and its binding to this application. A successful compilation or a
+   Boolean callback alone supplies no verdict.
+4. Apply [proof-artifact hygiene](../../requirements-register.md#523-proof-artifact-hygiene)
+   to the actual entries and instantiated checker theorem. Audit each
+   transitive dependency set including opaque bodies against the exact
+   register declaration, with native `Print Assumptions` and the recursive
+   kernel context. Check hypothesis witnesses and the required distinguishing
+   refusals. Audit decoded object dependencies too. Representing a parameter
+   as data can hide it from the outer kernel's assumption report.
+
+### Execution and evidence before construction
+
+Charge each proof against the generation's step and working-set numerals.
+Accumulate decoding, environment validation, guard, substitution, comparison
+and conversion work across branches. Bound intermediate growth, live storage,
+arena and work stack. Include the offline evaluator's overhead in the resource
+argument. Check lengths and arithmetic before allocation. Prove that
+lowering either bound cannot enlarge acceptance. Neither recursion depth
+nor a host timeout measures total work.
+Malformed inputs, invalid premises, incomplete replay and either exhausted
+limit all refuse. Report exhaustion separately from type failure. Exercise
+each limit below, at and above the required amount with the other sufficient.
+
+Bind the PCUIC profile, serializer, encoding, proof decoder and evaluator
+to the checker identity and the cost model and limits to the resource
+identity in the [proof context](../../../tools/vos/package_admission.py#ProofContext).
+Keep the instruction decoder distinct. Bind the ordered environment,
+assumptions, tier and policy from the trusted current context.
+Only an [exact package hit](#fixed-artifacts-and-authenticated-checking-reuse)
+skips local checking. Fresh TAL, linkage and generation checks remain mandatory.
+Expose only the bound verdict to the coordinator. No failed or interrupted
+check publishes successor state.
+
+Price the missing work under the [production foundations](../../../PLAN.md#production-admission-foundations)
+once the following evidence is available.
+
+- **Member owner and Q2c.** Supply the actual correspondence, tier and
+  linkage propositions, proof exports and dependency closures for the
+  installed copy service at both placements. Include substitutions of
+  source, proof, environment and wiring with coherent new digests.
+- **M7.1c with the foundation owner.** Compare those exports with the
+  checkpoint's supported features and audited premises. Its corpus profile
+  has no axiom mechanism. R-06-011's narrowly scoped
+  [canonical Sail assumptions](../../assurance/canonical-machine-term.md#the-31-the-emission-declares)
+  cannot silently enter it. If the closure needs them, refuse pending a
+  scoped profile and environment proof for those exact declarations.
+- **M7.1c.** Identify reusable checked code and theorems by exact version,
+  judgment, serialized representation and cost model. Quantify remaining
+  decoder, environment, guard, conversion, execution and resource gaps using
+  the actual exports and positive and refusing fixtures. Price each missing
+  connection before implementation. An absent checkpoint or incompatible
+  proof requires separate offline scope, without waiting for the resident
+  checker or charging construction to integration.
 
 ## Production proof-route record
 
