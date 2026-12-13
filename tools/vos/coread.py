@@ -23,6 +23,7 @@ from pathlib import Path
 
 from .atomic import atomic_path
 from .corpus import PROSE, Corpus
+from .jsonutil import unique_object
 from .register import REQ_ID_PATTERN, Register
 
 LEDGER = "tools/co-read.json"
@@ -94,17 +95,26 @@ def current(corpus: Corpus, reg: Register) -> dict[str, tuple[str, str]]:
     return {i: (digest(p), digest(e)) for i, (p, e) in pairs(corpus, reg).items()}
 
 
-def read_ledger(root: Path) -> dict[str, tuple[str, str]]:
-    """Read [tools/co-read.json](../co-read.json) under `root`, returning `{}` if missing or malformed."""
+def read_ledger(root: Path, *, strict: bool = False) -> dict[str, tuple[str, str]]:
+    """Read [tools/co-read.json](../co-read.json). Strict consumers must see any damage before accepting or writing."""
     path = root / LEDGER
     try:
-        raw = json.loads(path.read_text(encoding="utf-8"))
+        raw = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_object)
+        if not isinstance(raw, dict):
+            raise ValueError("expected a JSON object of co-read pairs")
+    except FileNotFoundError:
+        return {}
     except OSError, ValueError:
+        if strict:
+            raise
         return {}
-    if not isinstance(raw, dict):
-        return {}
-    return {k: (v[0], v[1]) for k, v in raw.items()
-            if isinstance(v, list) and len(v) == 2}
+    rows: dict[str, tuple[str, str]] = {}
+    for ident, pair in raw.items():
+        if isinstance(pair, list) and len(pair) == 2 and all(isinstance(d, str) for d in pair):
+            rows[ident] = (pair[0], pair[1])
+        elif strict:
+            raise ValueError(f"{ident}: expected two digest strings")
+    return rows
 
 
 def write_ledger(root: Path, rows: dict[str, tuple[str, str]]) -> None:

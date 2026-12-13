@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """The co-read pairing and its ledger, held to what the recorded digests pin.
 
-The 1338 recorded digests pin `digest()`'s flattening exactly: any change to it
+The recorded digests pin `digest()`'s flattening exactly: any change to it
 dirties the whole ledger at once and forces a mass re-bless, so the flattening is
 held here against the two-regex semantics it was proven byte-identical to, and
 against golden values that a rewrite cannot drift past. The ledger writer is the
@@ -143,10 +143,12 @@ def _ledger_damage_reads_empty() -> None:
         path.write_text("[1, 2]", encoding="utf-8")
         ensure(coread.read_ledger(root) == {}, "a non-dict document reads as empty")
 
-        path.write_text('{"a": ["only-one"], "b": "x", "c": ["p", "e"]}',
+        path.write_text('{"a": ["only-one"], "b": "x", "c": ["p", "e"], "d": ["p", 1]}',
                         encoding="utf-8")
         ensure(coread.read_ledger(root) == {"c": ("p", "e")},
                "a malformed row is dropped and its well-formed neighbours kept")
+        path.write_text('{"a": ["old", "e"], "a": ["new", "e"]}', encoding="utf-8")
+        ensure(coread.read_ledger(root) == {}, "duplicate identities invalidate the reading")
 
 
 _SPEC = '''# Spec

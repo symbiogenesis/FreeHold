@@ -24,10 +24,17 @@ from vos.register import REGISTER, read_register
 RULE = "tools/run.py coread"
 
 
+def _ledger(root: Path) -> dict[str, tuple[str, str]]:
+    try:
+        return coread.read_ledger(root, strict=True)
+    except (OSError, ValueError) as error:
+        raise SystemExit(f"cannot read {coread.LEDGER}: {error}") from error
+
+
 def _state(root: Path) -> tuple[dict[str, tuple[str, str]], dict[str, tuple[str, str]]]:
     """Return current `(prose_digest, entry_digest)` pairs and the recorded ledger."""
     corpus = corpus_mod.load(root)
-    return coread.current(corpus, read_register(corpus)), coread.read_ledger(root)
+    return coread.current(corpus, read_register(corpus)), _ledger(root)
 
 
 def _pending(live: dict[str, tuple[str, str]],
@@ -71,7 +78,7 @@ def _show(root: Path, idents: list[str], everything: bool) -> int:
     corpus = corpus_mod.load(root)
     reg = read_register(corpus)
     pairs = coread.pairs(corpus, reg)
-    ledger = coread.read_ledger(root)
+    ledger = _ledger(root)
 
     if everything:
         live = {i: (coread.digest(p), coread.digest(e)) for i, (p, e) in pairs.items()}
