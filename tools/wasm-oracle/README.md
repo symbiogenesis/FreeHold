@@ -15,15 +15,14 @@ snapshot.
 * **Compiler**: CertiRocq **0.9.1 for Rocq 9.1** (`rocq-certirocq.0.9.1+9.1` from the `rocq-released` opam repository, MIT). The released package includes both the merged CertiCoq-Wasm backend (`theories/CodegenWasm`, mechanized against WasmCert-Coq, CPP 2025) and released `rocq-metarocq-erasure-plugin` / `rocq-metarocq-safechecker-plugin` (`>= 1.5.1`), with the erasure inlining toggle already placed in `unsafe_passes`, so no git pin or compatibility patch is needed.
 * **Prover**: Rocq 9.1.1. CertiRocq requires `rocq-core {>= "9.1" & < "9.2~"}`, and its `coq-wasm` dependency also requires Coq below 9.2. The [proof gate](../vos/cli/proofs.py) independently uses Rocq 9.3.0.
 * **OCaml**: 4.14.4 with ocamlfind 1.9.8. CertiRocq's unmodified native `certirocqc` bootstrap fails with OCaml 5.4.1 because its runtime's `Hd_val` macro collides with the inline function introduced in OCaml 5.2; OCaml 4.14.4 defines `Hd_val` as the same macro, token for token. The [package snapshot guide](../opam/README.md) records this boundary and the independent 5.4.1 switches. The container imports the same snapshot; its published Rocq 9.1 image's OCaml 4.14.2 only runs opam.
-* **Engine**: Node.js 26.13.1 through [node.sh](node.sh), which verifies the official archive checksum and installs into a versioned toolchain directory. It uses stock `WebAssembly.instantiate`; the emitted module is import-free. `wasmtime` works equally for modules that need no result pretty-printing.
+* **Engine**: Node.js 26.15.0 through [node.sh](node.sh), which verifies the official archive checksum and installs into a versioned toolchain directory. It uses stock `WebAssembly.instantiate`; the emitted module is import-free. `wasmtime` works equally for modules that need no result pretty-printing.
 
 The [26.13.0 runtime reading](../../docs/implementation/retained-evidence/node-runtime-20261103/report.json)
 retains the earlier archive hashes and license identity. The
-[26.13.1 security release](https://nodejs.org/en/blog/release/v26.13.1/) carries
-the same license bytes. Focused native arm64 controls on 26.13.1 passed the true
-and false result cases and refused a truncated module through `run_demo.mjs`.
-Complete-vector acceptance for 26.13.1 remains pending under the component
-comparison below.
+[26.15.0 LTS release](https://nodejs.org/en/blog/release/v26.15.0) keeps the
+same license bytes. Focused native arm64 controls passed the true and false
+result cases and refused a truncated module through `run_demo.mjs`.
+Complete-vector acceptance remains pending under the component comparison below.
 
 ## Build and run
 

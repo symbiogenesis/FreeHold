@@ -21,7 +21,7 @@
       "tool": "Node.js",
       "subject": "the reviewed release",
       "reviewed": [
-        "26.13.1"
+        "26.15.0"
       ],
       "owners": [
         {
@@ -111,7 +111,7 @@
       "tool": "Z3",
       "subject": "the reviewed release and its licence tag",
       "reviewed": [
-        "5.3.3"
+        "5.5.0"
       ],
       "owners": [
         {
@@ -2015,7 +2015,7 @@
       "tool": "ShellCheck",
       "subject": "the reviewed release",
       "reviewed": [
-        "0.11.0"
+        "0.12.0"
       ],
       "owners": [
         {
@@ -2150,7 +2150,7 @@
       "id": "Node.js",
       "tool": "Node.js",
       "license": "`MIT`, with dependency notices in the upstream `LICENSE`",
-      "standing": "Runs the host-side Wasm oracle. [The runtime helper](tools/wasm-oracle/node.sh) pins its release, verifies the official archive hash, and installs it under a versioned project prefix. The upstream `LICENSE` at `v${node_js_1_0}`, blob `fc7b8c7d2111e12c10dca5b54e8ded99f6bf1d56`, SHA-256 `8e603aa87c70d36e497004f0dec63111511cb61b7d65ace12e10ea791599286c`, is byte-identical to the preceding 26.13.0 reading. The full component comparison remains pending.",
+      "standing": "Runs the host-side Wasm oracle. [The runtime helper](tools/wasm-oracle/node.sh) pins its release, verifies the official archive hash, and installs it under a versioned project prefix. The upstream `LICENSE` at `v${node_js_1_0}`, blob `fc7b8c7d2111e12c10dca5b54e8ded99f6bf1d56`, SHA-256 `8e603aa87c70d36e497004f0dec63111511cb61b7d65ace12e10ea791599286c`, was read at [the release commit](https://github.com/nodejs/node/blob/d818f1a89471e73fe9d139b743784b7a9d24224c/LICENSE) and matches the 26.13.1 license. The full component comparison remains pending.",
       "reviews": [
         "node_js_1"
       ]
@@ -2211,7 +2211,7 @@
       "id": "Z3",
       "tool": "Z3",
       "license": "`MIT`",
-      "standing": "Sail's solver, installed at the pin in [env.py](tools/vos/env.py). The reviewed [${z3_6_0} LICENSE.txt](https://github.com/Z3Prover/z3/blob/z3-${z3_6_0}/LICENSE.txt), SHA-256 `e617cad2ab9347e3129c2b171e87909332174e17961c5c3412d0799469111337` and read on 2026-11-03, states MIT and credits Microsoft; the released `z3-solver` wheel's own metadata states `License: MIT License` and carries no licence file. Guest bootstrap and `run.py provision` install only the wheels whose SHA-256 values [the solver's requirements](tools/z3-requirements.txt) record, never a build from source, into a private prefix; no solver source or binary is distributed here.",
+      "standing": "Sail's solver, installed at the pin in [env.py](tools/vos/env.py). The reviewed [${z3_6_0} LICENSE.txt](https://github.com/Z3Prover/z3/blob/a73b5d76aeb833b3e5a7cc4be0d5d4a300994b6c/LICENSE.txt), SHA-256 `e617cad2ab9347e3129c2b171e87909332174e17961c5c3412d0799469111337` and read on 2026-12-13, states MIT and credits Microsoft; the released `z3-solver` wheel's own metadata states `License: MIT License` and carries no licence file. Guest bootstrap and `run.py provision` install only the wheels whose SHA-256 values [the solver's requirements](tools/z3-requirements.txt) record, never a build from source, into a private prefix; no solver source or binary is distributed here.",
       "reviews": [
         "z3_6"
       ]
@@ -2600,7 +2600,7 @@
       "id": "ShellCheck",
       "tool": "ShellCheck",
       "license": "GNU General Public License version 3",
-      "standing": "Standalone Host CI analyzer for shell entry points and actionlint's workflow script checks. The official `v${shellcheck_0}` release at commit `aac0823e6b58f8a499e856e93738082691cbf212` carries [LICENSE](https://github.com/koalaman/shellcheck/blob/aac0823e6b58f8a499e856e93738082691cbf212/LICENSE), SHA-256 `3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986`, and its Cabal metadata declares `GPL-3`. The pinned archive and executable are verified by [the CI installer](tools/ci/shellcheck.py); the executable is used on hosted runners.",
+      "standing": "Standalone Host CI analyzer for shell entry points and actionlint's workflow script checks. The official `v${shellcheck_0}` release at commit `5e068a5700cfc7e21db525029ec393626d36fbd4` carries [LICENSE](https://github.com/koalaman/shellcheck/blob/5e068a5700cfc7e21db525029ec393626d36fbd4/LICENSE), SHA-256 `3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986`, and its Cabal metadata declares `GPL-3`. The pinned archive and executable are verified by [the CI installer](tools/ci/shellcheck.py); the executable is used on hosted runners.",
       "reviews": [
         "shellcheck"
       ]
@@ -2618,15 +2618,15 @@
   "actions": [
     {
       "repository": "astral-sh/setup-uv",
-      "release": "v10.3.3",
-      "commit": "68559e99cc807c1eb7e9238fd43a15bba460eec2",
+      "release": "v10.4.2",
+      "commit": "36300bab3f61b84e19f32b6bd26b7897f3c7e951",
       "license": "MIT",
       "licence_paths": [
         "LICENSE"
       ],
       "description": "Host and guest CI, the boot signature target campaign and the instrument switch route download and run the action to install uv and cache its downloads; the campaign and the route read Guest CI's cache and save none.",
-      "attribution": "read on 2026-11-03 and crediting Kevin Stillhammer",
-      "notice": "This release adds the Astral manifest mirror with GitHub fallback and embeds checksums for uv 0.13.6. No action source or bundled dependency is redistributed here."
+      "attribution": "read on 2026-12-13 and crediting Kevin Stillhammer",
+      "notice": "This release respects the configured mirror when selecting the version manifest. No action source or bundled dependency is redistributed here."
     },
     {
       "repository": "actions/checkout",

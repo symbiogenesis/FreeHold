@@ -92,7 +92,7 @@ SAIL_INSTALL: tuple[tuple[str, ...], ...] = (
      f"--switch={SAIL_SWITCH}", "-y"),
 )
 
-Z3_VERSION = "5.3.3"
+Z3_VERSION = "5.5.0"
 Z3_PREFIX = Path(f"/root/z3-{Z3_VERSION}")
 Z3_DISTRIBUTION = "4.13.3"
 Z3_REQUIREMENTS = Path(__file__).resolve().parents[1] / "z3-requirements.txt"

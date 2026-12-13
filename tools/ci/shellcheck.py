@@ -16,15 +16,15 @@ sys.path.insert(0, str(TOOLS))
 from vos import proofenv, receipts  # noqa: E402 (standalone verified tool)
 from vos.pyversion import require_supported  # noqa: E402
 
-SHELLCHECK_VERSION = "0.11.0"
+SHELLCHECK_VERSION = "0.12.0"
 ASSETS = {
     "aarch64": (
-        "12b331c1d2db6b9eb13cfca64306b1b157a86eb69db83023e261eaa7e7c14588",
-        "127f13925eadd52c341bca0ebaf9ab0dbd78c6468f30a8f262a528bf8de47546",
+        "ce1d8583a588c1065afc6808ee2d80746d463228323281e625300b3c5df35491",
+        "f918f8d475b2442ad93bf4f61c57fd31d115996321ec723cb8c2264a4e3c1327",
     ),
     "x86_64": (
-        "8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198",
-        "4da528ddb3a4d1b7b24a59d4e16eb2f5fd960f4bd9a3708a15baddbdf1d5a55b",
+        "28827970d4166f58329182a0593f506ea54b40e34f18414ff43392baff9dc754",
+        "2e1c33d3178d2638978618a20bdb9d0dc099899d2570d91a6f5cc37224aece46",
     ),
 }
 
