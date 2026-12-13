@@ -12,7 +12,7 @@ import json
 from pathlib import Path
 
 from vos import image, package_artifacts, supervisor
-from vos.supervisor_manifest import manifest_bytes as manifest_bytes
+from vos.supervisor_manifest import manifest_bytes
 
 
 def _placed_manifest(blob: bytes, *, address: int, size: int, expected: bytes) -> bytes:

@@ -856,8 +856,7 @@ def assembly_image(root: Path, source: str, outputs: dict[str, bytes], graph: by
     sections: list[elf_image.Section] = []
     symbols: dict[str, tuple[str, int]] = {}
     for product in _assemble_products(root, recipe, artifacts):
-        for region in product.sections:
-            sections.append(replace(region, name=f"{region.name}.{product.name}"))
+        sections.extend(replace(region, name=f"{region.name}.{product.name}") for region in product.sections)
         for name, (section, address) in product.symbols.items():
             symbols[f"{product.name}.{name}"] = (f"{section}.{product.name}", address)
     manifest = supervisor_manifest.slot_bytes(json.loads(outputs["manifest.json"])["payload"])

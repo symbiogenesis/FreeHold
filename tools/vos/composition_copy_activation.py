@@ -297,7 +297,7 @@ def _check_terminal(groups: Iterator[list[str]], expected: Iterator[tuple[int, l
     count = 0
     for pc, effects in expected:
         group = next(groups, None)
-        if not group or int(group[0].split()[1], 16) != pc or group[1:] != effects:
+        if group is None or not group or int(group[0].split()[1], 16) != pc or group[1:] != effects:
             raise ValueError(f"isolated copy terminal cleanup differs at {pc:#x}")
         count += 1
     if (next(groups, None) is not None or projection.htif_exit != status

@@ -140,7 +140,7 @@
     },
     {
       "path": "tools/vos/composition.py",
-      "sha256": "48abf132b4c29db726c424a56382380847e514290eecf03a2d851a6efbede40a"
+      "sha256": "86f0787db25ce40bbb9aceee8c701f418543e243b4532286395f793b191e951d"
     },
     {
       "path": "tools/vos/config.py",
@@ -316,7 +316,7 @@
     },
     {
       "path": "tools/vos/supervisor_image.py",
-      "sha256": "e9c3f362e6f04648391abc87c7d6aed636bac5c2f8feb6b505a1864a61db4ec5"
+      "sha256": "ebb09348f8f94fb7fc8bc777bcf1e2c600a95dd6522897aff36147d8a4c16542"
     },
     {
       "path": "tools/vos/supervisor_manifest.py",

@@ -4,6 +4,7 @@
 import gzip
 import json
 import tempfile
+from functools import partial
 from pathlib import Path
 from unittest.mock import patch
 
@@ -214,8 +215,8 @@ def _terminal_cleanup() -> None:
         ensure(composer.canonical_bytes(checked) == composer.canonical_bytes(result["observed"])
                and checked["frame_scrub_bytes"] == 128 and checked["production_admission"] is False,
                "reproduce the terminal cleanup at both exits")
-        _refused(lambda: activation.observe_isolated(loads, offsets, body, generation, lines, fault=_CALLS[1]),
-                 "physical loads")
+        observe = partial(activation.observe_isolated, loads, offsets, body, generation)
+        _refused(partial(observe, lines, fault=_CALLS[1]), "physical loads")
         text = "\n".join(lines)
         controls = [
             ("S 29 0 0000000000000000", "S 29 1 4874000080281000"),
@@ -235,10 +236,8 @@ def _terminal_cleanup() -> None:
             before, found, after = text.rpartition(marker)
             ensure(bool(found), f"missing cleanup effect {marker}")
             changed = (before + replacement + after).splitlines()
-            _refused(lambda: activation.observe_isolated(loads, offsets, body, generation, changed, fault=fault),
-                     "terminal cleanup")
-        _refused(lambda: activation.observe_isolated(loads, offsets, body, generation, lines[:-1], fault=fault),
-                 "terminal status")
+            _refused(partial(observe, changed, fault=fault), "terminal cleanup")
+        _refused(partial(observe, lines[:-1], fault=fault), "terminal status")
 
 
 def cases() -> list[Case]:

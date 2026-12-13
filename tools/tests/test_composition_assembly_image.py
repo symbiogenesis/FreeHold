@@ -156,11 +156,11 @@ def _publication() -> None:
     for relative, phrase in ((None, "stale source binding"), (ARTIFACTS, "stale build record input"),
                              (GRAPH, "stale build record input"), ("products/kernel.bin", "stale source binding")):
         with _fixture() as root:
-            def change(path: Path, data: bytes) -> int:
+            def change(path: Path, data: bytes, target: str | None = relative) -> int:
                 if path.name.startswith(".roster.elf."):
-                    if relative is None:
+                    if target is None:
                         return write(path, data[:-1])
-                    source = root / relative
+                    source = root / target
                     write(source, source.read_bytes() + b" ")
                 return write(path, data)
 
