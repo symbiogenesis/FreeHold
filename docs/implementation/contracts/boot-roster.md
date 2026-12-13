@@ -586,6 +586,41 @@ roster's authenticated handoff, installed capability distribution and qualified
 producer remain required.
 [Bounded copy-service capability handoff](../retained-evidence/m71a-copy-activation-20261129/manifest.json), SHA256 `5666bab07b6341904aed65cf9682699ff4b250cb6ffbfb27a3bf32bf8fe5ccc0`.
 
+### Executable bounds in the standalone copy handoff
+
+The [activation observer](../../../tools/composer/README.md#qualified-copy-activation-observations)
+checks both placements of the retained compiler output. The old controller
+gave the service authority over 2,756 bytes beyond its executable load and
+the caller authority over 2,872 extra bytes. At the take call the signal
+capability from submit was still tagged in `c17`.
+
+The [bounded Sail trial](../retained-evidence/m71a-tight-copy-20261212/manifest.json),
+SHA256 `fdd3a05acc9381687024e2736679faedaf4b470e85162ac759beef9a8751eeff`,
+reassembled the retained 5,436-byte service and checked all public offsets
+and the original text digest. The new development package ends with a
+four-byte `ebreak` so its loaded text fills the exact representable bound.
+The caller clears `c17` before take. Its own code and trap entry use the
+same bounded caller load, with trap words up to its representable end.
+The driver derives both lengths using the
+[memory planner](../../../tools/vos/memplan.py#representable_granule).
+
+At both placements, capture and replay returned HTIF 0 and agreed on every
+normalized instruction and effect. The independent reader at `2c5d69cd4`
+matched the sentries, sealed return links, argument grants and result stores
+to the physical loads. No observed tagged register beyond the call's
+arguments, stack, link and sentry remained at service entry. Restoring the
+old first sentry length stopped the caller before entry. Redirecting that
+entry to the guard word produced a breakpoint trap at the first byte after
+the original code. Both refusals left the expected digests unset.
+
+The simulator receipt matches the archived model at `a33576f3`. Only model
+documentation differed at the trial revision. The experiment uses an older
+compiler stream and changes the package identity. It leaves the shared stack
+and its HTIF grant visible to the service. Installed wiring must isolate that
+authority, and admission must cover every executable word, including any
+padding. The run supplies no new compiler qualification, authenticated
+handoff or roster verdict.
+
 ## 7. Exit codes
 
 `0` is a composition or run that met every check. `1` is a refusal this contract names.

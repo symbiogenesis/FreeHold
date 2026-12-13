@@ -729,6 +729,18 @@ Original range 8–20 h. The original decision's full authoring and review inter
 
 Landed: Tier A.
 
+<a id="q10-i-review-the-process-and-macro-delivery-path"></a>
+
+#### Q10-i · Review the process and macro delivery path
+
+**Archived estimate** · Q · 0.09 h actual · agent-parallel
+
+On 2026-12-12 at `924ec330f`, the [provider review](../hardware/memory-supply-screen.md#nanoic-edram-delivery-review) rejected imec's NanoIC eDRAM v0.0 kit as a delivery path. The licence and technical annex cover simulation. The reported cell measurements and macro projections establish no same-stack fabrication, repaired specimen, preparation or laboratory access. The review checked Q5a's placement constraints and R4's measurement boundary, and corrected the screen's attribution of the second-class payload minimum to both classes. Neither class has qualified usable capacity or sustained service evidence.
+
+Supply remains undecided for the unchanged laptop. The [unresolved inputs](../hardware/memory-supply-screen.md#4-unresolved-evidence-and-owners) retain their owners. Q34f/g/h and Q41a/b remain gated. No physical coefficient, procurement, replacement product or Q10-ii verdict follows.
+
+Landed: Tier A.
+
 <a id="q11-bound-the-reach-of-a-run-ahead-fetch-or-record-that-it-is-unbounded"></a>
 
 ### Q11 · Bound the reach of a run-ahead fetch, or record that it is unbounded
@@ -2338,6 +2350,20 @@ The original midpoint was 10 h, range 5–15 h, class X. The initial harness con
 
 Landed: Tier A.
 
+<a id="q49e-iii-check-callback-effects-and-completion-identity-in-resident-reads"></a>
+
+#### Q49e-iii · Check callback effects and completion identity in resident reads
+
+**Archived estimate** · Q · 0.24 h actual · agent-parallel
+
+On 2026-12-12 at `5812680d1`, the [resident-read comparison](../../components/storage/resident-reads.md#callback-effects-and-completion-identity) checked both root kinds against an executable Gallina relation. The 24 native attempts produced six deliveries, thirteen refusals before callback invocation and five after it. The histories distinguish current authority, version, sequence and reservation across publication, quarantine, duplicate completion and retry.
+
+The three focused `test_resident_correspondence` cases passed in WSL with strict Rocq compilation and `rocqchk`. All six same-value metadata writes faulted on protected pages. All three additional mutants compiled and were killed when they omitted verification, published length early or ignored the supplied sequence.
+
+* Finding, the C adapter keeps a refused request pending for retry while [terminal completion](../../proofs/ResidentReads.v#ts_complete) consumes it. The relation records failed attempts and their observable effects separately, taking the terminal step on delivery. Ordinary serial histories retain the needed identity. Q44-ii still owes target lifetime and writer observations, and Q47-ii the linked callback checks.
+
+Landed: Tier A.
+
 <a id="q49f-i-compare-immutable-pool-layouts-over-bounded-host-demands"></a>
 
 ### Q49f-i · Compare immutable pool layouts over bounded host demands
@@ -3275,6 +3301,18 @@ The findings retain configuration-union/site-ID ownership gaps, explicitly refus
     * **Restated generated counts need owners.** Document claims derive from the table header; the docstring carries no hand-maintained count.
 
   * Landed: Tier B under **K-88**, which holds the generated table byte-for-byte against the generator that writes it, running that generator at the gate and not trusting the index. The rule id this item was priced against stays unspent and is not named here, on S14's own ground: [check-rules.md](../../tools/check-rules.md) registers a rule when a check carries it, so an id written in a document and registered nowhere is a citation no reader can resolve. Extending the generated table with a `host` lane is one edit where a rule of its own would have been three and a mutant, and the rule that already exists is the one whose subject this extends.
+
+<a id="u-26-i-compare-validation-sources-and-specify-the-record-interface"></a>
+
+#### U-26-i · Compare validation sources and specify the record interface
+
+**Archived estimate** · M1 · 0.12 h actual · agent-parallel
+
+On 2026-12-12 at `4b80dc39f`, the [validation comparison](../assurance/encoding-validation.md) traced the object, encoding, linkage and image boundaries to the in-tree assembler, fixed composer and machine logic. The [licence review](../../THIRD-PARTY.md#post-compcert-validation-references) read both exact artifacts and declined incorporation. The proposed interface binds the fetched instruction and all operands to the installed bytes, tagged authority and checked step.
+
+The Q35d spot check at `3fe55add` matched the probe, source and function hashes. At `0x800018e0`, changing one byte preserves the `addi` opcode and changes its immediate from 8 to 9. U-26-ii must reject that substitution with the checked instruction rule. The Gallina instance, canonical agreement and full producer remain open.
+
+Landed: Tier A.
 
 <a id="m15-run-the-certicoq-to-wasm-oracle"></a>
 

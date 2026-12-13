@@ -1637,6 +1637,10 @@ A defect this repository's own work introduced and the same item closed is a `me
 · Raised: Q41
 · Disposition: standing, structural source reference only; Q41a owns actual cells and the fail-stop boundary and Q41b owns process-specific characterization
 
+**F-787** method: a failed resident-read attempt can retain the request while terminal completion consumes it
+· Raised: Q49e-iii
+· Disposition: standing, the [callback comparison](../../components/storage/resident-reads.md#callback-effects-and-completion-identity) preserves the observed attempt separately from terminal delivery
+
 ## M0 · Hardware reference
 
 **F-001** upstream-defect: the CHERI upstream embeds an older `sail-riscv` than the base it would be reconciled against, so the two are not one shared base under two configurations
@@ -3601,6 +3605,10 @@ A defect this repository's own work introduced and the same item closed is a `me
 **F-398** owed-act: the differential corpus calls an `I` record a retired instruction and `order` a count of retires, where the emulator writes one record per traced step, a trapping step and the interrupt-taking step included
 · Raised: M7.1, in prose
 · Disposition: closed in the [commit-trace schema](differential-corpus.md#4-the-commit-trace-schema-version-1). The Sail callback emits one `I` per traced step, including traps and interrupts, and increments the commit-stream order for each record. The boot harness already counts those records. R2's RTL interrupt comparison remains open under F-396.
+
+**F-788** owed-act: the standalone copy-service handoff exposes the caller's HTIF grant through the shared stack
+· Raised: M7.1a-ii, in prose
+· Disposition: open, M7.1a/d must isolate caller authority during installed activation. The bounded development replay closes the executable gaps and clears the prior signal register only.
 
 **F-718** owed-act: the boot signature campaign's receipts record no per-case timeout and the join's shared keys omit it, so a join would accept interfaces run under different timeouts
 · Raised: M7.1f
