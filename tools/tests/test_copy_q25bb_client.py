@@ -133,9 +133,8 @@ def _native_report_schema() -> None:
         {"verifiedos_revision": q25bb.FROZEN_SOURCE_REVISION},
         {"freehold_revision": "0" * 40},
     ):
-        wrong = native | mutation
-        _refuse(lambda: q25bb.validate_bundle(report, envelope, controls, parity | {"native_report": wrong}),
-                "native parity")
+        wrong = parity | {"native_report": native | mutation}
+        _refuse(lambda wrong=wrong: q25bb.validate_bundle(report, envelope, controls, wrong), "native parity")
 
 
 def _pinned_snapshot() -> None:
