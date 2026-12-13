@@ -458,10 +458,10 @@ def _raw_replay_identity() -> None:
                           "native IR input digest")
 
 
-def _retained_execution() -> None:
-    native = "holdfast-native-ir-ad7cbdb-20261212"
-    run = "holdfast-native-execution-ad7cbdb-20261212"
-    packet = "holdfast-q25ba-ad7cbdb-20261212"
+def _retained_execution(suffix: str, digest: str, *, boundaries: bool) -> None:
+    native = f"holdfast-native-ir-{suffix}"
+    run = f"holdfast-native-execution-{suffix}"
+    packet = f"holdfast-q25ba-{suffix}"
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         evidence = root / holdfast_pin.EVIDENCE_REL
@@ -482,7 +482,6 @@ def _retained_execution() -> None:
             "replays": {"q25ba": {"path": f"{packet}/manifest.json", "sha256": bindings["q25ba_manifest_sha256"]}},
         })
         manifest = evidence / run / "manifest.json"
-        digest = "3e0af8ccc1f3b31b2fedf8827e329cc8236ac8cb22b0f0fbe503d6a5f573ebd7"
         live = _read(manifest.parent / "verification.json")
         native_digest = live["native_manifest_sha256"]
         offline = holdfast_native_ir.verify_active(root, evidence / native / "manifest.json", native_digest)
@@ -504,6 +503,16 @@ def _retained_execution() -> None:
                 _reject_execution(lambda: holdfast_native_replay.recheck(root, root), "bytes differ")
 
             _reject_execution(lambda: verify("0" * 64), "manifest SHA-256")
+            if boundaries:
+                for field in ("copy_entry_authority", "packet_boundary_cases"):
+                    mutated = deepcopy(live)
+                    del mutated["development_execution"][field]
+                    sha = _retarget_member(manifest, "verification.json", json.dumps(mutated).encode())
+                    _reject_execution(lambda s=sha: verify(s), "coverage")
+                mutated = deepcopy(live)
+                mutated["development_execution"]["copy_entry_authority"]["Take"][-1] = "accepted"
+                sha = _retarget_member(manifest, "verification.json", json.dumps(mutated).encode())
+                _reject_execution(lambda: verify(sha), "coverage")
             for reason, mutate in (
                 ("identity", lambda r, _d: r.update(production_admission=True)),
                 ("identity", lambda r, _d: r.update(native_manifest_sha256="0" * 64)),
@@ -524,6 +533,13 @@ def _retained_execution() -> None:
                 mutate(changed, changed["development_execution"])
                 sha = _retarget_member(manifest, "verification.json", json.dumps(changed).encode())
                 _reject_execution(lambda s=sha: verify(s), reason)
+
+
+def _execution_receipts() -> None:
+    _retained_execution("ad7cbdb-20261212", "3e0af8ccc1f3b31b2fedf8827e329cc8236ac8cb22b0f0fbe503d6a5f573ebd7",
+                        boundaries=False)
+    _retained_execution("6bd3175-20261213", "935b581e873815bdf6fab08248e4fe64678f4821910c2d7196a31be340a8cfae",
+                        boundaries=True)
 
 
 def _literal(value: int) -> execution.Node:
@@ -550,6 +566,9 @@ def _execution_spans() -> None:
     narrow["bounds_checked"] = 1
     _reject_execution(lambda: machine.call("copy", target, source), "unchecked")
     narrow["bounds_checked"] = True
+    denied = execution.Machine({"copy": routine}, arena)
+    _reject_execution(lambda: denied.call("copy", target, execution.Span(0, 4, True, False)), "unreadable")
+    ensure(not denied.reads and not denied.writes, "slicing and shared borrowing must not grant read authority")
     copy.update(cap=narrow, args=[dst, _literal(2)])
     _reject_execution(lambda: machine.call("copy", target, source), "read-only")
     ensure(arena == b"abcdbcZ", "refusals preserve backing bytes")
@@ -570,6 +589,7 @@ def _packet_differential() -> None:
     case = {"case": "empty", "input": "56005a01", "before": "ab" * 8, "after": "ab" * 8, "copied": 0,
             "error": 0, "backing_reads": [], "backing_writes": [], "mismatches": [], "view": view}
     execution._packet_case(functions, case)
+    _reject_execution(lambda: execution.packet_boundary_checks(functions), "boundary mismatch")
     _reject_execution(lambda: execution.packet_checks(functions, [case]), "complete first-slice")
     altered = case | {"view": view | {"cursor": 132}, "mismatches": ["view.cursor"]}
     execution.packet_control(functions, [case], [altered], "empty", "view.cursor")
@@ -603,6 +623,38 @@ def _copy_guard_refusals() -> None:
     read = {"op": "mem_read", "cap": {"op": "var", "name": "meta"}, "index": _literal(0)}
     functions["CanTake"]["frame"]["body"] = {"op": "seq", "stmts": [{"op": "eval_stmt", "expr": read}, body]}
     _reject_execution(lambda: execution.copy_guard_checks(functions), "before metadata access")
+
+
+def _copy_entry_authority() -> None:
+    def field(name: str) -> execution.Node:
+        return {"op": "read_field", "target": {"op": "var", "name": "meta"}, "field": name}
+
+    def guard(arity: int) -> execution.Node:
+        parameters = [{"name": name, "mode": "ref"} for name in ("ring", "meta")]
+        parameters.extend({"name": str(i), "mode": "byval"} for i in range(arity - 2))
+        refusal = {"op": "ret", "loans_restored": True, "value": {"op": "const_bool", "literal": False}}
+        size = {"op": "scalar_binary", "operator": "<", "left": field("Length"),
+                "right": {"op": "var", "name": "META_BYTES"}}
+        limit = {"op": "eval_stmt", "expr": size}
+        write = {"op": "branch", "cond": field("CanWrite"), "then": limit, "else": refusal}
+        read = {"op": "branch", "cond": field("CanRead"), "then": write, "else": refusal}
+        return {"parameters": parameters, "frame": {"body": read}}
+
+    functions = {"Submit": guard(10), "Take": guard(7)}
+    observed = execution.copy_entry_checks(functions)
+    ensure(observed["Submit"] == observed["Take"] == [
+        "refused_no_rights", "refused_write_only", "refused_read_only", "blocked_at_META_BYTES",
+    ], "the complete descriptor must reach the unsupported constant on both entry paths")
+    frame = functions["Take"]["frame"]
+    body = frame["body"]
+    body["then"]["then"]["expr"]["right"]["name"] = "CAPACITY"
+    _reject_execution(lambda: execution.copy_entry_checks(functions), "unbound")
+    body["then"]["then"] = body["else"]
+    _reject_execution(lambda: execution.copy_entry_checks(functions), "permission verdict")
+    for effect in ({"op": "eval_stmt", "expr": field("Length")},
+                   {"op": "place_write", "place": "ring.Generation", "operator": "=", "value": _literal(1)}):
+        frame["body"] = {"op": "seq", "stmts": [effect, body]}
+        _reject_execution(lambda: execution.copy_entry_checks(functions), "guard effects")
 
 
 def _copy_gaps_and_limits() -> None:
@@ -639,9 +691,10 @@ def cases() -> list[Case]:
         Case("holdfast-native-ir-finite-range-shapes", _finite_range_shapes),
         Case("holdfast-native-ir-required-call-frame-observations", _call_frame_observations),
         Case("holdfast-native-ir-raw-replay-identity", _raw_replay_identity),
-        Case("holdfast-native-ir-retained-execution", _retained_execution),
+        Case("holdfast-native-ir-retained-execution", _execution_receipts),
         Case("holdfast-native-ir-execution-span-authority", _execution_spans),
         Case("holdfast-native-ir-packet-differential", _packet_differential),
         Case("holdfast-native-ir-copy-guard-refusals", _copy_guard_refusals),
+        Case("holdfast-native-ir-copy-entry-authority", _copy_entry_authority),
         Case("holdfast-native-ir-copy-interpretation-gaps", _copy_gaps_and_limits),
     ]

@@ -22,6 +22,9 @@ SCHEMA: Final = "verifiedos-holdfast-native-ir/1"
 _SCOPE: Final = "holdfast-native-stage0-ir-v1"
 _OBSERVATION_SCHEMA: Final = "verifiedos-holdfast-native-ir-observations/2"
 _LEGACY_OBSERVATION_SCHEMA: Final = "verifiedos-holdfast-native-ir-observations/1"
+_PRE_BOUNDARY_EXECUTION: Final = frozenset((
+    holdfast_handoff_census.CONTRACT_REVISION, holdfast_handoff_census.REVIEWED_REVISION,
+))
 # These retained observations predate call and frame-slot validation.
 _LEGACY_REVISIONS: Final = frozenset((
     "3476540ad1f9ecd85de367dc329e21ab4ba3855c",
@@ -705,7 +708,11 @@ def _execute(
                 programs["first_slice"], calls, controls[name], case, EXPECTED_ENTRY_MISMATCHES[name],
             )
             detected[name] = EXPECTED_ENTRY_MISMATCHES[name]
-        return {"qualification_sha256": digest, "matched_packet_calls": matched,
+        boundaries: dict[str, object] = {}
+        if inputs["holdfast_revision"] not in _PRE_BOUNDARY_EXECUTION:
+            boundaries["packet_boundary_cases"] = holdfast_native_execution.packet_boundary_checks(programs["first_slice"])
+            boundaries["copy_entry_authority"] = holdfast_native_execution.copy_entry_checks(programs["copy_service"])
+        return {**boundaries, "qualification_sha256": digest, "matched_packet_calls": matched,
                 "detected_packet_controls": detected,
                 "static_frame_bounds": {name: _frame_bounds(program) for name, program in programs.items()},
                 "copy_cases": holdfast_native_execution.copy_checks(programs["copy_service"]),
@@ -864,7 +871,17 @@ def verify_retained_execution(
                          "native observations")
     digest, calls, controls = _packet_inputs(inputs, qmanifest, qfiles)
     # The reviewed finite campaign and known export omissions are part of the receipt contract.
+    boundaries: dict[str, object] = {}
+    if inputs["holdfast_revision"] not in _PRE_BOUNDARY_EXECUTION:
+        boundaries["packet_boundary_cases"] = {
+            "success": 10, "FramingShort": 11, "BadMagicOrFlags": 5, "LengthOutOfBounds": 4, "ChecksumRejected": 5,
+        }
+        boundaries["copy_entry_authority"] = {
+            name: ["refused_no_rights", "refused_write_only", "refused_read_only", "blocked_at_META_BYTES"]
+            for name in ("Submit", "Take")
+        }
     _equal(execution, {
+        **boundaries,
         "qualification_sha256": digest,
         "matched_packet_calls": [call["case"] for call in calls],
         "detected_packet_controls": {name: EXPECTED_ENTRY_MISMATCHES[name] for name in controls},

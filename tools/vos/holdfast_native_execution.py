@@ -41,12 +41,13 @@ class Span:
     base: int
     length: int
     writable: bool
+    readable: bool = True
 
     def subspan(self, offset: object, count: object) -> Span:
         start, size = _uint(offset), _uint(count)
         if start + size > self.length:
             raise ValueError("Stage 0 span bounds exceeded")
-        return Span(self.base + start, size, self.writable)
+        return replace(self, base=self.base + start, length=size)
 
     def disjoint(self, other: Span) -> bool:
         return self.base + self.length <= other.base or other.base + other.length <= self.base
@@ -63,6 +64,12 @@ class _Return:
     value: object
 
 
+class _UnboundName(ValueError):
+    def __init__(self, name: str) -> None:
+        super().__init__(f"unbound Stage 0 name {name}")
+        self.name = name
+
+
 class Machine:
     """Execute only the operations needed for the bounded comparisons."""
 
@@ -71,6 +78,8 @@ class Machine:
         self.arena = arena
         self.reads: set[int] = set()
         self.writes: set[int] = set()
+        self.descriptor_reads: list[tuple[Span, str]] = []
+        self.field_writes: list[str] = []
         self.remaining = 4096
 
     def _tick(self) -> None:
@@ -88,6 +97,8 @@ class Machine:
         extent = self.bounds(span)
         if write and not span.writable:
             raise ValueError("Stage 0 write through read-only span")
+        if not write and not span.readable:
+            raise ValueError("Stage 0 read through unreadable span")
         (self.writes if write else self.reads).update(range(extent.start, extent.stop))
         return extent
 
@@ -144,6 +155,7 @@ class Machine:
                 raise ValueError("unsupported Stage 0 update")
             value = self._expr(node["value"], frame)
             if place == "ring.Generation" and isinstance(ring := frame["ring"], dict):
+                self.field_writes.append(place)
                 ring["Generation"] = _uint(value, 32)
             elif place == "acc" and place in frame:
                 frame[place] = _uint(value, 8)
@@ -171,7 +183,7 @@ class Machine:
 
         if op == "var":
             if node["name"] not in frame:
-                raise ValueError(f"unbound Stage 0 name {node['name']}")
+                raise _UnboundName(node["name"])
             return frame[node["name"]]
         if op == "const_nat":
             literal = node["literal"]
@@ -184,8 +196,14 @@ class Machine:
             target = child("target")
             if isinstance(target, Mapping):
                 return _uint(target[node["field"]], 32)
+            span = _span(target)
+            self.descriptor_reads.append((span, node["field"]))
             if node["field"] == "Length":
-                return _span(target).length
+                return span.length
+            if node["field"] == "CanRead":
+                return span.readable
+            if node["field"] == "CanWrite":
+                return span.writable
         if op == "scalar_unary" and node["operator"] == "!":
             return not _boolean(child("expr"))
         if op == "short_circuit_branch" and node["operator"] == "||":
@@ -237,7 +255,8 @@ class Machine:
             dst = _span(child("cap")).subspan(0, count)
             if not src.disjoint(dst):
                 raise ValueError("overlapping Stage 0 copy")
-            self.arena[self._extent(dst, write=True)] = self.arena[self._extent(src, write=False)]
+            data = self.arena[self._extent(src, write=False)]
+            self.arena[self._extent(dst, write=True)] = data
             return None
         raise ValueError(f"unsupported Stage 0 expression {op}")
 
@@ -316,6 +335,79 @@ def packet_control(
         if any(candidate[key] != reference[key] for key in ("case", "input", "before")):
             raise ValueError("Stage 0 packet control changes its inputs")
         _packet_case(functions, candidate, expected_difference=difference if candidate["case"] == case else None)
+
+
+def packet_boundary_checks(functions: Mapping[str, Node]) -> dict[str, int]:
+    """Exercise adjacent and overlapping spans, scrubbing and suffix preservation on raw IR."""
+    counts: dict[str, int] = {}
+    dst = Span(16, 10, True)
+    for length in range(5):
+        payload = bytes.fromhex("00ffab57")[:length]
+        checksum = 0x5A ^ length
+        for byte in payload:
+            checksum ^= byte
+        packet = bytes((0x56, length, checksum, 1)) + payload
+        left, right = dst.base - len(packet), dst.base + dst.length
+        for base, data, reason in (
+            (left, packet, "success"), (right, packet, "success"),
+            (left + 1, packet, "FramingShort"), (right - 1, packet, "FramingShort"),
+            (right, packet[:-1], "LengthOutOfBounds" if length else "FramingShort"),
+            (right, packet[:2] + bytes([checksum ^ 1]) + packet[3:], "ChecksumRejected"),
+            (right, bytes((0x56, 255, checksum, 0)) + payload, "BadMagicOrFlags"),
+        ):
+            arena = bytearray(b"\xa5" * 40)
+            arena[base:base + len(data)] = data
+            expected = arena.copy()
+            reads: set[int] = set()
+            writes: set[int] = set()
+            if reason != "FramingShort":
+                read_size = len(data) if reason in ("success", "ChecksumRejected") else 4
+                reads.update(range(base, base + read_size))
+                writes.update(range(dst.base, dst.base + 8))
+                expected[dst.base:dst.base + 8] = packet.ljust(8, b"\0") if reason == "success" else bytes(8)
+            machine = Machine(functions, arena)
+            result = machine.call("PrepareAndValidatePacket", dst, Span(base, len(data), False))
+            error, copied, _ = _packet_result(result, dst)
+            if ((error, copied) != (_ERRORS.get(reason, 0), length if reason == "success" else 0)
+                    or arena != expected or machine.reads != reads or machine.writes != writes):
+                raise ValueError(f"Stage 0 packet boundary mismatch for {reason} at length {length}, base {base}")
+            counts[reason] = counts.get(reason, 0) + 1
+    return counts
+
+
+def copy_entry_checks(functions: Mapping[str, Node]) -> dict[str, list[str]]:
+    """Run both outer guards until refusal or the first unresolved module constant."""
+    results: dict[str, list[str]] = {}
+    for name in ("Submit", "Take"):
+        outcomes: list[str] = []
+        for readable, writable in ((False, False), (False, True), (True, False), (True, True)):
+            ring = {"Generation": 1, "Produced": 1, "Consumed": 0}
+            before = ring.copy()
+            meta = Span(0, 1024, writable, readable)
+            staging = Span(1024, 262144, name == "Submit")
+            caller = Span(263168, 1, name == "Take")
+            args = (1, 7, 0, caller, 1, 1, 42) if name == "Submit" else (caller, 1, 42, 77)
+            machine = Machine(functions, bytearray(263169))
+            fields = ["CanRead"]
+            if readable:
+                fields.append("CanWrite")
+            if readable and writable:
+                fields.append("Length")
+            try:
+                result = machine.call(name, ring, meta, staging, *args)
+            except _UnboundName as error:
+                if not (readable and writable and error.name == "META_BYTES"):
+                    raise
+                outcomes.append("blocked_at_META_BYTES")
+            else:
+                if result is not False or (readable and writable):
+                    raise ValueError(f"Stage 0 {name}: wrong metadata permission verdict")
+                outcomes.append("refused_" + ("read_only" if readable else "write_only" if writable else "no_rights"))
+            if (machine.descriptor_reads != [(meta, field) for field in fields]
+                    or machine.reads or machine.writes or machine.field_writes or ring != before):
+                raise ValueError(f"Stage 0 {name}: unexpected metadata guard effects")
+        results[name] = outcomes
+    return results
 
 
 def copy_guard_checks(functions: Mapping[str, Node]) -> dict[str, int]:
