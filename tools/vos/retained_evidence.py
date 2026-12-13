@@ -24,7 +24,8 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import BinaryIO, cast
 from urllib.parse import quote, unquote
 
-from vos import receipts
+from vos import corpus, receipts
+from vos.corpus import ARCHIVE_SUFFIX
 from vos.jsonutil import unique_object
 
 EVIDENCE = "docs/implementation/retained-evidence"
@@ -38,6 +39,48 @@ _COPY_CHUNK = 256 * 1024
 def _cited(rel: str) -> str:
     """The path a citation names for the copy at `rel`; guest paths are absolute."""
     return "/" + rel if rel.startswith("root/") else rel
+
+
+def _record_path(path: Path, safe_dirs: set[Path] | None = None) -> Path:
+    """Locate one logical record without following links or choosing between copies."""
+    if ".." in path.parts or path.name.casefold().endswith(ARCHIVE_SUFFIX):
+        raise ValueError(f"invalid logical record path {path}")
+    archive = path.with_name(path.name + ARCHIVE_SUFFIX)
+    checked: set[Path] = set() if safe_dirs is None else safe_dirs
+    _no_links(path, checked)
+    _no_links(archive, checked)
+    if not archive.exists():
+        return path
+    if path.exists():
+        raise ValueError(f"colliding plain and archived records for {path}")
+    return archive
+
+
+def record_exists(path: Path) -> bool:
+    """Check for a plain or losslessly archived record by its original name."""
+    return _record_path(path).is_file()
+
+
+def _decode_record(path: Path, blob: bytes) -> bytes:
+    """Remove only the outer archive layer, preserving any native compression."""
+    if not path.name.endswith(ARCHIVE_SUFFIX):
+        return blob
+    try:
+        return corpus.gzip_contents(blob)
+    except (OSError, ValueError, EOFError, zlib.error) as error:
+        raise ValueError(f"invalid record archive {path}: {error}") from error
+
+
+def read_record_snapshot(path: Path) -> tuple[Path, bytes, bytes]:
+    """Capture the physical path, stored bytes and original bytes in one read."""
+    stored = _record_path(path)
+    blob = stored.read_bytes()
+    return stored, blob, _decode_record(stored, blob)
+
+
+def read_record(path: Path) -> bytes:
+    """Read the bytes originally observed at a logical record path."""
+    return read_record_snapshot(path)[2]
 
 
 def _tracked(root: Path) -> list[str]:
@@ -209,8 +252,8 @@ def _bundles(evidence: Path, names: set[str], data: dict[str, bytes], copies: di
 def _read_copy(path: Path, rel: str) -> tuple[bytes | None, _Identity | None, list[str]]:
     local_findings: list[str] = []
     try:
-        blob = path.read_bytes()
-    except OSError as error:
+        blob = _decode_record(path, path.read_bytes())
+    except (OSError, ValueError) as error:
         local_findings.append(f"{rel}: retained copy cannot be read ({error})")
         return None, None, local_findings
     identity = _bytes_identity(blob)
@@ -235,8 +278,19 @@ def _scan_tracked_file(
     by_cited: dict[str, str],
     top_groups: dict[str, list[tuple[str, list[str]]]],
     copies: dict[str, _Identity],
+    stored_paths: dict[str, str],
 ) -> tuple[list[str], set[str], set[str], int]:
-    text = (root / name).read_text(encoding="utf-8", errors="replace")
+    logical = name.removesuffix(ARCHIVE_SUFFIX)
+    if logical == name:
+        text = (root / name).read_text(encoding="utf-8", errors="replace")
+    else:
+        try:
+            stored_path = _record_path(root / logical)
+            if stored_path != root / name:
+                raise ValueError("missing indexed archive")
+            text = _decode_record(stored_path, stored_path.read_bytes()).decode("utf-8")
+        except (OSError, ValueError) as error:
+            return [f"{name}: citation record cannot be read ({error})"], set(), set(), 0
     # An exact citation must contain its directory prefix, including the slash.
     present = {
         cited
@@ -251,7 +305,7 @@ def _scan_tracked_file(
     local_seen: set[str] = set()
     local_roots: set[str] = set()
     local_compared = 0
-    if name.endswith(".json"):
+    if logical.endswith(".json"):
         if not present:
             return local_findings, local_seen, local_roots, local_compared
         try:
@@ -295,10 +349,11 @@ def _scan_tracked_file(
         target = ((root / name).parent / named).resolve()
         if not target.is_relative_to(evidence):
             continue
-        rel = target.relative_to(evidence).as_posix()
-        if rel == "README.md":
+        stored = target.relative_to(evidence).as_posix()
+        if stored == "README.md":
             continue  # The directory's guide is documentation, not retained evidence.
-        if rel not in copies:
+        rel = stored.removesuffix(ARCHIVE_SUFFIX)
+        if stored_paths.get(rel) != stored or rel not in copies:
             local_findings.append(f"{name}: links {match['target']}, which is not a retained copy")
             continue
         local_seen.add(_cited(rel))
@@ -320,16 +375,28 @@ def findings(root: Path) -> tuple[list[str], int]:
     """Each disagreement between the copies and their citations, and the hashes compared."""
     tracked = _tracked(root)
     prefix = EVIDENCE + "/"
-    names = {name[len(prefix):] for name in tracked
-             if name.startswith(prefix) and name != prefix + "README.md"}
     findings: list[str] = []
+    stored_paths: dict[str, str] = {}
+    seen_paths: set[str] = set()
+    for name in tracked:
+        if not name.startswith(prefix) or name == prefix + "README.md":
+            continue
+        stored = name[len(prefix):]
+        rel = stored.removesuffix(ARCHIVE_SUFFIX)
+        if rel.casefold() in seen_paths:
+            findings.append(f"{stored}: colliding retained record path {rel}")
+            continue
+        seen_paths.add(rel.casefold())
+        stored_paths[rel] = stored
+    names = set(stored_paths)
     data: dict[str, bytes] = {}
     copies: dict[str, _Identity] = {}
     safe_dirs: set[Path] = set()
     readable: list[str] = []
     for rel in sorted(names):
         try:
-            _no_links(root / prefix / rel, safe_dirs)
+            if _record_path(root / prefix / rel, safe_dirs) != root / prefix / stored_paths[rel]:
+                raise ValueError("stored path differs from the index")
         except (OSError, ValueError) as error:
             findings.append(f"{rel}: retained copy cannot be read ({error})")
         else:
@@ -338,10 +405,10 @@ def findings(root: Path) -> tuple[list[str], int]:
         workers = min(8, os.process_cpu_count() or 1, len(readable))
         with ThreadPoolExecutor(max_workers=workers) as pool:
             read_results = list(pool.map(
-                lambda rel: _read_copy(root / prefix / rel, rel), readable,
+                lambda rel: _read_copy(root / prefix / stored_paths[rel], rel), readable,
             ))
     else:
-        read_results = [_read_copy(root / prefix / rel, rel) for rel in readable]
+        read_results = [_read_copy(root / prefix / stored_paths[rel], rel) for rel in readable]
     for rel, (blob, identity, local_findings) in zip(readable, read_results, strict=True):
         if identity is not None:
             copies[rel] = identity
@@ -361,20 +428,20 @@ def findings(root: Path) -> tuple[list[str], int]:
     compared = 0
     seen: set[str] = set()
     roots: set[str] = set()
-    scan_names = [name for name in tracked
-                  if not name.startswith(prefix) and name.endswith((".md", ".json"))]
+    scan_names = [name for name in tracked if not name.startswith(prefix)
+                  and name.endswith((".md", ".json", ".json" + ARCHIVE_SUFFIX))]
     if len(scan_names) > 32:
         workers = min(8, os.process_cpu_count() or 1, len(scan_names))
         with ThreadPoolExecutor(max_workers=workers) as pool:
             scan_results = list(pool.map(
                 lambda name: _scan_tracked_file(
-                    root, name, evidence, prefix, by_cited, top_groups, copies,
+                    root, name, evidence, prefix, by_cited, top_groups, copies, stored_paths,
                 ),
                 scan_names,
             ))
     else:
         scan_results = [
-            _scan_tracked_file(root, name, evidence, prefix, by_cited, top_groups, copies)
+            _scan_tracked_file(root, name, evidence, prefix, by_cited, top_groups, copies, stored_paths)
             for name in scan_names
         ]
     for local_findings, local_seen, local_roots, local_compared in scan_results:
@@ -522,6 +589,8 @@ def produce(root: Path, destination: str, members: list[Member], *,
     for member in members:
         path = _portable(member.path)
         folded = path.casefold()
+        if folded.endswith(ARCHIVE_SUFFIX):
+            raise ValueError(f"reserved archive suffix in member name {path!r}")
         if any(part.casefold() == "manifest.json" for part in path.split("/")):
             raise ValueError("a selected member may not be a nested or replacement manifest")
         if (folded in names or any(folded.startswith(name + "/")

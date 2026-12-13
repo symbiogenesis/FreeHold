@@ -124,6 +124,60 @@ def _write_tree(root: Path, files: dict[str, bytes]) -> tuple[list[str], int]:
     return _findings(root)
 
 
+def _archived_records() -> None:
+    """Archives preserve the original observations throughout the citation chain."""
+    files = _bundle_tree(explicit=True)
+    member = f"{EVIDENCE}/q39/bundle/record.json"
+    report = f"{EVIDENCE}/root/build/report.json"
+    note = "docs/implementation/log.md"
+    suffix = ".archive.gz"
+    original = files.pop(member)
+    sha = receipts.digest_bytes(original)
+    archived = gzip.compress(original, mtime=0)
+    files[member + suffix] = files[report + suffix] = archived
+    files[note] += (f"[Report](retained-evidence/root/build/report.json{suffix}), SHA256 `{sha}`.\n").encode()
+    citation = json.dumps({"path": "/root/build/report.json", "sha256": sha}).encode()
+    files["external.json" + suffix] = gzip.compress(citation, mtime=0)
+    with sandbox_tree(dict.fromkeys(files, "placeholder")) as root:
+        findings, compared = _write_tree(root, files)
+        ensure(not findings and compared == 5, f"archived identities and citations must agree: {findings}")
+        for path, expected in ((member, original), ("external.json", citation), (note, files[note])):
+            ensure(retained_evidence.record_exists(root / path)
+                   and retained_evidence.read_record(root / path) == expected,
+                   f"logical record {path} must deliver the observed bytes")
+            physical = path if path in files else path + suffix
+            ensure(retained_evidence.read_record_snapshot(root / path) == (root / physical, files[physical], expected),
+                   f"the snapshot must bind both the stored and observed bytes for {path}")
+        ensure(not retained_evidence.record_exists(root / "absent"), "missing record must stay absent")
+        for name, damaged, expected_finding in (
+                (report + suffix, b"", "invalid record archive"),
+                (report + suffix, archived[:-1], "invalid record archive"),
+                (report + suffix, gzip.compress(b"{"), "not valid JSON"),
+                (member + suffix, gzip.compress(b"{}"), "stored hash or size"),
+                (note, files[note].replace(suffix.encode(), b""), "which is not a retained copy"),
+                (note, files[note].replace(sha.encode(), receipts.digest_bytes(archived).encode()),
+                 "not its retained copy's bytes"),
+                ("external.json" + suffix, b"plaintext", "invalid record archive"),
+                ("external.json" + suffix, gzip.compress(citation.replace(sha.encode(), b"0" * 64)),
+                 "not its retained copy's bytes")):
+            findings, _ = _write_tree(root, files | {name: damaged})
+            ensure(any(expected_finding in item for item in findings),
+                   f"invalid archive or citation {name} must fail with {expected_finding}: {findings}")
+        (root / member).write_bytes(original)
+        for reader in (retained_evidence.record_exists, retained_evidence.read_record):
+            try:
+                reader(root / member)
+            except ValueError as error:
+                ensure("colliding" in str(error), f"wrong duplicate record diagnostic: {error}")
+            else:
+                raise AssertionError("a plain file cannot override an archive")
+    findings, _ = _audit_bytes(files | {member: original})
+    ensure(any("colliding" in item for item in findings), f"duplicate logical names must fail: {findings}")
+    findings, _ = _audit_bytes(files, missing=member + suffix, untracked={member: original})
+    ensure(any("no indexed readable copy" in item for item in findings),
+           f"an untracked plain copy cannot replace an indexed archive: {findings}")
+
+
 def _bundle_controls() -> None:
     with sandbox_tree(dict.fromkeys(_bundle_tree("identity", explicit=False), "placeholder")) as id_root:
         for explicit in (False, True):
@@ -418,7 +472,7 @@ def _producer_refusals() -> None:
         for names in (("same.txt", "same.txt"), ("same.txt", "SAME.txt"),
                       ("record.txt", "record.txt/child"), ("Folder/a", "folder/b"),
                       ("../escape",), ("manifest.json",), ("child/manifest.json",),
-                      ("a//b",), ("C:record",), ("a:stream",), ("NUL.txt",)):
+                      ("a//b",), ("C:record",), ("a:stream",), ("NUL.txt",), ("a.archive.gz",)):
             selected = [retained_evidence.Member(source, name) for name in names]
             try:
                 retained_evidence.produce(root, "bundle", selected, note=Path("docs/note.md"))
@@ -514,6 +568,7 @@ def _retain_command() -> None:
 def cases() -> list[Case]:
     return [Case("retained-copies-match-their-citations", _live),
             Case("retained-copy-defects-are-refused", _controls),
+            Case("archived-records-preserve-evidence-and-citation-identities", _archived_records),
             Case("rooted-bundle-members-bind-their-bytes", _bundle_controls),
             Case("gzip-bundle-members-bind-stored-and-decoded-bytes", _gzip_bundle_controls),
             Case("retain-payloads-only-for-manifests-and-possible-gzip-members", _copy_payloads),

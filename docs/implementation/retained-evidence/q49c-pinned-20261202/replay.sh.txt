@@ -1,5 +1,0 @@
-set -eu
-root=/mnt/c/Users/symbi/source/repos/VerifiedOS/.worktrees/ready-device-20261202
-lane=/root/build/lane-ready-device-20261202
-cd $lane
-MAKEFLAGS='CFG_LDFLAGS_VERILATED=' PYTHONDONTWRITEBYTECODE=1 /root/.local/bin/python3.15 $root/tools/cheri-equiv/q49c_block_protocol.py --model-receipt /root/build/q25b-simulator-1125/simulator-build.json --sail-include /root/.opam/verifiedos-sail-0.20.3-ocaml-5.4.1/share/sail/lib --verilator $lane/verilator-pinned-5.054/bin/verilator --verilator-archive $lane/verilator-5.054.tar.gz --output $lane/q49c-pinned-final
