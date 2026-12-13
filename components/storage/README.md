@@ -444,13 +444,21 @@ write and a failed FLUSH. The codec refuses malformed checkpoints and
 substituted ciphertext. The placement controls preserve the first acknowledged
 payload through all writes of a second insertion, including a partially filled
 last block. Exhaustion and an overwrite attempt issue no writes, and bypassing
-placement refuses before publishing redo. An extent region zeroed after
-acknowledgment still has its full allocation protected by the recovered leaves.
+placement refuses before publishing redo.
 Live controls in both volumes check authenticated nonempty and empty reads,
 cross-domain and short-buffer refusals before device reads, and ciphertext
-corruption after open. The multi-block control loses the second read
-acknowledgment, keeps the caller's output intact and reads successfully after
-reset and reopen.
+corruption after open. Corruption of the final ciphertext byte of a two-block
+extent leaves the caller's buffer and length untouched. The earlier object
+remains readable. Losing the second read acknowledgment also preserves both
+outputs and requires reset and reopen before retry.
+
+The deletion control retains a snapshot of both objects. After a failed redo
+flush or a reset before checkpoint publication, the current root still returns
+the second object. After publication but before acknowledgment, recovery
+replays the deletion. The live lookup misses without reading payload blocks,
+and the deadlist still identifies the retained leaf. Zeroing the extent region
+before and after the deletion checks that the authenticated descriptors protect
+its full allocation even when only the snapshot names the last blocks.
 
 ### Target lowering preflight
 

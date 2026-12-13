@@ -251,7 +251,18 @@ The [four-layer stack](docs/spec.md#10-storage--state) composes Gallina modules 
   Re-express Dafny **VeriBetrFS**'s B^ε-tree as L1 Gallina and **Perennial/GoJournal**'s journal design as L0 Gallina (its proof is Coq, code Go via Goose). Read the selected Perennial crash weakest preconditions, recovery/refinement lemmas and record transfer to this crash model before duplicating machinery. Goose's trusted translation/Go model supplies no Gallina/source or CHERI connection; add no Go runtime or second authoritative semantics. Use [crypto](#4-verified-crypto-core-coq) for per-extent AEAD.
 - **Plan:** compose L0 journal, parametric L1 CoW B-tree instantiated per object class, L2 typed keys/snapshot-version-in-key/RefFS semantics, and L3 per-domain AEAD/non-interference. Exercise Wasm over an in-memory disk; lower GC-free through CompCert-C/VST and CHERI-CompCert to purecap on the emulator's modeled block device.
 
-  Use the same L1 for metadata/secondary-index keys and one L0 transaction for objects, metadata and indexes. Derive bounded live-query deltas from committed typed-key changes; test confidentiality-domain/namespace-capability scope, crash atomicity, ordered delivery and overflow-to-rescan. Build the [system-integrity/transactor store](#6-ostree-style-object-system--update-transactor-coq) before the bcachefs-class user-data instance on the same codebase ([§10](docs/spec.md#10-storage--state)). Defer replication, EC, tiering, copygc and FTL to the safe-Rust availability workstream.
+  Use the same L1 for metadata and secondary-index keys and one L0 transaction
+  for objects, metadata and indexes. Derive bounded live-query deltas from
+  committed typed-key changes. Test confidentiality-domain and namespace-capability
+  scope, crash atomicity, ordered delivery and rescan on overflow. Build the
+  [system-integrity/transactor store](#6-ostree-style-object-system--update-transactor-coq)
+  before the [Bcachefs-inspired user-data instance](docs/background/inspirations.md#bcachefs-and-the-mutable-filesystem)
+  on the same codebase ([§10](docs/spec.md#10-storage--state)).
+
+  Carry the [typed device recovery cases](components/storage/README.md#typed-device-layout-and-codec)
+  into M5.3d's installed storage campaign. Defer replication, erasure coding,
+  tiering, copygc and the FTL to the safe Rust availability workstream, including
+  its [journal, stripe repair and writeback cases](docs/implementation/storage-recovery-policy.md#correction-below-authenticated-recovery).
 
 ---
 

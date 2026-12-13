@@ -954,14 +954,54 @@ The chain's endpoint is declined for the same reason: it climbs toward a modern 
 
 ---
 
-## bcachefs: the CoW filesystem featureset, made verifiable
+## Bcachefs and the mutable filesystem
 
-bcachefs is the direct model for the mutable filesystem: an *elegant* copy-on-write filesystem whose whole architecture is **"everything is a b-tree,"** with per-extent checksumming, encryption, replication (RAID), erasure coding, tiering/caching, O(1) snapshots and reflinks, and a write-ahead journal. [§10](../spec.md#10-storage--state) adopts the featureset almost entire and makes it **verifiable**: the **L1 unified CoW B-tree with buffered updates** (VeriBetrFS supplies this B^ε refinement; bcachefs contributes the unified-keyspace organization), **snapshots as a version field in the key** (bcachefs-subvolume style), reflink/dedup as refcounted CoW extent sharing, replication/EC/tiering/copygc pushed **below the integrity line** as availability-only block services ([§10](../spec.md#10-storage--state), [§12](../spec.md#12-system-servers-contained-outside-the-tcb)), and the journal as the **L0** crash-safety trunk. bcachefs's sharpest idea, **the checksum *is* the MAC**, becomes [§10](../spec.md#10-storage--state)'s **per-extent AEAD** (the Poly1305/GHASH tag serving as the stored checksum), joined to a machine-checked proof: *bcachefs has the mechanism; this has the mechanism **and** the theorem*: the crypto reduction (scheme is IND-CCA/INT-CTXT) ⋈ the storage data-noninterference, at the extent's functional spec ([§5](../spec.md#5-languages--verification), [§10](../spec.md#10-storage--state)).
-The [bcachefs performance documentation](https://bcachefs-docs.readthedocs.io/en/latest/performance.html) describes large B+ nodes updated through internal logs. That is distinct from a B^ε tree's buffered propagation of update messages through the index, whose scheduling and query work require their own argument ([B^ε update scheduling](https://arxiv.org/abs/2404.17544)). R-10-004 keeps B^ε as the incumbent for singleton unbatched writes under full-block redo double-writing while requiring an explicit comparison with plain CoW B+ under the same journal, device and recovery contract. Under L0 transaction batching (applying a sorted batch in a single top-down CoW pass, `vos_tree_insert_batch`) or direct out-of-place CoW shadow-paging (`p + 1` writes and two barriers), plain CoW B+ satisfies the endurance, capacity, and worst-case lookup/flush bounds while eliminating the four B^ε message-buffer refinement obligations. Five classical CoW B-tree simplifications join that path: Rodeh's (*"B-trees, Shadowing, and Clones"*, ACM TOS 2008) lazy CoW deletion without underflow sibling merges (`vos_tree_delete`, R-10-010), Blelloch et al.'s (PAM, PPoPP 2018) single-pass sorted-batch top-down CoW update (`vos_tree_insert_batch`, R-10-004), ZFS's (Bonwick/Ahrens) $O(1)$ birth-generation (`Node.gen`) deadlist reclamation across snapshots (`vos_tree_can_reclaim_node`, R-10-010), coordinate-derived 96-bit AES-GCM nonces from parent-held `(domain_epoch, generation, node_id, kind)` pointers plus $O(\log_B N)$ path-local authenticated admission (`vos_tree_lookup_path`, R-10-022a), and canonical history-independent bottom-up sorted packing during copying GC and checkpoint compaction (`vos_tree_compact`, R-10-021).
+Bcachefs is a design reference for [FreeHold's mutable store](../spec.md#r-10-010).
+Its [journalled B+ trees](https://bcachefs-docs.readthedocs.io/en/latest/performance.html)
+log updates within large nodes. Its [snapshot design](https://bcachefs.org/Snapshots/)
+adds a snapshot ID to keys and checks ancestry during lookup. FreeHold uses
+typed, versioned keys and selects an authenticated CoW root before lookup.
+Reflinks share extents by reference count. The [bounded index comparison](../implementation/comparisons/storage-index.md#proof-scope-and-prior-art)
+separates node-local logging from VeriBetrFS-style [Bε message propagation](https://arxiv.org/abs/2404.17544).
+The [index selection](../implementation/comparisons/storage-index.md#reproduction-and-disposition)
+still depends on the composition's batching, endurance and worst-case cost.
+
+The [CoW updater](../../components/storage/tree-update.md) applies sorted
+batches in one top-down pass, deletes lazily and compacts bottom-up in
+canonical order. Related precedents include [Rodeh's work on shadowing](https://research.ibm.com/publications/b-trees-shadowing-and-clones),
+[PAM's bulk updates](https://www.cs.cmu.edu/~yihans/papers/pam.pdf) and
+[ZFS deadlists organized by birth time](https://papers.freebsd.org/2019/BSDCan/ahrens-How_ZFS_Snapshots_Really_Work.files/ahrens-How_ZFS_Snapshots_Really_Work.pdf#page=16).
+
+For encrypted data, Bcachefs [uses a MAC as the checksum](https://bcachefs.org/Encryption/).
+FreeHold's [extent reader](../spec.md#r-10-022a) checks AES-GCM against the
+parent's tag and nonce. A [separate keyed digest](../spec.md#r-10-015)
+supports deduplication within one domain. The [composition of encryption and storage noninterference](../spec.md#r-10-025)
+remains a proof obligation.
+
+[Version 1.40.0](https://github.com/koverstreet/bcachefs-tools/blob/v1.40.0/Changelog.mdwn)
+completed the Rust port, replacing manual continuations with Rust async and
+isolating OS-specific code behind a portability layer. Vendored kernel support
+still includes C shims.
+[The maintainer](https://www.patreon.com/bcachefs/posts/and-now-we-are-178028089)
+identifies remaining unsafe Rust in transaction lifetimes and backreferences
+and describes formal verification as exploratory. FreeHold's design retains
+the [Gallina and CompCert-C filesystem](../../PLAN.md#7-filesystem-coq) and
+[safe Rust block services](../spec.md#r-12-024). It imports no Bcachefs code,
+on-disk format or proof.
+
+The release adds checksums for inline data, separates unlink from cleanup,
+and resumes interrupted subvolume deletion on mount. [Version 1.40.1](https://github.com/koverstreet/bcachefs-tools/blob/v1.40.1/Changelog.mdwn)
+repairs orphaned snapshots left by incomplete deletions. FreeHold stores
+extent descriptors inline and payloads separately. Its [native recovery controls](../../components/storage/README.md#typed-device-layout-and-codec)
+check that damage late in an extent releases no prefix and that a deleted key
+can remain pinned by a snapshot without reappearing in the live tree.
+The [planned availability service cases](../implementation/storage-recovery-policy.md#correction-below-authenticated-recovery)
+cover journal replicas, stripe replacement and bounded writeback.
 
 [BeamFS](https://github.com/roastercode/beamfs/tree/ffea78a1846917056f6b3b7bce089af194d293cb), assessed on 2026-10-19, is a convergent correction design to assess beneath the existing authentication boundary. Its single-device data capsules interleave sixteen RS(255,239) codewords, illustrating how codeword placement changes resilience to clustered damage. The transferable lesson is to qualify the error distribution and recovery unit, including metadata and parity, rather than quote an aggregate correction count. This reinforces R-10-021's availability boundary and R-12-026–R-12-030's media protection; no BeamFS implementation or proof is adopted. Linux's [dm-verity FEC](https://docs.kernel.org/admin-guide/device-mapper/verity.html#forward-error-correction) supplies the complementary pattern: invoke correction after an I/O or hash failure, then verify the reconstructed block against the independently expected hash. The [layout assessment](architectural-alternatives.md#beamfs-style-single-device-fec-deferred) records the deferred choices and their recovery costs; the [recovery policy](../implementation/storage-recovery-policy.md#correction-below-authenticated-recovery) retains the complete-transaction boundary.
 
-The one deliberate subtraction is **compression**, dropped as a *security gain*: it deletes the compress-then-encrypt ratio oracle (CRIME/BREACH class) and removes a decompressor from the read path ([§10](../spec.md#10-storage--state)).
+FreeHold [excludes filesystem compression](../spec.md#r-10-018) to remove
+the compress-then-encrypt length oracle and the read-path decompressor.
 
 ---
 
