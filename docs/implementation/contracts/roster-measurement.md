@@ -96,7 +96,7 @@ acknowledgment clock sample and status. A successful acknowledgment advances
 the epoch once, reports the retired phase and removes the selected members from
 the started set. The focused host controls exercise the bitmap transition and
 refuse changed bits, wrong memory effects and incomplete or ambiguous order.
-The earlier [retained scalar aggregate](../retained-evidence/root/build/scalar-join/report.json)
+The earlier [retained scalar aggregate](../retained-evidence/root/build/scalar-join/report.json.archive.gz)
 includes a refusal that advances the epoch after bitmap publication. A fresh
 target capture is required for the new initial-word observation.
 
@@ -327,7 +327,7 @@ request. The image-bound reader
 refuses a submitted payload length that differs from the take even when the
 test supplies the changed trace digest. The take, drain and terminal observations
 also reproduce for both standalone development ELF replicas, using the image and
-trace digests in the [notification report](../retained-evidence/holdfast-q25bb-standalone-runtime-20261125/report.json)
+trace digests in the [notification report](../retained-evidence/holdfast-q25bb-standalone-runtime-20261125/report.json.archive.gz)
 and the [archived image envelope](../retained-evidence/holdfast-q25bb-target-envelope-20261126/archived-notification-envelope.json).
 The [retained fixed-package replays](boot-roster.md#fixed-package-image-observation)
 supply two translated images with separate caller and copy-service executable

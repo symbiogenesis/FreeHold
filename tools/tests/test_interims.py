@@ -244,7 +244,7 @@ def _every_tracked_file_is_read_or_reported() -> None:
 
 
 def _compressed_evidence_is_read_or_refused() -> None:
-    evidence = interims.COMPRESSED_EVIDENCE + "campaign.log.gz"
+    evidence = corpus_mod.COMPRESSED_EVIDENCE + "campaign.log.gz"
     tree = {REGISTER: _register(_EMPTY), interims.PLAN: _PLAN, interims.LOG: _LOG,
             interims.RECORD: _RECORD, evidence: "placeholder"}
     header = io.BytesIO()

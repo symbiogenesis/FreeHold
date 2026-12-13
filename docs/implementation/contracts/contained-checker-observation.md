@@ -649,11 +649,11 @@ SIGTERM exit. The early-exit control preserves its actual terminal reason and
 refuses the missing stop. The debugger exits zero and the owned inferior is
 reaped without force in both runs. Raw streams stay in
 `/root/build/lane-plan-q39-live-20261129/parser-observer-full-stack-control/`
-in `VerifiedOS-Restored`. The fan-out retains the metadata export
+in the recovered WSL distribution. The fan-out retains the metadata export
 `q39-parser-full-stack-control.json`, SHA-256
 `40800d11fe749c20b2e1b1bcd112a774d4cbf3c44579649de8d3774ef93dd790`.
 
-In the dedicated checkout in `VerifiedOS-Restored`, use
+In the dedicated checkout in the recovered WSL distribution, use
 `python3 tools/run.py compiler-build observe-parser --source <private-checkout> --revision <public-commit> --owner <worker> --lane-root <native-lane>`
 to check the committed inputs and planned invocation without launching a checker.
 
@@ -695,7 +695,7 @@ reducing the right-hand side of a nested comparison in the fallback for two
 flexible heads. A surrounding frame is checking a let body.
 
 Match `stop.json`, `mi.log`, `inferior.maps` and `continuation.json` to the
-native artifact identities in the [matched stop report](../retained-evidence/q39/parser-matched-20261129/report.json).
+native artifact identities in the [matched stop report](../retained-evidence/q39/parser-matched-20261129/report.json.archive.gz).
 Check the ELF, installed sources and the two binutils against the continuation
 ledger. For the stopped frame, subtract the executable mapping base
 `0xb6fac7fc0000` from its saved PC. For a caller, subtract a further four
@@ -725,7 +725,7 @@ needs a landed capture method and bound under the
 
 The exact checker ELF and its `typeops.ml` identify places to read the argument
 index and delimit its conversion. The
-[matched stop report](../retained-evidence/q39/parser-matched-20261129/report.json)
+[matched stop report](../retained-evidence/q39/parser-matched-20261129/report.json.archive.gz)
 binds the continuation ledger, which records the checker, source and `objdump`
 used for this static reading. Inspect `0x4a7fd0` through `0x4a843b` in that ELF.
 `type_of_apply` starts the loop at argument zero. The loop saves the tagged OCaml
@@ -768,7 +768,7 @@ predicate before implementing or running the timed observer. A result applies
 to the selected interval and retains the exact observed prefix.
 
 Use only the sealed `vm-clean-rebuild-1` basis from the
-[matched stop](../retained-evidence/q39/parser-matched-20261129/report.json).
+[matched stop](../retained-evidence/q39/parser-matched-20261129/report.json.archive.gz).
 Its continuation record has SHA-256
 `8f2ac8b3f021c8f628f2bbe5b8b028d312c0849bc2710ed18ed3bb64dcd5b75b` and its
 checker has SHA-256
@@ -870,7 +870,7 @@ return to Q39.
 ### Timed control qualification and Parser observation outcome
 
 At `7caf820d`, both locked-OCaml native timed controls and offline replay passed
-in `VerifiedOS-Restored`:
+in the recovered WSL distribution:
 
 - **Short control (`timed_control short`):** `outcome = "successive_short_arguments"`
   across 6 stops and 2 complete intervals (`application = 1`, `index = 0` and
@@ -888,7 +888,7 @@ in `VerifiedOS-Restored`:
 
 After `--timed-preflight` verified all 17,785 bound inputs, the sole bounded
 `Parser` timed observation launched on the sealed `vm-clean-rebuild-1` basis in
-`VerifiedOS-Restored` (`elapsed = 11.291 s`, `checked_inputs = 17,785` pre- and
+the recovered WSL distribution (`elapsed = 11.291 s`, `checked_inputs = 17,785` pre- and
 post-capture). Across 2 stops (`arm` with argument 0 already live, followed by
 the 250 ms `timer` stop), the observer recorded `outcome = "long_argument"` for
 `application = 1`, `index = 0`: the single conversion interval remained active at
@@ -951,7 +951,7 @@ identifies the cause of the `application = 1`, `index = 0` stall:
 4. **Standalone synthetic confirmation:** Using the locked `q39-port`
    toolchain (`coqchk` SHA-256
    `512386977ad72517d53ba0338139e111b1cb594b46bc3549bdb388242b8316bb`) in
-   `VerifiedOS-Restored`, a self-contained `FMapAVL` functor reproducer
+   the recovered WSL distribution, a self-contained `FMapAVL` functor reproducer
    (zero CompCert or MenhirLib imports) checks byte-for-byte identical
    `Set Printing All` theorem statements and transparent definitions at
    `n_states = 40` between two proof scripts:

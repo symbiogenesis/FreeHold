@@ -2,7 +2,7 @@
 
 This document records third-party components, their licenses, and how FreeHold uses or distributes them. [COPYRIGHT.md](COPYRIGHT.md) covers content authored by this project. The upstream license texts govern each component; this record summarizes their application here.
 
-The [2026-11-08 dependency review](docs/implementation/evidence/dependency-refresh-20261108.json)
+The [2026-11-08 dependency review](docs/implementation/evidence/dependency-refresh-20261108.json.archive.gz)
 and the [2026-11-27 Rocq/opam refresh](docs/implementation/evidence/rocq-dependency-refresh-20261127.json)
 record licenses for reviewed packages and crates, sources retained unchanged,
 and the versions their constraints permit. Q45 tracks qualification of the
@@ -1013,7 +1013,7 @@ CompCert agreements do not extend to Vélus. Any commercial route must address b
 **Contained supervisor route evaluation.** M6.1b-i reads `LICENSE` at Vélus
 `27ba860c2624ba232816591290c6c119b9ead88a` and its CompCert gitlink
 `22c33b91d42c7df986c97b13b6cd630866a56494` before building the selected producer.
-The [trial receipt](components/supervisor/route/result.json) binds both license hashes and
+The [trial receipt](components/supervisor/route/result.json.archive.gz) binds both license hashes and
 the private toolchain. This finite research/evaluation use emits printed Clight
 for the authored supervisor node; the accepted purecap frontend refuses that
 unchanged exchange. Upstream source, binaries and generated trial products
@@ -1025,7 +1025,7 @@ or redistributed.
 license files before running the retained producer, by its implementer's
 attestation; Sections 2, 3, 4 and 7 read as recorded above, and the license and
 binary hashes match M6.1b-i's receipt. The
-[exchange result](components/supervisor/route/exchange-result.json) binds them. This
+[exchange result](components/supervisor/route/exchange-result.json.archive.gz) binds them. This
 finite research/evaluation use re-emits the node's printed Clight and emits an
 authored control program's. An authored normalizer removes the `_Alignas(8)`
 groups C11 forbids from that text, and the accepted purecap frontend then
@@ -1044,7 +1044,7 @@ copied none of it.
 as timestamped, hashed stages that print each file in full, once before
 authoring-time runs of the retained producer and once at provisioning; Sections
 2, 3, 4 and 7 read as recorded above, and the license and binary hashes match
-M6.1b-i's receipt. The [switch result](components/supervisor/route/switch-result.json) binds
+M6.1b-i's receipt. The [switch result](components/supervisor/route/switch-result.json.archive.gz) binds
 them. This finite research/evaluation use re-emits the node's printed Clight and
 M6.1b-iii's control program's, and emits an authored switch control program's.
 An authored rewrite lowers the five declared `switch` shapes of that text, after
@@ -1242,8 +1242,8 @@ graph-constrained advisories. No benchmark was executed. No crate source or
 resulting executable is conveyed here.
 
 The 2026-10-19 optional-tool refresh passes the actual
-[LSP protocol qualification](docs/implementation/retained-evidence/dependencies-20261019/sail-tools/lsp.json)
-and [Isla replay qualification](docs/implementation/retained-evidence/dependencies-20261019/sail-tools/isla.json).
+[LSP protocol qualification](docs/implementation/retained-evidence/dependencies-20261019/sail-tools/lsp.json.archive.gz)
+and [Isla replay qualification](docs/implementation/retained-evidence/dependencies-20261019/sail-tools/isla.json.archive.gz).
 The LSP uses the declared 300-second strict-batch bound; optional in-process
 cancellation remains unsupported. These are advisory development tools, not model
 or proof-gate verdicts.

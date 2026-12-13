@@ -51,7 +51,8 @@ def _fixture() -> Generator[tuple[inputs.InputSources, Path]]:
         config = _write(original / "compiler/Makefile.config", b"configuration")
         copied_config = _write(basis / "compiler/Makefile.config", b"configuration")
         history = {row.path.as_posix(): row.sha256 for row in (parser, receipt, config)}
-        history[inputs._HISTORICAL_LOCK] = lock.sha256
+        original_lock = (original / "tools/opam/contained-compiler.lock").as_posix()
+        history[original_lock] = lock.sha256
         for name in inputs._HELPERS:
             history[inputs._HISTORICAL_HELPER_DIR + name] = _hash(name.encode())
         seal = _write(basis / "compile-seal.json", _json({
@@ -59,7 +60,7 @@ def _fixture() -> Generator[tuple[inputs.InputSources, Path]]:
             "kernel_options": ["-bytecode-compiler", "yes"],
             "kernel_profile": "locked-rocq9.3-bytecode-compiler-yes",
             "original": original.as_posix(),
-            "lock": inputs._HISTORICAL_LOCK,
+            "lock": original_lock,
             "lock_sha256": lock.sha256,
             "helpers": {name: value for name, value in history.items()
                         if name.startswith(inputs._HISTORICAL_HELPER_DIR)},
@@ -95,7 +96,11 @@ def _fixture() -> Generator[tuple[inputs.InputSources, Path]]:
             ensure(argv[-1].startswith("1" * 40 + ":test/verifiedos-q39/"), "wrong Git blob source")
             return subprocess.CompletedProcess(argv, 0, argv[-1].split("/")[-1].encode())
 
-        with patch.object(inputs, "_BASIS", basis), patch.object(inputs.subprocess, "run", side_effect=read_helper):
+        with (
+            patch.object(inputs, "_BASIS", basis),
+            patch.object(inputs, "_HISTORICAL_LOCK_PATH_SHA256", _hash(original_lock.encode())),
+            patch.object(inputs.subprocess, "run", side_effect=read_helper),
+        ):
             yield inputs.InputSources(operation, h_bind, archive, root, git, ()), root
 
 
@@ -119,6 +124,8 @@ def _rehashes_the_union() -> None:
 
 
 def _refuses_changed_native_inputs() -> None:
+    with _fixture() as (sources, _), patch.object(inputs, "_HISTORICAL_LOCK_PATH_SHA256", "0" * 64):
+        _refused(sources.measure, "seal and historical operation differ")
     for filename in ("basis/config", "basis/switch.lock", "basis/compiler/Parser.vo", "gdb"):
         with _fixture() as (sources, root):
             sources.measure()
@@ -165,6 +172,10 @@ def _joins_original_basis() -> None:
         selected, catalog = bind([candidate])
         measured = selected.measure()
         basis = selected.retained_basis(catalog, measured)
+        packed = _write(root / "catalog.json.archive.gz", gzip.compress(catalog.path.read_bytes()))
+        archived = replace(sources, additional=(packed,))
+        ensure(archived.retained_basis(packed, archived.measure()) == replace(basis, catalog=packed),
+               "the archived catalog must bind the same candidate as the original")
         ensure(basis.original_root == original and basis.receipt.path == receipt, str(basis))
         ensure(basis.copied_seal.path == copied_seal and basis.configuration.path.parent == receipt.parent,
                str(basis))

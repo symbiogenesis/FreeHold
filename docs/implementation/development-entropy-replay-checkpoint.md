@@ -60,9 +60,8 @@ on close and converts protocol and callback failures to fixed safe diagnostics.
 
 ## Focused validation
 
-The isolated checkout is
-`C:\Users\symbi\source\repos\VerifiedOS\.worktrees\checklist-20261010-a`;
-its native lane is `/root/build/lane-checklist-20261010-a`. Strict candidate
+The isolated checkout `checklist-20261010-a` used the native lane
+`/root/build/lane-checklist-20261010-a`. Strict candidate
 typechecking passed with locked Sail 0.20.3 and the existing strict flags. The
 new C++ roots use explicit `--c-preserve` exports without changing acceptance
 flags or existing tests.

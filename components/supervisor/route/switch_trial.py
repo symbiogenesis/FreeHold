@@ -22,6 +22,7 @@ evidence; `state/trial.json` holds the verdict and the first failed clause.
 
 import argparse
 import datetime
+import gzip
 import hashlib
 import importlib
 import importlib.util
@@ -47,8 +48,8 @@ VELUS_FLAGS = ["-nomain", "-lib", "-header", "-dclight"]
 
 FROZEN = (
     "components/supervisor/route/start_restart.lus", "components/supervisor/route/oracle.c",
-    "components/supervisor/route/probe.py", "components/supervisor/route/result.json",
-    "components/supervisor/route/exchange-result.json", "components/supervisor/route/normalize.py",
+    "components/supervisor/route/probe.py", "components/supervisor/route/result.json.archive.gz",
+    "components/supervisor/route/exchange-result.json.archive.gz", "components/supervisor/route/normalize.py",
     "components/supervisor/route/token_compare.py", "components/supervisor/route/control.lus",
     "components/supervisor/route/control.py", "components/supervisor/route/switch_rewrite.py",
     "components/supervisor/route/switch_compare.py", "components/supervisor/route/switch_control.lus",
@@ -128,8 +129,8 @@ class Trial:
         self.state = self.lane / "state"
         self.route = self.wt / "components/supervisor" / "route"
         self.script = Path(__file__).resolve()
-        self.exchange = json.loads((self.route / "exchange-result.json").read_text("utf-8"))
-        self.prior = json.loads((self.route / "result.json").read_text("utf-8"))
+        self.exchange = json.loads(gzip.decompress((self.route / "exchange-result.json.archive.gz").read_bytes()))
+        self.prior = json.loads(gzip.decompress((self.route / "result.json.archive.gz").read_bytes()))
         tools = self.exchange["tools"]
         self.velus = Path(tools["velus"]["path"])
         self.source = self.velus.parent

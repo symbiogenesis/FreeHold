@@ -95,7 +95,7 @@
       "next_action": "Track upstream review and CI approval. After runtime qualification, use its bulk read in the local dump path and compare the emitted bytes across sparse holes, chunk boundaries and the last partial chunk.",
       "evidence": [
         "The matrix and formatting workflows report failure on the reviewed head with zero jobs recorded. The separate local harness supplies focused runtime evidence.",
-        "[FreeHold focused runtime qualification](https://github.com/symbiogenesis/VerifiedOS/actions/runs/39372528576) passed for exact PR head 75116a2423ad5ea8eba121fb859ac672ac0722c5 using harness revision 95ba606d6f18012560ac439d4323ebab0669b52f. This is separate focused evidence, not an upstream matrix pass.",
+        "[FreeHold focused runtime qualification](https://github.com/symbiogenesis/FreeHold/actions/runs/39372528576) passed for exact PR head 75116a2423ad5ea8eba121fb859ac672ac0722c5 using harness revision 95ba606d6f18012560ac439d4323ebab0669b52f. This is separate focused evidence, not an upstream matrix pass.",
         "[The emulator dump](../../model/c_emulator/riscv_sim.cpp) currently reads one byte at a time when filling its output buffer."
       ]
     },

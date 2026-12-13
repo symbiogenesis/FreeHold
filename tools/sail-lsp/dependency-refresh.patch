@@ -27,7 +27,7 @@
        state := Some (Server_state.load_project ~default_sail_dir:config.default_sail_dir [project_file])
    | None -> state := None
 +
-+(* VerifiedOS: file-cache refresh for standard dependency notifications. *)
++(* FreeHold refreshes the file cache on standard dependency notifications. *)
 +let open_documents () =
 +  Hashtbl.to_seq file_to_handle |> List.of_seq |> List.sort (fun (a, _) (b, _) -> String.compare a b)
 +

@@ -14,7 +14,7 @@ be counted repeatedly, and scheduling delays or gaps between samples can miss
 spikes; the requested interval and actual sample counts remain in the record.
 These comparisons supply no Host or Guest CI verdict.
 
-The [follow-through comparison](https://github.com/symbiogenesis/VerifiedOS/actions/runs/41160809136)
+The [follow-through comparison](https://github.com/symbiogenesis/FreeHold/actions/runs/41160809136)
 retains its [checker](41160809136-checker.json),
 [runner](41160809136-runner.json) and
 [proof-context](41160809136-proof-identity.json) records. Hoisting the initial
@@ -31,7 +31,7 @@ identities match and native cache controls pass; their timings also supply no
 additional speed factor. The records bind the measured source and corpus;
 subsequent evidence-only commits add no timing samples.
 
-The [complete earlier run](https://github.com/symbiogenesis/VerifiedOS/actions/runs/41110964006)
+The [complete earlier run](https://github.com/symbiogenesis/FreeHold/actions/runs/41110964006)
 retains its [checker](41110964006-checker.json),
 [runner](41110964006-runner.json) and
 [proof-context](41110964006-proof-identity.json) records. Checker reports matched
@@ -41,7 +41,7 @@ repair improved with identical reports and source-byte assertions. Installed
 proof identities matched and native cache controls passed. The small proof-context
 timing differences do not establish a repeatable speed factor.
 
-The [boundary-matcher comparison](https://github.com/symbiogenesis/VerifiedOS/actions/runs/41113896269)
+The [boundary-matcher comparison](https://github.com/symbiogenesis/FreeHold/actions/runs/41113896269)
 retains its [checker](41113896269-checker.json),
 [runner](41113896269-runner.json) and
 [proof-context](41113896269-proof-identity.json) records. Moving the streaming
@@ -52,14 +52,14 @@ revision; the retained record does not measure its replacement. The complete
 runner again preserves reports and byte assertions, with a repeatable proof-header
 improvement and a smaller Markdown difference.
 
-The [candidate-line comparison](https://github.com/symbiogenesis/VerifiedOS/actions/runs/41117791545)
+The [candidate-line comparison](https://github.com/symbiogenesis/FreeHold/actions/runs/41117791545)
 retains its [checker](41117791545-checker.json),
 [runner](41117791545-runner.json) and
 [proof-context](41117791545-proof-identity.json) records. The native candidate-line
 matcher alone also fails the complete checker runtime target, with equal reports
 and the retained memory reduction. It supplies no accepted scanner speed factor.
 
-The [possessive-ID and ASCII-glyph comparison](https://github.com/symbiogenesis/VerifiedOS/actions/runs/41118735840)
+The [possessive-ID and ASCII-glyph comparison](https://github.com/symbiogenesis/FreeHold/actions/runs/41118735840)
 retains its [checker](41118735840-checker.json),
 [runner](41118735840-runner.json) and
 [proof-context](41118735840-proof-identity.json) records. These changes reduce the
@@ -69,7 +69,7 @@ separate profiler trace covers the locked launcher waiting for its child, so it
 supplies no call-cost evidence for the checker. The revised diagnostic route
 profiles the benchmark worker directly.
 
-The [direct-worker diagnostic](https://github.com/symbiogenesis/VerifiedOS/actions/runs/41121547760)
+The [direct-worker diagnostic](https://github.com/symbiogenesis/FreeHold/actions/runs/41121547760)
 retains its complete [structured profile and worker report](41121547760-profile.json),
 including original artifact hashes. It profiles the actual checker and reports
 no findings. Repeated per-name and per-lineage absence searches dominate its call
@@ -77,7 +77,7 @@ costs; native regex execution is small by comparison. Profiling overhead supplie
 no paired speedup evidence. It motivated the direct-trie experiment evaluated
 separately below; this diagnostic does not qualify that implementation.
 
-The [direct-trie comparison](https://github.com/symbiogenesis/VerifiedOS/actions/runs/41152868322)
+The [direct-trie comparison](https://github.com/symbiogenesis/FreeHold/actions/runs/41152868322)
 retains its [checker](41152868322-checker.json),
 [runner](41152868322-runner.json) and
 [proof-context](41152868322-proof-identity.json) records. Reports, source-byte
@@ -86,7 +86,7 @@ checker time regresses further. That implementation is rejected. Its separate
 profile attributes the new overhead to native pattern searches, with the byte
 trie slower than the original byte scans.
 
-The [word-skipping comparison](https://github.com/symbiogenesis/VerifiedOS/actions/runs/41155386340)
+The [word-skipping comparison](https://github.com/symbiogenesis/FreeHold/actions/runs/41155386340)
 retains its [checker](41155386340-checker.json),
 [runner](41155386340-runner.json) and
 [proof-context](41155386340-proof-identity.json) records. Restoring the original
@@ -98,7 +98,7 @@ the full name trie. Proof-header repair again improves with equal reports and
 byte assertions; the proof-context timing difference remains inconclusive and
 native cache controls pass.
 
-The [first-character-filtered comparison](https://github.com/symbiogenesis/VerifiedOS/actions/runs/41156550085)
+The [first-character-filtered comparison](https://github.com/symbiogenesis/FreeHold/actions/runs/41156550085)
 retains its [checker](41156550085-checker.json),
 [runner](41156550085-runner.json) and
 [proof-context](41156550085-proof-identity.json) records. Both candidate checker
@@ -111,8 +111,8 @@ Installed proof-context identities match, native cache controls pass and their t
 difference remains inconclusive. The raw records identify the measured source
 revision; later evidence-only commits do not supply additional timing samples.
 
-The [initial attempt](https://github.com/symbiogenesis/VerifiedOS/actions/runs/41108543698)
-retains [partial runner evidence](41108543698-runner.json) and its
+The [initial attempt](https://github.com/symbiogenesis/FreeHold/actions/runs/41108543698)
+retains [partial runner evidence](41108543698-runner.json.archive.gz) and its
 [proof-context record](41108543698-proof-identity.json). Baseline source placement
 outside the repository prevented imports from locating repository-owned data. The
 checker failed before recording samples; the runner stopped before its complete

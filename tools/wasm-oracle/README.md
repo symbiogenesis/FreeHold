@@ -147,8 +147,9 @@ records fresh C and Wasm executions in the declared switch, installing the
 snapshot's exact packages. Both arms agree at all 84 positions, and their mask
 mutants agree with first failure 40; both crossed comparisons and all 84
 single-position corruption controls refuse agreement. The source-bound emulator
-comes from the successful [hosted model build](https://github.com/symbiogenesis/VerifiedOS/actions/runs/39358580038),
-which ran the complete CTest suite. The bundle retains that run's original
+comes from the successful [hosted model build](https://github.com/symbiogenesis/FreeHold/actions/runs/39358580038),
+whose [snapshot job](https://github.com/symbiogenesis/FreeHold/actions/runs/39358580038/job/118419113866)
+ran the complete CTest suite. The bundle retains that run's original
 revision, model receipt, verified download and runtime inventory alongside the
 comparison's sources, producer identities, package export and command results.
 This is the finite authored-C reference comparison under the component contract;

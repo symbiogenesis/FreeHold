@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from vos import env, receipts, rocqterm, sail_source
+from vos import env, receipts, retained_evidence, rocqterm, sail_source
 
 EVIDENCE = Path("docs/implementation/retained-evidence")
 SCOPED = EVIDENCE / "q35o-scope-20261023"
@@ -71,7 +71,11 @@ def _retained_source_inputs(checkout: Path) -> tuple[Path, Path, Path]:
 
 
 def _retained_backend_sources(checkout: Path) -> dict[str, str]:
-    identities = load(evidence_input(checkout / SCOPED, "source-identities.json"))
+    directory = checkout / SCOPED
+    raw = retained_evidence.read_record(directory / "source-identities.json")
+    if receipts.digest_bytes(raw) != load(directory / "manifest.json")["files"]["source-identities.json"]["sha256"]:
+        raise ValueError("unexpected SHA-256 for retained backend source identities")
+    identities = json.loads(raw)
     expected = {
         "original": f"/sail_coq_backend.{env.SAIL_VERSION}/{BACKEND_SOURCE}",
         "candidate": f"/backend/{BACKEND_SOURCE}",

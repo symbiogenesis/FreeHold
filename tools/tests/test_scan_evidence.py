@@ -34,6 +34,10 @@ def _expanded_reads_keep_scope_and_refresh() -> None:
         other.write_bytes(path.read_bytes())
         ensure(corpus.scan_bytes(root, "outside.gz") == other.read_bytes(),
                "compression has a declared evidence scope, not a suffix-only expansion")
+        archived = "docs/assurance/sail-assistance-evidence/report.json.archive.gz"
+        (root / archived).parent.mkdir(parents=True)
+        (root / archived).write_bytes(path.read_bytes())
+        ensure(corpus.scan_bytes(root, archived) == second, "standalone archives retain their original bytes")
         for bad in (b"", b"plaintext", gzip.compress(first)[:-3]):
             path.write_bytes(bad)
             try:

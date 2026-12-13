@@ -1,6 +1,6 @@
 # Supervisor producer compatibility trial
 
-**Decision: keep C as the M8a supervisor route.** The [source-bound result](result.json)
+**Decision: keep C as the M8a supervisor route.** The [source-bound result](result.json.archive.gz)
 records the first failed predicate: the real node compiles through Vélus, but
 its unchanged printed Clight is refused by the accepted purecap compiler before
 assembly. Vélus places `_Alignas(8)` on the two `unsigned long long` epoch
@@ -11,7 +11,7 @@ trial, not every possible Vélus route. No compiler port or printer rewrite was
 introduced, and final Vélus delivery stays after M8a.
 
 **Exchange repeat: refused at switch typing.** M6.1b-iii's
-[source-bound result](exchange-result.json) repeats the exchange with the
+[source-bound result](exchange-result.json.archive.gz) repeats the exchange with the
 [declared alignment erasure](#exchange-normalization-trial). The accepted
 frontend reports no alignment error for the normalized node, but refuses it
 before assembly: its typed scalar route does not implement Clight `switch`, and
@@ -20,7 +20,7 @@ probe still agrees with the C oracle on all 576 rows natively. No target image
 or target comparison verdict exists for the node, and the M8a route stays C.
 
 **Switch rewrite: target agreement.** M6.1b-iv's
-[source-bound result](switch-result.json) repeats the target legs with a
+[source-bound result](switch-result.json.archive.gz) repeats the target legs with a
 [declared switch rewrite](#switch-rewrite-trial) applied to the normalizer's output.
 The accepted typed route compiles the rewritten node. The unchanged probe, split
 into 24 programs that fit `compiler-diff`'s text window, agrees with the C oracle
@@ -233,7 +233,7 @@ identity, `provision` prints and hashes both licence files as timestamped stages
 and `run` records each check clause as its own stage and stops after the first
 failure.
 
-The [result](switch-result.json) passes every check. The freeze at the authoring
+The [result](switch-result.json.archive.gz) passes every check. The freeze at the authoring
 commit `1f90ae78` hashed the script, 38 inputs and 15 tool identities, among them
 clang's `libclang-cpp` and the native compiler's `cc1`. The trial finished 52 s
 after provisioning, inside its two-hour bound:

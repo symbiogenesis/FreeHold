@@ -11,7 +11,7 @@ accepted. Q35k remains closed to implementation.
 The private prefix is `/root/build/lane-solve-20261010-c/q35m`. The trial starts
 from repository revision `4e2590b1993e3db408cd1fdb1afa8ce70e502d0d` and uses its
 unchanged proof lock. The
-[receipt](../implementation/retained-evidence/root/build/lane-solve-20261010-c/q35m/evidence/receipt.json)
+[receipt](../implementation/retained-evidence/root/build/lane-solve-20261010-c/q35m/evidence/receipt.json.archive.gz)
 records exact command arguments, native working directories, exit codes,
 durations, source and executable identities, the strict settings read from the
 gate, and the identical before/after switch exports. The

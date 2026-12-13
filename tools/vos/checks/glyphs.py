@@ -3,7 +3,7 @@
 
 Scans every UTF-8 file in the Git index for replacement characters (`U+FFFD`) and
 multi-byte UTF-8 sequences misdecoded as Latin-1 or CP1252. Non-UTF-8 binary files are
-skipped; `.gz` files under `docs/implementation/retained-evidence/` are decompressed
+skipped. Archived records and native gzip evidence are decompressed
 before scanning. `K-41` is never auto-repaired.
 """
 
@@ -84,7 +84,7 @@ def _texts(ctx: Context) -> Iterator[tuple[str, str]]:
     sensitive, folded = archive_needles() if cache.shared else ((), ())
     if cache.shared:
         gz_files = [rel for rel in ctx.corpus.tracked
-                    if rel.startswith(corpus.COMPRESSED_EVIDENCE) and rel.endswith(".gz")]
+                    if corpus.is_compressed_evidence(rel)]
         if gz_files:
             names = tuple(needle for needle, _, _ in
                           pins.spellings(pins.read_record(ctx.text(pins.RECORD)).rows))
@@ -102,7 +102,7 @@ def _texts(ctx: Context) -> Iterator[tuple[str, str]]:
             yield rel, doc.raw
             continue
         try:
-            if rel.startswith(corpus.COMPRESSED_EVIDENCE) and rel.endswith(".gz"):
+            if corpus.is_compressed_evidence(rel):
                 blob = gz_blobs.pop(rel, None)
                 if blob is None:
                     blob = (ctx.root / rel).read_bytes()

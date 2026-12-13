@@ -253,7 +253,7 @@ authored statement is frozen at SHA-256
 
 | Record | Retained native path and SHA-256 |
 | --- | --- |
-| Exact invocation and instrument | [`/root/build/lane-solve-20261010-b/c-semantics/check820/instrument-receipt.json`](../implementation/retained-evidence/root/build/lane-solve-20261010-b/c-semantics/check820/instrument-receipt.json), SHA256 `8b5091e35d78a1062d2590b9bb3abe86d68786e410144de54f792198fe9f30ab` |
+| Exact invocation and instrument | [`/root/build/lane-solve-20261010-b/c-semantics/check820/instrument-receipt.json`](../implementation/retained-evidence/root/build/lane-solve-20261010-b/c-semantics/check820/instrument-receipt.json.archive.gz), SHA256 `8b5091e35d78a1062d2590b9bb3abe86d68786e410144de54f792198fe9f30ab` |
 | Successful statement receipt | [`/root/build/lane-solve-20261010-b/c-semantics/check820/report.json`](../implementation/retained-evidence/root/build/lane-solve-20261010-b/c-semantics/check820/report.json), SHA256 `c9a6a9cfdf9f16d4a4788f9906fc19ada31d3757a85b6ebc2be3649c0afddee3` |
 | Imported source/object closure | [`/root/build/lane-solve-20261010-b/c-semantics/check820/upstream-report.json`](../implementation/retained-evidence/root/build/lane-solve-20261010-b/c-semantics/check820/upstream-report.json), SHA256 `827b0e534a733b589c0172df4b3b9201e7df7b6bb000483c36a490ea1d954cc0` |
 | Compatible prover version | [`/root/build/lane-solve-20261010-b/c-semantics/check820/prover.log`](../implementation/retained-evidence/root/build/lane-solve-20261010-b/c-semantics/check820/prover.log), SHA256 `627ca2d6330687c61eb17426f18683ab82fc2e71ca503967c1e4a2fd187b03c3` |

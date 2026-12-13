@@ -60,7 +60,7 @@ Final acceptance uses Host CI and both Guest CI lanes under the repository's
 [validation handoff](../../../AGENTS.md#tool-execution-and-validation).
 
 The [runner component script](runner-benchmark.py) and
-[samples](runner-results.json) compare object-store placement, initial sandbox
+[samples](runner-results.json.archive.gz) compare object-store placement, initial sandbox
 construction and complete warm-template construction. Seven alternating repetitions
 use the same immutable template of 2,869 files including Git metadata, with eight
 setup workers. Medians are respectively 0.988 to 0.425 seconds, 1.512 to 0.691 seconds,
@@ -68,7 +68,7 @@ and 2.838 to 2.227 seconds. The baseline field identifies the precommit HEAD;
 the measured candidate changes landed as `501271ba1815a328e87bcad26e212d27bbbdbef2`
 and were integrated as `a61c682d`. The
 [selected-selftest script](runner-e2e-benchmark.py) and
-[samples](runner-e2e-results.json) include setup, the pristine baseline, five K-52
+[samples](runner-e2e-results.json.archive.gz) include setup, the pristine baseline, five K-52
 mutants, registry coverage and cleanup. Three alternating repetitions with
 `--jobs 5` returned equal ordered diagnostics and successful verdicts throughout.
 The medians were 19.098 and 18.256 seconds. That small difference, on a shared

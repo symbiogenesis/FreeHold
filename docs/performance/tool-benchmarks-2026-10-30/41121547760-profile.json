@@ -1,7 +1,7 @@
 {
   "scope": "Actions-only diagnostic checker-worker profile; no paired timing verdict",
   "revision": "5d3ceb5d4917d280d0b8c67bbb218bcc12f8cdf0",
-  "workflow_run": "https://github.com/symbiogenesis/VerifiedOS/actions/runs/41121547760",
+  "workflow_run": "https://github.com/symbiogenesis/FreeHold/actions/runs/41121547760",
   "profile_sha256": "49a4ff23503562e7da1850917e3da19c2f78d9ca8997d68a5d919910b1813881",
   "worker_sha256": "0a55b86e55e923991ea12ad2e2de3ae8862c5b18da2373292c12384cf99e7cae",
   "worker": {

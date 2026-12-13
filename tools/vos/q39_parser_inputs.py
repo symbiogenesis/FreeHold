@@ -15,7 +15,7 @@ from itertools import batched
 from pathlib import Path
 from typing import cast
 
-from vos import env
+from vos import corpus, env
 from vos.cli.worktree import WorktreeError
 from vos.cli.worktree import verify as verify_worktree
 from vos.compiler_relocation import CATALOG
@@ -62,10 +62,8 @@ _UNEXPORTED_CONTROLS = frozenset((_RETIRED + name) for name in (
     "worker-count/opening",
 ))
 _HELPERS = ("audit.py", "build.py", "qualify.py")
-_HISTORICAL_LOCK = (
-    "/mnt/c/Users/symbi/source/repos/VerifiedOS/.worktrees/checklist-20261010-c/"
-    "tools/opam/contained-compiler.lock"
-)
+# The seal binds the original checkout's absolute path as well as the lock contents.
+_HISTORICAL_LOCK_PATH_SHA256 = "4df1576792cdb1ddacfd11f0a3a661ef339c65bcd225e45201d6227fd87c8c29"
 _HISTORICAL_HELPER_DIR = (
     "/mnt/c/Users/symbi/source/repos/verifiedos-cheri-compcert/.worktrees/"
     "checklist-q39-vm-20261011/test/verifiedos-q39/"
@@ -290,7 +288,10 @@ class InputSources:
         identities = dict(measured)
         if identities.get(catalog.path.as_posix()) != catalog.sha256:
             raise ReplayError("Q39 catalog is absent from the measured ledger")
-        raw = _object(_bound_bytes(catalog))
+        payload = _bound_bytes(catalog)
+        if catalog.path.name.endswith(corpus.ARCHIVE_SUFFIX):
+            payload = corpus.gzip_contents(payload)
+        raw = _object(payload)
         revision = _object(_bound_bytes(self.historical_operation)).get("source_revision")
         members = raw.get("candidates")
         if raw.get("schema") != CATALOG or not isinstance(members, list):
@@ -376,15 +377,17 @@ class InputSources:
         lock = _BASIS / "switch.lock"
         seal_path = _BASIS / "compile-seal.json"
         seal = _object(_bound_bytes(FileBinding(seal_path, history[seal_path.as_posix()])))
+        historical_lock = seal.get("lock")
         if (seal.get("schema") != "verifiedos-clean-compile-seal/2"
                 or seal.get("kernel_options") != ["-bytecode-compiler", "yes"]
-                or seal.get("lock") != _HISTORICAL_LOCK
-                or seal.get("lock_sha256") != history[_HISTORICAL_LOCK]):
+                or not isinstance(historical_lock, str)
+                or _sha256(historical_lock.encode("utf-8")) != _HISTORICAL_LOCK_PATH_SHA256
+                or seal.get("lock_sha256") != history[historical_lock]):
             raise ReplayError("the selected Q39 seal and historical operation differ")
 
         files = {_absolute(name): expected for name, expected in history.items()
-                 if name not in helpers and name != _HISTORICAL_LOCK}
-        _add_file(files, lock, history[_HISTORICAL_LOCK])
+                 if name not in helpers and name != historical_lock}
+        _add_file(files, lock, history[historical_lock])
         for name, expected in _hashes(seal.get("population")).items():
             relative = Path(name)
             if relative.is_absolute() or ".." in relative.parts or relative.as_posix() != name:

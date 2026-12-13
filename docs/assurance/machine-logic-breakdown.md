@@ -56,7 +56,7 @@ production support, Q35k/Q35l and both general function contracts open.
 
 ## 1. Source identities, terms and qualification
 
-The [qualification receipt](../implementation/retained-evidence/root/build/lane-q35c-20261010-logic/q35c/receipt.json)
+The [qualification receipt](../implementation/retained-evidence/root/build/lane-q35c-20261010-logic/q35c/receipt.json.archive.gz)
 binds the source inventory, invocation arguments, working directories, logs,
 prover/checker binaries and unchanged proof-switch exports. The
 [source identities](../implementation/retained-evidence/root/build/lane-q35c-20261010-logic/q35c/source-identities.json)

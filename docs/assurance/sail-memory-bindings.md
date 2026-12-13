@@ -138,7 +138,7 @@ and continuation.
 The [recursive kernel audit](#recursive-kernel-and-native-assumption-closure)
 checks both proof objects and their dependencies. The minimal replay passes the
 relative name `bindings.sail` to preserve the embedded refusal locations.
-Both runs reproduce the retained output bytes. [Relative-path emission receipt](../implementation/retained-evidence/holdfast-q35p-worker-proofs-20261125/emission-relative.json),
+Both runs reproduce the retained output bytes. [Relative-path emission receipt](../implementation/retained-evidence/holdfast-q35p-worker-proofs-20261125/emission-relative.json.archive.gz),
 SHA256 `c9b226f8ea8d4fa7076c76cefe5371a114ba6f9bec6c313a222c14293bd0f3b7`.
 
 ## Frozen V1 instance comparison
@@ -344,7 +344,7 @@ read. [HoldFast foreign entry](https://github.com/symbiogenesis/HoldFast/blob/ad
 The [native handoff driver](../../tools/vos/holdfast_pin_replay.py#rebind_q35)
 checks the historical emulator identities against the [frozen `9cdf5ce` record](../implementation/retained-evidence/holdfast-q35-9cdf5ce-20261129/manifest.json),
 SHA256 `1d22a1a2382f7ee6a0b9e697473ace5eefcd495a496e65d4de02c59baa39c1fa`.
-The [original `37f7925` emitter driver](../implementation/retained-evidence/holdfast-q35-37f7925-20261129/rebind.py.txt),
+The [original `37f7925` emitter driver](../implementation/retained-evidence/holdfast-q35-37f7925-20261129/rebind.py.txt.archive.gz),
 SHA256 `6775ec7dbeb336579f221cf34fba4e5cc53b2e65c32a687cf20180350f212f24`,
 records the procedure for those inputs.
 
