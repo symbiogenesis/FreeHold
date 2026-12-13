@@ -8,11 +8,16 @@ import sys
 import tempfile
 from pathlib import Path
 
-from jsonschema.exceptions import SchemaError
+from jsonschema.exceptions import SchemaError, ValidationError
 from referencing.exceptions import Unresolvable
 
 from tests.harness import Case, ensure
-from vos.schema import _compiled_authored_schema, strict_integer_validator, validate
+from vos.schema import (
+    _compiled_authored_schema,
+    _compiled_domain,
+    strict_integer_validator,
+    validate,
+)
 
 
 def _integer_values() -> None:
@@ -74,19 +79,39 @@ def _python_values_and_patterns() -> None:
     class Integer(int):
         pass
 
+    class Array(list[object]):
+        pass
+
     shared: list[object] = []
+    cyclic: list[object] = []
+    cyclic.append(cyclic)
+    for value in ([shared, shared], cyclic, Array(), Integer(1)):
+        ensure(not _compiled_domain(value), "non-plain or repeated data reached native conversion")
     fixtures: list[tuple[dict[str, object], object, bool]] = [
+        ({"minimum": 2**53 + 1}, 2**53, False),
+        ({"minimum": 2**53 + 1}, 2**53 + 1, True),
         ({"type": "integer", "minimum": 2**128}, 2**128, True),
         ({"type": "integer", "minimum": 2**128 + 1}, 2**128, False),
         ({"type": "integer"}, Integer(1), False),
         ({"multipleOf": 0.1}, 0.3, False),
         ({"multipleOf": 0.1}, 0.5, True),
+        ({"multipleOf": 0.1}, 0.35, False),
         ({"type": "number"}, float("nan"), True),
         ({"type": "number"}, float("inf"), True),
+        ({"type": "number"}, float("-inf"), True),
         ({"type": "array"}, (), False),
+        ({"type": "array"}, [], True),
+        ({"type": "array", "items": {"type": "array"}}, [()], False),
+        ({"type": "array", "items": {"type": "array"}}, [[]], True),
         ({"type": "array", "items": {"type": "array"}}, [shared, shared], True),
+        ({"type": "array", "items": {"type": "array"}}, cyclic, True),
+        ({"type": "array"}, Array(), True),
         ({"type": "object"}, {1: 2}, True),
+        ({"type": "object", "additionalProperties": False}, {1: 2}, False),
+        ({"format": "ipv4"}, "invalid", True),
         ({"type": "string"}, "\ud800", True),
+        ({"const": "\ud800"}, "\ud800", True),
+        ({"const": "\ud800"}, "ordinary", False),
         ({"pattern": "a$"}, "a\n", True),
         ({"not": {"pattern": r"^\w+$"}}, "\u00e9", False),
         ({"propertyNames": {"pattern": r"^\w+$"}}, {"\u00e9": 42}, True),
@@ -96,9 +121,15 @@ def _python_values_and_patterns() -> None:
     ]
     for schema, value, expected in fixtures:
         validator = strict_integer_validator(schema)
-        ensure(validator.is_valid(value) == expected
-               and bool(list(validator.iter_errors(value))) == (not expected),
+        errors = list(validator.iter_errors(value))
+        ensure(validator.is_valid(value) == expected and bool(errors) != expected,
                f"incorrect verdict for {schema!r} on {value!r}")
+        authored = _compiled_authored_schema(json.dumps(schema))
+        findings = list(authored.iter_errors(value))
+        ensure(all(isinstance(error, ValidationError) for error in findings)
+               and [(e.json_path, e.message) for e in findings] ==
+               [(e.json_path, e.message) for e in errors],
+               f"authored validation differs from Python for {schema!r} on {value!r}")
 
 
 def _reference_policy() -> None:
@@ -195,6 +226,17 @@ def _authored_schema() -> None:
         path.write_text('{"$defs":{"count":{"type":"integer"}},'
                         '"$ref":"#/$defs/count"}', encoding="utf-8")
         validate(path, 1)
+
+        path.write_text(json.dumps({"properties": {
+            "second": {"type": "integer"}, "first": {"type": "integer"}}}), encoding="utf-8")
+        try:
+            validate(path, {"second": False, "first": "x"})
+        except ValueError as error:
+            ensure(str(error) == f"{path}: $.first: 'x' is not of type 'integer'; "
+                   "$.second: False is not of type 'integer'",
+                   f"authored findings lost JSONPath order or message text: {error}")
+        else:
+            raise AssertionError("authored validation lost both findings")
 
         external = path.with_name("external.schema.json")
         external.write_text("true", encoding="utf-8")
