@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "VerifiedOS unpopulated calibration classes",
+  "title": "FreeHold unpopulated calibration classes",
   "type": "object",
   "required": ["schema", "status", "requirements", "device_tree", "classes"],
   "additionalProperties": false,

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "VerifiedOS proof reading, version 1",
+  "title": "FreeHold proof reading, version 1",
   "description": "What Rocq printed about every constant the proof audit's native inventory names, per module, under Set Printing All, Set Printing Universes and the audit's depth and width. A reading decides nothing alone: two readings are compared, and every entry outside provenance must be byte-identical for them to agree. It accepts no proof and does not show that a statement expresses its requirement.",
   "type": "object",
   "additionalProperties": false,

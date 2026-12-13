@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "VerifiedOS advisory proof source search, version 1",
+  "title": "FreeHold advisory proof source search, version 1",
   "description": "Lexical navigation, never proof acceptance. Hashes identify individual source reads, not a checked dependency environment. Requirements are authored file-level citations.",
   "type": "object",
   "additionalProperties": false,

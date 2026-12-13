@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "VerifiedOS fixed native package artifact",
+  "title": "FreeHold fixed native package artifact",
   "description": "Immutable output identities and package-relative geometry. Proof objects are data, never acceptance flags; transport paths are outside this content manifest.",
   "type": "object",
   "additionalProperties": false,

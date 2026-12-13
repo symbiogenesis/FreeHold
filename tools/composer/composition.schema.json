@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "VerifiedOS production composition input, first checkpoint",
+  "title": "FreeHold production composition input, first checkpoint",
   "description": "Closed declaration schema. Null target slots denote absent products; derivation references carry no proof evidence.",
   "type": "object",
   "additionalProperties": false,

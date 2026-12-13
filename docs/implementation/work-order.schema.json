@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "VerifiedOS work order",
+  "title": "FreeHold work order",
   "type": "object",
   "required": ["version", "buckets", "dispatch", "unpriced"],
   "additionalProperties": false,

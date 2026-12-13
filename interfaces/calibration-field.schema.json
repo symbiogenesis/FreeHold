@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "VerifiedOS proposed calibration field",
+  "title": "FreeHold proposed calibration field",
   "description": "The owner declaration supplies the class domain and each class's live ceiling owner.",
   "type": "object",
   "required": ["name", "class", "ceiling_owner"],

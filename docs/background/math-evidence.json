@@ -547,7 +547,7 @@
       "inspected": "2026-11-25",
       "stage": "source inspection",
       "assumptions": [
-        "The selected release omits the numerical witness and interval-arithmetic run and reports the patched package had yet to be rebuilt. VerifiedOS has no fluid-solver workload depending on global smoothness."
+        "The selected release omits the numerical witness and interval-arithmetic run and reports the patched package had yet to be rebuilt. FreeHold has no fluid-solver workload depending on global smoothness."
       ],
       "consumer": {
         "artifact": "docs/assurance/proof-assistance.md#research-handoff-for-future-proof-producers",
@@ -953,7 +953,7 @@
       "assumptions": [
         "Inspection covers the ePrint metadata page and abstract (received 2026-11-24, approved 2026-11-27); the PDF endpoint returned HTTP 403, so immutable PDF bytes, full proofs, constants and any AI-assistance disclosure have not been acquired or inspected here.",
         "The claim is conditional on OpenAI's October 2026 Cauchy-Hermite Boolean tensor contraction construction, which is distinct from the fixed-width SAT Comparator target recorded in eth378 and has not been independently verified or replayed here; no peer review or machine-checked formalization is recorded.",
-        "The bound is purely asymptotic with unpriced hidden constants in the exponent and yields no concrete cost or crossover at 255- or 256-bit curves; classical ECDLP is only the classical hedge inside VerifiedOS's hybrid key exchange, while ROM boot uses SLH-DSA and PQ sessions use ML-KEM-1024 and ML-DSA-87."
+        "The bound is purely asymptotic with unpriced hidden constants in the exponent and yields no concrete cost or crossover at 255- or 256-bit curves; classical ECDLP is only the classical hedge inside FreeHold's hybrid key exchange, while ROM boot uses SLH-DSA and PQ sessions use ML-KEM-1024 and ML-DSA-87."
       ],
       "consumer": {
         "artifact": "docs/assurance/proof-reuse/crypto.md#research-handoff-for-unfinished-security-proofs",

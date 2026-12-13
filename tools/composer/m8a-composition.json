@@ -20,11 +20,11 @@
         },
         {
           "path": "tools/pyproject.toml",
-          "sha256": "6623c2156e52d4012fff6ab20f4f8c87aa9caf0d57db6e77be25b1c0e52f1b8b"
+          "sha256": "69165654b167db1f3e6189ebb5f711908a22f7a62c120b56acad6e9f68aa88d1"
         },
         {
           "path": "tools/uv.lock",
-          "sha256": "bd39c50497b699b108608a2d887b030fd6d33fecb9fe6b7764deba1ac7361d70"
+          "sha256": "2a0f0fd2cba8e20c8fc02374a882e34cc0dbb2bf2a57e1a415d61cdbca50c804"
         },
         {
           "path": "tools/vos/composer.py",
@@ -101,11 +101,11 @@
         },
         {
           "path": "tools/pyproject.toml",
-          "sha256": "6623c2156e52d4012fff6ab20f4f8c87aa9caf0d57db6e77be25b1c0e52f1b8b"
+          "sha256": "69165654b167db1f3e6189ebb5f711908a22f7a62c120b56acad6e9f68aa88d1"
         },
         {
           "path": "tools/uv.lock",
-          "sha256": "bd39c50497b699b108608a2d887b030fd6d33fecb9fe6b7764deba1ac7361d70"
+          "sha256": "2a0f0fd2cba8e20c8fc02374a882e34cc0dbb2bf2a57e1a415d61cdbca50c804"
         },
         {
           "path": "tools/vos/admission.py",
@@ -418,11 +418,11 @@
         },
         {
           "path": "tools/pyproject.toml",
-          "sha256": "6623c2156e52d4012fff6ab20f4f8c87aa9caf0d57db6e77be25b1c0e52f1b8b"
+          "sha256": "69165654b167db1f3e6189ebb5f711908a22f7a62c120b56acad6e9f68aa88d1"
         },
         {
           "path": "tools/uv.lock",
-          "sha256": "bd39c50497b699b108608a2d887b030fd6d33fecb9fe6b7764deba1ac7361d70"
+          "sha256": "2a0f0fd2cba8e20c8fc02374a882e34cc0dbb2bf2a57e1a415d61cdbca50c804"
         },
         {
           "path": "components/copy-service/include/vos_copy_atomic.h",
@@ -727,7 +727,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/copy-service.json",
-        "sha256": "c1aa2897302f399799fce82bfb07502a2fcf3b7169f7c92c1ee0527313000eda"
+        "sha256": "a3b530fc40d870d4b662982d410ab544bf69d61dcf7000bdd936484b0eba3f2b"
       },
       "artifact_slot": "copy-service-artifact",
       "entry": null,
@@ -754,11 +754,11 @@
         },
         {
           "path": "tools/pyproject.toml",
-          "sha256": "6623c2156e52d4012fff6ab20f4f8c87aa9caf0d57db6e77be25b1c0e52f1b8b"
+          "sha256": "69165654b167db1f3e6189ebb5f711908a22f7a62c120b56acad6e9f68aa88d1"
         },
         {
           "path": "tools/uv.lock",
-          "sha256": "bd39c50497b699b108608a2d887b030fd6d33fecb9fe6b7764deba1ac7361d70"
+          "sha256": "2a0f0fd2cba8e20c8fc02374a882e34cc0dbb2bf2a57e1a415d61cdbca50c804"
         },
         {
           "path": "tools/vos/composer.py",
@@ -774,11 +774,11 @@
         },
         {
           "path": "tools/composer/composition.schema.json",
-          "sha256": "3204562d5d59b9375e4f65665681323b172c18f9bad8e7e7ee998dd957d0c1fa"
+          "sha256": "e8aa98a5919e92242e6006e334897bf44a64942ed4b98988c6159dfc21708244"
         },
         {
           "path": "tools/composer/package.schema.json",
-          "sha256": "9e5327ce04e8fc54f4f0631ad77fb62c36c02d05800848ece349305e8f0b7bc9"
+          "sha256": "141b95e6d0ff18ea260601e7b5fecbb157de1a3ad47eda6540e7cb64b8711ae5"
         },
         {
           "path": "tools/generated/dialect-table.json",
@@ -790,11 +790,11 @@
         },
         {
           "path": "tools/composer/fixed-package.schema.json",
-          "sha256": "81b0a8fd7b1238a255fd7192ec9318b0a4fa4179648e7c7aae382533524ba1a9"
+          "sha256": "09990e69305ac53bf17d7abceb0a54cf2812da77f7c7b31c01b51c896638cd95"
         },
         {
           "path": "tools/composer/fixed-composition.schema.json",
-          "sha256": "0a59d1e8d02e335a69169e3101c1b1a46567ce669ce72ecb9079d7129de1c122"
+          "sha256": "50a0a03bd317c8d56f7dab07a2dcccb627a1e7ecdeff2ba989fe88b2175553d8"
         },
         {
           "path": "tools/vos/__init__.py",
@@ -1031,7 +1031,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/composer.json",
-        "sha256": "3e63570d120ad23b04e1fbe1ab4b0ad44f8c0a2915c7b26631bffad136bc5ffa"
+        "sha256": "f387771bc69ba695b64af15c29fcce151395812822ac1582c20beacfb191a473"
       },
       "artifact_slot": "composer-artifact",
       "entry": null,
@@ -1058,11 +1058,11 @@
         },
         {
           "path": "tools/pyproject.toml",
-          "sha256": "6623c2156e52d4012fff6ab20f4f8c87aa9caf0d57db6e77be25b1c0e52f1b8b"
+          "sha256": "69165654b167db1f3e6189ebb5f711908a22f7a62c120b56acad6e9f68aa88d1"
         },
         {
           "path": "tools/uv.lock",
-          "sha256": "bd39c50497b699b108608a2d887b030fd6d33fecb9fe6b7764deba1ac7361d70"
+          "sha256": "2a0f0fd2cba8e20c8fc02374a882e34cc0dbb2bf2a57e1a415d61cdbca50c804"
         },
         {
           "path": "tools/vos/admission.py",
@@ -1086,11 +1086,11 @@
         },
         {
           "path": "tools/composer/composition.schema.json",
-          "sha256": "3204562d5d59b9375e4f65665681323b172c18f9bad8e7e7ee998dd957d0c1fa"
+          "sha256": "e8aa98a5919e92242e6006e334897bf44a64942ed4b98988c6159dfc21708244"
         },
         {
           "path": "tools/composer/package.schema.json",
-          "sha256": "9e5327ce04e8fc54f4f0631ad77fb62c36c02d05800848ece349305e8f0b7bc9"
+          "sha256": "141b95e6d0ff18ea260601e7b5fecbb157de1a3ad47eda6540e7cb64b8711ae5"
         },
         {
           "path": "tools/generated/dialect-table.json",
@@ -1106,7 +1106,7 @@
         },
         {
           "path": "tools/composer/fixed-package.schema.json",
-          "sha256": "81b0a8fd7b1238a255fd7192ec9318b0a4fa4179648e7c7aae382533524ba1a9"
+          "sha256": "09990e69305ac53bf17d7abceb0a54cf2812da77f7c7b31c01b51c896638cd95"
         },
         {
           "path": "tools/admission/production-population.json",
@@ -1235,7 +1235,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/admission.json",
-        "sha256": "aa09ed3d1328ec2095c129090d0380ea8fff70699253ca0afbc2ba59cb45c041"
+        "sha256": "e8444fd53d00f9e1e4a259cfbe02c42cee3c4f58dd7f207ee5f6650a34baa4c9"
       },
       "artifact_slot": "admission-artifact",
       "entry": null,
