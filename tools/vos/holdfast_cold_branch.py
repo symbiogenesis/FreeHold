@@ -9,7 +9,7 @@ from typing import Any, Final
 
 from vos import asm, boot, compiler_diff, composition_packet, image, package_artifacts, trace
 
-_PASS: Final = "purecap_pass"
+_BASELINE: Final = "purecap_pass"
 _COLD: Final = "scalar-cold-branch/vector-error-branch"
 
 
@@ -18,7 +18,7 @@ def _sha(raw: bytes) -> str:
 
 
 def _processes(receipt: Mapping[str, Any]) -> dict[str, Any]:
-    return {_PASS: receipt["purecap_cheri_runs"]["pass"]["process"], _COLD: receipt["scalar_cold_branch"]["process"]}
+    return {_BASELINE: receipt["purecap_cheri_runs"]["pass"]["process"], _COLD: receipt["scalar_cold_branch"]["process"]}
 
 
 def identities(receipt: Mapping[str, Any]) -> dict[str, Any]:
@@ -84,10 +84,10 @@ def _verify_mutation(original: bytes, changed: bytes, pc: int) -> None:
 
 def verify(directory: Path, receipt: Mapping[str, Any], expected: Mapping[str, Any]) -> dict[str, Any]:
     """Recheck both exact ELFs, process streams, passing exits and architectural effects."""
-    images = {name: (directory / f"{name}.elf").read_bytes() for name in (_PASS, _COLD)}
+    images = {name: (directory / f"{name}.elf").read_bytes() for name in (_BASELINE, _COLD)}
     if any(_sha(raw) != expected[name]["elf"] for name, raw in images.items()):
         raise ValueError("control ELF digest differs")
-    _verify_mutation(images[_PASS], images[_COLD], expected["pc"])
+    _verify_mutation(images[_BASELINE], images[_COLD], expected["pc"])
     runs: dict[str, list[str]] = {}
     for name, process in _processes(receipt).items():
         raw = (directory / f"{name}.sail.log").read_bytes()
@@ -104,12 +104,12 @@ def verify(directory: Path, receipt: Mapping[str, Any], expected: Mapping[str, A
         observation = boot.project(lines, {expected["pc"]: "failure"}, asm.DATA_BASE,
                                    image_word=executable.word, strict_trace=True)
         records = trace.normalize_commit(lines)
-        if (observation.trace_finding or observation.instruction_findings or observation.verdict != "SUCCESS"
+        if (observation.trace_finding is not None or observation.instruction_findings or observation.verdict != "SUCCESS"
                 or observation.htif_exit != 0 or "TRAP" in observation.events or "ENTER failure" in observation.events
                 or not records or not records[0].startswith(f"I {asm.TEXT_BASE:016X} ")):
             raise ValueError(f"{name} requires an image-bound passing trace with the failure branch untaken")
         runs[name] = records
-    records = runs[_PASS]
+    records = runs[_BASELINE]
     if runs[_COLD] != records:
         raise ValueError("cold-branch normalized Sail records differ")
     passing = receipt["purecap_cheri_runs"]["pass"]

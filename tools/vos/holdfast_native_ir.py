@@ -695,14 +695,15 @@ def _check_span_frame(fn: dict[str, Any], counts: dict[str, int]) -> None:
                     counts["capability"] += 1
                     pending = None
                 elif stmt.get("op") == "cap_move":
-                    name = stmt["dst"]
-                    _require(name in spans and name not in bound, "span slot rebound")
+                    name = stmt.get("dst")
+                    if not isinstance(name, str) or name not in spans or name in bound:
+                        raise ValueError("unknown or rebound span slot")
                     visit(stmt.get("expr"), local)
                     local[name] = writable(stmt.get("expr"), local)
                     bound.add(name)
                     counts["capability"] += 1
                     counts["derived_spans"] += 1
-                    pending = (name, stmt["slot"])
+                    pending = (name, _natural(stmt.get("slot"), "span move slot"))
                 else:
                     visit(stmt, local)
             _require(pending is None, "span move lacks its matching spill")
@@ -765,12 +766,13 @@ def _check_span_frame(fn: dict[str, Any], counts: dict[str, int]) -> None:
 
 def _authority_inventory(observations: Mapping[str, Any]) -> dict[str, dict[str, int]]:
     """Derive coverage from the separate operation census and frame signatures."""
-    result = {}
-    for name, client in observations["clients"].items():
-        families = client["census"]["family_counts"]
-        slots = client["purecap_frame_check"]["total_cap_slots"]
+    result: dict[str, dict[str, int]] = {}
+    for name, client in _obj(observations.get("clients"), "authority clients").items():
+        families = _observed_counts(client["census"])
+        slots = _natural(client["purecap_frame_check"]["total_cap_slots"], "span slot count")
         parameters = sum(p["slot_kind"] == "cap" for frame in observations["call_frames"][name].values()
                          for p in frame["parameters"])
+        _require(parameters <= slots, "more span parameters than capability slots")
         result[name] = {key: families[key] for key in _AUTHORITY_FAMILIES} | {"derived_spans": slots - parameters}
     return result
 
