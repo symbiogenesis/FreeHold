@@ -17,7 +17,7 @@ import re
 from collections import deque
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, replace
-from io import BytesIO
+from io import BytesIO, StringIO
 from itertools import chain, zip_longest
 from pathlib import Path
 from typing import Final, cast
@@ -490,8 +490,9 @@ def _adjudicate_v2(
                          agreed=tuple(history)), reference_count
 
 
-def _compare_v2(reference: Iterable[str], wire: Iterable[bytes], context: int) -> Comparison:
-    golden = trace.iter_commit(reference)
+def compare_normalized_v2(records: Iterable[str], wire: Iterable[bytes], *, context: int = 4) -> Comparison:
+    """Check LF-delimited wire lines against an already normalized golden stream."""
+    golden = iter(records)
     reader = _V2Reader(wire)
     try:
         verdict, reference_count = _adjudicate_v2(golden, reader.records(), context)
@@ -514,7 +515,7 @@ def compare(reference: Iterable[str], frame: str | bytes, *, context: int = 4) -
     blob = frame.encode("utf-8") if isinstance(frame, str) else frame
     end = blob.find(b"\n")
     if _is_v2(blob if end < 0 else blob[:end]):
-        return _compare_v2(reference, BytesIO(blob), context)
+        return compare_normalized_v2(trace.iter_commit(reference), BytesIO(blob), context=context)
     retires = decode(frame if isinstance(frame, str) else blob.decode("utf-8"))
     golden, elided = view(reference)
     return compare_decoded(golden, retires, elided, context=context)
@@ -533,11 +534,11 @@ def compare_frame_file(
             return compare(reference, blob, context=context)
         wire = chain((header,), source)
         if not isinstance(reference, Path):
-            return _compare_v2(reference, wire, context)
+            return compare_normalized_v2(trace.iter_commit(reference), wire, context=context)
         with reference.open(encoding="utf-8") as structured:
             # Preserve the line separators accepted by the original splitlines().
             golden = (part for raw in structured for part in raw.splitlines())
-            return _compare_v2(golden, wire, context)
+            return compare_normalized_v2(trace.iter_commit(golden), wire, context=context)
 
 
 def compare_decoded(golden: list[str], retires: list[Retire], elided: rvfi.Elided, *,
@@ -576,24 +577,27 @@ def carry_v2(reference: list[str]) -> bytes:
 
 
 def carry_normalized_v2(records: Iterable[str]) -> bytes:
-    """Frame the already normalized output of the corpus runner."""
-    groups = list(trace.instruction_groups(records))
-    if not groups:
+    """Frame normalized records with one retirement of lookahead for the next PC."""
+    packets = ((group[0].split(), group[1:]) for group in trace.instruction_groups(records))
+    packet = next(packets, None)
+    if packet is None:
         raise ValueError("the golden trace has no instructions")
-    instructions = [group[0].split() for group in groups]
-    lines = [f"{HEADER_V2} {0:016X}"]
-    total_effects = 0
-    for index, group in enumerate(groups):
-        _, pc, insn = instructions[index]
-        next_pc = instructions[index + 1][1] if index + 1 < len(groups) else pc
-        effects = group[1:]
+    wire = StringIO()
+    wire.write(f"{HEADER_V2} {0:016X}\n")
+    retired = total_effects = 0
+    while packet is not None:
+        (_, pc, insn), effects = packet
+        packet = next(packets, None)
+        next_pc = packet[0][1] if packet is not None else pc
         trap = int(bool(effects and effects[-1].startswith("T ")))
-        order = f"{index:016X}"
-        lines.append(f"P {order} {pc} {next_pc} {insn} {trap} {len(effects)}")
-        lines.extend(f"D {order} {position} {effect}" for position, effect in enumerate(effects))
+        order = f"{retired:016X}"
+        wire.write(f"P {order} {pc} {next_pc} {insn} {trap} {len(effects)}\n")
+        for position, effect in enumerate(effects):
+            wire.write(f"D {order} {position} {effect}\n")
+        retired += 1
         total_effects += len(effects)
-    lines.append(f"E {len(groups)} {total_effects}")
-    return ("\n".join(lines) + "\n").encode("ascii")
+    wire.write(f"E {retired} {total_effects}\n")
+    return wire.getvalue().encode("ascii")
 
 
 def carry(golden: list[str]) -> tuple[list[Retire], list[Refusal]]:

@@ -5525,6 +5525,42 @@ memory saving or native census verdict is inferred.
 
 Landed: Tier A.
 
+### Validation input reuse
+
+**Archived completion**
+
+The 13 December 2026 local batch `validation-reuse-1213` removes repeated work
+against base `d5d22d78f`. Selected Python preparation passed in each lane.
+
+- `026586f73` normalizes the golden trace once during
+  [version-2 carry](../assurance/rtl-cosimulation-harness.md#411-version-2-wire-format).
+  The encoder looks ahead one retirement. Each sampled mutation replaces
+  one wire row, passes the whole frame through the decoder and restores the
+  row even on a protocol refusal. Across 56 fixture runs at four site budgets,
+  all 544 frame and verdict pairs matched the base, including 504 detected
+  mutations. The trace, capability observer and RTL boot suites passed 32,
+  four and 20 cases respectively.
+- `e87e81277` reuses the [proof header](../../tools/vos/proofheaders.py)
+  citation set for the same source text. A current header with a warm cache
+  needs no fresh citation scan, down from two. Changed output still receives
+  an independent scan. All 13 focused cases passed.
+- `6d11a2587` shares immutable tuples in the
+  [placement encoding](static-memory/certificates.md#encoding-and-the-two-necessary-directions)
+  identity and renders DIMACS once per certification. All ten focused
+  cases passed, including exact staged bytes, digests and detection of a
+  simulated checker changing its input.
+- `558d609cf` uses the [model corpus](../../tools/vos/model_corpus.py)
+  walker's directory and file classifications directly. This removes a
+  directory-list search per entry before the bytewise path sort. All nine
+  dependency cases and 42 model host cases passed. Eleven guest cases were
+  skipped on Windows.
+
+Full hosted validation, native corpus preparation, version-2 corpus carry,
+native LRAT and paired hosted timing and memory comparisons remain pending
+under the [performance contract](../../tools/performance.md).
+
+Landed: Tier A.
+
 ### Placement export coverage
 
 **Archived completion**

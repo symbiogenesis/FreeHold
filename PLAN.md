@@ -2473,6 +2473,11 @@ ordinary payloads after hashing and reuse resolved bundle roots. Model
 dependency preparation hashes members during the first forward archive walk.
 [Local evidence](docs/implementation/completion-log.md#validation-work-and-memory-reduction)
 
+Proof headers reuse exact-source citations, RVFI transport changes only the
+sampled row, placement identities share immutable clauses, and model corpus
+discovery classifies entries in linear work before sorting.
+[Local evidence](docs/implementation/completion-log.md#validation-input-reuse)
+
 Paired hosted timing, memory, native RTL acceptance, native model dependency
 preparation and full hosted validation remain pending under the
 [performance contract](tools/performance.md).

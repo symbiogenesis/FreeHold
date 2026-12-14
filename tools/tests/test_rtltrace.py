@@ -553,8 +553,8 @@ def _v2_carry_checks_seeded_effects() -> None:
 
     tally = testrig._Carry(members=1)
     out = io.StringIO()
-    with redirect_stdout(out), patch.object(testrig, "_change_v2_effect",
-                                           wraps=testrig._change_v2_effect) as change:
+    with redirect_stdout(out), patch.object(trace, "normalize_record", wraps=trace.normalize_record) as normalize, \
+            patch.object(testrig, "_change_v2_effect", wraps=testrig._change_v2_effect) as change:
         testrig._carry_v2_member("fixture", golden, tally, 1)
         status = testrig._report_carry_v2(tally)
     expected = {
@@ -564,8 +564,28 @@ def _v2_carry_checks_seeded_effects() -> None:
     }
     ensure(tally.killed == dict.fromkeys(expected, 1), out.getvalue())
     ensure(change.call_count == len(expected), "only the sampled effect fields are changed")
+    ensure(normalize.call_count == len(golden), "carry must normalize each input line once across all seeds")
     ensure(status == 0 and tally.whole_records == 15 and "TOTAL v2 1 of 1" in out.getvalue(),
            out.getvalue())
+
+
+def _v2_wire_rows_and_seed_isolation() -> None:
+    # A trap still names the next retirement, and the final retirement names itself.
+    golden = ["I 0000000000000020 00000000", "T 0 28", "I 0000000000000010 00000013"]
+    frame = (b"vos-rtl-rvfi 2 0000000000000000\n"
+             b"P 0000000000000000 0000000000000020 0000000000000010 00000000 1 1\n"
+             b"D 0000000000000000 0 T 0 28\n"
+             b"P 0000000000000001 0000000000000010 0000000000000010 00000013 0 0\n"
+             b"E 2 1\n")
+    ensure(rtltrace.carry_normalized_v2(iter(golden)) == frame, "changed next PCs or wire framing")
+    rows = frame.splitlines(keepends=True)
+    tally = testrig._Carry()
+    with redirect_stdout(io.StringIO()), patch.object(
+        testrig, "_change_v2_effect", side_effect=[b"bad record\n", rows[2]],
+    ):
+        testrig._seed_v2_member("trap", golden, rows, 1, tally)
+    ensure(tally.stillborn == {"T.interrupt": 1} and tally.survived == {"T.cause": ["trap@3"]}
+           and not tally.killed and b"".join(rows) == frame, "seed leaked or changed classification")
 
 
 def _v2_carry_refuses_unattached_or_unsound_effects() -> None:
@@ -789,6 +809,7 @@ def cases() -> list[Case]:
         Case("v2-streams-match-list-adjudication", _v2_streams_match_list_adjudication),
         Case("v2-checks-after-first-mismatch", _v2_checks_after_first_mismatch),
         Case("v2-carry-checks-seeded-effects", _v2_carry_checks_seeded_effects),
+        Case("v2-wire-rows-and-seed-isolation", _v2_wire_rows_and_seed_isolation),
         Case("v2-carry-refuses-unattached-or-unsound-effects", _v2_carry_refuses_unattached_or_unsound_effects),
         Case("v2-refuses-malformed-groups", _v2_refuses_malformed_groups),
         Case("v2-observes-effect-changes", _v2_observes_effect_changes),

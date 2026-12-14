@@ -570,8 +570,8 @@ _V2_EFFECT_FIELDS = {
 }
 
 
-def _change_v2_effect(row: str, field: str, position: int) -> str:
-    parts = row.split(" ")
+def _change_v2_effect(row: bytes, field: str, position: int) -> bytes:
+    parts = row.decode("ascii").removesuffix("\n").split(" ")
     original = parts[position]
     if field == "width":
         parts[position] = str(int(original) + 1)
@@ -580,16 +580,15 @@ def _change_v2_effect(row: str, field: str, position: int) -> str:
         parts[position] = str(int(original) ^ 1)
     else:
         parts[position] = original[:-1] + ("1" if original.endswith("0") else "0")
-    return " ".join(parts)
+    return (" ".join(parts) + "\n").encode("ascii")
 
 
-def _seed_v2_member(name: str, golden: list[str], frame: bytes, sites: int, tally: _Carry) -> None:
-    rows = frame.decode("ascii").splitlines()
+def _seed_v2_member(name: str, golden: list[str], rows: list[bytes], sites: int, tally: _Carry) -> None:
     witnesses: dict[tuple[str, str, int], list[int]] = {}
     for index, row in enumerate(rows):
-        if not row.startswith("D "):
+        if not row.startswith(b"D "):
             continue
-        parts = row.split(" ", 7)
+        parts = row.decode("ascii").split(" ", 7)
         kind = parts[3]
         for position, effect_field in enumerate(_V2_EFFECT_FIELDS[kind], start=4):
             if kind in ("R", "W") and ((effect_field == "width" and parts[6] == "1")
@@ -599,10 +598,10 @@ def _seed_v2_member(name: str, golden: list[str], frame: bytes, sites: int, tall
     for (kind, effect_field, position), indices in witnesses.items():
         seed_name = f"{kind}.{effect_field}"
         for index in _spread(indices, sites):
-            changed = _change_v2_effect(rows[index], effect_field, position)
-            seeded = "\n".join([*rows[:index], changed, *rows[index + 1:], ""])
+            original = rows[index]
+            rows[index] = _change_v2_effect(original, effect_field, position)
             try:
-                result = rtltrace.compare(golden, seeded)
+                result = rtltrace.compare_normalized_v2(golden, rows)
             except rtltrace.FrameError as exc:
                 tally.stillborn[seed_name] = tally.stillborn.get(seed_name, 0) + 1
                 print(f"STILLBORN v2 {seed_name} {name}@{index + 1}: {exc}")
@@ -611,12 +610,15 @@ def _seed_v2_member(name: str, golden: list[str], frame: bytes, sites: int, tall
                     tally.survived.setdefault(seed_name, []).append(f"{name}@{index + 1}")
                 else:
                     tally.killed[seed_name] = tally.killed.get(seed_name, 0) + 1
+            finally:
+                rows[index] = original
 
 
 def _carry_v2_member(name: str, lines: list[str], tally: _Carry, sites: int) -> None:
     try:
-        frame = rtltrace.carry_v2(lines)
-        result = rtltrace.compare(lines, frame)
+        golden = trace.normalize_commit(lines)
+        rows = rtltrace.carry_normalized_v2(golden).splitlines(keepends=True)
+        result = rtltrace.compare_normalized_v2(golden, rows)
     except ValueError as exc:
         tally.broken.append(name)
         print(f"BROKEN v2 {name}: {exc}")
@@ -630,7 +632,7 @@ def _carry_v2_member(name: str, lines: list[str], tally: _Carry, sites: int) -> 
     tally.whole_retirements += result.retired
     tally.whole_records += result.reference
     print(f"WHOLE v2 {name}: {result.retired} retirements, {result.line()}")
-    _seed_v2_member(name, lines, frame, sites, tally)
+    _seed_v2_member(name, golden, rows, sites, tally)
 
 
 def _report_carry_v2(tally: _Carry) -> int:
