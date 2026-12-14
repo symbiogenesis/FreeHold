@@ -2708,24 +2708,24 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
 
     protected_report = _retained_json(q25ba_dir / "protected-entry-report.json")
     _verify_protected_entry_cases(protected_report, q25ba_rev, "q25ba.protected-entry-report")
+    full_packet_manifest_sha = (
+        bundle_manifests["q25ba"]["sha256"] if q25ba_dir == bundle_dirs["q25ba"]
+        else _require_sha256(q25ba_comparison["reused_from"]["sha256"], "q25ba reused full manifest")
+    )
+    packet_manifest = _load_json_object(q25ba_dir / "manifest.json", sha256=full_packet_manifest_sha)
+    members = _as_dict(packet_manifest.get("files"), "q25ba manifest files")
+
+    def read_packet_member(name: str) -> bytes:
+        label = f"q25ba manifest member {name}"
+        entry = _as_dict(members.get(name), label)
+        raw = _identity_member(q25ba_dir, name, entry, label)
+        if _sha256_bytes(raw) != _require_sha256(entry.get("sha256"), label):
+            raise ReadinessError(f"{label} digest differs")
+        return raw
+
     if q25ba_rev not in _PRE_BODY_SYNTAX_REVISIONS:
-        full_packet_manifest_sha = (
-            bundle_manifests["q25ba"]["sha256"] if q25ba_dir == bundle_dirs["q25ba"]
-            else _require_sha256(q25ba_comparison["reused_from"]["sha256"], "q25ba reused full manifest")
-        )
-        packet_manifest = _load_json_object(q25ba_dir / "manifest.json", sha256=full_packet_manifest_sha)
-        members = _as_dict(packet_manifest.get("files"), "q25ba manifest files")
-
-        def read_compiler_log(name: str) -> bytes:
-            label = f"q25ba manifest member {name}"
-            entry = _as_dict(members.get(name), label)
-            raw = _identity_member(q25ba_dir, name, entry, label)
-            if _sha256_bytes(raw) != _require_sha256(entry.get("sha256"), label):
-                raise ReadinessError(f"{label} digest differs")
-            return raw
-
         try:
-            holdfast_packet_entry.verify_compiler_process_logs(protected_report, read_compiler_log)
+            holdfast_packet_entry.verify_compiler_process_logs(protected_report, read_packet_member)
         except (ValueError, OSError, TypeError) as exc:
             raise ReadinessError(f"q25ba protected compiler processes: {exc}") from exc
     prot_producers = _as_dict(protected_report.get("producers"), "q25ba.protected-entry-report.producers")
@@ -2839,14 +2839,22 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
     )
 
     if holdfast_handoff_census.requires_clight(q25ba_rev):
+        name = "first_slice.light.c.gz"
+        entry = _as_dict(members.get(name), f"q25ba manifest member {name}")
+        stored = _retained_bytes(q25ba_dir / name)
+        if (entry.get("path") != name or entry.get("encoding") != "gzip"
+                or entry.get("stored_bytes") != len(stored) or entry.get("stored_sha256") != _sha256_bytes(stored)):
+            raise ReadinessError("packet Clight dump storage differs from manifest")
         try:
-            dump = gzip.decompress(_retained_bytes(q25ba_dir / "first_slice.light.c.gz"))
+            dump = gzip.decompress(stored)
         except (OSError, EOFError) as error:
             raise ReadinessError("invalid packet Clight dump") from error
-        representation = (_retained_bytes(q25ba_dir / "packet-representation.json")
+        if entry.get("bytes") != len(dump) or entry.get("sha256") != _sha256_bytes(dump):
+            raise ReadinessError("packet Clight dump differs from manifest")
+        representation = (read_packet_member("packet-representation.json")
                           if holdfast_handoff_census.requires_representation(q25ba_rev) else None)
         clight = verify_packet_clight(
-            _retained_bytes(q25ba_dir / "packet-clight.json"), dump, packet_qualification, handoff, representation,
+            read_packet_member("packet-clight.json"), dump, packet_qualification, handoff, representation,
         )
         metadata = _as_dict(full_comparison.get("readiness_audits"), "q25ba.readiness_audits")
         expected = _as_dict(metadata.get("packet_clight"), "q25ba.packet_clight")

@@ -845,6 +845,32 @@ def _refuses_tampered_readiness_audit_receipts() -> None:
         ok_card = holdfast_readiness.verify_active_pin(root)
         ensure("q25fe_reflective_smt_checker" in ok_card["ready_locally"], "expected readiness audit flags")
 
+        if holdfast_handoff_census.requires_representation(handoff["git_revision"]):
+            ensure("q25ba_internal_clight_and_compcert_memory" in ok_card["ready_locally"],
+                   "missing verified Clight representation")
+            path = q25ba_dir / "packet-representation.json"
+            original = path.read_bytes()
+            manifest_path = q25ba_dir / "manifest.json"
+            manifest = json.loads(manifest_path.read_bytes())
+            del manifest["files"][path.name]
+            manifest_path.write_bytes(json.dumps(manifest).encode())
+            _recompute_pin_replay_sha(root, "q25ba", hashlib.sha256(manifest_path.read_bytes()).hexdigest())
+            _expect_readiness_error(
+                "q25ba manifest member packet-representation.json",
+                lambda: holdfast_readiness.verify_active_pin(root),
+                "unlisted representation still present on disk",
+            )
+            altered = json.loads(original)
+            altered["memory"]["shifted_store_refused"] = False
+            _write_q25ba_json(path.name, altered)
+            _expect_readiness_error(
+                "packet Clight representation differs",
+                lambda: holdfast_readiness.verify_active_pin(root),
+                "rehashed representation with missing shifted-store refusal",
+            )
+            path.write_bytes(original)
+            _recompute_pin_replay_sha(root, "q25ba", _refresh_manifest_member(q25ba_dir, path.name))
+
         bad_ea = json.loads(json.dumps(valid_ea))
         bad_ea["cold_branch_control"]["scanner_refused"] = False
         _write_q25ba_json("packet-entry-audit.json", bad_ea)
