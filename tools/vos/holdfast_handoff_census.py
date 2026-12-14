@@ -155,6 +155,7 @@ SESSION_SOURCES: Final = {
 }
 
 
+REPRESENTATION_REVISION: Final = "0e19e94150f5d3c7faedb87ffd53b7b3ac5ec619"
 REPRESENTATION_SOURCES: Final = {
     **SESSION_SOURCES,
     "tools/toolchain/cli/holdfast_parser.py": "f48525326e7651fcbc10b07efbd0c9488d8a337e41561420a70243210af6c52e",
@@ -163,6 +164,18 @@ REPRESENTATION_SOURCES: Final = {
     "tools/toolchain/packet_clight_representation.py": "acbbe36940983ae68b90231a7db434d2a649ca96a55c7fd954f17f69e743f448",
     "tools/toolchain/PacketObserver.ml": "a3c8e3ac641ce080b84bfbbac1de5f6a2387fc4f53dfafe2adf211bdbf3c85ce",
     "tools/toolchain/PacketClightMemory.v": "b68f4204df5644dace1a522f1a7bd0a3c0dd3e4d5137f50292327e0d3e476c23",
+}
+
+# The schema 2 exporter uses the elaborator's unsigned widths for constants
+# and conversion payload slots. The CLI keeps the original qualification
+# report and selects the extended client export separately.
+NATIVE_V2_SOURCES: Final = {
+    **REPRESENTATION_SOURCES,
+    "tools/toolchain/cli/holdfast_parser.py": "29bd9b647e41878f1674a69eec2f191e88eacbfc4de868914765c8320f52a2f3",
+    "tools/toolchain/elaborate.py": "705e34a3776077a157df69dce6f66713af0e53b61dd09c2dad157757dc0df0f5",
+    "tools/toolchain/elaborate_types.py": "bad99c4b2e0e25182f5e0aa981708d71cc812911ea9c36d1d11c83611a7c80f1",
+    "tools/toolchain/native_stage0_ir.py": "79dbe3c0b59b0ccdd7eeb786b2dead6b4374d683d1f1a9c43e2cfbbb6dc36af6",
+    "tools/toolchain/packet_clight_representation.py": "2b605c7863e5d82f4bda63c23bb15e3483014d678a4cd9a11da54ac0928a83d2",
 }
 
 
@@ -174,6 +187,11 @@ def requires_clight(revision: str) -> bool:
 def requires_representation(revision: str) -> bool:
     """Only historical expression replays predate the internal nodes and memory laws."""
     return requires_clight(revision) and revision not in (CLIGHT_REVISION, SESSION_REVISION)
+
+
+def requires_native_v2(revision: str) -> bool:
+    """Require executable constructor arms and module constants on new client exports."""
+    return requires_representation(revision) and revision != REPRESENTATION_REVISION
 
 
 _QUALIFIED: Final = "local-qualified-pending-external"
@@ -422,7 +440,8 @@ def validate_handoff_census(
         RECONSTRUCTION_REVISION: RECONSTRUCTION_SOURCES,
         CLIGHT_REVISION: CLIGHT_SOURCES,
         SESSION_REVISION: SESSION_SOURCES,
-    }.get(revision, REPRESENTATION_SOURCES)
+        REPRESENTATION_REVISION: REPRESENTATION_SOURCES,
+    }.get(revision, NATIVE_V2_SOURCES)
     for path, digest in reviewed_sources.items():
         _require(_closure_digest(closure, path) == digest, f"unreviewed source_closure input {path}")
     _require(_module_path("loop_borrowing") not in closure, "unreviewed Q25cf optional sibling")
