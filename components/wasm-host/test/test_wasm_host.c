@@ -262,6 +262,14 @@ int main(void)
           "post-commit failure leaked grants or lost durable state");
 
     /* 6. Cancel/Close lifecycle and sweep-before-reuse barrier on slot 0. */
+    call.handle.act_id = pool.slots[0].act_id;
+    call.handle.epoch = pool.slots[0].epoch;
+    call.handle.import_bit = 0x04u;
+    call.reply_epoch = call.handle.epoch;
+    uint32_t delayed_epoch = 0u;
+    CHECK(vos_whost_invoke_import(&pool, 0u, &call, &delayed_epoch) == VOS_WHOST_OK &&
+          delayed_epoch == call.handle.epoch,
+          "import before cancellation failed");
     CHECK(vos_whost_cancel_begin(&pool, 0u) == VOS_WHOST_OK, "cancel_begin failed");
     pool.slots[0].pending_imports = 2u;
     CHECK(vos_whost_invoke_import(&pool, 0u, &call, &rep_ep) == VOS_WHOST_ERR_BAD_PHASE,
@@ -325,6 +333,26 @@ int main(void)
           pool.slots[0].tagged_mem == 0u &&
           pool.slots[0].epoch == 3u,
           "restore resurrected old grants/keys/tags");
+
+    /* Keep the same slot, bundle, group and grant. Isolate each binding check. */
+    struct vos_whost_import_call restored = call;
+    restored.handle.act_id = pool.slots[0].act_id;
+    restored.handle.epoch = pool.slots[0].epoch;
+    restored.reply_epoch = delayed_epoch;
+    rep_ep = 0u;
+    CHECK(vos_whost_invoke_import(&pool, 0u, &restored, &rep_ep) == VOS_WHOST_ERR_EPOCH_MISMATCH &&
+          rep_ep == 0u, "retired reply accepted after restore");
+    restored.reply_epoch = restored.handle.epoch;
+    bad_call = restored;
+    bad_call.handle.act_id = call.handle.act_id;
+    CHECK(vos_whost_invoke_import(&pool, 0u, &bad_call, &rep_ep) == VOS_WHOST_ERR_HANDLE_SCOPE,
+          "retired activation accepted after restore");
+    bad_call = restored;
+    bad_call.handle.epoch = call.handle.epoch;
+    CHECK(vos_whost_invoke_import(&pool, 0u, &bad_call, &rep_ep) == VOS_WHOST_ERR_HANDLE_SCOPE,
+          "retired handle epoch accepted after restore");
+    CHECK(vos_whost_invoke_import(&pool, 0u, &restored, &rep_ep) == VOS_WHOST_OK &&
+          rep_ep == restored.handle.epoch, "current reply refused after restore");
 
     /* 8. Epoch exhaustion retires handle namespace without wraparound. */
     CHECK(vos_whost_cancel_begin(&pool, 0u) == VOS_WHOST_OK, "cancel_begin 2");

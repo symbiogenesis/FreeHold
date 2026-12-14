@@ -36,6 +36,12 @@ refinement and composed target measurements.
   supplies the new activation's current grants and session key. The durable
   record retains the authenticated state digest.
 
+The harness saves a valid reply epoch before cancellation and restores the same
+bundle, slot, group and grant. It checks the old reply, activation and handle
+epoch independently against the new binding, then accepts a fresh reply. This
+exercises the receiving check. The live asynchronous transport and guest object
+proof remain open.
+
 The model uses SHA-256 for closure and bundle digests and HMAC-SHA-256 for
 checkpoint authentication. [Shared primitives](../storage/src/crypto_core.c)
 
