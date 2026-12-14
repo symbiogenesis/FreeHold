@@ -1,6 +1,6 @@
 # Proof reuse: parsing, formats, media and WebAssembly
 
-This inventory qualifies published proof developments against this project's actual obligations. Entries identify inspected editions; the latest source qualification, dated **2026-10-23**, covers WasmCert and vasn. A strong published example is not an already discharged FreeHold requirement. No external parser, interpreter or proof term is incorporated by this document, and no candidate below is rebuilt in the project's Rocq switch. Source inspection, upstream claims and local qualification are distinguished explicitly.
+This inventory qualifies published proof developments against this project's actual obligations. Entries identify inspected editions and distinguish source inspection, upstream claims and local qualification. No external parser, interpreter or proof term is incorporated by this document, and no candidate below is rebuilt in the project's Rocq switch.
 
 ## Local consumers and the qualification boundary
 
@@ -157,6 +157,32 @@ Conrad Watt's reviewed [AFP WebAssembly entry](https://isa-afp.org/entries/WebAs
 The entry's actual [AFP licence instrument](https://isa-afp.org/LICENSE) is BSD-3-Clause for BSD-marked files, with contributing-author notices and non-endorsement. **Independent theorem/specification comparison** for R-14-013b and numeric/host assumption review, not a source import. The 2018 entry is not evidence of full current Wasm 3.0, SIMD or the platform's host-confinement theorem. Same-language WasmCert-Coq is the nearer curation route; independent formalization is valuable evidence for checking the agreement gap. R-14-013b requires full Core 3.0, not an assertion that these candidates already prove its GC, typed-reference, exception, memory64 or deterministic numeric cases. Q34g records each gap in the complete-language matrix; incomplete development builds cannot close the release gate. Curation and both engine theorems must cover every feature before that claim.
 
 ## Sources that inform the search but are not qualified imports
+
+### Guest object evidence
+
+**2026-12-14.** Almide's Rocq [`accepts_spatial`](https://github.com/almide/almide/blob/2de4216cb3332a44bd41b4c749b6a314bd6287e0/proofs/SpatialCert.v#L464)
+requires well-formed memory, block coverage and a modeled run.
+[`certified_memory_safe`](https://github.com/almide/almide/blob/2de4216cb3332a44bd41b4c749b6a314bd6287e0/proofs/Certified.v#L286)
+also depends on fresh and valid allocation, ownership, initialization
+and agreement of the access traces. The [implementation](https://github.com/almide/almide/blob/2de4216cb3332a44bd41b4c749b6a314bd6287e0/docs/design/MEMORY-SAFETY.md)
+emits witnesses with Wasm and independently decodes the bytes in CI.
+That comparison is unproved. Direct Rocq checks cover selected shapes.
+The project offers [MIT or Apache-2.0](https://github.com/almide/almide/blob/2de4216cb3332a44bd41b4c749b6a314bd6287e0/LICENSE).
+
+The [Iris-RichWasm authors](https://github.com/RichWasm/iris-richwasm/blob/4c538db08f20a1f1c11991482b78ed85d40ae2f1/README.md)
+show how to state a typed import contract in [`example_swap_safe`](https://github.com/RichWasm/iris-richwasm/blob/4c538db08f20a1f1c11991482b78ed85d40ae2f1/theories/examples/swap.v).
+The reported assumptions of `fundamental_typing` include classical
+principles, functional extensionality and `Eq_rect_eq`. Its [MIT license](https://github.com/RichWasm/iris-richwasm/blob/4c538db08f20a1f1c11991482b78ed85d40ae2f1/LICENSE)
+leaves dependency review open. Use the proof structure only.
+
+For Q50c, bind detached evidence to each decoded access and its live
+object, field extent, rights and initialized bytes. Derive coverage from
+the unchanged module independently of producer claims. Reject an omitted
+access and an offset into the next field even when the arena check succeeds.
+At an import, prove who owns the object through suspension, cancellation and
+restore. Reject reuse of the old evidence after an import binding changes.
+R-14-013i still requires every reachable execution over the pinned Core
+semantics and actual host, including externally produced modules.
 
 ### Guest collector proof starting point
 
