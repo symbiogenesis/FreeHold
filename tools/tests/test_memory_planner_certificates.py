@@ -4,6 +4,7 @@
 import hashlib
 import itertools
 import json
+import subprocess
 import tempfile
 from contextlib import redirect_stdout
 from copy import deepcopy
@@ -184,6 +185,44 @@ def _identities_and_decoder_refusals() -> None:
         raise AssertionError("unbound certificate metadata reached external replay")
 
 
+def _encoding_identity_and_staging() -> None:
+    instance = _instance([_buffer("x", 1)], 2)
+    placement = [{"id": "x", "pool": "a", "offset": 1}]
+    encoding = cert.encode(instance, objective_bound=1)
+    dimacs = b"p cnf 4 7\n1 2 0\n-1 -2 0\n3 4 0\n-3 -4 0\n-1 -3 0\n-2 -3 0\n-2 -4 0\n"
+    expected = asdict(encoding)
+    expected.update(version=cert.ENCODING_VERSION, scope=cert.evidence_scope(),
+                    cnf_sha256=hashlib.sha256(dimacs).hexdigest())
+    expected["encoding_sha256"] = hashlib.sha256(cert._json(expected)).hexdigest()
+    identity = encoding.identity()
+    ensure(identity == expected and identity["clauses"] is encoding.clauses,
+           "identity changed or rebuilt the immutable clauses")
+
+    def tamper(command: list[str], directory: Path, log: str, *,
+               timeout: int, file_limit: int) -> subprocess.CompletedProcess[str]:
+        cnf = Path(command[1])
+        ensure(cnf.read_bytes() == dimacs and (directory / "encoding.json").read_bytes() == cert._json(expected),
+               "staging changed the formula or its canonical binding")
+        cnf.write_bytes(b"p cnf 0 0\n")
+        return subprocess.CompletedProcess(command, 0, "s VERIFIED UNSAT\n", "")
+
+    toolchain = {"executables": {"checker": {"path": "test-checker"}}}
+    output_dir = ROOT / "out"
+    output_dir.mkdir(exist_ok=True)
+    with (tempfile.TemporaryDirectory(dir=output_dir) as temporary,
+          patch.object(cert, "workspace", return_value=Path(temporary)),
+          patch.object(cert, "_tools", return_value=toolchain),
+          patch.object(cert, "_process", side_effect=tamper),
+          patch.object(cert.Encoding, "dimacs", autospec=True, side_effect=cert.Encoding.dimacs) as render):
+        proof = Path(temporary) / "test.lrat"
+        proof.write_bytes(b"test fixture")
+        result = cert.certify(instance, placement, ROOT, certificate_path=proof)
+        render.assert_called_once()
+        ensure(result["evidence"]["reason"] == "checker input changed during verification"
+               and result["placement"] == placement and result["evidence"]["certificate_status"] == "unknown",
+               "staged formula mutation escaped the independent post-check")
+
+
 def _encode_cli_contract() -> None:
     output_dir = ROOT / "out"
     output_dir.mkdir(exist_ok=True)
@@ -302,6 +341,7 @@ def cases() -> list[Case]:
                  _declared_pool_order_and_conflict_snapshots),
             Case("empty domains and zero objective", _empty_domains_and_zero_objective),
             Case("formula identity and SAT decoder refusals", _identities_and_decoder_refusals),
+            Case("immutable encoding identity and single DIMACS staging", _encoding_identity_and_staging),
             Case("host DIMACS command", _encode_cli_contract),
             Case("receipt rejects forged scope and checker provenance", _receipt_scope_and_provenance),
             Case("strict external JSON and exact input byte identity", _strict_json_and_input_identity)]
