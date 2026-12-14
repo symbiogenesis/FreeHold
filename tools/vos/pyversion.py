@@ -7,20 +7,19 @@ import tomllib
 from pathlib import Path
 
 PROJECT = "tools/pyproject.toml"
-_PIN = re.compile(r"==([1-9][0-9]*\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))")
+_PIN = re.compile(r"==[1-9][0-9]*(?:\.(?:0|[1-9][0-9]*)){2}")
 
 
 def pinned_version(root: Path) -> str:
     """Require exactly one canonical major.minor.patch release."""
     project = tomllib.loads((root / PROJECT).read_text(encoding="utf-8"))
     try:
-        required = project["project"]["requires-python"]
+        required: object = project["project"]["requires-python"]
     except (KeyError, TypeError) as error:
         raise ValueError(f"{PROJECT} must declare project.requires-python") from error
-    match = _PIN.fullmatch(required) if isinstance(required, str) else None
-    if match is None:
+    if not isinstance(required, str) or not _PIN.fullmatch(required):
         raise ValueError(f"{PROJECT} requires-python must pin one release as ==major.minor.patch")
-    return match[1]
+    return required.removeprefix("==")
 
 
 def supported_minor(root: Path) -> str:
