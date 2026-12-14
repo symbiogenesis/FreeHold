@@ -192,7 +192,7 @@ _DIAGNOSTIC_PARSER_DIGESTS: Final = {
 # grouped expressions and lambda arguments. Only the implementation changes.
 _PRECEDENCE_REVISIONS: Final = (
     holdfast_handoff_census.RECONSTRUCTION_REVISION,
-    "724b31752fe7c17d5f1d810c5c037b30aaa59884",
+    holdfast_handoff_census.CLIGHT_REVISION,
 )
 _PRECEDENCE_PARSER_DIGESTS: Final = {
     name: (current, "5a03c674368deaaafd99aef6e20f0d01f935496709e4dfc12b23f91754a147a4" if name == "parser.ml" else current)
@@ -256,6 +256,14 @@ _Q25BB_HASHING_DIGESTS: Final = (
     "5547833144370233835ea355e3d95595398aa37df829b585453d6e093ddc1b36",
     "cd3225cbbfd7fc5f78083995548fde86dbdbe0bcc682056655bb04459dd1d832",
 )
+_SESSION_REVISIONS: Final = (
+    holdfast_handoff_census.CLIGHT_REVISION,
+    "33a470e70bc8e9dbbf469a0fa16fd9be26004662",
+)
+_SESSION_HELPERS: Final = {
+    _DIAGNOSTIC_ELABORATOR_PATH: _DIAGNOSTIC_ELABORATOR_DIGESTS[1],
+    _Q25BB_HASHING_PATH: _Q25BB_HASHING_DIGESTS[1],
+}
 _Q25BB_PLACEMENT_BUNDLE: Final = "holdfast-q25bb-pin-74753bf-20261130"
 _Q25BB_PLACEMENT_MANIFEST_SHA: Final = "4e92dbfde6a3c1c9ccfb752a48d59839b3927b4d0d2ccdaefb488848b9e71152"
 
@@ -432,21 +440,22 @@ def _check_q25bb_client_closure(
     """Retain only the exact inspected client-helper changes."""
     _require(previous.keys() == current.keys() == set(_Q25BB_CLIENT_CLOSURE),
              "HoldFast Q25bb client closure changed")
-    if (baseline_revision, target_revision) == _DIAGNOSTIC_REVISIONS:
-        path = _DIAGNOSTIC_ELABORATOR_PATH
-        expected = _DIAGNOSTIC_ELABORATOR_DIGESTS
+    if (baseline_revision, target_revision) == _SESSION_REVISIONS:
+        changes = {path: (previous_sha, holdfast_handoff_census.SESSION_SOURCES[path])
+                   for path, previous_sha in _SESSION_HELPERS.items()}
+    elif (baseline_revision, target_revision) == _DIAGNOSTIC_REVISIONS:
+        changes = {_DIAGNOSTIC_ELABORATOR_PATH: _DIAGNOSTIC_ELABORATOR_DIGESTS}
     elif (baseline_revision, target_revision) == _FREEHOLD_REVISIONS:
-        path = _Q25BB_COPY_TRIAL
-        expected = _Q25BB_RENAME_DIGESTS
+        changes = {_Q25BB_COPY_TRIAL: _Q25BB_RENAME_DIGESTS}
     elif previous == current:
         return {}
     else:
-        path = _Q25BB_HASHING_PATH
-        expected = _Q25BB_HASHING_DIGESTS
-    before, after = expected
-    _require(previous[path] == before and dict(previous) | {path: after} == current,
+        changes = {_Q25BB_HASHING_PATH: _Q25BB_HASHING_DIGESTS}
+    _require(all(previous[path] == before for path, (before, _) in changes.items())
+             and dict(previous) | {path: after for path, (_, after) in changes.items()} == current,
              "HoldFast Q25bb client closure changed")
-    return {path: {"previous_sha256": before, "current_sha256": after}}
+    return {path: {"previous_sha256": before, "current_sha256": after}
+            for path, (before, after) in changes.items()}
 
 
 def _check_q25bb_adapter_outputs(
