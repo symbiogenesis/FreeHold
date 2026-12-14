@@ -134,6 +134,18 @@ the first-slice and copy-service evaluations during that work.
 
 ### FreeHold inputs for native IR review
 
+For each first-slice call in the packet qualification, compare the erased
+validator and the portable compiler-backed Sail trace against the same
+ordered byte operations. Check offsets, values and repetitions within the
+arena. Framing refusal must leave it untouched. After framing, the validator
+must scrub eight destination bytes before reading the header, read the selected
+payload for the checksum and copy the header and payload only on success.
+Reject a missing scrub, reordered or duplicate access, incorrect byte or stale
+trace even when the final bytes and address sets agree. Bind the per-call
+observations to the native execution receipt and check them again with
+`holdfast-pin readiness --portable-bundle`. Limit the comparison to the
+development harness and keep deployed memory refinement open.
+
 The FreeHold review of the two erased client exports requires
 `run.py holdfast-pin native-ir` to check every span derivation, spill and
 write, including those in branches outside the bounded execution cases.
