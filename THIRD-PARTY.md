@@ -419,6 +419,19 @@ binary remains unresolved; extraction review is required before distributing
 that binary. The [emission and replay record](docs/implementation/fiat-crypto-emission.md#current-2026-10-19-emission-and-replay)
 owns build identity, reproducibility and the bounded integer comparisons.
 
+### WAH host comparison
+
+The optional [host import replay](docs/implementation/contracts/wasm-execution.md#host-import-replay)
+uses only the separately supplied [WAH header](https://github.com/lifthrasiir/wah/blob/0ababf3884b6d5d194096f8f191e414d54444d58/wah.h)
+at `0ababf3884b6d5d194096f8f191e414d54444d58`.
+Kang Seonghoon disclaims copyright in [LICENSE.txt](https://github.com/lifthrasiir/wah/blob/0ababf3884b6d5d194096f8f191e414d54444d58/LICENSE.txt)
+and offers MIT-0 where disclaimer is unavailable. The header and
+[README](https://github.com/lifthrasiir/wah/blob/0ababf3884b6d5d194096f8f191e414d54444d58/README.md#license)
+identify the public-domain offer. The [offline runner](tools/wah-trial/run.sh)
+verifies the header digest and compiles a temporary host executable.
+Neither file is redistributed or required by the build. The fixture and
+runner are original FreeHold code.
+
 ### Compatibility trial and API reuse readings
 
 The [CertiRocq bootstrap backport](tools/opam/certirocq-hdval-adoption.md)

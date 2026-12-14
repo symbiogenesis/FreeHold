@@ -33,10 +33,11 @@ comparison build or dedicated proof campaign.
 
 ## Research selection
 
-The primary sources below are design and experimental references, never
-admission evidence. No source code, dependency
-or runtime from this survey is incorporated. At incorporation, read the selected
-revision's own licence closure and record it in THIRD-PARTY.md.
+The primary sources below are design and experimental references. The
+[host import replay](#host-import-replay) uses an external WAH header for
+one comparison. No surveyed runtime enters the image or grants admission.
+At incorporation, read the selected revision's own licence closure and
+record it in [THIRD-PARTY.md](../../../THIRD-PARTY.md).
 
 | Source | Useful result | Decision under this platform's requirements |
 | --- | --- | --- |
@@ -464,6 +465,42 @@ fixtures and include mixed-width invalid modules under the coverage gap tracked
 in [PR 2177](https://github.com/WebAssembly/spec/pull/2177). Qualify nested frame
 and explicit return typing under the semantic gap tracked in
 [PR 2226](https://github.com/WebAssembly/spec/pull/2226).
+
+### Host import replay
+
+Q34g-ii, iii and vi share the [same guest bytes and checks](../../../tools/wah-trial/resume.c).
+Run the [offline comparison](../../../tools/wah-trial/run.sh) on Linux or in
+WSL with a separately supplied [WAH header](https://github.com/lifthrasiir/wah/blob/0ababf3884b6d5d194096f8f191e414d54444d58/wah.h).
+The runner checks the copied header's SHA-256 before compilation.
+[Use and licence](../../../THIRD-PARTY.md#wah-host-comparison)
+
+```sh
+sh tools/wah-trial/run.sh /path/to/wah.h
+```
+
+On AArch64 Linux with GCC 15.2, the C17 comparison passed with address and
+undefined-behavior sanitizers, portable switch dispatch, no JIT or timer
+threads and active `WAH_CHECK_LOWERED` assertions. The lowered checker
+accepted the original function and rejected a copy with its poll roots
+removed. Only the original ran. The guest kept a struct on its operand
+stack and passed another to an import as an `externref`. The host pinned
+the argument before suspending. Forced collection preserved both objects.
+Resumption called the host again with the same request number. The adapter
+counted one effect across the two calls and the guest added the reply to
+the retained field to return 42. A separate cancellation refused resumption.
+Both paths retained only the host pin after collection, released the last
+object on unpin and collection, and rejected a second unpin. A zero heap
+budget stopped the first allocation before any host effect.
+
+Use this case when joining the [host operation interface](application-host.md#host-operation-interface)
+to the engine. The one-request adapter uses the pin as its pending state.
+Production still needs activation and request identity, stale-reply refusal,
+bounded collection and the complete root and import proofs. The checker and
+forced collection use private WAH interfaces. Its tagged pointer representation
+needs replacement on purecap. Its [verification and test corpus](https://github.com/lifthrasiir/wah/blob/0ababf3884b6d5d194096f8f191e414d54444d58/README.md#verification)
+offer comparison cases, with a different spec revision and no transfer of
+Lean or bounded C results to the platform theorems. Keep the
+[shared corpus](#shared-upstream-corpus) as the semantic reference.
 
 ### Target measurements
 
