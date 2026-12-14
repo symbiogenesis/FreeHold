@@ -1940,7 +1940,7 @@ def _resolve_artifact_bundle(
 
 def verify_packet_clight(
     raw: bytes, dump: bytes, qualification: dict[str, Any], handoff: dict[str, Any],
-    representation: bytes | None = None,
+    representation: bytes | None = None, read: bytes | None = None,
 ) -> dict[str, Any]:
     """Check the packet replay before staging and reconstruct its summary offline."""
     report = _json_object(Path("packet-clight.json"), raw, None)
@@ -1974,6 +1974,22 @@ def verify_packet_clight(
             "refusals": len(internal["refused_observations"]),
             "memory_theorems": len(supplement["memory"]["statement_sha256"]),
         }
+        if holdfast_handoff_census.requires_packet_read(handoff["git_revision"]):
+            from vos import holdfast_clight_read
+
+            if read is None:
+                raise ReadinessError("packet Clight read report missing")
+            call = _json_object(Path("packet-read.json"), read, None)
+            try:
+                holdfast_clight_read.verify_read(call, supplement, handoff)
+            except ValueError as error:
+                raise ReadinessError(f"packet Clight read differs: {error}") from error
+            summary["read"] = {
+                "sha256": _sha256_bytes(read),
+                "theorems": len(call["execution"]["statement_sha256"]),
+                "nodes": len(call["internal_clight"]["reader"]["nodes"]),
+                "external_call_laws_proved": call["execution"]["external_call_laws_proved"],
+            }
     return summary
 
 
@@ -2663,6 +2679,9 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
     if (holdfast_handoff_census.requires_representation(revision)
             and not holdfast_handoff_census.requires_representation(q25ba_rev)):
         raise ReadinessError("q25ba: the active pin requires the packet Clight representation replay")
+    if (holdfast_handoff_census.requires_packet_read(revision)
+            and not holdfast_handoff_census.requires_packet_read(q25ba_rev)):
+        raise ReadinessError("q25ba: the active pin requires the packet Clight read replay")
     handoff_verify_path = q25ba_dir / "handoff-verify.json"
     handoff_verify = _retained_json(handoff_verify_path) if record_exists(handoff_verify_path) else {}
     handoff = _load_json_object(q25ba_dir / "verifiedos-handoff.json.gz", gzipped=True)
@@ -2867,8 +2886,9 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
             raise ReadinessError("packet Clight dump differs from manifest")
         representation = (read_packet_member("packet-representation.json")
                           if holdfast_handoff_census.requires_representation(q25ba_rev) else None)
+        read = read_packet_member("packet-read.json") if holdfast_handoff_census.requires_packet_read(q25ba_rev) else None
         clight = verify_packet_clight(
-            read_packet_member("packet-clight.json"), dump, packet_qualification, handoff, representation,
+            read_packet_member("packet-clight.json"), dump, packet_qualification, handoff, representation, read,
         )
         metadata = _as_dict(full_comparison.get("readiness_audits"), "q25ba.readiness_audits")
         expected = _as_dict(metadata.get("packet_clight"), "q25ba.packet_clight")
@@ -2939,6 +2959,8 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
             ready_locally.extend(("q25at_erased_packet_span_resources", "q25ba_typed_clight_additions"))
             if "representation" in readiness_audits["packet_clight"]:
                 ready_locally.append("q25ba_internal_clight_and_compcert_memory")
+            if "read" in readiness_audits["packet_clight"]:
+                ready_locally.append("q25ba_conditional_checksum_call")
         if "Q25fe_smt_trial" in readiness_audits:
             ready_locally.append("q25fe_reflective_smt_checker")
 

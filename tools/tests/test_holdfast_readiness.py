@@ -654,6 +654,12 @@ def _reused_q25ba_q25bb_bundles_follow_reused_from() -> None:
             )
         clight_required = holdfast_handoff_census.requires_clight
         representation_required = holdfast_handoff_census.requires_representation
+        read_required = holdfast_handoff_census.requires_packet_read
+        if orig_rev == holdfast_handoff_census.REPRESENTATION_REVISION:
+            _expect_readiness_error(
+                "active pin requires the packet Clight read replay",
+                lambda: holdfast_readiness.verify_active_pin(root), "reused stale packet read",
+            )
         if orig_rev in (holdfast_handoff_census.CLIGHT_REVISION, holdfast_handoff_census.SESSION_REVISION):
             _expect_readiness_error(
                 "active pin requires the packet Clight representation replay",
@@ -665,6 +671,8 @@ def _reused_q25ba_q25bb_bundles_follow_reused_from() -> None:
                 lambda: holdfast_readiness.verify_active_pin(root), "reused stale packet Clight replay",
             )
         with (
+            patch.object(holdfast_handoff_census, "requires_packet_read",
+                         lambda rev: read_required(orig_rev if rev == active_rev else rev)),
             patch.object(holdfast_handoff_census, "requires_representation",
                          lambda rev: representation_required(orig_rev if rev == active_rev else rev)),
             patch.object(holdfast_handoff_census, "requires_clight",
@@ -845,10 +853,16 @@ def _refuses_tampered_readiness_audit_receipts() -> None:
         ok_card = holdfast_readiness.verify_active_pin(root)
         ensure("q25fe_reflective_smt_checker" in ok_card["ready_locally"], "expected readiness audit flags")
 
-        if holdfast_handoff_census.requires_representation(handoff["git_revision"]):
-            ensure("q25ba_internal_clight_and_compcert_memory" in ok_card["ready_locally"],
-                   "missing verified Clight representation")
-            path = q25ba_dir / "packet-representation.json"
+        for required, name, flag, field, control in (
+            (holdfast_handoff_census.requires_representation, "representation",
+             "q25ba_internal_clight_and_compcert_memory", "memory", "shifted_store_refused"),
+            (holdfast_handoff_census.requires_packet_read, "read",
+             "q25ba_conditional_checksum_call", "execution", "changed_call_result_refused"),
+        ):
+            if not required(handoff["git_revision"]):
+                continue
+            ensure(flag in ok_card["ready_locally"], f"missing verified Clight {name}")
+            path = q25ba_dir / f"packet-{name}.json"
             original = path.read_bytes()
             manifest_path = q25ba_dir / "manifest.json"
             manifest = json.loads(manifest_path.read_bytes())
@@ -856,17 +870,17 @@ def _refuses_tampered_readiness_audit_receipts() -> None:
             manifest_path.write_bytes(json.dumps(manifest).encode())
             _recompute_pin_replay_sha(root, "q25ba", hashlib.sha256(manifest_path.read_bytes()).hexdigest())
             _expect_readiness_error(
-                "q25ba manifest member packet-representation.json",
+                f"q25ba manifest member {path.name}",
                 lambda: holdfast_readiness.verify_active_pin(root),
-                "unlisted representation still present on disk",
+                f"unlisted {name} still present on disk",
             )
             altered = json.loads(original)
-            altered["memory"]["shifted_store_refused"] = False
+            altered[field][control] = False
             _write_q25ba_json(path.name, altered)
             _expect_readiness_error(
-                "packet Clight representation differs",
+                f"packet Clight {name} differs",
                 lambda: holdfast_readiness.verify_active_pin(root),
-                "rehashed representation with missing shifted-store refusal",
+                f"rehashed {name} with missing {control}",
             )
             path.write_bytes(original)
             _recompute_pin_replay_sha(root, "q25ba", _refresh_manifest_member(q25ba_dir, path.name))

@@ -194,6 +194,15 @@ def _search_frontend() -> None:
     _refuse(current, "original provider lock")
 
 
+def _quantified_frontend() -> None:
+    current = _fixture("a7980fc-20261214")
+    holdfast_copy.verify_providers(*current)
+    for stem in ("elaborate_quantifiers", "elaborate_existentials", "nat_laws"):
+        altered = deepcopy(current)
+        altered[2][f"tools/toolchain/{stem}.py"] = "0" * 64
+        _refuse(altered, "original provider lock")
+
+
 def _packages() -> None:
     baseline = _fixture()
     for mutation in ("harness", "observations", "claims", "diagnostic", "lowering"):
@@ -219,5 +228,6 @@ def cases() -> list[Case]:
         Case("holdfast-copy-provider-locks", _locks),
         Case("holdfast-copy-renamed-providers", _renamed_providers),
         Case("holdfast-copy-search-frontend", _search_frontend),
+        Case("holdfast-copy-quantified-frontend", _quantified_frontend),
         Case("holdfast-copy-package-receipts", _packages),
     ]
