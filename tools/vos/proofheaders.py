@@ -37,7 +37,10 @@ def selected(text: str, reg: Register, region: proofcites.Derived | None = None)
         region = proofcites.derived(text)
     if region.faults:
         raise HeaderError("; ".join(region.faults))
-    cited = set(proofcites.ids(text, region))
+    return _in_register_order(set(proofcites.ids(text, region)), reg)
+
+
+def _in_register_order(cited: set[str], reg: Register) -> list[str]:
     unknown = cited - reg.id_set
     if unknown:
         raise HeaderError("citations name no live requirement: " + ", ".join(sorted(unknown)))
@@ -88,11 +91,14 @@ def render(text: str, reg: Register, *, cache: proofcites.ParseCache | None = No
             header.end() <= region.spans[0][0] < region.spans[0][1] <= end.start()):
         raise HeaderError("the derived region is outside the opening header")
 
-    cited = selected(text, reg, region)
+    authored = set(cache.ids(text) if cache is not None else proofcites.ids(text, region))
+    cited = _in_register_order(authored, reg)
     newline = "\r\n" if "\r\n" in text else "\n"
     body = newline + _manifest(cited, reg).replace("\n", newline) + newline + "   "
     if region.spans:
         start, stop = region.spans[0]
+        if text[start:stop] == body and authored == set(cited):
+            return text
         result = text[:start] + body + text[stop:]
     else:
         block = ("   " + proofcites.DERIVED_BEGIN + body + proofcites.DERIVED_END

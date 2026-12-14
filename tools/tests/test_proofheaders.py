@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from unittest.mock import patch
 
 from tests.harness import TOOLS, Case, ensure, sandbox_tree
 from tests.test_memplan import _TOY
@@ -87,6 +88,35 @@ def _shared_parse_preserves_header_bytes_and_failures() -> None:
         ensure("R-99-999" in str(error), "a changed same-size citation must still refuse")
     else:
         raise AssertionError("cached parsing authorized a stale header citation")
+
+
+def _only_changed_headers_need_a_fresh_citation_reading() -> None:
+    reg = _register()
+    current = proofheaders.render(_SOURCE, reg)
+    updated = _register()
+    updated.body["R-01-001"] += " Updated."
+    changed = proofheaders.render(current, updated)
+    ensure(changed != current, "the fixture needs a changed fingerprint")
+    cache = proofcites.ParseCache()
+    cache.ids(current)
+    cache.ids(changed)
+    with patch.object(proofcites, "ids", wraps=proofcites.ids) as read:
+        ensure(proofheaders.render(current, reg, cache=cache) is current,
+               "a current manifest must reuse the original source")
+        read.assert_not_called()
+        ensure(proofheaders.render(current, updated, cache=cache) == changed,
+               "cached citations must still use the current register")
+        read.assert_called_once_with(changed)
+
+    reg.ids.remove("R-02-001")
+    extra = current.replace("reading of R-01-001", "reading of R-01-001 and R-02-001")
+    try:
+        proofheaders.render(extra, reg, cache=cache)
+    except proofheaders.HeaderError as error:
+        ensure("changed the authored requirement citation set" in str(error),
+               "a citation missing from register order must retain its diagnostic")
+    else:
+        raise AssertionError("a matching manifest hid an omitted authored citation")
 
 
 def _a_changed_entry_rewrites_only_its_region() -> None:
@@ -245,6 +275,8 @@ def cases() -> list[Case]:
     return [
         Case("shared-parse-preserves-header-bytes-and-failures", _shared_parse_preserves_header_bytes_and_failures),
         Case("generation preserves citations and code", _generation_preserves_citations_and_code),
+        Case("only changed headers need a fresh citation reading",
+             _only_changed_headers_need_a_fresh_citation_reading),
         Case("a changed entry rewrites only its region", _a_changed_entry_rewrites_only_its_region),
         Case("canonical selection and fingerprint scope", _canonical_selection_and_fingerprint_scope),
         Case("show reads owner prose without writes", _show_reads_owner_prose_without_writes),
