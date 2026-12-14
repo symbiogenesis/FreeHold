@@ -14,7 +14,7 @@ from jsonschema.exceptions import SchemaError
 
 from vos import yamlutil
 from vos.jsonutil import unique_object
-from vos.pyversion import supported_minor
+from vos.pyversion import pinned_version
 from vos.report import apart
 from vos.schema import strict_integer_validator
 from vos.yamlutil import MappingNode, Node, ScalarNode, SequenceNode
@@ -669,10 +669,10 @@ class Owners:
         """What the owner fixes, or `OwnerError` once its fault is recorded."""
         if owner.kind == "python":
             if owner.path != "tools/pyproject.toml" or owner.key != "project.requires-python":
-                raise self._fault(owner.label(), "the Python minor must use project.requires-python")
+                raise self._fault(owner.label(), "the Python release must use project.requires-python")
             self._text(owner.path)
             try:
-                return frozenset({supported_minor(self.root)})
+                return frozenset({pinned_version(self.root)})
             except (OSError, ValueError) as error:
                 raise self._fault(owner.label(), str(error)) from None
         if owner.kind == "uv":

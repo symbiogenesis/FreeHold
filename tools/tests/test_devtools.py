@@ -114,7 +114,7 @@ def _markers_and_missing_sources_fail_closed() -> None:
 def _owner_readers_cover_every_supported_identity() -> None:
     commit = "a" * 40
     files = {"tools/uv.lock": '[[package]]\nname = "demo"\nversion = "1.2.3"\n',
-             "tools/pyproject.toml": '[project]\nrequires-python = ">=3.14,<3.15"\n'
+             "tools/pyproject.toml": '[project]\nrequires-python = "==3.14.7"\n'
                                        '[tool.uv]\nrequired-version = "==1.2.3"\n',
              "tools/opam/x.lock": 'installed: ["demo.1.2.3"]\n'
                                   f'package "demo" {{\nurl {{ src: "git+x#{commit}" }}\n}}\n',
@@ -125,7 +125,7 @@ def _owner_readers_cover_every_supported_identity() -> None:
                                   f'    rev: {commit} # frozen: v1.2.3\n'}
     rows = [("uv", "tools/uv.lock", "demo", "1.2.3"),
             ("uv-required", "tools/pyproject.toml", "tool.uv.required-version", "1.2.3"),
-            ("python", "tools/pyproject.toml", "project.requires-python", "3.14"),
+            ("python", "tools/pyproject.toml", "project.requires-python", "3.14.7"),
             ("opam", "tools/opam/x.lock", "demo", "1.2.3"),
             ("opam-pin", "tools/opam/x.lock", "demo", commit),
             ("opam-every", "tools/opam/", "demo", "1.2.3"),

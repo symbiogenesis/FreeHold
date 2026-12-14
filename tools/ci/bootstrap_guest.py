@@ -23,12 +23,8 @@ from typing import IO
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
 
-from vos.pyversion import (  # noqa: E402 (stdlib-only bootstrap metadata)
-    require_supported,
-    supported_minor,
-)
+from vos.pyversion import require_supported  # noqa: E402 (stdlib-only bootstrap metadata)
 
-PYTHON_VERSION = supported_minor(TOOLS.parent)
 try:
     require_supported(TOOLS.parent)
 except (OSError, ValueError) as error:

@@ -6,7 +6,7 @@ guest commands in WSL.
 
 ## Python environment
 
-The bootstrap checks the one Python minor used by hosts, guests, CI and
+The bootstrap checks the exact Python release used by hosts, guests, CI and
 standalone scripts before uv launches the locked environment.
 [Python version in `requires-python`](pyproject.toml) · [Shared toolchain rule](../AGENTS.md#tool-execution-and-validation)
 
@@ -482,7 +482,7 @@ their own settings. Git owns checkout normalization, byte-preserving exceptions
 and untracked exclusions. Generators and checks own their bytes and verdicts.
 [Editor defaults](../.editorconfig) · [Attributes](../.gitattributes) · [Ignore rules](../.gitignore)
 
-Install the declared Python minor and exact uv release natively on both Windows
+Install the pinned Python and uv releases natively on both Windows
 and WSL. The runner manages environments and packages.
 [Version declarations](pyproject.toml) · [uv installation](https://docs.astral.sh/uv/getting-started/installation/)
 
@@ -512,7 +512,7 @@ change for the exempt package indicates premature removal. If that version
 holds, review other `[[package]]` changes separately as index drift.
 
 Install a missing interpreter with the platform installer or
-`uv python install --no-config --default <supported-minor>` using
+`uv python install --no-config --default <major.minor.patch>` using
 `requires-python`. Put the selected `python` on Windows PATH and `python3` on
 both the interactive and root non-interactive WSL PATH. Ubuntu 26.04's
 distribution-managed interpreter can coexist with the project interpreter.
@@ -746,7 +746,7 @@ The Windows checker took 1.0–1.6 s over NTFS and 11.4–18.5 s over
 
 ## The lane as a fact list, and what no provisioner reaches
 
-[run.py provision](vos/cli/provision.py) checks the toolchain and lane layout. Its `FACTS` table declares each dependency's consumer, source of truth, probe and optional installation command. It covers opam switches, the pinned solver and checkers, Python, distribution packages, per-lane memo caches and native guest output placement. **Versions and switch names come from their defining artifacts**, and [pyproject.toml](pyproject.toml)'s `requires-python` owns the supported Python minor. Historical completion records retain their original measurements. The [opam snapshots](opam/README.md) record complete package resolutions, including the lowering experiment's separate switch and [installation recipe](bedrock2-lowering/README.md).
+[run.py provision](vos/cli/provision.py) checks the toolchain and lane layout. Its `FACTS` table declares each dependency's consumer, source of truth, probe and optional installation command. It covers opam switches, the pinned solver and checkers, Python, distribution packages, per-lane memo caches and native guest output placement. **Versions and switch names come from their defining artifacts**, and [pyproject.toml](pyproject.toml)'s `requires-python` owns the Python release. Historical completion records retain their original measurements. The [opam snapshots](opam/README.md) record complete package resolutions, including the lowering experiment's separate switch and [installation recipe](bedrock2-lowering/README.md).
 
 The prover and model toolchains build natively in the guest. WSL Containers (`wslc`) are declined without a revisit condition: they retain the Windows-filesystem crossing described in the [placement table](#where-a-file-lives-and-which-lane-touches-it), and would introduce an environment absent from Guest CI. The [M1.5 completion record](../docs/implementation/completion-log.md#m15-run-the-certicoq-to-wasm-oracle) records that decision.
 
@@ -1208,11 +1208,11 @@ limits, and missing source files refuse before dispatch. Ruff receives
 `--no-force-exclude`; explicit targets bypass the tools' directory and ignore-file
 discovery. No diagnostic debug log supplies coverage evidence.
 
-[pyproject.toml](pyproject.toml)'s `requires-python` owns the supported minor.
-Workflow setup reads that file, provisioning and guest bootstrap use the shared
-[manifest reader](vos/pyversion.py), and explicit-config checker and preparation
-commands receive targets derived from it. Editors infer their targets from the same
-manifest. A malformed or multi-minor constraint refuses instead of selecting a default.
+[pyproject.toml](pyproject.toml)'s `requires-python` pins one release as
+`==major.minor.patch`. Workflow setup reads that file. Provisioning and bootstrap
+use the shared [manifest reader](vos/pyversion.py) to reject version ranges and
+other interpreter releases. Ruff and ty use the pin's major and minor as their
+language target. Editors infer the same target from the manifest.
 
 `python tools/run.py markdown` checks table syntax with the pinned
 [rumdl adapter](vos/markdownlint.py) implementation of MD055 and MD056 using

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The project's single supported Python minor, read from its package metadata."""
+"""Read the project's Python release and checker targets from its package metadata."""
 
 import re
 import sys
@@ -7,29 +7,36 @@ import tomllib
 from pathlib import Path
 
 PROJECT = "tools/pyproject.toml"
-_SINGLE_MINOR = re.compile(r">=([1-9][0-9]*)\.(0|[1-9][0-9]*),<([1-9][0-9]*)\.(0|[1-9][0-9]*)")
+_PIN = re.compile(r"==([1-9][0-9]*\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))")
 
 
-def supported_minor(root: Path) -> str:
-    """Require a canonical lower bound and the exclusive next-minor upper bound."""
+def pinned_version(root: Path) -> str:
+    """Require exactly one canonical major.minor.patch release."""
     project = tomllib.loads((root / PROJECT).read_text(encoding="utf-8"))
     try:
         required = project["project"]["requires-python"]
     except (KeyError, TypeError) as error:
         raise ValueError(f"{PROJECT} must declare project.requires-python") from error
-    match = _SINGLE_MINOR.fullmatch(required) if isinstance(required, str) else None
+    match = _PIN.fullmatch(required) if isinstance(required, str) else None
     if match is None:
-        raise ValueError(f"{PROJECT} requires-python must select exactly one canonical minor")
-    major, minor, upper_major, upper_minor = map(int, match.groups())
-    if (upper_major, upper_minor) != (major, minor + 1):
-        raise ValueError(f"{PROJECT} requires-python must exclude the next minor")
-    return f"{major}.{minor}"
+        raise ValueError(f"{PROJECT} requires-python must pin one release as ==major.minor.patch")
+    return match[1]
+
+
+def supported_minor(root: Path) -> str:
+    """Derive the language version used by Ruff and ty."""
+    return pinned_version(root).rsplit(".", 1)[0]
+
+
+def running_version() -> str:
+    major, minor, micro, level, serial = sys.version_info
+    version = f"{major}.{minor}.{micro}"
+    return version if level == "final" else f"{version} ({level} {serial})"
 
 
 def require_supported(root: Path) -> None:
     """Refuse a different interpreter before loading tools or synchronizing packages."""
-    required = supported_minor(root)
-    current = ".".join(map(str, sys.version_info[:2]))
-    if current != required:
-        found = ".".join(map(str, sys.version_info[:3]))
+    required = pinned_version(root)
+    found = running_version()
+    if found != required:
         raise ValueError(f"the tools require Python {required} from {PROJECT}; found {found}")

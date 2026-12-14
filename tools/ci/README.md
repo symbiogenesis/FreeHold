@@ -124,8 +124,8 @@ With `--install-system`, bootstrap installs missing Ubuntu packages as root
 or through passwordless sudo. `BASE_PACKAGES` and `PACKAGES` select the base and
 toolchain-specific dependencies, including opam prerequisites for switch
 installation. One package-database query checks the full selection. Query
-errors stop installation. Bootstrap checks the supported Python minor and
-exact uv pin before installing tools.
+errors stop installation. Bootstrap checks the exact Python and uv releases
+before installing tools.
 [Bootstrap](bootstrap_guest.py) · [Python and uv pins](../pyproject.toml) · [Opam prerequisites](../vos/opam_client.py)
 
 Repeat `--toolchain` to select `sail`, `rocq` or `rtl`. The default installs

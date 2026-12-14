@@ -1039,39 +1039,9 @@
     {
       "id": "cpython_63",
       "tool": "CPython",
-      "subject": "the interpreter series",
+      "subject": "the interpreter release",
       "reviewed": [
-        "3.15"
-      ],
-      "owners": [
-        {
-          "kind": "python",
-          "path": "tools/pyproject.toml",
-          "key": "project.requires-python"
-        }
-      ]
-    },
-    {
-      "id": "cpython_64",
-      "tool": "CPython",
-      "subject": "the admitted series",
-      "reviewed": [
-        "3.15"
-      ],
-      "owners": [
-        {
-          "kind": "python",
-          "path": "tools/pyproject.toml",
-          "key": "project.requires-python"
-        }
-      ]
-    },
-    {
-      "id": "cpython_65",
-      "tool": "CPython",
-      "subject": "the reviewed tag's series",
-      "reviewed": [
-        "3.15"
+        "3.15.3"
       ],
       "owners": [
         {
@@ -2418,11 +2388,9 @@
       "id": "CPython",
       "tool": "CPython ${cpython_63_0}",
       "license": "`PSF-2.0`, with the historical terms its `LICENSE` carries",
-      "standing": "The Python tools use an installed interpreter in the ${cpython_64_0} series selected by [the manifest](tools/pyproject.toml), with `actions/setup-python` providing it in CI. The reviewed `v${cpython_65_0}.3` tag's [LICENSE](https://github.com/python/cpython/blob/v${cpython_65_0}.3/LICENSE), blob `20cf39097c68baa17cc566b64e76d34ebf034044`, applies the PSF License Version 2 and includes the historical BeOpen, CNRI and CWI agreements. Documentation code is also available under `0BSD`, and incorporated software carries its own terms. No interpreter or library is redistributed here.",
+      "standing": "The Python tools use the release pinned by [the manifest](tools/pyproject.toml), with `actions/setup-python` providing it in CI. The reviewed `v${cpython_63_0}` tag's [LICENSE](https://github.com/python/cpython/blob/v${cpython_63_0}/LICENSE), blob `20cf39097c68baa17cc566b64e76d34ebf034044`, applies the PSF License Version 2 and includes the historical BeOpen, CNRI and CWI agreements. Documentation code is also available under `0BSD`, and incorporated software carries its own terms. No interpreter or library is redistributed here.",
       "reviews": [
-        "cpython_63",
-        "cpython_64",
-        "cpython_65"
+        "cpython_63"
       ]
     },
     {

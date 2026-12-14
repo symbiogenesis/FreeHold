@@ -140,10 +140,9 @@ def _release(text: str) -> str:
 
 
 def _interpreter() -> Found:
-    """Check the running Python interpreter against the project's supported minor version."""
-    want = tuple(int(part) for part in pyversion.supported_minor(find_root()).split("."))
-    running = (sys.version_info.major, sys.version_info.minor, sys.version_info.micro)
-    return Found(running[:2] == want, ".".join(str(part) for part in running))
+    """Check the running Python interpreter against the project's pinned release."""
+    running = pyversion.running_version()
+    return Found(running == pyversion.pinned_version(find_root()), running)
 
 
 def _on_path(name: str) -> Found:

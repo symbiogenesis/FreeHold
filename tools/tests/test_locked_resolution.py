@@ -18,9 +18,9 @@ def _locked_resolution() -> None:
     with tempfile.TemporaryDirectory(prefix="vos-locked-resolution-") as directory:
         root = Path(directory)
         project = root / "pyproject.toml"
-        major, minor = sys.version_info[:2]
+        major, minor, micro = sys.version_info[:3]
         declaration = ('[project]\nname = "vos-lock-fixture"\nversion = "0"\n'
-                       f'requires-python = ">={major}.{minor},<{major}.{minor + 1}"\n'
+                       f'requires-python = "=={major}.{minor}.{micro}"\n'
                        '[tool.uv]\npackage = false\npython-downloads = "never"\n')
         project.write_text(declaration, encoding="utf-8")
         environment = {**os.environ, "UV_PROJECT_ENVIRONMENT": str(root / "venv")}

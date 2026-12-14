@@ -250,16 +250,16 @@ def _bootstrap_prerequisites() -> None:
 
 
 def _bootstrap_requires_project_interpreter() -> None:
-    expected = pyversion.supported_minor(_ROOT)
-    major, minor = map(int, expected.split("."))
-    for version in ((major, minor - 2, 9), (major, minor - 1, 1), (major, minor + 1, 0)):
+    expected = pyversion.pinned_version(_ROOT)
+    major, minor, micro = map(int, expected.split("."))
+    for version in ((major, minor, micro + 1), (major, minor - 1, 1), (major, minor + 1, 0)):
         errors = StringIO()
-        with patch.object(pyversion.sys, "version_info", version), \
+        with patch.object(pyversion.sys, "version_info", (*version, "final", 0)), \
                 patch.object(toolenv.sys, "stderr", errors), \
                 patch.object(toolenv, "environment") as environment, \
                 patch.object(toolenv.subprocess, "run") as launch:
             ensure(toolenv.bootstrap(_ROOT, ["check"]) == 1,
-                   "a different Python minor must refuse before environment setup")
+                   "a different Python release must refuse before environment setup")
             environment.assert_not_called()
             launch.assert_not_called()
         ensure(f"Python {expected}" in errors.getvalue()
@@ -271,7 +271,7 @@ def _entrypoints_check_version_before_tool_imports() -> None:
     probe = (
         "import runpy, sys\n"
         "from unittest.mock import patch\n"
-        "with patch.object(sys, 'version_info', (3, 12, 9)):\n"
+        "with patch.object(sys, 'version_info', (3, 12, 9, 'final', 0)):\n"
         "    runpy.run_path(sys.argv[1], run_name='__main__')\n"
     )
     for name in ("run.py", "check.py", "ci/bootstrap_guest.py"):
@@ -279,7 +279,7 @@ def _entrypoints_check_version_before_tool_imports() -> None:
                                 cwd=_ROOT, capture_output=True, encoding="utf-8",
                                 check=False, timeout=30)
         ensure(result.returncode == 1 and "found 3.12.9" in result.stderr
-               and f"Python {pyversion.supported_minor(_ROOT)}" in result.stderr
+               and f"Python {pyversion.pinned_version(_ROOT)}" in result.stderr
                and "Traceback" not in result.stderr,
                f"{name} must refuse the wrong Python before importing tool dependencies: "
                f"{result.stdout!r} {result.stderr!r}")
