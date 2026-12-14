@@ -831,8 +831,8 @@ Sorted reference payload SHA-256: `23b690105f12b96f3ef7a997cf508a5b775e70bcaf077
 | --- | --- |
 | [tools/vos/source_bindings.py](../../tools/vos/source_bindings.py) | `6fca5cbc2e000cd006237352adcf57f5510e69be26ab8ffb74ec2ec9301bdeb8` |
 | [proofs/ProofSupport.v](../../proofs/ProofSupport.v) | `530d3f148985f32bb42d64efc32db0feac46a3250e467ee4baeaa921fdbc5449` |
-| [tools/pyproject.toml](../../tools/pyproject.toml) | `1e0e8ec50b4d1c904f55cd96d95565dd9cc23dadb298b6f9dedc4ef050cc85e5` |
-| [tools/uv.lock](../../tools/uv.lock) | `9893ff2a51fa69a44adee5789f3a829025f4eecbd13608aa53886d7c6c5d44ec` |
+| [tools/pyproject.toml](../../tools/pyproject.toml) | `2b5f5633ca0f77ec31daf1af4147cf946c42621eaeaa489851fa468d0ab7936c` |
+| [tools/uv.lock](../../tools/uv.lock) | `189ee9b67a8760211c161cbc811f3b6876eb1dc74eb079b06eb219859dda7de4` |
 | [tools/vos/composer.py](../../tools/vos/composer.py) | `149a1e4ed115698ad731322b07023df9520f5c8fa0aad3d377e69a6316a89f17` |
 | [proofs/HandlerGraph.v](../../proofs/HandlerGraph.v) | `55c6d8415eebf9b84c36cc51e084d12d3daa016ed893ba3446f56c5c711274d3` |
 | [tools/vos/math_evidence.py](../../tools/vos/math_evidence.py) | `9a07f8cd79562ea40783a975728e7cadfc2dd5aeb8ac846c512a06ac1476ac4c` |

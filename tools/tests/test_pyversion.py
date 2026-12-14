@@ -13,17 +13,18 @@ from vos.cli import typecheck
 from vos.report import Reporter
 
 
-def _supported_minor() -> None:
+def _pinned_version() -> None:
     with tempfile.TemporaryDirectory(prefix="vos-pyversion-") as name:
         root = Path(name)
         path = root / pyversion.PROJECT
         path.parent.mkdir()
-        for minor in ("3.12", "3.14", "3.99"):
-            major, lower = map(int, minor.split("."))
-            path.write_text(f'[project]\nrequires-python = ">={minor},<{major}.{lower + 1}"\n',
+        for version, minor in (("3.12.0", "3.12"), ("3.14.11", "3.14"), ("3.99.1", "3.99")):
+            path.write_text(f'[project]\nrequires-python = "=={version}"\n',
                             encoding="utf-8", newline="")
+            ensure(pyversion.pinned_version(root) == version,
+                   "the manifest must select the full Python release")
             ensure(pyversion.supported_minor(root) == minor,
-                   "the target must come from the manifest instead of the running interpreter")
+                   "the language target must follow the pin's major and minor")
 
 
 def _invalid_owner_refuses() -> None:
@@ -34,9 +35,9 @@ def _invalid_owner_refuses() -> None:
         for text in (None, "[broken\n", "", '[project]\nname = "tools"\n',
                      '[project]\nrequires-python = false\n',
                      *('[project]\nrequires-python = "' + value + '"\n' for value in
-                       (">=3.12", ">=3.12,<3.15", ">=3.14,<3.14", ">=3.14,<4.15",
-                        ">=3.14.0,<3.15", ">=03.14,<3.15", ">=3.014,<3.15",
-                        ">=3.14, <3.15", "==3.14", ">=3.14,<3.15,!=3.14.1"))):
+                       (">=3.12", ">=3.14,<3.15", ">=3.14.0,<3.15", "==3.14", "==3.14.*",
+                        "==03.14.0", "==3.014.0", "==3.14.01", "==3.14.1rc1", "== 3.14.1",
+                        "==3.14.1,!=3.14.1", "3.14.1", "===3.14.1"))):
             if text is not None:
                 path.write_text(text, encoding="utf-8", newline="")
             try:
@@ -53,16 +54,18 @@ def _runtime_follows_manifest() -> None:
         path = root / pyversion.PROJECT
         path.parent.mkdir()
         for minor in (14, 15):
-            path.write_text(f'[project]\nrequires-python = ">=3.{minor},<3.{minor + 1}"\n',
+            path.write_text(f'[project]\nrequires-python = "==3.{minor}.7"\n',
                             encoding="utf-8", newline="")
-            with patch.object(pyversion.sys, "version_info", (3, minor, 7)):
+            with patch.object(pyversion.sys, "version_info", (3, minor, 7, "final", 0)):
                 pyversion.require_supported(root)
-            for version in ((3, minor - 1, 9), (3, minor + 1, 0)):
+            for version in ((3, minor - 1, 9, "final", 0), (3, minor + 1, 0, "final", 0),
+                            (3, minor, 6, "final", 0), (3, minor, 8, "final", 0),
+                            (3, minor, 7, "candidate", 1)):
                 with patch.object(pyversion.sys, "version_info", version):
                     try:
                         pyversion.require_supported(root)
                     except ValueError as error:
-                        ensure(f"Python 3.{minor}" in str(error)
+                        ensure(f"Python 3.{minor}.7" in str(error)
                                and pyversion.PROJECT in str(error),
                                "the diagnostic must identify the version's owner")
                     else:
@@ -93,9 +96,8 @@ def _editor_targets_follow_metadata() -> None:
                                                      encoding="utf-8", newline="")
             for minor, expected in ((older, 1 if tool == "ty" else 0),
                                     (newer, 0 if tool == "ty" else 1)):
-                major, lower = map(int, minor.split("."))
                 project.write_text(f'[project]\nname = "probe"\nversion = "0"\n'
-                                   f'requires-python = ">={minor},<{major}.{lower + 1}"\n',
+                                   f'requires-python = "=={minor}.1"\n',
                                    encoding="utf-8", newline="")
                 result = subprocess.run([executable, *arguments, "probe.py"],
                                         cwd=project.parent, capture_output=True, encoding="utf-8",
@@ -106,7 +108,7 @@ def _editor_targets_follow_metadata() -> None:
 
 
 def cases() -> list[Case]:
-    return [Case("supported minor follows the manifest", _supported_minor),
+    return [Case("release and language version follow the manifest", _pinned_version),
             Case("missing and malformed version owners refuse", _invalid_owner_refuses),
             Case("runtime follows the manifest", _runtime_follows_manifest),
             Case("editor targets follow the project metadata", _editor_targets_follow_metadata)]

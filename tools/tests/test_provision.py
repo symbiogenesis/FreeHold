@@ -43,19 +43,19 @@ from vos.report import Reporter
 _ROOT = TOOLS.parent
 
 
-def _interpreter_uses_project_minor() -> None:
+def _interpreter_uses_project_pin() -> None:
     with tempfile.TemporaryDirectory(prefix="vos-provision-python-") as name:
         root = Path(name)
         project = root / "tools/pyproject.toml"
         project.parent.mkdir()
-        project.write_text('[project]\nrequires-python = ">=3.12,<3.13"\n',
+        project.write_text('[project]\nrequires-python = "==3.12.9"\n',
                            encoding="utf-8", newline="")
-        for minor, accepted in ((11, False), (12, True), (13, False)):
-            version = SimpleNamespace(major=3, minor=minor, micro=9)
+        for version, accepted in (("3.12.8", False), ("3.12.9", True), ("3.12.10", False),
+                                  ("3.13.9", False)):
             with patch.object(provision, "find_root", return_value=root), \
-                    patch.object(provision, "sys", SimpleNamespace(version_info=version)):
+                    patch.object(provision.pyversion, "running_version", return_value=version):
                 ensure(provision._interpreter().present == accepted,
-                       "provisioning must follow both bounds of the manifest's supported minor")
+                       "provisioning must follow the manifest's exact Python release")
 
 
 def _answer(present: bool, saw: str) -> provision.Found:
@@ -1370,7 +1370,7 @@ def _check_is_read_only() -> None:
 
 def cases() -> list[Case]:
     return [
-        Case("interpreter-uses-project-minor", _interpreter_uses_project_minor),
+        Case("interpreter-uses-project-pin", _interpreter_uses_project_pin),
         Case("satisfied-plans-nothing", _satisfied_plans_nothing),
         Case("absent-plans-its-own-command", _absent_plans_its_own_command),
         Case("absent-without-a-command-reports-only",
