@@ -24,6 +24,7 @@ from vos import (
     holdfast_packet_entry,
     holdfast_pin,
     holdfast_q25ba,
+    trace,
 )
 from vos.jsonutil import unique_object
 from vos.retained_evidence import read_record, record_exists
@@ -1675,11 +1676,35 @@ def _verify_first_slice_artifacts(directory: Path, expected: Mapping[str, str]) 
             raise ReadinessError(f"portable packet artifact {name} differs from the qualification")
 
 
+def protected_trace_records(name: str, case: Mapping[str, Any], raw: bytes) -> list[str]:
+    """Bind a protected log to its report before comparing the normalized records."""
+    if _sha256_bytes(raw) != case.get("log_sha256"):
+        raise ReadinessError(f"protected {name} Sail log digest mismatch")
+    records = trace.normalize_commit(raw.decode("utf-8").splitlines())
+    if not records or trace.digest(records) != case.get("normalized_trace_digest"):
+        raise ReadinessError(f"protected {name} normalized trace digest mismatch")
+    return records
+
+
 def _packet_identities(
     verified: Mapping[str, Any], report: Mapping[str, Any], qualification: Mapping[str, Any],
+    directory: Path, *, retained: bool,
 ) -> dict[str, Any]:
     """Compare stable inputs and outputs across exports made in different build directories."""
     keys = ("assembly_sha256", "elf_sha256", "normalized_trace_digest")
+    cases = {}
+    for name in ("overlap", "short", "truncated"):
+        case = report["cases"][name]
+        identity = {key: case.get(key) for key in keys}
+        if holdfast_handoff_census.requires_packet_reconstruction(verified["revision"]):
+            try:
+                raw = (gzip.decompress(_retained_bytes(directory / f"{name}.sail.log.gz")) if retained
+                       else (directory / f"{name}.sail.log").read_bytes())
+                records = protected_trace_records(name, case, raw)
+            except (OSError, EOFError, UnicodeError) as exc:
+                raise ReadinessError(f"cannot read protected {name} Sail log: {exc}") from exc
+            identity["normalized_trace_sha256"] = trace.CommitDigest(records).hexdigest()
+        cases[name] = identity
     return {
         "target_tools": verified["target_tools"],
         **({"first_slice": _first_slice_artifacts(qualification)}
@@ -1687,8 +1712,7 @@ def _packet_identities(
         "component": {key: report.get(key) for key in (
             "component_sha256", "preprocessed_sha256", "component_assembly_sha256",
         )},
-        "cases": {name: {key: report["cases"][name].get(key) for key in keys}
-                  for name in ("overlap", "short", "truncated")},
+        "cases": cases,
     }
 
 
@@ -1729,7 +1753,7 @@ def verify_portable_bundle(
     coverage = verified["packet_source_core"]
     entry_tools = verified["packet_entry_tools"]
     qualification = _packet_qualification(handoff, receipt_path) if coverage is not None or entry_tools is not None else {}
-    identities = _packet_identities(verified, report, qualification)
+    identities = _packet_identities(verified, report, qualification, protected_dir, retained=False)
     if "first_slice" in identities:
         _verify_first_slice_artifacts(bundle_dir / "packet" / "artifacts", identities["first_slice"])
     if expected_identities is not None and identities != expected_identities:
@@ -2867,7 +2891,9 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
             "profile_sha256": profile_sha,
         },
         "active_bundles": bundle_manifests,
-        "packet_identities": _packet_identities(verified_handoff, protected_report, packet_qualification),
+        "packet_identities": _packet_identities(
+            verified_handoff, protected_report, packet_qualification, q25ba_dir, retained=True,
+        ),
         "copy_service_target_replay": copy_target_replay,
         "ready_locally": ready_locally,
         "pending_verifiedos_hosted_ci": ["Q35o", "Q35q", "Q35n", "Q39", "Q43"],

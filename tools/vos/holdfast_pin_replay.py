@@ -2249,7 +2249,12 @@ def replay_q25ba(
         for f in fields:
             _require(cur_case[f] == previous_protected["cases"][case_name][f], f"protected {case_name}.{f} drifted")
         trace_raw = protected_report_path.with_name(f"{case_name}.sail.log").read_bytes()
-        _require(_sha256(trace_raw) == cur_case["log_sha256"], f"{case_name} sail log digest mismatch")
+        previous_raw = _bundle_member_bytes(prev_dir, prev_manifest, f"{case_name}.sail.log.gz")
+        _require(
+            holdfast_readiness.protected_trace_records(case_name, cur_case, trace_raw)
+            == holdfast_readiness.protected_trace_records(case_name, previous_protected["cases"][case_name], previous_raw),
+            f"protected {case_name} normalized Sail records drifted",
+        )
         gzip_members.append((f"{case_name}.sail.log.gz", gzip.compress(trace_raw, mtime=0), "gzip"))
 
     _require(core["accepted"] is True and core["rocq_verified"] is True and core["proof_erasure_verified"] is True, "core soundness failed")
