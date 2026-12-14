@@ -8,7 +8,8 @@ There is no source evaluator, target instruction model or admission judgment.
 
 import json
 import operator
-from collections.abc import Callable, Mapping
+from collections import Counter
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, replace
 from types import MappingProxyType
 from typing import Any, Final
@@ -17,9 +18,13 @@ type Node = dict[str, Any]
 type Frame = dict[str, object]
 type ByteEvent = tuple[str, int, int]
 _BINARY: Final[dict[str, Callable[[int, int], int]]] = {
-    "+": operator.add, "^": operator.xor, "&": operator.and_, "|": operator.or_,
+    "+": operator.add, "*": operator.mul, "^": operator.xor, "&": operator.and_, "|": operator.or_,
     "==": operator.eq, "!=": operator.ne, "<": operator.lt, ">": operator.gt, "<=": operator.le,
+    ">=": operator.ge,
 }
+_STATES: Final = ("Free", "Writing", "Submitted", "Accepted", "Terminal", "Reclaimed")
+_WIDTHS: Final = {"u8": 8, "u32": 32, "usize": 64}
+_OUTPUT_TYPES: Final = {"signal": "u32", "outLength": "usize", "outRequestId": "u32"}
 _ERRORS: Final = {"FramingShort": 1, "BadMagicOrFlags": 2, "LengthOutOfBounds": 3, "ChecksumRejected": 4}
 PACKET_CASES: Final = ("empty", "full", "partial", "short", "bad-magic", "oversized",
                        "checksum", "overlap", "bad-flags-and-oversized")
@@ -35,6 +40,19 @@ def _boolean(value: object) -> bool:
     if type(value) is not bool:
         raise ValueError("Stage 0 expected a boolean")
     return value
+
+
+@dataclass
+class Ref:
+    """An unsigned output cell shared with the caller."""
+
+    value: int
+
+
+@dataclass(frozen=True)
+class _Conversion:
+    target: str
+    value: int | None
 
 
 @dataclass(frozen=True)
@@ -80,7 +98,8 @@ class Machine:
         self.events: list[ByteEvent] = []
         self.descriptor_reads: list[tuple[Span, str]] = []
         self.field_writes: list[str] = []
-        self.remaining = 4096
+        # A full live-ID scan visits up to 64 slots and decodes each occupied ID.
+        self.remaining = 32768
 
     def _tick(self) -> None:
         self.remaining -= 1
@@ -123,7 +142,12 @@ class Machine:
         frame: Frame = {}
         for param, value in zip(fn["parameters"], args, strict=True):
             binding = value
-            if param["mode"] == "in" and isinstance(value, Span):
+            if isinstance(value, Ref):
+                rep = _OUTPUT_TYPES.get(param["name"])
+                if rep is None or param["mode"] != "ref" or param["type"] != rep:
+                    raise ValueError("Stage 0 scalar reference binding mismatch")
+                _uint(value.value, _WIDTHS[rep])
+            elif param["mode"] == "in" and isinstance(value, Span):
                 binding = replace(value, writable=False)
             elif isinstance(value, dict) and param["mode"] != "ref":
                 binding = MappingProxyType(value) if param["mode"] == "in" else value.copy()
@@ -134,6 +158,38 @@ class Machine:
                 raise ValueError(f"{name}: non-unit function fell through")
             return None
         return result.value
+
+    def _match(self, node: Node, frame: Frame) -> _Return:
+        arms: dict[str, Node] = {}
+        for arm in node["arms"]:
+            ctor = arm.get("ctor")
+            if (arm["op"] != "branch_arm" or arm.get("pattern_kind") != "constructor_pattern"
+                    or not isinstance(ctor, str) or ctor in arms or arm.get("loans_restored") is not True):
+                raise ValueError("invalid Stage 0 branch_match arm")
+            arms[ctor] = arm
+        value = self._expr(node["scrutinee"], frame)
+        if isinstance(value, _Conversion):
+            if arms.keys() != {"Ok", "Err"} or arms["Err"]["bindings"] != [None]:
+                raise ValueError("invalid Stage 0 conversion arms")
+            slot, = arms["Ok"]["bindings"]
+            if (not isinstance(slot, dict) or slot["slot_kind"] != "int" or slot["type"] != value.target
+                    or not isinstance(slot["name"], str) or slot["name"] in frame):
+                raise ValueError("invalid Stage 0 conversion binding")
+            if value.value is None:
+                selected = arms["Err"]
+            else:
+                selected = arms["Ok"]
+                frame = frame | {slot["name"]: value.value}
+        elif isinstance(value, str) and value in _STATES:
+            if arms.keys() != set(_STATES) or any(arm["bindings"] != [] for arm in arms.values()):
+                raise ValueError("invalid Stage 0 slot state arms")
+            selected = arms[value]
+        else:
+            raise ValueError("invalid Stage 0 branch_match scrutinee")
+        result = self._statement(selected["body"], frame)
+        if result is None:
+            raise ValueError("Stage 0 match arm fell through")
+        return result
 
     def _statement(self, node: Node, frame: Frame) -> _Return | None:
         self._tick()
@@ -150,6 +206,8 @@ class Machine:
         elif op == "branch":
             arm = "then" if _boolean(self._expr(node["cond"], frame)) else "else"
             return self._statement(node[arm], frame)
+        elif op == "branch_match":
+            return self._match(node, frame)
         elif op == "loop_bounded":
             start = _uint(self._expr(node["start"], frame))
             end = _uint(self._expr(node["end"], frame))
@@ -170,9 +228,14 @@ class Machine:
             if node["operator"] != "=":
                 raise ValueError("unsupported Stage 0 update")
             value = self._expr(node["value"], frame)
-            if place == "ring.Generation" and isinstance(ring := frame["ring"], dict):
+            if place in ("ring.Generation", "ring.Produced", "ring.Consumed") and isinstance(ring := frame["ring"], dict):
+                ring[place.removeprefix("ring.")] = _uint(value, 32)
                 self.field_writes.append(place)
-                ring["Generation"] = _uint(value, 32)
+            elif place in _OUTPUT_TYPES and isinstance(cell := frame[place], Ref):
+                cell.value = _uint(value, _WIDTHS[_OUTPUT_TYPES[place]])
+                self.field_writes.append(place)
+            elif place == "found" and place in frame:
+                frame[place] = _boolean(value)
             elif place == "acc" and place in frame:
                 frame[place] = _uint(value, 8)
             else:
@@ -200,10 +263,12 @@ class Machine:
         if op == "var":
             if node["name"] not in frame:
                 raise _UnboundNameError(node["name"])
-            return frame[node["name"]]
+            value = frame[node["name"]]
+            return value.value if isinstance(value, Ref) else value
         if op == "const_nat":
             literal = node["literal"]
-            return _uint(int(literal, 0) if isinstance(literal, str) else literal)
+            width = _WIDTHS[node["type"]] if "constant" in node else 64
+            return _uint(int(literal, 0) if isinstance(literal, str) else literal, width)
         if op == "const_bool":
             return _boolean(node["literal"])
         if op == "const_unit" and node["literal"] is None:
@@ -224,6 +289,16 @@ class Machine:
             return not _boolean(child("expr"))
         if op == "short_circuit_branch" and node["operator"] == "||":
             return _boolean(child("left")) or _boolean(child("right"))
+        if op == "short_circuit_branch" and node["operator"] == "&&":
+            return _boolean(child("left")) and _boolean(child("right"))
+        if op == "pattern_test":
+            if (node.get("pattern_kind") != "constructor_pattern" or node.get("ctor") not in _STATES
+                    or node.get("bindings") != []):
+                raise ValueError("invalid Stage 0 pattern_test")
+            state = child("value")
+            if state not in _STATES:
+                raise ValueError("invalid Stage 0 slot state")
+            return state == node["ctor"]
         if op == "scalar_binary" and node["operator"] in _BINARY:
             result = _BINARY[node["operator"]](_uint(child("left")), _uint(child("right")))
             return result if type(result) is bool else _uint(result)
@@ -231,11 +306,19 @@ class Machine:
             arg, = args()
             target = node["target"]
             if node["intrinsic"] == "From" and target["op"] == "var" and target["name"] in ("u32", "usize"):
-                return _uint(arg, 32 if target["name"] == "u32" else 64)
+                return _uint(arg, _WIDTHS[target["name"]])
+            if node["intrinsic"] == "TryFrom" and target["op"] == "var" and target["name"] in ("u8", "u32"):
+                rep = target["name"]
+                number = _uint(arg, 32 if rep == "u8" else 64)
+                return _Conversion(rep, number if number < 1 << _WIDTHS[rep] else None)
             if node["intrinsic"] == "WrappingSub":
                 return (_uint(child("target"), 32) - _uint(arg, 32)) % (1 << 32)
+            if node["intrinsic"] == "WrappingAdd":
+                return (_uint(child("target"), 32) + _uint(arg, 32)) % (1 << 32)
             if node["intrinsic"] == "ShiftLeft":
                 return _uint(_uint(child("target"), 32) << _uint(arg, 5), 32)
+            if node["intrinsic"] == "ShiftRight":
+                return _uint(child("target"), 32) >> _uint(arg, 5)
         if op == "construct_union":
             return node["ctor"]
         if op == "construct_value":
@@ -431,18 +514,20 @@ def packet_boundary_checks(functions: Mapping[str, Node]) -> dict[str, int]:
     return counts
 
 
-def copy_entry_checks(functions: Mapping[str, Node]) -> dict[str, list[str]]:
-    """Run both outer guards until refusal or the first unresolved module constant."""
+def copy_entry_checks(functions: Mapping[str, Node], *, schema2: bool = False) -> dict[str, list[str]]:
+    """Check missing rights and, for executable constants, one-byte truncation."""
     results: dict[str, list[str]] = {}
     for name in ("Submit", "Take"):
         outcomes: list[str] = []
         for readable, writable in ((False, False), (False, True), (True, False), (True, True)):
             ring = {"Generation": 1, "Produced": 1, "Consumed": 0}
             before = ring.copy()
-            meta = Span(0, 1024, writable, readable)
+            short = schema2 and readable and writable
+            meta = Span(0, 1023 if short else 1024, writable, readable)
             staging = Span(1024, 262144, name == "Submit")
             caller = Span(263168, 1, name == "Take")
-            args = (1, 7, 0, caller, 1, 1, 42) if name == "Submit" else (caller, 1, 42, 77)
+            first, second = (Ref(42), Ref(77)) if schema2 else (42, 77)
+            args = (1, 7, 0, caller, 1, 1, first) if name == "Submit" else (caller, 1, first, second)
             machine = Machine(functions, bytearray(263169))
             fields = ["CanRead"]
             if readable:
@@ -452,13 +537,16 @@ def copy_entry_checks(functions: Mapping[str, Node]) -> dict[str, list[str]]:
             try:
                 result = machine.call(name, ring, meta, staging, *args)
             except _UnboundNameError as error:
-                if not (readable and writable and error.name == "META_BYTES"):
+                if schema2 or not (readable and writable and error.name == "META_BYTES"):
                     raise
                 outcomes.append("blocked_at_META_BYTES")
             else:
-                if result is not False or (readable and writable):
+                if result is not False or (readable and writable and not short):
                     raise ValueError(f"Stage 0 {name}: wrong metadata permission verdict")
-                outcomes.append("refused_" + ("read_only" if readable else "write_only" if writable else "no_rights"))
+                if short:
+                    outcomes.append("refused_short_metadata")
+                else:
+                    outcomes.append("refused_" + ("read_only" if readable else "write_only" if writable else "no_rights"))
             if (machine.descriptor_reads != [(meta, field) for field in fields]
                     or machine.reads or machine.writes or machine.field_writes or ring != before):
                 raise ValueError(f"Stage 0 {name}: unexpected metadata guard effects")
@@ -467,7 +555,7 @@ def copy_entry_checks(functions: Mapping[str, Node]) -> dict[str, list[str]]:
 
 
 def copy_guard_checks(functions: Mapping[str, Node]) -> dict[str, int]:
-    """Check rejection paths which return before any unresolved name or pattern."""
+    """Check generation and empty-queue refusals before metadata access."""
     counts: dict[str, int] = {}
     for name, gen, produced, consumed, args in (
         ("CanSubmit", 0, 0, 0, (0, 1, 0, 1, 1)),
@@ -486,8 +574,53 @@ def copy_guard_checks(functions: Mapping[str, Node]) -> dict[str, int]:
     return counts
 
 
+def _transition_inputs() -> Iterator[tuple[str, tuple[object, ...], object]]:
+    for index, state in enumerate(_STATES):
+        yield "SlotStateCode", (state,), index
+        for target in _STATES:
+            for readers in (0, 1, 0xFFFFFFFF):
+                enabled = target == _STATES[(index + 1) % len(_STATES)] and (state != "Terminal" or readers == 0)
+                args = (state, target, readers)
+                yield "CanTransitionSlot", args, enabled
+                yield "StepSlotTransition", args, target if enabled else state
+    for value in range(256):
+        yield "SlotIndex", (value,), value % 64
+        yield "ViewValid", (value, 0), value <= 64
+        yield "LowByte", (value,), value
+    for value in (256, 0xFFFFFFFF):
+        yield "LowByte", (value,), value % 256
+    for value in (0, 1, 0xFFFFFFFF, 1 << 32, (1 << 64) - 1):
+        yield "UsizeToU32", (value,), value if value < 1 << 32 else 0
+    for op, limit in enumerate((4096, 4096, 0, 64, 0)):
+        yield "PayloadLimit", (op,), limit
+
+
+_WORDS: Final = (0, 0x87654321, 0xFFFFFFFF)
+COPY_TRANSITION_CASES: Final = dict(Counter(name for name, _, _ in _transition_inputs())) | {"WriteU32": len(_WORDS)}
+
+
+def copy_transition_checks(functions: Mapping[str, Node]) -> dict[str, int]:
+    """Compare schema 2 match arms, state transitions, conversions and byte stores."""
+    counts: Counter[str] = Counter()
+    for name, args, expected in _transition_inputs():
+        actual = Machine(functions, bytearray()).call(name, *args)
+        if type(actual) is not type(expected) or actual != expected:
+            raise ValueError(f"Stage 0 {name}{args}: unexpected result")
+        counts[name] += 1
+    for word in _WORDS:
+        arena = bytearray(b"\xa5" * 8)
+        machine = Machine(functions, arena)
+        result = machine.call("WriteU32", Span(1, 6, True), 1, word)
+        expected_bytes = word.to_bytes(4, "little")
+        if (result is not None or arena != b"\xa5\xa5" + expected_bytes + b"\xa5\xa5"
+                or machine.events != [("W", i, byte) for i, byte in enumerate(expected_bytes, 2)]):
+            raise ValueError("Stage 0 little-endian write differs")
+        counts["WriteU32"] += 1
+    return dict(counts)
+
+
 def copy_checks(functions: Mapping[str, Node]) -> dict[str, int]:
-    """Exercise self-contained copy routines without filling in missing module constants."""
+    """Exercise the copy routines shared by both export schemas."""
     counts: dict[str, int] = {}
 
     def check(name: str, *args: object, expected: object, arena: bytearray | None = None) -> Machine:
@@ -511,9 +644,8 @@ def copy_checks(functions: Mapping[str, Node]) -> dict[str, int]:
         check("InitGeneration", ring, generation, expected=accepted)
         if ring != expected_ring:
             raise ValueError("Stage 0 generation update changed the wrong fields")
-    states = ("Free", "Writing", "Submitted", "Accepted", "Terminal", "Reclaimed")
     for code in range(256):
-        check("DecodeSlotState", code, expected=states[code] if code < len(states) else "Free")
+        check("DecodeSlotState", code, expected=_STATES[code] if code < len(_STATES) else "Free")
     data = bytes.fromhex("deadbeef0192")
     for offset in (0, 1, 2):
         read = check("ReadU32", Span(0, len(data), False), offset, arena=bytearray(data),
