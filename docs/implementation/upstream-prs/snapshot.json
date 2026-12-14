@@ -245,12 +245,13 @@
       "topic": "Represent standalone granule-keyed capability-tag operations",
       "issue": "https://github.com/rems-project/coq-sail/blob/e7b914cddc032e3676eebd87a808229828013e9c/src-stdpp/ConcurrencyInterface.v#L147",
       "pr": null,
-      "benefit": "Removes Q35p's semantic blocker to canonical machine-term compilation and the machine-code proof route that consumes that term.",
+      "benefit": "Moves the private V1 tag bindings needed by Q35p-ii into a shared interface, reducing the support patch carried for the canonical machine term.",
       "reviewed_head": null,
       "review": "No submission recorded. [Q35p's bounded construction](../assurance/sail-memory-bindings.md) supplies a private standalone tag-outcome candidate and a bridge over the actual plain memory callers. Strict canonical compilation succeeded on private support, and the sequential emulator check reproduced the frozen output pair. Qualified support comparison, census, kernel closure and cold carriage remain due.",
-      "next_action": "TBD: agree standalone tag-read/write outcomes and bindings with both upstreams, in parallel with candidates 17 and 18.",
+      "next_action": "Compare [V1 tag semantics](contracts/canonical-tag-outcomes.md#representation-and-interpretation) with the current V2 emitter and runtime. Agree the missing standalone operations with both upstreams in parallel with 17 and 18. Keep Q35p-ii on V1.",
       "evidence": [
         "[Q35p's checked scope](../assurance/sail-memory-bindings.md#executable-interpretation-and-checked-scope) records the candidate and its limits; the [baseline evidence](retained-evidence/close3-q35p-20261013/manifest.json) retains the original semantic refusal.",
+        "The [V2 emitter](https://github.com/rems-project/sail/blob/9bd2f40e655dbd8bbc6f717bf0eef466be04acde/src/sail_coq_backend/pretty_print_coq.ml#L4780-L4781) reads `CHERI` and `cap_size_log` with defaults `false` and `0`. Configuring them alone does not demonstrate a standalone tag read or write with a raw granule index, no rescaling and no data access. V2 is outside the [canonical qualification](../../PLAN.md#holdfast-and-canonical-machine-evidence).",
         "Acceptance preserves raw granule keys, default-false absent tags, every overwritten-granule clear, metadata only after successful data writes and existing refusals. It then joins Q35o and Q35b for strict whole-term compilation, exact assumptions and compiled size; no new assumption or discarded tag effect supplies acceptance."
       ],
       "proposed_on": "2026-10-21",
@@ -265,7 +266,7 @@
       "benefit": "Upstreams the retained strict-source compatibility work needed to qualify Sail support at the locked prover and reduces the carried compatibility patch.",
       "reviewed_head": null,
       "review": "No submission recorded. The retained support candidate compiles the selected modules without diagnostics and preserves the inventoried elaborated types, universes and transparent bodies. Its changes cover first-goal selection, abbreviation and hint syntax, induction registrations, an unused Zeuclid export and sail_update record notation. Coordinate the notation API with candidate 18. Candidate 1's Eqdep removal and candidate 9's optional Real dependencies retain their separate scopes; support carriage and canonical consumer acceptance remain open.",
-      "next_action": "TBD: prepare this compatibility PR with candidate 18 first, agree notation scope and retain the existing strict flags and semantic readings.",
+      "next_action": "Prepare the retained support changes with candidate 18 first. Test the shared notation on strict Rocq 9.3 clients and compare elaborated readings and exact assumptions. Keep candidates 1, 9 and 16 separate.",
       "evidence": [
         "[Focused strict-source result](../../tools/opam/sail-compatibility.md#focused-strict-source-result) owns the immutable patch, frozen comparisons, selected-module scope and remaining production-carriage predicate.",
         "Acceptance includes upstream syntax/notation client regressions, unchanged elaborated readings and exact assumptions, complete native declaration census and hosted recursive checking. Q35n cold snapshot qualification, Q35q support qualification and Q35b consumer acceptance remain their owners' separate joins."
@@ -279,10 +280,10 @@
       "topic": "Emit strict Rocq 9.3 syntax with compatible notation scope",
       "issue": "https://github.com/rems-project/sail/blob/8857cacf492c71b537e879a862ab5b62ba4abf81/src/sail_coq_backend/pretty_print_coq.ml",
       "pr": null,
-      "benefit": "Removes Q35o's generated-syntax and notation blockers to compiling the canonical machine term against the qualified support library.",
+      "benefit": "Shares the private syntax and notation repair needed for Q35o's canonical machine term across Sail users on Rocq 9.3.",
       "reviewed_head": null,
       "review": "No submission recorded. The private backend candidate emits explicit Proof commands, rewrite-database declarations and candidate 17's record syntax. It resolves the duplicate bind notation by filtering the Defs import and scoping the outcome notations. The emitted canonical main compiles strictly on private Q35p support and its full native declaration readings match the frozen stock output. Hosted plugin qualification and production support carriage remain due.",
-      "next_action": "TBD: coordinate backend and support syntax submissions with candidate 17 and use the frozen strict canonical comparison. Qualify upstream's top-level monadic value fix and structural unification at the next compiler comparison.",
+      "next_action": "Pair the emitter with 17 and replay the frozen canonical comparison, including the upstream monadic-value and unification regressions. Q35o-ii and Q35q/Q35n-ii feed Q35p-ii before Q35b-ii can qualify the full term.",
       "evidence": [
         "[Q35o's immutable syntax trial](../assurance/sail-rocq-emission.md#immutable-syntax-trial-and-exact-stop) records the scope changes. The [canonical replay](../assurance/sail-rocq-emission.md#canonical-candidate-replay) records strict compilation on private support and the [frozen comparison](../assurance/sail-rocq-emission.md#canonical-main-frozen-comparison) covers every native main declaration.",
         "[Sail PR 1790](https://github.com/rems-project/sail/pull/1790) merged at 9c10b069e1db217aa4d1e14664e9ccb76b6e6ad0. Its direct and nested top-level monadic-value regressions belong in the next qualified compiler comparison alongside candidate 27.",
@@ -957,6 +958,109 @@
         "Check alignment, aliasing and capability provenance on the selected target. Keep unsupported casts and representations outside the comparison. A byte comparison alone cannot establish capability identity or supply the safe-MIR and CHERI-TAL proofs."
       ],
       "kind": "watch"
+    },
+    {
+      "id": "54",
+      "repository": "WasmCert/WasmCert-Rocq",
+      "topic": "Prove block updates for list-backed memory",
+      "issue": "https://github.com/WasmCert/WasmCert-Rocq/blob/c57efcb7d9948e9b4ba557fbf7eb6aa8908dfed9/theories/memory.v#L209-L243",
+      "pr": null,
+      "benefit": "Gives Q34g-v an executable reference for bulk operations and lets U-15 isolate the array assumptions in a concrete interpreter proof.",
+      "reviewed_head": null,
+      "priority": "high",
+      "proposed_on": "2026-12-14",
+      "review": "The [list implementation](https://github.com/WasmCert/WasmCert-Rocq/blob/c57efcb7d9948e9b4ba557fbf7eb6aa8908dfed9/theories/memory_list.v#L234-L251) provides single writes through `Memory_list`, closed with `Qed`. The [vector instance](https://github.com/WasmCert/WasmCert-Rocq/blob/c57efcb7d9948e9b4ba557fbf7eb6aa8908dfed9/theories/memory_vec.v#L398-L405) implements `BlockUpdateMemory` using the [array interface](https://github.com/WasmCert/WasmCert-Rocq/blob/c57efcb7d9948e9b4ba557fbf7eb6aa8908dfed9/theories/wasm_parray.v). A transparent list implementation could reuse the list operations and their lemmas. Select it explicitly to preserve existing instance resolution.",
+      "next_action": "At [Q34g entry](../../PLAN.md#wasm-delivery) compare the corrected upstream revision under U-15. Propose a transparent `BlockUpdateMemory` over lists, prove all five laws and audit assumptions on a specialized interpreter theorem before Q34g-v relies on it.",
+      "evidence": [
+        "The [interface](https://github.com/WasmCert/WasmCert-Rocq/blob/c57efcb7d9948e9b4ba557fbf7eb6aa8908dfed9/theories/memory.v#L209-L243) requires in-bounds success, out-of-bounds failure and lookup inside, before and after the update. Test empty writes at the end and one byte beyond, an overrun, and both overlap directions with a generator reading the original memory. Check that the old value remains observable.",
+        "Specialize [`t_progress_interp_ctx`](https://github.com/WasmCert/WasmCert-Rocq/blob/c57efcb7d9948e9b4ba557fbf7eb6aa8908dfed9/theories/type_progress.v#L20) to the list instance. Use `Print Assumptions` to check that the array parameters disappear and record all surviving premises. The [WasmCert assessment](../assurance/proof-reuse/parsers.md#wasmcert-coq-type-safety-and-interpreter-refinement-with-concrete-boundaries) still applies to host correctness, parser, SIMD and Core coverage. The device needs its own bounded, resumable implementation and refinement.",
+        "[PR 104](https://github.com/WasmCert/WasmCert-Rocq/pull/104) admits Rocq 9.3 and changes `normalise` from an abstracted Boolean to explicit `false` at the [native trial stop](../../tools/opam/certirocq-compatibility.md#native-trial-verdict). [PR 108](https://github.com/WasmCert/WasmCert-Rocq/pull/108) fixes the default vector and computes generated bytes before mutating the array. Both are on [the reviewed `master` revision](https://github.com/WasmCert/WasmCert-Rocq/tree/c57efcb7d9948e9b4ba557fbf7eb6aa8908dfed9). Select the commit explicitly because the 2.2.1 version string alone does not identify these changes. Neither merge proves the array laws or qualifies a production oracle change."
+      ]
+    },
+    {
+      "id": "55",
+      "repository": "MetaRocq/metarocq",
+      "topic": "Coordinate an executable PCUIC guard and preservation proofs",
+      "issue": "https://github.com/MetaRocq/metarocq/blob/1e7e0c8d8f7ece44be1a151073c091c30508cb2b/pcuic/theories/PCUICGuardCondition.v#L20-L60",
+      "pr": null,
+      "benefit": "Sharing the preservation proofs could remove a substantial part of M6.2b-0b-i and supply a premise for conversion soundness in ii. The benefit depends on coverage of the actual recursive exports.",
+      "reviewed_head": null,
+      "priority": "high",
+      "proposed_on": "2026-12-14",
+      "review": "The reviewed 9.3 branch assumes [guard checking](https://github.com/MetaRocq/metarocq/blob/1e7e0c8d8f7ece44be1a151073c091c30508cb2b/pcuic/theories/PCUICTyping.v#L49-L54) and [its correctness](https://github.com/MetaRocq/metarocq/blob/1e7e0c8d8f7ece44be1a151073c091c30508cb2b/pcuic/theories/PCUICGuardCondition.v#L20-L60). The [2026 prototype report](https://coq-workshop.gitlab.io/2026/files/EA5.pdf) describes a reimplementation. Its precise source, terms and proof coverage remain unverified.",
+      "next_action": "Identify the [guard prototype](../assurance/proof-reuse/languages.md#rocq-guard-specification-and-reimplementation) and its licence with the researchers before proposing changes. Map its laws to the selected checker and offer the smallest missing proof after the [M6.2b-0b decision](../../PLAN.md#cic-delivery).",
+      "evidence": [
+        "Check against the [selected interfaces](../assurance/cic-checker-qualification.md#actual-source-interfaces-and-every-explicit-premise) at `7d4f2fdd`. Require the executable test to agree with the semantic guard, including `abstract_env_guard_correct`, and discharge all seven laws with their actual preconditions.",
+        "Replay the recursive export and failing neighbors under substitution and reduction. Audit the instantiated assumptions. M6.2b-0b-ii still owes normalization or a proved partial-checker alternative. Native Rocq backports cannot discharge these PCUIC premises."
+      ],
+      "kind": "proposal"
+    },
+    {
+      "id": "56",
+      "repository": "MetaRocq/vo-checker",
+      "topic": "Read Rocq 9.3 proof bodies for comparison with quotation",
+      "issue": "https://github.com/MetaRocq/vo-checker/blob/0034793c959e53458d4acc29efb513d66e9fa9cd/README.md",
+      "pr": null,
+      "benefit": "Could avoid a bespoke proof exporter for the [M6.2b-0a checkpoint](../assurance/cic-checker-qualification.md#guard-scope-and-the-first-checked-example) if it makes the full environment easier to obtain than direct quotation.",
+      "reviewed_head": null,
+      "priority": "medium",
+      "proposed_on": "2026-12-14",
+      "review": "The [reader and comparison tools](https://github.com/MetaRocq/vo-checker/blob/0034793c959e53458d4acc29efb513d66e9fa9cd/README.md) target Rocq 9.1 `.vo` files. The included checker assumes guard correctness and normalization. Limit a possible 9.3 port to reading declarations, universes and proof bodies.",
+      "next_action": "Compare direct quotation with the `.vo` route on the same recursive proof at M6.2b-0a. Pursue a versioned 9.3 reader only if it reduces export work. Retain M6.2b-0b-iii's [wire and budget proofs](../assurance/cic-checker-qualification.md#bounded-wire-and-arena-contract).",
+      "evidence": [
+        "Check the ordered closure including opaque proof bodies, universe constraints and computational definitions. Refuse unsupported versions or missing bodies. Serialize the real proof, require rejection when a needed constant is sealed, then acceptance after restoration with coherent commitments. An upstream checker verdict supplies no admission authority."
+      ]
+    },
+    {
+      "id": "57",
+      "repository": "AeneasVerif/charon",
+      "topic": "Distinguish address width from capability storage in MIR export",
+      "issue": "https://github.com/AeneasVerif/charon/blob/f981ec142c425fd41aa6b1087112af0cb55c9409/charon/src/ast/items/layout.rs#L538-L565",
+      "pr": null,
+      "benefit": "May avoid a private Charon layout fork for R-18-015 if the selected exporter loses the distinction on a capability target.",
+      "reviewed_head": null,
+      "priority": "medium",
+      "proposed_on": "2026-12-14",
+      "review": "Charon records a [target pointer size](https://github.com/AeneasVerif/charon/blob/f981ec142c425fd41aa6b1087112af0cb55c9409/charon/src/ast/items/layout.rs#L538-L565) and uses a pointer-size argument for [`isize` and `usize`](https://github.com/AeneasVerif/charon/blob/f981ec142c425fd41aa6b1087112af0cb55c9409/charon/src/ast/items/layout.rs#L630-L646). The [selected Rust donor](../assurance/proof-reuse/languages.md#cheriot-rust-selected-functional-capability-aware-compiler-baseline) has 32-bit addresses and 64-bit capability pointers. This source comparison identifies a risk. No exporter failure has been demonstrated.",
+      "next_action": "At R-18-015 compare rustc and Charon layouts for the [borrowed slice](../assurance/proof-reuse/languages.md#mir-extraction-and-c-lowering), a pointer aggregate and integer fields. Propose distinct widths only on a reproduced export mismatch, separate from candidate 48's codegen failure.",
+      "evidence": [
+        "Check size, alignment, offsets, slice metadata and provenance on unequal-width and ordinary targets. Preserve the existing export on ordinary targets. Qualify the frozen RV64 layout separately with the shared CHERI-CompCert backend. This Rust work remains unpriced."
+      ],
+      "kind": "proposal"
+    },
+    {
+      "id": "58",
+      "repository": "tyfkda/xcc",
+      "topic": "Emit an optional deterministic Wasm link map",
+      "issue": "https://github.com/tyfkda/xcc/blob/465449dbfa2be73b8d9bd867f7c8b9af76d27438/src/wcc/wasm_linker.c#L409-L443",
+      "pr": null,
+      "benefit": "Could spare Q34h-ii and Q50c from reconstructing static symbol locations when checking detached object evidence.",
+      "reviewed_head": null,
+      "priority": "medium",
+      "proposed_on": "2026-12-14",
+      "review": "The [linker](https://github.com/tyfkda/xcc/blob/465449dbfa2be73b8d9bd867f7c8b9af76d27438/src/wcc/wasm_linker.c#L409-L443) remaps data addresses. Its [verbose symbol listing](https://github.com/tyfkda/xcc/blob/465449dbfa2be73b8d9bd867f7c8b9af76d27438/src/wcc/wasm_linker.c#L1154-L1162) prints combined indices and names. Compare this revision with the [selected `wcc` source](contracts/application-host.md#resident-producer-starting-point) before extending the interface.",
+      "next_action": "At Q34h-ii trial an opt-in map of final data addresses, sizes and symbol indices. Require repeatable output and byte-identical modules with the option on and off. Q50c must reject a changed map against the [independent layout](contracts/application-host.md#detached-object-evidence).",
+      "evidence": [
+        "Include relinked and aligned data, imports, unresolved references and a shifted start-time `memory.copy`. Bind the map to the module bytes. Q50c still derives live ownership, initialization and bounds independently and checks dynamic accesses."
+      ]
+    },
+    {
+      "id": "59",
+      "repository": "Froleyks/certifaiger",
+      "topic": "Retain independently replayable equivalence certificates",
+      "issue": "https://github.com/Froleyks/certifaiger/blob/b540f0c595f07fc4e66c2f7e12de9ad97ce56888/README.org#L63",
+      "pr": null,
+      "benefit": "Could reduce Q50k's work collecting proof inputs if the existing tools cannot preserve each obligation for independent replay.",
+      "reviewed_head": null,
+      "priority": "medium",
+      "proposed_on": "2026-12-14",
+      "review": "The [selected witness route](../assurance/proof-reuse/hardware.md#sequential-equivalence-witnesses) uses Certifaiger at `37f731e0`. A [later revision](https://github.com/Froleyks/certifaiger/blob/b540f0c595f07fc4e66c2f7e12de9ad97ce56888/README.org#L63) already streams LRAT to `lrat-trim`. The question is whether the evidence can be retained and bound to each circuit and witness.",
+      "next_action": "At [Q50k](../../PLAN.md#production-security-qualification) trial the existing LRAT path first. Propose optional export only for missing evidence, pairing each obligation's inputs, CNF and proof with stable identifiers.",
+      "evidence": [
+        "Include upstream's [gate-ordering case](https://github.com/Froleyks/certifaiger/issues/10) and [reported witness rejections](https://github.com/Froleyks/certifaiger/issues/11) when distinguishing unsupported inputs from invalid certificates. A missing verdict gives no proof credit.",
+        "Compare the [KernelCert conformance cases](https://github.com/Ghonimo/kernelcert-conformance/tree/57ab01b1e2e2b3fab383eff4d1cdf03d3b3f89da). Replay every obligation independently, reject unsupported resets or lost constraints and require changed reset or recipient wiring to invalidate the proof. Geometry extraction, cell mapping, encoding correctness and admitted kernel replay stay local."
+      ],
+      "kind": "proposal"
     }
   ],
   "pulls": [

@@ -8,7 +8,7 @@ This tracker preserves the original candidate numbers and includes the related C
 
 The [merged-upstream review](upstream-merged-review.md) looks backwards at recent upstream changes, their current local use and opportunities for adoption.
 
-Submitted PRs: **16**; open: **9**; merged: **7**; closed without merge: **0**; candidates marked TBD: **17**; backport follow-ups: **1**; issue proposals marked TBD: **0**.
+Submitted PRs: **16**; open: **9**; merged: **7**; closed without merge: **0**; candidates marked TBD: **20**; backport follow-ups: **1**; issue proposals marked TBD: **3**.
 
 Upstream PR watches: **21**; open: **13**; merged: **8**; closed without merge: **0**.
 
@@ -98,13 +98,14 @@ Proposed PRs remain unsubmitted until an authored PR is mapped. Backport follow-
 
 **Priority:** Highest.
 
-**Project benefit:** Removes Q35p's semantic blocker to canonical machine-term compilation and the machine-code proof route that consumes that term.
+**Project benefit:** Moves the private V1 tag bindings needed by Q35p-ii into a shared interface, reducing the support patch carried for the canonical machine term.
 
 **Scope and readiness:** No submission recorded. [Q35p's bounded construction](../assurance/sail-memory-bindings.md) supplies a private standalone tag-outcome candidate and a bridge over the actual plain memory callers. Strict canonical compilation succeeded on private support, and the sequential emulator check reproduced the frozen output pair. Qualified support comparison, census, kernel closure and cold carriage remain due.
 
 **Evidence and acceptance:**
 
 - [Q35p's checked scope](../assurance/sail-memory-bindings.md#executable-interpretation-and-checked-scope) records the candidate and its limits; the [baseline evidence](retained-evidence/close3-q35p-20261013/manifest.json) retains the original semantic refusal.
+- The [V2 emitter](https://github.com/rems-project/sail/blob/9bd2f40e655dbd8bbc6f717bf0eef466be04acde/src/sail_coq_backend/pretty_print_coq.ml#L4780-L4781) reads `CHERI` and `cap_size_log` with defaults `false` and `0`. Configuring them alone does not demonstrate a standalone tag read or write with a raw granule index, no rescaling and no data access. V2 is outside the [canonical qualification](../../PLAN.md#holdfast-and-canonical-machine-evidence).
 - Acceptance preserves raw granule keys, default-false absent tags, every overwritten-granule clear, metadata only after successful data writes and existing refusals. It then joins Q35o and Q35b for strict whole-term compilation, exact assumptions and compiled size; no new assumption or discarded tag effect supplies acceptance.
 
 [Next action in PLAN.md](../../PLAN.md#upstream-contributions-and-adoption).
@@ -130,7 +131,7 @@ Proposed PRs remain unsubmitted until an authored PR is mapped. Backport follow-
 
 **Priority:** Highest.
 
-**Project benefit:** Removes Q35o's generated-syntax and notation blockers to compiling the canonical machine term against the qualified support library.
+**Project benefit:** Shares the private syntax and notation repair needed for Q35o's canonical machine term across Sail users on Rocq 9.3.
 
 **Scope and readiness:** No submission recorded. The private backend candidate emits explicit Proof commands, rewrite-database declarations and candidate 17's record syntax. It resolves the duplicate bind notation by filtering the Defs import and scoping the outcome notations. The emitted canonical main compiles strictly on private Q35p support and its full native declaration readings match the frozen stock output. Hosted plugin qualification and production support carriage remain due.
 
@@ -295,6 +296,100 @@ Proposed PRs remain unsubmitted until an authored PR is mapped. Backport follow-
 - [Issue 293](https://github.com/CHERIoT-Platform/cheri-rust/issues/293) supplies the reduced program and aggregate-codegen stack trace. The report distinguishes the compiler panic from the capability violation its example is intended to exercise; compile-only success is insufficient.
 - [The selected aggregate call site](https://github.com/CHERIoT-Platform/cheri-rust/blob/ba6e0e6c9c40593f7b47d5af071a6ccb9d154cf6/compiler/rustc_codegen_ssa/src/mir/rvalue.rs#L76) passes field_layout.size to try_to_bits. [The selected compiler assessment](../assurance/proof-reuse/languages.md#cheriot-rust-selected-functional-capability-aware-compiler-baseline) records RV32E addresses with wider capability pointers and the required RV64 adaptation; source correspondence establishes no executed local reproducer.
 - Acceptance separates address bits, capability storage and provenance; covers immediate aggregates and fallback lowering with positive and refusal controls; preserves capability tags, the intended runtime protection and ordinary integer constants. Retain the existing compiler-closure, target and certificate qualification duties.
+
+[Next action in PLAN.md](../../PLAN.md#upstream-contributions-and-adoption).
+
+<a id="upstream-54"></a>
+### 54. WasmCert/WasmCert-Rocq — Prove block updates for list-backed memory
+
+**Priority:** High.
+
+**Project benefit:** Gives Q34g-v an executable reference for bulk operations and lets U-15 isolate the array assumptions in a concrete interpreter proof.
+
+**Scope and readiness:** The [list implementation](https://github.com/WasmCert/WasmCert-Rocq/blob/c57efcb7d9948e9b4ba557fbf7eb6aa8908dfed9/theories/memory_list.v#L234-L251) provides single writes through `Memory_list`, closed with `Qed`. The [vector instance](https://github.com/WasmCert/WasmCert-Rocq/blob/c57efcb7d9948e9b4ba557fbf7eb6aa8908dfed9/theories/memory_vec.v#L398-L405) implements `BlockUpdateMemory` using the [array interface](https://github.com/WasmCert/WasmCert-Rocq/blob/c57efcb7d9948e9b4ba557fbf7eb6aa8908dfed9/theories/wasm_parray.v). A transparent list implementation could reuse the list operations and their lemmas. Select it explicitly to preserve existing instance resolution.
+
+**Evidence and acceptance:**
+
+- The [interface](https://github.com/WasmCert/WasmCert-Rocq/blob/c57efcb7d9948e9b4ba557fbf7eb6aa8908dfed9/theories/memory.v#L209-L243) requires in-bounds success, out-of-bounds failure and lookup inside, before and after the update. Test empty writes at the end and one byte beyond, an overrun, and both overlap directions with a generator reading the original memory. Check that the old value remains observable.
+- Specialize [`t_progress_interp_ctx`](https://github.com/WasmCert/WasmCert-Rocq/blob/c57efcb7d9948e9b4ba557fbf7eb6aa8908dfed9/theories/type_progress.v#L20) to the list instance. Use `Print Assumptions` to check that the array parameters disappear and record all surviving premises. The [WasmCert assessment](../assurance/proof-reuse/parsers.md#wasmcert-coq-type-safety-and-interpreter-refinement-with-concrete-boundaries) still applies to host correctness, parser, SIMD and Core coverage. The device needs its own bounded, resumable implementation and refinement.
+- [PR 104](https://github.com/WasmCert/WasmCert-Rocq/pull/104) admits Rocq 9.3 and changes `normalise` from an abstracted Boolean to explicit `false` at the [native trial stop](../../tools/opam/certirocq-compatibility.md#native-trial-verdict). [PR 108](https://github.com/WasmCert/WasmCert-Rocq/pull/108) fixes the default vector and computes generated bytes before mutating the array. Both are on [the reviewed `master` revision](https://github.com/WasmCert/WasmCert-Rocq/tree/c57efcb7d9948e9b4ba557fbf7eb6aa8908dfed9). Select the commit explicitly because the 2.2.1 version string alone does not identify these changes. Neither merge proves the array laws or qualifies a production oracle change.
+
+[Next action in PLAN.md](../../PLAN.md#upstream-contributions-and-adoption).
+
+<a id="upstream-55"></a>
+### 55. MetaRocq/metarocq — Coordinate an executable PCUIC guard and preservation proofs
+
+**Priority:** High.
+
+**Project benefit:** Sharing the preservation proofs could remove a substantial part of M6.2b-0b-i and supply a premise for conversion soundness in ii. The benefit depends on coverage of the actual recursive exports.
+
+**Scope and readiness:** The reviewed 9.3 branch assumes [guard checking](https://github.com/MetaRocq/metarocq/blob/1e7e0c8d8f7ece44be1a151073c091c30508cb2b/pcuic/theories/PCUICTyping.v#L49-L54) and [its correctness](https://github.com/MetaRocq/metarocq/blob/1e7e0c8d8f7ece44be1a151073c091c30508cb2b/pcuic/theories/PCUICGuardCondition.v#L20-L60). The [2026 prototype report](https://coq-workshop.gitlab.io/2026/files/EA5.pdf) describes a reimplementation. Its precise source, terms and proof coverage remain unverified.
+
+**Evidence and acceptance:**
+
+- Check against the [selected interfaces](../assurance/cic-checker-qualification.md#actual-source-interfaces-and-every-explicit-premise) at `7d4f2fdd`. Require the executable test to agree with the semantic guard, including `abstract_env_guard_correct`, and discharge all seven laws with their actual preconditions.
+- Replay the recursive export and failing neighbors under substitution and reduction. Audit the instantiated assumptions. M6.2b-0b-ii still owes normalization or a proved partial-checker alternative. Native Rocq backports cannot discharge these PCUIC premises.
+
+[Next action in PLAN.md](../../PLAN.md#upstream-contributions-and-adoption).
+
+<a id="upstream-56"></a>
+### 56. MetaRocq/vo-checker — Read Rocq 9.3 proof bodies for comparison with quotation
+
+**Priority:** Medium.
+
+**Project benefit:** Could avoid a bespoke proof exporter for the [M6.2b-0a checkpoint](../assurance/cic-checker-qualification.md#guard-scope-and-the-first-checked-example) if it makes the full environment easier to obtain than direct quotation.
+
+**Scope and readiness:** The [reader and comparison tools](https://github.com/MetaRocq/vo-checker/blob/0034793c959e53458d4acc29efb513d66e9fa9cd/README.md) target Rocq 9.1 `.vo` files. The included checker assumes guard correctness and normalization. Limit a possible 9.3 port to reading declarations, universes and proof bodies.
+
+**Evidence and acceptance:**
+
+- Check the ordered closure including opaque proof bodies, universe constraints and computational definitions. Refuse unsupported versions or missing bodies. Serialize the real proof, require rejection when a needed constant is sealed, then acceptance after restoration with coherent commitments. An upstream checker verdict supplies no admission authority.
+
+[Next action in PLAN.md](../../PLAN.md#upstream-contributions-and-adoption).
+
+<a id="upstream-57"></a>
+### 57. AeneasVerif/charon — Distinguish address width from capability storage in MIR export
+
+**Priority:** Medium.
+
+**Project benefit:** May avoid a private Charon layout fork for R-18-015 if the selected exporter loses the distinction on a capability target.
+
+**Scope and readiness:** Charon records a [target pointer size](https://github.com/AeneasVerif/charon/blob/f981ec142c425fd41aa6b1087112af0cb55c9409/charon/src/ast/items/layout.rs#L538-L565) and uses a pointer-size argument for [`isize` and `usize`](https://github.com/AeneasVerif/charon/blob/f981ec142c425fd41aa6b1087112af0cb55c9409/charon/src/ast/items/layout.rs#L630-L646). The [selected Rust donor](../assurance/proof-reuse/languages.md#cheriot-rust-selected-functional-capability-aware-compiler-baseline) has 32-bit addresses and 64-bit capability pointers. This source comparison identifies a risk. No exporter failure has been demonstrated.
+
+**Evidence and acceptance:**
+
+- Check size, alignment, offsets, slice metadata and provenance on unequal-width and ordinary targets. Preserve the existing export on ordinary targets. Qualify the frozen RV64 layout separately with the shared CHERI-CompCert backend. This Rust work remains unpriced.
+
+[Next action in PLAN.md](../../PLAN.md#upstream-contributions-and-adoption).
+
+<a id="upstream-58"></a>
+### 58. tyfkda/xcc — Emit an optional deterministic Wasm link map
+
+**Priority:** Medium.
+
+**Project benefit:** Could spare Q34h-ii and Q50c from reconstructing static symbol locations when checking detached object evidence.
+
+**Scope and readiness:** The [linker](https://github.com/tyfkda/xcc/blob/465449dbfa2be73b8d9bd867f7c8b9af76d27438/src/wcc/wasm_linker.c#L409-L443) remaps data addresses. Its [verbose symbol listing](https://github.com/tyfkda/xcc/blob/465449dbfa2be73b8d9bd867f7c8b9af76d27438/src/wcc/wasm_linker.c#L1154-L1162) prints combined indices and names. Compare this revision with the [selected `wcc` source](contracts/application-host.md#resident-producer-starting-point) before extending the interface.
+
+**Evidence and acceptance:**
+
+- Include relinked and aligned data, imports, unresolved references and a shifted start-time `memory.copy`. Bind the map to the module bytes. Q50c still derives live ownership, initialization and bounds independently and checks dynamic accesses.
+
+[Next action in PLAN.md](../../PLAN.md#upstream-contributions-and-adoption).
+
+<a id="upstream-59"></a>
+### 59. Froleyks/certifaiger — Retain independently replayable equivalence certificates
+
+**Priority:** Medium.
+
+**Project benefit:** Could reduce Q50k's work collecting proof inputs if the existing tools cannot preserve each obligation for independent replay.
+
+**Scope and readiness:** The [selected witness route](../assurance/proof-reuse/hardware.md#sequential-equivalence-witnesses) uses Certifaiger at `37f731e0`. A [later revision](https://github.com/Froleyks/certifaiger/blob/b540f0c595f07fc4e66c2f7e12de9ad97ce56888/README.org#L63) already streams LRAT to `lrat-trim`. The question is whether the evidence can be retained and bound to each circuit and witness.
+
+**Evidence and acceptance:**
+
+- Include upstream's [gate-ordering case](https://github.com/Froleyks/certifaiger/issues/10) and [reported witness rejections](https://github.com/Froleyks/certifaiger/issues/11) when distinguishing unsupported inputs from invalid certificates. A missing verdict gives no proof credit.
+- Compare the [KernelCert conformance cases](https://github.com/Ghonimo/kernelcert-conformance/tree/57ab01b1e2e2b3fab383eff4d1cdf03d3b3f89da). Replay every obligation independently, reject unsupported resets or lost constraints and require changed reset or recipient wiring to invalidate the proof. Geometry extraction, cell mapping, encoding correctness and admitted kernel replay stay local.
 
 [Next action in PLAN.md](../../PLAN.md#upstream-contributions-and-adoption).
 
