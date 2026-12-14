@@ -44,7 +44,7 @@ from contextlib import (
 from functools import partial
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
-from typing import IO, Self, cast
+from typing import IO, Self, cast, override
 from unittest.mock import Mock, patch
 
 from tests.harness import TOOLS, Case, ensure
@@ -399,6 +399,7 @@ def _corpus_listing_format() -> None:
 def _corpus_walk_groups() -> None:
     """Directory links stay visible even on hosts without symlink privileges."""
     class Directories(list[str]):
+        @override
         def __contains__(self, item: object) -> bool:
             raise AssertionError("the walk already classified each name")
 
