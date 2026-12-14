@@ -18,7 +18,7 @@ import json
 import shutil
 import subprocess
 import tempfile
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, fields
 from pathlib import Path
 from typing import Any
 from urllib.request import urlopen
@@ -83,11 +83,17 @@ class Encoding:
                         for clause in self.clauses))
 
     def identity(self) -> dict[str, Any]:
-        binding = asdict(self)
+        return self.identity_and_dimacs()[0]
+
+    def identity_and_dimacs(self) -> tuple[dict[str, Any], bytes]:
+        """Bind the exact DIMACS bytes to a fresh record sharing the immutable tuples."""
+        dimacs = self.dimacs().encode()
+        binding = {field.name: getattr(self, field.name) for field in fields(self)}
         binding["version"] = ENCODING_VERSION
         binding["scope"] = evidence_scope()
-        binding["cnf_sha256"] = _sha(self.dimacs().encode())
-        return {**binding, "encoding_sha256": _sha(_json(binding))}
+        binding["cnf_sha256"] = _sha(dimacs)
+        binding["encoding_sha256"] = _sha(_json(binding))
+        return binding, dimacs
 
 
 def _sha(data: bytes) -> str:
@@ -498,7 +504,7 @@ def certify(instance: planner.Instance, candidate: object, root: Path, *,
                               "input_sha256": dict(input_sha256 or {})}
     try:
         encoding = encode(instance, objective_bound=bound, pool_limits=caps, limits=limits)
-        identity = encoding.identity()
+        identity, dimacs = encoding.identity_and_dimacs()
         base_evidence.update(encoding_sha256=identity["encoding_sha256"],
                              cnf_sha256=identity["cnf_sha256"],
                              variables=encoding.variable_count, clauses=len(encoding.clauses),
@@ -508,7 +514,8 @@ def certify(instance: planner.Instance, candidate: object, root: Path, *,
         output = workspace(root)
         directory = Path(tempfile.mkdtemp(prefix=identity["encoding_sha256"][:12] + "-", dir=output))
         cnf_path, lrat_path = directory / "instance.cnf", directory / "proof.lrat"
-        cnf_path.write_text(encoding.dimacs(), encoding="utf-8", newline="")
+        cnf_path.write_bytes(dimacs)
+        del dimacs
         (directory / "encoding.json").write_bytes(_json(identity))
         base_evidence["artifacts"] = {"directory": str(directory), "cnf": str(cnf_path),
                                       "lrat": str(lrat_path)}
