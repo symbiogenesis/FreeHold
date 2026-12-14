@@ -95,14 +95,29 @@ The proposed shared case with Q35k is the first `addi x14, x0, 8` in
 `vos_slot_disjoint` from the
 [Q35d entry probe](../implementation/retained-evidence/q35d-stage0-entry-d52b107-20261206/manifest.json),
 SHA-256 `907afbae1c23c4ed60ea0f75ff755814e49868cbc48a568cd40aafce729b24de`.
-A spot check matched the manifest's `byte-binding.json` digest and that
-record's [assembly source](../../corpus/kernel-instance.s) and function byte hashes.
+The [host test](../../tools/tests/test_q35d.py#shared_encoding) reassembles the
+[kernel](../../corpus/kernel-instance.s) and reads the function from the
+executable ELF load against the retained binding.
 At PC `0x800018e0`, little-endian `13 07 80 00` gives
 `(8 << 20) | (14 << 7) | 0x13`. The [generated row](../../tools/generated/dialect-table.json)
 and the [Sail ITYPE clause](../../model/model/extensions/I/base_insts.sail)
-agree on the operand fields. Changing the third byte to `0x90` still matches
-the opcode mask but gives 9. The old instance must fail even if the transport
-digests are refreshed. Also require a tagged initial destination in the
+agree on the operand fields.
+
+Run `python tools/run.py test --only q35d` to replay the
+[changed immediate](../../tools/tests/test_q35d.py#rehashed_immediate).
+Changing the assembly operand to 9 gives third byte `0x90`. The reassembled
+image passes the refreshed source, ELF and function digests. The
+[site reader](../../tools/vos/encoding_sites.py#inspect_text) still refuses
+the original operand request. It requires a unique dialect row per word,
+recovers operands and checks that encoding them at that PC reproduces the word.
+
+The same test scans the unpadded body of the
+[copy-service load](../implementation/retained-evidence/m71a-copy-cleanup-20261213/manifest.json)
+against its [compiler output](../implementation/retained-evidence/m71d-qualified-copy-20261204/manifest.json).
+At service offset `0x9f0` the same `addi` feeds `cincoffset c11, c11, x14`.
+The kernel uses `c12` for both capability operands. Reuse the instruction
+rule with fresh register bindings and prove the entry resources at each site.
+Require a tagged initial destination in the
 rule's allowed domain to expose the [integer write](../../model/model/core/reg_type.sail)
 that [clears its tag](../../model/model/core/cap_common.sail).
 
