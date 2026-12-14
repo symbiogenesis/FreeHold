@@ -1,6 +1,6 @@
 # Compiler, extraction, checker and ownership proof precedents
 
-This inventory records upstream proof artifacts and their local qualification boundaries. The latest source qualification is dated 2026-11-20, covering Pyrosome's verified e-graphs; entries identify the inspected editions. A mature result can be a strong reference while failing this project's admission conditions. The entries distinguish a theorem in its original semantics, a reusable proof component, and a promising project whose required theorem is absent. No entry discharges a FreeHold requirement merely by association.
+This inventory records upstream proof artifacts and their local qualification boundaries. The entries identify the inspected editions and distinguish a theorem in its original semantics, a reusable proof component and a promising project whose required theorem is absent. No entry discharges a FreeHold requirement merely by association.
 
 The integration baseline is the [project plan](../../../PLAN.md): M1.1/M1.1a/M1.1b and M1.2a are completed compiler investigations, M1.6 is the completed lowering investigation, M6.1a supplies the supervision-tree reference, and M6.2a supplies the admission-path statement artifact. The corresponding target refinements and hardening proofs remain separate work. [AdmissionPath.v](../../../proofs/AdmissionPath.v) expressly distinguishes its closed statement artifacts from an implemented, verified checker; [VerifiedExit.v](../../../tools/bedrock2-lowering/VerifiedExit.v) expressly distinguishes its RV32I measurement from the descriptor derivation over 64-bit words. Those distinctions apply to completed work throughout this inventory.
 
@@ -59,6 +59,25 @@ The [reference refresh receipt](../../implementation/retained-evidence/submodule
 | Existing host-side compiler construction | Establish R-13-027's resident purecap compiler/tool closure and resource bounds, and retain the required final-artifact and cost-annotation duties. |
 
 **License and qualification.** The exact edition's [COPYRIGHT](https://github.com/CHERIoT-Platform/cheri-rust/blob/ba6e0e6c9c40593f7b47d5af071a6ccb9d154cf6/COPYRIGHT), [LICENSE-MIT](https://github.com/CHERIoT-Platform/cheri-rust/blob/ba6e0e6c9c40593f7b47d5af071a6ccb9d154cf6/LICENSE-MIT) and [LICENSE-APACHE](https://github.com/CHERIoT-Platform/cheri-rust/blob/ba6e0e6c9c40593f7b47d5af071a6ccb9d154cf6/LICENSE-APACHE) were read: the Rust source is Apache-2.0 or MIT at the recipient's option, except where noted. `COPYRIGHT` assigns in-tree exceptions to the [selected REUSE metadata](https://github.com/CHERIoT-Platform/cheri-rust/blob/ba6e0e6c9c40593f7b47d5af071a6ccb9d154cf6/REUSE.toml) and out-of-tree dependencies to Cargo metadata, with generated copyright manifests for binary distribution. REUSE assigns `Apache-2.0 WITH LLVM-exception AND (Apache-2.0 OR MIT)` to the LLVM-derived pointer-authentication SipHash tests. The LLVM gitlink's [LLVM LICENSE.TXT](https://github.com/CHERIoT-Platform/llvm-project/blob/675963fce3ae380774038a7e001ad33f63c8dcdd/llvm/LICENSE.TXT), and its Clang and LLD counterparts, were also read: Apache-2.0 with LLVM exceptions, a legacy Illinois/NCSA text, and explicit per-directory or per-file third-party exceptions. The retained build and binary closure needs its component notices checked at incorporation; the Rust grant does not cover dependencies by inference. The [third-party ledger](../../../THIRD-PARTY.md) owns the selected reference pin and those distribution decisions. No compiler build, local target qualification, upstream source copy or proof acceptance is claimed by this reading. The compiler workstream remains separately owned outside the priced bring-up total; this replacement removes named construction work without inventing an hours discount for a scope that has no estimate cell.
+
+### MIR extraction and C lowering
+
+**2026-12-14.** Compare the Aeneas team's [Eurydice](https://github.com/AeneasVerif/eurydice/blob/83f90d2628626bb42f07da8a9aedc5eb495fce1a/README.md)
+with the [Charon](https://github.com/AeneasVerif/charon/blob/f981ec142c425fd41aa6b1087112af0cb55c9409/README.md)
+selected by its [root lock entry](https://github.com/AeneasVerif/eurydice/blob/83f90d2628626bb42f07da8a9aedc5eb495fce1a/flake.lock#L676).
+Charon exports simplified MIR, types and source information. Eurydice
+translates through KaRaMeL's typed representation to C. Its guarantee is
+informal and requires termination without panic. The projects supply
+[Apache-2.0](https://github.com/AeneasVerif/charon/blob/f981ec142c425fd41aa6b1087112af0cb55c9409/LICENSE.md)
+for Charon and [MIT](https://github.com/AeneasVerif/eurydice/blob/83f90d2628626bb42f07da8a9aedc5eb495fce1a/LICENSE-MIT)
+and [Apache-2.0](https://github.com/AeneasVerif/eurydice/blob/83f90d2628626bb42f07da8a9aedc5eb495fce1a/LICENSE-APACHE)
+texts for Eurydice. Dependency and emitted runtime terms need separate review.
+
+For R-18-015 compare one borrowed slice access through rustc MIR, the export
+and the generated bounds check. Track layout, borrow end and the panic edge.
+Reject any missing case before reusing the exporter or a lowering rule.
+The CHERIoT Rust baseline stays in place. The certifying producer still owes
+safe-MIR correspondence, purecap lowering and final CHERI-TAL evidence.
 
 ### Cogent and Dargent: certified refinement through a declared data layout
 
@@ -182,6 +201,29 @@ reference for the existing Q35p obligation. No new semantics, logic,
 translation, dependency, estimate reduction or acceptance claim is selected;
 R-05-020 and the existing machine-logic route remain in force.
 
+### Instruction rules and reflective replay
+
+**2026-12-14.** Basis Research's Lean 4 [Ship your interpreter](https://github.com/BasisResearch/ship-your-interpreter/blob/fb07094cff916318c34b07494a7d739f1e53989b/README.md#L87)
+separates normalized Sail decoding, ELF residency and instruction-class
+rules instantiated at each address. No license file was identified at
+this revision. Use the published strategy only. For Q35k, factor the
+[first encoding instance](../encoding-validation.md#local-checks-and-first-instance)
+into a proved decoder simplification, a word with all operands and a
+parameterized step. A second site can reuse a rule only after establishing
+its own fetch, PC, authority, tag effects and exception premises.
+
+Theorem Labs' [Rocq executor](https://github.com/theorem-labs/rocq-linux-process-semantics/blob/2da711b69216f94962781adbd258979c0d009cb0/theories/Common/SymExec.v#L1410)
+proves `sym_exec_sound` from state agreement and side conditions to a
+multistep execution. Zero fuel can yield zero steps. Its [ASan plan checker](https://github.com/theorem-labs/rocq-linux-process-semantics/blob/2da711b69216f94962781adbd258979c0d009cb0/theories/Common/README.md#L189)
+accepts hand-written plans and needs proved summaries. It supplies no
+plan generator. The repository has [MIT terms](https://github.com/theorem-labs/rocq-linux-process-semantics/blob/2da711b69216f94962781adbd258979c0d009cb0/LICENSE).
+
+For Q35d, replay a straight-line block with a checked end PC and explicit
+successors. Reject a truncated plan, a missing trap and a summary with
+changed code. Prove all paths against the canonical CHERI term including
+observations and cost. Neither donor supplies those rules, translation
+agreement or the loop invariant.
+
 ### MetaRocq: a verified PCUIC checker with explicit normalization premises
 
 **Authority and artifact.** The MetaRocq team; Matthieu Sozeau and coauthors, [*Touring the MetaCoq Project*](https://arxiv.org/abs/2107.07670). At `c8cd46054518193103c3bb33aa6e15c7f489e72c`, [PCUICSafeChecker.v](https://github.com/MetaRocq/metarocq/blob/c8cd46054518193103c3bb33aa6e15c7f489e72c/safechecker/theories/PCUICSafeChecker.v) defines `check_wf_env`, `check_wf_ext` and `typecheck_program`, whose dependent return type carries the accepted typing judgment. [PCUICSN.v](https://github.com/MetaRocq/metarocq/blob/c8cd46054518193103c3bb33aa6e15c7f489e72c/pcuic/theories/PCUICSN.v) states the normalization interface.
@@ -275,13 +317,45 @@ obligation or estimate reduction is claimed.
 
 **License and disposition.** Historical source terms are unread and the linked development targets Coq 6.1. Reference only; no modern build or local corpus translation is claimed.
 
+### Bounded checker costs
+
+**2026-12-14.** Rutgers RAPL's [Keel cost theorem](https://github.com/rutgers-apl/keel/blob/93ff16dc0246975f80c7a3121a121274f8ade0b3/Vbcf/Proof/CostFinal.lean#L134)
+in Lean bounds execution ticks and cumulative allocation for a BPF proof
+checker in EmbC under its arena premise. The [work and memory counters](https://arxiv.org/html/2611.11117v1#S6)
+pay for variable work before it runs. Fixed overhead is accounted for
+separately. [MIT license](https://github.com/rutgers-apl/keel/blob/93ff16dc0246975f80c7a3121a121274f8ade0b3/LICENSE)
+
+For M6.2b-0b-iii, charge a shared budget before decoding, conversion and
+environment expansion. Include failed attempts, intermediate terms and exit
+work. Check exact exhaustion and one unit short with nested calls that
+would pass if each received a fresh budget. PCUIC termination, monotonicity
+and peak live storage require local proofs. Keel's linear bound and tick
+costs cannot establish a PCUIC complexity bound or native WCET.
+
 ### CertiRocq: verified Gallina compiler components
 
-**Authority and artifact.** Abhishek Anand, Andrew Appel, Greg Morrisett, Zoe Paraskevopoulou, Randy Pollack, Olivier Savary Belanger, Matthieu Sozeau and later contributors; [official source and project overview](https://github.com/CertiRocq/certirocq). At `906241771e0ac0088403dec12a0027213f114dd1`, [theories/Compiler/correctness.v](https://github.com/CertiRocq/certirocq/blob/906241771e0ac0088403dec12a0027213f114dd1/theories/Compiler/correctness.v) contains active `metarocq_to_anf_correct` and `metarocq_to_anf_total`. The file's unfinished `metarocq_anf_pipeline` draft is commented out, including its `Admitted`; it is not an active admitted constant and not a completed composition theorem.
+**2026-12-14.** The CertiRocq team's [`CertiRocq_C_correct`](https://github.com/CertiRocq/certirocq/blob/1d5dbfb79b80366a430cffd8bed2ecfc2ccf246c/theories/Codegen/pipeline_correctness_C.v#L560)
+relates an evaluated, well-typed Template program to a Clight body that
+returns its result layout or aborts in the collector. It assumes successful
+compilation, inductive mapping, pointer test, collector and thread state.
+[Verified options](https://github.com/CertiRocq/certirocq/blob/1d5dbfb79b80366a430cffd8bed2ecfc2ccf246c/theories/Codegen/pipeline_correctness_C.v#L229)
+require direct ANF, no C primitives, untyped erasure, the unsafe inductives
+pass disabled and no constructor unboxing. The separate [CompileIO proofs](https://github.com/CertiRocq/certirocq/blob/1d5dbfb79b80366a430cffd8bed2ecfc2ccf246c/theories/Compiler/compile_io_correct.v#L256)
+reach CompCert Asm for first-order printed inputs under a runtime contract
+and allow exhaustion.
 
-**Use and limits.** Reference for the existing host-side Wasm oracle and M1.6/M6.2b compiler/checker correspondence. The upstream explicitly distinguishes verified portions from work in progress. A proved ANF translation is not a theorem about the full C/Wasm output, garbage collector, FFI or device binary. The surveyed package targets Coq compatibility 9.1 below 9.2 and CompCert 3.17; the project's released oracle resolution is a separately recorded edition.
+Use the layout relation to compare M6.2b-ii's accepted and refused results
+with the concrete GC-free arena. A collector abort cannot witness a checked
+refusal. The [bootstrap checker](https://github.com/CertiRocq/certirocq/blob/1d5dbfb79b80366a430cffd8bed2ecfc2ccf246c/bootstrap/certirocqchk/compile.v)
+assumes normalization and supports unchecked trusted declarations. It
+cannot supply the bounded foundation. Purecap representation, all exit
+paths, serializer correspondence and the assumption audit remain local.
 
-**License and disposition.** The actual [LICENSE.md](https://github.com/CertiRocq/certirocq/blob/906241771e0ac0088403dec12a0027213f114dd1/LICENSE.md) is MIT with year-specific contributor notices. Preserve them; CompCert dependency terms are separate. Candidate compiler components only, with no replacement of the existing measured oracle route.
+The [package](https://github.com/CertiRocq/certirocq/blob/1d5dbfb79b80366a430cffd8bed2ecfc2ccf246c/rocq-certirocq.opam)
+selects the 9.1 prover series and CompCert 3.17. Its [MIT grant](https://github.com/CertiRocq/certirocq/blob/1d5dbfb79b80366a430cffd8bed2ecfc2ccf246c/LICENSE.md)
+does not cover [Chlipala's CC BY-NC-ND tactics](https://github.com/CertiRocq/certirocq/blob/1d5dbfb79b80366a430cffd8bed2ecfc2ccf246c/theories/Libraries/CpdtTactics.v)
+or [CompCert terms](https://github.com/CertiRocq/certirocq/blob/1d5dbfb79b80366a430cffd8bed2ecfc2ccf246c/README.md#L40).
+The host oracle edition stays unchanged.
 
 ### Peregrine: a middle-end whose new legs are the unverified ones
 
@@ -300,6 +374,21 @@ obligation or estimate reduction is claimed.
 **License and disposition.** Both repositories are `Apache-2.0`, as [the third-party record](../../../THIRD-PARTY.md#webassembly-toolchain-and-rocq-extraction-readings) reads them. The suite's copied CertiRocq runtime carries two OCaml headers under LGPL-2.1 with the linking exception beside its MIT notice. A reference for Q2b's measurement only; no route, runtime or workload is adopted.
 
 ## Ownership, initialization and type soundness
+
+### Resource splitting
+
+**2026-12-14.** Zackon, Kavanagh, Momigliano and Pientka's [Sumatra](https://github.com/dzackon/sumatra/blob/9817a2882876aa873e40d18e4e15de711b1c87ee/README.md)
+reports the locked Rocq and Stdlib versions. Its [modes](https://github.com/dzackon/sumatra/blob/9817a2882876aa873e40d18e4e15de711b1c87ee/src/Mode/Instances.v)
+cover linear, affine, relevant and unrestricted use. [Context equality](https://github.com/dzackon/sumatra/blob/9817a2882876aa873e40d18e4e15de711b1c87ee/src/Context/Base.v#L74)
+uses functional extensionality. The project carries [ISC terms](https://github.com/dzackon/sumatra/blob/9817a2882876aa873e40d18e4e15de711b1c87ee/LICENSE)
+and [BSD-3-Clause terms for Autosubst](https://github.com/dzackon/sumatra/blob/9817a2882876aa873e40d18e4e15de711b1c87ee/autosubst/LICENSE).
+
+For CHERI-TAL, adapt the [pointwise resource split](https://github.com/dzackon/sumatra/blob/9817a2882876aa873e40d18e4e15de711b1c87ee/src/Context/JoinCore.v)
+to bounded vectors with decidable equality. Reject a duplicated linear
+operand. Carry `era` through copies and spills until an authorized erase.
+At [control-flow joins](../../languages/typed-assembly-language.md#85-attributes-transfer-and-joins)
+TAL-050 still requires equal linear multisets. Splitting resources between
+operands cannot justify merging unequal branch contexts.
 
 ### RustBelt: semantic ownership and lifetime soundness
 

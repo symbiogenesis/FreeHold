@@ -785,6 +785,26 @@ schedule or its cycle-observation theorem. HW-15 and HW-19 remain references;
 request-dependent arbitration does not replace U-03 or CJ-ISOL. No gate, proof
 suite, benchmark or donor replay ran for this document review.
 
+## Sequential equivalence witnesses
+
+**2026-12-14.** Tobias Seufert's [SEC-ic3-sim](https://github.com/tobiasseufert/SEC-ic3-sim/blob/0ca9b00f7c670eb941024519a1aa5c12dcd6e2c8/README.md#L77)
+emits an AIGER circuit as a certificate. Its [selected Certifaiger](https://github.com/Froleyks/certifaiger/blob/37f731e0ffa1d88ec5474c074d8088a161292d47/README.org#L46),
+by Nils Froleyks and Emily Yu, separates reset, transition and property
+transfer from the base and inductive step on the witness. Both repositories
+carry MIT terms ([SEC-ic3-sim](https://github.com/tobiasseufert/SEC-ic3-sim/blob/0ca9b00f7c670eb941024519a1aa5c12dcd6e2c8/LICENSE),
+[Certifaiger](https://github.com/Froleyks/certifaiger/blob/37f731e0ffa1d88ec5474c074d8088a161292d47/LICENSE)).
+The solver, translator and library closures need separate qualification.
+
+For Q50k compare the authority commit cycle, enable and recipient across
+each pair of implementations under shared inputs. Use the witness as
+untrusted data. Prove the encoding and replay the obligations in the
+admitted kernel. SEC-ic3-sim excludes invariant constraints and
+don't-care resets. Require proof that any transformation preserves every
+allowed initial state and trace, or refuse that input. Change the reset
+wire and require the corresponding proof to fail. R-17-060b still requires
+independent geometry extraction, cell correspondence, every relevant
+observation and composition of the RTL-to-gates and gates-to-layout proofs.
+
 ## Negative findings and concrete next uses
 
 The strongest immediately useful hardware result is an inventory of exact

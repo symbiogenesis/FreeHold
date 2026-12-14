@@ -56,7 +56,12 @@ The [pinned source binding handoff](../implementation/reuse-source-bindings.md) 
 | [Corrected WasmCert](proof-reuse/parsers.md#wasmcert-coq-type-safety-and-interpreter-refinement-with-concrete-boundaries) | Qualify the edition with repaired array-interface assumptions for Q34g. | Rocq 9.3 compatibility, concrete array/numeric/SIMD implementations, binary parsing and full Core 3.0/host refinement remain open. |
 | [vasn](proof-reuse/parsers.md#vasn-licensed-per-proof-and-differential-oracle-candidate) | Compare PER fragmentation/alignment and extension cases for the required ASN.1-to-Narcissus front end. | Verus proofs, trusted helper contracts and version-dependent injectivity supply an independent reference/oracle, not the required Rocq/native proof. |
 
-Use immutable editions that retain the required proof system, corrected assumption interfaces and precise producer APIs. Every adoption still consumes its owner's semantic correspondence and acceptance checks; no porting saving is measured here.
+The [proof production and replay selections](proof-reuse-bearing.md#proof-production-and-replay)
+connect specific methods to the first binary rules, bounded checker, guest
+object evidence and routed-layout comparison. They also identify candidate
+interfaces for the unpriced Rust and CHERI-TAL work. Use the paired tool
+editions in the subject records. Each consumer still needs local
+correspondence and acceptance evidence before claiming a saving.
 
 ## What qualifies as a gold-standard example
 
