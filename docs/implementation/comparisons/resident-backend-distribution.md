@@ -134,6 +134,18 @@ the first-slice and copy-service evaluations during that work.
 
 ### FreeHold inputs for native IR review
 
+The FreeHold review of the two erased client exports requires
+`run.py holdfast-pin native-ir` to check every span derivation, spill and
+write, including those in branches outside the bounded execution cases.
+A slice inherits its parent's write authority. A read-only view or shared
+borrow removes it. The reader must reject a write or mutable reborrow through
+either, an out-of-scope slot, a mismatched spill, missing loan-restoration
+declarations and a pending loan on a failure exit. The
+[focused controls](../../../tools/tests/test_holdfast_native_ir.py) exercise
+these refusals. The retained record must account for the checked sites against
+the client inventories. This review covers the emitted structure. Proving
+the declarations true for concrete memory remains with Q25dd.
+
 At pilot pin `724b317`, both sources and their Stage 0 IR match `6bd3175`.
 Both clients retain the same function, call and slot inventories. The
 receipt binds the new producer and scalar profile document to the Q25ba
