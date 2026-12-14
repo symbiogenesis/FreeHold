@@ -691,6 +691,13 @@ def _oracle_wasm_host() -> None:
         "post-commit state invalid",
     )
 
+    old_act, old_epoch, group = s0.act_id, s0.epoch, s0.group_id
+
+    def invoke(act: int, epoch: int, reply: int) -> tuple[str, int]:
+        return pool.invoke_import(0, act, epoch, group, 0x04, True, False, False, reply, True)
+
+    status, delayed = invoke(old_act, old_epoch, old_epoch)
+    ensure((status, delayed) == ("OK", old_epoch), "import before cancellation failed")
     ensure(pool.cancel_begin(0) == "OK", "cancel_begin failed")
     pool.slots[0].pending_imports = 2
     ensure(pool.enter_sweeping(0) == "PENDING_IMPORTS", "sweeping entered with pending imports")
@@ -720,6 +727,12 @@ def _oracle_wasm_host() -> None:
         and pool.slots[0].epoch == 3,
         "restore leaked old grants/keys/tags",
     )
+
+    act, epoch = pool.slots[0].act_id, pool.slots[0].epoch
+    ensure(invoke(act, epoch, delayed) == ("EPOCH_MISMATCH", 0), "retired reply accepted after restore")
+    ensure(invoke(old_act, epoch, epoch) == ("HANDLE_SCOPE", 0), "retired activation accepted after restore")
+    ensure(invoke(act, old_epoch, epoch) == ("HANDLE_SCOPE", 0), "retired handle epoch accepted after restore")
+    ensure(invoke(act, epoch, epoch) == ("OK", epoch), "current reply refused after restore")
 
     ensure(pool.cancel_begin(0) == "OK", "cancel 2 failed")
     ensure(pool.enter_sweeping(0) == "OK", "sweep enter 2 failed")
@@ -970,6 +983,33 @@ def _mutants(source: str) -> list[tuple[str, str, str]]:
                 "allow-stale-reply-epoch",
             ),
             "stale reply epoch",
+        ),
+        (
+            "allow-previous-reply",
+            replaced(
+                "if (call->reply_epoch != slot->epoch)",
+                "if (call->reply_epoch == 0u || call->reply_epoch > slot->epoch)",
+                "allow-previous-reply",
+            ),
+            "retired reply accepted after restore",
+        ),
+        (
+            "ignore-activation",
+            replaced(
+                "if (call->handle.act_id != slot->act_id ||",
+                "if (",
+                "ignore-activation",
+            ),
+            "retired activation accepted after restore",
+        ),
+        (
+            "ignore-handle-epoch",
+            replaced(
+                "        call->handle.epoch != slot->epoch ||\n",
+                "",
+                "ignore-handle-epoch",
+            ),
+            "retired handle epoch accepted after restore",
         ),
         (
             "allow-reuse-before-sanitize",
