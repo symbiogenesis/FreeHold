@@ -532,6 +532,30 @@ def _retained_execution(suffix: str, digest: str, *, boundaries: bool) -> None:
                 _reject_execution(lambda: holdfast_native_replay.recheck(root, root), "bytes differ")
 
             _reject_execution(lambda: verify("0" * 64), "manifest SHA-256")
+            if "packet_memory" in live["development_execution"]:
+                memory = live["development_execution"]["packet_memory"]
+                ensure(result["packet_memory_sha256"] == _sha(holdfast_native_ir._canonical(memory)),
+                       "retained packet byte operations are unbound")
+                for mutation in ("omit", "duplicate", "reorder", "value", "missing_case", "framing", "boolean"):
+                    altered = deepcopy(live)
+                    events = altered["development_execution"]["packet_memory"]
+                    full = events["full"]
+                    if mutation == "omit":
+                        del full[0]
+                    elif mutation == "duplicate":
+                        full.append(full[-1])
+                    elif mutation == "reorder":
+                        full[0], full[1] = full[1], full[0]
+                    elif mutation == "value":
+                        full[0][2] = 1
+                    elif mutation == "missing_case":
+                        del events["overlap"]
+                    elif mutation == "framing":
+                        events["short"].append(full[0])
+                    else:
+                        full[0][2] = False
+                    sha = _retarget_member(manifest, "verification.json", json.dumps(altered).encode())
+                    _reject_execution(lambda s=sha: verify(s), "coverage")
             if "span_authority_sites" in live["development_execution"]:
                 sites = live["development_execution"]["span_authority_sites"]
                 ensure(result["span_authority_sites"] == sites, "retained authority coverage missing")
@@ -582,6 +606,8 @@ def _execution_receipts() -> None:
     _retained_execution("6bd3175-20261213", "935b581e873815bdf6fab08248e4fe64678f4821910c2d7196a31be340a8cfae",
                         boundaries=True)
     _retained_execution("33a470e-20261213", "8900ce0abe9132211688cddac25fea8b6c8300aa4d7bdfb62425a1f336fd3129",
+                        boundaries=True)
+    _retained_execution("0e19e94-20261214", "2500f031b74ddd29d3b452f996c793f600e653591b319823f56ade15ae9bd95f",
                         boundaries=True)
 
 
@@ -659,6 +685,8 @@ def _execution_spans() -> None:
     machine.call("copy", target, source)
     ensure(arena == b"abcdbcZ" and machine.reads == {1, 2} and machine.writes == {4, 5},
            "only the copied prefix and selected source bytes are accessed")
+    ensure(machine.events == [("R", 1, 98), ("W", 4, 98), ("R", 2, 99), ("W", 5, 99)],
+           "the prefix copy must preserve each ordered read and write pair")
     _reject_execution(lambda: machine.call("copy", source, source), "overlapping")
     _reject_execution(lambda: machine.call("copy", target, target), "bounds")
     _reject_execution(lambda: machine.call("copy", execution.Span(6, 2, True), source), "leaves the arena")
@@ -671,6 +699,37 @@ def _execution_spans() -> None:
     copy.update(cap=narrow, args=[dst, _literal(2)])
     _reject_execution(lambda: machine.call("copy", target, source), "read-only")
     ensure(arena == b"abcdbcZ", "refusals preserve backing bytes")
+
+
+def _packet_memory() -> None:
+    inputs = {
+        "empty": "56005a01", "full": "56041e0110203040", "partial": "56026b011122dead",
+        "short": "56005a", "bad-magic": "00005a01", "oversized": "5605010100000000",
+        "checksum": "560200011122", "overlap": "56005a01", "bad-flags-and-oversized": "56050000",
+    }
+    calls = [{"case": name, "input": data, "before": "00" * 8} for name, data in inputs.items()]
+    events = execution.expected_packet_memory(calls)
+    scrub = [("W", i, 0) for i in range(64, 72)]
+    ensure(events["short"] == events["overlap"] == [], "framing refusal accessed arena bytes")
+    for name, data in inputs.items():
+        if name in ("short", "overlap"):
+            continue
+        octets = bytes.fromhex(data)
+        header = [("R", 128 + i, b) for i, b in enumerate(octets[:4])]
+        ensure(events[name][:12] == scrub + header, "header read precedes scrub")
+        if name in ("bad-magic", "oversized", "bad-flags-and-oversized"):
+            ensure(len(events[name]) == 12, "invalid header reached payload")
+    ensure(events["checksum"][12:] == [("R", 132, 17), ("R", 133, 34)], "checksum rejection copied bytes")
+    ensure(events["partial"][12:] == [
+        ("R", 132, 17), ("R", 133, 34),
+        ("W", 64, 86), ("W", 65, 2), ("W", 66, 107), ("W", 67, 1),
+        ("R", 132, 17), ("W", 68, 17), ("R", 133, 34), ("W", 69, 34),
+    ], "payload checksum and copy accesses must be distinct")
+    # Removing a zero store can preserve the final bytes and the entire footprint.
+    altered = deepcopy(events)
+    del altered["full"][0]
+    with patch.object(execution, "_packet_case", side_effect=lambda _, case: altered[case["case"]]):
+        _reject_execution(lambda: execution.packet_checks({}, calls), "ordered backing")
 
 
 def _packet_differential() -> None:
@@ -795,6 +854,7 @@ def cases() -> list[Case]:
         Case("holdfast-native-ir-execution-span-authority", _execution_spans),
         Case("holdfast-native-ir-static-span-authority", _static_span_authority),
         Case("holdfast-native-ir-packet-differential", _packet_differential),
+        Case("holdfast-native-ir-packet-memory", _packet_memory),
         Case("holdfast-native-ir-copy-guard-refusals", _copy_guard_refusals),
         Case("holdfast-native-ir-copy-entry-authority", _copy_entry_authority),
         Case("holdfast-native-ir-copy-interpretation-gaps", _copy_gaps_and_limits),

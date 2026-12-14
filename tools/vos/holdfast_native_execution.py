@@ -15,6 +15,7 @@ from typing import Any, Final
 
 type Node = dict[str, Any]
 type Frame = dict[str, object]
+type ByteEvent = tuple[str, int, int]
 _BINARY: Final[dict[str, Callable[[int, int], int]]] = {
     "+": operator.add, "^": operator.xor, "&": operator.and_, "|": operator.or_,
     "==": operator.eq, "!=": operator.ne, "<": operator.lt, ">": operator.gt, "<=": operator.le,
@@ -76,8 +77,7 @@ class Machine:
     def __init__(self, functions: Mapping[str, Node], arena: bytearray) -> None:
         self.functions = functions
         self.arena = arena
-        self.reads: set[int] = set()
-        self.writes: set[int] = set()
+        self.events: list[ByteEvent] = []
         self.descriptor_reads: list[tuple[Span, str]] = []
         self.field_writes: list[str] = []
         self.remaining = 4096
@@ -93,14 +93,30 @@ class Machine:
             raise ValueError("Stage 0 span leaves the arena")
         return slice(span.base, end)
 
-    def _extent(self, span: Span, *, write: bool) -> slice:
-        extent = self.bounds(span)
+    @property
+    def reads(self) -> set[int]:
+        return {offset for op, offset, _ in self.events if op == "R"}
+
+    @property
+    def writes(self) -> set[int]:
+        return {offset for op, offset, _ in self.events if op == "W"}
+
+    def _extent(self, span: Span, *, write: bool) -> range:
+        self.bounds(span)
         if write and not span.writable:
             raise ValueError("Stage 0 write through read-only span")
         if not write and not span.readable:
             raise ValueError("Stage 0 read through unreadable span")
-        (self.writes if write else self.reads).update(range(extent.start, extent.stop))
-        return extent
+        return range(span.base, span.base + span.length)
+
+    def _load(self, offset: int) -> int:
+        byte = self.arena[offset]
+        self.events.append(("R", offset, byte))
+        return byte
+
+    def _store(self, offset: int, byte: int) -> None:
+        self.arena[offset] = byte
+        self.events.append(("W", offset, byte))
 
     def call(self, name: str, *args: object) -> object:
         fn = self.functions[name]
@@ -164,7 +180,7 @@ class Machine:
         elif op == "mem_write":
             span = _span(self._expr(node["cap"], frame)).subspan(self._expr(node["index"], frame), 1)
             byte = _uint(self._expr(node["value"], frame), 8)
-            self.arena[self._extent(span, write=True)] = bytes([byte])
+            self._store(self._extent(span, write=True).start, byte)
         elif op == "eval_stmt":
             self._expr(node["expr"], frame)
         elif op != "nop":
@@ -242,12 +258,13 @@ class Machine:
             return _span(child("cap")).disjoint(_span(other))
         if op == "mem_read":
             src = _span(child("cap")).subspan(child("index"), 1)
-            return self.arena[self._extent(src, write=False)][0]
+            return self._load(self._extent(src, write=False).start)
         if op == "mem_fill":
             start, size, byte = args()
             dst = _span(child("cap")).subspan(start, size)
-            target_slice = self._extent(dst, write=True)
-            self.arena[target_slice] = bytes([_uint(byte, 8)]) * dst.length
+            value = _uint(byte, 8)
+            for offset in self._extent(dst, write=True):
+                self._store(offset, value)
             return None
         if op == "mem_copyprefix":
             source, count = args()
@@ -255,8 +272,11 @@ class Machine:
             dst = _span(child("cap")).subspan(0, count)
             if not src.disjoint(dst):
                 raise ValueError("overlapping Stage 0 copy")
-            data = self.arena[self._extent(src, write=False)]
-            self.arena[self._extent(dst, write=True)] = data
+            # Project the disjoint prefix operation as forward byte pairs.
+            source_offsets = self._extent(src, write=False)
+            destination_offsets = self._extent(dst, write=True)
+            for read, write in zip(source_offsets, destination_offsets, strict=True):
+                self._store(write, self._load(read))
             return None
         raise ValueError(f"unsupported Stage 0 expression {op}")
 
@@ -277,7 +297,9 @@ def _packet_result(value: object, dst: Span) -> tuple[int, int, dict[str, int]]:
                           "tag": int(not error), "perm_read": int(not error), "perm_write": 0}
 
 
-def _packet_case(functions: Mapping[str, Node], case: Node, *, expected_difference: str | None = None) -> None:
+def _packet_case(
+    functions: Mapping[str, Node], case: Node, *, expected_difference: str | None = None,
+) -> list[ByteEvent]:
     name = case["case"]
     data, before = bytes.fromhex(case["input"]), bytes.fromhex(case["before"])
     dst = Span(64, len(before), True)
@@ -305,14 +327,47 @@ def _packet_case(functions: Mapping[str, Node], case: Node, *, expected_differen
     for key, value in observed.items():
         if json.dumps(case[key], sort_keys=True) != json.dumps(value, sort_keys=True):
             raise ValueError(f"Stage 0 packet {name}: {key} differs from the retained Sail call")
+    return machine.events
 
 
-def packet_checks(functions: Mapping[str, Node], calls: list[Node]) -> list[str]:
-    names = [case["case"] for case in calls]
-    if tuple(names) != PACKET_CASES:
-        raise ValueError("Stage 0 packet comparison requires the complete first-slice call inventory")
+def expected_packet_memory(calls: list[Node]) -> dict[str, list[ByteEvent]]:
+    """Derive the bounded arena operations from entry bytes, independently of either execution."""
+    if tuple(case["case"] for case in calls) != PACKET_CASES:
+        raise ValueError("packet comparison requires the complete first-slice call inventory")
+    result: dict[str, list[ByteEvent]] = {}
     for case in calls:
-        _packet_case(functions, case)
+        name = case["case"]
+        packet, before = bytes.fromhex(case["input"]), bytes.fromhex(case["before"])
+        dst, src = 64, 68 if name == "overlap" else 128
+        if src + len(packet) > 136 or dst + len(before) > 136:
+            raise ValueError(f"packet {name} leaves the first-slice arena")
+        events: list[ByteEvent] = []
+        result[name] = events
+        if len(before) < 8 or len(packet) < 4 or dst + len(before) > src:
+            continue
+        events.extend(("W", dst + i, 0) for i in range(8))
+        events.extend(("R", src + i, packet[i]) for i in range(4))
+        magic, length, checksum, flags = packet[:4]
+        if magic != 0x56 or flags != 1 or length > 4 or 4 + length > len(packet):
+            continue
+        actual = 0x5A ^ length
+        for i in range(4, 4 + length):
+            events.append(("R", src + i, packet[i]))
+            actual ^= packet[i]
+        if actual != checksum:
+            continue
+        events.extend(("W", dst + i, packet[i]) for i in range(4))
+        for i in range(4, 4 + length):
+            events.extend((("R", src + i, packet[i]), ("W", dst + i, packet[i])))
+    return result
+
+
+def packet_checks(functions: Mapping[str, Node], calls: list[Node]) -> dict[str, list[ByteEvent]]:
+    expected = expected_packet_memory(calls)
+    observed = {case["case"]: _packet_case(functions, case) for case in calls}
+    for name in PACKET_CASES:
+        if observed[name] != expected[name]:
+            raise ValueError(f"Stage 0 packet {name}: ordered backing accesses differ")
     arena = bytearray(10)
     machine = Machine(functions, arena)
     dst = Span(0, len(arena), True)
@@ -322,7 +377,7 @@ def packet_checks(functions: Mapping[str, Node], calls: list[Node]) -> list[str]
     arena[:] = b"\xaa" * len(arena)
     if machine.call("PrepareSliceHeader", dst) != Span(0, 4, False) or arena != b"V\0\0\1" + bytes(6):
         raise ValueError("Stage 0 slice header initialization or view differs")
-    return list(PACKET_CASES)
+    return observed
 
 
 def packet_control(

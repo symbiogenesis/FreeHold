@@ -345,7 +345,7 @@ Both pins nest `logsem/machine_utils` at the head of its `cerise` branch, and [G
 
 The [pilot plan](PLAN.md#sequencing) pins the external HoldFast first-slice
 harness, its packet-validator binding and Clight checkers and the copy-service trial driver.
-That revision's [license manifest](https://github.com/symbiogenesis/HoldFast/blob/33a470e70bc8e9dbbf469a0fa16fd9be26004662/REUSE.toml)
+That revision's [license manifest](https://github.com/symbiogenesis/HoldFast/blob/0e19e94150f5d3c7faedb87ffd53b7b3ac5ec619/REUSE.toml)
 assigns Apache-2.0 to the tools and examples. The license texts match the
 previous pilot revision. The GitHub mark in `docs/github.svg` and the web
 assets stay in the external checkout. HoldFast builds its parser generator and checked
@@ -357,10 +357,15 @@ simulator traces and compiler-input digests as development evidence. The packet
 binding report includes the complete hexadecimal source, declaration spans
 and hexadecimal C lowering of `examples/first_slice.hf`
 (copyright 2026 Edward Miller, Apache-2.0). The packet bundle also retains
-the Clight text dump of this lowering and the typed-site and proof report.
-The Q39 compiler and its proof sources remain in build storage.
+the Clight text dump of this lowering, the typed-site report, observed
+expression annotations and memory proof identities. The
+[representation replay](https://github.com/symbiogenesis/HoldFast/blob/0e19e94150f5d3c7faedb87ffd53b7b3ac5ec619/THIRD-PARTY.md#freehold-clight-proof-replay)
+builds a private copy of the Q39 compiler with an observer at the typed
+Clight print site. The compiler sources, instrumented executable, linked
+libraries and CompCert proof dependencies stay in native build storage
+under the [contained evaluation terms](#compcert-and-secomp).
 The full HoldFast sources, compiled parser, generated proofs and executables
-stay in the external checkout and native build storage. [HoldFast parser licensing record](https://github.com/symbiogenesis/HoldFast/blob/33a470e70bc8e9dbbf469a0fa16fd9be26004662/THIRD-PARTY.md#development-parser-generator)
+stay in the external checkout and native build storage. [HoldFast parser licensing record](https://github.com/symbiogenesis/HoldFast/blob/0e19e94150f5d3c7faedb87ffd53b7b3ac5ec619/THIRD-PARTY.md#development-parser-generator)
 
 ### GMP, linked into the golden emulator
 
