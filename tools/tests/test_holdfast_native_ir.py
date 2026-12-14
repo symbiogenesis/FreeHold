@@ -487,6 +487,32 @@ def _raw_replay_identity() -> None:
                           "native IR input digest")
 
 
+def _schema2_refusals(root: Path, native: Path) -> None:
+    """Rebind both documents to the same incorrect pair of exports."""
+    manifest = native / "manifest.json"
+    original = _read(native / "native-observations.json")
+    bindings = _read(native / "input-bindings.json")
+    for field, value, message in (
+        ("arms", 15, "source and arm inventory"),
+        ("uses", 30, "source and arm inventory"),
+        ("schema1_sha256", "0" * 64, "source and arm inventory"),
+        ("client_ir_sha256", "0" * 64, "schema 2 client digests"),
+        ("total_int_slots", 0, "copy_service report summary"),
+    ):
+        changed = deepcopy(original)
+        if field == "client_ir_sha256":
+            changed[field]["copy_service"] = value
+        elif field == "total_int_slots":
+            changed["clients"]["copy_service"]["purecap_frame_check"][field] = value
+        else:
+            changed["schema2"]["copy_service"][field] = value
+        raw = json.dumps(changed).encode()
+        _retarget_member(manifest, "native-observations.json", raw)
+        joined = bindings | {"observations_sha256": _sha(raw), "client_ir_sha256": changed["client_ir_sha256"]}
+        sha = _retarget_member(manifest, "input-bindings.json", json.dumps(joined).encode())
+        _refuse(root, manifest, sha, message)
+
+
 def _retained_execution(suffix: str, digest: str, *, boundaries: bool) -> None:
     native = f"holdfast-native-ir-{suffix}"
     run = f"holdfast-native-execution-{suffix}"
@@ -578,6 +604,19 @@ def _retained_execution(suffix: str, digest: str, *, boundaries: bool) -> None:
                 mutated["development_execution"]["copy_entry_authority"]["Take"][-1] = "accepted"
                 sha = _retarget_member(manifest, "verification.json", json.dumps(mutated).encode())
                 _reject_execution(lambda: verify(sha), "coverage")
+            if "copy_trial" in live["development_execution"]:
+                ensure(result["copy_trial"] == live["development_execution"]["copy_trial"], "copy campaign not checked")
+                for key in ("copy_trial", "copy_transitions"):
+                    altered = deepcopy(live)
+                    del altered["development_execution"][key]
+                    sha = _retarget_member(manifest, "verification.json", json.dumps(altered).encode())
+                    _reject_execution(lambda s=sha: verify(s), "coverage")
+                for name in ("frozen", "controls"):
+                    for field in ("counts", "metadata_reads", "arena_accesses_sha256"):
+                        altered = deepcopy(live)
+                        del altered["development_execution"]["copy_trial"][name][field]
+                        sha = _retarget_member(manifest, "verification.json", json.dumps(altered).encode())
+                        _reject_execution(lambda s=sha: verify(s), "coverage")
             for reason, mutate in (
                 ("identity", lambda r, _d: r.update(production_admission=True)),
                 ("identity", lambda r, _d: r.update(native_manifest_sha256="0" * 64)),
@@ -587,7 +626,7 @@ def _retained_execution(suffix: str, digest: str, *, boundaries: bool) -> None:
                 ("coverage", lambda _r, d: d["detected_packet_controls"].clear()),
                 ("coverage", lambda _r, d: d["copy_cases"].update(RingOccupancy=6)),
                 ("coverage", lambda _r, d: d["copy_guard_refusals"].update(CanTake=True)),
-                ("coverage", lambda _r, d: d["copy_interpretation_gaps"]["unbound_names"].pop()),
+                ("coverage", lambda _r, d: d["copy_interpretation_gaps"]["unbound_names"].append("STALE")),
                 ("coverage", lambda _r, d: d.update(full_interpretation_checked=True)),
                 ("function inventory", lambda _r, d: d["static_frame_bounds"]["first_slice"].pop("WritePacket8")),
                 ("depth", lambda _r, d: d["static_frame_bounds"]["copy_service"]["Take"].update(frames=1)),
@@ -598,6 +637,9 @@ def _retained_execution(suffix: str, digest: str, *, boundaries: bool) -> None:
                 mutate(changed, changed["development_execution"])
                 sha = _retarget_member(manifest, "verification.json", json.dumps(changed).encode())
                 _reject_execution(lambda s=sha: verify(s), reason)
+        if offline.get("client_schema") == 2:
+            ensure(offline["qualification_schema"] == 1, "schema 2 must not inherit schema 1 proof coverage")
+            _schema2_refusals(root, evidence / native)
 
 
 def _execution_receipts() -> None:
@@ -608,6 +650,8 @@ def _execution_receipts() -> None:
     _retained_execution("33a470e-20261213", "8900ce0abe9132211688cddac25fea8b6c8300aa4d7bdfb62425a1f336fd3129",
                         boundaries=True)
     _retained_execution("0e19e94-20261214", "2500f031b74ddd29d3b452f996c793f600e653591b319823f56ade15ae9bd95f",
+                        boundaries=True)
+    _retained_execution("a7980fc-20261214", "7a48923f68288764fd7d73f05230a5605fb1ea66b35324d183685400099a81ae",
                         boundaries=True)
 
 
@@ -815,6 +859,80 @@ def _copy_entry_authority() -> None:
         _reject_execution(lambda: execution.copy_entry_checks(functions), "guard effects")
 
 
+def _native_constants() -> None:
+    declaration = b"public const usize SIZE = 1024usize;"
+    source = declaration + b"\nSIZE"
+    site = [len(declaration) + 1, len(source)]
+    slot = {"op": "var", "site_id": "load#var:1", "span": site, "name": "SIZE"}
+    constant = {"op": "const_nat", "site_id": "load#constant:1", "span": site,
+                "constant": "SIZE", "literal": "1024", "type": "usize"}
+
+    def fixture(value: dict[str, Any]) -> dict[str, Any]:
+        fn = {"name": "Load", "frame": {"spill_slots": [], "body": value}}
+        return {"functions": [fn], "erased_ir": {"functions": [fn]}, "module": "Examples.CopyService",
+                "erased_proof_declarations": [], "erased_proof_sites": []}
+
+    baseline, doc = fixture(slot), fixture(constant)
+    row = {"type": "usize", "literal": "1024", "span": [0, len(declaration)]}
+    doc["erased_ir"]["constants"] = {"SIZE": row}
+    check = holdfast_native_ir._check_extensions
+    ensure(check(doc, baseline, source)["uses"] == 1, "missing authored constant use")
+    for change in ({"type": "u32"}, {"literal": "4"}, {"span": [1, len(declaration)]}):
+        altered = deepcopy(doc)
+        altered["erased_ir"]["constants"]["SIZE"].update(change)
+        altered["erased_ir"]["functions"][0]["frame"]["body"].update(change)
+        _reject_execution(lambda d=altered: check(d, baseline, source), "authored module constants")
+    for key, value, reason in (
+        ("type", "u32", "typed constant use"), ("literal", True, "typed constant use"),
+        ("constant", "OTHER", "unbound constant"), ("span", [False, len(source)], "source span"),
+        ("site_id", "unrelated", "schema 1 projection"),
+    ):
+        changed = deepcopy(doc)
+        changed["erased_ir"]["functions"][0]["frame"]["body"][key] = value
+        _reject_execution(lambda d=changed: check(d, baseline, source), reason)
+
+
+def _conversion_arms() -> None:
+    check = holdfast_native_ir._check_arm
+    slot = {"name": "b", "type": "u8", "slot": 1, "slot_kind": "int"}
+    slots = [{"name": "v"}, slot]
+    for ctor, source, binding, returned in (
+        ("Ok", b"Ok(b) => { return b; }", slot, {"op": "var", "name": "b"}),
+        ("Err", b"Err(_) => { return 0u8; }", None, {"op": "const_nat", "literal": "0"}),
+    ):
+        arm: dict[str, Any] = {
+            "op": "branch_arm", "ctor": ctor, "bindings": [binding], "pattern_kind": "constructor_pattern",
+            "span": [0, len(source)], "body": {"op": "seq", "stmts": [{"op": "ret", "value": returned}]},
+        }
+        check(arm, "LowByte", slots, source)
+        for key, value, reason in (
+            ("bindings", [], "binding" if ctor == "Ok" else "wildcard"),
+            ("span", [1, len(source)], "authored arm"), ("body", {"op": "nop"}, "arm statements"),
+            ("body", {"op": "seq", "stmts": [{"op": "ret", "value": _literal(1)}]}, "conversion"),
+        ):
+            _reject_execution(lambda a=arm | {key: value}, s=source: check(a, "LowByte", slots, s), reason)
+        _reject_execution(lambda a=arm, s=source: check(a, "LowByte", [{}, slot | {"slot": True}], s),
+                          "conversion payload frame slot")
+
+
+def _slot_tests() -> None:
+    source = b"st is Free"
+    test = {"op": "pattern_test", "pattern_kind": "constructor_pattern", "span": [0, len(source)]}
+    fn: dict[str, Any] = {"name": "Test", "frame": {"body": test, "spill_slots": []}}
+    baseline = {"functions": [fn], "erased_proof_sites": [], "erased_proof_declarations": []}
+
+    def check(**changes: object) -> dict[str, int]:
+        current = deepcopy(fn)
+        current["frame"]["body"].update({"ctor": "Free", "bindings": []} | changes)
+        doc = {**baseline, "module": "Examples.CopyService", "erased_ir": {"constants": {}, "functions": [current]}}
+        return holdfast_native_ir._check_extensions(doc, baseline, source)
+
+    ensure(check()["tests"] == 1, "missing slot constructor test")
+    _reject_execution(lambda: check(ctor="Writing"), "authored slot test")
+    _reject_execution(lambda: check(bindings=[None]), "slot test bindings")
+    _reject_execution(lambda: check(span=[0, 2]), "authored slot test")
+
+
 def _copy_gaps_and_limits() -> None:
     missing = {"op": "var", "name": "CAPACITY"}
     arm = {"op": "branch_arm", "pattern_kind": "constructor_pattern", "body": {"op": "nop"}}
@@ -857,5 +975,8 @@ def cases() -> list[Case]:
         Case("holdfast-native-ir-packet-memory", _packet_memory),
         Case("holdfast-native-ir-copy-guard-refusals", _copy_guard_refusals),
         Case("holdfast-native-ir-copy-entry-authority", _copy_entry_authority),
+        Case("holdfast-native-ir-authored-module-constants", _native_constants),
+        Case("holdfast-native-ir-positional-conversion-payloads", _conversion_arms),
+        Case("holdfast-native-ir-authored-slot-tests", _slot_tests),
         Case("holdfast-native-ir-copy-interpretation-gaps", _copy_gaps_and_limits),
     ]

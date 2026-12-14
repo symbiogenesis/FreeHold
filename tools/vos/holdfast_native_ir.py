@@ -11,16 +11,23 @@ import hashlib
 import json
 import re
 from collections.abc import Iterator, Mapping
+from copy import deepcopy
 from pathlib import Path
 from typing import Any, Final, cast
 
-from vos import holdfast_handoff_census, holdfast_native_execution, holdfast_pin
+from vos import (
+    holdfast_handoff_census,
+    holdfast_native_copy,
+    holdfast_native_execution,
+    holdfast_pin,
+)
 from vos.jsonutil import unique_object
 from vos.retained_evidence import read_record
 
 SCHEMA: Final = "verifiedos-holdfast-native-ir/1"
 _SCOPE: Final = "holdfast-native-stage0-ir-v1"
 _OBSERVATION_SCHEMA: Final = "verifiedos-holdfast-native-ir-observations/2"
+_V2_OBSERVATIONS: Final = "verifiedos-holdfast-native-ir-observations/3"
 _LEGACY_OBSERVATION_SCHEMA: Final = "verifiedos-holdfast-native-ir-observations/1"
 _PRE_BOUNDARY_EXECUTION: Final = frozenset((
     holdfast_handoff_census.CONTRACT_REVISION, holdfast_handoff_census.REVIEWED_REVISION,
@@ -310,10 +317,12 @@ def _loop_shapes(functions: list[Any], ir: Mapping[str, Any]) -> None:
     _equal(observed, sum(node.get("op") == "loop_bounded" for node in _nodes(ir)), "loop frame census")
 
 
-def _validate_client(name: str, doc: dict[str, Any], summary: object, source_sha: str) -> dict[str, object]:
+def _validate_client(
+    name: str, doc: dict[str, Any], summary: object, source_sha: str, *, schema: int = 1,
+) -> dict[str, object]:
     module, function_names = _CLIENTS[name]
     source_path = f"examples/{name}.hf"
-    header = {"schema": 1, "scope": _SCOPE, "module": module, "source_path": source_path,
+    header = {"schema": schema, "scope": f"holdfast-native-stage0-ir-v{schema}", "module": module, "source_path": source_path,
               "source_sha256": source_sha}
     pre, post = (_obj(doc.get(key), key) for key in ("pre_erasure_ir", "erased_ir"))
     for ir in (doc, pre, post):
@@ -345,7 +354,8 @@ def _validate_client(name: str, doc: dict[str, Any], summary: object, source_sha
         "erased_proof_declaration_count": len(proof_declarations),
         "erased_proof_site_count": removed,
     }
-    _equal(summary, observed, f"{name} report summary")
+    if schema == 1:
+        _equal(summary, observed, f"{name} report summary")
     return observed
 
 
@@ -469,18 +479,130 @@ def _call_frames(functions: list[Any]) -> dict[str, Any]:
     return summary
 
 
-def observe_documents(report_raw: bytes, client_raw: Mapping[str, bytes]) -> dict[str, object]:
+_DECLARATION: Final = re.compile(rb"(?m)^public const (usize|u32) ([A-Z_]+) = ([0-9]+)\1;")
+_CONVERSIONS: Final = {"LowByte": ("u8", "b"), "UsizeToU32": ("u32", "x")}
+_NO_GAPS: Final[dict[str, list[str]]] = {
+    "empty_match_bodies": [], "missing_constructor_patterns": [], "unbound_names": [],
+}
+
+
+def _source_site(source: bytes, node: dict[str, Any]) -> bytes:
+    span = _array(node.get("span"), "authored span")
+    if len(span) != 2 or any(type(i) is not int for i in span) or not 0 <= span[0] < span[1] <= len(source):
+        raise ValueError("invalid Stage 0 source span")
+    return source[span[0]:span[1]]
+
+
+def _constant_table(module: dict[str, Any], source: bytes) -> dict[str, dict[str, Any]]:
+    """Recover the unsigned declarations, including the two unused by runtime code."""
+    constants: dict[str, dict[str, Any]] = {}
+    for declaration in _DECLARATION.finditer(source):
+        rep, name, literal = (field.decode("ascii") for field in declaration.groups())
+        _require(name not in constants and int(literal) < 1 << (32 if rep == "u32" else 64),
+                 "duplicate or out-of-range module constant")
+        constants[name] = {"type": rep, "literal": literal, "span": list(declaration.span())}
+    _equal(module.get("constants"), constants, "authored module constants")
+    return constants
+
+
+def _check_arm(arm: dict[str, Any], fn: str, slots: list[Any], source: bytes) -> None:
+    """Check payload slots and both conversion results, including the masked-off LowByte error."""
+    ctor = arm.get("ctor")
+    body = _obj(arm.get("body"), "match arm body")
+    stmts = _array(body.get("stmts"), "match arm statements")
+    _require(arm.get("pattern_kind") == "constructor_pattern" and isinstance(ctor, str)
+             and body.get("op") == "seq" and len(stmts) == 1
+             and _obj(stmts[0], "match return").get("op") == "ret", "non-executable match arm")
+    value = _obj(stmts[0].get("value"), "match return value")
+    if fn in _CONVERSIONS:
+        rep, name = _CONVERSIONS[fn]
+        slot = {"name": name, "type": rep, "slot_kind": "int", "slot": 1}
+        _equal(slots[1:], [slot], "conversion payload frame slot")
+        if ctor == "Ok":
+            _equal(arm.get("bindings"), [slot], "conversion payload binding")
+            _require(value.get("op") == "var" and value.get("name") == name, "wrong conversion result")
+            pattern = f"Ok({name})"
+        else:
+            _equal(arm.get("bindings"), [None], "conversion error wildcard")
+            _require(ctor == "Err" and value.get("op") == "const_nat" and value.get("literal") == "0",
+                     "wrong conversion fallback")
+            pattern = "Err(_)"
+    else:
+        _equal(arm.get("bindings"), [], "slot state bindings")
+        pattern = str(ctor)
+    _require(_source_site(source, arm).startswith(f"{pattern} => ".encode()), "authored arm constructor mismatch")
+
+
+def _check_extensions(doc: dict[str, Any], baseline: dict[str, Any], source: bytes) -> dict[str, int]:
+    """Compare both lowerings outside the fields made executable by schema 2."""
+    module = doc["erased_ir"]
+    constants = _constant_table(module, source)
+    for field in ("erased_proof_sites", "erased_proof_declarations"):
+        _equal(doc[field], baseline[field], f"schema 2 {field}")
+    counts = {"constants": len(constants), "uses": 0, "arms": 0, "tests": 0}
+    for current, previous in zip(module["functions"], baseline["functions"], strict=True):
+        name = current["name"]
+        if doc["module"] == _CLIENTS["first_slice"][0]:
+            _equal(current, previous, "schema 2 packet instructions")
+            continue
+        projected = deepcopy(current)
+        frame = projected["frame"]
+        slots = frame["spill_slots"]
+        _require(all(slot["name"] not in constants for slot in slots), "frame shadows a module constant")
+        for node in _nodes(frame):
+            op = node["op"]
+            if "constant" in node:
+                key = node.pop("constant")
+                _require(op == "const_nat" and isinstance(key, str) and key in constants
+                         and _source_site(source, node) == key.encode(), "unbound constant at use site")
+                _equal({"type": node.pop("type", None), "literal": node.pop("literal", None)},
+                       {k: constants[key][k] for k in ("type", "literal")}, "typed constant use")
+                node.update(op="var", name=key, site_id=node["site_id"].replace("#constant:", "#var:"))
+                counts["uses"] += 1
+            elif op == "pattern_test":
+                ctor = node.pop("ctor", None)
+                _require(node.get("pattern_kind") == "constructor_pattern" and isinstance(ctor, str)
+                         and _source_site(source, node).endswith(f" is {ctor}".encode()), "authored slot test mismatch")
+                _equal(node.pop("bindings", None), [], "slot test bindings")
+                counts["tests"] += 1
+            elif op == "branch_arm":
+                _check_arm(node, name, slots, source)
+                counts["arms"] += 1
+        if name in ("CanTransitionSlot", "SlotStateCode", *_CONVERSIONS):
+            match, = frame["body"]["stmts"]
+            old, = previous["frame"]["body"]["stmts"]
+            _require(match["op"] == old["op"] == "branch_match", "missing state or conversion match")
+            for arm, opaque in zip(match["arms"], old["arms"], strict=True):
+                _equal(arm["op"], "branch_arm", "constructor arm")
+                _equal(opaque["body"]["op"], "nop", "schema 1 opaque arm")
+                arm.pop("bindings")
+                arm.pop("ctor")
+                arm["body"] = opaque["body"]
+                arm["site_id"] = opaque["site_id"]
+            if name in _CONVERSIONS:
+                slots.pop()
+            # Added arm instructions shift the enclosing site numbers.
+            for new_node, old_node in ((match, old), (frame["body"], previous["frame"]["body"]),
+                                       (frame, previous["frame"])):
+                new_node["site_id"] = old_node["site_id"]
+        _equal(projected, previous, f"{name} schema 1 projection")
+    return counts
+
+
+def observe_documents(
+    report_raw: bytes, client_raw: Mapping[str, bytes], *, ir_dir: Path, inputs: Mapping[str, Any],
+) -> dict[str, object]:
     """Read native-only emitted IR and produce non-reconstructive observations.
 
     The caller must authenticate the source closure; neither the intermediate
     instructions nor source spans are returned or retained by this projection.
     """
-    observations, _ = _read_exports(report_raw, client_raw)
+    observations, _ = _read_exports(report_raw, client_raw, ir_dir=ir_dir, inputs=inputs)
     return observations
 
 
 def _read_exports(
-    report_raw: bytes, client_raw: Mapping[str, bytes],
+    report_raw: bytes, client_raw: Mapping[str, bytes], *, ir_dir: Path, inputs: Mapping[str, Any],
 ) -> tuple[dict[str, object], dict[str, dict[str, Any]]]:
     report = _json(report_raw, "Stage 0 report")
     summaries = _obj(report.get("clients"), "report clients")
@@ -488,17 +610,31 @@ def _read_exports(
     observed = {}
     call_frames = {}
     programs = {}
+    schema2 = holdfast_handoff_census.requires_native_v2(inputs["holdfast_revision"])
+    extensions = {}
     for name, raw in client_raw.items():
         summary = _obj(summaries[name], "report client")
         source_sha = summary.get("source_sha256")
         if not isinstance(source_sha, str) or _SHA256.fullmatch(source_sha) is None:
             raise ValueError("client source digest is missing")
         doc = _json(raw, name)
-        observed[name] = _validate_client(name, doc, summary, source_sha)
+        if schema2:
+            path = f"examples/{name}.hf"
+            source = (ir_dir / "source" / path).read_bytes()
+            _equal(_sha(source), inputs["sources_sha256"][path], f"{name} authored bytes")
+            _equal(source_sha, _sha(source), f"{name} qualified source")
+            original = (ir_dir / f"{name}-v1-ir.json").read_bytes()
+            baseline = _json(original, name)
+            _validate_client(name, baseline, summary, source_sha)
+            observed[name] = _validate_client(name, doc, summary, source_sha, schema=2)
+            extensions[name] = {"schema1_sha256": _sha(original), **_check_extensions(doc, baseline, source)}
+        else:
+            observed[name] = _validate_client(name, doc, summary, source_sha)
         functions = doc["erased_ir"]["functions"]
         call_frames[name] = _call_frames(functions)
         programs[name] = {fn["name"]: fn for fn in functions}
-    return ({"schema": _OBSERVATION_SCHEMA, "report_sha256": _sha(report_raw),
+    return ({"schema": _V2_OBSERVATIONS if schema2 else _OBSERVATION_SCHEMA, "report_sha256": _sha(report_raw),
+             **({"schema2": extensions} if schema2 else {}),
              "client_ir_sha256": {name: _sha(raw) for name, raw in client_raw.items()},
              "clients": observed, "call_frames": call_frames, "proof_replayed": False,
              "source_interpretation_checked": False}, programs)
@@ -521,8 +657,50 @@ def _observed_counts(census: object) -> dict[str, int]:
     return result
 
 
-def _validate_observed_client(name: str, observed: object, summary: object, source_sha: str) -> dict[str, object]:
-    _equal(summary, observed, f"{name} report summary")
+def _schema2_summary(name: str, original: dict[str, Any]) -> dict[str, Any]:
+    """Restrict the changes from the qualified schema 1 summary to the reviewed pair of exports."""
+    expected = deepcopy(original)
+    proof = _obj(expected.get("proof_erasure"), "schema 1 proof erasure")
+    if name == "first_slice":
+        _equal(proof.get("erased_ir_sha256"), "53ee379830292325dff9b2501e20593961ac75e697ef64a2bdf693065f3c11d6",
+               "schema 1 packet digest")
+        proof["erased_ir_sha256"] = "59c5a7dbbdad537f9630a554c459f4d0d2368bf788b6aaee7812f6bd4753283e"
+    else:
+        _equal(proof.get("erased_ir_sha256"), "7f2e83bcd765fcb47bac727c9048e5337bce21562bef0a999a8e5c450c8ab7f4",
+               "schema 1 copy digest")
+        proof["erased_ir_sha256"] = "1f949d5e7983ba7a7bf42c102e9aa03a0f1d5277810b2e7197ef8ab1d45659cc"
+        for key in ("census", "pre_erasure_census"):
+            census = _obj(expected.get(key), key)
+            counts = _observed_counts(census)
+            # Six successor tests and the live-reader condition. Each arm
+            # replaces one opaque nop with a sequence containing a return.
+            counts["branch"] += 7
+            counts["value"] += 35
+            census.update(family_counts=counts, total_nodes=sum(counts.values()))
+        check = _obj(expected.get("purecap_frame_check"), "schema 1 frame check")
+        check["total_int_slots"] = _natural(check.get("total_int_slots"), "integer slots") + len(_CONVERSIONS)
+    return expected
+
+
+def _check_schema2_observations(extensions: object, digests: dict[str, Any]) -> None:
+    """Bind the two reviewed raw export pairs even when only the observations are available."""
+    _equal(extensions, {
+        "first_slice": {"constants": 0, "uses": 0, "tests": 0, "arms": 0,
+                        "schema1_sha256": "af0eb1b429c0628282f8554e5d2ca7cc17bce2736e40522f2da0ccd0ac9af2c1"},
+        "copy_service": {"constants": 14, "uses": 31, "tests": 11, "arms": 16,
+                         "schema1_sha256": "65e0824935953ca4967f38d58805726607228efacbb8daafc425920dcbb65f65"},
+    }, "schema 2 source and arm inventory")
+    _equal(digests, {
+        "first_slice": "e14336e6391d2897a89744d186b51e450bdf5e8c22311b59e0a5d95b5ecb8686",
+        "copy_service": "fbfa9310a11ea9091714efbb6cc03436c2514ca807a74a43ac4846c8e506a662",
+    }, "schema 2 client digests")
+
+
+def _validate_observed_client(
+    name: str, observed: object, summary: object, source_sha: str, *, schema2: bool = False,
+) -> dict[str, object]:
+    expected = _schema2_summary(name, _obj(summary, "qualified client")) if schema2 else summary
+    _equal(expected, observed, f"{name} report summary")
     doc = _obj(observed, "observed client")
     module, functions = _CLIENTS[name]
     _equal(doc.get("source_path"), f"examples/{name}.hf", f"{name} source path")
@@ -642,6 +820,12 @@ def _active_bundle(root: Path) -> tuple[dict[str, Any], Path, dict[str, Any]]:
              and live.get("ran") is True and live.get("accepted") is True,
              "Q25dd live producer check is missing")
     sources = {path: closure.get(path) for path in _SOURCE_PATHS}
+    if holdfast_handoff_census.requires_native_v2(str(revision)):
+        for path, expected in holdfast_native_copy.CALLER_SHA256.items():
+            _equal(closure.get(path), expected, f"Q25dd frozen caller {path}")
+            sources[path] = expected
+        _equal(sources[_SOURCE_PRODUCER], holdfast_handoff_census.NATIVE_V2_SOURCES[_SOURCE_PRODUCER],
+               "Q25dd schema 2 producer")
     _require(all(isinstance(sha, str) and _SHA256.fullmatch(sha) is not None for sha in sources.values())
              and native.get("module_sha256") == sources[_SOURCE_PRODUCER], "Q25dd source closure mismatch")
     target = {path: _sha((root / path).read_bytes()) for path in _TARGET_PATHS}
@@ -847,7 +1031,13 @@ def _execute(
         boundaries: dict[str, object] = {}
         if inputs["holdfast_revision"] not in _PRE_BOUNDARY_EXECUTION:
             boundaries["packet_boundary_cases"] = holdfast_native_execution.packet_boundary_checks(programs["first_slice"])
-            boundaries["copy_entry_authority"] = holdfast_native_execution.copy_entry_checks(programs["copy_service"])
+            service = programs["copy_service"]
+            schema2 = holdfast_handoff_census.requires_native_v2(inputs["holdfast_revision"])
+            boundaries["copy_entry_authority"] = holdfast_native_execution.copy_entry_checks(service, schema2=schema2)
+            if schema2:
+                _equal(_copy_gaps(service), _NO_GAPS, "schema 2 copy interpretation gaps")
+                boundaries["copy_transitions"] = holdfast_native_execution.copy_transition_checks(service)
+                boundaries["copy_trial"] = holdfast_native_copy.copy_trial(service)
         if holdfast_handoff_census.requires_representation(inputs["holdfast_revision"]):
             boundaries["packet_memory"] = memory
         return {**boundaries, "qualification_sha256": digest, "matched_packet_calls": list(memory),
@@ -876,9 +1066,12 @@ def verify_active(
     observed_raw = _member(manifest_path, files, "native-observations.json")
     observations = _json(observed_raw, "native observations")
     legacy = observations.get("schema") == _LEGACY_OBSERVATION_SCHEMA and inputs["holdfast_revision"] in _LEGACY_REVISIONS
-    _equal(observations.get("schema"), _LEGACY_OBSERVATION_SCHEMA if legacy else _OBSERVATION_SCHEMA,
-           "native observation schema")
+    schema2 = holdfast_handoff_census.requires_native_v2(inputs["holdfast_revision"])
+    expected_schema = _V2_OBSERVATIONS if schema2 else _OBSERVATION_SCHEMA
+    _equal(observations.get("schema"), _LEGACY_OBSERVATION_SCHEMA if legacy else expected_schema, "native observation schema")
     fields = {"schema", "report_sha256", "client_ir_sha256", "clients", "proof_replayed", "source_interpretation_checked"}
+    if schema2:
+        fields.add("schema2")
     _require(set(observations) == (fields if legacy else fields | {"call_frames"}), "native observation inventory mismatch")
     _equal(observations.get("report_sha256"), _sha(report_raw), "observations report binding")
     _require(observations.get("proof_replayed") is False and observations.get("source_interpretation_checked") is False,
@@ -925,16 +1118,18 @@ def verify_active(
     call_frames = {} if legacy else _obj(observations["call_frames"], "native call frames")
     _require(legacy or set(call_frames) == set(_CLIENTS), "native call frame client inventory mismatch")
     clients = {}
+    if schema2:
+        _check_schema2_observations(observations["schema2"], ir_digests)
     for name in _CLIENTS:
         source_sha = inputs["sources_sha256"][f"examples/{name}.hf"]
-        clients[name] = _validate_observed_client(name, observed[name], summary[name], source_sha)
+        clients[name] = _validate_observed_client(name, observed[name], summary[name], source_sha, schema2=schema2)
         if not legacy:
             clients[name].update(_observed_call_frames(name, call_frames[name], observed[name]))
     execution = {}
     if ir_dir is not None:
         client_raw = {name: (ir_dir / f"{name}-ir.json").read_bytes() for name in _CLIENTS}
         _equal({name: _sha(raw) for name, raw in client_raw.items()}, ir_digests, "native IR input digest")
-        recomputed, programs = _read_exports(report_raw, client_raw)
+        recomputed, programs = _read_exports(report_raw, client_raw, ir_dir=ir_dir, inputs=inputs)
         if legacy:
             del recomputed["call_frames"]
             recomputed["schema"] = _LEGACY_OBSERVATION_SCHEMA
@@ -949,6 +1144,7 @@ def verify_active(
             "handoff_sha256": inputs["holdfast_handoff_sha256"], "clients": clients, "theorems": len(_THEOREMS),
             "refusal_controls": len(_CONTROLS), "proof_replayed": False, "production_admission": False,
             "interim_compiler_retired": False, "source_interpretation_checked": False,
+            **({"client_schema": 2, "qualification_schema": 1} if schema2 else {}),
             "raw_ir_rechecked": ir_dir is not None, **execution}
 
 
@@ -1015,8 +1211,12 @@ def verify_retained_execution(
     observations = _json(_member(ir_manifest, _manifest(ir_manifest, ir["sha256"]), "native-observations.json"),
                          "native observations")
     digest, calls, controls = _packet_inputs(inputs, qmanifest, qfiles)
-    # The reviewed finite campaign and known export omissions are part of the receipt contract.
+    # The previous export stopped before reading metadata. Only schema 2 carries executable arms.
     boundaries: dict[str, object] = {}
+    schema2 = holdfast_handoff_census.requires_native_v2(inputs["holdfast_revision"])
+    if schema2:
+        boundaries["copy_transitions"] = holdfast_native_execution.COPY_TRANSITION_CASES
+        boundaries["copy_trial"] = holdfast_native_copy.expected_trial()
     if holdfast_handoff_census.requires_representation(inputs["holdfast_revision"]):
         boundaries["packet_memory"] = holdfast_native_execution.expected_packet_memory(calls)
     if inputs["holdfast_revision"] not in _PRE_AUTHORITY_EXECUTION:
@@ -1026,7 +1226,8 @@ def verify_retained_execution(
             "success": 10, "FramingShort": 11, "BadMagicOrFlags": 5, "LengthOutOfBounds": 4, "ChecksumRejected": 5,
         }
         boundaries["copy_entry_authority"] = {
-            name: ["refused_no_rights", "refused_write_only", "refused_read_only", "blocked_at_META_BYTES"]
+            name: ["refused_no_rights", "refused_write_only", "refused_read_only",
+                   "refused_short_metadata" if schema2 else "blocked_at_META_BYTES"]
             for name in ("Submit", "Take")
         }
     _equal(execution, {
@@ -1037,7 +1238,7 @@ def verify_retained_execution(
         "copy_cases": {"CopyStagedPrefix": 5, "DecodeSlotState": 256, "InitGeneration": 3,
                        "PayloadLimit": 2, "ReadU32": 3, "RingOccupancy": 256 ** 2 + 2},
         "copy_guard_refusals": {"CanSubmit": 2, "CanTake": 2},
-        "copy_interpretation_gaps": {
+        "copy_interpretation_gaps": _NO_GAPS if schema2 else {
             "empty_match_bodies": ["CanTransitionSlot", "LowByte", "SlotStateCode", "UsizeToU32"],
             "missing_constructor_patterns": ["CanSubmit", "CanTake", "CanTransitionSlot", "HasLiveRequestId",
                                              "LowByte", "SlotStateCode", "Submit", "Take", "UsizeToU32"],
@@ -1050,6 +1251,8 @@ def verify_retained_execution(
     }, "native execution coverage or claims")
     _retained_frame_bounds(execution.get("static_frame_bounds"), observations)
     return {"revision": route["revision"], "execution_manifest_sha256": expected_manifest_sha256,
+            **({"copy_trial": boundaries["copy_trial"], "copy_transitions": boundaries["copy_transitions"]}
+               if schema2 else {}),
             "packet_memory_sha256": _sha(_canonical(execution["packet_memory"])) if "packet_memory" in execution else None,
             "span_authority_sites": boundaries.get("span_authority_sites"),
             "retained_execution_checked": True, "raw_ir_rechecked": live,
