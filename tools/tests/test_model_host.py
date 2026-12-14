@@ -396,6 +396,27 @@ def _corpus_listing_format() -> None:
                "the manifest sits beside the suite, where no suite glob reaches it")
 
 
+def _corpus_walk_groups() -> None:
+    """Directory links stay visible even on hosts without symlink privileges."""
+    class Directories(list[str]):
+        def __contains__(self, item: object) -> bool:
+            raise AssertionError("the walk already classified each name")
+
+    suite = Path("riscv-tests")
+    dirs = Directories(["subdir", "link"])
+    walk = [(str(suite), dirs, ["é", "\udc80"])]
+    with (patch.object(os, "walk", return_value=walk),
+          patch.object(Path, "is_symlink", lambda path: path.name == "link"),
+          patch.object(Path, "is_file", return_value=True) as regular):
+        entries = model_corpus._corpus_entries(suite)
+    ensure([(entry.relative, entry.regular) for entry in entries]
+           == [("link", False), ("\udc80", True), ("é", True)],
+           "the escaped byte 0x80 sorts before UTF-8 é and directory links are unhashed")
+    ensure(regular.call_count == 2 and all(not call.kwargs["follow_symlinks"]
+                                           for call in regular.call_args_list),
+           "check each file once without following links")
+
+
 def _corpus_digests() -> None:
     with tempfile.TemporaryDirectory(prefix="vos-test-") as td:
         model_root = _corpus_model(Path(td))
@@ -2185,6 +2206,7 @@ def cases() -> list[Case]:
         Case("corpus-library-imports-without-command-layer",
              _corpus_library_imports_without_command_layer),
         Case("corpus-listing-format", _corpus_listing_format),
+        Case("corpus-walk-groups", _corpus_walk_groups),
         Case("corpus-digests", _corpus_digests),
         Case("verify-test-corpus", _verify_test_corpus),
         Case("verified-inputs-are-the-suites-top-level-programs",
