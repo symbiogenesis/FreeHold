@@ -73,6 +73,7 @@ class _CorpusEntry(NamedTuple):
     """Single suite entry discovered during directory traversal."""
 
     relative: str
+    listed: bytes
     path: Path
     regular: bool
 
@@ -96,18 +97,21 @@ class VerifiedSuite(NamedTuple):
 
 def _corpus_entries(suite: Path) -> list[_CorpusEntry]:
     """Return all entries under `suite` sorted by relative path bytes without opening files."""
-    entries: list[tuple[bytes, _CorpusEntry]] = []
+    entries: list[_CorpusEntry] = []
     for directory, dirs, files in os.walk(suite, onerror=_unreadable):
-        for name in (*dirs, *files):
-            path = Path(directory, name)
-            if name in dirs and not path.is_symlink():
-                continue
-            relative = path.relative_to(suite).as_posix()
-            if "\n" in relative or "\r" in relative:
-                raise ValueError(f"{path}: a path a manifest line cannot hold")
-            entries.append((_listed(relative), _CorpusEntry(
-                relative, path, not path.is_symlink() and path.is_file())))
-    return [entry for _, entry in sorted(entries, key=lambda pair: pair[0])]
+        base = Path(directory)
+        for is_dir, names in ((True, dirs), (False, files)):
+            for name in names:
+                path = base / name
+                if is_dir and not path.is_symlink():
+                    continue
+                relative = path.relative_to(suite).as_posix()
+                if "\n" in relative or "\r" in relative:
+                    raise ValueError(f"{path}: a path a manifest line cannot hold")
+                entries.append(_CorpusEntry(relative, _listed(relative), path,
+                                            not is_dir and path.is_file(follow_symlinks=False)))
+    entries.sort(key=lambda entry: entry.listed)
+    return entries
 
 
 def _listed(text: str) -> bytes:
@@ -236,15 +240,14 @@ def verify_test_corpus(suite: Path, tarball_sha256: str) -> VerifiedSuite:
         if not all(entry.regular for entry in entries):
             raise _non_regular(suite)
         head = _listed(_listing_head(suite, tarball_sha256))
-        paths = [_listed(entry.relative) for entry in entries]
-        length = len(head) + sum(64 + 2 + len(path) + 1 for path in paths)
+        length = len(head) + sum(64 + 2 + len(entry.listed) + 1 for entry in entries)
         try:
             recorded = handle.read(length + 1)
         except OSError as err:
             raise ValueError(f"cannot read {manifest}: {err}") from err
     held = recorded.splitlines()
     kept = [*held[:1], *(_recorded_path(line) for line in held[1:])]
-    walked = [head.rstrip(b"\n"), *paths]
+    walked = [head.rstrip(b"\n"), *(entry.listed for entry in entries)]
     if kept != walked:
         raise _disagreement(suite, manifest, held, kept, walked, cut=len(recorded) > length)
     try:
