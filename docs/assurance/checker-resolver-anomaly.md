@@ -6,7 +6,7 @@ Q35h investigates F-486, the `rocqchk` anomaly first recorded by [Q35e](c-refine
 
 Neither `-admit` nor `-norec` checks around the defect: each leaves a module unchecked. The smallest measured admission, naming every other library as a root, produces 282 assumption names instead of Q35e's 380. These include 60 sealed fields from the unchecked soundness module, which the gate refuses. A source workaround making twelve VST seals transparent remains unmeasured: it needs the rebuild excluded from Q35h and a carried patch requiring M1.1a's approval.
 
-**Upstream status.** [Rocq PR #22556](https://github.com/rocq-prover/rocq/pull/22556) corrects substitution of implementation delta-resolvers and adds the minimal case as `test-suite/bugs/bug_22555.v`. Rocq 9.2.1 ships the fix, and the draft 9.3.1 bundle carries it. The locked 9.3.0 checker remains affected. F-486 and F-780 remain open for post-fix measurements and recursive VST qualification. [Release and backport status](../implementation/upstream-prs.md#upstream-r-1)
+**Upstream status.** [Rocq PR #22556](https://github.com/rocq-prover/rocq/pull/22556) corrects substitution of implementation delta-resolvers and adds the minimal case as `test-suite/bugs/bug_22555.v`. Rocq 9.2.1 ships the fix, and the v9.3 maintenance branch carries it. The locked 9.3.0 checker remains affected. F-486 and F-780 remain open for post-fix measurements and recursive VST qualification. [Release and backport status](../implementation/upstream-prs.md#upstream-r-1)
 
 ## Identity and method
 
