@@ -1,12 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 """Replay the pinned Q25dd producer and independently observe both native IR exports."""
 
-import json
 import shutil
 import tempfile
 from pathlib import Path
 
-from vos import env, holdfast_native_ir, holdfast_pin, receipts, retained_evidence
+from vos import (
+    env,
+    holdfast_handoff_census,
+    holdfast_native_ir,
+    holdfast_pin,
+    receipts,
+    retained_evidence,
+)
 from vos import holdfast_pin_replay as replay
 
 
@@ -19,7 +25,7 @@ def emit(holdfast_repo: Path, revision: str, menhir_revision: str, work: Path) -
     run = replay._run_holdfast_cli(source, ["holdfast-parser", "check-native-ir"], env=variables)
     if run.returncode:
         raise ValueError(f"HoldFast native IR replay failed ({run.returncode}):\n{run.stdout}\n{run.stderr}")
-    report = json.loads(run.stdout)
+    report = holdfast_native_ir._json(run.stdout.encode(), "Stage 0 qualification")
     replay._write_json(work / "native-stage0-ir.json", report)
     for name in ("first_slice", "copy_service"):
         client = replay._run_holdfast_probe(
@@ -29,6 +35,14 @@ def emit(holdfast_repo: Path, revision: str, menhir_revision: str, work: Path) -
             "print(json.dumps(lower_source_to_stage0_ir(Path.cwd(), Path(sys.argv[1]))))",
             [f"examples/{name}.hf"], env=variables,
         )
+        if holdfast_handoff_census.requires_native_v2(revision):
+            (work / f"{name}-v1-ir.json").write_bytes(holdfast_native_ir._canonical(client) + b"\n")
+            export = replay._run_holdfast_cli(
+                source, ["holdfast-parser", "emit-native-ir", f"examples/{name}.hf"], env=variables,
+            )
+            if export.returncode:
+                raise ValueError(f"HoldFast native IR export failed for {name}: {export.stderr}")
+            client = holdfast_native_ir._json(export.stdout.encode(), name)
         (work / f"{name}-ir.json").write_bytes(holdfast_native_ir._canonical(client) + b"\n")
 
 
@@ -65,7 +79,7 @@ def stage(root: Path, holdfast_repo: Path) -> dict[str, object]:
             raise ValueError(f"native producer input differs from the verified Q25ba handoff: {path}")
     report = work / "native-stage0-ir.json"
     clients = {name: (work / f"{name}-ir.json").read_bytes() for name in ("first_slice", "copy_service")}
-    observed = holdfast_native_ir.observe_documents(report.read_bytes(), clients)
+    observed = holdfast_native_ir.observe_documents(report.read_bytes(), clients, ir_dir=work, inputs=inputs)
     observation = work / "native-observations.json"
     replay._write_json(observation, observed)
     bindings = work / "input-bindings.json"

@@ -189,6 +189,11 @@ def requires_representation(revision: str) -> bool:
     return requires_clight(revision) and revision not in (CLIGHT_REVISION, SESSION_REVISION)
 
 
+def requires_packet_read(revision: str) -> bool:
+    """The first representation replay predates the checksum call proof."""
+    return requires_representation(revision) and revision != REPRESENTATION_REVISION
+
+
 def requires_native_v2(revision: str) -> bool:
     """Require executable constructor arms and module constants on new client exports."""
     return requires_representation(revision) and revision != REPRESENTATION_REVISION

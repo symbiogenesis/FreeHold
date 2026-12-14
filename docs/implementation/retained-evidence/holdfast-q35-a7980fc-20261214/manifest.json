@@ -1,0 +1,22 @@
+{
+  "files": {
+    "emitter-tests.log": {
+      "bytes": 106,
+      "encoding": "identity",
+      "path": "emitter-tests.log",
+      "sha256": "5ea996bd17f704697430d6f7e35c07cd45474a844f8a5ce43b474a17d29b4b2a"
+    },
+    "report.json": {
+      "bytes": 37383,
+      "encoding": "identity",
+      "path": "report.json",
+      "sha256": "b033510c615706ffc57685ed3d1a9698114985302c442e0a0bdb0987fb2698ff"
+    },
+    "tag-outcomes-tests.log": {
+      "bytes": 98,
+      "encoding": "identity",
+      "path": "tag-outcomes-tests.log",
+      "sha256": "6919c581d43f922b0523569ce3d6d98cc249aac05254b4140301911e3d383e01"
+    }
+  }
+}

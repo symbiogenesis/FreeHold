@@ -47,6 +47,7 @@ Q25BA_IMPACT_PREFIXES: Final[tuple[str, ...]] = (
     "tools/toolchain/packet_",
     "tools/toolchain/PacketClight",
     "tools/toolchain/PacketObserver.ml",
+    "tools/toolchain/PacketReader.ml",
     "tools/toolchain/cli/holdfast_parser.py",
     "tools/toolchain/verifiedos_handoff.py",
     "tools/toolchain/freehold_handoff.py",
@@ -406,6 +407,12 @@ def _render_pin_region(
                         f"{representation['operands']} operands and rejects {representation['refusals']} altered observations. "
                         f"The {representation['memory_theorems']} CompCert memory theorems use the same assumptions. "
                         "Shifting the stores by one byte breaks the proof."
+                    )
+                if read := clight.get("read"):
+                    p2 += (
+                        f" The checksum call replay checks {read['nodes']} observer records and "
+                        f"{read['theorems']} theorems. The Clight call returns the selected byte under "
+                        "explicit external operation laws. Changing the result temporary breaks the proof."
                     )
             if "checksum_sites" in src_info:
                 sites = int(src_info["checksum_sites"])

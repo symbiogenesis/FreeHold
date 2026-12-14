@@ -96,6 +96,8 @@ def _producer(packet: Document, closure: Mapping[str, Any], lock: Document) -> D
         frontend += ("toolchain/elaborate_ranges.py",)
         if packet["producer_revision"] != _RENAME_REVISION:
             frontend += ("toolchain/elaborate_search.py",)
+        if holdfast_handoff_census.requires_native_v2(packet["producer_revision"]):
+            frontend += ("toolchain/elaborate_quantifiers.py", "toolchain/elaborate_existentials.py", "toolchain/nat_laws.py")
     sources = {name: _digest(closure["tools/" + name], name) for name in frontend}
     return {"frontend_sha256": _sha(_encoded(sources)), "parser_inputs": parser_inputs,
             "parser_toolchain": tools | {"menhir_executable": str(path)}, "parser_sha256": parser_sha,

@@ -728,6 +728,27 @@ def _guarded_quantifier_transition_refuses_substitutions() -> None:
         raise AssertionError("unreviewed syntax change accepted")
 
 
+def _execution_input_transition() -> None:
+    before, after = holdfast_pin_replay._PYTHON_REVISIONS
+    old, new = holdfast_pin_replay._PYTHON_DIGESTS
+    inputs = {"python": old, "profile": "1" * 64, "simulator": "2" * 64, "ccomp": "3" * 64}
+    updated = inputs | {"python": new}
+    check = holdfast_pin_replay._compare_execution_inputs
+    ensure(check(before, after, inputs, updated) == {"previous_sha256": old, "current_sha256": new},
+           "reviewed Python interpreter change missing")
+    ensure(check(after, "0" * 40, updated, updated) == {}, "unchanged interpreter refused")
+    for target, previous, current in (
+        ("0" * 40, inputs, updated), (after, updated, updated), (after, inputs, inputs),
+        (after, inputs, updated | {"python": "0" * 64}), (after, inputs, updated | {"profile": "0" * 64}),
+        (after, inputs, updated | {"simulator": "0" * 64}), (after, inputs, {"python": new}),
+    ):
+        try:
+            check(before, target, previous, current)
+        except ValueError:
+            continue
+        raise AssertionError("accepted unreviewed execution input change")
+
+
 def _diagnostic_parser_and_client_transition() -> None:
     before, after = holdfast_pin_replay._DIAGNOSTIC_REVISIONS
     digests = holdfast_pin_replay._DIAGNOSTIC_PARSER_DIGESTS
@@ -1115,6 +1136,7 @@ def _packet_package_binds_active_q25ba_report() -> None:
 def cases() -> list[Case]:
     return [
         Case("holdfast-pin-batched-object-ids", _batched_object_ids),
+        Case("holdfast-pin-execution-input-transition", _execution_input_transition),
         Case("holdfast-pin-live-check-passes", _live_pin_passes),
         Case("holdfast-pin-stale-url-refused-and-repaired", _stale_url_refused_and_repaired),
         Case("holdfast-pin-manifest-digest-mismatch-refused", _manifest_digest_mismatch_refused),

@@ -353,6 +353,7 @@ _Q25BA_OPTIONAL_FOCUSED_MODULES: Final[tuple[str, ...]] = (
     "test_holdfast_arena_trial",
     "test_holdfast_opaque_loans",
     "test_holdfast_native_ir",
+    "test_holdfast_native_stage0_ir",
 )
 _Q25BB_CLIENT_CLOSURE: Final[tuple[str, ...]] = (
     copy_q25bb_client.HOLDFAST_CLIENT_C,
@@ -612,6 +613,30 @@ def _write_json(path: Path, payload: object) -> bytes:
 
 def _without(mapping: Mapping[str, Any], *keys: str) -> dict[str, Any]:
     return {key: value for key, value in mapping.items() if key not in keys}
+
+
+_PYTHON_REVISIONS: Final = (
+    holdfast_handoff_census.REPRESENTATION_REVISION, "a7980fcfa2b7b06a6508341a07cd735549745c27",
+)
+_PYTHON_DIGESTS: Final = (
+    "590b740e77fd712c89d8910e702d0071709c72fb713084bda84b038e1040769a",
+    "abc86eafb1d5a3a91cd048a26a699dc390df47e5a1ffb611680526673ca58ead",
+)
+
+
+def _compare_execution_inputs(
+    baseline: str, target: str, previous: Mapping[str, str], current: Mapping[str, str],
+) -> dict[str, str]:
+    """Bind the guest interpreter update to the reviewed pair of HoldFast revisions."""
+    before = _without(previous, "ccomp")
+    after = _without(current, "ccomp")
+    if (baseline, target) != _PYTHON_REVISIONS:
+        _require(before == after, "execution_inputs drifted")
+        return {}
+    old, new = _PYTHON_DIGESTS
+    _require(before.get("python") == old and after == before | {"python": new},
+             "execution_inputs drifted outside the reviewed Python transition")
+    return {"previous_sha256": old, "current_sha256": new}
 
 
 def _compare_compiler(previous: str, current: str) -> dict[str, str]:
@@ -1560,6 +1585,9 @@ def _q25ba_reuse_check(
     if (holdfast_handoff_census.requires_representation(target_revision)
             and not holdfast_handoff_census.requires_representation(baseline_rev)):
         return None
+    if (holdfast_handoff_census.requires_packet_read(target_revision)
+            and not holdfast_handoff_census.requires_packet_read(baseline_rev)):
+        return None
     if not _git_is_ancestor(source, baseline_rev, target_revision):
         return None
     changed = _git_changed_files(source, baseline_rev, target_revision)
@@ -2048,6 +2076,8 @@ def replay_q25ba(
                     if holdfast_handoff_census.requires_clight(target_revision) else None)
         f_representation = (pool.submit(_run_clight, "check-packet-representation")
                             if holdfast_handoff_census.requires_representation(target_revision) else None)
+        f_read = (pool.submit(_run_clight, "check-packet-read")
+                  if holdfast_handoff_census.requires_packet_read(target_revision) else None)
         f_verify = pool.submit(_run_verify)
         f_portable = pool.submit(_run_portable)
         f_bindings = pool.submit(_run_bindings)
@@ -2147,8 +2177,7 @@ def replay_q25ba(
     execution_inputs = {k: v["sha256"] for k, v in receipt["execution_inputs"]["files"].items()}
     prior_execution_inputs = {k: v["sha256"] for k, v in previous_receipt["execution_inputs"]["files"].items()}
     compiler_change = _compare_compiler(prior_execution_inputs["ccomp"], execution_inputs["ccomp"])
-    _require(_without(execution_inputs, "ccomp") == _without(prior_execution_inputs, "ccomp"),
-             "execution_inputs drifted")
+    python_change = _compare_execution_inputs(baseline_rev, target_revision, prior_execution_inputs, execution_inputs)
     calls = {k: v["calls"] for k, v in receipt["target_entry_observations"].items()}
     prior_calls = {k: v["calls"] for k, v in previous_receipt["target_entry_observations"].items()}
     _require(calls == prior_calls, "target_entry_observations calls drifted")
@@ -2285,9 +2314,12 @@ def replay_q25ba(
         clight_raw = f_clight.result()
         dump = (receipt_dir / "first_slice/first_slice.light.c").read_bytes()
         representation = f_representation.result() if f_representation is not None else None
+        read = f_read.result() if f_read is not None else None
         readiness_audits["packet_clight"] = holdfast_readiness.verify_packet_clight(
-            clight_raw, dump, receipt, handoff, representation,
+            clight_raw, dump, receipt, handoff, representation, read,
         )
+        if read is not None:
+            extra_audit_files.append(("packet-read.json", read, "identity"))
         if representation is not None:
             extra_audit_files.append(("packet-representation.json", representation, "identity"))
         extra_audit_files.extend((
@@ -2488,6 +2520,8 @@ def replay_q25ba(
         comparison["codegen_changes"] = codegen_changes
     if assumption_changes:
         comparison["assumption_log_changes"] = assumption_changes
+    if python_change:
+        comparison["python_change"] = python_change
     if compiler_change:
         comparison["compiler_change"] = compiler_change
     if readiness_audits:
