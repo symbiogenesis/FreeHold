@@ -1821,11 +1821,11 @@ def verify_portable_bundle(
             events = holdfast_packet_memory.verify(bundle_dir / "packet" / "artifacts", qualification)
             calls = qualification["target_entry_observations"]["first_slice"]["calls"]
             expected = holdfast_native_execution.expected_packet_memory(calls)
-            if _canonical_json(events) != _canonical_json(expected):
-                raise ValueError("ordered arena accesses differ from the packet inputs")
-            result["packet_memory_sha256"] = _sha256_bytes(_canonical_json(events))
         except (OSError, KeyError, TypeError, ValueError) as exc:
             raise ReadinessError(f"portable packet memory: {exc}") from exc
+        if events != expected:
+            raise ReadinessError("portable packet memory: ordered arena accesses differ from the packet inputs")
+        result["packet_memory_sha256"] = _sha256_bytes(_canonical_json(events))
     if "scalar_cold_branch" in identities:
         try:
             result["scalar_cold_branch"] = holdfast_cold_branch.verify(

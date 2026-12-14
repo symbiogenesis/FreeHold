@@ -364,8 +364,9 @@ def expected_packet_memory(calls: list[Node]) -> dict[str, list[ByteEvent]]:
 
 def packet_checks(functions: Mapping[str, Node], calls: list[Node]) -> dict[str, list[ByteEvent]]:
     expected = expected_packet_memory(calls)
-    observed = {case["case"]: _packet_case(functions, case) for case in calls}
-    for name in PACKET_CASES:
+    observed: dict[str, list[ByteEvent]] = {}
+    for name, case in zip(PACKET_CASES, calls, strict=True):
+        observed[name] = _packet_case(functions, case)
         if observed[name] != expected[name]:
             raise ValueError(f"Stage 0 packet {name}: ordered backing accesses differ")
     arena = bytearray(10)

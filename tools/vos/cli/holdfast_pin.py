@@ -76,6 +76,7 @@ def _cmd_readiness(root: Path, args: argparse.Namespace) -> int:
         )
         scorecard["ready_locally"].append("q35_retained_machine_input_continuity")
     route = holdfast_pin.route_replays(root, pin)
+    native_execution = None
     if route is None:
         scorecard["development_route"] = {"status": "receipts_not_selected"}
     elif route["revision"] != scorecard["revision"]:
@@ -88,15 +89,16 @@ def _cmd_readiness(root: Path, args: argparse.Namespace) -> int:
         evidence = root / holdfast_pin.EVIDENCE_REL
         packet, ir, execution = route["packet_package"], route["native_ir"], route["native_execution"]
         native = holdfast_native_ir.verify_active(root, evidence / ir["path"], ir["sha256"])
+        native_execution = holdfast_native_ir.verify_retained_execution(
+            root, evidence / execution["path"], execution["sha256"], verification=native,
+        )
         scorecard["development_route"] = {
             "status": "matched",
             "packet_package": composition_packet_receipt.verify_retained(
                 root, evidence / packet["path"], packet["sha256"],
             ),
             "native_ir": native,
-            "native_execution": holdfast_native_ir.verify_retained_execution(
-                root, evidence / execution["path"], execution["sha256"], verification=native,
-            ),
+            "native_execution": native_execution,
         }
         scorecard["ready_locally"].extend(
             ("q25ba_retained_fixed_package_metadata", "q25dd_native_ir_observations", "q25dd_retained_execution")
@@ -110,9 +112,8 @@ def _cmd_readiness(root: Path, args: argparse.Namespace) -> int:
             configuration_path=cfg_path if cfg_path.is_file() else None,
         )
         portable = scorecard["portable_bundle"]
-        development = scorecard["development_route"]
-        if development["status"] == "matched" and "packet_memory_sha256" in portable:
-            if portable["packet_memory_sha256"] != development["native_execution"]["packet_memory_sha256"]:
+        if native_execution is not None and "packet_memory_sha256" in portable:
+            if portable["packet_memory_sha256"] != native_execution["packet_memory_sha256"]:
                 raise ValueError("ordered packet byte operations differ between Stage 0 and the portable Sail trace")
             scorecard["ready_locally"].append("q25dd_packet_memory_matches_portable_sail")
     if args.json:
