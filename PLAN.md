@@ -436,24 +436,24 @@ These figures cover the priced reference-build, assessment and named hardening b
 <!-- estimate-summary:start -->
 | Measure | Value |
 | --- | --- |
-| Total estimate midpoint h | 5,032.2 |
-| Total estimate range h | 3,460.6–6,603.8 |
+| Total estimate midpoint h | 5,028.7 |
+| Total estimate range h | 3,457.6–6,599.8 |
 | Completed scope h | 1,494.2 |
 | Complete by estimate % | 29.7 |
-| Remaining h | 3,538 |
-| Committed remaining h | 2,061 |
-| Open class I h | 520.9 |
-| Open class X h | 3,017.1 |
+| Remaining h | 3,534.5 |
+| Committed remaining h | 2,057.5 |
+| Open class I h | 520.4 |
+| Open class X h | 3,014.1 |
 | Retained completion estimate h | 888.2 |
 | Unmeasured completed items | 90 |
-| Calibrated total h | 6,148.3 |
-| Committed M8a open h | 52.6 |
+| Calibrated total h | 6,143.7 |
+| Committed M8a open h | 52.1 |
 | Committed M8b open h | 100 |
-| Other committed open h | 1,908.4 |
+| Other committed open h | 1,905.4 |
 | Conditional open h | 1,008.5 |
 | Unfunded option open h | 468.5 |
-| Committed M8a open class X h | 12 |
-| Committed M8a open range h | 34–71.2 |
+| Committed M8a open class X h | 11.5 |
+| Committed M8a open range h | 33.5–70.7 |
 <!-- estimate-summary:end -->
 
 Item cells and [calibration records](#calibration-record) generate this summary. Completed scope includes retained estimates with unavailable actuals. The calibrated total uses [attended authority-pool ratios](#estimate-and-schedule-basis), keeping execution clocks separate. **Committed remaining** sums open M8a, M8b and other committed leaves; **Remaining** also includes conditional work and unfunded options. Reclassifying optional work changes commitment, not full backlog effort. Q34j holds optional Wasm work after the minimal workflow checkpoint; unselected optimizations remain uncommissioned.
@@ -1290,7 +1290,7 @@ No assessment completion automatically increases a performance estimate. For an 
     * **Reuse** the [SEC-ic3-sim and Certifaiger witness interface](docs/assurance/proof-reuse/hardware.md#sequential-equivalence-witnesses) on the selected commit. Replay initial states, transition closure and output agreement independently. Reject an unsupported reset or omitted constraint before comparison. Changing the recipient must defeat the witness. Extraction, cell correspondence and kernel checking remain local obligations.
     * **Start:** [digital equivalence at tapeout](docs/spec.md#r-18-013a), Q50a's reviewed manifest, Q50d's selected commit and reset boundary, and a frozen library and routed block. **Owns:** first independently extracted digital netlist and replayable certificate for a stateful authority commit across RTL, synthesized gates and routed layout. **Check:** accept the correct block, detect a changed recipient or reset behavior and refuse an unmodeled cell or mismatched extraction. **Join:** all reachable production logic, characterized cells and physical assumptions, layout identity and separate fabrication qualification. Price full-chip extraction and proof engineering against the selected flow before dispatch.
 
-**Q subtotal:** 3,193.9 h · 63% · 627.6 h complete · open range 1,440.3–3,692.3 h.
+**Q subtotal:** 3,190.9 h · 63% · 627.6 h complete · open range 1,437.8–3,688.8 h.
 
 ### M0 · Hardware reference
 
@@ -1387,7 +1387,7 @@ Later device-native artifacts use purecap and follow the [GC-free lowering contr
     * **Check:** every component admitted at its declared tier with its certificate, no compartment holding execute authority over its own output, each pool's exhaustion exercised at its declared threshold, and the self-build producing an artifact the on-device checkers admit. **Join:** M6.10 consumes these compartments as the composer's producers; Q26 prices what they occupy.
     * **Done when** a composed roster carries the toolchain, the self-build runs inside its declared mode and pools, and the closure audit's residue is assigned rather than absorbed: a component that cannot shed its host assumptions is a named sub-port with its own estimate, never an `unsafe` exception.
 
-**M1 subtotal:** 195.3 h · 4% · 113.8 h complete · open range 51–112 h.
+**M1 subtotal:** 194.8 h · 4% · 113.8 h complete · open range 50.5–111.5 h.
 
 ### M3 · Boot chain
 
