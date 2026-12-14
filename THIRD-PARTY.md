@@ -345,7 +345,7 @@ Both pins nest `logsem/machine_utils` at the head of its `cerise` branch, and [G
 
 The [pilot plan](PLAN.md#sequencing) pins the external HoldFast first-slice
 harness, its packet-validator binding and Clight checkers and the copy-service trial driver.
-That revision's [license manifest](https://github.com/symbiogenesis/HoldFast/blob/724b31752fe7c17d5f1d810c5c037b30aaa59884/REUSE.toml)
+That revision's [license manifest](https://github.com/symbiogenesis/HoldFast/blob/33a470e70bc8e9dbbf469a0fa16fd9be26004662/REUSE.toml)
 assigns Apache-2.0 to the tools and examples. The license texts match the
 previous pilot revision. The GitHub mark in `docs/github.svg` and the web
 assets stay in the external checkout. HoldFast builds its parser generator and checked
@@ -360,7 +360,7 @@ and hexadecimal C lowering of `examples/first_slice.hf`
 the Clight text dump of this lowering and the typed-site and proof report.
 The Q39 compiler and its proof sources remain in build storage.
 The full HoldFast sources, compiled parser, generated proofs and executables
-stay in the external checkout and native build storage. [HoldFast parser licensing record](https://github.com/symbiogenesis/HoldFast/blob/724b31752fe7c17d5f1d810c5c037b30aaa59884/THIRD-PARTY.md#development-parser-generator)
+stay in the external checkout and native build storage. [HoldFast parser licensing record](https://github.com/symbiogenesis/HoldFast/blob/33a470e70bc8e9dbbf469a0fa16fd9be26004662/THIRD-PARTY.md#development-parser-generator)
 
 ### GMP, linked into the golden emulator
 

@@ -123,6 +123,7 @@ RECONSTRUCTION_SOURCES: Final = {
 }
 
 RECONSTRUCTION_REVISION: Final = "6bd31752d5834781dab8b3a5d3996bac2c4bf29b"
+CLIGHT_REVISION: Final = "724b31752fe7c17d5f1d810c5c037b30aaa59884"
 CLIGHT_SOURCES: Final = {
     **RECONSTRUCTION_SOURCES,
     "tools/toolchain/parser/parser.mly": "5c78b025f12473cad049c2ff889bac1651895cddc3a5f52bb2821bc826acc2bc",
@@ -135,6 +136,21 @@ CLIGHT_SOURCES: Final = {
     "tools/toolchain/packet_clight_dump.py": "d93cc510b147e7cda4a117221a46377c9223baec4ddd2ff6b9fd07a707e05bcb",
     "tools/toolchain/packet_clight_sites.py": "2386156afe54faddc7726a3cacbe3eb8f056f3bf794d9b0b658e35803561c21a",
     "tools/rocq/packet_resources.v": "68df9b573558464fc485ceb531f41d123c39e8bb8a8ac03ed6ca421765bbe440",
+}
+
+# The compiler shares source coordinates and full digests across elaboration
+# and lowering. The cold-branch producer compares the normalized records.
+SESSION_SOURCES: Final = {
+    **CLIGHT_SOURCES,
+    "tools/toolchain/__init__.py": "1852f1ccb9e37d8ecc437929d284db29f962b2df661670503592443621ad51bc",
+    "tools/toolchain/hashing.py": "32859a5656c16cbd2e577013c108a57a62e67ccd1ffba71f9f5aa1e444601235",
+    "tools/toolchain/commit_trace.py": "f3fbaa1d202048189f3d5095427a7b0f3294bffcf9a6cf1c040a5c0aca929441",
+    "tools/toolchain/source.py": "b1ea87c9881759f4e5b14c068fe37477243e38fb7612b52b51e4759266efd14e",
+    "tools/toolchain/elaborate_protocol.py": "0e8d4304d984692d960238c932d7209638b30e2381c9c3b3f5c563880825fe07",
+    "tools/toolchain/elaborate.py": "3c9b8d10d0199a4aa26419eb9a7dd87e6c27b9189ddc4cbe212e0528325de823",
+    "tools/toolchain/sync_lowering.py": "206d346e181d48105b8cb7e32072241374784cd1b8140b47759adb28cbcc321d",
+    "tools/toolchain/first_slice.py": "344d15e4bfa30d482e9c442d8f009e0538fa11ec90986aa7b73cafe343864c20",
+    "tools/toolchain/packet_entry_audit.py": "f68012c74064aeac947fd9ba9956eab8e45cfcf2f932e3d4f556512b4e0426a5",
 }
 
 
@@ -387,7 +403,8 @@ def validate_handoff_census(
         CONTRACT_REVISION: _CONTRACT_SOURCES,
         REVIEWED_REVISION: _REVIEWED_SOURCES,
         RECONSTRUCTION_REVISION: RECONSTRUCTION_SOURCES,
-    }.get(revision, CLIGHT_SOURCES)
+        CLIGHT_REVISION: CLIGHT_SOURCES,
+    }.get(revision, SESSION_SOURCES)
     for path, digest in reviewed_sources.items():
         _require(_closure_digest(closure, path) == digest, f"unreviewed source_closure input {path}")
     _require(_module_path("loop_borrowing") not in closure, "unreviewed Q25cf optional sibling")

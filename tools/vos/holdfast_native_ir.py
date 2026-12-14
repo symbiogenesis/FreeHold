@@ -25,6 +25,10 @@ _LEGACY_OBSERVATION_SCHEMA: Final = "verifiedos-holdfast-native-ir-observations/
 _PRE_BOUNDARY_EXECUTION: Final = frozenset((
     holdfast_handoff_census.CONTRACT_REVISION, holdfast_handoff_census.REVIEWED_REVISION,
 ))
+_PRE_AUTHORITY_EXECUTION: Final = _PRE_BOUNDARY_EXECUTION | {
+    holdfast_handoff_census.RECONSTRUCTION_REVISION, holdfast_handoff_census.CLIGHT_REVISION,
+}
+_AUTHORITY_FAMILIES: Final = ("frame", "branch", "loop", "capability", "write")
 # These retained observations predate call and frame-slot validation.
 _LEGACY_REVISIONS: Final = frozenset((
     "3476540ad1f9ecd85de367dc329e21ab4ba3855c",
@@ -648,6 +652,129 @@ def _active_bundle(root: Path) -> tuple[dict[str, Any], Path, dict[str, Any]]:
             qmanifest, qfiles)
 
 
+def _span_authority(functions: Mapping[str, dict[str, Any]]) -> dict[str, int]:
+    """Check lexical write authority and loan annotations on every emitted path."""
+    counts: dict[str, int] = dict.fromkeys(_AUTHORITY_FAMILIES, 0)
+    counts["derived_spans"] = 0
+    for fn in functions.values():
+        _check_span_frame(fn, counts)
+    return counts
+
+
+def _check_span_frame(fn: dict[str, Any], counts: dict[str, int]) -> None:
+    frame = fn["frame"]
+    slots = {slot["name"]: slot for slot in frame["spill_slots"]}
+    spans = {name for name, slot in slots.items() if slot["slot_kind"] == "cap"}
+    modes = {p["name"]: p["mode"] for p in fn["parameters"]}
+    parameters = {name: mode == "ref" for name, mode in modes.items() if name in spans}
+    _require(all(modes[name] in ("in", "ref") for name in parameters), "span lacks a borrow mode")
+    bound = set(parameters)
+
+    def visit(value: object, scope: dict[str, bool]) -> None:
+        if isinstance(value, list):
+            for item in value:
+                visit(item, scope)
+            return
+        if not isinstance(value, dict):
+            return
+        node = cast(dict[str, Any], value)
+        op = node.get("op")
+        family = node.get("rule_family")
+        if isinstance(family, str) and family in _AUTHORITY_FAMILIES:
+            counts[family] += 1
+        if op == "seq":
+            # Bindings belong to this sequence only. Each move is immediately
+            # followed by its tag-preserving spill in the selected lowering.
+            local = scope.copy()
+            pending: tuple[str, int] | None = None
+            for raw in _array(node.get("stmts"), "span scope"):
+                stmt = _obj(raw, "span statement")
+                if pending is not None:
+                    _require(stmt.get("op") == "cap_spill" and (stmt.get("src"), stmt.get("slot")) == pending,
+                             "span move lacks its matching spill")
+                    counts["capability"] += 1
+                    pending = None
+                elif stmt.get("op") == "cap_move":
+                    name = stmt["dst"]
+                    _require(name in spans and name not in bound, "span slot rebound")
+                    visit(stmt.get("expr"), local)
+                    local[name] = writable(stmt.get("expr"), local)
+                    bound.add(name)
+                    counts["capability"] += 1
+                    counts["derived_spans"] += 1
+                    pending = (name, stmt["slot"])
+                else:
+                    visit(stmt, local)
+            _require(pending is None, "span move lacks its matching spill")
+            return
+        if op in ("cap_move", "cap_spill"):
+            raise ValueError("unpaired span move or spill")
+        if op == "frame":
+            _require(node.get("loan_disciplined") is True, "missing frame loan discipline")
+        elif op in ("branch", "branch_match", "pattern_test", "short_circuit_branch"):
+            _require(node.get("loans_balanced") is True and node.get("all_exits_restore_loans") is True,
+                     "missing branch loan restoration")
+        elif op in ("ret", "fail_exit", "branch_arm"):
+            _require(node.get("loans_restored") is True, "missing exit loan restoration")
+            if op == "fail_exit":
+                _equal(node.get("pending_loans"), [], "failure exit pending loans")
+        elif op == "var" and node.get("name") in spans:
+            _require(node["name"] in scope, "span outside its defining scope")
+        elif op in ("cap_narrow", "cap_attenuate"):
+            writable(node, scope)
+        elif op == "cap_borrow":
+            expr = _obj(node.get("expr"), "borrow source")
+            _require(node.get("mode") in ("in", "ref"), "invalid borrow mode")
+            if expr.get("op") != "var" or expr.get("name") in spans:
+                allowed = writable(expr, scope)
+                _require(node["mode"] != "ref" or allowed, "mutable reborrow of read-only span")
+            else:
+                _require(expr.get("name") in slots, "borrow without a frame slot")
+        elif op in ("mem_write", "mem_copyprefix", "mem_fill"):
+            _require(writable(node.get("cap"), scope), "write through read-only span")
+        elif op == "place_write":
+            place = node.get("place")
+            _require(isinstance(place, str), "missing write destination")
+            root = cast(str, place).partition(".")[0]
+            _require(root in slots and root not in spans and modes.get(root, "ref") == "ref",
+                     "invalid direct write to borrowed slot")
+        for child in node.values():
+            visit(child, scope)
+
+    def writable(value: object, scope: dict[str, bool]) -> bool:
+        node = _obj(value, "span expression")
+        op = node.get("op")
+        if op == "var":
+            name = node.get("name")
+            _require(isinstance(name, str) and name in scope, "span outside its defining scope")
+            return scope[cast(str, name)]
+        if op == "cap_narrow":
+            _require(node.get("bounds_checked") is True and node.get("widens_bounds") is False
+                     and len(_array(node.get("args"), "slice arguments")) == 2, "unchecked span narrowing")
+            return writable(node.get("cap"), scope)
+        if op == "cap_attenuate":
+            _require(node.get("keep_read") is True and node.get("keep_write") is False
+                     and node.get("raises_perms") is False, "invalid span attenuation")
+            writable(node.get("cap"), scope)
+            return False
+        raise ValueError("unsupported span derivation")
+
+    visit(frame, parameters)
+    _require(bound == spans, "unbound span slot")
+
+
+def _authority_inventory(observations: Mapping[str, Any]) -> dict[str, dict[str, int]]:
+    """Derive coverage from the separate operation census and frame signatures."""
+    result = {}
+    for name, client in observations["clients"].items():
+        families = client["census"]["family_counts"]
+        slots = client["purecap_frame_check"]["total_cap_slots"]
+        parameters = sum(p["slot_kind"] == "cap" for frame in observations["call_frames"][name].values()
+                         for p in frame["parameters"])
+        result[name] = {key: families[key] for key in _AUTHORITY_FAMILIES} | {"derived_spans": slots - parameters}
+    return result
+
+
 def _copy_gaps(functions: dict[str, Any]) -> dict[str, object]:
     """Locate where the erased export lacks values needed for interpretation."""
     missing: set[str] = set()
@@ -808,7 +935,12 @@ def verify_active(
             del recomputed["call_frames"]
             recomputed["schema"] = _LEGACY_OBSERVATION_SCHEMA
         _equal(recomputed, observations, "recomputed native IR observations")
-        execution["development_execution"] = _execute(programs, inputs, qmanifest, qfiles)
+        authority = {name: _span_authority(program) for name, program in programs.items()}
+        development = _execute(programs, inputs, qmanifest, qfiles)
+        if not legacy and inputs["holdfast_revision"] not in _PRE_AUTHORITY_EXECUTION:
+            _equal(authority, _authority_inventory(observations), "span authority census")
+            development["span_authority_sites"] = authority
+        execution["development_execution"] = development
     return {"schema": SCHEMA, "revision": inputs["holdfast_revision"], "native_manifest_sha256": expected_manifest_sha256,
             "handoff_sha256": inputs["holdfast_handoff_sha256"], "clients": clients, "theorems": len(_THEOREMS),
             "refusal_controls": len(_CONTROLS), "proof_replayed": False, "production_admission": False,
@@ -881,6 +1013,8 @@ def verify_retained_execution(
     digest, calls, controls = _packet_inputs(inputs, qmanifest, qfiles)
     # The reviewed finite campaign and known export omissions are part of the receipt contract.
     boundaries: dict[str, object] = {}
+    if inputs["holdfast_revision"] not in _PRE_AUTHORITY_EXECUTION:
+        boundaries["span_authority_sites"] = _authority_inventory(observations)
     if inputs["holdfast_revision"] not in _PRE_BOUNDARY_EXECUTION:
         boundaries["packet_boundary_cases"] = {
             "success": 10, "FramingShort": 11, "BadMagicOrFlags": 5, "LengthOutOfBounds": 4, "ChecksumRejected": 5,
@@ -910,6 +1044,7 @@ def verify_retained_execution(
     }, "native execution coverage or claims")
     _retained_frame_bounds(execution.get("static_frame_bounds"), observations)
     return {"revision": route["revision"], "execution_manifest_sha256": expected_manifest_sha256,
+            "span_authority_sites": boundaries.get("span_authority_sites"),
             "retained_execution_checked": True, "raw_ir_rechecked": live,
             "matched_packet_calls": len(calls), "detected_packet_controls": len(controls),
             "full_interpretation_checked": False, "proof_replayed": False, "production_admission": False,

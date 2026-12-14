@@ -15,7 +15,7 @@ from unittest.mock import patch
 
 from tests.harness import TOOLS, Case, ensure
 from tests.retained import copy_records
-from vos import copy_q25bb_client, holdfast_pin, holdfast_pin_replay
+from vos import copy_q25bb_client, holdfast_handoff_census, holdfast_pin, holdfast_pin_replay
 from vos.cli import holdfast_pin as holdfast_pin_cli
 from vos.retained_evidence import ARCHIVE_SUFFIX, read_record
 
@@ -807,6 +807,28 @@ def _focused_modules_once() -> None:
         raise AssertionError(f"accepted duplicate or inconsistent test summary {unexpected}")
 
 
+def _compiler_session_transition() -> None:
+    before, after = holdfast_pin_replay._SESSION_REVISIONS
+    helpers = holdfast_pin_replay._SESSION_HELPERS
+    previous = dict.fromkeys(holdfast_pin_replay._Q25BB_CLIENT_CLOSURE, "0" * 64) | helpers
+    current = previous | {path: holdfast_handoff_census.SESSION_SOURCES[path] for path in helpers}
+    compare = holdfast_pin_replay._check_q25bb_client_closure
+    ensure(compare(before, after, previous, current) == {
+        path: {"previous_sha256": previous[path], "current_sha256": current[path]} for path in helpers
+    }, "compiler session transition must record both helpers")
+    for old, new, target in (
+        (previous, current, "0" * 40),
+        (previous, current | {holdfast_pin_replay._Q25BB_COPY_TRIAL: "1" * 64}, after),
+        *((previous, current | {path: previous[path]}, after) for path in helpers),
+        *((previous | {path: "1" * 64}, current, after) for path in helpers),
+    ):
+        try:
+            compare(before, target, old, new)
+        except ValueError:
+            continue
+        raise AssertionError("unreviewed compiler session closure accepted")
+
+
 def _freehold_transition() -> None:
     before, after = holdfast_pin_replay._FREEHOLD_REVISIONS
     digests = holdfast_pin_replay._FREEHOLD_DIGESTS
@@ -1114,6 +1136,7 @@ def cases() -> list[Case]:
         Case("holdfast-pin-reviewed-copy-adapter-transition", _reviewed_q25bb_adapter_transition),
         Case("holdfast-pin-copy-live-id-law-transition", _copy_live_id_law_transition),
         Case("holdfast-pin-freehold-transition", _freehold_transition),
+        Case("holdfast-pin-compiler-session-transition", _compiler_session_transition),
         Case("holdfast-pin-count-focused-modules-once", _focused_modules_once),
         Case("holdfast-pin-route-selection-and-joined-readiness", _route_selection_and_joined_readiness),
         Case("holdfast-pin-packet-checksum-requires-checked-program-and-claims",
