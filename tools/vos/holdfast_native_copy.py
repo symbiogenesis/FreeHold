@@ -9,7 +9,7 @@ adapter and its transfers have a separate [footprint check](holdfast_footprint.p
 import hashlib
 import json
 from collections import Counter
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final, Literal
 
@@ -99,10 +99,50 @@ def _controls() -> Iterator[_Call]:
         yield _Call("Take", "wrap", True, request=request, payload=b"\x5a")
 
 
+def _metadata_reads(call: _Call, ring: Mapping[str, int], arena: bytearray) -> Iterator[ByteEvent]:
+    """Follow the guard and body reads in the serialized core, before any stores."""
+    produced, consumed = ring["Produced"], ring["Consumed"]
+    occupancy = (produced - consumed) % 256
+    if call.name == "Submit":
+        if (not ring["Generation"] or call.generation != ring["Generation"] or call.op >= len(_LIMITS)
+                or call.length > min(call.extent, _LIMITS[call.op]) or occupancy >= _CAPACITY):
+            return
+        # The scan visits the entire live window even if the first ID matches.
+        duplicate = False
+        for index in range(consumed, consumed + occupancy):
+            base = 16 * (index % _CAPACITY)
+            state = arena[base + 12]
+            yield "R", base + 12, state
+            if 1 <= state <= 5:
+                for offset in range(base, base + 4):
+                    yield "R", offset, arena[offset]
+                if int.from_bytes(arena[base:base + 4], "little") == call.request:
+                    duplicate = True
+        if not duplicate:
+            offset = 16 * (produced % _CAPACITY) + 12
+            yield "R", offset, arena[offset]
+            # CanSubmit checked Free. Submit reads the byte again before Writing.
+            if not 1 <= arena[offset] <= 5:
+                yield "R", offset, arena[offset]
+    elif call.name == "Take" and 0 < occupancy <= _CAPACITY:
+        base = 16 * (consumed % _CAPACITY)
+        yield "R", base + 12, arena[base + 12]
+        if arena[base + 12] != 3:
+            return
+        for offset in range(base + 8, base + 12):
+            yield "R", offset, arena[offset]
+        if int.from_bytes(arena[base + 8:base + 12], "little") > min(call.extent, _STRIDE):
+            return
+        # Take repeats the length read, then checks the ID, readers and state.
+        for field in (8, 9, 10, 11, 0, 1, 2, 3, 13, 12):
+            yield "R", base + field, arena[base + field]
+
+
 def _effects(call: _Call, ring: dict[str, int], arena: bytearray) -> tuple[list[str], list[ByteEvent]]:
-    """Apply the expected transition and return the ordered stores and payload reads."""
+    """Apply the expected transition and return all ordered arena reads and writes."""
+    events = list(_metadata_reads(call, ring, arena))
     if not call.accepted:
-        return [], []
+        return [], events
     if call.name == "InitGeneration":
         ring["Generation"] = call.generation
         return ["ring.Generation"], []
@@ -111,7 +151,6 @@ def _effects(call: _Call, ring: dict[str, int], arena: bytearray) -> tuple[list[
     slot = ring[cursor] % _CAPACITY
     ring[cursor] = (ring[cursor] + 1) % 256
     meta, staged = 16 * slot, _STAGING.base + _STRIDE * slot
-    events: list[ByteEvent] = []
 
     def write(base: int, data: bytes) -> None:
         arena[base:base + len(data)] = data
@@ -139,8 +178,8 @@ def _effects(call: _Call, ring: dict[str, int], arena: bytearray) -> tuple[list[
 def _check_memory(label: str, machine: execution.Machine, arena: bytearray, events: list[ByteEvent]) -> None:
     if machine.arena != arena:
         raise ValueError(f"{label} staged data, metadata or caller bytes differ")
-    if [e for e in machine.events if e[0] == "W" or e[1] >= _META.length] != events:
-        raise ValueError(f"{label} ordered writes or payload reads differ")
+    if machine.events != events:
+        raise ValueError(f"{label} ordered arena accesses differ")
 
 
 class _Trial:
@@ -149,11 +188,18 @@ class _Trial:
         self.ring = {"Generation": 1 if cursor else 0, "Produced": cursor, "Consumed": cursor}
         self.arena = bytearray(_CALLER) + b"\xe7" * copy_q25bb_client.arena_bytes_for(_STRIDE)
 
-    def run(self, call: _Call) -> None:
+    def _prepare(self, call: _Call) -> None:
         self.arena[_SRC.base:_SRC.base + len(call.source)] = call.source
         if call.name == "Take":
             self.arena[_DST.base:_DST.base + _VIEW] = b"\xa5" * _VIEW
             self.arena[16 * (self.ring["Consumed"] % _CAPACITY) + 13] = call.readers
+
+    def predict(self, call: _Call) -> list[ByteEvent]:
+        self._prepare(call)
+        return _effects(call, self.ring, self.arena)[1]
+
+    def run(self, call: _Call) -> list[ByteEvent]:
+        self._prepare(call)
         expected_ring = self.ring.copy()
         expected_arena = self.arena.copy()
         fields, events = _effects(call, expected_ring, expected_arena)
@@ -179,28 +225,34 @@ class _Trial:
         if self.ring != expected_ring or machine.field_writes != fields:
             raise ValueError(f"{label} ring or output stores differ")
         _check_memory(label, machine, expected_arena, events)
+        return machine.events
 
 
-def _campaign(trial: _Trial | None, calls: Iterator[_Call]) -> dict[str, object]:
+def _campaign(replay: Callable[[_Call], list[ByteEvent]], calls: Iterator[_Call]) -> dict[str, object]:
     counts: Counter[str] = Counter()
     digest = hashlib.sha256()
+    trace = hashlib.sha256()
+    accesses = metadata_reads = 0
     for call in calls:
-        if trial is not None:
-            trial.run(call)
+        events = replay(call)
+        accesses += len(events)
+        metadata_reads += sum(op == "R" and offset < _META.length for op, offset, _ in events)
+        trace.update((json.dumps(events, separators=(",", ":")) + "\n").encode())
         counts[f"{call.name}.{'accepted' if call.accepted else 'refused'}"] += 1
         row = (call.name, call.case, call.accepted, call.generation, call.request, call.op, call.extent,
                call.length, call.source.hex(), call.payload.hex(), call.readers)
         digest.update((json.dumps(row, separators=(",", ":")) + "\n").encode())
-    return {"counts": dict(counts), "cases_sha256": digest.hexdigest()}
+    return {"counts": dict(counts), "cases_sha256": digest.hexdigest(), "arena_accesses": accesses,
+            "metadata_reads": metadata_reads, "arena_accesses_sha256": trace.hexdigest()}
 
 
 def expected_trial() -> dict[str, object]:
-    """Reconstruct the finite case inventory without running any raw IR."""
-    return {"caller_sha256": CALLER_SHA256, "frozen": _campaign(None, _calls()),
-            "controls": _campaign(None, _controls())}
+    """Reconstruct the case inventory and expected access traces without running any raw IR."""
+    return {"caller_sha256": CALLER_SHA256, "frozen": _campaign(_Trial({}).predict, _calls()),
+            "controls": _campaign(_Trial({}, cursor=255).predict, _controls())}
 
 
 def copy_trial(functions: Mapping[str, Node]) -> dict[str, object]:
     """Check core behavior with fixed inputs, then exercise refusal across wrap."""
-    return {"caller_sha256": CALLER_SHA256, "frozen": _campaign(_Trial(functions), _calls()),
-            "controls": _campaign(_Trial(functions, cursor=255), _controls())}
+    return {"caller_sha256": CALLER_SHA256, "frozen": _campaign(_Trial(functions).run, _calls()),
+            "controls": _campaign(_Trial(functions, cursor=255).run, _controls())}
