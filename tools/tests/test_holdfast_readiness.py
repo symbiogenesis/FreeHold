@@ -653,12 +653,20 @@ def _reused_q25ba_q25bb_bundles_follow_reused_from() -> None:
                 lambda: holdfast_readiness.verify_active_pin(root), "reused stale packet reconstruction",
             )
         clight_required = holdfast_handoff_census.requires_clight
+        representation_required = holdfast_handoff_census.requires_representation
+        if orig_rev in (holdfast_handoff_census.CLIGHT_REVISION, holdfast_handoff_census.SESSION_REVISION):
+            _expect_readiness_error(
+                "active pin requires the packet Clight representation replay",
+                lambda: holdfast_readiness.verify_active_pin(root), "reused stale packet representation",
+            )
         if orig_rev == holdfast_handoff_census.RECONSTRUCTION_REVISION:
             _expect_readiness_error(
                 "active pin requires the packet Clight replay",
                 lambda: holdfast_readiness.verify_active_pin(root), "reused stale packet Clight replay",
             )
         with (
+            patch.object(holdfast_handoff_census, "requires_representation",
+                         lambda rev: representation_required(orig_rev if rev == active_rev else rev)),
             patch.object(holdfast_handoff_census, "requires_clight",
                          lambda rev: clight_required(orig_rev if rev == active_rev else rev)),
             patch.object(holdfast_handoff_census, "requires_packet_reconstruction",

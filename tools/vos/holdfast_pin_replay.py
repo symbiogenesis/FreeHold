@@ -36,12 +36,14 @@ from vos import (
     holdfast_q35,
     holdfast_readiness,
     image,
+    proofenv,
     retained_evidence,
     rocqterm,
     trace,
 )
 
 DEFAULT_COMPILER: Final = Path(holdfast_pin.DEFAULT_REPLAY_COMPILER)
+_Q39_SWITCH: Final = "q39-opam-root/verifiedos-contained-compiler-9.3.0-ocaml-4.14.4"
 DEFAULT_SIMULATOR_BUILD: Final = Path("/root/build/q25b-simulator-1125/build")
 DEFAULT_SIMULATOR: Final = DEFAULT_SIMULATOR_BUILD / "c_emulator/sail_riscv_sim"
 DEFAULT_MENHIR_CACHE: Final = Path("/root/build/holdfast-menhir-fork")
@@ -258,7 +260,7 @@ _Q25BB_HASHING_DIGESTS: Final = (
 )
 _SESSION_REVISIONS: Final = (
     holdfast_handoff_census.CLIGHT_REVISION,
-    "33a470e70bc8e9dbbf469a0fa16fd9be26004662",
+    holdfast_handoff_census.SESSION_REVISION,
 )
 _SESSION_HELPERS: Final = {
     _DIAGNOSTIC_ELABORATOR_PATH: _DIAGNOSTIC_ELABORATOR_DIGESTS[1],
@@ -1555,6 +1557,9 @@ def _q25ba_reuse_check(
     baseline_rev, baseline_manifest_path, baseline_manifest, baseline_rel, baseline_sha, baseline_comp = (
         _resolve_baseline_bundle(evidence, pin_doc, "q25ba")
     )
+    if (holdfast_handoff_census.requires_representation(target_revision)
+            and not holdfast_handoff_census.requires_representation(baseline_rev)):
+        return None
     if not _git_is_ancestor(source, baseline_rev, target_revision):
         return None
     changed = _git_changed_files(source, baseline_rev, target_revision)
@@ -2027,17 +2032,22 @@ def replay_q25ba(
                 env=pr_env,
             )
 
-        def _run_clight() -> bytes:
+        def _run_clight(command: str) -> bytes:
             clight_env = dict(env)
-            clight_env["PYTHONPYCACHEPREFIX"] = str(q_lane / "pycache" / "clight")
+            clight_env["PYTHONPYCACHEPREFIX"] = str(q_lane / "pycache" / command)
+            # The immutable switch lives outside the isolated HoldFast build root.
+            clight_env.setdefault("HOLDFAST_Q39_SWITCH", str(proofenv.build_root() / _Q39_SWITCH))
             proc = _run_holdfast_cli(
-                source, ["holdfast-parser", "check-packet-clight", str(receipt_path), "--ccomp", str(compiler)],
+                source, ["holdfast-parser", command, str(receipt_path), "--ccomp", str(compiler)],
                 env=clight_env, timeout=1800,
             )
-            _require(proc.returncode == 0, f"check-packet-clight failed:\n{proc.stdout}\n{proc.stderr}")
+            _require(proc.returncode == 0, f"{command} failed:\n{proc.stdout}\n{proc.stderr}")
             return proc.stdout.encode("utf-8")
 
-        f_clight = pool.submit(_run_clight) if holdfast_handoff_census.requires_clight(target_revision) else None
+        f_clight = (pool.submit(_run_clight, "check-packet-clight")
+                    if holdfast_handoff_census.requires_clight(target_revision) else None)
+        f_representation = (pool.submit(_run_clight, "check-packet-representation")
+                            if holdfast_handoff_census.requires_representation(target_revision) else None)
         f_verify = pool.submit(_run_verify)
         f_portable = pool.submit(_run_portable)
         f_bindings = pool.submit(_run_bindings)
@@ -2274,7 +2284,12 @@ def replay_q25ba(
     if f_clight is not None:
         clight_raw = f_clight.result()
         dump = (receipt_dir / "first_slice/first_slice.light.c").read_bytes()
-        readiness_audits["packet_clight"] = holdfast_readiness.verify_packet_clight(clight_raw, dump, receipt, handoff)
+        representation = f_representation.result() if f_representation is not None else None
+        readiness_audits["packet_clight"] = holdfast_readiness.verify_packet_clight(
+            clight_raw, dump, receipt, handoff, representation,
+        )
+        if representation is not None:
+            extra_audit_files.append(("packet-representation.json", representation, "identity"))
         extra_audit_files.extend((
             ("packet-clight.json", clight_raw, "identity"),
             ("first_slice.light.c.gz", gzip.compress(dump, mtime=0), "gzip"),
