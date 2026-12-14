@@ -532,6 +532,18 @@ def _retained_execution(suffix: str, digest: str, *, boundaries: bool) -> None:
                 _reject_execution(lambda: holdfast_native_replay.recheck(root, root), "bytes differ")
 
             _reject_execution(lambda: verify("0" * 64), "manifest SHA-256")
+            if "span_authority_sites" in live["development_execution"]:
+                sites = live["development_execution"]["span_authority_sites"]
+                ensure(result["span_authority_sites"] == sites, "retained authority coverage missing")
+                for key in ("capability", "derived_spans", "branch", "write"):
+                    mutated = deepcopy(live)
+                    mutated["development_execution"]["span_authority_sites"]["copy_service"][key] -= 1
+                    sha = _retarget_member(manifest, "verification.json", json.dumps(mutated).encode())
+                    _reject_execution(lambda s=sha: verify(s), "coverage")
+                mutated = deepcopy(live)
+                del mutated["development_execution"]["span_authority_sites"]
+                sha = _retarget_member(manifest, "verification.json", json.dumps(mutated).encode())
+                _reject_execution(lambda: verify(sha), "coverage")
             if boundaries:
                 for field in ("copy_entry_authority", "packet_boundary_cases"):
                     mutated = deepcopy(live)
@@ -569,10 +581,68 @@ def _execution_receipts() -> None:
                         boundaries=False)
     _retained_execution("6bd3175-20261213", "935b581e873815bdf6fab08248e4fe64678f4821910c2d7196a31be340a8cfae",
                         boundaries=True)
+    _retained_execution("33a470e-20261213", "8900ce0abe9132211688cddac25fea8b6c8300aa4d7bdfb62425a1f336fd3129",
+                        boundaries=True)
 
 
 def _literal(value: int) -> execution.Node:
     return {"op": "const_nat", "literal": value}
+
+
+def _static_span_authority() -> None:
+    dst = {"op": "var", "name": "dst"}
+    src = {"op": "var", "name": "src"}
+    sub = {"op": "var", "name": "sub"}
+    narrow = {"op": "cap_narrow", "rule_family": "capability", "cap": dst, "args": [_literal(0), _literal(1)],
+              "bounds_checked": True, "widens_bounds": False}
+    attenuate = {"op": "cap_attenuate", "rule_family": "capability", "cap": narrow,
+                 "keep_read": True, "keep_write": False, "raises_perms": False}
+    move = {"op": "cap_move", "rule_family": "capability", "dst": "sub", "slot": 2, "expr": narrow}
+    spill = {"op": "cap_spill", "rule_family": "capability", "src": "sub", "slot": 2}
+    write = {"op": "mem_fill", "rule_family": "write", "cap": sub}
+    borrow = {"op": "cap_borrow", "rule_family": "capability", "expr": sub, "mode": "ref"}
+    failure = {"op": "fail_exit", "rule_family": "branch", "loans_restored": True, "pending_loans": []}
+    branch = {"op": "branch", "rule_family": "branch", "loans_balanced": True,
+              "all_exits_restore_loans": True, "cond": {"op": "const_bool", "literal": False}, "else": failure}
+    slots = [{"name": name, "slot_kind": "cap"} for name in ("dst", "src", "sub")]
+
+    def check(*stmts: object, condition: dict[str, Any] = branch, **fields: object) -> dict[str, int]:
+        arm = {"op": "seq", "stmts": list(stmts)}
+        frame = {"op": "frame", "rule_family": "frame", "loan_disciplined": True, "spill_slots": slots,
+                 "body": condition | {"then": arm}, **fields}
+        return holdfast_native_ir._span_authority({"Caller": {
+            "frame": frame, "parameters": [slots[0] | {"mode": "ref"}, slots[1] | {"mode": "in"}],
+        }})
+
+    ensure(check(move, spill, write, borrow) == {
+        "frame": 1, "branch": 2, "capability": 4, "derived_spans": 1, "loop": 0, "write": 1,
+    }, "untaken branch must contribute to span coverage")
+    for expression in (narrow | {"cap": src}, attenuate, narrow | {"cap": attenuate}):
+        changed = move | {"expr": expression}
+        check(changed, spill, borrow | {"mode": "in"})
+        _reject_execution(lambda m=changed: check(m, spill, borrow), "mutable reborrow")
+        for op in ("mem_write", "mem_copyprefix", "mem_fill"):
+            _reject_execution(lambda m=changed, o=op: check(m, spill, write | {"op": o}), "read-only span")
+    for reason, action in (
+        ("matching spill", lambda: check(move, spill | {"src": "src"})),
+        ("matching spill", lambda: check(move, spill | {"slot": 1})),
+        ("matching spill", lambda: check(move)),
+        ("unpaired", lambda: check(spill, move)),
+        ("outside", lambda: check(write, move, spill)),
+        ("outside", lambda: check(move, spill, condition=branch | {"else": write})),
+        ("rebound", lambda: check(move, spill, move, spill)),
+        ("unchecked span", lambda: check(move | {"expr": narrow | {"widens_bounds": True}}, spill)),
+        ("invalid span", lambda: check(move | {"expr": attenuate | {"keep_write": True}}, spill)),
+        ("frame loan", lambda: check(move, spill, loan_disciplined=1)),
+        ("branch loan", lambda: check(move, spill, condition=branch | {"loans_balanced": 1})),
+        ("branch loan", lambda: check(move, spill, condition=branch | {"all_exits_restore_loans": False})),
+        ("pending loans", lambda: check(move, spill, failure | {"pending_loans": ["sub"]})),
+    ):
+        _reject_execution(action, reason)
+    for op in ("ret", "fail_exit", "branch_arm"):
+        _reject_execution(lambda o=op: check(move, spill, {"op": o, "loans_restored": 1}), "exit loan")
+    for op in ("pattern_test", "short_circuit_branch", "branch_match"):
+        _reject_execution(lambda o=op: check(move, spill, {"op": o, "loans_balanced": True}), "branch loan")
 
 
 def _execution_spans() -> None:
@@ -723,6 +793,7 @@ def cases() -> list[Case]:
         Case("holdfast-native-ir-raw-replay-identity", _raw_replay_identity),
         Case("holdfast-native-ir-retained-execution", _execution_receipts),
         Case("holdfast-native-ir-execution-span-authority", _execution_spans),
+        Case("holdfast-native-ir-static-span-authority", _static_span_authority),
         Case("holdfast-native-ir-packet-differential", _packet_differential),
         Case("holdfast-native-ir-copy-guard-refusals", _copy_guard_refusals),
         Case("holdfast-native-ir-copy-entry-authority", _copy_entry_authority),
