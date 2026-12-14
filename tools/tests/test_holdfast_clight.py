@@ -115,9 +115,80 @@ def _kernel() -> None:
         _refuse((altered, packet, receipt, handoff, dump), label)
 
 
+def _representation_fixture() -> tuple[Data, Data, Data]:
+    directory = find_root() / holdfast_pin.EVIDENCE_REL / "holdfast-q25ba-0e19e94-20261214"
+    return (
+        json.loads(read_record(directory / "packet-representation.json"), object_pairs_hook=unique_object),
+        json.loads(read_record(directory / "packet-clight.json"), object_pairs_hook=unique_object),
+        json.loads(gzip.decompress(read_record(directory / "verifiedos-handoff.json.gz")), object_pairs_hook=unique_object),
+    )
+
+
+def _refuse_representation(report: Data, clight: Data, handoff: Data, label: str) -> None:
+    try:
+        holdfast_clight.verify_representation(report, clight, handoff)
+    except ValueError as error:
+        ensure(label in str(error), f"expected {label}, got {error}")
+    else:
+        raise AssertionError(f"accepted changed {label}")
+
+
+def _observer() -> None:
+    report, clight, handoff = _representation_fixture()
+    holdfast_clight.verify_representation(report, clight, handoff)
+    for field in report["internal_clight"]["build"]:
+        changed = deepcopy(report)
+        changed["internal_clight"]["build"][field] = "f" * 64
+        _refuse_representation(changed, clight, handoff, "observer build")
+    # Recompute the digest so each control tests the reconstructed annotations.
+    for old, new in (
+        ("perm_write:i32", "perm_write:u64"), ("*struct#1", "*struct#2"),
+        ("mul:i64", "mul:u64"), ("add:u64", "add:i64"), ("gt:i32", "gt:u8"),
+        ("#427:u64", "#435:u64"), ("holdfast_span_read#50", "holdfast_span_read#51"),
+    ):
+        changed = deepcopy(report)
+        internal = changed["internal_clight"]
+        raw = "\n".join(internal["nodes"]) + "\n"
+        ensure(old in raw, f"missing observed fragment {old}")
+        replaced = raw.replace(old, new)
+        internal.update(nodes=replaced.splitlines(), nodes_sha256=digest_bytes(replaced.encode("ascii")))
+        _refuse_representation(changed, clight, handoff, "internal observations")
+    for key, value in (("span_tag", True), ("operand_count", 15), ("nodes_sha256", "f" * 64), ("refused_observations", [])):
+        changed = deepcopy(report)
+        changed["internal_clight"][key] = value
+        _refuse_representation(changed, clight, handoff, "internal observations")
+
+
+def _memory() -> None:
+    report, clight, handoff = _representation_fixture()
+    changes: list[tuple[str, Callable[[Data], object]]] = [
+        ("representation premises", lambda r: r["premises"].pop()),
+        ("representation source closure", lambda r: r.update(source_closure_sha256="0" * 64)),
+        ("expression replay", lambda r: r.update(scope=clight["scope"])),
+        ("expression replay", lambda r: r.update(receipt_sha256="0" * 64)),
+        ("expression replay", lambda r: r.update(production_admission=True)),
+        ("expression replay", lambda r: r["rocq"]["statement_sha256"].popitem()),
+        ("expression replay", lambda r: r["typed_temporaries"].popitem()),
+        ("expression replay", lambda r: r["sites"].reverse()),
+        ("memory proof", lambda r: r["memory"]["unit_sha256"].update({"PacketClightMemory.v": "0" * 64})),
+        ("memory proof", lambda r: r["memory"]["statement_sha256"].update(checksum_memory="f" * 64)),
+        ("memory proof", lambda r: r["memory"]["theorem_assumptions"]["packet_memory"].pop()),
+        ("memory proof", lambda r: r["memory"]["context_axioms"].append("Extra.assumption")),
+        ("memory proof", lambda r: r["memory"].update(shifted_store_refused=1)),
+        ("malformed", lambda r: r.pop("memory")),
+        ("malformed", lambda r: r.pop("internal_clight")),
+    ]
+    for label, change in changes:
+        altered = deepcopy(report)
+        change(altered)
+        _refuse_representation(altered, clight, handoff, label)
+
+
 def cases() -> list[Case]:
     return [
         Case("Q39 Clight replay binds the packet, compiler, dump and development scope", _bindings),
         Case("Q39 Clight replay reconstructs temporary IDs, guards and byte spans", _expressions),
         Case("Q39 Clight replay checks the five statements, imports, assumptions and refusals", _kernel),
+        Case("Q39 observer binds the compiler rebuild, node annotations and refusal controls", _observer),
+        Case("Q39 packet memory proofs share the exact expression replay and checked context", _memory),
     ]
