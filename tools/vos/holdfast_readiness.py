@@ -16,6 +16,7 @@ from vos import (
     copy_envelope,
     copy_q25bb_client,
     holdfast_clight,
+    holdfast_cold_branch,
     holdfast_copy,
     holdfast_entry_audit,
     holdfast_footprint,
@@ -1705,10 +1706,16 @@ def _packet_identities(
                 raise ReadinessError(f"cannot read protected {name} Sail log: {exc}") from exc
             identity["normalized_trace_sha256"] = trace.CommitDigest(records).hexdigest()
         cases[name] = identity
+    first_slice = {}
+    if holdfast_handoff_census.requires_clight(verified["revision"]):
+        first_slice["first_slice"] = _first_slice_artifacts(qualification)
+        try:
+            first_slice["scalar_cold_branch"] = holdfast_cold_branch.identities(qualification)
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ReadinessError(f"packet scalar cold-branch binding: {exc}") from exc
     return {
         "target_tools": verified["target_tools"],
-        **({"first_slice": _first_slice_artifacts(qualification)}
-           if holdfast_handoff_census.requires_clight(verified["revision"]) else {}),
+        **first_slice,
         "component": {key: report.get(key) for key in (
             "component_sha256", "preprocessed_sha256", "component_assembly_sha256",
         )},
@@ -1805,6 +1812,13 @@ def verify_portable_bundle(
         "producer_census_bound": verified["producer_census_bound"],
         "primetime_ready": False,
     }
+    if "scalar_cold_branch" in identities:
+        try:
+            result["scalar_cold_branch"] = holdfast_cold_branch.verify(
+                bundle_dir / "packet" / "artifacts", qualification, identities["scalar_cold_branch"],
+            )
+        except (OSError, KeyError, TypeError, ValueError) as exc:
+            raise ReadinessError(f"portable packet scalar cold-branch control: {exc}") from exc
     if entry_tools is not None:
         execution = _as_dict(qualification.get("execution_inputs"), "portable packet qualification execution inputs")
         files = _as_dict(execution.get("files"), "portable packet qualification execution files")
