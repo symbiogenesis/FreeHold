@@ -164,7 +164,7 @@ def _reconstruction_census() -> None:
     reject(handoff, "source_closure")
     closure = handoff["source_closure"]
     del closure["tools/toolchain/verifiedos_handoff.py"]
-    closure.update(holdfast_handoff_census.REPRESENTATION_SOURCES)
+    closure.update(holdfast_handoff_census.NATIVE_V2_SOURCES)
     loan = handoff["local_producers"]["Q25fg"]
     loan["local_status"] = "closed"
     sibling = "tools/toolchain/loan_pair_routes.py"
@@ -191,6 +191,7 @@ def _reconstruction_census() -> None:
     for path in (
         "tools/toolchain/__init__.py", "tools/toolchain/hashing.py", "tools/toolchain/commit_trace.py",
         "tools/toolchain/source.py", "tools/toolchain/elaborate_protocol.py", "tools/toolchain/elaborate.py",
+        "tools/toolchain/elaborate_types.py", "tools/toolchain/native_stage0_ir.py",
         "tools/toolchain/sync_lowering.py", "tools/toolchain/first_slice.py",
         "tools/toolchain/parser/parser.mly",
         "tools/toolchain/cli/holdfast_parser.py", "tools/toolchain/packet_clight_nodes.py",
@@ -211,6 +212,34 @@ def _reconstruction_census() -> None:
         reject(changed, item)
     handoff["local_producers"]["Q25ba"]["live_check"]["missing_deployed_claims"].pop()
     reject(handoff, "missing_deployed_claims")
+
+
+def _native_export_transition() -> None:
+    source = find_root() / "docs/implementation/retained-evidence/holdfast-q25ba-0e19e94-20261214"
+    handoff = json.loads(gzip.decompress(read_record(source / "verifiedos-handoff.json.gz")))
+    revision = handoff["git_revision"]
+    ensure(holdfast_handoff_census.requires_representation(revision), "historical Clight representation required")
+    ensure(not holdfast_handoff_census.requires_native_v2(revision), "historical native export uses schema 1")
+    holdfast_handoff_census.validate_handoff_census(handoff)
+
+    # Keep the old exporter and its matching producer digest together while
+    # projecting every other reviewed input onto the new scope.
+    handoff["git_revision"] = "1" * 40
+    ensure(holdfast_handoff_census.requires_native_v2(handoff["git_revision"]), "new exports require schema 2")
+    exporter = "tools/toolchain/native_stage0_ir.py"
+    closure = handoff["source_closure"]
+    closure.update({k: v for k, v in holdfast_handoff_census.NATIVE_V2_SOURCES.items() if k != exporter})
+    elaborator = "tools/toolchain/elaborate.py"
+    handoff["local_producers"]["Q25at"]["optional_sibling_modules"][elaborator] = closure[elaborator]
+    try:
+        holdfast_handoff_census.validate_handoff_census(handoff)
+    except ValueError as error:
+        ensure(f"unreviewed source_closure input {exporter}" in str(error), f"unexpected refusal: {error}")
+    else:
+        raise AssertionError("new handoff accepted the historical Q25dd exporter")
+    closure[exporter] = holdfast_handoff_census.NATIVE_V2_SOURCES[exporter]
+    handoff["local_producers"]["Q25dd"]["module_sha256"] = closure[exporter]
+    holdfast_handoff_census.validate_handoff_census(handoff)
 
 
 def _inventory_refusals() -> None:
@@ -339,6 +368,7 @@ def cases() -> list[Case]:
     return [
         Case("holdfast-handoff-census-reviewed-and-historical", _reviewed_and_historical),
         Case("holdfast-handoff-census-packet-reconstruction", _reconstruction_census),
+        Case("holdfast-handoff-census-native-export-transition", _native_export_transition),
         Case("holdfast-handoff-census-item-and-module-inventory", _inventory_refusals),
         Case("holdfast-handoff-census-optional-sibling-inventory", _sibling_refusals),
         Case("holdfast-handoff-census-core-source-binding", _core_source_refusals),
