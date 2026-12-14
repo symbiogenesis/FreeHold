@@ -109,6 +109,12 @@ def _cmd_readiness(root: Path, args: argparse.Namespace) -> int:
             expected_identities=scorecard["packet_identities"],
             configuration_path=cfg_path if cfg_path.is_file() else None,
         )
+        portable = scorecard["portable_bundle"]
+        development = scorecard["development_route"]
+        if development["status"] == "matched" and "packet_memory_sha256" in portable:
+            if portable["packet_memory_sha256"] != development["native_execution"]["packet_memory_sha256"]:
+                raise ValueError("ordered packet byte operations differ between Stage 0 and the portable Sail trace")
+            scorecard["ready_locally"].append("q25dd_packet_memory_matches_portable_sail")
     if args.json:
         print(json.dumps(scorecard, indent=2, sort_keys=True))
     else:

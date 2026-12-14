@@ -837,7 +837,7 @@ def _execute(
 
     digest, calls, controls = _packet_inputs(inputs, qmanifest, qfiles)
     try:
-        matched = holdfast_native_execution.packet_checks(programs["first_slice"], calls)
+        memory = holdfast_native_execution.packet_checks(programs["first_slice"], calls)
         detected = {}
         for name, case in _PACKET_CONTROLS:
             holdfast_native_execution.packet_control(
@@ -848,7 +848,9 @@ def _execute(
         if inputs["holdfast_revision"] not in _PRE_BOUNDARY_EXECUTION:
             boundaries["packet_boundary_cases"] = holdfast_native_execution.packet_boundary_checks(programs["first_slice"])
             boundaries["copy_entry_authority"] = holdfast_native_execution.copy_entry_checks(programs["copy_service"])
-        return {**boundaries, "qualification_sha256": digest, "matched_packet_calls": matched,
+        if holdfast_handoff_census.requires_representation(inputs["holdfast_revision"]):
+            boundaries["packet_memory"] = memory
+        return {**boundaries, "qualification_sha256": digest, "matched_packet_calls": list(memory),
                 "detected_packet_controls": detected,
                 "static_frame_bounds": {name: _frame_bounds(program) for name, program in programs.items()},
                 "copy_cases": holdfast_native_execution.copy_checks(programs["copy_service"]),
@@ -1015,6 +1017,8 @@ def verify_retained_execution(
     digest, calls, controls = _packet_inputs(inputs, qmanifest, qfiles)
     # The reviewed finite campaign and known export omissions are part of the receipt contract.
     boundaries: dict[str, object] = {}
+    if holdfast_handoff_census.requires_representation(inputs["holdfast_revision"]):
+        boundaries["packet_memory"] = holdfast_native_execution.expected_packet_memory(calls)
     if inputs["holdfast_revision"] not in _PRE_AUTHORITY_EXECUTION:
         boundaries["span_authority_sites"] = _authority_inventory(observations)
     if inputs["holdfast_revision"] not in _PRE_BOUNDARY_EXECUTION:
@@ -1046,6 +1050,7 @@ def verify_retained_execution(
     }, "native execution coverage or claims")
     _retained_frame_bounds(execution.get("static_frame_bounds"), observations)
     return {"revision": route["revision"], "execution_manifest_sha256": expected_manifest_sha256,
+            "packet_memory_sha256": _sha(_canonical(execution["packet_memory"])) if "packet_memory" in execution else None,
             "span_authority_sites": boundaries.get("span_authority_sites"),
             "retained_execution_checked": True, "raw_ir_rechecked": live,
             "matched_packet_calls": len(calls), "detected_packet_controls": len(controls),

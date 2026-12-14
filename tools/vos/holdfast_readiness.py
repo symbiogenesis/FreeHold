@@ -22,7 +22,9 @@ from vos import (
     holdfast_footprint,
     holdfast_frontend,
     holdfast_handoff_census,
+    holdfast_native_execution,
     holdfast_packet_entry,
+    holdfast_packet_memory,
     holdfast_pin,
     holdfast_q25ba,
     trace,
@@ -1711,8 +1713,10 @@ def _packet_identities(
         first_slice["first_slice"] = _first_slice_artifacts(qualification)
         try:
             first_slice["scalar_cold_branch"] = holdfast_cold_branch.identities(qualification)
+            if holdfast_handoff_census.requires_representation(verified["revision"]):
+                first_slice["packet_memory"] = holdfast_packet_memory.identities(qualification)
         except (KeyError, TypeError, ValueError) as exc:
-            raise ReadinessError(f"packet scalar cold-branch binding: {exc}") from exc
+            raise ReadinessError(f"packet first-slice simulator binding: {exc}") from exc
     return {
         "target_tools": verified["target_tools"],
         **first_slice,
@@ -1812,6 +1816,16 @@ def verify_portable_bundle(
         "producer_census_bound": verified["producer_census_bound"],
         "primetime_ready": False,
     }
+    if "packet_memory" in identities:
+        try:
+            events = holdfast_packet_memory.verify(bundle_dir / "packet" / "artifacts", qualification)
+            calls = qualification["target_entry_observations"]["first_slice"]["calls"]
+            expected = holdfast_native_execution.expected_packet_memory(calls)
+            if _canonical_json(events) != _canonical_json(expected):
+                raise ValueError("ordered arena accesses differ from the packet inputs")
+            result["packet_memory_sha256"] = _sha256_bytes(_canonical_json(events))
+        except (OSError, KeyError, TypeError, ValueError) as exc:
+            raise ReadinessError(f"portable packet memory: {exc}") from exc
     if "scalar_cold_branch" in identities:
         try:
             result["scalar_cold_branch"] = holdfast_cold_branch.verify(

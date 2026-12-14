@@ -1,0 +1,901 @@
+{
+  "clients": {
+    "copy_service": {
+      "borrowed_arguments": 21,
+      "erased_ghost_nodes": 0,
+      "erased_ir_sha256": "7f2e83bcd765fcb47bac727c9048e5337bce21562bef0a999a8e5c450c8ab7f4",
+      "functions": 20,
+      "parameter_slots": 61,
+      "runtime_nodes": 1023,
+      "static_calls": 48
+    },
+    "first_slice": {
+      "borrowed_arguments": 3,
+      "erased_ghost_nodes": 3,
+      "erased_ir_sha256": "53ee379830292325dff9b2501e20593961ac75e697ef64a2bdf693065f3c11d6",
+      "functions": 5,
+      "parameter_slots": 18,
+      "runtime_nodes": 239,
+      "static_calls": 2
+    }
+  },
+  "development_execution": {
+    "copy_cases": {
+      "CopyStagedPrefix": 5,
+      "DecodeSlotState": 256,
+      "InitGeneration": 3,
+      "PayloadLimit": 2,
+      "ReadU32": 3,
+      "RingOccupancy": 65538
+    },
+    "copy_entry_authority": {
+      "Submit": [
+        "refused_no_rights",
+        "refused_write_only",
+        "refused_read_only",
+        "blocked_at_META_BYTES"
+      ],
+      "Take": [
+        "refused_no_rights",
+        "refused_write_only",
+        "refused_read_only",
+        "blocked_at_META_BYTES"
+      ]
+    },
+    "copy_guard_refusals": {
+      "CanSubmit": 2,
+      "CanTake": 2
+    },
+    "copy_interpretation_gaps": {
+      "empty_match_bodies": [
+        "CanTransitionSlot",
+        "LowByte",
+        "SlotStateCode",
+        "UsizeToU32"
+      ],
+      "missing_constructor_patterns": [
+        "CanSubmit",
+        "CanTake",
+        "CanTransitionSlot",
+        "HasLiveRequestId",
+        "LowByte",
+        "SlotStateCode",
+        "Submit",
+        "Take",
+        "UsizeToU32"
+      ],
+      "unbound_names": [
+        "CAPACITY",
+        "LIMIT_FLUSH",
+        "LIMIT_POLL_STATUS",
+        "LIMIT_QUERY_GEOMETRY",
+        "LIMIT_READ_EXTENT",
+        "LIMIT_WRITE_EXTENT",
+        "MAX_PAYLOAD",
+        "META_BYTES",
+        "META_STRIDE",
+        "OPERATION_COUNT",
+        "STAGE_STRIDE",
+        "STAGING_BYTES"
+      ]
+    },
+    "detected_packet_controls": {
+      "perturbed-empty-view-origin": "view.cursor",
+      "perturbed-full-view-origin": "view.cursor",
+      "perturbed-writable-partial-view": "view.perm_write"
+    },
+    "full_interpretation_checked": false,
+    "matched_packet_calls": [
+      "empty",
+      "full",
+      "partial",
+      "short",
+      "bad-magic",
+      "oversized",
+      "checksum",
+      "overlap",
+      "bad-flags-and-oversized"
+    ],
+    "packet_boundary_cases": {
+      "BadMagicOrFlags": 5,
+      "ChecksumRejected": 5,
+      "FramingShort": 11,
+      "LengthOutOfBounds": 4,
+      "success": 10
+    },
+    "packet_memory": {
+      "bad-flags-and-oversized": [
+        [
+          "W",
+          64,
+          0
+        ],
+        [
+          "W",
+          65,
+          0
+        ],
+        [
+          "W",
+          66,
+          0
+        ],
+        [
+          "W",
+          67,
+          0
+        ],
+        [
+          "W",
+          68,
+          0
+        ],
+        [
+          "W",
+          69,
+          0
+        ],
+        [
+          "W",
+          70,
+          0
+        ],
+        [
+          "W",
+          71,
+          0
+        ],
+        [
+          "R",
+          128,
+          86
+        ],
+        [
+          "R",
+          129,
+          5
+        ],
+        [
+          "R",
+          130,
+          0
+        ],
+        [
+          "R",
+          131,
+          0
+        ]
+      ],
+      "bad-magic": [
+        [
+          "W",
+          64,
+          0
+        ],
+        [
+          "W",
+          65,
+          0
+        ],
+        [
+          "W",
+          66,
+          0
+        ],
+        [
+          "W",
+          67,
+          0
+        ],
+        [
+          "W",
+          68,
+          0
+        ],
+        [
+          "W",
+          69,
+          0
+        ],
+        [
+          "W",
+          70,
+          0
+        ],
+        [
+          "W",
+          71,
+          0
+        ],
+        [
+          "R",
+          128,
+          0
+        ],
+        [
+          "R",
+          129,
+          2
+        ],
+        [
+          "R",
+          130,
+          58
+        ],
+        [
+          "R",
+          131,
+          1
+        ]
+      ],
+      "checksum": [
+        [
+          "W",
+          64,
+          0
+        ],
+        [
+          "W",
+          65,
+          0
+        ],
+        [
+          "W",
+          66,
+          0
+        ],
+        [
+          "W",
+          67,
+          0
+        ],
+        [
+          "W",
+          68,
+          0
+        ],
+        [
+          "W",
+          69,
+          0
+        ],
+        [
+          "W",
+          70,
+          0
+        ],
+        [
+          "W",
+          71,
+          0
+        ],
+        [
+          "R",
+          128,
+          86
+        ],
+        [
+          "R",
+          129,
+          4
+        ],
+        [
+          "R",
+          130,
+          255
+        ],
+        [
+          "R",
+          131,
+          1
+        ],
+        [
+          "R",
+          132,
+          16
+        ],
+        [
+          "R",
+          133,
+          32
+        ],
+        [
+          "R",
+          134,
+          48
+        ],
+        [
+          "R",
+          135,
+          64
+        ]
+      ],
+      "empty": [
+        [
+          "W",
+          64,
+          0
+        ],
+        [
+          "W",
+          65,
+          0
+        ],
+        [
+          "W",
+          66,
+          0
+        ],
+        [
+          "W",
+          67,
+          0
+        ],
+        [
+          "W",
+          68,
+          0
+        ],
+        [
+          "W",
+          69,
+          0
+        ],
+        [
+          "W",
+          70,
+          0
+        ],
+        [
+          "W",
+          71,
+          0
+        ],
+        [
+          "R",
+          128,
+          86
+        ],
+        [
+          "R",
+          129,
+          0
+        ],
+        [
+          "R",
+          130,
+          90
+        ],
+        [
+          "R",
+          131,
+          1
+        ],
+        [
+          "W",
+          64,
+          86
+        ],
+        [
+          "W",
+          65,
+          0
+        ],
+        [
+          "W",
+          66,
+          90
+        ],
+        [
+          "W",
+          67,
+          1
+        ]
+      ],
+      "full": [
+        [
+          "W",
+          64,
+          0
+        ],
+        [
+          "W",
+          65,
+          0
+        ],
+        [
+          "W",
+          66,
+          0
+        ],
+        [
+          "W",
+          67,
+          0
+        ],
+        [
+          "W",
+          68,
+          0
+        ],
+        [
+          "W",
+          69,
+          0
+        ],
+        [
+          "W",
+          70,
+          0
+        ],
+        [
+          "W",
+          71,
+          0
+        ],
+        [
+          "R",
+          128,
+          86
+        ],
+        [
+          "R",
+          129,
+          4
+        ],
+        [
+          "R",
+          130,
+          30
+        ],
+        [
+          "R",
+          131,
+          1
+        ],
+        [
+          "R",
+          132,
+          16
+        ],
+        [
+          "R",
+          133,
+          32
+        ],
+        [
+          "R",
+          134,
+          48
+        ],
+        [
+          "R",
+          135,
+          64
+        ],
+        [
+          "W",
+          64,
+          86
+        ],
+        [
+          "W",
+          65,
+          4
+        ],
+        [
+          "W",
+          66,
+          30
+        ],
+        [
+          "W",
+          67,
+          1
+        ],
+        [
+          "R",
+          132,
+          16
+        ],
+        [
+          "W",
+          68,
+          16
+        ],
+        [
+          "R",
+          133,
+          32
+        ],
+        [
+          "W",
+          69,
+          32
+        ],
+        [
+          "R",
+          134,
+          48
+        ],
+        [
+          "W",
+          70,
+          48
+        ],
+        [
+          "R",
+          135,
+          64
+        ],
+        [
+          "W",
+          71,
+          64
+        ]
+      ],
+      "overlap": [],
+      "oversized": [
+        [
+          "W",
+          64,
+          0
+        ],
+        [
+          "W",
+          65,
+          0
+        ],
+        [
+          "W",
+          66,
+          0
+        ],
+        [
+          "W",
+          67,
+          0
+        ],
+        [
+          "W",
+          68,
+          0
+        ],
+        [
+          "W",
+          69,
+          0
+        ],
+        [
+          "W",
+          70,
+          0
+        ],
+        [
+          "W",
+          71,
+          0
+        ],
+        [
+          "R",
+          128,
+          86
+        ],
+        [
+          "R",
+          129,
+          5
+        ],
+        [
+          "R",
+          130,
+          95
+        ],
+        [
+          "R",
+          131,
+          1
+        ]
+      ],
+      "partial": [
+        [
+          "W",
+          64,
+          0
+        ],
+        [
+          "W",
+          65,
+          0
+        ],
+        [
+          "W",
+          66,
+          0
+        ],
+        [
+          "W",
+          67,
+          0
+        ],
+        [
+          "W",
+          68,
+          0
+        ],
+        [
+          "W",
+          69,
+          0
+        ],
+        [
+          "W",
+          70,
+          0
+        ],
+        [
+          "W",
+          71,
+          0
+        ],
+        [
+          "R",
+          128,
+          86
+        ],
+        [
+          "R",
+          129,
+          2
+        ],
+        [
+          "R",
+          130,
+          107
+        ],
+        [
+          "R",
+          131,
+          1
+        ],
+        [
+          "R",
+          132,
+          17
+        ],
+        [
+          "R",
+          133,
+          34
+        ],
+        [
+          "W",
+          64,
+          86
+        ],
+        [
+          "W",
+          65,
+          2
+        ],
+        [
+          "W",
+          66,
+          107
+        ],
+        [
+          "W",
+          67,
+          1
+        ],
+        [
+          "R",
+          132,
+          17
+        ],
+        [
+          "W",
+          68,
+          17
+        ],
+        [
+          "R",
+          133,
+          34
+        ],
+        [
+          "W",
+          69,
+          34
+        ]
+      ],
+      "short": []
+    },
+    "qualification_sha256": "7c174b578a122fa340083ab77e8b02107f6b9e347f24a3906b66727cc2d248a3",
+    "span_authority_sites": {
+      "copy_service": {
+        "branch": 93,
+        "capability": 57,
+        "derived_spans": 12,
+        "frame": 20,
+        "loop": 1,
+        "write": 15
+      },
+      "first_slice": {
+        "branch": 14,
+        "capability": 16,
+        "derived_spans": 3,
+        "frame": 5,
+        "loop": 2,
+        "write": 18
+      }
+    },
+    "static_frame_bounds": {
+      "copy_service": {
+        "CanSubmit": {
+          "cap_slots": 6,
+          "frames": 3,
+          "int_slots": 25,
+          "slots": 31
+        },
+        "CanTake": {
+          "cap_slots": 4,
+          "frames": 2,
+          "int_slots": 11,
+          "slots": 15
+        },
+        "CanTransitionSlot": {
+          "cap_slots": 0,
+          "frames": 1,
+          "int_slots": 3,
+          "slots": 3
+        },
+        "CopyStagedPrefix": {
+          "cap_slots": 4,
+          "frames": 1,
+          "int_slots": 2,
+          "slots": 6
+        },
+        "DecodeSlotState": {
+          "cap_slots": 0,
+          "frames": 1,
+          "int_slots": 1,
+          "slots": 1
+        },
+        "HasLiveRequestId": {
+          "cap_slots": 4,
+          "frames": 2,
+          "int_slots": 15,
+          "slots": 19
+        },
+        "InitGeneration": {
+          "cap_slots": 0,
+          "frames": 2,
+          "int_slots": 5,
+          "slots": 5
+        },
+        "LowByte": {
+          "cap_slots": 0,
+          "frames": 1,
+          "int_slots": 1,
+          "slots": 1
+        },
+        "PayloadLimit": {
+          "cap_slots": 0,
+          "frames": 1,
+          "int_slots": 1,
+          "slots": 1
+        },
+        "ReadU32": {
+          "cap_slots": 2,
+          "frames": 1,
+          "int_slots": 5,
+          "slots": 7
+        },
+        "RingOccupancy": {
+          "cap_slots": 0,
+          "frames": 1,
+          "int_slots": 3,
+          "slots": 3
+        },
+        "SlotIndex": {
+          "cap_slots": 0,
+          "frames": 1,
+          "int_slots": 2,
+          "slots": 2
+        },
+        "SlotStateCode": {
+          "cap_slots": 0,
+          "frames": 1,
+          "int_slots": 1,
+          "slots": 1
+        },
+        "StepSlotTransition": {
+          "cap_slots": 0,
+          "frames": 2,
+          "int_slots": 6,
+          "slots": 6
+        },
+        "Submit": {
+          "cap_slots": 12,
+          "frames": 4,
+          "int_slots": 39,
+          "slots": 51
+        },
+        "Take": {
+          "cap_slots": 8,
+          "frames": 3,
+          "int_slots": 24,
+          "slots": 32
+        },
+        "UsizeToU32": {
+          "cap_slots": 0,
+          "frames": 1,
+          "int_slots": 1,
+          "slots": 1
+        },
+        "ViewValid": {
+          "cap_slots": 0,
+          "frames": 2,
+          "int_slots": 5,
+          "slots": 5
+        },
+        "WriteSlotStateBytes": {
+          "cap_slots": 2,
+          "frames": 1,
+          "int_slots": 3,
+          "slots": 5
+        },
+        "WriteU32": {
+          "cap_slots": 2,
+          "frames": 2,
+          "int_slots": 3,
+          "slots": 5
+        }
+      },
+      "first_slice": {
+        "ComputePacketChecksum": {
+          "cap_slots": 1,
+          "frames": 1,
+          "int_slots": 4,
+          "slots": 5
+        },
+        "CopyPacketToDst": {
+          "cap_slots": 4,
+          "frames": 1,
+          "int_slots": 1,
+          "slots": 5
+        },
+        "PrepareAndValidatePacket": {
+          "cap_slots": 6,
+          "frames": 2,
+          "int_slots": 10,
+          "slots": 13
+        },
+        "PrepareSliceHeader": {
+          "cap_slots": 2,
+          "frames": 1,
+          "int_slots": 1,
+          "slots": 3
+        },
+        "WritePacket8": {
+          "cap_slots": 1,
+          "frames": 1,
+          "int_slots": 8,
+          "slots": 9
+        }
+      }
+    }
+  },
+  "handoff_sha256": "ae238eb43b7085b899efa7a16debbe2a36f683158a23aaa7cbe8badaa7a9de7f",
+  "interim_compiler_retired": false,
+  "native_manifest_sha256": "db0c5d46b69927621320ec0a703bdc498b3ae54f78f13abe0a36bb24557b8307",
+  "production_admission": false,
+  "proof_replayed": false,
+  "raw_ir_rechecked": true,
+  "refusal_controls": 5,
+  "revision": "0e19e94150f5d3c7faedb87ffd53b7b3ac5ec619",
+  "schema": "verifiedos-holdfast-native-ir/1",
+  "source_interpretation_checked": false,
+  "theorems": 8
+}
