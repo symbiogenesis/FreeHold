@@ -48,6 +48,46 @@ other embedding APIs are import failures, not missing core features. Qualificati
 includes independent unmodified modules exercising every core feature and
 cross-feature interactions; a partially implemented engine cannot close the gate.
 
+### Detached object evidence
+
+Q34h supplies standard bytes and may propose an access witness. Q50c takes
+the expected module closure, semantics, profile, limits, import adapter,
+allocation contract and live binding from the host independently. Use
+[Almide's instruction checks and RichWasm's layout judgments](../../assurance/proof-reuse/parsers.md#guest-object-evidence)
+to separate two questions.
+
+1. Does the witness describe the operation in those bytes? Identify its
+   memory, operands and access width from the instruction. Derive the
+   source and destination objects from the interface and allocation history.
+   Account for all reachable accesses, aliases and outstanding imports.
+2. Does each operation preserve the contract? Check both extents of a bulk
+   copy against their designated fields, read initialization and write
+   permission. Retiring a binding invalidates its outstanding references.
+   Re-establish ownership and initialization from the authenticated state
+   on restore. A matching address in the new activation supplies no such evidence.
+
+The [host control](../../../components/wasm-host/test/object_access.mjs)
+exercises one fixed `memory.copy` in a standard module's start function.
+It reconstructs the whole module from the proposed operands and checks
+the host's independent layout before instantiation. Moving the destination
+by one byte changes the next field. Moving it by five changes the adjacent
+object. Both variants validate and perform the write in disposable Core
+instances. The control refuses both even with updated digests and operands.
+It also refuses a missing witness, an uninitialized source, a read-only
+destination, a substituted memory and an old activation. Run from the
+repository root with the [pinned Node runner](../../../tools/wasm-oracle/README.md#pinned-environment).
+
+```sh
+sh tools/wasm-oracle/node.sh components/wasm-host/test/object_access.mjs
+```
+
+The [host lifecycle controls](../../../components/wasm-host/README.md#lifecycle-operations)
+exercise the receiving side of slot reuse. These are independent development
+fixtures. The single instruction shape gives no general validator, authenticated
+proof or production verdict. Q50c still needs the real producer and adapter,
+external module, private workflow, live delayed completion and checked evidence
+for every [required route](../../spec.md#r-14-013i).
+
 ## Operations
 
 ### Resident producer starting point
