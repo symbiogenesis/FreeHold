@@ -45,6 +45,9 @@ Q25BA_IMPACT_PREFIXES: Final[tuple[str, ...]] = (
     "tools/rocq/sync_core",
     "tools/toolchain/first_slice.py",
     "tools/toolchain/packet_",
+    "tools/toolchain/PacketClight",
+    "tools/toolchain/PacketObserver.ml",
+    "tools/toolchain/cli/holdfast_parser.py",
     "tools/toolchain/verifiedos_handoff.py",
     "tools/toolchain/freehold_handoff.py",
     "tools/toolchain/core_soundness.py",
@@ -397,6 +400,13 @@ def _render_pin_region(
                     f"checks {clight['temporaries']} temporary producers for {clight['sites']} addition sites. "
                     f"The {clight['theorems']} Clight theorems use {clight['assumptions']} distinct assumptions."
                 )
+                if representation := clight.get("representation"):
+                    p2 += (
+                        f" The private observer matches {representation['nodes']} Clight records for "
+                        f"{representation['operands']} operands and rejects {representation['refusals']} altered observations. "
+                        f"The {representation['memory_theorems']} CompCert memory theorems use the same assumptions. "
+                        "Shifting the stores by one byte breaks the proof."
+                    )
             if "checksum_sites" in src_info:
                 sites = int(src_info["checksum_sites"])
                 refusals = int(src_info["source_core_refusals"])

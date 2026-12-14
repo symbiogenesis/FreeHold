@@ -1926,6 +1926,7 @@ def _resolve_artifact_bundle(
 
 def verify_packet_clight(
     raw: bytes, dump: bytes, qualification: dict[str, Any], handoff: dict[str, Any],
+    representation: bytes | None = None,
 ) -> dict[str, Any]:
     """Check the packet replay before staging and reconstruct its summary offline."""
     report = _json_object(Path("packet-clight.json"), raw, None)
@@ -1934,7 +1935,7 @@ def verify_packet_clight(
     except (KeyError, TypeError, ValueError) as error:
         raise ReadinessError(f"packet Clight replay differs: {error}") from error
     assumptions = report["rocq"]["theorem_assumptions"]
-    return {
+    summary: dict[str, Any] = {
         "sha256": _sha256_bytes(raw),
         "sites": len(report["sites"]),
         "temporaries": len(report["typed_temporaries"]),
@@ -1943,6 +1944,23 @@ def verify_packet_clight(
         "assumptions": len({item for items in assumptions.values() for item in items}),
         "production_admission": report["production_admission"],
     }
+    if holdfast_handoff_census.requires_representation(handoff["git_revision"]):
+        if representation is None:
+            raise ReadinessError("packet Clight representation report missing")
+        supplement = _json_object(Path("packet-representation.json"), representation, None)
+        try:
+            holdfast_clight.verify_representation(supplement, report, handoff)
+        except ValueError as error:
+            raise ReadinessError(f"packet Clight representation differs: {error}") from error
+        internal = supplement["internal_clight"]
+        summary["representation"] = {
+            "sha256": _sha256_bytes(representation),
+            "nodes": len(internal["nodes"]),
+            "operands": internal["operand_count"],
+            "refusals": len(internal["refused_observations"]),
+            "memory_theorems": len(supplement["memory"]["statement_sha256"]),
+        }
+    return summary
 
 
 def _verify_readiness_audits(
@@ -2628,6 +2646,9 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
         raise ReadinessError("q25ba: the active pin requires packet reconstruction and theorem erasure")
     if holdfast_handoff_census.requires_clight(revision) and not holdfast_handoff_census.requires_clight(q25ba_rev):
         raise ReadinessError("q25ba: the active pin requires the packet Clight replay")
+    if (holdfast_handoff_census.requires_representation(revision)
+            and not holdfast_handoff_census.requires_representation(q25ba_rev)):
+        raise ReadinessError("q25ba: the active pin requires the packet Clight representation replay")
     handoff_verify_path = q25ba_dir / "handoff-verify.json"
     handoff_verify = _retained_json(handoff_verify_path) if record_exists(handoff_verify_path) else {}
     handoff = _load_json_object(q25ba_dir / "verifiedos-handoff.json.gz", gzipped=True)
@@ -2822,7 +2843,11 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
             dump = gzip.decompress(_retained_bytes(q25ba_dir / "first_slice.light.c.gz"))
         except (OSError, EOFError) as error:
             raise ReadinessError("invalid packet Clight dump") from error
-        clight = verify_packet_clight(_retained_bytes(q25ba_dir / "packet-clight.json"), dump, packet_qualification, handoff)
+        representation = (_retained_bytes(q25ba_dir / "packet-representation.json")
+                          if holdfast_handoff_census.requires_representation(q25ba_rev) else None)
+        clight = verify_packet_clight(
+            _retained_bytes(q25ba_dir / "packet-clight.json"), dump, packet_qualification, handoff, representation,
+        )
         metadata = _as_dict(full_comparison.get("readiness_audits"), "q25ba.readiness_audits")
         expected = _as_dict(metadata.get("packet_clight"), "q25ba.packet_clight")
         if readiness_audits is None or _canonical_json(expected) != _canonical_json(clight):
@@ -2890,6 +2915,8 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
                 ready_locally.extend(("q25at_packet_module_erasure_and_reconstruction", "q25at_packet_guard_word_equations"))
         if "packet_clight" in readiness_audits:
             ready_locally.extend(("q25at_erased_packet_span_resources", "q25ba_typed_clight_additions"))
+            if "representation" in readiness_audits["packet_clight"]:
+                ready_locally.append("q25ba_internal_clight_and_compcert_memory")
         if "Q25fe_smt_trial" in readiness_audits:
             ready_locally.append("q25fe_reflective_smt_checker")
 

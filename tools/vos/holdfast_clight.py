@@ -45,6 +45,16 @@ _CONTEXT: Final = sorted([
     "compcert.lib.Axioms.proof_irr",
 ])
 
+# The private Q39 rebuild binds its source and dependency snapshots, OCaml
+# switch, observer, patched driver, link command and both compiler binaries.
+_OBSERVER_BUILD: Final = "65f0d886ea30b318718cc21b8148971d84c8be9d3150a4df8abf50f1f78620a3"
+_REPRESENTATION_PREMISES: Final = "30eca6fd66a8d2f7fd8944dd424c3fe5732f700a6948b33e877ea3777f1171d7"
+_MEMORY_STATEMENTS: Final = {
+    "packet_memory": "078c8d94854419f6b6876e417ef9db3e9ed2dbce5b71e0e8fd2901f545dc7cf7",
+    "checksum_memory": "bfc1687b577fb7c0bdf6f8206a6c7034e3f34bc76b4a9628dec3c96651e4c038",
+    "memory_controls": "7e04621acae7fb3e820d7f35b10a9a973d017adcd99b4276d3ce6a27706ee9de",
+}
+
 
 def _canonical(value: object) -> bytes:
     return json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("ascii")
@@ -203,3 +213,69 @@ def verify(report: Record, qualification: Record, receipt_sha256: str, handoff: 
         _kernel(report["rocq"], coverage, qualification["toolchain"])
     except (AttributeError, IndexError, KeyError, OverflowError, TypeError) as error:
         raise ValueError(f"malformed packet Clight evidence: {error}") from error
+
+
+def _observer_nodes(temporaries: Record) -> list[str]:
+    """Reconstruct the annotated operations from the reviewed Q39 declaration order."""
+    types = {
+        "unsigned char": "u8", "unsigned char *": "*u8",
+        "struct holdfast_span_byte *": "*struct#1", "unsigned long long": "u64",
+    }
+
+    def operand(function: int, operation: int) -> str:
+        name = _temporary(function, operation)
+        row = temporaries[name]
+        return f"{name[1:]}#{row['value_id']}:{types[row['type']]}"
+
+    backing, cursor, offset = (operand(_READ, i) for i in (1, 4, 5))
+    bound, index, limit, arena, packet, step = (operand(_CHECKSUM, i) for i in range(2, 8))
+    read = f"holdfast_span_read#{_READ}"
+    signature = "u8(*u8,*struct#1,u64)"
+    loop = f"ComputePacketChecksum#{_CHECKSUM}"
+    check = f"PrepareAndValidatePacket#{_VALIDATOR} set"
+    nodes = [
+        "span 1 cursor:u64 base:u64 length:u64 tag:i32 perm_read:i32 perm_write:i32",
+        f"{read} signature {signature}",
+        f"{read} builtin __vos_typed_{_READ}_6 {backing} mul:i64(cast:i64(add:u64({cursor},{offset})),1:i64)",
+        f"{loop} guard lt:i32({bound},4:u64)",
+        f"{loop} guard lt:i32({index},{limit})",
+        f"{loop} call {read} {signature} {arena} {packet} add:u64(4:u64,{step})",
+        f"{check} cast:u64({operand(_VALIDATOR, 44)})",
+        f"{check} gt:i32({operand(_VALIDATOR, 63)},4:u64)",
+    ]
+    for addition in (65, 73):
+        total, length = (operand(_VALIDATOR, addition + i) for i in (4, 5))
+        nodes.append(f"{check} add:u64(4:u64,{operand(_VALIDATOR, addition)})")
+        nodes.append(f"{check} gt:i32({total},{length})")
+    return nodes
+
+
+def verify_representation(report: Record, clight: Record, handoff: Record) -> None:
+    """Join the private observer and memory audit to the verified expression replay."""
+    try:
+        closure = handoff["source_closure"]
+        _match(report["source_closure_sha256"], digest_bytes(_canonical(closure)), "representation source closure")
+        _match(digest_bytes(_canonical(report["premises"])), _REPRESENTATION_PREMISES, "representation premises")
+        _match({key: value for key, value in report.items() if key not in ("internal_clight", "memory")}, {
+            **clight, "scope": "holdfast-packet-clight-representation", "premises": report["premises"],
+        }, "representation expression replay")
+
+        internal = report["internal_clight"]
+        build = internal["build"]
+        _match(digest_bytes(_canonical(build)), _OBSERVER_BUILD, "observer build")
+        _match(build["compiler_sha256"], clight["ccomp_sha256"], "observer compiler")
+        _match(build["observer_sha256"], closure["tools/toolchain/PacketObserver.ml"], "observer source")
+        nodes = _observer_nodes(clight["typed_temporaries"])
+        _match(internal, {
+            "build": build, "span_tag": 1, "operand_count": 16, "nodes": nodes,
+            "nodes_sha256": digest_bytes(("\n".join(nodes) + "\n").encode("ascii")),
+            "refused_observations": ["signed_sum", "unsigned_displacement", "wrong_span_tag", "narrow_comparison"],
+        }, "internal observations")
+        _match(report["memory"], {
+            "unit_sha256": {"PacketClightMemory.v": closure["tools/toolchain/PacketClightMemory.v"]},
+            "statement_sha256": _MEMORY_STATEMENTS,
+            "theorem_assumptions": dict.fromkeys(_MEMORY_STATEMENTS, _ASSUMPTIONS),
+            "context_axioms": _CONTEXT, "shifted_store_refused": True,
+        }, "memory proof")
+    except (AttributeError, IndexError, KeyError, OverflowError, TypeError) as error:
+        raise ValueError(f"malformed packet Clight representation: {error}") from error

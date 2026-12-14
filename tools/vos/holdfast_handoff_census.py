@@ -140,6 +140,7 @@ CLIGHT_SOURCES: Final = {
 
 # The compiler shares source coordinates and full digests across elaboration
 # and lowering. The cold-branch producer compares the normalized records.
+SESSION_REVISION: Final = "33a470e70bc8e9dbbf469a0fa16fd9be26004662"
 SESSION_SOURCES: Final = {
     **CLIGHT_SOURCES,
     "tools/toolchain/__init__.py": "1852f1ccb9e37d8ecc437929d284db29f962b2df661670503592443621ad51bc",
@@ -154,9 +155,25 @@ SESSION_SOURCES: Final = {
 }
 
 
+REPRESENTATION_SOURCES: Final = {
+    **SESSION_SOURCES,
+    "tools/toolchain/cli/holdfast_parser.py": "f48525326e7651fcbc10b07efbd0c9488d8a337e41561420a70243210af6c52e",
+    "tools/toolchain/packet_clight_nodes.py": "aed8d9ad9fa275e5df815fabe09ef94aec897ec9ac1519f3dafa544f46b0ed13",
+    "tools/toolchain/packet_clight_observer.py": "6c0bf8a8e84cfa799446813e4895c060ee68670888e36d27ef8475fb1f0140cb",
+    "tools/toolchain/packet_clight_representation.py": "acbbe36940983ae68b90231a7db434d2a649ca96a55c7fd954f17f69e743f448",
+    "tools/toolchain/PacketObserver.ml": "a3c8e3ac641ce080b84bfbbac1de5f6a2387fc4f53dfafe2adf211bdbf3c85ce",
+    "tools/toolchain/PacketClightMemory.v": "b68f4204df5644dace1a522f1a7bd0a3c0dd3e4d5137f50292327e0d3e476c23",
+}
+
+
 def requires_clight(revision: str) -> bool:
     """New packet handoffs bind erased span resources and the Q39 replay together."""
     return requires_packet_reconstruction(revision) and revision != RECONSTRUCTION_REVISION
+
+
+def requires_representation(revision: str) -> bool:
+    """Only historical expression replays predate the internal nodes and memory laws."""
+    return requires_clight(revision) and revision not in (CLIGHT_REVISION, SESSION_REVISION)
 
 
 _QUALIFIED: Final = "local-qualified-pending-external"
@@ -404,7 +421,8 @@ def validate_handoff_census(
         REVIEWED_REVISION: _REVIEWED_SOURCES,
         RECONSTRUCTION_REVISION: RECONSTRUCTION_SOURCES,
         CLIGHT_REVISION: CLIGHT_SOURCES,
-    }.get(revision, SESSION_SOURCES)
+        SESSION_REVISION: SESSION_SOURCES,
+    }.get(revision, REPRESENTATION_SOURCES)
     for path, digest in reviewed_sources.items():
         _require(_closure_digest(closure, path) == digest, f"unreviewed source_closure input {path}")
     _require(_module_path("loop_borrowing") not in closure, "unreviewed Q25cf optional sibling")

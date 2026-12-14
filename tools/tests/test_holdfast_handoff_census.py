@@ -164,7 +164,7 @@ def _reconstruction_census() -> None:
     reject(handoff, "source_closure")
     closure = handoff["source_closure"]
     del closure["tools/toolchain/verifiedos_handoff.py"]
-    closure.update(holdfast_handoff_census.SESSION_SOURCES)
+    closure.update(holdfast_handoff_census.REPRESENTATION_SOURCES)
     loan = handoff["local_producers"]["Q25fg"]
     loan["local_status"] = "closed"
     sibling = "tools/toolchain/loan_pair_routes.py"
@@ -193,6 +193,9 @@ def _reconstruction_census() -> None:
         "tools/toolchain/source.py", "tools/toolchain/elaborate_protocol.py", "tools/toolchain/elaborate.py",
         "tools/toolchain/sync_lowering.py", "tools/toolchain/first_slice.py",
         "tools/toolchain/parser/parser.mly",
+        "tools/toolchain/cli/holdfast_parser.py", "tools/toolchain/packet_clight_nodes.py",
+        "tools/toolchain/packet_clight_observer.py", "tools/toolchain/packet_clight_representation.py",
+        "tools/toolchain/PacketObserver.ml", "tools/toolchain/PacketClightMemory.v",
         "tools/toolchain/packet_clight.py", "tools/toolchain/packet_clight_sites.py", "tools/toolchain/packet_clight_dump.py",
         "tools/toolchain/freehold_handoff.py", "tools/toolchain/packet_entry_audit.py",
         "tools/rocq/packet_entry_bridge.v", "tools/rocq/packet_entry_exclusion.v", "tools/rocq/packet_span_layout.v",
