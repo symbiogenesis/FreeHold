@@ -462,11 +462,29 @@ selected DET result for each case. Check fixed-dot modular accumulation and
 signed-zero multiplication in both operand orders and floating widths, including
 applicable SIMD. Verify decoded memory and table index widths for the 64-bit
 fixtures and include mixed-width invalid modules under the coverage gap tracked
-in [PR 2177](https://github.com/WebAssembly/spec/pull/2177). Qualify nested frame
-and explicit return typing under the semantic gap tracked in
-[PR 2226](https://github.com/WebAssembly/spec/pull/2226).
+in [PR 2177](https://github.com/WebAssembly/spec/pull/2177).
+
+Compare the [selected frame rule](https://github.com/WebAssembly/spec/blob/e7a9df7cdd351df9d8d8546a53248669d51c1aa8/specification/wasm-3.0/7.1-soundness.configurations.spectec#L37-L42)
+with the [correction merged through PR 2357](https://github.com/WebAssembly/spec/blob/46062216fd41216ab7800d950edbdfea35e1e46b/specification/wasm-3.0/7.1-soundness.configurations.spectec#L37-L41).
+The latter installs the result type in the frame body's return context.
+Record which rule the generated semantics use. Exercise nested frames with
+distinct return types, explicit returns and a mismatched result that must fail.
+The [overlapping proposal](../upstream-prs.md#upstream-37) has its own review status.
+
+Replay the [mixed scalar and vector cases](../upstream-prs.md#upstream-51)
+before counting them in the manifest. Check stack types, scalar order and all
+128 vector bits across block parameters, branches, returns and typed `select`.
+Reject a branch with the wrong target signature. Contributor clearance alone
+provides no fixture result.
 
 ### Host import replay
+
+The [selected host soundness rule](https://github.com/WebAssembly/spec/blob/e7a9df7cdd351df9d8d8546a53248669d51c1aa8/document/core/exec/instructions.rst#L404-L414)
+already requires a nonempty set of outcomes for valid calls. At Q34g-iii
+reject an empty set, distinguish a successful return of zero values from a
+trap, and check each permitted outcome of a mixed case. Include suspended
+calls that resume or are cancelled. A possible divergence supplies no
+termination guarantee. [Host-call clarification](../upstream-prs.md#upstream-50)
 
 Q34g-ii, iii and vi share the [same guest bytes and checks](../../../tools/wah-trial/resume.c).
 Run the [offline comparison](../../../tools/wah-trial/run.sh) on Linux or in

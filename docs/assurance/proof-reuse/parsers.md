@@ -138,9 +138,28 @@ Print Assumptions ARP_Packet_Header_decoder.
 
 **Disposition.** Principal same-language curation candidate for CJ-WASM/CJ-WASM-SOUND. Its README calls the binary parser unverified. `theories/simd_execute.v` uses `Parameter app_vunop_str` and related external operations; `wasm_parray.v` declares array interface properties. These need a target-specific assumption audit and concrete realizations. The development's Wasm 2.0 plus selected extensions and opaque SIMD execution do not by themselves close R-14-013d's complete semantic/refinement obligation. No library pin alone retires robust host confinement, fixed memory planning or local interpreter lowering.
 
-**Updated qualification candidate, 2026-10-23.** Read [`58a3d3f8b7af4dc8aa9351f254a9e672643b21f8`](https://github.com/WasmCert/WasmCert-Coq/tree/58a3d3f8b7af4dc8aa9351f254a9e672643b21f8) for Q34g's next source qualification. Upstream [PR 99](https://github.com/WasmCert/WasmCert-Coq/pull/99), merged 2026-10-12, corrects two inconsistent array-interface assumptions: `get_make_copy` now applies only within the copied prefix, and `arr_set_gen_lookup` requires the entire update to fit. [PR 100](https://github.com/WasmCert/WasmCert-Coq/pull/100) also makes a zero-length native update return before the bulk-update path. The earlier inventoried edition predates these corrections; it supplies no accepted array realization. This corrected edition is also the source already selected for the separate [CertiRocq compatibility trial](../../../tools/opam/certirocq-compatibility.md#bounded-candidate-contract); its host-oracle role supplies no device-engine theorem.
+**Q34g source comparison.** U-15 starts from
+[WasmCert-Rocq `c57efcb7`](https://github.com/WasmCert/WasmCert-Rocq/tree/c57efcb7d9948e9b4ba557fbf7eb6aa8908dfed9).
+Its [manifest](https://github.com/WasmCert/WasmCert-Rocq/blob/c57efcb7d9948e9b4ba557fbf7eb6aa8908dfed9/rocq-wasm.opam)
+admits Rocq 9.3, requires CompCert 3.14 or later and pins `wasm` 2.0.2.
+The [licence](https://github.com/WasmCert/WasmCert-Rocq/blob/c57efcb7d9948e9b4ba557fbf7eb6aa8908dfed9/LICENSE.txt)
+retains the LGPL-2.1-or-later exception for `src/Parray/`. Use the commit
+identity because the [CertiRocq trial](../../../tools/opam/certirocq-compatibility.md#bounded-candidate-contract)
+used `58a3d3f8` with the same 2.2.1 version string and a different prover bound.
+[PR 104](https://github.com/WasmCert/WasmCert-Rocq/pull/104) also changes
+`normalise` at the [trial stop](../../../tools/opam/certirocq-compatibility.md#native-trial-verdict).
+The recorded trial and production oracle remain unchanged.
 
-The corrected [package manifest](https://github.com/WasmCert/WasmCert-Coq/blob/58a3d3f8b7af4dc8aa9351f254a9e672643b21f8/coq-wasm.opam) admits Rocq 9.0 through 9.2, still excluding the locked 9.3, and replaces vendored CompCert files with a `coq-compcert >= 3.14` dependency. Its [license instrument](https://github.com/WasmCert/WasmCert-Coq/blob/58a3d3f8b7af4dc8aa9351f254a9e672643b21f8/LICENSE.txt) retains the LGPL-2.1-or-later `src/Parray/` exception. Qualify the corrected bounds and a concrete array implementation together, including copied-prefix, default-suffix, overflowing-update and zero-length controls. Q34g still owes the full language, concrete numerics/SIMD, parser, host and native refinement joins; this source reading changes no selected pin, lock or acceptance verdict.
+Qualify the copied-prefix and update bounds from
+[PR 99](https://github.com/WasmCert/WasmCert-Rocq/pull/99), zero-length
+updates from [PR 100](https://github.com/WasmCert/WasmCert-Rocq/pull/100)
+and the default vector and read-before-write behavior from
+[PR 108](https://github.com/WasmCert/WasmCert-Rocq/pull/108). Check the
+default suffix, overflow, both overlap directions and persistence of the old
+value. Compare the [list-backed memory proposal](../../implementation/upstream-prs.md#upstream-54)
+with the array implementation and audit assumptions on the specialized
+interpreter theorem. Q34g still owns Core 3.0 coverage, concrete numerics
+and SIMD, the parser, host behavior and native refinement.
 
 ### Iris-Wasm: the robust-confinement theorem family
 
