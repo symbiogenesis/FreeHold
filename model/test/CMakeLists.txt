@@ -152,15 +152,19 @@ function(download_riscv_tests DOWNLOAD_PATH TARBALL_NAME DOWNLOAD_URL)
             message(FATAL_ERROR "Failed to download ${TARBALL_NAME}: ${error_message}")
         endif()
 
-        # Create directory and extract the tar.gz file into it
-        file(MAKE_DIRECTORY "${DOWNLOAD_PATH}/${TARBALL_NAME}")
+        # CMake's archive reader can report truncated data on stderr and
+        # still return success. Require a clean extraction before recording it.
+        # A leftover manifest must never authorize a partial extraction.
+        file(REMOVE "${manifest}")
+        file(MAKE_DIRECTORY "${suite}")
         execute_process(
-            COMMAND ${CMAKE_COMMAND} -E tar xzf "${DOWNLOAD_PATH}/${TARBALL_NAME}.tar.gz"
-            WORKING_DIRECTORY "${DOWNLOAD_PATH}/${TARBALL_NAME}"
-            RESULT_VARIABLE extract_result
+            COMMAND "${CMAKE_COMMAND}" -E tar xzf "${suite}.tar.gz"
+            WORKING_DIRECTORY "${suite}"
+            COMMAND_ERROR_IS_FATAL ANY
+            ERROR_VARIABLE extract_diagnostics
+            ECHO_ERROR_VARIABLE
         )
-
-        if(NOT extract_result EQUAL 0)
+        if(NOT extract_diagnostics STREQUAL "")
             message(FATAL_ERROR "Failed to extract ${TARBALL_NAME}")
         endif()
 
