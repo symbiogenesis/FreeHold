@@ -1,0 +1,131 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Synthetic controls for the HoldFast development pilot review."""
+
+import json
+import tempfile
+from pathlib import Path
+from typing import Any
+from unittest.mock import patch
+
+from tests.harness import Case, ensure
+from vos import copy_q25bb_client, holdfast_pilot
+from vos import holdfast_native_ir as ir
+
+INDEPENDENT_CASES = True
+type Row = dict[str, Any]
+
+
+def _signed(data: Row) -> Row:
+    return data | {"manifest_sha256": ir._sha(ir._canonical(data))}
+
+
+def _fixture() -> tuple[Row, dict[str, bytes], Row]:
+    packet, service = "examples/first_slice.hf", "examples/copy_service.hf"
+    old = {packet: "0" * 64, service: "1" * 64, "old": "2" * 64}
+    closure = {packet: "3" * 64, service: "1" * 64, "new": "2" * 64}
+    previous = _signed({"git_revision": "a" * 40, "source_closure": old})
+    claims = {name: dict.fromkeys(keys, False) for name, keys in ir._DEPLOYED_CLAIMS.items()}
+    protected = {"report": "/test/report.json", "report_sha256": ir._sha(b"protected")}
+    receipt = ir._sha(b"packet")
+    manifest = _signed({
+        "schema": 1, "scope": "holdfast-freehold-handoff-v1", "git_revision": "b" * 40,
+        "source_closure": closure, "replay_rocq": True, "run_live_checks": True,
+        "local_producers": {key: {"live_check": {"accepted": key != "Q25ba"}} for key in ("Q25ba", "Q25bb", "Q25dd")},
+        "protected_entry": protected, "packet_replay": {"receipt_sha256": receipt, "proof_replayed": False},
+        "deployed_claims": {key: value | {"descriptions": {}} for key, value in claims.items()},
+        "production_admission": False, "artifact_accepted": False, "full_machine_refinement_closed": False,
+    })
+    decision = {
+        "schema": 1, "scope": "holdfast-packet-clight-decision", "producer_revision": manifest["git_revision"],
+        "source_closure_sha256": ir._sha(ir._canonical(closure)), "receipt_sha256": receipt,
+        "ccomp_sha256": copy_q25bb_client.Q39_COMPILER_SHA256, "compiler_replayed": True, "proof_replayed": True,
+        "production_admission": False, "full_machine_refinement_closed": False,
+    }
+
+    def client(source: str) -> Row:
+        return {"schema": 2, "scope": "holdfast-native-stage0-ir-v2", "source_path": source,
+                "source_sha256": closure[source]}
+
+    files = {
+        "handoff/handoff.json": ir._canonical(manifest), "packet-decision.json": ir._canonical(decision),
+        "copy-ir.json": ir._canonical(client(service) | {"erased_ir": client(service)}),
+        "packet-ir.json": ir._canonical(client(packet) | {"erased_ir": client(packet)}),
+        "emitted_slots.v": b"projection",
+        "copy-slots.json": ir._canonical({
+            "scope": "stage0-schema2-copy-slot-replay", "source_sha256": closure[service],
+            "erased_ir_sha256": ir._sha(ir._canonical(client(service))), "projection_sha256": ir._sha(b"projection"),
+            "accepted": True, "axioms": [], "production_admission": False,
+        }),
+    }
+    index = {
+        "schema": 1, "scope": "holdfast-freehold-pilot-review", "git_revision": manifest["git_revision"],
+        "base_revision": previous["git_revision"], "source_closure_sha256": decision["source_closure_sha256"],
+        "changed_sources": {"old": None, "new": closure["new"], packet: closure[packet]},
+        "receipt_sha256": receipt, "manifest_sha256": manifest["manifest_sha256"], "protected_entry": protected,
+        "files_sha256": {name: ir._sha(data) for name, data in files.items()},
+        "slot_projection_sha256": ir._sha(b"projection"), "deployed_claims": claims, "artifact_accepted": False,
+        "production_admission": False, "full_machine_refinement_closed": False,
+    }
+    return index, files, previous
+
+
+def _verify(index: Row, files: dict[str, bytes], previous: Row, directory: Path | None = None, *, reject: bool) -> None:
+    try:
+        result = holdfast_pilot.verify(ir._canonical(index), files["handoff/handoff.json"],
+                                       files["packet-decision.json"], previous, directory=directory)
+    except ValueError:
+        if not reject:
+            raise
+    else:
+        ensure(not reject and result == index, "incorrect pilot review verdict")
+
+
+def _offline() -> None:
+    index, files, previous = _fixture()
+    _verify(index, files, previous, reject=False)
+    for key, value in (
+        ("schema", True), ("extra", True), ("base_revision", "a" * 39), ("git_revision", "a" * 40),
+        ("changed_sources", {"old": None}), ("changed_sources", index["changed_sources"] | {"old": "2" * 64}),
+        ("production_admission", 0), ("deployed_claims", {}), ("slot_projection_sha256", "2" * 64),
+        ("files_sha256", index["files_sha256"] | {"extra": "0" * 64}),
+        ("files_sha256", index["files_sha256"] | {"packet-ir.json": "bad"}),
+    ):
+        _verify(index | {key: value}, files, previous, reject=True)
+    for name, key, value in (
+        ("handoff/handoff.json", "run_live_checks", False),
+        ("packet-decision.json", "proof_replayed", 1),
+        ("packet-decision.json", "receipt_sha256", "7" * 64),
+    ):
+        altered = ir._canonical(json.loads(files[name]) | {key: value})
+        with patch.dict(index["files_sha256"], {name: ir._sha(altered)}):
+            _verify(index, files | {name: altered}, previous, reject=True)
+
+
+def _portable() -> None:
+    index, files, previous = _fixture()
+    with tempfile.TemporaryDirectory() as tmp:
+        directory = Path(tmp)
+        for name, data in (files | {"handoff/packet/qualification.json": b"packet",
+                                   "handoff/protected/report.json": b"protected"}).items():
+            (directory / name).parent.mkdir(parents=True, exist_ok=True)
+            (directory / name).write_bytes(data)
+        _verify(index, files, previous, directory, reject=False)
+        for name, key, value in (
+            ("copy-slots.json", "axioms", ["unproved"]), ("copy-slots.json", "accepted", 1),
+            ("copy-slots.json", "erased_ir_sha256", "3" * 64), ("copy-slots.json", "projection_sha256", "4" * 64),
+            ("packet-ir.json", "source_sha256", "5" * 64), ("copy-ir.json", "schema", 1),
+        ):
+            altered = ir._canonical(json.loads(files[name]) | {key: value})
+            (directory / name).write_bytes(altered)
+            with patch.dict(index["files_sha256"], {name: ir._sha(altered)}):
+                _verify(index, files, previous, directory, reject=True)
+            (directory / name).write_bytes(files[name])
+        (directory / "emitted_slots.v").write_bytes(b"changed")
+        _verify(index, files, previous, directory, reject=True)
+
+
+def cases() -> list[Case]:
+    return [
+        Case("holdfast-pilot-offline-index", _offline),
+        Case("holdfast-pilot-portable-inputs", _portable),
+    ]
