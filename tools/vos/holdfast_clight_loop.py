@@ -38,7 +38,7 @@ def _loop_nodes(operands: dict[int, str]) -> list[str]:
     index, accumulator = "i#45:u64", "acc#79:u8"
 
     def move(number: int, source: str) -> str:
-        result, atom = operands[number].split("#")
+        result, atom = operands[number].split("#", 1)
         return f"move {atom.split(':')[0]} {result.removesuffix('_result')} {source}"
 
     def update(left: str, right: str) -> str:
