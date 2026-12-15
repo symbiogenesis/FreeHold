@@ -14,6 +14,7 @@ library paths under `share/sail/` to `LIBRARY_PREFIX`.
 
 import hashlib
 import json
+import ntpath
 import re
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -34,9 +35,6 @@ SOURCE_ROOT = "model/model"
 PROJECT_FILE = f"{SOURCE_ROOT}/riscv.sail_project"
 
 _SHA256_RE = re.compile(r"[0-9a-f]{64}")
-_RESERVED = frozenset(("CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$",
-                       *(f"{prefix}{digit}" for prefix in ("COM", "LPT")
-                         for digit in "123456789¹²³")))
 
 VERSION = 1
 
@@ -562,11 +560,8 @@ def parse(data: bytes, path: str = BUNDLE) -> Bundle:
 def owner_parts(rel: str) -> list[str]:
     """Validate portable path spelling before any owner or source-location lookup."""
     parts = rel.split("/")
-    if (not rel or any(part in ("", ".", "..") for part in parts)
-            or any(char in rel for char in '\\:<>"|?*')
-            or any(ord(char) < 32 or ord(char) == 127 for char in rel)
-            or any(part.endswith((" ", ".")) or part.split(".", 1)[0].upper() in _RESERVED
-                   for part in parts)):
+    if (any(part in ("", ".", "..") for part in parts)
+            or "\\" in rel or ":" in rel or "\x7f" in rel or ntpath.isreserved(rel)):
         raise BundleError(f"unsafe repository-relative path {rel!r}")
     return parts
 

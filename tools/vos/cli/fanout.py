@@ -75,7 +75,7 @@ def _clean(root: Path) -> None:
 
 
 def _location(root: Path, name: str) -> Path:
-    if not worktree._SLUG.fullmatch(name) or name in worktree._RESERVED:
+    if not worktree.portable_name(name):
         raise ValueError("batch must be a portable lowercase lane-style name")
     target = root / "out" / "fanout" / name
     for part in (root / "out", root / "out" / "fanout", target):

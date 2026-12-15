@@ -241,7 +241,9 @@ def _extraction_refuses_and_bounds() -> None:
                 ((_member("a/../../escape.log", b"x"),), "climbs out"),
                 ((_member("Mod.vo", b"x"),), "outside the allowlist"),
                 ((_member("tool.log", b"\x7fELF"),), "ELF magic"),
-                ((_member("nul.txt", b"a\0b"),), "NUL byte")):
+                ((_member("binary.txt", b"a\0b"),), "NUL byte"),
+                ((_member("logs/nul.txt", b"ok"),), "Windows-reserved"),
+                ((_member("logs/report:extra.log", b"ok"),), "Windows-reserved")):
             fresh = Path(scratch) / f"refused-{fragment.replace(' ', '-')}"
             found = reader.extract(_zip(*members), fresh)
             ensure(any(fragment in item for item in found) and not fresh.exists(),

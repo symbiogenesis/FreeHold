@@ -26,6 +26,7 @@ import ast
 import hashlib
 import io
 import json
+import ntpath
 import re
 import secrets
 import shutil
@@ -272,12 +273,14 @@ def cmd_dispatch(args: argparse.Namespace) -> int:
 
 
 def member_refusal(name: str) -> str | None:
-    """Return a refusal reason if archive member `name` is absolute or contains `..`."""
+    """Require a relative member name that can be written on either host."""
     posix = name.replace("\\", "/")
-    if not posix or posix.startswith("/") or re.match(r"^[A-Za-z]:", posix):
+    if not posix or posix.startswith("/") or ntpath.splitdrive(posix)[0]:
         return f"member {name!r} has an absolute path"
     if ".." in PurePosixPath(posix).parts:
         return f"member {name!r} climbs out of its directory"
+    if ntpath.isreserved(posix):
+        return f"member {name!r} has a Windows-reserved path"
     return None
 
 

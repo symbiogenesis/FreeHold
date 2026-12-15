@@ -10,6 +10,7 @@ import gzip
 import hashlib
 import io
 import json
+import ntpath
 import os
 import re
 import subprocess
@@ -493,12 +494,8 @@ def _portable(path: str) -> str:
             or PurePosixPath(path).as_posix() != path
             or any(part in (".", "..") for part in path.split("/"))):
         raise ValueError(f"noncanonical, absolute or traversing retained name {path!r}")
-    for part in path.split("/"):
-        if (any(ord(char) < 32 or char in '<>:"|?*' for char in part)
-                or part.endswith((".", " "))
-                or unicodedata.normalize("NFC", part) != part
-                or re.fullmatch(r"(?i)(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\..*)?", part)):
-            raise ValueError(f"ambiguous retained name {path!r}")
+    if ntpath.isreserved(path) or not unicodedata.is_normalized("NFC", path):
+        raise ValueError(f"ambiguous retained name {path!r}")
     return path
 
 

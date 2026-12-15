@@ -3,6 +3,7 @@
 
 import argparse
 import json
+import ntpath
 import os
 import re
 import shutil
@@ -17,8 +18,6 @@ from vos.corpus import find_root
 
 DIRECTORY = ".worktrees"
 _SLUG = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,78}[a-z0-9])?")
-_RESERVED = {"con", "prn", "aux", "nul", *(f"com{i}" for i in range(1, 10)),
-             *(f"lpt{i}" for i in range(1, 10))}
 _GIT_LOCATION = {"GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE"}
 
 
@@ -148,12 +147,17 @@ def _commit(root: Path, revision: str) -> str:
                 f"{revision}^{{commit}}").decode("ascii").strip()
 
 
+def portable_name(name: str) -> bool:
+    """Use the Windows filename rules for lane and batch names on both hosts."""
+    return _SLUG.fullmatch(name) is not None and not ntpath.isreserved(name)
+
+
 def _branch(root: Path, branch: str) -> None:
     validated = _git(root, "check-ref-format", "--branch", branch).decode("utf-8").strip()
     if validated != branch:
         raise WorktreeError("branch must be a literal fresh branch name")
     for part in branch.split("/"):
-        if part.casefold().split(".")[0] in _RESERVED:
+        if ntpath.isreserved(part):
             raise WorktreeError(f"branch contains a Windows-reserved component: {part}")
 
 
@@ -236,7 +240,7 @@ def _create_lanes(root: Path, specs: Sequence[tuple[str, str | None]], base: str
         raise WorktreeError("provide at least one lane name")
     seen: set[str] = set()
     for lane, _ in specs:
-        if not _SLUG.fullmatch(lane) or lane in _RESERVED:
+        if not portable_name(lane):
             raise WorktreeError("lane must be 1-80 lowercase letters/digits with interior hyphens, "
                                 "and cannot be a Windows-reserved name")
         if lane in seen:

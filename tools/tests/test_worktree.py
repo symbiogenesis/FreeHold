@@ -267,8 +267,9 @@ def _portable_names() -> None:
         for name in ("../escape", "nested/lane", "with\\separator", "CON", "con", "aux",
                      "lpt1", "com9", "MixedCase", "-option", "dot.", "white space", "x" * 81):
             _refused(lambda name=name: worktree.create(root, name, base), "lane must")
-        _refused(lambda: worktree.create(root, "valid-lane", base, branch="work/con"),
-                 "Windows-reserved")
+        for branch in ("work/con", "work/COM¹.txt", "work/conout$/nested", "work/invalid./sub"):
+            _refused(lambda branch=branch: worktree.create(root, "valid-lane", base, branch=branch),
+                     "Windows-reserved")
         _refused(lambda: worktree.create(root, "valid-lane", "--all"), "--base")
         ensure(not (root / ".worktrees").exists(), "bad names cannot write a worktree root")
 

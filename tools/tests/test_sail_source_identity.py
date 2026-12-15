@@ -103,7 +103,8 @@ def _schema_and_membership_fail_closed() -> None:
         raw["unexpected"] = "field"
         variants.append((raw, "malformed or unsupported"))
         for unsafe in ("model/model/../outside.sail", "model/model/C:/outside.sail",
-                       "model/model/NUL.sail", "model/model/a\\b.sail"):
+                       "model/model/NUL.sail", "model/model/a\\b.sail", "model/model/nul .sail",
+                       "model/model/LPT²/test.sail", "model/model/a\x7f.sail", "model/model/x?.sail"):
             raw = json.loads(baseline)
             raw["sources"]["sha256"] = {unsafe: "0" * 64}
             variants.append((raw, "unsafe"))
