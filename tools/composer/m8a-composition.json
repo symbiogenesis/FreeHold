@@ -486,7 +486,7 @@
         },
         {
           "path": "tools/generated/sail_riscv_model.json",
-          "sha256": "e33551ed3cd4b1f3fc1d0b221fddd788f59cd932044a18cb9620347129e9ea26"
+          "sha256": "8d302aeb02143c17d1fa9119b520460ddbe86ecfdea2ada8fca0df240f015357"
         },
         {
           "path": "tools/vos/__init__.py",
@@ -735,7 +735,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/copy-service.json",
-        "sha256": "f34c2e42d463b5babf8cd254afb5307b2cc40a730b79dc69f203cc10e9b384fa"
+        "sha256": "4835badb1b560f2a87ad88a43800351ad0500bd683437548c7b92303b2407391"
       },
       "artifact_slot": "copy-service-artifact",
       "entry": null,
