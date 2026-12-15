@@ -29,6 +29,9 @@ def _ambiguous_or_malformed_documents_refuse() -> None:
         ("", "empty YAML"),
         ("a: [", "invalid YAML"),
         ("a: b\n---\nc: d\n", "invalid YAML"),
+        ("%YAML 1.3\n---\non: yes\n", "invalid YAML"),
+        ("%YAML 1.1\n%YAML 1.2\n---\non: yes\n", "invalid YAML"),
+        ("%TAG !x! tag:example.com,2026:\n---\na: !x!bad v\n", "tag:example.com,2026:bad"),
         ("a: one\na: two\n", "duplicate YAML key 'a'"),
         ('a: one\n"\\x61": two\n', "duplicate YAML key 'a'"),
         ("a: {b: one, b: two}", "duplicate YAML key 'b'"),
@@ -62,7 +65,20 @@ def _yaml_line_breaks_keep_marks() -> None:
                f"source line splitting must follow YAML: {separator!r}")
 
 
+def _directives_preserve_text_and_marks() -> None:
+    for version in ("1.1", "1.2"):
+        source = (f"\ufeff%YAML {version}\r\n---\r\non: yes\r\n"
+                  "  # comment\r\ncount: 012\r\nempty: null\r\n")
+        root = yamlutil.read(source)
+        ensure(isinstance(root, MappingNode), "a directive must leave the mapping intact")
+        found = [(key.value, value.value, yamlutil.start(key).line, yamlutil.start(key).column)
+                 for key, value in root.value]
+        ensure(found == [("on", "yes", 2, 0), ("count", "012", 4, 0), ("empty", "null", 5, 0)],
+               f"YAML {version} changed source positions or coerced scalars: {found!r}")
+
+
 def cases() -> list[Case]:
     return [Case("keys-and-source-marks", _keys_and_source_marks),
             Case("ambiguous-or-malformed-documents-refuse", _ambiguous_or_malformed_documents_refuse),
-            Case("yaml-line-breaks-keep-marks", _yaml_line_breaks_keep_marks)]
+            Case("yaml-line-breaks-keep-marks", _yaml_line_breaks_keep_marks),
+            Case("directives-preserve-text-and-marks", _directives_preserve_text_and_marks)]
