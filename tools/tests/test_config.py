@@ -253,6 +253,30 @@ def _split_declarations() -> None:
                f"ordinary validation must still enforce each conjunct: {lines}")
 
 
+def _schema_policy() -> None:
+    with tempfile.TemporaryDirectory(prefix="vos-test-") as td:
+        spec, cfg = Path(td) / "schema.json", Path(td) / "config.json"
+        cfg.write_text('{"count": 1.0}', encoding="utf-8")
+        integer = {"properties": {"count": {"type": "integer"}}}
+        spec.write_text(json.dumps(integer), encoding="utf-8")
+        ensure(config.validate(spec, cfg)[0] == 0, "Sail permits whole-valued floats")
+        spec.write_text(json.dumps(integer | {"$schema": "http://json-schema.org/draft-04/schema#"}),
+                        encoding="utf-8")
+        code, lines = config.validate(spec, cfg)
+        ensure(code == 1 and lines == ["SCHEMA MISMATCH at count: 1.0 is not of type 'integer'"],
+               f"Sail lost its draft selection or diagnostic path: {lines}")
+
+        external = Path(td) / "external.json"
+        external.write_text("true", encoding="utf-8")
+        for content in ("null", json.dumps({"$ref": external.as_uri()}),
+                        '{"type":"integer","type":"object"}',
+                        '{"$defs":{"unused":{"pattern":"["}}}'):
+            spec.write_text(content, encoding="utf-8")
+            code, lines = config.validate(spec, cfg)
+            ensure(code == 1 and str(spec) in lines[0] and "cannot read a valid schema" in lines[0],
+                   f"invalid or external configuration schema accepted: {content!r}, {lines!r}")
+
+
 def cases() -> list[Case]:
     return [
         Case("value-contract", _value_contract),
@@ -267,4 +291,5 @@ def cases() -> list[Case]:
         Case("memo-sees-changes-with-preserved-mtime", _memo_sees_changes_with_preserved_mtime),
         Case("undeclared-walk", _undeclared_walk),
         Case("split-property-declarations", _split_declarations),
+        Case("offline-draft-and-number-policy", _schema_policy),
     ]

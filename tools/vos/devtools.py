@@ -10,13 +10,11 @@ from pathlib import Path
 from string import Template
 from typing import Any, cast
 
-from jsonschema.exceptions import SchemaError
-
 from vos import yamlutil
 from vos.jsonutil import unique_object
 from vos.pyversion import pinned_version
 from vos.report import apart
-from vos.schema import strict_integer_validator
+from vos.schema import validate
 from vos.yamlutil import MappingNode, Node, ScalarNode, SequenceNode
 
 DATA = "tools/development-tools.json"
@@ -100,12 +98,7 @@ def read(root: Path, indexed: frozenset[str]) -> Document:
         raise ValueError("the development-tool review input and schema must both be tracked")
     data = json.loads((root / DATA).read_text(encoding="utf-8"),
                       object_pairs_hook=unique_object)
-    schema = json.loads((root / SCHEMA).read_text(encoding="utf-8"),
-                        object_pairs_hook=unique_object)
-    validator = strict_integer_validator(schema, check_schema=True)
-    errors = sorted(validator.iter_errors(data), key=lambda error: error.json_path)
-    if errors:
-        raise ValueError("; ".join(f"{error.json_path}: {error.message}" for error in errors))
+    validate(root / SCHEMA, data)
     decoded = cast("dict[str, Any]", data)
     reviews = tuple(Review(row["id"], row["tool"], row["subject"], tuple(row["reviewed"]),
                            tuple(Owner(**owner) for owner in row["owners"]))
@@ -190,7 +183,7 @@ def inspect(root: Path, indexed: frozenset[str], text: str) -> tuple[str | None,
     try:
         document = read(root, indexed)
         expected = view(text, render(document))
-    except (OSError, ValueError, TypeError, KeyError, SchemaError) as error:
+    except (OSError, ValueError, TypeError, KeyError) as error:
         return None, [f"development-tool review input is unreadable: {error}"]
     findings: list[str] = []
     owners = Owners(root, indexed)

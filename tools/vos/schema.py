@@ -4,8 +4,7 @@
 import json
 import re
 from collections.abc import Iterator, Mapping
-from dataclasses import dataclass
-from functools import cache, lru_cache
+from functools import cache, cached_property, lru_cache
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -13,7 +12,7 @@ from vos.jsonutil import unique_object
 
 if TYPE_CHECKING:
     from jsonschema.exceptions import ValidationError
-    from jsonschema.protocols import Validator
+    from jsonschema.protocols import Validator as PythonValidator
     from jsonschema_rs import Validator as CompiledValidator
 
 
@@ -45,6 +44,13 @@ def _compiled_domain(value: object, *, schema: bool = False) -> bool:
             if schema and (current.get("$schema", _DRAFT) != _DRAFT
                            or not _PYTHON_KEYWORDS.isdisjoint(current)):
                 return False
+            # The compiled meta-schema does not check regex syntax in unused
+            # definitions. Defer ambiguous strings to the Python schema check.
+            if schema and isinstance(pattern := current.get("pattern"), str):
+                try:
+                    re.compile(pattern)
+                except (re.PatternError, OverflowError, RecursionError):
+                    return False
             stack.extend(current.values())
         elif type(current) is list:
             stack.extend(current)
@@ -72,14 +78,14 @@ def _compile(raw: str) -> CompiledValidator | None:
     try:
         return Draft202012Validator(raw, offline=True, validate_formats=False,
                                     keywords={"pattern": _PythonPattern})
-    except (ValidationError, TypeError, ValueError, OverflowError, re.PatternError):
+    except (ValidationError, TypeError, ValueError, OverflowError, RecursionError, re.PatternError):
         # The compilation can reject a schema with a reference that Python only
         # resolves when reached, or a construct Python accepts in its own dialect.
         return None
 
 
 def _compiled_validator(schema: Mapping[str, Any] | bool) -> CompiledValidator | None:
-    if not _compiled_domain(schema, schema=True):
+    if type(schema) not in (dict, bool) or not _compiled_domain(schema, schema=True):
         return None
     try:
         raw = json.dumps(schema, allow_nan=False, separators=(",", ":"))
@@ -88,59 +94,100 @@ def _compiled_validator(schema: Mapping[str, Any] | bool) -> CompiledValidator |
     return _compile(raw)
 
 
+def _accepted(compiled: CompiledValidator | None, instance: object) -> bool:
+    if compiled is None or not _compiled_domain(instance):
+        return False
+    try:
+        return compiled.is_valid(instance)
+    except (TypeError, ValueError, OverflowError, RecursionError):
+        # Python also supports data the native binding cannot represent.
+        return False
+
+
 @cache
-def _validator_class() -> type[Validator]:
+def _validator_class() -> type[PythonValidator]:
     from jsonschema import Draft202012Validator, validators
 
     checker = Draft202012Validator.TYPE_CHECKER.redefine("integer", _is_integer)
     return validators.extend(Draft202012Validator, type_checker=checker)
 
 
-@dataclass(frozen=True, slots=True)
-class _AuthoredValidator:
-    """Compiled acceptance and Python diagnostics for one owned schema snapshot."""
+def _python_validator(schema: Mapping[str, Any] | bool) -> PythonValidator:
+    from referencing import Registry
 
-    _python: Validator
-    _compiled: CompiledValidator | None
+    return _validator_class()(schema, registry=Registry())
+
+
+class Validator:
+    """Reuse bindings only while the reader owns the schema and all its children."""
+
+    def __init__(self, schema: Mapping[str, Any] | bool, *, owned: bool, check_schema: bool) -> None:
+        self._schema = schema
+        self._owned = owned
+        if check_schema and self._compiled is None:
+            _validator_class().check_schema(schema)
+
+    @cached_property
+    def _snapshot(self) -> CompiledValidator | None:
+        return _compiled_validator(self._schema)
+
+    @property
+    def _compiled(self) -> CompiledValidator | None:
+        # Re-key the compilation cache by current contents after caller edits.
+        return self._snapshot if self._owned else _compiled_validator(self._schema)
+
+    @cached_property
+    def _fallback(self) -> PythonValidator:
+        return _python_validator(self._schema)
 
     def iter_errors(self, instance: object) -> Iterator[ValidationError]:
-        if self._compiled is not None and _compiled_domain(instance):
-            try:
-                if self._compiled.is_valid(instance):
-                    return iter(())
-            except (TypeError, ValueError, OverflowError, RecursionError):
-                # Python also supports data the native binding cannot represent.
-                pass
-        return iter(self._python.iter_errors(instance))
+        if _accepted(self._compiled, instance):
+            return iter(())
+        validator = self._fallback if self._owned else _python_validator(self._schema)
+        return iter(validator.iter_errors(instance))
+
+    def is_valid(self, instance: object) -> bool:
+        return next(self.iter_errors(instance), None) is None
 
 
 def strict_integer_validator(schema: Mapping[str, Any] | bool, *,
-                             check_schema: bool = False) -> Validator:
-    """Bind a schema without integer coercion, using offline reference resolution."""
+                             check_schema: bool = False, owned: bool = False) -> Validator:
+    """Bind offline. Set owned only for a private schema that will never change."""
+    return Validator(schema, owned=owned, check_schema=check_schema)
+
+
+def config_errors(schema: Mapping[str, Any] | bool, instance: object) -> Iterator[ValidationError]:
+    """Sail selects its own draft and allows integral floats in modern drafts."""
+    if _accepted(_compiled_validator(schema), instance):
+        return iter(())
+    from jsonschema.validators import validator_for
     from referencing import Registry
 
-    validator = _validator_class()
-    if check_schema:
-        validator.check_schema(schema)
-    return validator(schema, registry=Registry())
+    validator = validator_for(schema)
+    validator.check_schema(schema)
+    return iter(validator(schema, registry=Registry()).iter_errors(instance))
 
 
 @lru_cache(maxsize=64)
-def _compiled_authored_schema(raw_text: str) -> _AuthoredValidator:
+def _compiled_authored_schema(raw_text: str) -> Validator:
     schema = json.loads(raw_text, object_pairs_hook=unique_object)
-    return _AuthoredValidator(strict_integer_validator(schema, check_schema=True),
-                              _compiled_validator(schema))
+    return strict_integer_validator(schema, check_schema=True, owned=True)
+
+
+def schema_errors() -> tuple[type[Exception], ...]:
+    """Load compatibility exceptions only when handling a schema failure."""
+    from jsonschema.exceptions import SchemaError
+    from referencing.exceptions import Unresolvable
+
+    return OSError, ValueError, SchemaError, Unresolvable
 
 
 def validate(schema_path: Path, value: object) -> None:
     """Validate against an authored schema and report every finding by data path."""
-    from jsonschema.exceptions import SchemaError
-    from referencing.exceptions import Unresolvable
-
     try:
         bound = _compiled_authored_schema(schema_path.read_text(encoding="utf-8"))
         errors = sorted(bound.iter_errors(value), key=lambda error: error.json_path)
-    except (OSError, ValueError, SchemaError, Unresolvable) as error:
+    except schema_errors() as error:
         raise ValueError(f"{schema_path}: cannot read a valid schema: {error}") from error
     if errors:
         raise ValueError(f"{schema_path}: " + "; ".join(

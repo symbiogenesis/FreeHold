@@ -297,7 +297,7 @@ def _declaration_validator() -> Validator:
     schema = _object_schema({
         "worlds": {"type": "array", "minItems": 1, "items": world},
     }, required=DECL_KEYS)
-    return strict_integer_validator(schema, check_schema=True)
+    return strict_integer_validator(schema, check_schema=True, owned=True)
 
 
 def _dma_agrees(world: World) -> None:

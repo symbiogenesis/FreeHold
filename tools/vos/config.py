@@ -16,6 +16,8 @@ from typing import cast
 
 from . import jsonc
 from .jsonc import Json
+from .jsonutil import unique_object
+from .schema import config_errors, schema_errors
 
 
 @lru_cache(maxsize=128)
@@ -136,18 +138,16 @@ def _undeclared(config: Json, schema: Json, path: str = "") -> list[str]:
 
 def validate(schema_path: Path, config_path: Path) -> tuple[int, list[str]]:
     """Validate `config_path` against `schema_path` and reject any config keys absent from `schema_path`."""
-    try:
-        import jsonschema
-    except ModuleNotFoundError:
-        return 1, ["jsonschema is not installed: use tools/run.py to synchronize tools/uv.lock"]
-
-    schema = json.loads(schema_path.read_text(encoding="utf-8"))
     config = jsonc.load(config_path)
-
-    validator = jsonschema.validators.validator_for(schema)
-    validator.check_schema(schema)
-    errors = sorted(validator(schema).iter_errors(config),
-                    key=lambda e: list(e.absolute_path))
+    try:
+        schema = json.loads(schema_path.read_text(encoding="utf-8"), object_pairs_hook=unique_object)
+        if not isinstance(schema, (dict, bool)):
+            return 1, [f"{schema_path}: cannot read a valid schema: expected an object or boolean"]
+        errors = sorted(config_errors(schema, config), key=lambda e: list(e.absolute_path))
+    except ModuleNotFoundError as error:
+        return 1, [f"{error.name} is not installed: use tools/run.py to synchronize tools/uv.lock"]
+    except schema_errors() as error:
+        return 1, [f"{schema_path}: cannot read a valid schema: {error}"]
 
     out = [f"SCHEMA MISMATCH at {'/'.join(str(p) for p in e.absolute_path) or '<root>'}: "
            f"{e.message}" for e in errors]

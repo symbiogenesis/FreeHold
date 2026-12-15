@@ -104,7 +104,7 @@ def fail(code: int, message: str, data: object = None) -> Never:
 
 @functools.cache
 def _tool_validator(operation: sailcontext.Operation) -> schema_mod.Validator:
-    return schema_mod.strict_integer_validator(tool_schema(operation))
+    return schema_mod.strict_integer_validator(tool_schema(operation), owned=True)
 
 
 class Server:
