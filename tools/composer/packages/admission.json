@@ -104,7 +104,7 @@
     },
     {
       "path": "tools/vos/corpus.py",
-      "sha256": "1090df8775db233d175870702c19c1d07a231288612d94c4871b2632862eaa26"
+      "sha256": "7fbb514667e05d2a21721eaf3bf1a57d42ef735bb03ce60f1f5fad8195f38d74"
     },
     {
       "path": "tools/vos/dialect.py",
@@ -120,7 +120,7 @@
     },
     {
       "path": "tools/vos/env.py",
-      "sha256": "627a538a3aa65c3831e5c3a94f7022a0aae65b8b1bfb5a329427a58090f5f187"
+      "sha256": "53519b372a8f812598cd271c610e90d2a27ee7deaa61e1a1ae4bdd34b4a676eb"
     },
     {
       "path": "tools/vos/image.py",
@@ -176,7 +176,7 @@
     },
     {
       "path": "tools/vos/sailbundle.py",
-      "sha256": "ff5a1ef3aebf00b1f229d57cce63b4c3202d331309f8738e473f8acfc19bc862"
+      "sha256": "c40daebc10e32481b5505fa7c0d9bccf9de837196d8cbe980817cf60f74f39ef"
     },
     {
       "path": "tools/vos/sailexpr.py",

@@ -176,7 +176,7 @@
     },
     {
       "path": "tools/vos/corpus.py",
-      "sha256": "1090df8775db233d175870702c19c1d07a231288612d94c4871b2632862eaa26"
+      "sha256": "7fbb514667e05d2a21721eaf3bf1a57d42ef735bb03ce60f1f5fad8195f38d74"
     },
     {
       "path": "tools/vos/device_registers.py",
@@ -196,7 +196,7 @@
     },
     {
       "path": "tools/vos/env.py",
-      "sha256": "627a538a3aa65c3831e5c3a94f7022a0aae65b8b1bfb5a329427a58090f5f187"
+      "sha256": "53519b372a8f812598cd271c610e90d2a27ee7deaa61e1a1ae4bdd34b4a676eb"
     },
     {
       "path": "tools/vos/extracted_proofs.py",
@@ -212,7 +212,7 @@
     },
     {
       "path": "tools/vos/gallina.py",
-      "sha256": "9b03d499ab655d036b86989f1daee2e61ed9f0da764dd6d1e75b71fcb3793f2f"
+      "sha256": "b1f9dbd78793cec24ead66106535d661e140c88c781c5c1af795eaa9a28531df"
     },
     {
       "path": "tools/vos/holdfast_packet_caller.py",
@@ -280,7 +280,7 @@
     },
     {
       "path": "tools/vos/retained_evidence.py",
-      "sha256": "9e41970e7f406fe400a3b25e055a119394d7d6d675929e8c79af98f7d89a996b"
+      "sha256": "0525204bd99fff9b665ca5d2b2ba502a1e0598aa2328413e101e14536770a876"
     },
     {
       "path": "tools/vos/ring.py",
@@ -292,7 +292,7 @@
     },
     {
       "path": "tools/vos/sailbundle.py",
-      "sha256": "ff5a1ef3aebf00b1f229d57cce63b4c3202d331309f8738e473f8acfc19bc862"
+      "sha256": "c40daebc10e32481b5505fa7c0d9bccf9de837196d8cbe980817cf60f74f39ef"
     },
     {
       "path": "tools/vos/sailexpr.py",

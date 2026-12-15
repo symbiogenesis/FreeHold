@@ -839,8 +839,8 @@ Sorted reference payload SHA-256: `23b690105f12b96f3ef7a997cf508a5b775e70bcaf077
 | [tools/vos/__init__.py](../../tools/vos/__init__.py) | `f4bf65b676335680ed2e74c496374a83a2d37380cb6bc32a0af94d192c788e36` |
 | [tools/vos/atomic.py](../../tools/vos/atomic.py) | `384e706e945f8cead1e1b3791f916f6e7f8783a7497c17dd3a551a765e670471` |
 | [tools/vos/copy_package_sources.py](../../tools/vos/copy_package_sources.py) | `56c485b22965d08be561ec09906059da62bfea2f242c7a50326ec5246b6aa092` |
-| [tools/vos/corpus.py](../../tools/vos/corpus.py) | `1090df8775db233d175870702c19c1d07a231288612d94c4871b2632862eaa26` |
-| [tools/vos/env.py](../../tools/vos/env.py) | `627a538a3aa65c3831e5c3a94f7022a0aae65b8b1bfb5a329427a58090f5f187` |
+| [tools/vos/corpus.py](../../tools/vos/corpus.py) | `7fbb514667e05d2a21721eaf3bf1a57d42ef735bb03ce60f1f5fad8195f38d74` |
+| [tools/vos/env.py](../../tools/vos/env.py) | `53519b372a8f812598cd271c610e90d2a27ee7deaa61e1a1ae4bdd34b4a676eb` |
 | [tools/vos/jsonutil.py](../../tools/vos/jsonutil.py) | `651b6cf84e7e3d3af970df71a286b5c700eea9b2b1b88f2db7dd44f572bfd8e5` |
 | [tools/vos/proof_staging.py](../../tools/vos/proof_staging.py) | `ab0615ff765fa486883a2f9846bc7660efe7ef225d562dfe5a0a800addf8d32c` |
 | [tools/vos/proofenv.py](../../tools/vos/proofenv.py) | `c89103ddc7828eb479cbde6ecc1dfb0ee93589088abb806c6877b96f848d0350` |
@@ -849,6 +849,6 @@ Sorted reference payload SHA-256: `23b690105f12b96f3ef7a997cf508a5b775e70bcaf077
 | [tools/vos/python_dependencies.py](../../tools/vos/python_dependencies.py) | `2bc88450098ad7d153e54e93180c375ad26806bb9829f051d110f777d9eea864` |
 | [tools/vos/receipts.py](../../tools/vos/receipts.py) | `4f636a0e3a28476dbdd6c3cdfcef7572c40542cb8c45e765f98afff401435514` |
 | [tools/vos/rocqterm.py](../../tools/vos/rocqterm.py) | `615415810520768480e6e41e3b20bb183bd33f638c5b0321711c37fb5084fa07` |
-| [tools/vos/sailbundle.py](../../tools/vos/sailbundle.py) | `ff5a1ef3aebf00b1f229d57cce63b4c3202d331309f8738e473f8acfc19bc862` |
+| [tools/vos/sailbundle.py](../../tools/vos/sailbundle.py) | `c40daebc10e32481b5505fa7c0d9bccf9de837196d8cbe980817cf60f74f39ef` |
 
 Before adopting a compact dictionary, name a real consumer, record its table shapes and access trace or justified query distribution, compare sorted arrays and generated perfect hashing, and declare finite byte/work thresholds. Construction and any randomized seed need their own bounds. Timing comparisons and benchmarks run on CI. Dynamic service indexes separately owe update, exhaustion and recovery behavior.
