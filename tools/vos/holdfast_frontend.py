@@ -149,15 +149,24 @@ def _guard_lines(lines: list[str], source: bytes, core: Record, guards: list[Rec
     sites = packet_additions(core, source, reconstruct=True)
     additions = [op for op in operations if op["holdfast_op"] == _ADD]
     ranges: list[tuple[int, int]] = []
+    update = core["checksum_sites"][4]
+    _match(update["operation"], "accumulator update", "checksum statement")
+    length, = [step for step in core["steps"] if step["step"] == "StepCheckLength"]
     for site, guard, op in zip(sites, guards, additions, strict=True):
         lo, hi = site["span"]
-        owners = [s for s in statements if s["declaration"] == site["declaration"]
-                  and s["source_span"][0] <= lo and hi <= s["source_span"][1]]
-        owner = min(owners, key=lambda s: s["source_span"][1] - s["source_span"][0])
+        rule, span = ("write", update["span"]) if site["declaration"] == "ComputePacketChecksum" else ("branch", length["span"])
+        owners = [s for s in statements if s["source_span"] == span]
+        if len(owners) != 1 or not span[0] <= lo < hi <= span[1]:
+            raise ValueError("Q25at missing or ambiguous addition statement")
+        owner = owners[0]
         first, last = owner["c_start_line"], owner["c_end_line"]
         if type(first) is not int or type(last) is not int or not 1 <= first <= last <= len(lines):
             raise ValueError("Q25at invalid mapped addition lines")
         position = {"c_start_line": first, "c_end_line": last}
+        _match(owner, {
+            **position, **_location(source, span[0]), "source_span": span, "declaration": site["declaration"],
+            "rule_family": rule,
+        }, "mapped statement")
         _match(guard, {**_guard(site, source), **position}, "mapped frontend guard")
         _match(op, {
             **position, **_location(source, lo), "span": [lo, hi], "declaration": site["declaration"],
