@@ -39,6 +39,10 @@ add_test(NAME "block_payload_wrong_expected_byte"
     COMMAND $<TARGET_FILE:block_payload> --wrong-expected-byte)
 set_tests_properties(block_payload_wrong_expected_byte PROPERTIES WILL_FAIL TRUE)
 
+add_executable(config_uint64 "config_uint64.cpp")
+target_link_libraries(config_uint64 PRIVATE riscv_model_support riscv_config_schema)
+add_test(NAME "config_uint64" COMMAND $<TARGET_FILE:config_uint64>)
+
 add_executable(watchdog_join "watchdog_join.cpp")
 target_link_libraries(watchdog_join PRIVATE riscv_model default_config)
 add_test(NAME "watchdog_join" COMMAND $<TARGET_FILE:watchdog_join>)

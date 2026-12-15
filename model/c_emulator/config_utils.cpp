@@ -9,6 +9,7 @@
 #include "file_utils.h"
 #include "sail.h"
 #include "sail_config.h"
+#include "sail_uint64.h"
 
 namespace {
 
@@ -38,27 +39,27 @@ uint64_t get_config_uint64(const std::vector<const char *> &keypath) {
     sail_int big_n;
     CREATE(sail_int)(&big_n);
     sail_config_unwrap_int(&big_n, json);
-    // TODO: This truncates and ignores the sign.
-    uint64_t n = sail_int_get_ui(big_n);
+    const auto n = sail_uint64::load(big_n);
     KILL(sail_int)(&big_n);
-    return n;
+    if (!n) {
+      throw std::runtime_error("Configuration option '" + keypath_to_str(keypath) + "' is outside the uint64_t range.");
+    }
+    return *n;
   }
 
   if (sail_config_is_bits(json)) {
     lbits big_bits;
     CREATE(lbits)(&big_bits);
     sail_config_unwrap_bits(&big_bits, json);
-    if (big_bits.len > 64) {
-      KILL(lbits)(&big_bits);
+    const auto width = big_bits.len;
+    const auto bits = sail_uint64::load(*big_bits.bits);
+    KILL(lbits)(&big_bits);
+    if (width > 64 || !bits) {
       throw std::runtime_error(
-        "Couldn't read " + std::to_string(big_bits.len) + "-bit value '" + keypath_to_str(keypath) + "' into uint64_t."
+        "Couldn't read " + std::to_string(width) + "-bit value '" + keypath_to_str(keypath) + "' into uint64_t."
       );
     }
-    // Second parameter is unused; see
-    // https://github.com/rems-project/sail/issues/1429
-    fbits bits = CONVERT_OF(fbits, lbits)(big_bits, false);
-    KILL(lbits)(&big_bits);
-    return bits;
+    return *bits;
   }
 
   throw std::runtime_error(
