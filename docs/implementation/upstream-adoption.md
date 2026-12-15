@@ -54,3 +54,26 @@ required hosted checks; their execution and verdicts remain user-managed.
 The source review's broader toolchain migrations, new proof interfaces, optional
 certificate backends and unimplemented compute/runtime consumers remain with
 their existing owners; this contract selects none of them.
+
+## BF16 widening legality
+
+The follow-up to [sail-riscv PR 2115](https://github.com/riscv/sail-riscv/pull/2115)
+adopts only the guard ordering for `vfwmaccbf16.vf`. The
+[curated instruction](../../model/model/extensions/bfloat16/zvfbfwma_insts.sail)
+must check the widened register group before asserting that it fits. The
+[frozen profile](../hardware/isa-profile.md#2-adopted-extensions) retains the
+integer scalar operand, static rounding and absence of accrued flags. Encoding,
+assembly and the vector-vector form stay unchanged.
+
+The Sail unit test must exercise the instruction at SEW 16 with one active
+element. At LMUL 8, widening would need 16 registers. The model chooses
+an illegal-instruction result for this reserved case and must leave the
+destination unchanged. At LMUL 4, a legal disjoint register group must
+retire and produce the expected binary32 result. An assertion failure cannot
+count as the illegal-instruction result.
+
+Use the [bounded Sail workflow](../assurance/sail-assistance.md#agent-workflow)
+for strict typechecking and bundle regeneration. Keep the focused regression
+in the ordinary model suite. The [validation handoff](../../AGENTS.md#tool-execution-and-validation)
+selects the hosted model and RTL checks for this follow-up. Retain any broader
+checks selected for the integrated revision.
