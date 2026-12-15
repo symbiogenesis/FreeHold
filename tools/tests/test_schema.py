@@ -15,6 +15,7 @@ from tests.harness import Case, ensure
 from vos.schema import (
     _compiled_authored_schema,
     _compiled_domain,
+    _python_validator,
     strict_integer_validator,
     validate,
 )
@@ -75,6 +76,34 @@ def _lazy_import() -> None:
     ensure(done.returncode == 0, f"schema helper eagerly loads jsonschema: {done.stderr}")
 
 
+def _native_only_acceptance() -> None:
+    """Exercise checked, mutable, authored and Sail schemas in a clean interpreter."""
+    code = r"""
+import json
+import sys
+from pathlib import Path
+from vos import devtools, schema
+
+policy = {"$defs": {"name": {"pattern": r"^\w+$"}}, "$ref": "#/$defs/name"}
+for owned in (True, False):
+    bound = schema.strict_integer_validator(policy, check_schema=True, owned=owned)
+    if not bound.is_valid("\u00e9"):
+        raise AssertionError("lost local reference or Python regex policy")
+if list(schema.config_errors({"type": "integer"}, 1)):
+    raise AssertionError("valid configuration rejected")
+schema.validate(Path(devtools.SCHEMA), json.loads(Path(devtools.DATA).read_bytes()))
+if "jsonschema_rs" not in sys.modules or {"jsonschema", "referencing"}.intersection(sys.modules):
+    raise AssertionError("ordinary validation must load only the compiled validator")
+errors = list(bound.iter_errors("-"))
+if len(errors) != 1 or errors[0].json_path != "$" or "jsonschema" not in sys.modules:
+    raise AssertionError("rejection must still produce the compatibility diagnostic")
+"""
+    root = Path(__file__).resolve().parents[2]
+    done = subprocess.run([sys.executable, "-c", code], cwd=root, capture_output=True,
+                          text=True, check=False, env={**os.environ, "PYTHONPATH": str(root / "tools")})
+    ensure(done.returncode == 0, f"unexpected validation engine: {done.stderr}")
+
+
 def _python_values_and_patterns() -> None:
     class Integer(int):
         pass
@@ -121,7 +150,7 @@ def _python_values_and_patterns() -> None:
     ]
     for schema, value, expected in fixtures:
         validator = strict_integer_validator(schema)
-        errors = list(validator.iter_errors(value))
+        errors = list(_python_validator(schema).iter_errors(value))
         ensure(validator.is_valid(value) == expected and bool(errors) != expected,
                f"incorrect verdict for {schema!r} on {value!r}")
         authored = _compiled_authored_schema(json.dumps(schema))
@@ -159,12 +188,14 @@ def _reference_comparisons() -> None:
                 *, native: bool) -> None:
         caller = strict_integer_validator(schema)
         authored = _compiled_authored_schema(json.dumps(schema))
+        oracle = _python_validator(schema)
         compiled = authored._compiled
         ensure((compiled is not None) == native, f"wrong reference engine for {schema!r}")
         for values, expected in ((accepted, True), (rejected, False)):
             for value in values:
-                ensure(caller.is_valid(value) == expected
-                       and bool(list(authored.iter_errors(value))) != expected,
+                diagnostics = [(e.json_path, e.message) for e in oracle.iter_errors(value)]
+                ensure(caller.is_valid(value) == expected and bool(diagnostics) != expected
+                       and [(e.json_path, e.message) for e in authored.iter_errors(value)] == diagnostics,
                        f"reference verdict changed for {schema!r} on {value!r}")
                 if compiled is not None and _compiled_domain(value):
                     ensure(compiled.is_valid(value) == expected,
@@ -217,6 +248,12 @@ def _edited_subschema() -> None:
     errors = list(validator.iter_errors(value))
     ensure(not validator.is_valid(value) and [e.json_path for e in errors] == ["$.count"],
            "a stale bound schema hid an edited property constraint")
+    properties["count"] = {"patternProperties": {"^x": False}}
+    ensure(validator.is_valid(value) and not validator.is_valid({"count": {"x": 0}}),
+           "an edit requiring Python retained the old compiled schema")
+    properties["count"] = {"type": "string"}
+    ensure(validator.is_valid(value) and not validator.is_valid({"count": 0}),
+           "returning to a compiled schema reused stale fallback constraints")
 
 
 def _authored_schema() -> None:
@@ -239,6 +276,7 @@ def _authored_schema() -> None:
         for contents in (None, "{", '{"type":"object","type":"array"}',
                          r'{"properties":{"count":{"type":"string","\u0074ype":"integer"}}}',
                          '{"type":"unknown"}', "null", "[]", "\ufffd",
+                         '{"$defs":{"unused":{"pattern":"["}}}',
                          '{"$ref":"#/$defs/missing"}',
                          '{"$ref":"https://example.invalid/unavailable.schema.json"}',
                          '{"$dynamicRef":"https://example.invalid/unavailable.schema.json"}'):
@@ -315,4 +353,5 @@ def cases() -> list[Case]:
             Case("edited-subschema-has-no-stale-acceptance", _edited_subschema),
             Case("authored-schema-refusals", _authored_schema),
             Case("authored-native-validation-retains-constraints", _authored_acceleration),
-            Case("lazy-jsonschema-import", _lazy_import)]
+            Case("lazy-jsonschema-import", _lazy_import),
+            Case("native-only-acceptance", _native_only_acceptance)]

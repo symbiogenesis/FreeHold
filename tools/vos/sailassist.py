@@ -61,7 +61,7 @@ def _view_validator(kind: str) -> schema_mod.Validator:
     schema = read_json(SCHEMA)
     view: dict[str, object] = {
         "$schema": schema["$schema"], "$defs": schema["$defs"], "$ref": f"#/$defs/{kind}"}
-    return schema_mod.strict_integer_validator(view)
+    return schema_mod.strict_integer_validator(view, owned=True)
 
 
 def validate(value: dict[str, Any], kind: str) -> None:

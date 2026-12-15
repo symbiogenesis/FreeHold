@@ -1,19 +1,24 @@
 # jsonschema-rs compatibility and migration
 
-FreeHold uses the locked `jsonschema-rs` wheel for eligible positive
-checks against owned Draft 2020-12 schema snapshots. The shared Python validator
-owns caller-supplied schemas and complete diagnostics. Limiting the shortcut
-to an owned snapshot lets edits to a caller's subschema take effect without
-mixing decisions from two versions of the schema. [Shared validator](vos/schema.py) ·
+FreeHold uses the locked `jsonschema-rs` wheel to check eligible Draft 2020-12
+schemas and accept plain JSON values without loading `jsonschema` or
+`referencing`. A reader that owns an immutable schema can reuse its compiled
+validator. For a mutable schema the adapter looks up the binding by current
+contents on every call, so edits to a subschema take effect immediately.
+The Python validator handles unsupported inputs and supplies complete
+diagnostics after a native rejection. [Shared validator](vos/schema.py) ·
 [Locked versions](uv.lock) · [Schema controls](tests/test_schema.py)
 
 ## Differences that still matter
 
 The raw binding probes use CPython 3.15, offline references and disabled
-format assertions. The shared validator uses `jsonschema` 4.26.0 with an
-exact Python `int` type check.
+format assertions. The strict adapter's Python fallback uses `jsonschema`
+4.26.0 with an exact Python `int` type check. The
+[Sail configuration reader](vos/config.py) respects the schema's declared
+draft, including its handling of whole-valued floats. Both readers resolve
+references offline.
 
-| Boundary | Raw Rust 0.66.0 | FreeHold behavior |
+| Boundary | Raw Rust 0.66.1 | FreeHold strict adapter |
 | --- | --- | --- |
 | `type: integer` with `1.0` or `1e0` | Accepts whole-valued floats | Requires an exact decoded `int`. |
 | `multipleOf: 0.1` | Accepts `0.3` and `0.5`, rejects `0.35` | Accepts `0.5` and rejects both `0.3` and `0.35` under Python binary float arithmetic. |
@@ -26,6 +31,7 @@ exact Python `int` type check.
 | Draft 2019-09 object with a child `$recursiveRef` to the root | Rejects an integer child | The caller's Draft 2020-12 validator ignores the older keyword and accepts the child. |
 | External `$ref` in a dormant `then` or `else` with a sibling `if` | Fails during construction | Only a reference in a branch the instance reaches must resolve offline. |
 | An invalid subschema at an absent property | Construction checks the schema | The caller decides whether to check the whole schema at binding time. |
+| Invalid regex in an unused `$defs` entry | Construction can succeed | A requested schema check must reject the invalid pattern. |
 | Wrong value type | Reports Rust paths and messages | Preserves Python exception types, paths, wording and error order. The authored helper sorts by JSONPath. |
 
 A bare object schema accepts an integer-keyed dict. Closing that schema with
@@ -34,7 +40,7 @@ numbers as integers and recommends ECMAScript regex syntax. FreeHold's typed
 readers rely on the decoded integer and Python regex policies above. The
 focused controls also cover local references, evaluated properties and items,
 and large integers. [Draft validation vocabulary](https://json-schema.org/draft/2020-12/draft-bhutton-json-schema-validation-01) ·
-[Pinned binding](https://pypi.org/project/jsonschema-rs/0.66.0/)
+[Pinned binding](https://pypi.org/project/jsonschema-rs/0.66.1/)
 
 ## Rust-only qualification
 
@@ -45,10 +51,13 @@ Both validators skip implicit evaluation of `then` and `else` without a sibling
 anchor or resource ID. The [reference tests](tests/test_schema.py) compare
 both engines on valid and invalid inputs for each route. With an `if`, the
 binding can still reject an unreachable external reference at compile time.
-Branch selection, schema checking, Python numeric and regex policies, and
-diagnostics still require caller-level qualification. Authored schema files reject duplicate
-members before either engine runs. The lock checks distribution hashes, and
-the dependency review records the release license and wheel metadata.
+Authored schema files reject duplicate members before either engine runs.
+The adapter checks Python regex syntax even in unused definitions and delegates
+ambiguous cases to Python. It preserves branch selection, numeric semantics
+and ordered errors through the fallback. The [hosted comparison](ci/schema_benchmark.py)
+binds an independent Python oracle and checks decisions and ordered diagnostics
+before timing. Python retirement still requires equivalent behavior without
+that fallback and complete hosted census replay.
 [Migration contract](../PLAN.md#dependency-review-implementation) ·
 [Review inventory](../THIRD-PARTY.md) · [Hosted performance checks](performance.md)
 

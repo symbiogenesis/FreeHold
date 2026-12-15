@@ -30,7 +30,7 @@ from vos.jsonutil import unique_object
 from vos.schema import strict_integer_validator
 
 if TYPE_CHECKING:
-    from jsonschema.protocols import Validator
+    from vos.schema import Validator
 
 SCHEMA = "tools/composer/composition.schema.json"
 PACKAGE_SCHEMA = "tools/composer/package.schema.json"
@@ -151,7 +151,7 @@ def _cached_schema_validator(key: _SchemaBytes) -> Validator:
     if not isinstance(schema, dict):
         raise _SchemaTypeError
     key.raw = b""
-    return strict_integer_validator(schema)
+    return strict_integer_validator(schema, owned=True)
 
 
 def _schema_validator(path: Path, kind: str) -> Validator:

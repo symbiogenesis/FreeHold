@@ -797,11 +797,13 @@ and [the common verdicts](vos/seeded.py).
 
 ## JSON Schema validation
 
-[The shared validator](vos/schema.py) uses `jsonschema-rs` for eligible positive
-checks against schemas loaded and owned by the authored-schema helper. The
-Python validator handles caller-owned schemas, exact integer and floating-point
-semantics outside the native domain, and complete error paths. Both resolve
-references offline.
+[The shared validator](vos/schema.py) accepts eligible Draft 2020-12 data
+through `jsonschema-rs` without loading the Python validator. Private schemas
+can reuse a binding with `owned=True`. For mutable schemas the default checks
+the current contents on each call. Python handles unsupported schemas and
+values, including floats, and supplies ordered diagnostics. Both engines resolve
+references offline. [Sail configuration](vos/config.py) keeps draft selection
+and its own integer policy.
 The focused controls include integral floats, decimal multiples, large integers
 and regex behavior. Full native census timing stays with its hosted contract.
 [Compatibility and Rust-only migration](jsonschema-rs.md) ·
