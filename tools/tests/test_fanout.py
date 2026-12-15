@@ -4,6 +4,7 @@
 import hashlib
 import io
 import json
+import sys
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 from pathlib import Path
@@ -75,6 +76,32 @@ def _paths_and_journal() -> None:
 def _lock_again(root: Path) -> None:
     with fanout._exclusive(root):
         raise AssertionError("second lock must be refused")
+
+
+def _compatible_native_lock() -> None:
+    """A worker with the earlier native lock must still exclude the current one."""
+    with fixture() as (root, _, _):
+        lock = fanout._location(root, "lock").parent / ".lock"
+        lock.parent.mkdir(parents=True, exist_ok=True)
+        lock.write_bytes(b"0")
+        with lock.open("r+b") as peer:
+            if sys.platform == "win32":
+                import msvcrt
+                msvcrt.locking(peer.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(peer.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            refuses(lambda: _lock_again(root), "another fanout")
+        with patch.object(fanout, "lock_descriptor", side_effect=OSError("unavailable")):
+            try:
+                _lock_again(root)
+            except OSError as error:
+                ensure(str(error) == "unavailable", "native failure must be reported")
+            else:
+                raise AssertionError("unavailable native locks must refuse integration")
+        with fanout._exclusive(root):
+            refuses(lambda: _lock_again(root), "another fanout")
+        ensure(lock.read_bytes() == b"0", "the lock must stay present and retain its contents")
 
 
 def _explicit_commit() -> None:
@@ -355,6 +382,7 @@ def cases() -> list[Case]:
             Case("one-shot complete and conflict resume", _complete_oneshot_and_resume),
             Case("conflict remains for integrator", _conflict),
             Case("paths, journal identity and exclusive mutation", _paths_and_journal),
+            Case("native lock compatibility and failure", _compatible_native_lock),
             Case("only explicit paths enter commit", _explicit_commit),
             Case("new binary files retain bytes and explicit ownership", _explicit_binary_commit),
             Case("reading base fixed at init and resumable without it",
