@@ -86,9 +86,9 @@ def _caller_nodes(temporaries: Record) -> list[str]:
     ]
 
 
-def _move(number: int, kind: str) -> Record:
+def _move(number: int, kind: str, *, function: int = _CHECKSUM) -> Record:
     return {
-        "token": f"__vos_typed_{_CHECKSUM}_{number}",
+        "token": f"__vos_typed_{function}_{number}",
         "operation": {"name": "move", "payload_kind": kind},
         "primitive": {"Cap": "MoveCap", "I64": "Move64", "I32": "Move32"}[kind],
     }
