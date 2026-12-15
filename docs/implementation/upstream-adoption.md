@@ -77,3 +77,11 @@ for strict typechecking and bundle regeneration. Keep the focused regression
 in the ordinary model suite. The [validation handoff](../../AGENTS.md#tool-execution-and-validation)
 selects the hosted model and RTL checks for this follow-up. Retain any broader
 checks selected for the integrated revision.
+
+On 2026-12-14, strict Sail 0.20.3 typechecking with Z3 5.5.0, the selected
+model hooks and C++ generation with profile validation passed. The generated
+`unit_tests` target ran the [widening regression](../../model/model/unit_tests/test_vector_bf16.sail)
+at VLEN 256 and ELEN 64. The reserved case returned `Illegal_Instruction` and
+preserved all 16 registers. The legal case retired with binary32
+`0x40400000` for 1 × 2 + 1. These results cover the execution clause under
+the unit harness's default configuration. Hosted acceptance remains separate.
