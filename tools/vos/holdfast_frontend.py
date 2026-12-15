@@ -3,10 +3,13 @@
 
 import hashlib
 import json
+import re
 from collections.abc import Mapping
 from typing import Any, Final
 
 from vos import holdfast_handoff_census
+from vos.jsonutil import unique_object
+from vos.receipts import digest_bytes
 
 type Record = Mapping[str, Any]
 
@@ -36,6 +39,36 @@ def _match(actual: object, expected: object, field: str) -> None:
 
 def _location(source: bytes, start: int) -> dict[str, int]:
     return {"source_line": source.count(b"\n", 0, start) + 1, "source_column": start - source.rfind(b"\n", 0, start)}
+
+
+def _digest(value: object) -> str:
+    return digest_bytes(json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("ascii"))
+
+
+def _producer(binding: Record, handoff: Record, packet: Record) -> None:
+    """Rebuild the inspection compiler inventory from the committed pilot and its parser."""
+    _match(packet["producer_revision"], handoff["git_revision"], "lowering revision")
+    closure = handoff["source_closure"]
+    tools = ("tools/opam/rocq.lock", "tools/opam/menhir.lock", "tools/pyproject.toml",
+             "tools/uv.lock", "tools/toolchain/math_inspection.schema.json")
+    dependencies = {path: closure[path] for path in tools}
+    dependencies.update({
+        path: digest for path, digest in closure.items()
+        if path.startswith("tools/toolchain/parser/") or (path.startswith("tools/toolchain/") and path.endswith(".py"))
+    })
+    parser = packet["parser"]
+    dependencies["holdfast-parser"] = parser["generated_sha256"]["holdfast-parser"]
+    dependencies["ocamlrun"] = parser["toolchain"]["binary_sha256"]["ocamlrun"]
+    producer = binding["producer"]
+    # The runtime digest includes the Python shared library, outside the packet inventory.
+    if not re.fullmatch("[a-f0-9]{64}", producer["interpreter_sha256"]):
+        raise ValueError("Q25at malformed inspection runtime digest")
+    expected = {
+        "name": "holdfast-mathematical-elaboration", "stage": "mathematical-elaboration",
+        "dependencies": dependencies, "python": packet["execution_inputs"]["python_version"],
+        "implementation": "cpython", "interpreter_sha256": producer["interpreter_sha256"],
+    }
+    _match(producer, {**expected, "version": _digest(expected)}, "lowering producer")
 
 
 def packet_additions(core: Record, source: bytes, *, reconstruct: bool) -> list[Record]:
@@ -86,6 +119,14 @@ def packet_additions(core: Record, source: bytes, *, reconstruct: bool) -> list[
     return additions
 
 
+def _guard(site: Record, source: bytes) -> dict[str, object]:
+    return {
+        "declaration": site["declaration"], "span": site["span"], "width": site["width"],
+        **_location(source, site["span"][0]), "operator": "+", "guard_proved": True,
+        "rocq_theorem": _ADD, "c_primitive": _ADD, "guard_obligation": "representable_sum_in_range",
+    }
+
+
 def _packet_guards(example: Record, core: Record, lowering: Record, source: bytes, *, reconstruct: bool) -> int:
     additions = [op for op in lowering["integer_arithmetic_and_literals"] if op["operation"] == "+"]
     expected = packet_additions(core, source, reconstruct=reconstruct)
@@ -94,16 +135,112 @@ def _packet_guards(example: Record, core: Record, lowering: Record, source: byte
     ):
         _match(op, {k: v for k, v in site.items() if k != "guard_theorems"}, "addition operand spans or emitted primitive")
         _match(lowered, site, "guard theorem assignment")
-        shared = {key: site[key] for key in ("declaration", "span", "width")}
-        start = site["span"][0]
-        _match({k: v for k, v in guard.items() if k not in ("c_start_line", "c_end_line")}, {
-            **shared, **_location(source, start), "operator": "+", "guard_proved": True,
-            "rocq_theorem": _ADD, "c_primitive": _ADD, "guard_obligation": "representable_sum_in_range",
-        }, "frontend addition")
+        _match({k: v for k, v in guard.items() if k not in ("c_start_line", "c_end_line")},
+               _guard(site, source), "frontend addition")
         first, last = guard["c_start_line"], guard["c_end_line"]
         if type(first) is not int or type(last) is not int or not 0 < first <= last:
             raise ValueError("Q25at invalid C interval")
     return sum(len(site["guard_theorems"]) for site in expected)
+
+
+def _guard_lines(lines: list[str], source: bytes, core: Record, guards: list[Record],
+                 operations: list[Record], statements: list[Record]) -> list[int]:
+    """Find each addition in the full synchronous C, including both uses of the same length expression."""
+    sites = packet_additions(core, source, reconstruct=True)
+    additions = [op for op in operations if op["holdfast_op"] == _ADD]
+    ranges: list[tuple[int, int]] = []
+    for site, guard, op in zip(sites, guards, additions, strict=True):
+        lo, hi = site["span"]
+        owners = [s for s in statements if s["declaration"] == site["declaration"]
+                  and s["source_span"][0] <= lo and hi <= s["source_span"][1]]
+        owner = min(owners, key=lambda s: s["source_span"][1] - s["source_span"][0])
+        first, last = owner["c_start_line"], owner["c_end_line"]
+        if type(first) is not int or type(last) is not int or not 1 <= first <= last <= len(lines):
+            raise ValueError("Q25at invalid mapped addition lines")
+        position = {"c_start_line": first, "c_end_line": last}
+        _match(guard, {**_guard(site, source), **position}, "mapped frontend guard")
+        _match(op, {
+            **position, **_location(source, lo), "span": [lo, hi], "declaration": site["declaration"],
+            "c_symbol": _ADD, "holdfast_op": _ADD, "rocq_theorem": _ADD,
+        }, "mapped addition receipt")
+        ranges.append((first, last))
+
+    (read, end), (start, stop), destination = ranges
+    _match((end, destination), (read, (start, stop)), "addition statement intervals")
+    # The checksum map points at the accumulator update. Its enclosing loop
+    # supplies the index and guard. Both length sums map to the whole branch.
+    _match(lines[read - 3:read], [
+        "for (i = 0UL; i < 4UL; i += 1) {", "if (((i) < (payloadLen))) {",
+        "acc = (unsigned char)((unsigned int)(acc) ^ (unsigned int)(holdfast_span_read(backing, pkt, (unsigned long)((4UL) + (i)))));",
+    ], "checksum read in full C")
+    branch = lines[start - 1:stop]
+    expected = ["hf_tmp_4 = ((payloadLen) > (4UL));"]
+    uses = [read]
+    for temp, descriptor in ((3, "pkt"), (5, "dst")):
+        flag = temp + 1
+        expected.append(f"if (!hf_tmp_{flag}) {{")
+        uses.append(start + len(expected))
+        expected.extend([
+            f"hf_tmp_{temp} = (unsigned long)((4UL) + (payloadLen));",
+            f"hf_tmp_{flag} = ((hf_tmp_{temp}) > ({descriptor}->length));", "}",
+        ])
+        if descriptor == "pkt":
+            expected.append("hf_tmp_6 = hf_tmp_4;")
+    expected.extend([
+        "if (hf_tmp_6) {", "out->is_ok = 0;", "out->err = HF_TAG_ValidationError_LengthOutOfBounds;",
+        "{ struct holdfast_ValidatedPacket _hf_zero = {0}; out->ok = _hf_zero; }", "return;", "}",
+    ])
+    _match(branch, expected, "length checks in full C")
+    return uses
+
+
+def verify_lowering(frontend: Record, snapshot: bytes, emitted: bytes, handoff: Record, packet: Record) -> dict[str, object]:
+    """Bind the full synchronous packet lowering to the authored sites and Q25at guard report."""
+    if max(len(snapshot), len(emitted)) > 4 * 1024 * 1024:
+        raise ValueError("Q25at lowering inspection exceeds the producer limit")
+    try:
+        doc = json.loads(snapshot.decode("utf-8"), object_pairs_hook=unique_object)
+        binding = doc["binding"]
+        digest = binding.pop("snapshot_sha256")
+        _match(_digest(doc), digest, "lowering snapshot digest")
+        _match([doc["schema"], doc["view"], doc["status"], doc["complete"], doc["receipt"]["schema"]],
+               [2, "lowering", "checked", True, 1], "lowering status")
+        _match([binding["view"], binding["configuration"], binding["target"], binding["coordinate_unit"]],
+               ["lowering", "sync-lowering-v1", "c11-clight", "utf8-byte"], "lowering profile")
+        _producer(binding, handoff, packet)
+        example = frontend["examples"][0]
+        package = example["source_package"]
+        live = handoff["local_producers"]["Q25at"]["live_check"]
+        core = live["packet_source_core"]["core"]
+        source = bytes.fromhex(core["packet_file"]["source_hex"])
+        _match(digest_bytes(source), handoff["source_closure"]["examples/first_slice.hf"], "packet source")
+        lines = [line.strip() for line in emitted.decode("utf-8").splitlines()]
+        _match((doc["source_line_count"], doc["c_line_count"]), (len(source.splitlines()), len(lines)), "line counts")
+        statements = doc["source_map"]
+        identities = {
+            "module": "HoldFast.FirstSlice", "source_sha256": digest_bytes(source),
+            "syntax_sha256": package["syntax_sha256"], "gallina_sha256": package["gallina_sha256"],
+            "lowered_c_sha256": digest_bytes(emitted), "source_map_sha256": _digest(statements),
+        }
+        receipt = doc["receipt"]
+        for owner in (doc, binding, receipt, {**package, **example}):
+            _match({key: owner[key] for key in identities}, identities, "full lowering identity")
+        projection = {key: example[key] for key in (
+            "executable_signatures", "resolved_calls", "erased_proof_sites", "pending_external_producers",
+        )}
+        _match({key: receipt[key] for key in projection}, projection, "full lowering receipt")
+        operations = receipt["operation_receipts"]
+        _match(doc["lowering"], {
+            **projection, "operation_receipts": operations,
+            "pending_external_producers_sha256": _digest(projection["pending_external_producers"]),
+        }, "lowering inspection projection")
+        uses = _guard_lines(lines, source, core, example["partial_word_guards"], operations, statements)
+        return {
+            "source_map_entries": len(statements), "operation_receipts": len(operations),
+            "guarded_additions": len(uses), "guard_lines": uses, "production_admission": False,
+        }
+    except (AttributeError, IndexError, KeyError, OverflowError, RecursionError, TypeError) as error:
+        raise ValueError(f"malformed Q25at lowering snapshot: {error}") from error
 
 
 def _packet(example: Record, core: Record, qualification: Record, *, reconstruct: bool) -> dict[str, int]:
