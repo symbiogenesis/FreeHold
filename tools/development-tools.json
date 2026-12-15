@@ -1131,7 +1131,7 @@
       "tool": "jsonschema-rs",
       "subject": "jsonschema-rs's locked release",
       "reviewed": [
-        "0.66.0"
+        "0.66.1"
       ],
       "owners": [
         {
@@ -2410,7 +2410,7 @@
       "id": "jsonschema-rs",
       "tool": "jsonschema-rs",
       "license": "`MIT`",
-      "standing": "Direct host runtime dependency in [tools/pyproject.toml](tools/pyproject.toml), whose prebuilt `cp310-abi3` wheels [tools/uv.lock](tools/uv.lock) fixes by hash for compiled JSON Schema Draft 2020-12 validation on the host and in native Sail census replay. The reviewed `python-v${jsonschema_rs_71_0}` release commit `0b8ac82044dcbc2fe8c9abcf7b13f141d00efead` carries [LICENSE](https://github.com/Stranger6667/jsonschema/blob/0b8ac82044dcbc2fe8c9abcf7b13f141d00efead/LICENSE), blob `20c070f6401feda6f47be1b158f4f5a4a9d14062` and SHA-256 `117829c3ca21efb132d81a44b55363d395ab8eea18526873bc828da4c0e5f038`, granting MIT, copyright 2020-2026 Dmitry Dygalo. The reviewed Windows ARM64 wheel declares `License :: OSI Approved :: MIT License`, and its bundled `jsonschema-py.cyclonedx.json` lists permissive terms for the Rust dependencies. No jsonschema-rs source or compiled wheel is redistributed here.",
+      "standing": "Direct host runtime dependency in [tools/pyproject.toml](tools/pyproject.toml), whose prebuilt `cp310-abi3` wheels [tools/uv.lock](tools/uv.lock) fixes by hash for compiled JSON Schema Draft 2020-12 validation on the host and in native Sail census replay. The reviewed `python-v${jsonschema_rs_71_0}` release commit `93d5dfceba302981a7589188098c76115a0d18b3` carries [LICENSE](https://github.com/Stranger6667/jsonschema/blob/93d5dfceba302981a7589188098c76115a0d18b3/LICENSE), blob `20c070f6401feda6f47be1b158f4f5a4a9d14062` and SHA-256 `117829c3ca21efb132d81a44b55363d395ab8eea18526873bc828da4c0e5f038`, granting MIT, copyright 2020-2026 Dmitry Dygalo. The reviewed Windows and glibc Linux wheels for ARM64 and x86-64 each declare `License :: OSI Approved :: MIT License`, and each bundled `jsonschema-py.cyclonedx.json` lists permissive terms for the Rust dependencies. No jsonschema-rs source or compiled wheel is redistributed here.",
       "reviews": [
         "jsonschema_rs_71"
       ]
