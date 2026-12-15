@@ -58,15 +58,21 @@ _SOURCE_PATHS: Final = (
 _ISA_PROFILE: Final = "docs/hardware/isa-profile.md"
 # The [profile](../../docs/hardware/isa-profile.md#6-exclusions) renamed the excluded
 # compressed profile (7d7f1ea53) and updated the RVY comparison of two exclusions
-# (361771847). Neither changed the scalar target. Bind each historical producer
-# to its own edition so a new producer cannot inherit this review.
+# (361771847). The [vector and matrix comparisons](../../docs/hardware/isa-profile.md#2-adopted-extensions)
+# changed at d4c453e1f and c5daa7756. The scalar target stayed fixed. Bind each
+# historical producer to its own edition so a new producer cannot inherit this review.
 _BEFORE_RENAME: Final = "9b2ef2770a8092319e5fe3ec5a99efc9d1babc02d47ae2f85766f347f39945e1"
 _AFTER_RENAME: Final = "cd21abe4399eaeb4ccbbf6a3b88452effead7e3b0df3a631caec58094c1c7f20"
 _RVY_COMPARISON: Final = "d13537a7ffb18e54097a7dce207e07399c40a6f5abe6f0ae2149e090c971564a"
+_VECTOR_MATRIX_COMPARISON: Final = "b864fa861ba3caffad574d6a6333405c2b9c606028b04353c04cf8bc5011def9"
 _RETAINED_PROFILES: Final = {
     "72816185b77746ce789660e8e30a172abdb9dcce": _BEFORE_RENAME,
     holdfast_handoff_census.REVIEWED_REVISION: _BEFORE_RENAME,
     "6bd31752d5834781dab8b3a5d3996bac2c4bf29b": _AFTER_RENAME,
+    "724b31752fe7c17d5f1d810c5c037b30aaa59884": _RVY_COMPARISON,
+    "33a470e70bc8e9dbbf469a0fa16fd9be26004662": _RVY_COMPARISON,
+    "0e19e94150f5d3c7faedb87ffd53b7b3ac5ec619": _RVY_COMPARISON,
+    "a7980fcfa2b7b06a6508341a07cd735549745c27": _RVY_COMPARISON,
 }
 _TARGET_PATHS: Final = (
     _ISA_PROFILE,
@@ -1083,8 +1089,10 @@ def verify_active(
     recorded = _obj(bindings.get("reviewed_verifiedos_inputs_sha256"), "native target bindings")
     target = inputs["reviewed_verifiedos_inputs_sha256"]
     historical = _RETAINED_PROFILES.get(inputs["holdfast_revision"])
+    live_profile = target[_ISA_PROFILE]
     if (historical is not None and recorded.get(_ISA_PROFILE) == historical
-            and target[_ISA_PROFILE] in {_AFTER_RENAME, _RVY_COMPARISON}):
+            and (live_profile == _VECTOR_MATRIX_COMPARISON
+                 or (historical != _RVY_COMPARISON and live_profile in {_AFTER_RENAME, _RVY_COMPARISON}))):
         target = {**target, _ISA_PROFILE: historical}
     _equal(bindings, {**inputs, "reviewed_verifiedos_inputs_sha256": target, "report_sha256": _sha(report_raw),
                       "client_ir_sha256": ir_digests, "observations_sha256": _sha(observed_raw)},
