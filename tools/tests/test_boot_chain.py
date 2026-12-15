@@ -13,6 +13,8 @@ import io
 import json
 import re
 import shutil
+import subprocess
+import sys
 import tempfile
 from collections.abc import Callable
 from pathlib import Path
@@ -25,7 +27,7 @@ from tests.harness import TOOLS, Case, ensure
 from tests.test_boot_crypto import _STREAM
 from vos import boot_chain as bc
 from vos import boot_chain_target as target
-from vos import boot_crypto_target, compiler_provenance, receipts
+from vos import boot_crypto_target, compiler_provenance, python_dependencies, receipts
 from vos import boot_handoff as bh
 from vos import compiler_diff as cd
 from vos.checks import generated
@@ -391,19 +393,39 @@ def _program(f: bc.Facts, kind: str) -> Any:  # noqa: ANN401
         "tohost": (".d", tohost), "begin_signature": (".d", base), "end_signature": (".d", base + size)})
 
 
+def _lazy_composers() -> None:
+    done = subprocess.run([sys.executable, "-c", """
+import sys
+from vos import boot_chain_target
+composers = {"vos.chain_rot", "vos.chain_mmode"}
+if not composers.isdisjoint(sys.modules):
+    raise SystemExit("importing the runner loaded a composer")
+boot_chain_target.units()
+if not composers.issubset(sys.modules):
+    raise SystemExit("planning the units missed a composer")
+"""], cwd=TOOLS, capture_output=True, text=True, check=False)
+    ensure(done.returncode == 0, f"composer loading changed: {done.stderr}")
+    sources = python_dependencies.sources(ROOT, ("tools/vos/boot_chain_target.py",))
+    ensure({"tools/vos/chain_rot.py", "tools/vos/chain_mmode.py"}.issubset(sources),
+           "a deferred composer disappeared from the runner's source closure")
+
+
 def _campaign(f: bc.Facts, inputs: bc.Inputs) -> target.Campaign:
     staged = bc.Staged({"floor": f.floor}, dict.fromkeys(bc.UNITS, ""), dict(inputs.images),
                        dict(inputs.roots), inputs.kernel_root)
+    return target.Campaign(ROOT, Path("simulator"), f, staged, inputs,
+                           {row.name: row for row in bc.require_cases(ROOT)},
+                           target.periods(f), target.limits(f), target.run_timeouts(1, 1, 1))
+
+
+def _running_composers(f: bc.Facts) -> contextlib.AbstractContextManager[object]:
     rot = SimpleNamespace(RomInputs=lambda **kw: kw,
                           compose_rom=lambda *_: _program(f, "boot"),
                           compose_service=lambda *_: _program(f, "service"),
                           compose_runtime_only=lambda *_: _program(f, "runtime-only"),
                           runtime_payload=lambda _, stream: b"mutant " + stream.encode())
     mmode = SimpleNamespace(compose_main=lambda *_: _program(f, "main"))
-    return target.Campaign(ROOT, Path("simulator"), f, staged, inputs,
-                           {row.name: row for row in bc.require_cases(ROOT)},
-                           cast("Any", rot), cast("Any", mmode), target.periods(f), target.limits(f),
-                           target.run_timeouts(1, 1, 1))
+    return patch.multiple(target, rot=rot, mmode=mmode)
 
 
 type Script = dict[str, tuple[target.Ending, bytes | None]]
@@ -430,6 +452,7 @@ def _boot_cases_gate_their_runs() -> None:
         "r2": (target.Ending("success", 0), r2_capture),
         "r3": (target.Ending("success", 0), bytes(bc.main_capture(f, cold).data))}
     with (tempfile.TemporaryDirectory() as name,
+          _running_composers(f),
           patch.object(bc, "configuration_variant", return_value={"file": "rot-config.json"})):
         directory = Path(name)
         with patch.object(target, "emulate", _emulating(script)):
@@ -490,13 +513,14 @@ def _joined_boot_transports_captured_inputs() -> None:
         response=bc.flip(cold.response, 0),
     )
     with (tempfile.TemporaryDirectory() as name,
+          _running_composers(f),
           patch.object(bc, "configuration_variant", return_value={"file": "rot-config.json"}),
           patch.object(bc, "plan", return_value=decoys),
           patch.object(bc, "boot_capture", return_value=expected_r1),
           patch.object(bc, "main_capture", return_value=expected_r3),
           patch.object(target, "emulate", _emulating(script)),
-          patch.object(campaign.rot, "compose_service", wraps=campaign.rot.compose_service) as service,
-          patch.object(campaign.mmode, "compose_main", wraps=campaign.mmode.compose_main) as main):
+          patch.object(target.rot, "compose_service", wraps=target.rot.compose_service) as service,
+          patch.object(target.mmode, "compose_main", wraps=target.mmode.compose_main) as main):
         row = target.joined_case(campaign, spec, Path(name))
     ensure(row["passed"] is True, f"the verified captures did not pass: {row}")
     service.assert_called_once_with(ROOT, inputs.images["stage0"][f["BOOT_HEADER_BYTES"]:],
@@ -551,7 +575,8 @@ def _main_die_takes_cold_boot() -> None:
     campaign = _campaign(f, inputs)
     campaign.cold = target.ColdBoot(bytes(capture), cold.service.response, {})
     script: Script = {"r3": (target.Ending("failure", 74), None)}
-    with tempfile.TemporaryDirectory() as name, patch.object(target, "emulate", _emulating(script)):
+    with (tempfile.TemporaryDirectory() as name, _running_composers(f),
+          patch.object(target, "emulate", _emulating(script))):
         row = target.main_die_case(campaign, bc.SPECS["kernel-signature-corrupt"], Path(name))
         ensure(row["passed"] is True, f"a main-die refusal on its exit code failed: {row}")
         script["r3"] = (target.Ending("failure", 74), b"capture")
@@ -580,8 +605,8 @@ def _watchdog_cases_read_the_bite() -> None:
             ("watchdog-stalled-no-clock", target.Ending("limit", retired=5), b"c", True),
             ("watchdog-stalled-no-clock", target.Ending("bite", ticks=1), None, False),
             ("watchdog-stalled-step", target.Ending("limit", retired=5), None, False)):
-        with tempfile.TemporaryDirectory() as name, patch.object(
-                target, "emulate", _emulating({"runtime-only": (ending, capture)})):
+        with (tempfile.TemporaryDirectory() as name, _running_composers(f),
+              patch.object(target, "emulate", _emulating({"runtime-only": (ending, capture)}))):
             row = target.runtime_only_case(campaign, bc.SPECS[case], Path(name))
         ensure(row["passed"] is ok, f"{case} ending {ending} with capture {capture} decided {row}")
 
@@ -677,7 +702,7 @@ def _staging(root: Path, out: Path) -> contextlib.ExitStack:
             (boot_crypto_target, "compiler_provenance", lambda _: provenance),
             (boot_crypto_target, "staged", lambda _: ({}, {})),
             (target.boot_target, "compiler_inputs", lambda _: {"/native/compcert.ini": "ini"}),
-            (target, "rot_composer", lambda: rot), (target, "mmode_composer", lambda: mmode),
+            (target, "rot", rot), (target, "mmode", mmode),
             (cd, "compile_c", _compile_c(root)), (target.boot_signing, "SlhSigner", _Slh),
             (target, "MlDsaSigner", _MlDsa),
             (target.boot_crypto, "openssl_identity", lambda _: {"binaries": {"openssl": "fixture"}}),
@@ -701,8 +726,7 @@ def _staging_writes_what_staged_accepts() -> None:
         with _staging(template, out):
             written = target.stage(template, out, Path("ccomp"), ["-conf", str(out / "compcert.ini")])
             found = bc.staged(template)
-            rot, mmode = _composers()
-            ensure(not target.layouts(template, found, rot, mmode), "the composers' layouts disagree")
+            ensure(not target.layouts(template, found), "the composers' layouts disagree")
         manifest = found.manifest
         ensure(written["manifest"] == manifest and sorted(found.streams) == sorted(bc.UNITS)
                and set(found.images) == set(bc.IMAGE_NAMES), "staging wrote what staged refuses")
@@ -788,8 +812,9 @@ def _staging_writes_what_staged_accepts() -> None:
             found = bc.staged(root)
         rot, mmode = _composers()
         mmode.kernel_payload = lambda _: b"another kernel"
-        ensure(any("kernel stage" in problem for problem in target.layouts(root, found, rot, mmode)),
-               "a composer laying the kernel out otherwise passed")
+        with patch.multiple(target, rot=rot, mmode=mmode):
+            ensure(any("kernel stage" in problem for problem in target.layouts(root, found)),
+                   "a composer laying the kernel out otherwise passed")
 
 
 # --- the case set, the join and the CLI ---------------------------------------------
@@ -829,8 +854,7 @@ def _historical_staging_has_integrity_but_no_target_acceptance() -> None:
         with (patch.object(target.receipts, "inputs", return_value={"fixture": "digest"}),
               patch.object(target.model_build_receipt, "bind", return_value=receipts.digest(build)),
               patch.object(bc, "require_cases", return_value=[SimpleNamespace(name="cold-boot")]),
-              patch.object(bh, "boot_control_declared", return_value=True),
-              patch.object(target, "rot_composer"), patch.object(target, "mmode_composer")):
+              patch.object(bh, "boot_control_declared", return_value=True)):
             try:
                 target.run(root, out, compiler, build, ("cold-boot",), timeouts=target.TIMEOUTS)
             except ValueError as error:
@@ -1058,7 +1082,7 @@ def _preserving_stage_refuses_changed_inputs() -> None:
                 elif label == "layout":
                     rot, _ = _composers()
                     rot.runtime_payload = lambda *_: b"different payload"
-                    stack.enter_context(patch.object(target, "rot_composer", lambda rot=rot: rot))
+                    stack.enter_context(patch.object(target, "rot", rot))
                 try:
                     target.stage(root, fresh, Path("ccomp"), [], preserve_images=True)
                 except ValueError as error:
@@ -1248,7 +1272,6 @@ def _campaign_keeps_compiler_lock() -> None:
                   patch.object(target.model_build_receipt, "bind", return_value=receipts.digest(build)),
                   patch.object(bc, "require_cases", return_value=[SimpleNamespace(name=selected)]),
                   patch.object(bh, "boot_control_declared", return_value=True),
-                  patch.object(target, "rot_composer"), patch.object(target, "mmode_composer"),
                   patch.object(bc, "staged", return_value=found),
                   patch.object(target, "layouts", return_value=[]),
                   patch.object(bc, "facts", return_value=f),
@@ -1274,6 +1297,7 @@ def cases() -> list[Case]:
             Case("captures are held exactly, silent fields named", _captures_are_held_exactly),
             Case("endings are section 9.2's and nothing else", _endings_are_section_9_2s),
             Case("runs decide their captures and programs", _runs_decide_their_captures),
+            Case("boot composers are deferred and included in the source closure", _lazy_composers),
             Case("boot cases gate their runs", _boot_cases_gate_their_runs),
             Case("joined boot transports captured inputs", _joined_boot_transports_captured_inputs),
             Case("main-die cases take cold-boot's outputs", _main_die_takes_cold_boot),

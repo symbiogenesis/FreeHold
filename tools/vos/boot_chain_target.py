@@ -10,13 +10,11 @@ the staged inputs on the golden emulator, one process per run, classifies each e
 strictly by section 9.2, decodes each capture strictly and holds it against
 [the oracle](boot_chain.py). Private keys stay in the native output lane.
 
-The composers are the RoT and M-mode lanes' modules, `vos.chain_rot` and
-`vos.chain_mmode`. They are imported by name when a command needs them and read
-through the protocols below, so this module and its tests load without them.
+The RoT and M-mode composers load on first use, so inspecting a campaign or
+joining existing shards does not require either composer.
 """
 
 import hashlib
-import importlib
 import json
 import re
 import subprocess
@@ -25,7 +23,7 @@ from collections.abc import Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, Protocol, cast
+from typing import Any, cast
 
 from vos import boot_chain as bc
 from vos import (
@@ -40,6 +38,8 @@ from vos import (
 )
 from vos import boot_handoff as bh
 from vos import compiler_diff as cd
+lazy from vos import chain_mmode as mmode
+lazy from vos import chain_rot as rot
 
 # The instruction limit of each run kind but the control, whose limit is section 9.10's
 # `chain.control_inst_limit`. Each is far above what its run retires, so a run that
@@ -55,65 +55,7 @@ TIMEOUTS = {"boot": 12_000, "main": 1_800, "short": 2_400}
 CAPTURE_GRANULARITY = 8
 
 
-class Program(Protocol):
-    """What a composer hands back: the composed assembly and the ELF's parts."""
-
-    @property
-    def assembly(self) -> str: ...
-
-    @property
-    def sections(self) -> Sequence[image.Section]: ...
-
-    @property
-    def symbols(self) -> Mapping[str, tuple[str, int]]: ...
-
-    @property
-    def entry(self) -> int: ...
-
-
-class RotComposer(Protocol):
-    """`vos.chain_rot`, the RoT lane's composer."""
-
-    ROM_SOURCE: str
-    RUNTIME_SOURCE: str
-    COMPILE_ARGS: tuple[str, ...]
-    RUNTIME_MUTANTS: Mapping[str, tuple[str, str]]
-
-    def RomInputs(self, *, roots: Mapping[int, bytes], runtime_image: bytes,  # noqa: N802
-                  slot_images: Mapping[int, bytes], floor: int, entropy_failed: bool) -> object: ...
-
-    def compose_rom(self, root: Path, rom_stream: str, inputs: object) -> Program: ...
-
-    def runtime_payload(self, root: Path, runtime_stream: str) -> bytes: ...
-
-    def compose_runtime_only(self, root: Path, payload: bytes, state: bytes,
-                             floor: int) -> Program: ...
-
-    def compose_service(self, root: Path, payload: bytes, state: bytes,
-                        request: bytes) -> Program: ...
-
-
-class MmodeComposer(Protocol):
-    """`vos.chain_mmode`, the M-mode lane's composer."""
-
-    MMODE_SOURCE: str
-    COMPILE_ARGS: tuple[str, ...]
-
-    def mmode_payload(self, root: Path, mmode_stream: str, kernel_root: bytes,
-                      slot_tag: bytes) -> bytes: ...
-
-    def kernel_payload(self, root: Path) -> bytes: ...
-
-    def compose_main(self, root: Path, window: bytes, record: bytes, mailbox: bytes,
-                     kernel_store: bytes) -> Program: ...
-
-
-def rot_composer() -> RotComposer:
-    return cast("RotComposer", importlib.import_module("vos.chain_rot"))
-
-
-def mmode_composer() -> MmodeComposer:
-    return cast("MmodeComposer", importlib.import_module("vos.chain_mmode"))
+type Program = rot.Program | mmode.Program
 
 
 def _json(payload: object) -> bytes:
@@ -279,7 +221,7 @@ class MlDsaSigner:
                 "signed_prefixes": self.signed}
 
 
-def units(rot: RotComposer, mmode: MmodeComposer) -> dict[str, Unit]:
+def units() -> dict[str, Unit]:
     if set(rot.RUNTIME_MUTANTS) != set(bc.MUTANTS.values()):
         raise ValueError(f"the RoT composer's mutants are {sorted(rot.RUNTIME_MUTANTS)}, not "
                          f"section 9.10's {sorted(bc.MUTANTS.values())}")
@@ -320,7 +262,7 @@ def signature_verdicts(f: bc.Facts, work: Path, images: Mapping[str, bytes],
 
 
 def preserved_images(root: Path, files: Mapping[str, bytes], streams: Mapping[str, str],
-                     f: bc.Facts, rot: RotComposer, mmode: MmodeComposer) -> bc.Staged:
+                     f: bc.Facts) -> bc.Staged:
     """Retain signed bytes only after exact recompilation and current layout checks.
 
     The old compiler receipt may predate the lock. It is historical identity, never
@@ -374,7 +316,7 @@ def preserved_images(root: Path, files: Mapping[str, bytes], streams: Mapping[st
     if images["mmode-a-below-floor"][header:] != images["mmode-a"][header:]:
         problems.append("the retained below-floor image differs from slot A's payload")
     found = bc.Staged(manifest, dict(streams), images, roots, kernel_root)
-    problems += layouts(root, found, rot, mmode)
+    problems += layouts(root, found)
     if problems:
         raise ValueError("; ".join(problems))
     return found
@@ -401,8 +343,7 @@ def stage(root: Path, out: Path, ccomp: Path, compiler_args: list[str], *,
         raise ValueError(f"{bc.STAGED} holds files staging does not own: {unexpected}")
     retained = ({path.name: path.read_bytes() for path in directory.iterdir()}
                 if preserve_images and directory.is_dir() else {})
-    rot, mmode = rot_composer(), mmode_composer()
-    plan = units(rot, mmode)
+    plan = units()
     streams: dict[str, str] = {}
     raws: dict[str, bytes] = {}
     sources: dict[str, str] = {}
@@ -434,7 +375,7 @@ def stage(root: Path, out: Path, ccomp: Path, compiler_args: list[str], *,
     previous: bc.Staged | None = None
     signers: tuple[boot_signing.SlhSigner, MlDsaSigner] | None = None
     if preserve_images:
-        previous = preserved_images(root, retained, streams, f, rot, mmode)
+        previous = preserved_images(root, retained, streams, f)
         images, keys = previous.images, previous.manifest["keys"]
         production, kernel_root = previous.roots[f.lifecycle], previous.kernel_root
         signing = {"preserved_images": True,
@@ -537,7 +478,7 @@ def stage(root: Path, out: Path, ccomp: Path, compiler_args: list[str], *,
             "signing": signing, "verification": verifier}
 
 
-def layouts(root: Path, staged: bc.Staged, rot: RotComposer, mmode: MmodeComposer) -> list[str]:
+def layouts(root: Path, staged: bc.Staged) -> list[str]:
     """Where the composers, run now over the staged streams, lay out other payloads than
     the staged images carry."""
     f = bc.facts(root, staged.manifest["floor"])
@@ -557,7 +498,7 @@ def layouts(root: Path, staged: bc.Staged, rot: RotComposer, mmode: MmodeCompose
 def verify(root: Path) -> bc.Staged:
     """`chain-verify`: the staged directory, and the composers' layouts of its streams."""
     found = bc.staged(root)
-    if problems := layouts(root.resolve(), found, rot_composer(), mmode_composer()):
+    if problems := layouts(root.resolve(), found):
         raise ValueError("; ".join(problems))
     return found
 
@@ -648,8 +589,6 @@ class Campaign:
     staged: bc.Staged
     inputs: bc.Inputs
     rows: dict[str, bh.ChainCase]
-    rot: RotComposer
-    mmode: MmodeComposer
     periods: dict[str, int]
     limits: dict[str, int]
     timeouts: dict[str, int]
@@ -687,7 +626,7 @@ def emulate(campaign: Campaign, directory: Path, label: str, kind: str, program:
     assembly, elf = directory / f"{label}.s", directory / f"{label}.elf"
     signature, log = directory / f"{label}.signature", directory / f"{label}.log"
     assembly.write_text(program.assembly, encoding="utf-8", newline="\n")
-    image.write_elf(elf, list(program.sections), dict(program.symbols), program.entry)
+    image.write_elf(elf, program.sections, program.symbols, program.entry)
     signature.unlink(missing_ok=True)
     period, limit, timeout = campaign.periods[kind], campaign.limits[kind], campaign.timeouts[kind]
     argv = [str(campaign.simulator), "--config", str(config[0]), "--show-times",
@@ -758,8 +697,8 @@ def _main_run(campaign: Campaign, directory: Path, case: bc.Plan, window: bytes,
     f = campaign.facts
     if case.kernel_image is None or case.mmode is None:
         raise ValueError(f"{case.spec.name} has no main-die run")
-    program = campaign.mmode.compose_main(campaign.root, window, record, _mailbox(f, response),
-                                          case.kernel_image)
+    program = mmode.compose_main(campaign.root, window, record, _mailbox(f, response),
+                                 case.kernel_image)
     if found := program_findings(f, program, "main"):
         return {"run": "r3", "kind": "main", "problems": found, "passed": False}
     row, ending, capture = emulate(campaign, directory, "r3", "main", program,
@@ -827,10 +766,9 @@ def joined_case(campaign: Campaign, spec: bc.Spec, directory: Path) -> dict[str,
         ("platform", "otp", "lifecycle_state"): bc.LIFECYCLE_STATES[case.lifecycle]},
         directory / "rot-config.json")
     config = (directory / "rot-config.json", variant)
-    inputs = campaign.rot.RomInputs(roots=campaign.staged.roots, runtime_image=case.stage0,
-                                    slot_images=case.stores, floor=f.floor,
-                                    entropy_failed=spec.entropy_failed)
-    program = campaign.rot.compose_rom(root, campaign.staged.streams["rom"], inputs)
+    inputs = rot.RomInputs(roots=campaign.staged.roots, runtime_image=case.stage0,
+                           slot_images=case.stores, floor=f.floor, entropy_failed=spec.entropy_failed)
+    program = rot.compose_rom(root, campaign.staged.streams["rom"], inputs)
     if found := program_findings(f, program, "boot"):
         problems += found
         row["unexecuted_runs"] = owed
@@ -855,7 +793,7 @@ def joined_case(campaign: Campaign, spec: bc.Spec, directory: Path) -> dict[str,
     state_at = f["CHAIN_CAPTURE_STATE_AT"]
     state = bc.as_service(f, r1_capture[state_at:state_at + f["CHAIN_STATE_BYTES"]])
     payload = campaign.staged.images["stage0"][f["BOOT_HEADER_BYTES"]:]
-    program = campaign.rot.compose_service(root, payload, state, case.request)
+    program = rot.compose_service(root, payload, state, case.request)
     if found := program_findings(f, program, "service"):
         problems += found
         row["unexecuted_runs"] = owed[1:]
@@ -918,13 +856,12 @@ def runtime_only_case(campaign: Campaign, spec: bc.Spec, directory: Path) -> dic
     began = time.monotonic()
     f, root = campaign.facts, campaign.root
     unit = next(name for name, mutant in bc.MUTANTS.items() if mutant == spec.mutant)
-    payload = campaign.rot.runtime_payload(root, campaign.staged.streams[unit])
+    payload = rot.runtime_payload(root, campaign.staged.streams[unit])
     row = _case_row(spec, None, {"payload": hashlib.sha256(payload).hexdigest()})
     problems = cast("list[str]", row["problems"])
     problems += bc.table_findings(f, campaign.rows[spec.name], spec, None)
     kind = "runtime-only" if spec.clock else "control"
-    program = campaign.rot.compose_runtime_only(root, payload, bc.runtime_only_state(f, payload),
-                                                f.floor)
+    program = rot.compose_runtime_only(root, payload, bc.runtime_only_state(f, payload), f.floor)
     problems += program_findings(f, program, kind)
     if problems:
         row["unexecuted_runs"] = ["runtime-only"]
@@ -1006,15 +943,14 @@ def run(root: Path, out: Path, simulator: Path, build_receipt: Path, selection: 
     if not bh.boot_control_declared(root):
         raise ValueError(f"{bh.ROT_CONFIG} declares no platform.boot_control, so no case's "
                          "boot-control values can be varied (section 9.4)")
-    rot, mmode = rot_composer(), mmode_composer()
     found = bc.staged(root)
-    if problems := layouts(root, found, rot, mmode):
+    if problems := layouts(root, found):
         raise ValueError("; ".join(problems))
     manifest_sha256 = receipts.digest(root / bc.MANIFEST)
     identities[str(root / bc.MANIFEST)] = manifest_sha256
     identities[str(root / boot_crypto_target.LOCK)] = receipts.digest(root / boot_crypto_target.LOCK)
     f = bc.facts(root, found.manifest["floor"])
-    campaign = Campaign(root, simulator, f, found, found.inputs(), rows, rot, mmode, periods(f),
+    campaign = Campaign(root, simulator, f, found, found.inputs(), rows, periods(f),
                         limits(f), timeouts)
     if problems := bc.vacuity_findings(f, campaign.inputs):
         raise ValueError("; ".join(problems))
