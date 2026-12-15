@@ -315,7 +315,16 @@ R-15-094 places riscv-formal/rvfi as bounded-depth evidence and the cheapest bri
 
 **Plan.** [tools/vos/bmc.py](../../tools/vos/bmc.py) declares the check kinds, the liveness fairness assumption, and provisional placeholder depths (to be calibrated and recorded with wall times on the first run once riscv-formal is pinned). `python tools/run.py testrig bmc` prints the plan and its instruction scope from the generated dialect table: the integer computational instructions of the base, M, bit-manipulation (`Zba`, `Zbb`, `Zbs`, `Zbkb`, `Zbkc`, `Zbkx`), and conditional-zero (`Zicond`) extensions. Non-integer constructors in those model files are excluded with stated reasons (capability-authorized loads/stores, PCC-bounded branches, collapsed fences, and capability trap/return paths); any unclassified constructor added to the model is reported as a finding.
 
-**Instruction models owed.** The [riscv-formal reference reading](proof-reuse/hardware.md#hw-12-risc-v-formal-instruction-and-interface-checks) records generated `div`, `divw`, `rem` and `remw` models that evaluate signed arithmetic in a conditional expression with unsigned arms (F-470). Both `remw` and [`remuw`](https://github.com/YosysHQ/riscv-formal/blob/c992aa61fdfe0846c5ed90324c596202a1c69b76/insns/insn_remuw.v#L49-L50) test all 64 divisor bits for zero before computing a remainder at word width. The `xperm4` and `xperm8` models use an unscaled index to select a bit slice. The generator corrections are tracked in [PR 61](https://github.com/YosysHQ/riscv-formal/pull/61) and [PR 51](https://github.com/YosysHQ/riscv-formal/pull/51); PR 61 leaves `remuw` unchanged. The reference also lacks `czero.eqz` and `czero.nez` models.
+**Instruction models owed.** The [riscv-formal reference reading](proof-reuse/hardware.md#hw-12-risc-v-formal-instruction-and-interface-checks) records generated `div`, `divw`, `rem` and `remw` models that evaluate signed arithmetic in a conditional expression with unsigned arms (F-470). Both `remw` and [`remuw`](https://github.com/YosysHQ/riscv-formal/blob/c992aa61fdfe0846c5ed90324c596202a1c69b76/insns/insn_remuw.v#L49-L50) test all 64 divisor bits for zero before computing a remainder at word width. The `xperm4` and `xperm8` models use an unscaled index to select a bit slice. The reference also lacks `czero.eqz` and `czero.nez` models.
+
+Compare the [signed generator rewrite](../implementation/upstream-prs.md#upstream-25)
+with the [expression-only repair](../implementation/upstream-prs.md#upstream-65).
+The latter leaves the full-width `remw` zero test in place. Both leave
+[`remuw`](../implementation/upstream-prs.md#upstream-31) to a separate repair.
+For [permutations](../implementation/upstream-prs.md#upstream-26) and
+[conditional zero](../implementation/upstream-prs.md#upstream-34), compare
+the regenerated models with the register fixtures below. A correction to
+generated Verilog alone disappears on regeneration.
 
 The R2 plan must report each of these mnemonics as owing a model while keeping it in the instruction scope. The wrapper or a qualified corrected upstream pin must supply the reference before the instruction checks can run. Qualify word remainders with a zero low word and a nonzero high word, nonzero low-word controls and final result sign extension. Qualify both permutation widths with nonzero in-range indices and zero results for out-of-range indices. Check the plan output and keep correctly modeled unsigned `divu`, `divuw` and `remu` in ordinary scope.
 
