@@ -1,0 +1,119 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Join the HoldFast pilot review to its two source inventories and replay subjects."""
+
+from collections.abc import Mapping
+from typing import TYPE_CHECKING, Any, Final
+
+from vos import copy_q25bb_client
+from vos import holdfast_native_ir as ir
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+_FILES: Final = ("handoff/handoff.json", "packet-decision.json", "packet-ir.json",
+                 "copy-ir.json", "copy-slots.json", "emitted_slots.v")
+_CLIENTS: Final = {"packet-ir.json": "examples/first_slice.hf", "copy-ir.json": "examples/copy_service.hf"}
+_FLAGS: Final = dict.fromkeys(("production_admission", "artifact_accepted", "full_machine_refinement_closed"), False)
+
+
+def _digest(value: object) -> bool:
+    return isinstance(value, str) and ir._SHA256.fullmatch(value) is not None
+
+
+def _inventory(manifest: Mapping[str, Any]) -> dict[str, Any]:
+    revision = manifest.get("git_revision")
+    ir._require(isinstance(revision, str) and ir._REVISION.fullmatch(revision) is not None,
+                "invalid pilot revision")
+    unsigned = {key: value for key, value in manifest.items() if key != "manifest_sha256"}
+    ir._equal(manifest.get("manifest_sha256"), ir._sha(ir._canonical(unsigned)), "pilot handoff digest")
+    closure = ir._obj(manifest.get("source_closure"), "pilot source closure")
+    ir._require(closure.keys() >= set(_CLIENTS.values())
+                and all(name and _digest(sha) for name, sha in closure.items()), "invalid pilot source inventory")
+    return closure
+
+
+def _check_reports(manifest: dict[str, Any], decision: dict[str, Any], closure_sha: str) -> dict[str, Any]:
+    ir._equal([manifest.get(key) for key in ("schema", "scope", "run_live_checks", "replay_rocq")],
+              [1, "holdfast-freehold-handoff-v1", True, True], "pilot handoff scope")
+    ir._require(all(manifest.get(key) is False for key in _FLAGS), "pilot handoff claims admission")
+    producers = ir._obj(manifest.get("local_producers"), "pilot producers")
+    ir._require(producers.keys() >= {"Q25ba", "Q25bb", "Q25dd"}, "missing pilot producer")
+    for name, producer in producers.items():
+        live = ir._obj(ir._obj(producer, name).get("live_check"), "pilot live check")
+        ir._require(live.get("accepted") is (name != "Q25ba"), f"unexpected {name} pilot verdict")
+    claims = ir._obj(manifest.get("deployed_claims"), "pilot deployed claims")
+    normalized = {key: {k: v for k, v in ir._obj(entry, key).items() if k != "descriptions"}
+                  for key, entry in claims.items()}
+    ir._equal(normalized, {key: dict.fromkeys(names, False) for key, names in ir._DEPLOYED_CLAIMS.items()},
+              "pilot deployed claims")
+    protected = ir._obj(manifest.get("protected_entry"), "pilot protected entry")
+    ir._require(set(protected) == {"report", "report_sha256"} and isinstance(protected["report"], str)
+                and bool(protected["report"]) and _digest(protected["report_sha256"]), "invalid pilot protected entry")
+    packet = ir._obj(manifest.get("packet_replay"), "pilot packet replay")
+    receipt = packet.get("receipt_sha256")
+    ir._require(_digest(receipt) and packet.get("proof_replayed") is False, "invalid pilot packet replay")
+    expected = {
+        "scope": "holdfast-packet-clight-decision", "schema": 1, "producer_revision": manifest["git_revision"],
+        "receipt_sha256": receipt, "source_closure_sha256": closure_sha,
+        "ccomp_sha256": copy_q25bb_client.Q39_COMPILER_SHA256, "proof_replayed": True, "compiler_replayed": True,
+        "production_admission": False, "full_machine_refinement_closed": False,
+    }
+    ir._equal({k: decision.get(k) for k in expected}, expected, "pilot decision identity")
+    return {"deployed_claims": normalized, "protected_entry": protected, "receipt_sha256": receipt}
+
+
+def _check_files(directory: Path, files: dict[str, Any], closure: dict[str, Any], reports: dict[str, Any]) -> None:
+    required = {**files, "handoff/packet/qualification.json": reports["receipt_sha256"],
+                "handoff/protected/report.json": reports["protected_entry"]["report_sha256"]}
+    native = {}
+    for name, digest in required.items():
+        path = directory / name
+        ir._require(path.resolve().is_relative_to(directory.resolve()), f"pilot input escapes bundle: {name}")
+        raw = path.read_bytes()
+        ir._equal(ir._sha(raw), digest, f"pilot file {name}")
+        if name in _CLIENTS or name == "copy-slots.json":
+            native[name] = ir._json(raw, name)
+    for name, source in _CLIENTS.items():
+        client = native[name]
+        erased = ir._obj(client.get("erased_ir"), f"{name} erased IR")
+        for item in (client, erased):
+            ir._equal([item.get(k) for k in ("schema", "scope", "source_path", "source_sha256")],
+                      [2, "holdfast-native-stage0-ir-v2", source, closure[source]], f"pilot {name} source")
+    slots = native["copy-slots.json"]
+    expected = {
+        "scope": "stage0-schema2-copy-slot-replay", "accepted": True, "production_admission": False,
+        "axioms": [], "source_sha256": closure[_CLIENTS["copy-ir.json"]],
+        "erased_ir_sha256": ir._sha(ir._canonical(native["copy-ir.json"]["erased_ir"])),
+        "projection_sha256": files["emitted_slots.v"],
+    }
+    ir._equal({k: slots.get(k) for k in expected}, expected, "pilot slot proof")
+
+
+def verify(
+    review: bytes, handoff: bytes, decision: bytes, previous: Mapping[str, Any], *, directory: Path | None = None,
+) -> dict[str, Any]:
+    """Verify the retained review index, optionally checking the original exported bytes."""
+    index = ir._json(review, "pilot review")
+    manifest = ir._json(handoff, "pilot handoff")
+    prior, closure = _inventory(previous), _inventory(manifest)
+    changed = {name: closure.get(name) for name in prior.keys() | closure.keys()
+               if prior.get(name) != closure.get(name)}
+    closure_sha = ir._sha(ir._canonical(closure))
+    reports = _check_reports(manifest, ir._json(decision, "pilot decision"), closure_sha)
+    files = ir._obj(index.get("files_sha256"), "pilot files")
+    ir._require(set(files) == set(_FILES) and all(_digest(value) for value in files.values()),
+                "invalid pilot file inventory")
+    ir._equal([files["handoff/handoff.json"], files["packet-decision.json"]],
+              [ir._sha(handoff), ir._sha(decision)], "pilot report bytes")
+    ir._equal(index, {
+        "schema": 1, "scope": "holdfast-freehold-pilot-review", "git_revision": manifest["git_revision"],
+        "base_revision": previous["git_revision"], "changed_sources": changed, "source_closure_sha256": closure_sha,
+        "manifest_sha256": manifest["manifest_sha256"], "files_sha256": files,
+        "slot_projection_sha256": files["emitted_slots.v"], **reports, **_FLAGS,
+    }, "pilot review index")
+    if directory is not None:
+        try:
+            _check_files(directory, files, closure, reports)
+        except OSError as error:
+            raise ValueError(f"unreadable pilot evidence: {error}") from error
+    return index
