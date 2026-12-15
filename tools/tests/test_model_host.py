@@ -1911,6 +1911,31 @@ def _cmake_suite_listing() -> None:
                        f"a tarball extracting a split name writes no manifest, got "
                        f"{done.returncode} and {said[-400:]!r}")
 
+        # A matching transport digest cannot make a truncated archive a usable suite.
+        incomplete = tarfile.TarInfo("partial-only")
+        incomplete.size = 42
+        tarball = work / "truncated.tar.gz"
+        tarball.write_bytes(incomplete.tobuf())
+        digest = hashlib.sha256(tarball.read_bytes()).hexdigest()
+        target = work / "truncated"
+        target.mkdir()
+        suite = target / "riscv-tests"
+        manifest = model_corpus.corpus_manifest(suite)
+        manifest.write_bytes(b"leftover")
+        done = _cmake(work, f'download_riscv_tests("{target}" "riscv-tests" '
+                            f'"{tarball.as_uri()}")\n', digest)
+        ensure(done.returncode != 0 and not manifest.exists(),
+               "failed extraction must stop configuration before manifest publication")
+
+        # Retry with a good cached archive and an unavailable download URL.
+        cached = target / "riscv-tests.tar.gz"
+        shutil.copyfile(work / "fresh.tar.gz", cached)
+        digest = hashlib.sha256(cached.read_bytes()).hexdigest()
+        done = _cmake(work, f'download_riscv_tests("{target}" "riscv-tests" "{absent}")\n', digest)
+        ensure(done.returncode == 0 and not cached.exists() and not (suite / "partial-only").exists()
+               and manifest.read_bytes() == model_corpus.corpus_listing(suite, digest),
+               f"retry must reuse the verified archive and discard partial output: {done.stderr[-400:]}")
+
         for where in ("dl[x]", "dl;x"):
             suite = _suite_of(work / where, {"rv64ui-p-add": b"\x7fELF"})
             done = _cmake(work, f'download_riscv_tests("{suite.parent}" "riscv-tests" '

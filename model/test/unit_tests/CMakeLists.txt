@@ -120,6 +120,10 @@ add_executable(block_receipt "block_receipt.cpp" "../../c_emulator/blkdev_image.
 target_include_directories(block_receipt PRIVATE "../../c_emulator")
 add_test(NAME "block_receipt" COMMAND $<TARGET_FILE:block_receipt>)
 
+add_executable(elf_loader_test "elf_loader.cpp")
+target_link_libraries(elf_loader_test PRIVATE riscv_model_support)
+add_test(NAME "elf_loader" COMMAND $<TARGET_FILE:elf_loader_test>)
+
 # Classify all BF16 representations using the actual vendored SoftFloat macro.
 add_executable(bf16_nan "bf16_nan.cpp")
 target_include_directories(bf16_nan PRIVATE

@@ -590,28 +590,50 @@ def _git_env_is_empty_where_nothing_needs_saying() -> None:
 
 
 def _opam_env_answers_no_question() -> None:
-    """`opam env`, which every toolchain load runs with its output captured, reads no
+    """`opam exec`, which every toolchain load runs with its output captured, reads no
     standard input and inherits no answer from the caller's environment, in any case
     the caller names it, so a format upgrade it would ask about is declined rather than
     left on a prompt the caller cannot see or answered by the caller's settings; the
     rest of the environment, the root among it, is passed on, and what it prints is
     applied."""
     answers = {"OPAMYES": "1", "OpamConfirmLevel": "unsafe-yes", "OPAMROOT": "/elsewhere"}
-    printed = "OPAMSWITCH='verifiedos-sail'; export OPAMSWITCH;\n"
-    with (patch.dict(os.environ, answers),
+    printed = b"OPAMSWITCH=verifiedos-sail\0"
+    with (patch.dict(os.environ, {**answers, "OPAMSWITCH": "other"}),
           patch.object(env, "shutil", SimpleNamespace(which=lambda name: f"/usr/bin/{name}")),
           patch.object(env.subprocess, "run",
                        return_value=subprocess.CompletedProcess(["opam"], 0, printed)) as run):
         env._apply_opam_env()
         applied = os.environ.get("OPAMSWITCH")
     passed = run.call_args.kwargs.get("env") or {}
-    ensure(run.call_args.args[0][:2] == ["opam", "env"]
+    ensure(run.call_args.args[0] == ["opam", "exec", "--safe", f"--switch={env.SAIL_SWITCH}",
+                                     "--", "/usr/bin/env", "-0"]
            and run.call_args.kwargs.get("stdin") is subprocess.DEVNULL,
-           f"opam env's standard input is closed: {run.call_args}")
+           "opam must select the Sail switch read-only with closed standard input")
     ensure(not {key.upper() for key in passed} & set(env.OPAM_ANSWERS)
            and passed.get("OPAMROOT") == "/elsewhere",
-           f"opam env is passed no answer and keeps the root: {sorted(passed)}")
-    ensure(applied == "verifiedos-sail", f"what opam env prints is applied: {applied!r}")
+           f"opam is passed no answer and keeps the root: {sorted(passed)}")
+    ensure(applied == "verifiedos-sail", f"the switch is applied: {applied!r}")
+
+
+def _opam_switch_bindings() -> None:
+    value = "a=b 'quoted'\\dir\r\nOTHER='unrelated'; export OTHER;\nλ"
+    printed = b"KEPT=outside\0EMPTY=\0OpamYes=yes\0PATH=" + os.fsencode(value) + b"\0"
+    with (patch.dict(os.environ, {"KEPT": "outside", "EMPTY": "old", "PATH": "old"}, clear=True),
+          patch.object(env.subprocess, "run") as run):
+        run.return_value = subprocess.CompletedProcess(["opam"], 0, printed)
+        ensure(env.switch_env("selected") == {"EMPTY": "", "PATH": value},
+               "only changed bindings are returned and shell syntax stays literal")
+        run.return_value = subprocess.CompletedProcess(["opam"], 1, printed)
+        ensure(env.switch_env("absent") == {}, "a failed probe must apply no override")
+        for broken in (b"", b"PATH=partial", b"=empty\0", b"bad\0", b"PATH=again\0", b"\0"):
+            run.return_value = subprocess.CompletedProcess(["opam"], 0,
+                                                          printed + broken if broken else b"")
+            try:
+                env.switch_env("selected")
+            except ValueError as error:
+                ensure("unrelated" not in str(error), "diagnostics leaked environment values")
+            else:
+                raise AssertionError("invalid switch environment was accepted")
 
 
 # Both readings of `load` mutate the process they run in, the full one raising the
@@ -702,6 +724,7 @@ def cases() -> list[Case]:
         Case("git-env-empty-where-nothing-needs-saying",
              _git_env_is_empty_where_nothing_needs_saying),
         Case("opam-env-answers-no-question", _opam_env_answers_no_question),
+        Case("opam-switch-bindings", _opam_switch_bindings),
         # toolchain-only, for the reason the first case here is host-only and the other
         # way round: on win32 load() refuses before it reaches the guard under test, and
         # on a guest with no opam switch the full reading has nothing to apply, so its
