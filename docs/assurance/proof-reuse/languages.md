@@ -73,9 +73,18 @@ for Charon and [MIT](https://github.com/AeneasVerif/eurydice/blob/83f90d2628626b
 and [Apache-2.0](https://github.com/AeneasVerif/eurydice/blob/83f90d2628626bb42f07da8a9aedc5eb495fce1a/LICENSE-APACHE)
 texts for Eurydice. Dependency and emitted runtime terms need separate review.
 
-For R-18-015 compare one borrowed slice access through rustc MIR, the export
-and the generated bounds check. Track layout, borrow end and the panic edge.
-Reject any missing case before reusing the exporter or a lowering rule.
+For R-18-015 follow a borrowed slice through rustc MIR, the export and the
+generated bounds check. Compare address width and capability storage for the
+slice, an aggregate containing a pointer and an integer control.
+[Layout comparison](../../implementation/upstream-prs.md#upstream-57)
+
+Use [short, exact and long slice conversions](../../implementation/upstream-prs.md#upstream-53)
+to check length, independent owned storage, mutation through a borrowed view,
+borrow end and the error or unwrap panic. For [shared control-flow tails](../../implementation/upstream-prs.md#upstream-52),
+record the reconstruction mode and block count on a bounded chain of early
+exits. Compare return values, write order and panic edges with the original
+MIR. Treat panic cases as checks on the translation boundary. Reject missing
+cases before reusing the exporter or a lowering rule.
 The CHERIoT Rust baseline stays in place. The certifying producer still owes
 safe-MIR correspondence, purecap lowering and final CHERI-TAL evidence.
 
