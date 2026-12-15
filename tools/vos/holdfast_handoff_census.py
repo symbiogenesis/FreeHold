@@ -197,6 +197,22 @@ SLOT_SOURCES: Final = {
 }
 
 
+SLOT_REVISION: Final = "1c6dced1f88e725ab3e1389e862a0d96f5ed0b15"
+DECISION_SOURCES: Final = {
+    **SLOT_SOURCES,
+    "tools/rocq/native_stage0_ir.v": "b40d46275a5bf7905814795dff9bcaba63c92d3aaf4f008091bd48eb29e18570",
+    "tools/rocq/native_slot_check.v": "5f12cb908a5b08d3d5dd2b6acd3b91944fe73bdfaa73bc5b9678380362339973",
+    "tools/toolchain/cli/holdfast_parser.py": "0c87b88c91bae51ff1ac010b62b597fd9a3fc1c5e8aafc445d4d191c9727f69a",
+    "tools/toolchain/lowering_inspection.py": "efe617b4be7f8833dd2f212b32771e32afb46d3e9a40d4a4dda09eb989b00c1b",
+    "tools/toolchain/native_slot_replay.py": "48ac7e8b688fab2fffb1792a908c2e49a8f8cb299a207b2743698e94ddee19cf",
+    "tools/toolchain/packet_clight_representation.py": "df55cff2bae5b24514c7071c8539dac56c81c9f8b1268eca07c721990e2dc1c7",
+    "tools/toolchain/packet_clight_decision.py": "4c5b1cf5aad38d9f6b20a174348582d946bcc39f3f97f6d8d39facaff7edbd9e",
+    "tools/toolchain/PacketDecision.ml": "5fbf4cfd85310e4420229f88b436cd9e32d3d3f9844dc1dd06c57193295d90d8",
+    "tools/toolchain/PacketClightDecision.v": "8a33251f8eff936aba28e4f99633ed636c7e6430ae6b52dd4cd7221d368436b7",
+    "tools/toolchain/sync_lowering.py": "467b37fe47650a0895cde6d7c9f725d2686415c2474d7154f364feb00cec17df",
+}
+
+
 def requires_clight(revision: str) -> bool:
     """New packet handoffs bind erased span resources and the Q39 replay together."""
     return requires_packet_reconstruction(revision) and revision != RECONSTRUCTION_REVISION
@@ -225,6 +241,11 @@ def requires_slots(revision: str) -> bool:
 def requires_packet_loop(revision: str) -> bool:
     """Require the caller and full loop after the original reader delivery."""
     return requires_packet_read(revision) and revision != NATIVE_V2_REVISION
+
+
+def requires_packet_decision(revision: str) -> bool:
+    """Require the validator decision and full lowering after the first loop replay."""
+    return requires_packet_loop(revision) and revision != SLOT_REVISION
 
 
 _QUALIFIED: Final = "local-qualified-pending-external"
@@ -475,7 +496,8 @@ def validate_handoff_census(
         SESSION_REVISION: SESSION_SOURCES,
         REPRESENTATION_REVISION: REPRESENTATION_SOURCES,
         NATIVE_V2_REVISION: NATIVE_V2_SOURCES,
-    }.get(revision, SLOT_SOURCES)
+        SLOT_REVISION: SLOT_SOURCES,
+    }.get(revision, DECISION_SOURCES)
     for path, digest in reviewed_sources.items():
         _require(_closure_digest(closure, path) == digest, f"unreviewed source_closure input {path}")
     _require(_module_path("loop_borrowing") not in closure, "unreviewed Q25cf optional sibling")
