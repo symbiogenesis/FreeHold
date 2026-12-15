@@ -795,9 +795,6 @@ def observations(log: Path, symbols: dict[str, int], windows: tuple[int, int],
     return observer.finish()
 
 
-_DEFAULT_OBSERVATIONS = observations
-
-
 @dataclass(frozen=True)
 class TargetCase:
     simulator: Path
@@ -825,43 +822,26 @@ def execute_case(case: TargetCase) -> dict[str, object]:
     # all entries visible to the projector so an unexpected copy call still fails.
     expected_members = members[:2] if case.name == "manifest-write" else members
     record: dict[str, object] = {"members": expected_members}
-    if globals().get("observations") is _DEFAULT_OBSERVATIONS:
-        observer = _ScalarJoinObserver(case.symbols, case.windows, case.bitmap, case.bound,
-                                       case.name, case.expected_manifest)
-        tail_lines: deque[str] = deque(maxlen=64)
-        feed = observer.feed
+    observer = _ScalarJoinObserver(case.symbols, case.windows, case.bitmap, case.bound,
+                                   case.name, case.expected_manifest)
+    tail_lines: deque[str] = deque(maxlen=64)
+    feed = observer.feed
 
-        def _observe_line(line: str) -> None:
-            tail_lines.append(line)
-            feed(line)
+    def _observe_line(line: str) -> None:
+        tail_lines.append(line)
+        feed(line)
 
-        observation = boot.boot_image(
-            [str(case.simulator), "--config", str(case.profile), "--trace-commit",
-             "--terminal-log", str(console), "--inst-limit", str(case.instruction_limit), str(elf)],
-            console, boot.entries_of({"members": members}), case.symbols["tohost"],
-            case.timeout, log, cwd=case.out, line_observer=_observe_line)
-        projection = observation.projection
-        events = case.out / f"{case.name}.events"
-        events.write_bytes(projection.event_log())
-        boot_findings = boot.run_findings(observation, record)
-        tail = "".join(tail_lines)
-        verdict, code, detail = cd.htif_verdict(tail, observation.returncode)
-        observed = observer.finish()
-    else:
-        observation = boot.boot_image(
-            [str(case.simulator), "--config", str(case.profile), "--trace-commit",
-             "--terminal-log", str(console), "--inst-limit", str(case.instruction_limit), str(elf)],
-            console, boot.entries_of({"members": members}), case.symbols["tohost"],
-            case.timeout, log, cwd=case.out)
-        projection = observation.projection
-        events = case.out / f"{case.name}.events"
-        events.write_bytes(projection.event_log())
-        boot_findings = boot.run_findings(observation, record)
-        with log.open(encoding="utf-8") as retained:
-            tail = "".join(deque(retained, maxlen=64))
-        verdict, code, detail = cd.htif_verdict(tail, observation.returncode)
-        observed = observations(log, case.symbols, case.windows, case.bitmap, case.bound, case.name,
-                                case.expected_manifest)
+    observation = boot.boot_image(
+        [str(case.simulator), "--config", str(case.profile), "--trace-commit",
+         "--terminal-log", str(console), "--inst-limit", str(case.instruction_limit), str(elf)],
+        console, boot.entries_of({"members": members}), case.symbols["tohost"],
+        case.timeout, log, cwd=case.out, line_observer=_observe_line)
+    projection = observation.projection
+    events = case.out / f"{case.name}.events"
+    events.write_bytes(projection.event_log())
+    boot_findings = boot.run_findings(observation, record)
+    verdict, code, detail = cd.htif_verdict("".join(tail_lines), observation.returncode)
+    observed = observer.finish()
     result: dict[str, object] = {"name": case.name, "verdict": verdict, "code": code, "detail": detail,
         "ok": not boot_findings and verdict == "pass" and observed["ok"] is True,
         "observations": observed,
