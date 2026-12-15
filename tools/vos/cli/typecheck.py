@@ -10,6 +10,7 @@ execution, diagnostic summaries, suppression and platform-import checks.
 import argparse
 import ast
 import io
+import json
 import os
 import re
 import subprocess
@@ -19,13 +20,14 @@ import tokenize
 import tomllib
 import unicodedata
 from collections import defaultdict
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import NamedTuple
 
 from vos import corpus as corpus_mod
 from vos import pyversion, toolenv
+from vos.jsonutil import unique_object
 from vos.report import Reporter
 from vos.schema import validate
 
@@ -126,31 +128,25 @@ def _summarize(rep: Reporter, rule: str, label: str, findings: list[tuple[str, s
     rep.report(rule, label, lines, ok, count=len(findings))
 
 
-def _parse_ty(text: str) -> list[tuple[str, str]]:
-    """Parse `ty` concise diagnostic lines (`path:line:col: error[rule-name] message`)."""
+def _diagnostics(text: str, *, required: bool = False) -> list[tuple[str, str]]:
+    """Read the GitLab Code Quality JSON emitted by both pinned checkers."""
+    records = json.loads(text, object_pairs_hook=unique_object)
+    if not isinstance(records, list):
+        raise TypeError("expected a diagnostic array")
+    if required and not records:
+        raise ValueError("no diagnostic was recognized")
     findings: list[tuple[str, str]] = []
-    for line in text.splitlines():
-        if "] " not in line or (": error[" not in line and ": warning[" not in line):
-            continue
-        where, _, rest = line.partition(": ")
-        code = rest.partition("[")[2].partition("]")[0]
-        findings.append((code, f"{where} {rest.partition('] ')[2]}"))
-    return findings
-
-
-def _parse_ruff(text: str) -> list[tuple[str, str]]:
-    """Parse `ruff` concise diagnostic lines (`path:line:col: CODE message` or `invalid-syntax:`)."""
-    findings: list[tuple[str, str]] = []
-    for line in text.splitlines():
-        head, _, rest = line.partition(": ")
-        code, _, message = rest.partition(" ")
-        if code == "invalid-syntax:":
-            code = "invalid-syntax"
-        elif not code or not code[0].isalpha() or not code[-1].isdigit():
-            continue
-        if not head:
-            continue
-        findings.append((code, f"{head} {message}"))
+    for index, item in enumerate(records):
+        match item:
+            case {"check_name": str() as code, "description": str() as description,
+                  "location": {"path": str() as path,
+                               "positions": {"begin": {"line": line, "column": column}}}} if (
+                    code and path and description and type(line) is int and line > 0
+                    and type(column) is int and column > 0):
+                message = description.removeprefix(f"{code}: ")
+                findings.append((code, f"{path}:{line}:{column} {message}"))
+            case _:
+                raise ValueError(f"invalid diagnostic at index {index}")
     return findings
 
 
@@ -186,18 +182,16 @@ def _target_commands(exe: str, args: list[str], targets: frozenset[str]) -> Iter
     yield [*base, *batch]
 
 
-def _run_checker(rep: Reporter, name: str, pin: str, passes: list[Pass], cwd: Path,
-                 with_stderr: bool, parse: Callable[[str], list[tuple[str, str]]]) -> None:
+def _run_checker(rep: Reporter, name: str, pin: str, passes: list[Pass], cwd: Path) -> None:
     """Verify `name` is at `pin`, then execute and report each `Pass`."""
     exe = _pinned(rep, name, pin)
     if exe is None:
         return
     for run in passes:
-        _run_pass(rep, name, exe, run, cwd, with_stderr, parse)
+        _run_pass(rep, name, exe, run, cwd)
 
 
-def _run_pass(rep: Reporter, name: str, exe: str, run: Pass, cwd: Path,
-              with_stderr: bool, parse: Callable[[str], list[tuple[str, str]]]) -> None:
+def _run_pass(rep: Reporter, name: str, exe: str, run: Pass, cwd: Path) -> None:
     """Run all filename batches, preserving findings and refusing every failed batch."""
     if run.targets is not None:
         missing = sorted(target for target in run.targets if not (cwd / target).is_file())
@@ -229,18 +223,21 @@ def _run_pass(rep: Reporter, name: str, exe: str, run: Pass, cwd: Path,
             rep.report(name, "checker error(s):", [f"{exe} could not be run: {err}"])
             failed = True
             continue
-        parsed = parse(done.stdout + done.stderr if with_stderr else done.stdout)
-        findings.extend(parsed)
-        if done.returncode == 1 and not parsed:
-            rep.report(name, "checker error(s):",
-                       [f"{run.who} exited 1 but no diagnostic was recognized: "
-                        f"{(done.stdout + done.stderr).strip()[:400] or '(no output)'}"])
-            failed = True
-        elif done.returncode not in (0, 1):
+        if done.returncode not in (0, 1):
             rep.report(name, "checker error(s):",
                        [f"{run.who} exited {done.returncode}: "
                         f"{(done.stderr or done.stdout).strip()[:400]}"])
             failed = True
+        try:
+            parsed = _diagnostics(done.stdout, required=done.returncode == 1)
+        except (TypeError, ValueError, RecursionError) as error:
+            if done.returncode in (0, 1):
+                rep.report(name, "checker error(s):",
+                           [f"{run.who} exited {done.returncode} with invalid diagnostics: {error}. "
+                            f"{(done.stderr or done.stdout).strip()[:400] or '(no output)'}"])
+                failed = True
+            continue
+        findings.extend(parsed)
     if findings or not failed:
         _summarize(rep, name, run.label, findings, run.ok)
 
@@ -303,13 +300,13 @@ def _run_ty(rep: Reporter, root: Path, tracked: frozenset[str] | None) -> None:
         [Pass(["check", "--config-file", str(tools / "ty.toml"), "--error", "all",
                "--python", sys.executable, "--python-version", PYTHON_VERSION,
                "--python-platform", platform,
-               "--output-format", "concise", "--color", "never"],
+               "--output-format", "gitlab", "--color", "never"],
               f"ty under python-platform {platform}",
               f"type error(s) under python-platform {platform}:",
               f"every expression reachable under python-platform {platform} typechecks "
               f"under ty {TY_VERSION}{held}", tracked, TY_UNSET)
          for platform in TY_PLATFORMS],
-        tools, with_stderr=True, parse=_parse_ty)
+        tools)
 
 
 def _file_suppressions(tools: Path, tracked: frozenset[str]) -> list[str]:
@@ -360,11 +357,11 @@ def _run_ruff(rep: Reporter, root: Path, tracked: frozenset[str] | None) -> None
         [Pass(["check", "--config", str(tools / "ruff.toml"), "--no-cache",
                "--no-respect-gitignore", "--no-force-exclude",
                "--target-version", "py" + PYTHON_VERSION.replace(".", ""),
-               "--output-format", "concise", "--no-fix"],
+               "--output-format", "gitlab", "--no-fix"],
               "ruff", "lint finding(s):",
               f"every function is annotated and ruff {RUFF_VERSION} is clean{held}",
               tracked)],
-        tools, with_stderr=False, parse=_parse_ruff)
+        tools)
 
 
 def _banned(config: Path) -> tuple[frozenset[str], list[str]]:

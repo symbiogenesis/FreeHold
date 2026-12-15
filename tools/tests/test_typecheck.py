@@ -29,42 +29,36 @@ _STUB_NAME = "vostestfakechk"
 _STUB_PIN = "9.9.9"
 
 
-def _parse_ty() -> None:
-    text = (
-        "checks/meta.py:10:5: error[import-not-found] Cannot resolve imported module `nope`\n"
-        "vos/corpus.py:2:1: warning[unused-ignore-comment] Unused `ty: ignore`\n"
-        "Found 2 diagnostics\n"
-        "All checks passed!\n"
-    )
-    found = typecheck._parse_ty(text)
+def _record(path: str, message: str, code: str = "ANN001", line: int = 1,
+            column: int = 1) -> dict[str, object]:
+    return {"check_name": code, "description": f"{code}: {message}",
+            "location": {"path": path, "positions": {"begin": {"line": line, "column": column}}}}
+
+
+def _diagnostics() -> None:
+    text = json.dumps([_record("a: path.py", "Cannot resolve `nope`", "import-not-found", 10, 5),
+                       _record("test.py", "Missing type annotation for `x`"),
+                       _record("broken.py", "Expected an identifier", "invalid-syntax", 1, 5)])
+    found = typecheck._diagnostics(text)
     ensure(found == [
-        ("import-not-found", "checks/meta.py:10:5 Cannot resolve imported module `nope`"),
-        ("unused-ignore-comment", "vos/corpus.py:2:1 Unused `ty: ignore`"),
-    ], f"ty's concise lines parsed as {found!r}")
-
-
-def _parse_ty_skips_summary() -> None:
-    # Only `error[` and `warning[` lines count as findings.
-    ensure(typecheck._parse_ty("Found 12 diagnostics\n") == [],
-           "ty's trailing summary line must parse to nothing")
-    ensure(typecheck._parse_ty("") == [], "empty output must parse to nothing")
-
-
-def _parse_ruff() -> None:
-    text = (
-        "test.py:3:1: ANN001 Missing type annotation for `x`\n"
-        "vos/env.py:7:9: F401 `os` imported but unused\n"
-        "broken.py:1:5: invalid-syntax: Expected an identifier\n"
-        "warning: The top-level linter settings are deprecated\n"
-        "Found 3 errors.\n"
-        "\n"
-    )
-    found = typecheck._parse_ruff(text)
-    ensure(found == [
-        ("ANN001", "test.py:3:1 Missing type annotation for `x`"),
-        ("F401", "vos/env.py:7:9 `os` imported but unused"),
+        ("import-not-found", "a: path.py:10:5 Cannot resolve `nope`"),
+        ("ANN001", "test.py:1:1 Missing type annotation for `x`"),
         ("invalid-syntax", "broken.py:1:5 Expected an identifier"),
-    ], f"ruff's concise lines parsed as {found!r}")
+    ], f"structured diagnostics parsed as {found!r}")
+    ensure(typecheck._diagnostics("[]") == [], "a clean result has no diagnostics")
+
+
+def _malformed_diagnostics() -> None:
+    for output in ("", "{}", "[", '[{"location": {}, "location": {}}]',
+                   json.dumps([_record("x.py", "first"), {}]),
+                   json.dumps([_record("x.py", "broken", column=0)]),
+                   json.dumps([_record("x.py", "broken", line=True)])):
+        rep = Reporter()
+        done = subprocess.CompletedProcess(["stub"], 0, output, "")
+        with patch.object(typecheck.subprocess, "run", return_value=done):
+            typecheck._run_pass(rep, "stub", "stub", _stub_pass(), Path.cwd())
+        ensure(rep.findings > 0 and "invalid diagnostics" in "\n".join(rep.out),
+               f"an invalid report must refuse even after exit zero: {rep.out!r}")
 
 
 def _summarize_ordering() -> None:
@@ -158,9 +152,9 @@ def _version_probe() -> None:
 
 
 def _checker_stub_body(exit_code: int, finding: bool) -> str:
-    line = "echo x.py:1:1: ANN001 stub finding\r\n" if finding else ""
+    output = json.dumps([_record("x.py", "stub finding")] if finding else [])
     return (f'@echo off\r\nif "%~1"=="--version" (\r\necho {_STUB_NAME} {_STUB_PIN}\r\n'
-            f"exit /b 0\r\n)\r\n{line}exit /b {exit_code}\r\n")
+            f"exit /b 0\r\n)\r\necho {output}\r\nexit /b {exit_code}\r\n")
 
 
 def _stub_pass(detail: str = "") -> typecheck.Pass:
@@ -181,9 +175,7 @@ def _run_stub_checker(body: str, pin: str,
         directory = Path(td)
         stub = _stub(directory, _STUB_NAME, body)
         with patch.object(typecheck, "_tool", return_value=str(stub)):
-            typecheck._run_checker(
-                rep, _STUB_NAME, pin, passes or [_stub_pass()], directory,
-                with_stderr=False, parse=typecheck._parse_ruff)
+            typecheck._run_checker(rep, _STUB_NAME, pin, passes or [_stub_pass()], directory)
     return rep
 
 
@@ -220,13 +212,13 @@ def _ordinary_finding_exit() -> None:
 
 def _failed_check_requires_a_diagnostic() -> None:
     """Neither missing output nor a changed output dialect can clear a failed checker."""
-    for output in ("", "echo a diagnostic in an unfamiliar format\r\n"):
+    for output in ("", "echo []\r\n", "echo a diagnostic in an unfamiliar format\r\n"):
         body = _checker_stub_body(1, finding=False).replace(
-            "exit /b 1", output + "exit /b 1")
+            "echo []\r\n", output)
         rep = _run_stub_checker(body, _STUB_PIN)
         ensure(rep.findings > 0 and not any(line.startswith("ok ") for line in rep.out),
                f"an unparsed failing check reported success: {rep.out!r}")
-        ensure("no diagnostic was recognized" in "\n".join(rep.out),
+        ensure("invalid diagnostics" in "\n".join(rep.out),
                f"the refusal must explain the missing diagnostic: {rep.out!r}")
 
 
@@ -239,9 +231,7 @@ def _pin_gate_refusals() -> None:
            f"a drifted pin must be the reported refusal, got {rep.out!r}")
 
     absent = Reporter()
-    typecheck._run_checker(
-        absent, "vostest-absent-tool", "1.0.0", [_stub_pass()], Path.cwd(),
-        with_stderr=False, parse=typecheck._parse_ruff)
+    typecheck._run_checker(absent, "vostest-absent-tool", "1.0.0", [_stub_pass()], Path.cwd())
     ensure("not installed:" in "\n".join(absent.out)
             and "synchronize tools/uv.lock" in "\n".join(absent.out),
            f"an absent tool must name the uv remedy, got {absent.out!r}")
@@ -681,15 +671,12 @@ def _batches_share_one_verdict() -> None:
     rep = Reporter()
     run = _stub_pass()._replace(targets=frozenset({"a.py", "b.py"}))
     commands = [["stub", "a.py"], ["stub", "b.py"]]
-    outcomes = [subprocess.CompletedProcess(commands[0], 1,
-                                           "a.py:1:1: ANN001 first\n", ""),
-                subprocess.CompletedProcess(commands[1], 1,
-                                           "b.py:1:1: ANN001 second\n", "")]
+    outcomes = [subprocess.CompletedProcess(commands[0], 1, json.dumps([_record("a.py", "first")]), ""),
+                subprocess.CompletedProcess(commands[1], 1, json.dumps([_record("b.py", "second")]), "")]
     with patch.object(typecheck, "_target_commands", return_value=iter(commands)), \
             patch.object(typecheck.subprocess, "run", side_effect=outcomes), \
             patch.object(Path, "is_file", return_value=True):
-        typecheck._run_pass(rep, "stub", "stub", run, Path.cwd(), False,
-                            typecheck._parse_ruff)
+        typecheck._run_pass(rep, "stub", "stub", run, Path.cwd())
     ensure(rep.findings == 2 and sum(line.startswith("FAIL stub:") for line in rep.out) == 1
            and "       ANN001: 2" in rep.out,
            f"batch findings form one combined verdict: {rep.out!r}")
@@ -698,8 +685,7 @@ def _batches_share_one_verdict() -> None:
     with patch.object(typecheck, "_target_commands", return_value=iter(commands)), \
             patch.object(typecheck.subprocess, "run", side_effect=outcomes), \
             patch.object(Path, "is_file", return_value=True):
-        typecheck._run_pass(crashed, "stub", "stub", run, Path.cwd(), False,
-                            typecheck._parse_ruff)
+        typecheck._run_pass(crashed, "stub", "stub", run, Path.cwd())
     ensure(crashed.findings == 2 and any("exited 5" in line for line in crashed.out)
            and any("first" in line for line in crashed.out)
            and not any(line.startswith("ok ") for line in crashed.out),
@@ -945,10 +931,10 @@ def _ruff_ignore_reaches_one_line() -> None:
         ensure(exe is not None, f"the pinned ruff must be installed: {rep.out!r}")
         done = subprocess.run([cast("str", exe), "check", "--config",
                                str(Path(td) / "tools" / "ruff.toml"), "--no-cache",
-                               "--output-format", "concise", "--no-fix", "reach.py"],
+                               "--output-format", "gitlab", "--no-fix", "reach.py"],
                               cwd=Path(td) / "tools", capture_output=True, encoding="utf-8",
                               errors="replace", check=False, timeout=typecheck.TIMEOUT)
-    found = typecheck._parse_ruff(done.stdout)
+    found = typecheck._diagnostics(done.stdout)
     lines = sorted(int(where.partition(" ")[0].split(":")[1]) for _, where in found)
     ensure(done.returncode == 1 and {code for code, _ in found} == {"E711"}
            and lines == [7, 10, 15, 22, 25, 33, 38, 45, 47],
@@ -1384,9 +1370,8 @@ def _live_tree_reaches_every_tracked_module() -> None:
 
 def cases() -> list[Case]:
     return [
-        Case("parse-ty", _parse_ty),
-        Case("parse-ty-skips-summary", _parse_ty_skips_summary),
-        Case("parse-ruff", _parse_ruff),
+        Case("parse-checker-diagnostics", _diagnostics),
+        Case("malformed-diagnostics", _malformed_diagnostics),
         Case("summarize-ordering", _summarize_ordering),
         Case("summarize-truncation", _summarize_truncation),
         Case("summarize-counts-findings", _summarize_counts_findings_not_lines),
