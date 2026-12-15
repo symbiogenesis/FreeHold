@@ -55,6 +55,7 @@ add_library(riscv_model_support STATIC
     symbol_table.cpp
     symbol_table.h
     sail_riscv_version.h
+    sail_uint64.h
     "${CMAKE_CURRENT_BINARY_DIR}/sail_riscv_version.cpp"
 )
 

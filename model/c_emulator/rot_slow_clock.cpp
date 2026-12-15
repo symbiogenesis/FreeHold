@@ -2,6 +2,7 @@
 #include "rot_slow_clock.h"
 
 #include "sail_riscv_model.h"
+#include "sail_uint64.h"
 
 #include <stdexcept>
 
@@ -9,18 +10,13 @@ namespace rot {
 
 namespace {
 
-// The generated transition takes an arbitrary-precision integer, because the
-// model's own bound is the unbounded sum it compares before narrowing: a single
-// advance past 2^64 is a case sys/rot.sail states and unit_tests/test_rot.sail
-// exercises, so the handle a host hands it must carry the whole range rather
-// than a machine word. The two halves are set separately so the conversion is
-// exact wherever `unsigned long` is at least 32 bits.
+// The generated transition compares the unbounded sum before narrowing,
+// so even an advance that takes the counter past 2^64 must arrive intact.
 class tick_count {
 public:
   explicit tick_count(uint64_t n) {
-    mpz_init_set_ui(m_value, static_cast<unsigned long>(n >> 32));
-    mpz_mul_2exp(m_value, m_value, 32);
-    mpz_add_ui(m_value, m_value, static_cast<unsigned long>(n & 0xffffffffULL));
+    mpz_init(m_value);
+    sail_uint64::store(m_value, n);
   }
   ~tick_count() {
     mpz_clear(m_value);

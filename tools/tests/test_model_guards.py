@@ -6,6 +6,7 @@ import io
 import json
 import os
 import subprocess
+import sys
 import tempfile
 from contextlib import ExitStack, redirect_stderr, redirect_stdout
 from pathlib import Path
@@ -13,7 +14,7 @@ from types import SimpleNamespace
 from typing import cast
 from unittest.mock import Mock, call, patch
 
-from tests.harness import Case, ensure, sandbox_tree
+from tests.harness import TOOLS, Case, ensure, sandbox_tree
 from vos import env, model_corpus, receipts
 from vos.cli import model
 
@@ -40,6 +41,28 @@ def _corpus_fixture(e: env.Environment) -> Path:
 def _seal(suite: Path) -> None:
     """Write the manifest configure leaves beside a suite it extracted, as it stands."""
     model_corpus.corpus_manifest(suite).write_bytes(model_corpus.corpus_listing(suite, _CORPUS_DIGEST))
+
+
+def _lazy_commands() -> None:
+    script = """
+import sys
+from vos.cli import model
+try:
+    model.main(["--help"])
+except SystemExit as exit:
+    if exit.code != 0:
+        raise
+heavy = {"vos.differential", "vos.block_persistence", "vos.model_dependencies"}
+if loaded := heavy.intersection(sys.modules):
+    raise RuntimeError(f"help loaded command dependencies: {loaded}")
+if model.differential is not sys.modules["vos.differential"]:
+    raise RuntimeError("command did not use the shared differential module")
+if heavy.intersection(sys.modules) != {"vos.differential"}:
+    raise RuntimeError("loading one handler imported unrelated commands")
+"""
+    done = subprocess.run([sys.executable, "-X", "lazy_imports=normal", "-c", script],
+                          cwd=TOOLS, capture_output=True, text=True, check=False, timeout=60)
+    ensure(done.returncode == 0, f"model command import isolation failed: {done.stderr}")
 
 
 def _solver_failure() -> None:
@@ -728,12 +751,33 @@ def _oracle_pins_hold_both_checkouts() -> None:
         _pin(root, model.ORACLE_SRC, "c" * 40)
         refused("an outer checkout behind its bumped gitlink")
         _pin(root, model.ORACLE_SRC, pins[0])
+        staged = f"160000 {pins[0]} 2\t{model.ORACLE_SRC}\0".encode()
+        with patch.object(model, "_plain_git", return_value=staged):
+            refused("an unmerged gitlink with a matching commit")
         nested = src / model.ORACLE_NESTED
         (nested / "later").write_text("later\n", encoding="utf-8")
         _git(nested, "add", "later")
         _git(nested, "commit", "-qm", "later")
         refused("a nested checkout moved past its pin")
-        ensure(len(refusals) == 2, "both refusals were reached")
+        ensure(len(refusals) == 3, "all pin refusals were reached")
+
+
+def _oracle_blob_framing() -> None:
+    oid = "a" * 64
+    body = b"\0\n\r"
+    framed = oid.encode() + b" blob 3\0" + body + b"\0"
+    repo = Path("oracle")
+    with patch.object(model, "_plain_git", return_value=framed) as git:
+        ensure(model._read_blobs(repo, [oid]) == {oid: body}, "pinned binary bytes survive")
+        git.assert_called_once_with(["cat-file", "--batch", "-Z"], repo, stdin=oid.encode() + b"\0")
+    for bad in (framed[:-1], framed + framed, framed.replace(b"a", b"b"),
+                framed.replace(b"blob", b"tree"), oid.encode() + b" missing\0"):
+        with patch.object(model, "_plain_git", return_value=bad):
+            try:
+                model._read_blobs(repo, [oid])
+            except ValueError:
+                continue
+            raise AssertionError(f"oracle accepted a malformed blob response: {bad!r}")
 
 
 def _oracle_copy_is_the_pinned_commits() -> None:
@@ -923,7 +967,8 @@ def _member_terminal_isolation() -> None:
 
 
 def cases() -> list[Case]:
-    return [Case("solver-failure", _solver_failure), Case("detach-race", _detach_race),
+    return [Case("lazy-command-imports", _lazy_commands),
+            Case("solver-failure", _solver_failure), Case("detach-race", _detach_race),
             Case("reference-failure", _reference_failure), Case("stale-build", _stale_build),
             Case("refused-evidence-is-recorded", _refused_evidence_is_recorded),
             Case("proof-publication-keeps-build-identity", _proof_publication_keeps_build_identity),
@@ -940,6 +985,7 @@ def cases() -> list[Case]:
             Case("oracle-suite-runs-the-built-simulator", _oracle_suite_runs_the_built_simulator),
             Case("trace-diff-needs-a-vouched-oracle", _trace_diff_needs_a_vouched_oracle),
             Case("oracle-pins-hold-both-checkouts", _oracle_pins_hold_both_checkouts),
+            Case("oracle-blob-framing", _oracle_blob_framing),
             Case("oracle-copy-is-the-pinned-commits", _oracle_copy_is_the_pinned_commits),
             Case("empty-sweep-refused", _empty_sweep_is_refused),
             Case("warm-test-corpus", _warm_test_corpus),

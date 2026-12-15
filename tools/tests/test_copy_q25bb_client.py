@@ -148,6 +148,8 @@ def _pinned_snapshot() -> None:
                                   check=True, capture_output=True, text=True, timeout=30).stdout.strip()
 
         git("init", "-q", "--object-format=sha1")
+        ensure(q25bb._git_common_dir(repo) == (repo / ".git").resolve(),
+               "Git supplies an absolute common directory")
         inputs = {
             q25bb.HOLDFAST_CLIENT_C: b"copy caller\n",
             q25bb.HOLDFAST_CLIENT_H: b"caller header\n",

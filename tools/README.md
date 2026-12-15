@@ -1202,11 +1202,13 @@ Both TOML files carry a local schema directive for editors supporting
 [Taplo's schema directives](https://taplo.tamasfe.dev/configuration/directives.html).
 To prevent ambient environment overrides, `run.py typecheck` fails if a user-level `ty.toml` (`%APPDATA%\ty\ty.toml` on Windows or `$XDG_CONFIG_HOME/ty/ty.toml` / `~/.config/ty/ty.toml` on Linux/macOS) or `PYTHONPATH` is present, and clears `TY_LOG` and `TY_LOG_PROFILE` before invoking `ty`. Excluded Ruff rules must be documented in [ruff.toml](ruff.toml). Line-specific suppressions must name a specific rule and rationale; blanket `# noqa` and `# type: ignore` comments are rejected by Ruff's `PGH` rules, and `typecheck` additionally rejects file-wide or multi-line suppressions (`# ruff: noqa` except for `N999`, `# flake8: noqa`, `# ruff: file-ignore[...]`, `# ruff: disable[...]` / `enable[...]`, and `isort` action comments). Single-line `# ruff: ignore[...]` and trailing `# noqa: <RULE>` comments remain allowed.
 
-The gate passes every indexed Python source under `tools/` directly to both ty
-platform runs and to Ruff. Bounded filename batches respect Windows command-line
-limits, and missing source files refuse before dispatch. Ruff receives
-`--no-force-exclude`; explicit targets bypass the tools' directory and ignore-file
-discovery. No diagnostic debug log supplies coverage evidence.
+The gate gives both ty platform runs and Ruff every indexed Python source under
+`tools/`. Missing sources stop dispatch. UTF-8 argument files keep long lists
+within Windows command-line limits. POSIX names containing line breaks travel
+as individual arguments. Explicit targets bypass directory and ignore-file
+discovery, and Ruff receives `--no-force-exclude`. Both tools report GitLab Code
+Quality JSON. The gate checks each finding's rule, path, position and message
+and rejects a diagnostic exit without findings.
 
 [pyproject.toml](pyproject.toml)'s `requires-python` pins one release as
 `==major.minor.patch`. Workflow setup reads that file. Provisioning and bootstrap

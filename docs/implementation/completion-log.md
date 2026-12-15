@@ -5403,6 +5403,32 @@ measured product comparison remain open. [Local artifact disposition](static-mem
 
 **Change-aware CI selection.** Hosted checks and local fan-out use one classifier for prose, executable Markdown, model, RTL, proof and mixed changes. Focused selection, override and resumption controls and static analysis passed. Full-source Host CI passed at `6ddfd5dc8ab739f6271912f90d32fd7a40862c9d`, and every Guest lane was dispatched for that revision. `ci-scope-20261101-final` recorded the prose-only hosted control. [Host CI](https://github.com/symbiogenesis/FreeHold/actions/runs/41316405666) · [Guest dispatch](https://github.com/symbiogenesis/FreeHold/actions/runs/41317609248) · [Selection contract](../../tools/ci/README.md#change-selection) · [Local handoff contract](../../tools/fanout.md)
 
+### Dependency API maintenance
+
+**Archived completion**
+
+The 2026-12-14 maintenance uses the existing dependency pins. Python lazy
+imports, immutable mappings and streamed execution replace import tables,
+mutable backing copies and test-specific paths at `d84dd3e57` and `7ff934906`.
+Git reads use checked NUL-framed batches, Windows path checks share the
+standard device-name rules and interrupted workflow recovery searches a
+bounded run history at `a65c00477`. The YAML composer, descriptor locks,
+checker argument files and structured diagnostics at `07c18c642` retain
+source marks, contention refusal, indexed targets and ordered findings.
+
+Focused controls exercised first use, malformed and binary blobs, path
+refusals, lock contention, YAML directives and checker failures. Workflow
+recovery used simulated responses. The opam switch environment and CMake
+extraction controls at `3cac5d122` exercised real switch overlays and refused
+partial archives. Native fixtures at that revision and `0b697923c` checked
+ELF entry, segment bytes, zero fill, symbols, invalid images and exact GMP
+conversion at zero, the high bit and the unsigned 64-bit limit. Negative and
+overflowing configuration integers now fail. Both fixtures passed address
+and undefined-behavior sanitizers. Full host and guest acceptance remains
+with hosted CI.
+
+  * Landed: Tier A.
+
 ### Python validation consistency
 
 **Archived completion**

@@ -462,7 +462,8 @@ def _producer_refusals() -> None:
         base = root / EVIDENCE
         member = retained_evidence.Member(source, "record.txt")
         for name in ("../escape", "/absolute", "C:/outside", "a\\b", "a//b", "a/./b",
-                     "%SystemDrive%/outside", "CON", "a."):
+                     "%SystemDrive%/outside", "CON", "a.", "conout$.txt", "logs/LPT¹.txt",
+                     "logs/nul .txt", "logs/x:stream", "dir/e\u0301", "dir/*"):
             try:
                 retained_evidence.produce(root, name, [member], note=Path("docs/note.md"))
             except ValueError:

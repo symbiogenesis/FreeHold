@@ -2409,6 +2409,11 @@ The [completion log](docs/implementation/completion-log.md#markdown-validator-in
 records the accepted library changes. Host CI retains Linux validator installation
 permission and native lock controls.
 
+### Dependency API maintenance
+
+The tooling and emulator use the supported library interfaces for loading,
+validation and exact integer conversion. [Adapter checks and limits](docs/implementation/completion-log.md#dependency-api-maintenance)
+
 ### Python validation consistency
 
 The document readers share parsed locations, and proof citations use a separate

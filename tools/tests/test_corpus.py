@@ -316,11 +316,11 @@ def _staged_batch_preserves_bytes_and_refreshes() -> None:
              "160000", "1" * 40, "upstream/example")
         (root / "binary.dat").unlink()
         paths = [*bodies, "absent.txt", "upstream/example", "binary.dat"]
-        expected = {name: corpus_mod.staged_bytes(root, name) for name in paths}
+        expected = {**bodies, "absent.txt": None, "upstream/example": None}
         ensure(corpus_mod.staged_blobs(root, paths) == expected,
                "a batch preserves binary/CRLF/empty blobs and missing-file semantics")
-        ensure(all(expected[name] == body for name, body in bodies.items()),
-               "the bytes belong to the index even after working-tree deletion")
+        ensure(corpus_mod.staged_bytes(root, "binary.dat") == bodies["binary.dat"],
+               "a single read also uses the index after working-tree deletion")
         (root / "empty.txt").write_bytes(b"new\0bytes")
         _git(root, "add", "empty.txt")
         ensure(corpus_mod.staged_blobs(root, ["empty.txt"]) == {"empty.txt": b"new\0bytes"},
@@ -334,28 +334,32 @@ def _batch_framing_refuses_incomplete_output() -> None:
     body = b"first\0second\nthird\r\n"
     header = b"a" * 40 + b" blob " + str(len(body)).encode() + b"\0"
     encoded = header + body + b"\0"
-    ensure(corpus_mod._batch_blobs(encoded, {name: request}) == {name: body},
+    ensure(corpus_mod.batch_blobs(encoded, {name: request}) == {name: body},
            "only header framing uses NUL; payload bytes and path delimiters survive")
-    ensure(corpus_mod._batch_blobs(request + b" missing\0", {name: request}) == {name: None},
+    ensure(corpus_mod.batch_blobs(request + b" missing\0", {name: request}) == {name: None},
            "a missing name with line separators is one response")
+    ensure(corpus_mod.batch_blobs(encoded, {name: b"a" * 40}) == {name: body},
+           "a matching full object ID reads the same bytes")
     for bad in (b"", header, encoded[:-1], encoded + b"extra",
-                b"wrong missing\0", b"a blob -1\0", b"a blob nope\0"):
+                b"wrong missing\0", b"wrong submodule\0", b"a blob -1\0",
+                b"a blob nope\0", b"invalid blob 0\0\0", b"a" * 40 + b" typo 0\0\0"):
         try:
-            corpus_mod._batch_blobs(bad, {name: request})
+            corpus_mod.batch_blobs(bad, {name: request})
         except RuntimeError:
             continue
         raise AssertionError(f"malformed batch output was accepted: {bad!r}")
 
 
-def _batch_failure_keeps_individual_results() -> None:
-    replies = [subprocess.CompletedProcess([], 129, b"", b"unsupported option"),
-               subprocess.CompletedProcess([], 0, b"contents\0\r\n", b""),
-               subprocess.CompletedProcess([], 1, b"", b"missing")]
-    with patch.object(corpus_mod.subprocess, "run", side_effect=replies) as run:
-        found = corpus_mod.staged_blobs(TOOLS.parent, ["present", "missing"])
-        ensure(found == {"present": b"contents\0\r\n", "missing": None},
-               "a batch failure preserves the existing per-path reader's verdicts")
-        ensure(run.call_count == 3, "failed batch retries each requested path once")
+def _batch_failure_stops_the_read() -> None:
+    failure = subprocess.CompletedProcess([], 128, b":0:present missing\0", b"broken index")
+    with patch.object(corpus_mod.subprocess, "run", return_value=failure) as run:
+        try:
+            corpus_mod.staged_blobs(TOOLS.parent, ["present", "missing"])
+        except RuntimeError as err:
+            ensure("broken index" in str(err) and run.call_count == 1,
+                   "one failed batch reports Git's diagnostic without reading another index")
+            return
+        raise AssertionError("a failed Git command cannot report absent files")
 
 
 def _non_utf8_names_the_document() -> None:
@@ -482,7 +486,7 @@ def cases() -> list[Case]:
         Case("staged-batch-preserves-bytes-and-refreshes",
              _staged_batch_preserves_bytes_and_refreshes),
         Case("batch-framing-refuses-incomplete-output", _batch_framing_refuses_incomplete_output),
-        Case("batch-failure-keeps-individual-results", _batch_failure_keeps_individual_results),
+        Case("batch-failure-stops-the-read", _batch_failure_stops_the_read),
         Case("non-utf8-names-the-document", _non_utf8_names_the_document),
         Case("reads-a-checkout-git-cannot-find",
              _reads_a_checkout_git_cannot_find_by_itself),

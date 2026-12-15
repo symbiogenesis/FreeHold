@@ -84,9 +84,10 @@ new invocation reads new bytes even when a file's size and timestamp are unchang
 without loading document text. Both document loading and mutation-template
 construction use it. Generated-artifact checks read their indexed blobs in one
 Git process, with NUL-framed headers and byte-sized payloads preserving binary
-content. A failed batch falls back to individual reads, retaining support for
-Git versions without the batch framing option. No indexed bytes survive between
-checker invocations.
+content. The [supported Git versions](README.md#worktree-isolation-during-fan-out)
+provide this framing for index, oracle and HoldFast reads. Missing index entries
+are reported per path. A failed command or malformed response stops the read.
+No indexed bytes survive between checker invocations.
 
 [Mutation templates](vos/cli/selftest.py) reuse the prior template's Git object
 store after source edits. A batched object-header check refuses an incomplete

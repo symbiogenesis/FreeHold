@@ -306,10 +306,7 @@ def _git(root: Path, *args: str) -> list[str]:
 
 def staged_bytes(root: Path, path: str) -> bytes | None:
     """Return the stage-0 index blob bytes for `path`, or `None` if not staged."""
-    proc = subprocess.run(["git", "cat-file", "blob", f":{path}"],
-                          cwd=root, capture_output=True, check=False,
-                          env=_git_environment(root))
-    return proc.stdout if proc.returncode == 0 else None
+    return staged_blobs(root, [path])[path]
 
 
 def staged_blobs(root: Path, paths: Iterable[str]) -> dict[str, bytes | None]:
@@ -318,8 +315,7 @@ def staged_blobs(root: Path, paths: Iterable[str]) -> dict[str, bytes | None]:
     Git's `cat-file --batch -Z` frames headers with NUL and contents by byte size.
     Splitting the entire output on a delimiter would corrupt binary blobs. Explicit
     stage zero also prevents an absent/conflicted path from resolving through HEAD.
-    Older Git versions without `-Z`, or another batch failure, retain the individual
-    reader's per-path decisions rather than turning every requested file into a miss.
+    Only a successful batch can establish presence or absence in the index.
     """
     requests = {path: f":0:{path}".encode() for path in paths}
     if not requests:
@@ -331,12 +327,17 @@ def staged_blobs(root: Path, paths: Iterable[str]) -> dict[str, bytes | None]:
         input=b"".join(request + b"\0" for request in requests.values()),
         capture_output=True, check=False, env=_git_environment(root))
     if proc.returncode != 0:
-        return {path: staged_bytes(root, path) for path in requests}
-    return _batch_blobs(proc.stdout, requests)
+        detail = proc.stderr.decode("utf-8", errors="replace").strip()
+        raise RuntimeError(f"git cat-file --batch -Z failed ({proc.returncode}): {detail}")
+    return batch_blobs(proc.stdout, requests)
 
 
-def _batch_blobs(output: bytes, requests: dict[str, bytes]) -> dict[str, bytes | None]:
-    """Decode Git's byte-framed response, refusing incomplete or extra records."""
+_OID = rb"(?:[0-9a-f]{40}|[0-9a-f]{64})"
+_BATCH_HEADER = re.compile(rb"(" + _OID + rb") (blob|tree|commit|tag) ([0-9]+)")
+
+
+def batch_blobs(output: bytes, requests: dict[str, bytes]) -> dict[str, bytes | None]:
+    """Decode cat-file -Z responses for stage-zero paths or full object IDs."""
     found: dict[str, bytes | None] = {}
     cursor = 0
     for path, request in requests.items():
@@ -345,16 +346,18 @@ def _batch_blobs(output: bytes, requests: dict[str, bytes]) -> dict[str, bytes |
             raise RuntimeError(f"git cat-file returned no complete header for {path}")
         header = output[cursor:end]
         cursor = end + 1
-        if header == request + b" missing" or header.endswith(b" submodule"):
+        indexed = request.startswith(b":0:")
+        if header == request + b" missing" or (
+                indexed and re.fullmatch(_OID + rb" submodule", header)):
             found[path] = None
             continue
-        fields = header.split()
-        if len(fields) != 3 or not fields[2].isdigit():
+        fields = _BATCH_HEADER.fullmatch(header)
+        if fields is None or (not indexed and fields[1] != request):
             raise RuntimeError(f"git cat-file returned an invalid header for {path}")
-        end = cursor + int(fields[2])
+        end = cursor + int(fields[3])
         if output[end:end + 1] != b"\0":
             raise RuntimeError(f"git cat-file returned incomplete contents for {path}")
-        found[path] = output[cursor:end] if fields[1] == b"blob" else None
+        found[path] = output[cursor:end] if fields[2] == b"blob" else None
         cursor = end + 1
     if cursor != len(output):
         raise RuntimeError("git cat-file returned unrequested contents")
