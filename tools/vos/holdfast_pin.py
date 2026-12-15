@@ -498,7 +498,7 @@ def _render_pin_region(
         inputs_clause = ", the frozen emitter and private caller inputs, and both emulator toolchain identities. "
         if report.get("emulator_pair_model_inputs"):
             inputs_clause = (
-                " and passes the current emitter preflight. The paired emulator identities and private caller inputs "
+                " and records a passing emitter preflight for the model at replay. The paired emulator identities and private caller inputs "
                 "still bind the historical model sources. "
             )
         return (
@@ -587,7 +587,7 @@ def _render_pin_region(
         inputs_clause = "It rechecks the frozen model inputs, both emulator toolchain identities and the private caller inputs, "
         if report.get("emulator_pair_model_inputs"):
             inputs_clause = (
-                "The current model passes the emitter preflight. The handoff rechecks both historical emulator "
+                "The model at replay passed the emitter preflight. The handoff rechecks both historical emulator "
                 "toolchain identities and the historical private caller inputs, "
             )
         return (
