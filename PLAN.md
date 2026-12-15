@@ -2405,6 +2405,10 @@ and release acceptance checks.
 
 ## Tool-library simplifications
 
+The [completion log](docs/implementation/completion-log.md#markdown-validator-installation)
+records the accepted library changes. Host CI retains Linux validator installation
+permission and native lock controls.
+
 ### Dependency API maintenance
 
 **Start** with the [tool environment](tools/README.md#python-environment),
@@ -2421,9 +2425,11 @@ malformed or incomplete Git batch responses. **Join** through the
 lanes. **Execute** against the supported versions, retaining local policy and
 any patch whose replacement still needs consumer qualification.
 
-The [completion log](docs/implementation/completion-log.md#markdown-validator-installation)
-records the accepted library changes. Host CI retains Linux validator installation
-permission and native lock controls.
+For the emulator, check eager ELF loading, entry, segments, symbols and
+invalid-image refusal against the pinned ELFIO reader. Require exact unsigned
+64-bit conversions through GMP at zero, the high bit and the maximum, and
+refuse negative or wider configuration integers before narrowing. Run focused
+native fixtures locally and retain the hosted model build and tests.
 
 ### Python validation consistency
 
