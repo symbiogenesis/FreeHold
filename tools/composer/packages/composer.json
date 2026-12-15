@@ -12,11 +12,11 @@
     },
     {
       "path": "tools/pyproject.toml",
-      "sha256": "2b5f5633ca0f77ec31daf1af4147cf946c42621eaeaa489851fa468d0ab7936c"
+      "sha256": "415424f44f726e84932caa9c1c7edd65f3310f01d1e5383e9f63f488d6ec504c"
     },
     {
       "path": "tools/uv.lock",
-      "sha256": "189ee9b67a8760211c161cbc811f3b6876eb1dc74eb079b06eb219859dda7de4"
+      "sha256": "9256c26902bbcfc59cb0524463256926870cf65e5ad24f9bfacd03a784766d61"
     },
     {
       "path": "tools/vos/composer.py",
@@ -28,7 +28,7 @@
     },
     {
       "path": "tools/vos/composition.py",
-      "sha256": "86f0787db25ce40bbb9aceee8c701f418543e243b4532286395f793b191e951d"
+      "sha256": "a125c6edbef14a021ba50902da174353eb00f14bb8642fb7810db1431254cc00"
     },
     {
       "path": "tools/composer/composition.schema.json",
@@ -144,7 +144,7 @@
     },
     {
       "path": "tools/vos/config.py",
-      "sha256": "eeb4e21b0cb7ecf5c594d85d6cfee8e96d22cfc99d3799bbcc4017d0b6aaf879"
+      "sha256": "e7df4b5decb75ec4b49e89c946a43de22f69aa8bc26289a8c227240a5a0e39da"
     },
     {
       "path": "tools/vos/copy_activation.py",
@@ -284,7 +284,7 @@
     },
     {
       "path": "tools/vos/ring.py",
-      "sha256": "191d0e6fbb0912625bca4ff209168024a9fdb5aefc13a1e19c6024eea2a8b22d"
+      "sha256": "1b2a847b7ac15a5786e9a7a65cb0ab6b76513e69a661658828d81cc33fb083b0"
     },
     {
       "path": "tools/vos/rocqterm.py",
@@ -300,7 +300,7 @@
     },
     {
       "path": "tools/vos/schema.py",
-      "sha256": "fbd6cedfc035470c88f73ee36653157829ae4b2d88a6151fd222b31065f69fd6"
+      "sha256": "62f31d41d8d13dd8ffaa825392ba946ee83f860814edadc6da48919e803e7895"
     },
     {
       "path": "tools/vos/socmap.py",
