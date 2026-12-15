@@ -53,7 +53,13 @@ The proof switch locks Rocq 9.3.0 (`rocq-core` and `rocq-runtime` 9.3.0 from the
 The locked Rocq 9.3.0 checker predates the resolver-roots fix from
 [#22556](https://github.com/rocq-prover/rocq/pull/22556). Rocq 9.2.1 ships this fix,
 and the v9.3 maintenance branch carries it.
-The proof-lock move and VST requalification remain open. [Backport status](../../docs/implementation/upstream-prs.md#upstream-r-1)
+The proof-lock move and VST requalification remain open. At publication,
+verify the [9.3.1 backports and object format](../../docs/implementation/upstream-prs.md#upstream-r-2)
+against the release tag. Rebuild dependencies and proofs from source in a
+clean switch. The maintenance changelog changes the compiled-library magic
+number, so 9.3.0 objects cannot serve as release evidence. Check the
+[remaining checker fix](../../docs/implementation/upstream-prs.md#upstream-r-1)
+separately before retiring any restriction.
 
 The qualification record retains the
 measurements and reproduction for the affected checker.
