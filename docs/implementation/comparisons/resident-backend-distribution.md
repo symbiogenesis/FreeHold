@@ -99,7 +99,10 @@ checks the expression types and span tag against a private observer build.
 FreeHold checks those annotations against the recovered operands. The
 memory theorems cover modeled stores and checksum reads in one initialized
 block. The [checksum loop replay](https://github.com/symbiogenesis/HoldFast/blob/1c6dced1f88e725ab3e1389e862a0d96f5ed0b15/tools/README.md#packet-clight-loop)
-covers the internal call through the checksum return. It relies on the
+covers the internal call through the checksum return. The
+[validator decision](https://github.com/symbiogenesis/HoldFast/blob/1c6dced1f88e725ab3e1389e862a0d96f5ed0b15/tools/README.md#packet-clight-decision)
+relates the mismatch to the erased rejection outcome and identifies the
+scrubbed memory at rejection entry. This relies on the
 validator supplying represented arguments after the scrub and on the
 external operations implementing the modeled effects. The installed
 call site, builtins and memory still need that correspondence.
@@ -172,10 +175,13 @@ preserves the packet instructions. The copy-service export supplies
 typed literals at the uses of module constants, constructor names, payload
 slots and executable arms. The receipt binds both clients and the frozen
 caller to the Q25ba source closure, scalar profile, model configuration
-and purecap ABI.
+and purecap ABI. The [pilot index](../../../tools/vos/holdfast_pilot.py#verify)
+binds both schema 2 exports, the copy-service proof report and the projected
+Rocq input by digest. FreeHold regenerates all four in a separate checkout.
 
 The [slot replay](https://github.com/symbiogenesis/HoldFast/blob/1c6dced1f88e725ab3e1389e862a0d96f5ed0b15/docs/extensions/unified-source-contract.md#stage-0-copy-service-slots)
-projects five helpers and the reclamation guard in `Take` into the Stage 0
+projects the slot transitions, ring arithmetic, scalar limits, little-endian
+word helpers and the reclamation guard in `Take` into the Stage 0
 evaluator. FreeHold checks the source, erased module and projection digests,
 the theorem inventory and the empty assumption list. The
 [independent interpreter checks](../../../tools/vos/holdfast_native_slots.py#exercise)
@@ -183,7 +189,15 @@ require the two ordered stores in the first and last metadata records.
 Truncating either record by one byte must fail before either store, even
 though both written bytes would fit. The `Take` fragment must read the
 reader count and state in order, refuse reclamation for every nonzero
-count and refuse an unreadable view before touching memory. The projection
+count and refuse an unreadable view before touching memory.
+
+Between the payload transfer and cursor update, `Submit` publishes the request
+ID, operation and length, then the accepted state and zero readers. `Take`
+clears the words and sets the free state with zero readers. The reader checks
+that transition temporaries cannot overwrite the metadata offset. It compares
+ordered writes and word readbacks at both ends of the array, including the
+preservation of padding and neighboring records. Short or unauthorized word
+access must fail before any byte access. The projection
 and the initial view remain premises. The trial leaves general schema 2
 refinement and installed memory behavior open.
 
