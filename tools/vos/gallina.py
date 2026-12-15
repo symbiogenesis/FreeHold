@@ -25,6 +25,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from vos import env, proofs
+from vos.env import switch_env as switch_env
 
 VECTOR_SWITCH = env.ROCQ_SWITCH
 VECTOR_ROCQ_VERSION = env.ROCQ_VERSION
@@ -194,25 +195,6 @@ class Drawn:
     ended: str
 
 
-_EXPORT = re.compile(r"^(\w+)='(.*)';\s*export", re.MULTILINE)
-
-
-def switch_env(switch: str) -> dict[str, str]:
-    """Return the environment variables exported by `opam env --switch=<switch>`.
-
-    Overlaying the target switch's `PATH` and `OCAMLPATH` prevents `ocamlfind` in
-    extracted QuickChick programs from seeing the Sail switch's packages exported by
-    `vos.env.load`.
-    """
-    done = subprocess.run(["opam", "env", f"--switch={switch}", "--shell=sh"],
-                          capture_output=True, text=True, check=False,
-                          stdin=subprocess.DEVNULL, env=env.declining_environment())
-    if done.returncode != 0:
-        return {}
-    return {name: value.replace("'\\''", "'")
-            for name, value in _EXPORT.findall(done.stdout)}
-
-
 def prover(switch: str) -> Prover | None:
     """Return the `rocq c` prover in `switch`, or `None` if not installed."""
     binary = env.opam_root() / switch / "bin" / "rocq"
@@ -280,6 +262,8 @@ def compile_one(found: Prover, work: Path, source: Path,
     rel = source.relative_to(work).as_posix()
     limit = COMPILE_TIMEOUT if timeout is None else timeout
     argv = [*found.argv, "-q", "-Q", PROOFS, "", "-Q", "harness", "", rel]
+    # The target switch's PATH and OCAMLPATH keep ocamlfind in extracted
+    # QuickChick programs from selecting the Sail switch's packages.
     environment = {**os.environ, **switch_env(found.switch)}
     observer = _OBSERVER.get()
     began = time.monotonic()

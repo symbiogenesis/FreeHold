@@ -1070,25 +1070,26 @@ def _the_installed_quickchick_is_read_without_answering() -> None:
 
 
 def _a_switch_environment_answers_no_question() -> None:
-    """`opam env` for a prover's switch, its output captured, reads no standard input and
+    """`opam exec` for a prover's switch, its output captured, reads no standard input and
     inherits no answer from the caller's environment, in any case the caller names it,
     so a format upgrade it would ask about is declined rather than left on a prompt the
     caller cannot see or answered by the caller's settings; the rest of the environment,
     the root among it, is passed on, and what it prints is read back."""
     answers = {"OPAMYES": "1", "OpamConfirmLevel": "unsafe-yes", "OPAMROOT": "/elsewhere"}
-    printed = "OPAMSWITCH='s'; export OPAMSWITCH;\n"
-    with (patch.dict(os.environ, answers),
+    printed = b"OPAMSWITCH=s\0"
+    with (patch.dict(os.environ, {**answers, "OPAMSWITCH": "other"}),
           patch.object(gallina.subprocess, "run",
                        return_value=subprocess.CompletedProcess(["opam"], 0, printed)) as run):
         read = gallina.switch_env("s")
     passed = run.call_args.kwargs.get("env") or {}
-    ensure(run.call_args.args[0][:2] == ["opam", "env"]
+    ensure(run.call_args.args[0] == ["opam", "exec", "--safe", "--switch=s",
+                                     "--", "/usr/bin/env", "-0"]
            and run.call_args.kwargs.get("stdin") is subprocess.DEVNULL,
-           f"opam env's standard input is closed: {run.call_args}")
+           "opam must select the prover switch read-only with closed standard input")
     ensure(not {key.upper() for key in passed} & set(env.OPAM_ANSWERS)
            and passed.get("OPAMROOT") == "/elsewhere",
-           f"opam env is passed no answer and keeps the root: {sorted(passed)}")
-    ensure(read == {"OPAMSWITCH": "s"}, f"what opam env prints is read back: {read}")
+           f"opam is passed no answer and keeps the root: {sorted(passed)}")
+    ensure(read == {"OPAMSWITCH": "s"}, "the selected switch's changes are read back")
 
 
 # A child that beats into a file until it is ended, and a prover that starts one, as

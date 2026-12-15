@@ -310,17 +310,32 @@ def declining_environment() -> dict[str, str]:
             if key.upper() not in OPAM_ANSWERS}
 
 
-def _apply_opam_env() -> None:
-    """Export `opam env --switch=SAIL_SWITCH` into `os.environ` when `opam` is installed."""
-    if not bool(shutil.which("opam")):
-        return
-    proc = subprocess.run(["opam", "env", f"--switch={SAIL_SWITCH}", "--shell=sh"],
-                          capture_output=True, text=True, check=False,
-                          stdin=subprocess.DEVNULL, env=declining_environment())
+def switch_env(switch: str) -> dict[str, str]:
+    """Return the switch's environment changes, preserving arbitrary bytes in guest paths."""
+    inherited = declining_environment()
+    # Let opam apply its overlay. Use the guest's system env even when the switch
+    # shadows PATH, and keep captured environment values out of diagnostics.
+    proc = subprocess.run(["opam", "exec", "--safe", f"--switch={switch}", "--",
+                           "/usr/bin/env", "-0"], capture_output=True, check=False,
+                          stdin=subprocess.DEVNULL, env=inherited)
     if proc.returncode != 0:
-        return
-    for name, value in re.findall(r"^(\w+)='(.*)';\s*export", proc.stdout, re.MULTILINE):
-        os.environ[name] = value.replace("'\\''", "'")
+        return {}
+    if not proc.stdout.endswith(b"\0"):
+        raise ValueError("opam returned an incomplete switch environment")
+    bindings: dict[str, str] = {}
+    for entry in proc.stdout[:-1].split(b"\0"):
+        name, separator, value = os.fsdecode(entry).partition("=")
+        if not name or not separator or name in bindings:
+            raise ValueError("opam returned an invalid switch environment")
+        bindings[name] = value
+    return {key: value for key, value in bindings.items()
+            if key.upper() not in OPAM_ANSWERS and inherited.get(key) != value}
+
+
+def _apply_opam_env() -> None:
+    """Apply the Sail switch to the guest toolchain when opam is installed."""
+    if shutil.which("opam"):
+        os.environ.update(switch_env(SAIL_SWITCH))
 
 
 def model_offline() -> bool:
