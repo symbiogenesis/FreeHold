@@ -301,8 +301,10 @@ def emitter_transition() -> None:
             substitute("patched.json", lambda doc: doc["toolchain"]["rocq_plugin"].update(sha256="0" * 64),
                        "patched toolchain differs")
             substitute("stock.json", lambda doc: doc["argv"].remove("--dsequential"), "stock command differs")
+            stock = json.loads((directory / "stock.json").read_bytes())["argv"]
+            stock_cache = stock[stock.index("--memo-z3-path") + 1]
             substitute("patched.json", lambda doc: doc["argv"].__setitem__(
-                doc["argv"].index("--memo-z3-path") + 1, "/tmp/shared"), "patched command differs")
+                doc["argv"].index("--memo-z3-path") + 1, stock_cache), "patched command differs")
             substitute("stock.json", lambda doc: doc["outputs"].pop("sail_riscv_model.cpp"), "stock output inventory")
             substitute("patched.json", lambda doc: doc["outputs"]["sail_riscv_model.h"].update(sha256="0" * 64),
                        "generated outputs differ")

@@ -72,12 +72,13 @@ def _stores_and_guard() -> None:
     }
     ensure(slots.exercise(functions) == {"stores": 2, "short_spans": 2, "reclamation": 256, "unreadable": 1},
            "missing slot comparisons")
-    for target, field, value, reason in (
+    mutations: tuple[tuple[dict[str, Any], str, object, str], ...] = (
         (first, "value", var("readers"), "store footprint"),
         (width, "literal", 15, "slice refusal"),
         (readers["expr"], "index", number(12), "reader or state load"),
         (condition, "operator", "==", "reclamation guard"),
-    ):
+    )
+    for target, field, value, reason in mutations:
         saved = target[field]
         target[field] = value
         _refuse(lambda: slots.exercise(functions), reason)
