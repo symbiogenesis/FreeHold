@@ -27,6 +27,9 @@ ID_RE = re.compile(r"([0-9a-f](?<![0-9A-Za-z_][0-9a-f])[0-9a-f]{6,39}+)(?![\w-])
 _BACKTICKED_RE = re.compile(r"`([^`]+)`")
 _ROW_RE = re.compile(r"^\|(.*)\|\s*$")
 _RULE_RE = re.compile(r"^\|[\s:|-]+\|\s*$")
+_ACTIONS_URL = re.compile(
+    r"""(?:^|[\s(<"'\[`])https://github\.com/[\w-]+/[\w.-]+/actions/runs/"""
+    r"""([0-9]++)(?:/job/([0-9]++))?(?=$|[/?#\s)>"'\]`])""", re.ASCII)
 
 
 @dataclass(frozen=True)
@@ -148,6 +151,17 @@ def scan(file: str, lines: list[str], named: list[tuple[str, str, Pin]]) -> Iter
     return scan_text(file, "\n".join(lines), named)
 
 
+def _actions_ids(line: str) -> set[tuple[int, int]]:
+    """Locate decimal run and job segments, keeping identical digits elsewhere eligible."""
+    spans: set[tuple[int, int]] = set()
+    if "/actions/runs/" in line:
+        for url in _ACTIONS_URL.finditer(line):
+            spans.add(url.span(1))
+            if url[2] is not None:
+                spans.add(url.span(2))
+    return spans
+
+
 def scan_text(file: str, text: str, named: list[tuple[str, str, Pin]], *,
               matcher: literalsearch.CandidateTrie | None = None) -> Iterator[Site]:
     """Yield every pin restatement in `text` in source order.
@@ -166,12 +180,16 @@ def scan_text(file: str, text: str, named: list[tuple[str, str, Pin]], *,
         for index, start, end in candidate_lines(text, names, lowered=low, matcher=matcher):
             if ID_RE.search(text, start, end) is None:
                 continue
-            marks = _named(text[start:end].removesuffix("\r"), named)
+            line = text[start:end].removesuffix("\r")
+            marks = _named(line, named)
             if not marks:
                 continue
+            actions = _actions_ids(line)
             cursor = 0
             for match in ID_RE.finditer(text, start, end):
                 offset = match.start() - start
+                if (offset, match.end() - start) in actions:
+                    continue
                 while cursor < len(marks) and marks[cursor][0] < offset:
                     cursor += 1
                 if cursor:
@@ -227,6 +245,7 @@ def _scan_ids(file: str, text: str, named: list[tuple[str, str, Pin]]) -> Iterat
     index = start = 0
     end = -1
     marks: list[tuple[int, str, Pin]] = []
+    actions: set[tuple[int, int]] = set()
     cursor = 0
     for m in ID_RE.finditer(text):
         if m.start() >= end:
@@ -236,9 +255,13 @@ def _scan_ids(file: str, text: str, named: list[tuple[str, str, Pin]]) -> Iterat
             end = text.find("\n", m.end())
             if end < 0:
                 end = len(text)
-            marks = _named(text[start:end].removesuffix("\r"), named)
+            line = text[start:end].removesuffix("\r")
+            marks = _named(line, named)
+            actions = _actions_ids(line)
             cursor = 0
         offset = m.start() - start
+        if (offset, m.end() - start) in actions:
+            continue
         while cursor < len(marks) and marks[cursor][0] < offset:
             cursor += 1
         if cursor:

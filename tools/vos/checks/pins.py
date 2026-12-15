@@ -140,44 +140,19 @@ SITE_RESIDUE: dict[tuple[str, str], str] = {
                "the Rust pointer-simplification correction proposed for comparison, "
                "not the later selected compiler-reference gitlink",
        }.items()},
-    **{(file, ident):
-       f"the Katamaran PR's GitHub Actions {kind} identifier, not a commit"
+    **{(file, "6e2f7a935b82df6cc5c8eedafa947b8b3cd8d51c"):
+       "the sail-riscv PR 2115 merge reviewed for BF16 guard ordering and licensing"
+       for file in (
+           pins_mod.RECORD,
+           "docs/implementation/upstream-prs.md",
+           "docs/implementation/upstream-prs/snapshot.json",
+       )},
+    **{(file, "7711889913"):
+       "the maintainer comment on sail-riscv PR 2208 about reserved encodings"
        for file in (
            "docs/implementation/upstream-prs.md",
            "docs/implementation/upstream-prs/snapshot.json",
-       ) for ident, kind in {
-           "39373527048": "workflow run",
-           "119294205432": "matrix.rocq job",
-       }.items()},
-    **{(file, ident):
-       f"the Fiat-Crypto PR's GitHub Actions {kind} identifier, not a commit"
-       for file in (
-           "docs/implementation/upstream-prs.md",
-           "docs/implementation/upstream-prs/snapshot.json",
-       ) for kind, identifiers in (
-           ("workflow run", (
-               "33583775967", "33583775999", "33583776028", "33583776030", "33583776031",
-               "33583776070", "33583780869", "33583780870", "33583780876", "33583780877",
-               "33583780879", "33583780885", "33583780890", "33583780901", "33583780916",
-               "33583780920", "33583780921", "33583780934", "33583780940", "33583781018",
-           )),
-           ("job", (
-               "100103482330", "100103482482", "100103482501", "100103482593",
-               "100103482622", "100103482640", "100103482723", "100103496234",
-               "100103496329", "100103496336", "100103496471", "100103496480",
-               "100103496536", "100103496537", "100103496552", "100103496623",
-               "100103496690", "100103496691", "100103496705", "100103496804",
-               "100103496833", "100103496939", "100103496999", "100103497391",
-               "100354425061", "100365136950", "100365136962", "100365136998",
-               "100377669460", "100377669549", "100377669986", "100377670093",
-               "100377670098", "100377670138", "100377670146", "100377670180",
-               "100405711986", "100405712013", "100414085100", "100414085202",
-               "100424424408", "100424424433", "100425040773", "100522360413",
-               "100522360432", "100522360832", "100522360946", "100598621919",
-               "100604260784", "100606509673", "100623585699", "100626643696",
-               "100672625359",
-           )),
-       ) for ident in identifiers},
+       )},
     **{(file, ident):
        "the nested machine_utils edition inspected for first-party terms, "
        "not a parent proof development's top-level gitlink"
