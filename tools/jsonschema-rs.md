@@ -54,16 +54,16 @@ the dependency review records the release license and wheel metadata.
 
 ## Published wheel evidence
 
-For 0.66.0, locked CPython 3.15 dry runs with all dependency groups and
+For 0.66.1, locked CPython 3.15 dry runs with all dependency groups and
 source builds disabled resolved on Windows and glibc Linux, each on x86-64
 and ARM64. These were cross-platform resolution checks. The
 [package policy](pyproject.toml) requires a published wheel.
 
 The downloaded `cp310-abi3` wheels for those targets matched the SHA-256
-digests in the [lock](uv.lock) and the [PyPI publish attestations](https://pypi.org/project/jsonschema-rs/0.66.0/#files).
+digests in the [lock](uv.lock) and the [PyPI publish attestations](https://pypi.org/project/jsonschema-rs/0.66.1/#files).
 Each signature verified with its embedded certificate key. The certificates name
-the [release workflow](https://github.com/Stranger6667/jsonschema/blob/0b8ac82044dcbc2fe8c9abcf7b13f141d00efead/.github/workflows/python-release.yml)
-at `python-v0.66.0` and the reviewed commit `0b8ac82044dcbc2fe8c9abcf7b13f141d00efead`.
+the [release workflow](https://github.com/Stranger6667/jsonschema/blob/93d5dfceba302981a7589188098c76115a0d18b3/.github/workflows/python-release.yml)
+at `python-v0.66.1` and the reviewed commit `93d5dfceba302981a7589188098c76115a0d18b3`.
 The [publish predicate](https://docs.pypi.org/attestations/publish/v1/) identifies
 the uploader. Independent certificate-chain and transparency-log verification
 and reproducible builds remain outside this check.
