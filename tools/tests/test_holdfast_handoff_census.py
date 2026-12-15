@@ -199,6 +199,7 @@ def _reconstruction_census() -> None:
         "tools/toolchain/packet_clight_observer.py", "tools/toolchain/packet_clight_representation.py",
         "tools/toolchain/PacketObserver.ml", "tools/toolchain/PacketClightMemory.v",
         "tools/toolchain/PacketDecision.ml", "tools/toolchain/PacketClightDecision.v",
+        "tools/toolchain/freehold_pilot.py",
         "tools/toolchain/packet_clight_decision.py", "tools/toolchain/lowering_inspection.py",
         "tools/toolchain/packet_clight.py", "tools/toolchain/packet_clight_sites.py", "tools/toolchain/packet_clight_dump.py",
         "tools/toolchain/freehold_handoff.py", "tools/toolchain/packet_entry_audit.py",

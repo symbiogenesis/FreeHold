@@ -19,13 +19,14 @@ from vos.holdfast_clight_caller import _POINTER, _move
 from vos.holdfast_clight_read import _CALL_ASSUMPTIONS
 from vos.receipts import digest_bytes
 
-_PREMISES: Final = "d1fc2bf5965849781b4ae7ac985aacc3cb9bda3c08705c5dd97b20fd5ce0625a"
+_PREMISES: Final = "23ee9f7ca9a26d5ac3476fa2b7ee0e98adaf08baa72af8273417e163324c38b6"
 _OBSERVER: Final = "bcd01bfe7772d5752b9ff3fa6db82e4ab9605af827e6e4fd3a9f8342ffcca10b"
 _BINARY: Final = "192bbf576d4380ff35a2c76b293242599b8693a76ca977c9e2ef9cea523fe7db"
 _BINDING: Final = "e8630ea88a34571264e549e64e90c58441fc453094747be77736f78aaef898ba"
-_UNIT: Final = "b33efa04c2001529f8bd37f699ca659a02868dcede5b84de87d14fba6d473887"
+_UNIT: Final = "8ceafe043f486037b4d3f07e297c3eed2351b106f062f49b75b43452f84ca1d4"
 _STATEMENTS: Final = {
     "checksum_decision": "0fa9de3950b24057c97e371071192a5e8d7b155b551c655360d9a1d25c7ffc88",
+    "checksum_rejection": "bd85fa7759d5fdcb402572bb6ec6a27030101925192f6fcf10c477b0c4605f03",
     "checksum_symbol": "a78f7752681c79463ddedb1da6f43ff208277abd8ba3ef91d94977486a93a862",
     "decision_operation_types": "a417dc49bb1203ac2838d3bfdb9511ea4c5449a71e6643c81eb7fc968919a2ca",
     "guard_arguments": "cf743b0dd3b2e2072a85b46700fae03cf6b88d78cc575dc5087f9b2b93d2cb73",
@@ -112,11 +113,12 @@ def verify_decision(report: Record, loop: Record, handoff: Record, dump: bytes) 
             "theorem_assumptions": {
                 "observed_decision": [], "observed_validator_moves": [], "checksum_symbol": _POINTER,
                 "decision_operation_types": _ASSUMPTIONS, "guard_arguments": _CALL_ASSUMPTIONS,
-                "checksum_decision": _CALL_ASSUMPTIONS,
+                "checksum_decision": _CALL_ASSUMPTIONS, "checksum_rejection": _CALL_ASSUMPTIONS,
             },
             "checked_modules": [*loop["loop"]["checked_modules"], "PacketClightDecision"],
             "context_axioms": _CONTEXT, "nodes_sha256": digest, "additional_moves": moves,
             "reversed_comparison_refused": True, "source_decision_proved": True,
+            "shortened_scrub_refused": True, "rejection_entry_memory_proved": True,
             "guard_execution_proved": False, "exit_blocks_proved": False, "external_call_laws_proved": False,
         }, "decision execution")
     except (AttributeError, IndexError, KeyError, OverflowError, TypeError) as error:

@@ -49,6 +49,7 @@ Q25BA_IMPACT_PREFIXES: Final[tuple[str, ...]] = (
     "tools/toolchain/lowering_inspection.py",
     "tools/toolchain/sync_lowering.py",
     "tools/toolchain/cli/holdfast_parser.py",
+    "tools/toolchain/freehold_pilot.py",
     "tools/toolchain/verifiedos_handoff.py",
     "tools/toolchain/freehold_handoff.py",
     "tools/toolchain/core_soundness.py",
@@ -432,6 +433,8 @@ def _render_pin_region(
                         p2 += (
                             f" The {decision['theorems']} decision theorems connect the validator's checksum "
                             "comparison to the source rejection condition given the inputs after the guards. "
+                            "On rejection the first eight destination bytes are zero at block entry, "
+                            "the suffix and packet bytes are preserved and the caller regains write access. "
                             f"External laws for {operations} typed operations, execution of the guards and "
                             "both exit paths remain open."
                         )

@@ -2047,6 +2047,8 @@ def _checksum_loop(
             "checked_modules": proof["checked_modules"],
             "additional_moves": len(proof["additional_moves"]),
             "source_decision_proved": proof["source_decision_proved"],
+            "rejection_entry_memory_proved": proof["rejection_entry_memory_proved"],
+            "shortened_scrub_refused": proof["shortened_scrub_refused"],
             "guard_execution_proved": proof["guard_execution_proved"],
             "exit_blocks_proved": proof["exit_blocks_proved"],
             "external_call_laws_proved": proof["external_call_laws_proved"],
@@ -2960,11 +2962,24 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
                           if holdfast_handoff_census.requires_representation(q25ba_rev) else None)
         read = read_packet_member("packet-read.json") if holdfast_handoff_census.requires_packet_read(q25ba_rev) else None
         need_loop = holdfast_handoff_census.requires_packet_loop(q25ba_rev)
+        decision = None
+        if holdfast_handoff_census.requires_packet_decision(q25ba_rev):
+            from vos import holdfast_pilot
+
+            decision = read_packet_member("packet-decision.json")
+            try:
+                holdfast_pilot.verify(
+                    read_packet_member("pilot-review.json"),
+                    _packet_gzip(q25ba_dir, members, "verifiedos-handoff.json.gz"), decision,
+                    holdfast_pilot.predecessor(ev_root, pin, full_comparison),
+                )
+            except (KeyError, OSError, TypeError, ValueError) as error:
+                raise ReadinessError(f"packet pilot review differs: {error}") from error
         clight = verify_packet_clight(
             read_packet_member("packet-clight.json"), dump, packet_qualification, handoff, representation, read,
             read_packet_member("packet-caller.json") if need_loop else None,
             read_packet_member("packet-loop.json") if need_loop else None,
-            read_packet_member("packet-decision.json") if holdfast_handoff_census.requires_packet_decision(q25ba_rev) else None,
+            decision,
         )
         metadata = _as_dict(full_comparison.get("readiness_audits"), "q25ba.readiness_audits")
         expected = _as_dict(metadata.get("packet_clight"), "q25ba.packet_clight")
@@ -3041,6 +3056,8 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
                 ready_locally.append("q25ba_conditional_checksum_caller_and_loop")
             if "decision" in readiness_audits["packet_clight"]:
                 ready_locally.append("q25ba_conditional_checksum_decision")
+                ready_locally.append("q25ba_rejection_entry_memory")
+                ready_locally.append("q25ba_pilot_review")
         if "Q25fe_smt_trial" in readiness_audits:
             ready_locally.append("q25fe_reflective_smt_checker")
 

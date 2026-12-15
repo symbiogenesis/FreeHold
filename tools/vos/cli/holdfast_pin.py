@@ -340,6 +340,7 @@ def _cmd_replay(root: Path, args: argparse.Namespace) -> int:
         acknowledge_license_change=args.acknowledge_license_change,
         allow_gallina_change=args.allow_gallina_change,
         fresh=args.fresh,
+        prepared_pilot=args.prepared_pilot,
     )
     print(json.dumps({
         "previous_revision": staged["previous_revision"],
@@ -527,6 +528,10 @@ def main(argv: list[str] | None = None) -> int:
 
     p_replay = sub.add_parser("replay", help="run Q35, Q25ba, and Q25bb replays in WSL and stage bundles")
     _add_replay_flags(p_replay)
+    p_replay.add_argument(
+        "--prepared-pilot", type=Path,
+        help="check prepare-freehold output from the selected guest lane, including its original run artifacts",
+    )
 
     p_publish = sub.add_parser("publish", help="publish staged replay bundles on the host and sync pin/docs")
     p_publish.add_argument("--staging", required=True, help="path to staging.json from `holdfast-pin replay`")

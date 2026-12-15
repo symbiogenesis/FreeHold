@@ -89,6 +89,26 @@ def _check_files(directory: Path, files: dict[str, Any], closure: dict[str, Any]
     ir._equal({k: slots.get(k) for k in expected}, expected, "pilot slot proof")
 
 
+def predecessor(evidence: Path, pin: Mapping[str, Any], comparison: Mapping[str, Any]) -> dict[str, Any]:
+    """Resolve the full handoff used for the producer's Git comparison, following at most one reuse."""
+    from vos.holdfast_q35 import _Bundle
+
+    prior = [item for item in pin["historical_replays"]
+             if item["kind"] == "q25ba" and item["revision"] == comparison["previous_revision"]]
+    ir._require(len(prior) == 1 and prior[0]["sha256"] == comparison["previous_manifest_sha256"],
+                "pilot predecessor differs")
+    entry = prior[0]
+    bundle = _Bundle(evidence, entry["path"], entry["sha256"])
+    record = bundle.document("comparison.json")
+    ir._equal(record["producer_revision"], entry["revision"], "prior packet revision")
+    if record.get("replay_mode") == "reused":
+        entry = record["reused_from"]
+        bundle = _Bundle(evidence, entry["path"], entry["sha256"])
+    previous = bundle.document("verifiedos-handoff.json.gz")
+    ir._equal(previous["git_revision"], entry["revision"], "prior pilot handoff")
+    return previous
+
+
 def verify(
     review: bytes, handoff: bytes, decision: bytes, previous: Mapping[str, Any], *, directory: Path | None = None,
 ) -> dict[str, Any]:
