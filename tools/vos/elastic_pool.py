@@ -10,7 +10,6 @@ from collections.abc import Mapping
 from contextlib import suppress
 from copy import copy
 from dataclasses import dataclass, field
-from types import MappingProxyType
 from typing import Literal
 
 from vos import revocation as rev
@@ -328,8 +327,8 @@ class DomainPools:
         # Admission owns these bindings. Callers may keep and mutate their input
         # maps, but cannot redirect a member or replace an arena after validation.
         # The referenced pools retain their mutable allocation/retirement state.
-        object.__setattr__(self, "pools", MappingProxyType(dict(self.pools)))
-        object.__setattr__(self, "launch_islands", MappingProxyType(dict(self.launch_islands)))
+        object.__setattr__(self, "pools", frozendict(self.pools))
+        object.__setattr__(self, "launch_islands", frozendict(self.launch_islands))
         if not self.pools or not self.launch_islands:
             raise PoolError("empty domain composition")
         if (not all(_naturals(*key) for key in self.pools)
