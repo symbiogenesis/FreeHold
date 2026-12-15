@@ -493,7 +493,10 @@ inputs `revision`, `base_revision`, `build` (`install` or `recipe`), `sample` (a
 number from 1 to 20, default 20) and `title`, at a `--ref` that defaults to `main`.
 The hosted plan validates those inputs. The dispatcher puts a nonce in the run title
 and records its intent under `out/instrument-ci/dispatches/` before sending the POST.
-`--resume NONCE` recovers the existing run by matching the nonce in its title.
+`--resume NONCE` uses the [workflow runs API](https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow)
+to search from one minute before the recorded request. It checks the workflow
+path, timestamp and title nonce across the returned pages. Recovery requires
+one matching run and a complete search within the pagination limit.
 
 The optional `dispatch --revision-from HEAD` convenience resolves a local Git ref
 to a full lowercase commit SHA, displays it and journals the exact value sent.

@@ -9,6 +9,7 @@ import json
 import re
 import tempfile
 import tokenize
+import urllib.parse
 import zipfile
 from collections.abc import Generator
 from contextlib import contextmanager
@@ -186,20 +187,27 @@ def _recovery_matches_the_nonce_never_posts() -> None:
         return {"id": number, "display_title": title, "created_at": created, "path": path}
 
     mine = f"instrument-switches:ic-{NONCE} control"
+    other = run(7, "unrelated", later)
     cases = [
         ([run(5, mine, later)], 5),
         ([run(5, mine, earlier)], None),
         ([run(5, "instrument-switches:ic-ffffffffffffffff control", later)], None),
         ([run(5, mine, later), run(6, mine, later)], None),
         ([run(5, f"instrument-switches:ic-{NONCE}", later)], 5),
+        ([other] * 100 + [run(5, mine, later)], 5),
+        ([run(5, mine, later)] + [other] * 99 + [run(6, mine, later)], None),
     ]
     for runs, expected in cases:
         with tempfile.TemporaryDirectory() as scratch:
             root = Path(scratch)
             record = _record({"title": f"ic-{NONCE} control"}) | {
                 "phase": "intent", "requested": requested}
-            client = FakeGitHub({f"actions/workflows/{reader.WORKFLOW_FILE}/runs": {
-                "workflow_runs": runs}})
+            endpoint = f"actions/workflows/{reader.WORKFLOW_FILE}/runs"
+            query = urllib.parse.urlencode({"event": "workflow_dispatch", "created": ">=2026-10-01T09:59:00Z"})
+            client = FakeGitHub({
+                f"{endpoint}?{query}&per_page=100&page=1": {"workflow_runs": runs[:100]},
+                f"{endpoint}?{query}&per_page=100&page=2": {"workflow_runs": runs[100:]},
+            })
             try:
                 found = reader.recover(client, root, REPO, record)
             except fanout_ci.CIError as error:
@@ -208,8 +216,9 @@ def _recovery_matches_the_nonce_never_posts() -> None:
             else:
                 ensure(found["run_id"] == expected and found["phase"] == "accepted",
                        f"the one run carrying the nonce is recovered: {found!r}")
-            ensure(not any(call[0] == "POST" for call in client.calls),
-                   "recovery never posts again")
+            ensure(len(client.calls) == (2 if len(runs) >= 100 else 1)
+                   and all(call[0] == "GET" for call in client.calls),
+                   "recovery checks every matching page without posting again")
 
 
 def _job(name: str, conclusion: str) -> dict[str, object]:

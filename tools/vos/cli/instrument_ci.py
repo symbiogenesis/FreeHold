@@ -199,15 +199,12 @@ def recover(client: Client, root: Path, repo: str, record: dict[str, object]) ->
     if earliest is None:
         raise fanout_ci.CIError("the journalled intent has no zoned timestamp")
     earliest -= CLOCK_SKEW
-    query = urllib.parse.urlencode({"event": "workflow_dispatch", "per_page": 100})
-    response = client.request("GET", f"actions/workflows/{WORKFLOW_FILE}/runs?{query}")
-    runs = response.get("workflow_runs")
-    if not isinstance(runs, list):
-        raise fanout_ci.CIError("GitHub did not return workflow runs")
+    query = urllib.parse.urlencode({"event": "workflow_dispatch",
+                                    "created": earliest.astimezone(UTC).strftime(">=%Y-%m-%dT%H:%M:%SZ")})
+    runs = _pages(client, f"actions/workflows/{WORKFLOW_FILE}/runs?{query}", "workflow_runs")
     marker = display_title(f"ic-{record['nonce']} ")
     matches: list[dict[str, object]] = []
-    for raw in cast("list[object]", runs):
-        run = route.as_object(raw)
+    for run in runs:
         created = _instant(run.get("created_at"))
         title = run.get("display_title")
         if (isinstance(title, str) and (title + " ").startswith(marker)
