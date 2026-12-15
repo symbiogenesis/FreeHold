@@ -1818,7 +1818,7 @@ def verify_portable_bundle(
     }
     if "packet_memory" in identities:
         try:
-            events = holdfast_packet_memory.verify(bundle_dir / "packet" / "artifacts", qualification)
+            events, checksums = holdfast_packet_memory.verify(bundle_dir / "packet" / "artifacts", qualification)
             calls = qualification["target_entry_observations"]["first_slice"]["calls"]
             expected = holdfast_native_execution.expected_packet_memory(calls)
         except (OSError, KeyError, TypeError, ValueError) as exc:
@@ -1826,6 +1826,7 @@ def verify_portable_bundle(
         if events != expected:
             raise ReadinessError("portable packet memory: ordered arena accesses differ from the packet inputs")
         result["packet_memory_sha256"] = _sha256_bytes(_canonical_json(events))
+        result["checksum_returns"] = checksums
     if "scalar_cold_branch" in identities:
         try:
             result["scalar_cold_branch"] = holdfast_cold_branch.verify(
@@ -1941,6 +1942,7 @@ def _resolve_artifact_bundle(
 def verify_packet_clight(
     raw: bytes, dump: bytes, qualification: dict[str, Any], handoff: dict[str, Any],
     representation: bytes | None = None, read: bytes | None = None,
+    caller: bytes | None = None, loop: bytes | None = None,
 ) -> dict[str, Any]:
     """Check the packet replay before staging and reconstruct its summary offline."""
     report = _json_object(Path("packet-clight.json"), raw, None)
@@ -1990,7 +1992,43 @@ def verify_packet_clight(
                 "nodes": len(call["internal_clight"]["reader"]["nodes"]),
                 "external_call_laws_proved": call["execution"]["external_call_laws_proved"],
             }
+            if holdfast_handoff_census.requires_packet_loop(handoff["git_revision"]):
+                summary.update(_checksum_loop(call, handoff, caller, loop))
     return summary
+
+
+def _checksum_loop(
+    read: dict[str, Any], handoff: dict[str, Any], caller: bytes | None, loop: bytes | None,
+) -> dict[str, Any]:
+    from vos import holdfast_clight_caller, holdfast_clight_loop
+
+    if caller is None or loop is None:
+        raise ReadinessError("packet Clight caller and loop reports required")
+    branch = _json_object(Path("packet-caller.json"), caller, None)
+    whole = _json_object(Path("packet-loop.json"), loop, None)
+    try:
+        holdfast_clight_caller.verify_caller(branch, read, handoff)
+    except ValueError as error:
+        raise ReadinessError(f"packet Clight caller differs: {error}") from error
+    try:
+        holdfast_clight_loop.verify_loop(whole, branch, handoff)
+    except ValueError as error:
+        raise ReadinessError(f"packet Clight loop differs: {error}") from error
+    return {
+        "caller": {
+            "sha256": _sha256_bytes(caller),
+            "linkage_theorems": len(branch["linkage"]["statement_sha256"]),
+            "theorems": len(branch["caller"]["statement_sha256"]),
+            "operations": len(branch["caller"]["operations"]),
+        },
+        "loop": {
+            "sha256": _sha256_bytes(loop),
+            "theorems": len(whole["loop"]["statement_sha256"]),
+            "checked_modules": whole["loop"]["checked_modules"],
+            "additional_moves": len(whole["loop"]["additional_moves"]),
+            "external_call_laws_proved": whole["loop"]["external_call_laws_proved"],
+        },
+    }
 
 
 def _verify_readiness_audits(
@@ -2682,6 +2720,9 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
     if (holdfast_handoff_census.requires_packet_read(revision)
             and not holdfast_handoff_census.requires_packet_read(q25ba_rev)):
         raise ReadinessError("q25ba: the active pin requires the packet Clight read replay")
+    if (holdfast_handoff_census.requires_packet_loop(revision)
+            and not holdfast_handoff_census.requires_packet_loop(q25ba_rev)):
+        raise ReadinessError("q25ba: the active pin requires the packet Clight caller and loop replays")
     handoff_verify_path = q25ba_dir / "handoff-verify.json"
     handoff_verify = _retained_json(handoff_verify_path) if record_exists(handoff_verify_path) else {}
     handoff = _load_json_object(q25ba_dir / "verifiedos-handoff.json.gz", gzipped=True)
@@ -2887,8 +2928,11 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
         representation = (read_packet_member("packet-representation.json")
                           if holdfast_handoff_census.requires_representation(q25ba_rev) else None)
         read = read_packet_member("packet-read.json") if holdfast_handoff_census.requires_packet_read(q25ba_rev) else None
+        need_loop = holdfast_handoff_census.requires_packet_loop(q25ba_rev)
         clight = verify_packet_clight(
             read_packet_member("packet-clight.json"), dump, packet_qualification, handoff, representation, read,
+            read_packet_member("packet-caller.json") if need_loop else None,
+            read_packet_member("packet-loop.json") if need_loop else None,
         )
         metadata = _as_dict(full_comparison.get("readiness_audits"), "q25ba.readiness_audits")
         expected = _as_dict(metadata.get("packet_clight"), "q25ba.packet_clight")
@@ -2961,6 +3005,8 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
                 ready_locally.append("q25ba_internal_clight_and_compcert_memory")
             if "read" in readiness_audits["packet_clight"]:
                 ready_locally.append("q25ba_conditional_checksum_call")
+            if "loop" in readiness_audits["packet_clight"]:
+                ready_locally.append("q25ba_conditional_checksum_caller_and_loop")
         if "Q25fe_smt_trial" in readiness_audits:
             ready_locally.append("q25fe_reflective_smt_checker")
 

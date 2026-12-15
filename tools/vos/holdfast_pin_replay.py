@@ -200,6 +200,19 @@ _PRECEDENCE_PARSER_DIGESTS: Final = {
     name: (current, "5a03c674368deaaafd99aef6e20f0d01f935496709e4dfc12b23f91754a147a4" if name == "parser.ml" else current)
     for name, (_, current) in _DIAGNOSTIC_PARSER_DIGESTS.items()
 }
+# Bitwise assignments, ownership loops, tuple punctuation and calculation
+# proofs change both generated implementations and the token interface.
+_LOOP_REVISIONS: Final = (
+    holdfast_handoff_census.NATIVE_V2_REVISION, "1c6dced1f88e725ab3e1389e862a0d96f5ed0b15",
+)
+_LOOP_PARSER_DIGESTS: Final = {
+    name: (_PRECEDENCE_PARSER_DIGESTS[name][1], current)
+    for name, current in {
+        "lexer.ml": "06c8295c63b0e2dfa51f2f382d868a3d7a28b3a148851a2dafe573aec814126c",
+        "parser.ml": "96413759cce48facac8e01cd8adecc00dd17477d2e30978bfe844631f830d763",
+        "parser.mli": "89e877f0ac750c9799107f25d415d9c2c62d803ca75508b631e9bbdeff84d92b",
+    }.items()
+}
 _DIAGNOSTIC_ELABORATOR_PATH: Final = "tools/toolchain/__init__.py"
 _DIAGNOSTIC_ELABORATOR_DIGESTS: Final = (
     "643122eaa796eba4bc0e42c9c63d423b35d3276ee7dbf503bf9922cf4151a4b7",
@@ -420,8 +433,12 @@ def _check_generated_parser_digests(
     revisions = (baseline_revision, target_revision)
     if revisions in _REVIEWED_SYNTAX_DIGESTS:
         return _check_effect_syntax_digests(baseline_revision, target_revision, previous, current)
-    if revisions in (_DIAGNOSTIC_REVISIONS, _PRECEDENCE_REVISIONS):
-        expected = _DIAGNOSTIC_PARSER_DIGESTS if revisions == _DIAGNOSTIC_REVISIONS else _PRECEDENCE_PARSER_DIGESTS
+    expected = {
+        _DIAGNOSTIC_REVISIONS: _DIAGNOSTIC_PARSER_DIGESTS,
+        _PRECEDENCE_REVISIONS: _PRECEDENCE_PARSER_DIGESTS,
+        _LOOP_REVISIONS: _LOOP_PARSER_DIGESTS,
+    }.get(revisions)
+    if expected is not None:
         for name, pair in expected.items():
             _require((previous[name], current[name]) == pair,
                      f"generated parser outputs drifted: {name}")
@@ -616,7 +633,7 @@ def _without(mapping: Mapping[str, Any], *keys: str) -> dict[str, Any]:
 
 
 _PYTHON_REVISIONS: Final = (
-    holdfast_handoff_census.REPRESENTATION_REVISION, "a7980fcfa2b7b06a6508341a07cd735549745c27",
+    holdfast_handoff_census.REPRESENTATION_REVISION, holdfast_handoff_census.NATIVE_V2_REVISION,
 )
 _PYTHON_DIGESTS: Final = (
     "590b740e77fd712c89d8910e702d0071709c72fb713084bda84b038e1040769a",
@@ -2078,6 +2095,9 @@ def replay_q25ba(
                             if holdfast_handoff_census.requires_representation(target_revision) else None)
         f_read = (pool.submit(_run_clight, "check-packet-read")
                   if holdfast_handoff_census.requires_packet_read(target_revision) else None)
+        need_loop = holdfast_handoff_census.requires_packet_loop(target_revision)
+        f_caller = pool.submit(_run_clight, "check-packet-caller") if need_loop else None
+        f_loop = pool.submit(_run_clight, "check-packet-loop") if need_loop else None
         f_verify = pool.submit(_run_verify)
         f_portable = pool.submit(_run_portable)
         f_bindings = pool.submit(_run_bindings)
@@ -2315,13 +2335,14 @@ def replay_q25ba(
         dump = (receipt_dir / "first_slice/first_slice.light.c").read_bytes()
         representation = f_representation.result() if f_representation is not None else None
         read = f_read.result() if f_read is not None else None
+        caller = f_caller.result() if f_caller is not None else None
+        loop = f_loop.result() if f_loop is not None else None
         readiness_audits["packet_clight"] = holdfast_readiness.verify_packet_clight(
-            clight_raw, dump, receipt, handoff, representation, read,
+            clight_raw, dump, receipt, handoff, representation, read, caller, loop,
         )
-        if read is not None:
-            extra_audit_files.append(("packet-read.json", read, "identity"))
-        if representation is not None:
-            extra_audit_files.append(("packet-representation.json", representation, "identity"))
+        for name, raw in (("representation", representation), ("read", read), ("caller", caller), ("loop", loop)):
+            if raw is not None:
+                extra_audit_files.append((f"packet-{name}.json", raw, "identity"))
         extra_audit_files.extend((
             ("packet-clight.json", clight_raw, "identity"),
             ("first_slice.light.c.gz", gzip.compress(dump, mtime=0), "gzip"),

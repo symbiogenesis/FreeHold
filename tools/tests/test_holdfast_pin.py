@@ -384,6 +384,7 @@ def _publish_staged_auto_checks_and_cleans_staging() -> None:
                     "matched_base_target_calls": 9,
                     "matched_perturbed_target_calls": 25,
                     "gallina_unchanged": True,
+                    "generated_parser_changes": {"lexer.ml": {}, "parser.ml": {}, "parser.mli": {}},
                     "gallina_sha256": "1" * 64,
                     "first_slice_proof_exports": 84,
                     "source_classifier": {"theorems": ["t1"]},
@@ -468,6 +469,8 @@ def _publish_staged_auto_checks_and_cleans_staging() -> None:
         ensure(holdfast_pin.PIN_FILE in summary["paths_to_stage"], "missing pin file in paths_to_stage")
         ensure(holdfast_pin.check_pin(vos_root) == [], "published fixture must pass check_pin")
         rendered = plan_path.read_text(encoding="utf-8")
+        ensure("generated lexer, parser and token interface" in rendered
+               and "parser interface, lowered C" not in rendered, rendered)
         ensure("Q25at authored packet source-core binding (8 zero-axiom theorems)" in rendered, rendered)
         ensure("The helper parser equation binds 2 authored bodies and 2 call statements." in rendered, rendered)
         ensure("bind the complete validator body and 5 declarations." in rendered, rendered)
@@ -787,6 +790,22 @@ def _diagnostic_parser_and_client_transition() -> None:
             pass
         else:
             raise AssertionError("unreviewed precedence transition accepted")
+
+    source, destination = holdfast_pin_replay._LOOP_REVISIONS
+    outputs = {name: pair[1] for name, pair in holdfast_pin_replay._LOOP_PARSER_DIGESTS.items()}
+    ensure(set(parser_check(source, destination, candidate, outputs)) == {"lexer.ml", "parser.ml", "parser.mli"},
+           "reviewed parser and token interface changes refused")
+    for name in outputs:
+        for revision, previous, current in (
+            ("0" * 40, candidate, outputs),
+            (destination, candidate, outputs | {name: candidate[name]}),
+            (destination, candidate | {name: "0" * 64}, outputs),
+        ):
+            try:
+                parser_check(source, revision, previous, current)
+            except ValueError:
+                continue
+            raise AssertionError(f"accepted unreviewed parser transition for {name}")
 
     path = holdfast_pin_replay._DIAGNOSTIC_ELABORATOR_PATH
     old_digest, new_digest = holdfast_pin_replay._DIAGNOSTIC_ELABORATOR_DIGESTS

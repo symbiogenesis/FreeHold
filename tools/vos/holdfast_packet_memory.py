@@ -4,6 +4,7 @@
 import json
 import re
 from collections.abc import Mapping
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Final
 
@@ -23,6 +24,7 @@ from vos.receipts import digest_bytes
 
 type Access = tuple[str, int, int]
 type Registers = dict[int, tuple[int, int]]
+type PacketTrace = tuple[dict[str, list[Access]], dict[str, int]]
 _ARENA_SIZE: Final = 136
 
 
@@ -60,7 +62,7 @@ def identities(receipt: Mapping[str, Any]) -> dict[str, str]:
     return {"elf": elf, "stdout": stdout, "observations": digest_bytes(raw)}
 
 
-def _image(raw: bytes, entry: int) -> tuple[image.ExecutableImage, int]:
+def _image(raw: bytes, entry: int) -> tuple[image.ExecutableImage, int, int]:
     elf = image.read_fixed_loads(raw)
     if elf.entry != asm.TEXT_BASE or [(s.address, s.flags) for s in elf.segments] != [
         (asm.TEXT_BASE, image.PF_R | image.PF_X), (asm.DATA_BASE, image.PF_R | image.PF_W),
@@ -82,7 +84,10 @@ def _image(raw: bytes, entry: int) -> tuple[image.ExecutableImage, int]:
             or symbol(b"tohost", data) != asm.DATA_BASE or top - base != compiler_diff.STACK_BYTES
             or base < asm.DATA_BASE + 8 or top > asm.DATA_BASE + len(data.data)):
         raise ValueError("first-slice entry or stack differs from the ELF")
-    return executable, base
+    checksum = symbol(b"ComputePacketChecksum", text)
+    if checksum == entry or executable.word(checksum) is None:
+        raise ValueError("invalid first-slice checksum entry")
+    return executable, base, checksum
 
 
 def _byte(step: caller._Step, fields: list[str], registers: Registers, arena: int) -> Access:
@@ -105,7 +110,49 @@ def _byte(step: caller._Step, fields: list[str], registers: Registers, arena: in
     return kind, at - arena, value
 
 
-def _accesses(records: list[str], observed: Mapping[str, Any], stack: int) -> dict[str, list[Access]]:
+@dataclass(frozen=True)
+class _Checksum:
+    packet: bytes
+    arena: int
+    descriptor: int
+
+    def enter(self, registers: Registers, events: list[Access]) -> None:
+        length = self.packet[1]
+        if (registers.get(10) != (1, self.arena) or registers.get(11) != (1, self.descriptor)
+                or registers.get(12) != (0, length) or registers.get(13) != (0, length)):
+            raise ValueError("first-slice checksum arguments differ")
+        prefix: list[Access] = [("W", 64 + i, 0) for i in range(8)]
+        prefix.extend(("R", 128 + i, byte) for i, byte in enumerate(self.packet[:4]))
+        if events != prefix:
+            raise ValueError("checksum call must follow the scrub and header reads")
+
+    def finish(self, registers: Registers, events: list[Access]) -> int:
+        length = self.packet[1]
+        payload = self.packet[4:4 + length]
+        if events[12:] != [("R", 132 + i, byte) for i, byte in enumerate(payload)]:
+            raise ValueError("checksum helper payload reads differ")
+        result = 0x5A ^ length
+        for byte in payload:
+            result ^= byte
+        if registers.get(10) != (0, result):
+            raise ValueError("checksum helper returned the wrong byte")
+        return result
+
+
+def _expected_checksum(call: Mapping[str, Any], arena: int, frame: int, registers: Registers) -> _Checksum | None:
+    packet = bytes.fromhex(call["input"])
+    if (call["case"] == "overlap" or len(bytes.fromhex(call["before"])) < 8 or len(packet) < 4
+            or packet[0] != 0x56 or packet[3] != 1 or packet[1] > 4 or len(packet) < 4 + packet[1]):
+        return None
+    # The fourth validator argument is the second helper argument. The
+    # development harness gives both the caller's stack authority.
+    tag, descriptor = registers.get(13, (0, 0))
+    if tag != 1 or not frame <= descriptor <= arena - 40 or descriptor % 8:
+        raise ValueError("invalid first-slice packet descriptor")
+    return _Checksum(packet, arena, descriptor)
+
+
+def _accesses(records: list[str], observed: Mapping[str, Any], stack: int, checksum_pc: int) -> PacketTrace:
     # In this harness the arena occupies the high end of the caller's stack.
     cap = caller._data_capability(stack, compiler_diff.STACK_BYTES, caller._STACK) - stack
     arena = stack + compiler_diff.STACK_BYTES - _ARENA_SIZE
@@ -114,6 +161,11 @@ def _accesses(records: list[str], observed: Mapping[str, Any], stack: int) -> di
     previous: caller._Step | None = None
     resume: int | None = None
     frame = link = 0
+    checksum: _Checksum | None = None
+    continuation: int | None = None
+    checksum_frame: tuple[int, int] | None = None
+    checksums: dict[str, int] = {}
+    case = ""
     events: list[Access] = []
     for instruction, *effects in trace.instruction_groups(records):
         _, pc_hex, word_hex = instruction.split()
@@ -131,8 +183,31 @@ def _accesses(records: list[str], observed: Mapping[str, Any], stack: int) -> di
                     or tag != 1 or not cap + stack <= frame < cap + arena or frame % 16):
                 raise ValueError("first-slice resume PC, stack or tagged arena differs")
             events = []
-            result[call["case"]] = events
+            case = call["case"]
+            result[case] = events
+            checksum = _expected_checksum(call, cap + arena, frame, registers)
+        elif pc == checksum_pc:
+            if checksum is None or previous is None or continuation is not None:
+                raise ValueError("unexpected first-slice checksum call")
+            continuation = previous.pc + 4
+            saved = caller._DEVELOPMENT_PCC | caller._BACKWARD | continuation
+            previous.check(previous.pc, "cjal", [1, pc], caller._write(1, saved, tagged=True), "checksum call differs")
+            checksum_frame = registers.get(2)
+            if (checksum_frame is None or checksum_frame[0] != 1 or checksum_frame[1] % 16
+                    or not cap + stack <= checksum_frame[1] <= frame):
+                raise ValueError("invalid checksum stack")
+            checksum.enter(registers, events)
+        elif pc == continuation:
+            if (checksum is None or previous is None or registers.get(2) != checksum_frame
+                    or registers.get(1) != (1, caller._DEVELOPMENT_PCC | caller._BACKWARD | pc)):
+                raise ValueError("checksum helper failed to restore link and stack")
+            previous.check(previous.pc, "cjalr", [0, 1, 0], None, "checksum return bypassed its sentry")
+            checksums[case] = checksum.finish(registers, events)
+            checksum = None
+            continuation = None
         elif pc == resume:
+            if checksum is not None:
+                raise ValueError("missing or incomplete checksum call")
             if previous is None or registers.get(1) != (1, link) or registers.get(2) != (1, frame):
                 raise ValueError("first-slice return failed to restore link and stack")
             previous.check(previous.pc, "cjalr", [0, 1, 0], None, "first-slice return bypassed its sentry")
@@ -150,17 +225,17 @@ def _accesses(records: list[str], observed: Mapping[str, Any], stack: int) -> di
         previous = step
     if resume is not None or tuple(result) != PACKET_CASES:
         raise ValueError("incomplete first-slice packet calls")
-    return result
+    return result, checksums
 
 
-def verify(directory: Path, receipt: Mapping[str, Any]) -> dict[str, list[Access]]:
-    """Extract the per-call backing byte trace after checking the passing image and process."""
+def verify(directory: Path, receipt: Mapping[str, Any]) -> PacketTrace:
+    """Check the passing image, byte trace and nested checksum calls."""
     expected = identities(receipt)
     elf = (directory / "first_slice.elf").read_bytes()
     if digest_bytes(elf) != expected["elf"]:
         raise ValueError("first-slice ELF digest differs")
     observed = receipt["target_entry_observations"]["first_slice"]
-    executable, stack = _image(elf, observed["entry_pc"])
+    executable, stack, checksum_pc = _image(elf, observed["entry_pc"])
     process = _process(receipt)
     raw = (directory / "first_slice.sail.log").read_bytes()
     split, tail = process["stdout_bytes"], process["stderr_bytes"]
@@ -181,4 +256,4 @@ def verify(directory: Path, receipt: Mapping[str, Any]) -> dict[str, list[Access
             or type(target["sail_records"]) is not int or run.records != target["sail_records"]
             or run.trace_digest != target["sail_trace_digest"]):
         raise ValueError("first-slice requires an image-bound passing Sail trace")
-    return _accesses(records, observed, stack)
+    return _accesses(records, observed, stack, checksum_pc)

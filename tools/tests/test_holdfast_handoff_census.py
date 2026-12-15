@@ -164,7 +164,7 @@ def _reconstruction_census() -> None:
     reject(handoff, "source_closure")
     closure = handoff["source_closure"]
     del closure["tools/toolchain/verifiedos_handoff.py"]
-    closure.update(holdfast_handoff_census.NATIVE_V2_SOURCES)
+    closure.update(holdfast_handoff_census.SLOT_SOURCES)
     loan = handoff["local_producers"]["Q25fg"]
     loan["local_status"] = "closed"
     sibling = "tools/toolchain/loan_pair_routes.py"
@@ -193,7 +193,8 @@ def _reconstruction_census() -> None:
         "tools/toolchain/source.py", "tools/toolchain/elaborate_protocol.py", "tools/toolchain/elaborate.py",
         "tools/toolchain/elaborate_types.py", "tools/toolchain/native_stage0_ir.py",
         "tools/toolchain/sync_lowering.py", "tools/toolchain/first_slice.py",
-        "tools/toolchain/parser/parser.mly",
+        "tools/toolchain/parser/parser.mly", "tools/toolchain/parser/lexer.mll",
+        "tools/toolchain/native_slot_replay.py", "tools/rocq/native_slot_check.v", "tools/rocq/native_stage0_ir.v",
         "tools/toolchain/cli/holdfast_parser.py", "tools/toolchain/packet_clight_nodes.py",
         "tools/toolchain/packet_clight_observer.py", "tools/toolchain/packet_clight_representation.py",
         "tools/toolchain/PacketObserver.ml", "tools/toolchain/PacketClightMemory.v",
@@ -224,7 +225,7 @@ def _native_export_transition() -> None:
 
     # Keep the old exporter and its matching producer digest together while
     # projecting every other reviewed input onto the new scope.
-    handoff["git_revision"] = "1" * 40
+    handoff["git_revision"] = holdfast_handoff_census.NATIVE_V2_REVISION
     ensure(holdfast_handoff_census.requires_native_v2(handoff["git_revision"]), "new exports require schema 2")
     exporter = "tools/toolchain/native_stage0_ir.py"
     closure = handoff["source_closure"]
@@ -240,6 +241,16 @@ def _native_export_transition() -> None:
     closure[exporter] = holdfast_handoff_census.NATIVE_V2_SOURCES[exporter]
     handoff["local_producers"]["Q25dd"]["module_sha256"] = closure[exporter]
     holdfast_handoff_census.validate_handoff_census(handoff)
+    for requires in (holdfast_handoff_census.requires_packet_loop, holdfast_handoff_census.requires_slots):
+        ensure(not requires(handoff["git_revision"]), "first schema 2 pin predates the new replays")
+        ensure(requires("1" * 40), "future pins must retain the caller, loop and slot checks")
+    handoff["git_revision"] = "1" * 40
+    try:
+        holdfast_handoff_census.validate_handoff_census(handoff)
+    except ValueError as error:
+        ensure("unreviewed source_closure input" in str(error), f"unexpected refusal: {error}")
+    else:
+        raise AssertionError("new handoff accepted the original schema 2 source closure")
 
 
 def _inventory_refusals() -> None:
