@@ -94,7 +94,7 @@ def _temporary(function: int, operation: int) -> str:
     return f"$__vos_typed_{function}_{operation}_result"
 
 
-def _declarations(text: str, report: Record) -> None:
+def _registers(text: str) -> dict[str, tuple[int, str]]:
     # Q39 allocates fresh results from atom 178 in this compilation. Each
     # function prepends them, including results outside the proof fragments.
     registers: dict[str, tuple[int, str]] = {}
@@ -102,7 +102,11 @@ def _declarations(text: str, report: Record) -> None:
         rows = re.findall(r"register ([^;]+?)(\$__vos_typed_\d+_\d+_result);", body.partition("\n}")[0])
         for ty, name in reversed(rows):
             registers[name] = (178 + len(registers), ty.strip())
+    return registers
 
+
+def _declarations(text: str, report: Record) -> None:
+    registers = _registers(text)
     expected: dict[str, Record] = {}
     for function, numbers in _OPERATIONS.items():
         for number in numbers:

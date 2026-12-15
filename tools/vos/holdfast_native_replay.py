@@ -27,7 +27,21 @@ def emit(holdfast_repo: Path, revision: str, menhir_revision: str, work: Path) -
         raise ValueError(f"HoldFast native IR replay failed ({run.returncode}):\n{run.stdout}\n{run.stderr}")
     report = holdfast_native_ir._json(run.stdout.encode(), "Stage 0 qualification")
     replay._write_json(work / "native-stage0-ir.json", report)
-    if holdfast_handoff_census.requires_slots(revision):
+    pilot = holdfast_handoff_census.requires_packet_decision(revision)
+    if pilot:
+        # Preserve the exact bytes sent to the proof checker. The separate
+        # client exports below still have to match the pilot byte for byte.
+        report = replay._run_holdfast_probe(
+            source,
+            "import json, sys\nfrom pathlib import Path\n"
+            "from toolchain.native_slot_replay import qualify_with_inputs\n"
+            "_, projection, slots = qualify_with_inputs(Path.cwd())\n"
+            "Path(sys.argv[1]).write_bytes(projection)\n"
+            "print(json.dumps(slots))",
+            [str(work / "emitted_slots.v")], env=variables,
+        )
+        replay._write_json(work / "native-slots.json", report)
+    elif holdfast_handoff_census.requires_slots(revision):
         slots = replay._run_holdfast_cli(source, ["holdfast-parser", "check-native-ir", "--slots"], env=variables)
         if slots.returncode:
             raise ValueError(f"HoldFast slot proof failed ({slots.returncode}):\n{slots.stdout}\n{slots.stderr}")
@@ -48,7 +62,11 @@ def emit(holdfast_repo: Path, revision: str, menhir_revision: str, work: Path) -
             if export.returncode:
                 raise ValueError(f"HoldFast native IR export failed for {name}: {export.stderr}")
             client = holdfast_native_ir._json(export.stdout.encode(), name)
-        (work / f"{name}-ir.json").write_bytes(holdfast_native_ir._canonical(client) + b"\n")
+        path = work / f"{name}-ir.json"
+        if pilot:
+            replay._write_json(path, client)
+        else:
+            path.write_bytes(holdfast_native_ir._canonical(client) + b"\n")
 
 
 def recheck(root: Path, ir_dir: Path) -> dict[str, object]:

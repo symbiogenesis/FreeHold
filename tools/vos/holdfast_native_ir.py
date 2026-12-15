@@ -30,6 +30,7 @@ _SCOPE: Final = "holdfast-native-stage0-ir-v1"
 _OBSERVATION_SCHEMA: Final = "verifiedos-holdfast-native-ir-observations/2"
 _V2_OBSERVATIONS: Final = "verifiedos-holdfast-native-ir-observations/3"
 _SLOT_OBSERVATIONS: Final = "verifiedos-holdfast-native-ir-observations/4"
+_PILOT_CLIENTS: Final = {"first_slice": "packet-ir.json", "copy_service": "copy-ir.json"}
 _LEGACY_OBSERVATION_SCHEMA: Final = "verifiedos-holdfast-native-ir-observations/1"
 _PRE_BOUNDARY_EXECUTION: Final = frozenset((
     holdfast_handoff_census.CONTRACT_REVISION, holdfast_handoff_census.REVIEWED_REVISION,
@@ -597,6 +598,37 @@ def _check_extensions(doc: dict[str, Any], baseline: dict[str, Any], source: byt
     return counts
 
 
+def _pilot_inputs(review: dict[str, Any], handoff: dict[str, Any], raw: bytes) -> dict[str, str]:
+    """Join the native filenames in the authenticated review to this exact Q25ba handoff."""
+    files = _obj(review.get("files_sha256"), "pilot file digests")
+    _equal([review.get("schema"), review.get("scope"), review.get("git_revision"),
+            review.get("manifest_sha256"), review.get("slot_projection_sha256"), files.get("handoff/handoff.json")],
+           [1, "holdfast-freehold-pilot-review", handoff["git_revision"], handoff["manifest_sha256"],
+            files.get("emitted_slots.v"), _sha(raw)], "native pilot identity")
+    expected = {}
+    for name in (*_PILOT_CLIENTS.values(), "copy-slots.json", "emitted_slots.v"):
+        digest = files.get(name)
+        if not isinstance(digest, str) or _SHA256.fullmatch(digest) is None:
+            raise ValueError(f"missing or invalid native pilot digest: {name}")
+        expected[name] = digest
+    return expected
+
+
+def _check_pilot(
+    expected: object, clients: Mapping[str, str], slots: dict[str, Any], *,
+    raw_slots: bytes | None = None, projection: bytes | None = None,
+) -> None:
+    """Check both retained observations and, on raw replay, the exact projected bytes."""
+    encoded = (json.dumps(slots, indent=2, sort_keys=True, allow_nan=False) + "\n").encode()
+    files = {name: clients[client] for client, name in _PILOT_CLIENTS.items()}
+    _equal(expected, {**files, "copy-slots.json": _sha(encoded), "emitted_slots.v": slots.get("projection_sha256")},
+           "pilot native outputs")
+    if raw_slots is not None:
+        _require(raw_slots == encoded, "pilot slot report bytes differ")
+        _require(projection is not None and _sha(projection) == slots["projection_sha256"],
+                 "pilot projected Rocq input differs")
+
+
 def observe_documents(
     report_raw: bytes, client_raw: Mapping[str, bytes], *, ir_dir: Path, inputs: Mapping[str, Any],
 ) -> dict[str, object]:
@@ -643,11 +675,17 @@ def _read_exports(
         programs[name] = {fn["name"]: fn for fn in functions}
     schema = _V2_OBSERVATIONS if schema2 else _OBSERVATION_SCHEMA
     extra: dict[str, object] = {"schema2": extensions} if schema2 else {}
+    digests = {name: _sha(raw) for name, raw in client_raw.items()}
     if holdfast_handoff_census.requires_slots(inputs["holdfast_revision"]):
         schema = _SLOT_OBSERVATIONS
-        extra["slot_replay"] = _json((ir_dir / "native-slots.json").read_bytes(), "slot replay")
+        slot_bytes = (ir_dir / "native-slots.json").read_bytes()
+        slot_report = _json(slot_bytes, "slot replay")
+        if holdfast_handoff_census.requires_packet_decision(inputs["holdfast_revision"]):
+            _check_pilot(inputs["pilot_native_sha256"], digests, slot_report, raw_slots=slot_bytes,
+                         projection=(ir_dir / "emitted_slots.v").read_bytes())
+        extra["slot_replay"] = slot_report
     return ({"schema": schema, "report_sha256": _sha(report_raw), **extra,
-             "client_ir_sha256": {name: _sha(raw) for name, raw in client_raw.items()},
+             "client_ir_sha256": digests,
              "clients": observed, "call_frames": call_frames, "proof_replayed": False,
              "source_interpretation_checked": False}, programs)
 
@@ -694,7 +732,7 @@ def _schema2_summary(name: str, original: dict[str, Any]) -> dict[str, Any]:
     return expected
 
 
-def _check_schema2_observations(extensions: object, digests: dict[str, Any]) -> None:
+def _check_schema2_observations(extensions: object, digests: dict[str, Any], *, pilot: bool) -> None:
     """Bind the two reviewed raw export pairs even when only the observations are available."""
     _equal(extensions, {
         "first_slice": {"constants": 0, "uses": 0, "tests": 0, "arms": 0,
@@ -702,7 +740,12 @@ def _check_schema2_observations(extensions: object, digests: dict[str, Any]) -> 
         "copy_service": {"constants": 14, "uses": 31, "tests": 11, "arms": 16,
                          "schema1_sha256": "65e0824935953ca4967f38d58805726607228efacbb8daafc425920dcbb65f65"},
     }, "schema 2 source and arm inventory")
+    # The pilot emits sorted, indented JSON. Earlier receipts bound compact
+    # JSON for the same exports. Schema 1 still uses the original encoding.
     _equal(digests, {
+        "first_slice": "54e608fe8020be60d6fd4f4ab2c2fe9014a0646507e695ae2e3ba83676546ead",
+        "copy_service": "27dd1317c5a8611d4c8115613ce790b56fb483516db6b438afb5f526ef253f16",
+    } if pilot else {
         "first_slice": "e14336e6391d2897a89744d186b51e450bdf5e8c22311b59e0a5d95b5ecb8686",
         "copy_service": "fbfa9310a11ea9091714efbb6cc03436c2514ca807a74a43ac4846c8e506a662",
     }, "schema 2 client digests")
@@ -799,7 +842,8 @@ def _active_bundle(root: Path) -> tuple[dict[str, Any], Path, dict[str, Any]]:
     qmanifest = (evidence / cast(str, qpath)).resolve()
     _require(qmanifest.is_relative_to(evidence), "Q25ba manifest escapes evidence root")
     qfiles = _manifest(qmanifest, cast(str, qsha))
-    handoff = _json(_member(qmanifest, qfiles, "verifiedos-handoff.json.gz", compressed=True), "handoff")
+    raw_handoff = _member(qmanifest, qfiles, "verifiedos-handoff.json.gz", compressed=True)
+    handoff = _json(raw_handoff, "handoff")
     receipt = _json(_member(qmanifest, qfiles, "handoff-verify.json"), "handoff verification")
     handoff_digest = _sha(_canonical({k: v for k, v in handoff.items() if k != "manifest_sha256"}))
     _require(handoff.get("manifest_sha256") == handoff_digest
@@ -838,9 +882,13 @@ def _active_bundle(root: Path) -> tuple[dict[str, Any], Path, dict[str, Any]]:
             sources[path] = expected
         expected_sources = holdfast_handoff_census.NATIVE_V2_SOURCES
         if holdfast_handoff_census.requires_slots(str(revision)):
+            paths = ["tools/rocq/native_stage0_ir.v", "tools/rocq/native_slot_check.v",
+                     "tools/toolchain/native_slot_replay.py"]
             expected_sources = holdfast_handoff_census.SLOT_SOURCES
-            for path in ("tools/rocq/native_stage0_ir.v", "tools/rocq/native_slot_check.v",
-                         "tools/toolchain/native_slot_replay.py"):
+            if holdfast_handoff_census.requires_packet_decision(str(revision)):
+                expected_sources = holdfast_handoff_census.DECISION_SOURCES
+                paths.append("tools/rocq/copy_service_laws.v")
+            for path in paths:
                 _equal(closure.get(path), expected_sources[path], f"Q25iv slot replay source {path}")
                 sources[path] = expected_sources[path]
         _equal(sources[_SOURCE_PRODUCER], expected_sources[_SOURCE_PRODUCER], "Q25dd schema 2 producer")
@@ -849,9 +897,14 @@ def _active_bundle(root: Path) -> tuple[dict[str, Any], Path, dict[str, Any]]:
     target = {path: _sha((root / path).read_bytes()) for path in _TARGET_PATHS}
     profile = _obj(_obj(handoff.get(f"{project}_tools"), "handoff tools").get("profile"), "handoff profile")
     _equal(profile.get("sha256"), target["model/config/verifiedos.json"], "handoff configuration")
-    return ({"holdfast_revision": revision, "holdfast_handoff_sha256": handoff_digest,
-             "q25ba_manifest_sha256": qsha, "sources_sha256": sources, "reviewed_verifiedos_inputs_sha256": target},
-            qmanifest, qfiles)
+    inputs: dict[str, Any] = {
+        "holdfast_revision": revision, "holdfast_handoff_sha256": handoff_digest,
+        "q25ba_manifest_sha256": qsha, "sources_sha256": sources, "reviewed_verifiedos_inputs_sha256": target,
+    }
+    if holdfast_handoff_census.requires_packet_decision(str(revision)):
+        review = _json(_member(qmanifest, qfiles, "pilot-review.json"), "pilot review")
+        inputs["pilot_native_sha256"] = _pilot_inputs(review, handoff, raw_handoff)
+    return inputs, qmanifest, qfiles
 
 
 def _span_authority(functions: Mapping[str, dict[str, Any]]) -> dict[str, int]:
@@ -1057,7 +1110,9 @@ def _execute(
                 boundaries["copy_transitions"] = holdfast_native_execution.copy_transition_checks(service)
                 boundaries["copy_trial"] = holdfast_native_copy.copy_trial(service)
                 if holdfast_handoff_census.requires_slots(inputs["holdfast_revision"]):
-                    boundaries["copy_slots"] = holdfast_native_slots.exercise(service)
+                    boundaries["copy_slots"] = holdfast_native_slots.exercise(
+                        service, records=holdfast_handoff_census.requires_packet_decision(inputs["holdfast_revision"]),
+                    )
         if holdfast_handoff_census.requires_representation(inputs["holdfast_revision"]):
             boundaries["packet_memory"] = memory
         return {**boundaries, "qualification_sha256": digest, "matched_packet_calls": list(memory),
@@ -1145,8 +1200,9 @@ def verify_active(
     call_frames = {} if legacy else _obj(observations["call_frames"], "native call frames")
     _require(legacy or set(call_frames) == set(_CLIENTS), "native call frame client inventory mismatch")
     clients = {}
+    pilot = holdfast_handoff_census.requires_packet_decision(inputs["holdfast_revision"])
     if schema2:
-        _check_schema2_observations(observations["schema2"], ir_digests)
+        _check_schema2_observations(observations["schema2"], ir_digests, pilot=pilot)
     for name in _CLIENTS:
         source_sha = inputs["sources_sha256"][f"examples/{name}.hf"]
         clients[name] = _validate_observed_client(name, observed[name], summary[name], source_sha, schema2=schema2)
@@ -1157,7 +1213,10 @@ def verify_active(
         execution.update(holdfast_native_slots.verify(
             observations["slot_replay"], inputs["sources_sha256"]["examples/copy_service.hf"],
             str(clients["copy_service"]["erased_ir_sha256"]),
+            records=pilot,
         ))
+        if pilot:
+            _check_pilot(inputs["pilot_native_sha256"], ir_digests, observations["slot_replay"])
     if ir_dir is not None:
         client_raw = {name: (ir_dir / f"{name}-ir.json").read_bytes() for name in _CLIENTS}
         _equal({name: _sha(raw) for name, raw in client_raw.items()}, ir_digests, "native IR input digest")
@@ -1250,7 +1309,9 @@ def verify_retained_execution(
         boundaries["copy_transitions"] = holdfast_native_execution.COPY_TRANSITION_CASES
         boundaries["copy_trial"] = holdfast_native_copy.expected_trial()
         if holdfast_handoff_census.requires_slots(inputs["holdfast_revision"]):
-            boundaries["copy_slots"] = holdfast_native_slots.EXPECTED
+            boundaries["copy_slots"] = holdfast_native_slots.expected(
+                records=holdfast_handoff_census.requires_packet_decision(inputs["holdfast_revision"]),
+            )
     if holdfast_handoff_census.requires_representation(inputs["holdfast_revision"]):
         boundaries["packet_memory"] = holdfast_native_execution.expected_packet_memory(calls)
     if inputs["holdfast_revision"] not in _PRE_AUTHORITY_EXECUTION:
@@ -1285,6 +1346,7 @@ def verify_retained_execution(
     }, "native execution coverage or claims")
     _retained_frame_bounds(execution.get("static_frame_bounds"), observations)
     return {"revision": route["revision"], "execution_manifest_sha256": expected_manifest_sha256,
+            **({"copy_slots": boundaries["copy_slots"]} if "copy_slots" in boundaries else {}),
             **({"copy_trial": boundaries["copy_trial"], "copy_transitions": boundaries["copy_transitions"]}
                if schema2 else {}),
             "packet_memory_sha256": _sha(_canonical(execution["packet_memory"])) if "packet_memory" in execution else None,

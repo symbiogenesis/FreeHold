@@ -29,8 +29,10 @@ from vos import (
     copy_q25bb_client,
     copy_target,
     holdfast_footprint,
+    holdfast_frontend,
     holdfast_handoff_census,
     holdfast_packet_entry,
+    holdfast_pilot,
     holdfast_pin,
     holdfast_q25ba,
     holdfast_q35,
@@ -203,7 +205,7 @@ _PRECEDENCE_PARSER_DIGESTS: Final = {
 # Bitwise assignments, ownership loops, tuple punctuation and calculation
 # proofs change both generated implementations and the token interface.
 _LOOP_REVISIONS: Final = (
-    holdfast_handoff_census.NATIVE_V2_REVISION, "1c6dced1f88e725ab3e1389e862a0d96f5ed0b15",
+    holdfast_handoff_census.NATIVE_V2_REVISION, holdfast_handoff_census.SLOT_REVISION,
 )
 _LOOP_PARSER_DIGESTS: Final = {
     name: (_PRECEDENCE_PARSER_DIGESTS[name][1], current)
@@ -1605,6 +1607,9 @@ def _q25ba_reuse_check(
     if (holdfast_handoff_census.requires_packet_read(target_revision)
             and not holdfast_handoff_census.requires_packet_read(baseline_rev)):
         return None
+    if (holdfast_handoff_census.requires_packet_decision(target_revision)
+            and not holdfast_handoff_census.requires_packet_decision(baseline_rev)):
+        return None
     if not _git_is_ancestor(source, baseline_rev, target_revision):
         return None
     changed = _git_changed_files(source, baseline_rev, target_revision)
@@ -1688,6 +1693,31 @@ print(json.dumps({
 """
 
 
+def _packet_lowering(source: Path, lane: Path, env: Mapping[str, str]) -> tuple[bytes, bytes]:
+    """Export the full synchronous lowering and replay its map against the emitted C."""
+    variables = dict(env, PYTHONPYCACHEPREFIX=str(lane / "pycache" / "lowering"))
+    with tempfile.TemporaryDirectory(dir=lane) as directory:
+        snapshot = Path(directory) / "packet-lowering.json"
+        emitted = Path(directory) / "packet-full.c"
+
+        def run(command: str, *args: str) -> bytes:
+            proc = _run_holdfast_cli(
+                source, ["holdfast-parser", command, "examples/first_slice.hf", *args], env=variables,
+            )
+            _require(proc.returncode == 0, f"{command} failed:\n{proc.stderr}")
+            return proc.stdout.encode()
+
+        run("lower-sync", "--output", str(emitted))
+        run("inspect-lowering", "--output", str(snapshot))
+        result = run("inspect-lowering", "--snapshot", str(snapshot), "--c-source", str(emitted))
+        publication = snapshot.read_bytes()
+        checked = holdfast_readiness._json_object(snapshot, result, None)
+        _require(checked.get("status") == "checked"
+                 and _json_digest(checked) == _json_digest(holdfast_readiness._json_object(snapshot, publication, None)),
+                 "HoldFast refused or changed the packet lowering snapshot")
+        return publication, emitted.read_bytes()
+
+
 def replay_q25ba(
     root: Path,
     source: Path,
@@ -1700,6 +1730,7 @@ def replay_q25ba(
     *,
     allow_gallina_change: bool = False,
     fresh: bool = False,
+    prepared_pilot: Path | None = None,
     reuse_ctx: Mapping[str, Any] | None = None,
 ) -> tuple[dict[str, Any], list[retained_evidence.Member]]:
     """Run HoldFast Q25ba packet-validator and protected-entry development replay."""
@@ -1731,7 +1762,7 @@ def replay_q25ba(
         )
         return {k: int(v) for k, v in counts.items()}, vos_log
 
-    if reuse_ctx is None and not fresh and not allow_gallina_change:
+    if reuse_ctx is None and not fresh and not allow_gallina_change and prepared_pilot is None:
         reuse_ctx = _q25ba_reuse_check(
             root, source, pin_doc, target_revision, compiler, simulator_build_dir,
             fresh=fresh, allow_gallina_change=allow_gallina_change,
@@ -1844,24 +1875,25 @@ def replay_q25ba(
         _require(match is not None, f"{mod}: missing clean case summary in log:\n{log}")
         return mod, int(cast(re.Match[str], match).group(1)), f"{mod}\n{log}"
 
-    def _run_first_slice() -> bytes:
-        fs_env = dict(env)
-        fs_env["PYTHONPYCACHEPREFIX"] = str(q_lane / "pycache" / "first-slice")
+    def _prepare_pilot() -> Path:
+        if prepared_pilot is not None:
+            return prepared_pilot.resolve(strict=True)
+        directory = Path(tempfile.mkdtemp(prefix="pilot-", dir=q_lane)) / "review"
+        pilot_env = dict(env)
+        pilot_env.setdefault("HOLDFAST_Q39_SWITCH", str(proofenv.build_root() / _Q39_SWITCH))
         proc = _run_holdfast_cli(
-            source, ["holdfast-parser", "first-slice", "--ccomp", str(compiler)], env=fs_env, timeout=1800,
+            source, ["holdfast-parser", "prepare-freehold", "--ccomp", str(compiler),
+                     "--base", baseline_rev, "--output", str(directory)], env=pilot_env, timeout=1800,
         )
-        _require(proc.returncode == 0, f"first-slice failed:\n{proc.stdout}\n{proc.stderr}")
-        return (build_root / "holdfast-first-slice/qualification.json").read_bytes()
+        _require(proc.returncode == 0, f"prepare-freehold failed:\n{proc.stdout}\n{proc.stderr}")
+        return directory
 
-    def _run_protected_entry() -> Path:
-        pe_env = dict(env)
-        pe_env["PYTHONPYCACHEPREFIX"] = str(q_lane / "pycache" / "protected-entry")
-        proc = _run_holdfast_cli(
-            source, ["holdfast-parser", "packet-protected-entry", "--ccomp", str(compiler)], env=pe_env, timeout=600,
-        )
-        _require(proc.returncode == 0, f"packet-protected-entry failed:\n{proc.stdout}\n{proc.stderr}")
-        meta = json.loads(proc.stdout)
-        return Path(str(meta["directory"])) / "report.json"
+    def _run_artifact(path: str, prefix: str, name: str, digest: str) -> Path:
+        artifact = Path(path).resolve(strict=True)
+        _require(artifact.parent.parent == (build_root / "holdfast-first-slice").resolve()
+                 and artifact.parent.name.startswith(prefix) and artifact.name == name
+                 and _sha256(artifact.read_bytes()) == digest, f"unexpected pilot run artifact: {path}")
+        return artifact
 
     def _run_core() -> subprocess.CompletedProcess[str]:
         c_env = dict(env)
@@ -1960,8 +1992,7 @@ def replay_q25ba(
         return json.loads(proc.stdout), proc.stdout.encode("utf-8")
 
     with ThreadPoolExecutor(max_workers=12) as pool:
-        f_fs = pool.submit(_run_first_slice)
-        f_pe = pool.submit(_run_protected_entry)
+        f_pilot = pool.submit(_prepare_pilot)
         f_core = pool.submit(_run_core)
         f_fe = pool.submit(_run_frontend)
         f_entry_audit = pool.submit(_run_entry_audit)
@@ -1974,30 +2005,26 @@ def replay_q25ba(
         source_core_res = f_source_core.result()
         with ThreadPoolExecutor(max_workers=3) as mod_pool:
             mod_fut_map = {mod: mod_pool.submit(_run_q25ba_module, mod) for mod in ordered_mods}
-            receipt_raw = f_fs.result()
-            protected_report_path = f_pe.result()
-            receipt_path = build_root / "holdfast-first-slice/qualification.json"
-            handoff_path = q_lane / f"{handoff_command}.json"
-            handoff_proc = _run_holdfast_cli(
-                source,
-                [
-                    "holdfast-parser", handoff_command, "--live",
-                    "--ccomp", str(compiler), "--simulator", str(sim_path), "--profile", str(profile_path),
-                    "--packet-receipt", str(receipt_path),
-                    "--protected-entry-report", str(protected_report_path),
-                    "--output", str(handoff_path),
-                ],
-                env=env,
-                timeout=1800,
-            )
-            _require(
-                handoff_proc.returncode == 0,
-                f"{handoff_command} --live failed:\n{handoff_proc.stdout}\n{handoff_proc.stderr}",
-            )
-
-        receipt = json.loads(receipt_raw.decode("utf-8"))
+            pilot_dir = f_pilot.result()
+        portable_dir = pilot_dir / "handoff"
+        _log(f"q25ba: checking prepared pilot at {pilot_dir}")
+        handoff_path = portable_dir / "handoff.json"
         handoff_raw = handoff_path.read_bytes()
-        handoff = json.loads(handoff_raw.decode("utf-8"))
+        review = (pilot_dir / "review.json").read_bytes()
+        decision = (pilot_dir / "packet-decision.json").read_bytes()
+        previous = _bundle_member_json(prev_dir, prev_manifest, "verifiedos-handoff.json.gz")
+        index = holdfast_pilot.verify(review, handoff_raw, decision, previous, directory=pilot_dir)
+        _require(index["git_revision"] == target_revision, "pilot revision differs from requested pin")
+        handoff = json.loads(handoff_raw)
+        receipt_path = _run_artifact(
+            handoff["packet_replay"]["receipt"], "slice-", "attempt.json", index["receipt_sha256"],
+        )
+        protected_report_path = _run_artifact(
+            handoff["protected_entry"]["report"], "protected-entry-", "report.json",
+            index["protected_entry"]["report_sha256"],
+        )
+        receipt_raw = receipt_path.read_bytes()
+        receipt = json.loads(receipt_raw)
 
         def _run_verify() -> tuple[dict[str, Any], bytes]:
             v_env = dict(env)
@@ -2011,25 +2038,6 @@ def replay_q25ba(
         def _run_portable() -> dict[str, Any] | None:
             p_env = dict(env)
             p_env["PYTHONPYCACHEPREFIX"] = str(q_lane / "pycache" / "portable")
-            help_proc = _run_holdfast_cli(source, ["holdfast-parser", handoff_command, "--help"], env=p_env, timeout=60)
-            if "--export-bundle" not in help_proc.stdout:
-                return None
-            portable_dir = q_lane / "portable-handoff"
-            if portable_dir.exists():
-                shutil.rmtree(portable_dir)
-            export_proc = _run_holdfast_cli(
-                source,
-                [
-                    "holdfast-parser",
-                    handoff_command,
-                    "--verify",
-                    str(handoff_path),
-                    "--export-bundle",
-                    str(portable_dir),
-                ],
-                env=p_env,
-            )
-            _require(export_proc.returncode == 0, f"portable handoff export failed:\n{export_proc.stdout}\n{export_proc.stderr}")
             portable_check = _run_holdfast_cli(
                 source,
                 [
@@ -2098,6 +2106,7 @@ def replay_q25ba(
         need_loop = holdfast_handoff_census.requires_packet_loop(target_revision)
         f_caller = pool.submit(_run_clight, "check-packet-caller") if need_loop else None
         f_loop = pool.submit(_run_clight, "check-packet-loop") if need_loop else None
+        f_lowering = pool.submit(_packet_lowering, source, q_lane, env)
         f_verify = pool.submit(_run_verify)
         f_portable = pool.submit(_run_portable)
         f_bindings = pool.submit(_run_bindings)
@@ -2329,7 +2338,15 @@ def replay_q25ba(
     _require(frontend["item"] == "Q25at" and frontend["accepted"] is True and frontend["rocq_verified"] is True and frontend["axioms"] == [], "frontend correspondence failed")
 
     readiness_audits: dict[str, Any] = {}
-    extra_audit_files: list[tuple[str, bytes, str]] = []
+    snapshot, emitted = f_lowering.result()
+    readiness_audits["packet_lowering"] = holdfast_frontend.verify_lowering(
+        frontend, snapshot, emitted, handoff, receipt,
+    )
+    extra_audit_files: list[tuple[str, bytes, str]] = [
+        ("pilot-review.json", review, "identity"),
+        ("packet-lowering.json.gz", gzip.compress(snapshot, mtime=0), "gzip"),
+        ("packet-full.c.gz", gzip.compress(emitted, mtime=0), "gzip"),
+    ]
     if f_clight is not None:
         clight_raw = f_clight.result()
         dump = (receipt_dir / "first_slice/first_slice.light.c").read_bytes()
@@ -2338,9 +2355,10 @@ def replay_q25ba(
         caller = f_caller.result() if f_caller is not None else None
         loop = f_loop.result() if f_loop is not None else None
         readiness_audits["packet_clight"] = holdfast_readiness.verify_packet_clight(
-            clight_raw, dump, receipt, handoff, representation, read, caller, loop,
+            clight_raw, dump, receipt, handoff, representation, read, caller, loop, decision,
         )
-        for name, raw in (("representation", representation), ("read", read), ("caller", caller), ("loop", loop)):
+        for name, raw in (("representation", representation), ("read", read), ("caller", caller),
+                          ("loop", loop), ("decision", decision)):
             if raw is not None:
                 extra_audit_files.append((f"packet-{name}.json", raw, "identity"))
         extra_audit_files.extend((
@@ -3392,6 +3410,7 @@ def stage_replay(
     acknowledge_license_change: bool = False,
     allow_gallina_change: bool = False,
     fresh: bool = False,
+    prepared_pilot: Path | None = None,
 ) -> dict[str, Any]:
     """Run selected HoldFast replays in WSL and stage bundle members under `staging_dir`."""
     pin_doc = holdfast_pin.load_pin(root)
@@ -3408,6 +3427,8 @@ def stage_replay(
         )
 
     scopes = only or holdfast_pin.REPLAY_KINDS
+    if prepared_pilot is not None:
+        _require(not fresh and "q25ba" in scopes, "--prepared-pilot requires Q25ba without --fresh")
     for scope in scopes:
         _require(scope in holdfast_pin.REPLAY_KINDS, f"unknown replay scope: {scope!r}")
 
@@ -3433,7 +3454,7 @@ def stage_replay(
                 root, source, pin_doc, resolved, compiler, simulator_build_dir,
                 fresh=fresh, allow_gallina_change=allow_gallina_change,
             )
-            if "q25ba" in scopes and not fresh and not allow_gallina_change
+            if "q25ba" in scopes and not fresh and not allow_gallina_change and prepared_pilot is None
             else None
         )
         q25bb_reuse = (
@@ -3465,6 +3486,7 @@ def stage_replay(
                     root, source, build_root, pin_doc, resolved, lane, compiler, simulator_build_dir,
                     allow_gallina_change=allow_gallina_change,
                     fresh=fresh,
+                    prepared_pilot=prepared_pilot,
                     reuse_ctx=q25ba_reuse,
                 )
                 bundle_name = f"holdfast-q25ba-{short}-{date_stamp}"

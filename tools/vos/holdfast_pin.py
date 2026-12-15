@@ -45,16 +45,20 @@ Q25BA_IMPACT_PREFIXES: Final[tuple[str, ...]] = (
     "tools/rocq/sync_core",
     "tools/toolchain/first_slice.py",
     "tools/toolchain/packet_",
-    "tools/toolchain/PacketClight",
-    "tools/toolchain/PacketObserver.ml",
-    "tools/toolchain/PacketReader.ml",
+    "tools/toolchain/Packet",
+    "tools/toolchain/lowering_inspection.py",
+    "tools/toolchain/sync_lowering.py",
     "tools/toolchain/cli/holdfast_parser.py",
+    "tools/toolchain/freehold_pilot.py",
     "tools/toolchain/verifiedos_handoff.py",
     "tools/toolchain/freehold_handoff.py",
     "tools/toolchain/core_soundness.py",
 )
 Q25BB_IMPACT_PREFIXES: Final[tuple[str, ...]] = (
     "examples/copy_service",
+    "tools/toolchain/sync_lowering.py",
+    "tools/toolchain/native_",
+    "tools/rocq/native_",
     "tools/rocq/copy_service_laws.v",
     "tools/tests/fixtures/q25bb-copy-client",
     "tools/toolchain/copy_service_trial.py",
@@ -424,6 +428,21 @@ def _render_pin_region(
                         f"the complete checksum under external operation laws for "
                         f"{caller['operations'] + loop['additional_moves']} typed operations."
                     )
+                    if decision := clight.get("decision"):
+                        operations = caller["operations"] + loop["additional_moves"] + decision["additional_moves"]
+                        p2 += (
+                            f" The {decision['theorems']} decision theorems connect the validator's checksum "
+                            "comparison to the source rejection condition given the inputs after the guards. "
+                            "On rejection the first eight destination bytes are zero at block entry, "
+                            "the suffix and packet bytes are preserved and the caller regains write access. "
+                            f"External laws for {operations} typed operations, execution of the guards and "
+                            "both exit paths remain open."
+                        )
+            if lowering := audits.get("packet_lowering"):
+                p2 += (
+                    f" The full synchronous lowering maps {lowering['guarded_additions']} guarded additions "
+                    "to the corresponding operations in generated C."
+                )
             if "checksum_sites" in src_info:
                 sites = int(src_info["checksum_sites"])
                 refusals = int(src_info["source_core_refusals"])

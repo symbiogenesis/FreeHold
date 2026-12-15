@@ -633,6 +633,35 @@ def _cli_forwards_fresh_flag() -> None:
         ensure(rc == 0 and captured.get("fresh") is True, f"expected fresh=True, got {captured!r}")
 
 
+def _prepared_pilot_scope() -> None:
+    with tempfile.TemporaryDirectory(prefix="vos-hf-prepared-") as td:
+        root, repo, revision = _make_fixture(Path(td))
+        pilot = Path(td) / "prepared"
+        staged = {"previous_revision": revision, "target_revision": "a" * 40, "results": {}}
+        with (
+            patch.object(holdfast_pin_cli, "find_root", return_value=root),
+            patch.object(holdfast_pin_replay, "stage_replay", return_value=staged) as stage,
+        ):
+            rc = holdfast_pin_cli.main(["replay", "--holdfast", str(repo), "--prepared-pilot", str(pilot)])
+        ensure(rc == 0 and stage.call_args.kwargs["prepared_pilot"] == pilot, "prepared pilot directory lost")
+
+        inspection = {
+            "target_revision": staged["target_revision"], "already_current": False,
+            "reuse_toml_changed": False, "licenses_tree_changed": False, "menhir_fork_changed": False,
+        }
+        with patch.object(holdfast_pin, "inspect_holdfast", return_value=inspection):
+            for fresh, scopes in ((True, ("q25ba",)), (False, ("q35",))):
+                try:
+                    holdfast_pin_replay.stage_replay(
+                        root, repo, date_stamp="20261215", staging_dir=root / "out",
+                        fresh=fresh, only=scopes, prepared_pilot=pilot,
+                    )
+                except ValueError as error:
+                    ensure("--prepared-pilot" in str(error), str(error))
+                else:
+                    raise AssertionError("accepted incompatible prepared pilot options")
+
+
 def _optimized_replay_probes() -> None:
     # Run the same scripts in isolated optimized interpreters. Stand in for the
     # external proof tools, compiler and prior revision with tiny fixed inputs.
@@ -1170,6 +1199,7 @@ def cases() -> list[Case]:
         Case("holdfast-pin-reuse-eligibility-fail-closed", _reuse_eligibility_fail_closed),
         Case("holdfast-pin-reused-bundles-checked-and-refused", _reused_bundles_checked_and_refused_on_tamper_or_chain),
         Case("holdfast-pin-cli-forwards-fresh-flag", _cli_forwards_fresh_flag),
+        Case("holdfast-pin-prepared-pilot-scope", _prepared_pilot_scope),
         Case("holdfast-pin-optimized-replay-probes", _optimized_replay_probes),
         Case("holdfast-pin-effect-syntax-refuses-substitutions", _effect_syntax_replay_refuses_substitutions),
         Case("holdfast-pin-guarded-quantifier-transition", _guarded_quantifier_transition_refuses_substitutions),
