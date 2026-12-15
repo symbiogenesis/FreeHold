@@ -40,8 +40,11 @@ and large integers. [Draft validation vocabulary](https://json-schema.org/draft/
 
 The locked wheel includes the
 [conditional-reference fix](https://github.com/Stranger6667/jsonschema/pull/2057).
-Both validators ignore `then` and `else` without a sibling `if`. With an `if`,
-the binding can still reject an unreachable external reference at compile time.
+Both validators skip implicit evaluation of `then` and `else` without a sibling
+`if`. An explicit reference can still reach either branch by JSON Pointer,
+anchor or resource ID. The [reference tests](tests/test_schema.py) compare
+both engines on valid and invalid inputs for each route. With an `if`, the
+binding can still reject an unreachable external reference at compile time.
 Branch selection, schema checking, Python numeric and regex policies, and
 diagnostics still require caller-level qualification. Authored schema files reject duplicate
 members before either engine runs. The lock checks distribution hashes, and

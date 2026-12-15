@@ -170,6 +170,16 @@ def _reference_comparisons() -> None:
                     ensure(compiled.is_valid(value) == expected,
                            f"compiled reference disagreed for {schema!r} on {value!r}")
 
+    # A branch without an if can still be the target of an explicit reference.
+    for branch in ("then", "else"):
+        compare({branch: {"type": "string"}, "$ref": f"#/{branch}"},
+                ["text"], [0], native=True)
+        compare({branch: {"$anchor": "target", "type": "string"}, "$ref": "#target"},
+                ["text"], [0], native=True)
+        compare({"$id": "https://example.invalid/root", "$ref": "target",
+                 branch: {"$id": "target", "type": "string"}},
+                ["text"], [0], native=True)
+
     # Each numeric pointer resolves against its own resource, including in a union.
     compare({"$id": "https://example.invalid/root", "$defs": {
         "0": {"type": "integer"},
