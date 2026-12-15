@@ -105,6 +105,26 @@ def _authored_and_watched_counts() -> None:
            "the three forms of unsubmitted work became indistinguishable")
 
 
+def _draft_and_review_flags_apply_only_while_open() -> None:
+    snapshot = _snapshot()
+    for number, (state, draft, mergeable, decision, expected) in enumerate((
+        ("OPEN", True, "UNKNOWN", "", "Draft"),
+        ("OPEN", False, "CONFLICTING", "", "Open (merge conflict)"),
+        ("OPEN", False, "MERGEABLE", "CHANGES_REQUESTED", "Open (changes requested)"),
+        ("OPEN", True, "CONFLICTING", "CHANGES_REQUESTED", "Draft (merge conflict, changes requested)"),
+        ("MERGED", True, "UNKNOWN", "", "Merged"),
+        ("CLOSED", True, "CONFLICTING", "CHANGES_REQUESTED", "Closed"),
+    ), 1):
+        pull = _pull(number, state)
+        pull.update(isDraft=draft, mergeable=mergeable, reviewDecision=decision)
+        snapshot["pulls"].append(pull)
+        snapshot["items"].append({**_item(f"W-{number}", pull["url"]), "kind": "watch"})
+        ensure(f"| {expected} (watch) | Action W-{number} |" in RENDERER.render_backlog(snapshot),
+               f"incorrect plan status for {state}, draft={draft}")
+        ensure(f"]({pull['url']}) — **{expected}**." in RENDERER.render(snapshot),
+               f"incorrect evidence status for {state}, draft={draft}")
+
+
 def _old_schema_remains_valid() -> None:
     snapshot = _snapshot()
     pull = _pull(1)
@@ -199,6 +219,10 @@ def _refresh_reads_watches_and_preserves_human_review() -> None:
 
     with patch.object(RENDERER, "github", side_effect=github):
         RENDERER.refresh(snapshot)
+    ensure(any(args[:2] == ("pr", "view")
+               and {"mergeable", "reviewDecision"}.issubset(args[-1].split(","))
+               for args in calls),
+           "refresh must capture conflicts and requested changes even on unchanged heads")
     ensure(any(call[:3] == ("pr", "view", watched["url"]) for call in calls),
            "refresh skipped an explicitly mapped upstream-owned PR")
     ensure(any("head_sha=" + "b" * 40 in call for call in calls),
@@ -317,6 +341,8 @@ def cases() -> list[Case]:
         Case("check validates both generated outputs without network", _check_covers_both_generated_outputs),
         Case("authored submissions, watches and unsubmitted work stay distinct",
              _authored_and_watched_counts),
+        Case("draft, conflict and review flags affect only open PRs in both views",
+             _draft_and_review_flags_apply_only_while_open),
         Case("existing version 1 snapshots retain authored classification", _old_schema_remains_valid),
         Case("classifications, priorities and original IDs are validated", _classification_validation),
         Case("every captured PR still maps to one item", _capture_mapping_remains_bijective),

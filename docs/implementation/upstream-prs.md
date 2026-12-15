@@ -1334,7 +1334,7 @@ Merged: `2026-11-01T20:43:29Z`.
 <a id="upstream-40"></a>
 ### 40. mit-plv/fiat-crypto #2413
 
-[Fix and prove the Bernstein-Yang word-by-word Montgomery specs (scrutineer #2522, #2523, #2524)](https://github.com/mit-plv/fiat-crypto/pull/2413) — **Open**.
+[Fix and prove the Bernstein-Yang word-by-word Montgomery specs (scrutineer #2522, #2523, #2524)](https://github.com/mit-plv/fiat-crypto/pull/2413) — **Draft**.
 
 Current head: `144ac4d1790e9d0cd6aa235a2596e97b1f6d1af2`.
 
@@ -1749,4 +1749,4 @@ python docs/implementation/upstream-prs/render.py --refresh
 python docs/implementation/upstream-prs/render.py --check
 ```
 
-Discovery is bounded to authored PRs created since the recorded date in listed upstreams; upstream-owned watch PRs require explicit mappings. Refresh reads every mapped PR, preserves review notes and flags changed PR heads. New authored PRs in a listed upstream stop refresh until their mapping is reviewed. Update the human review and next action when discussion or evidence changes; `--check` checks agreement with the captured snapshot, not live GitHub freshness.
+Discovery is bounded to authored PRs created since the recorded date in listed upstreams; upstream-owned watch PRs require explicit mappings. Refresh reads every mapped PR, preserves review notes and flags changed PR heads. Both views show reported merge conflicts and requests for changes on open PRs. New authored PRs in a listed upstream stop refresh until their mapping is reviewed. Update the human review and next action when discussion or evidence changes; `--check` checks agreement with the captured snapshot, not live GitHub freshness.
