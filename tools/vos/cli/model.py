@@ -72,6 +72,7 @@ lazy from vos import (
     simulator_build,
     trace,
 )
+lazy from vos import corpus as git_corpus
 
 # Shared handler signature, recovered from argparse with a cast before dispatch.
 type Command = Callable[[env.Environment, argparse.Namespace], int]
@@ -1512,22 +1513,22 @@ def _plain_git(argv: list[str], cwd: Path, overlay: dict[str, str] | None = None
     return done.stdout
 
 
-def _gitlink(listing: bytes, path: str, where: str) -> str:
+def _gitlink(listing: bytes, path: str, where: str, *, field: bytes) -> str:
     """Extract the commit SHA recorded for mode `160000` gitlink `path` in `listing`."""
-    for line in listing.decode("utf-8", errors="replace").splitlines():
-        meta, _, named = line.partition("\t")
-        fields = meta.split()
-        if named == path and fields and fields[0] == "160000":
-            commit = next((f for f in fields[1:] if re.fullmatch(r"[0-9a-f]{40,64}", f)), "")
-            if commit:
-                return commit
+    meta, _, named = listing.partition(b"\t")
+    mode, _, rest = meta.partition(b" ")
+    oid, _, kind = rest.partition(b" ")
+    if (named == path.encode() + b"\0" and mode == b"160000" and kind == field
+            and re.fullmatch(rb"[0-9a-f]{40}|[0-9a-f]{64}", oid)):
+        return oid.decode("ascii")
     raise ValueError(f"{where} records no gitlink for {path}; run `{ORACLE_INIT}`")
 
 
 def _indexed_oracle_pin(root: Path) -> str:
     """Return the commit SHA pinned for `ORACLE_SRC` in `root`'s Git index."""
-    return _gitlink(_plain_git(["ls-files", "--stage", "--", ORACLE_SRC], root,
-                               env.git_env(root) or None), ORACLE_SRC, "this checkout's index")
+    listing = _plain_git(["ls-files", "--stage", "-z", "--", ORACLE_SRC], root,
+                         env.git_env(root) or None)
+    return _gitlink(listing, ORACLE_SRC, "this checkout's index", field=b"0")
 
 
 def _oracle_pins(root: Path, src: Path) -> tuple[str, str]:
@@ -1537,8 +1538,9 @@ def _oracle_pins(root: Path, src: Path) -> tuple[str, str]:
     if head != outer:
         raise ValueError(f"{ORACLE_SRC} is checked out at {head}, not at its pin {outer}; "
                          f"run `{ORACLE_INIT}`")
-    inner = _gitlink(_plain_git(["ls-tree", outer, "--", ORACLE_NESTED], src),
-                     ORACLE_NESTED, f"{ORACLE_SRC} at {outer}")
+    listing = _plain_git(["ls-tree", "-z", "--format=%(objectmode) %(objectname) %(objecttype)%x09%(path)",
+                          outer, "--", ORACLE_NESTED], src)
+    inner = _gitlink(listing, ORACLE_NESTED, f"{ORACLE_SRC} at {outer}", field=b"commit")
     nested = src / ORACLE_NESTED
     answer = _plain_git(["rev-parse", "--show-toplevel", "HEAD"], nested).decode().splitlines()
     try:
@@ -1552,18 +1554,19 @@ def _oracle_pins(root: Path, src: Path) -> tuple[str, str]:
 
 
 def _read_blobs(repo: Path, oids: list[str]) -> dict[str, bytes]:
-    """Read `oids` from `repo` in a single `git cat-file --batch` call."""
-    out = _plain_git(["cat-file", "--batch"], repo, stdin="".join(f"{o}\n" for o in oids).encode())
+    """Require the complete set of pinned blobs, including their byte framing."""
+    requests = {oid: oid.encode("ascii") for oid in oids}
+    out = _plain_git(["cat-file", "--batch", "-Z"], repo,
+                     stdin=b"".join(oid + b"\0" for oid in requests.values()))
+    try:
+        found = git_corpus.batch_blobs(out, requests)
+    except RuntimeError as err:
+        raise ValueError(f"{repo}: {err}") from err
     blobs: dict[str, bytes] = {}
-    at = 0
-    for oid in oids:
-        end = out.index(b"\n", at)
-        header = out[at:end].decode("utf-8", errors="replace").split()
-        if len(header) != 3 or header[0] != oid or header[1] != "blob":
-            raise ValueError(f"{repo} cannot supply {oid}: {' '.join(header)}")
-        size = int(header[2])
-        blobs[oid] = out[end + 1:end + 1 + size]
-        at = end + 1 + size + 1
+    for oid, blob in found.items():
+        if blob is None:
+            raise ValueError(f"{repo} cannot supply blob {oid}")
+        blobs[oid] = blob
     return blobs
 
 

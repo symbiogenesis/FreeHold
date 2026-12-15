@@ -585,14 +585,13 @@ def _trace_details(raw_log: bytes) -> tuple[int, str, list[int]]:
 
 def _git_common_dir(root: Path) -> Path:
     done = subprocess.run(
-        ["git", "-C", str(root), "rev-parse", "--git-common-dir"],
+        ["git", "-C", str(root), "rev-parse", "--path-format=absolute", "--git-common-dir"],
         capture_output=True,
         text=True,
         check=True,
         timeout=30,
     )
-    raw = Path(done.stdout.strip())
-    return raw if raw.is_absolute() else (root / raw).resolve()
+    return Path(done.stdout.removesuffix("\n"))
 
 
 def run_native_parity(
@@ -736,7 +735,7 @@ def _holdfast_snapshot(repo: Path, destination: Path, expected_revision: str | N
     data = subprocess.run([*git, "cat-file", "--batch", "-Z"],
                           input=b"\0".join(files.values()) + b"\0", capture_output=True, check=True, timeout=30)
     # Raw Git blobs preserve the committed bytes across checkout filters and export attributes.
-    for relative, raw in corpus._batch_blobs(data.stdout, files).items():
+    for relative, raw in corpus.batch_blobs(data.stdout, files).items():
         if raw is None:
             raise ValueError(f"missing HoldFast blob: {relative}")
         blob_id = hashlib.sha1(f"blob {len(raw)}\0".encode() + raw, usedforsecurity=False).hexdigest()
