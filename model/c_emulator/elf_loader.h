@@ -3,7 +3,6 @@
 #include <cstdint>
 #include <functional>
 #include <map>
-#include <memory>
 #include <string>
 
 #include <elfio/elfio.hpp>
@@ -31,21 +30,15 @@ public:
     uint64_t         // length
   )>;
 
-  // Call `writer()` to load all of the loadable sections into memory (or you
+  // Call `writer()` to load all of the loadable segments into memory (or you
   // can do anything else with them).
   void load(ElfWriteFn writer) const;
 
-  // Load and return the symbol table. It isn't cached - every time you call
-  // this the entire symbol table is loaded from disk. Note only STT_FUNC,
-  // STT_OBJECT, STT_COMMON and STT_NOTYPE symbols that are not SHN_UNDEF are
-  // returned.
+  // Read the loaded symbol table. Return only defined STT_FUNC, STT_OBJECT,
+  // STT_COMMON and STT_NOTYPE symbols.
   std::map<std::string, uint64_t> symbols() const;
 
 private:
-  explicit ELF(std::unique_ptr<ELFIO::elfio> reader);
-
-  // Unfortunately there's a bug in ELFIO which means we can't std::move() it,
-  // so we have to put it in a unique_ptr.
-  // https://github.com/serge1/ELFIO/issues/157
-  std::unique_ptr<ELFIO::elfio> m_reader;
+  explicit ELF(const std::string &filename);
+  ELFIO::elfio m_reader;
 };
