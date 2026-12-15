@@ -193,6 +193,13 @@ def _live_pin_readiness_passes() -> None:
     ensure(scorecard["cross_bundle_toolchain_consistent"] is True, "toolchain must match across bundles")
     ensure(scorecard["revision"] == pin["revision"], "scorecard revision mismatch")
     ensure(scorecard["primetime_ready"] is False, "primetime_ready must remain False")
+    if holdfast_handoff_census.requires_packet_decision(pin["revision"]):
+        ensure({"q25ba_pilot_review", "q25ba_conditional_checksum_decision", "q25ba_rejection_entry_memory",
+                "q25at_packet_guards_in_full_c"} <= set(scorecard["ready_locally"]), "missing pilot checks")
+        proof = scorecard["readiness_audits"]["packet_clight"]["decision"]
+        ensure(proof["shortened_scrub_refused"] is proof["rejection_entry_memory_proved"] is True
+               and proof["exit_blocks_proved"] is proof["guard_execution_proved"] is False,
+               "decision proof stops before the rejection block executes")
     copy_replay = scorecard["copy_service_target_replay"]
     comparison_path = ROOT / holdfast_pin.EVIDENCE_REL / Path(pin["replays"]["q25bb"]["path"]).parent / "comparison.json"
     comparison = json.loads(read_record(comparison_path))
@@ -250,6 +257,21 @@ def _refuses_tampered_handoff_manifest_digest() -> None:
             lambda: holdfast_readiness.verify_active_pin(root),
             "tampered handoff manifest digest",
         )
+
+
+def _refuses_incomplete_pilot_review() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp) / "FreeHold"
+        _copy_pin_checkout(root)
+        pin = holdfast_pin.load_pin(root)
+        directory = root / holdfast_pin.EVIDENCE_REL / Path(pin["replays"]["q25ba"]["path"]).parent
+        path = directory / "pilot-review.json"
+        review = json.loads(path.read_bytes())
+        review["changed_sources"].popitem()
+        path.write_bytes(json.dumps(review).encode())
+        _recompute_pin_replay_sha(root, "q25ba", _refresh_manifest_member(directory, path.name))
+        _expect_readiness_error("pilot review index", lambda: holdfast_readiness.verify_active_pin(root),
+                                "a rehashed review cannot hide a changed source")
 
 
 def _refuses_cross_bundle_compiler_mismatch() -> None:
@@ -883,6 +905,8 @@ def _refuses_tampered_readiness_audit_receipts() -> None:
              "q25ba_conditional_checksum_caller_and_loop", "loop", "changed_seed_refused"),
             (holdfast_handoff_census.requires_packet_decision, "decision",
              "q25ba_conditional_checksum_decision", "decision", "reversed_comparison_refused"),
+            (holdfast_handoff_census.requires_packet_decision, "decision",
+             "q25ba_rejection_entry_memory", "decision", "shortened_scrub_refused"),
         ):
             if not required(handoff["git_revision"]):
                 continue
@@ -902,6 +926,16 @@ def _refuses_tampered_readiness_audit_receipts() -> None:
             altered = json.loads(original)
             altered[field][control] = False
             _write_q25ba_json(path.name, altered)
+            pilot = q25ba_dir / "pilot-review.json"
+            index = None
+            if name == "decision":
+                _expect_readiness_error(
+                    "pilot report bytes mismatch", lambda: holdfast_readiness.verify_active_pin(root),
+                    f"changed {control} under the original pilot digest",
+                )
+                index = json.loads(pilot.read_bytes())
+                index["files_sha256"][path.name] = hashlib.sha256(path.read_bytes()).hexdigest()
+                _write_q25ba_json(pilot.name, index)
             _expect_readiness_error(
                 f"packet Clight {name} differs",
                 lambda: holdfast_readiness.verify_active_pin(root),
@@ -909,6 +943,9 @@ def _refuses_tampered_readiness_audit_receipts() -> None:
             )
             path.write_bytes(original)
             _recompute_pin_replay_sha(root, "q25ba", _refresh_manifest_member(q25ba_dir, path.name))
+            if index is not None:
+                index["files_sha256"][path.name] = hashlib.sha256(original).hexdigest()
+                _write_q25ba_json(pilot.name, index)
 
         bad_ea = json.loads(json.dumps(valid_ea))
         bad_ea["cold_branch_control"]["scanner_refused"] = False
@@ -2335,6 +2372,7 @@ def cases() -> list[Case]:
         Case("holdfast-readiness-packet-entry-target-identities", _packet_entry_target_identities),
         Case("holdfast-readiness-copy-live-id-refusals", _copy_live_id_refusals),
         Case("holdfast-readiness-tampered-handoff-refused", _refuses_tampered_handoff_manifest_digest),
+        Case("holdfast-readiness-rehashed-pilot-change-refused", _refuses_incomplete_pilot_review),
         Case("holdfast-readiness-cross-bundle-ccomp-mismatch-refused", _refuses_cross_bundle_compiler_mismatch),
         Case("holdfast-readiness-rehashed-copy-target-evidence-refused", _refuses_rehashed_copy_target_evidence),
         Case("holdfast-readiness-copy-fixed-development-join-refusals", _copy_fixed_development_join_refusals),

@@ -19,7 +19,7 @@ type Inputs = tuple[Data, Data, Data, bytes]
 
 
 def _fixture() -> Inputs:
-    directory = find_root() / holdfast_pin.EVIDENCE_REL / "holdfast-q25ba-f014b03-20261215"
+    directory = find_root() / holdfast_pin.EVIDENCE_REL / "holdfast-q25ba-f6581d8-20261215"
     return (
         json.loads(read_record(directory / "packet-decision.json"), object_pairs_hook=unique_object),
         json.loads(read_record(directory / "packet-loop.json"), object_pairs_hook=unique_object),
@@ -38,7 +38,7 @@ def _refuse(inputs: Inputs, label: str) -> None:
 
 
 def _coverage() -> None:
-    for short in ("1c6dced", "f014b03"):
+    for short in ("1c6dced", "f6581d8"):
         directory = find_root() / holdfast_pin.EVIDENCE_REL / f"holdfast-q25ba-{short}-20261215"
         try:
             summary = holdfast_readiness.verify_packet_clight(
@@ -50,7 +50,7 @@ def _coverage() -> None:
                 read_record(directory / "packet-caller.json"), read_record(directory / "packet-loop.json"),
             )
         except holdfast_readiness.ReadinessError as error:
-            ensure(short == "f014b03" and "decision report required" in str(error), str(error))
+            ensure(short == "f6581d8" and "decision report required" in str(error), str(error))
         else:
             ensure(short == "1c6dced" and "loop" in summary and "decision" not in summary,
                    "loop-only replay earned unexpected coverage")
@@ -112,6 +112,10 @@ def _execution() -> None:
         lambda e: e.update(exit_blocks_proved=True),
         lambda e: e.update(external_call_laws_proved=True),
         lambda e: e.update(source_decision_proved=False),
+        lambda e: e.update(rejection_entry_memory_proved=False),
+        lambda e: e.update(shortened_scrub_refused=False),
+        lambda e: e["statement_sha256"].pop("checksum_rejection"),
+        lambda e: e["theorem_assumptions"]["checksum_rejection"].clear(),
         lambda e: e.update(reversed_comparison_refused=1),
         lambda e: e.update(binding_sha256="0" * 64),
         lambda e: e.update(nodes_sha256="0" * 64),

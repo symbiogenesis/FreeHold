@@ -17,7 +17,7 @@ type Data = dict[str, Any]
 
 
 def _fixture() -> tuple[Data, Data, bytes, Data, Data]:
-    directory = find_root() / holdfast_pin.EVIDENCE_REL / "holdfast-q25ba-f014b03-20261215"
+    directory = find_root() / holdfast_pin.EVIDENCE_REL / "holdfast-q25ba-f6581d8-20261215"
 
     def load(name: str) -> Data:
         raw = read_record(directory / name)
