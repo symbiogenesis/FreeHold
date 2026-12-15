@@ -318,7 +318,7 @@ plugin populations and between stock repeats. [Pinned Sail option](https://githu
 ## Bound and remaining acceptance
 
 <!-- holdfast-pin:q35-bindings:start -->
-The native handoff at `a7980fc` matches the 9 HoldFast producer contracts' Owner, Start and Check clauses against `0e19e94` while recording updates in 2 producer boundary file(s) (`first-release.md`, `parser_checked.py`). The current model passes the emitter preflight. The handoff rechecks both historical emulator toolchain identities and the historical private caller inputs, including canonical and support modules, locked Rocq binaries, stdpp and proof readers. The matching inputs support reuse of the `db9179c` audit of 1,079 closed declarations and both recursive kernel contexts, each with 31 classified floating-point axioms. All 29 focused emitter and tag-outcome cases pass. Both the stale-pin and substituted-machine-term controls refuse.
+The native handoff at `a7980fc` matches the 9 HoldFast producer contracts' Owner, Start and Check clauses against `0e19e94` while recording updates in 2 producer boundary file(s) (`first-release.md`, `parser_checked.py`). The model at replay passed the emitter preflight. The handoff rechecks both historical emulator toolchain identities and the historical private caller inputs, including canonical and support modules, locked Rocq binaries, stdpp and proof readers. The matching inputs support reuse of the `db9179c` audit of 1,079 closed declarations and both recursive kernel contexts, each with 31 classified floating-point axioms. All 29 focused emitter and tag-outcome cases pass. Both the stale-pin and substituted-machine-term controls refuse.
 [Native Q35 handoff at a7980fc](../implementation/retained-evidence/holdfast-q35-a7980fc-20261214/manifest.json),
 SHA256 `1cbeceece0cf59abb36cbf19975e2910c1e3e6b6ba60c8a99b436550fa5944bc`.
 <!-- holdfast-pin:q35-bindings:end -->
@@ -326,9 +326,11 @@ SHA256 `1cbeceece0cf59abb36cbf19975e2910c1e3e6b6ba60c8a99b436550fa5944bc`.
 The [offline Q35 receipt reader](../../tools/vos/holdfast_q35.py) binds the active
 handoff to its predecessor and the immutable private caller and paired
 emulator records. It rereads the named caller source and lock identities, the
-current emitter preflight, the historical assumption and recursive-kernel
+emitter preflights for the retained and current models, the historical assumption and recursive-kernel
 inventories, the producer clauses, and the two focused check logs. The
-historical prerequisite strings predate the F-480 review act: the named
+retained handoff predates the [BF16 guard repair](../implementation/upstream-adoption.md#bf16-widening-legality).
+Its caller and Stage 0 results apply to the earlier term. The historical
+prerequisite strings predate the F-480 review act. The named
 floating-point classification is now landed under [R-06-011](../requirements-register.md#6-trusted-computing-base)
 and [R-05-164](../spec.md#r-05-164),
 solely for the emitted canonical Sail term. That disposition is not a hosted

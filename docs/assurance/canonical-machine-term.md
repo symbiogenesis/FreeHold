@@ -299,18 +299,21 @@ The target binds the frozen profile and the model-side removals have landed, so 
 - **Proof openings.** The stock emitter omits explicit `Proof` openings and triggers Rocq 9.3.0's `missing-proof-command` diagnostic. Q35o's canonical candidate emits explicit openings in both files. The frozen comparison preserves their elaborated readings, and the strict replay compiles them without diagnostics on private support. This resolves F-484 for the candidate. Q35b still owes production-support compilation. [Frozen comparison](sail-rocq-emission.md#canonical-main-frozen-comparison) · [Strict replay](sail-rocq-emission.md#canonical-candidate-replay)
 - **The term's top-level loop is bounded.** A `$iftarget rocq` block in [the step file](../../model/model/postlude/step.sail) gives the model's top-level `loop` the termination measure 100 so that it can be emitted, so the term's `loop` runs at most that bound where the emulator's does not. The term defines no `step`; a consumer states its properties over `try_step`, the per-step entry point, or over the bounded loop by name.
 
-**Current HoldFast input.** At `d52b107`, the private canonical candidate
+**Retained HoldFast input.** At `d52b107`, the private canonical candidate
 reproduces both reviewed candidate output digests and the toolchain and
 model-input identities from the
 [December 4 candidate replay](../implementation/retained-evidence/q35-holdfast-canonical-20261204/manifest.json).
-The generation receipt matches the Q35 emitter preflight's model sources,
+The generation receipt matches that replay's Q35 preflight for the model sources,
 project, target and configuration. The exact re-emission compiles against
 the reviewed private support at the locked prover without diagnostics; a
 recursive kernel check reproduces the retained context byte for byte,
 including its classified floating-point axioms. The receipt binds the
 compiled objects and local resource measurements. [Q35d Stage 0](machine-logic-breakdown.md#q35d-stage-0)
 uses those objects for a bounded reduction through the kernel function's
-return. Production support qualification remains open.
+return. The [BF16 guard repair](../implementation/upstream-adoption.md#bf16-widening-legality)
+changes the project inputs and emitted term. A new Stage 0 evaluation requires
+recompilation and a fresh binding to the new term. Production support
+qualification remains open.
 [Private matched canonical input at `d52b107`](../implementation/retained-evidence/holdfast-canonical-input-d52b107-20261206/manifest.json), SHA256 `26be7f155da68f460aa5b2bfbc08a8324a8ee73de9ee12a92f189e8ad69ce63f`.
 
 ## 9. The whole-term compile refusal

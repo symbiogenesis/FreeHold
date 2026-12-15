@@ -46,9 +46,11 @@ Dropping the saved stack tag failed the return check. Strict compilation
 including all reductions took 1.65 s at 539,848 KiB peak RSS.
 [Q35d Stage 0 private canonical returns](../implementation/retained-evidence/q35d-stage0-returns-d52b107-20261212/manifest.json), SHA256 `67cfd37b808beae2d3294ba95b692761da9b2d9d4395cbefa905c8e0360d41ef`.
 
-Run `python tools/run.py holdfast-pin stage0 --term <absolute-guest-directory>`
-in a linked worktree with the retained strict candidate's sources, objects
-and kernel context in that directory and the probe's support paths available.
+To reproduce the retained run, use a linked worktree at `8631ad30` and run
+`python tools/run.py holdfast-pin stage0 --term <absolute-guest-directory>`
+with the retained strict candidate's sources, objects and kernel context in
+that directory and the probe's support paths available. The live input check
+rejects those objects on the [updated BF16 model](../implementation/upstream-adoption.md#bf16-widening-legality).
 The [host controls](../../tools/tests/test_q35d.py) check the generated input
 and reject substitutions in the returns, refusals and byte identities.
 This bounded development result leaves signed-image correspondence,

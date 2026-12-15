@@ -14,11 +14,19 @@ Production support carriage remains with Q35q and Q35n-ii.
 
 ## Retained evidence
 
-- [Current refreshed canonical emission receipts](../implementation/retained-evidence/q35o-holdfast-refresh-20261204/manifest.json), SHA256 `0c9b30c1afdef682066b2c526cc60ac0f6d37f53fc64352c0053b7547e051cc4`.
-  Stock and patched emission receipts and frozen comparison against current `model/` (`305c0750`, sources aggregate `ab67c310...`, `rv64d.v` `bc5bd669...` vs `82c5dbcd...`, 3,569 declarations, 31 axioms).
-- [Current canonical main frozen comparison](../implementation/retained-evidence/q35o-holdfast-main-20261204/manifest.json), SHA256 `3889781c0c4915ab855ffc328027a9161add68e949afff3350d711c2c206a4e3`.
+- [Current canonical emissions](../implementation/retained-evidence/q35o-holdfast-refresh-20261214/manifest.json), SHA256 `cc35298d93ff6cd9a545e70b6c79daf793ab6a533c9e5d93e6b6c855459923cb`.
+  At `8c7c247f`, the [BF16 guard repair and test](../implementation/upstream-adoption.md#bf16-widening-legality)
+  change `rv64d.v` under both emitters. The profile and `rv64d_types.v` retain their December 4 bytes.
+- [Current canonical main frozen comparison](../implementation/retained-evidence/q35o-holdfast-main-20261214/manifest.json), SHA256 `339ef80fc5449516303bd71a91e2f34c5a6de056b2d21dad93eb0f8ff2189dc3`.
+  Stock and patched readings agree on every declaration with unchanged library inputs.
+- [Current canonical candidate replay](../implementation/retained-evidence/q35-holdfast-canonical-20261214/manifest.json), SHA256 `ed72ef334fc88317de2701647c701ac683efafd535a81f112144f1c0049b4598`.
+  Strict compilation produced no diagnostics. The recursive kernel check reproduced
+  the previous context byte for byte, including the classified floating-point axioms.
+- [December 4 emission receipts](../implementation/retained-evidence/q35o-holdfast-refresh-20261204/manifest.json), SHA256 `0c9b30c1afdef682066b2c526cc60ac0f6d37f53fc64352c0053b7547e051cc4`.
+  These inputs underpin the [retained HoldFast evaluation](canonical-machine-term.md#8-what-stays-owed-and-the-blocking-input).
+- [December 4 canonical main frozen comparison](../implementation/retained-evidence/q35o-holdfast-main-20261204/manifest.json), SHA256 `3889781c0c4915ab855ffc328027a9161add68e949afff3350d711c2c206a4e3`.
   Common dependency identities, compiler and query commands, stock diagnostics and matching per-declaration digests (`status: identical`, `library_inputs_unchanged: true`).
-- [Current canonical candidate replay](../implementation/retained-evidence/q35-holdfast-canonical-20261204/manifest.json), SHA256 `dab7d0d6ecc1a9045240f3c99ccbdf179cea1f6aa7273d9aeee1bc772d647158`.
+- [December 4 canonical candidate replay](../implementation/retained-evidence/q35-holdfast-canonical-20261204/manifest.json), SHA256 `dab7d0d6ecc1a9045240f3c99ccbdf179cea1f6aa7273d9aeee1bc772d647158`.
   Stock and candidate emission identities, strict zero-diagnostic compilation, recursive `rocqchk -o` closure (`19.74 s`), and named 31-axiom reconciliation.
 - [Historical canonical main frozen comparison](../implementation/retained-evidence/q35o-holdfast-main-20261125/manifest.json), SHA256 `90c4da2f5d91dde4969e3d70757bf11c3ac3de502effde663aaaef85d634bc25`.
   Common dependency identities, compiler and query commands, stock diagnostics
@@ -44,7 +52,7 @@ The alternate module argument selects `SailStdpp.Base`,
 `SailStdpp.ConcurrencyInterfaceTypes`, `SailStdpp.ConcurrencyInterface` and
 `SailStdpp.ConcurrencyInterfaceBuiltins`. Both generated files omit
 `SailStdpp.Real`. The receipt retains the unchanged frozen configuration,
-133-source aggregate, 31 already classified emitted axioms and actual installed
+project source inventory, 31 already classified emitted axioms and actual installed
 plugin population. Complete generated canonical files remain native and untracked
 under the [tracking decision](canonical-machine-term.md#7-tracking-decision).
 
@@ -145,7 +153,7 @@ emitter and its syntax patch.
 
 ## Canonical candidate replay
 
-At `498127d6`, `model rocq` emitted the frozen hart-0 term with the installed
+In the original replay at `498127d6`, `model rocq` emitted the frozen hart-0 term with the installed
 plugin and with a private plugin rebuilt from the retained syntax patch. The
 receipts bind the same model source population and configuration, and each
 identifies the plugin population it used. The rebuilt binary has its own digest.
