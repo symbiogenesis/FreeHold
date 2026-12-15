@@ -2,7 +2,7 @@
   "version": 1,
   "author": "symbiogenesis",
   "created_since": "2026-10-19",
-  "observed_at": "2026-12-14 21:23:49 UTC",
+  "observed_at": "2026-12-15 02:44:52 UTC",
   "items": [
     {
       "id": "1",
@@ -12,7 +12,7 @@
       "pr": "https://github.com/rems-project/coq-sail/pull/14",
       "benefit": "Removes an unnecessary loaded axiom from bitvector conversion support for the canonical machine term.",
       "reviewed_head": "f8ae73234befd767c60deb3068e09acd56200618",
-      "review": "Replaces the equality step with decidable index equality, preserves theorem statements, and adds assumption regressions for both exposed lemmas. No actionable static defect found. No maintainer review or comments recorded.",
+      "review": "Replaces the equality step with decidable index equality, preserves theorem statements and adds assumption regressions for both exposed lemmas. The author's follow-up awaits maintainer review.",
       "next_action": "Track upstream review and validation. Qualify the existing Q35g repair through the paired support carriage route.",
       "evidence": [
         "The PR reports package/full @runtest builds, recursive kernel checking, and unchanged printed theorem types; these were not independently rerun for this tracker.",
@@ -75,9 +75,10 @@
       "pr": "https://github.com/rems-project/sail/pull/1788",
       "benefit": "Allows specialization of constant-argument extension dispatch in generated model executors; the FreeHold speedup remains unmeasured.",
       "reviewed_head": "bbd7a3f0e55419d9703f87143fabd2c12d8884c7",
-      "review": "Adds repeatable --c-split for enum/union arguments and scattered calls, with refusal of unsupported shapes and name collisions. Generated-call and execution fixtures are included. No actionable static defect found. No maintainer review or comments recorded.",
-      "next_action": "Track maintainer review. Qualify the opt-in C/C++ split against the generated model and rerun the upstream test matrix when available.",
+      "review": "Adds repeatable `--c-split` for enum and union arguments and scattered calls. The patch rejects unsupported shapes and name collisions. Both the PR and the target branch edit `rewrite_split_fun_ctor_pats`.",
+      "next_action": "Reconcile the patch with parameterized constructor splitting on `sail2`. Replay generated calls, refusal fixtures and the C/C++ matrix on the revised head before qualifying the generated model.",
       "evidence": [
+        "The [target branch changes](https://github.com/rems-project/sail/compare/8857cacf492c71b537e879a862ab5b62ba4abf81...9bd2f40e655dbd8bbc6f717bf0eef466be04acde) include [support for parameterized argument types](https://github.com/rems-project/sail/commit/e2f03a105303e11d82a4eeb0e6e31af8e236e860). Preserve its type substitutions when resolving the overlap with the [opt-in rewrite](https://github.com/rems-project/sail/pull/1788/files).",
         "The matrix and formatting workflows report failure on the reviewed head with zero jobs recorded. They provide no executed matrix or formatting verdict.",
         "The PR reports C/C++ execution and sanitizer controls. Valgrind was unavailable and skipped."
       ]
@@ -90,7 +91,7 @@
       "pr": "https://github.com/rems-project/sail/pull/1789",
       "benefit": "Reduces byte-at-a-time sparse-memory overhead in model loading, dumps and debugger transfers.",
       "reviewed_head": "75116a2423ad5ea8eba121fb859ac672ac0722c5",
-      "review": "Adds bulk sparse-memory access and buffered load_raw while retaining byte/scalar behavior, sparse zero reads, address wrapping and capability tags. Boundary, hole, interoperability, loader-tail and cleanup regressions are included. No actionable static defect found. No maintainer review or comments recorded.",
+      "review": "Adds bulk sparse-memory access and buffered load_raw while retaining byte/scalar behavior, sparse zero reads, address wrapping and capability tags. Boundary, hole, interoperability, loader-tail and cleanup regressions are included. The author's follow-up awaits maintainer review.",
       "next_action": "Track upstream review and CI approval. After runtime qualification, use its bulk read in the local dump path and compare the emitted bytes across sparse holes, chunk boundaries and the last partial chunk.",
       "evidence": [
         "The matrix and formatting workflows report failure on the reviewed head with zero jobs recorded. The separate local harness supplies focused runtime evidence.",
@@ -345,9 +346,10 @@
       "benefit": "Brings six fixes tracked against the locked Rocq 9.3.0 toolchain to the v9.3 maintenance branch.",
       "reviewed_head": "4ae830a3f263495474eb814e658f680bce553f47",
       "review": "The [backport commits](https://github.com/rocq-prover/rocq/pull/23012/commits) include 22388, 22392, 22394, 22494, 22556 and 22624. The bundle merged into v9.3 without 22456. The recorded GitHub and GitLab results cover the reviewed head.",
-      "next_action": "Check the published 9.3.1 tag for the selected fixes and regressions when available. Qualify the exact prover and affected consumers before moving the lock.",
+      "next_action": "Verify the fixes and regressions at the published 9.3.1 tag when available. Rebuild dependencies and proofs from source and qualify the prover and its consumers before moving the lock.",
       "evidence": [
         "[Maintenance commit 4ae830a3](https://github.com/rocq-prover/rocq/commit/4ae830a3f263495474eb814e658f680bce553f47) includes the backports. The [release list](https://github.com/rocq-prover/rocq/releases) has no 9.3.1 publication at the snapshot date.",
+        "The [maintenance changelog](https://github.com/rocq-prover/rocq/blob/4ae830a3f263495474eb814e658f680bce553f47/doc/sphinx/changes.rst#L119-L130) changes the compiled-library magic number from 90300 to 90301. The [nested fixpoint regression](https://github.com/rocq-prover/rocq/blob/4ae830a3f263495474eb814e658f680bce553f47/test-suite/bugs/bug_22645.v#L1-L2) disables native compilation for issue 16599, leaving that path untested by this case.",
         "[R-1](#upstream-r-1) owns remaining backport coordination, including checker fix 22456. The [prover lock guide](../../tools/opam/README.md) owns the local restrictions and release-adoption conditions."
       ],
       "proposed_on": "2026-12-13",
@@ -455,7 +457,7 @@
       "benefit": "Addresses F-470 so R2 does not compare a correct scalar divider against an unsigned or wrong-width reference model.",
       "reviewed_head": "898ed0a9bb0ba175679abd2bbf1138f50b98f801",
       "review": "Existing PR for issue 30 changes signed result handling and word-sized special cases. The maintainer says the current patch is unlikely to merge unchanged while the generator is being refactored and asks for stronger correctness evidence. It leaves REMUW's separate zero-divisor defect unchanged; candidate 31 records that proposed follow-up.",
-      "next_action": "Coordinate with the author and maintainer on the generator revision; contribute RV32/RV64 signed, zero-divisor, overflow and word-width regression evidence instead of another equivalent patch.",
+      "next_action": "Compare [both generator proposals](#upstream-65) against RV32/RV64 signed, zero-divisor, overflow and word-width controls before choosing a reference. Coordinate the result with the maintainers.",
       "evidence": [
         "[R2's bounded smoke contract](../assurance/rtl-cosimulation-harness.md#7-the-bounded-model-checking-smoke) records F-470 and the required corrected models.",
         "[Issue 30](https://github.com/YosysHQ/riscv-formal/issues/30) is the existing signed-arithmetic report. Acceptance checks the generator and regenerated output together; no current patch or upstream merge is treated as R2 qualification."
@@ -544,7 +546,7 @@
       "benefit": "Repairs a separate RV64 reference-model defect in R2's intended remainder instruction scope.",
       "reviewed_head": "8d473384f9aaaf90053886d8444c1d527c46fa9d",
       "review": "Changes the REMUW zero test in `insns/generate.py` to `rvfi_rs2_rdata[31:0]`, matching `divw` and `divuw`, and regenerates `insn_remuw.v`; no other generated file changes. Simulation shows the old model returning `x` when the low word of rs2 is zero and the high word is not. Yosys' SMT encoding defines `x % 0 = x`, so the old line happened to give the architectural result in Yosys-based checks. REMW's identical zero test is left to PR 61. No maintainer review is recorded.",
-      "next_action": "Respond to maintainer review and upstream CI; once merged, take the corrected REMUW model into R2's reference-model pin.",
+      "next_action": "Track upstream review and workflow approval. Compare the regenerated REMUW result with [R2's word controls](../assurance/rtl-cosimulation-harness.md#rv64m-register-result-candidates) before qualifying a merged reference.",
       "evidence": [
         "[Issue 66](https://github.com/YosysHQ/riscv-formal/issues/66) reports the defect with the rs1=7, rs2=0x0000000100000000 example.",
         "The author's local evidence was not committed upstream: an Icarus Verilog run over about 20,000 directed and random vectors per case compared with a separate Python reference, an SBY/bitwuzla proof against a reference written from the ISA manual, and `make check` in `cores/nerv`, where all 96 checks pass. It supplies no FreeHold R2 qualification. The SBY property compares rd only when the low word of rs2 is zero; the nonzero division is covered by simulation.",
@@ -601,7 +603,7 @@
       "priority": "high",
       "proposed_on": "2026-10-22",
       "review": "Adds `czero.eqz` and `czero.nez` to `insns/generate.py` through the existing `insn_alu` helper, the generated models, `rv32iZicond` and `rv64iZicond` ISA files and a Zicond row in the documentation table; no other generated file changes. The conditions read all XLEN bits of rs2. No maintainer review is recorded.",
-      "next_action": "Respond to maintainer review and upstream CI; once merged, replace R2's Zicond wrapper models with the upstream models after comparing them with the curated Sail clause.",
+      "next_action": "Track upstream review and workflow approval. Compare both upstream models with the curated Sail clause and [R2's candidate results](../assurance/rtl-cosimulation-harness.md#permutation-and-conditional-zero-register-result-candidates) before replacing local logic.",
       "evidence": [
         "[Issue 67](https://github.com/YosysHQ/riscv-formal/issues/67) requests the models.",
         "The author's local evidence was not committed upstream: an Icarus Verilog run over about 20,000 directed and random vectors per case compared with a separate Python reference, an SBY/bitwuzla proof against a reference written from the ISA manual, and `make check` in `cores/nerv`, where all 96 checks pass. It supplies no FreeHold R2 qualification. The proof covers RV32 and RV64. A local NERV copy with Zicond added passes `insn_czero_eqz_ch0`, `insn_czero_nez_ch0` and `ill_ch0`; stock NERV and a swapped-instruction mutant fail both czero checks.",
@@ -655,13 +657,12 @@
       "reviewed_head": "c37b5aaa9ae4ae569df9a73f04cee9fb03b11b70",
       "priority": "high",
       "proposed_on": "2026-10-22",
-      "review": "Open PR replaces a contradictory RETURN premise in Instr_ok2/frame with the result type installed in the inner context. Frame_ok otherwise leaves RETURN empty. Both the Core 3.0 and wasm-latest rules change; the exact semantic edition cited by the local assessment still contains the old rule. A maintainer asks whether Frame_ok itself should populate RETURN instead, so the final formulation remains under discussion. This repairs a published specification rule, not a completed Rocq Core 3.0 soundness theorem or a measured local interpreter failure.",
-      "next_action": "Qualify nested frames and explicit returns under the agreed rule formulation before Q34g consumes generated semantics or proof claims.",
+      "review": "PR 2226 proposes checking the frame body with its result type installed in the inner context. [PR 2357](https://github.com/WebAssembly/spec/pull/2357) independently merged that formulation into Core 3.0. The selected Q34g source predates the repair. The open proposal no longer blocks a comparison with the corrected rule.",
+      "next_action": "Compare the merged PR 2357 rule with the [Q34g source](contracts/wasm-execution.md#shared-upstream-corpus). Qualify nested frames, explicit returns and wrong result types before relying on generated rules or proofs.",
       "evidence": [
         "[Q34g’s first-release obligation](../../PLAN.md) requires complete Core 3.0 semantics and both engine theorems; [the semantic-upstream assessment](../assurance/proof-reuse/parsers.md#other-source-leads) records that the inspected specification tree supplies no tracked Rocq proof files.",
-        "The specification edition already cited by that assessment, 95dffb694caa11c3663203f2756dda9bf24c2021, still requires C′.RETURN to equal the frame result type before checking the body in C′. The proposed repair checks the body under the explicitly extended context.",
-        "Acceptance checks nested frames, explicit returns and result typing against the pinned semantic edition and complete engine proof. Upstream checks and a rule merge alone do not establish local guest confinement.",
-        "[Q34g's upstream starting revision](contracts/wasm-execution.md#shared-upstream-corpus) keeps frame and return typing as explicit qualification cases."
+        "The [selected frame rule](https://github.com/WebAssembly/spec/blob/e7a9df7cdd351df9d8d8546a53248669d51c1aa8/specification/wasm-3.0/7.1-soundness.configurations.spectec#L37-L42) tests the existing RETURN field. The [merged rule](https://github.com/WebAssembly/spec/blob/46062216fd41216ab7800d950edbdfea35e1e46b/specification/wasm-3.0/7.1-soundness.configurations.spectec#L37-L41) extends the context returned by Frame_ok before checking the body.",
+        "Acceptance checks nested frames, explicit returns and result typing against the pinned semantic edition and complete engine proof. Upstream checks and a rule merge alone do not establish local guest confinement."
       ]
     },
     {
@@ -676,7 +677,7 @@
       "priority": "high",
       "proposed_on": "2026-10-22",
       "review": "Open PR corrects the memory.copy, table.copy and table.init generators and their 64-bit output, and adds mixed memory32/memory64 copy validation cases. The official corpus edition already cited by the local contract predates this unmerged correction; its table.init generator still hardcodes i32 forms. This is a concrete coverage gap in required first-release features, not evidence that the local engine currently executes them incorrectly.",
-      "next_action": "Track upstream landing and qualify corrected generators, emitted module widths and mixed-width negative cases in Q34g’s single fixture manifest before counting 64-bit coverage.",
+      "next_action": "Reconcile the conflicting generator changes with the selected corpus. Check decoded memory and table widths and mixed-width refusals in Q34g's single manifest before counting 64-bit coverage.",
       "evidence": [
         "[The shared upstream corpus contract](contracts/wasm-execution.md#shared-upstream-corpus) selects official tests/generators and gives Q34g ownership of one feature-mapped fixture manifest. Full Core 3.0 explicitly includes memory64/table64.",
         "The Q34g starting revision still has a table.init generator with i32 forms. The proposed diff changes declarations, offsets and instruction operands together.",
@@ -734,7 +735,7 @@
       "priority": "high",
       "proposed_on": "2026-10-22",
       "review": "Open PR adds byte-operand -128 boundary cases for i16x8.relaxed_dot_i8x16_i7x16_s and i32x4.relaxed_dot_i8x16_i7x16_add_s. Subsequent merged PR 2312 adds relaxed parameter R_idot_add to wasm-3.0 and wasm-latest so the add variant admits either a 16-bit or 32-bit intermediate pairwise sum, lands -128 corner cases in relaxed_dot_product.wast permitting 65537 alongside the 16-bit intermediate results, and rewrites interpreter dot_add_s via i16x8.dot_s and extadd_pairwise_s; merged PR 2318 then restores modular i32 addition in i32x4.dot_i16x8_s and restricts ixx saturation to widths at most 16. PR 2228 remains unrefreshed at its older head, where its add-variant expectations omit the R_idot_add 32-bit-intermediate choice and still include the disputed -1 mixed wrap/saturate value. No local interpreter failure was demonstrated.",
-      "next_action": "Qualify both exact DET dot results at Q34g's selected starting revision. Track whether PR 2228 is refreshed to the merged semantic rules.",
+      "next_action": "Qualify both exact DET dot results at [Q34g's selected revision](contracts/wasm-execution.md#shared-upstream-corpus). Require corrected expectations and a passing interpreter replay before using this PR's fixtures.",
       "evidence": [
         "[The complete guest-language contract](contracts/wasm-execution.md#wasm-30-inside-the-existing-boundary) includes fixed and relaxed SIMD with generation-fixed DET choices. [The shared corpus](contracts/wasm-execution.md#shared-upstream-corpus) has one feature-mapped fixture manifest.",
         "[Merged PR 2312](https://github.com/WebAssembly/spec/pull/2312) introduces R_idot_add in wasm-3.0 and wasm-latest, updates relaxed_dot_product.wast and rewrites interpreter dot_add_s; [merged PR 2318](https://github.com/WebAssembly/spec/pull/2318) restores modular i32x4.dot_i16x8_s addition and narrows ixx saturation to 16-bit and narrower lanes.",
@@ -900,7 +901,7 @@
       "reviewed_head": "509c894028ca17d92a03e93f6c243dfaf3016b85",
       "priority": "high",
       "proposed_on": "2026-12-14",
-      "review": "The text change in `document/core/exec/instructions.rst` requires at least one possible outcome for each input. A successful return with zero values and a trap can each be a valid outcome. The change leaves the representation of suspended calls and their eventual resolution to the host model.",
+      "review": "The [selected host soundness condition](https://github.com/WebAssembly/spec/blob/e7a9df7cdd351df9d8d8546a53248669d51c1aa8/document/core/exec/instructions.rst#L404-L414) already requires nonempty outcomes for valid calls. The proposal makes this explicit in the general definition. A void return, a trap and divergence are distinct outcomes. Suspension and eventual resolution remain host-model obligations.",
       "next_action": "At Q34g-i reconcile the prose with the selected Core rules. In Q34g-iii reject an empty outcome set, accept a void return and a trap, and check every allowed outcome through suspend, resume and cancellation.",
       "evidence": [
         "[Upstream discussion](https://github.com/WebAssembly/spec/issues/2279#issuecomment-6192474895) motivates the clarification. Check a mixed outcome set without assuming trap precedence or a guarantee of termination.",
@@ -919,9 +920,10 @@
       "priority": "high",
       "proposed_on": "2026-12-14",
       "review": "`simd_control_flow.wast` mixes scalar and vector results across branches, returns and block parameters. It also exercises typed `select`, a local overwritten while its previous value is live, and a vector below a branch target. These are control and representation tests independent of candidate 41's relaxed-dot arithmetic.",
-      "next_action": "Check upstream IPR clearance and fixture results before reuse. Map eligible cases once in the [Q34g-i corpus](contracts/wasm-execution.md#shared-upstream-corpus). Compare stack types, scalar order and exact vector bits in Q34g-ii through iv.",
+      "next_action": "Replay the proposed fixtures against the selected Core edition before adding eligible cases to the [Q34g-i corpus](contracts/wasm-execution.md#shared-upstream-corpus). Compare stack types, scalar order and exact vector bits in Q34g-ii through iv.",
       "evidence": [
-        "Pair the [proposed fixtures](https://github.com/WebAssembly/spec/blob/7c002d894b1603d6bc6e81e087ad549cc9ef3d45/test/core/simd/simd_control_flow.wast) with a mismatched branch signature that must fail validation. Bind both to the selected Core edition and feature keys before counting coverage."
+        "Pair the [proposed fixtures](https://github.com/WebAssembly/spec/blob/7c002d894b1603d6bc6e81e087ad549cc9ef3d45/test/core/simd/simd_control_flow.wast) with a mismatched branch signature that must fail validation. Bind both to the selected Core edition and feature keys before counting coverage.",
+        "The IPR check covers contributor clearance. The proposed cases still need interpreter results for the selected feature set."
       ],
       "kind": "watch"
     },
@@ -1061,14 +1063,117 @@
         "Compare the [KernelCert conformance cases](https://github.com/Ghonimo/kernelcert-conformance/tree/57ab01b1e2e2b3fab383eff4d1cdf03d3b3f89da). Replay every obligation independently, reject unsupported resets or lost constraints and require changed reset or recipient wiring to invalidate the proof. Geometry extraction, cell mapping, encoding correctness and admitted kernel replay stay local."
       ],
       "kind": "proposal"
+    },
+    {
+      "id": "60",
+      "repository": "Stranger6667/jsonschema",
+      "topic": "Skip unreachable references in then and else without if",
+      "issue": "https://github.com/Stranger6667/jsonschema/issues/2056",
+      "pr": "https://github.com/Stranger6667/jsonschema/pull/2057",
+      "benefit": "Allows the offline validator to compile schemas whose ignored conditional branches contain external references.",
+      "reviewed_head": "d49399cffbb086d981c6653f29352d3b5697b61f",
+      "review": "[The merged change](https://github.com/Stranger6667/jsonschema/commit/c3696a4fe2c06f6780151ada45cfb3127cec5b7b) skips discovery in `then` and `else` when their object lacks `if`. An explicit reference by pointer, ID or anchor can still reach the subschema. A sibling `if` can still trigger eager retrieval in a branch that the instance never takes.",
+      "next_action": "Keep the [split validator](../../tools/jsonschema-rs.md#rust-only-qualification) until caller decisions, offline resolution and ordered diagnostics agree. Complete the hosted comparison and census replay under the [dependency contract](../../PLAN.md#dependency-review-implementation).",
+      "evidence": [
+        "The [reviewed wheels](../../tools/jsonschema-rs.md#published-wheel-evidence) already include the fix. [Local reference controls](../../tools/tests/test_schema.py) check both branches, including explicit targets by pointer, anchor and resource ID. The failed upstream jobs concern Ruby gem installation. Python release verification succeeded."
+      ]
+    },
+    {
+      "id": "61",
+      "repository": "riscv/sail-riscv",
+      "topic": "Check BF16 widening legality before asserting the destination width",
+      "issue": "https://github.com/riscv/sail-riscv/issues/2091",
+      "pr": "https://github.com/riscv/sail-riscv/pull/2115",
+      "benefit": "Keeps a reserved `vfwmaccbf16.vf` register grouping from aborting the curated model.",
+      "reviewed_head": "63cdf8ab08e36c2846774c146ccc6efa8bd60b0a",
+      "priority": "high",
+      "proposed_on": "2026-12-14",
+      "review": "The [merged change](https://github.com/riscv/sail-riscv/commit/6e2f7a935b82df6cc5c8eedafa947b8b3cd8d51c) checks legality before asserting the widened group fits. It also delays converting the scalar until a lane is active to avoid writing exception flags. Only the guard ordering applies to FreeHold's [BF16 clause](../../model/model/extensions/bfloat16/zvfbfwma_insts.sail).",
+      "next_action": "Qualify the [guard repair](upstream-adoption.md#bf16-widening-legality) with the model gates. Keep M-class profile enablement and the separate [vector memory checks](#upstream-33) independent.",
+      "evidence": [
+        "The [comparison pin](https://github.com/riscv/sail-riscv/compare/6e2f7a935b82df6cc5c8eedafa947b8b3cd8d51c...f352d8b70e2ad3d0796c3771c57a42f60138057a) contains the merge. The curated `.vf` form reads the low 16 bits of an integer register and [the conversion](../../model/model/extensions/bfloat16/zfbfmin_utils.sail#bf16_to_f32_set_flags) discards exception flags.",
+        "Upstream CI succeeded, but the Rocq build and Lean emulator failed. The skipped full-test runs supply no execution evidence for FreeHold."
+      ],
+      "kind": "watch"
+    },
+    {
+      "id": "62",
+      "repository": "riscv/sail-riscv",
+      "topic": "Exercise the reserved BF16 widening group and inactive scalar",
+      "issue": null,
+      "pr": "https://github.com/riscv/sail-riscv/pull/2208",
+      "benefit": "Distinguishes the register-group regression from upstream's floating-point status checks.",
+      "reviewed_head": "4faddf1dfa6a763e92b42bf5c1e78687479d250c",
+      "priority": "medium",
+      "proposed_on": "2026-12-14",
+      "review": "The [proposed test](https://github.com/riscv/sail-riscv/pull/2208/files) uses `f1` and `fflags` around active, masked and zero-length cases. Its unmasked e16,m8 operation would need sixteen destination registers. FreeHold can check that case directly under its own scalar convention.",
+      "next_action": "Keep the [local guard test](#upstream-61) paired with legal e16,m4. Compare any revised upstream cases without importing floating-point CSRs or changing the ISA profile.",
+      "evidence": [
+        "The [maintainer discussion](https://github.com/riscv/sail-riscv/pull/2208#issuecomment-7711889913) distinguishes a reserved encoding from a mandated exception. The illegal-instruction result is the model's choice."
+      ],
+      "kind": "watch"
+    },
+    {
+      "id": "63",
+      "repository": "riscv/sail-riscv",
+      "topic": "Restore the encoded source order for widening vector multiply-add",
+      "issue": "https://github.com/riscv/sail-riscv/issues/2190",
+      "pr": "https://github.com/riscv/sail-riscv/pull/2205",
+      "benefit": "Keeps the assembly operand order consistent with independently encoded instructions in vector traces.",
+      "reviewed_head": "4acb143117fb024ea3e5deb7fce99c846a068466",
+      "priority": "medium",
+      "proposed_on": "2026-12-14",
+      "review": "The [curated mapping](../../model/model/extensions/V/vext_fp_insts.sail) places `vs1` at bits 24–20 and `vs2` at 19–15 for `FWVVMATYPE`. The [one-line change](https://github.com/riscv/sail-riscv/pull/2205/files) swaps the fields while retaining assembly order. The arithmetic result can conceal a swap of the two multiplicands.",
+      "next_action": "Compare independent instruction words with distinct sources against decode, assembly and re-encoding for all four `FWVVMATYPE` mnemonics. Preserve execution and overlap checks.",
+      "evidence": [
+        "[Issue 2190](https://github.com/riscv/sail-riscv/issues/2190) supplies the operand-order report. An encode/decode round trip sharing the same mapping can miss this error."
+      ],
+      "kind": "watch"
+    },
+    {
+      "id": "64",
+      "repository": "riscv/sail-riscv",
+      "topic": "Use the scalar key group size for vector AES .vs instructions",
+      "issue": null,
+      "pr": "https://github.com/riscv/sail-riscv/pull/2206",
+      "benefit": "Avoids rejecting a disjoint one-register key just because the destination spans several registers.",
+      "reviewed_head": "64411a0b782973984f43f78b8bc035391cd3b7da",
+      "priority": "high",
+      "proposed_on": "2026-12-14",
+      "review": "The [curated AES clauses](../../model/model/extensions/vector_crypto/zvkned_insts.sail) check and read `vs2` using the destination LMUL. The [proposed change](https://github.com/riscv/sail-riscv/pull/2206/files) sizes the scalar key by its 128-bit group and VLEN, checks disjointness in execution and permits legal in-place `.vv` operations.",
+      "next_action": "Compare `.vs` with an odd, disjoint key register and aligned LMUL=2 destination at VLEN ≥ 128. Check true overlap, misalignment and legal `.vv` in-place use. Limit adaptation to the retained AES instructions.",
+      "evidence": [
+        "The [V-class configuration](../../model/config/verifiedos-v.json) enables `Zvkned`. [R-15-055](../spec.md#r-15-055) excludes secret operands here. The PR also modifies SM4, outside this comparison.",
+        "Upstream reviewers approved the change and the full-test workflows succeeded. The separate Rocq and Lean workflows failed. Qualify those consumers before relying on generated proof models."
+      ],
+      "kind": "watch"
+    },
+    {
+      "id": "65",
+      "repository": "YosysHQ/riscv-formal",
+      "topic": "Isolate signed division and remainder from unsigned result selection",
+      "issue": "https://github.com/YosysHQ/riscv-formal/issues/30",
+      "pr": "https://github.com/YosysHQ/riscv-formal/pull/70",
+      "benefit": "Offers a second generator repair for the signed result checks in R2.",
+      "reviewed_head": "3b17943880c60a703bb48b145f376dd29cdfaf89",
+      "priority": "high",
+      "proposed_on": "2026-12-14",
+      "review": "The [generator diff](https://github.com/YosysHQ/riscv-formal/pull/70/files) wraps each signed expression in a concatenation and regenerates div, divw, rem and remw. It retains the full-width divisor test in remw and leaves remuw untouched.",
+      "next_action": "Compare with [PR 61](#upstream-25) using the [R2 result fixture](../assurance/rtl-cosimulation-harness.md#rv64m-register-result-candidates). Require low-word zero tests for both remainders, including [REMUW](#upstream-31), before selecting a pin.",
+      "evidence": [
+        "Use a divisor with a zero low word and a nonzero high word to distinguish word-width handling. Check signed overflow, truncation and sign extension separately. The local register fixture supplies no upstream generator or RVFI verdict."
+      ],
+      "kind": "watch"
     }
   ],
   "pulls": [
     {
       "headRefOid": "f8ae73234befd767c60deb3068e09acd56200618",
       "isDraft": false,
+      "mergeable": "MERGEABLE",
       "mergedAt": null,
       "number": 14,
+      "reviewDecision": "",
       "state": "OPEN",
       "statusCheckRollup": [],
       "title": "Remove an unnecessary axiom from bitvector conversion proofs",
@@ -1079,8 +1184,10 @@
     {
       "headRefOid": "1c80699851e550c72ad5d89f08e5d30ce5c09504",
       "isDraft": false,
+      "mergeable": "MERGEABLE",
       "mergedAt": null,
       "number": 1786,
+      "reviewDecision": "",
       "state": "OPEN",
       "statusCheckRollup": [],
       "title": "LSP: refresh open documents after dependency changes",
@@ -1104,8 +1211,10 @@
     {
       "headRefOid": "ec90000b354b979f7eb8c221884340ec42bbbc27",
       "isDraft": false,
+      "mergeable": "UNKNOWN",
       "mergedAt": "2026-11-22T15:17:38Z",
       "number": 68,
+      "reviewDecision": "",
       "state": "MERGED",
       "statusCheckRollup": [
         {
@@ -1220,8 +1329,10 @@
     {
       "headRefOid": "d0c923cc6c7285669a27240470883ded58a2475a",
       "isDraft": false,
+      "mergeable": "UNKNOWN",
       "mergedAt": "2026-11-04T13:55:49Z",
       "number": 22609,
+      "reviewDecision": "APPROVED",
       "state": "MERGED",
       "statusCheckRollup": [
         {
@@ -1308,8 +1419,10 @@
     {
       "headRefOid": "bbd7a3f0e55419d9703f87143fabd2c12d8884c7",
       "isDraft": false,
+      "mergeable": "CONFLICTING",
       "mergedAt": null,
       "number": 1788,
+      "reviewDecision": "",
       "state": "OPEN",
       "statusCheckRollup": [],
       "title": "C/C++: expose opt-in constructor splitting",
@@ -1333,8 +1446,10 @@
     {
       "headRefOid": "75116a2423ad5ea8eba121fb859ac672ac0722c5",
       "isDraft": false,
+      "mergeable": "MERGEABLE",
       "mergedAt": null,
       "number": 1789,
+      "reviewDecision": "",
       "state": "OPEN",
       "statusCheckRollup": [],
       "title": "runtime: add bulk memory transfers and buffer raw image loading",
@@ -1358,8 +1473,10 @@
     {
       "headRefOid": "8b953fe8f17bb4553792c63665d368dc7f6bbd26",
       "isDraft": false,
+      "mergeable": "UNKNOWN",
       "mergedAt": "2026-10-22T08:57:21Z",
       "number": 73,
+      "reviewDecision": "",
       "state": "MERGED",
       "statusCheckRollup": [
         {
@@ -1388,8 +1505,10 @@
     {
       "headRefOid": "0eb30a4e1540b5d4c7c62a84399d32f97433349c",
       "isDraft": false,
+      "mergeable": "UNKNOWN",
       "mergedAt": "2026-10-22T12:42:15Z",
       "number": 22611,
+      "reviewDecision": "APPROVED",
       "state": "MERGED",
       "statusCheckRollup": [
         {
@@ -1486,8 +1605,10 @@
     {
       "headRefOid": "971c1eb1b5f0adecfc280872bd5b71b0d7f33a0f",
       "isDraft": false,
+      "mergeable": "UNKNOWN",
       "mergedAt": "2026-10-20T13:15:31Z",
       "number": 167,
+      "reviewDecision": "",
       "state": "MERGED",
       "statusCheckRollup": [
         {
@@ -1562,8 +1683,10 @@
     {
       "headRefOid": "f3015e6a9f82ca8b08522d1e1e108d556c16d902",
       "isDraft": false,
+      "mergeable": "UNKNOWN",
       "mergedAt": "2026-10-21T06:50:11Z",
       "number": 168,
+      "reviewDecision": "",
       "state": "MERGED",
       "statusCheckRollup": [
         {
@@ -1638,8 +1761,10 @@
     {
       "headRefOid": "35e6f2210be1cd480d4fb76b0eeeed64cfcc6272",
       "isDraft": false,
+      "mergeable": "UNKNOWN",
       "mergedAt": "2026-10-22T08:05:22Z",
       "number": 22614,
+      "reviewDecision": "APPROVED",
       "state": "MERGED",
       "statusCheckRollup": [
         {
@@ -1719,8 +1844,10 @@
     {
       "headRefOid": "fef0f3b5dc8274d87b0d59001115bb09075244db",
       "isDraft": false,
+      "mergeable": "UNKNOWN",
       "mergedAt": "2026-10-23T10:10:53Z",
       "number": 22624,
+      "reviewDecision": "APPROVED",
       "state": "MERGED",
       "statusCheckRollup": [
         {
@@ -1807,8 +1934,10 @@
     {
       "headRefOid": "5afc5ba2dc575d5c7de23d94a64b3381d33d6ed2",
       "isDraft": false,
+      "mergeable": "UNKNOWN",
       "mergedAt": "2026-10-29T18:51:51Z",
       "number": 22294,
+      "reviewDecision": "APPROVED",
       "state": "MERGED",
       "statusCheckRollup": [
         {
@@ -1895,8 +2024,10 @@
     {
       "headRefOid": "927530a8805d6df27aeb0dc4ceeefa3f9078013d",
       "isDraft": false,
+      "mergeable": "UNKNOWN",
       "mergedAt": "2026-10-28T15:44:28Z",
       "number": 22623,
+      "reviewDecision": "APPROVED",
       "state": "MERGED",
       "statusCheckRollup": [
         {
@@ -1983,8 +2114,10 @@
     {
       "headRefOid": "e22f4edbc252db399f52d30b02c36a30c0fc9a16",
       "isDraft": false,
+      "mergeable": "MERGEABLE",
       "mergedAt": null,
       "number": 27,
+      "reviewDecision": "",
       "state": "OPEN",
       "statusCheckRollup": [],
       "title": "Remove the unused axiom `ec_public_first_order`, which implies `False`",
@@ -1995,8 +2128,10 @@
     {
       "headRefOid": "6a8ae2b76b4fd85c8ed9796b3801fc049c6a5527",
       "isDraft": false,
+      "mergeable": "MERGEABLE",
       "mergedAt": null,
       "number": 31,
+      "reviewDecision": "",
       "state": "OPEN",
       "statusCheckRollup": [],
       "title": "Restore CompCert's test suite, and fix `ccomp` on functions with parameters on the stack",
@@ -2007,8 +2142,10 @@
     {
       "headRefOid": "898ed0a9bb0ba175679abd2bbf1138f50b98f801",
       "isDraft": false,
+      "mergeable": "MERGEABLE",
       "mergedAt": null,
       "number": 61,
+      "reviewDecision": "",
       "state": "OPEN",
       "statusCheckRollup": [],
       "title": "Fix signed div/rem spec generation",
@@ -2026,8 +2163,10 @@
     {
       "headRefOid": "a5b5ac1a11e05ae10e1b95c1e7bef8ad29d5f5ff",
       "isDraft": false,
+      "mergeable": "MERGEABLE",
       "mergedAt": null,
       "number": 51,
+      "reviewDecision": "CHANGES_REQUESTED",
       "state": "OPEN",
       "statusCheckRollup": [
         {
@@ -2092,8 +2231,10 @@
     {
       "headRefOid": "6dca11b316413b05728719da1d25bdbffe49aebe",
       "isDraft": false,
+      "mergeable": "UNKNOWN",
       "mergedAt": "2026-10-23T16:48:17Z",
       "number": 1795,
+      "reviewDecision": "",
       "state": "MERGED",
       "statusCheckRollup": [
         {
@@ -2208,8 +2349,10 @@
     {
       "headRefOid": "c37b5aaa9ae4ae569df9a73f04cee9fb03b11b70",
       "isDraft": false,
+      "mergeable": "CONFLICTING",
       "mergedAt": null,
       "number": 2226,
+      "reviewDecision": "REVIEW_REQUIRED",
       "state": "OPEN",
       "statusCheckRollup": [
         {
@@ -2334,8 +2477,10 @@
     {
       "headRefOid": "23311d2ea4087b40a932067418d3069d97484213",
       "isDraft": false,
+      "mergeable": "CONFLICTING",
       "mergedAt": null,
       "number": 2177,
+      "reviewDecision": "REVIEW_REQUIRED",
       "state": "OPEN",
       "statusCheckRollup": [
         {
@@ -2364,8 +2509,10 @@
     {
       "headRefOid": "c1480bf283fec5c065afeb277e88a24c29d610c5",
       "isDraft": false,
+      "mergeable": "MERGEABLE",
       "mergedAt": null,
       "number": 22628,
+      "reviewDecision": "REVIEW_REQUIRED",
       "state": "OPEN",
       "statusCheckRollup": [
         {
@@ -2445,8 +2592,10 @@
     {
       "headRefOid": "f1a7ab03d588c64078255b71a15698665e5b4a4d",
       "isDraft": false,
+      "mergeable": "UNKNOWN",
       "mergedAt": "2026-11-01T20:43:29Z",
       "number": 22456,
+      "reviewDecision": "APPROVED",
       "state": "MERGED",
       "statusCheckRollup": [
         {
@@ -2543,8 +2692,10 @@
     {
       "headRefOid": "144ac4d1790e9d0cd6aa235a2596e97b1f6d1af2",
       "isDraft": true,
+      "mergeable": "MERGEABLE",
       "mergedAt": null,
       "number": 2413,
+      "reviewDecision": "",
       "state": "OPEN",
       "statusCheckRollup": [
         {
@@ -3207,8 +3358,10 @@
     {
       "headRefOid": "ce2f20c26b4f2b66c85d7cc90d0571f5b00f89b7",
       "isDraft": false,
+      "mergeable": "MERGEABLE",
       "mergedAt": null,
       "number": 2228,
+      "reviewDecision": "REVIEW_REQUIRED",
       "state": "OPEN",
       "statusCheckRollup": [
         {
@@ -3224,8 +3377,8 @@
         {
           "__typename": "StatusContext",
           "context": "ipr",
-          "startedAt": "2026-10-19T20:33:48Z",
-          "state": "FAILURE",
+          "startedAt": "2026-12-15T01:53:47Z",
+          "state": "SUCCESS",
           "targetUrl": "https://labs.w3.org/repo-manager/pr/id/WebAssembly/spec/2228"
         }
       ],
@@ -3244,8 +3397,10 @@
     {
       "headRefOid": "966bf9eb2a0788a4974c8fdda1f8b8979c72c0bd",
       "isDraft": false,
+      "mergeable": "MERGEABLE",
       "mergedAt": null,
       "number": 22668,
+      "reviewDecision": "REVIEW_REQUIRED",
       "state": "OPEN",
       "statusCheckRollup": [
         {
@@ -3325,8 +3480,10 @@
     {
       "headRefOid": "219b01194089025632668552e2515ee0f799dd85",
       "isDraft": false,
+      "mergeable": "UNKNOWN",
       "mergedAt": "2026-11-02T10:18:29Z",
       "number": 2308,
+      "reviewDecision": "APPROVED",
       "state": "MERGED",
       "statusCheckRollup": [
         {
@@ -3468,8 +3625,10 @@
     {
       "headRefOid": "8d473384f9aaaf90053886d8444c1d527c46fa9d",
       "isDraft": false,
+      "mergeable": "MERGEABLE",
       "mergedAt": null,
       "number": 68,
+      "reviewDecision": "",
       "state": "OPEN",
       "statusCheckRollup": [],
       "title": "REMUW: check only the low 32 bits of rs2 for zero",
@@ -3487,8 +3646,10 @@
     {
       "headRefOid": "0b010c25476a592d9ad54276498e845dad4c9d2e",
       "isDraft": false,
+      "mergeable": "MERGEABLE",
       "mergedAt": null,
       "number": 69,
+      "reviewDecision": "",
       "state": "OPEN",
       "statusCheckRollup": [],
       "title": "Add Zicond instruction models",
@@ -3506,8 +3667,10 @@
     {
       "headRefOid": "0470369832d008015fac868d877f6245b1bd14a4",
       "isDraft": false,
+      "mergeable": "MERGEABLE",
       "mergedAt": null,
       "number": 4,
+      "reviewDecision": "",
       "state": "OPEN",
       "statusCheckRollup": [],
       "title": "Add a BSD-3-Clause license",
@@ -3518,8 +3681,10 @@
     {
       "headRefOid": "dd00204a6505b336c1f089d155026f0be0d3c65e",
       "isDraft": false,
+      "mergeable": "UNKNOWN",
       "mergedAt": "2026-11-12T19:16:13Z",
       "number": 1830,
+      "reviewDecision": "",
       "state": "MERGED",
       "statusCheckRollup": [
         {
@@ -3792,8 +3957,10 @@
     {
       "headRefOid": "4ae830a3f263495474eb814e658f680bce553f47",
       "isDraft": true,
+      "mergeable": "UNKNOWN",
       "mergedAt": "2026-12-13T18:44:04Z",
       "number": 23012,
+      "reviewDecision": "",
       "state": "MERGED",
       "statusCheckRollup": [
         {
@@ -3942,8 +4109,10 @@
     {
       "headRefOid": "51821e0c39735d44f878d4033f7431d44711fdde",
       "isDraft": false,
+      "mergeable": "MERGEABLE",
       "mergedAt": null,
       "number": 1863,
+      "reviewDecision": "",
       "state": "OPEN",
       "statusCheckRollup": [
         {
@@ -4216,8 +4385,10 @@
     {
       "headRefOid": "509c894028ca17d92a03e93f6c243dfaf3016b85",
       "isDraft": false,
+      "mergeable": "MERGEABLE",
       "mergedAt": null,
       "number": 2280,
+      "reviewDecision": "REVIEW_REQUIRED",
       "state": "OPEN",
       "statusCheckRollup": [
         {
@@ -4359,15 +4530,17 @@
     {
       "headRefOid": "7c002d894b1603d6bc6e81e087ad549cc9ef3d45",
       "isDraft": false,
+      "mergeable": "MERGEABLE",
       "mergedAt": null,
       "number": 2371,
+      "reviewDecision": "REVIEW_REQUIRED",
       "state": "OPEN",
       "statusCheckRollup": [
         {
           "__typename": "StatusContext",
           "context": "ipr",
-          "startedAt": "2026-12-11T03:28:27Z",
-          "state": "FAILURE",
+          "startedAt": "2026-12-15T01:53:48Z",
+          "state": "SUCCESS",
           "targetUrl": "https://labs.w3.org/repo-manager/pr/id/WebAssembly/spec/2371"
         }
       ],
@@ -4386,8 +4559,10 @@
     {
       "headRefOid": "33d855aae651013fc8f39c3d3a67905b5216341d",
       "isDraft": false,
+      "mergeable": "MERGEABLE",
       "mergedAt": null,
       "number": 1639,
+      "reviewDecision": "",
       "state": "OPEN",
       "statusCheckRollup": [],
       "title": "Avoid exponential duplication for ifs that leave a labelled block early",
@@ -4405,8 +4580,10 @@
     {
       "headRefOid": "4313f6a6645b1e0ccc91e7191f791e291d29313b",
       "isDraft": false,
+      "mergeable": "MERGEABLE",
       "mergedAt": null,
       "number": 481,
+      "reviewDecision": "",
       "state": "OPEN",
       "statusCheckRollup": [
         {
@@ -4451,7 +4628,2564 @@
           "html_url": "https://github.com/AeneasVerif/eurydice/actions/runs/42605295330"
         }
       ]
+    },
+    {
+      "headRefOid": "d49399cffbb086d981c6653f29352d3b5697b61f",
+      "isDraft": false,
+      "mergeable": "UNKNOWN",
+      "mergedAt": "2026-12-01T00:14:37Z",
+      "number": 2057,
+      "reviewDecision": "",
+      "state": "MERGED",
+      "statusCheckRollup": [
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:47:59Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469547/job/142271044401",
+          "name": "Run benchmarks (jsonschema)",
+          "startedAt": "2026-11-30T23:39:52Z",
+          "status": "COMPLETED",
+          "workflowName": "Benchmarks"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-01T00:14:48Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46543567127/job/142288274777",
+          "name": "Cancel closed PR runs",
+          "startedAt": "2026-12-01T00:14:44Z",
+          "status": "COMPLETED",
+          "workflowName": "Cancel closed PR runs"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:42:25Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469448/job/142271031514",
+          "name": "Canonicalize the corpus at the base and the PR",
+          "startedAt": "2026-11-30T23:39:50Z",
+          "status": "COMPLETED",
+          "workflowName": "Canonical ecosystem"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:44:31Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469418/job/142271027153",
+          "name": "Verify cross-compilation for aarch64",
+          "startedAt": "2026-11-30T23:39:50Z",
+          "status": "COMPLETED",
+          "workflowName": "Python Release Verify"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:48:24Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142271043489",
+          "name": "Check commit messages",
+          "startedAt": "2026-11-30T23:47:47Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:48:56Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469547/job/142271044283",
+          "name": "Run benchmarks (codegen)",
+          "startedAt": "2026-11-30T23:39:52Z",
+          "status": "COMPLETED",
+          "workflowName": "Benchmarks"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:49:40Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469547/job/142271044347",
+          "name": "Run benchmarks (canonicalize)",
+          "startedAt": "2026-11-30T23:39:52Z",
+          "status": "COMPLETED",
+          "workflowName": "Benchmarks"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:44:02Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469547/job/142271044625",
+          "name": "Run benchmarks (jsonb)",
+          "startedAt": "2026-11-30T23:39:52Z",
+          "status": "COMPLETED",
+          "workflowName": "Benchmarks"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:43:57Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469547/job/142271044162",
+          "name": "Run benchmarks (json-text)",
+          "startedAt": "2026-11-30T23:39:52Z",
+          "status": "COMPLETED",
+          "workflowName": "Benchmarks"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:43:30Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469547/job/142271044389",
+          "name": "Run benchmarks (codegen-generate)",
+          "startedAt": "2026-11-30T23:39:52Z",
+          "status": "COMPLETED",
+          "workflowName": "Benchmarks"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:41:37Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469547/job/142271044441",
+          "name": "Run benchmarks (referencing)",
+          "startedAt": "2026-11-30T23:39:52Z",
+          "status": "COMPLETED",
+          "workflowName": "Benchmarks"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:48:33Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469547/job/142271044380",
+          "name": "Run benchmarks (python)",
+          "startedAt": "2026-11-30T23:39:52Z",
+          "status": "COMPLETED",
+          "workflowName": "Benchmarks"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:43:47Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469418/job/142271027546",
+          "name": "Test wheels for armv7 (manylinux)",
+          "startedAt": "2026-11-30T23:39:50Z",
+          "status": "COMPLETED",
+          "workflowName": "Python Release Verify"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:41:36Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142271043292",
+          "name": "Check MSRV",
+          "startedAt": "2026-11-30T23:39:52Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:43:58Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469418/job/142271027297",
+          "name": "Test wheels for ppc64le (manylinux)",
+          "startedAt": "2026-11-30T23:39:49Z",
+          "status": "COMPLETED",
+          "workflowName": "Python Release Verify"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:43:55Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469418/job/142271027492",
+          "name": "Test wheels for s390x (manylinux)",
+          "startedAt": "2026-11-30T23:39:50Z",
+          "status": "COMPLETED",
+          "workflowName": "Python Release Verify"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:44:12Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469418/job/142271027635",
+          "name": "Test wheels for riscv64 (manylinux)",
+          "startedAt": "2026-11-30T23:39:49Z",
+          "status": "COMPLETED",
+          "workflowName": "Python Release Verify"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:43:55Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469418/job/142271027692",
+          "name": "Test wheels for armv7 (musllinux)",
+          "startedAt": "2026-11-30T23:39:50Z",
+          "status": "COMPLETED",
+          "workflowName": "Python Release Verify"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:43:24Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469418/job/142271027300",
+          "name": "Test wheels for i686 (musllinux)",
+          "startedAt": "2026-11-30T23:39:49Z",
+          "status": "COMPLETED",
+          "workflowName": "Python Release Verify"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:48:52Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469547/job/142271043780",
+          "name": "Run benchmarks (ruby-runtime)",
+          "startedAt": "2026-11-30T23:39:51Z",
+          "status": "COMPLETED",
+          "workflowName": "Benchmarks"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:43:37Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469418/job/142271026916",
+          "name": "Verify pyodide build (wasm32-unknown-emscripten)",
+          "startedAt": "2026-11-30T23:39:50Z",
+          "status": "COMPLETED",
+          "workflowName": "Python Release Verify"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:57:01Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142271043911",
+          "name": "Test on ubuntu-24.04",
+          "startedAt": "2026-11-30T23:47:48Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:44:47Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469547/job/142271044191",
+          "name": "Run benchmarks (ruby-meta)",
+          "startedAt": "2026-11-30T23:39:51Z",
+          "status": "COMPLETED",
+          "workflowName": "Benchmarks"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-01T00:02:22Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142271043852",
+          "name": "Test on macos-15",
+          "startedAt": "2026-11-30T23:49:44Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:48:03Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469547/job/142271044338",
+          "name": "Run benchmarks (ruby-codegen)",
+          "startedAt": "2026-11-30T23:39:52Z",
+          "status": "COMPLETED",
+          "workflowName": "Benchmarks"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:54:55Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142271043896",
+          "name": "Test on windows-2025",
+          "startedAt": "2026-11-30T23:43:43Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:53:44Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142271043442",
+          "name": "Test on windows-11-arm",
+          "startedAt": "2026-11-30T23:41:40Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-01T00:05:43Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142271043329",
+          "name": "Test on s390x-unknown-linux-gnu",
+          "startedAt": "2026-11-30T23:39:52Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:41:02Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142271043276",
+          "name": "jsonb against PostgreSQL",
+          "startedAt": "2026-11-30T23:39:51Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:54:39Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142271043468",
+          "name": "Test on wasm32-wasip1 (sync)",
+          "startedAt": "2026-11-30T23:39:52Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:48:59Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142271043343",
+          "name": "Test on wasm32-wasip1 (async)",
+          "startedAt": "2026-11-30T23:39:52Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:44:56Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142271043324",
+          "name": "Test on wasm32-unknown-unknown",
+          "startedAt": "2026-11-30T23:39:51Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:40:18Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142271043371",
+          "name": "Check resolve-http fails on wasm32-unknown-unknown",
+          "startedAt": "2026-11-30T23:39:52Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:40:38Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142271042958",
+          "name": "Check resolve-file fails on wasm32-unknown-unknown",
+          "startedAt": "2026-11-30T23:39:51Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-01T00:02:21Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142271044076",
+          "name": "Test coverage",
+          "startedAt": "2026-11-30T23:48:10Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:50:23Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142271043550",
+          "name": "Test Python coverage",
+          "startedAt": "2026-11-30T23:46:18Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-01T00:04:39Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142271043531",
+          "name": "Test Ruby coverage",
+          "startedAt": "2026-11-30T23:45:17Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:50:27Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142271043861",
+          "name": "Extension examples",
+          "startedAt": "2026-11-30T23:47:50Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:47:43Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142271043551",
+          "name": "Test with Miri",
+          "startedAt": "2026-11-30T23:45:49Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:48:07Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142271043870",
+          "name": "Lint Python",
+          "startedAt": "2026-11-30T23:47:56Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:48:10Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142271044845",
+          "name": "Test Python on ubuntu-24.04 / Build Python wheels on ubuntu-24.04",
+          "startedAt": "2026-11-30T23:42:28Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:49:32Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142275227053",
+          "name": "Test Python on ubuntu-24.04 / Test Python 3.10 on ubuntu-24.04",
+          "startedAt": "2026-11-30T23:48:14Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:49:45Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142275226995",
+          "name": "Test Python on ubuntu-24.04 / Test Python 3.11 on ubuntu-24.04",
+          "startedAt": "2026-11-30T23:48:21Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:50:17Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142275227199",
+          "name": "Test Python on ubuntu-24.04 / Test Python 3.12 on ubuntu-24.04",
+          "startedAt": "2026-11-30T23:48:39Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:49:59Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142275226963",
+          "name": "Test Python on ubuntu-24.04 / Test Python 3.13 on ubuntu-24.04",
+          "startedAt": "2026-11-30T23:48:37Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:50:07Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142275226969",
+          "name": "Test Python on ubuntu-24.04 / Test Python 3.14 on ubuntu-24.04",
+          "startedAt": "2026-11-30T23:48:27Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:49:36Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142275226957",
+          "name": "Test Python on ubuntu-24.04 / Test Python 3.15 on ubuntu-24.04",
+          "startedAt": "2026-11-30T23:48:26Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:50:56Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142271044639",
+          "name": "Test Python on macos-15 / Build Python wheels on macos-15",
+          "startedAt": "2026-11-30T23:43:32Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:53:24Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142276566580",
+          "name": "Test Python on macos-15 / Test Python 3.10 on macos-15",
+          "startedAt": "2026-11-30T23:51:00Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:55:34Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142276566623",
+          "name": "Test Python on macos-15 / Test Python 3.11 on macos-15",
+          "startedAt": "2026-11-30T23:53:27Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:57:31Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142276566545",
+          "name": "Test Python on macos-15 / Test Python 3.12 on macos-15",
+          "startedAt": "2026-11-30T23:55:37Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:56:12Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142276566609",
+          "name": "Test Python on macos-15 / Test Python 3.13 on macos-15",
+          "startedAt": "2026-11-30T23:53:56Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:58:01Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142276566625",
+          "name": "Test Python on macos-15 / Test Python 3.14 on macos-15",
+          "startedAt": "2026-11-30T23:56:15Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:59:08Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142276566683",
+          "name": "Test Python on macos-15 / Test Python 3.15 on macos-15",
+          "startedAt": "2026-11-30T23:57:34Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:51:46Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142271044467",
+          "name": "Test Python on windows-2025 / Build Python wheels on windows-2025",
+          "startedAt": "2026-11-30T23:43:16Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:54:09Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142276967323",
+          "name": "Test Python on windows-2025 / Test Python 3.10 on windows-2025",
+          "startedAt": "2026-11-30T23:51:50Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:53:31Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142276967416",
+          "name": "Test Python on windows-2025 / Test Python 3.11 on windows-2025",
+          "startedAt": "2026-11-30T23:51:50Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:53:27Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142276967339",
+          "name": "Test Python on windows-2025 / Test Python 3.12 on windows-2025",
+          "startedAt": "2026-11-30T23:51:50Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:53:20Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142276967439",
+          "name": "Test Python on windows-2025 / Test Python 3.13 on windows-2025",
+          "startedAt": "2026-11-30T23:51:51Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:53:52Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142276967342",
+          "name": "Test Python on windows-2025 / Test Python 3.14 on windows-2025",
+          "startedAt": "2026-11-30T23:51:50Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:53:49Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142276967366",
+          "name": "Test Python on windows-2025 / Test Python 3.15 on windows-2025",
+          "startedAt": "2026-11-30T23:51:50Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:49:43Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142271044546",
+          "name": "Test Python on windows-11-arm / Build Python wheels on windows-11-arm",
+          "startedAt": "2026-11-30T23:40:21Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:53:38Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142275975987",
+          "name": "Test Python on windows-11-arm / Test Python 3.11 on windows-11-arm",
+          "startedAt": "2026-11-30T23:49:47Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:51:56Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142275976042",
+          "name": "Test Python on windows-11-arm / Test Python 3.12 on windows-11-arm",
+          "startedAt": "2026-11-30T23:49:46Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:51:48Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142275975990",
+          "name": "Test Python on windows-11-arm / Test Python 3.13 on windows-11-arm",
+          "startedAt": "2026-11-30T23:49:46Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:53:07Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142275975915",
+          "name": "Test Python on windows-11-arm / Test Python 3.14 on windows-11-arm",
+          "startedAt": "2026-11-30T23:49:46Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:51:56Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142275975940",
+          "name": "Test Python on windows-11-arm / Test Python 3.15 on windows-11-arm",
+          "startedAt": "2026-11-30T23:49:46Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:44:27Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142271043259",
+          "name": "Test Python pypy3.11 on ubuntu-24.04",
+          "startedAt": "2026-11-30T23:39:52Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:49:52Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142271043234",
+          "name": "Test Python pypy3.11 on macos-15",
+          "startedAt": "2026-11-30T23:40:41Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:51:24Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142271043299",
+          "name": "Test Python pypy3.11 on windows-2025",
+          "startedAt": "2026-11-30T23:41:05Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:45:05Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142271043561",
+          "name": "Test Python 3.14t on ubuntu-24.04",
+          "startedAt": "2026-11-30T23:39:52Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:47:10Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142271043582",
+          "name": "Test Python 3.15t on ubuntu-24.04",
+          "startedAt": "2026-11-30T23:39:52Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-01T00:00:27Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142271043701",
+          "name": "Test Python 3.14t on macos-15",
+          "startedAt": "2026-11-30T23:49:56Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-01T00:01:36Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142271043739",
+          "name": "Test Python 3.15t on macos-15",
+          "startedAt": "2026-11-30T23:50:19Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:50:14Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142271043523",
+          "name": "Test Python 3.14t on windows-2025",
+          "startedAt": "2026-11-30T23:41:39Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:55:03Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142271043238",
+          "name": "Test Python 3.15t on windows-2025",
+          "startedAt": "2026-11-30T23:41:59Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:52:07Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142271043375",
+          "name": "Test Python 3.14t on windows-11-arm",
+          "startedAt": "2026-11-30T23:39:52Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:52:40Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142271043281",
+          "name": "Test Python 3.15t on windows-11-arm",
+          "startedAt": "2026-11-30T23:39:52Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:45:14Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142271043325",
+          "name": "Test Ruby 3.2 on ubuntu-24.04",
+          "startedAt": "2026-11-30T23:39:52Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:43:14Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142271043358",
+          "name": "Test Ruby 3.4 on ubuntu-24.04",
+          "startedAt": "2026-11-30T23:39:52Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:43:29Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142271043427",
+          "name": "Test Ruby 4.0 on ubuntu-24.04",
+          "startedAt": "2026-11-30T23:39:52Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:50:36Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142271043457",
+          "name": "Test Ruby 3.2 on macos-15",
+          "startedAt": "2026-11-30T23:44:59Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:49:41Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142271043501",
+          "name": "Test Ruby 3.4 on macos-15",
+          "startedAt": "2026-11-30T23:43:41Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:50:14Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142271043689",
+          "name": "Test Ruby 4.0 on macos-15",
+          "startedAt": "2026-11-30T23:46:19Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:49:55Z",
+          "conclusion": "FAILURE",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142271043449",
+          "name": "Ruby Gem Install 3.2 on ubuntu-24.04",
+          "startedAt": "2026-11-30T23:48:02Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:41:41Z",
+          "conclusion": "FAILURE",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142271043529",
+          "name": "Ruby Gem Install 3.4 on ubuntu-24.04",
+          "startedAt": "2026-11-30T23:39:52Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:41:53Z",
+          "conclusion": "FAILURE",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142271043533",
+          "name": "Ruby Gem Install 4.0 on ubuntu-24.04",
+          "startedAt": "2026-11-30T23:39:52Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:46:16Z",
+          "conclusion": "FAILURE",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142271043452",
+          "name": "Ruby Gem Install 3.2 on macos-15",
+          "startedAt": "2026-11-30T23:43:27Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:44:55Z",
+          "conclusion": "FAILURE",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142271043432",
+          "name": "Ruby Gem Install 3.4 on macos-15",
+          "startedAt": "2026-11-30T23:41:45Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:53:51Z",
+          "conclusion": "FAILURE",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142271043512",
+          "name": "Ruby Gem Install 4.0 on macos-15",
+          "startedAt": "2026-11-30T23:50:39Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:49:37Z",
+          "conclusion": "FAILURE",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142271043463",
+          "name": "Ruby Gem Install (Alpine/musl)",
+          "startedAt": "2026-11-30T23:44:59Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:47:36Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142271043322",
+          "name": "Ruby Cross-compile (x64-mingw-ucrt)",
+          "startedAt": "2026-11-30T23:39:52Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:48:18Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142271043644",
+          "name": "Lint Ruby",
+          "startedAt": "2026-11-30T23:48:06Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:47:45Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142271043576",
+          "name": "Lint formatting",
+          "startedAt": "2026-11-30T23:47:27Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:45:02Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142271043262",
+          "name": "Lint Clippy",
+          "startedAt": "2026-11-30T23:39:52Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:45:46Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142271043766",
+          "name": "Lint Clippy on wasm32-unknown-unknown",
+          "startedAt": "2026-11-30T23:45:05Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:45:59Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142271043710",
+          "name": "Lint Clippy on wasm32-wasip1",
+          "startedAt": "2026-11-30T23:45:08Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:46:01Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142271043448",
+          "name": "Test jsonschema-wasm (wasm-bindgen)",
+          "startedAt": "2026-11-30T23:44:50Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:49:28Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142271043403",
+          "name": "Check Rust release",
+          "startedAt": "2026-11-30T23:47:39Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:56:34Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142271043823",
+          "name": "Check Python release",
+          "startedAt": "2026-11-30T23:48:06Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:48:04Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142271043806",
+          "name": "Check Python release (free-threaded) (3.14t)",
+          "startedAt": "2026-11-30T23:44:01Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:47:47Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142271043389",
+          "name": "Check Python release (free-threaded) (3.15t)",
+          "startedAt": "2026-11-30T23:44:00Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:47:24Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142271043841",
+          "name": "Check features on native",
+          "startedAt": "2026-11-30T23:43:58Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:46:15Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142271043791",
+          "name": "Check features on wasm32-unknown-unknown",
+          "startedAt": "2026-11-30T23:43:50Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:48:36Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142271043579",
+          "name": "Check features on wasm32-wasip1",
+          "startedAt": "2026-11-30T23:43:58Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:48:50Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142271043486",
+          "name": "Fuzz builder",
+          "startedAt": "2026-11-30T23:44:15Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:48:46Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142271043530",
+          "name": "Fuzz validation",
+          "startedAt": "2026-11-30T23:44:34Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:48:24Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142271043391",
+          "name": "Fuzz referencing",
+          "startedAt": "2026-11-30T23:44:14Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:49:48Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142271043431",
+          "name": "Fuzz codegen",
+          "startedAt": "2026-11-30T23:44:30Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:48:52Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142271043844",
+          "name": "Test Python musllinux on x86_64",
+          "startedAt": "2026-11-30T23:46:02Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:49:35Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142271043736",
+          "name": "Test Python musllinux on aarch64",
+          "startedAt": "2026-11-30T23:46:04Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:47:53Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142271043699",
+          "name": "Lint documentation",
+          "startedAt": "2026-11-30T23:47:13Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:44:11Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556/job/142271043367",
+          "name": "Lint spelling",
+          "startedAt": "2026-11-30T23:44:05Z",
+          "status": "COMPLETED",
+          "workflowName": "ci"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-30T23:50:16Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://app.codspeed.io/Stranger6667/jsonschema/branches/symbiogenesis%3Afix-2056-ignored-conditional-refs?utm_source=github&utm_medium=check&utm_content=details",
+          "name": "CodSpeed Performance Analysis",
+          "startedAt": "2026-11-30T23:50:16Z",
+          "status": "COMPLETED",
+          "workflowName": ""
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-01T00:02:45Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://app.codecov.io/gh/Stranger6667/jsonschema/pull/2057",
+          "name": "codecov/patch",
+          "startedAt": "2026-12-01T00:02:45Z",
+          "status": "COMPLETED",
+          "workflowName": ""
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-01T00:05:00Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://app.codecov.io/gh/Stranger6667/jsonschema/pull/2057",
+          "name": "codecov/project",
+          "startedAt": "2026-12-01T00:05:00Z",
+          "status": "COMPLETED",
+          "workflowName": ""
+        }
+      ],
+      "title": "fix: Skip references in then and else without if",
+      "updatedAt": "2026-12-01T00:34:44Z",
+      "url": "https://github.com/Stranger6667/jsonschema/pull/2057",
+      "workflow_runs": [
+        {
+          "name": "Cancel closed PR runs",
+          "status": "completed",
+          "conclusion": "success",
+          "html_url": "https://github.com/Stranger6667/jsonschema/actions/runs/46543567127"
+        },
+        {
+          "name": "Canonical ecosystem",
+          "status": "completed",
+          "conclusion": "success",
+          "html_url": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469448"
+        },
+        {
+          "name": "Python Release Verify",
+          "status": "completed",
+          "conclusion": "success",
+          "html_url": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469418"
+        },
+        {
+          "name": "Benchmarks",
+          "status": "completed",
+          "conclusion": "success",
+          "html_url": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469547"
+        },
+        {
+          "name": "ci",
+          "status": "completed",
+          "conclusion": "failure",
+          "html_url": "https://github.com/Stranger6667/jsonschema/actions/runs/46538469556"
+        }
+      ]
+    },
+    {
+      "headRefOid": "63cdf8ab08e36c2846774c146ccc6efa8bd60b0a",
+      "isDraft": false,
+      "mergeable": "UNKNOWN",
+      "mergedAt": "2026-11-17T13:40:21Z",
+      "number": 2115,
+      "reviewDecision": "APPROVED",
+      "state": "MERGED",
+      "statusCheckRollup": [
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-16T16:54:49Z",
+          "conclusion": "FAILURE",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/43912560413/job/133458069238",
+          "name": "build",
+          "startedAt": "2026-11-16T16:54:08Z",
+          "status": "COMPLETED",
+          "workflowName": "Rocq"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-16T16:54:05Z",
+          "conclusion": "SKIPPED",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/43912560526/job/133458167756",
+          "name": "run-full-tests",
+          "startedAt": "2026-11-16T16:54:15Z",
+          "status": "COMPLETED",
+          "workflowName": "Run full tests"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-16T17:07:04Z",
+          "conclusion": "SKIPPED",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/43914921359/job/133466374802",
+          "name": "run-full-tests",
+          "startedAt": "2026-11-16T17:07:05Z",
+          "status": "COMPLETED",
+          "workflowName": "Run full tests"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-16T17:00:31Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/43912560332/job/133458069884",
+          "name": "build (ubuntu-latest)",
+          "startedAt": "2026-11-16T16:54:08Z",
+          "status": "COMPLETED",
+          "workflowName": "Build and test Lean backend"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-16T16:54:43Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/43912560573/job/133458365304",
+          "name": "Define CI matrix",
+          "startedAt": "2026-11-16T16:54:36Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-16T17:05:48Z",
+          "conclusion": "FAILURE",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/43912560332/job/133458069320",
+          "name": "lean-emulator (ubuntu-latest)",
+          "startedAt": "2026-11-16T16:54:08Z",
+          "status": "COMPLETED",
+          "workflowName": "Build and test Lean backend"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-16T17:10:41Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/43912560573/job/133458366210",
+          "name": "Linux boot",
+          "startedAt": "2026-11-16T16:54:36Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-16T17:22:29Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/43912560573/job/133458366286",
+          "name": "Xvisor boot",
+          "startedAt": "2026-11-16T16:54:36Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-16T17:21:10Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/43912560573/job/133458460766",
+          "name": "Build model and run build-time tests (OS: ubuntu-22.04, CMake Version: 3.20.0)",
+          "startedAt": "2026-11-16T16:54:45Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-16T17:19:30Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/43912560573/job/133458460689",
+          "name": "Build model and run build-time tests (OS: ubuntu-22.04, CMake Version: 4.1.2)",
+          "startedAt": "2026-11-16T16:54:46Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-16T17:22:04Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/43912560573/job/133458460624",
+          "name": "Build model and run build-time tests (OS: ubuntu-24.04-arm, CMake Version: 3.20.0)",
+          "startedAt": "2026-11-16T16:54:48Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-16T17:19:14Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/43912560573/job/133458460714",
+          "name": "Build model and run build-time tests (OS: ubuntu-24.04-arm, CMake Version: 4.1.2)",
+          "startedAt": "2026-11-16T16:54:48Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-16T17:27:53Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/43912560573/job/133458460979",
+          "name": "Build model and run build-time tests (OS: macos-latest, CMake Version: 3.20.0)",
+          "startedAt": "2026-11-16T16:54:46Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-16T17:26:34Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/43912560573/job/133458460696",
+          "name": "Build model and run build-time tests (OS: macos-latest, CMake Version: 4.1.2)",
+          "startedAt": "2026-11-16T16:54:46Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-16T17:16:36Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/43912560573/job/133458460724",
+          "name": "Build model and run build-time tests (OS: ubuntu-latest, container: rockylinux:8.9.20231119, CMake Version: 3.20.0)",
+          "startedAt": "2026-11-16T16:54:45Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-16T17:15:38Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/43912560573/job/133458460708",
+          "name": "Build model and run build-time tests (OS: ubuntu-24.04-arm, container: rockylinux:8.9.20231119, CMake Version: 3.20.0)",
+          "startedAt": "2026-11-16T16:54:48Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-16T18:23:58Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/43912560573/job/133479573575",
+          "name": "Run test-suite (Suite: GeneralTest, OS: ubuntu-22.04, CMake Version: 3.20.0)",
+          "startedAt": "2026-11-16T17:27:56Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-16T18:47:19Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/43912560573/job/133479573592",
+          "name": "Run test-suite (Suite: VectorTest, OS: ubuntu-22.04, CMake Version: 3.20.0)",
+          "startedAt": "2026-11-16T17:27:56Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-16T18:35:03Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/43912560573/job/133479573624",
+          "name": "Run test-suite (Suite: HypervisorTest, OS: ubuntu-22.04, CMake Version: 3.20.0)",
+          "startedAt": "2026-11-16T17:27:56Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-16T18:23:59Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/43912560573/job/133479573526",
+          "name": "Run test-suite (Suite: GeneralTest, OS: ubuntu-22.04, CMake Version: 4.1.2)",
+          "startedAt": "2026-11-16T17:27:56Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-16T18:07:01Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/43912560573/job/133479573546",
+          "name": "Run test-suite (Suite: VectorTest, OS: ubuntu-22.04, CMake Version: 4.1.2)",
+          "startedAt": "2026-11-16T17:27:56Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-16T18:35:08Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/43912560573/job/133479574118",
+          "name": "Run test-suite (Suite: HypervisorTest, OS: ubuntu-22.04, CMake Version: 4.1.2)",
+          "startedAt": "2026-11-16T17:27:56Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-16T18:10:50Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/43912560573/job/133479573628",
+          "name": "Run test-suite (Suite: GeneralTest, OS: ubuntu-24.04-arm, CMake Version: 3.20.0)",
+          "startedAt": "2026-11-16T17:27:59Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-16T18:29:23Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/43912560573/job/133479573623",
+          "name": "Run test-suite (Suite: VectorTest, OS: ubuntu-24.04-arm, CMake Version: 3.20.0)",
+          "startedAt": "2026-11-16T17:27:58Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-16T18:36:47Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/43912560573/job/133479574020",
+          "name": "Run test-suite (Suite: HypervisorTest, OS: ubuntu-24.04-arm, CMake Version: 3.20.0)",
+          "startedAt": "2026-11-16T17:27:59Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-16T18:10:52Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/43912560573/job/133479574504",
+          "name": "Run test-suite (Suite: GeneralTest, OS: ubuntu-24.04-arm, CMake Version: 4.1.2)",
+          "startedAt": "2026-11-16T17:27:58Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-16T18:29:12Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/43912560573/job/133479573543",
+          "name": "Run test-suite (Suite: VectorTest, OS: ubuntu-24.04-arm, CMake Version: 4.1.2)",
+          "startedAt": "2026-11-16T17:27:58Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-16T18:37:00Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/43912560573/job/133479573557",
+          "name": "Run test-suite (Suite: HypervisorTest, OS: ubuntu-24.04-arm, CMake Version: 4.1.2)",
+          "startedAt": "2026-11-16T17:27:58Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-16T18:15:53Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/43912560573/job/133479573696",
+          "name": "Run test-suite (Suite: GeneralTest, OS: macos-latest, CMake Version: 3.20.0)",
+          "startedAt": "2026-11-16T17:27:57Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-16T18:37:53Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/43912560573/job/133479573648",
+          "name": "Run test-suite (Suite: VectorTest, OS: macos-latest, CMake Version: 3.20.0)",
+          "startedAt": "2026-11-16T17:27:56Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-16T18:34:32Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/43912560573/job/133479573769",
+          "name": "Run test-suite (Suite: HypervisorTest, OS: macos-latest, CMake Version: 3.20.0)",
+          "startedAt": "2026-11-16T17:27:56Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-16T18:13:01Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/43912560573/job/133479573607",
+          "name": "Run test-suite (Suite: GeneralTest, OS: macos-latest, CMake Version: 4.1.2)",
+          "startedAt": "2026-11-16T17:27:56Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-16T18:40:40Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/43912560573/job/133479573939",
+          "name": "Run test-suite (Suite: VectorTest, OS: macos-latest, CMake Version: 4.1.2)",
+          "startedAt": "2026-11-16T17:27:56Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-16T18:33:59Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/43912560573/job/133479573799",
+          "name": "Run test-suite (Suite: HypervisorTest, OS: macos-latest, CMake Version: 4.1.2)",
+          "startedAt": "2026-11-16T17:27:57Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-16T18:11:41Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/43912560573/job/133479573531",
+          "name": "Run test-suite (Suite: GeneralTest, OS: ubuntu-latest, container: rockylinux:8.9.20231119, CMake Version: 3.20.0)",
+          "startedAt": "2026-11-16T17:27:56Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-16T18:50:58Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/43912560573/job/133479573633",
+          "name": "Run test-suite (Suite: VectorTest, OS: ubuntu-latest, container: rockylinux:8.9.20231119, CMake Version: 3.20.0)",
+          "startedAt": "2026-11-16T17:27:56Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-16T19:00:11Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/43912560573/job/133479573822",
+          "name": "Run test-suite (Suite: HypervisorTest, OS: ubuntu-latest, container: rockylinux:8.9.20231119, CMake Version: 3.20.0)",
+          "startedAt": "2026-11-16T17:27:56Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-16T18:08:04Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/43912560573/job/133479574032",
+          "name": "Run test-suite (Suite: GeneralTest, OS: ubuntu-24.04-arm, container: rockylinux:8.9.20231119, CMake Version: 3.20.0)",
+          "startedAt": "2026-11-16T17:27:58Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-16T18:25:01Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/43912560573/job/133479573728",
+          "name": "Run test-suite (Suite: VectorTest, OS: ubuntu-24.04-arm, container: rockylinux:8.9.20231119, CMake Version: 3.20.0)",
+          "startedAt": "2026-11-16T17:27:59Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-16T18:37:55Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/43912560573/job/133479574860",
+          "name": "Run test-suite (Suite: HypervisorTest, OS: ubuntu-24.04-arm, container: rockylinux:8.9.20231119, CMake Version: 3.20.0)",
+          "startedAt": "2026-11-16T17:27:59Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-16T19:00:18Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/43912560573/job/133536181562",
+          "name": "ci_pass",
+          "startedAt": "2026-11-16T19:00:15Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-11-16T16:54:02Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://probot.github.io/apps/dco/",
+          "name": "DCO",
+          "startedAt": "2026-11-16T16:54:01Z",
+          "status": "COMPLETED",
+          "workflowName": ""
+        }
+      ],
+      "title": "Fix vfwmaccbf16.vf EMUL check and invalid flag when no element is active",
+      "updatedAt": "2026-11-17T13:40:22Z",
+      "url": "https://github.com/riscv/sail-riscv/pull/2115",
+      "workflow_runs": [
+        {
+          "name": "Run full tests",
+          "status": "completed",
+          "conclusion": "skipped",
+          "html_url": "https://github.com/riscv/sail-riscv/actions/runs/43914921359"
+        },
+        {
+          "name": "Build and test Lean backend",
+          "status": "completed",
+          "conclusion": "failure",
+          "html_url": "https://github.com/riscv/sail-riscv/actions/runs/43912560332"
+        },
+        {
+          "name": "CI",
+          "status": "completed",
+          "conclusion": "success",
+          "html_url": "https://github.com/riscv/sail-riscv/actions/runs/43912560573"
+        },
+        {
+          "name": "Run full tests",
+          "status": "completed",
+          "conclusion": "skipped",
+          "html_url": "https://github.com/riscv/sail-riscv/actions/runs/43912560526"
+        },
+        {
+          "name": "Rocq",
+          "status": "completed",
+          "conclusion": "failure",
+          "html_url": "https://github.com/riscv/sail-riscv/actions/runs/43912560413"
+        }
+      ]
+    },
+    {
+      "headRefOid": "4faddf1dfa6a763e92b42bf5c1e78687479d250c",
+      "isDraft": false,
+      "mergeable": "MERGEABLE",
+      "mergedAt": null,
+      "number": 2208,
+      "reviewDecision": "REVIEW_REQUIRED",
+      "state": "OPEN",
+      "statusCheckRollup": [
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-12T09:45:44Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://probot.github.io/apps/dco/",
+          "name": "DCO",
+          "startedAt": "2026-12-12T09:45:43Z",
+          "status": "COMPLETED",
+          "workflowName": ""
+        }
+      ],
+      "title": "Add vfwmaccbf16.vf regression coverage",
+      "updatedAt": "2026-12-14T19:52:07Z",
+      "url": "https://github.com/riscv/sail-riscv/pull/2208",
+      "workflow_runs": [
+        {
+          "name": "Build and test Lean backend",
+          "status": "completed",
+          "conclusion": "action_required",
+          "html_url": "https://github.com/riscv/sail-riscv/actions/runs/48959446821"
+        },
+        {
+          "name": "CI",
+          "status": "completed",
+          "conclusion": "action_required",
+          "html_url": "https://github.com/riscv/sail-riscv/actions/runs/48959446868"
+        },
+        {
+          "name": "Rocq",
+          "status": "completed",
+          "conclusion": "action_required",
+          "html_url": "https://github.com/riscv/sail-riscv/actions/runs/48959446805"
+        },
+        {
+          "name": "Run full tests",
+          "status": "completed",
+          "conclusion": "action_required",
+          "html_url": "https://github.com/riscv/sail-riscv/actions/runs/48959446956"
+        },
+        {
+          "name": "CodSpeed",
+          "status": "completed",
+          "conclusion": "action_required",
+          "html_url": "https://github.com/riscv/sail-riscv/actions/runs/48959446947"
+        }
+      ]
+    },
+    {
+      "headRefOid": "4acb143117fb024ea3e5deb7fce99c846a068466",
+      "isDraft": false,
+      "mergeable": "MERGEABLE",
+      "mergedAt": null,
+      "number": 2205,
+      "reviewDecision": "REVIEW_REQUIRED",
+      "state": "OPEN",
+      "statusCheckRollup": [
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-10T21:56:10Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://probot.github.io/apps/dco/",
+          "name": "DCO",
+          "startedAt": "2026-12-10T21:56:09Z",
+          "status": "COMPLETED",
+          "workflowName": ""
+        }
+      ],
+      "title": "Fix the vs1/vs2 order in the FWVVMATYPE encoding",
+      "updatedAt": "2026-12-10T21:56:06Z",
+      "url": "https://github.com/riscv/sail-riscv/pull/2205",
+      "workflow_runs": [
+        {
+          "name": "Build and test Lean backend",
+          "status": "completed",
+          "conclusion": "action_required",
+          "html_url": "https://github.com/riscv/sail-riscv/actions/runs/48656881648"
+        },
+        {
+          "name": "CodSpeed",
+          "status": "completed",
+          "conclusion": "action_required",
+          "html_url": "https://github.com/riscv/sail-riscv/actions/runs/48656882132"
+        },
+        {
+          "name": "Run full tests",
+          "status": "completed",
+          "conclusion": "action_required",
+          "html_url": "https://github.com/riscv/sail-riscv/actions/runs/48656881908"
+        },
+        {
+          "name": "Rocq",
+          "status": "completed",
+          "conclusion": "action_required",
+          "html_url": "https://github.com/riscv/sail-riscv/actions/runs/48656881827"
+        },
+        {
+          "name": "CI",
+          "status": "completed",
+          "conclusion": "action_required",
+          "html_url": "https://github.com/riscv/sail-riscv/actions/runs/48656882055"
+        }
+      ]
+    },
+    {
+      "headRefOid": "64411a0b782973984f43f78b8bc035391cd3b7da",
+      "isDraft": false,
+      "mergeable": "MERGEABLE",
+      "mergedAt": null,
+      "number": 2206,
+      "reviewDecision": "APPROVED",
+      "state": "OPEN",
+      "statusCheckRollup": [
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-14T18:41:35Z",
+          "conclusion": "FAILURE",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/49250959107/job/151907496841",
+          "name": "build (ubuntu-26.04)",
+          "startedAt": "2026-12-14T18:30:10Z",
+          "status": "COMPLETED",
+          "workflowName": "Build and test Lean backend"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-14T18:43:01Z",
+          "conclusion": "FAILURE",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/49250958876/job/151907478825",
+          "name": "build",
+          "startedAt": "2026-12-14T18:30:09Z",
+          "status": "COMPLETED",
+          "workflowName": "Rocq"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-14T18:30:14Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/49250958794/job/151907475304",
+          "name": "Define CI matrix",
+          "startedAt": "2026-12-14T18:30:09Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-14T19:00:25Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/49250958831/job/151907477333",
+          "name": "Sail RISC-V (Benchmark)",
+          "startedAt": "2026-12-14T18:30:10Z",
+          "status": "COMPLETED",
+          "workflowName": "CodSpeed"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-14T18:50:04Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/49250958872/job/151907495142",
+          "name": "run-full-tests (RISCV_TESTS)",
+          "startedAt": "2026-12-14T18:30:11Z",
+          "status": "COMPLETED",
+          "workflowName": "Run full tests"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-14T21:08:21Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/49383579556/job/152009195719",
+          "name": "run-full-tests (RISCV_TESTS)",
+          "startedAt": "2026-12-14T20:49:31Z",
+          "status": "COMPLETED",
+          "workflowName": "Run full tests"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-14T19:30:12Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/49250958872/job/151907495377",
+          "name": "run-full-tests (RISCV_ARCH_TESTS)",
+          "startedAt": "2026-12-14T18:30:10Z",
+          "status": "COMPLETED",
+          "workflowName": "Run full tests"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-14T21:31:51Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/49383579556/job/152009195652",
+          "name": "run-full-tests (RISCV_ARCH_TESTS)",
+          "startedAt": "2026-12-14T20:49:31Z",
+          "status": "COMPLETED",
+          "workflowName": "Run full tests"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-14T19:30:38Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/49250958872/job/151907495132",
+          "name": "run-full-tests (DAMO_TESTS)",
+          "startedAt": "2026-12-14T18:30:10Z",
+          "status": "COMPLETED",
+          "workflowName": "Run full tests"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-14T21:45:54Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/49383579556/job/152009194949",
+          "name": "run-full-tests (DAMO_TESTS)",
+          "startedAt": "2026-12-14T20:49:31Z",
+          "status": "COMPLETED",
+          "workflowName": "Run full tests"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-14T18:48:28Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/49250958872/job/151907495366",
+          "name": "run-full-tests (RISCV_VECTOR_TESTS_V64_E32)",
+          "startedAt": "2026-12-14T18:30:10Z",
+          "status": "COMPLETED",
+          "workflowName": "Run full tests"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-14T21:16:06Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/49383579556/job/152009195777",
+          "name": "run-full-tests (RISCV_VECTOR_TESTS_V64_E32)",
+          "startedAt": "2026-12-14T20:49:31Z",
+          "status": "COMPLETED",
+          "workflowName": "Run full tests"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-14T18:59:13Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/49250958872/job/151907494464",
+          "name": "run-full-tests (RISCV_VECTOR_TESTS_V64_E64)",
+          "startedAt": "2026-12-14T18:30:10Z",
+          "status": "COMPLETED",
+          "workflowName": "Run full tests"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-14T21:17:01Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/49383579556/job/152009195783",
+          "name": "run-full-tests (RISCV_VECTOR_TESTS_V64_E64)",
+          "startedAt": "2026-12-14T20:49:31Z",
+          "status": "COMPLETED",
+          "workflowName": "Run full tests"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-14T19:04:00Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/49250958872/job/151907495445",
+          "name": "run-full-tests (RISCV_VECTOR_TESTS_V128_E32)",
+          "startedAt": "2026-12-14T18:30:11Z",
+          "status": "COMPLETED",
+          "workflowName": "Run full tests"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-14T21:21:18Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/49383579556/job/152009195624",
+          "name": "run-full-tests (RISCV_VECTOR_TESTS_V128_E32)",
+          "startedAt": "2026-12-14T20:49:31Z",
+          "status": "COMPLETED",
+          "workflowName": "Run full tests"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-14T18:54:22Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/49250958872/job/151907495261",
+          "name": "run-full-tests (RISCV_VECTOR_TESTS_V128_E64)",
+          "startedAt": "2026-12-14T18:30:11Z",
+          "status": "COMPLETED",
+          "workflowName": "Run full tests"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-14T21:13:04Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/49383579556/job/152009195693",
+          "name": "run-full-tests (RISCV_VECTOR_TESTS_V128_E64)",
+          "startedAt": "2026-12-14T20:49:31Z",
+          "status": "COMPLETED",
+          "workflowName": "Run full tests"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-14T19:03:35Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/49250958872/job/151907495163",
+          "name": "run-full-tests (RISCV_VECTOR_TESTS_V256_E32)",
+          "startedAt": "2026-12-14T18:30:11Z",
+          "status": "COMPLETED",
+          "workflowName": "Run full tests"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-14T21:34:22Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/49383579556/job/152009195506",
+          "name": "run-full-tests (RISCV_VECTOR_TESTS_V256_E32)",
+          "startedAt": "2026-12-14T20:49:31Z",
+          "status": "COMPLETED",
+          "workflowName": "Run full tests"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-14T19:03:37Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/49250958872/job/151907495001",
+          "name": "run-full-tests (RISCV_VECTOR_TESTS_V256_E64)",
+          "startedAt": "2026-12-14T18:30:11Z",
+          "status": "COMPLETED",
+          "workflowName": "Run full tests"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-14T21:14:44Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/49383579556/job/152009195476",
+          "name": "run-full-tests (RISCV_VECTOR_TESTS_V256_E64)",
+          "startedAt": "2026-12-14T20:49:31Z",
+          "status": "COMPLETED",
+          "workflowName": "Run full tests"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-14T19:19:50Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/49250958872/job/151907495835",
+          "name": "run-full-tests (RISCV_VECTOR_TESTS_V512_E64)",
+          "startedAt": "2026-12-14T18:30:11Z",
+          "status": "COMPLETED",
+          "workflowName": "Run full tests"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-14T21:39:22Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/49383579556/job/152009195610",
+          "name": "run-full-tests (RISCV_VECTOR_TESTS_V512_E64)",
+          "startedAt": "2026-12-14T20:49:31Z",
+          "status": "COMPLETED",
+          "workflowName": "Run full tests"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-14T18:42:38Z",
+          "conclusion": "FAILURE",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/49250959107/job/151907496474",
+          "name": "lean-emulator (ubuntu-26.04)",
+          "startedAt": "2026-12-14T18:30:11Z",
+          "status": "COMPLETED",
+          "workflowName": "Build and test Lean backend"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-14T18:55:49Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/49250958794/job/151907476091",
+          "name": "Linux boot",
+          "startedAt": "2026-12-14T18:30:09Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-14T18:57:07Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/49250958794/job/151907476017",
+          "name": "Xvisor boot",
+          "startedAt": "2026-12-14T18:30:09Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-14T18:54:33Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/49250958794/job/151907576662",
+          "name": "Build model and run build-time tests (OS: ubuntu-24.04, CMake Version: 3.20.0, Compiler: gcc)",
+          "startedAt": "2026-12-14T18:30:17Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-14T18:51:01Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/49250958794/job/151907576608",
+          "name": "Build model and run build-time tests (OS: ubuntu-26.04, CMake Version: 4.1.2, Compiler: clang)",
+          "startedAt": "2026-12-14T18:30:17Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-14T18:52:59Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/49250958794/job/151907576668",
+          "name": "Build model and run build-time tests (OS: ubuntu-24.04-arm, CMake Version: 3.20.0, Compiler: gcc)",
+          "startedAt": "2026-12-14T18:30:19Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-14T18:49:02Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/49250958794/job/151907576781",
+          "name": "Build model and run build-time tests (OS: ubuntu-26.04-arm, CMake Version: 4.1.2, Compiler: clang)",
+          "startedAt": "2026-12-14T18:30:20Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-14T19:09:56Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/49250958794/job/151907576609",
+          "name": "Build model and run build-time tests (OS: macos-latest, CMake Version: 3.20.0)",
+          "startedAt": "2026-12-14T18:30:18Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-14T19:06:34Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/49250958794/job/151907576679",
+          "name": "Build model and run build-time tests (OS: macos-latest, CMake Version: 4.1.2)",
+          "startedAt": "2026-12-14T18:30:18Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-14T18:59:36Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/49250958794/job/151907576704",
+          "name": "Build model and run build-time tests (OS: ubuntu-26.04, container: rockylinux:8.10.20240528, CMake Version: 3.20.0, Compiler: clang)",
+          "startedAt": "2026-12-14T18:30:17Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-14T18:46:03Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/49250958794/job/151907576779",
+          "name": "Build model and run build-time tests (OS: ubuntu-26.04-arm, container: rockylinux:8.10.20240528, CMake Version: 3.20.0, Compiler: clang)",
+          "startedAt": "2026-12-14T18:30:19Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-14T19:25:08Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/49250958794/job/151936802143",
+          "name": "Run test-suite (Suite: GeneralTestRV32, OS: ubuntu-24.04, CMake Version: 3.20.0)",
+          "startedAt": "2026-12-14T19:10:00Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-14T19:23:51Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/49250958794/job/151936802065",
+          "name": "Run test-suite (Suite: GeneralTestRV64, OS: ubuntu-24.04, CMake Version: 3.20.0)",
+          "startedAt": "2026-12-14T19:10:00Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-14T19:35:41Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/49250958794/job/151936802240",
+          "name": "Run test-suite (Suite: VectorTest, OS: ubuntu-24.04, CMake Version: 3.20.0)",
+          "startedAt": "2026-12-14T19:10:00Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-14T19:59:10Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/49250958794/job/151936802156",
+          "name": "Run test-suite (Suite: HypervisorTest, OS: ubuntu-24.04, CMake Version: 3.20.0)",
+          "startedAt": "2026-12-14T19:10:00Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-14T19:26:59Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/49250958794/job/151936802111",
+          "name": "Run test-suite (Suite: GeneralTestRV32, OS: ubuntu-26.04, CMake Version: 4.1.2)",
+          "startedAt": "2026-12-14T19:10:00Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-14T19:26:57Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/49250958794/job/151936802187",
+          "name": "Run test-suite (Suite: GeneralTestRV64, OS: ubuntu-26.04, CMake Version: 4.1.2)",
+          "startedAt": "2026-12-14T19:10:00Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-14T19:25:08Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/49250958794/job/151936802190",
+          "name": "Run test-suite (Suite: VectorTest, OS: ubuntu-26.04, CMake Version: 4.1.2)",
+          "startedAt": "2026-12-14T19:10:00Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-14T20:05:14Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/49250958794/job/151936802128",
+          "name": "Run test-suite (Suite: HypervisorTest, OS: ubuntu-26.04, CMake Version: 4.1.2)",
+          "startedAt": "2026-12-14T19:10:00Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-14T19:20:25Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/49250958794/job/151936802770",
+          "name": "Run test-suite (Suite: GeneralTestRV32, OS: ubuntu-24.04-arm, CMake Version: 3.20.0)",
+          "startedAt": "2026-12-14T19:10:02Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-14T19:21:59Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/49250958794/job/151936802162",
+          "name": "Run test-suite (Suite: GeneralTestRV64, OS: ubuntu-24.04-arm, CMake Version: 3.20.0)",
+          "startedAt": "2026-12-14T19:10:02Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-14T19:21:53Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/49250958794/job/151936802456",
+          "name": "Run test-suite (Suite: VectorTest, OS: ubuntu-24.04-arm, CMake Version: 3.20.0)",
+          "startedAt": "2026-12-14T19:10:02Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-14T19:35:27Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/49250958794/job/151936802126",
+          "name": "Run test-suite (Suite: HypervisorTest, OS: ubuntu-24.04-arm, CMake Version: 3.20.0)",
+          "startedAt": "2026-12-14T19:10:03Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-14T19:18:15Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/49250958794/job/151936802183",
+          "name": "Run test-suite (Suite: GeneralTestRV32, OS: ubuntu-26.04-arm, CMake Version: 4.1.2)",
+          "startedAt": "2026-12-14T19:10:03Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-14T19:19:46Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/49250958794/job/151936802181",
+          "name": "Run test-suite (Suite: GeneralTestRV64, OS: ubuntu-26.04-arm, CMake Version: 4.1.2)",
+          "startedAt": "2026-12-14T19:10:02Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-14T19:17:36Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/49250958794/job/151936802297",
+          "name": "Run test-suite (Suite: VectorTest, OS: ubuntu-26.04-arm, CMake Version: 4.1.2)",
+          "startedAt": "2026-12-14T19:10:04Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-14T19:24:40Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/49250958794/job/151936802399",
+          "name": "Run test-suite (Suite: HypervisorTest, OS: ubuntu-26.04-arm, CMake Version: 4.1.2)",
+          "startedAt": "2026-12-14T19:10:02Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-14T19:24:00Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/49250958794/job/151936802168",
+          "name": "Run test-suite (Suite: GeneralTestRV32, OS: macos-latest, CMake Version: 3.20.0)",
+          "startedAt": "2026-12-14T19:10:01Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-14T19:26:45Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/49250958794/job/151936802208",
+          "name": "Run test-suite (Suite: GeneralTestRV64, OS: macos-latest, CMake Version: 3.20.0)",
+          "startedAt": "2026-12-14T19:10:01Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-14T19:29:58Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/49250958794/job/151936802556",
+          "name": "Run test-suite (Suite: VectorTest, OS: macos-latest, CMake Version: 3.20.0)",
+          "startedAt": "2026-12-14T19:10:02Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-14T19:45:58Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/49250958794/job/151936802159",
+          "name": "Run test-suite (Suite: HypervisorTest, OS: macos-latest, CMake Version: 3.20.0)",
+          "startedAt": "2026-12-14T19:10:00Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-14T19:25:15Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/49250958794/job/151936802140",
+          "name": "Run test-suite (Suite: GeneralTestRV32, OS: macos-latest, CMake Version: 4.1.2)",
+          "startedAt": "2026-12-14T19:10:00Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-14T19:31:19Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/49250958794/job/151936802289",
+          "name": "Run test-suite (Suite: GeneralTestRV64, OS: macos-latest, CMake Version: 4.1.2)",
+          "startedAt": "2026-12-14T19:10:01Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-14T19:31:07Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/49250958794/job/151936802336",
+          "name": "Run test-suite (Suite: VectorTest, OS: macos-latest, CMake Version: 4.1.2)",
+          "startedAt": "2026-12-14T19:10:01Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-14T19:26:29Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/49250958794/job/151936802385",
+          "name": "Run test-suite (Suite: HypervisorTest, OS: macos-latest, CMake Version: 4.1.2)",
+          "startedAt": "2026-12-14T19:10:00Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-14T19:36:20Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/49250958794/job/151936802213",
+          "name": "Run test-suite (Suite: GeneralTestRV32, OS: ubuntu-26.04, container: rockylinux:8.10.20240528, CMake Version: 3.20.0)",
+          "startedAt": "2026-12-14T19:10:00Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-14T19:34:43Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/49250958794/job/151936802370",
+          "name": "Run test-suite (Suite: GeneralTestRV64, OS: ubuntu-26.04, container: rockylinux:8.10.20240528, CMake Version: 3.20.0)",
+          "startedAt": "2026-12-14T19:10:00Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-14T19:31:00Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/49250958794/job/151936802328",
+          "name": "Run test-suite (Suite: VectorTest, OS: ubuntu-26.04, container: rockylinux:8.10.20240528, CMake Version: 3.20.0)",
+          "startedAt": "2026-12-14T19:10:00Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-14T19:42:33Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/49250958794/job/151936802250",
+          "name": "Run test-suite (Suite: HypervisorTest, OS: ubuntu-26.04, container: rockylinux:8.10.20240528, CMake Version: 3.20.0)",
+          "startedAt": "2026-12-14T19:10:00Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-14T19:19:49Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/49250958794/job/151936802195",
+          "name": "Run test-suite (Suite: GeneralTestRV32, OS: ubuntu-26.04-arm, container: rockylinux:8.10.20240528, CMake Version: 3.20.0)",
+          "startedAt": "2026-12-14T19:10:02Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-14T19:21:11Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/49250958794/job/151936802301",
+          "name": "Run test-suite (Suite: GeneralTestRV64, OS: ubuntu-26.04-arm, container: rockylinux:8.10.20240528, CMake Version: 3.20.0)",
+          "startedAt": "2026-12-14T19:10:03Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-14T19:21:02Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/49250958794/job/151936802221",
+          "name": "Run test-suite (Suite: VectorTest, OS: ubuntu-26.04-arm, container: rockylinux:8.10.20240528, CMake Version: 3.20.0)",
+          "startedAt": "2026-12-14T19:10:02Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-14T19:33:37Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/49250958794/job/151936802588",
+          "name": "Run test-suite (Suite: HypervisorTest, OS: ubuntu-26.04-arm, container: rockylinux:8.10.20240528, CMake Version: 3.20.0)",
+          "startedAt": "2026-12-14T19:10:03Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-14T20:05:19Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://github.com/riscv/sail-riscv/actions/runs/49250958794/job/151977305009",
+          "name": "ci_pass",
+          "startedAt": "2026-12-14T20:05:17Z",
+          "status": "COMPLETED",
+          "workflowName": "CI"
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-14T19:01:00Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://app.codspeed.io/riscv/sail-riscv/branches/WeiShen1011%3Afix-vector-crypto-scalar-emul?utm_source=github&utm_medium=check&utm_content=details",
+          "name": "CodSpeed Performance Analysis",
+          "startedAt": "2026-12-14T19:01:00Z",
+          "status": "COMPLETED",
+          "workflowName": ""
+        },
+        {
+          "__typename": "CheckRun",
+          "completedAt": "2026-12-14T09:08:02Z",
+          "conclusion": "SUCCESS",
+          "detailsUrl": "https://probot.github.io/apps/dco/",
+          "name": "DCO",
+          "startedAt": "2026-12-14T09:08:01Z",
+          "status": "COMPLETED",
+          "workflowName": ""
+        }
+      ],
+      "title": "Fix scalar register groups for vector crypto .vs instructions",
+      "updatedAt": "2026-12-14T20:49:14Z",
+      "url": "https://github.com/riscv/sail-riscv/pull/2206",
+      "workflow_runs": [
+        {
+          "name": "Run full tests",
+          "status": "completed",
+          "conclusion": "success",
+          "html_url": "https://github.com/riscv/sail-riscv/actions/runs/49383579556"
+        },
+        {
+          "name": "Rocq",
+          "status": "completed",
+          "conclusion": "failure",
+          "html_url": "https://github.com/riscv/sail-riscv/actions/runs/49250958876"
+        },
+        {
+          "name": "Build and test Lean backend",
+          "status": "completed",
+          "conclusion": "failure",
+          "html_url": "https://github.com/riscv/sail-riscv/actions/runs/49250959107"
+        },
+        {
+          "name": "CI",
+          "status": "completed",
+          "conclusion": "success",
+          "html_url": "https://github.com/riscv/sail-riscv/actions/runs/49250958794"
+        },
+        {
+          "name": "CodSpeed",
+          "status": "completed",
+          "conclusion": "success",
+          "html_url": "https://github.com/riscv/sail-riscv/actions/runs/49250958831"
+        },
+        {
+          "name": "Run full tests",
+          "status": "completed",
+          "conclusion": "success",
+          "html_url": "https://github.com/riscv/sail-riscv/actions/runs/49250958872"
+        }
+      ]
+    },
+    {
+      "headRefOid": "3b17943880c60a703bb48b145f376dd29cdfaf89",
+      "isDraft": false,
+      "mergeable": "MERGEABLE",
+      "mergedAt": null,
+      "number": 70,
+      "reviewDecision": "",
+      "state": "OPEN",
+      "statusCheckRollup": [],
+      "title": "insns: fix signed DIV/REM being evaluated as unsigned",
+      "updatedAt": "2026-12-05T17:57:27Z",
+      "url": "https://github.com/YosysHQ/riscv-formal/pull/70",
+      "workflow_runs": [
+        {
+          "name": "ci",
+          "status": "completed",
+          "conclusion": "action_required",
+          "html_url": "https://github.com/YosysHQ/riscv-formal/actions/runs/47550828970"
+        }
+      ]
     }
   ],
-  "reviewed_on": "2026-11-25"
+  "reviewed_on": "2026-12-14"
 }
