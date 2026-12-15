@@ -14,7 +14,7 @@ from unittest.mock import patch
 
 from ci import sail_emitter_qualification as emitter
 from tests.harness import TOOLS, Case, ensure
-from vos import env, receipts, rocqterm, sail_source
+from vos import env, receipts, rocqterm, sail_source, sailbundle
 
 REVISION = "a" * 40
 PROVISIONED: dict[str, rocqterm.Named] = {
@@ -296,8 +296,12 @@ def live_preflight() -> None:
     model_inputs = summary["model_inputs"]
     if not isinstance(model_inputs, dict):
         raise TypeError(f"expected dict model_inputs in preflight summary: {summary}")
-    ensure(model_inputs["sources_files"] == 133,
-           f"expected 133 Sail sources in preflight summary: {summary}")
+    bundle = emitter.load(root / sailbundle.SOURCE_IDENTITY)
+    ensure(refresh["inputs"]["sources"] == bundle["sources"]
+           and refresh["inputs"]["project_file"] == bundle["project_file"],
+           "canonical emission and the model bundle select different Sail inputs")
+    ensure(model_inputs["sources_files"] == len(bundle["sources"]["sha256"]),
+           "preflight source count differs from the model bundle inventory")
     ensure(model_inputs["sources_aggregate"] == refresh["inputs"]["sources"]["aggregate"],
            "preflight aggregate digest differs from refreshed generation receipt")
 
