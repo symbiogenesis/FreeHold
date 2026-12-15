@@ -656,6 +656,12 @@ def _reused_q25ba_q25bb_bundles_follow_reused_from() -> None:
         representation_required = holdfast_handoff_census.requires_representation
         read_required = holdfast_handoff_census.requires_packet_read
         loop_required = holdfast_handoff_census.requires_packet_loop
+        decision_required = holdfast_handoff_census.requires_packet_decision
+        if orig_rev == holdfast_handoff_census.SLOT_REVISION:
+            _expect_readiness_error(
+                "active pin requires the packet Clight decision replay",
+                lambda: holdfast_readiness.verify_active_pin(root), "reused stale checksum loop",
+            )
         if orig_rev == holdfast_handoff_census.NATIVE_V2_REVISION:
             _expect_readiness_error(
                 "active pin requires the packet Clight caller and loop replays",
@@ -677,6 +683,8 @@ def _reused_q25ba_q25bb_bundles_follow_reused_from() -> None:
                 lambda: holdfast_readiness.verify_active_pin(root), "reused stale packet Clight replay",
             )
         with (
+            patch.object(holdfast_handoff_census, "requires_packet_decision",
+                         lambda rev: decision_required(orig_rev if rev == active_rev else rev)),
             patch.object(holdfast_handoff_census, "requires_packet_loop",
                          lambda rev: loop_required(orig_rev if rev == active_rev else rev)),
             patch.object(holdfast_handoff_census, "requires_packet_read",
@@ -870,6 +878,8 @@ def _refuses_tampered_readiness_audit_receipts() -> None:
              "q25ba_conditional_checksum_caller_and_loop", "caller", "length_as_index_refused"),
             (holdfast_handoff_census.requires_packet_loop, "loop",
              "q25ba_conditional_checksum_caller_and_loop", "loop", "changed_seed_refused"),
+            (holdfast_handoff_census.requires_packet_decision, "decision",
+             "q25ba_conditional_checksum_decision", "decision", "reversed_comparison_refused"),
         ):
             if not required(handoff["git_revision"]):
                 continue
