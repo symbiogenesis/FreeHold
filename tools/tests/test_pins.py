@@ -184,6 +184,40 @@ def _scan_refuses_what_it_cannot_decide() -> None:
         ensure(not list(pins.scan("f", [line], named)), f"{why}: {line!r}")
 
 
+def _scan_distinguishes_actions_ids_from_pins() -> None:
+    named = pins.spellings(_rows())
+    base = "https://github.com/example/core"
+    run = f"{base}/actions/runs/12345678901"
+    job = f"{run}/job/987654321012"
+    lines = [
+        f"[run]({run}) and [job]({job})",
+        f'  "detailsUrl": "{job}",',
+        f"core 12345678901 {job}?ref=abcdef01 nested-core 987654321012",
+        f"{run}/job/9999999a {base}/commit/12345678901",
+        f"{base}/actions/runs/1234567a {base}/blob/abcdef1234567890/readme",
+        "core /actions/runs/12345678901/job/987654321012",
+        "https://example.org/example/core/actions/runs/12345678901",
+        f"{job}#step:3:1 {run}/artifacts/87654321",
+        f"core {run}.diff {run}/job/1234567.txt",
+        run,
+    ]
+    for suffix in ("", "\nİ"):
+        text = "\r\n".join(lines) + suffix
+        sites = list(pins.scan_text("fixture", text, named))
+        found = [(s.line, s.ident) for s in sites]
+        ensure(found == [
+            (3, "12345678901"), (3, "abcdef01"), (3, "987654321012"),
+            (4, "9999999a"), (4, "12345678901"),
+            (5, "1234567a"), (5, "abcdef1234567890"),
+            (6, "12345678901"), (6, "987654321012"),
+            (7, "12345678901"), (8, "87654321"),
+            (9, "12345678901"), (9, "1234567"),
+        ], f"only decimal Actions run/job path segments may be skipped: {found}")
+        ensure(sites[2].pin.path == "upstream/nested-core"
+               and all(lines[s.index][s.start:s.end] == s.ident for s in sites),
+               "a skipped Actions ID must preserve neighboring pin names and offsets")
+
+
 def _scan_takes_the_longest_name() -> None:
     # `core` nests inside `nested-core`, so a line spelling the longer one names one
     # upstream and not two, and the id belongs to the longer.
@@ -338,6 +372,7 @@ def cases() -> list[Case]:
         Case("a-row-stating-no-id", _a_row_stating_no_id),
         Case("scan-pairs-by-the-nearest-name", _scan_pairs_by_the_nearest_name),
         Case("scan-refuses-what-it-cannot-decide", _scan_refuses_what_it_cannot_decide),
+        Case("scan-distinguishes-actions-ids-from-pins", _scan_distinguishes_actions_ids_from_pins),
         Case("scan-takes-the-longest-name", _scan_takes_the_longest_name),
         Case("record-skips-a-fence", _record_skips_a_fence),
         Case("scan-leaves-the-fence-to-its-caller", _scan_leaves_the_fence_to_its_caller),
