@@ -2405,6 +2405,22 @@ and release acceptance checks.
 
 ## Tool-library simplifications
 
+### Dependency API maintenance
+
+**Start** with the [tool environment](tools/README.md#python-environment),
+[Git floor](tools/README.md#worktree-isolation-during-fan-out) and the
+[dependency qualification decisions](#dependency-review-implementation).
+**Owns** replacement of hand-written compatibility code in the Git readers,
+Python libraries, validation adapters and build configuration where the
+supported dependency supplies the operation. **Check** each changed consumer
+with focused fixtures for ordinary and refused inputs. Preserve binary
+contents, source identities, path and stage selection, diagnostic order,
+resource ownership, offline operation and independent validation. Reject
+malformed or incomplete Git batch responses. **Join** through the
+[local handoff](AGENTS.md#tool-execution-and-validation) and affected hosted
+lanes. **Execute** against the supported versions, retaining local policy and
+any patch whose replacement still needs consumer qualification.
+
 The [completion log](docs/implementation/completion-log.md#markdown-validator-installation)
 records the accepted library changes. Host CI retains Linux validator installation
 permission and native lock controls.
