@@ -13,6 +13,8 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import NotRequired, TypedDict, cast
 
+from filelock import lock_descriptor, unlock_descriptor
+
 from vos import ci_scope, fanout_ci, fanout_retire, receipts
 from vos.cli import worktree
 from vos.corpus import find_root
@@ -98,29 +100,12 @@ def _exclusive(root: Path) -> Generator[None]:
         if stream.tell() == 0:
             stream.write(b"0")
             stream.flush()
-        stream.seek(0)
-        if sys.platform == "win32":
-            import msvcrt
-
-            try:
-                msvcrt.locking(stream.fileno(), msvcrt.LK_NBLCK, 1)
-            except OSError as err:
-                raise ValueError("another fanout command owns this integration checkout") from err
-        else:
-            import fcntl
-
-            try:
-                fcntl.flock(stream.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except OSError as err:
-                raise ValueError("another fanout command owns this integration checkout") from err
+        if not lock_descriptor(stream.fileno(), blocking=False):
+            raise ValueError("another fanout command owns this integration checkout")
         try:
             yield
         finally:
-            if sys.platform == "win32":
-                stream.seek(0)
-                msvcrt.locking(stream.fileno(), msvcrt.LK_UNLCK, 1)
-            else:
-                fcntl.flock(stream.fileno(), fcntl.LOCK_UN)
+            unlock_descriptor(stream.fileno())
 
 
 def _save(path: Path, state: Batch) -> None:

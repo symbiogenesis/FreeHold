@@ -1012,6 +1012,7 @@ def _checkout_sources(suffixes: tuple[str, ...]) -> list[Path]:
 
 
 _FLOCK = re.compile(r"\bflock\b")
+_PYTHON_LOCKS = {"fcntl": "flock", "filelock": "lock_descriptor"}
 
 
 def _docstrings(tree: ast.Module) -> set[int]:
@@ -1028,28 +1029,29 @@ def _docstrings(tree: ast.Module) -> set[int]:
 
 
 def _python_flock_sites(name: str, text: str) -> set[tuple[str, str]]:
-    """Each (module, innermost function) that reaches `flock` in one Python source: an
-    attribute named `flock`, a name `from fcntl import flock [as x]` or `*` binds, or a
+    """Each (module, innermost function) that reaches `flock` in one Python source
+    directly or via filelock's descriptor API. Count attributes, imports and any
     string other than a docstring that names it, wherever the string sits, so that an
     argv built before it is run, a constant spread into a call and a lookup by name
     such as `vars(fcntl)['flock']` are sites."""
     tree = ast.parse(text)
-    imported = {alias.asname or alias.name for node in ast.walk(tree)
-                if isinstance(node, ast.ImportFrom) and node.module == "fcntl"
-                for alias in node.names if alias.name in {"flock", "*"}}
-    bound = (imported - {"*"}) | ({"flock"} if "*" in imported else set())
+    bound = {alias.asname or _PYTHON_LOCKS[node.module] for node in ast.walk(tree)
+             if isinstance(node, ast.ImportFrom) and node.module is not None
+             and node.module in _PYTHON_LOCKS
+             for alias in node.names if alias.name in {_PYTHON_LOCKS[node.module], "*"}}
     docstrings = _docstrings(tree)
     sites: set[tuple[str, str]] = set()
 
     def reaches(node: ast.AST) -> bool:
         if isinstance(node, ast.Attribute):
-            return node.attr == "flock"
+            return node.attr in _PYTHON_LOCKS.values()
         if isinstance(node, ast.Name):
             return node.id in bound
         if not isinstance(node, ast.Constant) or id(node) in docstrings:
             return False
         value = node.value.decode("latin-1") if isinstance(node.value, bytes) else node.value
-        return isinstance(value, str) and _FLOCK.search(value) is not None
+        return isinstance(value, str) and (_FLOCK.search(value) is not None
+                                           or re.search(r"\block_descriptor\b", value) is not None)
 
     def visit(node: ast.AST, owner: str) -> None:
         for child in ast.iter_child_nodes(node):
@@ -1254,6 +1256,8 @@ def _producer_lock_scanners_fail_closed() -> None:
     passed over, and so is a POSIX record lock, in its large-file spelling too, or a
     numbered `flock` system call."""
     for text, owner in (("from fcntl import flock as grab\ndef take(fd):\n    grab(fd, 2)\n", "take"),
+                        ("from filelock import lock_descriptor as grab\ndef take(fd):\n    grab(fd)\n", "take"),
+                        ("import filelock\ndef take(fd):\n    filelock.lock_descriptor(fd)\n", "take"),
                         ("from fcntl import *\ndef take(fd):\n    flock(fd, 2)\n", "take"),
                         ("import subprocess\ndef run(path):\n"
                          "    subprocess.run(['flock', '-x', path, 'true'])\n", "run"),
@@ -1357,7 +1361,7 @@ def _producer_lock_inventory() -> None:
     sources = _tool_sources("*.py")
     sites = set().union(*(_python_flock_sites(path.relative_to(TOOLS).as_posix(),
                                               path.read_text(encoding="utf-8")) for path in sources))
-    ensure(directories | {("vos/env.py", "_flock")} <= sites,
+    ensure(directories | {("vos/env.py", "_flock"), ("vos/cli/fanout.py", "_exclusive")} <= sites,
            f"precondition: the scan finds the known flock sites, got {sites}")
     ensure(sites <= lock_files | directories, f"unclassified flock sites: {sites - lock_files - directories}")
     records = [found for path in sources
