@@ -29,6 +29,10 @@ _EMULATOR_SHA: Final = "1d22a1a2382f7ee6a0b9e697473ace5eefcd495a496e65d4de02c59b
 _PAIR: Final = "q35p-holdfast-emulator-refresh-20261125"
 _RETURNS: Final = "q35d-stage0-returns-d52b107-20261212"
 _RETURNS_SHA: Final = "67cfd37b808beae2d3294ba95b692761da9b2d9d4395cbefa905c8e0360d41ef"
+# This handoff predates the [BF16 correction](../../docs/implementation/upstream-adoption.md#bf16-widening-legality).
+# Only its exact Stage 0 preflight can be paired with the reviewed replacement.
+_PRE_BF16_REVISION: Final = "a7980fcfa2b7b06a6508341a07cd735549745c27"
+_BF16_PREFLIGHT: Final = "c057c9dcb51cd3b5214312901edb33dbfa99e3c56a5a4db66bbd57a5bda54d39"
 _PRODUCERS: Final = frozenset((
     "q25am", "q25an", "q25ao", "q25ap", "q25aq", "q25ar", "q25as", "q25at", "q25ba",
 ))
@@ -109,8 +113,8 @@ class _Bundle:
         return _json(self.member(name), name)
 
 
-def _reader_digest(sources: Mapping[str, str]) -> str:
-    return receipts.digest_bytes(json.dumps(sources, sort_keys=True, separators=(",", ":")).encode())
+def _inventory_digest(record: Mapping[str, object]) -> str:
+    return receipts.digest_bytes(json.dumps(record, sort_keys=True, separators=(",", ":")).encode())
 
 
 def verify_reader_sources(root: Path, recorded: Mapping[str, str]) -> dict[str, str]:
@@ -118,8 +122,8 @@ def verify_reader_sources(root: Path, recorded: Mapping[str, str]) -> dict[str, 
     live = {name: receipts.digest(_path(root, name))
             for name in python_dependencies.sources(root, (_READER,))}
     if live != recorded:
-        _require(_reader_digest(recorded) == _NATIVE_READERS
-                 and _reader_digest(live) in {_OPT_IN_READERS, _ISOLATED_READERS},
+        _require(_inventory_digest(recorded) == _NATIVE_READERS
+                 and _inventory_digest(live) in {_OPT_IN_READERS, _ISOLATED_READERS},
                  "Q35 live proof reader closure differs")
     return live
 
@@ -160,8 +164,8 @@ def _caller(root: Path, evidence: Path, report: Mapping[str, Any]) -> dict[str, 
     reported = report["current_reader_sources_sha256"]
     if reported != readers:
         _require(report["driver_sha256"] == _OPT_IN_DRIVER
-                 and _reader_digest(reported) == _OPT_IN_READERS
-                 and _reader_digest(readers) == _ISOLATED_READERS,
+                 and _inventory_digest(reported) == _OPT_IN_READERS
+                 and _inventory_digest(readers) == _ISOLATED_READERS,
                  "Q35 recorded current readers differ")
     closure.verify_frozen_canonical_closure(
         _path(root, frozen["path"]), frozen["sha256"], assumptions, kernel, installed,
@@ -205,14 +209,30 @@ def _caller(root: Path, evidence: Path, report: Mapping[str, Any]) -> dict[str, 
     return {"native_report": native, "private": private}
 
 
-def _emulator(root: Path, evidence: Path, report: Mapping[str, Any], profile_sha256: str) -> dict[str, Any]:
+def _preflight_digest(preflight: Mapping[str, object]) -> str:
+    """Bind the complete preflight except the machine-specific checkout path."""
+    _require(isinstance(preflight["checkout"], str) and bool(preflight["checkout"]),
+             "Q35 recorded emitter preflight lacks a checkout")
+    return _inventory_digest({k: v for k, v in preflight.items() if k != "checkout"})
+
+
+def _emulator(
+    root: Path, evidence: Path, report: Mapping[str, Any], profile_sha256: str, stage0_preflight: str,
+) -> dict[str, Any]:
     live = emitter.preflight_checkout(root)
     actual = report["emitter_preflight"]
-    _require(isinstance(actual["checkout"], str) and bool(actual["checkout"])
-             and {k: v for k, v in actual.items() if k != "checkout"}
-             == {k: v for k, v in live.items() if k != "checkout"},
-             "Q35 recorded emitter preflight differs from live checkout")
-    _require(actual["model_inputs"]["configuration_sha256"] == profile_sha256,
+    live_digest = _preflight_digest(live)
+    recorded_digest = _preflight_digest(actual)
+    if report["holdfast"]["revision"] == _PRE_BF16_REVISION:
+        _require(recorded_digest == stage0_preflight,
+                 "Q35 recorded emitter preflight differs from the historical Stage 0 handoff")
+        _require(live_digest == _BF16_PREFLIGHT,
+                 "Q35 live emitter preflight differs from the reviewed BF16 refresh")
+    else:
+        _require(recorded_digest == live_digest, "Q35 recorded emitter preflight differs from live checkout")
+    model = live["model_inputs"]
+    _require(isinstance(model, dict)
+             and model["configuration_sha256"] == actual["model_inputs"]["configuration_sha256"] == profile_sha256,
              "Q35 current configuration differs from cross-bundle profile")
     prior = _Bundle(evidence, f"{_EMULATOR}/manifest.json", _EMULATOR_SHA).document("emulator-identity.json")
     pair = _Bundle(evidence, f"{_PAIR}/manifest.json", prior["retained_manifest_sha256"])
@@ -252,7 +272,10 @@ def _emulator(root: Path, evidence: Path, report: Mapping[str, Any], profile_sha
                  f"Q35 retained {label} emulator tool identity differs")
     _require(output_identities["stock"] == output_identities["patched"],
              "Q35 historical emulator generated outputs differ")
-    return {"current_model_inputs": live["model_inputs"], "historical_model_inputs": pair_inputs,
+    return {"current_model_inputs": model, "handoff_model_inputs": actual["model_inputs"],
+            "handoff_preflight_matches_live": recorded_digest == live_digest,
+            "stage0_preflight_matches_live": stage0_preflight == live_digest,
+            "historical_model_inputs": pair_inputs,
             "historical_populations": sorted(prior["populations"])}
 
 
@@ -341,9 +364,9 @@ def _packet_source_changes(
 
 
 def _stage0_term(
-    root: Path, pin: Mapping[str, Any], model: Mapping[str, Any], axioms: list[str], entry: Mapping[str, Any],
-) -> None:
-    """Join the archived Stage 0 objects to the current preflight and classified kernel context."""
+    root: Path, pin: Mapping[str, Any], profile_sha256: str, axioms: list[str], entry: Mapping[str, Any],
+) -> str:
+    """Join Stage 0 objects to their own handoff, the live profile and the classified kernel context."""
     from vos import q35d
 
     evidence = root / holdfast_pin.EVIDENCE_REL
@@ -354,9 +377,11 @@ def _stage0_term(
     _require(len(history) == 1 and binding["holdfast_revision"] == entry["holdfast_pin"],
              "Q35d historical handoff revision differs")
     anchor = _Bundle(evidence, history[0]["path"], history[0]["sha256"])
-    _require(receipts.digest_bytes(anchor.member("report.json")) == binding["q35_report_sha256"]
+    raw = anchor.member("report.json")
+    _require(receipts.digest_bytes(raw) == binding["q35_report_sha256"]
              and binding["generation_and_preflight_match"] is binding["stage_0_input_ready"] is True
              and binding["production_qualification"] is False, "Q35d historical preflight differs")
+    preflight = _json(raw, "Q35d historical handoff")["emitter_preflight"]
     generation = term.document("candidate-generation.json")
     compile_result = term.document("compile-result.json")
     closure = term.document("closure-reading.json")
@@ -364,13 +389,14 @@ def _stage0_term(
         _require(binding[name.replace("-", "_") + "_sha256"] == term.files[f"{name}.json"]["sha256"],
                  f"Q35d canonical input differs: {name}")
     inputs = generation["inputs"]
-    _require(binding["model_inputs"] == model == {
+    _require(inputs["configuration"]["sha256"] == profile_sha256
+             and binding["model_inputs"] == preflight["model_inputs"] == {
         "configuration_sha256": inputs["configuration"]["sha256"],
         "project_file_sha256": inputs["project_file"]["sha256"],
         "sources_aggregate": inputs["sources"]["aggregate"],
         "sources_files": inputs["sources"]["files"],
         "target_cmake_sha256": inputs["target_cmake"]["sha256"],
-    }, "Q35d model inputs differ from active preflight")
+    }, "Q35d model inputs differ from the historical preflight or live profile")
     _require(entry["private_term_generation"]["sha256"] == binding["candidate_generation_sha256"]
              == compile_result["candidate_generation_sha256"]
              and compile_result["rocq_sha256"] == entry["prover"]["sha256"]
@@ -391,10 +417,11 @@ def _stage0_term(
              and sorted(proofaudit.kernel_context(context.decode("utf-8"))) == closure["recursive_kernel_axioms"]
              == sorted("rv64d." + name for name in generation["axioms"]["names"]) == axioms,
              "Q35d recursive kernel context differs")
+    return _preflight_digest(preflight)
 
 
 def _stage0(
-    root: Path, pin: Mapping[str, Any], model: Mapping[str, Any], axioms: list[str],
+    root: Path, pin: Mapping[str, Any], profile_sha256: str, axioms: list[str],
 ) -> dict[str, Any]:
     """Rebuild the staged source and interpret the recorded returns without running the prover."""
     from vos import q35d
@@ -402,7 +429,7 @@ def _stage0(
     evidence = root / holdfast_pin.EVIDENCE_REL
     probe = _Bundle(evidence, f"{q35d.ENTRY}/manifest.json", q35d.ENTRY_SHA)
     entry = probe.document("report.json")
-    _stage0_term(root, pin, model, axioms, entry)
+    preflight = _stage0_term(root, pin, profile_sha256, axioms, entry)
     for name, field in (("entry-probe.v.txt", "probe_source"), ("byte-binding.json", "byte_binding"),
                         ("probe.stdout.txt", "stdout"), ("probe.stderr.txt", "stderr")):
         _require(receipts.digest_bytes(probe.member(name)) == entry[field]["sha256"],
@@ -447,6 +474,7 @@ def _stage0(
              "Q35d recorded returns or refusal controls differ")
     return {
         "manifest_sha256": _RETURNS_SHA, "holdfast_revision": entry["holdfast_pin"],
+        "emitter_preflight_sha256": preflight,
         "cases": cases, "refusal_controls": report["refusal_controls"],
         "elapsed_seconds": float(seconds), "peak_rss_kib": int(peak),
         "production_qualification": False, "function_contracts_proved": False,
@@ -486,7 +514,8 @@ def _verify(
     contracts = _continuity(report, predecessor, caller["native_report"], revision, previous_revision)
     packet_changes = (_packet_source_changes(evidence, pin, report["holdfast"]["consumer_files"])
                       if holdfast_handoff_census.requires_packet_reconstruction(revision) else None)
-    emulator = _emulator(root, evidence, report, profile_sha256)
+    stage0 = _stage0(root, pin, profile_sha256, caller["private"]["recursive_kernel_axioms"])
+    emulator = _emulator(root, evidence, report, profile_sha256, stage0["emitter_preflight_sha256"])
     _require(report["controls"] == {
         "stale_pin": {"verdict": "refused", "diagnostic": f"expected current HoldFast pin {revision}"},
         "changed_producer_clause": {"verdict": "refused", "diagnostic": "HoldFast producer contract changed: q25am"},
@@ -511,8 +540,7 @@ def _verify(
         "manifest_sha256": active["sha256"],
         "caller_manifest_sha256": _CALLER_SHA,
         "historical_private_replay": caller["private"],
-        "historical_q35d_stage0": _stage0(root, pin, emulator["current_model_inputs"],
-                                         caller["private"]["recursive_kernel_axioms"]),
+        "historical_q35d_stage0": stage0,
         "emitter": emulator,
         "producer_contracts": contracts,
         "packet_source_changes": packet_changes,

@@ -129,7 +129,13 @@ def input_controls() -> None:
         directory = Path(temporary)
         first = probe.document("report.json")["private_term_files"][0]
         (directory / Path(first["path"]).name).write_bytes(b"substituted")
-        _refuse(lambda: q35d._inputs(ROOT, directory, directory / "work", probe), "private input differs")
+        canonical = holdfast_q35._Bundle(EVIDENCE, f"{q35d.CANONICAL}/manifest.json", q35d.CANONICAL_SHA)
+        model = canonical.document("current-input-binding.json")["model_inputs"]
+        changed = {**model, "sources_aggregate": "0" * 64}
+        for inputs, reason in ((changed, "live model differs from the compiled term"),
+                               (model, "private input differs")):
+            with patch.object(q35d.emitter, "preflight_checkout", return_value={"model_inputs": inputs}):
+                _refuse(lambda: q35d._inputs(ROOT, directory, directory / "work", probe), reason)
 
 
 def result_controls() -> None:

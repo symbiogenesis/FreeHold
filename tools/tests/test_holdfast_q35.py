@@ -28,7 +28,8 @@ def _verify(root: Path, pin: dict[str, Any]) -> dict[str, Any]:
 
 
 def retained_q35() -> None:
-    result = _verify(ROOT, holdfast_pin.load_pin(ROOT))
+    pin = holdfast_pin.load_pin(ROOT)
+    result = _verify(ROOT, pin)
     ensure(result["production_qualified"] is False and result["proof_replayed"] is False
            and result["native_tools_replayed"] is False, "receipt cannot establish qualification")
     private = result["historical_private_replay"]
@@ -40,6 +41,12 @@ def retained_q35() -> None:
     ensure(result["f480_classification_landed"] is True, "named FP axioms receive their landed classification")
     ensure(result["pending_production_machine_inputs"] == ["Q35p-ii", "Q35b-ii"],
            "production inputs remain pending")
+    emission = result["emitter"]
+    current = pin["revision"] != holdfast_q35._PRE_BF16_REVISION
+    ensure(emission["handoff_preflight_matches_live"] is current
+           and (emission["handoff_model_inputs"] == emission["current_model_inputs"]) is current
+           and emission["stage0_preflight_matches_live"] is False,
+           "the historical model received current replay credit")
     reduction = result["historical_q35d_stage0"]
     ensure(reduction["holdfast_revision"] == "d52b107d1c88472550222fc8b609388a6b385e6a"
            and reduction["function_contracts_proved"] is reduction["production_qualification"] is False
@@ -182,6 +189,10 @@ def recomputed_manifest_controls() -> None:
              "retained caller identity"),
             (lambda report: report["emitter_preflight"].update(status="qualified"),
              "recorded emitter preflight"),
+            (lambda report: report["emitter_preflight"]["model_inputs"].update(sources_aggregate="0" * 64),
+             "recorded emitter preflight"),
+            (lambda report: report["emitter_preflight"]["frozen_comparison"].update(candidate="0" * 64),
+             "recorded emitter preflight"),
             (lambda report: report["emulator_pair"]["patched"].update(sail_sha256="0" * 64),
              "historical emulator identities"),
             (lambda report: report["holdfast"]["producer_contracts"].pop("q25am"),
@@ -208,6 +219,41 @@ def recomputed_manifest_controls() -> None:
         source = root / "tools/opam/rocq.lock"
         source.write_bytes(source.read_bytes() + b"\n")
         _refuses(root, pin, "live caller input differs")
+
+
+def emitter_transition() -> None:
+    evidence = ROOT / holdfast_pin.EVIDENCE_REL
+    report = json.loads(read_record(evidence / "holdfast-q35-a7980fc-20261214/report.json"))
+    retained = report["emitter_preflight"]
+    stage0 = holdfast_q35._preflight_digest(retained)
+    profile = receipts.digest(ROOT / "model/config/verifiedos.json")
+    live: dict[str, Any] = emitter.preflight_checkout(ROOT)
+
+    def verify() -> dict[str, Any]:
+        return holdfast_q35._emulator(ROOT, evidence, report, profile, stage0)
+
+    def reject(diagnostic: str) -> None:
+        try:
+            verify()
+        except holdfast_q35.Q35ReceiptError as error:
+            ensure(diagnostic in str(error), str(error))
+        else:
+            raise AssertionError(f"accepted preflight substitution: {diagnostic}")
+
+    for group, field in (("model_inputs", "sources_aggregate"), ("model_inputs", "project_file_sha256"),
+                         ("frozen_comparison", "candidate"), ("retained_source_inputs", "patch_sha256")):
+        changed = deepcopy(live)
+        changed[group][field] = "0" * 64
+        with patch.object(emitter, "preflight_checkout", return_value=changed):
+            reject("reviewed BF16 refresh")
+
+    # Replacing the recorded preflight with today's live inputs would invent a replay.
+    report["emitter_preflight"] = live
+    reject("historical Stage 0 handoff")
+    report["holdfast"]["revision"] = "a" * 40
+    ensure(verify()["handoff_preflight_matches_live"] is True, "fresh matching preflight refused")
+    report["emitter_preflight"] = retained
+    reject("differs from live checkout")
 
 
 def reader_sources() -> None:
@@ -290,6 +336,7 @@ def cases() -> list[Case]:
         Case("retained native development identities, pending production inputs", retained_q35),
         Case("handoff rename binds the retired and replacement modules", handoff_source_rename),
         Case("recomputed manifest and changed source refusal controls", recomputed_manifest_controls),
+        Case("only the reviewed BF16 refresh can follow the historical emitter handoff", emitter_transition),
         Case("exact proof reader transitions", reader_sources),
         Case("Q35d reduction refuses stale inputs, changed outcomes and rehashed claims", stage0_controls),
     ]
