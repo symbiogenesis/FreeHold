@@ -50,6 +50,15 @@ The helper retains the model's BSD-2-Clause notices; the authored local regressi
 uses the same model-tree terms. This incorporation does not change the separate
 comparison gitlink or the curated tree's recorded starting revision.
 
+The curated model also distributes the `vfwmaccbf16.vf` register-group check
+ordering from [sail-riscv PR 2115](https://github.com/riscv/sail-riscv/pull/2115)
+and an independently written [Sail regression](model/model/unit_tests/test_vector_bf16.sail)
+under BSD-2-Clause. The [merge revision's license](https://github.com/riscv/sail-riscv/blob/6e2f7a935b82df6cc5c8eedafa947b8b3cd8d51c/LICENCE),
+read on 2026-12-14, matches [model/LICENCE](model/LICENCE) byte for byte.
+The [adoption contract](docs/implementation/upstream-adoption.md#bf16-widening-legality)
+keeps the integer-register scalar operand and excludes the upstream change
+for accrued floating-point flags.
+
 [model/LICENCE](model/LICENCE) governs the curated tree under BSD-2-Clause and excludes third-party code in `dependencies/`, where ELFIO and SoftFloat retain their own licenses. The capability-helper properties are transcribed for Sail 0.20.2 and the frozen capability widths because the upstream file does not load unchanged; the transcription loads unchanged at the locked 0.20.3. Their separate notice preserves the upstream holders and funding acknowledgements. K-80 checks the tracked license paths in the table.
 
 ELFIO has no release after `Release_3.12`. The vendored headers and README are the untagged `main` commit `660e90514a2e80fba1c55f2cee07bbeda3d1c601`, which includes bounds, overflow and use-after-free fixes, absent from that release, on the non-lazy load path the emulator's loader uses. Its `LICENSE.txt`, SHA-256 `54e2f5ccbae52ada660f9a38658cac957506b3fb94871fc0f056e9916c34aa2f` and read at that commit on 2026-09-29, states MIT, as does the notice each header except `elfio_version.hpp` carries. The local `CMakeLists.txt` is `Release_3.12`'s with a `SYSTEM` include and `SKIP_LINTING` added; it omits the upstream `ario` target and upstream's later top-level-only packaging changes.

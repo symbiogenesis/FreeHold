@@ -1,13 +1,13 @@
 {
   "format": "verifiedos-sail-sources-1",
-  "bundle_sha256": "e33551ed3cd4b1f3fc1d0b221fddd788f59cd932044a18cb9620347129e9ea26",
+  "bundle_sha256": "8d302aeb02143c17d1fa9119b520460ddbe86ecfdea2ada8fca0df240f015357",
   "project_file": {
     "path": "model/model/riscv.sail_project",
-    "sha256": "e22ce7fca44ab5abb625fc17288ef5adbeb37f1bc52d4c2e85133c0e831c5bfe"
+    "sha256": "8757109c43e68e4b2c996c3b472fb4108e4ee817608afd63333337e25a0b1124"
   },
   "sources": {
-    "files": 133,
-    "aggregate": "ab67c310f8cb99069a5c548c9c1ef53f85f78561e7219baa371033bd52285af5",
+    "files": 134,
+    "aggregate": "7805c712aa8d846891ea25555906f46ee89ca643d3bd77e8e9b18c5add9f7a63",
     "sha256": {
       "model/model/core/addr_checks.sail": "95719808062e1e1cf168dabd46c1fa1fb548705bbcfdb1d65f00e19f71f91c44",
       "model/model/core/addr_checks_common.sail": "7089db8f9641d448872104951d9b6249ca4467bf5b4c280d51240b851f9685a5",
@@ -89,7 +89,7 @@
       "model/model/extensions/Zicsr/zicsr_types.sail": "3408aeeb94f158564c7a070d395bcc490641ad7c76cf627f75cc9c2eacad36a9",
       "model/model/extensions/bfloat16/zfbfmin_utils.sail": "f0cc83f40449bfed6e1bbc5f9572a950f0fc8aa30ee08b08651b32eecfb6c439",
       "model/model/extensions/bfloat16/zvfbfmin_insts.sail": "2276078649fa334ad07a1d139836b48a911219aefa266d88e1b0969ffea25bb4",
-      "model/model/extensions/bfloat16/zvfbfwma_insts.sail": "4d025c03ba8bcecd6d99b6d0f3ab007b6bcfd7cd42c0f64acaa75d1dd5c88396",
+      "model/model/extensions/bfloat16/zvfbfwma_insts.sail": "c069d9d4be56cc7c6c6cf97532f2eb84742857d4a51dc998b89f7865a4bd07f2",
       "model/model/extensions/fec/fec_codes.sail": "73d7439ad79c15edbc440b061b5c9e0b57129dd6c47f34867982b366f4f76b5f",
       "model/model/extensions/fec/fec_insts.sail": "7c0839fd92a1ec9c9407392d5782f567a9f9ba4116a29b88576da75dae678d3f",
       "model/model/extensions/keccak/keccak_insts.sail": "0b01f53cb5c3f1d00572b256033e206bd9b639a49a8b6559ba21fffe5b462697",
@@ -140,6 +140,7 @@
       "model/model/unit_tests/test_platform.sail": "098fe90966d93ff1c83435cc33fd934c6617f2807b02e0243e9fba148cf0b639",
       "model/model/unit_tests/test_privilege.sail": "e3ca60d38b3cca5690257cb48324dbc89831f22469b461a18255e090f219a16e",
       "model/model/unit_tests/test_rot.sail": "2da54660db1a71503e11a911de32238418b140763ddaef6f8c54d5c0de9ea61a",
+      "model/model/unit_tests/test_vector_bf16.sail": "eb2e2e54a302b44d3b340d8b79c6c7ba7dda3ab18b5fd732ca5ba10bc648b477",
       "model/model/unit_tests/test_vector_bitcount.sail": "8e854748dc7a3482c8b1e9a6d89cb072270131d7f845b4297a24a59422866c2e",
       "model/model/unit_tests/test_vector_cap.sail": "9e9c01d93a68c31e8dfe7b6a99110d34d32925410b27593961818064f0bf41b1"
     }

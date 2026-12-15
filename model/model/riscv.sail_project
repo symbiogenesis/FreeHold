@@ -378,7 +378,7 @@ postlude {
 unit_tests {
   after postlude
   requires prelude, core, sys, exceptions, postlude, I, CHERI, platform_insts, V_core,
-           V_instructions, V_types, Zvbb, keccak, fec_types, fec_insts, A_types
+           V_instructions, V_types, Zvbb, Zvfbfwma, keccak, fec_types, fec_insts, A_types
 
   files
     unit_tests/test_privilege.sail,
@@ -389,6 +389,7 @@ unit_tests {
     unit_tests/test_matrix_scratchpad.sail,
     unit_tests/test_memory_model.sail,
     unit_tests/test_vector_cap.sail,
+    unit_tests/test_vector_bf16.sail,
     unit_tests/test_vector_bitcount.sail,
     unit_tests/test_keccak.sail,
     unit_tests/test_fec.sail,
