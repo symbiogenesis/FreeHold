@@ -179,6 +179,24 @@ NATIVE_V2_SOURCES: Final = {
 }
 
 
+NATIVE_V2_REVISION: Final = "a7980fcfa2b7b06a6508341a07cd735549745c27"
+SLOT_SOURCES: Final = {
+    **NATIVE_V2_SOURCES,
+    "tools/rocq/native_stage0_ir.v": "690972fe70cfb6eab4a30a5764d536da2a878fd664b6f3380ec62315967aedad",
+    "tools/rocq/native_slot_check.v": "42f80249c9212cb9e6dd90ebb7e7613a8c4815ed8783fd2780430c364359b10b",
+    "tools/toolchain/cli/holdfast_parser.py": "64219242840d7359d4b6443bc4ee5e0cf8acf4fcb800532ecd0ba0037fe6546f",
+    "tools/toolchain/elaborate_protocol.py": "dfd687f94bf798aff41b14947c268aba841367658eb45c6265e5c6dd43bd22a0",
+    "tools/toolchain/first_slice.py": "51c15f9031ee9695dd026c53e9cf443a8481b9b470484a414bf1df74345980b9",
+    "tools/toolchain/native_slot_replay.py": "5b01f6611c2271b9d98972a72c3a4c38ddb4ed7455d6eaa575f52b2f3db7a5ec",
+    "tools/toolchain/native_stage0_ir.py": "a89a17a43cda494ae6415b1bb1f11999dd9fb7767fd5e3584f0c13c3294317be",
+    "tools/toolchain/packet_clight.py": "895d5ca94d8c251cf457181113cbe487daabb70d7072cdb6c1dc4d71210f5816",
+    "tools/toolchain/packet_clight_representation.py": "ceaaf43dc3a5fa58980eec6d410bd94e52bd5394c53762e7aa991de70501ec12",
+    "tools/toolchain/parser/lexer.mll": "7107f08bd8fd6822fe2c8f4973dad81c3e46a3b3d7ddcc81d5b0fb1c6d35acb6",
+    "tools/toolchain/parser/parser.mly": "8c48d130ded5a8f4cb3ad446a49d7b95ce9a028d3a10e8f02ba90d9096e4476e",
+    "tools/toolchain/sync_lowering.py": "3697d3600c5af3f6d1ba3e76fbe453957a7cc5ae28fd4de17919675fd403fd9a",
+}
+
+
 def requires_clight(revision: str) -> bool:
     """New packet handoffs bind erased span resources and the Q39 replay together."""
     return requires_packet_reconstruction(revision) and revision != RECONSTRUCTION_REVISION
@@ -197,6 +215,16 @@ def requires_packet_read(revision: str) -> bool:
 def requires_native_v2(revision: str) -> bool:
     """Require executable constructor arms and module constants on new client exports."""
     return requires_representation(revision) and revision != REPRESENTATION_REVISION
+
+
+def requires_slots(revision: str) -> bool:
+    """The first schema 2 delivery predates the slot replay."""
+    return requires_native_v2(revision) and revision != NATIVE_V2_REVISION
+
+
+def requires_packet_loop(revision: str) -> bool:
+    """Require the caller and full loop after the original reader delivery."""
+    return requires_packet_read(revision) and revision != NATIVE_V2_REVISION
 
 
 _QUALIFIED: Final = "local-qualified-pending-external"
@@ -446,7 +474,8 @@ def validate_handoff_census(
         CLIGHT_REVISION: CLIGHT_SOURCES,
         SESSION_REVISION: SESSION_SOURCES,
         REPRESENTATION_REVISION: REPRESENTATION_SOURCES,
-    }.get(revision, NATIVE_V2_SOURCES)
+        NATIVE_V2_REVISION: NATIVE_V2_SOURCES,
+    }.get(revision, SLOT_SOURCES)
     for path, digest in reviewed_sources.items():
         _require(_closure_digest(closure, path) == digest, f"unreviewed source_closure input {path}")
     _require(_module_path("loop_borrowing") not in closure, "unreviewed Q25cf optional sibling")

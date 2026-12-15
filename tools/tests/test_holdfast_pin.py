@@ -788,6 +788,22 @@ def _diagnostic_parser_and_client_transition() -> None:
         else:
             raise AssertionError("unreviewed precedence transition accepted")
 
+    source, destination = holdfast_pin_replay._LOOP_REVISIONS
+    outputs = {name: pair[1] for name, pair in holdfast_pin_replay._LOOP_PARSER_DIGESTS.items()}
+    ensure(set(parser_check(source, destination, candidate, outputs)) == {"lexer.ml", "parser.ml", "parser.mli"},
+           "reviewed parser and token interface changes refused")
+    for name in outputs:
+        for revision, previous, current in (
+            ("0" * 40, candidate, outputs),
+            (destination, candidate, outputs | {name: candidate[name]}),
+            (destination, candidate | {name: "0" * 64}, outputs),
+        ):
+            try:
+                parser_check(source, revision, previous, current)
+            except ValueError:
+                continue
+            raise AssertionError(f"accepted unreviewed parser transition for {name}")
+
     path = holdfast_pin_replay._DIAGNOSTIC_ELABORATOR_PATH
     old_digest, new_digest = holdfast_pin_replay._DIAGNOSTIC_ELABORATOR_DIGESTS
     old_closure = dict.fromkeys(holdfast_pin_replay._Q25BB_CLIENT_CLOSURE, "0" * 64)
