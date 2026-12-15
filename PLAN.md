@@ -2355,7 +2355,7 @@ independent comparison instruments at their existing assurance boundaries.
   lint covers workflow blocks and scripts with the reviewed binary. **Join:**
   Host CI, every cold Guest lane and boot target workflows.
 - **Rust-only schema qualification. Start:** the shared validator, native census
-  and [upstream conditional-reference fix](https://github.com/Stranger6667/jsonschema/pull/2057).
+  and [conditional-reference fix in the locked wheel](docs/implementation/upstream-prs.md#upstream-60).
   **Owns:** qualify published `jsonschema-rs` wheels against the Python oracle
   under the [release cooldown](tools/README.md#running-them). Keep authored-schema
   duplicate-key refusal and offline resolution. **Check:** preserve each caller's
@@ -2364,9 +2364,9 @@ independent comparison instruments at their existing assurance boundaries.
   compare the complete bound adapter with its Python validator on identical
   inputs. Check decisions and ordered diagnostics before reporting separate
   timings for acceptance, rejection and each fallback path.
-  Remove `jsonschema` only after a published
-  wheel contains the upstream fix and Rust-only validation meets the existing
-  caller and census contracts. **Join:** focused controls, Host CI and the
+  The [published wheel](tools/jsonschema-rs.md#published-wheel-evidence)
+  carries the fix. Remove `jsonschema` only after Rust-only validation meets
+  the existing caller and census contracts. **Join:** focused controls, Host CI and the
   hosted comparison on unchanged inputs. Verify the offline census validator
   accepts whole-valued floats for integer fields and retains parity through
   [full hosted replay and corruption controls](#native-sail-census-validation).
@@ -3002,7 +3002,7 @@ The [merged-upstream review](docs/implementation/upstream-merged-review.md) owns
 
 ### Recommended order
 
-1. Port the Sail vector legality fix; qualify repaired Wasm numeric fixtures before freezing the interpreter corpus.
+1. Retain the [indexed-store regression](docs/implementation/upstream-adoption.md#local-qualification) and qualify [BF16 widening](docs/implementation/upstream-prs.md#upstream-61). Qualify repaired Wasm numeric fixtures before freezing the interpreter corpus.
 2. Trial CHERIoT Rust's existing calling conventions/attributes and newer pointer-width GVN correction for compiler adaptation; [the donor survey](docs/assurance/proof-reuse/languages.md#cheriot-rust-selected-functional-capability-aware-compiler-baseline) inventories them.
 3. Trial Sail dependent-pair emission/configuration refusal at Q35, and coherent Stdlib-bits APIs before more retired-interface glue. Katamaran supplies a method reference across a different protection boundary.
 4. Qualify assertion enablement/locking in the real-core harness; evaluate Mocha AXI collection at fabric binding.
@@ -3012,9 +3012,9 @@ The [merged-upstream review](docs/implementation/upstream-merged-review.md) owns
 
 | Evidence | Next action and boundary |
 | --- | --- |
-| [Indexed segment-store overlap legality](docs/implementation/upstream-merged-review.md#model-and-hardware) | Port the segment-aware helper and `nf` under the Sail workflow. Adapt positive/negative cases to the frozen profile, preserving capability authorization and fault order. Q35/model reconciliation owns acceptance. |
+| [Indexed segment-store overlap legality](docs/implementation/upstream-merged-review.md#model-and-hardware) | Carry the [implemented overlap and fault-order controls](docs/implementation/upstream-adoption.md#local-qualification) through Q35 model reconciliation. The [memory EMUL checks](docs/implementation/upstream-prs.md#upstream-33) remain separate. |
 | [A smaller vector-length representation](docs/implementation/upstream-merged-review.md#model-and-hardware) | Trial `vl`, prove representation agreement and zero-extend at CSR/external interfaces. Preserve the intentional `vstart` exclusion; wholesale register-block import would change the machine. |
-| [Assertion controls that cannot be switched off by the design](docs/implementation/upstream-merged-review.md#model-and-hardware) | R2: compile retained assertions with `--assert`, lock runtime controls, retain a failing property and an attempted disable control. Reconcile imported assertion expectations before enablement. |
+| [Assertion controls that cannot be switched off by the design](docs/implementation/upstream-merged-review.md#model-and-hardware) | Extend the [frame writer's assertion lock](docs/implementation/upstream-adoption.md#local-qualification) to R2's real-core harness. Reconcile imported assertions and verify that a failing property still fires after an attempted disable. |
 | [AXI request, response and completion observation](docs/implementation/upstream-merged-review.md#model-and-hardware) | At R1c-ii fabric binding, compare donor UVM analysis ports before new collection; qualify simulator compatibility or adapt their collection/protocol design to Verilator. Add capability tags, delegated-window identity, reset/cancellation and landed-write/window-close semantics. AXI response alone proves neither persistence nor revocation completion. |
 | [Failing explicitly on unlowered formal checks](docs/implementation/upstream-merged-review.md#model-and-hardware) | Include this refusal in formal-frontend minimum-feature/regression qualification, retaining separate property-preservation checks. |
 | [Concurrency-interface v2](docs/implementation/upstream-merged-review.md#model-and-hardware) | Review backend, runtime and outcome interfaces together. The [newer emitter](docs/implementation/upstream-prs.md#upstream-16) can read CHERI settings. Prove standalone tag and data effects before adopting an adapter. Keep the canonical V1 comparison intact. |
@@ -3036,10 +3036,10 @@ The [merged-upstream review](docs/implementation/upstream-merged-review.md) owns
 
 | Evidence | Next action and boundary |
 | --- | --- |
-| [Official relaxed-SIMD and interpreter repairs](docs/implementation/upstream-merged-review.md#wasm-cryptography-and-compute) | Qualify corrected rules, interpreter and fixtures together before corpus curation. Preserve distinguishing NaNs, rounding boundaries, UTF-8 refusals and chosen relaxed-dot intermediates. Candidate 41's watched #2228 overflow-test PR remains open; #2252 does not merge it. |
+| [Official relaxed-SIMD and interpreter repairs](docs/implementation/upstream-merged-review.md#wasm-cryptography-and-compute) | Qualify the rules, interpreter and fixtures at the [PR 2318 baseline](docs/implementation/contracts/wasm-execution.md#shared-upstream-corpus). Preserve distinguishing NaNs, rounding boundaries, UTF-8 refusals and both deterministic dot choices. Reconcile the [older overflow cases](docs/implementation/upstream-prs.md#upstream-41) with those choices. |
 | [A legal boundary-slice evaluation case](docs/implementation/upstream-merged-review.md#wasm-cryptography-and-compute) | Add evaluator end/empty-slice regressions under Q34g tool/source qualification. Candidate 44's missing bounds premises and nested update paths remain separate. |
 | [A verified P256 inversion implementation](docs/implementation/upstream-merged-review.md#wasm-cryptography-and-compute) | Compare implementation/theorem assumptions with the consumer before choosing generation/lowering. It proves neither current generated Bernstein–Yang divstep output nor target timing. Candidate 40's draft contract repair remains unresolved. |
-| [Basic BF16 arithmetic and signaling-NaN classification](docs/implementation/upstream-merged-review.md#wasm-cryptography-and-compute) | At BF16 oracle qualification, compare operations, signaling NaNs, flags, rounding and FMA double-rounding boundaries. Review the source glob and retained `platform.h` change. An unused macro alone diagnoses no executed NaN bug. |
+| [Basic BF16 arithmetic and signaling-NaN classification](docs/implementation/upstream-merged-review.md#wasm-cryptography-and-compute) | Retain the [exhaustive classifier control](docs/implementation/upstream-adoption.md#local-qualification) on the [vendored SoftFloat revision](THIRD-PARTY.md#vendored-and-redistributed-here). Qualify arithmetic, signaling NaNs, rounding and FMA double-rounding boundaries separately, distinguishing library flags from the model's discarded flags. |
 | [Correct integer div/rem lowering](docs/implementation/upstream-merged-review.md#wasm-cryptography-and-compute) | Add exact-width signed div/rem and defined `x/x` cases to the common pilot; qualify LLVM/pass closure and source UB policy. Selected 7.2 already contains barrier-tail/load-rematerialization #2269: reuse regressions without claiming a missing backport. |
 | [More discriminating compute conformance results](docs/implementation/upstream-merged-review.md#wasm-cryptography-and-compute) | Use corrections in Q30b's frozen fixtures; skips supply no pass. Retain one corpus and separate semantic/certificate duties; CTS success supplies no admission. |
 | [Explicit subgroup-width assumptions](docs/implementation/upstream-merged-review.md#wasm-cryptography-and-compute) | Use donor cases against fixed-32/physical-vector-lane assumptions in a future HIP extension. Subgroups need their own source semantics and frozen membership; no new runtime or expanded pilot is authorized. |
@@ -3052,7 +3052,7 @@ The [merged-upstream review](docs/implementation/upstream-merged-review.md) owns
 | [Inspection and size limits](docs/implementation/upstream-merged-review.md#proof-inspection-and-host-tools) | Include exact regressions in existing prover release/backport qualification. Large-object loading alone establishes neither acceptable memory/runtime nor complete assumptions. |
 | [Conversion-height control and diagnostics](docs/implementation/upstream-merged-review.md#proof-inspection-and-host-tools) | Only trial a separately pinned/audited candidate after establishing a conversion bottleneck. Preserve statement/assumption readings and recursive kernel checks. Measure only on CI; no speedup is assumed. |
 | [Replayable SMT proof interfaces](docs/implementation/upstream-merged-review.md#proof-inspection-and-host-tools) | Try a frozen finite obligation only if it needs this theory coverage. Bind query, declarations, assumptions and incremental scope; reject partial/unsupported results. Lean/F* checking and native decoding have distinct qualification boundaries, supply no Rocq admission and do not replace LRAT. |
-| [Unsigned CLI rejection](docs/implementation/upstream-merged-review.md#proof-inspection-and-host-tools) | Replay `0b-1`/`0o-1`, positive and maximum-value controls; qualify a release/bounded update and fresh hosted model build. No floating CLI consumer is identified for the separate NaN range-validator fix. |
+| [Unsigned CLI rejection](docs/implementation/upstream-merged-review.md#proof-inspection-and-host-tools) | Keep the [parser controls](docs/implementation/upstream-adoption.md#local-qualification) in the fresh hosted model build against the [selected CLI11 source](THIRD-PARTY.md#fetched-at-build-time). The separate floating-point NaN range fix has no identified CLI consumer. |
 | [Already-installed capabilities and immature additions](docs/implementation/upstream-merged-review.md#proof-inspection-and-host-tools) | Keep the existing behavior; evaluate mature lockfile audits when available. |
 
 ### Consume upstream and contribute the portable remainder
