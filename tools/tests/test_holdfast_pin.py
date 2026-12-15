@@ -384,6 +384,7 @@ def _publish_staged_auto_checks_and_cleans_staging() -> None:
                     "matched_base_target_calls": 9,
                     "matched_perturbed_target_calls": 25,
                     "gallina_unchanged": True,
+                    "generated_parser_changes": {"lexer.ml": {}, "parser.ml": {}, "parser.mli": {}},
                     "gallina_sha256": "1" * 64,
                     "first_slice_proof_exports": 84,
                     "source_classifier": {"theorems": ["t1"]},
@@ -468,6 +469,8 @@ def _publish_staged_auto_checks_and_cleans_staging() -> None:
         ensure(holdfast_pin.PIN_FILE in summary["paths_to_stage"], "missing pin file in paths_to_stage")
         ensure(holdfast_pin.check_pin(vos_root) == [], "published fixture must pass check_pin")
         rendered = plan_path.read_text(encoding="utf-8")
+        ensure("generated lexer, parser and token interface" in rendered
+               and "parser interface, lowered C" not in rendered, rendered)
         ensure("Q25at authored packet source-core binding (8 zero-axiom theorems)" in rendered, rendered)
         ensure("The helper parser equation binds 2 authored bodies and 2 call statements." in rendered, rendered)
         ensure("bind the complete validator body and 5 declarations." in rendered, rendered)

@@ -337,7 +337,9 @@ def _render_pin_region(
         )
         parser_changes = comp.get("generated_parser_changes", {})
         parser_match = "parser outputs, "
-        if parser_changes:
+        if "parser.mli" in parser_changes:
+            parser_match = ""
+        elif parser_changes:
             parser_match = "parser interface, " if "lexer.ml" in parser_changes else "lexer and parser interface, "
         p2 = (
             f"The compiler-backed Q25ba replay matches `{prev_short}` on all {elf_count} development ELFs, "
@@ -347,11 +349,12 @@ def _render_pin_region(
             f"The replay checks {exports} first-slice exports without solver-trusted obligations, "
             f"and {classifier_count} classifier theorems and {layout_count} layout and guard theorems with {axiom_clause}."
         )
-        if parser_changes:
-            if "lexer.ml" in parser_changes:
-                p2 += " The reviewed diagnostics change the generated lexer and parser implementations."
-            else:
-                p2 += " The Menhir grammar refactor changes the generated parser implementation."
+        if "parser.mli" in parser_changes:
+            p2 += " The reviewed grammar changes affect the generated lexer, parser and token interface."
+        elif "lexer.ml" in parser_changes:
+            p2 += " The reviewed diagnostics change the generated lexer and parser implementations."
+        elif parser_changes:
+            p2 += " The Menhir grammar refactor changes the generated parser implementation."
         if set(comp.get("codegen_changes", {})) == {"lowered_c_sha256"}:
             p2 = p2.replace("lowered C, Clight and assembly.", "Clight and assembly. "
                             "The FreeHold profile name changes a comment in the lowered C.")
@@ -413,6 +416,13 @@ def _render_pin_region(
                         f" The checksum call replay checks {read['nodes']} observer records and "
                         f"{read['theorems']} theorems. The Clight call returns the selected byte under "
                         "explicit external operation laws. Changing the result temporary breaks the proof."
+                    )
+                if (caller := clight.get("caller")) and (loop := clight.get("loop")):
+                    p2 += (
+                        f" The caller replay checks {caller['linkage_theorems']} linkage and "
+                        f"{caller['theorems']} caller theorems. The {loop['theorems']} loop theorems cover "
+                        f"the complete checksum under external operation laws for "
+                        f"{caller['operations'] + loop['additional_moves']} typed operations."
                     )
             if "checksum_sites" in src_info:
                 sites = int(src_info["checksum_sites"])
