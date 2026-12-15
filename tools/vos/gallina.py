@@ -25,8 +25,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from vos import env, proofs
-from vos.env import switch_env as switch_env
 
+switch_env = env.switch_env
 VECTOR_SWITCH = env.ROCQ_SWITCH
 VECTOR_ROCQ_VERSION = env.ROCQ_VERSION
 

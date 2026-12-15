@@ -196,7 +196,7 @@
     },
     {
       "path": "tools/vos/env.py",
-      "sha256": "53519b372a8f812598cd271c610e90d2a27ee7deaa61e1a1ae4bdd34b4a676eb"
+      "sha256": "8fbdd88fbb8aa2202850d65718ecaa0931143ce12da5ed57e5e0e0e5477704c2"
     },
     {
       "path": "tools/vos/extracted_proofs.py",
@@ -212,7 +212,7 @@
     },
     {
       "path": "tools/vos/gallina.py",
-      "sha256": "b1f9dbd78793cec24ead66106535d661e140c88c781c5c1af795eaa9a28531df"
+      "sha256": "c65d7b08c49bf365dbcf8a81d64f0fc83f1455b2d5515d386b54ae8eb599ae6a"
     },
     {
       "path": "tools/vos/holdfast_packet_caller.py",

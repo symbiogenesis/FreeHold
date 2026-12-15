@@ -334,7 +334,7 @@ def switch_env(switch: str) -> dict[str, str]:
 
 def _apply_opam_env() -> None:
     """Apply the Sail switch to the guest toolchain when opam is installed."""
-    if shutil.which("opam"):
+    if shutil.which("opam") is not None:
         os.environ.update(switch_env(SAIL_SWITCH))
 
 
