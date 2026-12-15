@@ -6,6 +6,7 @@ import io
 import json
 import os
 import subprocess
+import sys
 import tempfile
 from contextlib import ExitStack, redirect_stderr, redirect_stdout
 from pathlib import Path
@@ -13,7 +14,7 @@ from types import SimpleNamespace
 from typing import cast
 from unittest.mock import Mock, call, patch
 
-from tests.harness import Case, ensure, sandbox_tree
+from tests.harness import TOOLS, Case, ensure, sandbox_tree
 from vos import env, model_corpus, receipts
 from vos.cli import model
 
@@ -40,6 +41,28 @@ def _corpus_fixture(e: env.Environment) -> Path:
 def _seal(suite: Path) -> None:
     """Write the manifest configure leaves beside a suite it extracted, as it stands."""
     model_corpus.corpus_manifest(suite).write_bytes(model_corpus.corpus_listing(suite, _CORPUS_DIGEST))
+
+
+def _lazy_commands() -> None:
+    script = """
+import sys
+from vos.cli import model
+try:
+    model.main(["--help"])
+except SystemExit as exit:
+    if exit.code != 0:
+        raise
+heavy = {"vos.differential", "vos.block_persistence", "vos.model_dependencies"}
+if loaded := heavy.intersection(sys.modules):
+    raise RuntimeError(f"help loaded command dependencies: {loaded}")
+if model.differential is not sys.modules["vos.differential"]:
+    raise RuntimeError("command did not use the shared differential module")
+if heavy.intersection(sys.modules) != {"vos.differential"}:
+    raise RuntimeError("loading one handler imported unrelated commands")
+"""
+    done = subprocess.run([sys.executable, "-X", "lazy_imports=normal", "-c", script],
+                          cwd=TOOLS, capture_output=True, text=True, check=False, timeout=60)
+    ensure(done.returncode == 0, f"model command import isolation failed: {done.stderr}")
 
 
 def _solver_failure() -> None:
@@ -923,7 +946,8 @@ def _member_terminal_isolation() -> None:
 
 
 def cases() -> list[Case]:
-    return [Case("solver-failure", _solver_failure), Case("detach-race", _detach_race),
+    return [Case("lazy-command-imports", _lazy_commands),
+            Case("solver-failure", _solver_failure), Case("detach-race", _detach_race),
             Case("reference-failure", _reference_failure), Case("stale-build", _stale_build),
             Case("refused-evidence-is-recorded", _refused_evidence_is_recorded),
             Case("proof-publication-keeps-build-identity", _proof_publication_keeps_build_identity),
