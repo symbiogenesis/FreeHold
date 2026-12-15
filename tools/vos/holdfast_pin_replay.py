@@ -29,6 +29,7 @@ from vos import (
     copy_q25bb_client,
     copy_target,
     holdfast_footprint,
+    holdfast_frontend,
     holdfast_handoff_census,
     holdfast_packet_entry,
     holdfast_pin,
@@ -203,7 +204,7 @@ _PRECEDENCE_PARSER_DIGESTS: Final = {
 # Bitwise assignments, ownership loops, tuple punctuation and calculation
 # proofs change both generated implementations and the token interface.
 _LOOP_REVISIONS: Final = (
-    holdfast_handoff_census.NATIVE_V2_REVISION, "1c6dced1f88e725ab3e1389e862a0d96f5ed0b15",
+    holdfast_handoff_census.NATIVE_V2_REVISION, holdfast_handoff_census.SLOT_REVISION,
 )
 _LOOP_PARSER_DIGESTS: Final = {
     name: (_PRECEDENCE_PARSER_DIGESTS[name][1], current)
@@ -1688,6 +1689,31 @@ print(json.dumps({
 """
 
 
+def _packet_lowering(source: Path, lane: Path, env: Mapping[str, str]) -> tuple[bytes, bytes]:
+    """Export the full synchronous lowering and replay its map against the emitted C."""
+    variables = dict(env, PYTHONPYCACHEPREFIX=str(lane / "pycache" / "lowering"))
+    with tempfile.TemporaryDirectory(dir=lane) as directory:
+        snapshot = Path(directory) / "packet-lowering.json"
+        emitted = Path(directory) / "packet-full.c"
+
+        def run(command: str, *args: str) -> bytes:
+            proc = _run_holdfast_cli(
+                source, ["holdfast-parser", command, "examples/first_slice.hf", *args], env=variables,
+            )
+            _require(proc.returncode == 0, f"{command} failed:\n{proc.stderr}")
+            return proc.stdout.encode()
+
+        run("lower-sync", "--output", str(emitted))
+        run("inspect-lowering", "--output", str(snapshot))
+        result = run("inspect-lowering", "--snapshot", str(snapshot), "--c-source", str(emitted))
+        publication = snapshot.read_bytes()
+        checked = holdfast_readiness._json_object(snapshot, result, None)
+        _require(checked.get("status") == "checked"
+                 and _json_digest(checked) == _json_digest(holdfast_readiness._json_object(snapshot, publication, None)),
+                 "HoldFast refused or changed the packet lowering snapshot")
+        return publication, emitted.read_bytes()
+
+
 def replay_q25ba(
     root: Path,
     source: Path,
@@ -2098,6 +2124,9 @@ def replay_q25ba(
         need_loop = holdfast_handoff_census.requires_packet_loop(target_revision)
         f_caller = pool.submit(_run_clight, "check-packet-caller") if need_loop else None
         f_loop = pool.submit(_run_clight, "check-packet-loop") if need_loop else None
+        need_decision = holdfast_handoff_census.requires_packet_decision(target_revision)
+        f_decision = pool.submit(_run_clight, "check-packet-decision") if need_decision else None
+        f_lowering = pool.submit(_packet_lowering, source, q_lane, env) if need_decision else None
         f_verify = pool.submit(_run_verify)
         f_portable = pool.submit(_run_portable)
         f_bindings = pool.submit(_run_bindings)
@@ -2330,6 +2359,15 @@ def replay_q25ba(
 
     readiness_audits: dict[str, Any] = {}
     extra_audit_files: list[tuple[str, bytes, str]] = []
+    if f_lowering is not None:
+        snapshot, emitted = f_lowering.result()
+        readiness_audits["packet_lowering"] = holdfast_frontend.verify_lowering(
+            frontend, snapshot, emitted, handoff, receipt,
+        )
+        extra_audit_files.extend((
+            ("packet-lowering.json.gz", gzip.compress(snapshot, mtime=0), "gzip"),
+            ("packet-full.c.gz", gzip.compress(emitted, mtime=0), "gzip"),
+        ))
     if f_clight is not None:
         clight_raw = f_clight.result()
         dump = (receipt_dir / "first_slice/first_slice.light.c").read_bytes()
@@ -2337,10 +2375,12 @@ def replay_q25ba(
         read = f_read.result() if f_read is not None else None
         caller = f_caller.result() if f_caller is not None else None
         loop = f_loop.result() if f_loop is not None else None
+        decision = f_decision.result() if f_decision is not None else None
         readiness_audits["packet_clight"] = holdfast_readiness.verify_packet_clight(
-            clight_raw, dump, receipt, handoff, representation, read, caller, loop,
+            clight_raw, dump, receipt, handoff, representation, read, caller, loop, decision,
         )
-        for name, raw in (("representation", representation), ("read", read), ("caller", caller), ("loop", loop)):
+        for name, raw in (("representation", representation), ("read", read), ("caller", caller),
+                          ("loop", loop), ("decision", decision)):
             if raw is not None:
                 extra_audit_files.append((f"packet-{name}.json", raw, "identity"))
         extra_audit_files.extend((

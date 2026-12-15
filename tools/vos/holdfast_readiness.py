@@ -2363,6 +2363,22 @@ def _identity_member(directory: Path, name: str, entry: Mapping[str, Any], label
     return raw
 
 
+def _packet_gzip(directory: Path, members: Mapping[str, Any], name: str) -> bytes:
+    """Bind both compressed and decoded packet inputs to the selected manifest."""
+    entry = _as_dict(members.get(name), f"q25ba manifest member {name}")
+    stored = _retained_bytes(directory / name)
+    if (entry.get("path") != name or entry.get("encoding") != "gzip"
+            or entry.get("stored_bytes") != len(stored) or entry.get("stored_sha256") != _sha256_bytes(stored)):
+        raise ReadinessError(f"packet {name} storage differs from manifest")
+    try:
+        raw = gzip.decompress(stored)
+    except (OSError, EOFError) as error:
+        raise ReadinessError(f"invalid packet {name}") from error
+    if entry.get("bytes") != len(raw) or entry.get("sha256") != _sha256_bytes(raw):
+        raise ReadinessError(f"packet {name} differs from manifest")
+    return raw
+
+
 def _load_copy_members(
     directory: Path, manifest_sha: str,
 ) -> tuple[dict[str, dict[str, Any]], dict[str, str]]:
@@ -2913,18 +2929,7 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
     )
 
     if holdfast_handoff_census.requires_clight(q25ba_rev):
-        name = "first_slice.light.c.gz"
-        entry = _as_dict(members.get(name), f"q25ba manifest member {name}")
-        stored = _retained_bytes(q25ba_dir / name)
-        if (entry.get("path") != name or entry.get("encoding") != "gzip"
-                or entry.get("stored_bytes") != len(stored) or entry.get("stored_sha256") != _sha256_bytes(stored)):
-            raise ReadinessError("packet Clight dump storage differs from manifest")
-        try:
-            dump = gzip.decompress(stored)
-        except (OSError, EOFError) as error:
-            raise ReadinessError("invalid packet Clight dump") from error
-        if entry.get("bytes") != len(dump) or entry.get("sha256") != _sha256_bytes(dump):
-            raise ReadinessError("packet Clight dump differs from manifest")
+        dump = _packet_gzip(q25ba_dir, members, "first_slice.light.c.gz")
         representation = (read_packet_member("packet-representation.json")
                           if holdfast_handoff_census.requires_representation(q25ba_rev) else None)
         read = read_packet_member("packet-read.json") if holdfast_handoff_census.requires_packet_read(q25ba_rev) else None
@@ -3044,6 +3049,17 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
             scorecard["frontend"] = holdfast_frontend.verify(
                 frontend, frontend_producer, handoff, packet_qualification, qual,
             )
+            if holdfast_handoff_census.requires_packet_decision(q25ba_rev):
+                lowering = holdfast_frontend.verify_lowering(
+                    frontend, _packet_gzip(q25ba_dir, members, "packet-lowering.json.gz"),
+                    _packet_gzip(q25ba_dir, members, "packet-full.c.gz"), handoff, packet_qualification,
+                )
+                audits = _as_dict(full_comparison.get("readiness_audits"), "q25ba.readiness_audits")
+                recorded = _as_dict(audits.get("packet_lowering"), "q25ba.packet_lowering")
+                if readiness_audits is None or _canonical_json(recorded) != _canonical_json(lowering):
+                    raise ReadinessError("packet lowering summary differs from the verified snapshot")
+                readiness_audits["packet_lowering"] = lowering
+                ready_locally.append("q25at_packet_guards_in_full_c")
         except ValueError as error:
             raise ReadinessError(f"retained frontend trial: {error}") from error
         ready_locally.append("q25at_packet_and_copy_guarded_lowerings")
