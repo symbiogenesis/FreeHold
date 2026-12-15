@@ -278,6 +278,9 @@ def _nested_solver_environment() -> None:
 def _malformed_and_failed_discovery() -> None:
     with fixture() as at:
         original = subject.capture(at.build, at.source)
+        _refuses(subject.validate, {**original, "unexpected": False})
+        for missing in original:
+            _refuses(subject.validate, {key: value for key, value in original.items() if key != missing})
         for key, value in (("schema", "old"), ("files", {}), ("tools", {}),
                            ("population", []), ("compiler_ids", {}),
                            ("targets", {}), ("complete", 1)):

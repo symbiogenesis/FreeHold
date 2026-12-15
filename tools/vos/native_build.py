@@ -350,7 +350,7 @@ def _strings(raw: object, label: str) -> dict[str, str]:
 
 
 def _record(raw: object) -> Manifest:
-    if not isinstance(raw, dict) or set(raw) != set(Manifest.__annotations__):
+    if not isinstance(raw, dict) or raw.keys() != Manifest.__required_keys__:
         raise ValueError("malformed native input identity")
     schema, build, source = raw.get("schema"), raw.get("build_root"), raw.get("source_root")
     complete, population = raw.get("complete"), raw.get("population")
