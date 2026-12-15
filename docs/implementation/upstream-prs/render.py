@@ -37,6 +37,8 @@ class Pull(TypedDict):
     url: str
     state: str
     isDraft: bool
+    mergeable: NotRequired[str]
+    reviewDecision: NotRequired[str]
     headRefOid: str
     updatedAt: str
     mergedAt: str | None
@@ -77,7 +79,8 @@ PLAN = HERE.parents[2] / "PLAN.md"
 PLAN_START = "<!-- upstream-backlog:start -->"
 PLAN_END = "<!-- upstream-backlog:end -->"
 PLAN_LINK = "../../PLAN.md#upstream-contributions-and-adoption"
-FIELDS = ("number,title,url,state,isDraft,headRefOid,updatedAt,mergedAt,statusCheckRollup")
+FIELDS = ("number,title,url,state,isDraft,mergeable,reviewDecision,headRefOid,updatedAt,"
+          "mergedAt,statusCheckRollup")
 ORIGINAL_IDS = frozenset(str(i) for i in range(1, 16))
 
 
@@ -157,12 +160,25 @@ def cell(value: str) -> str:
     return value.replace("|", "\\|").replace("\n", " ")
 
 
+def pull_status(pull: Pull) -> str:
+    """GitHub can retain the draft flag after a PR merges or closes."""
+    if pull["state"] != "OPEN":
+        return pull["state"].capitalize()
+    status = "Draft" if pull["isDraft"] else "Open"
+    blockers = []
+    if pull.get("mergeable") == "CONFLICTING":
+        blockers.append("merge conflict")
+    if pull.get("reviewDecision") == "CHANGES_REQUESTED":
+        blockers.append("changes requested")
+    return f"{status} ({', '.join(blockers)})" if blockers else status
+
+
 def pull_review(item: Item, pull: Pull) -> list[str]:
     """Keep authored and watched PRs subject to the same evidence presentation."""
     lines = [
         f"<a id=\"upstream-{item['id'].lower()}\"></a>",
         f"### {item['id']}. {item['repository']} #{pull['number']}", "",
-        f"[{pull['title']}]({pull['url']}) — **{pull['state'].capitalize()}**.", "",
+        f"[{pull['title']}]({pull['url']}) — **{pull_status(pull)}**.", "",
         f"Current head: `{pull['headRefOid']}`.", "",
     ]
     if "priority" in item:
@@ -228,7 +244,7 @@ def render_backlog(snapshot: Snapshot) -> str:
         pull = pulls.get(item["pr"] or "")
         link = (f"[#{pull['number']}]({pull['url']})" if pull else
                 f"[Reference]({item['issue']})" if item["issue"] is not None else "n/a")
-        status = ("Draft" if pull["isDraft"] else pull["state"].capitalize()) if pull else "**TBD**"
+        status = pull_status(pull) if pull else "**TBD**"
         if item.get("kind") == "backport":
             status = "Backport follow-up"
         elif item.get("kind") == "proposal":
@@ -330,7 +346,8 @@ def render(snapshot: Snapshot) -> str:
         "python docs/implementation/upstream-prs/render.py --check", "```", "",
         "Discovery is bounded to authored PRs created since the recorded date in listed "
         "upstreams; upstream-owned watch PRs require explicit mappings. Refresh reads "
-        "every mapped PR, preserves review notes and flags changed PR heads. New authored PRs "
+        "every mapped PR, preserves review notes and flags changed PR heads. Both views "
+        "show reported merge conflicts and requests for changes on open PRs. New authored PRs "
         "in a listed upstream stop refresh until their mapping is reviewed. Update the "
         "human review and next action when discussion or evidence changes; "
         "`--check` checks agreement with the captured snapshot, not live GitHub freshness.", "",
