@@ -476,6 +476,36 @@ def _reject_execution(action: Callable[[], object], reason: str) -> None:
         raise AssertionError(f"accepted invalid IR execution: {reason}")
 
 
+def _pilot_replay_identity() -> None:
+    handoff = {"git_revision": "a" * 40, "manifest_sha256": "b" * 64}
+    raw = json.dumps(handoff).encode()
+    clients = {"first_slice": _sha(b"packet"), "copy_service": _sha(b"copy")}
+    projection = b"projected input"
+    slots = {"projection_sha256": _sha(projection), "accepted": True}
+    encoded = (json.dumps(slots, sort_keys=True, indent=2) + "\n").encode()
+    files = {"handoff/handoff.json": _sha(raw), "packet-ir.json": clients["first_slice"],
+             "copy-ir.json": clients["copy_service"], "copy-slots.json": _sha(encoded),
+             "emitted_slots.v": _sha(projection)}
+    review = {**handoff, "schema": 1, "scope": "holdfast-freehold-pilot-review",
+              "slot_projection_sha256": _sha(projection), "files_sha256": files}
+    expected = holdfast_native_ir._pilot_inputs(review, handoff, raw)
+    check = holdfast_native_ir._check_pilot
+    check(expected, clients, slots)
+    check(expected, clients, slots, raw_slots=encoded, projection=projection)
+    for name in ("copy-ir.json", "packet-ir.json", "copy-slots.json", "emitted_slots.v"):
+        _reject_execution(lambda n=name: check(expected | {n: "0" * 64}, clients, slots), "pilot native outputs")
+    _reject_execution(lambda: check(expected, clients, slots | {"accepted": False}), "pilot native outputs")
+    _reject_execution(lambda: check(expected, clients, slots, raw_slots=encoded.strip(), projection=projection),
+                      "slot report bytes")
+    _reject_execution(lambda: check(expected, clients, slots, raw_slots=encoded, projection=projection + b"\n"),
+                      "projected Rocq input")
+    _reject_execution(lambda: holdfast_native_ir._pilot_inputs(review, handoff, raw + b"\n"), "pilot identity")
+    _reject_execution(lambda: holdfast_native_ir._pilot_inputs(review | {"git_revision": "c" * 40}, handoff, raw),
+                      "pilot identity")
+    del files["copy-slots.json"]
+    _reject_execution(lambda: holdfast_native_ir._pilot_inputs(review, handoff, raw), "native pilot digest")
+
+
 def _raw_replay_identity() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
@@ -968,6 +998,7 @@ def cases() -> list[Case]:
         Case("holdfast-native-ir-finite-range-shapes", _finite_range_shapes),
         Case("holdfast-native-ir-required-call-frame-observations", _call_frame_observations),
         Case("holdfast-native-ir-raw-replay-identity", _raw_replay_identity),
+        Case("holdfast-native-ir-pilot-replay-identity", _pilot_replay_identity),
         Case("holdfast-native-ir-retained-execution", _execution_receipts),
         Case("holdfast-native-ir-execution-span-authority", _execution_spans),
         Case("holdfast-native-ir-static-span-authority", _static_span_authority),
