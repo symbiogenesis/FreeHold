@@ -10,7 +10,7 @@ from contextlib import ExitStack
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Self, override
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 from tests import compiler_fixture
 from tests.harness import TOOLS, Case, ensure
@@ -500,7 +500,7 @@ def _joined_boot_case(scenario: str) -> None:
         lines += ["T 0 28\n", "W 0000000000004000 8 0 0101000000000041\n", "SUCCESS\n"]
         if scenario != "missing-exit":
             # The final commit record deliberately has no newline. Both the
-            # boot projector and the retained lifecycle reader must see it.
+            # boot projector and the lifecycle observer must see it.
             lines.append("W 0000000000004000 8 0 " +
                          ("0000000000000003" if scenario == "htif-failure" else "0000000000000001"))
         if scenario == "late-failure":
@@ -548,20 +548,21 @@ def _joined_boot_case(scenario: str) -> None:
             def cancel(self) -> None:
                 pass
 
-        def lifecycle(log: Path, *_args: object) -> dict[str, object]:
-            with log.open(encoding="utf-8") as retained:
-                ensure(list(retained) == lines,
-                       "lifecycle observer did not receive every streamed byte and final line")
-            return {"ok": scenario != "lifecycle-failure"}
-
         case = scalar_join.TargetCase(out / "simulator", out / "profile", out, name,
             {"_start": 0x1000, "supervisor_entry": 0x2000,
              "scalar_join_copy_entry": 0x3000, "tohost": 0x4000},
             (0, 0), (0, 0), {}, 100, 10)
         with (patch.object(boot.subprocess, "Popen", Process),
               patch.object(boot.threading, "Timer", Timer),
-              patch.object(scalar_join, "observations", lifecycle)):
+              patch.object(scalar_join, "_ScalarJoinObserver", autospec=True) as lifecycle):
+            lifecycle.return_value.finish.return_value = {"ok": scenario != "lifecycle-failure"}
             result = scalar_join.execute_case(case)
+        lifecycle.assert_called_once_with(case.symbols, case.windows, case.bitmap, case.bound,
+                                          case.name, case.expected_manifest)
+        ensure(lifecycle.return_value.method_calls == [*(call.feed(line) for line in lines), call.finish()],
+               "lifecycle observer must see every line in order before finishing")
+        ensure((out / f"{name}.trace").read_bytes() == text.encode("utf-8"),
+               "retained trace differs from the streamed bytes")
         passed = scenario in {"normal", "stale", "incomplete", "manifest-write"}
         ensure(result["ok"] is passed, f"joined boot result changed for {scenario}: {result}")
         observed = result["boot_observation"]

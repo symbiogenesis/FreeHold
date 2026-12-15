@@ -21,16 +21,18 @@ a test module's topic is answered by a module on either side of the package spli
 command's own test out of the rule as a special case nobody wrote down.
 """
 
-import argparse
 import hashlib
 import json
 import re
 from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any, TypedDict
+from typing import TYPE_CHECKING, Any, TypedDict
 
 from vos import corpus, memplan
+
+if TYPE_CHECKING:
+    from argparse import Action
 
 type DigestSources = Callable[[Path, tuple[str, ...]], dict[str, str]]
 type Replay = Callable[[list[str]], tuple[int, Any]]
@@ -159,24 +161,13 @@ class Inventory(TypedDict):
     actions: list[ActionEntry]
 
 
-def choices(parser: argparse.ArgumentParser) -> tuple[str, ...]:
-    """Every action the parser accepts, read from the parser rather than restated.
-
-    argparse publishes no reader for its own actions, so the positional's `choices` is
-    reached through the parser's action list. Fail-closed: a parser this finds no choice
-    set in raises, because an empty action inventory would pass every rule below over
-    nothing.
-    """
-    for action in parser._actions:
-        if not action.option_strings and action.choices:
-            return tuple(str(choice) for choice in action.choices)
-    raise ValueError("the static-memory parser declares no positional action choices")
-
-
-def registration(parser: argparse.ArgumentParser, shared_sources: tuple[str, ...],
+def registration(action: Action, shared_sources: tuple[str, ...],
                  per_action: dict[str, tuple[str, ...]]) -> Registration:
-    """Snapshot the actual parser's accepted actions and command-owned source sets."""
-    return {"choices": choices(parser), "shared_sources": tuple(shared_sources),
+    """Snapshot the command positional's choices and the declared source sets."""
+    if action.dest != "action" or action.option_strings or not action.choices:
+        raise ValueError("the static-memory parser declares no positional action choices")
+    return {"choices": tuple(str(choice) for choice in action.choices),
+            "shared_sources": tuple(shared_sources),
             "per_action": dict(per_action)}
 
 

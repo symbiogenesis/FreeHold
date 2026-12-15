@@ -94,10 +94,11 @@ def read_input(path: Path) -> tuple[object, str]:
     return json.loads(data), hashlib.sha256(data).hexdigest()
 
 
-def parser() -> argparse.ArgumentParser:
+def parser() -> tuple[argparse.ArgumentParser, manifest.Registration]:
+    """Capture the command inventory from the same action used to parse the request."""
     result = argparse.ArgumentParser(suggest_on_error=True, description=__doc__.splitlines()[0])
-    result.add_argument("action", choices=("corpus", "compare", "check",
-                                          *EXPERIMENT_SOURCES))
+    action = result.add_argument("action", choices=("corpus", "compare", "check",
+                                                   *EXPERIMENT_SOURCES))
     result.add_argument("--json", action="store_true", help="emit the replayable receipt")
     result.add_argument("--case", help="select one named synthetic witness")
     result.add_argument("--contract", type=Path, help="read one explicit research contract")
@@ -110,12 +111,7 @@ def parser() -> argparse.ArgumentParser:
                         help="scale only: bounded existing Q5 enumeration leaves")
     result.add_argument("--replay", action="store_true",
                         help="manifest only: replay every other action at its smallest budget")
-    return result
-
-
-def registration() -> manifest.Registration:
-    """Supply the inventory with the command's actual parser and source declarations."""
-    return manifest.registration(parser(), SOURCES, EXPERIMENT_SOURCES)
+    return result, manifest.registration(action, SOURCES, EXPERIMENT_SOURCES)
 
 
 def replay(argv: list[str]) -> tuple[int, Any]:
@@ -126,11 +122,11 @@ def replay(argv: list[str]) -> tuple[int, Any]:
     return code, json.loads(stream.getvalue())
 
 
-def experiment(args: argparse.Namespace, root: Path) -> int:
+def experiment(args: argparse.Namespace, root: Path, registration: manifest.Registration) -> int:
     """Keep new research receipts separate from ordinary supplied-plan checking."""
     receipt = identity(root, (*SOURCES, *EXPERIMENT_SOURCES[args.action]))
     if args.action == "manifest":
-        result = manifest.report(root, registration(), digest_sources=digests,
+        result = manifest.report(root, registration, digest_sources=digests,
                                  run=replay, replay=args.replay)
     elif args.action == "structure":
         result = structure.report(receipt["revision"])
@@ -210,27 +206,28 @@ def selected(args: argparse.Namespace,
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = parser().parse_args(argv)
+    command, registration = parser()
+    args = command.parse_args(argv)
     if args.max_nodes is not None and args.max_nodes < 1:
-        parser().error("--max-nodes must be positive")
+        command.error("--max-nodes must be positive")
     if args.max_nodes is not None and args.action not in ("compare", "scale"):
-        parser().error("--max-nodes is supported by compare and scale")
+        command.error("--max-nodes is supported by compare and scale")
     if args.sizes is not None and (args.action != "scale" or any(n < 1 for n in args.sizes)):
-        parser().error("--sizes requires scale and positive object counts")
+        command.error("--sizes requires scale and positive object counts")
     if args.q5_max_leaves is not None and (args.action != "scale" or args.q5_max_leaves < 1):
-        parser().error("--q5-max-leaves requires scale and a positive budget")
+        command.error("--q5-max-leaves requires scale and a positive budget")
     if args.replay and args.action != "manifest":
-        parser().error("--replay requires manifest")
+        command.error("--replay requires manifest")
     if args.case and args.contract:
-        parser().error("--case and --contract are mutually exclusive")
+        command.error("--case and --contract are mutually exclusive")
     if args.candidate and (args.action != "check" or not args.contract):
-        parser().error("--candidate requires check --contract")
+        command.error("--candidate requires check --contract")
     if args.action in EXPERIMENT_SOURCES and (args.case or args.contract or args.candidate):
-        parser().error("this experiment uses declared fixtures; case/contract/candidate are unsupported")
+        command.error("this experiment uses declared fixtures; case/contract/candidate are unsupported")
     root = Path(__file__).resolve().parents[3]
     try:
         if args.action in EXPERIMENT_SOURCES:
-            return experiment(args, root)
+            return experiment(args, root, registration)
         args.max_nodes = args.max_nodes or 100000
         report = identity(root, SOURCES)
         cases, bindings = selected(args, report["revision"])

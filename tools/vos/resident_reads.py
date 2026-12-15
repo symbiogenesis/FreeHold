@@ -11,7 +11,6 @@ import hashlib
 import sys
 from dataclasses import asdict, dataclass, fields, replace
 from pathlib import Path
-from types import MappingProxyType
 from typing import TYPE_CHECKING, Literal
 
 from vos import receipts
@@ -140,7 +139,7 @@ class Service:
         self._bounds = bounds
         self.defect = defect
         self._cells: dict[str, Value] = {}
-        self._classes: dict[str, WriteClass] | MappingProxyType[str, WriteClass] = {}
+        self._classes: dict[str, WriteClass] | frozendict[str, WriteClass] = {}
         self.writes: list[Write] = []
         self.operation = "initialization"
         for name, value in (("next-token", 0), ("last-version", 0), ("boot", 0),
@@ -157,7 +156,7 @@ class Service:
                 self._declare(f"{name}.{holder}", value, "session-private")
             self._declare(f"request.{holder}", None, "spsc")
             self._declare(f"response.{holder}", None, "spsc")
-        self._classes = MappingProxyType(self._classes)
+        self._classes = frozendict(self._classes)
 
     @property
     def bounds(self) -> Bounds:

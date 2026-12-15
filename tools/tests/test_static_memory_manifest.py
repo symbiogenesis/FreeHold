@@ -29,18 +29,23 @@ ROOT = Path(__file__).resolve().parents[2]
 SPDX = "# SPDX-License-Identifier: Apache-2.0\n"
 
 
+def _registration() -> manifest.Registration:
+    _, registration = cli.parser()
+    return registration
+
+
 def _report(root: Path, *, replay: bool = False) -> dict[str, Any]:
-    return manifest.report(root, cli.registration(), digest_sources=cli.digests,
+    return manifest.report(root, _registration(), digest_sources=cli.digests,
                            run=cli.replay, replay=replay)
 
 
 def _replay_action(action: str) -> manifest.ReplayEntry:
-    return manifest.replay_action(action, cli.registration(), cli.replay)
+    return manifest.replay_action(action, _registration(), cli.replay)
 
 
 def _artifact_files() -> dict[str, str]:
     """The artifact's own inventory, as the contents of a throwaway tree."""
-    items = manifest.inventory(ROOT, cli.registration(), cli.digests)
+    items = manifest.inventory(ROOT, _registration(), cli.digests)
     return {entry["path"]: (ROOT / entry["path"]).read_text(encoding="utf-8")
             for entry in items["files"] if entry["present"]}
 
@@ -79,7 +84,8 @@ def _named(errors: list[str], path: str, phrase: str) -> bool:
 
 
 def _inventory_is_computed_and_complete() -> None:
-    items = manifest.inventory(ROOT, cli.registration(), cli.digests)
+    command, registration = cli.parser()
+    items = manifest.inventory(ROOT, registration, cli.digests)
     paths = {entry["path"]: entry for entry in items["files"]}
     for rel in (manifest.GENERATOR, manifest.ARTIFACT_DOC, manifest.AGENDA, manifest.PLAN,
                 manifest.COMMAND_MODULE, *manifest.GENERATED):
@@ -88,8 +94,10 @@ def _inventory_is_computed_and_complete() -> None:
     ensure(paths[manifest.GENERATOR]["sha256"] == bound[manifest.GENERATOR],
            "the manifest and the action receipts must hash bytes the same way")
     registered = {entry["action"] for entry in items["actions"]}
-    ensure(registered == set(cli.registration()["choices"]) and manifest.ACTION in registered,
+    ensure(registered == set(registration["choices"]) and manifest.ACTION in registered,
            "every accepted action is inventoried, read from the parser")
+    for name in registered:
+        ensure(command.parse_args([name]).action == name, f"unparseable registered action: {name}")
     ensure(all(entry["replay"].endswith("--json") for entry in items["actions"]),
            "each action carries its exact replay command")
     action = next(entry for entry in items["actions"] if entry["action"] == manifest.ACTION)
@@ -243,7 +251,7 @@ def _replay_runs_every_other_action_and_the_default_runs_none() -> None:
         ensure(not calls and quiet["replays"] == [],
                "the default manifest executes no experiment")
         ran = _report(ROOT, replay=True)
-    expected = set(cli.registration()["choices"]) - {manifest.ACTION}
+    expected = set(_registration()["choices"]) - {manifest.ACTION}
     ensure(set(calls) == expected and len(calls) == len(expected),
            f"--replay runs every other accepted action exactly once: {calls}")
     ensure(len(ran["replays"]) == len(expected), "each replay is recorded")
@@ -371,9 +379,10 @@ from vos import static_memory_manifest as manifest
 
 root = Path(sys.argv[2])
 parser = argparse.ArgumentParser()
-parser.add_argument("action", choices=("manifest", "structure"))
+parser.add_argument("profile", choices=("fixture", "other"))
+action = parser.add_argument("action", choices=("manifest", "structure"))
 sources = {"structure": (manifest.GENERATOR,)}
-reg = manifest.registration(parser, (), sources)
+reg = manifest.registration(action, (), sources)
 sources.clear()
 if reg["choices"] != ("manifest", "structure") or "structure" not in reg["per_action"]:
     raise RuntimeError("registration must read the supplied parser and snapshot sources")
@@ -399,16 +408,15 @@ if "vos.cli.static_memory" in sys.modules:
 
 
 def _readers_fail_closed_on_an_unreadable_subject() -> None:
-    optional = argparse.ArgumentParser()
-    optional.add_argument("--only", action="store_true")
-    positional = argparse.ArgumentParser()
-    positional.add_argument("name")
-    for empty in (argparse.ArgumentParser(), optional, positional):
+    for invalid in (argparse.ArgumentParser().add_argument("--action", choices=("check",)),
+                    argparse.ArgumentParser().add_argument("name", choices=("check",)),
+                    argparse.ArgumentParser().add_argument("action"),
+                    argparse.ArgumentParser().add_argument("action", choices=())):
         try:
-            manifest.choices(empty)
+            manifest.registration(invalid, (), {})
         except ValueError:
             continue
-        raise AssertionError("a parser with no action choices must not yield an empty set")
+        raise AssertionError("registration requires the positional action and nonempty choices")
     for rel in ("tools/vos/memplan.py", "docs/implementation/placement-search.md"):
         try:
             manifest.topic(rel, manifest.MODULE_KIND)
