@@ -2007,9 +2007,12 @@ def _checksum_loop(
     whole = _json_object(Path("packet-loop.json"), loop, None)
     try:
         holdfast_clight_caller.verify_caller(branch, read, handoff)
+    except ValueError as error:
+        raise ReadinessError(f"packet Clight caller differs: {error}") from error
+    try:
         holdfast_clight_loop.verify_loop(whole, branch, handoff)
     except ValueError as error:
-        raise ReadinessError(f"packet Clight checksum replay differs: {error}") from error
+        raise ReadinessError(f"packet Clight loop differs: {error}") from error
     return {
         "caller": {
             "sha256": _sha256_bytes(caller),
