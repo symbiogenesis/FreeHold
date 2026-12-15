@@ -838,9 +838,13 @@ def _active_bundle(root: Path) -> tuple[dict[str, Any], Path, dict[str, Any]]:
             sources[path] = expected
         expected_sources = holdfast_handoff_census.NATIVE_V2_SOURCES
         if holdfast_handoff_census.requires_slots(str(revision)):
+            paths = ["tools/rocq/native_stage0_ir.v", "tools/rocq/native_slot_check.v",
+                     "tools/toolchain/native_slot_replay.py"]
             expected_sources = holdfast_handoff_census.SLOT_SOURCES
-            for path in ("tools/rocq/native_stage0_ir.v", "tools/rocq/native_slot_check.v",
-                         "tools/toolchain/native_slot_replay.py"):
+            if holdfast_handoff_census.requires_packet_decision(str(revision)):
+                expected_sources = holdfast_handoff_census.DECISION_SOURCES
+                paths.append("tools/rocq/copy_service_laws.v")
+            for path in paths:
                 _equal(closure.get(path), expected_sources[path], f"Q25iv slot replay source {path}")
                 sources[path] = expected_sources[path]
         _equal(sources[_SOURCE_PRODUCER], expected_sources[_SOURCE_PRODUCER], "Q25dd schema 2 producer")
@@ -1057,7 +1061,9 @@ def _execute(
                 boundaries["copy_transitions"] = holdfast_native_execution.copy_transition_checks(service)
                 boundaries["copy_trial"] = holdfast_native_copy.copy_trial(service)
                 if holdfast_handoff_census.requires_slots(inputs["holdfast_revision"]):
-                    boundaries["copy_slots"] = holdfast_native_slots.exercise(service)
+                    boundaries["copy_slots"] = holdfast_native_slots.exercise(
+                        service, records=holdfast_handoff_census.requires_packet_decision(inputs["holdfast_revision"]),
+                    )
         if holdfast_handoff_census.requires_representation(inputs["holdfast_revision"]):
             boundaries["packet_memory"] = memory
         return {**boundaries, "qualification_sha256": digest, "matched_packet_calls": list(memory),
@@ -1157,6 +1163,7 @@ def verify_active(
         execution.update(holdfast_native_slots.verify(
             observations["slot_replay"], inputs["sources_sha256"]["examples/copy_service.hf"],
             str(clients["copy_service"]["erased_ir_sha256"]),
+            records=holdfast_handoff_census.requires_packet_decision(inputs["holdfast_revision"]),
         ))
     if ir_dir is not None:
         client_raw = {name: (ir_dir / f"{name}-ir.json").read_bytes() for name in _CLIENTS}
@@ -1250,7 +1257,9 @@ def verify_retained_execution(
         boundaries["copy_transitions"] = holdfast_native_execution.COPY_TRANSITION_CASES
         boundaries["copy_trial"] = holdfast_native_copy.expected_trial()
         if holdfast_handoff_census.requires_slots(inputs["holdfast_revision"]):
-            boundaries["copy_slots"] = holdfast_native_slots.EXPECTED
+            boundaries["copy_slots"] = holdfast_native_slots.expected(
+                records=holdfast_handoff_census.requires_packet_decision(inputs["holdfast_revision"]),
+            )
     if holdfast_handoff_census.requires_representation(inputs["holdfast_revision"]):
         boundaries["packet_memory"] = holdfast_native_execution.expected_packet_memory(calls)
     if inputs["holdfast_revision"] not in _PRE_AUTHORITY_EXECUTION:
@@ -1285,6 +1294,7 @@ def verify_retained_execution(
     }, "native execution coverage or claims")
     _retained_frame_bounds(execution.get("static_frame_bounds"), observations)
     return {"revision": route["revision"], "execution_manifest_sha256": expected_manifest_sha256,
+            **({"copy_slots": boundaries["copy_slots"]} if "copy_slots" in boundaries else {}),
             **({"copy_trial": boundaries["copy_trial"], "copy_transitions": boundaries["copy_transitions"]}
                if schema2 else {}),
             "packet_memory_sha256": _sha(_canonical(execution["packet_memory"])) if "packet_memory" in execution else None,
