@@ -1,0 +1,109 @@
+{
+  "checked_code_bases": [
+    2147483648,
+    2148532224,
+    2151677952
+  ],
+  "component_assembly_sha256": "56c602e23b40f72a1da06065b956b84cdf526103ba306560e0be1a0562a5f572",
+  "composed_image": {
+    "artifact": "a07c7acc34133728d554d8deec81de45ab4989b0ad871fb1fe759e20a8074571",
+    "image": {
+      "path": "out/packet-composed/packet.elf",
+      "sha256": "c054464a1735453f8566afda301d3a715bceeb92e55298e24572ff60401c9bf8"
+    },
+    "recipe": "out/packet-composed/recipe.json",
+    "recipe_sha256": "413d9f55275c0129fe49f9cbdd238832dee2db6484fd4a004b8a0471eb085fc3",
+    "static_storage": {
+      "loaded_bytes_by_memory_class": {
+        "FirstClass": {
+          "code": 3248,
+          "initializer": 0,
+          "rodata": 0
+        },
+        "SecondClass": {
+          "code": 0,
+          "initializer": 0,
+          "rodata": 0
+        }
+      },
+      "package_reservations": {
+        "holdfast-packet-validator": {
+          "artifact": "a07c7acc34133728d554d8deec81de45ab4989b0ad871fb1fe759e20a8074571",
+          "base": 2147483648,
+          "bytes": 3248
+        }
+      }
+    },
+    "store": "out/packet-composed/store"
+  },
+  "fixed_package": {
+    "alignment": 4,
+    "context": {
+      "decoder": "b7ef01a9756f4e461963bf2a5405309b1daaf7e7006d406289d0458df8230467",
+      "descriptor": "75de0e4f2531e678deca358708e4e086984c332f37082b444369d1f864c382b0",
+      "dictionary": "efcb5ed09418a921b5e5258761b10e287bed5300b56ddf73c5ecc6c47949298e",
+      "model": "7ff6f9dec6fbe0c164d52eea4862cc2cd29fd5d73fe59f498ca6011a1b6f88c2",
+      "profile": "7ff6f9dec6fbe0c164d52eea4862cc2cd29fd5d73fe59f498ca6011a1b6f88c2",
+      "specification": "e77873f9e329e83f8b3cc28b841871107115abe8b3c17af4583a75883af05a05",
+      "target": "708b59c251dcd6c3896bc532d015744293301e89da12feb71385e8750fccd700"
+    },
+    "contract": {
+      "bytes": 19150,
+      "sha256": "916382dadd069cd59e7c299bfab6f2bc12a4c92da6a814804bcc8a66dd3cd714"
+    },
+    "entry": 0,
+    "exports": [
+      {
+        "name": "holdfast_packet_checked_entry",
+        "offset": 0
+      }
+    ],
+    "package_id": "holdfast-packet-validator",
+    "proofs": {
+      "correspondence": {
+        "bytes": 24891,
+        "sha256": "678ae93eb738171fa429434f111f6c291ebe573ef1e4134c20d4c0be4eef3458"
+      },
+      "derivation_template": {
+        "bytes": 10709,
+        "sha256": "fbc34429ec8ca3a323789eba4dd1ab26f364b44b3a20f395c596f442df4b7173"
+      },
+      "hyperproperties": []
+    },
+    "regions": [
+      {
+        "alignment": 4,
+        "kind": "code",
+        "memory_class": 0,
+        "name": "text",
+        "object": {
+          "bytes": 3248,
+          "sha256": "6d6c6600957a802e5c9e5a543bd91badb0c90fb9f61d0ca5dce8ed3edff19609"
+        },
+        "offset": 0
+      }
+    ],
+    "schema_version": 1,
+    "source_closure": {
+      "bytes": 22413,
+      "sha256": "e27f3499b2cec00a368905cc8d844828d9bcc5e1c689f31d676be7707c69d9ef"
+    },
+    "span": 3248
+  },
+  "fixed_package_sha256": "a07c7acc34133728d554d8deec81de45ab4989b0ad871fb1fe759e20a8074571",
+  "installed_wiring": "pending-import-sentry-and-caller-derivation",
+  "producer_revision": "1c6dced1f88e725ab3e1389e862a0d96f5ed0b15",
+  "production_admission": false,
+  "protected_report_sha256": "749accbdb7e34d378ddf39242ef1b3d8ad15a51e3e571b14341f9a0ea4da700c",
+  "q25ba_pin_revision": "1c6dced1f88e725ab3e1389e862a0d96f5ed0b15",
+  "raw_entry_excluded_from_exports": true,
+  "raw_entry_internal_offset": 3200,
+  "rx_bytes": 3248,
+  "rx_sha256": "6d6c6600957a802e5c9e5a543bd91badb0c90fb9f61d0ca5dce8ed3edff19609",
+  "scalar_profile": {
+    "disallowed_words": 0,
+    "instruction_count": 812,
+    "scalar_profile_verified": true
+  },
+  "schema": "verifiedos-holdfast-packet-package/1"
+}
