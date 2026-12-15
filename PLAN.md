@@ -2411,25 +2411,8 @@ permission and native lock controls.
 
 ### Dependency API maintenance
 
-**Start** with the [tool environment](tools/README.md#python-environment),
-[Git floor](tools/README.md#worktree-isolation-during-fan-out) and the
-[dependency qualification decisions](#dependency-review-implementation).
-**Owns** replacement of hand-written compatibility code in the Git readers,
-Python libraries, validation adapters and build configuration where the
-supported dependency supplies the operation. **Check** each changed consumer
-with focused fixtures for ordinary and refused inputs. Preserve binary
-contents, source identities, path and stage selection, diagnostic order,
-resource ownership, offline operation and independent validation. Reject
-malformed or incomplete Git batch responses. **Join** through the
-[local handoff](AGENTS.md#tool-execution-and-validation) and affected hosted
-lanes. **Execute** against the supported versions, retaining local policy and
-any patch whose replacement still needs consumer qualification.
-
-For the emulator, check eager ELF loading, entry, segments, symbols and
-invalid-image refusal against the pinned ELFIO reader. Require exact unsigned
-64-bit conversions through GMP at zero, the high bit and the maximum, and
-refuse negative or wider configuration integers before narrowing. Run focused
-native fixtures locally and retain the hosted model build and tests.
+The tooling and emulator use the supported library interfaces for loading,
+validation and exact integer conversion. [Adapter checks and limits](docs/implementation/completion-log.md#dependency-api-maintenance)
 
 ### Python validation consistency
 
