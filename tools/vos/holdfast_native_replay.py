@@ -27,6 +27,11 @@ def emit(holdfast_repo: Path, revision: str, menhir_revision: str, work: Path) -
         raise ValueError(f"HoldFast native IR replay failed ({run.returncode}):\n{run.stdout}\n{run.stderr}")
     report = holdfast_native_ir._json(run.stdout.encode(), "Stage 0 qualification")
     replay._write_json(work / "native-stage0-ir.json", report)
+    if holdfast_handoff_census.requires_slots(revision):
+        slots = replay._run_holdfast_cli(source, ["holdfast-parser", "check-native-ir", "--slots"], env=variables)
+        if slots.returncode:
+            raise ValueError(f"HoldFast slot proof failed ({slots.returncode}):\n{slots.stdout}\n{slots.stderr}")
+        replay._write_json(work / "native-slots.json", holdfast_native_ir._json(slots.stdout.encode(), "slot replay"))
     for name in ("first_slice", "copy_service"):
         client = replay._run_holdfast_probe(
             source,
