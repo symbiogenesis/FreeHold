@@ -636,35 +636,53 @@ def _pythonpath_reported_beside_the_run() -> None:
                                     "ran at error")
 
 
-def _explicit_commands_are_bounded() -> None:
-    targets = frozenset({"dist/a.py", "two words.py", "long-" + "x" * 45 + ".py",
-                         "unicode-\U0001f642.py", "nested/stub.pyi"})
-    exe, args = "C:/tools/checker.exe", ["check", "--no-force-exclude"]
-    with patch.object(typecheck, "COMMAND_LIMIT", 125):
-        commands = list(typecheck._target_commands(exe, args, targets))
-    base = [exe, *args, "--"]
-    ensure(len(commands) > 1 and all(command[:len(base)] == base for command in commands),
-           f"every bounded batch retains the executable, options and option terminator: {commands!r}")
-    ensure([name for command in commands for name in command[len(base):]] == sorted(targets)
-           and all(len(subprocess.list2cmdline(command).encode("utf-16-le")) <= 250
-                   for command in commands),
-           f"every filename appears once and Windows' quoted UTF-16 limit holds: {commands!r}")
+def _explicit_argument_files() -> None:
+    targets = frozenset({"dist/a.py", "two words.py", " leading.py", "trailing.py ",
+                         '@"quoted".py', "a\tb.py", "unicode-\U0001f642.py", "nested/stub.pyi",
+                         *(f"long/{index:05}-{('x' * 90)}.py" for index in range(500))})
+    run = _stub_pass()._replace(targets=targets)
+    with typecheck._target_commands("checker", run) as commands:
+        ensure(len(commands) == 1 and commands[0][:-1] == ["checker", "check", "--"]
+               and commands[0][-1].startswith("@"), "one argument file covers the entire list")
+        path = Path(commands[0][-1][1:])
+        ensure(path.read_bytes() == "".join(f"./{name}\n" for name in sorted(targets)).encode(),
+               "each exact path must appear once in sorted order, with no shell quoting")
+    ensure(not path.exists(), "the argument file must disappear after the run")
 
-    # Measure exact Windows command length with a trailing backslash, quote, space and surrogate pair.
-    quoted = ['a "quoted".py', "b\tspace\\", "c-\U0001f642.py"]
-    fit = len(subprocess.list2cmdline([*base, *quoted]).encode("utf-16-le")) // 2
-    for limit, batches in ((fit, [quoted]), (fit - 1, [quoted[:-1], quoted[-1:]])):
-        with patch.object(typecheck, "COMMAND_LIMIT", limit):
-            commands = list(typecheck._target_commands(exe, args, frozenset(quoted)))
-        ensure(commands == [[*base, *batch] for batch in batches],
-               f"quoted commands must split exactly at the UTF-16 limit: {commands!r}")
-    for bad in (frozenset(), frozenset({"x" * typecheck.COMMAND_LIMIT})):
-        try:
-            list(typecheck._target_commands(exe, args, bad))
-        except ValueError:
-            pass
-        else:
-            ensure(False, "empty inputs and unrepresentable command arguments must refuse")
+    unusual = run._replace(targets=frozenset({"a.py", "b\r.py", "c\n.py", "d.py"}))
+    with typecheck._target_commands("checker", unusual) as commands:
+        ensure(len(commands) == 4 and commands[1][-1] == "./b\r.py" and commands[2][-1] == "./c\n.py"
+               and commands[0][-1].startswith("@") and commands[3][-1].startswith("@"),
+               f"line breaks stay within one argument at their sorted position: {commands!r}")
+    rep = Reporter()
+    typecheck._run_pass(rep, "stub", "stub", run._replace(targets=frozenset()), Path.cwd())
+    ensure(rep.findings == 1 and "no Python modules" in "\n".join(rep.out),
+           f"empty targets must refuse without discovering files: {rep.out!r}")
+
+
+def _literal_checker_targets() -> None:
+    names = {"two words.py", " leading.py", "trailing .py", "#foo.py", "@file.py", "-option.py",
+             "unicode-\U0001f642.py"}
+    if sys.platform != "win32":
+        names.update({'a "quoted".py', "@break\nname.py", "tab\tname.py", "cr\rname.py"})
+    with tempfile.TemporaryDirectory(prefix="vos-test-") as td:
+        for name in names | {"unselected.py"}:
+            (Path(td) / name).write_text("def (:\n", encoding="utf-8")
+        for checker in ("ruff", "ty"):
+            exe = typecheck._tool(checker)
+            if exe is None:
+                raise AssertionError(f"the pinned {checker} must be installed")
+            run = _stub_pass()._replace(args=["check", "--output-format", "gitlab"], targets=frozenset(names))
+            found: list[str] = []
+            with typecheck._target_commands(exe, run) as commands:
+                for command in commands:
+                    done = subprocess.run(command, cwd=td, capture_output=True, encoding="utf-8",
+                                          check=False, timeout=typecheck.TIMEOUT)
+                    ensure(done.returncode == 1, f"{checker} failed: {done.stderr}")
+                    found.extend(site for code, site in typecheck._diagnostics(done.stdout)
+                                 if code == "invalid-syntax" and ":1:5 " in site)
+            ensure(len(found) == len(names) and {site.partition(":1:5 ")[0] for site in found} == names,
+                   f"{checker} must diagnose every selected literal name exactly once: {found!r}")
 
 
 def _batches_share_one_verdict() -> None:
@@ -673,19 +691,15 @@ def _batches_share_one_verdict() -> None:
     commands = [["stub", "a.py"], ["stub", "b.py"]]
     outcomes = [subprocess.CompletedProcess(commands[0], 1, json.dumps([_record("a.py", "first")]), ""),
                 subprocess.CompletedProcess(commands[1], 1, json.dumps([_record("b.py", "second")]), "")]
-    with patch.object(typecheck, "_target_commands", return_value=iter(commands)), \
-            patch.object(typecheck.subprocess, "run", side_effect=outcomes), \
-            patch.object(Path, "is_file", return_value=True):
-        typecheck._run_pass(rep, "stub", "stub", run, Path.cwd())
+    with patch.object(typecheck.subprocess, "run", side_effect=outcomes):
+        typecheck._check_commands(rep, "stub", run, Path.cwd(), commands)
     ensure(rep.findings == 2 and sum(line.startswith("FAIL stub:") for line in rep.out) == 1
            and "       ANN001: 2" in rep.out,
            f"batch findings form one combined verdict: {rep.out!r}")
     crashed = Reporter()
     outcomes[1] = subprocess.CompletedProcess(commands[1], 5, "", "checker panicked")
-    with patch.object(typecheck, "_target_commands", return_value=iter(commands)), \
-            patch.object(typecheck.subprocess, "run", side_effect=outcomes), \
-            patch.object(Path, "is_file", return_value=True):
-        typecheck._run_pass(crashed, "stub", "stub", run, Path.cwd())
+    with patch.object(typecheck.subprocess, "run", side_effect=outcomes):
+        typecheck._check_commands(crashed, "stub", run, Path.cwd(), commands)
     ensure(crashed.findings == 2 and any("exited 5" in line for line in crashed.out)
            and any("first" in line for line in crashed.out)
            and not any(line.startswith("ok ") for line in crashed.out),
@@ -1400,7 +1414,8 @@ def cases() -> list[Case]:
         Case("user-config-located", _user_config_located),
         Case("user-config-reported-beside-the-run", _user_config_reported_beside_the_run),
         Case("pythonpath-reported-beside-the-run", _pythonpath_reported_beside_the_run),
-        Case("explicit-commands-are-bounded", _explicit_commands_are_bounded),
+        Case("explicit-argument-files", _explicit_argument_files),
+        Case("literal-checker-targets", _literal_checker_targets),
         Case("batches-share-one-verdict", _batches_share_one_verdict),
         Case("ruff-explicit-targets-bypass-exclusions", _ruff_explicit_targets_bypass_exclusions),
         Case("ty-explicit-targets-bypass-exclusions", _ty_explicit_targets_bypass_exclusions),

@@ -16,12 +16,15 @@ import re
 import subprocess
 import sys
 import sysconfig
+import tempfile
 import tokenize
 import tomllib
 import unicodedata
 from collections import defaultdict
-from collections.abc import Iterator
+from collections.abc import Generator
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from itertools import groupby
 from pathlib import Path
 from typing import NamedTuple
 
@@ -46,9 +49,6 @@ PER_RULE = 8
 # Bound every subprocess, including version probes, so a stalled checker is reported.
 TIMEOUT = 120
 
-# Stay below CreateProcess's 32,767 UTF-16-code-unit limit, executable and quotes
-# included. The same modest command bound is safe on the supported Linux hosts.
-COMMAND_LIMIT = 30_000
 TY_UNSET = frozenset({"TY_LOG", "TY_LOG_PROFILE"})
 
 # Both checkers must cover every indexed Python source and stub under this prefix.
@@ -160,26 +160,27 @@ class Pass(NamedTuple):
     unset: frozenset[str] = frozenset[str]()
 
 
-def _target_commands(exe: str, args: list[str], targets: frozenset[str]) -> Iterator[list[str]]:
-    """Batch explicit filenames within `COMMAND_LIMIT` UTF-16 code units."""
-    if not targets:
+@contextmanager
+def _target_commands(exe: str, run: Pass) -> Generator[list[list[str]]]:
+    """Keep checker argument files alive until the last invocation finishes."""
+    if run.targets is None:
+        yield [[exe, *run.args]]
+        return
+    if not run.targets:
         raise ValueError("the index supplies no Python modules to check")
-    base = [exe, *args, "--"]
-    capacity = COMMAND_LIMIT - len(subprocess.list2cmdline(base).encode("utf-16-le")) // 2
-    remaining = capacity
-    batch: list[str] = []
-    for target in sorted(targets):
-        # list2cmdline separates independently quoted arguments with one space.
-        cost = 1 + len(subprocess.list2cmdline([target]).encode("utf-16-le")) // 2
-        if batch and cost > remaining:
-            yield [*base, *batch]
-            batch.clear()
-            remaining = capacity
-        if cost > capacity:
-            raise ValueError(f"checker arguments exceed the command limit at {target!r}")
-        batch.append(target)
-        remaining -= cost
-    yield [*base, *batch]
+    base = [exe, *run.args, "--"]
+    commands: list[list[str]] = []
+    with tempfile.TemporaryDirectory(prefix="vos-checker-") as workspace:
+        # A POSIX name containing a line break needs its own literal argument.
+        # Prefix it so a leading @ cannot make the checker read a second argfile.
+        for direct, batch in groupby(sorted(run.targets), lambda path: "\n" in path or "\r" in path):
+            if direct:
+                commands.extend([*base, f"./{target}"] for target in batch)
+            else:
+                path = Path(workspace) / f"{len(commands)}.args"
+                path.write_text("".join(f"./{target}\n" for target in batch), encoding="utf-8", newline="")
+                commands.append([*base, f"@{path}"])
+        yield commands
 
 
 def _run_checker(rep: Reporter, name: str, pin: str, passes: list[Pass], cwd: Path) -> None:
@@ -199,14 +200,16 @@ def _run_pass(rep: Reporter, name: str, exe: str, run: Pass, cwd: Path) -> None:
             rep.report(name, "checker input error(s):",
                        [f"{run.who}: {target} is not a regular source file" for target in missing])
             return
+    try:
+        with _target_commands(exe, run) as commands:
+            _check_commands(rep, name, run, cwd, commands)
+    except (OSError, ValueError) as err:
+        rep.report(name, "checker input error(s):", [f"{run.who}: {err}"])
+
+
+def _check_commands(rep: Reporter, name: str, run: Pass, cwd: Path, commands: list[list[str]]) -> None:
     env = None if not run.unset else {
         key: value for key, value in os.environ.items() if key not in run.unset}
-    try:
-        commands = (list(_target_commands(exe, run.args, run.targets))
-                    if run.targets is not None else [[exe, *run.args]])
-    except ValueError as err:
-        rep.report(name, "checker input error(s):", [f"{run.who}: {err}"])
-        return
     findings: list[tuple[str, str]] = []
     failed = False
     for command in commands:
@@ -220,7 +223,7 @@ def _run_pass(rep: Reporter, name: str, exe: str, run: Pass, cwd: Path) -> None:
             failed = True
             continue
         except OSError as err:
-            rep.report(name, "checker error(s):", [f"{exe} could not be run: {err}"])
+            rep.report(name, "checker error(s):", [f"{command[0]} could not be run: {err}"])
             failed = True
             continue
         if done.returncode not in (0, 1):
