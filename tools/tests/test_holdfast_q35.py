@@ -44,6 +44,7 @@ def retained_q35() -> None:
     emission = result["emitter"]
     current = pin["revision"] != holdfast_q35._PRE_BF16_REVISION
     ensure(emission["handoff_preflight_matches_live"] is current
+           and (emission["current_sequential_pair"] is not None) is current
            and (emission["handoff_model_inputs"] == emission["current_model_inputs"]) is current
            and emission["stage0_preflight_matches_live"] is False,
            "the historical model received current replay credit")
@@ -108,7 +109,7 @@ def _fixture(root: Path, pin: dict[str, Any]) -> Path:
         emitter.SCOPED, emitter.BUILD_INPUT, emitter.REPLAY, emitter.FROZEN, emitter.REFRESH,
         *(evidence / name for name in (
             "holdfast-q35-db9179c-20261202", "holdfast-q35-9cdf5ce-20261129",
-            "q35p-holdfast-emulator-refresh-20261125", "q35-holdfast-canonical-20261124",
+            holdfast_q35._PAIR, holdfast_q35._CURRENT_PAIR, "q35-holdfast-canonical-20261124",
             "q35p-canonical-callers-20261125", "q35p-canonical-tag-effects-20261127",
             "holdfast-q35-d52b107-20261206", q35d.CANONICAL, q35d.ENTRY, holdfast_q35._RETURNS,
         )),
@@ -251,9 +252,60 @@ def emitter_transition() -> None:
     report["emitter_preflight"] = live
     reject("historical Stage 0 handoff")
     report["holdfast"]["revision"] = "a" * 40
-    ensure(verify()["handoff_preflight_matches_live"] is True, "fresh matching preflight refused")
+    result = verify()
+    ensure(result["handoff_preflight_matches_live"] is True, "fresh matching preflight refused")
+    current = result["current_sequential_pair"]
+    ensure(current["manifest_sha256"] == holdfast_q35._CURRENT_PAIR_SHA
+           and set(current["outputs"]) == set(holdfast_q35._OUTPUTS), "missing current sequential pair")
     report["emitter_preflight"] = retained
     reject("differs from live checkout")
+    report["emitter_preflight"] = live
+
+    # Keep the preflight intact and recompute the outer manifest after replacing a member.
+    with tempfile.TemporaryDirectory(prefix="vos-q35-emulator-") as temp:
+        root = Path(temp)
+        for name in (holdfast_q35._EMULATOR, holdfast_q35._PAIR, holdfast_q35._CURRENT_PAIR):
+            copy_records(evidence / name, root / name)
+        evidence = root
+        directory = root / holdfast_q35._CURRENT_PAIR
+        manifest = directory / "manifest.json"
+        original = manifest.read_bytes()
+
+        def substitute(member: str, mutate: Callable[[dict[str, Any]], object], diagnostic: str) -> None:
+            path = directory / member
+            before = path.read_bytes()
+            data = json.loads(before)
+            mutate(data)
+            after = json.dumps(data, sort_keys=True).encode()
+            rewritten = json.loads(original)
+            rewritten["files"][member].update(bytes=len(after), sha256=receipts.digest_bytes(after))
+            path.write_bytes(after)
+            manifest.write_text(json.dumps(rewritten), encoding="utf-8")
+            with patch.object(holdfast_q35, "_CURRENT_PAIR_SHA", receipts.digest(manifest)):
+                reject(diagnostic)
+            path.write_bytes(before)
+            manifest.write_bytes(original)
+
+        def change_source(record: dict[str, Any]) -> None:
+            digests = record["sources"]["sources"]["sha256"]
+            digests[next(iter(digests))] = "0" * 64
+
+        with patch.object(emitter, "preflight_checkout", return_value=live):
+            substitute("comparison.json", change_source, "Sail sources differ")
+            for key in ("configuration", "project_file", "target_cmake"):
+                substitute("comparison.json", lambda doc, k=key: doc["sources"][k].update(sha256="0" * 64),
+                           f"pair {key} differs")
+            substitute("comparison.json", lambda doc: doc["comparisons"].update({"sail_riscv_model.h": False}),
+                       "pair comparison differs")
+            substitute("stock.json", lambda doc: doc.update(exit=False), "stock execution differs")
+            substitute("patched.json", lambda doc: doc["toolchain"]["rocq_plugin"].update(sha256="0" * 64),
+                       "patched toolchain differs")
+            substitute("stock.json", lambda doc: doc["argv"].remove("--dsequential"), "stock command differs")
+            substitute("patched.json", lambda doc: doc["argv"].__setitem__(
+                doc["argv"].index("--memo-z3-path") + 1, "/tmp/shared"), "patched command differs")
+            substitute("stock.json", lambda doc: doc["outputs"].pop("sail_riscv_model.cpp"), "stock output inventory")
+            substitute("patched.json", lambda doc: doc["outputs"]["sail_riscv_model.h"].update(sha256="0" * 64),
+                       "generated outputs differ")
 
 
 def reader_sources() -> None:

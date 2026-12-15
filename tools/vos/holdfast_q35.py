@@ -17,6 +17,7 @@ from vos import (
     python_dependencies,
     receipts,
     register,
+    rocqterm,
 )
 from vos.jsonutil import unique_object
 from vos.retained_evidence import read_record, record_exists
@@ -27,6 +28,9 @@ _CALLER_SHA: Final = "b21a457291162450c68d167ff49738b271ab6bb3e697d1a72d737a1729
 _EMULATOR: Final = "holdfast-q35-9cdf5ce-20261129"
 _EMULATOR_SHA: Final = "1d22a1a2382f7ee6a0b9e697473ace5eefcd495a496e65d4de02c59baa39c1fa"
 _PAIR: Final = "q35p-holdfast-emulator-refresh-20261125"
+_CURRENT_PAIR: Final = "q35p-holdfast-emulator-refresh-20261215"
+_CURRENT_PAIR_SHA: Final = "4f8967990ff4976e1d65e14f8c904668a032cfde8738b44f478e371bfc3b905b"
+_OUTPUTS: Final = ("sail_riscv_config_schema.json", "sail_riscv_model.cpp", "sail_riscv_model.h")
 _RETURNS: Final = "q35d-stage0-returns-d52b107-20261212"
 _RETURNS_SHA: Final = "67cfd37b808beae2d3294ba95b692761da9b2d9d4395cbefa905c8e0360d41ef"
 # This handoff predates the [BF16 correction](../../docs/implementation/upstream-adoption.md#bf16-widening-legality).
@@ -216,6 +220,63 @@ def _preflight_digest(preflight: Mapping[str, object]) -> str:
     return _inventory_digest({k: v for k, v in preflight.items() if k != "checkout"})
 
 
+def _current_pair(evidence: Path, historical: _Bundle, model: Mapping[str, Any]) -> dict[str, Any]:
+    """Join the sequential C++ pair to the live emitter preflight and reviewed plugin populations."""
+    pair = _Bundle(evidence, f"{_CURRENT_PAIR}/manifest.json", _CURRENT_PAIR_SHA)
+    _require(set(pair.files) == {"stock.json", "patched.json", "comparison.json", "driver.txt.gz"},
+             "Q35 sequential pair member inventory differs")
+    pair.member("driver.txt.gz")
+    comparison = pair.document("comparison.json")
+    prior = historical.path.read_bytes()
+    _require(comparison["prior_manifest"] == {"bytes": len(prior), "sha256": receipts.digest_bytes(prior)},
+             "Q35 sequential pair predecessor differs")
+    inputs = comparison["sources"]
+    inventory = inputs["sources"]
+    sources = rocqterm.manifest(inventory["sha256"])
+    _require(sources == inventory and sources["files"] == model["sources_files"]
+             and sources["aggregate"] == model["sources_aggregate"], "Q35 sequential pair Sail sources differ")
+    for key, path in (("configuration", "model/config/verifiedos.json"),
+                      ("project_file", "model/model/riscv.sail_project"),
+                      ("target_cmake", "model/model/CMakeLists.txt")):
+        _require(inputs[key] == {"path": path, "sha256": model[f"{key}_sha256"]},
+                 f"Q35 sequential pair {key} differs")
+    _require(comparison["status"] == "identical" and set(comparison["comparisons"]) == set(_OUTPUTS)
+             and all(comparison["comparisons"][key] is True for key in _OUTPUTS),
+             "Q35 sequential pair comparison differs")
+
+    results = {}
+    for label in ("stock", "patched"):
+        previous = historical.document(f"{label}.json")
+        emission = pair.document(f"{label}.json")
+        _require(emission["mode"] == label and emission["status"] == "complete"
+                 and type(emission["exit"]) is int and emission["exit"] == 0,
+                 f"Q35 sequential {label} execution differs")
+        _require(emission["toolchain"] == previous["toolchain"], f"Q35 sequential {label} toolchain differs")
+        # Only the three per-run output paths can change. The mode directory
+        # keeps the solver caches and generated files separate.
+        command = previous["argv"].copy()
+        actual = emission["argv"]
+        _require(isinstance(actual, list) and len(actual) == len(command) and all(isinstance(arg, str) for arg in actual)
+                 and actual.count("--dsequential") == actual.count("--cpp") == 1,
+                 f"Q35 sequential {label} command differs")
+        prefix = command.index("-o") + 1
+        output = PurePosixPath(actual[prefix]).parent
+        _require(output.is_absolute() and ".." not in output.parts and output.name == label
+                 and actual[prefix] != command[prefix],
+                 f"Q35 sequential {label} output directory differs")
+        for option, name in (("-o", "sail_riscv_model"), ("--output-schema", "sail_riscv_config_schema.json"),
+                             ("--memo-z3-path", "smt-cache")):
+            command[command.index(option) + 1] = str(output / name)
+        _require(actual == command, f"Q35 sequential {label} command differs")
+        outputs = emission["outputs"]
+        _require(set(outputs) == set(_OUTPUTS) and all(
+            type(item["bytes"]) is int and item["bytes"] > 0 and _hex(item["sha256"], 64)
+            for item in outputs.values()), f"Q35 sequential {label} output inventory differs")
+        results[label] = outputs
+    _require(results["stock"] == results["patched"], "Q35 sequential pair generated outputs differ")
+    return {"manifest_sha256": _CURRENT_PAIR_SHA, "outputs": results["stock"]}
+
+
 def _emulator(
     root: Path, evidence: Path, report: Mapping[str, Any], profile_sha256: str, stage0_preflight: str,
 ) -> dict[str, Any]:
@@ -230,7 +291,7 @@ def _emulator(
                  "Q35 live emitter preflight differs from the reviewed BF16 refresh")
     else:
         _require(recorded_digest == live_digest, "Q35 recorded emitter preflight differs from live checkout")
-    model = live["model_inputs"]
+    model = cast(Mapping[str, Any], live["model_inputs"])
     _require(isinstance(model, dict)
              and model["configuration_sha256"] == actual["model_inputs"]["configuration_sha256"] == profile_sha256,
              "Q35 current configuration differs from cross-bundle profile")
@@ -248,9 +309,8 @@ def _emulator(
              and set(prior["populations"]) == {"stock", "patched"},
              "Q35 historical emulator identities differ")
     comparison = pair.document("comparison.json")
-    _require(comparison["status"] == "identical" and comparison["comparisons"] == {
-        "sail_riscv_config_schema.json": True, "sail_riscv_model.cpp": True, "sail_riscv_model.h": True,
-    }, "Q35 historical emulator output comparison differs")
+    _require(comparison["status"] == "identical" and comparison["comparisons"] == dict.fromkeys(_OUTPUTS, True),
+             "Q35 historical emulator output comparison differs")
     output_identities = {}
     for label, population in prior["populations"].items():
         name = f"{label}.json"
@@ -274,6 +334,7 @@ def _emulator(
              "Q35 historical emulator generated outputs differ")
     return {"current_model_inputs": model, "handoff_model_inputs": actual["model_inputs"],
             "handoff_preflight_matches_live": recorded_digest == live_digest,
+            "current_sequential_pair": _current_pair(evidence, pair, model) if recorded_digest == live_digest else None,
             "stage0_preflight_matches_live": stage0_preflight == live_digest,
             "historical_model_inputs": pair_inputs,
             "historical_populations": sorted(prior["populations"])}
