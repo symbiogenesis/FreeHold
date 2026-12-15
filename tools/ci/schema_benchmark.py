@@ -7,45 +7,73 @@ import os
 import platform
 import sys
 import time
+from dataclasses import dataclass
 from importlib.metadata import version
 from pathlib import Path
 from statistics import median
+from typing import TYPE_CHECKING
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from ci import paired_benchmark
-from vos.schema import _AuthoredValidator, _compiled_authored_schema, _compiled_domain
+from vos.schema import _compiled_authored_schema, _compiled_domain
+
+if TYPE_CHECKING:
+    from jsonschema.protocols import Validator as PythonValidator
+
+    from vos.schema import Validator
 
 _REPETITIONS = 6
 _CALLS = 2000
 
 
-def _fixtures() -> dict[str, tuple[_AuthoredValidator, object]]:
-    schema = {
+@dataclass(frozen=True, slots=True)
+class _Validators:
+    adapter: Validator
+    oracle: PythonValidator
+
+
+def _bind(schema: dict[str, object]) -> _Validators:
+    """Bind an independent offline oracle with the original exact integer policy."""
+    from jsonschema import Draft202012Validator, validators
+    from referencing import Registry
+
+    checker = Draft202012Validator.TYPE_CHECKER.redefine(
+        "integer", lambda _checker, value: type(value) is int)
+    oracle = validators.extend(Draft202012Validator, type_checker=checker)
+    oracle.check_schema(schema)
+    return _Validators(_compiled_authored_schema(json.dumps(schema)),
+                       oracle(schema, registry=Registry()))
+
+
+def _fixtures() -> dict[str, tuple[_Validators, object]]:
+    schema: dict[str, object] = {
         "type": "object",
+        "$defs": {"name": {"type": "string", "pattern": "^[a-z]+$"}},
         "properties": {
-            "names": {"type": "array", "items": {"type": "string", "pattern": "^[a-z]+$"}},
+            "names": {"type": "array", "items": {"$ref": "#/$defs/name"}},
             "score": {"type": "number"},
+            "count": {"type": "integer"},
             "note": {"type": "string", "not": {"const": "reserved"}},
         },
-        "required": ["names", "score", "note"],
+        "required": ["names", "score", "count", "note"],
     }
-    bound = _compiled_authored_schema(json.dumps(schema))
-    python_only = _compiled_authored_schema(json.dumps(
-        schema | {"patternProperties": {"^note$": {"type": "string"}}}))
-    value = {"names": ["alpha", "beta", "gamma"], "score": 3, "note": "text"}
+    bound = _bind(schema)
+    fallback = _bind(schema | {"patternProperties": {"^note$": {"type": "string"}}})
+    value = {"names": ["alpha", "beta", "gamma"], "score": 3, "count": 3, "note": "text"}
     return {
         "accepted": (bound, value),
-        "rejected": (bound, value | {"names": ["alpha", "B", "3"]}),
+        "rejected": (bound, value | {"names": ["alpha", "B", 3], "count": False}),
         "domain_fallback": (bound, value | {"score": 3.5}),
+        "integral_float": (bound, value | {"count": 3.0}),
         "conversion_fallback": (bound, value | {"note": "\ud800"}),
-        "schema_fallback": (python_only, value),
+        "schema_fallback": (fallback, value),
     }
 
 
-def _check_case(name: str, bound: _AuthoredValidator, value: object) -> None:
+def _check_case(name: str, bound: _Validators, value: object) -> None:
     """Require the named route and the same ordered diagnostics before timing."""
-    compiled = bound._compiled
+    compiled = bound.adapter._compiled
     if compiled is None:
         route = "schema_fallback"
     elif not _compiled_domain(value):
@@ -55,16 +83,16 @@ def _check_case(name: str, bound: _AuthoredValidator, value: object) -> None:
             route = "accepted" if compiled.is_valid(value) else "rejected"
         except UnicodeEncodeError:
             route = "conversion_fallback"
-    if route != name:
+    if route != ("domain_fallback" if name == "integral_float" else name):
         raise RuntimeError(f"{name} used {route}")
-    oracle = [(e.json_path, e.message) for e in bound._python.iter_errors(value)]
-    actual = [(e.json_path, e.message) for e in bound.iter_errors(value)]
-    if actual != oracle or bool(oracle) != (name == "rejected"):
+    oracle = [(e.json_path, e.message) for e in bound.oracle.iter_errors(value)]
+    actual = [(e.json_path, e.message) for e in bound.adapter.iter_errors(value)]
+    if actual != oracle or bool(oracle) != (name in {"rejected", "integral_float"}):
         raise RuntimeError(f"{name} has unexpected diagnostics: {actual!r} vs {oracle!r}")
 
 
-def _compare(bound: _AuthoredValidator, value: object) -> dict[str, object]:
-    engines = {"baseline": bound._python.iter_errors, "candidate": bound.iter_errors}
+def _compare(bound: _Validators, value: object) -> dict[str, object]:
+    engines = {"baseline": bound.oracle.iter_errors, "candidate": bound.adapter.iter_errors}
     samples: dict[str, list[float]] = {key: [] for key in engines}
     for iteration in range(_REPETITIONS):
         for key in paired_benchmark.paired_order(iteration):

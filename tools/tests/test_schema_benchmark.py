@@ -22,7 +22,7 @@ def _hosted_only() -> None:
 
 def _routes() -> None:
     fixtures = benchmark._fixtures()
-    ensure(set(fixtures) == {"accepted", "rejected", "domain_fallback",
+    ensure(set(fixtures) == {"accepted", "rejected", "domain_fallback", "integral_float",
                              "conversion_fallback", "schema_fallback"}, "missing comparison case")
     for name, (bound, value) in fixtures.items():
         benchmark._check_case(name, bound, value)
@@ -33,9 +33,10 @@ def _routes() -> None:
         ensure("used rejected" in str(exc), "route mismatch must identify the actual path")
     else:
         raise AssertionError("a mislabeled comparison was accepted")
-    errors = list(bound.iter_errors(value))
-    ensure(len(errors) == 2, "rejection fixture must exercise diagnostic order")
-    with patch.object(type(bound), "iter_errors", return_value=reversed(errors)):
+    errors = list(bound.adapter.iter_errors(value))
+    ensure([e.json_path for e in errors] == ["$.names[1]", "$.names[2]", "$.count"],
+           "rejection must retain local reference and sibling error order")
+    with patch.object(type(bound.adapter), "iter_errors", return_value=reversed(errors)):
         try:
             benchmark._check_case("rejected", bound, value)
         except RuntimeError as exc:
@@ -44,6 +45,20 @@ def _routes() -> None:
             raise AssertionError("changed diagnostic order was accepted")
 
 
+def _integer_oracle() -> None:
+    bound, value = benchmark._fixtures()["integral_float"]
+    with patch.object(type(bound.adapter), "iter_errors", return_value=iter(())):
+        ensure([e.json_path for e in bound.oracle.iter_errors(value)] == ["$.count"],
+               "independent oracle must reject a float in an integer field")
+        try:
+            benchmark._check_case("integral_float", bound, value)
+        except RuntimeError as exc:
+            ensure("diagnostics" in str(exc), "a different verdict must refuse comparison")
+        else:
+            raise AssertionError("adapter acceptance of an integral float was ignored")
+
+
 def cases() -> list[Case]:
     return [Case("schema timing is hosted only", _hosted_only),
-            Case("schema comparison routes and ordered errors", _routes)]
+            Case("schema comparison routes and ordered errors", _routes),
+            Case("independent strict integer oracle", _integer_oracle)]

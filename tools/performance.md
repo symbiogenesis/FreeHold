@@ -217,15 +217,17 @@ diagnostic call costs. Its overhead supplies no baseline/candidate timing eviden
 The diagnostic-only input selects that worker without the paired comparisons;
 it supplies no performance or checker-acceptance verdict.
 
-The [schema comparison](ci/schema_benchmark.py) runs both validators from the
-requested revision in one process. It binds each schema once and exhausts
-`iter_errors` on the same values for the Python validator and the complete
-[adapter](vos/schema.py). This includes the input walk, Python pattern callback
-and diagnostic retries. File I/O and schema construction are outside the timed
-calls. The [untimed controls](tests/test_schema_benchmark.py) check route
-selection and ordered diagnostics. The workflow records samples and medians in
-`schema.json` for acceptance, rejection, floating-point inputs, conversion
-errors and schemas that require Python.
+The [schema comparison](ci/schema_benchmark.py) binds each schema independently
+to the complete [adapter](vos/schema.py) and an offline Python Draft 2020-12
+oracle that requires exact integers. Before timing, it compares decisions and
+ordered JSONPath messages, including errors under a local reference and rejection
+of a whole-valued float in an integer field. The [untimed controls](tests/test_schema_benchmark.py)
+also check route selection and refuse a changed decision or error order.
+Both validators exhaust `iter_errors` on the same values in one process.
+Timing includes the adapter's input walk, pattern callback and diagnostic retries.
+File I/O and schema construction stay outside timed calls. The workflow records
+separate samples and medians in `schema.json` for acceptance, rejection and each
+fallback for input types, conversion errors and schema features.
 
 The [retained comparison evidence](../docs/performance/tool-benchmarks-2026-10-30/README.md)
 records the completed runner improvement, proof-context timing limits and rejected
