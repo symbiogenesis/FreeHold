@@ -486,7 +486,24 @@ trap, and check each permitted outcome of a mixed case. Include suspended
 calls that resume or are cancelled. A possible divergence supplies no
 termination guarantee. [Host-call clarification](../upstream-prs.md#upstream-50)
 
-Q34g-ii, iii and vi share the [same guest bytes and checks](../../../tools/wah-trial/resume.c).
+Q34g-ii, iii and vi use the [suspended-import fixture](../../../tools/wah-trial/suspended-import.json).
+It binds the [local guest initializer and original checks](../../../tools/wah-trial/resume.c)
+to the module digest, the candidate Core 3.0 reference revision, the DET
+profile, the `h.p` import, resource settings and expected return, cancellation,
+root and allocation outcomes. The normal paths use the comparison's defaults.
+The zero-heap path forces refusal before the import. This guest uses no relaxed
+numeric operation. The recorded revision identifies the reference comparison
+still owed by Q34g-i.
+
+From `tools/`, run `python -m vos.wasm_fixture` to read the manifest and its
+SHA-256 after verifying the source and module bindings. Pass `--wasm` to write
+the verified original module bytes to standard output and
+`--manifest-sha256 SHA256` to replay against a recorded manifest identity. The
+[reader](../../../tools/vos/wasm_fixture.py) extracts the one literal initializer
+from the C owner. The focused `test --only wasm_fixture` controls check the
+byte output and refuse source drift, changed guest bytes under a rebound source
+digest and changes to the recorded manifest.
+
 Run the [offline comparison](../../../tools/wah-trial/run.sh) on Linux or in
 WSL with a separately supplied [WAH header](https://github.com/lifthrasiir/wah/blob/0ababf3884b6d5d194096f8f191e414d54444d58/wah.h).
 The runner checks the copied header's SHA-256 before compilation.

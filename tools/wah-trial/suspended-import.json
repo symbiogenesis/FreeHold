@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "id": "suspended-import-gc-roots",
+  "provenance": {
+    "kind": "local-wah-host-comparison",
+    "resume_source_sha256": "884d412cee075289720f11d882395f7f887c6f93f4684c283e9455f7b6b0d17d"
+  },
+  "module_sha256": "888d9b950f1eaa751ede4dd1e3baf41a481f5033e868c240a57f073b477c0260",
+  "core": {
+    "edition": "3.0",
+    "reference_revision": "e7a9df7cdd351df9d8d8546a53248669d51c1aa8",
+    "numeric_profile": "DET",
+    "relaxed_numeric_operations": false,
+    "required_features": ["reference-types", "gc"],
+    "threads": false,
+    "component_model": false,
+    "wasi": false
+  },
+  "comparison": {
+    "parse_features": "WAH_FEATURE_WASM_V3",
+    "jit": false,
+    "dispatch": "portable-switch",
+    "threads": false,
+    "check_lowered": true
+  },
+  "entry_function_index": 1,
+  "imports": [
+    {
+      "module": "h",
+      "field": "p",
+      "function_index": 0,
+      "parameters": ["i32", "externref"],
+      "results": ["i32"],
+      "request_i32": 7,
+      "argument_reference": "pin-on-first-call",
+      "first_call": "suspend",
+      "reply_i32": 2
+    }
+  ],
+  "resource_settings": {
+    "return_and_cancel": "comparison-defaults",
+    "allocation_exhaustion": {"heap_bytes": 0}
+  },
+  "expected": {
+    "validation": "accept",
+    "lowered_poll_roots_removed": "refuse",
+    "suspended_paths": {
+      "host_calls_when_suspended": 1,
+      "host_effects_when_suspended": 1,
+      "live_objects_when_suspended": 2,
+      "live_objects_after_guest_stops": 1,
+      "live_objects_after_unpin": 0,
+      "second_unpin": "refuse"
+    },
+    "return": {"result_i32": 42, "host_calls": 2, "host_effects": 1, "final_state": "ready"},
+    "cancel": {"resume_after_cancel": "refuse", "host_calls": 1, "host_effects": 1, "final_state": "ready"},
+    "allocation_exhaustion": {"first_resume": "out-of-memory", "host_calls": 0, "host_effects": 0, "final_state_after_cancel": "ready"}
+  }
+}
