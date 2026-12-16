@@ -122,7 +122,8 @@ $ opam exec --switch=verifiedos-rupicola-9.2.0-ocaml-5.4.1 -- coqc VerifiedExit.
 
 ## The boundary from Bedrock2's memory to capability-bearing code
 
-Q2's third bullet, taken as a table over the emitted text. The last column is the bullet's own test: what an unchecked edit to the printer would and would not repair.
+The [Q2 memory audit](../../PLAN.md#q2-wire-parser) examines the emitted C.
+The last column distinguishes printer changes from proof obligations.
 
 | Property | What the emitted C says | What a printer edit would and would not fix |
 | --- | --- | --- |
@@ -134,23 +135,30 @@ Q2's third bullet, taken as a table over the emitted text. The last column is th
 | Stores | The descriptor check writes nothing; the two frame kernels do, and every store reads `_br2_store((uintptr_t)(((char*)(out))+(((uintptr_t)1ULL)*(_gs_from0))), v, 1)`, the same integer arithmetic as a load and the same `memcpy` inside the preamble's switch on the access size. Nothing in the C says the two buffers do not overlap: the separating conjunction that says it lives in the `spec_of` and stops at the bedrock2 function, and the in-place kernel's legality rests on the caller owning its input, which no emitted text states. | A printer could spell the destination as a capability and the offset as `cincoffset`, and the store would then carry a tag. What it could not emit is the store's bounds proof or the non-aliasing its caller assumes, neither of which is an object bedrock2 has at this level. |
 | Failure behaviour | The only failure is the Gallina one: `status_invalid`, a word `2`, assigned at the twenty-one refusing sites the printer emits from the source's sixteen, none of which reads past the admitted length. bedrock2 has no trap, no exception and no undefined value at this level; a malformed input is answered, never faulted on. | A capability target adds a second failure kind, the bounds or tag fault, which the C cannot express and the printer cannot invent; what a purecap backend does with a fault on this code is M1.2's semantics and not a printing choice. |
 
-The bullet's last sentence is therefore confirmed on this program rather than argued: an integer address is not turned into a capability by an unchecked change to the printer, because every property in the table lives either below the printer, in the bedrock2 relation that stops at integers, or above it, in a backend that does not yet exist.
+The integer-addressed Bedrock2 relation stops at the generated function.
+Changing the printer alone leaves capability derivation, bounds and tags
+unproved.
 
 ## The two device arms
 
-Q2's fourth bullet reserves the choice; this is the comparison and one recommendation, taken as text.
+[Q2b](../../PLAN.md#q2-wire-parser) selects the contained purecap route for
+the device comparison. Both measurements below concern the read-only check.
 
 **Arm A, capability-aware lowering through M1.2's backend.** The recorded contained `ccomp` invocation exits successfully. `-S` reaches the stock `riscV/` backend and emits 309 lines of lp64d RV64 over 21 mnemonics with no capability instruction, and `-S -dcapasm` emits a 523-line term carrying **115 `TODO` tokens over 16 distinct arms**, every one of which this program needs: `Pcvtw2l` 32 times and `Psltiul` 23 for the byte-to-word widenings and the comparisons, `Pbnel` 18 and `Pbeql` 15 for the branches, `Pseql` 6, `Psubl` and `Pluil` 4 each, `Psllil` and `Psrlil` 3, `Pbgeul` once, and the six capability loads and stores `PCUlbu`, `PCUlhu`, `PCUlw`, `PCUsb`, `PCUsh`, `PCUsw` once each. That printer is struck at M1.2 and stays struck; the census is the size of this component's gap against the backend M1.2b through M1.2f author, not a proposal to fill the arms. M1.2f is where generated C through `ccomp` to `asm.py`, `image.py` and the golden emulator closes, and it is the arm whose remaining work is already priced and sequenced on the plan.
 
 **Arm B, a justified adaptation of the verified backend.** [VerifiedExit.v](VerifiedExit.v) runs `coq-bedrock2-compiler` over this component at the shipped instantiation, `Words32Naive` and `RV32I`, and emits **257 instructions over 11 mnemonics**: `Addi` 70, `Sltiu` 32, `Jal` 29, `Beq` 29, `Add` 20, `Sw` 18, `Lw` 18, `Mul` 17, `Lbu` 17, `Sub` 6, `Jalr` 1. Two things the census settles. The target is the plain RISC-V R-18-002 forbids at either width, the stack pointer an integer register and no capability instruction anywhere, `riscv-coq`'s `InstructionSet` enumerating sixteen constructors with no arm a capability set could be added at without editing the type. And the alphabet is not even RV32I: `compile_op_register` in `FlatToRiscvDef.v` takes no instruction-set argument and maps `bopname.mul` to `Mul`, `mulhuu` to `Mulhu` and `divu` and `remu` to their own, so the seventeen `1 *` index scalings the array access emits, one per load site in the C, come out as seventeen RV32M instructions under an instance declared `RV32I`. Adapting this arm means a fork of the verified backend, `riscv-coq`'s closed instruction type, the compiler's `FlatToRiscv` and its correctness proof, against a machine with no integer-addressed access at all (R-15-001c). M1.6 measured that fork's start as editing a sixteen-constructor type carrying zero capability tokens; nothing here narrows it.
 
-**Recommendation, not decision.** Arm A. It is the only arm aimed at a backend R-18-002 admits, its gap on this program is measured to the arm and the token, its remaining work is M1.2b through M1.2f as already priced, and the C it consumes is what this loop already emits. Arm B buys proof transport to a machine the register forbids, at the price of forking a verified compiler whose alphabet is RV32IM. What Arm A does not buy is stated as plainly: the relation from the C to the device stays CompCert's theorem on a target the register admits only once M1.2 completes it, and the relation from Gallina to C stays the printer's, with no theorem, which is the fork M1.6 recorded and the second front end the bullet names.
+**Why Arm A.** It targets the required CHERI backend and consumes the C
+this loop already emits. Arm B would require a verified compiler fork.
+The [HoldFast proof reuse plan](../../PLAN.md#q2-wire-parser) starts with
+the destination writes in the copy-once extension. Those laws still need
+a concrete memory instance and a checked connection to the emitted code.
 
 **What stays a register act.** R-05-043's criterion counts the synthesis as proof transport rather than an anchor, and R-05-021 admits a verified compilation step with no clause about where the transport stops; both assume a single path carrying both properties, and this loop is the exit with the C and without the theorem. The Clight intermediate R-05-043 names is emitted by neither exit: the reaching one emits C source text and the verified one encoded words. Both are M1.6's findings met again on a second program and are reported, not closed.
 
 ## Measurements
 
-Q2's fifth bullet, host half. Every figure below is taken with the switch and `ccomp` above, over the sources as they stand at `287625b`. **The timings decide nothing and are labelled so.** One unchanged input's `Time compile.` reads 34.5 s in one run and 90.7 s in another an hour apart, on a host on AC beside a `-j4` proof build: a factor of two and a half over the identical file, which is a property of the machine and not of the derivation. What is load-bearing is the counts, the sizes and the digests, and those reproduce exactly, the emitted C being byte-identical across the two runs. The C figures are the bytes between the quotes of the `Redirect` output, as [DIGESTS.md](DIGESTS.md) states.
+These are the host measurements for [Q2](../../PLAN.md#q2-wire-parser). Every figure below is taken with the switch and `ccomp` above, over the sources as they stand at `287625b`. **The timings decide nothing and are labelled so.** One unchanged input's `Time compile.` reads 34.5 s in one run and 90.7 s in another an hour apart, on a host on AC beside a `-j4` proof build: a factor of two and a half over the identical file, which is a property of the machine and not of the derivation. What is load-bearing is the counts, the sizes and the digests, and those reproduce exactly, the emitted C being byte-identical across the two runs. The C figures are the bytes between the quotes of the `Redirect` output, as [DIGESTS.md](DIGESTS.md) states.
 
 | Figure | `descriptor_check` | `ip_checksum` (shipped) | hand-written C of the same check | `frame_kernel_retained` | `frame_kernel_inplace` |
 | --- | --- | --- | --- | --- | --- |
@@ -175,7 +183,9 @@ The generated C is 5.9 times the hand-written C by bytes and its assembly 2.4 ti
 
 ## Not taken, and what each waits on
 
-* An execution on the target model, target cycles and peak storage: **M1.2f**, through M1.2b to M1.2e, which is Q2b.
-* The relation to the Sail model, the intermediate-language step included: the two register acts above, and a backend that exists.
-* The VST side of the manual-route comparison: no refinement of this check exists in the tree.
-* Any claim past the first boundary: Gallina to bedrock2 is the `Derive`; bedrock2 to C is a printer with no theorem; C to RV64 is CompCert's theorem on a target R-18-002 forbids; RV64 to this machine does not exist.
+* [Q2b](../../PLAN.md#q2-wire-parser) owns execution on Sail and the paired
+  target measurements using M1.2f's backend.
+* The checked relation must extend beyond `Derive` to the actual Clight
+  term, including the printer's preamble, and through the purecap compiler
+  and final image to Sail. The recorded RV64 output provides no such proof.
+* The manual comparison still needs a VST refinement of the same operation.
