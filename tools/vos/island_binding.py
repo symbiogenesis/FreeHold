@@ -161,8 +161,7 @@ def _node(binding: _Binding) -> list[str]:
     lines = ["  memory-island-binding {", f"    verifiedos,schema-version = <{binding['schema_version']}>;"]
     for row in sorted(binding["islands"], key=lambda entry: entry["id"]):
         lines.extend((f"    island-{row['id']} {{", _string_property("assurance", row["assurance"]), "    };"))
-    for tier in sorted(binding["tiers"]):
-        lines.append(f"    tier-{tier} {{}};")
+    lines.extend(f"    tier-{tier} {{}};" for tier in sorted(binding["tiers"]))
     for row in sorted(binding["macros"], key=lambda entry: entry["id"]):
         lines.extend((f"    macro-{row['id']} {{", _string_property("tier", row["tier"]),
                       _string_property("memory-class", row["memory_class"]), "    };"))
