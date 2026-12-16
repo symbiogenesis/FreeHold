@@ -1,5 +1,29 @@
 # Offline package and typed graph composer
 
+## Memory island declarations
+
+Run `python tools/run.py composer island-binding INPUT --standalone` to check a
+[composition memory map](../../interfaces/island-binding.schema.json) and write a
+complete DTS to standard output. Omit `--standalone` to emit the
+`memory-island-binding` node for insertion at the DT root.
+
+Each bank binds to one island and one macro and declares its physical byte
+ranges. The macro declares its tier and memory class. The tree carries these
+identities and ranges in name and address order. The macro and tier owners
+follow from their banks, and a high-assurance island must own every bank in each
+macro it uses. Multiple mid- or low-sensitivity islands may share a macro at
+bank granularity. Optional domain extents check that each touched eight-byte
+granule lies entirely inside the domain's declared island and belongs to one
+domain. Domain extents leave the tree's memory island node byte-identical.
+[Memory isolation and placement](../../docs/spec.md#r-15-228)
+
+Physical assignments await the design-space exploration. The model devicetree
+emitter and the future static memory plan still need to consume the same
+declaration. At that join, apply the SoC map checker pattern to compare the
+validator's accepted declaration, the model's binding and the emitted node
+through the [generated artifact checker](../vos/checks/generated.py). Run
+`test --only test_island_binding` for the schema, projection and refusal controls.
+
 ## Fixed native packages
 
 The [fixed-package contract](../../docs/implementation/contracts/fixed-packages.md)

@@ -3,6 +3,7 @@
 
 import argparse
 import json
+import sys
 from pathlib import Path
 
 from vos import (
@@ -13,6 +14,7 @@ from vos import (
     composition_staged,
     corpus,
     fixed_composition,
+    island_binding,
     source_bindings,
 )
 from vos import composition as production
@@ -167,6 +169,10 @@ def main(argv: list[str] | None = None) -> int:
     project = commands.add_parser("project", suggest_on_error=True, help="emit checked production composition projections")
     project.add_argument("source")
     project.add_argument("--output", required=True)
+    island = commands.add_parser("island-binding", suggest_on_error=True,
+                                 help="check composition island bindings and emit the devicetree node")
+    island.add_argument("source")
+    island.add_argument("--standalone", action="store_true", help="wrap the node in a complete DTS")
     staged = commands.add_parser("bind-staged-boot-chain", suggest_on_error=True, help="inspect retained boot products into a historical candidate")
     staged.add_argument("source")
     staged.add_argument("--output", required=True)
@@ -238,6 +244,10 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     root = corpus.find_root()
     try:
+        if args.command == "island-binding":
+            source = production._path(root, args.source)
+            sys.stdout.buffer.write(island_binding.project(root, source.read_bytes(), standalone=args.standalone))
+            return 0
         if args.command == "package-store":
             print(json.dumps(fixed_composition.publish_package(
                 root, args.source, args.store, producer_image=args.producer_image,
