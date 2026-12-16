@@ -910,7 +910,7 @@ A defect this repository's own work introduced and the same item closed is a `me
 
 **F-447** owed-act: whether the reset table is a walk or a dependency graph is unstated, which decides how "and of no other island's" is stated
 · Raised: Q33, in prose
-· Disposition: open, R-15-198 with crown-jewel row 12's schema
+· Disposition: closed at R-15-198 and R-15-198a. The table is a dependency-ordered walk with declared suffix entry points. Each release checks its own island's domain readiness and completion. [Reset table contract](../hardware/reset-power-sequence-table.md#2-composition-structure-row-12)
 
 **F-448** owed-act: R-15-198a runs the entropy tests concurrently with every image-derived fill and re-verification, which cannot be read positionally with R-09-006a's verdict before the first draw, R-15-190b's re-verification before an island's kernels are released and R-15-198a's own staging order
 · Raised: Q33, in prose
