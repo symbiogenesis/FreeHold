@@ -5036,7 +5036,7 @@ Each entry states one atomic obligation with criteria sufficient to decide it. R
 
 **R-15-166** IS: A structure holding *recently-used* anything fails that test however it is indexed, which is one of the grounds on which the memory integrity tree's node buffer is declined.
 · Accept: the flat-latency claim holds precisely because no structure of the kind is present.
-· Trace: CJ-WCET · [§15](spec.md#r-15-166), [§15](spec.md#r-15-166-2)
+· Trace: CJ-WCET
 
 **R-15-167** IS: Fast local memory, where a datapath needs it, is an explicit scratchpad: capability-governed plain memory at a fixed address range, WCET-exact and coherence-exempt, holding no reactive or hidden state.
 · Accept: it adds no timing channel and no flush obligation beyond the eager zeroize already accounted at a partition switch.
