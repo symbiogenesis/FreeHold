@@ -14,6 +14,7 @@ independently packed fixtures once and pass the same file to both runners.
 ```sh
 mkdir -p "$replay_dir"
 python3 tools/dictionary-decoder/vectors.py --full > "$replay_dir/vectors.txt"
+bash tools/dictionary-decoder/replay_sail.sh "$replay_dir/sail" < "$replay_dir/vectors.txt"
 verilator --binary -Wall --timing --top-module vos_dictionary_decode_tb \
   --Mdir "$replay_dir/rtl" rtl/vos_dictionary_decode.sv \
   tools/dictionary-decoder/vos_dictionary_decode_tb.sv
