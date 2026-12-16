@@ -1,4 +1,40 @@
-# Backup and migration trusted screens
+# Trusted screens
+
+## Consent request queue
+
+The [queue](src/consent_queue.c) stages consent requests before holder review
+under [R-12-081b](../../docs/spec.md#r-12-081b). The
+[interface](include/vos_consent_queue.h) fixes storage ceilings for one
+device. Composition binds principals to trust domains and supplies the
+pending capacity and per-interval work limit at each level.
+Every valid submission that reaches the scan spends one attempt at all three
+levels, including coalescing and refusals for lack of pending capacity.
+Duplicates match the same principal and immutable request ID. Both return the
+same success value as initial queueing. The ingress adapter authenticates the
+principal and binds the ID to the complete immutable request.
+
+Only the trusted holder service can inspect, select and dismiss requests.
+Selection spends a fresh holder action even if its request disappeared. A
+matching request is removed from the queue and handed to review. The current
+trusted path remains responsible for opening a prompt and any later authorization.
+Dismiss-all clears the pending requests used by the holder's retract-all
+action. Standing-grant revocation is handled by the trusted path. Neither
+operation uses submission credits. The service serializes queue access and
+reserves holder work independently of requester load. A trusted scheduler
+starts each public interval. A restart clears pending work and changes the
+generation while preserving the current interval's spent credits. A trusted
+adapter must reject old principal bindings and give a new generation to any
+reused principal slot. Across cold reset it must retain the credits or wait
+for a new admitted interval before accepting submissions. Queue and holder
+action serials cannot wrap within a generation.
+
+Run `python3 tools/run.py test --only consent_queue` in Linux or WSL for the
+strict Clang C17 and GCC ASan/UBSan controls. They cover principal, domain and
+device pressure, coalescing, holder operations under saturation, churn and
+stale selection. Installed scheduling, authenticated input, prompt and
+protected export qualification remain Q50g integration work.
+
+## Backup and migration trusted screens
 
 [trusted_screen.c](src/trusted_screen.c) implements the bounded, GC-free C17
 trusted-path backup export, user-data restore, and device-migration screen
