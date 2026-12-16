@@ -304,6 +304,17 @@ The rig's socket is the other route to the core and it needs no frame: the harne
 
 **A DII run exercises a different configuration from the artifact of record.** Direct instruction injection replaces the fetch source (`RVFI_DII` in the imported configuration record, which the curated configuration sets to zero), so what a DII campaign establishes is about the datapath behind fetch and not about the fetch path.
 
+The [v2 server framing](../../tools/vos/rvfi.py#serve_v2) takes an already
+connected socket and delegates instruction execution and full reset to the
+core adapter. The `VERS` probe returns the legacy-shaped capability reply
+without resetting, and the server requires v2 selection before processing an
+instruction or ordinary EndOfTrace. It sends a header-only halt for EndOfTrace
+and resets before reading another command. Partial commands at EOF, unknown
+commands and unsupported selections are refused. The focused `test --only rvfi`
+controls check the wire bytes, ordered callbacks and partitioned reads against
+fixtures. The live RTL adapter still owns reset state, injection timing and
+effect production.
+
 ## 7. The bounded model-checking smoke
 
 R-15-094 places riscv-formal/rvfi as bounded-depth evidence and the cheapest bring-up gate, and its acceptance is that it grounds no refinement claim. The smoke is distinct from the Sail-generated SystemVerilog under commercial equivalence checking (R-15-090) and from the Kami/Kôika refinement (R-15-091, R-15-092): it refutes up to a depth and proves nothing beyond it.
