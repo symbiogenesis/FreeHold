@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Composition memory island binding and optional placement controls",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "islands", "tiers", "macros", "banks"],
+  "properties": {
+    "schema_version": {"type": "integer", "const": 1},
+    "islands": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"$ref": "#/$defs/island"}
+    },
+    "tiers": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"$ref": "#/$defs/name"}
+    },
+    "macros": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"$ref": "#/$defs/macro"}
+    },
+    "banks": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"$ref": "#/$defs/bank"}
+    },
+    "domain_extents": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/domain_extent"}
+    }
+  },
+  "$defs": {
+    "name": {"type": "string", "pattern": "^[a-z][a-z0-9-]*(?![\\s\\S])", "maxLength": 24},
+    "address": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615},
+    "size": {"type": "integer", "minimum": 1, "maximum": 18446744073709551615},
+    "island": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "assurance"],
+      "properties": {
+        "id": {"$ref": "#/$defs/name"},
+        "assurance": {"enum": ["high", "mid", "low"]}
+      }
+    },
+    "macro": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "tier", "memory_class"],
+      "properties": {
+        "id": {"$ref": "#/$defs/name"},
+        "tier": {"$ref": "#/$defs/name"},
+        "memory_class": {"enum": ["first_class", "second_class"]}
+      }
+    },
+    "bank": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "macro", "island", "ranges"],
+      "properties": {
+        "id": {"$ref": "#/$defs/name"},
+        "macro": {"$ref": "#/$defs/name"},
+        "island": {"$ref": "#/$defs/name"},
+        "ranges": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"$ref": "#/$defs/range"}
+        }
+      }
+    },
+    "range": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["base", "size"],
+      "properties": {
+        "base": {"$ref": "#/$defs/address"},
+        "size": {"$ref": "#/$defs/size"}
+      }
+    },
+    "domain_extent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["domain", "island", "base", "size"],
+      "properties": {
+        "domain": {"$ref": "#/$defs/name"},
+        "island": {"$ref": "#/$defs/name"},
+        "base": {"$ref": "#/$defs/address"},
+        "size": {"$ref": "#/$defs/size"}
+      }
+    }
+  }
+}
