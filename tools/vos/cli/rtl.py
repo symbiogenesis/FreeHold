@@ -78,6 +78,7 @@ AUTHORED: tuple[str, ...] = (
     FORMAT_PACKAGE,
     WIDTH_PACKAGE,
     ADAPTER_PACKAGE,
+    "rtl/vos_dictionary_decode.sv",
     *DEVICE_SOURCES,
 )
 
