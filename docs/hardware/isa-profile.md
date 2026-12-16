@@ -44,16 +44,16 @@ Code is resident, fetched, and decoded in one fixed-rate **dictionary format**. 
 
 | Field | Reference value | Note | Governing |
 | --- | --- | --- | --- |
-| bundle | 128 bits | bundle-aligned, fixed latency, flat SRAM; a DSE parameter frozen with the profile (evaluating an even-slot 8-slot 128-bit bundle alongside the reference 7-slot layout to eliminate odd-slot escape-padding `nop`s so `λ` = 0 at *p* = 0 and bundle index shifts are pure powers of two, preferring the 8-slot layout wherever the post-deduplication realized dictionary fits within 32,768 entries) | R-15-036a, R-15-036e, R-15-036j |
-| header | 16 bits | one escape-start bit per slot; remaining bits reserved and **trapping** | R-15-036a, R-15-014 |
+| bundle | 128 bits | bundle-aligned, fixed latency, flat SRAM. The final freeze measures the [admitted geometries](../implementation/contracts/freeze-measurement.md#fd-2-bundle-header-and-slot-widths) | R-15-036a, R-15-036e, R-15-036j |
+| header | 16 bits | starts at the bundle base. Bit zero marks slot zero. A set reserved bit, a mark in the final slot, or a mark in the second half of an escape traps | R-15-036a, R-15-036b, R-15-036j, R-15-014 |
 | slots | 7 × 16 bits | each an index into the immutable dictionary, or part of an escape | R-15-036a |
-| escape | exactly 2 slots | one canonical 32-bit instruction verbatim; **may not straddle a bundle boundary**, and is **not** pair-aligned (with the 8-slot 128-bit DSE candidate packing four escapes per bundle with `λ` = 0 at *p* = 0) | R-15-036a, R-15-036b, R-15-036j |
-| dictionary | ≤ 2^16 entries, realized size frozen | complete canonical instructions, **immediate included**; indices above the realized size **trap**; permuting index assignments per signed composition provides zero-hardware-cost instruction-set randomization (ISR) | R-15-036a, R-15-014, R-15-036k |
-| padding | 1 slot, where an escape will not fit | the format's reserved `nop` index, allocated by the format rather than selected; sequential decode reaches it, so it executes rather than traps | R-15-036j, R-15-014 |
+| escape | exactly 2 slots | one canonical 32-bit instruction verbatim, low half first. It can start in any slot with room for both halves | R-15-036a, R-15-036b, R-15-036j |
+| dictionary | ≤ 2^16 entries, realized size frozen | complete canonical instructions, including immediates. The mapping is permanent after selection. An unallocated index traps | R-15-036a, R-15-014, R-15-036i, R-15-036k |
+| padding | 1 slot, where an escape will not fit | index zero holds canonical `addi x0, x0, 0` and executes during sequential decode | R-15-036j, R-15-014 |
 
 **Decoder and composition obligations:**
 
-- **Decode depends only on the bundle and slot index.** Entry at slot *k* agrees with linear decode from that slot, preventing mid-instruction reinterpretation. There is no carried fragment, alignment buffer or decoder state (R-15-036b). This preserves the unique decode required by the `C` exclusion while improving density.
+- **Decode depends only on the bundle and slot index.** The header and slots are little-endian. At the reference geometry the first slot starts two bytes after the bundle base. A header address or the second slot of an escape traps on attempted entry. A valid entry yields the dictionary word or the two-slot escape (R-15-036b).
 - **The decoder proof is finite.** The dictionary is a total `Fin N → Instr` into the admitted instruction type. Reflection over its N constant entries proves `∀ i, exec(dict i) ≡ exec(canonical i)`; obligations above the decoder are unchanged (R-15-036c).
 - **Composition checks control-flow alignment and timing balance.** The encoder enforces slot-aligned targets and bundle-contained escapes (R-15-036b). Secret-dependent arms must balance **encoded bundle counts**, because equal instruction counts can have different escape densities (R-15-036f).
 - **Encoding applies only to immutable code.** The encoder runs at composition time; hardware decodes the resident image. Confidential values cannot be composition inputs, including through link-time specialization (R-15-036g). The filesystem-compression exclusion (R-10-018) and no-memory-path-cryptography rule (R-15-199) still apply.
