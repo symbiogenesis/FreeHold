@@ -12,7 +12,7 @@
       "sources": [
         {
           "path": "tools/vos/source_bindings.py",
-          "sha256": "6fca5cbc2e000cd006237352adcf57f5510e69be26ab8ffb74ec2ec9301bdeb8"
+          "sha256": "f245f024b8037ee833919810b4037a71980b6ad727cbbc21a73cab1ed2dbefb7"
         },
         {
           "path": "proofs/ProofSupport.v",
@@ -93,7 +93,7 @@
       "sources": [
         {
           "path": "tools/vos/source_bindings.py",
-          "sha256": "6fca5cbc2e000cd006237352adcf57f5510e69be26ab8ffb74ec2ec9301bdeb8"
+          "sha256": "f245f024b8037ee833919810b4037a71980b6ad727cbbc21a73cab1ed2dbefb7"
         },
         {
           "path": "proofs/ProofSupport.v",
@@ -414,7 +414,7 @@
       "sources": [
         {
           "path": "tools/vos/source_bindings.py",
-          "sha256": "6fca5cbc2e000cd006237352adcf57f5510e69be26ab8ffb74ec2ec9301bdeb8"
+          "sha256": "f245f024b8037ee833919810b4037a71980b6ad727cbbc21a73cab1ed2dbefb7"
         },
         {
           "path": "proofs/ProofSupport.v",
@@ -739,7 +739,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/copy-service.json",
-        "sha256": "ea8d76c053bf42adc6b7191444f4a2cd25be58f18535795752509c9f3f697be5"
+        "sha256": "e0e1a52fd666b4dd956a3f766dc5b6c3eaa59e42b9de3984756f2373f8f6f51e"
       },
       "artifact_slot": "copy-service-artifact",
       "entry": null,
@@ -758,7 +758,7 @@
       "sources": [
         {
           "path": "tools/vos/source_bindings.py",
-          "sha256": "6fca5cbc2e000cd006237352adcf57f5510e69be26ab8ffb74ec2ec9301bdeb8"
+          "sha256": "f245f024b8037ee833919810b4037a71980b6ad727cbbc21a73cab1ed2dbefb7"
         },
         {
           "path": "proofs/ProofSupport.v",
@@ -798,7 +798,7 @@
         },
         {
           "path": "tools/vos/cli/composer.py",
-          "sha256": "cf6989bfd03c2a2aa8bbe10dfc025e4bf70371b58c381af7bacc7ae8388ed7c3"
+          "sha256": "4c8984f53f52cc3486ec69ef69dd32611725b5b328063c50cfd29c0e43baa12e"
         },
         {
           "path": "tools/composer/fixed-package.schema.json",
@@ -807,6 +807,14 @@
         {
           "path": "tools/composer/fixed-composition.schema.json",
           "sha256": "50a0a03bd317c8d56f7dab07a2dcccb627a1e7ecdeff2ba989fe88b2175553d8"
+        },
+        {
+          "path": "interfaces/island-binding.schema.json",
+          "sha256": "b5f7350a9cc8da78e90bfa90e61537cb6dfb7ce41fa4fc9214773e8e30d55908"
+        },
+        {
+          "path": "model/config/verifiedos.json",
+          "sha256": "7ff6f9dec6fbe0c164d52eea4862cc2cd29fd5d73fe59f498ca6011a1b6f88c2"
         },
         {
           "path": "tools/vos/__init__.py",
@@ -977,6 +985,10 @@
           "sha256": "439cae4cfba6c5924dacd1d97fc30618fb694520b21ce25b6e78042fed6a6f17"
         },
         {
+          "path": "tools/vos/island_binding.py",
+          "sha256": "970fb0f5f1cbbf48e45fa0f8b3b7e1cd6fbcd91b592f0172b6fd951944c3c980"
+        },
+        {
           "path": "tools/vos/jsonc.py",
           "sha256": "b2eec47f4fe73284e7cd69799c8b0405053e79a4bed146faa2fabd4d320f0d7a"
         },
@@ -1075,7 +1087,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/composer.json",
-        "sha256": "bd1be6d7bd478361b98565b593338e10b4426d6612d636071aba24fd2248f0f6"
+        "sha256": "c0659346f5b4ef99c7bd609a7e657f50fcbe0742c4f2453927aca4385837a6db"
       },
       "artifact_slot": "composer-artifact",
       "entry": null,
@@ -1094,7 +1106,7 @@
       "sources": [
         {
           "path": "tools/vos/source_bindings.py",
-          "sha256": "6fca5cbc2e000cd006237352adcf57f5510e69be26ab8ffb74ec2ec9301bdeb8"
+          "sha256": "f245f024b8037ee833919810b4037a71980b6ad727cbbc21a73cab1ed2dbefb7"
         },
         {
           "path": "proofs/ProofSupport.v",
@@ -1158,7 +1170,7 @@
         },
         {
           "path": "docs/requirements-register.md",
-          "sha256": "ba1ef27674195a590c0924e2fcf2683d80d24f6213cfe31cdb193505bbea24b6"
+          "sha256": "68757d6169a78dd471487f572d98582817b05a391bd4871b867c52066286877d"
         },
         {
           "path": "tools/vos/__init__.py",
@@ -1287,7 +1299,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/admission.json",
-        "sha256": "f7af6e3a5376d3f8476e354ed0b566e5d3c7fdf4fa2e47b1f7cd767c0d78f827"
+        "sha256": "7429b7195e68503acb170bb9ca8e3c4530f50c020b6298c857995d9fa46c8cfd"
       },
       "artifact_slot": "admission-artifact",
       "entry": null,

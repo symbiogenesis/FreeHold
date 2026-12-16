@@ -4,7 +4,7 @@
   "sources": [
     {
       "path": "tools/vos/source_bindings.py",
-      "sha256": "6fca5cbc2e000cd006237352adcf57f5510e69be26ab8ffb74ec2ec9301bdeb8"
+      "sha256": "f245f024b8037ee833919810b4037a71980b6ad727cbbc21a73cab1ed2dbefb7"
     },
     {
       "path": "proofs/ProofSupport.v",
@@ -44,7 +44,7 @@
     },
     {
       "path": "tools/vos/cli/composer.py",
-      "sha256": "cf6989bfd03c2a2aa8bbe10dfc025e4bf70371b58c381af7bacc7ae8388ed7c3"
+      "sha256": "4c8984f53f52cc3486ec69ef69dd32611725b5b328063c50cfd29c0e43baa12e"
     },
     {
       "path": "tools/composer/fixed-package.schema.json",
@@ -53,6 +53,14 @@
     {
       "path": "tools/composer/fixed-composition.schema.json",
       "sha256": "50a0a03bd317c8d56f7dab07a2dcccb627a1e7ecdeff2ba989fe88b2175553d8"
+    },
+    {
+      "path": "interfaces/island-binding.schema.json",
+      "sha256": "b5f7350a9cc8da78e90bfa90e61537cb6dfb7ce41fa4fc9214773e8e30d55908"
+    },
+    {
+      "path": "model/config/verifiedos.json",
+      "sha256": "7ff6f9dec6fbe0c164d52eea4862cc2cd29fd5d73fe59f498ca6011a1b6f88c2"
     },
     {
       "path": "tools/vos/__init__.py",
@@ -221,6 +229,10 @@
     {
       "path": "tools/vos/image.py",
       "sha256": "439cae4cfba6c5924dacd1d97fc30618fb694520b21ce25b6e78042fed6a6f17"
+    },
+    {
+      "path": "tools/vos/island_binding.py",
+      "sha256": "970fb0f5f1cbbf48e45fa0f8b3b7e1cd6fbcd91b592f0172b6fd951944c3c980"
     },
     {
       "path": "tools/vos/jsonc.py",

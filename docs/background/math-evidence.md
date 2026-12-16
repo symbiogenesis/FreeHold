@@ -829,7 +829,7 @@ Sorted reference payload SHA-256: `23b690105f12b96f3ef7a997cf508a5b775e70bcaf077
 
 | Bound input or implementation | SHA-256 |
 | --- | --- |
-| [tools/vos/source_bindings.py](../../tools/vos/source_bindings.py) | `6fca5cbc2e000cd006237352adcf57f5510e69be26ab8ffb74ec2ec9301bdeb8` |
+| [tools/vos/source_bindings.py](../../tools/vos/source_bindings.py) | `f245f024b8037ee833919810b4037a71980b6ad727cbbc21a73cab1ed2dbefb7` |
 | [proofs/ProofSupport.v](../../proofs/ProofSupport.v) | `530d3f148985f32bb42d64efc32db0feac46a3250e467ee4baeaa921fdbc5449` |
 | [tools/pyproject.toml](../../tools/pyproject.toml) | `415424f44f726e84932caa9c1c7edd65f3310f01d1e5383e9f63f488d6ec504c` |
 | [tools/uv.lock](../../tools/uv.lock) | `9256c26902bbcfc59cb0524463256926870cf65e5ad24f9bfacd03a784766d61` |

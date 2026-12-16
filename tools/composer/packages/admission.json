@@ -4,7 +4,7 @@
   "sources": [
     {
       "path": "tools/vos/source_bindings.py",
-      "sha256": "6fca5cbc2e000cd006237352adcf57f5510e69be26ab8ffb74ec2ec9301bdeb8"
+      "sha256": "f245f024b8037ee833919810b4037a71980b6ad727cbbc21a73cab1ed2dbefb7"
     },
     {
       "path": "proofs/ProofSupport.v",
@@ -68,7 +68,7 @@
     },
     {
       "path": "docs/requirements-register.md",
-      "sha256": "ba1ef27674195a590c0924e2fcf2683d80d24f6213cfe31cdb193505bbea24b6"
+      "sha256": "68757d6169a78dd471487f572d98582817b05a391bd4871b867c52066286877d"
     },
     {
       "path": "tools/vos/__init__.py",

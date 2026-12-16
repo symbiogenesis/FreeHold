@@ -487,7 +487,7 @@ These figures cover the priced reference-build, assessment and named hardening b
 | Open class X h | 3,009.1 |
 | Retained completion estimate h | 888.2 |
 | Unmeasured completed items | 90 |
-| Calibrated total h | 6,134.8 |
+| Calibrated total h | 6,133.9 |
 | Committed M8a open h | 52.1 |
 | Committed M8b open h | 95.5 |
 | Other committed open h | 1,900.4 |
