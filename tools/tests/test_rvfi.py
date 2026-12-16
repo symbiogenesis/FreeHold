@@ -14,8 +14,10 @@ answer is known is what separates a shrink that converges from one that merely
 returns something shorter.
 """
 
+import socket
 from collections.abc import Sequence
 from typing import Final
+from unittest.mock import Mock, call
 
 from tests.harness import Case, ensure
 from vos import dialect, rvfi, trace, vengine
@@ -189,6 +191,89 @@ def _decode_v2_refuses_wrong_magic() -> None:
             continue
         raise AssertionError(f"a wrong magic on {what} must be a finding: read at the "
                              f"wrong offset, an extension decodes as plausible values")
+
+
+def _encode_v2_matches_layout() -> None:
+    for integer in (False, True):
+        for memory in (False, True):
+            expected = _v2(integer=integer, memory=memory)
+            ensure(rvfi.encode_v2(rvfi.decode_v2(expected)) == expected,
+                   f"wrong v2 bytes with integer={integer} and memory={memory}")
+
+
+def _serve_v2_session() -> None:
+    populated = _v2()
+    empty = _v2(integer=False, memory=False)
+    replies = iter((populated, empty))
+    events: list[tuple[int, ...]] = []
+
+    def inject(word: int, time: int) -> rvfi.Execution:
+        events.append((word, time))
+        return rvfi.decode_v2(next(replies))
+
+    def reset() -> None:
+        events.append(())
+
+    requests = (rvfi.version_probe() + rvfi.select_version(2)
+                + rvfi.instruction(0x0FF0000B, time=0x1234) + rvfi.version_probe()
+                + rvfi.end_of_trace() + rvfi.instruction(0x0FF0000B, time=0xABCD)
+                + rvfi.end_of_trace())
+    client, implementation = socket.socketpair()
+    with client, implementation:
+        client.settimeout(2)
+        implementation.settimeout(2)
+        client.sendall(requests)
+        client.shutdown(socket.SHUT_WR)
+        rvfi.serve_v2(implementation, inject, reset)
+        implementation.shutdown(socket.SHUT_WR)
+        with client.makefile("rb") as responses:
+            received = responses.read()
+
+    support = bytes(86) + b"\x03\x00"
+    selected = b"version=\x02\x00\x00\x00\x00\x00\x00\x00"
+    halt = b"trace-v2\x40" + bytes(24) + b"\x01" + bytes(30)
+    ensure(received == support + selected + populated + support + halt + empty + halt,
+           "the v2 server must write the exact ordered answers to probe, select, step and reset")
+    ensure(events == [(0x0FF0000B, 0x1234), (), (0x0FF0000B, 0xABCD), ()],
+           f"only execution and end-of-trace requests may drive the core, got {events}")
+
+
+def _serve_v2_fragmented_requests() -> None:
+    select = rvfi.select_version(2)
+    step = rvfi.instruction(0x0FF0000B, time=0x1234)
+    peer = Mock(spec=socket.socket)
+    peer.recv.side_effect = [select[:1], select[1:4], select[4:], step[:2], step[2:], b""]
+    inject = Mock(return_value=rvfi.decode_v2(_v2()))
+    reset = Mock()
+
+    rvfi.serve_v2(peer, inject, reset)
+
+    ensure(peer.recv.call_args_list == [call(8), call(7), call(4), call(8), call(6), call(8)],
+           "each receive must request the remainder of its own command")
+    inject.assert_called_once_with(0x0FF0000B, 0x1234)
+    reset.assert_not_called()
+
+
+def _serve_v2_refuses_malformed_requests() -> None:
+    for data, error, message in (
+        (rvfi.select_version(1), ValueError, "unsupported RVFI-DII wire version"),
+        (rvfi.dii(0, cmd=0xFE), ValueError, "unknown RVFI-DII command"),
+        (rvfi.instruction(0x0FF0000B), ValueError, "requires wire version 2 selection"),
+        (rvfi.end_of_trace(), ValueError, "requires wire version 2 selection"),
+        (rvfi.version_probe()[:-1], ConnectionError, "7 of 8 bytes"),
+    ):
+        peer = Mock(spec=socket.socket)
+        peer.recv.side_effect = [data, b""]
+        inject, reset = Mock(), Mock()
+        try:
+            rvfi.serve_v2(peer, inject, reset)
+        except error as exc:
+            ensure(message in str(exc), f"expected {message!r}, got {exc}")
+        else:
+            raise AssertionError(f"invalid request {data!r} must be refused")
+        peer.sendall.assert_not_called()
+        inject.assert_not_called()
+        reset.assert_not_called()
 
 
 def _mask_access() -> None:
@@ -400,6 +485,10 @@ def cases() -> list[Case]:
         Case("decode-v2", _decode_v2),
         Case("decode-v2-without-extensions", _decode_v2_without_extensions),
         Case("decode-v2-refuses-wrong-magic", _decode_v2_refuses_wrong_magic),
+        Case("encode-v2-matches-layout", _encode_v2_matches_layout),
+        Case("serve-v2-session", _serve_v2_session),
+        Case("serve-v2-fragmented-requests", _serve_v2_fragmented_requests),
+        Case("serve-v2-refuses-malformed-requests", _serve_v2_refuses_malformed_requests),
         Case("mask-access", _mask_access),
         Case("mask-access-refuses-nonsense", _mask_access_refuses_nonsense),
         Case("records-are-commit-grammar", _records_are_commit_grammar),

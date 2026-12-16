@@ -7,7 +7,10 @@ extensions) execution packets in little-endian byte order, and the lossy project
 between fixed-size RVFI packets and the commit-trace record grammar ([trace.py](trace.py)).
 """
 
+import socket
+from collections.abc import Callable
 from dataclasses import dataclass, replace
+from struct import pack
 from typing import Final
 
 # 8-byte RVFI-DII instruction packet (`insn[31:0]`, `time[47:32]`, `cmd[55:48]`, `pad[63:56]`).
@@ -107,6 +110,72 @@ class Execution:
 
 def _u(data: bytes, at: int, size: int) -> int:
     return int.from_bytes(data[at:at + size], "little")
+
+
+def encode_v2(packet: Execution) -> bytes:
+    """Encode a v2 execution packet with its announced extensions in wire order."""
+    if packet.wire != 2:
+        raise ValueError(f"the v2 encoder received a v{packet.wire} execution packet")
+    available = 0
+    extensions = bytearray()
+    if packet.integer_present:
+        available |= 1 << AVAILABLE_INTEGER
+        extensions += pack("<8s3Q4B4x", MAGIC_INTEGER, packet.rd_wdata, packet.rs1_rdata,
+                           packet.rs2_rdata, packet.rd_addr, packet.rs1_addr, packet.rs2_addr,
+                           packet.rd_tag)
+    if packet.memory_present:
+        available |= 1 << AVAILABLE_MEMORY
+        extensions += pack("<8s32s32s2IQ", MAGIC_MEMORY, packet.mem_rdata.to_bytes(32, "little"),
+                           packet.mem_wdata.to_bytes(32, "little"), packet.mem_rmask,
+                           packet.mem_wmask, packet.mem_addr)
+    # The 32-bit canonical instruction is zero-extended in the 64-bit wire field.
+    head = pack("<8s2QI4x5B3x3Q", MAGIC_V2, EXEC_V2_BYTES + len(extensions), packet.order,
+                packet.insn, packet.trap, packet.halt, packet.intr, packet.mode, packet.ixl,
+                packet.pc_rdata, packet.pc_wdata, available)
+    return head + extensions
+
+
+def _read_dii(sock: socket.socket) -> bytes:
+    """Read one request, allowing clean EOF only before its first byte."""
+    data = bytearray()
+    while len(data) < DII_BYTES:
+        chunk = sock.recv(DII_BYTES - len(data))
+        if not chunk:
+            if data:
+                raise ConnectionError(f"incomplete RVFI-DII request: {len(data)} of {DII_BYTES} bytes")
+            break
+        data.extend(chunk)
+    return bytes(data)
+
+
+def serve_v2(sock: socket.socket, inject: Callable[[int, int], Execution],
+             reset: Callable[[], None]) -> None:
+    """Serve a connected socket until EOF, injecting words with their wire time.
+
+    The caller owns the socket and supplies the instruction and complete core
+    reset operations. Protocol and core failures propagate to that caller.
+    """
+    selected = False
+    support = bytes(EXEC_V1_BYTES - 2) + bytes((HALT_V2_CAPABLE, 0))
+    halt = encode_v2(Execution(wire=2, halt=1))
+    while data := _read_dii(sock):
+        word, time, command = _u(data, 0, 4), _u(data, 4, 2), data[6]
+        if command == CMD_END_OF_TRACE and word == VERSION_PROBE:
+            sock.sendall(support)
+        elif command == CMD_SET_VERSION:
+            if word != 2:
+                raise ValueError(f"unsupported RVFI-DII wire version: {word}")
+            sock.sendall(VERSION_REPLY + word.to_bytes(8, "little"))
+            selected = True
+        elif command not in (CMD_INSTRUCTION, CMD_END_OF_TRACE):
+            raise ValueError(f"unknown RVFI-DII command: {command:#x}")
+        elif not selected:
+            raise ValueError("RVFI-DII execution requires wire version 2 selection")
+        elif command == CMD_END_OF_TRACE:
+            sock.sendall(halt)
+            reset()
+        else:
+            sock.sendall(encode_v2(inject(word, time)))
 
 
 def decode_v1(data: bytes) -> Execution:
