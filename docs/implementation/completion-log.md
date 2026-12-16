@@ -4424,7 +4424,7 @@ Landed: Tier A.
 
 The [standalone replay](../../tools/dictionary-decoder/README.md) compares a pure Sail decoder and combinational RTL against independently packed literal words. Sail 0.20.3 generated C at `e8814d9dd` and Verilator 5.054 at `a5f12fa5f` each agreed on all 589,848 vectors. The population covers all 65,536 header values at every entry position, all four allocated words at every slot, and every unallocated index across the slots. The malformed-row and changed-expected-word controls refuse. The shared vector file has SHA-256 `588cdaba8e3da25fa586d17f0b2471e8f4ecf096678455deb749272a3a791960`.
 
-The 3–6 h parent range partitions into 1–2 h for this reference comparison and 2–4 h for geometry adaptation and replay over M1.8b's frozen ROM. Actual time sums the measured authoring and focused-check intervals from first source creation, rounded to tenths of an hour. R1d-ii-b owns the frozen comparison. Encode and fetch correspondence stay with their implementation owners.
+The 3–6 h parent range partitions into 1–2 h for this reference comparison and 2–4 h for geometry adaptation and replay over M1.8b's frozen ROM. Actual time sums the measured authoring and focused-check intervals from first source creation, rounded to tenths of an hour. The original estimate covered both comparisons, so this slice is excluded from calibration. R1d-ii-b owns the frozen comparison. Encode and fetch correspondence stay with their implementation owners.
 
 Landed: Tier A.
 

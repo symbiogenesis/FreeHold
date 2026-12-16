@@ -477,19 +477,19 @@ These figures cover the priced reference-build, assessment and named hardening b
 <!-- estimate-summary:start -->
 | Measure | Value |
 | --- | --- |
-| Total estimate midpoint h | 5,021 |
-| Total estimate range h | 3,452.9–6,589.1 |
-| Completed scope h | 1,494.5 |
+| Total estimate midpoint h | 5,019.7 |
+| Total estimate range h | 3,452.1–6,587.3 |
+| Completed scope h | 1,494.7 |
 | Complete by estimate % | 29.8 |
-| Remaining h | 3,526.5 |
-| Committed remaining h | 2,049.5 |
-| Open class I h | 517.4 |
+| Remaining h | 3,525 |
+| Committed remaining h | 2,048 |
+| Open class I h | 515.9 |
 | Open class X h | 3,009.1 |
 | Retained completion estimate h | 888.2 |
 | Unmeasured completed items | 90 |
 | Calibrated total h | 6,134.8 |
 | Committed M8a open h | 52.1 |
-| Committed M8b open h | 97 |
+| Committed M8b open h | 95.5 |
 | Other committed open h | 1,900.4 |
 | Conditional open h | 1,008.5 |
 | Unfunded option open h | 468.5 |
@@ -2064,7 +2064,7 @@ The RTL track, in parallel from the M0 freeze:
   * **Done when:** the evidence states a maximum confidentiality-relevant recoverability window for each claimed storage path, its tested scope and uncertainty; an operational minimum retention guarantee cannot supply it. The [remanence threat decision](docs/hardware/remanence-threat-decision.md) requires these lifetimes together with R5's bulk evidence for the production all-copy power-loss gate under Q50d. Missing evidence holds the production laptop release.
   * **Estimate boundary:** engineering protocol and evidence analysis only, sharing R5's lab infrastructure where possible. Specimen procurement, fabrication and lab calendar are external dependencies; new erase hardware, memory cryptography or laboratory campaigns receive a separate priced scope before commissioning. No physical qualification is credited at M8a.
 
-**RTL subtotal:** 172.3 h · 3% · 24.8 h complete · open range 100–195 h.
+**RTL subtotal:** 171 h · 3% · 25 h complete · open range 99–193 h.
 
 ### M8–M10 and later
 
@@ -2475,6 +2475,7 @@ One row per completed item marked `agent-parallel`, using the [calibration recor
 | Q50g-i | n/a | n/a |
 | Q34g-i-a | n/a | n/a |
 | R1d-i | I | 1.5 |
+| R1d-ii-a | n/a | n/a |
 | R2b | I | 3 |
 | R2c | n/a | n/a |
 | R1c-ii-c | X-authored | 1.5 |
