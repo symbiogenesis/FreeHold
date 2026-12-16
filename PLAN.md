@@ -477,20 +477,20 @@ These figures cover the priced reference-build, assessment and named hardening b
 <!-- estimate-summary:start -->
 | Measure | Value |
 | --- | --- |
-| Total estimate midpoint h | 5,028.7 |
-| Total estimate range h | 3,457.6–6,599.8 |
-| Completed scope h | 1,494.2 |
-| Complete by estimate % | 29.7 |
-| Remaining h | 3,534.5 |
-| Committed remaining h | 2,057.5 |
-| Open class I h | 520.4 |
-| Open class X h | 3,014.1 |
+| Total estimate midpoint h | 5,021 |
+| Total estimate range h | 3,452.9–6,589.1 |
+| Completed scope h | 1,494.5 |
+| Complete by estimate % | 29.8 |
+| Remaining h | 3,526.5 |
+| Committed remaining h | 2,049.5 |
+| Open class I h | 517.4 |
+| Open class X h | 3,009.1 |
 | Retained completion estimate h | 888.2 |
 | Unmeasured completed items | 90 |
-| Calibrated total h | 6,143.7 |
+| Calibrated total h | 6,134.8 |
 | Committed M8a open h | 52.1 |
-| Committed M8b open h | 100 |
-| Other committed open h | 1,905.4 |
+| Committed M8b open h | 97 |
+| Other committed open h | 1,900.4 |
 | Conditional open h | 1,008.5 |
 | Unfunded option open h | 468.5 |
 | Committed M8a open class X h | 11.5 |
@@ -1485,7 +1485,7 @@ No assessment completion automatically increases a performance estimate. For an 
     * **Reuse** the [SEC-ic3-sim and Certifaiger witness interface](docs/assurance/proof-reuse/hardware.md#sequential-equivalence-witnesses) on the selected commit. The [LRAT comparison](docs/implementation/upstream-prs.md#upstream-59) determines which proof inputs need separate capture. Replay initial states, transition closure and output agreement independently. Reject an unsupported reset or omitted constraint before comparison. Changing the recipient must defeat the witness. Extraction, cell correspondence and kernel checking remain local obligations.
     * **Start:** [digital equivalence at tapeout](docs/spec.md#r-18-013a), Q50a's reviewed manifest, Q50d's selected commit and reset boundary, and a frozen library and routed block. **Owns:** first independently extracted digital netlist and replayable certificate for a stateful authority commit across RTL, synthesized gates and routed layout. **Check:** accept the correct block, detect a changed recipient or reset behavior and refuse an unmodeled cell or mismatched extraction. **Join:** all reachable production logic, characterized cells and physical assumptions, layout identity and separate fabrication qualification. Price full-chip extraction and proof engineering against the selected flow before dispatch.
 
-**Q subtotal:** 3,190.9 h · 63% · 627.6 h complete · open range 1,437.8–3,688.8 h.
+**Q subtotal:** 3,186.1 h · 63% · 627.8 h complete · open range 1,434.8–3,681.8 h.
 
 ### M0 · Hardware reference
 
@@ -2062,7 +2062,7 @@ The RTL track, in parallel from the M0 freeze:
   * **Done when:** the evidence states a maximum confidentiality-relevant recoverability window for each claimed storage path, its tested scope and uncertainty; an operational minimum retention guarantee cannot supply it. The [remanence threat decision](docs/hardware/remanence-threat-decision.md) requires these lifetimes together with R5's bulk evidence for the production all-copy power-loss gate under Q50d. Missing evidence holds the production laptop release.
   * **Estimate boundary:** engineering protocol and evidence analysis only, sharing R5's lab infrastructure where possible. Specimen procurement, fabrication and lab calendar are external dependencies; new erase hardware, memory cryptography or laboratory campaigns receive a separate priced scope before commissioning. No physical qualification is credited at M8a.
 
-**RTL subtotal:** 175.1 h · 3% · 24.6 h complete · open range 102–199 h.
+**RTL subtotal:** 172.3 h · 3% · 24.8 h complete · open range 100–195 h.
 
 ### M8–M10 and later
 
@@ -2181,10 +2181,10 @@ against the first real clients before widening scope.
 | attended | X-read | 14 | 45.5 | 26.9 | 0.59 |
 | attended | X-authored | 3 | 18 | 25.5 | 1.42 |
 | attended | All | 63 | 323.9 | 238.4 | 0.74 |
-| agent-parallel | I | 55 | 404.4 | 132.5 | 0.33 |
+| agent-parallel | I | 56 | 405.9 | 132.6 | 0.33 |
 | agent-parallel | X-read | 11 | 107.5 | 36.9 | 0.34 |
 | agent-parallel | X-authored | 28 | 272.4 | 44 | 0.16 |
-| agent-parallel | All | 94 | 784.3 | 213.4 | 0.27 |
+| agent-parallel | All | 95 | 785.8 | 213.5 | 0.27 |
 <!-- calibration-results:end -->
 
 ### Calibration record

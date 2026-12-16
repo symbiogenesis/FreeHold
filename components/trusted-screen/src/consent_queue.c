@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+// SPDX-License-Identifier: Apache-2.0
 #include "vos_consent_queue.h"
 
 static bool fits(struct vos_consent_limit limit, struct vos_consent_limit parent)
