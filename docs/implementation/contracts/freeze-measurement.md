@@ -176,7 +176,7 @@ Each decision states its question, its corpus, its unit, its procedure, its thre
 
 **Corpus and unit.** `FM-1` after S5. The measured unit is **encoded bits per instruction**, `encoded_text_bytes * 8 / instructions`, taken on the S7 output.
 
-**Procedure.** Run S6 and S7 at each candidate N in the declared candidate set, under each of the two site-varying policies, at the FD-2 configuration under test. Report the full curve, not the chosen point: the freeze records a size, and a size recorded without the curve beside it cannot be re-judged at an amendment.
+**Procedure.** Run S6 and S7 at each candidate N in the declared candidate set, under each of the two site-varying policies, at the FD-2 configuration under test. Count the fixed padding entry at index zero in N and select the other entries from the histogram. Report the full curve so the chosen point can be re-judged at an amendment.
 
 **Threshold, derived.** The density claim is that the encoding recovers what excluding `C` costs, so acceptance is against the *optimistic* `C` counterfactual: R-15-036 sets it at 70% of the canonical stream, and the canonical stream is 32 bits per instruction, so the bar is **22.4 encoded bits per instruction** measured on `FM-1`. The pessimistic counterfactual, 75% and 24 bits, is reported beside it and is not the bar. A configuration failing the bar fails the density claim R-15-036 rests the `C` exclusion on, which is a finding against the profile and not a number to round.
 
@@ -196,23 +196,17 @@ R-15-036k fixes the optimistic break-even in *p*; the [packing-corrected model](
 
 ### FD-2 · Bundle, header, and slot widths
 
-**Open format conflict.** The [profile](../../hardware/isa-profile.md#11-the-instruction-encoding)
-also calls for an eight-slot, 128-bit comparison under R-15-036a and
-R-15-036j. Four verbatim escapes consume all 128 bits. The eight required
-start bits raise the minimum to 136. Shrinking the dictionary to 15-bit
-indices leaves only 30 payload bits per escape if each slot reserves a bit.
-Neither arrangement supplies the claimed packing under the existing rules.
-Do not report an eight-slot density result from the unconstrained placement
-model. The [feasibility controls](../../../tools/tests/test_dictionary_feasibility.py)
-separate the capacity bound from the no-waste rule below.
-
-The same controls check the proposed per-composition index permutation
-against R-15-036i. For distinct canonical words, moving an index while
-holding the ROM fixed changes the decoded instruction. A corresponding
-ROM permutation would change the frozen mapping. The placement tool can
-compare such tables during selection. Its results do not authorize changing
-the mapping for later compositions. The register and profile owners must
-reconcile both conflicts before [decoder implementation](../../../PLAN.md#dictionary-decoder).
+**Capacity and identity checks.** Eight slots with four possible verbatim
+escapes require 128 payload bits and eight start bits, so a 128-bit bundle
+cannot carry them. Allocating one bit inside each 16-bit slot as a marker
+would leave 30 payload bits for an escape. The declared sweep below uses
+only geometries with room for both fields. The [feasibility controls](../../../tools/tests/test_dictionary_feasibility.py)
+check the capacity bound and the frozen ROM identity. Moving an index
+without changing the ROM changes the decoded word. The freeze may compare
+candidate tables during selection. All later compositions encode against
+the selected table, including index zero for the padding instruction.
+The [profile](../../hardware/isa-profile.md#11-the-instruction-encoding)
+gives the byte layout and entry refusals for the standalone decoder.
 
 **Question** (R-15-036a). The bundle width, the header width *h*, and the slot count *k* at the reference instantiation of 128, 16, and 7, carried as a DSE parameter. This is the one structural item in the delta, and it allocates no opcode and changes no instruction semantics.
 

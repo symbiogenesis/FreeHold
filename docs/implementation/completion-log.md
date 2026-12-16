@@ -2410,6 +2410,30 @@ All 47 focused cases passed. The quarantine gate passed K-58 and K-77 and killed
 
 Landed: Tier A.
 
+<a id="q34g-i-a-bind-the-first-suspended-import-fixture"></a>
+
+### Q34g-i-a · Bind the first suspended-import fixture
+
+**Archived estimate** · Q · 0.08 h actual · agent-parallel
+
+At `1ba8dcbe0`, the [fixture reader](../../tools/vos/wasm_fixture.py#load_fixture) extracts the original guest bytes from the WAH harness, binds both source and module SHA-256, and records the Core 3.0 candidate, DET settings, suspended import and expected return, cancellation, root and exhaustion outcomes. Three focused cases passed, including changed inputs and duplicate-key refusal. Q34g-i-b owns runtime replay, interpreter agreement, the final source selection and shared runner qualification.
+
+The parent range assigns 1–3 h to preparing and checking the first exact fixture. The separately estimated remaining range is 46–99 h. This split was priced with the checkpoint, so there is no historical calibration pair.
+
+Landed: Tier A.
+
+<a id="q50g-i-check-the-bounded-consent-request-queue"></a>
+
+### Q50g-i · Check the bounded consent request queue
+
+**Archived estimate** · Q · 0.1 h actual · agent-parallel
+
+At `25847af5b`, the [queue](../../components/trusted-screen/src/consent_queue.c#vos_consent_submit) enforces pending and per-interval request limits by principal, shared trust domain and device. It coalesces a duplicate immutable request and exposes only pending review input to the reserved holder API. Strict Clang C17 and GCC ASan/UBSan checks passed in WSL, and the controls killed five compiled mutants covering domain bounds, restart credit, stale handles and replayed holder actions. Q50g-ii owns the authenticated ingress, scheduler and holder-service bindings, display, grant and local handoff effects, and final qualification.
+
+The parent range assigns 2–4 h to authoring and checking the bounded host queue. The remaining 10–32 h covers the installed path and qualification. This split was priced with the checkpoint, so there is no historical calibration pair.
+
+Landed: Tier A.
+
 ## M0 · Hardware reference
 
 <a id="m01-pin-upstream-models"></a>
@@ -4380,6 +4404,18 @@ Retained evidence: [`/root/build/lane-bootcrypto-20260927/host-common-final/repo
 
 ## RTL track
 
+<a id="r1d-i-resolve-the-dictionary-bundle-and-rom-interface"></a>
+
+#### R1d-i · Resolve the dictionary bundle and ROM interface
+
+**Archived estimate** · RTL · 0.1 h actual · agent-parallel
+
+At `ee2be16b1`, the [format](../hardware/isa-profile.md#11-the-instruction-encoding) fixes little-endian layout, index-zero padding, entry traps and a permanent index-to-word mapping. The [FD-2 controls](contracts/freeze-measurement.md#fd-2-bundle-header-and-slot-widths) require room for every escape-start bit and both verbatim halves, ruling out the eight-slot 128-bit candidate. Both focused feasibility cases and all sixteen freeze-model cases passed. R1d-ii owns Sail/RTL comparison and M1.8b owns the measured geometry and ROM selection.
+
+The original 4–8 h range assigns 1–2 h to the format interface and 3–6 h to the decoders and their vectors. The completed slice uses its share of the original per-deliverable estimate.
+
+Landed: Tier A.
+
 <a id="r2a-qualify-standalone-scalar-register-result-references"></a>
 
 #### R2a · Qualify standalone scalar register-result references
@@ -4403,6 +4439,18 @@ Landed: Tier A.
 On 2026-12-12 at `ae8bcc1ff`, the [first capability comparison](../assurance/rtl-cosimulation-harness.md#first-capability-comparison) used Q49g's simulator and profile. Both standing members matched their manifest entries. Both two-pair programs read the same tagged bytes, and only the restricted loads cleared their destination tags. The derived program observed the overwritten granule clear and its neighbour still tagged after the same ordinary store.
 
 Across eight loads the synthetic frame controls distinguished all 32 changes to responses, deliveries and their probes at the affected retirement. The four focused host cases passed, including replay from [Sail traces and observer controls](retained-evidence/r2-capability-observer-20261212/manifest.json), SHA256 `733ab704252184cbc1ad1a48343b36debf4485134170ece3998030ae3fcdc385`. The 21–29 h range assigns 2–4 h to this comparison and 19–25 h to R2. Live core probes, memory timing, corpus co-simulation and bounded smoke remain open.
+
+Landed: Tier A.
+
+<a id="r2c-check-rvfi-dii-v2-server-framing"></a>
+
+#### R2c · Check RVFI-DII v2 server framing
+
+**Archived estimate** · RTL · 0.08 h actual · agent-parallel
+
+At `2bf08e544`, the [server](../../tools/vos/rvfi.py#serve_v2) negotiates version 2, emits instruction and extension bytes, and acknowledges end of trace before invoking the injected reset. The 25 focused RVFI cases passed, covering fragmented input, tag and memory-mask layout, reset order and malformed-request refusal. R2d retains the real core callbacks, effect and timing probes, corpus comparison and BMC verdict.
+
+The parent range assigns 1–2 h to the framing adapter and focused controls. The remaining 18–23 h covers the integrated comparison and smoke. This split was priced with the checkpoint, so there is no historical calibration pair.
 
 Landed: Tier A.
 
