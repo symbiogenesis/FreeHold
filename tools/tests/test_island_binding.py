@@ -6,6 +6,7 @@ import subprocess
 import unittest
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 from tests.harness import Case
 from vos import island_binding, source_bindings
@@ -27,7 +28,7 @@ def fixture() -> dict[str, Any]:
                   {"id": "media0", "macro": "shared", "island": "red",
                    "ranges": [{"base": 16, "size": 16}]},
                   {"id": "media1", "macro": "shared", "island": "blue",
-                   "ranges": [{"base": 32, "size": 16}, {"base": 1 << 36, "size": 16}]}],
+                   "ranges": [{"base": 32, "size": 16}, {"base": (1 << 36) - 16, "size": 16}]}],
         "domain_extents": [{"domain": "shell", "island": "trusted", "base": 0, "size": 9},
                            {"domain": "media", "island": "red", "base": 24, "size": 8},
                            {"domain": "media", "island": "blue", "base": 32, "size": 8}],
@@ -43,7 +44,7 @@ class Checks(unittest.TestCase):
         data = fixture()
         node = _project(data)
         self.assertIn(b"  memory-island-binding {\n", node)
-        self.assertIn(b"<0x00000010 0x00000000 0x00000000 0x00000010>", node)
+        self.assertIn(b"<0x0000000f 0xfffffff0 0x00000000 0x00000010>", node)
         self.assertNotIn(b"shell", node)
         self.assertEqual(_project(data, standalone=True), b"/dts-v1/;\n\n/ {\n" + node + b"};\n")
         del data["domain_extents"]
@@ -119,14 +120,22 @@ class Checks(unittest.TestCase):
         data["banks"][1]["ranges"][0]["base"] = 8
         with self.assertRaisesRegex(ValueError, "overlapping physical bank range"):
             _project(data)
-        data["banks"][1]["ranges"][0]["base"] = (1 << 64) - 8
+        data["banks"][1]["ranges"][0]["base"] = (1 << 36) - 8
         with self.assertRaisesRegex(ValueError, "range exceeds the physical address space"):
             _project(data)
+
+    def test_bad_address_width(self) -> None:
+        for width in (None, 12, 65):
+            with self.subTest(width=width), patch.object(island_binding.config, "integer", return_value=width) as read:
+                with self.assertRaisesRegex(ValueError, "missing or invalid memory.physaddr_bits"):
+                    _project(fixture())
+                read.assert_called_once_with(ROOT / island_binding.CONFIGURATION, "memory", "physaddr_bits")
 
     def test_package_source_binding(self) -> None:
         sources = source_bindings.sources("composer-package", root=ROOT)
         self.assertIn("tools/vos/island_binding.py", sources)
         self.assertIn(island_binding.SCHEMA.as_posix(), sources)
+        self.assertIn(island_binding.CONFIGURATION.as_posix(), sources)
 
 
 def cases() -> list[Case]:
@@ -140,6 +149,7 @@ def cases() -> list[Case]:
         Case("cross-domain-granule-refused", checks.test_two_domains_in_granule),
         Case("invalid-schema-refused", checks.test_bad_shapes),
         Case("bad-reference-and-range-refused", checks.test_bad_references_and_ranges),
+        Case("bad-physical-address-width-refused", checks.test_bad_address_width),
         Case("package-binds-schema-and-reader", checks.test_package_source_binding),
         Case("native-devicetree-compiles", checks.test_native_devicetree, lane="toolchain"),
     ]

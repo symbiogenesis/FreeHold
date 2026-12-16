@@ -32,7 +32,7 @@ GROUPS: Final[dict[str, tuple[str, ...]]] = {
     "composer-package": ("@projection", "tools/vos/cli/composer.py",
                          "tools/composer/fixed-package.schema.json",
                          "tools/composer/fixed-composition.schema.json",
-                         "interfaces/island-binding.schema.json"),
+                         "interfaces/island-binding.schema.json", "model/config/verifiedos.json"),
     "admission-package": ("@admission-reference", "@projection", "tools/vos/cli/admission.py",
                           "tools/vos/package_admission.py", "tools/composer/fixed-package.schema.json",
                           "tools/admission/production-population.json", "docs/requirements-register.md"),

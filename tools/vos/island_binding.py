@@ -7,11 +7,12 @@ from collections import defaultdict
 from pathlib import Path
 from typing import NotRequired, TypedDict, cast
 
+from vos import config
 from vos.jsonutil import unique_object
 from vos.schema import validate
 
 SCHEMA = Path("interfaces/island-binding.schema.json")
-ADDRESS_SPACE = 1 << 64
+CONFIGURATION = Path("model/config/verifiedos.json")
 GRANULE_BYTES = 8
 
 
@@ -93,7 +94,7 @@ def _check_placement(extents: list[_DomainExtent], islands: dict[str, _Island],
             previous_end, previous_domain = hi, domain
 
 
-def _check_binding(binding: _Binding) -> None:
+def _check_binding(binding: _Binding, address_space: int) -> None:
     islands = _unique_by_id(binding["islands"], "island")
     tiers = set(binding["tiers"])
     if len(tiers) != len(binding["tiers"]):
@@ -115,7 +116,7 @@ def _check_binding(binding: _Binding) -> None:
         for span in bank["ranges"]:
             lo, size = span["base"], span["size"]
             hi = lo + size
-            if hi > ADDRESS_SPACE:
+            if hi > address_space:
                 raise ValueError(f"bank {name} range exceeds the physical address space")
             ranges.append((lo, hi, island, name))
     if macro_owners.keys() != macros.keys():
@@ -176,8 +177,11 @@ def project(root: Path, raw: bytes, *, standalone: bool = False) -> bytes:
     """Project the checked binding as a DT node or a complete standalone DTS."""
     source: object = json.loads(raw, object_pairs_hook=unique_object)
     validate(root / SCHEMA, source)
+    width = config.integer(root / CONFIGURATION, "memory", "physaddr_bits")
+    if width is None or not 13 <= width <= 64:
+        raise ValueError(f"{CONFIGURATION}: missing or invalid memory.physaddr_bits")
     binding = cast("_Binding", source)
-    _check_binding(binding)
+    _check_binding(binding, 1 << width)
     lines = _node(binding)
     if standalone:
         lines = ["/dts-v1/;", "", "/ {", *lines, "};"]
