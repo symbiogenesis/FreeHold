@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import argparse
 from collections.abc import Iterator
-from itertools import combinations
+from itertools import combinations, pairwise
 from struct import Struct
 
 DICTIONARY = (0x00000013, 0x12300093, 0x45600113, 0x78900193)
@@ -24,7 +24,7 @@ def legal_layouts() -> dict[int, tuple[int, ...]]:
         sum(1 << start for start in starts): starts
         for count in range(4)
         for starts in combinations(range(6), count)
-        if all(right - left >= 2 for left, right in zip(starts, starts[1:]))
+        if all(right - left >= 2 for left, right in pairwise(starts))
     }
 
 
