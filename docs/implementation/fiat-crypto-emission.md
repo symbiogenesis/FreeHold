@@ -33,11 +33,13 @@ For example, a generator that needs a square root modulo a new odd prime `p` can
 
 The [extended Riemann and Hecke results](../background/open-math-conjectures.md#extended-riemann-hypothesis-and-hecke-l-functions)
 provide a candidate argument for the uniform zero-free strip used to find
-auxiliary primes. Match the finite-order characters and omitted factors.
-Check the boundary at real part one separately, allowing the principal
-pole. A zero-free open strip alone leaves that boundary undecided. Retain
-the finite primality and reconstruction checks regardless of the search
-method.
+auxiliary primes. Alpöge–Anonymous–Claude's verified `ExtendedRiemannHypothesis.Statement`
+covers `Re(s) > 0` for Dedekind zeta (removing the pole via `(s - 1)`) and
+closes Artin holomorphy. For family 142's finite-order Hecke characters, match
+the characters and omitted factors and check the boundary at `Re(s) = 1`
+separately, allowing the principal pole; a zero-free open strip alone leaves
+that boundary undecided. Retain the finite primality and reconstruction checks
+regardless of the search method.
 
 ## Acceptance predicate
 

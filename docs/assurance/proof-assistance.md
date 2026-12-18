@@ -498,6 +498,20 @@ an axiom used only in an appendix. Read the selected theorem's parameters
 and measure its own dependency closure. Keep separate verdicts for kernel
 replay, comparison to the frozen statement and any incomplete checks.
 
+The [de-obfuscated corpus and mid-December checks](../background/open-math-conjectures.md#de-obfuscated-proof-corpora-and-renaming-verification)
+add three concrete controls for mechanical renaming and external Lean packages
+([evidence entry](../background/math-evidence.md#deobfuscated-corpus)).
+First, mechanical identifier renaming can alter tactic normalization (`simp`
+factor ordering) or leave unimported modules broken, so reverse byte-for-byte
+source recovery never substitutes for a fresh build and kernel replay of the
+renamed tree. Second, heavy kernel computations (as in OpenAI family 385) can
+exhaust machine memory when export checkers run concurrently, requiring explicit
+per-checker resource limits. Third, record whenever a formal proof uses a
+different mathematical argument from its accompanying manuscript (family 385's
+Beal formalization) or when an instance-priority update in a challenge file
+resolves a Comparator mismatch without changing the solution export (family 383's
+`MinimalFourTermException`).
+
 Two [surveyed formalizations](../background/open-math-conjectures.md#eleven-square-packing-and-certificate-trust)
 make that distinction concrete. Eleven-square packing combines geometric
 arguments and checked numerical cases, with native compiler trust explicitly
