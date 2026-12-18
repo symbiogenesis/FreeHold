@@ -253,7 +253,7 @@ Next action: Require a fresh build and kernel replay after any mechanical renami
 
 ## December discrete logarithm results and finite security estimates <a id="deterministic-dlp"></a>
 
-Early-December preprints (Liu-Zhang-Ren, Saroha, Akshima et al., Sulmone) are joined on 15-17 December by deterministic L_q[1/2, sqrt(12)] (Zhang) and L_q[1/2, 2] (Kiltz) ECDLP claims, Khandaker's audit finding Zhang's Lean archive proves only an existential L_q[1/2, c] bound for a different algorithm (modeling one 256-bit call at base-2 exponent 6,997.17 and showing no break of NIST P-256, secp256k1 or P-384), and polynomial-time fixed-characteristic / Las Vegas L_Q[1/3] finite-field DLP claims.
+Early-December preprints (Liu-Zhang-Ren, Saroha, Akshima et al., Sulmone) are joined on 15-17 December by deterministic L_q[1/2, sqrt(12)] (Zhang) and L_q[1/2, 2] (Kiltz) ECDLP claims, Khandaker's audit finding Zhang's Lean archive proves only an existential L_q[1/2, c] bound for a different algorithm (modeling one 256-bit call at base-2 exponent 6,997.17 and showing no break of NIST P256, secp256k1 or P384), and polynomial-time fixed-characteristic / Las Vegas L_Q[1/3] finite-field DLP claims.
 
 Evidence stage: **source inspection**. Disposition: **monitor security**. Inspected: 2026-12-17.
 
@@ -274,7 +274,7 @@ Selected sources:
 
 Assumptions and exclusions:
 
-- Kiltz explicitly states large hidden constants make the L_q[1/2, 2] algorithm impractical for NIST P-256 and secp256k1; Khandaker confirms Zhang's Lean archive certifies neither sqrt(12) nor 2 and leaves the general fourfold summation theorem unverified.
+- Kiltz explicitly states large hidden constants make the L_q[1/2, 2] algorithm impractical for NIST P256 and secp256k1; Khandaker confirms Zhang's Lean archive certifies neither sqrt(12) nor 2 and leaves the general fourfold summation theorem unverified.
 - Finite-field multiplicative-group DLP bounds (binary, odd fixed characteristic, and uniform L_Q[1/3]) supply no elliptic-curve algorithm without a reduction. No external formalization or script was replayed here.
 
 Consumer: [docs/assurance/proof-reuse/crypto.md#research-handoff-for-unfinished-security-proofs](../assurance/proof-reuse/crypto.md#research-handoff-for-unfinished-security-proofs). Owner: Q28 cryptographic premise monitoring.
