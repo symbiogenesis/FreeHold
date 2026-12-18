@@ -9,13 +9,15 @@ This validates metadata and finite host/reference behavior. It supplies no theor
 | [VP versus VNP and polynomial identity testing](#arithmetic-hierarchy) | source inspection | await workload | 2026-11-25 |
 | [Binary lower bounds for small matrix products](#binary-rank) | source inspection | await workload | 2026-12-12 |
 | [Classical integer factorization and finite-field discrete logarithms](#cogentic-factoring-dlp) | source inspection | monitor security | 2026-11-25 |
-| [Deterministic two-party communication and real rank](#cogentic-logrank) | source inspection | await workload | 2026-12-12 |
+| [Deterministic two-party communication and real rank](#cogentic-logrank) | source inspection | await workload | 2026-12-17 |
 | [Lean Comparator maintenance route](#comparator) | source inspection | evaluate now | 2026-10-20 |
 | [Immutable composer dictionary shapes](#composer-dictionaries) | independent replay | evaluate now | 2026-11-25 |
 | [Disputed DCP attack and MLWE premise](#dcp) | source inspection | monitor security | 2026-10-20 |
-| [Dedekind zeta and finite-order Hecke zeros](#dedekind-erh) | supplied replay | await workload | 2026-12-12 |
-| [December discrete logarithm results and finite security estimates](#deterministic-dlp) | source inspection | monitor security | 2026-12-12 |
+| [Dedekind zeta and finite-order Hecke zeros](#dedekind-erh) | supplied replay | await workload | 2026-12-17 |
+| [De-obfuscated proof corpora and mid-December Lean checks](#deobfuscated-corpus) | supplied replay | evaluate now | 2026-12-17 |
+| [December discrete logarithm results and finite security estimates](#deterministic-dlp) | source inspection | monitor security | 2026-12-17 |
 | [Riemann hypothesis and Dirichlet GRH](#dirichlet-grh) | supplied replay | await workload | 2026-11-25 |
+| [Quasipolynomial approximation for offline dynamic storage allocation](#dsa-qptas) | source inspection | await workload | 2026-12-17 |
 | [Reported ETH refutation by deterministic bounded-width SAT](#eth378) | supplied replay | await workload | 2026-11-25 |
 | [Explicit theorem hypotheses and imported axioms](#external-assumptions) | source inspection | evaluate now | 2026-12-12 |
 | [Exact finite Fourier transforms](#finite-fourier) | source inspection | await workload | 2026-11-25 |
@@ -27,18 +29,21 @@ This validates metadata and finite host/reference behavior. It supplies no theor
 | [Family 103 logspace derandomization formalization](#logspace103) | source inspection | await workload | 2026-10-20 |
 | [Exact matrix exponents and element-distinctness circuit bounds](#matrix-exponent) | source inspection | await workload | 2026-12-04 |
 | [Quasi-polynomial quantum algorithms for module lattices](#module-lattice-quantum) | source inspection | monitor security | 2026-11-30 |
+| [Optimal randomized list labeling and tight deterministic dictionaries](#optimal-list-labeling) | source inspection | await workload | 2026-12-17 |
 | [Exact rational service windows in periodic schedules](#pinwheel-windows) | independent replay | evaluate now | 2026-12-12 |
 | [Finite rank of three-by-three multiplication](#rank-three) | source inspection | await workload | 2026-12-12 |
 | [Finite 48-product matrix multiplication](#rank48) | independent replay | await workload | 2026-12-12 |
 | [Strongly polynomial rational LP and polytope diameter](#rational-lp) | source inspection | await workload | 2026-11-25 |
 | [Real-input 3SUM and all-pairs shortest paths](#real-sum-paths) | source inspection | await workload | 2026-11-25 |
 | [Distinct covering systems and conflicting service deadlines](#residue-cover) | independent replay | evaluate now | 2026-12-12 |
+| [Subexponential quantum Ring-LWE and exact Euclidean CVP bounds](#rlwe-cvp-december) | source inspection | monitor security | 2026-12-17 |
 | [Shortest-path implementation evidence scope](#shortest-path) | source inspection | await workload | 2026-10-20 |
 | [DeepMind Signal binary proof and exceptional inputs](#signal-binary) | source inspection | await workload | 2026-12-12 |
-| [Optional transfers by matching and set packing](#streaming-matching) | source inspection | await workload | 2026-12-12 |
+| [Optional transfers by matching and set packing](#streaming-matching) | source inspection | await workload | 2026-12-17 |
 | [Local exact two-stack lifetime placement](#two-stack) | independent replay | evaluate now | 2026-12-12 |
 | [Few-type packing and scheduling](#type-fpt) | source inspection | await workload | 2026-10-20 |
 | [Unforced three-dimensional Navier–Stokes claim](#unforced-navier-stokes) | source inspection | await workload | 2026-11-25 |
+| [Word-RAM integer shortest paths and minimum-cost arborescences](#word-ram-sssp) | source inspection | await workload | 2026-12-17 |
 
 ## VP versus VNP and polynomial identity testing <a id="arithmetic-hierarchy"></a>
 
@@ -106,18 +111,19 @@ Next action: Identify a reduction to an actual configured group or primitive and
 
 ## Deterministic two-party communication and real rank <a id="cogentic-logrank"></a>
 
-Cogentic reports at most 750*2^38*r^(1/2-0.000005) bits for Boolean matrices of real rank r >= 2. Song and Zhang claim O(r^(1/3) log^7(2r)) for every finite total Boolean function of rank r >= 1. Neither upper bound settles the polylogarithmic conjecture.
+Cogentic reports at most 750*2^38*r^(1/2-0.000005) bits for Boolean matrices of real rank r >= 2, Song and Zhang claim O(r^(1/3) log^7(2r)) for rank r >= 1, and Luo reports a subpolynomial exp(O(sqrt(log r * log log r))) upper bound. None settles the polylogarithmic conjecture.
 
-Evidence stage: **source inspection**. Disposition: **await workload**. Inspected: 2026-12-12.
+Evidence stage: **source inspection**. Disposition: **await workload**. Inspected: 2026-12-17.
 
 Selected sources:
 
 - [git](https://github.com/google-research/google-research/blob/4a7bc8ab0bc770e71a259b7966c500496b99010a/cogentic_research_papers/logrank_conjecture/paper.pdf); identity `4a7bc8ab0bc770e71a259b7966c500496b99010a`.
 - [hexagon](https://hexagonmath.org/2612.01226v1); identity `2612.01226v1`.
+- [hexagon](https://hexagonmath.org/2612.02635v1); identity `2612.02635v1`.
 
 Assumptions and exclusions:
 
-- Both are manuscript bounds on deterministic two-party communication. The cube-root bound hides constants. No local replay or bound on padded, authenticated traffic follows.
+- All three are manuscript bounds on deterministic two-party communication; Luo's 16 December paper discloses proof discovery by 6.3 Astra. Hidden constants, no local replay and no bound on padded, authenticated traffic apply.
 
 Consumer: [docs/assurance/proof-reuse/protocols.md#research-handoff-for-future-communication-proofs](../assurance/proof-reuse/protocols.md#research-handoff-for-future-communication-proofs). Owner: Q23d communication and scheduled traffic.
 
@@ -192,9 +198,9 @@ Next action: Acquire the exact October 8 revision and bind its bytes, compare th
 
 ## Dedekind zeta and finite-order Hecke zeros <a id="dedekind-erh"></a>
 
-OpenAI family 384 covers Dedekind zeta zeros over all number fields and finite-order Hecke zeros in the open strip, including finite Euler-factor omissions for Hecke characters. Its Artin statement allows poles on the critical line. External checks report successful comparisons and kernel replays of the selected exports.
+OpenAI family 384 covers Dedekind zeta zeros over all number fields and finite-order Hecke zeros in the open strip, leaving Artin holomorphy open. Sutherland's verified Alpöge–Anonymous–Claude corpus (project 14) closes ArtinHolomorphy.Statement, DedekindConjecture.Statement and ExtendedRiemannHypothesis.Statement on Re(s) > 0 (including Re(s) = 1 via (s - 1)), and Baiying Liu supplies two alternative written proofs.
 
-Evidence stage: **supplied replay**. Disposition: **await workload**. Inspected: 2026-12-12.
+Evidence stage: **supplied replay**. Disposition: **await workload**. Inspected: 2026-12-17.
 
 Selected sources:
 
@@ -202,11 +208,16 @@ Selected sources:
 - [git](https://github.com/openai/math/blob/0a7d702ba75db81ba09de7600adeefcd637588c1/lean/ComparatorChallenges/HeckeArtin.lean); identity `0a7d702ba75db81ba09de7600adeefcd637588c1`.
 - [git](https://github.com/openai/math/blob/0a7d702ba75db81ba09de7600adeefcd637588c1/lean/docs/384.md); identity `0a7d702ba75db81ba09de7600adeefcd637588c1`.
 - [git](https://github.com/openai/math/blob/0a7d702ba75db81ba09de7600adeefcd637588c1/preprints/Deterministic-Polynomial-Factorization-over-Prime-Fields-October-4-2026/build/sections/10-analytic.tex); identity `0a7d702ba75db81ba09de7600adeefcd637588c1`.
+- [git](https://github.com/AndrewVSutherland/alpoge-anon-claude/blob/91ea0fd91b5fa65ae27c3b5a743ea0b3a856fb14/statements/ExtendedRiemannHypothesis.lean); identity `91ea0fd91b5fa65ae27c3b5a743ea0b3a856fb14`.
+- [git](https://github.com/AndrewVSutherland/alpoge-anon-claude/blob/91ea0fd91b5fa65ae27c3b5a743ea0b3a856fb14/statements/ArtinHolomorphy.lean); identity `91ea0fd91b5fa65ae27c3b5a743ea0b3a856fb14`.
+- [git](https://github.com/AndrewVSutherland/alpoge-anon-claude/blob/91ea0fd91b5fa65ae27c3b5a743ea0b3a856fb14/statements/DedekindConjecture.lean); identity `91ea0fd91b5fa65ae27c3b5a743ea0b3a856fb14`.
+- [git](https://github.com/AndrewVSutherland/alpoge-anon-claude/blob/91ea0fd91b5fa65ae27c3b5a743ea0b3a856fb14/VERIFICATION.md); identity `91ea0fd91b5fa65ae27c3b5a743ea0b3a856fb14`.
+- [hexagon](https://hexagonmath.org/2612.02665v2); identity `2612.02665v2`.
 
 Assumptions and exclusions:
 
-- Sutherland's report linked in the survey concerns the published Lean statements. FreeHold did not replay them. The Dirichlet export here quantifies over primitive characters.
-- The auxiliary-prime argument in family 142 also needs the line Re(s)=1 with the principal pole permitted. Remaining estimates, finite algorithm and bit complexity need separate checks.
+- Sutherland's reports cover the published Lean statements across multiple kernels and whole-closure replays with only propext, Classical.choice and Quot.sound; FreeHold did not replay them locally.
+- For family 142's finite-order Hecke characters, matching characters/factors and checking the line Re(s)=1 with the principal pole, remaining estimates, finite algorithm and bit complexity stay separate obligations.
 
 Consumer: [docs/implementation/fiat-crypto-emission.md#research-handoff-for-future-field-and-code-parameters](../implementation/fiat-crypto-emission.md#research-handoff-for-future-field-and-code-parameters). Owner: Field and code parameter generation.
 
@@ -214,11 +225,37 @@ Local evidence: [docs/background/open-math-conjectures.md#extended-riemann-hypot
 
 Next action: Match the characters and factors and justify the boundary before using the analytic bound. Verify each finite factorization by reconstruction, multiplicities and irreducibility.
 
+## De-obfuscated proof corpora and mid-December Lean checks <a id="deobfuscated-corpus"></a>
+
+Sutherland's readable edition of the 15-project Alpöge–Anonymous–Claude corpus (100,327 imported modules, 14,579,190 lines) passes all 448 target checks and 50 whole-closure replays with standard axioms after 12 explicit non-statement edits; Devine's separate frozen de-obfuscation passed v1 builds/axiom checks and v2 byte-exact reverse recovery of 100,481 files with v2 builds pending. OpenAI's commit d8a83e95 resolves family 383's MinimalFourTermException mismatch and adds family 385 (Beal and FLT via an alternative formal proof), both passing Sutherland's 15 December checks.
+
+Evidence stage: **supplied replay**. Disposition: **evaluate now**. Inspected: 2026-12-17.
+
+Selected sources:
+
+- [git](https://github.com/AndrewVSutherland/alpoge-anon-claude/blob/91ea0fd91b5fa65ae27c3b5a743ea0b3a856fb14/VERIFICATION.md); identity `91ea0fd91b5fa65ae27c3b5a743ea0b3a856fb14`.
+- [git](https://github.com/AndrewVSutherland/alpoge-anon-claude/blob/91ea0fd91b5fa65ae27c3b5a743ea0b3a856fb14/edits/EDITS.md); identity `91ea0fd91b5fa65ae27c3b5a743ea0b3a856fb14`.
+- [git](https://github.com/MichaelDevine/Alpoge-Anonymous-Claude/blob/26fd7862b1ecd6be448033241ad23aad829787b5/verification/VERIFICATION_REPORT.md); identity `26fd7862b1ecd6be448033241ad23aad829787b5`.
+- [git](https://github.com/MichaelDevine/Alpoge-Anonymous-Claude/blob/881e04b4c67c0803e4ea4724781e1896173fb4ba/verification/VERIFICATION_REPORT.md); identity `881e04b4c67c0803e4ea4724781e1896173fb4ba`.
+- [git](https://github.com/openai/math/blob/d8a83e95f2784780115951f4e26343f0de305676/lean/docs/385.md); identity `d8a83e95f2784780115951f4e26343f0de305676`.
+- [git](https://github.com/openai/math/blob/d8a83e95f2784780115951f4e26343f0de305676/lean/ComparatorChallenges/MinimalFourTermException.lean); identity `d8a83e95f2784780115951f4e26343f0de305676`.
+
+Assumptions and exclusions:
+
+- External verification records were inspected; FreeHold did not rebuild any external Lean package locally. Devine v2 records reverse source recovery across 100,481 files while v2 Lean build and axiom checks remain pending.
+- Mechanical renaming can alter simp factor ordering or leave unimported modules broken, and heavy kernel computations (family 385) required sequential checker runs to avoid memory exhaustion.
+
+Consumer: [docs/assurance/proof-assistance.md#research-handoff-for-future-proof-producers](../assurance/proof-assistance.md#research-handoff-for-future-proof-producers). Owner: Portable proof assistance and external formal-artifact review.
+
+Local evidence: [docs/background/open-math-conjectures.md#de-obfuscated-proof-corpora-and-renaming-verification](open-math-conjectures.md#de-obfuscated-proof-corpora-and-renaming-verification); [docs/background/open-math-conjectures.md#what-the-december-formalizations-establish](open-math-conjectures.md#what-the-december-formalizations-establish).
+
+Next action: Require a fresh build and kernel replay after any mechanical renaming or de-obfuscation, budget checker memory per target and record when formal proofs diverge from manuscript arguments.
+
 ## December discrete logarithm results and finite security estimates <a id="deterministic-dlp"></a>
 
-Liu, Zhang and Ren retain a conditional deterministic subexponential bound for prime-order curves and prime-field multiplicative groups. Saroha reports that the specified November procedure is slower than exhaustive search at 255–256 bits. Akshima et al. give an expected-time claim for known point order with arbitrary cofactor. Sulmone distinguishes conditional elliptic-curve results from a separate deterministic finite-field time and polynomial-space theorem.
+Early-December preprints (Liu-Zhang-Ren, Saroha, Akshima et al., Sulmone) are joined on 15-17 December by deterministic L_q[1/2, sqrt(12)] (Zhang) and L_q[1/2, 2] (Kiltz) ECDLP claims, Khandaker's audit finding Zhang's Lean archive proves only an existential L_q[1/2, c] bound for a different algorithm (modeling one 256-bit call at base-2 exponent 6,997.17 and showing no break of NIST P-256, secp256k1 or P-384), and polynomial-time fixed-characteristic / Las Vegas L_Q[1/3] finite-field DLP claims.
 
-Evidence stage: **source inspection**. Disposition: **monitor security**. Inspected: 2026-12-12.
+Evidence stage: **source inspection**. Disposition: **monitor security**. Inspected: 2026-12-17.
 
 Selected sources:
 
@@ -227,11 +264,18 @@ Selected sources:
 - [eprint](https://eprint.iacr.org/2026/3187); identity `2026/3187@2026-12-03T12:50:19Z`.
 - [hexagon](https://hexagonmath.org/2612.00740v2); identity `2612.00740v2`.
 - [hexagon](https://hexagonmath.org/2612.00587v1); identity `2612.00587v1`.
+- [hexagon](https://hexagonmath.org/2612.02490v1); identity `2612.02490v1`.
+- [hexagon](https://hexagonmath.org/2612.03048v1); identity `2612.03048v1`.
+- [hexagon](https://hexagonmath.org/2612.03686v1); identity `2612.03686v1`.
+- [hexagon](https://hexagonmath.org/2612.02475v1); identity `2612.02475v1`.
+- [hexagon](https://hexagonmath.org/2612.02709v1); identity `2612.02709v1`.
+- [hexagon](https://hexagonmath.org/2612.03533v1); identity `2612.03533v1`.
+- [hexagon](https://hexagonmath.org/2612.03004v2); identity `2612.03004v2`.
 
 Assumptions and exclusions:
 
-- The tensor contraction premise and the fixed-width SAT target differ. The reported finite comparison concerns one procedure. It supplies no general lower bound or cost for a revised algorithm.
-- Selected group-theory lemmas do not certify the conditional running times. The reported end-to-end Lean time and space result takes a field presentation and concerns its multiplicative group. No external formalization was replayed here.
+- Kiltz explicitly states large hidden constants make the L_q[1/2, 2] algorithm impractical for NIST P-256 and secp256k1; Khandaker confirms Zhang's Lean archive certifies neither sqrt(12) nor 2 and leaves the general fourfold summation theorem unverified.
+- Finite-field multiplicative-group DLP bounds (binary, odd fixed characteristic, and uniform L_Q[1/3]) supply no elliptic-curve algorithm without a reduction. No external formalization or script was replayed here.
 
 Consumer: [docs/assurance/proof-reuse/crypto.md#research-handoff-for-unfinished-security-proofs](../assurance/proof-reuse/crypto.md#research-handoff-for-unfinished-security-proofs). Owner: Q28 cryptographic premise monitoring.
 
@@ -261,6 +305,27 @@ Consumer: [docs/implementation/fiat-crypto-emission.md#research-handoff-for-futu
 Local evidence: [docs/background/open-math-conjectures.md#generalized-riemann-hypothesis-for-dirichlet-l-functions](open-math-conjectures.md#generalized-riemann-hypothesis-for-dirichlet-l-functions); [docs/implementation/fiat-crypto-emission.md#research-handoff-for-future-field-and-code-parameters](../implementation/fiat-crypto-emission.md#research-handoff-for-future-field-and-code-parameters).
 
 Next action: For a selected odd prime, compare deterministic witness search with the current recipe and check the finite witness at the parameter boundary.
+
+## Quasipolynomial approximation for offline dynamic storage allocation <a id="dsa-qptas"></a>
+
+Jansen gives a deterministic (1+epsilon)-approximation algorithm for offline dynamic storage allocation with arbitrary positive rational heights and unrestricted lifetimes in |I|^{O(1)} (n+2)^{f(1/epsilon)(1+log log(n+3))} bit time, plus polynomial-time L(1 + O(x^{1/4} sqrt(log(2/x)))) for x = h_max/L.
+
+Evidence stage: **source inspection**. Disposition: **await workload**. Inspected: 2026-12-17.
+
+Selected sources:
+
+- [hexagon](https://hexagonmath.org/2612.03535v1); identity `2612.03535v1`.
+
+Assumptions and exclusions:
+
+- Polynomial-time sub-two approximation for unrestricted offline DSA remains open, and f(1/epsilon) = (1/epsilon)^{(3+o(1))/epsilon} is superexponential in 1/epsilon.
+- CHERI representability, alignment, pinning, islands and revocation still separate classical DSA from FreeHold's fixed-tier placement.
+
+Consumer: [docs/implementation/placement-search.md#8-research-handoff-for-future-placement-proofs](../implementation/placement-search.md#8-research-handoff-for-future-placement-proofs). Owner: Q5b offline placement planner.
+
+Local evidence: [docs/background/open-math-conjectures.md#dynamic-storage-allocation-below-a-factor-of-two](open-math-conjectures.md#dynamic-storage-allocation-below-a-factor-of-two).
+
+Next action: Establish an exact relaxation from constrained fixed-tier layouts before comparing any offline DSA scheme against the checked baseline.
 
 ## Reported ETH refutation by deterministic bounded-width SAT <a id="eth378"></a>
 
@@ -528,6 +593,28 @@ Local evidence: [docs/background/open-math-conjectures.md#quasi-polynomial-quant
 
 Next action: At release or parameter amendment, check revisions and related attack families against the selected FIPS distributions and games. Reassess the concrete margin when an applicable method supplies success probability, time, memory and quantum resources at degree 256.
 
+## Optimal randomized list labeling and tight deterministic dictionaries <a id="optimal-list-labeling"></a>
+
+Bender et al. settle randomized list labeling at O(log n) amortized expected cost per operation against an oblivious adversary. Hu et al. give a deterministic linear-space O(n)-word dynamic dictionary for a polynomial universe with (lg lg n)^{1+o(1)} worst-case operations and a matching Omega(lg lg n) amortized cell-probe lower bound.
+
+Evidence stage: **source inspection**. Disposition: **await workload**. Inspected: 2026-12-17.
+
+Selected sources:
+
+- [hexagon](https://hexagonmath.org/2612.02563v1); identity `2612.02563v1`.
+- [hexagon](https://hexagonmath.org/2612.03642v1); identity `2612.03642v1`.
+
+Assumptions and exclusions:
+
+- Bender et al. disclose GPT 6–6.3 and Claude 5.5 assistance and give amortized expected oblivious-adversary bounds rather than per-operation deadlines or capability-relocation costs.
+- Hu et al. use O(n) Theta(lg n)-bit words for a polynomial-size universe rather than succinct OPT + o(n) bits; neither preprint was verified here.
+
+Consumer: [docs/implementation/contracts/wasm-execution.md#mathematical-research-handoff](../implementation/contracts/wasm-execution.md#mathematical-research-handoff). Owner: M6.3b index research and Q34f/Q34h guest workloads.
+
+Local evidence: [docs/background/open-math-conjectures.md#optimal-randomized-list-labeling](open-math-conjectures.md#optimal-randomized-list-labeling); [docs/background/open-math-conjectures.md#compact-static-dictionaries-and-dynamic-ordered-indexes](open-math-conjectures.md#compact-static-dictionaries-and-dynamic-ordered-indexes); [docs/implementation/contracts/service-authoring.md#research-handoff-for-the-future-index-implementation](../implementation/contracts/service-authoring.md#research-handoff-for-the-future-index-implementation).
+
+Next action: Freeze universe size, worst-case poll bounds, purecap metadata and update/exhaustion invariants before comparing an index against the sorted-array baseline.
+
 ## Exact rational service windows in periodic schedules <a id="pinwheel-windows"></a>
 
 The local check accepts an 18-slot word for periods (6,6,6,9,9,9,65/2). It rejects a period-5/2 task with cyclic gaps 3,3,2,2 despite satisfying the mean and every one-visit constraint.
@@ -660,6 +747,29 @@ Local evidence: [docs/background/open-math-conjectures.md#pinwheel-scheduling-th
 
 Next action: Use this negative case when evaluating a periodic producer. Check each original service window across the join even if every slot is occupied.
 
+## Subexponential quantum Ring-LWE and exact Euclidean CVP bounds <a id="rlwe-cvp-december"></a>
+
+Kim claims exp(O(sqrt(n log n))) quantum time and quasi-polynomial simultaneous qubits for Ring-LWE over arbitrary cyclotomic fields and subfields from two scalar samples. Separately, Liu-Jiang-Liu give classical 2^{0.776n+o(n)} poly(l) exact Euclidean CVP and Laarhoven gives quantum 2^{0.57286n+o(n)} exact Euclidean CVP (2^{0.5699n+o(n)} under Shapira–Weiss).
+
+Evidence stage: **source inspection**. Disposition: **monitor security**. Inspected: 2026-12-17.
+
+Selected sources:
+
+- [hexagon](https://hexagonmath.org/2612.03093v1); identity `2612.03093v1`.
+- [hexagon](https://hexagonmath.org/2612.03082v1); identity `2612.03082v1`.
+- [hexagon](https://hexagonmath.org/2612.03638v1); identity `2612.03638v1`.
+
+Assumptions and exclusions:
+
+- Kim's Ring-LWE attack uses bounded coefficient errors and a sufficiently large prime modulus and supplies no finite cost at NIST's degree-256 ML-KEM-1024 or ML-DSA-87 parameters or Module-LWE reduction.
+- Both CVP bounds address exact worst-case Euclidean CVP and remain far above the 0.292b classical core-SVP sieving model. Only titles, abstracts and scopes were inspected here.
+
+Consumer: [docs/assurance/pq-reference-contract.md#security-premise-qualification](../assurance/pq-reference-contract.md#security-premise-qualification). Owner: M3.4 post-quantum parameter qualification under R-17-049e.
+
+Local evidence: [docs/background/open-math-conjectures.md#module-learning-with-errors-hardness](open-math-conjectures.md#module-learning-with-errors-hardness); [docs/assurance/proof-reuse/crypto.md#research-handoff-for-unfinished-security-proofs](../assurance/proof-reuse/crypto.md#research-handoff-for-unfinished-security-proofs).
+
+Next action: Evaluate any concrete modulus, error regime and finite resource estimate at degree 256 against ML-KEM-1024 and ML-DSA-87 before amending security margins.
+
 ## Shortest-path implementation evidence scope <a id="shortest-path"></a>
 
 The selected practical evaluation measures particular implementations of the Duan et al. 2025 sub-sorting shortest-path algorithm. Its measured slowdowns and projected crossover do not measure the later algorithms surveyed.
@@ -705,18 +815,20 @@ Next action: Trace both success and observable finite-fuel exhaustion to the sam
 
 ## Optional transfers by matching and set packing <a id="streaming-matching"></a>
 
-Tencent's Hy4 HYM128 manuscript reports a deterministic (1−ε) approximation in O(ε^-3) insertion-only passes and O(n poly(1/ε) log n) bits including the output. Hajiaghayi and Mittal give a (1/4+o(1))k approximation factor for maximum-weight packing of disjoint sets of size at most k.
+Tencent's Hy4 HYM128 manuscript reports a deterministic (1−ε) approximation in O(ε^-3) insertion-only passes and O(n poly(1/ε) log n) bits including the output. Hajiaghayi and Mittal give a (1/4+o(1))k approximation factor for maximum-weight packing of disjoint sets of size at most k. Farhadi proves a Lean-verified Omega(1/sqrt(epsilon)) pass lower bound for randomized semi-streaming (1-epsilon)-approximate matching in adversarial order.
 
-Evidence stage: **source inspection**. Disposition: **await workload**. Inspected: 2026-12-12.
+Evidence stage: **source inspection**. Disposition: **await workload**. Inspected: 2026-12-17.
 
 Selected sources:
 
 - [git](https://github.com/Tencent-Hunyuan/Hyra-results/blob/c418ac717723e5d85bbfc80aa9e24d126dfe947a/AI4Science/Results%20of%20benchmark%20HYM140/52%20open%20mathematical%20problems%20solved%20by%20Hy4/HYM128/Solution.md); identity `c418ac717723e5d85bbfc80aa9e24d126dfe947a`.
 - [arxiv](https://arxiv.org/abs/2612.07662v2); identity `2612.07662v2`.
+- [hexagon](https://hexagonmath.org/2612.03182v1); identity `2612.03182v1`.
 
 Assumptions and exclusions:
 
 - The matching stream is a simple undirected graph with nonnegative O(log n)-bit weights and rational 0 < ε < 1/2. Set packing requires conflicts to be exactly set intersections. Even an optimum can omit a mandatory transfer.
+- Farhadi's lower bound applies to unweighted adversarial-order semi-streaming even on bipartite graphs, with known optimum size, or with fractional output; its Lean development was not replayed here.
 
 Consumer: [docs/implementation/contracts/schedule-record.md#research-handoff-for-schedule-synthesis](../implementation/contracts/schedule-record.md#research-handoff-for-schedule-synthesis). Owner: Q23d ensemble schedule admission.
 
@@ -790,6 +902,27 @@ Local evidence: [docs/background/open-math-conjectures.md#three-dimensional-navi
 
 Next action: Before crediting an end-to-end proof, bind the numerical data, check the interval bounds and replay the implication with its premises discharged.
 
+## Word-RAM integer shortest paths and minimum-cost arborescences <a id="word-ram-sssp"></a>
+
+Hajiaghayi and Mittal give a Las Vegas word-RAM algorithm for exact directed single-source shortest paths with nonnegative w-bit integer arc lengths (w >= ceil(log n)) in O(m log log log n) expected time without distance-order settling, plus minimum-cost arborescences in O(m + n log log n) deterministic and O(m log log log n) Las Vegas expected time.
+
+Evidence stage: **source inspection**. Disposition: **await workload**. Inspected: 2026-12-17.
+
+Selected sources:
+
+- [hexagon](https://hexagonmath.org/2612.03177v1); identity `2612.03177v1`.
+
+Assumptions and exclusions:
+
+- Expected Las Vegas word-RAM bounds depend on integer arc weights fitting in a word of at least ceil(log n) bits and supply no deterministic WCET, target crossover or distance-ordered traversal.
+- Only the abstract was inspected here; no implementation or finite benchmark exists.
+
+Consumer: [docs/implementation/contracts/wasm-execution.md#mathematical-research-handoff](../implementation/contracts/wasm-execution.md#mathematical-research-handoff). Owner: Q34f/Q34h graph guest workloads.
+
+Local evidence: [docs/background/open-math-conjectures.md#directed-shortest-paths-below-the-sorting-barrier](open-math-conjectures.md#directed-shortest-paths-below-the-sorting-barrier).
+
+Next action: Keep Dijkstra as baseline; for a named integer-weight graph workload, specify word width, scratch and poll bounds before comparing implementations on CI.
+
 ## Finite composer dictionary workload
 
 The existing host/reference composer reads the synthetic `demo` witness in [HandlerGraph.v](../../proofs/HandlerGraph.v). These are fixture shapes, not an actual device roster, resident producer measurement or observed production access frequency. The source-reader comparison passes; no Gallina proof is replayed by this command.
@@ -835,7 +968,7 @@ Sorted reference payload SHA-256: `23b690105f12b96f3ef7a997cf508a5b775e70bcaf077
 | [tools/uv.lock](../../tools/uv.lock) | `9256c26902bbcfc59cb0524463256926870cf65e5ad24f9bfacd03a784766d61` |
 | [tools/vos/composer.py](../../tools/vos/composer.py) | `149a1e4ed115698ad731322b07023df9520f5c8fa0aad3d377e69a6316a89f17` |
 | [proofs/HandlerGraph.v](../../proofs/HandlerGraph.v) | `55c6d8415eebf9b84c36cc51e084d12d3daa016ed893ba3446f56c5c711274d3` |
-| [tools/vos/math_evidence.py](../../tools/vos/math_evidence.py) | `9a07f8cd79562ea40783a975728e7cadfc2dd5aeb8ac846c512a06ac1476ac4c` |
+| [tools/vos/math_evidence.py](../../tools/vos/math_evidence.py) | `fb798a37b444b12670779b14428e812f7a32570f177380058683d4d65e1cbd16` |
 | [tools/vos/__init__.py](../../tools/vos/__init__.py) | `f4bf65b676335680ed2e74c496374a83a2d37380cb6bc32a0af94d192c788e36` |
 | [tools/vos/atomic.py](../../tools/vos/atomic.py) | `384e706e945f8cead1e1b3791f916f6e7f8783a7497c17dd3a551a765e670471` |
 | [tools/vos/copy_package_sources.py](../../tools/vos/copy_package_sources.py) | `56c485b22965d08be561ec09906059da62bfea2f242c7a50326ec5246b6aa092` |

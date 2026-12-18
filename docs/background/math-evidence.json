@@ -815,7 +815,7 @@
     {
       "id": "cogentic-logrank",
       "title": "Deterministic two-party communication and real rank",
-      "claim": "Cogentic reports at most 750*2^38*r^(1/2-0.000005) bits for Boolean matrices of real rank r >= 2. Song and Zhang claim O(r^(1/3) log^7(2r)) for every finite total Boolean function of rank r >= 1. Neither upper bound settles the polylogarithmic conjecture.",
+      "claim": "Cogentic reports at most 750*2^38*r^(1/2-0.000005) bits for Boolean matrices of real rank r >= 2, Song and Zhang claim O(r^(1/3) log^7(2r)) for rank r >= 1, and Luo reports a subpolynomial exp(O(sqrt(log r * log log r))) upper bound. None settles the polylogarithmic conjecture.",
       "sources": [
         {
           "url": "https://github.com/google-research/google-research/blob/4a7bc8ab0bc770e71a259b7966c500496b99010a/cogentic_research_papers/logrank_conjecture/paper.pdf",
@@ -826,12 +826,17 @@
           "url": "https://hexagonmath.org/2612.01226v1",
           "kind": "hexagon",
           "identity": "2612.01226v1"
+        },
+        {
+          "url": "https://hexagonmath.org/2612.02635v1",
+          "kind": "hexagon",
+          "identity": "2612.02635v1"
         }
       ],
-      "inspected": "2026-12-12",
+      "inspected": "2026-12-17",
       "stage": "source inspection",
       "assumptions": [
-        "Both are manuscript bounds on deterministic two-party communication. The cube-root bound hides constants. No local replay or bound on padded, authenticated traffic follows."
+        "All three are manuscript bounds on deterministic two-party communication; Luo's 16 December paper discloses proof discovery by 6.3 Astra. Hidden constants, no local replay and no bound on padded, authenticated traffic apply."
       ],
       "consumer": {
         "artifact": "docs/assurance/proof-reuse/protocols.md#research-handoff-for-future-communication-proofs",
@@ -946,7 +951,7 @@
     {
       "id": "deterministic-dlp",
       "title": "December discrete logarithm results and finite security estimates",
-      "claim": "Liu, Zhang and Ren retain a conditional deterministic subexponential bound for prime-order curves and prime-field multiplicative groups. Saroha reports that the specified November procedure is slower than exhaustive search at 255–256 bits. Akshima et al. give an expected-time claim for known point order with arbitrary cofactor. Sulmone distinguishes conditional elliptic-curve results from a separate deterministic finite-field time and polynomial-space theorem.",
+      "claim": "Early-December preprints (Liu-Zhang-Ren, Saroha, Akshima et al., Sulmone) are joined on 15-17 December by deterministic L_q[1/2, sqrt(12)] (Zhang) and L_q[1/2, 2] (Kiltz) ECDLP claims, Khandaker's audit finding Zhang's Lean archive proves only an existential L_q[1/2, c] bound for a different algorithm (modeling one 256-bit call at base-2 exponent 6,997.17 and showing no break of NIST P-256, secp256k1 or P-384), and polynomial-time fixed-characteristic / Las Vegas L_Q[1/3] finite-field DLP claims.",
       "sources": [
         {
           "url": "https://eprint.iacr.org/2026/3020",
@@ -972,13 +977,48 @@
           "url": "https://hexagonmath.org/2612.00587v1",
           "kind": "hexagon",
           "identity": "2612.00587v1"
+        },
+        {
+          "url": "https://hexagonmath.org/2612.02490v1",
+          "kind": "hexagon",
+          "identity": "2612.02490v1"
+        },
+        {
+          "url": "https://hexagonmath.org/2612.03048v1",
+          "kind": "hexagon",
+          "identity": "2612.03048v1"
+        },
+        {
+          "url": "https://hexagonmath.org/2612.03686v1",
+          "kind": "hexagon",
+          "identity": "2612.03686v1"
+        },
+        {
+          "url": "https://hexagonmath.org/2612.02475v1",
+          "kind": "hexagon",
+          "identity": "2612.02475v1"
+        },
+        {
+          "url": "https://hexagonmath.org/2612.02709v1",
+          "kind": "hexagon",
+          "identity": "2612.02709v1"
+        },
+        {
+          "url": "https://hexagonmath.org/2612.03533v1",
+          "kind": "hexagon",
+          "identity": "2612.03533v1"
+        },
+        {
+          "url": "https://hexagonmath.org/2612.03004v2",
+          "kind": "hexagon",
+          "identity": "2612.03004v2"
         }
       ],
-      "inspected": "2026-12-12",
+      "inspected": "2026-12-17",
       "stage": "source inspection",
       "assumptions": [
-        "The tensor contraction premise and the fixed-width SAT target differ. The reported finite comparison concerns one procedure. It supplies no general lower bound or cost for a revised algorithm.",
-        "Selected group-theory lemmas do not certify the conditional running times. The reported end-to-end Lean time and space result takes a field presentation and concerns its multiplicative group. No external formalization was replayed here."
+        "Kiltz explicitly states large hidden constants make the L_q[1/2, 2] algorithm impractical for NIST P-256 and secp256k1; Khandaker confirms Zhang's Lean archive certifies neither sqrt(12) nor 2 and leaves the general fourfold summation theorem unverified.",
+        "Finite-field multiplicative-group DLP bounds (binary, odd fixed characteristic, and uniform L_Q[1/3]) supply no elliptic-curve algorithm without a reduction. No external formalization or script was replayed here."
       ],
       "consumer": {
         "artifact": "docs/assurance/proof-reuse/crypto.md#research-handoff-for-unfinished-security-proofs",
@@ -995,7 +1035,7 @@
     {
       "id": "dedekind-erh",
       "title": "Dedekind zeta and finite-order Hecke zeros",
-      "claim": "OpenAI family 384 covers Dedekind zeta zeros over all number fields and finite-order Hecke zeros in the open strip, including finite Euler-factor omissions for Hecke characters. Its Artin statement allows poles on the critical line. External checks report successful comparisons and kernel replays of the selected exports.",
+      "claim": "OpenAI family 384 covers Dedekind zeta zeros over all number fields and finite-order Hecke zeros in the open strip, leaving Artin holomorphy open. Sutherland's verified Alpöge–Anonymous–Claude corpus (project 14) closes ArtinHolomorphy.Statement, DedekindConjecture.Statement and ExtendedRiemannHypothesis.Statement on Re(s) > 0 (including Re(s) = 1 via (s - 1)), and Baiying Liu supplies two alternative written proofs.",
       "sources": [
         {
           "url": "https://github.com/openai/math/blob/0a7d702ba75db81ba09de7600adeefcd637588c1/lean/ComparatorChallenges/ExtendedRiemannHypothesis.lean",
@@ -1016,13 +1056,38 @@
           "url": "https://github.com/openai/math/blob/0a7d702ba75db81ba09de7600adeefcd637588c1/preprints/Deterministic-Polynomial-Factorization-over-Prime-Fields-October-4-2026/build/sections/10-analytic.tex",
           "kind": "git",
           "identity": "0a7d702ba75db81ba09de7600adeefcd637588c1"
+        },
+        {
+          "url": "https://github.com/AndrewVSutherland/alpoge-anon-claude/blob/91ea0fd91b5fa65ae27c3b5a743ea0b3a856fb14/statements/ExtendedRiemannHypothesis.lean",
+          "kind": "git",
+          "identity": "91ea0fd91b5fa65ae27c3b5a743ea0b3a856fb14"
+        },
+        {
+          "url": "https://github.com/AndrewVSutherland/alpoge-anon-claude/blob/91ea0fd91b5fa65ae27c3b5a743ea0b3a856fb14/statements/ArtinHolomorphy.lean",
+          "kind": "git",
+          "identity": "91ea0fd91b5fa65ae27c3b5a743ea0b3a856fb14"
+        },
+        {
+          "url": "https://github.com/AndrewVSutherland/alpoge-anon-claude/blob/91ea0fd91b5fa65ae27c3b5a743ea0b3a856fb14/statements/DedekindConjecture.lean",
+          "kind": "git",
+          "identity": "91ea0fd91b5fa65ae27c3b5a743ea0b3a856fb14"
+        },
+        {
+          "url": "https://github.com/AndrewVSutherland/alpoge-anon-claude/blob/91ea0fd91b5fa65ae27c3b5a743ea0b3a856fb14/VERIFICATION.md",
+          "kind": "git",
+          "identity": "91ea0fd91b5fa65ae27c3b5a743ea0b3a856fb14"
+        },
+        {
+          "url": "https://hexagonmath.org/2612.02665v2",
+          "kind": "hexagon",
+          "identity": "2612.02665v2"
         }
       ],
-      "inspected": "2026-12-12",
+      "inspected": "2026-12-17",
       "stage": "supplied replay",
       "assumptions": [
-        "Sutherland's report linked in the survey concerns the published Lean statements. FreeHold did not replay them. The Dirichlet export here quantifies over primitive characters.",
-        "The auxiliary-prime argument in family 142 also needs the line Re(s)=1 with the principal pole permitted. Remaining estimates, finite algorithm and bit complexity need separate checks."
+        "Sutherland's reports cover the published Lean statements across multiple kernels and whole-closure replays with only propext, Classical.choice and Quot.sound; FreeHold did not replay them locally.",
+        "For family 142's finite-order Hecke characters, matching characters/factors and checking the line Re(s)=1 with the principal pole, remaining estimates, finite algorithm and bit complexity stay separate obligations."
       ],
       "consumer": {
         "artifact": "docs/implementation/fiat-crypto-emission.md#research-handoff-for-future-field-and-code-parameters",
@@ -1142,7 +1207,7 @@
     {
       "id": "streaming-matching",
       "title": "Optional transfers by matching and set packing",
-      "claim": "Tencent's Hy4 HYM128 manuscript reports a deterministic (1−ε) approximation in O(ε^-3) insertion-only passes and O(n poly(1/ε) log n) bits including the output. Hajiaghayi and Mittal give a (1/4+o(1))k approximation factor for maximum-weight packing of disjoint sets of size at most k.",
+      "claim": "Tencent's Hy4 HYM128 manuscript reports a deterministic (1−ε) approximation in O(ε^-3) insertion-only passes and O(n poly(1/ε) log n) bits including the output. Hajiaghayi and Mittal give a (1/4+o(1))k approximation factor for maximum-weight packing of disjoint sets of size at most k. Farhadi proves a Lean-verified Omega(1/sqrt(epsilon)) pass lower bound for randomized semi-streaming (1-epsilon)-approximate matching in adversarial order.",
       "sources": [
         {
           "url": "https://github.com/Tencent-Hunyuan/Hyra-results/blob/c418ac717723e5d85bbfc80aa9e24d126dfe947a/AI4Science/Results%20of%20benchmark%20HYM140/52%20open%20mathematical%20problems%20solved%20by%20Hy4/HYM128/Solution.md",
@@ -1153,12 +1218,18 @@
           "url": "https://arxiv.org/abs/2612.07662v2",
           "kind": "arxiv",
           "identity": "2612.07662v2"
+        },
+        {
+          "url": "https://hexagonmath.org/2612.03182v1",
+          "kind": "hexagon",
+          "identity": "2612.03182v1"
         }
       ],
-      "inspected": "2026-12-12",
+      "inspected": "2026-12-17",
       "stage": "source inspection",
       "assumptions": [
-        "The matching stream is a simple undirected graph with nonnegative O(log n)-bit weights and rational 0 < ε < 1/2. Set packing requires conflicts to be exactly set intersections. Even an optimum can omit a mandatory transfer."
+        "The matching stream is a simple undirected graph with nonnegative O(log n)-bit weights and rational 0 < ε < 1/2. Set packing requires conflicts to be exactly set intersections. Even an optimum can omit a mandatory transfer.",
+        "Farhadi's lower bound applies to unweighted adversarial-order semi-streaming even on bipartite graphs, with known optimum size, or with fractional output; its Lean development was not replayed here."
       ],
       "consumer": {
         "artifact": "docs/implementation/contracts/schedule-record.md#research-handoff-for-schedule-synthesis",
@@ -1232,6 +1303,185 @@
       "evidence": [
         "docs/background/open-math-conjectures.md#finite-matrix-multiplication-with-48-products",
         "docs/background/rank48-replay.md"
+      ]
+    },
+    {
+      "id": "deobfuscated-corpus",
+      "title": "De-obfuscated proof corpora and mid-December Lean checks",
+      "claim": "Sutherland's readable edition of the 15-project Alpöge–Anonymous–Claude corpus (100,327 imported modules, 14,579,190 lines) passes all 448 target checks and 50 whole-closure replays with standard axioms after 12 explicit non-statement edits; Devine's separate frozen de-obfuscation passed v1 builds/axiom checks and v2 byte-exact reverse recovery of 100,481 files with v2 builds pending. OpenAI's commit d8a83e95 resolves family 383's MinimalFourTermException mismatch and adds family 385 (Beal and FLT via an alternative formal proof), both passing Sutherland's 15 December checks.",
+      "sources": [
+        {
+          "url": "https://github.com/AndrewVSutherland/alpoge-anon-claude/blob/91ea0fd91b5fa65ae27c3b5a743ea0b3a856fb14/VERIFICATION.md",
+          "kind": "git",
+          "identity": "91ea0fd91b5fa65ae27c3b5a743ea0b3a856fb14"
+        },
+        {
+          "url": "https://github.com/AndrewVSutherland/alpoge-anon-claude/blob/91ea0fd91b5fa65ae27c3b5a743ea0b3a856fb14/edits/EDITS.md",
+          "kind": "git",
+          "identity": "91ea0fd91b5fa65ae27c3b5a743ea0b3a856fb14"
+        },
+        {
+          "url": "https://github.com/MichaelDevine/Alpoge-Anonymous-Claude/blob/26fd7862b1ecd6be448033241ad23aad829787b5/verification/VERIFICATION_REPORT.md",
+          "kind": "git",
+          "identity": "26fd7862b1ecd6be448033241ad23aad829787b5"
+        },
+        {
+          "url": "https://github.com/MichaelDevine/Alpoge-Anonymous-Claude/blob/881e04b4c67c0803e4ea4724781e1896173fb4ba/verification/VERIFICATION_REPORT.md",
+          "kind": "git",
+          "identity": "881e04b4c67c0803e4ea4724781e1896173fb4ba"
+        },
+        {
+          "url": "https://github.com/openai/math/blob/d8a83e95f2784780115951f4e26343f0de305676/lean/docs/385.md",
+          "kind": "git",
+          "identity": "d8a83e95f2784780115951f4e26343f0de305676"
+        },
+        {
+          "url": "https://github.com/openai/math/blob/d8a83e95f2784780115951f4e26343f0de305676/lean/ComparatorChallenges/MinimalFourTermException.lean",
+          "kind": "git",
+          "identity": "d8a83e95f2784780115951f4e26343f0de305676"
+        }
+      ],
+      "inspected": "2026-12-17",
+      "stage": "supplied replay",
+      "assumptions": [
+        "External verification records were inspected; FreeHold did not rebuild any external Lean package locally. Devine v2 records reverse source recovery across 100,481 files while v2 Lean build and axiom checks remain pending.",
+        "Mechanical renaming can alter simp factor ordering or leave unimported modules broken, and heavy kernel computations (family 385) required sequential checker runs to avoid memory exhaustion."
+      ],
+      "consumer": {
+        "artifact": "docs/assurance/proof-assistance.md#research-handoff-for-future-proof-producers",
+        "owner": "Portable proof assistance and external formal-artifact review"
+      },
+      "disposition": "evaluate now",
+      "next_action": "Require a fresh build and kernel replay after any mechanical renaming or de-obfuscation, budget checker memory per target and record when formal proofs diverge from manuscript arguments.",
+      "evidence": [
+        "docs/background/open-math-conjectures.md#de-obfuscated-proof-corpora-and-renaming-verification",
+        "docs/background/open-math-conjectures.md#what-the-december-formalizations-establish"
+      ]
+    },
+    {
+      "id": "rlwe-cvp-december",
+      "title": "Subexponential quantum Ring-LWE and exact Euclidean CVP bounds",
+      "claim": "Kim claims exp(O(sqrt(n log n))) quantum time and quasi-polynomial simultaneous qubits for Ring-LWE over arbitrary cyclotomic fields and subfields from two scalar samples. Separately, Liu-Jiang-Liu give classical 2^{0.776n+o(n)} poly(l) exact Euclidean CVP and Laarhoven gives quantum 2^{0.57286n+o(n)} exact Euclidean CVP (2^{0.5699n+o(n)} under Shapira–Weiss).",
+      "sources": [
+        {
+          "url": "https://hexagonmath.org/2612.03093v1",
+          "kind": "hexagon",
+          "identity": "2612.03093v1"
+        },
+        {
+          "url": "https://hexagonmath.org/2612.03082v1",
+          "kind": "hexagon",
+          "identity": "2612.03082v1"
+        },
+        {
+          "url": "https://hexagonmath.org/2612.03638v1",
+          "kind": "hexagon",
+          "identity": "2612.03638v1"
+        }
+      ],
+      "inspected": "2026-12-17",
+      "stage": "source inspection",
+      "assumptions": [
+        "Kim's Ring-LWE attack uses bounded coefficient errors and a sufficiently large prime modulus and supplies no finite cost at NIST's degree-256 ML-KEM-1024 or ML-DSA-87 parameters or Module-LWE reduction.",
+        "Both CVP bounds address exact worst-case Euclidean CVP and remain far above the 0.292b classical core-SVP sieving model. Only titles, abstracts and scopes were inspected here."
+      ],
+      "consumer": {
+        "artifact": "docs/assurance/pq-reference-contract.md#security-premise-qualification",
+        "owner": "M3.4 post-quantum parameter qualification under R-17-049e"
+      },
+      "disposition": "monitor security",
+      "next_action": "Evaluate any concrete modulus, error regime and finite resource estimate at degree 256 against ML-KEM-1024 and ML-DSA-87 before amending security margins.",
+      "evidence": [
+        "docs/background/open-math-conjectures.md#module-learning-with-errors-hardness",
+        "docs/assurance/proof-reuse/crypto.md#research-handoff-for-unfinished-security-proofs"
+      ]
+    },
+    {
+      "id": "dsa-qptas",
+      "title": "Quasipolynomial approximation for offline dynamic storage allocation",
+      "claim": "Jansen gives a deterministic (1+epsilon)-approximation algorithm for offline dynamic storage allocation with arbitrary positive rational heights and unrestricted lifetimes in |I|^{O(1)} (n+2)^{f(1/epsilon)(1+log log(n+3))} bit time, plus polynomial-time L(1 + O(x^{1/4} sqrt(log(2/x)))) for x = h_max/L.",
+      "sources": [
+        {
+          "url": "https://hexagonmath.org/2612.03535v1",
+          "kind": "hexagon",
+          "identity": "2612.03535v1"
+        }
+      ],
+      "inspected": "2026-12-17",
+      "stage": "source inspection",
+      "assumptions": [
+        "Polynomial-time sub-two approximation for unrestricted offline DSA remains open, and f(1/epsilon) = (1/epsilon)^{(3+o(1))/epsilon} is superexponential in 1/epsilon.",
+        "CHERI representability, alignment, pinning, islands and revocation still separate classical DSA from FreeHold's fixed-tier placement."
+      ],
+      "consumer": {
+        "artifact": "docs/implementation/placement-search.md#8-research-handoff-for-future-placement-proofs",
+        "owner": "Q5b offline placement planner"
+      },
+      "disposition": "await workload",
+      "next_action": "Establish an exact relaxation from constrained fixed-tier layouts before comparing any offline DSA scheme against the checked baseline.",
+      "evidence": [
+        "docs/background/open-math-conjectures.md#dynamic-storage-allocation-below-a-factor-of-two"
+      ]
+    },
+    {
+      "id": "optimal-list-labeling",
+      "title": "Optimal randomized list labeling and tight deterministic dictionaries",
+      "claim": "Bender et al. settle randomized list labeling at O(log n) amortized expected cost per operation against an oblivious adversary. Hu et al. give a deterministic linear-space O(n)-word dynamic dictionary for a polynomial universe with (lg lg n)^{1+o(1)} worst-case operations and a matching Omega(lg lg n) amortized cell-probe lower bound.",
+      "sources": [
+        {
+          "url": "https://hexagonmath.org/2612.02563v1",
+          "kind": "hexagon",
+          "identity": "2612.02563v1"
+        },
+        {
+          "url": "https://hexagonmath.org/2612.03642v1",
+          "kind": "hexagon",
+          "identity": "2612.03642v1"
+        }
+      ],
+      "inspected": "2026-12-17",
+      "stage": "source inspection",
+      "assumptions": [
+        "Bender et al. disclose GPT 6–6.3 and Claude 5.5 assistance and give amortized expected oblivious-adversary bounds rather than per-operation deadlines or capability-relocation costs.",
+        "Hu et al. use O(n) Theta(lg n)-bit words for a polynomial-size universe rather than succinct OPT + o(n) bits; neither preprint was verified here."
+      ],
+      "consumer": {
+        "artifact": "docs/implementation/contracts/wasm-execution.md#mathematical-research-handoff",
+        "owner": "M6.3b index research and Q34f/Q34h guest workloads"
+      },
+      "disposition": "await workload",
+      "next_action": "Freeze universe size, worst-case poll bounds, purecap metadata and update/exhaustion invariants before comparing an index against the sorted-array baseline.",
+      "evidence": [
+        "docs/background/open-math-conjectures.md#optimal-randomized-list-labeling",
+        "docs/background/open-math-conjectures.md#compact-static-dictionaries-and-dynamic-ordered-indexes",
+        "docs/implementation/contracts/service-authoring.md#research-handoff-for-the-future-index-implementation"
+      ]
+    },
+    {
+      "id": "word-ram-sssp",
+      "title": "Word-RAM integer shortest paths and minimum-cost arborescences",
+      "claim": "Hajiaghayi and Mittal give a Las Vegas word-RAM algorithm for exact directed single-source shortest paths with nonnegative w-bit integer arc lengths (w >= ceil(log n)) in O(m log log log n) expected time without distance-order settling, plus minimum-cost arborescences in O(m + n log log n) deterministic and O(m log log log n) Las Vegas expected time.",
+      "sources": [
+        {
+          "url": "https://hexagonmath.org/2612.03177v1",
+          "kind": "hexagon",
+          "identity": "2612.03177v1"
+        }
+      ],
+      "inspected": "2026-12-17",
+      "stage": "source inspection",
+      "assumptions": [
+        "Expected Las Vegas word-RAM bounds depend on integer arc weights fitting in a word of at least ceil(log n) bits and supply no deterministic WCET, target crossover or distance-ordered traversal.",
+        "Only the abstract was inspected here; no implementation or finite benchmark exists."
+      ],
+      "consumer": {
+        "artifact": "docs/implementation/contracts/wasm-execution.md#mathematical-research-handoff",
+        "owner": "Q34f/Q34h graph guest workloads"
+      },
+      "disposition": "await workload",
+      "next_action": "Keep Dijkstra as baseline; for a named integer-weight graph workload, specify word width, scratch and poll bounds before comparing implementations on CI.",
+      "evidence": [
+        "docs/background/open-math-conjectures.md#directed-shortest-paths-below-the-sorting-barrier"
       ]
     }
   ]
