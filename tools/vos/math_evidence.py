@@ -29,7 +29,8 @@ REQUIRED_IDS = frozenset({
     "dirichlet-grh", "forced-navier-stokes", "unforced-navier-stokes",
     "logspace103", "comparator", "shortest-path", "linear-mst", "deterministic-dlp", "li-li",
     "dedekind-erh", "external-assumptions", "inference-policy", "residue-cover", "streaming-matching",
-    "binary-rank", "pinwheel-windows",
+    "binary-rank", "pinwheel-windows", "deobfuscated-corpus", "rlwe-cvp-december", "dsa-qptas",
+    "optimal-list-labeling", "word-ram-sssp",
 })
 STAGES = ("source inspection", "supplied replay", "independent replay", "production acceptance")
 DISPOSITIONS = ("evaluate now", "await workload", "monitor security")
