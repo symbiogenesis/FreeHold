@@ -12,7 +12,7 @@
     },
     {
       "path": "tools/pyproject.toml",
-      "sha256": "415424f44f726e84932caa9c1c7edd65f3310f01d1e5383e9f63f488d6ec504c"
+      "sha256": "93ba42de31dc5b6d6e59d115ef1e939ef6d3384c5e317b270fcbc824a7763d74"
     },
     {
       "path": "tools/uv.lock",
