@@ -179,9 +179,10 @@ def _profile_editions() -> None:
         key = "reviewed_verifiedos_inputs_sha256"
         profile = "docs/hardware/isa-profile.md"
         # A real profile from a different retained producer is still a substitution.
-        binding[key][profile] = holdfast_native_ir._AFTER_RENAME
-        forged = _retarget_member(manifest, "input-bindings.json", json.dumps(binding).encode())
-        _refuse(root, manifest, forged, "source/target/receipt binding")
+        for other in (holdfast_native_ir._AFTER_RENAME, holdfast_native_ir._VECTOR_MATRIX_COMPARISON):
+            binding[key][profile] = other
+            forged = _retarget_member(manifest, "input-bindings.json", json.dumps(binding).encode())
+            _refuse(root, manifest, forged, "source/target/receipt binding")
 
         # The same reader must accept a newly bound receipt for the live bytes.
         binding[key][profile] = _sha((root / profile).read_bytes())

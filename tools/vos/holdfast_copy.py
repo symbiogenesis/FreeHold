@@ -98,6 +98,8 @@ def _producer(packet: Document, closure: Mapping[str, Any], lock: Document) -> D
             frontend += ("toolchain/elaborate_search.py",)
         if holdfast_handoff_census.requires_native_v2(packet["producer_revision"]):
             frontend += ("toolchain/elaborate_quantifiers.py", "toolchain/elaborate_existentials.py", "toolchain/nat_laws.py")
+        if holdfast_handoff_census.uses_mapped_frontend(packet["producer_revision"]):
+            frontend += ("toolchain/content_mapping.py", "toolchain/freehold_inputs.py")
     sources = {name: _digest(closure["tools/" + name], name) for name in frontend}
     return {"frontend_sha256": _sha(_encoded(sources)), "parser_inputs": parser_inputs,
             "parser_toolchain": tools | {"menhir_executable": str(path)}, "parser_sha256": parser_sha,
@@ -153,11 +155,14 @@ def _packages(
         "source_sha256": source, "gallina_sha256": {"PackageCaseSource.v": gallina},
         "checked_claims": 111, "kernel_assumptions": [],
     }
+    diagnostic = {"kind": "type", "column": 26, "line": 15,
+                  "message": "cannot prove Span slice loan 'src' is disjoint from argument 2"}
+    if holdfast_handoff_census.uses_mapped_frontend(comparison["holdfast_revision"]):
+        diagnostic["rule"] = "loan.span-argument-disjointness"
     refusal = {
         "name": "overlapping-spans", "endpoint": "source-diagnostic", "kind": "reject",
         "source_sha256": _digest(closure["examples/copy_service_cases/overlapping.hf"], "overlap case"),
-        "diagnostic": {"kind": "type", "column": 26, "line": 15,
-                       "message": "cannot prove Span slice loan 'src' is disjoint from argument 2"},
+        "diagnostic": diagnostic,
     }
     _equal(cases, {"cases": [native, proof, refusal], "schema": 1, "listed": False,
                    "manifest_sha256": _digest(closure["examples/copy_service.cases.toml"], "package manifest")},

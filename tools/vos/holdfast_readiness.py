@@ -1943,6 +1943,7 @@ def verify_packet_clight(
     raw: bytes, dump: bytes, qualification: dict[str, Any], handoff: dict[str, Any],
     representation: bytes | None = None, read: bytes | None = None,
     caller: bytes | None = None, loop: bytes | None = None, decision: bytes | None = None,
+    header: bytes | None = None,
 ) -> dict[str, Any]:
     """Check the packet replay before staging and reconstruct its summary offline."""
     report = _json_object(Path("packet-clight.json"), raw, None)
@@ -1993,13 +1994,13 @@ def verify_packet_clight(
                 "external_call_laws_proved": call["execution"]["external_call_laws_proved"],
             }
             if holdfast_handoff_census.requires_packet_loop(handoff["git_revision"]):
-                summary.update(_checksum_loop(call, handoff, caller, loop, decision, dump))
+                summary.update(_checksum_loop(call, handoff, caller, loop, decision, header, dump))
     return summary
 
 
 def _checksum_loop(
     read: dict[str, Any], handoff: dict[str, Any], caller: bytes | None, loop: bytes | None,
-    decision: bytes | None, dump: bytes,
+    decision: bytes | None, header: bytes | None, dump: bytes,
 ) -> dict[str, Any]:
     from vos import holdfast_clight_caller, holdfast_clight_loop
 
@@ -2053,6 +2054,29 @@ def _checksum_loop(
             "exit_blocks_proved": proof["exit_blocks_proved"],
             "external_call_laws_proved": proof["external_call_laws_proved"],
         }
+        if holdfast_handoff_census.requires_packet_header(handoff["git_revision"]):
+            from vos import holdfast_clight_header
+
+            if header is None:
+                raise ReadinessError("packet Clight header report required")
+            prefix = _json_object(Path("packet-header.json"), header, None)
+            try:
+                holdfast_clight_header.verify_header(prefix, validator, handoff, dump)
+            except ValueError as error:
+                raise ReadinessError(f"packet Clight header differs: {error}") from error
+            proof = prefix["header"]
+            summary["header"] = {
+                "sha256": _sha256_bytes(header),
+                "theorems": len(proof["statement_sha256"]),
+                "checked_modules": proof["checked_modules"],
+                "additional_moves": len(proof["additional_moves"]),
+                "header_reads_proved": proof["header_reads_proved"],
+                "length_widening_proved": proof["length_widening_proved"],
+                "checksum_as_flags_index_refused": proof["checksum_as_flags_index_refused"],
+                "guard_execution_proved": proof["guard_execution_proved"],
+                "exit_blocks_proved": proof["exit_blocks_proved"],
+                "external_call_laws_proved": proof["external_call_laws_proved"],
+            }
     return summary
 
 
@@ -2767,6 +2791,9 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
     if (holdfast_handoff_census.requires_packet_decision(revision)
             and not holdfast_handoff_census.requires_packet_decision(q25ba_rev)):
         raise ReadinessError("q25ba: the active pin requires the packet Clight decision replay")
+    if (holdfast_handoff_census.requires_packet_header(revision)
+            and not holdfast_handoff_census.requires_packet_header(q25ba_rev)):
+        raise ReadinessError("q25ba: the active pin requires the packet Clight header replay")
     handoff_verify_path = q25ba_dir / "handoff-verify.json"
     handoff_verify = _retained_json(handoff_verify_path) if record_exists(handoff_verify_path) else {}
     handoff = _load_json_object(q25ba_dir / "verifiedos-handoff.json.gz", gzipped=True)
@@ -2980,6 +3007,7 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
             read_packet_member("packet-caller.json") if need_loop else None,
             read_packet_member("packet-loop.json") if need_loop else None,
             decision,
+            read_packet_member("packet-header.json") if holdfast_handoff_census.requires_packet_header(q25ba_rev) else None,
         )
         metadata = _as_dict(full_comparison.get("readiness_audits"), "q25ba.readiness_audits")
         expected = _as_dict(metadata.get("packet_clight"), "q25ba.packet_clight")
@@ -3058,6 +3086,8 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
                 ready_locally.append("q25ba_conditional_checksum_decision")
                 ready_locally.append("q25ba_rejection_entry_memory")
                 ready_locally.append("q25ba_pilot_review")
+            if "header" in readiness_audits["packet_clight"]:
+                ready_locally.append("q25ba_conditional_header_reads")
         if "Q25fe_smt_trial" in readiness_audits:
             ready_locally.append("q25fe_reflective_smt_checker")
 

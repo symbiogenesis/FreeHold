@@ -56,6 +56,10 @@ Q25BA_IMPACT_PREFIXES: Final[tuple[str, ...]] = (
 )
 Q25BB_IMPACT_PREFIXES: Final[tuple[str, ...]] = (
     "examples/copy_service",
+    "tools/toolchain/content_mapping.py",
+    "tools/toolchain/freehold_inputs.py",
+    "tools/toolchain/package_cases.py",
+    "tools/toolchain/packages.py",
     "tools/toolchain/sync_lowering.py",
     "tools/toolchain/native_",
     "tools/rocq/native_",
@@ -358,7 +362,7 @@ def _render_pin_region(
         elif "lexer.ml" in parser_changes:
             p2 += " The reviewed diagnostics change the generated lexer and parser implementations."
         elif parser_changes:
-            p2 += " The Menhir grammar refactor changes the generated parser implementation."
+            p2 += " The reviewed grammar changes affect only the generated parser implementation."
         if set(comp.get("codegen_changes", {})) == {"lowered_c_sha256"}:
             p2 = p2.replace("lowered C, Clight and assembly.", "Clight and assembly. "
                             "The FreeHold profile name changes a comment in the lowered C.")
@@ -435,6 +439,15 @@ def _render_pin_region(
                             "comparison to the source rejection condition given the inputs after the guards. "
                             "On rejection the first eight destination bytes are zero at block entry, "
                             "the suffix and packet bytes are preserved and the caller regains write access. "
+                        )
+                        if header := clight.get("header"):
+                            operations += header["additional_moves"]
+                            p2 += (
+                                f"The {header['theorems']} header theorems cover the four ordered reads "
+                                "after the scrub and the unsigned length conversion. Substituting the flags "
+                                "index for the checksum index breaks the proof. "
+                            )
+                        p2 += (
                             f"External laws for {operations} typed operations, execution of the guards and "
                             "both exit paths remain open."
                         )

@@ -682,6 +682,12 @@ def _reused_q25ba_q25bb_bundles_follow_reused_from() -> None:
         read_required = holdfast_handoff_census.requires_packet_read
         loop_required = holdfast_handoff_census.requires_packet_loop
         decision_required = holdfast_handoff_census.requires_packet_decision
+        header_required = holdfast_handoff_census.requires_packet_header
+        if orig_rev == holdfast_handoff_census.DECISION_REVISION:
+            _expect_readiness_error(
+                "active pin requires the packet Clight header replay",
+                lambda: holdfast_readiness.verify_active_pin(root), "reused stale checksum decision",
+            )
         if orig_rev == holdfast_handoff_census.SLOT_REVISION:
             _expect_readiness_error(
                 "active pin requires the packet Clight decision replay",
@@ -708,6 +714,8 @@ def _reused_q25ba_q25bb_bundles_follow_reused_from() -> None:
                 lambda: holdfast_readiness.verify_active_pin(root), "reused stale packet Clight replay",
             )
         with (
+            patch.object(holdfast_handoff_census, "requires_packet_header",
+                         lambda rev: header_required(orig_rev if rev == active_rev else rev)),
             patch.object(holdfast_handoff_census, "requires_packet_decision",
                          lambda rev: decision_required(orig_rev if rev == active_rev else rev)),
             patch.object(holdfast_handoff_census, "requires_packet_loop",
@@ -907,6 +915,8 @@ def _refuses_tampered_readiness_audit_receipts() -> None:
              "q25ba_conditional_checksum_decision", "decision", "reversed_comparison_refused"),
             (holdfast_handoff_census.requires_packet_decision, "decision",
              "q25ba_rejection_entry_memory", "decision", "shortened_scrub_refused"),
+            (holdfast_handoff_census.requires_packet_header, "header",
+             "q25ba_conditional_header_reads", "header", "checksum_as_flags_index_refused"),
         ):
             if not required(handoff["git_revision"]):
                 continue

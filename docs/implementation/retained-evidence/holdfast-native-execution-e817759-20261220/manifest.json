@@ -1,0 +1,10 @@
+{
+  "files": {
+    "verification.json": {
+      "bytes": 16003,
+      "encoding": "identity",
+      "path": "verification.json",
+      "sha256": "77de0dd8911550c6bed57e0cdd670f24806155cfbbebac1036b6e119b5e6e66c"
+    }
+  }
+}
