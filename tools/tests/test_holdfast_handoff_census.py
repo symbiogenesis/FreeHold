@@ -164,7 +164,7 @@ def _reconstruction_census() -> None:
     reject(handoff, "source_closure")
     closure = handoff["source_closure"]
     del closure["tools/toolchain/verifiedos_handoff.py"]
-    closure.update(holdfast_handoff_census.DECISION_SOURCES)
+    closure.update(holdfast_handoff_census.HEADER_SOURCES)
     loan = handoff["local_producers"]["Q25fg"]
     loan["local_status"] = "closed"
     sibling = "tools/toolchain/loan_pair_routes.py"
@@ -199,6 +199,10 @@ def _reconstruction_census() -> None:
         "tools/toolchain/packet_clight_observer.py", "tools/toolchain/packet_clight_representation.py",
         "tools/toolchain/PacketObserver.ml", "tools/toolchain/PacketClightMemory.v",
         "tools/toolchain/PacketDecision.ml", "tools/toolchain/PacketClightDecision.v",
+        "tools/toolchain/PacketHeader.ml", "tools/toolchain/PacketClightHeader.v",
+        "tools/toolchain/packet_clight_header.py", "tools/toolchain/content_mapping.py",
+        "tools/toolchain/freehold_inputs.py", "tools/toolchain/packages.py",
+        "tools/toolchain/package_cases.py", "examples/copy_service.cases.toml",
         "tools/toolchain/freehold_pilot.py",
         "tools/toolchain/packet_clight_decision.py", "tools/toolchain/lowering_inspection.py",
         "tools/toolchain/packet_clight.py", "tools/toolchain/packet_clight_sites.py", "tools/toolchain/packet_clight_dump.py",
@@ -247,6 +251,9 @@ def _native_export_transition() -> None:
     decision = holdfast_handoff_census.requires_packet_decision
     ensure(not decision(holdfast_handoff_census.SLOT_REVISION), "first loop replay predates validator decision")
     ensure(decision("1" * 40), "new pins require the validator decision")
+    header = holdfast_handoff_census.requires_packet_header
+    ensure(not header(holdfast_handoff_census.DECISION_REVISION), "first decision predates the header replay")
+    ensure(header("1" * 40), "future pins must preserve header coverage")
     for requires in (holdfast_handoff_census.requires_packet_loop, holdfast_handoff_census.requires_slots):
         ensure(not requires(handoff["git_revision"]), "first schema 2 pin predates the new replays")
         ensure(requires("1" * 40), "future pins must retain the caller, loop and slot checks")

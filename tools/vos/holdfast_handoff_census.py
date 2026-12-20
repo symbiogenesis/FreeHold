@@ -214,6 +214,32 @@ DECISION_SOURCES: Final = {
 }
 
 
+DECISION_REVISION: Final = "f6581d8794380bc5c711f2f1cc46d173d4abd10a"
+HEADER_REVISION: Final = "e81775977d77d8dfe36a05e1ec3507ec1404501e"
+# This frontend adds locked interface mappings to the provider identity
+# and a stable rule identifier to the overlapping-span refusal.
+HEADER_SOURCES: Final = {
+    **DECISION_SOURCES,
+    "examples/copy_service.cases.toml": "f9ca43233e5972b473356c7d388fe11cd3cc340b5864a203c7482fe6e8e19287",
+    "tools/toolchain/cli/holdfast_parser.py": "ba0723be5d548d087397418b480a5e802368f877d4e6a2fcb70c3e749db33d87",
+    "tools/toolchain/content_mapping.py": "a65249e360bc275f0fb7c3f6df519767d6ecd9cb2e6524e5d69579045ec48b88",
+    "tools/toolchain/elaborate.py": "476c51dfa0b1dd3818ab24129b0881e33a031f498267d35b5dfbfb67b04f9bdc",
+    "tools/toolchain/elaborate_protocol.py": "13e940b07ddf908f5e2900ad1adae1b0c60ac434a4eb4873468c5b928ee65989",
+    "tools/toolchain/elaborate_types.py": "9448a497626a9a1041fe5072adddc68bb336f3efbc23316349c67647e0f5fd28",
+    "tools/toolchain/freehold_inputs.py": "67e6426185310135c48a8b3a996a925d69d83084d96a77c4a935909d51f6c8fd",
+    "tools/toolchain/freehold_pilot.py": "ce2386ee4a87be05327b181b21f21b8829bc7f59a9f63f54ed20029506183002",
+    "tools/toolchain/lowering_inspection.py": "b3b7fbfcfa1140ec45631654a7d810e9b2312d3eb3617f05639c90ccb96b87c7",
+    "tools/toolchain/package_cases.py": "945b03aacac7dedfb3ced3455e03f916b1741c07b195b624e1ceb1553204d352",
+    "tools/toolchain/packages.py": "a0bdd949963ffeff8a511f47fc68e789b8721d556d5ff82a0eadbd4c11fe481f",
+    "tools/toolchain/packet_clight_representation.py": "730cdeccf1b41144ba14c030cb804eee7b4701800d2fd03f603590a1f5fe9409",
+    "tools/toolchain/PacketClightHeader.v": "c3c80ca48e748fab2ebae233b9e59fac4ba5b581e5aefd4f63805eed9f58a416",
+    "tools/toolchain/PacketHeader.ml": "7ee0ffb65b20cee87f1225f452aaf14599a926c593d073db7c38e9b6c133ae1c",
+    "tools/toolchain/packet_clight_header.py": "15bc7665314d8162d371c7aa531c3e1b02ba2e7e0c630ab4ba79ef7eaad91195",
+    "tools/toolchain/parser/parser.mly": "a9c5669f51c472b7a9ab9a5de49a89ee1f65814eabfae57a7d47fc95af64a5d9",
+    "tools/toolchain/sync_lowering.py": "0099d8fa912e080569fc02850dc7cbe580627ea993b829a00c6af38c2b5b8b42",
+}
+
+
 def requires_clight(revision: str) -> bool:
     """New packet handoffs bind erased span resources and the Q39 replay together."""
     return requires_packet_reconstruction(revision) and revision != RECONSTRUCTION_REVISION
@@ -247,6 +273,16 @@ def requires_packet_loop(revision: str) -> bool:
 def requires_packet_decision(revision: str) -> bool:
     """Require the validator decision and full lowering after the first loop replay."""
     return requires_packet_loop(revision) and revision != SLOT_REVISION
+
+
+def requires_packet_header(revision: str) -> bool:
+    """The first validator decision replay predates the header reads."""
+    return requires_packet_decision(revision) and revision != DECISION_REVISION
+
+
+def uses_mapped_frontend(revision: str) -> bool:
+    """The first package frontend with mappings also names the disjointness diagnostic."""
+    return requires_packet_decision(revision) and revision != DECISION_REVISION
 
 
 _QUALIFIED: Final = "local-qualified-pending-external"
@@ -498,7 +534,8 @@ def validate_handoff_census(
         REPRESENTATION_REVISION: REPRESENTATION_SOURCES,
         NATIVE_V2_REVISION: NATIVE_V2_SOURCES,
         SLOT_REVISION: SLOT_SOURCES,
-    }.get(revision, DECISION_SOURCES)
+        DECISION_REVISION: DECISION_SOURCES,
+    }.get(revision, HEADER_SOURCES)
     for path, digest in reviewed_sources.items():
         _require(_closure_digest(closure, path) == digest, f"unreviewed source_closure input {path}")
     _require(_module_path("loop_borrowing") not in closure, "unreviewed Q25cf optional sibling")
