@@ -203,6 +203,18 @@ def _quantified_frontend() -> None:
         _refuse(altered, "original provider lock")
 
 
+def _mapped_frontend() -> None:
+    current = _fixture("e817759-20261220")
+    holdfast_copy.verify_providers(*current)
+    for stem in ("content_mapping", "freehold_inputs"):
+        altered = deepcopy(current)
+        altered[2][f"tools/toolchain/{stem}.py"] = "0" * 64
+        _refuse(altered, "original provider lock")
+    altered = deepcopy(current)
+    del altered[0]["package-cases.json"]["cases"][2]["diagnostic"]["rule"]
+    _refuse(altered, "package observations")
+
+
 def _packages() -> None:
     baseline = _fixture()
     for mutation in ("harness", "observations", "claims", "diagnostic", "lowering"):
@@ -229,5 +241,6 @@ def cases() -> list[Case]:
         Case("holdfast-copy-renamed-providers", _renamed_providers),
         Case("holdfast-copy-search-frontend", _search_frontend),
         Case("holdfast-copy-quantified-frontend", _quantified_frontend),
+        Case("holdfast-copy-mapped-frontend", _mapped_frontend),
         Case("holdfast-copy-package-receipts", _packages),
     ]

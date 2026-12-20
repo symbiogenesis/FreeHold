@@ -357,8 +357,12 @@ harness, its packet-validator binding and Clight checkers, the copy-service
 trial driver, the Stage 0 exporter and its copy-service slot proof replay.
 The pilot review index records the changed source digests and binds the
 portable handoff to the proof reports and native exports.
-The bounded pool checker runs on development traces in the external toolchain.
-That revision's [license manifest](https://github.com/symbiogenesis/HoldFast/blob/f6581d8794380bc5c711f2f1cc46d173d4abd10a/REUSE.toml)
+The bounded pool checker and the optional interface mapping and proof
+commands run in the external toolchain. FreeHold compares the returned
+lock and report locally and retains a development fixture with the
+FreeHold input bytes and these two records. The mapper sources and
+generated proof units stay in that toolchain.
+That revision's [license manifest](https://github.com/symbiogenesis/HoldFast/blob/e81775977d77d8dfe36a05e1ec3507ec1404501e/REUSE.toml)
 assigns Apache-2.0 to the tools and examples. The license texts match the
 previous pilot revision. The GitHub mark in `docs/github.svg` and the web
 assets stay in the external checkout. HoldFast builds its parser generator and checked
@@ -376,18 +380,20 @@ and proof identities. It includes the full synchronous C generated from the
 same Apache-2.0 example and the lowering inspection snapshot with its source map.
 The native IR bundles retain digests, structural counts, the slot proof
 inventory and bounded execution observations. Both generations of raw IR stay in native build storage. The
-[representation replay](https://github.com/symbiogenesis/HoldFast/blob/f6581d8794380bc5c711f2f1cc46d173d4abd10a/THIRD-PARTY.md#freehold-clight-proof-replay)
+[representation replay](https://github.com/symbiogenesis/HoldFast/blob/e81775977d77d8dfe36a05e1ec3507ec1404501e/THIRD-PARTY.md#freehold-clight-proof-replay)
 builds a private copy of the Q39 compiler with an observer at the typed
-Clight print site. The [checksum call replay](https://github.com/symbiogenesis/HoldFast/blob/f6581d8794380bc5c711f2f1cc46d173d4abd10a/tools/README.md#packet-clight-call)
-observes the helper body and call. The [caller and loop replays](https://github.com/symbiogenesis/HoldFast/blob/f6581d8794380bc5c711f2f1cc46d173d4abd10a/tools/README.md#packet-clight-loop)
-extend the same observer through the checksum return. The [decision replay](https://github.com/symbiogenesis/HoldFast/blob/f6581d8794380bc5c711f2f1cc46d173d4abd10a/tools/README.md#packet-clight-decision)
+Clight print site. The [checksum call replay](https://github.com/symbiogenesis/HoldFast/blob/e81775977d77d8dfe36a05e1ec3507ec1404501e/tools/README.md#packet-clight-call)
+observes the helper body and call. The [caller and loop replays](https://github.com/symbiogenesis/HoldFast/blob/e81775977d77d8dfe36a05e1ec3507ec1404501e/tools/README.md#packet-clight-loop)
+extend the same observer through the checksum return. The [decision replay](https://github.com/symbiogenesis/HoldFast/blob/e81775977d77d8dfe36a05e1ec3507ec1404501e/tools/README.md#packet-clight-decision)
 follows the comparison in the calling validator and checks the scrubbed
-memory at entry to the checksum rejection block. The compiler
+memory at entry to the checksum rejection block. The [header replay](https://github.com/symbiogenesis/HoldFast/blob/e81775977d77d8dfe36a05e1ec3507ec1404501e/tools/README.md#packet-clight-header)
+adds the four reads and length conversion. FreeHold retains the observed
+operations, proof identities, assumptions and refusal results. The compiler
 sources, instrumented executable, linked
 libraries and CompCert proof dependencies stay in native build storage
 under the [contained evaluation terms](#compcert-and-secomp).
 The full HoldFast sources, compiled parser, generated proofs and executables
-stay in the external checkout and native build storage. [HoldFast parser licensing record](https://github.com/symbiogenesis/HoldFast/blob/f6581d8794380bc5c711f2f1cc46d173d4abd10a/THIRD-PARTY.md#development-parser-generator)
+stay in the external checkout and native build storage. [HoldFast parser licensing record](https://github.com/symbiogenesis/HoldFast/blob/e81775977d77d8dfe36a05e1ec3507ec1404501e/THIRD-PARTY.md#development-parser-generator)
 
 ### GMP, linked into the golden emulator
 
