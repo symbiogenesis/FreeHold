@@ -1,0 +1,155 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Publish a [fixed interface snapshot](../README.md#offline-holdfast-interface-export)."""
+
+import json
+import tempfile
+from pathlib import Path
+from typing import Final
+
+from vos import (
+    composition_packet,
+    copy_service,
+    device_registers,
+    receipts,
+    retained_evidence,
+    ring,
+    sailbundle,
+    socmap,
+)
+from vos.jsonutil import unique_object
+
+_MAPPINGS: Final = (
+    (ring.DECLARATION, "FreeHold.Ring", "freehold-ring-v1"),
+    (device_registers.DECLARATION, "FreeHold.Registers", "freehold-registers-v1"),
+    (composition_packet.CALL_LAYOUT_REL, "FreeHold.Packet", "freehold-packet-v1"),
+)
+_SUPPORT: Final = (device_registers.SCHEMA, sailbundle.BUNDLE, socmap.COMPOSITION,
+                   device_registers.PLATFORM, "model/model/sys/rot.sail", "model/model/sys/block_device.sail")
+_MAX_INPUT: Final = 1024 * 1024
+_PACKAGE: Final = Path("freehold/v1")
+
+
+def _manifest() -> bytes:
+    inputs = [Path(source).name for source, _, _ in _MAPPINGS]
+    lines = ['# SPDX-License-Identifier: Apache-2.0', 'name = "freehold"', 'revision = "v1"',
+             'edition = "math-2"', 'target = "rocq-gallina"', f"inputs = {json.dumps(inputs)}",
+             'modules = {}', 'dependencies = {}', '', '[mappings]']
+    lines.extend(f'"{module}" = {{ input = "{Path(source).name}", decoder = "{decoder}" }}'
+                 for source, module, decoder in _MAPPINGS)
+    return ("\n".join(lines) + "\n").encode("ascii")
+
+
+def _read(path: Path, limit: int) -> bytes:
+    retained_evidence._no_links(path)
+    if not path.is_file():
+        raise ValueError(f"missing or irregular input: {path}")
+    with path.open("rb") as stream:
+        data = stream.read(limit + 1)
+    if len(data) > limit:
+        raise ValueError(f"input exceeds {limit} bytes: {path}")
+    return data
+
+
+def _check_ring(root: Path, data: bytes) -> None:
+    def reject_number(value: str) -> int:
+        raise ValueError(f"non-integer ring number: {value}")
+
+    header = json.loads(data.decode("utf-8"), object_pairs_hook=unique_object,
+                        parse_constant=reject_number, parse_float=reject_number)
+    if (not isinstance(header, dict) or header.get("schema") != "vos.idl.ring/2"
+            or type(header.get("profile_version")) is not int or header["profile_version"] != 1
+            or header.get("profile") != "docs/languages/idl-profile.md"):
+        raise ValueError("unsupported ring schema or IDL profile")
+    config = copy_service.configuration(root)
+    worlds = ring.declaration(root, blob=data)["worlds"]
+    world = worlds[0]
+    fields = world["operation_record_fields"]
+    names = [op["name"] for op in world["operations"]]
+    if (len(worlds) > 64 or config.span != 256 or len(fields) > 64 or len(set(fields)) != len(fields)
+            or any(not 1 <= len(field) <= 64 for field in fields)
+            or len(set(names)) != len(names)
+            or set(names) != {"read_extent", "write_extent", "flush", "query_geometry", "poll_status"}
+            or any(not 0 <= value < 2**32 for op in world["operations"] for value in op["record"])):
+        raise ValueError("unsupported ring_reference operations or wire bounds")
+
+
+def _check_registers(root: Path) -> None:
+    layout = device_registers.read(root)
+    registers = {reg.name: reg for dev in layout.devices if dev.name == "blkdev" for reg in dev.registers}
+    expected = {"version": "ro", "block_bytes": "ro", "block_count": "ro", "status": "ro",
+                "result": "ro", "block": "rw", "command": "wo", "ack": "wo", "data": "rw"}
+    if {name: reg.access for name, reg in registers.items()} != expected:
+        raise ValueError("unsupported block register inventory or access modes")
+    if any(reg.offset > registers["data"].offset or reg.offset >= 2**32 for reg in registers.values()):
+        raise ValueError("unsupported block register offsets")
+
+
+def _validate(inputs: dict[str, bytes]) -> dict[str, bytes]:
+    # Give path-based owners exactly the captured bytes, including the reviewed Sail inputs.
+    with tempfile.TemporaryDirectory(prefix="holdfast-inputs-") as scratch:
+        root = Path(scratch)
+        for name, data in inputs.items():
+            path = root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+        _check_ring(root, inputs[ring.DECLARATION])
+        _check_registers(root)
+        composition_packet._call_layout_digest(inputs[composition_packet.CALL_LAYOUT_REL])
+    return {"holdfast-package.toml": _manifest(),
+            **{Path(source).name: inputs[source] for source, _, _ in _MAPPINGS}}
+
+
+def _check_tree(workspace: Path, files: dict[str, bytes]) -> None:
+    package = workspace / _PACKAGE
+    for directory, expected in ((workspace, {"freehold"}), (package.parent, {"v1"}), (package, set(files))):
+        retained_evidence._no_links(directory)
+        if not directory.is_dir():
+            raise ValueError(f"missing interface package directory: {directory}")
+        for item in directory.iterdir():
+            if item.name not in expected:
+                raise ValueError(f"unexpected interface package inventory at {item}")
+            expected.remove(item.name)
+        if expected:
+            raise ValueError(f"incomplete interface package inventory at {directory}: {sorted(expected)}")
+    for name, data in files.items():
+        path = package / name
+        if _read(path, len(data)) != data or path.stat().st_nlink != 1:
+            raise ValueError(f"stale or aliased interface export: {path}")
+
+
+def run(root: Path, destination: str, *, check: bool) -> dict[str, object]:
+    """Validate the local owners, then check or atomically publish one workspace."""
+    relative = Path(retained_evidence._portable(destination))
+    if relative.parent != Path("out"):
+        raise ValueError("expected a destination of the form out/<workspace>")
+    target = root / relative
+    retained_evidence._no_links(target)
+    if not check and target.exists():
+        raise FileExistsError(f"interface destination already exists: {target}")
+    paths = [source for source, _, _ in _MAPPINGS]
+    paths.extend(_SUPPORT)
+    inputs = {path: _read(root / path, 16 * _MAX_INPUT if path == sailbundle.BUNDLE else _MAX_INPUT)
+              for path in paths}
+    files = _validate(inputs)
+
+    def verify(workspace: Path) -> None:
+        _check_tree(workspace, files)
+        for name, captured in inputs.items():
+            if _read(root / name, len(captured)) != captured:
+                raise ValueError(f"interface input changed during validation: {name}")
+
+    if check:
+        verify(target)
+    else:
+        target.parent.mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=target.parent, prefix=".holdfast-") as directory:
+            pending = Path(directory) / "workspace"
+            package = pending / _PACKAGE
+            package.mkdir(parents=True)
+            for name, data in files.items():
+                (package / name).write_bytes(data)
+            verify(pending)
+            retained_evidence._publish(pending, target)
+    return {"status": "checked" if check else "exported", "workspace": relative.as_posix(),
+            "inputs_sha256": {key: receipts.digest_bytes(raw) for key, raw in inputs.items()},
+            "files_sha256": {(_PACKAGE / key).as_posix(): receipts.digest_bytes(raw) for key, raw in files.items()}}

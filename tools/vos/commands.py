@@ -116,6 +116,8 @@ COMMANDS: tuple[Command, ...] = (
     Command("copy-service", "vos.cli.copy_service",
             "compare the bounded copy-service C with its Gallina reference", lane="guest",
             host_ok=frozenset({"prepare-package"})),
+    Command("holdfast-interfaces", "vos.cli.holdfast_interfaces",
+            "export or check local declarations for a locked HoldFast workspace"),
     Command("holdfast-pin", "vos.cli.holdfast_pin",
             "inspect, sync and replay the pinned HoldFast pilot revision", lane="guest",
             host_ok=frozenset({"status", "check", "readiness", "packet-package", "sync", "publish", "update", "--help", "-h"})),
