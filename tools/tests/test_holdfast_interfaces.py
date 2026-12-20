@@ -6,17 +6,28 @@ import tempfile
 import tomllib
 from collections.abc import Generator
 from contextlib import contextmanager
+from copy import deepcopy
 from pathlib import Path
+from typing import Any
 from unittest.mock import patch
 
 from tests.harness import TOOLS, Case, ensure
-from vos import composition_packet, device_registers, holdfast_interfaces, receipts, ring
+from vos import (
+    composition_packet,
+    device_registers,
+    holdfast_interface_review,
+    holdfast_interfaces,
+    receipts,
+    ring,
+)
 from vos.jsonutil import unique_object
+from vos.retained_evidence import EVIDENCE, read_record
 
 _WORKSPACE = "out/inputs"
 _RING = ring.DECLARATION
 _REGISTERS = device_registers.DECLARATION
 _PACKET = composition_packet.CALL_LAYOUT_REL
+_RETURNED = ("out/interfaces.lock", "out/interfaces-report.json")
 
 
 @contextmanager
@@ -30,9 +41,10 @@ def _fixture() -> Generator[Path]:
         yield root
 
 
-def _refuses(root: Path, message: str, *, check: bool = False, destination: str = _WORKSPACE) -> None:
+def _refuses(root: Path, message: str, *, check: bool = False, destination: str = _WORKSPACE,
+             comparison: tuple[str, str] | None = None) -> None:
     try:
-        holdfast_interfaces.run(root, destination, check=check)
+        holdfast_interfaces.run(root, destination, check=check, comparison=comparison)
     except (ValueError, OSError) as exc:
         ensure(message in str(exc), f"unexpected refusal: {exc}")
     else:
@@ -125,6 +137,13 @@ def _decoder_limits() -> None:
     holdfast_interfaces._decode(b'{"items":[' + b'0,' * 8189 + b'0]}')
     holdfast_interfaces._decode(b'[' * 24 + b'"\\ud83d\\udd0d"' + b']' * 24)
     with _fixture() as root:
+        source = root / _RING
+        original = source.read_bytes()
+        source.write_bytes(original.replace(b'"ring_dma"', b'"' + b'w' * 65 + b'"'))
+        _refuses(root, "unsupported ring_reference")
+        source.write_bytes(original.replace(b'"ring_dma"', b'"' + b'w' * 64 + b'"'))
+        holdfast_interfaces.run(root, _WORKSPACE, check=False)
+    with _fixture() as root:
         for rel in (_RING, _REGISTERS, _PACKET):
             source = root / rel
             original = source.read_bytes()
@@ -166,9 +185,134 @@ def _refuse_path_or_input_race() -> None:
         ensure(not any((root / "out").iterdir()), "partial workspace survived refusal")
 
 
+def _retained_comparison() -> None:
+    """Use HoldFast's actual answer to the historical package, independent of live inputs."""
+    bundle = TOOLS.parent / EVIDENCE / "holdfast-interfaces-e817759-20261220"
+    files = {name: read_record(bundle / "freehold/v1" / name) for name in (
+        "holdfast-package.toml", "ring-reference.json", "device-registers.json", "holdfast-packet-call.json",
+    )}
+    raw = read_record(bundle / "interfaces.lock")
+    lock = json.loads(raw, object_pairs_hook=unique_object)
+    report = holdfast_interfaces._decode(read_record(bundle / "interfaces-report.json"))
+    result = holdfast_interface_review.compare(files, raw, lock, report)
+    entry = lock["packages"]["freehold"]
+    digests = {module: row["source_sha256"] for module, row in entry["mappings"].items()}
+    ensure(result["status"] == "compared" and result["instance"] == entry["instance"]
+           and result["mapped_sha256"] == digests, "historical HoldFast mappings disagree")
+
+
+def _return_files(root: Path) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Supply synthetic external identities for offline refusal tests."""
+    holdfast_interfaces.run(root, _WORKSPACE, check=False)
+    files = {path.name: path.read_bytes() for path in (root / _WORKSPACE / "freehold/v1").iterdir()}
+    entry = holdfast_interface_review._entry(files)
+    mappings = entry["mappings"]
+    sha = receipts.digest_bytes(b"test identity")
+    binaries = dict.fromkeys(("menhir", "ocamlc", "ocamllex", "ocamlrun"), sha)
+    producer = {"python": "test", "python_sha256": sha, "parser_sha256": sha, "ocamlrun_sha256": sha,
+                "frontend_sha256": sha, "parser_inputs": {"reader": sha}, "parser_toolchain": {"binary_sha256": binaries}}
+    lock = {"schema": 1, "root": ["freehold", "v1"], "packages": {"freehold": entry}, "producer": producer}
+    lock_file = root / _RETURNED[0]
+    lock_file.write_bytes(holdfast_interface_review._encoded(lock) + b"\n")
+    links = holdfast_interface_review._links(mappings["FreeHold.Ring"]["origins"])
+    report = {
+        "status": "kernel-checked", "scope": "development interface comparison", "assumptions": [],
+        "claims": ["copy_bounds", "slot_modulo", "block_direction", "packet_extent"],
+        "lock_sha256": receipts.digest(lock_file), "copy_source_sha256": sha,
+        "inputs_sha256": {module: receipts.digest_bytes(files[row["input"]]) for module, row in mappings.items()},
+        "units_sha256": dict.fromkeys(holdfast_interface_review._unit_names(entry), sha),
+        "reviewer_sha256": dict.fromkeys(("interface_review.py", "copy_live_id_binding.py", "verification_site.py"), sha),
+        "utf8_byte_links": {name: {"ring_span": span, "copy_span": [2 * i, 2 * i + 1]}
+                            for i, (name, span) in enumerate(links.items())},
+    }
+    (root / _RETURNED[1]).write_bytes(json.dumps(report).encode())
+    return lock, report
+
+
+def _compare_origins() -> None:
+    with _fixture() as root:
+        source = root / _RING
+        raw = source.read_bytes().replace(b'{', '{"note":"µ 🧭 and 64",'.encode(), 1)
+        raw = raw.replace(b'"capacity":', b'"cap\\u0061city":', 1)
+        source.write_bytes(raw)
+        lock, report = _return_files(root)
+        result = holdfast_interfaces.run(root, _WORKSPACE, check=True, comparison=_RETURNED)
+        entry = lock["packages"]["freehold"]
+        ensure(result["status"] == "compared" and result["instance"] == entry["instance"], "wrong comparison")
+        links = report["utf8_byte_links"]
+        start = raw.index(b"64", raw.index(b'"cap\\u0061city":'))
+        ensure(links["SlotIndex"]["ring_span"] == [start, start + 2], "wrong capacity origin in UTF-8")
+        ops = raw[slice(*links["OPERATION_COUNT"]["ring_span"])]
+        ensure(ops.startswith(b"[") and ops.endswith(b"]")
+               and json.loads(ops, object_pairs_hook=unique_object)
+               == json.loads(raw, object_pairs_hook=unique_object)["worlds"][0]["operations"], "wrong array origin")
+        for module, key, redirect in (("Ring", "LimitReadExtent", "LimitWriteExtent"),
+                                      ("Registers", "StatusReadable", "VersionReadable"),
+                                      ("Packet", "PacketDescriptorBytes", "DestinationDescriptorBytes")):
+            mutant = deepcopy(lock)
+            changed = mutant["packages"]["freehold"]
+            origins = changed["mappings"]["FreeHold." + module]["origins"]
+            origins[key] = origins[redirect]
+            # Rebind the instance, lock digest and unit names so the independent origin check must decide.
+            del changed["instance"]
+            changed["instance"] = receipts.digest_bytes(holdfast_interface_review._encoded(["freehold", changed, {}]))
+            (root / _RETURNED[0]).write_bytes(holdfast_interface_review._encoded(mutant) + b"\n")
+            report["lock_sha256"] = receipts.digest(root / _RETURNED[0])
+            report["units_sha256"] = dict.fromkeys(holdfast_interface_review._unit_names(changed),
+                                                  report["copy_source_sha256"])
+            (root / _RETURNED[1]).write_bytes(json.dumps(report).encode())
+            _refuses(root, f"FreeHold.{module}.{key}", check=True, comparison=_RETURNED)
+        for key, value, reason in (("source_sha256", "0" * 64, "mapped definitions"),
+                                   ("decoder", "scalar-json-v1", "canonical interface package")):
+            mutant = deepcopy(lock)
+            mutant["packages"]["freehold"]["mappings"]["FreeHold.Ring"][key] = value
+            (root / _RETURNED[0]).write_bytes(holdfast_interface_review._encoded(mutant) + b"\n")
+            _refuses(root, reason, check=True, comparison=_RETURNED)
+
+
+def _compare_report() -> None:
+    with _fixture() as root:
+        _, report = _return_files(root)
+        path = root / _RETURNED[1]
+        original = path.read_bytes()
+        links = deepcopy(report["utf8_byte_links"])
+        links["SlotIndex"]["ring_span"] = links["MAX_BATCH"]["ring_span"]
+        for key, value, reason in (
+            ("assumptions", ["unexpected"], "assumptions"),
+            ("claims", report["claims"][1:], "claims"),
+            ("inputs_sha256", {}, "inputs_sha256"),
+            ("lock_sha256", "0" * 64, "lock_sha256"),
+            ("units_sha256", {}, "review identities"),
+            ("utf8_byte_links", links, "wrong ring origin"),
+        ):
+            path.write_bytes(json.dumps(report | {key: value}).encode())
+            _refuses(root, reason, check=True, comparison=_RETURNED)
+        path.write_bytes(b'{"status":"stale",' + original[1:])
+        _refuses(root, "duplicate", check=True, comparison=_RETURNED)
+        path.write_bytes(b" " * (1_048_576 + 1))
+        _refuses(root, "exceeds", check=True, comparison=_RETURNED)
+        path.write_bytes(original)
+        _refuses(root, "outside", check=True, comparison=(_RETURNED[0], _WORKSPACE + "/file"))
+        _refuses(root, "traversing", check=True, comparison=(_RETURNED[0], "out/../file"))
+        alias = root / "out/report-copy"
+        alias.hardlink_to(path)
+        _refuses(root, "aliased", check=True, comparison=_RETURNED)
+        ensure(path.read_bytes() == original, "comparison rewrote the report")
+    with _fixture() as root:
+        _return_files(root)
+        # Re-export a valid declaration whose definitions are unchanged. Old receipts must still fail.
+        source = root / _RING
+        source.write_bytes(source.read_bytes() + b"\n")
+        holdfast_interfaces.run(root, "out/fresh", check=False)
+        _refuses(root, "canonical interface package", destination="out/fresh", check=True, comparison=_RETURNED)
+
+
 def cases() -> list[Case]:
     return [Case("exact-workspace", _exact_workspace),
             Case("refuse-drift", _refuse_drift),
             Case("decoder-limits", _decoder_limits),
+            Case("retained-holdfast-comparison", _retained_comparison),
+            Case("compare-origins", _compare_origins),
+            Case("compare-report", _compare_report),
             Case("refuse-invalid-inputs", _refuse_invalid_inputs),
             Case("refuse-path-or-input-race", _refuse_path_or_input_race)]

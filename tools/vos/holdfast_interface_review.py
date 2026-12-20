@@ -1,0 +1,233 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Reconstruct the [offline package](../README.md#offline-holdfast-interface-export)
+from validated FreeHold bytes. HoldFast owns replay of the reported proofs.
+"""
+
+import json
+import re
+import tomllib
+from itertools import accumulate
+from typing import Any, Final
+
+from vos.jsonutil import unique_object
+from vos.receipts import digest_bytes
+
+type Document = dict[str, Any]
+type Key = tuple[str | int, ...]
+type Origins = dict[str, list[int]]
+
+COPY_OPERATIONS: Final = frozenset({"read_extent", "write_extent", "flush", "query_geometry", "poll_status"})
+_CLAIMS: Final = ["copy_bounds", "slot_modulo", "block_direction", "packet_extent"]
+_REVIEWERS: Final = {"copy_live_id_binding.py", "interface_review.py", "verification_site.py"}
+
+
+def _encoded(value: object) -> bytes:
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("ascii")
+
+
+def _locations(raw: bytes, root: Document) -> dict[Key, list[int]]:
+    """Walk already validated JSON in member order, measuring whole values in UTF-8."""
+    text = raw.decode("utf-8")
+    offsets = list(accumulate((len(c.encode("utf-8")) for c in text), initial=0))
+    decoder = json.JSONDecoder(object_pairs_hook=unique_object)
+    locations: dict[Key, list[int]] = {}
+
+    def skip(index: int) -> int:
+        while text[index] in " \t\r\n,:":
+            index += 1
+        return index
+
+    def visit(path: Key, value: object, index: int) -> int:
+        start = skip(index)
+        if isinstance(value, dict):
+            index = start + 1
+            for key, child in value.items():
+                _, index = decoder.raw_decode(text, skip(index))
+                index = visit((*path, key), child, index)
+            end = skip(index) + 1
+        elif isinstance(value, list):
+            index = start + 1
+            for i, child in enumerate(value):
+                index = visit((*path, i), child, index)
+            end = skip(index) + 1
+        else:
+            _, end = decoder.raw_decode(text, start)
+        locations[path] = [offsets[start], offsets[end]]
+        return end
+
+    visit((), root, 0)
+    return locations
+
+
+def _name(field: str) -> str:
+    return field.title().replace("_", "")
+
+
+def _projection(module: str, raw: bytes) -> Document:
+    """Derive each definition and its path from the declaration, independently of the lock."""
+    root = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_object)
+    positions = _locations(raw, root)
+    origins: Origins = {}
+    definitions: dict[str, str] = {}
+
+    def define(name: str, value: int | bool, *path: str | int) -> None:
+        origins[name] = positions[path]
+        kind = "bool" if type(value) is bool else "Nat"
+        definitions[name] = f"public definition {kind} {name}() => {str(value).lower()};"
+
+    if module == "FreeHold.Ring":
+        world = root["worlds"][0]
+        ring = world["ring"]
+        for field, name in (("capacity", "Capacity"), ("index_span", "IndexSpan"),
+                            ("max_batch_size", "MaxBatch"), ("session_generation", "SessionGeneration")):
+            define(name, ring[field], "worlds", 0, "ring", field)
+        define("SlotMask", ring["capacity"] - 1, "worlds", 0, "ring", "capacity")
+        define("IndexMask", ring["index_span"] - 1, "worlds", 0, "ring", "index_span")
+        operations = world["operations"]
+        define("OperationCount", len(operations), "worlds", 0, "operations")
+        column = world["operation_record_fields"].index("max_payload_bytes")
+        maximum = max(range(len(operations)), key=lambda i: operations[i]["record"][column])
+        for i, op in enumerate(operations):
+            suffix = _name(op["name"])
+            define("Opcode" + suffix, i, "worlds", 0, "operations", i, "name")
+            limit = op["record"][column]
+            define("Limit" + suffix, limit, "worlds", 0, "operations", i, "record", column)
+            if i == maximum:
+                define("MaxPayload", limit, "worlds", 0, "operations", i, "record", column)
+    elif module == "FreeHold.Registers":
+        for i, register in enumerate(root["platform"]["blkdev"]["registers"]):
+            prefix = _name(register["name"])
+            row = ("platform", "blkdev", "registers", i)
+            define(prefix + "Offset", register["offset"], *row, "offset")
+            define(prefix + "Readable", register["access"] in {"ro", "rw"}, *row, "access")
+            define(prefix + "Writable", register["access"] in {"wo", "rw"}, *row, "access")
+    elif module == "FreeHold.Packet":
+        for field in ("object_alignment", "returned_view_descriptor_offset"):
+            define(_name(field), root[field], field)
+        for i, arg in enumerate(root["arguments"]):
+            prefix = _name(arg["role"])
+            for field in ("register", "bytes"):
+                define(prefix + _name(field), arg[field], "arguments", i, field)
+            define(prefix + "Readable", arg["rights"] in {"read-only", "read-write"}, "arguments", i, "rights")
+            define(prefix + "Writable", arg["rights"] == "read-write", "arguments", i, "rights")
+        for group in ("descriptor", "result"):
+            section = group + "_fields"
+            for name, item in root[section].items():
+                for field in ("offset", "bytes"):
+                    define(_name(group) + _name(name) + _name(field), item[field], section, name, field)
+    else:
+        raise ValueError(f"unsupported interface module {module}")
+    source = f"module {module};\n" + "".join(f"\n{definitions[key]}\n" for key in sorted(definitions))
+    return {"source_sha256": digest_bytes(source.encode("ascii")), "origins": origins}
+
+
+def _entry(files: dict[str, bytes]) -> Document:
+    manifest = files["holdfast-package.toml"]
+    spec = tomllib.loads(manifest.decode("ascii"))
+    entry = {key: spec[key] for key in ("revision", "edition", "target", "modules", "dependencies")}
+    entry["manifest_sha256"] = digest_bytes(manifest)
+    entry["files"] = {name: digest_bytes(files[name]) for name in spec["inputs"]}
+    entry["mappings"] = {module: binding | _projection(module, files[binding["input"]])
+                         for module, binding in spec["mappings"].items()}
+    entry["instance"] = digest_bytes(_encoded([spec["name"], entry, {}]))
+    return entry
+
+
+def _unit_names(entry: Document) -> set[str]:
+    units = {"HoldFastPreludeV1.v", "copy_service_laws.v", "InterfaceReview.v"}
+    for name in entry["mappings"]:
+        key = f"{entry['instance']}_{name.encode('ascii').hex()}"
+        units.add(f"HoldFastUnit_{digest_bytes(key.encode('ascii'))}.v")
+    return units
+
+
+def _links(origins: Origins) -> Origins:
+    fields = {"SlotIndex": "Capacity", "CAPACITY": "Capacity", "INDEX_SPAN": "IndexSpan",
+              "MAX_BATCH": "MaxBatch", "MAX_PAYLOAD": "MaxPayload", "OPERATION_COUNT": "OperationCount"}
+    for operation in sorted(COPY_OPERATIONS):
+        fields["LIMIT_" + operation.upper()] = "Limit" + _name(operation)
+    return {name: origins[field] for name, field in fields.items()}
+
+
+def _digest(value: object) -> bool:
+    return isinstance(value, str) and re.fullmatch("[0-9a-f]{64}", value) is not None
+
+
+def _digests(value: object, names: set[str] | None = None) -> bool:
+    return (isinstance(value, dict) and bool(value) and (names is None or value.keys() == names)
+            and all(_digest(sha) for sha in value.values()))
+
+
+def _producer(value: object) -> Document:
+    hashes = {"frontend_sha256", "ocamlrun_sha256", "parser_sha256", "python_sha256"}
+    if (not isinstance(value, dict) or value.keys() != hashes | {"parser_inputs", "parser_toolchain", "python"}
+            or not all(_digest(value[key]) for key in hashes)
+            or not isinstance(value["python"], str) or not value["python"]
+            or not _digests(value["parser_inputs"]) or not isinstance(value["parser_toolchain"], dict)):
+        raise ValueError("missing or invalid lock producer identity")
+    tools = value["parser_toolchain"].get("binary_sha256")
+    if (not _digests(tools, {"menhir", "ocamlc", "ocamllex", "ocamlrun"})
+            or tools["ocamlrun"] != value["ocamlrun_sha256"]):
+        raise ValueError("invalid lock parser tool identities")
+    return value
+
+
+def _lock_mismatch(lock: Document, entry: Document) -> str:
+    """Locate a redirected mapping even when several input fields have the same value."""
+    packages = lock.get("packages")
+    if not isinstance(packages, dict) or not isinstance(package := packages.get("freehold"), dict):
+        return "missing freehold package in lock"
+    mappings = package.get("mappings")
+    if not isinstance(mappings, dict):
+        return "missing interface mappings in lock"
+    for module, expected in entry["mappings"].items():
+        actual = mappings.get(module)
+        if not isinstance(actual, dict) or not isinstance(origins := actual.get("origins"), dict):
+            return f"missing lock origins for {module}"
+        for key, span in expected["origins"].items():
+            if _encoded(origins.get(key)) != _encoded(span):
+                return (f"{expected['input']}: wrong lock origin for {module}.{key}, "
+                        f"expected bytes {span[0]}..{span[1]}")
+        if actual.get("source_sha256") != expected["source_sha256"]:
+            return f"wrong mapped definitions for {module}"
+    return "lock differs from the canonical interface package"
+
+
+def compare(files: dict[str, bytes], raw: bytes, lock: object, report: object) -> dict[str, object]:
+    """Compare one external lock and report to a validated standalone package."""
+    if not isinstance(lock, dict) or not lock or not isinstance(report, dict) or not report:
+        raise ValueError("expected nonempty lock and report objects")
+    producer = _producer(lock.get("producer"))
+    entry = _entry(files)
+    expected = {"schema": 1, "root": ["freehold", "v1"], "packages": {"freehold": entry}, "producer": producer}
+    if raw != _encoded(expected) + b"\n":
+        raise ValueError(_lock_mismatch(lock, entry))
+
+    mappings = entry["mappings"]
+    inputs = {name: entry["files"][row["input"]] for name, row in mappings.items()}
+    required = {"lock_sha256": digest_bytes(raw), "inputs_sha256": inputs, "claims": _CLAIMS,
+                "status": "kernel-checked", "scope": "development interface comparison", "assumptions": []}
+    if report.keys() != required.keys() | {"utf8_byte_links", "copy_source_sha256", "reviewer_sha256", "units_sha256"}:
+        raise ValueError("unexpected interface report fields")
+    for key, value in required.items():
+        if report[key] != value:
+            raise ValueError(f"interface report mismatch: {key}")
+    if (not _digest(report["copy_source_sha256"]) or not _digests(report["reviewer_sha256"], _REVIEWERS)
+            or not _digests(report["units_sha256"], _unit_names(entry))):
+        raise ValueError("missing or invalid interface review identities")
+    links = report["utf8_byte_links"]
+    expected_links = _links(mappings["FreeHold.Ring"]["origins"])
+    if not isinstance(links, dict) or links.keys() != expected_links.keys():
+        raise ValueError("interface report link inventory differs")
+    for name, span in expected_links.items():
+        link = links[name]
+        if (not isinstance(link, dict) or link.keys() != {"ring_span", "copy_span"}
+                or _encoded(link["ring_span"]) != _encoded(span)):
+            raise ValueError(f"wrong ring origin for {name}")
+        copy = link["copy_span"]
+        if (not isinstance(copy, list) or len(copy) != 2 or not all(type(n) is int for n in copy)
+                or not 0 <= copy[0] < copy[1] <= 65_536):
+            raise ValueError(f"invalid copy span for {name}")
+    return {"status": "compared", "scope": "offline interface consistency", "instance": entry["instance"],
+            "reported_claims": report["claims"], "frontend_sha256": producer["frontend_sha256"],
+            "mapped_sha256": {name: row["source_sha256"] for name, row in mappings.items()}}

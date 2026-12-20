@@ -1,0 +1,143 @@
+{
+  "assumptions": [],
+  "claims": [
+    "copy_bounds",
+    "slot_modulo",
+    "block_direction",
+    "packet_extent"
+  ],
+  "copy_source_sha256": "621bcbbc53e57ff7a6d0e5da31517a900fdea58709e1fbc9677f9c87b413a9ad",
+  "inputs_sha256": {
+    "FreeHold.Packet": "75de0e4f2531e678deca358708e4e086984c332f37082b444369d1f864c382b0",
+    "FreeHold.Registers": "1faf9e9c5c90bf9c20748090408a9e22800609b8f6c519bca4d679f95c338d31",
+    "FreeHold.Ring": "96e0d8fc6993846ba43ea85d497132bf4852181a3a48800ba3a94d8c95cd74f0"
+  },
+  "lock_sha256": "975ea42ba517b3581cba78ec971ced97797b529a58809bec83d03fb9eb65af24",
+  "reviewer_sha256": {
+    "copy_live_id_binding.py": "6811dc16241d1a21aa9dfcc8c93f174919b19ae9e5503d52e936a83b34fe54d0",
+    "interface_review.py": "aad2a5f54e90ad757072a234cd66a29dd5d91126c53bcf0abb1383387b773417",
+    "verification_site.py": "c7bba7eb9e9d2678f682854f5fc9d3584114ea2a58f201e389a38766e7dc635f"
+  },
+  "scope": "development interface comparison",
+  "status": "kernel-checked",
+  "units_sha256": {
+    "HoldFastPreludeV1.v": "05b27a6c7c40568053cb019d5eb583c7df997503f6d325680d5a19272103cbf3",
+    "HoldFastUnit_2463e6182d61e19f3988c9a7814798bf9aa4cfeb558c42d47132098dd64e410f.v": "71a56428dccbafe5646d202012f6dafe204a6241b76a7a97b04d88a52f189186",
+    "HoldFastUnit_a50c4e881319753685b75f0870bd4cd320e7b084a96cf522607606fe4a75ff08.v": "7ee6e94b6dd10de9a0d539c265df11a118340d22b4903a145fd11ed661999d42",
+    "HoldFastUnit_d57b2a209d74e606f0f6b1d44330709d3e50bba994465ae31fae37304b7819dc.v": "6ad5cc8720c13499af7c30bf942c9dc42482314d5b746495e23b2b8c53a4d791",
+    "InterfaceReview.v": "33189f2d4279547439121af26432fd2c45f67d1f4f70309c531bcf831a35e916",
+    "copy_service_laws.v": "8e25b5d00ac9a217d69afcc5ae25929316f18c42b19778471cb47bf20b8bee9d"
+  },
+  "utf8_byte_links": {
+    "CAPACITY": {
+      "copy_span": [
+        279,
+        284
+      ],
+      "ring_span": [
+        193,
+        195
+      ]
+    },
+    "INDEX_SPAN": {
+      "copy_span": [
+        316,
+        322
+      ],
+      "ring_span": [
+        251,
+        254
+      ]
+    },
+    "LIMIT_FLUSH": {
+      "copy_span": [
+        579,
+        585
+      ],
+      "ring_span": [
+        3642,
+        3643
+      ]
+    },
+    "LIMIT_POLL_STATUS": {
+      "copy_span": [
+        677,
+        683
+      ],
+      "ring_span": [
+        5004,
+        5005
+      ]
+    },
+    "LIMIT_QUERY_GEOMETRY": {
+      "copy_span": [
+        629,
+        636
+      ],
+      "ring_span": [
+        4411,
+        4413
+      ]
+    },
+    "LIMIT_READ_EXTENT": {
+      "copy_span": [
+        484,
+        493
+      ],
+      "ring_span": [
+        2102,
+        2106
+      ]
+    },
+    "LIMIT_WRITE_EXTENT": {
+      "copy_span": [
+        535,
+        544
+      ],
+      "ring_span": [
+        2966,
+        2970
+      ]
+    },
+    "MAX_BATCH": {
+      "copy_span": [
+        353,
+        357
+      ],
+      "ring_span": [
+        427,
+        428
+      ]
+    },
+    "MAX_PAYLOAD": {
+      "copy_span": [
+        434,
+        443
+      ],
+      "ring_span": [
+        2102,
+        2106
+      ]
+    },
+    "OPERATION_COUNT": {
+      "copy_span": [
+        394,
+        398
+      ],
+      "ring_span": [
+        1667,
+        5251
+      ]
+    },
+    "SlotIndex": {
+      "copy_span": [
+        1568,
+        1581
+      ],
+      "ring_span": [
+        193,
+        195
+      ]
+    }
+  }
+}

@@ -10,6 +10,7 @@ from vos import (
     composition_packet,
     copy_service,
     device_registers,
+    holdfast_interface_review,
     receipts,
     retained_evidence,
     ring,
@@ -95,10 +96,11 @@ def _check_ring(root: Path, header: object) -> None:
     world = worlds[0]
     fields = world["operation_record_fields"]
     names = [op["name"] for op in world["operations"]]
-    if (len(worlds) > 64 or config.span != 256 or len(fields) > 64 or len(set(fields)) != len(fields)
+    if (len(worlds) > 64 or any(len(w["world"]) > 64 for w in worlds)
+            or config.span != 256 or len(fields) > 64 or len(set(fields)) != len(fields)
             or any(not 1 <= len(field) <= 64 for field in fields)
             or len(set(names)) != len(names)
-            or set(names) != {"read_extent", "write_extent", "flush", "query_geometry", "poll_status"}
+            or set(names) != holdfast_interface_review.COPY_OPERATIONS
             or any(not 0 <= value < 2**32 for op in world["operations"] for value in op["record"])):
         raise ValueError("unsupported ring_reference operations or wire bounds")
 
@@ -153,25 +155,39 @@ def _check_tree(workspace: Path, files: dict[str, bytes]) -> None:
             raise ValueError(f"stale or aliased interface export: {path}")
 
 
-def run(root: Path, destination: str, *, check: bool) -> dict[str, object]:
+def run(root: Path, destination: str, *, check: bool,
+        comparison: tuple[str, str] | None = None) -> dict[str, object]:
     """Validate the local owners, then check or atomically publish one workspace."""
     relative = Path(retained_evidence._portable(destination))
     if relative.parent != Path("out"):
         raise ValueError("expected a destination of the form out/<workspace>")
     target = root / relative
     retained_evidence._no_links(target)
+    if comparison is not None and not check:
+        raise ValueError("comparison requires an existing export")
     if not check and target.exists():
         raise FileExistsError(f"interface destination already exists: {target}")
     inputs = {source: _read(root / source, _MAX_DECLARATION) for source, _, _ in _MAPPINGS}
     for path in _SUPPORT:
         inputs[path] = _read(root / path, 16 * _MAX_SUPPORT if path == sailbundle.BUNDLE else _MAX_SUPPORT)
     files = _validate(inputs)
+    result: dict[str, object] = {"status": "checked" if check else "exported"}
+    if comparison is not None:
+        for name in comparison:
+            path = Path(retained_evidence._portable(name))
+            if Path("out") not in path.parents or path.is_relative_to(relative):
+                raise ValueError("lock and report must be under out/ outside the interface workspace")
+            inputs[name] = _read(root / path, _MAX_SUPPORT)
+        lock, report = (inputs[name] for name in comparison)
+        result = holdfast_interface_review.compare(files, lock, _decode(lock), _decode(report))
 
     def verify(workspace: Path) -> None:
         _check_tree(workspace, files)
         for name, captured in inputs.items():
             if _read(root / name, len(captured)) != captured:
                 raise ValueError(f"interface input changed during validation: {name}")
+            if comparison is not None and name in comparison and (root / name).stat().st_nlink != 1:
+                raise ValueError(f"aliased interface comparison file: {name}")
 
     if check:
         verify(target)
@@ -185,6 +201,6 @@ def run(root: Path, destination: str, *, check: bool) -> dict[str, object]:
                 (package / name).write_bytes(data)
             verify(pending)
             retained_evidence._publish(pending, target)
-    return {"status": "checked" if check else "exported", "workspace": relative.as_posix(),
+    return {**result, "workspace": relative.as_posix(),
             "inputs_sha256": {key: receipts.digest_bytes(raw) for key, raw in inputs.items()},
             "files_sha256": {(_PACKAGE / key).as_posix(): receipts.digest_bytes(raw) for key, raw in files.items()}}

@@ -619,11 +619,14 @@ per component. Keep estimates until measured reuse removes named work.
 
 **Offline interface checks.** Use the [interface export contract](tools/README.md#offline-holdfast-interface-export)
 to test HoldFast clients against local declarations before any adoption decision.
-FreeHold owns the export command, documentation and host tests. Require
-`run.py test --only test_holdfast_interfaces` to reproduce the package bytes
-and refuse invalid or stale declarations, changed exports and unsafe output
-paths. HoldFast owns lock replay and source navigation. Keep this development
-input separate from both frozen trials, the pin and installed-image evidence.
+FreeHold owns the export and a read-only comparison of the returned HoldFast
+lock and interface report against the same declarations. Require
+`run.py test --only test_holdfast_interfaces` to reproduce the package and
+mapped definitions, check the JSON byte ranges and refuse invalid or stale
+inputs, unsafe paths, redirected origins, missing claims and assumptions.
+At the join, compare a fresh export with the actual HoldFast lock and report.
+HoldFast owns proof replay and source navigation. Keep this development
+check separate from both frozen trials, the pin and installed-image evidence.
 
 #### HoldFast and canonical machine evidence
 

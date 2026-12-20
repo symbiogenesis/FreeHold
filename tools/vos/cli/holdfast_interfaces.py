@@ -10,11 +10,21 @@ from vos import corpus, holdfast_interfaces
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="run.py holdfast-interfaces", description=__doc__)
-    parser.add_argument("operation", choices=("export", "check"))
+    parser.add_argument("operation", choices=("export", "check", "compare"))
     parser.add_argument("workspace", help="checkout-relative out/<workspace> directory, fresh for export")
+    parser.add_argument("--lock", help="compare the returned freehold@v1 lock under out/")
+    parser.add_argument("--report", help="compare the check-freehold-interfaces JSON report under out/")
     args = parser.parse_args(argv)
+    comparison = None
+    if args.operation == "compare":
+        if not args.lock or not args.report:
+            parser.error("compare requires both --lock and --report")
+        comparison = (args.lock, args.report)
+    elif args.lock is not None or args.report is not None:
+        parser.error("only compare accepts --lock and --report")
     try:
-        report = holdfast_interfaces.run(corpus.find_root(), args.workspace, check=args.operation == "check")
+        report = holdfast_interfaces.run(corpus.find_root(), args.workspace,
+                                         check=args.operation != "export", comparison=comparison)
     except (OSError, ValueError, RecursionError) as error:
         print(f"FAIL holdfast-interfaces: {error}", file=sys.stderr)
         return 1

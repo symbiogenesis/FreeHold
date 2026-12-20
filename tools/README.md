@@ -499,6 +499,7 @@ Each JSON declaration must fit the consumer's limits of 65,536 bytes,
 24 nested object or array levels and 8,192 values. Count the root, each
 member value and each array element. Keys do not count toward the value
 limit. Use UTF-8, Unicode scalar strings, unique keys and integer numbers.
+Ring world names must fit the decoder's 64-character limit.
 
 The exporter publishes the declarations' exact bytes and a `math-2`
 manifest together in `freehold/v1/` under `out/<workspace>/`. The manifest
@@ -515,13 +516,35 @@ standalone `freehold` package as the lock root.
 
 ```text
 python tools/run.py holdfast-parser lock-package WORKSPACE freehold v1 --output interfaces.lock
-python tools/run.py holdfast-parser check-freehold-interfaces WORKSPACE interfaces.lock
+python tools/run.py holdfast-parser check-freehold-interfaces WORKSPACE interfaces.lock > interfaces-report.json
 ```
 
 The second command uses Rocq to check ring bounds and slot indexing
 modulo capacity, block register directions and the packet descriptor
-extent. The lock binds the retained snapshot. Comparing it with another
-checkout requires an explicit FreeHold check.
+extent. Copy the lock and UTF-8 report to the FreeHold checkout's `out/`
+directory, outside the workspace. Run the following read-only comparison.
+
+```text
+python tools/run.py holdfast-interfaces compare out/holdfast-interfaces --lock out/interfaces.lock --report out/interfaces-report.json
+```
+
+`compare` accepts two regular files under `out/`, each at most 1 MiB.
+It checks the export again and reconstructs the standalone package instance,
+typed definition digests and UTF-8 byte ranges from the FreeHold inputs.
+It matches the report to the exact lock and input bytes, checks the ring
+end of each copy-service link and requires a kernel-checked report of
+`copy_bounds`, `slot_modulo`, `block_direction` and `packet_extent` with
+no assumptions. A successful comparison establishes local consistency only.
+HoldFast must still replay the lock and proofs. FreeHold does not authenticate
+the producer or check the copy-source locations against the external source.
+
+Run `python tools/run.py test --only test_holdfast_interfaces` to check the
+reader against the export from FreeHold `b5d940121` and the lock and report
+returned by HoldFast `e81775977d77d8dfe36a05e1ec3507ec1404501e`.
+The test detects changes to the interpretation of those historical bytes
+even when the current declarations or pilot pin have changed.
+[HoldFast interface mapping fixture](../docs/implementation/retained-evidence/holdfast-interfaces-e817759-20261220/manifest.json), SHA256 `e7788eabe18622d5d902fc8537cc25d6f723bf109ac5b1a8a9e9fd564f00e291`.
+
 These projections carry no MMIO or call authority. They cannot discharge
 receiver validation, prove device behavior or qualify an installed component.
 The [adoption decision](../PLAN.md#holdfast-adoption-decision) still requires
