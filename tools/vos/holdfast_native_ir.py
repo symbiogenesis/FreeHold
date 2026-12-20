@@ -62,12 +62,17 @@ _ISA_PROFILE: Final = "docs/hardware/isa-profile.md"
 # The [profile](../../docs/hardware/isa-profile.md#6-exclusions) renamed the excluded
 # compressed profile (7d7f1ea53) and updated the RVY comparison of two exclusions
 # (361771847). The [vector and matrix comparisons](../../docs/hardware/isa-profile.md#2-adopted-extensions)
-# changed at d4c453e1f and c5daa7756. The scalar target stayed fixed. Bind each
-# historical producer to its own edition so a new producer cannot inherit this review.
+# changed at d4c453e1f and c5daa7756. The [dictionary layout](../../docs/hardware/isa-profile.md#11-the-instruction-encoding)
+# changed at ee2be16b1. Stage 0 interprets scalar IR before instruction selection
+# or dictionary encoding. Only named producers can use these historical inputs.
 _BEFORE_RENAME: Final = "9b2ef2770a8092319e5fe3ec5a99efc9d1babc02d47ae2f85766f347f39945e1"
 _AFTER_RENAME: Final = "cd21abe4399eaeb4ccbbf6a3b88452effead7e3b0df3a631caec58094c1c7f20"
 _RVY_COMPARISON: Final = "d13537a7ffb18e54097a7dce207e07399c40a6f5abe6f0ae2149e090c971564a"
 _VECTOR_MATRIX_COMPARISON: Final = "b864fa861ba3caffad574d6a6333405c2b9c606028b04353c04cf8bc5011def9"
+_DICTIONARY_LAYOUT: Final = "20ac639edf8bcd68a3e39ebcd3015cd21ae06d8d3e9bdb9366c48f3e417b7afd"
+_PROFILE_EDITIONS: Final = (
+    _BEFORE_RENAME, _AFTER_RENAME, _RVY_COMPARISON, _VECTOR_MATRIX_COMPARISON, _DICTIONARY_LAYOUT,
+)
 _RETAINED_PROFILES: Final = {
     "72816185b77746ce789660e8e30a172abdb9dcce": _BEFORE_RENAME,
     holdfast_handoff_census.REVIEWED_REVISION: _BEFORE_RENAME,
@@ -76,6 +81,8 @@ _RETAINED_PROFILES: Final = {
     "33a470e70bc8e9dbbf469a0fa16fd9be26004662": _RVY_COMPARISON,
     "0e19e94150f5d3c7faedb87ffd53b7b3ac5ec619": _RVY_COMPARISON,
     "a7980fcfa2b7b06a6508341a07cd735549745c27": _RVY_COMPARISON,
+    holdfast_handoff_census.SLOT_REVISION: _VECTOR_MATRIX_COMPARISON,
+    holdfast_handoff_census.DECISION_REVISION: _VECTOR_MATRIX_COMPARISON,
 }
 _TARGET_PATHS: Final = (
     _ISA_PROFILE,
@@ -1165,8 +1172,7 @@ def verify_active(
     historical = _RETAINED_PROFILES.get(inputs["holdfast_revision"])
     live_profile = target[_ISA_PROFILE]
     if (historical is not None and recorded.get(_ISA_PROFILE) == historical
-            and (live_profile == _VECTOR_MATRIX_COMPARISON
-                 or (historical != _RVY_COMPARISON and live_profile in {_AFTER_RENAME, _RVY_COMPARISON}))):
+            and live_profile in _PROFILE_EDITIONS[_PROFILE_EDITIONS.index(historical) + 1:]):
         target = {**target, _ISA_PROFILE: historical}
     _equal(bindings, {**inputs, "reviewed_verifiedos_inputs_sha256": target, "report_sha256": _sha(report_raw),
                       "client_ir_sha256": ir_digests, "observations_sha256": _sha(observed_raw)},
