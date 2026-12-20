@@ -215,6 +215,15 @@ _LOOP_PARSER_DIGESTS: Final = {
         "parser.mli": "89e877f0ac750c9799107f25d415d9c2c62d803ca75508b631e9bbdeff84d92b",
     }.items()
 }
+# Named contract predicates and machine invariants change the generated
+# parser without altering lexer or token interface.
+_NAMED_REVISIONS: Final = (
+    holdfast_handoff_census.DECISION_REVISION, holdfast_handoff_census.HEADER_REVISION,
+)
+_NAMED_PARSER_DIGESTS: Final = {
+    name: (current, "547bc36c2edfbef8de377785a6490bddd7d994bb6d515c5f16578fd21bc64e6a" if name == "parser.ml" else current)
+    for name, (_, current) in _LOOP_PARSER_DIGESTS.items()
+}
 _DIAGNOSTIC_ELABORATOR_PATH: Final = "tools/toolchain/__init__.py"
 _DIAGNOSTIC_ELABORATOR_DIGESTS: Final = (
     "643122eaa796eba4bc0e42c9c63d423b35d3276ee7dbf503bf9922cf4151a4b7",
@@ -439,6 +448,7 @@ def _check_generated_parser_digests(
         _DIAGNOSTIC_REVISIONS: _DIAGNOSTIC_PARSER_DIGESTS,
         _PRECEDENCE_REVISIONS: _PRECEDENCE_PARSER_DIGESTS,
         _LOOP_REVISIONS: _LOOP_PARSER_DIGESTS,
+        _NAMED_REVISIONS: _NAMED_PARSER_DIGESTS,
     }.get(revisions)
     if expected is not None:
         for name, pair in expected.items():
@@ -1610,6 +1620,9 @@ def _q25ba_reuse_check(
     if (holdfast_handoff_census.requires_packet_decision(target_revision)
             and not holdfast_handoff_census.requires_packet_decision(baseline_rev)):
         return None
+    if (holdfast_handoff_census.requires_packet_header(target_revision)
+            and not holdfast_handoff_census.requires_packet_header(baseline_rev)):
+        return None
     if not _git_is_ancestor(source, baseline_rev, target_revision):
         return None
     changed = _git_changed_files(source, baseline_rev, target_revision)
@@ -2106,6 +2119,8 @@ def replay_q25ba(
         need_loop = holdfast_handoff_census.requires_packet_loop(target_revision)
         f_caller = pool.submit(_run_clight, "check-packet-caller") if need_loop else None
         f_loop = pool.submit(_run_clight, "check-packet-loop") if need_loop else None
+        f_header = (pool.submit(_run_clight, "check-packet-header")
+                    if holdfast_handoff_census.requires_packet_header(target_revision) else None)
         f_lowering = pool.submit(_packet_lowering, source, q_lane, env)
         f_verify = pool.submit(_run_verify)
         f_portable = pool.submit(_run_portable)
@@ -2354,11 +2369,12 @@ def replay_q25ba(
         read = f_read.result() if f_read is not None else None
         caller = f_caller.result() if f_caller is not None else None
         loop = f_loop.result() if f_loop is not None else None
+        header = f_header.result() if f_header is not None else None
         readiness_audits["packet_clight"] = holdfast_readiness.verify_packet_clight(
-            clight_raw, dump, receipt, handoff, representation, read, caller, loop, decision,
+            clight_raw, dump, receipt, handoff, representation, read, caller, loop, decision, header,
         )
         for name, raw in (("representation", representation), ("read", read), ("caller", caller),
-                          ("loop", loop), ("decision", decision)):
+                          ("loop", loop), ("decision", decision), ("header", header)):
             if raw is not None:
                 extra_audit_files.append((f"packet-{name}.json", raw, "identity"))
         extra_audit_files.extend((

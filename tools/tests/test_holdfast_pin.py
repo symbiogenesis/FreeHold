@@ -836,6 +836,17 @@ def _diagnostic_parser_and_client_transition() -> None:
                 continue
             raise AssertionError(f"accepted unreviewed parser transition for {name}")
 
+    base, tip = holdfast_pin_replay._NAMED_REVISIONS
+    named = {name: pair[1] for name, pair in holdfast_pin_replay._NAMED_PARSER_DIGESTS.items()}
+    ensure(set(parser_check(base, tip, outputs, named)) == {"parser.ml"}, "named predicate transition refused")
+    for revision, changed in (("0" * 40, named), (tip, outputs),
+                              *((tip, named | {key: "0" * 64}) for key in named)):
+        try:
+            parser_check(base, revision, outputs, changed)
+        except ValueError:
+            continue
+        raise AssertionError("accepted unreviewed named predicate transition")
+
     path = holdfast_pin_replay._DIAGNOSTIC_ELABORATOR_PATH
     old_digest, new_digest = holdfast_pin_replay._DIAGNOSTIC_ELABORATOR_DIGESTS
     old_closure = dict.fromkeys(holdfast_pin_replay._Q25BB_CLIENT_CLOSURE, "0" * 64)
