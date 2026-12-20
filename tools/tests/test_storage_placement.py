@@ -41,7 +41,7 @@ def _refusals() -> None:
     for a, b in combinations(range(7), 2):
         try:
             sp.qualify(BALANCED, shared_losses=(frozenset({a, b}),))
-        except sp.UnrecoverableLoss:
+        except sp.UnrecoverableLossError:
             continue
         raise AssertionError("a pair shares one stripe and its simultaneous loss must fail")
     # In the consecutive design these dies never share a stripe.
@@ -58,7 +58,7 @@ def _shared_channel() -> None:
            "rebuild both failed dies and include the shared failure when ranking")
     try:
         sp.select(tuple(frozenset(pair) for pair in combinations(range(7), 2)))
-    except sp.UnrecoverableLoss:
+    except sp.UnrecoverableLossError:
         return
     raise AssertionError("cannot tolerate every pair loss with one parity per stripe")
 

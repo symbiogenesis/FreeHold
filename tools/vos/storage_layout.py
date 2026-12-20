@@ -42,9 +42,10 @@ def geometry(publication: str, entry: str) -> Geometry:
     """Accept the owners' direct unsigned literals and exact entry composition."""
     def declaration(text: str, name: str) -> str:
         lines = [line.strip() for line in text.splitlines() if line.strip().startswith(name)]
-        if len(lines) != 1 or not (match := re.fullmatch(rf"{name}\s*=\s*(.+?),?", lines[0])):
+        match = re.fullmatch(rf"{name}\s*=\s*(.+?),?", lines[0]) if len(lines) == 1 else None
+        if match is None:
             raise ValueError(f"missing or ambiguous typed declaration for {name}")
-        return match[1]
+        return match.group(1)
 
     def width(text: str, name: str) -> int:
         literal = declaration(text, name)

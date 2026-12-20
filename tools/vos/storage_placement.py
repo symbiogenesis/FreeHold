@@ -13,7 +13,7 @@ DIES = 7
 type Table = tuple[tuple[int, ...], ...]
 
 
-class UnrecoverableLoss(ValueError):
+class UnrecoverableLossError(ValueError):
     """A declared failure destroys more fragments than parity can replace."""
 
 
@@ -34,7 +34,7 @@ def _repair_reads(stripes: Table, failed: frozenset[int]) -> tuple[int, ...]:
     for stripe in stripes:
         lost = failed.intersection(stripe)
         if len(lost) > 1:
-            raise UnrecoverableLoss("loss exceeds single parity")
+            raise UnrecoverableLossError("loss exceeds single parity")
         if lost:
             for die in stripe:
                 if die not in failed:
@@ -81,10 +81,10 @@ def select(shared_losses: tuple[frozenset[int], ...] = ()) -> Placement:
     for a, b in combinations(range(1, DIES), 2):
         try:
             candidates.append(qualify(cyclic(a, b), shared_losses=shared_losses))
-        except UnrecoverableLoss:
+        except UnrecoverableLossError:
             continue
     if not candidates:
-        raise UnrecoverableLoss("no cyclic placement covers the declared failures")
+        raise UnrecoverableLossError("no cyclic placement covers the declared failures")
     return min(candidates, key=lambda p: (p.peak_survivor_reads, p.stripes))
 
 
@@ -99,7 +99,7 @@ def experiment() -> dict[str, object]:
     channel = frozenset({0, 1})
     try:
         qualify(best.stripes, shared_losses=(channel,))
-    except UnrecoverableLoss:
+    except UnrecoverableLossError:
         rejected = sorted(channel)
     else:
         raise AssertionError("shared-channel loss incorrectly qualified")
