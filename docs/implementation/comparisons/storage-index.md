@@ -30,6 +30,36 @@ The B+ arm updates each touched leaf and the root once per transaction. The Bε-
 
 The temporary message sequence can exceed the packed root's capacity by one transaction. Its raw 64-byte records fit one scratch block; the child counters and incoming-transaction bookkeeping fit the other, while candidate leaf images occupy their already reserved slots. The final persisted root must fit its smaller declared buffer. Each flush scans pending messages once to count child populations and once to apply/remove the selected child; there are at most sixteen selected children per transaction. The reported scan count excludes integrity computation and bookkeeping, which still need target coefficients. A cold transaction reads the root and each changed leaf at most once. These are sequential fixture reservations, not a verified layout of Python objects or concurrent target workers.
 
+## Extent layout qualification
+
+Keep Q22f's fixed index workload unchanged. For M5.3d, adapt the
+[3FS small overwrite comparison](https://github.com/deepseek-ai/3FS/blob/vnext/src/storage/chunk_engine/docs/continuous-stress.md)
+to the [typed entry](../../../components/storage/typed-entry.md). Compare a
+whole extent and smaller independently sealed segments on the same initial
+bytes and ordered patches. Exercise unaligned writes, either side of a
+boundary, a crossing, repeated edits, the last byte and full replacement.
+Publish every patch as one transaction. Check the result after each step
+against flat byte replay, with the original snapshot unchanged.
+
+The finite `storage-index --json` report derives geometry from the typed C
+declarations. Report changed payload bytes, payload bytes to reseal, number
+of seals and typed entry footprint separately. Model copy-on-write overlap
+and [physical retention](../storage-recovery-policy.md#physical-space-through-retirement).
+Reject incomplete replay, invalid geometry, premature reuse and capacity
+overrun. Include the separate [repair placement comparison](../storage-recovery-policy.md#repair-placement-and-stale-repairs).
+Bind results to source inputs and keep the index verdict independent.
+
+Before selecting a layout, measure on both installed volumes with identical
+capacity, acknowledgement, snapshot and recovery guarantees. Include reads
+to reconstruct partial writes, key and descriptor growth, tree height and
+splits, nonce reservations, authentication, redo, barriers, checkpoint seals,
+physical programs, reclamation and repair. Cut power across a multi-segment
+update and reject mixed versions or omitted, substituted or reordered segments
+before release. Compare worst-case query, update and recovery costs against
+the admitted budgets. Retain the simpler whole extent if segmentation brings
+no required benefit. Neither a smaller reseal count nor this fixture alone
+authorizes a format change.
+
 ## Proof scope and prior art
 
 Both arms owe key ordering and lookup refinement, CoW ownership and retained-root preservation, authenticated child resolution, atomic publication, crash refinement, bounded resource and liveness proofs, then implementation and binary correspondence. The buffered arm additionally owes message order and duplicate precedence, pending-message lookup equivalence, flush preservation and termination, and an invariant joining buffered updates with recovery. The B+ arm removes those particular obligations in this fixture. This is a structural obligation comparison, not a measured proof-size or proof-effort claim; splits and general tree height remain outside both experiments.

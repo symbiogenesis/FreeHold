@@ -21,6 +21,41 @@ Acceptance for the authorable scope:
 
 The intent variants and ambiguity policy remain owner decisions at R-12-013a and R-12-024b. The first/last-match arms in `HandlerGraph.v` must remain distinguishable; no predicate here chooses one. Deterministic translation-cache integration remains open with those decisions. Real namespace writes, queries and credential operations await M5.3's storage and an executable ring service.
 
+### Resuming a live query
+
+Use [3FS's logical page boundaries](https://github.com/deepseek-ai/3FS/blob/vnext/src/storage/chunk_engine/docs/sync-pagination.md)
+with a single retained root for the entire scan. At establishment or overflow
+the subscription owner takes one serialized cut with L0 publication. Consume
+the outstanding marker and obsolete deltas, retain the authenticated root and
+its commit position, and start capturing later committed changes privately
+before another commit can intervene. Leave the public subscription unavailable
+until handoff. Charge the root, result buffer, pending deltas and page work
+against fixed bounds. A full queue cannot delay a commit.
+
+Walk disjoint half-open ranges of the query's total order. Resume at the first
+unexamined position, including after an exactly full page. Distinguish end,
+more and failure explicitly. Never increment a maximum key or infer end from
+a short read. Select the snapshot before filtering versions in the full typed
+order. Check the same query, session, namespace, epoch, rights and root on
+continuation and release. Cursors convey no authority. At a serialized handoff,
+publish the complete result at the cut followed by exactly the ordered changes
+through the handoff position, then continue live without a gap or duplicate.
+
+On loss of continuity, a source fault or another overflow discard private work
+and require one fresh rescan. Revoke or reboot invalidates the attempt. Bound
+the work per attempt and refuse exhausted service without an internal retry
+loop. No failed attempt releases a partial result or stale capability.
+
+For the [host router](../../../components/router/README.md), use an immutable
+sorted projection of object IDs and capabilities in one query, an explicit
+root identity and contiguous publication positions supplied by the owner.
+Transaction IDs alone establish no order. Exercise empty, full and multi-page
+results, endpoint IDs, boundary deletion and insertion between pages, a stale
+or missing publication, authority loss, reboot and repeated overflow in
+`test --only test_router_c`. Compare the snapshot and subsequent deltas with
+direct replay. M6.3b-ii must still establish atomic capture from the real
+index, authentication, lifetime, ring delivery and the corresponding proof.
+
 ### Research handoff for the future index implementation
 
 M6.3b's unimplemented namespace and query indexes may compare the survey's
@@ -187,6 +222,15 @@ with the same pilot interface. Compare typed results after each reaction and
 report the first divergence. Include full capacity, cancellation on both sides
 of commit, same-generation slot reuse and restart, with a compiled regression
 control at the affected reaction. [DbgOS reply and debugging patterns](https://www.timdbg.com/posts/dbgos-actor-model/) · [Complete-machine replay contract](replay-record.md)
+
+M6.5b-ii varies failure suspicion independently of actual device progress,
+as in the [3FS failure tests](https://github.com/deepseek-ai/3FS/blob/main/specs/DataStorage/PTst/TestDriver.p).
+Declare a live peer dead while a transfer can still write, then let the old
+transfer finish during restart. Also stall a peer with no failure report.
+Observe fabric writes and tag effects through the last possible access.
+Neither suspicion nor silence permits reuse. Require ordered completion or a
+proved abort and drain before release, fail-stop at the quiescence deadline
+and reject late tickets after restart.
 
 ## 5. Shared validation and status
 
