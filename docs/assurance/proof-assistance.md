@@ -498,6 +498,15 @@ an axiom used only in an appendix. Read the selected theorem's parameters
 and measure its own dependency closure. Keep separate verdicts for kernel
 replay, comparison to the frozen statement and any incomplete checks.
 
+The [Birch and Swinnerton-Dyer review](../background/open-math-conjectures.md#birch-and-swinnerton-dyer-rank-conjecture)
+shows why the comparison belongs to each theorem. The same Lean export
+contains proofs of the rank equality and the elliptic curve Riemann hypothesis.
+The reviewer built the rank challenge from Mathlib alone and extracted the
+second challenge from the proof. Record where each expected statement came
+from. For FreeHold, compare each result with its own [frozen reading](#statement-freeze)
+and audit its actual [transitive assumptions](../spec.md#r-05-163).
+The external checks supply [supporting evidence](../spec.md#r-05-016a) only.
+
 The [de-obfuscated corpus and mid-December checks](../background/open-math-conjectures.md#de-obfuscated-proof-corpora-and-renaming-verification)
 add three concrete controls for mechanical renaming and external Lean packages
 ([evidence entry](../background/math-evidence.md#deobfuscated-corpus)).
