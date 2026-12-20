@@ -36,3 +36,38 @@ protocol-credential boundaries specified in
   shared server-owned account counter; refuses raw handle export and widened
   delegation; enforces server-side trusted-path consent. Logical handle values
   in C do not establish hardware CHERI sealing or cryptographic key custody.
+
+## Live-query handoff
+
+The [host rescan contract](../../docs/implementation/contracts/service-authoring.md#resuming-a-live-query)
+uses a single serialized owner. Establishment keeps the
+[initial live subscription and rescan marker](../../proofs/ObjectRouter.v#spec_establish).
+The owner leaves that marker alone until the first cut. Earlier commits are
+already covered by the snapshot at that cut. This guard extends the host
+protocol beyond [the publisher model](../../proofs/ObjectRouter.v#spec_publish),
+which admits appending to the initial marker. On marker-free live inputs the
+original delta publisher retains its bounded prefix and overflow behavior.
+
+1. At the cut, call `vos_router_rescan_begin` with the current session and
+   an immutable sorted projection retained by the owner. Its array, the
+   subscription, queue and output storage are separate. Keep composition
+   fixed. The owner supplies the query, root and commit position. The
+   subscription consumes the marker and obsolete prefix.
+2. Call `vos_router_rescan_page` with the same view and current session.
+   The ordinal of the first unchecked object separates adjacent pages.
+   Only the explicit end result allows release. Pass a null view on source
+   failure. The projection and each page are bounded by `result_bound`.
+3. Starting immediately after the cut, use `vos_router_publish_at` for each
+   commit, including those without matching changes. During a scan,
+   `queue_bound` independently caps committed positions and pending deltas.
+   The owner keeps the queue private until handoff. A discontinuity or
+   overflow requires a fresh scan. A publication error concerns the
+   subscription only and cannot undo or stall a commit.
+4. Serialize `vos_router_rescan_finish` with publication at the current
+   position. It rechecks session and source before copying the complete
+   snapshot and exposing the queued suffix in order. Continue publishing
+   with positions after handoff. Reboot clears all volatile scan state.
+
+The host controls compare results and changes with direct replay. The
+storage and ring integration still owes real authenticated snapshots,
+serialized capture, lifetimes, delivery and proof of the extended protocol.

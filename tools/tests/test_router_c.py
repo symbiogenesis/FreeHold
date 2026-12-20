@@ -60,7 +60,7 @@ def _oracle_publish(
     queue_bound: int, phase: str, queue: tuple[tuple[str, int], ...],
     committed: bool, deltas: tuple[tuple[str, int], ...],
 ) -> tuple[str, tuple[tuple[str, int], ...]]:
-    if not committed or phase == "rescan_required":
+    if not committed or phase == "rescan_required" or queue[:1] == (("rescan", 0),):
         return phase, queue
     combined = queue + deltas
     if len(combined) <= queue_bound:
@@ -83,7 +83,7 @@ def _oracle_delegates(parent: OracleCredential, child: OracleCredential) -> bool
 
 
 def oracle_router_model() -> None:
-    """Verify pure-Python reference semantics matching ObjectRouter.v and CredentialHandles.v."""
+    """Verify routing and delegation, including the host guard on the initial marker."""
     extents = (
         OracleExtent(10, 40, 0, 0),
         OracleExtent(50, 40, 1, 0),
@@ -96,6 +96,9 @@ def oracle_router_model() -> None:
            "zero-span extent accepted")
 
     init_q: tuple[tuple[str, int], ...] = (("added", 11), ("removed", 12))
+    initial = (("rescan", 0),)
+    ensure(_oracle_publish(2, "live", initial, True, init_q) == ("live", initial),
+           "duplicate marker before first scan")
     ensure(_oracle_publish(4, "live", init_q, False, (("added", 13),)) == ("live", init_q),
            "uncommitted transaction published deltas")
     fit_phase, fit_q = _oracle_publish(4, "live", init_q, True, (("added", 13), ("added", 14)))
@@ -188,8 +191,9 @@ def _variants(source: str) -> list[tuple[str, str, str]]:
                  "    if (sub->phase == VOS_SUB_RESCAN_REQUIRED) {\n        sub->count = 0U;\n        sub->phase = VOS_SUB_LIVE;\n    }"),
          "further delta added"),
         ("pre-commit-delta-published",
-         changed("    if (txn->committed == 0U) {\n        return VOS_ROUTER_OK;\n    }",
-                 "    (void)txn;"),
+         changed("    if (txn->committed == 0U) {\n        return VOS_ROUTER_OK;\n    }\n"
+                 "    if (sub->phase == VOS_SUB_RESCAN_REQUIRED) {",
+                 "    if (sub->phase == VOS_SUB_RESCAN_REQUIRED) {"),
          "pre-commit delta published"),
         ("backpressuring-commit",
          changed("    (void)subs;\n    (void)sub_count;\n    (void)ring_status;\n    txn.committed = 1U;",
@@ -200,12 +204,28 @@ def _variants(source: str) -> list[tuple[str, str, str]]:
                  "    }\n    txn.committed = 1U;"),
          "backpressuring commit"),
         ("reboot-survival",
-         changed("        subs[i].active = 0U;\n"
-                 "        subs[i].phase = VOS_SUB_RESCAN_REQUIRED;\n"
-                 "        subs[i].count = 0U;",
-                 "        subs[i].active = 1U;\n"
-                 "        continue;"),
+         changed("subs[i] = (vos_router_sub){ .phase = VOS_SUB_RESCAN_REQUIRED };", "continue;"),
          "reboot survival"),
+        ("startup-marker-duplicated",
+         changed("sub->count != 0U && sub->queue[0].kind == VOS_DELTA_RESCAN", "0"),
+         "duplicate startup marker"),
+        ("rescan-root-rebound",
+         changed(" || view->root != sub->view.root", ""),
+         "changed authority, source or root accepted"),
+        ("rescan-publication-gap",
+         changed(" || position != sub->through + 1U", ""),
+         "stale or missing position accepted"),
+        ("rescan-duplicate-boundary",
+         changed("objects[sub->next - 1U].object >= object->object",
+                 "objects[sub->next - 1U].object > object->object"),
+         "duplicate key across pages"),
+        ("rescan-missing-last-commit",
+         changed(" || position != sub->through || count == NULL",
+                 " || position < sub->through || count == NULL"),
+         "failed handoff released results"),
+        ("rescan-private-deltas-lost",
+         changed("sub->count = sub->pending;", "sub->count = 0U;"),
+         "incomplete handoff"),
         ("raw-export-accepted",
          changed("    if (req->kind == VOS_HANDLE_REQ_EXPORT_SECRET) {\n        return VOS_ROUTER_ERR_DENIED;\n    }",
                  "    if (req->kind == VOS_HANDLE_REQ_EXPORT_SECRET) {\n        return VOS_ROUTER_OK;\n    }"),
