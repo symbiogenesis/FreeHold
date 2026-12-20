@@ -49,6 +49,15 @@ Reject incomplete replay, invalid geometry, premature reuse and capacity
 overrun. Include the separate [repair placement comparison](../storage-recovery-policy.md#repair-placement-and-stale-repairs).
 Bind results to source inputs and keep the index verdict independent.
 
+Read `extent_layout` for the matched replay and `repair_placement` for the
+stripe tables and read loads. Each row of `reads_by_failed_die` names the
+lost die by row index and reports reads by survivor column. The placement
+with the lowest peak for isolated failures can lose both data and parity
+when dies share a channel. The report identifies that rejected failure set
+and repeats selection with it as a hard constraint. The resulting table also
+charges the shared loss in its peak. Reject an infeasible topology even if
+a placement meets every single-die bound.
+
 Before selecting a layout, measure on both installed volumes with identical
 capacity, acknowledgement, snapshot and recovery guarantees. Include reads
 to reconstruct partial writes, key and descriptor growth, tree height and
