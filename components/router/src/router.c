@@ -291,18 +291,26 @@ vos_router_txn vos_router_commit_txn(
     return txn;
 }
 
-vos_router_status vos_router_publish_deltas(
-    const vos_router_composition *comp, const vos_router_txn *txn,
-    vos_router_sub *sub, const vos_delta *deltas, size_t delta_count)
+static int valid_subscription(const vos_router_composition *comp, const vos_router_sub *sub)
 {
-    if (!vos_router_composition_valid(comp) || txn == NULL || sub == NULL) {
-        return VOS_ROUTER_ERR_INVALID;
-    }
-    if (sub->active == 0U || sub->queue == NULL
-        || sub->queue_cap < (size_t)comp->queue_bound
-        || sub->count > (size_t)comp->queue_bound) {
-        return VOS_ROUTER_ERR_INVALID;
-    }
+    return vos_router_composition_valid(comp) && sub != NULL && sub->active != 0U
+        && sub->queue != NULL && sub->queue_cap >= (size_t)comp->queue_bound
+        && sub->count <= (size_t)comp->queue_bound;
+}
+
+static void require_rescan(vos_router_sub *sub)
+{
+    *sub = (vos_router_sub){
+        .id = sub->id, .domain = sub->domain, .space = sub->space,
+        .active = 1U, .phase = VOS_SUB_RESCAN_REQUIRED,
+        .queue = sub->queue, .queue_cap = sub->queue_cap, .count = 1U
+    };
+    sub->queue[0] = (vos_delta){ .kind = VOS_DELTA_RESCAN };
+}
+
+static vos_router_status append_deltas(
+    vos_router_sub *sub, size_t qbound, const vos_delta *deltas, size_t delta_count)
+{
     if (delta_count > 0U && deltas == NULL) {
         return VOS_ROUTER_ERR_INVALID;
     }
@@ -311,13 +319,6 @@ vos_router_status vos_router_publish_deltas(
             return VOS_ROUTER_ERR_INVALID;
         }
     }
-    if (txn->committed == 0U) {
-        return VOS_ROUTER_OK;
-    }
-    if (sub->phase == VOS_SUB_RESCAN_REQUIRED) {
-        return VOS_ROUTER_OK;
-    }
-    const size_t qbound = (size_t)comp->queue_bound;
     if (delta_count <= (qbound - sub->count)) {
         for (size_t i = 0U; i < delta_count; ++i) {
             sub->queue[sub->count + i] = deltas[i];
@@ -340,24 +341,43 @@ vos_router_status vos_router_publish_deltas(
     return VOS_ROUTER_OK;
 }
 
+vos_router_status vos_router_publish_deltas(
+    const vos_router_composition *comp, const vos_router_txn *txn,
+    vos_router_sub *sub, const vos_delta *deltas, size_t delta_count)
+{
+    if (!valid_subscription(comp, sub) || txn == NULL) {
+        return VOS_ROUTER_ERR_INVALID;
+    }
+    if (txn->committed == 0U) {
+        return VOS_ROUTER_OK;
+    }
+    if (sub->phase == VOS_SUB_RESCAN_REQUIRED) {
+        return VOS_ROUTER_OK;
+    }
+    if (sub->owner.active != 0U) {
+        require_rescan(sub);
+        return VOS_ROUTER_ERR_INVALID;
+    }
+    /* The establishment marker already covers everything before the cut. */
+    if (sub->count != 0U && sub->queue[0].kind == VOS_DELTA_RESCAN) {
+        return VOS_ROUTER_OK;
+    }
+    return append_deltas(sub, comp->queue_bound, deltas, delta_count);
+}
+
 void vos_router_reboot_subs(vos_router_sub *subs, size_t sub_count)
 {
     if (subs == NULL) {
         return;
     }
     for (size_t i = 0U; i < sub_count; ++i) {
-        subs[i].active = 0U;
-        subs[i].phase = VOS_SUB_RESCAN_REQUIRED;
-        subs[i].count = 0U;
-        subs[i].id = 0U;
-        subs[i].domain = 0U;
-        subs[i].space = 0U;
         if (subs[i].queue != NULL) {
             for (size_t j = 0U; j < subs[i].queue_cap; ++j) {
                 subs[i].queue[j].kind = VOS_DELTA_RESCAN;
                 subs[i].queue[j].object_id = 0U;
             }
         }
+        subs[i] = (vos_router_sub){ .phase = VOS_SUB_RESCAN_REQUIRED };
     }
 }
 
@@ -372,16 +392,159 @@ vos_router_status vos_router_establish_sub(
     if (queue_cap < (size_t)comp->queue_bound) {
         return VOS_ROUTER_ERR_CAPACITY;
     }
-    sub->id = id;
-    sub->domain = domain;
-    sub->space = space;
-    sub->active = 1U;
+    *sub = (vos_router_sub){
+        .id = id, .domain = domain, .space = space,
+        .active = 1U, .phase = VOS_SUB_LIVE,
+        .queue = queue_buf, .queue_cap = queue_cap, .count = 1U
+    };
+    sub->queue[0] = (vos_delta){ .kind = VOS_DELTA_RESCAN };
+    return VOS_ROUTER_OK;
+}
+
+static int authorized_view(
+    const vos_router_composition *comp, const vos_router_sub *sub,
+    const vos_router_session *session, const vos_router_view *view)
+{
+    return session != NULL && session->active != 0U && session->epoch == comp->live_epoch
+        && session->cap.domain == sub->domain && session->cap.space == sub->space
+        && view != NULL && view->count <= comp->result_bound
+        && (view->count == 0U || view->objects != NULL);
+}
+
+vos_router_status vos_router_rescan_begin(
+    const vos_router_composition *comp, vos_router_sub *sub,
+    const vos_router_session *session, const vos_router_view *view)
+{
+    if (!valid_subscription(comp, sub) || sub->phase == VOS_SUB_SCANNING
+        || sub->count == 0U || sub->queue[sub->count - 1U].kind != VOS_DELTA_RESCAN) {
+        return VOS_ROUTER_ERR_INVALID;
+    }
+    if (!authorized_view(comp, sub, session, view)) {
+        return VOS_ROUTER_ERR_DENIED;
+    }
+    sub->phase = VOS_SUB_SCANNING;
+    sub->count = 0U;
+    sub->view = *view;
+    sub->owner = *session;
+    sub->through = view->position;
+    sub->next = 0U;
+    sub->pending = 0U;
+    sub->at_end = 0U;
+    return VOS_ROUTER_OK;
+}
+
+static int continuing_scan(
+    const vos_router_composition *comp, vos_router_sub *sub,
+    const vos_router_session *session, const vos_router_view *view)
+{
+    if (!valid_subscription(comp, sub) || sub->phase != VOS_SUB_SCANNING) {
+        return 0;
+    }
+    if (!authorized_view(comp, sub, session, view)
+        || session->id != sub->owner.id || session->epoch != sub->owner.epoch
+        || session->cap.rights != sub->owner.cap.rights
+        || view->query != sub->view.query || view->root != sub->view.root
+        || view->position != sub->view.position || view->objects != sub->view.objects
+        || view->count != sub->view.count) {
+        require_rescan(sub);
+        return 0;
+    }
+    return 1;
+}
+
+vos_router_page vos_router_rescan_page(
+    const vos_router_composition *comp, vos_router_sub *sub,
+    const vos_router_session *session, const vos_router_view *view, size_t limit)
+{
+    if (!continuing_scan(comp, sub, session, view)) {
+        return VOS_PAGE_FAILED;
+    }
+    if (sub->at_end != 0U || limit == 0U || limit > comp->result_bound) {
+        require_rescan(sub);
+        return VOS_PAGE_FAILED;
+    }
+    /* The next ordinal in the retained projection is the exclusive end.
+     * No arithmetic on object IDs, even at the largest representable ID. */
+    for (; limit != 0U && sub->next < view->count; --limit, ++sub->next) {
+        const vos_router_obj_cap *object = &view->objects[sub->next];
+        if (!vos_router_cap_derivable(&session->cap, object)
+            || (sub->next != 0U && view->objects[sub->next - 1U].object >= object->object)) {
+            require_rescan(sub);
+            return VOS_PAGE_FAILED;
+        }
+    }
+    if (sub->next != view->count) {
+        return VOS_PAGE_MORE;
+    }
+    sub->at_end = 1U;
+    return VOS_PAGE_END;
+}
+
+vos_router_status vos_router_publish_at(
+    const vos_router_composition *comp, vos_router_sub *sub,
+    const vos_router_txn *txn, uint64_t position,
+    const vos_delta *deltas, size_t delta_count)
+{
+    if (!valid_subscription(comp, sub) || txn == NULL || sub->owner.active == 0U) {
+        return VOS_ROUTER_ERR_INVALID;
+    }
+    if (txn->committed == 0U) {
+        return VOS_ROUTER_OK;
+    }
+    const int scanning = sub->phase == VOS_SUB_SCANNING;
+    if (sub->through == UINT64_MAX || position != sub->through + 1U
+        || sub->owner.epoch != comp->live_epoch) {
+        require_rescan(sub);
+        return VOS_ROUTER_ERR_STALE_EPOCH;
+    }
+    /* Even empty transactions spend one publication slot during a scan. */
+    const size_t queued = scanning ? sub->pending : sub->count;
+    if ((scanning && position - sub->view.position > comp->queue_bound)
+        || queued > comp->queue_bound || delta_count > comp->queue_bound - queued) {
+        require_rescan(sub);
+        return VOS_ROUTER_ERR_CAPACITY;
+    }
+    vos_router_sub batch = *sub;
+    batch.count = queued;
+    const vos_router_status st = append_deltas(&batch, comp->queue_bound, deltas, delta_count);
+    if (st != VOS_ROUTER_OK) {
+        require_rescan(sub);
+        return st;
+    }
+    sub->through = position;
+    if (scanning) {
+        sub->pending = batch.count;
+    } else {
+        sub->count = batch.count;
+    }
+    return VOS_ROUTER_OK;
+}
+
+vos_router_status vos_router_rescan_finish(
+    const vos_router_composition *comp, vos_router_sub *sub,
+    const vos_router_session *session, const vos_router_view *view,
+    uint64_t position, vos_router_obj_cap *results, size_t capacity, size_t *count)
+{
+    if (count != NULL) {
+        *count = 0U;
+    }
+    if (!continuing_scan(comp, sub, session, view)) {
+        return VOS_ROUTER_ERR_DENIED;
+    }
+    if (sub->at_end == 0U || position != sub->through || count == NULL) {
+        require_rescan(sub);
+        return VOS_ROUTER_ERR_INVALID;
+    }
+    const vos_router_status st = vos_router_deliver_results(
+        comp, session, 1U, session->id, view->objects, view->count, results, capacity, count);
+    if (st != VOS_ROUTER_OK) {
+        require_rescan(sub);
+        return st;
+    }
+    sub->view = (vos_router_view){0};
+    sub->count = sub->pending;
+    sub->pending = 0U;
     sub->phase = VOS_SUB_LIVE;
-    sub->queue = queue_buf;
-    sub->queue_cap = queue_cap;
-    sub->queue[0].kind = VOS_DELTA_RESCAN;
-    sub->queue[0].object_id = 0U;
-    sub->count = 1U;
     return VOS_ROUTER_OK;
 }
 

@@ -108,7 +108,8 @@ typedef struct {
 
 typedef enum {
     VOS_SUB_LIVE = 0,
-    VOS_SUB_RESCAN_REQUIRED = 1
+    VOS_SUB_RESCAN_REQUIRED = 1,
+    VOS_SUB_SCANNING = 2
 } vos_sub_phase;
 
 typedef enum {
@@ -121,6 +122,22 @@ typedef struct {
     uint8_t committed;
 } vos_router_txn;
 
+/* The storage owner retains this sorted projection unchanged until handoff
+ * or cancellation. A null view on continuation reports a source fault. */
+typedef struct {
+    uint64_t query;
+    uint64_t root;
+    uint64_t position;
+    const vos_router_obj_cap *objects;
+    size_t count;
+} vos_router_view;
+
+typedef enum {
+    VOS_PAGE_FAILED = 0,
+    VOS_PAGE_MORE = 1,
+    VOS_PAGE_END = 2
+} vos_router_page;
+
 typedef struct {
     uint32_t id;
     uint32_t domain;
@@ -130,6 +147,12 @@ typedef struct {
     vos_delta *queue;
     size_t queue_cap;
     size_t count;
+    vos_router_view view;
+    vos_router_session owner;
+    uint64_t through;
+    size_t next;
+    size_t pending;
+    uint8_t at_end;
 } vos_router_sub;
 
 int vos_router_extent_inside(const vos_router_extent *ext, uint32_t addr);
@@ -176,6 +199,27 @@ vos_router_status vos_router_establish_sub(
     const vos_router_composition *comp, vos_router_sub *sub,
     uint32_t id, uint32_t domain, uint32_t space,
     vos_delta *queue_buf, size_t queue_cap);
+
+/* Serialize begin and finish with publication. Once begun, use publish_at
+ * for every later commit, including commits with no matching changes.
+ * The subscription and its queue are private until finish succeeds. */
+vos_router_status vos_router_rescan_begin(
+    const vos_router_composition *comp, vos_router_sub *sub,
+    const vos_router_session *session, const vos_router_view *view);
+
+vos_router_page vos_router_rescan_page(
+    const vos_router_composition *comp, vos_router_sub *sub,
+    const vos_router_session *session, const vos_router_view *view, size_t limit);
+
+vos_router_status vos_router_publish_at(
+    const vos_router_composition *comp, vos_router_sub *sub,
+    const vos_router_txn *txn, uint64_t position,
+    const vos_delta *deltas, size_t delta_count);
+
+vos_router_status vos_router_rescan_finish(
+    const vos_router_composition *comp, vos_router_sub *sub,
+    const vos_router_session *session, const vos_router_view *view,
+    uint64_t position, vos_router_obj_cap *results, size_t capacity, size_t *count);
 
 /* --- Sealed 7-binding credential handles (CredentialHandles.v) --- */
 

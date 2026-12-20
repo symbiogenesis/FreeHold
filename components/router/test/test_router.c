@@ -311,6 +311,192 @@ static int test_live_query_deltas(void)
     return 0;
 }
 
+static int test_query_rescan(void)
+{
+    const vos_router_composition comp = {
+        .queue_bound = 4U, .result_bound = 4U, .ring_capacity = 4U, .live_epoch = 7U
+    };
+    const vos_router_session session = {
+        .id = 3U, .cap = {1U, 2U, 3U}, .epoch = 7U, .active = 1U
+    };
+    const vos_router_obj_cap objects[] = {
+        {1U, 2U, 0U, 1U}, {1U, 2U, 3U, 2U}, {1U, 2U, 5U, 1U}, {1U, 2U, UINT64_MAX, 3U}
+    };
+    const vos_router_view view = {
+        .query = 9U, .root = 19U, .position = 100U, .objects = objects, .count = 4U
+    };
+    const vos_delta history[] = {
+        {VOS_DELTA_REMOVED, 5U}, {VOS_DELTA_ADDED, 1U},
+        {VOS_DELTA_REMOVED, 0U}, {VOS_DELTA_ADDED, 2U}
+    };
+    const vos_router_txn open = { .id = 9U };
+    const vos_router_txn committed = vos_router_commit_txn(NULL, 0U, VOS_SUBMIT_WOULD_BLOCK, open);
+    vos_router_sub sub;
+    vos_delta queue[4];
+    vos_router_obj_cap results[4];
+    size_t count = 0U;
+
+    /* Compare every page width with the direct snapshot and publication log.
+     * At width two the first commit deletes the boundary and inserts behind it. */
+    for (size_t width = 1U; width <= 4U; ++width) {
+        CHECK(vos_router_establish_sub(&comp, &sub, 6U, 1U, 2U, queue, 4U) == VOS_ROUTER_OK,
+              "establish before scan");
+        CHECK(vos_router_publish_deltas(&comp, &committed, &sub, history, 4U) == VOS_ROUTER_OK
+              && sub.count == 1U && queue[0].kind == VOS_DELTA_RESCAN,
+              "duplicate startup marker");
+        CHECK(vos_router_rescan_begin(&comp, &sub, &session, &view) == VOS_ROUTER_OK,
+              "startup cut");
+        for (size_t first = 0U; first < view.count; first += width) {
+            const size_t end = first + width < view.count ? first + width : view.count;
+            const vos_router_page expected = end == view.count ? VOS_PAGE_END : VOS_PAGE_MORE;
+            CHECK(vos_router_rescan_page(&comp, &sub, &session, &view, width) == expected
+                  && sub.next == end, "wrong coverage or page end");
+            if (first == 0U) {
+                CHECK(vos_router_publish_at(&comp, &sub, &open, 101U, history, 4U) == VOS_ROUTER_OK
+                      && sub.through == 100U, "precommit changed position");
+                CHECK(vos_router_publish_at(&comp, &sub, &committed, 101U, history, 2U)
+                      == VOS_ROUTER_OK, "capture boundary changes");
+            }
+        }
+        CHECK(vos_router_publish_at(&comp, &sub, &committed, 102U, history + 2U, 1U)
+              == VOS_ROUTER_OK && sub.count == 0U && sub.phase == VOS_SUB_SCANNING,
+              "private queue exposed before handoff");
+        CHECK(vos_router_rescan_finish(&comp, &sub, &session, &view, 102U, results, 4U, &count)
+              == VOS_ROUTER_OK && count == view.count && sub.phase == VOS_SUB_LIVE
+              && sub.count == 3U && sub.view.objects == NULL, "incomplete handoff");
+        for (size_t i = 0U; i < count; ++i) {
+            CHECK(results[i].object == objects[i].object && results[i].rights == objects[i].rights
+                  && results[i].domain == 1U && results[i].space == 2U, "direct snapshot mismatch");
+        }
+        CHECK(vos_router_publish_at(&comp, &sub, &committed, 103U, history + 3U, 1U)
+              == VOS_ROUTER_OK && sub.count == 4U, "live queue failed at exact capacity");
+        for (size_t i = 0U; i < sub.count; ++i) {
+            CHECK(queue[i].kind == history[i].kind && queue[i].object_id == history[i].object_id,
+                  "direct replay mismatch");
+        }
+        /* Independently enumerate membership after the handoff and next live commit. */
+        const uint64_t ids[] = {0U, 1U, 2U, 3U, 5U, UINT64_MAX};
+        for (size_t i = 0U; i < sizeof(ids) / sizeof(ids[0]); ++i) {
+            int present = 0;
+            for (size_t j = 0U; j < count; ++j) {
+                present |= results[j].object == ids[i];
+            }
+            for (size_t j = 0U; j < sub.count; ++j) {
+                if (queue[j].object_id == ids[i]) {
+                    present = queue[j].kind == VOS_DELTA_ADDED;
+                }
+                if (j == 2U) {
+                    CHECK(present == (ids[i] == 1U || ids[i] == 3U || ids[i] == UINT64_MAX),
+                          "handoff membership mismatch");
+                }
+            }
+            CHECK(present == (ids[i] != 0U && ids[i] != 5U), "live membership mismatch");
+        }
+    }
+
+    CHECK(vos_router_publish_at(&comp, &sub, &committed, 104U, history, 1U)
+          == VOS_ROUTER_ERR_CAPACITY, "live overflow undetected");
+    vos_router_view later = view;
+    later.position = 104U;
+    for (uint64_t round = 0U; round < 2U; ++round) {
+        CHECK(vos_router_rescan_begin(&comp, &sub, &session, &later) == VOS_ROUTER_OK
+              && vos_router_rescan_page(&comp, &sub, &session, &later, 2U) == VOS_PAGE_MORE,
+              "overflow did not restart");
+        CHECK(vos_router_publish_at(&comp, &sub, &committed, later.position + 1U, history, 4U)
+              == VOS_ROUTER_OK, "private exact capacity failed");
+        CHECK(vos_router_publish_at(&comp, &sub, &committed, later.position + 2U, history, 1U)
+              == VOS_ROUTER_ERR_CAPACITY && sub.count == 1U
+              && queue[0].kind == VOS_DELTA_RESCAN && sub.phase == VOS_SUB_RESCAN_REQUIRED,
+              "second overflow failed to discard private work");
+        later.position += 2U;
+    }
+    later.objects = NULL;
+    later.count = 0U;
+    CHECK(vos_router_rescan_begin(&comp, &sub, &session, &later) == VOS_ROUTER_OK
+          && vos_router_rescan_page(&comp, &sub, &session, &later, 1U) == VOS_PAGE_END
+          && vos_router_rescan_finish(&comp, &sub, &session, &later, later.position, NULL, 0U, &count)
+              == VOS_ROUTER_OK && count == 0U && sub.count == 0U, "empty rescan failed");
+
+    CHECK(vos_router_establish_sub(&comp, &sub, 6U, 1U, 2U, queue, 4U) == VOS_ROUTER_OK,
+          "establish for refusals");
+    for (uint64_t pos = 100U; pos <= 102U; pos += 2U) {
+        CHECK(vos_router_rescan_begin(&comp, &sub, &session, &view) == VOS_ROUTER_OK
+              && vos_router_publish_at(&comp, &sub, &committed, pos, history, 1U)
+                 == VOS_ROUTER_ERR_STALE_EPOCH, "stale or missing position accepted");
+    }
+    const vos_router_view exhausted = { .position = UINT64_MAX };
+    CHECK(vos_router_rescan_begin(&comp, &sub, &session, &exhausted) == VOS_ROUTER_OK
+          && vos_router_publish_at(&comp, &sub, &committed, 0U, NULL, 0U)
+             == VOS_ROUTER_ERR_STALE_EPOCH, "position wrapped");
+    CHECK(vos_router_rescan_begin(&comp, &sub, &session, &view) == VOS_ROUTER_OK,
+          "begin for empty publications");
+    for (uint64_t pos = 101U; pos < 105U; ++pos) {
+        CHECK(vos_router_publish_at(&comp, &sub, &committed, pos, NULL, 0U)
+              == VOS_ROUTER_OK, "empty publication within budget");
+    }
+    CHECK(vos_router_publish_at(&comp, &sub, &committed, 105U, NULL, 0U)
+          == VOS_ROUTER_ERR_CAPACITY, "empty publication over budget");
+    CHECK(vos_router_rescan_begin(&comp, &sub, &session, &view) == VOS_ROUTER_OK
+          && vos_router_publish_deltas(&comp, &committed, &sub, history, 1U)
+             == VOS_ROUTER_ERR_INVALID, "unsequenced publication bypass");
+    for (unsigned fault = 0U; fault < 7U; ++fault) {
+        vos_router_session now = session;
+        vos_router_view source = view;
+        CHECK(vos_router_rescan_begin(&comp, &sub, &now, &source) == VOS_ROUTER_OK
+              && vos_router_rescan_page(&comp, &sub, &now, &source, 2U) == VOS_PAGE_MORE,
+              "page before change");
+        switch (fault) {
+        case 0U: ++source.root; break;
+        case 1U: ++source.query; break;
+        case 2U: ++now.id; break;
+        case 3U: ++now.cap.space; break;
+        case 4U: ++now.epoch; break;
+        case 5U: now.cap.rights = 7U; break;
+        default: break;
+        }
+        CHECK(vos_router_rescan_page(&comp, &sub, &now, fault == 6U ? NULL : &source, 2U)
+              == VOS_PAGE_FAILED && sub.count == 1U && sub.phase == VOS_SUB_RESCAN_REQUIRED
+              && sub.view.objects == NULL, "changed authority, source or root accepted");
+    }
+    const vos_router_obj_cap unsorted[2] = {objects[0], objects[0]};
+    const vos_router_view duplicate = { .objects = unsorted, .count = 2U };
+    CHECK(vos_router_rescan_begin(&comp, &sub, &session, &duplicate) == VOS_ROUTER_OK
+          && vos_router_rescan_page(&comp, &sub, &session, &duplicate, 1U) == VOS_PAGE_MORE
+          && vos_router_rescan_page(&comp, &sub, &session, &duplicate, 1U) == VOS_PAGE_FAILED,
+          "duplicate key across pages");
+    const vos_router_obj_cap foreign = {1U, 3U, 0U, 1U};
+    const vos_router_view outside = { .objects = &foreign, .count = 1U };
+    CHECK(vos_router_rescan_begin(&comp, &sub, &session, &outside) == VOS_ROUTER_OK
+          && vos_router_rescan_page(&comp, &sub, &session, &outside, 1U) == VOS_PAGE_FAILED,
+          "underivable projection accepted");
+    CHECK(vos_router_rescan_begin(&comp, &sub, &session, &view) == VOS_ROUTER_OK
+          && vos_router_rescan_page(&comp, &sub, &session, &view, 0U) == VOS_PAGE_FAILED,
+          "non-progressing page accepted");
+    for (unsigned fault = 0U; fault < 5U; ++fault) {
+        vos_router_session now = session;
+        results[0].object = 777U;
+        CHECK(vos_router_rescan_begin(&comp, &sub, &session, &view) == VOS_ROUTER_OK,
+              "begin for invalid finish");
+        if (fault != 0U) {
+            CHECK(vos_router_rescan_page(&comp, &sub, &session, &view, 4U) == VOS_PAGE_END,
+                  "full page before invalid finish");
+        }
+        if (fault == 3U) {
+            now.active = 0U;
+        }
+        if (fault == 4U) {
+            vos_router_reboot_subs(&sub, 1U);
+        }
+        count = 5U;
+        CHECK(vos_router_rescan_finish(&comp, &sub, &now, &view, fault == 1U ? 101U : 100U,
+                                       results, fault == 2U ? 3U : 4U, &count)
+              != VOS_ROUTER_OK && count == 0U && results[0].object == 777U
+              && sub.phase == VOS_SUB_RESCAN_REQUIRED && sub.view.objects == NULL,
+              "failed handoff released results");
+    }
+    return 0;
+}
+
 static int test_credential_handles(void)
 {
     const vos_cred_policy policy = {
@@ -489,7 +675,7 @@ int main(void)
     if (test_namespaces_and_routing() != 0) {
         return 1;
     }
-    if (test_live_query_deltas() != 0) {
+    if (test_live_query_deltas() != 0 || test_query_rescan() != 0) {
         return 1;
     }
     if (test_credential_handles() != 0) {
