@@ -21,6 +21,7 @@ from vos import (
     ring,
 )
 from vos.jsonutil import unique_object
+from vos.retained_evidence import EVIDENCE, read_record
 
 _WORKSPACE = "out/inputs"
 _RING = ring.DECLARATION
@@ -184,6 +185,22 @@ def _refuse_path_or_input_race() -> None:
         ensure(not any((root / "out").iterdir()), "partial workspace survived refusal")
 
 
+def _retained_comparison() -> None:
+    """Use HoldFast's actual answer to the historical package, independent of live inputs."""
+    bundle = TOOLS.parent / EVIDENCE / "holdfast-interfaces-e817759-20261220"
+    files = {name: read_record(bundle / "freehold/v1" / name) for name in (
+        "holdfast-package.toml", "ring-reference.json", "device-registers.json", "holdfast-packet-call.json",
+    )}
+    raw = read_record(bundle / "interfaces.lock")
+    lock = json.loads(raw, object_pairs_hook=unique_object)
+    report = holdfast_interfaces._decode(read_record(bundle / "interfaces-report.json"))
+    result = holdfast_interface_review.compare(files, raw, lock, report)
+    entry = lock["packages"]["freehold"]
+    digests = {module: row["source_sha256"] for module, row in entry["mappings"].items()}
+    ensure(result["status"] == "compared" and result["instance"] == entry["instance"]
+           and result["mapped_sha256"] == digests, "historical HoldFast mappings disagree")
+
+
 def _return_files(root: Path) -> tuple[dict[str, Any], dict[str, Any]]:
     """Supply synthetic external identities for offline refusal tests."""
     holdfast_interfaces.run(root, _WORKSPACE, check=False)
@@ -294,6 +311,7 @@ def cases() -> list[Case]:
     return [Case("exact-workspace", _exact_workspace),
             Case("refuse-drift", _refuse_drift),
             Case("decoder-limits", _decoder_limits),
+            Case("retained-holdfast-comparison", _retained_comparison),
             Case("compare-origins", _compare_origins),
             Case("compare-report", _compare_report),
             Case("refuse-invalid-inputs", _refuse_invalid_inputs),

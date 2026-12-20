@@ -538,6 +538,13 @@ no assumptions. A successful comparison establishes local consistency only.
 HoldFast must still replay the lock and proofs. FreeHold does not authenticate
 the producer or check the copy-source locations against the external source.
 
+Run `python tools/run.py test --only test_holdfast_interfaces` to check the
+reader against the export from FreeHold `b5d940121` and the lock and report
+returned by HoldFast `e81775977d77d8dfe36a05e1ec3507ec1404501e`.
+The test detects changes to the interpretation of those historical bytes
+even when the current declarations or pilot pin have changed.
+[HoldFast interface mapping fixture](../docs/implementation/retained-evidence/holdfast-interfaces-e817759-20261220/manifest.json), SHA256 `e7788eabe18622d5d902fc8537cc25d6f723bf109ac5b1a8a9e9fd564f00e291`.
+
 These projections carry no MMIO or call authority. They cannot discharge
 receiver validation, prove device behavior or qualify an installed component.
 The [adoption decision](../PLAN.md#holdfast-adoption-decision) still requires
