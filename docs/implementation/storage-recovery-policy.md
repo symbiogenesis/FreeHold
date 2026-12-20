@@ -66,6 +66,61 @@ They leave the journal protocol and media layout choices with their existing own
   writes cannot consume the repair reserve and that incomplete work reports
   backpressure or failure without acknowledging a partial transaction.
 
+### Repair placement and stale repairs
+
+Adapt [3FS's balanced recovery](https://github.com/deepseek-ai/3FS/blob/main/docs/design_notes.md#balanced-traffic-during-recovery)
+to the [mandatory NAND parity layer](../spec.md#r-12-027). Compare placements
+with identical capacity, redundancy, normal load and parity rotation. Generate
+candidate stripes offline. Independently enumerate each declared failure set,
+including shared failure domains. Reject missing or aliased fragments and any
+loss beyond the code's recovery capability before ranking candidates. Minimize
+the busiest surviving resource's repair work within the admitted service
+budget. A balanced incomplete block design can spread the reads evenly when
+the geometry permits it. Retain an explicit table with its format and topology
+identity so replay never depends on a solver's tie breaking.
+
+The finite `storage-index` comparison uses cyclic triples on seven dies, one
+parity fragment per stripe. Check each die loss against independent pair
+counts and a matched consecutive-triple baseline. Require a smaller worst
+survivor read load and exercise a shared-channel loss beyond parity. For the
+[physical device](../../interfaces/block-device-contract.md#physical-nand-refinement-boundary),
+repeat with actual die, plane, block and shared-path mappings, repair writes,
+spares, foreground traffic and patrol. A synthetic count gives no service bound.
+
+Race reconstruction against a newer committed mapping and a second failure.
+Recheck source and destination identity, stripe generation and mapping at
+publication. Discard a delayed repair of the old mapping. Neither a returning
+device nor a completed copy may bypass authentication or retire the last good
+source before durable verification.
+
+### Physical space through retirement
+
+The [3FS overwrite and deletion workload](https://github.com/deepseek-ai/3FS/blob/vnext/src/storage/chunk_engine/docs/continuous-stress.md)
+lets an outstanding reader keep a deleted slot. At each allocation,
+publication, crash and release cut, charge the union of physical ranges still
+occupied by live, staged, retained, in-flight and abandoned allocations.
+Count shared backing once and distinct copies separately. Track the peak
+simultaneous charge by pool, including journal, mapping, parity and repair
+reserves. A logical deletion, an unreferenced torn write and the end of a
+read are each insufficient evidence of reusable capacity.
+
+Reserve the complete transaction before mutation. Make replacement data and
+its authenticated mapping durable before retiring the old mapping. Require
+all retained roots and [reader and transfer lifetimes](../spec.md#r-10-006b)
+to release the range and complete the applicable reclamation and erasure
+barriers before reuse. Account at reservation and retirement without a shared
+write on every resident read. After reset reconcile allocation hints against
+recovered authenticated reachability and device quiescence. Quarantine
+uncertain ranges and preserve durable nonce reservations. A bitmap alone
+cannot establish freedom to reuse.
+
+Exercise exact fit and one unit short, two references to one range, deletion
+under a snapshot and a delayed reader, interrupted allocation, restart during
+reclamation and successful reuse after the last barrier. Compare the allocator
+with independent reachability at every cut. The finite comparison charges
+payload allocations only. The installed allocator must include all pools and
+their worst-case overlap. The append-only fixture retains its refusal on full.
+
 ### Scrub and space recovery under load
 
 In [Padoka's filesystem comparison](https://www.padoka.org/2026/09/25/checksums-won-btrfs-bcachefs-openzfs-xfs-ntfs-and-refs-in-late-2026/),
@@ -100,6 +155,27 @@ when qualifying the
   acknowledgement. Count refusals, time spent under backpressure and physical
   bytes written through deferred cleanup. Check the declared service bound
   separately. A measured percentile cannot establish a worst case.
+
+## Predecessor interpretation
+
+[3FS issue 368](https://github.com/deepseek-ai/3FS/issues/368) records different
+placement orders for one persisted shuffle seed across library versions.
+For each supported predecessor, open frozen bytes with the candidate reader
+before running its writer. Compare exact key ordering, current and retained
+root lookups, misses, extent selection and refusals against independently
+retained answers. Include keys differing only in attribute or version. When
+regenerating a layout from a durable recipe, compare the complete mapping.
+Do not regenerate the expected bytes or answers in the conformance run.
+
+Start with the [two-volume PIO recording](retained-evidence/m53d-two-volume-pio-20261204/manifest.json).
+Check its recorded readback and corruption identities, reopen in both native
+dispatch modes and require volume-local corruption refusal. A compiled codec
+that changes field interpretation consistently on write and read must fail
+on the unchanged predecessor. This small history covers one key per volume.
+M5.3d and M5.4 own the multi-key, snapshot and installed upgrade cases.
+An incompatible successor follows the [schema transition rule](../spec.md#r-10-036a).
+Check migration beside the byte-identical predecessor or whole-image delivery,
+and exercise health-gated fallback before collecting old structures.
 
 ## Early executable publication checkpoint
 

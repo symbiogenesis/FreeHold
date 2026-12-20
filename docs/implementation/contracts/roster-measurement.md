@@ -252,6 +252,23 @@ its own world's bounds and observation span, including reordered operation-recor
 fields with their corresponding values.
 Observed maxima and cadence describe only the supplied finite capture.
 
+### Partial batches at the end of a burst
+
+[3FS separates queue depth from batching delay](https://github.com/deepseek-ai/3FS/blob/main/src/lib/api/UsrbIo.md#hf3fs_iorcreate4).
+For each admitted batching policy in M7.3, publish one independent request
+and, where distinct and nonempty, one fewer than a full batch. Stop arrivals.
+Exercise the last publication on both sides of the consumer's arm and recheck
+with coalesced hints. Withhold new credits in a separate case. Follow each
+accepted request by identity through service and terminal publication within
+its declared progress bound, or its explicit bounded failure where permitted.
+Keep transactions indivisible. No extra slot, priority boost or further
+arrival may be needed to drain a partial batch.
+
+Bind the producer and consumer observations to the same scheduled image.
+An unmeasured tail, queue maximum or notification count cannot establish
+progress. Reject a trace in which the last request remains pending past the
+bound even if every observed activation fits its budget.
+
 ### Scalar executable observations
 
 The [copy-ring trace reader](../../../tools/vos/ring_trace.py#observe_copy_ring)
