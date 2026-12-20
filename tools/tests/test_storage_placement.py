@@ -48,6 +48,21 @@ def _refusals() -> None:
     sp.qualify(sp.cyclic(1, 2), shared_losses=(frozenset({0, 3}),))
 
 
+def _shared_channel() -> None:
+    channel = frozenset({0, 1})
+    selected = sp.select((channel,))
+    ensure(all(len(channel.intersection(stripe)) <= 1 for stripe in selected.stripes),
+           "ranking must first exclude stripes with two dies on one channel")
+    reads, = selected.reads_by_shared_loss
+    ensure(reads[:2] == (0, 0) and sum(reads) == 12 and max(reads) == selected.peak_survivor_reads,
+           "rebuild both failed dies and include the shared failure when ranking")
+    try:
+        sp.select(tuple(frozenset(pair) for pair in combinations(range(7), 2)))
+    except sp.UnrecoverableLoss:
+        return
+    raise AssertionError("cannot tolerate every pair loss with one parity per stripe")
+
+
 def _miscount() -> None:
     with patch.object(sp, "_repair_reads", return_value=(0,) * 7):
         try:
@@ -60,4 +75,4 @@ def _miscount() -> None:
 
 def cases() -> list[Case]:
     return [Case("matched-placement", _reconstruction), Case("invalid-placement-and-loss", _refusals),
-            Case("missing-repair-reads", _miscount)]
+            Case("shared-channel-placement", _shared_channel), Case("missing-repair-reads", _miscount)]
