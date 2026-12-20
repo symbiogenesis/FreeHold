@@ -8,6 +8,7 @@ This validates metadata and finite host/reference behavior. It supplies no theor
 | --- | --- | --- | --- |
 | [VP versus VNP and polynomial identity testing](#arithmetic-hierarchy) | source inspection | await workload | 2026-11-25 |
 | [Binary lower bounds for small matrix products](#binary-rank) | source inspection | await workload | 2026-12-12 |
+| [Birch and Swinnerton-Dyer rank equality over the rationals](#bsd-rank) | supplied replay | evaluate now | 2026-12-20 |
 | [Classical integer factorization and finite-field discrete logarithms](#cogentic-factoring-dlp) | source inspection | monitor security | 2026-11-25 |
 | [Deterministic two-party communication and real rank](#cogentic-logrank) | source inspection | await workload | 2026-12-17 |
 | [Lean Comparator maintenance route](#comparator) | source inspection | evaluate now | 2026-10-20 |
@@ -86,6 +87,30 @@ Consumer: [docs/implementation/contracts/compute-semantic.md#arithmetic-research
 Local evidence: [docs/background/open-math-conjectures.md#finite-matrix-multiplication-with-48-products](open-math-conjectures.md#finite-matrix-multiplication-with-48-products); [docs/background/rank48-replay.md](rank48-replay.md).
 
 Next action: Match field, shape and coefficient domain before comparing exact product counts. Evaluate numerical behavior and finite resource costs independently.
+
+## Birch and Swinnerton-Dyer rank equality over the rationals <a id="bsd-rank"></a>
+
+For every elliptic curve E over ℚ, the order of vanishing of L(E,s) at s = 1 equals the rank of E(ℚ). Andrew Sutherland reports successful checks of WeierstrassCurve.Affine.Rat.weakBSD and a separate elliptic Riemann hypothesis challenge against the same Lean export.
+
+Evidence stage: **supplied replay**. Disposition: **evaluate now**. Inspected: 2026-12-20.
+
+Selected sources:
+
+- [git](https://github.com/openai/math/blob/25d68c071b4859f800ddbe07a3d51f37830104d2/lean/docs/386.md); identity `25d68c071b4859f800ddbe07a3d51f37830104d2`.
+- [git](https://github.com/openai/math/blob/25d68c071b4859f800ddbe07a3d51f37830104d2/lean/ComparatorChallenges/BSD.lean); identity `25d68c071b4859f800ddbe07a3d51f37830104d2`.
+- [git](https://github.com/openai/math/blob/25d68c071b4859f800ddbe07a3d51f37830104d2/lean/ComparatorChallenges/BSD.json); identity `25d68c071b4859f800ddbe07a3d51f37830104d2`.
+- [git](https://github.com/openai/math/blob/25d68c071b4859f800ddbe07a3d51f37830104d2/lean/OAI/NumberTheory/BSD/WeakBSD.lean); identity `25d68c071b4859f800ddbe07a3d51f37830104d2`.
+
+Assumptions and exclusions:
+
+- The rank equality leaves the general leading-coefficient formula over ℚ open. A separate challenge covers the full formula over global function fields.
+- Sutherland reports that Comparator checked the rank statement and its dependencies against a separate Mathlib build with only propext, Classical.choice and Quot.sound permitted. FreeHold inspected the report and source files without replaying the export.
+
+Consumer: [docs/assurance/proof-assistance.md#research-handoff-for-future-proof-producers](../assurance/proof-assistance.md#research-handoff-for-future-proof-producers). Owner: Portable proof assistance and M6.2b-0a serialized proof comparison.
+
+Local evidence: [docs/background/open-math-conjectures.md#birch-and-swinnerton-dyer-rank-conjecture](open-math-conjectures.md#birch-and-swinnerton-dyer-rank-conjecture); [docs/assurance/cic-checker-qualification.md#research-boundary-for-certificate-and-checker-cost](../assurance/cic-checker-qualification.md#research-boundary-for-certificate-and-checker-cost).
+
+Next action: Record the origin of each expected statement. Test whether the checker refuses a valid proof of a different proposition in the same environment.
 
 ## Classical integer factorization and finite-field discrete logarithms <a id="cogentic-factoring-dlp"></a>
 
@@ -968,7 +993,7 @@ Sorted reference payload SHA-256: `23b690105f12b96f3ef7a997cf508a5b775e70bcaf077
 | [tools/uv.lock](../../tools/uv.lock) | `9256c26902bbcfc59cb0524463256926870cf65e5ad24f9bfacd03a784766d61` |
 | [tools/vos/composer.py](../../tools/vos/composer.py) | `149a1e4ed115698ad731322b07023df9520f5c8fa0aad3d377e69a6316a89f17` |
 | [proofs/HandlerGraph.v](../../proofs/HandlerGraph.v) | `55c6d8415eebf9b84c36cc51e084d12d3daa016ed893ba3446f56c5c711274d3` |
-| [tools/vos/math_evidence.py](../../tools/vos/math_evidence.py) | `fb798a37b444b12670779b14428e812f7a32570f177380058683d4d65e1cbd16` |
+| [tools/vos/math_evidence.py](../../tools/vos/math_evidence.py) | `2eb498d82095f8d057ac90807b924c7bfd45f8ca7878641b151532dbd023868b` |
 | [tools/vos/__init__.py](../../tools/vos/__init__.py) | `f4bf65b676335680ed2e74c496374a83a2d37380cb6bc32a0af94d192c788e36` |
 | [tools/vos/atomic.py](../../tools/vos/atomic.py) | `384e706e945f8cead1e1b3791f916f6e7f8783a7497c17dd3a551a765e670471` |
 | [tools/vos/copy_package_sources.py](../../tools/vos/copy_package_sources.py) | `56c485b22965d08be561ec09906059da62bfea2f242c7a50326ec5246b6aa092` |

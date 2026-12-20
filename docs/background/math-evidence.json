@@ -1483,6 +1483,49 @@
       "evidence": [
         "docs/background/open-math-conjectures.md#directed-shortest-paths-below-the-sorting-barrier"
       ]
+    },
+    {
+      "id": "bsd-rank",
+      "title": "Birch and Swinnerton-Dyer rank equality over the rationals",
+      "claim": "For every elliptic curve E over ℚ, the order of vanishing of L(E,s) at s = 1 equals the rank of E(ℚ). Andrew Sutherland reports successful checks of WeierstrassCurve.Affine.Rat.weakBSD and a separate elliptic Riemann hypothesis challenge against the same Lean export.",
+      "sources": [
+        {
+          "url": "https://github.com/openai/math/blob/25d68c071b4859f800ddbe07a3d51f37830104d2/lean/docs/386.md",
+          "kind": "git",
+          "identity": "25d68c071b4859f800ddbe07a3d51f37830104d2"
+        },
+        {
+          "url": "https://github.com/openai/math/blob/25d68c071b4859f800ddbe07a3d51f37830104d2/lean/ComparatorChallenges/BSD.lean",
+          "kind": "git",
+          "identity": "25d68c071b4859f800ddbe07a3d51f37830104d2"
+        },
+        {
+          "url": "https://github.com/openai/math/blob/25d68c071b4859f800ddbe07a3d51f37830104d2/lean/ComparatorChallenges/BSD.json",
+          "kind": "git",
+          "identity": "25d68c071b4859f800ddbe07a3d51f37830104d2"
+        },
+        {
+          "url": "https://github.com/openai/math/blob/25d68c071b4859f800ddbe07a3d51f37830104d2/lean/OAI/NumberTheory/BSD/WeakBSD.lean",
+          "kind": "git",
+          "identity": "25d68c071b4859f800ddbe07a3d51f37830104d2"
+        }
+      ],
+      "inspected": "2026-12-20",
+      "stage": "supplied replay",
+      "assumptions": [
+        "The rank equality leaves the general leading-coefficient formula over ℚ open. A separate challenge covers the full formula over global function fields.",
+        "Sutherland reports that Comparator checked the rank statement and its dependencies against a separate Mathlib build with only propext, Classical.choice and Quot.sound permitted. FreeHold inspected the report and source files without replaying the export."
+      ],
+      "consumer": {
+        "artifact": "docs/assurance/proof-assistance.md#research-handoff-for-future-proof-producers",
+        "owner": "Portable proof assistance and M6.2b-0a serialized proof comparison"
+      },
+      "disposition": "evaluate now",
+      "next_action": "Record the origin of each expected statement. Test whether the checker refuses a valid proof of a different proposition in the same environment.",
+      "evidence": [
+        "docs/background/open-math-conjectures.md#birch-and-swinnerton-dyer-rank-conjecture",
+        "docs/assurance/cic-checker-qualification.md#research-boundary-for-certificate-and-checker-cost"
+      ]
     }
   ]
 }

@@ -242,6 +242,15 @@ would contradict the circuit bound. Encoding circuits as certificates alone
 leaves open the possibility of shorter proofs by other means.
 Finding a proof, its encoded length, translating it, and checking it remain separate costs.
 
+The [Birch and Swinnerton-Dyer export](../background/open-math-conjectures.md#birch-and-swinnerton-dyer-rank-conjecture)
+contains proofs of two separately checked claims. This suggests a control for
+the [serialized fixtures](#bounded-wire-and-arena-contract). Choose two closed
+proofs of nonconvertible propositions in the same committed environment.
+Check each against its own expected proposition, then swap the proofs while
+keeping the expected propositions fixed. Use well-formed envelopes with valid
+commitments so that the checker must detect the type mismatch. The Lean export
+size gives no bound on the PCUIC checker's arena.
+
 The survey's September proof-complexity-generator conversion starts from an
 assumed hardness property; its restricted applications retain their stated
 assumptions. It supplies no unconditional certificate-size or arena lower bound
