@@ -115,11 +115,38 @@ def _refuse_invalid_inputs() -> None:
             registers["platform"], registers["harness"])
         source.write_bytes(json.dumps(registers).encode())
         _refuses(root, "access modes")
-        source.write_bytes(b" " * (1024 * 1024 + 1))
-        _refuses(root, "exceeds")
         source.unlink()
         _refuses(root, "missing")
         ensure(not (root / _WORKSPACE).exists(), "published invalid inputs")
+
+
+def _decoder_limits() -> None:
+    # An object, an array and 8,190 elements exactly consume the value budget.
+    holdfast_interfaces._decode(b'{"items":[' + b'0,' * 8189 + b'0]}')
+    holdfast_interfaces._decode(b'[' * 24 + b'"\\ud83d\\udd0d"' + b']' * 24)
+    with _fixture() as root:
+        for rel in (_RING, _REGISTERS, _PACKET):
+            source = root / rel
+            original = source.read_bytes()
+            source.write_bytes(original.ljust(65_537))
+            _refuses(root, "exceeds 65536 bytes")
+            source.write_bytes(original.ljust(65_536))
+        holdfast_interfaces.run(root, _WORKSPACE, check=False)
+        for rel, malformed, reason in (
+            (_RING, b'[' * 25 + b'0' + b']' * 25, "24 container levels"),
+            (_REGISTERS, b'{"items":[' + b'0,' * 8190 + b'0]}', "8192 JSON values"),
+            (_PACKET, b'{"key":null,"key":true}', "duplicate"),
+            (_PACKET, b'{"number":1.0}', "non-integer"),
+            (_REGISTERS, b'{"number":1e2}', "non-integer"),
+            (_RING, b'{"key":"\\ud800"}', "surrogates"),
+            (_REGISTERS, b'{"\\udc00":false}', "surrogates"),
+            (_PACKET, b'{"key":"\xff"}', "utf-8"),
+        ):
+            source = root / rel
+            original = source.read_bytes()
+            source.write_bytes(malformed)
+            _refuses(root, reason, check=True)
+            source.write_bytes(original)
 
 
 def _refuse_path_or_input_race() -> None:
@@ -142,5 +169,6 @@ def _refuse_path_or_input_race() -> None:
 def cases() -> list[Case]:
     return [Case("exact-workspace", _exact_workspace),
             Case("refuse-drift", _refuse_drift),
+            Case("decoder-limits", _decoder_limits),
             Case("refuse-invalid-inputs", _refuse_invalid_inputs),
             Case("refuse-path-or-input-race", _refuse_path_or_input_race)]

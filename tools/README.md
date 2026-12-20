@@ -495,6 +495,11 @@ against its FreeHold owner on a private snapshot of the inputs.
 | `FreeHold.Registers` | `freehold-registers-v1` | [Register declarations](../interfaces/device-registers.json) and [reviewed model bindings](../docs/implementation/contracts/device-registers.md#model-correspondence-and-changes) |
 | `FreeHold.Packet` | `freehold-packet-v1` | [Packet arguments](../interfaces/holdfast-packet-call.json) and [protected call layout](../docs/implementation/contracts/fixed-packages.md#protected-holdfast-packet-call-layout) |
 
+Each JSON declaration must fit the consumer's limits of 65,536 bytes,
+24 nested object or array levels and 8,192 values. Count the root, each
+member value and each array element. Keys do not count toward the value
+limit. Use UTF-8, Unicode scalar strings, unique keys and integer numbers.
+
 The exporter publishes the declarations' exact bytes and a `math-2`
 manifest together in `freehold/v1/` under `out/<workspace>/`. The manifest
 maps each input to the named decoder and module. The package has no
@@ -504,8 +509,19 @@ operations recheck their inputs before returning success and report
 SHA-256 digests for the inputs and package files. Neither operation runs
 HoldFast, visits a sibling checkout or updates the [pilot pin](holdfast-pin.json).
 
-A client can retain the package and lock it offline. The lock binds that
-snapshot. Comparing it with another checkout requires an explicit check.
+In a HoldFast checkout with interface mapping support, replace `WORKSPACE`
+with the exported directory and run the following commands. Use the
+standalone `freehold` package as the lock root.
+
+```text
+python tools/run.py holdfast-parser lock-package WORKSPACE freehold v1 --output interfaces.lock
+python tools/run.py holdfast-parser check-freehold-interfaces WORKSPACE interfaces.lock
+```
+
+The second command uses Rocq to check ring bounds and slot indexing
+modulo capacity, block register directions and the packet descriptor
+extent. The lock binds the retained snapshot. Comparing it with another
+checkout requires an explicit FreeHold check.
 These projections carry no MMIO or call authority. They cannot discharge
 receiver validation, prove device behavior or qualify an installed component.
 The [adoption decision](../PLAN.md#holdfast-adoption-decision) still requires

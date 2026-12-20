@@ -25,7 +25,10 @@ _MAPPINGS: Final = (
 )
 _SUPPORT: Final = (device_registers.SCHEMA, sailbundle.BUNDLE, socmap.COMPOSITION,
                    device_registers.PLATFORM, "model/model/sys/rot.sail", "model/model/sys/block_device.sail")
-_MAX_INPUT: Final = 1024 * 1024
+_MAX_DECLARATION: Final = 65_536
+_MAX_LEVELS: Final = 24
+_MAX_VALUES: Final = 8192
+_MAX_SUPPORT: Final = 1024 * 1024
 _PACKAGE: Final = Path("freehold/v1")
 
 
@@ -50,18 +53,45 @@ def _read(path: Path, limit: int) -> bytes:
     return data
 
 
-def _check_ring(root: Path, data: bytes) -> None:
+def _decode(data: bytes) -> object:
+    """Count the root and every value, including containers. Keys must be Unicode scalars too."""
     def reject_number(value: str) -> int:
-        raise ValueError(f"non-integer ring number: {value}")
+        raise ValueError(f"non-integer JSON number: {value}")
 
-    header = json.loads(data.decode("utf-8"), object_pairs_hook=unique_object,
-                        parse_constant=reject_number, parse_float=reject_number)
+    remaining = _MAX_VALUES
+
+    def visit(value: object, depth: int) -> None:
+        nonlocal remaining
+        remaining -= 1
+        if remaining < 0:
+            raise ValueError(f"declaration exceeds {_MAX_VALUES} JSON values")
+        if isinstance(value, str):
+            value.encode("utf-8")
+        elif isinstance(value, (list, dict)):
+            if depth >= _MAX_LEVELS:
+                raise ValueError(f"declaration exceeds {_MAX_LEVELS} container levels")
+            if isinstance(value, dict):
+                for key in value:
+                    key.encode("utf-8")
+            for child in value.values() if isinstance(value, dict) else value:
+                visit(child, depth + 1)
+
+    try:
+        result: object = json.loads(data.decode("utf-8"), object_pairs_hook=unique_object,
+                                    parse_constant=reject_number, parse_float=reject_number)
+    except RecursionError as error:
+        raise ValueError(f"declaration exceeds {_MAX_LEVELS} container levels") from error
+    visit(result, 0)
+    return result
+
+
+def _check_ring(root: Path, header: object) -> None:
     if (not isinstance(header, dict) or header.get("schema") != "vos.idl.ring/2"
             or type(header.get("profile_version")) is not int or header["profile_version"] != 1
             or header.get("profile") != "docs/languages/idl-profile.md"):
         raise ValueError("unsupported ring schema or IDL profile")
     config = copy_service.configuration(root)
-    worlds = ring.declaration(root, blob=data)["worlds"]
+    worlds = ring.declaration(root)["worlds"]
     world = worlds[0]
     fields = world["operation_record_fields"]
     names = [op["name"] for op in world["operations"]]
@@ -85,6 +115,12 @@ def _check_registers(root: Path) -> None:
 
 
 def _validate(inputs: dict[str, bytes]) -> dict[str, bytes]:
+    declarations = {}
+    for name, _, _ in _MAPPINGS:
+        try:
+            declarations[name] = _decode(inputs[name])
+        except ValueError as error:
+            raise ValueError(f"{name}: {error}") from error
     # Give path-based owners exactly the captured bytes, including the reviewed Sail inputs.
     with tempfile.TemporaryDirectory(prefix="holdfast-inputs-") as scratch:
         root = Path(scratch)
@@ -92,7 +128,7 @@ def _validate(inputs: dict[str, bytes]) -> dict[str, bytes]:
             path = root / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(data)
-        _check_ring(root, inputs[ring.DECLARATION])
+        _check_ring(root, declarations[ring.DECLARATION])
         _check_registers(root)
         composition_packet._call_layout_digest(inputs[composition_packet.CALL_LAYOUT_REL])
     return {"holdfast-package.toml": _manifest(),
@@ -126,10 +162,9 @@ def run(root: Path, destination: str, *, check: bool) -> dict[str, object]:
     retained_evidence._no_links(target)
     if not check and target.exists():
         raise FileExistsError(f"interface destination already exists: {target}")
-    paths = [source for source, _, _ in _MAPPINGS]
-    paths.extend(_SUPPORT)
-    inputs = {path: _read(root / path, 16 * _MAX_INPUT if path == sailbundle.BUNDLE else _MAX_INPUT)
-              for path in paths}
+    inputs = {source: _read(root / source, _MAX_DECLARATION) for source, _, _ in _MAPPINGS}
+    for path in _SUPPORT:
+        inputs[path] = _read(root / path, 16 * _MAX_SUPPORT if path == sailbundle.BUNDLE else _MAX_SUPPORT)
     files = _validate(inputs)
 
     def verify(workspace: Path) -> None:
