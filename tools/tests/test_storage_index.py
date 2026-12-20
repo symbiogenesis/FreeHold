@@ -123,6 +123,13 @@ def _cli_evidence() -> None:
            "declared stream domain must be exhausted")
     ensure(all(len(value) == 64 for value in result["sources_sha256"].values()),
            "evidence must identify source bytes")
+    layout = result["extent_layout"]
+    ensure(layout["measurements"] and layout["inputs_sha256"] == {
+        name: result["sources_sha256"][name] for name in cli.storage_layout.HEADER_PATHS
+    }, "layout must use the recorded typed declarations")
+    repair = result["repair_placement"]
+    ensure(repair["balanced"]["peak_survivor_reads"] < repair["consecutive"]["peak_survivor_reads"]
+           and repair["rejected_shared_loss"], "placement comparison or fault control missing")
     ensure(any(row["cases"].get("buffered-only", 0) for row in result["budget_dispositions"]),
            "the fixture must exercise an endurance tradeoff")
     ensure(all(row["cases"] == {"both": len(si.workloads()) * 3}
@@ -142,9 +149,19 @@ def _cli_evidence() -> None:
         ensure(cli.main([]) == 1, "an experiment violation must fail its CLI")
 
 
+def _changed_geometry() -> None:
+    with (patch.object(cli, "experiment", return_value={"passed": True}),
+          patch.object(cli.storage_layout, "experiment", return_value={"inputs_sha256": {}}),
+          redirect_stdout(StringIO()) as output):
+        ensure(cli.main(["--json"]) == 1, "unbound geometry must refuse the whole report")
+    ensure("declarations changed" in output.getvalue() and "passed" not in output.getvalue(),
+           "refusal must withhold the index verdict")
+
+
 def cases() -> list[Case]:
     return [Case("direct-accounting", _direct_accounting),
             Case("duplicate-and-drain", _duplicate_and_drain),
             Case("recovery-refuses-corruption", _recovery_refuses_corruption),
             Case("oracle-detects-lost-messages", _oracle_detects_lost_messages),
-            Case("cli-evidence", _cli_evidence)]
+            Case("cli-evidence", _cli_evidence),
+            Case("changed-geometry", _changed_geometry)]

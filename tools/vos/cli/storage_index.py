@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Compare bounded storage index cases under one conditional redo contract."""
+"""Compare bounded storage indexes, typed extent layouts and single-die repair loads."""
 
 import argparse
 import json
 from pathlib import Path
 
+from vos import storage_layout, storage_placement
 from vos.receipts import file_digests
 from vos.storage_index import experiment
 
@@ -13,22 +14,31 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(suggest_on_error=True, description=__doc__)
     parser.add_argument("--json", action="store_true", help="print reproducible measurements and source identities")
     args = parser.parse_args(argv)
+    root = Path(__file__).resolve().parents[3]
     try:
         result = experiment()
-    except (AssertionError, ValueError) as error:
+        layout = storage_layout.experiment(root)
+        placement = storage_placement.experiment()
+        sources = file_digests(root, (
+            "tools/vos/storage_index.py", "tools/vos/cli/storage_index.py",
+            "tools/tests/test_storage_index.py", "proofs/JournalIndex.v",
+            "docs/implementation/comparisons/storage-index.md",
+            "tools/vos/storage_layout.py", "tools/tests/test_storage_layout.py",
+            "tools/vos/storage_placement.py", "tools/tests/test_storage_placement.py",
+            "docs/implementation/storage-recovery-policy.md", *storage_layout.HEADER_PATHS,
+        ))
+        if layout["inputs_sha256"] != {name: sources[name] for name in storage_layout.HEADER_PATHS}:
+            raise ValueError("typed storage declarations changed during capture")
+    except (AssertionError, OSError, ValueError) as error:
         print(f"FAIL storage-index: {error}")
         return 1
-    root = Path(__file__).resolve().parents[3]
-    result["sources_sha256"] = file_digests(root, (
-        "tools/vos/storage_index.py", "tools/vos/cli/storage_index.py",
-        "tools/tests/test_storage_index.py", "proofs/JournalIndex.v",
-        "docs/implementation/comparisons/storage-index.md",
-    ))
+    result.update(extent_layout=layout, repair_placement=placement, sources_sha256=sources)
     if args.json:
         print(json.dumps(result, indent=2))
     else:
         print(f"ok storage-index: {result['exhaustive_streams']} exhaustive streams, "
-              f"{result['crash_checks']} crash/recovery checks")
+              f"{result['crash_checks']} crash/recovery checks, "
+              "typed overwrite, physical retention and parity controls")
         print(json.dumps(result["budget_dispositions"]))
-        print("retain incumbent; synthetic cases do not admit a target composition or establish WCET")
+        print("Retain the incumbent pending target qualification. See --json for per-case results.")
     return 0 if result["passed"] else 1
