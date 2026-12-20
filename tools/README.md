@@ -473,6 +473,32 @@ also generate their review documents. K-88 checks these views and their source
 validators; `check --fix` regenerates them. These checks establish declaration
 consistency, not parser derivation, device behavior or physical qualification.
 
+### Offline HoldFast interface export
+
+The host export contract binds a mathematical package to these checkout inputs.
+
+| HoldFast module | Decoder | Declaration and FreeHold check |
+| --- | --- | --- |
+| `FreeHold.Ring` | `freehold-ring-v1` | [Ring IDL](../interfaces/ring-reference.json) and [copy-service bounds](vos/copy_service.py#configuration) |
+| `FreeHold.Registers` | `freehold-registers-v1` | [Register declarations](../interfaces/device-registers.json) and [reviewed model bindings](../docs/implementation/contracts/device-registers.md#model-correspondence-and-changes) |
+| `FreeHold.Packet` | `freehold-packet-v1` | [Packet arguments](../interfaces/holdfast-packet-call.json) and [protected call layout](../docs/implementation/contracts/fixed-packages.md#protected-holdfast-packet-call-layout) |
+
+`holdfast-interfaces export` must validate the declarations and publish their
+exact bytes and a `math-2` manifest together in `freehold/v1/` under a fresh
+directory in `out/`. The manifest maps each declared input to the named
+decoder and module. The package has no authored modules or dependencies.
+`holdfast-interfaces check` must recompute this tree from the checkout and
+refuse missing, extra or changed files. Both operations report SHA-256
+digests. Neither operation runs HoldFast, visits a sibling checkout or
+updates the [pilot pin](holdfast-pin.json).
+
+A client can retain the package and lock it offline. The lock binds that
+snapshot. Comparing it with another checkout requires an explicit check.
+These projections carry no MMIO or call authority. They cannot discharge
+receiver validation, prove device behavior or qualify an installed component.
+The [adoption decision](../PLAN.md#holdfast-adoption-decision) still requires
+independent comparisons.
+
 ## Running them
 
 EditorConfig defaults to UTF-8, LF and final newlines and defines whitespace and

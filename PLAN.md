@@ -617,6 +617,14 @@ and [independent review of benefit and recurring cost](https://github.com/symbio
 within the workload's frozen limits. Apply the [authoring decision](#where-to-use-holdfast)
 per component. Keep estimates until measured reuse removes named work.
 
+**Offline interface checks.** Use the [interface export contract](tools/README.md#offline-holdfast-interface-export)
+to test HoldFast clients against local declarations before any adoption decision.
+FreeHold owns the export command, documentation and host tests. Require
+`run.py test --only test_holdfast_interfaces` to reproduce the package bytes
+and refuse invalid or stale declarations, changed exports and unsafe output
+paths. HoldFast owns lock replay and source navigation. Keep this development
+input separate from both frozen trials, the pin and installed-image evidence.
+
 #### HoldFast and canonical machine evidence
 
 Use [HoldFast Q25ba](https://github.com/symbiogenesis/HoldFast/blob/f6581d8794380bc5c711f2f1cc46d173d4abd10a/PLAN.md#q25ba) at revision `f6581d8794380bc5c711f2f1cc46d173d4abd10a` as the first HoldFast consumer of the shared Q35 foundation.
