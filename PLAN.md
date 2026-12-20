@@ -734,6 +734,13 @@ proof. Establish entry memory and permissions, execute the guards to derive
 the call inputs, discharge the external operation laws, prove both exits
 through return and bind the symbols and instructions to the installed image.
 
+For the next pin, replay the validator header on the decision's exact
+packet receipt. Recover the four ordered reads, typed moves, result casts
+and length widening from the compiler observations. Require the joint
+proof context and explicit assumptions. Refuse a swapped checksum and
+flags index, a changed move, a different receipt or a claim that the
+guards or exits have been proved. Preserve the earlier decision replay.
+
 **Copy service.** The [placement check](tools/composer/README.md#retained-copy-service-development-bytes)
 matches the ELF, executable extent and public ABI offsets to the target
 envelope. Readiness binds the caller and live-ID proofs to the selected
