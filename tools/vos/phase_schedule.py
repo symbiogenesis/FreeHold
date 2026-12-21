@@ -9,6 +9,7 @@ the service predicate refutes. Only malformed declarations are rejected here.
 import hashlib
 import json
 import re
+from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from typing import Never, cast
 
@@ -95,7 +96,11 @@ def _names(node: Json, what: str) -> tuple[str, ...]:
     return names
 
 
-def _resources(raw: bytes) -> Resources:
+def _bound_resources(expected: Json, raw: bytes) -> tuple[Resources, dict[str, int], str]:
+    if not isinstance(expected, str) or re.fullmatch(r"[0-9a-f]{64}", expected) is None:
+        raise ValueError("resources_sha256 must be a full lowercase SHA-256 digest")
+    if expected != hashlib.sha256(raw).hexdigest():
+        raise ValueError("resources_sha256 does not match the supplied resource bytes")
     data = _object(_decode(raw), {"schema", "harts", "operations", "banks"}, "resources")
     if data["schema"] != "phase-resources-v1":
         raise ValueError("unsupported resource schema")
@@ -108,13 +113,13 @@ def _resources(raw: bytes) -> Resources:
             raise ValueError(f"duplicate hart name: {name}")
         harts[name] = _integer(row["issue_limit"], f"{name} issue_limit", 1)
     banks: list[Bank] = []
-    bank_names: set[str] = set()
+    bank_ids: dict[str, int] = {}
     for member in _rows(data["banks"], "banks", nonempty=True):
         row = _object(member, {"name", "path_cycles", "occupancy_cycles", "refresh_cycles"}, "bank")
         name = _name(row["name"], "bank name")
-        if name in bank_names:
+        if name in bank_ids:
             raise ValueError(f"duplicate bank name: {name}")
-        bank_names.add(name)
+        bank_ids[name] = len(banks)
         occupancy = row["occupancy_cycles"]
         if not isinstance(occupancy, dict) or not occupancy:
             raise ValueError(f"{name} occupancy_cycles must be a nonempty operation map")
@@ -127,7 +132,7 @@ def _resources(raw: bytes) -> Resources:
         banks.append(Bank(name, _integer(row["path_cycles"], f"{name} path_cycles"),
                           durations, None if refresh is None else
                           _integer(refresh, f"{name} refresh_cycles", 1)))
-    return Resources(harts, operations, tuple(banks))
+    return Resources(harts, operations, tuple(banks)), bank_ids, expected
 
 
 def _request(node: Json, resources: Resources, bank_ids: dict[str, int],
@@ -176,41 +181,49 @@ def _refresh(node: Json, resources: Resources, bank_ids: dict[str, int]) -> Batc
     return tuple(entries)
 
 
-def extract(schedule_raw: bytes, resources_raw: bytes) -> Extraction:
-    """Read one mode and all its alternatives without filtering service conflicts."""
-    data = _object(_decode(schedule_raw), {"schema", "name", "mode", "resources_sha256", "phases"},
-                   "schedule")
-    if data["schema"] != "phase-schedule-v1" or data["mode"] != "periodic":
-        raise ValueError("only phase-schedule-v1 with mode periodic is supported")
-    name = _name(data["name"], "schedule name")
-    expected = data["resources_sha256"]
-    if not isinstance(expected, str) or re.fullmatch(r"[0-9a-f]{64}", expected) is None:
-        raise ValueError("resources_sha256 must be a full lowercase SHA-256 digest")
-    resources_sha256 = hashlib.sha256(resources_raw).hexdigest()
-    if expected != resources_sha256:
-        raise ValueError("resources_sha256 does not match the supplied resource bytes")
-    resources = _resources(resources_raw)
-    bank_ids = {bank.name: index for index, bank in enumerate(resources.banks)}
-    hart_ids = {hart: index for index, hart in enumerate(resources.harts)}
+def _table[E](node: Json, what: str, resources: Resources, bank_ids: dict[str, int],
+              hart_ids: dict[str, int], excesses: list[E],
+              excess: Callable[[int, int, int, int], E]) -> Contract:
+    """Keep every ordered alternative, including those that exceed the grant."""
     grants: list[int] = []
     arrivals: list[tuple[Batch, ...]] = []
     refresh: list[Batch] = []
-    excesses: list[InjectionExcess] = []
-    for phase, member in enumerate(_rows(data["phases"], "phases", nonempty=True)):
+    for phase, member in enumerate(_rows(node, what, nonempty=True)):
         row = _object(member, {"grant", "alternatives", "refresh"}, "phase")
         grant = _integer(row["grant"], "phase grant")
         alternatives = _alternatives(row["alternatives"], resources, bank_ids, hart_ids)
         grants.append(grant)
         arrivals.append(alternatives)
         refresh.append(_refresh(row["refresh"], resources, bank_ids))
-        excesses.extend(InjectionExcess(phase, index, len(batch), grant)
+        excesses.extend(excess(phase, index, len(batch), grant)
                         for index, batch in enumerate(alternatives) if len(batch) > grant)
-    contract = Contract(tuple(grants), tuple(arrivals), len(resources.banks), tuple(refresh),
-                        tuple(bank.path_cycles for bank in resources.banks))
+    return Contract(tuple(grants), tuple(arrivals), len(resources.banks), tuple(refresh),
+                    tuple(bank.path_cycles for bank in resources.banks))
+
+
+def _extract(node: Json, schedule_raw: bytes, resources_raw: bytes) -> Extraction:
+    data = _object(node, {"schema", "name", "mode", "resources_sha256", "phases"}, "schedule")
+    if data["schema"] != "phase-schedule-v1" or data["mode"] != "periodic":
+        raise ValueError("only phase-schedule-v1 with mode periodic is supported")
+    name = _name(data["name"], "schedule name")
+    resources, bank_ids, resources_sha256 = _bound_resources(data["resources_sha256"], resources_raw)
+    hart_ids = {hart: index for index, hart in enumerate(resources.harts)}
+    excesses: list[InjectionExcess] = []
+    contract = _table(data["phases"], "phases", resources, bank_ids, hart_ids,
+                      excesses, InjectionExcess)
     return Extraction(name, hashlib.sha256(schedule_raw).hexdigest(), resources_sha256,
                       tuple(bank_ids), tuple(hart_ids), resources.operations, tuple(excesses), contract)
 
 
+def extract(schedule_raw: bytes, resources_raw: bytes) -> Extraction:
+    """Read one mode and all its alternatives without filtering service conflicts."""
+    return _extract(_decode(schedule_raw), schedule_raw, resources_raw)
+
+
+def _contract_bytes(projection: Json) -> bytes:
+    return (json.dumps(projection, sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8")
+
+
 def contract_bytes(contract: Contract) -> bytes:
     """Exact portable bytes emitted for the existing phase-service reader."""
-    return (json.dumps(asdict(contract), sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8")
+    return _contract_bytes(asdict(contract))

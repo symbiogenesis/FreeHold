@@ -22,9 +22,9 @@ the scope and the gaps it records for the register's owner.
 
 import hashlib
 import json
-import re
 from collections import deque
 from dataclasses import asdict, dataclass, field
+from functools import partial
 from typing import cast
 
 from vos import phase_schedule
@@ -34,15 +34,14 @@ from vos.phase_completion import State as CompletionState
 from vos.phase_completion import _drain, _step
 from vos.phase_schedule import (
     Extraction,
-    _alternatives,
+    _bound_resources,
+    _contract_bytes,
     _decode,
     _integer,
     _name,
     _object,
-    _refresh,
-    _resources,
     _rows,
-    contract_bytes,
+    _table,
 )
 from vos.phase_service import Batch, Contract, Flight, _fields, _validate
 
@@ -376,26 +375,6 @@ def check_completion(contract: ModeContract) -> ModeCompletionResult:
                                 transitions_taken=tuple(sorted(taken)))
 
 
-def _table(node: Json, mode: str, resources: phase_schedule.Resources,
-           bank_ids: dict[str, int], hart_ids: dict[str, int],
-           excesses: list[ModeInjectionExcess]) -> Contract:
-    """One mode's phase array, read exactly as the v1 reader reads `phases`."""
-    grants: list[int] = []
-    arrivals: list[tuple[Batch, ...]] = []
-    refresh: list[Batch] = []
-    for phase, member in enumerate(_rows(node, f"mode {mode} phases", nonempty=True)):
-        row = _object(member, {"grant", "alternatives", "refresh"}, "phase")
-        grant = _integer(row["grant"], "phase grant")
-        alternatives = _alternatives(row["alternatives"], resources, bank_ids, hart_ids)
-        grants.append(grant)
-        arrivals.append(alternatives)
-        refresh.append(_refresh(row["refresh"], resources, bank_ids))
-        excesses.extend(ModeInjectionExcess(mode, phase, index, len(batch), grant)
-                        for index, batch in enumerate(alternatives) if len(batch) > grant)
-    return Contract(tuple(grants), tuple(arrivals), len(resources.banks), tuple(refresh),
-                    tuple(bank.path_cycles for bank in resources.banks))
-
-
 def _transition(node: Json) -> Transition:
     row = _object(node, {"from", "from_phase", "to", "to_phase"}, "transition")
     return Transition(_name(row["from"], "transition from"),
@@ -404,20 +383,12 @@ def _transition(node: Json) -> Transition:
                       _integer(row["to_phase"], "transition to_phase"))
 
 
-def extract(schedule_raw: bytes, resources_raw: bytes) -> ModeExtraction:
-    """Read a v2 declaration: every mode's table, the initial modes and the transitions."""
-    data = _object(_decode(schedule_raw), set(FIELDS), "schedule")
+def _extract(node: Json, schedule_raw: bytes, resources_raw: bytes) -> ModeExtraction:
+    data = _object(node, set(FIELDS), "schedule")
     if data["schema"] != SCHEMA:
         raise ValueError(f"only {SCHEMA} is read as a mode declaration")
     name = _name(data["name"], "schedule name")
-    expected = data["resources_sha256"]
-    if not isinstance(expected, str) or re.fullmatch(r"[0-9a-f]{64}", expected) is None:
-        raise ValueError("resources_sha256 must be a full lowercase SHA-256 digest")
-    resources_sha256 = hashlib.sha256(resources_raw).hexdigest()
-    if expected != resources_sha256:
-        raise ValueError("resources_sha256 does not match the supplied resource bytes")
-    resources = _resources(resources_raw)
-    bank_ids = {bank.name: index for index, bank in enumerate(resources.banks)}
+    resources, bank_ids, resources_sha256 = _bound_resources(data["resources_sha256"], resources_raw)
     hart_ids = {hart: index for index, hart in enumerate(resources.harts)}
     declared = data["modes"]
     if not isinstance(declared, dict) or not declared:
@@ -427,7 +398,8 @@ def extract(schedule_raw: bytes, resources_raw: bytes) -> ModeExtraction:
     for mode, member in declared.items():
         _name(mode, "mode name")
         row = _object(member, {"phases"}, f"mode {mode}")
-        modes[mode] = _table(row["phases"], mode, resources, bank_ids, hart_ids, excesses)
+        modes[mode] = _table(row["phases"], f"mode {mode} phases", resources, bank_ids,
+                             hart_ids, excesses, partial(ModeInjectionExcess, mode))
     initial = tuple(_name(value, "initial mode")
                     for value in _rows(data["initial"], "initial", nonempty=True))
     if len(set(initial)) != len(initial):
@@ -440,20 +412,21 @@ def extract(schedule_raw: bytes, resources_raw: bytes) -> ModeExtraction:
                           tuple(excesses), contract)
 
 
-def read(schedule_raw: bytes, resources_raw: bytes) -> Extraction | ModeExtraction:
-    """Read `schema` before any field-set check and dispatch on it.
+def extract(schedule_raw: bytes, resources_raw: bytes) -> ModeExtraction:
+    """Read every mode's table, the initial modes and the transitions."""
+    return _extract(_decode(schedule_raw), schedule_raw, resources_raw)
 
-    A v1 declaration goes through its existing reader unchanged; a v2 declaration
-    through `extract`. An absent or unsupported schema is malformed input.
-    """
+
+def read(schedule_raw: bytes, resources_raw: bytes) -> Extraction | ModeExtraction:
+    """Dispatch the decoded declaration by schema before any field-set check."""
     data = _decode(schedule_raw)
     if not isinstance(data, dict) or "schema" not in data:
         raise ValueError("schedule declares no schema")
     schema = data["schema"]
     if schema == "phase-schedule-v1":
-        return phase_schedule.extract(schedule_raw, resources_raw)
+        return phase_schedule._extract(data, schedule_raw, resources_raw)
     if schema == SCHEMA:
-        return extract(schedule_raw, resources_raw)
+        return _extract(data, schedule_raw, resources_raw)
     raise ValueError(f"unsupported schedule schema: {json.dumps(schema)}")
 
 
@@ -475,8 +448,7 @@ def mode_contract_json(contract: ModeContract) -> dict[str, Json]:
 
 def mode_contract_bytes(contract: ModeContract) -> bytes:
     """Sorted, compact JSON with one final LF, which `phase-service --contract` refuses."""
-    return (json.dumps(mode_contract_json(contract), sort_keys=True, separators=(",", ":"))
-            + "\n").encode("utf-8")
+    return _contract_bytes(mode_contract_json(contract))
 
 
 def emitted_json(contract: ModeContract) -> dict[str, Json]:
@@ -488,10 +460,7 @@ def emitted_json(contract: ModeContract) -> dict[str, Json]:
 
 
 def emitted_bytes(contract: ModeContract) -> bytes:
-    table = single_mode(contract)
-    if table is not None:
-        return contract_bytes(table)
-    return mode_contract_bytes(contract)
+    return _contract_bytes(emitted_json(contract))
 
 
 def receipt(extraction: ModeExtraction) -> dict[str, Json]:

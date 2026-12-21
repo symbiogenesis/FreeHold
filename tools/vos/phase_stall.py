@@ -15,7 +15,6 @@ names what stays open.
 
 import hashlib
 import itertools
-import re
 from collections import deque
 from dataclasses import dataclass
 from pathlib import Path
@@ -25,12 +24,12 @@ from vos.jsonc import Json
 from vos.phase_cost import Bound, Comparison
 from vos.phase_schedule import (
     Resources,
+    _bound_resources,
     _decode,
     _integer,
     _name,
     _object,
     _refresh,
-    _resources,
     _rows,
 )
 from vos.phase_service import Batch, Contract, _fields
@@ -214,14 +213,7 @@ def read(program_raw: bytes, resources_raw: bytes) -> Program:
     if data["schema"] != SCHEMA:
         raise ValueError(f"only {SCHEMA} is supported")
     name = _name(data["name"], "program name")
-    expected = data["resources_sha256"]
-    if not isinstance(expected, str) or re.fullmatch(r"[0-9a-f]{64}", expected) is None:
-        raise ValueError("resources_sha256 must be a full lowercase SHA-256 digest")
-    resources_sha256 = hashlib.sha256(resources_raw).hexdigest()
-    if expected != resources_sha256:
-        raise ValueError("resources_sha256 does not match the supplied resource bytes")
-    resources = _resources(resources_raw)
-    bank_ids = {bank.name: index for index, bank in enumerate(resources.banks)}
+    resources, bank_ids, resources_sha256 = _bound_resources(data["resources_sha256"], resources_raw)
     grants: list[int] = []
     refresh: list[Batch] = []
     for member in _rows(data["phases"], "phases", nonempty=True):
