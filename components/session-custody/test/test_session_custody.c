@@ -120,6 +120,139 @@ static struct vos_atls_appraisal_policy make_policy(const char *principal,
     return pol;
 }
 
+static int test_local_delivery(const struct vos_sc_vault *opened,
+                               const struct vos_sc_session *approved,
+                               const struct vos_sc_context_handle *peer,
+                               const struct vos_atls_profile *profile,
+                               const struct vos_atls_fetch_request *request,
+                               const uint8_t *wire, size_t wire_len,
+                               const uint8_t *object, uint32_t length)
+{
+    const struct vos_sc_context_handle handle = approved->bound_handle;
+    const struct vos_sc_destination grant = {
+        .context = handle,
+        .recipient = 29u, .grant_epoch = 3u, .expires = 8u, .request = *request, .live = 1u,
+        .bytes = {0xa5u}
+    };
+    struct vos_sc_destination stale = grant;
+    stale.context.handle_mac[0] ^= 1u;
+    struct vos_sc_vault fresh = *opened;
+    struct vos_sc_session reopened = *approved;
+    CHECK(vos_sc_stage_delivery(&reopened, &fresh, profile, 3u, &stale, wire, wire_len,
+                                object, length) == VOS_SC_ERR_CREDENTIAL_AUTH,
+          "prior grant on fresh channel");
+    for (unsigned i = 0u; i < 5u; ++i) {
+        struct vos_sc_vault vault = *opened;
+        struct vos_sc_session session = *approved;
+        struct vos_sc_destination destination = grant;
+        switch (i) {
+        case 0u: destination.request.manifest_ref[0] ^= 1u; break;
+        case 1u: destination.context = *peer; break;
+        case 2u: session.bound_handle = *peer; break;
+        case 3u: session.conn.ctx.exporter[0] ^= 1u; break;
+        default: session.conn.ctx.origin[0] ^= 1u; break;
+        }
+        const enum vos_sc_status status = vos_sc_stage_delivery(
+            &session, &vault, profile, 3u, &destination, wire, wire_len, object, length);
+        CHECK(status == (i < 2u ? VOS_SC_ERR_CREDENTIAL_AUTH : VOS_SC_ERR_KEY_CUSTODY) &&
+              !destination.delivered, "stage refuses grant or context substitution");
+    }
+    enum cut {
+        GOOD, CANCELED, REPLACED, REBOUND, DIFFERENT_SLOT, DIFFERENT_OBJECT, NEW_MANIFEST,
+        TAMPERED, VALID_SUBSTITUTE, DIFFERENT_ID, EXPIRES, SESSION_END, EARLY_EXPOSURE,
+        EXPOSED, CLOSED, NEW_EPOCH, NEW_GENERATION, RECONNECTED, OCCUPIED, LIMIT
+    };
+    for (enum cut cut = GOOD; cut < LIMIT; ++cut) {
+        struct vos_sc_vault vault = *opened;
+        struct vos_sc_session session = *approved;
+        struct vos_sc_destination destination = grant;
+        if (cut == SESSION_END) {
+            destination.expires = session.conn.pending_deadline + 1u;
+        }
+        if (cut == EARLY_EXPOSURE) {
+            CHECK(vos_sc_mark_key_exposed(&vault, &handle) == VOS_SC_OK, "exposure after appraisal");
+            CHECK(vos_sc_stage_delivery(&session, &vault, profile, 3u, &destination, wire, wire_len,
+                                        object, length) == VOS_SC_ERR_KEY_CUSTODY, "exposed before stage");
+            continue;
+        }
+        CHECK(vos_sc_stage_delivery(&session, &vault, profile, 3u, &destination, wire, wire_len,
+                                    object, length) == VOS_SC_OK, "stage appraised object");
+        struct vos_sc_pending *pending = &vault.contexts[handle.slot].pending;
+        CHECK(pending->reply_len > 0u && !destination.delivered && destination.bytes[0] == 0xa5u,
+              "no effect before authorized delivery");
+        struct vos_sc_session clone = *approved;
+        CHECK(vos_sc_stage_delivery(&clone, &vault, profile, 3u, &destination, wire, wire_len,
+                                    object, length) == VOS_SC_ERR_SPENT_CONTEXT, "clone cannot restage");
+        CHECK(vos_sc_deliver(&vault, peer, 4u, &destination) == VOS_SC_ERR_SPENT_CONTEXT,
+              "another live context cannot complete the transfer");
+        struct vos_sc_destination other = destination;
+        struct vos_sc_destination *selected = &destination;
+        uint64_t now = 4u;
+        switch (cut) {
+        case GOOD: break;
+        case CANCELED: destination.live = 0u; break;
+        case REPLACED: ++destination.grant_epoch; break;
+        case REBOUND: ++destination.recipient; break;
+        case DIFFERENT_SLOT: selected = &other; break;
+        case DIFFERENT_OBJECT: destination.request.object_id[0] ^= 1u; break;
+        case NEW_MANIFEST: destination.request.manifest_ref[0] ^= 1u; break;
+        case TAMPERED: pending->reply[pending->reply_len - 1u] ^= 1u; break;
+        case VALID_SUBSTITUTE:
+        case DIFFERENT_ID: {
+            struct vos_atls_fetch_reply reply = {0};
+            CHECK(vos_atls_decode_fetch_reply(profile, pending->reply, pending->reply_len, &reply) ==
+                  VOS_ATLS_OK, "decode staged response");
+            if (cut == VALID_SUBSTITUTE) {
+                reply.object_bytes[0] ^= 1u;
+                CHECK(vos_sha256(reply.object_bytes, reply.object_len, reply.object_sha256) == 1,
+                      "rehash changed payload");
+            } else {
+                reply.object_id[0] ^= 1u;
+            }
+            CHECK(vos_atls_encode_fetch_reply(profile, &reply, pending->reply, sizeof(pending->reply),
+                                              &pending->reply_len) == VOS_ATLS_OK, "encode substitute");
+            break;
+        }
+        case EXPIRES: now = destination.expires; break;
+        case SESSION_END: now = session.conn.pending_deadline; break;
+        case EXPOSED:
+            CHECK(vos_sc_mark_key_exposed(&vault, &handle) == VOS_SC_OK, "expose pending");
+            break;
+        case CLOSED: vos_sc_session_close(&session, &vault); break;
+        case NEW_EPOCH:
+            CHECK(vos_sc_advance_lifecycle(&vault) == VOS_SC_OK, "advance during delivery");
+            break;
+        case NEW_GENERATION:
+            CHECK(vos_sc_set_measurement(&vault, session.conn.ctx.unit_id, 8u) == VOS_SC_OK,
+                  "change measured generation");
+            break;
+        case RECONNECTED:
+            CHECK(vos_sc_session_reconnect(&session, &vault, peer, vault.expected_config_digest) ==
+                  VOS_SC_OK, "reconnect during delivery");
+            break;
+        case OCCUPIED: destination.delivered = 1u; break;
+        default: return 1;
+        }
+        uint8_t before[sizeof(*selected)];
+        memcpy(before, selected, sizeof(before));
+        const enum vos_sc_status result = vos_sc_deliver(&vault, &handle, now, selected);
+        if (cut == GOOD) {
+            CHECK(result == VOS_SC_OK && destination.delivered == 1u &&
+                  destination.length == length && memcmp(destination.bytes, object, length) == 0,
+                  "publish exact authorized bytes");
+        } else {
+            CHECK(result != VOS_SC_OK && memcmp(before, selected, sizeof(before)) == 0,
+                  "refused delivery must preserve destination");
+        }
+        const uint8_t empty[sizeof(*pending)] = {0};
+        CHECK(memcmp(pending, empty, sizeof(empty)) == 0, "erase consumed or canceled response");
+        destination = grant;
+        CHECK(vos_sc_deliver(&vault, &handle, 5u, &destination) != VOS_SC_OK &&
+              !destination.delivered, "no replay after success or refusal");
+    }
+    return 0;
+}
+
 static int test_end_to_end_software_and_unit_flows(void)
 {
     uint8_t hmac_key[VOS_SC_KEY_BYTES];
@@ -155,6 +288,28 @@ static int test_end_to_end_software_and_unit_flows(void)
     struct vos_sc_context_handle h_b;
     CHECK(vos_sc_register_tls_context(&vault, &reg_a, &h_a) == VOS_SC_OK, "reg ctx A");
     CHECK(vos_sc_register_tls_context(&vault, &reg_b, &h_b) == VOS_SC_OK, "reg ctx B");
+
+    /* Reinitialize identifiers with a different channel key and the same custody key. */
+    struct vos_sc_vault restart;
+    CHECK(vos_sc_vault_init(&restart, hmac_key, custody_key, cfg_digest, 2u) == VOS_SC_OK,
+          "restart custody");
+    struct vos_sc_tls_registration new_key = reg_a;
+    new_key.traffic_key[0] ^= 1u;
+    struct vos_sc_context_handle fresh;
+    CHECK(vos_sc_register_tls_context(&restart, &new_key, &fresh) == VOS_SC_OK &&
+          fresh.context_id == h_a.context_id && fresh.lifecycle_epoch == h_a.lifecycle_epoch &&
+          fresh.slot == h_a.slot, "restart repeats public identifiers");
+    struct vos_sc_session rekeyed;
+    CHECK(vos_sc_session_open(&rekeyed, &restart, &h_a, cfg_digest) == VOS_SC_ERR_HANDLE_AUTH,
+          "prior channel handle rejected on restart");
+    CHECK(vos_sc_session_open(&rekeyed, &restart, &fresh, cfg_digest) == VOS_SC_OK,
+          "fresh context succeeds after restart");
+    restart.next_context_id = UINT64_MAX;
+    CHECK(vos_sc_register_tls_context(&restart, &reg_b, &fresh) == VOS_SC_ERR_CAPACITY,
+          "no context id rollover");
+    restart.lifecycle_epoch = UINT64_MAX;
+    CHECK(vos_sc_advance_lifecycle(&restart) == VOS_SC_ERR_CAPACITY && !restart.initialized,
+          "no lifecycle rollover");
 
     /* Recompute the fixture binding from the registered key and exact input bytes. */
     uint8_t exp_a[VOS_ATLS_EXPORTER_BYTES];
@@ -258,11 +413,22 @@ static int test_end_to_end_software_and_unit_flows(void)
     CHECK(vault.account_charges[0] == 1u && vault.broker.account_used[0] == 1u,
           "quote charged account 0 once");
 
+    struct vos_sc_vault compromised = vault;
+    struct vos_sc_session waiting = sess_a;
+    CHECK(vos_sc_mark_key_exposed(&compromised, &h_a2) == VOS_SC_OK, "expose before appraisal");
+    CHECK(vos_sc_session_decide(&waiting, &compromised, &profile, &pol_sw, hmac_key,
+                                2u, ev_wire, ev_len) == VOS_SC_ERR_KEY_CUSTODY, "refuse after exposure");
+    waiting = sess_a;
     CHECK(vos_sc_session_decide(&sess_a, &vault, &profile, &pol_sw, hmac_key,
                                 2u, ev_wire, ev_len) == VOS_SC_OK,
           "decide A2 sw");
+    CHECK(vos_sc_session_decide(&waiting, &vault, &profile, &pol_sw, hmac_key,
+                                2u, ev_wire, ev_len) != VOS_SC_OK, "reject copied waiting session");
     CHECK(sess_a.attested_open == 1u && sess_a.conn.phase == VOS_ATLS_PHASE_OPEN,
           "session A2 open");
+
+    CHECK(test_local_delivery(&vault, &sess_a, &h_b, &profile, &freq, freq_wire, freq_len,
+                              obj_bytes, sizeof(obj_bytes)) == 0, "local delivery campaign");
 
     /* Multiple binding faults must close before the protocol advances. */
     struct vos_sc_session bad = sess_a;

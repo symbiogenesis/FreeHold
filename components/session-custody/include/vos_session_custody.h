@@ -70,6 +70,32 @@ struct vos_sc_tls_registration {
     uint8_t resumed;
 };
 
+/* Protected by the local owner. Keep this object live until the vault
+ * releases its reference. See the [delivery contract](../../../docs/implementation/attested-tls-protocol.md#local-delivery-checkpoint). */
+struct vos_sc_destination {
+    struct vos_sc_context_handle context;
+    uint64_t recipient;
+    uint64_t grant_epoch;
+    uint64_t expires;
+    struct vos_atls_fetch_request request;
+    uint8_t live;
+    uint8_t delivered;
+    uint32_t length;
+    uint8_t bytes[VOS_ATLS_MAX_OBJECT_BYTES];
+};
+
+struct vos_sc_pending {
+    const struct vos_sc_destination *destination;
+    uint64_t recipient;
+    uint64_t grant_epoch;
+    uint64_t expires;
+    struct vos_atls_profile profile;
+    size_t request_len;
+    uint8_t request[VOS_ATLS_MAX_FETCH_REQ_WIRE_BYTES];
+    size_t reply_len;
+    uint8_t reply[VOS_ATLS_MAX_FETCH_REP_WIRE_BYTES];
+};
+
 struct vos_sc_context_slot {
     uint8_t active;
     uint8_t retired;
@@ -84,6 +110,10 @@ struct vos_sc_context_slot {
     uint8_t config_digest[VOS_SC_DIGEST_BYTES];
     uint8_t traffic_key[VOS_SC_KEY_BYTES];
     uint8_t derived_exporter[VOS_ATLS_EXPORTER_BYTES];
+    uint8_t appraisal_pending;
+    uint64_t fetch_deadline;
+    uint8_t fetch_open;
+    struct vos_sc_pending pending;
     uint8_t handshake_complete;
     uint8_t server_authenticated;
     uint8_t early_data;
@@ -200,7 +230,7 @@ enum vos_sc_status vos_sc_session_begin(struct vos_sc_session *session,
                                         size_t *out_len);
 
 enum vos_sc_status vos_sc_session_decide(struct vos_sc_session *session,
-                                         const struct vos_sc_vault *vault,
+                                         struct vos_sc_vault *vault,
                                          const struct vos_atls_profile *profile,
                                          const struct vos_atls_appraisal_policy *policy,
                                          const uint8_t hmac_key[VOS_SC_KEY_BYTES],
@@ -209,7 +239,7 @@ enum vos_sc_status vos_sc_session_decide(struct vos_sc_session *session,
                                          size_t evidence_wire_len);
 
 enum vos_sc_status vos_sc_session_fetch_one(struct vos_sc_session *session,
-                                            const struct vos_sc_vault *vault,
+                                            struct vos_sc_vault *vault,
                                             const struct vos_atls_profile *profile,
                                             uint64_t now,
                                             const uint8_t *req_wire,
@@ -222,8 +252,20 @@ enum vos_sc_status vos_sc_session_fetch_one(struct vos_sc_session *session,
                                             size_t cap,
                                             size_t *out_reply_len);
 
+enum vos_sc_status vos_sc_stage_delivery(struct vos_sc_session *session,
+                                         struct vos_sc_vault *vault,
+                                         const struct vos_atls_profile *profile,
+                                         uint64_t now,
+                                         const struct vos_sc_destination *destination,
+                                         const uint8_t *request, size_t request_len,
+                                         const uint8_t *object, uint32_t object_len);
+
+enum vos_sc_status vos_sc_deliver(struct vos_sc_vault *vault,
+                                  const struct vos_sc_context_handle *handle,
+                                  uint64_t now, struct vos_sc_destination *destination);
+
 enum vos_sc_status vos_sc_session_reconnect(struct vos_sc_session *session,
-                                            const struct vos_sc_vault *vault,
+                                            struct vos_sc_vault *vault,
                                             const struct vos_sc_context_handle *new_ctx_handle,
                                             const uint8_t expected_config_digest[VOS_SC_DIGEST_BYTES]);
 

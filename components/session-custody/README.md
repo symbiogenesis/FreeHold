@@ -26,7 +26,9 @@ The companion statements define the custody and attestation boundaries.
   indicating a completed, server-authenticated TLS 1.3 handshake without
   resumption or early data. It checks `expected_config_digest` and rejects an
   all-zero traffic key before computing the fixture's binding and sealing a
-  `vos_sc_context_handle` with a MAC.
+  `vos_sc_context_handle` with a MAC. The version 2 MAC includes the channel
+  binding. A fresh channel key separates connections even when the vault
+  restarts with the same public identifiers.
 - **Authenticated credential binding (`vos_sc_quote_session`)**: Accepts no
   caller-supplied exporter argument. Authenticates both the opaque context handle
   and the delegated or root `vos_sc_cred_handle`, enforces unit ownership and
@@ -42,6 +44,16 @@ The companion statements define the custody and attestation boundaries.
   Binds the relying-party session to the expected configuration digest, active
   vault epoch, and protected `attested-tls` state machine with no unauthenticated
   object-fetch fallback.
+- **Local delivery (`vos_sc_stage_delivery`, `vos_sc_deliver`)** consumes the
+  same vault-held fetch permission as the direct reply API. Appraisal,
+  fetch and reconnect require a mutable vault so copying the session cannot
+  duplicate that permission. Staging keeps the reply private. Delivery
+  rechecks the channel, exact request, recipient, live grant, deadlines and
+  decoded object before writing once. Terminal attempts wipe the pending
+  reply. Keep the protected destination at a stable address until completion
+  or cancellation. The [delivery contract](../../docs/implementation/attested-tls-protocol.md#local-delivery-checkpoint)
+  assumes serialized calls, fresh traffic keys, a trusted grant owner,
+  monotonic time and no vault rollback.
 
 ## Validation
 
