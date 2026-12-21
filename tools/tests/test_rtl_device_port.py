@@ -66,6 +66,12 @@ def _stale_map() -> None:
         result = rtl.cmd_device_port_check(Namespace())
     ensure(result == 1 and socmap.ARTIFACT in output.getvalue() and not launch.called,
            "stale routing must refuse before simulation")
+    output = StringIO()
+    with (patch.object(socmap, "emit", return_value="stale"), patch.object(rtl, "_run_bench") as bench,
+          redirect_stdout(output)):
+        result = rtl.cmd_sramcheck(Namespace())
+    ensure(result == 1 and socmap.ARTIFACT in output.getvalue() and not bench.called,
+           "stale memory placement must refuse before SRAM simulation")
 
 
 def cases() -> list[Case]:
