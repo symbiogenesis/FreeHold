@@ -44,7 +44,7 @@
     },
     {
       "path": "tools/vos/cli/composer.py",
-      "sha256": "4c8984f53f52cc3486ec69ef69dd32611725b5b328063c50cfd29c0e43baa12e"
+      "sha256": "42ff28fd360d912ae03729fee4dd13a1ac6cc1c41b71bdaa99cac4ba39b9b29e"
     },
     {
       "path": "tools/composer/fixed-package.schema.json",
@@ -132,11 +132,15 @@
     },
     {
       "path": "tools/vos/composition_copy.py",
-      "sha256": "451f213346cf0571dbe6f7e13942f388da66a2b9fb8e221a27d7ad2d80131d7b"
+      "sha256": "7de3158cbd7c30118b24a130cf6b26deffb95a0f6fb84e239a713f8b012937cf"
     },
     {
       "path": "tools/vos/composition_copy_activation.py",
       "sha256": "69659952e69c64892f86a6fd31b82422a0a0af4173ee00d331ea45f94bde072d"
+    },
+    {
+      "path": "tools/vos/composition_copy_handoff.py",
+      "sha256": "e1ab12e95dbbbb610ff892c60ef1f9fd6f901c4a8d2d3671af553e241577c75a"
     },
     {
       "path": "tools/vos/composition_mmode.py",
@@ -316,7 +320,7 @@
     },
     {
       "path": "tools/vos/socmap.py",
-      "sha256": "5046fb96d028cd8d722834bed4ed9f82d03ccce78b59f9ff2663dbb6bbe4a893"
+      "sha256": "314791bbcb25fb3f560678a76f0c58bb3ad5ab5b31961e0eb19bba5864f27146"
     },
     {
       "path": "tools/vos/supervisor.py",
