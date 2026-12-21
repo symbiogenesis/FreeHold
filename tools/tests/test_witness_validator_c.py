@@ -144,6 +144,10 @@ def _oracle_wire_and_continuity() -> None:
            "checkpoint digest vector mismatch")
     ensure(sig0_wire[164:].hex() == "d684919f8df6e61bc6637f37fab4191b2ce1c377522a7c6748e982b7daaea89f",
            "VOSWIT01 HMAC vector mismatch")
+    successor = replace(pol, epoch=1, witnesses=tuple(_WireWitness(i, _make_key(i)) for i in range(40, 44)))
+    ensure(_transition_digest(pol, successor, cp).hex()
+           == "a261eea90bcece043b1a28103ad9ecb210f6d69d288b542316f4099cb891f38d",
+           "VOSWTT01 digest vector mismatch")
 
     # 1-of-2 split-view safety refusal against WitnessContinuity / witness.py
     p_1of2 = w.flat(2, 1, 0, scope="split-scope")
@@ -251,9 +255,9 @@ def _mutants(source: str) -> list[tuple[str, str, str]]:
         (
             "drop-2k-gt-n-plus-f",
             replaced(
-                "    return ((uint64_t)2u * (uint64_t)policy->k) >\n"
-                "           ((uint64_t)policy->n + (uint64_t)policy->f);",
-                "    return 1;",
+                "    return (uint64_t)2u * policy->k > (uint64_t)policy->n + policy->f\n"
+                "        ? VOS_WV_OK : VOS_WV_ERR_UNSAFE_POLICY;",
+                "    return VOS_WV_OK;",
                 "drop-2k-gt-n-plus-f",
             ),
             "1-of-2",

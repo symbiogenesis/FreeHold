@@ -409,6 +409,16 @@ static int test_pinned_python_vectors_and_wire_parsers(void)
     struct vos_wv_transition parsed_tr;
     CHECK(vos_wv_parse_transition(tr_wire, tr_len, &parsed_tr) == VOS_WV_OK,
           "parse valid transition");
+    static const uint8_t expected_tr_dig[VOS_WV_DIGEST_BYTES] = {
+        0xa2u, 0x61u, 0xeeu, 0xa9u, 0x0bu, 0xceu, 0xceu, 0x04u,
+        0x3bu, 0x1au, 0x28u, 0x10u, 0x3au, 0xd9u, 0xecu, 0xb2u,
+        0x10u, 0xf6u, 0xd6u, 0x9du, 0x28u, 0x8bu, 0x54u, 0x23u,
+        0x16u, 0xf4u, 0x09u, 0x9cu, 0xb8u, 0x91u, 0xf3u, 0x8du
+    };
+    struct vos_wv_hash td;
+    CHECK(vos_wv_transition_digest(&parsed_tr, &td) == VOS_WV_OK &&
+          memcmp(td.bytes, expected_tr_dig, sizeof(expected_tr_dig)) == 0,
+          "VOSWTT01 digest matches Python vector");
     tr_wire[tr_len] = 0x11u;
     CHECK(vos_wv_parse_transition(tr_wire, tr_len + 1u, &parsed_tr) == VOS_WV_ERR_TRAILING_BYTES,
           "reject trailing wire bytes in transition");
@@ -423,9 +433,30 @@ static int test_pinned_python_vectors_and_wire_parsers(void)
     struct vos_wv_rebootstrap parsed_rb;
     CHECK(vos_wv_parse_rebootstrap(rb_wire, rb_len, &parsed_rb) == VOS_WV_OK,
           "parse valid rebootstrap");
+    uint8_t encoded[sizeof(rb_wire)];
+    CHECK(encode_rebootstrap_wire(&parsed_rb, encoded, sizeof(encoded)) == rb_len &&
+          memcmp(encoded, rb_wire, rb_len) == 0, "rebootstrap preserves exact wire bytes");
     rb_wire[rb_len] = 0x22u;
     CHECK(vos_wv_parse_rebootstrap(rb_wire, rb_len + 1u, &parsed_rb) == VOS_WV_ERR_TRAILING_BYTES,
           "reject trailing wire bytes in rebootstrap");
+
+    memset(&parsed_tr, 0xA5, sizeof(parsed_tr));
+    memset(&parsed_rb, 0xA5, sizeof(parsed_rb));
+    uint8_t untouched[sizeof(parsed_rb)];
+    memset(untouched, 0xA5, sizeof(untouched));
+    for (size_t i = 0u; i < tr_len; ++i) {
+        CHECK(vos_wv_parse_transition(tr_wire, i, &parsed_tr) == VOS_WV_ERR_MALFORMED_WIRE &&
+              memcmp(&parsed_tr, untouched, sizeof(parsed_tr)) == 0,
+              "truncated transition leaves output untouched");
+    }
+    for (size_t i = 0u; i < rb_len; ++i) {
+        CHECK(vos_wv_parse_rebootstrap(rb_wire, i, &parsed_rb) == VOS_WV_ERR_MALFORMED_WIRE &&
+              memcmp(&parsed_rb, untouched, sizeof(parsed_rb)) == 0,
+              "truncated rebootstrap leaves output untouched");
+    }
+    put_le32_t(tr_wire + 12u + 28u, 0u);
+    CHECK(vos_wv_parse_transition(tr_wire, tr_len - 1u, &parsed_tr) == VOS_WV_ERR_INVALID_POLICY,
+          "invalid old policy precedes a truncated anchor");
 
     return 0;
 }
@@ -474,6 +505,8 @@ static int test_policy_safety_and_one_of_two_refusal(void)
     struct vos_wv_client client;
     const struct vos_wv_checkpoint empty_cp = make_checkpoint(NULL, 0u);
     const struct vos_wv_hash init_gen = make_hash(0x01u);
+    CHECK(vos_wv_client_init(&client, &dup_key, &empty_cp, &init_gen, boot_key)
+          == VOS_WV_ERR_INVALID_POLICY, "invalid policy is distinct from an unsafe quorum");
     CHECK(vos_wv_client_init(&client, &parsed_1of2, &empty_cp, &init_gen, boot_key)
           == VOS_WV_ERR_UNSAFE_POLICY, "refuse 1-of-2 client init");
 
