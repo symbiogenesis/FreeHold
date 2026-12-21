@@ -30,6 +30,7 @@ acceptance is the bank's and is carried as a wait instead.
 """
 
 from collections import deque
+from collections.abc import Iterator
 from dataclasses import dataclass
 
 # A request is (bank, occupancy) or (bank, occupancy, hart); `check` refuses any
@@ -39,6 +40,7 @@ type Batch = tuple[Request, ...]
 # One request in the fabric: bank, cycles to and including acceptance, occupancy, hart.
 type Flight = tuple[int, int, int, int]
 type State = tuple[int, tuple[int, ...], tuple[Flight, ...]]
+type History[S] = dict[S, tuple[S, Batch] | None]
 
 
 @dataclass(frozen=True)
@@ -105,6 +107,66 @@ def _validate(contract: Contract) -> tuple[tuple[Batch, ...], tuple[int, ...]]:
     return refresh, paths
 
 
+def _backtrack[S](history: History[S], state: S,
+                  batch: Batch | None) -> Iterator[tuple[S, Batch]]:
+    """Walk first-discovery edges backwards, including a failing issue if present."""
+    if batch is not None:
+        yield state, batch
+    while (edge := history[state]) is not None:
+        yield edge
+        state = edge[0]
+
+
+def _trace[S](history: History[S], state: S, batch: Batch | None = None) -> tuple[Batch, ...]:
+    batches = [requests for _, requests in _backtrack(history, state, batch)]
+    batches.reverse()
+    return tuple(batches)
+
+
+def _reserve(busy: tuple[int, ...], flight: tuple[Flight, ...], refresh: Batch,
+             drain: int) -> tuple[list[int], list[Flight], int] | str:
+    """Apply refresh and in-flight arrivals once before considering any new issue."""
+    reserved = list(busy)
+    for bank, duration in refresh:
+        if busy[bank]:
+            return "refresh-overlap"
+        reserved[bank] = duration
+    launched: list[Flight] = []
+    for bank, remaining, occupancy, hart in flight:
+        if remaining > drain:
+            drain = remaining
+        if remaining > 1:
+            launched.append((bank, remaining - 1, occupancy, hart))
+        elif reserved[bank]:
+            return "path-blocked"
+        elif launched and any(other == hart for _, _, _, other in launched):
+            return "order-inverted"
+        else:
+            reserved[bank] = occupancy
+    return reserved, launched, drain
+
+
+def _issue(table: Contract, phase: int, paths: tuple[int, ...], reserved: list[int],
+           launched: list[Flight], batch: Batch) -> State | str:
+    """Try one joint alternative, preserving the common reservations for its siblings."""
+    if len(batch) > table.grants[phase]:
+        return "arrival-blocked"
+    accepting = reserved.copy()
+    issued = launched.copy()
+    for request in batch:
+        bank, occupancy, hart = _fields(request)
+        if paths[bank]:
+            issued.append((bank, paths[bank], occupancy, hart))
+        elif accepting[bank]:
+            return "arrival-blocked"
+        elif issued and any(other == hart for _, _, _, other in issued):
+            return "order-inverted"
+        else:
+            accepting[bank] = occupancy
+    return ((phase + 1) % len(table.grants),
+            tuple(cycles - 1 if cycles else 0 for cycles in accepting), tuple(issued))
+
+
 def check(contract: Contract) -> Result:
     """Explore to closure, or return a trace reaching an earliest failing cycle.
 
@@ -114,49 +176,21 @@ def check(contract: Contract) -> Result:
     refresh, paths = _validate(contract)
     initial: State = (0, (0,) * contract.banks, ())
     pending: deque[State] = deque([initial])
-    history: dict[State, tuple[Batch, ...]] = {initial: ()}
+    history: History[State] = {initial: None}
     drain = 0
     while pending:
         state = pending.popleft()
         phase, busy, flight = state
-        prefix = history[state]
-        drain = max([drain, *(remaining for _, remaining, _, _ in flight)])
-        reserved = list(busy)
-        for entry in refresh[phase]:
-            if busy[entry[0]]:
-                return Result(False, len(history), prefix, state, "refresh-overlap")
-            reserved[entry[0]] = entry[1]
-        launched: list[Flight] = []
-        for bank, remaining, occupancy, hart in flight:
-            if remaining > 1:
-                launched.append((bank, remaining - 1, occupancy, hart))
-            elif reserved[bank]:
-                return Result(False, len(history), prefix, state, "path-blocked")
-            elif any(other == hart for _, _, _, other in launched):
-                return Result(False, len(history), prefix, state, "order-inverted")
-            else:
-                reserved[bank] = occupancy
+        reservation = _reserve(busy, flight, refresh[phase], drain)
+        if isinstance(reservation, str):
+            return Result(False, len(history), _trace(history, state), state, reservation)
+        reserved, launched, drain = reservation
         for batch in contract.arrivals[phase]:
-            trace = (*prefix, batch)
-            if len(batch) > contract.grants[phase]:
-                return Result(False, len(history), trace, state, "arrival-blocked")
-            accepting = list(reserved)
-            issued = list(launched)
-            for request in batch:
-                bank, occupancy, hart = _fields(request)
-                if paths[bank]:
-                    issued.append((bank, paths[bank], occupancy, hart))
-                elif accepting[bank]:
-                    return Result(False, len(history), trace, state, "arrival-blocked")
-                elif any(other == hart for _, _, _, other in issued):
-                    return Result(False, len(history), trace, state, "order-inverted")
-                else:
-                    accepting[bank] = occupancy
-            successor: State = ((phase + 1) % len(contract.grants),
-                                tuple(max(0, cycles - 1) for cycles in accepting),
-                                tuple(issued))
+            successor = _issue(contract, phase, paths, reserved, launched, batch)
+            if isinstance(successor, str):
+                return Result(False, len(history), _trace(history, state, batch), state, successor)
             if successor not in history:
-                history[successor] = trace
+                history[successor] = (state, batch)
                 pending.append(successor)
     return Result(True, len(history), drain=drain)
 
