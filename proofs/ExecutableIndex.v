@@ -1560,6 +1560,44 @@ Proof.
     rewrite (app_of_take_and_drop nat (halve (length cs)) cs). reflexivity.
 Qed.
 
+(* Replacing a routed child changes only its part of the flattened map.
+   The sibling subtrees on both sides still read from the original arena. *)
+Lemma publish_spliced_branch_flattens :
+  forall (ka : KeyAlgebra) (g : Geometry) (f : nat) (ar ar1 : Arena ka)
+         (ss : list (Key ka)) (P Q : list nat) (x a : nat)
+         (sp : option (prod (Key ka) nat)) (ar' : Arena ka) (gr : Grown ka),
+    all_of (spans ka ar f) (P ++ x :: Q) = true ->
+    appended ka ar ar1 ->
+    spans ka ar1 f a = true ->
+    (forall s r, sp = Some (pair s r) -> spans ka ar1 f r = true) ->
+    (let '(ss', cs') := splice ka (length P) a sp ss (P ++ x :: Q) in
+     publish_branch ka g ar1 ss' cs') = Some (pair ar' gr) ->
+    flatten_grown ka ar' (S f) gr =
+      flat_map (flatten ka ar f) P ++ flatten_grown ka ar1 f (pair a sp)
+      ++ flat_map (flatten ka ar f) Q.
+Proof.
+  intros ka g f ar ar1 ss P Q x a sp ar' gr Hkids [ ext He ] Ha Hr H.
+  destruct (splice ka (length P) a sp ss (P ++ x :: Q)) as [ ss' cs' ] eqn:Esp.
+  assert (Hkids1 : all_of (spans ka ar1 f) (P ++ x :: Q) = true).
+  { rewrite He. apply (all_of_mono nat (spans ka ar f) (spans ka (app ar ext) f));
+      [ intros y Hy; exact (spans_frame ka f ar ext y Hy) | exact Hkids ]. }
+  rewrite (publish_branch_flattens ka g f ar1 ss' cs' ar' gr
+             (splice_spans ka f ar1 (length P) a sp ss _ ss' cs' Hkids1 Ha Hr Esp) H).
+  assert (Hframe : forall ys, all_of (spans ka ar f) ys = true ->
+            flat_map (flatten ka ar1 f) ys = flat_map (flatten ka ar f) ys).
+  { intros ys Hy. rewrite He. exact (flat_map_agree nat (prod (Key ka) nat)
+      (flatten ka (app ar ext) f) (flatten ka ar f) (spans ka ar f) ys Hy
+      (fun y Hspan => flatten_frame ka f ar ext y Hspan)). }
+  rewrite all_of_app in Hkids. apply andb_true_iff in Hkids as [ HP HQ ].
+  simpl in HQ. apply andb_true_iff in HQ as [ _ HQ ].
+  destruct sp as [ [ s r ] | ]; unfold splice in Esp;
+    rewrite (take_app_exact nat P (x :: Q) (length P) eq_refl),
+      (drop_after nat P Q x (length P) eq_refl) in Esp;
+    injection Esp as _ E; rewrite <- E, flat_map_app, flat_map_cons, (Hframe P HP).
+  - rewrite flat_map_cons, (Hframe Q HQ), flatten_grown_two, app_assoc_of. reflexivity.
+  - rewrite (Hframe Q HQ). reflexivity.
+Qed.
+
 (* S2 (R-10-003, the B+ arm of R-10-004): insertion implements logical-map
    insertion, including replacement and splits. The input must be admitted;
    insert does not check it. This is separate from R-10-036's checkpoint
@@ -1585,78 +1623,24 @@ Proof.
   - destruct (en_kids nd) as [ | c cs ].
     + exact (publish_leaf_flattens ka g ar _ ar' gr (S f) H).
     + apply andb_true_iff in Hadm as [ Hrise Hchain ].
-      destruct (nth_error (cons c cs) (route ka k (en_seps nd)))
-        as [ x | ] eqn:Ex; [ | discriminate H ].
-      assert (Exm : mem_of x (cons c cs) = true)
-        by exact (nth_error_mem (cons c cs) (route ka k (en_seps nd)) x Ex).
-      destruct (insert ka g ar f x k v) as [ [ ar1 [ a0 sp0 ] ] | ] eqn:E1;
-        [ | discriminate H ].
-      destruct (splice ka (route ka k (en_seps nd)) a0 sp0 (en_seps nd)
-                       (cons c cs)) as [ ss' cs' ] eqn:Esp.
+      destruct (chain_splits ka g f ar (en_seps nd) (cons c cs) lo hi k
+                  Hrise Hchain Hw)
+        as [ P [ Q [ x [ lo' [ hi' [ Hcat [ Hlen
+             [ Hadm' [ Hw' [ Hbelow Habove ] ] ] ] ] ] ] ] ] ].
       assert (Hkids : all_of (spans ka ar f) (cons c cs) = true)
         by exact (chain_all ka (admitted ka g ar f) (spans ka ar f)
                     (en_seps nd) (cons c cs) lo hi
                     (fun l h y Hy => admitted_spans ka g f ar l h y Hy) Hchain).
-      destruct (an_insert_only_appends ka g f ar x k v ar1 (pair a0 sp0) E1)
-        as [ ext He ].
-      assert (Hkids1 : all_of (spans ka ar1 f) (cons c cs) = true).
-      { rewrite He.
-        apply (all_of_mono nat (spans ka ar f) (spans ka (app ar ext) f));
-          [ intros y Hy; exact (spans_frame ka f ar ext y Hy) | exact Hkids ]. }
-      destruct (an_insert_publishes_spanning_nodes ka g f ar x k v ar1 a0 sp0
-                  (all_of_elim (spans ka ar f) (cons c cs) x Hkids Exm) E1)
-        as [ Ha0 Hr0 ].
-      rewrite (publish_branch_flattens ka g f ar1 ss' cs' ar' gr
-                 (splice_spans ka f ar1 (route ka k (en_seps nd)) a0 sp0
-                    (en_seps nd) (cons c cs) ss' cs' Hkids1 Ha0 Hr0 Esp) H).
-      destruct (chain_splits ka g f ar (en_seps nd) (cons c cs) lo hi k
-                  Hrise Hchain Hw)
-        as [ P [ Q [ c' [ lo' [ hi' [ Hcat [ Hlen
-             [ Hadm' [ Hw' [ Hbelow Habove ] ] ] ] ] ] ] ] ] ].
-      assert (Hx : c' = x).
-      { rewrite Hcat in Ex. rewrite <- Hlen in Ex.
-        rewrite (nth_error_app_mid nat P Q c') in Ex.
-        congruence. }
-      rewrite Hx in Hcat. rewrite Hx in Hadm'.
-      assert (HIH : flatten_grown ka ar1 f (pair a0 sp0)
-                    = ins ka k v (flatten ka ar f x))
-        by exact (IH ar lo' hi' x k v ar1 (pair a0 sp0) Hadm' Hw' E1).
-      assert (Htake : take (route ka k (en_seps nd)) (cons c cs) = P).
-      { rewrite Hcat. rewrite <- Hlen.
-        exact (take_app_exact nat P (cons x Q) (length P) eq_refl). }
-      assert (Hdrop : drop (S (route ka k (en_seps nd))) (cons c cs) = Q).
-      { rewrite Hcat. rewrite <- Hlen.
-        exact (drop_after nat P Q x (length P) eq_refl). }
-      assert (Hdrop2 : drop (route ka k (en_seps nd)) cs = Q) by exact Hdrop.
-      assert (Hsplit : all_of (spans ka ar f) P = true
-                       /\ all_of (spans ka ar f) Q = true).
-      { rewrite Hcat in Hkids. rewrite all_of_app in Hkids.
-        apply andb_true_iff in Hkids as [ HA HB ]. simpl in HB.
-        apply andb_true_iff in HB as [ _ HB ]. split; assumption. }
-      destruct Hsplit as [ HPs HQs ].
-      assert (HFP : flat_map (flatten ka ar1 f) P = flat_map (flatten ka ar f) P).
-      { rewrite He. exact (flat_map_agree nat (prod (Key ka) nat)
-          (flatten ka (app ar ext) f) (flatten ka ar f) (spans ka ar f) P HPs
-          (fun y Hy => flatten_frame ka f ar ext y Hy)). }
-      assert (HFQ : flat_map (flatten ka ar1 f) Q = flat_map (flatten ka ar f) Q).
-      { rewrite He. exact (flat_map_agree nat (prod (Key ka) nat)
-          (flatten ka (app ar ext) f) (flatten ka ar f) (spans ka ar f) Q HQs
-          (fun y Hy => flatten_frame ka f ar ext y Hy)). }
-      rewrite Hcat. rewrite flat_map_app. rewrite flat_map_cons.
-      rewrite (ins_into_right ka k v (flat_map (flatten ka ar f) P)
-                 (app (flatten ka ar f x) (flat_map (flatten ka ar f) Q))
-                 Hbelow).
-      rewrite (ins_into_left ka k v (flatten ka ar f x)
-                 (flat_map (flatten ka ar f) Q) Habove).
-      destruct sp0 as [ [ s1 r1 ] | ]; simpl in Esp, HIH;
-        injection Esp as Es1 Es2; rewrite <- Es2; rewrite Htake; rewrite Hdrop2.
-      * rewrite flat_map_app. rewrite flat_map_cons. rewrite flat_map_cons.
-        rewrite HFP. rewrite HFQ. rewrite <- HIH.
-        rewrite (app_assoc_of (prod (Key ka) nat) (flatten ka ar1 f a0)
-                   (flatten ka ar1 f r1) (flat_map (flatten ka ar f) Q)).
-        reflexivity.
-      * rewrite flat_map_app. rewrite flat_map_cons.
-        rewrite HFP. rewrite HFQ. rewrite <- HIH. reflexivity.
+      rewrite Hcat in Hkids, H |- *. rewrite <- Hlen, nth_error_app_mid in H.
+      destruct (insert ka g ar f x k v) as [ [ ar1 [ a sp ] ] | ] eqn:E1;
+        [ | discriminate H ].
+      destruct (an_insert_publishes_spanning_nodes ka g f ar x k v ar1 a sp
+                  (admitted_spans ka g f ar lo' hi' x Hadm') E1) as [ Ha Hr ].
+      rewrite (publish_spliced_branch_flattens ka g f ar ar1 (en_seps nd) P Q x a sp
+                 ar' gr Hkids (an_insert_only_appends ka g f ar x k v ar1 _ E1) Ha Hr H).
+      rewrite flat_map_app, flat_map_cons.
+      rewrite (ins_into_right ka k v _ _ Hbelow), (ins_into_left ka k v _ _ Habove).
+      rewrite (IH ar lo' hi' x k v ar1 (pair a sp) Hadm' Hw' E1). reflexivity.
 Qed.
 
 (* insert_checked rechecks structural and ordering admission on output and
@@ -1754,6 +1738,56 @@ Qed.
    height that walk needs comes back with the result.
    ========================================================================= *)
 
+(* A checked child result already determines the new root's map. The
+   extra allocation on a split adds one level without changing that map. *)
+Lemma checked_root_answers_the_grown_map :
+  forall (ka : KeyAlgebra) (g : Geometry) (fuel : nat) (ar1 : Arena ka)
+         (lo hi : Bound ka) (gr : Grown ka) (ar2 : Arena ka)
+         (root height : nat) (q : Key ka),
+    admitted_grown ka g ar1 fuel lo hi gr = true ->
+    within ka lo hi q = true ->
+    (match gr with
+     | pair a None => Some (pair ar1 (pair a fuel))
+     | pair a (Some (pair s r)) =>
+         match alloc ka g ar1 (branch_of ka (cons s nil) (cons a (cons r nil))) with
+         | None => None
+         | Some (pair nr ar3) =>
+             if andb (arena_ok ka g ar3) (admitted ka g ar3 (S fuel) lo hi nr)
+             then Some (pair ar3 (pair nr (S fuel))) else None
+         end
+     end) = Some (pair ar2 (pair root height)) ->
+    admitted ka g ar2 height lo hi root = true
+    /\ flatten ka ar2 height root = flatten_grown ka ar1 fuel gr
+    /\ lookup ka ar2 height root q = look ka q (flatten_grown ka ar1 fuel gr).
+Proof.
+  intros ka g fuel ar1 lo hi gr ar2 root height q Hag Hq H.
+  assert (Hroot : admitted ka g ar2 height lo hi root = true
+                  /\ flatten ka ar2 height root = flatten_grown ka ar1 fuel gr).
+  { destruct gr as [ a [ [ s r ] | ] ].
+    - destruct (alloc ka g ar1 (branch_of ka (cons s nil) (cons a (cons r nil))))
+        as [ [ nr ar3 ] | ] eqn:E; [ | discriminate H ].
+      destruct (andb (arena_ok ka g ar3)
+                     (admitted ka g ar3 (S fuel) lo hi nr)) eqn:Hadm;
+        [ | discriminate H ].
+      injection H as H1 H2 H3. rewrite <- H1, <- H2, <- H3.
+      apply andb_true_iff in Hadm as [ _ Hadm ]. split; [ exact Hadm | ].
+      simpl in Hag. apply andb_true_iff in Hag as [ _ Hag ].
+      apply andb_true_iff in Hag as [ Ha Hr ].
+      destruct (alloc_appended ka g ar1 _ nr ar3 E) as [ [ ext He ] _ ].
+      rewrite (flatten_of_branch ka ar3 fuel nr (cons s nil) (cons a (cons r nil))
+                 (alloc_node ka g ar1 _ nr ar3 E)).
+      rewrite flat_map_cons, flat_map_cons. simpl. rewrite app_nil_r, He.
+      rewrite (flatten_frame ka fuel ar1 ext a
+                 (admitted_spans ka g fuel ar1 lo (Some s) a Ha)).
+      rewrite (flatten_frame ka fuel ar1 ext r
+                 (admitted_spans ka g fuel ar1 (Some s) hi r Hr)). reflexivity.
+    - injection H as H1 H2 H3. rewrite <- H1, <- H2, <- H3.
+      split; [ exact Hag | reflexivity ]. }
+  destruct Hroot as [ Hadm Hflat ]. split; [ exact Hadm | split; [ exact Hflat | ] ].
+  rewrite (lookup_answers_the_logical_map ka g height ar2 lo hi root q Hadm Hq).
+  rewrite Hflat. reflexivity.
+Qed.
+
 (*| discharges: R-10-003, R-10-010 |*)
 Theorem a_checked_root_insert_answers_the_logical_map :
   forall (ka : KeyAlgebra) (g : Geometry) (fuel : nat) (ar : Arena ka)
@@ -1771,51 +1805,13 @@ Proof.
   intros ka g fuel ar lo hi b k v ar2 root height q Hadm Hk Hq H.
   unfold insert_root in H.
   destruct (insert_checked ka g ar fuel lo hi b k v)
-    as [ [ ar1 [ a [ [ s r ] | ] ] ] | ] eqn:E1; [ | | discriminate H ].
-  - (* the root split: a new root is published above the two halves *)
-    destruct (alloc ka g ar1 (branch_of ka (cons s nil) (cons a (cons r nil))))
-      as [ [ nr ar3 ] | ] eqn:E2; [ | discriminate H ].
-    destruct (andb (arena_ok ka g ar3)
-                   (admitted ka g ar3 (S fuel) lo hi nr)) eqn:E3;
-      [ | discriminate H ].
-    injection H as H1 H2 H3.
-    apply andb_true_iff in E3 as [ _ E3 ].
-    destruct (a_checked_insert_publishes_an_admitted_result ka g fuel ar lo hi b
-                k v ar1 (pair a (Some (pair s r))) E1) as [ _ [ Hag Hins ] ].
-    simpl in Hag. apply andb_true_iff in Hag as [ _ Hag ].
-    apply andb_true_iff in Hag as [ Ha Hr ].
-    destruct (alloc_appended ka g ar1 _ nr ar3 E2) as [ [ ext He ] _ ].
-    assert (Hflat : flatten ka ar3 (S fuel) nr
-                    = ins ka k v (flatten ka ar fuel b)).
-    { rewrite (flatten_of_branch ka ar3 fuel nr (cons s nil)
-                 (cons a (cons r nil))
-                 (alloc_node ka g ar1 _ nr ar3 E2)).
-      rewrite flat_map_cons. rewrite flat_map_cons. simpl.
-      rewrite app_nil_r. rewrite He.
-      rewrite (flatten_frame ka fuel ar1 ext a
-                 (admitted_spans ka g fuel ar1 lo (Some s) a Ha)).
-      rewrite (flatten_frame ka fuel ar1 ext r
-                 (admitted_spans ka g fuel ar1 (Some s) hi r Hr)).
-      rewrite <- (flatten_grown_two ka ar1 fuel a r s).
-      exact (an_insert_represents_the_logical_map ka g fuel ar lo hi b k v ar1
-               (pair a (Some (pair s r))) Hadm Hk Hins). }
-    rewrite <- H1. rewrite <- H2. rewrite <- H3.
-    split; [ exact E3 | split; [ exact Hflat | ] ].
-    rewrite (lookup_answers_the_logical_map ka g (S fuel) ar3 lo hi nr q E3 Hq).
-    rewrite Hflat. reflexivity.
-  - (* no root split: the published node is the new root at the same height *)
-    injection H as H1 H2 H3.
-    destruct (a_checked_insert_publishes_an_admitted_result ka g fuel ar lo hi b
-                k v ar1 (pair a None) E1) as [ _ [ Hag Hins ] ].
-    simpl in Hag.
-    assert (Hflat : flatten ka ar1 fuel a = ins ka k v (flatten ka ar fuel b)).
-    { rewrite <- (flatten_grown_one ka ar1 fuel a).
-      exact (an_insert_represents_the_logical_map ka g fuel ar lo hi b k v ar1
-               (pair a None) Hadm Hk Hins). }
-    rewrite <- H1. rewrite <- H2. rewrite <- H3.
-    split; [ exact Hag | split; [ exact Hflat | ] ].
-    rewrite (lookup_answers_the_logical_map ka g fuel ar1 lo hi a q Hag Hq).
-    rewrite Hflat. reflexivity.
+    as [ [ ar1 gr ] | ] eqn:E; [ | discriminate H ].
+  destruct (a_checked_insert_publishes_an_admitted_result ka g fuel ar lo hi b
+              k v ar1 gr E) as [ _ [ Hag Hedit ] ].
+  rewrite <- (an_insert_represents_the_logical_map ka g fuel ar lo hi b k v ar1 gr
+                Hadm Hk Hedit).
+  exact (checked_root_answers_the_grown_map ka g fuel ar1 lo hi gr ar2 root height q
+           Hag Hq H).
 Qed.
 
 (* Occupancy and equal leaf depth are separate properties.
@@ -4150,78 +4146,24 @@ Proof.
   - destruct (en_kids nd) as [ | c cs ].
     + exact (publish_leaf_flattens ka g ar _ ar' gr (S f) H).
     + apply andb_true_iff in Hadm as [ Hrise Hchain ].
-      destruct (nth_error (cons c cs) (route ka k (en_seps nd)))
-        as [ x | ] eqn:Ex; [ | discriminate H ].
-      assert (Exm : mem_of x (cons c cs) = true)
-        by exact (nth_error_mem (cons c cs) (route ka k (en_seps nd)) x Ex).
-      destruct (delete_tree ka g ar f x k) as [ [ ar1 [ a0 sp0 ] ] | ] eqn:E1;
-        [ | discriminate H ].
-      destruct (splice ka (route ka k (en_seps nd)) a0 sp0 (en_seps nd)
-                       (cons c cs)) as [ ss' cs' ] eqn:Esp.
+      destruct (chain_splits ka g f ar (en_seps nd) (cons c cs) lo hi k
+                  Hrise Hchain Hw)
+        as [ P [ Q [ x [ lo' [ hi' [ Hcat [ Hlen
+             [ Hadm' [ Hw' [ Hbelow Habove ] ] ] ] ] ] ] ] ] ].
       assert (Hkids : all_of (spans ka ar f) (cons c cs) = true)
         by exact (chain_all ka (admitted ka g ar f) (spans ka ar f)
                     (en_seps nd) (cons c cs) lo hi
                     (fun l h y Hy => admitted_spans ka g f ar l h y Hy) Hchain).
-      destruct (a_delete_only_appends ka g f ar x k ar1 (pair a0 sp0) E1)
-        as [ ext He ].
-      assert (Hkids1 : all_of (spans ka ar1 f) (cons c cs) = true).
-      { rewrite He.
-        apply (all_of_mono nat (spans ka ar f) (spans ka (app ar ext) f));
-          [ intros y Hy; exact (spans_frame ka f ar ext y Hy) | exact Hkids ]. }
-      destruct (a_delete_publishes_spanning_nodes ka g f ar x k ar1 a0 sp0
-                  (all_of_elim (spans ka ar f) (cons c cs) x Hkids Exm) E1)
-        as [ Ha0 Hr0 ].
-      rewrite (publish_branch_flattens ka g f ar1 ss' cs' ar' gr
-                 (splice_spans ka f ar1 (route ka k (en_seps nd)) a0 sp0
-                    (en_seps nd) (cons c cs) ss' cs' Hkids1 Ha0 Hr0 Esp) H).
-      destruct (chain_splits ka g f ar (en_seps nd) (cons c cs) lo hi k
-                  Hrise Hchain Hw)
-        as [ P [ Q [ c' [ lo' [ hi' [ Hcat [ Hlen
-             [ Hadm' [ Hw' [ Hbelow Habove ] ] ] ] ] ] ] ] ] ].
-      assert (Hx : c' = x).
-      { rewrite Hcat in Ex. rewrite <- Hlen in Ex.
-        rewrite (nth_error_app_mid nat P Q c') in Ex.
-        congruence. }
-      rewrite Hx in Hcat. rewrite Hx in Hadm'.
-      assert (HIH : flatten_grown ka ar1 f (pair a0 sp0)
-                    = del ka k (flatten ka ar f x))
-        by exact (IH ar lo' hi' x k ar1 (pair a0 sp0) Hadm' Hw' E1).
-      assert (Htake : take (route ka k (en_seps nd)) (cons c cs) = P).
-      { rewrite Hcat. rewrite <- Hlen.
-        exact (take_app_exact nat P (cons x Q) (length P) eq_refl). }
-      assert (Hdrop : drop (S (route ka k (en_seps nd))) (cons c cs) = Q).
-      { rewrite Hcat. rewrite <- Hlen.
-        exact (drop_after nat P Q x (length P) eq_refl). }
-      assert (Hdrop2 : drop (route ka k (en_seps nd)) cs = Q) by exact Hdrop.
-      assert (Hsplit : all_of (spans ka ar f) P = true
-                       /\ all_of (spans ka ar f) Q = true).
-      { rewrite Hcat in Hkids. rewrite all_of_app in Hkids.
-        apply andb_true_iff in Hkids as [ HA HB ]. simpl in HB.
-        apply andb_true_iff in HB as [ _ HB ]. split; assumption. }
-      destruct Hsplit as [ HPs HQs ].
-      assert (HFP : flat_map (flatten ka ar1 f) P = flat_map (flatten ka ar f) P).
-      { rewrite He. exact (flat_map_agree nat (prod (Key ka) nat)
-          (flatten ka (app ar ext) f) (flatten ka ar f) (spans ka ar f) P HPs
-          (fun y Hy => flatten_frame ka f ar ext y Hy)). }
-      assert (HFQ : flat_map (flatten ka ar1 f) Q = flat_map (flatten ka ar f) Q).
-      { rewrite He. exact (flat_map_agree nat (prod (Key ka) nat)
-          (flatten ka (app ar ext) f) (flatten ka ar f) (spans ka ar f) Q HQs
-          (fun y Hy => flatten_frame ka f ar ext y Hy)). }
-      rewrite Hcat. rewrite flat_map_app. rewrite flat_map_cons.
-      rewrite (del_into_right ka k (flat_map (flatten ka ar f) P)
-                 (app (flatten ka ar f x) (flat_map (flatten ka ar f) Q))
-                 Hbelow).
-      rewrite (del_into_left ka k (flatten ka ar f x)
-                 (flat_map (flatten ka ar f) Q) Habove).
-      destruct sp0 as [ [ s1 r1 ] | ]; simpl in Esp, HIH;
-        injection Esp as Es1 Es2; rewrite <- Es2; rewrite Htake; rewrite Hdrop2.
-      * rewrite flat_map_app. rewrite flat_map_cons. rewrite flat_map_cons.
-        rewrite HFP. rewrite HFQ. rewrite <- HIH.
-        rewrite (app_assoc_of (prod (Key ka) nat) (flatten ka ar1 f a0)
-                   (flatten ka ar1 f r1) (flat_map (flatten ka ar f) Q)).
-        reflexivity.
-      * rewrite flat_map_app. rewrite flat_map_cons.
-        rewrite HFP. rewrite HFQ. rewrite <- HIH. reflexivity.
+      rewrite Hcat in Hkids, H |- *. rewrite <- Hlen, nth_error_app_mid in H.
+      destruct (delete_tree ka g ar f x k) as [ [ ar1 [ a sp ] ] | ] eqn:E1;
+        [ | discriminate H ].
+      destruct (a_delete_publishes_spanning_nodes ka g f ar x k ar1 a sp
+                  (admitted_spans ka g f ar lo' hi' x Hadm') E1) as [ Ha Hr ].
+      rewrite (publish_spliced_branch_flattens ka g f ar ar1 (en_seps nd) P Q x a sp
+                 ar' gr Hkids (a_delete_only_appends ka g f ar x k ar1 _ E1) Ha Hr H).
+      rewrite flat_map_app, flat_map_cons.
+      rewrite (del_into_right ka k _ _ Hbelow), (del_into_left ka k _ _ Habove).
+      rewrite (IH ar lo' hi' x k ar1 (pair a sp) Hadm' Hw' E1). reflexivity.
 Qed.
 
 Theorem a_checked_delete_publishes_an_admitted_result :
@@ -4260,49 +4202,13 @@ Proof.
   intros ka g fuel ar lo hi b k ar2 root height q Hadm Hk Hq H.
   unfold delete_root in H.
   destruct (delete_checked ka g ar fuel lo hi b k)
-    as [ [ ar1 [ a [ [ s r ] | ] ] ] | ] eqn:E1; [ | | discriminate H ].
-  - destruct (alloc ka g ar1 (branch_of ka (cons s nil) (cons a (cons r nil))))
-      as [ [ nr ar3 ] | ] eqn:E2; [ | discriminate H ].
-    destruct (andb (arena_ok ka g ar3)
-                   (admitted ka g ar3 (S fuel) lo hi nr)) eqn:E3;
-      [ | discriminate H ].
-    injection H as H1 H2 H3.
-    apply andb_true_iff in E3 as [ _ E3 ].
-    destruct (a_checked_delete_publishes_an_admitted_result ka g fuel ar lo hi b
-                k ar1 (pair a (Some (pair s r))) E1) as [ _ [ Hag Hdel ] ].
-    simpl in Hag. apply andb_true_iff in Hag as [ _ Hag ].
-    apply andb_true_iff in Hag as [ Ha Hr ].
-    destruct (alloc_appended ka g ar1 _ nr ar3 E2) as [ [ ext He ] _ ].
-    assert (Hflat : flatten ka ar3 (S fuel) nr
-                    = del ka k (flatten ka ar fuel b)).
-    { rewrite (flatten_of_branch ka ar3 fuel nr (cons s nil)
-                 (cons a (cons r nil))
-                 (alloc_node ka g ar1 _ nr ar3 E2)).
-      rewrite flat_map_cons. rewrite flat_map_cons. simpl.
-      rewrite app_nil_r. rewrite He.
-      rewrite (flatten_frame ka fuel ar1 ext a
-                 (admitted_spans ka g fuel ar1 lo (Some s) a Ha)).
-      rewrite (flatten_frame ka fuel ar1 ext r
-                 (admitted_spans ka g fuel ar1 (Some s) hi r Hr)).
-      rewrite <- (flatten_grown_two ka ar1 fuel a r s).
-      exact (a_delete_represents_the_logical_map ka g fuel ar lo hi b k ar1
-               (pair a (Some (pair s r))) Hadm Hk Hdel). }
-    rewrite <- H1. rewrite <- H2. rewrite <- H3.
-    split; [ exact E3 | split; [ exact Hflat | ] ].
-    rewrite (lookup_answers_the_logical_map ka g (S fuel) ar3 lo hi nr q E3 Hq).
-    rewrite Hflat. reflexivity.
-  - injection H as H1 H2 H3.
-    destruct (a_checked_delete_publishes_an_admitted_result ka g fuel ar lo hi b
-                k ar1 (pair a None) E1) as [ _ [ Hag Hdel ] ].
-    simpl in Hag.
-    assert (Hflat : flatten ka ar1 fuel a = del ka k (flatten ka ar fuel b)).
-    { rewrite <- (flatten_grown_one ka ar1 fuel a).
-      exact (a_delete_represents_the_logical_map ka g fuel ar lo hi b k ar1
-               (pair a None) Hadm Hk Hdel). }
-    rewrite <- H1. rewrite <- H2. rewrite <- H3.
-    split; [ exact Hag | split; [ exact Hflat | ] ].
-    rewrite (lookup_answers_the_logical_map ka g fuel ar1 lo hi a q Hag Hq).
-    rewrite Hflat. reflexivity.
+    as [ [ ar1 gr ] | ] eqn:E; [ | discriminate H ].
+  destruct (a_checked_delete_publishes_an_admitted_result ka g fuel ar lo hi b
+              k ar1 gr E) as [ _ [ Hag Hedit ] ].
+  rewrite <- (a_delete_represents_the_logical_map ka g fuel ar lo hi b k ar1 gr
+                Hadm Hk Hedit).
+  exact (checked_root_answers_the_grown_map ka g fuel ar1 lo hi gr ar2 root height q
+           Hag Hq H).
 Qed.
 
 (*| discharges: R-10-003 |*)
