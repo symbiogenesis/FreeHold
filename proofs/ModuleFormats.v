@@ -1046,6 +1046,33 @@ Proof.
   exact (every_at _ 4 Ha).
 Qed.
 
+Theorem encoded_admission_pins_receipt_manifest :
+  forall f b expected allowed chk prof bytes r,
+  admit_encoded f b expected allowed chk prof bytes r = true ->
+  manifest_of_identity (checked_subject r) = Some expected.
+Proof.
+  intros f b expected allowed chk prof bytes r H.
+  unfold admit_encoded in H.
+  destruct (read_certificate f bytes) as [c|]; [|discriminate].
+  rewrite (admitted_subject_exact b expected (certificate_subject c)
+    (certificate_evidence c) allowed chk prof r (every_at _ 4 H)).
+  apply manifest_of_its_identity.
+Qed.
+
+Corollary encoded_receipt_cannot_change_propositions :
+  forall f b expected other allowed chk prof bytes other_bytes r,
+  admit_encoded f b expected allowed chk prof bytes r = true ->
+  propositions_id expected <> propositions_id other ->
+  admit_encoded f b other allowed chk prof other_bytes r = false.
+Proof.
+  intros f b expected other allowed chk prof bytes other_bytes r H Hne.
+  destruct (admit_encoded f b other allowed chk prof other_bytes r) eqn:Ho;
+    [|reflexivity].
+  apply encoded_admission_pins_receipt_manifest in H.
+  apply encoded_admission_pins_receipt_manifest in Ho.
+  rewrite H in Ho. injection Ho as E. subst other. contradiction.
+Qed.
+
 Theorem a_different_subject_is_refused :
   forall f b expected allowed chk prof bytes r c,
   read_certificate f bytes = Some c ->
@@ -1208,6 +1235,24 @@ Example positive_encoded_admission :
   admit_encoded bounds_witness bounds_fixture manifest_fixture nil 1 2
     certificate_bytes_witness kernel_witness = true.
 Proof. reflexivity. Qed.
+
+(* Keep the evidence and all other fields fixed. Each host request agrees
+   with its own encoded manifest, even when the receipts are exchanged. *)
+Example only_matching_propositions_admit :
+  let other := {| manifest_fixture with propositions_id := S (propositions_id manifest_fixture) |} in
+  let cert := {| certificate_witness with certificate_subject := other |} in
+  let receipt := {| kernel_witness with checked_subject := identity other |} in
+  let check m := admit_encoded bounds_witness bounds_fixture m nil 1 2 in
+  match write_certificate bounds_witness cert with
+  | None => False
+  | Some bytes =>
+      propositions_id manifest_fixture <> propositions_id other /\
+      check manifest_fixture certificate_bytes_witness kernel_witness = true /\
+      check other bytes receipt = true /\
+      check manifest_fixture certificate_bytes_witness receipt = false /\
+      check other bytes kernel_witness = false
+  end.
+Proof. repeat split; discriminate. Qed.
 
 Definition other_design_bytes : list nat :=
   certificate_tag bounds_witness ::

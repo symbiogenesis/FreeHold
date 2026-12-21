@@ -113,6 +113,9 @@ Proof.
   intros b expected offered evidence allowed c p r H.
   apply same_equal. exact (every_at _ 0 H).
 Qed.
+Theorem admitted_subject_exact : forall b e m bytes allowed c p r,
+  admit_design b e m bytes allowed c p r = true -> checked_subject r = identity e.
+Proof. intros b e m bytes allowed c p r H. apply same_equal. exact (every_at _ 5 H). Qed.
 Theorem admitted_assumptions_allowed : forall b e m bytes allowed c p r,
   admit_design b e m bytes allowed c p r = true ->
   included (checked_assumptions r) allowed = true.
