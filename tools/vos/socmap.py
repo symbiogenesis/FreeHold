@@ -309,14 +309,10 @@ def _aperture_table(apertures: list[Aperture]) -> list[str]:
     return out
 
 
-def emit(root: Path, bundle: sailbundle.Bundle | None = None) -> str:
-    """Render the SoC map package from the composition and modeled revocation size."""
-    path = root / COMPOSITION
-    if not path.is_file():
-        raise MapError(f"{COMPOSITION} is not in this checkout")
+def composition(raw: bytes) -> tuple[dict[str, Json], dict[str, Json], list[Region]]:
+    """Read a single composition snapshot and check its physical region ownership."""
     try:
-        loaded: Json = json.loads(jsonc.strip_comments(path.read_text(encoding="utf-8")),
-                                  object_pairs_hook=unique_object)
+        loaded: Json = json.loads(jsonc.strip_comments(raw.decode("utf-8")), object_pairs_hook=unique_object)
     except ValueError as exc:
         raise MapError(f"{COMPOSITION} does not parse: {exc}") from exc
     if not isinstance(loaded, dict):
@@ -337,6 +333,16 @@ def emit(root: Path, bundle: sailbundle.Bundle | None = None) -> str:
         if region.base < end or not 0 < region.size < 1 << 64 or region.base + region.size > 1 << width:
             raise MapError(f"{COMPOSITION} has invalid or overlapping physical regions")
         end = region.base + region.size
+    return loaded, memory, regions
+
+
+def emit(root: Path, bundle: sailbundle.Bundle | None = None) -> str:
+    """Render the SoC map package from the composition and modeled revocation size."""
+    path = root / COMPOSITION
+    if not path.is_file():
+        raise MapError(f"{COMPOSITION} is not in this checkout")
+    loaded, memory, regions = composition(path.read_bytes())
+    width = _int(memory, "physaddr_bits")
     apertures = _apertures(root, loaded.get("platform"), bundle, regions, width)
 
     lines = [_HEADER, f"package {PACKAGE};", ""]
