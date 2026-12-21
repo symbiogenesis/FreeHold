@@ -586,7 +586,7 @@ comparisons only. The recorded execution used the historical Sail model.
 Fresh target execution, the installed kernel switcher, authenticated wiring
 and full roster admission remain open.
 
-[Fresh copy lowering and retained caller replay](../../docs/implementation/retained-evidence/m71a-copy-handoff-20261220/manifest.json), SHA256 `ec6b0dea6c4253409f0cddc3621eeb7582f000cbcead170139d7eadd9dc94a6e`.
+[Fresh copy lowering and retained caller replay](../../docs/implementation/retained-evidence/m71a-copy-handoff-20261220/manifest.json), SHA256 `8a9aa1046cc751e6336805f61c9b321b677af14629d2cbe349a40af0b8742942`.
 
 ### Placement and build bindings
 

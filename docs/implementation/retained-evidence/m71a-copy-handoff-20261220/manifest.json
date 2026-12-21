@@ -1,10 +1,10 @@
 {
   "files": {
     "handoff.json": {
-      "bytes": 44207,
+      "bytes": 44186,
       "encoding": "identity",
       "path": "handoff.json",
-      "sha256": "d745754902e084c6f87ed25c4b2ece6f6790f9c6185b906455c46b3347bb8a95"
+      "sha256": "8bfa01e21c44bd64fccbb72d99f28c5cfdc535819d5f463b9db87ac5342a1c2a"
     }
   }
 }
