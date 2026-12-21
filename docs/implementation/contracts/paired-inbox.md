@@ -138,16 +138,34 @@ choose the document or cover and the contents of the return slots on
 the basis of private state and that prefix. A final public function
 includes the last channel action, teardown and permitted outcome.
 
-For arbitrary common public controllers, require an exact equality
-of observer event counts and total weights for two private runs.
-Use independent uniform pad bits for every fixed-width opportunity and
-independent ideal authentication material for each tag. Bind the tag
-to public context, slot and ciphertext. Include padding and cover.
-Count unused draws on silent paths so an adaptive choice cannot change
-the probability assigned to a prefix. Exercise different document
-lengths, private receipt and cover choices, visible silence and changed
-public outcomes. A public outcome that distinguishes the runs falls
-outside the equality premise.
+The [paired window equality](../../../proofs/PairedTranscript.v#paired_window_equality)
+gives identical event counts and total weights for every Boolean test
+of the joint history. It specializes the
+[schedule result](../../../proofs/PairedTranscript.v#equal_event_weights)
+to the two 64 KiB opportunities and their return and reconciliation slots.
+The two private runs share the public controller and opening disclosure.
+Each can choose cover independently in every slot, including a return
+slot. A [visible change to the outcome](../../../proofs/PairedTranscript.v#public_outcomes_matter)
+can distinguish runs outside that boundary.
+
+Each pad bit is an independent uniform choice. On a message bit, exclusive
+or either retains or exchanges the two equally weighted branches. The
+[resulting permutation](../../../proofs/PairedTranscript.v#uniform_mask)
+preserves multiplicity. After matching ciphertexts, the same public
+context, slot and ciphertext enter the tag projection under fresh
+independent authentication material. Matching observations feed the
+same next public decision. The
+[sample count](../../../proofs/PairedTranscript.v#exact_sample_space)
+includes unused draws on silent paths so adaptive choices preserve
+probability. The proof uses induction and never enumerates a full window.
+
+Compare the [private message](../../../proofs/PairedTranscript.v#message)
+with the host's network-order header and small binary body in each
+direction and slot. Check that the host pads the remaining extent with
+zero bytes, and that every cover slot has that same fixed extent.
+The [body bound](../../../proofs/PairedTranscript.v#bounded_body)
+requires a document within capacity. Its 64-bit snapshot identifier
+comes from the host's bounded input.
 
 Assume authenticated, confidential provisioning, private endpoint
 storage and no visible backup or commitment to private data or keys.
