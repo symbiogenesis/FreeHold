@@ -714,7 +714,7 @@
         },
         {
           "path": "tools/vos/socmap.py",
-          "sha256": "314791bbcb25fb3f560678a76f0c58bb3ad5ab5b31961e0eb19bba5864f27146"
+          "sha256": "39bc697a87a03166b464382a6c4563023c9f57e7a3d1e4f4a25edceb44b9fe53"
         },
         {
           "path": "tools/vos/supervisor.py",
@@ -739,7 +739,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/copy-service.json",
-        "sha256": "daf0f01cda5aa3e9a4b4da9868be70cb8df73e287b1c3b9b024baac49bb75763"
+        "sha256": "d1351f34a361af0d4cf72b60bc3fb8ef7d6245a55f2bc69c06d48cb5fae35c24"
       },
       "artifact_slot": "copy-service-artifact",
       "entry": null,
@@ -1074,7 +1074,7 @@
         },
         {
           "path": "tools/vos/socmap.py",
-          "sha256": "314791bbcb25fb3f560678a76f0c58bb3ad5ab5b31961e0eb19bba5864f27146"
+          "sha256": "39bc697a87a03166b464382a6c4563023c9f57e7a3d1e4f4a25edceb44b9fe53"
         },
         {
           "path": "tools/vos/supervisor.py",
@@ -1091,7 +1091,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/composer.json",
-        "sha256": "1acbfff979c9e44ea83b90db60a6f18e70cf58d920e4a2f3fe0978fc4d8766ba"
+        "sha256": "98dd168a42c156419ace21c26555c2bf8ff00eb8a6c3af7f20ad523fb27f4b8b"
       },
       "artifact_slot": "composer-artifact",
       "entry": null,
