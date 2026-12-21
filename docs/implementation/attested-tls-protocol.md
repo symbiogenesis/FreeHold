@@ -73,6 +73,20 @@ of vault state. It does not qualify TLS records, durable replay protection,
 the peer, or target correspondence. Exposure can disclose previous traffic.
 Only a fresh uncompromised handshake can restore the session premise.
 
+The [local delivery model](../../proofs/AttestedDelivery.v#step) starts
+after appraisal. An attempt to deliver on the approved connection before
+issue consumes its approval. Addressing another connection selects a
+different vault cell. A repeated issue cannot displace a staged reply.
+Compare the actual write positions in the native harness with the model
+for every four-command sequence drawn from valid issue, issue with a
+substituted manifest, valid delivery, changed grant epoch, delivery at
+expiry and cancellation. Retry issue from a copied session record with
+the same vault. Reject a changed observation. Compare only the local
+publication under these inputs. The model abstracts the connection
+identity, canonical codecs and digest, and treats cancellation as logical
+erasure. The [agreement theorem](../../proofs/AttestedDelivery.v#local_write_has_session_agreement)
+uses the custody bridge's session assumptions.
+
 ## Outstanding joins
 
 [U-20](../assurance/unassigned-proof-map.md) already prices qualification of the protocol/probabilistic proof foundation at the locked prover and its exact assumption closure. This work consumes that explicit boundary and neither installs a library nor enlarges the declared axiom set. The selected TLS revision, credential/context binding, canonical bytes, nonce/deadline/capacity configuration, authenticated manifests and enrollment, teardown on lifecycle/generation change and target refinement remain M6.9a/M6.9b/M6.9c inputs. The theorem is point-in-time: it cannot prove future exclusive custody after compromise, correct runtime behavior, human intent, source availability or resistance to forwarding plaintext by an authorized endpoint. The ensemble and immutable-module constructions are separate members of CJ-ATTEST and are not implemented by this TLS contract.
