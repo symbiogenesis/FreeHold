@@ -10,13 +10,13 @@ from dataclasses import dataclass, replace
 from enum import Enum, auto
 
 
-class Sealed(ValueError):
+class SealedError(ValueError):
     """The transition grants no access to inherited data or equivalent keys."""
 
 
 def _require(condition: bool, reason: str) -> None:
     if not condition:
-        raise Sealed(reason)
+        raise SealedError(reason)
 
 
 def _names(*values: str) -> None:
@@ -221,7 +221,7 @@ def decide(prior: Head, request: Request, review: Review,
             continue
         current = binding.policy
         if current is None:
-            raise Sealed("missing policy provenance")
+            raise SealedError("missing policy provenance")
         claim = claims[asset]
         policy = claim.successor
         if current != policy:
@@ -260,7 +260,7 @@ class Vault:
 
     def publish(self) -> None:
         if self._pending is None:
-            raise Sealed("no staged proposal")
+            raise SealedError("no staged proposal")
         prior, successor = self._pending
         self._pending = None
         _require(prior == self.head, "prior binding changed")
@@ -278,7 +278,7 @@ class Vault:
                  and (asset, behavior) in head.active, "sealed path")
         binding = next((b for b in head.bindings if b.asset == asset), None)
         if binding is None or binding.policy is None or binding.spent >= binding.policy.lifetime:
-            raise Sealed("lifetime exhausted")
+            raise SealedError("lifetime exhausted")
         canonical = replace(behavior, observation=dict(head.observations)[behavior.observation])
         _require(canonical in binding.policy.permitted, "sealed meaning")
         updated = replace(binding, spent=binding.spent + 1)

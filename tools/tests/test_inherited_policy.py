@@ -3,6 +3,7 @@
 
 from collections.abc import Callable
 from dataclasses import replace
+from functools import partial
 from itertools import combinations, product
 
 from tests.harness import Case, ensure
@@ -17,7 +18,7 @@ from vos.inherited_policy import (
     Request,
     Review,
     Route,
-    Sealed,
+    SealedError,
     Use,
     Vault,
     decide,
@@ -56,7 +57,7 @@ def _act(prior: Head, request: Request, before: Policy, after: Policy) -> Migrat
 def _reject(action: Callable[[], object], reason: str) -> None:
     try:
         action()
-    except Sealed as problem:
+    except SealedError as problem:
         ensure(str(problem) == reason, f"expected {reason}, received {problem}")
     else:
         raise AssertionError(f"missing refusal for {reason}")
@@ -67,16 +68,16 @@ def _upgrade_routes() -> None:
         vault = Vault(INITIAL)
         req = replace(BASE, route=route)
         vault.stage(req, _review(INITIAL, req))
-        _reject(lambda: vault.use(5, NEW, DOC, READ), "sealed path")
+        _reject(partial(vault.use, 5, NEW, DOC, READ), "sealed path")
         vault.publish()
         vault.use(5, NEW, DOC, READ)
         ensure(replace(NOTES, spent=1) in vault.head.bindings, "missing useful access")
-        _reject(lambda: vault.use(5, NEW, DOC, SEND), "sealed path")
+        _reject(partial(vault.use, 5, NEW, DOC, SEND), "sealed path")
         for changed in (replace(READ, recipient="remote"), replace(READ, value="original"),
                         replace(READ, effect="export"), replace(READ, observation="timing"),
                         replace(READ, grantee="logger"), replace(READ, interface="print")):
             bad = replace(req, claims=frozenset({replace(LOCAL, reachable=PIN.permitted | {changed})}))
-            _reject(lambda: decide(INITIAL, bad, _review(INITIAL, bad)), "behavior outside policy")
+            _reject(partial(decide, INITIAL, bad, _review(INITIAL, bad)), "behavior outside policy")
 
 
 def _correlation() -> None:
@@ -90,7 +91,7 @@ def _correlation() -> None:
             expected = READ in subset and all(u in (READ, SEND) for u in subset)
             try:
                 result = decide(prior, req, _review(prior, req))
-            except Sealed as problem:
+            except SealedError as problem:
                 ensure(not expected and str(problem) == "behavior outside policy",
                        f"unexpected refusal on {subset}")
             else:
@@ -101,8 +102,8 @@ def _correlation() -> None:
 def _shared() -> None:
     shared = replace(BASE, roots=frozenset({"shared"}), claims=frozenset({LOCAL, OTHER}))
     _reject(lambda: decide(INITIAL, BASE, _review(INITIAL, shared)), "missing prior review")
-    partial = replace(shared, claims=BASE.claims)
-    _reject(lambda: decide(INITIAL, partial, _review(INITIAL, partial)), "incomplete shared authority")
+    incomplete = replace(shared, claims=BASE.claims)
+    _reject(partial(decide, INITIAL, incomplete, _review(INITIAL, incomplete)), "incomplete shared authority")
     legacy = replace(INITIAL, bindings=frozenset({NOTES, replace(MESSAGES, policy=None)}))
     _reject(lambda: decide(legacy, shared, _review(legacy, shared)), "missing policy provenance")
     isolated = decide(legacy, BASE, _review(legacy, BASE))
@@ -124,9 +125,9 @@ def _review_boundary() -> None:
     review = _review(INITIAL, BASE)
     for invalid in (replace(review, authenticated=False), replace(review, reviewer=NEW),
                     replace(review, prior=replace(INITIAL, epoch=3))):
-        _reject(lambda: decide(INITIAL, BASE, invalid), "missing prior review")
+        _reject(partial(decide, INITIAL, BASE, invalid), "missing prior review")
     for target in (replace(NEW, checker="different"), replace(NEW, model="changed")):
-        _reject(lambda: decide(INITIAL, replace(BASE, target=target), review), "missing prior review")
+        _reject(partial(decide, INITIAL, replace(BASE, target=target), review), "missing prior review")
     weak = replace(BASE, target=replace(NEW, checks=frozenset({"consent"})))
     _reject(lambda: decide(INITIAL, weak, _review(INITIAL, weak)), "weakened checker")
     raw = replace(READ, observation="slot-0")
@@ -138,7 +139,7 @@ def _review_boundary() -> None:
     vault.use(5, NEW, DOC, raw)
     _reject(lambda: decide(INITIAL, req, _review(INITIAL, req)), "behavior outside policy")
     for mapping in (frozenset(), translated.observations | {("slot-0", "silence")}):
-        _reject(lambda: decide(INITIAL, req, replace(translated, observations=mapping)),
+        _reject(partial(decide, INITIAL, req, replace(translated, observations=mapping)),
                 "ambiguous or incomplete observation relation")
 
 
@@ -153,7 +154,7 @@ def _migration() -> None:
                     replace(act, before=replace(PIN, semantics="foreign")),
                     replace(act, after=replace(WIDE, lifetime=5)),
                     replace(act, displayed_additions=frozenset())):
-        _reject(lambda: decide(INITIAL, PRINT, review, invalid), "missing prior authorization")
+        _reject(partial(decide, INITIAL, PRINT, review, invalid), "missing prior authorization")
     self_grant = replace(PRINT, target=OLD)
     _reject(lambda: decide(INITIAL, self_grant, _review(INITIAL, self_grant),
                            _act(INITIAL, self_grant, PIN, WIDE)), "missing prior authorization")
@@ -175,8 +176,8 @@ def _cuts() -> None:
         vault = Vault(INITIAL)
         if cut >= 1:
             vault.stage(PRINT, review, act)
-            _reject(lambda: vault.use(5, NEW, DOC, SEND), "sealed path")
-            _reject(lambda: vault.stage(BASE, _review(INITIAL, BASE)), "concurrent proposal")
+            _reject(partial(vault.use, 5, NEW, DOC, SEND), "sealed path")
+            _reject(partial(vault.stage, BASE, _review(INITIAL, BASE)), "concurrent proposal")
         if cut >= 2:
             vault.publish()
         if cut >= 3:
@@ -188,12 +189,12 @@ def _cuts() -> None:
         vault.recover(expected)
         _reject(vault.publish, "no staged proposal")
         if cut < 2:
-            _reject(lambda: vault.use(5, NEW, DOC, SEND), "sealed path")
+            _reject(partial(vault.use, 5, NEW, DOC, SEND), "sealed path")
             vault.stage(PRINT, review, act)
             vault.publish()
-        _reject(lambda: vault.stage(PRINT, review, act), "missing prior review")
-        _reject(lambda: vault.recover(INITIAL), "stale or incomplete recovery")
-        _reject(lambda: vault.recover(replace(vault.head, bindings=INITIAL.bindings)),
+        _reject(partial(vault.stage, PRINT, review, act), "missing prior review")
+        _reject(partial(vault.recover, INITIAL), "stale or incomplete recovery")
+        _reject(partial(vault.recover, replace(vault.head, bindings=INITIAL.bindings)),
                 "stale or incomplete recovery")
         vault.use(5, NEW, DOC, SEND)
 
@@ -217,7 +218,7 @@ def _narrow_and_rollback() -> None:
     for route in Route:
         req = replace(PRINT, route=route)
         for prior_act in (act, None):
-            _reject(lambda: vault.stage(req, _review(vault.head, req), prior_act),
+            _reject(partial(vault.stage, req, _review(vault.head, req), prior_act),
                     "missing prior authorization")
     vault.use(6, next_image, DOC, READ)
     recovery = replace(BASE, route=Route.RECOVERY)
