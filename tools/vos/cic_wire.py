@@ -7,14 +7,17 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from vos import proofenv, receipts
+from vos import proofaudit, proofenv, receipts
 
 PROOF = "proofs/ProofSupport.v"
 PLUGIN = "tools/cic-wire/fh_cic_wire.ml"
-INPUTS = (PROOF, PLUGIN, "tools/vos/cic_wire.py", "tools/vos/cli/cic_corpus.py")
+TRIAL = "tools/cic-wire/Trial.v"
+INPUTS = (PROOF, PLUGIN, TRIAL, "tools/vos/cic_wire.py", "tools/vos/cli/cic_corpus.py")
 QUERY = 'Require ProofSupport.\nDeclare ML Module "fh_cic_wire".\n'
 READERS = ("stored", "indexed")
 CHARGES = ("decode", "pass", "work", "arena", "stack", "bytes", "sealed")
+# [Reviewed external use](../../THIRD-PARTY.md#used-by-the-build-not-conveyed).
+CREDIT_LAWS = "c452fc48b1f95bf6addd821d0df08730694144a649b15f901f003d518a22dbde"
 
 
 def _run(work: Path, environment: dict[str, str], *command: str) -> str:
@@ -53,7 +56,43 @@ def verdict(raw: str) -> str:
     return raw.rstrip()
 
 
-def replay(root: Path) -> str:
+def _laws(path: Path) -> bytes:
+    if not path.is_file():
+        raise ValueError("expected the pinned HoldFast credit laws as a regular file")
+    with path.open("rb") as handle:
+        data = handle.read(65537)
+    if len(data) > 65536 or receipts.digest_bytes(data) != CREDIT_LAWS:
+        raise ValueError("wrong HoldFast credit laws identity")
+    return data
+
+
+def _measured(result: str) -> str:
+    values = _metrics(result)
+    lines = ["From Stdlib Require Import NArith.", "Require Import Trial."]
+    for reader in READERS:
+        charges = " ".join(f"{values[f'{reader}_{key}']}%N" for key in ("decode", "pass", "work"))
+        lines.append(f"Definition {reader} := paid_trial {charges} eq_refl eq_refl.")
+    return "\n".join(lines) + "\n"
+
+
+def _check_credits(work: Path, environment: dict[str, str], rocq: str,
+                   laws: Path, result: str) -> str:
+    """Instantiate the external laws on the measured charges in the same private build."""
+    (work / "resource_credits.v").write_bytes(_laws(laws))
+    (work / "Measured.v").write_text(_measured(result), encoding="ascii")
+    names = [f"Measured.{reader}" for reader in READERS]
+    query = proofaudit.sealed_field_query(["Measured"], names)
+    (work / "Audit.v").write_text(query, encoding="ascii")
+    for source in ("resource_credits.v", "Trial.v", "Measured.v"):
+        _run(work, environment, rocq, "c", "-q", source)
+    report = _run(work, environment, rocq, "c", "-q", "Audit.v")
+    if any(proofaudit.sealed_field_assumptions(report, names).values()):
+        raise ValueError("CIC credit trial has assumptions")
+    _run(work, environment, str(Path(rocq).with_name("rocqchk")), "-silent", "Measured")
+    return f" credit_laws={CREDIT_LAWS} measured={receipts.digest(work / 'Measured.v')}"
+
+
+def replay(root: Path, credit_laws: Path | None = None) -> str:
     """Compile one module and plugin in a fresh guest directory, leaving the proof gate untouched."""
     switch = proofenv.opam_root() / proofenv.ROCQ_SWITCH
     lane = proofenv.lane_root(proofenv.lane_of(root)).resolve()
@@ -65,7 +104,7 @@ def replay(root: Path) -> str:
         work = Path(tmp)
         plugin = work / "fh_cic_wire"
         plugin.mkdir()
-        for relative, directory in ((PROOF, work), (PLUGIN, plugin)):
+        for relative, directory in ((PROOF, work), (PLUGIN, plugin), (TRIAL, work)):
             target = directory / Path(relative).name
             target.write_bytes((root / relative).read_bytes())
             if receipts.digest(target) != sources[relative]:
@@ -85,7 +124,9 @@ def replay(root: Path) -> str:
                     receipts.digest(work / "ProofSupport.vo")]
         identity = receipts.digest_bytes("\n".join(material).encode("ascii"))
         environment["FH_CIC_BUILD"] = identity
-        result = _run(work, environment, rocq, "c", "-q", "Replay.v")
+        result = verdict(_run(work, environment, rocq, "c", "-q", "Replay.v"))
+        credit = ("" if credit_laws is None else
+                  _check_credits(work, environment, rocq, credit_laws, result))
         if sources != receipts.file_digests(root, INPUTS):
             raise ValueError("CIC sources changed during replay")
-        return f"{verdict(result)} build={identity}"
+        return f"{result} build={identity}{credit}"

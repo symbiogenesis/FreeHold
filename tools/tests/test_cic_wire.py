@@ -80,7 +80,49 @@ def _diagnostics() -> None:
             raise AssertionError("native failure or diagnostic escaped")
 
 
+def _credits() -> None:
+    with tempfile.TemporaryDirectory(prefix="cic-credits-") as name:
+        work = Path(name)
+        source = work / "external.v"
+        source.write_bytes(b"wrong edition")
+        with patch.object(cic_wire, "_run") as compiler:
+            try:
+                cic_wire._check_credits(work, {}, "rocq", source, _RECORD)
+            except ValueError as error:
+                ensure("identity" in str(error), f"wrong refusal {error}")
+            else:
+                raise AssertionError("compiled unreviewed credit laws")
+            compiler.assert_not_called()
+
+        seen: list[str] = []
+        marker = cic_wire.proofaudit.MARKER
+        report = "".join(f"{marker}Measured.{reader}\nClosed under the global context\n"
+                         for reader in cic_wire.READERS)
+
+        def fake(_work: Path, _environment: dict[str, str], *command: str) -> str:
+            seen.append(command[-1])
+            return report if command[-1] == "Audit.v" else ""
+
+        with (patch.object(cic_wire, "CREDIT_LAWS", cic_wire.receipts.digest(source)),
+              patch.object(cic_wire, "_run", fake)):
+            cic_wire._check_credits(work, {}, "rocq", source, _RECORD)
+            measured = (work / "Measured.v").read_text(encoding="ascii")
+            ensure("stored := paid_trial 7%N 8%N 23%N" in measured
+                   and "indexed := paid_trial 9%N 10%N 29%N" in measured,
+                   "proof client lost the reader's actual measurements")
+            ensure(seen == ["resource_credits.v", "Trial.v", "Measured.v", "Audit.v", "Measured"],
+                   f"missing credit checks {seen}")
+            report = report.replace("Closed under the global context", "Axioms:\nleak : False", 1)
+            try:
+                cic_wire._check_credits(work, {}, "rocq", source, _RECORD)
+            except ValueError as error:
+                ensure("has assumptions" in str(error), f"wrong refusal {error}")
+            else:
+                raise AssertionError("accepted assumed credit client")
+
+
 def cases() -> list[Case]:
     return [Case("wire-verdict", _verdict),
             Case("wire-source-drift", _drift),
-            Case("wire-native-diagnostics", _diagnostics)]
+            Case("wire-native-diagnostics", _diagnostics),
+            Case("wire-credit-laws", _credits)]

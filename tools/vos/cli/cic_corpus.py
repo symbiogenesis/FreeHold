@@ -297,9 +297,9 @@ def _check(args: argparse.Namespace) -> int:
     return 0 if not findings else 1
 
 
-def _wire(_args: argparse.Namespace) -> int:
+def _wire(args: argparse.Namespace) -> int:
     try:
-        summary = cic_wire.replay(find_root())
+        summary = cic_wire.replay(find_root(), args.credit_laws)
     except (OSError, ValueError, subprocess.TimeoutExpired) as error:
         print(f"FAIL cic-corpus wire: {error}")
         return 1
@@ -315,7 +315,10 @@ TABLE: Table = {
 
 
 def _flags(name: str, parser: argparse.ArgumentParser) -> None:
-    if name == "report":
+    if name == "wire":
+        parser.add_argument("--credit-laws", type=Path,
+                            help="check measured bounds against the pinned external resource_credits.v")
+    elif name == "report":
         parser.add_argument("--out", help=f"where to write the report (default {REPORT})")
         parser.add_argument("--only", help="read only the proof sources whose name contains this")
         parser.add_argument("--max-bytes", type=int, default=MAX_QUERY_BYTES,
