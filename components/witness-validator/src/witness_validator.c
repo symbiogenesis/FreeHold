@@ -17,10 +17,9 @@ enum {
     VOS_WV_CHECKPOINT_HDR_BYTES = 12u,
     VOS_WV_CHECKPOINT_BUF_BYTES =
         VOS_WV_CHECKPOINT_HDR_BYTES + (VOS_WV_MAX_CHECKPOINT_ENTRIES * VOS_WV_DIGEST_BYTES),
-    VOS_WV_TRANSITION_DIGEST_BUF_BYTES = VOS_WV_MAGIC_BYTES + (3u * VOS_WV_DIGEST_BYTES),
+    VOS_WV_CHANGE_PREFIX_BYTES = VOS_WV_MAGIC_BYTES + (3u * VOS_WV_DIGEST_BYTES),
     VOS_WV_SIG_MAC_MSG_BYTES = VOS_WV_SIGNATURE_WIRE_BYTES - VOS_WV_DIGEST_BYTES,
-    VOS_WV_REBOOT_MAC_BUF_BYTES =
-        VOS_WV_MAGIC_BYTES + (3u * VOS_WV_DIGEST_BYTES) + 4u + VOS_WV_MAX_ASSUMPTIONS_BYTES
+    VOS_WV_REBOOT_MAC_BUF_BYTES = VOS_WV_CHANGE_PREFIX_BYTES + 4u + VOS_WV_MAX_ASSUMPTIONS_BYTES
 };
 
 static void copy_bytes(uint8_t *dst, const uint8_t *src, size_t len)
@@ -157,19 +156,9 @@ static int scope_already_seen(const struct vos_wv_client *client, uint64_t trust
 
 int vos_wv_policy_is_wellformed(const struct vos_wv_policy *policy)
 {
-    if (policy == NULL) {
-        return 0;
-    }
-    if (policy->trust_scope == 0u) {
-        return 0;
-    }
-    if (policy->n == 0u || policy->n > VOS_WV_MAX_WITNESSES) {
-        return 0;
-    }
-    if (policy->k < 1u || policy->k > policy->n) {
-        return 0;
-    }
-    if (policy->f >= policy->n) {
+    if (policy == NULL || policy->trust_scope == 0u ||
+        policy->n == 0u || policy->n > VOS_WV_MAX_WITNESSES ||
+        policy->k < 1u || policy->k > policy->n || policy->f >= policy->n) {
         return 0;
     }
     for (uint32_t i = 0u; i < policy->n; ++i) {
@@ -190,13 +179,18 @@ int vos_wv_policy_is_wellformed(const struct vos_wv_policy *policy)
     return 1;
 }
 
-int vos_wv_policy_is_safe(const struct vos_wv_policy *policy)
+static enum vos_wv_status policy_status(const struct vos_wv_policy *policy)
 {
     if (!vos_wv_policy_is_wellformed(policy)) {
-        return 0;
+        return VOS_WV_ERR_INVALID_POLICY;
     }
-    return ((uint64_t)2u * (uint64_t)policy->k) >
-           ((uint64_t)policy->n + (uint64_t)policy->f);
+    return (uint64_t)2u * policy->k > (uint64_t)policy->n + policy->f
+        ? VOS_WV_OK : VOS_WV_ERR_UNSAFE_POLICY;
+}
+
+int vos_wv_policy_is_safe(const struct vos_wv_policy *policy)
+{
+    return policy_status(policy) == VOS_WV_OK;
 }
 
 int vos_wv_checkpoint_is_wellformed(const struct vos_wv_checkpoint *cp)
@@ -322,39 +316,44 @@ enum vos_wv_status vos_wv_checkpoint_digest(const struct vos_wv_checkpoint *cp,
     return VOS_WV_OK;
 }
 
+static enum vos_wv_status write_change_prefix(
+    uint8_t buf[VOS_WV_CHANGE_PREFIX_BYTES], const char magic[VOS_WV_MAGIC_BYTES],
+    const struct vos_wv_policy *old_policy, const struct vos_wv_policy *new_policy,
+    const struct vos_wv_checkpoint *anchor)
+{
+    struct vos_wv_hash digest;
+    enum vos_wv_status st = vos_wv_policy_digest(old_policy, &digest);
+    if (st != VOS_WV_OK) {
+        return st;
+    }
+    write_magic(buf, magic);
+    copy_bytes(buf + VOS_WV_MAGIC_BYTES, digest.bytes, VOS_WV_DIGEST_BYTES);
+    st = vos_wv_policy_digest(new_policy, &digest);
+    if (st != VOS_WV_OK) {
+        return st;
+    }
+    copy_bytes(buf + VOS_WV_MAGIC_BYTES + VOS_WV_DIGEST_BYTES, digest.bytes, VOS_WV_DIGEST_BYTES);
+    st = vos_wv_checkpoint_digest(anchor, &digest);
+    if (st != VOS_WV_OK) {
+        return st;
+    }
+    copy_bytes(buf + VOS_WV_MAGIC_BYTES + 2u * VOS_WV_DIGEST_BYTES, digest.bytes, VOS_WV_DIGEST_BYTES);
+    return VOS_WV_OK;
+}
+
 enum vos_wv_status vos_wv_transition_digest(const struct vos_wv_transition *tr,
                                             struct vos_wv_hash *out_digest)
 {
-    uint8_t buf[VOS_WV_TRANSITION_DIGEST_BUF_BYTES];
-    struct vos_wv_hash old_dig;
-    struct vos_wv_hash new_dig;
-    struct vos_wv_hash anchor_dig;
-    enum vos_wv_status st;
-
     if (tr == NULL || out_digest == NULL) {
         return VOS_WV_ERR_INVALID_ARG;
     }
 
-    st = vos_wv_policy_digest(&tr->old_policy, &old_dig);
+    uint8_t buf[VOS_WV_CHANGE_PREFIX_BYTES];
+    const enum vos_wv_status st =
+        write_change_prefix(buf, "VOSWTT01", &tr->old_policy, &tr->new_policy, &tr->anchor);
     if (st != VOS_WV_OK) {
         return st;
     }
-    st = vos_wv_policy_digest(&tr->new_policy, &new_dig);
-    if (st != VOS_WV_OK) {
-        return st;
-    }
-    st = vos_wv_checkpoint_digest(&tr->anchor, &anchor_dig);
-    if (st != VOS_WV_OK) {
-        return st;
-    }
-
-    write_magic(buf, "VOSWTT01");
-    copy_bytes(buf + 8u, old_dig.bytes, VOS_WV_DIGEST_BYTES);
-    copy_bytes(buf + 8u + VOS_WV_DIGEST_BYTES, new_dig.bytes, VOS_WV_DIGEST_BYTES);
-    copy_bytes(buf + 8u + (2u * VOS_WV_DIGEST_BYTES),
-               anchor_dig.bytes,
-               VOS_WV_DIGEST_BYTES);
-
     if (vos_sha256(buf, sizeof(buf), out_digest->bytes) != 1) {
         return VOS_WV_ERR_CRYPTO;
     }
@@ -568,16 +567,37 @@ static enum vos_wv_status read_len_prefixed_slice(const uint8_t *buf,
     return VOS_WV_OK;
 }
 
+static enum vos_wv_status read_change_fields(
+    const uint8_t *buf, size_t len, size_t *offset,
+    struct vos_wv_policy *old_policy, struct vos_wv_policy *new_policy,
+    struct vos_wv_checkpoint *anchor)
+{
+    const uint8_t *slice = NULL;
+    size_t slice_len = 0u;
+    enum vos_wv_status st = read_len_prefixed_slice(buf, len, offset, &slice, &slice_len);
+    if (st != VOS_WV_OK) {
+        return st;
+    }
+    st = vos_wv_parse_policy(slice, slice_len, old_policy);
+    if (st != VOS_WV_OK) {
+        return st;
+    }
+    st = read_len_prefixed_slice(buf, len, offset, &slice, &slice_len);
+    if (st != VOS_WV_OK) {
+        return st;
+    }
+    st = vos_wv_parse_policy(slice, slice_len, new_policy);
+    if (st != VOS_WV_OK) {
+        return st;
+    }
+    st = read_len_prefixed_slice(buf, len, offset, &slice, &slice_len);
+    return st == VOS_WV_OK ? vos_wv_parse_checkpoint(slice, slice_len, anchor) : st;
+}
+
 enum vos_wv_status vos_wv_parse_transition(const uint8_t *buf,
                                            size_t len,
                                            struct vos_wv_transition *out)
 {
-    struct vos_wv_transition parsed;
-    size_t offset = 0u;
-    const uint8_t *slice = NULL;
-    size_t slice_len = 0u;
-    enum vos_wv_status st;
-
     if (buf == NULL || out == NULL) {
         return VOS_WV_ERR_INVALID_ARG;
     }
@@ -585,32 +605,11 @@ enum vos_wv_status vos_wv_parse_transition(const uint8_t *buf,
         return VOS_WV_ERR_MALFORMED_WIRE;
     }
 
+    struct vos_wv_transition parsed;
     zero_bytes((uint8_t *)&parsed, sizeof(parsed));
-    offset = VOS_WV_MAGIC_BYTES;
-
-    st = read_len_prefixed_slice(buf, len, &offset, &slice, &slice_len);
-    if (st != VOS_WV_OK) {
-        return st;
-    }
-    st = vos_wv_parse_policy(slice, slice_len, &parsed.old_policy);
-    if (st != VOS_WV_OK) {
-        return st;
-    }
-
-    st = read_len_prefixed_slice(buf, len, &offset, &slice, &slice_len);
-    if (st != VOS_WV_OK) {
-        return st;
-    }
-    st = vos_wv_parse_policy(slice, slice_len, &parsed.new_policy);
-    if (st != VOS_WV_OK) {
-        return st;
-    }
-
-    st = read_len_prefixed_slice(buf, len, &offset, &slice, &slice_len);
-    if (st != VOS_WV_OK) {
-        return st;
-    }
-    st = vos_wv_parse_checkpoint(slice, slice_len, &parsed.anchor);
+    size_t offset = VOS_WV_MAGIC_BYTES;
+    const enum vos_wv_status st = read_change_fields(
+        buf, len, &offset, &parsed.old_policy, &parsed.new_policy, &parsed.anchor);
     if (st != VOS_WV_OK) {
         return st;
     }
@@ -627,12 +626,6 @@ enum vos_wv_status vos_wv_parse_rebootstrap(const uint8_t *buf,
                                             size_t len,
                                             struct vos_wv_rebootstrap *out)
 {
-    struct vos_wv_rebootstrap parsed;
-    size_t offset = 0u;
-    const uint8_t *slice = NULL;
-    size_t slice_len = 0u;
-    enum vos_wv_status st;
-
     if (buf == NULL || out == NULL) {
         return VOS_WV_ERR_INVALID_ARG;
     }
@@ -640,36 +633,17 @@ enum vos_wv_status vos_wv_parse_rebootstrap(const uint8_t *buf,
         return VOS_WV_ERR_MALFORMED_WIRE;
     }
 
+    struct vos_wv_rebootstrap parsed;
     zero_bytes((uint8_t *)&parsed, sizeof(parsed));
-    offset = VOS_WV_MAGIC_BYTES;
-
-    st = read_len_prefixed_slice(buf, len, &offset, &slice, &slice_len);
-    if (st != VOS_WV_OK) {
-        return st;
-    }
-    st = vos_wv_parse_policy(slice, slice_len, &parsed.old_policy);
+    size_t offset = VOS_WV_MAGIC_BYTES;
+    enum vos_wv_status st = read_change_fields(
+        buf, len, &offset, &parsed.old_policy, &parsed.new_policy, &parsed.anchor);
     if (st != VOS_WV_OK) {
         return st;
     }
 
-    st = read_len_prefixed_slice(buf, len, &offset, &slice, &slice_len);
-    if (st != VOS_WV_OK) {
-        return st;
-    }
-    st = vos_wv_parse_policy(slice, slice_len, &parsed.new_policy);
-    if (st != VOS_WV_OK) {
-        return st;
-    }
-
-    st = read_len_prefixed_slice(buf, len, &offset, &slice, &slice_len);
-    if (st != VOS_WV_OK) {
-        return st;
-    }
-    st = vos_wv_parse_checkpoint(slice, slice_len, &parsed.anchor);
-    if (st != VOS_WV_OK) {
-        return st;
-    }
-
+    const uint8_t *slice = NULL;
+    size_t slice_len = 0u;
     st = read_len_prefixed_slice(buf, len, &offset, &slice, &slice_len);
     if (st != VOS_WV_OK) {
         return st;
@@ -696,6 +670,16 @@ enum vos_wv_status vos_wv_parse_rebootstrap(const uint8_t *buf,
     return VOS_WV_OK;
 }
 
+static enum vos_wv_status check_policy_and_checkpoint(
+    const struct vos_wv_policy *policy, const struct vos_wv_checkpoint *checkpoint)
+{
+    const enum vos_wv_status st = policy_status(policy);
+    if (st != VOS_WV_OK) {
+        return st;
+    }
+    return vos_wv_checkpoint_is_wellformed(checkpoint) ? VOS_WV_OK : VOS_WV_ERR_OVER_LIMIT;
+}
+
 enum vos_wv_status vos_wv_client_init(struct vos_wv_client *client,
                                       const struct vos_wv_policy *initial_policy,
                                       const struct vos_wv_checkpoint *initial_pin,
@@ -706,14 +690,9 @@ enum vos_wv_status vos_wv_client_init(struct vos_wv_client *client,
         initial_generation == NULL || bootstrap_key == NULL) {
         return VOS_WV_ERR_INVALID_ARG;
     }
-    if (!vos_wv_policy_is_wellformed(initial_policy)) {
-        return VOS_WV_ERR_INVALID_POLICY;
-    }
-    if (!vos_wv_policy_is_safe(initial_policy)) {
-        return VOS_WV_ERR_UNSAFE_POLICY;
-    }
-    if (!vos_wv_checkpoint_is_wellformed(initial_pin)) {
-        return VOS_WV_ERR_OVER_LIMIT;
+    const enum vos_wv_status st = check_policy_and_checkpoint(initial_policy, initial_pin);
+    if (st != VOS_WV_OK) {
+        return st;
     }
     if (is_zero_bytes(bootstrap_key, VOS_WV_KEY_BYTES)) {
         return VOS_WV_ERR_INVALID_ARG;
@@ -767,14 +746,9 @@ enum vos_wv_status vos_wv_verify_certificate(const struct vos_wv_policy *policy,
     if (sig_count > VOS_WV_MAX_SIGNATURES) {
         return VOS_WV_ERR_OVER_LIMIT;
     }
-    if (!vos_wv_policy_is_wellformed(policy)) {
-        return VOS_WV_ERR_INVALID_POLICY;
-    }
-    if (!vos_wv_policy_is_safe(policy)) {
-        return VOS_WV_ERR_UNSAFE_POLICY;
-    }
-    if (!vos_wv_checkpoint_is_wellformed(checkpoint)) {
-        return VOS_WV_ERR_OVER_LIMIT;
+    st = check_policy_and_checkpoint(policy, checkpoint);
+    if (st != VOS_WV_OK) {
+        return st;
     }
 
     zero_bytes(expected_tr_dig.bytes, VOS_WV_DIGEST_BYTES);
@@ -989,10 +963,6 @@ enum vos_wv_status vos_wv_rebootstrap(struct vos_wv_client *client,
 {
     uint8_t mac_msg[VOS_WV_REBOOT_MAC_BUF_BYTES];
     uint8_t expected_mac[VOS_WV_DIGEST_BYTES];
-    struct vos_wv_hash old_dig;
-    struct vos_wv_hash new_dig;
-    struct vos_wv_hash anchor_dig;
-    size_t msg_len = 0u;
     enum vos_wv_status st;
 
     if (client == NULL || rb == NULL) {
@@ -1016,40 +986,18 @@ enum vos_wv_status vos_wv_rebootstrap(struct vos_wv_client *client,
         !has_non_whitespace(rb->assumptions, rb->assumptions_len)) {
         return VOS_WV_ERR_EMPTY_ASSUMPTIONS;
     }
-    if (!vos_wv_policy_is_wellformed(&rb->new_policy)) {
-        return VOS_WV_ERR_INVALID_POLICY;
-    }
-    if (!vos_wv_policy_is_safe(&rb->new_policy)) {
-        return VOS_WV_ERR_UNSAFE_POLICY;
-    }
-    if (!vos_wv_checkpoint_is_wellformed(&rb->anchor)) {
-        return VOS_WV_ERR_OVER_LIMIT;
-    }
-
-    st = vos_wv_policy_digest(&rb->old_policy, &old_dig);
-    if (st != VOS_WV_OK) {
-        return st;
-    }
-    st = vos_wv_policy_digest(&rb->new_policy, &new_dig);
-    if (st != VOS_WV_OK) {
-        return st;
-    }
-    st = vos_wv_checkpoint_digest(&rb->anchor, &anchor_dig);
+    st = check_policy_and_checkpoint(&rb->new_policy, &rb->anchor);
     if (st != VOS_WV_OK) {
         return st;
     }
 
-    write_magic(mac_msg, "VOSWTR01");
-    copy_bytes(mac_msg + 8u, old_dig.bytes, VOS_WV_DIGEST_BYTES);
-    copy_bytes(mac_msg + 8u + VOS_WV_DIGEST_BYTES, new_dig.bytes, VOS_WV_DIGEST_BYTES);
-    copy_bytes(mac_msg + 8u + (2u * VOS_WV_DIGEST_BYTES),
-               anchor_dig.bytes,
-               VOS_WV_DIGEST_BYTES);
-    put_le32(mac_msg + 8u + (3u * VOS_WV_DIGEST_BYTES), rb->assumptions_len);
-    copy_bytes(mac_msg + 12u + (3u * VOS_WV_DIGEST_BYTES),
-               rb->assumptions,
-               rb->assumptions_len);
-    msg_len = 12u + (3u * VOS_WV_DIGEST_BYTES) + (size_t)rb->assumptions_len;
+    st = write_change_prefix(mac_msg, "VOSWTR01", &rb->old_policy, &rb->new_policy, &rb->anchor);
+    if (st != VOS_WV_OK) {
+        return st;
+    }
+    put_le32(mac_msg + VOS_WV_CHANGE_PREFIX_BYTES, rb->assumptions_len);
+    copy_bytes(mac_msg + VOS_WV_CHANGE_PREFIX_BYTES + 4u, rb->assumptions, rb->assumptions_len);
+    const size_t msg_len = VOS_WV_CHANGE_PREFIX_BYTES + 4u + (size_t)rb->assumptions_len;
 
     if (vos_hmac_sha256(client->bootstrap_key,
                         VOS_WV_KEY_BYTES,
