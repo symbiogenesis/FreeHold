@@ -547,9 +547,7 @@ def barrier_witnesses() -> dict[str, Any]:
     swept = authority.reclaimed(comp, initial)
     old = next(holder for holder in initial.holders if holder.name == "saved")
     behind = authority.replace_holder(swept, old.name, old)
-    second = authority.start_sweep(comp, behind)
-    for name in sorted(comp.swept):
-        second = authority.sweep(comp, second, name)
+    second = authority.sweep_all(comp, authority.start_sweep(comp, behind))
     contained = authority.complete(comp, authority.ready(comp, initial))
     no_pass = authority.replace_holder(contained, old.name, old)
     partial = authority.finish_device(authority.cancel_loan(

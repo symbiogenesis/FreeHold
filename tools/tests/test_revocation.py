@@ -64,6 +64,53 @@ def saved_and_outside_copies_block_reuse() -> None:
         ensure(name in r.exposed(resurrected), "the witness did not actually resurrect")
 
 
+def full_pass_matches_ordered_steps() -> None:
+    def checked(comp: r.Composition, before: r.State) -> r.State:
+        expected = before
+        for name in sorted(comp.swept):
+            expected = r.sweep(comp, expected, name)
+        actual = r.sweep_all(comp, before)
+        ensure(actual == expected, "full pass changed the result of the ordered steps")
+        ensure(actual.clock == before.clock + len(comp.swept), "wrong sweep charge")
+        return actual
+
+    comp, initial = r.fixture()
+    ensure(checked(replace(comp, swept=frozenset()), initial) is initial, "empty pass changed state")
+    refused(lambda: r.sweep_all(comp, initial), "no post-barrier pass")
+    refused(lambda: r.sweep(comp, initial, "saved"), "no post-barrier pass")
+    started = r.start_sweep(comp, r.complete(comp, r.ready(comp, initial)))
+    refused(lambda: r.sweep(comp, started, "register"), "outside its footprint")
+    saved = next(h for h in started.holders if h.name == "saved")
+    partial = r.sweep(comp, started, saved.name)
+    ensure(partial.swept == {saved.name} and partial.clock == started.clock + 1,
+           "one step must visit just its named location")
+    refused(lambda: r.reuse(comp, partial), "post-barrier-full-pass")
+    full = checked(comp, partial)
+    ensure(full == replace(checked(comp, started), clock=full.clock), "partial pass changed tags")
+    ensure(not r.reuse_errors(comp, full), "full pass refused")
+    checked(comp, full)
+    behind = r.replace_holder(full, saved.name, saved)
+    refused(lambda: r.reuse(comp, behind), "reuse-resurrection")
+    ensure(checked(comp, behind) == replace(full, clock=full.clock + len(comp.swept)),
+           "a repeated pass skipped a write behind the cursor")
+    other = next(h for h in full.holders if h.name == "unrelated-grant")
+    ensure(other.cap.tag, "sweep destroyed an unrelated grant")
+
+    missing = replace(started, holders=tuple(h for h in started.holders if h != saved))
+    duplicate = replace(started, holders=(*started.holders, saved))
+    for malformed in (missing, duplicate):
+        ensure("holder-map" in r.reuse_errors(comp, checked(comp, malformed)),
+               "sweep hid a malformed holder inventory")
+    extra = checked(comp, replace(started, swept=frozenset({"foreign"})))
+    ensure("post-barrier-full-pass" in r.reuse_errors(comp, extra), "sweep erased excess coverage")
+    no_targets = replace(comp, targets=frozenset())
+    ensure("composition-shape" in r.reuse_errors(no_targets, checked(no_targets, started)),
+           "sweep hid a malformed target map")
+    unmarked = checked(comp, replace(started, bits=started.bits - {(0, 8)}))
+    ensure("publication" in r.reuse_errors(comp, unmarked) and saved in unmarked.holders,
+           "sweep assumed publication of a missing target bit")
+
+
 def loan_is_not_revoked_by_the_slot_bit() -> None:
     comp, initial = r.fixture()
     state = r.publish(comp, initial)
@@ -162,6 +209,7 @@ def cases() -> list[Case]:
         narrowing_changes_the_base_key,
         foreign_bitmap_cannot_filter_a_local_load,
         saved_and_outside_copies_block_reuse,
+        full_pass_matches_ordered_steps,
         loan_is_not_revoked_by_the_slot_bit,
         acknowledgement_is_evidence_not_a_timer,
         missing_holder_is_not_an_empty_proof,

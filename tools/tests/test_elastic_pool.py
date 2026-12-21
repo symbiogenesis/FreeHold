@@ -3,7 +3,7 @@
 
 from collections.abc import Callable, MutableMapping
 from dataclasses import FrozenInstanceError, replace
-from itertools import product
+from itertools import combinations, product
 from operator import setitem
 from pathlib import Path
 from typing import cast
@@ -207,6 +207,11 @@ def island_and_issuer_separation() -> None:
     other.allocate(1, 0, 0)
     refused(lambda: other.release(grant), "issuer")
     refused(lambda: p.DomainPools({(0, 0): local}, {1: 0, 2: 1}), "missing")
+    # The right count can hide a foreign island. Seeing both dimensions
+    # can also hide missing pairs.
+    refused(lambda: p.DomainPools({(0, 0): local, (1, 0): remote}, {1: 0, 2: 2}), "missing")
+    other_class = p.Pool(replace(remote.plan, memory_class=1))
+    refused(lambda: p.DomainPools({(0, 0): local, (1, 1): other_class}, {1: 0, 2: 1}), "missing")
 
 
 def domain_admission_owns_fixed_composition_bindings() -> None:
@@ -299,6 +304,22 @@ def independently_revocable_slots_do_not_share_a_bit() -> None:
     ensure(safe.memory[second.base] == 42, "reusing one slot changed its live sibling")
 
 
+def retirement_covers_exactly_the_touched_granules() -> None:
+    for base in range(rev.GRANULE):
+        for length in range(1, 2 * rev.GRANULE + 2):
+            plan = p.Plan(0, 0, base, length, (p.SizeClass(length, 1),), ((base, 0),), length)
+            pool = p.Pool(plan)
+            pool.release(pool.allocate(1, 0, 0))
+            state = pool.slots[0].retirement
+            expected = {(0, addr // rev.GRANULE) for addr in range(base, base + length)}
+            ensure(state is not None and state.bits == expected, f"wrong bits for {base}/{length}")
+
+    # The last slot shares only a bit with the first, but bytes with the second.
+    mixed = p.Plan(0, 0, 64, 16, (p.SizeClass(4, 4), p.SizeClass(8, 4)),
+                   ((64, 0), (72, 0), (68, 1)), 16)
+    refused(mixed.validate, "composition slots overlap")
+
+
 def physical_pool_extents_are_disjoint() -> None:
     local = p.fixture()
     same_address = p.Pool(replace(local.plan, island=1))
@@ -349,6 +370,24 @@ def heap_narrowing_and_lifetime_are_exclusive() -> None:
     reclaimed(pool, root)
     refused(lambda: heap.allocate(1, 0, 0), "stale")
     ensure(not p.history_errors(heap.plan, heap.history), "heap reuse failed")
+
+
+def heap_walk_rejects_cycles_and_stale_roots() -> None:
+    pool = p.fixture()
+    root = pool.allocate(1, 0, 0)
+    leaf, grant = pool, root
+    for _ in range(20):
+        leaf = leaf.heap(grant, (p.SizeClass(8, 8),), ((grant.base, 0),))
+        grant = leaf.allocate(1, 0, 0)
+    leaf.write(grant, 0, 7)
+    pool.parent = (leaf, grant)
+    refused(lambda: leaf.write(grant, 0, 8), "cycle")
+    pool.parent = None
+    ensure(pool.memory[root.base] == 7, "cyclic heap wrote the shared backing")
+    reclaimed(pool, root)
+    pool.allocate(1, 0, 0)
+    refused(lambda: leaf.write(grant, 0, 9), "stale")
+    ensure(pool.memory[root.base] == 0, "stale descendant wrote the new owner's bytes")
 
 
 def bounded_sequences_satisfy_the_four_observers() -> None:
@@ -416,6 +455,28 @@ def each_named_refutation_is_detected() -> None:
                f"refutation did not isolate {error}")
 
 
+def reuse_matches_ordered_event_witnesses() -> None:
+    plan = p.fixture().plan
+    # A grant at 80 overlaps only the wide release at 64. Even the same
+    # release twice needs a witness after each occurrence.
+    wide: p.Event = ("Release", (64, 1))
+    narrow: p.Event = ("Release", (64, 0))
+    barrier: p.Event = ("BarrierDone", ())
+    begin: p.Event = ("SweepBegin", ())
+    end: p.Event = ("SweepEnd", ())
+    grant: p.Event = ("Grant", (1, 0, 80, 80, 16))
+    for word in product((wide, narrow, barrier, begin, end), repeat=5):
+        for prefix in ((), (narrow, barrier, begin)):
+            events = prefix + word
+            # Any ordered triple suffices. An intervening begin can itself
+            # witness the start of a complete pass after the same barrier.
+            early = any(event == wide and (barrier, begin, end) not in
+                        combinations(events[pos + 1:], 3)
+                        for pos, event in enumerate(events))
+            errors = p.history_errors(plan, [*events, ("Zero", (80, 16)), grant])
+            ensure(errors == ({"reuse"} if early else set()), f"{events} gave {errors}")
+
+
 def no_counter_wrap() -> None:
     pool = p.fixture()
     grant = pool.allocate(1, 0, 0)
@@ -444,12 +505,15 @@ def cases() -> list[Case]:
         island_and_issuer_separation,
         domain_admission_owns_fixed_composition_bindings,
         independently_revocable_slots_do_not_share_a_bit,
+        retirement_covers_exactly_the_touched_granules,
         physical_pool_extents_are_disjoint,
         heap_narrowing_and_lifetime_are_exclusive,
+        heap_walk_rejects_cycles_and_stale_roots,
         bounded_sequences_satisfy_the_four_observers,
         campaign_depth_is_an_exact_bounded_integer,
         forked_prefixes_replay_each_word,
         each_named_refutation_is_detected,
+        reuse_matches_ordered_event_witnesses,
         no_counter_wrap,
         generated_gallina_is_current,
     )]

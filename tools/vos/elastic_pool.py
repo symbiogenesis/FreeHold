@@ -28,6 +28,27 @@ def _naturals(*values: int) -> bool:
     return all(type(value) is int and value >= 0 for value in values)
 
 
+def _granules(base: int, top: int) -> range:
+    """Revocation bits touched by a nonempty half-open byte extent."""
+    return range(base // rev.GRANULE, (top + rev.GRANULE - 1) // rev.GRANULE)
+
+
+def _reserve(extents: list[tuple[int, int]], base: int, top: int, owner: str) -> None:
+    # R-08-005a. Another extent shares a bit exactly when it intersects
+    # this extent rounded out to whole granules. Report byte overlaps first.
+    bits = _granules(base, top)
+    first, limit = bits.start * rev.GRANULE, bits.stop * rev.GRANULE
+    shared = False
+    for lo, hi in extents:
+        if first < hi and lo < limit:
+            if base < hi and lo < top:
+                raise PoolError(f"{owner} overlap")
+            shared = True
+    if shared:
+        raise PoolError(f"{owner} share a revocation granule")
+    extents.append((base, top))
+
+
 @dataclass(frozen=True)
 class SizeClass:
     length: int
@@ -66,7 +87,6 @@ class Plan:
                                            if c < len(self.classes)):
             raise PoolError("pool shape or quarantine allowance")
         extents: list[tuple[int, int]] = []
-        revocation_extents: list[tuple[int, int]] = []
         for base, cls in self.slots:
             if not 0 <= cls < len(self.classes):
                 raise PoolError("class is outside the composition table")
@@ -74,17 +94,7 @@ class Plan:
             top = base + kind.length
             if base % kind.alignment or not self.base <= base < top <= self.base + self.span:
                 raise PoolError("slot is unaligned or outside its arena")
-            if any(base < hi and lo < top for lo, hi in extents):
-                raise PoolError("composition slots overlap")
-            # R-08-005a keys one bit by each eight-byte base granule. Byte-
-            # disjoint allocations that share that bit cannot retire and reuse
-            # independently. Small classes remain available with placed gaps.
-            first = base // rev.GRANULE
-            limit = (top + rev.GRANULE - 1) // rev.GRANULE
-            if any(first < hi and lo < limit for lo, hi in revocation_extents):
-                raise PoolError("composition slots share a revocation granule")
-            extents.append((base, top))
-            revocation_extents.append((first, limit))
+            _reserve(extents, base, top, "composition slots")
 
 
 @dataclass(frozen=True)
@@ -146,7 +156,11 @@ class Pool:
         raise PoolError("chunk class exhausted")
 
     def live(self, grant: Grant) -> Slot:
-        self.check_parent()
+        if self.parent is not None:
+            self.check_parent()
+        return self._live_slot(grant)
+
+    def _live_slot(self, grant: Grant) -> Slot:
         if not _naturals(grant.holder, grant.slot, grant.base, grant.length, grant.serial):
             raise PoolError("grant fields must be nonnegative integers")
         if grant.issuer is not self.issuer:
@@ -159,9 +173,16 @@ class Pool:
         return slot
 
     def check_parent(self) -> None:
-        if self.parent is not None:
-            parent, grant = self.parent
-            parent.live(grant)
+        current: Pool = self
+        fast: Pool = self
+        while current.parent is not None:
+            current, grant = current.parent
+            current._live_slot(grant)
+            # Floyd's cycle check keeps the walk finite without a depth cap.
+            if fast.parent is not None and fast.parent[0].parent is not None:
+                fast = fast.parent[0].parent[0]
+                if fast is current:
+                    raise PoolError("cycle in heap ancestry")
 
     def write(self, grant: Grant, offset: int, value: int) -> None:
         if self.live(grant).child is not None:
@@ -182,9 +203,7 @@ class Pool:
                    rev.Holder("outside-copy", "memory", 0, cap))
         comp = rev.Composition(frozenset(h.name for h in holders),
                                frozenset({"saved", "outside-copy"}),
-                               frozenset((0, address // rev.GRANULE)
-                                         for address in range(grant.base,
-                                                              grant.base + grant.length)),
+                               frozenset((0, bit) for bit in _granules(cap.base, cap.top)),
                                frozenset({0}), frozenset())
         state = rev.State(holders, loans=frozenset(), pending_proxies=frozenset(),
                           accepted_transfers=0, device_issue_closed=True, epoch=self.epoch)
@@ -241,9 +260,7 @@ class Pool:
             slot = self.slots[index]
             if slot.composition is None or slot.retirement is None:
                 raise PoolError("missing holder inventory")
-            state = slot.retirement
-            for name in sorted(slot.composition.swept):
-                state = rev.sweep(slot.composition, state, name)
+            state = rev.sweep_all(slot.composition, slot.retirement)
             slot.retirement = rev.reuse(slot.composition, state)
             slot.phase, slot.grant, slot.child = "free", None, None
         self.sweep_members = None
@@ -266,12 +283,12 @@ def history_errors(plan: Plan, history: list[Event]) -> frozenset[str]:
     """Independent history observer matching ElasticDomain's four predicates."""
     errors: set[str] = set()
     live: dict[int, int] = {}
-    releases: list[tuple[int, int, int]] = []
     memory: dict[int, int] = {}
-    barriers: list[int] = []
-    passes: list[tuple[int, int]] = []
-    started: int | None = None
-    for position, (event, args) in enumerate(history):
+    # Each barrier covers a prefix of outstanding releases. A sweep takes
+    # that prefix at its last begin, even if another barrier arrives mid-pass.
+    pending: list[tuple[int, int]] = []
+    covered = sweeping = 0
+    for event, args in history:
         if event == "Grant":
             _, cls, base, cap_base, cap_length = args
             if not 0 <= cls < len(plan.classes):
@@ -287,28 +304,26 @@ def history_errors(plan: Plan, history: list[Event]) -> frozenset[str]:
                 errors.add("bounds")
             if any(memory.get(address, 19) != 0 for address in range(base, top)):
                 errors.add("zero")
-            for old, length, released in releases:
-                if base < old + length and old < top and not any(
-                        released < barrier < start < end < position
-                        for barrier in barriers for start, end in passes):
-                    errors.add("reuse")
+            if pending and any(base < old + length and old < top for old, length in pending):
+                errors.add("reuse")
             live[base] = kind.length
         elif event == "Release":
             base, cls = args
             live.pop(base, None)
-            releases.append((base, plan.classes[cls].length, position))
+            pending.append((base, plan.classes[cls].length))
         elif event == "Write":
             memory[args[0]] = args[1]
         elif event == "Zero":
             for address in range(args[0], args[0] + args[1]):
                 memory[address] = 0
         elif event == "BarrierDone":
-            barriers.append(position)
+            covered = len(pending)
         elif event == "SweepBegin":
-            started = position
-        elif event == "SweepEnd" and started is not None:
-            passes.append((started, position))
-            started = None
+            sweeping = covered
+        elif event == "SweepEnd" and sweeping:
+            del pending[:sweeping]
+            covered -= sweeping
+            sweeping = 0
     return frozenset(errors)
 
 
@@ -337,24 +352,19 @@ class DomainPools:
             raise PoolError("domain composition identifiers must be nonnegative integers")
         islands = set(self.launch_islands.values())
         classes = {cls for _, cls in self.pools}
-        if set(self.pools) != {(island, cls) for island in islands for cls in classes}:
+        # With equal counts, looking up the required pairs also excludes
+        # foreign keys. Sparse inputs fail before we enumerate the product.
+        if (len(self.pools) != len(islands) * len(classes)
+                or any((island, cls) not in self.pools for island in islands for cls in classes)):
             raise PoolError("missing per-island memory-class pool")
         extents: list[tuple[int, int]] = []
-        revocation_extents: list[tuple[int, int]] = []
         for key, pool in self.pools.items():
             if key != (pool.plan.island, pool.plan.memory_class):
                 raise PoolError("pool bound to a different island or class")
             # R-15-002 gives all islands and memory classes one physical address
             # space. The whole owned arena is reserved, including unused gaps.
             base, top = pool.plan.base, pool.plan.base + pool.plan.span
-            if any(base < hi and lo < top for lo, hi in extents):
-                raise PoolError("physical pool extents overlap")
-            first = base // rev.GRANULE
-            limit = (top + rev.GRANULE - 1) // rev.GRANULE
-            if any(first < hi and lo < limit for lo, hi in revocation_extents):
-                raise PoolError("physical pool extents share a revocation granule")
-            extents.append((base, top))
-            revocation_extents.append((first, limit))
+            _reserve(extents, base, top, "physical pool extents")
 
     def allocate(self, holder: int, memory_class: int, cls: int) -> Grant:
         if not _naturals(holder, memory_class, cls):
