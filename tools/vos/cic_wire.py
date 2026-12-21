@@ -17,7 +17,7 @@ QUERY = 'Require ProofSupport.\nDeclare ML Module "fh_cic_wire".\n'
 
 def _run(work: Path, environment: dict[str, str], *command: str) -> str:
     result = subprocess.run(command, env=environment, cwd=work, text=True,
-                            encoding="utf-8", capture_output=True, timeout=120)
+                            encoding="utf-8", capture_output=True, timeout=120, check=False)
     if result.returncode or result.stderr:
         raise ValueError(f"{command[0]} exited {result.returncode}: "
                          f"{(result.stderr or result.stdout)[:2000]}")
