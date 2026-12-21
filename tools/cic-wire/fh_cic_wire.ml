@@ -157,19 +157,21 @@ let write_universes (levels,_,cs) =
 
 (* The ledger describes abstract operations, not native kernel computation
    or OCaml representation overhead. Never refund work when dropping scratch. *)
+type storage = Materialized | Indexed | Shared
 type cost = {
   mutable remaining: int; mutable used: int; mutable high: int; mutable peak: int;
-  arena: int; stack: int; indexed: bool;
+  arena: int; stack: int; storage: storage;
+  mutable reused: int; mutable open_terms: int
 }
-let limits ?(work=1000000) ?(arena=1000000) ?(stack=4096) ?(indexed=false) () =
-  {remaining=work; used=0; high=0; peak=0; arena; stack; indexed}
+let limits ?(work=1000000) ?(arena=1000000) ?(stack=4096) ?(storage=Materialized) () =
+  {remaining=work; used=0; high=0; peak=0; arena; stack; storage; reused=0; open_terms=0}
 let prepay c work bytes =
   (* Reserve one abstract clearing tick per newly occupied eight-byte unit,
      including scratch on a refusal. *)
   require (bytes >= 0 && bytes <= c.arena - c.used) "arena";
-  let work = work + (bytes + 7) / 8 in
-  require (work >= 0 && work <= c.remaining) "work";
-  c.remaining <- c.remaining - work;
+  let clear = (bytes + 7) / 8 in
+  require (work >= 0 && work <= c.remaining - clear) "work";
+  c.remaining <- c.remaining - work - clear;
   c.used <- c.used + bytes;
   c.high <- max c.high c.used
 
@@ -213,8 +215,9 @@ let read_binder r =
 
 let read_level r levels =
   let s = name r in
-  prepay r.cost (List.length levels) 0;
-  match List.find_opt (fun l -> Univ.Level.to_string l = s) levels with
+  match List.find_opt (fun l ->
+      prepay r.cost (1 + String.length s) 0;
+      Univ.Level.to_string l = s) levels with
   | None -> refuse "universe"
   | Some l -> l
 
@@ -260,6 +263,42 @@ type header = int * operation * (constr array -> constr)
 type payload = Stored of header | Span of int * int
 type node = {payload: payload; children: node array}
 type term = {root: node; access: node -> operation}
+
+(* Keep the wire identical. Only the internal index can point backward.
+   A candidate is local to one validated declaration frame. Every free
+   binder disqualifies it, even if its bytes matched another occurrence. *)
+let same_span c wire previous first last =
+  let width = last-first in
+  require (previous >= 0 && width > 0 && width <= first-previous &&
+           last <= String.length wire) "backward span";
+  prepay c width 0;
+  let rec compare i =
+    i = width || (wire.[previous+i] = wire.[first+i] && compare (i+1)) in
+  compare 0
+
+let reuse c table wire first last value fresh =
+  let width = last-first in
+  prepay c width 0;
+  if not (Vars.closed0 value) then begin
+    c.open_terms <- c.open_terms+1;
+    fresh ()
+  end else begin
+    prepay c (width+1) 0;
+    let bucket = ref 0 in
+    for i = first to last-1 do
+      bucket := (5 * !bucket + Char.code wire.[i]) mod Array.length table
+    done;
+    match table.(!bucket) with
+    | Some (old,len,tree,native) when len = width && same_span c wire old first last ->
+      prepay c width 0;
+      require (Constr.equal native value) "shared meaning";
+      c.reused <- c.reused+1;
+      tree
+    | _ ->
+      let tree = fresh () in
+      table.(!bucket) <- Some (first,width,tree,value);
+      tree
+  end
 
 let read_header r ds levels visible : header =
   let lookup () =
@@ -322,15 +361,15 @@ let read_header r ds levels visible : header =
               NoInvert,x.(n+1),branches))
   | _ -> refuse "tag"
 
-let read_term r ds levels visible =
+let read_term r table ds levels visible =
   let size = bounded r 1048576 in
   available r size;
   let stop = r.stop and start = r.pos and finish = r.pos + size in
   r.stop <- finish;
   let c = r.cost in
-  let read_node node project =
+  let read_node payload arity project =
     prepay c 1 0;
-    match node.payload with
+    match payload with
     | Stored h -> project h
     | Span (pos,last) ->
       require (start <= pos && pos < last && last <= finish) "header span";
@@ -338,16 +377,18 @@ let read_term r ds levels visible =
         prepay c 1 32;
         let view = {wire=r.wire; pos; stop=last; cost=c} in
         let ((count,_,_) as h) = read_header view ds levels visible in
-        require (view.pos = last && count = Array.length node.children) "header shape";
+        require (view.pos = last && count = arity) "header shape";
         project h) in
-  let access t = read_node t (fun (_,op,_) -> op) in
+  let access t = read_node t.payload (Array.length t.children) (fun (_,op,_) -> op) in
+  prepay c (Array.length table) 0;
+  Array.fill table 0 (Array.length table) None;
   let stack = Stack.create () and nodes = ref 0 in
   while r.pos < finish do
     let pos = r.pos in
-    prepay c 1 (if c.indexed then 8 else 32);
+    prepay c 1 (if c.storage = Materialized then 32 else 0);
     incr nodes;
     let arity,payload =
-      if c.indexed then scratch c (fun () ->
+      if c.storage <> Materialized then scratch c (fun () ->
         prepay c 1 32;
         let count,_,_ = read_header r ds levels visible in
         count,Span (pos,r.pos))
@@ -357,19 +398,26 @@ let read_term r ds levels visible =
     let available = Stack.length stack in
     require (arity <= available) "operand";
     depth c (available - arity + 1);
-    prepay c arity (8*arity);
-    let height = ref 0 in
+    prepay c arity 0;
+    let height = ref 0 and first = ref pos in
     let args = Array.init arity (fun _ ->
-        let arg,v,h = Stack.pop stack in
+        let arg,v,h,at = Stack.pop stack in
+        first := at;
         height := max !height h;
         arg,v) in
     require (!height < 256) "nesting";
     let ordered f = Array.init arity (fun j -> f args.(arity-1-j)) in
-    let tree = {payload; children=ordered fst} in
-    let value = read_node tree (fun (_,_,build) -> build (ordered snd)) in
-    Stack.push (tree,value,!height+1) stack
+    let value = read_node payload arity (fun (_,_,build) -> build (ordered snd)) in
+    let fresh () =
+      let span = if c.storage = Materialized then 0 else 8 in
+      prepay c arity (span+8*arity);
+      {payload; children=ordered fst} in
+    let tree =
+      if c.storage = Shared then reuse c table r.wire !first r.pos value fresh
+      else fresh () in
+    Stack.push (tree,value,!height+1,!first) stack
   done;
-  let root,value,_ = match Stack.pop_opt stack with
+  let root,value,_,_ = match Stack.pop_opt stack with
     | Some t -> t | None -> refuse "operand" in
   require (Stack.is_empty stack) "extra operand";
   r.stop <- stop;
@@ -438,9 +486,13 @@ let decode cost ds ((levels,template_levels,_) as context) expected wire =
   prepay cost count (count * 80);
   let sealed = Array.make count false in
   let bodies = Array.make count None in
+  let capacity = if cost.storage = Shared then 16 else 0 in
+  prepay cost capacity (capacity*16);
+  let table = Array.make capacity None in
+  let read_term = read_term r table ds in
   let checked levels visible original =
     let start = r.pos in
-    let term,tree = read_term r ds levels visible in
+    let term,tree = read_term levels visible in
     prepay cost (r.pos - start) 0;
     require (Constr.equal term original) "declaration mismatch";
     term,tree in
@@ -465,8 +517,8 @@ let decode cost ds ((levels,template_levels,_) as context) expected wire =
         d) ds in
   require (r.pos = r.stop) "environment trailing";
   r.stop <- size;
-  let proposition,goal = read_term r ds levels count in
-  let proof,witness = read_term r ds levels count in
+  let proposition,goal = read_term levels count in
+  let proof,witness = read_term levels count in
   require (r.pos = size) "trailing";
   {declarations;sealed;proposition;proof;environment;graph;bodies;goal;witness}
 
@@ -499,15 +551,15 @@ let refusal expected action =
 let resource_controls run cost =
   let work = (limits ()).remaining - cost.remaining in
   let arena = cost.high and stack = cost.peak in
-  let indexed = cost.indexed in
-  let exact w a s = ignore (run (limits ~indexed ~work:w ~arena:a ~stack:s ())) in
+  let storage = cost.storage in
+  let exact w a s = ignore (run (limits ~storage ~work:w ~arena:a ~stack:s ())) in
   exact work arena stack;
   exact (work+1) (arena+1) (stack+1);
   refusal "work" (fun () -> exact (work-1) arena stack);
   refusal "arena" (fun () -> exact work (arena-1) stack);
   refusal "stack" (fun () -> exact work arena (stack-1));
   let pair budget =
-    let account = limits ~indexed ~work:budget ~arena:(2*arena) ~stack () in
+    let account = limits ~storage ~work:budget ~arena:(2*arena) ~stack () in
     ignore (run account);
     ignore (run account);
     require (account.used = 2*cost.used && account.remaining = budget - 2*work) "account reset" in
@@ -642,7 +694,7 @@ type trial = {
   arena_bytes: int; stack_slots: int; sealed_work: int
 }
 
-let conversion_trial indexed ds index original altered decode_work expected =
+let conversion_trial storage ds index original altered decode_work expected =
   let nat = family_slot ds "O" and boolean = family_slot ds "true" in
   let compare c e = conversions c e index nat boolean expected in
   let run load expected_seal count c =
@@ -654,7 +706,7 @@ let conversion_trial indexed ds index original altered decode_work expected =
     done;
     before - c.remaining in
   let demand load seal n =
-    let account = limits ~indexed () in
+    let account = limits ~storage () in
     let work = run load seal n account in
     let total = resource_controls (run load seal n) account in
     work,total,account.high,account.peak in
@@ -666,14 +718,14 @@ let conversion_trial indexed ds index original altered decode_work expected =
            total = single+step) "conversion account reset";
   (* A single pass fits twice if the caller incorrectly refreshes the budget.
      Demand refusal in the second pass, after the first one really finished. *)
-  let short = limits ~indexed ~work:(total-1) () in
+  let short = limits ~storage ~work:(total-1) () in
   let decoded = original short in
   compare short decoded;
   require (short.remaining = step-1) "sibling credits";
   refusal "work" (fun () -> compare short decoded);
   let disagree = Array.copy expected in
   disagree.(0) <- not disagree.(0);
-  let c = limits ~indexed () in
+  let c = limits ~storage () in
   let e = original c in
   refusal "conversion disagreement" (fun () -> conversions c e index nat boolean disagree);
   {decode_work;pass_work=step;total_work=total;arena_bytes=arena;stack_slots=stack;sealed_work}
@@ -696,8 +748,8 @@ let unguarded ds index =
   require (!replacements = 1) "recursive call shape";
   changed
 
-let inspect indexed =
-  let limits () = limits ~indexed () in
+let inspect storage =
+  let limits () = limits ~storage () in
   let target = locate "ProofSupport.nat_leb_trans" in
   let root = Global.lookup_constant target in
   strict root.const_typing_flags;
@@ -728,13 +780,25 @@ let inspect indexed =
            write_environment export.declarations universe None = env) "round trip";
   let env0 = prefix export in
   check env0 export.proposition export.proof;
-  if indexed then begin
+  if storage <> Materialized then begin
     let t = (original (limits ())).witness in
     let corrupt pos last = t.access {t.root with payload=Span (pos,last)} in
     let limit = String.length wire in
     refusal "header span" (fun () -> corrupt 0 limit);
     refusal "header span" (fun () -> corrupt (limit-1) (limit+1));
     refusal "header shape" (fun () -> t.access {t.root with children=[||]})
+  end;
+  if storage = Shared then begin
+    require (cost.reused > 0 && cost.open_terms > 0) "sharing coverage";
+    let c = limits () in
+    refusal "backward span" (fun () -> same_span c wire 4 4 5);
+    refusal "backward span" (fun () -> same_span c wire 4 5 7);
+    require (not (same_span c "abcd" 0 2 4)) "changed span";
+    (* Same free variable bytes can refer to distinct binders. *)
+    let open_var = mkRel 1 in
+    let table = [|Some (0,2,false,open_var)|] in
+    require (reuse c table "\000\001\000\001" 2 4 open_var (fun () -> true))
+      "reused open node"
   end;
   let leb = locate "Nat.leb" in
   let index = slot ds (Constant.to_string leb) in
@@ -797,9 +861,9 @@ let inspect indexed =
   malformed "extra operand" "\004\001\000\001\000";
   let work = resource_controls original cost in
   let expected = native_answers env0 leb proposition proof in
-  let result = conversion_trial indexed ds index original (committed ds sealed) work expected in
+  let result = conversion_trial storage ds index original (committed ds sealed) work expected in
   (Array.length ds,String.length wire,export.environment,altered.environment,
-   digest wire,digest sealed,expected),result
+   digest wire,digest sealed,expected),result,cost.reused
 
 let metrics prefix t =
   let field name value = Printf.sprintf "%s_%s=%d" prefix name value in
@@ -808,14 +872,16 @@ let metrics prefix t =
     field "bytes" (t.arena_bytes + 32*t.stack_slots); field "sealed" t.sealed_work]
 
 let compare_readers () =
-  let shared,stored = inspect false in
-  let shared',indexed = inspect true in
-  require (shared = shared') "reader identity";
-  let count,size,env,seal,wire,refutation,expected = shared in
+  let inputs,stored,_ = inspect Materialized in
+  let indexed_inputs,indexed,_ = inspect Indexed in
+  let shared_inputs,shared,reused = inspect Shared in
+  require (inputs = indexed_inputs && inputs = shared_inputs) "reader identity";
+  require (shared.pass_work = indexed.pass_work) "hidden expansion";
+  let count,size,env,seal,wire,refutation,expected = inputs in
   Feedback.msg_notice (Pp.str (Printf.sprintf
-    "native differential passed declarations=%d wire=%d probes=%d %s %s original=%s sealed=%s envelope=%s refutation=%s"
-    count size (Array.length expected) (metrics "stored" stored) (metrics "indexed" indexed)
-    env seal wire refutation))
+    "native differential passed declarations=%d wire=%d probes=%d reused=%d %s %s %s original=%s sealed=%s envelope=%s refutation=%s"
+    count size (Array.length expected) reused (metrics "stored" stored) (metrics "indexed" indexed)
+    (metrics "shared" shared) env seal wire refutation))
 
 let run () = try compare_readers () with Refused reason -> CErrors.user_err (Pp.str ("CIC wire: " ^ reason))
 let () = Mltop.declare_cache_obj_full (Mltop.interp_only_obj run) "fh_cic_wire"

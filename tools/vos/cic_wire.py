@@ -14,7 +14,7 @@ PLUGIN = "tools/cic-wire/fh_cic_wire.ml"
 TRIAL = "tools/cic-wire/Trial.v"
 INPUTS = (PROOF, PLUGIN, TRIAL, "tools/vos/cic_wire.py", "tools/vos/cli/cic_corpus.py")
 QUERY = 'Require ProofSupport.\nDeclare ML Module "fh_cic_wire".\n'
-READERS = ("stored", "indexed")
+READERS = ("stored", "indexed", "shared")
 CHARGES = ("decode", "pass", "work", "arena", "stack", "bytes", "sealed")
 # [Reviewed external use](../../THIRD-PARTY.md#used-by-the-build-not-conveyed).
 CREDIT_LAWS = "c452fc48b1f95bf6addd821d0df08730694144a649b15f901f003d518a22dbde"
@@ -30,8 +30,8 @@ def _run(work: Path, environment: dict[str, str], *command: str) -> str:
 
 
 def _metrics(raw: str) -> dict[str, int]:
-    """Require both cost accounts and distinct commitments to each native run."""
-    fields = ["declarations", "wire", "probes",
+    """Require all cost accounts and distinct commitments to each native run."""
+    fields = ["declarations", "wire", "probes", "reused",
               *(f"{reader}_{charge}" for reader in READERS for charge in CHARGES)]
     record = re.fullmatch(
         r"native differential passed "
@@ -41,6 +41,8 @@ def _metrics(raw: str) -> dict[str, int]:
     if record is None or len(set(record.groups()[-4:])) != 4:
         raise ValueError(f"invalid CIC wire differential verdict: {raw[:300]}")
     values = dict(zip(fields, map(int, record.groups()[:-4]), strict=True))
+    if values["indexed_pass"] != values["shared_pass"] or values["reused"] > values["wire"]:
+        raise ValueError("inconsistent CIC shared expansion")
     for reader in READERS:
         decode, step, work, arena, stack, size, sealed = (
             values[f"{reader}_{charge}"] for charge in CHARGES)
@@ -51,7 +53,7 @@ def _metrics(raw: str) -> dict[str, int]:
 
 
 def verdict(raw: str) -> str:
-    """Require a unique complete verdict after both readers and controls finish."""
+    """Require a unique complete verdict after all readers and controls finish."""
     _metrics(raw)
     return raw.rstrip()
 

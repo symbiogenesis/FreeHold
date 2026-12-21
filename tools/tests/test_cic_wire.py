@@ -9,11 +9,13 @@ from unittest.mock import patch
 from tests.harness import Case, ensure
 from vos import cic_wire
 
-_RECORD = ("native differential passed declarations=1 wire=20 probes=4 "
+_RECORD = ("native differential passed declarations=1 wire=20 probes=4 reused=3 "
            "stored_decode=7 stored_pass=8 stored_work=23 stored_arena=64 stored_stack=5 "
            "stored_bytes=224 stored_sealed=9 "
            "indexed_decode=9 indexed_pass=10 indexed_work=29 indexed_arena=40 indexed_stack=5 "
            "indexed_bytes=200 indexed_sealed=12 "
+           "shared_decode=11 shared_pass=10 shared_work=31 shared_arena=56 shared_stack=5 "
+           "shared_bytes=216 shared_sealed=14 "
            f"original={'a' * 64} sealed={'b' * 64} envelope={'c' * 64} refutation={'d' * 64}")
 
 
@@ -25,6 +27,8 @@ def _verdict() -> None:
                 _RECORD.replace("stack=5", "stack=4"),
                 _RECORD.replace("bytes=200", "bytes=40"),
                 _RECORD.replace("sealed=9", "sealed=7"),
+                _RECORD.replace("reused=3", "reused=0"),
+                _RECORD.replace("shared_pass=10", "shared_pass=9").replace("work=31", "work=29"),
                 _RECORD.replace("arena=40", "arena=10").replace("bytes=200", "bytes=170"),
                 _RECORD.replace("b" * 64, "a" * 64), _RECORD.replace("d" * 64, "c" * 64)):
         try:
@@ -108,7 +112,8 @@ def _credits() -> None:
             cic_wire._check_credits(work, {}, "rocq", source, _RECORD)
             measured = (work / "Measured.v").read_text(encoding="ascii")
             ensure("stored := paid_trial 7%N 8%N 23%N" in measured
-                   and "indexed := paid_trial 9%N 10%N 29%N" in measured,
+                   and "indexed := paid_trial 9%N 10%N 29%N" in measured
+                   and "shared := paid_trial 11%N 10%N 31%N" in measured,
                    "proof client lost the reader's actual measurements")
             ensure(seen == ["resource_credits.v", "Trial.v", "Measured.v", "Audit.v", "Measured"],
                    f"missing credit checks {seen}")
