@@ -4,7 +4,6 @@
 import hashlib
 import json
 import re
-import struct
 from collections.abc import Callable, Mapping
 from pathlib import Path, PurePosixPath
 from typing import Any, cast
@@ -13,11 +12,13 @@ from vos import (
     boot,
     composition_packet,
     dialect,
+    holdfast_handoff_census,
     holdfast_packet_caller,
     image,
     package_artifacts,
     trace,
 )
+from vos.corpus import find_root
 from vos.jsonutil import unique_object
 
 _SCOPE = "compiled-development-protected-packet-entry"
@@ -33,7 +34,12 @@ _ENTRIES = {
 _SHA256 = re.compile(r"[a-f0-9]{64}")
 _REVISION = re.compile(r"[a-f0-9]{40}")
 _CURSOR_MASK = (1 << 36) - 1
-_FRAMING_SHORT = tuple(struct.pack("<II", 0, 1))
+# Both protected framing refusals return an invalid view over the same eight-byte destination.
+# Match every scalar store in the [call layout](../../interfaces/holdfast-packet-call.json).
+_FRAMING_SHORT = [
+    (0, 4, 0), (4, 4, 1), (8, 8, 0), (16, 8, 64), (24, 8, 64), (32, 8, 8),
+    (40, 4, 0), (44, 4, 0), (48, 4, 0),
+]
 # These retained reports predate independent compiler log retention. Keep their
 # original replay scope; an unknown revision cannot opt out of the new check.
 _PRE_COMPILER_LOG_REVISIONS = frozenset({
@@ -139,7 +145,7 @@ def _observe_result(
     state = "caller"
     result_cap: int | None = None
     refusal_result: int | None = None
-    status: dict[int, int] = {}
+    stores: list[tuple[int, int, int]] = []
     packet_length_insn = dialect.encode("cgetlen", [5, 13], 0)
     guard_path: list[int] = []
     guard_words: dict[int, int] = {}
@@ -168,15 +174,12 @@ def _observe_result(
             refusal_result = int(parts[3], 16) if parts[2] == "0" else None
         elif kind in ("R", "W") and state in ("guard", "refusal"):
             raise ValueError("guard or refusal path has a memory effect")
-        elif kind == "W" and state == "body":
+        elif kind in ("R", "W") and state == "body":
             address, width = int(parts[1], 16), int(parts[2])
-            start, end = max(address, result), min(address + width, result + 8)
-            if start < end:
-                if parts[3] != "0":
-                    raise ValueError("unexpected write to the result status")
-                value = int(parts[4], 16)
-                for byte in range(start, end):
-                    status[byte - result] = (value >> (8 * (byte - address))) & 0xFF
+            if address < result + 56 and address + width > result:
+                if kind != "W" or parts[3] != "0" or len(parts[4]) != width * 2:
+                    raise ValueError("unexpected access to the framing result")
+                stores.append((address - result, width, int(parts[4], 16)))
     if len(length_reads) != 1 or length_reads[0][1] != packet_length:
         raise ValueError("guard did not read the expected packet capability length")
     guard, refusal, body = (addresses[role] for role in ("guard", "refusal", "body"))
@@ -204,7 +207,7 @@ def _observe_result(
             raise ValueError("guard refusal did not return the descriptor-refused status")
     elif guard_words.get(refusal - 4) != dialect.encode("cjal", [0, body], refusal - 4):
         raise ValueError("guard does not transfer to the raw validator")
-    if outcome == "FramingShort" and tuple(status.get(index) for index in range(8)) != _FRAMING_SHORT:
+    if outcome == "FramingShort" and stores != _FRAMING_SHORT:
         raise ValueError("raw validator did not store a fresh FramingShort result")
 
 
@@ -311,6 +314,8 @@ def replay(report: Path, expected_sha256: str, producer_revision: str, *,
     if cases.keys() != _OUTCOMES.keys():
         raise ValueError("packet entry report requires short, overlap and truncated cases")
     layout = None
+    if call_layout is None and holdfast_handoff_census.requires_rejections(producer_revision):
+        call_layout = (find_root() / composition_packet.CALL_LAYOUT_REL).read_bytes()
     if call_layout is not None:
         composition_packet._call_layout_digest(call_layout)
         layout = json.loads(call_layout, object_pairs_hook=unique_object)
