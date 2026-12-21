@@ -372,6 +372,24 @@ def heap_narrowing_and_lifetime_are_exclusive() -> None:
     ensure(not p.history_errors(heap.plan, heap.history), "heap reuse failed")
 
 
+def heap_walk_rejects_cycles_and_stale_roots() -> None:
+    pool = p.fixture()
+    root = pool.allocate(1, 0, 0)
+    leaf, grant = pool, root
+    for _ in range(20):
+        leaf = leaf.heap(grant, (p.SizeClass(8, 8),), ((grant.base, 0),))
+        grant = leaf.allocate(1, 0, 0)
+    leaf.write(grant, 0, 7)
+    pool.parent = (leaf, grant)
+    refused(lambda: leaf.write(grant, 0, 8), "cycle")
+    pool.parent = None
+    ensure(pool.memory[root.base] == 7, "cyclic heap wrote the shared backing")
+    reclaimed(pool, root)
+    pool.allocate(1, 0, 0)
+    refused(lambda: leaf.write(grant, 0, 9), "stale")
+    ensure(pool.memory[root.base] == 0, "stale descendant wrote the new owner's bytes")
+
+
 def bounded_sequences_satisfy_the_four_observers() -> None:
     histories = p.generated_histories(4)
     ensure(len(histories) == 7 ** 4, "generator omitted a command word")
@@ -490,6 +508,7 @@ def cases() -> list[Case]:
         retirement_covers_exactly_the_touched_granules,
         physical_pool_extents_are_disjoint,
         heap_narrowing_and_lifetime_are_exclusive,
+        heap_walk_rejects_cycles_and_stale_roots,
         bounded_sequences_satisfy_the_four_observers,
         campaign_depth_is_an_exact_bounded_integer,
         forked_prefixes_replay_each_word,

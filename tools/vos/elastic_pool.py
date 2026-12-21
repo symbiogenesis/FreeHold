@@ -156,7 +156,11 @@ class Pool:
         raise PoolError("chunk class exhausted")
 
     def live(self, grant: Grant) -> Slot:
-        self.check_parent()
+        if self.parent is not None:
+            self.check_parent()
+        return self._live_slot(grant)
+
+    def _live_slot(self, grant: Grant) -> Slot:
         if not _naturals(grant.holder, grant.slot, grant.base, grant.length, grant.serial):
             raise PoolError("grant fields must be nonnegative integers")
         if grant.issuer is not self.issuer:
@@ -169,9 +173,16 @@ class Pool:
         return slot
 
     def check_parent(self) -> None:
-        if self.parent is not None:
-            parent, grant = self.parent
-            parent.live(grant)
+        current: Pool = self
+        fast: Pool = self
+        while current.parent is not None:
+            current, grant = current.parent
+            current._live_slot(grant)
+            # Floyd's cycle check keeps the walk finite without a depth cap.
+            if fast.parent is not None and fast.parent[0].parent is not None:
+                fast = fast.parent[0].parent[0]
+                if fast is current:
+                    raise PoolError("cycle in heap ancestry")
 
     def write(self, grant: Grant, offset: int, value: int) -> None:
         if self.live(grant).child is not None:
