@@ -724,6 +724,26 @@ enum vos_sc_status vos_sc_session_open(struct vos_sc_session *session,
     return VOS_SC_OK;
 }
 
+static enum vos_sc_status sc_resolve_session_binding(
+    struct vos_sc_session *session,
+    const struct vos_sc_vault *vault,
+    const struct vos_sc_context_slot **out_slot)
+{
+    enum vos_sc_status status;
+    if (session->bound_lifecycle_epoch != vault->lifecycle_epoch) {
+        status = VOS_SC_ERR_TEARDOWN;
+    } else if (!sc_equal_bytes_ct(session->expected_config_digest, vault->expected_config_digest,
+                                  VOS_SC_DIGEST_BYTES)) {
+        status = VOS_SC_ERR_CONFIG_DIGEST;
+    } else {
+        status = sc_resolve_context_handle(vault, &session->bound_handle, out_slot);
+    }
+    if (status != VOS_SC_OK) {
+        vos_atls_close(&session->conn);
+    }
+    return status;
+}
+
 enum vos_sc_status vos_sc_session_begin(struct vos_sc_session *session,
                                         struct vos_sc_vault *vault,
                                         const struct vos_atls_profile *profile,
@@ -740,21 +760,9 @@ enum vos_sc_status vos_sc_session_begin(struct vos_sc_session *session,
         vault->initialized != 1u) {
         return VOS_SC_ERR_INVALID;
     }
-    if (session->bound_lifecycle_epoch != vault->lifecycle_epoch) {
-        vos_atls_close(&session->conn);
-        return VOS_SC_ERR_TEARDOWN;
-    }
-    if (!sc_equal_bytes_ct(session->expected_config_digest, vault->expected_config_digest,
-                           VOS_SC_DIGEST_BYTES)) {
-        vos_atls_close(&session->conn);
-        return VOS_SC_ERR_CONFIG_DIGEST;
-    }
-
     const struct vos_sc_context_slot *slot = NULL;
-    const enum vos_sc_status rst =
-        sc_resolve_context_handle(vault, &session->bound_handle, &slot);
+    const enum vos_sc_status rst = sc_resolve_session_binding(session, vault, &slot);
     if (rst != VOS_SC_OK) {
-        vos_atls_close(&session->conn);
         return rst;
     }
     if (sc_id_in_list(session->spent_ids, session->spent_count, slot->context_id) ||
@@ -795,21 +803,9 @@ enum vos_sc_status vos_sc_session_decide(struct vos_sc_session *session,
     }
     session->attested_open = 0u;
 
-    if (session->bound_lifecycle_epoch != vault->lifecycle_epoch) {
-        vos_atls_close(&session->conn);
-        return VOS_SC_ERR_TEARDOWN;
-    }
-    if (!sc_equal_bytes_ct(session->expected_config_digest, vault->expected_config_digest,
-                           VOS_SC_DIGEST_BYTES)) {
-        vos_atls_close(&session->conn);
-        return VOS_SC_ERR_CONFIG_DIGEST;
-    }
-
     const struct vos_sc_context_slot *slot = NULL;
-    const enum vos_sc_status rst =
-        sc_resolve_context_handle(vault, &session->bound_handle, &slot);
+    const enum vos_sc_status rst = sc_resolve_session_binding(session, vault, &slot);
     if (rst != VOS_SC_OK) {
-        vos_atls_close(&session->conn);
         return rst;
     }
     if (!sc_equal_bytes_ct(slot->derived_exporter, session->conn.ctx.exporter,
@@ -854,21 +850,9 @@ enum vos_sc_status vos_sc_session_fetch_one(struct vos_sc_session *session,
         vos_atls_close(&session->conn);
         return VOS_SC_ERR_CREDENTIAL_AUTH;
     }
-    if (session->bound_lifecycle_epoch != vault->lifecycle_epoch) {
-        vos_atls_close(&session->conn);
-        return VOS_SC_ERR_TEARDOWN;
-    }
-    if (!sc_equal_bytes_ct(session->expected_config_digest, vault->expected_config_digest,
-                           VOS_SC_DIGEST_BYTES)) {
-        vos_atls_close(&session->conn);
-        return VOS_SC_ERR_CONFIG_DIGEST;
-    }
-
     const struct vos_sc_context_slot *slot = NULL;
-    const enum vos_sc_status rst =
-        sc_resolve_context_handle(vault, &session->bound_handle, &slot);
+    const enum vos_sc_status rst = sc_resolve_session_binding(session, vault, &slot);
     if (rst != VOS_SC_OK) {
-        vos_atls_close(&session->conn);
         return rst;
     }
 

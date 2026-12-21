@@ -264,6 +264,30 @@ static int test_end_to_end_software_and_unit_flows(void)
     CHECK(sess_a.attested_open == 1u && sess_a.conn.phase == VOS_ATLS_PHASE_OPEN,
           "session A2 open");
 
+    /* Multiple binding faults must close before the protocol advances. */
+    struct vos_sc_session bad = sess_a;
+    bad.bound_handle.sealed = 0u;
+    bad.expected_config_digest[0] ^= 1u;
+    bad.bound_lifecycle_epoch ^= 1u;
+    CHECK(vos_sc_session_begin(&bad, &vault, &profile, &pol_sw,
+                               (const uint8_t *)"nonce", 5u, 1u, 10u,
+                               chal_wire, sizeof(chal_wire), &chal_len) == VOS_SC_ERR_TEARDOWN &&
+          bad.conn.phase == VOS_ATLS_PHASE_CLOSED && bad.attested_open == 1u,
+          "begin checks epoch first and leaves the attestation flag alone");
+    bad.bound_lifecycle_epoch = vault.lifecycle_epoch;
+    bad.conn.phase = VOS_ATLS_PHASE_OPEN;
+    CHECK(vos_sc_session_decide(&bad, &vault, &profile, &pol_sw, hmac_key,
+                                2u, ev_wire, ev_len) == VOS_SC_ERR_CONFIG_DIGEST &&
+          bad.conn.phase == VOS_ATLS_PHASE_CLOSED && bad.attested_open == 0u,
+          "decide consumes the flag and checks configuration before the handle");
+    bad = sess_a;
+    bad.bound_handle.sealed = 0u;
+    CHECK(vos_sc_session_fetch_one(&bad, &vault, &profile, 3u, freq_wire, freq_len,
+                                   1u, 1u, obj_bytes, (uint32_t)sizeof(obj_bytes),
+                                   frep_wire, sizeof(frep_wire), &frep_len) == VOS_SC_ERR_HANDLE_AUTH &&
+          bad.conn.phase == VOS_ATLS_PHASE_CLOSED && bad.attested_open == 0u && frep_len == 0u,
+          "fetch consumes the flag and closes on a rejected handle without a reply");
+
     CHECK(vos_sc_session_fetch_one(&sess_a, &vault, &profile, 3u, freq_wire, freq_len,
                                    1u, 1u, obj_bytes, (uint32_t)sizeof(obj_bytes),
                                    frep_wire, sizeof(frep_wire), &frep_len) == VOS_SC_OK,
