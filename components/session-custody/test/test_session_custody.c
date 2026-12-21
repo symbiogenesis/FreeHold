@@ -250,10 +250,81 @@ static int test_local_delivery(const struct vos_sc_vault *opened,
         CHECK(vos_sc_deliver(&vault, &handle, 5u, &destination) != VOS_SC_OK &&
               !destination.delivered, "no replay after success or refusal");
     }
+    struct vos_sc_destination early = grant;
+    fresh = *opened;
+    reopened = *approved;
+    CHECK(vos_sc_deliver(&fresh, &handle, 3u, &early) == VOS_SC_ERR_SPENT_CONTEXT &&
+          vos_sc_stage_delivery(&reopened, &fresh, profile, 3u, &early, wire, wire_len,
+                                object, length) == VOS_SC_ERR_SPENT_CONTEXT && !early.delivered,
+          "premature delivery consumes approval");
     return 0;
 }
 
-static int test_end_to_end_software_and_unit_flows(void)
+/* [Order comparison](../../../docs/implementation/attested-tls-protocol.md#local-delivery-checkpoint).
+ * Each trace starts after the same real appraisal. Only the caller's
+ * session can be copied during a trace. */
+static int delivery_traces(const struct vos_sc_vault *opened,
+                           const struct vos_sc_session *approved,
+                           const struct vos_atls_profile *profile)
+{
+    const uint8_t object[] = {5u, 6u};
+    struct vos_atls_fetch_request request = {
+        .object_id_len = 1u, .object_id = {4u}, .manifest_ref_len = 1u, .manifest_ref = {5u}
+    };
+    CHECK(vos_sha256(object, sizeof(object), request.expected_digest) == 1, "trace digest");
+    uint8_t wire[2][VOS_ATLS_MAX_FETCH_REQ_WIRE_BYTES];
+    size_t sizes[2] = {0};
+    for (unsigned i = 0u; i < 2u; ++i) {
+        struct vos_atls_fetch_request encoded = request;
+        encoded.manifest_ref[0] = (uint8_t)(5u + i);
+        CHECK(vos_atls_encode_fetch_request(profile, &encoded, wire[i], sizeof(wire[i]), &sizes[i])
+              == VOS_ATLS_OK, "trace request");
+    }
+    enum { RADIX = 6, TRACES = RADIX * RADIX * RADIX * RADIX };
+    for (unsigned index = 0u; index < TRACES; ++index) {
+        struct vos_sc_vault vault = *opened;
+        struct vos_sc_destination dest = {
+            .context = approved->bound_handle, .recipient = 3u, .grant_epoch = 2u,
+            .expires = 7u, .request = request, .live = 1u
+        };
+        unsigned commands = index;
+        unsigned mask = 0u;
+        uint64_t now = 3u;
+        for (unsigned j = 0u; j < 4u; ++j) {
+            const unsigned command = commands % RADIX;
+            commands /= RADIX;
+            struct vos_sc_session caller = *approved;
+            if (command < 2u) {
+                (void)vos_sc_stage_delivery(&caller, &vault, profile, now, &dest,
+                                            wire[command], sizes[command], object, sizeof(object));
+            } else if (command == 5u) {
+                vos_sc_session_close(&caller, &vault);
+            } else {
+                if (command == 3u) {
+                    dest.grant_epoch = 3u;
+                }
+                if (command == 4u) {
+                    now = dest.expires;
+                } else if (now < 4u) {
+                    now = 4u;
+                }
+                uint8_t before[sizeof(dest)];
+                memcpy(before, &dest, sizeof(before));
+                if (vos_sc_deliver(&vault, &approved->bound_handle, now, &dest) == VOS_SC_OK) {
+                    CHECK(dest.delivered && dest.length == sizeof(object) &&
+                          memcmp(dest.bytes, object, sizeof(object)) == 0, "trace publication");
+                    mask |= 1u << j;
+                } else {
+                    CHECK(memcmp(before, &dest, sizeof(dest)) == 0, "trace refusal");
+                }
+            }
+        }
+        printf("%u %u\n", index, mask);
+    }
+    return 0;
+}
+
+static int test_end_to_end_software_and_unit_flows(int traces)
 {
     uint8_t hmac_key[VOS_SC_KEY_BYTES];
     uint8_t custody_key[VOS_SC_KEY_BYTES];
@@ -427,6 +498,9 @@ static int test_end_to_end_software_and_unit_flows(void)
     CHECK(sess_a.attested_open == 1u && sess_a.conn.phase == VOS_ATLS_PHASE_OPEN,
           "session A2 open");
 
+    if (traces) {
+        return delivery_traces(&vault, &sess_a, &profile);
+    }
     CHECK(test_local_delivery(&vault, &sess_a, &h_b, &profile, &freq, freq_wire, freq_len,
                               obj_bytes, sizeof(obj_bytes)) == 0, "local delivery campaign");
 
@@ -708,9 +782,12 @@ static int test_custody_refusals_teardown_and_exposure(void)
     return 0;
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
-    if (test_end_to_end_software_and_unit_flows() != 0) {
+    if (argc == 2 && strcmp(argv[1], "--delivery-traces") == 0) {
+        return test_end_to_end_software_and_unit_flows(1);
+    }
+    if (test_end_to_end_software_and_unit_flows(0) != 0) {
         return 1;
     }
     if (test_custody_refusals_teardown_and_exposure() != 0) {

@@ -17,6 +17,7 @@ TLS 1.3 HKDF exporter with label `EXPORTER-Channel-Binding` and an empty context
 
 The companion statements define the custody and attestation boundaries.
 [AttestedCustodyBridge.v](../../proofs/AttestedCustodyBridge.v),
+[AttestedDelivery.v](../../proofs/AttestedDelivery.v),
 [AttestedSession.v](../../proofs/AttestedSession.v),
 [CredentialHandles.v](../../proofs/CredentialHandles.v)
 
@@ -62,3 +63,10 @@ and `python3 tools/run.py test --only test_attested_custody_bridge` on Linux.
 Both run the Python oracle and proof-surface checks. Linux also runs strict
 Clang C17, GCC ASan/UBSan and compiled mutation controls.
 [Test driver](../../tools/tests/test_attested_custody_bridge.py)
+
+On Linux, `python3 tools/run.py test --only test_attested_delivery`
+compares the native harness with the
+[delivery model](../../proofs/AttestedDelivery.v#step) on four-command
+histories after appraisal. Each row records which steps published the
+expected object. An early delivery on that connection spends the approval,
+and retrying issue from a cloned session preserves a pending reply.

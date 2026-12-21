@@ -652,7 +652,8 @@ def _surface_and_proof_contract() -> None:
     if sig_match is not None:
         ensure("exporter" not in sig_match.group(1), "quote_session must accept no exporter arg")
 
-    ensure("main(void)" in SC_TEST_C.read_text(encoding="utf-8"), "explicit main(void)")
+    ensure("int main(int argc, char **argv)" in SC_TEST_C.read_text(encoding="utf-8"),
+           "explicit command-line harness prototype")
 
     v_src = BRIDGE_V.read_text(encoding="utf-8")
     ensure(
@@ -872,6 +873,10 @@ def _native_c_and_mutation_controls() -> None:
         ensure(len(mutants) >= 10, f"expected >= 10 mutants, got {len(mutants)}")
         check_replacement_mutants(tmp, compile_args, support_objects, source, mutants)
         delivery = "refused delivery must preserve destination"
+        early = "sc_cancel_fetch(&vault->contexts[handle->slot]);"
+        ensure(source.count(early) == 1, "missing premature delivery control")
+        _check_mutant(tmp, compile_args, support_objects, "premature-delivery",
+                      source.replace(early, "", 1), "premature delivery consumes approval")
         for label, guard, diagnostic in (
                 ("duplicate-appraisal", "waiting != 1u", "reject copied waiting session"),
                 ("prior-handshake", "dest->context.handle_mac, handle->handle_mac",

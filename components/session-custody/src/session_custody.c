@@ -994,6 +994,7 @@ enum vos_sc_status vos_sc_deliver(struct vos_sc_vault *vault,
     }
     struct vos_sc_pending *pending = &vault->contexts[handle->slot].pending;
     if (pending->reply_len == 0u) {
+        sc_cancel_fetch(&vault->contexts[handle->slot]);
         return VOS_SC_ERR_SPENT_CONTEXT;
     }
     struct vos_atls_fetch_reply reply = {0};
