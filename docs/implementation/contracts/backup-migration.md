@@ -540,6 +540,36 @@ The production [disaster-survivable save](../../spec.md#r-10-038a) uses the type
 
 Q50e and Q50h must qualify recovery after the original device and any one additional independent domain are lost. Trace shared custody, administration, power and storage through all copies, recovery material and current-head witnesses. Freeze their loss and compromise envelopes and the holder, connectivity and powered-time prerequisites. A replayed older, authentic object can pass ordinary historical-import checks and still fail current disaster recovery. Include that case, a split view, an interrupted key rotation, stale or volatile acknowledgements, and a valid restore of the latest acknowledged edit. Local duress erasure leaves external copies and their independent recovery material subject to the holder's published retention policy.
 
+#### Bounded acknowledgement decision
+
+The [host decision](../../../tools/vos/disaster_save.py#acknowledge) treats an
+authenticated current head and the durable receipts as inputs. Each head
+identifies an ordered save history, immutable schema, asset policy and
+snapshot for each save, lineage, monotone commit, ciphertext and holder key
+identity. The receipts describe complete objects. A storage adapter must
+establish that the ciphertext really covers those saves and that each
+claimed write survived power loss. Key receipts refer to recovery material
+under holder authority. The topology supplies the full loss dependencies
+for each destination, including shared power and administration.
+
+For each loss, choose the fastest surviving witness, data and holder
+recovery routes for the exact head. Charge their costs sequentially with
+the replacement's fixed work. Refuse the stronger acknowledgement if any
+case misses the declared powered deadline. A durable newer witness
+contradicts an old current head. Two identities for the same commit
+invalidate the decision. An older object cannot substitute for a missing
+current replica.
+
+The [rotation check](../../../tools/vos/disaster_save.py#check_rotation)
+rechecks every supplied cut. Staging preserves the current promise until
+publication. The successor must preserve every promised save in order.
+This trial assumes atomic protected head publication, complete cut
+enumeration by the caller, and authenticated evidence. It cannot establish
+those premises, incidence of real shared failures or actual recovery times.
+The [loss controls](../../../tools/tests/test_disaster_save.py) vary a
+common dependency over every subset of the native drill's data, key and
+head roles.
+
 ## 9. Off-device residual and evidence scope
 
 [R-17-054a](../../spec.md#r-17-054a) is booked, never closed here. The duress

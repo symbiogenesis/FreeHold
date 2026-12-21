@@ -2434,6 +2434,90 @@ The parent range assigns 2–4 h to authoring and checking the bounded host queu
 
 Landed: Tier A.
 
+<a id="q50b-i-check-joint-disclosure-histories-for-a-bounded-export"></a>
+
+### Q50b-i · Check joint disclosure histories for a bounded export
+
+**Archived estimate** · Q · 0.05 h actual · agent-parallel
+
+At `5e245f183` on 2026-12-20 the [finite decision](../../tools/vos/disclosure_history.py#check_histories) checked every prefix of the [raster trial](../../components/trusted-screen/README.md#joint-history-trial). Across sixteen generated worlds the successive lifetime transcript counts were one, two and four. Each service interval fit one bit. A one-bit lifetime limit refused the last prefix after restart. The content-only arm used zero timing bits.
+
+The four [focused cases](../../tools/tests/test_disclosure_history.py) passed. They include correlated observations, changed silence, forged timestamps, an early content leak and changes to progress, duration, faults, restarts and termination with the observer's actions held fixed. These are deterministic host histories. Q50b-ii retains the general proof, installed history and roster. The 16–48 h parent assigns 3–9 h to this trial. Agent time covers authoring through focused checks and commit, rounded to hundredths.
+
+Landed: Tier A.
+
+<a id="q50d-i-check-protected-copy-placement-against-the-physical-memory-map"></a>
+
+### Q50d-i · Check protected copy placement against the physical memory map
+
+**Archived estimate** · Q · 0.11 h actual · agent-parallel
+
+On 2026-12-20 at `c351b3a5f` the [placement decision](contracts/protected-placement.md) joined the scalar memory map to a simultaneous document, media, saved context and display workload. The union of protected granules occupied 352 bytes. Modeled traffic reached 256 bytes per tick and completed at tick eight. All seven [placement cases](../../tools/tests/test_protected_placement.py) and six shared map cases passed. The controls rejected a missing saved copy, refreshed memory, physical aliasing, wrong display and session, and insufficient service.
+
+The inventory and physical grants are inputs. Q50d-ii retains extraction, pixel correspondence, actual fault protection and measurements. The 18–54 h parent assigns 3–9 h to this trial. The measured intervals total 408 seconds excluding a host clock discontinuity. The interrupted timing is excluded from calibration.
+
+Landed: Tier A.
+
+<a id="q50e-i-decide-inherited-asset-access-over-finite-policy-transitions"></a>
+
+### Q50e-i · Decide inherited asset access over finite policy transitions
+
+**Archived estimate** · Q · 0.08 h actual · agent-parallel
+
+At `1aacc7001` on 2026-12-20 the [host decision](contracts/inherited-policy.md) followed aliases, derived copies and shared keys to each exposed asset. All seven [focused cases](../../tools/tests/test_inherited_policy.py) passed. The controls covered all 256 subsets of a finite correlated behavior set, every transition route, missing provenance, weaker checks, simultaneous proposals, changed approvals, stale keys and rollback after narrowing. Publication preserved the old or new complete binding at the tested cuts.
+
+Prior review, complete reachability, authenticated approval, serialized access and an atomic rollback-resistant head are assumptions. Q50e-iii retains their production realization. The 16–48 h parent assigns 3–9 h to this trial. The authoring and validation interval lasted 299 seconds.
+
+Landed: Tier A.
+
+<a id="q50e-ii-check-disaster-acknowledgement-against-shared-loss-domains"></a>
+
+### Q50e-ii · Check disaster acknowledgement against shared loss domains
+
+**Archived estimate** · Q · 0.06 h actual · agent-parallel
+
+On 2026-12-20 at `9c7ebcc59`, the [acknowledgement decision](contracts/backup-migration.md#bounded-acknowledgement-decision) found a route for the lost source alone and each additional data, key or head replica loss. The [four focused cases](../../tools/tests/test_disaster_save.py) passed. The independent role test matched the decision for all 64 subsets sharing a failure dependency. A missed deadline, volatile or stale evidence, a conflicting head, lost save or early retirement prevented acknowledgement.
+
+The trial consumes authenticated complete receipts, an explicit dependency graph and an atomic current-head decision. Production authentication, cut completeness and powered measurements remain with Q50e-iii. Q50h-i owns actual host restore. The 16–48 h parent assigns 2.5–7.5 h to this decision. Agent time covers implementation and checks to commit, rounded to hundredths.
+
+Landed: Tier A.
+
+<a id="q50g-ii-a-exercise-a-single-use-raster-handoff-from-the-consent-queue"></a>
+
+### Q50g-ii-a · Exercise a single-use raster handoff from the consent queue
+
+**Archived estimate** · Q · 0.03 h actual · agent-parallel
+
+On 2026-12-20 at `793aec334` the [handoff](../../components/trusted-screen/src/raster_export.c#vos_raster_confirm) consumed a selected queue review before exposing the canonical result. The [native controls](../../components/trusted-screen/test/test_raster_export.c) checked delivery, stale handles and generations, recipient and destination changes, approval substitution, cancellation, retries after an uncertain result and a short output buffer. Refusals wrote no result.
+
+The joint Q50i-i campaign passed strict Clang C17 and GCC ASan/UBSan. The adapter still assumes serialized trusted execution and immutable authenticated request inputs. Q50g-ii-b owns the installed endpoint, durable recovery and human qualification. The 10–32 h parent assigns 2–4 h to this host handoff. The combined agent interval was apportioned once between handoff and projection by implementation and test work, rounded to hundredths.
+
+Landed: Tier A.
+
+<a id="q50h-i-restore-a-current-encrypted-save-on-a-clean-replacement-in-the-host-harness"></a>
+
+### Q50h-i · Restore a current encrypted save on a clean replacement in the host harness
+
+**Archived estimate** · Q · 0.12 h actual · agent-parallel
+
+On 2026-12-20 at `113a97e0c` the [native drill](../../components/backup/README.md#replacement-after-device-loss) exported a draft and updated object, destroyed the source in memory and recovered the exact latest edits on a fresh receiver. Both compilers matched Q50e-ii's six loss domains. The older authenticated object passed historical import and failed the current-head check. Interrupting each staging step kept the old namespace active. Publication selected a new local lineage without enrolled authority.
+
+The [focused control](../../tools/tests/test_disaster_restore.py) passed strict Clang C17 and GCC ASan/UBSan. All twelve mutants compiled and were killed by the expected diagnostics. GCC treated pedantic diagnostics as nonfatal on the unchanged supporting objects for the existing Merkle array qualifiers. The drill and mutants retained warnings as errors. Q50h-ii retains physical durability, real witness authentication and device recovery deadlines. The 15–45 h parent assigns 2.5–7.5 h to the native trial. The measured intervals total 435 seconds excluding a host clock discontinuity. The interrupted timing is excluded from calibration.
+
+Landed: Tier A.
+
+<a id="q50i-i-check-the-independent-raster-projection-and-native-encoder"></a>
+
+### Q50i-i · Check the independent raster projection and native encoder
+
+**Archived estimate** · Q · 0.06 h actual · agent-parallel
+
+At `793aec334` on 2026-12-20 the [native projector](../../components/trusted-screen/src/raster_export.c#vos_raster_project) agreed with the [independent projection](../../tools/vos/raster_export.py#project) on 93 accepted images and crops and 322 refusals. The accepted vectors covered every eight-bit channel and opacity combination, all four origins, and hidden-field pairs. Strict decoding reconstructed the approved raster. A visible change altered the result.
+
+Both [focused cases](../../tools/tests/test_raster_export.py) passed in WSL. The shared Clang and GCC campaign with Q50g-ii-a killed all eight compiled mutants at the expected checks, including a hidden ID bit in the outgoing header. None was stillborn. The [bounded format](../../components/trusted-screen/README.md#visible-pixels-trial) leaves decoder confinement, general source proofs, implicit control flow and installed correspondence to Q50i-ii. The 16–48 h parent assigns 3–9 h to this check. Agent time is the projection share of the joint interval through commit.
+
+Landed: Tier A.
+
 ## M0 · Hardware reference
 
 <a id="m01-pin-upstream-models"></a>
