@@ -644,7 +644,7 @@ def _check_pilot(
 
 
 def _client_proofs(
-    reports: object, sources: Mapping[str, str], clients: Mapping[str, dict[str, object]],
+    reports: object, sources: Mapping[str, str], clients: Mapping[str, Mapping[str, object]],
 ) -> dict[str, object]:
     """Require the exact projected programs, theorem inventories and developer-only verdicts."""
     proofs = _obj(reports, "native client proofs")
