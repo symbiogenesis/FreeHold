@@ -4,6 +4,7 @@
 import json
 import re
 import struct
+from collections import deque
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -175,7 +176,7 @@ class _Publication:
 
     fields: dict[tuple[int, int], int]
     stores: list[tuple[int, int, int]]
-    pending: set[int]
+    pending: deque[int | None]
 
     @classmethod
     def begin(cls, call: Mapping[str, Any], registers: Registers, frame: int, arena: int,
@@ -221,14 +222,33 @@ class _Publication:
         if ok:
             stores.append((result + 48, 4, 1))
         stores.append((result + 48, 4, view["perm_write"]))
-        pending = {destination + 16, packet + 16}
+        # Each None marks one separately checked arena byte. The frozen
+        # caller always places the destination before the packet.
+        d, p, out = destination, packet, result
+        pending: deque[int | None] = deque((d + 16, p + 16))
         if len(source) >= 4:
-            pending.update((destination + 8, packet + 8))
+            pending.extend([d + 16, p + 16, d + 8, p + 8, d + 16, p + 8, d + 8])
+        if error != 1:  # FramingShort returns before the scrub.
+            pending.extend([d, None] * 8 + [p, None] * 4)
+        if ok or error == 4:  # The checksum helper reads the payload.
+            pending.extend([p + 16, d + 16])
+            pending.extend([p, None] * source[1])
+        if ok:
+            pending.extend([d, None] * 4)
+            for desc in (d, p):
+                pending.extend(desc + i for i in (0, 8, 24, 28, 32))
+            pending.extend([None, None] * copied)
+        pending.extend([out, out + 4, out + 8, d, out + 16, d + 8, out + 24])
+        if ok:
+            pending.extend([out + 32, d + 24, out + 40, d + 28, out + 44, d + 32, out + 48, out + 48])
+        else:
+            pending.extend([d + 16, out + 32, out + 40, out + 44, out + 48])
         return cls(fields, stores, pending)
 
-    def require_framing(self) -> None:
-        if self.pending:
-            raise ValueError("first-slice effect precedes the required framing reads")
+    def expect(self, address: int | None) -> None:
+        if not self.pending or self.pending[0] != address:
+            raise ValueError("first-slice descriptor, arena or result access out of order")
+        self.pending.popleft()
 
     def access(self, step: caller._Step, fields: list[str], registers: Registers) -> None:
         kind, address, size, tag, raw = fields
@@ -236,19 +256,20 @@ class _Publication:
         if tag != "0" or len(raw) != 2 * width:
             raise ValueError("first-slice scalar argument access has a tag or incorrect width")
         if kind == "W":
-            self.require_framing()
-            if not self.stores or self.stores.pop(0) != (at, width, value):
+            if not self.stores or self.stores[0] != (at, width, value):
                 raise ValueError("first-slice result store or descriptor preservation differs")
             mnemonic = "sw" if width == 4 else "sd"
         else:
             if self.fields.get((at, width)) != value:
                 raise ValueError("first-slice read outside initialized descriptor fields")
-            self.pending.discard(at)
             mnemonic = "lw" if width == 4 else "ld"
         _scalar(step, fields, registers, mnemonic)
+        self.expect(at)
+        if kind == "W":
+            self.stores.pop(0)
 
     def finish(self) -> None:
-        if self.stores:
+        if self.stores or self.pending:
             raise ValueError("incomplete first-slice result stores")
 
 
@@ -341,7 +362,7 @@ def _accesses(records: list[str], observed: Mapping[str, Any], stack: int, check
                     continue
                 if start < arena + _ARENA_SIZE and start + width > arena:
                     if publication is not None:
-                        publication.require_framing()
+                        publication.expect(None)
                     events.append(_byte(step, fields, registers, arena))
                 elif publication is not None and not stack <= start < start + width <= frame % caller._ADDRESS_LIMIT:
                     publication.access(step, fields, registers)

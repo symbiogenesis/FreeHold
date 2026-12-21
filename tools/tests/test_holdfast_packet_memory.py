@@ -22,6 +22,7 @@ from vos import (
 from vos import holdfast_packet_caller as caller
 from vos.holdfast_native_execution import PACKET_CASES
 from vos.receipts import digest_bytes
+from vos.retained_evidence import read_record
 
 _STACK = asm.DATA_BASE + 256
 _TOP = _STACK + compiler_diff.STACK_BYTES
@@ -235,9 +236,8 @@ def _checksum_calls() -> None:
 
 def _result_history() -> None:
     root = Path(__file__).resolve().parents[2]
-    bundle = root / "docs/implementation/retained-evidence/holdfast-q25ba-e817759-20261220"
-    receipt = json.loads(gzip.decompress((bundle / "qualification.json.gz").read_bytes()))
-    receipt["producer_revision"] = holdfast_handoff_census.REJECTION_REVISION
+    bundle = root / "docs/implementation/retained-evidence/holdfast-q25ba-6827a59-20261221"
+    receipt = json.loads(gzip.decompress(read_record(bundle / "qualification.json.gz")))
     ensure("entry_scenarios" in holdfast_packet_memory.identities(receipt), "missing stored result scenarios")
     calls = receipt["target_entry_observations"]["first_slice"]["calls"]
 
@@ -280,18 +280,23 @@ def _result_history() -> None:
         state.access(caller._Step(_ENTRY, word, [effect]), effect.split(),
                      {5: (0, value if operand is None else operand), 6: (1, address)})
 
-    def read(address: int, value: int) -> None:
-        effect = f"R {address:016X} 8 0 {value:016X}"
-        word = dialect.encode("ld", [5, 0, 6], _ENTRY)
+    def read(address: int, value: int, width: int = 8) -> None:
+        effect = f"R {address:016X} {width} 0 {value:0{width * 2}X}"
+        word = dialect.encode("ld" if width == 8 else "lw", [5, 0, 6], _ENTRY)
         state.access(caller._Step(_ENTRY, word, [effect, caller._write(5, value)]), effect.split(), {6: (1, address)})
 
     def framing() -> None:
-        read(destination + 16, 8)
-        read(packet + 16, 8)
+        for _ in range(2):
+            read(destination + 16, 8)
+            read(packet + 16, 8)
         read(destination + 8, 64)
         read(packet + 8, 128)
+        read(destination + 16, 8)
+        read(packet + 8, 128)
+        read(destination + 8, 64)
 
-    refuses(lambda: write(result, 4, 1), "framing reads")
+    refuses(lambda: read(packet + 16, 8), "out of order")
+    refuses(lambda: write(result, 4, 1), "out of order")
     refuses(lambda: read(result, 1), "initialized descriptor")
     refuses(lambda: read(packet + 16, 7), "initialized descriptor")
     for control, reason in (
@@ -305,9 +310,39 @@ def _result_history() -> None:
         refuses(control, reason)
     state = begin()
     framing()
-    for offset, width, value in ((0, 4, 1), (4, 4, 0), (8, 8, 4), (16, 8, 68), (24, 8, 68), (32, 8, 4),
-                                  (40, 4, 1), (44, 4, 1), (48, 4, 1)):
-        write(result + offset, width, value)
+
+    def transfer(desc: int, cursor: int, count: int) -> None:
+        for _ in range(count):
+            read(desc, cursor)
+            state.expect(None)
+
+    refuses(lambda: state.expect(None), "out of order")
+    transfer(destination, 64, 8)
+    transfer(packet, 128, 4)
+    read(packet + 16, 8)
+    read(destination + 16, 8)
+    transfer(packet, 128, 4)
+    transfer(destination, 64, 4)
+    for base, cursor in ((destination, 64), (packet, 128)):
+        read(base, cursor)
+        read(base + 8, cursor)
+        for at in (24, 28, 32):
+            read(base + at, 1, 4)
+    refuses(lambda: write(result, 4, 1), "out of order")
+    for _ in range(8):
+        state.expect(None)
+    write(result, 4, 1)
+    write(result + 4, 4, 0)
+    write(result + 8, 8, 4)
+    refuses(lambda: write(result + 16, 8, 68), "out of order")
+    read(destination, 64)
+    write(result + 16, 8, 68)
+    read(destination + 8, 64)
+    write(result + 24, 8, 68)
+    write(result + 32, 8, 4)
+    for at in (24, 28, 32):
+        read(destination + at, 1, 4)
+        write(result + 16 + at, 4, 1)
     refuses(state.finish, "incomplete")
     write(result + 48, 4, 0)
     state.finish()
