@@ -299,6 +299,22 @@ def independently_revocable_slots_do_not_share_a_bit() -> None:
     ensure(safe.memory[second.base] == 42, "reusing one slot changed its live sibling")
 
 
+def retirement_covers_exactly_the_touched_granules() -> None:
+    for base in range(rev.GRANULE):
+        for length in range(1, 2 * rev.GRANULE + 2):
+            plan = p.Plan(0, 0, base, length, (p.SizeClass(length, 1),), ((base, 0),), length)
+            pool = p.Pool(plan)
+            pool.release(pool.allocate(1, 0, 0))
+            state = pool.slots[0].retirement
+            expected = {(0, addr // rev.GRANULE) for addr in range(base, base + length)}
+            ensure(state is not None and state.bits == expected, f"wrong bits for {base}/{length}")
+
+    # The last slot shares only a bit with the first, but bytes with the second.
+    mixed = p.Plan(0, 0, 64, 16, (p.SizeClass(4, 4), p.SizeClass(8, 4)),
+                   ((64, 0), (72, 0), (68, 1)), 16)
+    refused(mixed.validate, "composition slots overlap")
+
+
 def physical_pool_extents_are_disjoint() -> None:
     local = p.fixture()
     same_address = p.Pool(replace(local.plan, island=1))
@@ -466,6 +482,7 @@ def cases() -> list[Case]:
         island_and_issuer_separation,
         domain_admission_owns_fixed_composition_bindings,
         independently_revocable_slots_do_not_share_a_bit,
+        retirement_covers_exactly_the_touched_granules,
         physical_pool_extents_are_disjoint,
         heap_narrowing_and_lifetime_are_exclusive,
         bounded_sequences_satisfy_the_four_observers,
