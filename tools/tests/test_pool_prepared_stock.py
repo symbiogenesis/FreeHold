@@ -87,6 +87,10 @@ def retirement_observation_and_two_generation_sweep() -> None:
     standing.barrier()
     standing.sweep_end()
     after_first = len(standing.history)
+    # A second completed barrier cannot join or restart the first pass.
+    nested: tuple[pool.Event, ...] = (*standing.history[:-1], ("SweepBegin", ()))
+    refused(lambda: stock.compare(standing.plan, nested, (), background_bytes=0, request_bytes=0),
+            "retirement phase")
     standing.allocate(3, 0, 0)
     standing.sweep_begin()
     standing.sweep_end()
@@ -125,6 +129,17 @@ def incomplete_reset_and_frame_budget() -> None:
            and lost.frame_work == (16,), "reset kept stale readiness or erased charged work")
     refused(lambda: run(standing, (*prepared(0, 64, 16), publish)), "requires reusable")
     refused(lambda: run(standing, prepared(0, 112, 16)), "outside fixed slot")
+
+
+def simultaneous_preparations_charge_whole_slots() -> None:
+    actions = (stock.Action(0, "prepare", 64, 1), stock.Action(0, "prepare", 80, 16),
+               stock.Action(0, "prepare", 96, 7), stock.Action(0, "publish", 80),
+               stock.Action(0, "reset"))
+    result = run(pool.fixture(), actions)
+    ensure(result.frame_work == (24,) and result.classes == (
+        stock.ClassResult(0, 2, 32, None, 1, 0, 1, 0, 32),
+        stock.ClassResult(1, 1, 32, None, 0, 0, 0, 0, 32),
+    ), "simultaneous preparation, reset or unrequested class accounting changed")
 
 
 def strict_standing_observations() -> None:
@@ -205,5 +220,6 @@ def cases() -> list[Case]:
     return [Case(fn.__name__, fn) for fn in (
         ordered_stock_and_charge, misses_do_not_borrow_or_hide_work,
         retirement_observation_and_two_generation_sweep, incomplete_reset_and_frame_budget,
+        simultaneous_preparations_charge_whole_slots,
         strict_standing_observations, matches_generated_standing_histories, finite_prefix_oracle,
     )]
