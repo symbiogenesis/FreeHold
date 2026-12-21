@@ -10,7 +10,7 @@ running during drain but is not itself an issued operation that must complete.
 from collections import deque
 from dataclasses import dataclass
 
-from vos.phase_service import Batch, Contract, _fields, _validate
+from vos.phase_service import Batch, Contract, History, _fields, _trace, _validate
 
 
 @dataclass(frozen=True)
@@ -126,14 +126,13 @@ def check(contract: Contract) -> Result:
     refresh, paths = _validate(contract)
     initial = State(0, (0,) * contract.banks, ())
     pending = deque([initial])
-    history: dict[State, tuple[Batch, ...]] = {initial: ()}
+    history: History[State] = {initial: None}
     maximum = 0
     while pending:
         state = pending.popleft()
-        prefix = history[state]
         duration, drain_failure, drain_reason = _drain(contract, refresh, paths, state)
         if drain_failure is not None:
-            return Result(None, len(history), prefix, state,
+            return Result(None, len(history), _trace(history, state), state,
                           f"drain-{drain_reason}", drain_status="blocked",
                           drain_failure=drain_failure, drain_cycles=duration)
         maximum = max(maximum, duration)
@@ -141,8 +140,8 @@ def check(contract: Contract) -> Result:
             successor, reason = _step(contract, refresh, paths, state, batch, ordering=True)
             if successor is None:
                 return Result(False if reason == "completion-order-inverted" else None,
-                              len(history), (*prefix, batch), state, reason)
+                              len(history), _trace(history, state, batch), state, reason)
             if successor not in history:
-                history[successor] = (*prefix, batch)
+                history[successor] = (state, batch)
                 pending.append(successor)
     return Result(True, len(history), quiescent_drain=maximum, drain_status="finite")

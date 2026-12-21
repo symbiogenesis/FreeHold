@@ -154,8 +154,14 @@ def _refusals() -> None:
     extras: tuple[dict[str, Json], ...] = ({"modes": {}}, {"transitions": []}, {"initial": ["A"]})
     for extra in extras:
         _refused(_encode({**v1, **extra}), resources, "exactly")
-    ensure(isinstance(read(_encode(v1), resources), Extraction),
-           "a v1 declaration must still read through its own reader")
+    for schedule, kind in ((v1, Extraction), (declaration, ModeExtraction)):
+        raw = _encode(schedule)
+        with patch.object(json, "loads", wraps=json.loads) as decode:
+            ensure(isinstance(read(raw, resources), kind), "schema dispatched to the wrong reader")
+            ensure([call.args[0] for call in decode.call_args_list]
+                   == [raw.decode("utf-8"), resources.decode("utf-8")],
+                   "dispatch must decode the declaration and bound resources once each")
+        _refused(raw, b"invalid and stale", "does not match")
 
 
 def _arrival_blocked() -> None:

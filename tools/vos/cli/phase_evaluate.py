@@ -78,17 +78,15 @@ def _verify_schedule(costs: phase_cost.Comparison, extraction: Read,
         raise ValueError("cost schedule path, SHA-256 and id must match the extracted schedule")
 
 
-def _check(extraction: Read) -> tuple[Acceptance, Completion, bytes, dict[str, Json], bool]:
-    """Both verdicts, the emitted contract bytes and object, and whether a product was declared."""
+def _check(extraction: Read) -> tuple[Acceptance, Completion, dict[str, Json], bool]:
+    """Both verdicts, the contract projection and whether a product was declared."""
     if isinstance(extraction, phase_modes.ModeExtraction):
         contract = extraction.contract
         return (phase_modes.check(contract), phase_modes.check_completion(contract),
-                phase_modes.emitted_bytes(contract), phase_modes.emitted_json(contract),
-                phase_modes.single_mode(contract) is None)
+                phase_modes.emitted_json(contract), phase_modes.single_mode(contract) is None)
     contract = extraction.contract
     return (phase_service.check(contract), phase_completion.check(contract),
-            phase_schedule.contract_bytes(contract), cast("dict[str, Json]", asdict(contract)),
-            False)
+            cast("dict[str, Json]", asdict(contract)), False)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -112,7 +110,8 @@ def main(argv: list[str] | None = None) -> int:
         extraction = phase_modes.read(schedule_raw, resources_raw)
         costs = phase_cost.parse(cost_raw)
         _verify_schedule(costs, extraction, args.costs, args.schedule)
-        acceptance, completion, emitted, contract, product = _check(extraction)
+        acceptance, completion, contract, product = _check(extraction)
+        emitted = phase_schedule._contract_bytes(contract)
         arithmetic = phase_cost.assess(costs)
         verdict, reason = _join(acceptance, completion, costs, arithmetic)
         sources = SOURCES

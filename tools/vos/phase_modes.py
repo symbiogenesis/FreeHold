@@ -22,9 +22,9 @@ the scope and the gaps it records for the register's owner.
 
 import hashlib
 import json
-import re
 from collections import deque
 from dataclasses import asdict, dataclass, field
+from functools import partial
 from typing import cast
 
 from vos import phase_schedule
@@ -34,17 +34,25 @@ from vos.phase_completion import State as CompletionState
 from vos.phase_completion import _drain, _step
 from vos.phase_schedule import (
     Extraction,
-    _alternatives,
+    _bound_resources,
+    _contract_bytes,
     _decode,
     _integer,
     _name,
     _object,
-    _refresh,
-    _resources,
     _rows,
-    contract_bytes,
+    _table,
 )
-from vos.phase_service import Batch, Contract, Flight, _fields, _validate
+from vos.phase_service import (
+    Batch,
+    Contract,
+    Flight,
+    History,
+    _backtrack,
+    _issue,
+    _reserve,
+    _validate,
+)
 
 SCHEMA = "phase-schedule-v2"
 FIELDS = frozenset({"schema", "name", "resources_sha256", "modes", "initial", "transitions"})
@@ -53,6 +61,7 @@ FIELDS = frozenset({"schema", "name", "resources_sha256", "modes", "initial", "t
 type Step = tuple[str, int]
 # The acceptance state, `phase_service.State` with a leading mode name.
 type ModeState = tuple[str, int, tuple[int, ...], tuple[Flight, ...]]
+type ProductState = ModeState | tuple[str, CompletionState]
 type Tables = dict[str, tuple[Contract, tuple[Batch, ...], tuple[int, ...]]]
 type Switches = dict[tuple[str, int], tuple[tuple[int, str, int], ...]]
 
@@ -208,27 +217,23 @@ def _switches(contract: ModeContract) -> Switches:
     return {point: tuple(edges) for point, edges in switches.items()}
 
 
-def _counts(contract: ModeContract, modes: list[str]) -> dict[str, int]:
+def _counts[S: ProductState](contract: ModeContract, history: History[S]) -> dict[str, int]:
     """Every declared mode's distinct state count, zero for a mode never entered."""
     counts = dict.fromkeys(contract.modes, 0)
-    for mode in modes:
-        counts[mode] += 1
+    for state in history:
+        counts[state[0]] += 1
     return counts
 
 
-def _trace[S](history: dict[S, tuple[S, Batch, Step] | None],
-              state: S) -> tuple[tuple[Batch, ...], tuple[Step, ...]]:
-    """Reconstruct the first-discovery path only when a counterexample is returned.
-
-    Each noninitial state retains one predecessor edge instead of copying its
-    entire prefix. Breadth-first discovery still owns the shortest path and ties.
-    """
+def _trace[S: ProductState](history: History[S], state: S,
+                            batch: Batch | None = None) -> tuple[tuple[Batch, ...], tuple[Step, ...]]:
+    """Recover each step's mode and phase from its source, including across a switch."""
     batches: list[Batch] = []
     steps: list[Step] = []
-    while (edge := history[state]) is not None:
-        state, batch, step = edge
-        batches.append(batch)
-        steps.append(step)
+    for source, requests in _backtrack(history, state, batch):
+        position = source[1]
+        batches.append(requests)
+        steps.append((source[0], position.phase if isinstance(position, CompletionState) else position))
     batches.reverse()
     steps.reverse()
     return tuple(batches), tuple(steps)
@@ -247,7 +252,7 @@ def check(contract: ModeContract) -> ModeResult:
     switches = _switches(contract)
     banks = next(iter(tables.values()))[0].banks
     pending: deque[ModeState] = deque()
-    history: dict[ModeState, tuple[ModeState, Batch, Step] | None] = {}
+    history: History[ModeState] = {}
     for mode in contract.initial:
         initial: ModeState = (mode, 0, (0,) * banks, ())
         history[initial] = None
@@ -256,61 +261,34 @@ def check(contract: ModeContract) -> ModeResult:
     drain = 0
 
     def failed(state: ModeState, reason: str, batch: Batch | None = None) -> ModeResult:
-        trace, steps = _trace(history, state)
-        if batch is not None:
-            trace = (*trace, batch)
-            steps = (*steps, (state[0], state[1]))
+        trace, steps = _trace(history, state, batch)
         return ModeResult(False, len(history), trace, state, reason, trace_modes=steps,
-                          mode_states=_counts(contract, [known[0] for known in history]),
+                          mode_states=_counts(contract, history),
                           transitions_taken=tuple(sorted(taken)))
 
     while pending:
         state = pending.popleft()
         mode, phase, busy, flight = state
         table, refresh, paths = tables[mode]
-        drain = max([drain, *(remaining for _, remaining, _, _ in flight)])
-        reserved = list(busy)
-        for entry in refresh[phase]:
-            if busy[entry[0]]:
-                return failed(state, "refresh-overlap")
-            reserved[entry[0]] = entry[1]
-        launched: list[Flight] = []
-        for bank, remaining, occupancy, hart in flight:
-            if remaining > 1:
-                launched.append((bank, remaining - 1, occupancy, hart))
-            elif reserved[bank]:
-                return failed(state, "path-blocked")
-            elif any(other == hart for _, _, _, other in launched):
-                return failed(state, "order-inverted")
-            else:
-                reserved[bank] = occupancy
+        reservation = _reserve(busy, flight, refresh[phase], drain)
+        if isinstance(reservation, str):
+            return failed(state, reservation)
+        reserved, launched, drain = reservation
         for batch in table.arrivals[phase]:
-            if len(batch) > table.grants[phase]:
-                return failed(state, "arrival-blocked", batch)
-            accepting = list(reserved)
-            issued = list(launched)
-            for request in batch:
-                bank, occupancy, hart = _fields(request)
-                if paths[bank]:
-                    issued.append((bank, paths[bank], occupancy, hart))
-                elif accepting[bank]:
-                    return failed(state, "arrival-blocked", batch)
-                elif any(other == hart for _, _, _, other in issued):
-                    return failed(state, "order-inverted", batch)
-                else:
-                    accepting[bank] = occupancy
-            carried = tuple(max(0, cycles - 1) for cycles in accepting)
-            successors: list[ModeState] = [
-                (mode, (phase + 1) % len(table.grants), carried, tuple(issued))]
+            result = _issue(table, phase, paths, reserved, launched, batch)
+            if isinstance(result, str):
+                return failed(state, result, batch)
+            next_phase, carried, issued = result
+            successors: list[ModeState] = [(mode, next_phase, carried, issued)]
             for index, target, to_phase in switches.get((mode, phase), ()):
                 taken.add(index)
-                successors.append((target, to_phase, carried, tuple(issued)))
+                successors.append((target, to_phase, carried, issued))
             for successor in successors:
                 if successor not in history:
-                    history[successor] = (state, batch, (mode, phase))
+                    history[successor] = (state, batch)
                     pending.append(successor)
     return ModeResult(True, len(history), drain=drain,
-                      mode_states=_counts(contract, [known[0] for known in history]),
+                      mode_states=_counts(contract, history),
                       transitions_taken=tuple(sorted(taken)))
 
 
@@ -330,8 +308,7 @@ def check_completion(contract: ModeContract) -> ModeCompletionResult:
     switches = _switches(contract)
     banks = next(iter(tables.values()))[0].banks
     pending: deque[tuple[str, CompletionState]] = deque()
-    history: dict[tuple[str, CompletionState],
-                  tuple[tuple[str, CompletionState], Batch, Step] | None] = {}
+    history: History[tuple[str, CompletionState]] = {}
     for mode in contract.initial:
         initial = (mode, CompletionState(0, (0,) * banks, ()))
         history[initial] = None
@@ -339,27 +316,27 @@ def check_completion(contract: ModeContract) -> ModeCompletionResult:
     taken: set[int] = set()
     maximum = 0
     while pending:
-        mode, state = pending.popleft()
+        current = pending.popleft()
+        mode, state = current
         table, refresh, paths = tables[mode]
         duration, drain_failure, drain_reason = _drain(table, refresh, paths, state)
         if drain_failure is not None:
-            prefix, steps = _trace(history, (mode, state))
+            prefix, steps = _trace(history, current)
             return ModeCompletionResult(None, len(history), prefix, _lift(mode, state),
                                         f"drain-{drain_reason}", drain_status="blocked",
                                         drain_failure=_lift(mode, drain_failure),
                                         drain_cycles=duration, trace_modes=steps,
-                                        mode_states=_counts(contract, [known for known, _ in history]),
+                                        mode_states=_counts(contract, history),
                                         transitions_taken=tuple(sorted(taken)))
         maximum = max(maximum, duration)
         for batch in table.arrivals[state.phase]:
             successor, reason = _step(table, refresh, paths, state, batch, ordering=True)
             if successor is None:
-                prefix, steps = _trace(history, (mode, state))
+                trace, steps = _trace(history, current, batch)
                 return ModeCompletionResult(
                     False if reason == "completion-order-inverted" else None, len(history),
-                    (*prefix, batch), _lift(mode, state), reason,
-                    trace_modes=(*steps, (mode, state.phase)),
-                    mode_states=_counts(contract, [known for known, _ in history]),
+                    trace, _lift(mode, state), reason, trace_modes=steps,
+                    mode_states=_counts(contract, history),
                     transitions_taken=tuple(sorted(taken)))
             targets = [(mode, successor)]
             for index, target, to_phase in switches.get((mode, state.phase), ()):
@@ -368,32 +345,12 @@ def check_completion(contract: ModeContract) -> ModeCompletionResult:
                                                         successor.operations)))
             for entry in targets:
                 if entry not in history:
-                    history[entry] = ((mode, state), batch, (mode, state.phase))
+                    history[entry] = (current, batch)
                     pending.append(entry)
     return ModeCompletionResult(True, len(history), quiescent_drain=maximum,
                                 drain_status="finite",
-                                mode_states=_counts(contract, [known for known, _ in history]),
+                                mode_states=_counts(contract, history),
                                 transitions_taken=tuple(sorted(taken)))
-
-
-def _table(node: Json, mode: str, resources: phase_schedule.Resources,
-           bank_ids: dict[str, int], hart_ids: dict[str, int],
-           excesses: list[ModeInjectionExcess]) -> Contract:
-    """One mode's phase array, read exactly as the v1 reader reads `phases`."""
-    grants: list[int] = []
-    arrivals: list[tuple[Batch, ...]] = []
-    refresh: list[Batch] = []
-    for phase, member in enumerate(_rows(node, f"mode {mode} phases", nonempty=True)):
-        row = _object(member, {"grant", "alternatives", "refresh"}, "phase")
-        grant = _integer(row["grant"], "phase grant")
-        alternatives = _alternatives(row["alternatives"], resources, bank_ids, hart_ids)
-        grants.append(grant)
-        arrivals.append(alternatives)
-        refresh.append(_refresh(row["refresh"], resources, bank_ids))
-        excesses.extend(ModeInjectionExcess(mode, phase, index, len(batch), grant)
-                        for index, batch in enumerate(alternatives) if len(batch) > grant)
-    return Contract(tuple(grants), tuple(arrivals), len(resources.banks), tuple(refresh),
-                    tuple(bank.path_cycles for bank in resources.banks))
 
 
 def _transition(node: Json) -> Transition:
@@ -404,20 +361,12 @@ def _transition(node: Json) -> Transition:
                       _integer(row["to_phase"], "transition to_phase"))
 
 
-def extract(schedule_raw: bytes, resources_raw: bytes) -> ModeExtraction:
-    """Read a v2 declaration: every mode's table, the initial modes and the transitions."""
-    data = _object(_decode(schedule_raw), set(FIELDS), "schedule")
+def _extract(node: Json, schedule_raw: bytes, resources_raw: bytes) -> ModeExtraction:
+    data = _object(node, set(FIELDS), "schedule")
     if data["schema"] != SCHEMA:
         raise ValueError(f"only {SCHEMA} is read as a mode declaration")
     name = _name(data["name"], "schedule name")
-    expected = data["resources_sha256"]
-    if not isinstance(expected, str) or re.fullmatch(r"[0-9a-f]{64}", expected) is None:
-        raise ValueError("resources_sha256 must be a full lowercase SHA-256 digest")
-    resources_sha256 = hashlib.sha256(resources_raw).hexdigest()
-    if expected != resources_sha256:
-        raise ValueError("resources_sha256 does not match the supplied resource bytes")
-    resources = _resources(resources_raw)
-    bank_ids = {bank.name: index for index, bank in enumerate(resources.banks)}
+    resources, bank_ids, resources_sha256 = _bound_resources(data["resources_sha256"], resources_raw)
     hart_ids = {hart: index for index, hart in enumerate(resources.harts)}
     declared = data["modes"]
     if not isinstance(declared, dict) or not declared:
@@ -427,7 +376,8 @@ def extract(schedule_raw: bytes, resources_raw: bytes) -> ModeExtraction:
     for mode, member in declared.items():
         _name(mode, "mode name")
         row = _object(member, {"phases"}, f"mode {mode}")
-        modes[mode] = _table(row["phases"], mode, resources, bank_ids, hart_ids, excesses)
+        modes[mode] = _table(row["phases"], f"mode {mode} phases", resources, bank_ids,
+                             hart_ids, excesses, partial(ModeInjectionExcess, mode))
     initial = tuple(_name(value, "initial mode")
                     for value in _rows(data["initial"], "initial", nonempty=True))
     if len(set(initial)) != len(initial):
@@ -440,20 +390,21 @@ def extract(schedule_raw: bytes, resources_raw: bytes) -> ModeExtraction:
                           tuple(excesses), contract)
 
 
-def read(schedule_raw: bytes, resources_raw: bytes) -> Extraction | ModeExtraction:
-    """Read `schema` before any field-set check and dispatch on it.
+def extract(schedule_raw: bytes, resources_raw: bytes) -> ModeExtraction:
+    """Read every mode's table, the initial modes and the transitions."""
+    return _extract(_decode(schedule_raw), schedule_raw, resources_raw)
 
-    A v1 declaration goes through its existing reader unchanged; a v2 declaration
-    through `extract`. An absent or unsupported schema is malformed input.
-    """
+
+def read(schedule_raw: bytes, resources_raw: bytes) -> Extraction | ModeExtraction:
+    """Dispatch the decoded declaration by schema before any field-set check."""
     data = _decode(schedule_raw)
     if not isinstance(data, dict) or "schema" not in data:
         raise ValueError("schedule declares no schema")
     schema = data["schema"]
     if schema == "phase-schedule-v1":
-        return phase_schedule.extract(schedule_raw, resources_raw)
+        return phase_schedule._extract(data, schedule_raw, resources_raw)
     if schema == SCHEMA:
-        return extract(schedule_raw, resources_raw)
+        return _extract(data, schedule_raw, resources_raw)
     raise ValueError(f"unsupported schedule schema: {json.dumps(schema)}")
 
 
@@ -475,8 +426,7 @@ def mode_contract_json(contract: ModeContract) -> dict[str, Json]:
 
 def mode_contract_bytes(contract: ModeContract) -> bytes:
     """Sorted, compact JSON with one final LF, which `phase-service --contract` refuses."""
-    return (json.dumps(mode_contract_json(contract), sort_keys=True, separators=(",", ":"))
-            + "\n").encode("utf-8")
+    return _contract_bytes(mode_contract_json(contract))
 
 
 def emitted_json(contract: ModeContract) -> dict[str, Json]:
@@ -488,10 +438,7 @@ def emitted_json(contract: ModeContract) -> dict[str, Json]:
 
 
 def emitted_bytes(contract: ModeContract) -> bytes:
-    table = single_mode(contract)
-    if table is not None:
-        return contract_bytes(table)
-    return mode_contract_bytes(contract)
+    return _contract_bytes(emitted_json(contract))
 
 
 def receipt(extraction: ModeExtraction) -> dict[str, Json]:

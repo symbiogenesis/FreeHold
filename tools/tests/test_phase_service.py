@@ -9,9 +9,10 @@ from dataclasses import replace
 from io import StringIO
 from pathlib import Path
 from typing import cast
+from unittest.mock import patch
 
 from tests.harness import TOOLS, Case, ensure
-from vos import phase_completion
+from vos import phase_completion, phase_service
 from vos.cli import phase_service as cli
 from vos.phase_service import Contract, check, scenarios
 
@@ -31,6 +32,28 @@ def _counterexamples() -> None:
     quiet = check(contracts["restricted-arrivals"])
     ensure(quiet.zero_wait and quiet.drain == 0, "checked quiet phase allows drain")
     ensure(check(contracts["independent-banks"]).zero_wait, "independent banks issue together")
+
+
+def _first_visits() -> None:
+    # Either choice reaches the same next boundary. Only the first wins the tie.
+    frame = 128
+    request = ((0, 1),)
+    closed = Contract((1,) * frame, ((request, ()),) * frame)
+    blocked = replace(closed, grants=(*closed.grants[:-1], 0))
+    for module in (phase_service, phase_completion):
+        with patch.object(module, "_trace", wraps=module._trace) as trace:
+            ensure(module.check(closed).states == frame and trace.call_count == 0,
+                   "a closed frame must visit every phase without building a trace")
+            result = module.check(blocked)
+            ensure(result.states == frame and result.reason == "arrival-blocked"
+                   and result.trace == (request,) * frame and trace.call_count == 1,
+                   "the last issue must follow the first-discovered path")
+            history = trace.call_args.args[0]
+            states = list(history)
+            ensure(len(states) == frame and history[states[0]] is None
+                   and all(history[state] == (states[i - 1], request)
+                           for i, state in enumerate(states[1:], 1)),
+                   "retain one predecessor and batch per noninitial boundary")
 
 
 def _long_residue() -> None:
@@ -317,6 +340,7 @@ def _tracked_contracts() -> None:
 
 def cases() -> list[Case]:
     return [Case("counterexamples", _counterexamples), Case("long-residue", _long_residue),
+            Case("first-visits", _first_visits),
             Case("invalid", _invalid), Case("refresh", _refresh), Case("paths", _paths),
             Case("report", _report), Case("contract-file", _contract_file),
             Case("unsupported-contracts", _unsupported_contracts),

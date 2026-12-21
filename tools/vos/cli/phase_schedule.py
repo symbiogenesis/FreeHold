@@ -17,7 +17,7 @@ from pathlib import Path
 
 from vos import phase_completion, phase_modes
 from vos.jsonc import Json
-from vos.phase_schedule import contract_bytes
+from vos.phase_schedule import _contract_bytes
 from vos.phase_service import check
 from vos.receipts import file_digests
 
@@ -69,15 +69,14 @@ def main(argv: list[str] | None = None) -> int:
             result = phase_modes.check(extraction.contract)
             completion = (phase_modes.check_completion(extraction.contract)
                           if args.completion else None)
-            emitted = phase_modes.emitted_bytes(extraction.contract)
             report.update(phase_modes.receipt(extraction))
             sources += MODE_SOURCES
         else:
             report["schema"] = "phase-schedule-v1"
             result = check(extraction.contract)
             completion = phase_completion.check(extraction.contract) if args.completion else None
-            emitted = contract_bytes(extraction.contract)
             report.update(asdict(extraction))
+        emitted = _contract_bytes(report["contract"])
         report["contract_sha256"] = hashlib.sha256(emitted).hexdigest()
         report["result"] = asdict(result)
         if completion is not None:
