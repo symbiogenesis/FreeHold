@@ -496,11 +496,11 @@ let refusal expected action =
   try ignore (action ()); refuse ("accepted " ^ expected)
   with Refused s when s = expected -> ()
 
-let resource_controls decode cost =
+let resource_controls run cost =
   let work = (limits ()).remaining - cost.remaining in
   let arena = cost.high and stack = cost.peak in
   let indexed = cost.indexed in
-  let exact w a s = ignore (decode (limits ~indexed ~work:w ~arena:a ~stack:s ())) in
+  let exact w a s = ignore (run (limits ~indexed ~work:w ~arena:a ~stack:s ())) in
   exact work arena stack;
   exact (work+1) (arena+1) (stack+1);
   refusal "work" (fun () -> exact (work-1) arena stack);
@@ -508,12 +508,175 @@ let resource_controls decode cost =
   refusal "stack" (fun () -> exact work arena (stack-1));
   let pair budget =
     let account = limits ~indexed ~work:budget ~arena:(2*arena) ~stack () in
-    ignore (decode account);
-    ignore (decode account);
+    ignore (run account);
+    ignore (run account);
     require (account.used = 2*cost.used && account.remaining = budget - 2*work) "account reset" in
   pair (2*work);
   refusal "work" (fun () -> pair (2*work-1));
   work
+
+(* Exercise every binary comparison in the actual proposition and proof,
+   including open subterms under binders. Instantiate their free natural
+   variables locally. These are conversion probes, not a typing algorithm. *)
+let samples = 4
+let sample seed index = (index * seed + index / 2 + seed) mod samples
+
+let constructor name =
+  match Nametab.locate (Libnames.qualid_of_string name) with
+  | GlobRef.ConstructRef k -> mkConstructU (k,UVars.Instance.empty)
+  | _ -> refuse "expected constructor"
+
+let native_answers env leb proposition proof =
+  let zero = constructor "O" and succ = constructor "S" in
+  let yes = constructor "true" and no = constructor "false" in
+  let rec numeral = function 0 -> zero | n -> mkApp (succ,[|numeral (n-1)|]) in
+  let head = mkConstU (leb,UVars.Instance.empty) in
+  let answers = ref [] in
+  let rec scan term =
+    (match kind term with
+     | App (f,[|_;_|]) when Constr.equal f head ->
+       for seed = 0 to samples-1 do
+         let values = List.init 256 (fun i -> numeral (sample seed (i+1))) in
+         let closed = Vars.substl values term in
+         require (Vars.closed0 closed) "sample variables";
+         ignore (Typeops.infer env closed);
+         let answer = Reduction.whd_all env closed in
+         require (Constr.equal answer yes || Constr.equal answer no) "native boolean";
+         answers := Constr.equal answer yes :: !answers
+       done
+     | _ -> ());
+    Constr.iter scan term in
+  scan proposition; scan proof;
+  require (List.mem true !answers && List.mem false !answers) "trivial samples";
+  Array.of_list (List.rev !answers)
+
+type value =
+  | Natural of int | Boolean of bool | Successor
+  | LambdaValue of term * node * value list
+  | FixValue of term * node
+
+(* Closed application reduction for the natural comparison fragment. Charge
+   lookups, closures and every local substitution before creating them. The
+   zero and successor branches extend the de Bruijn environment differently. *)
+let conversions c export leb nat boolean expected =
+  let enter d = depth c d; prepay c 1 0 in
+  let bind v env = prepay c 1 16; v :: env in
+  let natural n = prepay c 1 8; Natural n in
+  let rec eval d seed t env node =
+    enter d;
+    let child i = node.children.(i) in
+    match t.access node with
+    | Variable i ->
+      (match env with
+       | None -> require (i <= 256) "sample index"; natural (sample seed i)
+       | Some e ->
+         prepay c i 0;
+         (match List.nth_opt e (i-1) with Some x -> x | None -> refuse "local scope"))
+    | GlobalRef i ->
+      prepay c 1 0;
+      require (i = leb) "conversion dependency";
+      require (not export.sealed.(i)) "sealed conversion";
+      (match export.bodies.(i),export.declarations.(i) with
+       | Some body,Definition (_,{const_body=Def _;_},_) ->
+          eval (d+1) seed body (Some []) body.root
+       | _ -> refuse "opaque conversion")
+    | Make (slot,1) when slot = nat -> natural 0
+    | Make (slot,2) when slot = nat -> Successor
+    | Make (slot,k) when slot = boolean && k <= 2 ->
+       prepay c 1 8; Boolean (k = 1)
+    | Recursive 0 when env = Some [] -> prepay c 1 16; FixValue (t,child 1)
+    | Function ->
+      (match env with
+       | Some e -> prepay c 1 24; LambdaValue (t,child 1,e)
+       | None -> refuse "open lambda")
+    | Apply ->
+      let head = ref (eval (d+1) seed t env (child 0)) in
+      for i = 1 to Array.length node.children - 1 do
+        prepay c 1 0;
+        let arg = eval (d+1) seed t env (child i) in
+        head := apply (d+1) seed !head arg
+      done;
+      !head
+    | Match (slot,0) when slot = nat && Array.length node.children = 4 ->
+      (match env,eval (d+1) seed t env (child 1) with
+       | Some _,Natural 0 -> eval (d+1) seed t env (child 2)
+       | Some e,Natural n ->
+         let e = bind (natural (n-1)) e in
+         eval (d+1) seed t (Some e) (child 3)
+       | _ -> refuse "case discriminant")
+    | _ -> refuse "conversion fragment"
+  and apply d seed fn x =
+    enter d;
+    match fn,x with
+    | Successor,Natural n -> natural (n+1)
+    | LambdaValue (t,body,e),_ -> eval (d+1) seed t (Some (bind x e)) body
+    | FixValue (t,body),Natural _ ->
+      let f = eval (d+1) seed t (Some (bind fn [])) body in
+      apply (d+1) seed f x
+    | _ -> refuse "conversion application" in
+  let cursor = ref 0 in
+  let rec visit t d node =
+    enter d;
+    (match t.access node,node.children with
+     | Apply,[|f;_;_|] when t.access f = GlobalRef leb ->
+       for seed = 0 to samples-1 do
+         prepay c 1 0;
+         let v = eval (d+1) seed t None node in
+         require (!cursor < Array.length expected && v = Boolean expected.(!cursor))
+           "conversion disagreement";
+         incr cursor
+       done
+     | _ -> ());
+    Array.iter (visit t (d+1)) node.children in
+  visit export.goal 1 export.goal.root;
+  visit export.witness 1 export.witness.root;
+  require (!cursor = Array.length expected) "conversion coverage"
+
+let family_slot ds name =
+  match kind (constructor name) with
+  | Construct (((m,_),_),_) -> slot ds (MutInd.to_string m)
+  | _ -> refuse "constructor family"
+
+type trial = {
+  decode_work: int; pass_work: int; total_work: int;
+  arena_bytes: int; stack_slots: int; sealed_work: int
+}
+
+let conversion_trial indexed ds index original altered decode_work expected =
+  let nat = family_slot ds "O" and boolean = family_slot ds "true" in
+  let compare c e = conversions c e index nat boolean expected in
+  let run load expected_seal count c =
+    let e = load c in
+    let before = c.remaining in
+    for _ = 1 to count do
+      if expected_seal then refusal "sealed conversion" (fun () -> compare c e)
+      else compare c e
+    done;
+    before - c.remaining in
+  let demand load seal n =
+    let account = limits ~indexed () in
+    let work = run load seal n account in
+    let total = resource_controls (run load seal n) account in
+    work,total,account.high,account.peak in
+  let step,single,_,_ = demand original false 1 in
+  let rejected,sealed_work,_,_ = demand altered true 1 in
+  require (rejected > 0 && rejected < step) "sealed conversion cost";
+  let repeated,total,arena,stack = demand original false 2 in
+  require (step > 0 && repeated = 2*step && single = decode_work+step &&
+           total = single+step) "conversion account reset";
+  (* A single pass fits twice if the caller incorrectly refreshes the budget.
+     Demand refusal in the second pass, after the first one really finished. *)
+  let short = limits ~indexed ~work:(total-1) () in
+  let decoded = original short in
+  compare short decoded;
+  require (short.remaining = step-1) "sibling credits";
+  refusal "work" (fun () -> compare short decoded);
+  let disagree = Array.copy expected in
+  disagree.(0) <- not disagree.(0);
+  let c = limits ~indexed () in
+  let e = original c in
+  refusal "conversion disagreement" (fun () -> conversions c e index nat boolean disagree);
+  {decode_work;pass_work=step;total_work=total;arena_bytes=arena;stack_slots=stack;sealed_work}
 
 (* Keep Nat.leb's recursive call well typed, but pass the successor of the
    matched predecessor. The guard must reject the non-decreasing argument. *)
@@ -554,14 +717,17 @@ let inspect indexed =
   let ty = term_bytes ds proposition and body = term_bytes ds proof in
   let env = write_environment ds universe None in
   let wire = assemble env ty body in
-  let load ds s = decode (limits ()) ds context (digest s) s in
-  let original cost = decode cost ds context (digest wire) wire in
+  let committed ds s =
+    let hash = digest s in fun cost -> decode cost ds context hash s in
+  let load ds s = committed ds s (limits ()) in
+  let original = committed ds wire in
   let cost = limits () in
   let export = original cost in
   require (Constr.equal export.proof proof && Constr.equal export.proposition proposition &&
            term_bytes ds export.proof = body && term_bytes ds export.proposition = ty &&
            write_environment export.declarations universe None = env) "round trip";
-  replay export;
+  let env0 = prefix export in
+  check env0 export.proposition export.proof;
   if indexed then begin
     let t = (original (limits ())).witness in
     let corrupt pos last = t.access {t.root with payload=Span (pos,last)} in
@@ -570,10 +736,9 @@ let inspect indexed =
     refusal "header span" (fun () -> corrupt (limit-1) (limit+1));
     refusal "header shape" (fun () -> t.access {t.root with children=[||]})
   end;
-  let leb = Constant.to_string (locate "Nat.leb") in
-  let index = slot ds leb in
-
-  let sealed_env = write_environment ds universe (Some leb) in
+  let leb = locate "Nat.leb" in
+  let index = slot ds (Constant.to_string leb) in
+  let sealed_env = write_environment ds universe (Some (Constant.to_string leb)) in
   let sealed = assemble sealed_env ty body in
   let altered = load ds sealed in
   let broken = Bytes.of_string wire in
@@ -631,16 +796,26 @@ let inspect indexed =
   malformed "operand" "\001\009";
   malformed "extra operand" "\004\001\000\001\000";
   let work = resource_controls original cost in
-  Array.length ds,String.length wire,export.environment,altered.environment,digest wire,
-  (work,cost.high,cost.peak)
+  let expected = native_answers env0 leb proposition proof in
+  let result = conversion_trial indexed ds index original (committed ds sealed) work expected in
+  (Array.length ds,String.length wire,export.environment,altered.environment,
+   digest wire,digest sealed,expected),result
+
+let metrics prefix t =
+  let field name value = Printf.sprintf "%s_%s=%d" prefix name value in
+  String.concat " " [field "decode" t.decode_work; field "pass" t.pass_work;
+    field "work" t.total_work; field "arena" t.arena_bytes; field "stack" t.stack_slots;
+    field "bytes" (t.arena_bytes + 32*t.stack_slots); field "sealed" t.sealed_work]
 
 let compare_readers () =
-  let count,size,env,seal,wire,(work,arena,stack) = inspect false in
-  let count',size',env',seal',wire',_ = inspect true in
-  require ((count,size,env,seal,wire) = (count',size',env',seal',wire')) "reader identity";
+  let shared,stored = inspect false in
+  let shared',indexed = inspect true in
+  require (shared = shared') "reader identity";
+  let count,size,env,seal,wire,refutation,expected = shared in
   Feedback.msg_notice (Pp.str (Printf.sprintf
-    "native differential passed declarations=%d wire=%d work=%d arena=%d stack=%d original=%s sealed=%s envelope=%s"
-    count size work arena stack env seal wire))
+    "native differential passed declarations=%d wire=%d probes=%d %s %s original=%s sealed=%s envelope=%s refutation=%s"
+    count size (Array.length expected) (metrics "stored" stored) (metrics "indexed" indexed)
+    env seal wire refutation))
 
 let run () = try compare_readers () with Refused reason -> CErrors.user_err (Pp.str ("CIC wire: " ^ reason))
 let () = Mltop.declare_cache_obj_full (Mltop.interp_only_obj run) "fh_cic_wire"

@@ -9,15 +9,24 @@ from unittest.mock import patch
 from tests.harness import Case, ensure
 from vos import cic_wire
 
-_RECORD = ("native differential passed declarations=1 wire=2 work=3 arena=4 stack=5 "
-           f"original={'a' * 64} sealed={'b' * 64} envelope={'c' * 64}")
+_RECORD = ("native differential passed declarations=1 wire=20 probes=4 "
+           "stored_decode=7 stored_pass=8 stored_work=23 stored_arena=64 stored_stack=5 "
+           "stored_bytes=224 stored_sealed=9 "
+           "indexed_decode=9 indexed_pass=10 indexed_work=29 indexed_arena=40 indexed_stack=5 "
+           "indexed_bytes=200 indexed_sealed=12 "
+           f"original={'a' * 64} sealed={'b' * 64} envelope={'c' * 64} refutation={'d' * 64}")
 
 
 def _verdict() -> None:
     ensure(cic_wire.verdict(_RECORD + "\n") == _RECORD, "complete record was refused")
     for bad in ("", _RECORD + "\nerror", _RECORD + "\n" + _RECORD,
-                _RECORD[:-1], _RECORD.replace("work=3", "work=0"),
-                _RECORD.replace("b" * 64, "a" * 64)):
+                _RECORD[:-1], _RECORD.replace("probes=4", "probes=0"),
+                _RECORD.replace("work=23", "work=15"),
+                _RECORD.replace("stack=5", "stack=4"),
+                _RECORD.replace("bytes=200", "bytes=40"),
+                _RECORD.replace("sealed=9", "sealed=7"),
+                _RECORD.replace("arena=40", "arena=10").replace("bytes=200", "bytes=170"),
+                _RECORD.replace("b" * 64, "a" * 64), _RECORD.replace("d" * 64, "c" * 64)):
         try:
             cic_wire.verdict(bad)
         except ValueError:

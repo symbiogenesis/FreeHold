@@ -13,6 +13,8 @@ PROOF = "proofs/ProofSupport.v"
 PLUGIN = "tools/cic-wire/fh_cic_wire.ml"
 INPUTS = (PROOF, PLUGIN, "tools/vos/cic_wire.py", "tools/vos/cli/cic_corpus.py")
 QUERY = 'Require ProofSupport.\nDeclare ML Module "fh_cic_wire".\n'
+READERS = ("stored", "indexed")
+CHARGES = ("decode", "pass", "work", "arena", "stack", "bytes", "sealed")
 
 
 def _run(work: Path, environment: dict[str, str], *command: str) -> str:
@@ -24,14 +26,30 @@ def _run(work: Path, environment: dict[str, str], *command: str) -> str:
     return result.stdout
 
 
-def verdict(raw: str) -> str:
-    """Require the unique post-control verdict with distinct environment commitments."""
+def _metrics(raw: str) -> dict[str, int]:
+    """Require both cost accounts and distinct commitments to each native run."""
+    fields = ["declarations", "wire", "probes",
+              *(f"{reader}_{charge}" for reader in READERS for charge in CHARGES)]
     record = re.fullmatch(
-        r"native differential passed declarations=[1-9][0-9]* wire=[1-9][0-9]* "
-        r"work=[1-9][0-9]* arena=[1-9][0-9]* stack=[1-9][0-9]* "
-        r"original=([a-f0-9]{64}) sealed=([a-f0-9]{64}) envelope=[a-f0-9]{64}\n?", raw)
-    if record is None or record[1] == record[2]:
+        r"native differential passed "
+        + "".join(field + r"=([1-9][0-9]{0,7}) " for field in fields)
+        + r"original=([a-f0-9]{64}) sealed=([a-f0-9]{64}) "
+        r"envelope=([a-f0-9]{64}) refutation=([a-f0-9]{64})\n?", raw)
+    if record is None or len(set(record.groups()[-4:])) != 4:
         raise ValueError(f"invalid CIC wire differential verdict: {raw[:300]}")
+    values = dict(zip(fields, map(int, record.groups()[:-4]), strict=True))
+    for reader in READERS:
+        decode, step, work, arena, stack, size, sealed = (
+            values[f"{reader}_{charge}"] for charge in CHARGES)
+        if (work != decode + 2 * step or size != arena + 32 * stack
+                or arena < values["wire"] or not decode < sealed < decode + step):
+            raise ValueError(f"inconsistent {reader} CIC resource account")
+    return values
+
+
+def verdict(raw: str) -> str:
+    """Require a unique complete verdict after both readers and controls finish."""
+    _metrics(raw)
     return raw.rstrip()
 
 
