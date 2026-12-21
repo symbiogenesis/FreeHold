@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Export and verify CIC feature reports over the compiled proof corpus.
 
+- `wire` runs the native constructor and conversion differential on one proof.
 - `report`: queries the pinned Rocq over the proof gate's staged objects in
   `<lane_root>/proof-gate/` for each symbol's transitive dependency closure,
   declaration facts, and printed term, and writes `out/cic-corpus-report.json`
@@ -17,7 +18,7 @@ import sys
 from pathlib import Path
 from typing import cast
 
-from vos import cic_corpus, env, proofaudit, receipts
+from vos import cic_corpus, cic_wire, env, proofaudit, receipts
 from vos.cli import Table, dispatch
 from vos.cli import proofs as proofs_cli
 from vos.corpus import find_root
@@ -296,7 +297,18 @@ def _check(args: argparse.Namespace) -> int:
     return 0 if not findings else 1
 
 
+def _wire(_args: argparse.Namespace) -> int:
+    try:
+        summary = cic_wire.replay(find_root())
+    except (OSError, ValueError, subprocess.TimeoutExpired) as error:
+        print(f"FAIL cic-corpus wire: {error}")
+        return 1
+    print(f"ok cic-corpus wire: {summary}")
+    return 0
+
+
 TABLE: Table = {
+    "wire": (_wire, "export and replay a single recursive proof under native Rocq"),
     "report": (_report, "read the compiled corpus and write the feature report"),
     "check": (_check, "re-decide an existing report's freshness against this checkout"),
 }
@@ -308,7 +320,7 @@ def _flags(name: str, parser: argparse.ArgumentParser) -> None:
         parser.add_argument("--only", help="read only the proof sources whose name contains this")
         parser.add_argument("--max-bytes", type=int, default=MAX_QUERY_BYTES,
                             help="bound on one query's captured output")
-    else:
+    elif name == "check":
         parser.add_argument("--report", help=f"the report to re-decide (default {REPORT})")
 
 
