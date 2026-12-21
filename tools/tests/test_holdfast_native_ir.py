@@ -507,6 +507,59 @@ def _pilot_replay_identity() -> None:
     _reject_execution(lambda: holdfast_native_ir._pilot_inputs(review, handoff, raw), "native pilot digest")
 
 
+def _client_proof_identity() -> None:
+    sources = {"examples/first_slice.hf": _sha(b"packet"), "examples/copy_service.hf": _sha(b"service")}
+    clients = {"first_slice": {"erased_ir_sha256": _sha(b"packet IR")},
+               "copy_service": {"erased_ir_sha256": _sha(b"copy IR")}}
+    proofs: dict[str, Any] = {
+        "packet": {
+            "functions": ["ComputePacketChecksum", "CopyPacketToDst", "PrepareAndValidatePacket"],
+            "theorems": ["validator_execution", "classifier_agrees", "authored_execution", "destination_bytes",
+                         "untouched_frame", "packet_unchanged", "view_authority"],
+        },
+        "payload": {
+            "function": "CopyStagedPrefix", "fragments": ["Submit payload copy", "Take payload call"],
+            "theorems": ["copy_loop", "submit_copy", "take_copy", "round_trip", "short_stage", "short_destination"],
+        },
+    }
+    projections = {"packet": ("first_slice", _sha(b"packet")), "payload": ("copy_service", _sha(b"payload"))}
+    with tempfile.TemporaryDirectory() as tmp, patch.object(holdfast_native_ir, "_PROJECTIONS", projections):
+        work = Path(tmp)
+        for kind, (name, digest) in projections.items():
+            proofs[kind].update(
+                scope=f"stage0-schema2-{kind}-replay", accepted=True, production_admission=False, axioms=[],
+                source_sha256=sources[f"examples/{name}.hf"], erased_ir_sha256=clients[name]["erased_ir_sha256"],
+                projection_sha256=digest,
+            )
+            (work / f"emitted_{kind}.v").write_bytes(kind.encode())
+            _write(work / f"native-{kind}.json", proofs[kind])
+
+        def check() -> dict[str, object]:
+            return holdfast_native_ir._client_proofs(holdfast_native_ir._read_client_proofs(work), sources, clients)
+
+        ensure(check() == {"packet_theorems": 7, "payload_theorems": 6, "packet_projection_sha256": _sha(b"packet"),
+                           "payload_projection_sha256": _sha(b"payload")}, "both native proofs are required")
+        for kind, other in (("packet", "payload"), ("payload", "packet")):
+            report = proofs[kind]
+            src = work / f"emitted_{kind}.v"
+            src.write_bytes(other.encode())
+            _reject_execution(check, f"projected {kind} input")
+            src.write_bytes(kind.encode())
+            for field, replacement in (
+                ("accepted", 1), ("axioms", ["unexpected"]), ("production_admission", True),
+                ("projection_sha256", proofs[other]["projection_sha256"]),
+                ("erased_ir_sha256", proofs[other]["erased_ir_sha256"]),
+                ("source_sha256", proofs[other]["source_sha256"]),
+                ("theorems", report["theorems"][:-1]), ("scope", proofs[other]["scope"]),
+                ("fragments", ["Take payload call"]), ("full_machine_refinement_closed", True),
+            ):
+                _write(work / f"native-{kind}.json", report | {field: replacement})
+                _reject_execution(check, f"native {kind} proof")
+            _write(work / f"native-{kind}.json", report)
+            _reject_execution(lambda k=kind: holdfast_native_ir._client_proofs({k: proofs[k]}, sources, clients),
+                              "proof inventory")
+
+
 def _raw_replay_identity() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
@@ -1000,6 +1053,7 @@ def cases() -> list[Case]:
         Case("holdfast-native-ir-required-call-frame-observations", _call_frame_observations),
         Case("holdfast-native-ir-raw-replay-identity", _raw_replay_identity),
         Case("holdfast-native-ir-pilot-replay-identity", _pilot_replay_identity),
+        Case("holdfast-native-ir-packet-and-payload-proof-identity", _client_proof_identity),
         Case("holdfast-native-ir-retained-execution", _execution_receipts),
         Case("holdfast-native-ir-execution-span-authority", _execution_spans),
         Case("holdfast-native-ir-static-span-authority", _static_span_authority),

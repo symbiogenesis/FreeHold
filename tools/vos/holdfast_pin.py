@@ -42,6 +42,8 @@ Q25BA_IMPACT_PREFIXES: Final[tuple[str, ...]] = (
     "examples/first_slice.hf",
     "tools/rocq/first_slice",
     "tools/rocq/packet_",
+    "tools/rocq/native_packet.v",
+    "tools/toolchain/native_packet_replay.py",
     "tools/rocq/sync_core",
     "tools/toolchain/first_slice.py",
     "tools/toolchain/packet_",
