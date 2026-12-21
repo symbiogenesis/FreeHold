@@ -1170,7 +1170,7 @@
         },
         {
           "path": "docs/requirements-register.md",
-          "sha256": "e6a47b4e71061a1bd486b9b08fc87ab87dfad2fb6e1e7833467d101fe0d139c6"
+          "sha256": "a6115a549ee455d800dd985848974ddc32de763738472e093daa1c37997be443"
         },
         {
           "path": "tools/vos/__init__.py",
@@ -1299,7 +1299,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/admission.json",
-        "sha256": "efe5583c49c52112f0dbc42093200cb86aac07a250497da10fe6b278ba20d4d7"
+        "sha256": "e2dfdc29b5c0ebc5acaa6927a2b5dd84b64ef55d488b8063112e897d9091fa46"
       },
       "artifact_slot": "admission-artifact",
       "entry": null,
