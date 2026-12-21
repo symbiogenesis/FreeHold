@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Recover ordered arena accesses from the compiler-backed first-slice Sail run."""
+"""Recover ordered arena accesses and result stores from the compiler-backed first-slice Sail run."""
 
 import json
 import re
+import struct
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -14,6 +15,7 @@ from vos import (
     compiler_diff,
     composition_packet,
     dialect,
+    holdfast_handoff_census,
     image,
     package_artifacts,
     trace,
@@ -26,6 +28,9 @@ type Access = tuple[str, int, int]
 type Registers = dict[int, tuple[int, int]]
 type PacketTrace = tuple[dict[str, list[Access]], dict[str, int]]
 _ARENA_SIZE: Final = 136
+# The scenario projection in binding_entry_scenarios omits target locations.
+# Each input, destination before and after the call, and returned field is fixed.
+_ENTRY_SCENARIOS: Final = "c7e2f669b44075882dc6f9e6d38e9b4b69ba7389ab4660bca72f93facb2a177a"
 
 
 def _process(receipt: Mapping[str, Any]) -> Mapping[str, Any]:
@@ -59,7 +64,15 @@ def identities(receipt: Mapping[str, Any]) -> dict[str, str]:
         if not isinstance(digest, str) or not re.fullmatch("[0-9a-f]{64}", digest):
             raise ValueError("invalid first-slice Sail digest")
     raw = json.dumps(observation, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("ascii")
-    return {"elf": elf, "stdout": stdout, "observations": digest_bytes(raw)}
+    result = {"elf": elf, "stdout": stdout, "observations": digest_bytes(raw)}
+    if holdfast_handoff_census.requires_rejections(receipt["producer_revision"]):
+        fields = ("case", "before", "input", "after", "error", "copied", "view")
+        projection = [{key: row[key] for key in fields} for row in calls]
+        scenarios = json.dumps(projection, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("ascii")
+        if digest_bytes(scenarios) != _ENTRY_SCENARIOS:
+            raise ValueError("first-slice calls differ from the reviewed packet result scenarios")
+        result["entry_scenarios"] = _ENTRY_SCENARIOS
+    return result
 
 
 def _image(raw: bytes, entry: int) -> tuple[image.ExecutableImage, int, int]:
@@ -90,24 +103,28 @@ def _image(raw: bytes, entry: int) -> tuple[image.ExecutableImage, int, int]:
     return executable, base, checksum
 
 
-def _byte(step: caller._Step, fields: list[str], registers: Registers, arena: int) -> Access:
-    kind, address, width, tag, raw = fields
-    if width != "1" or tag != "0" or len(raw) != 2:
-        raise ValueError("expected an untagged first-slice arena byte")
-    mnemonic = "lbu" if kind == "R" else "sb"
+def _scalar(step: caller._Step, fields: list[str], registers: Registers, mnemonic: str) -> None:
+    kind, address, size, _, raw = fields
     row = dialect.TABLE[mnemonic]
     reg, displacement, base = (composition_packet._decode_slot(step.word, slot) for slot in row.slots)
     valid, bits = registers.get(base, (0, 0))
     at, value = int(address, 16), int(raw, 16)
     if valid != 1 or bits % caller._ADDRESS_LIMIT + displacement != at:
-        raise ValueError("first-slice arena byte address disagrees with its tagged base")
+        raise ValueError("first-slice scalar address disagrees with its tagged base")
     effects = [" ".join(fields)]
     if kind == "R":
         effects.append(caller._write(reg, value))
-    elif reg not in registers or registers[reg][1] & 255 != value:
-        raise ValueError("first-slice store disagrees with its source byte")
-    step.check(step.pc, mnemonic, [reg, displacement, base], effects, "first-slice arena instruction or effects differ")
-    return kind, at - arena, value
+    elif reg not in registers or registers[reg][1] % (1 << (8 * int(size))) != value:
+        raise ValueError("first-slice store disagrees with its source bytes")
+    step.check(step.pc, mnemonic, [reg, displacement, base], effects, "first-slice scalar instruction or effects differ")
+
+
+def _byte(step: caller._Step, fields: list[str], registers: Registers, arena: int) -> Access:
+    kind, address, width, tag, raw = fields
+    if width != "1" or tag != "0" or len(raw) != 2:
+        raise ValueError("expected an untagged first-slice arena byte")
+    _scalar(step, fields, registers, "lbu" if kind == "R" else "sb")
+    return kind, int(address, 16) - arena, int(raw, 16)
 
 
 @dataclass(frozen=True)
@@ -152,7 +169,91 @@ def _expected_checksum(call: Mapping[str, Any], arena: int, frame: int, register
     return _Checksum(packet, arena, descriptor)
 
 
-def _accesses(records: list[str], observed: Mapping[str, Any], stack: int, checksum_pc: int) -> PacketTrace:
+@dataclass
+class _Publication:
+    """Match both descriptors and the exact stores up to the caller's first resumed instruction."""
+
+    fields: dict[tuple[int, int], int]
+    stores: list[tuple[int, int, int]]
+    pending: set[int]
+
+    @classmethod
+    def begin(cls, call: Mapping[str, Any], registers: Registers, frame: int, arena: int,
+              memory: Mapping[int, int]) -> _Publication:
+        addresses = []
+        for reg in (11, 12, 13):
+            tag, cap = registers.get(reg, (0, 0))
+            if tag != 1 or cap % 8 or not frame <= cap < arena:
+                raise ValueError("invalid first-slice scalar argument")
+            addresses.append(cap % caller._ADDRESS_LIMIT)
+        result, destination, packet = addresses
+        end = frame % caller._ADDRESS_LIMIT
+        for base, size in sorted(((result, 56), (destination, 40), (packet, 40))):
+            if base < end or base + size > arena % caller._ADDRESS_LIMIT:
+                raise ValueError("first-slice scalar objects overlap or leave the caller frame")
+            end = base + size
+
+        def require_bytes(at: int, data: bytes) -> None:
+            if any(memory.get(at + i) != byte for i, byte in enumerate(data)):
+                raise ValueError("first-slice scalar argument or backing differs from the caller's stores")
+
+        fields: dict[tuple[int, int], int] = {}
+        before, source = bytes.fromhex(call["before"]), bytes.fromhex(call["input"])
+        offset = 68 if call["case"] == "overlap" else 128
+        for base, cursor, data in ((destination, 64, before), (packet, offset, source)):
+            require_bytes(arena % caller._ADDRESS_LIMIT + cursor, data)
+            require_bytes(base, struct.pack("<QQQIII", cursor, cursor, len(data), 1, 1, 1))
+            for i, value in enumerate((cursor, cursor, len(data))):
+                fields[base + i * 8, 8] = value
+            for i in (24, 28, 32):
+                fields[base + i, 4] = 1
+
+        error, copied = call["error"], call["copied"]
+        ok = int(error == 0)
+        view = call["view"]
+        stores = [
+            (result, 4, ok), (result + 4, 4, error), (result + 8, 8, copied),
+            (result + 16, 8, view["cursor"]), (result + 24, 8, view["base"]), (result + 32, 8, view["length"]),
+            (result + 40, 4, view["tag"]), (result + 44, 4, view["perm_read"]),
+        ]
+        # The successful helper first copies the destination's write bit.
+        # Only the subsequent store makes the returned view read-only.
+        if ok:
+            stores.append((result + 48, 4, 1))
+        stores.append((result + 48, 4, view["perm_write"]))
+        pending = {destination + 16, packet + 16}
+        if len(source) >= 4:
+            pending.update((destination + 8, packet + 8))
+        return cls(fields, stores, pending)
+
+    def require_framing(self) -> None:
+        if self.pending:
+            raise ValueError("first-slice effect precedes the required framing reads")
+
+    def access(self, step: caller._Step, fields: list[str], registers: Registers) -> None:
+        kind, address, size, tag, raw = fields
+        at, width, value = int(address, 16), int(size), int(raw, 16)
+        if tag != "0" or len(raw) != 2 * width:
+            raise ValueError("first-slice scalar argument access has a tag or incorrect width")
+        if kind == "W":
+            self.require_framing()
+            if not self.stores or self.stores.pop(0) != (at, width, value):
+                raise ValueError("first-slice result store or descriptor preservation differs")
+            mnemonic = "sw" if width == 4 else "sd"
+        else:
+            if self.fields.get((at, width)) != value:
+                raise ValueError("first-slice read outside initialized descriptor fields")
+            self.pending.discard(at)
+            mnemonic = "lw" if width == 4 else "ld"
+        _scalar(step, fields, registers, mnemonic)
+
+    def finish(self) -> None:
+        if self.stores:
+            raise ValueError("incomplete first-slice result stores")
+
+
+def _accesses(records: list[str], observed: Mapping[str, Any], stack: int, checksum_pc: int, *,
+              check_results: bool) -> PacketTrace:
     # In this harness the arena occupies the high end of the caller's stack.
     cap = caller._data_capability(stack, compiler_diff.STACK_BYTES, caller._STACK) - stack
     arena = stack + compiler_diff.STACK_BYTES - _ARENA_SIZE
@@ -164,6 +265,8 @@ def _accesses(records: list[str], observed: Mapping[str, Any], stack: int, check
     checksum: _Checksum | None = None
     continuation: int | None = None
     checksum_frame: tuple[int, int] | None = None
+    memory: dict[int, int] = {}
+    publication: _Publication | None = None
     checksums: dict[str, int] = {}
     case = ""
     events: list[Access] = []
@@ -186,6 +289,8 @@ def _accesses(records: list[str], observed: Mapping[str, Any], stack: int, check
             case = call["case"]
             result[case] = events
             checksum = _expected_checksum(call, cap + arena, frame, registers)
+            if check_results:
+                publication = _Publication.begin(call, registers, frame, cap + arena, memory)
         elif pc == checksum_pc:
             if checksum is None or previous is None or continuation is not None:
                 raise ValueError("unexpected first-slice checksum call")
@@ -206,6 +311,9 @@ def _accesses(records: list[str], observed: Mapping[str, Any], stack: int, check
             checksum = None
             continuation = None
         elif pc == resume:
+            if publication is not None:
+                publication.finish()
+            publication = None
             if checksum is not None:
                 raise ValueError("missing or incomplete checksum call")
             if previous is None or registers.get(1) != (1, link) or registers.get(2) != (1, frame):
@@ -216,12 +324,27 @@ def _accesses(records: list[str], observed: Mapping[str, Any], stack: int, check
             fields = effect.split()
             if fields[0] == "X":
                 registers[int(fields[1])] = int(fields[2]), int(fields[3], 16)
-            elif resume is not None and fields[0] in ("R", "W"):
+            elif fields[0] in ("R", "W") and (check_results or resume is not None):
                 start, width = int(fields[1], 16), int(fields[2])
                 if width not in (1, 2, 4, 8):
                     raise ValueError("invalid first-slice access width")
+                if check_results and fields[0] == "W":
+                    data = bytes.fromhex(fields[4])[::-1]
+                    if len(data) != width:
+                        raise ValueError("invalid first-slice store width")
+                    for at, byte in enumerate(data, start):
+                        if fields[3] == "0":
+                            memory[at] = byte
+                        else:
+                            memory.pop(at, None)
+                if resume is None:
+                    continue
                 if start < arena + _ARENA_SIZE and start + width > arena:
+                    if publication is not None:
+                        publication.require_framing()
                     events.append(_byte(step, fields, registers, arena))
+                elif publication is not None and not stack <= start < start + width <= frame % caller._ADDRESS_LIMIT:
+                    publication.access(step, fields, registers)
         previous = step
     if resume is not None or tuple(result) != PACKET_CASES:
         raise ValueError("incomplete first-slice packet calls")
@@ -256,4 +379,4 @@ def verify(directory: Path, receipt: Mapping[str, Any]) -> PacketTrace:
             or type(target["sail_records"]) is not int or run.records != target["sail_records"]
             or run.trace_digest != target["sail_trace_digest"]):
         raise ValueError("first-slice requires an image-bound passing Sail trace")
-    return _accesses(records, observed, stack, checksum_pc)
+    return _accesses(records, observed, stack, checksum_pc, check_results="entry_scenarios" in expected)
