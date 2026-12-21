@@ -159,7 +159,7 @@ The dependency reader must refuse a report that names a declaration relying on u
 | Logical consistency | a model or a normalization argument in a named metatheory stronger than the checker's own logic | Nothing. Bootstrap evidence under R-06-014 grounds the checker's binary and is not an argument about the logic. |
 | Corpus usability | a demonstration that the required corpus members check within the declared limits | Nothing. The measurement above sizes the corpus and does not check it. |
 
-**What the checkpoint leaves owed before broad implementation.** The mutual and nested inductive reading the elimination paragraph names. The sealed-constant experiment that would decide the positive conversion case. The native transitive assumptions of the actual instantiated soundness constant, which cannot be taken before that constant exists. Concrete positive and refuting corpus cases under a candidate checker, and the serialized fixtures the wire contract below requires, an abstract-syntax experiment satisfying neither. A route that cannot meet these returns the precise refusal and revised scope this document already requires, and none of them is released by this decision.
+**What the checkpoint leaves owed before broad implementation.** The mutual and nested inductive reading the elimination paragraph names. The candidate checker's sealed-constant comparison against the [native wire differential](#native-wire-differential). The native transitive assumptions of the actual instantiated soundness constant, which cannot be taken before that constant exists. Concrete positive and refuting corpus cases under a candidate checker, and the serialized fixtures the wire contract below requires, an abstract-syntax experiment satisfying neither. A route that cannot meet these returns the precise refusal and revised scope this document already requires, and none of them is released by this decision.
 
 ### Partial-checker proof obligations
 
@@ -215,8 +215,7 @@ corpus feature or resource obstruction and its owner; widening needs a new scope
 decision. M6.2b-0b still owes all foundation laws and complete required-corpus
 qualification. A checkpoint pass supplies neither that qualification nor
 M6.2b-ii's native implementation, so the latter remains gated until both
-foundation children are accepted. No checker experiment is reported run by this
-planning split.
+foundation children are accepted.
 
 ### Conditional conversion-evidence experiment and handoff
 
@@ -296,7 +295,56 @@ The generation declares maximum envelope bytes, term nodes, nesting, global decl
 
 Use one bounded bump arena for one complete term check, with an explicit bounded work stack. No general allocator, collector, retained pointer or partial derivation escapes. On success, failure, malformed input or exhaustion, copy only the fixed verdict and its input commitments into the output record, then wipe the entire arena before reuse. The capability boundary is read-only candidate/certificate/profile and write-only verdict, with no access to content-store or transactor authority. Initialization, allocation, wipe and failure paths require concrete memory and zeroization proofs. This contract neither changes TAL's separate canonical one-pass reader nor borrows its linear complexity bound for CIC conversion.
 
-Positive fixtures must serialize a closed identity/application, a dependent product and its application, a valid inductive elimination, and a guarded recursive proof from the required real corpus. Negative fixtures must cover an ill-typed application, invalid binder/reference, inconsistent universes, an unguarded fixpoint, unknown/duplicate/trailing encoding, wrong commitment, and each budget boundary at, below and above the required cost. No such fixtures are reported passed: this source exposes typed AST interfaces and no qualified local wire reader. Fabricating a small unrelated parser would not exercise this predicate.
+Positive fixtures must serialize a closed identity/application, a dependent product and its application, a valid inductive elimination, and a guarded recursive proof from the required real corpus. Negative fixtures must cover an ill-typed application, invalid binder/reference, inconsistent universes, an unguarded fixpoint, unknown/duplicate/trailing encoding, wrong commitment, and each budget boundary at, below and above the required cost. The native differential below exercises these shapes on a selected proof. The bounded PCUIC candidate must independently check them.
+
+### Native wire differential
+
+Run `python tools/run.py cic-corpus wire` to reproduce the
+[native replay](../../tools/vos/cic_wire.py#replay) in a private guest directory.
+It compiles [ProofSupport](../../proofs/ProofSupport.v#nat_leb_trans) and
+uses the [constructor API](../../tools/cic-wire/fh_cic_wire.ml) to export
+`nat_leb_trans` from the compiled object, including its opaque proof body.
+The command leaves the proof workspace and receipt untouched. It prints
+the SHA-256 build identity over the switch name and hashes of the proof,
+plugin and driver sources, Rocq executable and compiled proof object,
+plus BLAKE2b-256 identities for the envelope and both environments.
+Regenerate in the pinned switch to inspect the current bytes and charges.
+
+The `FreeHold-CIC-native/1` diagnostic envelope frames the build identity,
+environment commitment, ordered declarations with projected universe
+constraints, proposition and proof. Strings use length-prefixed bytes.
+Lengths, tags and indices use minimal unsigned base-128 integers. The
+postfix reader uses an explicit operand stack. A declaration can reference
+earlier entries and constructors can reference the enclosing family.
+The reader checks the imported signatures and bodies against the compiled
+source. Replay begins with an empty environment, rebuilds the universe
+graph and checks each definition before extending the prefix. The native
+inductive packets still supply template and positivity information.
+The round trip checks constructor equality and exact re-encoding.
+
+The proof contains dependent elimination and reaches structural recursion.
+The control changes only the availability of `Nat.leb` for conversion.
+After checking its body, the native prefix withholds the definition.
+The unchanged proof must fail typing under this separately committed
+environment and pass again after the original bytes are decoded.
+The replay also applies a dependent identity, swaps two independently
+checked proofs, and requires distinct refusals for a bad application,
+non-decreasing recursive call, inconsistent universes, altered commitments
+and malformed frames, operands, references and declarations.
+
+The parser prepays work for bytes, nodes, lookups and environment construction,
+models bump allocation and bounds operand stack entries separately.
+It checks each limit at, above and one unit below measured demand. Two
+decodes fit separately and fail together at one unit below their joint work.
+These are abstract parser charges. Native kernel computation, conversion
+growth, OCaml memory and cleanup remain outside the account.
+
+**M6.2b-0a remains open.** This differential supplies a reproducible
+native comparison on a real proof. It needs the independently checked
+serializer and PCUIC correspondence, a self-contained environment,
+full checking and conversion charges, and the instantiated soundness and
+assumption evidence before the checkpoint can pass. The diagnostic input
+has no installed artifact or generation authority.
 
 ### Byte-backed term comparison
 

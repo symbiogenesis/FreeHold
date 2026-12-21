@@ -1,0 +1,566 @@
+(* SPDX-License-Identifier: Apache-2.0 *)
+(* Native differential for one genuine opaque proof. The imported inductive
+   declarations and the native type checker remain the reference oracle. *)
+open Names
+open Constr
+open Declarations
+
+exception Refused of string
+let refuse s = raise (Refused s)
+let require ok reason = if not ok then refuse reason
+let digest s = Digest.BLAKE256.to_hex (Digest.BLAKE256.string s)
+
+let locate name =
+  match Nametab.locate (Libnames.qualid_of_string name) with
+  | GlobRef.ConstRef c -> c
+  | _ -> refuse ("not a constant: " ^ name)
+
+let complete_body c =
+  (* This plugin reads the opaque payload of a loaded library outside a
+     vernacular command. This access is deliberately confined to export. *)
+  let access = (Library.indirect_accessor [@alert "-deprecated"]) in
+  match Global.body_of_constant access c with
+  | Some (t, Opaqueproof.PrivateMonomorphic (), _) -> t
+  | _ -> refuse ("missing monomorphic body: " ^ Constant.to_string c)
+
+let strict f =
+  require (f.check_guarded && f.check_positive && f.check_universes &&
+           f.check_eliminations && not f.impredicative_set && not f.allow_uip)
+    "unsafe typing flags"
+
+type declaration =
+  | Definition of Constant.t * constant_body * constr
+  | Family of MutInd.t * mutual_inductive_body * one_inductive_body
+
+let key = function
+  | Definition (c, _, _) -> Constant.to_string c
+  | Family (m, _, _) -> MutInd.to_string m
+
+let family m =
+  let b = Global.lookup_mind m in
+  strict b.mind_typing_flags;
+  require (b.mind_universes = Monomorphic && b.mind_hyps = [] &&
+           UVars.Instance.is_empty b.mind_univ_hyps && b.mind_finite = Finite &&
+           Array.length b.mind_packets = 1 && b.mind_packets.(0).mind_record = NotRecord)
+    ("unsupported family: " ^ MutInd.to_string m);
+  Family (m, b, b.mind_packets.(0))
+
+let definition c =
+  let b = Global.lookup_constant c in
+  strict b.const_typing_flags;
+  require (b.const_universes = Monomorphic && b.const_hyps = [] &&
+           UVars.Instance.is_empty b.const_univ_hyps) "nonclosed declaration";
+  Definition (c, b, complete_body c)
+
+(* Postorder over both type and body. Only the enclosing inductive packet
+   can refer to itself before publication. *)
+let closure proposition proof =
+  let seen = Hashtbl.create 16 and result = ref [] in
+  let levels = ref (Univ.Level.Set.singleton Univ.Level.set) in
+  let rec visit t =
+    (match kind t with
+     | Const (c, _) -> add (Constant.to_string c) (fun () -> definition c)
+     | Ind ((m,_), _) | Construct (((m,_),_), _) | Case ({ci_ind=(m,_);_},_,_,_,_,_,_) ->
+       add (MutInd.to_string m) (fun () -> family m)
+     | _ -> ());
+    Constr.iter visit t
+  and root t =
+    levels := Vars.universes_of_constr ~init:!levels t;
+    visit t
+  and add name load =
+    if not (Hashtbl.mem seen name) then begin
+      Hashtbl.add seen name ();
+      let d = load () in
+      (match d with
+       | Definition (_, b, body) -> root b.const_type; root body
+       | Family (_, _, p) -> root p.mind_user_arity; Array.iter root p.mind_user_lc);
+      result := d :: !result
+    end in
+  root proposition; root proof;
+  Array.of_list (List.rev !result), !levels
+
+(* Canonical unsigned lengths and scalars. Each complete term is framed.
+   The postfix child order is explicit for applications, cases and fixes. *)
+let rec uint b n =
+  require (n >= 0 && n <= 0x3fffffff) "numeric range";
+  if n < 128 then Buffer.add_uint8 b n
+  else (Buffer.add_uint8 b (128 lor (n land 127)); uint b (n lsr 7))
+
+let string b s = uint b (String.length s); Buffer.add_string b s
+let frame b f = let tmp = Buffer.create 256 in f tmp; string b (Buffer.contents tmp)
+let vector b f xs = uint b (Array.length xs); Array.iter (f b) xs
+
+let binder b a =
+  require (Context.binder_relevance a = Sorts.Relevant) "binder relevance";
+  string b (match Context.binder_name a with Name.Anonymous -> "" | Name.Name i -> Id.to_string i)
+
+let slot ds name =
+  match Array.find_index (fun d -> key d = name) ds with
+  | Some n -> n | None -> refuse ("unbound global: " ^ name)
+
+let empty u = require (UVars.Instance.is_empty u) "universe instance"
+
+let sort b = function
+  | Sorts.Prop -> uint b 0
+  | Sorts.Set -> uint b 1
+  | Sorts.Type u ->
+    (match Univ.Universe.repr u with
+     | [(l, offset)] -> uint b 2; string b (Univ.Level.to_string l); uint b offset
+     | _ -> refuse "algebraic universe")
+  | _ -> refuse "unsupported sort"
+
+let write_term ds b t =
+  frame b (fun b ->
+    let put = uint b in
+    let ind (m, n) = require (n = 0) "mutual"; put (slot ds (MutInd.to_string m)) in
+    let rec emit t = match kind t with
+      | Rel n -> put 0; put n
+      | Sort s -> put 1; sort b s
+      | Prod (a, x, y) -> emit x; emit y; put 2; binder b a
+      | Lambda (a, x, y) -> emit x; emit y; put 3; binder b a
+      | LetIn (a, v, x, y) -> emit v; emit x; emit y; put 4; binder b a
+      | App (f, args) -> emit f; Array.iter emit args; put 5; put (Array.length args)
+      | Const (c, u) -> empty u; put 6; put (slot ds (Constant.to_string c))
+      | Ind (i, u) -> empty u; put 7; ind i
+      | Construct ((i, k), u) -> empty u; put 8; ind i; put k
+      | Cast (v, DEFAULTcast, ty) -> emit v; emit ty; put 9
+      | Fix (([|r|],0), ([|a|],[|ty|],[|body|])) ->
+        emit ty; emit body; put 10; binder b a; put r
+      | Case (c, u, ps, ((ns,p),Sorts.Relevant), NoInvert, v, branches) ->
+        empty u;
+        Array.iter emit ps; emit p; emit v; Array.iter (fun (_,t) -> emit t) branches;
+        put 11; ind c.ci_ind; put (Array.length ps); vector b binder ns;
+        put (match c.ci_pp_info.style with MatchStyle -> 0 | LetStyle -> 1
+            | IfStyle -> 2 | LetPatternStyle -> 3);
+        vector b (fun b (xs,_) -> vector b binder xs) branches
+      | _ -> refuse "term outside wire profile" in
+    emit t)
+
+(* Restrict the native universe graph to the levels in this export. *)
+let universes kept =
+  let globals = Univ.Level.Set.filter (fun l -> Univ.Level.var_index l = None) kept in
+  require (Univ.Level.Set.subset globals (UGraph.domain (Global.universes ())))
+    "undeclared universe";
+  let cs = UGraph.constraints_for ~kept:globals (Global.universes ()) in
+  Univ.Level.Set.elements globals, Univ.Level.Set.elements kept, cs
+
+let write_universes (levels,_,cs) =
+  let b = Buffer.create 128 in
+  uint b (List.length levels);
+  List.iter (fun l -> string b (Univ.Level.to_string l)) levels;
+  uint b (Univ.UnivConstraints.cardinal cs);
+  Univ.UnivConstraints.iter (fun (l,k,r) ->
+      string b (Univ.Level.to_string l);
+      uint b (match k with Lt -> 0 | Le -> 1 | Eq -> 2);
+      string b (Univ.Level.to_string r)) cs;
+  Buffer.contents b
+
+(* The ledger describes a portable abstract parser. It excludes native
+   kernel computation and OCaml representation overhead. *)
+type cost = {
+  mutable remaining: int; mutable used: int; mutable peak: int;
+  arena: int; stack: int;
+}
+let limits ?(work=1000000) ?(arena=1000000) ?(stack=4096) () =
+  {remaining=work; used=0; peak=0; arena; stack}
+let prepay c work bytes =
+  require (work >= 0 && work <= c.remaining) "work";
+  require (bytes >= 0 && bytes <= c.arena - c.used) "arena";
+  c.remaining <- c.remaining - work;
+  c.used <- c.used + bytes
+
+type reader = {wire: string; mutable pos: int; mutable stop: int; cost: cost}
+let available r n = require (n >= 0 && n <= r.stop - r.pos) "truncated"
+let read r =
+  let rec loop shift value =
+    available r 1; prepay r.cost 1 0;
+    let byte = Char.code r.wire.[r.pos] in
+    r.pos <- r.pos + 1;
+    require (shift < 28 || byte < 4) "numeric range";
+    let n = value lor ((byte land 127) lsl shift) in
+    if byte >= 128 then loop (shift + 7) n else begin
+      require (shift = 0 || byte <> 0) "overlong"; n
+    end in
+  loop 0 0
+
+let bounded r n = let k = read r in require (k <= n) "length"; k
+let bytes r n =
+  available r n; prepay r.cost n n;
+  let result = String.sub r.wire r.pos n in r.pos <- r.pos + n; result
+let name r = bytes r (bounded r 256)
+let expect r s = require (read r = String.length s && bytes r (String.length s) = s) "binding"
+let array r n f =
+  require (n <= 4096) "length";
+  prepay r.cost n (8 * n);
+  Array.init n (fun _ -> f ())
+
+let read_binder r =
+  let s = name r in
+  if s = "" then Context.anonR
+  else (require (Id.is_valid s) "binder"; Context.nameR (Id.of_string s))
+
+let read_level r levels =
+  let s = name r in
+  prepay r.cost (List.length levels) 0;
+  match List.find_opt (fun l -> Univ.Level.to_string l = s) levels with
+  | None -> refuse "universe"
+  | Some l -> l
+
+let read_universes r (levels,_,_) =
+  let stop = r.stop in
+  let n = read r in available r n; r.stop <- r.pos + n;
+  require (bounded r 256 = List.length levels) "levels";
+  let graph = List.fold_left (fun g l ->
+      expect r (Univ.Level.to_string l);
+      prepay r.cost 1 32;
+      if Univ.Level.is_set l then g else UGraph.add_universe l ~strict:false g)
+      UGraph.initial_universes levels in
+  let graph = ref graph in
+  for _ = 1 to bounded r 1024 do
+    let l = read_level r levels in
+    let k = match read r with
+      | 0 -> Univ.UnivConstraint.Lt | 1 -> Le | 2 -> Eq | _ -> refuse "constraint" in
+    let right = read_level r levels in
+    prepay r.cost 1 24;
+    try graph := UGraph.enforce_constraint (l,k,right) !graph
+    with UGraph.UniverseInconsistency _ -> refuse "inconsistent"
+  done;
+  require (r.pos = r.stop) "universe trailing";
+  r.stop <- stop;
+  !graph
+
+let read_sort r levels =
+  match read r with
+  | 0 -> mkProp | 1 -> mkSet
+  | 2 ->
+    let l = read_level r levels in
+    mkType (Univ.Universe.maken l (bounded r 1024))
+  | _ -> refuse "sort"
+
+let read_term r ds levels visible =
+  let size = bounded r 1048576 in
+  available r size;
+  let stop = r.stop in
+  r.stop <- r.pos + size;
+  let stack = Stack.create () in
+  let height = ref 0 in
+  let take () = match Stack.pop_opt stack with
+    | Some (t,h) -> height := max !height h; t
+    | None -> refuse "operand" in
+  let take_many n =
+    require (n <= Stack.length stack) "operand";
+    prepay r.cost n (8*n);
+    let ts = Array.make n mkProp in
+    for i = n-1 downto 0 do ts.(i) <- take () done; ts in
+  let lookup () =
+    let i = read r in require (i < visible) "reference"; ds.(i) in
+  let inductive () = match lookup () with
+    | Family (m,b,p) -> (m,0),b,p | _ -> refuse "family" in
+  let read_binders n =
+    require (read r = n) "binders"; array r n (fun () -> read_binder r) in
+  let node () =
+    match read r with
+    | 0 -> let index = bounded r 4096 in require (index > 0) "index"; mkRel index
+    | 1 -> read_sort r levels
+    | (2 | 3) as tag ->
+      let y = take () in let x = take () in
+      (if tag = 2 then mkProd else mkLambda) (read_binder r,x,y)
+    | 4 -> let y = take () in let x = take () in let v = take () in
+      mkLetIn (read_binder r,v,x,y)
+    | 5 ->
+      let count = bounded r 4096 in require (count > 0) "empty application";
+      let args = take_many count in let f = take () in
+      require (not (isApp f)) "nested application";
+      mkApp (f,args)
+    | 6 -> (match lookup () with Definition (c,_,_) -> mkConstU (c,UVars.Instance.empty) | _ -> refuse "constant")
+    | 7 -> let i,_,_ = inductive () in mkIndU (i,UVars.Instance.empty)
+    | 8 ->
+      let i,_,p = inductive () in let k = bounded r (Array.length p.mind_consnames) in
+      require (k > 0) "constructor";
+      mkConstructU ((i,k),UVars.Instance.empty)
+    | 9 -> let ty = take () in let v = take () in mkCast (v,DEFAULTcast,ty)
+    | 10 ->
+      let a = read_binder r in let recarg = bounded r 4096 in
+      let body = take () in let ty = take () in
+      mkFix (([|recarg|],0),([|a|],[|ty|],[|body|]))
+    | 11 ->
+      let i,b,p = inductive () in
+      require (read r = b.mind_nparams) "parameters";
+      let names = read_binders (p.mind_nrealdecls + 1) in
+      let style = match read r with
+        | 0 -> MatchStyle | 1 -> LetStyle | 2 -> IfStyle | 3 -> LetPatternStyle
+        | _ -> refuse "case style" in
+      let count = Array.length p.mind_consnames in
+      require (read r = count) "branches";
+      let bodies = take_many count in
+      prepay r.cost count (16*count);
+      let branches = Array.mapi (fun j body -> read_binders p.mind_consnrealdecls.(j),body) bodies in
+      let v = take () in let pred = take () in
+      let c = {ci_ind=i; ci_npar=b.mind_nparams; ci_cstr_ndecls=p.mind_consnrealdecls;
+               ci_cstr_nargs=p.mind_consnrealargs; ci_pp_info={style}} in
+      mkCase (c, UVars.Instance.empty, take_many b.mind_nparams,
+              ((names,pred),Sorts.Relevant),NoInvert,v,branches)
+    | _ -> refuse "tag" in
+  let nodes = ref 0 in
+  while r.pos < r.stop do
+    prepay r.cost 1 32; incr nodes;
+    height := 0;
+    let t = node () in
+    require (!height < 256) "nesting";
+    require (Stack.length stack < r.cost.stack) "stack";
+    Stack.push (t, !height + 1) stack;
+    r.cost.peak <- max r.cost.peak (Stack.length stack)
+  done;
+  let term = take () in require (Stack.is_empty stack) "extra operand";
+  r.stop <- stop;
+  prepay r.cost !nodes 0;
+  require (Vars.closed0 term) "free index";
+  term
+
+(* The native prelude supplies inductive metadata. Each imported packet
+   must match its name, arity, constructor sequence and constructor types.
+   Rebuilding positivity and template evidence is outside this differential. *)
+let declaration_header = function
+  | Definition (_,b,_) ->
+    (match b.const_body with Def _ -> 0 | OpaqueDef _ -> 1 | _ -> refuse "axiom")
+  | Family _ -> 2
+
+let write_environment ds universe seal =
+  let env = Buffer.create 1024 in
+  let emit = write_term ds env in
+  string env universe; uint env (Array.length ds);
+  Array.iter (fun d ->
+      string env (key d); uint env (declaration_header d);
+      match d with
+      | Definition (_,b,body) ->
+        uint env (if seal = Some (key d) then 1 else 0);
+        emit b.const_type; emit body
+      | Family (_,b,p) ->
+        uint env b.mind_nparams; emit p.mind_user_arity;
+        uint env (Array.length p.mind_consnames);
+        Array.iteri (fun i name -> string env (Id.to_string name); emit p.mind_user_lc.(i))
+          p.mind_consnames) ds;
+  Buffer.contents env
+
+let assemble environment proposition proof =
+  let b = Buffer.create 4096 in
+  string b "FreeHold-CIC-native/1"; string b (Sys.getenv "FH_CIC_BUILD");
+  string b (digest environment); string b environment;
+  Buffer.add_string b proposition; Buffer.add_string b proof;
+  Buffer.contents b
+
+let term_bytes ds t = let b = Buffer.create 1024 in write_term ds b t; Buffer.contents b
+
+type decoded = {
+  declarations: declaration array; sealed: bool array;
+  proposition: constr; proof: constr; environment: string; graph: UGraph.t
+}
+
+let decode cost ds ((levels,template_levels,_) as context) expected wire =
+  let size = String.length wire in
+  require (size <= 1048576) "envelope";
+  prepay cost size size;
+  require (digest wire = expected) "commitment";
+  let r = {wire; pos=0; stop=size; cost} in
+  expect r "FreeHold-CIC-native/1"; expect r (Sys.getenv "FH_CIC_BUILD");
+  let environment = name r in
+  let n = bounded r 1048576 in
+  available r n; prepay cost n n;
+  r.stop <- r.pos + n;
+  require (digest (String.sub wire r.pos n) = environment) "environment";
+  let before = r.pos in
+  let graph = read_universes r context in
+  let after = r.pos in
+  r.pos <- before; expect r (write_universes context); require (r.pos = after) "universe length";
+  let count = bounded r 256 in
+  require (count = Array.length ds) "declarations";
+  prepay cost count (count * 80);
+  let sealed = Array.make count false in
+  let checked levels visible original =
+    let start = r.pos in
+    let term = read_term r ds levels visible in
+    prepay cost (r.pos - start) 0;
+    require (Constr.equal term original) "declaration mismatch";
+    term in
+  let declarations = Array.mapi (fun i d ->
+      expect r (key d);
+      require (read r = declaration_header d) "declaration kind";
+      match d with
+      | Definition (c,b,t) ->
+        sealed.(i) <- bounded r 1 = 1;
+        let ty = checked levels i b.const_type in
+        let body = checked levels i t in
+        Definition (c,{b with const_type=ty},body)
+      | Family (_,b,p) ->
+        require (read r = b.mind_nparams) "family parameters";
+        let scope = match b.mind_template with Some _ -> template_levels | None -> levels in
+        ignore (checked scope i p.mind_user_arity);
+        require (read r = Array.length p.mind_consnames) "constructors";
+        Array.iteri (fun j id ->
+            expect r (Id.to_string id);
+            ignore (checked scope (i+1) p.mind_user_lc.(j))) p.mind_consnames;
+        d) ds in
+  require (r.pos = r.stop) "environment trailing";
+  r.stop <- size;
+  let proposition = read_term r ds levels count in
+  let proof = read_term r ds levels count in
+  require (r.pos = size) "trailing";
+  {declarations;sealed;proposition;proof;environment;graph}
+
+let check env ty body =
+  let t = Typeops.infer_type env ty in
+  let v = Typeops.infer env body in
+  require (Constr.equal v.uj_val body) "relevance correction";
+  Typeops.check_cast env v DEFAULTcast t
+
+let prefix export =
+  let env = ref (Environ.set_universes export.graph Environ.empty_env) in
+  strict (Environ.typing_flags !env);
+  Array.iteri (fun i -> function
+      | Family (m,b,_) -> env := Environ.add_mind m b !env
+      | Definition (c,b,body) ->
+        check !env b.const_type body;
+        let const_body =
+          if export.sealed.(i) then Undef None
+          else match b.const_body with Def _ -> Def body | other -> other in
+        env := Environ.add_constant c {b with const_body} !env)
+    export.declarations;
+  !env
+
+let replay export = check (prefix export) export.proposition export.proof
+
+let refusal expected action =
+  try ignore (action ()); refuse ("accepted " ^ expected)
+  with Refused s when s = expected -> ()
+
+let resource_controls decode cost =
+  let work = (limits ()).remaining - cost.remaining in
+  let arena = cost.used and stack = cost.peak in
+  let exact w a s = ignore (decode (limits ~work:w ~arena:a ~stack:s ())) in
+  exact work arena stack;
+  exact (work+1) (arena+1) (stack+1);
+  refusal "work" (fun () -> exact (work-1) arena stack);
+  refusal "arena" (fun () -> exact work (arena-1) stack);
+  refusal "stack" (fun () -> exact work arena (stack-1));
+  let pair budget =
+    let account = limits ~work:budget ~arena:(2*arena) ~stack () in
+    ignore (decode account);
+    ignore (decode account);
+    require (account.used = 2*arena && account.remaining = budget - 2*work) "account reset" in
+  pair (2*work);
+  refusal "work" (fun () -> pair (2*work-1));
+  work
+
+(* Keep Nat.leb's recursive call well typed, but pass the successor of the
+   matched predecessor. The guard must reject the non-decreasing argument. *)
+let unguarded ds index =
+  let successor = match Nametab.locate (Libnames.qualid_of_string "S") with
+    | GlobRef.ConstructRef c -> mkConstructU (c,UVars.Instance.empty)
+    | _ -> refuse "successor" in
+  let replacements = ref 0 in
+  let rec change t = match kind t with
+    | App (f, [|a;b|]) when isRel f ->
+      incr replacements; mkApp (f,[|mkApp (successor,[|a|]);b|])
+    | _ -> Constr.map change t in
+  let changed = Array.copy ds in
+  (match ds.(index) with
+   | Definition (c,b,body) -> changed.(index) <- Definition (c,b,change body)
+   | _ -> refuse "recursive constant");
+  require (!replacements = 1) "recursive call shape";
+  changed
+
+let inspect () =
+  let target = locate "ProofSupport.nat_leb_trans" in
+  let root = Global.lookup_constant target in
+  strict root.const_typing_flags;
+  (match root.const_body with OpaqueDef _ -> () | _ -> refuse "expected Qed body");
+  let proposition = root.const_type and proof = complete_body target in
+  let dependent = ref false in
+  let rec inspect_case t =
+    (match kind t with
+     | Case (_,_,_,((_,p),_),_,_,_) when not (Vars.noccurn 1 p) -> dependent := true
+     | _ -> ());
+    Constr.iter inspect_case t in
+  inspect_case proof;
+  require !dependent "missing dependent case";
+  let ds,levels = closure proposition proof in
+  let context = universes levels in
+  let universe = write_universes context in
+  let ty = term_bytes ds proposition and body = term_bytes ds proof in
+  let env = write_environment ds universe None in
+  let wire = assemble env ty body in
+  let load ds s = decode (limits ()) ds context (digest s) s in
+  let original cost = decode cost ds context (digest wire) wire in
+  let cost = limits () in
+  let export = original cost in
+  require (Constr.equal export.proof proof && Constr.equal export.proposition proposition &&
+           term_bytes ds export.proof = body && term_bytes ds export.proposition = ty &&
+           write_environment export.declarations universe None = env) "round trip";
+  replay export;
+  let leb = Constant.to_string (locate "Nat.leb") in
+  let index = slot ds leb in
+  let sealed_env = write_environment ds universe (Some leb) in
+  let sealed = assemble sealed_env ty body in
+  let altered = load ds sealed in
+  let broken = Bytes.of_string wire in
+  let offset = String.length wire - String.length body - String.length ty - 1 in
+  Bytes.set_uint8 broken offset (1 lxor Bytes.get_uint8 broken offset);
+  refusal "environment" (fun () -> load ds (Bytes.to_string broken));
+  require (altered.environment <> export.environment && altered.sealed.(index) &&
+           Constr.equal altered.proof proof && Constr.equal altered.proposition proposition)
+    "sealed input";
+  let sealed_prefix = prefix altered in
+  (try check sealed_prefix altered.proposition altered.proof; refuse "sealed conversion accepted" with
+   | Type_errors.TypeError (_,Type_errors.ActualType _) -> ()
+   | Type_errors.TypeError (_,Type_errors.CantApplyBadType _) -> ());
+  replay (original (limits ()));
+  let identity = mkLambda (Context.anonR,mkProp,
+                           mkLambda (Context.anonR,mkRel 1,mkRel 1)) in
+  let apply argument =
+    let term = mkApp (identity,[|proposition;argument|]) in
+    load ds (assemble env ty (term_bytes ds term)) in
+  replay (apply proof);
+  let wrong = apply mkProp in
+  let pre = prefix wrong in
+  (try check pre wrong.proposition wrong.proof; refuse "ill-typed application accepted"
+   with Type_errors.TypeError (_,Type_errors.CantApplyBadType _) -> ());
+  let other = locate "ProofSupport.nat_leb_refl" in
+  let other_ty = term_bytes ds (Global.lookup_constant other).const_type in
+  let other_body = term_bytes ds (complete_body other) in
+  replay (load ds (assemble env other_ty other_body));
+  let swap t b =
+    let e = load ds (assemble env t b) in
+    let pre = prefix e in
+    try check pre e.proposition e.proof; refuse "swapped proof accepted"
+    with Type_errors.TypeError (_,Type_errors.ActualType _) -> () in
+  swap ty other_body; swap other_ty body;
+  let bad = unguarded ds index in
+  let e = load bad (assemble (write_environment bad universe None) ty body) in
+  (try ignore (prefix e); refuse "unguarded fix accepted"
+   with Type_errors.TypeError (_,Type_errors.IllFormedRecBody (Type_errors.FixGuardError _,_,_,_,_)) -> ());
+  let globals,all,cs = context in
+  let impossible = Univ.UnivConstraints.add (Univ.Level.set,Lt,Univ.Level.set) cs in
+  let u = write_universes (globals,all,impossible) in
+  refusal "inconsistent" (fun () -> load ds (assemble (write_environment ds u None) ty body));
+  let duplicate = Array.copy ds in
+  duplicate.(Array.length ds-1) <- ds.(0);
+  refusal "binding" (fun () ->
+      load ds (assemble (write_environment duplicate universe None) ty body));
+  refusal "commitment" (fun () -> decode (limits ()) ds context (digest sealed) wire);
+  refusal "truncated" (fun () -> load ds (String.sub wire 0 (String.length wire - 1)));
+  refusal "trailing" (fun () -> load ds (wire ^ "\000"));
+  let malformed why payload = refusal why (fun () -> load ds (assemble env ty payload)) in
+  malformed "tag" "\001\012";
+  malformed "overlong" "\129\000\012";
+  malformed "reference" "\002\006\127";
+  malformed "free index" "\002\000\001";
+  malformed "operand" "\001\009";
+  malformed "extra operand" "\004\001\000\001\000";
+  let work = resource_controls original cost in
+  Feedback.msg_notice (Pp.str (Printf.sprintf
+    "native differential passed declarations=%d wire=%d work=%d arena=%d stack=%d original=%s sealed=%s envelope=%s"
+    (Array.length ds) (String.length wire) work cost.used cost.peak
+    export.environment altered.environment (digest wire)))
+
+let run () = try inspect () with Refused reason -> CErrors.user_err (Pp.str ("CIC wire: " ^ reason))
+let () = Mltop.declare_cache_obj_full (Mltop.interp_only_obj run) "fh_cic_wire"
