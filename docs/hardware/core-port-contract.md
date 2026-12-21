@@ -126,6 +126,46 @@ standing. A load may carry `strip_tag`, which the response echoes as
 cancels a load between its two phases, and `data_gnt`, `data_rvalid` and
 `data_rid` sequence the transaction.
 
+## Standalone scalar SRAM path
+
+R1b's first data-port test uses one bounded, codeword-aligned window of the
+[composition](../../model/config/verifiedos.json). Generate the memory class
+beside each region's PMA bits. Refuse an absent, ambiguous or incompatible
+class. The window must fit wholly within a first-class read/write region.
+The FIFO represents addresses only as codeword offsets inside this window.
+Device and second-class transfers require their own ordered, unbuffered path
+under R-15-015b. They must never alias a local row, even with matching low bits.
+
+Drive the [data request boundary](#memory-request-boundary-inside-the-core)
+one operation at a time in program order, with the caller supplying the
+authorization decision. A store arrives with a complete physical address,
+aligned lane data and strobes. A load grants the index and ID first and waits
+for the high address and authorization or a kill. Kill beats a concurrent
+high address and produces no response. A bad address, denied access, misaligned
+size or inconsistent store lanes must return an error without disclosing data
+or modifying memory. A drain blocks new grants and waits for accepted work.
+
+**Acceptance.** Run `python tools/run.py rtl sramcheck` on the standalone
+SystemVerilog path and its Verilator testbench. Compare the delivered granule
+with a separate byte-addressed model updated at each accepted store. Observe
+the ordered SRAM writes independently. Require consecutive same-codeword
+stores to coalesce in program order while buffered, younger writes to win
+per byte even across multiple pending entries, and the most recent store to
+each touched granule to determine its tag. Only a complete tagged store sets
+one. Check full and simultaneous dequeue/enqueue, stalled and released
+drains, killed and denied requests, window edges, non-SRAM and high aliases,
+every legal scalar size and lane, and cold reset.
+
+Check memory and forwarded data through the same
+[mapped revocation filter](platform-device-contracts.md#mapped-revocation-and-load-filter).
+Retain the raw response before stripping for the
+[independent observation](../assurance/rtl-cosimulation-harness.md#first-capability-comparison).
+Test restricted and unrestricted loads, bitmap publication and clearance,
+and adjacent granules. Cold reset starts a fresh standalone memory instance.
+This test ends before load transitivity, register writeback and retirement.
+It does not establish system TSO, the pending-load scoreboard, ECC, physical
+service or fence timing, or the imported cache substitution.
+
 ## What stays owed at the boundary
 
 The contract fixes the interfaces the top binds; it does not implement them.
