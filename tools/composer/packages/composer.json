@@ -188,7 +188,7 @@
     },
     {
       "path": "tools/vos/device_registers.py",
-      "sha256": "fabcaf095235deedbf1455063ac7ccb89cf42e46796995e4be1f79ad61780a60"
+      "sha256": "455368e74e1035991970bacf244c730951ae3011758eef5241cbba7d9927a575"
     },
     {
       "path": "tools/vos/dialect.py",

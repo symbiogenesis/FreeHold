@@ -64,7 +64,7 @@
     },
     {
       "path": "proofs/ExecutableIndex.v",
-      "sha256": "8cd64b4a152081b0b5d6f4f9b06266bdca0924be0f3340432268f391750f5d19"
+      "sha256": "238b133500476bd8b7f260c01f721c9c3b2aad48846a4ddfcd2fd8cc67c45a9d"
     },
     {
       "path": "proofs/JournalIndex.v",
