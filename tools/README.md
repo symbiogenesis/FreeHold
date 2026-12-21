@@ -549,6 +549,12 @@ The test detects changes to the interpretation of those historical bytes
 even when the current declarations or pilot pin have changed.
 [HoldFast interface mapping fixture](../docs/implementation/retained-evidence/holdfast-interfaces-e817759-20261220/manifest.json), SHA256 `e7788eabe18622d5d902fc8537cc25d6f723bf109ac5b1a8a9e9fd564f00e291`.
 
+FreeHold exported the same package for the
+[HoldFast interface comparison at `6827a59`](../docs/implementation/retained-evidence/holdfast-interfaces-6827a59-20261221/manifest.json), SHA256 `9d51f661719571ae9395198cd93347e52aead0af4a076e2c1a5247464fb7295d`.
+The fresh lock and proof report agree on copy bounds, slot indexing,
+register directions and packet extent. Keep this comparison independent
+of the pin replay.
+
 These projections carry no MMIO or call authority. They cannot discharge
 receiver validation, prove device behavior or qualify an installed component.
 The [adoption decision](../PLAN.md#holdfast-adoption-decision) still requires
