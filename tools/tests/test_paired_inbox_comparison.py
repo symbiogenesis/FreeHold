@@ -13,7 +13,16 @@ from tests.harness import Case, ensure
 from tests.test_paired_inbox import BACK, SUPPLY, TX, _reject, _restart
 from vos import env, proof_staging, toolenv
 from vos.cli.proofs import STRICT
-from vos.paired_inbox import Delivery, Document, RefusalError, Request, Transaction, Transfer
+from vos.paired_inbox import (
+    Delivery,
+    Document,
+    RefusalError,
+    Request,
+    Slot,
+    Transaction,
+    Transfer,
+    _encode,
+)
 
 ROOT = Path(__file__).resolve().parents[2]
 NAMES = {name: index for index, name in enumerate(sorted({
@@ -107,9 +116,25 @@ def _observe(tx: Transaction, variant: str) -> Observation:
     return Observation(policy, actions, effects, link.head(receiver).inbox)
 
 
+def _messages() -> list[str]:
+    """Check host prefixes against Gallina. Keep the fixed zero suffix out of proof terms."""
+    lines: list[str] = []
+    for index, (tx, slot) in enumerate(product((TX, BACK), Slot)):
+        doc = Document(Request(tx, 257), b"\x00A" if tx == TX else b"B\xff")
+        body = _encode(slot, doc if slot is Slot.DATA else doc.request)
+        used = 13 + (len(doc.content) if slot is Slot.DATA else 0)
+        ensure(len(body) == slot.size and not any(body[used:]), "bad zero suffix")
+        ensure(_encode(slot, None) == bytes(slot.size), "bad private cover")
+        bits = "; ".join("true" if bit == "1" else "false"
+                         for value in body[:used] for bit in f"{value:08b}")
+        lines.append(f"Example envelope_{index} : message {slot.name.title()} {_document(doc)}"
+                     f" = [{bits}] := eq_refl.")
+    return lines
+
+
 def _source(rows: list[Observation]) -> str:
     lines = ["From Stdlib Require Import List.", "Import ListNotations.",
-             "Require Import PairedInbox."]
+             "Require Import PairedInbox PairedTranscript.", *_messages()]
     for index, row in enumerate(rows):
         actions = "; ".join(row.actions)
         effects = "; ".join(row.effects)
@@ -131,7 +156,7 @@ def _comparison() -> None:
     base.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="unit-", dir=base) as directory:
         stage = Path(directory)
-        staged = proof_staging.stage(ROOT, stage, ("PairedInbox.v",))
+        staged = proof_staging.stage(ROOT, stage, ("PairedTranscript.v",))
         compiler = [*env.rocq_command(), "-q", *STRICT]
         comparison = stage / "InboxComparison.v"
         comparison.write_text(_source(rows), encoding="utf-8", newline="")

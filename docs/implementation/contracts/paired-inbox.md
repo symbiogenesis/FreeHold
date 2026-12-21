@@ -159,10 +159,11 @@ same next public decision. The
 includes unused draws on silent paths so adaptive choices preserve
 probability. The proof uses induction and never enumerates a full window.
 
-Compare the [private message](../../../proofs/PairedTranscript.v#message)
-with the host's network-order header and small binary body in each
-direction and slot. Check that the host pads the remaining extent with
-zero bytes, and that every cover slot has that same fixed extent.
+The [same comparison](#finite-comparison-with-the-host) checks the
+[private message](../../../proofs/PairedTranscript.v#message)
+against the host's network-order header and small binary body in each
+direction and slot. It checks that the host pads the remaining extent
+with zero bytes and every cover slot has that same fixed extent.
 The [body bound](../../../proofs/PairedTranscript.v#bounded_body)
 requires a document within capacity. Its 64-bit snapshot identifier
 comes from the host's bounded input.
