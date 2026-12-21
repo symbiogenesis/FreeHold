@@ -382,7 +382,7 @@
       "sources": [
         {
           "path": "proofs/ExecutableIndex.v",
-          "sha256": "238b133500476bd8b7f260c01f721c9c3b2aad48846a4ddfcd2fd8cc67c45a9d"
+          "sha256": "29fbc2b97dec4336e38843712719b55632b516cf52f8fa06262689760d262d56"
         },
         {
           "path": "proofs/JournalIndex.v",
@@ -395,7 +395,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/storage.json",
-        "sha256": "0bddef5d09e0071f724f3585dedc45550f55a5357b6e89f3b6816e272dede8bf"
+        "sha256": "3ac14f1c4be955c76ace23cdbc27e19fec0b51380e69de075930996b5530749a"
       },
       "artifact_slot": "storage-artifact",
       "entry": null,
