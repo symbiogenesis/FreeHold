@@ -255,6 +255,7 @@ flowchart TD
   `T` is a single linked development whose seam lemmas state each conclusion in the vocabulary of the next premise. Proving a theorem in a second logic would leave an unverified semantic gap between logics (see Verisoft's PVS/Isabelle split in [Inspirations & Prior Art](background/inspirations.md)).
 - **Independent proof re-checking adds evidence without adding an axiom.** <a id="r-05-016a"></a>
   Under the **de Bruijn criterion**, re-checking a Coq proof term with an independent kernel can reject a build on disagreement, while a second logic's acceptance never grounds admission. The checkers' own binaries apply the same asymmetry via reproducible builds and diverse double-compiling ([§6](#6-trusted-computing-base-exhaustive)).
+  A single proof export can support several claims. In [OpenAI's Birch and Swinnerton-Dyer example](background/open-math-conjectures.md#birch-and-swinnerton-dyer-rank-conjecture), reviewers checked the rank equality and the elliptic curve Riemann hypothesis separately against the same export. In FreeHold the consumer determines the required proposition. Review checks its [assumptions](#r-05-163) and [witnesses](#r-05-166) for each theorem. A [frozen reading](assurance/proof-assistance.md#statement-freeze) preserves that statement during repair.
 - **Admission uses one logic and two checking programs.** <a id="r-05-011c"></a>
   The CIC kernel checks general proof terms; the CHERI-TAL checker decides binary typing judgments and carries a soundness theorem checked by the CIC kernel ([§6](#6-trusted-computing-base-exhaustive)).
 - **The single-prover rule governs the grounds for acceptance.** <a id="r-05-011b"></a>
@@ -450,7 +451,7 @@ flowchart TD
 - **Mechanical assumption gating and constructive non-vacuity witnesses.**
   Every shipped theorem must pass two day-one gates ([§18](#18-realization)) as preconditions on its claim: <a id="r-05-167"></a><a id="r-05-168"></a>
   * **Assumption gate (`R-05-163`, `R-05-164`):** the build mechanically enumerates every shipped theorem's transitive axioms and assumptions and fails unless that set matches the register's declared set ([§6](#6-trusted-computing-base-exhaustive) and *Ax*) exactly. <a id="r-05-163"></a><a id="r-05-164"></a>
-  * **Non-vacuity witnesses (`R-05-165`, `R-05-166`):** to prevent vacuously true theorems (unsatisfiable premises, overly permissive specs, or empty domains), every shipped theorem carries a machine-checked **inhabitation witness** (such as the reference composition) and, for refinement or policy statements, a **distinguishing rejected instance**. <a id="r-05-165"></a><a id="r-05-166"></a>
+  * **Non-vacuity witnesses (`R-05-165`, `R-05-166`):** an empty domain or impossible premise can make a theorem vacuously true. Every shipped theorem carries a machine-checked **inhabitation witness** satisfying its hypotheses. Review identifies where the witness meets the premise, even when a separate lemma constructs it. To rule out a specification that accepts everything, a refinement or policy statement also needs a **distinguishing rejected instance**, such as [exchanging two otherwise valid receipts](hardware/immutable-module-admission.md#required-distinguishing-cases). <a id="r-05-165"></a><a id="r-05-166"></a>
 
 ---
 

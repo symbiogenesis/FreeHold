@@ -242,13 +242,19 @@ leaves open the possibility of shorter proofs by other means.
 Finding a proof, its encoded length, translating it, and checking it remain separate costs.
 
 The [Birch and Swinnerton-Dyer export](../background/open-math-conjectures.md#birch-and-swinnerton-dyer-rank-conjecture)
-contains proofs of two separately checked claims. This suggests a control for
-the [serialized fixtures](#bounded-wire-and-arena-contract). Choose two closed
-proofs of nonconvertible propositions in the same committed environment.
-Check each against its own expected proposition, then swap the proofs while
-keeping the expected propositions fixed. Use well-formed envelopes with valid
-commitments so that the checker must detect the type mismatch. The Lean export
-size gives no bound on the PCUIC checker's arena.
+contains separately checked claims in one environment. FreeHold tests two
+ways a proof could be credited to the wrong claim. The [native wire differential](#native-wire-differential)
+checks the proofs of `nat_leb_refl` and `nat_leb_trans`, then exchanges the
+proofs while holding the expected types fixed. The [module admission model](../hardware/immutable-module-admission.md#required-distinguishing-cases)
+instead exchanges receipts after checking, with identical evidence payloads.
+The first tests typing. The second tests the host's use of the verdict.
+
+For the bounded checker's [serialized fixtures](#bounded-wire-and-arena-contract),
+repeat the proof exchange on nonconvertible propositions in the same committed
+environment. Both original pairs must pass. Give each crossed pair a well-formed
+envelope, valid commitments and sufficient resources so that refusal isolates
+the type mismatch. Qualification of the bounded checker remains open. The
+size of the Lean export gives no bound on its arena.
 
 The survey's September proof-complexity-generator conversion starts from an
 assumed hardness property; its restricted applications retain their stated
