@@ -124,7 +124,7 @@ size_t vos_raster_confirm(struct vos_raster_service *service,
                           const struct vos_consent_queue *queue,
                           const struct vos_raster_review *approved,
                           const struct vos_raster_binding *live,
-                          uint8_t *out, size_t capacity)
+                          const struct vos_raster_endpoint *endpoint)
 {
     const struct vos_raster_review *review = &service->frozen;
     const struct vos_raster *pixels = &review->pixels;
@@ -145,8 +145,9 @@ size_t vos_raster_confirm(struct vos_raster_service *service,
         difference |= pixels->rgb[i] ^ approved->pixels.rgb[i];
     }
     size_t written = 0;
-    if (difference == 0 && capacity >= 18 + count && live->ceiling >= 18 + count) {
-        written = encode(pixels, out);
+    if (difference == 0 && endpoint->capacity >= 18 + count && live->ceiling >= 18 + count &&
+        same_binding(&endpoint->authority, live)) {
+        written = encode(pixels, endpoint->output);
     }
     vos_raster_cancel(service);
     return written;

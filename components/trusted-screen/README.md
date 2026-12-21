@@ -62,8 +62,8 @@ Compare the independent host projection with C on generated origins, crops,
 rounding boundaries, transparent colors, location, comments, thumbnail and
 suffix changes, a visibly changed source and malformed neighbors. Decode
 the complete outgoing bytes independently. A hidden-bit mutation must fail
-byte comparison. Failure must leave no sendable result. The trial gives no
-installed decoder confinement, trusted display or source-flow proof.
+byte comparison. Failure must leave no sendable result. The
+[Gallina comparison](#raster-flow-evidence) uses the same generated vectors.
 
 ## Bounded raster handoff
 
@@ -84,6 +84,76 @@ generation on recovery. Production still requires enforcement of those
 assumptions, authentic ingress, power-safe state, accessible trusted review
 and measured user trials.
 
+## Raster flow evidence
+
+The [Gallina model](../../proofs/RasterExport.v) checks the bounded export
+against the [source flow rule](../../docs/spec.md#r-05-156f). Both projection
+functions start with the complete source and share the format and extent
+checks. The [reference](../../proofs/RasterExport.v#visible) reverses whole
+axes before cropping and adds the opacity-weighted color to the background.
+The [second projection](../../proofs/RasterExport.v#draw) addresses only the
+crop and subtracts missing ink from white. The
+[agreement proof](../../proofs/RasterExport.v#projection_agrees) covers all
+inputs and crops. Separate lemmas bound
+[sample accesses](../../proofs/RasterExport.v#sample_bound) and
+[output octets](../../proofs/RasterExport.v#projected_wire_bytes).
+
+The [authorization theorem](../../proofs/RasterExport.v#source_to_recipient)
+connects a successful handoff to the selected request, the exact preview,
+the live grant and the independently resolved output. Decoding reconstructs
+the preview. The [converse](../../proofs/RasterExport.v#no_hidden_extension)
+rules out extra bytes or noncanonical encodings. Every confirmation consumes
+the pending review, including a refused one. Holding the request, approval,
+endpoint and capacity fixed,
+[equal projections](../../proofs/RasterExport.v#equal_preview_equal_observations)
+give identical release bytes, ordered authorization decisions, modeled
+helper effects and final state. Invalid input gives no release. The model
+starts with a selected queue entry and treats the holder action and adapter
+binding as trusted inputs. Its decisions exclude parser timing, compiler
+branches and instruction counts.
+
+The [native interface](include/vos_raster_export.h) requires a disjoint
+output buffer, capacity and authority from the trusted adapter.
+Confirmation checks every binding field against the live request before
+encoding. The adapter must authenticate the association between that
+authority and the actual buffer. In the [effect model](../../proofs/RasterExport.v#transitive_effects)
+each helper may access only the logical objects of the corresponding
+grant, epoch and role. Delivery models the endpoint reading the successful
+prefix. The native service stops at writing that prefix.
+
+Run `python3 tools/run.py test --only test_raster_` in a provisioned Linux
+or WSL guest.
+
+- The [native tests](../../tools/tests/test_raster_export.py) check the
+  queue, approval, substitution of each endpoint field, replay and visible
+  bytes. The [branch observer](test/test_raster_branches.c) compares ordered
+  Clang coverage edges on a fixed-layout pair with different image IDs.
+  A compiled mutant adds a silent branch on that ID. Equal output is
+  required before reporting a branch difference.
+- The [field check](../../tools/tests/test_raster_effects.py) expands direct
+  calls from confirmation through comparison, dimensions, encoding and
+  cancellation using Clang's C syntax tree. It resolves immutable local
+  pointers at each call site and compares reads, writes and pointer arguments
+  with the reviewed field sets. Controls change a resolution, add an output
+  read, reference global data and reassign an alias. This check collapses
+  array indices and considers all syntactic branches. It cannot prove
+  address bounds, control dependence or pointer provenance.
+- The [extracted comparison](../../tools/tests/test_raster_proof.py) strictly
+  compiles the proof, rechecks it with `rocqchk` and runs the Gallina service
+  through OCaml extraction. It consumes the native vector format and checks
+  the complete preview, wire, denial, replay and recipient outcomes. A
+  changed wire byte must fail comparison. The OCaml integer mapping is
+  confined to this bounded test.
+
+These results use FreeHold's Gallina definitions. They import no HoldFast law.
+The [remaining integration](../../PLAN.md#production-security-qualification)
+needs the checked source elaboration and actual pointer bindings, the
+C-to-Gallina simulation and installed control and value correspondence on
+all exits. The fixed-layout branch comparison cannot establish the timing
+or history policy. Decoder containment, trusted display, one-shot recovery,
+the linked endpoint and the joint disclosure budget still require their
+own evidence.
+
 ## Joint history trial
 
 Q50b-i uses the [joint budget](../../docs/spec.md#r-05-156d) and
@@ -101,6 +171,35 @@ reject unlicensed time, correlated leaks, replenished credit, an extra
 secret-dependent action or branch, and a visible difference hidden by a
 missing world. A finite comparison establishes no universal, randomized,
 durability or installed-roster result.
+
+The [joint disclosure proof](../../proofs/JointDisclosure.v) covers any
+nonempty finite list of distinct raster worlds with one trace each and one
+public schedule. The [decision](../../proofs/JointDisclosure.v#accepts)
+checks the horizon, termination padding, grant handles, scoped occurrences,
+payloads and both budgets. It invokes the modeled raster confirmation with
+the scheduled grant, approved preview and matching endpoint. Scheduling
+assumes that these approvals and endpoints already exist.
+
+[Replay](../../proofs/JointDisclosure.v#accepted_replay) reconstructs every
+accepted prefix from its permitted packets and time disclosures. The same
+three tables implement the observer strategy, metadata and protected platform
+responses across all worlds. [Equal requests](../../proofs/JointDisclosure.v#actions_determine_platform)
+fix the platform even across different authorized contents and times.
+[Weighted replay](../../proofs/JointDisclosure.v#joint_distribution)
+preserves arbitrary weights on finite atoms of that population, including
+correlations and repeated observations.
+[Joint support](../../proofs/JointDisclosure.v#joint_support_composes)
+is bounded by the product of past and suffix support. At fixed content,
+[every prefix](../../proofs/JointDisclosure.v#accepted_prefix) satisfies the
+lifetime bound on complete views. Fixing prior disclosures also yields the
+[interval bound](../../proofs/JointDisclosure.v#interval_coalition_bound).
+
+The [comparison](../../tools/tests/test_joint_disclosure.py) supplies the
+Python trial's complete source bytes, crops, schedules, arrivals and traces
+to Gallina and compares decisions and prefix counts. This is a differential
+test. Completeness of world enumeration, physical observer coverage, admission
+and delivery, production randomness, durable credit and the final roster
+remain open.
 
 ## Backup and migration trusted screens
 

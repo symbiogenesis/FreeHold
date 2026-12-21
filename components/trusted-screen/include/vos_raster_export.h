@@ -53,13 +53,21 @@ bool vos_raster_select(struct vos_raster_service *service, struct vos_consent_qu
 
 void vos_raster_cancel(struct vos_raster_service *service);
 
+/* A trusted adapter resolves the destination independently of the request.
+ * The authority names this exact disjoint buffer through the entire call. */
+struct vos_raster_endpoint {
+    struct vos_raster_binding authority;
+    uint8_t *output;
+    size_t capacity;
+};
+
 /* Only the trusted confirmation path can call this. A nonzero return is the
- * byte extent released to the authenticated endpoint in live. Every attempt
- * consumes the pending review, including an uncertain delivery. */
+ * byte extent released to the resolved endpoint. Every attempt consumes the
+ * pending review, including an uncertain delivery. */
 size_t vos_raster_confirm(struct vos_raster_service *service,
                           const struct vos_consent_queue *queue,
                           const struct vos_raster_review *approved,
                           const struct vos_raster_binding *live,
-                          uint8_t *out, size_t capacity);
+                          const struct vos_raster_endpoint *endpoint);
 
 #endif
