@@ -233,6 +233,9 @@ static int test_two_generation_quarantine(void)
   CHECK_MSG(vos_pool_release(&pool, &g1) == VOS_POOL_OK, "release 1 during sweep");
   CHECK_MSG(vos_pool_clear_registers(&pool, g1.slot) == VOS_POOL_OK, "clear 1 during sweep");
   CHECK_MSG(vos_pool_barrier(&pool) == VOS_POOL_OK, "barrier 1 during sweep");
+  CHECK_MSG(vos_pool_sweep_begin(&pool) == VOS_POOL_ERR_SWEEP_ACTIVE &&
+                pool.slots[g1.slot].phase == VOS_SLOT_BARRIER && !pool.slots[g1.slot].in_sweep,
+            "a second sweep cannot add slots to the active pass");
   CHECK_MSG(vos_pool_sweep_end(&pool) == VOS_POOL_OK, "sweep end 1");
 
   CHECK_MSG(pool.slots[0].phase == VOS_SLOT_FREE, "slot 0 freed");
@@ -328,6 +331,43 @@ static int test_holder_barrier_and_kernel_effects(void)
   CHECK_MSG(vos_pool_sweep_begin(&pool) == VOS_POOL_OK, "sweep begin");
   CHECK_MSG(vos_pool_sweep_end(&pool) == VOS_POOL_OK, "sweep end");
   CHECK_MSG(vos_pool_alloc(&pool, 2u, 0u, 0u, &g0) == VOS_POOL_OK, "reuse after barrier");
+  return 0;
+}
+
+static int test_holder_selection(void)
+{
+  const struct vos_pool_plan plan = make_fixture_plan();
+  uint8_t backing[64];
+  struct vos_pool pool;
+  CHECK_MSG(vos_pool_init(&pool, &plan, backing, sizeof(backing), 1u) == VOS_POOL_OK &&
+                !vos_pool_no_holder_for_pending(0) && vos_pool_no_holder_for_pending(&pool) &&
+                vos_pool_barrier(&pool) == VOS_POOL_ERR_NO_PENDING &&
+                vos_pool_sweep_begin(&pool) == VOS_POOL_ERR_NO_BARRIER && !pool.sweep_active,
+            "empty holder query, barrier and sweep");
+  struct vos_pool_grant a, b;
+  CHECK_MSG(vos_pool_alloc(&pool, 1u, 0u, 0u, &a) == VOS_POOL_OK &&
+                vos_pool_alloc(&pool, 2u, 0u, 0u, &b) == VOS_POOL_OK &&
+                vos_pool_release(&pool, &a) == VOS_POOL_OK &&
+                vos_pool_release(&pool, &b) == VOS_POOL_OK, "two pending slots");
+  for (uint32_t i = 2u; i < VOS_POOL_MAX_HOLDERS; ++i) {
+    CHECK_MSG(vos_pool_add_holder(&pool, i, VOS_HOLDER_REG, 0u, 8u) == VOS_POOL_OK,
+              "fill the holder map with disjoint spans");
+  }
+  const uint32_t extra = VOS_POOL_MAX_HOLDERS;
+  CHECK_MSG(vos_pool_add_holder(&pool, extra, VOS_HOLDER_REG, b.base, 1u) ==
+                VOS_POOL_ERR_CAPACITY && vos_pool_clear_holder(&pool, a.slot) == VOS_POOL_OK &&
+                vos_pool_clear_holder(&pool, 2u) == VOS_POOL_OK, "full map then two vacancies");
+  CHECK_MSG(vos_pool_add_holder(&pool, b.slot, (enum vos_holder_kind)99, b.base, 1u) ==
+                VOS_POOL_OK && !pool.holders[0].active && vos_pool_no_holder_for_pending(&pool),
+            "an active ID takes precedence over a vacancy and only declared kinds block");
+  CHECK_MSG(vos_pool_add_holder(&pool, extra, VOS_HOLDER_STORED_CELL, b.base, 1u) ==
+                VOS_POOL_OK && pool.holders[0].id == extra && !pool.holders[2].active &&
+                pool.holder_count == VOS_POOL_MAX_HOLDERS && !vos_pool_no_holder_for_pending(&pool),
+            "reuse the first vacancy at capacity");
+  CHECK_MSG(vos_pool_barrier(&pool) == VOS_POOL_ERR_HOLDER_ACTIVE &&
+                pool.slots[a.slot].phase == VOS_SLOT_PENDING &&
+                pool.slots[b.slot].phase == VOS_SLOT_PENDING,
+            "a holder of the second slot must block the entire barrier");
   return 0;
 }
 
@@ -600,6 +640,7 @@ int main(int argc, char **argv)
       test_trace_overflow() != 0 ||
       test_two_generation_quarantine() != 0 ||
       test_holder_barrier_and_kernel_effects() != 0 ||
+      test_holder_selection() != 0 ||
       test_descendant_invalidation() != 0 ||
       test_heap_depth() != 0 ||
       test_island_and_granule_separation() != 0) {

@@ -403,30 +403,27 @@ static enum vos_pool_status insert_holder(struct vos_pool *pool, uint32_t id,
                                           enum vos_holder_kind kind, uint64_t cap_base,
                                           uint64_t cap_length)
 {
+  uint32_t vacant = pool->holder_count;
   for (uint32_t i = 0u; i < pool->holder_count; ++i) {
-    if (pool->holders[i].active && pool->holders[i].id == id) {
-      pool->holders[i].kind = kind;
-      pool->holders[i].cap_base = cap_base;
-      pool->holders[i].cap_length = cap_length;
+    struct vos_pool_holder *h = &pool->holders[i];
+    if (!h->active) {
+      if (vacant == pool->holder_count) {
+        vacant = i;
+      }
+    } else if (h->id == id) {
+      h->kind = kind;
+      h->cap_base = cap_base;
+      h->cap_length = cap_length;
       return VOS_POOL_OK;
     }
   }
-  for (uint32_t i = 0u; i < pool->holder_count; ++i) {
-    if (!pool->holders[i].active) {
-      pool->holders[i] = (struct vos_pool_holder){
-        .id = id,
-        .kind = kind,
-        .active = 1u,
-        .cap_base = cap_base,
-        .cap_length = cap_length
-      };
-      return VOS_POOL_OK;
-    }
-  }
-  if (pool->holder_count >= VOS_POOL_MAX_HOLDERS) {
+  if (vacant >= VOS_POOL_MAX_HOLDERS) {
     return VOS_POOL_ERR_CAPACITY;
   }
-  pool->holders[pool->holder_count++] = (struct vos_pool_holder){
+  if (vacant == pool->holder_count) {
+    ++pool->holder_count;
+  }
+  pool->holders[vacant] = (struct vos_pool_holder){
     .id = id,
     .kind = kind,
     .active = 1u,
@@ -521,37 +518,35 @@ enum vos_pool_status vos_pool_clear_registers(struct vos_pool *pool, uint32_t sl
   return VOS_POOL_OK;
 }
 
+static enum vos_pool_status pending_status(const struct vos_pool *pool)
+{
+  enum vos_pool_status status = VOS_POOL_ERR_NO_PENDING;
+  for (uint32_t s = 0u; s < pool->plan.slot_count; ++s) {
+    if (pool->slots[s].phase != VOS_SLOT_PENDING) {
+      continue;
+    }
+    status = VOS_POOL_OK;
+    const uint64_t s_base = pool->plan.slots[s].base;
+    const uint64_t s_len = pool->plan.classes[pool->plan.slots[s].cls].length;
+    for (uint32_t h = 0u; h < pool->holder_count; ++h) {
+      const struct vos_pool_holder *he = &pool->holders[h];
+      if (he->active && (he->kind == VOS_HOLDER_REG || he->kind == VOS_HOLDER_SAVED_CTX ||
+                         he->kind == VOS_HOLDER_STORED_CELL) &&
+          extents_overlap(he->cap_base, he->cap_length, s_base, s_len)) {
+        return VOS_POOL_ERR_HOLDER_ACTIVE;
+      }
+    }
+  }
+  return status;
+}
+
 int vos_pool_no_holder_for_pending(const struct vos_pool *pool)
 {
   if (pool == 0) {
     return 0;
   }
-  for (uint32_t s = 0u; s < pool->plan.slot_count; ++s) {
-    if (pool->slots[s].phase != VOS_SLOT_PENDING) {
-      continue;
-    }
-    const uint64_t s_base = pool->plan.slots[s].base;
-    const uint64_t s_len = pool->plan.classes[pool->plan.slots[s].cls].length;
-    for (uint32_t h = 0u; h < pool->holder_count; ++h) {
-      const struct vos_pool_holder *he = &pool->holders[h];
-      if (!he->active) {
-        continue;
-      }
-      if (he->kind == VOS_HOLDER_REG &&
-          extents_overlap(he->cap_base, he->cap_length, s_base, s_len)) {
-        return 0;
-      }
-      if (he->kind == VOS_HOLDER_SAVED_CTX &&
-          extents_overlap(he->cap_base, he->cap_length, s_base, s_len)) {
-        return 0;
-      }
-      if (he->kind == VOS_HOLDER_STORED_CELL &&
-          extents_overlap(he->cap_base, he->cap_length, s_base, s_len)) {
-        return 0;
-      }
-    }
-  }
-  return 1;
+  const enum vos_pool_status status = pending_status(pool);
+  return status == VOS_POOL_OK || status == VOS_POOL_ERR_NO_PENDING;
 }
 
 enum vos_pool_status vos_pool_barrier(struct vos_pool *pool)
@@ -563,17 +558,9 @@ enum vos_pool_status vos_pool_barrier(struct vos_pool *pool)
   if (pst != VOS_POOL_OK) {
     return pst;
   }
-  uint32_t pending_count = 0u;
-  for (uint32_t i = 0u; i < pool->plan.slot_count; ++i) {
-    if (pool->slots[i].phase == VOS_SLOT_PENDING) {
-      ++pending_count;
-    }
-  }
-  if (pending_count == 0u) {
-    return VOS_POOL_ERR_NO_PENDING;
-  }
-  if (!vos_pool_no_holder_for_pending(pool)) {
-    return VOS_POOL_ERR_HOLDER_ACTIVE;
+  const enum vos_pool_status pending = pending_status(pool);
+  if (pending != VOS_POOL_OK) {
+    return pending;
   }
   if (pool->effects != 0) {
     const uint64_t mask = vos_kernel_retirement_mask(pool->effects, pool->effect_members);
@@ -614,20 +601,16 @@ enum vos_pool_status vos_pool_sweep_begin(struct vos_pool *pool)
   if (pool->sweep_active) {
     return VOS_POOL_ERR_SWEEP_ACTIVE;
   }
-  uint32_t barrier_count = 0u;
-  for (uint32_t i = 0u; i < pool->plan.slot_count; ++i) {
-    if (pool->slots[i].phase == VOS_SLOT_BARRIER) {
-      ++barrier_count;
-    }
-  }
-  if (barrier_count == 0u) {
-    return VOS_POOL_ERR_NO_BARRIER;
-  }
+  int started = 0;
   for (uint32_t i = 0u; i < pool->plan.slot_count; ++i) {
     if (pool->slots[i].phase == VOS_SLOT_BARRIER) {
       pool->slots[i].phase = VOS_SLOT_SWEEPING;
       pool->slots[i].in_sweep = 1u;
+      started = 1;
     }
+  }
+  if (!started) {
+    return VOS_POOL_ERR_NO_BARRIER;
   }
   pool->sweep_active = 1u;
   POOL_TRACE(pool, VOS_PEV_SWEEP_BEGIN, 0u, 0u, 0u, 0u, 0u);
