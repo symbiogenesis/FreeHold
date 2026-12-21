@@ -1253,6 +1253,30 @@ Proof.
   exact (nth_error_app_l (ENode ka) ar ext a nd H).
 Qed.
 
+(* Read the result in the final arena. In a split the second allocation
+   preserves the left node, so clients need no intermediate arena. *)
+Lemma publication_nodes : forall ka g ar whole left right fits cut ar' a sp,
+  PublicationCase ka g ar whole left right fits cut (Some (pair ar' (pair a sp))) ->
+  match sp with
+  | None => fits = true /\ nth_error ar' a = Some whole
+  | Some (pair s r) =>
+      fits = false /\ cut = Some s /\
+      nth_error ar' a = Some left /\ nth_error ar' r = Some right
+  end.
+Proof.
+  intros ka g ar whole left right fits cut ar' a sp H.
+  remember (Some (pair ar' (pair a sp))) as result eqn:E in H.
+  destruct H as [a0 ar1 Hf Ea | Hf Ea | Hf Ec | s Hf Ec El |
+                 s al ar1 Hf Ec El Er | s al ar1 ap ar2 Hf Ec El Er];
+    try discriminate E; injection E as Har Ha Hsp; subst ar' a sp.
+  - split; [ exact Hf | exact (alloc_node ka g ar whole a0 ar1 Ea) ].
+  - split; [ exact Hf | ]. split; [ exact Ec | ]. split.
+    + apply (appended_node ka ar1 ar2 al).
+      * exact (proj1 (alloc_appended ka g ar1 right ap ar2 Er)).
+      * exact (alloc_node ka g ar left al ar1 El).
+    + exact (alloc_node ka g ar1 right ap ar2 Er).
+Qed.
+
 Lemma flatten_of_leaf :
   forall (ka : KeyAlgebra) (ar : Arena ka) (fuel a : nat) (ix : Index ka),
     nth_error ar a = Some (leaf_of ka ix) -> flatten ka ar fuel a = ix.
@@ -1300,31 +1324,16 @@ Lemma publish_leaf_spans :
     spans ka ar' fuel a = true
     /\ (forall (s r : _), sp = Some (pair s r) -> spans ka ar' fuel r = true).
 Proof.
-  intros ka g ar ix ar' a sp fuel H. unfold publish_leaf in H.
-  destruct (Nat.leb (length ix) (fan g)).
-  - destruct (alloc ka g ar (leaf_of ka ix)) as [ [ a0 ar1 ] | ] eqn:E1;
-      [ | discriminate H ].
-    injection H as H1 H2 H3. split.
-    + rewrite <- H1. rewrite <- H2.
-      exact (spans_of_leaf ka ar1 fuel a0 ix
-               (alloc_node ka g ar (leaf_of ka ix) a0 ar1 E1)).
-    + intros s r Hc. rewrite <- H3 in Hc. discriminate Hc.
-  - destruct (head_key ka (drop (halve (length ix)) ix)) as [ s0 | ];
-      [ | discriminate H ].
-    destruct (alloc ka g ar (leaf_of ka (take (halve (length ix)) ix)))
-      as [ [ al ar1 ] | ] eqn:E1; [ | discriminate H ].
-    destruct (alloc ka g ar1 (leaf_of ka (drop (halve (length ix)) ix)))
-      as [ [ ap ar2 ] | ] eqn:E2; [ | discriminate H ].
-    injection H as H1 H2 H3. split.
-    + rewrite <- H1. rewrite <- H2.
-      apply (spans_of_leaf ka ar2 fuel al (take (halve (length ix)) ix)).
-      apply (appended_node ka ar1 ar2 al).
-      * exact (proj1 (alloc_appended ka g ar1 _ ap ar2 E2)).
-      * exact (alloc_node ka g ar _ al ar1 E1).
-    + intros s r Hc. rewrite <- H3 in Hc. injection Hc as Hc1 Hc2.
-      rewrite <- H1. rewrite <- Hc2.
-      exact (spans_of_leaf ka ar2 fuel ap (drop (halve (length ix)) ix)
-               (alloc_node ka g ar1 _ ap ar2 E2)).
+  intros ka g ar ix ar' a sp fuel H.
+  apply publish_leaf_cases in H. apply publication_nodes in H.
+  destruct sp as [ [ s r ] | ].
+  - destruct H as [ _ [ _ [ Hl Hr ] ] ]. split.
+    + exact (spans_of_leaf ka ar' fuel a _ Hl).
+    + intros s' r' E. injection E as _ Er. rewrite <- Er.
+      exact (spans_of_leaf ka ar' fuel r _ Hr).
+  - destruct H as [ _ Ha ]. split.
+    + exact (spans_of_leaf ka ar' fuel a ix Ha).
+    + intros s r E. discriminate E.
 Qed.
 
 Lemma publish_branch_spans :
@@ -1336,51 +1345,23 @@ Lemma publish_branch_spans :
     spans ka ar' (S f) a = true
     /\ (forall (s r : _), sp = Some (pair s r) -> spans ka ar' (S f) r = true).
 Proof.
-  intros ka g f ar ss cs ar' a sp Hcs H. unfold publish_branch in H.
-  destruct (Nat.leb (length cs) (fan g)).
-  - destruct (alloc ka g ar (branch_of ka ss cs)) as [ [ a0 ar1 ] | ] eqn:E1;
-      [ | discriminate H ].
-    injection H as H1 H2 H3.
-    destruct (alloc_appended ka g ar (branch_of ka ss cs) a0 ar1 E1)
-      as [ [ ext He ] _ ]. split.
-    + rewrite <- H1. rewrite <- H2.
-      apply (spans_of_branch ka ar1 f a0 ss cs
-               (alloc_node ka g ar (branch_of ka ss cs) a0 ar1 E1)).
-      rewrite He. apply (all_of_mono nat (spans ka ar f) (spans ka (app ar ext) f));
-        [ intros x Hx; exact (spans_frame ka f ar ext x Hx) | exact Hcs ].
-    + intros s r Hc. rewrite <- H3 in Hc. discriminate Hc.
-  - destruct (nth_error ss (Nat.pred (halve (length cs)))) as [ s0 | ];
-      [ | discriminate H ].
-    destruct (alloc ka g ar
-                (branch_of ka (take (Nat.pred (halve (length cs))) ss)
-                              (take (halve (length cs)) cs)))
-      as [ [ al ar1 ] | ] eqn:E1; [ | discriminate H ].
-    destruct (alloc ka g ar1
-                (branch_of ka (drop (halve (length cs)) ss)
-                              (drop (halve (length cs)) cs)))
-      as [ [ ap ar2 ] | ] eqn:E2; [ | discriminate H ].
-    injection H as H1 H2 H3.
-    destruct (alloc_appended ka g ar _ al ar1 E1) as [ Hap1 _ ].
-    destruct (alloc_appended ka g ar1 _ ap ar2 E2) as [ Hap2 _ ].
-    assert (Hall : all_of (spans ka ar2 f) cs = true).
-    { destruct (appended_trans ka ar ar1 ar2 Hap1 Hap2) as [ ext He ].
-      rewrite He.
-      apply (all_of_mono nat (spans ka ar f) (spans ka (app ar ext) f));
-        [ intros x Hx; exact (spans_frame ka f ar ext x Hx) | exact Hcs ]. }
-    split.
-    + rewrite <- H1. rewrite <- H2.
-      apply (spans_of_branch ka ar2 f al
-               (take (Nat.pred (halve (length cs))) ss)
-               (take (halve (length cs)) cs)).
-      * apply (appended_node ka ar1 ar2 al); [ exact Hap2 | ].
-        exact (alloc_node ka g ar _ al ar1 E1).
-      * exact (all_of_take nat (spans ka ar2 f) (halve (length cs)) cs Hall).
-    + intros s r Hc. rewrite <- H3 in Hc. injection Hc as Hc1 Hc2.
-      rewrite <- H1. rewrite <- Hc2.
-      apply (spans_of_branch ka ar2 f ap (drop (halve (length cs)) ss)
-               (drop (halve (length cs)) cs)).
-      * exact (alloc_node ka g ar1 _ ap ar2 E2).
-      * exact (all_of_drop nat (spans ka ar2 f) (halve (length cs)) cs Hall).
+  intros ka g f ar ss cs ar' a sp Hcs H.
+  assert (Hall : all_of (spans ka ar' f) cs = true).
+  { destruct (publish_branch_appended ka g ar ss cs ar' _ H) as [ ext He ].
+    rewrite He.
+    exact (all_of_mono nat (spans ka ar f) (spans ka (app ar ext) f)
+             cs (spans_frame ka f ar ext) Hcs). }
+  apply publish_branch_cases in H. apply publication_nodes in H.
+  destruct sp as [ [ s r ] | ].
+  - destruct H as [ _ [ _ [ Hl Hr ] ] ]. split.
+    + exact (spans_of_branch ka ar' f a _ _ Hl
+               (all_of_take nat _ (halve (length cs)) cs Hall)).
+    + intros s' r' E. injection E as _ Er. rewrite <- Er.
+      exact (spans_of_branch ka ar' f r _ _ Hr
+               (all_of_drop nat _ (halve (length cs)) cs Hall)).
+  - destruct H as [ _ Ha ]. split.
+    + exact (spans_of_branch ka ar' f a ss cs Ha Hall).
+    + intros s r E. discriminate E.
 Qed.
 
 Lemma splice_spans :
@@ -1468,33 +1449,14 @@ Lemma publish_leaf_flattens :
     publish_leaf ka g ar ix = Some (pair ar' gr) ->
     flatten_grown ka ar' fuel gr = ix.
 Proof.
-  intros ka g ar ix ar' gr fuel H. unfold publish_leaf in H.
-  destruct (Nat.leb (length ix) (fan g)).
-  - destruct (alloc ka g ar (leaf_of ka ix)) as [ [ a0 ar1 ] | ] eqn:E1;
-      [ | discriminate H ].
-    injection H as H1 H2. rewrite <- H1. rewrite <- H2.
-    rewrite flatten_grown_one.
-    exact (flatten_of_leaf ka ar1 fuel a0 ix
-             (alloc_node ka g ar (leaf_of ka ix) a0 ar1 E1)).
-  - destruct (head_key ka (drop (halve (length ix)) ix)) as [ s0 | ];
-      [ | discriminate H ].
-    destruct (alloc ka g ar (leaf_of ka (take (halve (length ix)) ix)))
-      as [ [ al ar1 ] | ] eqn:E1; [ | discriminate H ].
-    destruct (alloc ka g ar1 (leaf_of ka (drop (halve (length ix)) ix)))
-      as [ [ ap ar2 ] | ] eqn:E2; [ | discriminate H ].
-    injection H as H1 H2. rewrite <- H1. rewrite <- H2.
-    rewrite flatten_grown_two.
-    assert (Hl : nth_error ar2 al
-                 = Some (leaf_of ka (take (halve (length ix)) ix))).
-    { apply (appended_node ka ar1 ar2 al);
-        [ exact (proj1 (alloc_appended ka g ar1 _ ap ar2 E2))
-        | exact (alloc_node ka g ar _ al ar1 E1) ]. }
-    assert (Hr : nth_error ar2 ap
-                 = Some (leaf_of ka (drop (halve (length ix)) ix)))
-      by exact (alloc_node ka g ar1 _ ap ar2 E2).
-    rewrite (flatten_of_leaf ka ar2 fuel al _ Hl).
-    rewrite (flatten_of_leaf ka ar2 fuel ap _ Hr).
+  intros ka g ar ix ar' [ a sp ] fuel H.
+  apply publish_leaf_cases in H. apply publication_nodes in H.
+  destruct sp as [ [ s r ] | ].
+  - destruct H as [ _ [ _ [ Hl Hr ] ] ].
+    rewrite flatten_grown_two, (flatten_of_leaf ka ar' fuel a _ Hl),
+            (flatten_of_leaf ka ar' fuel r _ Hr).
     exact (app_of_take_and_drop (prod (Key ka) nat) (halve (length ix)) ix).
+  - destruct H as [ _ Ha ]. exact (flatten_of_leaf ka ar' fuel a ix Ha).
 Qed.
 
 Lemma publish_branch_flattens :
@@ -1504,60 +1466,21 @@ Lemma publish_branch_flattens :
     publish_branch ka g ar ss cs = Some (pair ar' gr) ->
     flatten_grown ka ar' (S f) gr = flat_map (flatten ka ar f) cs.
 Proof.
-  intros ka g f ar ss cs ar' gr Hcs H. unfold publish_branch in H.
-  destruct (Nat.leb (length cs) (fan g)).
-  - destruct (alloc ka g ar (branch_of ka ss cs)) as [ [ a0 ar1 ] | ] eqn:E1;
-      [ | discriminate H ].
-    injection H as H1 H2. rewrite <- H1. rewrite <- H2.
-    rewrite flatten_grown_one.
-    rewrite (flatten_of_branch ka ar1 f a0 ss cs
-               (alloc_node ka g ar (branch_of ka ss cs) a0 ar1 E1)).
-    destruct (alloc_appended ka g ar (branch_of ka ss cs) a0 ar1 E1)
-      as [ [ ext He ] _ ].
+  intros ka g f ar ss cs ar' [ a sp ] Hcs H.
+  transitivity (flat_map (flatten ka ar' f) cs).
+  - apply publish_branch_cases in H. apply publication_nodes in H.
+    destruct sp as [ [ s r ] | ].
+    + destruct H as [ _ [ _ [ Hl Hr ] ] ].
+      rewrite flatten_grown_two, (flatten_of_branch ka ar' f a _ _ Hl),
+              (flatten_of_branch ka ar' f r _ _ Hr), <- flat_map_app,
+              (app_of_take_and_drop nat (halve (length cs)) cs).
+      reflexivity.
+    + destruct H as [ _ Ha ]. exact (flatten_of_branch ka ar' f a ss cs Ha).
+  - destruct (publish_branch_appended ka g ar ss cs ar' _ H) as [ ext He ].
     rewrite He.
     exact (flat_map_agree nat (prod (Key ka) nat)
              (flatten ka (app ar ext) f) (flatten ka ar f)
              (spans ka ar f) cs Hcs (fun x Hx => flatten_frame ka f ar ext x Hx)).
-  - destruct (nth_error ss (Nat.pred (halve (length cs)))) as [ s0 | ];
-      [ | discriminate H ].
-    destruct (alloc ka g ar
-                (branch_of ka (take (Nat.pred (halve (length cs))) ss)
-                              (take (halve (length cs)) cs)))
-      as [ [ al ar1 ] | ] eqn:E1; [ | discriminate H ].
-    destruct (alloc ka g ar1
-                (branch_of ka (drop (halve (length cs)) ss)
-                              (drop (halve (length cs)) cs)))
-      as [ [ ap ar2 ] | ] eqn:E2; [ | discriminate H ].
-    injection H as H1 H2. rewrite <- H1. rewrite <- H2.
-    rewrite flatten_grown_two.
-    assert (Hl : nth_error ar2 al
-                 = Some (branch_of ka (take (Nat.pred (halve (length cs))) ss)
-                                      (take (halve (length cs)) cs))).
-    { apply (appended_node ka ar1 ar2 al);
-        [ exact (proj1 (alloc_appended ka g ar1 _ ap ar2 E2))
-        | exact (alloc_node ka g ar _ al ar1 E1) ]. }
-    assert (Hr : nth_error ar2 ap
-                 = Some (branch_of ka (drop (halve (length cs)) ss)
-                                      (drop (halve (length cs)) cs)))
-      by exact (alloc_node ka g ar1 _ ap ar2 E2).
-    rewrite (flatten_of_branch ka ar2 f al _ _ Hl).
-    rewrite (flatten_of_branch ka ar2 f ap _ _ Hr).
-    destruct (appended_trans ka ar ar1 ar2
-                (proj1 (alloc_appended ka g ar _ al ar1 E1))
-                (proj1 (alloc_appended ka g ar1 _ ap ar2 E2))) as [ ext He ].
-    rewrite He.
-    rewrite (flat_map_agree nat (prod (Key ka) nat)
-               (flatten ka (app ar ext) f) (flatten ka ar f) (spans ka ar f)
-               (take (halve (length cs)) cs)
-               (all_of_take nat (spans ka ar f) (halve (length cs)) cs Hcs)
-               (fun x Hx => flatten_frame ka f ar ext x Hx)).
-    rewrite (flat_map_agree nat (prod (Key ka) nat)
-               (flatten ka (app ar ext) f) (flatten ka ar f) (spans ka ar f)
-               (drop (halve (length cs)) cs)
-               (all_of_drop nat (spans ka ar f) (halve (length cs)) cs Hcs)
-               (fun x Hx => flatten_frame ka f ar ext x Hx)).
-    rewrite <- flat_map_app.
-    rewrite (app_of_take_and_drop nat (halve (length cs)) cs). reflexivity.
 Qed.
 
 (* Replacing a routed child changes only its part of the flattened map.
@@ -1984,31 +1907,16 @@ Lemma publish_leaf_at_depth :
     at_depth ka ar' 0 a = true
     /\ (forall (s r : _), sp = Some (pair s r) -> at_depth ka ar' 0 r = true).
 Proof.
-  intros ka g ar ix ar' a sp H. unfold publish_leaf in H.
-  destruct (Nat.leb (length ix) (fan g)).
-  - destruct (alloc ka g ar (leaf_of ka ix)) as [ [ a0 ar1 ] | ] eqn:E1;
-      [ | discriminate H ].
-    injection H as H1 H2 H3. split.
-    + rewrite <- H1. rewrite <- H2.
-      exact (at_depth_of_leaf ka ar1 a0 ix
-               (alloc_node ka g ar (leaf_of ka ix) a0 ar1 E1)).
-    + intros s r Hc. rewrite <- H3 in Hc. discriminate Hc.
-  - destruct (head_key ka (drop (halve (length ix)) ix)) as [ s0 | ];
-      [ | discriminate H ].
-    destruct (alloc ka g ar (leaf_of ka (take (halve (length ix)) ix)))
-      as [ [ al ar1 ] | ] eqn:E1; [ | discriminate H ].
-    destruct (alloc ka g ar1 (leaf_of ka (drop (halve (length ix)) ix)))
-      as [ [ ap ar2 ] | ] eqn:E2; [ | discriminate H ].
-    injection H as H1 H2 H3. split.
-    + rewrite <- H1. rewrite <- H2.
-      apply (at_depth_of_leaf ka ar2 al (take (halve (length ix)) ix)).
-      apply (appended_node ka ar1 ar2 al).
-      * exact (proj1 (alloc_appended ka g ar1 _ ap ar2 E2)).
-      * exact (alloc_node ka g ar _ al ar1 E1).
-    + intros s r Hc. rewrite <- H3 in Hc. injection Hc as Hc1 Hc2.
-      rewrite <- H1. rewrite <- Hc2.
-      exact (at_depth_of_leaf ka ar2 ap (drop (halve (length ix)) ix)
-               (alloc_node ka g ar1 _ ap ar2 E2)).
+  intros ka g ar ix ar' a sp H.
+  apply publish_leaf_cases in H. apply publication_nodes in H.
+  destruct sp as [ [ s r ] | ].
+  - destruct H as [ _ [ _ [ Hl Hr ] ] ]. split.
+    + exact (at_depth_of_leaf ka ar' a _ Hl).
+    + intros s' r' E. injection E as _ Er. rewrite <- Er.
+      exact (at_depth_of_leaf ka ar' r _ Hr).
+  - destruct H as [ _ Ha ]. split.
+    + exact (at_depth_of_leaf ka ar' a ix Ha).
+    + intros s r E. discriminate E.
 Qed.
 
 Lemma publish_branch_at_depth :
@@ -2023,59 +1931,29 @@ Lemma publish_branch_at_depth :
     /\ (forall (s r : _), sp = Some (pair s r) ->
           at_depth ka ar' (S e) r = true).
 Proof.
-  intros ka g e ar ss cs ar' a sp Hg Hne Hcs H. unfold publish_branch in H.
-  destruct (Nat.leb (length cs) (fan g)) eqn:Eb.
-  - destruct (alloc ka g ar (branch_of ka ss cs)) as [ [ a0 ar1 ] | ] eqn:E1;
-      [ | discriminate H ].
-    injection H as H1 H2 H3.
-    destruct (alloc_appended ka g ar (branch_of ka ss cs) a0 ar1 E1)
-      as [ [ ext He ] _ ]. split.
-    + rewrite <- H1. rewrite <- H2.
-      apply (at_depth_of_branch ka ar1 e a0 ss cs
-               (alloc_node ka g ar (branch_of ka ss cs) a0 ar1 E1) Hne).
-      rewrite He.
-      apply (all_of_mono nat (at_depth ka ar e) (at_depth ka (app ar ext) e));
-        [ intros x Hx; exact (at_depth_frame ka e ar ext x Hx) | exact Hcs ].
-    + intros s r Hc. rewrite <- H3 in Hc. discriminate Hc.
-  - assert (Hlen : 1 < length cs).
+  intros ka g e ar ss cs ar' a sp Hg Hne Hcs H.
+  assert (Hall : all_of (at_depth ka ar' e) cs = true).
+  { destruct (publish_branch_appended ka g ar ss cs ar' _ H) as [ ext He ].
+    rewrite He.
+    exact (all_of_mono nat (at_depth ka ar e) (at_depth ka (app ar ext) e)
+             cs (at_depth_frame ka e ar ext) Hcs). }
+  apply publish_branch_cases in H. apply publication_nodes in H.
+  destruct sp as [ [ s r ] | ].
+  - destruct H as [ Eb [ _ [ Hl Hr ] ] ].
+    assert (Hlen : 1 < length cs).
     { apply Nat.leb_gt in Eb. unfold geometry_ok in Hg.
       apply andb_true_iff in Hg as [ Hf _ ]. apply Nat.leb_le in Hf. lia. }
-    destruct (nth_error ss (Nat.pred (halve (length cs)))) as [ s0 | ];
-      [ | discriminate H ].
-    destruct (alloc ka g ar
-                (branch_of ka (take (Nat.pred (halve (length cs))) ss)
-                              (take (halve (length cs)) cs)))
-      as [ [ al ar1 ] | ] eqn:E1; [ | discriminate H ].
-    destruct (alloc ka g ar1
-                (branch_of ka (drop (halve (length cs)) ss)
-                              (drop (halve (length cs)) cs)))
-      as [ [ ap ar2 ] | ] eqn:E2; [ | discriminate H ].
-    injection H as H1 H2 H3.
-    destruct (alloc_appended ka g ar _ al ar1 E1) as [ Hap1 _ ].
-    destruct (alloc_appended ka g ar1 _ ap ar2 E2) as [ Hap2 _ ].
-    assert (Hall : all_of (at_depth ka ar2 e) cs = true).
-    { destruct (appended_trans ka ar ar1 ar2 Hap1 Hap2) as [ ext He ].
-      rewrite He.
-      apply (all_of_mono nat (at_depth ka ar e) (at_depth ka (app ar ext) e));
-        [ intros x Hx; exact (at_depth_frame ka e ar ext x Hx) | exact Hcs ]. }
-    assert (Hpos : 0 < halve (length cs)) by exact (halve_pos (length cs) Hlen).
-    assert (Hlt : halve (length cs) < length cs) by (apply halve_lt; lia).
     split.
-    + rewrite <- H1. rewrite <- H2.
-      apply (at_depth_of_branch ka ar2 e al
-               (take (Nat.pred (halve (length cs))) ss)
-               (take (halve (length cs)) cs)).
-      * apply (appended_node ka ar1 ar2 al); [ exact Hap2 | ].
-        exact (alloc_node ka g ar _ al ar1 E1).
-      * apply take_not_nil; [ exact Hpos | exact Hne ].
-      * exact (all_of_take nat (at_depth ka ar2 e) (halve (length cs)) cs Hall).
-    + intros s r Hc. rewrite <- H3 in Hc. injection Hc as Hc1 Hc2.
-      rewrite <- H1. rewrite <- Hc2.
-      apply (at_depth_of_branch ka ar2 e ap (drop (halve (length cs)) ss)
-               (drop (halve (length cs)) cs)).
-      * exact (alloc_node ka g ar1 _ ap ar2 E2).
-      * exact (drop_not_nil nat (halve (length cs)) cs Hlt).
-      * exact (all_of_drop nat (at_depth ka ar2 e) (halve (length cs)) cs Hall).
+    + apply (at_depth_of_branch ka ar' e a _ _ Hl).
+      * exact (take_not_nil nat _ cs (halve_pos _ Hlen) Hne).
+      * exact (all_of_take nat _ (halve (length cs)) cs Hall).
+    + intros s' r' E. injection E as _ Er. rewrite <- Er.
+      apply (at_depth_of_branch ka ar' e r _ _ Hr).
+      * apply drop_not_nil. apply halve_lt. lia.
+      * exact (all_of_drop nat _ (halve (length cs)) cs Hall).
+  - destruct H as [ _ Ha ]. split.
+    + exact (at_depth_of_branch ka ar' e a ss cs Ha Hne Hall).
+    + intros s r E. discriminate E.
 Qed.
 
 Lemma splice_at_depth :
@@ -2728,61 +2606,49 @@ Lemma publish_leaf_well_formed :
     publish_leaf ka g ar ix = Some (pair ar' gr) ->
     well_formed_grown ka g ar' fuel lo hi gr = true.
 Proof.
-  intros ka g ar ix lo hi fuel ar' gr Hg Hs Hw Hlen H. unfold publish_leaf in H.
-  destruct (Nat.leb (length ix) (fan g)) eqn:Eb.
-  - destruct (alloc ka g ar (leaf_of ka ix)) as [ [ a0 ar1 ] | ] eqn:E1;
-      [ | discriminate H ].
-    injection H as H1 H2. rewrite <- H1, <- H2. cbn [well_formed_grown].
-    exact (well_formed_of_leaf ka g ar1 fuel a0 lo hi ix
-             (alloc_node ka g ar _ a0 ar1 E1) (proj1 (Nat.leb_le _ _) Eb) Hs Hw).
-  - apply Nat.leb_gt in Eb.
+  intros ka g ar ix lo hi fuel ar' [ a sp ] Hg Hs Hw Hlen H.
+  apply publish_leaf_cases in H. apply publication_nodes in H.
+  destruct sp as [ [ s r ] | ]; cbn [well_formed_grown].
+  - destruct H as [ Eb [ Es [ Hl Hr ] ] ].
+    apply Nat.leb_gt in Eb.
     assert (Hf2 : 2 <= fan g).
     { unfold geometry_ok in Hg. apply andb_true_iff in Hg as [ Hf _ ].
       apply Nat.leb_le. exact Hf. }
     destruct (halve_split (length ix) (fan g) Hf2 Eb Hlen)
       as [ Hpos [ Hlt [ Hle1 Hle2 ] ] ].
-    destruct (drop (halve (length ix)) ix) as [ | e rest ] eqn:Ed.
-    + exfalso. pose proof (drop_len _ (halve (length ix)) ix) as HL.
-      rewrite Ed in HL. simpl in HL. lia.
-    + cbn [head_key] in H.
-      destruct (alloc ka g ar (leaf_of ka (take (halve (length ix)) ix)))
-        as [ [ al ar1 ] | ] eqn:E1; [ | discriminate H ].
-      destruct (alloc ka g ar1 (leaf_of ka (cons e rest)))
-        as [ [ ap ar2 ] | ] eqn:E2; [ | discriminate H ].
-      injection H as H1 H2. rewrite <- H1, <- H2. cbn [well_formed_grown].
-      assert (HsL : sorted ka (take (halve (length ix)) ix) = true)
-        by exact (sorted_take ka _ ix Hs).
-      assert (HsR : sorted ka (cons e rest) = true).
-      { rewrite <- Ed. exact (sorted_drop ka _ ix Hs). }
-      assert (HwL : entries_within ka lo hi (take (halve (length ix)) ix) = true)
-        by exact (all_of_take _ _ _ ix Hw).
-      assert (HwR : entries_within ka lo hi (cons e rest) = true).
-      { rewrite <- Ed. exact (all_of_drop _ _ _ ix Hw). }
-      assert (Hcut : keys_below ka (fst e) (take (halve (length ix)) ix) = true)
-        by exact (sorted_cut_below ka _ ix rest e Hs Ed).
-      assert (HlenL : length (take (halve (length ix)) ix) = halve (length ix))
-        by (apply take_len; lia).
-      assert (HlenR : length (cons e rest) = length ix - halve (length ix)).
-      { rewrite <- Ed. exact (drop_len _ _ ix). }
-      assert (Hne : take (halve (length ix)) ix <> nil).
-      { intros Hn. rewrite Hn in HlenL. simpl in HlenL. lia. }
-      apply andb_true_iff. split;
-        [ exact (strictly_within_of_cut ka lo hi _ e rest Hne HwL Hcut HwR) | ].
-      apply andb_true_iff. split.
-      * apply (well_formed_of_leaf ka g ar2 fuel al lo (Some (fst e))
-                 (take (halve (length ix)) ix)).
-        { apply (appended_node ka ar1 ar2 al);
-            [ exact (proj1 (alloc_appended ka g ar1 _ ap ar2 E2))
-            | exact (alloc_node ka g ar _ al ar1 E1) ]. }
-        { lia. }
-        { exact HsL. }
-        { exact (entries_within_cut_hi ka lo hi (fst e) _ HwL Hcut). }
-      * apply (well_formed_of_leaf ka g ar2 fuel ap (Some (fst e)) hi
-                 (cons e rest)).
-        { exact (alloc_node ka g ar1 _ ap ar2 E2). }
-        { lia. }
-        { exact HsR. }
-        { exact (entries_within_from_head ka lo hi e rest HwR HsR). }
+    destruct (drop (halve (length ix)) ix) as [ | e rest ] eqn:Ed;
+      [ discriminate Es | ].
+    cbn [head_key] in Es. injection Es as Es. subst s.
+    assert (HsL : sorted ka (take (halve (length ix)) ix) = true)
+      by exact (sorted_take ka _ ix Hs).
+    assert (HsR : sorted ka (cons e rest) = true).
+    { rewrite <- Ed. exact (sorted_drop ka _ ix Hs). }
+    assert (HwL : entries_within ka lo hi (take (halve (length ix)) ix) = true)
+      by exact (all_of_take _ _ _ ix Hw).
+    assert (HwR : entries_within ka lo hi (cons e rest) = true).
+    { rewrite <- Ed. exact (all_of_drop _ _ _ ix Hw). }
+    assert (Hcut : keys_below ka (fst e) (take (halve (length ix)) ix) = true)
+      by exact (sorted_cut_below ka _ ix rest e Hs Ed).
+    assert (HlenL : length (take (halve (length ix)) ix) = halve (length ix))
+      by (apply take_len; lia).
+    assert (HlenR : length (cons e rest) = length ix - halve (length ix)).
+    { rewrite <- Ed. exact (drop_len _ _ ix). }
+    assert (Hne : take (halve (length ix)) ix <> nil).
+    { intros Hn. rewrite Hn in HlenL. simpl in HlenL. lia. }
+    apply andb_true_iff. split;
+      [ exact (strictly_within_of_cut ka lo hi _ e rest Hne HwL Hcut HwR) | ].
+    apply andb_true_iff. split.
+    + apply (well_formed_of_leaf ka g ar' fuel a lo (Some (fst e)) _ Hl).
+      * lia.
+      * exact HsL.
+      * exact (entries_within_cut_hi ka lo hi (fst e) _ HwL Hcut).
+    + apply (well_formed_of_leaf ka g ar' fuel r (Some (fst e)) hi _ Hr).
+      * lia.
+      * exact HsR.
+      * exact (entries_within_from_head ka lo hi e rest HwR HsR).
+  - destruct H as [ Eb Ha ].
+    exact (well_formed_of_leaf ka g ar' fuel a lo hi ix Ha
+             (proj1 (Nat.leb_le _ _) Eb) Hs Hw).
 Qed.
 
 (* -------------------------------------------------------------------------
@@ -2893,43 +2759,21 @@ Lemma publish_branch_well_formed :
     publish_branch ka g ar ss cs = Some (pair ar' gr) ->
     well_formed_grown ka g ar' (S f) lo hi gr = true.
 Proof.
-  intros ka g f ar ss cs lo hi ar' gr Hg Hlen Hr Hc H.
+  intros ka g f ar ss cs lo hi ar' [ a sp ] Hg Hlen Hr Hc H.
   assert (Hq : length cs = S (length ss))
     by exact (chain_length ka _ ss cs lo hi Hc).
   assert (Hne : cs <> nil) by (intros E; rewrite E in Hq; discriminate Hq).
-  unfold publish_branch in H.
-  destruct (Nat.leb (length cs) (fan g)) eqn:Eb.
-  - destruct (alloc ka g ar (branch_of ka ss cs)) as [ [ a0 ar1 ] | ] eqn:E1;
-      [ | discriminate H ].
-    injection H as H1 H2. rewrite <- H1, <- H2. cbn [well_formed_grown].
-    apply (well_formed_of_branch ka g ar1 f a0 lo hi ss cs
-             (alloc_node ka g ar _ a0 ar1 E1) Hne (proj1 (Nat.leb_le _ _) Eb)
-             Hq Hr).
-    exact (chain_well_formed_appended ka g f ar ar1 ss cs lo hi
-             (proj1 (alloc_appended ka g ar _ a0 ar1 E1)) Hc).
-  - apply Nat.leb_gt in Eb.
+  pose proof (chain_well_formed_appended ka g f ar ar' ss cs lo hi
+                (publish_branch_appended ka g ar ss cs ar' _ H) Hc) as Hc2.
+  apply publish_branch_cases in H. apply publication_nodes in H.
+  destruct sp as [ [ s0 r ] | ]; cbn [well_formed_grown].
+  - destruct H as [ Eb [ Es [ Hleft Hright ] ] ].
+    apply Nat.leb_gt in Eb.
     assert (Hf2 : 2 <= fan g).
     { unfold geometry_ok in Hg. apply andb_true_iff in Hg as [ Hf _ ].
       apply Nat.leb_le. exact Hf. }
     destruct (halve_split (length cs) (fan g) Hf2 Eb Hlen)
       as [ Hpos [ Hlt [ Hle1 Hle2 ] ] ].
-    destruct (nth_error ss (Nat.pred (halve (length cs)))) as [ s0 | ] eqn:Es;
-      [ | discriminate H ].
-    destruct (alloc ka g ar
-                (branch_of ka (take (Nat.pred (halve (length cs))) ss)
-                              (take (halve (length cs)) cs)))
-      as [ [ al ar1 ] | ] eqn:E1; [ | discriminate H ].
-    destruct (alloc ka g ar1
-                (branch_of ka (drop (halve (length cs)) ss)
-                              (drop (halve (length cs)) cs)))
-      as [ [ ap ar2 ] | ] eqn:E2; [ | discriminate H ].
-    injection H as H1 H2. rewrite <- H1, <- H2. cbn [well_formed_grown].
-    destruct (appended_trans ka ar ar1 ar2
-                (proj1 (alloc_appended ka g ar _ al ar1 E1))
-                (proj1 (alloc_appended ka g ar1 _ ap ar2 E2))) as [ ext He ].
-    assert (Hc2 : chain ka (well_formed ka g ar2 f) lo ss cs hi = true).
-    { apply (chain_well_formed_appended ka g f ar ar2 ss cs lo hi); [ | exact Hc ].
-      exists ext. exact He. }
     destruct (chain_cut ka _ ss cs lo hi (halve (length cs)) s0 Hpos Hlt Es Hc2)
       as [ HcL HcR ].
     destruct (rising_strict_cut ka ss lo hi (Nat.pred (halve (length cs))) s0 Es Hr)
@@ -2939,25 +2783,21 @@ Proof.
     pose proof (nth_error_lt _ ss _ s0 Es) as Hlts.
     apply andb_true_iff. split; [ exact Hs0 | ].
     apply andb_true_iff. split.
-    + apply (well_formed_of_branch ka g ar2 f al lo (Some s0)
-               (take (Nat.pred (halve (length cs))) ss)
-               (take (halve (length cs)) cs)).
-      * apply (appended_node ka ar1 ar2 al);
-          [ exact (proj1 (alloc_appended ka g ar1 _ ap ar2 E2))
-          | exact (alloc_node ka g ar _ al ar1 E1) ].
+    + apply (well_formed_of_branch ka g ar' f a lo (Some s0) _ _ Hleft).
       * apply take_not_nil; [ exact Hpos | exact Hne ].
       * rewrite (take_len _ _ cs) by lia. exact Hle1.
       * rewrite (take_len _ _ cs) by lia. rewrite (take_len _ _ ss) by lia. lia.
       * exact HrL.
       * exact HcL.
-    + apply (well_formed_of_branch ka g ar2 f ap (Some s0) hi
-               (drop (halve (length cs)) ss) (drop (halve (length cs)) cs)).
-      * exact (alloc_node ka g ar1 _ ap ar2 E2).
+    + apply (well_formed_of_branch ka g ar' f r (Some s0) hi _ _ Hright).
       * exact (drop_not_nil nat (halve (length cs)) cs Hlt).
       * rewrite (drop_len _ _ cs). exact Hle2.
       * rewrite (drop_len _ _ cs). rewrite (drop_len _ _ ss). lia.
       * exact HrR.
       * exact HcR.
+  - destruct H as [ Eb Ha ].
+    exact (well_formed_of_branch ka g ar' f a lo hi ss cs Ha Hne
+             (proj1 (Nat.leb_le _ _) Eb) Hq Hr Hc2).
 Qed.
 
 (* -------------------------------------------------------------------------
