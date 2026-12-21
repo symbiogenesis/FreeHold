@@ -290,11 +290,11 @@
         },
         {
           "path": "proofs/PartitionContext.v",
-          "sha256": "2d7f180adb91fc00c424bda3451cb2d5fcf52727b6740550fc5d4c1bb91663d7"
+          "sha256": "fb95470f7679346664a2836087e5f78ee3b6bdf9c086ff58381414c38f5d9fb7"
         },
         {
           "path": "proofs/CyclicExecutive.v",
-          "sha256": "bdcb9d31859d504db6209c47c484de1bdacca7d9abaadb2530c4f7ba8ad12f00"
+          "sha256": "1c67b0f3dcd6de12a67cd7aefa032ad8a87315c77893a72e68c3e823d61e0913"
         }
       ],
       "descriptor": {
@@ -1170,7 +1170,7 @@
         },
         {
           "path": "docs/requirements-register.md",
-          "sha256": "a6115a549ee455d800dd985848974ddc32de763738472e093daa1c37997be443"
+          "sha256": "3a840d868ac6dda4651710671ac001b1ba4735745bbe4e984501cbd08fe497aa"
         },
         {
           "path": "tools/vos/__init__.py",
@@ -1299,7 +1299,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/admission.json",
-        "sha256": "e2dfdc29b5c0ebc5acaa6927a2b5dd84b64ef55d488b8063112e897d9091fa46"
+        "sha256": "191cce6e13ba033398a234d599a5046db8bb769f86424520897fb1a5bca086c8"
       },
       "artifact_slot": "admission-artifact",
       "entry": null,
