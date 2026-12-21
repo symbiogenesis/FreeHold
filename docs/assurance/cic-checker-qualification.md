@@ -312,8 +312,8 @@ uses the [constructor API](../../tools/cic-wire/fh_cic_wire.ml) to export
 `nat_leb_trans` from the compiled object, including its opaque proof body.
 The command leaves the proof workspace and receipt untouched. It prints
 the SHA-256 build identity over the switch name and hashes of the proof,
-plugin and driver sources, Rocq executable and compiled proof object,
-plus BLAKE2b-256 identities for the envelope and both environments.
+plugin, credit client and driver sources, Rocq executable and compiled proof
+object, plus BLAKE2b-256 identities for both envelopes and environments.
 Regenerate in the pinned switch to inspect the current bytes and charges.
 
 The `FreeHold-CIC-native/1` diagnostic envelope frames the build identity,
@@ -338,25 +338,108 @@ checked proofs, and requires distinct refusals for a bad application,
 non-decreasing recursive call, inconsistent universes, altered commitments
 and malformed frames, operands, references and declarations.
 
-The parser prepays work for bytes, nodes, lookups and environment construction,
-models bump allocation and bounds operand stack entries separately.
-It checks each limit at, above and one unit below measured demand. Two
-decodes fit separately and fail together at one unit below their joint work.
-These are abstract parser charges. Native kernel computation, conversion
-growth, OCaml memory and cleanup remain outside the account.
+#### Cumulative work on the recursive proof
+
+The trial selects every binary application of `Nat.leb` from the compiled
+proposition and its proof. It closes each occurrence with small natural
+numbers in place of free de Bruijn indices. These are independent local
+instances. No claim about satisfaction of the surrounding hypotheses follows
+from substituting the numbers. Native Rocq checks each instance and computes
+its Boolean result. A separate evaluator traverses the two decoded terms
+in order, looks up the actual transparent definition in the decoded prefix
+and reduces the corresponding calls. It handles functions, local bindings,
+the structurally recursive comparison and its natural-number cases.
+The two result sequences must agree, include both Booleans and detect a
+changed answer. Sealing the definition must refuse at lookup.
+
+One ledger prepays parsing, prefix storage and repeated conversion. It
+charges bytes, nodes, children, declaration and level lookups, each scan,
+function entry, argument and local environment traversal. It reserves
+storage for closures, bound values and intermediate results before creating
+them. Arena charges include a clearing allowance for each occupied word.
+Dropping temporary header storage restores space without refunding work.
+The model bounds the postfix operand stack and the depth of the conversion
+traversal against the same stack limit.
+
+Each reader reports `decode` for the full input, `pass` for one traversal and
+`work` for decoding once and traversing twice. `sealed` counts work through the
+sealed refusal. The driver checks that the second pass consumes the same
+amount as the first. The plugin exercises exact demand, one above it and
+one below each independent limit on decoding, successful and refused
+conversion and repeated conversion. Two passes that each fit alone must
+fail in the second pass when their shared allowance is one tick short.
+
+To check the accounting proof, supply the unmodified
+[HoldFast resource laws](https://github.com/symbiogenesis/HoldFast/blob/e81775977d77d8dfe36a05e1ec3507ec1404501e/tools/rocq/resource_credits.v)
+from the [reviewed edition](../../THIRD-PARTY.md#used-by-the-build-not-conveyed).
+Use a guest path on Windows.
+
+```console
+python tools/run.py cic-corpus wire --credit-laws PATH
+```
+
+The [driver](../../tools/vos/cic_wire.py#_check_credits) checks the source
+digest before compilation. For each reader it instantiates the
+[credit client](../../tools/cic-wire/Trial.v#paid_trial) with the measured
+decode, pass and total numerals. `credit_split` composes the two passes and
+then the decoder with those passes. `credit_soundness` bounds their sum and
+rules out a derivation one unit short. Each instance requires an empty
+native assumption report and kernel rechecking. Only this arm reports the
+external law and generated client digests. The theorem takes the phase
+charges as inputs. Proving that every operation is covered by those
+charges remains a separate obligation.
 
 **M6.2b-0a remains open.** This differential supplies a reproducible
 native comparison on a real proof. It needs the independently checked
 serializer and PCUIC correspondence, a self-contained environment,
-full checking and conversion charges, and the instantiated soundness and
-assumption evidence before the checkpoint can pass. The diagnostic input
-has no installed artifact or generation authority.
+the complete checker and conversion costs, and the instantiated soundness
+and assumption evidence before the checkpoint can pass. The diagnostic input
+has no installed artifact or generation authority. The
+[offline consumer](../implementation/contracts/production-admission.md#offline-cic-consumer)
+still needs those proofs and bindings before it can apply this account.
 
 ### Byte-backed term comparison
 
-Q48g compares two readers over M6.2b-0a's same canonical bytes and serialized environment. The candidate retains an immutable reference to the validated input and uses checked offsets for node and child accesses. Bound offsets, frame lengths, traversal work and the live index before using them. Include the retained input, index, work stack and conversion scratch together in the working-set measurement. Repeat the original, sealed-constant and restored-environment cases and the existing malformed and budget controls. Compare the peak arena and charged work with a reader that builds terms in the arena.
+Q48g's native comparison uses one header grammar over the identical
+diagnostic envelope and ordered dependencies. The command above replays the
+original, sealed, restored, malformed and budget cases under each of these
+representations.
 
-Treat wire sharing as a second comparison. Backward references must select complete validated nodes and preserve the meaning of free binder indices in the occurrence's context. Share a context-dependent computation only when its result can be reused under the same relevant typing environment. Verify a canonical sharing policy in the actual serializer/decoder correspondence and account for expansion work even when no expansion is stored. Measure the full envelope and resource costs before selecting a wire change.
+- `stored` keeps the decoded header and references to the children.
+- `indexed` keeps the checked header byte range and child references.
+  Every access reparses the header inside its original frame and checks
+  exact consumption and arity. An out-of-frame offset or changed child
+  count refuses.
+- `shared` adds a bounded table cleared between term frames. A backward
+  reference can select only an earlier complete closed subtree of the same
+  frame. A bucket match needs disjoint, identical bytes and native term
+  equality. An open term keeps its own entry even on matching bytes.
+  Repeated occurrences still pay for traversal and conversion. The
+  conversion pass must cost exactly as much as the unshared indexed pass.
+  Controls cover self-reference, overlap, differing bytes and a seeded
+  table hit for an open index whose binder could differ.
+
+`wire` measures the entire envelope. Each reader's `arena` includes that
+input, the prefix, the node representation, child references, any sharing
+table, temporary headers and accumulated conversion allocations. `stack`
+records peak slots. `bytes` adds the two peak allowances using the trial's
+fixed slot size. These are abstract representation charges. Each reader
+also builds native terms for validation. OCaml heap use, native
+type inference, universe graph operations, kernel reduction and actual
+memory wiping are outside this measurement.
+
+On the [recursive fixture](../../proofs/ProofSupport.v#nat_leb_trans) the
+stored reader used the least work. Indexing reduced the modeled working
+set, and closed-node sharing reduced it further at additional decode cost.
+Retain the current format. Choosing a resident representation still needs
+the checkpoint's complete committed environment, qualified judgment,
+serializer correspondence and concrete storage costs.
+
+Only the internal index reuses nodes. An encoding with wire references would
+need a canonical sharing policy proved in the serializer and decoder, a
+check of the binding and typing environment at each use, and charged
+expansion even for unmaterialized occurrences. Compare complete envelope
+and resource costs before selecting any wire change.
 
 ## Refinement endpoint and owner disposition
 

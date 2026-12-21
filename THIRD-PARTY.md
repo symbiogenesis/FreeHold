@@ -362,6 +362,9 @@ commands run in the external toolchain. FreeHold compares the returned
 lock and report locally and retains a development fixture with the
 FreeHold input bytes and these two records. The mapper sources and
 generated proof units stay in that toolchain.
+The [CIC credit trial](docs/assurance/cic-checker-qualification.md#native-wire-differential)
+optionally compiles [the pinned resource laws](https://github.com/symbiogenesis/HoldFast/blob/e81775977d77d8dfe36a05e1ec3507ec1404501e/tools/rocq/resource_credits.v)
+in temporary native storage. FreeHold distributes the client only.
 That revision's [license manifest](https://github.com/symbiogenesis/HoldFast/blob/e81775977d77d8dfe36a05e1ec3507ec1404501e/REUSE.toml)
 assigns Apache-2.0 to the tools and examples. The license texts match the
 previous pilot revision. The GitHub mark in `docs/github.svg` and the web
