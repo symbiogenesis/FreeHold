@@ -1623,6 +1623,9 @@ def _q25ba_reuse_check(
     if (holdfast_handoff_census.requires_packet_header(target_revision)
             and not holdfast_handoff_census.requires_packet_header(baseline_rev)):
         return None
+    if (holdfast_handoff_census.requires_rejections(target_revision)
+            and not holdfast_handoff_census.requires_rejections(baseline_rev)):
+        return None
     if not _git_is_ancestor(source, baseline_rev, target_revision):
         return None
     changed = _git_changed_files(source, baseline_rev, target_revision)

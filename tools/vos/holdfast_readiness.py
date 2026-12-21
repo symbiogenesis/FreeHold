@@ -2077,6 +2077,14 @@ def _checksum_loop(
                 "exit_blocks_proved": proof["exit_blocks_proved"],
                 "external_call_laws_proved": proof["external_call_laws_proved"],
             }
+            if holdfast_handoff_census.requires_rejections(handoff["git_revision"]):
+                for name in ("guards", "disjoint", "fill", "rejections"):
+                    unit = prefix[name]
+                    summary[name] = {
+                        "theorems": len(unit["statement_sha256"]),
+                        "additional_operations": len(unit["additional_operations"]),
+                        **{key: value for key, value in unit.items() if key.endswith("_proved")},
+                    }
     return summary
 
 
@@ -2794,6 +2802,9 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
     if (holdfast_handoff_census.requires_packet_header(revision)
             and not holdfast_handoff_census.requires_packet_header(q25ba_rev)):
         raise ReadinessError("q25ba: the active pin requires the packet Clight header replay")
+    if (holdfast_handoff_census.requires_rejections(revision)
+            and not holdfast_handoff_census.requires_rejections(q25ba_rev)):
+        raise ReadinessError("q25ba: the active pin requires the packet Clight rejection replay")
     handoff_verify_path = q25ba_dir / "handoff-verify.json"
     handoff_verify = _retained_json(handoff_verify_path) if record_exists(handoff_verify_path) else {}
     handoff = _load_json_object(q25ba_dir / "verifiedos-handoff.json.gz", gzipped=True)
@@ -3088,6 +3099,8 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
                 ready_locally.append("q25ba_pilot_review")
             if "header" in readiness_audits["packet_clight"]:
                 ready_locally.append("q25ba_conditional_header_reads")
+            if "rejections" in readiness_audits["packet_clight"]:
+                ready_locally.extend(("q25ba_conditional_framing_to_decision", "q25ba_conditional_rejection_returns"))
         if "Q25fe_smt_trial" in readiness_audits:
             ready_locally.append("q25fe_reflective_smt_checker")
 

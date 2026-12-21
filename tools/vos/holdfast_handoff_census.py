@@ -240,6 +240,44 @@ HEADER_SOURCES: Final = {
 }
 
 
+REJECTION_REVISION: Final = "6827a59de6c295dd482bc2d6aa88491483f04b48"
+# The framing and rejection observers, protected result stores and native
+# projections share the same two authored clients and proof inputs.
+REJECTION_SOURCES: Final = {
+    **HEADER_SOURCES,
+    "tools/rocq/native_packet.v": "cecda409567d9d67128e1db1363fb65ce42b0e4a83bf277d9f268ed99d73c380",
+    "tools/rocq/native_payload.v": "bcb9f2571117f5a3bc795fb29b2a127673f1f2e8e4f66c195de966ca2bc60592",
+    "tools/rocq/packet_guarded_resources.v": "18952e7adb509c03020194101cb0a8d29bae4e1dd39241643e9c40b9e611647b",
+    "tools/rocq/packet_result_storage.v": "7c0a820948092e7c58d8420f07a6ba38e02160a8da6987ee19eb6be919ff9a32",
+    "tools/toolchain/PacketClightDisjoint.v": "0cff4d4a87e5b0ffa8d472e3b8748f57d0d50045b9cbd82e03e08fcbb0716e0d",
+    "tools/toolchain/PacketClightFill.v": "8550ce674c416719802c2855cd51075df9f12adb2fd43748755a7085deed633a",
+    "tools/toolchain/PacketClightGuards.v": "c902a8174b791553f71cca2d6f88bc8789a957499deff6c1f94b16215ad98765",
+    "tools/toolchain/PacketClightHeader.v": "d325c9bfe72ee70e325f78b18257160719c3ef9d9e49ec1d05176b2b763ac768",
+    "tools/toolchain/PacketClightLink.v": "5bed32a97e57081d37c450d1f1e46c56f0742f1adb3dcd9eb24a3ee63b65b707",
+    "tools/toolchain/PacketClightReject.v": "2de2fe33fdbf4f588602c0569fa2c603001780dfb7a68b371eb408d701dbd860",
+    "tools/toolchain/PacketDisjoint.ml": "ca9db2f33f611dee37a465098667887decf29510ad419526a1abeb27723a9fcf",
+    "tools/toolchain/PacketFill.ml": "8923b5d6754e9833d546a0ec7ad6e08a2489c2d4420536297413c07001367351",
+    "tools/toolchain/PacketHeader.ml": "12d10ff5644acaba182723fb20b4d807d52e9c7d33f79029dc86dcf171fba922",
+    "tools/toolchain/PacketReject.ml": "682383d3c500621300ffe1c4c2bfc3ed6f40c1133db4707a73f5f1df78db9fdc",
+    "tools/toolchain/cli/holdfast_parser.py": "265ff1994bba0d3055e8a2e94524c7f6e2952169464868a0efc0b469e53846df",
+    "tools/toolchain/elaborate.py": "11c15ec097629724fbaacc94d06395363c42f6bd284d9934c09e7e7f878d5ddd",
+    "tools/toolchain/freehold_handoff.py": "4cb8f271d26bbca4fc1ff5a51a238e09a0e36fe003e306943661a03d84f0e8bf",
+    "tools/toolchain/native_packet_replay.py": "d1a1d68575ae06fadb0c4ae67f342a049278d5ea68bc9201730d5a77b7494000",
+    "tools/toolchain/native_payload_replay.py": "1d78bd9c35121cba206ba52f04e026fc56335e558dee3aeaea96d6dd32d34041",
+    "tools/toolchain/packet_clight_binding.py": "af8ce9bfb4b73cb9f645c90917e10f12c963e36bbc03f1c47bad84bba5fbb1bb",
+    "tools/toolchain/packet_clight_disjoint.py": "f81e30b288e9148a58ebb0d4b52611a4738b3da4399a99cfc396e04e554e21cd",
+    "tools/toolchain/packet_clight_fill.py": "e028015b7be548a6c6fe7edfe7a772b0e79b5f0b22d49a8164eed2450cdb230a",
+    "tools/toolchain/packet_clight_guards.py": "97b10f652fad577affc8efb9549570d8dff1966ccf8db3704ea70253df5f9e88",
+    "tools/toolchain/packet_clight_reject.py": "d84773f64dea53ef7aefaee2076b0b152c69a7a8e6755f9c2424fd2aab649237",
+    "tools/toolchain/packet_clight_representation.py": "c7dab62df81b760e35a24526bb2dec400545c4f13e014ac9fe3163b98d913d50",
+    "tools/toolchain/packet_entry.py": "efc49c6b3ce6c8f1449ea821a872a6b84e0032073b149002a1f969cd67f8549b",
+    "tools/toolchain/packet_entry_audit.py": "c9276c6d334dd297100e83bd510eb3afac6c25ea311b055338be9649a6620311",
+    "tools/toolchain/packet_protected.py": "369cd0abaf28fb3b6a948c8d9d6a43e0aa99dfa2e35ac5a0e76bc5bb84bc87bb",
+    "tools/toolchain/packet_source_core.py": "1697e872b26e012e739d4d35a5e15715f76c354e6300ff7e7765b6e7f7803bae",
+    "tools/toolchain/sync_lowering.py": "d74e68ed87820e322cbbcf95b21a8fa271e83b9f758255d398a109267602e761",
+}
+
+
 def requires_clight(revision: str) -> bool:
     """New packet handoffs bind erased span resources and the Q39 replay together."""
     return requires_packet_reconstruction(revision) and revision != RECONSTRUCTION_REVISION
@@ -278,6 +316,11 @@ def requires_packet_decision(revision: str) -> bool:
 def requires_packet_header(revision: str) -> bool:
     """The first validator decision replay predates the header reads."""
     return requires_packet_decision(revision) and revision != DECISION_REVISION
+
+
+def requires_rejections(revision: str) -> bool:
+    """The original header replay stopped before guard execution and either exit."""
+    return requires_packet_header(revision) and revision != HEADER_REVISION
 
 
 def uses_mapped_frontend(revision: str) -> bool:
@@ -535,7 +578,8 @@ def validate_handoff_census(
         NATIVE_V2_REVISION: NATIVE_V2_SOURCES,
         SLOT_REVISION: SLOT_SOURCES,
         DECISION_REVISION: DECISION_SOURCES,
-    }.get(revision, HEADER_SOURCES)
+        HEADER_REVISION: HEADER_SOURCES,
+    }.get(revision, REJECTION_SOURCES)
     for path, digest in reviewed_sources.items():
         _require(_closure_digest(closure, path) == digest, f"unreviewed source_closure input {path}")
     _require(_module_path("loop_borrowing") not in closure, "unreviewed Q25cf optional sibling")
