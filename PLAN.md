@@ -2633,6 +2633,39 @@ runtime controls and offline Rocq emission passed. The
 records the reviewed split. The dependency handoff records the remaining hosted
 and release acceptance checks.
 
+## Shared decisions and proof reuse
+
+Preserve public interfaces, security boundaries and refusal order. Check each
+change against the same inputs before and after it. Keep independent oracles.
+
+- **Placement and dispatch.** Use the kernel and desktop register entries to
+  simplify the scheduling design in [the kernel specification](docs/spec.md#7-kernel).
+  Distinguish frame admission, within-slot steps and production placement. Keep
+  every tenancy mode, bound, state-clearing rule and activation restriction.
+  Review all affected entry pairs and retain the production isolation tests.
+- **Phase schedules.** Share strict resource and table reading in the Q22e
+  schedule, mode and stall readers. Decode a schedule once. Share acceptance
+  steps and reconstruct failure paths from first visits in the service, mode and
+  completion checks. Verify the phase fixtures and independent reference cases
+  for ordered diagnostics, source digests, alternatives, traces, counts and
+  drain decisions. Check retained edges on long paths and preserve report bytes
+  for identical inputs apart from implementation identities.
+- **Custody and witness validation.** Share session binding checks and the
+  witness validator's policy verdict and common transition fields in their C
+  implementations. Check one well-formedness pass per policy verdict, error
+  precedence, state effects, exact wire bytes and separate digest domains with
+  the focused custody and witness harnesses and their mutation controls.
+- **Proofs.** Apply the [preservation boundary](docs/implementation/contracts/proof-structure.md#preservation-boundary)
+  to ExecutableIndex insertion and deletion reasoning and the device register
+  proof generator. Reuse publication arguments and the generic shift law.
+  Preserve all executable definitions, exported statements and assumptions.
+  Check the register projections and drift controls, compile the affected
+  modules and compare existing readings. Audit any new helper separately.
+
+Join through Host CI, all cold Guest lanes and the proof reading comparison
+against the pre-change revision. Retain target qualification and matched
+[hosted cost comparisons](tools/performance.md) for affected workloads.
+
 ## Tool-library simplifications
 
 The [completion log](docs/implementation/completion-log.md#markdown-validator-installation)
