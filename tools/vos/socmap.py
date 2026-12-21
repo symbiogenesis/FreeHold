@@ -13,7 +13,7 @@ import json
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Self
+from typing import Self, cast
 
 from . import jsonc, sailbundle
 from .jsonc import Json
@@ -312,7 +312,8 @@ def _aperture_table(apertures: list[Aperture]) -> list[str]:
 def composition(raw: bytes) -> tuple[dict[str, Json], dict[str, Json], list[Region]]:
     """Read a single composition snapshot and check its physical region ownership."""
     try:
-        loaded: Json = json.loads(jsonc.strip_comments(raw.decode("utf-8")), object_pairs_hook=unique_object)
+        text = jsonc.strip_comments(raw.decode("utf-8"))
+        loaded = cast("Json", json.loads(text, object_pairs_hook=unique_object))
     except ValueError as exc:
         raise MapError(f"{COMPOSITION} does not parse: {exc}") from exc
     if not isinstance(loaded, dict):
