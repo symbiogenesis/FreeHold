@@ -65,7 +65,7 @@ def identities(receipt: Mapping[str, Any]) -> dict[str, str]:
         if not isinstance(digest, str) or not re.fullmatch("[0-9a-f]{64}", digest):
             raise ValueError("invalid first-slice Sail digest")
     raw = json.dumps(observation, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("ascii")
-    result = {"elf": elf, "stdout": stdout, "observations": digest_bytes(raw)}
+    result: dict[str, str] = {"elf": elf, "stdout": stdout, "observations": digest_bytes(raw)}
     if holdfast_handoff_census.requires_rejections(receipt["producer_revision"]):
         fields = ("case", "before", "input", "after", "error", "copied", "view")
         projection = [{key: row[key] for key in fields} for row in calls]
