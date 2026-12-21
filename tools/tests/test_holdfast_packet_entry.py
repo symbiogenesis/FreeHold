@@ -13,6 +13,7 @@ from tests.harness import Case, ensure
 from vos import (
     composition_packet,
     dialect,
+    holdfast_handoff_census,
     holdfast_packet_caller,
     holdfast_packet_entry,
     image,
@@ -20,7 +21,8 @@ from vos import (
 )
 from vos.retained_evidence import read_record
 
-_REVISION = "a" * 40
+# The synthetic ELF exercises the guard in isolation, before mandatory caller replay.
+_REVISION = holdfast_handoff_census.HEADER_REVISION
 _BASE = 0x80000000
 _TOHOST = _BASE + 0x1000
 _RESULT = _TOHOST + 8
@@ -30,7 +32,9 @@ _LENGTH_READ = _GUARD + 4
 _BOUND_CHECK = _LENGTH_READ + 8
 _REFUSAL = _BOUND_CHECK + 8
 _BODY = _REFUSAL + 8
-_RESUME = _BODY + 4
+_RESULT_FIELDS = ((0, 4, 0), (4, 4, 1), (8, 8, 0), (16, 8, 64), (24, 8, 64), (32, 8, 8),
+                  (40, 4, 0), (44, 4, 0), (48, 4, 0))
+_RESUME = _BODY + 4 * len(_RESULT_FIELDS)
 _SYMBOLS = {
     "__holdfast_packet_checked_entry": (".text", _GUARD),
     "__holdfast_packet_descriptor_bound_check": (".text", _BOUND_CHECK),
@@ -48,7 +52,8 @@ _WORDS = {
     _REFUSAL - 4: dialect.encode("cjal", [0, _BODY], _REFUSAL - 4),
     _REFUSAL: dialect.encode("addiw", [10, 0, 1], _REFUSAL),
     _REFUSAL + 4: dialect.encode("cjalr", [0, 1, 0], _REFUSAL + 4),
-    _BODY: _NOP,
+    **{_BODY + 4 * i: dialect.encode("sw" if width == 4 else "sd", [5, offset, 11], 0)
+       for i, (offset, width, _) in enumerate(_RESULT_FIELDS)},
     _RESUME: _NOP,
 }
 
@@ -69,7 +74,9 @@ def _trace(length: int, *, guard_read: bool = False, omitted: int | None = None)
     if length == 32:
         steps.extend([(_REFUSAL, ["X 10 0 0000000000000001"]), (_REFUSAL + 4, [])])
     else:
-        steps.extend([(_REFUSAL - 4, []), (_BODY, [f"W {_RESULT:016X} 8 0 0000000100000000"])])
+        steps.append((_REFUSAL - 4, []))
+        for i, (offset, width, value) in enumerate(_RESULT_FIELDS):
+            steps.append((_BODY + 4 * i, [f"W {_RESULT + offset:016X} {width} 0 {value:0{2 * width}X}"]))
     steps.append((_RESUME, [f"W {_TOHOST:016X} 8 0 0000000000000001"]))
     result: list[str] = []
     for order, (pc, effects) in enumerate(step for step in steps if step[0] != omitted):
@@ -136,7 +143,8 @@ def _fixture_replays() -> None:
         result = holdfast_packet_entry.replay(path, _write(path, json.dumps(record).encode()), _REVISION)
         ensure(result["cases"] == {
             name: {"outcome": case["outcome"], "packet_capability_length": case["packet_capability_length"],
-                   "retired": 8, "trace_digest": case["normalized_trace_digest"]}
+                   "retired": 8 if name == "truncated" else 7 + len(_RESULT_FIELDS),
+                   "trace_digest": case["normalized_trace_digest"]}
             for name, case in record["cases"].items()
         }, "unexpected development replay verdict")
         result_cases = result["cases"]
@@ -166,6 +174,19 @@ def _altered_trace_refuses(name: str, lines: list[str], expected: str) -> None:
 
 def _guard_read_refuses() -> None:
     _altered_trace_refuses("truncated", _trace(32, guard_read=True), "guard or refusal path has a memory effect")
+
+
+def _framing_result_refusals() -> None:
+    lines = _trace(40)
+    for offset, width, _ in _RESULT_FIELDS[2:]:
+        index = next(i for i, line in enumerate(lines) if line.startswith(f"W {_RESULT + offset:016X} "))
+        changed = lines.copy()
+        changed[index] = changed[index][:-1] + "1"
+        _altered_trace_refuses("overlap", changed, "fresh FramingShort")
+        _altered_trace_refuses("short", lines[:index] + lines[index + 1:], "fresh FramingShort")
+        tagged = lines.copy()
+        tagged[index] = tagged[index].replace(f" {width} 0 ", f" {width} 1 ")
+        _altered_trace_refuses("short", tagged, "access to the framing result")
 
 
 def _guard_path_omissions_refuse() -> None:
@@ -353,6 +374,7 @@ def _caller_trace_controls() -> None:
 def cases() -> list[Case]:
     return [Case("holdfast-packet-entry-replays-bound-elf-and-trace", _fixture_replays),
             Case("holdfast-packet-entry-refuses-guard-memory-effect", _guard_read_refuses),
+            Case("holdfast-packet-entry-complete-framing-result", _framing_result_refusals),
             Case("holdfast-packet-entry-refuses-omitted-guard-instructions", _guard_path_omissions_refuse),
             Case("holdfast-packet-entry-retained-trace-refusals", _retained_trace_refusals),
             Case("holdfast-packet-entry-compiler-process-log-refusals", _compiler_process_logs_refusals),
