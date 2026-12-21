@@ -1,6 +1,7 @@
 # Paired inbox on two host endpoints
 
-Q50j's host case exercises the [private pair](../../spec.md#r-09-006d)
+Q50j's [host model](../../../tools/vos/paired_inbox.py#Transfer)
+exercises the [private pair](../../spec.md#r-09-006d)
 and [remote inbox effect](../../spec.md#r-12-032b). Each enrollment epoch
 permits one transaction in each direction. A transaction names its epoch,
 ordered devices, principals, running images and inboxes. Reversing the endpoints
@@ -38,6 +39,13 @@ integrity, independent matching material, trusted enrollment and time,
 private storage, no accessible backup and no compromise. It models no
 concrete key or cryptographic algorithm.
 
+The [private decoder](../../../tools/vos/paired_inbox.py#decode)
+reads an operation byte, a nonzero 64-bit snapshot identifier and a
+32-bit body length in network byte order. Only the document slot has
+space for payload bytes. Bytes beyond the declared length are zero
+and an all-zero envelope represents cover. The authenticated public
+transaction supplies the rest of the identity.
+
 ## Ordering and persistence
 
 The local holder can cancel before transmission. After transmission, no
@@ -57,9 +65,14 @@ with apparently available inventory. A fence permanently closes the old
 namespace before replacing a peer or reclaiming its transaction record.
 A replacement needs a greater epoch and independent provisioning. The
 inbox object survives ordinary retirement.
+Each endpoint seals its successor once. If only one seal succeeds,
+the route cannot be reused. Fresh provisioning and recovery from that
+outage remain external.
 
 ## Acceptance boundary
 
+Run `python tools/run.py test --only test_paired_inbox` for the
+[host controls](../../../tools/tests/test_paired_inbox.py).
 Exercise both directions with distinct full-size documents. Verify exact
 decoded meaning, cover and silence, endpoint and image binding, forged
 and replayed frames, repeated submissions, conflicting contents, independent
@@ -68,6 +81,10 @@ receiver revocation races, lost acknowledgements, query-only recovery,
 stale media and replay across retirement. Check every prefix of the bounded
 publication races for at most one durable write and compare the loss and
 restart cases with an independent outcome calculation.
+The races permute two deliveries, two publication attempts, a receiver
+restart, cancellation and expiry. The second campaign crosses every subset
+of lost frames with one cut per endpoint at each modeled boundary. The
+schedule comparison renames opaque values in first-seen order.
 
 This checkpoint leaves real provisioning and destruction, executable
 correspondence for both admitted images, physical storage and epoch rate
