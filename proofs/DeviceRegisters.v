@@ -72,8 +72,7 @@ Definition clint_mtimecmp_lo_get (word : N) : N :=
   N.land (N.shiftr word 0) 4294967295.
 Theorem clint_mtimecmp_lo_correct : forall word : N,
   clint_mtimecmp_lo_get word = declared_extract word clint_mtimecmp_lo_shift clint_mtimecmp_lo_width.
-Proof. intro word; change (N.land (N.shiftr word 0) (N.ones 32)
-  = declared_extract word 0 32); apply shift_mask_correct. Qed.
+Proof. exact (fun word => shift_mask_correct word clint_mtimecmp_lo_shift clint_mtimecmp_lo_width). Qed.
 
 Definition clint_mtimecmp_hi_shift : N := 32.
 Definition clint_mtimecmp_hi_width : N := 32.
@@ -81,8 +80,7 @@ Definition clint_mtimecmp_hi_get (word : N) : N :=
   N.land (N.shiftr word 32) 4294967295.
 Theorem clint_mtimecmp_hi_correct : forall word : N,
   clint_mtimecmp_hi_get word = declared_extract word clint_mtimecmp_hi_shift clint_mtimecmp_hi_width.
-Proof. intro word; change (N.land (N.shiftr word 32) (N.ones 32)
-  = declared_extract word 32 32); apply shift_mask_correct. Qed.
+Proof. exact (fun word => shift_mask_correct word clint_mtimecmp_hi_shift clint_mtimecmp_hi_width). Qed.
 
 Definition clint_mtime_lo_shift : N := 0.
 Definition clint_mtime_lo_width : N := 32.
@@ -90,8 +88,7 @@ Definition clint_mtime_lo_get (word : N) : N :=
   N.land (N.shiftr word 0) 4294967295.
 Theorem clint_mtime_lo_correct : forall word : N,
   clint_mtime_lo_get word = declared_extract word clint_mtime_lo_shift clint_mtime_lo_width.
-Proof. intro word; change (N.land (N.shiftr word 0) (N.ones 32)
-  = declared_extract word 0 32); apply shift_mask_correct. Qed.
+Proof. exact (fun word => shift_mask_correct word clint_mtime_lo_shift clint_mtime_lo_width). Qed.
 
 Definition clint_mtime_hi_shift : N := 32.
 Definition clint_mtime_hi_width : N := 32.
@@ -99,8 +96,7 @@ Definition clint_mtime_hi_get (word : N) : N :=
   N.land (N.shiftr word 32) 4294967295.
 Theorem clint_mtime_hi_correct : forall word : N,
   clint_mtime_hi_get word = declared_extract word clint_mtime_hi_shift clint_mtime_hi_width.
-Proof. intro word; change (N.land (N.shiftr word 32) (N.ones 32)
-  = declared_extract word 32 32); apply shift_mask_correct. Qed.
+Proof. exact (fun word => shift_mask_correct word clint_mtime_hi_shift clint_mtime_hi_width). Qed.
 
 Definition imsic_seteipnum_value_shift : N := 0.
 Definition imsic_seteipnum_value_width : N := 64.
@@ -108,8 +104,7 @@ Definition imsic_seteipnum_value_get (word : N) : N :=
   N.land (N.shiftr word 0) 18446744073709551615.
 Theorem imsic_seteipnum_value_correct : forall word : N,
   imsic_seteipnum_value_get word = declared_extract word imsic_seteipnum_value_shift imsic_seteipnum_value_width.
-Proof. intro word; change (N.land (N.shiftr word 0) (N.ones 64)
-  = declared_extract word 0 64); apply shift_mask_correct. Qed.
+Proof. exact (fun word => shift_mask_correct word imsic_seteipnum_value_shift imsic_seteipnum_value_width). Qed.
 
 Definition imsic_seteipnum_identity_shift : N := 0.
 Definition imsic_seteipnum_identity_width : N := 6.
@@ -117,8 +112,7 @@ Definition imsic_seteipnum_identity_get (word : N) : N :=
   N.land (N.shiftr word 0) 63.
 Theorem imsic_seteipnum_identity_correct : forall word : N,
   imsic_seteipnum_identity_get word = declared_extract word imsic_seteipnum_identity_shift imsic_seteipnum_identity_width.
-Proof. intro word; change (N.land (N.shiftr word 0) (N.ones 6)
-  = declared_extract word 0 6); apply shift_mask_correct. Qed.
+Proof. exact (fun word => shift_mask_correct word imsic_seteipnum_identity_shift imsic_seteipnum_identity_width). Qed.
 
 Definition imsic_eip_value_shift : N := 0.
 Definition imsic_eip_value_width : N := 64.
@@ -126,8 +120,7 @@ Definition imsic_eip_value_get (word : N) : N :=
   N.land (N.shiftr word 0) 18446744073709551615.
 Theorem imsic_eip_value_correct : forall word : N,
   imsic_eip_value_get word = declared_extract word imsic_eip_value_shift imsic_eip_value_width.
-Proof. intro word; change (N.land (N.shiftr word 0) (N.ones 64)
-  = declared_extract word 0 64); apply shift_mask_correct. Qed.
+Proof. exact (fun word => shift_mask_correct word imsic_eip_value_shift imsic_eip_value_width). Qed.
 
 Definition revocation_bitmap_word_value_shift : N := 0.
 Definition revocation_bitmap_word_value_width : N := 64.
@@ -135,8 +128,7 @@ Definition revocation_bitmap_word_value_get (word : N) : N :=
   N.land (N.shiftr word 0) 18446744073709551615.
 Theorem revocation_bitmap_word_value_correct : forall word : N,
   revocation_bitmap_word_value_get word = declared_extract word revocation_bitmap_word_value_shift revocation_bitmap_word_value_width.
-Proof. intro word; change (N.land (N.shiftr word 0) (N.ones 64)
-  = declared_extract word 0 64); apply shift_mask_correct. Qed.
+Proof. exact (fun word => shift_mask_correct word revocation_bitmap_word_value_shift revocation_bitmap_word_value_width). Qed.
 
 Definition otp_state_value_shift : N := 0.
 Definition otp_state_value_width : N := 64.
@@ -144,8 +136,7 @@ Definition otp_state_value_get (word : N) : N :=
   N.land (N.shiftr word 0) 18446744073709551615.
 Theorem otp_state_value_correct : forall word : N,
   otp_state_value_get word = declared_extract word otp_state_value_shift otp_state_value_width.
-Proof. intro word; change (N.land (N.shiftr word 0) (N.ones 64)
-  = declared_extract word 0 64); apply shift_mask_correct. Qed.
+Proof. exact (fun word => shift_mask_correct word otp_state_value_shift otp_state_value_width). Qed.
 
 Definition otp_burn_value_shift : N := 0.
 Definition otp_burn_value_width : N := 64.
@@ -153,8 +144,7 @@ Definition otp_burn_value_get (word : N) : N :=
   N.land (N.shiftr word 0) 18446744073709551615.
 Theorem otp_burn_value_correct : forall word : N,
   otp_burn_value_get word = declared_extract word otp_burn_value_shift otp_burn_value_width.
-Proof. intro word; change (N.land (N.shiftr word 0) (N.ones 64)
-  = declared_extract word 0 64); apply shift_mask_correct. Qed.
+Proof. exact (fun word => shift_mask_correct word otp_burn_value_shift otp_burn_value_width). Qed.
 
 Definition otp_dm_gate_gated_shift : N := 0.
 Definition otp_dm_gate_gated_width : N := 1.
@@ -162,8 +152,7 @@ Definition otp_dm_gate_gated_get (word : N) : N :=
   N.land (N.shiftr word 0) 1.
 Theorem otp_dm_gate_gated_correct : forall word : N,
   otp_dm_gate_gated_get word = declared_extract word otp_dm_gate_gated_shift otp_dm_gate_gated_width.
-Proof. intro word; change (N.land (N.shiftr word 0) (N.ones 1)
-  = declared_extract word 0 1); apply shift_mask_correct. Qed.
+Proof. exact (fun word => shift_mask_correct word otp_dm_gate_gated_shift otp_dm_gate_gated_width). Qed.
 
 Definition otp_fuse_count_value_shift : N := 0.
 Definition otp_fuse_count_value_width : N := 64.
@@ -171,8 +160,7 @@ Definition otp_fuse_count_value_get (word : N) : N :=
   N.land (N.shiftr word 0) 18446744073709551615.
 Theorem otp_fuse_count_value_correct : forall word : N,
   otp_fuse_count_value_get word = declared_extract word otp_fuse_count_value_shift otp_fuse_count_value_width.
-Proof. intro word; change (N.land (N.shiftr word 0) (N.ones 64)
-  = declared_extract word 0 64); apply shift_mask_correct. Qed.
+Proof. exact (fun word => shift_mask_correct word otp_fuse_count_value_shift otp_fuse_count_value_width). Qed.
 
 Definition otp_fuse_word_value_shift : N := 0.
 Definition otp_fuse_word_value_width : N := 64.
@@ -180,8 +168,7 @@ Definition otp_fuse_word_value_get (word : N) : N :=
   N.land (N.shiftr word 0) 18446744073709551615.
 Theorem otp_fuse_word_value_correct : forall word : N,
   otp_fuse_word_value_get word = declared_extract word otp_fuse_word_value_shift otp_fuse_word_value_width.
-Proof. intro word; change (N.land (N.shiftr word 0) (N.ones 64)
-  = declared_extract word 0 64); apply shift_mask_correct. Qed.
+Proof. exact (fun word => shift_mask_correct word otp_fuse_word_value_shift otp_fuse_word_value_width). Qed.
 
 Definition trng_draw_value_shift : N := 0.
 Definition trng_draw_value_width : N := 64.
@@ -189,8 +176,7 @@ Definition trng_draw_value_get (word : N) : N :=
   N.land (N.shiftr word 0) 18446744073709551615.
 Theorem trng_draw_value_correct : forall word : N,
   trng_draw_value_get word = declared_extract word trng_draw_value_shift trng_draw_value_width.
-Proof. intro word; change (N.land (N.shiftr word 0) (N.ones 64)
-  = declared_extract word 0 64); apply shift_mask_correct. Qed.
+Proof. exact (fun word => shift_mask_correct word trng_draw_value_shift trng_draw_value_width). Qed.
 
 Definition trng_health_started_shift : N := 0.
 Definition trng_health_started_width : N := 4.
@@ -198,8 +184,7 @@ Definition trng_health_started_get (word : N) : N :=
   N.land (N.shiftr word 0) 15.
 Theorem trng_health_started_correct : forall word : N,
   trng_health_started_get word = declared_extract word trng_health_started_shift trng_health_started_width.
-Proof. intro word; change (N.land (N.shiftr word 0) (N.ones 4)
-  = declared_extract word 0 4); apply shift_mask_correct. Qed.
+Proof. exact (fun word => shift_mask_correct word trng_health_started_shift trng_health_started_width). Qed.
 
 Definition trng_health_complete_shift : N := 32.
 Definition trng_health_complete_width : N := 1.
@@ -207,8 +192,7 @@ Definition trng_health_complete_get (word : N) : N :=
   N.land (N.shiftr word 32) 1.
 Theorem trng_health_complete_correct : forall word : N,
   trng_health_complete_get word = declared_extract word trng_health_complete_shift trng_health_complete_width.
-Proof. intro word; change (N.land (N.shiftr word 32) (N.ones 1)
-  = declared_extract word 32 1); apply shift_mask_correct. Qed.
+Proof. exact (fun word => shift_mask_correct word trng_health_complete_shift trng_health_complete_width). Qed.
 
 Definition trng_health_stopped_shift : N := 33.
 Definition trng_health_stopped_width : N := 1.
@@ -216,8 +200,7 @@ Definition trng_health_stopped_get (word : N) : N :=
   N.land (N.shiftr word 33) 1.
 Theorem trng_health_stopped_correct : forall word : N,
   trng_health_stopped_get word = declared_extract word trng_health_stopped_shift trng_health_stopped_width.
-Proof. intro word; change (N.land (N.shiftr word 33) (N.ones 1)
-  = declared_extract word 33 1); apply shift_mask_correct. Qed.
+Proof. exact (fun word => shift_mask_correct word trng_health_stopped_shift trng_health_stopped_width). Qed.
 
 Definition trng_sources_value_shift : N := 0.
 Definition trng_sources_value_width : N := 64.
@@ -225,8 +208,7 @@ Definition trng_sources_value_get (word : N) : N :=
   N.land (N.shiftr word 0) 18446744073709551615.
 Theorem trng_sources_value_correct : forall word : N,
   trng_sources_value_get word = declared_extract word trng_sources_value_shift trng_sources_value_width.
-Proof. intro word; change (N.land (N.shiftr word 0) (N.ones 64)
-  = declared_extract word 0 64); apply shift_mask_correct. Qed.
+Proof. exact (fun word => shift_mask_correct word trng_sources_value_shift trng_sources_value_width). Qed.
 
 Definition trng_budget_value_shift : N := 0.
 Definition trng_budget_value_width : N := 64.
@@ -234,8 +216,7 @@ Definition trng_budget_value_get (word : N) : N :=
   N.land (N.shiftr word 0) 18446744073709551615.
 Theorem trng_budget_value_correct : forall word : N,
   trng_budget_value_get word = declared_extract word trng_budget_value_shift trng_budget_value_width.
-Proof. intro word; change (N.land (N.shiftr word 0) (N.ones 64)
-  = declared_extract word 0 64); apply shift_mask_correct. Qed.
+Proof. exact (fun word => shift_mask_correct word trng_budget_value_shift trng_budget_value_width). Qed.
 
 Definition monotonic_counters_counter_value_shift : N := 0.
 Definition monotonic_counters_counter_value_width : N := 64.
@@ -243,8 +224,7 @@ Definition monotonic_counters_counter_value_get (word : N) : N :=
   N.land (N.shiftr word 0) 18446744073709551615.
 Theorem monotonic_counters_counter_value_correct : forall word : N,
   monotonic_counters_counter_value_get word = declared_extract word monotonic_counters_counter_value_shift monotonic_counters_counter_value_width.
-Proof. intro word; change (N.land (N.shiftr word 0) (N.ones 64)
-  = declared_extract word 0 64); apply shift_mask_correct. Qed.
+Proof. exact (fun word => shift_mask_correct word monotonic_counters_counter_value_shift monotonic_counters_counter_value_width). Qed.
 
 Definition monotonic_counters_advance_value_shift : N := 0.
 Definition monotonic_counters_advance_value_width : N := 64.
@@ -252,8 +232,7 @@ Definition monotonic_counters_advance_value_get (word : N) : N :=
   N.land (N.shiftr word 0) 18446744073709551615.
 Theorem monotonic_counters_advance_value_correct : forall word : N,
   monotonic_counters_advance_value_get word = declared_extract word monotonic_counters_advance_value_shift monotonic_counters_advance_value_width.
-Proof. intro word; change (N.land (N.shiftr word 0) (N.ones 64)
-  = declared_extract word 0 64); apply shift_mask_correct. Qed.
+Proof. exact (fun word => shift_mask_correct word monotonic_counters_advance_value_shift monotonic_counters_advance_value_width). Qed.
 
 Definition monotonic_counters_count_value_shift : N := 0.
 Definition monotonic_counters_count_value_width : N := 64.
@@ -261,8 +240,7 @@ Definition monotonic_counters_count_value_get (word : N) : N :=
   N.land (N.shiftr word 0) 18446744073709551615.
 Theorem monotonic_counters_count_value_correct : forall word : N,
   monotonic_counters_count_value_get word = declared_extract word monotonic_counters_count_value_shift monotonic_counters_count_value_width.
-Proof. intro word; change (N.land (N.shiftr word 0) (N.ones 64)
-  = declared_extract word 0 64); apply shift_mask_correct. Qed.
+Proof. exact (fun word => shift_mask_correct word monotonic_counters_count_value_shift monotonic_counters_count_value_width). Qed.
 
 Definition watchdog_nonce_value_shift : N := 0.
 Definition watchdog_nonce_value_width : N := 64.
@@ -270,8 +248,7 @@ Definition watchdog_nonce_value_get (word : N) : N :=
   N.land (N.shiftr word 0) 18446744073709551615.
 Theorem watchdog_nonce_value_correct : forall word : N,
   watchdog_nonce_value_get word = declared_extract word watchdog_nonce_value_shift watchdog_nonce_value_width.
-Proof. intro word; change (N.land (N.shiftr word 0) (N.ones 64)
-  = declared_extract word 0 64); apply shift_mask_correct. Qed.
+Proof. exact (fun word => shift_mask_correct word watchdog_nonce_value_shift watchdog_nonce_value_width). Qed.
 
 Definition watchdog_ticks_value_shift : N := 0.
 Definition watchdog_ticks_value_width : N := 64.
@@ -279,8 +256,7 @@ Definition watchdog_ticks_value_get (word : N) : N :=
   N.land (N.shiftr word 0) 18446744073709551615.
 Theorem watchdog_ticks_value_correct : forall word : N,
   watchdog_ticks_value_get word = declared_extract word watchdog_ticks_value_shift watchdog_ticks_value_width.
-Proof. intro word; change (N.land (N.shiftr word 0) (N.ones 64)
-  = declared_extract word 0 64); apply shift_mask_correct. Qed.
+Proof. exact (fun word => shift_mask_correct word watchdog_ticks_value_shift watchdog_ticks_value_width). Qed.
 
 Definition watchdog_pet_value_shift : N := 0.
 Definition watchdog_pet_value_width : N := 64.
@@ -288,8 +264,7 @@ Definition watchdog_pet_value_get (word : N) : N :=
   N.land (N.shiftr word 0) 18446744073709551615.
 Theorem watchdog_pet_value_correct : forall word : N,
   watchdog_pet_value_get word = declared_extract word watchdog_pet_value_shift watchdog_pet_value_width.
-Proof. intro word; change (N.land (N.shiftr word 0) (N.ones 64)
-  = declared_extract word 0 64); apply shift_mask_correct. Qed.
+Proof. exact (fun word => shift_mask_correct word watchdog_pet_value_shift watchdog_pet_value_width). Qed.
 
 Definition watchdog_bitten_latched_shift : N := 0.
 Definition watchdog_bitten_latched_width : N := 1.
@@ -297,8 +272,7 @@ Definition watchdog_bitten_latched_get (word : N) : N :=
   N.land (N.shiftr word 0) 1.
 Theorem watchdog_bitten_latched_correct : forall word : N,
   watchdog_bitten_latched_get word = declared_extract word watchdog_bitten_latched_shift watchdog_bitten_latched_width.
-Proof. intro word; change (N.land (N.shiftr word 0) (N.ones 1)
-  = declared_extract word 0 1); apply shift_mask_correct. Qed.
+Proof. exact (fun word => shift_mask_correct word watchdog_bitten_latched_shift watchdog_bitten_latched_width). Qed.
 
 Definition watchdog_early_value_shift : N := 0.
 Definition watchdog_early_value_width : N := 64.
@@ -306,8 +280,7 @@ Definition watchdog_early_value_get (word : N) : N :=
   N.land (N.shiftr word 0) 18446744073709551615.
 Theorem watchdog_early_value_correct : forall word : N,
   watchdog_early_value_get word = declared_extract word watchdog_early_value_shift watchdog_early_value_width.
-Proof. intro word; change (N.land (N.shiftr word 0) (N.ones 64)
-  = declared_extract word 0 64); apply shift_mask_correct. Qed.
+Proof. exact (fun word => shift_mask_correct word watchdog_early_value_shift watchdog_early_value_width). Qed.
 
 Definition watchdog_late_value_shift : N := 0.
 Definition watchdog_late_value_width : N := 64.
@@ -315,8 +288,7 @@ Definition watchdog_late_value_get (word : N) : N :=
   N.land (N.shiftr word 0) 18446744073709551615.
 Theorem watchdog_late_value_correct : forall word : N,
   watchdog_late_value_get word = declared_extract word watchdog_late_value_shift watchdog_late_value_width.
-Proof. intro word; change (N.land (N.shiftr word 0) (N.ones 64)
-  = declared_extract word 0 64); apply shift_mask_correct. Qed.
+Proof. exact (fun word => shift_mask_correct word watchdog_late_value_shift watchdog_late_value_width). Qed.
 
 Definition boot_control_boot_target_value_shift : N := 0.
 Definition boot_control_boot_target_value_width : N := 64.
@@ -324,8 +296,7 @@ Definition boot_control_boot_target_value_get (word : N) : N :=
   N.land (N.shiftr word 0) 18446744073709551615.
 Theorem boot_control_boot_target_value_correct : forall word : N,
   boot_control_boot_target_value_get word = declared_extract word boot_control_boot_target_value_shift boot_control_boot_target_value_width.
-Proof. intro word; change (N.land (N.shiftr word 0) (N.ones 64)
-  = declared_extract word 0 64); apply shift_mask_correct. Qed.
+Proof. exact (fun word => shift_mask_correct word boot_control_boot_target_value_shift boot_control_boot_target_value_width). Qed.
 
 Definition boot_control_slot_value_shift : N := 0.
 Definition boot_control_slot_value_width : N := 64.
@@ -333,8 +304,7 @@ Definition boot_control_slot_value_get (word : N) : N :=
   N.land (N.shiftr word 0) 18446744073709551615.
 Theorem boot_control_slot_value_correct : forall word : N,
   boot_control_slot_value_get word = declared_extract word boot_control_slot_value_shift boot_control_slot_value_width.
-Proof. intro word; change (N.land (N.shiftr word 0) (N.ones 64)
-  = declared_extract word 0 64); apply shift_mask_correct. Qed.
+Proof. exact (fun word => shift_mask_correct word boot_control_slot_value_shift boot_control_slot_value_width). Qed.
 
 Definition boot_control_attempts_value_shift : N := 0.
 Definition boot_control_attempts_value_width : N := 64.
@@ -342,8 +312,7 @@ Definition boot_control_attempts_value_get (word : N) : N :=
   N.land (N.shiftr word 0) 18446744073709551615.
 Theorem boot_control_attempts_value_correct : forall word : N,
   boot_control_attempts_value_get word = declared_extract word boot_control_attempts_value_shift boot_control_attempts_value_width.
-Proof. intro word; change (N.land (N.shiftr word 0) (N.ones 64)
-  = declared_extract word 0 64); apply shift_mask_correct. Qed.
+Proof. exact (fun word => shift_mask_correct word boot_control_attempts_value_shift boot_control_attempts_value_width). Qed.
 
 Definition boot_control_release_value_shift : N := 0.
 Definition boot_control_release_value_width : N := 64.
@@ -351,8 +320,7 @@ Definition boot_control_release_value_get (word : N) : N :=
   N.land (N.shiftr word 0) 18446744073709551615.
 Theorem boot_control_release_value_correct : forall word : N,
   boot_control_release_value_get word = declared_extract word boot_control_release_value_shift boot_control_release_value_width.
-Proof. intro word; change (N.land (N.shiftr word 0) (N.ones 64)
-  = declared_extract word 0 64); apply shift_mask_correct. Qed.
+Proof. exact (fun word => shift_mask_correct word boot_control_release_value_shift boot_control_release_value_width). Qed.
 
 Definition blkdev_version_value_shift : N := 0.
 Definition blkdev_version_value_width : N := 64.
@@ -360,8 +328,7 @@ Definition blkdev_version_value_get (word : N) : N :=
   N.land (N.shiftr word 0) 18446744073709551615.
 Theorem blkdev_version_value_correct : forall word : N,
   blkdev_version_value_get word = declared_extract word blkdev_version_value_shift blkdev_version_value_width.
-Proof. intro word; change (N.land (N.shiftr word 0) (N.ones 64)
-  = declared_extract word 0 64); apply shift_mask_correct. Qed.
+Proof. exact (fun word => shift_mask_correct word blkdev_version_value_shift blkdev_version_value_width). Qed.
 
 Definition blkdev_block_bytes_value_shift : N := 0.
 Definition blkdev_block_bytes_value_width : N := 64.
@@ -369,8 +336,7 @@ Definition blkdev_block_bytes_value_get (word : N) : N :=
   N.land (N.shiftr word 0) 18446744073709551615.
 Theorem blkdev_block_bytes_value_correct : forall word : N,
   blkdev_block_bytes_value_get word = declared_extract word blkdev_block_bytes_value_shift blkdev_block_bytes_value_width.
-Proof. intro word; change (N.land (N.shiftr word 0) (N.ones 64)
-  = declared_extract word 0 64); apply shift_mask_correct. Qed.
+Proof. exact (fun word => shift_mask_correct word blkdev_block_bytes_value_shift blkdev_block_bytes_value_width). Qed.
 
 Definition blkdev_block_count_value_shift : N := 0.
 Definition blkdev_block_count_value_width : N := 64.
@@ -378,8 +344,7 @@ Definition blkdev_block_count_value_get (word : N) : N :=
   N.land (N.shiftr word 0) 18446744073709551615.
 Theorem blkdev_block_count_value_correct : forall word : N,
   blkdev_block_count_value_get word = declared_extract word blkdev_block_count_value_shift blkdev_block_count_value_width.
-Proof. intro word; change (N.land (N.shiftr word 0) (N.ones 64)
-  = declared_extract word 0 64); apply shift_mask_correct. Qed.
+Proof. exact (fun word => shift_mask_correct word blkdev_block_count_value_shift blkdev_block_count_value_width). Qed.
 
 Definition blkdev_status_value_shift : N := 0.
 Definition blkdev_status_value_width : N := 64.
@@ -387,8 +352,7 @@ Definition blkdev_status_value_get (word : N) : N :=
   N.land (N.shiftr word 0) 18446744073709551615.
 Theorem blkdev_status_value_correct : forall word : N,
   blkdev_status_value_get word = declared_extract word blkdev_status_value_shift blkdev_status_value_width.
-Proof. intro word; change (N.land (N.shiftr word 0) (N.ones 64)
-  = declared_extract word 0 64); apply shift_mask_correct. Qed.
+Proof. exact (fun word => shift_mask_correct word blkdev_status_value_shift blkdev_status_value_width). Qed.
 
 Definition blkdev_result_value_shift : N := 0.
 Definition blkdev_result_value_width : N := 64.
@@ -396,8 +360,7 @@ Definition blkdev_result_value_get (word : N) : N :=
   N.land (N.shiftr word 0) 18446744073709551615.
 Theorem blkdev_result_value_correct : forall word : N,
   blkdev_result_value_get word = declared_extract word blkdev_result_value_shift blkdev_result_value_width.
-Proof. intro word; change (N.land (N.shiftr word 0) (N.ones 64)
-  = declared_extract word 0 64); apply shift_mask_correct. Qed.
+Proof. exact (fun word => shift_mask_correct word blkdev_result_value_shift blkdev_result_value_width). Qed.
 
 Definition blkdev_block_value_shift : N := 0.
 Definition blkdev_block_value_width : N := 64.
@@ -405,8 +368,7 @@ Definition blkdev_block_value_get (word : N) : N :=
   N.land (N.shiftr word 0) 18446744073709551615.
 Theorem blkdev_block_value_correct : forall word : N,
   blkdev_block_value_get word = declared_extract word blkdev_block_value_shift blkdev_block_value_width.
-Proof. intro word; change (N.land (N.shiftr word 0) (N.ones 64)
-  = declared_extract word 0 64); apply shift_mask_correct. Qed.
+Proof. exact (fun word => shift_mask_correct word blkdev_block_value_shift blkdev_block_value_width). Qed.
 
 Definition blkdev_command_value_shift : N := 0.
 Definition blkdev_command_value_width : N := 64.
@@ -414,8 +376,7 @@ Definition blkdev_command_value_get (word : N) : N :=
   N.land (N.shiftr word 0) 18446744073709551615.
 Theorem blkdev_command_value_correct : forall word : N,
   blkdev_command_value_get word = declared_extract word blkdev_command_value_shift blkdev_command_value_width.
-Proof. intro word; change (N.land (N.shiftr word 0) (N.ones 64)
-  = declared_extract word 0 64); apply shift_mask_correct. Qed.
+Proof. exact (fun word => shift_mask_correct word blkdev_command_value_shift blkdev_command_value_width). Qed.
 
 Definition blkdev_ack_value_shift : N := 0.
 Definition blkdev_ack_value_width : N := 64.
@@ -423,8 +384,7 @@ Definition blkdev_ack_value_get (word : N) : N :=
   N.land (N.shiftr word 0) 18446744073709551615.
 Theorem blkdev_ack_value_correct : forall word : N,
   blkdev_ack_value_get word = declared_extract word blkdev_ack_value_shift blkdev_ack_value_width.
-Proof. intro word; change (N.land (N.shiftr word 0) (N.ones 64)
-  = declared_extract word 0 64); apply shift_mask_correct. Qed.
+Proof. exact (fun word => shift_mask_correct word blkdev_ack_value_shift blkdev_ack_value_width). Qed.
 
 Definition blkdev_data_value_shift : N := 0.
 Definition blkdev_data_value_width : N := 64.
@@ -432,8 +392,7 @@ Definition blkdev_data_value_get (word : N) : N :=
   N.land (N.shiftr word 0) 18446744073709551615.
 Theorem blkdev_data_value_correct : forall word : N,
   blkdev_data_value_get word = declared_extract word blkdev_data_value_shift blkdev_data_value_width.
-Proof. intro word; change (N.land (N.shiftr word 0) (N.ones 64)
-  = declared_extract word 0 64); apply shift_mask_correct. Qed.
+Proof. exact (fun word => shift_mask_correct word blkdev_data_value_shift blkdev_data_value_width). Qed.
 
 Definition htif_tohost_payload_shift : N := 0.
 Definition htif_tohost_payload_width : N := 48.
@@ -441,8 +400,7 @@ Definition htif_tohost_payload_get (word : N) : N :=
   N.land (N.shiftr word 0) 281474976710655.
 Theorem htif_tohost_payload_correct : forall word : N,
   htif_tohost_payload_get word = declared_extract word htif_tohost_payload_shift htif_tohost_payload_width.
-Proof. intro word; change (N.land (N.shiftr word 0) (N.ones 48)
-  = declared_extract word 0 48); apply shift_mask_correct. Qed.
+Proof. exact (fun word => shift_mask_correct word htif_tohost_payload_shift htif_tohost_payload_width). Qed.
 
 Definition htif_tohost_cmd_shift : N := 48.
 Definition htif_tohost_cmd_width : N := 8.
@@ -450,8 +408,7 @@ Definition htif_tohost_cmd_get (word : N) : N :=
   N.land (N.shiftr word 48) 255.
 Theorem htif_tohost_cmd_correct : forall word : N,
   htif_tohost_cmd_get word = declared_extract word htif_tohost_cmd_shift htif_tohost_cmd_width.
-Proof. intro word; change (N.land (N.shiftr word 48) (N.ones 8)
-  = declared_extract word 48 8); apply shift_mask_correct. Qed.
+Proof. exact (fun word => shift_mask_correct word htif_tohost_cmd_shift htif_tohost_cmd_width). Qed.
 
 Definition htif_tohost_device_shift : N := 56.
 Definition htif_tohost_device_width : N := 8.
@@ -459,8 +416,7 @@ Definition htif_tohost_device_get (word : N) : N :=
   N.land (N.shiftr word 56) 255.
 Theorem htif_tohost_device_correct : forall word : N,
   htif_tohost_device_get word = declared_extract word htif_tohost_device_shift htif_tohost_device_width.
-Proof. intro word; change (N.land (N.shiftr word 56) (N.ones 8)
-  = declared_extract word 56 8); apply shift_mask_correct. Qed.
+Proof. exact (fun word => shift_mask_correct word htif_tohost_device_shift htif_tohost_device_width). Qed.
 
 Definition htif_tohost_lo_shift : N := 0.
 Definition htif_tohost_lo_width : N := 32.
@@ -468,8 +424,7 @@ Definition htif_tohost_lo_get (word : N) : N :=
   N.land (N.shiftr word 0) 4294967295.
 Theorem htif_tohost_lo_correct : forall word : N,
   htif_tohost_lo_get word = declared_extract word htif_tohost_lo_shift htif_tohost_lo_width.
-Proof. intro word; change (N.land (N.shiftr word 0) (N.ones 32)
-  = declared_extract word 0 32); apply shift_mask_correct. Qed.
+Proof. exact (fun word => shift_mask_correct word htif_tohost_lo_shift htif_tohost_lo_width). Qed.
 
 Definition htif_tohost_hi_shift : N := 32.
 Definition htif_tohost_hi_width : N := 32.
@@ -477,8 +432,7 @@ Definition htif_tohost_hi_get (word : N) : N :=
   N.land (N.shiftr word 32) 4294967295.
 Theorem htif_tohost_hi_correct : forall word : N,
   htif_tohost_hi_get word = declared_extract word htif_tohost_hi_shift htif_tohost_hi_width.
-Proof. intro word; change (N.land (N.shiftr word 32) (N.ones 32)
-  = declared_extract word 32 32); apply shift_mask_correct. Qed.
+Proof. exact (fun word => shift_mask_correct word htif_tohost_hi_shift htif_tohost_hi_width). Qed.
 
 Definition htif_tohost_payload_hi_shift : N := 32.
 Definition htif_tohost_payload_hi_width : N := 16.
@@ -486,8 +440,7 @@ Definition htif_tohost_payload_hi_get (word : N) : N :=
   N.land (N.shiftr word 32) 65535.
 Theorem htif_tohost_payload_hi_correct : forall word : N,
   htif_tohost_payload_hi_get word = declared_extract word htif_tohost_payload_hi_shift htif_tohost_payload_hi_width.
-Proof. intro word; change (N.land (N.shiftr word 32) (N.ones 16)
-  = declared_extract word 32 16); apply shift_mask_correct. Qed.
+Proof. exact (fun word => shift_mask_correct word htif_tohost_payload_hi_shift htif_tohost_payload_hi_width). Qed.
 
 Definition htif_tohost_terminal_byte_shift : N := 0.
 Definition htif_tohost_terminal_byte_width : N := 8.
@@ -495,8 +448,7 @@ Definition htif_tohost_terminal_byte_get (word : N) : N :=
   N.land (N.shiftr word 0) 255.
 Theorem htif_tohost_terminal_byte_correct : forall word : N,
   htif_tohost_terminal_byte_get word = declared_extract word htif_tohost_terminal_byte_shift htif_tohost_terminal_byte_width.
-Proof. intro word; change (N.land (N.shiftr word 0) (N.ones 8)
-  = declared_extract word 0 8); apply shift_mask_correct. Qed.
+Proof. exact (fun word => shift_mask_correct word htif_tohost_terminal_byte_shift htif_tohost_terminal_byte_width). Qed.
 
 Definition htif_tohost_exit_flag_shift : N := 0.
 Definition htif_tohost_exit_flag_width : N := 1.
@@ -504,8 +456,7 @@ Definition htif_tohost_exit_flag_get (word : N) : N :=
   N.land (N.shiftr word 0) 1.
 Theorem htif_tohost_exit_flag_correct : forall word : N,
   htif_tohost_exit_flag_get word = declared_extract word htif_tohost_exit_flag_shift htif_tohost_exit_flag_width.
-Proof. intro word; change (N.land (N.shiftr word 0) (N.ones 1)
-  = declared_extract word 0 1); apply shift_mask_correct. Qed.
+Proof. exact (fun word => shift_mask_correct word htif_tohost_exit_flag_shift htif_tohost_exit_flag_width). Qed.
 
 Definition htif_tohost_exit_code_shift : N := 1.
 Definition htif_tohost_exit_code_width : N := 47.
@@ -513,5 +464,4 @@ Definition htif_tohost_exit_code_get (word : N) : N :=
   N.land (N.shiftr word 1) 140737488355327.
 Theorem htif_tohost_exit_code_correct : forall word : N,
   htif_tohost_exit_code_get word = declared_extract word htif_tohost_exit_code_shift htif_tohost_exit_code_width.
-Proof. intro word; change (N.land (N.shiftr word 1) (N.ones 47)
-  = declared_extract word 1 47); apply shift_mask_correct. Qed.
+Proof. exact (fun word => shift_mask_correct word htif_tohost_exit_code_shift htif_tohost_exit_code_width). Qed.

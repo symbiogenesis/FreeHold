@@ -274,8 +274,7 @@ def _gallina(layout: Layout) -> str:
                   f"  N.land (N.shiftr word {field.lsb}) {field.mask}.",
                   f"Theorem {name}_correct : forall word : N,",
                   f"  {name}_get word = declared_extract word {name}_shift {name}_width.",
-                  f"Proof. intro word; change (N.land (N.shiftr word {field.lsb}) (N.ones {field.width})",
-                  f"  = declared_extract word {field.lsb} {field.width}); apply shift_mask_correct. Qed."]
+                  f"Proof. exact (fun word => shift_mask_correct word {name}_shift {name}_width). Qed."]
     lines.append("")
     return "\n".join(lines)
 
