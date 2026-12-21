@@ -285,6 +285,22 @@ _PACKET_SPAN_THEOREMS: Final = {
         "PacketResources.span_classifier", "PacketResources.span_resources", "PacketResources.span_controls",
     ),
 }
+_PACKET_STORED_THEOREMS: Final = {
+    **_PACKET_SPAN_THEOREMS,
+    "package_theorems": (
+        *_PACKET_SPAN_THEOREMS["package_theorems"][:-1],
+        "binding_guarded_resources", "binding_stored_result", "binding_entry_scenarios", "binding_reconstructed_packet",
+    ),
+    "reconstruction_theorems": (
+        *_PACKET_SPAN_THEOREMS["reconstruction_theorems"],
+        "PacketGuardedResources.checked_descriptors", "PacketGuardedResources.resource_inputs",
+        "PacketGuardedResources.metadata_refusal", "PacketGuardedResources.metadata_frame",
+        "PacketGuardedResources.guarded_execution", "PacketGuardedResources.history_controls",
+        "PacketResultStorage.published_fields", "PacketResultStorage.publication_frame",
+        "PacketResultStorage.read_view_descriptor", "PacketResultStorage.stored_result", "PacketResultStorage.result_controls",
+    ),
+}
+_PACKET_STORED_BINDING: Final = "e9c29bf29f00df65167782d0e23aaa997c042827cbbe956fe209a9443500493b"
 _PACKET_SPAN_BINDING: Final = "d41c2f34727edbc8619785a2077a8b195d9c0d108f065423bc2c9cc16dd2610f"
 _PACKET_RECONSTRUCTION_BINDING: Final = "37caa1d9eee066e1ad6b66045750ef3790b260db08d5021f55f5fd8cc7f07802"
 _PACKET_INLINE_COMPARISON: Final = "c2ae696d25a767fdbc936ea7eab30cb51be273ac42bfe112bff399c99e0f36aa"
@@ -965,6 +981,10 @@ def _verify_packet_composed(
     }
     if holdfast_handoff_census.requires_packet_reconstruction(revision):
         committed += ("packet_contract.v", "packet_auxiliary.v", "packet_laws.v", "packet_resources.v")
+        if holdfast_handoff_census.requires_rejections(revision):
+            committed += (
+                "packet_entry_exclusion.v", "packet_entry_bridge.v", "packet_guarded_resources.v", "packet_result_storage.v",
+            )
         # FirstSlice now imports a shared prelude, unlike the complete elaboration in the package.
         generated.update(_module_proof_units(coverage, package))
     elif "module_erasure" in coverage:
@@ -1238,7 +1258,9 @@ def _verify_packet_file(core: Mapping[str, Any], rocq: Mapping[str, Any], revisi
     """Recover all top-level intervals from the exact FirstSlice source, including its outcome definitions."""
     reconstruct = holdfast_handoff_census.requires_packet_reconstruction(revision)
     theorems = _PACKET_RECONSTRUCTION_THEOREMS if reconstruct else _PACKET_FILE_THEOREMS
-    if holdfast_handoff_census.requires_clight(revision):
+    if holdfast_handoff_census.requires_rejections(revision):
+        theorems = _PACKET_STORED_THEOREMS
+    elif holdfast_handoff_census.requires_clight(revision):
         theorems = _PACKET_SPAN_THEOREMS
     for field, names in theorems.items():
         if rocq.get(field) != list(names):
@@ -1353,11 +1375,14 @@ def verify_packet_guard_proof(core: Mapping[str, Any], rocq: Mapping[str, Any], 
     if inputs_required:
         _verify_packet_guard_inputs(core, package)
         if reconstruct:
+            binding = _PACKET_RECONSTRUCTION_BINDING
+            if holdfast_handoff_census.requires_rejections(revision):
+                binding = _PACKET_STORED_BINDING
+            elif holdfast_handoff_census.requires_clight(revision):
+                binding = _PACKET_SPAN_BINDING
             expected_units = {
                 "packet_authored_core.v": holdfast_handoff_census.RECONSTRUCTION_SOURCES[_PACKET_SOURCE_CORE_PROOF],
-                "PacketAuthoredBinding.v": (
-                    _PACKET_SPAN_BINDING if holdfast_handoff_census.requires_clight(revision) else _PACKET_RECONSTRUCTION_BINDING
-                ),
+                "PacketAuthoredBinding.v": binding,
             }
         elif file_required:
             expected_units = _PACKET_FILE_UNITS
@@ -3074,6 +3099,8 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
                 ready_locally.extend(("q25at_packet_file_and_outcome_equations", "q25as_authored_caller_restoration"))
             if "module_erasure" in readiness_audits["Q25at_source_core"]:
                 ready_locally.extend(("q25at_packet_module_erasure_and_reconstruction", "q25at_packet_guard_word_equations"))
+                if holdfast_handoff_census.requires_rejections(q25ba_rev):
+                    ready_locally.extend(("q25at_guarded_packet_resources", "q25at_stored_packet_result_and_entry_scenarios"))
         if "packet_clight" in readiness_audits:
             ready_locally.extend(("q25at_erased_packet_span_resources", "q25ba_typed_clight_additions"))
             if "representation" in readiness_audits["packet_clight"]:
