@@ -558,6 +558,36 @@ a surviving tag, a changed trap and a false success. The retained cleanup
 driver exercises every selected call at both placements with the original
 compiler stream and simulator.
 
+### Current copy handoff
+
+Run `python tools/run.py composer export-copy-handoff --ccomp PATH --output out/copy-handoff`
+with the qualified Q39 compiler's guest path and a fresh output directory.
+The [exporter](../vos/composition_copy_handoff.py#export) prepares and lowers
+the current standalone copy source closure. It checks the compiler, lock,
+receipts, preprocessor and headers before lowering and again before publishing
+the report. The complete compiler and adapter stream, executable bytes, empty
+service initializer and public ABI offsets must match the qualified product.
+The new record retains its own source and preprocessing identities.
+
+The output contains `package.s`, `lower.elf`, `upper.elf` and `handoff.json`.
+Use only a directory with the final report. A failed run can leave intermediate
+files. The report records the complete service instruction sequence by opcode,
+including the breakpoint guard, and both layouts' physical loads, public entry
+addresses, private frames and expected grants. This inventory comes from the
+assembler. The independent TAL decoder and derivation remain open.
+
+The rebuilt images match the [terminal cleanup campaign](../../docs/implementation/contracts/boot-roster.md#terminal-copy-service-cleanup)
+at both placements on normal completion and with a fault at each selected entry.
+The lower placement's original success and initialization-fault traces support
+raw replay. The reader checks transfers against the reconstructed loads,
+replays every RAM read against the initializer and preceding stores, and
+requires no live RAM tag after cleanup. The other cases have image digest
+comparisons only. The recorded execution used the historical Sail model.
+Fresh target execution, the installed kernel switcher, authenticated wiring
+and full roster admission remain open.
+
+[Fresh copy lowering and retained caller replay](../../docs/implementation/retained-evidence/m71a-copy-handoff-20261220/manifest.json), SHA256 `ec6b0dea6c4253409f0cddc3621eeb7582f000cbcead170139d7eadd9dc94a6e`.
+
 ### Placement and build bindings
 
 Image entries may be unresolved; a declared entry follows the boot contract's

@@ -7,12 +7,15 @@ import sys
 from pathlib import Path
 
 from vos import (
+    asm,
     composer,
     composition_copy,
     composition_copy_activation,
+    composition_copy_handoff,
     composition_mmode,
     composition_staged,
     corpus,
+    env,
     fixed_composition,
     island_binding,
     source_bindings,
@@ -192,6 +195,10 @@ def main(argv: list[str] | None = None) -> int:
                                          help="replay the retained Q39-qualified copy-service product")
     qualified_copy.add_argument("prepared", type=Path, help="retained copy-package input directory")
     qualified_copy.add_argument("target", type=Path, help="retained copy-package target directory")
+    handoff = commands.add_parser("export-copy-handoff", suggest_on_error=True,
+                                  help="lower current copy sources and join the retained private caller")
+    handoff.add_argument("--ccomp", required=True, type=Path)
+    handoff.add_argument("--output", required=True, help="fresh directory under out/")
     activation = commands.add_parser("inspect-copy-activation", suggest_on_error=True,
                                      help="inspect the exact retained copy-service ELF and Sail handoff")
     activation.add_argument("elf", type=Path)
@@ -276,6 +283,12 @@ def main(argv: list[str] | None = None) -> int:
                               "payload": record["payload"], "installed_mapping": record["installed_mapping"],
                               "production_admission": False, "final_target_acceptance": False}, indent=2))
             return 0
+        if args.command == "export-copy-handoff":
+            work = env.load(toolchain=False).lane_root / "copy-handoff"
+            with env.hold_lock(work, "standalone copy handoff"):
+                summary = composition_copy_handoff.export(root, args.ccomp, work, args.output)
+            print(composer.canonical_bytes(summary).decode(), end="")
+            return 0
         if args.command == "inspect-copy-activation":
             report = composition_copy_activation.inspect(
                 root, args.elf, args.trace, require_contained_code=args.require_contained_code)
@@ -335,6 +348,6 @@ def main(argv: list[str] | None = None) -> int:
                   else composer.compare_reference(root))
         print(json.dumps(result, indent=2))
         return 0 if result["passed"] else 1
-    except (OSError, ValueError) as error:
+    except (OSError, ValueError, asm.AsmError) as error:
         print(f"FAIL composer: {error}")
         return 1
