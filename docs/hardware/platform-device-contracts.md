@@ -218,8 +218,9 @@ Keep the raw memory tag for `cloadtags`. The
 [device-port simulation](../../tools/cheri-equiv/vos_device_port_test.cpp)
 compares the filter with the expected tag for each single-bit publication
 and checks payload preservation even for untagged data. It drives the memory
-result directly. Whole-system comparison still needs the actual memory and
-forwarding paths and the committed destination.
+result directly. The [standalone scalar SRAM test](core-port-contract.md#standalone-scalar-sram-path)
+drives this lookup from the bounded array and store FIFO. Whole-system
+comparison still needs both paths on the core and the committed destination.
 
 ## Focused acceptance
 

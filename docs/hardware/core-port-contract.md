@@ -166,13 +166,35 @@ This test ends before load transitivity, register writeback and retirement.
 It does not establish system TSO, the pending-load scoreboard, ECC, physical
 service or fence timing, or the imported cache substitution.
 
+### Data-port implementation
+
+The [scalar port](../../rtl/vos_sram_path.sv) grants an ordered request on
+`data_gnt_o`. A store reports any refusal with that grant. The port latches
+the load index, size and ID on grant, taking authorization and tag stripping
+with the eventual upper address. An uncanceled load returns a single
+`data_rvalid_o` pulse with its ID, status and granule. The raw outputs show
+the pre-filter data and tag on that same pulse. A valid load of less than a
+granule always strips the tag. The caller owns the prior authority check
+and subword extraction.
+
+The [FIFO](../../rtl/vos_sram_fifo.sv) takes one nonempty head on a granted
+`slot_i` edge. The departing codeword remains available for forwarding on
+that edge. A simultaneous store can merge into a surviving tail or take the
+free position. Load grants and drains end a coalescing run. A drain holds
+off grants through the last load response and store issue. Here, issue and
+local SRAM update share an edge. The [Verilator bench](../../tools/cheri-equiv/vos_sram_tb.sv)
+also drives the bitmap via the [device port](../../rtl/vos_device_port.sv),
+independently of the SRAM issue grant. This exercises the shared lookup
+with data still in the FIFO. A real same-hart bitmap store needs the
+ordered device path and prior drain.
+
 ## What stays owed at the boundary
 
-The contract fixes the interfaces the top binds; it does not implement them.
 The core's own readings of `boot_addr_i`, of the commit, exception-return and
 trap-vector PCs at the frontend, and of the load/store address are register-width
-readings in the staging contract's next layer. The flat-SRAM replacement and
-TSO store buffer must supply their results to the
+readings in the staging contract's next layer. The imported cache subsystem
+still needs replacement. Bind real ordered requests and service slots to the
+data path and pass both memory and forwarded results through the
 [mapped revocation filter](platform-device-contracts.md#mapped-revocation-and-load-filter)
 before capability writeback. R1c-ii and the fabric own the AXI tag plane.
 Whole-SoC elaboration needs these connections.

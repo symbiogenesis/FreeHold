@@ -7,6 +7,7 @@ Subcommands:
 - `filelist`: compose the curated elaboration file list and validate `SUBSTITUTIONS`.
 - `lint`: run Verilator `--lint-only` over standalone authored and generated sources in `rtl/`.
 - `widthcheck` / `device-regs` / `devicescheck`: verify scalar transport widths and standalone device wrappers.
+- `sramcheck`: exercise scalar SRAM ordering, forwarding and mapped revocation.
 - `block-image-check`: run the RTL block device against the synchronous host image.
 - `device-port-check`: exercise mapped UART, persistent block and revocation transactions.
 - `vectors` / `crosscheck`: emit capability-format vectors from Sail and replay them through
@@ -72,6 +73,7 @@ DEVICE_SOURCES = (
     "rtl/vos_device_route.sv",
     "rtl/vos_device_port.sv",
 )
+SRAM_SOURCES = ("rtl/vos_sram_fifo.sv", "rtl/vos_sram_path.sv")
 
 # Standalone-lintable authored sources in dependency order.
 AUTHORED: tuple[str, ...] = (
@@ -80,6 +82,7 @@ AUTHORED: tuple[str, ...] = (
     ADAPTER_PACKAGE,
     "rtl/vos_dictionary_decode.sv",
     *DEVICE_SOURCES,
+    *SRAM_SOURCES,
 )
 
 # Generated sources under `rtl/`, linted ahead of `AUTHORED`.
@@ -513,21 +516,39 @@ def _port_fixture(root: Path, bitmap_bytes: int) -> tuple[tuple[str, ...], tuple
     return flags, args
 
 
+def _check_soc_map(root: Path, bundle: sailbundle.Bundle | None) -> None:
+    """Require the composition's exact memory classes, geometry and aperture map."""
+    if (root / socmap.ARTIFACT).read_bytes() != socmap.emit(root, bundle).encode("utf-8"):
+        raise ValueError(f"{socmap.ARTIFACT} differs from the composition")
+
+
 def cmd_device_port_check(_args: argparse.Namespace) -> int:
     """Exercise full-address PIO with independently observed routes, effects and responses."""
     root = find_root()
     try:
         _check_device_registers(root)
         bundle = sailbundle.load(root)
-        if (root / socmap.ARTIFACT).read_text(encoding="utf-8") != socmap.emit(root, bundle):
-            print(f"FAIL device port inputs: {socmap.ARTIFACT} differs from the composition")
-            return 1
+        _check_soc_map(root, bundle)
         flags, args = _port_fixture(root, socmap.revocation_size(root, bundle))
     except (OSError, ValueError, sailbundle.BundleError) as error:
         print(f"FAIL device port inputs: {error}")
         return 1
     sources = (*GENERATED, FORMAT_PACKAGE, *DEVICE_SOURCES, "tools/cheri-equiv/vos_device_port_test.cpp")
     return _image_bench(root, "vos_device_port", sources, flags=flags, args=args)
+
+
+def cmd_sramcheck(_args: argparse.Namespace) -> int:
+    """Exercise the bounded SRAM port and its shared mapped revocation sidecar."""
+    root = find_root()
+    try:
+        _check_soc_map(root, sailbundle.load(root))
+    except (OSError, ValueError, sailbundle.BundleError) as error:
+        print(f"FAIL SRAM inputs: {error}")
+        return 1
+    work = _equiv_dir(env.load()) / "scalar-sram"
+    sources = (*GENERATED, FORMAT_PACKAGE, *DEVICE_SOURCES, *SRAM_SOURCES,
+               "tools/cheri-equiv/vos_sram_tb.sv")
+    return _run_bench(root, work, sources, top="vos_sram_tb", name="sramcheck")
 
 
 def cmd_widthcheck(_args: argparse.Namespace) -> int:
@@ -1178,6 +1199,7 @@ COMMANDS: cli.Table = {
                  "the curated arm's file list, and every substitution's verdict"),
     "lint": (cmd_lint, "Verilator over this repository's own sources in rtl/"),
     "widthcheck": (cmd_widthcheck, "frozen transport widths and every store rotation bit/lane"),
+    "sramcheck": (cmd_sramcheck, "check scalar SRAM ordering, forwarding and mapped revocation"),
     "device-regs": (cmd_device_regs, "emit wrapper register constants from their owners"),
     "devicescheck": (cmd_devicescheck, "check register constants and execute standalone devices"),
     "block-image-check": (cmd_block_image_check, "exercise standalone RTL against a persistent host image"),

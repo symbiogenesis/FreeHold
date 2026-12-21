@@ -263,6 +263,10 @@ current-epoch restart, stale and incomplete refusals, and padded logical release
 The full boot roster, external-client transport and physical WCET stay separate.
 
 `rtl widthcheck` checks frozen transport widths and every store-rotation bit/lane.
+`rtl sramcheck` verifies the generated map and exercises the
+[standalone scalar SRAM path](../docs/hardware/core-port-contract.md#standalone-scalar-sram-path)
+with the mapped revocation bitmap. It uses the tracked RTL and requires no
+imported core or UART source.
 `rtl device-regs` emits UART constants from their pin and block geometry bounds
 from Sail. It uses guest Git to stamp the populated
 `upstream/mocha` commit and requires that directory to be its own repository
