@@ -88,13 +88,16 @@ schedule comparison renames opaque values in first-seen order.
 
 ### Receiver proof boundary
 
-At the receiver's transition boundary, quantify over all finite interleavings
+The [publication and receipt theorem](../../../proofs/PairedInbox.v#publication_and_reply_safety)
+quantifies over all finite interleavings
 of reservation, arrival, publication, power loss, revocation, expiry,
 authenticated status requests and retirement for one ordered epoch.
-Prove that the trace contains at most one publication, even on untrusted
+The trace contains at most one publication, even on untrusted
 arrivals. Every success response must have an earlier matching durable
 publication. Under the separate hypothesis that a frame passing
-authentication carries the holder's exact release, prove that the committed
+authentication carries the holder's exact release, the
+[content theorem](../../../proofs/PairedInbox.v#committed_exact_release)
+shows that the committed
 document equals that release and that its request equals the receiver's
 independent admission. Exercise useful publication and resolution after
 a lost receipt. Reject premature acknowledgement, a rebound payload,
@@ -108,6 +111,13 @@ epoch. The proof allows repeated status requests through an abstract
 authenticated interface. Key and slot accounting, concrete message decoding,
 sender behavior and the correspondence between this projection and
 the host model stay outside the theorem.
+
+For a finite comparison, drive the host with small documents in both
+directions and project its receiver actions into Gallina. Compare publication,
+receipt or status and the durable inbox after restarts, grant mismatch,
+frame substitution, late commit and retirement. Require kernel replay
+of the matching results and a conversion failure on changing one observed
+payload while keeping its request and input trace fixed.
 
 This checkpoint leaves real provisioning and destruction, executable
 correspondence for both admitted images, physical storage and epoch rate
