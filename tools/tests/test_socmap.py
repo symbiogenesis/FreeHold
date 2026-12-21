@@ -1,12 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The SoC address map's emitter, and the three claims it makes about its input.
+"""Input coverage for the SoC address map emitter.
 
 K-88 already decides that the tracked package is the bytes this emitter writes, so
 what is worth pinning here is not the bytes but what the emitter *reads*, which is
 the half a byte comparison cannot see: a generator that quietly stopped finding half
 the map would agree with a tracked artifact that had quietly lost half the map.
-
-Three claims, one per group of cases below.
 
 **Apertures are found by shape and never by a list of names.** That is the whole
 reason this generator exists rather than a hand-written package: the model's own
@@ -23,6 +21,9 @@ already states, met at the generator rather than at the rule.
 
 **The revocation aperture uses the modeled bitmap size.** Changes to the modeled
 geometry must reach the output. Stale and unreadable owners must refuse.
+
+**Only first-class main memory may be buffered.** Placement follows the region
+attributes. Ambiguous, missing and incompatible classifications must refuse.
 """
 
 import hashlib
@@ -40,7 +41,7 @@ _MINIMAL: dict[str, object] = {
         "regions": [
             {"base": {"len": 64, "value": "0x2000000"},
              "size": {"len": 64, "value": "0x10000000"},
-             "attributes": {"mem_type": "IOMemory", "executable": False,
+             "attributes": {"mem_type": "IOMemory", "executable": False, "memory_class": {"None": None},
                             "readable": True, "writable": True}},
         ],
     },
@@ -118,7 +119,8 @@ def _the_revocation_window_uses_the_modeled_size() -> None:
     unsized = json.loads(json.dumps(_MINIMAL))
     unsized["memory"]["regions"].append({
         "base": {"len": 64, "value": "0x80000000"}, "size": {"len": 64, "value": "0x20000"},
-        "attributes": {"mem_type": "MainMemory", "executable": False, "readable": True, "writable": True},
+        "attributes": {"mem_type": "MainMemory", "memory_class": {"Some": "FirstClass"},
+                       "executable": False, "readable": True, "writable": True},
     })
     unsized["platform"] = {
         "revocation": {"supported": True, "base": 35651584,
@@ -154,6 +156,42 @@ def _the_revocation_window_uses_the_modeled_size() -> None:
     _refused(unsized, "accepted a revocation size in conflict with the model owner", _revocation_owner(12))
 
 
+def _sram_placement() -> None:
+    config = json.loads(json.dumps(_MINIMAL))
+    region = config["memory"]["regions"][0]
+    attrs = region["attributes"]
+    ensure("first_class: 1'b0" in _written(config), "device permitted in SRAM")
+    attrs["memory_class"] = {"Some": "FirstClass"}
+    _refused(config, "accepted first-class IO")
+    attrs["mem_type"] = "MainMemory"
+    ensure("first_class: 1'b1" in _written(config), "first-class placement lost")
+    attrs["memory_class"] = {"Some": "SecondClass"}
+    ensure("first_class: 1'b0" in _written(config), "second-class placement permitted in SRAM")
+    for bad in ({"None": None}, {"Some": "FirstClass", "None": None}, {"Some": "fast"}, None):
+        attrs["memory_class"] = bad
+        _refused(config, f"accepted invalid memory class {bad!r}")
+    del attrs["memory_class"]
+    _refused(config, "accepted missing main memory class")
+    attrs["memory_class"] = {"Some": "FirstClass"}
+    raw = json.dumps(config).replace('"Some":', '"Some": "SecondClass", "Some":')
+    with sandbox_tree({socmap.COMPOSITION: raw}) as root:
+        try:
+            socmap.emit(root)
+        except socmap.MapError as error:
+            ensure("duplicate JSON key" in str(error), "expected duplicate class rejection")
+        else:
+            raise AssertionError("accepted repeated class key")
+    device = json.loads(json.dumps(_MINIMAL))["memory"]["regions"][0]
+    config["memory"]["regions"].append(device)
+    _refused(config, "accepted a physical device and SRAM alias")
+    config["memory"]["regions"] = [region]
+    for width, size in ((36, "0"), (36, "0x1000000000"), (64, "0x10000000000000000")):
+        config["memory"]["physaddr_bits"] = width
+        region["base"]["value"] = "0" if width == 64 else "1"
+        region["size"]["value"] = size
+        _refused(config, f"accepted size {size} at physical width {width}")
+
+
 def _a_composition_this_cannot_read_is_refused() -> None:
     shapes: dict[str, object] = {
         "no memory at all": {"platform": _MINIMAL["platform"]},
@@ -167,7 +205,7 @@ def _a_composition_this_cannot_read_is_refused() -> None:
     for why, config in shapes.items():
         _refused(config, f"the emitter accepted a composition with {why}")
 
-    for missing in ("mem_type", "executable", "readable", "writable"):
+    for missing in ("mem_type", "memory_class", "executable", "readable", "writable"):
         broken = json.loads(json.dumps(_MINIMAL))
         del broken["memory"]["regions"][0]["attributes"][missing]
         _refused(broken, f"the emitter accepted a region stating no {missing}")
@@ -203,6 +241,7 @@ def cases() -> list[Case]:
              _a_window_switched_off_leaves_the_map),
         Case("the-revocation-window-uses-the-modeled-size",
              _the_revocation_window_uses_the_modeled_size),
+        Case("only-first-class-main-memory-may-enter-the-sram-fifo", _sram_placement),
         Case("a-composition-this-cannot-read-is-refused",
              _a_composition_this_cannot_read_is_refused),
         Case("the-tracked-map-is-this-checkouts-composition",

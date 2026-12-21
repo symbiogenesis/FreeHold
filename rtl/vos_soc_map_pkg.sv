@@ -38,16 +38,17 @@ package vos_soc_map_pkg;
     logic [63:0] base;
     logic [63:0] size;
     logic        io;          // IOMemory rather than MainMemory
+    logic        first_class; // Only first-class memory can enter the SRAM FIFO
     logic        executable;
     logic        readable;
     logic        writable;
   } vos_soc_region_t;
 
   localparam vos_soc_region_t VosRegions [VosRegionCount] = '{
-    '{ base: 64'h0000_0000_0000_1000, size: 64'h0000_0000_0000_8000, io: 1'b1, executable: 1'b0, readable: 1'b1, writable: 1'b0 },
-    '{ base: 64'h0000_0000_0200_0000, size: 64'h0000_0000_1000_0000, io: 1'b1, executable: 1'b0, readable: 1'b1, writable: 1'b1 },
-    '{ base: 64'h0000_0000_8000_0000, size: 64'h0000_0000_8000_0000, io: 1'b0, executable: 1'b1, readable: 1'b1, writable: 1'b1 },
-    '{ base: 64'h0000_0001_0000_0000, size: 64'h0000_0002_0000_0000, io: 1'b0, executable: 1'b1, readable: 1'b1, writable: 1'b1 }
+    '{ base: 64'h0000_0000_0000_1000, size: 64'h0000_0000_0000_8000, io: 1'b1, first_class: 1'b0, executable: 1'b0, readable: 1'b1, writable: 1'b0 },
+    '{ base: 64'h0000_0000_0200_0000, size: 64'h0000_0000_1000_0000, io: 1'b1, first_class: 1'b0, executable: 1'b0, readable: 1'b1, writable: 1'b1 },
+    '{ base: 64'h0000_0000_8000_0000, size: 64'h0000_0000_8000_0000, io: 1'b0, first_class: 1'b1, executable: 1'b1, readable: 1'b1, writable: 1'b1 },
+    '{ base: 64'h0000_0001_0000_0000, size: 64'h0000_0002_0000_0000, io: 1'b0, first_class: 1'b0, executable: 1'b1, readable: 1'b1, writable: 1'b1 }
   };
 
   // Composition-sized windows retain their order and indices.

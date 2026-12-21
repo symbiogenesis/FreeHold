@@ -9,6 +9,7 @@ Apertures are discovered by shape. The revocation sidecar takes its extent from
 """
 
 import hashlib
+import json
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -16,6 +17,7 @@ from typing import Self
 
 from . import jsonc, sailbundle
 from .jsonc import Json
+from .jsonutil import unique_object
 
 ARTIFACT = "rtl/vos_soc_map_pkg.sv"
 COMPOSITION = "model/config/verifiedos.json"
@@ -75,6 +77,7 @@ class Region:
     base: int
     size: int
     io: bool
+    first_class: bool
     executable: bool
     readable: bool
     writable: bool
@@ -93,7 +96,14 @@ class Region:
         if kind not in ("IOMemory", "MainMemory"):
             raise MapError(f"{COMPOSITION}'s {where}.attributes.mem_type is "
                            f"{kind!r}, which is neither of the two kinds a region is")
-        return cls(base=base, size=size, io=kind == "IOMemory",
+        placement = attributes.get("memory_class")
+        io = kind == "IOMemory"
+        if io:
+            if placement != {"None": None}:
+                raise MapError(f"{where} device memory must carry no class")
+        elif placement not in ({"Some": "FirstClass"}, {"Some": "SecondClass"}):
+            raise MapError(f"{where} main memory needs one known memory class")
+        return cls(base=base, size=size, io=io, first_class=placement == {"Some": "FirstClass"},
                    executable=_flag(attributes, "executable", f"{where}.attributes"),
                    readable=_flag(attributes, "readable", f"{where}.attributes"),
                    writable=_flag(attributes, "writable", f"{where}.attributes"))
@@ -232,6 +242,7 @@ def _regions(regions: list[Region]) -> list[str]:
         "    logic [63:0] base;",
         "    logic [63:0] size;",
         "    logic        io;          // IOMemory rather than MainMemory",
+        "    logic        first_class; // Only first-class memory can enter the SRAM FIFO",
         "    logic        executable;",
         "    logic        readable;",
         "    logic        writable;",
@@ -241,7 +252,7 @@ def _regions(regions: list[Region]) -> list[str]:
     ]
     rows = [
         f"    '{{ base: {_hex64(r.base)}, size: {_hex64(r.size)}, io: {_bit(r.io)}, "
-        f"executable: {_bit(r.executable)}, readable: {_bit(r.readable)}, "
+        f"first_class: {_bit(r.first_class)}, executable: {_bit(r.executable)}, readable: {_bit(r.readable)}, "
         f"writable: {_bit(r.writable)} }}"
         for r in regions
     ]
@@ -304,7 +315,8 @@ def emit(root: Path, bundle: sailbundle.Bundle | None = None) -> str:
     if not path.is_file():
         raise MapError(f"{COMPOSITION} is not in this checkout")
     try:
-        loaded = jsonc.load(path)
+        loaded: Json = json.loads(jsonc.strip_comments(path.read_text(encoding="utf-8")),
+                                  object_pairs_hook=unique_object)
     except ValueError as exc:
         raise MapError(f"{COMPOSITION} does not parse: {exc}") from exc
     if not isinstance(loaded, dict):
@@ -318,6 +330,13 @@ def emit(root: Path, bundle: sailbundle.Bundle | None = None) -> str:
         raise MapError(f"{COMPOSITION} declares no memory region")
     regions = [Region.from_json(i, node) for i, node in enumerate(raw_regions)]
     width = _int(memory, "physaddr_bits")
+    if not 1 <= width <= 64:
+        raise MapError(f"{COMPOSITION} has an invalid physical address width")
+    end = 0
+    for region in sorted(regions, key=lambda row: row.base):
+        if region.base < end or not 0 < region.size < 1 << 64 or region.base + region.size > 1 << width:
+            raise MapError(f"{COMPOSITION} has invalid or overlapping physical regions")
+        end = region.base + region.size
     apertures = _apertures(root, loaded.get("platform"), bundle, regions, width)
 
     lines = [_HEADER, f"package {PACKAGE};", ""]
