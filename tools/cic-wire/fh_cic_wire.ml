@@ -155,19 +155,31 @@ let write_universes (levels,_,cs) =
       string b (Univ.Level.to_string r)) cs;
   Buffer.contents b
 
-(* The ledger describes a portable abstract parser. It excludes native
-   kernel computation and OCaml representation overhead. *)
+(* The ledger describes abstract operations, not native kernel computation
+   or OCaml representation overhead. Never refund work when dropping scratch. *)
 type cost = {
-  mutable remaining: int; mutable used: int; mutable peak: int;
-  arena: int; stack: int;
+  mutable remaining: int; mutable used: int; mutable high: int; mutable peak: int;
+  arena: int; stack: int; indexed: bool;
 }
-let limits ?(work=1000000) ?(arena=1000000) ?(stack=4096) () =
-  {remaining=work; used=0; peak=0; arena; stack}
+let limits ?(work=1000000) ?(arena=1000000) ?(stack=4096) ?(indexed=false) () =
+  {remaining=work; used=0; high=0; peak=0; arena; stack; indexed}
 let prepay c work bytes =
-  require (work >= 0 && work <= c.remaining) "work";
+  (* Reserve one abstract clearing tick per newly occupied eight-byte unit,
+     including scratch on a refusal. *)
   require (bytes >= 0 && bytes <= c.arena - c.used) "arena";
+  let work = work + (bytes + 7) / 8 in
+  require (work >= 0 && work <= c.remaining) "work";
   c.remaining <- c.remaining - work;
-  c.used <- c.used + bytes
+  c.used <- c.used + bytes;
+  c.high <- max c.high c.used
+
+let depth c n =
+  require (n <= c.stack) "stack";
+  c.peak <- max c.peak n
+
+let scratch c f =
+  let mark = c.used in
+  Fun.protect ~finally:(fun () -> c.used <- mark) f
 
 type reader = {wire: string; mutable pos: int; mutable stop: int; cost: cost}
 let available r n = require (n >= 0 && n <= r.stop - r.pos) "truncated"
@@ -237,85 +249,133 @@ let read_sort r levels =
     mkType (Univ.Universe.maken l (bounded r 1024))
   | _ -> refuse "sort"
 
+(* Both representations parse the very same postfix headers. A materialized
+   node keeps its decoded fields. An index keeps only the checked byte span
+   of its header. The children are references in source order in either case.
+   The builder reconstructs the native term solely for the independent oracle. *)
+type operation =
+  | Variable of int | Function | Apply | GlobalRef of int
+  | Make of int * int | Recursive of int | Match of int * int | Other
+type header = int * operation * (constr array -> constr)
+type payload = Stored of header | Span of int * int
+type node = {payload: payload; children: node array}
+type term = {root: node; access: node -> operation}
+
+let read_header r ds levels visible : header =
+  let lookup () =
+    let i = read r in require (i < visible) "reference";
+    prepay r.cost 1 0;
+    i,ds.(i) in
+  let inductive () = match lookup () with
+    | slot,Family (m,b,p) -> slot,(m,0),b,p | _ -> refuse "family" in
+  let read_binders n =
+    require (read r = n) "binders"; array r n (fun () -> read_binder r) in
+  let leaf op v = 0,op,(fun _ -> v) in
+  match read r with
+  | 0 ->
+    let i = bounded r 4096 in require (i > 0) "index";
+    leaf (Variable i) (mkRel i)
+  | 1 -> leaf Other (read_sort r levels)
+  | (2 | 3) as tag ->
+    let a = read_binder r in
+    if tag = 2 then 2,Other,(fun x -> mkProd (a,x.(0),x.(1)))
+    else 2,Function,(fun x -> mkLambda (a,x.(0),x.(1)))
+  | 4 ->
+    let a = read_binder r in
+    3,Other,(fun x -> mkLetIn (a,x.(0),x.(1),x.(2)))
+  | 5 ->
+    let count = bounded r 4096 in require (count > 0) "empty application";
+    1+count,Apply,(fun x ->
+      require (not (isApp x.(0))) "nested application";
+      mkApp (x.(0),Array.sub x 1 count))
+  | 6 ->
+    (match lookup () with
+     | i,Definition (c,_,_) -> leaf (GlobalRef i) (mkConstU (c,UVars.Instance.empty))
+     | _ -> refuse "constant")
+  | 7 -> let _,i,_,_ = inductive () in leaf Other (mkIndU (i,UVars.Instance.empty))
+  | 8 ->
+    let slot,i,_,p = inductive () in
+    let k = bounded r (Array.length p.mind_consnames) in
+    require (k > 0) "constructor";
+    leaf (Make (slot,k)) (mkConstructU ((i,k),UVars.Instance.empty))
+  | 9 -> 2,Other,(fun x -> mkCast (x.(0),DEFAULTcast,x.(1)))
+  | 10 ->
+    let a = read_binder r in let recarg = bounded r 4096 in
+    2,Recursive recarg,(fun x -> mkFix (([|recarg|],0),([|a|],[|x.(0)|],[|x.(1)|])))
+  | 11 ->
+    let slot,i,b,p = inductive () in
+    let n = b.mind_nparams in
+    require (read r = n) "parameters";
+    let names = read_binders (p.mind_nrealdecls + 1) in
+    let style = match read r with
+      | 0 -> MatchStyle | 1 -> LetStyle | 2 -> IfStyle | 3 -> LetPatternStyle
+      | _ -> refuse "case style" in
+    let count = Array.length p.mind_consnames in
+    require (read r = count) "branches";
+    prepay r.cost count (16*count);
+    let binders = Array.init count (fun j -> read_binders p.mind_consnrealdecls.(j)) in
+    let c = {ci_ind=i; ci_npar=n; ci_cstr_ndecls=p.mind_consnrealdecls;
+             ci_cstr_nargs=p.mind_consnrealargs; ci_pp_info={style}} in
+    n+2+count,Match (slot,n),(fun x ->
+      let branches = Array.mapi (fun j ns -> ns,x.(n+2+j)) binders in
+      mkCase (c, UVars.Instance.empty, Array.sub x 0 n, ((names,x.(n)),Sorts.Relevant),
+              NoInvert,x.(n+1),branches))
+  | _ -> refuse "tag"
+
 let read_term r ds levels visible =
   let size = bounded r 1048576 in
   available r size;
-  let stop = r.stop in
-  r.stop <- r.pos + size;
-  let stack = Stack.create () in
-  let height = ref 0 in
-  let take () = match Stack.pop_opt stack with
-    | Some (t,h) -> height := max !height h; t
-    | None -> refuse "operand" in
-  let take_many n =
-    require (n <= Stack.length stack) "operand";
-    prepay r.cost n (8*n);
-    let ts = Array.make n mkProp in
-    for i = n-1 downto 0 do ts.(i) <- take () done; ts in
-  let lookup () =
-    let i = read r in require (i < visible) "reference"; ds.(i) in
-  let inductive () = match lookup () with
-    | Family (m,b,p) -> (m,0),b,p | _ -> refuse "family" in
-  let read_binders n =
-    require (read r = n) "binders"; array r n (fun () -> read_binder r) in
-  let node () =
-    match read r with
-    | 0 -> let index = bounded r 4096 in require (index > 0) "index"; mkRel index
-    | 1 -> read_sort r levels
-    | (2 | 3) as tag ->
-      let y = take () in let x = take () in
-      (if tag = 2 then mkProd else mkLambda) (read_binder r,x,y)
-    | 4 -> let y = take () in let x = take () in let v = take () in
-      mkLetIn (read_binder r,v,x,y)
-    | 5 ->
-      let count = bounded r 4096 in require (count > 0) "empty application";
-      let args = take_many count in let f = take () in
-      require (not (isApp f)) "nested application";
-      mkApp (f,args)
-    | 6 -> (match lookup () with Definition (c,_,_) -> mkConstU (c,UVars.Instance.empty) | _ -> refuse "constant")
-    | 7 -> let i,_,_ = inductive () in mkIndU (i,UVars.Instance.empty)
-    | 8 ->
-      let i,_,p = inductive () in let k = bounded r (Array.length p.mind_consnames) in
-      require (k > 0) "constructor";
-      mkConstructU ((i,k),UVars.Instance.empty)
-    | 9 -> let ty = take () in let v = take () in mkCast (v,DEFAULTcast,ty)
-    | 10 ->
-      let a = read_binder r in let recarg = bounded r 4096 in
-      let body = take () in let ty = take () in
-      mkFix (([|recarg|],0),([|a|],[|ty|],[|body|]))
-    | 11 ->
-      let i,b,p = inductive () in
-      require (read r = b.mind_nparams) "parameters";
-      let names = read_binders (p.mind_nrealdecls + 1) in
-      let style = match read r with
-        | 0 -> MatchStyle | 1 -> LetStyle | 2 -> IfStyle | 3 -> LetPatternStyle
-        | _ -> refuse "case style" in
-      let count = Array.length p.mind_consnames in
-      require (read r = count) "branches";
-      let bodies = take_many count in
-      prepay r.cost count (16*count);
-      let branches = Array.mapi (fun j body -> read_binders p.mind_consnrealdecls.(j),body) bodies in
-      let v = take () in let pred = take () in
-      let c = {ci_ind=i; ci_npar=b.mind_nparams; ci_cstr_ndecls=p.mind_consnrealdecls;
-               ci_cstr_nargs=p.mind_consnrealargs; ci_pp_info={style}} in
-      mkCase (c, UVars.Instance.empty, take_many b.mind_nparams,
-              ((names,pred),Sorts.Relevant),NoInvert,v,branches)
-    | _ -> refuse "tag" in
-  let nodes = ref 0 in
-  while r.pos < r.stop do
-    prepay r.cost 1 32; incr nodes;
-    height := 0;
-    let t = node () in
+  let stop = r.stop and start = r.pos and finish = r.pos + size in
+  r.stop <- finish;
+  let c = r.cost in
+  let read_node node project =
+    prepay c 1 0;
+    match node.payload with
+    | Stored h -> project h
+    | Span (pos,last) ->
+      require (start <= pos && pos < last && last <= finish) "header span";
+      scratch c (fun () ->
+        prepay c 1 32;
+        let view = {wire=r.wire; pos; stop=last; cost=c} in
+        let ((count,_,_) as h) = read_header view ds levels visible in
+        require (view.pos = last && count = Array.length node.children) "header shape";
+        project h) in
+  let access t = read_node t (fun (_,op,_) -> op) in
+  let stack = Stack.create () and nodes = ref 0 in
+  while r.pos < finish do
+    let pos = r.pos in
+    prepay c 1 (if c.indexed then 8 else 32);
+    incr nodes;
+    let arity,payload =
+      if c.indexed then scratch c (fun () ->
+        prepay c 1 32;
+        let count,_,_ = read_header r ds levels visible in
+        count,Span (pos,r.pos))
+      else
+        let ((count,_,_) as h) = read_header r ds levels visible in
+        count,Stored h in
+    let available = Stack.length stack in
+    require (arity <= available) "operand";
+    depth c (available - arity + 1);
+    prepay c arity (8*arity);
+    let height = ref 0 in
+    let args = Array.init arity (fun _ ->
+        let arg,v,h = Stack.pop stack in
+        height := max !height h;
+        arg,v) in
     require (!height < 256) "nesting";
-    require (Stack.length stack < r.cost.stack) "stack";
-    Stack.push (t, !height + 1) stack;
-    r.cost.peak <- max r.cost.peak (Stack.length stack)
+    let ordered f = Array.init arity (fun j -> f args.(arity-1-j)) in
+    let tree = {payload; children=ordered fst} in
+    let value = read_node tree (fun (_,_,build) -> build (ordered snd)) in
+    Stack.push (tree,value,!height+1) stack
   done;
-  let term = take () in require (Stack.is_empty stack) "extra operand";
+  let root,value,_ = match Stack.pop_opt stack with
+    | Some t -> t | None -> refuse "operand" in
+  require (Stack.is_empty stack) "extra operand";
   r.stop <- stop;
-  prepay r.cost !nodes 0;
-  require (Vars.closed0 term) "free index";
-  term
+  prepay c !nodes 0;
+  require (Vars.closed0 value) "free index";
+  value,{root;access}
 
 (* The native prelude supplies inductive metadata. Each imported packet
    must match its name, arity, constructor sequence and constructor types.
@@ -353,7 +413,8 @@ let term_bytes ds t = let b = Buffer.create 1024 in write_term ds b t; Buffer.co
 
 type decoded = {
   declarations: declaration array; sealed: bool array;
-  proposition: constr; proof: constr; environment: string; graph: UGraph.t
+  proposition: constr; proof: constr; environment: string; graph: UGraph.t;
+  bodies: term option array; goal: term; witness: term
 }
 
 let decode cost ds ((levels,template_levels,_) as context) expected wire =
@@ -376,20 +437,22 @@ let decode cost ds ((levels,template_levels,_) as context) expected wire =
   require (count = Array.length ds) "declarations";
   prepay cost count (count * 80);
   let sealed = Array.make count false in
+  let bodies = Array.make count None in
   let checked levels visible original =
     let start = r.pos in
-    let term = read_term r ds levels visible in
+    let term,tree = read_term r ds levels visible in
     prepay cost (r.pos - start) 0;
     require (Constr.equal term original) "declaration mismatch";
-    term in
+    term,tree in
   let declarations = Array.mapi (fun i d ->
       expect r (key d);
       require (read r = declaration_header d) "declaration kind";
       match d with
       | Definition (c,b,t) ->
         sealed.(i) <- bounded r 1 = 1;
-        let ty = checked levels i b.const_type in
-        let body = checked levels i t in
+        let ty,_ = checked levels i b.const_type in
+        let body,tree = checked levels i t in
+        bodies.(i) <- Some tree;
         Definition (c,{b with const_type=ty},body)
       | Family (_,b,p) ->
         require (read r = b.mind_nparams) "family parameters";
@@ -402,10 +465,10 @@ let decode cost ds ((levels,template_levels,_) as context) expected wire =
         d) ds in
   require (r.pos = r.stop) "environment trailing";
   r.stop <- size;
-  let proposition = read_term r ds levels count in
-  let proof = read_term r ds levels count in
+  let proposition,goal = read_term r ds levels count in
+  let proof,witness = read_term r ds levels count in
   require (r.pos = size) "trailing";
-  {declarations;sealed;proposition;proof;environment;graph}
+  {declarations;sealed;proposition;proof;environment;graph;bodies;goal;witness}
 
 let check env ty body =
   let t = Typeops.infer_type env ty in
@@ -435,18 +498,19 @@ let refusal expected action =
 
 let resource_controls decode cost =
   let work = (limits ()).remaining - cost.remaining in
-  let arena = cost.used and stack = cost.peak in
-  let exact w a s = ignore (decode (limits ~work:w ~arena:a ~stack:s ())) in
+  let arena = cost.high and stack = cost.peak in
+  let indexed = cost.indexed in
+  let exact w a s = ignore (decode (limits ~indexed ~work:w ~arena:a ~stack:s ())) in
   exact work arena stack;
   exact (work+1) (arena+1) (stack+1);
   refusal "work" (fun () -> exact (work-1) arena stack);
   refusal "arena" (fun () -> exact work (arena-1) stack);
   refusal "stack" (fun () -> exact work arena (stack-1));
   let pair budget =
-    let account = limits ~work:budget ~arena:(2*arena) ~stack () in
+    let account = limits ~indexed ~work:budget ~arena:(2*arena) ~stack () in
     ignore (decode account);
     ignore (decode account);
-    require (account.used = 2*arena && account.remaining = budget - 2*work) "account reset" in
+    require (account.used = 2*cost.used && account.remaining = budget - 2*work) "account reset" in
   pair (2*work);
   refusal "work" (fun () -> pair (2*work-1));
   work
@@ -469,7 +533,8 @@ let unguarded ds index =
   require (!replacements = 1) "recursive call shape";
   changed
 
-let inspect () =
+let inspect indexed =
+  let limits () = limits ~indexed () in
   let target = locate "ProofSupport.nat_leb_trans" in
   let root = Global.lookup_constant target in
   strict root.const_typing_flags;
@@ -497,8 +562,17 @@ let inspect () =
            term_bytes ds export.proof = body && term_bytes ds export.proposition = ty &&
            write_environment export.declarations universe None = env) "round trip";
   replay export;
+  if indexed then begin
+    let t = (original (limits ())).witness in
+    let corrupt pos last = t.access {t.root with payload=Span (pos,last)} in
+    let limit = String.length wire in
+    refusal "header span" (fun () -> corrupt 0 limit);
+    refusal "header span" (fun () -> corrupt (limit-1) (limit+1));
+    refusal "header shape" (fun () -> t.access {t.root with children=[||]})
+  end;
   let leb = Constant.to_string (locate "Nat.leb") in
   let index = slot ds leb in
+
   let sealed_env = write_environment ds universe (Some leb) in
   let sealed = assemble sealed_env ty body in
   let altered = load ds sealed in
@@ -557,10 +631,16 @@ let inspect () =
   malformed "operand" "\001\009";
   malformed "extra operand" "\004\001\000\001\000";
   let work = resource_controls original cost in
+  Array.length ds,String.length wire,export.environment,altered.environment,digest wire,
+  (work,cost.high,cost.peak)
+
+let compare_readers () =
+  let count,size,env,seal,wire,(work,arena,stack) = inspect false in
+  let count',size',env',seal',wire',_ = inspect true in
+  require ((count,size,env,seal,wire) = (count',size',env',seal',wire')) "reader identity";
   Feedback.msg_notice (Pp.str (Printf.sprintf
     "native differential passed declarations=%d wire=%d work=%d arena=%d stack=%d original=%s sealed=%s envelope=%s"
-    (Array.length ds) (String.length wire) work cost.used cost.peak
-    export.environment altered.environment (digest wire)))
+    count size work arena stack env seal wire))
 
-let run () = try inspect () with Refused reason -> CErrors.user_err (Pp.str ("CIC wire: " ^ reason))
+let run () = try compare_readers () with Refused reason -> CErrors.user_err (Pp.str ("CIC wire: " ^ reason))
 let () = Mltop.declare_cache_obj_full (Mltop.interp_only_obj run) "fh_cic_wire"
