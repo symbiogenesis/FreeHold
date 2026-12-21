@@ -260,9 +260,7 @@ class Pool:
             slot = self.slots[index]
             if slot.composition is None or slot.retirement is None:
                 raise PoolError("missing holder inventory")
-            state = slot.retirement
-            for name in sorted(slot.composition.swept):
-                state = rev.sweep(slot.composition, state, name)
+            state = rev.sweep_all(slot.composition, slot.retirement)
             slot.retirement = rev.reuse(slot.composition, state)
             slot.phase, slot.grant, slot.child = "free", None, None
         self.sweep_members = None

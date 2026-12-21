@@ -209,12 +209,25 @@ def start_sweep(comp: Composition, state: State) -> State:
     return replace(advance(state), sweep_started=state.clock + 1, swept=frozenset())
 
 
-def sweep(comp: Composition, state: State, name: str) -> State:
-    if state.sweep_started is None or name not in comp.swept:
+def _sweep(comp: Composition, state: State, names: frozenset[str]) -> State:
+    if not names:
+        return state
+    if state.sweep_started is None or not names <= comp.swept:
         raise RevocationError("no post-barrier pass or location outside its footprint")
-    return replace(advance(state), holders=tuple(
-        replace(h, cap=load(h.cap, state.bits, h.core)) if h.name == name else h
-        for h in state.holders), swept=state.swept | {name})
+    # Each named step reads the same bitmap and changes only its own holders.
+    # Revisit previously swept names in case a write followed the cursor.
+    return replace(state, clock=state.clock + len(names), swept=state.swept | names,
+                   holders=tuple(replace(h, cap=load(h.cap, state.bits, h.core))
+                                 if h.name in names else h for h in state.holders))
+
+
+def sweep(comp: Composition, state: State, name: str) -> State:
+    return _sweep(comp, state, frozenset((name,)))
+
+
+def sweep_all(comp: Composition, state: State) -> State:
+    """Finish an uninterrupted traversal, charging one tick per mapped location."""
+    return _sweep(comp, state, comp.swept)
 
 
 def reuse_errors(comp: Composition, state: State) -> list[str]:
@@ -344,9 +357,7 @@ def ready(comp: Composition, state: State) -> State:
 
 def reclaimed(comp: Composition, state: State) -> State:
     state = start_sweep(comp, complete(comp, ready(comp, state)))
-    for name in sorted(comp.swept):
-        state = sweep(comp, state, name)
-    return state
+    return sweep_all(comp, state)
 
 
 def replace_holder(state: State, name: str, holder: Holder) -> State:
@@ -417,9 +428,7 @@ def interleavings() -> tuple[int, list[str]]:
             state = acknowledge(comp, state, 1)
             try:
                 state = start_sweep(comp, complete(comp, state))
-                for name in sorted(comp.swept):
-                    state = sweep(comp, state, name)
-                state = reuse(comp, state)
+                state = reuse(comp, sweep_all(comp, state))
                 if exposed(state):
                     errors.append(f"authority resurrected at {width}/{order}")
                 unrelated = next(h for h in state.holders if h.name == "unrelated-grant")
