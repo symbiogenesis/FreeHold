@@ -73,17 +73,20 @@ static void vector(FILE *file)
     memset(source, 0xff, sizeof source);
     memset(&pixels, 0, sizeof pixels);
     memset(wire, 0xa5, sizeof wire);
-    CHECK(vos_raster_confirm(&service, &queue, &preview, &binding, wire, result) == result);
+    const struct vos_raster_endpoint endpoint = {
+        .authority = binding, .output = wire, .capacity = result
+    };
+    CHECK(vos_raster_confirm(&service, &queue, &preview, &binding, &endpoint) == result);
     CHECK(memcmp(wire, expected, result) == 0 && wire[result] == 0xa5);
     /* A missing remote acknowledgement must never reopen the grant. */
     CHECK(!service.pending);
-    CHECK(vos_raster_confirm(&service, &queue, &preview, &binding, wire, result) == 0);
+    CHECK(vos_raster_confirm(&service, &queue, &preview, &binding, &endpoint) == 0);
 }
 
 static void refusals(void)
 {
     const struct vos_raster pixels = {.width = 1, .height = 1, .rgb = {3, 4, 5}};
-    for (unsigned int test = 0; test < 20; ++test) {
+    for (unsigned int test = 0; test < 29; ++test) {
         struct vos_consent_queue queue = {0};
         CHECK(vos_consent_init(&queue, &policy, 7, 1));
         struct vos_raster_binding binding = submit(&queue);
@@ -131,10 +134,27 @@ static void refusals(void)
             break;
         case 19: ++preview.pixels.height; break;
         }
-        CHECK(vos_raster_confirm(&service, &queue, &preview, &binding, out, capacity) == 0);
+        struct vos_raster_endpoint endpoint = {
+            .authority = binding, .output = out, .capacity = capacity
+        };
+        /* Keep the approved and live requests unchanged. Substitute only
+         * the adapter's resolution of the output buffer. */
+        switch (test) {
+        case 20: ++endpoint.authority.recipient; break;
+        case 21: ++endpoint.authority.session; break;
+        case 22: ++endpoint.authority.snapshot; break;
+        case 23: ++endpoint.authority.destination; break;
+        case 24: ++endpoint.authority.ceiling; break;
+        case 25: ++endpoint.authority.request.request_id; break;
+        case 26: --endpoint.authority.request.principal; break;
+        case 27: ++endpoint.authority.request.handle.serial; break;
+        case 28: ++endpoint.authority.request.handle.generation; break;
+        }
+        CHECK(vos_raster_confirm(&service, &queue, &preview, &binding, &endpoint) == 0);
         CHECK(!service.pending);
-        CHECK(vos_raster_confirm(&service, &queue, &original, &original.binding,
-                                 out, sizeof out) == 0);
+        endpoint.authority = original.binding;
+        endpoint.capacity = sizeof out;
+        CHECK(vos_raster_confirm(&service, &queue, &original, &original.binding, &endpoint) == 0);
         for (size_t i = 0; i < sizeof out; ++i) {
             CHECK(out[i] == 0);
         }

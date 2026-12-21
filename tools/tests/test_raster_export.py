@@ -4,6 +4,7 @@
 import json
 import shutil
 import struct
+import subprocess
 import sys
 import tempfile
 from collections.abc import Iterator
@@ -93,15 +94,17 @@ def _mutants(code: str) -> list[tuple[str, str, str]]:
     seeds = (
         ("invisible", "const uint32_t alpha = bgra[3];",
          "const uint32_t alpha = bgra[3] | 1u;", "memcmp(pixels.rgb"),
-        ("wrong_recipient", "a->recipient == b->recipient", "true", "out, capacity) == 0"),
+        ("wrong_recipient", "a->recipient == b->recipient", "true", "&binding, &endpoint) == 0"),
         ("stale_generation", "queue->generation != live->request.handle.generation",
-         "queue->generation == 0", "out, capacity) == 0"),
-        ("different_preview", "difference == 0", "difference != 255", "out, capacity) == 0"),
-        ("replayed_review", "a->handle.serial == b->handle.serial", "true", "out, capacity) == 0"),
+         "queue->generation == 0", "&binding, &endpoint) == 0"),
+        ("rebound_endpoint", "same_binding(&endpoint->authority, live)",
+         "same_binding(live, live)", "&binding, &endpoint) == 0"),
+        ("different_preview", "difference == 0", "difference != 255", "&binding, &endpoint) == 0"),
+        ("replayed_review", "a->handle.serial == b->handle.serial", "true", "&binding, &endpoint) == 0"),
         ("retain_grant", "    vos_raster_cancel(service);\n    return written;",
          "    service->pending = true;\n    return written;", "!service.pending"),
-        ("short_buffer", "capacity >= 18 + count", "capacity >= 17 + count",
-         "out, capacity) == 0"),
+        ("short_buffer", "endpoint->capacity >= 18 + count", "endpoint->capacity >= 17 + count",
+         "&binding, &endpoint) == 0"),
     )
     controls: list[tuple[str, str, str]] = []
     for name, before, after, message in seeds:
@@ -144,10 +147,46 @@ def _native() -> None:
             supporting_sources=(COMPONENT / "src/consent_queue.c",
                                 COMPONENT / "test/test_raster_export.c"),
             binaries=("raster_clang", "raster_gcc"), success="raster_export: ok",
-            mutants=_mutants, minimum_mutants=8,
+            mutants=_mutants, minimum_mutants=9,
         )
+
+
+def _branches() -> None:
+    """A silent branch on the source ID must fail independently of byte equality."""
+    clang = shutil.which("clang")
+    if clang is None:
+        raise RuntimeError("native coverage requires Clang")
+    compiler = [clang, "-std=c17", "-O0", "-Wall", "-Wextra", "-Wstrict-prototypes",
+                "-Werror", "-pedantic", f"-I{COMPONENT / 'include'}"]
+    source_path = COMPONENT / "src/raster_export.c"
+    source_code = source_path.read_text(encoding="utf-8")
+    changed = source_code.replace("static bool dimensions", "static uint8_t hidden;\nstatic bool dimensions")
+    changed = changed.replace("pixels->width = crop.width;",
+                              "hidden = source[0] ? source[18] : 0;\n    pixels->width = crop.width;")
+    changed = changed.replace("out[2] = 2;", "out[2] = 2;\n"
+                              "    if (hidden) { volatile uint8_t seen = out[2]; (void)seen; }")
+    work = toolenv.environment(ROOT, sys.platform).parent
+    with tempfile.TemporaryDirectory(prefix="raster-branches-", dir=work) as directory:
+        scratch = Path(directory)
+        mutant = scratch / "changed.c"
+        mutant.write_text(changed, encoding="utf-8")
+        for source_file in (source_path, mutant):
+            obj = scratch / "raster.o"
+            binary = scratch / "trial"
+            for args in (["-fsanitize-coverage=trace-pc-guard", "-c", str(source_file), "-o", str(obj)],
+                         [str(obj), str(COMPONENT / "test/test_raster_branches.c"),
+                          str(COMPONENT / "src/consent_queue.c"), "-o", str(binary)]):
+                built = subprocess.run([*compiler, *args], capture_output=True, text=True, timeout=60, check=False)
+                ensure(built.returncode == 0, f"branch trial did not compile: {built.stderr}")
+            run = subprocess.run([str(binary)], capture_output=True, text=True, timeout=60, check=False)
+            if source_file == source_path:
+                ensure(run.returncode == 0, f"native branch mismatch: {run.stderr}")
+            else:
+                ensure(run.returncode == 1 and run.stderr == "hidden input changed branch trace\n",
+                       f"hidden branch survived or failed another check: {run.stderr}")
 
 
 def cases() -> list[Case]:
     return [Case("raster_reference_and_refusals", _projection),
-            Case("raster_native_queue_handoff", _native, lane="guest")]
+            Case("raster_native_queue_handoff", _native, lane="guest"),
+            Case("raster_hidden_control_flow", _branches, lane="guest")]
