@@ -877,13 +877,118 @@ Theorem meta_step_preserves_inv : forall a st op,
   meta_inv a st -> meta_inv a (meta_step a st op).
 Proof.
   intros a st op Hinv.
-  destruct Hinv as [Hladm [Hguar [HprovG [HprovR Hquar]]]].
+  pose proof Hinv as [Hladm [Hguar [HprovG [HprovR Hquar]]]].
+  (* All operations preserve the layout. Old grants and releases keep
+     their witnesses at the same indices. Only the appended events need
+     new witnesses. *)
+  pose (names_slot := fun slots b c =>
+    exists i s, nth_error slots i = Some s /\
+      sl_base (ms_layout s) = b /\ sl_class (ms_layout s) = c).
+  pose (slots_ok := fun slots h sp =>
+    forall j s, nth_error slots j = Some s -> slot_quarantine_inv h sp s).
+  pose (quarantined := fun slots h (active : bool) =>
+    if active then
+      exists sp, sp < length h /\ nth_error h sp = Some SweepBegin /\
+        (forall k, sp < k < length h -> nth_error h k <> Some SweepBegin) /\
+        slots_ok slots h (Some sp)
+    else slots_ok slots h None).
+  assert (Hstep : forall slots active next tail,
+    map ms_layout slots = map ms_layout (ms_slots st) ->
+    PoolGuarantees a (ms_hist st ++ tail) ->
+    (forall e, In e tail ->
+      match e with
+      | Grant _ c b _ | Release b c => names_slot slots b c
+      | _ => True
+      end) ->
+    quarantined slots (ms_hist st ++ tail) active ->
+    meta_inv a {| ms_slots := slots; ms_sweep_active := active;
+                  ms_next_id := next; ms_hist := ms_hist st ++ tail |}).
+  { intros slots active next tail Hlayout Hsafe Hnew Hslots.
+    assert (Hcarry : forall b c, names_slot (ms_slots st) b c -> names_slot slots b c).
+    { intros b c [i [s [Hs [Hb Hc]]]].
+      assert (Hsame : nth_error (map ms_layout slots) i = Some (ms_layout s)).
+      { rewrite Hlayout, nth_error_map, Hs. reflexivity. }
+      rewrite nth_error_map in Hsame.
+      destruct (nth_error slots i) as [s'|] eqn:Es'; [|discriminate Hsame].
+      injection Hsame as Heq. exists i, s'. split; [exact Es'|].
+      rewrite Heq. split; assumption. }
+    split; [simpl; rewrite Hlayout; exact Hladm|].
+    split; [exact Hsafe|]. split.
+    - intros p w c b k _ Hp. simpl in Hp.
+      destruct (le_lt_dec (length (ms_hist st)) p) as [Hge|Hlt].
+      + rewrite nth_error_app2 in Hp by exact Hge.
+        exact (Hnew (Grant w c b k) (nth_error_In _ _ Hp)).
+      + rewrite nth_error_app1 in Hp by exact Hlt.
+        exact (Hcarry b c (HprovG p w c b k Hlt Hp)).
+    - split; [|exact Hslots]. intros p b c _ Hp. simpl in Hp.
+      destruct (le_lt_dec (length (ms_hist st)) p) as [Hge|Hlt].
+      + rewrite nth_error_app2 in Hp by exact Hge.
+        exact (Hnew (Release b c) (nth_error_In _ _ Hp)).
+      + rewrite nth_error_app1 in Hp by exact Hlt.
+        exact (Hcarry b c (HprovR p b c Hlt Hp)). }
+
+  (* Without a new sweep, prove the slot update once for either value
+     of the current sweep marker. *)
+  assert (Hsteady : forall slots tail,
+    ~ In SweepBegin tail ->
+    (forall sp, slots_ok (ms_slots st) (ms_hist st) sp ->
+                slots_ok slots (ms_hist st ++ tail) sp) ->
+    quarantined slots (ms_hist st ++ tail) (ms_sweep_active st)).
+  { intros slots tail Hnone Hslots. unfold quarantined.
+    destruct (ms_sweep_active st); [|exact (Hslots None Hquar)].
+    destruct Hquar as [sp [Hsp [Hsb [Hnosb Hfor]]]].
+    exists sp. split; [rewrite length_app; lia|].
+    split; [rewrite nth_error_app1 by exact Hsp; exact Hsb|].
+    split; [|exact (Hslots (Some sp) Hfor)].
+    intros k [Hsk _] Hk.
+    destruct (le_lt_dec (length (ms_hist st)) k) as [Hge|Hlt].
+    - rewrite nth_error_app2 in Hk by exact Hge.
+      exact (Hnone (nth_error_In _ _ Hk)).
+    - rewrite nth_error_app1 in Hk by exact Hlt.
+      exact (Hnosb k (conj Hsk Hlt) Hk). }
+
+  assert (Hseparate : forall i j s t,
+    nth_error (ms_slots st) i = Some s -> nth_error (ms_slots st) j = Some t ->
+    i <> j ->
+    let l := ms_layout s in let r := ms_layout t in
+    sl_base l <> sl_base r /\
+    overlaps (sl_base l) (class_len a (sl_class l))
+             (sl_base r) (class_len a (sl_class r)) = false).
+  { intros i j s t Hi Hj Hne.
+    assert (Hi' : nth_error (map ms_layout (ms_slots st)) i = Some (ms_layout s)).
+    { rewrite nth_error_map, Hi. reflexivity. }
+    assert (Hj' : nth_error (map ms_layout (ms_slots st)) j = Some (ms_layout t)).
+    { rewrite nth_error_map, Hj. reflexivity. }
+    pose proof (layout_admitted_slot_ok a _ i _ Hladm Hi') as Hok_i.
+    pose proof (layout_admitted_slot_ok a _ j _ Hladm Hj') as Hok_j.
+    pose proof (layout_admitted_disjoint a _ i j _ _ Hladm Hi' Hj' Hne) as Hd.
+    split.
+    - exact (slot_disjoint_distinct_base a _ _ Hok_i Hok_j Hd).
+    - exact (slot_disjoint_no_overlap a _ _ Hok_i Hok_j Hd). }
+
+  assert (Hsingle : forall e,
+    (match e with Grant _ _ _ _ => False | _ => True end) ->
+    PoolGuarantees a (ms_hist st ++ [e])).
+  { intros e Hng. apply pool_guarantees_step; [exact Hguar|].
+    apply pool_point_non_grant. exact Hng. }
+
+  assert (Hlast : forall e, nth_error (ms_hist st ++ [e]) (length (ms_hist st)) = Some e).
+  { intro e. rewrite nth_error_app2 by lia. rewrite Nat.sub_diag. reflexivity. }
+  assert (Hprior : forall e x p, e <> x ->
+    nth_error (ms_hist st ++ [e]) p = Some x -> p < length (ms_hist st)).
+  { intros e x p Hne Hp.
+    assert (Hlt : p < length (ms_hist st ++ [e])).
+    { apply nth_error_Some. rewrite Hp. discriminate. }
+    rewrite length_app in Hlt. simpl in Hlt.
+    destruct (Nat.eq_dec p (length (ms_hist st))) as [->|Hdiff]; [|lia].
+    rewrite Hlast in Hp. injection Hp as Hp. contradiction. }
+
   destruct op as [idx | idx off val | idx | | |]; simpl.
   - (* OpAlloc idx *)
     destruct (nth_error (ms_slots st) idx) as [s|] eqn:Eslot;
-      [|exact (conj Hladm (conj Hguar (conj HprovG (conj HprovR Hquar))))].
+      [|exact Hinv].
     destruct (ms_phase s) eqn:Ephase;
-      try exact (conj Hladm (conj Hguar (conj HprovG (conj HprovR Hquar)))).
+      try exact Hinv.
     set (l := ms_layout s).
     set (s' := {| ms_layout := l; ms_phase := PLive; ms_zeroed := true |}).
     set (slots' := replace_slot idx s' (ms_slots st)).
@@ -901,8 +1006,7 @@ Proof.
     assert (Hlen_c : class_len a (sl_class l) = sl_len l).
     { exact (slot_ok_class_len a l Hok_s). }
     assert (Hguar1 : PoolGuarantees a h1).
-    { apply pool_guarantees_step; [exact Hguar|].
-      apply pool_point_non_grant. exact I. }
+    { apply Hsingle. exact I. }
     assert (Hs_quar :
       (forall p w c k, p < length h ->
         nth_error h p = Some (Grant w c (sl_base l) k) ->
@@ -925,31 +1029,19 @@ Proof.
         apply all_of_upto_intro. intros p Hp. apply Nat.ltb_lt in Hp.
         destruct (nth_error (h1 ++ [evG]) p) as [old|] eqn:Eold; [|reflexivity].
         destruct old as [w1 c1 b1 k1| | | | | |]; try reflexivity.
+        rewrite nth_error_app1 in Eold by exact Hp.
         assert (Hp_h : p < length h).
-        { assert (Hp_h1 : p < length h1) by exact Hp.
-          unfold h1 in Hp_h1. rewrite length_app in Hp_h1. simpl in Hp_h1.
-          destruct (Nat.eq_dec p (length h)) as [->|Hne]; [|lia].
-          rewrite nth_error_app1 in Eold by (unfold h1; rewrite length_app; simpl; lia).
-          unfold h1 in Eold. rewrite nth_error_app2 in Eold by lia.
-          replace (length h - length h) with 0 in Eold by lia. simpl in Eold.
-          discriminate Eold. }
-        rewrite nth_error_app1 in Eold by (unfold h1; rewrite length_app; simpl; lia).
+        { eapply Hprior; [|exact Eold]. discriminate. }
         unfold h1 in Eold. rewrite nth_error_app1 in Eold by exact Hp_h.
         destruct (HprovG p w1 c1 b1 k1 Hp_h Eold) as [i [s1 [Es1 [Hb1 Hc1]]]].
         apply orb_true_intro. destruct (Nat.eq_dec i idx) as [->|Hne].
         - left. rewrite Eslot in Es1. injection Es1 as <-.
           rewrite pool_release_prefix by lia.
           unfold h1. rewrite length_app. apply released_between_app; [lia|].
-          rewrite <- Hb1. exact (Hs_rel p w1 c1 k1 Hp_h (eq_ind_r (fun x => nth_error h p = Some (Grant w1 c1 x k1)) Eold Hb1)).
+          rewrite <- Hb1 in Eold |- *. exact (Hs_rel p w1 c1 k1 Hp_h Eold).
         - right. apply negb_true_iff.
-          assert (Hl1 : nth_error (map ms_layout (ms_slots st)) i = Some (ms_layout s1)).
-          { rewrite nth_error_map, Es1. reflexivity. }
-          assert (Hok1 : slot_ok a (ms_layout s1) = true).
-          { eapply layout_admitted_slot_ok; [exact Hladm|exact Hl1]. }
-          assert (Hdis1 : slot_disjoint (ms_layout s1) l = true).
-          { eapply layout_admitted_disjoint; [exact Hladm|exact Hl1|exact Hlay_nth|exact Hne]. }
           rewrite <- Hb1, <- Hc1.
-          exact (slot_disjoint_no_overlap a (ms_layout s1) l Hok1 Hok_s Hdis1). }
+          exact (proj2 (Hseparate i idx s1 s Es1 Eslot Hne)). }
       assert (Hex : exact_at a (h1 ++ [evG]) (length h1) = true).
       { unfold exact_at. rewrite Hnth_evG. unfold evG, grant_exact.
         apply slot_ok_props in Hok_s.
@@ -976,774 +1068,172 @@ Proof.
         apply all_of_upto_intro. intros p Hp. apply Nat.ltb_lt in Hp.
         destruct (nth_error (h1 ++ [evG]) p) as [old|] eqn:Eold; [|reflexivity].
         destruct old as [ |b1 c1| | | | |]; try reflexivity.
+        rewrite nth_error_app1 in Eold by exact Hp.
         assert (Hp_h : p < length h).
-        { unfold h1 in Hp. rewrite length_app in Hp. simpl in Hp.
-          destruct (Nat.eq_dec p (length h)) as [->|Hne]; [|lia].
-          rewrite nth_error_app1 in Eold by (unfold h1; rewrite length_app; simpl; lia).
-          unfold h1 in Eold. rewrite nth_error_app2 in Eold by lia.
-          replace (length h - length h) with 0 in Eold by lia. simpl in Eold.
-          discriminate Eold. }
-        rewrite nth_error_app1 in Eold by (unfold h1; rewrite length_app; simpl; lia).
+        { eapply Hprior; [|exact Eold]. discriminate. }
         unfold h1 in Eold. rewrite nth_error_app1 in Eold by exact Hp_h.
         destruct (HprovR p b1 c1 Hp_h Eold) as [i [s1 [Es1 [Hb1 Hc1]]]].
         apply orb_true_intro. destruct (Nat.eq_dec i idx) as [->|Hne].
         - right. rewrite Eslot in Es1. injection Es1 as <-.
           rewrite pool_gate_prefix by lia.
           unfold h1. rewrite length_app. apply gate_passed_app; [lia|].
-          exact (Hs_gate p c1 Hp_h (eq_ind_r (fun x => nth_error h p = Some (Release x c1)) Eold Hb1)).
+          rewrite <- Hb1 in Eold. exact (Hs_gate p c1 Hp_h Eold).
         - left. apply negb_true_iff.
-          assert (Hl1 : nth_error (map ms_layout (ms_slots st)) i = Some (ms_layout s1)).
-          { rewrite nth_error_map, Es1. reflexivity. }
-          assert (Hok1 : slot_ok a (ms_layout s1) = true).
-          { eapply layout_admitted_slot_ok; [exact Hladm|exact Hl1]. }
-          assert (Hdis1 : slot_disjoint (ms_layout s1) l = true).
-          { eapply layout_admitted_disjoint; [exact Hladm|exact Hl1|exact Hlay_nth|exact Hne]. }
           rewrite <- Hb1, <- Hc1.
-          exact (slot_disjoint_no_overlap a (ms_layout s1) l Hok1 Hok_s Hdis1). }
+          exact (proj2 (Hseparate i idx s1 s Es1 Eslot Hne)). }
       unfold pool_point. rewrite Hdis, Hex, Hzero, Hreuse. reflexivity. }
     assert (Hguar2 : PoolGuarantees a h2).
     { rewrite Hh2_eq. exact (pool_guarantees_step a h1 evG Hguar1 Hpt2). }
-    assert (Hladm' : layout_admitted a (map ms_layout slots')).
-    { unfold slots'. rewrite (replace_slot_map_layout idx s' s _ Eslot eq_refl). exact Hladm. }
-    assert (HprovG' : forall p w c b k, p < length h2 ->
-      nth_error h2 p = Some (Grant w c b k) ->
-      exists i s0, nth_error slots' i = Some s0 /\
-        sl_base (ms_layout s0) = b /\ sl_class (ms_layout s0) = c).
-    { intros p w c b k Hp Hnth. unfold h2 in Hp, Hnth.
-      rewrite length_app in Hp. simpl in Hp.
-      destruct (le_lt_dec (length h) p) as [Hge|Hlt].
-      - destruct (Nat.eq_dec p (length h)) as [->|Hne].
-        + rewrite nth_error_app2 in Hnth by lia.
-          replace (length h - length h) with 0 in Hnth by lia. simpl in Hnth.
-          discriminate Hnth.
-        + assert (Hp_eq : p = S (length h)) by lia. subst p.
-          rewrite nth_error_app2 in Hnth by lia.
-          replace (S (length h) - length h) with 1 in Hnth by lia. simpl in Hnth.
-          injection Hnth as _ <- <- _.
-          exists idx, s'. split; [exact (nth_error_replace_slot_eq idx s' s _ Eslot)|].
-          split; reflexivity.
-      - rewrite nth_error_app1 in Hnth by exact Hlt.
-        destruct (HprovG p w c b k Hlt Hnth) as [i [s0 [Es0 [Hb Hc]]]].
-        destruct (Nat.eq_dec i idx) as [->|Hne].
-        + rewrite Eslot in Es0. injection Es0 as <-.
-          exists idx, s'. split; [exact (nth_error_replace_slot_eq idx s' s _ Eslot)|].
-          split; assumption.
-        + exists i, s0. split; [unfold slots'; rewrite (nth_error_replace_slot_ne idx i s' _ Hne); exact Es0|].
-          split; assumption. }
-    assert (HprovR' : forall p b c, p < length h2 ->
-      nth_error h2 p = Some (Release b c) ->
-      exists i s0, nth_error slots' i = Some s0 /\
-        sl_base (ms_layout s0) = b /\ sl_class (ms_layout s0) = c).
-    { intros p b c Hp Hnth. unfold h2 in Hp, Hnth.
-      rewrite length_app in Hp. simpl in Hp.
-      destruct (le_lt_dec (length h) p) as [Hge|Hlt].
-      - rewrite nth_error_app2 in Hnth by exact Hge.
-        destruct (p - length h) as [|[|n]] eqn:Ediff;
-          [simpl in Hnth; discriminate Hnth | simpl in Hnth; discriminate Hnth | lia].
-      - rewrite nth_error_app1 in Hnth by exact Hlt.
-        destruct (HprovR p b c Hlt Hnth) as [i [s0 [Es0 [Hb Hc]]]].
-        destruct (Nat.eq_dec i idx) as [->|Hne].
-        + rewrite Eslot in Es0. injection Es0 as <-.
-          exists idx, s'. split; [exact (nth_error_replace_slot_eq idx s' s _ Eslot)|].
-          split; assumption.
-        + exists i, s0. split; [unfold slots'; rewrite (nth_error_replace_slot_ne idx i s' _ Hne); exact Es0|].
-          split; assumption. }
-    split; [exact Hladm'|].
-    split; [exact Hguar2|].
-    split; [exact HprovG'|].
-    split; [exact HprovR'|].
-    simpl.
-    change (ms_hist st ++ [Zero (sl_base l) (sl_len l);
-      Grant (ms_next_id st) (sl_class l) (sl_base l) (chunk_cap (sl_base l) (sl_len l))]) with h2.
-    change (replace_slot idx s' (ms_slots st)) with slots'.
-    destruct (ms_sweep_active st) eqn:Esw.
-      * destruct Hquar as [sp [Hsp [Hsb [Hnosb Hfor]]]].
-        exists sp. split; [unfold h2, h; rewrite length_app; simpl; lia|].
-        split; [unfold h2, h; rewrite nth_error_app1 by exact Hsp; exact Hsb|].
-        split.
-        -- intros k [Hsk Hkl] Hk. unfold h2, h in Hkl, Hk.
-           rewrite length_app in Hkl. simpl in Hkl.
-           destruct (le_lt_dec (length (ms_hist st)) k) as [Hge|Hlt].
-           ++ rewrite nth_error_app2 in Hk by exact Hge.
-              destruct (k - length (ms_hist st)) as [|[|n]] eqn:Ediff;
-                [simpl in Hk; discriminate Hk | simpl in Hk; discriminate Hk | lia].
-           ++ rewrite nth_error_app1 in Hk by exact Hlt.
-              exact (Hnosb k (conj Hsk Hlt) Hk).
-        -- intros j sj Hnth. unfold slots' in Hnth. destruct (Nat.eq_dec j idx) as [->|Hne].
-           ++ rewrite (nth_error_replace_slot_eq idx s' s _ Eslot) in Hnth.
-              injection Hnth as <-. simpl.
-              intros p c Hp Hrel. unfold h2, h in Hp, Hrel.
-              rewrite length_app in Hp. simpl in Hp.
-              destruct (le_lt_dec (length (ms_hist st)) p) as [Hge|Hlt].
-              ** rewrite nth_error_app2 in Hrel by exact Hge.
-                 destruct (p - length (ms_hist st)) as [|[|n]] eqn:Ediff;
-                   [simpl in Hrel; discriminate Hrel | simpl in Hrel; discriminate Hrel | lia].
-              ** rewrite nth_error_app1 in Hrel by exact Hlt.
-                 unfold h2, h. rewrite length_app.
-                 apply gate_passed_app; [lia|].
-                 exact (Hs_gate p c Hlt Hrel).
-           ++ rewrite (nth_error_replace_slot_ne idx j s' _ Hne) in Hnth.
-              assert (Hlayj : nth_error (map ms_layout (ms_slots st)) j = Some (ms_layout sj)).
-              { rewrite nth_error_map, Hnth. reflexivity. }
-              assert (Hokj : slot_ok a (ms_layout sj) = true).
-              { eapply layout_admitted_slot_ok; [exact Hladm|exact Hlayj]. }
-              assert (Hdisj : slot_disjoint (ms_layout sj) l = true).
-              { eapply layout_admitted_disjoint; [exact Hladm|exact Hlayj|exact Hlay_nth|exact Hne]. }
-              assert (Hdiff : sl_base (ms_layout sj) <> sl_base l).
-              { exact (slot_disjoint_distinct_base a (ms_layout sj) l Hokj Hok_s Hdisj). }
-              apply meta_quarantine_app_inert; [| |exact (Hfor j sj Hnth)].
-              ** intros p w c k [Hge Hp] Hnp. rewrite nth_error_app2 in Hnp by exact Hge.
-                 rewrite length_app in Hp. simpl in Hp.
-                 destruct (p - length h) as [|[|n]] eqn:Ediff;
-                   [simpl in Hnp; discriminate Hnp | | lia].
-                 simpl in Hnp. injection Hnp as _ _ Hb _. apply Hdiff. symmetry. exact Hb.
-              ** intros p c [Hge Hp] Hnp. rewrite nth_error_app2 in Hnp by exact Hge.
-                 rewrite length_app in Hp. simpl in Hp.
-                 destruct (p - length h) as [|[|n]] eqn:Ediff;
-                   [simpl in Hnp; discriminate Hnp | simpl in Hnp; discriminate Hnp | lia].
-      * intros j sj Hnth. unfold slots' in Hnth. destruct (Nat.eq_dec j idx) as [->|Hne].
-        -- rewrite (nth_error_replace_slot_eq idx s' s _ Eslot) in Hnth.
-           injection Hnth as <-. simpl.
-           intros p c Hp Hrel. unfold h2, h in Hp, Hrel.
-           rewrite length_app in Hp. simpl in Hp.
-           destruct (le_lt_dec (length (ms_hist st)) p) as [Hge|Hlt].
-           ++ rewrite nth_error_app2 in Hrel by exact Hge.
-              destruct (p - length (ms_hist st)) as [|[|n]] eqn:Ediff;
-                [simpl in Hrel; discriminate Hrel | simpl in Hrel; discriminate Hrel | lia].
-           ++ rewrite nth_error_app1 in Hrel by exact Hlt.
-              unfold h2, h. rewrite length_app.
-              apply gate_passed_app; [lia|].
-              exact (Hs_gate p c Hlt Hrel).
-        -- rewrite (nth_error_replace_slot_ne idx j s' _ Hne) in Hnth.
-           assert (Hlayj : nth_error (map ms_layout (ms_slots st)) j = Some (ms_layout sj)).
-           { rewrite nth_error_map, Hnth. reflexivity. }
-           assert (Hokj : slot_ok a (ms_layout sj) = true).
-           { eapply layout_admitted_slot_ok; [exact Hladm|exact Hlayj]. }
-           assert (Hdisj : slot_disjoint (ms_layout sj) l = true).
-           { eapply layout_admitted_disjoint; [exact Hladm|exact Hlayj|exact Hlay_nth|exact Hne]. }
-           assert (Hdiff : sl_base (ms_layout sj) <> sl_base l).
-           { exact (slot_disjoint_distinct_base a (ms_layout sj) l Hokj Hok_s Hdisj). }
-           apply meta_quarantine_app_inert; [| |exact (Hquar j sj Hnth)].
-           ++ intros p w c k [Hge Hp] Hnp. rewrite nth_error_app2 in Hnp by exact Hge.
-              rewrite length_app in Hp. simpl in Hp.
-              destruct (p - length h) as [|[|n]] eqn:Ediff;
-                [simpl in Hnp; discriminate Hnp | | lia].
-              simpl in Hnp. injection Hnp as _ _ Hb _. apply Hdiff. symmetry. exact Hb.
-           ++ intros p c [Hge Hp] Hnp. rewrite nth_error_app2 in Hnp by exact Hge.
-              rewrite length_app in Hp. simpl in Hp.
-              destruct (p - length h) as [|[|n]] eqn:Ediff;
-                [simpl in Hnp; discriminate Hnp | simpl in Hnp; discriminate Hnp | lia].
+    apply (Hstep slots' (ms_sweep_active st) (S (ms_next_id st))
+             [Zero (sl_base l) (sl_len l); evG]).
+    + exact (replace_slot_map_layout idx s' s _ Eslot eq_refl).
+    + exact Hguar2.
+    + intros e [<-|[<-|[]]]; [exact I|].
+      exists idx, s'. split; [exact (nth_error_replace_slot_eq idx s' s _ Eslot)|].
+      split; reflexivity.
+    + apply Hsteady; [intros [E|[E|[]]]; discriminate E|].
+      intros sp Hfor j sj Hnth. unfold slots' in Hnth.
+      change (slot_quarantine_inv h2 sp sj).
+      destruct (Nat.eq_dec j idx) as [->|Hne].
+      * rewrite (nth_error_replace_slot_eq idx s' s _ Eslot) in Hnth.
+        injection Hnth as <-. simpl.
+        intros p c Hp Hrel. unfold h2 in Hp, Hrel.
+        rewrite length_app in Hp. simpl in Hp.
+        destruct (le_lt_dec (length h) p) as [Hge|Hlt].
+        -- rewrite nth_error_app2 in Hrel by exact Hge.
+           destruct (p - length h) as [|[|n]] eqn:Ediff;
+             [discriminate Hrel | discriminate Hrel | lia].
+        -- rewrite nth_error_app1 in Hrel by exact Hlt.
+           unfold h2. rewrite length_app. apply gate_passed_app; [lia|].
+           exact (Hs_gate p c Hlt Hrel).
+      * rewrite (nth_error_replace_slot_ne idx j s' _ Hne) in Hnth.
+        rewrite Hh2_eq. apply meta_quarantine_app_single_inert.
+        -- exact (proj1 (Hseparate idx j s sj Eslot Hnth (not_eq_sym Hne))).
+        -- exact I.
+        -- apply meta_quarantine_app_single_inert; [exact I|exact I|exact (Hfor j sj Hnth)].
   - (* OpWrite idx off val *)
     destruct (nth_error (ms_slots st) idx) as [s|] eqn:Eslot;
-      [|exact (conj Hladm (conj Hguar (conj HprovG (conj HprovR Hquar))))].
+      [|exact Hinv].
     destruct (ms_phase s) eqn:Ephase;
-      try exact (conj Hladm (conj Hguar (conj HprovG (conj HprovR Hquar)))).
+      try exact Hinv.
     destruct (Nat.ltb off (sl_len (ms_layout s))) eqn:Eoff;
-      [|exact (conj Hladm (conj Hguar (conj HprovG (conj HprovR Hquar))))].
+      [|exact Hinv].
     set (l := ms_layout s).
     set (s' := {| ms_layout := l; ms_phase := PLive; ms_zeroed := false |}).
     set (slots' := replace_slot idx s' (ms_slots st)).
     set (ev := Write (sl_base l + off) val).
-    set (h' := ms_hist st ++ [ev]).
-    assert (Hladm' : layout_admitted a (map ms_layout slots')).
-    { unfold slots'. rewrite (replace_slot_map_layout idx s' s _ Eslot eq_refl). exact Hladm. }
-    assert (Hguar' : PoolGuarantees a h').
-    { apply pool_guarantees_step; [exact Hguar|]. apply pool_point_non_grant. exact I. }
-    unfold meta_inv. simpl.
-    change (ms_hist st ++ [Write (sl_base l + off) val]) with h'.
-    change (replace_slot idx s' (ms_slots st)) with slots'.
-    split; [exact Hladm'|].
-    split; [exact Hguar'|].
-    split.
-    { intros p w c b k Hp Hnth. unfold h' in Hp, Hnth.
-      rewrite length_app in Hp. simpl in Hp.
-      destruct (Nat.eq_dec p (length (ms_hist st))) as [->|Hne].
-      - rewrite nth_error_app2 in Hnth by lia.
-        replace (length (ms_hist st) - length (ms_hist st)) with 0 in Hnth by lia.
-        discriminate Hnth.
-      - assert (Hp0 : p < length (ms_hist st)) by lia.
-        rewrite nth_error_app1 in Hnth by exact Hp0.
-        destruct (HprovG p w c b k Hp0 Hnth) as [i [s0 [Es0 [Hb Hc]]]].
-        destruct (Nat.eq_dec i idx) as [->|Hne_i].
-        + rewrite Eslot in Es0. injection Es0 as <-.
-          exists idx, s'. split; [exact (nth_error_replace_slot_eq idx s' s _ Eslot)|].
-          split; assumption.
-        + exists i, s0. split; [unfold slots'; rewrite (nth_error_replace_slot_ne idx i s' _ Hne_i); exact Es0|].
-          split; assumption. }
-    split.
-    { intros p b c Hp Hnth. unfold h' in Hp, Hnth.
-      rewrite length_app in Hp. simpl in Hp.
-      destruct (Nat.eq_dec p (length (ms_hist st))) as [->|Hne].
-      - rewrite nth_error_app2 in Hnth by lia.
-        replace (length (ms_hist st) - length (ms_hist st)) with 0 in Hnth by lia.
-        discriminate Hnth.
-      - assert (Hp0 : p < length (ms_hist st)) by lia.
-        rewrite nth_error_app1 in Hnth by exact Hp0.
-        destruct (HprovR p b c Hp0 Hnth) as [i [s0 [Es0 [Hb Hc]]]].
-        destruct (Nat.eq_dec i idx) as [->|Hne_i].
-        + rewrite Eslot in Es0. injection Es0 as <-.
-          exists idx, s'. split; [exact (nth_error_replace_slot_eq idx s' s _ Eslot)|].
-          split; assumption.
-        + exists i, s0. split; [unfold slots'; rewrite (nth_error_replace_slot_ne idx i s' _ Hne_i); exact Es0|].
-          split; assumption. }
-    destruct (ms_sweep_active st) eqn:Esw.
-      * destruct Hquar as [sp [Hsp [Hsb [Hnosb Hfor]]]].
-        exists sp. split; [unfold h'; rewrite length_app; simpl; lia|].
-        split; [unfold h'; rewrite nth_error_app1 by exact Hsp; exact Hsb|].
-        split.
-        -- intros k [Hsk Hkl] Hk. unfold h' in Hkl, Hk.
-           rewrite length_app in Hkl. simpl in Hkl.
-           destruct (Nat.eq_dec k (length (ms_hist st))) as [->|Hne].
-           ++ rewrite nth_error_app2 in Hk by lia.
-              replace (length (ms_hist st) - length (ms_hist st)) with 0 in Hk by lia.
-              discriminate Hk.
-           ++ assert (Hk0 : k < length (ms_hist st)) by lia.
-              rewrite nth_error_app1 in Hk by exact Hk0.
-              exact (Hnosb k (conj Hsk Hk0) Hk).
-        -- intros j sj Hnth. unfold slots' in Hnth. destruct (Nat.eq_dec j idx) as [->|Hne].
-           ++ rewrite (nth_error_replace_slot_eq idx s' s _ Eslot) in Hnth.
-              injection Hnth as <-.
-              pose proof (Hfor idx s Eslot) as Hs_q.
-              unfold slot_quarantine_inv in Hs_q. rewrite Ephase in Hs_q.
-              simpl. intros p c Hp Hrel. unfold h' in Hp, Hrel.
-              rewrite length_app in Hp. simpl in Hp.
-              destruct (Nat.eq_dec p (length (ms_hist st))) as [->|Hnep].
-              ** rewrite nth_error_app2 in Hrel by lia.
-                 replace (length (ms_hist st) - length (ms_hist st)) with 0 in Hrel by lia.
-                 discriminate Hrel.
-              ** assert (Hp0 : p < length (ms_hist st)) by lia.
-                 rewrite nth_error_app1 in Hrel by exact Hp0.
-                 unfold h'. rewrite length_app. apply gate_passed_app; [lia|].
-                 exact (Hs_q p c Hp0 Hrel).
-           ++ rewrite (nth_error_replace_slot_ne idx j s' _ Hne) in Hnth.
-              apply meta_quarantine_app_single_inert; [exact I|exact I|exact (Hfor j sj Hnth)].
-      * intros j sj Hnth. unfold slots' in Hnth. destruct (Nat.eq_dec j idx) as [->|Hne].
-        -- rewrite (nth_error_replace_slot_eq idx s' s _ Eslot) in Hnth.
-           injection Hnth as <-.
-           pose proof (Hquar idx s Eslot) as Hs_q.
-           unfold slot_quarantine_inv in Hs_q. rewrite Ephase in Hs_q.
-           simpl. intros p c Hp Hrel. unfold h' in Hp, Hrel.
-           rewrite length_app in Hp. simpl in Hp.
-           destruct (Nat.eq_dec p (length (ms_hist st))) as [->|Hnep].
-           ++ rewrite nth_error_app2 in Hrel by lia.
-              replace (length (ms_hist st) - length (ms_hist st)) with 0 in Hrel by lia.
-              discriminate Hrel.
-           ++ assert (Hp0 : p < length (ms_hist st)) by lia.
-              rewrite nth_error_app1 in Hrel by exact Hp0.
-              unfold h'. rewrite length_app. apply gate_passed_app; [lia|].
-              exact (Hs_q p c Hp0 Hrel).
-        -- rewrite (nth_error_replace_slot_ne idx j s' _ Hne) in Hnth.
-           apply meta_quarantine_app_single_inert; [exact I|exact I|exact (Hquar j sj Hnth)].
+    apply (Hstep slots' (ms_sweep_active st) (ms_next_id st) [ev]).
+    + exact (replace_slot_map_layout idx s' s _ Eslot eq_refl).
+    + apply Hsingle. exact I.
+    + intros e [<-|[]]. exact I.
+    + apply Hsteady; [intros [E|[]]; discriminate E|].
+      intros sp Hfor j sj Hnth. unfold slots' in Hnth.
+      apply meta_quarantine_app_single_inert; [exact I|exact I|].
+      destruct (Nat.eq_dec j idx) as [->|Hne].
+      * rewrite (nth_error_replace_slot_eq idx s' s _ Eslot) in Hnth.
+        injection Hnth as <-.
+        pose proof (Hfor idx s Eslot) as Hs.
+        unfold slot_quarantine_inv in Hs. rewrite Ephase in Hs. exact Hs.
+      * rewrite (nth_error_replace_slot_ne idx j s' _ Hne) in Hnth.
+        exact (Hfor j sj Hnth).
   - (* OpRelease idx *)
     destruct (nth_error (ms_slots st) idx) as [s|] eqn:Eslot;
-      [|exact (conj Hladm (conj Hguar (conj HprovG (conj HprovR Hquar))))].
+      [|exact Hinv].
     destruct (ms_phase s) eqn:Ephase;
-      try exact (conj Hladm (conj Hguar (conj HprovG (conj HprovR Hquar)))).
+      try exact Hinv.
     set (l := ms_layout s).
     set (s' := {| ms_layout := l; ms_phase := PPending; ms_zeroed := false |}).
     set (slots' := replace_slot idx s' (ms_slots st)).
     set (ev := Release (sl_base l) (sl_class l)).
-    set (h' := ms_hist st ++ [ev]).
-    assert (Hlay_nth : nth_error (map ms_layout (ms_slots st)) idx = Some l).
-    { rewrite nth_error_map, Eslot. reflexivity. }
-    assert (Hok_s : slot_ok a l = true).
-    { eapply layout_admitted_slot_ok; [exact Hladm|exact Hlay_nth]. }
-    assert (Hladm' : layout_admitted a (map ms_layout slots')).
-    { unfold slots'. rewrite (replace_slot_map_layout idx s' s _ Eslot eq_refl). exact Hladm. }
-    assert (Hguar' : PoolGuarantees a h').
-    { apply pool_guarantees_step; [exact Hguar|]. apply pool_point_non_grant. exact I. }
-    unfold meta_inv. simpl.
-    change (ms_hist st ++ [Release (sl_base l) (sl_class l)]) with h'.
-    change (replace_slot idx s' (ms_slots st)) with slots'.
-    assert (Hpend_s' : forall p w c k, p < length h' ->
-      nth_error h' p = Some (Grant w c (sl_base l) k) ->
-      released_between h' (sl_base l) p (length h') = true).
-    { intros p w c k Hp Hnth. unfold h' in Hp, Hnth.
-      rewrite length_app in Hp. simpl in Hp.
-      assert (Hp0 : p < length (ms_hist st)).
-      { destruct (Nat.eq_dec p (length (ms_hist st))) as [->|Hne]; [|lia].
-        rewrite nth_error_app2 in Hnth by lia.
-        replace (length (ms_hist st) - length (ms_hist st)) with 0 in Hnth by lia.
-        discriminate Hnth. }
-      unfold h'. rewrite length_app. simpl.
-      apply any_of_upto_intro with (v := length (ms_hist st)).
-      - apply Nat.ltb_lt. lia.
-      - apply andb_true_intro. split.
-        + apply andb_true_intro. split; apply Nat.ltb_lt; lia.
-        + rewrite nth_error_app2 by lia.
-          replace (length (ms_hist st) - length (ms_hist st)) with 0 by lia.
-          simpl. apply Nat.eqb_eq. reflexivity. }
-    split; [exact Hladm'|].
-    split; [exact Hguar'|].
-    split.
-    { intros p w c b k Hp Hnth. unfold h' in Hp, Hnth.
-      rewrite length_app in Hp. simpl in Hp.
-      destruct (Nat.eq_dec p (length (ms_hist st))) as [->|Hne].
-      - rewrite nth_error_app2 in Hnth by lia.
-        replace (length (ms_hist st) - length (ms_hist st)) with 0 in Hnth by lia.
-        discriminate Hnth.
-      - assert (Hp0 : p < length (ms_hist st)) by lia.
-        rewrite nth_error_app1 in Hnth by exact Hp0.
-        destruct (HprovG p w c b k Hp0 Hnth) as [i [s0 [Es0 [Hb Hc]]]].
-        destruct (Nat.eq_dec i idx) as [->|Hne_i].
-        + rewrite Eslot in Es0. injection Es0 as <-.
-          exists idx, s'. split; [exact (nth_error_replace_slot_eq idx s' s _ Eslot)|].
-          split; assumption.
-        + exists i, s0. split; [unfold slots'; rewrite (nth_error_replace_slot_ne idx i s' _ Hne_i); exact Es0|].
-          split; assumption. }
-    split.
-    { intros p b c Hp Hnth. unfold h' in Hp, Hnth.
-      rewrite length_app in Hp. simpl in Hp.
-      destruct (Nat.eq_dec p (length (ms_hist st))) as [->|Hne].
-      - rewrite nth_error_app2 in Hnth by lia.
-        replace (length (ms_hist st) - length (ms_hist st)) with 0 in Hnth by lia.
-        simpl in Hnth. injection Hnth as <- <-.
-        exists idx, s'. split; [exact (nth_error_replace_slot_eq idx s' s _ Eslot)|].
-        split; reflexivity.
-      - assert (Hp0 : p < length (ms_hist st)) by lia.
-        rewrite nth_error_app1 in Hnth by exact Hp0.
-        destruct (HprovR p b c Hp0 Hnth) as [i [s0 [Es0 [Hb Hc]]]].
-        destruct (Nat.eq_dec i idx) as [->|Hne_i].
-        + rewrite Eslot in Es0. injection Es0 as <-.
-          exists idx, s'. split; [exact (nth_error_replace_slot_eq idx s' s _ Eslot)|].
-          split; assumption.
-        + exists i, s0. split; [unfold slots'; rewrite (nth_error_replace_slot_ne idx i s' _ Hne_i); exact Es0|].
-          split; assumption. }
-    destruct (ms_sweep_active st) eqn:Esw.
-      * destruct Hquar as [sp [Hsp [Hsb [Hnosb Hfor]]]].
-        exists sp. split; [unfold h'; rewrite length_app; simpl; lia|].
-        split; [unfold h'; rewrite nth_error_app1 by exact Hsp; exact Hsb|].
-        split.
-        -- intros k [Hsk Hkl] Hk. unfold h' in Hkl, Hk.
-           rewrite length_app in Hkl. simpl in Hkl.
-           destruct (Nat.eq_dec k (length (ms_hist st))) as [->|Hne].
-           ++ rewrite nth_error_app2 in Hk by lia.
-              replace (length (ms_hist st) - length (ms_hist st)) with 0 in Hk by lia.
-              discriminate Hk.
-           ++ assert (Hk0 : k < length (ms_hist st)) by lia.
-              rewrite nth_error_app1 in Hk by exact Hk0.
-              exact (Hnosb k (conj Hsk Hk0) Hk).
-        -- intros j sj Hnth. unfold slots' in Hnth. destruct (Nat.eq_dec j idx) as [->|Hne].
-           ++ rewrite (nth_error_replace_slot_eq idx s' s _ Eslot) in Hnth.
-              injection Hnth as <-. exact Hpend_s'.
-           ++ rewrite (nth_error_replace_slot_ne idx j s' _ Hne) in Hnth.
-              assert (Hlayj : nth_error (map ms_layout (ms_slots st)) j = Some (ms_layout sj)).
-              { rewrite nth_error_map, Hnth. reflexivity. }
-              assert (Hokj : slot_ok a (ms_layout sj) = true).
-              { eapply layout_admitted_slot_ok; [exact Hladm|exact Hlayj]. }
-              assert (Hdisj : slot_disjoint (ms_layout sj) l = true).
-              { eapply layout_admitted_disjoint; [exact Hladm|exact Hlayj|exact Hlay_nth|exact Hne]. }
-              assert (Hdiff : sl_base (ms_layout sj) <> sl_base l).
-              { exact (slot_disjoint_distinct_base a (ms_layout sj) l Hokj Hok_s Hdisj). }
-              apply meta_quarantine_app_single_inert; [exact I| |exact (Hfor j sj Hnth)].
-              congruence.
-      * intros j sj Hnth. unfold slots' in Hnth. destruct (Nat.eq_dec j idx) as [->|Hne].
-        -- rewrite (nth_error_replace_slot_eq idx s' s _ Eslot) in Hnth.
-           injection Hnth as <-. exact Hpend_s'.
-        -- rewrite (nth_error_replace_slot_ne idx j s' _ Hne) in Hnth.
-           assert (Hlayj : nth_error (map ms_layout (ms_slots st)) j = Some (ms_layout sj)).
-           { rewrite nth_error_map, Hnth. reflexivity. }
-           assert (Hokj : slot_ok a (ms_layout sj) = true).
-           { eapply layout_admitted_slot_ok; [exact Hladm|exact Hlayj]. }
-           assert (Hdisj : slot_disjoint (ms_layout sj) l = true).
-           { eapply layout_admitted_disjoint; [exact Hladm|exact Hlayj|exact Hlay_nth|exact Hne]. }
-           assert (Hdiff : sl_base (ms_layout sj) <> sl_base l).
-           { exact (slot_disjoint_distinct_base a (ms_layout sj) l Hokj Hok_s Hdisj). }
-           apply meta_quarantine_app_single_inert; [exact I| |exact (Hquar j sj Hnth)].
-           congruence.
+    apply (Hstep slots' (ms_sweep_active st) (ms_next_id st) [ev]).
+    + exact (replace_slot_map_layout idx s' s _ Eslot eq_refl).
+    + apply Hsingle. exact I.
+    + intros e [<-|[]]. exists idx, s'.
+      split; [exact (nth_error_replace_slot_eq idx s' s _ Eslot)|]. split; reflexivity.
+    + apply Hsteady; [intros [E|[]]; discriminate E|].
+      intros sp Hfor j sj Hnth. unfold slots' in Hnth.
+      destruct (Nat.eq_dec j idx) as [->|Hne].
+      * rewrite (nth_error_replace_slot_eq idx s' s _ Eslot) in Hnth.
+        injection Hnth as <-. simpl.
+        intros p w c k _ Hnth.
+        assert (Hp : p < length (ms_hist st)).
+        { eapply Hprior; [|exact Hnth]. discriminate. }
+        rewrite length_app. simpl.
+        apply any_of_upto_intro with (v := length (ms_hist st)).
+        -- apply Nat.ltb_lt. lia.
+        -- apply andb_true_intro. split.
+           ++ apply andb_true_intro. split; apply Nat.ltb_lt; lia.
+           ++ rewrite Hlast. simpl. apply Nat.eqb_eq. reflexivity.
+      * rewrite (nth_error_replace_slot_ne idx j s' _ Hne) in Hnth.
+        apply meta_quarantine_app_single_inert; [exact I| |exact (Hfor j sj Hnth)].
+        exact (proj1 (Hseparate idx j s sj Eslot Hnth (not_eq_sym Hne))).
   - (* OpBarrier *)
-    set (slots' := map (map_slot_phase barrier_phase) (ms_slots st)).
-    set (h' := ms_hist st ++ [BarrierDone]).
-    assert (Hladm' : layout_admitted a (map ms_layout slots')).
-    { unfold slots'. rewrite map_slot_phase_layout. exact Hladm. }
-    assert (Hguar' : PoolGuarantees a h').
-    { apply pool_guarantees_step; [exact Hguar|]. apply pool_point_non_grant. exact I. }
-    assert (Hstep_q : forall sp_opt s,
-      slot_quarantine_inv (ms_hist st) sp_opt s ->
-      slot_quarantine_inv h' sp_opt (map_slot_phase barrier_phase s)).
-    { intros sp_opt [l0 ph0 z0] Hs.
-      destruct ph0 eqn:Ephase.
-      - (* PFree *)
-        exact (meta_quarantine_app_single_inert (ms_hist st) BarrierDone sp_opt
-                 {| ms_layout := l0; ms_phase := PFree; ms_zeroed := z0 |} I I Hs).
-      - (* PLive *)
-        exact (meta_quarantine_app_single_inert (ms_hist st) BarrierDone sp_opt
-                 {| ms_layout := l0; ms_phase := PLive; ms_zeroed := z0 |} I I Hs).
-      - (* PPending -> PBarrier *)
-        unfold slot_quarantine_inv in Hs. simpl in Hs.
-        unfold map_slot_phase, slot_quarantine_inv. simpl. split.
-        + intros p w c k Hp Hnth. unfold h' in Hp, Hnth.
-          rewrite length_app in Hp. simpl in Hp.
-          destruct (Nat.eq_dec p (length (ms_hist st))) as [->|Hne].
-          * rewrite nth_error_app2 in Hnth by lia.
-            replace (length (ms_hist st) - length (ms_hist st)) with 0 in Hnth by lia.
-            discriminate Hnth.
-          * assert (Hp0 : p < length (ms_hist st)) by lia.
-            rewrite nth_error_app1 in Hnth by exact Hp0.
-            unfold h'. rewrite length_app. apply released_between_app; [lia|].
-            exact (Hs p w c k Hp0 Hnth).
-        + exists (length (ms_hist st)).
-          split; [unfold h'; rewrite length_app; simpl; lia|].
-          split.
-          * unfold h'. rewrite nth_error_app2 by lia.
-            replace (length (ms_hist st) - length (ms_hist st)) with 0 by lia. reflexivity.
-          * intros p c Hp Hrel. unfold h' in Hp, Hrel.
-            rewrite length_app in Hp. simpl in Hp.
-            destruct (Nat.eq_dec p (length (ms_hist st))) as [->|Hne]; [|lia].
-            rewrite nth_error_app2 in Hrel by lia.
-            replace (length (ms_hist st) - length (ms_hist st)) with 0 in Hrel by lia.
-            discriminate Hrel.
-      - (* PBarrier *)
-        exact (meta_quarantine_app_single_inert (ms_hist st) BarrierDone sp_opt
-                 {| ms_layout := l0; ms_phase := PBarrier; ms_zeroed := z0 |} I I Hs).
-      - (* PSweeping *)
-        exact (meta_quarantine_app_single_inert (ms_hist st) BarrierDone sp_opt
-                 {| ms_layout := l0; ms_phase := PSweeping; ms_zeroed := z0 |} I I Hs). }
-    split; [exact Hladm'|].
-    split; [exact Hguar'|].
-    simpl.
-    change (ms_hist st ++ [BarrierDone]) with h'.
-    change (map (map_slot_phase barrier_phase) (ms_slots st)) with slots'.
-    split.
-    { intros p w c b k Hp Hnth. unfold h' in Hp, Hnth.
-      rewrite length_app in Hp. simpl in Hp.
-      destruct (Nat.eq_dec p (length (ms_hist st))) as [->|Hne].
-      - rewrite nth_error_app2 in Hnth by lia.
-        replace (length (ms_hist st) - length (ms_hist st)) with 0 in Hnth by lia.
-        discriminate Hnth.
-      - assert (Hp0 : p < length (ms_hist st)) by lia.
-        rewrite nth_error_app1 in Hnth by exact Hp0.
-        destruct (HprovG p w c b k Hp0 Hnth) as [i [s0 [Es0 [Hb Hc]]]].
-        exists i, (map_slot_phase barrier_phase s0).
-        split; [unfold slots'; rewrite nth_error_map, Es0; reflexivity|].
-        split; assumption. }
-    split.
-    { intros p b c Hp Hnth. unfold h' in Hp, Hnth.
-      rewrite length_app in Hp. simpl in Hp.
-      destruct (Nat.eq_dec p (length (ms_hist st))) as [->|Hne].
-      - rewrite nth_error_app2 in Hnth by lia.
-        replace (length (ms_hist st) - length (ms_hist st)) with 0 in Hnth by lia.
-        discriminate Hnth.
-      - assert (Hp0 : p < length (ms_hist st)) by lia.
-        rewrite nth_error_app1 in Hnth by exact Hp0.
-        destruct (HprovR p b c Hp0 Hnth) as [i [s0 [Es0 [Hb Hc]]]].
-        exists i, (map_slot_phase barrier_phase s0).
-        split; [unfold slots'; rewrite nth_error_map, Es0; reflexivity|].
-        split; assumption. }
-    destruct (ms_sweep_active st) eqn:Esw.
-      * destruct Hquar as [sp [Hsp [Hsb [Hnosb Hfor]]]].
-        exists sp. split; [unfold h'; rewrite length_app; simpl; lia|].
-        split; [unfold h'; rewrite nth_error_app1 by exact Hsp; exact Hsb|].
-        split.
-        -- intros k [Hsk Hkl] Hk. unfold h' in Hkl, Hk.
-           rewrite length_app in Hkl. simpl in Hkl.
-           destruct (Nat.eq_dec k (length (ms_hist st))) as [->|Hne].
-           ++ rewrite nth_error_app2 in Hk by lia.
-              replace (length (ms_hist st) - length (ms_hist st)) with 0 in Hk by lia.
-              discriminate Hk.
-           ++ assert (Hk0 : k < length (ms_hist st)) by lia.
-              rewrite nth_error_app1 in Hk by exact Hk0.
-              exact (Hnosb k (conj Hsk Hk0) Hk).
-        -- intros j sj Hnth. unfold slots' in Hnth. rewrite nth_error_map in Hnth.
-           destruct (nth_error (ms_slots st) j) as [s0|] eqn:Es0; [|discriminate Hnth].
-           injection Hnth as <-. exact (Hstep_q (Some sp) s0 (Hfor j s0 Es0)).
-      * intros j sj Hnth. unfold slots' in Hnth. rewrite nth_error_map in Hnth.
-        destruct (nth_error (ms_slots st) j) as [s0|] eqn:Es0; [|discriminate Hnth].
-        injection Hnth as <-. exact (Hstep_q None s0 (Hquar j s0 Es0)).
-  - (* OpSweepBegin *)
-    destruct (ms_sweep_active st) eqn:Esw;
-      [simpl; unfold meta_inv; rewrite Esw;
-       exact (conj Hladm (conj Hguar (conj HprovG (conj HprovR Hquar))))|].
-    simpl.
-    set (slots' := map (map_slot_phase sweep_begin_phase) (ms_slots st)).
-    set (h' := ms_hist st ++ [SweepBegin]).
-    assert (Hladm' : layout_admitted a (map ms_layout slots')).
-    { unfold slots'. rewrite map_slot_phase_layout. exact Hladm. }
-    assert (Hguar' : PoolGuarantees a h').
-    { apply pool_guarantees_step; [exact Hguar|]. apply pool_point_non_grant. exact I. }
-    unfold meta_inv. simpl.
-    change (ms_hist st ++ [SweepBegin]) with h'.
-    change (map (map_slot_phase sweep_begin_phase) (ms_slots st)) with slots'.
-    split; [exact Hladm'|].
-    split; [exact Hguar'|].
-    split.
-    { intros p w c b k Hp Hnth. unfold h' in Hp, Hnth.
-      rewrite length_app in Hp. simpl in Hp.
-      destruct (Nat.eq_dec p (length (ms_hist st))) as [->|Hne].
-      - rewrite nth_error_app2 in Hnth by lia.
-        replace (length (ms_hist st) - length (ms_hist st)) with 0 in Hnth by lia.
-        discriminate Hnth.
-      - assert (Hp0 : p < length (ms_hist st)) by lia.
-        rewrite nth_error_app1 in Hnth by exact Hp0.
-        destruct (HprovG p w c b k Hp0 Hnth) as [i [s0 [Es0 [Hb Hc]]]].
-        exists i, (map_slot_phase sweep_begin_phase s0).
-        split; [unfold slots'; rewrite nth_error_map, Es0; reflexivity|].
-        split; assumption. }
-    split.
-    { intros p b c Hp Hnth. unfold h' in Hp, Hnth.
-      rewrite length_app in Hp. simpl in Hp.
-      destruct (Nat.eq_dec p (length (ms_hist st))) as [->|Hne].
-      - rewrite nth_error_app2 in Hnth by lia.
-        replace (length (ms_hist st) - length (ms_hist st)) with 0 in Hnth by lia.
-        discriminate Hnth.
-      - assert (Hp0 : p < length (ms_hist st)) by lia.
-        rewrite nth_error_app1 in Hnth by exact Hp0.
-        destruct (HprovR p b c Hp0 Hnth) as [i [s0 [Es0 [Hb Hc]]]].
-        exists i, (map_slot_phase sweep_begin_phase s0).
-        split; [unfold slots'; rewrite nth_error_map, Es0; reflexivity|].
-        split; assumption. }
-    exists (length (ms_hist st)).
-      split; [unfold h'; rewrite length_app; simpl; lia|].
-      split.
-      * unfold h'. rewrite nth_error_app2 by lia.
-        replace (length (ms_hist st) - length (ms_hist st)) with 0 by lia. reflexivity.
-      * split.
-        -- intros k [Hk1 Hk2]. unfold h' in Hk2. rewrite length_app in Hk2. simpl in Hk2. lia.
-        -- intros j sj Hnth. unfold slots' in Hnth. rewrite nth_error_map in Hnth.
-           destruct (nth_error (ms_slots st) j) as [s0|] eqn:Es0; [|discriminate Hnth].
-           injection Hnth as <-.
-           pose proof (Hquar j s0 Es0) as Hs0.
-           destruct (ms_phase s0) eqn:Ephase.
-           ++ (* PFree *)
-              unfold slot_quarantine_inv in *. rewrite Ephase in Hs0.
-              unfold map_slot_phase. simpl. rewrite Ephase. simpl.
-              destruct Hs0 as [Hg Hr]. split.
-              ** intros p w c k Hp Hnp. unfold h' in Hp, Hnp.
-                 rewrite length_app in Hp. simpl in Hp.
-                 destruct (Nat.eq_dec p (length (ms_hist st))) as [->|Hne].
-                 --- rewrite nth_error_app2 in Hnp by lia.
-                     replace (length (ms_hist st) - length (ms_hist st)) with 0 in Hnp by lia.
-                     discriminate Hnp.
-                 --- assert (Hp0 : p < length (ms_hist st)) by lia.
-                     rewrite nth_error_app1 in Hnp by exact Hp0.
-                     unfold h'. rewrite length_app. apply released_between_app; [lia|].
-                     exact (Hg p w c k Hp0 Hnp).
-              ** intros p c Hp Hnp. unfold h' in Hp, Hnp.
-                 rewrite length_app in Hp. simpl in Hp.
-                 destruct (Nat.eq_dec p (length (ms_hist st))) as [->|Hne].
-                 --- rewrite nth_error_app2 in Hnp by lia.
-                     replace (length (ms_hist st) - length (ms_hist st)) with 0 in Hnp by lia.
-                     discriminate Hnp.
-                 --- assert (Hp0 : p < length (ms_hist st)) by lia.
-                     rewrite nth_error_app1 in Hnp by exact Hp0.
-                     unfold h'. rewrite length_app. apply gate_passed_app; [lia|].
-                     exact (Hr p c Hp0 Hnp).
-           ++ (* PLive *)
-              unfold slot_quarantine_inv in *. rewrite Ephase in Hs0.
-              unfold map_slot_phase. simpl. rewrite Ephase. simpl.
-              intros p c Hp Hnp. unfold h' in Hp, Hnp.
-              rewrite length_app in Hp. simpl in Hp.
-              destruct (Nat.eq_dec p (length (ms_hist st))) as [->|Hne].
-              ** rewrite nth_error_app2 in Hnp by lia.
-                 replace (length (ms_hist st) - length (ms_hist st)) with 0 in Hnp by lia.
-                 discriminate Hnp.
-              ** assert (Hp0 : p < length (ms_hist st)) by lia.
-                 rewrite nth_error_app1 in Hnp by exact Hp0.
-                 unfold h'. rewrite length_app. apply gate_passed_app; [lia|].
-                 exact (Hs0 p c Hp0 Hnp).
-           ++ (* PPending *)
-              unfold slot_quarantine_inv in *. rewrite Ephase in Hs0.
-              unfold map_slot_phase. simpl. rewrite Ephase. simpl.
-              intros p w c k Hp Hnp. unfold h' in Hp, Hnp.
-              rewrite length_app in Hp. simpl in Hp.
-              destruct (Nat.eq_dec p (length (ms_hist st))) as [->|Hne].
-              ** rewrite nth_error_app2 in Hnp by lia.
-                 replace (length (ms_hist st) - length (ms_hist st)) with 0 in Hnp by lia.
-                 discriminate Hnp.
-              ** assert (Hp0 : p < length (ms_hist st)) by lia.
-                 rewrite nth_error_app1 in Hnp by exact Hp0.
-                 unfold h'. rewrite length_app. apply released_between_app; [lia|].
-                 exact (Hs0 p w c k Hp0 Hnp).
-           ++ (* PBarrier -> PSweeping *)
-              unfold slot_quarantine_inv in *. rewrite Ephase in Hs0.
-              unfold map_slot_phase. simpl. rewrite Ephase. simpl.
-              destruct Hs0 as [Hg [bp [Hbp [Hbar Hrel]]]]. split.
-              ** intros p w c k Hp Hnp. unfold h' in Hp, Hnp.
-                 rewrite length_app in Hp. simpl in Hp.
-                 destruct (Nat.eq_dec p (length (ms_hist st))) as [->|Hne].
-                 --- rewrite nth_error_app2 in Hnp by lia.
-                     replace (length (ms_hist st) - length (ms_hist st)) with 0 in Hnp by lia.
-                     discriminate Hnp.
-                 --- assert (Hp0 : p < length (ms_hist st)) by lia.
-                     rewrite nth_error_app1 in Hnp by exact Hp0.
-                     unfold h'. rewrite length_app. apply released_between_app; [lia|].
-                     exact (Hg p w c k Hp0 Hnp).
-              ** exists (length (ms_hist st)), bp. repeat split.
-                 --- exact Hbp.
-                 --- unfold h'. rewrite length_app. simpl. lia.
-                 --- unfold h'. rewrite nth_error_app1 by exact Hbp. exact Hbar.
-                 --- unfold h'. rewrite nth_error_app2 by lia.
-                     replace (length (ms_hist st) - length (ms_hist st)) with 0 by lia. reflexivity.
-                 --- intros p c Hp Hnp. unfold h' in Hp, Hnp.
-                     rewrite length_app in Hp. simpl in Hp.
-                     destruct (Nat.eq_dec p (length (ms_hist st))) as [->|Hne].
-                     +++ rewrite nth_error_app2 in Hnp by lia.
-                         replace (length (ms_hist st) - length (ms_hist st)) with 0 in Hnp by lia.
-                         discriminate Hnp.
-                     +++ assert (Hp0 : p < length (ms_hist st)) by lia.
-                         rewrite nth_error_app1 in Hnp by exact Hp0.
-                         exact (Hrel p c Hp0 Hnp).
-           ++ (* PSweeping impossible when ms_sweep_active = false *)
-              unfold slot_quarantine_inv in Hs0. rewrite Ephase in Hs0.
-              destruct Hs0 as [_ [sp [_ [Hcontra _]]]]. discriminate Hcontra.
-  - (* OpSweepEnd *)
-    destruct (ms_sweep_active st) eqn:Esw;
-      [|simpl; unfold meta_inv; rewrite Esw;
-        exact (conj Hladm (conj Hguar (conj HprovG (conj HprovR Hquar))))].
-    destruct Hquar as [sp [Hsp [Hsb [Hnosb Hfor]]]].
-    set (slots' := map (map_slot_phase sweep_end_phase) (ms_slots st)).
-    set (h' := ms_hist st ++ [SweepEnd]).
-    assert (Hladm' : layout_admitted a (map ms_layout slots')).
-    { unfold slots'. rewrite map_slot_phase_layout. exact Hladm. }
-    assert (Hguar' : PoolGuarantees a h').
-    { apply pool_guarantees_step; [exact Hguar|]. apply pool_point_non_grant. exact I. }
-    unfold meta_inv. simpl.
-    change (ms_hist st ++ [SweepEnd]) with h'.
-    change (map (map_slot_phase sweep_end_phase) (ms_slots st)) with slots'.
-    split; [exact Hladm'|].
-    split; [exact Hguar'|].
-    split.
-    { intros p w c b k Hp Hnth. unfold h' in Hp, Hnth.
-      rewrite length_app in Hp. simpl in Hp.
-      destruct (Nat.eq_dec p (length (ms_hist st))) as [->|Hne].
-      - rewrite nth_error_app2 in Hnth by lia.
-        replace (length (ms_hist st) - length (ms_hist st)) with 0 in Hnth by lia.
-        discriminate Hnth.
-      - assert (Hp0 : p < length (ms_hist st)) by lia.
-        rewrite nth_error_app1 in Hnth by exact Hp0.
-        destruct (HprovG p w c b k Hp0 Hnth) as [i [s0 [Es0 [Hb Hc]]]].
-        exists i, (map_slot_phase sweep_end_phase s0).
-        split; [unfold slots'; rewrite nth_error_map, Es0; reflexivity|].
-        split; assumption. }
-    split.
-    { intros p b c Hp Hnth. unfold h' in Hp, Hnth.
-      rewrite length_app in Hp. simpl in Hp.
-      destruct (Nat.eq_dec p (length (ms_hist st))) as [->|Hne].
-      - rewrite nth_error_app2 in Hnth by lia.
-        replace (length (ms_hist st) - length (ms_hist st)) with 0 in Hnth by lia.
-        discriminate Hnth.
-      - assert (Hp0 : p < length (ms_hist st)) by lia.
-        rewrite nth_error_app1 in Hnth by exact Hp0.
-        destruct (HprovR p b c Hp0 Hnth) as [i [s0 [Es0 [Hb Hc]]]].
-        exists i, (map_slot_phase sweep_end_phase s0).
-        split; [unfold slots'; rewrite nth_error_map, Es0; reflexivity|].
-        split; assumption. }
-    intros j sj Hnth. unfold slots' in Hnth. rewrite nth_error_map in Hnth.
-      destruct (nth_error (ms_slots st) j) as [s0|] eqn:Es0; [|discriminate Hnth].
+    apply (Hstep _ (ms_sweep_active st) (ms_next_id st) [BarrierDone]).
+    + apply map_slot_phase_layout.
+    + apply Hsingle. exact I.
+    + intros e [<-|[]]. exact I.
+    + apply Hsteady; [intros [E|[]]; discriminate E|].
+      intros sp Hfor j sj Hnth. rewrite nth_error_map in Hnth.
+      destruct (nth_error (ms_slots st) j) as [s|] eqn:Es; [|discriminate Hnth].
       injection Hnth as <-.
-      pose proof (Hfor j s0 Es0) as Hs0.
-      destruct (ms_phase s0) eqn:Ephase.
-      * (* PFree *)
-        unfold slot_quarantine_inv in *. rewrite Ephase in Hs0.
-        unfold map_slot_phase. simpl. rewrite Ephase. simpl.
-        destruct Hs0 as [Hg Hr]. split.
-        -- intros p w c k Hp Hnp. unfold h' in Hp, Hnp.
-           rewrite length_app in Hp. simpl in Hp.
-           destruct (Nat.eq_dec p (length (ms_hist st))) as [->|Hne].
-           ++ rewrite nth_error_app2 in Hnp by lia.
-              replace (length (ms_hist st) - length (ms_hist st)) with 0 in Hnp by lia.
-              discriminate Hnp.
-           ++ assert (Hp0 : p < length (ms_hist st)) by lia.
-              rewrite nth_error_app1 in Hnp by exact Hp0.
-              unfold h'. rewrite length_app. apply released_between_app; [lia|].
-              exact (Hg p w c k Hp0 Hnp).
-        -- intros p c Hp Hnp. unfold h' in Hp, Hnp.
-           rewrite length_app in Hp. simpl in Hp.
-           destruct (Nat.eq_dec p (length (ms_hist st))) as [->|Hne].
-           ++ rewrite nth_error_app2 in Hnp by lia.
-              replace (length (ms_hist st) - length (ms_hist st)) with 0 in Hnp by lia.
-              discriminate Hnp.
-           ++ assert (Hp0 : p < length (ms_hist st)) by lia.
-              rewrite nth_error_app1 in Hnp by exact Hp0.
-              unfold h'. rewrite length_app. apply gate_passed_app; [lia|].
-              exact (Hr p c Hp0 Hnp).
-      * (* PLive *)
-        unfold slot_quarantine_inv in *. rewrite Ephase in Hs0.
-        unfold map_slot_phase. simpl. rewrite Ephase. simpl.
-        intros p c Hp Hnp. unfold h' in Hp, Hnp.
-        rewrite length_app in Hp. simpl in Hp.
-        destruct (Nat.eq_dec p (length (ms_hist st))) as [->|Hne].
-        -- rewrite nth_error_app2 in Hnp by lia.
-           replace (length (ms_hist st) - length (ms_hist st)) with 0 in Hnp by lia.
-           discriminate Hnp.
-        -- assert (Hp0 : p < length (ms_hist st)) by lia.
-           rewrite nth_error_app1 in Hnp by exact Hp0.
-           unfold h'. rewrite length_app. apply gate_passed_app; [lia|].
-           exact (Hs0 p c Hp0 Hnp).
-      * (* PPending *)
-        unfold slot_quarantine_inv in *. rewrite Ephase in Hs0.
-        unfold map_slot_phase. simpl. rewrite Ephase. simpl.
-        intros p w c k Hp Hnp. unfold h' in Hp, Hnp.
-        rewrite length_app in Hp. simpl in Hp.
-        destruct (Nat.eq_dec p (length (ms_hist st))) as [->|Hne].
-        -- rewrite nth_error_app2 in Hnp by lia.
-           replace (length (ms_hist st) - length (ms_hist st)) with 0 in Hnp by lia.
-           discriminate Hnp.
-        -- assert (Hp0 : p < length (ms_hist st)) by lia.
-           rewrite nth_error_app1 in Hnp by exact Hp0.
-           unfold h'. rewrite length_app. apply released_between_app; [lia|].
-           exact (Hs0 p w c k Hp0 Hnp).
-      * (* PBarrier *)
-        unfold slot_quarantine_inv in *. rewrite Ephase in Hs0.
-        unfold map_slot_phase. simpl. rewrite Ephase. simpl.
-        destruct Hs0 as [Hg [bp [Hbp [Hbar Hrel]]]]. split.
-        -- intros p w c k Hp Hnp. unfold h' in Hp, Hnp.
-           rewrite length_app in Hp. simpl in Hp.
-           destruct (Nat.eq_dec p (length (ms_hist st))) as [->|Hne].
-           ++ rewrite nth_error_app2 in Hnp by lia.
-              replace (length (ms_hist st) - length (ms_hist st)) with 0 in Hnp by lia.
-              discriminate Hnp.
-           ++ assert (Hp0 : p < length (ms_hist st)) by lia.
-              rewrite nth_error_app1 in Hnp by exact Hp0.
-              unfold h'. rewrite length_app. apply released_between_app; [lia|].
-              exact (Hg p w c k Hp0 Hnp).
-        -- exists bp. split; [unfold h'; rewrite length_app; simpl; lia|].
-           split; [unfold h'; rewrite nth_error_app1 by exact Hbp; exact Hbar|].
-           intros p c Hp Hnp. unfold h' in Hp, Hnp.
-           rewrite length_app in Hp. simpl in Hp.
-           destruct (Nat.eq_dec p (length (ms_hist st))) as [->|Hne].
-           ++ rewrite nth_error_app2 in Hnp by lia.
-              replace (length (ms_hist st) - length (ms_hist st)) with 0 in Hnp by lia.
-              discriminate Hnp.
-           ++ assert (Hp0 : p < length (ms_hist st)) by lia.
-              rewrite nth_error_app1 in Hnp by exact Hp0.
-              exact (Hrel p c Hp0 Hnp).
-      * (* PSweeping -> PFree *)
-        unfold slot_quarantine_inv in *. rewrite Ephase in Hs0.
-        unfold map_slot_phase. simpl. rewrite Ephase. simpl.
-        destruct Hs0 as [Hg [sp0 [bp [Heqsp [Hbs [Hsl [Hbar [Hbeg Hrel]]]]]]]].
-        injection Heqsp as <-. split.
-        -- intros p w c k Hp Hnp. unfold h' in Hp, Hnp.
-           rewrite length_app in Hp. simpl in Hp.
-           destruct (Nat.eq_dec p (length (ms_hist st))) as [->|Hne].
-           ++ rewrite nth_error_app2 in Hnp by lia.
-              replace (length (ms_hist st) - length (ms_hist st)) with 0 in Hnp by lia.
-              discriminate Hnp.
-           ++ assert (Hp0 : p < length (ms_hist st)) by lia.
-              rewrite nth_error_app1 in Hnp by exact Hp0.
-              unfold h'. rewrite length_app. apply released_between_app; [lia|].
-              exact (Hg p w c k Hp0 Hnp).
-        -- intros p c Hp Hnp. unfold h' in Hp, Hnp.
-           rewrite length_app in Hp. simpl in Hp.
-           assert (Hp0 : p < length (ms_hist st)).
-           { destruct (Nat.eq_dec p (length (ms_hist st))) as [->|Hne]; [|lia].
-             rewrite nth_error_app2 in Hnp by lia.
-             replace (length (ms_hist st) - length (ms_hist st)) with 0 in Hnp by lia.
-             discriminate Hnp. }
-           rewrite nth_error_app1 in Hnp by exact Hp0.
-           pose proof (Hrel p c Hp0 Hnp) as Hpbp.
-           eapply gate_passed_intro with (bp := bp) (sp := sp) (ep := length (ms_hist st)).
-           ++ exact Hpbp.
-           ++ exact Hbs.
-           ++ exact Hsp.
-           ++ unfold h'. rewrite length_app. simpl. lia.
-           ++ unfold h'. rewrite nth_error_app1 by lia. exact Hbar.
-           ++ unfold h'. rewrite nth_error_app1 by exact Hsp. exact Hsb.
-           ++ unfold h'. rewrite nth_error_app2 by lia.
-              replace (length (ms_hist st) - length (ms_hist st)) with 0 by lia. reflexivity.
-           ++ intros k [Hk1 Hk2] Hk.
-              unfold h' in Hk. rewrite nth_error_app1 in Hk by exact Hk2.
-              exact (Hnosb k (conj Hk1 Hk2) Hk).
+      pose proof (meta_quarantine_app_single_inert (ms_hist st) BarrierDone sp s
+                    I I (Hfor j s Es)) as Hs.
+      destruct s as [l ph z]. destruct ph; [exact Hs|exact Hs| |exact Hs|exact Hs].
+      (* A pending slot gains a barrier after every release. *)
+      split; [exact Hs|]. exists (length (ms_hist st)).
+      split; [rewrite length_app; simpl; lia|].
+      split; [apply Hlast|].
+      intros p c _ Hp. eapply Hprior; [|exact Hp]. discriminate.
+  - (* OpSweepBegin *)
+    destruct (ms_sweep_active st); [exact Hinv|].
+    apply (Hstep _ true (ms_next_id st) [SweepBegin]).
+    + apply map_slot_phase_layout.
+    + apply Hsingle. exact I.
+    + intros e [<-|[]]. exact I.
+    + exists (length (ms_hist st)).
+      split; [rewrite length_app; simpl; lia|].
+      split; [apply Hlast|]. split.
+      * intros k [Hlo Hhi]. rewrite length_app in Hhi. simpl in Hhi. lia.
+      * intros j sj Hnth. rewrite nth_error_map in Hnth.
+        destruct (nth_error (ms_slots st) j) as [s|] eqn:Es; [|discriminate Hnth].
+        injection Hnth as <-.
+        pose proof (meta_quarantine_app_single_inert (ms_hist st) SweepBegin None s
+                      I I (Hquar j s Es)) as Hs.
+        destruct s as [l ph z]. destruct ph; [exact Hs|exact Hs|exact Hs| |].
+        -- (* Only slots past a barrier join this sweep. *)
+           destruct Hs as [Hg [bp [_ [Hbar Hrel]]]]. split; [exact Hg|].
+           exists (length (ms_hist st)), bp. split; [reflexivity|].
+           split; [eapply Hprior; [|exact Hbar]; discriminate|].
+           split; [rewrite length_app; simpl; lia|].
+           split; [exact Hbar|]. split; [apply Hlast|exact Hrel].
+        -- destruct Hs as [_ [sp [_ [Hcontra _]]]]. discriminate Hcontra.
+  - (* OpSweepEnd *)
+    destruct (ms_sweep_active st); [|exact Hinv].
+    destruct Hquar as [sp [Hsp [_ [Hnosb Hfor]]]].
+    apply (Hstep _ false (ms_next_id st) [SweepEnd]).
+    + apply map_slot_phase_layout.
+    + apply Hsingle. exact I.
+    + intros e [<-|[]]. exact I.
+    + intros j sj Hnth. rewrite nth_error_map in Hnth.
+      destruct (nth_error (ms_slots st) j) as [s|] eqn:Es; [|discriminate Hnth].
+      injection Hnth as <-.
+      pose proof (meta_quarantine_app_single_inert (ms_hist st) SweepEnd (Some sp) s
+                    I I (Hfor j s Es)) as Hs.
+      destruct s as [l ph z]. destruct ph; [exact Hs|exact Hs|exact Hs|exact Hs|].
+      (* A sweeping slot becomes free after the matching sweep ends. *)
+      destruct Hs as [Hg [sp0 [bp [Heqsp [Hbs [_ [Hbar [Hbeg Hrel]]]]]]]].
+      injection Heqsp as <-. split; [exact Hg|].
+      intros p c Hp Hnp.
+      eapply gate_passed_intro with (bp := bp) (sp := sp) (ep := length (ms_hist st)).
+      * exact (Hrel p c Hp Hnp).
+      * exact Hbs.
+      * exact Hsp.
+      * rewrite length_app. simpl. lia.
+      * exact Hbar.
+      * exact Hbeg.
+      * apply Hlast.
+      * intros k [Hk1 Hk2] Hk. rewrite nth_error_app1 in Hk by exact Hk2.
+        exact (Hnosb k (conj Hk1 Hk2) Hk).
 Qed.
 
 Lemma meta_run_preserves_inv : forall a ops st,
