@@ -3,7 +3,7 @@
 
 from collections.abc import Callable, MutableMapping
 from dataclasses import FrozenInstanceError, replace
-from itertools import product
+from itertools import combinations, product
 from operator import setitem
 from pathlib import Path
 from typing import cast
@@ -416,6 +416,28 @@ def each_named_refutation_is_detected() -> None:
                f"refutation did not isolate {error}")
 
 
+def reuse_matches_ordered_event_witnesses() -> None:
+    plan = p.fixture().plan
+    # A grant at 80 overlaps only the wide release at 64. Even the same
+    # release twice needs a witness after each occurrence.
+    wide: p.Event = ("Release", (64, 1))
+    narrow: p.Event = ("Release", (64, 0))
+    barrier: p.Event = ("BarrierDone", ())
+    begin: p.Event = ("SweepBegin", ())
+    end: p.Event = ("SweepEnd", ())
+    grant: p.Event = ("Grant", (1, 0, 80, 80, 16))
+    for word in product((wide, narrow, barrier, begin, end), repeat=5):
+        for prefix in ((), (narrow, barrier, begin)):
+            events = prefix + word
+            # Any ordered triple suffices. An intervening begin can itself
+            # witness the start of a complete pass after the same barrier.
+            early = any(event == wide and (barrier, begin, end) not in
+                        combinations(events[pos + 1:], 3)
+                        for pos, event in enumerate(events))
+            errors = p.history_errors(plan, [*events, ("Zero", (80, 16)), grant])
+            ensure(errors == ({"reuse"} if early else set()), f"{events} gave {errors}")
+
+
 def no_counter_wrap() -> None:
     pool = p.fixture()
     grant = pool.allocate(1, 0, 0)
@@ -450,6 +472,7 @@ def cases() -> list[Case]:
         campaign_depth_is_an_exact_bounded_integer,
         forked_prefixes_replay_each_word,
         each_named_refutation_is_detected,
+        reuse_matches_ordered_event_witnesses,
         no_counter_wrap,
         generated_gallina_is_current,
     )]

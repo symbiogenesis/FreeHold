@@ -266,12 +266,12 @@ def history_errors(plan: Plan, history: list[Event]) -> frozenset[str]:
     """Independent history observer matching ElasticDomain's four predicates."""
     errors: set[str] = set()
     live: dict[int, int] = {}
-    releases: list[tuple[int, int, int]] = []
     memory: dict[int, int] = {}
-    barriers: list[int] = []
-    passes: list[tuple[int, int]] = []
-    started: int | None = None
-    for position, (event, args) in enumerate(history):
+    # Each barrier covers a prefix of outstanding releases. A sweep takes
+    # that prefix at its last begin, even if another barrier arrives mid-pass.
+    pending: list[tuple[int, int]] = []
+    covered = sweeping = 0
+    for event, args in history:
         if event == "Grant":
             _, cls, base, cap_base, cap_length = args
             if not 0 <= cls < len(plan.classes):
@@ -287,28 +287,26 @@ def history_errors(plan: Plan, history: list[Event]) -> frozenset[str]:
                 errors.add("bounds")
             if any(memory.get(address, 19) != 0 for address in range(base, top)):
                 errors.add("zero")
-            for old, length, released in releases:
-                if base < old + length and old < top and not any(
-                        released < barrier < start < end < position
-                        for barrier in barriers for start, end in passes):
-                    errors.add("reuse")
+            if pending and any(base < old + length and old < top for old, length in pending):
+                errors.add("reuse")
             live[base] = kind.length
         elif event == "Release":
             base, cls = args
             live.pop(base, None)
-            releases.append((base, plan.classes[cls].length, position))
+            pending.append((base, plan.classes[cls].length))
         elif event == "Write":
             memory[args[0]] = args[1]
         elif event == "Zero":
             for address in range(args[0], args[0] + args[1]):
                 memory[address] = 0
         elif event == "BarrierDone":
-            barriers.append(position)
+            covered = len(pending)
         elif event == "SweepBegin":
-            started = position
-        elif event == "SweepEnd" and started is not None:
-            passes.append((started, position))
-            started = None
+            sweeping = covered
+        elif event == "SweepEnd" and sweeping:
+            del pending[:sweeping]
+            covered -= sweeping
+            sweeping = 0
     return frozenset(errors)
 
 
