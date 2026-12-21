@@ -1557,12 +1557,12 @@ Each entry states one atomic obligation with criteria sufficient to decide it. R
 · Accept: launching or closing a member within a domain changes neither the rung nor another tenant's width. R-07-037g divides only that domain's time.
 · Trace: CJ-WCET, CJ-NI
 
-**R-07-037a** MUST: Every server and application runs cooperative reactions from one syntactic poll site to the next. No blocking calls, internal threads, intra-partition preemption or inner scheduler are allowed. Only the boundary timer can take the core away involuntarily.
+**R-07-037a** MUST: Every partition, including each server and application, runs cooperative reactions to completion from one syntactic poll site to the next. No blocking calls, internal threads, intra-partition preemption or inner scheduler are allowed. Only the boundary timer can take the core away involuntarily.
 · Accept: check this structure in both planes (R-05-054, R-12-002) before omitting the preemption term (R-07-043). Under R-07-029a an empty receive posts and returns. A send transfers to an already posted receive or refuses. Neither waits for the peer.
 · Trace: CJ-WCET, CJ-KERNEL
 
 **R-07-037b** MUST: A discretionary slot can serve an ordered group of partitions of one confidentiality label. Composition fixes membership, order and cadences. Each synchronous poll-site yield advances the rotation in order, wrapping while time remains. Launch, suspend and permute the whole group. Reserved slots exclude rotation and hard tasks keep sole tenancy.
-· Accept: check every declared cadence at admission (R-11-006b) using per-reaction WCETs valid on all inputs. No priority, budget, inner timer or runtime choice selects a member. Preemptive or budget-enforced rotation would add a second asynchronous trap and a preemption term (R-07-038, R-07-043).
+· Accept: check every declared cadence at admission (R-11-006b) using per-reaction WCETs valid on all inputs. The rotation has no priorities, budgets, inner timer or runtime scheduling decisions. Preemptive or budget-enforced rotation would add a second asynchronous trap and a preemption term (R-07-038, R-07-043).
 · Accept: charge one yield invocation and the register and partition context change. Omit `fence.t`, eager zeroization and operating-point relock within the group. All three return at the slot boundary under the ordinary switch rules. Prove the rotation as one label-internal unwinding case. No member behavior may change an observation outside the label, including timer-fixed boundaries (R-07-036).
 · Trace: CJ-NI, CJ-WCET, CJ-KERNEL
 
