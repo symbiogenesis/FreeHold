@@ -453,6 +453,24 @@ def export_qualified(root: Path, prepared: Path, target: Path, *,
     if not raw.endswith(suffix) or target_components != record["components_sha256"]:
         raise production.CompositionError("qualified copy stream differs from its complete compiler and adapter inputs")
 
+    layout, _ = _qualified_layout(root, inputs, raw, record, activation)
+    result: dict[str, object] = {
+        "schema_version": 1, "kind": "retained-copy-qualified-export", "member": "copy-service",
+        "activation_receipt": activation_receipt,
+        "qualification_receipt": qualification_receipt,
+        "target_record_sha256": production.digest(inputs[record_path]),
+        "source_record_sha256": record["source_record_sha256"],
+        "assembly_sha256": record["assembly_sha256"], "compiler_provenance": producer,
+        **layout, "installed_entry": None, "qualified_producer": True, "production_admission": False,
+    }
+    if production_image is not None:
+        result["production_image"] = _bind_production(root, production_image, layout, inputs)
+    return _finish_export(root, inputs, layout, result, code_object, check_code_object, composed_image)
+
+
+def _qualified_layout(root: Path, inputs: dict[Path, bytes], raw: bytes, record: dict[str, Any],
+                      activation: dict[str, Any]) -> tuple[_Layout, list[asm.Site]]:
+    """Reassemble one bound stream at every placement observed by the qualified producer."""
     table = root / dialect.TABLE_PATH
     table_raw = _capture(inputs, table)
     if dialect._load(root) != dialect.TABLE:
@@ -485,15 +503,4 @@ def export_qualified(root: Path, prepared: Path, target: Path, *,
         "public_entry_offsets": entries,
         "checked_code_bases": _check_layouts(stream, code, symbols, text.addr, data.addr, bases),
     }
-    result: dict[str, object] = {
-        "schema_version": 1, "kind": "retained-copy-qualified-export", "member": "copy-service",
-        "activation_receipt": activation_receipt,
-        "qualification_receipt": qualification_receipt,
-        "target_record_sha256": production.digest(inputs[record_path]),
-        "source_record_sha256": record["source_record_sha256"],
-        "assembly_sha256": record["assembly_sha256"], "compiler_provenance": producer,
-        **layout, "installed_entry": None, "qualified_producer": True, "production_admission": False,
-    }
-    if production_image is not None:
-        result["production_image"] = _bind_production(root, production_image, layout, inputs)
-    return _finish_export(root, inputs, layout, result, code_object, check_code_object, composed_image)
+    return layout, assembler.sites
