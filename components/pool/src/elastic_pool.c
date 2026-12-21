@@ -56,6 +56,19 @@ static void zero_bytes(uint8_t *dst, uint64_t len)
   }
 }
 
+static int matches_live_slot(const struct vos_pool *pool, const struct vos_pool_grant *grant)
+{
+  if (grant->issuer_id != pool->issuer_id || grant->slot >= pool->plan.slot_count) {
+    return 0;
+  }
+  const struct vos_pool_slot *sl = &pool->slots[grant->slot];
+  return sl->phase == VOS_SLOT_LIVE && sl->grant.holder == grant->holder &&
+         sl->grant.slot == grant->slot && sl->grant.base == grant->base &&
+         sl->grant.length == grant->length && sl->grant.serial == grant->serial &&
+         sl->grant.generation == grant->generation &&
+         sl->grant.issuer_id == grant->issuer_id;
+}
+
 static enum vos_pool_status check_parent(const struct vos_pool *pool)
 {
   const struct vos_pool *cur = pool;
@@ -63,7 +76,7 @@ static enum vos_pool_status check_parent(const struct vos_pool *pool)
     if (cur->parent == 0) {
       return VOS_POOL_OK;
     }
-    if (vos_pool_grant_live(cur->parent, &cur->parent_grant, 0) != VOS_POOL_OK) {
+    if (!matches_live_slot(cur->parent, &cur->parent_grant)) {
       return VOS_POOL_ERR_PARENT_DEAD;
     }
     cur = cur->parent;
@@ -266,15 +279,7 @@ enum vos_pool_status vos_pool_grant_live(const struct vos_pool *pool,
   if (pst != VOS_POOL_OK) {
     return pst;
   }
-  if (grant->issuer_id != pool->issuer_id || grant->slot >= pool->plan.slot_count) {
-    return VOS_POOL_ERR_STALE_OR_FOREIGN;
-  }
-  const struct vos_pool_slot *sl = &pool->slots[grant->slot];
-  if (sl->phase != VOS_SLOT_LIVE || sl->grant.holder != grant->holder ||
-      sl->grant.slot != grant->slot || sl->grant.base != grant->base ||
-      sl->grant.length != grant->length || sl->grant.serial != grant->serial ||
-      sl->grant.generation != grant->generation ||
-      sl->grant.issuer_id != grant->issuer_id) {
+  if (!matches_live_slot(pool, grant)) {
     return VOS_POOL_ERR_STALE_OR_FOREIGN;
   }
   if (out_slot_index != 0) {

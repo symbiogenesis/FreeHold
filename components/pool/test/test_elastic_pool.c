@@ -387,6 +387,48 @@ static int test_descendant_invalidation(void)
   return 0;
 }
 
+static int test_heap_depth(void)
+{
+  static struct vos_pool chain[VOS_POOL_MAX_SLOTS + 1u];
+  static uint8_t backing[64];
+  const struct vos_pool_plan plan = make_fixture_plan();
+  CHECK_MSG(vos_pool_init(&chain[0], &plan, backing, sizeof(backing), 1u) == VOS_POOL_OK,
+            "depth fixture root");
+  struct vos_pool_grant grant;
+  for (uint32_t i = 0u; i < VOS_POOL_MAX_SLOTS; ++i) {
+    CHECK_MSG(vos_pool_alloc(&chain[i], 1u, 0u, 0u, &grant) == VOS_POOL_OK,
+              "allocation within the ancestry limit");
+    CHECK_MSG(vos_pool_heap_init(&chain[i], &grant, &chain[i + 1u], plan.classes, 1u,
+                                 plan.slots, 1u, i + 2u) == VOS_POOL_OK,
+              "bind one child to the live slot");
+  }
+  struct vos_pool *leaf = &chain[VOS_POOL_MAX_SLOTS - 1u];
+  uint32_t slot = UINT32_MAX;
+  CHECK_MSG(vos_pool_grant_live(leaf, &grant, &slot) == VOS_POOL_OK && slot == grant.slot,
+            "root at the last allowed visit");
+  struct vos_pool_grant refused = {0};
+  CHECK_MSG(vos_pool_alloc(&chain[VOS_POOL_MAX_SLOTS], 1u, 0u, 0u, &refused) ==
+                VOS_POOL_ERR_PARENT_DEAD && refused.serial == 0u,
+            "one level beyond the ancestry limit must refuse before allocation");
+
+  slot = UINT32_MAX;
+  ++chain[1].parent_grant.generation;
+  CHECK_MSG(vos_pool_grant_live(leaf, &grant, &slot) == VOS_POOL_ERR_PARENT_DEAD &&
+                slot == UINT32_MAX,
+            "a stale root generation must invalidate a distant descendant");
+  --chain[1].parent_grant.generation;
+  grant.slot = UINT32_MAX;
+  CHECK_MSG(vos_pool_grant_live(leaf, &grant, &slot) == VOS_POOL_ERR_STALE_OR_FOREIGN &&
+                slot == UINT32_MAX,
+            "an invalid local slot must refuse without writing the index");
+  chain[0].parent = &chain[0];
+  chain[0].parent_grant = chain[1].parent_grant;
+  CHECK_MSG(vos_pool_grant_live(&chain[0], &grant, &slot) == VOS_POOL_ERR_PARENT_DEAD &&
+                slot == UINT32_MAX,
+            "a live cycle must refuse before the invalid local slot");
+  return 0;
+}
+
 static int test_island_and_granule_separation(void)
 {
   /* Shared 8-byte revocation granule within one pool must fail validation. */
@@ -559,6 +601,7 @@ int main(int argc, char **argv)
       test_two_generation_quarantine() != 0 ||
       test_holder_barrier_and_kernel_effects() != 0 ||
       test_descendant_invalidation() != 0 ||
+      test_heap_depth() != 0 ||
       test_island_and_granule_separation() != 0) {
     return 1;
   }
