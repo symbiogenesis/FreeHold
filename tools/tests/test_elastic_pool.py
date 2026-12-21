@@ -207,6 +207,11 @@ def island_and_issuer_separation() -> None:
     other.allocate(1, 0, 0)
     refused(lambda: other.release(grant), "issuer")
     refused(lambda: p.DomainPools({(0, 0): local}, {1: 0, 2: 1}), "missing")
+    # The right count can hide a foreign island. Seeing both dimensions
+    # can also hide missing pairs.
+    refused(lambda: p.DomainPools({(0, 0): local, (1, 0): remote}, {1: 0, 2: 2}), "missing")
+    other_class = p.Pool(replace(remote.plan, memory_class=1))
+    refused(lambda: p.DomainPools({(0, 0): local, (1, 1): other_class}, {1: 0, 2: 1}), "missing")
 
 
 def domain_admission_owns_fixed_composition_bindings() -> None:

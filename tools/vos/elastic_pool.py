@@ -343,7 +343,10 @@ class DomainPools:
             raise PoolError("domain composition identifiers must be nonnegative integers")
         islands = set(self.launch_islands.values())
         classes = {cls for _, cls in self.pools}
-        if set(self.pools) != {(island, cls) for island in islands for cls in classes}:
+        # With equal counts, looking up the required pairs also excludes
+        # foreign keys. Sparse inputs fail before we enumerate the product.
+        if (len(self.pools) != len(islands) * len(classes)
+                or any((island, cls) not in self.pools for island in islands for cls in classes)):
             raise PoolError("missing per-island memory-class pool")
         extents: list[tuple[int, int]] = []
         for key, pool in self.pools.items():
