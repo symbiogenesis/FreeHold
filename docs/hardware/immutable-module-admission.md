@@ -54,6 +54,17 @@ proved against its descriptor under R-05-046, and its correspondence to this
 codec stay with U-12's inventory descriptors, U-14 keeps canonicity over the
 derived decoder, and a format theorem admits no card.
 
+The host checks two subjects independently. The certificate names the offered
+design. The kernel receipt names the design and propositions the kernel checked.
+In the [typed model](../../proofs/ModuleAdmission.v#admitted_subject_exact),
+admission binds that receipt to the host's expected identity.
+[Decoding the receipt subject](../../proofs/ModuleFormats.v#encoded_admission_pins_receipt_manifest)
+then recovers the entire expected manifest. A
+[different proposition identifier](../../proofs/ModuleFormats.v#encoded_receipt_cannot_change_propositions)
+rules out reuse of the same receipt even if the module supplies new bytes.
+The model assumes the host maps each identifier to the intended propositions.
+Checking the terms against those propositions remains a separate obligation.
+
 Q24d's authorable statement gives the host an immutable composition containing its
 schedule, reserved endpoint objects/buffers and ceilings. An arbitrary frame can
 produce a bounded untrusted proposal only into the host-selected outstanding
@@ -72,6 +83,14 @@ In particular a theorem about this transition function is not yet the whole-path
 host-containment theorem required for production admission.
 
 ## Required distinguishing cases
+
+The [receipt exchange](../../proofs/ModuleFormats.v#only_matching_propositions_admit)
+isolates the last field of the manifest. Each encoded certificate agrees with
+its host request. The certificates carry identical evidence payloads and pass
+with their matching receipts.
+Swapping only the receipts makes both requests fail. This exercises the host's
+decision given trusted receipts. The [native wire differential](../assurance/cic-checker-qualification.md#native-wire-differential)
+exercises a separate check by exchanging the proof terms themselves.
 
 | Surface | Positive case | Refused neighbor |
 | --- | --- | --- |

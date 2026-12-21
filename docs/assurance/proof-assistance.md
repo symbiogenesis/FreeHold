@@ -338,6 +338,15 @@ records that replacement. Equal readings establish only that the frozen meaning 
 unchanged. They accept no proof and do not show that the statement expresses its
 requirement.
 
+For that review, start from the consumer's requirement. Unfold the definitions
+that determine the claim and check which arguments are inputs, which outputs
+the proof constructs and which facts it assumes. For a goal of the form
+`forall x, P x -> Q x`, locate a concrete `x` and a proof of `P x` for that same
+`x`. A value of the right type alone leaves the implication potentially vacuous.
+The [Birch and Swinnerton-Dyer example](../background/open-math-conjectures.md#birch-and-swinnerton-dyer-rank-conjecture)
+illustrates how a single export can contain both a conditional theorem and a
+separate construction that lies outside the statement being checked.
+
 The proof gate's
 [native receipt](../../tools/README.md#current-evidence-and-generated-documentation)
 already records each compiled constant's fully qualified name and its type as
@@ -498,14 +507,14 @@ an axiom used only in an appendix. Read the selected theorem's parameters
 and measure its own dependency closure. Keep separate verdicts for kernel
 replay, comparison to the frozen statement and any incomplete checks.
 
-The [Birch and Swinnerton-Dyer review](../background/open-math-conjectures.md#birch-and-swinnerton-dyer-rank-conjecture)
-shows why the comparison belongs to each theorem. The same Lean export
-contains proofs of the rank equality and the elliptic curve Riemann hypothesis.
-The reviewer built the rank challenge from Mathlib alone and extracted the
-second challenge from the proof. Record where each expected statement came
-from. For FreeHold, compare each result with its own [frozen reading](#statement-freeze)
-and audit its actual [transitive assumptions](../spec.md#r-05-163).
-The external checks supply [supporting evidence](../spec.md#r-05-016a) only.
+Record how the expected statement was chosen. In the
+[rank review](../background/open-math-conjectures.md#birch-and-swinnerton-dyer-rank-conjecture)
+the reviewer built the published challenge against Mathlib alone. He extracted
+the elliptic Riemann hypothesis challenge from the solution. Rebuilding the
+latter in isolation checks reproducibility. Its correspondence to the intended
+mathematical claim still needs a separate reading. The same distinction applies
+to [host-selected module propositions](../hardware/immutable-module-admission.md#acceptance-before-implementation).
+The host supplies the target even when the submitted proof already names one.
 
 The [de-obfuscated corpus and mid-December checks](../background/open-math-conjectures.md#de-obfuscated-proof-corpora-and-renaming-verification)
 add three concrete controls for mechanical renaming and external Lean packages

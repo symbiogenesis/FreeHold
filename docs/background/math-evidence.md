@@ -8,7 +8,7 @@ This validates metadata and finite host/reference behavior. It supplies no theor
 | --- | --- | --- | --- |
 | [VP versus VNP and polynomial identity testing](#arithmetic-hierarchy) | source inspection | await workload | 2026-11-25 |
 | [Binary lower bounds for small matrix products](#binary-rank) | source inspection | await workload | 2026-12-12 |
-| [Birch and Swinnerton-Dyer rank equality over the rationals](#bsd-rank) | supplied replay | evaluate now | 2026-12-20 |
+| [Birch and Swinnerton-Dyer rank equality over the rationals](#bsd-rank) | supplied replay | evaluate now | 2026-12-21 |
 | [Classical integer factorization and finite-field discrete logarithms](#cogentic-factoring-dlp) | source inspection | monitor security | 2026-11-25 |
 | [Deterministic two-party communication and real rank](#cogentic-logrank) | source inspection | await workload | 2026-12-17 |
 | [Lean Comparator maintenance route](#comparator) | source inspection | evaluate now | 2026-10-20 |
@@ -92,25 +92,28 @@ Next action: Match field, shape and coefficient domain before comparing exact pr
 
 For every elliptic curve E over ℚ, the order of vanishing of L(E,s) at s = 1 equals the rank of E(ℚ). Andrew Sutherland reports successful checks of WeierstrassCurve.Affine.Rat.weakBSD and a separate elliptic Riemann hypothesis challenge against the same Lean export.
 
-Evidence stage: **supplied replay**. Disposition: **evaluate now**. Inspected: 2026-12-20.
+Evidence stage: **supplied replay**. Disposition: **evaluate now**. Inspected: 2026-12-21.
 
 Selected sources:
 
+- [git](https://github.com/openai/math/blob/25d68c071b4859f800ddbe07a3d51f37830104d2/preprints/On-the-Birch-and-Swinnerton-Dyer-Conjecture-for-elliptic-curves-over-Q-December-19-2026/README.md); identity `25d68c071b4859f800ddbe07a3d51f37830104d2`.
 - [git](https://github.com/openai/math/blob/25d68c071b4859f800ddbe07a3d51f37830104d2/lean/docs/386.md); identity `25d68c071b4859f800ddbe07a3d51f37830104d2`.
 - [git](https://github.com/openai/math/blob/25d68c071b4859f800ddbe07a3d51f37830104d2/lean/ComparatorChallenges/BSD.lean); identity `25d68c071b4859f800ddbe07a3d51f37830104d2`.
 - [git](https://github.com/openai/math/blob/25d68c071b4859f800ddbe07a3d51f37830104d2/lean/ComparatorChallenges/BSD.json); identity `25d68c071b4859f800ddbe07a3d51f37830104d2`.
 - [git](https://github.com/openai/math/blob/25d68c071b4859f800ddbe07a3d51f37830104d2/lean/OAI/NumberTheory/BSD/WeakBSD.lean); identity `25d68c071b4859f800ddbe07a3d51f37830104d2`.
+- [git](https://github.com/openai/math/blob/25d68c071b4859f800ddbe07a3d51f37830104d2/lean/OAI/NumberTheory/RankCircuits/Arithmetic.lean); identity `25d68c071b4859f800ddbe07a3d51f37830104d2`.
 
 Assumptions and exclusions:
 
 - The rank equality leaves the general leading-coefficient formula over ℚ open. A separate challenge covers the full formula over global function fields.
+- The rank theorem constructs a continuation. The extracted elliptic Riemann hypothesis challenge quantifies over pairs satisfying IsCompletion. Their existence is proved separately in the export.
 - Sutherland reports that Comparator checked the rank statement and its dependencies against a separate Mathlib build with only propext, Classical.choice and Quot.sound permitted. FreeHold inspected the report and source files without replaying the export.
 
-Consumer: [docs/assurance/proof-assistance.md#research-handoff-for-future-proof-producers](../assurance/proof-assistance.md#research-handoff-for-future-proof-producers). Owner: Portable proof assistance and M6.2b-0a serialized proof comparison.
+Consumer: [docs/assurance/proof-assistance.md#statement-freeze](../assurance/proof-assistance.md#statement-freeze). Owner: Portable proof assistance and M6.2b-0a serialized proof comparison.
 
-Local evidence: [docs/background/open-math-conjectures.md#birch-and-swinnerton-dyer-rank-conjecture](open-math-conjectures.md#birch-and-swinnerton-dyer-rank-conjecture); [docs/assurance/cic-checker-qualification.md#research-boundary-for-certificate-and-checker-cost](../assurance/cic-checker-qualification.md#research-boundary-for-certificate-and-checker-cost).
+Local evidence: [docs/background/open-math-conjectures.md#birch-and-swinnerton-dyer-rank-conjecture](open-math-conjectures.md#birch-and-swinnerton-dyer-rank-conjecture); [docs/spec.md#r-05-016a](../spec.md#r-05-016a); [docs/hardware/immutable-module-admission.md#required-distinguishing-cases](../hardware/immutable-module-admission.md#required-distinguishing-cases); [docs/assurance/cic-checker-qualification.md#native-wire-differential](../assurance/cic-checker-qualification.md#native-wire-differential); [docs/assurance/cic-checker-qualification.md#research-boundary-for-certificate-and-checker-cost](../assurance/cic-checker-qualification.md#research-boundary-for-certificate-and-checker-cost).
 
-Next action: Record the origin of each expected statement. Test whether the checker refuses a valid proof of a different proposition in the same environment.
+Next action: Repeat the native proof exchange on the bounded PCUIC candidate with valid commitments and sufficient resources. Check that each refusal is a type mismatch. Review the witness for every conditional claim separately.
 
 ## Classical integer factorization and finite-field discrete logarithms <a id="cogentic-factoring-dlp"></a>
 
