@@ -132,6 +132,8 @@ def reject_unmatched_or_unsupported_layouts() -> None:
     refused(lambda: geometry.compare(plan, plan, (wrong,)), "class")
     wrong = replace(demand, holds=(geometry.Hold(63, 1, "retained"),))
     refused(lambda: geometry.compare(plan, plan, (wrong,)), "held extent")
+    crossing = replace(demand, holds=(geometry.Hold(79, 2, "retained"),))
+    refused(lambda: geometry.compare(plan, plan, (crossing,)), "retain held extent")
     wrong = replace(demand, holds=(geometry.Hold(64, 16, "live", 0),
                                   geometry.Hold(72, 8, "retained")))
     refused(lambda: geometry.compare(plan, plan, (wrong,)), "overlapping held extents")
@@ -166,10 +168,11 @@ def preserves_bounds() -> None:
 
 def small_snapshot_oracle() -> None:
     plan = pool.fixture().plan
-    for retained, count0, count1 in product((None, 65, 87, 127), range(4), range(3)):
-        holds = () if retained is None else (geometry.Hold(retained, 1, "retained"),)
-        requests = ((geometry.Request(0, 11),) * count0
-                    + (geometry.Request(1, 25),) * count1)
+    fragments = ((), (65,), (87,), (127,), (64, 65, 79), (80, 95, 96, 127))
+    for retained, count0, count1 in product(fragments, range(4), range(3)):
+        holds = tuple(geometry.Hold(address, 1, "retained") for address in retained)
+        requests = tuple(geometry.Request(cls, (11, 25)[cls] + i) for i in range(3)
+                         for cls, count in enumerate((count0, count1)) if i < count)
         snapshot = geometry.Snapshot("finite", holds, requests)
         result = geometry.compare(plan, plan, (snapshot,))
         bytes_used: set[int] = set()
@@ -184,7 +187,7 @@ def small_snapshot_oracle() -> None:
             slot_granules = [{address // rev.GRANULE
                               for address in range(base, base + plan.classes[cls].length)}
                              for base, cls in plan.slots if cls == row.cls]
-            available = sum(retained is None or retained // rev.GRANULE not in keys
+            available = sum(all(address // rev.GRANULE not in keys for address in retained)
                             for keys in slot_granules)
             fit = min(len(demand), available)
             ensure(row == geometry.ClassResult(row.cls, len(slot_granules),

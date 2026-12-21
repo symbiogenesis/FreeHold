@@ -86,34 +86,37 @@ call convention and TAL ownership proof, not from the ghost annotation.
 
 ## Completion and reuse predicates
 
-Publication marks the supplied affected bases, closes new invocations and
-advances the monotone epoch. Core cleanup clears the complete live root set on
-that core; saved roots remain inaccessible only through mandatory filtered
-restore. The completion predicate requires the complete map, all marks, closed
-invocation, no usable retired root after direct access or restore/load, no
-outstanding loan, each static proxy's acknowledgement and the device completion
-boundary. The proxy operation itself refuses to acknowledge a retained local
-root, outstanding call or incomplete device boundary.
+**Publication** marks every affected base, closes new invocations and advances
+the monotone epoch. An exhausted epoch refuses publication. A filtered
+reload clears the tag of a marked capability. A live register can still
+authorize access.
 
-The modeled remote topology is a rooted star with one proxy per non-root core.
-A runtime with a different finite static graph needs R2's bounded traversal and
-per-edge ledger; this experiment supplies no general graph theorem. A deadline
-expires into an explicit failed attempt, retaining its bitmap marks and
-quarantine. Even a late acknowledgement after all cleanup cannot turn that
-attempt into successful completion. This is a bounded refusal decision. The
-sentinel's physical escalation when a peer cannot supply evidence remains with
-the runtime owners; expiry by itself cannot establish containment.
+**[Containment](../spec.md#r-08-006)** requires a complete holder map and
+publication, no usable retired root on direct access or restore, no outstanding
+loan, all proxy acknowledgements and device completion. Each core clears its
+live roots and filters saved restores. A proxy with a usable retired root,
+an outstanding call or an incomplete device boundary cannot acknowledge.
 
-A sweep used for reuse starts strictly after the successful barrier. Every
-mapped saved or memory location must participate. Reuse checks raw tags in
-addition to today's filtered accessibility: a stale tag protected only by a set
-bit would become usable again when that bit clears. A stale saved copy, a copy
-outside the covered interval, and a write behind an already visited cursor all
-refuse reuse. A pass begun before the barrier refuses even when its cursor claims
-full coverage. No live root or loan can repopulate swept storage under the
-admitted-code premise; the raw-tag check makes a violation observable in the
-bounded state. Quarantine ends only when clearing the affected bits cannot
-resurrect any old authority. Epoch exhaustion refuses publication without wrap.
+The fixture models a rooted star with one proxy per non-root core. Other
+graphs need R2's bounded traversal and per-edge accounting. Timeout leaves
+the marks and quarantine in place and permanently fails this attempt, even
+if a late acknowledgement follows cleanup. The runtime still owes physical
+escalation for an unresponsive peer.
+
+**[Reuse](../spec.md#r-08-007a)** also checks raw tags. Clearing a bitmap bit
+could revive a stale copy that currently fails a filtered load. The pass must
+start after containment and cover every mapped saved or memory location.
+A stale tagged copy blocks reuse even outside the covered interval or
+behind the cursor. Admission must exclude live roots or loans that could write
+behind the cursor.
+
+When no operation observes or changes state between sweep steps, the
+[host model](../../tools/vos/revocation.py) can visit the holder tuple once.
+Each name selects a disjoint set of entries and every load reads the same
+bitmap. The combined pass preserves holder order, visited names and one
+logical tick per step. The [controls](../../tools/tests/test_revocation.py)
+compare the complete state with individual steps. This shortcut changes no
+sweep budget or runtime preemption rule.
 
 ## Schedule bound
 

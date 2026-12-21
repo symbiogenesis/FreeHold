@@ -135,43 +135,51 @@ def _check_snapshot(plan: pool.Plan, snapshot: Snapshot) -> None:
             raise GeometryError("unsupported request class or payload")
 
 
-def _granules(base: int, length: int) -> tuple[int, int]:
-    return base // rev.GRANULE, _align(base + length, rev.GRANULE) // rev.GRANULE
-
-
 def _layout(plan: pool.Plan, snapshots: tuple[Snapshot, ...]) -> LayoutResult:
-    slots = tuple((base, plan.classes[cls].length, cls) for base, cls in plan.slots)
-    slot_bytes = sum(length for _, length, _ in slots)
-    span = max(base + length for base, length, _ in slots) - plan.base
+    total = [0] * len(plan.classes)
+    span = slot_bytes = 0
+    for base, cls in plan.slots:
+        length = plan.classes[cls].length
+        total[cls] += 1
+        slot_bytes += length
+        span = max(span, base + length - plan.base)
+
     rows: list[tuple[ClassResult, ...]] = []
     for snapshot in snapshots:
-        # Keep currently held backing charged under either layout. Live objects
-        # additionally require the exact standing slot extent, never a resized
-        # replacement. A retained fragment conservatively blocks the whole
-        # intersecting revocation granule, not just the named bytes.
+        # [Plan admission](elastic_pool.py#Plan.validate) separates even the
+        # revocation granules. A held fragment can block only its containing
+        # slot, and several fragments can block that slot only once.
+        held = [False] * len(plan.slots)
+        blocked = [0] * len(plan.classes)
         for hold in snapshot.holds:
-            if not any((base == hold.base and length == hold.length and cls == hold.cls)
-                       if hold.phase == "live" else
-                       (base <= hold.base and hold.base + hold.length <= base + length)
-                       for base, length, cls in slots):
+            for i, (base, cls) in enumerate(plan.slots):
+                if hold.phase == "live":
+                    # The snapshot already checks the exact class length.
+                    if base != hold.base or cls != hold.cls:
+                        continue
+                elif base > hold.base or hold.base + hold.length > base + plan.classes[cls].length:
+                    continue
+                if not held[i]:
+                    held[i] = True
+                    blocked[cls] += 1
+                break
+            else:
                 raise GeometryError("layout does not retain held extent")
-        held = tuple(_granules(hold.base, hold.length) for hold in snapshot.holds)
-        blocked: list[int] = [0] * len(plan.classes)
-        total: list[int] = [0] * len(plan.classes)
-        for base, length, cls in slots:
-            total[cls] += 1
-            lo, hi = _granules(base, length)
-            if any(lo < stop and start < hi for start, stop in held):
-                blocked[cls] += 1
-        classes: list[ClassResult] = []
-        for cls, kind in enumerate(plan.classes):
-            payloads = [request.payload for request in snapshot.requests if request.cls == cls]
-            if payloads and not total[cls]:
+
+        requested = [0] * len(plan.classes)
+        slack = [0] * len(plan.classes)
+        for request in snapshot.requests:
+            cls = request.cls
+            if not total[cls]:
                 raise GeometryError("layout omits a demanded class")
-            fits = min(len(payloads), total[cls] - blocked[cls])
-            classes.append(ClassResult(cls, total[cls], blocked[cls], len(payloads),
-                                       fits, len(payloads) - fits,
-                                       sum(kind.length - p for p in payloads[:fits])))
+            requested[cls] += 1
+            if requested[cls] <= total[cls] - blocked[cls]:
+                slack[cls] += plan.classes[cls].length - request.payload
+        classes: list[ClassResult] = []
+        for cls, count in enumerate(requested):
+            fits = min(count, total[cls] - blocked[cls])
+            classes.append(ClassResult(cls, total[cls], blocked[cls], count,
+                                       fits, count - fits, slack[cls]))
         rows.append(tuple(classes))
     return LayoutResult(span, slot_bytes, span - slot_bytes, plan.span - span, tuple(rows))
 
@@ -187,16 +195,21 @@ def compare(standing: pool.Plan, candidate: pool.Plan,
         raise GeometryError("missing or excessive comparison snapshots")
     for snapshot in snapshots:
         _check_snapshot(standing, snapshot)
-    if len({s.name for s in snapshots}) != len(snapshots):
+    names = tuple(s.name for s in snapshots)
+    if len(set(names)) != len(names):
         raise GeometryError("duplicate comparison snapshots")
     before, after = _layout(standing, snapshots), _layout(candidate, snapshots)
-    fits = tuple((left.fits, right.fits)
-                 for a, b in zip(before.snapshots, after.snapshots, strict=True)
-                 for left, right in zip(a, b, strict=True))
-    # A shorter span does not compensate for any class-local lost demand; a
-    # capacity gain does not justify increased reserved span in this fixture.
-    improved = (all(new >= old for old, new in fits)
-                and after.reserved_span <= before.reserved_span
-                and (any(new > old for old, new in fits)
-                     or after.reserved_span < before.reserved_span))
-    return Comparison(tuple(s.name for s in snapshots), before, after, improved)
+    return Comparison(names, before, after, _improves(before, after))
+
+
+def _improves(before: LayoutResult, after: LayoutResult) -> bool:
+    """Require a strict gain with no trade between span and class-local fits."""
+    if after.reserved_span > before.reserved_span:
+        return False
+    improved = after.reserved_span < before.reserved_span
+    for old, new in zip(before.snapshots, after.snapshots, strict=True):
+        for left, right in zip(old, new, strict=True):
+            if right.fits < left.fits:
+                return False
+            improved |= right.fits > left.fits
+    return improved

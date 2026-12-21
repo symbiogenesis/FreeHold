@@ -69,13 +69,20 @@ class Comparison:
         return bool(self.requests) and all(r.prepared_in_budget for r in self.requests)
 
 
-@dataclass
+@dataclass(slots=True)
 class _Slot:
     cls: int
     length: int
     phase: pool.Phase = "free"
     zeroed: int = 0
     ready: bool = False
+
+
+_TRANSITIONS: dict[str, tuple[pool.Phase, pool.Phase]] = {
+    "BarrierDone": ("pending", "barrier"),
+    "SweepBegin": ("barrier", "sweeping"),
+    "SweepEnd": ("sweeping", "free"),
+}
 
 
 def _nat(value: object) -> bool:
@@ -103,7 +110,10 @@ def compare(plan: pool.Plan, history: tuple[pool.Event, ...], actions: tuple[Act
     if not _nat(background_bytes) or not _nat(request_bytes) or type(eager_fallback) is not bool:
         raise StockError("invalid work budget")
     slots = {base: _Slot(cls, plan.classes[cls].length) for base, cls in plan.slots}
-    classes = tuple(range(len(plan.classes)))
+    classes = range(len(plan.classes))
+    assigned = [0] * len(classes)
+    for slot in slots.values():
+        assigned[slot.cls] += 1
     publications = [0] * len(classes)
     consumed = [0] * len(classes)
     discarded = [0] * len(classes)
@@ -111,7 +121,6 @@ def compare(plan: pool.Plan, history: tuple[pool.Event, ...], actions: tuple[Act
     minimum: list[int | None] = [None] * len(classes)
     requests: list[RequestResult] = []
     frame_work = [0]
-    sweep_active = False
     position = cursor = 0
     previous = 0
     for action in actions:
@@ -120,16 +129,21 @@ def compare(plan: pool.Plan, history: tuple[pool.Event, ...], actions: tuple[Act
         previous = action.before
 
     def ready_count(cls: int) -> int:
-        return sum(slot.ready for slot in slots.values() if slot.cls == cls)
+        return publications[cls] - consumed[cls] - discarded[cls]
 
     def account() -> None:
+        # Check the ledger against the actual backing after every prefix.
+        ready = [0] * len(classes)
+        preparing = [0] * len(classes)
+        for slot in slots.values():
+            if slot.ready:
+                ready[slot.cls] += 1
+            elif slot.zeroed:
+                preparing[slot.cls] += slot.length
         for cls in classes:
-            stock = ready_count(cls)
-            if stock != publications[cls] - consumed[cls] - discarded[cls]:
+            if ready[cls] != ready_count(cls):
                 raise StockError("prefix stock accounting mismatch")
-            peaks[cls] = max(peaks[cls], sum(
-                slot.length for slot in slots.values()
-                if slot.cls == cls and slot.zeroed and not slot.ready))
+            peaks[cls] = max(peaks[cls], preparing[cls])
 
     def perform(action: Action) -> None:
         if not _nat(action.count):
@@ -221,29 +235,24 @@ def compare(plan: pool.Plan, history: tuple[pool.Event, ...], actions: tuple[Act
                 raise StockError("retirement of non-live or wrong-class slot")
             slot.phase = "pending"
             position += 1
-        elif kind in ("BarrierDone", "SweepBegin", "SweepEnd"):
+        elif isinstance(kind, str) and kind in _TRANSITIONS:
             operands(position, kind, 0)
-            transitions: dict[str, tuple[pool.Phase, pool.Phase]] = {
-                "BarrierDone": ("pending", "barrier"), "SweepBegin": ("barrier", "sweeping"),
-                "SweepEnd": ("sweeping", "free"),
-            }
-            source, target = transitions[kind]
-            if ((kind == "SweepBegin" and sweep_active)
-                    or (kind == "SweepEnd" and not sweep_active)
-                    or not any(slot.phase == source for slot in slots.values())):
+            source, target = _TRANSITIONS[kind]
+            if kind == "SweepBegin" and any(s.phase == "sweeping" for s in slots.values()):
                 raise StockError("invalid retirement phase observation")
+            changed = False
             for slot in slots.values():
                 if slot.phase == source:
                     slot.phase = target
-            if kind != "BarrierDone":
-                sweep_active = kind == "SweepBegin"
+                    changed = True
+            if not changed:
+                raise StockError("invalid retirement phase observation")
             position += 1
         else:
             raise StockError(f"unpaired or unknown observation: {kind}")
         account()
 
     return Comparison(plan.span, tuple(frame_work), tuple(requests), tuple(
-        ClassResult(cls, sum(slot.cls == cls for slot in slots.values()),
-                    sum(slot.length for slot in slots.values() if slot.cls == cls),
+        ClassResult(cls, assigned[cls], assigned[cls] * plan.classes[cls].length,
                     minimum[cls], publications[cls], consumed[cls], discarded[cls],
                     ready_count(cls), peaks[cls]) for cls in classes))
