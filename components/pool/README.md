@@ -14,6 +14,11 @@ other upstream allocator code.
 | [src/elastic_pool.c](src/elastic_pool.c) | 5-phase two-generation quarantine, eager zeroing, exact granule narrowing without runtime `CRRL`/`CRAM`, per-island 8-byte revocation-granule separation, `LinkedMetaState` holder barrier wired to [vos_effects.h](../../kernel/include/vos_effects.h), nested heap lifetime invalidation, and exhausted-class refusal |
 | [test/test_elastic_pool.c](test/test_elastic_pool.c) | Native ASan/UBSan self-checks and `--trace` differential harness |
 
+Every nested heap depends on a live grant from its parent. The service walks
+to the root once, checking each grant against the issuing pool's live slot.
+The walk uses constant stack space. A stale link or failure to reach the root
+within `VOS_POOL_MAX_SLOTS` pool visits returns `VOS_POOL_ERR_PARENT_DEAD`.
+
 ## Profile and Verification
 
 Authored under [c-language-profile.md](../../docs/implementation/c-language-profile.md):

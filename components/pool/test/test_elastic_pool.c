@@ -233,6 +233,9 @@ static int test_two_generation_quarantine(void)
   CHECK_MSG(vos_pool_release(&pool, &g1) == VOS_POOL_OK, "release 1 during sweep");
   CHECK_MSG(vos_pool_clear_registers(&pool, g1.slot) == VOS_POOL_OK, "clear 1 during sweep");
   CHECK_MSG(vos_pool_barrier(&pool) == VOS_POOL_OK, "barrier 1 during sweep");
+  CHECK_MSG(vos_pool_sweep_begin(&pool) == VOS_POOL_ERR_SWEEP_ACTIVE &&
+                pool.slots[g1.slot].phase == VOS_SLOT_BARRIER && !pool.slots[g1.slot].in_sweep,
+            "a second sweep cannot add slots to the active pass");
   CHECK_MSG(vos_pool_sweep_end(&pool) == VOS_POOL_OK, "sweep end 1");
 
   CHECK_MSG(pool.slots[0].phase == VOS_SLOT_FREE, "slot 0 freed");
@@ -331,6 +334,43 @@ static int test_holder_barrier_and_kernel_effects(void)
   return 0;
 }
 
+static int test_holder_selection(void)
+{
+  const struct vos_pool_plan plan = make_fixture_plan();
+  uint8_t backing[64];
+  struct vos_pool pool;
+  CHECK_MSG(vos_pool_init(&pool, &plan, backing, sizeof(backing), 1u) == VOS_POOL_OK &&
+                !vos_pool_no_holder_for_pending(0) && vos_pool_no_holder_for_pending(&pool) &&
+                vos_pool_barrier(&pool) == VOS_POOL_ERR_NO_PENDING &&
+                vos_pool_sweep_begin(&pool) == VOS_POOL_ERR_NO_BARRIER && !pool.sweep_active,
+            "empty holder query, barrier and sweep");
+  struct vos_pool_grant a, b;
+  CHECK_MSG(vos_pool_alloc(&pool, 1u, 0u, 0u, &a) == VOS_POOL_OK &&
+                vos_pool_alloc(&pool, 2u, 0u, 0u, &b) == VOS_POOL_OK &&
+                vos_pool_release(&pool, &a) == VOS_POOL_OK &&
+                vos_pool_release(&pool, &b) == VOS_POOL_OK, "two pending slots");
+  for (uint32_t i = 2u; i < VOS_POOL_MAX_HOLDERS; ++i) {
+    CHECK_MSG(vos_pool_add_holder(&pool, i, VOS_HOLDER_REG, 0u, 8u) == VOS_POOL_OK,
+              "fill the holder map with disjoint spans");
+  }
+  const uint32_t extra = VOS_POOL_MAX_HOLDERS;
+  CHECK_MSG(vos_pool_add_holder(&pool, extra, VOS_HOLDER_REG, b.base, 1u) ==
+                VOS_POOL_ERR_CAPACITY && vos_pool_clear_holder(&pool, a.slot) == VOS_POOL_OK &&
+                vos_pool_clear_holder(&pool, 2u) == VOS_POOL_OK, "full map then two vacancies");
+  CHECK_MSG(vos_pool_add_holder(&pool, b.slot, (enum vos_holder_kind)99, b.base, 1u) ==
+                VOS_POOL_OK && !pool.holders[0].active && vos_pool_no_holder_for_pending(&pool),
+            "an active ID takes precedence over a vacancy and only declared kinds block");
+  CHECK_MSG(vos_pool_add_holder(&pool, extra, VOS_HOLDER_STORED_CELL, b.base, 1u) ==
+                VOS_POOL_OK && pool.holders[0].id == extra && !pool.holders[2].active &&
+                pool.holder_count == VOS_POOL_MAX_HOLDERS && !vos_pool_no_holder_for_pending(&pool),
+            "reuse the first vacancy at capacity");
+  CHECK_MSG(vos_pool_barrier(&pool) == VOS_POOL_ERR_HOLDER_ACTIVE &&
+                pool.slots[a.slot].phase == VOS_SLOT_PENDING &&
+                pool.slots[b.slot].phase == VOS_SLOT_PENDING,
+            "a holder of the second slot must block the entire barrier");
+  return 0;
+}
+
 static int test_descendant_invalidation(void)
 {
   const struct vos_pool_plan plan = make_fixture_plan();
@@ -384,6 +424,48 @@ static int test_descendant_invalidation(void)
             "old descendant write must remain dead");
   CHECK_MSG(vos_pool_release(&child, &cg) == VOS_POOL_ERR_PARENT_DEAD,
             "old descendant release must remain dead");
+  return 0;
+}
+
+static int test_heap_depth(void)
+{
+  static struct vos_pool chain[VOS_POOL_MAX_SLOTS + 1u];
+  static uint8_t backing[64];
+  const struct vos_pool_plan plan = make_fixture_plan();
+  CHECK_MSG(vos_pool_init(&chain[0], &plan, backing, sizeof(backing), 1u) == VOS_POOL_OK,
+            "depth fixture root");
+  struct vos_pool_grant grant;
+  for (uint32_t i = 0u; i < VOS_POOL_MAX_SLOTS; ++i) {
+    CHECK_MSG(vos_pool_alloc(&chain[i], 1u, 0u, 0u, &grant) == VOS_POOL_OK,
+              "allocation within the ancestry limit");
+    CHECK_MSG(vos_pool_heap_init(&chain[i], &grant, &chain[i + 1u], plan.classes, 1u,
+                                 plan.slots, 1u, i + 2u) == VOS_POOL_OK,
+              "bind one child to the live slot");
+  }
+  struct vos_pool *leaf = &chain[VOS_POOL_MAX_SLOTS - 1u];
+  uint32_t slot = UINT32_MAX;
+  CHECK_MSG(vos_pool_grant_live(leaf, &grant, &slot) == VOS_POOL_OK && slot == grant.slot,
+            "root at the last allowed visit");
+  struct vos_pool_grant refused = {0};
+  CHECK_MSG(vos_pool_alloc(&chain[VOS_POOL_MAX_SLOTS], 1u, 0u, 0u, &refused) ==
+                VOS_POOL_ERR_PARENT_DEAD && refused.serial == 0u,
+            "one level beyond the ancestry limit must refuse before allocation");
+
+  slot = UINT32_MAX;
+  ++chain[1].parent_grant.generation;
+  CHECK_MSG(vos_pool_grant_live(leaf, &grant, &slot) == VOS_POOL_ERR_PARENT_DEAD &&
+                slot == UINT32_MAX,
+            "a stale root generation must invalidate a distant descendant");
+  --chain[1].parent_grant.generation;
+  grant.slot = UINT32_MAX;
+  CHECK_MSG(vos_pool_grant_live(leaf, &grant, &slot) == VOS_POOL_ERR_STALE_OR_FOREIGN &&
+                slot == UINT32_MAX,
+            "an invalid local slot must refuse without writing the index");
+  chain[0].parent = &chain[0];
+  chain[0].parent_grant = chain[1].parent_grant;
+  CHECK_MSG(vos_pool_grant_live(&chain[0], &grant, &slot) == VOS_POOL_ERR_PARENT_DEAD &&
+                slot == UINT32_MAX,
+            "a live cycle must refuse before the invalid local slot");
   return 0;
 }
 
@@ -558,7 +640,9 @@ int main(int argc, char **argv)
       test_trace_overflow() != 0 ||
       test_two_generation_quarantine() != 0 ||
       test_holder_barrier_and_kernel_effects() != 0 ||
+      test_holder_selection() != 0 ||
       test_descendant_invalidation() != 0 ||
+      test_heap_depth() != 0 ||
       test_island_and_granule_separation() != 0) {
     return 1;
   }
