@@ -3,6 +3,7 @@
 
 from typing import Final
 
+from vos import holdfast_handoff_census
 from vos.holdfast_clight import (
     _ASSUMPTIONS,
     _CHECKSUM,
@@ -110,7 +111,19 @@ def verify_caller(report: Record, read: Record, handoff: Record) -> None:
     """Check both branches of the conditional replay against the authenticated reader."""
     try:
         closure = handoff["source_closure"]
-        for name, expected in _SOURCES.items():
+        sources = _SOURCES
+        statements = _LINK_STATEMENTS
+        if holdfast_handoff_census.requires_rejections(handoff["git_revision"]):
+            # The fresh descriptor stores the caller's write bit, independent
+            # of the read-only borrow used to access packet bytes.
+            link = holdfast_handoff_census.REJECTION_SOURCES["tools/toolchain/PacketClightLink.v"]
+            sources = {**sources, "PacketClightLink.v": link}
+            statements = {
+                **statements,
+                "descriptor_reads": "6bb989c6b86c7c828e2cfd71928a9968ffc31c467584dc8b5c9c2a0ec2f2e69f",
+                "descriptor_fresh": "68c76f5749264042b59ccdc63113a029cb8e3ffac4bde62a40374e421b5438a8",
+            }
+        for name, expected in sources.items():
             _match(closure[f"tools/toolchain/{name}"], expected, f"caller source {name}")
         _match(report["source_closure_sha256"], digest_bytes(_canonical(closure)), "caller source closure")
         _match(report["producer_revision"], handoff["git_revision"], "caller revision")
@@ -136,8 +149,8 @@ def verify_caller(report: Record, read: Record, handoff: Record) -> None:
             },
         }, "caller observations")
         _match(report["linkage"], {
-            "unit_sha256": {"PacketClightLink.v": _SOURCES["PacketClightLink.v"]},
-            "statement_sha256": _LINK_STATEMENTS, "context_axioms": _CONTEXT,
+            "unit_sha256": {"PacketClightLink.v": sources["PacketClightLink.v"]},
+            "statement_sha256": statements, "context_axioms": _CONTEXT,
             "theorem_assumptions": {
                 "reader_symbol": _POINTER, "reader_unshadowed": _POINTER,
                 "descriptor_reads": _ASSUMPTIONS, "descriptor_fresh": _ASSUMPTIONS,

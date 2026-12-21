@@ -16,8 +16,9 @@ from vos.retained_evidence import read_record
 type Data = dict[str, Any]
 
 
-def _fixture() -> tuple[Data, Data, Data]:
-    directory = find_root() / holdfast_pin.EVIDENCE_REL / "holdfast-q25ba-1c6dced-20261215"
+def _fixture(*, extended: bool = False) -> tuple[Data, Data, Data]:
+    bundle = "holdfast-q25ba-6827a59-20261221" if extended else "holdfast-q25ba-1c6dced-20261215"
+    directory = find_root() / holdfast_pin.EVIDENCE_REL / bundle
     return (
         json.loads(read_record(directory / "packet-caller.json"), object_pairs_hook=unique_object),
         json.loads(read_record(directory / "packet-read.json"), object_pairs_hook=unique_object),
@@ -103,9 +104,22 @@ def _proofs() -> None:
     _refuse(report, read, handoff, "malformed")
 
 
+def _write_bit() -> None:
+    report, read, handoff = _fixture(extended=True)
+    holdfast_clight_caller.verify_caller(report, read, handoff)
+    legacy = _fixture()[0]["linkage"]
+    for theorem in ("descriptor_reads", "descriptor_fresh"):
+        altered = deepcopy(report)
+        altered["linkage"]["statement_sha256"][theorem] = legacy["statement_sha256"][theorem]
+        _refuse(altered, read, handoff, "caller linkage")
+    report["linkage"]["unit_sha256"] = legacy["unit_sha256"]
+    _refuse(report, read, handoff, "caller linkage")
+
+
 def cases() -> list[Case]:
     return [
         Case("Q39 checksum branch reuses the checked reader and receipt", _inputs),
         Case("Q39 checksum branch checks declarations, guard, moves and cast", _branch),
         Case("Q39 checksum branch binds linkage, descriptor stores and dispatch assumptions", _proofs),
+        Case("Q39 descriptor initialization accepts either source write bit under a shared borrow", _write_bit),
     ]

@@ -683,6 +683,12 @@ def _reused_q25ba_q25bb_bundles_follow_reused_from() -> None:
         loop_required = holdfast_handoff_census.requires_packet_loop
         decision_required = holdfast_handoff_census.requires_packet_decision
         header_required = holdfast_handoff_census.requires_packet_header
+        rejection_required = holdfast_handoff_census.requires_rejections
+        if orig_rev == holdfast_handoff_census.HEADER_REVISION:
+            _expect_readiness_error(
+                "active pin requires the packet Clight rejection replay",
+                lambda: holdfast_readiness.verify_active_pin(root), "reused stale header replay",
+            )
         if orig_rev == holdfast_handoff_census.DECISION_REVISION:
             _expect_readiness_error(
                 "active pin requires the packet Clight header replay",
@@ -714,6 +720,8 @@ def _reused_q25ba_q25bb_bundles_follow_reused_from() -> None:
                 lambda: holdfast_readiness.verify_active_pin(root), "reused stale packet Clight replay",
             )
         with (
+            patch.object(holdfast_handoff_census, "requires_rejections",
+                         lambda rev: rejection_required(orig_rev if rev == active_rev else rev)),
             patch.object(holdfast_handoff_census, "requires_packet_header",
                          lambda rev: header_required(orig_rev if rev == active_rev else rev)),
             patch.object(holdfast_handoff_census, "requires_packet_decision",
@@ -917,6 +925,10 @@ def _refuses_tampered_readiness_audit_receipts() -> None:
              "q25ba_rejection_entry_memory", "decision", "shortened_scrub_refused"),
             (holdfast_handoff_census.requires_packet_header, "header",
              "q25ba_conditional_header_reads", "header", "checksum_as_flags_index_refused"),
+            (holdfast_handoff_census.requires_rejections, "header",
+             "q25ba_conditional_framing_to_decision", "fill", "framing_to_decision_proved"),
+            (holdfast_handoff_census.requires_rejections, "header",
+             "q25ba_conditional_rejection_returns", "rejections", "framing_to_rejection_proved"),
         ):
             if not required(handoff["git_revision"]):
                 continue
@@ -1556,8 +1568,11 @@ def _composed_packet_metadata_refusals() -> None:
 
     missing = deepcopy(handoff)
     del missing["local_producers"]["Q25ap"]["live_check"]["entry_bridge"]
+    _expect_readiness_error("Q25ap entry bridge", lambda: verify(missing), "missing entry bridge report")
     del missing["source_closure"]["tools/rocq/packet_entry_bridge.v"]
-    _expect_readiness_error("Q25ap entry bridge", lambda: verify(missing), "new revision with entire bridge removed")
+    reason = (r"composed proof\.source_closure\.packet_entry_bridge\.v"
+              if holdfast_handoff_census.requires_rejections(revision) else "Q25ap entry bridge")
+    _expect_readiness_error(reason, lambda: verify(missing), "new revision with entire bridge removed")
 
     historical = ROOT / holdfast_pin.EVIDENCE_REL / "holdfast-q25ba-94a5d88-20261204/verifiedos-handoff.json.gz"
     older = json.loads(gzip.decompress(historical.read_bytes()))
@@ -2242,6 +2257,49 @@ def _packet_reconstruction_refusals() -> None:
         _expect_readiness_error(pattern, lambda candidate=altered: verify(candidate), label)
 
 
+def _packet_stored_result_refusals() -> None:
+    directory = ROOT / holdfast_pin.EVIDENCE_REL / "holdfast-q25ba-e817759-20261220"
+    original = json.loads(read_record(directory / "packet-source-core.json"))
+    current = deepcopy(original)
+    rocq = current["rocq"]
+    units = rocq["unit_sha256"]
+    closure = holdfast_handoff_census.REJECTION_SOURCES
+    revision = holdfast_handoff_census.REJECTION_REVISION
+    for name in ("packet_entry_exclusion.v", "packet_entry_bridge.v", "packet_guarded_resources.v", "packet_result_storage.v"):
+        units[name] = closure[f"tools/rocq/{name}"]
+    units["PacketAuthoredBinding.v"] = rocq["binding_sha256"] = holdfast_readiness._PACKET_STORED_BINDING
+    for field, names in holdfast_readiness._PACKET_STORED_THEOREMS.items():
+        rocq[field] = list(names)
+
+    def verify(candidate: dict[str, Any]) -> None:
+        holdfast_readiness._verify_packet_composed(candidate, closure, revision=revision, required=True)
+        holdfast_readiness.verify_packet_guard_proof(candidate["core"], candidate["rocq"], revision)
+
+    verify(current)
+    _expect_readiness_error("proof-unit inventory", lambda: verify(original), "previous source proof")
+    _expect_readiness_error("reviewed byte parser", lambda: holdfast_readiness.verify_packet_guard_proof(
+        current["core"], rocq, holdfast_handoff_census.HEADER_REVISION,
+    ), "historical packet proof claims guarded storage")
+    for field, theorem in (
+        ("package_theorems", "binding_entry_scenarios"),
+        ("package_theorems", "binding_guarded_resources"),
+        ("package_theorems", "binding_stored_result"),
+        ("reconstruction_theorems", "PacketGuardedResources.metadata_frame"),
+        ("reconstruction_theorems", "PacketResultStorage.publication_frame"),
+        ("reconstruction_theorems", "PacketResultStorage.read_view_descriptor"),
+    ):
+        altered = deepcopy(current)
+        altered["rocq"][field].remove(theorem)
+        _expect_readiness_error(field, lambda candidate=altered: verify(candidate), theorem)
+    for unit in ("packet_entry_bridge.v", "packet_guarded_resources.v", "packet_result_storage.v"):
+        altered = deepcopy(current)
+        altered["rocq"]["unit_sha256"][unit] = "0" * 64
+        _expect_readiness_error("proof-unit digest", lambda candidate=altered: verify(candidate), unit)
+    previous = original["rocq"]["binding_sha256"]
+    rocq["binding_sha256"] = units["PacketAuthoredBinding.v"] = previous
+    _expect_readiness_error("reviewed byte parser", lambda: verify(current), "previous binding and refreshed unit list")
+
+
 def _frontend_lowering_refusals() -> None:
     evidence = ROOT / holdfast_pin.EVIDENCE_REL
     directory = evidence / "holdfast-q25ba-ad7cbdb-20261212"
@@ -2391,6 +2449,7 @@ def cases() -> list[Case]:
         Case("holdfast-readiness-reused-bundles-follow-reused-from", _reused_q25ba_q25bb_bundles_follow_reused_from),
         Case("holdfast-readiness-tampered-audit-receipts-refused", _refuses_tampered_readiness_audit_receipts),
         Case("holdfast-readiness-source-core-coverage-bound", _source_core_coverage_matches_retained_reports),
+        Case("holdfast-readiness-guarded-packet-result", _packet_stored_result_refusals),
         Case("holdfast-readiness-header-source-core-refusals", _header_source_core_refusals),
         Case("holdfast-readiness-span-source-core-refusals", _span_source_core_refusals),
         Case("holdfast-readiness-composed-packet-metadata-refusals", _composed_packet_metadata_refusals),

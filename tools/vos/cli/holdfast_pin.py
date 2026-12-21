@@ -103,6 +103,8 @@ def _cmd_readiness(root: Path, args: argparse.Namespace) -> int:
         scorecard["ready_locally"].extend(
             ("q25ba_retained_fixed_package_metadata", "q25dd_native_ir_observations", "q25dd_retained_execution")
         )
+        if "packet_projection_sha256" in native:
+            scorecard["ready_locally"].extend(("q25dd_packet_execution_proof", "q25dd_payload_round_trip_proof"))
     if args.portable_bundle:
         cfg_path = root / "model" / "config" / "verifiedos.json"
         scorecard["portable_bundle"] = holdfast_readiness.verify_portable_bundle(

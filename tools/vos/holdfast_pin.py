@@ -42,6 +42,8 @@ Q25BA_IMPACT_PREFIXES: Final[tuple[str, ...]] = (
     "examples/first_slice.hf",
     "tools/rocq/first_slice",
     "tools/rocq/packet_",
+    "tools/rocq/native_packet.v",
+    "tools/toolchain/native_packet_replay.py",
     "tools/rocq/sync_core",
     "tools/toolchain/first_slice.py",
     "tools/toolchain/packet_",
@@ -447,10 +449,19 @@ def _render_pin_region(
                                 "after the scrub and the unsigned length conversion. Substituting the flags "
                                 "index for the checksum index breaks the proof. "
                             )
-                        p2 += (
-                            f"External laws for {operations} typed operations, execution of the guards and "
-                            "both exit paths remain open."
-                        )
+                        if "rejections" in clight:
+                            units = [clight[name] for name in ("guards", "disjoint", "fill", "rejections")]
+                            operations += sum(unit["additional_operations"] for unit in units)
+                            p2 += (
+                                f"The {sum(unit['theorems'] for unit in units)} framing, guard, scrub and rejection "
+                                "theorems follow all four errors through result writes and return. "
+                                f"External laws for {operations} typed operations and the success exit remain open."
+                            )
+                        else:
+                            p2 += (
+                                f"External laws for {operations} typed operations, execution of the guards and "
+                                "both exit paths remain open."
+                            )
             if lowering := audits.get("packet_lowering"):
                 p2 += (
                     f" The full synchronous lowering maps {lowering['guarded_additions']} guarded additions "

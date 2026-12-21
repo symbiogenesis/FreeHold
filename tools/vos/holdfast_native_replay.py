@@ -68,6 +68,26 @@ def emit(holdfast_repo: Path, revision: str, menhir_revision: str, work: Path) -
         else:
             path.write_bytes(holdfast_native_ir._canonical(client) + b"\n")
 
+    if holdfast_handoff_census.requires_rejections(revision):
+        for kind, (client, _) in holdfast_native_ir._PROJECTIONS.items():
+            result = replay._run_holdfast_cli(
+                source, ["holdfast-parser", "check-native-ir", f"--{kind}"], env=variables,
+            )
+            if result.returncode:
+                raise ValueError(f"HoldFast {kind} replay failed: {result.stdout}\n{result.stderr}")
+            replay._write_json(work / f"native-{kind}.json", holdfast_native_ir._json(result.stdout.encode(), kind))
+            # Reapply the producer projection to the exact interpreter input.
+            replay._run_holdfast_probe(
+                source,
+                "import json, sys\nfrom pathlib import Path\n"
+                "from toolchain import native_packet_replay, native_payload_replay\n"
+                "module = {'packet': native_packet_replay, 'payload': native_payload_replay}[sys.argv[1]]\n"
+                "ir = json.loads(Path(sys.argv[2]).read_bytes())['erased_ir']\n"
+                "Path(sys.argv[3]).write_bytes(module.project(ir))\n"
+                "print('{}')",
+                [kind, str(work / f"{client}-ir.json"), str(work / f"emitted_{kind}.v")], env=variables,
+            )
+
 
 def recheck(root: Path, ir_dir: Path) -> dict[str, object]:
     """Recheck both native exports against the active development receipt."""
