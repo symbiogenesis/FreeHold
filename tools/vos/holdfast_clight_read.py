@@ -3,6 +3,7 @@
 
 from typing import Final
 
+from vos import holdfast_handoff_census
 from vos.holdfast_clight import (
     _ASSUMPTIONS,
     _CHECKSUM,
@@ -89,7 +90,11 @@ def verify_read(report: Record, representation: Record, handoff: Record) -> None
     """Verify the conditional call audit against the authenticated Q25ba representation."""
     try:
         closure = handoff["source_closure"]
-        for name, expected in _SOURCES.items():
+        sources = _SOURCES
+        if holdfast_handoff_census.requires_rejections(handoff["git_revision"]):
+            binding = holdfast_handoff_census.REJECTION_SOURCES["tools/toolchain/packet_clight_binding.py"]
+            sources = {**sources, "packet_clight_binding.py": binding}
+        for name, expected in sources.items():
             _match(closure[f"tools/toolchain/{name}"], expected, f"reader source {name}")
         _match(report["source_closure_sha256"], digest_bytes(_canonical(closure)), "reader source closure")
         _match(report["producer_revision"], handoff["git_revision"], "reader revision")
