@@ -172,6 +172,35 @@ secret-dependent action or branch, and a visible difference hidden by a
 missing world. A finite comparison establishes no universal, randomized,
 durability or installed-roster result.
 
+The [joint disclosure proof](../../proofs/JointDisclosure.v) covers any
+nonempty finite list of distinct raster worlds with one trace each and one
+public schedule. The [decision](../../proofs/JointDisclosure.v#accepts)
+checks the horizon, termination padding, grant handles, scoped occurrences,
+payloads and both budgets. It invokes the modeled raster confirmation with
+the scheduled grant, approved preview and matching endpoint. Scheduling
+assumes that these approvals and endpoints already exist.
+
+[Replay](../../proofs/JointDisclosure.v#accepted_replay) reconstructs every
+accepted prefix from its permitted packets and time disclosures. The same
+three tables implement the observer strategy, metadata and protected platform
+responses across all worlds. [Equal requests](../../proofs/JointDisclosure.v#actions_determine_platform)
+fix the platform even across different authorized contents and times.
+[Weighted replay](../../proofs/JointDisclosure.v#joint_distribution)
+preserves arbitrary weights on finite atoms of that population, including
+correlations and repeated observations.
+[Joint support](../../proofs/JointDisclosure.v#joint_support_composes)
+is bounded by the product of past and suffix support. At fixed content,
+[every prefix](../../proofs/JointDisclosure.v#accepted_prefix) satisfies the
+lifetime bound on complete views. Fixing prior disclosures also yields the
+[interval bound](../../proofs/JointDisclosure.v#interval_coalition_bound).
+
+The [comparison](../../tools/tests/test_joint_disclosure.py) supplies the
+Python trial's complete source bytes, crops, schedules, arrivals and traces
+to Gallina and compares decisions and prefix counts. This is a differential
+test. Completeness of world enumeration, physical observer coverage, admission
+and delivery, production randomness, durable credit and the final roster
+remain open.
+
 ## Backup and migration trusted screens
 
 [trusted_screen.c](src/trusted_screen.c) implements the bounded, GC-free C17
