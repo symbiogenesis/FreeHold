@@ -2522,11 +2522,11 @@ Landed: Tier A.
 
 ### Q50f-i · Check appraisal through one local publication
 
-**Archived estimate** · Q · 0.42 h actual · agent-parallel
+**Archived estimate** · Q · 0.43 h actual · agent-parallel
 
 On 2026-12-21 the [vault](../../components/session-custody/README.md) at `296918d50` bound a single appraised fetch to a live destination and consumed its permission even on premature delivery. Binding the handle to the channel also refused an old handle after a fresh key with repeated identifiers. All three focused custody cases passed, including strict C17 and GCC sanitizers. All 25 compiled mutants were killed and none was stillborn.
 
-The [delivery model](attested-tls-protocol.md#local-delivery-checkpoint) at `663d34539` proved at most one local write, unchanged refused destinations and agreement with authenticated issuance under inhabited session assumptions. Strict compilation and kernel replay passed. All 98 queried symbols were closed. The [order comparison](../../tools/tests/test_attested_delivery.py) at `23c37709c` requires agreement on publication positions across copied callers.
+The [delivery model](attested-tls-protocol.md#local-delivery-checkpoint) at `663d34539` proved at most one local write, unchanged refused destinations and agreement with authenticated issuance under inhabited session assumptions. Strict compilation and kernel replay passed. All 98 queried symbols were closed. At `7a551fe3f` the [order comparison](../../tools/tests/test_attested_delivery.py) matched native and extracted publication positions across all 1,296 four-command sequences and detected a missing publication.
 
 The native check and proof take 4–12 h of the 15–45 h estimate. They assume serialized protected state, honest grant management and monotonic time. Q50f-ii retains the real handshake, concrete bounds, installed correspondence and erasure. Cold hosted proof validation remains pending.
 

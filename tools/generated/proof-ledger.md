@@ -258,9 +258,12 @@ being a finding of the rules that read them rather than a row of this table.
 | R-05-156b | proofs/ApexTheorem.v | n/a | cited |
 | R-05-156b | proofs/SecurityPolicyModel.v | the_domain_admits_victim_shaped_sets | claimed |
 | R-05-156b | proofs/SecurityPolicyModel.v | observation_and_control_are_incomparable | claimed |
+| R-05-156c | proofs/JointDisclosure.v | n/a | cited |
 | R-05-156c | proofs/NotificationCadence.v | n/a | cited |
+| R-05-156d | proofs/JointDisclosure.v | n/a | cited |
 | R-05-156d | proofs/NotificationCadence.v | n/a | cited |
 | R-05-156e | proofs/NotificationCadence.v | n/a | cited |
+| R-05-156f | proofs/RasterExport.v | n/a | cited |
 | R-05-157 | proofs/ComposedNonInterference.v | n/a | cited |
 | R-05-158 | proofs/ApexTheorem.v | n/a | cited |
 | R-05-159 | proofs/ApexTheorem.v | n/a | cited |
@@ -550,6 +553,7 @@ being a finding of the rules that read them rather than a row of this table.
 | R-05-166 | proofs/HandlerGraph.v | n/a | cited |
 | R-05-166 | proofs/HmacDrbg.v | n/a | cited |
 | R-05-166 | proofs/InferenceAdmission.v | n/a | cited |
+| R-05-166 | proofs/JointDisclosure.v | n/a | cited |
 | R-05-166 | proofs/JournalIndex.v | n/a | cited |
 | R-05-166 | proofs/Keccak.v | n/a | cited |
 | R-05-166 | proofs/KernelInstance.v | n/a | cited |
@@ -565,6 +569,7 @@ being a finding of the rules that read them rather than a row of this table.
 | R-05-166 | proofs/ModuleFormats.v | n/a | cited |
 | R-05-166 | proofs/ObjectRouter.v | n/a | cited |
 | R-05-166 | proofs/ObjectTransactor.v | n/a | cited |
+| R-05-166 | proofs/PairedInbox.v | n/a | cited |
 | R-05-166 | proofs/PartitionContext.v | n/a | cited |
 | R-05-166 | proofs/PqArith.v | n/a | cited |
 | R-05-166 | proofs/ProbingModel.v | equal_image_multisets_are_identically_distributed | claimed |
@@ -572,6 +577,7 @@ being a finding of the rules that read them rather than a row of this table.
 | R-05-166 | proofs/ProbingModel.v | dependence_yields_a_simulator | claimed |
 | R-05-166 | proofs/ProbingModel.v | copy_gadget_refutes_sni | claimed |
 | R-05-166 | proofs/ProofSupport.v | n/a | cited |
+| R-05-166 | proofs/RasterExport.v | n/a | cited |
 | R-05-166 | proofs/ReplayRecord.v | n/a | cited |
 | R-05-166 | proofs/ResetTable.v | n/a | cited |
 | R-05-166 | proofs/ResidentToolchain.v | n/a | cited |
@@ -1046,6 +1052,8 @@ being a finding of the rules that read them rather than a row of this table.
 | R-09-006b | proofs/ResetTable.v | release_point_domain_extension_monotonic | claimed |
 | R-09-006b | proofs/ResetTable.v | latency_overflow_or_omission_refused | claimed |
 | R-09-006b | proofs/ResetTable.v | demo_latency_table_accepted_and_refuted | claimed |
+| R-09-006d | proofs/PairedInbox.v | n/a | cited |
+| R-09-006d | proofs/PairedTranscript.v | n/a | cited |
 | R-09-008 | proofs/RotFirmware.v | n/a | cited |
 | R-09-010 | proofs/RotFirmware.v | n/a | cited |
 | R-09-017 | proofs/HmacDrbg.v | n/a | cited |
@@ -1649,6 +1657,9 @@ being a finding of the rules that read them rather than a row of this table.
 | R-12-024e | proofs/ObjectRouter.v | the_specification_mints_nothing | claimed |
 | R-12-024f | proofs/HandlerGraph.v | every_parsed_format_is_inventoried_and_verified | claimed |
 | R-12-024f | proofs/HandlerGraph.v | the_specification_exempts_no_format_class | claimed |
+| R-12-032 | proofs/AttestedDelivery.v | n/a | cited |
+| R-12-032b | proofs/PairedInbox.v | n/a | cited |
+| R-12-032b | proofs/PairedTranscript.v | n/a | cited |
 | R-12-073 | proofs/SupervisionTree.v | an_ordered_bringup_starts_the_grantee_first | claimed |
 | R-12-073 | proofs/SupervisionTree.v | the_specification_supervisor_is_hidden_state_free | claimed |
 | R-12-074 | proofs/SupervisionTree.v | the_specification_regrant_mints_nothing | claimed |
@@ -1659,6 +1670,8 @@ being a finding of the rules that read them rather than a row of this table.
 | R-12-088 | proofs/SupervisionTree.v | the_specification_detector_reads_only_its_own_signal | claimed |
 | R-12-089 | proofs/SupervisionTree.v | the_declared_victim_stays_inside_one_class | claimed |
 | R-12-090 | proofs/SupervisionTree.v | n/a | cited |
+| R-12-081c | proofs/RasterExport.v | n/a | cited |
+| R-12-081d | proofs/RasterExport.v | n/a | cited |
 | R-12-084a | proofs/HandlerGraph.v | n/a | cited |
 | R-12-084b | proofs/InferenceAdmission.v | the_server_is_fixed_at_composition | claimed |
 | R-12-084b | proofs/InferenceAdmission.v | a_model_above_the_ceiling_is_refused_when_the_session_opens | claimed |

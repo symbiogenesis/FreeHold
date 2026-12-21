@@ -479,22 +479,22 @@ These figures cover the priced reference-build, assessment and named hardening b
 <!-- estimate-summary:start -->
 | Measure | Value |
 | --- | --- |
-| Total estimate midpoint h | 4,983.2 |
-| Total estimate range h | 3,433.6–6,532.8 |
-| Completed scope h | 1,495.2 |
-| Complete by estimate % | 30.0 |
-| Remaining h | 3,488 |
-| Committed remaining h | 2,011 |
+| Total estimate midpoint h | 4,939.7 |
+| Total estimate range h | 3,412.6–6,466.8 |
+| Completed scope h | 1,496.7 |
+| Complete by estimate % | 30.3 |
+| Remaining h | 3,443 |
+| Committed remaining h | 1,973 |
 | Open class I h | 515.9 |
-| Open class X h | 2,972.1 |
+| Open class X h | 2,927.1 |
 | Retained completion estimate h | 888.2 |
 | Unmeasured completed items | 90 |
-| Calibrated total h | 6,081.9 |
+| Calibrated total h | 6,019.5 |
 | Committed M8a open h | 52.1 |
 | Committed M8b open h | 95.5 |
-| Other committed open h | 1,863.4 |
-| Conditional open h | 1,008.5 |
-| Unfunded option open h | 468.5 |
+| Other committed open h | 1,825.4 |
+| Conditional open h | 1,005.5 |
+| Unfunded option open h | 464.5 |
 | Committed M8a open class X h | 11.5 |
 | Committed M8a open range h | 33.5–70.7 |
 <!-- estimate-summary:end -->
@@ -929,7 +929,7 @@ Shared decisions, prerequisites and instruments sit outside the milestone track 
     * **Host foundation:** [The fixtures](tools/vos/replay_record.py) check complete bodies and independent binding/count/interface descriptors. The recorder reserves maximum payload capacity before source invocation, validates public fixture bytes and refuses finalization after failure. Its demand cursor rejects mismatches, exhaustion and trailing events. Adapter failures abort the recorder, including trace interruption, retire regression and declined sealing, preventing finalization of an uncertain prefix. `run.py test --only replay` exercises admission, sequencing and refusals; independent review covers capacity, callback failure and finalization.
     * **Producer adapters authored:** [The adapter](tools/vos/replay_adapter.py) derives RoT windows from the composition, door offsets and admitted widths from model declarations/guards, and draw sites from its call graph. Added doors or root callers fail controls. Captures must not also use the old MMIO entropy producer. These adapters and structural fixtures do not close operational qualification.
 
-**S subtotal:** 173.8 h · 3% · 153.8 h complete · open range 12–28 h.
+**S subtotal:** 173.8 h · 4% · 153.8 h complete · open range 12–28 h.
 
 <a id="q-assessment-actions"></a>
 
@@ -1542,7 +1542,7 @@ No assessment completion automatically increases a performance estimate. For an 
     * **Reuse** the [SEC-ic3-sim and Certifaiger witness interface](docs/assurance/proof-reuse/hardware.md#sequential-equivalence-witnesses) on the selected commit. The [LRAT comparison](docs/implementation/upstream-prs.md#upstream-59) determines which proof inputs need separate capture. Replay initial states, transition closure and output agreement independently. Reject an unsupported reset or omitted constraint before comparison. Changing the recipient must defeat the witness. Extraction, cell correspondence and kernel checking remain local obligations.
     * **Start:** [digital equivalence at tapeout](docs/spec.md#r-18-013a), Q50a's reviewed manifest, Q50d's selected commit and reset boundary, and a frozen library and routed block. **Owns:** first independently extracted digital netlist and replayable certificate for a stateful authority commit across RTL, synthesized gates and routed layout. **Check:** accept the correct block, detect a changed recipient or reset behavior and refuse an unmodeled cell or mismatched extraction. **Join:** all reachable production logic, characterized cells and physical assumptions, layout identity and separate fabrication qualification. Price full-chip extraction and proof engineering against the selected flow before dispatch.
 
-**Q subtotal:** 3,149.6 h · 63% · 628.3 h complete · open range 1,415.8–3,626.8 h.
+**Q subtotal:** 3,110 h · 63% · 629.7 h complete · open range 1,395.3–3,565.3 h.
 
 ### M0 · Hardware reference
 
@@ -1654,7 +1654,7 @@ RoT core + firmware ([§2](#2-root-of-trust-sail-scalar-rv64cheri-core--coq-firm
     * **Execute:** Prepare timing observation and success/timeout harness cases from M3.6a and M0.16 while R5/M9a run. Synthetic responses check the harness only. Join the qualified macro and admitted activation set for physical invariance; R1c-ii's modeled sequencer does not wait on this measurement.
     * Close discharge-speed invariance against R5's macro evidence and M9a's droop model.
 
-**M3 subtotal:** 74.2 h · 1% · 63.7 h complete · open range 7–14 h.
+**M3 subtotal:** 74.2 h · 2% · 63.7 h complete · open range 7–14 h.
 
 ### M4 · Kernel
 
@@ -1856,7 +1856,7 @@ The ring data plane is brought up in its contract order: the common ring schema 
     * **Check:** both generations admitted by the ordinary path and booted by the transactor with health-gated rollback intact, the mint reachable only through the consent act, the composition mode entered and left as R-11-018 requires, and the install's proof checking staying inside R-06-015a's declared budget. **Join:** Q26 prices the occupancy and the storage this act needs; Q9 measures its turnaround beside the remote path's.
     * **Done when** the device composes, signs, admits and boots its own generation twice over, once for a package change and once for the base image, with nothing reachable and no artifact another machine produced, and the run records what it occupied rather than only that it finished.
 
-**M6 subtotal:** 668.7 h · 13% · 160.2 h complete · open range 226–791 h.
+**M6 subtotal:** 664.8 h · 13% · 160.3 h complete · open range 224–785 h.
 
 ### M7 · Full emulated system
 
@@ -2253,8 +2253,8 @@ against the first real clients before widening scope.
 | attended | All | 63 | 323.9 | 238.4 | 0.74 |
 | agent-parallel | I | 56 | 405.9 | 132.6 | 0.33 |
 | agent-parallel | X-read | 11 | 107.5 | 36.9 | 0.34 |
-| agent-parallel | X-authored | 33 | 298.4 | 44.2 | 0.15 |
-| agent-parallel | All | 100 | 811.8 | 213.7 | 0.26 |
+| agent-parallel | X-authored | 41 | 343.4 | 45.7 | 0.13 |
+| agent-parallel | All | 108 | 856.8 | 215.2 | 0.25 |
 <!-- calibration-results:end -->
 
 ### Calibration record
