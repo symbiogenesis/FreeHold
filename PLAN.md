@@ -1199,8 +1199,11 @@ The standalone [Q25 series](https://github.com/symbiogenesis/HoldFast/blob/e8177
 * [ ] **Q34 · Specify, prove and qualify the laptop's elastic desktop domain**
   * The general-purpose laptop's elastic domain (R-07-037e through R-07-037i, R-08-047a through R-08-047e, R-11-006c) and same-session interpreted app path (R-14-013e) need the kernel and pool proofs, yield-point pass, precomposed host, isolated-domain composition (R-14-011c) and desktop qualification priced below. The elastic-domain contract is `CJ-ELASTIC`. Application ports, the deferred browser, and the existing kernel, revocation and compiler obligations keep their owners (M4.4, R2, M1). The handset's cellular, eUICC and emergency program remains outside the first release under R-02-003b.
   * [ ] **Q34c · Verify the pool service and the heap library**
-    * [Q34c-i](docs/implementation/completion-log.md#q34c-i-prove-pool-size-class-island-barrier-and-descendant-lifetime-refinements-in-gallina) proves the [pool and heap contract](docs/implementation/elastic-pool-reference.md) in Gallina, including exact narrowing (F-782) and eager zeroing before reuse (F-783).
+    * [Q34c-i](docs/implementation/completion-log.md#q34c-i-prove-pool-size-class-island-barrier-and-descendant-lifetime-refinements-in-gallina) proves the [pool and heap contract](docs/implementation/elastic-pool-reference.md) in Gallina.
     * The [movable-storage handoff](docs/implementation/contracts/elastic-domain.md#research-handoff-for-movable-storage) remains optional. It requires separate relocation, alias, revocation and bounded-yield proofs.
+    * Two findings.
+      * **`F-782` (closed).** [Exact heap bounds](docs/spec.md#r-08-047b) cover the selected size class or the requested length rounded up to its representable granule.
+      * **`F-783` (closed).** `HeapGuarantees` requires both `HeapNarrows` and eager zeroing at every handoff, including reuse.
     * [ ] **Q34c-ii · Realize native pool service, heap library and M4.4/R2 barrier integration**
       * [Q34c-ii-a](docs/implementation/completion-log.md#q34c-ii-a-author-gc-free-c17-pool-service-heap-library-and-m44-holder-barrier) covers the GC-free C17 service, default heap library and M4.4 holder barrier on the host.
       * [ ] **Q34c-ii-b · Lower pool service to purecap target and join M4.4/R2 sweep** · 6 h, range 4–8 · I
