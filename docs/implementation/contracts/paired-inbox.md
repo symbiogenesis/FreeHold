@@ -127,6 +127,36 @@ tag substitution, repeated publication attempts and retirement. The test
 requires kernel replay of the matching results. Changing one observed
 payload while keeping the request and input trace fixed must fail conversion.
 
+## Ideal channel observations
+
+Fix the ordered endpoints and images, epoch, public schedule and initial
+observer information. Each direction has a document opportunity, a return
+receipt, a query and a return status. For each opportunity the public
+controller, given the observed prefix, selects transmission, silence,
+abort or reset and the permitted metadata. The private controller may
+choose the document or cover and the contents of the return slots on
+the basis of private state and that prefix. A final public function
+includes the last channel action, teardown and permitted outcome.
+
+For arbitrary common public controllers, require an exact equality
+of observer event counts and total weights for two private runs.
+Use independent uniform pad bits for every fixed-width opportunity and
+independent ideal authentication material for each tag. Bind the tag
+to public context, slot and ciphertext. Include padding and cover.
+Count unused draws on silent paths so an adaptive choice cannot change
+the probability assigned to a prefix. Exercise different document
+lengths, private receipt and cover choices, visible silence and changed
+public outcomes. A public outcome that distinguishes the runs falls
+outside the equality premise.
+
+Assume authenticated, confidential provisioning, private endpoint
+storage and no visible backup or commitment to private data or keys.
+Freeze the active channel's auxiliary randomness in the controller.
+The ideal channel accepts only its unmodified emissions. All visible
+timing, responses to interference, disclosures and failures must follow
+the common public functions. Establishing those facts for the executing
+endpoints remains separate.
+
 This checkpoint leaves real provisioning and destruction, executable
 correspondence for both admitted images, physical storage and epoch rate
 qualification, all observable setup, reset and backup behavior, and the
