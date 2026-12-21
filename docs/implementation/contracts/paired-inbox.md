@@ -1,0 +1,76 @@
+# Paired inbox on two host endpoints
+
+Q50j's host case exercises the [private pair](../../spec.md#r-09-006d)
+and [remote inbox effect](../../spec.md#r-12-032b). Each enrollment epoch
+permits one transaction in each direction. A transaction names its epoch,
+ordered devices, principals, running images and inboxes. Reversing the endpoints
+selects a separate transaction and independent inventory. The sender's
+trusted path binds the exact snapshot identifier and document bytes to that
+transaction. The receiver independently admits the transaction and identifier.
+Both bindings stay fixed until revoked or expired.
+
+## Service window and custody
+
+The public schedule has two rounds. In the first, the sender can transmit
+one document of up to 64 KiB and the receiver can return a receipt. In the
+second, the sender can ask about that same publication and the receiver
+can return its status. Each slot has a fixed envelope size and an inactive
+operation sends cover. The document slot ends at the publication deadline.
+Receipt and status slots cannot extend it. The two directions can run
+concurrently. Success requires delivery within the slots, sufficient
+inventory, surviving custody, both live authorizations and sealed storage.
+
+Each endpoint independently reserves a whole round in rollback-resistant
+state before using either slot. Reserve one pad byte per envelope byte
+including padding and cover, and one separate authentication allocation
+per slot. Both copies of each allocation are specific to the ordered
+transaction and slot. Each endpoint has one attempt per slot, including
+failed authentication. Power loss destroys volatile rights to the rest
+of a reserved round. It cannot restore inventory. Unused, independently
+provisioned reconciliation material can still resolve an uncertain result.
+Exhaustion closes the affected operation. There is no alternate transport.
+
+The adversary can drop, delay, repeat, reorder or replace public frames.
+A frame exposes the transaction, scheduled slot, fixed extent and two opaque
+values for the sealed body and its authentication. Ideal custody opens
+only the issued frame in its original context. The model assumes endpoint
+integrity, independent matching material, trusted enrollment and time,
+private storage, no accessible backup and no compromise. It models no
+concrete key or cryptographic algorithm.
+
+## Ordering and persistence
+
+The local holder can cancel before transmission. After transmission, no
+remote cancellation follows from a sender-side change. The receiver checks
+its own live grant at publication. If its revocation, crash or deadline
+intervenes between staging and publication, the pending document cannot
+commit. The only publication transition seals the inbox object and duplicate
+suppression record together. Its receipt can only describe that sealed
+outcome. A status query reads the same outcome and confers no new write.
+Without authenticated evidence of a commit, delivery remains unknown.
+
+Each persistent transition consumes an admitted
+[freshness epoch](../../spec.md#r-10-013c) at that endpoint. The host
+abstracts atomic epoch publication and an independently protected current
+head. Recovery rejects a missing or changed head, including stale media
+with apparently available inventory. A fence permanently closes the old
+namespace before replacing a peer or reclaiming its transaction record.
+A replacement needs a greater epoch and independent provisioning. The
+inbox object survives ordinary retirement.
+
+## Acceptance boundary
+
+Exercise both directions with distinct full-size documents. Verify exact
+decoded meaning, cover and silence, endpoint and image binding, forged
+and replayed frames, repeated submissions, conflicting contents, independent
+resource exhaustion, crash cuts around both reservations and publication,
+receiver revocation races, lost acknowledgements, query-only recovery,
+stale media and replay across retirement. Check every prefix of the bounded
+publication races for at most one durable write and compare the loss and
+restart cases with an independent outcome calculation.
+
+This checkpoint leaves real provisioning and destruction, executable
+correspondence for both admitted images, physical storage and epoch rate
+qualification, all observable setup, reset and backup behavior, and the
+composable transcript and forgery proofs with Q50j. It supplies no
+disaster-survivable acknowledgement or liveness under partition.
