@@ -86,6 +86,29 @@ restart, cancellation and expiry. The second campaign crosses every subset
 of lost frames with one cut per endpoint at each modeled boundary. The
 schedule comparison renames opaque values in first-seen order.
 
+### Receiver proof boundary
+
+At the receiver's transition boundary, quantify over all finite interleavings
+of reservation, arrival, publication, power loss, revocation, expiry,
+authenticated status requests and retirement for one ordered epoch.
+Prove that the trace contains at most one publication, even on untrusted
+arrivals. Every success response must have an earlier matching durable
+publication. Under the separate hypothesis that a frame passing
+authentication carries the holder's exact release, prove that the committed
+document equals that release and that its request equals the receiver's
+independent admission. Exercise useful publication and resolution after
+a lost receipt. Reject premature acknowledgement, a rebound payload,
+wrong destination, late publication and reuse after a fence.
+
+This projection starts after the receiver checks its current media. A rejected
+restore cannot replace the protected head. A crash discards a staged candidate
+and burns any reserved rights. Inventory remains available only if the
+reservation never sealed. Replenishment opens a separate
+epoch. The proof allows repeated status requests through an abstract
+authenticated interface. Key and slot accounting, concrete message decoding,
+sender behavior and the correspondence between this projection and
+the host model stay outside the theorem.
+
 This checkpoint leaves real provisioning and destruction, executable
 correspondence for both admitted images, physical storage and epoch rate
 qualification, all observable setup, reset and backup behavior, and the
