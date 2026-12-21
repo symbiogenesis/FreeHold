@@ -34,6 +34,74 @@ device pressure, coalescing, holder operations under saturation, churn and
 stale selection. Installed scheduling, authenticated input, prompt and
 protected export qualification remain Q50g integration work.
 
+## Visible pixels trial
+
+Q50i-i checks an independent visible projection for the
+[protected still image](../../docs/spec.md#r-12-081d). This host trial uses
+the uncompressed true-color header and image ID of the
+[TGA specification](https://raw.githubusercontent.com/DEAKSoftware/Truevision-TGA/master/truevision-tga.pdf#page=11)
+with the following local restrictions.
+
+- Read the 18-byte header. Require type 2, zero color map fields and zero
+  placement origin. Width and height are little-endian, each 1 through 64.
+  Require 32-bit BGRA, eight straight alpha bits, either horizontal and
+  vertical origin and no interleave. Skip exactly the declared ID. After
+  the required pixel bytes allow up to 256 opaque bytes. The trial assigns
+  no interpretation to that suffix or the ID, including any color hints.
+- Normalize the origin to top left before selecting a nonempty in-bounds
+  rectangle in native pixels. Use the stored eight-bit color codes without
+  a profile transform. Composite each channel over opaque white in that
+  code space, rounding to nearest. At opacity `a`, the contribution of the
+  source is `channel * a / 255` and the background contributes `255 - a`.
+- Freeze only the cropped RGB pixels and dimensions for inspection.
+  Encode the entire preview in row order, top left first, as 24-bit BGR.
+  Use a type-2 header with descriptor 32, zero ID, map and placement, and
+  exactly the approved dimensions. No padding or trailer is permitted.
+
+Compare the independent host projection with C on generated origins, crops,
+rounding boundaries, transparent colors, location, comments, thumbnail and
+suffix changes, a visibly changed source and malformed neighbors. Decode
+the complete outgoing bytes independently. A hidden-bit mutation must fail
+byte comparison. Failure must leave no sendable result. The trial gives no
+installed decoder confinement, trusted display or source-flow proof.
+
+## Bounded raster handoff
+
+Q50g-ii-a exercises [one-shot approval](../../docs/spec.md#r-12-081c)
+in a serialized trusted service. A queue selection opens review. The adapter
+supplies an authenticated principal and immutable request binding. The
+service freezes the raster and binds its snapshot, recipient, destination,
+size limit and session to the selected request and generation. The only
+operation and right are one visible-pixels delivery. Confirmation names
+the exact review. A fresh selection requires fresh confirmation.
+
+Consume before exposing a result. Refuse replay, stale review or generation,
+changed fields or pixels, cancellation and inadequate capacity. An uncertain
+remote result grants no retry. Exercise the actual queue and endpoint buffer
+under strict Clang C17 and GCC ASan/UBSan with compiled behavioral mutations.
+The adapter must serialize requests, isolate service state and change the
+generation on recovery. Production still requires enforcement of those
+assumptions, authentic ingress, power-safe state, accessible trusted review
+and measured user trials.
+
+## Joint history trial
+
+Q50b-i uses the [joint budget](../../docs/spec.md#r-05-156d) and
+[separate timing authority](../../docs/spec.md#r-05-156c) on finite,
+deterministic executions. Supply every protected world in the declared
+population for one public context and causal strategy. Check every prefix.
+An observer's next request depends only on its prior view and public input.
+Its metadata must be reproducible from public history, requests, delivered
+payloads and the named disclosure history. The platform's protected timing,
+progress and faults must also agree across content changes for equal actions
+and allowed timings. Preserve ordered silence, multiplicity and termination.
+Count distinct **joint** disclosure histories against lifetime and interval
+limits, including renewal and reset. Check the useful raster handoff and
+reject unlicensed time, correlated leaks, replenished credit, an extra
+secret-dependent action or branch, and a visible difference hidden by a
+missing world. A finite comparison establishes no universal, randomized,
+durability or installed-roster result.
+
 ## Backup and migration trusted screens
 
 [trusted_screen.c](src/trusted_screen.c) implements the bounded, GC-free C17
