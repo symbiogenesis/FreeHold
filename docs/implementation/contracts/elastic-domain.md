@@ -116,7 +116,7 @@ the dispositions under F-430 through F-433.
   partition-context fields. It proves the request-cell restriction,
   label-internal unwinding and the revised accounting-lag and service-shortfall
   bounds. [Elastic dispatch proof](../elastic-dispatch-proof.md)
-- **Q34c** refines `PoolGuarantees` for the chunk service and `HeapNarrows` for the default heap library. It discharges `class_exact` with the composition's size-class table, states per-island pools and the quarantine's shape, and runs the generated campaigns its Check names over allocation, release and reuse histories of the kind `good_history` shows.
+- **Q34c** refines `PoolGuarantees` for the chunk service and combines `HeapNarrows` with eager zeroing in `HeapGuarantees` for the default heap library. The [pool and heap reference](../elastic-pool-reference.md) covers exact size classes, per-island pools, quarantine and generated histories of allocation, release and reuse.
 - **Q34d** produces the control-flow graphs, sink and yield markings and counters that `YieldBoundAdmits` and `invocation_gaps` read. It lowers the sink before the real yield on *switch-requested*, and adds the per-function cost triple for a reaction crossing a call.
 - **Q34e-i** proves the exhaustion ladder, focus dispatch bound and minimum-share
   admission over the bounded model. Q34e-ii still owes the composed-target
@@ -137,7 +137,7 @@ heap blowup in the worst case, so a per-yield copy budget inherits that space co
 
 If that branch is selected, its missing proof connects logical object identities
 and every reference to the relocated bytes, preserving `PoolGuarantees`,
-`HeapNarrows` and capability confinement. It also accounts for simultaneous old
+`HeapGuarantees` and capability confinement. It also accounts for simultaneous old
 and new backing, reference-update authority, quarantine, zeroization and Q34d's
 bounded yields. Native capabilities and Wasm offsets require separate reference
 disciplines. Useful witnesses include a successful move with all users accounted
