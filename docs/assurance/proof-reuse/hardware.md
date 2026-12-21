@@ -754,6 +754,38 @@ An unobserved sentry's behavior remains a proof subject. These comparisons
 qualify the captured transitions and feed the local call, containment and
 noninterference proofs.
 
+### Authority and effects of the private copy calls
+
+Run `python tools/run.py capability-reachability --copy` to check the
+[retained lower-placement executions](../../implementation/contracts/boot-roster.md#terminal-copy-service-cleanup).
+The [reader](../../../tools/vos/copy_authority.py#retained) binds the ELF,
+model revision, trace and ring declaration to the retained report. It checks
+the caller, argument registers, return, trap and terminal cleanup against
+the reconstructed loads. It also replays reads from the initial bytes and
+subsequent stores, including tag clearing on partial writes.
+
+Each call starts after the caller has written every merged register and
+cleared every word of the private service stack. The entry PCC follows from
+the checked sentry and the [call semantics](../../implementation/contracts/purecap-abi.md#4-calls-and-returns).
+Only the stack can load capabilities. The reader walks the entry state and
+the first state at peak tagged stack occupancy. It admits every spilled
+tag to the walk, which gives an upper bound even if revocation would mask
+a load. It checks actual reloads against the live spills. Sealed links are
+opaque endpoints. The instruction checks follow nested returns separately.
+
+For each service memory effect the reader checks the live base register,
+instruction word, displacement, access rights and transferred value. It
+compares the ordered public writes, source and staged payload reads and
+armed exchange with the [one-request protocol](../../../components/copy-service/README.md#executable-boundary).
+The fault case spills the caller link and traps before a public write.
+The [controls](../../../tools/tests/test_copy_authority.py) change a grant,
+spill, reload, publication address, store presence and publication order.
+
+The result covers the service-visible state of these calls under the
+single-initiator and recorded-instruction assumptions. Full stopped-state
+capture still needs independent initial tags, PCC, revocation bits, saved
+contexts, device holdings and the installed composition.
+
 ## Hardware-enforced handoff as a negative control
 
 Skadi/Bredi can issue a lock-holder capability for a shared range that suppresses

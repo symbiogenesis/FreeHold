@@ -41,6 +41,52 @@ The model must construct the whole premise conjunction for accepted software-onl
 
 Acceptance requires focused Rocq compilation, native constant, type, assumption and inhabitation audits, kernel recheck, and constructed success, refusal and compromise cases. Run `python tools/run.py session-binding --json` and `python tools/run.py test --only session_binding` for the Q22c checks. Report the domain of any bounded cross-model checks. The complete proof gate runs in user-managed Guest CI under the [validation handoff](../../AGENTS.md#tool-execution-and-validation). The TLS key schedule, hybrid primitives, signature security, entropy, manifest trust and implementation correspondence require separate evidence.
 
+## Local delivery checkpoint
+
+The [custody vault](../../components/session-custody/README.md) owns a
+bounded native check of the [session rule](../spec.md#r-12-032) through
+one local write. The relying party holds an authenticated request for
+one object, manifest reference and digest at a particular destination.
+Its grant binds the current connection identifier, lifecycle, recipient,
+grant epoch and deadline. The protected destination and its grant remain
+allocated and distinct from vault and session storage until cancellation
+or completion. Only the trusted owner can change the grant. Revocation
+advances its epoch or terminates the connection before reuse.
+
+Check the exact canonical request after successful appraisal. Keep the
+reply in vault storage until delivery. The first fetch attempt consumes
+the connection's opportunity, including across duplicated session records.
+At delivery require the same live context, endpoint, authenticated request,
+grant and unexpired deadlines. Recheck the canonical reply, status, object
+identity and content digest. Publish once into the empty destination or
+leave all its bytes unchanged. Wipe the pending reply on terminal delivery,
+context teardown, generation retirement or reported key exposure.
+
+The [native harness](../../components/session-custody/test/test_session_custody.c)
+must exercise the whole successful exchange, a substituted live session,
+changed grant, manifest or reply, duplicate issue and delivery, key
+exposure before and after appraisal, cancellation and late delivery after
+retirement. Use strict C17 and sanitizer builds with compiled negative
+controls. This check assumes serialized protected operations, monotonic
+time, honest provisioning of the manifest and destination and no rollback
+of vault state. It does not qualify TLS records, durable replay protection,
+the peer, or target correspondence. Exposure can disclose previous traffic.
+Only a fresh uncompromised handshake can restore the session premise.
+
+The [local delivery model](../../proofs/AttestedDelivery.v#step) starts
+after appraisal. An attempt to deliver on the approved connection before
+issue consumes its approval. Addressing another connection selects a
+different vault cell. A repeated issue cannot displace a staged reply.
+Compare the actual write positions in the native harness with the model
+for every four-command sequence drawn from valid issue, issue with a
+substituted manifest, valid delivery, changed grant epoch, delivery at
+expiry and cancellation. Retry issue from a copied session record with
+the same vault. Reject a changed observation. Compare only the local
+publication under these inputs. The model abstracts the connection
+identity, canonical codecs and digest, and treats cancellation as logical
+erasure. The [agreement theorem](../../proofs/AttestedDelivery.v#local_write_has_session_agreement)
+uses the custody bridge's session assumptions.
+
 ## Outstanding joins
 
 [U-20](../assurance/unassigned-proof-map.md) already prices qualification of the protocol/probabilistic proof foundation at the locked prover and its exact assumption closure. This work consumes that explicit boundary and neither installs a library nor enlarges the declared axiom set. The selected TLS revision, credential/context binding, canonical bytes, nonce/deadline/capacity configuration, authenticated manifests and enrollment, teardown on lifecycle/generation change and target refinement remain M6.9a/M6.9b/M6.9c inputs. The theorem is point-in-time: it cannot prove future exclusive custody after compromise, correct runtime behavior, human intent, source availability or resistance to forwarding plaintext by an authorized endpoint. The ensemble and immutable-module constructions are separate members of CJ-ATTEST and are not implemented by this TLS contract.

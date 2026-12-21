@@ -2301,6 +2301,18 @@ Original range 2–6 h. Complete authoring and integration intervals are unavail
 
 Landed: Tier A.
 
+<a id="q48g-i-compare-three-term-readers-on-the-native-recursive-export"></a>
+
+### Q48g-i · Compare three term readers on the native recursive export
+
+**Archived estimate** · Q · 0.11 h actual · agent-parallel
+
+At `22401f34d` on 2026-12-21 the [three readers](../assurance/cic-checker-qualification.md#byte-backed-term-comparison) agreed with the native kernel on the recursive fixture and its conversion controls. For the same 1,959-byte envelope the stored, indexed and shared readers charged 38,839, 101,974 and 120,421 work units respectively. Their modeled working sets were 86,280, 72,435 and 71,539 bytes. The shared reader used 144 backward references within frames. The trial checks complete closed subtrees and charges repeated conversion even on a hit.
+
+The [focused controls](../../tools/tests/test_cic_wire.py) passed, including malformed references and budget boundaries. These figures exclude native heap use. The format remains unchanged pending Q48g-ii. The trial takes 1.5–4.5 h of the 3–9 h estimate and half the joint agent interval with M6.2b-0a-i.
+
+Landed: Tier A.
+
 <a id="q49a-observe-successful-capability-traffic-in-the-scalar-corpus"></a>
 
 ### Q49a · Observe successful capability traffic in the scalar corpus
@@ -2308,6 +2320,18 @@ Landed: Tier A.
 **Archived completion**
 
 `544e460a` adds `model corpus --capability-traffic` over the existing scalar ELFs. It joins each capability memory instruction to its assembled site and matches a tagged store to the live and tag-cleared loads by address and stored encoding. The two Sail replays passed their standing checks and trace digests. `cap-memory` reported seven tagged stores and four tagged destination writes. `cap-revoke` reported four tagged stores and three tagged destination writes. The permission and revocation comparisons both preserved the read bits and cleared the destination tag on the selected control. Focused tests rejected trace truncation, missing effects, wrong access width, address, destination, tag and encoding. The measurement identifies observed accesses in these two runs. Q49g owns generated workloads and ordinary-fetch target timing has its own evidence boundary. [Workload contract](../assurance/differential-corpus.md#97-generated-workloads-that-complete-capability-memory-accesses)
+
+Landed: Tier A.
+
+<a id="q49b-i-reconstruct-visible-authority-and-effects-of-the-private-copy-calls"></a>
+
+### Q49b-i · Reconstruct visible authority and effects of the private copy calls
+
+**Archived estimate** · Q · 0.14 h actual · agent-parallel
+
+At `d878f8055` on 2026-12-21 the [call reader](../assurance/proof-reuse/hardware.md#authority-and-effects-of-the-private-copy-calls) reconstructed service roots and followed tagged stack paths at entry and peak occupancy. The three successful calls in the retained lower placement executed 74 capability stores and 108 reloads. The aborted call spilled the sealed return link and trapped before any public write. The reader reconciled nested returns and ordered ring effects with the service protocol.
+
+Both [copy cases](../../tools/tests/test_copy_authority.py) and all six snapshot cases passed. Changing the live authority, spill tag, reload bytes, destination, presence or order of a store failed the corresponding check. Admitting every tagged spill gives an upper bound at the service boundary. Q49b-ii retains independent machine captures and revocation. This trial takes 2–6 h of the 7–21 h estimate.
 
 Landed: Tier A.
 
@@ -2446,6 +2470,18 @@ The four [focused cases](../../tools/tests/test_disclosure_history.py) passed. T
 
 Landed: Tier A.
 
+<a id="q50b-ii-a-prove-causal-replay-and-joint-prefix-budgets-for-bounded-raster-histories"></a>
+
+#### Q50b-ii-a · Prove causal replay and joint prefix budgets for bounded raster histories
+
+**Archived estimate** · Q · 0.15 h actual · agent-parallel
+
+At `b0576ce47` on 2026-12-21 the [joint history trial](../../components/trusted-screen/README.md#joint-history-trial) connected raster confirmation to a causal simulator. Accepted prefixes replay from allowed packets and disclosures. Common responses preserve the platform view for equal requests. The argument preserves arbitrary population weights and bounds lifetime and interval support for the joint observer.
+
+The focused Python and Gallina comparison agreed on decisions and prefix counts. Strict compilation and kernel rechecking passed, including the interval coalition result. This assumes a supplied finite population, one public schedule, deterministic responses and matching approvals and endpoints. The proof takes 3–9 h of the 13–39 h estimate. Q50b-ii-b retains production observation and distributional correspondence, durable credit, service and roster qualification. Cold hosted proof validation remains pending.
+
+Landed: Tier A.
+
 <a id="q50d-i-check-protected-copy-placement-against-the-physical-memory-map"></a>
 
 ### Q50d-i · Check protected copy placement against the physical memory map
@@ -2482,6 +2518,20 @@ The trial consumes authenticated complete receipts, an explicit dependency graph
 
 Landed: Tier A.
 
+<a id="q50f-i-check-appraisal-through-one-local-publication"></a>
+
+### Q50f-i · Check appraisal through one local publication
+
+**Archived estimate** · Q · 0.42 h actual · agent-parallel
+
+On 2026-12-21 the [vault](../../components/session-custody/README.md) at `296918d50` bound a single appraised fetch to a live destination and consumed its permission even on premature delivery. Binding the handle to the channel also refused an old handle after a fresh key with repeated identifiers. All three focused custody cases passed, including strict C17 and GCC sanitizers. All 25 compiled mutants were killed and none was stillborn.
+
+The [delivery model](attested-tls-protocol.md#local-delivery-checkpoint) at `663d34539` proved at most one local write, unchanged refused destinations and agreement with authenticated issuance under inhabited session assumptions. Strict compilation and kernel replay passed. All 98 queried symbols were closed. The [order comparison](../../tools/tests/test_attested_delivery.py) at `23c37709c` requires agreement on publication positions across copied callers.
+
+The native check and proof take 4–12 h of the 15–45 h estimate. They assume serialized protected state, honest grant management and monotonic time. Q50f-ii retains the real handshake, concrete bounds, installed correspondence and erasure. Cold hosted proof validation remains pending.
+
+Landed: Tier A.
+
 <a id="q50g-ii-a-exercise-a-single-use-raster-handoff-from-the-consent-queue"></a>
 
 ### Q50g-ii-a · Exercise a single-use raster handoff from the consent queue
@@ -2515,6 +2565,42 @@ Landed: Tier A.
 At `793aec334` on 2026-12-20 the [native projector](../../components/trusted-screen/src/raster_export.c#vos_raster_project) agreed with the [independent projection](../../tools/vos/raster_export.py#project) on 93 accepted images and crops and 322 refusals. The accepted vectors covered every eight-bit channel and opacity combination, all four origins, and hidden-field pairs. Strict decoding reconstructed the approved raster. A visible change altered the result.
 
 Both [focused cases](../../tools/tests/test_raster_export.py) passed in WSL. The shared Clang and GCC campaign with Q50g-ii-a killed all eight compiled mutants at the expected checks, including a hidden ID bit in the outgoing header. None was stillborn. The [bounded format](../../components/trusted-screen/README.md#visible-pixels-trial) leaves decoder confinement, general source proofs, implicit control flow and installed correspondence to Q50i-ii. The 16–48 h parent assigns 3–9 h to this check. Agent time is the projection share of the joint interval through commit.
+
+Landed: Tier A.
+
+<a id="q50i-ii-a-prove-the-bounded-raster-projection-and-one-shot-release-model"></a>
+
+#### Q50i-ii-a · Prove the bounded raster projection and one-shot release model
+
+**Archived estimate** · Q · 0.21 h actual · agent-parallel
+
+At `9df192722` on 2026-12-21 the [raster proof and adapter](../../components/trusted-screen/README.md#raster-flow-evidence) agreed on 93 accepted projections and 322 refusals. The proof establishes crop and rounding agreement, bounds, canonical decoding, grant consumption and equal modeled observations for equal approved previews. The adapter exercised 29 handoff refusals. The field and call analysis follows transitive helper effects.
+
+The focused export, source effects and extracted comparison cases passed, including strict C17, GCC sanitizers, Rocq compilation and kernel replay. Nine compiled behavioral mutants were killed and none was stillborn. The branch mutant, four source controls and changed extracted wire were detected. The proof and native comparison take 4–12 h of the 13–39 h estimate. Q50i-ii-b retains the full C simulation, source law instantiation and installed paths. Cold hosted proof validation remains pending.
+
+Landed: Tier A.
+
+<a id="q50j-i-check-paired-inbox-publication-and-recovery-on-two-host-endpoints"></a>
+
+### Q50j-i · Check paired inbox publication and recovery on two host endpoints
+
+**Archived estimate** · Q · 0.22 h actual · agent-parallel
+
+At `d42a12229` on 2026-12-21 the [two-endpoint harness](contracts/paired-inbox.md) transferred a 64 KiB document in each direction under distinct custody and grants. All twelve host cases passed, including 5,040 publication orderings and 2,304 loss and cut combinations. Lost receipts permit status reconciliation without repeating the effect. Stale heads and exhausted inventory close the affected operation.
+
+The focused host and Gallina comparison passed fourteen generated cases and detected changed content. Strict Rocq compilation, assumption inspection and kernel replay passed with no axioms. The model assumes private one-use inventory, protected current heads and atomic publication. This campaign takes 4–12 h of the original 18–54 h estimate. Q50j-iii retains provisioning, sealed storage and installed recovery. Cold hosted proof validation remains pending.
+
+Landed: Tier A.
+
+<a id="q50j-ii-prove-equal-observations-for-the-ideal-paired-inbox-window"></a>
+
+### Q50j-ii · Prove equal observations for the ideal paired inbox window
+
+**Archived estimate** · Q · 0.12 h actual · agent-parallel
+
+At `e09e8ae6d` on 2026-12-21 the [ideal channel proof](contracts/paired-inbox.md#ideal-channel-observations) established identical event counts and denominators for every observer test over both directions. It includes adaptive public decisions, cover, receipts, silence, abort and reset under common public disclosures, independent uniform pads, ideal authentication and private custody.
+
+The host comparison agreed on all eight message prefixes and retained the receiver cases and changed-content refusal. Strict Rocq compilation and kernel replay passed. All fourteen queried declarations were closed. This proof takes 2–6 h of the 6–18 h proof allocation. Q50j-iii retains production session correspondence, observable backups and composable security bounds. Cold hosted proof validation remains pending.
 
 Landed: Tier A.
 
@@ -4219,6 +4305,18 @@ Compilation, zero-assumption readings, host checks and the complete seeded popul
     * **No entry assigns a component to a tier.** R-13-011 defines the three and every roster below chooses its own, so a composed generation's tier assignment is a composition magnitude.
 
   * Landed: Tier A.
+
+<a id="m62b-0a-i-charge-the-native-recursive-fixture-and-check-composed-credits"></a>
+
+#### M6.2b-0a-i · Charge the native recursive fixture and check composed credits
+
+**Archived estimate** · M6 · 0.11 h actual · agent-parallel
+
+At `22401f34d` on 2026-12-21 the [native differential](../assurance/cic-checker-qualification.md#native-wire-differential) passed with `cic-corpus wire --credit-laws` on build `e902f74a64c33a914fcd742ac3f220ab074f874e956d1597f098534d2ef5998d`. Each reader agreed with Rocq on 116 conversion probes and accepted the original proof, refused the sealed dependency and accepted the restored environment. Malformed neighbors and budgets at and below the required allowances produced the expected verdicts.
+
+The credit client `da5dc3e67e6bdb915c93b2433368d51011351dc8beb09fa617b9a48b7a31f579` passed kernel replay with closed assumptions. All four focused wire cases passed. The decoder and conversion trial takes 2–6 h of the 16–64 h estimate and the other half of Q48g-i's joint interval. M6.2b-0a-ii still requires the full judgment, independent environment, serializer proof and instantiated soundness. M6.2b-0b remains closed.
+
+Landed: Tier A.
 
 <a id="m62b-i-qualify-the-bounded-checker-and-its-refinement-contract"></a>
 

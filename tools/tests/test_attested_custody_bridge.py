@@ -11,7 +11,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from tests.harness import Case, ensure
-from tests.host_c import check_c17_baselines, check_replacement_mutants
+from tests.host_c import _check_mutant, check_c17_baselines, check_replacement_mutants
 from vos.proofs import strip_comments
 
 INDEPENDENT_CASES = True
@@ -149,12 +149,13 @@ class _CustodyVaultOracle:
 
     def _ctx_mac(self, slot_idx: int, slot: _ContextSlot) -> bytes:
         msg = (
-            b"VOSSCCH1"
+            b"VOSSCCH2"
             + slot_idx.to_bytes(4, "little")
             + slot.context_id.to_bytes(8, "little")
             + slot.lifecycle_epoch.to_bytes(8, "little")
             + slot.unit_id.to_bytes(8, "little")
             + slot.config_digest
+            + slot.derived_exporter
         )
         return hmac.new(self.custody_key, msg, hashlib.sha256).digest()
 
@@ -170,6 +171,9 @@ class _CustodyVaultOracle:
         return hmac.new(self.custody_key, msg, hashlib.sha256).digest()
 
     def set_measurement(self, unit_id: int, generation: int) -> None:
+        if unit_id in self.measurements and self.measurements[unit_id] != generation:
+            self.retire_unit_generation(unit_id, generation)
+            return
         self.measurements[unit_id] = generation
 
     def set_alias(self, origin: bytes, unit_id: int, alias: bytes) -> bool:
@@ -311,6 +315,8 @@ class _CustodyVaultOracle:
         if slot is None:
             return False
         slot.key_exposed = True
+        slot.traffic_key = bytes(32)
+        slot.derived_exporter = bytes(32)
         return True
 
     def quote_session(
@@ -634,6 +640,8 @@ def _surface_and_proof_contract() -> None:
         "vos_sc_session_begin",
         "vos_sc_session_decide",
         "vos_sc_session_fetch_one",
+        "vos_sc_stage_delivery",
+        "vos_sc_deliver",
         "vos_sc_session_reconnect",
         "vos_sc_session_close",
     ):
@@ -644,7 +652,8 @@ def _surface_and_proof_contract() -> None:
     if sig_match is not None:
         ensure("exporter" not in sig_match.group(1), "quote_session must accept no exporter arg")
 
-    ensure("main(void)" in SC_TEST_C.read_text(encoding="utf-8"), "explicit main(void)")
+    ensure("int main(int argc, char **argv)" in SC_TEST_C.read_text(encoding="utf-8"),
+           "explicit command-line harness prototype")
 
     v_src = BRIDGE_V.read_text(encoding="utf-8")
     ensure(
@@ -863,6 +872,32 @@ def _native_c_and_mutation_controls() -> None:
 
         ensure(len(mutants) >= 10, f"expected >= 10 mutants, got {len(mutants)}")
         check_replacement_mutants(tmp, compile_args, support_objects, source, mutants)
+        delivery = "refused delivery must preserve destination"
+        early = "sc_cancel_fetch(&vault->contexts[handle->slot]);"
+        ensure(source.count(early) == 1, "missing premature delivery control")
+        _check_mutant(tmp, compile_args, support_objects, "premature-delivery",
+                      source.replace(early, "", 1), "premature delivery consumes approval")
+        for label, guard, diagnostic in (
+                ("duplicate-appraisal", "waiting != 1u", "reject copied waiting session"),
+                ("prior-handshake", "dest->context.handle_mac, handle->handle_mac",
+                 "prior grant on fresh channel"),
+                ("duplicate-fetch", "open != 1u || slot->fetch_deadline != session->conn.pending_deadline",
+                 "clone cannot restage"),
+                ("other-endpoint", "destination == pending->destination", delivery),
+                ("different-recipient", "destination->recipient == pending->recipient", delivery),
+                ("prior-grant", "destination->grant_epoch == pending->grant_epoch", delivery),
+                ("revoked-destination", "dest->live == 1u", delivery),
+                ("occupied-destination", "dest->delivered == 0u", delivery),
+                ("expired-grant", "now < dest->expires", delivery),
+                ("late-session", "now < slot->fetch_deadline", delivery),
+                ("rehashed-substitute",
+                 "sc_equal_bytes_ct(reply.object_sha256, destination->request.expected_digest, VOS_ATLS_DIGEST_BYTES)",
+                 delivery)):
+            ensure(source.count(guard) == 1, f"missing delivery mutation: {label}")
+            bypass = "0 &&" if label in {"duplicate-appraisal", "duplicate-fetch"} else "1 ||"
+            new_guard = ("handle->handle_mac, handle->handle_mac" if label == "prior-handshake"
+                         else f"({bypass} ({guard}))")
+            _check_mutant(tmp, compile_args, support_objects, label, source.replace(guard, new_guard, 1), diagnostic)
 
 
 def cases() -> list[Case]:

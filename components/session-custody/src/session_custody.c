@@ -177,14 +177,15 @@ static enum vos_sc_status sc_compute_ctx_handle_mac(
     const struct vos_sc_context_slot *slot,
     uint8_t out_mac[VOS_SC_DIGEST_BYTES])
 {
-    uint8_t msg[8u + 4u + 8u + 8u + 8u + VOS_SC_DIGEST_BYTES];
-    const uint8_t tag[8] = { 'V', 'O', 'S', 'S', 'C', 'C', 'H', '1' };
+    uint8_t msg[8u + 4u + 8u + 8u + 8u + VOS_SC_DIGEST_BYTES + VOS_ATLS_EXPORTER_BYTES];
+    const uint8_t tag[8] = { 'V', 'O', 'S', 'S', 'C', 'C', 'H', '2' };
     sc_copy_bytes(msg, tag, 8u);
     sc_put_le32(msg + 8u, slot_idx);
     sc_put_le64(msg + 12u, slot->context_id);
     sc_put_le64(msg + 20u, slot->lifecycle_epoch);
     sc_put_le64(msg + 28u, slot->unit_id);
     sc_copy_bytes(msg + 36u, slot->config_digest, VOS_SC_DIGEST_BYTES);
+    sc_copy_bytes(msg + 36u + VOS_SC_DIGEST_BYTES, slot->derived_exporter, VOS_ATLS_EXPORTER_BYTES);
 
     const int ok = vos_hmac_sha256(vault->vault_custody_key, VOS_SC_KEY_BYTES,
                                    msg, sizeof(msg), out_mac);
@@ -313,6 +314,13 @@ static void sc_build_atls_context(const struct vos_sc_context_slot *slot,
     out_ctx->resumed = slot->resumed;
 }
 
+static void sc_cancel_fetch(struct vos_sc_context_slot *slot)
+{
+    sc_zero_bytes((uint8_t *)&slot->pending, sizeof(slot->pending));
+    slot->fetch_open = 0u;
+    slot->appraisal_pending = 0u;
+}
+
 static void sc_retire_context_slot(struct vos_sc_vault *vault,
                                    struct vos_sc_context_slot *slot)
 {
@@ -322,6 +330,7 @@ static void sc_retire_context_slot(struct vos_sc_vault *vault,
     }
     sc_zero_bytes(slot->traffic_key, sizeof(slot->traffic_key));
     sc_zero_bytes(slot->derived_exporter, sizeof(slot->derived_exporter));
+    sc_cancel_fetch(slot);
     slot->active = 0u;
     slot->retired = 1u;
 }
@@ -363,6 +372,12 @@ enum vos_sc_status vos_sc_set_measurement(struct vos_sc_vault *vault,
 {
     if (vault == NULL || vault->initialized != 1u || unit_id == 0u) {
         return VOS_SC_ERR_INVALID;
+    }
+    for (uint32_t i = 0u; i < VOS_ATLS_MAX_MEASUREMENTS; ++i) {
+        const struct vos_atls_measurement_entry *entry = &vault->broker.measurements[i];
+        if (entry->present != 0u && entry->unit_id == unit_id && entry->generation != generation) {
+            return vos_sc_retire_unit_generation(vault, unit_id, generation);
+        }
     }
     if (vos_atls_broker_set_measurement(&vault->broker, unit_id, generation) != VOS_ATLS_OK) {
         return VOS_SC_ERR_ATLS;
@@ -429,7 +444,7 @@ enum vos_sc_status vos_sc_register_tls_context(struct vos_sc_vault *vault,
             break;
         }
     }
-    if (free_idx >= VOS_SC_MAX_CONTEXTS) {
+    if (free_idx >= VOS_SC_MAX_CONTEXTS || vault->next_context_id == UINT64_MAX) {
         return VOS_SC_ERR_CAPACITY;
     }
 
@@ -501,7 +516,7 @@ enum vos_sc_status vos_sc_register_credential(struct vos_sc_vault *vault,
             break;
         }
     }
-    if (free_idx >= VOS_SC_MAX_CREDENTIALS) {
+    if (free_idx >= VOS_SC_MAX_CREDENTIALS || vault->next_cred_id == UINT64_MAX) {
         return VOS_SC_ERR_CAPACITY;
     }
 
@@ -653,6 +668,10 @@ enum vos_sc_status vos_sc_advance_lifecycle(struct vos_sc_vault *vault)
     for (uint32_t i = 0u; i < VOS_SC_MAX_CREDENTIALS; ++i) {
         vault->creds[i].active = 0u;
     }
+    if (vault->lifecycle_epoch == UINT64_MAX) {
+        vault->initialized = 0u;
+        return VOS_SC_ERR_CAPACITY;
+    }
     vault->lifecycle_epoch += 1u;
     return VOS_SC_OK;
 }
@@ -684,7 +703,11 @@ enum vos_sc_status vos_sc_mark_key_exposed(struct vos_sc_vault *vault,
         return rst;
     }
     (void)checked_slot;
-    vault->contexts[ctx_handle->slot].key_exposed = 1u;
+    struct vos_sc_context_slot *slot = &vault->contexts[ctx_handle->slot];
+    slot->key_exposed = 1u;
+    sc_cancel_fetch(slot);
+    sc_zero_bytes(slot->traffic_key, sizeof(slot->traffic_key));
+    sc_zero_bytes(slot->derived_exporter, sizeof(slot->derived_exporter));
     return VOS_SC_OK;
 }
 
@@ -738,6 +761,18 @@ static enum vos_sc_status sc_resolve_session_binding(
     } else {
         status = sc_resolve_context_handle(vault, &session->bound_handle, out_slot);
     }
+    if (status == VOS_SC_OK) {
+        const struct vos_sc_context_slot *slot = *out_slot;
+        const struct vos_atls_protected_context *ctx = &session->conn.ctx;
+        if (ctx->context_id != slot->context_id || ctx->unit_id != slot->unit_id ||
+            !sc_bytes_equal_exact(ctx->principal, ctx->principal_len, slot->principal,
+                                  slot->principal_len, VOS_ATLS_MAX_PRINCIPAL_BYTES) ||
+            !sc_bytes_equal_exact(ctx->origin, ctx->origin_len, slot->origin,
+                                  slot->origin_len, VOS_ATLS_MAX_ORIGIN_BYTES) ||
+            !sc_equal_bytes_ct(ctx->exporter, slot->derived_exporter, VOS_ATLS_EXPORTER_BYTES)) {
+            status = VOS_SC_ERR_KEY_CUSTODY;
+        }
+    }
     if (status != VOS_SC_OK) {
         vos_atls_close(&session->conn);
     }
@@ -785,11 +820,14 @@ enum vos_sc_status vos_sc_session_begin(struct vos_sc_session *session,
         vos_atls_close(&session->conn);
         return VOS_SC_ERR_CAPACITY;
     }
+    struct vos_sc_context_slot *active = &vault->contexts[session->bound_handle.slot];
+    active->appraisal_pending = 1u;
+    active->fetch_deadline = deadline;
     return VOS_SC_OK;
 }
 
 enum vos_sc_status vos_sc_session_decide(struct vos_sc_session *session,
-                                         const struct vos_sc_vault *vault,
+                                         struct vos_sc_vault *vault,
                                          const struct vos_atls_profile *profile,
                                          const struct vos_atls_appraisal_policy *policy,
                                          const uint8_t hmac_key[VOS_SC_KEY_BYTES],
@@ -808,8 +846,11 @@ enum vos_sc_status vos_sc_session_decide(struct vos_sc_session *session,
     if (rst != VOS_SC_OK) {
         return rst;
     }
-    if (!sc_equal_bytes_ct(slot->derived_exporter, session->conn.ctx.exporter,
-                           VOS_ATLS_EXPORTER_BYTES)) {
+    struct vos_sc_context_slot *active = &vault->contexts[session->bound_handle.slot];
+    const uint8_t waiting = active->appraisal_pending;
+    active->appraisal_pending = 0u;
+    if (waiting != 1u || slot->fetch_deadline != session->conn.pending_deadline ||
+        !sc_equal_bytes_ct(hmac_key, vault->broker.hmac_key, VOS_SC_KEY_BYTES)) {
         vos_atls_close(&session->conn);
         return VOS_SC_ERR_KEY_CUSTODY;
     }
@@ -821,11 +862,42 @@ enum vos_sc_status vos_sc_session_decide(struct vos_sc_session *session,
     }
 
     session->attested_open = 1u;
+    active->fetch_open = 1u;
+    return VOS_SC_OK;
+}
+
+static enum vos_sc_status sc_take_fetch(struct vos_sc_session *session,
+                                        struct vos_sc_vault *vault,
+                                        struct vos_sc_context_slot **out)
+{
+    if (session == NULL || session->initialized != 1u || vault == NULL ||
+        vault->initialized != 1u) {
+        return VOS_SC_ERR_INVALID;
+    }
+    const uint8_t was_attested_open = session->attested_open;
+    session->attested_open = 0u;
+    if (was_attested_open != 1u) {
+        vos_atls_close(&session->conn);
+        return VOS_SC_ERR_CREDENTIAL_AUTH;
+    }
+    const struct vos_sc_context_slot *slot = NULL;
+    const enum vos_sc_status rst = sc_resolve_session_binding(session, vault, &slot);
+    if (rst != VOS_SC_OK) {
+        return rst;
+    }
+    struct vos_sc_context_slot *active = &vault->contexts[session->bound_handle.slot];
+    const uint8_t open = active->fetch_open;
+    active->fetch_open = 0u;
+    if (open != 1u || slot->fetch_deadline != session->conn.pending_deadline) {
+        vos_atls_close(&session->conn);
+        return VOS_SC_ERR_SPENT_CONTEXT;
+    }
+    *out = active;
     return VOS_SC_OK;
 }
 
 enum vos_sc_status vos_sc_session_fetch_one(struct vos_sc_session *session,
-                                            const struct vos_sc_vault *vault,
+                                            struct vos_sc_vault *vault,
                                             const struct vos_atls_profile *profile,
                                             uint64_t now,
                                             const uint8_t *req_wire,
@@ -838,20 +910,8 @@ enum vos_sc_status vos_sc_session_fetch_one(struct vos_sc_session *session,
                                             size_t cap,
                                             size_t *out_reply_len)
 {
-    if (session == NULL || session->initialized != 1u || vault == NULL ||
-        vault->initialized != 1u) {
-        return VOS_SC_ERR_INVALID;
-    }
-
-    const uint8_t was_attested_open = session->attested_open;
-    session->attested_open = 0u;
-
-    if (was_attested_open != 1u) {
-        vos_atls_close(&session->conn);
-        return VOS_SC_ERR_CREDENTIAL_AUTH;
-    }
-    const struct vos_sc_context_slot *slot = NULL;
-    const enum vos_sc_status rst = sc_resolve_session_binding(session, vault, &slot);
+    struct vos_sc_context_slot *slot = NULL;
+    const enum vos_sc_status rst = sc_take_fetch(session, vault, &slot);
     if (rst != VOS_SC_OK) {
         return rst;
     }
@@ -866,8 +926,104 @@ enum vos_sc_status vos_sc_session_fetch_one(struct vos_sc_session *session,
     return VOS_SC_OK;
 }
 
+static int sc_authorized_destination(const struct vos_sc_destination *dest,
+                                     const struct vos_sc_context_handle *handle,
+                                     const struct vos_sc_context_slot *slot, uint64_t now,
+                                     const struct vos_atls_profile *profile,
+                                     const uint8_t *request, size_t request_len)
+{
+    uint8_t canonical[VOS_ATLS_MAX_FETCH_REQ_WIRE_BYTES];
+    size_t length = 0u;
+    return dest != NULL && dest->live == 1u && dest->delivered == 0u &&
+           dest->context.context_id == handle->context_id &&
+           dest->context.lifecycle_epoch == handle->lifecycle_epoch &&
+           dest->context.slot == handle->slot && dest->context.sealed == 1u &&
+           sc_equal_bytes_ct(dest->context.handle_mac, handle->handle_mac, VOS_SC_DIGEST_BYTES) &&
+           dest->recipient != 0u && dest->grant_epoch != 0u &&
+           now < slot->fetch_deadline && now < dest->expires &&
+           vos_atls_encode_fetch_request(profile, &dest->request, canonical,
+                                         sizeof(canonical), &length) == VOS_ATLS_OK &&
+           length == request_len && sc_equal_bytes_ct(canonical, request, length);
+}
+
+enum vos_sc_status vos_sc_stage_delivery(struct vos_sc_session *session,
+                                         struct vos_sc_vault *vault,
+                                         const struct vos_atls_profile *profile,
+                                         uint64_t now,
+                                         const struct vos_sc_destination *destination,
+                                         const uint8_t *request, size_t request_len,
+                                         const uint8_t *object, uint32_t object_len)
+{
+    struct vos_sc_context_slot *slot = NULL;
+    const enum vos_sc_status status = sc_take_fetch(session, vault, &slot);
+    if (status != VOS_SC_OK) {
+        return status;
+    }
+    if (!sc_authorized_destination(destination, &session->bound_handle, slot, now,
+                                   profile, request, request_len)) {
+        vos_atls_close(&session->conn);
+        return VOS_SC_ERR_CREDENTIAL_AUTH;
+    }
+    struct vos_sc_pending *pending = &slot->pending;
+    pending->destination = destination;
+    pending->recipient = destination->recipient;
+    pending->grant_epoch = destination->grant_epoch;
+    pending->expires = destination->expires;
+    pending->profile = *profile;
+    pending->request_len = request_len;
+    sc_copy_bytes(pending->request, request, request_len);
+    /* The live grant authenticates the exact manifest and object identity.
+     * The fetch codec independently compares the actual content digest. */
+    if (vos_atls_fetch_one(profile, &session->conn, now, pending->request, request_len,
+                           1u, 1u, object, object_len, pending->reply,
+                           sizeof(pending->reply), &pending->reply_len) != VOS_ATLS_OK) {
+        sc_zero_bytes((uint8_t *)pending, sizeof(*pending));
+        return VOS_SC_ERR_ATLS;
+    }
+    return VOS_SC_OK;
+}
+
+enum vos_sc_status vos_sc_deliver(struct vos_sc_vault *vault,
+                                  const struct vos_sc_context_handle *handle,
+                                  uint64_t now, struct vos_sc_destination *destination)
+{
+    const struct vos_sc_context_slot *slot = NULL;
+    const enum vos_sc_status status = sc_resolve_context_handle(vault, handle, &slot);
+    if (status != VOS_SC_OK) {
+        return status;
+    }
+    struct vos_sc_pending *pending = &vault->contexts[handle->slot].pending;
+    if (pending->reply_len == 0u) {
+        sc_cancel_fetch(&vault->contexts[handle->slot]);
+        return VOS_SC_ERR_SPENT_CONTEXT;
+    }
+    struct vos_atls_fetch_reply reply = {0};
+    const int accepted =
+        destination == pending->destination &&
+        sc_authorized_destination(destination, handle, slot, now, &pending->profile,
+                                  pending->request, pending->request_len) &&
+        destination->recipient == pending->recipient &&
+        destination->grant_epoch == pending->grant_epoch &&
+        destination->expires == pending->expires &&
+        vos_atls_decode_fetch_reply(&pending->profile, pending->reply,
+                                    pending->reply_len, &reply) == VOS_ATLS_OK &&
+        reply.status == VOS_ATLS_REPLY_OK &&
+        sc_bytes_equal_exact(reply.object_id, reply.object_id_len, destination->request.object_id,
+                             destination->request.object_id_len, VOS_ATLS_MAX_OBJECT_ID_BYTES) &&
+        sc_equal_bytes_ct(reply.object_sha256, destination->request.expected_digest, VOS_ATLS_DIGEST_BYTES);
+    sc_zero_bytes((uint8_t *)pending, sizeof(*pending));
+    if (accepted) {
+        sc_zero_bytes(destination->bytes, sizeof(destination->bytes));
+        sc_copy_bytes(destination->bytes, reply.object_bytes, reply.object_len);
+        destination->length = reply.object_len;
+        destination->delivered = 1u;
+    }
+    sc_zero_bytes((uint8_t *)&reply, sizeof(reply));
+    return accepted ? VOS_SC_OK : VOS_SC_ERR_CREDENTIAL_AUTH;
+}
+
 enum vos_sc_status vos_sc_session_reconnect(struct vos_sc_session *session,
-                                            const struct vos_sc_vault *vault,
+                                            struct vos_sc_vault *vault,
                                             const struct vos_sc_context_handle *new_ctx_handle,
                                             const uint8_t expected_config_digest[VOS_SC_DIGEST_BYTES])
 {
@@ -876,6 +1032,10 @@ enum vos_sc_status vos_sc_session_reconnect(struct vos_sc_session *session,
     }
     session->attested_open = 0u;
 
+    const struct vos_sc_context_slot *old = NULL;
+    if (sc_resolve_context_handle(vault, &session->bound_handle, &old) == VOS_SC_OK) {
+        sc_cancel_fetch(&vault->contexts[session->bound_handle.slot]);
+    }
     const struct vos_sc_context_slot *slot = NULL;
     const enum vos_sc_status rst = sc_resolve_context_handle(vault, new_ctx_handle, &slot);
     if (rst != VOS_SC_OK) {
@@ -914,12 +1074,8 @@ void vos_sc_session_close(struct vos_sc_session *session, struct vos_sc_vault *v
     }
     session->attested_open = 0u;
     vos_atls_close(&session->conn);
-    if (vault != NULL && vault->initialized == 1u &&
-        session->bound_handle.sealed == 1u &&
-        session->bound_handle.slot < VOS_SC_MAX_CONTEXTS) {
-        struct vos_sc_context_slot *slot = &vault->contexts[session->bound_handle.slot];
-        if (slot->context_id == session->bound_handle.context_id) {
-            sc_retire_context_slot(vault, slot);
-        }
+    const struct vos_sc_context_slot *slot = NULL;
+    if (sc_resolve_context_handle(vault, &session->bound_handle, &slot) == VOS_SC_OK) {
+        sc_retire_context_slot(vault, &vault->contexts[session->bound_handle.slot]);
     }
 }
