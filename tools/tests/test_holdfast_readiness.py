@@ -1568,8 +1568,11 @@ def _composed_packet_metadata_refusals() -> None:
 
     missing = deepcopy(handoff)
     del missing["local_producers"]["Q25ap"]["live_check"]["entry_bridge"]
+    _expect_readiness_error("Q25ap entry bridge", lambda: verify(missing), "missing entry bridge report")
     del missing["source_closure"]["tools/rocq/packet_entry_bridge.v"]
-    _expect_readiness_error("Q25ap entry bridge", lambda: verify(missing), "new revision with entire bridge removed")
+    reason = (r"composed proof\.source_closure\.packet_entry_bridge\.v"
+              if holdfast_handoff_census.requires_rejections(revision) else "Q25ap entry bridge")
+    _expect_readiness_error(reason, lambda: verify(missing), "new revision with entire bridge removed")
 
     historical = ROOT / holdfast_pin.EVIDENCE_REL / "holdfast-q25ba-94a5d88-20261204/verifiedos-handoff.json.gz"
     older = json.loads(gzip.decompress(historical.read_bytes()))
