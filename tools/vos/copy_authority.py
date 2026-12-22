@@ -176,6 +176,8 @@ def _call(loads: image.FixedElfLoads, grants: Grants, name: str, expected: list[
     cells: dict[int, int] = {}
     effects: list[Access] = []
     stores = reloads = 0
+    displacement = 0
+    top = stack.bits() + stack.size
     entry = _snapshot(registers, cells, allowed, sentry, links, sentry.cursor)
     peak = entry
     if int(groups[0][0].split()[1], 16) != sentry.cursor:
@@ -206,6 +208,10 @@ def _call(loads: image.FixedElfLoads, grants: Grants, name: str, expected: list[
                 bits = int(raw, 16)
                 if tag == "1" and bits not in links:
                     _data(bits, allowed)
+                if reg == "2" and not aborted:
+                    if tag != "1" or not top - stack.size <= bits <= top:
+                        raise ValueError("copy stack pointer left the granted stack")
+                    displacement = max(displacement, top - bits)
                 registers[int(reg)] = int(tag), bits
         if len(cells) > peak["tagged_slots"]:
             peak = _snapshot(registers, cells, allowed, sentry, links, next_pc)
@@ -217,15 +223,19 @@ def _call(loads: image.FixedElfLoads, grants: Grants, name: str, expected: list[
     return {"entry": name, "call_pc": previous, "sentry": sentry.describe(),
             "outcome": "trap" if aborted else "return", "resume_pc": resume,
             "entry_state": entry, "peak_state": peak, "capability_stores": stores,
-            "capability_loads": reloads, "public_effects": effects}
+            "capability_loads": reloads, "public_effects": effects,
+            "stack_displacement_bytes": None if aborted else displacement}
 
 
 def _calls(loads: image.FixedElfLoads, offsets: dict[str, int], config: copy_service.Config,
-           lines: list[str], *, aborted: bool) -> list[dict[str, Any]]:
+           lines: list[str], *, fault: str | None) -> list[dict[str, Any]]:
     """Consume the caller path and scrubs already verified by the activation observer."""
     _, data, service = loads.segments
     _, grants = activation._private_grants(data, service, offsets)
     expected = _expected(grants, config)
+    entries = copy_activation.CALLS
+    if fault is not None:
+        entries = entries[:entries.index(fault) + 1]
     registers: Registers = {}
     reports: list[dict[str, Any]] = []
     pending: list[list[str]] = []
@@ -236,16 +246,18 @@ def _calls(loads: image.FixedElfLoads, offsets: dict[str, int], config: copy_ser
             pending.append(group)
             continue
         if pending:
-            name = copy_activation.CALLS[len(reports)]
+            if len(reports) >= len(entries):
+                raise ValueError("unexpected extra copy call")
+            name = entries[len(reports)]
             reports.append(_call(loads, grants, name, expected[name], registers, previous,
-                                 pending, pc, aborted=aborted))
+                                 pending, pc, aborted=name == fault))
             pending.clear()
         for line in group[1:]:
             if line.startswith("X "):
                 _, reg, tag, raw = line.split()
                 registers[int(reg)] = int(tag), int(raw, 16)
         previous = pc
-    if pending or len(reports) != (1 if aborted else len(expected)):
+    if pending or len(reports) != len(entries):
         raise ValueError("incomplete copy call observations")
     return reports
 
@@ -281,7 +293,7 @@ def retained(root: Path) -> dict[str, Any]:
         lines = raw.decode().splitlines()
         observed = activation.observe_isolated(loads, offsets, body, config.generation, lines, fault=fault)
         memory = handoff._memory(loads.segments[1], lines)
-        calls = _calls(loads, offsets, config, lines, aborted=fault is not None)
+        calls = _calls(loads, offsets, config, lines, fault=fault)
         cases[stem] = {"image_sha256": digest_bytes(elf), "trace_sha256": digest_bytes(raw),
                        "stack_scrub_bytes": observed["stack_scrub_bytes"], "memory": memory, "calls": calls}
     product._stable(inputs)
