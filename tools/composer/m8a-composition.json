@@ -145,7 +145,7 @@
         },
         {
           "path": "tools/vos/corpus.py",
-          "sha256": "7fbb514667e05d2a21721eaf3bf1a57d42ef735bb03ce60f1f5fad8195f38d74"
+          "sha256": "b52229b7d59009b03abb993b63f153d60c3b14b7d385d9e6969bb55d07bcae85"
         },
         {
           "path": "tools/vos/dialect.py",
@@ -586,7 +586,7 @@
         },
         {
           "path": "tools/vos/corpus.py",
-          "sha256": "7fbb514667e05d2a21721eaf3bf1a57d42ef735bb03ce60f1f5fad8195f38d74"
+          "sha256": "b52229b7d59009b03abb993b63f153d60c3b14b7d385d9e6969bb55d07bcae85"
         },
         {
           "path": "tools/vos/device_registers.py",
@@ -739,7 +739,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/copy-service.json",
-        "sha256": "d1351f34a361af0d4cf72b60bc3fb8ef7d6245a55f2bc69c06d48cb5fae35c24"
+        "sha256": "8f21999c2e6c61a7ab678c5d56e4ea223216bb04b329a08f5cd2bcd1924453fb"
       },
       "artifact_slot": "copy-service-artifact",
       "entry": null,
@@ -942,7 +942,7 @@
         },
         {
           "path": "tools/vos/corpus.py",
-          "sha256": "7fbb514667e05d2a21721eaf3bf1a57d42ef735bb03ce60f1f5fad8195f38d74"
+          "sha256": "b52229b7d59009b03abb993b63f153d60c3b14b7d385d9e6969bb55d07bcae85"
         },
         {
           "path": "tools/vos/device_registers.py",
@@ -1091,7 +1091,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/composer.json",
-        "sha256": "98dd168a42c156419ace21c26555c2bf8ff00eb8a6c3af7f20ad523fb27f4b8b"
+        "sha256": "e25b148e390ab816f614cd17a0d750cf6037b8feb7242376192f1136fba31c8b"
       },
       "artifact_slot": "composer-artifact",
       "entry": null,
@@ -1210,7 +1210,7 @@
         },
         {
           "path": "tools/vos/corpus.py",
-          "sha256": "7fbb514667e05d2a21721eaf3bf1a57d42ef735bb03ce60f1f5fad8195f38d74"
+          "sha256": "b52229b7d59009b03abb993b63f153d60c3b14b7d385d9e6969bb55d07bcae85"
         },
         {
           "path": "tools/vos/dialect.py",
@@ -1303,7 +1303,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/admission.json",
-        "sha256": "191cce6e13ba033398a234d599a5046db8bb769f86424520897fb1a5bca086c8"
+        "sha256": "9593000c3a80edd607255a2d30121f27cb8a4e5d788d34ec11903f27f7fa6907"
       },
       "artifact_slot": "admission-artifact",
       "entry": null,

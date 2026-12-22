@@ -104,7 +104,7 @@
     },
     {
       "path": "tools/vos/corpus.py",
-      "sha256": "7fbb514667e05d2a21721eaf3bf1a57d42ef735bb03ce60f1f5fad8195f38d74"
+      "sha256": "b52229b7d59009b03abb993b63f153d60c3b14b7d385d9e6969bb55d07bcae85"
     },
     {
       "path": "tools/vos/dialect.py",
