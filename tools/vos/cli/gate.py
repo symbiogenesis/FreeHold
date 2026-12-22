@@ -11,6 +11,7 @@ behavioral test suite (`test`). Exit 0 means every final gate passed, 1 otherwis
 
 `--shard INDEX/TOTAL` runs one partition of `selftest` and (with `--tests`) `test`.
 `--unpartitioned` runs `check`, `typecheck`, `markdown`, and `selftest --repair-only`.
+`--docs` runs the corpus checker and Markdown linter together for prose-only CI.
 
 `--summary PATH` writes the per-member verdict and [vos/timings.py](../timings.py) unit
 measurements to `PATH` as JSON.
@@ -84,8 +85,12 @@ REPAIR_PATH = Launch("selftest", ("--repair-only",),
 
 
 def _plan(fix: bool, tests: bool, shard: Shard | None = None,
-          unpartitioned: bool = False) -> list[list[Launch]]:
+          unpartitioned: bool = False, *, docs: bool = False) -> list[list[Launch]]:
     """Build the execution waves: an optional repair wave followed by the read-only wave."""
+    if docs:
+        if fix or tests or shard is not None or unpartitioned:
+            raise ValueError("--docs cannot be combined with --fix, --tests, --shard or --unpartitioned")
+        return [[m for m in MEMBERS if m.tool in ("check", "markdown")]]
     members = [*MEMBERS, *([TESTS] if tests else [])]
     if fix and (shard is not None or unpartitioned):
         raise ValueError("--fix cannot be combined with --shard or --unpartitioned")
@@ -196,7 +201,7 @@ def _write_summary(rep: Reporter, path: Path, data: dict[str, object]) -> None:
 
 def run(root: Path, fix: bool = False, tests: bool = False, check: bool = False,
         summary: Path | None = None, shard: Shard | None = None,
-        unpartitioned: bool = False) -> Reporter:
+        unpartitioned: bool = False, *, docs: bool = False) -> Reporter:
     """Run the optional repair wave, then execute and report the final validation wave."""
     if fix and check:
         raise ValueError("--fix and --check are mutually exclusive")
@@ -205,10 +210,12 @@ def run(root: Path, fix: bool = False, tests: bool = False, check: bool = False,
         rep.line(f"=== gate: shard {shard}; every shard and the unpartitioned run must pass ===")
     elif unpartitioned:
         rep.line("=== gate: the unpartitioned members; every shard must pass too ===")
+    elif docs:
+        rep.line("=== gate: document checks only ===")
     else:
         rep.line(HEADING)
 
-    plan = _plan(fix, tests, shard, unpartitioned)
+    plan = _plan(fix, tests, shard, unpartitioned, docs=docs)
     if fix:
         repair = _launch(root, plan[0][0])
         _show(rep, repair)
@@ -237,6 +244,8 @@ def run(root: Path, fix: bool = False, tests: bool = False, check: bool = False,
             data["shard"] = {"index": shard.index, "total": shard.total}
         if unpartitioned:
             data["unpartitioned"] = True
+        if docs:
+            data["docs"] = True
         _write_summary(rep, summary, data)
     _verdict(rep, results)
     return rep
@@ -257,6 +266,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="also write the per-member verdict there as JSON, for a "
                              "caller that has only this run's exit code")
     part = parser.add_mutually_exclusive_group()
+    part.add_argument("--docs", action="store_true",
+                      help="run only the corpus checker and Markdown linter in parallel")
     part.add_argument("--shard", type=sharding.parse, metavar="INDEX/TOTAL",
                       help="run this partition of the selftest's cases and, with --tests, "
                            "of the tests, and nothing else")
@@ -265,10 +276,10 @@ def main(argv: list[str] | None = None) -> int:
                            "repair path; every shard and this run, with the same --tests, "
                            "make a complete verdict")
     args = parser.parse_args(argv)
-    if args.fix and (args.shard is not None or args.unpartitioned):
-        parser.error("--fix cannot be combined with --shard or --unpartitioned")
-
-    plan = _plan(args.fix, args.tests, args.shard, args.unpartitioned)
+    try:
+        plan = _plan(args.fix, args.tests, args.shard, args.unpartitioned, docs=args.docs)
+    except ValueError as error:
+        parser.error(str(error))
     # The member reports remain accumulated in declaration order; this preflight
     # states what is running while the wave has not yet returned.
     preflight = "repairing derived facts; " if args.fix else ""
@@ -276,6 +287,6 @@ def main(argv: list[str] | None = None) -> int:
           + ", ".join(m.name for m in plan[-1]), flush=True)
 
     report = run(corpus_mod.find_root(), fix=args.fix, tests=args.tests, check=args.check,
-                 summary=args.summary, shard=args.shard, unpartitioned=args.unpartitioned)
+                 summary=args.summary, shard=args.shard, unpartitioned=args.unpartitioned, docs=args.docs)
     print("\n".join(report.out))
     return 1 if report.findings else 0

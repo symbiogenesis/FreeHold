@@ -461,11 +461,8 @@ jobs:
             tools/pyproject.toml
             tools/uv.lock
 
-      - name: Check the document corpus
-        run: python tools/run.py check
-
-      - name: Check Markdown syntax
-        run: python tools/run.py markdown
+      - name: Check the document corpus and Markdown syntax
+        run: python tools/run.py gate --docs
 
   # The curated model's hooks run in a job of their own beside the shards, on the Ubuntu
   # shards' image, so no shard waits after its gate while the hooks' environments

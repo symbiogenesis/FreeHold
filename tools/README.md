@@ -1138,7 +1138,10 @@ The corpus check includes K-110's validation of the shared instructions.
 behavioral suite. CI partitions the mutation and behavioral cases using
 `--shard INDEX/TOTAL` with platform-specific counts and runs the remaining
 members in a separate `--unpartitioned` job on each OS. For prose-only changes,
-the workflow selects `check` and `markdown` on both operating systems.
+the workflow runs `gate --docs` on both operating systems. It starts `check`
+and `markdown` together after one locked environment setup. Both reports
+appear in declaration order and both must pass. This selection rejects
+`--fix`, `--tests`, `--shard` and `--unpartitioned`.
 [Change selection](ci/README.md#change-selection)
 
 Model hooks run when the selection includes their inputs. Both platform
