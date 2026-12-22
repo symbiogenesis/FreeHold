@@ -46,11 +46,36 @@ def _unchanged(box: selftest.Sandbox, original: dict[str, bytes]) -> None:
 
 def _sweep_preserves_bytes_and_generated_owners() -> None:
     for crlf in (False, True):
-        with _fixture(crlf) as (box, original):
+        with (_fixture(crlf) as (box, original),
+              patch.object(selftest.corpus_mod, "load", wraps=selftest.corpus_mod.load) as loads,
+              patch.object(selftest.proofs, "sentences", wraps=selftest.proofs.sentences) as reads):
             problems, out = selftest._proof_header_repair_path(box)
             ensure(not problems, f"the fixture sweep failed: {problems}")
+            ensure(loads.call_count == 3, "load the pristine, seeded and restored snapshots once each")
+            source = original["proofs/Other.v"].decode("utf-8")
+            ensure(sum(call.args == (source,) for call in reads.call_args_list) == 1,
+                   "identical restored text must reuse the original sentence reading")
             ensure(any("2 stale manifests detected and repaired" in line for line in out),
                    f"the report did not cover both authored sources: {out}")
+            _unchanged(box, original)
+
+
+def _changed_repair_text_still_checks_identity_and_bytes() -> None:
+    run = headers.run
+
+    for old, new, expected in ((":= 1.", ":= 2.", "repair changed authored"),
+                               ("R-01-001", "R-03-001", "repair changed authored"),
+                               ("gaps.", "gaps!", "restore exact corpus bytes")):
+        def corrupt(ctx: Context, old: str = old, new: str = new) -> None:
+            run(ctx)
+            rel = "proofs/Other.v"
+            if rel in ctx.fixed:
+                ctx.fixed[rel] = ctx.fixed[rel].replace(old, new)
+
+        with _fixture() as (box, original), patch.object(headers, "run", side_effect=corrupt):
+            problems, out = selftest._proof_header_repair_path(box)
+            ensure(any(expected in problem for problem in problems),
+                   f"changed repair text lost its diagnostic for {old!r}: {out}")
             _unchanged(box, original)
 
 
@@ -88,6 +113,8 @@ def cases() -> list[Case]:
     return [
         Case("corpus sweep preserves LF/CRLF bytes and generated owners",
              _sweep_preserves_bytes_and_generated_owners),
+        Case("changed repairs still check identities and exact bytes",
+             _changed_repair_text_still_checks_identity_and_bytes),
         Case("corpus sweep detects a missing per-file finding",
              _missing_file_finding_fails_even_with_the_right_count),
         Case("corpus sweep contains premature export writes",

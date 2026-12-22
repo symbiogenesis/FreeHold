@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING
 
 from vos import checkregistry
 from vos import commands as command_table
-from vos.cli import provision
+lazy from vos.cli import provision
 
 if TYPE_CHECKING:
     from . import Context

@@ -2043,11 +2043,11 @@ def _proof_header_repair(box: Sandbox) -> int:
         target.unlink()
         target.write_bytes(data)
     files = {rel: data.decode("utf-8") for rel, data in original.items()}
-    identities = {rel: (set(proofcites.ids(files[rel])), proofs.sentences(files[rel]))
+    identities = {rel: (set(baseline.proof_reading.ids(files[rel])), proofs.sentences(files[rel]))
                   for rel in rels}
     row = next(row for row in generated.GENERATED if row.path == memplan.ARTIFACT)
 
-    changed, faults = proofheaders.plan(root, baseline.reg, rels)
+    changed, faults = proofheaders.plan(root, baseline.reg, rels, cache=baseline.proof_reading)
     _header_require(not changed and not faults,
                     f"the indexed proof corpus needs repair before mutation: "
                     f"{sorted(changed)}, {faults}")
@@ -2069,7 +2069,7 @@ def _proof_header_repair(box: Sandbox) -> int:
                     f"a stale proof was absent from the findings: {before.rep.out}")
 
     seeded_bytes = {rel: (root / rel).read_bytes() for rel in original}
-    repair = _header_context(root, fix=True)
+    repair = _header_context(root, fix=True, snapshot=before)
     generated._host_row(repair, row, None)
     headers.run(repair)
     _header_require(repair.rep.findings == 0,
@@ -2079,7 +2079,9 @@ def _proof_header_repair(box: Sandbox) -> int:
     _header_require(all((root / rel).read_bytes() == data for rel, data in seeded_bytes.items()),
                     "repair planning published bytes before the checker flush")
     for rel, text in repair.fixed.items():
-        if rel in authored:
+        # Exact source equality already establishes both parser results. Keep the
+        # more specific diagnostic for a changed reading before checking disk bytes.
+        if rel in authored and text != files[rel]:
             _header_require((set(proofcites.ids(text)), proofs.sentences(text)) == identities[rel],
                             f"{rel}: repair changed authored citations or Gallina sentences")
         box.write(rel, text)
