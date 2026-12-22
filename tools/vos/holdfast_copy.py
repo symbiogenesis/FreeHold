@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Check Q25bb package cases and both retained host-native provider links."""
+"""Check Q25bb package evolution, package cases and both host-native provider links."""
 
 import hashlib
 import json
@@ -11,14 +11,19 @@ from typing import Any, Final
 from vos import copy_q25bb_client, holdfast_handoff_census, holdfast_pin
 from vos.corpus import find_root
 from vos.jsonutil import unique_object
+from vos.retained_evidence import read_record
 
 type Document = dict[str, Any]
 
 # The provider objects and linked images stay outside the repository. Compare
 # the observations against the reviewed links, even if both variants and all
 # enclosing digests change together. Package locks are rebuilt separately.
-_CALLER: Final = "holdfast-q25bb-pin-d52b107-20261206/retained-native-caller.json"
+_REFERENCE: Final = "holdfast-q25bb-pin-d52b107-20261206"
 _CALLER_SHA: Final = "72d3798750c4efc06defcd2365e814e41172838260f74976e468541e524d3c3e"
+_QUALIFICATION_SHA: Final = "3bc4665a2c9a3888780331bb08705caff66b13608dc559b978955f8541638122"
+# The baseline API uses InternalQueue. Only the refactored API and its
+# private SlotTable module have source digests in the release effects report.
+_BASELINE_API_SHA: Final = "a76dab37ca467caeb6f2da3ef007d02edc43715922f33133126d9514da37d2d7"
 _STALE: Final = "stale package lock: inputs for copy-service@original changed"
 _VARIANTS: Final = ("original", "reordered")
 _RENAME_REVISION: Final = holdfast_handoff_census.RECONSTRUCTION_REVISION
@@ -70,6 +75,12 @@ def _digest(value: object, label: str) -> str:
     return value
 
 
+def _reviewed(name: str, digest: str) -> Document:
+    raw = read_record(find_root() / holdfast_pin.EVIDENCE_REL / _REFERENCE / name)
+    _equal(_sha(raw), digest, "reviewed " + name)
+    return json.loads(raw, object_pairs_hook=unique_object)
+
+
 def _producer(packet: Document, closure: Mapping[str, Any], lock: Document) -> Document:
     parser = packet["parser"]
     tools = parser["toolchain"]
@@ -100,6 +111,8 @@ def _producer(packet: Document, closure: Mapping[str, Any], lock: Document) -> D
             frontend += ("toolchain/elaborate_quantifiers.py", "toolchain/elaborate_existentials.py", "toolchain/nat_laws.py")
         if holdfast_handoff_census.uses_mapped_frontend(packet["producer_revision"]):
             frontend += ("toolchain/content_mapping.py", "toolchain/freehold_inputs.py")
+        if holdfast_handoff_census.requires_operation_coverage(packet["producer_revision"]):
+            frontend += ("toolchain/import_reads.py",)
     sources = {name: _digest(closure["tools/" + name], name) for name in frontend}
     return {"frontend_sha256": _sha(_encoded(sources)), "parser_inputs": parser_inputs,
             "parser_toolchain": tools | {"menhir_executable": str(path)}, "parser_sha256": parser_sha,
@@ -107,21 +120,91 @@ def _producer(packet: Document, closure: Mapping[str, Any], lock: Document) -> D
             "python_sha256": _digest(execution["files"]["python"]["sha256"], "Python")}
 
 
+def _entry(
+    name: str, revision: str, sources: dict[str, tuple[str, str]], dependencies: dict[str, Document],
+) -> Document:
+    """Rebuild one package with its dependency revisions and resolved instances."""
+    modules = {module: path for module, (path, _) in sources.items()}
+    revisions = {dep: entry["revision"] for dep, entry in dependencies.items()}
+    instances = {dep: entry["instance"] for dep, entry in dependencies.items()}
+    manifest = (
+        f'name = "{name}"\nrevision = "{revision}"\nedition = "math-2"\ntarget = "rocq-gallina"\n'
+        'inputs = ["target.cfg"]\n[modules]\n'
+        + "".join(f'"{module}" = "{path}"\n' for module, path in sorted(modules.items()))
+        + "[dependencies]\n"
+        + "".join(f'{dep} = "{rev}"\n' for dep, rev in sorted(revisions.items()))
+    )
+    entry: Document = {
+        "revision": revision, "edition": "math-2", "target": "rocq-gallina", "dependencies": revisions,
+        "manifest_sha256": _sha(manifest.encode("ascii")), "modules": modules,
+        "files": {path: digest for path, digest in sources.values()} | {"target.cfg": _sha(b"q25bb-copy-service-trial")},
+    }
+    entry["instance"] = _sha(_encoded([name, entry, instances]))
+    return entry
+
+
 def _lock(variant: str, source: str, producer: Document) -> Document:
     # Rebuild the dependency-free identity from the
     # [provider workspace](holdfast_pin_replay.py#_replay_provider_locks).
-    manifest = (
-        f'name = "copy-service"\nrevision = "{variant}"\nedition = "math-2"\ntarget = "rocq-gallina"\n'
-        'inputs = ["target.cfg"]\n[modules]\n"Examples.CopyService" = "CopyService.hf"\n[dependencies]\n'
-    )
-    entry: Document = {
-        "revision": variant, "edition": "math-2", "target": "rocq-gallina", "dependencies": {},
-        "manifest_sha256": _sha(manifest.encode("ascii")), "modules": {"Examples.CopyService": "CopyService.hf"},
-        "files": {"CopyService.hf": source, "target.cfg": _sha(b"q25bb-copy-service-trial")},
-    }
-    entry["instance"] = _sha(_encoded(["copy-service", entry, {}]))
+    entry = _entry("copy-service", variant, {"Examples.CopyService": ("CopyService.hf", source)}, {})
     return {"schema": 1, "root": ["copy-service", variant], "packages": {"copy-service": entry},
             "producer": producer}
+
+
+def _client_lock(modules: Document, producer: Document, *, refactored: bool) -> str:
+    """Keep the client and limits fixed while changing the private queue representation."""
+    limits = _entry("copy-limits", "v1", {
+        "CopyService.Limits": ("limits.hf", modules["CopyService.Limits"]["source_sha256"]),
+    }, {})
+    api: dict[str, tuple[str, str]] = {"CopyService.API": ("service.hf", _BASELINE_API_SHA)}
+    if refactored:
+        api = {
+            "CopyService.API": ("service.hf", modules["CopyService.API"]["source_sha256"]),
+            "CopyService.SlotTable": ("slot_table.hf", modules["CopyService.SlotTable"]["source_sha256"]),
+        }
+    service = _entry("copy-service", "v1", api, {"copy-limits": limits})
+    client = _entry("copy-client", "v1", {
+        "CopyService.Client": ("client.hf", modules["CopyService.Client"]["source_sha256"]),
+    }, {"copy-service": service})
+    packages = {"copy-limits": limits, "copy-service": service, "copy-client": client}
+    if refactored:
+        for module in modules.values():
+            _equal(module["package_instance"], packages[module["package"]]["instance"], "release package instance")
+    lock = {"schema": 1, "root": ["copy-client", "v1"], "packages": packages, "producer": producer}
+    return _sha(_encoded(lock) + b"\n")
+
+
+def _evolution(qualified: Document, comparison: Document, producer: Document) -> Document:
+    """Bind the reviewed effects, call graph and contract controls to the current package producer."""
+    reference = _reviewed("holdfast-qualification.json", _QUALIFICATION_SHA)
+    _equal(qualified["fault_controls"], reference["fault_controls"], "caller fault controls")
+    _equal(comparison["holdfast_local_qualification"]["fault_controls"], sorted(reference["fault_controls"]),
+           "caller fault control inventory")
+    expected = reference["package_evolution"]
+    effects = expected["release_effects"]
+    graph = effects["effect_correspondence"]
+    modules = graph["modules"]
+    baseline = _client_lock(modules, producer, refactored=False)
+    candidate = _client_lock(modules, producer, refactored=True)
+    expected["preserving_refactor"].update(baseline_lock_sha256=baseline, candidate_lock_sha256=candidate)
+    if holdfast_handoff_census.handoff_project(comparison["holdfast_revision"]) == "freehold":
+        pending = effects["pending_external_producers"]
+        pending["Q25aq"] = pending["Q25aq"].replace("VerifiedOS", "FreeHold")
+    effects["lock_sha256"] = graph["lock_sha256"] = candidate
+    for module in modules.values():
+        for declaration in module["declarations"]:
+            declaration["lock_sha256"] = candidate
+    for edge in graph["cross_module_call_targets"]:
+        edge["lock_sha256"] = candidate
+    effects["correspondence_sha256"] = _sha(_encoded(graph))
+    _equal(qualified["package_evolution"], expected, "package evolution, release effects or refusal controls")
+    return {
+        "baseline_lock_sha256": baseline, "candidate_lock_sha256": candidate,
+        "correspondence_sha256": effects["correspondence_sha256"],
+        "cross_module_calls": len(graph["cross_module_call_targets"]),
+        "dropped_witnesses": expected["tightened_limit_exclusion"]["dropped_witnesses"],
+        "dependency_path": expected["transitive_premise_injection"]["dependency_path"],
+    }
 
 
 def _packages(
@@ -178,6 +261,8 @@ def _provider_sources(comparison: Document, packet: Document, reference: Documen
     revision = comparison["holdfast_revision"]
     project = holdfast_handoff_census.handoff_project(revision)
     _equal(holdfast_handoff_census.handoff_project(packet["producer_revision"]), project, "provider frontend generation")
+    _equal(holdfast_handoff_census.requires_operation_coverage(packet["producer_revision"]),
+           holdfast_handoff_census.requires_operation_coverage(revision), "provider import tracking generation")
     original = reference["providers"]["original"]
     previous = {key: original[key] for key in ("source_sha256", "gallina_sha256")}
     if project == "freehold":
@@ -215,9 +300,7 @@ def _verify(
     _equal((comparison["installed_entry"], comparison["production_admission"], comparison["trial_acceptance"],
             comparison["qualified_producer"]), (None, False, False, False), "comparison scope")
     claims = _packages(documents["package-cases.json"], qualified, comparison, closure, digests["package-cases.json"])
-    raw = (find_root() / holdfast_pin.EVIDENCE_REL / _CALLER).read_bytes()
-    _equal(_sha(raw), _CALLER_SHA, "reviewed native caller receipt")
-    reference = json.loads(raw, object_pairs_hook=unique_object)
+    reference = _reviewed("retained-native-caller.json", _CALLER_SHA)
     _provider_sources(comparison, documents["packet-qualification"], reference)
     producer = _producer(documents["packet-qualification"], closure, documents["original.lock"])
     locks = {}
@@ -251,6 +334,7 @@ def _verify(
     return {
         "endpoint": caller["endpoint"], "caller_object_sha256": caller["caller_object_sha256"],
         "abi_sha256": caller["abi_sha256"], "provider_lock_sha256": locks, "checked_claims": claims,
+        "package_evolution": _evolution(qualified, comparison, producer),
         "image_sha256": {variant: caller["providers"][variant]["image_sha256"] for variant in _VARIANTS},
         "linked_calls_per_provider": sum(map(len, original["linked_call_destinations"].values())),
         "refusals": sorted(caller["refusals"]), "proof_replayed": False, "images_replayed": False,
