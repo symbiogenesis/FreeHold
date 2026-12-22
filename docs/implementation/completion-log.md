@@ -4318,6 +4318,18 @@ The credit client `da5dc3e67e6bdb915c93b2433368d51011351dc8beb09fa617b9a48b7a31f
 
 Landed: Tier A.
 
+<a id="m62b-0a-iii-rebuild-the-recursive-wire-prefix-without-imported-declarations"></a>
+
+#### M6.2b-0a-iii · Rebuild the recursive wire prefix without imported declarations
+
+**Archived estimate** · M6 · 0.21 h actual · agent-parallel
+
+On 2026-12-21 at `054481105`, [isolated prefix replay](../assurance/cic-checker-qualification.md#isolated-prefix-replay) rebuilt nine declarations from the 2,030-byte recursive export in a second Rocq process without preloaded declarations. Under both index-universe policies, the original and restored proofs passed and sealing `Nat.leb` prevented conversion. All three readers agreed on 116 conversion probes. The focused `cic-corpus wire --credit-laws` trial passed including kernel replay and closed credit assumptions, as did the five wire tests. Build identity `cf5af7b12e0e34ee32bf6d722dc2fe2cb0f63b57f328de336e6ad380ecf40b9d`.
+
+The prior 14–58 h assigns 2–6 h to native declaration reconstruction, 1–3 h to wire scope, shape and corruption controls and 1–3 h to process isolation and binding. M6.2b-0a-ii retains 10–46 h for PCUIC judgment, cost and proof obligations. The trial relies on native kernel operations and supplies no resident checker verdict.
+
+Landed: Tier A.
+
 <a id="m62b-i-qualify-the-bounded-checker-and-its-refinement-contract"></a>
 
 #### M6.2b-i · Qualify the bounded checker and its refinement contract
@@ -4464,6 +4476,20 @@ Landed: Tier A.
 On 2026-12-13 at `8ff35275e`, the [standalone caller](contracts/boot-roster.md#terminal-copy-service-cleanup) passed paired Sail capture and replay at both placements. The normal runs returned HTIF 0. At every call site a control spilled the tagged return link, discarded the stack pointer and attempted a forbidden MTDC read. All six fault pairs recovered the trusted frame, cleared the stack, private slots, MEPCC and MTDC, returned HTIF 156 and refused digest refresh. All four focused copy activation cases passed. [Retained observations](retained-evidence/m71a-copy-cleanup-20261213/manifest.json), SHA256 `64980a4d2df1fb4c23862839d22381f99f304f95442db995b6cf135944eb7d3b`.
 
 The historical simulator and compiler stream cover synchronous terminal cleanup. The campaign records differing build inputs including SoftFloat. M7.1a-ii retains current qualification, the installed switcher, phase and descriptor checks, nested and timer aborts, reuse, restart and authenticated replay. The prior 9–17 h assigns 1–2 h to this control and 8–15 h to the remainder.
+
+Landed: Tier A.
+
+<a id="m71a-v-replay-the-qualified-copy-fixture-on-current-sail"></a>
+
+#### M7.1a-v · Replay the qualified copy fixture on current Sail
+
+**Archived estimate** · M7 · 0.2 h actual · agent-parallel
+
+On 2026-12-21 the [fixed copy replay](../../tools/composer/README.md#current-copy-handoff) at `8e5ff3033` bound the retained qualified lowering to the unchanged source closure and a focused simulator built from the model at `d96600bf1`. At each placement HTIF reported success after 6,753 service instructions. Each normal run replayed 207 RAM reads and 3,536 stores. At each of three call sites per placement the injected fault returned HTIF 156 and refused digest refresh. All eight capture and replay pairs agreed on normalized effects and matched the earlier transfer observations. No live RAM tag survived cleanup. Both focused host cases passed.
+
+[Current Sail copy replay](retained-evidence/m71a-current-copy-replay-20261221/manifest.json), SHA256 `d5df645d4b46e46fa01f1cdad76bb6fc5d5c2a6bc32b5f61e2f04c32ec88138e`.
+
+The prior 8–15 h assigns 0.5–1.5 h to this source-bound capture and replay. M7.1a-ii retains 7.5–13.5 h including the installed switcher, real authority distribution and authenticated roster replay. The fixture uses a private caller and lacks TAL and CIC evidence. The simulator build ran profile validation only. Full model acceptance remains pending.
 
 Landed: Tier A.
 
@@ -4736,6 +4762,18 @@ Landed: Tier A.
 On 2026-12-13 at `4920e08c2`, the [mapped revocation port](../hardware/platform-device-contracts.md#mapped-revocation-and-load-filter) passed `rtl device-port-check` with Verilator 5.054. The bench exercised all 64 words and 4,096 granules. Each publication distinguished the live input before the clock edge from the revoked result after it. The filter preserved payloads, used the capability base even for interior cursors and respected both interval edges. Malformed and unauthorized requests refused. Reset, stalled responses and the existing UART and block cases passed. All eight focused map and simulation binding controls passed.
 
 The bench supplies normalized requests and memory results. R1c-ii-b and R1b retain core transport, authority, forwarding, tag wiring, integrated reset, ECC and the committed load observation. The original 4–8 h assigns 1–2 h to the mapped port and 3–6 h to SoC integration.
+
+Landed: Tier A.
+
+<a id="r1c-ii-e-exercise-ordered-scalar-bus-transactions-across-sram-and-mapped-devices"></a>
+
+#### R1c-ii-e · Exercise ordered scalar bus transactions across SRAM and mapped devices
+
+**Archived estimate** · RTL · 0.29 h actual · agent-parallel
+
+On 2026-12-21 at `4918dfa83`, the [ordered scalar bus](../hardware/platform-device-contracts.md#ordered-scalar-bus) passed `rtl scalar-bus-check`, `rtl scalar-shim-check` and `rtl device-port-check` with Verilator 5.054. The tests exercised stored and forwarded tags across revocation, ordering, boundary and burst refusals, backpressure, DTB reads and block-image persistence through interrupted writes. The four focused device-port controls passed at `70d094cf2`.
+
+The imported shim grants writes before the device effect. It does not expose ordinary AXI errors to the client. The bench observes response codes separately and supplies access decisions, slots and the DTB word. The prior 3–6 h assigns 1–2 h to the single-beat path and its controls. R1c-ii-b retains 2–4 h for real core and fabric attachment, including error delivery, completion, modeled sequencing, Sail alignment and integrated comparison.
 
 Landed: Tier A.
 
