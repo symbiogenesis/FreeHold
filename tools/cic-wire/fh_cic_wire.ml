@@ -683,10 +683,12 @@ let check_family env m p shape =
            shape.arguments = o.mind_consnrealargs) "case dimensions";
   b
 
-let prefix export =
+let prefix ?(indices_matter=true) export =
   let env = ref (Environ.set_universes export.graph Environ.empty_env) in
   strict (Environ.typing_flags !env);
-  require ((Environ.typing_flags !env).indices_matter) "unexpected native indices policy";
+  let flags = Environ.typing_flags !env in
+  require flags.indices_matter "unexpected native indices policy";
+  env := Environ.set_typing_flags {flags with indices_matter} !env;
   Array.iteri (fun i -> function
       | Family (m,p) ->
         let shape = match export.bindings.(i) with Complete (_,d) -> d | _ -> refuse "packet" in
@@ -705,10 +707,11 @@ let prefix export =
     export.declarations;
   !env
 
-let replay export = check (prefix export) export.proposition export.proof
+let replay ?indices_matter export =
+  check (prefix ?indices_matter export) export.proposition export.proof
 
-let check_sealed altered =
-  let env = prefix altered in
+let check_sealed ?indices_matter altered =
+  let env = prefix ?indices_matter altered in
   try check env altered.proposition altered.proof; refuse "sealed conversion accepted" with
   | Type_errors.TypeError (_,Type_errors.ActualType _) -> ()
   | Type_errors.TypeError (_,Type_errors.CantApplyBadType _) -> ()
@@ -1011,6 +1014,9 @@ let inspect storage =
   let index = slot ds (Constant.to_string leb) in
   let sealed_env = write_environment ds universe (Some (Constant.to_string leb)) in
   let sealed = assemble sealed_env ty body in
+  if storage = Materialized then (
+    Out_channel.with_open_bin "original.cic" (fun ch -> output_string ch wire);
+    Out_channel.with_open_bin "sealed.cic" (fun ch -> output_string ch sealed));
   let altered = load sealed in
   let broken = Bytes.of_string wire in
   let offset = String.length wire - String.length body - String.length ty - 1 in
@@ -1094,5 +1100,42 @@ let compare_readers () =
     count size (Array.length expected) reused (metrics "stored" stored) (metrics "indexed" indexed)
     (metrics "shared" shared) env seal wire refutation))
 
-let run () = try compare_readers () with Refused reason -> CErrors.user_err (Pp.str ("CIC wire: " ^ reason))
+(* Run without loading even the prelude. The driver's expected commitments
+   come from the export process, independently of the two input files. *)
+let isolated () =
+  let read filename expected =
+    let wire = In_channel.with_open_bin filename (fun ch ->
+        let n = in_channel_length ch in
+        require (n <= 1048576) "envelope";
+        really_input_string ch n) in
+    let e = decode (limits ()) expected wire in
+    Array.iter (function
+        | Family (m,_) -> require (not (Environ.mem_mind m (Global.env ()))) "imported family"
+        | Definition (c,_,_,_) ->
+          require (not (Environ.mem_constant c (Global.env ()))) "imported constant")
+      e.declarations;
+    e in
+  let original () = read "original.cic" (Sys.getenv "FH_CIC_ORIGINAL") in
+  let a = original () and b = read "sealed.cic" (Sys.getenv "FH_CIC_SEALED") in
+  require (Array.for_all2 same_declaration a.declarations b.declarations &&
+           Constr.equal a.proposition b.proposition && Constr.equal a.proof b.proof &&
+           a.universe = b.universe && a.environment <> b.environment) "isolated pair";
+  let seal = slot a.declarations "Corelib.Init.Nat.leb" in
+  Array.iteri (fun i unavailable ->
+      require (not unavailable && b.sealed.(i) = (i = seal)) "isolated seal") a.sealed;
+  (* Keep the native default verdict and independently check the index
+     universe policy selected for the bounded profile. *)
+  List.iter (fun indices_matter ->
+      replay ~indices_matter a;
+      check_sealed ~indices_matter b;
+      replay ~indices_matter (original ())) [true;false];
+  Feedback.msg_notice (Pp.str (Printf.sprintf
+    "isolated prefix passed original=%s sealed=%s" a.environment b.environment))
+
+let run () =
+  try match Sys.getenv "FH_CIC_STAGE" with
+    | "export" -> compare_readers ()
+    | "replay" -> isolated ()
+    | _ -> refuse "stage"
+  with Refused reason -> CErrors.user_err (Pp.str ("CIC wire: " ^ reason))
 let () = Mltop.declare_cache_obj_full (Mltop.interp_only_obj run) "fh_cic_wire"

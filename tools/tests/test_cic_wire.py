@@ -17,6 +17,7 @@ _RECORD = ("native differential passed declarations=1 wire=20 probes=4 reused=3 
            "shared_decode=11 shared_pass=10 shared_work=31 shared_arena=56 shared_stack=5 "
            "shared_bytes=216 shared_sealed=14 "
            f"original={'a' * 64} sealed={'b' * 64} envelope={'c' * 64} refutation={'d' * 64}")
+_ISOLATED = f"isolated prefix passed original={'a' * 64} sealed={'b' * 64}\n"
 
 
 def _verdict() -> None:
@@ -56,8 +57,11 @@ def _drift() -> None:
                 (work / "ProofSupport.vo").write_bytes(b"object")
             if command[-1] == "Replay.v":
                 ensure(len(environment["FH_CIC_BUILD"]) == 64, "missing build commitment")
+                ensure(environment["FH_CIC_STAGE"] == "export", "wrong export stage")
                 (root / cic_wire.PLUGIN).write_bytes(b"replacement")
                 return _RECORD
+            if command[-1] == "Isolated.v":
+                return _ISOLATED
             return ""
 
         with (patch.object(cic_wire.proofenv, "opam_root", return_value=base),
@@ -71,6 +75,30 @@ def _drift() -> None:
             else:
                 raise AssertionError("valid verdict survived source drift")
         ensure(not any(lane.iterdir()), "guest compilation artifacts escaped their run")
+
+
+def _isolated() -> None:
+    with tempfile.TemporaryDirectory(prefix="cic-isolated-") as name:
+        work = Path(name)
+        source = {"FH_CIC_BUILD": "identity", "FH_CIC_STAGE": "export"}
+        with patch.object(cic_wire, "_run", return_value=_ISOLATED) as runner:
+            cic_wire._isolated(work, source, "rocq", _RECORD)
+            runner.assert_called_once_with(work, {
+                "FH_CIC_BUILD": "identity", "FH_CIC_STAGE": "replay",
+                "FH_CIC_ORIGINAL": "c" * 64, "FH_CIC_SEALED": "d" * 64,
+            }, "rocq", "c", "-q", "-noinit", "Isolated.v")
+            ensure((work / "Isolated.v").read_text(encoding="ascii")
+                   == 'Declare ML Module "fh_cic_wire".\n', "isolated checker imports declarations")
+        for bad in ("", _ISOLATED * 2, _ISOLATED + "diagnostic",
+                    _ISOLATED.replace("b" * 64, "a" * 64),
+                    _ISOLATED.replace("a" * 64, "c" * 64)):
+            with patch.object(cic_wire, "_run", return_value=bad):
+                try:
+                    cic_wire._isolated(work, source, "rocq", _RECORD)
+                except ValueError as error:
+                    ensure("isolated replay" in str(error), f"wrong isolated refusal {error}")
+                else:
+                    raise AssertionError(f"unexpected isolated verdict {bad!r}")
 
 
 def _diagnostics() -> None:
@@ -129,5 +157,6 @@ def _credits() -> None:
 def cases() -> list[Case]:
     return [Case("wire-verdict", _verdict),
             Case("wire-source-drift", _drift),
+            Case("wire-isolated", _isolated),
             Case("wire-native-diagnostics", _diagnostics),
             Case("wire-credit-laws", _credits)]
