@@ -2110,6 +2110,16 @@ def _checksum_loop(
                         "additional_operations": len(unit["additional_operations"]),
                         **{key: value for key, value in unit.items() if key.endswith("_proved")},
                     }
+            if holdfast_handoff_census.requires_operation_coverage(handoff["git_revision"]):
+                inventory = prefix["operation_coverage"]
+                summary["operation_coverage"] = {
+                    "outside_fragment": len(inventory["outside_fragment"]),
+                    **{key: inventory[key] for key in (
+                        "assumed", "discharged", "silent_stores", "silent_preserving", "rows_sha256",
+                        "external_call_laws_proved", "widened_scrub_refused", "address_as_move_refused",
+                        "conditional_execution_replayed",
+                    )},
+                }
     return summary
 
 
@@ -2830,6 +2840,9 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
     if (holdfast_handoff_census.requires_rejections(revision)
             and not holdfast_handoff_census.requires_rejections(q25ba_rev)):
         raise ReadinessError("q25ba: the active pin requires the packet Clight rejection replay")
+    if (holdfast_handoff_census.requires_operation_coverage(revision)
+            and not holdfast_handoff_census.requires_operation_coverage(q25ba_rev)):
+        raise ReadinessError("q25ba: the active pin requires the packet Clight operation inventory")
     handoff_verify_path = q25ba_dir / "handoff-verify.json"
     handoff_verify = _retained_json(handoff_verify_path) if record_exists(handoff_verify_path) else {}
     handoff = _load_json_object(q25ba_dir / "verifiedos-handoff.json.gz", gzipped=True)
@@ -3128,6 +3141,8 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
                 ready_locally.append("q25ba_conditional_header_reads")
             if "rejections" in readiness_audits["packet_clight"]:
                 ready_locally.extend(("q25ba_conditional_framing_to_decision", "q25ba_conditional_rejection_returns"))
+            if "operation_coverage" in readiness_audits["packet_clight"]:
+                ready_locally.append("q25ba_conditional_operation_inventory")
         if "Q25fe_smt_trial" in readiness_audits:
             ready_locally.append("q25fe_reflective_smt_checker")
 

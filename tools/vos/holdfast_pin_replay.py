@@ -224,6 +224,15 @@ _NAMED_PARSER_DIGESTS: Final = {
     name: (current, "547bc36c2edfbef8de377785a6490bddd7d994bb6d515c5f16578fd21bc64e6a" if name == "parser.ml" else current)
     for name, (_, current) in _LOOP_PARSER_DIGESTS.items()
 }
+# An optional index on collection loops changes the Menhir implementation
+# while keeping both the lexer and token interface byte-identical.
+_INDEXED_REVISIONS: Final = (
+    holdfast_handoff_census.REJECTION_REVISION, holdfast_handoff_census.COVERAGE_REVISION,
+)
+_INDEXED_PARSER_DIGESTS: Final = {
+    name: (current, "c999865297ec0c4fa6a0b792274149d37b1116d1f853f4262239bacff36eeff4" if name == "parser.ml" else current)
+    for name, (_, current) in _NAMED_PARSER_DIGESTS.items()
+}
 _DIAGNOSTIC_ELABORATOR_PATH: Final = "tools/toolchain/__init__.py"
 _DIAGNOSTIC_ELABORATOR_DIGESTS: Final = (
     "643122eaa796eba4bc0e42c9c63d423b35d3276ee7dbf503bf9922cf4151a4b7",
@@ -378,6 +387,9 @@ _Q25BA_OPTIONAL_FOCUSED_MODULES: Final[tuple[str, ...]] = (
     "test_holdfast_opaque_loans",
     "test_holdfast_native_ir",
     "test_holdfast_native_stage0_ir",
+    "test_holdfast_import_reads",
+    "test_holdfast_indexed_iteration",
+    "test_holdfast_bounded_pool",
 )
 _Q25BB_CLIENT_CLOSURE: Final[tuple[str, ...]] = (
     copy_q25bb_client.HOLDFAST_CLIENT_C,
@@ -449,6 +461,7 @@ def _check_generated_parser_digests(
         _PRECEDENCE_REVISIONS: _PRECEDENCE_PARSER_DIGESTS,
         _LOOP_REVISIONS: _LOOP_PARSER_DIGESTS,
         _NAMED_REVISIONS: _NAMED_PARSER_DIGESTS,
+        _INDEXED_REVISIONS: _INDEXED_PARSER_DIGESTS,
     }.get(revisions)
     if expected is not None:
         for name, pair in expected.items():
@@ -1625,6 +1638,9 @@ def _q25ba_reuse_check(
         return None
     if (holdfast_handoff_census.requires_rejections(target_revision)
             and not holdfast_handoff_census.requires_rejections(baseline_rev)):
+        return None
+    if (holdfast_handoff_census.requires_operation_coverage(target_revision)
+            and not holdfast_handoff_census.requires_operation_coverage(baseline_rev)):
         return None
     if not _git_is_ancestor(source, baseline_rev, target_revision):
         return None
