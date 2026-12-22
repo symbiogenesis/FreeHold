@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
+from arenaplan import _stacks
 from tests.harness import Case, ensure
 from vos import memory_planner as planner
 from vos import memory_planner_candidates as candidates
@@ -116,7 +117,7 @@ def bounded_recognition_and_odd_cycle() -> None:
            and len(candidate.last_evidence["crossing_graph"]["odd_cycle"]) == 3,
            "non-bipartite refusal retains its odd-cycle diagnosis")
     limited = structure.TwoStackCandidate(max_objects=2)
-    with patch.object(structure.structure, "two_colouring", side_effect=RuntimeError("must not recognize")):
+    with patch.object(_stacks, "two_colouring", side_effect=RuntimeError("must not recognize")):
         result = planner.plan(instance, baseline, candidates=(limited,))
     ensure(result["placement"] == baseline and "1..2 buffers" in limited.last_evidence["findings"][0],
            "object limit is enforced before graph recognition")
@@ -136,7 +137,7 @@ def corrupt_producer_rejected() -> None:
     instance = planner.parse_instance(raw)
     corrupt = [{"id": buffer.id, "arena": "pool", "base": 0} for buffer in instance.buffers]
     candidate = structure.TwoStackCandidate(max_objects=2)
-    with patch.object(structure.structure, "two_stack_placement", return_value=corrupt):
+    with patch.object(_stacks, "two_stack_placement", return_value=corrupt):
         result = planner.plan(instance, baseline, candidates=(candidate,))
     ensure(result["placement"] == baseline and bool(result["evidence"]["rejected"]),
            "corrupted structural output cannot replace the valid fallback")
@@ -146,7 +147,7 @@ def corrupt_producer_rejected() -> None:
     raw, baseline = fixture([[0, 1], [1, 2]], (2, 2))
     instance = planner.parse_instance(raw)
     nonminimal = [{"id": row["id"], "arena": row["pool"], "base": row["offset"]} for row in baseline]
-    with patch.object(structure.structure, "two_stack_placement", return_value=nonminimal):
+    with patch.object(_stacks, "two_stack_placement", return_value=nonminimal):
         result = planner.plan(instance, baseline, candidates=(candidate,))
     ensure(result["placement"] == baseline and "did not attain" in candidate.last_evidence["findings"][0],
            "feasible corrupted output must also satisfy the constructor's declared peak-load boundary")
@@ -182,8 +183,8 @@ def cli_controls_and_source_binding() -> None:
            and result["two_stack_candidate"]["status"] == "checked candidate",
            "explicit structural selection preserves the separate certification endpoint")
     root = Path(__file__).resolve().parents[2]
-    for name in ("tools/vos/memory_planner_structure.py", "tools/vos/static_memory_structure.py",
-                 "tools/vos/static_memory.py", "tools/vos/memory_planner_candidates.py"):
+    for name in ("tools/vos/memory_planner_structure.py", "tools/arenaplan/structure.py",
+                 "tools/arenaplan/_stacks.py", "tools/arenaplan/_intervals.py", "tools/arenaplan/_corpus.py"):
         ensure(result["sources_sha256"][name] == hashlib.sha256((root / name).read_bytes()).hexdigest(),
                "candidate and corpus implementation bytes are bound in the receipt")
     code, result = invoke(["demo", "--two-stack", "--two-stack-max-objects", "8"])
@@ -193,6 +194,7 @@ def cli_controls_and_source_binding() -> None:
 
 def corpus_is_deterministic() -> None:
     code, report = invoke(["structure-corpus", "--two-stack-max-objects", "512"])
+    ensure(report["schema"] == "vos-two-stack-corpus-v1", "preserve the FreeHold report schema")
     ensure(code == 0 and report == invoke(["structure-corpus", "--two-stack-max-objects", "512"])[1],
            "same corpus, source identities and object limit yield identical reports")
     ensure([row["name"] for row in report["results"]] == [i.name for i in candidates.comparison_corpus()],

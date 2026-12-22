@@ -1,0 +1,16 @@
+{
+  "repository": "https://github.com/symbiogenesis/ArenaPlan",
+  "revision": "216dea1bd4309c9e6a341f66e1c80932ff574c45",
+  "sha256": {
+    "tools/arenaplan/__init__.py": "d4ef32e611c5f5afff628cda5eb9526a6cf261738b5e30dc0606a49c952acc2f",
+    "tools/arenaplan/_corpus.py": "ba9737ecd0b2e3f225007c5104d00ea2e922c62265a7209a0a826da8b670685d",
+    "tools/arenaplan/_intervals.py": "de664492146e055a8a7ee65aedf0e40e0cddcd9325fdbde9f1f5efc095e7afde",
+    "tools/arenaplan/_stacks.py": "1d7008c0c705eaca3cd356a9ce018ff72b9ed24fd34cd5bc1b50e27e6c175ec7",
+    "tools/arenaplan/contracts.py": "adfa3e833c793f9bada8ad6bfa3e2b232949f0438e60f35d67b011a9aeb5ac19",
+    "tools/arenaplan/core.py": "8f66ba28633793277d71d7a2b7c9b3a2106bbc7c4903350fc27b221afc9df72e",
+    "tools/arenaplan/resources.py": "5e14553ae602b160aeb6872e053c4439e02339eca29e7a955a1f9046dda05e17",
+    "tools/arenaplan/structure.py": "cfacbe64bd0910eb9acbdbfb5c8918cf1319bff965776f75311a34b39497a12c",
+    "tools/arenaplan/NOTICE.md": "c10678feee4cfb72155e89563392f8e04e36e9f56efdd46c604b90c87b5b2a1d",
+    "LICENSE.md": "2ac0b2fc0b42ffbebd3ccf0b5635479dd3fe20acf095b65c7fd8e4ec14633b97"
+  }
+}

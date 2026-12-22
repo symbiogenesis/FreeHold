@@ -26,15 +26,24 @@ Contents: [Vendored](#vendored-and-redistributed-here) · [Fetched](#fetched-at-
 
 ## Vendored, and redistributed here
 
-Each component retains its upstream license file, unmodified, beside the governed code.
+Each component retains its upstream license file unmodified. ArenaPlan shares the
+identical root license text.
 
 | Component | Version or pin | Upstream | License | License text |
 | --- | --- | --- | --- | --- |
+| [ArenaPlan Python library](tools/arenaplan/) | [Git commit and file hashes](tools/memory-planner/arenaplan.json) | [symbiogenesis/ArenaPlan](https://github.com/symbiogenesis/ArenaPlan) | `Apache-2.0` | [LICENSE.md](LICENSE.md) |
 | Curated Sail model, `model/` | `8f91355e` | `riscv/sail-riscv` | `BSD-2-Clause` | [model/LICENCE](model/LICENCE) |
 | Transplanted capability semantics | n/a | `CTSRD-CHERI/sail-cheri-riscv` | `BSD-2-Clause` | [model/LICENCE.cheri](model/LICENCE.cheri) |
 | Transcribed capability-helper properties, `model/model/unit_tests/cap_properties.sail` | `4da8fd10` | `CTSRD-CHERI/sail-cheri-riscv-verif` | `BSD-2-Clause` | [model/LICENCE.cheri-verif](model/LICENCE.cheri-verif) |
 | ELFIO | `660e9051`, on `main`; the header reports 3.14 | Serge Lamikhov-Center | `MIT` | `model/dependencies/elfio/LICENSE.txt` |
 | Berkeley SoftFloat | `7ba79654`, on `master`, with one locally changed file | The Regents of the University of California, John R. Hauser | `BSD-3-Clause` | `model/dependencies/softfloat/berkeley-softfloat-3/COPYING.txt` |
+
+FreeHold redistributes the unmodified ArenaPlan planner, contract and resource
+analysis, two-stack construction and synthetic inputs for its host tools.
+The selected revision's license and [NOTICE](tools/arenaplan/NOTICE.md) were
+reviewed with the source. The notice retains its upstream bytes under a Markdown
+filename. ArenaPlan's separate documentation, framework adapters, command-line
+driver, proof files and packaging are outside the import.
 
 These licenses are permissive. Redistribution must retain the applicable notices, conditions, and disclaimers; BSD-3-Clause also restricts endorsement using the holders' or contributors' names. None requires source disclosure or restricts a field of use.
 

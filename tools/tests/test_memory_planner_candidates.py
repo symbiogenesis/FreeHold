@@ -240,6 +240,9 @@ def setup_failure_preserves_cli_baseline() -> None:
         ensure(result["placement"] == baseline, "optional setup failure lost checked CLI baseline")
         ensure(result["candidate"]["reason"] == "fixture setup failure", "setup failure diagnostic lost")
         recorded = json.loads((output / "latest-evidence.json").read_text(encoding="utf-8"))
+        ensure({"tools/memory-planner/arenaplan.json", "tools/arenaplan/core.py",
+                "tools/arenaplan/_corpus.py"} <= recorded["sources_sha256"].keys(),
+               "the fallback receipt identifies ArenaPlan and the synthetic corpus")
         ensure(recorded["placement"] == baseline and recorded["candidate"] == result["candidate"],
                "a run holding its output's lock records its result")
 

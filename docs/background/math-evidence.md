@@ -41,7 +41,7 @@ This validates metadata and finite host/reference behavior. It supplies no theor
 | [Shortest-path implementation evidence scope](#shortest-path) | source inspection | await workload | 2026-10-20 |
 | [DeepMind Signal binary proof and exceptional inputs](#signal-binary) | source inspection | await workload | 2026-12-12 |
 | [Optional transfers by matching and set packing](#streaming-matching) | source inspection | await workload | 2026-12-17 |
-| [Local exact two-stack lifetime placement](#two-stack) | independent replay | evaluate now | 2026-12-12 |
+| [ArenaPlan two-stack lifetime placement](#two-stack) | independent replay | evaluate now | 2026-12-22 |
 | [Few-type packing and scheduling](#type-fpt) | source inspection | await workload | 2026-10-20 |
 | [Unforced three-dimensional Navier–Stokes claim](#unforced-navier-stokes) | source inspection | await workload | 2026-11-25 |
 | [Word-RAM integer shortest paths and minimum-cost arborescences](#word-ram-sssp) | source inspection | await workload | 2026-12-17 |
@@ -864,16 +864,17 @@ Local evidence: [docs/background/open-math-conjectures.md#streaming-weighted-mat
 
 Next action: Charge storage and input replay for the actual graph. Check all mandatory transfers and resource conflicts separately from the matching weight.
 
-## Local exact two-stack lifetime placement <a id="two-stack"></a>
+## ArenaPlan two-stack lifetime placement <a id="two-stack"></a>
 
-The bounded portable two-stack adapter reuses the local structural construction on its recognized bipartite-crossing interval subset. Candidates are independently checked and the validated baseline is retained on unsupported structure, failure or regression; ordinary evidence remains checked feasible unless separate finite certification is requested.
+ArenaPlan constructs two stacks for the recognized bipartite-crossing interval subset. The portable checker validates candidates independently and retains the checked baseline on unsupported structure, failure or regression. Optimality requires separate finite certification.
 
-Evidence stage: **independent replay**. Disposition: **evaluate now**. Inspected: 2026-12-12.
+Evidence stage: **independent replay**. Disposition: **evaluate now**. Inspected: 2026-12-22.
 
 Selected sources:
 
-- [tools/vos/static_memory_structure.py](../../tools/vos/static_memory_structure.py); identity `17e040362aaaa084393d8853999b87171337ce7d1945e5f9395bff7dbb32c46d`.
-- [tools/vos/memory_planner_structure.py](../../tools/vos/memory_planner_structure.py); identity `84156a4782f93764a8badc3b2e0b23f21d896c0563a541b00880f094c1d8bb0e`.
+- [tools/arenaplan/structure.py](../../tools/arenaplan/structure.py); identity `cfacbe64bd0910eb9acbdbfb5c8918cf1319bff965776f75311a34b39497a12c`.
+- [tools/arenaplan/_stacks.py](../../tools/arenaplan/_stacks.py); identity `1d7008c0c705eaca3cd356a9ce018ff72b9ed24fd34cd5bc1b50e27e6c175ec7`.
+- [tools/arenaplan/_intervals.py](../../tools/arenaplan/_intervals.py); identity `de664492146e055a8a7ee65aedf0e40e0cddcd9325fdbde9f1f5efc095e7afde`.
 
 Assumptions and exclusions:
 

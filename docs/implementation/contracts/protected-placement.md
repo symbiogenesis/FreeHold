@@ -11,7 +11,7 @@ keeps physical protection and the simultaneous release workload open.
 
 A caller supplies the [independent inventory](../../../tools/vos/protected_placement.py#Inventory)
 before examining the candidate. It binds the exact configuration bytes, a
-[planner instance](../../../tools/vos/memory_planner.py#Instance), physical
+[planner instance](../../../tools/arenaplan/core.py#Instance), physical
 pool bases, the complete named copy and transfer population, and one display
 authorization. Each site names its planner buffer. The candidate supplies a
 placement and [observations](../../../tools/vos/protected_placement.py#Observation)
@@ -19,7 +19,7 @@ of the actual ranges, roles, transfers and scans. The trial trusts the
 inventory and observation boundary. Deriving them from one candidate would
 lose the omission check.
 
-1. Recheck [planner feasibility](../../../tools/vos/memory_planner.py#check_placement).
+1. Recheck [planner feasibility](../../../tools/arenaplan/core.py#check_placement).
    Resolve each pool against the [composition](../../../model/config/verifiedos.json)
    with the [same region reader as the RTL map](../../../tools/vos/socmap.py#composition).
    Pools occupy disjoint complete granules in single readable, writable

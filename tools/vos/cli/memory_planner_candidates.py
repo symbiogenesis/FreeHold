@@ -8,7 +8,7 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from vos import env
+from vos import arenaplan_pin, env
 from vos import memory_planner as planner
 from vos import memory_planner_candidates as candidates
 from vos.cli.memory_planner import read_json
@@ -67,11 +67,9 @@ def _run(args: argparse.Namespace, root: Path, output: Path) -> tuple[dict[str, 
                                         timeout=args.timeout, iterations=args.iterations)
             result["build"] = build
         result["input_sha256"] = inputs
-        result["sources_sha256"] = {name: candidates.digest(root / name) for name in
-                                    (candidates.PIN_PATH, candidates.BRIDGE_PATH,
-                                     "tools/vos/memory_planner_candidates.py", "tools/vos/memory_planner.py",
-                                     "tools/vos/receipts.py", "tools/vos/proofenv.py", "tools/vos/atomic.py",
-                                     "tools/vos/cli/memory_planner_candidates.py")}
+        result["sources_sha256"] = arenaplan_pin.source_identity(
+            root, candidates.PIN_PATH, candidates.BRIDGE_PATH, "tools/vos/memory_planner_candidates.py",
+            "tools/vos/cli/memory_planner_candidates.py", "tools/vos/cli/memory_planner.py")
         if held:
             output.mkdir(parents=True, exist_ok=True)
             (output / "latest-evidence.json").write_text(json.dumps(result, indent=2), encoding="utf-8", newline="")

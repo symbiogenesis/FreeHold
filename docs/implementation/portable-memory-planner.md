@@ -1,9 +1,17 @@
 # Portable static-memory planning
 
-For use outside FreeHold, [ArenaPlan](https://github.com/symbiogenesis/ArenaPlan)
-packages the planner as a Python library and command-line tool with its own
-tests and examples. FreeHold keeps its in-tree implementation so the commands
-and evidence below remain tied to this checkout.
+FreeHold uses [ArenaPlan](https://github.com/symbiogenesis/ArenaPlan) for
+placement, checking, finite replay, contract extraction, resource analysis and
+the two-stack candidate. The [vendored library](../../tools/arenaplan/) comes
+from a [pinned Git commit](../../tools/memory-planner/arenaplan.json).
+The [update procedure](../../tools/README.md#updating-arenaplan) includes an
+offline check of the imported bytes.
+
+The existing `vos` imports delegate to that library. FreeHold owns the command
+defaults, framework adapters, guest builds, external solvers and Rocq models.
+Planner, candidate and certificate receipts hash the pin and the library files
+in this checkout. Certificate replay rejects receipts with a different source
+identity, including receipts made before this integration.
 
 This is an optional host research interface for bounded components. It implements
 the placement and adapter work proposed in the desktop integration assessment.
@@ -83,7 +91,7 @@ action cannot use, including a budget set to its usual default. For example,
 `check --certify` is refused rather than returning feasibility evidence for a
 requested optimality check. Refusal happens before input files are opened.
 
-The [core](../../tools/vos/memory_planner.py) models fixed-size objects, explicit
+The [core](../../tools/arenaplan/core.py) models fixed-size objects, explicit
 active intervals and conflicts, alignment, permitted pools, reserved ranges,
 fixed locations and declared views. Instances and results preserve object
 identity. Unsupported inputs fail explicitly; callers must not erase a field
@@ -131,8 +139,8 @@ transparent offset substitutions.
 
 ## Recognized bipartite-crossing candidate
 
-The optional `--two-stack` candidate reuses the existing
-[two-laminar-stack construction](../../tools/vos/static_memory_structure.py)
+The optional `--two-stack` candidate uses ArenaPlan's
+[two-laminar-stack construction](../../tools/arenaplan/_stacks.py)
 under Q5b's comparison boundary. Its supported subset has one pool, unit
 alignment, one nonempty half-open lifetime per positive-size buffer, and no
 reserved ranges, fixed locations, aliases or explicit extra conflicts. Object
@@ -146,7 +154,7 @@ the candidate does not invoke the research module's exponential fallback.
 the peak live load, checked pool heights or the precise refusal. The normal service
 demo has alignment and explicit cross-worker conflicts, so it demonstrates refusal
 of that richer instance while retaining its usual checked result. `structure-corpus`
-uses the existing [synthetic comparison corpus](../../tools/vos/memory_planner_candidates.py)
+uses ArenaPlan's [synthetic comparison corpus](../../tools/arenaplan/_corpus.py)
 and the same explicit bound to report recognized cases and selected byte spans;
 it performs no elapsed-time measurements. Result source hashes bind the adapter,
 structural constructor and corpus owner. Unsupported controls are refused before
@@ -217,7 +225,7 @@ encoded witness. No external certificate dependency is admitted merely by naming
 one of these systems. The [literature adoption map](static-memory/literature.md)
 states each relevant donor's disposition and the evidence for adopted techniques.
 
-The [contract extractor](../../tools/vos/memory_planner_contracts.py) models bounded
+The [contract extractor](../../tools/arenaplan/contracts.py) models bounded
 control flow, exceptional outcomes, retained authority and device completion.
 Its conflicts cover the permitted paths and independent request slots. Its proof
 states the relation between those modeled hazards, the reuse gate and a legal
