@@ -25,24 +25,24 @@ from typing import TYPE_CHECKING
 
 from vos import coread, figures
 from vos import corpus as corpus_mod
-from vos.checks.counts_capcauses import cap_causes
-from vos.checks.counts_capformat import cap_format
-from vos.checks.counts_configs import (
+from vos.checks.counts_fields import GRANULE_RE, PAYLOAD_RE
+from vos.checks.counts_tagplane import TAG_PLANE, tag_plane
+from vos.register import CJ_ROW_RE, REGISTER, cj_class, cj_status
+lazy from vos.checks.counts_capcauses import cap_causes
+lazy from vos.checks.counts_capformat import cap_format
+lazy from vos.checks.counts_configs import (
     aperture_placements,
     device_region_executability,
     excluded_by_name_keys,
     shipped_configurations,
     vectorless_configurations,
 )
-from vos.checks.counts_coreclass import core_classes
-from vos.checks.counts_delta import freeze_delta
-from vos.checks.counts_fields import GRANULE_RE, PAYLOAD_RE
-from vos.checks.counts_geometry import block_geometry
-from vos.checks.counts_model import citation_window, excluded_forms, model_citations
-from vos.checks.counts_owned import owned_figures
-from vos.checks.counts_tagplane import TAG_PLANE, tag_plane
-from vos.cli import provision
-from vos.register import CJ_ROW_RE, REGISTER, cj_class, cj_status
+lazy from vos.checks.counts_coreclass import core_classes
+lazy from vos.checks.counts_delta import freeze_delta
+lazy from vos.checks.counts_geometry import block_geometry
+lazy from vos.checks.counts_model import citation_window, excluded_forms, model_citations
+lazy from vos.checks.counts_owned import owned_figures
+lazy from vos.cli import provision
 
 if TYPE_CHECKING:
     from . import Context

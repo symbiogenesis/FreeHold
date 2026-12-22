@@ -3,6 +3,7 @@
 
 import json
 import subprocess
+import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -120,6 +121,33 @@ def _callbacks_and_metadata_are_total() -> None:
                 pass
             else:
                 raise AssertionError(f"incomplete or duplicate callback binding was accepted: {callbacks!r}")
+
+
+def _binding_leaves_group_helpers_unloaded() -> None:
+    script = """
+import sys
+from pathlib import Path
+import check
+from vos.checks import counts, links, meta, pins
+
+registry = check.checkregistry.read(Path.cwd().parent)
+registry.bind((group.__name__.rpartition(".")[2], group.run) for group in check.GROUPS)
+helpers = {"vos.cli.provision", "vos.checks.counts_model", "vos.devtools",
+           "vos.source_refs", "vos.lychee"}
+if loaded := helpers.intersection(sys.modules):
+    raise RuntimeError(f"binding alone imported group helpers: {loaded}")
+if counts.provision is not meta.provision:
+    raise RuntimeError("groups must share the same provision facts")
+if not callable(counts.citation_window) or not callable(pins.devtools.inspect):
+    raise RuntimeError("missing count or pin helper")
+if not callable(links.source_refs.findings) or not callable(links.lychee.findings):
+    raise RuntimeError("missing link helper")
+if missing := helpers.difference(sys.modules):
+    raise RuntimeError(f"the real helper modules did not load on demand: {missing}")
+"""
+    done = subprocess.run([sys.executable, "-X", "lazy_imports=normal", "-c", script],
+                          cwd=TOOLS, capture_output=True, text=True, check=False, timeout=60)
+    ensure(done.returncode == 0, f"checker import isolation failed: {done.stderr}")
 
 
 def _generated_regions_preserve_authored_bytes() -> None:
@@ -261,6 +289,7 @@ def cases() -> list[Case]:
         Case("required-metadata-refuses-malformed-owners", _required_metadata_refuses_malformed_owners),
         Case("schema-inputs-fail-closed", _schema_inputs_fail_closed),
         Case("callbacks-and-metadata-are-total", _callbacks_and_metadata_are_total),
+        Case("binding-leaves-group-helpers-unloaded", _binding_leaves_group_helpers_unloaded),
         Case("generated-regions-preserve-authored-bytes", _generated_regions_preserve_authored_bytes),
         Case("region-layouts-refuse-before-any-repair", _region_layouts_refuse_before_any_repair),
         Case("suffixed-ids-keep-identity-in-views-and-holder-readers",

@@ -24,12 +24,13 @@ from collections.abc import Callable, Iterator
 from typing import TYPE_CHECKING, cast
 
 from vos import corpus as corpus_mod
-from vos import devtools, literalsearch, rtl_width
+from vos import literalsearch, rtl_width
 from vos import pins as pins_mod
 from vos.checks import generated
 from vos.checks.interims import archive_needles
 from vos.report import apart
 from vos.retained_evidence import is_compressed_evidence
+lazy from vos import devtools
 
 if TYPE_CHECKING:
     from . import Context

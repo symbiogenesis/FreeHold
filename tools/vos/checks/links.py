@@ -16,7 +16,7 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import TYPE_CHECKING
 from urllib.parse import quote
 
-from vos import lychee, sailbundle, source_refs
+lazy from vos import lychee, sailbundle, source_refs
 
 if TYPE_CHECKING:
     from markdown_it.token import Token
