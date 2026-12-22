@@ -92,6 +92,7 @@ def verify_header(report: Record, decision: Record, handoff: Record, dump: bytes
     try:
         closure = handoff["source_closure"]
         extended = holdfast_handoff_census.requires_rejections(handoff["git_revision"])
+        covered = holdfast_handoff_census.requires_operation_coverage(handoff["git_revision"])
         sources = holdfast_handoff_census.HEADER_SOURCES
         names = ["PacketHeader.ml", "PacketClightHeader.v", "packet_clight_header.py"]
         if extended:
@@ -100,6 +101,9 @@ def verify_header(report: Record, decision: Record, handoff: Record, dump: bytes
                           "packet_clight_binding.py", "packet_clight_representation.py"])
             for unit in ("Guards", "Disjoint", "Fill", "Reject"):
                 names.extend((f"PacketClight{unit}.v", f"packet_clight_{unit.lower()}.py"))
+        if covered:
+            sources = holdfast_handoff_census.COVERAGE_SOURCES
+            names.extend(["PacketClightCoverage.v", "packet_clight_coverage.py", "packet_clight_sites.py"])
         for name in names:
             path = f"tools/toolchain/{name}"
             _match(closure[path], sources[path], f"header source {name}")
@@ -110,9 +114,12 @@ def verify_header(report: Record, decision: Record, handoff: Record, dump: bytes
         _match(digest_bytes(_canonical(report["premises"])), _EXTENDED_PREMISES if extended else _PREMISES,
                "header premises")
         additions = ("guards", "disjoint", "fill", "rejections") if extended else ()
+        sections = {"internal_clight", "header", *additions}
+        if covered:
+            sections.add("operation_coverage")
         previous = decision["decision"]
         shared = {k: v for k, v in previous.items() if k not in ("checked_modules", "context_axioms")}
-        _match({k: v for k, v in report.items() if k not in ("internal_clight", "header", *additions)}, {
+        _match({k: v for k, v in report.items() if k not in sections}, {
             **{k: v for k, v in decision.items() if k != "internal_clight"},
             "decision": shared, "scope": "holdfast-packet-clight-header", "premises": report["premises"],
         }, "header decision replay")
@@ -135,6 +142,8 @@ def verify_header(report: Record, decision: Record, handoff: Record, dump: bytes
             },
         }, "header observations")
         modules = _EXTENDED_MODULES if extended else ["PacketClightHeader"]
+        if covered:
+            modules = [*modules, "PacketClightCoverage"]
         _match(report["header"], {
             "proof_source_sha256": closure["tools/toolchain/PacketClightHeader.v"], "binding_sha256": _BINDING,
             "unit_sha256": {"PacketClightHeader.v": _EXTENDED_UNIT if extended else _UNIT},
@@ -154,5 +163,9 @@ def verify_header(report: Record, decision: Record, handoff: Record, dump: bytes
 
             holdfast_clight_framing.verify_framing(report, handoff, dump)
             holdfast_clight_reject.verify_rejections(report, handoff, dump)
+        if covered:
+            from vos import holdfast_clight_coverage
+
+            holdfast_clight_coverage.verify_coverage(report, handoff, dump)
     except (AttributeError, IndexError, KeyError, OverflowError, TypeError) as error:
         raise ValueError(f"malformed packet Clight header: {error}") from error
