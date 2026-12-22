@@ -141,12 +141,18 @@ class Sandbox:
             raise SystemExit("--fix rewrites documents in place, which writes through "
                              "this sandbox's hardlinks into the template; it may only "
                              "run on the repair sandbox, which holds real copies")
+        # Only the targeted run over a Markdown-only mutation has a clean
+        # baseline for both the parser and every untouched Markdown document.
+        inputs = {}
+        if (only_rule and self.path != self.pristine and not self.fix_ok and self.touched
+                and all(path.endswith(".md") for path in self.touched)):
+            inputs["mutated_markdown"] = sorted(self.touched)
         # Validate hash-based pycs on every import and pass -B so mutated sources do
         # not write new bytecode through shared links.
         argv = [sys.executable, "--check-hash-based-pycs", "always", "-B", "-c",
-            "import sys; sys.path.insert(0, sys.argv.pop(1)); "
-            "import check; raise SystemExit(check.main())",
-            str((self.path / CHECKER).parent)] + (["--fix"] if fix else []) + (
+            "import json, sys; sys.path.insert(0, sys.argv.pop(1)); "
+            "import check; raise SystemExit(check.main(**json.loads(sys.argv.pop(1))))",
+            str((self.path / CHECKER).parent), json.dumps(inputs)] + (["--fix"] if fix else []) + (
             ["--through", through] if bool(through) else []) + (
             ["--only-rule", only_rule] if bool(only_rule) else [])
         env = None

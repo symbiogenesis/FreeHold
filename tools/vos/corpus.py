@@ -13,7 +13,7 @@ import re
 import subprocess
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
-from functools import cache, lru_cache
+from functools import cache, cached_property, lru_cache
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -110,9 +110,31 @@ class Document:
     raw: str
     lines: list[str]
     starts: list[int]
-    fenced: list[bool]
-    targets: set[str] = field(default_factory=set)
-    headings: list[tuple[int, str]] = field(default_factory=list)
+    _targets: set[str] = field(default_factory=set)
+    _index_headings: bool = False
+
+    @cached_property
+    def _structure(self) -> tuple[list[bool], list[tuple[int, str]]]:
+        try:
+            fenced, headings = _syntax(self.lines)
+        except ValueError as exc:
+            raise RuntimeError(f"{self.name}: {exc}") from exc
+        return list(fenced), list(headings)
+
+    @cached_property
+    def fenced(self) -> list[bool]:
+        return self._structure[0]
+
+    @cached_property
+    def headings(self) -> list[tuple[int, str]]:
+        return self._structure[1]
+
+    @property
+    def targets(self) -> set[str]:
+        if self._index_headings:
+            self._targets.update(slug(heading) for _, heading in self.headings)
+            self._index_headings = False
+        return self._targets
 
     def line_of(self, offset: int) -> int:
         """The 0-based line containing a raw-text offset."""
@@ -137,16 +159,16 @@ class Document:
                 yield i, m
 
 
-def _read(path: Path, name: str) -> Document:
+def _read(path: Path, name: str, *, defer_syntax: bool = False) -> Document:
     try:
         raw = path.read_bytes().decode("utf-8")
     except UnicodeDecodeError as exc:
         raise RuntimeError(f"{name} is not valid UTF-8: {exc}") from exc
 
-    return from_text(raw, name)
+    return from_text(raw, name, defer_syntax=defer_syntax)
 
 
-def from_text(raw: str, name: str) -> Document:
+def from_text(raw: str, name: str, *, defer_syntax: bool = False) -> Document:
     """Parse decoded UTF-8 `raw` text into a [`Document`](#Document)."""
     parts = raw.split("\n")
     starts: list[int] = []
@@ -159,12 +181,10 @@ def from_text(raw: str, name: str) -> Document:
         parts.pop()
     lines = [p.removesuffix("\r") for p in parts]
 
-    try:
-        fenced, headings = _syntax(lines)
-    except ValueError as exc:
-        raise RuntimeError(f"{name}: {exc}") from exc
-    return Document(name=name, raw=raw, lines=lines, starts=starts, fenced=list(fenced),
-                    headings=list(headings))
+    doc = Document(name=name, raw=raw, lines=lines, starts=starts)
+    if not defer_syntax:
+        _ = doc._structure
+    return doc
 
 
 PROSE = "docs/spec.md"
@@ -228,11 +248,6 @@ class Corpus:
         # commits rather than blobs. Neither can supply an indexed file.
         self.indexed = frozenset(tracked if indexed is None else indexed)
 
-        # Semantic citations use each file's own heading and bookmark targets.
-        for d in docs:
-            for _, heading in d.headings:
-                d.targets.add(slug(heading))
-
         # Every bookmark: where it is declared, how often, and the prose §n it sits in.
         # A bookmark may be cited more than once from the prose only by taking a -2/-3
         # suffix; the base id it belongs to is what the trace check resolves against.
@@ -244,6 +259,7 @@ class Corpus:
         self.buried: list[str] = []              # anchors code displays instead of declaring
         self.declared_twice: list[str] = []
         for d in docs:
+            d._index_headings = True
             self._read_anchors(d)
 
     def _read_anchors(self, d: Document) -> None:
@@ -409,11 +425,13 @@ def read_index(root: Path) -> Index:
     return Index(tuple(files), gitlinks, frozenset(indexed))
 
 
-def load(root: Path) -> Corpus:
+def load(root: Path, *, mutated_markdown: frozenset[str] = frozenset()) -> Corpus:
     """Load the tracked Markdown corpus (excluding `model/`), tracked file paths, and gitlink pins.
 
     Tracked files deleted from the working tree remain in `indexed` but are omitted
     from `tracked` and `docs` so each consuming rule reports their absence cleanly.
+    A Markdown mutant can defer structural parsing of unchanged, baseline-checked
+    documents. Every consumer still gets the current bytes and the same block parser.
     """
     # Read file membership, gitlink paths and pinned commits in one listing.
     # Gitlinks resolve for link and pin checks even when submodules are uninitialized.
@@ -430,7 +448,8 @@ def load(root: Path) -> Corpus:
     docs = []
     for n in sorted(names):
         try:
-            docs.append(_read(root / n, n))
+            defer = bool(mutated_markdown) and n not in mutated_markdown
+            docs.append(_read(root / n, n, defer_syntax=defer))
         except FileNotFoundError:
             # Treat deletion after listing like any missing file: let each rule
             # report its absence rather than aborting the corpus load.

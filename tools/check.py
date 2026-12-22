@@ -67,7 +67,8 @@ def _utf8_output() -> None:
 
 def run(root: Path, fix: bool = False, through: str | None = None,
         only_rule: str | None = None,
-        clock: timings.Clock | None = None) -> Reporter:
+        clock: timings.Clock | None = None, *,
+        mutated_markdown: frozenset[str] = frozenset()) -> Reporter:
     """Run the corpus checker and return its [`Reporter`](vos/report.py#Reporter).
 
     `through` stops the run after the group that decides that rule. `only_rule` runs
@@ -81,7 +82,7 @@ def run(root: Path, fix: bool = False, through: str | None = None,
         raise ValueError("--through and --only-rule are mutually exclusive")
     measured = clock or timings.Clock()
     with measured.timing("phase", "corpus load"):
-        corpus = corpus_mod.load(root)
+        corpus = corpus_mod.load(root, mutated_markdown=mutated_markdown if only_rule else frozenset())
     with measured.timing("phase", "register read"):
         reg = read_register(corpus)
     with measured.timing("phase", "artifacts read"):
@@ -159,7 +160,7 @@ def run(root: Path, fix: bool = False, through: str | None = None,
     return ctx.rep
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None, *, mutated_markdown: list[str] | None = None) -> int:
     _utf8_output()
     parser = argparse.ArgumentParser(
         description="Check every derived fact against the artifact that owns it.")
@@ -180,7 +181,7 @@ def main(argv: list[str] | None = None) -> int:
     clock = timings.Clock(cpu=True, origin=_IMPORTING.wall)
     clock.span("phase", "imports", _IMPORTING, _IMPORTED)
     report = run(corpus_mod.find_root(), fix=args.fix, through=args.through,
-                 only_rule=args.only_rule, clock=clock)
+                 only_rule=args.only_rule, clock=clock, mutated_markdown=frozenset(mutated_markdown or ()))
     print("\n".join(report.out))
     timings.write(record, clock.units())
     return 1 if report.findings else 0

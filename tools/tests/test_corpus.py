@@ -171,6 +171,69 @@ def _launcher_import_does_not_require_parser() -> None:
            f"root discovery must run before third-party dependencies are available: {done.stderr}")
 
 
+def _mutant_defers_only_unused_structure() -> None:
+    files = {"edit.md": "# Changed\n", "unused.md": "Title\n===\n\n    example\n",
+             "anchors.md": '# Anchor\n<a id="here"></a>\n~~~\n<a id="hidden"></a>\n'}
+    with sandbox_tree(files) as root:
+        eager = corpus_mod.load(root)
+        with patch.object(corpus_mod, "_syntax", wraps=corpus_mod._syntax) as parse:
+            mutant = corpus_mod.load(root, mutated_markdown=frozenset({"edit.md"}))
+            ensure(parse.call_count == 2 and mutant.buried == eager.buried,
+                   "the edited document and anchor owners require immediate parsing")
+            unused = mutant.by_name["unused.md"]
+            ensure(unused.raw == files["unused.md"] and parse.call_count == 2,
+                   "reading raw input should not force an unused structural parse")
+            (root / "unused.md").write_bytes(b"Other\n===\n\n    example\n")
+            for doc in mutant.docs:
+                prior = eager.by_name[doc.name]
+                ensure((doc.targets, doc.headings, doc.fenced, doc.starts) ==
+                       (prior.targets, prior.headings, prior.fenced, prior.starts),
+                       f"deferred syntax changed the original snapshot for {doc.name}")
+            ensure(parse.call_count == len(files), "each document must parse exactly once")
+        again = corpus_mod.load(root, mutated_markdown=frozenset({"edit.md"}))
+        ensure(again.by_name["unused.md"].targets == {"other"},
+               "a new invocation must see new bytes even at the same size")
+
+
+def _mutant_keeps_eager_refusals() -> None:
+    with sandbox_tree({"edit.md": "ordinary\n", "other.md": "ordinary\n"}) as root:
+        edited = frozenset({"edit.md"})
+        for name, data in (("edit.md", b"first\r# heading\n"), ("other.md", b"\xff")):
+            path = root / name
+            path.write_bytes(data)
+            errors = []
+            for changed in (frozenset(), edited):
+                try:
+                    corpus_mod.load(root, mutated_markdown=changed)
+                except RuntimeError as exc:
+                    errors.append(str(exc))
+            ensure(len(errors) == 2 and errors[0] == errors[1] and name in errors[0],
+                   f"the same malformed input must fail both loads: {errors}")
+            path.write_bytes(b"ordinary\n")
+
+
+def _mutant_worker_only_defers_markdown_cases() -> None:
+    from vos.cli.selftest import Sandbox
+
+    probe = ("import json, sys\n"
+             "def main(**kwargs):\n"
+             "    print(json.dumps([sys.argv[1:], kwargs]))\n")
+    with sandbox_tree({"tools/check.py": probe}) as root:
+        box = Sandbox(root, root.parent)
+        box.touched.update({"one.md", "two words.md"})
+        code, out, _ = box.check(only_rule="K-01")
+        ensure(code == 0 and json.loads(out[0]) == [
+            ["--only-rule", "K-01"], {"mutated_markdown": sorted(box.touched)}],
+            f"targeted worker lost its changed document names: {out}")
+        code, out, _ = box.check()
+        ensure(code == 0 and json.loads(out[0]) == [[], {}],
+               f"survivors require a complete fresh parse: {out}")
+        box.touched.add("tools/check.py")
+        code, out, _ = box.check(only_rule="K-01")
+        ensure(code == 0 and json.loads(out[0]) == [["--only-rule", "K-01"], {}],
+               f"a changed parser must have no deferred inputs: {out}")
+
+
 def _fenced_register_entries_are_examples() -> None:
     text = ("## §1. Goals\n~~~\n**R-01-001** MUST: example\n"
             "· Accept: example\n· Trace: CJ-T\n~~~\n"
@@ -468,6 +531,9 @@ def cases() -> list[Case]:
         Case("headings-follow-markdown-structure", _headings_follow_markdown_structure),
         Case("markdown-source-maps-preserve-raw-offsets", _markdown_source_maps_preserve_raw_offsets),
         Case("structural-parse-matches-complete-markdown", _structural_parse_matches_complete_markdown),
+        Case("mutant-defers-only-unused-structure", _mutant_defers_only_unused_structure),
+        Case("mutant-keeps-eager-refusals", _mutant_keeps_eager_refusals),
+        Case("mutant-worker-only-defers-markdown-cases", _mutant_worker_only_defers_markdown_cases),
         Case("launcher-import-does-not-require-parser", _launcher_import_does_not_require_parser),
         Case("fenced-register-entries-are-examples", _fenced_register_entries_are_examples),
         Case("fence-unclosed-runs-to-eof", _fence_unclosed_runs_to_eof),
