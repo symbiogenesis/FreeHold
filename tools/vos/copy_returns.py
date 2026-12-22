@@ -196,7 +196,10 @@ def _observe(analysis: _Analysis, base: int, code: bytes, layout: dict[str, Any]
                         or int(word, 16) != dialect.encode("cjalr", [1, 1, 0], pc)):
                     raise ValueError("copy caller failed to establish its return right")
                 frames.append(_Invocation(top, pc + 4, link))
-                expected = (layout["public_abi_addresses"][call["entry"]],)
+                entry = layout["public_abi_addresses"][call["entry"]]
+                if type(entry) is not int:
+                    raise ValueError("invalid copy entry address")
+                expected = (entry,)
             elif base <= pc < base + len(code):
                 raise ValueError("copy code entered outside caller")
             continue

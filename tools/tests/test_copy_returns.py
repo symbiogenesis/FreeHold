@@ -18,7 +18,7 @@ def _static() -> None:
     sites = copy_returns._decode(code, base, inventory)
     check = partial(copy_returns._analyze, entries=layout["public_abi_addresses"], limit=copy_activation.STACK_BYTES)
     trial = check(sites)
-    ensure(trial.private_roots and len(sites) * 4 == len(selected.body) and len(sites) > len(trial.reachable),
+    ensure(bool(trial.private_roots) and len(sites) * 4 == len(selected.body) and len(sites) > len(trial.reachable),
            "private code must be classified independently of public reachability")
     limit = max(trial.bounds.values())
     ensure(check(sites, limit=limit).bounds == trial.bounds, "exact frame limit must fit")

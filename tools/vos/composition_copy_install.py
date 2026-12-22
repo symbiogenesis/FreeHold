@@ -125,11 +125,11 @@ def _handover(controller: copy_activation.Controller, loads: image.FixedElfLoads
             bits = int(raw, 16)
             if not bound:
                 registers[int(reg)] = int(tag), bits
-            elif tag == "1" and bits not in allowed and not stack_start <= bits <= stack_start + stack.size:
+            elif (tag == "1" and bits not in allowed and not stack_start <= bits <= stack_start + stack.size
+                  and (reg != "1" or int(insn, 16) != dialect.encode("cjalr", [1, 1, 0], pc))):
                 # The call replaces the forward sentry with the exact backward link
                 # validated by the [activation reader](composition_copy_activation.py#observe_isolated).
-                if reg != "1" or int(insn, 16) != dialect.encode("cjalr", [1, 1, 0], pc):
-                    raise ValueError("caller received undeclared tagged authority after activation")
+                raise ValueError("caller received undeclared tagged authority after activation")
     if not bound:
         raise ValueError("missing copy activation boundary")
     return {"entry": entry.describe(), "trap": handler.describe(), "mtdc": frame.describe(),

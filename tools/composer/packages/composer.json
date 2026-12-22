@@ -180,7 +180,7 @@
     },
     {
       "path": "tools/vos/composition_copy_install.py",
-      "sha256": "e5b13228ea5c2e6d1e9e8eb8e58a7f8a2ebb43102a598d56d7dc19f3fa90a2a3"
+      "sha256": "41eb807ef421b6699cf4f0360b17c043100c385a32d8cbd1884853cd274e595f"
     },
     {
       "path": "tools/vos/composition_mmode.py",
@@ -228,7 +228,7 @@
     },
     {
       "path": "tools/vos/copy_returns.py",
-      "sha256": "ecc2ae7f489824aee326522ed085950804cb3b3c3082d9576ceb6934e3ea16ab"
+      "sha256": "456e88f5e6dc1465c19fc8c068eb3989b97d15d12cdac8b08edc18449940bfdc"
     },
     {
       "path": "tools/vos/copy_service.py",
