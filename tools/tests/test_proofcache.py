@@ -16,6 +16,7 @@ import sys
 import tempfile
 import threading
 import time
+from itertools import combinations
 from pathlib import Path
 from unittest.mock import patch
 
@@ -1064,6 +1065,19 @@ def _shared_library_snapshot() -> None:
             raise AssertionError("an unreadable loaded library became a reusable identity")
 
 
+def _minimal_library_roots() -> None:
+    base = Path.cwd()
+    paths = [base, base / "lib", base / "lib" / "a", base / "lib" / "b",
+             base / "lib" / "a" / "inner", base / "lib64"]
+    for size in range(len(paths) + 1):
+        for selected in combinations(paths, size):
+            expected = sorted(path for path in selected
+                              if not any(path != other and path.is_relative_to(other)
+                                         for other in selected))
+            ensure(gate._library_roots(set(selected)) == expected,
+                   f"the trees to hash changed for {selected}")
+
+
 def _context_hashes_library_bytes() -> None:
     with tempfile.TemporaryDirectory(prefix="vos-proof-context-") as temporary:
         work = Path(temporary)
@@ -1500,6 +1514,7 @@ def cases() -> list[Case]:
                  _the_compilers_reading_covers_checked_sealed_fields),
             Case("sealed-reading-runs-one-framed-query", _the_sealed_reading_runs_one_framed_query),
             Case("shared-library-snapshot", _shared_library_snapshot),
+            Case("minimal-library-roots", _minimal_library_roots),
             Case("proof-cache-library-identities", _context_hashes_library_bytes, lane="guest"),
             Case("proof-workspace-lock-follows-a-move", _the_lock_follows_a_moved_workspace,
                  lane="guest"),

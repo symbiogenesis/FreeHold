@@ -234,7 +234,7 @@ def _combine_witnesses(own: _WitnessFacts, imported: tuple[_WitnessFacts, ...]) 
 
 @dataclass(frozen=True)
 class ProofAnalysis:
-    """Run-local lexical analysis shared by dependency scheduling and witness audits."""
+    """Run-local analysis shared by scheduling, precompile checks and witness audits."""
 
     index: proofs_mod.SourceIndex
     witnesses: Mapping[Path, Witnesses]
@@ -703,7 +703,8 @@ def _check_source(root: Path, source: Path, sources: list[Path] | ProofAnalysis,
     try:
         text = (sources.index.texts[source] if isinstance(sources, ProofAnalysis)
                 else source.read_text(encoding="utf-8"))
-        for reason, findings in proofaudit.precompile_refusals(text):
+        audit = sources.index.statements[source] if isinstance(sources, ProofAnalysis) else text
+        for reason, findings in proofaudit.precompile_refusals(audit):
             raise proofaudit.AuditError(reason + "; ".join(findings))
         if not compiled:
             done = _compile(root, source)
@@ -1081,6 +1082,11 @@ def _unread_require(sentences: Iterable[str]) -> bool:
                and not proofs_mod.REQUIRE.fullmatch(sentence) for sentence in sentences)
 
 
+def _library_roots(paths: set[Path]) -> list[Path]:
+    """Keep each resolved library tree once, even when LoadPath lists every subdirectory."""
+    return sorted(path for path in paths if paths.isdisjoint(path.parents))
+
+
 def _cache_context(work: Path, sources: list[Path]) -> dict[str, object] | None:
     """Hash installed libraries, shared objects, load paths, and environment variables for cache reuse."""
     source_sentences = [sentence for source in sources
@@ -1108,18 +1114,16 @@ def _cache_context(work: Path, sources: list[Path]) -> dict[str, object] | None:
         listing = re.sub(r"\n\s+(/)", r" \1", paths.stdout).splitlines()
         if not listing or listing[0] != "Installed / Logical Path / Physical path:":
             return None
+        workspace_path = work.resolve()
         for line in listing[1:]:
             found = re.fullmatch(r"\s*(?:i\s+)?(?:<>|[\w.]+)\s+(/.+)", line)
             if found is None:
                 return None
             path = Path(found.group(1)).resolve()
-            if path != work.resolve():
+            if path != workspace_path:
                 roots.add(path)
-        # Print LoadPath lists every subdirectory. Hash each tree only once.
-        minimal = sorted(path for path in roots
-                         if not any(path != other and path.is_relative_to(other) for other in roots))
         files: dict[str, str] = {}
-        for directory in minimal:
+        for directory in _library_roots(roots):
             if not directory.is_dir():
                 return None
             for path in sorted(directory.rglob("*")):
