@@ -83,9 +83,13 @@ Each mutation case and sorted behavioral module has one shard by position.
 Modules with `INDEPENDENT_CASES = True` retain their positions but distribute
 their deterministic, isolated cases across shards by stride. [Host matrix](../.github/workflows/host-gates.yml)
 
-Each mutation uses a fresh checker process in a private sandbox and runs through
-the deciding group (`check.py --through`). Survivors run the whole checker. The
-template compiles checked-hash bytecode outside its index. Children validate the
+Each mutation uses a fresh checker process in a private sandbox. It runs the
+deciding group and its prerequisites (`check.py --only-rule`). After a clean
+baseline, a Markdown-only mutation parses changed documents immediately and
+reads unchanged documents' block structure on demand. Every document still
+undergoes UTF-8 validation. Survivors run the whole checker.
+
+The template compiles checked-hash bytecode outside its index. Children validate the
 hashes against their sources and disable cache writes so mutants load changed
 code. Each shard checks the immutable baseline while preparing case sandboxes,
 then checks registry coverage. A repair-only run builds only its private sandbox.
@@ -1138,7 +1142,10 @@ The corpus check includes K-110's validation of the shared instructions.
 behavioral suite. CI partitions the mutation and behavioral cases using
 `--shard INDEX/TOTAL` with platform-specific counts and runs the remaining
 members in a separate `--unpartitioned` job on each OS. For prose-only changes,
-the workflow selects `check` and `markdown` on both operating systems.
+the workflow runs `gate --docs` on both operating systems. It starts `check`
+and `markdown` together after one locked environment setup. Both reports
+appear in declaration order and both must pass. This selection rejects
+`--fix`, `--tests`, `--shard` and `--unpartitioned`.
 [Change selection](ci/README.md#change-selection)
 
 Model hooks run when the selection includes their inputs. Both platform
@@ -1150,10 +1157,10 @@ mutation or module population is refused.
 If that pass completes, the fresh checker verdict reflects the repaired tree.
 A repair pass that crashes or times out stops the validation wave.
 
-The selftest copies the working tree into its sandboxes, so mutations finish before
-it starts. Each sandbox runs the generated-artifact checks too: a generator's cost
-is multiplied by the mutant population. Keep generators small and measure them
-before adding work to every gate run.
+The selftest copies the working tree into its sandboxes, so finish edits before
+it starts. The baseline, repair passes and any mutation whose group depends on
+generated artifacts pay the cost of their generators. Keep generators small
+and measure them before adding work to these checks.
 
 Tooling consolidation preserves each consumer's complete input population and
 acceptance decisions. The [retirement plan](../PLAN.md#coverage-preserving-tooling-retirement)

@@ -5,10 +5,8 @@ import copy
 import json
 import os
 import re
-import runpy
 import subprocess
 import sys
-import tempfile
 import textwrap
 import urllib.error
 import urllib.request
@@ -385,26 +383,27 @@ def _aggregate_faults(contents: str) -> list[str]:
 def _aggregate_outcome_faults(contents: str) -> list[str]:
     verdict = _step_texts(_workflow_jobs(contents)["host-gates"])[-1]
     script = textwrap.dedent(verdict.split("        run: |\n", 1)[1])
-    with tempfile.TemporaryDirectory(prefix="vos-aggregate-") as temporary:
-        path = Path(temporary) / "aggregate.py"
-        path.write_text(script, encoding="utf-8")
-        results = ("SCOPE_RESULT", "SHARDS_RESULT", "DOCS_RESULT", "HOOKS_RESULT")
-        for full, hooks in product(("true", "false", ""), repeat=2):
-            for outcomes in product(("success", "skipped", "failure", "cancelled"), repeat=4):
-                environment = dict(zip(results, outcomes, strict=True), HOST_FULL=full, MODEL_HOOKS=hooks)
-                expected = (outcomes[0] == "success" and full in {"true", "false"}
-                            and hooks in {"true", "false"}
-                            and outcomes[1] == ("success" if full == "true" else "skipped")
-                            and outcomes[2] == ("skipped" if full == "true" else "success")
-                            and outcomes[3] == ("success" if hooks == "true" else "skipped"))
-                accepted = True
-                with patch.dict(os.environ, environment):
-                    try:
-                        runpy.run_path(str(path), run_name="__main__")
-                    except SystemExit as error:
-                        accepted = error.code in (None, 0)
-                if accepted != expected:
-                    return [f"aggregate gave {accepted}, expected {expected}: {environment}"]
+    # Compile the tracked step once. Each outcome gets fresh globals and its
+    # own environment without clearing and repopulating the OS environment.
+    code = compile(script, ci.HOST, "exec")
+    ambient = os.environ.copy()
+    results = ("SCOPE_RESULT", "SHARDS_RESULT", "DOCS_RESULT", "HOOKS_RESULT")
+    for full, hooks in product(("true", "false", ""), repeat=2):
+        for outcomes in product(("success", "skipped", "failure", "cancelled"), repeat=4):
+            environment = dict(zip(results, outcomes, strict=True), HOST_FULL=full, MODEL_HOOKS=hooks)
+            expected = (outcomes[0] == "success" and full in {"true", "false"}
+                        and hooks in {"true", "false"}
+                        and outcomes[1] == ("success" if full == "true" else "skipped")
+                        and outcomes[2] == ("skipped" if full == "true" else "success")
+                        and outcomes[3] == ("success" if hooks == "true" else "skipped"))
+            accepted = True
+            with patch.object(os, "environ", ambient | environment):
+                try:
+                    exec(code, {"__name__": "__main__"})  # noqa: S102 - Exercise the tracked workflow verbatim.
+                except SystemExit as error:
+                    accepted = error.code in (None, 0)
+            if accepted != expected:
+                return [f"aggregate gave {accepted}, expected {expected}: {environment}"]
     return []
 
 
@@ -1166,10 +1165,17 @@ def _workflow_checkout_validation() -> None:
         helper.write_bytes((ROOT / REVISION_HELPER).read_bytes())
         (root / "side").mkdir()
 
+        # All guards read the same fixture. Change HEAD only between revisions,
+        # still running every job's script in a fresh interpreter.
+        current = sibling
+
         def guard(script: str, checkout: str, requested: str, main: str, ref: str,
                   reading_base: str = "", performance_base: str = "", *,
                   checkout_path: str = "") -> subprocess.CompletedProcess[str]:
-            _git(root, "checkout", "--detach", checkout)
+            nonlocal current
+            if checkout != current:
+                _git(root, "checkout", "--detach", checkout)
+                current = checkout
             environment = dict(os.environ, REQUESTED_REVISION=requested, DISPATCH_REF=ref,
                                DISPATCH_MAIN_SHA=main, READING_BASE=reading_base,
                                PERFORMANCE_BASE=performance_base)
@@ -1280,6 +1286,39 @@ def _workflow_dispatch_checkout_keeps_history() -> None:
                    f"({fragment!r}): {found!r}")
         found = _checkout_depth_faults(_in_job(contents, job, line, "          fetch-depth: 0\n"), job)
         ensure(not found, f"full history on every run is accepted: {found!r}")
+    guest = (ROOT / ".github/workflows" / ci.GUEST).read_text(encoding="utf-8")
+    ensure(not _checkout_depth_faults(guest, "guest-gates"),
+           "guest dispatches need full history for the ancestry and reading checks")
+
+
+def _sparse_planning() -> None:
+    """Run the actual selector with just the files the planning job requests."""
+    host = (ROOT / ".github/workflows" / ci.HOST).read_text(encoding="utf-8")
+    checkout = _step_block(_step_texts(_job_text(host, "scope"))[0], "with")
+    ensure("          fetch-depth: 0" in checkout and "          sparse-checkout-cone-mode: false" in checkout,
+           "the complete comparison needs full history even for a push")
+    files = [line.strip() for line in checkout if line.startswith("            ")]
+    ensure("tools/pyproject.toml" in files, "the planner needs the pinned interpreter manifest")
+    sources = {name: (ROOT / name).read_text(encoding="utf-8") for name in files}
+    with sandbox_tree({**sources, "model/core.sail": "old\n"}) as root:
+        _fixture_identity(root)
+        _git(root, "commit", "-qm", "base")
+        base = _git(root, "rev-parse", "HEAD")
+        _git(root, "mv", "model/core.sail", "README.md")
+        _git(root, "commit", "-qm", "rename outside sparse paths")
+        _git(root, "sparse-checkout", "set", "--no-cone", *files)
+        ensure(not (root / "README.md").exists(), "fixture still carries the renamed file")
+        event = root / "event.json"
+        event.write_text(json.dumps({"before": base}), encoding="utf-8")
+        env = dict(os.environ, GITHUB_EVENT_NAME="push", GITHUB_RUN_ATTEMPT="1",
+                   GITHUB_EVENT_PATH=str(event), CI_REVISION=_git(root, "rev-parse", "HEAD"),
+                   GITHUB_OUTPUT=str(root / "output"), GITHUB_STEP_SUMMARY=str(root / "summary"))
+        done = subprocess.run([sys.executable, "-IS", "tools/ci/select_changes.py"],
+                              cwd=root, env=env, capture_output=True, text=True, timeout=30, check=True)
+        result = json.loads(done.stdout)
+        ensure(result["paths"] == ["README.md", "model/core.sail"]
+               and result["host_full"] is True and result["model_hooks"] is True,
+               f"sparse planning must still see both sides of an off-tree rename: {result!r}")
 
 
 # The step that checks a dispatched revision, and the conjunct each later step that runs
@@ -1520,6 +1559,7 @@ def cases() -> list[Case]:
             Case("workflow-checkout-validation", _workflow_checkout_validation),
             Case("workflow-dispatch-checkout-keeps-history",
                  _workflow_dispatch_checkout_keeps_history),
+            Case("sparse-planning-keeps-complete-diffs", _sparse_planning),
             Case("workflow-instrument-guards", _workflow_instrument_guards),
             Case("workflow-refused-dispatch", _workflow_refused_dispatch),
             Case("workflow-reading-base-through-environment",

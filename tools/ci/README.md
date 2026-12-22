@@ -54,6 +54,13 @@ Pull requests compare the head with its merge base and test the merge commit.
 Pushes compare the event's before and after revisions. Both host aggregates
 require a passing plan and every selected job.
 
+The planner checks out only its Python inputs. It reads the full commit and
+tree history with a name-only diff and rename detection disabled, including
+paths outside the sparse checkout. Dispatch guards retain full ancestry in
+each job. Jobs that can extract a historical checker or proof tree also fetch
+historical file contents. Other shards, model hooks and the model and RTL
+lanes need only the current tree's contents.
+
 The local handoff freezes an advisory comparison with the local
 `refs/remotes/<remote>/main`. It records the settled revision, base, changed
 paths and recommended scope. The tracking ref can be stale.

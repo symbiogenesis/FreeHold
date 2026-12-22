@@ -6,15 +6,17 @@ import io
 import json
 import os
 import subprocess
-from contextlib import redirect_stdout
+import threading
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from typing import cast
 from unittest.mock import patch
 
 from ci import select_changes as hosted
-from tests.harness import Case, ensure, sandbox_tree
+from tests.harness import TOOLS, Case, ensure, sandbox_tree
 from vos import ci_scope as scope
 from vos import corpus, source_refs
+from vos.cli import gate
 
 INDEPENDENT_CASES = True
 
@@ -51,6 +53,35 @@ def _classifications() -> None:
         ensure(scope.classify(paths)
                == {"host_full": True, "model_hooks": hooks, "guest_lanes": lanes},
                f"source selection is the union of consuming lanes: {paths}")
+
+
+def _document_wave() -> None:
+    workflow = (TOOLS.parent / ".github/workflows/host-gates.yml").read_text(encoding="utf-8")
+    docs = workflow.split("\n  docs-checks:\n", 1)[1].split("\n  model-hooks:\n", 1)[0]
+    ensure(docs.count("        run: python tools/run.py gate --docs\n") == 1,
+           "each documentation runner must launch the document gate once")
+    barrier = threading.Barrier(2)
+
+    def launch(root: Path, member: gate.Launch, record: Path | None = None) -> gate.Result:
+        barrier.wait(timeout=5)
+        return gate.Result(member, int(member.tool == failure), [])
+
+    for failure in ("", "check", "markdown"):
+        output = io.StringIO()
+        with patch.object(gate, "_launch", launch), redirect_stdout(output):
+            code = gate.main(["--docs"])
+        reports = [line.split(":", 1)[0] for line in output.getvalue().splitlines()
+                   if line.startswith("--- ")]
+        ensure(reports == ["--- check", "--- markdown"] and code == int(bool(failure)),
+               f"both document checks must run together and decide the result: {output.getvalue()}")
+    for extra in (["--fix"], ["--tests"], ["--shard", "1/2"], ["--unpartitioned"]):
+        with redirect_stderr(io.StringIO()), patch.object(gate, "run", side_effect=AssertionError):
+            try:
+                gate.main(["--docs", *extra])
+            except SystemExit as error:
+                ensure(error.code == 2, f"conflicting document gate options: {extra}")
+            else:
+                raise AssertionError(f"document gate ignored {extra}")
 
 
 def _source_backlinks_keep_prose_check() -> None:
@@ -224,6 +255,7 @@ def _malformed_journal() -> None:
 
 def cases() -> list[Case]:
     return [Case("known-prose-and-source-consumers", _classifications),
+            Case("document-checks-run-together-and-both-decide", _document_wave),
             Case("prose-heading-edits-retain-source-backlinks", _source_backlinks_keep_prose_check),
             Case("complete-git-comparisons-and-full-fallbacks", _comparisons),
             Case("hosted-push-pr-and-manual-selection", _hosted_events),

@@ -12,9 +12,9 @@ Run with `--fix` to repair derived artifacts and arithmetic figures (generated v
 asserted counts, compounded products, coverage-matrix standing cells, and checklist
 totals and shares) from their owners. All other findings require manual edits.
 
-`--through K-nn` stops after the group that decides that rule. Because each group reads
-only what earlier groups computed, the rule's verdict matches a full run;
-[`selftest`](vos/cli/selftest.py#main) uses this to evaluate one rule's mutant at a time.
+`--through K-nn` stops after the group that decides that rule.
+[`selftest`](vos/cli/selftest.py#main) uses `--only-rule K-nn` to run the deciding
+group and its prerequisites, then runs the full checker if the mutant survives.
 
 When [`timings.claim`](vos/timings.py#claim) is active (under `run.py --summary`), wall
 and CPU durations for each fixed phase, check group, and generated-artifact row are
