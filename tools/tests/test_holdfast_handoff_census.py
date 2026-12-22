@@ -164,7 +164,9 @@ def _reconstruction_census() -> None:
     reject(handoff, "source_closure")
     closure = handoff["source_closure"]
     del closure["tools/toolchain/verifiedos_handoff.py"]
-    closure.update(holdfast_handoff_census.REJECTION_SOURCES)
+    closure.update(holdfast_handoff_census.COVERAGE_SOURCES)
+    pools = handoff["local_producers"]["Q25bx"]["live_check"]
+    pools.update({"case_count": 5, "rocq_replayed": True})
     loan = handoff["local_producers"]["Q25fg"]
     loan["local_status"] = "closed"
     sibling = "tools/toolchain/loan_pair_routes.py"
@@ -188,6 +190,9 @@ def _reconstruction_census() -> None:
     changed = deepcopy(handoff)
     changed["local_producers"]["Q25fg"]["live_check"]["siblings"][sibling]["accepted"] = False
     reject(changed, "siblings")
+    changed = deepcopy(handoff)
+    changed["local_producers"]["Q25bx"]["live_check"]["rocq_replayed"] = False
+    reject(changed, "Q25bx rocq_replayed")
     for path in (
         "tools/toolchain/__init__.py", "tools/toolchain/hashing.py", "tools/toolchain/commit_trace.py",
         "tools/toolchain/source.py", "tools/toolchain/elaborate_protocol.py", "tools/toolchain/elaborate.py",
@@ -204,6 +209,9 @@ def _reconstruction_census() -> None:
         "tools/toolchain/PacketClightGuards.v", "tools/toolchain/PacketClightLink.v",
         "tools/toolchain/PacketClightDisjoint.v", "tools/toolchain/PacketClightFill.v",
         "tools/toolchain/PacketClightReject.v", "tools/toolchain/PacketReject.ml",
+        "tools/toolchain/PacketClightCoverage.v", "tools/toolchain/packet_clight_coverage.py",
+        "tools/toolchain/import_reads.py", "tools/toolchain/c11_oracle.py", "tools/toolchain/copy_service_trial.py",
+        "tools/toolchain/bounded_pool.py", "tools/rocq/pool_links.v", "examples/pool_links.hf",
         "tools/toolchain/packet_clight_binding.py", "tools/toolchain/packet_clight_reject.py",
         "tools/toolchain/native_packet_replay.py", "tools/toolchain/native_payload_replay.py",
         "tools/rocq/native_packet.v", "tools/rocq/native_payload.v",
@@ -266,6 +274,10 @@ def _native_export_transition() -> None:
     ensure(not rejections(holdfast_handoff_census.HEADER_REVISION), "first header predates guard execution")
     for revision in (holdfast_handoff_census.REJECTION_REVISION, "1" * 40):
         ensure(rejections(revision), "new pins require all four rejection exits")
+    coverage = holdfast_handoff_census.requires_operation_coverage
+    ensure(not coverage(holdfast_handoff_census.REJECTION_REVISION), "original rejection replay predates coverage")
+    for revision in (holdfast_handoff_census.COVERAGE_REVISION, "1" * 40):
+        ensure(coverage(revision), "new pins require an exact operation inventory")
     for requires in (holdfast_handoff_census.requires_packet_loop, holdfast_handoff_census.requires_slots):
         ensure(not requires(handoff["git_revision"]), "first schema 2 pin predates the new replays")
         ensure(requires("1" * 40), "future pins must retain the caller, loop and slot checks")

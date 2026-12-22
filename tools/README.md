@@ -488,6 +488,49 @@ also generate their review documents. K-88 checks these views and their source
 validators; `check --fix` regenerates them. These checks establish declaration
 consistency, not parser derivation, device behavior or physical qualification.
 
+### HoldFast development clients
+
+Run `holdfast-pin replay` once in the integration lane. If that lane has
+already run `prepare-freehold` and `check-packet-header` for the same slice,
+keep the original build directories and the header JSON beside the pilot
+directory as `packet-header.json`. Pass `--prepared-pilot <guest-directory>`
+and `--prepared-header-sha256 <reviewed-digest>` to reuse that report.
+The [header reader](vos/holdfast_clight_header.py#verify_header) still checks
+the decision, compiler, dump, proof context and negative controls.
+The [operation inventory](vos/holdfast_clight_coverage.py#verify_coverage)
+reconstructs each builtin's signature, type theorem, external premise and
+memory effect. A site outside the observed fragment gets no credit. Every
+implementation premise inside it remains conditional.
+
+After publication, `holdfast-pin native-ir --prepared-pilot <guest-directory>`
+reads both schema 2 clients, the slot proof report and the projected
+Rocq input from the same review. All four digests must match the active
+packet replay before any file is staged. The command still runs the schema 1,
+packet and payload checks and the bounded interpreter. Omitting the option
+requests fresh exports and a new slot proof.
+
+The Q25ba replay exercises two FreeHold clients alongside the frozen packet
+and copy workloads.
+
+- [StageInto](holdfast/Stage.hf) borrows writable destination elements and
+  uses the iteration index to fetch a prefix of a disjoint source. The
+  [host observer](vos/holdfast_stage.py#observe) compiles the plain lowering,
+  an instrumented copy and each defect separately. It compares the result,
+  entire arena and ordered accesses with an independent model. A duplicate
+  source read changes the access log even when it preserves every byte.
+- The [pool comparison](vos/holdfast_pool.py#specs) projects the host
+  allocator's transitions onto `check-pool --rocq`. It checks the state
+  at refusal, the retained copy and peak and final memory charges. The host
+  fixture owns the reader identities and its barrier and sweep sequence.
+
+Offline `holdfast-pin readiness` reconstructs these expectations from the
+local source and pool model and checks the retained reports and transcript
+digests. Compiling the C and replaying the proofs require the guest.
+The [copy provider reader](vos/holdfast_copy.py#verify_providers) also
+checks the package locks, imported calls and release effects against the
+pilot producer. Keep the installed call path and the held-out comparison
+under the [adoption decision](../PLAN.md#holdfast-adoption-decision).
+
 ### Offline HoldFast interface export
 
 Run these commands at the FreeHold checkout root. Use a fresh directory for
@@ -542,8 +585,8 @@ directory, outside the workspace. Run the following read-only comparison.
 python tools/run.py holdfast-interfaces compare out/holdfast-interfaces --lock out/interfaces.lock --report out/interfaces-report.json
 ```
 
-`compare` accepts two regular files under `out/`, each at most 1 MiB.
-It checks the export again and reconstructs the standalone package instance,
+Each lock and report must be a regular file under `out/` of at most 1 MiB.
+`compare` checks the export again and reconstructs the standalone package instance,
 typed definition digests and UTF-8 byte ranges from the FreeHold inputs.
 It matches the report to the exact lock and input bytes, checks the ring
 end of each copy-service link and requires a kernel-checked report of
@@ -559,11 +602,36 @@ The test detects changes to the interpretation of those historical bytes
 even when the current declarations or pilot pin have changed.
 [HoldFast interface mapping fixture](../docs/implementation/retained-evidence/holdfast-interfaces-e817759-20261220/manifest.json), SHA256 `e7788eabe18622d5d902fc8537cc25d6f723bf109ac5b1a8a9e9fd564f00e291`.
 
-FreeHold exported the same package for the
-[HoldFast interface comparison at `6827a59`](../docs/implementation/retained-evidence/holdfast-interfaces-6827a59-20261221/manifest.json), SHA256 `9d51f661719571ae9395198cd93347e52aead0af4a076e2c1a5247464fb7295d`.
-The fresh lock and proof report agree on copy bounds, slot indexing,
-register directions and packet extent. Keep this comparison independent
-of the pin replay.
+To check an importing client, copy the export to a separate `CLIENTS`
+workspace. Put HoldFast's `examples/interface-packages/review/` beside
+`freehold/` in that copy. Run the following commands in HoldFast.
+
+```text
+python tools/run.py holdfast-parser lock-package CLIENTS review v1 --output review.lock
+python tools/run.py holdfast-parser check-assurance CLIENTS review.lock --preset safe --replay > review-assurance.json
+```
+
+Copy both new files to FreeHold's `out/` and include them in the comparison.
+
+```text
+python tools/run.py holdfast-interfaces compare out/holdfast-interfaces --lock out/interfaces.lock --report out/interfaces-report.json --client-lock out/review.lock --client-report out/review-assurance.json
+```
+
+The [client reader](vos/holdfast_interface_review.py#_client) rebuilds
+the lock from the standalone producer and package, and the reviewed
+`Review.Interfaces` manifest and source digests. It checks Safe coverage
+of every mapped definition, the client declarations and the reported
+kernel proofs of `Slot` and `Boundaries`. HoldFast owns the proof replay
+and the individual claim bindings to generated Gallina.
+
+The [HoldFast interface comparison and client replay at `5a30781`](../docs/implementation/retained-evidence/holdfast-interfaces-5a30781-20261221/manifest.json), SHA256 `024a7af30447aa64947510b869d8ca70c7bd47f6cccd5f42df534fbb371c6108`,
+used the same exported bytes as the
+[comparison at `6827a59`](../docs/implementation/retained-evidence/holdfast-interfaces-6827a59-20261221/manifest.json), SHA256 `9d51f661719571ae9395198cd93347e52aead0af4a076e2c1a5247464fb7295d`.
+HoldFast refused the older lock after the compiler and parser changed.
+The fresh lock and report agree on copy bounds, slot indexing, register
+directions and packet extent. The client proved slot decomposition and
+the register and descriptor boundaries without assumptions. Keep this
+comparison independent of the pin replay.
 
 These projections carry no MMIO or call authority. They cannot discharge
 receiver validation, prove device behavior or qualify an installed component.

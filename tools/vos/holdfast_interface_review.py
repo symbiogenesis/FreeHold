@@ -193,7 +193,84 @@ def _lock_mismatch(lock: Document, entry: Document) -> str:
     return "lock differs from the canonical interface package"
 
 
-def compare(files: dict[str, bytes], raw: bytes, lock: object, report: object) -> dict[str, object]:
+def _client(entry: Document, producer: Document, raw: bytes, report: object) -> Document:
+    """Compare the [review client](../README.md#offline-holdfast-interface-export) to the same mapped package."""
+    review: Document = {
+        "edition": "math-2", "revision": "v1", "target": "rocq-gallina", "dependencies": {"freehold": "v1"},
+        "modules": {"Review.Interfaces": "Interfaces.hf"},
+        "files": {"Interfaces.hf": "55bf86fab33529ba803420b5ac3a6ff255dccf0728fc8ca2e2253069c1eeaad3"},
+        "manifest_sha256": "659d186e86a3e716cc4cea79029f0b916b69080401f470ad7a33f0b771c2acc1",
+    }
+    review["instance"] = digest_bytes(_encoded(["review", review, {"freehold": entry["instance"]}]))
+    packages = {"review": review, "freehold": entry}
+    closure = {"root": ["review", "v1"], "packages": packages, "producer": producer}
+    if raw != _encoded({"schema": 1, **closure}) + b"\n":
+        raise ValueError("client lock differs from the reviewed client, producer or mapped package")
+    if not isinstance(report, dict) or not isinstance(claims := report.get("claims"), list):
+        raise ValueError("missing client assurance claims")
+
+    proofs = {"Slot": "theorem", "Boundaries": "lemma"}
+    declarations = {name: dict.fromkeys(row["origins"], "baseline") for name, row in entry["mappings"].items()}
+    declarations["Review.Interfaces"] = {**proofs, "ReadsStatus": "baseline", "ContainsPermission": "baseline"}
+    modules: Document = {}
+    expected = {}
+
+    def counts(size: int) -> dict[str, int]:
+        return {"established": size, "checked-on-success": 0, "conditional": 0, "unestablished": 0}
+
+    for module, roles in declarations.items():
+        package = "review" if module == "Review.Interfaces" else "freehold"
+        modules[module] = {
+            "package": package, "instance": packages[package]["instance"], "assumptions": [],
+            "effects_checked": True, "claims_total": len(roles), "by_status": counts(len(roles)),
+        }
+        for name, role in roles.items():
+            expected[module, name] = (package, role)
+    bindings: set[str] = set()
+    for row in claims:
+        if (not isinstance(row, dict) or not isinstance(module := row.get("module"), str)
+                or not isinstance(name := row.get("declaration"), str)
+                or (module, name) not in expected):
+            raise ValueError("duplicate or unexpected client assurance claim")
+        package, role = expected.pop((module, name))
+        binding = row.get("binding_sha256")
+        if not isinstance(binding, str) or not _digest(binding) or binding in bindings:
+            raise ValueError(f"invalid or repeated client claim binding for {module}.{name}")
+        bindings.add(binding)
+        baseline = role == "baseline"
+        if row != {
+            "package": package, "module": module, "declaration": name, "clause_role": role,
+            "endpoint": "source-verified", "status": "established", "assumptions": [], "assumption_paths": [],
+            "establishing_outcome": "baseline-safety" if baseline else "kernel-proof", "binding_sha256": binding,
+            "reason": ("baseline type, ownership, and effect safety established" if baseline
+                       else "discharged by kernel-checked proof"),
+        }:
+            raise ValueError(f"wrong client assurance claim for {module}.{name}")
+    if expected:
+        raise ValueError("missing client assurance claim")
+
+    scope = {"preset": "safe", "endpoint": "source-verified", "required_properties": ["type-safety", "ownership", "effects"]}
+    required = {
+        "status": "accepted", "preset": "safe", "endpoint": "source-verified", "violations": [],
+        "policy": {**scope, "scope": "baseline", "external_assumptions": [], "approved_environment": [],
+                   "pending_required_goals": "reject", "project_added_axioms": "reject", "selected_claims": []},
+        "lock_sha256": digest_bytes(raw), "closure_sha256": digest_bytes(_encoded(closure)),
+        "claims_sha256": digest_bytes(_encoded(claims)),
+        "dependency_edges": [{"from": "review", "to": "freehold", "revision": "v1", "kind": "package-dependency"}],
+        "coverage": {**scope, "kernel_checked": True, "modules": modules, "claim_counts": counts(len(claims)),
+                     "assumption_paths": [], "assumptions": [], "missing_coverage": [], "missing_property_evidence": [],
+                     "reachable_modules": sorted(modules), "reachable_packages": sorted(packages)},
+    }
+    if report.keys() != required.keys() | {"engine_sha256", "claims"} or not _digest(report["engine_sha256"]):
+        raise ValueError("invalid client assurance report or engine identity")
+    for key, value in required.items():
+        if _encoded(report[key]) != _encoded(value):
+            raise ValueError(f"client assurance report mismatch: {key}")
+    return {"instance": review["instance"], "reported_kernel_proofs": sorted(proofs), "claims": len(claims)}
+
+
+def compare(files: dict[str, bytes], raw: bytes, lock: object, report: object, *,
+            client: tuple[bytes, object] | None = None) -> dict[str, object]:
     """Compare one external lock and report to a validated standalone package."""
     if not isinstance(lock, dict) or not lock or not isinstance(report, dict) or not report:
         raise ValueError("expected nonempty lock and report objects")
@@ -228,6 +305,7 @@ def compare(files: dict[str, bytes], raw: bytes, lock: object, report: object) -
         if (not isinstance(copy, list) or len(copy) != 2 or not all(type(n) is int for n in copy)
                 or not 0 <= copy[0] < copy[1] <= 65_536):
             raise ValueError(f"invalid copy span for {name}")
-    return {"status": "compared", "scope": "offline interface consistency", "instance": entry["instance"],
+    return {**({"client": _client(entry, producer, *client)} if client is not None else {}),
+            "status": "compared", "scope": "offline interface consistency", "instance": entry["instance"],
             "reported_claims": report["claims"], "frontend_sha256": producer["frontend_sha256"],
             "mapped_sha256": {name: row["source_sha256"] for name, row in mappings.items()}}

@@ -1,0 +1,928 @@
+{
+  "call_frames": {
+    "copy_service": {
+      "CanSubmit": {
+        "argument_modes": {
+          "byval": 6,
+          "in": 2,
+          "ref": 0
+        },
+        "callees": {
+          "DecodeSlotState": 1,
+          "HasLiveRequestId": 1,
+          "PayloadLimit": 1,
+          "RingOccupancy": 1,
+          "SlotIndex": 1
+        },
+        "parameters": [
+          {
+            "mode": "in",
+            "slot_kind": "int"
+          },
+          {
+            "mode": "in",
+            "slot_kind": "cap"
+          },
+          {
+            "mode": "byval",
+            "slot_kind": "int"
+          },
+          {
+            "mode": "byval",
+            "slot_kind": "int"
+          },
+          {
+            "mode": "byval",
+            "slot_kind": "int"
+          },
+          {
+            "mode": "byval",
+            "slot_kind": "int"
+          },
+          {
+            "mode": "byval",
+            "slot_kind": "int"
+          }
+        ]
+      },
+      "CanTake": {
+        "argument_modes": {
+          "byval": 5,
+          "in": 1,
+          "ref": 0
+        },
+        "callees": {
+          "DecodeSlotState": 1,
+          "ReadU32": 1,
+          "RingOccupancy": 1,
+          "SlotIndex": 1
+        },
+        "parameters": [
+          {
+            "mode": "in",
+            "slot_kind": "int"
+          },
+          {
+            "mode": "in",
+            "slot_kind": "cap"
+          },
+          {
+            "mode": "byval",
+            "slot_kind": "int"
+          }
+        ]
+      },
+      "CanTransitionSlot": {
+        "argument_modes": {
+          "byval": 0,
+          "in": 0,
+          "ref": 0
+        },
+        "callees": {},
+        "parameters": [
+          {
+            "mode": "byval",
+            "slot_kind": "int"
+          },
+          {
+            "mode": "byval",
+            "slot_kind": "int"
+          },
+          {
+            "mode": "byval",
+            "slot_kind": "int"
+          }
+        ]
+      },
+      "CopyStagedPrefix": {
+        "argument_modes": {
+          "byval": 0,
+          "in": 0,
+          "ref": 0
+        },
+        "callees": {},
+        "parameters": [
+          {
+            "mode": "ref",
+            "slot_kind": "cap"
+          },
+          {
+            "mode": "in",
+            "slot_kind": "cap"
+          },
+          {
+            "mode": "byval",
+            "slot_kind": "int"
+          },
+          {
+            "mode": "byval",
+            "slot_kind": "int"
+          }
+        ]
+      },
+      "DecodeSlotState": {
+        "argument_modes": {
+          "byval": 0,
+          "in": 0,
+          "ref": 0
+        },
+        "callees": {},
+        "parameters": [
+          {
+            "mode": "byval",
+            "slot_kind": "int"
+          }
+        ]
+      },
+      "HasLiveRequestId": {
+        "argument_modes": {
+          "byval": 5,
+          "in": 1,
+          "ref": 0
+        },
+        "callees": {
+          "DecodeSlotState": 1,
+          "ReadU32": 1,
+          "RingOccupancy": 1,
+          "SlotIndex": 1
+        },
+        "parameters": [
+          {
+            "mode": "in",
+            "slot_kind": "int"
+          },
+          {
+            "mode": "in",
+            "slot_kind": "cap"
+          },
+          {
+            "mode": "byval",
+            "slot_kind": "int"
+          }
+        ]
+      },
+      "InitGeneration": {
+        "argument_modes": {
+          "byval": 2,
+          "in": 0,
+          "ref": 0
+        },
+        "callees": {
+          "RingOccupancy": 1
+        },
+        "parameters": [
+          {
+            "mode": "ref",
+            "slot_kind": "int"
+          },
+          {
+            "mode": "byval",
+            "slot_kind": "int"
+          }
+        ]
+      },
+      "LowByte": {
+        "argument_modes": {
+          "byval": 0,
+          "in": 0,
+          "ref": 0
+        },
+        "callees": {},
+        "parameters": [
+          {
+            "mode": "byval",
+            "slot_kind": "int"
+          }
+        ]
+      },
+      "PayloadLimit": {
+        "argument_modes": {
+          "byval": 0,
+          "in": 0,
+          "ref": 0
+        },
+        "callees": {},
+        "parameters": [
+          {
+            "mode": "byval",
+            "slot_kind": "int"
+          }
+        ]
+      },
+      "ReadU32": {
+        "argument_modes": {
+          "byval": 0,
+          "in": 0,
+          "ref": 0
+        },
+        "callees": {},
+        "parameters": [
+          {
+            "mode": "in",
+            "slot_kind": "cap"
+          },
+          {
+            "mode": "byval",
+            "slot_kind": "int"
+          }
+        ]
+      },
+      "RingOccupancy": {
+        "argument_modes": {
+          "byval": 0,
+          "in": 0,
+          "ref": 0
+        },
+        "callees": {},
+        "parameters": [
+          {
+            "mode": "byval",
+            "slot_kind": "int"
+          },
+          {
+            "mode": "byval",
+            "slot_kind": "int"
+          }
+        ]
+      },
+      "SlotIndex": {
+        "argument_modes": {
+          "byval": 0,
+          "in": 0,
+          "ref": 0
+        },
+        "callees": {},
+        "parameters": [
+          {
+            "mode": "byval",
+            "slot_kind": "int"
+          }
+        ]
+      },
+      "SlotStateCode": {
+        "argument_modes": {
+          "byval": 0,
+          "in": 0,
+          "ref": 0
+        },
+        "callees": {},
+        "parameters": [
+          {
+            "mode": "byval",
+            "slot_kind": "int"
+          }
+        ]
+      },
+      "StepSlotTransition": {
+        "argument_modes": {
+          "byval": 3,
+          "in": 0,
+          "ref": 0
+        },
+        "callees": {
+          "CanTransitionSlot": 1
+        },
+        "parameters": [
+          {
+            "mode": "byval",
+            "slot_kind": "int"
+          },
+          {
+            "mode": "byval",
+            "slot_kind": "int"
+          },
+          {
+            "mode": "byval",
+            "slot_kind": "int"
+          }
+        ]
+      },
+      "Submit": {
+        "argument_modes": {
+          "byval": 31,
+          "in": 2,
+          "ref": 5
+        },
+        "callees": {
+          "CanSubmit": 1,
+          "DecodeSlotState": 1,
+          "SlotIndex": 1,
+          "SlotStateCode": 2,
+          "StepSlotTransition": 3,
+          "UsizeToU32": 1,
+          "WriteSlotStateBytes": 2,
+          "WriteU32": 3
+        },
+        "parameters": [
+          {
+            "mode": "ref",
+            "slot_kind": "int"
+          },
+          {
+            "mode": "ref",
+            "slot_kind": "cap"
+          },
+          {
+            "mode": "ref",
+            "slot_kind": "cap"
+          },
+          {
+            "mode": "byval",
+            "slot_kind": "int"
+          },
+          {
+            "mode": "byval",
+            "slot_kind": "int"
+          },
+          {
+            "mode": "byval",
+            "slot_kind": "int"
+          },
+          {
+            "mode": "in",
+            "slot_kind": "cap"
+          },
+          {
+            "mode": "byval",
+            "slot_kind": "int"
+          },
+          {
+            "mode": "byval",
+            "slot_kind": "int"
+          },
+          {
+            "mode": "ref",
+            "slot_kind": "int"
+          }
+        ]
+      },
+      "Take": {
+        "argument_modes": {
+          "byval": 26,
+          "in": 5,
+          "ref": 5
+        },
+        "callees": {
+          "CanTake": 1,
+          "CopyStagedPrefix": 1,
+          "DecodeSlotState": 1,
+          "ReadU32": 2,
+          "SlotIndex": 1,
+          "SlotStateCode": 1,
+          "StepSlotTransition": 3,
+          "WriteSlotStateBytes": 1,
+          "WriteU32": 3
+        },
+        "parameters": [
+          {
+            "mode": "ref",
+            "slot_kind": "int"
+          },
+          {
+            "mode": "ref",
+            "slot_kind": "cap"
+          },
+          {
+            "mode": "in",
+            "slot_kind": "cap"
+          },
+          {
+            "mode": "ref",
+            "slot_kind": "cap"
+          },
+          {
+            "mode": "byval",
+            "slot_kind": "int"
+          },
+          {
+            "mode": "ref",
+            "slot_kind": "int"
+          },
+          {
+            "mode": "ref",
+            "slot_kind": "int"
+          }
+        ]
+      },
+      "UsizeToU32": {
+        "argument_modes": {
+          "byval": 0,
+          "in": 0,
+          "ref": 0
+        },
+        "callees": {},
+        "parameters": [
+          {
+            "mode": "byval",
+            "slot_kind": "int"
+          }
+        ]
+      },
+      "ViewValid": {
+        "argument_modes": {
+          "byval": 2,
+          "in": 0,
+          "ref": 0
+        },
+        "callees": {
+          "RingOccupancy": 1
+        },
+        "parameters": [
+          {
+            "mode": "byval",
+            "slot_kind": "int"
+          },
+          {
+            "mode": "byval",
+            "slot_kind": "int"
+          }
+        ]
+      },
+      "WriteSlotStateBytes": {
+        "argument_modes": {
+          "byval": 0,
+          "in": 0,
+          "ref": 0
+        },
+        "callees": {},
+        "parameters": [
+          {
+            "mode": "ref",
+            "slot_kind": "cap"
+          },
+          {
+            "mode": "byval",
+            "slot_kind": "int"
+          },
+          {
+            "mode": "byval",
+            "slot_kind": "int"
+          },
+          {
+            "mode": "byval",
+            "slot_kind": "int"
+          }
+        ]
+      },
+      "WriteU32": {
+        "argument_modes": {
+          "byval": 4,
+          "in": 0,
+          "ref": 0
+        },
+        "callees": {
+          "LowByte": 4
+        },
+        "parameters": [
+          {
+            "mode": "ref",
+            "slot_kind": "cap"
+          },
+          {
+            "mode": "byval",
+            "slot_kind": "int"
+          },
+          {
+            "mode": "byval",
+            "slot_kind": "int"
+          }
+        ]
+      }
+    },
+    "first_slice": {
+      "ComputePacketChecksum": {
+        "argument_modes": {
+          "byval": 0,
+          "in": 0,
+          "ref": 0
+        },
+        "callees": {},
+        "parameters": [
+          {
+            "mode": "in",
+            "slot_kind": "cap"
+          },
+          {
+            "mode": "byval",
+            "slot_kind": "int"
+          },
+          {
+            "mode": "byval",
+            "slot_kind": "int"
+          }
+        ]
+      },
+      "CopyPacketToDst": {
+        "argument_modes": {
+          "byval": 0,
+          "in": 0,
+          "ref": 0
+        },
+        "callees": {},
+        "parameters": [
+          {
+            "mode": "ref",
+            "slot_kind": "cap"
+          },
+          {
+            "mode": "in",
+            "slot_kind": "cap"
+          },
+          {
+            "mode": "byval",
+            "slot_kind": "int"
+          }
+        ]
+      },
+      "PrepareAndValidatePacket": {
+        "argument_modes": {
+          "byval": 3,
+          "in": 2,
+          "ref": 1
+        },
+        "callees": {
+          "ComputePacketChecksum": 1,
+          "CopyPacketToDst": 1
+        },
+        "parameters": [
+          {
+            "mode": "ref",
+            "slot_kind": "cap"
+          },
+          {
+            "mode": "in",
+            "slot_kind": "cap"
+          }
+        ]
+      },
+      "PrepareSliceHeader": {
+        "argument_modes": {
+          "byval": 0,
+          "in": 0,
+          "ref": 0
+        },
+        "callees": {},
+        "parameters": [
+          {
+            "mode": "ref",
+            "slot_kind": "cap"
+          }
+        ]
+      },
+      "WritePacket8": {
+        "argument_modes": {
+          "byval": 0,
+          "in": 0,
+          "ref": 0
+        },
+        "callees": {},
+        "parameters": [
+          {
+            "mode": "ref",
+            "slot_kind": "cap"
+          },
+          {
+            "mode": "byval",
+            "slot_kind": "int"
+          },
+          {
+            "mode": "byval",
+            "slot_kind": "int"
+          },
+          {
+            "mode": "byval",
+            "slot_kind": "int"
+          },
+          {
+            "mode": "byval",
+            "slot_kind": "int"
+          },
+          {
+            "mode": "byval",
+            "slot_kind": "int"
+          },
+          {
+            "mode": "byval",
+            "slot_kind": "int"
+          },
+          {
+            "mode": "byval",
+            "slot_kind": "int"
+          },
+          {
+            "mode": "byval",
+            "slot_kind": "int"
+          }
+        ]
+      }
+    }
+  },
+  "client_ir_sha256": {
+    "copy_service": "27dd1317c5a8611d4c8115613ce790b56fb483516db6b438afb5f526ef253f16",
+    "first_slice": "54e608fe8020be60d6fd4f4ab2c2fe9014a0646507e695ae2e3ba83676546ead"
+  },
+  "client_proofs": {
+    "packet": {
+      "accepted": true,
+      "axioms": [],
+      "erased_ir_sha256": "59c5a7dbbdad537f9630a554c459f4d0d2368bf788b6aaee7812f6bd4753283e",
+      "functions": [
+        "ComputePacketChecksum",
+        "CopyPacketToDst",
+        "PrepareAndValidatePacket"
+      ],
+      "production_admission": false,
+      "projection_sha256": "b0dea4ee149c501554e1bf26909fdf0e232f4b388f4eebf66de0850e15bbbf04",
+      "scope": "stage0-schema2-packet-replay",
+      "source_sha256": "60a0238a1f6cc6436d72e5533671166b317a226676751e599f554e16bd125fd3",
+      "theorems": [
+        "validator_execution",
+        "classifier_agrees",
+        "authored_execution",
+        "destination_bytes",
+        "untouched_frame",
+        "packet_unchanged",
+        "view_authority"
+      ]
+    },
+    "payload": {
+      "accepted": true,
+      "axioms": [],
+      "erased_ir_sha256": "1f949d5e7983ba7a7bf42c102e9aa03a0f1d5277810b2e7197ef8ab1d45659cc",
+      "fragments": [
+        "Submit payload copy",
+        "Take payload call"
+      ],
+      "function": "CopyStagedPrefix",
+      "production_admission": false,
+      "projection_sha256": "b51d79697827bfa5693e0c90f7ed084f3ba72e1e240f2f76e406d813772a6d0e",
+      "scope": "stage0-schema2-payload-replay",
+      "source_sha256": "621bcbbc53e57ff7a6d0e5da31517a900fdea58709e1fbc9677f9c87b413a9ad",
+      "theorems": [
+        "copy_loop",
+        "submit_copy",
+        "take_copy",
+        "round_trip",
+        "short_stage",
+        "short_destination"
+      ]
+    }
+  },
+  "clients": {
+    "copy_service": {
+      "census": {
+        "closed_families": [
+          "value",
+          "read",
+          "write",
+          "capability",
+          "sequence",
+          "branch",
+          "loop",
+          "frame",
+          "call"
+        ],
+        "family_counts": {
+          "branch": 100,
+          "call": 48,
+          "capability": 57,
+          "frame": 20,
+          "loop": 1,
+          "read": 49,
+          "sequence": 129,
+          "value": 646,
+          "write": 15
+        },
+        "total_nodes": 1065,
+        "unknown_sites": []
+      },
+      "erased_proof_declaration_count": 6,
+      "erased_proof_site_count": 0,
+      "function_count": 20,
+      "function_names": [
+        "RingOccupancy",
+        "ViewValid",
+        "SlotIndex",
+        "PayloadLimit",
+        "CanTransitionSlot",
+        "StepSlotTransition",
+        "SlotStateCode",
+        "DecodeSlotState",
+        "LowByte",
+        "WriteU32",
+        "ReadU32",
+        "UsizeToU32",
+        "WriteSlotStateBytes",
+        "InitGeneration",
+        "HasLiveRequestId",
+        "CanSubmit",
+        "Submit",
+        "CanTake",
+        "CopyStagedPrefix",
+        "Take"
+      ],
+      "module": "Examples.CopyService",
+      "pre_erasure_census": {
+        "closed_families": [
+          "value",
+          "read",
+          "write",
+          "capability",
+          "sequence",
+          "branch",
+          "loop",
+          "frame",
+          "call"
+        ],
+        "family_counts": {
+          "branch": 100,
+          "call": 48,
+          "capability": 57,
+          "frame": 20,
+          "loop": 1,
+          "read": 49,
+          "sequence": 129,
+          "value": 646,
+          "write": 15
+        },
+        "total_nodes": 1065,
+        "unknown_sites": []
+      },
+      "proof_erasure": {
+        "byte_identical": true,
+        "erased_ir_sha256": "1f949d5e7983ba7a7bf42c102e9aa03a0f1d5277810b2e7197ef8ab1d45659cc",
+        "ghost_nodes_removed": 0
+      },
+      "purecap_frame_check": {
+        "dynamic_allocation_sites": [],
+        "functions_checked": 20,
+        "integer_capability_spill_sites": [],
+        "passed": true,
+        "total_cap_slots": 26,
+        "total_int_slots": 87
+      },
+      "source_path": "examples/copy_service.hf",
+      "source_sha256": "621bcbbc53e57ff7a6d0e5da31517a900fdea58709e1fbc9677f9c87b413a9ad"
+    },
+    "first_slice": {
+      "census": {
+        "closed_families": [
+          "value",
+          "read",
+          "write",
+          "capability",
+          "sequence",
+          "branch",
+          "loop",
+          "frame",
+          "call"
+        ],
+        "family_counts": {
+          "branch": 14,
+          "call": 2,
+          "capability": 16,
+          "frame": 5,
+          "loop": 2,
+          "read": 11,
+          "sequence": 20,
+          "value": 151,
+          "write": 18
+        },
+        "total_nodes": 239,
+        "unknown_sites": []
+      },
+      "erased_proof_declaration_count": 25,
+      "erased_proof_site_count": 3,
+      "function_count": 5,
+      "function_names": [
+        "WritePacket8",
+        "PrepareSliceHeader",
+        "CopyPacketToDst",
+        "ComputePacketChecksum",
+        "PrepareAndValidatePacket"
+      ],
+      "module": "HoldFast.FirstSlice",
+      "pre_erasure_census": {
+        "closed_families": [
+          "value",
+          "read",
+          "write",
+          "capability",
+          "sequence",
+          "branch",
+          "loop",
+          "frame",
+          "call"
+        ],
+        "family_counts": {
+          "branch": 14,
+          "call": 2,
+          "capability": 16,
+          "frame": 5,
+          "loop": 2,
+          "read": 11,
+          "sequence": 23,
+          "value": 151,
+          "write": 18
+        },
+        "total_nodes": 242,
+        "unknown_sites": []
+      },
+      "proof_erasure": {
+        "byte_identical": true,
+        "erased_ir_sha256": "59c5a7dbbdad537f9630a554c459f4d0d2368bf788b6aaee7812f6bd4753283e",
+        "ghost_nodes_removed": 3
+      },
+      "purecap_frame_check": {
+        "dynamic_allocation_sites": [],
+        "functions_checked": 5,
+        "integer_capability_spill_sites": [],
+        "passed": true,
+        "total_cap_slots": 10,
+        "total_int_slots": 20
+      },
+      "source_path": "examples/first_slice.hf",
+      "source_sha256": "60a0238a1f6cc6436d72e5533671166b317a226676751e599f554e16bd125fd3"
+    }
+  },
+  "proof_replayed": false,
+  "report_sha256": "4f1040d78e43e15fdc3cdbd5f97bfe5ea90ecf4b9b3ca336ff1b384b4a2faec9",
+  "schema": "verifiedos-holdfast-native-ir-observations/5",
+  "schema2": {
+    "copy_service": {
+      "arms": 16,
+      "constants": 14,
+      "schema1_sha256": "65e0824935953ca4967f38d58805726607228efacbb8daafc425920dcbb65f65",
+      "tests": 11,
+      "uses": 31
+    },
+    "first_slice": {
+      "arms": 0,
+      "constants": 0,
+      "schema1_sha256": "af0eb1b429c0628282f8554e5d2ca7cc17bce2736e40522f2da0ccd0ac9af2c1",
+      "tests": 0,
+      "uses": 0
+    }
+  },
+  "slot_replay": {
+    "accepted": true,
+    "axioms": [],
+    "erased_ir_sha256": "1f949d5e7983ba7a7bf42c102e9aa03a0f1d5277810b2e7197ef8ab1d45659cc",
+    "fragment": "Take reclamation guard and the Submit and Take metadata commits after payload copy",
+    "functions": [
+      "CanTransitionSlot",
+      "StepSlotTransition",
+      "SlotStateCode",
+      "DecodeSlotState",
+      "WriteSlotStateBytes",
+      "RingOccupancy",
+      "ViewValid",
+      "SlotIndex",
+      "PayloadLimit",
+      "LowByte",
+      "UsizeToU32",
+      "WriteU32",
+      "ReadU32"
+    ],
+    "production_admission": false,
+    "projection_sha256": "213831061757b95123ae516b7e41d4a3b924c4be7a015f9025f3d92323dbbd60",
+    "scope": "stage0-schema2-copy-slot-replay",
+    "source_sha256": "621bcbbc53e57ff7a6d0e5da31517a900fdea58709e1fbc9677f9c87b413a9ad",
+    "theorems": [
+      "slot_guard_terminates",
+      "slot_step_terminates",
+      "slot_encoding",
+      "slot_decode_roundtrip",
+      "live_readers_prevent_reclamation",
+      "metadata_execution",
+      "metadata_writes_and_frame",
+      "short_metadata_refused",
+      "take_reclaim_guard",
+      "slot_decode_total",
+      "take_requires_read_permission",
+      "occupancy_total",
+      "wire_occupancy",
+      "counter_occupancy",
+      "wraparound_distance",
+      "view_valid_total",
+      "slot_index_total",
+      "payload_limit_total",
+      "low_byte_total",
+      "usize_conversion_total",
+      "read_word_execution",
+      "write_word_execution",
+      "packed_little_endian",
+      "stored_bytes",
+      "metadata_word_roundtrip",
+      "short_word_refused",
+      "scan_read_agrees",
+      "denied_word_access",
+      "publish_execution",
+      "clear_execution",
+      "record_layout",
+      "record_readback",
+      "disjoint_records"
+    ]
+  },
+  "source_interpretation_checked": false
+}

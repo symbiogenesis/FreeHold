@@ -343,6 +343,7 @@ def _cmd_replay(root: Path, args: argparse.Namespace) -> int:
         allow_gallina_change=args.allow_gallina_change,
         fresh=args.fresh,
         prepared_pilot=args.prepared_pilot,
+        prepared_header_sha256=args.prepared_header_sha256,
     )
     print(json.dumps({
         "previous_revision": staged["previous_revision"],
@@ -520,6 +521,8 @@ def main(argv: list[str] | None = None) -> int:
     ir_source = p_ir.add_mutually_exclusive_group()
     ir_source.add_argument("--holdfast", help="path to the local HoldFast repository (defaults to sibling HoldFast)")
     ir_source.add_argument("--ir-dir", type=Path, help="compare existing guest IR exports with the active receipt")
+    p_ir.add_argument("--prepared-pilot", type=Path,
+                      help="take both schema 2 clients and slot proof inputs from the active Q25ba pilot directory")
 
     p_sync = sub.add_parser("sync", help="rewrite pinned HoldFast URLs and pin lines in pinned docs")
     p_sync.add_argument("--revision", help="override target HoldFast commit/ref")
@@ -533,6 +536,10 @@ def main(argv: list[str] | None = None) -> int:
     p_replay.add_argument(
         "--prepared-pilot", type=Path,
         help="check prepare-freehold output from the selected guest lane, including its original run artifacts",
+    )
+    p_replay.add_argument(
+        "--prepared-header-sha256",
+        help="with --prepared-pilot, check the separately reviewed packet-header.json beside the pilot directory",
     )
 
     p_publish = sub.add_parser("publish", help="publish staged replay bundles on the host and sync pin/docs")
@@ -568,9 +575,13 @@ def main(argv: list[str] | None = None) -> int:
             from vos import holdfast_native_replay
 
             if args.ir_dir is not None:
+                if args.prepared_pilot is not None:
+                    raise ValueError("--prepared-pilot cannot be combined with --ir-dir")
                 staged = holdfast_native_replay.recheck(root, args.ir_dir)
             else:
-                staged = holdfast_native_replay.stage(root, _resolve_holdfast_path(root, args.holdfast))
+                staged = holdfast_native_replay.stage(
+                    root, _resolve_holdfast_path(root, args.holdfast), prepared_pilot=args.prepared_pilot,
+                )
             print(json.dumps(staged, indent=2, sort_keys=True))
             return 0
         if args.subcommand == "sync":

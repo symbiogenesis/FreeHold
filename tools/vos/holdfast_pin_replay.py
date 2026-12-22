@@ -34,9 +34,11 @@ from vos import (
     holdfast_packet_entry,
     holdfast_pilot,
     holdfast_pin,
+    holdfast_pool,
     holdfast_q25ba,
     holdfast_q35,
     holdfast_readiness,
+    holdfast_stage,
     image,
     proofenv,
     retained_evidence,
@@ -224,6 +226,15 @@ _NAMED_PARSER_DIGESTS: Final = {
     name: (current, "547bc36c2edfbef8de377785a6490bddd7d994bb6d515c5f16578fd21bc64e6a" if name == "parser.ml" else current)
     for name, (_, current) in _LOOP_PARSER_DIGESTS.items()
 }
+# An optional index on collection loops changes the Menhir implementation
+# while keeping both the lexer and token interface byte-identical.
+_INDEXED_REVISIONS: Final = (
+    holdfast_handoff_census.REJECTION_REVISION, holdfast_handoff_census.COVERAGE_REVISION,
+)
+_INDEXED_PARSER_DIGESTS: Final = {
+    name: (current, "c999865297ec0c4fa6a0b792274149d37b1116d1f853f4262239bacff36eeff4" if name == "parser.ml" else current)
+    for name, (_, current) in _NAMED_PARSER_DIGESTS.items()
+}
 _DIAGNOSTIC_ELABORATOR_PATH: Final = "tools/toolchain/__init__.py"
 _DIAGNOSTIC_ELABORATOR_DIGESTS: Final = (
     "643122eaa796eba4bc0e42c9c63d423b35d3276ee7dbf503bf9922cf4151a4b7",
@@ -378,6 +389,9 @@ _Q25BA_OPTIONAL_FOCUSED_MODULES: Final[tuple[str, ...]] = (
     "test_holdfast_opaque_loans",
     "test_holdfast_native_ir",
     "test_holdfast_native_stage0_ir",
+    "test_holdfast_import_reads",
+    "test_holdfast_indexed_iteration",
+    "test_holdfast_bounded_pool",
 )
 _Q25BB_CLIENT_CLOSURE: Final[tuple[str, ...]] = (
     copy_q25bb_client.HOLDFAST_CLIENT_C,
@@ -449,6 +463,7 @@ def _check_generated_parser_digests(
         _PRECEDENCE_REVISIONS: _PRECEDENCE_PARSER_DIGESTS,
         _LOOP_REVISIONS: _LOOP_PARSER_DIGESTS,
         _NAMED_REVISIONS: _NAMED_PARSER_DIGESTS,
+        _INDEXED_REVISIONS: _INDEXED_PARSER_DIGESTS,
     }.get(revisions)
     if expected is not None:
         for name, pair in expected.items():
@@ -1626,6 +1641,9 @@ def _q25ba_reuse_check(
     if (holdfast_handoff_census.requires_rejections(target_revision)
             and not holdfast_handoff_census.requires_rejections(baseline_rev)):
         return None
+    if (holdfast_handoff_census.requires_operation_coverage(target_revision)
+            and not holdfast_handoff_census.requires_operation_coverage(baseline_rev)):
+        return None
     if not _git_is_ancestor(source, baseline_rev, target_revision):
         return None
     changed = _git_changed_files(source, baseline_rev, target_revision)
@@ -1660,6 +1678,17 @@ def _q25ba_reuse_check(
     }
     if any(actual != expected for actual, expected in tool_checks.values()):
         return None
+
+    if holdfast_handoff_census.requires_operation_coverage(target_revision):
+        try:
+            clients = holdfast_readiness.verify_development_clients(
+                root, baseline_rev, _bundle_member_bytes(baseline_dir, baseline_manifest, "stage-lowering.json"),
+                _bundle_member_bytes(baseline_dir, baseline_manifest, "development-clients.json"),
+            )
+            if _json_digest(clients) != _json_digest(baseline_comp["readiness_audits"]["development_clients"]):
+                return None
+        except (OSError, KeyError, TypeError, ValueError):
+            return None
 
     baseline_oids = _git_oids(source, baseline_rev, _Q25BA_FROZEN_GIT_PATHS)
     git_oids = _git_oids(source, target_revision, _Q25BA_FROZEN_GIT_PATHS)
@@ -1734,6 +1763,46 @@ def _packet_lowering(source: Path, lane: Path, env: Mapping[str, str]) -> tuple[
         return publication, emitted.read_bytes()
 
 
+def _development_clients(
+    root: Path, source: Path, lane: Path, env: Mapping[str, str], revision: str,
+) -> tuple[bytes, bytes]:
+    """Run FreeHold's staging and pool comparisons outside the frozen pilot inputs."""
+    def run(*args: str) -> bytes:
+        proc = _run_holdfast_cli(source, ["holdfast-parser", *args], env=env)
+        _require(proc.returncode == 0, f"{args[0]} failed:\n{proc.stdout}\n{proc.stderr}")
+        return proc.stdout.encode("utf-8")
+
+    with tempfile.TemporaryDirectory(dir=lane) as directory:
+        work = Path(directory)
+        generated = work / "stage.c"
+        receipt = run("lower-sync", str(root / holdfast_stage.SOURCE), "--output", str(generated))
+        observations = holdfast_stage.observe(root, work, receipt, generated.read_bytes())
+
+        def replay(spec: dict[str, Any]) -> dict[str, Any]:
+            path = work / f"{spec['name']}.json"
+            original = _write_json(path, spec)
+            result = run("check-pool", "--spec", str(path), "--rocq")
+            _require(path.read_bytes() == original, "pool specification changed during replay")
+            return holdfast_readiness._json_object(path, result, None)
+
+        specs = holdfast_pool.specs()
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            reports = list(pool.map(replay, specs))
+        return receipt, _write_json(work / "clients.json", {
+            "revision": revision, "stage_transcripts_sha256": observations,
+            "pool_specs": specs, "pool_reports": reports,
+        })
+
+
+def _prepared_header(pilot: Path, expected: str) -> bytes:
+    """Read the reviewed report once. The common reader binds it to the live pilot and compiler."""
+    path = pilot.parent / "packet-header.json"
+    _require(path.is_file() and not path.is_symlink(), f"missing or redirected packet header: {path}")
+    raw = path.read_bytes()
+    _require(_sha256(raw) == expected, "prepared packet header digest differs")
+    return raw
+
+
 def replay_q25ba(
     root: Path,
     source: Path,
@@ -1747,6 +1816,7 @@ def replay_q25ba(
     allow_gallina_change: bool = False,
     fresh: bool = False,
     prepared_pilot: Path | None = None,
+    prepared_header_sha256: str | None = None,
     reuse_ctx: Mapping[str, Any] | None = None,
 ) -> tuple[dict[str, Any], list[retained_evidence.Member]]:
     """Run HoldFast Q25ba packet-validator and protected-entry development replay."""
@@ -2016,6 +2086,8 @@ def replay_q25ba(
         f_smt_trial = pool.submit(_run_smt_trial)
         f_rel = pool.submit(_run_release_maint)
         f_vos = pool.submit(_run_vos_holdfast_tests)
+        f_clients = (pool.submit(_development_clients, root, source, q_lane, env, target_revision)
+                     if holdfast_handoff_census.requires_operation_coverage(target_revision) else None)
         # The source-core tests and live handoff check the same large Rocq
         # context. Let its producer fill the checked cache before they start.
         source_core_res = f_source_core.result()
@@ -2102,6 +2174,8 @@ def replay_q25ba(
             )
 
         def _run_clight(command: str) -> bytes:
+            if command == "check-packet-header" and prepared_header_sha256 is not None:
+                return _prepared_header(pilot_dir, prepared_header_sha256)
             clight_env = dict(env)
             clight_env["PYTHONPYCACHEPREFIX"] = str(q_lane / "pycache" / command)
             # The immutable switch lives outside the isolated HoldFast build root.
@@ -2365,6 +2439,13 @@ def replay_q25ba(
         ("packet-lowering.json.gz", gzip.compress(snapshot, mtime=0), "gzip"),
         ("packet-full.c.gz", gzip.compress(emitted, mtime=0), "gzip"),
     ]
+    if f_clients is not None:
+        stage_receipt, clients = f_clients.result()
+        readiness_audits["development_clients"] = holdfast_readiness.verify_development_clients(
+            root, target_revision, stage_receipt, clients,
+        )
+        extra_audit_files.extend((("stage-lowering.json", stage_receipt, "identity"),
+                                  ("development-clients.json", clients, "identity")))
     if f_clight is not None:
         clight_raw = f_clight.result()
         dump = (receipt_dir / "first_slice/first_slice.light.c").read_bytes()
@@ -3430,6 +3511,7 @@ def stage_replay(
     allow_gallina_change: bool = False,
     fresh: bool = False,
     prepared_pilot: Path | None = None,
+    prepared_header_sha256: str | None = None,
 ) -> dict[str, Any]:
     """Run selected HoldFast replays in WSL and stage bundle members under `staging_dir`."""
     pin_doc = holdfast_pin.load_pin(root)
@@ -3448,6 +3530,10 @@ def stage_replay(
     scopes = only or holdfast_pin.REPLAY_KINDS
     if prepared_pilot is not None:
         _require(not fresh and "q25ba" in scopes, "--prepared-pilot requires Q25ba without --fresh")
+    if prepared_header_sha256 is not None:
+        _require(prepared_pilot is not None and holdfast_handoff_census.requires_packet_header(resolved)
+                 and re.fullmatch(r"[0-9a-f]{64}", prepared_header_sha256) is not None,
+                 "--prepared-header-sha256 requires --prepared-pilot, a header replay and a lowercase SHA-256")
     for scope in scopes:
         _require(scope in holdfast_pin.REPLAY_KINDS, f"unknown replay scope: {scope!r}")
 
@@ -3506,6 +3592,7 @@ def stage_replay(
                     allow_gallina_change=allow_gallina_change,
                     fresh=fresh,
                     prepared_pilot=prepared_pilot,
+                    prepared_header_sha256=prepared_header_sha256,
                     reuse_ctx=q25ba_reuse,
                 )
                 bundle_name = f"holdfast-q25ba-{short}-{date_stamp}"

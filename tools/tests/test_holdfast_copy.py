@@ -215,6 +215,95 @@ def _mapped_frontend() -> None:
     _refuse(altered, "package observations")
 
 
+def _import_reads() -> None:
+    old = _fixture("6827a59-20261221")
+    holdfast_copy.verify_providers(*old)
+    documents, _, closure = old
+    revision = "f" * 40
+    documents["comparison.json"]["holdfast_revision"] = revision
+    _refuse(old, "provider import tracking generation")
+    documents["packet-qualification"]["producer_revision"] = revision
+    # Neither omitting the new producer input nor retaining locks that
+    # predate its addition can authorize the next frontend.
+    _refuse(old, "import_reads.py")
+    closure["tools/toolchain/import_reads.py"] = "f" * 64
+    _refuse(old, "original provider lock")
+
+
+def _evolution() -> None:
+    baseline = _fixture("6827a59-20261221")
+    result = holdfast_copy.verify_providers(*baseline)
+    summary = result["package_evolution"]
+    ensure(isinstance(summary, dict) and summary["cross_module_calls"] == 6
+           and summary["baseline_lock_sha256"] != summary["candidate_lock_sha256"]
+           and summary["dropped_witnesses"] == ["query-geometry-boundary-64"]
+           and summary["dependency_path"] == ["copy-client", "copy-service", "copy-limits"],
+           "source contract, preserving refactor and transitive fault")
+    for mutation in ("baseline", "candidate", "assumption", "replay", "stale", "overlap", "weaken", "tighten", "trust"):
+        altered = deepcopy(baseline)
+        evolution = altered[0]["holdfast-qualification.json"]["package_evolution"]
+        refactor = evolution["preserving_refactor"]
+        if mutation == "baseline":
+            refactor["baseline_lock_sha256"] = "0" * 64
+        elif mutation == "candidate":
+            refactor["candidate_lock_sha256"] = refactor["baseline_lock_sha256"]
+        elif mutation == "assumption":
+            refactor["kernel_assumptions"].append("unreviewed")
+        elif mutation == "replay":
+            refactor["candidate_client_replayed"] = 1
+        elif mutation == "stale":
+            evolution["stale_lock_refusal"]["refusal_reasons"] = ["unrelated error"]
+        elif mutation == "overlap":
+            del evolution["overlapping_sibling_refused"]
+        elif mutation == "weaken":
+            evolution["weakened_law_refusal"]["candidate_client_replayed"] = True
+        elif mutation == "tighten":
+            evolution["tightened_limit_exclusion"]["dropped_witnesses"] = []
+        else:
+            evolution["transitive_premise_injection"]["dependency_path"].pop()
+        _refuse(altered, "package evolution")
+    altered = deepcopy(baseline)
+    altered[0]["holdfast-qualification.json"]["fault_controls"]["mutated_staged_prefix"]["observed_o2"] = 0
+    _refuse(altered, "caller fault controls")
+    altered = deepcopy(baseline)
+    altered[0]["comparison.json"]["holdfast_local_qualification"]["fault_controls"].pop()
+    _refuse(altered, "fault control inventory")
+
+
+def _release_effects() -> None:
+    baseline = _fixture("6827a59-20261221")
+    for mutation in ("rebind", "target", "writes", "call", "scope", "proof", "dependency"):
+        altered = deepcopy(baseline)
+        evolution = altered[0]["holdfast-qualification.json"]["package_evolution"]
+        effects = evolution["release_effects"]
+        graph = effects["effect_correspondence"]
+        api = graph["modules"]["CopyService.API"]
+        if mutation == "rebind":
+            stale = evolution["preserving_refactor"]["baseline_lock_sha256"]
+            evolution["preserving_refactor"]["candidate_lock_sha256"] = stale
+            effects["lock_sha256"] = graph["lock_sha256"] = stale
+            for module in graph["modules"].values():
+                for declaration in module["declarations"]:
+                    declaration["lock_sha256"] = stale
+            for edge in graph["cross_module_call_targets"]:
+                edge["lock_sha256"] = stale
+        elif mutation == "target":
+            graph["cross_module_call_targets"][0]["target_declaration"] = "BoundedStep"
+        elif mutation == "writes":
+            api["declarations"][-1]["writes"].append("src")
+        elif mutation == "call":
+            api["declarations"][-1]["body_call_targets"].clear()
+        elif mutation == "scope":
+            api["lowering_scope"] = "standalone-sync-c11"
+        elif mutation == "proof":
+            effects["rocq_axioms"].append("unreviewed")
+        else:
+            del effects["pending_external_producers"]["Q25aq"]
+        encoded = json.dumps(graph, sort_keys=True, separators=(",", ":")).encode()
+        effects["correspondence_sha256"] = hashlib.sha256(encoded).hexdigest()
+        _refuse(altered, "release effects")
+
+
 def _packages() -> None:
     baseline = _fixture()
     for mutation in ("harness", "observations", "claims", "diagnostic", "lowering"):
@@ -242,5 +331,8 @@ def cases() -> list[Case]:
         Case("holdfast-copy-search-frontend", _search_frontend),
         Case("holdfast-copy-quantified-frontend", _quantified_frontend),
         Case("holdfast-copy-mapped-frontend", _mapped_frontend),
+        Case("holdfast-copy-import-reads", _import_reads),
+        Case("holdfast-copy-package-evolution", _evolution),
+        Case("holdfast-copy-release-effects", _release_effects),
         Case("holdfast-copy-package-receipts", _packages),
     ]

@@ -3,6 +3,7 @@
 
 import shutil
 import tempfile
+from collections.abc import Mapping
 from pathlib import Path
 
 from vos import (
@@ -16,7 +17,28 @@ from vos import (
 from vos import holdfast_pin_replay as replay
 
 
-def emit(holdfast_repo: Path, revision: str, menhir_revision: str, work: Path) -> None:
+def _stage_pilot(directory: Path, expected: Mapping[str, str], work: Path) -> None:
+    """Use only the native files authenticated by the selected Q25ba review."""
+    names = {
+        **{name: f"{client}-ir.json" for client, name in holdfast_native_ir._PILOT_CLIENTS.items()},
+        "copy-slots.json": "native-slots.json", "emitted_slots.v": "emitted_slots.v",
+    }
+    if names.keys() != expected.keys():
+        raise ValueError("active Q25ba review lacks the required native pilot inventory")
+    files = {}
+    for name, target in names.items():
+        source = directory / name
+        if source.is_symlink() or not source.is_file():
+            raise ValueError(f"missing or redirected native pilot file: {name}")
+        raw = source.read_bytes()
+        if receipts.digest_bytes(raw) != expected[name]:
+            raise ValueError(f"native pilot bytes differ from active Q25ba review: {name}")
+        files[target] = raw
+    for target, raw in files.items():
+        (work / target).write_bytes(raw)
+
+
+def emit(holdfast_repo: Path, revision: str, menhir_revision: str, work: Path, *, prepared: bool = False) -> None:
     """Keep the external source and intermediate representations in the native lane."""
     source, build = replay.prepare_holdfast_clone(
         holdfast_repo, revision, work, replay.DEFAULT_MENHIR_CACHE, menhir_revision,
@@ -28,7 +50,10 @@ def emit(holdfast_repo: Path, revision: str, menhir_revision: str, work: Path) -
     report = holdfast_native_ir._json(run.stdout.encode(), "Stage 0 qualification")
     replay._write_json(work / "native-stage0-ir.json", report)
     pilot = holdfast_handoff_census.requires_packet_decision(revision)
-    if pilot:
+    if prepared:
+        if not pilot:
+            raise ValueError("prepared native inputs require a Q25ba pilot review")
+    elif pilot:
         # Preserve the exact bytes sent to the proof checker. The separate
         # client exports below still have to match the pilot byte for byte.
         report = replay._run_holdfast_probe(
@@ -56,6 +81,8 @@ def emit(holdfast_repo: Path, revision: str, menhir_revision: str, work: Path) -
         )
         if holdfast_handoff_census.requires_native_v2(revision):
             (work / f"{name}-v1-ir.json").write_bytes(holdfast_native_ir._canonical(client) + b"\n")
+            if prepared:
+                continue
             export = replay._run_holdfast_cli(
                 source, ["holdfast-parser", "emit-native-ir", f"examples/{name}.hf"], env=variables,
             )
@@ -107,7 +134,7 @@ def recheck(root: Path, ir_dir: Path) -> dict[str, object]:
     return result
 
 
-def stage(root: Path, holdfast_repo: Path) -> dict[str, object]:
+def stage(root: Path, holdfast_repo: Path, *, prepared_pilot: Path | None = None) -> dict[str, object]:
     """Export the checked report, observations, bindings and bounded execution to the checkout."""
     pin = holdfast_pin.load_pin(root)
     inputs = holdfast_native_ir.active_inputs(root)
@@ -116,7 +143,9 @@ def stage(root: Path, holdfast_repo: Path) -> dict[str, object]:
     lane = env.lane_root(env.lane_of(root)) / "native-ir"
     lane.mkdir(parents=True, exist_ok=True)
     work = Path(tempfile.mkdtemp(prefix=f"{pin['revision'][:7]}-", dir=lane))
-    emit(holdfast_repo, pin["revision"], pin["menhir_fork_revision"], work)
+    if prepared_pilot is not None:
+        _stage_pilot(prepared_pilot, inputs.get("pilot_native_sha256", {}), work)
+    emit(holdfast_repo, pin["revision"], pin["menhir_fork_revision"], work, prepared=prepared_pilot is not None)
     for path, digest in inputs["sources_sha256"].items():
         if receipts.digest(work / "source" / path) != digest:
             raise ValueError(f"native producer input differs from the verified Q25ba handoff: {path}")

@@ -156,13 +156,15 @@ def _check_tree(workspace: Path, files: dict[str, bytes]) -> None:
 
 
 def run(root: Path, destination: str, *, check: bool,
-        comparison: tuple[str, str] | None = None) -> dict[str, object]:
+        comparison: tuple[str, str] | None = None, client: tuple[str, str] | None = None) -> dict[str, object]:
     """Validate the local owners, then check or atomically publish one workspace."""
     relative = Path(retained_evidence._portable(destination))
     if relative.parent != Path("out"):
         raise ValueError("expected a destination of the form out/<workspace>")
     target = root / relative
     retained_evidence._no_links(target)
+    if client is not None and comparison is None:
+        raise ValueError("client comparison requires the standalone lock and report")
     if comparison is not None and not check:
         raise ValueError("comparison requires an existing export")
     if not check and target.exists():
@@ -172,21 +174,23 @@ def run(root: Path, destination: str, *, check: bool,
         inputs[path] = _read(root / path, 16 * _MAX_SUPPORT if path == sailbundle.BUNDLE else _MAX_SUPPORT)
     files = _validate(inputs)
     result: dict[str, object] = {"status": "checked" if check else "exported"}
+    returned = (comparison or ()) + (client or ())
     if comparison is not None:
-        for name in comparison:
+        for name in returned:
             path = Path(retained_evidence._portable(name))
             if Path("out") not in path.parents or path.is_relative_to(relative):
                 raise ValueError("lock and report must be under out/ outside the interface workspace")
             inputs[name] = _read(root / path, _MAX_SUPPORT)
         lock, report = (inputs[name] for name in comparison)
-        result = holdfast_interface_review.compare(files, lock, _decode(lock), _decode(report))
+        review = (inputs[client[0]], _decode(inputs[client[1]])) if client is not None else None
+        result = holdfast_interface_review.compare(files, lock, _decode(lock), _decode(report), client=review)
 
     def verify(workspace: Path) -> None:
         _check_tree(workspace, files)
         for name, captured in inputs.items():
             if _read(root / name, len(captured)) != captured:
                 raise ValueError(f"interface input changed during validation: {name}")
-            if comparison is not None and name in comparison and (root / name).stat().st_nlink != 1:
+            if name in returned and (root / name).stat().st_nlink != 1:
                 raise ValueError(f"aliased interface comparison file: {name}")
 
     if check:

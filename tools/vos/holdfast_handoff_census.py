@@ -278,6 +278,37 @@ REJECTION_SOURCES: Final = {
 }
 
 
+COVERAGE_REVISION: Final = "5a307810fc61671992de7f0224fe676b34da3f98"
+# The typed operation inventory depends on the observer and the instruction
+# selector. Review the indexed lending and package import inputs together.
+COVERAGE_SOURCES: Final = {
+    **REJECTION_SOURCES,
+    "examples/pool_links.hf": "5d064e68da7fdc56d1d72bb7adcacb089fb3537cec99a3905b7ab381070f3b0d",
+    "tools/rocq/bounded_pool.v": "90bf0647787e17c050d77f8c3bd2516bdb90ab223baea07a946c6ba39242ac1a",
+    "tools/rocq/pool_links.v": "4867348fbbf3651f31529dd80ab0fb41c278188502a0a5746a8e943319f431c4",
+    "tools/toolchain/PacketClightCoverage.v": "7f8bc49864a585c5ebf2716fdee0ea5a0f9ad7f2bfed449387eb9e9741c0178c",
+    "tools/toolchain/bounded_pool.py": "95ffa54f04a91fdd30cd6372318363d3b77086a5a9db0566572600794cb5854b",
+    "tools/toolchain/c11_oracle.py": "5483cc10b19c565d506c0f3b2c027f8d51c09413d349f35268259b73a1c5c769",
+    "tools/toolchain/cli/holdfast_parser.py": "089595a1171e825826995563575ea021e4441ad63b7376adbef8e8c8d43ae7a5",
+    "tools/toolchain/copy_service_trial.py": "eaf741c756c5e24b457e6dd5711978a03797408be7e39661da4fc923ae27e084",
+    "tools/toolchain/elaborate.py": "8bf9f98b48697d91b1f10782d5a02086ae41e7655188488d6700d431c3e2b0d6",
+    "tools/toolchain/elaborate_borrows.py": "19d6b43a1fccae57e594fa6a4b9a948374cdba65edb5bbbbec835a049cf498a1",
+    "tools/toolchain/elaborate_intrinsics.py": "e786e1d98274d1136fad4d1c1b49ff4722081504fe1e20f3b0dcdcbbc5523539",
+    "tools/toolchain/elaborate_proofs.py": "6920ef2ba034348dfe14d8ae6953ae0ddecee94ffc5d8232e20d789858328508",
+    "tools/toolchain/elaborate_protocol.py": "719ee13e800d0ff827b40b3800a26bbb50773eb25ea6b9dbab87cf31c5278bbb",
+    "tools/toolchain/elaborate_statements.py": "a7135a6927d10f184ea765294d93c0cad49db8dad82ce220f88eee0eef715566",
+    "tools/toolchain/elaborate_types.py": "7691d63acbb48b513a99ef14287a760166719c463a304649a8b2eb0f7b8c85ea",
+    "tools/toolchain/elaborate_whnf.py": "10476120ff910db91575e3f76f33bfa2684acca8282eda4f8eef26e62a90bd4e",
+    "tools/toolchain/import_reads.py": "88aaa316ea2b42c925e4dac3665f97150eab929e234dde4808290bc9d2cdb9a2",
+    "tools/toolchain/loans.py": "b46e9e7689b5592494acdaf16fe97a5d0a20d266688b9f1e32483c5cfb91267e",
+    "tools/toolchain/packet_clight_coverage.py": "552e502faecb0121dc79b8560b7ac9f278108d5317686ebb90d57d68ecb9767b",
+    "tools/toolchain/packet_clight_representation.py": "a89687411c40af6097c23187fbdcdfc236bd820e3285c99263d6af680434b25f",
+    "tools/toolchain/packet_clight_sites.py": "6a8d2de1b6b2b3a0460ed543ca24c4d106c9059c08a28c96560c7e04853369fb",
+    "tools/toolchain/parser/parser.mly": "c5c44a1b0a1f702bb7fb141b98ab891b9c97d692254030e965fb90303632e7d0",
+    "tools/toolchain/sync_lowering.py": "6856c949e6151eb1343b57ae3183dd0b614b05620b804f796c434eaba0766b38",
+}
+
+
 def requires_clight(revision: str) -> bool:
     """New packet handoffs bind erased span resources and the Q39 replay together."""
     return requires_packet_reconstruction(revision) and revision != RECONSTRUCTION_REVISION
@@ -321,6 +352,11 @@ def requires_packet_header(revision: str) -> bool:
 def requires_rejections(revision: str) -> bool:
     """The original header replay stopped before guard execution and either exit."""
     return requires_packet_header(revision) and revision != HEADER_REVISION
+
+
+def requires_operation_coverage(revision: str) -> bool:
+    """Require each observed builtin's typed premise after the original rejection replay."""
+    return requires_rejections(revision) and revision != REJECTION_REVISION
 
 
 def uses_mapped_frontend(revision: str) -> bool:
@@ -579,7 +615,8 @@ def validate_handoff_census(
         SLOT_REVISION: SLOT_SOURCES,
         DECISION_REVISION: DECISION_SOURCES,
         HEADER_REVISION: HEADER_SOURCES,
-    }.get(revision, REJECTION_SOURCES)
+        REJECTION_REVISION: REJECTION_SOURCES,
+    }.get(revision, COVERAGE_SOURCES)
     for path, digest in reviewed_sources.items():
         _require(_closure_digest(closure, path) == digest, f"unreviewed source_closure input {path}")
     _require(_module_path("loop_borrowing") not in closure, "unreviewed Q25cf optional sibling")
@@ -628,6 +665,10 @@ def validate_handoff_census(
             core_live = live
         if item == "Q25bb" and strengthened:
             _check_copy_report(live, closure, revision=revision)
+        if item == "Q25bx" and requires_operation_coverage(revision):
+            _check_exact_fields(live, {
+                "ran": True, "accepted": True, "case_count": 5, "rocq_replayed": True, "siblings": {},
+            }, item)
         if item == "Q25fg" and revision not in {PRIOR_REVIEWED_REVISION, BODY_REVISION}:
             _require(live.get("accepted") is True and live.get("rocq_replayed") is True,
                      "Q25fg requires both trial and package proof replay")

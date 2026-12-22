@@ -1,0 +1,935 @@
+{
+  "client_schema": 2,
+  "clients": {
+    "copy_service": {
+      "borrowed_arguments": 21,
+      "erased_ghost_nodes": 0,
+      "erased_ir_sha256": "1f949d5e7983ba7a7bf42c102e9aa03a0f1d5277810b2e7197ef8ab1d45659cc",
+      "functions": 20,
+      "parameter_slots": 61,
+      "runtime_nodes": 1065,
+      "static_calls": 48
+    },
+    "first_slice": {
+      "borrowed_arguments": 3,
+      "erased_ghost_nodes": 3,
+      "erased_ir_sha256": "59c5a7dbbdad537f9630a554c459f4d0d2368bf788b6aaee7812f6bd4753283e",
+      "functions": 5,
+      "parameter_slots": 18,
+      "runtime_nodes": 239,
+      "static_calls": 2
+    }
+  },
+  "development_execution": {
+    "copy_cases": {
+      "CopyStagedPrefix": 5,
+      "DecodeSlotState": 256,
+      "InitGeneration": 3,
+      "PayloadLimit": 2,
+      "ReadU32": 3,
+      "RingOccupancy": 65538
+    },
+    "copy_entry_authority": {
+      "Submit": [
+        "refused_no_rights",
+        "refused_write_only",
+        "refused_read_only",
+        "refused_short_metadata"
+      ],
+      "Take": [
+        "refused_no_rights",
+        "refused_write_only",
+        "refused_read_only",
+        "refused_short_metadata"
+      ]
+    },
+    "copy_guard_refusals": {
+      "CanSubmit": 2,
+      "CanTake": 2
+    },
+    "copy_interpretation_gaps": {
+      "empty_match_bodies": [],
+      "missing_constructor_patterns": [],
+      "unbound_names": []
+    },
+    "copy_slots": {
+      "clear": 2,
+      "denied_words": 4,
+      "publish": 2,
+      "readback": 12,
+      "reclamation": 256,
+      "short_spans": 2,
+      "short_words": 4,
+      "stores": 2,
+      "unreadable": 1
+    },
+    "copy_transitions": {
+      "CanTransitionSlot": 108,
+      "LowByte": 258,
+      "PayloadLimit": 5,
+      "SlotIndex": 256,
+      "SlotStateCode": 6,
+      "StepSlotTransition": 108,
+      "UsizeToU32": 5,
+      "ViewValid": 256,
+      "WriteU32": 3
+    },
+    "copy_trial": {
+      "caller_sha256": {
+        "tools/tests/fixtures/q25bb-copy-client.c": "c7aa335602bc1512892c571459226a6d9d164eda8e4f6e057414a67dfb683e44",
+        "tools/tests/fixtures/q25bb-copy-client.h": "7820ab3f57345e0d3c5bb0abc360e470493e572dfde9e2309c78b6b050c2c41d"
+      },
+      "controls": {
+        "arena_accesses": 132,
+        "arena_accesses_sha256": "fa3e5cfd02af3b658cbed7c8d7173d00feba5fb7455de307d6d2dbd5cd09b9bc",
+        "cases_sha256": "f4848d0d4e27ca9ffe9d8090c0f2dd8c97402a70643d55ea18ee54c7baa2edbc",
+        "counts": {
+          "Submit.accepted": 2,
+          "Submit.refused": 1,
+          "Take.accepted": 2,
+          "Take.refused": 1
+        },
+        "metadata_reads": 64
+      },
+      "frozen": {
+        "arena_accesses": 153526,
+        "arena_accesses_sha256": "6b1636e746da19527b8ee3deb9cffdfba56ad72cc810602e1c20e70eedf626ac",
+        "cases_sha256": "d38f78a4ccf5581e2d2c2953073dfb44560b6b9a0c3f7196b29ee7f5edc7b82c",
+        "counts": {
+          "InitGeneration.accepted": 4,
+          "InitGeneration.refused": 1,
+          "Submit.accepted": 584,
+          "Submit.refused": 18,
+          "Take.accepted": 584,
+          "Take.refused": 9
+        },
+        "metadata_reads": 100658
+      }
+    },
+    "detected_packet_controls": {
+      "perturbed-empty-view-origin": "view.cursor",
+      "perturbed-full-view-origin": "view.cursor",
+      "perturbed-writable-partial-view": "view.perm_write"
+    },
+    "full_interpretation_checked": false,
+    "matched_packet_calls": [
+      "empty",
+      "full",
+      "partial",
+      "short",
+      "bad-magic",
+      "oversized",
+      "checksum",
+      "overlap",
+      "bad-flags-and-oversized"
+    ],
+    "packet_boundary_cases": {
+      "BadMagicOrFlags": 5,
+      "ChecksumRejected": 5,
+      "FramingShort": 11,
+      "LengthOutOfBounds": 4,
+      "success": 10
+    },
+    "packet_memory": {
+      "bad-flags-and-oversized": [
+        [
+          "W",
+          64,
+          0
+        ],
+        [
+          "W",
+          65,
+          0
+        ],
+        [
+          "W",
+          66,
+          0
+        ],
+        [
+          "W",
+          67,
+          0
+        ],
+        [
+          "W",
+          68,
+          0
+        ],
+        [
+          "W",
+          69,
+          0
+        ],
+        [
+          "W",
+          70,
+          0
+        ],
+        [
+          "W",
+          71,
+          0
+        ],
+        [
+          "R",
+          128,
+          86
+        ],
+        [
+          "R",
+          129,
+          5
+        ],
+        [
+          "R",
+          130,
+          0
+        ],
+        [
+          "R",
+          131,
+          0
+        ]
+      ],
+      "bad-magic": [
+        [
+          "W",
+          64,
+          0
+        ],
+        [
+          "W",
+          65,
+          0
+        ],
+        [
+          "W",
+          66,
+          0
+        ],
+        [
+          "W",
+          67,
+          0
+        ],
+        [
+          "W",
+          68,
+          0
+        ],
+        [
+          "W",
+          69,
+          0
+        ],
+        [
+          "W",
+          70,
+          0
+        ],
+        [
+          "W",
+          71,
+          0
+        ],
+        [
+          "R",
+          128,
+          0
+        ],
+        [
+          "R",
+          129,
+          2
+        ],
+        [
+          "R",
+          130,
+          58
+        ],
+        [
+          "R",
+          131,
+          1
+        ]
+      ],
+      "checksum": [
+        [
+          "W",
+          64,
+          0
+        ],
+        [
+          "W",
+          65,
+          0
+        ],
+        [
+          "W",
+          66,
+          0
+        ],
+        [
+          "W",
+          67,
+          0
+        ],
+        [
+          "W",
+          68,
+          0
+        ],
+        [
+          "W",
+          69,
+          0
+        ],
+        [
+          "W",
+          70,
+          0
+        ],
+        [
+          "W",
+          71,
+          0
+        ],
+        [
+          "R",
+          128,
+          86
+        ],
+        [
+          "R",
+          129,
+          4
+        ],
+        [
+          "R",
+          130,
+          255
+        ],
+        [
+          "R",
+          131,
+          1
+        ],
+        [
+          "R",
+          132,
+          16
+        ],
+        [
+          "R",
+          133,
+          32
+        ],
+        [
+          "R",
+          134,
+          48
+        ],
+        [
+          "R",
+          135,
+          64
+        ]
+      ],
+      "empty": [
+        [
+          "W",
+          64,
+          0
+        ],
+        [
+          "W",
+          65,
+          0
+        ],
+        [
+          "W",
+          66,
+          0
+        ],
+        [
+          "W",
+          67,
+          0
+        ],
+        [
+          "W",
+          68,
+          0
+        ],
+        [
+          "W",
+          69,
+          0
+        ],
+        [
+          "W",
+          70,
+          0
+        ],
+        [
+          "W",
+          71,
+          0
+        ],
+        [
+          "R",
+          128,
+          86
+        ],
+        [
+          "R",
+          129,
+          0
+        ],
+        [
+          "R",
+          130,
+          90
+        ],
+        [
+          "R",
+          131,
+          1
+        ],
+        [
+          "W",
+          64,
+          86
+        ],
+        [
+          "W",
+          65,
+          0
+        ],
+        [
+          "W",
+          66,
+          90
+        ],
+        [
+          "W",
+          67,
+          1
+        ]
+      ],
+      "full": [
+        [
+          "W",
+          64,
+          0
+        ],
+        [
+          "W",
+          65,
+          0
+        ],
+        [
+          "W",
+          66,
+          0
+        ],
+        [
+          "W",
+          67,
+          0
+        ],
+        [
+          "W",
+          68,
+          0
+        ],
+        [
+          "W",
+          69,
+          0
+        ],
+        [
+          "W",
+          70,
+          0
+        ],
+        [
+          "W",
+          71,
+          0
+        ],
+        [
+          "R",
+          128,
+          86
+        ],
+        [
+          "R",
+          129,
+          4
+        ],
+        [
+          "R",
+          130,
+          30
+        ],
+        [
+          "R",
+          131,
+          1
+        ],
+        [
+          "R",
+          132,
+          16
+        ],
+        [
+          "R",
+          133,
+          32
+        ],
+        [
+          "R",
+          134,
+          48
+        ],
+        [
+          "R",
+          135,
+          64
+        ],
+        [
+          "W",
+          64,
+          86
+        ],
+        [
+          "W",
+          65,
+          4
+        ],
+        [
+          "W",
+          66,
+          30
+        ],
+        [
+          "W",
+          67,
+          1
+        ],
+        [
+          "R",
+          132,
+          16
+        ],
+        [
+          "W",
+          68,
+          16
+        ],
+        [
+          "R",
+          133,
+          32
+        ],
+        [
+          "W",
+          69,
+          32
+        ],
+        [
+          "R",
+          134,
+          48
+        ],
+        [
+          "W",
+          70,
+          48
+        ],
+        [
+          "R",
+          135,
+          64
+        ],
+        [
+          "W",
+          71,
+          64
+        ]
+      ],
+      "overlap": [],
+      "oversized": [
+        [
+          "W",
+          64,
+          0
+        ],
+        [
+          "W",
+          65,
+          0
+        ],
+        [
+          "W",
+          66,
+          0
+        ],
+        [
+          "W",
+          67,
+          0
+        ],
+        [
+          "W",
+          68,
+          0
+        ],
+        [
+          "W",
+          69,
+          0
+        ],
+        [
+          "W",
+          70,
+          0
+        ],
+        [
+          "W",
+          71,
+          0
+        ],
+        [
+          "R",
+          128,
+          86
+        ],
+        [
+          "R",
+          129,
+          5
+        ],
+        [
+          "R",
+          130,
+          95
+        ],
+        [
+          "R",
+          131,
+          1
+        ]
+      ],
+      "partial": [
+        [
+          "W",
+          64,
+          0
+        ],
+        [
+          "W",
+          65,
+          0
+        ],
+        [
+          "W",
+          66,
+          0
+        ],
+        [
+          "W",
+          67,
+          0
+        ],
+        [
+          "W",
+          68,
+          0
+        ],
+        [
+          "W",
+          69,
+          0
+        ],
+        [
+          "W",
+          70,
+          0
+        ],
+        [
+          "W",
+          71,
+          0
+        ],
+        [
+          "R",
+          128,
+          86
+        ],
+        [
+          "R",
+          129,
+          2
+        ],
+        [
+          "R",
+          130,
+          107
+        ],
+        [
+          "R",
+          131,
+          1
+        ],
+        [
+          "R",
+          132,
+          17
+        ],
+        [
+          "R",
+          133,
+          34
+        ],
+        [
+          "W",
+          64,
+          86
+        ],
+        [
+          "W",
+          65,
+          2
+        ],
+        [
+          "W",
+          66,
+          107
+        ],
+        [
+          "W",
+          67,
+          1
+        ],
+        [
+          "R",
+          132,
+          17
+        ],
+        [
+          "W",
+          68,
+          17
+        ],
+        [
+          "R",
+          133,
+          34
+        ],
+        [
+          "W",
+          69,
+          34
+        ]
+      ],
+      "short": []
+    },
+    "qualification_sha256": "79fd4023080027738fd3b34fea90ed89242744760fa29a8c2f29736f7017f90a",
+    "span_authority_sites": {
+      "copy_service": {
+        "branch": 100,
+        "capability": 57,
+        "derived_spans": 12,
+        "frame": 20,
+        "loop": 1,
+        "write": 15
+      },
+      "first_slice": {
+        "branch": 14,
+        "capability": 16,
+        "derived_spans": 3,
+        "frame": 5,
+        "loop": 2,
+        "write": 18
+      }
+    },
+    "static_frame_bounds": {
+      "copy_service": {
+        "CanSubmit": {
+          "cap_slots": 6,
+          "frames": 3,
+          "int_slots": 25,
+          "slots": 31
+        },
+        "CanTake": {
+          "cap_slots": 4,
+          "frames": 2,
+          "int_slots": 11,
+          "slots": 15
+        },
+        "CanTransitionSlot": {
+          "cap_slots": 0,
+          "frames": 1,
+          "int_slots": 3,
+          "slots": 3
+        },
+        "CopyStagedPrefix": {
+          "cap_slots": 4,
+          "frames": 1,
+          "int_slots": 2,
+          "slots": 6
+        },
+        "DecodeSlotState": {
+          "cap_slots": 0,
+          "frames": 1,
+          "int_slots": 1,
+          "slots": 1
+        },
+        "HasLiveRequestId": {
+          "cap_slots": 4,
+          "frames": 2,
+          "int_slots": 15,
+          "slots": 19
+        },
+        "InitGeneration": {
+          "cap_slots": 0,
+          "frames": 2,
+          "int_slots": 5,
+          "slots": 5
+        },
+        "LowByte": {
+          "cap_slots": 0,
+          "frames": 1,
+          "int_slots": 2,
+          "slots": 2
+        },
+        "PayloadLimit": {
+          "cap_slots": 0,
+          "frames": 1,
+          "int_slots": 1,
+          "slots": 1
+        },
+        "ReadU32": {
+          "cap_slots": 2,
+          "frames": 1,
+          "int_slots": 5,
+          "slots": 7
+        },
+        "RingOccupancy": {
+          "cap_slots": 0,
+          "frames": 1,
+          "int_slots": 3,
+          "slots": 3
+        },
+        "SlotIndex": {
+          "cap_slots": 0,
+          "frames": 1,
+          "int_slots": 2,
+          "slots": 2
+        },
+        "SlotStateCode": {
+          "cap_slots": 0,
+          "frames": 1,
+          "int_slots": 1,
+          "slots": 1
+        },
+        "StepSlotTransition": {
+          "cap_slots": 0,
+          "frames": 2,
+          "int_slots": 6,
+          "slots": 6
+        },
+        "Submit": {
+          "cap_slots": 12,
+          "frames": 4,
+          "int_slots": 39,
+          "slots": 51
+        },
+        "Take": {
+          "cap_slots": 8,
+          "frames": 3,
+          "int_slots": 24,
+          "slots": 32
+        },
+        "UsizeToU32": {
+          "cap_slots": 0,
+          "frames": 1,
+          "int_slots": 2,
+          "slots": 2
+        },
+        "ViewValid": {
+          "cap_slots": 0,
+          "frames": 2,
+          "int_slots": 5,
+          "slots": 5
+        },
+        "WriteSlotStateBytes": {
+          "cap_slots": 2,
+          "frames": 1,
+          "int_slots": 3,
+          "slots": 5
+        },
+        "WriteU32": {
+          "cap_slots": 2,
+          "frames": 2,
+          "int_slots": 4,
+          "slots": 6
+        }
+      },
+      "first_slice": {
+        "ComputePacketChecksum": {
+          "cap_slots": 1,
+          "frames": 1,
+          "int_slots": 4,
+          "slots": 5
+        },
+        "CopyPacketToDst": {
+          "cap_slots": 4,
+          "frames": 1,
+          "int_slots": 1,
+          "slots": 5
+        },
+        "PrepareAndValidatePacket": {
+          "cap_slots": 6,
+          "frames": 2,
+          "int_slots": 10,
+          "slots": 13
+        },
+        "PrepareSliceHeader": {
+          "cap_slots": 2,
+          "frames": 1,
+          "int_slots": 1,
+          "slots": 3
+        },
+        "WritePacket8": {
+          "cap_slots": 1,
+          "frames": 1,
+          "int_slots": 8,
+          "slots": 9
+        }
+      }
+    }
+  },
+  "handoff_sha256": "ca16e2a70031a08fc0a0f77d6cebcd59ec67c8a19620d6f0a6c02859b3260d7b",
+  "interim_compiler_retired": false,
+  "native_manifest_sha256": "349329eddd126753df052c524fefa98815f5ee8768210cd923b4a99a8e38d067",
+  "packet_projection_sha256": "b0dea4ee149c501554e1bf26909fdf0e232f4b388f4eebf66de0850e15bbbf04",
+  "packet_theorems": 7,
+  "payload_projection_sha256": "b51d79697827bfa5693e0c90f7ed084f3ba72e1e240f2f76e406d813772a6d0e",
+  "payload_theorems": 6,
+  "production_admission": false,
+  "proof_replayed": false,
+  "qualification_schema": 1,
+  "raw_ir_rechecked": true,
+  "refusal_controls": 5,
+  "revision": "5a307810fc61671992de7f0224fe676b34da3f98",
+  "schema": "verifiedos-holdfast-native-ir/1",
+  "slot_projection_sha256": "213831061757b95123ae516b7e41d4a3b924c4be7a015f9025f3d92323dbbd60",
+  "slot_theorems": 33,
+  "source_interpretation_checked": false,
+  "theorems": 8
+}

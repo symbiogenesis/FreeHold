@@ -319,9 +319,9 @@ plugin populations and between stock repeats. [Pinned Sail option](https://githu
 ## Bound and remaining acceptance
 
 <!-- holdfast-pin:q35-bindings:start -->
-The native handoff at `6827a59` matches the 9 HoldFast producer contracts' Owner, Start and Check clauses against `e817759` while recording updates in 3 producer boundary file(s) (`first-release.md`, `freehold_handoff.py`, `packet_protected.py`). The model at replay passed the emitter preflight. The handoff rechecks both historical emulator toolchain identities and the historical private caller inputs, including canonical and support modules, locked Rocq binaries, stdpp and proof readers. The matching inputs support reuse of the `db9179c` audit of 1,079 closed declarations and both recursive kernel contexts, each with 31 classified floating-point axioms. All 29 focused emitter and tag-outcome cases pass. Both the stale-pin and substituted-machine-term controls refuse.
-[Native Q35 handoff at 6827a59](../implementation/retained-evidence/holdfast-q35-6827a59-20261221/manifest.json),
-SHA256 `c63bba2df9fd4c6ef9992d8c5df3f43c07460d12e8b112b3f578192a722e7097`.
+The native handoff at `5a30781` matches the 9 HoldFast producer contracts' Owner, Start and Check clauses against `6827a59` while recording updates in 1 producer boundary file(s) (`first-release.md`). The model at replay passed the emitter preflight. The handoff rechecks both historical emulator toolchain identities and the historical private caller inputs, including canonical and support modules, locked Rocq binaries, stdpp and proof readers. The matching inputs support reuse of the `db9179c` audit of 1,079 closed declarations and both recursive kernel contexts, each with 31 classified floating-point axioms. All 29 focused emitter and tag-outcome cases pass. Both the stale-pin and substituted-machine-term controls refuse.
+[Native Q35 handoff at 5a30781](../implementation/retained-evidence/holdfast-q35-5a30781-20261221/manifest.json),
+SHA256 `5d982e0fde22bb33bf94750e945248de717f067cab5318f82e0fbf3045582420`.
 <!-- holdfast-pin:q35-bindings:end -->
 
 The [offline Q35 receipt reader](../../tools/vos/holdfast_q35.py) binds the active
@@ -343,7 +343,7 @@ Q35p-ii and Q35b-ii remain due.
 HoldFast's packet layout proof derives framing and field readability from
 abstract entry premises. The deployed caller must establish those premises,
 including live capabilities and initialized fields before the first metadata
-read. [HoldFast foreign entry](https://github.com/symbiogenesis/HoldFast/blob/6827a59de6c295dd482bc2d6aa88491483f04b48/docs/language/first-release.md#foreign-entry)
+read. [HoldFast foreign entry](https://github.com/symbiogenesis/HoldFast/blob/5a307810fc61671992de7f0224fe676b34da3f98/docs/language/first-release.md#foreign-entry)
 
 The [native handoff driver](../../tools/vos/holdfast_pin_replay.py#rebind_q35)
 checks the historical emulator identities against the [frozen `9cdf5ce` record](../implementation/retained-evidence/holdfast-q35-9cdf5ce-20261129/manifest.json),

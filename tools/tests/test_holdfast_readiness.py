@@ -23,6 +23,7 @@ from vos import (
     holdfast_handoff_census,
     holdfast_pin,
     holdfast_readiness,
+    holdfast_stage,
 )
 from vos.corpus import find_root
 from vos.retained_evidence import read_record
@@ -55,6 +56,9 @@ def _copy_pin_checkout(dest_root: Path, *, historical: bool = False) -> None:
     pin.pop("route_replays", None)
     (dest_root / "tools").mkdir(parents=True, exist_ok=True)
     holdfast_pin.write_pin(dest_root, pin)
+    stage = dest_root / holdfast_stage.SOURCE
+    stage.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(ROOT / holdfast_stage.SOURCE, stage)
     lock = dest_root / compiler_provenance.LOCK
     lock.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(ROOT / compiler_provenance.LOCK, lock)
@@ -239,6 +243,37 @@ def _live_pin_readiness_passes() -> None:
     for suite, suite_claims in scorecard["deployed_claims"].items():
         for name, value in suite_claims.items():
             ensure(value is False, f"{suite}.{name} must remain False")
+
+
+def _development_client_bindings() -> None:
+    bundle = ROOT / holdfast_pin.EVIDENCE_REL / "holdfast-q25ba-5a30781-20261221"
+    receipt = read_record(bundle / "stage-lowering.json")
+    clients = json.loads(read_record(bundle / "development-clients.json"))
+
+    def verify(record: dict[str, Any], lowering: bytes = receipt, root: Path = ROOT) -> dict[str, Any]:
+        return holdfast_readiness.verify_development_clients(
+            root, holdfast_handoff_census.COVERAGE_REVISION, lowering, json.dumps(record).encode(),
+        )
+
+    checked = verify(clients)
+    ensure(checked["staging"]["production_admission"] is checked["pools"]["production_admission"] is False,
+           "client comparison cannot admit code")
+    ensure(checked["pools"]["proof_replayed"] is False, "offline report check claims to replay Rocq")
+    for key, value in (("revision", "f" * 40), ("pool_specs", clients["pool_specs"][::-1])):
+        _expect_readiness_error("client inputs differ", lambda k=key, v=value: verify(clients | {k: v}), key)
+    denied = deepcopy(clients)
+    denied["pool_reports"][0]["rocq_verified"] = False
+    _expect_readiness_error("bounded pool report", lambda: verify(denied), "missing pool proof")
+    logs = clients["stage_transcripts_sha256"]
+    duplicate = logs | {"trace": logs["repeat_read"]}
+    _expect_readiness_error("staging observations", lambda: verify(clients | {"stage_transcripts_sha256": duplicate}),
+                            "extra staging read")
+    _expect_readiness_error("lowering receipt", lambda: verify(clients, receipt + b" "), "replaced lowering")
+    with tempfile.TemporaryDirectory() as temp:
+        other = Path(temp) / holdfast_stage.SOURCE
+        other.parent.mkdir(parents=True)
+        other.write_bytes((ROOT / holdfast_stage.SOURCE).read_bytes() + b"\n")
+        _expect_readiness_error("staging source", lambda: verify(clients, root=Path(temp)), "changed staging source")
 
 
 def _refuses_tampered_handoff_manifest_digest() -> None:
@@ -684,6 +719,12 @@ def _reused_q25ba_q25bb_bundles_follow_reused_from() -> None:
         decision_required = holdfast_handoff_census.requires_packet_decision
         header_required = holdfast_handoff_census.requires_packet_header
         rejection_required = holdfast_handoff_census.requires_rejections
+        coverage_required = holdfast_handoff_census.requires_operation_coverage
+        if orig_rev == holdfast_handoff_census.REJECTION_REVISION:
+            _expect_readiness_error(
+                "active pin requires the packet Clight operation inventory",
+                lambda: holdfast_readiness.verify_active_pin(root), "reused stale rejection replay",
+            )
         if orig_rev == holdfast_handoff_census.HEADER_REVISION:
             _expect_readiness_error(
                 "active pin requires the packet Clight rejection replay",
@@ -720,6 +761,8 @@ def _reused_q25ba_q25bb_bundles_follow_reused_from() -> None:
                 lambda: holdfast_readiness.verify_active_pin(root), "reused stale packet Clight replay",
             )
         with (
+            patch.object(holdfast_handoff_census, "requires_operation_coverage",
+                         lambda rev: coverage_required(orig_rev if rev == active_rev else rev)),
             patch.object(holdfast_handoff_census, "requires_rejections",
                          lambda rev: rejection_required(orig_rev if rev == active_rev else rev)),
             patch.object(holdfast_handoff_census, "requires_packet_header",
@@ -929,6 +972,8 @@ def _refuses_tampered_readiness_audit_receipts() -> None:
              "q25ba_conditional_framing_to_decision", "fill", "framing_to_decision_proved"),
             (holdfast_handoff_census.requires_rejections, "header",
              "q25ba_conditional_rejection_returns", "rejections", "framing_to_rejection_proved"),
+            (holdfast_handoff_census.requires_operation_coverage, "header",
+             "q25ba_conditional_operation_inventory", "operation_coverage", "address_as_move_refused"),
         ):
             if not required(handoff["git_revision"]):
                 continue
@@ -2437,6 +2482,7 @@ def cases() -> list[Case]:
     return [
         Case("holdfast-readiness-protected-report-field-types", _protected_report_field_types),
         Case("holdfast-readiness-live-pin-passes", _live_pin_readiness_passes),
+        Case("holdfast-readiness-development-client-bindings", _development_client_bindings),
         Case("holdfast-readiness-packet-entry-target-identities", _packet_entry_target_identities),
         Case("holdfast-readiness-copy-live-id-refusals", _copy_live_id_refusals),
         Case("holdfast-readiness-tampered-handoff-refused", _refuses_tampered_handoff_manifest_digest),

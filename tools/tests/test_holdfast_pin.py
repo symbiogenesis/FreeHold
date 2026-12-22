@@ -185,6 +185,16 @@ def _live_pin_passes() -> None:
     ensure(not findings, "live HoldFast pin check failed:\n  " + "\n  ".join(findings))
 
 
+def _frontend_impact() -> None:
+    for source in ("parser/parser.mly", "import_reads.py", "elaborate_statements.py", "loans.py"):
+        path = f"tools/toolchain/{source}"
+        ensure(path.startswith(holdfast_pin.Q25BA_IMPACT_PREFIXES), f"missing packet input {path}")
+        ensure(path.startswith(holdfast_pin.Q25BB_IMPACT_PREFIXES), f"missing copy input {path}")
+        ensure(not holdfast_pin_replay.q25ba_reuse_eligible([path])
+               and not holdfast_pin_replay.q25bb_reuse_eligible([path]),
+               f"shared frontend input permits reuse: {path}")
+
+
 def _stale_url_refused_and_repaired() -> None:
     with tempfile.TemporaryDirectory(prefix="vos-hf-pin-") as td:
         vos_root, _, rev = _make_fixture(Path(td))
@@ -642,14 +652,37 @@ def _prepared_pilot_scope() -> None:
             patch.object(holdfast_pin_cli, "find_root", return_value=root),
             patch.object(holdfast_pin_replay, "stage_replay", return_value=staged) as stage,
         ):
-            rc = holdfast_pin_cli.main(["replay", "--holdfast", str(repo), "--prepared-pilot", str(pilot)])
+            header = pilot.parent / "packet-header.json"
+            header.write_bytes(b"original")
+            digest = holdfast_pin_replay._sha256(header.read_bytes())
+            rc = holdfast_pin_cli.main(["replay", "--holdfast", str(repo), "--prepared-pilot", str(pilot),
+                                        "--prepared-header-sha256", digest])
         ensure(rc == 0 and stage.call_args.kwargs["prepared_pilot"] == pilot, "prepared pilot directory lost")
+        ensure(stage.call_args.kwargs["prepared_header_sha256"] == digest, "prepared header identity lost")
+        ensure(holdfast_pin_replay._prepared_header(pilot, digest) == b"original", "prepared header lost")
+        header.write_bytes(b"substituted")
+        try:
+            holdfast_pin_replay._prepared_header(pilot, digest)
+        except ValueError as error:
+            ensure("digest differs" in str(error), str(error))
+        else:
+            raise AssertionError("accepted a changed packet header")
 
         inspection = {
             "target_revision": staged["target_revision"], "already_current": False,
             "reuse_toml_changed": False, "licenses_tree_changed": False, "menhir_fork_changed": False,
         }
         with patch.object(holdfast_pin, "inspect_holdfast", return_value=inspection):
+            for directory, sha in ((None, digest), (pilot, "invalid")):
+                try:
+                    holdfast_pin_replay.stage_replay(
+                        root, repo, date_stamp="20261221", staging_dir=root / "out",
+                        prepared_pilot=directory, prepared_header_sha256=sha,
+                    )
+                except ValueError as error:
+                    ensure("--prepared-header-sha256" in str(error), str(error))
+                else:
+                    raise AssertionError("accepted unbound prepared header")
             for fresh, scopes in ((True, ("q25ba",)), (False, ("q35",))):
                 try:
                     holdfast_pin_replay.stage_replay(
@@ -846,6 +879,18 @@ def _diagnostic_parser_and_client_transition() -> None:
         except ValueError:
             continue
         raise AssertionError("accepted unreviewed named predicate transition")
+
+    base, tip = holdfast_pin_replay._INDEXED_REVISIONS
+    indexed = {name: pair[1] for name, pair in holdfast_pin_replay._INDEXED_PARSER_DIGESTS.items()}
+    ensure(set(parser_check(base, tip, named, indexed)) == {"parser.ml"}, "indexed lending transition refused")
+    for revision, old, changed in (("0" * 40, named, indexed), (tip, named, named),
+                                   *((tip, named | {key: "0" * 64}, indexed) for key in named),
+                                   *((tip, named, indexed | {key: "0" * 64}) for key in named)):
+        try:
+            parser_check(base, revision, old, changed)
+        except ValueError:
+            continue
+        raise AssertionError("accepted unreviewed indexed lending parser transition")
 
     path = holdfast_pin_replay._DIAGNOSTIC_ELABORATOR_PATH
     old_digest, new_digest = holdfast_pin_replay._DIAGNOSTIC_ELABORATOR_DIGESTS
@@ -1197,6 +1242,7 @@ def cases() -> list[Case]:
         Case("holdfast-pin-batched-object-ids", _batched_object_ids),
         Case("holdfast-pin-execution-input-transition", _execution_input_transition),
         Case("holdfast-pin-live-check-passes", _live_pin_passes),
+        Case("holdfast-pin-frontend-impact", _frontend_impact),
         Case("holdfast-pin-stale-url-refused-and-repaired", _stale_url_refused_and_repaired),
         Case("holdfast-pin-manifest-digest-mismatch-refused", _manifest_digest_mismatch_refused),
         Case("holdfast-pin-manifest-json-uses-verified-bytes", _manifest_json_uses_verified_bytes),
