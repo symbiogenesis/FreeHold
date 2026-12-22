@@ -279,6 +279,34 @@ the register form is either `CSetBounds` without the exactness clear or an
 excluded encoding, the immediate form is `CSetBoundsImmediate` with the model's
 immediate and no exactness clear, and neither is what the staged core does.
 
+## Register and control transfer checkpoint
+
+The [core ports](core-port-contract.md) carry decoded capabilities. At
+the canonical four-byte fetch geometry, check the following consumers in
+the [guarded transforms](../../tools/rtl-width-transforms.json).
+
+* Read a PC or data base through `cap_addr_bits`. Carry XLEN through the
+  displacement addition and bounds check. Extract an integer store through
+  the memory form. Keep the decoded register view distinct from raw
+  immediates in the scoreboard. Reset MTCC to the code root at zero and
+  leave the boot vector to the frontend.
+* Run the actual staged branch and capability units in Verilator. A high
+  metadata pattern must leave the PC, jump base and link cursor unchanged.
+  Check taken and untaken branches, signed offsets, a jump beyond the
+  address space, alignment and length fault priority, and refusals for
+  untagged, sealed or non-executable targets. Carry whether the destination
+  is zero to the branch unit. Only a link-free jump can enter a backward
+  sentry. Check the link's seal and the target's unsealed tag separately.
+* Check full root length, reserved and ordinary object types, and a high
+  integer operand whose low address bits alone would retain authority.
+  Require the guarded transformations to apply once per staged file and
+  both stock and curated elaborations to pass the structural comparison,
+  including the changed-line width gate.
+
+This checkpoint covers selected register consumers at the functional-unit
+boundary. Instruction encoding, full CSR behavior, encoded fetch, committed
+effects and system ordering retain their own acceptance requirements.
+
 ## Acceptance predicate
 
 The exact-source and exact-output guards pass at the selected pin, and tests
