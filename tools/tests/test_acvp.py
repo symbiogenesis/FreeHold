@@ -123,15 +123,15 @@ def no_consumer_restates_a_pin() -> None:
     identities = {acvp.REVISION, *acvp.pinned().values()}
     addresses = {"githubusercontent.com/usnistgov", "gen-val/json-files", "acvp.BASE"}
     consumers = [*CAMPAIGNS.glob("*.py"), *(TOOLS / "vos").rglob("*.py")]
-    sources = [*consumers, *(TOOLS / "tests").glob("*.py")]
+    groups = ((consumers, identities | addresses), ((TOOLS / "tests").glob("*.py"), identities))
     owner = (TOOLS / "vos" / "acvp.py").resolve()
     ensure(any(path.name == "mlkem_vectors.py" for path in consumers), "campaigns not scanned")
     ensure(any(path.name == "boot_crypto_target.py" for path in consumers), "boot comparison not scanned")
     restated = sorted(f"{path.relative_to(ROOT).as_posix()}: {literal[:32]}"
+                      for sources, literals in groups
                       for path in sources if path.resolve() != owner
                       for text in [path.read_text(encoding="utf-8")]
-                      for literal in (identities | addresses if path in consumers else identities)
-                      if literal in text)
+                      for literal in literals if literal in text)
     ensure(not restated, f"ACVP identities or addresses written outside acvp.py: {restated}")
 
 
