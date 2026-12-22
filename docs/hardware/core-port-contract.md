@@ -6,9 +6,9 @@ ports and the memory-request boundary the flat-SRAM replacement stands at. It is
 a review of the imported CHERI-CVA6 top at `0c7b3adf` under the curated
 configuration and the [scalar staging contract](scalar-width-transform-contract.md),
 and it binds the parts of that boundary this repository has decided. It claims
-no functional correctness of the core behind the ports: the staging contract's
-next layer lists the register-width readings still owed, several of them at
-these ports.
+no functional correctness of the core behind the ports. The
+[register checkpoint](scalar-width-transform-contract.md#register-and-control-transfer-checkpoint)
+checks selected functional units separately.
 
 ## Widths
 
@@ -63,19 +63,12 @@ off. Every other cause is the base ISA's, reported by the imported pipeline.
 | `cvxif_req_o`, `cvxif_resp_i` | record | out, in | Response tied to zero; `CvxifEn` is off |
 | `noc_req_o`, `noc_resp_i` | AXI4 with atomic operations | out, in | The memory side below |
 
-**The reset vector is an integer and the reset authority is not the top's.** The
-model resets `PC` to `pc_reset_address` and `PCC` to the code root whatever that
-address is (`model/model/sys/sys_control.sail`, `model/model/postlude/step_ext.sail`),
-and the staged core resets `pcc_q` to `REG_ROOT_CODE` and its register file to
-the model's grants without reading this port. The port keeps the imported
-`PCLEN` shape because the imported CSR file derives the reset `mtvec` capability
-from it; the top drives the code root there so that the reload's authority is
-the one the model resets `MTCC` to. Which address the reset vector is follows the
-composition and the measured-boot handoff that places the M-mode image
-(R-09-006), not this contract. The core's two readers of the port's address, the
-frontend's boot PC at `cva6.sv:723` and the `mtvec` reload at
-`csr_regfile.sv:1264` in the staged numbering, still read the record's low bits
-and are in the staging contract's next layer.
+**Reset authority.** The top supplies the boot address in the imported
+`PCLEN` port. The frontend takes its cursor through `cap_addr_bits`. The
+composition and measured-boot handoff determine that address (R-09-006).
+The staged core independently resets `pcc_q`, `mtvec_q` and `mepc_q` to the
+code root at zero and grants the [model's reset authorities](../../model/model/postlude/step_ext.sail#ext_reset)
+to the register file. No boot-address reload changes the trap vector.
 
 **One asynchronous input is live.** The slot-boundary timer is the core's only
 asynchronous trap (R-15-066a, R-17-018), so the external and software interrupt
@@ -190,10 +183,10 @@ ordered device path and prior drain.
 
 ## What stays owed at the boundary
 
-The core's own readings of `boot_addr_i`, of the commit, exception-return and
-trap-vector PCs at the frontend, and of the load/store address are register-width
-readings in the staging contract's next layer. The imported cache subsystem
-still needs replacement. Bind real ordered requests and service slots to the
+The [staged core](scalar-width-transform-contract.md#acceptance-evidence)
+uses the cursor for boot, commit, exception return, trap vector and data
+addresses. Verify those consumers through retirement after the imported
+cache subsystem is replaced. Bind real ordered requests and service slots to the
 data path and pass both memory and forwarded results through the
 [mapped revocation filter](platform-device-contracts.md#mapped-revocation-and-load-filter)
 before capability writeback. R1c-ii and the fabric own the AXI tag plane.
