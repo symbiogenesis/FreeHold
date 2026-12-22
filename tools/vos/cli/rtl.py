@@ -972,49 +972,54 @@ def cmd_flatcheck(_args: argparse.Namespace) -> int:
     if binary is None:
         print("\n".join(out))
         return 1
-    ast = work / "flat.json"
     try:
-        files = _file_list(root, root / provenance.CONFIG, (*SUBSTITUTIONS, FLAT_PORT))
-        if files.refusals or FLAT_PORT not in files.taken:
-            raise ValueError(f"incomplete flat port substitution: {files.refusals}")
-        code, findings = _elaborate(binary, root, files, ast, curated=True)
-        if code:
-            print(ast.with_suffix(".log").read_text(encoding="utf-8", errors="replace"))
-            return 1
-        if findings:
-            raise ValueError("\n".join(findings))
-        inventory = _inventory(ast)
-        authored, imported = _substitution_modules(root, (FLAT_PORT,))
-        residue = inventory.kinds & ((imported.keys() - authored.keys()) | set(ARRAY_KINDS))
-        if set(authored) != {"wt_cache_subsystem"} or not authored.keys() <= inventory.kinds or residue:
-            raise ValueError(f"missing flat adapter or residual caches and arrays: {sorted(residue)}")
-        diagnostics = ast.with_suffix(".log").read_text(encoding="utf-8", errors="replace")
-        warnings = Counter(re.findall(r"^%Warning-(\w+):", diagnostics, re.MULTILINE))
-        print(f"flat core: {len(inventory.kinds)} module kinds, {inventory.cells} cells, "
-              f"{inventory.variables} declared variables, no imported cache arrays")
-        print(f"Verilator {VERILATOR_PIN}: {warnings.total()} warnings {dict(warnings)}")
-        needed = {"config_pkg.sv", Path(provenance.CONFIG).name, "riscv_pkg.sv", "ariane_pkg.sv",
-                  "build_config_pkg.sv", "axi_pkg.sv", Path(FLAT_PORT.authored).name,
-                  *(Path(name).name for name in (FORMAT_PACKAGE, WIDTH_PACKAGE, ADAPTER_PACKAGE))}
-        listing = ast.with_suffix(".f").read_text(encoding="utf-8").splitlines()
-        units = tuple(line for line in listing if Path(line).name in needed)
-        if Counter(Path(line).name for line in units) != Counter(needed):
-            raise ValueError("missing or duplicate flat-port bench input")
-        top = "vos_flat_port_tb"
-        bench = f"tools/cheri-equiv/{top}.sv"
-        axi = root / CORE / "vendor/pulp-platform/axi/include"
-        code = _run_bench(root, work, (*units, bench), top=top, name="flatcheck",
-                          flags=(f"+incdir+{axi}", "-Wno-fatal"))
-        if code:
-            return code
-        lines = (root / bench).read_text(encoding="utf-8").splitlines()
-        findings = _curated_width_findings(root, work / "build.log",
-                                           {(root / bench).resolve(): frozenset(range(1, len(lines) + 1))})
-        if findings:
-            raise ValueError("\n".join(findings))
+        return _flatcheck(root, work, binary)
     except (OSError, ValueError, TypeError, subprocess.CalledProcessError) as error:
         print(f"FAIL cache-free trial: {error}")
         return 1
+
+
+def _flatcheck(root: Path, work: Path, binary: str) -> int:
+    """Check the substituted module inventory and exercise its exact inputs."""
+    ast = work / "flat.json"
+    files = _file_list(root, root / provenance.CONFIG, (*SUBSTITUTIONS, FLAT_PORT))
+    if files.refusals or FLAT_PORT not in files.taken:
+        raise ValueError(f"incomplete flat port substitution: {files.refusals}")
+    code, findings = _elaborate(binary, root, files, ast, curated=True)
+    if code:
+        print(ast.with_suffix(".log").read_text(encoding="utf-8", errors="replace"))
+        return 1
+    if findings:
+        raise ValueError("\n".join(findings))
+    inventory = _inventory(ast)
+    authored, imported = _substitution_modules(root, (FLAT_PORT,))
+    residue = inventory.kinds & ((imported.keys() - authored.keys()) | set(ARRAY_KINDS))
+    if set(authored) != {"wt_cache_subsystem"} or not authored.keys() <= inventory.kinds or residue:
+        raise ValueError(f"missing flat adapter or residual caches and arrays: {sorted(residue)}")
+    diagnostics = ast.with_suffix(".log").read_text(encoding="utf-8", errors="replace")
+    warnings = Counter(re.findall(r"^%Warning-(\w+):", diagnostics, re.MULTILINE))
+    print(f"flat core: {len(inventory.kinds)} module kinds, {inventory.cells} cells, "
+          f"{inventory.variables} declared variables, no imported cache arrays")
+    print(f"Verilator {VERILATOR_PIN}: {warnings.total()} warnings {dict(warnings)}")
+    needed = {"config_pkg.sv", Path(provenance.CONFIG).name, "riscv_pkg.sv", "ariane_pkg.sv",
+              "build_config_pkg.sv", "axi_pkg.sv", Path(FLAT_PORT.authored).name,
+              *(Path(name).name for name in (FORMAT_PACKAGE, WIDTH_PACKAGE, ADAPTER_PACKAGE))}
+    listing = ast.with_suffix(".f").read_text(encoding="utf-8").splitlines()
+    units = tuple(line for line in listing if Path(line).name in needed)
+    if Counter(Path(line).name for line in units) != Counter(needed):
+        raise ValueError("missing or duplicate flat-port bench input")
+    top = "vos_flat_port_tb"
+    bench = f"tools/cheri-equiv/{top}.sv"
+    axi = root / CORE / "vendor/pulp-platform/axi/include"
+    code = _run_bench(root, work, (*units, bench), top=top, name="flatcheck",
+                      flags=(f"+incdir+{axi}", "-Wno-fatal"))
+    if code:
+        return code
+    lines = (root / bench).read_text(encoding="utf-8").splitlines()
+    findings = _curated_width_findings(root, work / "build.log",
+                                       {(root / bench).resolve(): frozenset(range(1, len(lines) + 1))})
+    if findings:
+        raise ValueError("\n".join(findings))
     return 0
 
 
