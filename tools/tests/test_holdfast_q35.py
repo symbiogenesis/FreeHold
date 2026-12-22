@@ -332,9 +332,15 @@ def reader_sources() -> None:
         _report_variant(root, pin, manifest,
                         lambda r: r["private_replay"].update(reader_source_count=0),
                         "private replay inventory")
-        path = root / grammar
-        path.write_bytes(path.read_bytes() + b"\n")
-        _refuses(root, pin, "live proof reader closure differs")
+        _report_variant(root, pin, manifest,
+                        lambda r: r.update(driver_sha256=holdfast_q35._OPT_IN_DRIVER),
+                        "recorded current readers differ")
+        for name in (grammar, "tools/vos/proofaudit.py"):
+            path = root / name
+            source = path.read_bytes()
+            path.write_bytes(source + b"\n")
+            _refuses(root, pin, "live proof reader closure differs")
+            path.write_bytes(source)
 
 
 def stage0_controls() -> None:
