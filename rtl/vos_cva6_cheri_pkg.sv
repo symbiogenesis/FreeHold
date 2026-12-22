@@ -215,6 +215,28 @@ package cva6_cheri_pkg;
     return '{cap: r.cap, exact: r.ok};
   endfunction
 
+  // The authority's cursor names one non-reserved object type. A strict
+  // upper bound here is equivalent to a one-byte bounds check.
+  // [Capability operations](../model/model/extensions/CHERI/cheri_insts.sail)
+  function automatic cap_reg_t seal_with_key(cap_reg_t value, cap_reg_t key);
+    logic permitted = key.tag && !is_cap_sealed(key) && cap_permit_seal(key)
+                      && in_cap_bounds(key, cap_addr_bits(key), 1)
+                      && key.address <= addrw_t'(CapMaxOType);
+    cap_reg_t result = seal_cap(clear_tag_if_sealed(value), otypew_t'(key.address));
+    return clear_tag_if(result, !permitted);
+  endfunction
+
+  function automatic cap_reg_t unseal_with_key(cap_reg_t value, cap_reg_t key);
+    logic permitted = key.tag && !is_cap_sealed(key) && cap_permit_unseal(key)
+                      && in_cap_bounds(key, cap_addr_bits(key), 1)
+                      && is_cap_sealed(value) && !has_reserved_otype(value)
+                      && key.address == addrw_t'(value.otype);
+    cap_reg_t result = unseal_cap(value);
+    if (!cap_global(key))
+      result = set_cap_perms(result, get_cap_perms(result) & ~(cap_perms_t'(1) << PermGlobal));
+    return clear_tag_if(result, !permitted);
+  endfunction
+
   // 7. Memory interface. Apply the null XOR on stores and loads.
   // [Load path delta](../docs/hardware/rtl-reparameterization-delta.md#25-behaviour-the-frozen-format-requires-and-the-imported-tree-does-not-have)
 
