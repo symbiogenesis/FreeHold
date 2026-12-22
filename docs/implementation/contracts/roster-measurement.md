@@ -269,6 +269,43 @@ An unmeasured tail, queue maximum or notification count cannot establish
 progress. Reject a trace in which the last request remains pending past the
 bound even if every observed activation fits its budget.
 
+#### Checking isolated bursts
+
+For an isolated experiment supply the usual activation capture and expected
+identity, plus two JSON files. Use a separate capture per policy on each ring.
+
+```console
+python tools/run.py ring-measurement capture.json --expected-identity expected.json --bursts events.json --policy policy.json --json
+```
+
+Both extra files carry the same `capture_sha256` and a `rings` object keyed
+by exactly the measured ring IDs. The independently supplied policy also
+binds `bursts_sha256`, the digest of the events file. Each policy entry
+supplies `batch_size`, the positive `bound_ticks` from publication through
+terminal publication and the boolean `allow_failure`. The policy may narrow
+the declared maximum batch size. The events file asserts `complete: true`.
+Each ring lists disjoint bursts in time order. Each burst contains a boolean
+`withhold_credits` and an ordered `events` array.
+
+Every event has a `kind` and a `tick` in the capture window. Array order
+resolves ties. The markers are `arm`, `recheck`, a single coalesced `hint`
+after the last publication, and a `credit` before service in the replenishment
+control only. Each `publish`, `service`, `complete` or permitted `fail` also
+carries a `request_id` string unique to one request in the burst. Service
+events occur in the measured activation's request order at its tick.
+The [analyzer](../../../tools/vos/ring_bursts.py#analyze) checks the
+single-drain experiment against every activation, including its request
+count, queue high water and hint count. Each size runs with and without
+replenishment, with the last publication before arm, between arm and recheck,
+and after recheck. The [generated cases](../../../tools/tests/test_ring_measurement_bursts.py)
+include a late terminal event and a missing terminal event on captures
+whose activation costs fit.
+
+The maximum reported latency covers these supplied events. The executable
+producer still owes complete attribution of the ordered events to actual
+requests, the admitted policy and schedule, and evidence of no extra service
+or priority boost. Ordinary captures allow empty drains and spurious hints.
+
 ### Scalar executable observations
 
 The [copy-ring trace reader](../../../tools/vos/ring_trace.py#observe_copy_ring)
