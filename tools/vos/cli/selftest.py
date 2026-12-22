@@ -144,7 +144,7 @@ class Sandbox:
         # Only the targeted run over a Markdown-only mutation has a clean
         # baseline for both the parser and every untouched Markdown document.
         inputs = {}
-        if (only_rule and self.path != self.pristine and not self.fix_ok and self.touched
+        if (bool(only_rule) and self.path != self.pristine and not self.fix_ok and self.touched
                 and all(path.endswith(".md") for path in self.touched)):
             inputs["mutated_markdown"] = sorted(self.touched)
         # Validate hash-based pycs on every import and pass -B so mutated sources do

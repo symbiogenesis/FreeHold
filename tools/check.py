@@ -82,7 +82,7 @@ def run(root: Path, fix: bool = False, through: str | None = None,
         raise ValueError("--through and --only-rule are mutually exclusive")
     measured = clock or timings.Clock()
     with measured.timing("phase", "corpus load"):
-        corpus = corpus_mod.load(root, mutated_markdown=mutated_markdown if only_rule else frozenset())
+        corpus = corpus_mod.load(root, mutated_markdown=mutated_markdown if bool(only_rule) else frozenset())
     with measured.timing("phase", "register read"):
         reg = read_register(corpus)
     with measured.timing("phase", "artifacts read"):
