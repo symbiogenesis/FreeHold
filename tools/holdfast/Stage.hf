@@ -1,0 +1,28 @@
+// SPDX-License-Identifier: Apache-2.0
+module FreeHold.Stage;
+
+public bool StageInto(ref Span<byte> dst, in Span<byte> src, usize count)
+    ~> reads(src), writes(dst)
+    requires dst.CanRead && dst.CanWrite
+    requires src.CanRead
+    requires dst.Disjoint(src)
+{
+    let fits = count <= src.Length && count <= dst.Length;
+    foreach (ref octet in dst)
+    {
+        octet = 0u8;
+    }
+    if (!fits)
+    {
+        return false;
+    }
+    foreach (ref item, let i in dst)
+    {
+        if (i >= count)
+        {
+            break;
+        }
+        item = src[i];
+    }
+    return true;
+}
