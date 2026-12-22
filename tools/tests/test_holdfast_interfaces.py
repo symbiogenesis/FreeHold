@@ -185,20 +185,71 @@ def _refuse_path_or_input_race() -> None:
         ensure(not any((root / "out").iterdir()), "partial workspace survived refusal")
 
 
-def _retained_comparison() -> None:
-    """Use HoldFast's actual answer to the historical package, independent of live inputs."""
-    bundle = TOOLS.parent / EVIDENCE / "holdfast-interfaces-e817759-20261220"
+def _retained_inputs(bundle: Path) -> tuple[dict[str, bytes], bytes, dict[str, Any], object]:
     files = {name: read_record(bundle / "freehold/v1" / name) for name in (
         "holdfast-package.toml", "ring-reference.json", "device-registers.json", "holdfast-packet-call.json",
     )}
     raw = read_record(bundle / "interfaces.lock")
     lock = json.loads(raw, object_pairs_hook=unique_object)
     report = holdfast_interfaces._decode(read_record(bundle / "interfaces-report.json"))
+    return files, raw, lock, report
+
+
+def _retained_comparison() -> None:
+    """Use HoldFast's actual answer to the historical package, independent of live inputs."""
+    files, raw, lock, report = _retained_inputs(TOOLS.parent / EVIDENCE / "holdfast-interfaces-e817759-20261220")
     result = holdfast_interface_review.compare(files, raw, lock, report)
     entry = lock["packages"]["freehold"]
     digests = {module: row["source_sha256"] for module, row in entry["mappings"].items()}
     ensure(result["status"] == "compared" and result["instance"] == entry["instance"]
            and result["mapped_sha256"] == digests, "historical HoldFast mappings disagree")
+
+
+def _client_comparison() -> None:
+    bundle = TOOLS.parent / EVIDENCE / "holdfast-interfaces-5a30781-20261221"
+    inputs = _retained_inputs(bundle)
+    raw = read_record(bundle / "review.lock")
+    lock = json.loads(raw, object_pairs_hook=unique_object)
+    report = json.loads(read_record(bundle / "review-assurance.json"), object_pairs_hook=unique_object)
+    result = holdfast_interface_review.compare(*inputs, client=(raw, report))
+    ensure(result["client"] == {"instance": lock["packages"]["review"]["instance"],
+                                "reported_kernel_proofs": ["Boundaries", "Slot"], "claims": len(report["claims"])},
+           "wrong client review")
+
+    def refuses(client: dict[str, Any], answer: dict[str, Any], reason: str) -> None:
+        # Recompute the enclosing digests so the inventory and policy checks decide.
+        encode = holdfast_interface_review._encoded
+        changed = encode(client) + b"\n"
+        closure = {key: client[key] for key in ("root", "packages", "producer")}
+        answer.update(lock_sha256=receipts.digest_bytes(changed), closure_sha256=receipts.digest_bytes(encode(closure)),
+                      claims_sha256=receipts.digest_bytes(encode(answer["claims"])))
+        try:
+            holdfast_interface_review.compare(*inputs, client=(changed, answer))
+        except ValueError as exc:
+            ensure(reason in str(exc), f"wrong client refusal: {exc}")
+        else:
+            raise AssertionError(f"expected client refusal containing {reason!r}")
+
+    stale = deepcopy(lock)
+    stale["producer"]["frontend_sha256"] = "0" * 64
+    refuses(stale, deepcopy(report), "client lock differs")
+    changed = deepcopy(lock)
+    changed["packages"]["freehold"]["mappings"]["FreeHold.Ring"]["origins"]["Capacity"] = [0, 2]
+    refuses(changed, deepcopy(report), "client lock differs")
+    for key, value in (("establishing_outcome", "baseline-safety"), ("assumptions", ["extra"]),
+                       ("status", "conditional")):
+        altered = deepcopy(report)
+        next(row for row in altered["claims"] if row["declaration"] == "Slot")[key] = value
+        refuses(lock, altered, "claim for Review.Interfaces.Slot")
+    partial = deepcopy(report)
+    partial["claims"] = [row for row in partial["claims"] if row["declaration"] != "Boundaries"]
+    refuses(lock, partial, "missing client assurance claim")
+    repeated = deepcopy(report)
+    repeated["claims"][1] = repeated["claims"][0]
+    refuses(lock, repeated, "duplicate or unexpected")
+    unchecked = deepcopy(report)
+    unchecked["coverage"]["kernel_checked"] = 1
+    refuses(lock, unchecked, "mismatch: coverage")
 
 
 def _return_files(root: Path) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -312,6 +363,7 @@ def cases() -> list[Case]:
             Case("refuse-drift", _refuse_drift),
             Case("decoder-limits", _decoder_limits),
             Case("retained-holdfast-comparison", _retained_comparison),
+            Case("review-client-comparison", _client_comparison),
             Case("compare-origins", _compare_origins),
             Case("compare-report", _compare_report),
             Case("refuse-invalid-inputs", _refuse_invalid_inputs),

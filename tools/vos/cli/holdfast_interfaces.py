@@ -14,17 +14,24 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("workspace", help="checkout-relative out/<workspace> directory, fresh for export")
     parser.add_argument("--lock", help="compare the returned freehold@v1 lock under out/")
     parser.add_argument("--report", help="compare the check-freehold-interfaces JSON report under out/")
+    parser.add_argument("--client-lock", help="also compare the review@v1 lock under out/")
+    parser.add_argument("--client-report", help="compare the review client's Safe assurance report under out/")
     args = parser.parse_args(argv)
     comparison = None
+    client = None
     if args.operation == "compare":
         if not args.lock or not args.report:
             parser.error("compare requires both --lock and --report")
         comparison = (args.lock, args.report)
-    elif args.lock is not None or args.report is not None:
-        parser.error("only compare accepts --lock and --report")
+        if args.client_lock is not None or args.client_report is not None:
+            if not args.client_lock or not args.client_report:
+                parser.error("client comparison requires both --client-lock and --client-report")
+            client = (args.client_lock, args.client_report)
+    elif any(value is not None for value in (args.lock, args.report, args.client_lock, args.client_report)):
+        parser.error("only compare accepts locks and reports")
     try:
         report = holdfast_interfaces.run(corpus.find_root(), args.workspace,
-                                         check=args.operation != "export", comparison=comparison)
+                                         check=args.operation != "export", comparison=comparison, client=client)
     except (OSError, ValueError, RecursionError) as error:
         print(f"FAIL holdfast-interfaces: {error}", file=sys.stderr)
         return 1
