@@ -207,12 +207,33 @@ feasibility. It leaves bus fault delivery to the pipeline, actual authority
 signals, scheduled SRAM service, store ordering through the fabric,
 encoded fetch, timing, retirement and the production absence audit open.
 
+### Joined trial evidence
+
+At `2d42a923d`, the [staged scalar decoder](scalar-width-transform-contract.md#canonical-capability-decode)
+and [adapter](../../rtl/wt_cache_subsystem.sv) elaborated together under
+Verilator 5.054 with `cva6-cheri` at `0c7b3adf` and Mocha at `61821593`.
+`python tools/run.py rtl flatcheck` used the same guarded scalar edits as
+the [curated arm](scalar-width-transform-contract.md#acceptance-evidence).
+The adapter replaces the write-through subsystem under its original
+module name. No other displaced cache module or checked array kind
+remained. The inventory changed from 52 module kinds, 275 cells and
+4,608 declared variables to 38 kinds, 109 cells and 3,167 variables.
+These counts describe the elaborated core before synthesis.
+
+The log contained 163 warnings, including 54 `WIDTHEXPAND`, 24
+`WIDTHTRUNC`, 77 `SELRANGE`, 5 `UNSIGNED`, 2 `CMPCONST` and one
+`ASCRANGE`. No width finding reached authored RTL or changed staged
+lines. The [adapter bench](../../tools/cheri-equiv/vos_flat_port_tb.sv)
+passed 106 checks including a simultaneous unsupported request and load.
+The bench supplies its own AXI responses. Actual SRAM and device
+responses must still reach the committed destination.
+
 ## What stays owed at the boundary
 
 The [staged core](scalar-width-transform-contract.md#acceptance-evidence)
 uses the cursor for boot, commit, exception return, trap vector and data
-addresses. Verify those consumers through retirement after the imported
-cache subsystem is replaced. Bind real ordered requests and service slots to the
+addresses. Verify those consumers through retirement with the replacement
+memory port. Bind real ordered requests and service slots to the
 data path and pass both memory and forwarded results through the
 [mapped revocation filter](platform-device-contracts.md#mapped-revocation-and-load-filter)
 before capability writeback. R1c-ii and the fabric own the AXI tag plane.
