@@ -205,28 +205,48 @@ its current domain and the owner supplies its own identifier. A failed lookup,
 oversize extent, corrupted ciphertext or refused publication leaves both the
 owner and the [private receipt](include/vos_storage_typed_pio.h) unchanged.
 
-The resident root binds the six-word key, owner, open epoch, crypto key
-context, committed generation, slot, length and checkpoint MAC. Initialize
-the adapter's open epoch to zero once. Each successful open advances it and
-exhaustion refuses before device reads. Discard receipts and reservations
+The volatile `VOSTRES2` root binds the six-word key, owner, open epoch,
+crypto key context, committed generation, slot, length, checkpoint MAC,
+payload digest and eligibility for pinned reads. The authenticated extent
+open supplies the checked digest at admission. The on-device format stays
+unchanged. Initialize the adapter's open epoch to zero once. Each successful
+open advances it and exhaustion refuses before device reads. Discard receipts and reservations
 on reset and before replacing the adapter. This counter covers successive
 opens in one adapter lifetime.
 
-Each matching completion checks the store and device binding and repeats
+Before returning bytes the verifier checks the store and device binding and repeats
 the authenticated tree lookup, including the current Fresh seal check.
 It authenticates the entire mutable backing against the leaf's content
 digest even for a partial or empty request. This path reads the in-memory
-authenticated tree and issues no device command. A changed checkpoint
-requires new admission, including a newly signed snapshot list at the same
-root and generation. The pinned predecessor path below uses the numeric
-store.
+authenticated tree and issues no device command. The strict callback
+`vos_storage_typed_verify_resident_pio` requires the original checkpoint,
+including its signed snapshot list.
+
+`vos_storage_typed_replace_resident_pio` checks the prior receipt against
+the occupied backing, requires the same typed key apart from a higher version
+and authenticates the successor through the device. It publishes into the
+second slot with a separate receipt. The original reservation keeps its own
+version, window and pending request. A system generation change invalidates
+the old read. The system owner advances its generation before publishing the
+new version.
+
+`vos_storage_typed_verify_retained_pio` also accepts the original user-data
+version through one direct rollbackable successor. Both authenticated
+checkpoints must pin the original generation. The original pin comes from the
+admission root and the current pin from the checked live checkpoint.
+A later pin cannot extend an earlier reservation. The active tree must still
+authenticate the original typed key, length and payload digest. Deletion,
+overwriting that key with different bytes, a sealed Fresh successor and a
+second commit each refuse. The original digest in the root prevents a
+changed backing and a matching new leaf from redirecting an old read.
 
 On Linux, `python3 tools/run.py test --only storage_typed_device` runs
 [the two-volume campaign](host/typed_device.c) with both callback and fixed
 PIO dispatch. Each volume reopens from the device and serves two independent
 holders across suffixes of their admitted windows. The harness checks each
 reply against its original payload, classifies explicit resident stores by
-address and checks the device counters. During these reads it maps the
+address and checks private and reply store counts and byte totals at each
+prefix against completed reads and payload lengths. During reads it maps the
 common owner, typed store, medium, crypto core, device adapter, working
 buffers and receipt read-only. The [shared guard](host/resident_write_guard.h)
 exercises same-value stores in child processes. A writable mapping fails
@@ -236,9 +256,20 @@ The campaign also challenges an empty read with damaged backing outside
 its window, substitutes a second valid empty extent at another attribute,
 cycles the system key, advances the user Fresh seal, reopens at the same
 addresses and exhausts the open epoch. A pending read across snapshot
-publication must preserve its output and length on refusal. These checks
-cover the native fixture. The installed protected call path, target writer
-inventory, predecessor lifetime and sweep before reuse remain open under
+publication must preserve its output and length on refusal.
+
+The version campaign reopens each changed device prefix and exercises both
+occupied slots under the write guard. The resident reads issue no device
+commands. Closing only the predecessor leaves the peer transfer live.
+With a failed holder, the [scalar adapter](#scalar-retirement-adapter)
+cancels pending transfers and the kernel clears the actual handle records
+and modeled capabilities. Both slots remain occupied in quarantine after
+semantic completion. Reopen invalidates both receipts. The
+[compiled controls](../../tools/tests/test_storage_typed_device.py#_version_controls)
+challenge the original pin, the successor check, system and Fresh invalidation,
+generation bound, digest bindings and deleted key. The bitmap and register
+observations remain modeled. The installed protected call path, complete target
+writer inventory, lifetime correspondence and sweep before reuse remain open under
 [the resident contract](../../docs/implementation/contracts/resident-object-reads.md#qualification-and-controls).
 
 ### Pinned predecessor

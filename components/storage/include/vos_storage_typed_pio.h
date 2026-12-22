@@ -58,8 +58,8 @@ int vos_storage_typed_read_pio(
     uint64_t caller_domain, const struct vos_storage_typed_key *key,
     uint8_t *plaintext_out, size_t plaintext_capacity, size_t *length_out);
 
-/* Private to the serialized owner. A receipt is live only for its original
- * open, crypto context and checkpoint. Never accept one from a reader. */
+/* Private to the serialized owner. Never accept one from a reader. The root
+ * binds the original open, crypto context, checkpoint, pin and payload. */
 struct vos_storage_typed_resident_receipt {
     const struct vos_storage_typed_pio *pio;
     const struct vos_storage_typed_store *store;
@@ -68,6 +68,8 @@ struct vos_storage_typed_resident_receipt {
     struct vos_storage_typed_key key;
     struct vos_resident_identity identity;
     size_t length;
+    uint8_t checkpoint_mac[VOS_CRYPTO_DIGEST_BYTES];
+    uint32_t pinned;
 };
 
 /* Authenticate the exact typed key and copy its complete extent into an
@@ -79,9 +81,26 @@ int vos_storage_typed_publish_resident_pio(
     uint64_t owner_id, struct vos_resident_owner *owner,
     struct vos_storage_typed_resident_receipt *receipt);
 
-/* Completion callback for that receipt. Authenticate the entire backing,
- * including for a zero-length request, without device I/O. */
+/* Publish a newer version of the same typed object into the free slot.
+ * Keep the prior receipt disjoint and alive until predecessor retirement.
+ * System owners must advance their generation separately. The publication
+ * alias and refusal rules above apply to both receipts. */
+int vos_storage_typed_replace_resident_pio(
+    struct vos_storage_typed_pio *pio, struct vos_storage_typed_store *store,
+    uint64_t caller_domain, const struct vos_storage_typed_key *key,
+    const struct vos_storage_typed_resident_receipt *prior,
+    struct vos_resident_owner *owner, struct vos_storage_typed_resident_receipt *receipt);
+
+/* Exact-checkpoint completion. Authenticate the entire backing, including
+ * for a zero-length request, without device I/O. */
 int vos_storage_typed_verify_resident_pio(
+    void *verification, const struct vos_resident_identity *identity,
+    const uint8_t *bytes, size_t length);
+
+/* Also permit one direct rollbackable user-data successor when the old
+ * generation was and remains pinned and its exact key and bytes remain
+ * authenticated under the active tree. */
+int vos_storage_typed_verify_retained_pio(
     void *verification, const struct vos_resident_identity *identity,
     const uint8_t *bytes, size_t length);
 

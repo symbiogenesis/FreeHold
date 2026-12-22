@@ -221,10 +221,11 @@ int vos_storage_typed_open_pio(
     return 1;
 }
 
-int vos_storage_typed_read_pio(
+static int read_extent(
     struct vos_storage_typed_pio *pio, struct vos_storage_typed_store *store,
     uint64_t caller_domain, const struct vos_storage_typed_key *key,
-    uint8_t *plaintext_out, size_t plaintext_capacity, size_t *length_out)
+    uint8_t *plaintext_out, size_t plaintext_capacity, size_t *length_out,
+    uint8_t *digest_out)
 {
     if (!bound_to(pio, store) ||
         key == NULL || length_out == NULL) {
@@ -274,42 +275,81 @@ int vos_storage_typed_read_pio(
             return 0;
         }
     }
-    return vos_storage_wire_open_typed_extent(
-        store, &extent, pio->encoding, length, plaintext_out, plaintext_capacity, length_out);
-}
-
-/* Commit the complete typed key, including the fields absent from the
- * generic resident handle. The checkpoint MAC binds its authenticated
- * leaf, whose content digest covers the resident bytes. */
-static int resident_root(const struct vos_storage_typed_pio *pio,
-                         const struct vos_storage_typed_store *store,
-                         const struct vos_storage_typed_key *key,
-                         uint64_t owner_id, size_t length,
-                         uint8_t root[VOS_CRYPTO_DIGEST_BYTES])
-{
-    struct vos_crypto_domain_binding binding;
-    uint8_t record[48u + VOS_STORAGE_TYPED_KEY_BYTES + VOS_CRYPTO_DIGEST_BYTES];
-    if (!vos_crypto_core_domain_binding(store->crypto, store->crypto_slot, &binding) ||
-        !vos_storage_typed_key_encode(key, record + 48u, VOS_STORAGE_TYPED_KEY_BYTES)) {
+    if (!vos_storage_wire_open_typed_extent(
+            store, &extent, pio->encoding, length, plaintext_out, plaintext_capacity, length_out)) {
         return 0;
     }
-    put_le64(record, UINT64_C(0x3153455254534f56)); /* VOSTRES1 */
-    put_le64(record + 8u, owner_id);
-    put_le64(record + 16u, pio->open_epoch);
+    /* The authenticated open just compared this digest against the full
+     * plaintext. Supply the same value to the resident admission. */
+    if (digest_out != NULL) {
+        copy_bytes(digest_out, extent.content_digest, VOS_CRYPTO_DIGEST_BYTES);
+    }
+    return 1;
+}
+
+int vos_storage_typed_read_pio(
+    struct vos_storage_typed_pio *pio, struct vos_storage_typed_store *store,
+    uint64_t caller_domain, const struct vos_storage_typed_key *key,
+    uint8_t *plaintext_out, size_t plaintext_capacity, size_t *length_out)
+{
+    return read_extent(pio, store, caller_domain, key,
+                       plaintext_out, plaintext_capacity, length_out, NULL);
+}
+
+/* Call after authenticated lookup. A pin in a later checkpoint alone
+ * cannot retroactively extend an admission. */
+static uint32_t resident_pinned(const struct vos_storage_typed_store *store,
+                                uint64_t generation)
+{
+    const struct vos_storage_typed_checkpoint *cp = &store->medium->checkpoint;
+    struct vos_crypto_domain_binding binding;
+    if (store->crypto_slot != VOS_CRYPTO_DOMAIN_USER ||
+        cp->commit_mode != VOS_STORAGE_COMMIT_ROLLBACKABLE || cp->sealed_epoch != 0u ||
+        !vos_crypto_core_domain_binding(store->crypto, store->crypto_slot, &binding) ||
+        binding.has_epoch_seal) {
+        return 0u;
+    }
+    for (uint32_t i = 0u; i < cp->snapshot_count; ++i) {
+        if (cp->snapshots[i] == generation) {
+            return 1u;
+        }
+    }
+    return 0u;
+}
+
+/* Bind the admitted payload digest independently of the active tree. A
+ * successor might publish different contents at the same six-word key. */
+static int resident_root(const struct vos_storage_typed_resident_receipt *receipt,
+                         const uint8_t digest[VOS_CRYPTO_DIGEST_BYTES],
+                         uint8_t root[VOS_CRYPTO_DIGEST_BYTES])
+{
+    const struct vos_storage_typed_store *store = receipt->store;
+    struct vos_crypto_domain_binding binding;
+    uint8_t record[52u + VOS_STORAGE_TYPED_KEY_BYTES + 2u * VOS_CRYPTO_DIGEST_BYTES];
+    if (!vos_crypto_core_domain_binding(store->crypto, store->crypto_slot, &binding) ||
+        !vos_storage_typed_key_encode(&receipt->key, record + 52u, VOS_STORAGE_TYPED_KEY_BYTES)) {
+        return 0;
+    }
+    put_le64(record, UINT64_C(0x3253455254534f56)); /* VOSTRES2 */
+    put_le64(record + 8u, receipt->identity.owner);
+    put_le64(record + 16u, receipt->pio->open_epoch);
     put_le64(record + 24u, binding.key_context);
-    put_le64(record + 32u, store->committed_generation);
+    put_le64(record + 32u, receipt->identity.generation);
     put_le32(record + 40u, store->crypto_slot);
-    put_le32(record + 44u, (uint32_t)length);
-    copy_bytes(record + 48u + VOS_STORAGE_TYPED_KEY_BYTES,
-               store->medium->checkpoint.checkpoint_mac, VOS_CRYPTO_DIGEST_BYTES);
+    put_le32(record + 44u, (uint32_t)receipt->length);
+    put_le32(record + 48u, receipt->pinned);
+    copy_bytes(record + 52u + VOS_STORAGE_TYPED_KEY_BYTES,
+               receipt->checkpoint_mac, VOS_CRYPTO_DIGEST_BYTES);
+    copy_bytes(record + 52u + VOS_STORAGE_TYPED_KEY_BYTES + VOS_CRYPTO_DIGEST_BYTES,
+               digest, VOS_CRYPTO_DIGEST_BYTES);
     return vos_storage_typed_object_digest(store, record, sizeof(record), root);
 }
 
-int vos_storage_typed_publish_resident_pio(
+static int publish_resident(
     struct vos_storage_typed_pio *pio, struct vos_storage_typed_store *store,
     uint64_t caller_domain, const struct vos_storage_typed_key *key,
     uint64_t owner_id, struct vos_resident_owner *owner,
-    struct vos_storage_typed_resident_receipt *receipt)
+    struct vos_storage_typed_resident_receipt *receipt, int replacing)
 {
     if (!bound_to(pio, store) || owner == NULL || receipt == NULL || key == NULL ||
         key->version == 0u || key->domain != caller_domain ||
@@ -318,35 +358,51 @@ int vos_storage_typed_publish_resident_pio(
         return 0;
     }
     uint8_t bytes[VOS_RESIDENT_BYTES];
+    uint8_t digest[VOS_CRYPTO_DIGEST_BYTES];
     size_t length = 0u;
-    if (!vos_storage_typed_read_pio(
-            pio, store, caller_domain, key, bytes, sizeof(bytes), &length)) {
+    if (!read_extent(pio, store, caller_domain, key, bytes, sizeof(bytes), &length, digest)) {
         return 0;
     }
-    struct vos_resident_identity id = {
-        .owner = owner_id, .domain = caller_domain, .object = key->object,
-        .version = key->version, .generation = store->committed_generation,
-        .kind = store->crypto_slot == VOS_CRYPTO_DOMAIN_SYSTEM ?
-                VOS_RESIDENT_SYSTEM : VOS_RESIDENT_USER
+    struct vos_storage_typed_resident_receipt candidate = {
+        .pio = pio, .store = store, .medium = store->medium, .crypto = store->crypto,
+        .key = *key, .length = length,
+        .pinned = resident_pinned(store, store->committed_generation),
+        .identity = {
+            .owner = owner_id, .domain = caller_domain, .object = key->object,
+            .version = key->version, .generation = store->committed_generation,
+            .kind = store->crypto_slot == VOS_CRYPTO_DOMAIN_SYSTEM ?
+                    VOS_RESIDENT_SYSTEM : VOS_RESIDENT_USER
+        }
     };
-    const int published = resident_root(pio, store, key, owner_id, length, id.root) &&
-                          vos_resident_publish(owner, &id, bytes, length);
+    copy_bytes(candidate.checkpoint_mac, store->medium->checkpoint.checkpoint_mac,
+               VOS_CRYPTO_DIGEST_BYTES);
+    const int published = resident_root(&candidate, digest, candidate.identity.root) &&
+        (replacing ? vos_resident_replace(owner, &candidate.identity, bytes, length) :
+                     vos_resident_publish(owner, &candidate.identity, bytes, length));
     zero_bytes(bytes, sizeof(bytes));
     if (!published) {
         return 0;
     }
-    *receipt = (struct vos_storage_typed_resident_receipt){
-        .pio = pio, .store = store, .medium = store->medium, .crypto = store->crypto,
-        .key = *key, .identity = id, .length = length
-    };
+    *receipt = candidate;
     return 1;
 }
 
-int vos_storage_typed_verify_resident_pio(
-    void *verification, const struct vos_resident_identity *identity,
-    const uint8_t *bytes, size_t length)
+int vos_storage_typed_publish_resident_pio(
+    struct vos_storage_typed_pio *pio, struct vos_storage_typed_store *store,
+    uint64_t caller_domain, const struct vos_storage_typed_key *key,
+    uint64_t owner_id, struct vos_resident_owner *owner,
+    struct vos_storage_typed_resident_receipt *receipt)
 {
-    const struct vos_storage_typed_resident_receipt *receipt = verification;
+    return publish_resident(pio, store, caller_domain, key, owner_id, owner, receipt, 0);
+}
+
+/* Check identity and backing even when closing out a system generation.
+ * This check alone gives no read authority under the current checkpoint. */
+static int matches_admission(
+    const struct vos_storage_typed_resident_receipt *receipt,
+    const struct vos_resident_identity *identity, const uint8_t *bytes, size_t length,
+    uint8_t digest[VOS_CRYPTO_DIGEST_BYTES])
+{
     if (receipt == NULL || identity == NULL || length > VOS_RESIDENT_BYTES ||
         length != receipt->length || (length != 0u && bytes == NULL) ||
         !bound_to(receipt->pio, receipt->store) ||
@@ -357,23 +413,80 @@ int vos_storage_typed_verify_resident_pio(
     const struct vos_storage_typed_key *key = &receipt->key;
     const struct vos_resident_identity *admitted = &receipt->identity;
     if (store->medium != receipt->medium || store->crypto != receipt->crypto ||
+        !((store->crypto_slot == VOS_CRYPTO_DOMAIN_USER && admitted->kind == VOS_RESIDENT_USER) ||
+          (store->crypto_slot == VOS_CRYPTO_DOMAIN_SYSTEM && admitted->kind == VOS_RESIDENT_SYSTEM)) ||
         identity->owner != admitted->owner || identity->kind != admitted->kind ||
         identity->domain != admitted->domain || identity->object != admitted->object ||
         identity->version != admitted->version || identity->generation != admitted->generation ||
         admitted->domain != key->domain || admitted->object != key->object ||
-        admitted->version != key->version || admitted->generation != store->committed_generation ||
+        admitted->version != key->version ||
         !equal_bytes_ct(identity->root, admitted->root, VOS_CRYPTO_DIGEST_BYTES)) {
         return 0;
     }
-    struct vos_storage_extent extent;
     uint8_t root[VOS_CRYPTO_DIGEST_BYTES];
+    return vos_storage_typed_object_digest(store, bytes, length, digest) &&
+           resident_root(receipt, digest, root) &&
+           equal_bytes_ct(root, identity->root, sizeof(root));
+}
+
+int vos_storage_typed_replace_resident_pio(
+    struct vos_storage_typed_pio *pio, struct vos_storage_typed_store *store,
+    uint64_t caller_domain, const struct vos_storage_typed_key *key,
+    const struct vos_storage_typed_resident_receipt *prior,
+    struct vos_resident_owner *owner, struct vos_storage_typed_resident_receipt *receipt)
+{
+    if (prior == NULL || prior == receipt || owner == NULL || key == NULL ||
+        prior->pio != pio || prior->store != store || prior->key.domain != caller_domain ||
+        key->space != prior->key.space || key->kind != prior->key.kind ||
+        key->object != prior->key.object || key->attribute != prior->key.attribute ||
+        key->version <= prior->key.version) {
+        return 0;
+    }
+    const struct vos_resident_backing *old = &owner->common.backing[owner->common.current];
     uint8_t digest[VOS_CRYPTO_DIGEST_BYTES];
-    return vos_storage_typed_lookup(store, identity->domain, key, &extent) == VOS_TREE_FOUND &&
-           extent.byte_length == length &&
-           resident_root(receipt->pio, store, key, identity->owner, length, root) &&
-           equal_bytes_ct(root, identity->root, sizeof(root)) &&
-           vos_storage_typed_object_digest(store, bytes, length, digest) &&
-           equal_bytes_ct(digest, extent.content_digest, sizeof(digest));
+    return old->occupied && old->accepting &&
+           matches_admission(prior, &old->identity, old->bytes, old->length, digest) &&
+           publish_resident(pio, store, caller_domain, key, old->identity.owner, owner, receipt, 1);
+}
+
+static int verify_resident(
+    const struct vos_storage_typed_resident_receipt *receipt,
+    const struct vos_resident_identity *identity, const uint8_t *bytes, size_t length,
+    int allow_predecessor)
+{
+    uint8_t digest[VOS_CRYPTO_DIGEST_BYTES];
+    if (!matches_admission(receipt, identity, bytes, length, digest)) {
+        return 0;
+    }
+    const struct vos_storage_typed_store *store = receipt->store;
+    struct vos_storage_extent extent;
+    const int status = vos_storage_typed_lookup(store, identity->domain, &receipt->key, &extent);
+    if (status != VOS_TREE_FOUND || extent.byte_length != length ||
+        !equal_bytes_ct(digest, extent.content_digest, sizeof(digest))) {
+        return 0;
+    }
+    if (identity->generation == store->committed_generation) {
+        return equal_bytes_ct(receipt->checkpoint_mac, store->medium->checkpoint.checkpoint_mac,
+                              VOS_CRYPTO_DIGEST_BYTES);
+    }
+    return allow_predecessor && receipt->pinned == 1u &&
+           store->committed_generation > identity->generation &&
+           store->committed_generation - identity->generation == 1u &&
+           resident_pinned(store, identity->generation);
+}
+
+int vos_storage_typed_verify_resident_pio(
+    void *verification, const struct vos_resident_identity *identity,
+    const uint8_t *bytes, size_t length)
+{
+    return verify_resident(verification, identity, bytes, length, 0);
+}
+
+int vos_storage_typed_verify_retained_pio(
+    void *verification, const struct vos_resident_identity *identity,
+    const uint8_t *bytes, size_t length)
+{
+    return verify_resident(verification, identity, bytes, length, 1);
 }
 
 int vos_storage_typed_reserve_pio(
