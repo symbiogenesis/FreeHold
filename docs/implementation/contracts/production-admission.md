@@ -270,6 +270,39 @@ foundation, a new proof consumer or a permissive production checker under M7.1c'
 existing integration estimate. The first-case selection stays open until an
 eligible complete member and those consumers are available.
 
+### Return rights in the copy export
+
+The [context trial](../../../PLAN.md#production-admission-foundations) uses
+the [qualified copy handoff](../../../tools/composer/README.md#current-copy-handoff)
+and the two normal executions of its private caller. The offline admission
+tools own the finite register and spill-slot interpretation and the focused
+controls. Use the same object at both bases. Recover instructions from the
+complete executable extent, check the producer's opcode sequence, account for
+the guard separately and start at every exported entry. Determine the direct
+edges and call targets from the bytes. Require the same relative control flow
+and stack use at both placements.
+
+For each invocation, track a single right to use its return link. A spill
+moves the right from the link register to an aligned slot in the current
+frame. A reload reverses the transfer. The source bits can survive either
+move without conferring a second right. Require a saved link across nested
+calls, an intact saved stack pointer, exact pointwise agreement on incoming
+rights at each join and a restored frame and live register right on return.
+Bound the direct call chain by the exported stack grant. Check the observed
+tag, link bits, stack address and continuation at executed transfers against
+the recovered instructions. Keep an unobserved route distinct from an
+executed one.
+
+Exercise a duplicate live right, unequal predecessors, an overwritten or
+substituted slot, a changed direct edge, a lost tag and a wrong continuation.
+Test coherent changes beneath the artifact identity check. Refuse missing
+coverage and unsupported forms. This trial checks the return-link convention
+under the direct stack addressing of this producer. Other pointer aliases,
+all-path tag and memory semantics, erasure, the rest of the
+[state judgment](../../languages/typed-assembly-language.md#85-attributes-transfer-and-joins)
+and the independent decoder and soundness proofs remain with the executable
+profile. No result of this trial admits a package.
+
 ## Offline CIC consumer
 
 Select **the bounded Gallina PCUIC checker evaluated at composition time**
