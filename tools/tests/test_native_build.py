@@ -117,7 +117,9 @@ def _change(path: Path) -> bytes:
 def _content_and_reuse() -> None:
     with fixture() as at:
         original = subject.capture(at.build, at.source)
-        subject.validate(original)
+        with patch.object(subject, "_record", wraps=subject._record) as parse:
+            subject.validate(original)
+            parse.assert_called_once_with(original)
         subject.verify(original, at.build, at.source)
         ensure(not subject.prepare(at.build, at.source, original), "honest native reuse was refused")
         ensure(subject.prepare(at.build, at.source), "unrecorded existing native products were reused")
@@ -133,6 +135,25 @@ def _content_and_reuse() -> None:
             path.write_bytes(before)
             _refuses(subject.validate, refreshed)
         subject.verify(original, at.build, at.source)
+
+
+def _shared_headers_keep_per_object_counts() -> None:
+    build = Path.cwd() / "build"
+    shared = build.parent / "shared.h"
+    second = build / "second.o"
+    outputs = {str(build / "first.o"), str(second)}
+    first_record = (f"first.o: #deps 2, valid\n    {shared}\n    local.h\n"
+                    "unused.o: #deps 1, valid\n    unused.h\n")
+    second_record = f"{second}: #deps 3, valid\n    local.h\n    {shared}\n    local.h"
+    with patch.object(subject, "_run", return_value=first_record + second_record):
+        headers, seen = subject._headers("ninja", build, outputs)
+    ensure(headers == {shared, build / "local.h"} and seen == outputs,
+           "repeated dependencies must retain all selected objects and headers")
+    for malformed in (first_record.replace("#deps 2", "#deps 1") + second_record,
+                      first_record + second_record.replace("#deps 3", "#deps 4"),
+                      first_record + second_record.removesuffix("local.h")):
+        with patch.object(subject, "_run", return_value=malformed):
+            _refuses(subject._headers, "ninja", build, outputs)
 
 
 def _capture_reads_one_complete_population() -> None:
@@ -387,6 +408,7 @@ def _preferred_native_fixture() -> None:
 
 def cases() -> list[Case]:
     return [Case("native tools, sources, headers and libraries bind bytes despite old mtimes", _content_and_reuse),
+            Case("shared headers preserve per-object dependency counts", _shared_headers_keep_per_object_counts),
             Case("capture reads one complete native dependency and content population",
                  _capture_reads_one_complete_population),
             Case("native dependency population and configured compiler identity", _population_and_configuration),

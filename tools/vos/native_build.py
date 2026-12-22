@@ -180,7 +180,9 @@ def _sources(build: Path) -> tuple[set[Path], set[str]]:
 
 def _headers(ninja: str, build: Path, outputs: set[str]) -> tuple[set[Path], set[str]]:
     output = _run([ninja, "-C", str(build), "-t", "deps"], build)
-    paths: set[Path] = set()
+    # Count every dependency in its own object record, but construct each common
+    # header path only once across translation units.
+    paths: dict[str, Path] = {}
     expected = -1
     observed = 0
     seen: set[str] = set()
@@ -190,8 +192,8 @@ def _headers(ninja: str, build: Path, outputs: set[str]) -> tuple[set[Path], set
                 name = line[4:]
                 if not name:
                     raise ValueError("empty native compiler dependency")
-                path = Path(name)
-                paths.add(path if path.is_absolute() else build / path)
+                if name not in paths:
+                    paths[name] = build / name
                 observed += 1
         elif line:
             if expected >= 0 and observed != expected:
@@ -199,17 +201,16 @@ def _headers(ninja: str, build: Path, outputs: set[str]) -> tuple[set[Path], set
             match = re.fullmatch(r"(.+): #deps (\d+), .+", line)
             if match is None:
                 raise ValueError("unrecognized native compiler dependency record")
-            target = Path(match[1])
-            target = target if target.is_absolute() else build / target
-            expected = int(match[2]) if str(target.absolute()) in outputs else -1
+            target = str((build / match[1]).absolute())
+            expected = int(match[2]) if target in outputs else -1
             if expected >= 0:
-                seen.add(str(target.absolute()))
+                seen.add(target)
             observed = 0
             if expected == 0:
                 raise ValueError("empty native compiler dependency record")
         elif expected >= 0 and observed != expected:
             raise ValueError("incomplete native compiler dependency record")
-    return paths, seen
+    return set(paths.values()), seen
 
 
 def _snapshot(paths: set[Path], build: Path) -> tuple[dict[str, str], dict[str, str]]:
@@ -377,19 +378,23 @@ def _record(raw: object) -> Manifest:
             "targets": targets, "population": list(population), "complete": complete}
 
 
+def _observe(record: Manifest) -> Manifest:
+    files, targets = _snapshot({Path(name) for name in record["files"]}, Path(record["build_root"]))
+    current = record.copy()
+    current.update(files=files, targets=targets, population=sorted(files),
+                   environment={key: os.environ[key] for key in _ENVIRONMENT if key in os.environ})
+    return current
+
+
 def observe(raw: object) -> Manifest:
     """Rehash the previous known input population before a replacement build."""
-    record = _record(raw)
-    files, targets = _snapshot({Path(name) for name in record["files"]}, Path(record["build_root"]))
-    record.update(files=files, targets=targets, population=sorted(files),
-                  environment={key: os.environ[key] for key in _ENVIRONMENT if key in os.environ})
-    return record
+    return _observe(_record(raw))
 
 
 def validate(raw: object) -> None:
     """Reject changed bytes, symlink selection, environment or malformed identity."""
     record = _record(raw)
-    if observe(record) != record:
+    if _observe(record) != record:
         raise ValueError("native build inputs changed: tools, sources, headers or libraries")
 
 
