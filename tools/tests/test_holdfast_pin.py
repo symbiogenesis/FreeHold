@@ -185,6 +185,16 @@ def _live_pin_passes() -> None:
     ensure(not findings, "live HoldFast pin check failed:\n  " + "\n  ".join(findings))
 
 
+def _frontend_impact() -> None:
+    for source in ("parser/parser.mly", "import_reads.py", "elaborate_statements.py", "loans.py"):
+        path = f"tools/toolchain/{source}"
+        ensure(path.startswith(holdfast_pin.Q25BA_IMPACT_PREFIXES), f"missing packet input {path}")
+        ensure(path.startswith(holdfast_pin.Q25BB_IMPACT_PREFIXES), f"missing copy input {path}")
+        ensure(not holdfast_pin_replay.q25ba_reuse_eligible([path])
+               and not holdfast_pin_replay.q25bb_reuse_eligible([path]),
+               f"shared frontend input permits reuse: {path}")
+
+
 def _stale_url_refused_and_repaired() -> None:
     with tempfile.TemporaryDirectory(prefix="vos-hf-pin-") as td:
         vos_root, _, rev = _make_fixture(Path(td))
@@ -1232,6 +1242,7 @@ def cases() -> list[Case]:
         Case("holdfast-pin-batched-object-ids", _batched_object_ids),
         Case("holdfast-pin-execution-input-transition", _execution_input_transition),
         Case("holdfast-pin-live-check-passes", _live_pin_passes),
+        Case("holdfast-pin-frontend-impact", _frontend_impact),
         Case("holdfast-pin-stale-url-refused-and-repaired", _stale_url_refused_and_repaired),
         Case("holdfast-pin-manifest-digest-mismatch-refused", _manifest_digest_mismatch_refused),
         Case("holdfast-pin-manifest-json-uses-verified-bytes", _manifest_json_uses_verified_bytes),

@@ -38,7 +38,17 @@ Q35_SOURCE_PRODUCERS: Final[tuple[str, ...]] = (
     "tools/toolchain/packet_protected.py",
     "tools/toolchain/parser_checked.py",
 )
+_SHARED_FRONTEND: Final = (
+    "tools/toolchain/c11_oracle.py",
+    "tools/toolchain/cli/holdfast_parser.py",
+    "tools/toolchain/elaborate",
+    "tools/toolchain/import_reads.py",
+    "tools/toolchain/loans.py",
+    "tools/toolchain/parser/",
+    "tools/toolchain/sync_lowering.py",
+)
 Q25BA_IMPACT_PREFIXES: Final[tuple[str, ...]] = (
+    *_SHARED_FRONTEND,
     "examples/first_slice.hf",
     "tools/rocq/first_slice",
     "tools/rocq/packet_",
@@ -49,20 +59,18 @@ Q25BA_IMPACT_PREFIXES: Final[tuple[str, ...]] = (
     "tools/toolchain/packet_",
     "tools/toolchain/Packet",
     "tools/toolchain/lowering_inspection.py",
-    "tools/toolchain/sync_lowering.py",
-    "tools/toolchain/cli/holdfast_parser.py",
     "tools/toolchain/freehold_pilot.py",
     "tools/toolchain/verifiedos_handoff.py",
     "tools/toolchain/freehold_handoff.py",
     "tools/toolchain/core_soundness.py",
 )
 Q25BB_IMPACT_PREFIXES: Final[tuple[str, ...]] = (
+    *_SHARED_FRONTEND,
     "examples/copy_service",
     "tools/toolchain/content_mapping.py",
     "tools/toolchain/freehold_inputs.py",
     "tools/toolchain/package_cases.py",
     "tools/toolchain/packages.py",
-    "tools/toolchain/sync_lowering.py",
     "tools/toolchain/native_",
     "tools/rocq/native_",
     "tools/rocq/copy_service_laws.v",
@@ -200,7 +208,8 @@ def inspect_holdfast(
 
     q35_producers = sorted(set(changed_files) & (q35_source_producers(current) | q35_source_producers(resolved)))
     q25ba_touched = sorted(
-        path for path in changed_files if path.startswith(Q25BA_IMPACT_PREFIXES)
+        path for path in changed_files
+        if path in holdfast_handoff_census.COVERAGE_SOURCES or path.startswith(Q25BA_IMPACT_PREFIXES)
     )
     q25bb_touched = sorted(
         path for path in changed_files if path.startswith(Q25BB_IMPACT_PREFIXES)
@@ -457,11 +466,26 @@ def _render_pin_region(
                                 "theorems follow all four errors through result writes and return. "
                                 f"External laws for {operations} typed operations and the success exit remain open."
                             )
+                            if coverage := clight.get("operation_coverage"):
+                                _require(coverage["assumed"] == operations,
+                                         "Clight operation inventory differs from fragments")
+                                p2 += (
+                                    f" Of these, {coverage['silent_preserving']} must preserve memory and "
+                                    f"{coverage['silent_stores']} must perform the specified stores. "
+                                    f"The inventory excludes {coverage['outside_fragment']} other sites."
+                                )
                         else:
                             p2 += (
                                 f"External laws for {operations} typed operations, execution of the guards and "
                                 "both exit paths remain open."
                             )
+            if clients := audits.get("development_clients"):
+                staging = clients["staging"]
+                p2 += (
+                    f" The indexed staging client matches the host oracle on {staging['cases']} cases. "
+                    f"The observer detects all {len(staging['killed'])} compiled defects. "
+                    f"HoldFast replays {len(clients['pools']['histories'])} elastic pool histories with Rocq."
+                )
             if lowering := audits.get("packet_lowering"):
                 p2 += (
                     f" The full synchronous lowering maps {lowering['guarded_additions']} guarded additions "
