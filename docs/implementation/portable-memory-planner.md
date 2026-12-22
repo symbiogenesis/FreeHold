@@ -1,5 +1,10 @@
 # Portable static-memory planning
 
+For use outside FreeHold, [ArenaPlan](https://github.com/symbiogenesis/ArenaPlan)
+packages the planner as a Python library and command-line tool with its own
+tests and examples. FreeHold keeps its in-tree implementation so the commands
+and evidence below remain tied to this checkout.
+
 This is an optional host research interface for bounded components. It implements
 the placement and adapter work proposed in the desktop integration assessment.
 The [requirements register](../requirements-register.md) governs FreeHold
