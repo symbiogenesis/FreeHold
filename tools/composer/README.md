@@ -582,11 +582,31 @@ The lower placement's original success and initialization-fault traces support
 raw replay. The reader checks transfers against the reconstructed loads,
 replays every RAM read against the initializer and preceding stores, and
 requires no live RAM tag after cleanup. The other cases have image digest
-comparisons only. The recorded execution used the historical Sail model.
-Fresh target execution, the installed kernel switcher, authenticated wiring
-and full roster admission remain open.
+comparisons only in that export. The recorded execution used the historical
+Sail model.
 
 [Fresh copy lowering and retained caller replay](../../docs/implementation/retained-evidence/m71a-copy-handoff-20261220/manifest.json), SHA256 `7e1c2e41bf09a38c621589fd1dd6847e62c407561b1410f516e658dba09b4ee9`.
+
+To run the complete fixed fixture on current Sail, use a fresh absolute
+directory in the native lane for `BUILD`. Use the same toolchain environment
+for both commands. The [focused simulator](../README.md#one-entry-point-and-the-commands-under-it)
+checks its native inputs again before and after execution.
+
+```console
+python tools/run.py model simulator --out BUILD
+python tools/run.py boot replay-copy --build BUILD --out out/copy-replay
+```
+
+The [runner](../vos/copy_replay.py#run) checks the retained lowering against
+the current source digests, recovers the service from the retained ELF and
+reconstructs each layout from fixed objects. The caller, initializer, exports
+and complete image must match their handoff identities. The service artifact
+stays fixed across placements for each case. Its proof slots explicitly lack
+derivations. Capture and replay compare every normalized effect and replay
+the data bytes and tags through cleanup. A terminal fault must refuse refresh.
+Only use a fresh output directory and require the final `report.json`.
+The [current executions](../../docs/implementation/completion-log.md#m71a-v-replay-the-qualified-copy-fixture-on-current-sail)
+leave the installed switcher, authenticated wiring and roster admission open.
 
 ### Placement and build bindings
 

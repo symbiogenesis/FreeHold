@@ -19,6 +19,7 @@
       "M7.1a-ii",
       "M7.1a-iii",
       "M7.1a-iv",
+      "M7.1a-v",
       "M7.1b-i",
       "M7.1b-ii-a",
       "M7.1b-ii-b",
@@ -39,6 +40,7 @@
       "R1c-ii-b",
       "R1c-ii-c",
       "R1c-ii-d",
+      "R1c-ii-e",
       "R1d-i",
       "R1d-ii-a",
       "R1d-ii-b",
@@ -178,6 +180,7 @@
       "M4.4b-iii",
       "M6.2b-0a-i",
       "M6.2b-0a-ii",
+      "M6.2b-0a-iii",
       "M6.1b-ii",
       "M6.1b-iii",
       "M6.1b-iv",
@@ -495,6 +498,13 @@
       "item": "M7.1a-iv",
       "start": ["M7.1a-i", "M7.1d-i"],
       "artifacts": ["docs/implementation/contracts/boot-roster.md", "tools/vos/copy_activation.py"],
+      "unmet": [],
+      "join": []
+    },
+    {
+      "item": "M7.1a-v",
+      "start": ["M7.1a-iv"],
+      "artifacts": ["tools/vos/composition_copy_handoff.py", "tools/vos/copy_replay.py"],
       "unmet": [],
       "join": []
     },
