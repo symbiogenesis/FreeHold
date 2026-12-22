@@ -587,8 +587,11 @@ Sail model.
 
 [Fresh copy lowering and retained caller replay](../../docs/implementation/retained-evidence/m71a-copy-handoff-20261220/manifest.json), SHA256 `7e1c2e41bf09a38c621589fd1dd6847e62c407561b1410f516e658dba09b4ee9`.
 
-To run the complete fixed fixture on current Sail, use a fresh absolute
-directory in the native lane for `BUILD`. Use the same toolchain environment
+To run the complete fixed fixture on current Sail, first require the
+retained lowering's entire source closure. A changed Python helper also
+blocks a fresh run. Refresh the qualified lowering and its retained binding
+before rerunning on changed inputs. Use a fresh absolute directory in the
+native lane for `BUILD` and the same toolchain environment
 for both commands. The [focused simulator](../README.md#one-entry-point-and-the-commands-under-it)
 checks its native inputs again before and after execution.
 
@@ -607,6 +610,51 @@ the data bytes and tags through cleanup. A terminal fault must refuse refresh.
 Only use a fresh output directory and require the final `report.json`.
 The [current executions](../../docs/implementation/completion-log.md#m71a-v-replay-the-qualified-copy-fixture-on-current-sail)
 leave the installed switcher, authenticated wiring and roster admission open.
+
+### Standalone copy installation
+
+Use the [retained Sail replay](../../docs/implementation/retained-evidence/m71a-current-copy-replay-20261221/manifest.json),
+SHA256 `d5df645d4b46e46fa01f1cdad76bb6fc5d5c2a6bc32b5f61e2f04c32ec88138e`,
+to inspect the complete qualified service in its private caller. Omit both
+options for a read-only summary.
+
+```console
+python tools/run.py composer export-copy-install --output out/copy-install.json
+python tools/run.py composer export-copy-install --check out/copy-install.json
+```
+
+The [exporter](../vos/composition_copy_install.py#candidate) rebuilds the
+fixed packages in a temporary store. It checks their roots, placement
+recipes, full ELF identities and physical loads against the execution
+record. The report carries all service code bytes including the breakpoint
+guard, every public offset and address, the empty service initializer and
+the original source and target records. The caller owns the writable
+initializer, stack, frame and ring. Current preparation must reproduce
+the original C, headers, declarations and generated adapters. The report
+identifies changed Python helpers separately and preserves the original
+lowering and simulator identities. Neither command runs the compiler or
+emulator. Checking requires exact canonical bytes after reconstruction.
+
+Both placements use the same service artifact. The observer checks the
+bootstrap register clear, bounded activation and trap entries, private
+frame slots and call grants. For each call it follows the live registers,
+tagged spills and reloads, public effects and return link. It replays the
+terminal controls at each entry, checking preceding successful calls and
+the final trap and cleanup against the corresponding modified artifact.
+
+The [stack calculation](../vos/copy_stack.py#inspect) re-encodes every
+service word with its recorded assembler row. It follows both branch arms,
+checks the compiled and adapter save and restore pairs and accumulates
+nested stack displacement on direct calls to earlier routines. Each public
+entry must fit the stack grant. Each returned call must stay within its
+entry bound. This assumes intact saved pointers and links. Alias safety,
+termination and the independent TAL decoder remain open.
+
+The observations cover these standalone executions. The
+[first admission case](../../docs/implementation/contracts/production-admission.md#first-executable-case-and-acceptance)
+still needs the installed switcher and authenticated roster wiring, full
+resource contract, actual proof objects and checker verdicts. The fixture
+provides no whole-machine authority snapshot or production admission.
 
 ### Placement and build bindings
 
