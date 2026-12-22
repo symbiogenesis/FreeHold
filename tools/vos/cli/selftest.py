@@ -79,6 +79,9 @@ SEC = "§"
 # =====================================================================================
 
 
+_DEFAULT_JOBS = min(8, os.process_cpu_count() or 2)
+
+
 class Sandbox:
     """Isolated view of the working tree for running `tools/check.py`.
 
@@ -87,10 +90,12 @@ class Sandbox:
     `write` and `delete` unlink targets before modifying them.
     """
 
-    def __init__(self, path: Path, pristine: Path, fix_ok: bool = False) -> None:
+    def __init__(self, path: Path, pristine: Path, fix_ok: bool = False, *,
+                 archive_jobs: int = 1) -> None:
         self.path = path
         self.pristine = pristine
         self.fix_ok = fix_ok
+        self.archive_jobs = archive_jobs
         self.touched: set[str] = set()
 
     def read(self, rel: str) -> str:
@@ -157,10 +162,12 @@ class Sandbox:
             ["--only-rule", only_rule] if bool(only_rule) else [])
         env = None
         if self.path != self.pristine:
-            # Mutants already run concurrently. Only the single private repair
-            # sandbox can use an explicit archive budget for its serial passes.
+            # Mutants already run concurrently. The private repair sandbox can
+            # use unassigned case slots unless the caller set its scan budget.
             env = {**os.environ, "VOS_SELFTEST_WORKER": "1"}
-            if not self.fix_ok:
+            if self.fix_ok:
+                env.setdefault("VOS_RETAINED_WORKERS", str(self.archive_jobs))
+            else:
                 env["VOS_RETAINED_WORKERS"] = "1"
         try:
             proc = subprocess.run(argv, cwd=self.path, capture_output=True,
@@ -240,7 +247,7 @@ def stand_up(template: Path, path: Path, fix_ok: bool = False, *, jobs: int = 1)
 
     _across(place, entries, jobs)
     (path / ".git").write_text(f"gitdir: {template / '.git'}\n", encoding="utf-8")
-    return Sandbox(path, template, fix_ok=fix_ok)
+    return Sandbox(path, template, fix_ok=fix_ok, archive_jobs=min(jobs, _DEFAULT_JOBS))
 
 
 # Placeholder file inside each submodule directory so links into `upstream/<name>` resolve.
@@ -1782,7 +1789,7 @@ def main(argv: list[str] | None = None) -> int:
                                 "which --repair-only runs")
     selection.add_argument("--repair-only", action="store_true",
                            help="run the repair path beside the unmutated baseline, and no case")
-    parser.add_argument("--jobs", type=int, default=min(8, os.process_cpu_count() or 2),
+    parser.add_argument("--jobs", type=int, default=_DEFAULT_JOBS,
                         help="how many sandboxes run cases at once")
     parser.add_argument("--sandbox", type=Path, default=None,
                         help="where the sandboxes are built "
@@ -1805,9 +1812,10 @@ def main(argv: list[str] | None = None) -> int:
     sandbox = args.sandbox or Path(tempfile.mkdtemp(prefix="freehold-selftest-"))
 
     repo = corpus_mod.find_root()
-    case_jobs = min(max(1, args.jobs), len(selected))
+    width = max(1, args.jobs)
+    case_jobs = min(width, len(selected))
     jobs = max(1, case_jobs)
-    width = jobs if selected else max(1, args.jobs)
+    repair_jobs = max(1, width - case_jobs)
 
     repairable = _needs_repair(selected, args.shard, args.repair_only)
     made: list[Sandbox] = []
@@ -1824,12 +1832,12 @@ def main(argv: list[str] | None = None) -> int:
             _warm_bytecode(template, width)
         baseline = Sandbox(template, template)
         boxes: Queue[Sandbox | BaseException] = Queue()
-        with ThreadPoolExecutor(max_workers=jobs) as setup:
+        with ThreadPoolExecutor(max_workers=width) as setup:
             def later(i: int, *, fix_ok: bool = False) -> Sandbox:
                 try:
                     with clock.timing("phase", f"sandbox w{i}"):
                         box = stand_up(template, sandbox / f"w{i}", fix_ok=fix_ok,
-                                       jobs=width if not selected else 1)
+                                       jobs=repair_jobs if fix_ok else 1)
                 except BaseException as err:
                     if not fix_ok:
                         boxes.put(err)

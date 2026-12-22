@@ -453,8 +453,10 @@ No dependency, persistent cache or proof-acceptance rule changes are introduced.
 
 The [selftest runner](vos/cli/selftest.py) overlaps independent file placements
 across directories while carrying a Git object store and constructing the initial
-sandbox. It uses the configured setup worker budget. Later sandbox construction
-already runs concurrently and uses one placement worker each, avoiding nested pools.
+sandbox. Each case uses one worker. The private repair sandbox uses spare case
+slots for file placement and archive scans, with at least one worker. Scans
+default to at most the standard selftest worker count. An explicit
+`VOS_RETAINED_WORKERS` setting takes precedence for the repair sandbox.
 Copy fallback, private repair files, fresh checker processes and ordered reports
 retain their existing behavior. Recorded setup medians with eight workers improved
 from 0.988 to 0.425 seconds for the object store, 1.512 to 0.691 seconds for the first
