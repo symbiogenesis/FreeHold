@@ -3862,9 +3862,9 @@ A defect this repository's own work introduced and the same item closed is a `me
 · Raised: R1b
 · Disposition: closed, the later seams authoring their substitutes on the seam-1 row's shape and a copy-and-edit of the imported tree taking a repository of its own on the compiler milestone's precedent, so neither THIRD-PARTY.md nor `rtl/README.md` moves and the cell is not re-priced
 
-**F-406** measurement: the register form is the decoded 68-bit record, and the imported datapath still reads integers and addresses by low slices, truncation and zero extension at 20 selects, 25 truncations and 33 extensions, with address-sense helper calls and struct-member selects the predicates cannot see
+**F-406** measurement: the imported datapath reads integer data and capability addresses with the same low slices and implicit conversions on the decoded 68-bit register
 · Raised: R1b, in prose
-· Disposition: open, each site read as integer or address and repointed at the contract's next layer
+· Disposition: closed, `b904b9f25` separates these views at the measured consumers. The [register checkpoint](../hardware/scalar-width-transform-contract.md#acceptance-evidence) accounts for the remaining disabled selections. Retirement stays open.
 
 **F-407** owed-act: the imported decoder places the capability instructions on the RISC-V CHERI standard line's encodings rather than the model's ISAv9 map, its `SCBNDS` arm is the exact form the model excludes and `SCBNDSI` takes a scaled five-bit immediate, and neither the re-encoding nor the capability-width atomic branch is on a delta row
 · Raised: R1b, in prose
@@ -3892,7 +3892,7 @@ A defect this repository's own work introduced and the same item closed is a `me
 
 **F-413** owed-act: the imported CSR file reloads `mtvec` at reset to the boot address plus `0x40` through an integer-view read, where the model resets `MTCC` at address zero
 · Raised: R1b, in prose
-· Disposition: open, R1b's CSR seam
+· Disposition: closed, `b904b9f25` removes the boot-address reload and retains the code root at zero in `mtvec_q` until a write
 
 **F-414** method: `rtl devicescheck` reads `upstream/mocha`, which the lane-setup brief did not list
 · Raised: R1b, in prose

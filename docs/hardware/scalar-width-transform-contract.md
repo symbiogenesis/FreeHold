@@ -72,14 +72,10 @@ here, and the flag that would select the imported one is the mode flag the
 one-mode reading below deletes, so the reported index names the base register in
 every case the staged core reaches.
 
-**One imported conflation survives and is recorded rather than repaired.** The
-imported bounds condition folds `!target_pcc.tag` into the length test, so an
-untagged jump target reports a length violation where the model has a distinct
-tag violation. On `cjalr` the imported block's own last-write-wins order already
-reports the tag violation, which is the model's priority; on the remaining paths
-the model checks `PCC`'s bounds directly rather than a moved capability, so the
-untagged case has no model counterpart there to disagree with. Splitting the
-condition is branch-unit curation and this seam does not take it.
+The branch unit checks the XLEN target against the original authority with
+`in_cap_bounds` before reducing the cursor to the address field. `cjalr`
+checks tag, seal and execute permission before alignment and length. A
+taken direct transfer checks length before alignment.
 
 `candperm` intersects the capability's own expanded permission bitmap with the
 operand mask and narrows the result to the largest admitted set inside it, so
@@ -103,11 +99,11 @@ the removed writes are: every imported consumer treats 1 as the integer mode,
 capability mode whatever the imported field comment says. The decoder's own
 mode path is seam 4's below.
 
-`cjalr` admits a forward-edge sentry as its target and writes its return address
-already sealed as a backward-edge one (R-15-068, R-15-071), so the branch unit's
-two single-sentry reads take the forward-edge and backward-edge constants
-respectively. The signed comparison the imported test made over a one-bit object
-type goes with the widened field.
+Issue forwards `writes_link` from the destination register index. A `cjalr`
+call admits a forward sentry. A jump with no link admits either sentry.
+A sentry requires a zero displacement. The branch unit unseals the admitted
+target and seals the link as a backward sentry (R-15-068, R-15-071).
+A fault suppresses the changed PCC and link.
 
 ## Seam 4 decisions
 
@@ -146,11 +142,9 @@ store-side root in `c1`, the seal and unseal bootstrap authorities in `c2` and
 `c3`, and the null capability in `MTDC` and every other register
 (`model/model/postlude/step_ext.sail`, R-15-007l, R-15-007p). The ariane
 package's single root becomes `REG_ROOT_CODE`, which every code-side site takes:
-the reset values of `PCC`, `mtvec` and `mepc`, and eight sites behind the
-supervisor, hypervisor, debug and test-injection parameters the curated
-configuration turns off, the reset values of `sepc`, `stvec`, `vsepc`, `vstvec`
-and `dpc`, the test-injection `mtvec` reload, the debug `dpc` write and the debug
-trap vector. `DDC` resets to null, being absent (R-15-001c); the register itself
+the reset values of `PCC`, `mtvec` and `mepc`, and the reset and debug paths
+for `sepc`, `stvec`, `vsepc`, `vstvec` and `dpc` behind disabled parameters.
+`DDC` resets to null, being absent (R-15-001c); the register itself
 goes with the CSR seam. The register file takes a per-register
 reset file, `REG_RESET_FILE`, which grants `REG_ROOT_DATA_CAP`,
 `REG_ROOT_SEAL_CAP` and `REG_ROOT_UNSEAL_CAP` to `c1`, `c2` and `c3` and null
@@ -159,13 +153,12 @@ default keeps the single `INIT_VAL` everywhere. The format package carries the
 two object-type roots beside the two memory roots, bounded to the nonreserved
 types with the cursor at zero as `cap_common.sail` states them. The
 test-injection arm's all-root register file has no split reading and takes the
-same grants. **One reset value still diverges and is recorded rather than
-repaired.** The imported CSR file reloads `mtvec` at reset with the address
-`reg_to_x(boot_addr_i) + 'h40` (the staged `csr_regfile.sv:1264`), where the
-model resets `MTCC` to `default_cap`, whose address is zero (`cap_common.sail`):
-the authority is the model's and the address is not. The reload is the CSR
-seam's, and it reads the port through the integer view the next layer below
-enumerates.
+same grants. `mtvec_q` holds the code root at zero until a write. No reset
+reload derives the trap address from the boot vector. Direct vectoring
+matches the [model configuration](../../model/config/verifiedos.json).
+Integer writes to `mtvec` and `mepc` align the address and update the
+existing capability. `mscratch` uses the integer view. Exception return
+unseals sentries only.
 
 **The excluded instructions' arms go whole with their decode rows.** Capability
 reconstruction and the subset test (R-05-136, R-15-002, R-15-006, R-15-007m)
@@ -238,25 +231,17 @@ integers, every single-bit, single-cleared-bit and low-mask pattern among them.
 
 ## The next layer
 
-The curated arm elaborates. Two semantic classes remain open.
+**Register consumers.** Boot, commit, trap and exception-return PCs,
+jump and link cursors and the data base use `cap_addr_bits`. Integer reads
+and writes use the memory form through `reg_to_x` and `x_to_reg`,
+including arithmetic and integer store data. Immediate values in the
+scoreboard retain their raw bits until used as a register operand. The
+capability transfer size is eight bytes and only the low three address
+bits select the lanes. Load permission clears use the incoming operation.
 
-**Raw readings of a register-width value.** The imported datapath reads a
-register's integer value and a capability's address by one slice of its low
-XLEN or VLEN bits, or by an implicit truncation, and writes an integer into a
-register by zero extension. The imported layout made all three the identity. At
-the frozen record the integer reading is `reg_to_int`, the address reading is
-`cap_addr_bits`, and neither is a slice; the integer write is `int_to_reg`. The
-elaborator enumerates a floor of the sites by three predicates, given with their
-counts under the evidence below, and each site needs a reading of which it is
-before it is repointed. The two helpers are integer readings by their new bodies,
-and the 57 calls of them in `core/` at the pin, the two definitions included,
-are sites of the same class where a call is an address reading, which no
-elaborator predicate sees: the load/store unit's virtual address is
-`reg_to_x` of its base capability plus the offset, where the model takes
-`capAddrBits` (`cap_mode_auth`). The fetch-side PC inputs at the top level, the
-branch unit's jump base, link and redirect, the load/store address, and the
-integer CSR views of capability CSRs are among the sites, so the staged core does
-not yet compute a correct PC, jump target, data address or integer CSR value.
+The [register checkpoint](#register-and-control-transfer-checkpoint) tests
+selected consumers directly. Verify the paths through instruction decode,
+CSR access, memory and retirement when the staged core is attached.
 
 **The decoder decodes the standard line's encodings, not the model's.** The
 imported decoder places the capability instructions on the `OP` opcode with the
@@ -278,6 +263,34 @@ form, carries no exactness clear. So
 the register form is either `CSetBounds` without the exactness clear or an
 excluded encoding, the immediate form is `CSetBoundsImmediate` with the model's
 immediate and no exactness clear, and neither is what the staged core does.
+
+## Register and control transfer checkpoint
+
+The [core ports](core-port-contract.md) carry decoded capabilities. At
+the canonical four-byte fetch geometry, check the following consumers in
+the [guarded transforms](../../tools/rtl-width-transforms.json).
+
+* Read a PC or data base through `cap_addr_bits`. Carry XLEN through the
+  displacement addition and bounds check. Extract an integer store through
+  the memory form. Keep the decoded register view distinct from raw
+  immediates in the scoreboard. Reset MTCC to the code root at zero and
+  leave the boot vector to the frontend.
+* Run the actual staged branch and capability units in Verilator. A high
+  metadata pattern must leave the PC, jump base and link cursor unchanged.
+  Check taken and untaken branches, signed offsets, a jump beyond the
+  address space, alignment and length fault priority, and refusals for
+  untagged, sealed or non-executable targets. Carry whether the destination
+  is zero to the branch unit. Only a link-free jump can enter a backward
+  sentry. Check the link's seal and the target's unsealed tag separately.
+* Check full root length, reserved and ordinary object types, and a high
+  integer operand whose low address bits alone would retain authority.
+  Require the guarded transformations to apply once per staged file and
+  both stock and curated elaborations to pass the structural comparison,
+  including the changed-line width gate.
+
+This checkpoint covers selected register consumers at the functional-unit
+boundary. Instruction encoding, full CSR behavior, encoded fetch, committed
+effects and system ordering retain their own acceptance requirements.
 
 ## Acceptance predicate
 
@@ -303,35 +316,27 @@ is open.
 
 ## Acceptance evidence
 
-**Accepted elaboration.** The run recorded in `9e6e78d7`, with the upstream
-pins that commit records, completed both arms under Verilator 5.052 with no
-curated `%Error` diagnostics. The curated inventory is 52 module kinds, 275
-cells and 4,584 declared variables against the baseline's 63, 416 and 5,325.
-Eleven structures are removed by the disabling parameters (`amo_buffer`, `bht`,
-`btb`, `compressed_decoder`, `cva6_mmu`, `cva6_ptw`, `cva6_shared_tlb`,
-`cva6_tlb`, `perf_counters`, `pmp_entry`, `ras`); none is displaced,
-introduced, unexplained or inert. These are JSON inventory counts under 5.052,
-not comparable with R1's XML figures under 5.032.
+At `b904b9f25`, with `upstream/cva6-cheri` at `0c7b3adf` and `upstream/mocha`
+at `61821593`, `rtl elaborate` passed both arms under Verilator 5.054.
+The curated inventory has 52 module kinds, 275 cells and 4,599 declared
+variables against the stock 63, 416 and 5,270. Eleven structures were
+removed by parameter. No unexplained or inert structure or changed-line
+width failure remained. The imported instruction and data caches remain.
 
-**Open warning and integer-view inventory.** The available detailed warning
-counts are tied to `a348c81e`, with `upstream/cva6-cheri` and
-`upstream/opentitan` at that commit's gitlinks. The curated invocation over
-the composed file list and staged sources reported **277 lines beginning `%Warning`**,
-`WIDTHEXPAND` 110, `SELRANGE` 79, `WIDTHTRUNC` 78, `UNSIGNED` 7, `CMPCONST` 2 and
-`ASCRANGE` 1. Of the `SELRANGE` lines, 77 selected index 1 of a one-entry
-dimension in the issue, commit and realignment paths at one issue port, and 2
-read 64 bits of the instruction cache's 4-bit user field; none read `[127:64]`
-of the 65-bit memory form, the upper-half arms being deleted. In that run the
-three elaborator predicates of the next layer's integer-view class, each a
-floor of candidates, found **20** selects of bits `[63:0]` or `[63:2]` of a
-68-bit variable, at `branch_unit.sv` 8, `csr_regfile.sv` 5, `cva6.sv` 4,
-`ex_stage.sv` 2 and `issue_read_operands.sv` 1; **25** `WIDTHTRUNC` lines whose
-right side is 68 bits, and **33** `WIDTHEXPAND` lines whose target is 68 bits.
-These warning counts do not describe the current pins or the current
-`upstream/mocha` primitives under `hw/vendor/lowrisc_ip/ip`; their
-`prim_ram_1p` differs from the measured edition. A current warning inventory
-remains owed.
-The elaborator folds a select of a 68-bit member of a wider packed structure
-into a select of the structure, so reads such as the branch unit's
-`fu_data_i.operand_a[VLEN-1:0]` and the store unit's `lsu_ctrl_i.data[XLEN-1:0]`
-are found by reading and not by the first predicate.
+`rtl scalarcheck` passed 56 controls in the
+[functional-unit bench](../../tools/cheri-equiv/vos_scalar_units_tb.sv).
+The bench drives the staged branch and capability units directly and
+checks data and trap helpers. `test --only test_rtl_width` passed eleven
+staging tests. These runs leave encoded fetch, reset sequencing in a live
+core, CSR instructions, retirement and cache replacement open.
+
+**Width inventory.** The curated log contains 197 diagnostics beginning
+`%Warning-` (69 `WIDTHEXPAND`, 39 `WIDTHTRUNC`, 79 `SELRANGE`, 7 `UNSIGNED`,
+2 `CMPCONST` and 1 `ASCRANGE`). None of the width warnings reports a
+truncation from or expansion to 68 bits. Four direct variable selections
+of bits `[63:0]` or `[63:2]` from a 68-bit record remain in the elaborated
+JSON. Two read floating-point flags, one the third operand and one the
+non-CHERI fallback. All are outside the enabled configuration. This
+predicate misses slices folded into a wider packed structure and calls
+of a helper with the wrong interpretation. Review those separately at
+each consumer when changing the configuration or pin.

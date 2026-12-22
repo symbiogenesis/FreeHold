@@ -92,7 +92,7 @@ package cva6_config_pkg;
 
       DmBaseAddress: 64'h0,
       TvalEn: bit'(1),
-      DirectVecOnly: bit'(0),
+      DirectVecOnly: bit'(1),
 
       // Capabilities replace PMP authority checks.
       NrPMPEntries: unsigned'(0),

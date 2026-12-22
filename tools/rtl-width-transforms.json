@@ -6,7 +6,7 @@
     {
       "path": "core/include/ariane_pkg.sv",
       "source_sha256": "f29a6b4d91f59a228b691c7509e937445d37f3829516fcb7586049e430e42a8c",
-      "output_sha256": "9300bc5aeba6f83d7c6ac78b451eea7b996f1101dd3b0abdb18768f1d1795259",
+      "output_sha256": "31cdcde2b6a1dc2ac6bb5f293631b8a242720473060b735067d59d8c5f2473c4",
       "edits": [
         {
           "old": "localparam CLEN = CheriPresent ? 2 * XLEN : XLEN;",
@@ -27,6 +27,26 @@
           "old": "      return reg_val[XLEN-1:0];\n",
           "new": "      // regval_from_reg, reg_type.sail: the memory form, whose low 36 bits are\n      // the address and whose upper bits are the metadata.\n      return vos_scalar_width_pkg::reg_to_int(cva6_cheri_pkg::cap_reg_t'(reg_val));\n",
           "count": 1
+        },
+        {
+          "old": "return 3'b100;",
+          "new": "return 3'($clog2(vos_cheri_pkg::CapSize));",
+          "count": 1
+        },
+        {
+          "old": "      return x_val;",
+          "new": "      return REGLEN'(x_val);",
+          "count": 1
+        },
+        {
+          "old": "      return reg_val;",
+          "new": "      return XLEN'(reg_val);",
+          "count": 1
+        },
+        {
+          "old": "  // Convert XLENs to registers",
+          "new": "  function automatic logic [7:0] scalar_be(logic [XLEN-1:0] addr, fu_op op);\n    return be_gen(addr[2:0], 2'(extract_transfer_size(op)));\n  endfunction\n\n  function automatic logic [XLEN-1:0] data_address(cva6_cheri_pkg::cap_reg_t base,\n                                                  logic [XLEN-1:0] offset);\n    return vos_cheri_pkg::cap_addr_bits(base) + offset;\n  endfunction\n\n  function automatic cva6_cheri_pkg::cap_reg_t write_pc_view(\n      cva6_cheri_pkg::cap_reg_t prior, logic [XLEN-1:0] value);\n    return vos_cheri_pkg::set_cap_addr_checked(prior, value & ~64'd3);\n  endfunction\n\n  function automatic cva6_cheri_pkg::cap_reg_t return_authority(cva6_cheri_pkg::cap_reg_t epcc);\n    return vos_cheri_pkg::is_sentry(epcc) ? vos_cheri_pkg::unseal_cap(epcc) : epcc;\n  endfunction\n\n  // Convert XLENs to registers",
+          "count": 1
         }
       ]
     },
@@ -45,7 +65,7 @@
     {
       "path": "core/branch_unit.sv",
       "source_sha256": "4be691d6ab951f5976b021e866356a1bddb27cec377757fb0f6ca4e3dae46e01",
-      "output_sha256": "e7d9eeebfa3692cbecdd08c6af8323ce6c515f06c8a3b9925451d36f3a7d2801",
+      "output_sha256": "df75a893b73f805bb153d6b28d838a0b39f373569fee48ac0e3e074d70cd3067",
       "edits": [
         {
           "old": "  cva6_cheri_pkg::cap_meta_data_t target_pcc_meta;",
@@ -131,13 +151,83 @@
           "old": "        branch_exception_o.tval  = '0;\n        branch_exception_o.tval2 = {'0, cheri_tval2};\n",
           "new": "        branch_exception_o.tval  = cheri_tval;\n        branch_exception_o.tval2 = '0;\n",
           "count": 1
+        },
+        {
+          "old": "  // Signals for CHERI exception handling\n  cva6_cheri_pkg::cap_reg_t target_pcc;\n\n\n  cva6_cheri_pkg::addrw_t target_pcc_base;\n  cva6_cheri_pkg::addrwe_t target_pcc_top;\n  cva6_cheri_pkg::addrw_t target_pcc_address;\n  cva6_cheri_pkg::addrwe_t target_pcc_address_end;\n  cva6_cheri_pkg::addrwe_t min_instr_off;\n  logic target_pcc_is_sealed;\n  assign pcc = CVA6Cfg.CheriPresent ? cva6_cheri_pkg::cap_reg_t'(pc_i) : pc_i;\n  assign operand_a = fu_data_i.operand_a;\n  assign target_pcc = CVA6Cfg.CheriPresent ? cva6_cheri_pkg::cap_reg_t'(target_address) : target_address;\n\n\n  assign target_pcc_base = cva6_cheri_pkg::get_cap_reg_base(target_pcc);\n  assign target_pcc_top = cva6_cheri_pkg::get_cap_reg_top(target_pcc);\n  assign min_instr_off = ((CVA6Cfg.RVC) ? {{CVA6Cfg.XLEN-1{1'b0}}, 2'h2} : {{CVA6Cfg.XLEN-2{1'b0}}, 3'h4});\n  assign target_pcc_address = target_pcc.address;\n  assign target_pcc_address_end = {1'b0, target_pcc_address} + min_instr_off;\n",
+          "new": "  logic [CVA6Cfg.XLEN-1:0] target_pc;\n  logic indirect;\n  cva6_cheri_pkg::cap_reg_t authority;\n  assign pcc = pc_i;\n  assign operand_a = fu_data_i.operand_a;\n  assign indirect = fu_data_i.operation == ariane_pkg::CJALR;\n  assign authority = indirect ? operand_a : pcc;\n  always_comb begin\n    target_pc = vos_cheri_pkg::cap_addr_bits(authority) + fu_data_i.imm;\n    if (indirect) target_pc[0] = 1'b0;\n  end\n",
+          "count": 1
+        },
+        {
+          "old": "  assign next_pc = CVA6Cfg.CheriPresent ? cva6_cheri_pkg::set_cap_reg_addr(\n      pc_i, pc_i[CVA6Cfg.VLEN-1:0] + next_pc_off\n  ) : pc_i + next_pc_off;\n",
+          "new": "  assign next_pc_addr = vos_cheri_pkg::cap_addr_bits(pcc) + next_pc_off;\n  assign next_pc = cva6_cheri_pkg::set_cap_reg_addr(pcc, next_pc_addr);\n",
+          "count": 1
+        },
+        {
+          "old": "    // set the jump base, for JALR we need to look at the register, for all other control flow instructions we can take the current PC\n    automatic logic [CVA6Cfg.VLEN-1:0] jump_base;\n    automatic cva6_cheri_pkg::cap_reg_t jump_base_cap;\n    // TODO(zarubaf): The ALU can be used to calculate the branch target\n    jump_base = (fu_data_i.operation inside {ariane_pkg::JALR, ariane_pkg::CJALR}) ? fu_data_i.operand_a[CVA6Cfg.VLEN-1:0] : pc_i[CVA6Cfg.VLEN-1:0];\n    jump_base_cap = CVA6Cfg.CheriPresent ? ((fu_data_i.operation inside {ariane_pkg::CJALR}) ? operand_a : pc_i) : '0;\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "    // calculate target address simple 64 bit addition\n    target_address = $unsigned($signed(jump_base) + $signed(fu_data_i.imm[CVA6Cfg.VLEN-1:0]));\n    if (fu_data_i.operation inside {ariane_pkg::JALR, ariane_pkg::CJALR}) target_address[0] = 1'b0;\n    if (CVA6Cfg.CheriPresent) begin\n      target_address = cva6_cheri_pkg::set_cap_reg_address(\n        jump_base_cap,\n        target_address[CVA6Cfg.VLEN-1:0]);\n    end\n    // on a JALR we are supposed to reset the LSB to 0 (according to the specification)\n",
+          "new": "    // Sentry authorization checks the original operand below. Only the\n    // target of an admitted jump may be entered unsealed.\n    target_address = cva6_cheri_pkg::set_cap_reg_address(\n        vos_cheri_pkg::unseal_cap(authority), target_pc);\n",
+          "count": 1
+        },
+        {
+          "old": "          automatic cva6_cheri_pkg::cap_reg_t compare_pcc;\n          automatic cva6_cheri_pkg::cap_reg_t compare_target_cap;\n          compare_pcc = pcc;\n          compare_target_cap =\n              cva6_cheri_pkg::set_cap_reg_otype(operand_a, cva6_cheri_pkg::UNSEALED_CAP);\n          target_address =\n              cva6_cheri_pkg::set_cap_reg_otype(target_address, cva6_cheri_pkg::UNSEALED_CAP);\n          if (compare_target_cap != cva6_cheri_pkg::set_cap_reg_address(\n                  compare_pcc,\n                  compare_target_cap[CVA6Cfg.XLEN-1:0])) begin\n            resolved_branch_o.is_pcc_change = 1'b1;\n          end\n          // One encoding mode, so no jump enters an integer mode and none\n          // mispredicts for that reason.\n",
+          "new": "          resolved_branch_o.is_pcc_change =\n              target_address != cva6_cheri_pkg::set_cap_reg_address(pcc, target_pc);\n",
+          "count": 1
+        },
+        {
+          "old": "ariane_pkg::x_to_reg(next_pc[CVA6Cfg.VLEN-1:0])",
+          "new": "ariane_pkg::x_to_reg(next_pc_addr)",
+          "count": 1
+        },
+        {
+          "old": "resolved_branch_o.pc = pc_i[CVA6Cfg.VLEN-1:0];",
+          "new": "resolved_branch_o.pc = vos_cheri_pkg::cap_addr_bits(pcc);",
+          "count": 1
+        },
+        {
+          "old": "target_address[CVA6Cfg.VLEN-1:0] != branch_predict_i.predict_address",
+          "new": "target_pc != branch_predict_i.predict_address",
+          "count": 1
+        },
+        {
+          "old": "    // Decode target address (next PCC) fields\n    target_pcc_is_sealed = (operand_a.otype != cva6_cheri_pkg::UNSEALED_CAP);\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "(target_address[0] || target_address[1])",
+          "new": "(|target_pc[1:0])",
+          "count": 1
+        },
+        {
+          "old": "        branch_exception_o.tval = {\n          {CVA6Cfg.XLEN - CVA6Cfg.VLEN{target_address[CVA6Cfg.VLEN-1]}}, target_address\n        };\n",
+          "new": "        branch_exception_o.tval = target_pc;\n",
+          "count": 1
+        },
+        {
+          "old": "      // Check if target address is in bounds (or has become unrepresentable)\n      if (target_pcc_address < target_pcc_base || target_pcc_address_end > target_pcc_top || !target_pcc.tag) begin\n",
+          "new": "      // CJALR checks alignment before length. CJAL and conditional branches\n      // check length first. In either case use the original authority.\n      if (!(indirect && branch_exception_o.valid) &&\n          !vos_cheri_pkg::in_cap_bounds(authority, target_pc, 64'd4)) begin\n",
+          "count": 1
+        },
+        {
+          "old": "        if ((operand_a.otype != cva6_cheri_pkg::UNSEALED_CAP) &&\n            ((operand_a.otype != cva6_cheri_pkg::SENTRY_FWD_CAP) ||\n             (|fu_data_i.imm[CVA6Cfg.VLEN-1:0]))) begin\n",
+          "new": "        if (vos_cheri_pkg::is_cap_sealed(operand_a) &&\n            ((operand_a.otype != cva6_cheri_pkg::SENTRY_FWD_CAP &&\n              (fu_data_i.writes_link || operand_a.otype != cva6_cheri_pkg::SENTRY_BWD_CAP)) ||\n             (|fu_data_i.imm))) begin\n",
+          "count": 1
+        },
+        {
+          "old": "      // to resolve the branch in ID",
+          "new": "      // A refused transfer must never install a changed PCC.\n      if (branch_exception_o.valid) begin\n        branch_result_o = ariane_pkg::REG_NULL;\n        resolved_branch_o.is_pcc_change = 1'b0;\n        resolved_branch_o.target_address = next_pc;\n      end\n      // to resolve the branch in ID",
+          "count": 1
         }
       ]
     },
     {
       "path": "core/issue_read_operands.sv",
       "source_sha256": "92971a15045fd619b27710a31a13bdd1e0838e43f3f5012469990326183c6861",
-      "output_sha256": "349998e5df13c608c7fac579017ff3ee4636cdedc5620cd057cbbfb0a370deef",
+      "output_sha256": "0571248fcac24da574d78b723223f2a40695f18a7e8996c0bc25cb0f0ed2eea5",
       "edits": [
         {
           "old": "  cva6_cheri_pkg::cap_meta_data_t pcc_meta;",
@@ -228,13 +318,73 @@
           "old": "        if((cva6_cheri_pkg::addrw_t'(signed'(issue_instr_i[i].pc)) < pcc_base) || ({1'b0,cva6_cheri_pkg::addrw_t'(signed'(next_pc_addr))} > pcc_top) || (next_pc_carry && !pcc_bounds_root)) begin\n",
           "new": "        // The fetch bounds test is inCapBounds over the whole instruction at\n        // the effective PC (ext_fetch_check_pc, addr_checks.sail): the collapsed\n        // address type is 36 bits, so the imported cast aliased a PC above\n        // 2^36 into range.\n        if (!vos_cheri_pkg::in_cap_bounds(pcc_q, issue_instr_i[i].pc, next_pc_off)) begin\n",
           "count": 1
+        },
+        {
+          "old": "      automatic cva6_cheri_pkg::addrw_t pcc_base;\n      automatic cva6_cheri_pkg::addrwe_t pcc_top;\n      automatic logic pcc_bounds_root;\n\n\n      pcc_base = cva6_cheri_pkg::get_cap_reg_base(pcc_q);\n      pcc_top = cva6_cheri_pkg::get_cap_reg_top(pcc_q);\n      pcc_bounds_root = cva6_cheri_pkg::are_cap_reg_bounds_root(pcc_q);\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "        automatic logic [CVA6Cfg.VLEN-1:0] next_pc_addr;\n        automatic logic next_pc_carry;\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "        {next_pc_carry, next_pc_addr} = {1'b0, issue_instr_i[i].pc} + {1'b0, next_pc_off};\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "fu_data_n[i].rs1       =",
+          "new": "fu_data_n[i].writes_link = |issue_instr_i[i].rd;\n      fu_data_n[i].rs1       =",
+          "count": 1
+        },
+        {
+          "old": "rvfi_rs1_o[i] = fu_data_n[i].operand_a;",
+          "new": "rvfi_rs1_o[i] = reg_to_x(fu_data_n[i].operand_a);",
+          "count": 1
+        },
+        {
+          "old": "rvfi_rs2_o[i] = fu_data_n[i].operand_b;",
+          "new": "rvfi_rs2_o[i] = reg_to_x(fu_data_n[i].operand_b);",
+          "count": 1
+        },
+        {
+          "old": "fu_data_n[0].operand_b, fu_data_n[0].operand_a",
+          "new": "reg_to_x(fu_data_n[0].operand_b), reg_to_x(fu_data_n[0].operand_a)",
+          "count": 2
+        },
+        {
+          "old": ": issue_instr_i[i].result;",
+          "new": ": issue_instr_i[i].result[CVA6Cfg.XLEN-1:0];",
+          "count": 2
+        },
+        {
+          "old": "        // zero extend operand a\n        fu_data_n[i].operand_a[CVA6Cfg.XLEN-1:0] = {\n          {CVA6Cfg.XLEN - 5{1'b0}}, issue_instr_i[i].rs1[4:0]\n        };\n",
+          "new": "        fu_data_n[i].operand_a = x_to_reg(CVA6Cfg.XLEN'(issue_instr_i[i].rs1[4:0]));\n",
+          "count": 1
+        },
+        {
+          "old": "fu_data_n[i].operand_b = issue_instr_i[i].result;",
+          "new": "// The unissued scoreboard entry still holds an XLEN immediate.\n        fu_data_n[i].operand_b = x_to_reg(issue_instr_i[i].result[CVA6Cfg.XLEN-1:0]);",
+          "count": 1
+        },
+        {
+          "old": "issue_instr_i[i].op == OFFLOAD ? operand_c_regfile[i] :",
+          "new": "issue_instr_i[i].op == OFFLOAD ? CVA6Cfg.XLEN'(operand_c_regfile[i]) :",
+          "count": 1
+        },
+        {
+          "old": "          fu_data_n[i].operand_a = {\n            {CVA6Cfg.XLEN - CVA6Cfg.VLEN{issue_instr_i[i].pc[CVA6Cfg.VLEN-1]}}, issue_instr_i[i].pc\n          };\n",
+          "new": "          fu_data_n[i].operand_a = x_to_reg(issue_instr_i[i].pc);\n",
+          "count": 1
         }
       ]
     },
     {
       "path": "core/load_store_unit.sv",
       "source_sha256": "3f49206ef5e4ecd3534639ee7df8d3ca6f8c0c3e61905fbaa66d29bf304036f3",
-      "output_sha256": "098fa8b58e166ee9f7754e956f372f976f36f1c42518ca33324ff54e77ca4daf",
+      "output_sha256": "98fdd121cbf51ab5c8b500336a5fd11d4ee19e5357141e08d24ca2b3b04e103b",
       "edits": [
         {
           "old": "  cva6_cheri_pkg::cap_meta_data_t check_cap_meta_data;",
@@ -330,13 +480,63 @@
           "old": "        if (!vos_cheri_pkg::cap_permit_load(check_cap) && does_load) begin\n          cheri_tval = cva6_cheri_pkg::capex_tval(\n              cva6_cheri_pkg::CapEx_PermitLoadViolation,\n              cva6_cheri_pkg::capreg_idx_of_regidx(lsu_ctrl.rs1));\n          cheri_exception.valid   = 1'b1;\n        end\n\n",
           "new": "        // Storing a tagged capability needs store-capability and storing a\n        // local one needs store-local beside it (cap_access_checks,\n        // cheri_mem.sail). Each outranks a length violation and is outranked by\n        // the permission, seal and tag checks after it, the later write winning.\n        // SC is the one capability store that decodes, the capability-width\n        // atomics being excluded (R-15-024, R-15-025).\n        if (does_store && (lsu_ctrl.operation == SC) && operand_b.tag &&\n            !vos_cheri_pkg::cap_global(operand_b) &&\n            !vos_cheri_pkg::cap_store_local_cap(check_cap)) begin\n          cheri_tval = cva6_cheri_pkg::capex_tval(\n              cva6_cheri_pkg::CapEx_PermitStoreLocalCapViolation,\n              cva6_cheri_pkg::capreg_idx_of_regidx(lsu_ctrl.rs1));\n          cheri_exception.valid   = 1'b1;\n        end\n\n        if (does_store && (lsu_ctrl.operation == SC) && operand_b.tag &&\n            !vos_cheri_pkg::cap_store_cap(check_cap)) begin\n          cheri_tval = cva6_cheri_pkg::capex_tval(\n              cva6_cheri_pkg::CapEx_PermitStoreCapViolation,\n              cva6_cheri_pkg::capreg_idx_of_regidx(lsu_ctrl.rs1));\n          cheri_exception.valid   = 1'b1;\n        end\n\n        if (!vos_cheri_pkg::cap_permit_load(check_cap) && does_load) begin\n          cheri_tval = cva6_cheri_pkg::capex_tval(\n              cva6_cheri_pkg::CapEx_PermitLoadViolation,\n              cva6_cheri_pkg::capreg_idx_of_regidx(lsu_ctrl.rs1));\n          cheri_exception.valid   = 1'b1;\n        end\n\n",
           "count": 1
+        },
+        {
+          "old": "$unsigned($signed(fu_data_i.imm) + $signed(reg_to_x(fu_data_i.operand_a)))",
+          "new": "ariane_pkg::data_address(fu_data_i.operand_a, fu_data_i.imm)",
+          "count": 1
+        },
+        {
+          "old": "  cva6_cheri_pkg::addrw_t         check_cap_base;\n  cva6_cheri_pkg::addrwe_t        check_cap_top;\n  cva6_cheri_pkg::addrw_t         check_cap_address;\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "  logic                           check_cap_bounds_root;\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "      // TODO-cheri: add relocation check_cap.addr\n      check_cap_address = lsu_ctrl.vaddr;\n      check_cap_base = cva6_cheri_pkg::get_cap_reg_base(check_cap);\n      check_cap_top = cva6_cheri_pkg::get_cap_reg_top(check_cap);\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "      check_cap_bounds_root =\n          cva6_cheri_pkg::are_cap_reg_bounds_root(check_cap);\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "    assign ld_cap = ((lsu_ctrl.fu == LOAD) && (lsu_ctrl.operation inside{ariane_pkg::LC})) || ((lsu_ctrl.fu == STORE) && lsu_ctrl.operation inside{ariane_pkg::AMO_LRC, ariane_pkg::AMO_SWAPC});\n",
+          "new": "    // Derive the flags on the incoming request before the LSU bypass queues it.\n    assign ld_cap = fu_data_i.fu == LOAD && fu_data_i.operation == ariane_pkg::LC;\n",
+          "count": 1
+        },
+        {
+          "old": "  if (CVA6Cfg.CheriPresent) begin : gen_16b_be\n    assign be_i = be_gen_128(vaddr_i[3:0], extract_transfer_size(fu_data_i.operation));\n  end else if (CVA6Cfg.IS_XLEN64) begin : gen_8b_be\n    assign be_i = be_gen(vaddr_i[2:0], extract_transfer_size(fu_data_i.operation));\n  end else begin : gen_4b_be\n    assign be_i = be_gen_32(vaddr_i[1:0], extract_transfer_size(fu_data_i.operation));\n  end\n",
+          "new": "  assign be_i = ariane_pkg::scalar_be(vaddr_i, fu_data_i.operation);\n",
+          "count": 1
+        },
+        {
+          "old": "lsu_ctrl.vaddr[3:0] != 4'b0000",
+          "new": "|lsu_ctrl.vaddr[CVA6Cfg.CLEN_ALIGN_BYTES-1:0]",
+          "count": 1
+        },
+        {
+          "old": "size = cva6_cheri_pkg::CLEN / 8;",
+          "new": "size = CVA6Cfg.XLEN'(vos_cheri_pkg::CapSize);",
+          "count": 4
+        },
+        {
+          "old": ".data_size     = 2'b11;",
+          "new": ".data_size     = 3'b011;",
+          "count": 1
         }
       ]
     },
     {
       "path": "core/csr_regfile.sv",
       "source_sha256": "5f0a8cfca5f393bfb58e824d740221911d9eaa8b4d8c743d4115bbefb7e1bd2f",
-      "output_sha256": "5ad6f6ef71c7604a6fe7e21769f124d3ef378bcc45d673e445cfadda4535d576",
+      "output_sha256": "0697289db42c6b9632578206c100cea89d7c335d42bd6c1bf56a5d88733f14b6",
       "edits": [
         {
           "old": "      automatic\n      cap_meta_data_t\n      csr_update_cap_meta = get_cap_reg_meta_data(\n          csr_update_cap_prelegal\n      );",
@@ -392,13 +592,228 @@
           "old": "          REG_ROOT,\n          CVA6Cfg.DmBaseAddress",
           "new": "          REG_ROOT_CODE,\n          CVA6Cfg.DmBaseAddress",
           "count": 1
+        },
+        {
+          "old": "  logic mtvec_rst_load_q;  // used to determine whether we came out of reset\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "    // check whether we come out of reset\n    // this is a workaround. some tools have issues\n    // having boot_addr_i in the asynchronous\n    // reset assignment to mtvec_d, even though\n    // boot_addr_i will be assigned a constant\n    // on the top-level.\n    if (mtvec_rst_load_q) begin\n      mtvec_d = (CVA6Cfg.RVFI_DII) ? '0 : {{CVA6Cfg.XLEN - CVA6Cfg.VLEN{1'b0}}, boot_addr_i[CVA6Cfg.VLEN-1:0]} + 'h40;\n    end else begin\n      mtvec_d = mtvec_q;\n    end\n",
+          "new": "    // MTCC holds the reset code root until the first explicit write.\n    mtvec_d = mtvec_q;\n",
+          "count": 1
+        },
+        {
+          "old": "    if (mtvec_rst_load_q) begin\n      if (CVA6Cfg.RVFI_DII) begin\n        mtvec_d = REG_ROOT_CODE;\n      end else begin\n        mtvec_d = set_cap_reg_addr(boot_addr_i, reg_to_x(boot_addr_i) + 'h40);\n      end\n    end else begin\n      mtvec_d = mtvec_q;\n    end\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "      mtvec_rst_load_q <= 1'b1;\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "      mtvec_rst_load_q <= 1'b0;\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "{mtvec_q[CVA6Cfg.XLEN-1:2], 2'b0}",
+          "new": "vos_cheri_pkg::cap_addr_bits(mtvec_q) & ~64'd3",
+          "count": 1
+        },
+        {
+          "old": "{vstvec_q[CVA6Cfg.XLEN-1:2], 2'b0}",
+          "new": "vos_cheri_pkg::cap_addr_bits(vstvec_q) & ~64'd3",
+          "count": 1
+        },
+        {
+          "old": "{stvec_q[CVA6Cfg.XLEN-1:2], 2'b0}",
+          "new": "vos_cheri_pkg::cap_addr_bits(stvec_q) & ~64'd3",
+          "count": 1
+        },
+        {
+          "old": "assign rvfi_csr_o.mtvec_q = mtvec_q;",
+          "new": "assign rvfi_csr_o.mtvec_q = vos_cheri_pkg::cap_addr_bits(mtvec_q);",
+          "count": 1
+        },
+        {
+          "old": "assign rvfi_csr_o.mscratch_q = mscratch_q;",
+          "new": "assign rvfi_csr_o.mscratch_q = reg_to_x(mscratch_q);",
+          "count": 1
+        },
+        {
+          "old": "assign rvfi_csr_o.mepc_q = mepc_q;",
+          "new": "assign rvfi_csr_o.mepc_q = vos_cheri_pkg::cap_addr_bits(mepc_q) & ~64'd3;",
+          "count": 1
+        },
+        {
+          "old": "          if (CVA6Cfg.CheriPresent && csr_read_cap) begin\n            csr_rcap = mtvec_q;\n            csr_rcap_null = 1'b0;\n          end\n          csr_rdata = reg_to_x(mtvec_q);\n",
+          "new": "          csr_rdata = vos_cheri_pkg::cap_addr_bits(mtvec_q);\n",
+          "count": 1
+        },
+        {
+          "old": "          if (CVA6Cfg.CheriPresent && csr_read_cap) begin\n            csr_rcap = mscratch_q;\n            csr_rcap_null = 1'b0;\n          end\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "          if (CVA6Cfg.CheriPresent && csr_read_cap) begin\n            csr_rcap = mepc_q;\n            csr_rcap_null = 1'b0;\n          end\n          csr_rdata = reg_to_x(mepc_q);\n",
+          "new": "          csr_rdata = vos_cheri_pkg::cap_addr_bits(mepc_q) & ~64'd3;\n",
+          "count": 1
+        },
+        {
+          "old": "          logic DirVecOnly;\n          DirVecOnly = CVA6Cfg.DirectVecOnly ? 1'b0 : csr_wdata[0];\n          csr_wdata_legalised = {csr_wdata[CVA6Cfg.XLEN-1:2], 1'b0, DirVecOnly};\n          // we are in vector mode, this implementation requires the additional\n          // alignment constraint of 64 * 4 bytes\n          if (DirVecOnly) csr_wdata_legalised = {csr_wdata[CVA6Cfg.XLEN-1:8], 7'b0, DirVecOnly};\n          if (CVA6Cfg.CheriPresent) begin\n            // TODO We need to clear the tag if the max vector is unrepresentable\n            if (!csr_write_cap) csr_update_cap_prelegal = mtvec_q;\n            mtvec_d = csr_update_cap_postlegal;\n          end else begin\n            mtvec_d = csr_wdata_legalised;\n          end\n",
+          "new": "          mtvec_d = ariane_pkg::write_pc_view(mtvec_q, csr_wdata);\n",
+          "count": 1
+        },
+        {
+          "old": "          csr_wdata_legalised = csr_wdata;\n          if (CVA6Cfg.CheriPresent) begin\n            if (!csr_write_cap) csr_update_cap_prelegal = mscratch_q;\n            csr_update_allow_sealed = csr_write_cap;\n            mscratch_d = csr_update_cap_postlegal;\n          end else begin\n            mscratch_d = csr_wdata_legalised;\n          end\n",
+          "new": "          mscratch_d = x_to_reg(csr_wdata);\n",
+          "count": 1
+        },
+        {
+          "old": "          csr_wdata_legalised = {csr_wdata[CVA6Cfg.XLEN-1:1], 1'b0};\n          if (CVA6Cfg.CheriPresent) begin\n            if (!csr_write_cap) csr_update_cap_prelegal = mepc_q;\n            csr_update_allow_sealed = (csr_wdata[0] == 1'b0) && csr_write_cap;\n            mepc_d = csr_update_cap_postlegal;\n          end else begin\n            mepc_d = csr_wdata_legalised;\n          end\n",
+          "new": "          mepc_d = ariane_pkg::write_pc_view(mepc_q, csr_wdata);\n",
+          "count": 1
+        },
+        {
+          "old": "      // Unseal epc_o in case it is sealed\n      epc_o = set_cap_reg_otype(epc_o, cva6_cheri_pkg::UNSEALED_CAP);\n",
+          "new": "      epc_o = ariane_pkg::return_authority(epc_o);\n",
+          "count": 1
+        },
+        {
+          "old": "csr_rdata = dpc_q;",
+          "new": "csr_rdata = vos_cheri_pkg::cap_addr_bits(dpc_q);",
+          "count": 1
+        },
+        {
+          "old": "dpc_d = csr_wdata;",
+          "new": "dpc_d = x_to_reg(csr_wdata);",
+          "count": 1
+        },
+        {
+          "old": "dscratch0_d = csr_wdata;",
+          "new": "dscratch0_d = x_to_reg(csr_wdata);",
+          "count": 1
+        },
+        {
+          "old": "dscratch1_d = csr_wdata;",
+          "new": "dscratch1_d = x_to_reg(csr_wdata);",
+          "count": 1
+        },
+        {
+          "old": "dscratch2_d = csr_wdata;",
+          "new": "dscratch2_d = x_to_reg(csr_wdata);",
+          "count": 1
+        },
+        {
+          "old": "csr_rdata = reg_to_x(stvec_q);",
+          "new": "csr_rdata = vos_cheri_pkg::cap_addr_bits(stvec_q);",
+          "count": 1
+        },
+        {
+          "old": "csr_rdata = reg_to_x(vstvec_q);",
+          "new": "csr_rdata = vos_cheri_pkg::cap_addr_bits(vstvec_q);",
+          "count": 1
+        },
+        {
+          "old": "csr_rdata = reg_to_x(vsepc_q);",
+          "new": "csr_rdata = vos_cheri_pkg::cap_addr_bits(vsepc_q);",
+          "count": 1
+        },
+        {
+          "old": "csr_rdata = reg_to_x(sepc_q);",
+          "new": "csr_rdata = vos_cheri_pkg::cap_addr_bits(sepc_q);",
+          "count": 1
+        },
+        {
+          "old": "? dpc_q : '0;",
+          "new": "? vos_cheri_pkg::cap_addr_bits(dpc_q) : '0;",
+          "count": 1
+        },
+        {
+          "old": "? stvec_q : '0;",
+          "new": "? vos_cheri_pkg::cap_addr_bits(stvec_q) : '0;",
+          "count": 1
+        },
+        {
+          "old": "? sepc_q : '0;",
+          "new": "? vos_cheri_pkg::cap_addr_bits(sepc_q) : '0;",
+          "count": 1
+        },
+        {
+          "old": "? sscratch_q : '0;",
+          "new": "? reg_to_x(sscratch_q) : '0;",
+          "count": 1
+        },
+        {
+          "old": "? dscratch0_q : '0;",
+          "new": "? reg_to_x(dscratch0_q) : '0;",
+          "count": 1
+        },
+        {
+          "old": "? dscratch1_q : '0;",
+          "new": "? reg_to_x(dscratch1_q) : '0;",
+          "count": 1
+        },
+        {
+          "old": "_d = csr_wdata_legalised;",
+          "new": "_d = x_to_reg(csr_wdata_legalised);",
+          "count": 6
+        },
+        {
+          "old": "dpc_d = {{CVA6Cfg.XLEN - CVA6Cfg.VLEN{pc_i[CVA6Cfg.VLEN-1]}}, pc_i[CVA6Cfg.VLEN-1:0]};",
+          "new": "dpc_d = x_to_reg(vos_cheri_pkg::cap_addr_bits(pc_i));",
+          "count": 3
+        },
+        {
+          "old": "{mtvec_q[CVA6Cfg.VLEN-1:2], 2'b0}",
+          "new": "x_to_reg(vos_cheri_pkg::cap_addr_bits(mtvec_q) & ~64'd3)",
+          "count": 1
+        },
+        {
+          "old": "{stvec_q[CVA6Cfg.VLEN-1:2], 2'b0}",
+          "new": "x_to_reg(vos_cheri_pkg::cap_addr_bits(stvec_q) & ~64'd3)",
+          "count": 1
+        },
+        {
+          "old": "{vstvec_q[CVA6Cfg.VLEN-1:2], 2'b0}",
+          "new": "x_to_reg(vos_cheri_pkg::cap_addr_bits(vstvec_q) & ~64'd3)",
+          "count": 1
+        },
+        {
+          "old": "epc_o[CVA6Cfg.VLEN-1:0] = dpc_q[CVA6Cfg.VLEN-1:0];",
+          "new": "epc_o = x_to_reg(vos_cheri_pkg::cap_addr_bits(dpc_q));",
+          "count": 1
+        },
+        {
+          "old": "trap_vector_base_o = CVA6Cfg.DmBaseAddress[CVA6Cfg.VLEN-1:0] + CVA6Cfg.ExceptionAddress[CVA6Cfg.VLEN-1:0];",
+          "new": "trap_vector_base_o = x_to_reg(CVA6Cfg.DmBaseAddress[CVA6Cfg.VLEN-1:0] + CVA6Cfg.ExceptionAddress[CVA6Cfg.VLEN-1:0]);",
+          "count": 1
+        },
+        {
+          "old": "dscratch0_q        <= {CVA6Cfg.XLEN{1'b0}};",
+          "new": "dscratch0_q        <= REG_NULL;",
+          "count": 1
+        },
+        {
+          "old": "dscratch1_q        <= {CVA6Cfg.XLEN{1'b0}};",
+          "new": "dscratch1_q        <= REG_NULL;",
+          "count": 1
+        },
+        {
+          "old": "dscratch2_q        <= {CVA6Cfg.XLEN{1'b0}};",
+          "new": "dscratch2_q        <= REG_NULL;",
+          "count": 1
         }
       ]
     },
     {
       "path": "core/cheri_unit.sv",
       "source_sha256": "189a7dc04eb17680a440b405cc10aa00ee9186278fc1bfb4d9feb77787825897",
-      "output_sha256": "fdbc3d92b965067ee7bc1ad236dbb52ca1e1250eaf0ae3073c21b5dc7d76d7cd",
+      "output_sha256": "fe6fd101709a6f850b9b22ed929dab6993a35d65cbc53578ae7a57ebb46ca09e",
       "edits": [
         {
           "old": "  cap_meta_data_t op_a_meta_info;",
@@ -534,17 +949,97 @@
           "old": "      // CSetHigh\n      ariane_pkg::SCHI: begin\n        cap_mem = cap_reg_to_cap_mem(operand_a);\n        cap_mem[((CVA6Cfg.XLEN*2)-1):CVA6Cfg.XLEN] = operand_b[XLEN-1:0];\n        clu_result = cap_mem_to_cap_reg(cap_mem);\n        clu_result.tag = 1'b0;\n      end\n",
           "new": "",
           "count": 1
+        },
+        {
+          "old": "    input  addrw_t   alu_result_i,\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "  addrw_t operand_a_base;\n  addrwe_t operand_a_top;\n  addrw_t operand_a_length;\n",
+          "new": "  logic [CVA6Cfg.XLEN-1:0] operand_a_base, operand_a_length;\n",
+          "count": 1
+        },
+        {
+          "old": "  addrw_t operand_b_base;\n  addrwe_t operand_b_top;\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "  addrw_t address;\n",
+          "new": "  logic [CVA6Cfg.XLEN-1:0] address;\n",
+          "count": 1
+        },
+        {
+          "old": "address    = alu_result_i;",
+          "new": "address    = vos_cheri_pkg::cap_addr_bits(operand_a) + fu_data_i.imm;",
+          "count": 1
+        },
+        {
+          "old": "operand_a_bounds_malformed ? '0 : operand_a_base",
+          "new": "operand_a_base",
+          "count": 1
+        },
+        {
+          "old": "operand_a_bounds_malformed ? '0 : operand_a_length",
+          "new": "operand_a_length",
+          "count": 1
+        },
+        {
+          "old": "        clu_result = ariane_pkg::x_to_reg({{CVA6Cfg.XLEN - 1{1'b0}}, operand_a.otype});\n",
+          "new": "        clu_result = ariane_pkg::x_to_reg({\n            {CVA6Cfg.XLEN - vos_cheri_pkg::CapOTypeWidth{vos_cheri_pkg::has_reserved_otype(operand_a)}},\n            operand_a.otype});\n",
+          "count": 1
+        },
+        {
+          "old": "        check_operand_a_violations.seal = 1'b1;\n        address                         = operand_a_address + operand_b_address;\n        clu_result                      = res_set_addr;\n",
+          "new": "        automatic vos_cheri_pkg::cap_result_t moved =\n            vos_cheri_pkg::inc_cap_offset(operand_a, ariane_pkg::reg_to_x(operand_b));\n        clu_result = vos_cheri_pkg::clear_tag_if(moved.cap, !moved.ok || operand_a_is_sealed);\n",
+          "count": 1
+        },
+        {
+          "old": "address                         = operand_b.address;",
+          "new": "address                         = ariane_pkg::reg_to_x(operand_b);",
+          "count": 1
+        },
+        {
+          "old": "operand_a_length = get_cap_reg_length(operand_a);",
+          "new": "operand_a_length = CVA6Cfg.XLEN'(get_cap_reg_length(operand_a));",
+          "count": 1
+        },
+        {
+          "old": "    operand_a_top = get_cap_reg_top(operand_a);\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "    operand_b_base = get_cap_reg_base(operand_b);\n    operand_b_top = get_cap_reg_top(operand_b);\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "    if (operand_a_address < operand_a_base) begin\n      operand_a_violations.bounds = 1'b1;\n    end\n\n    if ((operand_a_address + $unsigned(operand_b_address)) > operand_a_top) begin\n      operand_a_violations.bounds = 1'b1;\n    end\n",
+          "new": "    if (!vos_cheri_pkg::in_cap_bounds(operand_a, vos_cheri_pkg::cap_addr_bits(operand_a),\n                                      vos_cheri_pkg::cap_addr_bits(operand_b))) begin\n      operand_a_violations.bounds = 1'b1;\n    end\n",
+          "count": 1
         }
       ]
     },
     {
       "path": "core/store_unit.sv",
       "source_sha256": "ae6205415e3f9de2192ff43f390afd5569f5c9748fc51b6e4a2eddf84d02382d",
-      "output_sha256": "f8f8979c4f77d066c6d3f8835e0f83b8c07ad017ff71ccdf063a36ab3bf302c6",
+      "output_sha256": "ce0f89560d0cedbec1b21e7f82ddf4ad9654fc62a34a71b5962034a642ff41b3",
       "edits": [
         {
           "old": "  function automatic [CVA6Cfg.CLEN-1:0] data_align(logic [3:0] addr, logic [CVA6Cfg.CLEN-1:0] data);\n    // Set addr[2] to 1'b0 when 32bits\n    logic [3:0] addr_tmp = {\n      (addr[3] && CVA6Cfg.IS_XLEN64 && CVA6Cfg.CheriPresent),\n      (addr[2] && CVA6Cfg.IS_XLEN64),\n      addr[1:0]\n    };\n    logic [CVA6Cfg.CLEN-1:0] data_tmp = {CVA6Cfg.CLEN{1'b0}};\n    case (addr_tmp)\n      4'b0000: data_tmp[CVA6Cfg.XLEN-1:0] = {data[CVA6Cfg.XLEN-1:0]};\n      4'b0001:\n      data_tmp[CVA6Cfg.XLEN-1:0] = {data[CVA6Cfg.XLEN-9:0], data[CVA6Cfg.XLEN-1:CVA6Cfg.XLEN-8]};\n      4'b0010:\n      data_tmp[CVA6Cfg.XLEN-1:0] = {data[CVA6Cfg.XLEN-17:0], data[CVA6Cfg.XLEN-1:CVA6Cfg.XLEN-16]};\n      4'b0011:\n      data_tmp[CVA6Cfg.XLEN-1:0] = {data[CVA6Cfg.XLEN-25:0], data[CVA6Cfg.XLEN-1:CVA6Cfg.XLEN-24]};\n      default: begin\n        if (CVA6Cfg.CheriPresent) begin\n          case (addr_tmp)\n            4'b1000: data_tmp[CVA6Cfg.CLEN-1:CVA6Cfg.XLEN] = {data[CVA6Cfg.XLEN-1:0]};\n            4'b1001:\n            data_tmp[CVA6Cfg.CLEN-1:CVA6Cfg.XLEN] = {\n              data[CVA6Cfg.XLEN-9:0], data[CVA6Cfg.XLEN-1:CVA6Cfg.XLEN-8]\n            };\n            4'b1010:\n            data_tmp[CVA6Cfg.CLEN-1:CVA6Cfg.XLEN] = {\n              data[CVA6Cfg.XLEN-17:0], data[CVA6Cfg.XLEN-1:CVA6Cfg.XLEN-16]\n            };\n            4'b1011:\n            data_tmp[CVA6Cfg.CLEN-1:CVA6Cfg.XLEN] = {\n              data[CVA6Cfg.XLEN-25:0], data[CVA6Cfg.XLEN-1:CVA6Cfg.XLEN-24]\n            };\n            4'b1100: data_tmp[CVA6Cfg.CLEN-1:CVA6Cfg.XLEN] = {data[31:0], data[63:32]};\n            4'b1101: data_tmp[CVA6Cfg.CLEN-1:CVA6Cfg.XLEN] = {data[23:0], data[63:24]};\n            4'b1110: data_tmp[CVA6Cfg.CLEN-1:CVA6Cfg.XLEN] = {data[15:0], data[63:16]};\n            4'b1111: data_tmp[CVA6Cfg.CLEN-1:CVA6Cfg.XLEN] = {data[7:0], data[63:8]};\n            default: data_tmp[CVA6Cfg.CLEN-1:CVA6Cfg.XLEN] = '0;\n          endcase\n        end\n        if (CVA6Cfg.IS_XLEN64) begin\n          case (addr_tmp)\n            4'b0100: data_tmp[CVA6Cfg.XLEN-1:0] = {data[31:0], data[63:32]};\n            4'b0101: data_tmp[CVA6Cfg.XLEN-1:0] = {data[23:0], data[63:24]};\n            4'b0110: data_tmp[CVA6Cfg.XLEN-1:0] = {data[15:0], data[63:16]};\n            4'b0111: data_tmp[CVA6Cfg.XLEN-1:0] = {data[7:0], data[63:8]};\n            default: data_tmp[CVA6Cfg.XLEN-1:0] = {data[63:0]};\n          endcase\n        end\n      end\n    endcase\n    return data_tmp;\n  endfunction",
           "new": "  function automatic [CVA6Cfg.CLEN-1:0] data_align(logic [3:0] addr, logic [CVA6Cfg.CLEN-1:0] data);\n    return vos_scalar_width_pkg::align_store(addr, data);\n  endfunction",
+          "count": 1
+        },
+        {
+          "old": "{{CVA6Cfg.CLEN-CVA6Cfg.XLEN{1'b0}}, lsu_ctrl_i.data[CVA6Cfg.XLEN-1:0]}",
+          "new": "ariane_pkg::reg_to_x(lsu_ctrl_i.data)",
+          "count": 1
+        },
+        {
+          "old": "{{CVA6Cfg.CLEN - CVA6Cfg.XLEN{1'b0}}, lsu_ctrl_i.data[CVA6Cfg.XLEN-1:0]}",
+          "new": "ariane_pkg::reg_to_x(lsu_ctrl_i.data)",
           "count": 1
         }
       ]
@@ -564,7 +1059,7 @@
     {
       "path": "core/cva6.sv",
       "source_sha256": "ef0401dbbd06fc459445b6093dd8b900036bd79863d54c1175bed03dc3dfe14e",
-      "output_sha256": "9165c7d7202eba0c9a327139434e664e4f2800ee62f85c9d55aefe40964ecc91",
+      "output_sha256": "ef58eb77c6f60036fcb87fdbcbd93d5c0680fa57f221f74aee8bb30b0e565049",
       "edits": [
         {
           "old": "      .int_mode_resolved_branch_i(cva6_cheri_pkg::get_cap_reg_flags(\n          resolved_branch.target_address\n      )),\n",
@@ -574,6 +1069,36 @@
         {
           "old": "      logic                             clr_elevate;\n      logic                             clr_cap_level;\n",
           "new": "      logic                             clr_load_global;\n",
+          "count": 1
+        },
+        {
+          "old": "logic [REG_ADDR_SIZE-1:0]         rs2;",
+          "new": "logic [REG_ADDR_SIZE-1:0]         rs2;\n      logic                             writes_link;",
+          "count": 1
+        },
+        {
+          "old": "boot_addr_i[CVA6Cfg.VLEN-1:0]",
+          "new": "vos_cheri_pkg::cap_addr_bits(boot_addr_i)",
+          "count": 1
+        },
+        {
+          "old": "pc_commit[CVA6Cfg.VLEN-1:0]",
+          "new": "vos_cheri_pkg::cap_addr_bits(pc_commit)",
+          "count": 1
+        },
+        {
+          "old": "epc_commit_pcgen[CVA6Cfg.VLEN-1:0]",
+          "new": "vos_cheri_pkg::cap_addr_bits(epc_commit_pcgen) & ~64'd3",
+          "count": 1
+        },
+        {
+          "old": "trap_vector_base_commit_pcgen[CVA6Cfg.VLEN-1:0]",
+          "new": "vos_cheri_pkg::cap_addr_bits(trap_vector_base_commit_pcgen)",
+          "count": 1
+        },
+        {
+          "old": "{{(64 - CVA6Cfg.XLEN) {1'b0}}, wdata_commit_id[i]}",
+          "new": "reg_to_x(wdata_commit_id[i])",
           "count": 1
         }
       ]
@@ -615,7 +1140,7 @@
     {
       "path": "core/decoder.sv",
       "source_sha256": "1e6065d48ba93e5a011a3442ab3c3bd821c14f5aa7e3e4a55273423502a698a3",
-      "output_sha256": "b7362d2e449238e431417dee9bca9db9fe5ab8da53aa41b2acfb21cf9725a6e4",
+      "output_sha256": "4d7a54be93525cbf5625ce9cc25cf64fcce8ab8faadcf816c36f573091f9065a",
       "edits": [
         {
           "old": "                {7'b000_0110, 3'b101} : instruction_o.op = ariane_pkg::CBLD;\n",
@@ -676,6 +1201,11 @@
           "old": "          end else if (CVA6Cfg.CheriPresent && CVA6Cfg.RVA && instr.stype.funct3 == 3'h4) begin\n            unique case (instr.instr[31:27])\n              5'h1: instruction_o.op = ariane_pkg::AMO_SWAPC;\n              5'h2: instruction_o.op = ariane_pkg::AMO_LRC;\n              5'h3: instruction_o.op = ariane_pkg::AMO_SCC;\n              default: illegal_instr = 1'b1;\n            endcase\n          end else begin\n            illegal_instr = 1'b1;\n",
           "new": "          end else begin\n            // The capability-width atomics are not instructions of this\n            // profile: the retained atomics stop at doubleword and the\n            // reservation pair is excluded (R-15-024, R-15-025;\n            // cheri_insts.sail), so their encodings decode as illegal.\n            illegal_instr = 1'b1;\n",
           "count": 1
+        },
+        {
+          "old": "instruction_o.result[CVA6Cfg.XLEN-1:0] = acc_instruction.result;",
+          "new": "instruction_o.result = acc_instruction.result;",
+          "count": 1
         }
       ]
     },
@@ -697,6 +1227,111 @@
         {
           "old": "    if (result_o[CVA6Cfg.REGLEN-1]) begin\n      automatic cva6_cheri_pkg::cap_reg_t result_cap = result_o;\n      if (ldbuf_rdata.clr_elevate && result_cap.otype != cva6_cheri_pkg::UNSEALED_CAP) begin\n        result_cap.hperms.permit_elevate_level = 1'b0;\n      end\n      if (ldbuf_rdata.clr_cap_level) begin\n        result_cap.hperms.cap_level = 1'b0;\n      end\n      if (ldbuf_rdata.clr_load_mutable && result_cap.otype != cva6_cheri_pkg::UNSEALED_CAP) begin\n        result_cap.hperms.permit_load_mutable = 1'b0;\n        result_cap.hperms.permit_store = 1'b0;\n      end\n      result_o = result_cap;\n    end\n",
           "new": "    // The load's transitivity runs over a tagged result alone, with the tag it\n    // keeps: without load-global the result is local, and without\n    // load-mutable it loses its three store permissions (load_transitivity,\n    // cheri_mem.sail; R-15-074). An untagged value is data and is delivered\n    // unchanged. The revocation filter the same clause applies first is\n    // behaviour this datapath does not have (delta section 2.5, item 5).\n    if (CVA6Cfg.CheriPresent && result_o[CVA6Cfg.REGLEN-1] && !strip_tag_o &&\n        (ldbuf_rdata.clr_load_global || ldbuf_rdata.clr_load_mutable)) begin\n      automatic cva6_cheri_pkg::cap_reg_t result_cap = result_o;\n      automatic vos_cheri_pkg::cap_perms_t keep = '1;\n      if (ldbuf_rdata.clr_load_global) keep[vos_cheri_pkg::PermGlobal] = 1'b0;\n      if (ldbuf_rdata.clr_load_mutable) begin\n        keep[vos_cheri_pkg::PermStore] = 1'b0;\n        keep[vos_cheri_pkg::PermStoreCap] = 1'b0;\n        keep[vos_cheri_pkg::PermStoreLocal] = 1'b0;\n      end\n      result_o = vos_cheri_pkg::set_cap_perms(\n          result_cap, vos_cheri_pkg::get_cap_perms(result_cap) & keep);\n    end\n",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "path": "core/frontend/frontend.sv",
+      "source_sha256": "1fea03d4ec2dc921834db0b3e023041598e6da437c07abd7418233bb95c08fa6",
+      "output_sha256": "c62dd7b78228461e6d3dac8795a1496239448516acc3d15729f4c4e21fb74dec",
+      "edits": [
+        {
+          "old": "resolved_branch_i.target_address[CVA6Cfg.VLEN-1:0]",
+          "new": "vos_cheri_pkg::cap_addr_bits(resolved_branch_i.target_address)",
+          "count": 1
+        },
+        {
+          "old": "npc_d = resolved_branch_i.target_address;",
+          "new": "npc_d = vos_cheri_pkg::cap_addr_bits(resolved_branch_i.target_address);",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "path": "core/mult.sv",
+      "source_sha256": "dae22b742fdb864257c87655aa060389347d8aba194f97af2cee66a3d68431ed",
+      "output_sha256": "f9f6953fb5dc9441b305c352186e54f520b2fbeee7144b81d3e377393ac276db",
+      "edits": [
+        {
+          "old": "operand_a = fu_data_i.operand_a;",
+          "new": "operand_a = reg_to_x(fu_data_i.operand_a);",
+          "count": 1
+        },
+        {
+          "old": "operand_b = fu_data_i.operand_b;",
+          "new": "operand_b = reg_to_x(fu_data_i.operand_b);",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "path": "core/ex_stage.sv",
+      "source_sha256": "cef5bb7fb34a7d691e1c29244d6f030f30896124d08fa045d96de5ca11b61d78",
+      "output_sha256": "96caf06c3d57e52ac37952a7b25567b5594477f39cba9a54f1f3837f7ab6bb02",
+      "edits": [
+        {
+          "old": "        .alu_result_i(alu_result[0]),\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "cva6_cheri_pkg::set_cap_reg_addr(result, alu_result[0])",
+          "new": "x_to_reg(alu_result[0])",
+          "count": 1
+        },
+        {
+          "old": "cva6_cheri_pkg::set_cap_reg_addr(result, mult_result)",
+          "new": "x_to_reg(mult_result)",
+          "count": 1
+        },
+        {
+          "old": "flu_result_o = aes_result;",
+          "new": "flu_result_o = x_to_reg(aes_result);",
+          "count": 1
+        },
+        {
+          "old": "rs1_forwarding = rs1_forwarding_i[0];",
+          "new": "rs1_forwarding = reg_to_x(rs1_forwarding_i[0]);",
+          "count": 1
+        },
+        {
+          "old": "rs1_forwarding = rs1_forwarding_i[CVA6Cfg.SuperscalarEn];",
+          "new": "rs1_forwarding = reg_to_x(rs1_forwarding_i[CVA6Cfg.SuperscalarEn]);",
+          "count": 1
+        },
+        {
+          "old": "rs2_forwarding = rs2_forwarding_i[0];",
+          "new": "rs2_forwarding = reg_to_x(rs2_forwarding_i[0]);",
+          "count": 1
+        },
+        {
+          "old": "rs2_forwarding = rs2_forwarding_i[CVA6Cfg.SuperscalarEn];",
+          "new": "rs2_forwarding = reg_to_x(rs2_forwarding_i[CVA6Cfg.SuperscalarEn]);",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "path": "core/cva6_rvfi_probes.sv",
+      "source_sha256": "88799fadb1334499514b521dcf553e4c7d38652d619816ba2edf0bbbb1ae8b0d",
+      "output_sha256": "8cd789bf4454529946cf2ae857d7df8fb8b5cabd4c8014ce389d82d0cdcdd7ef",
+      "edits": [
+        {
+          "old": "instr.commit_instr_result[i] = commit_instr_i[i].result;",
+          "new": "instr.commit_instr_result[i] = ariane_pkg::reg_to_x(commit_instr_i[i].result);",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "path": "core/scoreboard.sv",
+      "source_sha256": "fa544d7c1f911ebfe5eff4818dec94f97197cf58c960e0fd2be34aa9f962d433",
+      "output_sha256": "404e51bcc057565820ae767831be740c05519a0f7e08b09e1b8bbc45c30020ef",
+      "edits": [
+        {
+          "old": "ariane_pkg::reg_to_x(resolved_branch_i.target_address)",
+          "new": "vos_cheri_pkg::cap_addr_bits(resolved_branch_i.target_address)",
           "count": 1
         }
       ]
