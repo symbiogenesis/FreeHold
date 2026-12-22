@@ -191,6 +191,11 @@ def _execute(root: Path, work: Path, simulator: Path, selected: _Product, case: 
     return result
 
 
+def _context(receipt_sha: str) -> dict[str, str]:
+    return {key: digest_bytes(f"copy-fixture/{key}/{receipt_sha}".encode()) for key in
+            ("target", "specification", "model", "descriptor", "profile", "decoder", "dictionary")}
+
+
 def run(root: Path, lane: Path, build: Path, output: str) -> dict[str, object]:
     """Build fixed fixtures, then require the complete capture and independent replay matrix."""
     root = root.resolve()
@@ -211,8 +216,7 @@ def run(root: Path, lane: Path, build: Path, output: str) -> dict[str, object]:
                                   product._capture(inputs, root / name)) for name in sources}
     destination = fixed_composition.store_path(root, output)
     destination.mkdir(parents=True)
-    context = {key: digest_bytes(f"copy-fixture/{key}/{receipt_sha}".encode()) for key in
-               ("target", "specification", "model", "descriptor", "profile", "decoder", "dictionary")}
+    context = _context(receipt_sha)
     results: dict[str, Any] = {}
     with tempfile.TemporaryDirectory(prefix="copy-replay-", dir=lane) as temporary:
         for fault in (None, *copy_activation.CALLS):

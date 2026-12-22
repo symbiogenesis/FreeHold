@@ -12,6 +12,7 @@ from vos import (
     composition_copy,
     composition_copy_activation,
     composition_copy_handoff,
+    composition_copy_install,
     composition_mmode,
     composition_staged,
     corpus,
@@ -199,6 +200,11 @@ def main(argv: list[str] | None = None) -> int:
                                   help="lower current copy sources and join the retained private caller")
     handoff.add_argument("--ccomp", required=True, type=Path)
     handoff.add_argument("--output", required=True, help="fresh directory under out/")
+    installation = commands.add_parser("export-copy-install", suggest_on_error=True,
+                                       help="check the standalone copy installation against retained Sail executions")
+    destination = installation.add_mutually_exclusive_group()
+    destination.add_argument("--output", help="publish a canonical report under out/")
+    destination.add_argument("--check", help="check an existing canonical report under out/")
     activation = commands.add_parser("inspect-copy-activation", suggest_on_error=True,
                                      help="inspect the exact retained copy-service ELF and Sail handoff")
     activation.add_argument("elf", type=Path)
@@ -287,6 +293,10 @@ def main(argv: list[str] | None = None) -> int:
             work = env.load(toolchain=False).lane_root / "copy-handoff"
             with env.hold_lock(work, "standalone copy handoff"):
                 summary = composition_copy_handoff.export(root, args.ccomp, work, args.output)
+            print(composer.canonical_bytes(summary).decode(), end="")
+            return 0
+        if args.command == "export-copy-install":
+            summary = composition_copy_install.export(root, output=args.output, existing=args.check)
             print(composer.canonical_bytes(summary).decode(), end="")
             return 0
         if args.command == "inspect-copy-activation":
