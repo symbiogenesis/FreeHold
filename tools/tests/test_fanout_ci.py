@@ -5,10 +5,8 @@ import copy
 import json
 import os
 import re
-import runpy
 import subprocess
 import sys
-import tempfile
 import textwrap
 import urllib.error
 import urllib.request
@@ -385,26 +383,27 @@ def _aggregate_faults(contents: str) -> list[str]:
 def _aggregate_outcome_faults(contents: str) -> list[str]:
     verdict = _step_texts(_workflow_jobs(contents)["host-gates"])[-1]
     script = textwrap.dedent(verdict.split("        run: |\n", 1)[1])
-    with tempfile.TemporaryDirectory(prefix="vos-aggregate-") as temporary:
-        path = Path(temporary) / "aggregate.py"
-        path.write_text(script, encoding="utf-8")
-        results = ("SCOPE_RESULT", "SHARDS_RESULT", "DOCS_RESULT", "HOOKS_RESULT")
-        for full, hooks in product(("true", "false", ""), repeat=2):
-            for outcomes in product(("success", "skipped", "failure", "cancelled"), repeat=4):
-                environment = dict(zip(results, outcomes, strict=True), HOST_FULL=full, MODEL_HOOKS=hooks)
-                expected = (outcomes[0] == "success" and full in {"true", "false"}
-                            and hooks in {"true", "false"}
-                            and outcomes[1] == ("success" if full == "true" else "skipped")
-                            and outcomes[2] == ("skipped" if full == "true" else "success")
-                            and outcomes[3] == ("success" if hooks == "true" else "skipped"))
-                accepted = True
-                with patch.dict(os.environ, environment):
-                    try:
-                        runpy.run_path(str(path), run_name="__main__")
-                    except SystemExit as error:
-                        accepted = error.code in (None, 0)
-                if accepted != expected:
-                    return [f"aggregate gave {accepted}, expected {expected}: {environment}"]
+    # Compile the tracked step once. Each outcome gets fresh globals and its
+    # own environment without clearing and repopulating the OS environment.
+    code = compile(script, ci.HOST, "exec")
+    ambient = os.environ.copy()
+    results = ("SCOPE_RESULT", "SHARDS_RESULT", "DOCS_RESULT", "HOOKS_RESULT")
+    for full, hooks in product(("true", "false", ""), repeat=2):
+        for outcomes in product(("success", "skipped", "failure", "cancelled"), repeat=4):
+            environment = dict(zip(results, outcomes, strict=True), HOST_FULL=full, MODEL_HOOKS=hooks)
+            expected = (outcomes[0] == "success" and full in {"true", "false"}
+                        and hooks in {"true", "false"}
+                        and outcomes[1] == ("success" if full == "true" else "skipped")
+                        and outcomes[2] == ("skipped" if full == "true" else "success")
+                        and outcomes[3] == ("success" if hooks == "true" else "skipped"))
+            accepted = True
+            with patch.object(os, "environ", ambient | environment):
+                try:
+                    exec(code, {"__name__": "__main__"})  # noqa: S102 - Exercise the tracked workflow verbatim.
+                except SystemExit as error:
+                    accepted = error.code in (None, 0)
+            if accepted != expected:
+                return [f"aggregate gave {accepted}, expected {expected}: {environment}"]
     return []
 
 
@@ -1166,10 +1165,17 @@ def _workflow_checkout_validation() -> None:
         helper.write_bytes((ROOT / REVISION_HELPER).read_bytes())
         (root / "side").mkdir()
 
+        # All guards read the same fixture. Change HEAD only between revisions,
+        # still running every job's script in a fresh interpreter.
+        current = sibling
+
         def guard(script: str, checkout: str, requested: str, main: str, ref: str,
                   reading_base: str = "", performance_base: str = "", *,
                   checkout_path: str = "") -> subprocess.CompletedProcess[str]:
-            _git(root, "checkout", "--detach", checkout)
+            nonlocal current
+            if checkout != current:
+                _git(root, "checkout", "--detach", checkout)
+                current = checkout
             environment = dict(os.environ, REQUESTED_REVISION=requested, DISPATCH_REF=ref,
                                DISPATCH_MAIN_SHA=main, READING_BASE=reading_base,
                                PERFORMANCE_BASE=performance_base)
