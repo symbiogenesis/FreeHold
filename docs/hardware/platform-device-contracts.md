@@ -173,10 +173,58 @@ and register refusal, persistence through flush and reopen, failed read,
 reset with a stalled response and reset at the final write step. A raw image
 reader checks the tear mask and unchanged neighbors.
 
-The test supplies the authorization bit and drives normalized requests.
-The core's capability checks, AXI channel assembly, shared tag wiring,
-load writeback, Sail fallback alignment and whole-SoC differential
-execution remain open.
+This test supplies the authorization bit and drives normalized requests.
+The [ordered bus](#ordered-scalar-bus) connects AXI channels and SRAM tags to
+this port. Core authorization, load writeback, Sail fallback alignment and
+whole-SoC differential execution remain open.
+
+## Ordered scalar bus
+
+The [scalar bus](../../rtl/vos_scalar_bus.sv) connects the
+[memory-side channels](core-port-contract.md#memory-side) to a bounded
+[first-class SRAM window](core-port-contract.md#standalone-scalar-sram-path),
+the [mapped devices](#mapped-device-port) and a read-only DTB input. One
+address can be outstanding. The master must present operations in program
+order, with each original access intact. It supplies authority, ordinary
+access and load stripping with the address. The bus captures these decisions
+before accepting write data. An early W waits for AW. A device or DTB request
+waits for prior SRAM issues. Only an accepted endpoint can complete a device
+operation. A stalled response holds its ID, status, data and tag without
+repeating the effect. External drain waits for the response and the FIFO.
+
+The bus accepts aligned single-beat fixed or incrementing accesses through
+eight bytes. It rejects bursts without issuing their component accesses,
+consuming the advertised write beats or returning the advertised error read
+beats. A WLAST mismatch returns an error and blocks later requests until
+reset because the write stream has lost its framing. Exclusive and atomic
+operations are outside this profile. The single-beat atomic refusal supplies
+both response channels when the operation requests read data. Unsupported
+destinations cannot alias the local array. The DTB provider supplies an
+aligned word and a presence bit. A missing word faults.
+
+Run `python tools/run.py rtl scalar-bus-check` with Mocha populated. The
+[channel test](../../tools/cheri-equiv/vos_scalar_bus_test.cpp) observes
+route, slave strobe, SRAM issue, raw and filtered tags and final responses
+separately. It checks stored and forwarded authority across ordered bitmap
+publication, stalled UART read-back, burst and boundary refusals, reset
+between AW and W, and the DTB interval with a supplied word. The
+[host image adapter](#host-image-implementation) checks persistent block
+effects through flush, reopen, read and a final-step reset tear.
+
+With the pinned CHERI-CVA6 checkout also populated, run
+`python tools/run.py rtl scalar-shim-check`. The
+[shim test](../../tools/cheri-equiv/vos_scalar_shim_tb.sv) drives the imported
+`axi_shim` at the staged configuration's widths. It exercises tagged stores
+and loads, bitmap publication and clearance, UART lane selection, denied
+accesses and delayed response acceptance. The shim grants a write before
+the device effect and exposes only EXOKAY comparisons on its client side.
+The test checks the B and R response codes directly. The core must consume
+those errors and wait for device completion before retirement.
+
+These simulations supply the access decisions and service slots. They
+leave the actual pipeline and cache substitution, second-class memory,
+authenticated DTB loading, integrated reset, shared fabric ordering,
+error delivery and commit comparison to the core and SoC joins.
 
 ## Mapped revocation and load filter
 

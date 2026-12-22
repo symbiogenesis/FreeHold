@@ -74,7 +74,28 @@ def _stale_map() -> None:
            "stale memory placement must refuse before SRAM simulation")
 
 
+def _scalar_bus() -> None:
+    with (patch.object(rtl, "_check_device_registers") as registers, patch.object(rtl, "_image_bench",
+          return_value=0) as launch):
+        result = rtl.cmd_scalar_bus_check(Namespace())
+    ensure(result == 0 and registers.call_count == 1 and launch.call_count == 1,
+           "scalar bus must check device owners before simulation")
+    root, top, sources = launch.call_args.args
+    ensure(top == "vos_scalar_bus" and all(file in sources for file in (
+        *rtl.DEVICE_SOURCES, *rtl.SRAM_SOURCES, rtl.SCALAR_BUS, "tools/cheri-equiv/vos_scalar_bus_test.cpp",
+    )), "missing integrated scalar bus source")
+    owner = json.loads(jsonc.strip_comments((root / socmap.COMPOSITION).read_text(encoding="utf-8")))
+    bounds = (str(int(owner["memory"]["dtb_address"]["value"], 0)), str(owner["platform"]["boot_rom"]["base"]))
+    ensure(launch.call_args.kwargs["args"][-2:] == bounds, "wrong device tree placement")
+    with (patch.object(rtl, "_check_device_registers"), patch.object(socmap, "_bitvector", return_value=1),
+          patch.object(rtl, "_check_soc_map"), patch.object(rtl, "_image_bench") as launch,
+          redirect_stdout(StringIO())):
+        result = rtl.cmd_scalar_bus_check(Namespace())
+    ensure(result == 1 and not launch.called, "accepted partial device tree word")
+
+
 def cases() -> list[Case]:
     return [Case("mapped-fixture-parameters", _fixture),
             Case("invalid-mapped-compositions", _refusals),
-            Case("stale-map-refuses-before-simulation", _stale_map)]
+            Case("stale-map-refuses-before-simulation", _stale_map),
+            Case("scalar-bus-and-dtb", _scalar_bus)]
