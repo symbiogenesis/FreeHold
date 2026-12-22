@@ -227,7 +227,7 @@
     {
       "path": "core/issue_read_operands.sv",
       "source_sha256": "92971a15045fd619b27710a31a13bdd1e0838e43f3f5012469990326183c6861",
-      "output_sha256": "0571248fcac24da574d78b723223f2a40695f18a7e8996c0bc25cb0f0ed2eea5",
+      "output_sha256": "97736f3c1b14ae617167bc70e452fa34a8228f663245d108e2152cc819d2d81e",
       "edits": [
         {
           "old": "  cva6_cheri_pkg::cap_meta_data_t pcc_meta;",
@@ -266,7 +266,7 @@
         },
         {
           "old": "  assign int_mode_o   = cva6_cheri_pkg::get_cap_reg_flags(pcc_q);\n",
-          "new": "  assign int_mode_o   = 1'b0;\n",
+          "new": "",
           "count": 1
         },
         {
@@ -378,13 +378,28 @@
           "old": "          fu_data_n[i].operand_a = {\n            {CVA6Cfg.XLEN - CVA6Cfg.VLEN{issue_instr_i[i].pc[CVA6Cfg.VLEN-1]}}, issue_instr_i[i].pc\n          };\n",
           "new": "          fu_data_n[i].operand_a = x_to_reg(issue_instr_i[i].pc);\n",
           "count": 1
+        },
+        {
+          "old": "    // Int mode flag in PCC register - ID_STAGE\n    output logic int_mode_o,\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "    // Update PCC with correct int mode\n    always_comb begin : pcc_int_mode\n",
+          "new": "    always_comb begin : distribute_pcc\n",
+          "count": 1
+        },
+        {
+          "old": "      fu_data_n[i].use_ddc   = CVA6Cfg.CheriPresent ? issue_instr_i[i].use_ddc : '0;\n",
+          "new": "",
+          "count": 1
         }
       ]
     },
     {
       "path": "core/load_store_unit.sv",
       "source_sha256": "3f49206ef5e4ecd3534639ee7df8d3ca6f8c0c3e61905fbaa66d29bf304036f3",
-      "output_sha256": "98fdd121cbf51ab5c8b500336a5fd11d4ee19e5357141e08d24ca2b3b04e103b",
+      "output_sha256": "de449adb6be23824240573b85ac9f2620ce6e71da9fdfaf7c8cd45b02e7a4129",
       "edits": [
         {
           "old": "  cva6_cheri_pkg::cap_meta_data_t check_cap_meta_data;",
@@ -530,13 +545,33 @@
           "old": ".data_size     = 2'b11;",
           "new": ".data_size     = 3'b011;",
           "count": 1
+        },
+        {
+          "old": "    // Default Data Capability - CSR_REGFILE\n    input  logic             [    CVA6Cfg.REGLEN-1:0] ddc_i,\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "    // TODO: ddc must be incremented\n    // Consider moving this to CHERI unit\n    always_comb begin\n      check_cap = (lsu_ctrl.use_ddc) ? ddc_i : lsu_ctrl.operand_a;\n",
+          "new": "    always_comb begin\n      check_cap = lsu_ctrl.operand_a;\n",
+          "count": 1
+        },
+        {
+          "old": "    assign fu_data_check_cap = fu_data_i.use_ddc ? ddc_i : fu_data_i.operand_a;\n",
+          "new": "    assign fu_data_check_cap = fu_data_i.operand_a;\n",
+          "count": 1
+        },
+        {
+          "old": "    fu_data_i.use_ddc,\n",
+          "new": "",
+          "count": 1
         }
       ]
     },
     {
       "path": "core/csr_regfile.sv",
       "source_sha256": "5f0a8cfca5f393bfb58e824d740221911d9eaa8b4d8c743d4115bbefb7e1bd2f",
-      "output_sha256": "0697289db42c6b9632578206c100cea89d7c335d42bd6c1bf56a5d88733f14b6",
+      "output_sha256": "a927ce426fe7e9df5545df913b8148991d6bc48eed6329b7345bb718e3ea630f",
       "edits": [
         {
           "old": "      automatic\n      cap_meta_data_t\n      csr_update_cap_meta = get_cap_reg_meta_data(\n          csr_update_cap_prelegal\n      );",
@@ -570,7 +605,7 @@
         },
         {
           "old": "        ddc_q  <= REG_ROOT;\n",
-          "new": "        ddc_q  <= REG_NULL;\n",
+          "new": "",
           "count": 1
         },
         {
@@ -806,6 +841,61 @@
         {
           "old": "dscratch2_q        <= {CVA6Cfg.XLEN{1'b0}};",
           "new": "dscratch2_q        <= REG_NULL;",
+          "count": 1
+        },
+        {
+          "old": "    // Default Data Capability\n    output logic [CVA6Cfg.REGLEN-1:0] ddc_o,\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "  // Default data capability\n  cap_reg_t ddc_d, ddc_q;\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "        riscv::CSR_DDC:\n        if (CVA6Cfg.CheriPresent) begin\n          if (csr_read_cap) begin\n            csr_rcap = ddc_q;\n            csr_rcap_null = 1'b0;\n          end\n          csr_rdata = reg_to_x(ddc_q);\n        end else read_access_exception = 1'b1;\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "      ddc_d  = ddc_q;\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "        riscv::CSR_DDC: begin\n          if (CVA6Cfg.CheriPresent) begin\n            // Unlike extended CSRs, DDC is written as a full cap on CSRRW independent of mode\n            if (csr_op_i != CSR_WRITE || csr_op_is_imm_i) csr_update_cap_prelegal = ddc_q;\n            csr_update_allow_sealed = 1'b1;\n            ddc_d = csr_update_cap_postlegal;\n          end else begin\n            update_access_exception = 1'b1;\n          end\n        end\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "    csr_write_cap = (CVA6Cfg.CheriPresent && !commit_instr_i.int_mode && csr_op_i == CSR_WRITE && !csr_op_is_imm_i) ? 1'b1 : 1'b0;\n    ;\n",
+          "new": "    csr_write_cap = CVA6Cfg.CheriPresent && csr_op_i == CSR_WRITE && !csr_op_is_imm_i;\n",
+          "count": 1
+        },
+        {
+          "old": "    csr_read_cap = (CVA6Cfg.CheriPresent && !commit_instr_i.int_mode) ? 1'b1 : 1'b0;\n",
+          "new": "    csr_read_cap = CVA6Cfg.CheriPresent;\n",
+          "count": 1
+        },
+        {
+          "old": "        if (csr_addr_i inside {riscv::CSR_DDC}) begin\n          cheri_access_violation = 1'b0;\n        end\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "  assign ddc_o     = ddc_q;\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "        ddc_q  <= ddc_d;\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "  assign rvfi_csr_o.ddc_q = ddc_q;\n",
+          "new": "  assign rvfi_csr_o.ddc_q = '0;\n",
           "count": 1
         }
       ]
@@ -1059,13 +1149,8 @@
     {
       "path": "core/cva6.sv",
       "source_sha256": "ef0401dbbd06fc459445b6093dd8b900036bd79863d54c1175bed03dc3dfe14e",
-      "output_sha256": "ef58eb77c6f60036fcb87fdbcbd93d5c0680fa57f221f74aee8bb30b0e565049",
+      "output_sha256": "ad5d6b1504d020746b86b3f7d5012bb23e3d5f9f87ffab8941b937088edbfd4b",
       "edits": [
-        {
-          "old": "      .int_mode_resolved_branch_i(cva6_cheri_pkg::get_cap_reg_flags(\n          resolved_branch.target_address\n      )),\n",
-          "new": "      .int_mode_resolved_branch_i(1'b0),\n",
-          "count": 1
-        },
         {
           "old": "      logic                             clr_elevate;\n      logic                             clr_cap_level;\n",
           "new": "      logic                             clr_load_global;\n",
@@ -1100,6 +1185,46 @@
           "old": "{{(64 - CVA6Cfg.XLEN) {1'b0}}, wdata_commit_id[i]}",
           "new": "reg_to_x(wdata_commit_id[i])",
           "count": 1
+        },
+        {
+          "old": "      logic use_ddc;  // use DDC as the default cap for load and stores\n      logic int_mode; // Instruction was decoded in integer decoding mode (as opposed to capability mode)\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "      logic                             use_ddc;\n",
+          "new": "",
+          "count": 2
+        },
+        {
+          "old": "  logic [CVA6Cfg.REGLEN-1:0] ddc;\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "  logic int_mode_issue_id;\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "      .dcache_req_ports_o(dcache_req_ports_id_cache),\n      .commit_redirect_i(ex_commit.valid | eret | set_pc_ctrl_pcgen),\n      .int_mode_issue_i(int_mode_issue_id),\n      .int_mode_resolved_branch_i(cva6_cheri_pkg::get_cap_reg_flags(\n          resolved_branch.target_address\n      )),\n      .mispredict_redirect_i(resolved_branch.is_mispredict)\n",
+          "new": "      .dcache_req_ports_o(dcache_req_ports_id_cache)\n",
+          "count": 1
+        },
+        {
+          "old": "      .int_mode_o              (int_mode_issue_id),\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "      .ddc_i(ddc),\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "      .ddc_o                   (ddc),\n",
+          "new": "",
+          "count": 1
         }
       ]
     },
@@ -1123,16 +1248,46 @@
     {
       "path": "core/id_stage.sv",
       "source_sha256": "72ec810e32ca16c771f018a2a8d1101b5d55d54ae0e43b5d28a406bb042797cf",
-      "output_sha256": "d570300f9dc290f4a01725e4a070ed200c3ac1de3043a46d2b4fb7294be7a54f",
+      "output_sha256": "60310348eaa07fa01ef235798f65af4b3b5d36cb0aeccc20e79b19cbb846964d",
       "edits": [
         {
-          "old": "  assign int_mode_prev[0] = int_mode_q;\n",
-          "new": "  // One encoding mode, the capability one (R-15-001c, R-15-242): the decoders'\n  // mode input is constant and no instruction switches it.\n  assign int_mode_prev[0] = 1'b0;\n",
+          "old": "    output dcache_req_i_t dcache_req_ports_o,\n    // PCC is being redirected from commit - COMMIT_STAGE\n    input logic commit_redirect_i,\n    // Current int_mode flag in last-written PCC - ISSUE_STAGE\n    input logic int_mode_issue_i,\n    // int_mode flag in redirected PCC - EXECUTE\n    input logic int_mode_resolved_branch_i,\n    // PCC is being redirected due to a misprediction - EXECUTE\n    input logic mispredict_redirect_i\n",
+          "new": "    output dcache_req_i_t dcache_req_ports_o\n",
           "count": 1
         },
         {
-          "old": "      int_mode_q <= '1;\n",
-          "new": "      int_mode_q <= '0;\n",
+          "old": "  logic              [CVA6Cfg.NrIssuePorts-1:0]       int_mode_prev;\n  logic              [CVA6Cfg.NrIssuePorts-1:0]       int_mode_next;\n  logic                                               int_mode_d;\n  logic                                               int_mode_q;\n  logic                                               commit_redirect_q;\n\n  assign int_mode_prev[0] = int_mode_q;\n  for (genvar i = 1; i < CVA6Cfg.NrIssuePorts; i++) begin\n    assign int_mode_prev[i] = int_mode_next[i-1];\n  end\n\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "          .int_mode_i      ((CVA6Cfg.CheriPresent) ? int_mode_prev[i] : 1'b0),\n",
+          "new": "          .int_mode_i      (1'b0),\n",
+          "count": 1
+        },
+        {
+          "old": "        .int_mode_i                ((CVA6Cfg.CheriPresent) ? int_mode_prev[i] : 1'b0),\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "        .debug_from_trigger_i      (debug_from_trigger_i),\n        .int_mode_o                (int_mode_next[i])\n",
+          "new": "        .debug_from_trigger_i      (debug_from_trigger_i)\n",
+          "count": 1
+        },
+        {
+          "old": "  always_comb begin\n    int_mode_d = int_mode_q;\n    if (commit_redirect_q) int_mode_d = int_mode_issue_i;\n    else if (mispredict_redirect_i) int_mode_d = int_mode_resolved_branch_i;\n    else begin\n      for (int i = 0; i < CVA6Cfg.NrIssuePorts; i++) begin\n        if (fetch_entry_valid_i[i] && fetch_entry_ready_o[i]) begin\n          int_mode_d = int_mode_next[i];\n        end\n      end\n    end\n  end\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "      int_mode_q <= '1;\n      commit_redirect_q <= '0;\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "      if (CVA6Cfg.CheriPresent) begin\n        int_mode_q <= int_mode_d;\n        commit_redirect_q <= commit_redirect_i; // Delay by one cycle so that we pick up the update to PCC from the issue stage.\n      end\n",
+          "new": "",
           "count": 1
         }
       ]
@@ -1140,7 +1295,7 @@
     {
       "path": "core/decoder.sv",
       "source_sha256": "1e6065d48ba93e5a011a3442ab3c3bd821c14f5aa7e3e4a55273423502a698a3",
-      "output_sha256": "4d7a54be93525cbf5625ce9cc25cf64fcce8ab8faadcf816c36f573091f9065a",
+      "output_sha256": "ea541178fbb112b3fefb5e70068c722ae2d6668f8fac6d3dc26b49889747b66a",
       "edits": [
         {
           "old": "                {7'b000_0110, 3'b101} : instruction_o.op = ariane_pkg::CBLD;\n",
@@ -1206,6 +1361,56 @@
           "old": "instruction_o.result[CVA6Cfg.XLEN-1:0] = acc_instruction.result;",
           "new": "instruction_o.result = acc_instruction.result;",
           "count": 1
+        },
+        {
+          "old": "    // CHERI cap decoding mode - ID_STAGE\n    input logic int_mode_i,\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "    input debug_from_trigger_i,\n    // The int_mode for the next instruction - FRONTEND\n    output logic int_mode_o\n",
+          "new": "    input debug_from_trigger_i\n",
+          "count": 1
+        },
+        {
+          "old": "    if (CVA6Cfg.CheriPresent) begin\n      instruction_o.use_ddc  = 1'b0;\n      instruction_o.int_mode = int_mode_i;\n    end\n    int_mode_o = int_mode_i;\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "                if (CVA6Cfg.CheriPresent) begin\n                  instruction_o.use_ddc = int_mode_i;\n                end else begin\n                  instruction_o.use_ddc = 1'b0;\n                end\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "                    instruction_o.use_ddc = int_mode_i;\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "          if (CVA6Cfg.CheriPresent) begin\n            instruction_o.use_ddc = int_mode_i;\n          end else begin\n            instruction_o.use_ddc = 1'b0;\n          end\n",
+          "new": "",
+          "count": 3
+        },
+        {
+          "old": "            if (CVA6Cfg.CheriPresent) begin\n              instruction_o.use_ddc = int_mode_i;\n            end else begin\n              instruction_o.use_ddc = 1'b0;\n            end\n",
+          "new": "",
+          "count": 2
+        },
+        {
+          "old": "          instruction_o.op  = ariane_pkg::JALR;\n          instruction_o.rs1 = instr.itype.rs1;\n          if (CVA6Cfg.CheriPresent) begin\n            instruction_o.op = int_mode_i ? ariane_pkg::JALR : ariane_pkg::CJALR;\n          end else begin\n            instruction_o.op = ariane_pkg::JALR;\n          end\n",
+          "new": "          instruction_o.op  = ariane_pkg::CJALR;\n          instruction_o.rs1 = instr.itype.rs1;\n",
+          "count": 1
+        },
+        {
+          "old": "          if (CVA6Cfg.CheriPresent) begin\n            instruction_o.op = int_mode_i ? ariane_pkg::JAL : ariane_pkg::CJAL;\n          end else begin\n            instruction_o.op = ariane_pkg::JAL;\n          end\n",
+          "new": "          instruction_o.op = ariane_pkg::CJAL;\n",
+          "count": 1
+        },
+        {
+          "old": "          instruction_o.fu     = ALU;\n          imm_select           = UIMM;\n          instruction_o.use_pc = 1'b1;\n          instruction_o.rd     = instr.utype.rd;\n          if (CVA6Cfg.CheriPresent && !int_mode_i) begin\n            instruction_o.fu = CLU;\n            instruction_o.op = ariane_pkg::AUIPCC;\n          end\n",
+          "new": "          instruction_o.fu     = CLU;\n          instruction_o.op     = ariane_pkg::AUIPCC;\n          imm_select           = UIMM;\n          instruction_o.use_pc = 1'b1;\n          instruction_o.rd     = instr.utype.rd;\n",
+          "count": 1
         }
       ]
     },
@@ -1268,7 +1473,7 @@
     {
       "path": "core/ex_stage.sv",
       "source_sha256": "cef5bb7fb34a7d691e1c29244d6f030f30896124d08fa045d96de5ca11b61d78",
-      "output_sha256": "96caf06c3d57e52ac37952a7b25567b5594477f39cba9a54f1f3837f7ab6bb02",
+      "output_sha256": "226ebefadc88842e0394b9fe1907ca112e7c422e28300445df0a79a323412bc2",
       "edits": [
         {
           "old": "        .alu_result_i(alu_result[0]),\n",
@@ -1309,6 +1514,16 @@
           "old": "rs2_forwarding = rs2_forwarding_i[CVA6Cfg.SuperscalarEn];",
           "new": "rs2_forwarding = reg_to_x(rs2_forwarding_i[CVA6Cfg.SuperscalarEn]);",
           "count": 1
+        },
+        {
+          "old": "    // DDC of the current instruction - ISSUE_STAGE\n    input logic [CVA6Cfg.REGLEN-1:0] ddc_i,\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "      .ddc_i,\n",
+          "new": "",
+          "count": 1
         }
       ]
     },
@@ -1332,6 +1547,35 @@
         {
           "old": "ariane_pkg::reg_to_x(resolved_branch_i.target_address)",
           "new": "vos_cheri_pkg::cap_addr_bits(resolved_branch_i.target_address)",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "path": "core/issue_stage.sv",
+      "source_sha256": "42c063c34d0ab3109e435606ddbc4a08d41d652caa447fb301ce4c330ad08756",
+      "output_sha256": "5dc817bf264e69857900774c8c7f62f2c310376e386fd0566a0e1af30098eb9f",
+      "edits": [
+        {
+          "old": "    // Int mode flag in PCC register - ID_STAGE\n    output logic int_mode_o,\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "      .int_mode_o,\n",
+          "new": "",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "path": "core/include/riscv_pkg.sv",
+      "source_sha256": "611a46225929147d570256e897a4491fdc6b14b8ae44f27ad55438e17e5b7aca",
+      "output_sha256": "d1a8d8f6de41a07e5046a425fdf8f07916e6efcdb761ad953331d1a088e7cf66",
+      "edits": [
+        {
+          "old": "    CSR_DDC              = 12'h416,\n",
+          "new": "",
           "count": 1
         }
       ]

@@ -143,8 +143,8 @@ staging emits source-to-output diffs and refuses drift. Its branch, issue, LSU,
 CSR and CHERI-unit edits include the metadata declarations, assignments and
 helper arguments omitted from the original width rows, and its later layers
 carry this section's cause consumers, [§2.1](#21-the-format-package)'s permission rewrite rows, the root
-split with the register file's reset grants, the mode pipeline's tie-off at the
-decoder, the excluded instructions' arms and decode rows, and the levels
+split with the register file's reset grants, removal of the mode pipeline and
+default data capability, the excluded instructions' arms and decode rows, and the levels
 signals' replacement by the load's transitivity, which
 [the contract's seam 4 decisions](scalar-width-transform-contract.md#seam-4-decisions)
 record. With them the curated arm elaborates. The full site register remains an

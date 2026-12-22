@@ -66,11 +66,8 @@ seal, execute and length alike. A data access reports its base register's index,
 branch unit's bounds check reports `PCC_IDX` where its jump base is the program
 counter and the operand's own index on `cjalr`, whose jump base is that operand,
 and the load/store unit reports the base register the control record carries as
-a five-bit `rs1`. **The imported `use_ddc` arm is unreachable rather than
-accounted for**: the model has one arm and reaches no default data capability
-here, and the flag that would select the imported one is the mode flag the
-one-mode reading below deletes, so the reported index names the base register in
-every case the staged core reaches.
+a five-bit `rs1`. Both the incoming request and the buffered load/store
+check take authority directly from the base operand.
 
 The branch unit checks the XLEN target against the original authority with
 `in_cap_bounds` before reducing the cursor to the address field. `cjalr`
@@ -85,19 +82,9 @@ expansion and narrowing. `cgetperm` answers in the expanded bitmap and reads its
 width from the format package. The permission enumeration is total, so the two
 malformed-permission tests are constant false and nothing legalizes an encoding.
 
-There is one instruction-encoding mode and it is the capability one (R-15-001c,
-R-15-242), so the mode flag has no field. A write of it is vacuous and is
-removed. The two readers that still have a consumer, the issue stage's mode
-output and the top level's resolved-branch mode input, answer a constant `1'b0`,
-and the jump-into-integer-mode mispredict cannot fire and goes with them. No
-mode member is invented. **The constant is a reading of the imported polarity
-and is stated rather than assumed**, because a reader is not an identity the way
-the removed writes are: every imported consumer treats 1 as the integer mode,
-`decoder.sv` selecting `JALR` over `CJALR` and asserting `use_ddc` on it,
-`compressed_decoder.sv` gating its capability forms on its negation and
-`csr_regfile.sv` gating capability CSR access on the same, so 0 is the
-capability mode whatever the imported field comment says. The decoder's own
-mode path is seam 4's below.
+The capability mode is the only instruction-encoding mode (R-15-001c,
+R-15-242). The jump-into-integer-mode mispredict and the mode field in
+the capability record have no counterpart.
 
 Issue forwards `writes_link` from the destination register index. A `cjalr`
 call admits a forward sentry. A jump with no link admits either sentry.
@@ -118,23 +105,20 @@ seal-entry arm takes `SENTRY_FWD_CAP`, so a return capability cannot be
 fabricated by an instruction, and its operand check already clears the result's
 tag where the input was sealed, which is the model's `clearTagIfSealed`.
 
-**The mode instructions are not instructions.** The model's instruction surface
-has no mode read, mode write or mode switch, one mode leaving nothing for them to
-select (`cheri_insts.sail`, R-15-001c, R-15-242). The CHERI unit's get-mode and
-set-mode arms go, and the decoder's rows for them and for the mode-switch pair go
-with them, so all four encodings reach the default arm and decode as illegal.
-`id_stage.sv` ties the decoders' mode input to `1'b0` at its single source and
-resets its mode register to the same value, and with the mode-switch rows gone
-no decoder output differs from its input, so the mode is constant from reset.
-Every `use_ddc` assignment and every mode-selected `JALR`/`CJALR` and `JAL`/`CJAL`
-choice therefore reads the capability arm. The fields stay in the imported
-scoreboard entry, and the two `csr_regfile.sv` readers of its `int_mode` read the
-constant. This is a behavioural tie-off and not the delta's structural deletion:
-`id_stage.sv`'s mode register still resets and updates as state no decoder reads,
-every `use_ddc` assignment stays, and so does the `DDC` register, so the
-deletions the delta's [§2.2](rtl-reparameterization-delta.md#22-the-width-identity-outside-the-package) and [§2.3](rtl-reparameterization-delta.md#23-permissions-object-type-and-mode-in-the-functional-units) rows describe for the mode pipeline and
-`use_ddc` are owed with the decoder's curation and the `DDC` register's with the
-CSR seam.
+**The curated pipeline has no mode state or default data capability.**
+The [guarded edits](../../tools/rtl-width-transforms.json) remove the decode
+mode register, redirect history, issue feedback and scoreboard field. No
+mode instruction is selected. Direct and indirect jumps select `CJAL` and
+`CJALR`. The disabled compressed decoder retains a constant zero on its
+imported mode input. The CSR path selects capability access without an
+instruction mode qualifier.
+
+The default data capability has no CSR selector, reset grant, register,
+access exception override or transport into execute. The `use_ddc` fields
+and selectors are removed from the scoreboard, functional unit and buffered
+LSU path. The imported RVFI record's reserved `ddc_q` observation is wired
+to zero. These are source and elaboration checks. The absence audit and
+architectural CSR behavior remain open.
 
 **Reset hands out the model's split root set, and nothing else.** The model's
 `ext_reset` puts the execute-side root in `PCC`, `MTCC` and `MEPCC`, the
@@ -144,8 +128,7 @@ store-side root in `c1`, the seal and unseal bootstrap authorities in `c2` and
 package's single root becomes `REG_ROOT_CODE`, which every code-side site takes:
 the reset values of `PCC`, `mtvec` and `mepc`, and the reset and debug paths
 for `sepc`, `stvec`, `vsepc`, `vstvec` and `dpc` behind disabled parameters.
-`DDC` resets to null, being absent (R-15-001c); the register itself
-goes with the CSR seam. The register file takes a per-register
+The register file takes a per-register
 reset file, `REG_RESET_FILE`, which grants `REG_ROOT_DATA_CAP`,
 `REG_ROOT_SEAL_CAP` and `REG_ROOT_UNSEAL_CAP` to `c1`, `c2` and `c3` and null
 elsewhere, through an `INIT_FILE` parameter on the imported register file whose
