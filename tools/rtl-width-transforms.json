@@ -6,7 +6,7 @@
     {
       "path": "core/include/ariane_pkg.sv",
       "source_sha256": "f29a6b4d91f59a228b691c7509e937445d37f3829516fcb7586049e430e42a8c",
-      "output_sha256": "31cdcde2b6a1dc2ac6bb5f293631b8a242720473060b735067d59d8c5f2473c4",
+      "output_sha256": "0a92f704f6f02606e4654a71138c494608271fe3b959273a80ec22e3f7827a42",
       "edits": [
         {
           "old": "localparam CLEN = CheriPresent ? 2 * XLEN : XLEN;",
@@ -46,6 +46,11 @@
         {
           "old": "  // Convert XLENs to registers",
           "new": "  function automatic logic [7:0] scalar_be(logic [XLEN-1:0] addr, fu_op op);\n    return be_gen(addr[2:0], 2'(extract_transfer_size(op)));\n  endfunction\n\n  function automatic logic [XLEN-1:0] data_address(cva6_cheri_pkg::cap_reg_t base,\n                                                  logic [XLEN-1:0] offset);\n    return vos_cheri_pkg::cap_addr_bits(base) + offset;\n  endfunction\n\n  function automatic cva6_cheri_pkg::cap_reg_t write_pc_view(\n      cva6_cheri_pkg::cap_reg_t prior, logic [XLEN-1:0] value);\n    return vos_cheri_pkg::set_cap_addr_checked(prior, value & ~64'd3);\n  endfunction\n\n  function automatic cva6_cheri_pkg::cap_reg_t return_authority(cva6_cheri_pkg::cap_reg_t epcc);\n    return vos_cheri_pkg::is_sentry(epcc) ? vos_cheri_pkg::unseal_cap(epcc) : epcc;\n  endfunction\n\n  // Convert XLENs to registers",
+          "count": 1
+        },
+        {
+          "old": "    SHA512SUM1\n  } fu_op;",
+          "new": "    SHA512SUM1,\n    GCSEALED, GCOFFSET, GCADDR, GCTOP,\n    SCOFFSET, CTOPTR, CFROMPTR, CSUB, CSEAL, CUNSEAL\n  } fu_op;",
           "count": 1
         }
       ]
@@ -227,7 +232,7 @@
     {
       "path": "core/issue_read_operands.sv",
       "source_sha256": "92971a15045fd619b27710a31a13bdd1e0838e43f3f5012469990326183c6861",
-      "output_sha256": "0571248fcac24da574d78b723223f2a40695f18a7e8996c0bc25cb0f0ed2eea5",
+      "output_sha256": "97736f3c1b14ae617167bc70e452fa34a8228f663245d108e2152cc819d2d81e",
       "edits": [
         {
           "old": "  cva6_cheri_pkg::cap_meta_data_t pcc_meta;",
@@ -266,7 +271,7 @@
         },
         {
           "old": "  assign int_mode_o   = cva6_cheri_pkg::get_cap_reg_flags(pcc_q);\n",
-          "new": "  assign int_mode_o   = 1'b0;\n",
+          "new": "",
           "count": 1
         },
         {
@@ -378,13 +383,28 @@
           "old": "          fu_data_n[i].operand_a = {\n            {CVA6Cfg.XLEN - CVA6Cfg.VLEN{issue_instr_i[i].pc[CVA6Cfg.VLEN-1]}}, issue_instr_i[i].pc\n          };\n",
           "new": "          fu_data_n[i].operand_a = x_to_reg(issue_instr_i[i].pc);\n",
           "count": 1
+        },
+        {
+          "old": "    // Int mode flag in PCC register - ID_STAGE\n    output logic int_mode_o,\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "    // Update PCC with correct int mode\n    always_comb begin : pcc_int_mode\n",
+          "new": "    always_comb begin : distribute_pcc\n",
+          "count": 1
+        },
+        {
+          "old": "      fu_data_n[i].use_ddc   = CVA6Cfg.CheriPresent ? issue_instr_i[i].use_ddc : '0;\n",
+          "new": "",
+          "count": 1
         }
       ]
     },
     {
       "path": "core/load_store_unit.sv",
       "source_sha256": "3f49206ef5e4ecd3534639ee7df8d3ca6f8c0c3e61905fbaa66d29bf304036f3",
-      "output_sha256": "98fdd121cbf51ab5c8b500336a5fd11d4ee19e5357141e08d24ca2b3b04e103b",
+      "output_sha256": "de449adb6be23824240573b85ac9f2620ce6e71da9fdfaf7c8cd45b02e7a4129",
       "edits": [
         {
           "old": "  cva6_cheri_pkg::cap_meta_data_t check_cap_meta_data;",
@@ -530,13 +550,33 @@
           "old": ".data_size     = 2'b11;",
           "new": ".data_size     = 3'b011;",
           "count": 1
+        },
+        {
+          "old": "    // Default Data Capability - CSR_REGFILE\n    input  logic             [    CVA6Cfg.REGLEN-1:0] ddc_i,\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "    // TODO: ddc must be incremented\n    // Consider moving this to CHERI unit\n    always_comb begin\n      check_cap = (lsu_ctrl.use_ddc) ? ddc_i : lsu_ctrl.operand_a;\n",
+          "new": "    always_comb begin\n      check_cap = lsu_ctrl.operand_a;\n",
+          "count": 1
+        },
+        {
+          "old": "    assign fu_data_check_cap = fu_data_i.use_ddc ? ddc_i : fu_data_i.operand_a;\n",
+          "new": "    assign fu_data_check_cap = fu_data_i.operand_a;\n",
+          "count": 1
+        },
+        {
+          "old": "    fu_data_i.use_ddc,\n",
+          "new": "",
+          "count": 1
         }
       ]
     },
     {
       "path": "core/csr_regfile.sv",
       "source_sha256": "5f0a8cfca5f393bfb58e824d740221911d9eaa8b4d8c743d4115bbefb7e1bd2f",
-      "output_sha256": "0697289db42c6b9632578206c100cea89d7c335d42bd6c1bf56a5d88733f14b6",
+      "output_sha256": "a927ce426fe7e9df5545df913b8148991d6bc48eed6329b7345bb718e3ea630f",
       "edits": [
         {
           "old": "      automatic\n      cap_meta_data_t\n      csr_update_cap_meta = get_cap_reg_meta_data(\n          csr_update_cap_prelegal\n      );",
@@ -570,7 +610,7 @@
         },
         {
           "old": "        ddc_q  <= REG_ROOT;\n",
-          "new": "        ddc_q  <= REG_NULL;\n",
+          "new": "",
           "count": 1
         },
         {
@@ -807,13 +847,68 @@
           "old": "dscratch2_q        <= {CVA6Cfg.XLEN{1'b0}};",
           "new": "dscratch2_q        <= REG_NULL;",
           "count": 1
+        },
+        {
+          "old": "    // Default Data Capability\n    output logic [CVA6Cfg.REGLEN-1:0] ddc_o,\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "  // Default data capability\n  cap_reg_t ddc_d, ddc_q;\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "        riscv::CSR_DDC:\n        if (CVA6Cfg.CheriPresent) begin\n          if (csr_read_cap) begin\n            csr_rcap = ddc_q;\n            csr_rcap_null = 1'b0;\n          end\n          csr_rdata = reg_to_x(ddc_q);\n        end else read_access_exception = 1'b1;\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "      ddc_d  = ddc_q;\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "        riscv::CSR_DDC: begin\n          if (CVA6Cfg.CheriPresent) begin\n            // Unlike extended CSRs, DDC is written as a full cap on CSRRW independent of mode\n            if (csr_op_i != CSR_WRITE || csr_op_is_imm_i) csr_update_cap_prelegal = ddc_q;\n            csr_update_allow_sealed = 1'b1;\n            ddc_d = csr_update_cap_postlegal;\n          end else begin\n            update_access_exception = 1'b1;\n          end\n        end\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "    csr_write_cap = (CVA6Cfg.CheriPresent && !commit_instr_i.int_mode && csr_op_i == CSR_WRITE && !csr_op_is_imm_i) ? 1'b1 : 1'b0;\n    ;\n",
+          "new": "    csr_write_cap = CVA6Cfg.CheriPresent && csr_op_i == CSR_WRITE && !csr_op_is_imm_i;\n",
+          "count": 1
+        },
+        {
+          "old": "    csr_read_cap = (CVA6Cfg.CheriPresent && !commit_instr_i.int_mode) ? 1'b1 : 1'b0;\n",
+          "new": "    csr_read_cap = CVA6Cfg.CheriPresent;\n",
+          "count": 1
+        },
+        {
+          "old": "        if (csr_addr_i inside {riscv::CSR_DDC}) begin\n          cheri_access_violation = 1'b0;\n        end\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "  assign ddc_o     = ddc_q;\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "        ddc_q  <= ddc_d;\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "  assign rvfi_csr_o.ddc_q = ddc_q;\n",
+          "new": "  assign rvfi_csr_o.ddc_q = '0;\n",
+          "count": 1
         }
       ]
     },
     {
       "path": "core/cheri_unit.sv",
       "source_sha256": "189a7dc04eb17680a440b405cc10aa00ee9186278fc1bfb4d9feb77787825897",
-      "output_sha256": "fe6fd101709a6f850b9b22ed929dab6993a35d65cbc53578ae7a57ebb46ca09e",
+      "output_sha256": "81ffa1eb757c67670a7efca332a54c84287d15ed16a4d26aca7ae8d9db6f4e32",
       "edits": [
         {
           "old": "  cap_meta_data_t op_a_meta_info;",
@@ -931,11 +1026,6 @@
           "count": 1
         },
         {
-          "old": "      // CRepresentableAlignmentMask\n      ariane_pkg::SCBNDSR, ariane_pkg::SCBNDS, ariane_pkg::CRAM: begin\n",
-          "new": "      // (CRAM is excluded with its runtime allocator, R-15-007k.)\n      ariane_pkg::SCBNDSR, ariane_pkg::SCBNDS: begin\n",
-          "count": 1
-        },
-        {
           "old": "        if (fu_data_i.operation == ariane_pkg::CRAM) begin\n          clu_result = ariane_pkg::x_to_reg(res_set_bounds.mask);\n        end else begin\n          clu_result = res_set_bounds.cap;\n        end\n",
           "new": "        clu_result = res_set_bounds.cap;\n",
           "count": 1
@@ -1019,6 +1109,26 @@
           "old": "    if (operand_a_address < operand_a_base) begin\n      operand_a_violations.bounds = 1'b1;\n    end\n\n    if ((operand_a_address + $unsigned(operand_b_address)) > operand_a_top) begin\n      operand_a_violations.bounds = 1'b1;\n    end\n",
           "new": "    if (!vos_cheri_pkg::in_cap_bounds(operand_a, vos_cheri_pkg::cap_addr_bits(operand_a),\n                                      vos_cheri_pkg::cap_addr_bits(operand_b))) begin\n      operand_a_violations.bounds = 1'b1;\n    end\n",
           "count": 1
+        },
+        {
+          "old": "      // CSetBounds, CSetBoundsExact, CSetBoundsImm,\n      // CRepresentableAlignmentMask\n      ariane_pkg::SCBNDSR, ariane_pkg::SCBNDS, ariane_pkg::CRAM: begin\n",
+          "new": "      ariane_pkg::SCBNDS: begin\n",
+          "count": 1
+        },
+        {
+          "old": "        // If the result is inexact, and needed to be\n        if ((!res_set_bounds.exact && fu_data_i.operation == ariane_pkg::SCBNDS)) begin\n          clu_result.tag = 1'b0;\n        end\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "            (cap_reg_to_cap_mem(operand_a) == cap_reg_to_cap_mem(operand_b)) ? 1'b1 : 1'b0\n",
+          "new": "            operand_a == operand_b\n",
+          "count": 1
+        },
+        {
+          "old": "      // CGetBase\n",
+          "new": "      ariane_pkg::GCSEALED:\n        clu_result = ariane_pkg::x_to_reg(CVA6Cfg.XLEN'(operand_a_is_sealed));\n      ariane_pkg::GCOFFSET:\n        clu_result = ariane_pkg::x_to_reg(get_cap_offset_bits(operand_a));\n      ariane_pkg::GCADDR:\n        clu_result = ariane_pkg::x_to_reg(cap_addr_bits(operand_a));\n      ariane_pkg::GCTOP:\n        clu_result = ariane_pkg::x_to_reg(CVA6Cfg.XLEN'(get_cap_top_bits(operand_a)));\n      ariane_pkg::SCOFFSET:\n        clu_result = set_cap_offset_checked(operand_a, ariane_pkg::reg_to_x(operand_b));\n      ariane_pkg::CTOPTR:\n        clu_result = ariane_pkg::x_to_reg(operand_a.tag ?\n            cap_addr_bits(operand_a) - get_cap_base_bits(operand_b) : '0);\n      ariane_pkg::CFROMPTR:\n        clu_result = ariane_pkg::reg_to_x(operand_b) == '0 ? REG_NULL_CAP :\n            set_cap_offset_checked(operand_a, ariane_pkg::reg_to_x(operand_b));\n      ariane_pkg::CSUB:\n        clu_result = ariane_pkg::x_to_reg(cap_addr_bits(operand_a) - cap_addr_bits(operand_b));\n      ariane_pkg::CSEAL: clu_result = seal_with_key(operand_a, operand_b);\n      ariane_pkg::CUNSEAL: clu_result = unseal_with_key(operand_a, operand_b);\n      // CGetBase\n",
+          "count": 1
         }
       ]
     },
@@ -1059,13 +1169,8 @@
     {
       "path": "core/cva6.sv",
       "source_sha256": "ef0401dbbd06fc459445b6093dd8b900036bd79863d54c1175bed03dc3dfe14e",
-      "output_sha256": "ef58eb77c6f60036fcb87fdbcbd93d5c0680fa57f221f74aee8bb30b0e565049",
+      "output_sha256": "ad5d6b1504d020746b86b3f7d5012bb23e3d5f9f87ffab8941b937088edbfd4b",
       "edits": [
-        {
-          "old": "      .int_mode_resolved_branch_i(cva6_cheri_pkg::get_cap_reg_flags(\n          resolved_branch.target_address\n      )),\n",
-          "new": "      .int_mode_resolved_branch_i(1'b0),\n",
-          "count": 1
-        },
         {
           "old": "      logic                             clr_elevate;\n      logic                             clr_cap_level;\n",
           "new": "      logic                             clr_load_global;\n",
@@ -1100,6 +1205,46 @@
           "old": "{{(64 - CVA6Cfg.XLEN) {1'b0}}, wdata_commit_id[i]}",
           "new": "reg_to_x(wdata_commit_id[i])",
           "count": 1
+        },
+        {
+          "old": "      logic use_ddc;  // use DDC as the default cap for load and stores\n      logic int_mode; // Instruction was decoded in integer decoding mode (as opposed to capability mode)\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "      logic                             use_ddc;\n",
+          "new": "",
+          "count": 2
+        },
+        {
+          "old": "  logic [CVA6Cfg.REGLEN-1:0] ddc;\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "  logic int_mode_issue_id;\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "      .dcache_req_ports_o(dcache_req_ports_id_cache),\n      .commit_redirect_i(ex_commit.valid | eret | set_pc_ctrl_pcgen),\n      .int_mode_issue_i(int_mode_issue_id),\n      .int_mode_resolved_branch_i(cva6_cheri_pkg::get_cap_reg_flags(\n          resolved_branch.target_address\n      )),\n      .mispredict_redirect_i(resolved_branch.is_mispredict)\n",
+          "new": "      .dcache_req_ports_o(dcache_req_ports_id_cache)\n",
+          "count": 1
+        },
+        {
+          "old": "      .int_mode_o              (int_mode_issue_id),\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "      .ddc_i(ddc),\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "      .ddc_o                   (ddc),\n",
+          "new": "",
+          "count": 1
         }
       ]
     },
@@ -1123,16 +1268,46 @@
     {
       "path": "core/id_stage.sv",
       "source_sha256": "72ec810e32ca16c771f018a2a8d1101b5d55d54ae0e43b5d28a406bb042797cf",
-      "output_sha256": "d570300f9dc290f4a01725e4a070ed200c3ac1de3043a46d2b4fb7294be7a54f",
+      "output_sha256": "60310348eaa07fa01ef235798f65af4b3b5d36cb0aeccc20e79b19cbb846964d",
       "edits": [
         {
-          "old": "  assign int_mode_prev[0] = int_mode_q;\n",
-          "new": "  // One encoding mode, the capability one (R-15-001c, R-15-242): the decoders'\n  // mode input is constant and no instruction switches it.\n  assign int_mode_prev[0] = 1'b0;\n",
+          "old": "    output dcache_req_i_t dcache_req_ports_o,\n    // PCC is being redirected from commit - COMMIT_STAGE\n    input logic commit_redirect_i,\n    // Current int_mode flag in last-written PCC - ISSUE_STAGE\n    input logic int_mode_issue_i,\n    // int_mode flag in redirected PCC - EXECUTE\n    input logic int_mode_resolved_branch_i,\n    // PCC is being redirected due to a misprediction - EXECUTE\n    input logic mispredict_redirect_i\n",
+          "new": "    output dcache_req_i_t dcache_req_ports_o\n",
           "count": 1
         },
         {
-          "old": "      int_mode_q <= '1;\n",
-          "new": "      int_mode_q <= '0;\n",
+          "old": "  logic              [CVA6Cfg.NrIssuePorts-1:0]       int_mode_prev;\n  logic              [CVA6Cfg.NrIssuePorts-1:0]       int_mode_next;\n  logic                                               int_mode_d;\n  logic                                               int_mode_q;\n  logic                                               commit_redirect_q;\n\n  assign int_mode_prev[0] = int_mode_q;\n  for (genvar i = 1; i < CVA6Cfg.NrIssuePorts; i++) begin\n    assign int_mode_prev[i] = int_mode_next[i-1];\n  end\n\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "          .int_mode_i      ((CVA6Cfg.CheriPresent) ? int_mode_prev[i] : 1'b0),\n",
+          "new": "          .int_mode_i      (1'b0),\n",
+          "count": 1
+        },
+        {
+          "old": "        .int_mode_i                ((CVA6Cfg.CheriPresent) ? int_mode_prev[i] : 1'b0),\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "        .debug_from_trigger_i      (debug_from_trigger_i),\n        .int_mode_o                (int_mode_next[i])\n",
+          "new": "        .debug_from_trigger_i      (debug_from_trigger_i)\n",
+          "count": 1
+        },
+        {
+          "old": "  always_comb begin\n    int_mode_d = int_mode_q;\n    if (commit_redirect_q) int_mode_d = int_mode_issue_i;\n    else if (mispredict_redirect_i) int_mode_d = int_mode_resolved_branch_i;\n    else begin\n      for (int i = 0; i < CVA6Cfg.NrIssuePorts; i++) begin\n        if (fetch_entry_valid_i[i] && fetch_entry_ready_o[i]) begin\n          int_mode_d = int_mode_next[i];\n        end\n      end\n    end\n  end\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "      int_mode_q <= '1;\n      commit_redirect_q <= '0;\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "      if (CVA6Cfg.CheriPresent) begin\n        int_mode_q <= int_mode_d;\n        commit_redirect_q <= commit_redirect_i; // Delay by one cycle so that we pick up the update to PCC from the issue stage.\n      end\n",
+          "new": "",
           "count": 1
         }
       ]
@@ -1140,63 +1315,8 @@
     {
       "path": "core/decoder.sv",
       "source_sha256": "1e6065d48ba93e5a011a3442ab3c3bd821c14f5aa7e3e4a55273423502a698a3",
-      "output_sha256": "4d7a54be93525cbf5625ce9cc25cf64fcce8ab8faadcf816c36f573091f9065a",
+      "output_sha256": "530d7b810d90ff4bda179475f43f20c09eda193166a0bbf98dd50ade4c53ac57",
       "edits": [
-        {
-          "old": "                {7'b000_0110, 3'b101} : instruction_o.op = ariane_pkg::CBLD;\n",
-          "new": "",
-          "count": 1
-        },
-        {
-          "old": "                    5'b00011: instruction_o.op = ariane_pkg::GCMODE;\n",
-          "new": "",
-          "count": 1
-        },
-        {
-          "old": "                    5'b00111: begin\n                      instruction_o.op = ariane_pkg::CRAM;\n                      instruction_o.rs1[4:0] = 5'b0; // Use C0 as the capability operand for SetBounds function.\n                      instruction_o.rs2[4:0] = instr.rtype.rs1;\n                    end\n",
-          "new": "",
-          "count": 1
-        },
-        {
-          "old": "                {7'b000_0110, 3'b110} : instruction_o.op = ariane_pkg::SCSS;\n                {7'b000_0110, 3'b111} : instruction_o.op = ariane_pkg::SCMODE;\n",
-          "new": "",
-          "count": 1
-        },
-        {
-          "old": "                //MODESW.CAP MSW.CAP=0001001 MSW=00000 MSW=00000 MSW=001 MSW=00000\n                //MODESW.INT MSW.INT=0001010 MSW=00000 MSW=00000 MSW=001 MSW=00000\n                {\n                  7'b000_1001, 3'b001\n                } : begin\n                  if (instr.rtype.rs1 == 0 && instr.rtype.rs2 == 0 && instr.rtype.rd == 0) begin\n                    instruction_o.op = ariane_pkg::MODESW_CAP;\n                    int_mode_o = 1'b0;\n                  end else illegal_instr_cheri = 1'b1;\n                end\n                {\n                  7'b000_1010, 3'b001\n                } : begin\n                  if (instr.rtype.rs1 == 0 && instr.rtype.rs2 == 0 && instr.rtype.rd == 0) begin\n                    instruction_o.op = ariane_pkg::MODESW_INT;\n                    int_mode_o = 1'b1;\n                  end else illegal_instr_cheri = 1'b1;\n                end\n",
-          "new": "                // The mode-switch pair, the mode read and write, capability\n                // reconstruction and its upper-half pair, the subset test and the\n                // representable-alignment mask are not instructions of this\n                // profile (cheri_insts.sail), so their encodings reach the default\n                // arms and decode as illegal.\n",
-          "count": 1
-        },
-        {
-          "old": "                //SCHI       SCHI=0000110    SCHI=011\n                //CBLD       CBLD=0000110    CBLD=101\n",
-          "new": "",
-          "count": 1
-        },
-        {
-          "old": "                {7'b000_0110, 3'b011} : instruction_o.op = ariane_pkg::SCHI;\n",
-          "new": "",
-          "count": 1
-        },
-        {
-          "old": "                //GCMODE GCMODE=0001000 GCMODE=00011 GCMODE=000\n",
-          "new": "",
-          "count": 1
-        },
-        {
-          "old": "                //GCHI     GCHI=0001000   GCHI=00100   GCHI=000\n                //CRAM     CRAM=0001000   CRAM=00111   CRAM=000\n",
-          "new": "",
-          "count": 1
-        },
-        {
-          "old": "                    5'b00100: instruction_o.op = ariane_pkg::GCHI;\n",
-          "new": "",
-          "count": 1
-        },
-        {
-          "old": "                //  SCSS=0000110   SCSS=110\n                //SCMODE=0000110 SCMODE=111\n",
-          "new": "",
-          "count": 1
-        },
         {
           "old": "          end else if (CVA6Cfg.CheriPresent && CVA6Cfg.RVA && instr.stype.funct3 == 3'h4) begin\n            unique case (instr.instr[31:27])\n              5'h1: instruction_o.op = ariane_pkg::AMO_SWAPC;\n              5'h2: instruction_o.op = ariane_pkg::AMO_LRC;\n              5'h3: instruction_o.op = ariane_pkg::AMO_SCC;\n              default: illegal_instr = 1'b1;\n            endcase\n          end else begin\n            illegal_instr = 1'b1;\n",
           "new": "          end else begin\n            // The capability-width atomics are not instructions of this\n            // profile: the retained atomics stop at doubleword and the\n            // reservation pair is excluded (R-15-024, R-15-025;\n            // cheri_insts.sail), so their encodings decode as illegal.\n            illegal_instr = 1'b1;\n",
@@ -1205,6 +1325,106 @@
         {
           "old": "instruction_o.result[CVA6Cfg.XLEN-1:0] = acc_instruction.result;",
           "new": "instruction_o.result = acc_instruction.result;",
+          "count": 1
+        },
+        {
+          "old": "    // CHERI cap decoding mode - ID_STAGE\n    input logic int_mode_i,\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "    input debug_from_trigger_i,\n    // The int_mode for the next instruction - FRONTEND\n    output logic int_mode_o\n",
+          "new": "    input debug_from_trigger_i\n",
+          "count": 1
+        },
+        {
+          "old": "    if (CVA6Cfg.CheriPresent) begin\n      instruction_o.use_ddc  = 1'b0;\n      instruction_o.int_mode = int_mode_i;\n    end\n    int_mode_o = int_mode_i;\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "                if (CVA6Cfg.CheriPresent) begin\n                  instruction_o.use_ddc = int_mode_i;\n                end else begin\n                  instruction_o.use_ddc = 1'b0;\n                end\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "          if (CVA6Cfg.CheriPresent) begin\n            instruction_o.use_ddc = int_mode_i;\n          end else begin\n            instruction_o.use_ddc = 1'b0;\n          end\n",
+          "new": "",
+          "count": 3
+        },
+        {
+          "old": "            if (CVA6Cfg.CheriPresent) begin\n              instruction_o.use_ddc = int_mode_i;\n            end else begin\n              instruction_o.use_ddc = 1'b0;\n            end\n",
+          "new": "",
+          "count": 2
+        },
+        {
+          "old": "          instruction_o.op  = ariane_pkg::JALR;\n          instruction_o.rs1 = instr.itype.rs1;\n          if (CVA6Cfg.CheriPresent) begin\n            instruction_o.op = int_mode_i ? ariane_pkg::JALR : ariane_pkg::CJALR;\n          end else begin\n            instruction_o.op = ariane_pkg::JALR;\n          end\n",
+          "new": "          instruction_o.op  = ariane_pkg::CJALR;\n          instruction_o.rs1 = instr.itype.rs1;\n",
+          "count": 1
+        },
+        {
+          "old": "          if (CVA6Cfg.CheriPresent) begin\n            instruction_o.op = int_mode_i ? ariane_pkg::JAL : ariane_pkg::CJAL;\n          end else begin\n            instruction_o.op = ariane_pkg::JAL;\n          end\n",
+          "new": "          instruction_o.op = ariane_pkg::CJAL;\n",
+          "count": 1
+        },
+        {
+          "old": "          instruction_o.fu     = ALU;\n          imm_select           = UIMM;\n          instruction_o.use_pc = 1'b1;\n          instruction_o.rd     = instr.utype.rd;\n          if (CVA6Cfg.CheriPresent && !int_mode_i) begin\n            instruction_o.fu = CLU;\n            instruction_o.op = ariane_pkg::AUIPCC;\n          end\n",
+          "new": "          instruction_o.fu     = CLU;\n          instruction_o.op     = ariane_pkg::AUIPCC;\n          imm_select           = UIMM;\n          instruction_o.use_pc = 1'b1;\n          instruction_o.rd     = instr.utype.rd;\n",
+          "count": 1
+        },
+        {
+          "old": "  logic illegal_instr_cheri;\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "    illegal_instr_cheri                    = 1'b0;\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "            // FENCE.I\n            3'b001: instruction_o.op = ariane_pkg::FENCE_I;\n\n            default: begin\n              if (CVA6Cfg.CheriPresent) begin\n                //if (instr.itype.rs1 != 0) begin\n                case (instr.stype.funct3)\n                  3'b100: begin\n                    instruction_o.fu = LOAD;\n                    imm_select = IIMM;\n                    instruction_o.rs1[4:0] = instr.itype.rs1;\n                    instruction_o.rd[4:0] = instr.itype.rd;\n                    instruction_o.use_ddc = int_mode_i;\n                    instruction_o.op = ariane_pkg::LC;\n                    tinst = {17'b0, instr.itype.funct3, instr.itype.rd, instr.itype.opcode};\n                    tinst[1] = is_compressed_i ? 1'b0 : 'b1;\n                  end\n                  default: illegal_instr = 1'b1;\n                endcase\n                //end else illegal_instr = 1'b1;\n              end else begin\n                illegal_instr = 1'b1;\n              end\n            end\n",
+          "new": "            3'b010: begin\n              if (instr.itype.rd == 0) illegal_instr = 1'b1;\n              else begin\n                instruction_o.fu = LOAD;\n                instruction_o.op = ariane_pkg::LC;\n                instruction_o.rs1 = instr.itype.rs1;\n                instruction_o.rd = instr.itype.rd;\n                imm_select = IIMM;\n              end\n            end\n            default: illegal_instr = 1'b1;\n",
+          "count": 1
+        },
+        {
+          "old": "            if (CVA6Cfg.CheriPresent) begin\n              unique case ({\n                instr.rtype.funct7, instr.rtype.funct3\n              })\n                //CADD       CADD=0000110    CADD=000\n                //CMV        CADD=0000110    CADD=000 (rs2=0)\n                //SCADDR   SCADDR=0000110  SCADDR=001\n                //ACPERM   ACPERM=0000110  ACPERM=010\n                //SCHI       SCHI=0000110    SCHI=011\n                //CBLD       CBLD=0000110    CBLD=101\n                //SCBNDS   SCBNDS=0000111  SCBNDS=000\n                //SCBNDSR SCBNDSR=0000111 SCBNDSR=001\n                {\n                  7'b000_0110, 3'b000\n                } : begin\n                  case (instr.rtype.rs2)\n                    // ------------------------------------\n                    // Pointer-Arithmetic Instructions\n                    // ------------------------------------\n                    5'b00000: instruction_o.op = ariane_pkg::CMV;\n                    default: begin\n                      instruction_o.op = ariane_pkg::CADD;\n                    end\n                  endcase\n                end\n                {7'b000_0110, 3'b001} : instruction_o.op = ariane_pkg::SCADDR;\n                {7'b000_0110, 3'b010} : instruction_o.op = ariane_pkg::ACPERM;\n                {7'b000_0110, 3'b011} : instruction_o.op = ariane_pkg::SCHI;\n                {7'b000_0110, 3'b101} : instruction_o.op = ariane_pkg::CBLD;\n                {7'b000_0111, 3'b000} : instruction_o.op = ariane_pkg::SCBNDS;\n                {7'b000_0111, 3'b001} : instruction_o.op = ariane_pkg::SCBNDSR;\n                //GCTAG   GCTAG=0001000  GCTAG=00000  GCTAG=000\n                //GCPERM GCPERM=0001000 GCPERM=00001 GCPERM=000\n                //GCTYPE GCTYPE=0001000 GCTYPE=00010 GCTYPE=000\n                //GCMODE GCMODE=0001000 GCMODE=00011 GCMODE=000\n                //GCBASE GCBASE=0001000 GCBASE=00101 GCBASE=000\n                //GCLEN   GCLEN=0001000  GCLEN=00110  GCLEN=000\n                //GCHI     GCHI=0001000   GCHI=00100   GCHI=000\n                //CRAM     CRAM=0001000   CRAM=00111   CRAM=000\n                //SENTRY SENTRY=0001000 SENTRY=01000 SENTRY=000\n                {\n                  7'b000_1000, 3'b000\n                } : begin\n                  case (instr.rtype.rs2)\n                    // ----------------------------------\n                    // Capability-Inspection Instructions\n                    // ----------------------------------\n                    5'b00000: instruction_o.op = ariane_pkg::GCTAG;\n                    5'b00001: instruction_o.op = ariane_pkg::GCPERM;\n                    5'b00010: instruction_o.op = ariane_pkg::GCTYPE;\n                    5'b00011: instruction_o.op = ariane_pkg::GCMODE;\n                    5'b00101: instruction_o.op = ariane_pkg::GCBASE;\n                    5'b00110: instruction_o.op = ariane_pkg::GCLEN;\n                    5'b00100: instruction_o.op = ariane_pkg::GCHI;\n                    5'b00111: begin\n                      instruction_o.op = ariane_pkg::CRAM;\n                      instruction_o.rs1[4:0] = 5'b0; // Use C0 as the capability operand for SetBounds function.\n                      instruction_o.rs2[4:0] = instr.rtype.rs1;\n                    end\n                    5'b01000: instruction_o.op = ariane_pkg::SENTRY;\n                    default: begin\n                      illegal_instr_cheri = 1'b1;\n                    end\n                  endcase\n                end\n                //  SCEQ=0000110   SCEQ=100\n                //  SCSS=0000110   SCSS=110\n                //SCMODE=0000110 SCMODE=111\n                {7'b000_0110, 3'b100} : instruction_o.op = ariane_pkg::SCEQ;\n                {7'b000_0110, 3'b110} : instruction_o.op = ariane_pkg::SCSS;\n                {7'b000_0110, 3'b111} : instruction_o.op = ariane_pkg::SCMODE;\n                //MODESW.CAP MSW.CAP=0001001 MSW=00000 MSW=00000 MSW=001 MSW=00000\n                //MODESW.INT MSW.INT=0001010 MSW=00000 MSW=00000 MSW=001 MSW=00000\n                {\n                  7'b000_1001, 3'b001\n                } : begin\n                  if (instr.rtype.rs1 == 0 && instr.rtype.rs2 == 0 && instr.rtype.rd == 0) begin\n                    instruction_o.op = ariane_pkg::MODESW_CAP;\n                    int_mode_o = 1'b0;\n                  end else illegal_instr_cheri = 1'b1;\n                end\n                {\n                  7'b000_1010, 3'b001\n                } : begin\n                  if (instr.rtype.rs1 == 0 && instr.rtype.rs2 == 0 && instr.rtype.rd == 0) begin\n                    instruction_o.op = ariane_pkg::MODESW_INT;\n                    int_mode_o = 1'b1;\n                  end else illegal_instr_cheri = 1'b1;\n                end\n                default: begin\n                  illegal_instr_cheri = 1'b1;\n                end\n              endcase\n              if (!illegal_instr_cheri) instruction_o.fu = CLU;\n            end\n            //VCS coverage on\n            unique case ({\n              CVA6Cfg.RVB, CVA6Cfg.RVZiCond, CVA6Cfg.CheriPresent\n            })\n              3'b000: illegal_instr = illegal_instr_non_bm;\n              3'b001: illegal_instr = illegal_instr_non_bm & illegal_instr_cheri;\n              3'b010: illegal_instr = illegal_instr_non_bm & illegal_instr_zic;\n              3'b011:\n              illegal_instr = illegal_instr_non_bm & illegal_instr_zic & illegal_instr_cheri;\n              3'b100: illegal_instr = illegal_instr_non_bm & illegal_instr_bm;\n              3'b101: illegal_instr = illegal_instr_non_bm & illegal_instr_bm & illegal_instr_cheri;\n              3'b110: illegal_instr = illegal_instr_non_bm & illegal_instr_bm & illegal_instr_zic;\n              3'b111:\n              illegal_instr = illegal_instr_non_bm & illegal_instr_bm & illegal_instr_zic & illegal_instr_cheri;\n              default: ;  // TODO: Check that default case is not synthesized.\n            endcase\n",
+          "new": "            //VCS coverage on\n            illegal_instr = illegal_instr_non_bm\n                          & (!CVA6Cfg.RVB || illegal_instr_bm)\n                          & (!CVA6Cfg.RVZiCond || illegal_instr_zic);\n",
+          "count": 1
+        },
+        {
+          "old": "\n        // --------------------------\n        // 32bit Reg-Reg Operations\n        // --------------------------\n",
+          "new": "\n        7'b1011011: begin\n          instruction_o.fu  = CLU;\n          instruction_o.rs1 = instr.rtype.rs1;\n          instruction_o.rd  = instr.rtype.rd;\n          unique case (instr.rtype.funct3)\n            3'b000: begin\n              instruction_o.rs2 = instr.rtype.rs2;\n              unique case (instr.rtype.funct7)\n                7'h08: instruction_o.op = ariane_pkg::SCBNDS;\n                7'h0b: instruction_o.op = ariane_pkg::CSEAL;\n                7'h0c: instruction_o.op = ariane_pkg::CUNSEAL;\n                7'h0d: instruction_o.op = ariane_pkg::ACPERM;\n                7'h0f: instruction_o.op = ariane_pkg::SCOFFSET;\n                7'h10: instruction_o.op = ariane_pkg::SCADDR;\n                7'h11: instruction_o.op = ariane_pkg::CADD;\n                7'h12: instruction_o.op = ariane_pkg::CTOPTR;\n                7'h13: instruction_o.op = ariane_pkg::CFROMPTR;\n                7'h14: instruction_o.op = ariane_pkg::CSUB;\n                7'h21: instruction_o.op = ariane_pkg::SCEQ;\n                7'h7f: begin\n                  instruction_o.rs2 = '0;\n                  unique case (instr.rtype.rs2)\n                    5'h00: instruction_o.op = ariane_pkg::GCPERM;\n                    5'h01: instruction_o.op = ariane_pkg::GCTYPE;\n                    5'h02: instruction_o.op = ariane_pkg::GCBASE;\n                    5'h03: instruction_o.op = ariane_pkg::GCLEN;\n                    5'h04: instruction_o.op = ariane_pkg::GCTAG;\n                    5'h05: instruction_o.op = ariane_pkg::GCSEALED;\n                    5'h06: instruction_o.op = ariane_pkg::GCOFFSET;\n                    5'h0a: instruction_o.op = ariane_pkg::CMV;\n                    5'h0f: instruction_o.op = ariane_pkg::GCADDR;\n                    5'h11: instruction_o.op = ariane_pkg::SENTRY;\n                    5'h18: instruction_o.op = ariane_pkg::GCTOP;\n                    default: illegal_instr = 1'b1;\n                  endcase\n                end\n                default: illegal_instr = 1'b1;\n              endcase\n            end\n            3'b001: begin\n              instruction_o.op = ariane_pkg::CADD;\n              imm_select = IIMM;\n            end\n            3'b010: begin\n              instruction_o.op = ariane_pkg::SCBNDS;\n              imm_select = SCIMM;\n            end\n            default: illegal_instr = 1'b1;\n          endcase\n        end\n\n        // --------------------------\n        // 32bit Reg-Reg Operations\n        // --------------------------\n",
+          "count": 1
+        },
+        {
+          "old": "          if (CVA6Cfg.CheriPresent) begin\n            //SCBNDSI SCBNDSI=000001 SCBNDSI=101 OP-IMM=0010011\n            unique case (instr.itype.funct3)\n              3'b101: begin\n                if (instr.instr[31:26] == 6'b000_001) begin\n                  instruction_o.op = ariane_pkg::SCBNDS;  // Set Bounds\n                  imm_select = SCIMM;  // Scaled immediate; special for SCBNDSI\n                  if (instr.instr[25] != 1'b0 && instr.instr[24:20] <= 5'b1)\n                    illegal_instr_cheri = 1'b1;\n                end else illegal_instr_cheri = 1'b1;\n              end\n              default: illegal_instr_cheri = 1'b1;\n            endcase\n            if (!illegal_instr_cheri) instruction_o.fu = CLU;\n          end\n          illegal_instr = illegal_instr_non_bm & illegal_instr_bm & (!CVA6Cfg.CheriPresent || illegal_instr_cheri);\n",
+          "new": "          illegal_instr = illegal_instr_non_bm & (!CVA6Cfg.RVB || illegal_instr_bm);\n",
+          "count": 1
+        },
+        {
+          "old": "            if (CVA6Cfg.CheriPresent) begin\n              //CADDI CADDI=010\n              unique case (instr.itype.funct3)\n                3'b010: instruction_o.op = ariane_pkg::CADD;\n                default illegal_instr_cheri = 1'b1;\n              endcase\n              if (!illegal_instr_cheri) instruction_o.fu = CLU;\n            end\n            illegal_instr = illegal_instr_non_bm & illegal_instr_bm & (!CVA6Cfg.CheriPresent || illegal_instr_cheri);\n",
+          "new": "            illegal_instr = illegal_instr_non_bm & (!CVA6Cfg.RVB || illegal_instr_bm);\n",
+          "count": 1
+        },
+        {
+          "old": "          if (CVA6Cfg.RVA && instr.stype.funct3 == 3'h0 && CVA6Cfg.CheriPresent) begin\n            unique case (instr.instr[31:27])\n              5'h2: begin\n                instruction_o.op = ariane_pkg::AMO_LRB;\n                if (instr.atype.rs2 != 0) illegal_instr = 1'b1;\n              end\n              5'h3: instruction_o.op = ariane_pkg::AMO_SCB;\n              default: illegal_instr = 1'b1;\n            endcase\n          end else if (CVA6Cfg.RVA && instr.stype.funct3 == 3'h1 && CVA6Cfg.CheriPresent) begin\n            unique case (instr.instr[31:27])\n              5'h2: begin\n                instruction_o.op = ariane_pkg::AMO_LRH;\n                if (instr.atype.rs2 != 0) illegal_instr = 1'b1;\n              end\n              5'h3: instruction_o.op = ariane_pkg::AMO_SCH;\n              default: illegal_instr = 1'b1;\n            endcase\n            // words\n          end else if (CVA6Cfg.RVA && instr.stype.funct3 == 3'h2) begin\n",
+          "new": "          if (CVA6Cfg.RVA && instr.stype.funct3 == 3'h2) begin\n",
+          "count": 1
+        },
+        {
+          "old": "              5'h2: begin\n                instruction_o.op = ariane_pkg::AMO_LRW;\n                if (instr.atype.rs2 != 0) illegal_instr = 1'b1;\n              end\n              5'h3: instruction_o.op = ariane_pkg::AMO_SCW;\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "              5'h2: begin\n                instruction_o.op = ariane_pkg::AMO_LRD;\n                if (instr.atype.rs2 != 0) illegal_instr = 1'b1;\n              end\n              5'h3: instruction_o.op = ariane_pkg::AMO_SCD;\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "    imm_si_type = (CVA6Cfg.CheriPresent) ?\n        {{CVA6Cfg.XLEN - 9{1'b0}}, instruction_i[25] ? {instruction_i[24:20], 4'b0} : {4'b0, instruction_i[24:20]}}\n      : {CVA6Cfg.XLEN{1'b0}};\n",
+          "new": "    imm_si_type = {{CVA6Cfg.XLEN - 12{1'b0}}, instruction_i[31:20]};\n",
           "count": 1
         }
       ]
@@ -1268,7 +1488,7 @@
     {
       "path": "core/ex_stage.sv",
       "source_sha256": "cef5bb7fb34a7d691e1c29244d6f030f30896124d08fa045d96de5ca11b61d78",
-      "output_sha256": "96caf06c3d57e52ac37952a7b25567b5594477f39cba9a54f1f3837f7ab6bb02",
+      "output_sha256": "226ebefadc88842e0394b9fe1907ca112e7c422e28300445df0a79a323412bc2",
       "edits": [
         {
           "old": "        .alu_result_i(alu_result[0]),\n",
@@ -1309,6 +1529,16 @@
           "old": "rs2_forwarding = rs2_forwarding_i[CVA6Cfg.SuperscalarEn];",
           "new": "rs2_forwarding = reg_to_x(rs2_forwarding_i[CVA6Cfg.SuperscalarEn]);",
           "count": 1
+        },
+        {
+          "old": "    // DDC of the current instruction - ISSUE_STAGE\n    input logic [CVA6Cfg.REGLEN-1:0] ddc_i,\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "      .ddc_i,\n",
+          "new": "",
+          "count": 1
         }
       ]
     },
@@ -1332,6 +1562,35 @@
         {
           "old": "ariane_pkg::reg_to_x(resolved_branch_i.target_address)",
           "new": "vos_cheri_pkg::cap_addr_bits(resolved_branch_i.target_address)",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "path": "core/issue_stage.sv",
+      "source_sha256": "42c063c34d0ab3109e435606ddbc4a08d41d652caa447fb301ce4c330ad08756",
+      "output_sha256": "5dc817bf264e69857900774c8c7f62f2c310376e386fd0566a0e1af30098eb9f",
+      "edits": [
+        {
+          "old": "    // Int mode flag in PCC register - ID_STAGE\n    output logic int_mode_o,\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "      .int_mode_o,\n",
+          "new": "",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "path": "core/include/riscv_pkg.sv",
+      "source_sha256": "611a46225929147d570256e897a4491fdc6b14b8ae44f27ad55438e17e5b7aca",
+      "output_sha256": "d1a8d8f6de41a07e5046a425fdf8f07916e6efcdb761ad953331d1a088e7cf66",
+      "edits": [
+        {
+          "old": "    CSR_DDC              = 12'h416,\n",
+          "new": "",
           "count": 1
         }
       ]

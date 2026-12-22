@@ -122,7 +122,7 @@ Read at `0c7b3adf` on 2026-09-24, 94 lines of that one file mention a format par
 | `core/store_unit.sv` | 97 to 133 | deletion | `data_align` rotates a store's data into the upper half `[CLEN-1:XLEN]` through a 16-way case. At `CLEN == XLEN` there is no upper half, and the whole table has no referent |
 | `core/store_unit.sv` | 314, 317, 318 | rewrite | the store path's capability encode and its null exclusive-or, at the collapsed width |
 | `core/load_unit.sv` | 108, 229, 539, 540, 565, 566, 578, 620 | width and new | the load path's alignment, sign bits and decode. Line 620 decodes without the null exclusive-or its store-side partner performs, which the frozen definition puts on both sides |
-| `core/load_unit.sv` | 627 to 635 | deletion | the three levels clears (`clr_elevate`, `clr_cap_level`, `clr_load_mutable`) act on format bits that do not exist here; the frozen load's tag clear is the revocation-sidecar check instead (R-08-005) |
+| `core/load_unit.sv` | 627 to 635 | rewrite | lacking load-capability clears the tag. On a tagged load, lacking load-global localizes the result and lacking load-mutable removes its three store permissions (R-15-074). The revocation filter is separate (R-08-005) |
 | `core/load_store_unit.sv` | 194, 952, 1003, 1007, 1011, 1064, 1073 to 1083, 1106 | width and deletion | the access-size constants follow the collapse; the levels signals go with their bits |
 | `core/store_buffer.sv` | 45, 47, 60, 62 | width | the buffer holds `CLEN` data and `CLEN/8` byte enables |
 | `core/amo_buffer.sv` | 28, 44 | deletion | the buffer goes with `A` (A-13) |
@@ -143,8 +143,8 @@ staging emits source-to-output diffs and refuses drift. Its branch, issue, LSU,
 CSR and CHERI-unit edits include the metadata declarations, assignments and
 helper arguments omitted from the original width rows, and its later layers
 carry this section's cause consumers, [§2.1](#21-the-format-package)'s permission rewrite rows, the root
-split with the register file's reset grants, the mode pipeline's tie-off at the
-decoder, the excluded instructions' arms and decode rows, and the levels
+split with the register file's reset grants, removal of the mode pipeline and
+default data capability, the excluded instructions' arms and decode rows, and the levels
 signals' replacement by the load's transitivity, which
 [the contract's seam 4 decisions](scalar-width-transform-contract.md#seam-4-decisions)
 record. With them the curated arm elaborates. The full site register remains an
@@ -160,13 +160,14 @@ probe qualifies a functional change.
 | `core/cheri_unit.sv` | 115 to 155 | deletion | `CBLD` and `SCSS`, the capability-reconstruction and subset-test pair, are both excluded, the first at the root and the second on both of its consumers (R-15-002, R-15-006, R-15-007m) |
 | `core/cheri_unit.sv` | 148 | deletion | the reserved-field test, with the fields |
 | `core/cheri_unit.sv` | 161 to 163, 244 to 248 | deletion | `GCMODE` and `SCMODE`, with `int_mode` |
-| `core/cheri_unit.sv` | 169 to 172, 249 to 255 | width | `GCHI` and `SCHI` read and write the capability's upper `XLEN` bits. At the collapsed width the upper half is the metadata itself, so these keep their meaning and change their slice |
+| `core/cheri_unit.sv` | 169 to 172, 249 to 255 | deletion | `GCHI` and `SCHI` and their decode rows go with reconstruction (R-05-136). A capability fits in a single `XLEN` word |
 | `core/cheri_unit.sv` | 174 to 183 | structure | `GCPERM` answers in the 12-bit expanded bitmap |
 | `core/cheri_unit.sv` | 189 to 191 | width | `GCTYPE` returns four bits, and the architectural reading of a reserved type is a sign-extension rather than a zero-extension |
 | `core/cheri_unit.sv` | 204 to 208 | structure | `SENTRY` must seal to the edge the instruction names |
-| `core/cheri_unit.sv` | 217 to 233 | deletion | `CRAM` goes; `SCBNDSR` and `SCBNDS` keep their obligation and take the rewritten `setCapBounds` |
+| `core/cheri_unit.sv` | 217 to 233 | rewrite and deletion | remove `CRAM` and the exactness clear. Both bounds forms select `SCBNDS` with the model's length and tag checks (R-15-007k) |
 | `core/cheri_unit.sv` | 275, 276, 285, 286 | deletion | `operand_*_hperms_malformed` is constant false: the permission enumeration is total, so no operand carries a malformed permission encoding |
 | `core/decoder.sv` | 92, 100, 101, 204, 206, 371, 498, 1101, 1109, 1383, 1412, 1447, 1482, 1724, 1839, 1853, 1867 | deletion | the hybrid decode. Every `use_ddc` assignment goes with the default data capability the frozen model does not carry, and the mode-selected `JALR`/`CJALR` and `JAL`/`CJAL` pairs collapse to their capability arms |
+| `core/decoder.sv` | [guarded matches](../../tools/rtl-width-transforms.json) | rewrite and deletion | [canonical capability decode](scalar-width-transform-contract.md#canonical-capability-decode) replaces the imported capability ALU and load encodings. Remove the capability-width atomic branch, integer reservation pair and `fence.i` |
 | `core/compressed_decoder.sv` | 28, 59, 93, 279, 452, 826, 913, 942 | deletion | the whole file goes with `C` |
 | `core/csr_regfile.sv` | 1091, 2645, 2648, 2819, 2970 | structure and deletion | the sealed-capability test changes constant; the mode-selected capability CSR read and write go; the access-system-registers check stays and reads the expanded bitmap |
 

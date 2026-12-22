@@ -40,6 +40,69 @@ module vos_scalar_units_tb;
   logic taken, resolved;
   int unsigned checks;
 
+  typedef struct packed {
+    logic [63:0] mie, mip, mideleg, hideleg;
+    logic sie, global_enable;
+  } irq_t;
+  typedef struct packed {
+    logic [63:0] S_SW, VS_SW, M_SW, S_TIMER, VS_TIMER, M_TIMER;
+    logic [63:0] S_EXT, VS_EXT, M_EXT, HS_EXT;
+  } causes_t;
+  typedef struct packed {
+    logic [Cfg.VLEN-1:0] pc;
+    logic [Cfg.DIIIDLEN-1:0] dii_id;
+    logic [Cfg.TRANS_ID_BITS-1:0] trans_id;
+    fu_t fu;
+    fu_op op;
+    logic [4:0] rs1, rs2, rd;
+    logic [Cfg.REGLEN-1:0] result;
+    logic valid, use_imm, use_zimm, use_pc;
+    fault_t ex;
+    prediction_t bp;
+    logic is_compressed, needs_asr, is_macro_instr, is_last_macro_instr;
+    logic is_double_rd_macro_instr, vfp, is_zcmt;
+  } entry_t;
+  typedef struct packed {
+    logic legal;
+    fu_op op;
+    logic [4:0] rs2;
+    logic use_imm;
+    logic [63:0] imm;
+  } expected_t;
+  logic [31:0] instruction;
+  logic [31:0] original [2];
+  logic control_flow [2];
+  entry_t decoded [2];
+
+  function automatic expected_t reference(logic [31:0] word);
+    `include "cap_decode.svh"
+    return '{1'b0, ADD, '0, 1'b0, '0};
+  endfunction
+
+  // The second instance exposes reservation rows hidden by RVA=0 in the core.
+  function automatic config_pkg::cva6_cfg_t select_rva(bit enabled);
+    config_pkg::cva6_cfg_t cfg = Cfg;
+    cfg.RVA = enabled;
+    return cfg;
+  endfunction
+  for (genvar i = 0; i < 2; i++) begin : g_decode
+    decoder #(
+      .CVA6Cfg(select_rva(i == 1)), .branchpredict_sbe_t(prediction_t),
+      .exception_t(fault_t), .irq_ctrl_t(irq_t), .scoreboard_entry_t(entry_t),
+      .interrupts_t(causes_t)
+    ) decode_dut (
+      .debug_req_i('0), .pc_i('0), .dii_id_i('0), .is_compressed_i('0),
+      .compressed_instr_i('0), .is_illegal_i('0), .instruction_i(instruction),
+      .is_macro_instr_i('0), .is_last_macro_instr_i('0), .is_double_rd_macro_instr_i('0),
+      .is_zcmt_i('0), .jump_address_i('0), .branch_predict_i('0), .ex_i('0),
+      .irq_i('0), .irq_ctrl_i('0), .priv_lvl_i(riscv::PRIV_LVL_M), .v_i('0),
+      .debug_mode_i('0), .fs_i(riscv::Off), .vfs_i(riscv::Off), .frm_i('0),
+      .vs_i(riscv::Off), .tvm_i('0), .tw_i('0), .vtw_i('0), .tsr_i('0),
+      .hu_i('0), .debug_from_trigger_i('0), .instruction_o(decoded[i]),
+      .orig_instr_o(original[i]), .is_control_flow_instr_o(control_flow[i])
+    );
+  end
+
   branch_unit #(
     .CVA6Cfg(Cfg), .fu_data_t(request_t), .branchpredict_sbe_t(prediction_t),
     .bp_resolve_t(resolution_t), .exception_t(fault_t)
@@ -86,12 +149,246 @@ module vos_scalar_units_tb;
     checks++;
   endtask
 
+  task automatic expect_illegal(logic [31:0] word);
+    instruction = word;
+    #1;
+    for (int i = 0; i < 2; i++) begin
+      if (!decoded[i].ex.valid || decoded[i].ex.cause !== 2 ||
+          decoded[i].ex.tval !== 64'(word))
+        $fatal(1, "expected illegal instruction %h RVA=%d got=%h", word, i, decoded[i]);
+    end
+    checks++;
+  endtask
+
+  task automatic sweep_decode(logic [4:0] rs1, logic [4:0] rd);
+    int unsigned accepted = 0;
+    for (int i = 0; i < 32768; i++) begin
+      logic [31:0] word = {i[11:0], rs1, i[14:12], rd, 7'h5b};
+      expected_t want = reference(word);
+      if (!want.legal) expect_illegal(word);
+      else begin
+        instruction = word;
+        #1;
+        if (decoded[0].ex.valid || control_flow[0] ||
+            decoded[0].fu != CLU || decoded[0].op != want.op ||
+            decoded[0].rs1 != rs1 || decoded[0].rd != rd || decoded[0].rs2 != want.rs2 ||
+            decoded[0].use_pc || decoded[0].use_zimm || decoded[0].use_imm != want.use_imm ||
+            decoded[0].result !== Cfg.REGLEN'(want.imm))
+          $fatal(1, "cap decode %h got=%h expected=%h", word, decoded[0], want);
+        accepted++;
+        checks++;
+      end
+    end
+    $display("staged decoder 0x5b rs1=%0d rd=%0d: %0d accepted of 32768 function fields",
+             rs1, rd, accepted);
+  endtask
+
+  task automatic check_decode;
+    sweep_decode(0, 0);
+    sweep_decode(17, 29);
+    sweep_decode(31, 31);
+    // Retired encoding families and adjacent live instructions.
+    expect_illegal({7'h09, 10'b0, 3'd1, 5'd0, 7'h33});
+    expect_illegal({7'h0a, 10'b0, 3'd1, 5'd0, 7'h33});
+    for (int i = 0; i < 32; i++) begin
+      expect_illegal({7'h06, i[4:0], 5'd1, 3'd0, 5'd2, 7'h33});
+      expect_illegal({7'h07, i[4:0], 5'd1, 3'd0, 5'd2, 7'h33});
+      expect_illegal({7'h07, i[4:0], 5'd1, 3'd1, 5'd2, 7'h33});
+      expect_illegal({7'h08, i[4:0], 5'd1, 3'd0, 5'd2, 7'h33});
+      expect_illegal({7'h02, i[4:0], 5'd1, 3'd5, 5'd2, 7'h13});
+      expect_illegal({7'h03, i[4:0], 5'd1, 3'd5, 5'd2, 7'h13});
+      expect_illegal({7'h00, i[4:0], 5'd1, 3'd2, 5'd2, 7'h1b});
+      expect_illegal({5'h02, i[4:3], 5'd0, 5'd1, i[2:0], 5'd2, 7'h2f});
+      expect_illegal({5'h03, i[4:3], 5'd3, 5'd1, i[2:0], 5'd2, 7'h2f});
+    end
+    expect_illegal(32'h0000100f); // fence.i
+    expect_illegal(32'h0000c10f); // old LC
+    expect_illegal(32'h0000a00f); // rd=0 is reserved for cache-block operations
+    instruction = 32'hff80a10f;
+    #1;
+    if (decoded[0].ex.valid || decoded[0].op != LC || decoded[0].fu != LOAD ||
+        decoded[0].rs1 != 1 || decoded[0].rd != 2 || !decoded[0].use_imm ||
+        decoded[0].result[63:0] != -64'd8) $fatal(1, "lc displacement");
+    instruction = 32'hfe20cc23;
+    #1;
+    if (decoded[0].ex.valid || decoded[0].op != SC || decoded[0].fu != STORE ||
+        decoded[0].rs1 != 1 || decoded[0].rs2 != 2 || !decoded[0].use_imm ||
+        decoded[0].result[63:0] != -64'd8) $fatal(1, "sc displacement");
+    instruction = 32'h0000202f;
+    #1;
+    if (!decoded[0].ex.valid || decoded[1].ex.valid || decoded[1].op != AMO_ADDW)
+      $fatal(1, "invalid RVA control");
+    instruction = 32'h0e20d1b3;
+    #1;
+    if (decoded[0].ex.valid || decoded[0].op != CZERO_EQZ || decoded[0].fu != ALU)
+      $fatal(1, "lost integer conditional zero");
+    instruction = 32'h00008067;
+    #1;
+    if (decoded[0].ex.valid || !control_flow[0] || decoded[0].op != CJALR) $fatal(1, "lost cjalr");
+    instruction = 32'h000000ef;
+    #1;
+    if (decoded[0].ex.valid || !control_flow[0] || decoded[0].op != CJAL) $fatal(1, "lost cjal");
+    instruction = 32'h00000097;
+    #1;
+    if (decoded[0].ex.valid || decoded[0].op != AUIPCC || !decoded[0].use_pc)
+      $fatal(1, "lost auipcc");
+    checks += 7;
+  endtask
+
+  task automatic expect_capability(capability_t expected);
+    #1;
+    if (result_cap !== expected)
+      $fatal(1, "op=%s a=%h b=%h expected=%h got=%h", request.operation.name(),
+             request.operand_a, request.operand_b, expected, result_cap);
+    checks++;
+  endtask
+
+  task automatic check_derivations;
+    capability_t source = RootDataCap;
+    capability_t key, local_result, wrapped;
+    cap_result_t narrowed;
+    // Use the actual decoded operation and scoreboard immediate on both
+    // sides of the signed boundary. The slot plan forbids rounded outputs
+    // but the instruction must retain an in-bounds rounded capability.
+    source.address = 'h401;
+    request.operand_a = source;
+    for (int i = 0; i < 4096; i++) begin
+      instruction = {i[11:0], 5'd1, 3'd2, 5'd2, 7'h5b};
+      #1;
+      request.operation = decoded[0].op;
+      request.operand_b = x_to_reg(decoded[0].result[63:0]);
+      narrowed = set_cap_bounds(source, source.address, 37'h401 + 37'(i));
+      if (i == 4095 && narrowed.ok) $fatal(1, "missing rounding witness");
+      expect_capability(narrowed.cap);
+      instruction = {7'h08, 5'd3, 5'd1, 3'd0, 5'd2, 7'h5b};
+      #1;
+      request.operation = decoded[0].op;
+      request.operand_b = x_to_reg(64'hffff_fff0_0000_0000 | 64'(i));
+      expect_capability(narrowed.cap);
+    end
+    source.address = 'hf_ffff_ffff;
+    request.operand_a = source;
+    request.operand_b = x_to_reg(64'd1);
+    narrowed = set_cap_bounds(source, source.address, 37'h10_0000_0000);
+    expect_capability(narrowed.cap);
+    request.operand_b = x_to_reg(64'd2);
+    narrowed = set_cap_bounds(source, source.address, 37'h10_0000_0001);
+    expect_capability(clear_tag(narrowed.cap));
+    request.operand_a = seal_cap(RootDataCap, 7);
+    narrowed = set_cap_bounds(request.operand_a, '0, 2);
+    expect_capability(clear_tag(narrowed.cap));
+
+    request.operation = GCSEALED;
+    expect_integer(1);
+    request.operation = GCTOP;
+    expect_integer(64'h10_0000_0000);
+    source = RootDataCap;
+    source.address = 'h80;
+    narrowed = set_cap_bounds(source, source.address, 'ha0);
+    source = narrowed.cap;
+    source.address = 'h8a;
+    request.operand_a = source;
+    request.operation = GCBASE;
+    expect_integer('h80);
+    request.operation = GCTAG;
+    expect_integer(1);
+    request.operation = GCADDR;
+    expect_integer('h8a);
+    request.operation = GCOFFSET;
+    expect_integer(10);
+    request.operation = CTOPTR;
+    request.operand_b = source;
+    expect_integer(10);
+    request.operand_a = clear_tag(source);
+    expect_integer(0);
+    request.operation = SCEQ;
+    expect_integer(0);
+    request.operand_a = source;
+    expect_integer(1);
+    request.operation = CSUB;
+    request.operand_b.address++;
+    expect_integer(-64'd1);
+    request.operation = CFROMPTR;
+    request.operand_b = NullCap;
+    expect_capability(NullCap);
+    request.operand_b = x_to_reg(10);
+    expect_capability(source);
+    request.operation = SCOFFSET;
+    request.operand_b = x_to_reg(64'h10_0000_000a);
+    expect_capability(clear_tag(source));
+    request.operand_b = x_to_reg(10);
+    expect_capability(source);
+    request.operation = CADD;
+    request.operand_b = x_to_reg(-64'd10);
+    wrapped = source;
+    wrapped.address = 'h80;
+    expect_capability(wrapped);
+    request.operand_a = seal_cap(source, 7);
+    request.operation = CMV;
+    expect_capability(request.operand_a);
+    request.operation = SENTRY;
+    expect_capability(clear_tag(seal_cap(source, OTypeSentryFwd)));
+    request.operand_a = source;
+    expect_capability(seal_cap(source, OTypeSentryFwd));
+
+    for (int i = 0; i < 4096; i++) begin
+      request.operation = ACPERM;
+      request.operand_b = x_to_reg(64'(i));
+      expect_capability(set_cap_perms(source, cap_perms_t'(i) & get_cap_perms(source)));
+      request.operation = GCPERM;
+      request.operand_a = result_cap;
+      expect_integer(64'(get_cap_perms(request.operand_a)));
+      request.operand_a = source;
+    end
+
+    for (int i = 0; i < 16; i++) begin
+      key = RootSealCap;
+      key.address = cap_addr_t'(i);
+      request.operation = CSEAL;
+      request.operand_a = source;
+      request.operand_b = key;
+      wrapped = seal_cap(source, cap_otype_t'(i));
+      expect_capability(i <= 12 ? wrapped : clear_tag(wrapped));
+      request.operand_b = clear_tag(key);
+      expect_capability(clear_tag(wrapped));
+      request.operand_b = RootUnsealCap;
+      request.operand_b.address = key.address;
+      expect_capability(clear_tag(wrapped));
+      request.operation = CUNSEAL;
+      request.operand_a = wrapped;
+      expect_capability(i <= 12 ? source : clear_tag(source));
+      request.operand_b.perms &= ~PermsGlobalBit;
+      local_result = source;
+      local_result.perms &= ~PermsGlobalBit;
+      expect_capability(i <= 12 ? local_result : clear_tag(local_result));
+      request.operand_b.address++;
+      expect_capability(clear_tag(local_result));
+    end
+    // In-range object type with an authority ending exactly at its cursor.
+    key = RootSealCap;
+    key.address = 7;
+    key.t = 7;
+    request.operation = CSEAL;
+    request.operand_a = source;
+    request.operand_b = key;
+    expect_capability(clear_tag(seal_cap(source, 7)));
+    request.operation = CUNSEAL;
+    request.operand_a = seal_cap(source, 7);
+    request.operand_b.perms = RootUnsealCap.perms;
+    expect_capability(clear_tag(source));
+    request.operand_b = seal_cap(RootUnsealCap, 3);
+    request.operand_b.address = 7;
+    expect_capability(clear_tag(source));
+  endtask
+
   initial begin
     capability_t target;
     if (!Cfg.CheriPresent || Cfg.RVC || !Cfg.DirectVecOnly || Cfg.XLEN != 64 ||
         Cfg.PCLEN != $bits(capability_t) || Cfg.REGLEN != Cfg.PCLEN)
       $fatal(1, "wrong scalar configuration");
     checks = 0;
+    if (Cfg.RVA) $fatal(1, "expected disabled atomic unit");
+    check_decode();
     pcc = RootCodeCap;
     pcc.address = 'h100;
     request = '0;
@@ -212,7 +509,8 @@ module vos_scalar_units_tb;
         return_authority(seal_cap(pcc, 4'd7)) !== seal_cap(pcc, 4'd7))
       $fatal(1, "machine trap capability views");
     checks++;
-    $display("staged scalar register and transfer controls: %0d cases PASS", checks);
+    check_derivations();
+    $display("staged scalar decode, register and transfer controls: %0d cases PASS", checks);
     $finish;
   end
 endmodule

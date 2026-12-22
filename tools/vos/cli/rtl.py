@@ -7,7 +7,7 @@ Subcommands:
 - `filelist`: compose the curated elaboration file list and validate `SUBSTITUTIONS`.
 - `lint`: run Verilator `--lint-only` over standalone authored and generated sources in `rtl/`.
 - `widthcheck` / `device-regs` / `devicescheck`: verify scalar transport widths and standalone device wrappers.
-- `scalarcheck`: exercise the staged branch and capability units at the curated configuration.
+- `scalarcheck`: compare staged instruction decode and exercise branch and capability units.
 - `sramcheck`: exercise scalar SRAM ordering, forwarding and mapped revocation.
 - `block-image-check`: run the RTL block device against the synchronous host image.
 - `device-port-check`: exercise mapped UART, persistent block and revocation transactions.
@@ -42,6 +42,7 @@ from vos import (
     env,
     provenance,
     receipts,
+    rtl_decode,
     rtl_vectors,
     rtl_width,
     sailbundle,
@@ -649,6 +650,7 @@ def cmd_scalarcheck(_args: argparse.Namespace) -> int:
             print("\n".join(files.refusals))
             return 1
         staged = rtl_width.stage(root, files.lines, work)
+        (work / "cap_decode.svh").write_text(rtl_decode.reference(), encoding="utf-8")
     except (OSError, TypeError, ValueError, subprocess.CalledProcessError) as error:
         print(f"FAIL scalar staging: {error}")
         return 1
@@ -656,7 +658,7 @@ def cmd_scalarcheck(_args: argparse.Namespace) -> int:
     # existing diagnostics. Apply the same width policy as core elaboration.
     needed = {"config_pkg.sv", Path(provenance.CONFIG).name, "riscv_pkg.sv",
               *(Path(name).name for name in (FORMAT_PACKAGE, WIDTH_PACKAGE, ADAPTER_PACKAGE)),
-              "ariane_pkg.sv", "build_config_pkg.sv", "branch_unit.sv", "cheri_unit.sv"}
+              "ariane_pkg.sv", "build_config_pkg.sv", "branch_unit.sv", "cheri_unit.sv", "decoder.sv"}
     units = tuple(line for line in staged.lines if Path(line).name in needed)
     if Counter(Path(line).name for line in units) != Counter(needed):
         print("FAIL missing or duplicate scalar unit inputs")
@@ -1316,7 +1318,7 @@ COMMANDS: cli.Table = {
                  "the curated arm's file list, and every substitution's verdict"),
     "lint": (cmd_lint, "Verilator over this repository's own sources in rtl/"),
     "widthcheck": (cmd_widthcheck, "frozen transport widths and every store rotation bit/lane"),
-    "scalarcheck": (cmd_scalarcheck, "test the staged branch and capability units"),
+    "scalarcheck": (cmd_scalarcheck, "test the staged decoder, branch and capability units"),
     "sramcheck": (cmd_sramcheck, "check scalar SRAM ordering, forwarding and mapped revocation"),
     "device-regs": (cmd_device_regs, "emit wrapper register constants from their owners"),
     "devicescheck": (cmd_devicescheck, "check register constants and execute standalone devices"),

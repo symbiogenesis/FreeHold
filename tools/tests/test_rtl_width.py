@@ -9,6 +9,7 @@ from subprocess import CompletedProcess
 from unittest.mock import patch
 
 from tests.harness import Case, ensure, sandbox_tree
+from vos import dialect, rtl_decode
 from vos import rtl_width as width
 from vos.corpus import find_root
 
@@ -126,13 +127,12 @@ _RETIRED = ("cap_meta_data_t", "get_cap_reg_meta_data", "cap_tval2_t", "cap_repo
             "CAP_INSTR_FETCH_FAULT", "CAP_DATA_ACCESS_FAULT", "CAP_JUMP_BRANCH_FAULT",
             "REG_ROOT_CAP", "cap_flags_t", "REG_ROOT", "clr_elevate", "clr_cap_level")
 
-# The operations the profile's instruction surface does not carry and the
-# imported decoder did: the two mode instructions, the mode-switch pair,
-# capability reconstruction and the upper-half pair that goes with it, the
-# subset test, the representable-alignment mask and the capability-width
-# atomics (model/model/extensions/CHERI/cheri_insts.sail; R-15-024, R-15-025).
+# The imported decode rows removed by the
+# [scalar profile](../../docs/hardware/isa-profile.md#6-exclusions).
 _EXCLUDED_OPS = ("GCMODE", "SCMODE", "MODESW_CAP", "MODESW_INT", "CBLD", "SCSS", "CRAM",
-                 "GCHI", "SCHI", "AMO_SWAPC", "AMO_LRC", "AMO_SCC")
+                 "GCHI", "SCHI", "AMO_SWAPC", "AMO_LRC", "AMO_SCC", "AMO_LRB", "AMO_SCB",
+                 "AMO_LRH", "AMO_SCH", "AMO_LRW", "AMO_SCW", "AMO_LRD", "AMO_SCD",
+                 "SCBNDSR", "FENCE_I")
 
 # Where a qualified name an edit writes has to be declared. The adapter exports
 # the format package, so a name it reaches through that export counts as its own.
@@ -240,6 +240,26 @@ def _reset_grants_follow_the_model() -> None:
     ensure("ariane_pkg::REG_RESET_FILE" in iro, "the register file takes the reset grants")
 
 
+def _decoder_reference_follows_dialect_and_rejects_drift() -> None:
+    table = dialect.TABLE
+    bounds = table["csetboundsimm"]
+    expected = rtl_decode.reference()
+    ensure(f"32'h{bounds.word:08x}" in expected and "64'(word[31:20])" in expected,
+           "unsigned bounds immediate lost")
+    with patch.dict(table, csetboundsimm=replace(bounds, word=bounds.word ^ 0x4000)):
+        ensure(expected != rtl_decode.reference(), "decoder oracle ignored a new opcode")
+    for change in ({"extra": bounds}, {"csetboundsimm": table["cincoffsetimm"]},
+                   {"csetaddr": table["cmovz"]},
+                   {"csetboundsimm": replace(bounds, mask=0)},
+                   {"csetboundsimm": replace(bounds, slots=bounds.slots[::-1])}):
+        with patch.dict(table, change):
+            try:
+                rtl_decode.reference()
+            except ValueError:
+                continue
+        raise AssertionError(f"unreviewed decoder input accepted: {change}")
+
+
 def cases() -> list[Case]:
     return [Case(fn.__name__.lstrip("_"), fn) for fn in (
         _exact_edits_retain_notices, _identity_and_match_guards,
@@ -247,4 +267,5 @@ def cases() -> list[Case]:
         _recorded_pin_is_exact_or_refused, _checked_in_registry_loads_with_exact_identities, _no_edit_reintroduces_a_retired_name,
         _no_edit_reads_an_absent_member, _every_frozen_name_an_edit_uses_is_declared,
         _excluded_operations_decode_as_illegal, _reset_grants_follow_the_model,
+        _decoder_reference_follows_dialect_and_rejects_drift,
     )]
