@@ -19,6 +19,7 @@ from vos import (
     copy_authority,
     copy_package,
     copy_replay,
+    copy_returns,
     copy_service,
     copy_stack,
     dialect,
@@ -257,6 +258,9 @@ def _candidate(root: Path, inputs: dict[Path, bytes], traces: dict[str, bytes]) 
                 if (call["outcome"] == "return"
                         and call["stack_displacement_bytes"] > result["stack"]["entry_bytes"][call["entry"]]):
                     raise ValueError("observed copy stack displacement exceeds the direct-call bound")
+    result["return_rights"] = copy_returns.analyze(result, traces)
+    if result["return_rights"]["stack_bounds_bytes"] != result["stack"]["entry_bytes"]:
+        raise ValueError("copy return contexts and routine stack analysis disagree on entry bounds")
     return result
 
 
@@ -292,5 +296,6 @@ def export(root: Path, *, output: str | None, existing: str | None) -> dict[str,
     return {"report_sha256": digest_bytes(raw), "code_sha256": result["code"]["sha256"],
             "layouts": {name: layout["image_sha256"] for name, layout in result["layouts"].items()},
             "entry_stack_bytes": result["stack"]["entry_bytes"],
+            "return_rights": result["return_rights"],
             "changed_python_helpers": result["current_preparation"]["changed_python_helpers"],
             "authenticated_handoff": False, "production_admission": False}

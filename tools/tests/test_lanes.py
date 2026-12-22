@@ -712,6 +712,7 @@ _RUNS: dict[tuple[str, str], Argv] = {
     ("composer", "project"): partial(_production_fixture, "project"),
     ("composer", "bind-staged-boot-chain"): _staged_production_fixture,
     ("composer", "export-staged-mmode"): _staged_mmode_fixture,
+    ("composer", "export-copy-install"): lambda _: [],
     ("composer", "check-project"): partial(_production_fixture, "check-project"),
     ("composer", "build-record"): partial(_production_build_fixture, "build-record"),
     ("composer", "check-build-record"): partial(_production_build_fixture, "check-build-record"),
@@ -782,6 +783,9 @@ def _declared_subcommands_answer_on_this_lane() -> None:
                 isolated = patch.object(_MODULES[name], "find_root", lambda: scratch)
             elif name == "holdfast-pin":
                 isolated = patch.object(_MODULES[name], "find_root", lambda sub=sub: scratch / f"holdfast-pin-{sub}/FreeHold")
+            elif (name, sub) == ("composer", "export-copy-install"):
+                # Without an output path the exporter only reads the retained campaign.
+                isolated = nullcontext()
             elif name in {"composer", "admission"}:
                 (scratch / "proofs").mkdir(exist_ok=True)
                 for relative in (composer.REFERENCE, admission.SOURCE):

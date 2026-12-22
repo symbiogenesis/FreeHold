@@ -647,8 +647,13 @@ service word with its recorded assembler row. It follows both branch arms,
 checks the compiled and adapter save and restore pairs and accumulates
 nested stack displacement on direct calls to earlier routines. Each public
 entry must fit the stack grant. Each returned call must stay within its
-entry bound. This assumes intact saved pointers and links. Alias safety,
-termination and the independent TAL decoder remain open.
+entry bound. The [return-rights analysis](../vos/copy_returns.py#analyze)
+tracks the live link in a register or a frame slot and requires identical
+contexts at control-flow joins. Both analyses must agree on every public
+entry bound. Both normal traces must show tagged saves and matching reloads
+without intervening accesses to protected cells. The static check assumes
+intact saved pointers and links. General alias safety, termination and the
+independent TAL decoder remain open.
 
 The observations cover these standalone executions. The
 [first admission case](../../docs/implementation/contracts/production-admission.md#first-executable-case-and-acceptance)
