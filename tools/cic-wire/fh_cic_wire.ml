@@ -274,7 +274,7 @@ let read_level r levels =
   | Some l -> l
 
 let identifier s =
-  require (Id.is_valid s) "identifier";
+  require (s <> "" && Id.is_valid s) "identifier";
   Id.of_string s
 
 let path r =
@@ -335,7 +335,7 @@ let read_sort r levels =
    of its header. The children are references in source order in either case.
    The builder reconstructs the native term solely for the independent oracle. *)
 type operation =
-  | Variable of int | Function | Apply | GlobalRef of int
+  | Variable of int | Product | Function | Let | Apply | GlobalRef of int
   | Make of int * int | Recursive of int | Match of int * int | Other
 type header = int * operation * (constr array -> constr)
 type payload = Stored of header | Span of int * int
@@ -354,10 +354,11 @@ let same_span c wire previous first last =
     i = width || (wire.[previous+i] = wire.[first+i] && compare (i+1)) in
   compare 0
 
-let reuse c table wire first last value fresh =
+let reuse c table wire first last free value fresh =
   let width = last-first in
   prepay c width 0;
-  if not (Vars.closed0 value) then begin
+  require ((free = 0) = Vars.closed0 value) "scope disagreement";
+  if free <> 0 then begin
     c.open_terms <- c.open_terms+1;
     fresh ()
   end else begin
@@ -384,24 +385,31 @@ type dimensions = {parameters:int; indices:int; declarations:int array; argument
 type binding =
   | Absent | Bound of Constant.t | Enclosing of MutInd.t | Complete of MutInd.t * dimensions
 
-let dimensions c p =
-  let telescope t =
-    let rec go decls args t =
-      prepay c 1 0;
-      match kind t with
-      | Prod (_,_,body) -> go (decls+1) (args+1) body
-      | LetIn (_,_,_,body) when decls >= p.params -> go (decls+1) args body
-      | _ ->
-        require (decls >= p.params) "family parameters";
-        decls-p.params,args-p.params in
-    go 0 0 t in
-  let indices,_ = telescope p.arity in
-  let count = Array.length p.constructors in
-  prepay c count (16*count);
-  let declarations = Array.make count 0 and arguments = Array.make count 0 in
-  Array.iteri (fun j (_,ty) ->
-      let n,a = telescope ty in declarations.(j) <- n; arguments.(j) <- a) p.constructors;
-  {parameters=p.params;indices;declarations;arguments}
+let telescope c params tree =
+  let rec go decls args t =
+    prepay c 1 0;
+    match tree.access t with
+    | Product -> go (decls+1) (args+1) t.children.(1)
+    | Let when decls >= params -> go (decls+1) args t.children.(2)
+    | _ ->
+      require (decls >= params) "family parameters";
+      decls-params,args-params in
+  go 0 0 tree.root
+
+(* Carry the minimum required number of surrounding binders up the postfix
+   stack. Each case body has its own scope, determined by the wire family. *)
+let binders ds op i =
+  match op with
+  | Product | Function | Recursive _ when i = 1 -> 1
+  | Let when i = 2 -> 1
+  | Match (slot,n) ->
+    (match ds.(slot) with
+     | Complete (_,p) ->
+       if i = n then p.indices+1
+       else if i >= n+2 then p.declarations.(i-n-2)
+       else 0
+     | _ -> refuse "case scope")
+  | _ -> 0
 
 let read_header r ds levels visible : header =
   let lookup () =
@@ -420,11 +428,11 @@ let read_header r ds levels visible : header =
   | 1 -> leaf Other (read_sort r levels)
   | (2 | 3) as tag ->
     let a = read_binder r in
-    if tag = 2 then 2,Other,(fun x -> mkProd (a,x.(0),x.(1)))
+    if tag = 2 then 2,Product,(fun x -> mkProd (a,x.(0),x.(1)))
     else 2,Function,(fun x -> mkLambda (a,x.(0),x.(1)))
   | 4 ->
     let a = read_binder r in
-    3,Other,(fun x -> mkLetIn (a,x.(0),x.(1),x.(2)))
+    3,Let,(fun x -> mkLetIn (a,x.(0),x.(1),x.(2)))
   | 5 ->
     let count = bounded r 4096 in require (count > 0) "empty application";
     1+count,Apply,(fun x ->
@@ -507,28 +515,34 @@ let read_term r table ds levels visible =
     prepay c arity 0;
     let height = ref 0 and first = ref pos in
     let args = Array.init arity (fun _ ->
-        let arg,v,h,at = Stack.pop stack in
+        let arg,v,h,at,free = Stack.pop stack in
         first := at;
         height := max !height h;
-        arg,v) in
+        arg,v,free) in
     require (!height < 256) "nesting";
     let ordered f = Array.init arity (fun j -> f args.(arity-1-j)) in
-    let value = read_node payload arity (fun (_,_,build) -> build (ordered snd)) in
+    let free,value = read_node payload arity (fun (_,op,build) ->
+        prepay c (1+arity) 0;
+        let free = ref (match op with Variable n -> n | _ -> 0) in
+        Array.iteri (fun j (_,_,n) ->
+            free := max !free (n - binders ds op (arity-1-j))) args;
+        !free,build (ordered (fun (_,v,_) -> v))) in
     let fresh () =
       let span = if c.storage = Materialized then 0 else 8 in
       prepay c arity (span+8*arity);
-      {payload; children=ordered fst} in
+      {payload; children=ordered (fun (t,_,_) -> t)} in
     let tree =
-      if c.storage = Shared then reuse c table r.wire !first r.pos value fresh
+      if c.storage = Shared then reuse c table r.wire !first r.pos free value fresh
       else fresh () in
-    Stack.push (tree,value,!height+1,!first) stack
+    Stack.push (tree,value,!height+1,!first,free) stack
   done;
-  let root,value,_,_ = match Stack.pop_opt stack with
+  let root,value,_,_,free = match Stack.pop_opt stack with
     | Some t -> t | None -> refuse "operand" in
   require (Stack.is_empty stack) "extra operand";
   r.stop <- stop;
+  require (free = 0) "free index";
   prepay c !nodes 0;
-  require (Vars.closed0 value) "free index";
+  require (Vars.closed0 value) "scope disagreement";
   value,{root;access}
 
 let format = "FreeHold-CIC-native/2"
@@ -620,15 +634,22 @@ let decode cost expected wire =
         let template = Array.length defaults in
         prepay cost template (16*template);
         let scope = List.init template Univ.Level.var @ levels in
-        let arity,_ = read_term scope i in
+        let arity,tree = read_term scope i in
+        let indices,_ = telescope cost params tree in
         bindings.(i) <- Enclosing m;
-        let constructors = array r (bounded r 256) (fun () ->
+        let length = bounded r 256 in
+        prepay cost length (24*length);
+        let declarations = Array.make length 0 and arguments = Array.make length 0 in
+        let constructors = Array.init length (fun j ->
             let label = identifier (name r) in
             reserve dp label;
-            let ty,_ = read_term scope (i+1) in
+            let ty,tree = read_term scope (i+1) in
+            let n,a = telescope cost params tree in
+            declarations.(j) <- n;
+            arguments.(j) <- a;
             label,ty) in
         let p = {params;defaults;arity;constructors} in
-        bindings.(i) <- Complete (m,dimensions cost p);
+        bindings.(i) <- Complete (m,{parameters=params;indices;declarations;arguments});
         Family (m,p)
       | _ -> refuse "declaration kind") in
   require (r.pos = r.stop) "environment trailing";
@@ -931,6 +952,12 @@ let family_controls load ds universe ty body =
     load (assemble (write_environment changed universe None) ty body) in
   let nat = family_slot ds "O" and eq = family_slot ds "eq_refl" in
   refusal "family parameters" (fun () -> alter nat (fun p -> {p with params=1}));
+  refusal "reference" (fun () -> alter nat (fun p ->
+      {p with arity=snd p.constructors.(0)}));
+  refusal "family" (fun () -> alter nat (fun p ->
+      let a = Array.copy p.constructors in
+      a.(0) <- fst a.(0),constructor "O";
+      {p with constructors=a}));
   refusal "duplicate name" (fun () -> alter nat (fun p ->
       let a = Array.copy p.constructors in
       a.(1) <- fst a.(0),snd a.(1);
@@ -955,6 +982,42 @@ let family_controls load ds universe ty body =
       {p with constructors=a}) in
   try ignore (prefix negative); refuse "negative family accepted" with
   | Type_errors.InductiveError (_,Type_errors.NonPos _) -> ()
+
+(* Test each immediate child at its exact binder depth and one past it.
+   These inputs exercise scope during decoding, before native typing. Reuse
+   the real predicates and branch shapes, including asymmetric binders. *)
+let scope_controls load ds env ty proof =
+  let test arities make =
+    let valid = Array.map (fun n -> if n = 0 then mkProp else mkRel n) arities in
+    let submit xs =
+      let term = make xs in
+      load (assemble env ty (term_bytes ds term)) in
+    ignore (submit valid);
+    Array.iteri (fun i depth ->
+        let invalid = Array.copy valid in
+        invalid.(i) <- mkRel (depth+1);
+        refusal "free index" (fun () -> submit invalid)) arities in
+  let a = Context.anonR in
+  test [|0;1|] (fun x -> mkProd (a,x.(0),x.(1)));
+  test [|0;1|] (fun x -> mkLambda (a,x.(0),x.(1)));
+  test [|0;0;1|] (fun x -> mkLetIn (a,x.(0),x.(1),x.(2)));
+  test [|0;1|] (fun x -> mkFix (([|0|],0),([|a|],[|x.(0)|],[|x.(1)|])));
+  let asymmetric = ref false in
+  let rec visit term =
+    (match kind term with
+     | Case (ci,u,ps,((ns,_),rel),NoInvert,_,branches) ->
+       let n = Array.length ps in
+       let depths = Array.map (fun (names,_) -> Array.length names) branches in
+       if Array.exists ((=) 0) depths && Array.exists ((<) 0) depths then asymmetric := true;
+       let arities = Array.concat [Array.make n 0;[|Array.length ns;0|];depths] in
+       test arities (fun x ->
+           let bs = Array.mapi (fun k (names,_) -> names,x.(n+2+k)) branches in
+           mkCase (ci,u,Array.sub x 0 n,((ns,x.(n)),rel),NoInvert,x.(n+1),bs))
+     | _ -> ());
+    Constr.iter visit term in
+  visit proof;
+  Array.iter (function Definition (_,_,_,t) -> visit t | Family _ -> ()) ds;
+  require !asymmetric "missing asymmetric branches"
 
 let inspect storage =
   let limits () = limits ~storage () in
@@ -990,6 +1053,7 @@ let inspect storage =
   let env0 = prefix export in
   check env0 export.proposition export.proof;
   family_controls load ds universe ty body;
+  scope_controls load ds env ty proof;
   if storage <> Materialized then begin
     let t = (original (limits ())).witness in
     let corrupt pos last = t.access {t.root with payload=Span (pos,last)} in
@@ -1007,7 +1071,7 @@ let inspect storage =
     (* Same free variable bytes can refer to distinct binders. *)
     let open_var = mkRel 1 in
     let table = [|Some (0,2,false,open_var)|] in
-    require (reuse c table "\000\001\000\001" 2 4 open_var (fun () -> true))
+    require (reuse c table "\000\001\000\001" 2 4 1 open_var (fun () -> true))
       "reused open node"
   end;
   let leb = locate "Nat.leb" in
@@ -1071,8 +1135,12 @@ let inspect storage =
   malformed "tag" "\001\012";
   malformed "overlong" "\129\000\012";
   malformed "reference" "\002\006\127";
-  malformed "constant" "\002\006\000";
-  malformed "constructor" "\003\008\000\000";
+  let bad_reference tag args =
+    let b = Buffer.create 16 in
+    frame b (fun b -> uint b tag; uint b (family_slot ds "O"); List.iter (uint b) args);
+    Buffer.contents b in
+  malformed "constant" (bad_reference 6 []);
+  malformed "constructor" (bad_reference 8 [0]);
   malformed "free index" "\002\000\001";
   malformed "operand" "\001\009";
   malformed "extra operand" "\004\001\000\001\000";
