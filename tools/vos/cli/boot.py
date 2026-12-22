@@ -16,7 +16,7 @@ import sys
 from pathlib import Path
 from typing import cast
 
-from vos import boot, corpus, env, fixed_boot, fixed_boot_fixture, package_artifacts
+from vos import boot, copy_replay, corpus, env, fixed_boot, fixed_boot_fixture, package_artifacts
 from vos import image as elf_format
 
 SCOPE = ("boot harness evidence at the composed boundary; M7.1 acceptance stays open "
@@ -134,6 +134,20 @@ def cmd_prepare_fixed_fixture(args: argparse.Namespace) -> int:
         return 2
     except package_artifacts.PackageError as error:
         print(f"FAIL boot prepare-fixed-fixture: {error}")
+        return 1
+    print(json.dumps(result, indent=2))
+    return 0
+
+
+def cmd_replay_copy(args: argparse.Namespace) -> int:
+    try:
+        lane = env.load(toolchain=False).lane_root
+        result = copy_replay.run(corpus.find_root(), lane, args.build, args.out)
+    except OSError as error:
+        print(f"FAIL boot replay-copy: {error}")
+        return 2
+    except ValueError as error:
+        print(f"FAIL boot replay-copy: {error}")
         return 1
     print(json.dumps(result, indent=2))
     return 0
@@ -292,6 +306,11 @@ def main(argv: list[str] | None = None) -> int:
     fixed.add_argument("--keep-trace", action="store_true", help="retain the complete commit trace")
     fixed.add_argument("--timeout", type=float, default=900.0, help="maximum run time in seconds")
     fixed.set_defaults(run=cmd_run_fixed)
+    replay = sub.add_parser("replay-copy", suggest_on_error=True,
+                            help="replay both fixed copy-service layouts and terminal faults on current Sail")
+    replay.add_argument("--build", type=Path, required=True, help="focused simulator output directory")
+    replay.add_argument("--out", required=True, help="fresh checkout-relative directory under out/")
+    replay.set_defaults(run=cmd_replay_copy)
     prepare = sub.add_parser("prepare-fixed-fixture", suggest_on_error=True,
                              help="construct two stored fixture packages at two translated layouts")
     prepare.add_argument("--out", default="out/fixed-boot-fixture",
