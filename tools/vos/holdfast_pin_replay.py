@@ -34,9 +34,11 @@ from vos import (
     holdfast_packet_entry,
     holdfast_pilot,
     holdfast_pin,
+    holdfast_pool,
     holdfast_q25ba,
     holdfast_q35,
     holdfast_readiness,
+    holdfast_stage,
     image,
     proofenv,
     retained_evidence,
@@ -1677,6 +1679,17 @@ def _q25ba_reuse_check(
     if any(actual != expected for actual, expected in tool_checks.values()):
         return None
 
+    if holdfast_handoff_census.requires_operation_coverage(target_revision):
+        try:
+            clients = holdfast_readiness.verify_development_clients(
+                root, baseline_rev, _bundle_member_bytes(baseline_dir, baseline_manifest, "stage-lowering.json"),
+                _bundle_member_bytes(baseline_dir, baseline_manifest, "development-clients.json"),
+            )
+            if _json_digest(clients) != _json_digest(baseline_comp["readiness_audits"]["development_clients"]):
+                return None
+        except (OSError, KeyError, TypeError, ValueError):
+            return None
+
     baseline_oids = _git_oids(source, baseline_rev, _Q25BA_FROZEN_GIT_PATHS)
     git_oids = _git_oids(source, target_revision, _Q25BA_FROZEN_GIT_PATHS)
     if baseline_oids != git_oids:
@@ -1748,6 +1761,37 @@ def _packet_lowering(source: Path, lane: Path, env: Mapping[str, str]) -> tuple[
                  and _json_digest(checked) == _json_digest(holdfast_readiness._json_object(snapshot, publication, None)),
                  "HoldFast refused or changed the packet lowering snapshot")
         return publication, emitted.read_bytes()
+
+
+def _development_clients(
+    root: Path, source: Path, lane: Path, env: Mapping[str, str], revision: str,
+) -> tuple[bytes, bytes]:
+    """Run FreeHold's staging and pool comparisons outside the frozen pilot inputs."""
+    def run(*args: str) -> bytes:
+        proc = _run_holdfast_cli(source, ["holdfast-parser", *args], env=env)
+        _require(proc.returncode == 0, f"{args[0]} failed:\n{proc.stdout}\n{proc.stderr}")
+        return proc.stdout.encode("utf-8")
+
+    with tempfile.TemporaryDirectory(dir=lane) as directory:
+        work = Path(directory)
+        generated = work / "stage.c"
+        receipt = run("lower-sync", str(root / holdfast_stage.SOURCE), "--output", str(generated))
+        observations = holdfast_stage.observe(root, work, receipt, generated.read_bytes())
+
+        def replay(spec: dict[str, Any]) -> dict[str, Any]:
+            path = work / f"{spec['name']}.json"
+            original = _write_json(path, spec)
+            result = run("check-pool", "--spec", str(path), "--rocq")
+            _require(path.read_bytes() == original, "pool specification changed during replay")
+            return holdfast_readiness._json_object(path, result, None)
+
+        specs = holdfast_pool.specs()
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            reports = list(pool.map(replay, specs))
+        return receipt, _write_json(work / "clients.json", {
+            "revision": revision, "stage_transcripts_sha256": observations,
+            "pool_specs": specs, "pool_reports": reports,
+        })
 
 
 def _prepared_header(pilot: Path, expected: str) -> bytes:
@@ -2042,6 +2086,8 @@ def replay_q25ba(
         f_smt_trial = pool.submit(_run_smt_trial)
         f_rel = pool.submit(_run_release_maint)
         f_vos = pool.submit(_run_vos_holdfast_tests)
+        f_clients = (pool.submit(_development_clients, root, source, q_lane, env, target_revision)
+                     if holdfast_handoff_census.requires_operation_coverage(target_revision) else None)
         # The source-core tests and live handoff check the same large Rocq
         # context. Let its producer fill the checked cache before they start.
         source_core_res = f_source_core.result()
@@ -2393,6 +2439,13 @@ def replay_q25ba(
         ("packet-lowering.json.gz", gzip.compress(snapshot, mtime=0), "gzip"),
         ("packet-full.c.gz", gzip.compress(emitted, mtime=0), "gzip"),
     ]
+    if f_clients is not None:
+        stage_receipt, clients = f_clients.result()
+        readiness_audits["development_clients"] = holdfast_readiness.verify_development_clients(
+            root, target_revision, stage_receipt, clients,
+        )
+        extra_audit_files.extend((("stage-lowering.json", stage_receipt, "identity"),
+                                  ("development-clients.json", clients, "identity")))
     if f_clight is not None:
         clight_raw = f_clight.result()
         dump = (receipt_dir / "first_slice/first_slice.light.c").read_bytes()

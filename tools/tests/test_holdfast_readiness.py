@@ -23,6 +23,7 @@ from vos import (
     holdfast_handoff_census,
     holdfast_pin,
     holdfast_readiness,
+    holdfast_stage,
 )
 from vos.corpus import find_root
 from vos.retained_evidence import read_record
@@ -55,6 +56,9 @@ def _copy_pin_checkout(dest_root: Path, *, historical: bool = False) -> None:
     pin.pop("route_replays", None)
     (dest_root / "tools").mkdir(parents=True, exist_ok=True)
     holdfast_pin.write_pin(dest_root, pin)
+    stage = dest_root / holdfast_stage.SOURCE
+    stage.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(ROOT / holdfast_stage.SOURCE, stage)
     lock = dest_root / compiler_provenance.LOCK
     lock.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(ROOT / compiler_provenance.LOCK, lock)
@@ -684,6 +688,12 @@ def _reused_q25ba_q25bb_bundles_follow_reused_from() -> None:
         decision_required = holdfast_handoff_census.requires_packet_decision
         header_required = holdfast_handoff_census.requires_packet_header
         rejection_required = holdfast_handoff_census.requires_rejections
+        coverage_required = holdfast_handoff_census.requires_operation_coverage
+        if orig_rev == holdfast_handoff_census.REJECTION_REVISION:
+            _expect_readiness_error(
+                "active pin requires the packet Clight operation inventory",
+                lambda: holdfast_readiness.verify_active_pin(root), "reused stale rejection replay",
+            )
         if orig_rev == holdfast_handoff_census.HEADER_REVISION:
             _expect_readiness_error(
                 "active pin requires the packet Clight rejection replay",
@@ -720,6 +730,8 @@ def _reused_q25ba_q25bb_bundles_follow_reused_from() -> None:
                 lambda: holdfast_readiness.verify_active_pin(root), "reused stale packet Clight replay",
             )
         with (
+            patch.object(holdfast_handoff_census, "requires_operation_coverage",
+                         lambda rev: coverage_required(orig_rev if rev == active_rev else rev)),
             patch.object(holdfast_handoff_census, "requires_rejections",
                          lambda rev: rejection_required(orig_rev if rev == active_rev else rev)),
             patch.object(holdfast_handoff_census, "requires_packet_header",
@@ -929,6 +941,8 @@ def _refuses_tampered_readiness_audit_receipts() -> None:
              "q25ba_conditional_framing_to_decision", "fill", "framing_to_decision_proved"),
             (holdfast_handoff_census.requires_rejections, "header",
              "q25ba_conditional_rejection_returns", "rejections", "framing_to_rejection_proved"),
+            (holdfast_handoff_census.requires_operation_coverage, "header",
+             "q25ba_conditional_operation_inventory", "operation_coverage", "address_as_move_refused"),
         ):
             if not required(handoff["git_revision"]):
                 continue

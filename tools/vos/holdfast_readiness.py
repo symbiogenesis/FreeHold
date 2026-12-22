@@ -1964,6 +1964,24 @@ def _resolve_artifact_bundle(
     return orig_dir, orig_rev
 
 
+def verify_development_clients(root: Path, revision: str, receipt: bytes, raw: bytes) -> dict[str, Any]:
+    """Bind local client results to their own ordered inputs and reviewed HoldFast source closure."""
+    from vos import holdfast_pool, holdfast_stage
+
+    record = _json_object(Path("development-clients.json"), raw, None)
+    if (record.keys() != {"revision", "stage_transcripts_sha256", "pool_specs", "pool_reports"}
+            or record["revision"] != revision
+            or _canonical_json({"specs": record["pool_specs"]}) != _canonical_json({"specs": holdfast_pool.specs()})):
+        raise ReadinessError("HoldFast development client inputs differ")
+    try:
+        return {
+            "staging": holdfast_stage.verify(root, receipt, record["stage_transcripts_sha256"]),
+            "pools": holdfast_pool.verify(record["pool_reports"]),
+        }
+    except ValueError as error:
+        raise ReadinessError(f"HoldFast development client replay differs: {error}") from error
+
+
 def verify_packet_clight(
     raw: bytes, dump: bytes, qualification: dict[str, Any], handoff: dict[str, Any],
     representation: bytes | None = None, read: bytes | None = None,
@@ -3063,6 +3081,14 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
         if readiness_audits is None or _canonical_json(expected) != _canonical_json(clight):
             raise ReadinessError("packet Clight summary differs from the verified replay")
         readiness_audits["packet_clight"] = clight
+        if holdfast_handoff_census.requires_operation_coverage(q25ba_rev):
+            clients = verify_development_clients(
+                root, q25ba_rev, read_packet_member("stage-lowering.json"), read_packet_member("development-clients.json"),
+            )
+            expected = _as_dict(metadata.get("development_clients"), "q25ba.development_clients")
+            if _canonical_json(expected) != _canonical_json(clients):
+                raise ReadinessError("development client summary differs from the verified replay")
+            readiness_audits["development_clients"] = clients
 
     live_profile_path = root / "model" / "config" / "verifiedos.json"
     live_profile_sha = _sha256_file(live_profile_path)
@@ -3143,6 +3169,8 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
                 ready_locally.extend(("q25ba_conditional_framing_to_decision", "q25ba_conditional_rejection_returns"))
             if "operation_coverage" in readiness_audits["packet_clight"]:
                 ready_locally.append("q25ba_conditional_operation_inventory")
+        if "development_clients" in readiness_audits:
+            ready_locally.extend(("indexed_staging_host_accesses", "q25bx_elastic_pool_histories"))
         if "Q25fe_smt_trial" in readiness_audits:
             ready_locally.append("q25fe_reflective_smt_checker")
 

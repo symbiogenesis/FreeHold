@@ -665,6 +665,10 @@ def validate_handoff_census(
             core_live = live
         if item == "Q25bb" and strengthened:
             _check_copy_report(live, closure, revision=revision)
+        if item == "Q25bx" and requires_operation_coverage(revision):
+            _check_exact_fields(live, {
+                "ran": True, "accepted": True, "case_count": 5, "rocq_replayed": True, "siblings": {},
+            }, item)
         if item == "Q25fg" and revision not in {PRIOR_REVIEWED_REVISION, BODY_REVISION}:
             _require(live.get("accepted") is True and live.get("rocq_replayed") is True,
                      "Q25fg requires both trial and package proof replay")

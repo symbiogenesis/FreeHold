@@ -165,6 +165,8 @@ def _reconstruction_census() -> None:
     closure = handoff["source_closure"]
     del closure["tools/toolchain/verifiedos_handoff.py"]
     closure.update(holdfast_handoff_census.COVERAGE_SOURCES)
+    pools = handoff["local_producers"]["Q25bx"]["live_check"]
+    pools.update({"case_count": 5, "rocq_replayed": True})
     loan = handoff["local_producers"]["Q25fg"]
     loan["local_status"] = "closed"
     sibling = "tools/toolchain/loan_pair_routes.py"
@@ -188,6 +190,9 @@ def _reconstruction_census() -> None:
     changed = deepcopy(handoff)
     changed["local_producers"]["Q25fg"]["live_check"]["siblings"][sibling]["accepted"] = False
     reject(changed, "siblings")
+    changed = deepcopy(handoff)
+    changed["local_producers"]["Q25bx"]["live_check"]["rocq_replayed"] = False
+    reject(changed, "Q25bx rocq_replayed")
     for path in (
         "tools/toolchain/__init__.py", "tools/toolchain/hashing.py", "tools/toolchain/commit_trace.py",
         "tools/toolchain/source.py", "tools/toolchain/elaborate_protocol.py", "tools/toolchain/elaborate.py",
