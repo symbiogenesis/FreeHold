@@ -12,6 +12,7 @@ import re
 import subprocess
 import sys
 import tempfile
+from collections import deque
 from collections.abc import Callable
 from contextlib import redirect_stderr, redirect_stdout
 from dataclasses import asdict, replace
@@ -1015,55 +1016,6 @@ _FLOCK = re.compile(r"\bflock\b")
 _PYTHON_LOCKS = {"fcntl": "flock", "filelock": "lock_descriptor"}
 
 
-def _docstrings(tree: ast.Module) -> set[int]:
-    """The identities of a source's docstring constants: the bare string a module,
-    class or function body opens with."""
-    found: set[int] = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Module | ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef) and node.body:
-            first = node.body[0]
-            if (isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant)
-                    and isinstance(first.value.value, str)):
-                found.add(id(first.value))
-    return found
-
-
-def _python_flock_sites(name: str, text: str) -> set[tuple[str, str]]:
-    """Each (module, innermost function) that reaches `flock` in one Python source
-    directly or via filelock's descriptor API. Count attributes, imports and any
-    string other than a docstring that names it, wherever the string sits, so that an
-    argv built before it is run, a constant spread into a call and a lookup by name
-    such as `vars(fcntl)['flock']` are sites."""
-    tree = ast.parse(text)
-    bound = {alias.asname or _PYTHON_LOCKS[node.module] for node in ast.walk(tree)
-             if isinstance(node, ast.ImportFrom) and node.module is not None
-             and node.module in _PYTHON_LOCKS
-             for alias in node.names if alias.name in {_PYTHON_LOCKS[node.module], "*"}}
-    docstrings = _docstrings(tree)
-    sites: set[tuple[str, str]] = set()
-
-    def reaches(node: ast.AST) -> bool:
-        if isinstance(node, ast.Attribute):
-            return node.attr in _PYTHON_LOCKS.values()
-        if isinstance(node, ast.Name):
-            return node.id in bound
-        if not isinstance(node, ast.Constant) or id(node) in docstrings:
-            return False
-        value = node.value.decode("latin-1") if isinstance(node.value, bytes) else node.value
-        return isinstance(value, str) and (_FLOCK.search(value) is not None
-                                           or re.search(r"\block_descriptor\b", value) is not None)
-
-    def visit(node: ast.AST, owner: str) -> None:
-        for child in ast.iter_child_nodes(node):
-            inner = child.name if isinstance(child, ast.FunctionDef | ast.AsyncFunctionDef) else owner
-            if reaches(child):
-                sites.add((name, owner))
-            visit(child, inner)
-
-    visit(tree, "<module>")
-    return sites
-
-
 # POSIX record locks: `lockf` and `fcntl`'s `F_SETLK` family, with the large-file
 # spellings glibc declares, `lockf64`, `F_SETLK64` and `F_SETLKW64`, the last two of
 # which Python's `fcntl` also exports; `F_OFD_SETLK` and `F_OFD_SETLKW` have none. A
@@ -1074,28 +1026,81 @@ _RECORD_LOCKS = frozenset({"lockf", "lockf64", "F_SETLK", "F_SETLKW", "F_SETLK64
 _RECORD_LOCK = re.compile(r"\b(?:lockf(?:64)?|F_(?:OFD_)?SETLKW?(?:64)?)\b")
 
 
-def _python_record_locks(name: str, text: str) -> list[str]:
-    """Each reference to a POSIX record lock in one Python source: an attribute or a
-    name spelled as one, an import of one from any module, reported at the import
-    whatever name it binds, or a string other than a docstring that names one."""
-    tree = ast.parse(text)
-    docstrings = _docstrings(tree)
-    found: list[str] = []
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Attribute):
-            spelled = node.attr in _RECORD_LOCKS
-        elif isinstance(node, ast.Name):
-            spelled = node.id in _RECORD_LOCKS
-        elif isinstance(node, ast.alias):
-            spelled = node.name in _RECORD_LOCKS
-        elif isinstance(node, ast.Constant) and id(node) not in docstrings:
-            value = node.value.decode("latin-1") if isinstance(node.value, bytes) else node.value
-            spelled = isinstance(value, str) and _RECORD_LOCK.search(value) is not None
-        else:
-            continue
-        if spelled:
-            found.append(f"{name}:{node.lineno}: a POSIX record lock")
-    return found
+class _PythonLocks:
+    """Collect lock sites in one breadth-first traversal of each Python source.
+
+    The traversal carries the innermost function and preserves ast.walk order for
+    diagnostics. Imported lock names bind across the whole source, even if the
+    import follows a use. Docstrings can name launch flags but are not lock sites.
+    """
+
+    def __init__(self) -> None:
+        self.sites: set[tuple[str, str]] = set()
+        self.records: list[str] = []
+        self.launchers: set[str] = set()
+        self.callers = 0
+        self.invalid_caller = ""
+
+    def scan(self, name: str, tree: ast.Module) -> None:
+        filename = name.rsplit("/", 1)[-1]
+        bound: set[str] = set()
+        uses: set[tuple[str, str]] = set()
+        docstrings: set[ast.Constant] = set()
+        pending: deque[tuple[ast.AST, str]] = deque([(tree, "<module>")])
+        while pending:
+            node, owner = pending.popleft()
+            if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+                owner = node.name
+            pending.extend((child, owner) for child in ast.iter_child_nodes(node))
+            if isinstance(node, ast.Module | ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef):
+                first = node.body[0] if node.body else None
+                if (isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant)
+                        and isinstance(first.value.value, str)):
+                    docstrings.add(first.value)
+            elif isinstance(node, ast.ImportFrom) and node.module is not None and node.module in _PYTHON_LOCKS:
+                lock = _PYTHON_LOCKS[node.module]
+                bound.update(alias.asname or lock for alias in node.names if alias.name in {lock, "*"})
+            elif isinstance(node, ast.Call):
+                self._caller(filename, node)
+            elif isinstance(node, ast.Attribute):
+                if node.attr in _PYTHON_LOCKS.values():
+                    self.sites.add((name, owner))
+                if node.attr in _RECORD_LOCKS:
+                    self._record(name, node.lineno)
+            elif isinstance(node, ast.Name):
+                uses.add((node.id, owner))
+                if node.id in _RECORD_LOCKS:
+                    self._record(name, node.lineno)
+            elif isinstance(node, ast.alias):
+                if node.name in _RECORD_LOCKS:
+                    self._record(name, node.lineno)
+            elif isinstance(node, ast.Constant):
+                if isinstance(node.value, str) and node.value.startswith("--blkdev-image"):
+                    self.launchers.add(name)
+                if node in docstrings:
+                    continue
+                value = node.value.decode("latin-1") if isinstance(node.value, bytes) else node.value
+                if not isinstance(value, str):
+                    continue
+                if _FLOCK.search(value) or re.search(r"\block_descriptor\b", value):
+                    self.sites.add((name, owner))
+                if _RECORD_LOCK.search(value):
+                    self._record(name, node.lineno)
+        self.sites.update((name, owner) for symbol, owner in uses if symbol in bound)
+
+    def _record(self, name: str, line: int) -> None:
+        self.records.append(f"{name}:{line}: a POSIX record lock")
+
+    def _caller(self, filename: str, call: ast.Call) -> None:
+        if not ((isinstance(call.func, ast.Attribute) and call.func.attr == "_hold")
+                or (filename == "proofs.py" and isinstance(call.func, ast.Name) and call.func.id == "_hold")):
+            return
+        self.callers += 1
+        arg = call.args[0] if call.args else None
+        if not self.invalid_caller and not (isinstance(arg, ast.Call) and (
+                (isinstance(arg.func, ast.Name) and arg.func.id == "workspace")
+                or (isinstance(arg.func, ast.Attribute) and arg.func.attr == "workspace"))):
+            self.invalid_caller = f"{filename}:{call.lineno} flocks a directory other than the proof workspace"
 
 
 # The one recognized shell form: `flock` with option flags and a numeric descriptor,
@@ -1220,14 +1225,13 @@ def _c_unread_locks(text: str) -> int:
     return len(_C_UNREAD_LOCK.findall(_c_code(text)))
 
 
-def _campaign_lock(text: str) -> str | None:
+def _campaign_lock(tree: ast.Module) -> str | None:
     """The target, as source, of the `hold_lock` that a module's `run` holds across its
     whole body, or `None` unless every statement after its docstring sits inside one
     `with` whose first item is `hold_lock(<target>, ...)`, and every `--blkdev-image*`
     string the module spells sits in that `with`'s body: a `with` enters its items left
     to right, so an item before the lock runs unheld, and a block image passed from
     anywhere else can be launched without the lock."""
-    tree = ast.parse(text)
     run = next((node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == "run"), None)
     if run is None:
         return None
@@ -1255,6 +1259,25 @@ def _producer_lock_scanners_fail_closed() -> None:
     site, a shell or C `flock` outside the one recognized form is reported rather than
     passed over, and so is a POSIX record lock, in its large-file spelling too, or a
     numbered `flock` system call."""
+    def probe(text: str) -> _PythonLocks:
+        locks = _PythonLocks()
+        locks.scan("probe.py", ast.parse(text))
+        return locks
+
+    mixed = probe('"""--blkdev-image-create"""\n'
+                  'def take():\n    alias = grab\n    fcntl.lockf(fd)\n'
+                  'from fcntl import flock as grab\n'
+                  'cmd = b"\\x66lock"\nimage = "--blkdev-\\x69mage"\n'
+                  'other = b"\\x6cockf"\nproofs._hold(wrong())\nproofs._hold(workspace())\n')
+    ensure(mixed.sites == {("probe.py", "take"), ("probe.py", "<module>")}
+           and mixed.records == [f"probe.py:{line}: a POSIX record lock" for line in (8, 4)]
+           and mixed.launchers == {"probe.py"} and mixed.callers == 2
+           and mixed.invalid_caller.startswith("probe.py:9 "),
+           "late imports, escaped strings, record order and workspace calls must survive one traversal")
+    ensure(probe('"""--blkdev-image-create"""').launchers == {"probe.py"}
+           and probe('flag = "--blkdev-\\x69mage"').launchers == {"probe.py"},
+           "both docstrings and escaped launchers must be classified")
+
     for text, owner in (("from fcntl import flock as grab\ndef take(fd):\n    grab(fd, 2)\n", "take"),
                         ("from filelock import lock_descriptor as grab\ndef take(fd):\n    grab(fd)\n", "take"),
                         ("import filelock\ndef take(fd):\n    filelock.lock_descriptor(fd)\n", "take"),
@@ -1270,11 +1293,11 @@ def _producer_lock_scanners_fail_closed() -> None:
                         ("import fcntl\ndef take(fd):\n    vars(fcntl)['flock'](fd, 2)\n", "take"),
                         ('X = 1\n"""flock, after a statement, is no docstring."""\n', "<module>"),
                         ("import fcntl\ntake = fcntl.flock\n", "<module>")):
-        found = _python_flock_sites("probe.py", text)
+        found = probe(text).sites
         ensure(found == {("probe.py", owner)}, f"the Python scan must find {text!r}, got {found}")
-    ensure(_python_flock_sites("probe.py", '"""flock is described, not called."""\n'
-                                           'class C:\n    """Nor is flock here."""\n'
-                                           'def f():\n    """Nor here: flock."""\n') == set(),
+    ensure(probe('"""flock is described, not called."""\n'
+                 'class C:\n    """Nor is flock here."""\n'
+                 'def f():\n    """Nor here: flock."""\n').sites == set(),
            "a docstring naming flock is not a site")
     for text in ('flock -x "$dir/work.lock" true\n',
                  '(\n    flock --exclusive 9\n) 9>"$dir/state.json"\n',
@@ -1308,11 +1331,11 @@ def _producer_lock_scanners_fail_closed() -> None:
                        ("from posix import lockf as grab\ndef take(fd):\n    grab(fd, 1, 0)\n", 1),
                        ("import ctypes\ndef take(fd):\n    getattr(ctypes.CDLL(None), 'lockf')(fd, 1, 0)\n", 3),
                        ("import ctypes\ndef take(fd):\n    ctypes.CDLL(None).lockf64(fd, 1, 0)\n", 3)):
-        found = _python_record_locks("probe.py", text)
+        found = probe(text).records
         ensure(found == [f"probe.py:{line}: a POSIX record lock"],
                f"the Python scan must report the record lock in {text!r} at line {line}, got {found}")
-    ensure(_python_record_locks("probe.py", '"""lockf and F_SETLK are described."""\n'
-                                            "import fcntl\ndef take(fd):\n    fcntl.flock(fd, 2)\n") == [],
+    ensure(probe('"""lockf and F_SETLK are described."""\n'
+                 "import fcntl\ndef take(fd):\n    fcntl.flock(fd, 2)\n").records == [],
            "a docstring naming a record lock, and a flock, are no record locks")
     for text, count in (("int f(int fd) { return lockf(fd, F_LOCK, 0); }\n", 1),
                         ("int f(int fd) { return lockf64(fd, F_LOCK, 0); }\n", 1),
@@ -1322,16 +1345,19 @@ def _producer_lock_scanners_fail_closed() -> None:
                         ("syscall(SYS_flock, fd, 2); syscall(__NR_flock, fd, 8);\n", 2),
                         ("/* lockf(fd), F_SETLK */ int fd; // syscall(SYS_flock, fd, 2)\n", 0)):
         ensure(_c_unread_locks(text) == count, f"the C scan must count {count} in {text!r}")
-    ensure(_campaign_lock('def run(root, output):\n    """Held throughout."""\n'
-                          '    with env.hold_lock(output.parent / "persistence", "x"):\n'
-                          '        launch(output)\n') == "output.parent / 'persistence'",
+    def campaign(text: str) -> str | None:
+        return _campaign_lock(ast.parse(text))
+
+    ensure(campaign('def run(root, output):\n    """Held throughout."""\n'
+                    '    with env.hold_lock(output.parent / "persistence", "x"):\n'
+                    '        launch(output)\n') == "output.parent / 'persistence'",
            "a run whose whole body sits inside its lock names the lock's target")
-    ensure(_campaign_lock('def run(root, output):\n    with env.hold_lock(output, "x"), open(output) as stream:\n'
-                          '        launch(stream)\n') == "output",
+    ensure(campaign('def run(root, output):\n    with env.hold_lock(output, "x"), open(output) as stream:\n'
+                    '        launch(stream)\n') == "output",
            "an item after the lock enters with it held")
-    ensure(_campaign_lock('def run(root, output):\n    with env.hold_lock(output, "x"):\n'
-                          '        def execute(image):\n            emulate(["--blkdev-image", image])\n'
-                          '        execute(output)\n') == "output",
+    ensure(campaign('def run(root, output):\n    with env.hold_lock(output, "x"):\n'
+                    '        def execute(image):\n            emulate(["--blkdev-image", image])\n'
+                    '        execute(output)\n') == "output",
            "a block image passed from inside the lock is held")
     for text in ('def run(root, output):\n    launch(output)\n'
                  '    with env.hold_lock(output, "x"):\n        launch(output)\n',
@@ -1342,7 +1368,7 @@ def _producer_lock_scanners_fail_closed() -> None:
                  'def run(root, output):\n    with env.hold_lock(output, "x"):\n        launch(output)\n',
                  'IMAGE = "--blkdev-image"\ndef run(root, output):\n'
                  '    with env.hold_lock(output, "x"):\n        emulate([IMAGE, output])\n'):
-        ensure(_campaign_lock(text) is None,
+        ensure(campaign(text) is None,
                f"a run not wholly inside a lock, or a block image outside it, holds none: {text!r}")
 
 
@@ -1358,15 +1384,19 @@ def _producer_lock_inventory() -> None:
                   ("vos/openssl.py", "install"),  # <private prefix>/.install.lock
                   ("vos/fanout_retire.py", "retain_native")}  # the retirement itself
     directories = {("vos/cli/proofs.py", "_hold")}
-    sources = _tool_sources("*.py")
-    sites = set().union(*(_python_flock_sites(path.relative_to(TOOLS).as_posix(),
-                                              path.read_text(encoding="utf-8")) for path in sources))
+    locks = _PythonLocks()
+    campaign: ast.Module | None = None
+    for path in _tool_sources("*.py"):
+        name = path.relative_to(TOOLS).as_posix()
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        locks.scan(name, tree)
+        if name == "vos/block_persistence.py":
+            campaign = tree
+    sites = locks.sites
     ensure(directories | {("vos/env.py", "_flock"), ("vos/cli/fanout.py", "_exclusive")} <= sites,
            f"precondition: the scan finds the known flock sites, got {sites}")
     ensure(sites <= lock_files | directories, f"unclassified flock sites: {sites - lock_files - directories}")
-    records = [found for path in sources
-               for found in _python_record_locks(path.relative_to(TOOLS).as_posix(), path.read_text(encoding="utf-8"))]
-    ensure(not records, f"unclassified POSIX record locks: {records}")
+    ensure(not locks.records, f"unclassified POSIX record locks: {locks.records}")
     # Native producers' own locks, by file. The emulator flocks a `--blkdev-image`,
     # which the tools pass only from `block_persistence.run`, under the
     # `persistence.lock` that `run` holds in its output's directory across its whole
@@ -1385,32 +1415,14 @@ def _producer_lock_inventory() -> None:
            f"unclassified native flock sites (file: calls, None where one is not a call): {counts}")
     ensure(not any(unread.values()),
            f"unclassified native record locks and numbered flock system calls (file: count): {unread}")
-    launchers = {path.relative_to(TOOLS).as_posix() for path in sources
-                 if any(isinstance(node, ast.Constant) and isinstance(node.value, str)
-                        and node.value.startswith("--blkdev-image")
-                        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))))}
-    ensure(launchers == {"vos/block_persistence.py"},
-           f"only the persistence campaign passes the emulator a block image, got {launchers}")
-    held = _campaign_lock((TOOLS / "vos" / "block_persistence.py").read_text(encoding="utf-8"))
+    ensure(locks.launchers == {"vos/block_persistence.py"},
+           f"only the persistence campaign passes the emulator a block image, got {locks.launchers}")
+    held = _campaign_lock(campaign) if campaign is not None else None
     ensure(held == "output.parent / 'persistence'",
            "block_persistence.run must hold its output directory's persistence.lock across its whole body, "
            f"and spell every block image inside it, got {held}")
-    callers = 0
-    for path in sources:
-        tree = ast.parse(path.read_text(encoding="utf-8"))
-        for call in ast.walk(tree):
-            if not isinstance(call, ast.Call) or not (
-                    (isinstance(call.func, ast.Attribute) and call.func.attr == "_hold")
-                    or (path.name == "proofs.py" and isinstance(call.func, ast.Name)
-                        and call.func.id == "_hold")):
-                continue
-            callers += 1
-            argument = call.args[0] if call.args else None
-            ensure(isinstance(argument, ast.Call) and (
-                (isinstance(argument.func, ast.Name) and argument.func.id == "workspace")
-                or (isinstance(argument.func, ast.Attribute) and argument.func.attr == "workspace")),
-                f"{path.name}:{call.lineno} flocks a directory other than the proof workspace")
-    ensure(callers > 0, "precondition: the proof workspace's lock callers are found")
+    ensure(not locks.invalid_caller, locks.invalid_caller)
+    ensure(locks.callers > 0, "precondition: the proof workspace's lock callers are found")
     lane = Path("/nonexistent/build/lane-worker").resolve()
     with patch.object(proofs_cli.proofenv, "lane_of", return_value="worker"), \
             patch.object(proofs_cli.proofenv, "lane_root", return_value=lane), \
