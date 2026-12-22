@@ -1734,6 +1734,15 @@ def _packet_lowering(source: Path, lane: Path, env: Mapping[str, str]) -> tuple[
         return publication, emitted.read_bytes()
 
 
+def _prepared_header(pilot: Path, expected: str) -> bytes:
+    """Read the reviewed report once. The common reader binds it to the live pilot and compiler."""
+    path = pilot.parent / "packet-header.json"
+    _require(path.is_file() and not path.is_symlink(), f"missing or redirected packet header: {path}")
+    raw = path.read_bytes()
+    _require(_sha256(raw) == expected, "prepared packet header digest differs")
+    return raw
+
+
 def replay_q25ba(
     root: Path,
     source: Path,
@@ -1747,6 +1756,7 @@ def replay_q25ba(
     allow_gallina_change: bool = False,
     fresh: bool = False,
     prepared_pilot: Path | None = None,
+    prepared_header_sha256: str | None = None,
     reuse_ctx: Mapping[str, Any] | None = None,
 ) -> tuple[dict[str, Any], list[retained_evidence.Member]]:
     """Run HoldFast Q25ba packet-validator and protected-entry development replay."""
@@ -2102,6 +2112,8 @@ def replay_q25ba(
             )
 
         def _run_clight(command: str) -> bytes:
+            if command == "check-packet-header" and prepared_header_sha256 is not None:
+                return _prepared_header(pilot_dir, prepared_header_sha256)
             clight_env = dict(env)
             clight_env["PYTHONPYCACHEPREFIX"] = str(q_lane / "pycache" / command)
             # The immutable switch lives outside the isolated HoldFast build root.
@@ -3430,6 +3442,7 @@ def stage_replay(
     allow_gallina_change: bool = False,
     fresh: bool = False,
     prepared_pilot: Path | None = None,
+    prepared_header_sha256: str | None = None,
 ) -> dict[str, Any]:
     """Run selected HoldFast replays in WSL and stage bundle members under `staging_dir`."""
     pin_doc = holdfast_pin.load_pin(root)
@@ -3448,6 +3461,10 @@ def stage_replay(
     scopes = only or holdfast_pin.REPLAY_KINDS
     if prepared_pilot is not None:
         _require(not fresh and "q25ba" in scopes, "--prepared-pilot requires Q25ba without --fresh")
+    if prepared_header_sha256 is not None:
+        _require(prepared_pilot is not None and holdfast_handoff_census.requires_packet_header(resolved)
+                 and re.fullmatch(r"[0-9a-f]{64}", prepared_header_sha256) is not None,
+                 "--prepared-header-sha256 requires --prepared-pilot, a header replay and a lowercase SHA-256")
     for scope in scopes:
         _require(scope in holdfast_pin.REPLAY_KINDS, f"unknown replay scope: {scope!r}")
 
@@ -3506,6 +3523,7 @@ def stage_replay(
                     allow_gallina_change=allow_gallina_change,
                     fresh=fresh,
                     prepared_pilot=prepared_pilot,
+                    prepared_header_sha256=prepared_header_sha256,
                     reuse_ctx=q25ba_reuse,
                 )
                 bundle_name = f"holdfast-q25ba-{short}-{date_stamp}"

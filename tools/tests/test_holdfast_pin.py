@@ -642,14 +642,37 @@ def _prepared_pilot_scope() -> None:
             patch.object(holdfast_pin_cli, "find_root", return_value=root),
             patch.object(holdfast_pin_replay, "stage_replay", return_value=staged) as stage,
         ):
-            rc = holdfast_pin_cli.main(["replay", "--holdfast", str(repo), "--prepared-pilot", str(pilot)])
+            header = pilot.parent / "packet-header.json"
+            header.write_bytes(b"original")
+            digest = holdfast_pin_replay._sha256(header.read_bytes())
+            rc = holdfast_pin_cli.main(["replay", "--holdfast", str(repo), "--prepared-pilot", str(pilot),
+                                        "--prepared-header-sha256", digest])
         ensure(rc == 0 and stage.call_args.kwargs["prepared_pilot"] == pilot, "prepared pilot directory lost")
+        ensure(stage.call_args.kwargs["prepared_header_sha256"] == digest, "prepared header identity lost")
+        ensure(holdfast_pin_replay._prepared_header(pilot, digest) == b"original", "prepared header lost")
+        header.write_bytes(b"substituted")
+        try:
+            holdfast_pin_replay._prepared_header(pilot, digest)
+        except ValueError as error:
+            ensure("digest differs" in str(error), str(error))
+        else:
+            raise AssertionError("accepted a changed packet header")
 
         inspection = {
             "target_revision": staged["target_revision"], "already_current": False,
             "reuse_toml_changed": False, "licenses_tree_changed": False, "menhir_fork_changed": False,
         }
         with patch.object(holdfast_pin, "inspect_holdfast", return_value=inspection):
+            for directory, sha in ((None, digest), (pilot, "invalid")):
+                try:
+                    holdfast_pin_replay.stage_replay(
+                        root, repo, date_stamp="20261221", staging_dir=root / "out",
+                        prepared_pilot=directory, prepared_header_sha256=sha,
+                    )
+                except ValueError as error:
+                    ensure("--prepared-header-sha256" in str(error), str(error))
+                else:
+                    raise AssertionError("accepted unbound prepared header")
             for fresh, scopes in ((True, ("q25ba",)), (False, ("q35",))):
                 try:
                     holdfast_pin_replay.stage_replay(

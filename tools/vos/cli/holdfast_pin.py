@@ -343,6 +343,7 @@ def _cmd_replay(root: Path, args: argparse.Namespace) -> int:
         allow_gallina_change=args.allow_gallina_change,
         fresh=args.fresh,
         prepared_pilot=args.prepared_pilot,
+        prepared_header_sha256=args.prepared_header_sha256,
     )
     print(json.dumps({
         "previous_revision": staged["previous_revision"],
@@ -533,6 +534,10 @@ def main(argv: list[str] | None = None) -> int:
     p_replay.add_argument(
         "--prepared-pilot", type=Path,
         help="check prepare-freehold output from the selected guest lane, including its original run artifacts",
+    )
+    p_replay.add_argument(
+        "--prepared-header-sha256",
+        help="with --prepared-pilot, check the separately reviewed packet-header.json beside the pilot directory",
     )
 
     p_publish = sub.add_parser("publish", help="publish staged replay bundles on the host and sync pin/docs")
