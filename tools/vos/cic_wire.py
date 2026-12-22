@@ -13,7 +13,8 @@ PROOF = "proofs/ProofSupport.v"
 PLUGIN = "tools/cic-wire/fh_cic_wire.ml"
 TRIAL = "tools/cic-wire/Trial.v"
 INPUTS = (PROOF, PLUGIN, TRIAL, "tools/vos/cic_wire.py", "tools/vos/cli/cic_corpus.py")
-QUERY = 'Require ProofSupport.\nDeclare ML Module "fh_cic_wire".\n'
+ISOLATED = 'Declare ML Module "fh_cic_wire".\n'
+QUERY = 'Require ProofSupport.\n' + ISOLATED
 READERS = ("stored", "indexed", "shared")
 CHARGES = ("decode", "pass", "work", "arena", "stack", "bytes", "sealed")
 # [Reviewed external use](../../THIRD-PARTY.md#used-by-the-build-not-conveyed).
@@ -94,6 +95,18 @@ def _check_credits(work: Path, environment: dict[str, str], rocq: str,
     return f" credit_laws={CREDIT_LAWS} measured={receipts.digest(work / 'Measured.v')}"
 
 
+def _isolated(work: Path, environment: dict[str, str], rocq: str, result: str) -> None:
+    """Replay the two committed files in a separate kernel without the prelude."""
+    _, original, sealed, envelope, refutation = result.rsplit(" ", 4)
+    child = {**environment, "FH_CIC_STAGE": "replay",
+             "FH_CIC_ORIGINAL": envelope.removeprefix("envelope="),
+             "FH_CIC_SEALED": refutation.removeprefix("refutation=")}
+    (work / "Isolated.v").write_text(ISOLATED, encoding="ascii")
+    response = _run(work, child, rocq, "c", "-q", "-noinit", "Isolated.v")
+    if response.removesuffix("\n") != f"isolated prefix passed {original} {sealed}":
+        raise ValueError(f"wrong CIC isolated replay identities: {response[:300]}")
+
+
 def replay(root: Path, credit_laws: Path | None = None) -> str:
     """Compile one module and plugin in a fresh guest directory, leaving the proof gate untouched."""
     switch = proofenv.opam_root() / proofenv.ROCQ_SWITCH
@@ -126,9 +139,11 @@ def replay(root: Path, credit_laws: Path | None = None) -> str:
                     receipts.digest(work / "ProofSupport.vo")]
         identity = receipts.digest_bytes("\n".join(material).encode("ascii"))
         environment["FH_CIC_BUILD"] = identity
+        environment["FH_CIC_STAGE"] = "export"
         result = verdict(_run(work, environment, rocq, "c", "-q", "Replay.v"))
+        _isolated(work, environment, rocq, result)
         credit = ("" if credit_laws is None else
                   _check_credits(work, environment, rocq, credit_laws, result))
         if sources != receipts.file_digests(root, INPUTS):
             raise ValueError("CIC sources changed during replay")
-        return f"{result} build={identity}{credit}"
+        return f"{result} build={identity} isolated=passed{credit}"

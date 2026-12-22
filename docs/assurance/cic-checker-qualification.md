@@ -316,17 +316,14 @@ plugin, credit client and driver sources, Rocq executable and compiled proof
 object, plus BLAKE2b-256 identities for both envelopes and environments.
 Regenerate in the pinned switch to inspect the current bytes and charges.
 
-The `FreeHold-CIC-native/1` diagnostic envelope frames the build identity,
+The `FreeHold-CIC-native/2` diagnostic envelope frames the build identity,
 environment commitment, ordered declarations with projected universe
 constraints, proposition and proof. Strings use length-prefixed bytes.
 Lengths, tags and indices use minimal unsigned base-128 integers. The
-postfix reader uses an explicit operand stack. A declaration can reference
-earlier entries and constructors can reference the enclosing family.
-The reader checks the imported signatures and bodies against the compiled
-source. Replay begins with an empty environment, rebuilds the universe
-graph and checks each definition before extending the prefix. The native
-inductive packets still supply template and positivity information.
-The round trip checks constructor equality and exact re-encoding.
+postfix reader uses an explicit operand stack. Each reader compares decoded
+declarations, proposition and proof with the compiled source and checks
+exact re-encoding. The independent input to decoding consists of the bytes
+and expected build and envelope identities.
 
 The proof contains dependent elimination and reaches structural recursion.
 The control changes only the availability of `Nat.leb` for conversion.
@@ -337,6 +334,48 @@ The replay also applies a dependent identity, swaps two independently
 checked proofs, and requires distinct refusals for a bad application,
 non-decreasing recursive call, inconsistent universes, altered commitments
 and malformed frames, operands, references and declarations.
+
+#### Isolated prefix replay
+
+The [driver](../../tools/vos/cic_wire.py#_isolated) starts a second Rocq
+process with `-noinit` and loads only the plugin. It passes the original
+and sealed envelope digests separately from the files. Replay checks that
+every decoded global is absent from the process environment, rebuilds both
+prefixes from an empty kernel environment and returns their digests to the
+driver. Only the availability of `Corelib.Init.Nat.leb` may differ. For both
+the native default `indices_matter=true` and the selected profile's
+`indices_matter=false`, the process requires the original and restored
+proofs to pass and the sealed proof to fail at conversion. A successful
+command reports `isolated=passed`. Both files stay in the private trial
+directory until cleanup.
+
+The format admits unaliased file-qualified names, global universe levels
+identified by library and ordinal, and a separate template scope for each
+family. It covers finite single inductives with explicit parameters and
+syntactic arities. A template binds level variables to global defaults.
+Template qualities, local constraints, records, mutual blocks, section
+variables and quantified universe polymorphism are outside this trial.
+Earlier declarations are visible in a new entry. While reading a constructor
+type, the enclosing family is visible as a type only.
+
+The reader derives the number of indices and constructor arguments and
+binders from products and local definitions. Each postfix operand tracks
+the minimum number of surrounding binders it needs. The reader subtracts
+the binders introduced for each child before taking the maximum. This
+distinguishes a case predicate from its discriminant and gives each branch
+its own scope. The shared reader compares each subtree's closure decision
+with Rocq before considering reuse. Generated controls exercise each child
+at its scope limit and one index beyond it, using the actual case shapes.
+
+The native oracle checks every definition before adding it to the prefix.
+For each inductive it recovers the shared parameter context, converts
+self-references to the local family binder and invokes the kernel's
+inductive checker. Only the checked packet can enter the prefix. Its
+types, template defaults and case dimensions must match the decoded data.
+Controls with fresh commitments cover duplicate names and levels,
+premature references, an unbound template level and changed constructor
+parameters. Changing the successor type to `(nat -> nat) -> nat` must reach
+the kernel's strict positivity refusal.
 
 #### Cumulative work on the recursive proof
 
@@ -370,8 +409,7 @@ conversion and repeated conversion. Two passes that each fit alone must
 fail in the second pass when their shared allowance is one tick short.
 
 To check the accounting proof, supply the unmodified
-[HoldFast resource laws](https://github.com/symbiogenesis/HoldFast/blob/e81775977d77d8dfe36a05e1ec3507ec1404501e/tools/rocq/resource_credits.v)
-from the [reviewed edition](../../THIRD-PARTY.md#used-by-the-build-not-conveyed).
+[reviewed HoldFast resource laws](../../THIRD-PARTY.md#used-by-the-build-not-conveyed).
 Use a guest path on Windows.
 
 ```console
@@ -389,11 +427,12 @@ external law and generated client digests. The theorem takes the phase
 charges as inputs. Proving that every operation is covered by those
 charges remains a separate obligation.
 
-**M6.2b-0a remains open.** This differential supplies a reproducible
-native comparison on a real proof. It needs the independently checked
-serializer and PCUIC correspondence, a self-contained environment,
-the complete checker and conversion costs, and the instantiated soundness
-and assumption evidence before the checkpoint can pass. The diagnostic input
+**M6.2b-0a remains open.** The fixture now carries its own declaration
+environment. Native Rocq still supplies term construction, universe graph
+operations, positivity, typing, guard checking and general conversion.
+M6.2b-0a-ii requires the independent bounded judgment, serializer and
+environment correspondence to PCUIC, complete checker and conversion costs,
+and instantiated soundness and assumption evidence. The diagnostic input
 has no installed artifact or generation authority. The
 [offline consumer](../implementation/contracts/production-admission.md#offline-cic-consumer)
 still needs those proofs and bindings before it can apply this account.
