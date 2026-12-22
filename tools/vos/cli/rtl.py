@@ -538,7 +538,7 @@ def _mapped_bench(*, scalar_bus: bool) -> int:
         if scalar_bus:
             path = root / socmap.COMPOSITION
             _, memory, _ = socmap.composition(path.read_bytes())
-            dtb = socmap.dtb_address(memory)
+            dtb = socmap._bitvector(memory.get("dtb_address"), "memory.dtb_address")
             rom = config.integer(path, "platform", "boot_rom", "base")
             if rom is None or dtb < 8 or dtb % 8 or rom % 8 or rom <= dtb:
                 raise ValueError("expected a nonempty aligned DTB window")

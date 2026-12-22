@@ -337,11 +337,6 @@ def composition(raw: bytes) -> tuple[dict[str, Json], dict[str, Json], list[Regi
     return loaded, memory, regions
 
 
-def dtb_address(memory: dict[str, Json]) -> int:
-    """Read the first byte of the device tree in the composition's ROM region."""
-    return _bitvector(memory.get("dtb_address"), "memory.dtb_address")
-
-
 def emit(root: Path, bundle: sailbundle.Bundle | None = None) -> str:
     """Render the SoC map package from the composition and modeled revocation size."""
     path = root / COMPOSITION
@@ -362,7 +357,7 @@ def emit(root: Path, bundle: sailbundle.Bundle | None = None) -> str:
         "  // again where the blob is written, which is the only point its size is",
         "  // known (model/model/postlude/validate_config.sail).",
         f"  localparam logic [63:0] VosDtbAddress = "
-        f"{_hex64(dtb_address(memory))};",
+        f"{_hex64(_bitvector(memory.get('dtb_address'), 'memory.dtb_address'))};",
         "",
     ]
     lines += _regions(regions)

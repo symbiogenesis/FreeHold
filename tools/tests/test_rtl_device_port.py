@@ -87,7 +87,7 @@ def _scalar_bus() -> None:
     owner = json.loads(jsonc.strip_comments((root / socmap.COMPOSITION).read_text(encoding="utf-8")))
     bounds = (str(int(owner["memory"]["dtb_address"]["value"], 0)), str(owner["platform"]["boot_rom"]["base"]))
     ensure(launch.call_args.kwargs["args"][-2:] == bounds, "wrong device tree placement")
-    with (patch.object(rtl, "_check_device_registers"), patch.object(socmap, "dtb_address", return_value=1),
+    with (patch.object(rtl, "_check_device_registers"), patch.object(socmap, "_bitvector", return_value=1),
           patch.object(rtl, "_check_soc_map"), patch.object(rtl, "_image_bench") as launch,
           redirect_stdout(StringIO())):
         result = rtl.cmd_scalar_bus_check(Namespace())
