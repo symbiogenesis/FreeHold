@@ -226,26 +226,37 @@ The [register checkpoint](#register-and-control-transfer-checkpoint) tests
 selected consumers directly. Verify the paths through instruction decode,
 CSR access, memory and retirement when the staged core is attached.
 
-**The decoder decodes the standard line's encodings, not the model's.** The
-imported decoder places the capability instructions on the `OP` opcode with the
-RISC-V CHERI standard line's function codes, and the model places them on opcode
-`0b1011011` with ISAv9's. The delta's decoder row books only the hybrid decode,
-so the re-encoding is on no row.
+## Canonical capability decode
 
-**Which model instruction each set-bounds encoding becomes is part of that
-re-encoding, and the arm's exactness clear stays as imported until it is
-decided.** The staged
-`SCBNDS` clears the result's tag where the new bounds are inexact, which is
-`CSetBoundsExact`, and the immediate form `SCBNDSI` decodes to the same operation
-with the standard line's five-bit immediate, optionally scaled by sixteen. The
-model has no exact form: `CSetBounds` and `CSetBoundsImmediate` share
-`narrow_bounds`, which clears the tag only where the requested bounds leave the
-source's, and the immediate is an unscaled twelve-bit length
-(`cheri_insts.sail`, R-15-007k). `SCBNDSR`, the standard line's rounding
-form, carries no exactness clear. So
-the register form is either `CSetBounds` without the exactness clear or an
-excluded encoding, the immediate form is `CSetBoundsImmediate` with the model's
-immediate and no exactness clear, and neither is what the staged core does.
+The staged decoder takes a canonical 32-bit word. The [guarded edits](../../tools/rtl-width-transforms.json)
+replace the imported capability operations under `OP`, `OP-IMM` and
+`OP-IMM-32` with the ISAv9 map under `0x5b`. The
+[decoder reference](../../tools/vos/rtl_decode.py) derives word masks,
+operand layouts and immediate extension from the Sail-derived dialect
+table. It refuses an unclassified operation or overlap with an implemented
+row. Conditional moves (`cmovz`, `cmovn`), `cspecialrw`, `cloadtags` and
+`creclaim` remain illegal pending register merge, CSR and memory support.
+These are outstanding model operations.
+
+The [model instructions](../../model/model/extensions/CHERI/cheri_insts.sail)
+share `narrow_bounds` between the register and immediate forms (R-15-007k).
+Both select `SCBNDS`. The length is the low 36 bits of the register's
+integer view or an unsigned, unscaled twelve-bit immediate. Form the
+requested top at 37 bits. A sealed input or a request outside the source
+bounds clears the tag. Inexact rounding alone preserves it. The offset
+increment sign-extends its twelve-bit immediate. Keyed seal
+and unseal check the key's tag, seal, permission, bounds and object type.
+Unsealing with a local key localizes the result. Exact equality compares
+the entire decoded record.
+
+`LC` selects `MISC-MEM` function `010` with a nonzero destination.
+The zero destination is reserved for cache-block operations. Capability
+store selects `STORE` function `100`. The decoder rejects `fence.i`,
+capability-width atomics and all integer load-reserved and store-conditional
+forms (R-15-024, R-15-025). A second decoder instance in the bench enables
+`RVA` to check these reservation exclusions with a live `amoadd.w` control.
+The core keeps its atomic extension disabled. Retained atomic operations
+still need implementation and validation.
 
 ## Register and control transfer checkpoint
 
@@ -299,25 +310,34 @@ is open.
 
 ## Acceptance evidence
 
-At `b904b9f25`, with `upstream/cva6-cheri` at `0c7b3adf` and `upstream/mocha`
-at `61821593`, `rtl elaborate` passed both arms under Verilator 5.054.
-The curated inventory has 52 module kinds, 275 cells and 4,599 declared
-variables against the stock 63, 416 and 5,270. Eleven structures were
-removed by parameter. No unexplained or inert structure or changed-line
-width failure remained. The imported instruction and data caches remain.
+For the staged sources at `b792c9820`, with `upstream/cva6-cheri` at
+`0c7b3adf` and `upstream/mocha` at `61821593`, `rtl elaborate` passed both
+arms under Verilator 5.054. The curated inventory had 52 module kinds,
+275 cells and 4,608 declared variables against the stock 63, 416 and 5,270.
+Eleven structures were removed by parameter. No unexplained or inert
+structure or changed-line width failure remained. The imported instruction
+and data caches remain.
 
-`rtl scalarcheck` passed 56 controls in the
-[functional-unit bench](../../tools/cheri-equiv/vos_scalar_units_tb.sv).
-The bench drives the staged branch and capability units directly and
-checks data and trap helpers. `test --only test_rtl_width` passed eleven
-staging tests. These runs leave encoded fetch, reset sequencing in a live
-core, CSR instructions, retirement and cache replacement open.
+`rtl scalarcheck` passed 115,165 controls in the
+[staged-unit bench](../../tools/cheri-equiv/vos_scalar_units_tb.sv).
+For each of three source and destination pairs the decoder accepted
+8,555 of 32,768 function fields under `0x5b`. The bench checks operation,
+register selection and immediate transport on admission and the trap
+cause and word on refusal. It also tests retired encoding families,
+adjacent integer operations, jumps, capability transfers and functional
+units. It compares both bounds forms over every twelve-bit length, with
+a rounding witness and separate sealed and out-of-bounds cases. The unit
+tests share RTL format helpers with the implementation. Independent
+execution comparison, encoded fetch, live reset, CSR instructions,
+retirement and cache replacement remain open.
+`test --only test_rtl_width` passed twelve staging tests.
 
 **Width inventory.** The curated log contains 197 diagnostics beginning
 `%Warning-` (69 `WIDTHEXPAND`, 39 `WIDTHTRUNC`, 79 `SELRANGE`, 7 `UNSIGNED`,
-2 `CMPCONST` and 1 `ASCRANGE`). None of the width warnings reports a
-truncation from or expansion to 68 bits. Four direct variable selections
-of bits `[63:0]` or `[63:2]` from a 68-bit record remain in the elaborated
+2 `CMPCONST` and 1 `ASCRANGE`). The separate direct-selection review
+at `b904b9f25` found no warning of truncation from or expansion to 68
+bits. It found four direct variable selections
+of bits `[63:0]` or `[63:2]` from a 68-bit record in the elaborated
 JSON. Two read floating-point flags, one the third operand and one the
 non-CHERI fallback. All are outside the enabled configuration. This
 predicate misses slices folded into a wider packed structure and calls

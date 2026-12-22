@@ -3868,15 +3868,15 @@ A defect this repository's own work introduced and the same item closed is a `me
 
 **F-407** owed-act: the imported decoder places the capability instructions on the RISC-V CHERI standard line's encodings rather than the model's ISAv9 map, its `SCBNDS` arm is the exact form the model excludes and `SCBNDSI` takes a scaled five-bit immediate, and neither the re-encoding nor the capability-width atomic branch is on a delta row
 · Raised: R1b, in prose
-· Disposition: open, the decoder re-encoding and its delta rows, the atomic branch deleted at seam 4
+· Disposition: closed, the [canonical capability decode](../hardware/scalar-width-transform-contract.md#canonical-capability-decode) replaces the imported map and bounds semantics. The delta records the decoder and atomic changes. Pending model operations remain explicit illegal cases
 
 **F-408** owed-act: the delta's §2.2 load-unit row deletes load-mutable with the levels bits, where the model's load transitivity keeps it and adds load-global (R-15-074)
 · Raised: R1b, in prose
-· Disposition: open, the row corrected by the delta's owner, seam 4 implementing both transitivities
+· Disposition: closed, the [load-unit row](../hardware/rtl-reparameterization-delta.md#22-the-width-identity-outside-the-package) retains load-mutable and load-global separately from revocation
 
 **F-409** owed-act: the delta's §2.3 books `GCHI` and `SCHI` as width rows with a new slice, where the model excludes the upper-half pair as reconstruction (R-05-136)
 · Raised: R1b, in prose
-· Disposition: open, the rows corrected by the delta's owner, seam 4 deleting both arms and decode rows
+· Disposition: closed, the [functional-unit inventory](../hardware/rtl-reparameterization-delta.md#23-permissions-object-type-and-mode-in-the-functional-units) records deletion of both operations and decode rows
 
 **F-410** measurement: the width collapse made the data and fetch bounds tests modular, so an 8-byte access at 2^64-8 passed through any capability and a fetch at 2^36+0x100 passed under bounds [0,0x1000), on no delta row
 · Raised: R1b, in prose
@@ -3904,7 +3904,7 @@ A defect this repository's own work introduced and the same item closed is a `me
 
 **F-416** owed-act: the integer LR/SC rows remain decodable when `RVA` is set, where R-15-024 and R-15-025 exclude `Zalrsc`
 · Raised: R1b, in prose
-· Disposition: open, R1b's decoder curation
+· Disposition: closed, the [staged decoder](../hardware/scalar-width-transform-contract.md#canonical-capability-decode) rejects both operations across widths and ordering bits even with `RVA` enabled in the bench
 
 **F-417** owed-act: three root-minting paths stay behind disabled parameters, the debug DPC write and trap vector and the RVFI-DII `mtvec` reload taking the full code root, inert only at `DebugEn = 0` and `RVFI_DII = 0`
 · Raised: R1b, in prose
