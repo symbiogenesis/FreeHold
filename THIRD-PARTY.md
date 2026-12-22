@@ -31,19 +31,21 @@ identical root license text.
 
 | Component | Version or pin | Upstream | License | License text |
 | --- | --- | --- | --- | --- |
-| [ArenaPlan Python library](tools/arenaplan/) | [Git commit and file hashes](tools/memory-planner/arenaplan.json) | [symbiogenesis/ArenaPlan](https://github.com/symbiogenesis/ArenaPlan) | `Apache-2.0` | [LICENSE.md](LICENSE.md) |
+| [ArenaPlan library and models](tools/arenaplan/) | [Git commit and file hashes](tools/memory-planner/arenaplan.json) | [symbiogenesis/ArenaPlan](https://github.com/symbiogenesis/ArenaPlan) | `Apache-2.0` | [LICENSE.md](LICENSE.md) |
 | Curated Sail model, `model/` | `8f91355e` | `riscv/sail-riscv` | `BSD-2-Clause` | [model/LICENCE](model/LICENCE) |
 | Transplanted capability semantics | n/a | `CTSRD-CHERI/sail-cheri-riscv` | `BSD-2-Clause` | [model/LICENCE.cheri](model/LICENCE.cheri) |
 | Transcribed capability-helper properties, `model/model/unit_tests/cap_properties.sail` | `4da8fd10` | `CTSRD-CHERI/sail-cheri-riscv-verif` | `BSD-2-Clause` | [model/LICENCE.cheri-verif](model/LICENCE.cheri-verif) |
 | ELFIO | `660e9051`, on `main`; the header reports 3.14 | Serge Lamikhov-Center | `MIT` | `model/dependencies/elfio/LICENSE.txt` |
 | Berkeley SoftFloat | `7ba79654`, on `master`, with one locally changed file | The Regents of the University of California, John R. Hauser | `BSD-3-Clause` | `model/dependencies/softfloat/berkeley-softfloat-3/COPYING.txt` |
 
-FreeHold redistributes the unmodified ArenaPlan planner, contract and resource
-analysis, two-stack construction and synthetic inputs for its host tools.
-The selected revision's license and [NOTICE](tools/arenaplan/NOTICE.md) were
-reviewed with the source. The notice retains its upstream bytes under a Markdown
-filename. ArenaPlan's separate documentation, framework adapters, command-line
-driver, proof files and packaging are outside the import.
+FreeHold redistributes ArenaPlan's Python library, synthetic inputs,
+framework adapters, interface pins, optional native bridge sources and
+Rocq models. The [import command](tools/README.md#updating-arenaplan)
+adds only FreeHold's generated requirement manifests to the proofs.
+The selected revision's license and [NOTICE](tools/arenaplan/NOTICE.md)
+were reviewed with the source. The notice retains its upstream bytes
+under a Markdown filename. The standalone CLI, packaging, external
+frameworks, solver and checker implementations stay outside this import.
 
 These licenses are permissive. Redistribution must retain the applicable notices, conditions, and disclaimers; BSD-3-Clause also restricts endorsement using the holders' or contributors' names. None requires source disclosure or restricts a field of use.
 
@@ -162,8 +164,8 @@ complete hosted comparison. [Oracle qualification](tools/ci/README.md#openssl-or
 The [candidate integration](docs/implementation/static-memory/candidates.md)
 fetches idealloc's `coreba` implementation at the revision and source hashes in
 [its manifest](tools/memory-planner/idealloc.json). Its upstream MIT license is
-read before integration and retained with the fetched source. The tracked Rust
-bridge is authored here. The Rust toolchain is installed from the same
+read before integration and retained with the fetched source. ArenaPlan supplies the tracked
+[Rust bridge](tools/arenaplan/native/idealloc/bridge.rs). The Rust toolchain is installed from the same
 hash-pinned 1.100.1 component archives as the optional Isla tools, whose license
 reading is recorded under [Sail agent assistance references](#sail-agent-assistance-references).
 Rust tooling, Cargo dependencies, caches, source and executables stay in the
@@ -174,8 +176,9 @@ in a FreeHold image.
 The [certificate integration](docs/implementation/static-memory/certificates.md)
 fetches `lrat_isa` and CaDiCaL using [its pinned manifest](tools/memory-planner/certificates.json).
 Both upstream MIT license texts are read and hashed before incorporation and
-remain beside the downloaded source. The tracked native I/O harness is authored
-here; the upstream LLVM checker and solver are fetched into the guest build lane.
+remain beside the downloaded source. ArenaPlan supplies the tracked
+[I/O harness](tools/arenaplan/native/certificates/checker_main.cpp).
+The upstream LLVM checker and solver are fetched into the guest build lane.
 Compiling the upstream generated LLVM is distinct from rebuilding its Isabelle
 proofs. The integration records its parser, harness, compiler and runtime boundary
 and makes no new HoldFast compiler or production admission claim.
@@ -1390,7 +1393,7 @@ TFLite Micro's planner interface at `4eaa491c1c8dedd9a3baf421968afd0d5b82f6aa`
 was read on 2026-11-08. Its Apache-2.0 `LICENSE` is byte-identical to the recorded
 reading. The planner's method signatures are unchanged; its quoted include closure
 consists of the planner header and `micro/micro_common.h`.
-The [interface pin](tools/memory-planner/interfaces.json) records their hashes;
+The [interface pin](tools/arenaplan/native/interfaces.json) records their hashes;
 the native `memory-planner demo-tflm` owns their compile and execution check.
 
 ### Candidates whose terms decide a consumer

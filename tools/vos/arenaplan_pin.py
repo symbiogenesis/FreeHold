@@ -9,8 +9,14 @@ REPOSITORY = "https://github.com/symbiogenesis/ArenaPlan"
 MANIFEST = "tools/memory-planner/arenaplan.json"
 PACKAGE = "tools/arenaplan"
 NOTICE = f"{PACKAGE}/NOTICE.md"
-MODULES = ("__init__", "_corpus", "_intervals", "_stacks", "contracts", "core", "resources", "structure")
-SOURCES = tuple(f"{PACKAGE}/{name}.py" for name in MODULES)
+MODULES = ("__init__", "_corpus", "_intervals", "_stacks", "adapters", "certificates", "contracts",
+           "core", "idealloc", "resources", "structure")
+NATIVE = ("interfaces.json", "tflm_checked_plan.h", "tflm_demo.cpp",
+          "idealloc/bridge.rs", "certificates/checker_main.cpp")
+PROOFS = tuple(f"proofs/MemoryPlanner{name}.v" for name in ("Contracts", "Resources", "Certificates"))
+LIBRARY = (tuple(f"{PACKAGE}/{name}.py" for name in MODULES)
+           + tuple(f"{PACKAGE}/native/{name}" for name in NATIVE))
+SOURCES = LIBRARY + PROOFS
 
 
 def source_identity(root: Path, *additional: str) -> dict[str, str]:

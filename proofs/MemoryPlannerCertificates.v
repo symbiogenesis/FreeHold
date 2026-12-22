@@ -1,6 +1,7 @@
 (* SPDX-License-Identifier: Apache-2.0 *)
 (* =========================================================================
    MemoryPlannerCertificates.v
+   Adapted from FreeHold for ArenaPlan. See NOTICE for provenance.
 
    Bidirectional finite one-hot encoding for optional host LRAT placement
    certificates.

@@ -1,10 +1,11 @@
 (* SPDX-License-Identifier: Apache-2.0 *)
 (* =========================================================================
    MemoryPlannerResources.v
+   Adapted from FreeHold for ArenaPlan. See NOTICE for provenance.
 
    Logical credit and elapsed-bound arithmetic for preallocated component
    request slots (see
-   [resource-contracts.md](../docs/implementation/static-memory/resource-contracts.md)
+   [contracts.md](https://github.com/symbiogenesis/ArenaPlan/blob/main/docs/contracts.md)
    and [MemoryPlannerContracts.v](MemoryPlannerContracts.v)).
 
    Model and theorems:
