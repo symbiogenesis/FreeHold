@@ -10,10 +10,12 @@ from pathlib import Path
 from typing import Any
 
 import arenaplan
+from arenaplan import adapters, certificates, idealloc
 from arenaplan import contracts as arena_contracts
 from arenaplan import resources as arena_resources
+from arenaplan._corpus import service_demo
 from tests.harness import TOOLS, Case, ensure
-from vos import arenaplan_pin
+from vos import arenaplan_pin, memory_planner_candidates, memory_planner_certificates
 from vos import memory_planner as planner
 from vos import memory_planner_resources as resources
 from vos.cli import memory_planner as cli
@@ -32,6 +34,11 @@ def shared_library() -> None:
            "the command must import ArenaPlan from this checkout")
     ensure(planner.plan is arenaplan.plan and planner.solve is arenaplan.solve
            and planner.check_placement is arenaplan.check_placement
+           and cli.adapters.MiniMallocSolver is adapters.MiniMallocSolver
+           and cli.adapters.ExecuTorchAlgorithm is adapters.ExecuTorchAlgorithm
+           and cli.service_demo is service_demo
+           and memory_planner_candidates.IdeallocCandidate is idealloc.IdeallocCandidate
+           and memory_planner_certificates.encode is certificates.encode
            and cli.contracts.extract_contract is arena_contracts.extract_contract
            and resources.analyze_resources is arena_resources.analyze_resources
            and cli.structure.TwoStackCandidate is arenaplan.TwoStackCandidate,

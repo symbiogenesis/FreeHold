@@ -512,8 +512,14 @@ python tools/run.py test --only memory_planner
 python tools/run.py test --only protected_placement
 ```
 
-Sync reads Git objects for the [selected modules](vos/arenaplan_pin.py),
+Sync reads Git objects for the [selected sources](vos/arenaplan_pin.py),
 checks the shared license, and replaces the vendored files, notice and pin.
+The pin hashes ArenaPlan's original proof bytes. Import adds the
+[generated requirement manifests](vos/proofheaders.py#render) under
+`proofs/`. The offline check reverses this insertion and requires an exact
+round trip. Execution receipts hash the local files including these manifests.
+The [native interfaces](arenaplan/native/) travel with the Python modules.
+FreeHold owns external build inputs and guest execution.
 Review the diff and [distribution record](../THIRD-PARTY.md#vendored-and-redistributed-here).
 When the two-stack sources change, review their
 [research evidence](../docs/background/math-evidence-contract.md) and refresh

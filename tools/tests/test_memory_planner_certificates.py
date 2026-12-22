@@ -262,7 +262,8 @@ def _receipt_scope_and_provenance() -> None:
         }}
         # This checks metadata only. The guest demo must still invoke real LRAT.
         with patch.object(cert, "_tools", return_value=toolchain), \
-                patch.object(cert, "certify", return_value={"rechecked": True}) as native:
+                patch.object(cert, "workspace", return_value=Path(temporary)), \
+                patch.object(cert.certificates, "certify", return_value={"rechecked": True}) as native:
             ensure(cert.replay(instance, report, ROOT) == {"rechecked": True},
                    "valid scoped metadata did not reach native revalidation")
             native.assert_called_once()

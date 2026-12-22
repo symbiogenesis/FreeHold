@@ -84,7 +84,7 @@ def main(argv: list[str] | None = None) -> int:
                 if args.evidence is None:
                     raise certificates.CertificateError("verify requires --evidence")
                 result = certificates.replay(instance, read_json(args.evidence, inputs), find_root(),
-                                             input_sha256=inputs)
+                                             input_sha256=inputs, limits=limits, timeout=args.timeout)
             else:
                 if args.bound is not None:
                     raise certificates.CertificateError("certify derives its strict bound from --candidate")

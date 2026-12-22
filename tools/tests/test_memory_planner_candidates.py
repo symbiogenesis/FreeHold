@@ -162,6 +162,21 @@ def pin_manifest_schema_is_current() -> None:
            "the idealloc manifest must be the schema whose Rust pin lives in the shared owner")
 
 
+def pinned_source_url() -> None:
+    pin = json.loads((TOOLS.parent / candidates.PIN_PATH).read_bytes())
+    item = Path("coreba/src/lib.rs")
+    expected = pin["repository"].removeprefix("https://github.com/")
+    ensure(candidates._source_path(pin, item) == f"{expected}/{pin['commit']}/{item.as_posix()}",
+           "the source URL must follow the repository and commit in the reviewed pin")
+    for change in ({"repository": "https://github.com.example.org/x/idealloc"},
+                   {"repository": "https://github.com/x/y/idealloc"}, {"commit": "main"}):
+        try:
+            candidates._source_path({**pin, **change}, item)
+        except ValueError:
+            continue
+        raise AssertionError("accepted a non-GitHub source or a moving revision")
+
+
 def override_copy_and_early_refusal() -> None:
     upstream = ('version = 3\n[[package]]\nname = "crate"\nversion = "1.0.0"\n'
                 'source = "registry+https://github.com/rust-lang/crates.io-index"\n'
@@ -241,7 +256,7 @@ def setup_failure_preserves_cli_baseline() -> None:
         ensure(result["candidate"]["reason"] == "fixture setup failure", "setup failure diagnostic lost")
         recorded = json.loads((output / "latest-evidence.json").read_text(encoding="utf-8"))
         ensure({"tools/memory-planner/arenaplan.json", "tools/arenaplan/core.py",
-                "tools/arenaplan/_corpus.py"} <= recorded["sources_sha256"].keys(),
+                "tools/arenaplan/_corpus.py", "tools/arenaplan/idealloc.py", candidates.BRIDGE_PATH} <= recorded["sources_sha256"].keys(),
                "the fallback receipt identifies ArenaPlan and the synthetic corpus")
         ensure(recorded["placement"] == baseline and recorded["candidate"] == result["candidate"],
                "a run holding its output's lock records its result")
@@ -324,6 +339,7 @@ def cases() -> list[Case]:
             Case("comparison corpus local candidates checked", corpus_candidates_are_checked_and_repeatable),
             Case("dependency archive and unpacked-source tampering refused", dependency_archive_and_source_identity),
             Case("idealloc pin manifest schema leaves Rust to its owner", pin_manifest_schema_is_current),
+            Case("idealloc source follows the pinned GitHub repository and commit", pinned_source_url),
             Case("idealloc override preserves source and refuses drift before installers", override_copy_and_early_refusal),
             Case("Rust component digest mismatch refused before install", rust_component_digest_mismatch_is_refused),
             Case("optional setup failure preserves CLI baseline", setup_failure_preserves_cli_baseline),

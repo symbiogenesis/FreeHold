@@ -1,16 +1,27 @@
 {
   "repository": "https://github.com/symbiogenesis/ArenaPlan",
-  "revision": "216dea1bd4309c9e6a341f66e1c80932ff574c45",
+  "revision": "6e0293a8110bb8fe5dbada0cabfa34449f7a6b4c",
   "sha256": {
     "tools/arenaplan/__init__.py": "d4ef32e611c5f5afff628cda5eb9526a6cf261738b5e30dc0606a49c952acc2f",
-    "tools/arenaplan/_corpus.py": "ba9737ecd0b2e3f225007c5104d00ea2e922c62265a7209a0a826da8b670685d",
+    "tools/arenaplan/_corpus.py": "cbe4fd1611b36aa0d7a099db4d97f5c132370f3026639bf062d5609b73ab0c68",
     "tools/arenaplan/_intervals.py": "de664492146e055a8a7ee65aedf0e40e0cddcd9325fdbde9f1f5efc095e7afde",
     "tools/arenaplan/_stacks.py": "1d7008c0c705eaca3cd356a9ce018ff72b9ed24fd34cd5bc1b50e27e6c175ec7",
+    "tools/arenaplan/adapters.py": "dc8907bc43f13c8ad7ed5033a71df1e350b01a05595c2a07d80dc4e7a69a4a95",
+    "tools/arenaplan/certificates.py": "ae3107a04a6fbcc99f7a33056e1c69195739d3d7d4cba915bba91c749c845a50",
     "tools/arenaplan/contracts.py": "adfa3e833c793f9bada8ad6bfa3e2b232949f0438e60f35d67b011a9aeb5ac19",
     "tools/arenaplan/core.py": "8f66ba28633793277d71d7a2b7c9b3a2106bbc7c4903350fc27b221afc9df72e",
+    "tools/arenaplan/idealloc.py": "aa3c43452705004c977bce4fae717c7fbdcaf4378bbee5472eb388d68f95da50",
     "tools/arenaplan/resources.py": "5e14553ae602b160aeb6872e053c4439e02339eca29e7a955a1f9046dda05e17",
     "tools/arenaplan/structure.py": "cfacbe64bd0910eb9acbdbfb5c8918cf1319bff965776f75311a34b39497a12c",
-    "tools/arenaplan/NOTICE.md": "c10678feee4cfb72155e89563392f8e04e36e9f56efdd46c604b90c87b5b2a1d",
+    "tools/arenaplan/native/interfaces.json": "6660a0294f946831ff0538bfc6c55b6d223765be61e5e29f9cbfe91752ab931d",
+    "tools/arenaplan/native/tflm_checked_plan.h": "d59adf351792297c9aae091d176decf1bca6d27f3f8a61215bdd0937e1a6b2a0",
+    "tools/arenaplan/native/tflm_demo.cpp": "f04915e345f2062677919c2e8c0f29625c42503eb566911b43ae9a6f27eca17c",
+    "tools/arenaplan/native/idealloc/bridge.rs": "b05a08d580a49c0435952f0b285697ba3c3b34b51f64a66b3279801ec0338fd4",
+    "tools/arenaplan/native/certificates/checker_main.cpp": "1299f15cbaeea838619cc2a6ba2546a2fed9914d6abb0805d5562adcfa9bf5da",
+    "proofs/MemoryPlannerContracts.v": "735f45c0f4d1f078bbb0865d137baf17c7ee3112079b29fc053246680a9f719a",
+    "proofs/MemoryPlannerResources.v": "0da372c5d217d6c549b22a06cbd2e2ba3ea46f70373a492756152457a1165471",
+    "proofs/MemoryPlannerCertificates.v": "66dfcbd8ba9a11fbc58fde5d8f5b78097599941520b6c8202163d66c3a9c7660",
+    "tools/arenaplan/NOTICE.md": "e41940ac0de49fea74ce11553a53705677cd47e561317d63dfd3024cfde3d1c3",
     "LICENSE.md": "2ac0b2fc0b42ffbebd3ccf0b5635479dd3fe20acf095b65c7fd8e4ec14633b97"
   }
 }

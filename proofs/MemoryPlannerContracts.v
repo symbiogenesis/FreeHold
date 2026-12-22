@@ -1,11 +1,12 @@
 (* SPDX-License-Identifier: Apache-2.0 *)
 (* =========================================================================
    MemoryPlannerContracts.v
+   Adapted from FreeHold for ArenaPlan. See NOTICE for provenance.
 
    Conditional contract extraction and checked-candidate selection for the
    standalone memory planner (see
-   [memory_planner_contracts.py](../tools/vos/memory_planner_contracts.py) and
-   [memory_planner.py](../tools/vos/memory_planner.py)).
+   [contracts.py](https://github.com/symbiogenesis/ArenaPlan/blob/main/arenaplan/contracts.py) and
+   [core.py](https://github.com/symbiogenesis/ArenaPlan/blob/main/arenaplan/core.py)).
 
    Model and theorems:
    - Conflict graph and physical separation (R-08-014): a component contract

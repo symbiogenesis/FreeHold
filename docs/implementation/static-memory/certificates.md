@@ -16,9 +16,9 @@ optimality or infeasibility verdict.** R-05-016, R-05-020, R-05-065, R-05-066 an
 R-05-104 through R-05-106 remain unchanged. The experiment does not reopen
 [Q27a](../../../PLAN.md)'s certified-search disposition, admit its
 refused checker arm, supply the kernel-rechecked term R-05-015 requires, or close
-Q5b's actual-workload comparison. The
-[implementation](../../../tools/vos/memory_planner_certificates.py) contains no Python
-LRAT checker.
+Q5b's actual-workload comparison. [ArenaPlan](../../../tools/arenaplan/certificates.py)
+owns the finite encoding and replay. The [FreeHold backend](../../../tools/vos/memory_planner_certificates.py#_backend)
+supplies the native workspace, checked executables and receipt identities.
 
 Every query identity and receipt carries fixed fields identifying the portable
 experiment evidence tier, `grounds_refinement: false`, `admitted_verdict: false`
@@ -32,7 +32,7 @@ and native execution assumptions; they are never admitted FreeHold verdicts.
 [certificates.json](../../../tools/memory-planner/certificates.json) pins both source
 revisions and records the MIT licenses read before incorporation. Upstream source,
 native builds, CNF files, certificates, logs and receipts live beneath the active
-lane's `/root/build` directory. No upstream source is vendored into this repository.
+lane's `/root/build` directory. Neither solver nor checker source is vendored here.
 
 The [selected checker](https://github.com/lammich/lrat_isa/tree/99b832b501f473f7890f20b99755b5ace86eae48)
 comes from an Isabelle/HOL development whose documented endpoint includes DIMACS
@@ -40,7 +40,7 @@ parsing and the exported LLVM implementation. Its
 [MIT license](https://github.com/lammich/lrat_isa/blob/99b832b501f473f7890f20b99755b5ace86eae48/LICENSE)
 and the exact LLVM/support-file hashes are in the manifest. This integration
 compiles that unchanged LLVM with an
-[authored I/O wrapper](../../../tools/memory-planner/certificates/checker_main.cpp).
+[authored I/O wrapper](../../../tools/arenaplan/native/certificates/checker_main.cpp).
 The wrapper reads bytes and invokes the upstream checker. It supplies no logical
 checking rules. It replaces the upstream Boost-based command wrapper so the
 optional path needs no system Boost installation.
@@ -139,7 +139,10 @@ Receipts bind the canonical instance, literal objective and pool limits, encodin
 DIMACS bytes, LRAT bytes, checker inputs, authored wrapper, implementation sources
 and compiled executables. Every use rechecks the pinned checker sources and build
 receipt. Replay rejects changed scope, checker acceptance metadata, endpoint or
-native build provenance, then regenerates the objective and complete formula
+native build provenance. It reads the proof from a regular file in this
+lane's workspace, checks its digest and replays the exact bytes it read.
+The caller's `--max-domain-values` and `--timeout` cap the receipt's limits.
+Replay regenerates the objective and complete formula
 instead of trusting a receipt's CNF path. It reruns the native LRAT checker; it
 does not replay that certificate in Rocq. Rejected proof, changed input,
 unsupported size, failed producer and timeout all retain a previously checked

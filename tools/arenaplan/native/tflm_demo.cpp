@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
+// Adapted from FreeHold for ArenaPlan. See NOTICE for provenance.
 #include <iostream>
 #include <limits>
 
 #include "tflm_checked_plan.h"
 
 int main() {
-  using freehold::BufferPlan;
-  using freehold::CheckedOfflinePlanner;
+  using arenaplan::BufferPlan;
+  using arenaplan::CheckedOfflinePlanner;
   constexpr BufferPlan rows[] = {{16, 0, 1, 0}, {16, 2, 3, 0}, {16, 0, 3, 16}};
   CheckedOfflinePlanner planner(rows, 3, 32, 16);
   tflite::MicroMemoryPlanner& api = planner;
