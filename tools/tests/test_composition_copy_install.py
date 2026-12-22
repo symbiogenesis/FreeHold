@@ -30,6 +30,11 @@ def _campaign() -> None:
            and not record["fresh_execution"] and not record["fresh_lowering"]
            and record["installed_switcher"] is None, "wrong installation claim")
     layouts = record["layouts"]
+    rights = record["return_rights"]
+    ensure(rights["stack_bounds_bytes"] == record["stack"]["entry_bytes"]
+           and set(rights["observations"]) == set(layouts)
+           and all(row["link_spills"] == row["link_reloads"] > 0 for row in rights["observations"].values()),
+           "return contexts agree with entry bounds and both replay traces")
     ensure(set(layouts) == {"lower", "upper"} and layouts["lower"]["artifact"] == layouts["upper"]["artifact"]
            and layouts["lower"]["image_sha256"] != layouts["upper"]["image_sha256"], "fixed package translation")
     for row in layouts.values():

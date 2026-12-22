@@ -329,7 +329,9 @@ units. It compares both bounds forms over every twelve-bit length, with
 a rounding witness and separate sealed and out-of-bounds cases. The unit
 tests share RTL format helpers with the implementation. Independent
 execution comparison, encoded fetch, live reset, CSR instructions,
-retirement and cache replacement remain open.
+retirement and production cache replacement remain open. The
+[cache-free trial](core-port-contract.md#joined-trial-evidence) checks the
+replacement interface in a separate elaboration.
 `test --only test_rtl_width` passed twelve staging tests.
 
 **Width inventory.** The curated log contains 197 diagnostics beginning

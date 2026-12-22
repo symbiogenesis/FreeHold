@@ -4563,6 +4563,34 @@ The writer resolves addresses. M7.1d-ii-b still requires the real products, inst
 
 Landed: Tier A.
 
+<a id="m71d-ii-d-check-the-standalone-copy-installation"></a>
+
+#### M7.1d-ii-d · Check the standalone copy installation
+
+**Archived estimate** · M7 · 0.25 h actual · agent-parallel
+
+On 2026-12-22, `0482c575d` reconstructed the [copy installation](../../tools/composer/README.md#standalone-copy-installation)
+at both addresses from the retained compiler product and Sail traces.
+The two layouts bind the same 5,440 executable bytes including the guard,
+all eight ABI entries, the private frame and post-bootstrap authority.
+All six terminal cases preserve the prefix of completed calls.
+The largest direct-call bound is 336 bytes in a 4,096-byte grant.
+The installation, authority and replay suites passed five, two and two cases
+respectively. The WSL exporter passed. Current preparation reproduced the
+input bytes despite drift in `tools/vos/corpus.py`.
+
+The [return-rights trial](contracts/production-admission.md#return-rights-in-the-copy-export)
+at `976f4f6b5` passed both focused cases, including malformed transfers,
+unequal joins, changed tag and link bits and incomplete execution.
+At `862be1126` all five joined installation cases passed with identical
+entry bounds under both analyses and checked transfers on both normal traces.
+The trial remains unpriced. The actual covers the installation lane only.
+There was no independent estimate for this subset. Fresh lowering, the
+installed switcher, authenticated roster and production admission remain
+with M7.1a, M7.1c and M7.1d-ii-b.
+
+Landed: Tier A.
+
 <a id="m71e-realize-the-copy-based-service"></a>
 
 #### M7.1e · Realize the copy-based service
@@ -4693,6 +4721,40 @@ All 658,659 vectors agree, including exhaustive decode and permission-mask domai
     * **The provenance record owes no row for this work, on the record's own grammar.** A binding is a list of settings on [the configuration package](../../rtl/vos_c_class_config_pkg.sv) or `n/a` with a stated ground, both readings being about a structure the build does *not* contain.
     * **A hand-maintained count in that record was wrong as written.**
     * **The checker stated a width of its own, in the module whose preamble says it states none.** K-57's ceiling was `granule * 64` with a comment saying the 64 was XLEN, in a file that reads every other figure out of the artifact that owns it.
+
+<a id="r1b-i-check-canonical-scalar-capability-decode"></a>
+
+#### R1b-i · Check canonical scalar capability decode
+
+**Archived estimate** · RTL · 0.3 h actual · agent-parallel
+
+On 2026-12-22 the [staged scalar core](../hardware/scalar-width-transform-contract.md#acceptance-evidence)
+at `b792c9820` passed both Verilator 5.054 elaboration arms, 115,165
+`rtl scalarcheck` controls and twelve `test_rtl_width` cases.
+The staging removes hybrid mode and default data authority and decodes
+the implemented capability operations at the canonical opcode. The
+[decoder contract](../hardware/scalar-width-transform-contract.md#canonical-capability-decode)
+records the unsupported instructions and bounds cases. The evidence
+at `c4ca409ea` closes F-407, F-408, F-409 and F-416. R1b's original
+estimate covered the wider datapath, with no separate decoder estimate.
+
+Landed: Tier A.
+
+<a id="r1b-ii-elaborate-the-cache-free-scalar-port"></a>
+
+#### R1b-ii · Elaborate the cache-free scalar port
+
+**Archived estimate** · RTL · 0.2 h actual · agent-parallel
+
+On 2026-12-22 the [cache-free trial](../hardware/core-port-contract.md#joined-trial-evidence)
+at `2d42a923d` passed whole-core elaboration and 106 adapter checks
+using the R1b-i staged units. The checked cache modules and arrays
+disappeared from the trial. Default elaboration and synthesis selection
+remain unchanged. The original R1b range covered several duties with
+no separate estimate for the port. R1b-iii retains actual fabric traffic,
+retirement, encoded fetch and the production audits.
+
+Landed: Tier A.
 
 <a id="r1c-i-write-the-mmio-windows-into-the-composition"></a>
 
@@ -5121,6 +5183,25 @@ Landed: Tier A. Local C17 compilation, ASan/UBSan test run, differential trace c
 Calibration: retained estimate 8 h (range 5–11 h); actual execution time recorded as `n/a · agent-parallel` in the agent-parallel series; excluded from the human fit.
 
 Landed: Tier A. Local correspondence proofs, tampered-model rejection, ASan/UBSan execution, and mutant checks passed; hosted proof CI remains user-managed.
+
+<a id="q44-iv-keep-authenticated-resident-reads-across-one-native-update"></a>
+
+### Q44-iv · Keep authenticated resident reads across one native update
+
+**Archived estimate** · Q · 0.2 h actual · agent-parallel
+
+On 2026-12-22 at `5aa9bf31d`, the [typed PIO campaign](../../components/storage/resident-reads.md#typed-pio-admission-and-completion)
+passed `test --only storage_typed_device` in WSL with fixed and callback
+dispatch. A pinned user-data reservation can finish across one rollbackable
+update when both authenticated checkpoints retain it. A system generation
+change refuses the old version. Both volumes exercised guarded reads, exact
+writer accounting, predecessor closure and scalar retirement. All eight
+new compiled controls were detected. Both slots stay quarantined.
+The bitmap and register effects are modeled. Q44-ii retains protected
+target execution, lifetime correspondence, complete writer evidence and
+sweep before reuse. The native extension had no separate estimate.
+
+Landed: Tier A.
 
 <a id="q44-iii-authenticate-typed-resident-reads-across-both-native-pio-volumes"></a>
 
