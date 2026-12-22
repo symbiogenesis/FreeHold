@@ -9,7 +9,11 @@ from io import StringIO
 from pathlib import Path
 from typing import Any
 
-from tests.harness import Case, ensure
+import arenaplan
+from arenaplan import contracts as arena_contracts
+from arenaplan import resources as arena_resources
+from tests.harness import TOOLS, Case, ensure
+from vos import arenaplan_pin
 from vos import memory_planner as planner
 from vos import memory_planner_resources as resources
 from vos.cli import memory_planner as cli
@@ -21,6 +25,23 @@ def invoke(arguments: list[str]) -> tuple[int, dict[str, Any]]:
     with redirect_stdout(output):
         code = cli.main([*arguments, "--json"])
     return code, json.loads(output.getvalue())
+
+
+def shared_library() -> None:
+    ensure(Path(arenaplan.__file__).resolve() == TOOLS / "arenaplan/__init__.py",
+           "the command must import ArenaPlan from this checkout")
+    ensure(planner.plan is arenaplan.plan and planner.solve is arenaplan.solve
+           and planner.check_placement is arenaplan.check_placement
+           and cli.contracts.extract_contract is arena_contracts.extract_contract
+           and resources.analyze_resources is arena_resources.analyze_resources
+           and cli.structure.TwoStackCandidate is arenaplan.TwoStackCandidate,
+           "the FreeHold interfaces must delegate to the pinned library")
+    code, report = invoke(["demo"])
+    replay = arenaplan.verify_evidence(arenaplan.parse_instance(report["instance"]), report)
+    ensure(code == 0 and replay["status"] == "checked feasible",
+           "ArenaPlan must replay the full FreeHold report")
+    ensure({arenaplan_pin.MANIFEST, *arenaplan_pin.SOURCES} <= report["sources_sha256"].keys(),
+           "the FreeHold report must identify the pin and every imported planner module")
 
 
 def service_overlay() -> None:
@@ -212,7 +233,8 @@ def resource_contract_cli() -> None:
 
 
 def cases() -> list[Case]:
-    return [Case("bounded service overlay", service_overlay),
+    return [Case("shared ArenaPlan implementation and evidence", shared_library),
+            Case("bounded service overlay", service_overlay),
             Case("input hashes and refused baseline", input_binding_and_refusal),
             Case("contract route and source identity", contract_route_and_source_binding),
             Case("optional failures preserve fallback", optional_input_failure_retains_baseline),

@@ -378,21 +378,26 @@
     },
     {
       "id": "two-stack",
-      "title": "Local exact two-stack lifetime placement",
-      "claim": "The bounded portable two-stack adapter reuses the local structural construction on its recognized bipartite-crossing interval subset. Candidates are independently checked and the validated baseline is retained on unsupported structure, failure or regression; ordinary evidence remains checked feasible unless separate finite certification is requested.",
+      "title": "ArenaPlan two-stack lifetime placement",
+      "claim": "ArenaPlan constructs two stacks for the recognized bipartite-crossing interval subset. The portable checker validates candidates independently and retains the checked baseline on unsupported structure, failure or regression. Optimality requires separate finite certification.",
       "sources": [
         {
-          "url": "tools/vos/static_memory_structure.py",
+          "url": "tools/arenaplan/structure.py",
           "kind": "local-sha256",
-          "identity": "17e040362aaaa084393d8853999b87171337ce7d1945e5f9395bff7dbb32c46d"
+          "identity": "cfacbe64bd0910eb9acbdbfb5c8918cf1319bff965776f75311a34b39497a12c"
         },
         {
-          "url": "tools/vos/memory_planner_structure.py",
+          "url": "tools/arenaplan/_stacks.py",
           "kind": "local-sha256",
-          "identity": "84156a4782f93764a8badc3b2e0b23f21d896c0563a541b00880f094c1d8bb0e"
+          "identity": "1d7008c0c705eaca3cd356a9ce018ff72b9ed24fd34cd5bc1b50e27e6c175ec7"
+        },
+        {
+          "url": "tools/arenaplan/_intervals.py",
+          "kind": "local-sha256",
+          "identity": "de664492146e055a8a7ee65aedf0e40e0cddcd9325fdbde9f1f5efc095e7afde"
         }
       ],
-      "inspected": "2026-12-12",
+      "inspected": "2026-12-22",
       "stage": "independent replay",
       "assumptions": [
         "The recognized adapter subset has one pool, unit alignment and single lifetime intervals; unsupported pinning, aliases, reservations and extra conflicts require refusal or retained fallback.",

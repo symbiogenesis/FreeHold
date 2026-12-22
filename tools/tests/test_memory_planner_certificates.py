@@ -267,7 +267,11 @@ def _receipt_scope_and_provenance() -> None:
                    "valid scoped metadata did not reach native revalidation")
             native.assert_called_once()
             native.reset_mock()
+            sources = report["evidence"]["source_sha256"]
+            ensure({"tools/memory-planner/arenaplan.json", "tools/arenaplan/core.py"} <= sources.keys(),
+                   "the replay identity includes the ArenaPlan pin and checker")
             mutations: list[tuple[str, object]] = [
+                ("source_sha256", {**sources, "tools/arenaplan/core.py": "0" * 64}),
                 ("scope", None), ("scope", {**cert.evidence_scope(), "admitted_verdict": True}),
                 ("scope", {**cert.evidence_scope(), "grounds_refinement": 0}),
                 ("scope", {**cert.evidence_scope(), "instance_lrat_replayed_by_rocq": True}),

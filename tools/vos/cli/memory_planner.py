@@ -8,7 +8,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
-from vos import env
+from vos import arenaplan_pin, env
 from vos import memory_planner as planner
 from vos import memory_planner_adapters as adapters
 from vos import memory_planner_contracts as contracts
@@ -16,7 +16,6 @@ from vos import memory_planner_resources as resources
 from vos import memory_planner_structure as structure
 from vos.corpus import find_root
 from vos.memory_planner_json import unique_object
-from vos.receipts import file_digests
 
 
 def parser() -> argparse.ArgumentParser:
@@ -51,15 +50,11 @@ def read_json(path: Path, inputs: dict[str, str]) -> object:
 
 
 def source_identity(root: Path) -> dict[str, str]:
-    names = ("tools/vos/memory_planner.py", "tools/vos/memory_planner_contracts.py",
-             "tools/vos/memory_planner_adapters.py", "tools/vos/memory_planner_resources.py",
-             "tools/vos/cli/memory_planner.py", "proofs/MemoryPlannerContracts.v",
-             "proofs/MemoryPlannerResources.v", "tools/vos/memory_planner_structure.py",
-             "tools/vos/static_memory_structure.py", "tools/vos/static_memory.py",
-             "tools/vos/memory_planner_candidates.py", "tools/vos/memory_planner_json.py",
-             "tools/vos/jsonutil.py", "tools/vos/receipts.py", "tools/vos/proofenv.py",
-             "tools/vos/atomic.py")
-    return file_digests(root, names)
+    return arenaplan_pin.source_identity(
+        root, "tools/vos/cli/memory_planner.py", "tools/vos/memory_planner_contracts.py",
+        "tools/vos/memory_planner_adapters.py", "tools/vos/memory_planner_resources.py",
+        "tools/vos/memory_planner_structure.py", "proofs/MemoryPlannerContracts.v",
+        "proofs/MemoryPlannerResources.v")
 
 
 def load_candidate(path: Path, inputs: dict[str, str], _: planner.Instance) -> planner.Placement:

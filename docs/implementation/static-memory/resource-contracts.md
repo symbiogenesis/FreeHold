@@ -7,9 +7,8 @@ lexical release to safe reuse. It is a host analysis of an admitted contract.
 Source completeness, compiler preservation, hardware behavior and real elapsed
 bounds remain separate proof obligations. No requirement is discharged here.
 
-The implementation is [memory_planner_resources.py](../../../tools/vos/memory_planner_resources.py),
-over the bounded interpreter in
-[memory_planner_contracts.py](../../../tools/vos/memory_planner_contracts.py).
+ArenaPlan's [resource analysis](../../../tools/arenaplan/resources.py) uses the
+[bounded contract interpreter](../../../tools/arenaplan/contracts.py).
 The mathematical models are
 [MemoryPlannerResources.v](../../../proofs/MemoryPlannerResources.v) and
 [MemoryPlannerContracts.v](../../../proofs/MemoryPlannerContracts.v).

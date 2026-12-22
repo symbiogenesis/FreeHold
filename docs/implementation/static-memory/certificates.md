@@ -4,7 +4,7 @@ This optional host path uses the existing LRAT ecosystem. CaDiCaL searches a
 bounded Boolean encoding and produces a binary LRAT certificate; the upstream
 `lrat_isa` checker decides whether that certificate refutes the encoded formula.
 An ordinary placement independently passes the
-[portable checker](../../../tools/vos/memory_planner.py) before optional work starts.
+[portable checker](../../../tools/arenaplan/core.py) before optional work starts.
 An invalid certificate or exhausted budget preserves that checked feasible
 placement and leaves optimality unknown.
 

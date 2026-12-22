@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any
 from urllib.request import urlopen
 
-from vos import env
+from vos import arenaplan_pin, env
 from vos import memory_planner as planner
 
 ENCODING_VERSION = "portable-placement-one-hot-height-vector-v1"
@@ -446,11 +446,9 @@ def _process(command: list[str], directory: Path, log: str, *, timeout: int,
 
 
 def _source_identity(root: Path) -> dict[str, str]:
-    names = ("tools/vos/memory_planner.py", "tools/vos/memory_planner_certificates.py",
-             "tools/vos/memory_planner_json.py", "tools/vos/jsonutil.py",
-             "tools/vos/cli/memory_planner_certificates.py",
-             "tools/memory-planner/certificates/checker_main.cpp")
-    return {name: _sha((root / name).read_bytes()) for name in names}
+    return arenaplan_pin.source_identity(
+        root, "tools/vos/memory_planner_certificates.py", "tools/vos/cli/memory_planner_certificates.py",
+        "tools/memory-planner/certificates/checker_main.cpp")
 
 
 def certify(instance: planner.Instance, candidate: object, root: Path, *,
