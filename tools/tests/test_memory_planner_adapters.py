@@ -190,7 +190,7 @@ def minimalloc_rejects_an_ordinary_height_regression() -> None:
         return plan(instance, baseline, candidates=candidates, certify=certify)
 
     solver = adapter.MiniMallocSolver(module, Baseline([8, 0], 12), work_budget=1)
-    with patch.object(adapter, "plan", side_effect=candidate_result):
+    with patch.object(adapter.adapters, "plan", side_effect=candidate_result):
         result = solver.solve(problem)
     ensure(result is not None and result.height == 12 and result.offsets == [8, 0],
            "adapter deployed an ordinary height regression instead of retaining its baseline")
