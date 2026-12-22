@@ -137,7 +137,7 @@ def _entry(
     entry: Document = {
         "revision": revision, "edition": "math-2", "target": "rocq-gallina", "dependencies": revisions,
         "manifest_sha256": _sha(manifest.encode("ascii")), "modules": modules,
-        "files": {path: digest for path, digest in sources.values()} | {"target.cfg": _sha(b"q25bb-copy-service-trial")},
+        "files": dict(sources.values()) | {"target.cfg": _sha(b"q25bb-copy-service-trial")},
     }
     entry["instance"] = _sha(_encoded([name, entry, instances]))
     return entry

@@ -295,6 +295,21 @@ def _cmd_packet_package(root: Path, args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_native_ir(root: Path, args: argparse.Namespace) -> int:
+    from vos import holdfast_native_replay
+
+    if args.ir_dir is not None:
+        if args.prepared_pilot is not None:
+            raise ValueError("--prepared-pilot cannot be combined with --ir-dir")
+        staged = holdfast_native_replay.recheck(root, args.ir_dir)
+    else:
+        staged = holdfast_native_replay.stage(
+            root, _resolve_holdfast_path(root, args.holdfast), prepared_pilot=args.prepared_pilot,
+        )
+    print(json.dumps(staged, indent=2, sort_keys=True))
+    return 0
+
+
 def _cmd_sync(root: Path, args: argparse.Namespace) -> int:
     pin_doc = holdfast_pin.load_pin(root)
     target_rev = args.revision
@@ -572,18 +587,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.subcommand == "packet-package":
             return _cmd_packet_package(root, args)
         if args.subcommand == "native-ir":
-            from vos import holdfast_native_replay
-
-            if args.ir_dir is not None:
-                if args.prepared_pilot is not None:
-                    raise ValueError("--prepared-pilot cannot be combined with --ir-dir")
-                staged = holdfast_native_replay.recheck(root, args.ir_dir)
-            else:
-                staged = holdfast_native_replay.stage(
-                    root, _resolve_holdfast_path(root, args.holdfast), prepared_pilot=args.prepared_pilot,
-                )
-            print(json.dumps(staged, indent=2, sort_keys=True))
-            return 0
+            return _cmd_native_ir(root, args)
         if args.subcommand == "sync":
             return _cmd_sync(root, args)
         if args.subcommand == "replay":

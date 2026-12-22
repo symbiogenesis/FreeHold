@@ -11,6 +11,7 @@ from vos.holdfast_clight_reject import _DECLARED
 from vos.receipts import digest_bytes
 
 _RESULT_TYPES: Final = {**_TYPES, **{decl: ty for ty, decl in _DECLARED.items()}}
+_EMPTY_SPAN_TEST: Final = "__vos_typed_60_7"
 _BINDING: Final = "7132511d7916281d01e9d08e85a63e628d6e7e988afb93bf6078d63e3c7c4a62"
 _UNIT: Final = "267dc0b29505796d6e9ef788bc0e1a9f839e2eaa643df273319b08ff89eaa71c"
 _STATEMENTS: Final = {
@@ -77,7 +78,7 @@ def _inventory(report: Record, dump: bytes) -> Record:
         operations = proof[field]
         if group == "disjoint":
             # The proof dispatches on the empty-span flag before the descriptor fields.
-            operations = sorted(operations, key=lambda op: op["token"] != "__vos_typed_60_7")
+            operations = sorted(operations, key=lambda op: op["token"] != _EMPTY_SPAN_TEST)
         for op in operations:
             token = op["token"]
             if token not in remaining or token not in signatures:

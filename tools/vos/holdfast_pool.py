@@ -130,12 +130,12 @@ def specs() -> list[Record]:
     return [deepcopy(spec) for spec, _ in _trials()]
 
 
-def _same(actual: Any, expected: Any) -> bool:
+def _same(actual: object, expected: object) -> bool:
     if type(actual) is not type(expected):
         return False
-    if isinstance(expected, dict):
+    if isinstance(expected, dict) and isinstance(actual, dict):
         return actual.keys() == expected.keys() and all(_same(actual[k], v) for k, v in expected.items())
-    if isinstance(expected, list):
+    if isinstance(expected, list) and isinstance(actual, list):
         return len(actual) == len(expected) and all(_same(a, b) for a, b in zip(actual, expected, strict=True))
     return actual == expected
 

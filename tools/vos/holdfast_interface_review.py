@@ -206,7 +206,7 @@ def _client(entry: Document, producer: Document, raw: bytes, report: object) -> 
     closure = {"root": ["review", "v1"], "packages": packages, "producer": producer}
     if raw != _encoded({"schema": 1, **closure}) + b"\n":
         raise ValueError("client lock differs from the reviewed client, producer or mapped package")
-    if not isinstance(report, dict) or not isinstance(claims := report.get("claims"), list):
+    if not isinstance(report, dict) or not isinstance(claims := report.get("claims"), list) or not claims:
         raise ValueError("missing client assurance claims")
 
     proofs = {"Slot": "theorem", "Boundaries": "lemma"}
