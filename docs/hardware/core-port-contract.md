@@ -181,6 +181,32 @@ independently of the SRAM issue grant. This exercises the shared lookup
 with data still in the FIFO. A real same-hart bitmap store needs the
 ordered device path and prior drain.
 
+## Cache-free core elaboration trial
+
+R1b owns a separate curated elaboration at the memory-request boundary
+above. Substitute an authored adapter for the write-through subsystem in
+the staged scalar core. Keep the stock comparison unchanged. Use canonical
+aligned 32-bit fetch only for this trial. The adapter connects the frontend,
+load and committed store ports to the [ordered scalar bus](platform-device-contracts.md#ordered-scalar-bus)
+protocol with at most one outstanding transaction. Store completion requires
+a successful write response. A canceled split load releases its core ID
+without sending a bus request. A canceled fetch already offered on AXI must
+drain without delivery. Keep address and data stable under backpressure.
+
+Require the focused Verilator bench to check both fetch lanes, fetch
+redirect, separate address and write handshakes, aligned and partial tags,
+split address and load ID, permission stripping, kill, flush acknowledgment
+and refusal on an error response. A data error must withhold completion
+until reset because these record types have no data fault field. An
+instruction error returns a fetch exception. Require complete staged core
+elaboration with the replacement present and the imported instruction,
+data and write-buffer modules absent. Record the cell and variable counts.
+
+The trial does not change the synthesis selection. It checks interface
+feasibility. It leaves bus fault delivery to the pipeline, actual authority
+signals, scheduled SRAM service, store ordering through the fabric,
+encoded fetch, timing, retirement and the production absence audit open.
+
 ## What stays owed at the boundary
 
 The [staged core](scalar-width-transform-contract.md#acceptance-evidence)
