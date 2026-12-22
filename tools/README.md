@@ -192,6 +192,7 @@ operations with independent handler fixtures and compare help with usage output.
 | `phase-evaluate` | host | Joins schedule extraction, completion and cost arithmetic against the same schedule path, bytes and name, and checks that the declared pipeline drain covers the modeled bound, for a single-mode or a declared mode-product schedule whose bound is the maximum over every mode's boundaries. The [comparison](../docs/implementation/comparisons/store-buffer.md#executable-prerequisite-preparation) states its zero-wait scope and verdicts; the mode-transition budget is a term the join does not carry, and target qualification remains open. |
 | `storage-index` | host | Compares a fixed-height buffered index and plain CoW B+ tree under one conditional redo contract. Reports bounded block costs, map equivalence and crash cases. Separate [extent layout and repair checks](../docs/implementation/comparisons/storage-index.md#extent-layout-qualification) replay patches, charge retained allocations and enumerate die failures. `--json` includes source identities and per-case results. Device qualification and target WCET remain open. |
 | `static-memory` | host | Replays capacity ledgers, checked placements, bounded exact oracles, structural and service experiments, reclamation envelopes, mode families, representability, mutations, phases and lending. `manifest --replay --json` inventories and replays the registered actions. [The experiment contract](../docs/implementation/static-memory/experiments.md) states each action's finite scope and remaining target obligations; `--json` binds working-tree sources and inputs. |
+| `arenaplan-pin` | host | Checks the [vendored planner library](#updating-arenaplan) offline or refreshes it from a reviewed Git commit. |
 | `memory-planner` | host; demo-tflm in wsl | Checks portable pool/offset plans, retains a checked baseline during bounded search, replays finite optimization evidence and extracts bounded component contracts. `plan --two-stack --two-stack-max-objects N` optionally tries the bounded recognized bipartite-crossing construction; `structure-corpus --two-stack-max-objects N --json` reports synthetic eligibility and byte spans without timing. `demo --json` runs the non-ML worker example; `demo-tflm --json` compiles the pinned-interface demonstration in the guest lane. The [portable contract](../docs/implementation/portable-memory-planner.md) distinguishes model, API and deployment evidence. |
 | `memory-certificates` | wsl; encode on either lane | Encodes bounded allocation objectives and checks standard LRAT evidence using a pinned native checker. The [certificate contract](../docs/implementation/static-memory/certificates.md) states the encoding, proof endpoint, build identity and replay commands. |
 | `memory-candidates` | wsl | Runs a pinned idealloc implementation as an untrusted generator, preserving the independently checked baseline on unsupported input, failure or regression. The [candidate contract](../docs/implementation/static-memory/candidates.md) states the supported model and actual comparison corpus. |
@@ -490,6 +491,33 @@ output and unreviewed model layouts. The wire-format inventory and calibration s
 also generate their review documents. K-88 checks these views and their source
 validators; `check --fix` regenerates them. These checks establish declaration
 consistency, not parser derivation, device behavior or physical qualification.
+
+### Updating ArenaPlan
+
+The [ArenaPlan library](arenaplan/) is part of a normal checkout. Host CI
+can exercise it without initializing submodules or building Python packages.
+The [pin](memory-planner/arenaplan.json) records the Git revision and SHA-256
+digests. Run `python tools/run.py arenaplan-pin check` to check them offline.
+Supply `--repo PATH` to compare directly with that commit in a local ArenaPlan clone.
+
+Make planner changes in [ArenaPlan](https://github.com/symbiogenesis/ArenaPlan).
+To adopt a commit, review its code, license and notice under the
+[incorporation rules](../AGENTS.md#before-incorporating-an-upstream).
+From a FreeHold worktree, substitute the clone path and full reviewed commit ID.
+
+```console
+python tools/run.py arenaplan-pin sync --repo PATH --revision FULL_COMMIT_ID
+python tools/run.py arenaplan-pin check --repo PATH
+python tools/run.py test --only memory_planner
+python tools/run.py test --only protected_placement
+```
+
+Sync reads Git objects for the [selected modules](vos/arenaplan_pin.py),
+checks the shared license, and replaces the vendored files, notice and pin.
+Review the diff and [distribution record](../THIRD-PARTY.md#vendored-and-redistributed-here).
+When the two-stack sources change, review their
+[research evidence](../docs/background/math-evidence-contract.md) and refresh
+the corresponding source identities before regenerating the view.
 
 ### HoldFast development clients
 
