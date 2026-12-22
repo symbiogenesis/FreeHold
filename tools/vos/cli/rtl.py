@@ -9,6 +9,7 @@ Subcommands:
 - `widthcheck` / `device-regs` / `devicescheck`: verify scalar transport widths and standalone device wrappers.
 - `scalarcheck`: exercise the staged branch and capability units at the curated configuration.
 - `sramcheck`: exercise scalar SRAM ordering, forwarding and mapped revocation.
+- `flatcheck`: elaborate and exercise the cache-free scalar memory port.
 - `block-image-check`: run the RTL block device against the synchronous host image.
 - `device-port-check`: exercise mapped UART, persistent block and revocation transactions.
 - `scalar-bus-check`: exercise ordered SRAM, DTB and device access across AXI channels.
@@ -120,6 +121,14 @@ SUBSTITUTIONS: tuple[Substitution, ...] = (
     Substitution(imported=(IMPORTED_FORMAT_PACKAGE,), authored=ADAPTER_PACKAGE,
                  requires=(FORMAT_PACKAGE, WIDTH_PACKAGE)),
 )
+
+# The [flat port trial](../../../docs/hardware/core-port-contract.md#cache-free-core-elaboration-trial)
+# preserves the ordinary elaboration for the synthesis provenance comparison.
+FLAT_PORT = Substitution(
+    imported=tuple(f"core/cache_subsystem/{module}.sv" for module in (
+        "wt_dcache_ctrl", "wt_dcache_mem", "wt_dcache_missunit", "wt_dcache_wbuffer",
+        "wt_dcache", "cva6_icache", "wt_cache_subsystem", "wt_axi_adapter")),
+    authored="rtl/wt_cache_subsystem.sv")
 
 HARNESS = "tools/cheri-equiv/vos_cheri_vectors_tb.sv"
 HARNESS_TOP = "vos_cheri_vectors_tb"
@@ -951,6 +960,62 @@ def _elaborate(binary: str, root: Path, files: FileList, ast: Path,
     return done.returncode, []
 
 
+def cmd_flatcheck(_args: argparse.Namespace) -> int:
+    """Run the cache-free arm and its focused transport bench against one staging."""
+    root = find_root()
+    work = _equiv_dir(env.load()) / "flat-port"
+    work.mkdir(parents=True, exist_ok=True)
+    out: list[str] = []
+    binary = _require_verilator(out)
+    if binary is None:
+        print("\n".join(out))
+        return 1
+    ast = work / "flat.json"
+    try:
+        files = _file_list(root, root / provenance.CONFIG, (*SUBSTITUTIONS, FLAT_PORT))
+        if files.refusals or FLAT_PORT not in files.taken:
+            raise ValueError(f"incomplete flat port substitution: {files.refusals}")
+        code, findings = _elaborate(binary, root, files, ast, curated=True)
+        if code:
+            print(ast.with_suffix(".log").read_text(encoding="utf-8", errors="replace"))
+            return 1
+        if findings:
+            raise ValueError("\n".join(findings))
+        inventory = _inventory(ast)
+        authored, imported = _substitution_modules(root, (FLAT_PORT,))
+        residue = inventory.kinds & ((imported.keys() - authored.keys()) | set(ARRAY_KINDS))
+        if set(authored) != {"wt_cache_subsystem"} or not authored.keys() <= inventory.kinds or residue:
+            raise ValueError(f"missing flat adapter or residual caches and arrays: {sorted(residue)}")
+        diagnostics = ast.with_suffix(".log").read_text(encoding="utf-8", errors="replace")
+        warnings = Counter(re.findall(r"^%Warning-(\w+):", diagnostics, re.MULTILINE))
+        print(f"flat core: {len(inventory.kinds)} module kinds, {inventory.cells} cells, "
+              f"{inventory.variables} declared variables, no imported cache arrays")
+        print(f"Verilator {VERILATOR_PIN}: {warnings.total()} warnings {dict(warnings)}")
+        needed = {"config_pkg.sv", Path(provenance.CONFIG).name, "riscv_pkg.sv", "ariane_pkg.sv",
+                  "build_config_pkg.sv", "axi_pkg.sv", Path(FLAT_PORT.authored).name,
+                  *(Path(name).name for name in (FORMAT_PACKAGE, WIDTH_PACKAGE, ADAPTER_PACKAGE))}
+        listing = ast.with_suffix(".f").read_text(encoding="utf-8").splitlines()
+        units = tuple(line for line in listing if Path(line).name in needed)
+        if Counter(Path(line).name for line in units) != Counter(needed):
+            raise ValueError("missing or duplicate flat-port bench input")
+        top = "vos_flat_port_tb"
+        bench = f"tools/cheri-equiv/{top}.sv"
+        axi = root / CORE / "vendor/pulp-platform/axi/include"
+        code = _run_bench(root, work, (*units, bench), top=top, name="flatcheck",
+                          flags=(f"+incdir+{axi}", "-Wno-fatal"))
+        if code:
+            return code
+        lines = (root / bench).read_text(encoding="utf-8").splitlines()
+        findings = _curated_width_findings(root, work / "build.log",
+                                           {(root / bench).resolve(): frozenset(range(1, len(lines) + 1))})
+        if findings:
+            raise ValueError("\n".join(findings))
+    except (OSError, ValueError, TypeError, subprocess.CalledProcessError) as error:
+        print(f"FAIL cache-free trial: {error}")
+        return 1
+    return 0
+
+
 def _json_nodes(value: object) -> Iterator[dict[str, object]]:
     """Walk owned AST children; cross-references are strings and are not followed."""
     if isinstance(value, dict):
@@ -1318,6 +1383,7 @@ COMMANDS: cli.Table = {
     "widthcheck": (cmd_widthcheck, "frozen transport widths and every store rotation bit/lane"),
     "scalarcheck": (cmd_scalarcheck, "test the staged branch and capability units"),
     "sramcheck": (cmd_sramcheck, "check scalar SRAM ordering, forwarding and mapped revocation"),
+    "flatcheck": (cmd_flatcheck, "check cache-free core elaboration and ordered memory port handshakes"),
     "device-regs": (cmd_device_regs, "emit wrapper register constants from their owners"),
     "devicescheck": (cmd_devicescheck, "check register constants and execute standalone devices"),
     "block-image-check": (cmd_block_image_check, "exercise standalone RTL against a persistent host image"),

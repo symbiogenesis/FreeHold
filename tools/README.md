@@ -267,6 +267,9 @@ current-epoch restart, stale and incomplete refusals, and padded logical release
 The full boot roster, external-client transport and physical WCET stay separate.
 
 `rtl widthcheck` checks frozen transport widths and every store-rotation bit/lane.
+`rtl flatcheck` elaborates the [cache-free trial](../docs/hardware/core-port-contract.md#cache-free-core-elaboration-trial)
+with the pinned core and Mocha sources, then exercises the adapter with
+independent request and response stalls. It leaves the comparison arms unchanged.
 `rtl sramcheck` verifies the generated map and exercises the
 [standalone scalar SRAM path](../docs/hardware/core-port-contract.md#standalone-scalar-sram-path)
 with the mapped revocation bitmap. It uses the tracked RTL and requires no
