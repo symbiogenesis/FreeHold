@@ -142,10 +142,10 @@ def _skipped_cases_are_visible() -> None:
 
 
 def _empty_modules_fail_before_selection() -> None:
-    for shard, splits in ((None, frozenset()), (Shard(1, 2), frozenset({"sample"}))):
+    for shard, split in ((None, False), (Shard(1, 2), True)):
         with patch.object(runner.importlib, "import_module",
                           return_value=SimpleNamespace(INDEPENDENT_CASES=True, cases=list)):
-            report = runner._run_module("sample", False, frozenset({"any"}), shard, splits)
+            report = runner._run_module("sample", False, frozenset({"any"}), shard, split)
         ensure(report.findings == 1 and "empty" in "\n".join(report.out),
                f"a module declaring no checks must fail before selection: {report.out}")
     # Declared cases remain meaningful even where this invocation selects none.
@@ -264,8 +264,7 @@ def _declared_modules_share_their_cases() -> None:
             before = len(ran)
             with patch.object(runner.importlib, "import_module",
                               return_value=_declared_module(ran)):
-                report = runner._run_module("sample", False, lanes, Shard(index, total),
-                                            frozenset({"sample"}))
+                report = runner._run_module("sample", False, lanes, Shard(index, total), split=True)
             share = [j for j in (0, 1, 3, 5) if j % total == index - 1]
             selected = f"{len(share)} case(s)" if share else "no cases selected (0 executed)"
             ensure(ran[before:] == share and report.cases == len(share) and report.out[0]
@@ -282,13 +281,13 @@ def _declared_modules_share_their_cases() -> None:
            f"an unsharded run must be unchanged: {ran}, {report.out}")
     # A declaration the source reading missed, or one it read that the module does not
     # make, is a module error on the shard rather than a silent change of its cases.
-    for declared, splits, fragment in ((True, frozenset(), "does not read"),
-                                       (False, frozenset({"sample"}), "does not set it"),
-                                       ("yes", frozenset({"sample"}), "does not set it")):
+    for declared, split, fragment in ((True, False, "does not read"),
+                                      (False, True, "does not set it"),
+                                      ("yes", True, "does not set it")):
         ran = []
         with patch.object(runner.importlib, "import_module",
                           return_value=_declared_module(ran, declared)):
-            report = runner._run_module("sample", False, lanes, Shard(1, 2), splits)
+            report = runner._run_module("sample", False, lanes, Shard(1, 2), split)
         ensure(report.findings == 1 and fragment in "\n".join(report.out) and not ran,
                f"a disagreeing declaration must fail the module ({fragment!r}): {report.out}")
 
@@ -367,7 +366,7 @@ def _module_timings_stay_out_of_the_report() -> None:
 
 def _progress_module_fixture(name: str, slow: bool, lanes: frozenset[Lane],
                              shard: Shard | None = None,
-                             splits: frozenset[str] = frozenset(), *,
+                             split: bool = False, *,
                              native_controls: bool = False) -> runner.ModuleReport:
     def control() -> None:
         if name == "a_blocked":
@@ -381,7 +380,7 @@ def _progress_module_fixture(name: str, slow: bool, lanes: frozenset[Lane],
             raise ValueError("later module failed")
 
     with patch.object(runner, "_load", return_value=[Case("fixture", control)]):
-        return runner._run_module(name, slow, lanes, shard, splits,
+        return runner._run_module(name, slow, lanes, shard, split,
                                   native_controls=native_controls)
 
 

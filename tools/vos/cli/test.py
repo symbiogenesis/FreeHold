@@ -71,9 +71,11 @@ class Progress:
     def __init__(self, context: BaseContext, path: Path, names: list[str]) -> None:
         self.queue: Queue[tuple[str, float, float]] = context.Queue()
         self.path = path
-        self.names = names
-        self.running: dict[str, tuple[float, float]] = {}
-        self.completed: dict[str, timings.Unit] = {}
+        self.units: dict[str, timings.Unit] = {
+            name: {"kind": "module", "name": name, "status": "queued", "seconds": 0.0}
+            for name in names
+        }
+        self.running: dict[str, float] = {}
         self.lock = threading.Lock()
         self.stopped = threading.Event()
         self.thread = threading.Thread(target=self._watch, daemon=True)
@@ -89,30 +91,23 @@ class Progress:
             except (EOFError, OSError):
                 return
             with self.lock:
-                if name not in self.completed:
-                    self.running[name] = (started, at)
+                # The completion can arrive before its start on the other channel.
+                if self.units[name].get("status") == "queued":
+                    self.units[name].update(status="running", at=at)
+                    self.running[name] = started
                     self._checkpoint()
 
     def complete(self, name: str, unit: timings.Unit) -> None:
         with self.lock:
-            self.completed[name] = unit
+            self.units[name] = unit
             self.running.pop(name, None)
             self._checkpoint()
 
     def _checkpoint(self) -> None:
         now = time.perf_counter()
-        units: list[timings.Unit] = []
-        for name in self.names:
-            if name in self.completed:
-                units.append(self.completed[name])
-            elif name in self.running:
-                started, at = self.running[name]
-                units.append({"kind": "module", "name": name, "status": "running",
-                              "seconds": round(now - started, 3), "at": at})
-            else:
-                units.append({"kind": "module", "name": name, "status": "queued",
-                              "seconds": 0.0})
-        timings.write(self.path, units)
+        for name, started in self.running.items():
+            self.units[name]["seconds"] = round(now - started, 3)
+        timings.write(self.path, list(self.units.values()))
 
     def close(self) -> None:
         self.stopped.set()
@@ -232,10 +227,9 @@ def _run_cases(name: str, cases: list[Case] | str, slow: bool,
 
 
 def _run_module(name: str, slow: bool, lanes: frozenset[Lane], shard: Shard | None = None,
-                splits: frozenset[str] = frozenset(), *,
+                split: bool = False, *,
                 native_controls: bool = False) -> ModuleReport:
     """Load and run one test module, retaining captured stdout/stderr on failure."""
-    split = name in splits
     started = time.perf_counter()
     if (queue := _WorkerProgress.queue) is not None:
         with suppress(OSError, ValueError):
@@ -274,7 +268,7 @@ def run(only: str | None = None, slow: bool = False, jobs: int | None = None,
             timings.write(record, [])
             return rep
         splits = frozenset(name for name in names if _declares(name))
-        whole = [name for name in selected if name not in splits]
+        whole = set(selected) - splits
         rep.line(f"shard {shard}: {len(whole)} of {total - len(splits)} modules"
                  + (f", and its share of the cases of {len(splits)} more" if splits else "")
                  + "; every shard must pass")
@@ -294,32 +288,30 @@ def run(only: str | None = None, slow: bool = False, jobs: int | None = None,
         workers = min(jobs or min(8, os.process_cpu_count() or 1), len(names))
         context = multiprocessing.get_context("spawn")
         progress = Progress(context, record, names) if record is not None else None
-        reports: dict[str, ModuleReport] = {}
+        reports: dict[str, tuple[ModuleReport, timings.Unit]] = {}
         try:
             with ProcessPoolExecutor(max_workers=workers, mp_context=context,
                                      initializer=_progress_init,
                                      initargs=(progress.queue if progress else None,)) as pool:
                 task = partial(_run_module, slow=slow, lanes=lanes, shard=shard,
-                               splits=splits, native_controls=native_controls)
-                pending = {pool.submit(task, name): name for name in names}
+                               native_controls=native_controls)
+                pending = {pool.submit(task, name, split=name in splits): name for name in names}
                 for future in as_completed(pending):
                     name = pending[future]
                     part = future.result()
-                    reports[name] = part
                     unit: timings.Unit = {"kind": "module", "name": name, "cases": part.cases,
                                           "share": str(shard) if name in splits else None,
                                           "seconds": round(part.seconds, 3)}
+                    reports[name] = part, unit
                     if progress is not None:
                         progress.complete(name, {**unit, "findings": part.findings,
                                                  **({"output": part.out} if part.findings else {})})
             for name in names:
-                part = reports[name]
+                part, unit = reports[name]
                 rep.out.extend(part.out)
                 rep.findings += part.findings
-                units.append({"kind": "module", "name": name, "cases": part.cases,
-                              "share": str(shard) if name in splits else None,
-                              "seconds": round(part.seconds, 3)})
-            if native_controls and not sum(part.cases for part in reports.values()):
+                units.append(unit)
+            if native_controls and not any(part.cases for part, _ in reports.values()):
                 rep.report("tests", "empty native-control suite:",
                            ["no slow toolchain cases were selected"])
         finally:
