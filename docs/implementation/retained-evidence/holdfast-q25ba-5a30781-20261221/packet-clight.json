@@ -1,0 +1,701 @@
+{
+  "assembly_sha256": "842bbe6ec8b960f3f7aebee6327f9d62deff3e82ca4cce2fc54841459deec191",
+  "ccomp_sha256": "72f7895dafb721732fbc31c8cd48fd0ac9d900dadc4f704405a5bd5d133cce7a",
+  "clight_sha256": "4cae69e9611d9168c14dc55c35a52d7ff31c7ca70e8101403e84fdf82bd370a3",
+  "compiler_replayed": true,
+  "full_machine_refinement_closed": false,
+  "missing_deployed_evidence": {
+    "entry_descriptor_validity": "Checked machine-level validity of both borrowed descriptors before the first metadata read for the exact admitted image and entry point",
+    "packet_functional_result": "Checked packet outcome and destination byte effects for the exact admitted image and entry point",
+    "returned_view_authority": "Checked read-only destination view bounds, origin and permissions for the exact admitted image and entry point"
+  },
+  "premises": [
+    "The Q39 printer and typed record reflect the same Clight program in declaration order.",
+    "The reconstructed nodes agree with unprinted expression annotations and the span struct tag.",
+    "Each typed builtin supplies the represented source operand on the selected path.",
+    "The length is a byte, span extents and the loop counter fit unsigned 64-bit words.",
+    "The represented packet lies within a 36-bit arena and its full byte prefix matches readable CompCert memory.",
+    "Typed address and load builtins must realize the proved displacement and byte projection."
+  ],
+  "producer_revision": "5a307810fc61671992de7f0224fe676b34da3f98",
+  "production_admission": false,
+  "proof_replayed": true,
+  "receipt_sha256": "79fd4023080027738fd3b34fea90ed89242744760fa29a8c2f29736f7017f90a",
+  "rocq": {
+    "changed_packet_offset_refused": true,
+    "changed_read_stride_refused": true,
+    "changed_temporary_id_refused": true,
+    "compiler_sources_sha256": {
+      "cfrontend/Clight.v": "208e9adce9a24b90320cc686d5b0539e8b3e0588a7b6a4ebd90c7a01cd5a7f15",
+      "cfrontend/Cop.v": "c6b6e45c5a05aecd5fbc3aafb040cbb6e91e3c760bdb90c4a156fd6672510322",
+      "cfrontend/Ctypes.v": "c18c8d7a96a93257052fcbe04924f2ac589faace264b3bb731d626952ecf8e9f",
+      "common/AST.v": "341860ce759f248d992702dfe7a7646e7b1e65177dd076fb2eefc29f2d872e4d",
+      "common/Builtins.v": "d2734040d13e67bbdde6d59e1557c59b3140ea825e6a00c800be4feabf2091ba",
+      "common/Builtins0.v": "2aa57275f929fbd5c9e540b4cf72ee8c693abb959ba65a9142d7277d44df4e00",
+      "common/Errors.v": "0f78a24d6483c8a21c87ed82940b9664c802bb463f2f49535d4954fb5bf6d187",
+      "common/Events.v": "be7ded72bb623a153bf8b25cb6eb998c3c159fe8e5da79c8c6c1441fd3d36650",
+      "common/Globalenvs.v": "87339176f63d65d63f3a04c053054a7046cca2fc6ac6ecf3e6e8f0f335a96121",
+      "common/Linking.v": "d56792a37de911c2d66774c47296b75a900cc68b1c0cc7edb5154c76b382e7e6",
+      "common/Memdata.v": "38a1644c7827a7b5ab98fdec468b6759d9eb5cb1356134223a85d90e09862385",
+      "common/Memory.v": "7dc5c0e96b011dfb86b94686ce1f1eccdcd74fb15b1eb4c82fb4885f856dfabd",
+      "common/Memtype.v": "7044f1628826360e09bc0f38b10ea134cb00094b7a09ce768251cd5e373382e6",
+      "common/Smallstep.v": "f903b28e2ce953de10ebadab04f9b76a39e5f6191b10011d0734b08f0b344286",
+      "common/Values.v": "34f0fb03e0444178b1870ea7758a155cc952e60693780ef5f2edecc5b868fa1a",
+      "flocq/Calc/Bracket.v": "95a01123de7ef746178dd1bd37f660fd97ac441abc08783a201dbe7e019d19ff",
+      "flocq/Calc/Div.v": "82cb7b29a7bf0268daca4b9fcdf7ffe776d99d6842f80af5198f473a5b2aa993",
+      "flocq/Calc/Operations.v": "ba7e2569577dddfe8c70eb38a7e243fe3336afce0a97d7f0f56f390f3157e1b3",
+      "flocq/Calc/Round.v": "1ea92cd46d101fbe456ceb146eaf943805df72bdb7b116500f73cb14ed1c1a52",
+      "flocq/Calc/Sqrt.v": "d27c0e49f4ae00c7dee3f675f183582fdb6cca3e603052afb7e814e2dfa952a9",
+      "flocq/Core/Core.v": "867f8be3c2ef8ef7ca5e826dd009114afe7d55c0b3fdab32037eb709f7e41b1d",
+      "flocq/Core/Defs.v": "2d2eed8f034f75468aa8c57278a6937e00f00e0b0688b5e8a717350e5b271a46",
+      "flocq/Core/Digits.v": "2e97d214bb11753a1634a9c951657a19adaf6e098825d9c77cc79cec7a0a5cbe",
+      "flocq/Core/FIX.v": "a960805b7d6d61358e4d6ba67c42b02f130b6d21201269162e084f566283292d",
+      "flocq/Core/FLT.v": "8bd2bc57af6d4e3ca6913146d7635313cb9fdc1355a90c4896565a209145d887",
+      "flocq/Core/FLX.v": "6672b143085cf2c3fdd1a52908108f8ec57275f66948f40620b6f07790bc5709",
+      "flocq/Core/Float_prop.v": "dfab5cda37807ae45ec1acb831b7f143742ce7cc3e86ef4f1eed8c5118002220",
+      "flocq/Core/Generic_fmt.v": "390ce43ae24a625d0c7cd3e2b09eb291f3e37e77bbd93f51cae0a3229721ee87",
+      "flocq/Core/Raux.v": "8ee90e224c39b7905181626e200354acceb0c894923186baaae53194b0f2b8be",
+      "flocq/Core/Round_NE.v": "6899d7d035131ccbe8959ba9cbc90a4b482752c4b5fd4519f1bbc1899d36218d",
+      "flocq/Core/Round_pred.v": "c3241e55eea5bbd59331da82e022c9b0c0c69a15eeaf8543e6d7d0bafadd90d7",
+      "flocq/Core/Ulp.v": "e32b4276c9b3d653e9f941e80a13bde8300070691ca7c085c758c0e2f452f4f5",
+      "flocq/Core/Zaux.v": "b834d368c2cb4070fb5b85444dffbcf58107365d5dfb72a1909a8dcb1274a4c6",
+      "flocq/IEEE754/Binary.v": "6e34147057b610b7347b4f5862aefdad926661854a4b4bb03420806c32598eba",
+      "flocq/IEEE754/BinarySingleNaN.v": "f65143523dea504b1a9124664b2564752fbdd185768b3bfdf86650e501cbfc05",
+      "flocq/IEEE754/Bits.v": "f79177786d8a9fb5a0d49cdb64752d280e596fd09d53665d8abe577b6d23f603",
+      "flocq/Prop/Relative.v": "b1874f1cddc1a2e45ffe0379657a784eb3ffc5d633230a0626751b73f983502a",
+      "flocq/Prop/Round_odd.v": "e22fef0cee7be66696423c1d8007f42cd92e53bdd759829dfa5963aa9a083f68",
+      "flocq/Prop/Sterbenz.v": "61833550cbd0fada27380b646bbc326bf81e842c4cda987807cb561558b84bbf",
+      "lib/Axioms.v": "b69dc6f50d76eb1858a8e83e0df52260650e26f3f470b4b20c0c53500dc31b6d",
+      "lib/Coqlib.v": "08563c6bbe920d9c898840cdbe9597625dc6f0f6bf8081feb84d0e74d6b4d6a2",
+      "lib/Floats.v": "f8a891fe148786032b01725bf3760b4b1e4327d9321cdb20842c7d1093f84956",
+      "lib/IEEE754_extra.v": "1645b50f8227c03320064ef91217b5f5b33c9a93394307675fbe0715e65554a9",
+      "lib/Integers.v": "c0eec9e99de86765f62a2cd13902f62908f7c5fb199f5bc713c9fcb5e8924a02",
+      "lib/Intv.v": "e82eed97bd3140ea6292974b768fb716105178ac2ab67c04602455083b6a9cb7",
+      "lib/Maps.v": "f823c924810b311db624d1f3f66d4f655bdfdaa7676f4c64da7890c14bd464b5",
+      "lib/Zbits.v": "c122e7fc8178a1c5bf463aaa5108bf4637633548bf1f13615c0ee2ddcb5a8ccb",
+      "riscV/Archi.v": "a0b1b67fd85599a3e85fb920a5569d4d75dddd3acfad6d83a6a6cc0484782215",
+      "riscV/Builtins1.v": "a5b9a4205b17af359301ea4c44f40b82df5564250e46823d7a349ecd3c86991e",
+      "security/Split.v": "000a4b812a785c08903b7cb5c921a10fe6fa64a91ec7c31c33eb44623c77a8d1"
+    },
+    "context_axioms": [
+      "Stdlib.Logic.Classical_Prop.classic",
+      "Stdlib.Logic.Eqdep.Eq_rect_eq.eq_rect_eq",
+      "Stdlib.Logic.FunctionalExtensionality.functional_extensionality_dep",
+      "Stdlib.Logic.ProofIrrelevance.proof_irrelevance",
+      "Stdlib.Reals.ClassicalDedekindReals.sig_forall_dec",
+      "Stdlib.Reals.ClassicalDedekindReals.sig_not_dec",
+      "compcert.common.AST.COMP.comp_eqb_neq",
+      "compcert.common.AST.COMP.comp_eqb_refl",
+      "compcert.common.AST.COMP.comp_to_pos_inj",
+      "compcert.common.Events.external_functions_properties",
+      "compcert.common.Events.external_functions_sem",
+      "compcert.common.Events.inline_assembly_properties",
+      "compcert.common.Events.inline_assembly_sem",
+      "compcert.lib.Axioms.proof_irr",
+      "compcert.riscV.Archi.ptr64"
+    ],
+    "reversed_payload_limit_refused": true,
+    "rocq_sha256": "572c36585707224519b92aca2dff66762306d1b4b0376de702cb0be7a96cebbc",
+    "rocq_version": "The Rocq Prover, version 9.3.0\ncompiled with OCaml 5.4.1",
+    "rocqchk_sha256": "bf302bb55d0041bdb5537ab87093b82d1e6220cf87fa659326e93c2ab467830a",
+    "statement_sha256": {
+      "checksum_addition": "ed53c3f9339941df9d0ef2be2525163a91d75bb4e70a26e11328403f7b19007b",
+      "checksum_guards": "7a4daaea65b3ec67ecb6b6ef628c95b4b0613e91a0a019939abafe96c109f85e",
+      "checksum_read": "7a2a770bfa08d6c78408b84db4cfa6021cdf6a2e934b19a989b0c62e55bf5155",
+      "length_additions": "97a7d0a54ccb804c5c37cf090ca79915b96b2d88bb22f478f706b00835f104c0",
+      "length_guards": "685c2ecbb99f9735ae7da9d094fef8a795b9e11512fac0d393562497198c5d1b"
+    },
+    "theorem_assumptions": {
+      "checksum_addition": [
+        "Stdlib.Logic.Classical_Prop.classic",
+        "Stdlib.Logic.FunctionalExtensionality.functional_extensionality_dep",
+        "Stdlib.Reals.ClassicalDedekindReals.sig_forall_dec",
+        "Stdlib.Reals.ClassicalDedekindReals.sig_not_dec",
+        "compcert.riscV.Archi.ptr64"
+      ],
+      "checksum_guards": [
+        "Stdlib.Logic.Classical_Prop.classic",
+        "Stdlib.Logic.FunctionalExtensionality.functional_extensionality_dep",
+        "Stdlib.Reals.ClassicalDedekindReals.sig_forall_dec",
+        "Stdlib.Reals.ClassicalDedekindReals.sig_not_dec",
+        "compcert.riscV.Archi.ptr64"
+      ],
+      "checksum_read": [
+        "Stdlib.Logic.Classical_Prop.classic",
+        "Stdlib.Logic.FunctionalExtensionality.functional_extensionality_dep",
+        "Stdlib.Reals.ClassicalDedekindReals.sig_forall_dec",
+        "Stdlib.Reals.ClassicalDedekindReals.sig_not_dec",
+        "compcert.riscV.Archi.ptr64"
+      ],
+      "length_additions": [
+        "Stdlib.Logic.Classical_Prop.classic",
+        "Stdlib.Logic.FunctionalExtensionality.functional_extensionality_dep",
+        "Stdlib.Reals.ClassicalDedekindReals.sig_forall_dec",
+        "Stdlib.Reals.ClassicalDedekindReals.sig_not_dec",
+        "compcert.riscV.Archi.ptr64"
+      ],
+      "length_guards": [
+        "Stdlib.Logic.Classical_Prop.classic",
+        "Stdlib.Logic.FunctionalExtensionality.functional_extensionality_dep",
+        "Stdlib.Reals.ClassicalDedekindReals.sig_forall_dec",
+        "Stdlib.Reals.ClassicalDedekindReals.sig_not_dec",
+        "compcert.riscV.Archi.ptr64"
+      ]
+    },
+    "unit_sha256": {
+      "FirstSlice.v": "910a10d0000cf091728d57cfabffa08e899795a7bca374860a71e5d4cfb2cefd",
+      "HoldFastPrelude.v": "05b27a6c7c40568053cb019d5eb583c7df997503f6d325680d5a19272103cbf3",
+      "PacketAuthoredBinding.v": "e9c29bf29f00df65167782d0e23aaa997c042827cbbe956fe209a9443500493b",
+      "PacketClight.v": "6ac5bd0effb8db8a45608ebcc84daf4cb1a525e2a67ed77f40c5cb2e55eb836d",
+      "PacketModuleErasure.v": "e7349373d3720bd36dddc67402b2bc229d7d0e88efd859560ee4ab86bb7de0bb",
+      "PacketWithoutTheorems.v": "75615c5c3b958f66ba3130308b0d6851f2da32657e5d36e23614d96def848b40",
+      "packet_authored_core.v": "83aa335ce04e3c6a38b4161a89977880467b2c4474104118eb09a6b6950483bd",
+      "packet_auxiliary.v": "8d733caba8f8f1f4265287244f586b1c0adf98884825ee692cce77fd5d6e16fd",
+      "packet_caller.v": "d1c0a1d4729a01089f1283c15f9f1ea605fa8ad4794079c4afd040b6d6158649",
+      "packet_contract.v": "d0dc42b9cd5dcf81c669fda9b8de27a82a7f85485f77fe917db42fd4903f1978",
+      "packet_elaborated_execution.v": "6a70462c7f37c0508837ddaf47abfdc9f9584a778ccd33e05adcf231a6e5fd4e",
+      "packet_entry_bridge.v": "794203fd36045891f630e27949918b65005601e2450e9442c155b9c7bd0d4e21",
+      "packet_entry_exclusion.v": "6c6569134fcc513220ae82078b8da12ae537d2b66f8458c7e53a96d5c5abcefd",
+      "packet_guarded_resources.v": "18952e7adb509c03020194101cb0a8d29bae4e1dd39241643e9c40b9e611647b",
+      "packet_laws.v": "564bd0f84c560e51ff9fa0f0fd7a3bf582552f42a74a1b12ceb2004d33ad2473",
+      "packet_outcome_syntax.v": "f92401acced9c639aac49fddadff8b383837131d67385a4b393e1e56098377b4",
+      "packet_package_syntax.v": "6363c40b4e58caa68c62a8cc7ed54f648c703372a740b1918cc10a8c18c72f7e",
+      "packet_resources.v": "68df9b573558464fc485ceb531f41d123c39e8bb8a8ac03ed6ca421765bbe440",
+      "packet_result_storage.v": "7c0a820948092e7c58d8420f07a6ba38e02160a8da6987ee19eb6be919ff9a32",
+      "packet_source_correspondence.v": "2cf78275c4c713646994e3a486508319568dc6b1a7d425b214f8e559e89fdcf0",
+      "packet_span_layout.v": "040f81d37c80d87f165561441a0060dfa41a42c84f88c3eba4f927ebf5a04daf",
+      "sync_core.v": "1aa825b7f5ea0077f917c1d7c6fbe9daa991f43e45c670a7a68b7f0dc50bc1e1"
+    }
+  },
+  "schema": 1,
+  "scope": "holdfast-packet-clight-additions",
+  "sites": [
+    {
+      "clight": {
+        "builtin": "__vos_typed_81_7",
+        "consumer": "holdfast_span_read",
+        "declaration": "ComputePacketChecksum",
+        "expression_spans": {
+          "bound": [
+            39181,
+            39212
+          ],
+          "pointers": [
+            39756,
+            39806
+          ],
+          "read_offset": [
+            10696,
+            10767
+          ],
+          "selected": [
+            39408,
+            39459
+          ]
+        },
+        "operand": "i",
+        "site_index": 0,
+        "span": [
+          39817,
+          39848
+        ],
+        "temporary": "$__vos_typed_81_7_result"
+      },
+      "guard": {
+        "c_expression": "(4UL + i)",
+        "c_span": [
+          4951,
+          4960
+        ],
+        "declaration": "ComputePacketChecksum",
+        "guard_discharged": true,
+        "guard_theorems": [
+          "HoldFast_HoldFast_FirstSlice.holdfast_word_10082_10087_0",
+          "HoldFast_HoldFast_FirstSlice.holdfast_word_10082_10087_1",
+          "HoldFast_HoldFast_FirstSlice.holdfast_word_10082_10087_2",
+          "HoldFast_HoldFast_FirstSlice.holdfast_word_10082_10087_3"
+        ],
+        "lowered_c_tag": 1,
+        "operand_spans": [
+          [
+            10082,
+            10083
+          ],
+          [
+            10086,
+            10087
+          ]
+        ],
+        "operand_width_bits": 64,
+        "operator": "+",
+        "site_index": 0,
+        "span": [
+          10082,
+          10087
+        ],
+        "width": "usize"
+      },
+      "guard_theorem": "checksum_guards",
+      "read_theorem": "checksum_read",
+      "theorem": "checksum_addition"
+    },
+    {
+      "clight": {
+        "builtin": "__vos_typed_94_65",
+        "consumer": "pkt.Length",
+        "declaration": "PrepareAndValidatePacket",
+        "expression_spans": {
+          "limit": [
+            57345,
+            57377
+          ],
+          "packet_test": [
+            58233,
+            58286
+          ],
+          "widen": [
+            55305,
+            55351
+          ]
+        },
+        "operand": "payloadLen",
+        "site_index": 1,
+        "span": [
+          57627,
+          57659
+        ],
+        "temporary": "$__vos_typed_94_65_result"
+      },
+      "guard": {
+        "c_expression": "(4UL + payloadLen)",
+        "c_span": [
+          6849,
+          6867
+        ],
+        "declaration": "PrepareAndValidatePacket",
+        "guard_discharged": true,
+        "guard_theorems": [
+          "HoldFast_HoldFast_FirstSlice.holdfast_word_12197_12211_4"
+        ],
+        "lowered_c_tag": 2,
+        "operand_spans": [
+          [
+            12197,
+            12198
+          ],
+          [
+            12201,
+            12211
+          ]
+        ],
+        "operand_width_bits": 64,
+        "operator": "+",
+        "site_index": 1,
+        "span": [
+          12197,
+          12211
+        ],
+        "width": "usize"
+      },
+      "guard_theorem": "length_guards",
+      "theorem": "length_additions"
+    },
+    {
+      "clight": {
+        "builtin": "__vos_typed_94_73",
+        "consumer": "dst.Length",
+        "declaration": "PrepareAndValidatePacket",
+        "expression_spans": {
+          "destination_test": [
+            59288,
+            59341
+          ]
+        },
+        "operand": "payloadLen",
+        "site_index": 2,
+        "span": [
+          58682,
+          58714
+        ],
+        "temporary": "$__vos_typed_94_73_result"
+      },
+      "guard": {
+        "c_expression": "(4UL + payloadLen)",
+        "c_span": [
+          7070,
+          7088
+        ],
+        "declaration": "PrepareAndValidatePacket",
+        "guard_discharged": true,
+        "guard_theorems": [
+          "HoldFast_HoldFast_FirstSlice.holdfast_word_12228_12242_5"
+        ],
+        "lowered_c_tag": 3,
+        "operand_spans": [
+          [
+            12228,
+            12229
+          ],
+          [
+            12232,
+            12242
+          ]
+        ],
+        "operand_width_bits": 64,
+        "operator": "+",
+        "site_index": 2,
+        "span": [
+          12228,
+          12242
+        ],
+        "width": "usize"
+      },
+      "guard_theorem": "length_guards",
+      "theorem": "length_additions"
+    }
+  ],
+  "source_closure_sha256": "a3bce030d312bc28442ec7a5bc77306af326d0f8d22622f4b88b23531b51acf7",
+  "source_package": {
+    "elaboration_sha256": "77b98b16ba873b0c6f2388d9c69798d2fa0ab7c416e7d7db4ada5dba177e48c9",
+    "lowered_c_sha256": "89fc0429af354b072952b0601617e7f4c5d840ec483bdcbf5e84a821bf72465c",
+    "module": "HoldFast.FirstSlice",
+    "source_sha256": "60a0238a1f6cc6436d72e5533671166b317a226676751e599f554e16bd125fd3",
+    "syntax_sha256": "c7e621cc003e1ea0ad77a37d0bf17242d9206f57a73af3c57f3600d24860143a"
+  },
+  "typed_record": {
+    "function_count": 14,
+    "matched_instruction_count": 774,
+    "operation_count": 774,
+    "preprocessed_sha256": "b2b60d6fbb31ea41b2f2443fc62822a3e851acc32e0cde7ac456e4832af0f6fd",
+    "recorded_assembly_sha256": "ee86e775e0d13ce5cc5cb56353e0b156f2c003c9ffd1cb62ee0a991a11c85148",
+    "source_manifest_sha256": "6b1ea9e236f6dbe29af0884cee0b38d951e50b37daf49094639169cf9daed163",
+    "stripped_assembly_sha256": "842bbe6ec8b960f3f7aebee6327f9d62deff3e82ca4cce2fc54841459deec191",
+    "symbolic_sites_sha256": "1b1e2dcaeb819aadcd1b6509d03b59e5346db0f8b46d35ab61a7976c3253eb80"
+  },
+  "typed_temporaries": {
+    "$__vos_typed_50_1_result": {
+      "function_id": 50,
+      "kind": "Cap",
+      "operation": {
+        "name": "move",
+        "payload_kind": "Cap"
+      },
+      "type": "unsigned char *",
+      "value_id": 200
+    },
+    "$__vos_typed_50_2_result": {
+      "function_id": 50,
+      "kind": "Cap",
+      "operation": {
+        "name": "move",
+        "payload_kind": "Cap"
+      },
+      "type": "struct holdfast_span_byte *",
+      "value_id": 201
+    },
+    "$__vos_typed_50_3_result": {
+      "function_id": 50,
+      "kind": "Cap",
+      "operation": {
+        "name": "advance"
+      },
+      "type": "unsigned long long *",
+      "value_id": 202
+    },
+    "$__vos_typed_50_4_result": {
+      "function_id": 50,
+      "kind": "I64",
+      "operation": {
+        "extension": "none",
+        "name": "load",
+        "payload_kind": "I64",
+        "width": 8
+      },
+      "type": "unsigned long long",
+      "value_id": 203
+    },
+    "$__vos_typed_50_5_result": {
+      "function_id": 50,
+      "kind": "I64",
+      "operation": {
+        "name": "move",
+        "payload_kind": "I64"
+      },
+      "type": "unsigned long long",
+      "value_id": 204
+    },
+    "$__vos_typed_50_6_result": {
+      "function_id": 50,
+      "kind": "Cap",
+      "operation": {
+        "name": "advance"
+      },
+      "type": "unsigned char *",
+      "value_id": 205
+    },
+    "$__vos_typed_50_7_result": {
+      "function_id": 50,
+      "kind": "I32",
+      "operation": {
+        "extension": "unsigned",
+        "name": "load",
+        "payload_kind": "I32",
+        "width": 1
+      },
+      "type": "unsigned char",
+      "value_id": 206
+    },
+    "$__vos_typed_81_11_result": {
+      "function_id": 81,
+      "kind": "I64",
+      "operation": {
+        "name": "move",
+        "payload_kind": "I64"
+      },
+      "type": "unsigned long long",
+      "value_id": 367
+    },
+    "$__vos_typed_81_2_result": {
+      "function_id": 81,
+      "kind": "I64",
+      "operation": {
+        "name": "move",
+        "payload_kind": "I64"
+      },
+      "type": "unsigned long long",
+      "value_id": 358
+    },
+    "$__vos_typed_81_3_result": {
+      "function_id": 81,
+      "kind": "I64",
+      "operation": {
+        "name": "move",
+        "payload_kind": "I64"
+      },
+      "type": "unsigned long long",
+      "value_id": 359
+    },
+    "$__vos_typed_81_4_result": {
+      "function_id": 81,
+      "kind": "I64",
+      "operation": {
+        "name": "move",
+        "payload_kind": "I64"
+      },
+      "type": "unsigned long long",
+      "value_id": 360
+    },
+    "$__vos_typed_81_5_result": {
+      "function_id": 81,
+      "kind": "Cap",
+      "operation": {
+        "name": "move",
+        "payload_kind": "Cap"
+      },
+      "type": "unsigned char *",
+      "value_id": 361
+    },
+    "$__vos_typed_81_6_result": {
+      "function_id": 81,
+      "kind": "Cap",
+      "operation": {
+        "name": "move",
+        "payload_kind": "Cap"
+      },
+      "type": "struct holdfast_span_byte *",
+      "value_id": 362
+    },
+    "$__vos_typed_81_7_result": {
+      "function_id": 81,
+      "kind": "I64",
+      "operation": {
+        "name": "move",
+        "payload_kind": "I64"
+      },
+      "type": "unsigned long long",
+      "value_id": 363
+    },
+    "$__vos_typed_94_44_result": {
+      "function_id": 94,
+      "kind": "I32",
+      "operation": {
+        "name": "move",
+        "payload_kind": "I32"
+      },
+      "type": "unsigned char",
+      "value_id": 409
+    },
+    "$__vos_typed_94_63_result": {
+      "function_id": 94,
+      "kind": "I64",
+      "operation": {
+        "name": "move",
+        "payload_kind": "I64"
+      },
+      "type": "unsigned long long",
+      "value_id": 425
+    },
+    "$__vos_typed_94_64_result": {
+      "function_id": 94,
+      "kind": "I32",
+      "operation": {
+        "name": "move",
+        "payload_kind": "I32"
+      },
+      "type": "int",
+      "value_id": 426
+    },
+    "$__vos_typed_94_65_result": {
+      "function_id": 94,
+      "kind": "I64",
+      "operation": {
+        "name": "move",
+        "payload_kind": "I64"
+      },
+      "type": "unsigned long long",
+      "value_id": 427
+    },
+    "$__vos_typed_94_66_result": {
+      "function_id": 94,
+      "kind": "Cap",
+      "operation": {
+        "name": "move",
+        "payload_kind": "Cap"
+      },
+      "type": "struct holdfast_span_byte *",
+      "value_id": 428
+    },
+    "$__vos_typed_94_67_result": {
+      "function_id": 94,
+      "kind": "Cap",
+      "operation": {
+        "name": "advance"
+      },
+      "type": "unsigned long long *",
+      "value_id": 429
+    },
+    "$__vos_typed_94_68_result": {
+      "function_id": 94,
+      "kind": "I64",
+      "operation": {
+        "extension": "none",
+        "name": "load",
+        "payload_kind": "I64",
+        "width": 8
+      },
+      "type": "unsigned long long",
+      "value_id": 430
+    },
+    "$__vos_typed_94_69_result": {
+      "function_id": 94,
+      "kind": "I64",
+      "operation": {
+        "name": "move",
+        "payload_kind": "I64"
+      },
+      "type": "unsigned long long",
+      "value_id": 431
+    },
+    "$__vos_typed_94_70_result": {
+      "function_id": 94,
+      "kind": "I64",
+      "operation": {
+        "name": "move",
+        "payload_kind": "I64"
+      },
+      "type": "unsigned long long",
+      "value_id": 432
+    },
+    "$__vos_typed_94_71_result": {
+      "function_id": 94,
+      "kind": "I32",
+      "operation": {
+        "name": "move",
+        "payload_kind": "I32"
+      },
+      "type": "int",
+      "value_id": 433
+    },
+    "$__vos_typed_94_72_result": {
+      "function_id": 94,
+      "kind": "I32",
+      "operation": {
+        "name": "move",
+        "payload_kind": "I32"
+      },
+      "type": "int",
+      "value_id": 434
+    },
+    "$__vos_typed_94_73_result": {
+      "function_id": 94,
+      "kind": "I64",
+      "operation": {
+        "name": "move",
+        "payload_kind": "I64"
+      },
+      "type": "unsigned long long",
+      "value_id": 435
+    },
+    "$__vos_typed_94_74_result": {
+      "function_id": 94,
+      "kind": "Cap",
+      "operation": {
+        "name": "move",
+        "payload_kind": "Cap"
+      },
+      "type": "struct holdfast_span_byte *",
+      "value_id": 436
+    },
+    "$__vos_typed_94_75_result": {
+      "function_id": 94,
+      "kind": "Cap",
+      "operation": {
+        "name": "advance"
+      },
+      "type": "unsigned long long *",
+      "value_id": 437
+    },
+    "$__vos_typed_94_76_result": {
+      "function_id": 94,
+      "kind": "I64",
+      "operation": {
+        "extension": "none",
+        "name": "load",
+        "payload_kind": "I64",
+        "width": 8
+      },
+      "type": "unsigned long long",
+      "value_id": 438
+    },
+    "$__vos_typed_94_77_result": {
+      "function_id": 94,
+      "kind": "I64",
+      "operation": {
+        "name": "move",
+        "payload_kind": "I64"
+      },
+      "type": "unsigned long long",
+      "value_id": 439
+    },
+    "$__vos_typed_94_78_result": {
+      "function_id": 94,
+      "kind": "I64",
+      "operation": {
+        "name": "move",
+        "payload_kind": "I64"
+      },
+      "type": "unsigned long long",
+      "value_id": 440
+    },
+    "$__vos_typed_94_79_result": {
+      "function_id": 94,
+      "kind": "I32",
+      "operation": {
+        "name": "move",
+        "payload_kind": "I32"
+      },
+      "type": "int",
+      "value_id": 441
+    }
+  }
+}

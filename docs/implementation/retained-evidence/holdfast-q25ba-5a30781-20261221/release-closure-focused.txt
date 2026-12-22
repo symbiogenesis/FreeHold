@@ -1,0 +1,4 @@
+=== tests ===
+ok test_holdfast_release_maintenance: 6 case(s)
+6 case(s) run; 0 slow case(s) skipped; 0 case(s) skipped for unavailable lanes.
+the tools behave as their tests hold them to.

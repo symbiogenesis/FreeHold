@@ -1,0 +1,39 @@
+{
+  "client_ir_sha256": {
+    "copy_service": "27dd1317c5a8611d4c8115613ce790b56fb483516db6b438afb5f526ef253f16",
+    "first_slice": "54e608fe8020be60d6fd4f4ab2c2fe9014a0646507e695ae2e3ba83676546ead"
+  },
+  "holdfast_handoff_sha256": "ca16e2a70031a08fc0a0f77d6cebcd59ec67c8a19620d6f0a6c02859b3260d7b",
+  "holdfast_revision": "5a307810fc61671992de7f0224fe676b34da3f98",
+  "observations_sha256": "4e32ecf88ad2ea76377449c71f11a2294934f0f43d6c89f07a1bcbe16d38bff5",
+  "pilot_native_sha256": {
+    "copy-ir.json": "27dd1317c5a8611d4c8115613ce790b56fb483516db6b438afb5f526ef253f16",
+    "copy-slots.json": "e8268a2fc0ed5ec8780a8ff5c63584ddc6d9e37d62a255043f02e1b2c8cc3343",
+    "emitted_slots.v": "213831061757b95123ae516b7e41d4a3b924c4be7a015f9025f3d92323dbbd60",
+    "packet-ir.json": "54e608fe8020be60d6fd4f4ab2c2fe9014a0646507e695ae2e3ba83676546ead"
+  },
+  "q25ba_manifest_sha256": "e3cdc7cab077132e11f2879ab4dc6d0461c8903c3772f6529d265fb87223ba0e",
+  "report_sha256": "4f1040d78e43e15fdc3cdbd5f97bfe5ea90ecf4b9b3ca336ff1b384b4a2faec9",
+  "reviewed_verifiedos_inputs_sha256": {
+    "docs/hardware/isa-profile.md": "20ac639edf8bcd68a3e39ebcd3015cd21ae06d8d3e9bdb9366c48f3e417b7afd",
+    "docs/implementation/contracts/purecap-abi.md": "7852e758bf9f101e9b123a32825e0ff0577e95b7cf3f4a57ae18ec1e7399b9bc",
+    "model/config/verifiedos.json": "7ff6f9dec6fbe0c164d52eea4862cc2cd29fd5d73fe59f498ca6011a1b6f88c2"
+  },
+  "sources_sha256": {
+    "examples/copy_service.hf": "621bcbbc53e57ff7a6d0e5da31517a900fdea58709e1fbc9677f9c87b413a9ad",
+    "examples/first_slice.hf": "60a0238a1f6cc6436d72e5533671166b317a226676751e599f554e16bd125fd3",
+    "tools/rocq/copy_service_laws.v": "8e25b5d00ac9a217d69afcc5ae25929316f18c42b19778471cb47bf20b8bee9d",
+    "tools/rocq/native_packet.v": "cecda409567d9d67128e1db1363fb65ce42b0e4a83bf277d9f268ed99d73c380",
+    "tools/rocq/native_payload.v": "bcb9f2571117f5a3bc795fb29b2a127673f1f2e8e4f66c195de966ca2bc60592",
+    "tools/rocq/native_slot_check.v": "5f12cb908a5b08d3d5dd2b6acd3b91944fe73bdfaa73bc5b9678380362339973",
+    "tools/rocq/native_stage0_ir.v": "b40d46275a5bf7905814795dff9bcaba63c92d3aaf4f008091bd48eb29e18570",
+    "tools/rocq/packet_authored_core.v": "83aa335ce04e3c6a38b4161a89977880467b2c4474104118eb09a6b6950483bd",
+    "tools/rocq/packet_span_layout.v": "040f81d37c80d87f165561441a0060dfa41a42c84f88c3eba4f927ebf5a04daf",
+    "tools/tests/fixtures/q25bb-copy-client.c": "c7aa335602bc1512892c571459226a6d9d164eda8e4f6e057414a67dfb683e44",
+    "tools/tests/fixtures/q25bb-copy-client.h": "7820ab3f57345e0d3c5bb0abc360e470493e572dfde9e2309c78b6b050c2c41d",
+    "tools/toolchain/native_packet_replay.py": "d1a1d68575ae06fadb0c4ae67f342a049278d5ea68bc9201730d5a77b7494000",
+    "tools/toolchain/native_payload_replay.py": "1d78bd9c35121cba206ba52f04e026fc56335e558dee3aeaea96d6dd32d34041",
+    "tools/toolchain/native_slot_replay.py": "766b6535a0842addca31d7810d9ab99ab5bdae00d0970c33d8aac3636eb2439d",
+    "tools/toolchain/native_stage0_ir.py": "a89a17a43cda494ae6415b1bb1f11999dd9fb7767fd5e3584f0c13c3294317be"
+  }
+}

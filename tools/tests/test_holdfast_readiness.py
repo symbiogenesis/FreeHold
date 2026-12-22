@@ -245,6 +245,37 @@ def _live_pin_readiness_passes() -> None:
             ensure(value is False, f"{suite}.{name} must remain False")
 
 
+def _development_client_bindings() -> None:
+    bundle = ROOT / holdfast_pin.EVIDENCE_REL / "holdfast-q25ba-5a30781-20261221"
+    receipt = read_record(bundle / "stage-lowering.json")
+    clients = json.loads(read_record(bundle / "development-clients.json"))
+
+    def verify(record: dict[str, Any], lowering: bytes = receipt, root: Path = ROOT) -> dict[str, Any]:
+        return holdfast_readiness.verify_development_clients(
+            root, holdfast_handoff_census.COVERAGE_REVISION, lowering, json.dumps(record).encode(),
+        )
+
+    checked = verify(clients)
+    ensure(checked["staging"]["production_admission"] is checked["pools"]["production_admission"] is False,
+           "client comparison cannot admit code")
+    ensure(checked["pools"]["proof_replayed"] is False, "offline report check claims to replay Rocq")
+    for key, value in (("revision", "f" * 40), ("pool_specs", clients["pool_specs"][::-1])):
+        _expect_readiness_error("client inputs differ", lambda k=key, v=value: verify(clients | {k: v}), key)
+    denied = deepcopy(clients)
+    denied["pool_reports"][0]["rocq_verified"] = False
+    _expect_readiness_error("bounded pool report", lambda: verify(denied), "missing pool proof")
+    logs = clients["stage_transcripts_sha256"]
+    duplicate = logs | {"trace": logs["repeat_read"]}
+    _expect_readiness_error("staging observations", lambda: verify(clients | {"stage_transcripts_sha256": duplicate}),
+                            "extra staging read")
+    _expect_readiness_error("lowering receipt", lambda: verify(clients, receipt + b" "), "replaced lowering")
+    with tempfile.TemporaryDirectory() as temp:
+        other = Path(temp) / holdfast_stage.SOURCE
+        other.parent.mkdir(parents=True)
+        other.write_bytes((ROOT / holdfast_stage.SOURCE).read_bytes() + b"\n")
+        _expect_readiness_error("staging source", lambda: verify(clients, root=Path(temp)), "changed staging source")
+
+
 def _refuses_tampered_handoff_manifest_digest() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp) / "FreeHold"
@@ -2451,6 +2482,7 @@ def cases() -> list[Case]:
     return [
         Case("holdfast-readiness-protected-report-field-types", _protected_report_field_types),
         Case("holdfast-readiness-live-pin-passes", _live_pin_readiness_passes),
+        Case("holdfast-readiness-development-client-bindings", _development_client_bindings),
         Case("holdfast-readiness-packet-entry-target-identities", _packet_entry_target_identities),
         Case("holdfast-readiness-copy-live-id-refusals", _copy_live_id_refusals),
         Case("holdfast-readiness-tampered-handoff-refused", _refuses_tampered_handoff_manifest_digest),
