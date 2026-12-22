@@ -16,6 +16,7 @@ from typing import Any
 from tests.harness import Case, ensure
 from vos import wire_formats as formats
 
+INDEPENDENT_CASES = True
 ROOT = Path(__file__).resolve().parents[2]
 
 
