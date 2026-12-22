@@ -75,8 +75,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.revision || github.sha }}
-          # Local Git reads the entire push or PR comparison, without API truncation.
+          # The complete comparison needs commit and tree history. Only the
+          # selection script, its imports and Python manifest need file contents.
           fetch-depth: 0
+          sparse-checkout: |
+            tools/pyproject.toml
+            tools/ci/select_changes.py
+            tools/vos/__init__.py
+            tools/vos/ci_scope.py
+            tools/vos/jsonutil.py
+          sparse-checkout-cone-mode: false
           persist-credentials: false
           submodules: false
 
@@ -142,6 +150,8 @@ jobs:
           # read only the checked-out commit, so they fetch it alone. The dispatch arm
           # is the string '0' because a bare 0 is falsy and would select the other arm.
           fetch-depth: ${{ github.event_name == 'workflow_dispatch' && '0' || '1' }}
+          # Only the comparison job extracts files from a historical tree.
+          filter: ${{ github.event_name == 'workflow_dispatch' && !(matrix.platform == 'Ubuntu' && matrix.shard == 'unpartitioned') && 'blob:none' || '' }}
           persist-credentials: false
           # The checker reads gitlinks from the index; submodule sources are unnecessary.
           submodules: false
@@ -473,8 +483,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.revision || github.sha }}
-          # The shards' depth: a dispatch's check below reads main's history.
+          # The dispatch guard needs ancestry. Hooks read the checked-out tree.
           fetch-depth: ${{ github.event_name == 'workflow_dispatch' && '0' || '1' }}
+          filter: ${{ github.event_name == 'workflow_dispatch' && 'blob:none' || '' }}
           persist-credentials: false
           # The hooks read tracked files under model/; submodule sources are unnecessary.
           submodules: false

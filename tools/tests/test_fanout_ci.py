@@ -1280,6 +1280,39 @@ def _workflow_dispatch_checkout_keeps_history() -> None:
                    f"({fragment!r}): {found!r}")
         found = _checkout_depth_faults(_in_job(contents, job, line, "          fetch-depth: 0\n"), job)
         ensure(not found, f"full history on every run is accepted: {found!r}")
+    guest = (ROOT / ".github/workflows" / ci.GUEST).read_text(encoding="utf-8")
+    ensure(not _checkout_depth_faults(guest, "guest-gates"),
+           "guest dispatches need full history for the ancestry and reading checks")
+
+
+def _sparse_planning() -> None:
+    """Run the actual selector with just the files the planning job requests."""
+    host = (ROOT / ".github/workflows" / ci.HOST).read_text(encoding="utf-8")
+    checkout = _step_block(_step_texts(_job_text(host, "scope"))[0], "with")
+    ensure("          fetch-depth: 0" in checkout and "          sparse-checkout-cone-mode: false" in checkout,
+           "the complete comparison needs full history even for a push")
+    files = [line.strip() for line in checkout if line.startswith("            ")]
+    ensure("tools/pyproject.toml" in files, "the planner needs the pinned interpreter manifest")
+    sources = {name: (ROOT / name).read_text(encoding="utf-8") for name in files}
+    with sandbox_tree({**sources, "model/core.sail": "old\n"}) as root:
+        _fixture_identity(root)
+        _git(root, "commit", "-qm", "base")
+        base = _git(root, "rev-parse", "HEAD")
+        _git(root, "mv", "model/core.sail", "README.md")
+        _git(root, "commit", "-qm", "rename outside sparse paths")
+        _git(root, "sparse-checkout", "set", "--no-cone", *files)
+        ensure(not (root / "README.md").exists(), "fixture still carries the renamed file")
+        event = root / "event.json"
+        event.write_text(json.dumps({"before": base}), encoding="utf-8")
+        env = dict(os.environ, GITHUB_EVENT_NAME="push", GITHUB_RUN_ATTEMPT="1",
+                   GITHUB_EVENT_PATH=str(event), CI_REVISION=_git(root, "rev-parse", "HEAD"),
+                   GITHUB_OUTPUT=str(root / "output"), GITHUB_STEP_SUMMARY=str(root / "summary"))
+        done = subprocess.run([sys.executable, "-IS", "tools/ci/select_changes.py"],
+                              cwd=root, env=env, capture_output=True, text=True, timeout=30, check=True)
+        result = json.loads(done.stdout)
+        ensure(result["paths"] == ["README.md", "model/core.sail"]
+               and result["host_full"] is True and result["model_hooks"] is True,
+               f"sparse planning must still see both sides of an off-tree rename: {result!r}")
 
 
 # The step that checks a dispatched revision, and the conjunct each later step that runs
@@ -1520,6 +1553,7 @@ def cases() -> list[Case]:
             Case("workflow-checkout-validation", _workflow_checkout_validation),
             Case("workflow-dispatch-checkout-keeps-history",
                  _workflow_dispatch_checkout_keeps_history),
+            Case("sparse-planning-keeps-complete-diffs", _sparse_planning),
             Case("workflow-instrument-guards", _workflow_instrument_guards),
             Case("workflow-refused-dispatch", _workflow_refused_dispatch),
             Case("workflow-reading-base-through-environment",
