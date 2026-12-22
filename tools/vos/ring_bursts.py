@@ -32,11 +32,11 @@ def _burst(raw: Json, ring: measurement.RingSummary, policy: _Policy, window: me
     longest = 0
     first = -1
     previous = window.start_tick
-    for order, event in enumerate(measurement._array(row["events"], "events", nonempty=True)):
-        kind = measurement._name(event.get("kind") if isinstance(event, dict) else None, "progress kind")
+    for order, raw_event in enumerate(measurement._array(row["events"], "events", nonempty=True)):
+        kind = measurement._name(raw_event.get("kind") if isinstance(raw_event, dict) else None, "progress kind")
         marker = kind in {"arm", "recheck", "hint", "credit"}
         fields = {"kind", "tick"} if marker else {"kind", "tick", "request_id"}
-        event = measurement._object(event, fields, kind)
+        event = measurement._object(raw_event, fields, kind)
         tick = measurement._number(event["tick"], "progress tick")
         if not previous <= tick < window.end_tick:
             raise ValueError("progress events out of order or outside capture")
