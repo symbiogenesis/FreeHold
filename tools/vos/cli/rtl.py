@@ -7,6 +7,7 @@ Subcommands:
 - `filelist`: compose the curated elaboration file list and validate `SUBSTITUTIONS`.
 - `lint`: run Verilator `--lint-only` over standalone authored and generated sources in `rtl/`.
 - `widthcheck` / `device-regs` / `devicescheck`: verify scalar transport widths and standalone device wrappers.
+- `scalarcheck`: exercise the staged branch and capability units at the curated configuration.
 - `sramcheck`: exercise scalar SRAM ordering, forwarding and mapped revocation.
 - `block-image-check`: run the RTL block device against the synchronous host image.
 - `device-port-check`: exercise mapped UART, persistent block and revocation transactions.
@@ -396,7 +397,8 @@ def cmd_device_regs(_args: argparse.Namespace) -> int:
     return 0
 
 
-def _run_bench(root: Path, work: Path, sources: tuple[str, ...], *, top: str, name: str) -> int:
+def _run_bench(root: Path, work: Path, sources: tuple[str, ...], *, top: str, name: str,
+               flags: tuple[str, ...] = ()) -> int:
     """Build and execute a standalone Verilator testbench and retain both logs."""
     work.mkdir(parents=True, exist_ok=True)
     out: list[str] = []
@@ -406,7 +408,7 @@ def _run_bench(root: Path, work: Path, sources: tuple[str, ...], *, top: str, na
         return 1
     argv = [binary, "--binary", "--timescale", "1ns/1ps", "-Wall",
             "-Wno-UNUSEDPARAM", "-Wno-UNUSEDSIGNAL", "--Mdir", str(work / "obj_dir"),
-            "-o", name, "--top-module", top, *(str(root / source) for source in sources)]
+            "-o", name, "--top-module", top, *flags, *(str(root / source) for source in sources)]
     built = subprocess.run(argv, capture_output=True, text=True, check=False, cwd=work)
     (work / "build.log").write_text(built.stdout + built.stderr, encoding="utf-8")
     if built.returncode:
@@ -558,6 +560,44 @@ def cmd_widthcheck(_args: argparse.Namespace) -> int:
     sources = (FORMAT_PACKAGE, WIDTH_PACKAGE, ADAPTER_PACKAGE,
                "tools/cheri-equiv/vos_scalar_width_tb.sv")
     return _run_bench(root, work, sources, top="vos_scalar_width_tb", name="widthcheck")
+
+
+def cmd_scalarcheck(_args: argparse.Namespace) -> int:
+    """Build the staged functional units in isolation using the curated manifest."""
+    root = find_root()
+    work = _equiv_dir(env.load()) / "scalar-units"
+    try:
+        files = _file_list(root, root / provenance.CONFIG, SUBSTITUTIONS)
+        if files.refusals:
+            print("\n".join(files.refusals))
+            return 1
+        staged = rtl_width.stage(root, files.lines, work)
+    except (OSError, TypeError, ValueError, subprocess.CalledProcessError) as error:
+        print(f"FAIL scalar staging: {error}")
+        return 1
+    # Only these units and their packages are needed. Imported packages have
+    # existing diagnostics. Apply the same width policy as core elaboration.
+    needed = {"config_pkg.sv", Path(provenance.CONFIG).name, "riscv_pkg.sv",
+              *(Path(name).name for name in (FORMAT_PACKAGE, WIDTH_PACKAGE, ADAPTER_PACKAGE)),
+              "ariane_pkg.sv", "build_config_pkg.sv", "branch_unit.sv", "cheri_unit.sv"}
+    units = tuple(line for line in staged.lines if Path(line).name in needed)
+    if Counter(Path(line).name for line in units) != Counter(needed):
+        print("FAIL missing or duplicate scalar unit inputs")
+        return 1
+    top = "vos_scalar_units_tb"
+    bench = f"tools/cheri-equiv/{top}.sv"
+    code = _run_bench(root, work, (*units, bench), top=top, name="scalarcheck",
+                      flags=("-Wno-fatal",))
+    if code:
+        return code
+    checked = staged.changed_lines.copy()
+    checked[(root / bench).resolve()] = frozenset(range(
+        1, len((root / bench).read_text(encoding="utf-8").splitlines()) + 1))
+    findings = _curated_width_findings(root, work / "build.log", checked)
+    if findings:
+        print("FAIL scalar unit width diagnostics:", *findings, sep="\n")
+        return 1
+    return 0
 
 
 def cmd_crosscheck(args: argparse.Namespace) -> int:
@@ -1199,6 +1239,7 @@ COMMANDS: cli.Table = {
                  "the curated arm's file list, and every substitution's verdict"),
     "lint": (cmd_lint, "Verilator over this repository's own sources in rtl/"),
     "widthcheck": (cmd_widthcheck, "frozen transport widths and every store rotation bit/lane"),
+    "scalarcheck": (cmd_scalarcheck, "test the staged branch and capability units"),
     "sramcheck": (cmd_sramcheck, "check scalar SRAM ordering, forwarding and mapped revocation"),
     "device-regs": (cmd_device_regs, "emit wrapper register constants from their owners"),
     "devicescheck": (cmd_devicescheck, "check register constants and execute standalone devices"),
