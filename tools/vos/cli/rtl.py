@@ -10,6 +10,8 @@ Subcommands:
 - `sramcheck`: exercise scalar SRAM ordering, forwarding and mapped revocation.
 - `block-image-check`: run the RTL block device against the synchronous host image.
 - `device-port-check`: exercise mapped UART, persistent block and revocation transactions.
+- `scalar-bus-check`: exercise ordered SRAM, DTB and device access across AXI channels.
+- `scalar-shim-check`: verify the imported AXI shim's tag, channel and response bindings.
 - `vectors` / `crosscheck`: emit capability-format vectors from Sail and replay them through
   `rtl/vos_cheri_pkg.sv`.
 - `elaborate` / `wait`: elaborate the imported CVA6 core at the curated and stock configurations
@@ -74,6 +76,7 @@ DEVICE_SOURCES = (
     "rtl/vos_device_port.sv",
 )
 SRAM_SOURCES = ("rtl/vos_sram_fifo.sv", "rtl/vos_sram_path.sv")
+SCALAR_BUS = "rtl/vos_scalar_bus.sv"
 
 # Standalone-lintable authored sources in dependency order.
 AUTHORED: tuple[str, ...] = (
@@ -83,6 +86,7 @@ AUTHORED: tuple[str, ...] = (
     "rtl/vos_dictionary_decode.sv",
     *DEVICE_SOURCES,
     *SRAM_SOURCES,
+    SCALAR_BUS,
 )
 
 # Generated sources under `rtl/`, linted ahead of `AUTHORED`.
@@ -396,7 +400,8 @@ def cmd_device_regs(_args: argparse.Namespace) -> int:
     return 0
 
 
-def _run_bench(root: Path, work: Path, sources: tuple[str, ...], *, top: str, name: str) -> int:
+def _run_bench(root: Path, work: Path, sources: tuple[str, ...], *, top: str, name: str,
+               flags: tuple[str, ...] = ()) -> int:
     """Build and execute a standalone Verilator testbench and retain both logs."""
     work.mkdir(parents=True, exist_ok=True)
     out: list[str] = []
@@ -406,7 +411,7 @@ def _run_bench(root: Path, work: Path, sources: tuple[str, ...], *, top: str, na
         return 1
     argv = [binary, "--binary", "--timescale", "1ns/1ps", "-Wall",
             "-Wno-UNUSEDPARAM", "-Wno-UNUSEDSIGNAL", "--Mdir", str(work / "obj_dir"),
-            "-o", name, "--top-module", top, *(str(root / source) for source in sources)]
+            "-o", name, "--top-module", top, *flags, *(str(root / source) for source in sources)]
     built = subprocess.run(argv, capture_output=True, text=True, check=False, cwd=work)
     (work / "build.log").write_text(built.stdout + built.stderr, encoding="utf-8")
     if built.returncode:
@@ -522,19 +527,82 @@ def _check_soc_map(root: Path, bundle: sailbundle.Bundle | None) -> None:
         raise ValueError(f"{socmap.ARTIFACT} differs from the composition")
 
 
-def cmd_device_port_check(_args: argparse.Namespace) -> int:
-    """Exercise full-address PIO with independently observed routes, effects and responses."""
+def _mapped_bench(*, scalar_bus: bool) -> int:
+    """Bind both mapped simulations to the same register, map and host image owners."""
     root = find_root()
     try:
         _check_device_registers(root)
         bundle = sailbundle.load(root)
         _check_soc_map(root, bundle)
         flags, args = _port_fixture(root, socmap.revocation_size(root, bundle))
+        if scalar_bus:
+            path = root / socmap.COMPOSITION
+            _, memory, _ = socmap.composition(path.read_bytes())
+            dtb = socmap.dtb_address(memory)
+            rom = config.integer(path, "platform", "boot_rom", "base")
+            if rom is None or dtb < 8 or dtb % 8 or rom % 8 or rom <= dtb:
+                raise ValueError("expected a nonempty aligned DTB window")
+            args += (str(dtb), str(rom))
     except (OSError, ValueError, sailbundle.BundleError) as error:
         print(f"FAIL device port inputs: {error}")
         return 1
-    sources = (*GENERATED, FORMAT_PACKAGE, *DEVICE_SOURCES, "tools/cheri-equiv/vos_device_port_test.cpp")
-    return _image_bench(root, "vos_device_port", sources, flags=flags, args=args)
+    sources = (*GENERATED, FORMAT_PACKAGE, *DEVICE_SOURCES)
+    top = "vos_scalar_bus" if scalar_bus else "vos_device_port"
+    if scalar_bus:
+        sources = (*sources, *SRAM_SOURCES, SCALAR_BUS)
+    return _image_bench(root, top, (*sources, f"tools/cheri-equiv/{top}_test.cpp"), flags=flags, args=args)
+
+
+def cmd_device_port_check(_args: argparse.Namespace) -> int:
+    """Exercise full-address PIO with independently observed routes, effects and responses."""
+    return _mapped_bench(scalar_bus=False)
+
+
+def cmd_scalar_bus_check(_args: argparse.Namespace) -> int:
+    """Exercise the single-beat core-facing transport with the persistent block backend."""
+    return _mapped_bench(scalar_bus=True)
+
+
+def cmd_scalar_shim_check(_args: argparse.Namespace) -> int:
+    """Connect the pinned scalar AXI shim to the integrated bus at the curated widths."""
+    root = find_root()
+    work = _equiv_dir(env.load()) / "scalar-shim"
+    core = root / CORE
+    axi = core / "vendor/pulp-platform/axi"
+    try:
+        _check_device_registers(root)
+        _check_soc_map(root, sailbundle.load(root))
+        files = _file_list(root, root / provenance.CONFIG, SUBSTITUTIONS)
+        if files.refusals:
+            raise ValueError("\n".join(files.refusals))
+        staged = rtl_width.stage(root, files.lines, work)
+        # Git for Windows may check out CRLF, while guest Git reads the LF blobs.
+        for owner in ("core/axi_shim.sv", "core/include/config_pkg.sv",
+                      "vendor/pulp-platform/axi/src/axi_pkg.sv", "vendor/pulp-platform/axi/include/axi/typedef.svh"):
+            blob = subprocess.run(["git", "-C", str(core), "show", f"HEAD:{owner}"],
+                                  capture_output=True, check=True).stdout
+            if (core / owner).read_bytes().replace(b"\r\n", b"\n") != blob.replace(b"\r\n", b"\n"):
+                raise ValueError(f"modified imported AXI source: {owner}")
+        config_path = str(core / "core/include/build_config_pkg.sv")
+        build = staged.lines[files.lines.index(config_path)]
+        if build == config_path:
+            raise ValueError("expected staged scalar width configuration")
+    except (OSError, TypeError, ValueError, subprocess.CalledProcessError, sailbundle.BundleError) as error:
+        print(f"FAIL scalar shim inputs: {error}")
+        return 1
+    sources = (*GENERATED, FORMAT_PACKAGE, WIDTH_PACKAGE, ADAPTER_PACKAGE,
+               str(core / "core/include/config_pkg.sv"), provenance.CONFIG, build,
+               str(axi / "src/axi_pkg.sv"), str(core / "core/axi_shim.sv"),
+               *DEVICE_SOURCES, *SRAM_SOURCES, SCALAR_BUS, "tools/cheri-equiv/vos_scalar_shim_tb.sv")
+    status = _run_bench(root, work, sources, top="vos_scalar_shim_tb", name="scalar-shim-check",
+                        flags=(f"+incdir+{axi / 'include'}", "-Wno-fatal"))
+    if status:
+        return status
+    findings = _curated_width_findings(root, work / "build.log", staged.changed_lines)
+    if findings:
+        print("FAIL scalar shim width diagnostics:\n" + "\n".join(findings))
+        return 1
+    return 0
 
 
 def cmd_sramcheck(_args: argparse.Namespace) -> int:
@@ -1204,6 +1272,8 @@ COMMANDS: cli.Table = {
     "devicescheck": (cmd_devicescheck, "check register constants and execute standalone devices"),
     "block-image-check": (cmd_block_image_check, "exercise standalone RTL against a persistent host image"),
     "device-port-check": (cmd_device_port_check, "exercise mapped UART, persistent block and revocation transactions"),
+    "scalar-bus-check": (cmd_scalar_bus_check, "exercise ordered scalar SRAM, DTB and device transactions"),
+    "scalar-shim-check": (cmd_scalar_shim_check, "exercise the imported AXI shim on the scalar bus"),
     "vectors": (cmd_vectors,
                 "the model's own answers about the capability format, as text"),
     "crosscheck": (cmd_crosscheck,

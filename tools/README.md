@@ -278,6 +278,12 @@ drives the [mapped UART and persistent block port](../docs/hardware/platform-dev
 under backpressure and reset. Both register checks need the pinned Mocha UART
 checkout in the active lane.
 
+`rtl scalar-bus-check` uses the same Mocha owner and persistent image to
+check [ordered SRAM, DTB and device traffic](../docs/hardware/platform-device-contracts.md#ordered-scalar-bus).
+`rtl scalar-shim-check` also needs `upstream/cva6-cheri` populated. It
+drives the pinned AXI shim with the staged scalar widths and observes
+the response status separately from the shim's grant and EXOKAY outputs.
+
 Each command module has a docstring, `argparse` and `main(argv)`. The command
 table maps names to modules and execution lanes. [Modules](vos/cli/) · [Command table](vos/commands.py)
 
