@@ -737,6 +737,33 @@ def _coinductive_controls_reach_the_compiler() -> None:
                    f"a control did not reach the compiler: {text!r}: {checked.error!r}")
 
 
+def _precompile_scans_share_sentences() -> None:
+    text = ('(* Load "hidden.v". *) Set Warnings "none".\n'
+            'Time Module Type M. Load "one.v". Load "two.v".\n'
+            'Check "cofix. timeout". Infix "^." := Nat.add.\n'
+            + _STREAM + '\ntry timeout 2 exact I.')
+    expected = [['Infix "^." := Nat.add'], [_STREAM[:-1]],
+                ['Load "one.v"', 'Load "two.v"'], ["Time Module Type M"],
+                ['Set Warnings "none"', 'try timeout 2 exact I']]
+    with patch.object(proofaudit, "sentences", wraps=proofs.sentences) as split:
+        failures = list(proofaudit.precompile_refusals(text))
+        split.assert_called_once_with(text)
+    ensure([items for _, items in failures] == expected,
+           f"precompile findings changed or arrived out of order: {failures}")
+    with tempfile.TemporaryDirectory(prefix="vos-proof-refusals-") as temporary:
+        root = Path(temporary)
+        source = root / "M.v"
+        source.write_text(text, encoding="utf-8")
+        analysis = gate.ProofAnalysis.read([source])
+        with patch.object(proofaudit, "sentences", side_effect=AssertionError("reparsed")), \
+                patch.object(gate, "_compile", side_effect=AssertionError("compiled")):
+            ensure(list(proofaudit.precompile_refusals(analysis.index.statements[source])) == failures,
+                   "indexed sentences must yield the same complete diagnostics")
+            checked = gate._check_source(root, source, analysis)
+            ensure(checked.error == failures[0][0] + expected[0][0],
+                   "the gate must still stop at the first violated rule")
+
+
 def _shipped_sources_write_no_coinductive_form() -> None:
     """Every tracked proof source, a generated module's template among them, passes the
     coinductive refusal, which still reads them: a declaration appended to one is the one
@@ -1018,6 +1045,7 @@ def cases() -> list[Case]:
                  _hiding_tokens_are_refused_before_compiling),
             Case("coinductive-controls-reach-the-compiler",
                  _coinductive_controls_reach_the_compiler),
+            Case("precompile-scans-share-sentences", _precompile_scans_share_sentences),
             Case("shipped-sources-write-no-coinductive-form",
                  _shipped_sources_write_no_coinductive_form),
             Case("nested-sources-cannot-be-omitted", _nested_sources_cannot_be_omitted),

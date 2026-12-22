@@ -234,7 +234,7 @@ def _combine_witnesses(own: _WitnessFacts, imported: tuple[_WitnessFacts, ...]) 
 
 @dataclass(frozen=True)
 class ProofAnalysis:
-    """Run-local lexical analysis shared by dependency scheduling and witness audits."""
+    """Run-local analysis shared by scheduling, precompile checks and witness audits."""
 
     index: proofs_mod.SourceIndex
     witnesses: Mapping[Path, Witnesses]
@@ -703,7 +703,8 @@ def _check_source(root: Path, source: Path, sources: list[Path] | ProofAnalysis,
     try:
         text = (sources.index.texts[source] if isinstance(sources, ProofAnalysis)
                 else source.read_text(encoding="utf-8"))
-        for reason, findings in proofaudit.precompile_refusals(text):
+        audit = sources.index.statements[source] if isinstance(sources, ProofAnalysis) else text
+        for reason, findings in proofaudit.precompile_refusals(audit):
             raise proofaudit.AuditError(reason + "; ".join(findings))
         if not compiled:
             done = _compile(root, source)
