@@ -528,6 +528,16 @@ def _check_soc_map(root: Path, bundle: sailbundle.Bundle | None) -> None:
         raise ValueError(f"{socmap.ARTIFACT} differs from the composition")
 
 
+def _dtb_window(root: Path) -> tuple[str, str]:
+    path = root / socmap.COMPOSITION
+    _, memory, _ = socmap.composition(path.read_bytes())
+    dtb = socmap._bitvector(memory.get("dtb_address"), "memory.dtb_address")
+    rom = config.integer(path, "platform", "boot_rom", "base")
+    if rom is None or dtb < 8 or dtb % 8 or rom % 8 or rom <= dtb:
+        raise ValueError("expected a nonempty aligned DTB window")
+    return str(dtb), str(rom)
+
+
 def _mapped_bench(*, scalar_bus: bool) -> int:
     """Bind both mapped simulations to the same register, map and host image owners."""
     root = find_root()
@@ -537,13 +547,7 @@ def _mapped_bench(*, scalar_bus: bool) -> int:
         _check_soc_map(root, bundle)
         flags, args = _port_fixture(root, socmap.revocation_size(root, bundle))
         if scalar_bus:
-            path = root / socmap.COMPOSITION
-            _, memory, _ = socmap.composition(path.read_bytes())
-            dtb = socmap._bitvector(memory.get("dtb_address"), "memory.dtb_address")
-            rom = config.integer(path, "platform", "boot_rom", "base")
-            if rom is None or dtb < 8 or dtb % 8 or rom % 8 or rom <= dtb:
-                raise ValueError("expected a nonempty aligned DTB window")
-            args += (str(dtb), str(rom))
+            args += _dtb_window(root)
     except (OSError, ValueError, sailbundle.BundleError) as error:
         print(f"FAIL device port inputs: {error}")
         return 1
@@ -564,6 +568,26 @@ def cmd_scalar_bus_check(_args: argparse.Namespace) -> int:
     return _mapped_bench(scalar_bus=True)
 
 
+def _shim_inputs(root: Path, work: Path) -> tuple[rtl_width.Staged, str]:
+    core = root / CORE
+    files = _file_list(root, root / provenance.CONFIG, SUBSTITUTIONS)
+    if files.refusals:
+        raise ValueError("\n".join(files.refusals))
+    staged = rtl_width.stage(root, files.lines, work)
+    # Git for Windows may check out CRLF, while guest Git reads the LF blobs.
+    for owner in ("core/axi_shim.sv", "core/include/config_pkg.sv",
+                  "vendor/pulp-platform/axi/src/axi_pkg.sv", "vendor/pulp-platform/axi/include/axi/typedef.svh"):
+        blob = subprocess.run(["git", "-C", str(core), "show", f"HEAD:{owner}"],
+                              capture_output=True, check=True).stdout
+        if (core / owner).read_bytes().replace(b"\r\n", b"\n") != blob.replace(b"\r\n", b"\n"):
+            raise ValueError(f"modified imported AXI source: {owner}")
+    config_path = str(core / "core/include/build_config_pkg.sv")
+    build = staged.lines[files.lines.index(config_path)]
+    if build == config_path:
+        raise ValueError("expected staged scalar width configuration")
+    return staged, build
+
+
 def cmd_scalar_shim_check(_args: argparse.Namespace) -> int:
     """Connect the pinned scalar AXI shim to the integrated bus at the curated widths."""
     root = find_root()
@@ -573,21 +597,7 @@ def cmd_scalar_shim_check(_args: argparse.Namespace) -> int:
     try:
         _check_device_registers(root)
         _check_soc_map(root, sailbundle.load(root))
-        files = _file_list(root, root / provenance.CONFIG, SUBSTITUTIONS)
-        if files.refusals:
-            raise ValueError("\n".join(files.refusals))
-        staged = rtl_width.stage(root, files.lines, work)
-        # Git for Windows may check out CRLF, while guest Git reads the LF blobs.
-        for owner in ("core/axi_shim.sv", "core/include/config_pkg.sv",
-                      "vendor/pulp-platform/axi/src/axi_pkg.sv", "vendor/pulp-platform/axi/include/axi/typedef.svh"):
-            blob = subprocess.run(["git", "-C", str(core), "show", f"HEAD:{owner}"],
-                                  capture_output=True, check=True).stdout
-            if (core / owner).read_bytes().replace(b"\r\n", b"\n") != blob.replace(b"\r\n", b"\n"):
-                raise ValueError(f"modified imported AXI source: {owner}")
-        config_path = str(core / "core/include/build_config_pkg.sv")
-        build = staged.lines[files.lines.index(config_path)]
-        if build == config_path:
-            raise ValueError("expected staged scalar width configuration")
+        staged, build = _shim_inputs(root, work)
     except (OSError, TypeError, ValueError, subprocess.CalledProcessError, sailbundle.BundleError) as error:
         print(f"FAIL scalar shim inputs: {error}")
         return 1
