@@ -1082,6 +1082,11 @@ def _unread_require(sentences: Iterable[str]) -> bool:
                and not proofs_mod.REQUIRE.fullmatch(sentence) for sentence in sentences)
 
 
+def _library_roots(paths: set[Path]) -> list[Path]:
+    """Keep each resolved library tree once, even when LoadPath lists every subdirectory."""
+    return sorted(path for path in paths if paths.isdisjoint(path.parents))
+
+
 def _cache_context(work: Path, sources: list[Path]) -> dict[str, object] | None:
     """Hash installed libraries, shared objects, load paths, and environment variables for cache reuse."""
     source_sentences = [sentence for source in sources
@@ -1109,18 +1114,16 @@ def _cache_context(work: Path, sources: list[Path]) -> dict[str, object] | None:
         listing = re.sub(r"\n\s+(/)", r" \1", paths.stdout).splitlines()
         if not listing or listing[0] != "Installed / Logical Path / Physical path:":
             return None
+        workspace_path = work.resolve()
         for line in listing[1:]:
             found = re.fullmatch(r"\s*(?:i\s+)?(?:<>|[\w.]+)\s+(/.+)", line)
             if found is None:
                 return None
             path = Path(found.group(1)).resolve()
-            if path != work.resolve():
+            if path != workspace_path:
                 roots.add(path)
-        # Print LoadPath lists every subdirectory. Hash each tree only once.
-        minimal = sorted(path for path in roots
-                         if not any(path != other and path.is_relative_to(other) for other in roots))
         files: dict[str, str] = {}
-        for directory in minimal:
+        for directory in _library_roots(roots):
             if not directory.is_dir():
                 return None
             for path in sorted(directory.rglob("*")):
