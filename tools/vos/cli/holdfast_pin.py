@@ -521,6 +521,8 @@ def main(argv: list[str] | None = None) -> int:
     ir_source = p_ir.add_mutually_exclusive_group()
     ir_source.add_argument("--holdfast", help="path to the local HoldFast repository (defaults to sibling HoldFast)")
     ir_source.add_argument("--ir-dir", type=Path, help="compare existing guest IR exports with the active receipt")
+    p_ir.add_argument("--prepared-pilot", type=Path,
+                      help="take both schema 2 clients and slot proof inputs from the active Q25ba pilot directory")
 
     p_sync = sub.add_parser("sync", help="rewrite pinned HoldFast URLs and pin lines in pinned docs")
     p_sync.add_argument("--revision", help="override target HoldFast commit/ref")
@@ -573,9 +575,13 @@ def main(argv: list[str] | None = None) -> int:
             from vos import holdfast_native_replay
 
             if args.ir_dir is not None:
+                if args.prepared_pilot is not None:
+                    raise ValueError("--prepared-pilot cannot be combined with --ir-dir")
                 staged = holdfast_native_replay.recheck(root, args.ir_dir)
             else:
-                staged = holdfast_native_replay.stage(root, _resolve_holdfast_path(root, args.holdfast))
+                staged = holdfast_native_replay.stage(
+                    root, _resolve_holdfast_path(root, args.holdfast), prepared_pilot=args.prepared_pilot,
+                )
             print(json.dumps(staged, indent=2, sort_keys=True))
             return 0
         if args.subcommand == "sync":

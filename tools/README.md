@@ -488,6 +488,49 @@ also generate their review documents. K-88 checks these views and their source
 validators; `check --fix` regenerates them. These checks establish declaration
 consistency, not parser derivation, device behavior or physical qualification.
 
+### HoldFast development clients
+
+Run `holdfast-pin replay` once in the integration lane. If that lane has
+already run `prepare-freehold` and `check-packet-header` for the same slice,
+keep the original build directories and the header JSON beside the pilot
+directory as `packet-header.json`. Pass `--prepared-pilot <guest-directory>`
+and `--prepared-header-sha256 <reviewed-digest>` to reuse that report.
+The [header reader](vos/holdfast_clight_header.py#verify_header) still checks
+the decision, compiler, dump, proof context and negative controls.
+The [operation inventory](vos/holdfast_clight_coverage.py#verify_coverage)
+reconstructs each builtin's signature, type theorem, external premise and
+memory effect. A site outside the observed fragment gets no credit. Every
+implementation premise inside it remains conditional.
+
+After publication, `holdfast-pin native-ir --prepared-pilot <guest-directory>`
+reads both schema 2 clients, the slot proof report and the projected
+Rocq input from the same review. All four digests must match the active
+packet replay before any file is staged. The command still runs the schema 1,
+packet and payload checks and the bounded interpreter. Omitting the option
+requests fresh exports and a new slot proof.
+
+The Q25ba replay exercises two FreeHold clients alongside the frozen packet
+and copy workloads.
+
+- [StageInto](holdfast/Stage.hf) borrows writable destination elements and
+  uses the iteration index to fetch a prefix of a disjoint source. The
+  [host observer](vos/holdfast_stage.py#observe) compiles the plain lowering,
+  an instrumented copy and each defect separately. It compares the result,
+  entire arena and ordered accesses with an independent model. A duplicate
+  source read changes the access log even when it preserves every byte.
+- The [pool comparison](vos/holdfast_pool.py#specs) projects the host
+  allocator's transitions onto `check-pool --rocq`. It checks the state
+  at refusal, the retained copy and peak and final memory charges. The host
+  fixture owns the reader identities and its barrier and sweep sequence.
+
+Offline `holdfast-pin readiness` reconstructs these expectations from the
+local source and pool model and checks the retained reports and transcript
+digests. Compiling the C and replaying the proofs require the guest.
+The [copy provider reader](vos/holdfast_copy.py#verify_providers) also
+checks the package locks, imported calls and release effects against the
+pilot producer. Keep the installed call path and the held-out comparison
+under the [adoption decision](../PLAN.md#holdfast-adoption-decision).
+
 ### Offline HoldFast interface export
 
 Run these commands at the FreeHold checkout root. Use a fresh directory for

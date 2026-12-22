@@ -210,7 +210,8 @@ def _staging_rejects_mixed_source() -> None:
         pin_path = root / holdfast_pin.PIN_FILE
         _write(pin_path, _read(pin_path) | {"menhir_fork_revision": "a" * 40})
 
-        def emit_other_source(_repo: Path, _revision: str, _menhir: str, work: Path) -> None:
+        def emit_other_source(_repo: Path, _revision: str, _menhir: str, work: Path, *, prepared: bool) -> None:
+            ensure(not prepared, "fresh export unexpectedly skipped clients")
             source = work / "source/examples"
             source.mkdir(parents=True)
             (source / "first_slice.hf").write_text("substituted source", encoding="utf-8")
@@ -490,6 +491,23 @@ def _pilot_replay_identity() -> None:
     review = {**handoff, "schema": 1, "scope": "holdfast-freehold-pilot-review",
               "slot_projection_sha256": _sha(projection), "files_sha256": files}
     expected = holdfast_native_ir._pilot_inputs(review, handoff, raw)
+    with tempfile.TemporaryDirectory() as tmp:
+        pilot, work = Path(tmp), Path(tmp) / "native"
+        work.mkdir()
+        originals = {"packet-ir.json": b"packet", "copy-ir.json": b"copy", "copy-slots.json": encoded,
+                     "emitted_slots.v": projection}
+        take = holdfast_native_replay._stage_pilot
+        _reject_execution(lambda: take(pilot, {}, work), "pilot inventory")
+        for name, content in originals.items():
+            (pilot / name).write_bytes(content)
+        for name in originals:
+            _reject_execution(lambda n=name: take(pilot, expected | {n: "0" * 64}, work), f"review: {name}")
+            ensure(not list(work.iterdir()), "partial pilot exports staged after refusal")
+        take(pilot, expected, work)
+        ensure({p.name: p.read_bytes() for p in work.iterdir()} == {
+            "first_slice-ir.json": b"packet", "copy_service-ir.json": b"copy",
+            "native-slots.json": encoded, "emitted_slots.v": projection,
+        }, "pilot bytes changed during transfer")
     check = holdfast_native_ir._check_pilot
     check(expected, clients, slots)
     check(expected, clients, slots, raw_slots=encoded, projection=projection)
