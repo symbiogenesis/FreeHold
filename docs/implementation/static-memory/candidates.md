@@ -1,9 +1,9 @@
 # Optional static-memory candidate generators
 
 The portable planner can consume the real pinned
-[idealloc](https://github.com/cappadokes/idealloc/tree/3b7eb67f234905ebccb90e252b220189770c9dcb)
+[idealloc](https://github.com/pxanthopoulos/idealloc/tree/3b7eb67f234905ebccb90e252b220189770c9dcb)
 implementation as an untrusted candidate generator. Its original algorithm runs
-through an [authored Rust bridge](../../../tools/memory-planner/idealloc/bridge.rs).
+through ArenaPlan's [Rust bridge](../../../tools/arenaplan/native/idealloc/bridge.rs).
 The [portable checker](../portable-memory-planner.md) checks every returned identity,
 offset and original constraint before selecting a result. Failure, timeout,
 unsupported input or a worse candidate preserves the checked baseline. This is
@@ -20,7 +20,8 @@ python tools/run.py test --only memory_planner_candidates
 
 The runner selects the native guest lane. The build, Rust installation, Cargo
 cache and evidence live beneath that lane's `memory-planner-idealloc` directory.
-No upstream source is vendored into the tracked tree. The exact revision, source
+The idealloc sources stay outside the checkout. The mirror supplies the original
+commit and every fetched file must match its pinned hash. The exact revision, source
 file hashes and reviewed MIT license are in the
 [pin manifest](../../../tools/memory-planner/idealloc.json). The upstream copyright
 and permission notice remain in the downloaded workspace. Registry dependency
@@ -98,7 +99,7 @@ conflict edges or fixed offsets. Other portable-model features are refused,
 including richer models that could be approximated conservatively. A refused
 field is never discarded to make the upstream call succeed. Object counts and
 total size also have explicit reviewed limits in
-[the adapter](../../../tools/vos/memory_planner_candidates.py).
+[the adapter](../../../tools/arenaplan/idealloc.py#supported).
 
 The core uses half-open lifetimes. Idealloc's `Job` operations use open discrete
 intervals. For all distinct endpoints, the adapter assigns increasing ranks

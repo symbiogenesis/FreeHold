@@ -163,8 +163,9 @@ complete hosted comparison. [Oracle qualification](tools/ci/README.md#openssl-or
 
 The [candidate integration](docs/implementation/static-memory/candidates.md)
 fetches idealloc's `coreba` implementation at the revision and source hashes in
-[its manifest](tools/memory-planner/idealloc.json). Its upstream MIT license is
-read before integration and retained with the fetched source. ArenaPlan supplies the tracked
+[its manifest](tools/memory-planner/idealloc.json). The [mirror](https://github.com/pxanthopoulos/idealloc/tree/3b7eb67f234905ebccb90e252b220189770c9dcb)
+supplies the original Git commit. Its [MIT license](https://github.com/pxanthopoulos/idealloc/blob/3b7eb67f234905ebccb90e252b220189770c9dcb/LICENSE)
+was reviewed and matches the pinned hash. It stays with the fetched source. ArenaPlan supplies the tracked
 [Rust bridge](tools/arenaplan/native/idealloc/bridge.rs). The Rust toolchain is installed from the same
 hash-pinned 1.100.1 component archives as the optional Isla tools, whose license
 reading is recorded under [Sail agent assistance references](#sail-agent-assistance-references).

@@ -826,6 +826,7 @@ def _idealloc_build_lock() -> None:
         output = lane / "memory-planner-idealloc"
         checkout = root / "checkout"
         (checkout / candidates.BRIDGE_PATH).parent.mkdir(parents=True)
+        (checkout / candidates.PIN_PATH).parent.mkdir(parents=True)
         sources = {"Cargo.lock": "version = 3\npackage = []\n",
                    "Cargo.toml": '[workspace]\nmembers = ["coreba"]\n',
                    "coreba/Cargo.toml": '[package]\nname = "coreba"\nversion = "0.0.0"\n'}

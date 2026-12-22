@@ -68,7 +68,7 @@ def _run(args: argparse.Namespace, root: Path, output: Path) -> tuple[dict[str, 
             result["build"] = build
         result["input_sha256"] = inputs
         result["sources_sha256"] = arenaplan_pin.source_identity(
-            root, candidates.PIN_PATH, candidates.BRIDGE_PATH, "tools/vos/memory_planner_candidates.py",
+            root, candidates.PIN_PATH, "tools/vos/memory_planner_candidates.py",
             "tools/vos/cli/memory_planner_candidates.py", "tools/vos/cli/memory_planner.py")
         if held:
             output.mkdir(parents=True, exist_ok=True)

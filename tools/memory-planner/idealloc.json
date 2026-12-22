@@ -3,7 +3,7 @@
   "license": "MIT",
   "interface": "coreba::algo::idealloc(JobSet, 1.0, 0, max_lives) -> (PlacedJobRegistry, usize)",
   "schema": "vos-idealloc-pin-v4",
-  "repository": "https://github.com/cappadokes/idealloc",
+  "repository": "https://github.com/pxanthopoulos/idealloc",
   "files": [
     {
       "path": "Cargo.lock",
