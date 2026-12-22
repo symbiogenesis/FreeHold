@@ -141,7 +141,7 @@ def cmd_prepare_fixed_fixture(args: argparse.Namespace) -> int:
 
 def cmd_replay_copy(args: argparse.Namespace) -> int:
     try:
-        lane = env.load(toolchain=False).lane_root
+        lane = env.load().lane_root
         result = copy_replay.run(corpus.find_root(), lane, args.build, args.out)
     except OSError as error:
         print(f"FAIL boot replay-copy: {error}")
