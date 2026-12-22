@@ -7,11 +7,21 @@ from a [pinned Git commit](../../tools/memory-planner/arenaplan.json).
 The [update procedure](../../tools/README.md#updating-arenaplan) includes an
 offline check of the imported bytes.
 
-The existing `vos` imports delegate to that library. FreeHold owns the command
-defaults, framework adapters, guest builds, external solvers and Rocq models.
-Planner, candidate and certificate receipts hash the pin and the library files
-in this checkout. Certificate replay rejects receipts with a different source
-identity, including receipts made before this integration.
+ArenaPlan owns the [framework adapters](../../tools/arenaplan/adapters.py),
+[idealloc candidate](../../tools/arenaplan/idealloc.py), [certificate encoding and replay](../../tools/arenaplan/certificates.py),
+synthetic comparisons, native bridge sources and generic Rocq models.
+FreeHold keeps the `vos` imports, command defaults, [guest builds and dependency pins](../../tools/memory-planner/README.md),
+requirement manifests, [physical placement checks](contracts/protected-placement.md)
+and admission decisions. Receipts hash the pin and local sources. A receipt
+for different sources cannot establish a replayed certificate.
+
+HoldFast's [bounded event exporter](https://github.com/symbiogenesis/HoldFast/blob/main/docs/assurance/arena-lifetimes.md)
+produces an ordinary single-pool instance. Its [placement checker](https://github.com/symbiogenesis/HoldFast/blob/main/docs/assurance/arena-placement.md)
+can independently check the returned placement and generate a fixed-storage
+C11 consumer. Neither command is required by the planner. The caller still
+owes coverage of actual program uses and device quiescence. The
+[HoldFast adoption decision](../../PLAN.md#holdfast-adoption-decision) governs
+deployment in FreeHold.
 
 This is an optional host research interface for bounded components. It implements
 the placement and adapter work proposed in the desktop integration assessment.
@@ -173,8 +183,8 @@ credit. Q5b still requires the actual roster and target constraints.
 
 ## Compatibility boundaries
 
-The [adapters](../../tools/vos/memory_planner_adapters.py) and their
-[pinned demonstration sources](../../tools/memory-planner/) identify exact upstream
+The [adapters](../../tools/arenaplan/adapters.py) and their
+[pinned demonstration sources](../../tools/arenaplan/native/) identify exact upstream
 interfaces. Model compatibility preserves the feasible instance. API/file
 compatibility additionally preserves names, ordering, types and errors.
 Operational compatibility additionally covers initialization resources,
