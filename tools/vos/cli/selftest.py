@@ -1813,11 +1813,15 @@ def main(argv: list[str] | None = None) -> int:
 
     repo = corpus_mod.find_root()
     width = max(1, args.jobs)
-    case_jobs = min(width, len(selected))
+    repairable = _needs_repair(selected, args.shard, args.repair_only)
+    # A focused repair runs five whole checks. Give its private copy first
+    # use of the disk, then reuse one reset sandbox for that rule's mutants
+    # while the repair checks run in their own processes.
+    focused_repair = args.rule is not None and repairable
+    case_jobs = 1 if focused_repair else min(width, len(selected))
     jobs = max(1, case_jobs)
     repair_jobs = max(1, width - case_jobs)
 
-    repairable = _needs_repair(selected, args.shard, args.repair_only)
     made: list[Sandbox] = []
     print(f"building {case_jobs + int(repairable)} sandbox(es) at {sandbox}")
     template = sandbox / "template"
@@ -1832,7 +1836,7 @@ def main(argv: list[str] | None = None) -> int:
             _warm_bytecode(template, width)
         baseline = Sandbox(template, template)
         boxes: Queue[Sandbox | BaseException] = Queue()
-        with ThreadPoolExecutor(max_workers=width) as setup:
+        with ThreadPoolExecutor(max_workers=1 if focused_repair else width) as setup:
             def later(i: int, *, fix_ok: bool = False) -> Sandbox:
                 try:
                     with clock.timing("phase", f"sandbox w{i}"):
@@ -1847,9 +1851,9 @@ def main(argv: list[str] | None = None) -> int:
                     boxes.put(box)
                 return box
 
-            standing = [setup.submit(later, i) for i in range(case_jobs)]
             repair_ready = (setup.submit(later, case_jobs, fix_ok=True)
                             if repairable else None)
+            standing = [setup.submit(later, i) for i in range(case_jobs)]
             if repair_ready is not None:
                 standing.append(repair_ready)
             code = _run(selected, baseline, boxes, repair_ready, jobs, repairable, clock,

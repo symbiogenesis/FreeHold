@@ -457,6 +457,8 @@ sandbox. Each case uses one worker. The private repair sandbox uses spare case
 slots for file placement and archive scans, with at least one worker. Scans
 default to at most the standard selftest worker count. An explicit
 `VOS_RETAINED_WORKERS` setting takes precedence for the repair sandbox.
+For a single repairable rule, the runner builds the private copy first, then
+runs the rule's cases in one sandbox that it resets after each mutation.
 Copy fallback, private repair files, fresh checker processes and ordered reports
 retain their existing behavior. Recorded setup medians with eight workers improved
 from 0.988 to 0.425 seconds for the object store, 1.512 to 0.691 seconds for the first

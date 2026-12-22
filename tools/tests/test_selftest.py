@@ -249,6 +249,25 @@ def _baseline_overlaps_setup_and_never_enters_the_case_queue() -> None:
         ensure(out.index("K-01: private bytes") < out.index("K-02: private bytes"),
                "concurrent cases must keep selection order in the report")
 
+        # Two identical writes can both seed only if the case worker resets.
+        placed.clear()
+        seeded.clear()
+        checker_paths.clear()
+        estate = Path(td) / "focused"
+        template = estate / "template"
+        with (patch.object(selftest, "build_template", build),
+              patch.object(selftest, "stand_up", stand_up),
+              patch.object(selftest.Sandbox, "check", check),
+              patch.object(selftest, "CASES", [("K-24", "private bytes", seed("K-24"))] * 2),
+              patch.object(selftest, "_repair_path", return_value=([], [])),
+              patch.object(selftest, "_registry_coverage", return_value=[]),
+              contextlib.redirect_stdout(printed)):
+            result = selftest.main(["--rule", "K-24", "--jobs", "3", "--sandbox", str(estate), "--keep"])
+        ensure(result == 0 and seeded == ["K-24", "K-24"]
+               and [box.fix_ok for box in placed] == [True, False]
+               and checker_paths == [template, placed[1].path, placed[1].path],
+               f"focused repair needs one private copy and a reset case worker: {printed.getvalue()}")
+
 
 def _repair_only_constructs_no_case_sandbox() -> None:
     placed: list[tuple[Path, bool, int]] = []
