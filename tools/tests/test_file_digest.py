@@ -8,18 +8,10 @@ from pathlib import Path
 from unittest.mock import patch
 
 from tests.harness import Case, ensure
-from vos import (
-    copy_service,
-    memory_planner_candidates,
-    openssl,
-    receipts,
-    sailisla,
-    saillsp,
-    supervisor,
-)
+from vos import copy_service, openssl, receipts, sailisla, saillsp, supervisor
 
 READERS: tuple[Callable[[Path], str], ...] = (
-    receipts.digest, copy_service._digest, memory_planner_candidates.digest,
+    receipts.digest, copy_service._digest,
     openssl._sha, sailisla.sha, saillsp.sha256, supervisor._digest,
 )
 

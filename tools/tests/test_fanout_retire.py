@@ -23,8 +23,7 @@ from unittest.mock import patch
 from tests.harness import TOOLS, Case, ensure, sandbox_tree
 from tests.test_worktree import _commit, _git
 from vos import fanout_retire as retire
-from vos import memory_planner_candidates as candidates
-from vos.cli import memory_planner_candidates as candidates_cli
+from vos.cli import memory_planner_candidates as candidates
 from vos.cli import model as model_cli
 from vos.cli import proofs as proofs_cli
 from vos.cli import worktree
@@ -861,7 +860,7 @@ def _idealloc_build_lock() -> None:
               patch.object(candidates, "rust_environment", side_effect=cargo)):
             stopped = False
             try:
-                candidates_cli.run(demo, checkout, output)
+                candidates.run(demo, checkout, output)
             except ValueError as exc:
                 stopped = "stand-in" in str(exc)
             ensure(stopped, "the stand-in toolchain ends the build")
