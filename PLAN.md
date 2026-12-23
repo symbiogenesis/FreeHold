@@ -446,6 +446,8 @@ R-15-108's DSE is deferred and unpriced, like route (a)'s closing refinement. It
 
 Radio rows 19–22 fall outside this milestone clock. The 802.11 MLME (21) belongs to the first-release roster (R-18-004), and rows 19, 20 and 22 belong to the handset (R-02-003b). R-12-043e requires a tracked licensed artifact and formal-to-formal review for each model. U-18 starts with the selected Bluetooth pairing source. Rows 19–21 still need admissible sources for transcription. Scope the remaining procedures, timers, models and implementation correspondence separately. [Radio source decision](docs/assurance/proof-reuse/protocols.md#radio-source-selection) · [Unassigned proof map](docs/assurance/unassigned-proof-map.md)
 
+For the first-release MLME, join the [saved Wi-Fi credential policy](docs/spec.md#r-12-044a) to the actual key owner, holder controls and sealed store. Drive the association, retry and restart cases in R-12-044a through that interface. Cut power on both sides of the seal and replay delayed success after forget. Check the recovered binding and the next authenticated connection independently. Price this with row 21. The protocol model alone cannot establish the local storage and authority result.
+
 ### Checklist conventions
 
 * **Keep task IDs permanent.** Unchecked work is open, checked work is accepted at its stated boundary and struck work keeps its disposition.
