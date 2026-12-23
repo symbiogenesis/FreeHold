@@ -1594,6 +1594,18 @@
           "count": 1
         }
       ]
+    },
+    {
+      "path": "core/include/config_pkg.sv",
+      "source_sha256": "2ee0588ff1e7c485b96073f3bcea3c5bfe7ca2e2fa2340c6dbbcab3d98fac554",
+      "output_sha256": "4982807a34716dacab6b7353a4c2becd28891a3019e82465393bc346f5563103",
+      "edits": [
+        {
+          "old": "assert (Cfg.RASDepth > 0);",
+          "new": "assert (Cfg.RASDepth == 0 && Cfg.BTBEntries == 0 && Cfg.BHTEntries == 0);",
+          "count": 1
+        }
+      ]
     }
   ]
 }

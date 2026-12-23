@@ -18,6 +18,13 @@ normalizes source line endings to LF before these identities and replacements;
 this makes the identity independent of Git's host text checkout conversion.
 The selected source pin remains recorded separately.
 
+The pinned front end generates a bypass when the return stack is absent.
+Its configuration checker still asserts a positive depth at startup. The
+curated transform replaces that assertion with a check for zero return
+stack depth, branch target entries and branch history entries together.
+The [live scalar run](core-port-contract.md#live-scalar-execution) exercises
+startup and the resulting static fetch path.
+
 Only the curated elaboration arm applies these transforms. The stock arm
 continues to measure the stock source. Staged files retain all original notices
 and add a modification notice naming this contract. The build lane contains
@@ -328,8 +335,9 @@ adjacent integer operations, jumps, capability transfers and functional
 units. It compares both bounds forms over every twelve-bit length, with
 a rounding witness and separate sealed and out-of-bounds cases. The unit
 tests share RTL format helpers with the implementation. Independent
-execution comparison, encoded fetch, live reset, CSR instructions,
-retirement and production cache replacement remain open. The
+execution comparison now covers [selected programs](core-port-contract.md#live-scalar-execution)
+from reset through retirement. Encoded fetch, CSR instructions and
+production cache replacement remain open. The
 [cache-free trial](core-port-contract.md#joined-trial-evidence) checks the
 replacement interface in a separate elaboration.
 `test --only test_rtl_width` passed twelve staging tests.
