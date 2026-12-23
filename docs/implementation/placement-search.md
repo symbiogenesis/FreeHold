@@ -158,9 +158,10 @@ The two-stack construction for bipartite crossing graphs gives an exact
 producer on that subset. [Hardness at two deletions](static-memory/structure.md#load-attainment-is-np-complete-at-deletion-number-two)
 rules out relying on small deletion number alone for efficient exact placement
 with binary extents unless `P = NP`. The
-[portable adapter contract](portable-memory-planner.md) recognizes one pool,
-unit alignment, one interval per object, and no reservations, aliases, pinning
-or extra conflicts. Preserve its half-open endpoint convention; check every
+[portable adapter contract](portable-memory-planner.md#recognized-bipartite-crossing-candidate)
+requires one pool, one nonempty interval per positive-size object, and no
+reservations, aliases, pinning or extra conflicts. Each alignment must divide
+every size. Preserve the half-open endpoint convention and check every
 candidate and retained baseline independently. Unsupported structure falls back
 to the existing producer without importing the specialized optimality claim.
 

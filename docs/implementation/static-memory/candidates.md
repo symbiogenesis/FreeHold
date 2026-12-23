@@ -3,7 +3,7 @@
 The portable planner can consume the real pinned
 [idealloc](https://github.com/pxanthopoulos/idealloc/tree/3b7eb67f234905ebccb90e252b220189770c9dcb)
 implementation as an untrusted candidate generator. Its original algorithm runs
-through ArenaPlan's [Rust bridge](../../../tools/arenaplan/native/idealloc/bridge.rs).
+through ArenaPlan's [Rust bridge](https://github.com/symbiogenesis/ArenaPlan/blob/5f991abdfae7ce2f3436ea304730bdbc21589964/arenaplan/native/idealloc/bridge.rs).
 The [portable checker](../portable-memory-planner.md) checks every returned identity,
 offset and original constraint before selecting a result. Failure, timeout,
 unsupported input or a worse candidate preserves the checked baseline. This is
@@ -93,13 +93,14 @@ still return a successful checked plan by retaining its valid baseline.
 
 ## Supported semantics and execution limits
 
-This adapter accepts a single unreserved pool, positive sizes, unit byte
-alignment, one nonempty lifetime interval per object, and no aliases, extra
-conflict edges or fixed offsets. Other portable-model features are refused,
-including richer models that could be approximated conservatively. A refused
-field is never discarded to make the upstream call succeed. Object counts and
-total size also have explicit reviewed limits in
-[the adapter](../../../tools/arenaplan/idealloc.py#supported).
+The [ArenaPlan adapter](https://github.com/symbiogenesis/ArenaPlan/blob/5f991abdfae7ce2f3436ea304730bdbc21589964/arenaplan/idealloc.py)
+accepts a single unreserved pool, positive sizes, one nonempty lifetime
+interval per object, and no aliases, extra conflict edges or fixed offsets.
+It checks the object count and total byte size before converting jobs.
+Every size must be a multiple of every alignment. The adapter uses the
+least common multiple of the alignments as the job unit and converts the
+returned offsets back to bytes before placement checking. Unsupported fields
+cause refusal even when a conservative approximation is possible.
 
 The core uses half-open lifetimes. Idealloc's `Job` operations use open discrete
 intervals. For all distinct endpoints, the adapter assigns increasing ranks
@@ -124,8 +125,7 @@ makespan, decide whether the candidate can be used.
 moving-window and mixed-duration traces. It reports the complete instances,
 their hashes, separate-storage spans, a deterministic size-first-fit candidate,
 the actual upstream candidate span, and the independently checked selected span.
-The local first-fit code applies the existing heuristic family to the portable
-interface; it is not idealloc code or a new optimization result.
+ArenaPlan supplies the first-fit comparison separately from idealloc.
 
 Small traces also run the portable exact search and independent finite replay.
 The report preserves their actual status rather than treating a cutoff as an

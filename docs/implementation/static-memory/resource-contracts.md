@@ -7,8 +7,8 @@ lexical release to safe reuse. It is a host analysis of an admitted contract.
 Source completeness, compiler preservation, hardware behavior and real elapsed
 bounds remain separate proof obligations. No requirement is discharged here.
 
-ArenaPlan's [resource analysis](../../../tools/arenaplan/resources.py) uses the
-[bounded contract interpreter](../../../tools/arenaplan/contracts.py).
+ArenaPlan's [resource analysis](https://github.com/symbiogenesis/ArenaPlan/blob/5f991abdfae7ce2f3436ea304730bdbc21589964/arenaplan/resources.py) uses the
+[bounded contract interpreter](https://github.com/symbiogenesis/ArenaPlan/blob/5f991abdfae7ce2f3436ea304730bdbc21589964/arenaplan/contracts.py).
 The mathematical models are
 [MemoryPlannerResources.v](../../../proofs/MemoryPlannerResources.v) and
 [MemoryPlannerContracts.v](../../../proofs/MemoryPlannerContracts.v).
@@ -104,8 +104,9 @@ evidence. `demo_resources()` supplies a complete synthetic wrapper.
 
 `emit_resource_certificate(raw, max_work=1000000)` performs fresh analysis under
 the supplied budget and refuses an invalid resource contract. It emits Rocq
-examples that compute the actual finite credit
-actions and deadline sums, plus source and report digests. Emission is proof
+examples that compute the actual finite credit actions and deadline sums,
+plus source and report digests. The `resource-proof` command renders the
+same fresh analysis that it returns in the report. Emission is proof
 source, pending kernel compilation. Neither the digest nor the generated numeric
 examples prove that the source extractor selected the right events. The optional
 artifact is host output and does not alter target execution.
@@ -117,12 +118,15 @@ artifact is host output and does not alter target execution.
 The [prefix-discrepancy research review](../../background/open-math-conjectures.md#strong-or-prefix-komlós-conjecture)
 motivates checking intermediate demand independently of final balance. The finite
 credit model can establish that distinction directly, without assuming a
-discrepancy theorem. This extension keeps `CreditEvent`, `required_credit`,
-`run_credit`, `taken`, `returned` and all existing theorem statements unchanged.
-Its acceptance predicate is an axiom-free proof that sufficient credit is
-equivalent to `taken prefix <= initial + returned prefix` for every prefix;
-an exact requirement for concatenation; and the maximum-of-requirements law when
-the first phase is balanced. Concrete serial and overlapping traces must have
+discrepancy theorem. The model and emitted examples use Rocq's binary natural
+numbers (`N`) for bytes and ticks. Structural counts such as the number of
+repetitions use `nat`.
+
+Acceptance requires an axiom-free proof that sufficient credit is
+equivalent to `taken prefix <= initial + returned prefix` for every prefix.
+The proof must also establish the exact requirement for concatenation and
+the maximum-of-requirements law when the first phase is balanced. Concrete
+serial and overlapping traces must have
 the same totals but different peak requirements, and a balanced trace with
 arbitrary demand must refute any bound inferred from final balance alone.
 
