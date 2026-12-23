@@ -3,6 +3,7 @@
 
 import hashlib
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -11,6 +12,7 @@ from typing import TextIO
 from unittest.mock import patch
 
 from tests.harness import TOOLS, Case, ensure
+from tests.host_c import check_c17_controls
 from vos import compiler_diff as cd
 from vos import copy_notification, copy_target, receipts, toolenv
 from vos import copy_service as c
@@ -103,6 +105,46 @@ def native_payload_controls() -> None:
         for text in ("9\n", "0 1 2\n", "2 6 0 0 0\n", "3 0 9999999999\n", "0 0 0 extra\n", "0 0 0"):
             refused = subprocess.run([str(binary)], input=text, capture_output=True, text=True, timeout=60, check=False)
             ensure(refused.returncode != 0, f"malformed harness input accepted: {text!r}")
+
+
+def _restart_mutants(harness: str) -> list[tuple[str, str, str]]:
+    source = (TOOLS.parent / "components/copy-service/src/copy_service.c").read_text(encoding="utf-8")
+    include = '#include "copy_service.c"'
+    ensure(harness.count(include) == 1, "copy restart harness lost its service")
+    controls = []
+    for name, original, changed, diagnostic in (
+        ("old_generation", "generation != ring->generation", "generation == 0",
+         "!vos_copy_submit(&ring, 1"),
+        ("stale_head", "vos_copy_index_store(&ring->produced, 0);", "",
+         "vos_copy_index_load(&ring.produced) == 0"),
+        ("stale_arm", "vos_copy_word_store(&ring->armed, 0);", "",
+         "vos_copy_word_load(&ring.armed) == 0"),
+        ("stale_slot", "ring->slots[i].life.validated = 0;", "",
+         "!slot->life.validated"),
+        ("lost_fresh", "generation != ring->generation", "generation != ring->generation || generation == 2",
+         "vos_copy_submit(&ring, 2"),
+    ):
+        ensure(source.count(original) == 1, f"ambiguous copy restart seed {name}")
+        controls.append((name, harness.replace(include, source.replace(original, changed)), diagnostic))
+    return controls
+
+
+def native_restart_controls() -> None:
+    clang, gcc = shutil.which("clang"), shutil.which("gcc")
+    if clang is None or gcc is None:
+        raise RuntimeError("copy restart controls require both native compilers")
+    component = TOOLS.parent / "components/copy-service"
+    work = toolenv.environment(TOOLS.parent, sys.platform).parent
+    with tempfile.TemporaryDirectory(prefix="copy-restart-", dir=work) as temporary:
+        lane = Path(temporary)
+        (lane / "copy_service_config.h").write_text(
+            c.configuration_header(c.configuration(TOOLS.parent)), encoding="utf-8", newline="\n")
+        check_c17_controls(
+            lane, clang, gcc, source=component / "test/restart.c",
+            include_dirs=(component / "include", component / "src", lane), supporting_sources=(),
+            binaries=("restart_clang", "restart_gcc"), success="copy restart: ok",
+            mutants=_restart_mutants, minimum_mutants=5,
+        )
 
 
 def target_execution_digest() -> None:
@@ -215,4 +257,5 @@ def cases() -> list[Case]:
             Case("notification fault belongs to the exact denied store", notification_fault_site),
             Case("copy campaign revalidation refuses every independently drifted input", target_input_binding),
             Case("copy campaigns retain the shared translation unit and compiler arguments", target_compile_unit),
-            Case("native atomic payload controls", native_payload_controls, lane="guest")]
+            Case("native atomic payload controls", native_payload_controls, lane="guest"),
+            Case("interrupted publication and first fresh delivery", native_restart_controls, lane="guest")]
