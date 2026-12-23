@@ -307,6 +307,72 @@ remain bounded reset composition evidence; authenticated handoff, storage/crypto
 and full-roster joins above remain open and supply no production admission or
 accepted full-roster measurement identity.
 
+### Native recovery during copy publication
+
+Run `python3 tools/run.py test --only test_supervisor_copy_recovery` in Linux
+or WSL. The [serial harness](test/copy_recovery.c) connects the nonblocking
+supervisor, kernel lifecycle and cyclic executive to the
+[copy ring](../copy-service/README.md#executable-boundary). The test manifest
+restarts a port and its service together. A separate peer transfers its own
+bytes on each visit and must keep the same table release instants as the
+uninterrupted control.
+
+At every wire position, the harness cuts on both sides of the producer and
+consumer index stores and immediately after acceptance. In this synchronous
+binding the consumer index publishes the private reply to the client. A cut
+just before that store leaves the reply private even after the copy finishes.
+The [client](../copy-service/include/vos_copy_client.h) tracks one exact-length
+transfer per session generation. Acknowledged retirement yields
+`peer_restarted` once for a live publication. An unpublished attempt and an
+already delivered result produce no further outcome.
+
+The kernel clears the continuously owned ring and reply span. Revocation
+marks the old grant slots, which remain retired. After backoff and a fresh
+start, the client checks the new generation, empty indices and disarmed
+word before reopening. The next transfer reuses the request number. A
+delayed reply from the successful control has the same length and request
+number. It must leave the new destination untouched. Missing bitmap bits,
+incomplete scrub, retired allocation masks, a stale epoch and an incorrect
+grant each prevent a fresh transfer.
+
+The [native controls](../../tools/tests/test_supervisor_copy_recovery.py)
+use Clang and sanitized GCC. They inject cuts into a temporary source copy
+and check compiled defects against their expected diagnostics. The fixture
+supplies root identities, clock samples and the register scrub observation.
+The [installed recovery campaign](../../docs/implementation/contracts/supervisor-context.md#copy-service-recovery-across-publication)
+still needs actual fault instructions, live authority and holder observations,
+the authenticated roster and measured release times. The client remains
+outside the standalone service package.
+
+### Partial copy batches on the native executive
+
+Run `python3 tools/run.py test --only test_ring_measurement_native` in Linux
+or WSL. The [burst harness](../copy-service/test/bursts.c) uses the kernel's
+[cyclic executive](../../kernel/src/executive.c) and
+[sticky notifications](../../kernel/src/effects.c) for a separate
+[isolated burst campaign](../../docs/implementation/contracts/roster-measurement.md#checking-isolated-bursts).
+Each batch limit through the declared maximum gets its own capture. Start
+at the last wire index, publish one request or a distinct partial batch,
+then stop. The final publication occurs before arming, between the arm
+store and the index loads, or after the recheck. The harness changes source
+bytes after submission and checks each returned identifier, length and
+payload in order.
+
+The fixture debits issue credits at publication. Its next scheduled visit
+either replenishes those credits or withholds them. Both paths must finish
+all accepted requests in the same single drain visit, two logical ticks
+after publication. An additional send after rearming must coalesce with
+the first pending hint. The client observes completion at the consumer
+index store.
+
+The [native comparison](../../tools/tests/test_ring_measurement_native.py)
+requires identical Clang and sanitized GCC observations. It binds each
+executable and policy to the activation capture, checks the progress
+events against that capture, and rejects a shorter deadline. The roster
+identity and clock scale are synthetic. It charges the declared operation
+bounds and one unit of activation overhead. The installed credit and
+priority policy, actual charges, full roster and target timing remain open.
+
 ## Focused comparison
 
 `python tools/run.py supervisor check` compiles the C harness with the native C
