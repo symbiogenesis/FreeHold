@@ -739,7 +739,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/copy-service.json",
-        "sha256": "8f21999c2e6c61a7ab678c5d56e4ea223216bb04b329a08f5cd2bcd1924453fb"
+        "sha256": "1824567a230bf34cd609e939ff44f0e10745953946e4aca04f8210bd907a7312"
       },
       "artifact_slot": "copy-service-artifact",
       "entry": null,
@@ -878,7 +878,7 @@
         },
         {
           "path": "tools/vos/capability_reachability.py",
-          "sha256": "6a42779213576bb5558f500f2a6155082a4074521cae196ced98d171ba6f4727"
+          "sha256": "d919a4a3e4dba6955b6907321a3b9cf54ae8c32e36e4ef434a01f99d4c6ffe80"
         },
         {
           "path": "tools/vos/capability_traffic.py",
@@ -1187,7 +1187,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/composer.json",
-        "sha256": "c7dcc56acc77f098e80b473394d03bedeac012baf85fd07102d164247e162ad2"
+        "sha256": "5f93bdd6a72b1987120476cae05e3ce27cb58d65db538dd2a01a072e7e10450d"
       },
       "artifact_slot": "composer-artifact",
       "entry": null,

@@ -124,7 +124,7 @@
     },
     {
       "path": "tools/vos/capability_reachability.py",
-      "sha256": "6a42779213576bb5558f500f2a6155082a4074521cae196ced98d171ba6f4727"
+      "sha256": "d919a4a3e4dba6955b6907321a3b9cf54ae8c32e36e4ef434a01f99d4c6ffe80"
     },
     {
       "path": "tools/vos/capability_traffic.py",

@@ -339,7 +339,7 @@
       "id": "copy-service-boundary",
       "source": {
         "path": "components/copy-service/README.md",
-        "sha256": "4be5ab0920b3d98553f6d243b12aae1770a8d42415acaad5b83b80a65f7863e0"
+        "sha256": "3d4e26bd54d487eb277afb016ce69b5a25057b01700dd282a9823ba9b95cfacc"
       }
     }
   ],
