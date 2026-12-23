@@ -797,6 +797,29 @@ Compare the exact initial and re-granted slots in both directions. Reject
 missing grants, excess rights, a changed target and a tagged value left in
 an undeclared slot, even if the union of accessible bytes is unchanged.
 
+The [scalar wiring reader](../../../tools/vos/scalar_wiring.py#verify)
+reassembles the normal [scalar join](../../../tools/vos/scalar_join.py#execute_case)
+and checks its ELF before execution. It decodes the kernel adapter's grant
+instructions and checks every capability store before the halt label. It
+follows the saved supervisor sentry and copy entry, trap save, old and fresh
+root arrays, retirement, active and idle copy contexts and both register
+restores. The [supervisor slot contract](../../implementation/contracts/supervisor-context.md#placement-and-publication)
+and [copy entry](../../../tools/vos/copy_partition.py#entry) constrain
+the two recipients separately. The normal run records the source line,
+physical instruction address, slot, bounds, cursor, permission mask and
+seal for each checked grant. A change to the source or ELF during the
+run invalidates that comparison.
+
+The [host controls](../../../tools/tests/test_supervisor_wiring.py)
+assemble the same adapters with traps in place of the unexecuted C bodies.
+Each changed source must produce a different ELF and the expected refusal.
+For example, a second interrupt-file owner identifies the supervisor slot
+and the extra device window even if the service never uses that grant.
+The check assumes the reset roots, exact capability representation, C
+contracts and preservation of kernel storage between the checked sequences.
+The full roster still needs independent placement and wiring for its other
+members, coverage of the remaining code paths and the stopped captures below.
+
 **Q49b-ii checks exercised states.** At first dispatch, before and after
 retirement, and on fresh entry, match independent stopped captures to the
 same image, principal, phase and epoch. Apply the complete-root walk above

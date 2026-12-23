@@ -1,131 +1,121 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Check the [supervisor data grants](../../docs/implementation/contracts/supervisor-context.md#placement-and-publication)
-in the straight-line restore initializer. Assume the kernel data root and
-saved entry cap. This fragment does not cover entry creation, dispatch or
-the [installed roster](../../docs/assurance/proof-reuse/hardware.md#installed-authority-and-isolation-probes).
-"""
-
-from typing import NamedTuple
+"""Rebuild the [scalar wiring](../vos/scalar_wiring.py#verify) on each source change."""
 
 from tests.harness import TOOLS, Case, ensure
 from vos import (
     asm,
-    encoding_sites,
-    kernel_restore,
+    boot_handoff,
+    copy_notification,
+    image,
+    kernel_target,
     lifecycle_target,
     scalar_join,
+    scalar_wiring,
     supervisor_context,
-    supervisor_manifest,
 )
 
 
-class Grant(NamedTuple):
-    base: int
-    length: int
-    cursor: int
-    mask: int
+def _source() -> str:
+    """Supply traps for the unexecuted C bodies. Keep all grant sites and both adapters."""
+    root = TOOLS.parent
+    windows = boot_handoff.timer_windows(root)
+    bitmap = kernel_target.revocation_window(root, lifecycle_target.DATA_BASE)
+    source = scalar_join.source(root, "", "", "", windows, bitmap, 1 << 20, 1 << 19,
+                                generated_manifest=True)
+    items = asm.Assembler(source).items
+    calls = {i.args[0] for i in items if i.kind == "insn" and i.text == "call"}
+    imports = calls - {i.text for i in items if i.kind == "label"}
+
+    def stubs(prefix: str, namespace: str = "") -> str:
+        return "".join(f"{name.removeprefix(namespace)}:\n    ebreak\n"
+                       for name in sorted(imports) if name.startswith(prefix))
+
+    return scalar_join.source(root, stubs("k_vos_", "k_"), stubs("s_vos_", "s_"), stubs("vos_copy_"),
+                              windows, bitmap, 1 << 20, 1 << 19, generated_manifest=True)
 
 
-def _check(source: str) -> None:
-    assembler = asm.Assembler(source, data_base=lifecycle_target.DATA_BASE)
-    sections, _, _ = assembler.assemble()
-    text = sections[0]
-    sites = encoding_sites.inspect_text(bytes(text.data), text.addr, {})
-    symbols = assembler.symbols
-    layout = supervisor_context.layout(TOOLS.parent)
-    expected: dict[int, Grant] = {}
-    objects: dict[int, str] = {}
-    for slot, name, length, mask in (
-        (2, "supervisor_stack", lifecycle_target.STACK, 0xfe),
-        (10, "supervisor_manifest", supervisor_manifest.SLOT, 3),
-        (11, "acknowledgment", layout["ACK_BYTES"], 3),
-        (12, "request", layout["REQ_BYTES"], 7),
-    ):
-        base = symbols[name]
-        ensure(all(base + length <= other.base or other.base + other.length <= base
-                   for other in expected.values()), f"overlapping supervisor grant for {name}")
-        objects[base] = name
-        expected[slot] = Grant(base, length, base + length if slot == 2 else base, mask)
-    cleared: set[int] = set()
-    installed: set[int] = set()
-    context = entry_loaded = entry = False
-    grant: Grant | None = None
-    x5: int | None = None
-    for pc, instruction in sites.items():
-        match instruction:
-            case "lui", (5, high):
-                x5 = high << 12
-            case "addiw", (5, 0, low):
-                x5 = low
-            case "addiw", (5, 5, low) if x5 is not None:
-                x5 = ((x5 + low + 2**31) % 2**32) - 2**31
-            case "slli", (5, 5, shift) if x5 is not None:
-                x5 <<= shift
-            case "addi", (5, 5, low) if x5 is not None:
-                x5 += low
-            case "csetaddr", (19, 18, 5) if x5 == symbols["restore_context"]:
-                context = True
-            case "sc", (0, offset, 19) if context and not installed and not entry:
-                cleared.add(offset)
-            case "csetaddr", (20, 18, 5) if x5 is not None and not entry_loaded:
-                grant = Grant(x5, 0, x5, -1)
-            case "csetbounds", (20, 20, 5) if (grant and not grant.length and grant.base == grant.cursor
-                                               and x5 is not None and x5 > 0):
-                grant = grant._replace(length=x5)
-            case "candperm", (20, 20, 5) if grant and grant.mask == -1 and x5 is not None:
-                grant = grant._replace(mask=x5)
-            case "cincoffset", (20, 20, 5) if grant and x5 is not None:
-                grant = grant._replace(cursor=grant.cursor + x5)
-            case "sc", (20, offset, 19) if context and grant and offset % kernel_restore.SLOT_BYTES == 0:
-                slot = offset // kernel_restore.SLOT_BYTES
-                if slot in installed or expected.get(slot) != grant:
-                    name = objects.get(grant.base, "unknown")
-                    raise ValueError(f"initializer +{pc - text.addr:#x}: c{slot} installed {name} "
-                                     f"mask {grant.mask:#x}, base {grant.base:#x}, "
-                                     f"length {grant.length}, cursor {grant.cursor:#x}, "
-                                     f"expected {expected.get(slot)}")
-                installed.add(slot)
-            case "lc", (20, 88, 31) if not entry_loaded:
-                grant = None
-                entry_loaded = True
-            case "sc", (20, kernel_restore.ENTRY_OFFSET, 19) if context and entry_loaded and not entry:
-                entry = True
-            case _:
-                raise ValueError(f"unsupported supervisor initializer at {pc:#x}: {instruction}")
-    ensure(cleared == set(range(0, kernel_restore.CONTEXT_BYTES, kernel_restore.SLOT_BYTES)) and entry,
-           "incomplete restore image")
-    if missing := expected.keys() - installed:
-        raise ValueError(f"missing supervisor grant c{min(missing)}")
+def _build(source: str) -> bytes:
+    assembler = asm.Assembler(source, text_base=lifecycle_target.TEXT_BASE,
+                              data_base=lifecycle_target.DATA_BASE)
+    return image.elf_bytes(*assembler.assemble())
+
+
+def _refuse(source: str, elf: bytes, reason: str) -> None:
+    try:
+        scalar_wiring.verify(TOOLS.parent, source, elf)
+    except ValueError as error:
+        ensure(reason in str(error), f"expected {reason!r}, got unrelated refusal: {error}")
+        if "ELF" not in reason and "misplaced" not in reason:
+            ensure("line " in str(error) and "text+" in str(error), f"missing grant site: {error}")
+    else:
+        raise AssertionError(f"accepted changed scalar grant: {reason}")
 
 
 def supervisor_wiring() -> None:
-    """Assemble each mutated initializer against the emitter's actual data layout."""
-    emitted = scalar_join.source(TOOLS.parent, "", "", "", (0, 0), (0, 1), 100, 100,
-                                 generated_manifest=True)
-    _, setup = emitted.split("    bnez x6, saved_clear_loop\n")
-    setup, _ = setup.split("    li x6, 2\n    li x5, acknowledgment\n")
-    source = setup + "\n.data\n" + emitted.rsplit("\n.data\n", 1)[1]
-    _check(source)
+    source = _source()
+    elf = _build(source)
+    sites = scalar_wiring.verify(TOOLS.parent, source, elf)
+    send, pending, _ = copy_notification.layout(TOOLS.parent)
+    ensure([(site["phase"], site["slot"], site["mask"]) for site in sites if site["base"] in (send, pending)]
+           == [("copy", "c14", 7), ("copy", "c15", 3)], "interrupt file granted outside the active service")
+    ensure([site["slot"] for site in sites if site["phase"] == "supervisor"]
+           == ["c2", "c10", "c11", "c12", "mepcc"], "wrong supervisor context")
+    ensure([site["slot"] for site in sites if site["phase"] == "idle"]
+           == ["mepcc"], "idle copy retained authority")
+    ensure(len({site["pc"] for site in sites}) == len(sites), "non-unique source of authority")
+    _refuse(source, elf[:-1] + bytes([elf[-1] ^ 1]), "does not reproduce installed ELF")
     store = "    sc c20, 88(c19)\n"
     mask = "    li x5, 3\n    candperm c20, c20, x5\n" + store
     extent = supervisor_context.layout(TOOLS.parent)["ACK_BYTES"]
     writable = "\n".join(lifecycle_target._cap(20, "acknowledgment", extent, 7))
+    mmio = "\n".join(lifecycle_target._cap(20, str(send), 8, 7))
     alias = "    sc c20, 112(c19)\n"
+    load_fresh = "    li x5, fresh_roots\n    csetaddr c13, c18, x5"
+    restart = "    ld x5, 24(c20)\n    li x6, 2\n    bne x5, x6, scalar_join_idle"
+    idle = "    li x5, scalar_join_copy_idle\n"
+    grant = "    li x5, acknowledgment\n    csetaddr c20, c18, x5\n    li x5, 256\n"
     for original, altered, reason in (
         (mask, mask.replace("x5, 3", "x5, 7"), "c11 installed acknowledgment mask 0x7"),
         (store, store + writable + "\n" + alias, "c14 installed acknowledgment mask 0x7"),
         (store, store + alias, "c14 installed acknowledgment mask 0x3"),
         (store, "", "missing supervisor grant c11"),
-        ("    li x5, acknowledgment\n", "    li x5, request\n", "c11 installed request"),
+        (grant, grant.replace("acknowledgment", "request"), "c11 installed request"),
+        (store, store + mmio + "\n" + alias, "c14 installed IMSIC.seteipnum mask 0x7"),
+        (store, store + "    lc c20, 16(c31)\n" + alias, "c14 installed mtimecmp mask 0x7"),
+        (store, store + "    sc c18, 112(c19)\n", "c14 retained bootstrap root"),
+        ("    sc c30, 376(c31)", "    sc c31, 376(c31)", "expected ('sc', (30, 376, 31))"),
+        ("    sd x0, 120(c31)\n", "    sd x0, 120(c31)\n    sc c18, 88(c31)\n",
+         "unaccounted capability store"),
+        ("    lc c20, 32(c31)\nlifecycle_bitmap_before_publish:",
+         "    lc c20, 16(c31)\nlifecycle_bitmap_before_publish:", "expected ('lc', (20, 32, 31))"),
+        ("    la c20, supervisor_text_base", "    la c20, scalar_join_copy_code",
+         "private+88 installed scalar_join_copy_code"),
+        ("    csealentry c20, c20\n", "", "expected ('csealentry'"),
+        (load_fresh, load_fresh.replace("fresh_roots", "old_roots"), "fresh_roots expected"),
+        ("    li x5, grant_slots + 24", "    li x5, grant_slots + 0", "fresh root 0 installed grant_slots"),
+        (restart, restart.replace("li x6, 2", "li x6, 1"), "restart epoch expected"),
+        ("    sd x10, 88(c19)", "    sd x0, 88(c19)", "expected ('sd', (10, 88, 19))"),
+        ("    sc c20, 120(c19)\n", "    sc c20, 120(c19)\n    sc c20, 128(c19)\n",
+         "c16 installed IMSIC.eip"),
+        (idle, idle.replace("copy_idle", "copy_entry"), "mepcc installed scalar_join_copy_code"),
+        ("    j vos_copy_partition_entry", "    j scalar_join_copy_idle", "expected ('cjal', (0,"),
+        ("    j scalar_join_copy_idle", "    j scalar_join_copy_entry", "expected ('cjal', (0,"),
+        ("scalar_join_install:\n", "    lc c20, 16(c31)\n" + alias + "scalar_join_install:\n",
+         "c14 installed mtimecmp"),
+        ("    sc cnull, 104(c19)\nlifecycle_policy_done:", "    sc c18, 104(c19)\nlifecycle_policy_done:",
+         "expected ('sc', (0, 104, 19))"),
+        ("    lc c31, 248(c31)\n    fence.t\nvos_restore_end:",
+         "    lc c31, 16(c31)\n    fence.t\nvos_restore_end:", "expected ('lc', (31, 248, 31))"),
+        ("request:\n    .space 512", "request:\n    .space 8", "misplaced scalar object acknowledgment"),
     ):
         ensure(source.count(original) == 1, f"ambiguous mutation site: {original!r}")
-        try:
-            _check(source.replace(original, altered))
-        except ValueError as error:
-            ensure(reason in str(error), f"unrelated refusal: {error}")
-        else:
-            raise AssertionError(f"accepted changed supervisor initializer: {altered!r}")
+        mutant = source.replace(original, altered)
+        rebuilt = _build(mutant)
+        ensure(elf != rebuilt, f"unchanged scalar image: {reason}")
+        _refuse(mutant, rebuilt, reason)
+    ensure(scalar_wiring.verify(TOOLS.parent, source, _build(source)) == sites,
+           "restored source did not restore the grant witnesses")
 
 
 def cases() -> list[Case]:
-    return [Case("supervisor restore grants match each required slot and mask", supervisor_wiring)]
+    return [Case("scalar grants bind reset, retirement, restart and restore slots", supervisor_wiring)]

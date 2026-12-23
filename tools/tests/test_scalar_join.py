@@ -480,7 +480,7 @@ def joined_boot_observer() -> None:
     for scenario in ("normal", "stale", "incomplete", "manifest-write", "unexpected-copy",
                      "missing-copy", "wrong-order", "console-mismatch", "htif-failure",
                      "process-failure", "timeout", "missing-exit", "lifecycle-failure",
-                     "late-failure"):
+                     "late-failure", "changed-source", "changed-image"):
         _joined_boot_case(scenario)
 
 
@@ -532,6 +532,9 @@ def _joined_boot_case(scenario: str) -> None:
                 ensure(self.stdout.tell() == len(text), "boot observer omitted the final trace line")
 
             def wait(self) -> int:
+                if scenario in ("changed-source", "changed-image"):
+                    suffix = "s" if scenario == "changed-source" else "elf"
+                    (out / f"{name}.{suffix}").write_bytes(b"substitution")
                 return -9 if killed else (1 if scenario == "process-failure" else 0)
 
             def kill(self) -> None:
@@ -551,12 +554,26 @@ def _joined_boot_case(scenario: str) -> None:
         case = scalar_join.TargetCase(out / "simulator", out / "profile", out, name,
             {"_start": 0x1000, "supervisor_entry": 0x2000,
              "scalar_join_copy_entry": 0x3000, "tohost": 0x4000},
-            (0, 0), (0, 0), {}, 100, 10)
+            (0, 0), (0, 0), {"root": str(out)}, 100, 10)
         with (patch.object(boot.subprocess, "Popen", Process),
               patch.object(boot.threading, "Timer", Timer),
+              patch.object(scalar_join.scalar_wiring, "verify", return_value=[{"pc": 0x1000}]) as wiring,
               patch.object(scalar_join, "_ScalarJoinObserver", autospec=True) as lifecycle):
             lifecycle.return_value.finish.return_value = {"ok": scenario != "lifecycle-failure"}
+            if scenario in ("changed-source", "changed-image"):
+                try:
+                    scalar_join.execute_case(case)
+                except ValueError as error:
+                    ensure("source or image changed" in str(error), f"wrong refusal: {error}")
+                    return
+                raise AssertionError("retained grant sites for substituted bytes")
             result = scalar_join.execute_case(case)
+        if name == "none":
+            wiring.assert_called_once_with(out, "scripted compiled-source placeholder", b"scripted image")
+            ensure(lifecycle.return_value.finish.return_value.get("static_grant_sites") == [{"pc": 0x1000}],
+                   "normal receipt omitted scalar grant sites")
+        else:
+            wiring.assert_not_called()
         lifecycle.assert_called_once_with(case.symbols, case.windows, case.bitmap, case.bound,
                                           case.name, case.expected_manifest)
         ensure(lifecycle.return_value.method_calls == [*(call.feed(line) for line in lines), call.finish()],
