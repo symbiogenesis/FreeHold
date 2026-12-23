@@ -8,13 +8,12 @@ No supplied installation or proof slot is trusted as an admission verdict.
 
 import gzip
 import tempfile
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, Final
 
-from vos import composition_copy as product
-from vos import composition_copy_activation as activation
-from vos import composition_copy_handoff as handoff
 from vos import (
+    boot,
     copy_activation,
     copy_authority,
     copy_package,
@@ -22,23 +21,31 @@ from vos import (
     copy_returns,
     copy_service,
     copy_stack,
+    copy_switch,
+    copy_switch_trace,
     dialect,
     fixed_composition,
+    holdfast_packet_caller,
     image,
     python_dependencies,
     simulator_build,
     trace,
 )
+from vos import composition_copy as product
+from vos import composition_copy_activation as activation
+from vos import composition_copy_handoff as handoff
 from vos import package_artifacts as cas
 from vos.receipts import digest_bytes
 
 _REPLAY: Final = "docs/implementation/retained-evidence/m71a-current-copy-replay-20261221/report.json"
 _MANIFEST: Final = "d5df645d4b46e46fa01f1cdad76bb6fc5d5c2a6bc32b5f61e2f04c32ec88138e"
+_SWITCHED: Final = "docs/implementation/retained-evidence/m71a-protected-copy-20261223/report.json"
+_SWITCH_MANIFEST: Final = "cce67c890798ac6f9b219c411a25c9503430238728b6c459804dcf2c6fedf7e4"
 _PLACEMENTS: Final = ("lower", "upper")
 
 
-def _member(root: Path, inputs: dict[Path, bytes], name: str, expected: str) -> bytes:
-    owner = (root / _REPLAY).with_name("manifest.json")
+def _member(root: Path, inputs: dict[Path, bytes], name: str, expected: str, *, replay: str = _REPLAY) -> bytes:
+    owner = (root / replay).with_name("manifest.json")
     entry = product._object(owner, inputs[owner])["files"][name]
     stored = product._capture(inputs, owner.with_name(name), entry["stored_sha256"])
     raw = gzip.decompress(stored)
@@ -168,8 +175,53 @@ def _observe(case: copy_replay._Case, selected: copy_replay._Product, config: co
             "frame_scrub_bytes": activation_record["frame_scrub_bytes"]}
 
 
+def _protected(case: copy_replay._Case, selected: copy_replay._Product, row: dict[str, Any],
+               raw: bytes, kernel: copy_activation.Controller) -> dict[str, Any]:
+    """Validate all retired words, the process disposition and the complete protected transfer history."""
+    lines = raw.decode().splitlines()
+    text = image.ExecutableImage(tuple((s.address, s.data) for s in case.loads.segments if s.flags & image.PF_X))
+    entries = {p["entry"]: p["package_id"] for p in case.binding["packages"]}
+    projection = boot.project(lines, entries, case.binding["tohost"], image_word=text.word, strict_trace=True)
+    status = copy_switch.FAILURE if case.fault is not None else 0
+    roster: dict[str, object] = {"members": [{"id": member} for member in entries.values()]}
+    if (projection.instruction_findings or projection.trace_finding or boot.boot_order(projection.events, roster)
+            or projection.console or projection.htif_exit != status or boot.verdict_code(projection.verdict) != status):
+        raise ValueError(f"{case.name}: protected boot trace, entry order or physical instruction differs")
+    for phase in ("capture", "replay"):
+        verdict = row[phase]
+        if (verdict["records"] != projection.records or verdict["htif_exit"] != status
+                or verdict["refreshed"] is not (phase == "capture" and status == 0)
+                or verdict["findings"] != (copy_replay._failure(status) if status else [])):
+            raise ValueError(f"{case.name}: protected {phase} verdict differs")
+    checked = copy_replay._observe(selected, case, lines)
+    observed = checked["observed"]
+    if (projection.trace_digest != observed["trace_digest"]
+            or cas.canonical(checked) != cas.canonical({key: row[key] for key in checked})):
+        raise ValueError(f"{case.name}: protected replay observations differ")
+    code, data, _, service = case.loads.segments
+    frame, grants = activation._private_grants(data, service, selected.offsets)
+    private = observed["protected_state"]["base"]
+    imports: dict[str, dict[str, int]] = {}
+    for i, label in enumerate(("done", "edge_0", "edge_1", "edge_2")):
+        imports[label] = {"address": frame.base + 48 + 8 * i, "entry": kernel.symbols[label][1],
+                          "packed": copy_switch_trace._import(kernel, label)}
+    slots = {name: {"address": frame.base + i * 8, **grants[name].describe()}
+             for i, name in enumerate(("ring", "payload", "destination", "signal", "length", "request"))}
+    for i, name in enumerate(("service_stack", "client_stack", "tohost", *copy_activation.CALLS)):
+        grant = frame if name == "client_stack" else grants[name]
+        slots[name] = {"address": private + 24 + 8 * i, **grant.describe()}
+    for call in observed["calls"]:
+        link = activation._Grant(code.address, len(code.data), 13, call["call_pc"] + 4,
+                                 holdfast_packet_caller._BACKWARD)
+        call.update(caller_pc=call["call_pc"], link=link.describe())
+    return {**observed, "memory": checked["memory"], "htif_exit": status, "slots": slots,
+            "imports": imports, "retired": projection.retired,
+            "trace": {"path": Path(_SWITCHED).with_name(f"{case.name}.log.gz").as_posix(),
+                      "sha256": digest_bytes(raw)}}
+
+
 def _layouts(root: Path, scratch: Path, inputs: dict[Path, bytes], selected: copy_replay._Product,
-             report: dict[str, Any], traces: dict[str, bytes]) -> tuple[dict[str, Any], bytes]:
+             report: dict[str, Any], traces: dict[str, bytes], *, switched: bool = False) -> tuple[dict[str, Any], bytes]:
     """Rebuild the original fixed artifacts in a private store, including the fault controls."""
     profile = scratch / handoff._CONFIG
     profile.parent.mkdir(parents=True)
@@ -181,52 +233,89 @@ def _layouts(root: Path, scratch: Path, inputs: dict[Path, bytes], selected: cop
     layouts: dict[str, Any] = {}
     codes: dict[str, bytes] = {}
     identities: dict[str | None, str] = {}
+    controls = copy_switch.CONTROLS if switched else copy_activation.CALLS
+    replay = _SWITCHED if switched else _REPLAY
+    expected = set(_PLACEMENTS) | {f"{name}-{control}" for name in _PLACEMENTS for control in controls}
+    if set(report["results"]) != expected:
+        raise ValueError("incomplete or extra copy campaign results")
     for name in _PLACEMENTS:
         original = selected.record["layouts"][name]
-        controller = copy_activation.controller(original["entry"], selected.offsets, selected.body, config.generation)
-        for fault in (None, *copy_activation.CALLS):
-            case = copy_replay._compose(scratch, destination, selected, context, name, fault)
+        controller = None if switched else copy_activation.controller(
+            original["entry"], selected.offsets, selected.body, config.generation)
+        for fault in (None, *controls):
+            case = copy_replay._compose(scratch, destination, selected, context, name, fault, switched=switched)
             row = report["results"][case.name]
             if cas.canonical(case.binding) != cas.canonical(row["composition"]):
                 raise ValueError(f"{case.name}: reconstructed fixed composition differs")
-            owner, member = case.binding["packages"]
+            owner, *clients, member = case.binding["packages"]
             artifact = member["artifact"]
-            if identities.setdefault(fault, artifact) != artifact or len(set(identities.values())) != len(identities):
+            key = None if switched else fault
+            if identities.setdefault(key, artifact) != artifact or len(set(identities.values())) != len(identities):
                 raise ValueError("translated copy artifact differs or a control aliases the original")
-            raw = _member(root, inputs, case.name + ".log.gz", row["replay"]["log_sha256"])
-            observations = _observe(case, selected, config, row, raw, controller)
+            raw = _member(root, inputs, case.name + ".log.gz", row["replay"]["log_sha256"], replay=replay)
+            if controller is None:
+                kernel, _ = copy_switch.programs(original["entry"], selected.offsets, selected.body, config.generation, fault)
+                observations = _protected(case, selected, row, raw, kernel)
+                observations.update(switcher=owner, client=clients[0])
+            else:
+                observations = _observe(case, selected, config, row, raw, controller)
             if fault is not None:
                 layouts[name]["terminal_controls"][fault] = {
                     "artifact": artifact, "image_sha256": case.binding["image"]["sha256"], **observations}
                 continue
             traces[name] = raw
-            _, data, service = case.loads.segments
+            data, service = case.loads.segments[1], case.loads.segments[-1]
             frame, grants = activation._private_grants(data, service, selected.offsets)
-            slots = {role: {"address": frame.base + i * 8, **grant.describe()}
-                     for i, (role, grant) in enumerate(grants.items())}
             loads = [{"base": s.address, "bytes": len(s.data), "flags": s.flags,
                       "sha256": digest_bytes(s.data)} for s in case.loads.segments]
-            if (loads != original["loads"] or frame.describe() != original["private_frame"]
-                    or slots != original["slots"] or member["exports"] != original["public_abi_addresses"]
+            if (loads[-1] != original["loads"][-1] or member["exports"] != original["public_abi_addresses"]
                     or member["entry"] != grants[copy_activation.CALLS[0]].cursor):
                 raise ValueError(f"{name}: copy layout, exports or initial wiring differ from the handoff")
             codes[name] = service.data
             layouts[name] = {
                 "image_sha256": case.binding["image"]["sha256"], "recipe_sha256": case.binding["recipe_sha256"],
                 "artifact": artifact, "entry": member["entry"], "service_base": service.address,
-                "public_abi_addresses": member["exports"], "loads": loads, "activation_caller": owner,
-                "private_frame": frame.describe(), "slots": slots, **observations, "terminal_controls": {}}
+                "public_abi_addresses": member["exports"], "loads": loads, **observations, "terminal_controls": {}}
+            if not switched:
+                slots = {role: {"address": frame.base + i * 8, **grant.describe()}
+                         for i, (role, grant) in enumerate(grants.items())}
+                if loads != original["loads"] or frame.describe() != original["private_frame"] or slots != original["slots"]:
+                    raise ValueError(f"{name}: copy layout, exports or initial wiring differ from the handoff")
+                layouts[name].update(activation_caller=owner, private_frame=frame.describe(), slots=slots)
     if len(set(codes.values())) != 1:
         raise ValueError("copy code object changed across placements")
     return layouts, codes["lower"]
 
 
-def _candidate(root: Path, inputs: dict[Path, bytes], traces: dict[str, bytes]) -> dict[str, Any]:
-    report, replay = product._retained_report(root, inputs, _REPLAY, _MANIFEST)
+def _candidate(root: Path, inputs: dict[Path, bytes], traces: dict[str, bytes], *,
+               switched: bool = False) -> dict[str, Any]:
     selected = copy_replay._load(root, inputs)
-    build_raw = _member(root, inputs, "build.json.gz", report["simulator_build_sha256"])
-    build = product._object(Path("build.json"), build_raw)
-    if (report["handoff"] != selected.reference or report["scope"] != "fixed-copy-fixture"
+    if switched:
+        report, replay = product._retained_report(root, inputs, _SWITCHED, _SWITCH_MANIFEST)
+        directory = Path(_SWITCHED).parent
+        current, reference = product._retained_report(root, inputs, (directory / "handoff.json").as_posix(),
+                                                      _SWITCH_MANIFEST)
+        build, build_ref = product._retained_report(root, inputs, (directory / "build.json").as_posix(),
+                                                    _SWITCH_MANIFEST)
+        scope = "protected-copy-fixture"
+        target = current["target_record"]
+        if (report["handoff"]["sha256"] != reference["sha256"]
+                or report["simulator_build_sha256"] != build_ref["sha256"]
+                or target["source_record_sha256"] != digest_bytes(copy_package._encoded(current["source_record"]))
+                or any(current[key] != selected.record[key] for key in (
+                    "generation", "layouts", "compiler_qualification", "execution_reference", "service_words"))
+                or any(target[key] != selected.record["target_record"][key] for key in (
+                    "compiler_provenance", "compiler_inputs_sha256", "assembly_observation", "assembly_sha256"))):
+            raise ValueError("protected copy lowering differs from the qualified service")
+        selected = replace(selected, reference=reference, record=current)
+    else:
+        report, replay = product._retained_report(root, inputs, _REPLAY, _MANIFEST)
+        build_raw = _member(root, inputs, "build.json.gz", report["simulator_build_sha256"])
+        build = product._object(Path("build.json"), build_raw)
+        scope = "fixed-copy-fixture"
+        if report["handoff"] != selected.reference:
+            raise ValueError("retained copy handoff identity differs")
+    if (report["scope"] != scope
             or report["configuration_sha256"] != selected.record["source_record"]["sources"][handoff._CONFIG]
             or build["identity"]["profile_sha256"] != report["configuration_sha256"]
             or build["artifacts"][simulator_build.ARTIFACT] != report["simulator_sha256"]
@@ -236,11 +325,12 @@ def _candidate(root: Path, inputs: dict[Path, bytes], traces: dict[str, bytes]) 
     with tempfile.TemporaryDirectory(prefix="copy-install-") as temporary:
         scratch = Path(temporary).resolve()
         preparation = _sources(root, inputs, selected.record, scratch / "sources")
-        layouts, code = _layouts(root, scratch, inputs, selected, report, traces)
+        layouts, code = _layouts(root, scratch, inputs, selected, report, traces, switched=switched)
     result: dict[str, Any] = {
-        "schema_version": 1, "kind": "standalone-copy-installation", "member": "copy-service",
+        "schema_version": 1, "kind": "protected-copy-installation" if switched else "standalone-copy-installation",
+        "member": "copy-service",
         "generation": selected.generation, "handoff": selected.reference, "replay": replay,
-        "simulator_sha256": report["simulator_sha256"], "simulator_build_sha256": digest_bytes(build_raw),
+        "simulator_sha256": report["simulator_sha256"], "simulator_build_sha256": report["simulator_build_sha256"],
         "configuration_sha256": report["configuration_sha256"], "source_record": selected.record["source_record"],
         "target_record": selected.record["target_record"], "current_preparation": preparation,
         "compiler_qualification": selected.record["compiler_qualification"],
@@ -248,7 +338,8 @@ def _candidate(root: Path, inputs: dict[Path, bytes], traces: dict[str, bytes]) 
         "code": {"hex": code.hex(), "sha256": digest_bytes(code), "bytes": len(code)},
         "initializer": {"hex": "", "sha256": digest_bytes(b""), "bytes": 0}, "rodata": [],
         "layouts": layouts, "fresh_execution": False, "fresh_lowering": False,
-        "installed_switcher": None, "authenticated_handoff": False, "machine_snapshot": False,
+        "installed_switcher": "depth-one-fixture" if switched else None,
+        "authenticated_handoff": False, "machine_snapshot": False,
         "production_admission": False, "final_target_acceptance": False}
     allowance = min(layout["slots"]["service_stack"]["bytes"] for layout in layouts.values())
     result["stack"] = copy_stack.inspect(code, result["service_words"], selected.offsets, allowance)
@@ -264,28 +355,28 @@ def _candidate(root: Path, inputs: dict[Path, bytes], traces: dict[str, bytes]) 
     return result
 
 
-def candidate(root: Path) -> dict[str, Any]:
+def candidate(root: Path, *, switched: bool = False) -> dict[str, Any]:
     """Return a byte-bearing export only after every control and the final input check pass."""
     inputs: dict[Path, bytes] = {}
-    result = _candidate(root.resolve(), inputs, {})
+    result = _candidate(root.resolve(), inputs, {}, switched=switched)
     product._stable(inputs)
     return result
 
 
-def check(root: Path, record: dict[str, Any]) -> None:
+def check(root: Path, record: dict[str, Any], *, switched: bool = False) -> None:
     """Require the complete regenerated candidate, including negative verdicts."""
-    if cas.canonical(record) != cas.canonical(candidate(root)):
+    if cas.canonical(record) != cas.canonical(candidate(root, switched=switched)):
         raise ValueError("submitted copy installation differs from reconstructed evidence")
 
 
-def export(root: Path, *, output: str | None, existing: str | None) -> dict[str, Any]:
+def export(root: Path, *, output: str | None, existing: str | None, switched: bool = False) -> dict[str, Any]:
     """Check a canonical report, publish it atomically, or print the checked identities only."""
     root = root.resolve()
     if output is not None and existing is not None:
         raise ValueError("select either publication or checking")
     inputs: dict[Path, bytes] = {}
     prior = None if existing is None else product._capture(inputs, fixed_composition.store_path(root, existing))
-    result = _candidate(root, inputs, {})
+    result = _candidate(root, inputs, {}, switched=switched)
     raw = cas.canonical(result)
     if prior is not None and prior != raw:
         raise ValueError("copy installation report differs from canonical reconstruction")
