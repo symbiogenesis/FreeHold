@@ -4645,7 +4645,7 @@ The host controls replaced the unexecuted C bodies with trap stubs.
 At `1eb09c7aa` the [protected copy observer](../../tools/composer/README.md#protected-copy-installation)
 checked client and switcher branches, grants and access effects on both
 [retained placements](#m71a-vi-exercise-protected-copy-calls-from-an-unprivileged-client).
-The three switcher cases and six installation cases passed. Changing a depth
+The three switcher cases and six installation cases passed at `08b54efb1`. Changing a depth
 read to the edge selector failed even when both held zero. The controls also
 detected skipped and extra reads, a missing guard, lost tag and wrong register
 result. With the merged storage and scalar package identities at `f612dec2f`,
@@ -4812,8 +4812,10 @@ intended faults.
 The [replacement checks](../assurance/rtl-cosimulation-harness.md#replacement-instruction-checks)
 at `5575dbe76` ran with the same simulator and profile at the joined revision.
 Verilator 5.054 passed `testrig bmc-models` and 78 live scalar runs. Both
-reports bind the same 4,905 Sail writes across nine forms. The focused
-BMC, width and execution controls passed.
+reports bind the same 4,905 Sail writes across nine forms. At `c4bb5cf51`
+the typed operand generator reproduced the retained RVFI program and all
+78 scalar program digests over 545 operand pairs. The focused BMC, width
+and execution controls passed.
 [Scalar memory, bit manipulation and replacement instruction comparisons](retained-evidence/r2-memory-models-20261223/manifest.json), SHA256 `eea17da804d0471d88c93c82fb061477f0c1b1fde3e4fd1e6300f701f4855d6c`.
 
 The prior R2d range of 15–18 h assigned 2–3 h to these comparisons.
