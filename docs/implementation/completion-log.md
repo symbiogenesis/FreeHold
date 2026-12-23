@@ -4493,6 +4493,21 @@ The prior 8–15 h assigns 0.5–1.5 h to this source-bound capture and replay. 
 
 Landed: Tier A.
 
+<a id="m71a-vi-exercise-protected-copy-calls-from-an-unprivileged-client"></a>
+
+#### M7.1a-vi · Exercise protected copy calls from an unprivileged client
+
+**Archived estimate** · M7 · 0.31 h actual · agent-parallel
+
+On 2026-12-23 at `d768387cd`, the [protected copy campaign](contracts/boot-roster.md#protected-copy-calls) repeated the qualified lowering and installed the same service object beside separate switcher and client artifacts. The focused Sail simulator used the model at `1b212ca3c` and passed profile validation. At each placement initialization, submission and take returned to the unprivileged client. HTIF reported success after 22,463 retired instructions. The store and register histories agreed with the protected frame, import, continuation and cleanup checks. No live RAM tag survived cleanup.
+
+At both placements a wrong source, exhausted depth, missing link, displaced stack cursor, untagged argument, wrong phase or wrong return edge ended with HTIF 91 and no digest refresh. All 16 capture and replay pairs agreed on normalized effects. The focused `test_copy_switch` and `test_copy_replay` modules passed, including grant substitution and omitted cleanup.
+[Protected copy calls on Sail](retained-evidence/m71a-protected-copy-20261223/manifest.json), SHA256 `cce67c890798ac6f9b219c411a25c9503430238728b6c459804dcf2c6fedf7e4`.
+
+The 7.5–13.5 h range allocated 0.5–1.5 h to this fixture. M7.1a-ii retains 7–12 h for the actual roster, installed kernel, authenticated boot and replay. Nested activation, preemption, restart and production admission remain outside the fixture. Full model acceptance remains pending.
+
+Landed: Tier A.
+
 <a id="m71b-i-qualify-the-generated-manifest-on-the-scalar-target"></a>
 
 #### M7.1b-i · Qualify the generated manifest on the scalar target
@@ -4520,6 +4535,18 @@ The Q39-qualified `supervisor target --image-manifest` run passed both normal an
 The merged source and regenerated projection at `202c6d77695e4ebeaf86843ebe0948a1356189ef` required refreshing the target evidence. The same compiler and simulator receipt passed both cases again, with identical ELF digests, trace digests and observations and agreement with the newly bound C and JSON projection hashes. The affected focused `lifecycle_target` check passed eight host cases (one guest-only skip) after resolving the integration lint finding. [Merged scalar manifest replay](retained-evidence/m71b-manifest-reader-merged-20261206/manifest.json), SHA256 `44262940530c3a2d28fd98ff19493c900321c419d83dec06552666376aa4ed17`.
 
 This qualifies the shared reader at the actual scalar image launch boundary, not an independently authenticated installed roster or production admission. M7.1b-ii-b retains the actual composition reservation, authenticated boot and complete lifecycle observations. The original 2–5 h range divides into 0.3–0.7 h for this reader integration and 1.7–4.3 h for the remaining installed join. The agent-session interval was 11m11s, rounded to a hundredth of an hour.
+
+Landed: Tier A.
+
+<a id="m71b-ii-c-recover-a-native-client-across-interrupted-copy-publication"></a>
+
+#### M7.1b-ii-c · Recover a native client across interrupted copy publication
+
+**Archived estimate** · M7 · 0.22 h actual · agent-parallel
+
+On 2026-12-23 at `00b22f153`, the [native recovery campaign](../../components/supervisor/README.md#native-recovery-during-copy-publication) tested five interruption points and five refusal paths at every one of 256 wire positions. The affected client observed the prescribed outcome once, rejected a delayed reply and completed a fresh transfer with the reused request number. The peer preserved its release schedule and delivered its own bytes. The focused `test_supervisor_copy_recovery` campaign passed with Clang C17 and sanitized GCC. All 12 compiled mutants were detected.
+
+The client admits one exact-length transfer per generation. The fixture supplies clock samples, root identities and register scrubbing. This native checkpoint has no separate prior estimate. M7.1b-ii-b retains authenticated installation, actual target faults, hardware holder observations and full-roster release measurements.
 
 Landed: Tier A.
 
@@ -4591,6 +4618,18 @@ with M7.1a, M7.1c and M7.1d-ii-b.
 
 Landed: Tier A.
 
+<a id="m71d-ii-e-reconstruct-the-protected-copy-installation-and-its-import-edges"></a>
+
+#### M7.1d-ii-e · Reconstruct the protected copy installation and its import edges
+
+**Archived estimate** · M7 · 0.11 h actual · agent-parallel
+
+On 2026-12-23 at `ae0c4274d`, the [offline exporter](../../tools/composer/README.md#protected-copy-installation) reconstructed both normal images and all 14 refusals from [the protected executions](#m71a-vi-exercise-protected-copy-calls-from-an-unprivileged-client). It checked each retired instruction against the executable bytes and separated client imports from kernel-held service grants. Each successful placement executed 795 service sites with 29 matched link saves and reloads and a peak stack displacement of 240 bytes. The largest static entry bound was 336 bytes for batch submission.
+
+All six `test_composition_copy_install` cases passed, including substitution of a service grant for an import and a changed physical instruction. Separate export and check invocations agreed on the canonical bytes. The prior 2–4 h allocated 0.3–0.7 h to this reconstruction. M7.1d-ii-b retains 1.7–3.3 h for the actual products and authenticated composition. Offline reconstruction supplies no fresh execution, whole-machine snapshot or production verdict.
+
+Landed: Tier A.
+
 <a id="m71e-realize-the-copy-based-service"></a>
 
 #### M7.1e · Realize the copy-based service
@@ -4637,6 +4676,18 @@ Calibration: re-priced estimate 13 h, range 8–18; retained estimate, actual n/
 Retained evidence: [`/root/build/lane-bootcrypto-20260927/host-common-final/report.json`](retained-evidence/root/build/lane-bootcrypto-20260927/host-common-final/report.json.archive.gz); [`/root/build/lane-bootcrypto-20260927/target-common-final/report.json`](retained-evidence/root/build/lane-bootcrypto-20260927/target-common-final/report.json.archive.gz); [hosted campaign](../../firmware/crypto/README.md#hosted-target-campaign) executes the [staged streams](../../firmware/crypto/README.md#staged-target-streams), which carry that receipt's five compiled assembly SHA256 values, one interface per runner with a 9,000 s case timeout; Guest CI does not run it. [Run 36954830093](https://github.com/symbiogenesis/FreeHold/actions/runs/36954830093) at `b906dbdd`, over the staged manifest with SHA-256 `bdd11e25e9dc00692d8f4cac17049c402c49f6062875a55bb45893a1164fbd05`, joined each interface exactly once and matched all 57 selected cases, the local campaign's population with identical per-case inputs, leaving none unexecuted: 11 `slh`, 9 `slh-internal`, 14 `mldsa`, 12 `mldsa-internal` and 11 `mldsa-mu`. `slh-tg29-tc399-wrong-root` refused in 3,198 s, and the longest case, `slh-tg36-tc491-message-flipped`, took 4,276 s. Its joined receipt is retained at [`out/boot-crypto-target/36954830093/report.json`](retained-evidence/out/boot-crypto-target/36954830093/report.json.archive.gz), SHA-256 `aaae5ece67b69a24328e39b74a41804077dcb3d58c9080e2825663a091df9c67`.
 
   * Landed: Tier A. The integrator held the chain campaign's freeze against this item's staged manifest and read its main-die ML-DSA runs before recording the join. The landing revision follows the Host CI and Guest CI handoff; a pending guest verdict is not counted as passed.
+
+<a id="m73a-measure-isolated-partial-batches-on-the-native-executive"></a>
+
+#### M7.3a · Measure isolated partial batches on the native executive
+
+**Archived estimate** · M7 · 0.14 h actual · agent-parallel
+
+On 2026-12-23 at `d9c6b59c1`, the [native burst harness](../../components/supervisor/README.md#partial-copy-batches-on-the-native-executive) ran 84 isolated bursts and 210 requests per compiler. All batch limits from one through eight drained within one scheduled visit across three arm and recheck placements and both credit cases. Clang and sanitized GCC produced identical observations. The analyzer rejected a one-tick deadline. All nine compiled mutants were detected by the focused `test_ring_measurement_native` campaign.
+
+The fixture uses serial interleavings, synthetic roster identity, logical ticks, issue credits and declared costs. This native campaign had no separate prior estimate. M7.3b retains the complete 2–4 h installed measurement scope including actual charges and credit policy. The fixture supplies no target timing or WCET evidence.
+
+Landed: Tier A.
 
 ## RTL track
 
@@ -4699,6 +4750,21 @@ Landed: Tier A.
 At `2bf08e544`, the [server](../../tools/vos/rvfi.py#serve_v2) negotiates version 2, emits instruction and extension bytes, and acknowledges end of trace before invoking the injected reset. The 25 focused RVFI cases passed, covering fragmented input, tag and memory-mask layout, reset order and malformed-request refusal. R2d retains the real core callbacks, effect and timing probes, corpus comparison and BMC verdict.
 
 The parent range assigns 1–2 h to the framing adapter and focused controls. The remaining 18–23 h covers the integrated comparison and smoke. This split was priced with the checkpoint, so there is no historical calibration pair.
+
+Landed: Tier A.
+
+<a id="r2e-compare-live-scalar-capability-and-integer-retirements-with-sail"></a>
+
+#### R2e · Compare live scalar capability and integer retirements with Sail
+
+**Archived estimate** · RTL · 0.37 h actual · agent-parallel
+
+On 2026-12-23 at `441384686`, [live scalar execution](../hardware/core-port-contract.md#live-scalar-execution) on CVA6 `0c7b3adf` and Mocha `61821593` checked reset grants, AXI loading, actual instruction fetches, ordered stores and version-2 retirement frames. The tagged, restricted and adjacent-granule programs matched Sail under both bank service and forced forwarding. Independent SRAM and register-file observations distinguished probe faults from actual delivery faults at retirements 15 and 17. All eight controls were detected despite successful HTIF exits. The live base-integer and mul-div comparisons matched 231 and 188 records respectively.
+
+Verilator 5.054 passed `rtl scalar-run --integer` in 3.37 s with incremental compilation. The focused width and execution controls passed. The Sail reference replay matched the retained report byte for byte.
+[Live scalar retirement and independent tag observations](retained-evidence/r2-live-scalar-20261223/manifest.json), SHA256 `bb8900e1e5222ed8777ee10f18bea458f82e27d1d2733cf2e941a3996f62397b`.
+
+Of the 18–23 h for integrated comparison and smoke, 3–5 h covers the initial live attachment and these comparisons. R2d retains 15–18 h including remaining probes, injection, corpus coverage and BMC. This split has no prior separate calibration pair. The fixture ties additional fabric authority and ordinary access high and keeps the bitmap clear. Scheduled memory, active revocation, devices, trap retirement, encoded fetch and prediction coverage remain open with R1b and R1c.
 
 Landed: Tier A.
 
@@ -5184,6 +5250,18 @@ Calibration: retained estimate 8 h (range 5–11 h); actual execution time recor
 
 Landed: Tier A. Local correspondence proofs, tampered-model rejection, ASan/UBSan execution, and mutant checks passed; hosted proof CI remains user-managed.
 
+<a id="q44-v-sweep-and-reuse-native-resident-buffers-across-paired-recovery"></a>
+
+### Q44-v · Sweep and reuse native resident buffers across paired recovery
+
+**Archived estimate** · Q · 0.31 h actual · agent-parallel
+
+On 2026-12-23 at `7a2c48532`, the [two-pass native sweep](../../components/storage/resident-reads.md#native-sweep-and-reuse-of-private-resident-buffers) returned the two occupied owner buffers to use for newer authenticated versions. Sixteen damage cases ran before and between the passes. At `e98c7fd59`, [paired recovery](../../components/storage/resident-reads.md#paired-recovery-after-native-reuse) exercised all 64 lost read acknowledgements per dispatch mode on the shared serialized PIO device. The peer retained pending transfers, then delivered without further device commands or durable changes. Crossed ciphertext and stale receipts were refused. The focused WSL `test_storage_typed_device` campaign passed. Seven compiled sweep defects and three compiled recovery defects were detected.
+
+These native joins had no separate prior estimate. The fixture retains revocation bits and assigns fresh kernel roots. Q44-ii and M5.3d retain physical sweep, complete target holder and writer observations, installed purecap execution and refinement.
+
+Landed: Tier A.
+
 <a id="q44-iv-keep-authenticated-resident-reads-across-one-native-update"></a>
 
 ### Q44-iv · Keep authenticated resident reads across one native update
@@ -5276,6 +5354,21 @@ Landed: Tier A.
 On 2026-12-06 at `1169c0986f486edc861445b3769071fcad35939e`, [fixed typed PIO dispatch](../../components/storage/README.md#fixed-typed-publication-dispatch) selected the direct ordered persistence adapter for target-style typed storage. Reciprocal store/adapter identity is required before durability operations, and the native typed and numeric callback seams remain available. The focused WSL `run.py test --only storage_typed_device` and `run.py test --only storage_publish` passed four cases, including both dispatch variants, two-volume crash-prefix recovery, unattached refusal in both directions, and exact initialization and publication-byte equality. Selected Python preparation and whitespace checks passed. The initial host invocation skipped the guest case and supplies no verdict.
 
 This accepts the fixed source dispatch and native behavioral comparison, not compiled target closure, protected crypto, installed authority, target execution or updater refinement. M5.3d-ii-b-ii retains those duties and the complete two-instance qualification. The original 2.5–3.5 h range partitions into 0.4–0.6 h for this dispatch and 2.1–2.9 h for the installed join. Actual agent time is rounded to a tenth of an hour.
+
+Landed: Tier A.
+
+<a id="m53d-ii-b-ii-c-bound-the-qualified-pio-caller-and-its-target-stages"></a>
+
+### M5.3d-ii-b-ii-c · Bound the qualified PIO caller and its target stages
+
+**Archived estimate** · M5 · 0.10 h actual · agent-parallel
+
+On 2026-12-23 at `729e3b995`, the [target preflight](../../components/storage/README.md#fixed-typed-publication-dispatch) used the receipt-validated Q39 compiler and repository assembler for the PIO caller and 13 C functions. The 4,480 text bytes include the caller whose 272-byte frame raises the static displacement bounds to 400 bytes for MMIO bind and 368 bytes for read, write and flush. The current C assembly and caller agree with the ordered Sail replay despite a publication header change.
+
+The audit accepted the ordinary and restored-tail call fixture and rejected all 20 named controls. Nine adapter defects assembled before rejection. Unresolved stage and signed branch controls exercised the reader directly. Both signed branch successors are followed without changing the assembled bytes.
+[Qualified target PIO stack bounds](retained-evidence/m53d-qualified-pio-stack-20261223/manifest.json), SHA256 `52d81217855bb4ef181273363a8172bb8e5d9142fdb919a4f0fe3377ad9bd857`.
+
+The preflight has no separate prior estimate or fresh Sail run. M5.3d-ii-b-ii-b retains installed sizing for the publisher, protected crypto, interrupts and switcher, capability placement, both target instances and refinement.
 
 Landed: Tier A.
 
