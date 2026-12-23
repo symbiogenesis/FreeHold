@@ -72,6 +72,10 @@ ignore = [
 # nobody put there on purpose.
 allowed-confusables = ["−", "–"]
 
+[lint.isort]
+# An old bytecode directory left by the vendored package can otherwise change import order.
+known-third-party = ["arenaplan"]
+
 [lint.flake8-annotations]
 # A function that returns nothing still says so. The point of the group here is that
 # coverage has no exemptions, because the exempted case is exactly where an

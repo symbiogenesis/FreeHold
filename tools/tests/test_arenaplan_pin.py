@@ -1,9 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 """Check the offline ArenaPlan pin, including edits and unexpected modules."""
 
+import json
+import os
 import shutil
 import tempfile
 from pathlib import Path
+from unittest.mock import patch
 
 from tests.harness import TOOLS, Case, ensure
 from vos import arenaplan_pin as pin
@@ -23,11 +26,13 @@ def _snapshot() -> None:
     revision = command.check(TOOLS.parent)
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory).resolve()
-        for name in (*pin.SOURCES, pin.NOTICE, pin.MANIFEST, "LICENSE.md", REGISTER):
+        record = pin.read(TOOLS.parent)
+        shutil.copytree(TOOLS.parent / record.directory, root / record.directory)
+        for name in (*pin.PROOFS, pin.NOTICE, pin.MANIFEST, "LICENSE.md", REGISTER):
             (root / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(TOOLS.parent / name, root / name)
         ensure(command.check(root) == revision, "pin check must work without Git or the upstream")
-        for name in (*pin.SOURCES, pin.NOTICE, "LICENSE.md"):
+        for name in (*pin.sources(root), pin.NOTICE, "LICENSE.md"):
             path = root / name
             original = path.read_bytes()
             path.write_bytes(original + b"\n")
@@ -39,10 +44,58 @@ def _snapshot() -> None:
         _refused(root)
         proof.write_bytes(original)
         for extra in ("extra.py", "native/extra.cpp"):
-            path = root / pin.PACKAGE / extra
+            path = root / pin.package(root) / extra
             path.write_bytes(b"")
             _refused(root)
             path.unlink()
+
+
+def _prepare() -> None:
+    source = pin.read(TOOLS.parent)
+    files = {name: (TOOLS.parent / source.directory / name).read_bytes() for name in source.hashes}
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory).resolve()
+        manifest = root / pin.MANIFEST
+        manifest.parent.mkdir(parents=True)
+        shutil.copyfile(TOOLS.parent / pin.MANIFEST, manifest)
+        target = root / source.directory
+        with (patch.dict(os.environ, VOS_ARENAPLAN_OFFLINE="1"),
+              patch.object(pin.subprocess, "run", side_effect=AssertionError("unexpected network"))):
+            try:
+                pin.prepare(root)
+            except ValueError:
+                pass
+            else:
+                raise AssertionError("accepted absent dependency in offline mode")
+        for changed in ({**files, "arenaplan/core.py": b"wrong"}, {**files, "arenaplan/surprise.py": b""}):
+            with patch.object(pin, "snapshot", return_value=changed):
+                try:
+                    pin.prepare(root, root)
+                except ValueError:
+                    pass
+                else:
+                    raise AssertionError("published a different upstream package")
+            ensure(not target.exists(), "failed preparation published a partial import directory")
+        with patch.object(pin, "snapshot", return_value=files) as snapshot:
+            ensure(pin.prepare(root, root) == target, "prepared the wrong cache location")
+            snapshot.assert_called_once_with(root, source.revision)
+        with patch.object(pin.subprocess, "run", side_effect=AssertionError("offline Git invocation")):
+            ensure(pin.prepare(root) == target, "prepared dependency requires a network or Git")
+            (target / "arenaplan/core.py").write_bytes(b"drift")
+            try:
+                pin.prepare(root)
+            except ValueError:
+                pass
+            else:
+                raise AssertionError("corrupt cached planner accepted")
+        record = json.loads(manifest.read_bytes())
+        record["sha256"]["arenaplan/../escape.py"] = "0" * 64
+        manifest.write_text(json.dumps(record), encoding="utf-8")
+        try:
+            pin.read(root)
+        except ValueError:
+            return
+        raise AssertionError("accepted a source outside the package")
 
 
 def _immutable_revision() -> None:
@@ -58,4 +111,5 @@ def _immutable_revision() -> None:
 
 def cases() -> list[Case]:
     return [Case("ArenaPlan snapshot matches the reviewed import", _snapshot),
+            Case("ArenaPlan verified preparation and offline reuse", _prepare),
             Case("ArenaPlan refresh requires an immutable revision", _immutable_revision)]

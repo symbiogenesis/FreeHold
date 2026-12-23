@@ -8,10 +8,12 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+from arenaplan import core as planner
+from arenaplan import idealloc
+from arenaplan.cli import read_json
+
 from vos import arenaplan_pin, env
-from vos import memory_planner as planner
 from vos import memory_planner_candidates as candidates
-from vos.cli.memory_planner import read_json
 from vos.corpus import find_root
 
 
@@ -51,9 +53,9 @@ def _run(args: argparse.Namespace, root: Path, output: Path) -> tuple[dict[str, 
             try:
                 stack.enter_context(candidates.hold_output(root, output))
                 held = True
-                candidates.supported(instance)
+                idealloc.supported(instance)
                 build = candidates.build_idealloc(root, output)
-                candidate = candidates.IdeallocCandidate(Path(build["executable"]), build["executable_sha256"],
+                candidate = idealloc.IdeallocCandidate(Path(build["executable"]), build["executable_sha256"],
                                                          output, timeout=args.timeout, iterations=args.iterations)
                 result = planner.plan(instance, baseline, candidates=(candidate,))
                 result.update(build=build, candidate=candidate.last_evidence)
@@ -69,7 +71,7 @@ def _run(args: argparse.Namespace, root: Path, output: Path) -> tuple[dict[str, 
         result["input_sha256"] = inputs
         result["sources_sha256"] = arenaplan_pin.source_identity(
             root, candidates.PIN_PATH, "tools/vos/memory_planner_candidates.py",
-            "tools/vos/cli/memory_planner_candidates.py", "tools/vos/cli/memory_planner.py")
+            "tools/vos/cli/memory_planner_candidates.py")
         if held:
             output.mkdir(parents=True, exist_ok=True)
             (output / "latest-evidence.json").write_text(json.dumps(result, indent=2), encoding="utf-8", newline="")

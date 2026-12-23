@@ -10,46 +10,15 @@ from typing import Any
 from urllib.request import urlopen
 
 from arenaplan import certificates
-from arenaplan.certificates import (
-    DEFAULT_LIMITS,
-    ENCODING_VERSION,
-    CertificateError,
-    Encoding,
-    EncodingLimit,
-    EncodingLimitError,
-    Limits,
-    assignment_for_placement,
-    decode_assignment,
-    encode,
-    evidence_scope,
-)
+from arenaplan import core as planner
+from arenaplan.certificates import DEFAULT_LIMITS, CertificateError, Limits, evidence_scope
 from arenaplan.certificates import run_process as _process
+
 from vos import arenaplan_pin, env
-from vos import memory_planner as planner
 from vos.receipts import digest_bytes as _sha
 
-__all__ = [
-    "DEFAULT_LIMITS",
-    "ENCODING_VERSION",
-    "CertificateError",
-    "Encoding",
-    "EncodingLimit",
-    "EncodingLimitError",
-    "Limits",
-    "assignment_for_placement",
-    "certify",
-    "decode_assignment",
-    "demo",
-    "encode",
-    "evidence_scope",
-    "proof",
-    "replay",
-    "setup",
-    "workspace",
-]
-
 MANIFEST = "tools/memory-planner/certificates.json"
-HARNESS = "tools/arenaplan/native/certificates/checker_main.cpp"
+HARNESS = f"{arenaplan_pin.package(Path(__file__).resolve().parents[2])}/native/certificates/checker_main.cpp"
 
 
 def _json(data: object) -> bytes:

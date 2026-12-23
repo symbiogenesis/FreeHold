@@ -192,7 +192,7 @@ operations with independent handler fixtures and compare help with usage output.
 | `phase-evaluate` | host | Joins schedule extraction, completion and cost arithmetic against the same schedule path, bytes and name, and checks that the declared pipeline drain covers the modeled bound, for a single-mode or a declared mode-product schedule whose bound is the maximum over every mode's boundaries. The [comparison](../docs/implementation/comparisons/store-buffer.md#executable-prerequisite-preparation) states its zero-wait scope and verdicts; the mode-transition budget is a term the join does not carry, and target qualification remains open. |
 | `storage-index` | host | Compares a fixed-height buffered index and plain CoW B+ tree under one conditional redo contract. Reports bounded block costs, map equivalence and crash cases. Separate [extent layout and repair checks](../docs/implementation/comparisons/storage-index.md#extent-layout-qualification) replay patches, charge retained allocations and enumerate die failures. `--json` includes source identities and per-case results. Device qualification and target WCET remain open. |
 | `static-memory` | host | Replays capacity ledgers, checked placements, bounded exact oracles, structural and service experiments, reclamation envelopes, mode families, representability, mutations, phases and lending. `manifest --replay --json` inventories and replays the registered actions. [The experiment contract](../docs/implementation/static-memory/experiments.md) states each action's finite scope and remaining target obligations; `--json` binds working-tree sources and inputs. |
-| `arenaplan-pin` | host | Checks the [vendored planner library](#updating-arenaplan) offline or refreshes it from a reviewed Git commit. |
+| `arenaplan-pin` | host | Prepares the [pinned planner](#updating-arenaplan), checks it offline or updates the reviewed Git revision. |
 | `memory-planner` | host; demo-tflm in wsl | Checks portable pool/offset plans, retains a checked baseline during bounded search, replays finite optimization evidence and extracts bounded component contracts. `plan --two-stack --two-stack-max-objects N` optionally tries the bounded recognized bipartite-crossing construction; `structure-corpus --two-stack-max-objects N --json` reports synthetic eligibility and byte spans without timing. `demo --json` runs the non-ML worker example; `demo-tflm --json` compiles the pinned-interface demonstration in the guest lane. The [portable contract](../docs/implementation/portable-memory-planner.md) distinguishes model, API and deployment evidence. |
 | `memory-certificates` | wsl; encode on either lane | Encodes bounded allocation objectives and checks standard LRAT evidence using a pinned native checker. The [certificate contract](../docs/implementation/static-memory/certificates.md) states the encoding, proof endpoint, build identity and replay commands. |
 | `memory-candidates` | wsl | Runs a pinned idealloc implementation as an untrusted generator, preserving the independently checked baseline on unsupported input, failure or regression. The [candidate contract](../docs/implementation/static-memory/candidates.md) states the supported model and actual comparison corpus. |
@@ -494,36 +494,50 @@ consistency, not parser derivation, device behavior or physical qualification.
 
 ### Updating ArenaPlan
 
-The [ArenaPlan library](arenaplan/) is part of a normal checkout. Host CI
-can exercise it without initializing submodules or building Python packages.
-The [pin](memory-planner/arenaplan.json) records the Git revision and SHA-256
-digests. Run `python tools/run.py arenaplan-pin check` to check them offline.
-Supply `--repo PATH` to compare directly with that commit in a local ArenaPlan clone.
+[ArenaPlan](https://github.com/symbiogenesis/ArenaPlan) owns the portable planner.
+The [FreeHold pin](memory-planner/arenaplan.json) identifies a Git commit and
+the SHA-256 of every file in its package, license and notice. The planner
+commands, behavioral tests and type checks prepare the dependency on first
+use. They fetch that commit from GitHub into a temporary bare repository,
+verify the Git objects and publish the package under `out/arenaplan/<commit>/`.
+Later runs check that directory offline. An unexpected or altered source
+stops the command. The package needs no build, PyPI release or submodule.
 
-Make planner changes in [ArenaPlan](https://github.com/symbiogenesis/ArenaPlan).
-To adopt a commit, review its code, license and notice under the
-[incorporation rules](../AGENTS.md#before-incorporating-an-upstream).
+Fan-out completion sets `VOS_ARENAPLAN_OFFLINE=1` for its local preparation
+checks. Before the first such check on a revision, run
+`python tools/run.py arenaplan-pin prepare` in the integration checkout.
+For offline setup, point `prepare` at a clone containing the pinned commit.
+The command reads committed objects even when the clone has local edits.
+Run `check` without arguments to verify the cache and FreeHold's proof
+imports offline. Add `--repo PATH` for a direct comparison against Git.
+
+```console
+python tools/run.py arenaplan-pin prepare --repo PATH
+python tools/run.py arenaplan-pin check
+```
+
+Make portable changes upstream. To adopt a revision, review the code, license
+and notice under the [incorporation rules](../AGENTS.md#before-incorporating-an-upstream).
 From a FreeHold worktree, substitute the clone path and full reviewed commit ID.
 
 ```console
 python tools/run.py arenaplan-pin sync --repo PATH --revision FULL_COMMIT_ID
 python tools/run.py arenaplan-pin check --repo PATH
+python tools/run.py test --only arenaplan_pin
 python tools/run.py test --only memory_planner
 python tools/run.py test --only protected_placement
 ```
 
-Sync reads Git objects for the [selected sources](vos/arenaplan_pin.py),
-checks the shared license, and replaces the vendored files, notice and pin.
-The pin hashes ArenaPlan's original proof bytes. Import adds the
-[generated requirement manifests](vos/proofheaders.py#render) under
-`proofs/`. The offline check reverses this insertion and requires an exact
-round trip. Execution receipts hash the local files including these manifests.
-The [native interfaces](arenaplan/native/) travel with the Python modules.
-FreeHold owns external build inputs and guest execution.
-Review the diff and [distribution record](../THIRD-PARTY.md#vendored-and-redistributed-here).
-When the two-stack sources change, review their
-[research evidence](../docs/background/math-evidence-contract.md) and refresh
-the corresponding source identities before regenerating the view.
+Sync updates the pin, [notice](memory-planner/NOTICE.md) and the three
+[proof inputs](vos/arenaplan_pin.py#PROOFS) with their
+[generated requirement manifests](vos/proofheaders.py#render). The check
+reverses that insertion and requires an exact round trip. Execution receipts
+hash both the prepared package and the local proofs. FreeHold owns the
+[guest build inputs](memory-planner/README.md) and execution policy.
+Review the [distribution record](../THIRD-PARTY.md#vendored-and-redistributed-here)
+and update pinned source links in the [planner guide](../docs/implementation/portable-memory-planner.md)
+and related contracts. Review the [two-stack evidence](../docs/background/math-evidence-contract.md)
+against changed sources and refresh their identities before regenerating the view.
 
 ### HoldFast development clients
 
@@ -1772,8 +1786,8 @@ All tools must follow these rules:
   JSON object readers use [vos/jsonutil.py](vos/jsonutil.py)'s ordered duplicate-key
   hook while keeping domain-specific numeric, encoding, and shape checks in each reader
   ([consolidation evidence](../docs/implementation/completion-log.md#shared-json-duplicate-key-rejection)).
-  Memory-planner commands share duplicate-field diagnostics in
-  [vos/memory_planner_json.py](vos/memory_planner_json.py).
+  The certificate command keeps the [planner duplicate-field diagnostic](vos/memory_planner_json.py)
+  alongside its stricter numeric policy. ArenaPlan reads portable planner inputs.
 - **Use atomic publication.**
   [vos/atomic.py](vos/atomic.py) handles sibling temporary files, atomic replacement, and
   cleanup on failure, while callers supply containment, serialization, and locking.

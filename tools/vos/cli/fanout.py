@@ -3,6 +3,7 @@
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -387,7 +388,8 @@ def _precompletion_commands(selection: ci_scope.Selection | None) -> tuple[tuple
 def _run_precompletion(root: Path, command: tuple[str, ...]) -> tuple[str, int]:
     label = " ".join(command)
     result = subprocess.run([sys.executable, str(root / "tools" / "run.py"), *command],
-                            cwd=root, check=False, timeout=300)
+                            cwd=root, check=False, timeout=300,
+                            env={**os.environ, "VOS_ARENAPLAN_OFFLINE": "1"})
     return label, result.returncode
 
 

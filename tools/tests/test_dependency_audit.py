@@ -3,7 +3,8 @@
 
 from typing import Any
 
-from tests.harness import Case, ensure
+from tests.harness import TOOLS, Case, ensure
+from vos import arenaplan_pin
 from vos.cli import dependency_audit
 
 
@@ -28,5 +29,13 @@ def query_population() -> None:
         raise AssertionError(f"an incomplete advisory response was accepted: {response}")
 
 
+def _planner_revision() -> None:
+    root = TOOLS.parent
+    inventory, _ = dependency_audit.collect(root)
+    identity = ("commit", "", arenaplan_pin.read(root).revision)
+    ensure(arenaplan_pin.MANIFEST in inventory[identity], "missing external ArenaPlan commit")
+
+
 def cases() -> list[Case]:
-    return [Case("exact-query-population-and-pagination", query_population)]
+    return [Case("ArenaPlan advisory identity", _planner_revision),
+            Case("exact-query-population-and-pagination", query_population)]
