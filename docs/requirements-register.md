@@ -6277,7 +6277,7 @@ Each entry states one atomic obligation with criteria sufficient to decide it. R
 **R-17-030r** MUST: Membership in the fail-closed seam register is conferred entry by entry and never asserted in bulk: a requirement specifying a mechanism whose failure action is to stop confers the membership against itself, the R-17-030 entries collect the conferrals, and neither a member no requirement confers nor a conferral no member collects is admitted. The collector is a set of entries and not one sentence, so it grows by a seam written beside the others and a new refusal reopens no entry that already stands.
 · Accept: R-17-016's conferral rule applied to the other register: `tools/check.py` decides both directions, failing on a conferral no seam collects and on a seam no requirement confers, so the register's disagreement with the requirements is closed mechanically; it does not close completeness, because *fails closed* is a judgment no tool decides, and claiming otherwise would be the same defect one level up.
 · Accept: the conferral gates the collection here, which is the opposite of the direction R-10-013a takes and for the reason that entry states: this register holds no budget, R-03-009 pricing every member against availability alone and member by member, so what a seam adds is the composition none of its members states alone and never the admission of any of them. Growth by addition is what makes that safe, an author with a refusal to book owing a seam of their own rather than an amendment to somebody else's obligation.
-· Accept: sixty-eight requirements confer a refusal and twenty-eight seams collect them, both figures recomputed rather than maintained here.
+· Accept: seventy-one requirements confer a refusal and twenty-eight seams collect them, both figures recomputed rather than maintained here.
 · Trace: CJ-T
 
 **R-17-030t** MUST: Against the completeness residue conferral cannot reach, `tools/check.py` over-approximates the vocabulary of refusal across every requirement body and requires each entry it catches to be conferred, collected, or dispositioned there by name with a reason.
@@ -6887,9 +6887,9 @@ The table below records the extracted normative sections and their entry counts,
 | **§9 Boot & Root of Trust** | **extracted** | **47** |
 | **§10 Storage & State** | **extracted** | **62** |
 | **§11 Updates** | **extracted** | **43** |
-| **§12 System Servers** | **extracted** | **143** |
+| **§12 System Servers** | **extracted** | **145** |
 | **§13 Packaging & Supply Chain** | **extracted** | **46** |
-| **§14 Userland** | **extracted** | **43** |
+| **§14 Userland** | **extracted** | **44** |
 | **§15 Hardware Platform** | **extracted** | **433** |
 | **§16 Reliability** | **extracted** | **38** |
 | **§17 Residual Risks** | **extracted** | **159** |
