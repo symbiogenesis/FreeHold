@@ -491,7 +491,7 @@ These figures cover the priced reference-build, assessment and named hardening b
 | Open class X h | 2,902.6 |
 | Retained completion estimate h | 888.2 |
 | Unmeasured completed items | 90 |
-| Calibrated total h | 5,985.7 |
+| Calibrated total h | 5,983.3 |
 | Committed M8a open h | 49.6 |
 | Committed M8b open h | 75 |
 | Other committed open h | 1,817.4 |
@@ -2291,10 +2291,10 @@ against the first real clients before widening scope.
 | attended | X-read | 14 | 45.5 | 26.9 | 0.59 |
 | attended | X-authored | 3 | 18 | 25.5 | 1.42 |
 | attended | All | 63 | 323.9 | 238.4 | 0.74 |
-| agent-parallel | I | 57 | 406.9 | 132.8 | 0.33 |
+| agent-parallel | I | 59 | 408.4 | 133.2 | 0.33 |
 | agent-parallel | X-read | 11 | 107.5 | 36.9 | 0.34 |
 | agent-parallel | X-authored | 43 | 352.9 | 46.2 | 0.13 |
-| agent-parallel | All | 111 | 867.3 | 215.9 | 0.25 |
+| agent-parallel | All | 113 | 868.8 | 216.3 | 0.25 |
 <!-- calibration-results:end -->
 
 ### Calibration record
@@ -2614,6 +2614,13 @@ One row per completed item marked `agent-parallel`, using the [calibration recor
 | M7.1d-ii-d | n/a | n/a |
 | R1b-i | n/a | n/a |
 | R1b-ii | n/a | n/a |
+| M5.3d-ii-b-ii-c | n/a | n/a |
+| Q44-v | n/a | n/a |
+| M7.1a-vi | I | 1 |
+| M7.1b-ii-c | n/a | n/a |
+| M7.1d-ii-e | I | 0.5 |
+| M7.3a | n/a | n/a |
+| R2e | n/a | n/a |
 
 ## Static-memory research
 
