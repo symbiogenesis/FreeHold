@@ -42,6 +42,17 @@ epoch independently against the new binding, then accepts a fresh reply. This
 exercises the receiving check. The live asynchronous transport and guest object
 proof remain open.
 
+The [edit preview control](test/test_wasm_host.c) runs a second activation
+with zero grants beside a live app. It checks both page reservations, denies
+imports under the original and preview handles and keeps the original usable
+through cancellation. Changing one asset and recomputing both digests must
+invalidate consent. Ordinary replacement with the reviewed bundle accepts a
+fresh import and rejects the preview handle and an injected preview epoch.
+The harness supplies validation flags and separate consent records. The
+[full workflow](../../docs/implementation/contracts/application-host.md#try-this-edit)
+still needs guest execution, real adapters, trusted review, single-use approval
+and the link between preview retirement and replacement commit.
+
 The model uses SHA-256 for closure and bundle digests and HMAC-SHA-256 for
 checkpoint authentication. [Shared primitives](../storage/src/crypto_core.c)
 
