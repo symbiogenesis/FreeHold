@@ -983,7 +983,7 @@ def _execution_inputs(root: Path, sources: tuple[str, ...]) -> dict[str, object]
               "tools/vos/cli/model.py", "tools/vos/asm.py", "tools/vos/image.py",
               "tools/vos/trace.py", "tools/vos/differential.py", "model/config/verifiedos.json",
               "corpus/manifest.json", "corpus/base-integer.s", "corpus/base-memory.s", "corpus/mul-div.s",
-              "corpus/cap-memory.s", "corpus/cap-revoke.s")
+              "corpus/cap-memory.s", "corpus/cap-revoke.s", "corpus/bitmanip.s")
     revisions = {name: subprocess.run(["git", "-C", str(root / name), "rev-parse", "HEAD"],
                                       capture_output=True, text=True, check=True).stdout.strip()
                  for name in (".", CORE, PRIM_UPSTREAM)}
@@ -1490,7 +1490,7 @@ def _flags(name: str, sub: argparse.ArgumentParser) -> None:
         sub.add_argument("--memory", action="store_true",
                          help="also compare base-memory and mapped revocation against live Sail")
         sub.add_argument("--integer", action="store_true",
-                         help="also compare base-integer and mul-div against a live Sail simulator")
+                         help="also compare base-integer, mul-div and bitmanip against live Sail")
     if name == "install":
         sub.add_argument("--jobs", type=cli.positive_int, metavar="N",
                          help="worker override (default: available CPUs limited by memory)")

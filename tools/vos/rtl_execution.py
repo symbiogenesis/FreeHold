@@ -345,7 +345,7 @@ def run(root: Path, work: Path, *, integer: bool, memory: bool = False) -> tuple
         lane = env.load()
         simulator = receipts.digest(lane.simulator)
         if integer:
-            for name in ("base-integer", "mul-div"):
+            for name in ("base-integer", "mul-div", "bitmanip"):
                 program = _member(lane, output, name)
                 capture = _simulate(binary, output / name, program, False)
                 _check_memory(program, capture)

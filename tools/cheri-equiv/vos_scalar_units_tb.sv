@@ -191,6 +191,10 @@ module vos_scalar_units_tb;
     expect_illegal({7'h09, 10'b0, 3'd1, 5'd0, 7'h33});
     expect_illegal({7'h0a, 10'b0, 3'd1, 5'd0, 7'h33});
     for (int i = 0; i < 32; i++) begin
+      // Zbkc excludes clmulr. Zbkb and Zbkx do not enable the scalar rounds.
+      expect_illegal({7'h05, i[4:0], 5'd1, 3'd2, 5'd2, 7'h33}); // clmulr
+      expect_illegal({7'h19, i[4:0], 5'd1, 3'd0, 5'd2, 7'h33}); // aes64es
+      expect_illegal({12'h100, i[4:0], 3'd1, 5'd2, 7'h13}); // sha256sum0
       expect_illegal({7'h06, i[4:0], 5'd1, 3'd0, 5'd2, 7'h33});
       expect_illegal({7'h07, i[4:0], 5'd1, 3'd0, 5'd2, 7'h33});
       expect_illegal({7'h07, i[4:0], 5'd1, 3'd1, 5'd2, 7'h33});
