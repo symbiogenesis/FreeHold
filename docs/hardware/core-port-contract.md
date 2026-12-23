@@ -8,7 +8,8 @@ configuration and the [scalar staging contract](scalar-width-transform-contract.
 and it binds the parts of that boundary this repository has decided. It claims
 no functional correctness of the core behind the ports. The
 [register checkpoint](scalar-width-transform-contract.md#register-and-control-transfer-checkpoint)
-checks selected functional units separately.
+checks selected functional units separately. [Live scalar execution](#live-scalar-execution)
+checks selected paths from reset through retirement.
 
 ## Widths
 
@@ -89,10 +90,8 @@ port carries a tag for a partial word.
 ## Memory-request boundary inside the core
 
 The load/store unit and the frontend reach memory through the cache subsystem's
-ports, and those ports are the boundary the flat-SRAM replacement stands at
-through a `SUBSTITUTIONS` row in the imported manifest's place, keeping them, so
-the TSO store buffer and the load path develop against it before the replacement
-exists. The imported `wt_cache_subsystem` ports are:
+ports. The trial substitutes the flat-SRAM adapter at that same boundary.
+The imported `wt_cache_subsystem` ports are:
 
 | Port | What it carries at the curated configuration |
 | --- | --- |
@@ -225,16 +224,63 @@ The log contained 163 warnings, including 54 `WIDTHEXPAND`, 24
 `ASCRANGE`. No width finding reached authored RTL or changed staged
 lines. The [adapter bench](../../tools/cheri-equiv/vos_flat_port_tb.sv)
 passed 106 checks including a simultaneous unsupported request and load.
-The bench supplies its own AXI responses. Actual SRAM and device
-responses must still reach the committed destination.
+The bench supplies its own AXI responses.
+
+## Live scalar execution
+
+With both pins populated, `python tools/run.py rtl scalar-run` builds the
+[staged core and ordered bus](../../tools/cheri-equiv/vos_scalar_core_tb.sv)
+under Verilator and runs the [first capability comparison](../assurance/rtl-cosimulation-harness.md#first-capability-comparison).
+The [driver](../../tools/vos/rtl_execution.py) reassembles each ELF and
+checks source, image and trace identity against the retained Sail campaign.
+Add `--integer` with a built Sail simulator to compare the complete
+[base integer](../../corpus/base-integer.s) and [multiply and divide](../../corpus/mul-div.s)
+programs against live, manifest-checked Sail runs.
+
+An AXI loader installs the ELF segments with the core in reset. The bench
+checks the actual reset grants and starts canonical 32-bit fetch at the ELF
+entry. Fetch responses must match the success path, including the predicted
+fall-through before a taken forward branch. The driver checks the extra
+word against the executable and accepts an instruction-queue replay only
+at the same address with the same data. The halt loop can run while the
+exit store drains.
+
+At commit the version-2 writer records the PC, resolved control-flow target
+or sequential successor, instruction and ordered effects. Each committed
+store comes from the head of the speculative store queue as it becomes
+committed. The driver separately checks the bus write, tag and successful
+reply. Exit requires the untagged success value in drained SRAM at `tohost`.
+For each capability load the bench compares the SRAM sample with the raw
+bus observation and reads the encoded destination in the register file
+after its write edge, independently of the write probe.
+
+At `441384686` on 2026-12-23, Verilator 5.054 matched both integer
+members and the tagged, restricted and adjacent-granule programs through
+exit. Each capability program ran with immediate store service and again
+with service withheld until exit retirement to force forwarding. Both
+restricted loads read tagged data and delivered clear tags on each path.
+At retirements 15 and 17 on each path, flipping the probe tag alone and
+forcing the live commit data tag separately produced the expected distinct
+diagnoses. All eight controls reached HTIF success. The report retains the
+frames, bus events, raw samples, verdicts and input identities.
+[Live scalar retirement and independent tag observations](../implementation/retained-evidence/r2-live-scalar-20261223/manifest.json), SHA256 `bb8900e1e5222ed8777ee10f18bea458f82e27d1d2733cf2e941a3996f62397b`.
+
+This checkpoint covers successful first-class SRAM accesses. The core
+performs permission checks and the adapter applies the load's strip bit.
+The bench ties the additional fabric authority and ordinary-access inputs
+high and its strip input low. The bitmap stays clear, interrupts stay
+inactive and a bus error or synchronous exception fails the run. The
+two service patterns exercise data paths without establishing timing.
 
 ## What stays owed at the boundary
 
 The [staged core](scalar-width-transform-contract.md#acceptance-evidence)
 uses the cursor for boot, commit, exception return, trap vector and data
-addresses. Verify those consumers through retirement with the replacement
-memory port. Bind real ordered requests and service slots to the
-data path and pass both memory and forwarded results through the
+addresses. Verify exception returns, trap vectors, fault retirement,
+the remaining instructions and encoding-only prediction. Bind composition
+authority, encoded fetch, scheduled service in both classes and device
+responses. Exercise both memory and forwarded results with active
+revocation through the
 [mapped revocation filter](platform-device-contracts.md#mapped-revocation-and-load-filter)
 before capability writeback. R1c-ii and the fabric own the AXI tag plane.
 Whole-SoC elaboration needs these connections.

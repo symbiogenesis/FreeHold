@@ -2,7 +2,10 @@
 
 R2 specifies retirement frames, trace comparison, the R-15-094 bounded model check and the revocation interface.
 
-Version 1 has golden-model and fixture evidence. Version 2 has typed fixture and seeded transport controls. Core-produced frames, corpus co-simulation and bounded model checking remain open. The core elaborates and still needs working PC, jump, address and integer CSR datapaths. [RTL evidence](../../rtl/README.md#3-what-each-has-been-held-to-and-what-it-has-not)
+Version 1 has golden-model and fixture evidence. Version 2 has typed fixtures,
+seeded transport controls and [core-produced frames](../hardware/core-port-contract.md#live-scalar-execution)
+for selected integer and capability programs. Full corpus co-simulation and
+bounded model checking remain open. [RTL evidence](../../rtl/README.md#3-what-each-has-been-held-to-and-what-it-has-not)
 
 ## 1. The two halves of one comparison
 
@@ -224,9 +227,9 @@ Truncating write data to XLEN changed the first tagged write. Ignoring write
 enable added a write at the disabled port. Both controls compiled and diverged
 at their expected effect.
 
-Attaching the retirement headers to the commit stage, observing the other
-effect classes and comparing programs fetched and retired by the full core
-remain open.
+The [scalar bench](../../tools/cheri-equiv/vos_scalar_core_tb.sv) takes
+headers from the commit stage and observes register writes, capability
+loads and full-granule stores. Other effect classes remain open.
 
 ## 5. The corpus-green predicate
 
@@ -254,8 +257,8 @@ The two standing members must first match the Sail manifest. The command
 checks each generated arm's successful instruction path against the assembly
 and emits a version-2 receipt with source, executable and trace digests,
 synthetic observations and the fault site and diagnosis for each control.
-Once R1b supports the generated programs,
-load each ELF and run it through the core's fetch path with matching reset
+The [live scalar comparison](../hardware/core-port-contract.md#live-scalar-execution)
+loads each ELF and runs it through the core's fetch path with matching reset
 grants and entry PC. Bind the RTL revision, configuration and fetch format
 to the workload receipt. Compare each complete
 [version-2 frame](#41-the-selected-observation-boundary) through successful
