@@ -155,6 +155,6 @@ def activate() -> None:
 def source_identity(root: Path, *additional: str) -> dict[str, str]:
     """Hash the actual package and local proof, policy and command inputs for replay."""
     return file_digests(root, (MANIFEST, "tools/vos/arenaplan_pin.py", *sources(root),
-                               "tools/vos/memory_planner_json.py", "tools/vos/jsonutil.py",
+                               "tools/vos/jsonutil.py",
                                "tools/vos/receipts.py", "tools/vos/proofenv.py", "tools/vos/atomic.py",
                                *additional))
