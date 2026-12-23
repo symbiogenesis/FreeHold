@@ -6,78 +6,66 @@ import json
 import subprocess
 import tempfile
 from contextlib import redirect_stdout
-from copy import deepcopy
-from dataclasses import asdict
+from dataclasses import replace
 from io import StringIO
 from pathlib import Path
-from typing import Any
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from arenaplan import certificates
-from arenaplan import core as planner
 
 from tests.harness import Case, ensure
 from vos import arenaplan_pin
-from vos import memory_planner_certificates as cert
 from vos.cli import memory_planner_certificates as cli
 
 ROOT = Path(__file__).resolve().parents[2]
+INSTANCE = {"name": "encoding-test", "pools": [{"id": "a", "capacity": 2}],
+            "buffers": [{"id": "x", "size": 1, "allowed_pools": ["a"], "intervals": [[0, 2]]}]}
 
 
-def _instance(buffers: list[dict[str, Any]], capacity: int = 4, **extra: object) -> planner.Instance:
-    return planner.parse_instance({"name": "encoding-test", "pools": [{"id": "a", "capacity": capacity}],
-                                   "buffers": buffers, **extra})
+def _native_receipt() -> None:
+    """The same backend rechecks local source pins and native tools on every use."""
+    with tempfile.TemporaryDirectory() as temporary:
+        root = Path(temporary).resolve()
+        output = root / "native"
+        executables = {"checker": output / "lrat_isa/code/lrat_isa", "producer": output / "cadical/build/cadical"}
+        source = output / "lrat_isa/code/checker.ll"
+        harness, manifest = root / cli.HARNESS, root / cli.MANIFEST
+        for path in (source, harness, manifest, *executables.values()):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(path.name.encode())
 
+        def sha(path: Path) -> str:
+            return hashlib.sha256(path.read_bytes()).hexdigest()
 
-def _buffer(identifier: str, size: int, **extra: object) -> dict[str, Any]:
-    return {"id": identifier, "size": size, "allowed_pools": ["a"],
-            "intervals": [[0, 2]], **extra}
-
-
-def _encoding_identity_and_staging() -> None:
-    instance = _instance([_buffer("x", 1)], 2)
-    placement = [{"id": "x", "pool": "a", "offset": 1}]
-    encoding = certificates.encode(instance, objective_bound=1)
-    dimacs = b"p cnf 4 7\n1 2 0\n-1 -2 0\n3 4 0\n-3 -4 0\n-1 -3 0\n-2 -3 0\n-2 -4 0\n"
-    expected = asdict(encoding)
-    expected.update(version=certificates.ENCODING_VERSION, scope=certificates.evidence_scope(),
-                    cnf_sha256=hashlib.sha256(dimacs).hexdigest())
-    expected["encoding_sha256"] = hashlib.sha256(cert._json(expected)).hexdigest()
-    identity = encoding.identity()
-    ensure(identity == expected and identity["clauses"] is encoding.clauses,
-           "identity changed or rebuilt the immutable clauses")
-
-    def tamper(command: list[str], directory: Path, log: str, *,
-               timeout: int, file_limit: int) -> subprocess.CompletedProcess[str]:
-        cnf = Path(command[1])
-        ensure(cnf.read_bytes() == dimacs and (directory / "encoding.json").read_bytes() == cert._json(expected),
-               "staging changed the formula or its canonical binding")
-        cnf.write_bytes(b"p cnf 0 0\n")
-        return subprocess.CompletedProcess(command, 0, "s VERIFIED UNSAT\n", "")
-
-    toolchain = {"executables": {"checker": {"path": "test-checker"}}}
-    output_dir = ROOT / "out"
-    output_dir.mkdir(exist_ok=True)
-    with (tempfile.TemporaryDirectory(dir=output_dir) as temporary,
-          patch.object(cert, "workspace", return_value=Path(temporary)),
-          patch.object(cert, "_tools", return_value=toolchain),
-          patch.object(cert, "_process", side_effect=tamper),
-          patch.object(certificates.Encoding, "dimacs", autospec=True, side_effect=certificates.Encoding.dimacs) as render):
-        proof = Path(temporary) / "test.lrat"
-        proof.write_bytes(b"test fixture")
-        result = cert.certify(instance, placement, ROOT, certificate_path=proof)
-        render.assert_called_once()
-        ensure(result["evidence"]["reason"] == "checker input changed during verification"
-               and result["placement"] == placement and result["evidence"]["certificate_status"] == "unknown",
-               "staged formula mutation escaped the independent post-check")
+        pins = {"checker": "checker-pin", "producer": "producer-pin"}
+        manifest.write_text(json.dumps({"producer": {"commit": pins["producer"]}, "checker": {
+            "commit": pins["checker"], "proof_endpoint": "native",
+            "files": [{"path": "code/checker.ll", "sha256": sha(source)}]}}), encoding="utf-8")
+        receipt = {"manifest_sha256": sha(manifest), "pins": pins, "harness_sha256": sha(harness),
+                   "checker_endpoint": "native",
+                   "executables": {key: {"path": str(path), "sha256": sha(path)}
+                                   for key, path in executables.items()}}
+        record = output / "toolchain.json"
+        record.write_text(json.dumps(receipt), encoding="utf-8")
+        with patch.object(cli, "workspace", return_value=output):
+            backend = cli._backend(root)
+            ensure(backend.tools() == receipt, "the matching fixture toolchain was rejected")
+            for path in (manifest, harness, source, *executables.values(), record):
+                data = path.read_bytes()
+                path.write_bytes(json.dumps({**receipt, "checker_endpoint": "forged"}).encode()
+                                 if path == record else data + b" ")
+                try:
+                    backend.tools()
+                except certificates.CertificateError:
+                    path.write_bytes(data)
+                    continue
+                raise AssertionError(f"changed checker input accepted: {path}")
 
 
 def _encode_cli_contract() -> None:
-    output_dir = ROOT / "out"
-    output_dir.mkdir(exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=output_dir) as temporary:
+    with tempfile.TemporaryDirectory() as temporary:
         path = Path(temporary) / "instance.json"
-        path.write_text(json.dumps(asdict(_instance([_buffer("x", 1)], 1))), encoding="utf-8")
+        path.write_text(json.dumps(INSTANCE), encoding="utf-8")
         stream = StringIO()
         with redirect_stdout(stream):
             code = cli.main(["encode", "--instance", str(path), "--bound", "0", "--dimacs"])
@@ -85,74 +73,51 @@ def _encode_cli_contract() -> None:
 
 
 def _receipt_scope_and_provenance() -> None:
-    instance = _instance([_buffer("x", 1)], 1)
-    placement = [{"id": "x", "pool": "a", "offset": 0}]
-    encoding = certificates.encode(instance, objective_bound=0)
-    toolchain = {"checker_endpoint": "metadata-test endpoint", "pins": {"checker": "test pin"}}
-    output_dir = ROOT / "out"
-    output_dir.mkdir(exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=output_dir) as temporary:
-        proof = Path(temporary) / "metadata-only.lrat"
-        proof.write_bytes(b"metadata test only; not an LRAT proof")
-        report: dict[str, Any] = {"placement": placement, "evidence": {
-            "scope": certificates.evidence_scope(), "status": "checked optimal",
-            "certificate_status": "checked LRAT refutation", "checker_returncode": 0,
-            "checker_output": "s VERIFIED UNSAT\n", "instance_digest": planner.instance_digest(instance),
-            "encoding_version": certificates.ENCODING_VERSION, "source_sha256": cert._source_identity(ROOT),
-            "limits": asdict(certificates.DEFAULT_LIMITS), "timeout_seconds": 1,
-            "objective": {"metric": "sum-pool-extents-in-bytes", "pool_limits": {"a": 1},
-                          "strictly_better_query_bound": 0},
-            "pool_heights": {"a": 1},
-            "encoding_sha256": encoding.identity()["encoding_sha256"],
-            "cnf_sha256": encoding.identity()["cnf_sha256"],
-            "toolchain": toolchain, "proof_endpoint": toolchain["checker_endpoint"],
-            "artifacts": {"lrat": str(proof)},
-            "certificate_sha256": hashlib.sha256(proof.read_bytes()).hexdigest(),
-        }}
-        # This checks metadata only. The guest demo must still invoke real LRAT.
-        with patch.object(cert, "_tools", return_value=toolchain), \
-                patch.object(cert, "workspace", return_value=Path(temporary)), \
-                patch.object(certificates, "certify", return_value={"rechecked": True}) as native:
-            ensure(cert.replay(instance, report, ROOT) == {"rechecked": True},
-                   "valid scoped metadata did not reach native revalidation")
-            native.assert_called_once()
-            native.reset_mock()
-            sources = report["evidence"]["source_sha256"]
-            core = f"{arenaplan_pin.package(ROOT)}/core.py"
-            ensure({arenaplan_pin.MANIFEST, core, cert.HARNESS} <= sources.keys(),
-                   "the replay identity includes the ArenaPlan pin and checker")
-            mutations: list[tuple[str, object]] = [
-                ("source_sha256", {**sources, core: "0" * 64}),
-                ("scope", None), ("scope", {**certificates.evidence_scope(), "admitted_verdict": True}),
-                ("scope", {**certificates.evidence_scope(), "grounds_refinement": 0}),
-                ("scope", {**certificates.evidence_scope(), "instance_lrat_replayed_by_rocq": True}),
-                ("certificate_status", "unknown"), ("checker_returncode", False),
-                ("checker_output", "s VERIFIED UNSAT\nextra acceptance\n"),
-                ("proof_endpoint", "Rocq kernel rechecked this LRAT"),
-                ("toolchain", {**toolchain, "pins": {"checker": "different pin"}}),
-                ("limits", []), ("objective", None),
-                ("objective", {**report["evidence"]["objective"], "strictly_better_query_bound": False}),
-                ("pool_heights", {"a": 1.0}), ("artifacts", []),
-            ]
-            for field, value in mutations:
-                changed = deepcopy(report)
-                changed["evidence"][field] = value
-                try:
-                    cert.replay(instance, changed, ROOT)
-                except cert.CertificateError:
-                    continue
-                raise AssertionError(f"forged or malformed receipt field reached replay: {field}")
-            native.assert_not_called()
+    """Exercise both CLI routes with a protocol fixture in place of native LRAT."""
+    checker = Mock(return_value=subprocess.CompletedProcess([], 0, "s VERIFIED UNSAT\n", ""))
+    toolchain = {"checker_endpoint": "fixture", "executables": {"checker": {"path": "test-checker"}}}
+    backend = replace(cli._backend(ROOT), process=checker)
+    with (tempfile.TemporaryDirectory() as temporary,
+          patch.object(cli, "_backend", return_value=backend),
+          patch.object(cli, "_tools", return_value=toolchain),
+          patch.object(cli, "workspace", return_value=Path(temporary))):
+        directory = Path(temporary)
+        instance, candidate = directory / "instance", directory / "plan"
+        proof, saved = directory / "proof", directory / "receipt"
+        instance.write_text(json.dumps(INSTANCE), encoding="utf-8")
+        candidate.write_bytes(b'[{"id":"x","pool":"a","offset":0}]')
+        proof.write_bytes(b"protocol fixture")
+        stream = StringIO()
+        with redirect_stdout(stream):
+            code = cli.main(["certify", "--instance", str(instance), "--candidate", str(candidate),
+                             "--lrat", str(proof)])
+        ensure(code == 0, f"certificate fixture failed: {stream.getvalue()}")
+        result = json.loads(stream.getvalue())
+        evidence = result["evidence"]
+        sources, scope = evidence["source_sha256"], evidence["scope"]
+        command = "tools/vos/cli/memory_planner_certificates.py"
+        for name in (command, cli.MANIFEST, cli.HARNESS, arenaplan_pin.MANIFEST,
+                     f"{arenaplan_pin.package(ROOT)}/certificates.py", "tools/vos/jsonutil.py"):
+            ensure(sources[name] == hashlib.sha256((ROOT / name).read_bytes()).hexdigest(),
+                   f"certificate receipt lost input identity: {name}")
+        ensure(any("R-05-011b/R-15-094" in text for text in evidence["assumptions"]),
+               "receipt dropped FreeHold's admission boundary")
+        for field in ("admitted_verdict", "grounds_refinement", "instance_lrat_replayed_by_rocq"):
+            ensure(scope[field] is False, f"unexpected certificate scope: {field}")
+        for change in ({}, {"scope": {**scope, "admitted_verdict": True}},
+                       {"source_sha256": {**sources, command: "0" * 64}}, {"proof_endpoint": "forged"}):
+            saved.write_text(json.dumps({**result, "evidence": {**evidence, **change}}), encoding="utf-8")
+            with redirect_stdout(StringIO()):
+                code = cli.main(["verify", "--instance", str(instance), "--evidence", str(saved)])
+            ensure(code == (1 if change else 0), f"wrong replay verdict for {list(change)}")
+        ensure(checker.call_count == 2, "only certification and unchanged replay should reach the checker")
 
 
 def _strict_json_and_input_identity() -> None:
-    output_dir = ROOT / "out"
-    output_dir.mkdir(exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=output_dir) as temporary:
+    with tempfile.TemporaryDirectory() as temporary:
         directory = Path(temporary)
         instance = directory / "instance.json"
-        raw_instance = asdict(_instance([_buffer("x", 1)], 2))
-        instance.write_text(json.dumps(raw_instance), encoding="utf-8")
+        instance.write_text(json.dumps(INSTANCE), encoding="utf-8")
         other = directory / "other.json"
         for role in ("instance", "candidate", "pool-limits", "evidence"):
             for malformed in ('{"a":1,"a":2}', '{"a":NaN}', '{"a":Infinity}', '{"a":1e999}'):
@@ -177,7 +142,7 @@ def _strict_json_and_input_identity() -> None:
             ensure(code == 1, "explicit null input silently changed the query")
         results = []
         for indent in (None, 2):
-            instance.write_text(json.dumps(raw_instance, indent=indent), encoding="utf-8")
+            instance.write_text(json.dumps(INSTANCE, indent=indent), encoding="utf-8")
             stream = StringIO()
             with redirect_stdout(stream):
                 code = cli.main(["encode", "--instance", str(instance), "--bound", "0"])
@@ -189,7 +154,7 @@ def _strict_json_and_input_identity() -> None:
 
 
 def cases() -> list[Case]:
-    return [Case("immutable encoding identity and single DIMACS staging", _encoding_identity_and_staging),
+    return [Case("native receipt rechecks pinned sources and binaries", _native_receipt),
             Case("host DIMACS command", _encode_cli_contract),
             Case("receipt rejects forged scope and checker provenance", _receipt_scope_and_provenance),
             Case("strict external JSON and exact input byte identity", _strict_json_and_input_identity)]

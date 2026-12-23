@@ -17,7 +17,7 @@ R-05-104 through R-05-106 remain unchanged. The experiment does not reopen
 [Q27a](../../../PLAN.md)'s certified-search disposition, admit its
 refused checker arm, supply the kernel-rechecked term R-05-015 requires, or close
 Q5b's actual-workload comparison. [ArenaPlan](https://github.com/symbiogenesis/ArenaPlan/blob/5f991abdfae7ce2f3436ea304730bdbc21589964/arenaplan/certificates.py)
-owns the finite encoding and replay. The [FreeHold backend](../../../tools/vos/memory_planner_certificates.py#_backend)
+owns the finite encoding and replay. The [FreeHold backend](../../../tools/vos/cli/memory_planner_certificates.py#_backend)
 supplies the native workspace, checked executables and receipt identities.
 
 Every query identity and receipt carries fixed fields identifying the portable
