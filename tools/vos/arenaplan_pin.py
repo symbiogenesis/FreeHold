@@ -118,7 +118,7 @@ def prepare(root: Path, repo: Path | None = None) -> Path:
     if directory.resolve() != directory:
         raise ValueError(f"redirected ArenaPlan cache: {directory}")
     if not directory.exists():
-        if repo is None and os.environ.get("VOS_ARENAPLAN_OFFLINE"):
+        if repo is None and os.environ.get("VOS_ARENAPLAN_OFFLINE") == "1":
             raise ValueError("missing ArenaPlan cache, run arenaplan-pin prepare before offline checks")
         directory.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=directory.parent) as scratch:
