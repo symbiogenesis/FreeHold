@@ -1,0 +1,16 @@
+{
+  "files": {
+    "rvfi.json": {
+      "bytes": 2105,
+      "encoding": "identity",
+      "path": "rvfi.json",
+      "sha256": "da33d60ed438e319cf0a09997c4adf7630e667570ef547aea41836d542d41a39"
+    },
+    "scalar.json": {
+      "bytes": 296222,
+      "encoding": "identity",
+      "path": "scalar.json",
+      "sha256": "e961fb3f9b52f103efb4ec00edb85b6defed00833a7102dfe2e46404987468ef"
+    }
+  }
+}

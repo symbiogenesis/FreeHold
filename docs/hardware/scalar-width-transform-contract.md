@@ -178,8 +178,10 @@ load-global and strips its three store permissions where it lacks load-mutable
 carries `clr_load_global` and `clr_load_mutable` in the place of the levels pair,
 each read through the format package's permission accessors, and the load unit
 narrows a tagged result's expanded permissions through `set_cap_perms`, over the
-tag it keeps and never over data. The revocation filter the same clause applies
-first is behaviour the datapath does not have (delta [§2.5](rtl-reparameterization-delta.md#25-behaviour-the-frozen-format-requires-and-the-imported-tree-does-not-have), item 5).
+tag it keeps and never over data. The imported datapath lacks the revocation
+filter that the same clause applies first (delta [§2.5](rtl-reparameterization-delta.md#25-behaviour-the-frozen-format-requires-and-the-imported-tree-does-not-have), item 5).
+The [live scalar trial](core-port-contract.md#live-scalar-execution) supplies
+the filter on the ordered bus.
 
 **Storing authority is checked by traps and never by a tag clear.** The model's
 `cap_access_checks` faults a store of a tagged capability without
@@ -264,6 +266,25 @@ forms (R-15-024, R-15-025). A second decoder instance in the bench enables
 `RVA` to check these reservation exclusions with a live `amoadd.w` control.
 The core keeps its atomic extension disabled. Retained atomic operations
 still need implementation and validation.
+
+## Scalar bit manipulation
+
+The staged decoder and ALU select the retained Zbkb packing and bit
+reversal operations and Zbkx permutations with `RVB` enabled. `ZKN` stays
+disabled. The decoder admits `clmul` and `clmulh` under Zbkc and rejects
+`clmulr`. The [unit bench](../../tools/cheri-equiv/vos_scalar_units_tb.sv)
+checks refusal of `clmulr`, `aes64es` and `sha256sum0` on both decoder
+instances. At `8eda1e822`, `rtl scalarcheck` passed 115,261 controls.
+The [live scalar comparison](core-port-contract.md#live-scalar-execution)
+checks execution through retirement.
+
+Enabling the imported ALU paths exposes width diagnostics on unchanged
+expressions. On RV64 the full byte selector for `xperm8` must be below
+eight before the selected byte contributes to the result. Its bit offset
+then lies between zero and 56 and fits six bits. Every four-bit selector
+for `xperm4` fits the sixteen-nibble source. The narrower alternatives in
+the packing expressions apply only to RV32. The changed-line width gate
+still applies to the staged edits.
 
 ## Register and control transfer checkpoint
 

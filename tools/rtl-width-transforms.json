@@ -1315,7 +1315,7 @@
     {
       "path": "core/decoder.sv",
       "source_sha256": "1e6065d48ba93e5a011a3442ab3c3bd821c14f5aa7e3e4a55273423502a698a3",
-      "output_sha256": "530d7b810d90ff4bda179475f43f20c09eda193166a0bbf98dd50ade4c53ac57",
+      "output_sha256": "eb23550cec937a4ea11c551529ad7f8740f467c3bed265b698ebc6b8542a2bb9",
       "edits": [
         {
           "old": "          end else if (CVA6Cfg.CheriPresent && CVA6Cfg.RVA && instr.stype.funct3 == 3'h4) begin\n            unique case (instr.instr[31:27])\n              5'h1: instruction_o.op = ariane_pkg::AMO_SWAPC;\n              5'h2: instruction_o.op = ariane_pkg::AMO_LRC;\n              5'h3: instruction_o.op = ariane_pkg::AMO_SCC;\n              default: illegal_instr = 1'b1;\n            endcase\n          end else begin\n            illegal_instr = 1'b1;\n",
@@ -1425,6 +1425,46 @@
         {
           "old": "    imm_si_type = (CVA6Cfg.CheriPresent) ?\n        {{CVA6Cfg.XLEN - 9{1'b0}}, instruction_i[25] ? {instruction_i[24:20], 4'b0} : {4'b0, instruction_i[24:20]}}\n      : {CVA6Cfg.XLEN{1'b0}};\n",
           "new": "    imm_si_type = {{CVA6Cfg.XLEN - 12{1'b0}}, instruction_i[31:20]};\n",
+          "count": 1
+        },
+        {
+          "old": "// Carry-Less-Multiplication (clmul, clmulh, clmulr)",
+          "new": "// Carry-less multiplication (Zbkc)",
+          "count": 1
+        },
+        {
+          "old": "                {7'b000_0101, 3'b010} : instruction_o.op = ariane_pkg::CLMULR;  // clmulr\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "                  if (CVA6Cfg.ZKN) instruction_o.op = ariane_pkg::PACK_H;  //packh\n                  else illegal_instr_bm = 1'b1;",
+          "new": "                  instruction_o.op = ariane_pkg::PACK_H;",
+          "count": 1
+        },
+        {
+          "old": "                  if (CVA6Cfg.ZKN) instruction_o.op = ariane_pkg::XPERM8;  // xperm8\n                  else illegal_instr_bm = 1'b1;",
+          "new": "                  instruction_o.op = ariane_pkg::XPERM8;",
+          "count": 1
+        },
+        {
+          "old": "                  if (CVA6Cfg.ZKN) instruction_o.op = ariane_pkg::XPERM4;  // xperm4\n                  else illegal_instr_bm = 1'b1;",
+          "new": "                  instruction_o.op = ariane_pkg::XPERM4;",
+          "count": 1
+        },
+        {
+          "old": "                  else if (CVA6Cfg.ZKN) instruction_o.op = ariane_pkg::PACK;  // pack\n                  else illegal_instr_bm = 1'b1;",
+          "new": "                  else instruction_o.op = ariane_pkg::PACK;",
+          "count": 1
+        },
+        {
+          "old": "                  else if (CVA6Cfg.ZKN) instruction_o.op = ariane_pkg::PACK_W;  // packw\n                  else illegal_instr_bm = 1'b1;",
+          "new": "                  else instruction_o.op = ariane_pkg::PACK_W;",
+          "count": 1
+        },
+        {
+          "old": "else if (CVA6Cfg.ZKN && instr.instr[31:20] == 12'b011010000111)",
+          "new": "else if (instr.instr[31:20] == 12'b011010000111)",
           "count": 1
         }
       ]
@@ -1603,6 +1643,23 @@
         {
           "old": "assert (Cfg.RASDepth > 0);",
           "new": "assert (Cfg.RASDepth == 0 && Cfg.BTBEntries == 0 && Cfg.BHTEntries == 0);",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "path": "core/alu.sv",
+      "source_sha256": "d4c6dc1e20304c87c0f081f7dcd24f228d31ee33ab75b947a1024c740d240545",
+      "output_sha256": "97d76a99ca1b7ad5707dc268be5160cf05510fa263b6c1ec219a162a560ce061",
+      "edits": [
+        {
+          "old": "// ZKN gen block\n  if (CVA6Cfg.ZKN && CVA6Cfg.RVB) begin : zkn_gen_block",
+          "new": "// Zbkb and Zbkx\n  if (CVA6Cfg.RVB) begin : zbkb_zbkx_gen_block",
+          "count": 1
+        },
+        {
+          "old": "// ZKN instructions\n    if (CVA6Cfg.ZKN && CVA6Cfg.RVB) begin",
+          "new": "// Zbkb and Zbkx\n    if (CVA6Cfg.RVB) begin",
           "count": 1
         }
       ]

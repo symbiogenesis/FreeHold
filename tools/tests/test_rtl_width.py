@@ -132,7 +132,7 @@ _RETIRED = ("cap_meta_data_t", "get_cap_reg_meta_data", "cap_tval2_t", "cap_repo
 _EXCLUDED_OPS = ("GCMODE", "SCMODE", "MODESW_CAP", "MODESW_INT", "CBLD", "SCSS", "CRAM",
                  "GCHI", "SCHI", "AMO_SWAPC", "AMO_LRC", "AMO_SCC", "AMO_LRB", "AMO_SCB",
                  "AMO_LRH", "AMO_SCH", "AMO_LRW", "AMO_SCW", "AMO_LRD", "AMO_SCD",
-                 "SCBNDSR", "FENCE_I")
+                 "SCBNDSR", "FENCE_I", "CLMULR")
 
 # Where a qualified name an edit writes has to be declared. The adapter exports
 # the format package, so a name it reaches through that export counts as its own.

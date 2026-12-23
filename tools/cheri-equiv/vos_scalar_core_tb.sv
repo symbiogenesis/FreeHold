@@ -5,6 +5,7 @@
 module vos_scalar_core_tb;
   import vos_rvfi_frame_v2_pkg::*;
   import vos_cheri_pkg::*;
+  import vos_soc_map_pkg::*;
   import cva6_cheri_pkg::*;
   localparam config_pkg::cva6_cfg_t Cfg =
     build_config_pkg::build_config(cva6_config_pkg::cva6_cfg);
@@ -16,17 +17,19 @@ module vos_scalar_core_tb;
   `AXI_TYPEDEF_ALL(bus, addr_t, id_t, data_t, strb_t, user_t)
 
   localparam addr_t Base = `VOS_TEST_BASE;
-  localparam int Rows = 1030;
+  localparam int Rows = 1040;
+  localparam int Depth = 16;
   localparam int RowBits = $clog2(Rows);
   addr_t entry, tohost, addr;
   logic [RowBits-1:0] exit_row;
   bus_req_t req, from_core, boot;
   bus_resp_t rsp;
-  logic clk = 0, reset = 1, running = 0, slot = 1;
-  logic issued, accepted, bitmap, tx, empty;
+  logic clk = 0, reset = 1, running = 0;
+  logic issued, accepted, bitmap, tx, empty, drain = 0, drained;
   logic [7:0] tx_byte;
   data_t raw;
   logic raw_tag, forwarded;
+  logic slot;
 
   cva6 #(.CVA6Cfg(Cfg), .noc_req_t(bus_req_t), .noc_resp_t(bus_resp_t)) core (
     .clk_i(clk), .rst_ni(running),
@@ -37,8 +40,8 @@ module vos_scalar_core_tb;
 
   assign req = running ? from_core : boot;
   assign rsp.b.user = '0;
-  vos_scalar_bus #(.Base(Base), .Rows(Rows), .Depth(8)) fabric (
-    .clk_i(clk), .reset_i(reset), .slot_i(slot), .drain_i(1'b0), .drained_o(), .wbuffer_empty_o(empty),
+  vos_scalar_bus #(.Base(Base), .Rows(Rows), .Depth(Depth)) fabric (
+    .clk_i(clk), .reset_i(reset), .slot_i(slot), .drain_i(drain), .drained_o(drained), .wbuffer_empty_o(empty),
     .aw_valid_i(req.aw_valid), .aw_ready_o(rsp.aw_ready), .aw_addr_i(req.aw.addr),
     .aw_id_i(req.aw.id), .aw_size_i(req.aw.size), .aw_len_i(req.aw.len), .aw_burst_i(req.aw.burst),
     .aw_prot_i(req.aw.prot), .aw_user_i(req.aw.user), .aw_lock_i(req.aw.lock), .aw_atop_i(req.aw.atop),
@@ -104,7 +107,20 @@ module vos_scalar_core_tb;
   logic [63:0] order = 0, branch_pc, target, next_pc, load_addr;
   logic [31:0] count;
   logic [63:0] captured;
-  logic captured_tag, captured_forward, captured_valid = 0;
+  logic captured_tag, captured_forward, captured_valid = 0, captured_device = 0;
+  logic [2:0] size;
+  // Force forwarding between device accesses. The ordered bus requires
+  // outstanding writes to drain before it grants any device operation.
+  assign slot = !running || !forward_run || finished || fabric.sram_drain;
+
+  function automatic logic [7:0] lanes(addr_t address, logic [2:0] log_bytes);
+    return (8'hff >> (8 - (1 << log_bytes))) << address[2:0];
+  endfunction
+
+  function automatic data_t payload(data_t data, addr_t address, logic [2:0] log_bytes);
+    return (data >> (8 * address[2:0])) & ('1 >> (64 - (8 << log_bytes)));
+  endfunction
+
   int probe_fault = -1, delivery_fault = -1;
   effect_t effects[1][2];
   effect_t load_effect;
@@ -125,7 +141,8 @@ module vos_scalar_core_tb;
     end
     if (storing) begin
       effects[0][0] = '{kind: MemoryWrite, address: 64'(`HEAD.address), address_digits: 16,
-                         byte_width: 8, tag: `HEAD.cap_tag, value: (8*MaxMemoryBytes)'(`HEAD.data),
+                         byte_width: 7'd1 << `HEAD.data_size, tag: `HEAD.cap_tag,
+                         value: (8*MaxMemoryBytes)'(payload(`HEAD.data, 64'(`HEAD.address), `HEAD.data_size)),
                          default: '0};
       count = 1;
     end
@@ -171,7 +188,6 @@ module vos_scalar_core_tb;
         core.csr_regfile_i.mtvec_q !== RootCodeCap || core.csr_regfile_i.mepc_q !== RootCodeCap)
       $fatal(1, "invalid reset grants");
     running = 1;
-    slot = !forward_run;
     for (int cycle = 0; cycle < 5000; cycle++) begin
       #1;
       if (core.ex_commit.valid) $fatal(1, "trap pc %h cause %h tval %h",
@@ -179,21 +195,42 @@ module vos_scalar_core_tb;
       if (core.i_frontend.replay) $display("REPLAY %h", core.i_frontend.replay_addr);
       if (req.ar_valid && rsp.ar_ready) begin
         addr = req.ar.addr;
+        size = req.ar.size;
         if ((req.ar.prot[2] && (req.ar.id != 1 || req.ar.size != 2)) ||
-            (!req.ar.prot[2] && (req.ar.id != 2 || req.ar.size != 3)))
+            (!req.ar.prot[2] && (req.ar.id != 2 || req.ar.size > 3)))
           $fatal(1, "incorrect read type");
       end
       if (req.aw_valid && rsp.aw_ready) begin
         addr = req.aw.addr;
-        if (req.aw.id != 3 || req.aw.size != 3) $fatal(1, "incorrect write type");
+        size = req.aw.size;
+        if (req.aw.id != 3 || req.aw.size > 3) $fatal(1, "incorrect write type");
       end
       if (req.w_valid && rsp.w_ready) begin
-        if (!req.w.last || !(&req.w.strb)) $fatal(1, "invalid scalar write");
-        $display("W %h 8 %b %h", addr, req.w.user, req.w.data);
+        if (!req.w.last || req.w.strb != lanes(addr, size)) $fatal(1, "invalid scalar write");
+        $display("W %h %0d %b %h", addr, 1 << size, req.w.user, payload(req.w.data, addr, size));
+      end
+      if (accepted || bitmap) begin
+        if (!accepted || !bitmap || !empty || size != 3 || fabric.devices.revocation_error ||
+            fabric.devices.sidecar.req_offset_i != addr - VosApertures[VosApRevocation].base ||
+            fabric.devices.req_addr_i != addr || fabric.uart_valid_o || fabric.block_valid_o)
+          $fatal(1, "unexpected or unordered mapped access");
+        if (fabric.devices.sidecar.req_write_i)
+          $display("M W %h %h", addr, fabric.devices.sidecar.req_data_i);
+        else begin
+          if (captured_valid || read_pending) $fatal(1, "overlapping device samples");
+          captured_device = 1;
+          captured_valid = 1;
+          captured = fabric.devices.sidecar.rsp_data_o;
+          captured_tag = 0;
+          captured_forward = 0;
+          load_addr = addr;
+          $display("M R %h %h", addr, captured);
+        end
       end
       if (fabric.sram.data_rvalid_o && fabric.sram.data_rid_o == 2) begin
         if (captured_valid || read_pending) $fatal(1, "overlapping load samples");
         captured_valid = 1;
+        captured_device = 0;
         captured = fabric.sram.raw_data_o;
         captured_tag = fabric.sram.raw_tag_o;
         captured_forward = fabric.sram.forwarded_o;
@@ -202,13 +239,15 @@ module vos_scalar_core_tb;
       if (rsp.r_valid && req.r_ready) begin
         if (rsp.r.resp != 0 || !rsp.r.last) $fatal(1, "read refused %h", addr);
         if (rsp.r.id == 2) begin
-          if (!captured_valid || load_addr != addr ||
-              {captured, captured_tag, captured_forward} !== {raw, raw_tag, forwarded})
-            $fatal(1, "missing or mismatched SRAM sample");
+          if (!captured_valid || load_addr != addr || rsp.r.data != captured ||
+              (captured_device ? (rsp.r.user || forwarded) :
+                {captured, captured_tag, captured_forward} !== {raw, raw_tag, forwarded}))
+            $fatal(1, "missing or mismatched data sample");
           captured_valid = 0;
           read_pending = 1;
           load_effect = '{kind: MemoryRead, address: addr, address_digits: 16,
-                          byte_width: 8, tag: raw_tag, value: (8*MaxMemoryBytes)'(raw), default: '0};
+                          byte_width: 7'd1 << size, tag: captured_tag,
+                          value: (8*MaxMemoryBytes)'(payload(captured, addr, size)), default: '0};
         end else if (rsp.r.id == 1)
           $display("F %h %h", addr, addr[2] ? rsp.r.data[63:32] : rsp.r.data[31:0]);
         else $fatal(1, "unknown response");
@@ -218,8 +257,14 @@ module vos_scalar_core_tb;
         $display("B %h", addr);
         if (addr == tohost) begin
           if (!finished || read_pending || captured_valid) $fatal(1, "incomplete exit");
+          drain = 1;
           tick();
-          if (!empty || fabric.sram.memory_q[exit_row][tohost[4:3]] != 1 ||
+          for (int pending = 0; pending < Depth && !drained; pending++) begin
+            if (!issued || req.aw_valid || req.w_valid)
+              $fatal(1, "invalid post-exit drain");
+            tick();
+          end
+          if (!drained || !empty || fabric.sram.memory_q[exit_row][tohost[4:3]] != 1 ||
               fabric.sram.tags_q[exit_row][tohost[4:3]]) $fatal(1, "incorrect drained HTIF value");
           $display("EXIT %h", addr);
           $finish;
@@ -236,10 +281,11 @@ module vos_scalar_core_tb;
         if (!branch_pending || branch_pc != `COMMIT.pc) $fatal(1, "branch identity");
         branch_pending = 0;
       end
-      if (storing && (!`HEAD.valid || !(&`HEAD.be) || `HEAD.data_size != 3))
+      if (storing && (!`HEAD.valid || `HEAD.data_size > 3 ||
+                       `HEAD.be != lanes(64'(`HEAD.address), `HEAD.data_size)))
         $fatal(1, "invalid committed store");
       if (writing && !retired) $fatal(1, "unowned register write");
-      if (loading && (!read_pending || !writing || `COMMIT.op != ariane_pkg::LC))
+      if (loading && (!read_pending || !writing))
         $fatal(1, "missing load response or destination");
       committed = retired;
       pc = `COMMIT.pc;
@@ -253,14 +299,12 @@ module vos_scalar_core_tb;
       if (observe) begin
         read_pending = 0;
         readback = cap_reg_to_cap_mem(`GPR.mem[rd]);
-        $display("L %0d %h %b %h %b%h %0d %h", order, pc, captured_forward, load_addr,
-                 captured_tag, captured, rd, readback);
+        $display("L %0d %h %0d %h %b%h %0d %h", order, pc,
+                 captured_device ? 2 : int'(captured_forward), load_addr,
+                 captured_tag, load_effect.value[63:0], rd, readback);
       end
       if (committed) order++;
-      if (stop_frame) begin
-        finished = 1;
-        slot = 1;
-      end
+      if (stop_frame) finished = 1;
       if (cycle == 4999) $fatal(1, "no exit");
     end
   end

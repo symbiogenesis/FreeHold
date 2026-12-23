@@ -56,5 +56,59 @@ def _observations() -> None:
             raise AssertionError("missing or misattributed control passed")
 
 
+def _memory() -> None:
+    # A synthetic bus sequence around one device drain. The same granule
+    # must forward before publication and come from the bank afterwards.
+    fixture = execution._program(TOOLS.parent, "tagged")
+    addr = "0000000080008010"
+    bitmap = "0000000002200000"
+    bits = "C879000080008040"
+    mask = "0000000000000100"
+    byte = "00000000000000EF"
+    seq = [
+        [f"W {addr} 8 1 {bits}"],
+        [f"R {addr} 8 1 {bits}", f"X 7 1 {bits}"],
+        [f"W {bitmap} 8 0 {mask}"],
+        [f"R {bitmap} 8 0 {mask}", f"X 7 0 {mask}"],
+        [f"R {addr} 8 1 {bits}", f"X 7 0 {bits}"],
+        [f"W {addr} 1 0 EF"],
+        [f"R {addr} 1 0 EF", "X 7 0 FFFFFFFFFFFFFFEF"],
+    ]
+    pcs = [f"{0x80000000 + 4 * i:016X}" for i in range(len(seq))]
+    golden = [line for pc, group in zip(pcs, seq, strict=True)
+              for line in [f"I {pc} 00000013", *group]]
+    program = replace(fixture, golden=golden, bitmap=int(bitmap, 16))
+    events = [*(f"F {pc} 00000013" for pc in pcs),
+              f"W {addr} 8 1 {bits}", f"B {addr}",
+              f"L 1 {pcs[1]} 1 {addr} 1{bits} 7 1{bits}",
+              f"W {bitmap} 8 0 {mask}", f"M W {bitmap} {mask}", f"B {bitmap}",
+              f"M R {bitmap} {mask}", f"L 3 {pcs[3]} 2 {bitmap} 0{mask} 7 0{mask}",
+              f"L 4 {pcs[4]} 0 {addr} 1{bits} 7 0{bits}",
+              f"W {addr} 1 0 {byte}", f"B {addr}",
+              f"L 6 {pcs[6]} 1 {addr} 0{byte} 7 0FFFFFFFFFFFFFFEF", f"EXIT {program.tohost:016X}"]
+    log = "\n".join(events)
+    wire = rtltrace.carry_normalized_v2(golden)
+    samples = execution._observations(program, log, True)
+    execution._check_memory(program, execution.Capture(wire, samples))
+    ensure([s.source for s in samples] == ["forwarded", "bitmap", "bank", "forwarded"],
+           "wrong device drain or response attribution")
+    for target, change in (
+        (f"M W {bitmap} {mask}", ""),
+        (f"M R {bitmap} {mask}", f"M R {bitmap} {bits}"),
+        (f"B {bitmap}", f"B {bitmap}\nB {bitmap}"),
+        (f"{pcs[4]} 0", f"{pcs[4]} 1"),
+        (f"7 0{bits}", f"7 1{bits}"),
+        (f"W {addr} 1", f"W {addr} 2"),
+        ("0FFFFFFFFFFFFFFEF", f"0{byte}"),
+    ):
+        try:
+            bad = execution._observations(program, log.replace(target, change, 1), True)
+            execution._check_memory(program, execution.Capture(wire, bad))
+        except ValueError:
+            continue
+        raise AssertionError(f"changed memory event accepted: {target}")
+
+
 def cases() -> list[Case]:
-    return [Case("observed-bus-and-load-controls", _observations)]
+    return [Case("observed-bus-and-load-controls", _observations),
+            Case("device-drain-and-narrow-readback", _memory)]

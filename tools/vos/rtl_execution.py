@@ -5,12 +5,15 @@ import json
 import subprocess
 import tempfile
 from dataclasses import asdict, dataclass, replace
+from itertools import zip_longest
 from pathlib import Path
 
 from vos import (
     asm,
+    bmc_vectors,
     capability_observer,
     capability_traffic,
+    config,
     differential,
     env,
     image,
@@ -31,6 +34,7 @@ class Program:
     tohost: int
     halt: int
     golden: list[str]
+    bitmap: int | None = None
 
 
 def _program(root: Path, name: str) -> Program:
@@ -105,6 +109,34 @@ def _check_fetches(program: Program, fetched: list[str]) -> None:
         raise ValueError("fetched words differ from the canonical success path")
 
 
+def _expected_transfers(program: Program, forwarded: bool) -> list[str]:
+    """Device grants drain all earlier stores. Only subsequent writes can forward."""
+    expected = []
+    pending: set[int] = set()
+    for order, group in enumerate(trace.instruction_groups(program.golden)):
+        _, pc, _ = group[0].split()
+        for record in group[1:]:
+            if not record.startswith(("W ", "R ")):
+                continue
+            kind, address, width, tag, bits = record.split()
+            value = bits.zfill(16)
+            addr = int(address, 16)
+            granule = addr // 8
+            mapped = addr == program.bitmap
+            if kind == "W":
+                expected.append(f"W {address} {width} {tag} {value}")
+                pending.add(granule)
+            if mapped:
+                expected.append(f"M {kind} {address} {value}")
+                pending.clear()
+            if kind == "W":
+                expected.append(f"B {address}")
+            else:
+                path = 2 if mapped else int(forwarded and granule in pending)
+                expected.append(f"L {order} {pc} {path} {address} {tag}{value}")
+    return [*expected, f"EXIT {program.tohost:016X}"]
+
+
 def _observations(program: Program, log: str, forwarded: bool) -> list[capability_observer.Sample]:
     """Check independent fetch, store, response and HTIF events through the final bus reply."""
     transfers: list[str] = []
@@ -124,23 +156,22 @@ def _observations(program: Program, log: str, forwarded: bool) -> list[capabilit
             if replay is not None or not fetched or line.split()[1] != fetched[-1].split()[1]:
                 raise ValueError("unexpected frontend replay")
             replay = fetched[-1]
-        elif line.startswith(("W ", "B ", "EXIT ")):
+        elif line.startswith(("W ", "M ", "B ", "EXIT ")):
             transfers.append(line)
         elif line.startswith("L "):
             _, order, pc, path, addr, raw, rd, delivered = line.split()
-            if path != str(int(forwarded)):
-                raise ValueError("wrong SRAM response path")
+            transfers.append(line.rsplit(" ", 2)[0])
             samples.append(capability_observer.Sample(
-                int(order), int(pc, 16), "forwarded" if forwarded else "bank",
+                int(order), int(pc, 16), "bitmap" if path == "2" else "forwarded" if path == "1" else "bank",
                 int(addr, 16), int(raw, 16), int(rd), int(delivered, 16)))
         elif line and not line.startswith("- "):
             raise ValueError(f"unexpected simulation output: {line}")
-    expected = []
-    for record in program.golden:
-        if record.startswith("W "):
-            expected.extend((record, f"B {record.split()[1]}"))
-    if replay is not None or transfers != [*expected, f"EXIT {program.tohost:016X}"]:
-        raise ValueError("bus stores, successful replies or HTIF exit differ from the reference")
+    expected = _expected_transfers(program, forwarded)
+    if replay is not None:
+        raise ValueError("unfinished frontend replay")
+    for index, (want, got) in enumerate(zip_longest(expected, transfers)):
+        if want != got:
+            raise ValueError(f"bus event {index}: expected {want!r}, observed {got!r}")
     _check_fetches(program, fetched)
     return samples
 
@@ -194,13 +225,9 @@ def _simulate(binary: Path, case: Path, program: Program, forwarded: bool,
     return Capture((case / "rtl.frame").read_bytes(), samples)
 
 
-def _integer(lane: env.Environment, output: Path, name: str) -> Program:
+def _sail(lane: env.Environment, output: Path, name: str, assembler: asm.Assembler) -> Program:
     from vos.cli import model
 
-    corpus = differential.load(lane.root)
-    member, = (row for row in corpus.members if row.name == name)
-    source = corpus.source(member).read_text(encoding="utf-8")
-    assembler = asm.Assembler(source, member.source)
     sections, symbols, entry = assembler.assemble()
     elf = output / f"{name}.elf"
     image.write_elf(elf, sections, symbols, entry)
@@ -208,14 +235,75 @@ def _integer(lane: env.Environment, output: Path, name: str) -> Program:
     status, detail, records = model._run_member(lane, lane.profile, elf, 30)
     if status != "PASS" or records is None or executable != elf.read_bytes():
         raise ValueError(f"{name}: Sail execution failed {detail}")
-    if (member.records != len(records) or trace.digest(records) != member.digest
-            or member.checks != differential.count_checks(source)):
-        raise ValueError(f"{name}: Sail manifest disagreement")
     return Program(name, executable, symbols["tohost"][1], symbols["halt"][1], records)
 
 
-def run(root: Path, work: Path, *, integer: bool) -> tuple[Path, dict[str, object]]:
-    """Run each ELF twice and independently seed both kinds of restricted-load failure."""
+def _member(lane: env.Environment, output: Path, name: str) -> Program:
+    corpus = differential.load(lane.root)
+    member, = (row for row in corpus.members if row.name == name)
+    source = corpus.source(member).read_text(encoding="utf-8")
+    program = _sail(lane, output, name, asm.Assembler(source, member.source))
+    if (member.records != len(program.golden) or trace.digest(program.golden) != member.digest
+            or member.checks != differential.count_checks(source)):
+        raise ValueError(f"{name}: Sail manifest disagreement")
+    return program
+
+
+def _revocation_source(source: str) -> str:
+    """Retain [cap-revoke](../../corpus/cap-revoke.s) through the ordinary data checks."""
+    markers = list(differential.CHECK_RE.finditer(source))
+    if [int(mark[1]) for mark in markers] != [*range(1, 10), 0]:
+        raise ValueError("cap-revoke lacks the expected phase boundaries")
+    # Re-store the interior cursor after publication to exercise forwarding
+    # under a live bit. The original store drains before the device grant.
+    prefix = source[:markers[8].start()]
+    witness = "lc      c16, 8(c11)"
+    if prefix.count(witness) != 1:
+        raise ValueError("missing interior-cursor load")
+    prefix = prefix.replace(witness, f"sc      c15, 8(c11)\n        {witness}")
+    return prefix + "\n        sd      zero, 0(c13)\n" + source[markers[-1].start():]
+
+
+def _revocation(lane: env.Environment, output: Path) -> Program:
+    _member(lane, output, "cap-revoke")
+    source = _revocation_source((lane.root / "corpus/cap-revoke.s").read_text(encoding="utf-8"))
+    assembler = asm.Assembler(source, "revocation.s")
+    program = _sail(lane, output, "revocation", assembler)
+    observed = capability_traffic.observe("cap-revoke", program.golden, assembler.sites)
+    base = config.integer(lane.profile, "platform", "revocation", "base")
+    interval = config.integer(lane.profile, "platform", "revocation", "interval_base")
+    if base is None or interval is None:
+        raise ValueError("missing revocation geometry")
+    word, bit = divmod((assembler.symbols["arena"] - interval) // 8, 64)
+    bitmap = base + word * 8
+    mmio = [line for line in program.golden if line.startswith((f"W {bitmap:016X} ", f"R {bitmap:016X} "))]
+    mask = 1 << bit
+    expected = [("W", mask), ("R", mask), ("W", 0), ("R", 0),
+                ("W", mask), ("W", 0), ("W", mask), ("W", 0)]
+    if (mmio != [f"{kind} {bitmap:016X} 8 0 {value:016X}" for kind, value in expected]
+            or observed.filtered_loads != 2 or observed.tagged_loads != 3):
+        raise ValueError("unexpected revocation publication, readback or tag population")
+    return replace(program, bitmap=bitmap)
+
+
+def _check_memory(program: Program, capture: Capture) -> None:
+    """Check the entire retirement frame and each independently sampled post-write register."""
+    verdict = rtltrace.compare_normalized_v2(program.golden, capture.wire.splitlines(keepends=True))
+    if verdict.hart != 0 or not verdict.complete:
+        raise ValueError(f"{program.name} comparison: {verdict.line()}")
+    loads = [(order, group) for order, group in enumerate(trace.instruction_groups(program.golden))
+             if any(line.startswith("R ") for line in group)]
+    for (order, group), sample in zip(loads, capture.samples, strict=True):
+        if len(group) != 3 or not group[2].startswith("X "):
+            raise ValueError(f"missing load destination at {order}")
+        _, rd, tag, bits = group[2].split()
+        if (sample.order, sample.destination, sample.delivered) != (order, int(rd), int(tag + bits, 16)):
+            raise capability_observer.LoadMismatchError(order, "register delivery")
+
+
+def run(root: Path, work: Path, *, integer: bool, memory: bool = False,
+        models: bool = False) -> tuple[Path, dict[str, object]]:
+    """Compare the selected workloads and seed both kinds of restricted-load failure."""
     binary = work / "obj_dir/scalar-run"
     binary_hash = receipts.digest(binary)
     output = Path(tempfile.mkdtemp(prefix="execution-", dir=work))
@@ -255,17 +343,27 @@ def run(root: Path, work: Path, *, integer: bool) -> tuple[Path, dict[str, objec
                         record(control, program, changed, verdict)
                         print(f"PASS {control}: detected {verdict} mismatch")
     simulator = None
-    if integer:
+    model_comparison = None
+    if integer or memory or models:
         lane = env.load()
         simulator = receipts.digest(lane.simulator)
-        for name in ("base-integer", "mul-div"):
-            program = _integer(lane, output, name)
-            capture = _simulate(binary, output / name, program, False)
-            verdict = rtltrace.compare_normalized_v2(program.golden, capture.wire.splitlines(keepends=True))
-            if verdict.hart != 0 or not verdict.complete:
-                raise ValueError(f"{name} comparison: {verdict.line()}")
-            print(f"PASS {name}: {len(program.golden)} records")
-            record(name, program, capture, "matched")
+        if integer:
+            for name in ("base-integer", "mul-div", "bitmanip"):
+                program = _member(lane, output, name)
+                capture = _simulate(binary, output / name, program, False)
+                _check_memory(program, capture)
+                print(f"PASS {name}: {len(program.golden)} records")
+                record(name, program, capture, "matched")
+        if memory:
+            for program in (_member(lane, output, "base-memory"), _revocation(lane, output)):
+                for route in ("bank", "forwarded"):
+                    label = f"{program.name}-{route}"
+                    capture = _simulate(binary, output / label, program, route == "forwarded")
+                    _check_memory(program, capture)
+                    print(f"PASS {label}: {len(program.golden)} records, {len(capture.samples)} loads")
+                    record(label, program, capture, "matched")
+        if models:
+            model_comparison = bmc_vectors.compare_scalar(lane, binary, output / "models")
         if receipts.digest(lane.simulator) != simulator:
             raise ValueError("Sail simulator changed during comparison")
     if receipts.digest(binary) != binary_hash:
@@ -273,5 +371,5 @@ def run(root: Path, work: Path, *, integer: bool) -> tuple[Path, dict[str, objec
     return output / "report.json", {
         "schema": "vos.scalar-execution/1", "simulator_sha256": simulator, "binary_sha256": binary_hash,
         "reference": _CAPTURE, "report_sha256": receipts.digest(root / _CAPTURE / "report.json"),
-        "runs": results,
+        "runs": results, "model_comparison": model_comparison,
     }
