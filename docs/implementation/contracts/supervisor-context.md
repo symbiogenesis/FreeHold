@@ -119,3 +119,61 @@ and fault/restart join remains the
 [scalar integration checkpoint](boot-roster.md#2a-scalar-integration-and-producer-joins).
 Host callbacks, a writable acknowledgment region, a fabricated completion bit or
 an ASR-enabled supervisor fail this contract.
+
+## Copy service recovery across publication
+
+VioletOS's [service restart probes](https://github.com/Immortal-Protocols/VioletOS/blob/9dd12980b26fe04e2988a78fe897cfa14e92ebfc/targets/qemu/test_system.py#L574-L590)
+check what happens to the interrupted request and the next call. The
+[scalar checkpoint](boot-roster.md#2a-scalar-integration-and-producer-joins)
+already exercises a payload *before* a fault. M7.1b-ii-b must follow one
+session through a fault during service, teardown, re-grant and the first
+successful new transfer in the installed roster.
+
+Run a successful control and separate recoverable compartment faults at
+the following cuts. Identify each cut by the executed instruction and
+observed memory effects in the [copy protocol](../../../components/copy-service/README.md#executable-boundary).
+Keep the supervisor request sequence, kernel epoch and ring generation
+distinct. Correlate the client and server by session, generation and request
+identifier, tracking each publication separately across identifier reuse.
+Observe the client's own result and the target writes that justify it.
+The [standalone fault handler](boot-roster.md#terminal-copy-service-cleanup)
+terminates without exercising re-entry.
+
+* After staging but before publishing the producer index, the bytes remain
+  private. The consumer sees no submission and no completion is owed for
+  the unpublished attempt.
+* After publication but before signaling, the index establishes submission.
+  Exercise a separate cut after acceptance and before terminal publication.
+  For each still-live request, observe revocation and the generation change
+  that give the client exactly one logical [`peer_restarted` result](../../spec.md#r-12-093).
+  A timeout, notification or synthetic reply cannot stand in for teardown.
+* After terminal publication, retain that outcome in the observed history.
+  The restart cannot turn it into a second result or repeat its effect.
+  Check the actual result bytes and counts. A terminal status alone cannot
+  establish delivery.
+
+At retirement check that new submissions stop and both endpoints quiesce
+before reset. Observe the [containment and reuse barriers](../../assurance/revocation-qualification.md#completion-and-reuse-predicates)
+on the affected resources, the exact cleared footprint and the acknowledged
+backoff. Distinguish a continuously owned [private reset span](roster-measurement.md#scalar-retirement-observations)
+from a retired allocation. Verify that the new generation fits the ring
+field without truncation and the indices and armed word are initialized
+before reopening. Submit a distinct payload under fresh authority, reusing
+the old numeric identifier. While it is live, present the old descriptor
+and a delayed old completion. Neither can complete the new request or
+modify its destination. Check exactly one delivery to the right client with
+the new bytes and generation. [Restart never implies retry](../../spec.md#r-12-099).
+
+Compare the start and stop sets with the installed manifest. Exercise a
+composition with a scheduled peer outside the restart set. Its independent
+work must retain its state and fixed release times. Withhold restart on
+incomplete retirement or a stale grant. Reject traces that drop the first
+new request, reuse a stale result, reset an extra unit or delay a peer.
+Keep [kernel fail-stop](../../spec.md#r-15-073b) outside the service
+recovery claim.
+
+Q49e-ii checks the [scheduled response bound](../../assurance/proof-reuse/systems.md#sys-guarded-refinement-and-scheduled-completion)
+against the same cuts, charging actual visits, cleanup and backoff. Remove
+the only timely visit and require the response premise to fail. The safety
+checks still apply. A terminal-only harness, a restart log or a run cut
+short before the client observes recovery leaves the joined case open.

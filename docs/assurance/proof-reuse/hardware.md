@@ -754,6 +754,66 @@ An unobserved sentry's behavior remains a proof subject. These comparisons
 qualify the captured transitions and feed the local call, containment and
 noninterference proofs.
 
+### Installed authority and isolation probes
+
+VioletOS checks [capability distribution from the code that wires its services](https://github.com/Immortal-Protocols/VioletOS/blob/9dd12980b26fe04e2988a78fe897cfa14e92ebfc/tools/cap_verify/README.md#L5-L51)
+and [probes forbidden device and peer accesses in a diagnostic image](https://github.com/Immortal-Protocols/VioletOS/blob/9dd12980b26fe04e2988a78fe897cfa14e92ebfc/targets/qemu/test_guest.py#L9-L59).
+Use both techniques with FreeHold's [static distribution and initialization refinement](../../spec.md#r-07-025).
+The local derivations follow CHERI operations. A startup dependency, import or
+handler edge alone confers no authority.
+
+**M7.1d-ii-b checks the installed wiring.** Before inspecting initializer
+output, derive each principal's required grants and permitted effects from
+the reviewed interface contracts, capability distribution and placement in
+the [selected composition](../../implementation/contracts/boot-roster.md#production-composition-input-and-projections).
+For each phase identify the recipient slot, source object, physical extent,
+cursor, permissions, seal and permitted entry. Include temporary bootstrap
+roots and the point each must disappear. Check each source declaration
+against the independent role constraints. For example, even a consistently
+regenerated manifest cannot authorize the [supervisor](../../implementation/contracts/production-admission.md#contained-supervisor-and-trusted-lifecycle-split)
+to write its acknowledgment or to acquire a kernel root.
+
+Independently reconstruct what the actual initializer and restart code
+install, following the selected build's source operations through the
+installed instructions and data. Bind each derivation to its source site,
+image offset, configuration and input identities. Check all paths, including
+aliases, indirect helpers and conditional grants. An unsupported operation,
+missing producer or unresolved path leaves the comparison incomplete.
+Compare the exact initial and re-granted slots in both directions. Reject
+missing grants, excess rights, a changed target and a tagged value left in
+an undeclared slot, even if the union of accessible bytes is unchanged.
+
+**Q49b-ii checks exercised states.** At first dispatch, before and after
+retirement, and on fresh entry, match independent stopped captures to the
+same image, principal, phase and epoch. Apply the complete-root walk above
+and the separate call and device checks. For each excess name the offending
+right and interval or endpoint, with a shortest reproducible path from a
+root through the relevant slots and effective loads. Show the authorizing
+source site or the first divergence from it. Replay each step, including
+attenuation and revocation. A missing required grant instead identifies
+the expected slot and first absent derivation. Keep static predictions and
+observed paths distinguishable. Missing initial tags or a trace of only
+successful accesses cannot establish absence.
+
+In a development image, pair a permitted operation with a forbidden one on
+the same object. Start with the [manifest read and rejected store](../../../components/supervisor/README.md#read-only-manifest-in-the-target-image),
+then exercise the kernel's acknowledgment write and the supervisor's denied
+write. Observe the instruction, authority operand, cause and absence of the
+forbidden effect. For an attached device check the independent bus observation
+as well. A timeout, unrelated trap or missing permitted effect fails the pair.
+Account for every difference between diagnostic and installed images. A
+probe that changes the authority under test qualifies only that fixture.
+
+Mutate the wiring source one change at a time and rebuild affected products
+and bindings while keeping the independent expectation fixed. Widen the
+acknowledgment grant, retain a bootstrap root through an alias, redirect a
+sentry, expose a write through a second tagged load and restore an old grant
+on restart. Also remove a required grant. Require the corresponding mismatch
+and witness even when the workload never uses the extra right. Reverting the
+change must restore the passing case. A stale digest or failed build earns
+no detection credit. These comparisons leave the universal initialization
+and noninterference proofs with their owners.
+
 ### Authority and effects of the private copy calls
 
 Run `python tools/run.py capability-reachability --copy` to check the
