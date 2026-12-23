@@ -982,7 +982,7 @@ def _execution_inputs(root: Path, sources: tuple[str, ...]) -> dict[str, object]
               "tools/vos/capability_traffic.py", "tools/vos/capability_observer.py",
               "tools/vos/cli/model.py", "tools/vos/asm.py", "tools/vos/image.py",
               "tools/vos/trace.py", "tools/vos/differential.py", "model/config/verifiedos.json",
-              "corpus/manifest.json", "corpus/base-integer.s", "corpus/mul-div.s",
+              "corpus/manifest.json", "corpus/base-integer.s", "corpus/base-memory.s", "corpus/mul-div.s",
               "corpus/cap-memory.s", "corpus/cap-revoke.s")
     revisions = {name: subprocess.run(["git", "-C", str(root / name), "rev-parse", "HEAD"],
                                       capture_output=True, text=True, check=True).stdout.strip()
@@ -994,14 +994,14 @@ def _execution_inputs(root: Path, sources: tuple[str, ...]) -> dict[str, object]
 def cmd_scalar_run(args: argparse.Namespace) -> int:
     """Run the staged core and the ordered bus together in the lane's simulator."""
     try:
-        return _scalar_run(args.integer)
+        return _scalar_run(args.integer, args.memory)
     except (OSError, TypeError, ValueError, KeyError, dialect.AsmError, subprocess.SubprocessError,
             sailbundle.BundleError) as error:
         print(f"FAIL scalar execution: {error}")
         return 1
 
 
-def _scalar_run(integer: bool) -> int:
+def _scalar_run(integer: bool, memory: bool) -> int:
     root = find_root()
     work = _equiv_dir(env.load()) / "scalar-run"
     top = "vos_scalar_core_tb"
@@ -1032,7 +1032,7 @@ def _scalar_run(integer: bool) -> int:
     findings = _curated_width_findings(root, work / "build.log", changed)
     if findings:
         raise ValueError("\n".join(findings))
-    report, observations = rtl_execution.run(root, work, integer=integer)
+    report, observations = rtl_execution.run(root, work, integer=integer, memory=memory)
     if _execution_inputs(root, sources) != inputs:
         raise ValueError("scalar inputs changed during compilation or simulation")
     receipts.write(report, {"inputs": inputs, **observations})
@@ -1487,6 +1487,8 @@ COMMANDS: cli.Table = {
 
 def _flags(name: str, sub: argparse.ArgumentParser) -> None:
     if name == "scalar-run":
+        sub.add_argument("--memory", action="store_true",
+                         help="also compare base-memory and mapped revocation against live Sail")
         sub.add_argument("--integer", action="store_true",
                          help="also compare base-integer and mul-div against a live Sail simulator")
     if name == "install":

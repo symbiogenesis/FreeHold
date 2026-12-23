@@ -71,7 +71,7 @@ class Sample:
 
     order: int
     pc: int
-    source: Literal["bank", "forwarded"]
+    source: Literal["bank", "forwarded", "bitmap"]
     address: int
     memory: int  # tag above the 64 data bits
     destination: int
