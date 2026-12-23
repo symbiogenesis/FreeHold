@@ -44,7 +44,7 @@
     },
     {
       "path": "tools/vos/cli/composer.py",
-      "sha256": "0dbbeb233555d5c5aca35a24c3c4aa7740e9c78ca1d4da0e9782619f7c96bbc7"
+      "sha256": "27cd41d85f477145ec3c8ce1c470f90205fff8d3444746258c9573d878373203"
     },
     {
       "path": "tools/composer/fixed-package.schema.json",
@@ -180,7 +180,7 @@
     },
     {
       "path": "tools/vos/composition_copy_install.py",
-      "sha256": "41eb807ef421b6699cf4f0360b17c043100c385a32d8cbd1884853cd274e595f"
+      "sha256": "22515b1c78a593dc5a1a5b4ddba46bc9bf984778273216d05ae3cd4c8e36b548"
     },
     {
       "path": "tools/vos/composition_mmode.py",
@@ -224,7 +224,7 @@
     },
     {
       "path": "tools/vos/copy_replay.py",
-      "sha256": "7b813e3c5520031003529720acbcee17776b5e76825a180b1b1ff6af355f69fa"
+      "sha256": "745ca2491f500d8e82e4e3d1e8dced22dfbdc6a4362bb131ae18da9c69156ca6"
     },
     {
       "path": "tools/vos/copy_returns.py",
@@ -237,6 +237,14 @@
     {
       "path": "tools/vos/copy_stack.py",
       "sha256": "f6ba0a76ff5ebb41e070998728284d834a852354663fa456fdd8da8081ef0f9e"
+    },
+    {
+      "path": "tools/vos/copy_switch.py",
+      "sha256": "ae22ed136aedc0a98c09a73f25e6e2cf7f65c4e052888b83a7608f41b4ce12d2"
+    },
+    {
+      "path": "tools/vos/copy_switch_trace.py",
+      "sha256": "8b2c9a1d1e5937eeba39e670295bc4ea7518fa0ba40790141ff6557d71bc719c"
     },
     {
       "path": "tools/vos/copy_target.py",
@@ -450,7 +458,7 @@
       "id": "composition-projections",
       "source": {
         "path": "docs/implementation/contracts/boot-roster.md",
-        "sha256": "695cd5b4aeb6e9157bfbf0d84d1529dd74eeb32e8cf0a158827e7658c4412ef1"
+        "sha256": "d7128ac42cac667095a7c7b26a802fdcf7b4d31f83279630c79160cc54a69fcd"
       }
     }
   ],
