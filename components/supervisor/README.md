@@ -307,6 +307,43 @@ remain bounded reset composition evidence; authenticated handoff, storage/crypto
 and full-roster joins above remain open and supply no production admission or
 accepted full-roster measurement identity.
 
+### Native recovery during copy publication
+
+Run `python3 tools/run.py test --only test_supervisor_copy_recovery` in Linux
+or WSL. The [serial harness](test/copy_recovery.c) connects the nonblocking
+supervisor, kernel lifecycle and cyclic executive to the
+[copy ring](../copy-service/README.md#executable-boundary). The test manifest
+restarts a port and its service together. A separate peer transfers its own
+bytes on each visit and must keep the same table release instants as the
+uninterrupted control.
+
+At every wire position, the harness cuts on both sides of the producer and
+consumer index stores and immediately after acceptance. In this synchronous
+binding the consumer index publishes the private reply to the client. A cut
+just before that store leaves the reply private even after the copy finishes.
+The [client](../copy-service/include/vos_copy_client.h) tracks one exact-length
+transfer per session generation. Acknowledged retirement yields
+`peer_restarted` once for a live publication. An unpublished attempt and an
+already delivered result produce no further outcome.
+
+The kernel clears the continuously owned ring and reply span. Revocation
+marks the old grant slots, which remain retired. After backoff and a fresh
+start, the client checks the new generation, empty indices and disarmed
+word before reopening. The next transfer reuses the request number. A
+delayed reply from the successful control has the same length and request
+number. It must leave the new destination untouched. Missing bitmap bits,
+incomplete scrub, retired allocation masks, a stale epoch and an incorrect
+grant each prevent a fresh transfer.
+
+The [native controls](../../tools/tests/test_supervisor_copy_recovery.py)
+use Clang and sanitized GCC. They inject cuts into a temporary source copy
+and check compiled defects against their expected diagnostics. The fixture
+supplies root identities, clock samples and the register scrub observation.
+The [installed recovery campaign](../../docs/implementation/contracts/supervisor-context.md#copy-service-recovery-across-publication)
+still needs actual fault instructions, live authority and holder observations,
+the authenticated roster and measured release times. The client remains
+outside the standalone service package.
+
 ## Focused comparison
 
 `python tools/run.py supervisor check` compiles the C harness with the native C
