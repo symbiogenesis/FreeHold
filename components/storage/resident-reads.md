@@ -49,7 +49,7 @@ verifier seam.
 The stored inventory has three parts. `common` contains backing, identity,
 reservations, grants, admission/version/token limits and the generation/boot;
 `pending` and `sequence` are holder-private; caller outputs are reply storage.
-After initialization, every explicit adapter store to those regions calls the
+After initialization, every explicit native adapter store to those regions calls the
 observer, including same-value stores. Initialization and bounded stack snapshots
 are outside the repeated-read owner-state projection. The native observer derives
 classification from the actual destination address and rejects a mismatched label.
@@ -252,6 +252,15 @@ buffers and receipt read-only. The [shared guard](host/resident_write_guard.h)
 exercises same-value stores in child processes. A writable mapping fails
 the control.
 
+In fixed PIO builds the serialized owner supplies a private typed receipt
+and selects either exact-checkpoint verification or the pinned predecessor
+policy. [Completion](src/resident_reads.c) calls the corresponding storage
+function directly. A missing receipt or unknown selection preserves the
+request, output and length. The [compiled controls](../../tools/tests/test_storage_typed_device.py#_dispatch_controls)
+exercise both policy substitutions, an unknown selection and a discarded
+failure from each verifier. The callback and fixed builds also compare
+their complete publication bytes and recovery observations.
+
 The campaign also challenges an empty read with damaged backing outside
 its window, substitutes a second valid empty extent at another attribute,
 cycles the system key, advances the user Fresh seal, reopens at the same
@@ -271,6 +280,42 @@ generation bound, digest bindings and deleted key. The bitmap and register
 observations remain modeled. The installed protected call path, complete target
 writer inventory, lifetime correspondence and sweep before reuse remain open under
 [the resident contract](../../docs/implementation/contracts/resident-object-reads.md#qualification-and-controls).
+
+### Standalone purecap resident reads
+
+The [target fixture](test/resident_target.c) compiles the owner with
+`VOS_STORAGE_TARGET`. This selects fixed verification, removes the native
+observer and uses the [address observation primitive](../../docs/implementation/contracts/compiler-source-values.md#2-conversions-null-and-address-observations)
+for overlap checks. The owner initializes and snapshots the payloads with
+bounded loops and compares each typed field, including inactive slots.
+The fixture supplies finite byte and identity checks at both verifier
+entries. Real authenticated storage runs separately in the native campaign.
+
+For each root kind two holders keep their reservations across full, partial
+and empty requests. Each completion first refuses a missing pin and a
+shortened receipt, then succeeds with the exact receipt. The C caller checks
+the returned bytes. The trace reader independently compares every output
+store with the expected address and value, including the caller's sentinel.
+It takes the owner, private-state and output bounds from the scalar argument
+registers on entry to each window marker. Inside each window it counts
+stores to the common owner, private requests and sequences, output bytes,
+and the remaining fixture stack. A write outside the stack fails the run.
+The retirement check uses an explicit barrier result after the read window.
+
+The replay uses the receipt-checked Q39 compiler and a development Sail
+simulator identified by digest. Run the retained driver with the checkout
+root, a new native work directory, the compiler, the simulator and a new
+export directory. The harness places data at `0x80010000` to fit the emitted
+text. This fixture leaves the protected storage and crypto calls, actual
+holder inventory, containment, sweep and installed writer coverage to the
+[target qualification](../../docs/implementation/contracts/resident-object-reads.md#qualification-and-controls).
+
+Both root kinds completed four reads each, with 1,024 independently checked
+payload bytes per kind. Neither window wrote common owner state. Each
+compiled defect preserved the output bytes. Incrementing and decrementing
+the token counter caused eight common stores per window. Touching the
+replacement version and reacquiring the live reservation caused four each.
+[Standalone resident owner and target store observations](../../docs/implementation/retained-evidence/q44-resident-owner-20261223/manifest.json), SHA256 `9fd1dcd89f66d18794dc77e67cc08141dd2b8ee45f0cd8a528801e4a31e10830`.
 
 ### Native sweep and reuse of private resident buffers
 

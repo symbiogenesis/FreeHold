@@ -1,0 +1,161 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Replay the standalone resident owner on a selected development Sail simulator."""
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+root, work, compiler, simulator, export = map(lambda arg: Path(arg).resolve(), sys.argv[1:])
+sys.path.insert(0, str(root / "tools"))
+from vos import asm, compiler_diff, compiler_provenance, image, receipts, trace
+
+profile = root / "model/config/verifiedos.json"
+placement = root / "docs/implementation/retained-evidence/m53d-numeric-updater-lowering-20261129/composition.json"
+storage = root / "components/storage"
+owner = storage / "src/resident_reads.c"
+fixture = storage / "test/resident_target.c"
+inputs = [profile, placement, owner, fixture, *sorted((storage / "include").glob("*.h")),
+          *[root / f"tools/vos/{name}.py" for name in ("asm", "compiler_diff", "compiler_provenance", "image", "trace")]]
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def identities():
+    return {p.relative_to(root).as_posix(): receipts.digest(p) for p in inputs}
+
+
+def inspect(lines, symbols):
+    registers = {}
+    start = None
+    windows = []
+    count = 0
+    records = trace.CommitDigest()
+    marker = symbols["read_window"][1]
+    for line in lines:
+        parsed = trace.parse_commit_line(line)
+        if parsed is None:
+            require(line[:2] not in ("I ", "W ", "T ", "X "), f"malformed effect {line!r}")
+            continue
+        kind, order, fields, normalized = parsed
+        records.add(normalized)
+        require(kind != "T", "unexpected trap")
+        if kind == "X":
+            reg, tag, value = fields
+            registers[reg] = (tag, value)
+        if kind == "I":
+            if count:
+                require(order == last + 1, "instruction discontinuity")
+            last = order
+            count += 1
+            pc = fields[0]
+            if start is not None:
+                window["begins"] += pc == symbols["vos_resident_begin"][1]
+                window["completions"] += pc == symbols["vos_resident_complete"][1]
+            if pc == marker:
+                args = [registers[i] for i in range(10, 16)]
+                require(not any(tag for tag, value in args), "unexpected tagged marker argument")
+                base, boundary, end, output, size, opening = [value for tag, value in args]
+                region = (base, boundary, end, output, size)
+                if opening == 1:
+                    stack = symbols["__vos_stack"][1]
+                    top = symbols["__vos_stack_top"][1]
+                    require(start is None and stack <= base < boundary < end <= top and
+                            stack <= output < output + size <= top and
+                            (output >= end or output + size <= base), "owner and output layout")
+                    start = region
+                    writes = []
+                    window = dict(open_order=order, base=base, private_start=boundary, end=end,
+                                  output=output, output_bytes=size, common=0, private=0,
+                                  output_stores=0, other_stack=0, begins=0, completions=0)
+                else:
+                    require(opening == 0 and start == region, "window mismatch")
+                    window["close_order"] = order
+                    require(size == 512, "unexpected object bound")
+                    expected = []
+                    for holder, length in ((0, size), (1, size - 1), (0, 0), (1, 1)):
+                        expected.append((0, 0xa5))
+                        expected.extend((i, (7 + 3 * (i + holder)) & 255) for i in range(length))
+                    require(writes == expected, "unexpected output address or byte")
+                    window["verified_payload_bytes"] = len(expected) - 4
+                    require(window["begins"] == 4 and window["completions"] == 12 and
+                            window["private"] and window["output_stores"] and window["other_stack"],
+                            f"missing reads or stores {window}")
+                    windows.append(window)
+                    start = None
+        if kind == "W" and start is not None:
+            address, width, tag, value = fields
+            require(stack <= address < address + width <= top, "write outside fixture stack")
+            if address < boundary and address + width > base:
+                window["common"] += 1
+            elif boundary <= address and address + width <= end:
+                window["private"] += 1
+            elif output <= address and address + width <= output + size:
+                require(width == 1 and tag == 0, "expected untagged byte store")
+                writes.append((address - output, value))
+                window["output_stores"] += 1
+            else:
+                require((address >= end or address + width <= base) and
+                        (address >= output + size or address + width <= output), "straddling write")
+                window["other_stack"] += 1
+    require(start is None and len(windows) == 2, f"incomplete windows {windows}")
+    return dict(instructions=count, records=records.records, digest=records.hexdigest(), windows=windows)
+
+
+def check(name, source):
+    case = work / name
+    case.mkdir()
+    flags = [str(compiler), "-Werror", "-fverifiedos-typed", "-DVOS_STORAGE_TARGET",
+             f"-I{storage / 'include'}", "-fverifiedos-profile", str(profile),
+             "-fverifiedos-composition", str(placement)]
+    compiled = compiler_diff.compile_c(flags, source, case, timeout=180)
+    require(compiled.stream is not None, compiled.said)
+    assembler = asm.Assembler(compiler_diff.compose(compiled.stream), name, data_base=0x80010000)
+    sections, symbols, entry = assembler.assemble()
+    require(sections[0].addr + len(sections[0].data) <= sections[1].addr, "text/data overlap")
+    elf = case / "resident.elf"
+    image.write_elf(elf, sections, symbols, entry)
+    command = [str(simulator), "--config", str(profile), "--trace-commit", "--inst-limit", "2000000", str(elf)]
+    log = case / "trace.txt"
+    with log.open("w") as out:
+        process = subprocess.run(command, cwd=case, stdout=out, stderr=subprocess.STDOUT, timeout=90)
+    verdict, code, detail = compiler_diff.htif_verdict(log.read_text(), process.returncode)
+    require(verdict == "pass" and code == 0, f"{verdict} {code}: {detail}")
+    with log.open() as lines:
+        result = inspect(lines, symbols)
+    print(name, result, flush=True)
+    result.update(compiler=compiler_diff.compiled_json(compiled), elf_sha256=receipts.digest(elf),
+                  text_bytes=len(sections[0].data), verdict=verdict, code=code, command=command)
+    return result
+
+
+work.mkdir(parents=True, exist_ok=False)
+bound = identities()
+provenance = compiler_provenance.read(compiler, root / compiler_provenance.LOCK)
+simulator_hash = receipts.digest(simulator)
+pristine = check("pristine", fixture)
+require(all(win["common"] == 0 for win in pristine["windows"]), "read writes common state")
+source = owner.read_text()
+site = "/* BEGIN_TRAFFIC:"
+require(source.count(site) == 1, "missing mutation site")
+controls = {}
+for name, body, expected in (
+    ("common-write", "o->common.next_token++; o->common.next_token--;", 2),
+    ("replacement-touch", "o->common.last_version++;", 1),
+    ("hidden-reacquire", "o->common.reservation[holder].live = 1u;", 1),
+):
+    mutant = work / (name + ".c")
+    mutant.write_text(source.replace(site, body + "\n    " + site)
+                      + fixture.read_text().replace('#include "../src/resident_reads.c"', ""))
+    result = check(name, mutant)
+    require(all(win["common"] == expected * win["begins"] for win in result["windows"]),
+            f"{name} survived or missed the intended write")
+    controls[name] = result
+require(identities() == bound and receipts.digest(simulator) == simulator_hash and
+        compiler_provenance.read(compiler, root / compiler_provenance.LOCK) == provenance, "binding changed")
+export.mkdir(parents=True, exist_ok=False)
+report = dict(inputs=bound, compiler=provenance, development_simulator_sha256=simulator_hash,
+              pristine=pristine, controls=controls)
+(export / "report.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
