@@ -39,6 +39,8 @@ from types import ModuleType, SimpleNamespace
 from typing import cast
 from unittest.mock import patch
 
+from arenaplan import core as memory_planner
+
 from tests.harness import TOOLS, Case, ensure
 from tests.test_boot_attachments import _attached_recipe
 from tests.test_boot_chain import _chain_reports
@@ -58,7 +60,6 @@ from vos import (
     fixed_composition,
     holdfast_pin,
     kernelrun,
-    memory_planner,
     rtltrace,
     rvfi,
     source_bindings,

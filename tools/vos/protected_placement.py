@@ -12,7 +12,8 @@ from collections import defaultdict
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from vos import memory_planner as planner
+from arenaplan import core as planner
+
 from vos import receipts, socmap
 
 _PRIVATE = frozenset({"document", "media", "saved", "credential", "pad", "key", "derivation",

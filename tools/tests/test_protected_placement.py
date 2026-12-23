@@ -5,9 +5,10 @@ import json
 from dataclasses import replace
 from pathlib import Path
 
+from arenaplan import core as planner
+
 from tests.harness import Case, ensure, sandbox_tree
 from vos import jsonc, receipts, socmap
-from vos import memory_planner as planner
 from vos import protected_placement as pp
 
 ROOT = Path(__file__).resolve().parents[2]

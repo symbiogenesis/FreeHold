@@ -7,8 +7,10 @@ import json
 import math
 from pathlib import Path
 
-from vos import memory_planner as planner
-from vos import memory_planner_certificates as certificates
+from arenaplan import certificates
+from arenaplan import core as planner
+
+from vos import memory_planner_certificates as native
 from vos.corpus import find_root
 from vos.memory_planner_json import unique_object
 
@@ -50,11 +52,11 @@ def main(argv: list[str] | None = None) -> int:
     inputs: dict[str, str] = {}
     try:
         if args.action == "setup":
-            result = certificates.setup(find_root())
+            result = native.setup(find_root())
         elif args.action == "demo":
-            result = certificates.demo(find_root())
+            result = native.demo(find_root())
         elif args.action == "proof":
-            result = certificates.proof(find_root())
+            result = native.proof(find_root())
         else:
             if args.instance is None:
                 raise certificates.CertificateError("--instance is required")
@@ -83,12 +85,12 @@ def main(argv: list[str] | None = None) -> int:
             elif args.action == "verify":
                 if args.evidence is None:
                     raise certificates.CertificateError("verify requires --evidence")
-                result = certificates.replay(instance, read_json(args.evidence, inputs), find_root(),
+                result = native.replay(instance, read_json(args.evidence, inputs), find_root(),
                                              input_sha256=inputs, limits=limits, timeout=args.timeout)
             else:
                 if args.bound is not None:
                     raise certificates.CertificateError("certify derives its strict bound from --candidate")
-                result = certificates.certify(instance, candidate, find_root(), certificate_path=args.lrat,
+                result = native.certify(instance, candidate, find_root(), certificate_path=args.lrat,
                                               pool_limits=pool_limits, limits=limits,
                                               conflict_budget=args.conflict_budget, timeout=args.timeout,
                                               input_sha256=inputs)

@@ -23,42 +23,13 @@ from typing import Any
 from urllib.request import urlopen
 
 from arenaplan import idealloc
-from arenaplan.idealloc import (
-    MAX_OBJECTS,
-    MAX_TOTAL_SIZE,
-    IdeallocCandidate,
-    comparison_corpus,
-    decode_jobs,
-    encode_jobs,
-    greedy_candidate,
-    separate_baseline,
-    supported,
-)
-from vos import env, rust_toolchain
-from vos.receipts import digest
 
-__all__ = [
-    "MAX_OBJECTS",
-    "MAX_TOTAL_SIZE",
-    "IdeallocCandidate",
-    "build_idealloc",
-    "compare",
-    "comparison_corpus",
-    "decode_jobs",
-    "encode_jobs",
-    "greedy_candidate",
-    "hold_output",
-    "native_output",
-    "rust_environment",
-    "rust_target",
-    "separate_baseline",
-    "supported",
-    "verify_crate",
-]
+from vos import arenaplan_pin, env, rust_toolchain
+from vos.receipts import digest
 
 PIN_PATH = "tools/memory-planner/idealloc.json"
 PIN_SCHEMA = "vos-idealloc-pin-v4"
-BRIDGE_PATH = "tools/arenaplan/native/idealloc/bridge.rs"
+BRIDGE_PATH = f"{arenaplan_pin.package(Path(__file__).resolve().parents[2])}/native/idealloc/bridge.rs"
 
 
 def native_output(root: Path, output: Path) -> Path:
