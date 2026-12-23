@@ -1,23 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Portable command receipts and refusal paths, independent of framework adapters."""
+"""FreeHold command policy, receipts and ArenaPlan integration."""
 
 import hashlib
 import json
 import tempfile
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 import arenaplan
-from arenaplan import adapters, certificates, idealloc
-from arenaplan import contracts as arena_contracts
-from arenaplan import resources as arena_resources
+from arenaplan import adapters, resources
+from arenaplan import cli as portable
+from arenaplan import core as planner
 from arenaplan._corpus import service_demo
 from tests.harness import TOOLS, Case, ensure
-from vos import arenaplan_pin, memory_planner_candidates, memory_planner_certificates
-from vos import memory_planner as planner
-from vos import memory_planner_resources as resources
+from vos import arenaplan_pin
 from vos.cli import memory_planner as cli
 from vos.commands import BY_NAME
 
@@ -30,24 +29,15 @@ def invoke(arguments: list[str]) -> tuple[int, dict[str, Any]]:
 
 
 def shared_library() -> None:
-    ensure(Path(arenaplan.__file__).resolve() == TOOLS / "arenaplan/__init__.py",
-           "the command must import ArenaPlan from this checkout")
-    ensure(planner.plan is arenaplan.plan and planner.solve is arenaplan.solve
-           and planner.check_placement is arenaplan.check_placement
-           and cli.adapters.MiniMallocSolver is adapters.MiniMallocSolver
-           and cli.adapters.ExecuTorchAlgorithm is adapters.ExecuTorchAlgorithm
-           and cli.service_demo is service_demo
-           and memory_planner_candidates.IdeallocCandidate is idealloc.IdeallocCandidate
-           and memory_planner_certificates.encode is certificates.encode
-           and cli.contracts.extract_contract is arena_contracts.extract_contract
-           and resources.analyze_resources is arena_resources.analyze_resources
-           and cli.structure.TwoStackCandidate is arenaplan.TwoStackCandidate,
-           "the FreeHold interfaces must delegate to the pinned library")
-    code, report = invoke(["demo"])
+    ensure(Path(arenaplan.__file__).resolve() == TOOLS.parent / arenaplan_pin.package(TOOLS.parent) / "__init__.py",
+           "the command must import the prepared ArenaPlan pin")
+    with patch.object(portable, "run", wraps=portable.run) as dispatch:
+        code, report = invoke(["demo"])
+        dispatch.assert_called_once()
     replay = arenaplan.verify_evidence(arenaplan.parse_instance(report["instance"]), report)
     ensure(code == 0 and replay["status"] == "checked feasible",
            "ArenaPlan must replay the full FreeHold report")
-    ensure({arenaplan_pin.MANIFEST, *arenaplan_pin.SOURCES} <= report["sources_sha256"].keys(),
+    ensure({arenaplan_pin.MANIFEST, *arenaplan_pin.sources(TOOLS.parent)} <= report["sources_sha256"].keys(),
            "the FreeHold report must identify the pin and every imported planner module")
 
 
@@ -65,7 +55,7 @@ def service_overlay() -> None:
 
 
 def input_binding_and_refusal() -> None:
-    raw, baseline, _ = cli.service_demo()
+    raw, baseline, _ = service_demo()
     with tempfile.TemporaryDirectory() as directory:
         instance = Path(directory) / "instance.json"
         candidate = Path(directory) / "candidate.json"
@@ -101,7 +91,7 @@ def contract_route_and_source_binding() -> None:
 
 
 def optional_input_failure_retains_baseline() -> None:
-    raw, baseline, _ = cli.service_demo()
+    raw, baseline, _ = service_demo()
     with tempfile.TemporaryDirectory() as directory:
         instance = Path(directory) / "instance.json"
         standing = Path(directory) / "baseline.json"
@@ -133,6 +123,25 @@ def routing_and_bad_arguments() -> None:
         ensure(code == 2, "invalid options return a typed error")
 
 
+def native_and_relaxed_controls() -> None:
+    for arguments in (["plan", "--idealloc", "tool"], ["plan", "--allow-pool-regression"],
+                      ["certify-lrat"], ["replay-lrat"], ["solve", "--auto"]):
+        with redirect_stderr(StringIO()):
+            try:
+                cli.parser().parse_args(arguments)
+            except SystemExit as error:
+                ensure(error.code == 2, "unsupported planner options must be usage errors")
+            else:
+                raise AssertionError(f"unexpectedly enabled upstream controls: {arguments}")
+
+    with patch.object(adapters, "tflm_demo") as build:
+        with patch.object(cli.env, "lane_root", return_value=TOOLS):
+            code, report = invoke(["demo-tflm"])
+        ensure(code == 2 and "outside the checkout" in report["evidence"]["findings"][0],
+               "guest builds refuse a checkout output directory")
+        build.assert_not_called()
+
+
 def baseline_route_and_unused_inputs() -> None:
     raw = {"name": "standing-placement", "pools": [{"id": "a", "capacity": 4}],
            "buffers": [{"id": "buffer", "size": 1, "allowed_pools": ["a"]}]}
@@ -154,6 +163,9 @@ def baseline_route_and_unused_inputs() -> None:
         ensure(not report["input_sha256"], "incompatible options are refused before reading any input")
         code, checked = invoke(["check", "--instance", str(instance), "--candidate", str(standing)])
         ensure(code == 0 and checked["placement"] == baseline, "check still consumes a candidate file")
+        code, idle = invoke(["solve", "--instance", str(instance)])
+        ensure(code == 1 and idle["evidence"]["search_budget"] == 0 and idle["placement"] is None,
+               "FreeHold keeps solve search opt-in")
         code, solved = invoke(["solve", "--instance", str(instance), "--work-budget", "4", "--certify"])
         ensure(code == 0 and solved["placement"][0]["offset"] == 0,
                "solve without a supplied baseline still finds a checked placement")
@@ -191,8 +203,9 @@ def planner_controls_are_action_specific() -> None:
                        f"{action} must refuse the unused control {option}={value}")
                 ensure(not report["input_sha256"], "unused controls are refused before opening inputs")
 
-    raw = {"name": "bounded-replay", "pools": [{"id": "a", "capacity": 4}],
-           "buffers": [{"id": name, "size": 2, "allowed_pools": ["a"], "intervals": [[0, 1]]}
+    # An alignment gap forces finite replay beyond the live-demand bound.
+    raw = {"name": "bounded-replay", "pools": [{"id": "a", "capacity": 5}],
+           "buffers": [{"id": name, "size": 2, "alignment": 3, "allowed_pools": ["a"], "intervals": [[0, 1]]}
                        for name in ("first", "second")]}
     with tempfile.TemporaryDirectory() as directory:
         instance = Path(directory) / "instance.json"
@@ -246,6 +259,7 @@ def cases() -> list[Case]:
             Case("contract route and source identity", contract_route_and_source_binding),
             Case("optional failures preserve fallback", optional_input_failure_retains_baseline),
             Case("host and guest routing", routing_and_bad_arguments),
+            Case("native controls and guest output policy", native_and_relaxed_controls),
             Case("baseline routing and unused input refusal", baseline_route_and_unused_inputs),
             Case("action-specific planner controls", planner_controls_are_action_specific),
             Case("resource contracts and proof emission", resource_contract_cli)]

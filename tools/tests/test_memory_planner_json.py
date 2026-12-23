@@ -8,9 +8,10 @@ import sys
 import tempfile
 from pathlib import Path
 
+from arenaplan import certificates
+from arenaplan import cli as memory_planner
 from tests.harness import Case, ensure
-from vos import memory_planner_certificates as certificates
-from vos.cli import memory_planner, memory_planner_certificates
+from vos.cli import memory_planner_certificates
 
 
 def _reader_policy() -> None:
@@ -68,9 +69,10 @@ def _numeric_policies() -> None:
 def _certificate_import_boundary() -> None:
     done = subprocess.run(
         [sys.executable, "-c",
-         "import sys; import vos.cli.memory_planner_certificates; "
+         "import sys; from vos.arenaplan_pin import activate; activate(); "
+         "import vos.cli.memory_planner_certificates; "
          "print('vos.cli.memory_planner' in sys.modules); "
-         "print('vos.memory_planner_adapters' in sys.modules)"],
+         "print('arenaplan.adapters' in sys.modules)"],
         cwd=Path(__file__).resolve().parents[1], capture_output=True, text=True,
         check=False, timeout=30)
     ensure(done.returncode == 0, f"fresh certificate command import failed: {done.stderr}")
