@@ -872,9 +872,9 @@ Evidence stage: **independent replay**. Disposition: **evaluate now**. Inspected
 
 Selected sources:
 
-- [git](https://github.com/symbiogenesis/ArenaPlan/blob/5f991abdfae7ce2f3436ea304730bdbc21589964/arenaplan/structure.py); identity `5f991abdfae7ce2f3436ea304730bdbc21589964`.
-- [git](https://github.com/symbiogenesis/ArenaPlan/blob/5f991abdfae7ce2f3436ea304730bdbc21589964/arenaplan/_stacks.py); identity `5f991abdfae7ce2f3436ea304730bdbc21589964`.
-- [git](https://github.com/symbiogenesis/ArenaPlan/blob/5f991abdfae7ce2f3436ea304730bdbc21589964/arenaplan/_intervals.py); identity `5f991abdfae7ce2f3436ea304730bdbc21589964`.
+- [git](https://github.com/symbiogenesis/ArenaPlan/blob/5a0b43fd50ff7fd8b18d4b4be26ca84d838fffe9/arenaplan/structure.py); identity `5a0b43fd50ff7fd8b18d4b4be26ca84d838fffe9`.
+- [git](https://github.com/symbiogenesis/ArenaPlan/blob/5a0b43fd50ff7fd8b18d4b4be26ca84d838fffe9/arenaplan/_stacks.py); identity `5a0b43fd50ff7fd8b18d4b4be26ca84d838fffe9`.
+- [git](https://github.com/symbiogenesis/ArenaPlan/blob/5a0b43fd50ff7fd8b18d4b4be26ca84d838fffe9/arenaplan/_intervals.py); identity `5a0b43fd50ff7fd8b18d4b4be26ca84d838fffe9`.
 
 Assumptions and exclusions:
 
