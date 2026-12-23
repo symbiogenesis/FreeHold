@@ -1,65 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-"""FreeHold adapter imports and guest output policy for the [TFLM example](../arenaplan/adapters.py#tflm_demo)."""
+"""FreeHold guest output policy for ArenaPlan's TFLM example."""
 
 from pathlib import Path
 
 from arenaplan import adapters
-from arenaplan.adapters import (
-    EXECUTORCH_COMMIT,
-    EXECUTORCH_SHA256,
-    INT64_MAX,
-    INT64_MIN,
-    MINIMALLOC_COMMIT,
-    ExecuTorchAlgorithm,
-    ExecuTorchModule,
-    ExecuTorchResult,
-    Graph,
-    GraphModule,
-    MiniBackend,
-    MiniBuffer,
-    MiniGap,
-    MiniInterval,
-    MiniMallocSolver,
-    MiniModule,
-    MiniProblem,
-    MiniSolution,
-    SpecAllocation,
-    TensorSpec,
-    UnsupportedAdapterError,
-    executorch_algorithm,
-    minimalloc_from_csv,
-    minimalloc_instance,
-    minimalloc_to_csv,
-)
-
-__all__ = [
-    "EXECUTORCH_COMMIT",
-    "EXECUTORCH_SHA256",
-    "INT64_MAX",
-    "INT64_MIN",
-    "MINIMALLOC_COMMIT",
-    "ExecuTorchAlgorithm",
-    "ExecuTorchModule",
-    "ExecuTorchResult",
-    "Graph",
-    "GraphModule",
-    "MiniBackend",
-    "MiniBuffer",
-    "MiniGap",
-    "MiniInterval",
-    "MiniMallocSolver",
-    "MiniModule",
-    "MiniProblem",
-    "MiniSolution",
-    "SpecAllocation",
-    "TensorSpec",
-    "UnsupportedAdapterError",
-    "executorch_algorithm",
-    "minimalloc_from_csv",
-    "minimalloc_instance",
-    "minimalloc_to_csv",
-    "tflm_demo",
-]
 
 
 def tflm_demo(root: Path, output: Path) -> dict[str, object]:

@@ -2,30 +2,26 @@
 """Check and improve portable fixed-instance memory plans with separate evidence."""
 
 import argparse
-import hashlib
 import json
-from functools import partial
+import subprocess
 from pathlib import Path
 from typing import Any
 
-from arenaplan._corpus import service_demo
+from arenaplan import cli as portable
 from vos import arenaplan_pin, env
-from vos import memory_planner as planner
 from vos import memory_planner_adapters as adapters
-from vos import memory_planner_contracts as contracts
-from vos import memory_planner_resources as resources
-from vos import memory_planner_structure as structure
 from vos.corpus import find_root
-from vos.memory_planner_json import unique_object
 
 
 def parser() -> argparse.ArgumentParser:
-    result = argparse.ArgumentParser(suggest_on_error=True, description=__doc__)
+    # Native executables and waiving the per-pool bound are outside this interface.
+    result = argparse.ArgumentParser(suggest_on_error=True, description=__doc__,
+                                     argument_default=argparse.SUPPRESS, allow_abbrev=False)
     result.add_argument("action", choices=("plan", "check", "solve", "verify", "demo", "contracts",
                                           "resources", "resource-proof", "demo-tflm", "structure-corpus"))
     result.add_argument("--instance", type=Path, help="portable instance JSON")
     result.add_argument("--baseline", type=Path, help="standing placement JSON, checked first")
-    result.add_argument("--candidate", type=Path, action="append", default=[],
+    result.add_argument("--candidate", type=Path, action="append",
                         help="candidate placement JSON; repeat for a portfolio")
     result.add_argument("--contract", type=Path, help="bounded component contract JSON")
     result.add_argument("--resource-budget", type=Path,
@@ -39,127 +35,33 @@ def parser() -> argparse.ArgumentParser:
                         help="try the recognized bipartite-crossing candidate; requires an explicit object limit")
     result.add_argument("--two-stack-max-objects", type=int,
                         help="declared object-count limit for --two-stack or structure-corpus")
-    result.add_argument("--json", action="store_true", help="emit the full result and evidence")
+    result.add_argument("--json", action="store_true", default=False, help="emit the full result and evidence")
     return result
-
-
-def read_json(path: Path, inputs: dict[str, str]) -> object:
-    """Hash the bytes actually parsed, without rereading a mutable input."""
-    data = path.read_bytes()
-    inputs[str(path)] = hashlib.sha256(data).hexdigest()
-    return json.loads(data, object_pairs_hook=unique_object)
-
-
-def source_identity(root: Path) -> dict[str, str]:
-    return arenaplan_pin.source_identity(
-        root, "tools/vos/cli/memory_planner.py", "tools/vos/memory_planner_contracts.py",
-        "tools/vos/memory_planner_adapters.py", "tools/vos/memory_planner_resources.py",
-        "tools/vos/memory_planner_structure.py")
-
-
-def load_candidate(path: Path, inputs: dict[str, str], _: planner.Instance) -> planner.Placement:
-    """Optional input is read only after the baseline has been checked and retained."""
-    raw = read_json(path, inputs)
-    if not isinstance(raw, list):
-        raise TypeError("candidate placement must be an array")
-    return raw
 
 
 def run(args: argparse.Namespace, inputs: dict[str, str]) -> dict[str, Any]:
-    # Refuse unused inputs and controls before dispatch can silently replace a
-    # caller's standing plan, contract, evidence or requested work with defaults.
-    option_actions: dict[str, set[str]] = {
-        "instance": {"plan", "check", "solve", "verify"},
-        "baseline": {"plan"},
-        "candidate": {"plan", "check"},
-        "contract": {"contracts"},
-        "resource_budget": {"resources", "resource-proof"},
-        "evidence": {"verify"},
-        "work_budget": {"plan", "solve", "demo"},
-        "replay_budget": {"plan", "solve", "demo", "verify", "resources", "resource-proof"},
-        "certify": {"plan", "solve", "demo"},
-        "two_stack": {"plan", "demo"},
-        "two_stack_max_objects": {"plan", "demo", "structure-corpus"},
-    }
-    for option, actions in option_actions.items():
-        value = getattr(args, option)
-        supplied = value is not None if option in {"work_budget", "replay_budget", "two_stack_max_objects"} else bool(value)
-        if supplied and args.action not in actions:
-            flag = "--" + option.replace("_", "-")
-            raise ValueError(f"{flag} is only supported by {', '.join(sorted(actions))}")
-    work_budget = 0 if args.work_budget is None else args.work_budget
-    replay_budget = 100000 if args.replay_budget is None else args.replay_budget
-    if work_budget < 0 or replay_budget < 1:
-        raise ValueError("work budget must be nonnegative and replay budget positive")
-    wants_structure = args.two_stack or args.action == "structure-corpus"
-    if wants_structure and args.two_stack_max_objects is None:
-        raise ValueError("--two-stack-max-objects is required for the two-stack candidate")
-    if args.two_stack_max_objects is not None:
-        if not wants_structure:
-            raise ValueError("--two-stack-max-objects requires --two-stack or structure-corpus")
-        structure.object_limit(args.two_stack_max_objects)
-    if args.action == "structure-corpus":
-        return structure.corpus_report(max_objects=args.two_stack_max_objects)
-    if args.action in {"resources", "resource-proof"}:
-        raw = read_json(args.resource_budget, inputs) if args.resource_budget else resources.demo_resources()
-        report = resources.analyze_resources(raw, max_work=replay_budget)
-        result = {"resource_contract": report, "status": report["status"], "errors": report["errors"]}
-        if args.action == "resource-proof" and not report["errors"]:
-            result["rocq_source"] = resources.emit_resource_certificate(raw, max_work=replay_budget)
-        return result
-    if args.action == "contracts":
-        raw = read_json(args.contract, inputs) if args.contract else contracts.demo_contract()
-        result = contracts.extract_contract(raw)
-        planner.parse_instance(result["instance"])
-        return result
     if args.action == "demo-tflm":
+        for name in vars(args):
+            if name not in {"action", "json"}:
+                raise ValueError(f"--{name.replace('_', '-')} is unsupported by demo-tflm")
         root = find_root()
         output = env.lane_root(env.lane_of(root)) / "memory-planner-tflm"
         return adapters.tflm_demo(root, output)
-    if args.action == "demo":
-        raw, baseline, candidate = service_demo()
-        instance = planner.parse_instance(raw)
-        two_stack = structure.TwoStackCandidate(max_objects=args.two_stack_max_objects) if args.two_stack else None
-        demo_candidates: list[planner.Candidate] = [candidate]
-        if two_stack is not None:
-            demo_candidates.append(two_stack)
-        result = planner.plan(instance, baseline, candidates=demo_candidates,
-                              work_budget=work_budget, certify=args.certify,
-                              replay_budget=replay_budget)
-        if two_stack is not None:
-            result["two_stack_candidate"] = two_stack.last_evidence
-        result.update(instance=raw, baseline=baseline,
-                      measurement_scope="constructed non-ML scratch example, not a target benchmark")
-        return result
-    if args.instance is None:
-        raise ValueError("--instance is required for this action")
-    instance = planner.parse_instance(read_json(args.instance, inputs))
+
+    # Take the upstream defaults for options outside the FreeHold parser.
+    # Search remains opt-in for solve, even when there is no standing plan.
+    options = portable.parser().parse_args([args.action])
     if args.action == "solve":
-        return planner.solve(instance, work_budget=work_budget, certify=args.certify,
-                             replay_budget=replay_budget)
+        options.work_budget = 0
+    vars(options).update(vars(args))
+    report = portable.run(options, inputs)
+    if args.action == "structure-corpus":
+        if report.get("schema") != "arenaplan-two-stack-corpus-v1":
+            raise ValueError("unsupported ArenaPlan two-stack corpus schema")
+        return {**report, "schema": "vos-two-stack-corpus-v1"}
     if args.action == "verify":
-        if args.evidence is None:
-            raise ValueError("verify requires --evidence")
-        return {"evidence": planner.verify_evidence(
-            instance, read_json(args.evidence, inputs), work_budget=replay_budget)}
-    if args.action == "check":
-        if len(args.candidate) != 1:
-            raise ValueError("check requires exactly one --candidate")
-        placement = read_json(args.candidate[0], inputs)
-        return planner.plan(instance, placement, work_budget=0)
-    if args.baseline is None:
-        raise ValueError("plan requires --baseline")
-    baseline = read_json(args.baseline, inputs)
-    candidates: list[planner.Candidate] = [partial(load_candidate, path, inputs) for path in args.candidate]
-    two_stack = structure.TwoStackCandidate(max_objects=args.two_stack_max_objects) if args.two_stack else None
-    if two_stack is not None:
-        candidates.append(two_stack)
-    result = planner.plan(instance, baseline, candidates=candidates,
-                          work_budget=work_budget, certify=args.certify,
-                          replay_budget=replay_budget)
-    if two_stack is not None:
-        result["two_stack_candidate"] = two_stack.last_evidence
-    return result
+        return {"evidence": report["evidence"]}
+    return report
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -168,7 +70,7 @@ def main(argv: list[str] | None = None) -> int:
     result: dict[str, Any]
     try:
         result = run(args, inputs)
-    except (OSError, ValueError, TypeError, KeyError) as err:
+    except (OSError, ValueError, TypeError, KeyError, subprocess.TimeoutExpired) as err:
         result = {"evidence": {"status": "unknown/unsupported", "findings": [str(err)]}}
         code = 2
     else:
@@ -180,7 +82,8 @@ def main(argv: list[str] | None = None) -> int:
         else:
             code = 1 if result.get("errors") or evidence.get("findings") else 0
     result["input_sha256"] = inputs
-    result["sources_sha256"] = source_identity(find_root())
+    result["sources_sha256"] = arenaplan_pin.source_identity(
+        find_root(), "tools/vos/cli/memory_planner.py", "tools/vos/memory_planner_adapters.py")
     if args.json:
         print(json.dumps(result, indent=2, sort_keys=True))
     else:
