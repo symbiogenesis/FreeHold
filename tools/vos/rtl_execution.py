@@ -10,6 +10,7 @@ from pathlib import Path
 
 from vos import (
     asm,
+    bmc_vectors,
     capability_observer,
     capability_traffic,
     config,
@@ -300,8 +301,9 @@ def _check_memory(program: Program, capture: Capture) -> None:
             raise capability_observer.LoadMismatchError(order, "register delivery")
 
 
-def run(root: Path, work: Path, *, integer: bool, memory: bool = False) -> tuple[Path, dict[str, object]]:
-    """Run each ELF twice and independently seed both kinds of restricted-load failure."""
+def run(root: Path, work: Path, *, integer: bool, memory: bool = False,
+        models: bool = False) -> tuple[Path, dict[str, object]]:
+    """Compare the selected workloads and seed both kinds of restricted-load failure."""
     binary = work / "obj_dir/scalar-run"
     binary_hash = receipts.digest(binary)
     output = Path(tempfile.mkdtemp(prefix="execution-", dir=work))
@@ -341,7 +343,8 @@ def run(root: Path, work: Path, *, integer: bool, memory: bool = False) -> tuple
                         record(control, program, changed, verdict)
                         print(f"PASS {control}: detected {verdict} mismatch")
     simulator = None
-    if integer or memory:
+    model_comparison = None
+    if integer or memory or models:
         lane = env.load()
         simulator = receipts.digest(lane.simulator)
         if integer:
@@ -359,6 +362,8 @@ def run(root: Path, work: Path, *, integer: bool, memory: bool = False) -> tuple
                     _check_memory(program, capture)
                     print(f"PASS {label}: {len(program.golden)} records, {len(capture.samples)} loads")
                     record(label, program, capture, "matched")
+        if models:
+            model_comparison = bmc_vectors.compare_scalar(lane, binary, output / "models")
         if receipts.digest(lane.simulator) != simulator:
             raise ValueError("Sail simulator changed during comparison")
     if receipts.digest(binary) != binary_hash:
@@ -366,5 +371,5 @@ def run(root: Path, work: Path, *, integer: bool, memory: bool = False) -> tuple
     return output / "report.json", {
         "schema": "vos.scalar-execution/1", "simulator_sha256": simulator, "binary_sha256": binary_hash,
         "reference": _CAPTURE, "report_sha256": receipts.digest(root / _CAPTURE / "report.json"),
-        "runs": results,
+        "runs": results, "model_comparison": model_comparison,
     }
