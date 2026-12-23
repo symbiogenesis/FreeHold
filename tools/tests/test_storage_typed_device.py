@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[2]
 STORAGE = ROOT / "components/storage"
 CODEC = STORAGE / "src/typed_entry.c"
 PIO = STORAGE / "src/storage_typed_pio.c"
+SWEEP = STORAGE / "host/resident_sweep.c"
 FIXTURE = ROOT / "tools/tests/fixtures/storage/typed-device-20261204.json"
 RECORDING = ROOT / "docs/implementation/retained-evidence/m53d-two-volume-pio-20261204"
 COMMON = (
@@ -59,7 +60,7 @@ def _compile(cc: str, flags: tuple[str, ...], output: Path, *sources: Path) -> N
 
 
 def _build(cc: str, directory: Path, flags: tuple[str, ...],
-           codec: Path = CODEC, pio: Path = PIO) -> Path:
+           codec: Path = CODEC, pio: Path = PIO, sweep: Path = SWEEP) -> Path:
     directory.mkdir()
     # Reuse one relocatable fixture per dispatch mode across the controls.
     common = directory.parent / ("fixed.o" if flags == FIXED else "callback.o")
@@ -69,8 +70,16 @@ def _build(cc: str, directory: Path, flags: tuple[str, ...],
                  ROOT / "components/supervisor/src/supervisor.c", ROOT / "components/supervisor/src/effects.c",
                  ROOT / "components/supervisor/src/manifest.c",
                  *(STORAGE / "src" / source for source in COMMON), STORAGE / "host/typed_device.c")
+    # Only the mutated translation unit needs recompilation within this run.
+    objects = [common]
+    for source, original in ((codec, CODEC), (pio, PIO), (sweep, SWEEP)):
+        obj = (common.with_suffix(f".{original.stem}.o") if source == original
+               else directory / f"{original.stem}.o")
+        if not obj.exists():
+            _compile(cc, (*flags, f"-I{STORAGE / 'host'}", "-c"), obj, source)
+        objects.append(obj)
     binary = directory / "typed-storage-device"
-    _compile(cc, flags, binary, common, codec, pio)
+    _compile(cc, flags, binary, *objects)
     return binary
 
 
@@ -139,6 +148,34 @@ def _version_controls(cc: str, work: Path) -> None:
                f"{name}: compiled defect survived or missed its oracle: {rejected.stderr}")
 
 
+def _sweep_controls(cc: str, work: Path) -> None:
+    source = SWEEP.read_text(encoding="utf-8")
+    for name, before, after, oracle in (
+        ("skip-saved", "!slots_empty(unit->saved, sizeof(unit->saved) / sizeof(unit->saved[0])) ||",
+         "", "sweep_controls(&s, 0)"),
+        ("omit-owned", "unit->owned_count == 1u &&", "", "sweep_controls(&s, 0)"),
+        ("ignore-publication", "(s->bitmap & k->retired_mask) != k->retired_mask ||",
+         "", "sweep_controls(&s, 0)"),
+        ("premature-release", "s->attempt.phase != SWEPT",
+         "(s->attempt.phase != SWEPT && s->attempt.phase != VOS_RESIDENT_SCALAR_COMPLETE)",
+         "!vos_resident_native_release(&s)"),
+        ("no-final-pass", "if (!swept(s)) return 0;\n    struct vos_resident_owner",
+         "struct vos_resident_owner", "sweep_controls(&s, 1)"),
+        ("grant-after-release", "vos_resident_grants(owner, 0u);", "",
+         "owner->common.grants == 0u"),
+        ("snapshot-residue", "memset(&s->attempt.closed, 0, sizeof(s->attempt.closed));", "",
+         "memcmp(s.attempt.closed.backing[i].bytes, zero"),
+    ):
+        ensure(source.count(before) == 1, f"{name}: expected one resident sweep edit site")
+        mutated = work / f"{name}.c"
+        mutated.write_text(source.replace(before, after), encoding="utf-8", newline="\n")
+        binary = _build(cc, work / name, FIXED, sweep=mutated)
+        rejected = subprocess.run([binary, "reuse"], cwd=binary.parent, capture_output=True,
+                                  text=True, check=False, timeout=20)
+        ensure(rejected.returncode == 1 and oracle in rejected.stderr,
+               f"{name}: compiled defect survived or missed its oracle: {rejected.stderr}")
+
+
 def _native() -> None:
     cc = shutil.which("cc")
     if cc is None:
@@ -161,6 +198,7 @@ def _native() -> None:
         ensure(results[0] == results[1], "fixed PIO dispatch changed ordered publication or wire bytes")
         _codec_drift(cc, Path(tmp), image)
         _version_controls(cc, Path(tmp))
+        _sweep_controls(cc, Path(tmp))
 
 
 def cases() -> list[Case]:
