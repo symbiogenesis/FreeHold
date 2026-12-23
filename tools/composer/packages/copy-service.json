@@ -143,6 +143,10 @@
       "sha256": "a125c6edbef14a021ba50902da174353eb00f14bb8642fb7810db1431254cc00"
     },
     {
+      "path": "tools/vos/composition_packet.py",
+      "sha256": "13a32d8700d9d350aebce7d02ae6f836b68b090834f159fc2af0510420ffc71a"
+    },
+    {
       "path": "tools/vos/config.py",
       "sha256": "e7df4b5decb75ec4b49e89c946a43de22f69aa8bc26289a8c227240a5a0e39da"
     },
@@ -195,8 +199,20 @@
       "sha256": "a1ac805757fb2de1b762ff596cbf66910f89907d8a3ead49cf6d44f22007559c"
     },
     {
+      "path": "tools/vos/encoding_sites.py",
+      "sha256": "21017a88b308e4b3421680613d3d61d2c406de946db7fb8823cf1e3348a758ca"
+    },
+    {
       "path": "tools/vos/env.py",
       "sha256": "8fbdd88fbb8aa2202850d65718ecaa0931143ce12da5ed57e5e0e0e5477704c2"
+    },
+    {
+      "path": "tools/vos/fixed_boot.py",
+      "sha256": "c703713715bfd3cb5930e7050931b7ab36d7735ac06b2087e60ee8088d18e772"
+    },
+    {
+      "path": "tools/vos/fixed_composition.py",
+      "sha256": "7231e623f5b6cf2022814db12bb35d43b473fadce58640958e7b26b91278e228"
     },
     {
       "path": "tools/vos/gallina.py",
@@ -296,7 +312,11 @@
     },
     {
       "path": "tools/vos/scalar_join.py",
-      "sha256": "e2c37ef709072f20ba00367594660231750b0952d3e62890946f7e1331299377"
+      "sha256": "af690e4b09c1a30936b90f4dff01ba4e606ecca4fe548c07c1c5761ef6bf78fa"
+    },
+    {
+      "path": "tools/vos/scalar_wiring.py",
+      "sha256": "94240121a9f4798ed00dfb96b48f782d84657b57973d3285a3781d4bd2699e21"
     },
     {
       "path": "tools/vos/schema.py",

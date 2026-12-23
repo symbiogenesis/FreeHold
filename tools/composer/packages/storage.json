@@ -16,7 +16,7 @@
     },
     {
       "path": "components/storage/src/resident_reads.c",
-      "sha256": "d665a530711eb6a193209cd187b94e61002189a7a07a8263b0ab4c130801720a"
+      "sha256": "02bcb63d61c07db43aae8fd1daa2d7a8928f16aac20603a84ecbc2a0c60daf38"
     },
     {
       "path": "components/storage/src/resident_scalar.c",
@@ -44,7 +44,7 @@
     },
     {
       "path": "components/storage/include/vos_resident_reads.h",
-      "sha256": "96920793aecabafef2ef80508b1bea9bcffa7aec1e917a491cb808c6b156ce95"
+      "sha256": "5eb163b72ad502ee2fcfef16be0f8497ee8dbcc7374693fa96038bfd764d3615"
     },
     {
       "path": "components/storage/include/vos_resident_scalar.h",
@@ -52,7 +52,7 @@
     },
     {
       "path": "components/storage/include/vos_storage_publish.h",
-      "sha256": "9026bc29a845a2094851c634ec10c9c18e66ca3d4b60c513b687a4d510e18f27"
+      "sha256": "f60200ea6a993fc9c5d080c3b8ba855b902e1da6e99529c16396a37ad74b215e"
     },
     {
       "path": "components/storage/include/vos_storage_wire.h",
@@ -112,11 +112,11 @@
     },
     {
       "path": "components/storage/src/storage_typed_pio.c",
-      "sha256": "60f5aea9dc52cc1ff5479ed155b418e38fb8b2737c7ae9ddea8705391f5e14f8"
+      "sha256": "7255346e790449d677172186713ee86bec482ac6322fd0fcdc13ff22ef7e49ab"
     },
     {
       "path": "components/storage/include/vos_storage_typed_pio.h",
-      "sha256": "36fdf8f468bb25a58fdb7e3f26ae7b9dccde90f755ced44fae56bee34cd6c204"
+      "sha256": "2a1bf823a38386aa9ef25e69b3b193f1a0d5e26ec13398e1694744748526ff93"
     }
   ],
   "interfaces": [
@@ -131,7 +131,7 @@
       "id": "resident-reads-boundary",
       "source": {
         "path": "components/storage/resident-reads.md",
-        "sha256": "ee215817f1deca714113ca6ed45b21d952cf0bb5a8d9088b862b3d54ca49ba3d"
+        "sha256": "2da068df4a2f6b221e5fbe7b122a82499a95ecb3d4bdc159fdd22ae094fb10d8"
       }
     },
     {

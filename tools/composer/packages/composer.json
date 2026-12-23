@@ -120,7 +120,7 @@
     },
     {
       "path": "tools/vos/capability_observer.py",
-      "sha256": "e00b4d0db2a9fe3b4a0a2131f144b7ab4d7d0f1fe575a5e3d43a4faf4b92dcb3"
+      "sha256": "bba4da8bfe254f41ded457cb11e6a2e9b586f72971b7bde51c6b5fc532817697"
     },
     {
       "path": "tools/vos/capability_reachability.py",
@@ -244,7 +244,7 @@
     },
     {
       "path": "tools/vos/copy_switch_trace.py",
-      "sha256": "8b2c9a1d1e5937eeba39e670295bc4ea7518fa0ba40790141ff6557d71bc719c"
+      "sha256": "77e7e57ee3d410ff0d5e9c8f1020676ab4aa12dadac063544f14602302929dd8"
     },
     {
       "path": "tools/vos/copy_target.py",
