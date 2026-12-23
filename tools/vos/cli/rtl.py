@@ -10,6 +10,7 @@ Subcommands:
 - `scalarcheck`: compare staged instruction decode and exercise branch and capability units.
 - `sramcheck`: exercise scalar SRAM ordering, forwarding and mapped revocation.
 - `flatcheck`: elaborate and exercise the cache-free scalar memory port.
+- `scalar-run`: boot the staged core on the ordered bus and check capability traffic.
 - `block-image-check`: run the RTL block device against the synchronous host image.
 - `device-port-check`: exercise mapped UART, persistent block and revocation transactions.
 - `scalar-bus-check`: exercise ordered SRAM, DTB and device access across AXI channels.
@@ -35,15 +36,18 @@ from pathlib import Path
 from typing import cast
 
 from vos import (
+    asm,
     block_authority,
     cli,
     config,
     device_registers,
     device_regs,
+    dialect,
     env,
     provenance,
     receipts,
     rtl_decode,
+    rtl_execution,
     rtl_vectors,
     rtl_width,
     sailbundle,
@@ -411,9 +415,9 @@ def cmd_device_regs(_args: argparse.Namespace) -> int:
     return 0
 
 
-def _run_bench(root: Path, work: Path, sources: tuple[str, ...], *, top: str, name: str,
-               flags: tuple[str, ...] = ()) -> int:
-    """Build and execute a standalone Verilator testbench and retain both logs."""
+def _build_bench(root: Path, work: Path, sources: tuple[str, ...], *, top: str, name: str,
+                 flags: tuple[str, ...] = ()) -> int:
+    """Build a standalone Verilator testbench and retain its log."""
     work.mkdir(parents=True, exist_ok=True)
     out: list[str] = []
     binary = _require_verilator(out)
@@ -427,6 +431,14 @@ def _run_bench(root: Path, work: Path, sources: tuple[str, ...], *, top: str, na
     (work / "build.log").write_text(built.stdout + built.stderr, encoding="utf-8")
     if built.returncode:
         print(built.stdout + built.stderr)
+        return 1
+    return 0
+
+
+def _run_bench(root: Path, work: Path, sources: tuple[str, ...], *, top: str, name: str,
+               flags: tuple[str, ...] = ()) -> int:
+    """Build and execute a standalone Verilator testbench and retain both logs."""
+    if _build_bench(root, work, sources, top=top, name=name, flags=flags):
         return 1
     checked = subprocess.run([str(work / "obj_dir" / name)], capture_output=True,
                              text=True, check=False, cwd=work)
@@ -962,6 +974,71 @@ def _elaborate(binary: str, root: Path, files: FileList, ast: Path,
     return done.returncode, []
 
 
+def _execution_inputs(root: Path, sources: tuple[str, ...]) -> dict[str, object]:
+    """Identify the selected trees, curated sources and ABI of the simulated core."""
+    owners = (*sources, FORMAT_PACKAGE, ADAPTER_PACKAGE, WIDTH_PACKAGE, provenance.CONFIG,
+              FLAT_PORT.authored, rtl_width.REGISTRY, "tools/vos/rtl_width.py",
+              "tools/vos/cli/rtl.py", "tools/vos/rtl_execution.py", "tools/vos/rtltrace.py",
+              "tools/vos/capability_traffic.py", "tools/vos/capability_observer.py",
+              "tools/vos/cli/model.py", "tools/vos/asm.py", "tools/vos/image.py",
+              "tools/vos/trace.py", "tools/vos/differential.py", "model/config/verifiedos.json",
+              "corpus/manifest.json", "corpus/base-integer.s", "corpus/mul-div.s",
+              "corpus/cap-memory.s", "corpus/cap-revoke.s")
+    revisions = {name: subprocess.run(["git", "-C", str(root / name), "rev-parse", "HEAD"],
+                                      capture_output=True, text=True, check=True).stdout.strip()
+                 for name in (".", CORE, PRIM_UPSTREAM)}
+    return {"revisions": revisions, "verilator": VERILATOR_PIN, "fetch": "canonical-32",
+            "sources": {rel: receipts.digest(root / rel) for rel in owners}}
+
+
+def cmd_scalar_run(args: argparse.Namespace) -> int:
+    """Run the staged core and the ordered bus together in the lane's simulator."""
+    try:
+        return _scalar_run(args.integer)
+    except (OSError, TypeError, ValueError, KeyError, dialect.AsmError, subprocess.SubprocessError,
+            sailbundle.BundleError) as error:
+        print(f"FAIL scalar execution: {error}")
+        return 1
+
+
+def _scalar_run(integer: bool) -> int:
+    root = find_root()
+    work = _equiv_dir(env.load()) / "scalar-run"
+    top = "vos_scalar_core_tb"
+    bench = f"tools/cheri-equiv/{top}.sv"
+    sources = (*GENERATED, *DEVICE_SOURCES, *SRAM_SOURCES, SCALAR_BUS,
+               "tools/rvfi-harness/vos_rvfi_frame_v2_pkg.sv",
+               "tools/rvfi-harness/vos_rvfi_frame_v2.sv",
+               "tools/rvfi-harness/vos_rvfi_gpr_probe.sv", bench)
+    inputs = _execution_inputs(root, sources)
+    _check_device_registers(root)
+    _check_soc_map(root, sailbundle.load(root))
+    files = _file_list(root, root / provenance.CONFIG, (*SUBSTITUTIONS, FLAT_PORT))
+    if files.refusals or FLAT_PORT not in files.taken:
+        raise ValueError(f"incomplete flat port substitution: {files.refusals}")
+    staged = rtl_width.stage(root, files.lines, work)
+    listing = work / "core.f"
+    listing.write_text("\n".join(staged.lines) + "\n", encoding="utf-8")
+    prim = root / PRIM
+    flags = ("-Wno-fatal", "-j", str(env.worker_jobs(2048, label="scalar execution")),
+             f"+define+VOS_TEST_BASE=64'h{asm.TEXT_BASE:x}",
+             *(arg for rel in PRIM_LIBRARIES for arg in ("-y", str(prim / rel))),
+             f"+incdir+{(prim / PRIM_ASSERTIONS).parent}",
+             "+define+PRIM_DEFAULT_IMPL=prim_pkg::ImplGeneric", "-f", str(listing))
+    if _build_bench(root, work, sources, top=top, name="scalar-run", flags=flags):
+        return 1
+    lines = (root / bench).read_text(encoding="utf-8").splitlines()
+    changed = staged.changed_lines | {(root / bench).resolve(): frozenset(range(1, len(lines) + 1))}
+    findings = _curated_width_findings(root, work / "build.log", changed)
+    if findings:
+        raise ValueError("\n".join(findings))
+    report, observations = rtl_execution.run(root, work, integer=integer)
+    if _execution_inputs(root, sources) != inputs:
+        raise ValueError("scalar inputs changed during compilation or simulation")
+    receipts.write(report, {"inputs": inputs, **observations})
+    return 0
+
+
 def cmd_flatcheck(_args: argparse.Namespace) -> int:
     """Run the cache-free arm and its focused transport bench against one staging."""
     root = find_root()
@@ -1391,6 +1468,7 @@ COMMANDS: cli.Table = {
     "scalarcheck": (cmd_scalarcheck, "test the staged decoder, branch and capability units"),
     "sramcheck": (cmd_sramcheck, "check scalar SRAM ordering, forwarding and mapped revocation"),
     "flatcheck": (cmd_flatcheck, "check cache-free core elaboration and ordered memory port handshakes"),
+    "scalar-run": (cmd_scalar_run, "run the staged core on the ordered bus with capability workloads"),
     "device-regs": (cmd_device_regs, "emit wrapper register constants from their owners"),
     "devicescheck": (cmd_devicescheck, "check register constants and execute standalone devices"),
     "block-image-check": (cmd_block_image_check, "exercise standalone RTL against a persistent host image"),
@@ -1408,6 +1486,9 @@ COMMANDS: cli.Table = {
 
 
 def _flags(name: str, sub: argparse.ArgumentParser) -> None:
+    if name == "scalar-run":
+        sub.add_argument("--integer", action="store_true",
+                         help="also compare base-integer and mul-div against a live Sail simulator")
     if name == "install":
         sub.add_argument("--jobs", type=cli.positive_int, metavar="N",
                          help="worker override (default: available CPUs limited by memory)")
