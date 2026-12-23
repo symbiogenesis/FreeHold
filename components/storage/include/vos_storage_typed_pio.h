@@ -94,14 +94,14 @@ int vos_storage_typed_replace_resident_pio(
 /* Exact-checkpoint completion. Authenticate the entire backing, including
  * for a zero-length request, without device I/O. */
 int vos_storage_typed_verify_resident_pio(
-    void *verification, const struct vos_resident_identity *identity,
+    vos_resident_verification verification, const struct vos_resident_identity *identity,
     const uint8_t *bytes, size_t length);
 
 /* Also permit one direct rollbackable user-data successor when the old
  * generation was and remains pinned and its exact key and bytes remain
  * authenticated under the active tree. */
 int vos_storage_typed_verify_retained_pio(
-    void *verification, const struct vos_resident_identity *identity,
+    vos_resident_verification verification, const struct vos_resident_identity *identity,
     const uint8_t *bytes, size_t length);
 
 /* Insert or batch-insert payloads in specification order. Extent descriptors

@@ -12,12 +12,6 @@
 #include "vos_tree_update.h"
 #include "vos_typed_tree.h"
 
-/* The target takes the fixed typed PIO source route. Native controls may
- * select that route independently of the target pointer and MMIO ABI. */
-#if defined(VOS_STORAGE_TARGET) && !defined(VOS_STORAGE_FIXED_TYPED_PIO)
-#define VOS_STORAGE_FIXED_TYPED_PIO
-#endif
-
 enum {
     VOS_STORAGE_MAX_ARENA_NODES = 64u,
     VOS_STORAGE_MAX_BLOCK_BYTES = 128u,

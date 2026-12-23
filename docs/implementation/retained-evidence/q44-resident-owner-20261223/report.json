@@ -1,0 +1,445 @@
+{
+  "compiler": [
+    {
+      "build_receipt": "present",
+      "compiler_sha256": "72f7895dafb721732fbc31c8cd48fd0ac9d900dadc4f704405a5bd5d133cce7a",
+      "kind": "fresh clean build with post-compilation pre-query seal and fresh complete kernel audit",
+      "revision": "916797e3d57b71d659f54ef0dbf72927357c543d",
+      "source_count": 571,
+      "toolchain": {
+        "lock_sha256": "982f22ed4165415d83b9fc73fd0337b6c49e9db732dd930c00e1d53726506cdf",
+        "menhir": {
+          "executable_sha256": "2f76189c74d9628b13f5970fa51b662f535c3b90fe8777243f048ccea5e3be16",
+          "package": "menhir",
+          "reported_version": "menhir, version 20260209",
+          "version": "20260209"
+        },
+        "ocaml": {
+          "executable_sha256": "8cdaa808b53af2d8bcefecc51d632ca65babd1c0318798aa3fea77ea91d0cf95",
+          "package": "ocaml-base-compiler",
+          "reported_version": "4.14.4",
+          "version": "4.14.4"
+        },
+        "prover": {
+          "executable_sha256": "ef64deb234272eaf236610d0e8f30978d682e9fc4daf1dce4349ed6c2256f404",
+          "package": "rocq-core",
+          "reported_version": "The Rocq Prover, version 9.3.0\ncompiled with OCaml 4.14.4",
+          "version": "9.3.0"
+        }
+      }
+    },
+    {
+      "/mnt/c/Users/symbi/source/repos/FreeHold/.worktrees/fhring23/tools/opam/contained-compiler.lock": "982f22ed4165415d83b9fc73fd0337b6c49e9db732dd930c00e1d53726506cdf",
+      "/root/build/lane-q39-replan-20261203/qual-v2-1/qualified/compiler/build-inputs.json": "3eaccd1e6e383513e8e0aed4ebb65aab0fe23d17184c67cbdbcc1516b10224a9",
+      "/root/build/lane-q39-replan-20261203/qual-v2-1/qualified/compiler/build-result.json": "fb6da50bc59e521d9266e23edd58f2c192845bb7cd2e609d99c67148257cb56f"
+    }
+  ],
+  "controls": {
+    "common-write": {
+      "code": 0,
+      "command": [
+        "/root/build/verifiedos-model/c_emulator/sail_riscv_sim",
+        "--config",
+        "/mnt/c/Users/symbi/source/repos/FreeHold/.worktrees/fhring23/model/config/verifiedos.json",
+        "--trace-commit",
+        "--inst-limit",
+        "2000000",
+        "/root/build/lane-fhring23/trial2/common-write/resident.elf"
+      ],
+      "compiler": {
+        "argv": [
+          "/root/build/lane-q39-replan-20261203/qual-v2-1/qualified/compiler/ccomp",
+          "-Werror",
+          "-fverifiedos-typed",
+          "-DVOS_STORAGE_TARGET",
+          "-I/mnt/c/Users/symbi/source/repos/FreeHold/.worktrees/fhring23/components/storage/include",
+          "-fverifiedos-profile",
+          "/mnt/c/Users/symbi/source/repos/FreeHold/.worktrees/fhring23/model/config/verifiedos.json",
+          "-fverifiedos-composition",
+          "/mnt/c/Users/symbi/source/repos/FreeHold/.worktrees/fhring23/docs/implementation/retained-evidence/m53d-numeric-updater-lowering-20261129/composition.json",
+          "-S",
+          "common-write.i",
+          "-o",
+          "common-write.s"
+        ],
+        "exit": 0,
+        "lines": 10517,
+        "preprocess": {
+          "argv": [
+            "/root/build/lane-q39-replan-20261203/qual-v2-1/qualified/compiler/ccomp",
+            "-Werror",
+            "-fverifiedos-typed",
+            "-DVOS_STORAGE_TARGET",
+            "-I/mnt/c/Users/symbi/source/repos/FreeHold/.worktrees/fhring23/components/storage/include",
+            "-fverifiedos-profile",
+            "/mnt/c/Users/symbi/source/repos/FreeHold/.worktrees/fhring23/model/config/verifiedos.json",
+            "-fverifiedos-composition",
+            "/mnt/c/Users/symbi/source/repos/FreeHold/.worktrees/fhring23/docs/implementation/retained-evidence/m53d-numeric-updater-lowering-20261129/composition.json",
+            "-E",
+            "common-write.c",
+            "-o",
+            "/root/build/lane-fhring23/trial2/common-write/common-write.i"
+          ],
+          "cwd": "/root/build/lane-fhring23/trial2",
+          "exit": 0,
+          "said": "",
+          "source_sha256": "22069174bb33bc218070c07d8e1db59e318af3ece6649e25163c4250fc2f24e8"
+        },
+        "preprocessed_sha256": "e7db03d1093a16b17363faf7ef744fb5fef80dd3886488ae65b4257cb323ae78",
+        "said": "",
+        "stream_sha256": "372f524085d92a0959efcf6b9e347b7e3003fe89b8e1b784323cc2c922ebab5a"
+      },
+      "digest": "8ac197edfb6eb0fcf11dccaff4ce878007a0fb940481859a83f5b3fc6910b5ea",
+      "elf_sha256": "83c81188d6a20370ea399697e759aa6e6ee08e57a2da60035d3a2b0877013e5f",
+      "instructions": 1587493,
+      "records": 3156353,
+      "text_bytes": 40140,
+      "verdict": "pass",
+      "windows": [
+        {
+          "base": 2147564152,
+          "begins": 4,
+          "close_order": 773361,
+          "common": 8,
+          "completions": 12,
+          "end": 2147565800,
+          "open_order": 43824,
+          "other_stack": 24177,
+          "output": 2147563640,
+          "output_bytes": 512,
+          "output_stores": 1028,
+          "private": 28,
+          "private_start": 2147565704,
+          "verified_payload_bytes": 1024
+        },
+        {
+          "base": 2147564152,
+          "begins": 4,
+          "close_order": 1566931,
+          "common": 8,
+          "completions": 12,
+          "end": 2147565800,
+          "open_order": 837694,
+          "other_stack": 24177,
+          "output": 2147563640,
+          "output_bytes": 512,
+          "output_stores": 1028,
+          "private": 28,
+          "private_start": 2147565704,
+          "verified_payload_bytes": 1024
+        }
+      ]
+    },
+    "hidden-reacquire": {
+      "code": 0,
+      "command": [
+        "/root/build/verifiedos-model/c_emulator/sail_riscv_sim",
+        "--config",
+        "/mnt/c/Users/symbi/source/repos/FreeHold/.worktrees/fhring23/model/config/verifiedos.json",
+        "--trace-commit",
+        "--inst-limit",
+        "2000000",
+        "/root/build/lane-fhring23/trial2/hidden-reacquire/resident.elf"
+      ],
+      "compiler": {
+        "argv": [
+          "/root/build/lane-q39-replan-20261203/qual-v2-1/qualified/compiler/ccomp",
+          "-Werror",
+          "-fverifiedos-typed",
+          "-DVOS_STORAGE_TARGET",
+          "-I/mnt/c/Users/symbi/source/repos/FreeHold/.worktrees/fhring23/components/storage/include",
+          "-fverifiedos-profile",
+          "/mnt/c/Users/symbi/source/repos/FreeHold/.worktrees/fhring23/model/config/verifiedos.json",
+          "-fverifiedos-composition",
+          "/mnt/c/Users/symbi/source/repos/FreeHold/.worktrees/fhring23/docs/implementation/retained-evidence/m53d-numeric-updater-lowering-20261129/composition.json",
+          "-S",
+          "hidden-reacquire.i",
+          "-o",
+          "hidden-reacquire.s"
+        ],
+        "exit": 0,
+        "lines": 10505,
+        "preprocess": {
+          "argv": [
+            "/root/build/lane-q39-replan-20261203/qual-v2-1/qualified/compiler/ccomp",
+            "-Werror",
+            "-fverifiedos-typed",
+            "-DVOS_STORAGE_TARGET",
+            "-I/mnt/c/Users/symbi/source/repos/FreeHold/.worktrees/fhring23/components/storage/include",
+            "-fverifiedos-profile",
+            "/mnt/c/Users/symbi/source/repos/FreeHold/.worktrees/fhring23/model/config/verifiedos.json",
+            "-fverifiedos-composition",
+            "/mnt/c/Users/symbi/source/repos/FreeHold/.worktrees/fhring23/docs/implementation/retained-evidence/m53d-numeric-updater-lowering-20261129/composition.json",
+            "-E",
+            "hidden-reacquire.c",
+            "-o",
+            "/root/build/lane-fhring23/trial2/hidden-reacquire/hidden-reacquire.i"
+          ],
+          "cwd": "/root/build/lane-fhring23/trial2",
+          "exit": 0,
+          "said": "",
+          "source_sha256": "1ee8c064f2eb577477a1302ebefe30a7b0433ba05507298100f4dd0d73e4944c"
+        },
+        "preprocessed_sha256": "0216b83ff4b0e4dfc5672bdc3ed0449bc32ec90ffec080660dfc07a0b27c61c2",
+        "said": "",
+        "stream_sha256": "20a2b2cd3596712f1abc2e4914923514c8ff1094df98b6c395c54ea533109840"
+      },
+      "digest": "6a476e0be43e94b62cbc5ffa4f6879800c49774afe950dae290c380681494b4c",
+      "elf_sha256": "601a819db5dc4640ffd54350b09336e1c08a9f2a3ae61ee3eb6c3dab5eca50a9",
+      "instructions": 1587397,
+      "records": 3156121,
+      "text_bytes": 40092,
+      "verdict": "pass",
+      "windows": [
+        {
+          "base": 2147564152,
+          "begins": 4,
+          "close_order": 773313,
+          "common": 4,
+          "completions": 12,
+          "end": 2147565800,
+          "open_order": 43824,
+          "other_stack": 24177,
+          "output": 2147563640,
+          "output_bytes": 512,
+          "output_stores": 1028,
+          "private": 28,
+          "private_start": 2147565704,
+          "verified_payload_bytes": 1024
+        },
+        {
+          "base": 2147564152,
+          "begins": 4,
+          "close_order": 1566835,
+          "common": 4,
+          "completions": 12,
+          "end": 2147565800,
+          "open_order": 837646,
+          "other_stack": 24177,
+          "output": 2147563640,
+          "output_bytes": 512,
+          "output_stores": 1028,
+          "private": 28,
+          "private_start": 2147565704,
+          "verified_payload_bytes": 1024
+        }
+      ]
+    },
+    "replacement-touch": {
+      "code": 0,
+      "command": [
+        "/root/build/verifiedos-model/c_emulator/sail_riscv_sim",
+        "--config",
+        "/mnt/c/Users/symbi/source/repos/FreeHold/.worktrees/fhring23/model/config/verifiedos.json",
+        "--trace-commit",
+        "--inst-limit",
+        "2000000",
+        "/root/build/lane-fhring23/trial2/replacement-touch/resident.elf"
+      ],
+      "compiler": {
+        "argv": [
+          "/root/build/lane-q39-replan-20261203/qual-v2-1/qualified/compiler/ccomp",
+          "-Werror",
+          "-fverifiedos-typed",
+          "-DVOS_STORAGE_TARGET",
+          "-I/mnt/c/Users/symbi/source/repos/FreeHold/.worktrees/fhring23/components/storage/include",
+          "-fverifiedos-profile",
+          "/mnt/c/Users/symbi/source/repos/FreeHold/.worktrees/fhring23/model/config/verifiedos.json",
+          "-fverifiedos-composition",
+          "/mnt/c/Users/symbi/source/repos/FreeHold/.worktrees/fhring23/docs/implementation/retained-evidence/m53d-numeric-updater-lowering-20261129/composition.json",
+          "-S",
+          "replacement-touch.i",
+          "-o",
+          "replacement-touch.s"
+        ],
+        "exit": 0,
+        "lines": 10502,
+        "preprocess": {
+          "argv": [
+            "/root/build/lane-q39-replan-20261203/qual-v2-1/qualified/compiler/ccomp",
+            "-Werror",
+            "-fverifiedos-typed",
+            "-DVOS_STORAGE_TARGET",
+            "-I/mnt/c/Users/symbi/source/repos/FreeHold/.worktrees/fhring23/components/storage/include",
+            "-fverifiedos-profile",
+            "/mnt/c/Users/symbi/source/repos/FreeHold/.worktrees/fhring23/model/config/verifiedos.json",
+            "-fverifiedos-composition",
+            "/mnt/c/Users/symbi/source/repos/FreeHold/.worktrees/fhring23/docs/implementation/retained-evidence/m53d-numeric-updater-lowering-20261129/composition.json",
+            "-E",
+            "replacement-touch.c",
+            "-o",
+            "/root/build/lane-fhring23/trial2/replacement-touch/replacement-touch.i"
+          ],
+          "cwd": "/root/build/lane-fhring23/trial2",
+          "exit": 0,
+          "said": "",
+          "source_sha256": "9902474c44f206a58d6e0d8d7a0f16261cd73bbe452b2935e92a3613677437fb"
+        },
+        "preprocessed_sha256": "bcaf15834441035dc43650cb62dc622d694b63255563f66afb5a70cd38cfbc5e",
+        "said": "",
+        "stream_sha256": "c1d750a80f488331f8637591a3a5a53e39211ecc75d189b7671efdb2a89935bd"
+      },
+      "digest": "9570159e1a247f2591a3fad2316ebd5f803ca67e1a9df1008fe5d8adc9c15403",
+      "elf_sha256": "e3bfd3fb1bd923003f9a62ae22c45d93c685ec0202c8ac44315341b0c4241cc3",
+      "instructions": 1587373,
+      "records": 3156089,
+      "text_bytes": 40080,
+      "verdict": "pass",
+      "windows": [
+        {
+          "base": 2147564152,
+          "begins": 4,
+          "close_order": 773301,
+          "common": 4,
+          "completions": 12,
+          "end": 2147565800,
+          "open_order": 43824,
+          "other_stack": 24177,
+          "output": 2147563640,
+          "output_bytes": 512,
+          "output_stores": 1028,
+          "private": 28,
+          "private_start": 2147565704,
+          "verified_payload_bytes": 1024
+        },
+        {
+          "base": 2147564152,
+          "begins": 4,
+          "close_order": 1566811,
+          "common": 4,
+          "completions": 12,
+          "end": 2147565800,
+          "open_order": 837634,
+          "other_stack": 24177,
+          "output": 2147563640,
+          "output_bytes": 512,
+          "output_stores": 1028,
+          "private": 28,
+          "private_start": 2147565704,
+          "verified_payload_bytes": 1024
+        }
+      ]
+    }
+  },
+  "development_simulator_sha256": "c29388da23bb6b2522672e3d7b2667ef0bf34182c953a910a6160f8f190fdd75",
+  "inputs": {
+    "components/storage/include/vos_crypto_client.h": "65883932ff10de5d345e79ac833258190e0b8bf31bbe2ac2b0a5fd62be1d9f1f",
+    "components/storage/include/vos_crypto_core.h": "679eccc29b72d1c934065e1f996de69ac4de6b5144d2084abdf2743ddfa10499",
+    "components/storage/include/vos_crypto_erase.h": "220fd462b9367e1ac1be65d166c7298362161d6da42cefc2dab19f85199d191c",
+    "components/storage/include/vos_node_image.h": "0c9bd066a3e2f42eec2b38b4b6f59c535a795b2216bc4102410ae7ec24270359",
+    "components/storage/include/vos_resident_reads.h": "5eb163b72ad502ee2fcfef16be0f8497ee8dbcc7374693fa96038bfd764d3615",
+    "components/storage/include/vos_resident_scalar.h": "1066192700ec93a79ccee7f66e4cf20420655b4921f97b727a2d76d852dfd7a2",
+    "components/storage/include/vos_storage_pio.h": "9c5647e209c1e14869cfb39127fc1fdc851b29ea386d354f7f4197641da0e132",
+    "components/storage/include/vos_storage_publish.h": "f60200ea6a993fc9c5d080c3b8ba855b902e1da6e99529c16396a37ad74b215e",
+    "components/storage/include/vos_storage_typed_pio.h": "2a1bf823a38386aa9ef25e69b3b193f1a0d5e26ec13398e1694744748526ff93",
+    "components/storage/include/vos_storage_wire.h": "1f0f3b972fa854c653a9b6324968bc487ba9fa58b81446f1ac5d6f4464405d21",
+    "components/storage/include/vos_tree_image.h": "19a78534dc3d9d40cf9f26cee7c67d580014543909b1979bbcb3ab4327319c06",
+    "components/storage/include/vos_tree_update.h": "2075969ec56e2d72864f4bafad8a1b97dfe30ec61426554f8149a84977a5dc0b",
+    "components/storage/include/vos_typed_entry.h": "73e7c0753a988247ec187a7410586928a1e83fa3024f0d02c68186ed47050728",
+    "components/storage/include/vos_typed_tree.h": "622c3134083580fa312dc8599358a987495addcbd577bfd1c66822b684346fbb",
+    "components/storage/src/resident_reads.c": "02bcb63d61c07db43aae8fd1daa2d7a8928f16aac20603a84ecbc2a0c60daf38",
+    "components/storage/test/resident_target.c": "8ff9067d05d5a5e4d315b4081ae91707a6c1c20f330b7b2b28d6326537f95bb4",
+    "docs/implementation/retained-evidence/m53d-numeric-updater-lowering-20261129/composition.json": "b8ef9ecb39a5488332f20e9e1932e77ec66247b372c950995e4e99515c9c6111",
+    "model/config/verifiedos.json": "7ff6f9dec6fbe0c164d52eea4862cc2cd29fd5d73fe59f498ca6011a1b6f88c2",
+    "tools/vos/asm.py": "89aa4fd77963291609a6756bc872c97f26aca61a4815fa0727a54b756da7de0b",
+    "tools/vos/compiler_diff.py": "6721079d2d47e5dbdb93e8ac40947b1da7259d65c8b9c7bc1eb9d9daaed0cfca",
+    "tools/vos/compiler_provenance.py": "f4d823746bb200d3ac0728f31dc4f08f8e8f7d6f6c793f80cf3730775de746f8",
+    "tools/vos/image.py": "439cae4cfba6c5924dacd1d97fc30618fb694520b21ce25b6e78042fed6a6f17",
+    "tools/vos/trace.py": "bd8c4e7fa21a4ab6f53cecf3e7e1f2b01fd5df009450c55465990cec407b9483"
+  },
+  "pristine": {
+    "code": 0,
+    "command": [
+      "/root/build/verifiedos-model/c_emulator/sail_riscv_sim",
+      "--config",
+      "/mnt/c/Users/symbi/source/repos/FreeHold/.worktrees/fhring23/model/config/verifiedos.json",
+      "--trace-commit",
+      "--inst-limit",
+      "2000000",
+      "/root/build/lane-fhring23/trial2/pristine/resident.elf"
+    ],
+    "compiler": {
+      "argv": [
+        "/root/build/lane-q39-replan-20261203/qual-v2-1/qualified/compiler/ccomp",
+        "-Werror",
+        "-fverifiedos-typed",
+        "-DVOS_STORAGE_TARGET",
+        "-I/mnt/c/Users/symbi/source/repos/FreeHold/.worktrees/fhring23/components/storage/include",
+        "-fverifiedos-profile",
+        "/mnt/c/Users/symbi/source/repos/FreeHold/.worktrees/fhring23/model/config/verifiedos.json",
+        "-fverifiedos-composition",
+        "/mnt/c/Users/symbi/source/repos/FreeHold/.worktrees/fhring23/docs/implementation/retained-evidence/m53d-numeric-updater-lowering-20261129/composition.json",
+        "-S",
+        "resident_target.i",
+        "-o",
+        "resident_target.s"
+      ],
+      "exit": 0,
+      "lines": 10487,
+      "preprocess": {
+        "argv": [
+          "/root/build/lane-q39-replan-20261203/qual-v2-1/qualified/compiler/ccomp",
+          "-Werror",
+          "-fverifiedos-typed",
+          "-DVOS_STORAGE_TARGET",
+          "-I/mnt/c/Users/symbi/source/repos/FreeHold/.worktrees/fhring23/components/storage/include",
+          "-fverifiedos-profile",
+          "/mnt/c/Users/symbi/source/repos/FreeHold/.worktrees/fhring23/model/config/verifiedos.json",
+          "-fverifiedos-composition",
+          "/mnt/c/Users/symbi/source/repos/FreeHold/.worktrees/fhring23/docs/implementation/retained-evidence/m53d-numeric-updater-lowering-20261129/composition.json",
+          "-E",
+          "resident_target.c",
+          "-o",
+          "/root/build/lane-fhring23/trial2/pristine/resident_target.i"
+        ],
+        "cwd": "/mnt/c/Users/symbi/source/repos/FreeHold/.worktrees/fhring23/components/storage/test",
+        "exit": 0,
+        "said": "",
+        "source_sha256": "8ff9067d05d5a5e4d315b4081ae91707a6c1c20f330b7b2b28d6326537f95bb4"
+      },
+      "preprocessed_sha256": "9f7f68939770e83571e40e5cd61f664d67492b298a01b24a09f53fd629269c3f",
+      "said": "",
+      "stream_sha256": "6f2c1059cd405e8165cc29c13e0b323d4d2d10d683bd8636b57bda59072d5f0d"
+    },
+    "digest": "b1c45d8d6933a6e8eb44e169d40dd2b372ce919c97b63a937da76120093537a4",
+    "elf_sha256": "2100909884caa3868babc075af95084d98f2e16801d28ffe52d9195511241a3d",
+    "instructions": 1587253,
+    "records": 3155825,
+    "text_bytes": 40020,
+    "verdict": "pass",
+    "windows": [
+      {
+        "base": 2147564152,
+        "begins": 4,
+        "close_order": 773241,
+        "common": 0,
+        "completions": 12,
+        "end": 2147565800,
+        "open_order": 43824,
+        "other_stack": 24177,
+        "output": 2147563640,
+        "output_bytes": 512,
+        "output_stores": 1028,
+        "private": 28,
+        "private_start": 2147565704,
+        "verified_payload_bytes": 1024
+      },
+      {
+        "base": 2147564152,
+        "begins": 4,
+        "close_order": 1566691,
+        "common": 0,
+        "completions": 12,
+        "end": 2147565800,
+        "open_order": 837574,
+        "other_stack": 24177,
+        "output": 2147563640,
+        "output_bytes": 512,
+        "output_stores": 1028,
+        "private": 28,
+        "private_start": 2147565704,
+        "verified_payload_bytes": 1024
+      }
+    ]
+  }
+}
