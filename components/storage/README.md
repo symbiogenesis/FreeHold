@@ -606,6 +606,27 @@ MMIO path under the qualified compiler.
 [Direct PIO development lowering](../../docs/implementation/retained-evidence/m53d-direct-pio-20261130/manifest.json),
 SHA256 `c5e84b0808fef66731e144252bdaae8d9b6944aa6df95118f0012d6c0c318263`.
 
+The current Q39 build of the [PIO stages](src/storage_pio.c) reproduces
+the emitted assembly digest from the [ordered device replay](#modeled-device-pio-client).
+The [scalar caller](src/storage_pio_target.s) also matches that replay byte
+for byte. The publication header has changed. The stack audit assembles the
+caller and current stages together and follows each public entry through its
+command selector, effect loop and restored return. The caller keeps a single
+272-byte frame live across successive stage calls. Including the deepest C
+call chain, the static displacement bound is 400 bytes for MMIO bind and 368
+bytes each for read, write and flush.
+
+The audit explores both sides of each data-dependent branch. For control-flow
+analysis alone it treats signed `blt` like `bltu`, preserving both successors.
+It assumes disjoint device and stack memory and intact frame links. Controls
+reject missing or repeated allocation, saved-link drift, an early return,
+stack-pointer clobbers through `c2` or `x2`, indirect and unresolved calls,
+wrong stage selection and a missing signed-branch target. The retained driver
+takes the checkout root, a fresh work directory, the qualified compiler and a
+fresh export directory. These bounds exclude the typed publisher and other
+callers, switcher, interrupts and stack capability placement.
+[Qualified target PIO stack bounds](../../docs/implementation/retained-evidence/m53d-qualified-pio-stack-20261223/manifest.json), SHA256 `52d81217855bb4ef181273363a8172bb8e5d9142fdb919a4f0fe3377ad9bd857`.
+
 The earlier PIO reopen preflight installed the canonical typed operation table
 and directly called
 [the canonical decoder](src/typed_tree.c#vos_typed_node_decode) when reconstructing

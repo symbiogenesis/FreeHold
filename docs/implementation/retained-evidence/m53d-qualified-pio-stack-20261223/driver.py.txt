@@ -1,0 +1,229 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Bound the target storage PIO assembly caller and qualified C stages together."""
+import gzip
+import hashlib
+import json
+import re
+import runpy
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+root, work, compiler, export = (Path(value).resolve() for value in sys.argv[1:])
+sys.path.insert(0, str(root / "tools"))
+from vos import asm, compiler_diff, compiler_provenance, receipts
+
+unit = root / "components/storage/src/storage_pio.c"
+adapter = unit.with_name("storage_pio_target.s")
+headers = root / "components/storage/include"
+reader = root / "docs/implementation/retained-evidence/m53d-typed-stack-20261129/stack.py.txt"
+inputs = [unit, adapter, reader, *sorted(headers.glob("*.h")),
+          root / "tools/vos/asm.py", root / "tools/vos/compiler_diff.py",
+          root / "tools/vos/compiler_provenance.py"]
+
+
+def identities():
+    return {str(p.relative_to(root)): receipts.digest(p) for p in inputs}
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+source_ids = identities()
+provenance, receipt_ids = compiler_provenance.read(compiler, root / compiler_provenance.LOCK)
+work.mkdir(parents=True, exist_ok=False)
+preprocessed = work / "storage_pio.i"
+stream = work / "storage_pio.s"
+flags = [str(compiler), "-Werror", "-fverifiedos-typed", "-DVOS_STORAGE_TARGET", f"-I{headers}"]
+preprocess = [*flags, "-E", str(unit), "-o", str(preprocessed)]
+compile_command = [*flags, "-S", str(preprocessed), "-o", str(stream)]
+for command in (preprocess, compile_command):
+    subprocess.run(command, check=True, timeout=180, cwd=work)
+assembly = stream.read_bytes()
+controller = assembly.decode("utf-8")
+driver = adapter.read_text(encoding="utf-8")
+assembler = asm.Assembler(compiler_diff.normalize(driver + "\n" + controller), "pio.s")
+sections, _, _ = assembler.assemble()
+checker = runpy.run_path(str(reader))
+
+# The historical reader explores both arms of bltu. Only its CFG input uses
+# this spelling for blt. The assembler above receives the unmodified stream.
+def graph_input(text):
+    return re.sub(r"(?m)^([ \t]*)blt(?=[ \t])", r"\1bltu", text)
+
+
+functions = checker["analyze"](graph_input(controller))
+c_text = preprocessed.read_text(encoding="utf-8")
+entries = set(re.findall(r"enum vos_storage_pio_result (vos_storage_pio_\w+)\(", c_text))
+stages = {name for name in functions if name.startswith("vos_")}
+public = {name for name in assembler.symbol_section if name.startswith("vos_")}
+if not entries or public != entries | stages or entries & stages:
+    raise ValueError("entry and stage identities differ from assembled exports")
+if any(assembler.symbol_section[name] != ".text" for name in public):
+    raise ValueError("PIO export outside text")
+capacities = re.findall(r'_Static_assert\(sizeof\(struct pio_transfer\) <= (\d+)u,', c_text)
+capacity, = map(int, capacities)
+frame = capacity + 16
+if not capacity or frame % 16:
+    raise ValueError("unaligned PIO frame")
+prologue = [
+    "cmove c6, c2", f"cincoffsetimm c2, c2, -{frame}",
+    f"sc c1, {capacity}(c2)", f"sc c6, {capacity + 8}(c2)",
+    "cmove c10, c2", "beqz x5, storage_pio_begin_command",
+]
+epilogue = [f"lc c1, {capacity}(c2)", f"lc c2, {capacity + 8}(c2)", "ret"]
+ordinary = {
+    "lc c5, 0(c2)", "ld x6, 8(c2)", "slli x6, x6, 3", "cincoffset c5, c5, x6",
+    "li x6, 1", "ld x12, 16(c2)", "fence iorw, iorw", "sd x12, 0(c5)",
+    "li x12, 0", "ld x12, 0(c5)", "cmove c10, c2", "li x11, 1", "lw x10, 24(c2)",
+}
+
+
+def audit(text):
+    """Explore the effect loop at one frame depth, tracking the x5 selector until entry."""
+    lines = [" ".join(line.partition("#")[0].split()) for line in text.splitlines()]
+    code = [line for line in lines if line]
+    if code[0] != ".text":
+        raise ValueError("missing text section")
+    labels = {}
+    for index, line in enumerate(code):
+        if re.fullmatch(r"\w+:", line):
+            if line[:-1] in labels:
+                raise ValueError("duplicate label")
+            labels[line[:-1]] = index
+    if {name for name in labels if name.startswith("vos_")} != entries:
+        raise ValueError("public adapter entries differ from target header")
+
+    def walk(entry):
+        pending = [(labels[entry], False, None)]
+        seen = set()
+        calls = set()
+        returns = set()
+        while pending:
+            state = pending.pop()
+            if state in seen:
+                continue
+            seen.add(state)
+            pc, active, selector = state
+            if pc >= len(code):
+                raise ValueError("adapter fallthrough")
+            line = code[pc]
+            if line == prologue[0]:
+                if active:
+                    raise ValueError("nested adapter frame")
+                if code[pc:pc + len(prologue)] != prologue or selector is None:
+                    raise ValueError("invalid frame or missing selector")
+                target = labels["storage_pio_begin_command"] if selector == 0 else pc + len(prologue)
+                pending.append((target, True, None))
+                continue
+            if line == epilogue[0]:
+                if not active or code[pc:pc + len(epilogue)] != epilogue:
+                    raise ValueError("invalid frame restore")
+                returns.add(pc)
+                continue
+            if line.startswith("j "):
+                target = line[2:]
+                if target not in labels:
+                    raise ValueError("unknown jump")
+                pending.append((labels[target], active, selector))
+                continue
+            if line.endswith(":"):
+                pass
+            elif not active:
+                if line in {"li x5, 0", "li x5, 1"}:
+                    selector = int(line[-1])
+                elif not re.fullmatch(
+                    r"(?:mv x1[0-6], x1[0-6]|li x1[0-6], [0-3]|cmove c1[0-6], (?:c1[0-6]|cnull))",
+                    line,
+                ):
+                    raise ValueError("unsupported unframed instruction: " + line)
+            elif match := re.fullmatch(r"(?:beqz x10|beq x10, x6), (\w+)", line):
+                if match[1] not in labels:
+                    raise ValueError("unknown branch")
+                pending.append((labels[match[1]], active, selector))
+            elif line.startswith("call "):
+                if line[5:] not in stages:
+                    raise ValueError("unresolved C stage: " + line)
+                calls.add(line[5:])
+            elif line not in ordinary:
+                raise ValueError("unsupported framed instruction: " + line)
+            pending.append((pc + 1, active, selector))
+
+        if not returns:
+            raise ValueError("no restored return")
+        begin = "begin_bind" if entry.endswith("_bind_mmio") else "begin_command"
+        if calls != {"vos_storage_pio_" + begin, "vos_storage_pio_commit_effect"}:
+            raise ValueError("wrong stage coverage")
+        peak, name = max((functions[callee]["peak_bytes"], callee) for callee in calls)
+        return {"calls": sorted(calls), "frame_bytes": frame, "peak_bytes": frame + peak,
+                "peak_path": [entry, "call", *functions[name]["peak_path"]]}
+
+    return {name: walk(name) for name in sorted(entries)}
+
+
+bounds = audit(driver)
+if {name for row in bounds.values() for name in row["calls"]} != stages:
+    raise ValueError("unaudited stage")
+
+
+def refusal(before, after, reason):
+    if driver.count(before) != 1:
+        raise ValueError("ambiguous adapter control site: " + before)
+    changed = driver.replace(before, after)
+    if reason != "unresolved C stage":
+        asm.Assembler(compiler_diff.normalize(changed + "\n" + controller), "control.s").assemble()
+    try:
+        audit(changed)
+    except ValueError as error:
+        if str(error).startswith(reason):
+            return str(error)
+        raise
+    raise ValueError("control survived: " + before)
+
+
+controls = {
+    "frame_overlap": refusal("c2, c2, -272", "c2, c2, -256", "invalid frame"),
+    "backlink_drift": refusal("lc c2, 264(c2)", "lc c2, 256(c2)", "invalid frame restore"),
+    "bypass_save": refusal("j storage_pio_enter", "j storage_pio_begin_command", "unsupported unframed"),
+    "repeated_allocation": refusal("j storage_pio_commit", "j storage_pio_enter", "nested adapter frame"),
+    "early_return": refusal("j storage_pio_commit", "ret", "unsupported framed instruction: ret"),
+    "stack_rebase": refusal("lw x10, 24(c2)", "cmove c2, c10", "unsupported framed instruction: cmove c2"),
+    "integer_stack_alias": refusal("li x11, 1", "li x2, 1", "unsupported framed instruction: li x2"),
+    "indirect_call": refusal("call vos_storage_pio_begin_bind", "cjalr cra, c10, 0", "unsupported framed instruction: cjalr"),
+    "unresolved_stage": refusal("call vos_storage_pio_commit_effect", "call absent", "unresolved C stage"),
+    "wrong_selector": refusal("li x5, 1", "li x5, 0", "wrong stage coverage"),
+}
+signed = re.findall(r"(?m)^\s*(blt[ \t].*?\.L\d+)$", controller)
+first = signed[0]
+controls["signed_branch_target"] = checker["control"](
+    graph_input(controller), graph_input(first), graph_input(first).split(".L")[0] + ".L999999",
+    "unknown local branch",
+)
+c_controls = checker["controls"]()
+if identities() != source_ids or not compiler_provenance.unchanged(receipt_ids):
+    raise ValueError("source or compiler receipts changed")
+if receipts.digest(compiler) != provenance["compiler_sha256"]:
+    raise ValueError("compiler changed")
+
+report = {
+    "scope": "Static csp displacement from target PIO entries through direct C calls. "
+             "Assumes disjoint IO and frame memory, preserved frame links, scalar ABI, "
+             "and unconstrained branch predicates except the adapter entry selector. "
+             "Excludes callers, switcher, interrupts, stack capability placement and execution.",
+    "compiler_provenance": provenance, "compiler_receipts_sha256": receipt_ids,
+    "source_sha256": source_ids, "driver_sha256": receipts.digest(Path(__file__)),
+    "preprocess_command": preprocess, "compile_command": compile_command,
+    "preprocessed_sha256": receipts.digest(preprocessed), "assembly_sha256": sha(assembly),
+    "sections": {s.name: {"bytes": len(s.data), "sha256": sha(s.data)} for s in sections},
+    "signed_branches": signed, "functions": functions, "entry_bounds": bounds,
+    "transfer_capacity": capacity, "controls": controls, "compiler_stack_controls": c_controls,
+    "passed": True,
+}
+export.mkdir(parents=True, exist_ok=False)
+(export / "storage_pio.s.gz").write_bytes(gzip.compress(assembly, mtime=0))
+(export / "report.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+shutil.copyfile(__file__, export / "driver.py.txt")
+print(json.dumps({"bounds": bounds, "sections": report["sections"], "controls": controls,
+                  "functions": len(functions)}, indent=2))

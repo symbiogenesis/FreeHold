@@ -1,0 +1,452 @@
+{
+  "assembly_sha256": "48a1b00eacd7b6233acf7f6d40a0b51d82957bcbad13ef835c326206a29aa92b",
+  "compile_command": [
+    "/root/build/lane-q39-replan-20261203/qual-v2-1/qualified/compiler/ccomp",
+    "-Werror",
+    "-fverifiedos-typed",
+    "-DVOS_STORAGE_TARGET",
+    "-I/mnt/c/Users/symbi/source/repos/FreeHold/.worktrees/december-service/components/storage/include",
+    "-S",
+    "/root/build/lane-december-service/pio-checked/storage_pio.i",
+    "-o",
+    "/root/build/lane-december-service/pio-checked/storage_pio.s"
+  ],
+  "compiler_provenance": {
+    "build_receipt": "present",
+    "compiler_sha256": "72f7895dafb721732fbc31c8cd48fd0ac9d900dadc4f704405a5bd5d133cce7a",
+    "kind": "fresh clean build with post-compilation pre-query seal and fresh complete kernel audit",
+    "revision": "916797e3d57b71d659f54ef0dbf72927357c543d",
+    "source_count": 571,
+    "toolchain": {
+      "lock_sha256": "982f22ed4165415d83b9fc73fd0337b6c49e9db732dd930c00e1d53726506cdf",
+      "menhir": {
+        "executable_sha256": "2f76189c74d9628b13f5970fa51b662f535c3b90fe8777243f048ccea5e3be16",
+        "package": "menhir",
+        "reported_version": "menhir, version 20260209",
+        "version": "20260209"
+      },
+      "ocaml": {
+        "executable_sha256": "8cdaa808b53af2d8bcefecc51d632ca65babd1c0318798aa3fea77ea91d0cf95",
+        "package": "ocaml-base-compiler",
+        "reported_version": "4.14.4",
+        "version": "4.14.4"
+      },
+      "prover": {
+        "executable_sha256": "ef64deb234272eaf236610d0e8f30978d682e9fc4daf1dce4349ed6c2256f404",
+        "package": "rocq-core",
+        "reported_version": "The Rocq Prover, version 9.3.0\ncompiled with OCaml 4.14.4",
+        "version": "9.3.0"
+      }
+    }
+  },
+  "compiler_receipts_sha256": {
+    "/mnt/c/Users/symbi/source/repos/FreeHold/.worktrees/december-service/tools/opam/contained-compiler.lock": "982f22ed4165415d83b9fc73fd0337b6c49e9db732dd930c00e1d53726506cdf",
+    "/root/build/lane-q39-replan-20261203/qual-v2-1/qualified/compiler/build-inputs.json": "3eaccd1e6e383513e8e0aed4ebb65aab0fe23d17184c67cbdbcc1516b10224a9",
+    "/root/build/lane-q39-replan-20261203/qual-v2-1/qualified/compiler/build-result.json": "fb6da50bc59e521d9266e23edd58f2c192845bb7cd2e609d99c67148257cb56f"
+  },
+  "compiler_stack_controls": {
+    "active_frame_tail": "unsupported instruction in entry: cjal cnull, bridge",
+    "conditional_call": "unresolved callee unreachable",
+    "indirect_call": "unsupported instruction in entry: cjalr cra, c10, 0",
+    "indirect_tail": "unrecognized restored transfer in bridge: cjalr cnull, c10, 0",
+    "ordinary_call_retains_frame_tail_call_reuses_it": {
+      "calls": [
+        "bridge"
+      ],
+      "frame_bytes": 32,
+      "peak_bytes": 96,
+      "peak_path": [
+        "entry",
+        "call",
+        "bridge",
+        "tail",
+        "helper"
+      ],
+      "tail_calls": []
+    },
+    "recursive_call": "recursive call path at entry",
+    "restoration_bypass": "unsupported instruction in entry: lc c2, 0(c2)",
+    "stack_rebase": "unsupported instruction in entry: cmove c2, c10",
+    "unknown_local_branch": "unknown local branch in entry: j .L2",
+    "unresolved_call": "unresolved callee missing"
+  },
+  "controls": {
+    "backlink_drift": "invalid frame restore",
+    "bypass_save": "unsupported unframed instruction: call vos_storage_pio_begin_command",
+    "early_return": "unsupported framed instruction: ret",
+    "frame_overlap": "invalid frame or missing selector",
+    "indirect_call": "unsupported framed instruction: cjalr cra, c10, 0",
+    "integer_stack_alias": "unsupported framed instruction: li x2, 1",
+    "repeated_allocation": "nested adapter frame",
+    "signed_branch_target": "unknown local branch in abort_effect: bltu x15, x31, .L999999",
+    "stack_rebase": "unsupported framed instruction: cmove c2, c10",
+    "unresolved_stage": "unresolved C stage: call absent",
+    "wrong_selector": "wrong stage coverage"
+  },
+  "driver_sha256": "044825d2b94dd237b250547fdfd3c4c9851221e117338ef45e29a6cbfd28a3d4",
+  "entry_bounds": {
+    "vos_storage_pio_bind_mmio": {
+      "calls": [
+        "vos_storage_pio_begin_bind",
+        "vos_storage_pio_commit_effect"
+      ],
+      "frame_bytes": 272,
+      "peak_bytes": 400,
+      "peak_path": [
+        "vos_storage_pio_bind_mmio",
+        "call",
+        "vos_storage_pio_begin_bind",
+        "call",
+        "read_word",
+        "call",
+        "request",
+        "call",
+        "abort_effect",
+        "call",
+        "complete"
+      ]
+    },
+    "vos_storage_pio_flush": {
+      "calls": [
+        "vos_storage_pio_begin_command",
+        "vos_storage_pio_commit_effect"
+      ],
+      "frame_bytes": 272,
+      "peak_bytes": 368,
+      "peak_path": [
+        "vos_storage_pio_flush",
+        "call",
+        "vos_storage_pio_commit_effect",
+        "call",
+        "stage_word",
+        "call",
+        "write_word",
+        "call",
+        "request",
+        "call",
+        "abort_effect",
+        "call",
+        "complete"
+      ]
+    },
+    "vos_storage_pio_read": {
+      "calls": [
+        "vos_storage_pio_begin_command",
+        "vos_storage_pio_commit_effect"
+      ],
+      "frame_bytes": 272,
+      "peak_bytes": 368,
+      "peak_path": [
+        "vos_storage_pio_read",
+        "call",
+        "vos_storage_pio_commit_effect",
+        "call",
+        "stage_word",
+        "call",
+        "write_word",
+        "call",
+        "request",
+        "call",
+        "abort_effect",
+        "call",
+        "complete"
+      ]
+    },
+    "vos_storage_pio_write": {
+      "calls": [
+        "vos_storage_pio_begin_command",
+        "vos_storage_pio_commit_effect"
+      ],
+      "frame_bytes": 272,
+      "peak_bytes": 368,
+      "peak_path": [
+        "vos_storage_pio_write",
+        "call",
+        "vos_storage_pio_commit_effect",
+        "call",
+        "stage_word",
+        "call",
+        "write_word",
+        "call",
+        "request",
+        "call",
+        "abort_effect",
+        "call",
+        "complete"
+      ]
+    }
+  },
+  "functions": {
+    "abort_effect": {
+      "calls": [
+        "complete"
+      ],
+      "frame_bytes": 16,
+      "peak_bytes": 32,
+      "peak_path": [
+        "abort_effect",
+        "call",
+        "complete"
+      ],
+      "tail_calls": []
+    },
+    "after_poll": {
+      "calls": [
+        "abort_effect",
+        "read_word",
+        "write_word"
+      ],
+      "frame_bytes": 16,
+      "peak_bytes": 80,
+      "peak_path": [
+        "after_poll",
+        "call",
+        "write_word",
+        "call",
+        "request",
+        "call",
+        "abort_effect",
+        "call",
+        "complete"
+      ],
+      "tail_calls": []
+    },
+    "complete": {
+      "calls": [],
+      "frame_bytes": 16,
+      "peak_bytes": 16,
+      "peak_path": [
+        "complete"
+      ],
+      "tail_calls": []
+    },
+    "finish_bind": {
+      "calls": [
+        "complete"
+      ],
+      "frame_bytes": 16,
+      "peak_bytes": 32,
+      "peak_path": [
+        "finish_bind",
+        "call",
+        "complete"
+      ],
+      "tail_calls": []
+    },
+    "read_data": {
+      "calls": [
+        "read_word",
+        "write_word"
+      ],
+      "frame_bytes": 16,
+      "peak_bytes": 80,
+      "peak_path": [
+        "read_data",
+        "call",
+        "write_word",
+        "call",
+        "request",
+        "call",
+        "abort_effect",
+        "call",
+        "complete"
+      ],
+      "tail_calls": []
+    },
+    "read_word": {
+      "calls": [
+        "request"
+      ],
+      "frame_bytes": 16,
+      "peak_bytes": 64,
+      "peak_path": [
+        "read_word",
+        "call",
+        "request",
+        "call",
+        "abort_effect",
+        "call",
+        "complete"
+      ],
+      "tail_calls": []
+    },
+    "request": {
+      "calls": [
+        "abort_effect"
+      ],
+      "frame_bytes": 16,
+      "peak_bytes": 48,
+      "peak_path": [
+        "request",
+        "call",
+        "abort_effect",
+        "call",
+        "complete"
+      ],
+      "tail_calls": []
+    },
+    "stage_word": {
+      "calls": [
+        "write_word"
+      ],
+      "frame_bytes": 16,
+      "peak_bytes": 80,
+      "peak_path": [
+        "stage_word",
+        "call",
+        "write_word",
+        "call",
+        "request",
+        "call",
+        "abort_effect",
+        "call",
+        "complete"
+      ],
+      "tail_calls": []
+    },
+    "supported_block_size": {
+      "calls": [],
+      "frame_bytes": 16,
+      "peak_bytes": 16,
+      "peak_path": [
+        "supported_block_size"
+      ],
+      "tail_calls": []
+    },
+    "vos_storage_pio_begin_bind": {
+      "calls": [
+        "complete",
+        "read_word",
+        "supported_block_size"
+      ],
+      "frame_bytes": 64,
+      "peak_bytes": 128,
+      "peak_path": [
+        "vos_storage_pio_begin_bind",
+        "call",
+        "read_word",
+        "call",
+        "request",
+        "call",
+        "abort_effect",
+        "call",
+        "complete"
+      ],
+      "tail_calls": []
+    },
+    "vos_storage_pio_begin_command": {
+      "calls": [
+        "complete",
+        "read_word"
+      ],
+      "frame_bytes": 16,
+      "peak_bytes": 80,
+      "peak_path": [
+        "vos_storage_pio_begin_command",
+        "call",
+        "read_word",
+        "call",
+        "request",
+        "call",
+        "abort_effect",
+        "call",
+        "complete"
+      ],
+      "tail_calls": []
+    },
+    "vos_storage_pio_commit_effect": {
+      "calls": [
+        "abort_effect",
+        "after_poll",
+        "finish_bind",
+        "read_data",
+        "read_word",
+        "stage_word",
+        "write_word"
+      ],
+      "frame_bytes": 16,
+      "peak_bytes": 96,
+      "peak_path": [
+        "vos_storage_pio_commit_effect",
+        "call",
+        "stage_word",
+        "call",
+        "write_word",
+        "call",
+        "request",
+        "call",
+        "abort_effect",
+        "call",
+        "complete"
+      ],
+      "tail_calls": []
+    },
+    "write_word": {
+      "calls": [
+        "request"
+      ],
+      "frame_bytes": 16,
+      "peak_bytes": 64,
+      "peak_path": [
+        "write_word",
+        "call",
+        "request",
+        "call",
+        "abort_effect",
+        "call",
+        "complete"
+      ],
+      "tail_calls": []
+    }
+  },
+  "passed": true,
+  "preprocess_command": [
+    "/root/build/lane-q39-replan-20261203/qual-v2-1/qualified/compiler/ccomp",
+    "-Werror",
+    "-fverifiedos-typed",
+    "-DVOS_STORAGE_TARGET",
+    "-I/mnt/c/Users/symbi/source/repos/FreeHold/.worktrees/december-service/components/storage/include",
+    "-E",
+    "/mnt/c/Users/symbi/source/repos/FreeHold/.worktrees/december-service/components/storage/src/storage_pio.c",
+    "-o",
+    "/root/build/lane-december-service/pio-checked/storage_pio.i"
+  ],
+  "preprocessed_sha256": "1c2e4274d7428f5b66e8e7d3cf2963eb5d0204f73a7d1839c6b1f993d7e38fb4",
+  "scope": "Static csp displacement from target PIO entries through direct C calls. Assumes disjoint IO and frame memory, preserved frame links, scalar ABI, and unconstrained branch predicates except the adapter entry selector. Excludes callers, switcher, interrupts, stack capability placement and execution.",
+  "sections": {
+    ".data": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    ".text": {
+      "bytes": 4480,
+      "sha256": "b4eacdbf5ff64f22851235a3675333feb6706ec96af66f078e23a2a2ab423f8c"
+    }
+  },
+  "signed_branches": [
+    "blt\tx15, x31, .L100"
+  ],
+  "source_sha256": {
+    "components/storage/include/vos_crypto_client.h": "65883932ff10de5d345e79ac833258190e0b8bf31bbe2ac2b0a5fd62be1d9f1f",
+    "components/storage/include/vos_crypto_core.h": "679eccc29b72d1c934065e1f996de69ac4de6b5144d2084abdf2743ddfa10499",
+    "components/storage/include/vos_crypto_erase.h": "220fd462b9367e1ac1be65d166c7298362161d6da42cefc2dab19f85199d191c",
+    "components/storage/include/vos_node_image.h": "0c9bd066a3e2f42eec2b38b4b6f59c535a795b2216bc4102410ae7ec24270359",
+    "components/storage/include/vos_resident_reads.h": "96920793aecabafef2ef80508b1bea9bcffa7aec1e917a491cb808c6b156ce95",
+    "components/storage/include/vos_resident_scalar.h": "1066192700ec93a79ccee7f66e4cf20420655b4921f97b727a2d76d852dfd7a2",
+    "components/storage/include/vos_storage_pio.h": "9c5647e209c1e14869cfb39127fc1fdc851b29ea386d354f7f4197641da0e132",
+    "components/storage/include/vos_storage_publish.h": "9026bc29a845a2094851c634ec10c9c18e66ca3d4b60c513b687a4d510e18f27",
+    "components/storage/include/vos_storage_typed_pio.h": "36fdf8f468bb25a58fdb7e3f26ae7b9dccde90f755ced44fae56bee34cd6c204",
+    "components/storage/include/vos_storage_wire.h": "1f0f3b972fa854c653a9b6324968bc487ba9fa58b81446f1ac5d6f4464405d21",
+    "components/storage/include/vos_tree_image.h": "19a78534dc3d9d40cf9f26cee7c67d580014543909b1979bbcb3ab4327319c06",
+    "components/storage/include/vos_tree_update.h": "2075969ec56e2d72864f4bafad8a1b97dfe30ec61426554f8149a84977a5dc0b",
+    "components/storage/include/vos_typed_entry.h": "73e7c0753a988247ec187a7410586928a1e83fa3024f0d02c68186ed47050728",
+    "components/storage/include/vos_typed_tree.h": "622c3134083580fa312dc8599358a987495addcbd577bfd1c66822b684346fbb",
+    "components/storage/src/storage_pio.c": "f709581006ce724ded53c9546bd7ff03063cd8d6b234dae20f07d95c0c0f6883",
+    "components/storage/src/storage_pio_target.s": "16d23f68519d573953bb41d8e8942a0245234f63c1ad8c247fedc6066daff761",
+    "docs/implementation/retained-evidence/m53d-typed-stack-20261129/stack.py.txt": "40be19bf22ba12f0d5cd5dc325df3b5f2ee000c2dbb685cd4caa8a6195969244",
+    "tools/vos/asm.py": "89aa4fd77963291609a6756bc872c97f26aca61a4815fa0727a54b756da7de0b",
+    "tools/vos/compiler_diff.py": "6721079d2d47e5dbdb93e8ac40947b1da7259d65c8b9c7bc1eb9d9daaed0cfca",
+    "tools/vos/compiler_provenance.py": "f4d823746bb200d3ac0728f31dc4f08f8e8f7d6f6c793f80cf3730775de746f8"
+  },
+  "transfer_capacity": 256
+}

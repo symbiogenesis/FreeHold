@@ -272,6 +272,76 @@ observations remain modeled. The installed protected call path, complete target
 writer inventory, lifetime correspondence and sweep before reuse remain open under
 [the resident contract](../../docs/implementation/contracts/resident-object-reads.md#qualification-and-controls).
 
+### Native sweep and reuse of private resident buffers
+
+The [native sweep](host/resident_sweep.c) handles the closed, stopped scalar
+fixture. Its [inventory](host/resident_sweep.h) names both actual holder
+records and their host capability slots. Each holder receives a handle and
+copied bytes. Neither holds a pointer into the storage owner's backing.
+After [scalar containment](#scalar-retirement-adapter), the first pass checks
+the publication, retired sets, epoch and unchanged owner snapshot. It scans
+all admitted units' saved slots, frame slots, grants, private bytes and
+external regions. Each region must cover exactly its declared record. No
+loan, device transfer, reader or reply may remain active.
+
+The second pass repeats those checks under dispatch exclusion before any
+backing write. Failure leaves the occupied slots in quarantine and consumes
+the attempt. Success removes the reader grants, clears the private payload
+snapshot and runs the owner's zeroing and release path. The observer checks
+every byte before each slot loses its occupancy charge. Kernel revocation
+bits stay set. Resuming the units requires fresh kernel roots and disjoint
+masks. Reader admission requires a new grant.
+
+The [typed device campaign](host/typed_device.c) publishes four versions in
+one authenticated batch per volume. Both slots fill and a third version
+refuses. After containment and sweep, those same slots serve versions three
+and four with increasing tokens and request numbers. Keeping the checkpoint
+fixed leaves the old receipts valid for their original bytes. Delayed closes,
+requests and crossed receipts cannot consume the new transfers. Each damage
+case runs in a separate process before the scan and again between the passes.
+The [compiled controls](../../tools/tests/test_storage_typed_device.py#_sweep_controls)
+challenge coverage, premature release, publication, a write behind the sweep
+cursor, grant removal and snapshot clearing.
+
+This finite host campaign reuses only the private payload buffers. Physical
+grant reuse, machine inventory completeness, register and bitmap observations,
+scheduled sweep cost and target sanitization remain with the
+[machine owners](../../docs/implementation/contracts/workflow-formal.md#concrete-retirement-adapters-and-qualification-order).
+
+### Paired recovery after native reuse
+
+The [device campaign](host/typed_device.c) keeps both recovered stores open
+on one serialized PIO device and one crypto core. Each store has a distinct
+volume, key slot, typed index, receipt set and resident owner. The two volumes
+contain the same plaintexts at matching version numbers. The active readers
+alternate across both versions of each volume after private buffer reuse.
+Both stores, the common resident records, the receipts and the shared
+crypto and device state remain read-only during this phase. Each request
+first presents the other volume's receipt. Only the correct receipt can
+deliver. The observer checks private and reply writes after each delivery.
+
+Each reset case starts from pending transfers on both volumes. In separate
+processes the fixture crashes one owner and loses the acknowledgement of
+each possible block read during its reopen. The failed open leaves its
+epoch unchanged. The shared device requires reset, so the peer must keep
+its pending transfers and withhold the replies. After reset, rebinding and
+authenticated reopen, the peer completes both transfers even while the
+crashed volume refuses a substituted block from the peer. The peer issues
+no device commands and its durable image stays unchanged.
+
+The fixture restores the original block and reopens the same adapter again.
+The successor uses separate backing while the crashed owner's bytes stay
+in quarantine. Old receipts fail despite identical key, generation and
+plaintext. Fresh admission returns the original bytes and delayed handles
+cannot consume either new request. The [compiled controls](../../tools/tests/test_storage_typed_device.py#_version_controls)
+remove the shared reset check, open-epoch advance or open-epoch binding.
+
+This test exercises native serialized calls with the modeled register
+transport. It keeps the device reset separate from a whole-machine power
+loss. The [installed storage and crypto paths](README.md#modeled-device-pio-client)
+and the [complete target writer inventory](../../docs/implementation/contracts/resident-object-reads.md#qualification-and-controls)
+remain open.
+
 ### Pinned predecessor
 
 `vos_storage_verify_retained_resident` adds a bounded rollbackable user-data
