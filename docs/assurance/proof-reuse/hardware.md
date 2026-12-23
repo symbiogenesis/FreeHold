@@ -694,10 +694,24 @@ capability and only when it permits loading capabilities. Enqueue the effective
 loaded value after permission attenuation and revocation, with its parent edge.
 Keep distinct effective permission sets during traversal, including two readings
 of the same granule through different parents. At a fixed point, split intervals
-at their endpoints and report the union of observed read, write and execute
-authority, with a shortest witness path for each excess interval or permission.
+at their endpoints and report the union of the checked permissions on each
+unsealed interval, with a shortest witness path for each excess right.
 Sealed entries can appear as callable endpoints. Their target state remains
 outside this data-reachability calculation.
+
+The synthetic composition schema selects the comparison. Version 1 checks
+read, write and execute, as does the retained copy reader. With
+`q49b-synthetic-composition-v2`, the same `allowed` intervals must name
+every permitted right in the [reader's vocabulary](../../../tools/vos/capability_reachability.py).
+The version 1 snapshot binds the exact composition bytes in both cases.
+Check effective rights after attenuation. An extra capability store over
+already writable bytes must have its own witness. When a shorter indirect
+route and a longer alias lead to the same authority, narrowing the root
+to exclude the shortcut must expose the remaining path. These
+[fixture controls](../../../tools/tests/test_capability_reachability.py)
+check interval unions. Another grant covering the same interval with the
+same right can mask a slot change, which the [installed wiring comparison](#installed-authority-and-isolation-probes)
+must check separately.
 
 The acceptance fixture follows a readable pointer to a second bounded area,
 terminates on a cycle and reports the exact path to an unexpectedly writable

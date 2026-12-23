@@ -119,8 +119,52 @@ def _revocation_uses_loaded_base() -> None:
            "used the storage address instead of the loaded base")
 
 
+def _competing_indirect_paths() -> None:
+    plan, snap = _document(COMPOSITION), _document(SNAPSHOT)
+    cells = _arr(snap["granules"])
+    _obj(cells[1])["value"] = _obj(cells[0])["value"]
+    _obj(cells[0])["value"] = {
+        "bounds": [72, 80], "cursor": 72, "tag": True, "seal_state": "unsealed",
+        "permissions": [*LOAD, "load-global", "load-mutable"],
+    }
+    _arr(snap["revoked"]).append({"address": 72, "value": False})
+    roots = _obj(snap["roots"])
+    _obj(roots["read-only"])["tag"] = False
+    ensure(_compare(plan, snap).excess == (Excess((128, 136), "write", ("arg", 72)),),
+           "earlier alias hid the shorter indirect witness")
+    _obj(roots["arg"])["bounds"] = [64, 72]
+    ensure(_compare(plan, snap).excess == (Excess((128, 136), "write", ("arg", 64, 72)),),
+           "narrowing the root did not expose the longer remaining route")
+
+
+def _effective_rights() -> None:
+    plan, snap = _document(COMPOSITION), _document(SNAPSHOT)
+    _obj(_arr(plan["allowed"])[0])["permissions"] = LOAD
+    _refused(plan, snap, "unknown or duplicate permission")
+    plan["schema"] = "q49b-synthetic-composition-v2"
+    plan["allowed"] = [
+        {"bounds": [64, 80], "permissions": [*LOAD, "global", "load-global", "load-mutable"]},
+        {"bounds": [128, 144], "permissions": [*LOAD, "global", "write"]},
+        {"bounds": [512, 520], "permissions": LOAD},
+    ]
+    child = _obj(_obj(_arr(snap["granules"])[0])["value"])
+    _arr(child["permissions"]).remove("store-capability")
+    baseline = _compare(plan, snap)
+    ensure(not baseline.excess, "allowed data store was refused")
+    _arr(child["permissions"]).append("store-capability")
+    result = _compare(plan, snap)
+    ensure(result.excess == (Excess((128, 144), "store-capability", ("arg", 64)),),
+           "the same writable bytes hid a capability store")
+    ensure(tuple(Interval(row.bounds, tuple(p for p in row.permissions if p != "store-capability"))
+                 for row in result.observed) == baseline.observed, "other observed rights changed")
+    _obj(_obj(snap["roots"])["arg"])["permissions"] = LOAD
+    ensure(not _compare(plan, snap).excess, "attenuated store authority counted as reachable")
+
+
 def _incomplete_states() -> None:
     plan, snap = _document(COMPOSITION), _document(SNAPSHOT)
+    _refused({**plan, "schema": "other"}, snap, "composition schema")
+    _refused(plan, {**snap, "schema": "other"}, "snapshot schema")
     roots = _obj(snap["roots"])
     root = roots.pop("arg")
     _refused(plan, snap, "root roster")
@@ -205,6 +249,8 @@ def cases() -> list[Case]:
     return [
         Case("bounded opaque argument, cycle and exact authority", _bounded_fixture),
         Case("weaker load, data-only read, shortest path and whole granule", _attenuation_and_shortest_witness),
+        Case("shorter indirect witness and longer alias", _competing_indirect_paths),
+        Case("effective permission increase on unchanged writable bytes", _effective_rights),
         Case("revocation keyed by loaded base", _revocation_uses_loaded_base),
         Case("incomplete or oversized observations and changed composition", _incomplete_states),
         Case("live CPU, raw restore and device handoff controls", _handoff_controls),

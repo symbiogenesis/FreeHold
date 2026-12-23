@@ -5,7 +5,8 @@ The [Q49b snapshot contract](../../docs/assurance/proof-reuse/hardware.md#capabi
 owns the population and interpretation. This reader consumes decoded values,
 not compressed capabilities or the architectural state of a running system.
 The composition fixes the complete root roster, readable RAM, opaque MMIO,
-and allowed direct access. The snapshot binds its exact bytes and carries one
+and allowed interval rights (v1 direct access, v2 all effective permissions
+on unsealed ranges). The snapshot binds its exact bytes and carries one
 decoded value per root and RAM granule, including cleared tags. Revocation
 entries use aligned loaded-base addresses and explicitly state even clear bits.
 The optional handoff projects resident and filtered-restore roots to Q22a's
@@ -255,10 +256,10 @@ def _walk(roots: dict[str, Capability], memory: Memory) -> tuple[Reachable, ...]
     return tuple(Reachable(cap, path) for cap, path in paths.items())
 
 
-def _authority(reachable: tuple[Reachable, ...],
-               allowed: tuple[Interval, ...]) -> tuple[tuple[Interval, ...], tuple[Excess, ...]]:
+def _authority(reachable: tuple[Reachable, ...], allowed: tuple[Interval, ...], *,
+               rights: frozenset[str] = ACCESS) -> tuple[tuple[Interval, ...], tuple[Excess, ...]]:
     direct = tuple(item for item in reachable if item.capability.seal_state == "unsealed"
-                   and ACCESS.intersection(item.capability.permissions))
+                   and rights.intersection(item.capability.permissions))
     endpoints = sorted({point for row in allowed for point in row.bounds}
                        | {point for row in direct for point in row.capability.bounds})
     observed = []
@@ -273,7 +274,7 @@ def _authority(reachable: tuple[Reachable, ...],
         for row in direct:
             cap = row.capability
             if cap.bounds[0] <= low < high <= cap.bounds[1]:
-                for permission in ACCESS.intersection(cap.permissions):
+                for permission in rights.intersection(cap.permissions):
                     witnesses.setdefault(permission, row.path)
         if witnesses:
             observed.append(Interval(bounds, tuple(sorted(witnesses))))
@@ -337,8 +338,14 @@ def compare(composition: bytes, snapshot: bytes) -> Comparison:
                                           "ram", "device", "allowed", "handoff"})
     snap = _object(_decode(snapshot), {"schema", "principal", "composition_sha256", "roots",
                                        "granules", "revoked", "handoff"})
-    if plan["schema"] != "q49b-synthetic-composition-v1" or snap["schema"] != "q49b-synthetic-snapshot-v1":
-        raise ValueError("only the synthetic Q49b fixture schemas are supported")
+    if snap["schema"] != "q49b-synthetic-snapshot-v1":
+        raise ValueError("unsupported synthetic Q49b snapshot schema")
+    if plan["schema"] == "q49b-synthetic-composition-v1":
+        rights = ACCESS
+    elif plan["schema"] == "q49b-synthetic-composition-v2":
+        rights = PERMISSIONS
+    else:
+        raise ValueError("unsupported synthetic Q49b composition schema")
     plan_hash = sha256(composition).hexdigest()
     principal = _name(plan["principal"])
     if snap["composition_sha256"] != plan_hash or snap["principal"] != principal:
@@ -353,11 +360,11 @@ def compare(composition: bytes, snapshot: bytes) -> Comparison:
     allowed = []
     for item in _array(plan["allowed"], MAX_GRANULES, "allowed intervals"):
         row = _object(item, {"bounds", "permissions"})
-        allowed.append(Interval(_span(row["bounds"], limit), _permissions(row["permissions"], ACCESS)))
+        allowed.append(Interval(_span(row["bounds"], limit), _permissions(row["permissions"], rights)))
     memory = _memory(plan, snap, limit)
     surviving = _handoff(plan["handoff"], snap["handoff"], limit, memory)
     reached = _walk(roots, memory)
-    observed, excess = _authority(reached, tuple(allowed))
+    observed, excess = _authority(reached, tuple(allowed), rights=rights)
     sentries = tuple(row for row in reached if row.capability.seal_state == "sentry"
                      and "execute" in row.capability.permissions)
     return Comparison(principal, plan_hash, sha256(snapshot).hexdigest(), "synthetic",
