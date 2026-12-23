@@ -3126,6 +3126,12 @@ Each entry states one atomic obligation with criteria sufficient to decide it. R
 · Accept: no session key is resident in an air-interface compartment.
 · Trace: CJ-CRYPTO-SPEC
 
+**R-12-044a** MUST: A failed Wi-Fi join preserves the saved credential. Only a trusted holder action can forget it or authorize replacement for the selected profile and network. Commit the exact authorized candidate only after it completes the authenticated association under R-12-043a through R-12-043f.
+· Accept: the credential owner keeps the saved binding and candidate separate. The radio receives only attempt-scoped credential handles. Match independent evidence of association to the profile, network security identity, candidate, current binding version and live attempt. A network name, radio status or timeout alone conveys no authority. Bound retries, time and storage at composition. Retire attempt handles on every terminal outcome. Invalidate outstanding attempts on replacement, forget, revocation, expiry or loss of authority. Never retry with a superseded credential or weaker configuration.
+· Accept: publish the binding or removal atomically as declared `Fresh` state under R-10-013b through R-10-013e. Acknowledge only after sealing. Prove that a failed join leaves the prior authorized binding intact. Allow an authorized forget while offline. Exercise absent and same-name impostor networks, dropped responses, wrong credentials, repeated timeouts, cancellation, concurrent replacement and forget, radio restart, late success and power cuts around publication and acknowledgement. Reopen the saved state independently. Reconnect with the prior valid credential after failure, with only the new one after replacement and with neither after forget. Replaying old media or completions must never restore retired authority.
+· Fail-closed: missing or stale association evidence prevents the join or replacement. Connectivity may be lost while the saved credential remains protected (R-17-030j).
+· Trace: CJ-CERISE, CJ-CRYPTO-SPEC, CJ-DEVTREE, CJ-VELUS
+
 **R-12-045** IS: The eUICC is the one tolerated foreign computer, contained as a register-slave crypto oracle for network authentication with zero platform authority: no DMA, no interrupt beyond its mailbox, nothing to grant.
 · Accept: its compromise costs cellular authentication and nothing else.
 · Trace: CJ-CERISE
@@ -6175,8 +6181,8 @@ Each entry states one atomic obligation with criteria sufficient to decide it. R
 · Accept: none of these failures forges, captures or broadens a grant. Check the reserved holder service bound under queue saturation separately from physical input or display loss.
 · Trace: CJ-NI
 
-**R-17-030j** IS: Fail-closed seam **the radio stack crash ⋈ connectivity**: a crash costs connectivity until restart and never platform integrity, the stack being wholly non-TCB (R-16-002).
-· Accept: contained exactly as intended, and the containment is what makes the restart the user's whole experience of it.
+**R-17-030j** IS: Fail-closed seam **radio failure ⋈ connectivity**. A crash stops the untrusted stack until restart (R-16-002). An unverified Wi-Fi join can cost connectivity without changing the saved credential (R-12-044a).
+· Accept: restart preserves platform integrity. Check that a failed join or delayed radio response cannot commit a replacement, resurrect a forgotten credential or prevent a later authorized retry once service returns.
 · Trace: CJ-CERISE
 
 **R-17-030k** IS: Fail-closed seam **the background floor ⋈ degradation**: the background share and its shape are R-17-005's.
