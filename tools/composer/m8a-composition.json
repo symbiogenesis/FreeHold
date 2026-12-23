@@ -299,7 +299,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/kernel.json",
-        "sha256": "12011eb64f7ac7bc7a3f3b86da08342a0752e21d5e414174bf79b4fa7828a5e4"
+        "sha256": "9eb8f34ddac6f3b4861941370cf4cfcc1ddf224b61f745ef0430c094df652a13"
       },
       "artifact_slot": "kernel-artifact",
       "entry": null,
@@ -327,7 +327,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/supervisor.json",
-        "sha256": "5a01fe91b9665cff04cabbea139f9b996408b07b8aa5f2900efae559d30be85d"
+        "sha256": "a1622f75c1032ad39dc4f0cd45754e8f43cb390aff12046fe1fe5d5c512a0e89"
       },
       "artifact_slot": "supervisor-artifact",
       "entry": null,
@@ -1270,7 +1270,7 @@
         },
         {
           "path": "docs/requirements-register.md",
-          "sha256": "3a840d868ac6dda4651710671ac001b1ba4735745bbe4e984501cbd08fe497aa"
+          "sha256": "d59c14f66e10caad39d6b45a074f49c96b3beeae332845383312d6936767c751"
         },
         {
           "path": "tools/vos/__init__.py",
@@ -1399,7 +1399,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/admission.json",
-        "sha256": "9593000c3a80edd607255a2d30121f27cb8a4e5d788d34ec11903f27f7fa6907"
+        "sha256": "5da8dbe11b9ddc57a6c017b78434dd82bafc1dd1959379949be58439f85da304"
       },
       "artifact_slot": "admission-artifact",
       "entry": null,
