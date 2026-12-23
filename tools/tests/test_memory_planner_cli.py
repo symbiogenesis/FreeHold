@@ -141,6 +141,16 @@ def native_and_relaxed_controls() -> None:
         ensure(code == 2 and "outside the checkout" in report["evidence"]["findings"][0],
                "guest builds refuse a checkout output directory")
         build.assert_not_called()
+        with tempfile.TemporaryDirectory() as directory:
+            guest = Path(directory).resolve()
+            lane = guest / "lane-worker"
+            build.return_value = {"status": "passed"}
+            with patch.object(cli.env, "BUILD_ROOT", guest), patch.object(cli.env, "lane_root", return_value=lane):
+                code, report = invoke(["demo-tflm"])
+            output = lane / "memory-planner-tflm"
+            build.assert_called_once_with(output=output)
+            ensure(code == 0 and report["status"] == "passed" and report["output_directory"] == str(output),
+                   "the TFLM report must identify the guest directory used by ArenaPlan")
 
 
 def baseline_route_and_unused_inputs() -> None:

@@ -11,7 +11,7 @@ certificate.
 ArenaPlan owns the portable commands, framework adapters, synthetic comparisons,
 native bridge sources and generic Rocq models. The [FreeHold command](../../tools/vos/cli/memory_planner.py)
 selects the supported options and defaults. FreeHold also owns the
-[guest builds and dependency pins](../../tools/memory-planner/README.md),
+[guest builds and dependency pins](../../tools/README.md#updating-arenaplan),
 local proof requirement manifests, [physical placement checks](contracts/protected-placement.md)
 and admission decisions.
 
