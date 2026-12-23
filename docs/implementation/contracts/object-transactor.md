@@ -74,6 +74,33 @@ floor/witness, next-boot and health-fallback observations. It owns those policy
 decisions and their refinement; it does not duplicate the storage transaction
 engine or treat a successful storage publication as generation admission.
 
-The target predicate runs `python tools/run.py model corpus` over the produced storage image. It stages a candidate through M5.3's device/storage path, refuses corrupted or misbound bytes before returning an object, verifies and publishes the candidate, and observes M3.5's next boot attest that root. A second run induces health failure and observes an allowed predecessor at the next boot. Both record the actual counter and witness pin, and failures publish no unverified generation.
+### Persistent update and fallback observations
+
+Adapt the [VioletOS staged update and reboot test](https://github.com/Immortal-Protocols/VioletOS/blob/9dd12980b26fe04e2988a78fe897cfa14e92ebfc/targets/qemu/test_system.py#L515-L551)
+to M5.4-ii's target campaign with `python tools/run.py model corpus`. Stage
+through the installed device and storage path. At staging, publication and
+each subsequent boot, independently decode the persisted slot copies,
+candidate and retained roots from the device image. Compare with the signed
+inputs, actual counter and witness pin, and the boot measurement. Flush only
+as the protocol directs. Drop all volatile state between runs and reopen the
+same media with the surviving RoT state. Neither the writer's in-memory
+selection nor its success message supplies the expected bytes.
+
+* Stage without flipping and reboot. The running slot remains unchanged.
+  Corrupted or misbound objects return no bytes and cannot enter publication.
+* Publish a verified candidate. Observe its measured trial boot, pass health
+  and reboot again to establish durable selection. Repeat from the initial
+  state with failed health. Require the exact eligible predecessor at the
+  next measured boot, including its [retained data interpretation](../storage-recovery-policy.md#predecessor-interpretation).
+* Repeat with a substituted predecessor, a raised floor and stale witness
+  evidence separately. Require the corresponding refusal. If no permitted
+  fallback remains, observe the recovery handoff. No failure authorizes an
+  unverified generation, reverses a pin or lowers a floor.
+
+Replay cuts on both sides of each durable transition. Check that no
+unpublished candidate becomes bootable merely by having a higher version.
+Each boot starts [before first unlock](../../spec.md#r-09-017). Confirm that
+protected data remains inaccessible to the restarted system until authorized
+unlock and that the admitted reader recovers acknowledged state afterward.
 
 The selected [storage recovery policy](../storage-recovery-policy.md), persistent image adapter, byte decoder/authentication bridge, executable storage package, health/escalation policy, root-publication interface and M3.5 boot/counter path are needed for that predicate. M6.2b owns proof checking; M6.2c owns the actual witness-evidence reader and its refinement. Until those joins exist, completing the reference artifact is partial M5.4 progress and cannot close the implementation item.
