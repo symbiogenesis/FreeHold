@@ -13,6 +13,9 @@
         "select": {},
         "ignore": {},
         "allowed-confusables": {},
+        "isort": {
+          "enum": [{"known-third-party": ["arenaplan"]}]
+        },
         "flake8-annotations": {
           "type": "object",
           "additionalProperties": false,

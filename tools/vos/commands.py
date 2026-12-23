@@ -141,7 +141,7 @@ COMMANDS: tuple[Command, ...] = (
     Command("static-memory", "vos.cli.static_memory",
             "capacity ledgers, placements, service transformations and reclamation research"),
     Command("arenaplan-pin", "vos.cli.arenaplan_pin",
-            "check the vendored ArenaPlan library or refresh it from a reviewed Git commit"),
+            "prepare or check ArenaPlan, or refresh its pin from a reviewed Git commit"),
     Command("memory-planner", "vos.cli.memory_planner",
             "portable checked layouts, retained baselines and framework demonstrations",
             lane="guest", host_ok=frozenset({"plan", "check", "solve", "verify", "demo", "contracts",

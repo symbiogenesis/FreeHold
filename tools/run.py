@@ -112,6 +112,16 @@ def main(argv: list[str] | None = None) -> int:
     if (code := toolenv.bootstrap(root, args)) is not None:
         return code
 
+    if name in {"memory-planner", "memory-certificates", "memory-candidates", "test", "typecheck"}:
+        from vos import arenaplan_pin
+
+        try:
+            arenaplan_pin.activate()
+        except (OSError, ValueError, subprocess.SubprocessError) as error:
+            print(f"Cannot prepare ArenaPlan: {error}\n"
+                  "For offline setup use arenaplan-pin prepare --repo PATH.", file=sys.stderr)
+            return 1
+
     module = import_module(command.module)
     return cast("Main", module.main)(rest)
 
