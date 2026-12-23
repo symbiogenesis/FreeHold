@@ -4648,7 +4648,8 @@ checked client and switcher branches, grants and access effects on both
 The three switcher cases and six installation cases passed. Changing a depth
 read to the edge selector failed even when both held zero. The controls also
 detected skipped and extra reads, a missing guard, lost tag and wrong register
-result.
+result. With the merged storage and scalar package identities at `f612dec2f`,
+all 13 cases in `test_scalar_join` passed.
 
 The two checks have no separate prior estimate. M7.1d-ii-b retains the
 installed roster, authenticated wiring and fresh execution. Q49b-ii retains
