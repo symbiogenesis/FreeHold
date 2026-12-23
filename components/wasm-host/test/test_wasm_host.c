@@ -96,6 +96,89 @@ static struct vos_whost_consent make_consent(const struct vos_whost_hash *digest
     return c;
 }
 
+static struct vos_whost_import_call bound_call(const struct vos_whost_slot *slot, uint32_t bit)
+{
+    return (struct vos_whost_import_call){
+        .handle = {.act_id = slot->act_id, .epoch = slot->epoch, .group_id = slot->group_id,
+                   .import_bit = bit, .scope_ok = 1u},
+        .op_id = 42u, .reply_epoch = slot->epoch, .yield_bounded = 1u
+    };
+}
+
+static int matches_edit(const struct vos_whost_slot *slot, const struct vos_whost_bundle *edit)
+{
+    const struct vos_whost_bundle *active = &slot->active_bundle;
+    return slot->has_active_bundle && active->module_len == edit->module_len &&
+           active->assets_len == edit->assets_len &&
+           memcmp(active->module_bytes, edit->module_bytes, edit->module_len) == 0 &&
+           memcmp(active->assets_bytes, edit->assets_bytes, edit->assets_len) == 0 &&
+           memcmp(active->bundle_digest.bytes, edit->bundle_digest.bytes, VOS_WHOST_DIGEST_BYTES) == 0;
+}
+
+static int try_edit(const struct vos_whost_bundle *original, const struct vos_whost_bundle *edit)
+{
+    const struct vos_whost_policy policy = default_policy();
+    uint8_t key[VOS_WHOST_KEY_BYTES];
+    fill_key(0x32u, key);
+    struct vos_whost_pool pool;
+    const struct vos_whost_consent open = make_consent(&original->bundle_digest, "AppAlpha", 1u);
+    const struct vos_whost_consent preview = make_consent(&edit->bundle_digest, "AppAlpha", 2u);
+    CHECK(vos_whost_pool_init(&pool, &policy, key, original->init_mem_pages + edit->init_mem_pages)
+              == VOS_WHOST_OK &&
+          vos_whost_prepare(&pool, 0u, original) == VOS_WHOST_OK &&
+          vos_whost_launch(&pool, 0u, &open, 0x01u, 0u, 71u) == VOS_WHOST_OK,
+          "could not launch original app");
+    const struct vos_whost_import_call live = bound_call(&pool.slots[0], 0x01u);
+    CHECK(vos_whost_prepare(&pool, 1u, edit) == VOS_WHOST_OK &&
+          !pool.slots[1].start_executed && !pool.slots[1].new_grants_spent &&
+          vos_whost_launch(&pool, 1u, &preview, 0u, 0u, 72u) == VOS_WHOST_OK &&
+          matches_edit(&pool.slots[1], edit) && pool.slots[1].group_id != live.handle.group_id &&
+          pool.slots[1].act_id != live.handle.act_id && pool.slots[1].active_grants_mask == 0u &&
+          pool.avail_pages == 0u, "preview did not get a separate grant-free activation");
+    const struct vos_whost_import_call denied = bound_call(&pool.slots[1], 0x04u);
+    uint32_t reply = 0u;
+    CHECK(vos_whost_invoke_import(&pool, 1u, &live, &reply) == VOS_WHOST_ERR_HANDLE_SCOPE &&
+          vos_whost_invoke_import(&pool, 1u, &denied, &reply) == VOS_WHOST_ERR_OVER_SCOPED_GRANT &&
+          reply == 0u, "preview accepted live authority or answered an ungranted import");
+    CHECK(vos_whost_invoke_import(&pool, 0u, &live, &reply) == VOS_WHOST_OK &&
+          vos_whost_cancel_begin(&pool, 1u) == VOS_WHOST_OK &&
+          vos_whost_invoke_import(&pool, 0u, &live, &reply) == VOS_WHOST_OK &&
+          vos_whost_enter_sweeping(&pool, 1u) == VOS_WHOST_OK &&
+          vos_whost_sweep_and_zeroize(&pool, 1u) == VOS_WHOST_OK &&
+          vos_whost_complete_reuse(&pool, 1u) == VOS_WHOST_OK &&
+          pool.avail_pages == edit->init_mem_pages && pool.slots[1].session_key == 0u,
+          "preview cancellation disturbed the original or failed to release its reservation");
+
+    const struct vos_whost_consent keep = make_consent(&edit->bundle_digest, "AppAlpha", 3u);
+    struct vos_whost_replace_req request = {
+        .candidate = *edit, .consent = &keep, .new_grants_mask = 0x04u,
+        .transition_reserved = 1u, .commit_authorized = 1u, .durable_policy_ok = 1u,
+        .post_commit_ok = 1u, .acked_durable_digest = make_digest(0x74u)
+    };
+    struct vos_whost_bundle *changed = &request.candidate;
+    changed->assets_bytes[0] ^= 1u;
+    CHECK(vos_whost_compute_closure_digest(changed, &changed->closure_digest) == VOS_WHOST_OK &&
+          vos_whost_compute_bundle_digest(changed, &changed->bundle_digest) == VOS_WHOST_OK &&
+          vos_whost_replace(&pool, 0u, &request, 73u) == VOS_WHOST_ERR_CONSENT_DIGEST_MISMATCH &&
+          vos_whost_invoke_import(&pool, 0u, &live, &reply) == VOS_WHOST_OK,
+          "asset substitution bypassed Keep consent or closed the original");
+    request.candidate = *edit;
+    CHECK(vos_whost_replace(&pool, 0u, &request, 73u) == VOS_WHOST_OK &&
+          pool.slots[0].act_id != live.handle.act_id && pool.slots[0].act_id != denied.handle.act_id &&
+          pool.slots[0].active_grants_mask == 0x04u && pool.slots[0].session_key == 73u &&
+          matches_edit(&pool.slots[0], edit), "Keep did not start the reviewed edit fresh");
+    struct vos_whost_import_call current = bound_call(&pool.slots[0], 0x04u);
+    current.reply_epoch = denied.reply_epoch;
+    reply = 0u;
+    CHECK(vos_whost_invoke_import(&pool, 0u, &denied, &reply) == VOS_WHOST_ERR_HANDLE_SCOPE &&
+          vos_whost_invoke_import(&pool, 0u, &current, &reply) == VOS_WHOST_ERR_EPOCH_MISMATCH &&
+          reply == 0u, "retired preview identity reached replacement");
+    current.reply_epoch = current.handle.epoch;
+    CHECK(vos_whost_invoke_import(&pool, 0u, &current, &reply) == VOS_WHOST_OK &&
+          reply == current.handle.epoch, "fresh replacement import refused");
+    return 0;
+}
+
 int main(void)
 {
     const struct vos_whost_policy pol = default_policy();
@@ -171,18 +254,7 @@ int main(void)
           "distinct group launch failed");
 
     /* 4. InvokeImport positive + cross-instance, stale epoch, pool-cap export, tagged transport. */
-    struct vos_whost_import_call call;
-    memset(&call, 0, sizeof(call));
-    call.handle.act_id = pool.slots[0].act_id;
-    call.handle.epoch = pool.slots[0].epoch;
-    call.handle.group_id = pool.slots[0].group_id;
-    call.handle.import_bit = 0x01u;
-    call.handle.scope_ok = 1u;
-    call.op_id = 42u;
-    call.exports_pool_cap = 0u;
-    call.tagged_transport = 0u;
-    call.reply_epoch = pool.slots[0].epoch;
-    call.yield_bounded = 1u;
+    struct vos_whost_import_call call = bound_call(&pool.slots[0], 0x01u);
 
     uint32_t rep_ep = 0u;
     CHECK(vos_whost_invoke_import(&pool, 0u, &call, &rep_ep) == VOS_WHOST_OK &&
@@ -366,6 +438,7 @@ int main(void)
     CHECK(pool.slots[0].epoch == 3u && pool.slots[0].epoch_retired == 1u,
           "exhausted epoch wrapped or failed to retire");
 
+    CHECK(try_edit(&app_a, &app_b) == 0, "edit preview lifecycle failed");
     printf("wasm_host_test: ok\n");
     return 0;
 }
