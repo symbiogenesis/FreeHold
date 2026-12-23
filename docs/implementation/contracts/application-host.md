@@ -4,7 +4,7 @@ Q34f-i supplies the [bounded C host](../../../components/wasm-host/README.md) an
 [lifecycle model](../../../proofs/WasmAppHost.v). Q34f-ii retains live interpreter
 and producer integration, native yields, adapter refinement and target measurements.
 Q34g owns interpreter refinement, and Q34h owns the resident guest compiler and
-bundle producer. R-14-013e through R-14-013h govern the host in the
+bundle producer. R-14-013e through R-14-013j govern the host in the
 [requirements register](../../requirements-register.md). Native builds follow
 the [editor compatibility contract](compatibility.md) and use successor generations.
 
@@ -158,6 +158,56 @@ A launch record is private profile data used by the shell to open a bundle.
 It does not register a format handler or rewrite the signed routing graph.
 The separate packaged-web profile remains R-14-008h's contract; the same-session
 host does not silently inherit a browser, DOM, WASI namespace or native bridge.
+
+### Try this edit
+
+[Violet Agent](https://github.com/Immortal-Protocols/VioletOS/blob/9dd12980b26fe04e2988a78fe897cfa14e92ebfc/companion/mac/README.md#L26-L31)
+lets the user inspect a proposed app and follow its build on an emulator.
+For [FreeHold's preview](../../spec.md#r-14-013j), the holder can try a local
+edit while the original app continues working. An
+[agent](../../spec.md#r-12-085e) can submit source through its authorized
+build interface. Its description and the candidate's pixels cannot approve an edit.
+
+1. **Try.** Bind a fresh, expiring proposal to the current profile and app
+   activation, exact checked bundle including assets, preview and intended
+   replacement adapters, sample fixture and reserved preview binding. Prepare
+   executes no guest code. Launch the candidate in a different composed host,
+   domain and application group after checking the actual preview adapters,
+   object proof and resource bounds. Admit only bounded sample input, private
+   scratch and output to a dedicated preview surface. Deny other effects
+   locally, including requests for prompts. Refuse a required import that
+   cannot run under these limits. Never fall back to the live app's resources.
+2. **Review.** Only the [holder](../../spec.md#r-12-081b) opens the trusted
+   review. Compare the checked descriptors for added, removed and changed
+   interfaces. Separately show the old binding's live grants and the candidate's
+   proposed initial access, including the object or destination, operation,
+   rights and expiry. Highlight widening even on an unchanged interface.
+   Bind both comparisons to the proposal outside guest memory. No truncated
+   display or guest-supplied summary can authorize Keep.
+3. **Discard or Keep.** Stop preview ingress and execution, cancel or finish
+   pending work, revoke, sweep and sanitize. Discard, expiry, cancellation,
+   crash or fault invalidates the proposal. Keep needs a fresh holder action.
+   After preview retirement, run ordinary Prepare and Replace on the reviewed
+   closure with the live adapters and their own evidence, current consent,
+   reservations and durable-state policy. At commit, check the proposal,
+   retirement receipt and all reviewed identities and access scopes together
+   and consume the decision once. Start fresh with no preview mutations,
+   pending replies, handles, approvals or checkpoints. A changed proposal
+   requires new review. Preserve the ordinary failure boundary on each side
+   of commit.
+
+Exercise a local edit that changes the result on sample input and can handle
+denial of a network request at start. Check that review shows the new request
+even if the agent omits it. Observe zero network dispatches, writes to live
+data and consent requests from preview. Discard and check the original
+document and binding. Repeat with Keep and check the exact bundle and fresh
+binding against the first live effect. Independently change one asset, one
+grant scope and the original activation after review. Reject each stale
+decision and its replay. Delay a preview reply across host reuse and reject it
+even for identical bytes. Exhaust the preview reservation, interrupt cleanup
+and cut power before and after replacement commit. Verify the recovered
+bundle and acknowledged work. Measure the original app's response and all
+overlapping reservations, including quarantine, under the desktop workload.
 
 ## Capacity, scheduling and reuse
 
