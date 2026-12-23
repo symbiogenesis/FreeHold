@@ -7,10 +7,10 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+from arenaplan import adapters
 from arenaplan import cli as portable
 
 from vos import arenaplan_pin, env
-from vos import memory_planner_adapters as adapters
 from vos.corpus import find_root
 
 
@@ -46,8 +46,10 @@ def run(args: argparse.Namespace, inputs: dict[str, str]) -> dict[str, Any]:
             if name not in {"action", "json"}:
                 raise ValueError(f"--{name.replace('_', '-')} is unsupported by demo-tflm")
         root = find_root()
-        output = env.lane_root(env.lane_of(root)) / "memory-planner-tflm"
-        return adapters.tflm_demo(root, output)
+        output = (env.lane_root(env.lane_of(root)) / "memory-planner-tflm").resolve()
+        if output.is_relative_to(root.resolve()) or not output.is_relative_to(env.BUILD_ROOT):
+            raise ValueError("TFLM guest outputs must stay below /root/build and outside the checkout")
+        return {**adapters.tflm_demo(output=output), "output_directory": str(output)}
 
     # Take the upstream defaults for options outside the FreeHold parser.
     # Search remains opt-in for solve, even when there is no standing plan.
@@ -83,8 +85,7 @@ def main(argv: list[str] | None = None) -> int:
         else:
             code = 1 if result.get("errors") or evidence.get("findings") else 0
     result["input_sha256"] = inputs
-    result["sources_sha256"] = arenaplan_pin.source_identity(
-        find_root(), "tools/vos/cli/memory_planner.py", "tools/vos/memory_planner_adapters.py")
+    result["sources_sha256"] = arenaplan_pin.source_identity(find_root(), "tools/vos/cli/memory_planner.py")
     if args.json:
         print(json.dumps(result, indent=2, sort_keys=True))
     else:
