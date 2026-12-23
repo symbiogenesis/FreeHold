@@ -344,6 +344,35 @@ still needs actual fault instructions, live authority and holder observations,
 the authenticated roster and measured release times. The client remains
 outside the standalone service package.
 
+### Partial copy batches on the native executive
+
+Run `python3 tools/run.py test --only test_ring_measurement_native` in Linux
+or WSL. The [burst harness](../copy-service/test/bursts.c) uses the kernel's
+[cyclic executive](../../kernel/src/executive.c) and
+[sticky notifications](../../kernel/src/effects.c) for a separate
+[isolated burst campaign](../../docs/implementation/contracts/roster-measurement.md#checking-isolated-bursts).
+Each batch limit through the declared maximum gets its own capture. Start
+at the last wire index, publish one request or a distinct partial batch,
+then stop. The final publication occurs before arming, between the arm
+store and the index loads, or after the recheck. The harness changes source
+bytes after submission and checks each returned identifier, length and
+payload in order.
+
+The fixture debits issue credits at publication. Its next scheduled visit
+either replenishes those credits or withholds them. Both paths must finish
+all accepted requests in the same single drain visit, two logical ticks
+after publication. An additional send after rearming must coalesce with
+the first pending hint. The client observes completion at the consumer
+index store.
+
+The [native comparison](../../tools/tests/test_ring_measurement_native.py)
+requires identical Clang and sanitized GCC observations. It binds each
+executable and policy to the activation capture, checks the progress
+events against that capture, and rejects a shorter deadline. The roster
+identity and clock scale are synthetic. It charges the declared operation
+bounds and one unit of activation overhead. The installed credit and
+priority policy, actual charges, full roster and target timing remain open.
+
 ## Focused comparison
 
 `python tools/run.py supervisor check` compiles the C harness with the native C
