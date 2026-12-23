@@ -382,25 +382,25 @@
       "claim": "ArenaPlan constructs two stacks for the recognized bipartite-crossing interval subset. The portable checker validates candidates independently and retains the checked baseline on unsupported structure, failure or regression. Optimality requires separate finite certification.",
       "sources": [
         {
-          "url": "tools/arenaplan/structure.py",
-          "kind": "local-sha256",
-          "identity": "cfacbe64bd0910eb9acbdbfb5c8918cf1319bff965776f75311a34b39497a12c"
+          "url": "https://github.com/symbiogenesis/ArenaPlan/blob/5f991abdfae7ce2f3436ea304730bdbc21589964/arenaplan/structure.py",
+          "kind": "git",
+          "identity": "5f991abdfae7ce2f3436ea304730bdbc21589964"
         },
         {
-          "url": "tools/arenaplan/_stacks.py",
-          "kind": "local-sha256",
-          "identity": "1d7008c0c705eaca3cd356a9ce018ff72b9ed24fd34cd5bc1b50e27e6c175ec7"
+          "url": "https://github.com/symbiogenesis/ArenaPlan/blob/5f991abdfae7ce2f3436ea304730bdbc21589964/arenaplan/_stacks.py",
+          "kind": "git",
+          "identity": "5f991abdfae7ce2f3436ea304730bdbc21589964"
         },
         {
-          "url": "tools/arenaplan/_intervals.py",
-          "kind": "local-sha256",
-          "identity": "de664492146e055a8a7ee65aedf0e40e0cddcd9325fdbde9f1f5efc095e7afde"
+          "url": "https://github.com/symbiogenesis/ArenaPlan/blob/5f991abdfae7ce2f3436ea304730bdbc21589964/arenaplan/_intervals.py",
+          "kind": "git",
+          "identity": "5f991abdfae7ce2f3436ea304730bdbc21589964"
         }
       ],
-      "inspected": "2026-12-22",
+      "inspected": "2026-12-23",
       "stage": "independent replay",
       "assumptions": [
-        "The recognized adapter subset has one pool, unit alignment and single lifetime intervals; unsupported pinning, aliases, reservations and extra conflicts require refusal or retained fallback.",
+        "Each positive-size buffer has one half-open lifetime in a single pool. Every alignment divides every buffer size. Pinning, aliases, reservations and extra conflicts require refusal or retained fallback.",
         "Endpoint reuse semantics and the existing placement checker own legality. This algorithm supplies no target admission or theorem for unrestricted static allocation.",
         "Independent replay covers the focused host structural regressions, including small exhaustive comparisons and refusal controls. The PARTITION reductions for binary extents at deletion number two and at the triangle-free threshold of three are human-readable proofs. The tests check finite instances only."
       ],
