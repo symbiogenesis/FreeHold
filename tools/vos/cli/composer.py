@@ -202,6 +202,8 @@ def main(argv: list[str] | None = None) -> int:
     handoff.add_argument("--output", required=True, help="fresh directory under out/")
     installation = commands.add_parser("export-copy-install", suggest_on_error=True,
                                        help="check the standalone copy installation against retained Sail executions")
+    installation.add_argument("--switched", action="store_true",
+                              help="reconstruct the unprivileged client and protected switcher campaign")
     destination = installation.add_mutually_exclusive_group()
     destination.add_argument("--output", help="publish a canonical report under out/")
     destination.add_argument("--check", help="check an existing canonical report under out/")
@@ -296,7 +298,8 @@ def main(argv: list[str] | None = None) -> int:
             print(composer.canonical_bytes(summary).decode(), end="")
             return 0
         if args.command == "export-copy-install":
-            summary = composition_copy_install.export(root, output=args.output, existing=args.check)
+            summary = composition_copy_install.export(root, output=args.output, existing=args.check,
+                                                      switched=args.switched)
             print(composer.canonical_bytes(summary).decode(), end="")
             return 0
         if args.command == "inspect-copy-activation":

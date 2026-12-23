@@ -11,29 +11,35 @@
       "M5.3d-ii-b-i",
       "M5.3d-ii-b-ii-a",
       "M5.3d-ii-b-ii-b",
+      "M5.3d-ii-b-ii-c",
       "Q44-i",
       "Q44-ii",
       "Q44-iii",
       "Q44-iv",
+      "Q44-v",
       "M6.1b-i",
       "M7.1a-i",
       "M7.1a-ii",
       "M7.1a-iii",
       "M7.1a-iv",
       "M7.1a-v",
+      "M7.1a-vi",
       "M7.1b-i",
       "M7.1b-ii-a",
       "M7.1b-ii-b",
+      "M7.1b-ii-c",
       "M7.1c",
       "M7.1d-i",
       "M7.1d-ii-a",
       "M7.1d-ii-b",
       "M7.1d-ii-c",
       "M7.1d-ii-d",
+      "M7.1d-ii-e",
       "M7.1e",
       "M7.1f",
       "M7.2",
-      "M7.3",
+      "M7.3a",
+      "M7.3b",
       "M8a"
     ],
     "m8b": [
@@ -52,6 +58,7 @@
       "R2b",
       "R2c",
       "R2d",
+      "R2e",
       "R3",
       "R3a",
       "M8b"
@@ -384,6 +391,13 @@
       "join": []
     },
     {
+      "item": "Q44-v",
+      "start": ["Q44-iv"],
+      "artifacts": ["docs/implementation/contracts/resident-object-reads.md", "components/storage/resident-reads.md"],
+      "unmet": [],
+      "join": []
+    },
+    {
       "item": "Q44-ii",
       "start": [
         "Q44-i"
@@ -437,6 +451,13 @@
       "item": "M5.3d-ii-b-ii-a",
       "start": ["M5.3d-ii-b-i"],
       "artifacts": ["components/storage/README.md"],
+      "unmet": [],
+      "join": []
+    },
+    {
+      "item": "M5.3d-ii-b-ii-c",
+      "start": ["M5.3d-ii-a"],
+      "artifacts": ["components/storage/src/storage_pio.c", "components/storage/src/storage_pio_target.s"],
       "unmet": [],
       "join": []
     },
@@ -520,6 +541,13 @@
       "join": []
     },
     {
+      "item": "M7.1a-vi",
+      "start": ["M7.1a-v"],
+      "artifacts": ["docs/implementation/contracts/boot-roster.md", "docs/implementation/contracts/purecap-abi.md"],
+      "unmet": [],
+      "join": []
+    },
+    {
       "item": "M7.1a-ii",
       "start": [
         "M7.1a-i",
@@ -595,6 +623,13 @@
       "item": "M7.1b-ii-a",
       "start": ["M7.1b-i"],
       "artifacts": ["tools/vos/supervisor_image.py"],
+      "unmet": [],
+      "join": []
+    },
+    {
+      "item": "M7.1b-ii-c",
+      "start": ["M7.1b-ii-a", "M7.1e"],
+      "artifacts": ["docs/implementation/contracts/supervisor-context.md", "components/supervisor/README.md"],
       "unmet": [],
       "join": []
     },
@@ -693,6 +728,13 @@
       "join": []
     },
     {
+      "item": "M7.1d-ii-e",
+      "start": ["M7.1a-vi"],
+      "artifacts": ["docs/implementation/contracts/boot-roster.md", "tools/vos/composition_copy_install.py"],
+      "unmet": [],
+      "join": []
+    },
+    {
       "item": "M7.1d-ii-b",
       "start": [
         "M7.1d-ii-a",
@@ -777,7 +819,14 @@
       ]
     },
     {
-      "item": "M7.3",
+      "item": "M7.3a",
+      "start": ["M7.1e"],
+      "artifacts": ["docs/implementation/contracts/roster-measurement.md", "interfaces/ring-reference.json"],
+      "unmet": [],
+      "join": []
+    },
+    {
+      "item": "M7.3b",
       "start": [],
       "artifacts": [
         "docs/implementation/contracts/roster-measurement.md",
@@ -800,7 +849,7 @@
       "start": [
         "M7.1a-ii",
         "M7.2",
-        "M7.3"
+        "M7.3b"
       ],
       "artifacts": [
         "docs/implementation/contracts/boot-roster.md"
@@ -816,7 +865,7 @@
           "output": "allocation-churn verdict"
         },
         {
-          "item": "M7.3",
+          "item": "M7.3b",
           "output": "ring-parameter verdict"
         }
       ]

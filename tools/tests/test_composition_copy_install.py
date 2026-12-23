@@ -11,10 +11,11 @@ from unittest.mock import patch
 
 from tests.harness import TOOLS, Case, ensure
 from tests.test_composition_copy import _refused
+from tests.test_copy_replay import _CONTEXT, _fixture
 from vos import composition_copy_activation as activation
 from vos import composition_copy_handoff as handoff
 from vos import composition_copy_install as install
-from vos import copy_activation, copy_replay, copy_stack, dialect, image
+from vos import copy_activation, copy_replay, copy_stack, copy_switch, dialect, image
 from vos import package_artifacts as cas
 from vos.receipts import digest_bytes
 
@@ -163,7 +164,8 @@ def _publication() -> None:
         prior.parent.mkdir()
         prior.write_bytes(b"preserve me")
 
-        def change(_root: Path, inputs: dict[Path, bytes], _traces: dict[str, bytes]) -> dict[str, Any]:
+        def change(_root: Path, inputs: dict[Path, bytes], _traces: dict[str, bytes], *, switched: bool) -> dict[str, Any]:
+            ensure(not switched, "unexpected installation mode")
             inputs[source] = source.read_bytes()
             source.write_bytes(b"changed")
             return {}
@@ -176,8 +178,47 @@ def _publication() -> None:
             _refused(partial(install.export, root, output="report.json", existing=None), "under out")
 
 
+def _protected_install() -> None:
+    root = TOOLS.parent
+    record = install.candidate(root, switched=True)
+    layouts = record["layouts"]
+    ensure(record["installed_switcher"] == "depth-one-fixture" and not record["authenticated_handoff"]
+           and not record["production_admission"] and not record["fresh_execution"], "protected fixture scope")
+    ensure(len({layout["artifact"] for layout in layouts.values()}) == 1, "same service at both placements")
+    for name, layout in layouts.items():
+        links = record["return_rights"]["observations"][name]
+        ensure(layout["client_returns"] == len(copy_activation.CALLS)
+               and links["link_spills"] == links["link_reloads"] > 0, "nested return links")
+        ensure(set(layout["terminal_controls"]) == set(copy_switch.CONTROLS)
+               and all(fault["htif_exit"] == copy_switch.FAILURE and fault["artifact"] == layout["artifact"]
+                       for fault in layout["terminal_controls"].values()), "all refusals use the real service")
+        for index, entry in enumerate(copy_activation.CALLS):
+            edge = layout["imports"][f"edge_{index}"]
+            slot = layout["slots"][entry]
+            ensure(edge["address"] == layout["client_stack"]["base"] + 56 + index * 8
+                   and edge["packed"] != slot["packed"] and slot["address"] == (
+                       layout["protected_state"]["base"] + 48 + index * 8), "client imports and kernel grants")
+    changed = json.loads(cas.canonical(record))
+    layout = changed["layouts"]["lower"]
+    layout["imports"]["edge_0"]["packed"] = layout["slots"][copy_activation.CALLS[0]]["packed"]
+    with patch.object(install, "candidate", return_value=record):
+        _refused(partial(install.check, root, changed, switched=True), "reconstructed evidence")
+    report = root / install._SWITCHED
+    row = json.loads(report.read_bytes())["results"]["lower"]
+    selected = copy_replay._load(root, {})
+    with tempfile.TemporaryDirectory(prefix="copy-protected-install-") as directory:
+        scratch = Path(directory).resolve()
+        case = copy_replay._compose(scratch, _fixture(scratch), selected, _CONTEXT, "lower", None, switched=True)
+        kernel, _ = copy_switch.programs(case.loads.entry, selected.offsets, selected.body, selected.generation, None)
+        lines = gzip.decompress(report.with_name("lower.log.gz").read_bytes()).splitlines(keepends=True)
+        index = next(i for i, line in enumerate(lines) if line.startswith(b"I "))
+        lines[index] = lines[index].rsplit(b" ", 1)[0] + b" FFFFFFFF\n"
+        _refused(partial(install._protected, case, selected, row, b"".join(lines), kernel), "physical instruction")
+
+
 def cases() -> list[Case]:
     return [Case("copy-install-independent-service-object-and-activation", _campaign),
+            Case("copy-install-protected-imports-and-physical-instructions", _protected_install),
             Case("copy-install-root-clear-and-authority-controls", _transfers),
             Case("copy-install-stack-closure-and-transfer-controls", _stack),
             Case("copy-install-source-and-generated-output-drift", _sources),

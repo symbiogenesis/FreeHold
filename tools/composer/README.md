@@ -661,6 +661,35 @@ still needs the installed switcher and authenticated roster wiring, full
 resource contract, actual proof objects and checker verdicts. The fixture
 provides no whole-machine authority snapshot or production admission.
 
+### Protected copy installation
+
+To exercise the [protected calls](../../docs/implementation/contracts/boot-roster.md#protected-copy-calls)
+with a current simulator and a qualified compiler, use a fresh output directory.
+
+```text
+python tools/run.py boot replay-copy --build BUILD --out out/protected-replay --switcher-ccomp PATH
+```
+
+This mode repeats the lowering and checks that the service bytes still match
+the earlier qualification. It captures and replays a separate client, a
+depth-one switcher and the same service at each placement, including seven
+refusal paths. To reconstruct the
+[retained executions](../../docs/implementation/completion-log.md#m71a-vi-exercise-protected-copy-calls-from-an-unprivileged-client)
+offline, run
+
+```text
+python tools/run.py composer export-copy-install --switched --output out/protected.json
+python tools/run.py composer export-copy-install --switched --check out/protected.json
+```
+
+The exporter checks every retired instruction against the corresponding
+executable load, verifies package entry order and distinguishes the client's
+sealed imports from the private service grants. It checks the protected
+transfers and cleanup on each path and applies the same stack and return
+analyses to the service. The report binds these observations to the fixture.
+Authenticated installation, nested switches, asynchronous preemption and
+the complete roster remain open.
+
 ### Placement and build bindings
 
 Image entries may be unresolved; a declared entry follows the boot contract's
