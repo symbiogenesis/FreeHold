@@ -5325,6 +5325,28 @@ Calibration: retained estimate 8 h (range 5–11 h); actual execution time recor
 
 Landed: Tier A. Local correspondence proofs, tampered-model rejection, ASan/UBSan execution, and mutant checks passed; hosted proof CI remains user-managed.
 
+<a id="q44-vi-observe-the-resident-owner-on-standalone-purecap-sail"></a>
+
+### Q44-vi · Observe the resident owner on standalone purecap Sail
+
+**Archived estimate** · Q · 0.32 h actual · agent-parallel
+
+On 2026-12-23 at `14e7932c4`, the owner used fixed verifier calls and
+bounded payload snapshots. The [standalone purecap fixture](../../components/storage/resident-reads.md#standalone-purecap-resident-reads)
+at `0de7390ce` checked 1,024 payload bytes per root kind and observed zero
+common stores. Three compiled defects preserved all returned bytes but
+caused eight, four and four common stores in each window.
+[Resident owner target observations](retained-evidence/q44-resident-owner-20261223/manifest.json), SHA256 `9fd1dcd89f66d18794dc77e67cc08141dd2b8ee45f0cd8a528801e4a31e10830`.
+
+The focused WSL resident C, correspondence and typed device checks passed.
+The native authenticated path detected five compiled verifier defects.
+The target used finite checks at the verifier entries and a simulator
+identified by digest. This standalone run had no separate prior estimate.
+Q44-ii and M5.3d retain installed protected calls, holder and writer
+coverage, physical sweep and refinement.
+
+Landed: Tier A.
+
 <a id="q44-v-sweep-and-reuse-native-resident-buffers-across-paired-recovery"></a>
 
 ### Q44-v · Sweep and reuse native resident buffers across paired recovery
