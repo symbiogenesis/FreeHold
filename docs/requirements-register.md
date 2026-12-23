@@ -3326,6 +3326,13 @@ Each entry states one atomic obligation with criteria sufficient to decide it. R
 · Accept: verify semantic agreement from trusted review through actual outgoing application bytes. Decoding a successful export reconstructs exactly the approved raster, and any two inputs yielding the same approved raster yield identical output bytes. Apply R-05-156c and R-05-156d to errors, timing, lengths and other observable effects. Exercise valid images that differ only in location, thumbnail, comments, trailing bytes or invisible color under transparency, two visibly different images, unsupported/malformed input, a stale preview and recipient substitution. Include this action in R-12-081c's human trials. The property permits information carried by the visible pixel values themselves.
 · Trace: CJ-NI, CJ-CERISE, CJ-T
 
+**R-12-081e** MUST: For every authorization on a trusted screen, the trusted-path agent accepts at most one confirmation per review, from a fresh local action begun after presentation of that review.
+· Accept: prove from trusted scanout completion and qualified panel behavior that the complete decision screen reached the intended panel under the R-12-078 latch. Bind that evidence to the current review instance, exact terms, control layout and any frozen preview. Frame submission, elapsed time and completion for another instance cannot establish presentation. Keep the latch and presentation valid through confirmation.
+· Accept: after presentation observe all participating inputs neutral for a continuous quiet interval. Early input restarts the interval on release. Require a new activation held for at least the minimum dwell and completed on the same control without leaving it. For each supported input and accessibility mode, composition fixes the equivalent activation sequence, positive quiet interval and dwell, and finite deadline from review entry. Use trusted time and charge the verified agent's state and execution to its admitted budgets. Preserve R-12-081b's reserved holder controls.
+· Accept: exercise both sides of each timing boundary and include the supported modes in R-12-081c's trials. Demonstrate one valid confirmation and none from a stalled frame, stale completion or input, a press spanning entry or baseline capture, rapid repeats, ambiguous contacts, a slide off and back, or replay. Discard pending actions on review change, dismissal, lock, restart, expiry, loss of the latch or interrupted presentation. Verify that late events cannot complete a cancelled review.
+· Fail-closed: missing or uncertain evidence withholds authorization and can cost the requested operation (R-17-030i). Display underrun still triggers R-15-231.
+· Trace: CJ-NI, CJ-DEVTREE, CJ-HAL, CJ-WCET
+
 **R-12-082** IS: Rendering is software on V-class cores: graphics acceleration is the general-purpose RVV datapath, so the render and compositor servers are the whole of the graphics driver.
 · Accept: there is no GPU driver, no command-stream validator, and no shader-IR compiler in the display path.
 · Trace: CJ-CERISE · [§12](spec.md#r-12-082), [§12](spec.md#r-12-082-2)
@@ -6157,8 +6164,8 @@ Each entry states one atomic obligation with criteria sufficient to decide it. R
 · Accept: booked as a countermeasure rather than a guarantee, and carried here because irreversibility is an availability cost the user pays without an adversary needing to be present.
 · Trace: CJ-CRYPTO-SPEC
 
-**R-17-030i** IS: Fail-closed seam **the untrusted compositor and driver ⋈ the consent path**: a compromised compositor's best play is premature revocation and a hostile touch driver's is to fight the ownership transition (R-12-076, R-17-010), so both reach denial of the prompt and neither reaches a forged or captured grant. R-12-081b also makes saturation, suppression and stale review cost the requesting operation. Holder controls have a separate reserved service path.
-· Accept: neither hostile traffic, a suppressed request nor a disrupted transition mints or broadens a grant. Check the holder-control service bound under queue saturation separately from physical input or display loss.
+**R-17-030i** IS: Fail-closed seam **the untrusted compositor and driver ⋈ the consent path**: a compromised compositor can revoke early and a hostile touch driver can disrupt the ownership transition (R-12-076, R-17-010). Both can deny a prompt. Saturation, suppression, stale review or failure to establish presentation and fresh input can cost the operation (R-12-081b, R-12-081e).
+· Accept: none of these failures forges, captures or broadens a grant. Check the reserved holder service bound under queue saturation separately from physical input or display loss.
 · Trace: CJ-NI
 
 **R-17-030j** IS: Fail-closed seam **the radio stack crash ⋈ connectivity**: a crash costs connectivity until restart and never platform integrity, the stack being wholly non-TCB (R-16-002).
