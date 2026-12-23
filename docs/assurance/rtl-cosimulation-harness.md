@@ -342,7 +342,12 @@ generated Verilog alone disappears on regeneration.
 
 The R2 plan must report each of these mnemonics as owing a model while keeping it in the instruction scope. The wrapper or a qualified corrected upstream pin must supply the reference before the instruction checks can run. Qualify word remainders with a zero low word and a nonzero high word, nonzero low-word controls and final result sign extension. Qualify both permutation widths with nonzero in-range indices and zero results for out-of-range indices. Check the plan output and keep correctly modeled unsigned `divu`, `divuw` and `remu` in ordinary scope.
 
-**Dialect scope vs. core configuration.** Because the BMC scope is derived from the frozen dialect, any profile instruction that the imported decoder still refuses or misgates fails the instruction check: the imported decoder gates `pack`, `packh`, `packw`, `brev8`, `xperm4`, and `xperm8` on `ZKN` alongside the excluded scalar AES/SHA-2 instructions (R-15-041), and decodes `clmulr` under `RVB` despite its exclusion by R-15-048a (F-471).
+**Dialect scope and core configuration.** The frozen dialect determines
+the instruction checks. The [staged decoder](../../tools/rtl-width-transforms.json)
+enables `pack`, `packh`, `packw`, `brev8`, `xperm4` and `xperm8` independently
+of `ZKN` and rejects `clmulr` (F-471). The imported pin requires those
+transformations on every build. The [execution checks](#replacement-instruction-checks)
+exercise the resulting configuration.
 
 **Wrapper obligations.** Present riscv-formal signals at `XLEN = 64` using the memory-encoded `rd_wdata` and the port's `order` (section 3); enable the memory fairness assumption only for `liveness`; assemble the instruction list from `bmc.py`'s scope; and supply the replacement models above. Capability tags are checked by co-simulation rather than riscv-formal.
 
@@ -458,6 +463,16 @@ This comparison uses a simulated port. The formal wrapper still needs
 the live core signals, register history, ordering, per-instruction covers
 and bounded assertions under the [smoke predicate](#7-the-bounded-model-checking-smoke).
 
+Use `rtl scalar-run --integer --models` for the second comparison. The
+staged core runs the bit-manipulation corpus member and the same generated
+instruction population in smaller programs to fit the bench's cycle limit.
+Each program has its own reset, exit and complete version-2 frame comparison
+against Sail. Match the ordered vector digest, simulator and profile between
+the two reports. The [decoder controls](../../tools/cheri-equiv/vos_scalar_units_tb.sv)
+in `rtl scalarcheck` require illegal instructions for `clmulr`, `aes64es` and
+`sha256sum0` while varying one register over its full range. These checks
+exercise F-471's exclusions alongside the retained operations.
+
 ### Formal front-end candidate
 
 Read on 2026-10-10: trial [sv-elab's 2026-09-08 release](https://github.com/povik/sv-elab/releases/tag/2026-09-08),
@@ -543,9 +558,11 @@ qualify the fixture's assertion policy, with the real-core attachment still owed
 
 ## 10. What is owed
 
-- The Verilator top that wraps the curated core, loads a corpus image, detects the `tohost` store and instantiates the frame writer, which waits on R1b's [core-port contract](../hardware/core-port-contract.md) stating the obligations of section 3; the curated core it wraps elaborates under Verilator.
-- The port obligations of section 3, in that contract.
-- The version-2 observation boundary of section 4.1, including its current scalar probes, before the first accepted core attachment.
+- Extend the [live scalar bench](../hardware/core-port-contract.md#live-scalar-execution)
+  to the remaining corpus and device paths. Complete the [port obligations](#3-what-the-imported-port-states-and-what-the-harness-must-supply)
+  and [version-2 observation boundary](#41-the-selected-observation-boundary),
+  including trap and control effects.
 - The declared member scope of section 5, and a disposition for the three classes it excludes.
-- The bounded model-checking smoke's four inputs of section 7, the models its plan owes in place of riscv-formal's, and the depths its first run sets.
+- The [smoke inputs](#7-the-bounded-model-checking-smoke), formal integration
+  of the replacement models and calibration of the first run's depths.
 - The revocation join of section 8, with its instrumentation priced there and its joins with M4.4 and R1c-ii.
