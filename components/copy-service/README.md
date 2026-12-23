@@ -75,6 +75,22 @@ above the declared bound is refused before reading requests or touching outputs.
 Wire descriptor encoding, segment descriptors, operation semantics, per-operation
 WCET admission and the completion-ring adapter remain separate work.
 
+## Interrupted publication
+
+Run `python3 tools/run.py test --only test_copy_service` in Linux or WSL.
+The [restart harness](test/restart.c) interrupts the native submit call on
+either side of the producer index store, before signaling, at every wire
+position. The consumer must see nothing before publication. After publication
+the harness either drains the staged bytes once or leaves them outstanding.
+After a quiescent reset it retries the old generation, reuses the request
+number with a shorter new payload and checks the bytes, untouched tail,
+signal and single delivery. Compiled mutations challenge reset, stale
+submission and the first fresh call.
+
+The fixture supplies quiescence and the next generation. It checks logical
+slot reset. Physical clearing, revocation, client completion and peer service
+still require the [installed recovery campaign](../../docs/implementation/contracts/supervisor-context.md#copy-service-recovery-across-publication).
+
 ## Focused comparison
 
 `python tools/run.py copy-service check` compiles the native C harness and binds
