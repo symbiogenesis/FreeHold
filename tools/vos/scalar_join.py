@@ -33,6 +33,7 @@ from vos import (
     lifecycle_target,
     model_build_receipt,
     receipts,
+    scalar_wiring,
     supervisor_context,
     trace,
 )
@@ -42,6 +43,7 @@ from vos.boot_target import compiler_inputs
 LIMITS = ("Explicit reset composition; persistent private copy allocation, separate small retired "
           "grant slots. No external clients, physical WCET, full boot roster or ring bitmap claim.")
 INPUTS = (*lifecycle_target.INPUTS, *copy_partition.INPUTS, "tools/vos/scalar_join.py",
+          "tools/vos/scalar_wiring.py", "tools/vos/encoding_sites.py", "tools/vos/composition_packet.py",
           "tools/vos/supervisor_context.py", "tools/vos/boot.py")
 MAX_ROWS = 24  # At most12 supervisor stages, each with its fixed copy row.
 
@@ -813,6 +815,12 @@ class TargetCase:
 def execute_case(case: TargetCase) -> dict[str, object]:
     """Independent process, image, log and observer; no shared writes."""
     elf = case.out / f"{case.name}.elf"
+    source = case.out / f"{case.name}.s"
+    assembly, installed = source.read_bytes(), elf.read_bytes()
+    grants = None
+    if case.name == "none":
+        grants = scalar_wiring.verify(Path(cast(str, case.bound["root"])),
+                                      assembly.decode("utf-8"), installed)
     log = case.out / f"{case.name}.trace"
     console = case.out / f"{case.name}.console"
     members = [{"id": member, "entry": f"{case.symbols[label]:#x}"} for member, label in (
@@ -842,12 +850,16 @@ def execute_case(case: TargetCase) -> dict[str, object]:
     boot_findings = boot.run_findings(observation, record)
     verdict, code, detail = cd.htif_verdict("".join(tail_lines), observation.returncode)
     observed = observer.finish()
+    if source.read_bytes() != assembly or elf.read_bytes() != installed:
+        raise ValueError("scalar source or image changed during execution")
+    if grants is not None:
+        observed["static_grant_sites"] = grants
     result: dict[str, object] = {"name": case.name, "verdict": verdict, "code": code, "detail": detail,
         "ok": not boot_findings and verdict == "pass" and observed["ok"] is True,
         "observations": observed,
-        "source_sha256": receipts.digest(case.out / f"{case.name}.s"),
-        "image_sha256": receipts.digest(elf), "trace_sha256": receipts.digest(log),
-        "boot_observation": {**boot.expected_block(observation, receipts.digest(elf)),
+        "source_sha256": receipts.digest_bytes(assembly),
+        "image_sha256": receipts.digest_bytes(installed), "trace_sha256": receipts.digest(log),
+        "boot_observation": {**boot.expected_block(observation, receipts.digest_bytes(installed)),
             "members": expected_members, "records": projection.records,
             "returncode": observation.returncode, "timed_out": observation.timed_out,
             "wall_seconds": observation.wall_seconds, "htif_exit": projection.htif_exit,
