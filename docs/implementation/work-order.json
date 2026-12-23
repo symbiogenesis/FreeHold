@@ -31,6 +31,7 @@
       "M7.1d-ii-b",
       "M7.1d-ii-c",
       "M7.1d-ii-d",
+      "M7.1d-ii-e",
       "M7.1e",
       "M7.1f",
       "M7.2",
@@ -697,6 +698,13 @@
       "item": "M7.1d-ii-d",
       "start": ["M7.1a-v"],
       "artifacts": ["docs/implementation/contracts/production-admission.md", "tools/vos/copy_replay.py"],
+      "unmet": [],
+      "join": []
+    },
+    {
+      "item": "M7.1d-ii-e",
+      "start": ["M7.1a-vi"],
+      "artifacts": ["docs/implementation/contracts/boot-roster.md", "tools/vos/composition_copy_install.py"],
       "unmet": [],
       "join": []
     },

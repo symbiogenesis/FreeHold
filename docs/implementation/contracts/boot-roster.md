@@ -694,6 +694,16 @@ declared kernel failure before the prohibited transfer or restore, terminal
 cleanup and refusal to refresh the failing cases. Keep synchronous faults
 distinct from integrity refusals.
 
+For M7.1d-ii-e, reconstruct the three packages from the retained lowering
+and compare the entire physical image, executable words and initializers at
+both placements. Recheck each control from its original raw trace. Export
+the actual client import slots and their sealed kernel targets separately
+from the kernel's service grants. Check the return rights and stack bounds
+of the normal runs against the complete service bytes. Exercise substitutions
+of the imports, protected state, executable words and cleanup, including
+changes below an outer digest check. Bind the report to the retained evidence
+and recheck it on publication.
+
 This bounded fixture supplies its own reset wiring. M7.1a-ii still requires
 the authenticated firmware and kernel table, installed resource bounds and
 roster replay. General signatures, nested activations, timer cuts and restart
