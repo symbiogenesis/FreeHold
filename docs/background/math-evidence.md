@@ -41,7 +41,7 @@ This validates metadata and finite host/reference behavior. It supplies no theor
 | [Shortest-path implementation evidence scope](#shortest-path) | source inspection | await workload | 2026-10-20 |
 | [DeepMind Signal binary proof and exceptional inputs](#signal-binary) | source inspection | await workload | 2026-12-12 |
 | [Optional transfers by matching and set packing](#streaming-matching) | source inspection | await workload | 2026-12-17 |
-| [ArenaPlan two-stack lifetime placement](#two-stack) | independent replay | evaluate now | 2026-12-22 |
+| [ArenaPlan two-stack lifetime placement](#two-stack) | independent replay | evaluate now | 2026-12-23 |
 | [Few-type packing and scheduling](#type-fpt) | source inspection | await workload | 2026-10-20 |
 | [Unforced three-dimensional Navier–Stokes claim](#unforced-navier-stokes) | source inspection | await workload | 2026-11-25 |
 | [Word-RAM integer shortest paths and minimum-cost arborescences](#word-ram-sssp) | source inspection | await workload | 2026-12-17 |
@@ -868,17 +868,17 @@ Next action: Charge storage and input replay for the actual graph. Check all man
 
 ArenaPlan constructs two stacks for the recognized bipartite-crossing interval subset. The portable checker validates candidates independently and retains the checked baseline on unsupported structure, failure or regression. Optimality requires separate finite certification.
 
-Evidence stage: **independent replay**. Disposition: **evaluate now**. Inspected: 2026-12-22.
+Evidence stage: **independent replay**. Disposition: **evaluate now**. Inspected: 2026-12-23.
 
 Selected sources:
 
-- [tools/arenaplan/structure.py](../../tools/arenaplan/structure.py); identity `cfacbe64bd0910eb9acbdbfb5c8918cf1319bff965776f75311a34b39497a12c`.
-- [tools/arenaplan/_stacks.py](../../tools/arenaplan/_stacks.py); identity `1d7008c0c705eaca3cd356a9ce018ff72b9ed24fd34cd5bc1b50e27e6c175ec7`.
-- [tools/arenaplan/_intervals.py](../../tools/arenaplan/_intervals.py); identity `de664492146e055a8a7ee65aedf0e40e0cddcd9325fdbde9f1f5efc095e7afde`.
+- [git](https://github.com/symbiogenesis/ArenaPlan/blob/5f991abdfae7ce2f3436ea304730bdbc21589964/arenaplan/structure.py); identity `5f991abdfae7ce2f3436ea304730bdbc21589964`.
+- [git](https://github.com/symbiogenesis/ArenaPlan/blob/5f991abdfae7ce2f3436ea304730bdbc21589964/arenaplan/_stacks.py); identity `5f991abdfae7ce2f3436ea304730bdbc21589964`.
+- [git](https://github.com/symbiogenesis/ArenaPlan/blob/5f991abdfae7ce2f3436ea304730bdbc21589964/arenaplan/_intervals.py); identity `5f991abdfae7ce2f3436ea304730bdbc21589964`.
 
 Assumptions and exclusions:
 
-- The recognized adapter subset has one pool, unit alignment and single lifetime intervals; unsupported pinning, aliases, reservations and extra conflicts require refusal or retained fallback.
+- Each positive-size buffer has one half-open lifetime in a single pool. Every alignment divides every buffer size. Pinning, aliases, reservations and extra conflicts require refusal or retained fallback.
 - Endpoint reuse semantics and the existing placement checker own legality. This algorithm supplies no target admission or theorem for unrestricted static allocation.
 - Independent replay covers the focused host structural regressions, including small exhaustive comparisons and refusal controls. The PARTITION reductions for binary extents at deletion number two and at the triangle-free threshold of three are human-readable proofs. The tests check finite instances only.
 
