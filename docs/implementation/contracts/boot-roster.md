@@ -672,6 +672,33 @@ before reuse, current producer qualification and authenticated roster
 execution remain open. Admission must cover every executable word including
 padding.
 
+### Protected copy calls
+
+M7.1a-vi uses the [fixed-package observer](#fixed-package-image-observation)
+and its focused simulator for a single client, one protected frame and the
+unchanged copy service. At each of the two M7.1a-v placements, give the client
+its own nonprivileged executable extent, local stack and only the declared
+arguments and sealed kernel imports. Keep device reporting and service
+exports private to the kernel. Specialize the [scalar protocol](purecap-abi.md#4-calls-and-returns)
+to initialization, submit and take. Each stub selects its own edge and
+checks the context, depth, phase, continuation and stack before push.
+Validate the active frame before restoring any caller field.
+
+Capture and replay both layouts on Sail. Check the complete register transfers
+including local return links, service effects and result, protected phase
+sequence, zeroed stack and popped frame, and the final RAM tags. Require the
+same service artifact at both bases. Vary the incoming selector, inject an
+unauthorized context and exhausted depth, enter without a link, substitute
+the caller stack and corrupt the running phase before return. Require the
+declared kernel failure before the prohibited transfer or restore, terminal
+cleanup and refusal to refresh the failing cases. Keep synchronous faults
+distinct from integrity refusals.
+
+This bounded fixture supplies its own reset wiring. M7.1a-ii still requires
+the authenticated firmware and kernel table, installed resource bounds and
+roster replay. General signatures, nested activations, timer cuts and restart
+keep the full [target acceptance](purecap-abi.md#4-calls-and-returns).
+
 ## 7. Exit codes
 
 `0` is a composition or run that met every check. `1` is a refusal this contract names.

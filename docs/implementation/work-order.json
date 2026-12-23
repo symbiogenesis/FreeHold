@@ -21,6 +21,7 @@
       "M7.1a-iii",
       "M7.1a-iv",
       "M7.1a-v",
+      "M7.1a-vi",
       "M7.1b-i",
       "M7.1b-ii-a",
       "M7.1b-ii-b",
@@ -516,6 +517,13 @@
       "item": "M7.1a-v",
       "start": ["M7.1a-iv"],
       "artifacts": ["tools/vos/composition_copy_handoff.py", "tools/vos/copy_replay.py"],
+      "unmet": [],
+      "join": []
+    },
+    {
+      "item": "M7.1a-vi",
+      "start": ["M7.1a-v"],
+      "artifacts": ["docs/implementation/contracts/boot-roster.md", "docs/implementation/contracts/purecap-abi.md"],
       "unmet": [],
       "join": []
     },
