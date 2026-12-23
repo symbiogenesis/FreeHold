@@ -142,7 +142,7 @@ def cmd_prepare_fixed_fixture(args: argparse.Namespace) -> int:
 def cmd_replay_copy(args: argparse.Namespace) -> int:
     try:
         lane = env.load().lane_root
-        result = copy_replay.run(corpus.find_root(), lane, args.build, args.out)
+        result = copy_replay.run(corpus.find_root(), lane, args.build, args.out, compiler=args.switcher_ccomp)
     except OSError as error:
         print(f"FAIL boot replay-copy: {error}")
         return 2
@@ -309,6 +309,8 @@ def main(argv: list[str] | None = None) -> int:
     replay = sub.add_parser("replay-copy", suggest_on_error=True,
                             help="replay both fixed copy-service layouts and terminal faults on current Sail")
     replay.add_argument("--build", type=Path, required=True, help="focused simulator output directory")
+    replay.add_argument("--switcher-ccomp", type=Path, metavar="PATH",
+                        help="lower with the qualified compiler and replay the protected client and switcher")
     replay.add_argument("--out", required=True, help="fresh checkout-relative directory under out/")
     replay.set_defaults(run=cmd_replay_copy)
     prepare = sub.add_parser("prepare-fixed-fixture", suggest_on_error=True,

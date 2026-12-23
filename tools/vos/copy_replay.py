@@ -3,7 +3,7 @@
 
 import gzip
 import tempfile
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any, Final
 
@@ -14,6 +14,8 @@ from vos import (
     copy_activation,
     copy_package,
     copy_service,
+    copy_switch,
+    copy_switch_trace,
     fixed_boot,
     fixed_composition,
     image,
@@ -27,9 +29,12 @@ from vos.receipts import digest, digest_bytes
 
 _HANDOFF: Final = "docs/implementation/retained-evidence/m71a-copy-handoff-20261220/handoff.json"
 _MANIFEST: Final = "7e1c2e41bf09a38c621589fd1dd6847e62c407561b1410f516e658dba09b4ee9"
-_FAULT_FINDINGS: Final = [
-    "the emulator process exited 1, whatever its output said", "HTIF exit 156",
-    "--refresh refused: expected digests require a clean run and unchanged inputs"]
+def _failure(status: int) -> list[str]:
+    return ["the emulator process exited 1, whatever its output said", f"HTIF exit {status}",
+            "--refresh refused: expected digests require a clean run and unchanged inputs"]
+
+
+_FAULT_FINDINGS: Final = _failure(156)
 
 
 @dataclass(frozen=True)
@@ -39,7 +44,11 @@ class _Product:
     cases: dict[str, Any]
     body: bytes
     offsets: dict[str, int]
-    generation: int
+    config: copy_service.Config
+
+    @property
+    def generation(self) -> int:
+        return self.config.generation
 
 
 def _load(root: Path, inputs: dict[Path, bytes]) -> _Product:
@@ -47,9 +56,10 @@ def _load(root: Path, inputs: dict[Path, bytes]) -> _Product:
     record, reference = product._retained_report(root, inputs, _HANDOFF, _MANIFEST)
     cleanup, previous = product._retained_report(root, inputs, handoff._CLEANUP, handoff._CLEANUP_SHA256)
     source, target = record["source_record"], record["target_record"]
+    config = copy_service.configuration(root)
     if (record["execution_reference"] != previous or record["member"] != "copy-service"
             or target["source_record_sha256"] != digest_bytes(copy_package._encoded(source))
-            or record["generation"] != copy_service.configuration(root).generation):
+            or record["generation"] != config.generation):
         raise ValueError("copy replay source, generation or execution identity differs")
     path = (root / handoff._CLEANUP).with_name("success.elf.gz")
     manifest = product._object(path.with_name("manifest.json"), inputs[path.with_name("manifest.json")])
@@ -65,7 +75,7 @@ def _load(root: Path, inputs: dict[Path, bytes]) -> _Product:
             or assembly["public_entry_offsets"] != cleanup["public_entry_offsets"]):
         raise ValueError("copy replay differs from the complete qualified product")
     return _Product(reference, record, cleanup["results"], body, assembly["public_entry_offsets"],
-                    record["generation"])
+                    config)
 
 
 def _store(directory: Path, name: str, context: dict[str, str], source: bytes, entry: int,
@@ -102,27 +112,35 @@ class _Case:
     recipe: str
     binding: dict[str, Any]
     loads: image.FixedElfLoads
+    switched: bool = False
 
 
 def _compose(root: Path, destination: Path, selected: _Product, context: dict[str, str],
-             placement: str, fault: str | None) -> _Case:
+             placement: str, fault: str | None, *, switched: bool = False) -> _Case:
     name = placement if fault is None else f"{placement}-{fault}"
     layout = selected.record["layouts"][placement]
-    reference = layout if fault is None else layout["terminal_controls"][fault]
     base = layout["entry"]
     address = base + copy_activation.SERVICE_OFFSET
     body, offsets = selected.body, selected.offsets
-    caller = copy_activation.controller(base, offsets, body, selected.generation)
-    if (digest_bytes(caller.source.encode()) != layout["caller_source_sha256"]
-            or {key: address + offset for key, offset in offsets.items()} != layout["public_abi_addresses"]):
-        raise ValueError(f"{name}: caller or exported addresses differ")
-    code = body if fault is None else copy_activation.fault_control(body, offsets, fault)
+    if {key: address + offset for key, offset in offsets.items()} != layout["public_abi_addresses"]:
+        raise ValueError(f"{name}: exported addresses differ")
     store = destination / "store"
+    clients: list[dict[str, str | int]] = []
+    if switched:
+        caller, client = copy_switch.programs(base, offsets, body, selected.generation, fault)
+        artifact = _store(store, "copy-client", context, client.source.encode(), 0, {}, client.text)
+        clients.append({"artifact": artifact, "base": base + copy_switch.CLIENT_OFFSET})
+    else:
+        caller = copy_activation.controller(base, offsets, body, selected.generation)
+        if digest_bytes(caller.source.encode()) != layout["caller_source_sha256"]:
+            raise ValueError(f"{name}: caller differs")
+    service_fault = None if switched else fault
+    code = body if service_fault is None else copy_activation.fault_control(body, offsets, service_fault)
     tohost = caller.symbols["tohost"][1]
-    owner = _store(store, "activation-caller", context, caller.source.encode(), 0,
+    owner = _store(store, "copy-switcher" if switched else "activation-caller", context, caller.source.encode(), 0,
                    {"tohost": tohost - base}, caller.text, caller.initializer)
     source = cas.canonical({"source_record": selected.record["source_record"],
-                            "target_record": selected.record["target_record"], "fault_entry": fault})
+                            "target_record": selected.record["target_record"], "fault_entry": service_fault})
     member = _store(store, "copy-service", context, source, offsets[copy_activation.CALLS[0]], offsets,
                     copy_activation.padded(code, address))
     directory = destination / name
@@ -133,20 +151,26 @@ def _compose(root: Path, destination: Path, selected: _Product, context: dict[st
     memory = fixed_boot._memory((root / handoff._CONFIG).read_bytes())
     (root / recipe).write_bytes(cas.canonical({
         "schema_version": 1, "context": context, "entry": owner,
-        "packages": [{"artifact": owner, "base": base}, {"artifact": member, "base": address}],
+        "packages": [{"artifact": owner, "base": base}, *clients, {"artifact": member, "base": address}],
         "memory": [asdict(region) for region in memory]}))
     binding = fixed_composition.compose(root, recipe, store_name, elf)
     blob = (root / elf).read_bytes()
-    if (digest_bytes(blob) != reference["image_sha256"]
-            or selected.cases[name]["image_sha256"] != reference["image_sha256"]):
-        raise ValueError(f"{name}: composed image differs from the handoff")
+    if not switched:
+        reference = layout if fault is None else layout["terminal_controls"][fault]
+        if (digest_bytes(blob) != reference["image_sha256"]
+                or selected.cases[name]["image_sha256"] != reference["image_sha256"]):
+            raise ValueError(f"{name}: composed image differs from the handoff")
     (root / observation).write_bytes(cas.canonical({
         "schema_version": 1, "name": name, "composition": recipe, "store": store_name, "image": elf,
         "configuration": handoff._CONFIG, "inst_limit": 100000, "tohost": hex(tohost), "expected": None}))
-    return _Case(name, fault, observation, binding, image.read_fixed_loads(blob))
+    return _Case(name, fault, observation, binding, image.read_fixed_loads(blob), switched)
 
 
 def _observe(selected: _Product, case: _Case, lines: list[str]) -> dict[str, Any]:
+    if case.switched:
+        observed = copy_switch_trace.observe(case.loads, selected.offsets, selected.body, selected.config,
+                                             lines, case.fault)
+        return {"observed": observed, "memory": handoff._memory(case.loads.segments[1], lines)}
     observed = activation.observe_isolated(case.loads, selected.offsets, selected.body, selected.generation,
                                            lines, fault=case.fault)
     if cas.canonical(observed) != cas.canonical(selected.cases[case.name]["observed"]):
@@ -157,6 +181,7 @@ def _observe(selected: _Product, case: _Case, lines: list[str]) -> dict[str, Any
 def _execute(root: Path, work: Path, simulator: Path, selected: _Product, case: _Case,
              simulator_sha: str) -> dict[str, Any]:
     positive = case.fault is None
+    status = 0 if positive else copy_switch.FAILURE if case.switched else 156
     previous = None
     result: dict[str, Any] = {"composition": case.binding}
     for phase in ("capture", "replay"):
@@ -168,8 +193,8 @@ def _execute(root: Path, work: Path, simulator: Path, selected: _Product, case: 
         run = fixed_boot.run(root, recipe, path, simulator, timeout=30, keep_trace=True,
                              refresh=capture or not positive)
         if (run["timed_out"] or run["refreshed"] != (capture and positive)
-                or run["findings"] != ([] if positive else _FAULT_FINDINGS)
-                or run["htif_exit"] != (0 if positive else 156)
+                or run["findings"] != ([] if positive else _failure(status))
+                or run["htif_exit"] != status
                 or run["simulator_sha256"] != simulator_sha
                 or run["configuration_sha256"] != selected.record["source_record"]["sources"][handoff._CONFIG]
                 or run["composition"] != case.binding):
@@ -196,7 +221,22 @@ def _context(receipt_sha: str) -> dict[str, str]:
             ("target", "specification", "model", "descriptor", "profile", "decoder", "dictionary")}
 
 
-def run(root: Path, lane: Path, build: Path, output: str) -> dict[str, object]:
+def _lower(root: Path, lane: Path, output: str, compiler: Path, selected: _Product,
+           inputs: dict[Path, bytes]) -> _Product:
+    """Refresh source provenance while retaining exact qualified code and layout checks."""
+    with tempfile.TemporaryDirectory(prefix="switch-lower-", dir=lane) as work:
+        result = handoff.export(root, compiler, Path(work), output + "/lowering")
+    path = fixed_composition.store_path(root, output + "/lowering/handoff.json")
+    raw = product._capture(inputs, path, str(result["handoff_sha256"]))
+    record = product._object(path, raw)
+    if any(record[key] != selected.record[key] for key in (
+            "layouts", "service_words", "generation", "compiler_qualification", "execution_reference")):
+        raise ValueError("new copy handoff differs from the qualified object")
+    return replace(selected, record=record, reference={"path": path.relative_to(root).as_posix(),
+                                                       "sha256": digest_bytes(raw)})
+
+
+def run(root: Path, lane: Path, build: Path, output: str, *, compiler: Path | None = None) -> dict[str, object]:
     """Build fixed fixtures, then require the complete capture and independent replay matrix."""
     root = root.resolve()
     if not build.is_absolute() or not build.resolve().is_relative_to(lane.resolve()):
@@ -209,25 +249,35 @@ def run(root: Path, lane: Path, build: Path, output: str) -> dict[str, object]:
     evidence = simulator_build.read(root, simulator, receipt)
     simulator_sha = digest(simulator)
     selected = _load(root, inputs)
+    destination = fixed_composition.store_path(root, output)
+    if compiler is not None:
+        destination.mkdir(parents=True)
+        selected = _lower(root, lane, output, compiler, selected, inputs)
     for path, expected in selected.record["source_record"]["sources"].items():
         product._capture(inputs, root / path, expected)
     sources = python_dependencies.sources(root, ("tools/vos/cli/boot.py",))
     helpers = {name: digest_bytes(inputs[root / name] if root / name in inputs else
                                   product._capture(inputs, root / name)) for name in sources}
-    destination = fixed_composition.store_path(root, output)
-    destination.mkdir(parents=True)
+    if compiler is None:
+        destination.mkdir(parents=True)
     context = _context(receipt_sha)
     results: dict[str, Any] = {}
     with tempfile.TemporaryDirectory(prefix="copy-replay-", dir=lane) as temporary:
-        for fault in (None, *copy_activation.CALLS):
-            lower, upper = (_compose(root, destination, selected, context, placement, fault)
+        controls = copy_activation.CALLS if compiler is None else copy_switch.CONTROLS
+        service = None
+        for fault in (None, *controls):
+            lower, upper = (_compose(root, destination, selected, context, placement, fault, switched=compiler is not None)
                             for placement in ("lower", "upper"))
-            if lower.binding["packages"][1]["artifact"] != upper.binding["packages"][1]["artifact"]:
+            artifact = lower.binding["packages"][-1]["artifact"]
+            if (artifact != upper.binding["packages"][-1]["artifact"]
+                    or (compiler is not None and service is not None and artifact != service)):
                 raise ValueError("translated layout changed the copy artifact")
+            service = artifact
             for case in (lower, upper):
                 results[case.name] = _execute(root, Path(temporary), simulator, selected, case, simulator_sha)
     report = cas.canonical({
-        "schema_version": 1, "scope": "fixed-copy-fixture", "handoff": selected.reference,
+        "schema_version": 1, "scope": "fixed-copy-fixture" if compiler is None else "protected-copy-fixture",
+        "handoff": selected.reference,
         "sources": helpers, "simulator_build_sha256": receipt_sha, "simulator_sha256": simulator_sha,
         "configuration_sha256": digest_bytes(inputs[root / handoff._CONFIG]),
         "results": results, "production_admission": False, "authenticated_handoff": False,
