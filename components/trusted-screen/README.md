@@ -84,6 +84,38 @@ generation on recovery. Production still requires enforcement of those
 assumptions, authentic ingress, power-safe state, accessible trusted review
 and measured user trials.
 
+## Confirmation after presentation
+
+The [trusted caller](src/raster_review.c) exercises
+[R-12-081e](../../docs/spec.md#r-12-081e) on the bounded raster handoff.
+A fresh queue selection replaces any prior review. Each observation names
+the panel, layout and exact selected review, including the generation,
+request serial, session, recipient, destination and visible pixels.
+The [interface](include/vos_raster_review.h) takes a single completion
+for the whole decision screen. While it waits, input cannot arm approval.
+
+After completion, the agent must observe all inputs clear for the quiet
+interval. A held contact must lift first. An early press restarts the
+interval on release. One new press held on the approval control for at
+least the dwell can confirm on release. A slide off, extra contact or
+ambiguous report discards the press. The deadline runs from selection
+and excludes its final tick. Dismissal, lock, loss of ownership or
+presentation, out-of-order observations and restart invalidate review.
+Only a qualifying release reaches the one-use confirmation and its
+independently resolved endpoint.
+
+Run `python3 tools/run.py test --only test_raster_review` in Linux or WSL.
+The [host trial](test/test_raster_review.c) drives the real queue and
+output buffer with synthetic scanout and input reports.
+[Compiled mutations](../../tools/tests/test_raster_review.py) exercise
+the timing, identity and continuity checks. The fixture assumes serialized,
+disjoint state and a trusted adapter that supplies complete, consecutive
+reports and a monotonic clock. The adapter must report every continuity
+break and cancel on lock or dismissal. The test timings have no production
+standing. Q50g-ii-b still needs actual panel, latch and input evidence,
+qualified accessible modes and trials, admitted budgets and the installed
+transfer and recovery path.
+
 ## Raster flow evidence
 
 The [Gallina model](../../proofs/RasterExport.v) checks the bounded export
