@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from tests.harness import TOOLS, Case, ensure, sandbox_tree
 from vos import env, rust_toolchain, sailisla
-from vos import memory_planner_candidates as candidates
+from vos.cli import memory_planner_candidates as candidates
 
 ROOT = TOOLS.parent
 TARGET = "aarch64-unknown-linux-gnu"
@@ -79,7 +79,7 @@ def consumers_read_the_owner() -> None:
 
         with (patch.object(candidates.platform, "system", return_value="Linux"),
               patch.object(candidates.platform, "machine", return_value="aarch64"),
-              patch.object(candidates, "urlopen", side_effect=fetch),
+              patch("urllib.request.urlopen", side_effect=fetch),
               patch.object(candidates.subprocess, "run") as run):
             _refused(lambda: candidates.rust_environment(root, output))
             ensure(not run.called, "an installer ran before its archive matched the pin")

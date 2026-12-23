@@ -18,12 +18,7 @@ from arenaplan import idealloc
 
 from tests.harness import TOOLS, Case, ensure, sandbox_tree
 from vos import arenaplan_pin
-from vos import memory_planner_candidates as candidates
-from vos.cli import memory_planner_candidates as cli
-
-
-def model() -> planner.Instance:
-    return idealloc.comparison_corpus()[1]
+from vos.cli import memory_planner_candidates as candidates
 
 
 def dependency_archive_and_source_identity() -> None:
@@ -124,7 +119,7 @@ def rust_component_digest_mismatch_is_refused() -> None:
         output = Path(temporary)
         with (patch.object(candidates.platform, "system", return_value="Linux"),
               patch.object(candidates.platform, "machine", return_value="aarch64"),
-              patch.object(candidates, "urlopen", return_value=io.BytesIO(b"not the pinned archive")),
+              patch("urllib.request.urlopen", return_value=io.BytesIO(b"not the pinned archive")),
               patch.object(candidates.subprocess, "run") as run):
             try:
                 candidates.rust_environment(TOOLS.parent, output)
@@ -138,12 +133,32 @@ def rust_component_digest_mismatch_is_refused() -> None:
 
 def _plan_arguments(output: Path) -> tuple[argparse.Namespace, planner.Placement]:
     """A `plan` invocation over the fixture model and its separate baseline."""
-    instance = model()
+    instance = idealloc.comparison_corpus()[1]
     baseline = idealloc.separate_baseline(instance)
     source, standing = output / "instance.json", output / "baseline.json"
     source.write_text(json.dumps(asdict(instance)), encoding="utf-8")
     standing.write_text(json.dumps(baseline), encoding="utf-8")
     return argparse.Namespace(action="plan", instance=source, baseline=standing, timeout=30, iterations=1), baseline
+
+
+def invalid_baseline_skips_setup() -> None:
+    with tempfile.TemporaryDirectory() as temporary:
+        output = Path(temporary)
+        args, _ = _plan_arguments(output)
+        args.baseline.write_text("[]", encoding="utf-8")
+        with (patch.object(candidates, "native_output") as prepare,
+              patch.object(candidates.env, "hold_lock") as lock,
+              patch.object(candidates, "build_idealloc") as build):
+            try:
+                candidates.run(args, TOOLS.parent, output)
+            except ValueError as error:
+                ensure("invalid baseline" in str(error), "expected invalid baseline refusal")
+            else:
+                raise AssertionError("an empty placement was accepted")
+            prepare.assert_not_called()
+            lock.assert_not_called()
+            build.assert_not_called()
+        ensure(not (output / "latest-evidence.json").exists(), "invalid baseline wrote evidence")
 
 
 def setup_failure_preserves_cli_baseline() -> None:
@@ -153,15 +168,17 @@ def setup_failure_preserves_cli_baseline() -> None:
         with (patch.object(candidates, "native_output", side_effect=lambda _, path: path),
               patch.object(candidates.env, "hold_lock", return_value=nullcontext()),
               patch.object(candidates, "build_idealloc", side_effect=ValueError("fixture setup failure"))):
-            result = cli.run(args, TOOLS.parent, output)
+            result, recorded = candidates.run(args, TOOLS.parent, output)
         ensure(result["placement"] == baseline, "optional setup failure lost checked CLI baseline")
         ensure(result["candidate"]["reason"] == "fixture setup failure", "setup failure diagnostic lost")
-        recorded = json.loads((output / "latest-evidence.json").read_text(encoding="utf-8"))
+        ensure(recorded, "a build failure under the lock records the fallback")
+        evidence = json.loads((output / "latest-evidence.json").read_text(encoding="utf-8"))
         package = arenaplan_pin.package(TOOLS.parent)
         ensure({arenaplan_pin.MANIFEST, f"{package}/core.py", f"{package}/_corpus.py",
-                f"{package}/idealloc.py", candidates.BRIDGE_PATH} <= recorded["sources_sha256"].keys(),
+                f"{package}/idealloc.py", candidates.BRIDGE_PATH, "tools/vos/cli/memory_planner_candidates.py",
+                "tools/vos/rust_toolchain.py", candidates.rust_toolchain.PATH} <= evidence["sources_sha256"].keys(),
                "the fallback receipt identifies ArenaPlan and the synthetic corpus")
-        ensure(recorded["placement"] == baseline and recorded["candidate"] == result["candidate"],
+        ensure(evidence["placement"] == baseline and evidence["candidate"] == result["candidate"],
                "a run holding its output's lock records its result")
 
 
@@ -195,9 +212,11 @@ def lock_spans_build_search_and_evidence() -> None:
         with (patch.object(candidates, "native_output", side_effect=lambda _, path: path),
               patch.object(candidates.env, "hold_lock", side_effect=held) as lock,
               patch.object(candidates, "build_idealloc", side_effect=build),
-              patch.object(idealloc.IdeallocCandidate, "__call__", search)):
-            result = cli.run(args, TOOLS.parent, output)
-        ensure(result["placement"] == baseline and result["candidate"] == {"status": "fixture"},
+              patch.object(idealloc.IdeallocCandidate, "__call__", search),
+              patch.object(planner, "plan", wraps=planner.plan) as plan):
+            result, recorded = candidates.run(args, TOOLS.parent, output)
+        plan.assert_called_once()
+        ensure(recorded and result["placement"] == baseline and result["candidate"] == {"status": "fixture"},
                f"precondition: the stand-in search ran, got {result.get('candidate')}")
         ensure(lock.call_count == 1 and events == [
             f"an idealloc candidate run holds {output.name}", "build", "search", "released after the evidence"],
@@ -217,17 +236,17 @@ def held_output_retains_cli_baseline() -> None:
         with (patch.object(candidates, "native_output", side_effect=lambda _, path: path),
               patch.object(candidates.env, "hold_lock", side_effect=SystemExit(_HOLDER)),
               patch.object(candidates, "build_idealloc") as build):
-            result = cli.run(args, TOOLS.parent, output)
+            result, recorded = candidates.run(args, TOOLS.parent, output)
             ensure(result["placement"] == baseline and result["candidate"]["status"] == "rejected/unsupported"
                    and "(pid 4242)" in result["candidate"]["reason"],
                    f"a held output retains the checked baseline, naming its holder, got {result.get('candidate')}")
-            ensure(not build.called and not (output / "latest-evidence.json").exists(),
+            ensure(not recorded and not build.called and not (output / "latest-evidence.json").exists(),
                    "a run refused the lock neither builds nor records evidence")
-            with (patch.object(cli, "find_root", return_value=TOOLS.parent),
-                  patch.object(cli.env, "lane_of", return_value="worker"),
-                  patch.object(cli.env, "lane_root", return_value=output),
+            with (patch.object(candidates, "find_root", return_value=TOOLS.parent),
+                  patch.object(candidates.env, "lane_of", return_value="worker"),
+                  patch.object(candidates.env, "lane_root", return_value=output),
                   redirect_stdout(io.StringIO()) as printed):
-                status = cli.main(["demo", "--json"])
+                status = candidates.main(["demo", "--json"])
         verdict = json.loads(printed.getvalue())
         ensure(status == 1 and verdict["status"] == "failed" and "(pid 4242)" in verdict["reason"],
                f"a held output fails the demo as its JSON verdict, got {status}, {verdict}")
@@ -239,6 +258,7 @@ def cases() -> list[Case]:
             Case("idealloc source follows the pinned GitHub repository and commit", pinned_source_url),
             Case("idealloc override preserves source and refuses drift before installers", override_copy_and_early_refusal),
             Case("Rust component digest mismatch refused before install", rust_component_digest_mismatch_is_refused),
+            Case("invalid baseline skips optional setup", invalid_baseline_skips_setup),
             Case("optional setup failure preserves CLI baseline", setup_failure_preserves_cli_baseline),
             Case("output lock spans build, search and evidence", lock_spans_build_search_and_evidence),
             Case("held output lock preserves CLI baseline", held_output_retains_cli_baseline)]
