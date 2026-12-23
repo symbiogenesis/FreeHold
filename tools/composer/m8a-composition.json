@@ -1018,7 +1018,7 @@
         },
         {
           "path": "tools/vos/copy_switch_trace.py",
-          "sha256": "77e7e57ee3d410ff0d5e9c8f1020676ab4aa12dadac063544f14602302929dd8"
+          "sha256": "154e7f1abffd5e3a1e79564f317413c4cff65d76fb444dc98851f9ad47ebfe92"
         },
         {
           "path": "tools/vos/copy_target.py",
@@ -1215,7 +1215,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/composer.json",
-        "sha256": "1f1d02dcd47c9ed28936b4eca5bb337eaf8070ca9a4b055b6006569fe62e2db4"
+        "sha256": "192f93d25db9e43961f267df2954d7b9adf41cae03598e501766672ec4c15344"
       },
       "artifact_slot": "composer-artifact",
       "entry": null,

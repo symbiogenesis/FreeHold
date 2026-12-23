@@ -260,10 +260,10 @@ def observe(loads: image.FixedElfLoads, offsets: dict[str, int], body: bytes, co
         if inst is None or word != dialect.encode(inst[0], list(inst[1]), pc):
             raise ValueError(f"{pc:#x}: switcher instruction differs from executable")
         expected_pc = _next(pc, inst, registers)
-        if control in ("phase", "return-edge") and len(calls) == 2:
-            if any(line.startswith("R ") and private + 256 <= int(line.split()[1], 16) < private + 272
-                   for line in group[1:]):
-                raise ValueError("failed return read a saved caller field")
+        if (control in ("phase", "return-edge") and len(calls) == 2
+                and any(line.startswith("R ") and private + 256 <= int(line.split()[1], 16) < private + 272
+                        for line in group[1:])):
+            raise ValueError("failed return read a saved caller field")
         is_client = user.address <= pc < user.address + len(user.data)
         _access(pc, inst, group, registers, client_data if is_client else kernel_data)
         for line in group[1:]:
