@@ -96,7 +96,7 @@ def _writes(kernel: Controller, client: Controller, frame: _Grant, grants: copy_
 
 
 def _check_writes(actual: list[_Write], expected: list[_Write]) -> None:
-    for index, (seen, wanted) in enumerate(zip(actual, expected)):
+    for index, (seen, wanted) in enumerate(zip(actual, expected, strict=False)):
         if seen != wanted:
             raise ValueError(f"switcher write {index} differs: {seen} != {wanted}")
     if len(actual) != len(expected):
@@ -204,9 +204,9 @@ def observe(loads: image.FixedElfLoads, offsets: dict[str, int], body: bytes, co
                 if user.address <= pc < user.address + len(user.data):
                     raise ValueError("unexpected client write")
                 writes.append((address, width, tag, bits))
-            elif kind == "R" and control in ("phase", "return-edge") and len(calls) == 2:
-                if private + 256 <= fields[0] < private + 272:
-                    raise ValueError("failed return read a saved caller field")
+            elif (kind == "R" and control in ("phase", "return-edge") and len(calls) == 2
+                  and private + 256 <= fields[0] < private + 272):
+                raise ValueError("failed return read a saved caller field")
         previous = pc
     expected = [(stage, i) for i in range(3) for stage in ("edge", "call", "return", "restore", "resume")]
     count = 3

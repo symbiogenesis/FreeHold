@@ -184,7 +184,8 @@ def _protected(case: copy_replay._Case, selected: copy_replay._Product, row: dic
     projection = boot.project(lines, entries, case.binding["tohost"], image_word=text.word, strict_trace=True)
     status = copy_switch.FAILURE if case.fault is not None else 0
     roster: dict[str, object] = {"members": [{"id": member} for member in entries.values()]}
-    if (projection.instruction_findings or projection.trace_finding or boot.boot_order(projection.events, roster)
+    if (projection.instruction_findings or projection.trace_finding is not None
+            or boot.boot_order(projection.events, roster)
             or projection.console or projection.htif_exit != status or boot.verdict_code(projection.verdict) != status):
         raise ValueError(f"{case.name}: protected boot trace, entry order or physical instruction differs")
     for phase in ("capture", "replay"):
