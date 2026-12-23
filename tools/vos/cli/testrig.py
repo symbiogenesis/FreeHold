@@ -1343,7 +1343,8 @@ def cmd_bmc_models(_args: argparse.Namespace) -> int:
             if _verilate_models(lane.root, work, sources, vectors, len(rows)):
                 return 1
             if before != inputs() or receipts.digest(vectors) != vector_hash:
-                raise ValueError("inputs changed during model comparison")
+                print("FAIL replacement models: inputs changed during model comparison")
+                return 1
             receipt = work / "report.json"
             receipts.write(receipt, {
                 "schema": "vos.rvfi-models/1", "inputs": before, "verilator": rtl.VERILATOR_PIN,

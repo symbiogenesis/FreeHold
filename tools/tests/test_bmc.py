@@ -118,7 +118,7 @@ def _replacement_observations() -> None:
         ([*records[:-1], records[-1].replace("12 0", "12 1")], "effect"),
         ([*records[:-1], records[-1].replace("12 0", "13 0")], "effect"),
         (records + records[-1:], "effect"),
-        (records + ["T 0 0000000000000002"], "trap"),
+        ([*records, "T 0 0000000000000002"], "trap"),
         (records[:-2], "missing"),
         (records + records[-2:], "extra"),
         ([*records[:-2], records[-2][:-8] + "00000013", records[-1]], "retirement"),

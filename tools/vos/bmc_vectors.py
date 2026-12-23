@@ -21,7 +21,8 @@ def operands() -> Iterator[Pair]:
     """Cross both signed boundaries, high-only divisors and every byte selector per lane."""
     values = (0, 1, 2, 3, 6, 7, -1, -2, -6, -7, 1 << 31, (1 << 31) - 1, 1 << 32,
               (1 << 32) + 3, (1 << 32) - 1, 1 << 63, (1 << 63) - 1)
-    yield from product((value % (1 << 64) for value in values), repeat=2)
+    words = tuple(value % (1 << 64) for value in values)
+    yield from product(words, words)
     for selector in range(256):
         yield 0xF1E2D3C4B5A69788, sum(
             ((selector + 31 * lane) % 256) << (8 * lane) for lane in range(8))
@@ -119,7 +120,7 @@ def compare_scalar(lane: env.Environment, binary: Path, work: Path) -> dict[str,
     work.mkdir()
     runs = []
     rows: list[str] = []
-    for index, pairs in enumerate(batched(operands(), 7)):
+    for index, pairs in enumerate(batched(operands(), 7, strict=False)):
         name = f"batch-{index:03d}"
         case, observed = execute(lane, work / f"{name}.elf", pairs, scalar=True)
         capture = rtl_execution._simulate(binary, work / name, case, False)
