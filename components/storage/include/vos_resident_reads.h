@@ -5,6 +5,12 @@
 #include <stddef.h>
 #include <stdint.h>
 
+/* The target takes the fixed typed PIO source route. Native controls may
+ * select that route independently of the target pointer and MMIO ABI. */
+#if defined(VOS_STORAGE_TARGET) && !defined(VOS_STORAGE_FIXED_TYPED_PIO)
+#define VOS_STORAGE_FIXED_TYPED_PIO
+#endif
+
 #define VOS_RESIDENT_BYTES 512U
 #define VOS_RESIDENT_BACKINGS 2U
 #define VOS_RESIDENT_HOLDERS 2U
@@ -54,26 +60,48 @@ struct vos_resident_request {
     uint32_t active;
 };
 
+#ifndef VOS_STORAGE_TARGET
 /* The owner record is private to the serialized storage service. The observer
  * is a read-only external test hook, not an untrusted compartment callback.
  * It observes explicit owner/output stores, including same-value stores. */
 typedef void (*vos_resident_observer)(void *opaque, uint32_t classification,
                                      const void *address, size_t bytes);
+#endif
+
+#ifdef VOS_STORAGE_FIXED_TYPED_PIO
+/* Only the serialized owner selects the policy and supplies the private
+ * receipt. Neither input comes from an untrusted reader. */
+struct vos_storage_typed_resident_receipt;
+typedef const struct vos_storage_typed_resident_receipt *vos_resident_verification;
+typedef enum {
+    VOS_RESIDENT_EXACT = 1,
+    VOS_RESIDENT_RETAINED = 2
+} vos_resident_verifier;
+#else
+typedef void *vos_resident_verification;
 typedef int (*vos_resident_verifier)(void *opaque,
                                     const struct vos_resident_identity *identity,
                                     const uint8_t *bytes, size_t length);
+#endif
 
 struct vos_resident_owner {
     struct vos_resident_common common;
     struct vos_resident_request pending[VOS_RESIDENT_HOLDERS];
     uint64_t sequence[VOS_RESIDENT_HOLDERS];
+#ifndef VOS_STORAGE_TARGET
     vos_resident_observer observe;
     void *observation;
+#endif
 };
 
+#ifdef VOS_STORAGE_TARGET
+int vos_resident_init(struct vos_resident_owner *owner, uint64_t boot,
+                      uint64_t generation, uint64_t counter_limit);
+#else
 int vos_resident_init(struct vos_resident_owner *owner, uint64_t boot,
                       uint64_t generation, uint64_t counter_limit,
                       vos_resident_observer observe, void *observation);
+#endif
 /* Initial publication requires an empty owner and copies the supplied bytes. */
 int vos_resident_publish(struct vos_resident_owner *owner,
                          const struct vos_resident_identity *identity,
@@ -112,7 +140,7 @@ int vos_resident_begin(struct vos_resident_owner *owner,
 int vos_resident_complete(struct vos_resident_owner *owner,
                           const struct vos_resident_handle *handle,
                           uint64_t domain, uint64_t sequence, uint64_t now,
-                          vos_resident_verifier verify, void *verification,
+                          vos_resident_verifier verify, vos_resident_verification verification,
                           uint8_t *output, size_t capacity, size_t *length);
 void vos_resident_grants(struct vos_resident_owner *owner, uint32_t grants);
 void vos_resident_generation(struct vos_resident_owner *owner, uint64_t generation);

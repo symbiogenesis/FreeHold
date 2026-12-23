@@ -8,6 +8,14 @@
 #include <stdio.h>
 #include <string.h>
 
+#ifdef VOS_STORAGE_FIXED_TYPED_PIO
+#define VERIFY_EXACT VOS_RESIDENT_EXACT
+#define VERIFY_RETAINED VOS_RESIDENT_RETAINED
+#else
+#define VERIFY_EXACT vos_storage_typed_verify_resident_pio
+#define VERIFY_RETAINED vos_storage_typed_verify_retained_pio
+#endif
+
 #define REQUIRE(condition) do { \
     if (!(condition)) { \
         fprintf(stderr, "typed device control failed at line %d: %s\n", __LINE__, #condition); \
@@ -566,7 +574,7 @@ static int resident_check(struct capture *capture, struct resident_environment *
             memset(output, 0xa5, sizeof(output));
             REQUIRE(vos_resident_begin(owner, &handles[h], domain, start, count, 2u, &sequence));
             REQUIRE(vos_resident_complete(owner, &handles[h], domain, sequence, 3u,
-                                          vos_storage_typed_verify_resident_pio, receipt,
+                                          VERIFY_EXACT, receipt,
                                           output, sizeof(output), &length));
             REQUIRE(length == count && (!count || memcmp(output, payload + h + start, count) == 0));
             ++completed;
@@ -584,12 +592,12 @@ static int resident_check(struct capture *capture, struct resident_environment *
     owner->common.backing[0].bytes[0] ^= 1u;
     length = 999u;
     REQUIRE(!vos_resident_complete(owner, &handles[1], domain, sequence, 5u,
-                                   vos_storage_typed_verify_resident_pio, receipt,
+                                   VERIFY_EXACT, receipt,
                                    output, sizeof(output), &length));
     REQUIRE(length == 999u && owner->pending[1].active);
     owner->common.backing[0].bytes[0] ^= 1u;
     REQUIRE(vos_resident_complete(owner, &handles[1], domain, sequence, 5u,
-                                  vos_storage_typed_verify_resident_pio, receipt,
+                                  VERIFY_EXACT, receipt,
                                   output, sizeof(output), &length) && length == 0u);
     store->medium->checkpoint.checkpoint_mac[0] ^= 1u;
     REQUIRE(!vos_storage_typed_verify_resident_pio(receipt, id, payload, sizeof(payload)));
@@ -670,17 +678,17 @@ static int publish_edit(struct capture *capture, struct vos_storage_typed_pio *p
     return 1;
 }
 
-static int check_transfer(struct vos_resident_owner *owner,
-                          const struct vos_resident_handle *handle, uint64_t sequence,
-                          struct vos_storage_typed_resident_receipt *receipt,
-                          const uint8_t *expected)
+static int check_policy(struct vos_resident_owner *owner,
+                        const struct vos_resident_handle *handle, uint64_t sequence,
+                        struct vos_storage_typed_resident_receipt *receipt,
+                        vos_resident_verifier verify, const uint8_t *expected)
 {
     uint8_t output[sizeof(payload)];
     memset(output, 0xa5, sizeof(output));
     size_t length = SIZE_MAX;
     const int ok = vos_resident_complete(
         owner, handle, handle->identity.domain, sequence, 5u,
-        vos_storage_typed_verify_retained_pio, receipt, output, sizeof(output), &length);
+        verify, receipt, output, sizeof(output), &length);
     if (expected == NULL) {
         REQUIRE(!ok && length == SIZE_MAX);
         for (size_t i = 0u; i < sizeof(output); ++i) {
@@ -691,6 +699,14 @@ static int check_transfer(struct vos_resident_owner *owner,
                 memcmp(output, expected + handle->start, length) == 0);
     }
     return 1;
+}
+
+static int check_transfer(struct vos_resident_owner *owner,
+                          const struct vos_resident_handle *handle, uint64_t sequence,
+                          struct vos_storage_typed_resident_receipt *receipt,
+                          const uint8_t *expected)
+{
+    return check_policy(owner, handle, sequence, receipt, VERIFY_RETAINED, expected);
 }
 
 enum sweep_fault {
@@ -935,6 +951,16 @@ static int version_check(struct capture *capture, struct resident_environment *e
     REQUIRE(vos_resident_admit(owner, 1u, domain, &next->identity, 0u,
                                sizeof(replacement), 1u, 99u, &peer));
     REQUIRE(vos_resident_begin(owner, &peer, domain, 0u, peer.length, 2u, &current));
+    /* The original user read is live under the pinned policy only.
+     * Neither an unavailable verifier nor a missing receipt may serve the
+     * fresh request, even though its payload and checkpoint are intact. */
+    REQUIRE(check_policy(owner, &first, original, old, VERIFY_EXACT, NULL));
+    REQUIRE(check_policy(owner, &peer, current, next, 0, NULL));
+    REQUIRE(check_policy(owner, &peer, current, NULL, VERIFY_EXACT, NULL));
+    REQUIRE(check_policy(owner, &peer, current, NULL, VERIFY_RETAINED, NULL));
+#ifdef VOS_STORAGE_FIXED_TYPED_PIO
+    REQUIRE(check_policy(owner, &peer, current, next, (vos_resident_verifier)3u, NULL));
+#endif
     REQUIRE(check_transfer(owner, &first, original, next, NULL));
     REQUIRE(check_transfer(owner, &peer, current, old, NULL));
     owner->common.backing[0].bytes[0] ^= 1u;
@@ -1585,7 +1611,7 @@ static int retained_delete_controls(struct capture *capture,
     uint8_t refused = 0xa5u;
     size_t refused_length = 999u;
     REQUIRE(!vos_resident_complete(&owner, &handle, key->domain, sequence, 3u,
-                                    vos_storage_typed_verify_resident_pio, &receipt,
+                                    VERIFY_EXACT, &receipt,
                                     &refused, 1u, &refused_length));
     REQUIRE(refused == 0xa5u && refused_length == 999u && owner.pending[0].active);
     REQUIRE(vos_resident_close(&owner, &handle, key->domain));

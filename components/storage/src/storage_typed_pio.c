@@ -476,14 +476,14 @@ static int verify_resident(
 }
 
 int vos_storage_typed_verify_resident_pio(
-    void *verification, const struct vos_resident_identity *identity,
+    vos_resident_verification verification, const struct vos_resident_identity *identity,
     const uint8_t *bytes, size_t length)
 {
     return verify_resident(verification, identity, bytes, length, 0);
 }
 
 int vos_storage_typed_verify_retained_pio(
-    void *verification, const struct vos_resident_identity *identity,
+    vos_resident_verification verification, const struct vos_resident_identity *identity,
     const uint8_t *bytes, size_t length)
 {
     return verify_resident(verification, identity, bytes, length, 1);

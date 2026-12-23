@@ -17,12 +17,13 @@ ROOT = Path(__file__).resolve().parents[2]
 STORAGE = ROOT / "components/storage"
 CODEC = STORAGE / "src/typed_entry.c"
 PIO = STORAGE / "src/storage_typed_pio.c"
+RESIDENT = STORAGE / "src/resident_reads.c"
 SWEEP = STORAGE / "host/resident_sweep.c"
 FIXTURE = ROOT / "tools/tests/fixtures/storage/typed-device-20261204.json"
 RECORDING = ROOT / "docs/implementation/retained-evidence/m53d-two-volume-pio-20261204"
 COMMON = (
     "node_image.c", "tree_image.c", "tree_update.c", "typed_tree.c",
-    "resident_reads.c", "resident_scalar.c", "crypto_core.c", "storage_publish.c", "storage_typed_device.c",
+    "resident_scalar.c", "crypto_core.c", "storage_publish.c", "storage_typed_device.c",
     "storage_pio.c",
 )
 FIXED = ("-DVOS_STORAGE_FIXED_TYPED_PIO",)
@@ -60,7 +61,7 @@ def _compile(cc: str, flags: tuple[str, ...], output: Path, *sources: Path) -> N
 
 
 def _build(cc: str, directory: Path, flags: tuple[str, ...],
-           codec: Path = CODEC, pio: Path = PIO, sweep: Path = SWEEP) -> Path:
+           codec: Path = CODEC, pio: Path = PIO, sweep: Path = SWEEP, resident: Path = RESIDENT) -> Path:
     directory.mkdir()
     # Reuse one relocatable fixture per dispatch mode across the controls.
     common = directory.parent / ("fixed.o" if flags == FIXED else "callback.o")
@@ -72,7 +73,7 @@ def _build(cc: str, directory: Path, flags: tuple[str, ...],
                  *(STORAGE / "src" / source for source in COMMON), STORAGE / "host/typed_device.c")
     # Only the mutated translation unit needs recompilation within this run.
     objects = [common]
-    for source, original in ((codec, CODEC), (pio, PIO), (sweep, SWEEP)):
+    for source, original in ((codec, CODEC), (pio, PIO), (sweep, SWEEP), (resident, RESIDENT)):
         obj = (common.with_suffix(f".{original.stem}.o") if source == original
                else directory / f"{original.stem}.o")
         if not obj.exists():
@@ -158,6 +159,29 @@ def _version_controls(cc: str, work: Path) -> None:
                    f"{name}: compiled defect survived or missed its oracle: {rejected.stderr}")
 
 
+def _dispatch_controls(cc: str, work: Path) -> None:
+    source = RESIDENT.read_text(encoding="utf-8")
+    exact = "vos_storage_typed_verify_resident_pio(verification, &id, snapshot, resident_length)"
+    retained = "vos_storage_typed_verify_retained_pio(verification, &id, snapshot, resident_length)"
+    for name, before, after, oracle in (
+        ("relax-exact", exact, retained, "old, VERIFY_EXACT, NULL"),
+        ("drop-retained", retained, exact, "user ? payload : NULL"),
+        ("unknown-policy", "else if (verify == VOS_RESIDENT_RETAINED)",
+         "else if (verify != VOS_RESIDENT_EXACT)", "(vos_resident_verifier)3u, NULL"),
+        ("ignore-exact-failure", f"if (!{exact}) return 0;", f"(void){exact};", "current, NULL, VERIFY_EXACT, NULL"),
+        ("ignore-retained-failure", f"if (!{retained}) return 0;", f"(void){retained};",
+         "current, NULL, VERIFY_RETAINED, NULL"),
+    ):
+        ensure(source.count(before) == 1, f"{name}: expected one resident dispatch edit site")
+        mutated = work / f"{name}.c"
+        mutated.write_text(source.replace(before, after), encoding="utf-8", newline="\n")
+        binary = _build(cc, work / name, FIXED, resident=mutated)
+        rejected = subprocess.run([binary, "versions"], cwd=binary.parent, capture_output=True,
+                                  text=True, check=False, timeout=20)
+        ensure(rejected.returncode == 1 and oracle in rejected.stderr,
+               f"{name}: compiled defect survived or missed its oracle: {rejected.stderr}")
+
+
 def _sweep_controls(cc: str, work: Path) -> None:
     source = SWEEP.read_text(encoding="utf-8")
     for name, before, after, oracle in (
@@ -208,6 +232,7 @@ def _native() -> None:
             print(f"{mode}: {output.rstrip()}")
         ensure(results[0] == results[1], "fixed PIO dispatch changed ordered publication or wire bytes")
         _codec_drift(cc, Path(tmp), image)
+        _dispatch_controls(cc, Path(tmp))
         _version_controls(cc, Path(tmp))
         _sweep_controls(cc, Path(tmp))
 

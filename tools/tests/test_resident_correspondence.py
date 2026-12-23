@@ -727,7 +727,7 @@ def _native_c_and_mutants() -> None:
     # Move the length store ahead of the recheck without adding a second
     # store. A successful read still returns the same data and store counts.
     advance = "PUT(o, VOS_RESIDENT_RESPONSE, *length, r.length);"
-    start = res_src.index("if (memcmp(&o->common, &before, sizeof(before)) != 0 ||")
+    start = res_src.index("if (!common_equal(&o->common, &before) ||")
     checks_and_copy = res_src[start:res_src.index(advance, start)]
 
     mutants: list[tuple[str, str, str, str, str]] = [
