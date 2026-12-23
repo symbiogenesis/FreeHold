@@ -12,6 +12,7 @@ from unittest.mock import patch
 from arenaplan import cli as portable
 from arenaplan import core as planner
 from arenaplan.idealloc import comparison_corpus
+
 from tests.harness import Case, ensure
 from tests.test_memory_planner_cli import invoke
 from vos import arenaplan_pin

@@ -10,6 +10,7 @@ from pathlib import Path
 
 from arenaplan import certificates
 from arenaplan import cli as memory_planner
+
 from tests.harness import Case, ensure
 from vos.cli import memory_planner_certificates
 

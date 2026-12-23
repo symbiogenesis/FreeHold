@@ -15,6 +15,7 @@ from arenaplan import adapters, resources
 from arenaplan import cli as portable
 from arenaplan import core as planner
 from arenaplan._corpus import service_demo
+
 from tests.harness import TOOLS, Case, ensure
 from vos import arenaplan_pin
 from vos.cli import memory_planner as cli
