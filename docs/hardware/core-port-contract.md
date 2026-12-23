@@ -233,9 +233,21 @@ With both pins populated, `python tools/run.py rtl scalar-run` builds the
 under Verilator and runs the [first capability comparison](../assurance/rtl-cosimulation-harness.md#first-capability-comparison).
 The [driver](../../tools/vos/rtl_execution.py) reassembles each ELF and
 checks source, image and trace identity against the retained Sail campaign.
-Add `--integer` with a built Sail simulator to compare the complete
-[base integer](../../corpus/base-integer.s) and [multiply and divide](../../corpus/mul-div.s)
-programs against live, manifest-checked Sail runs.
+With a built Sail simulator, select any combination of these comparisons.
+
+* `--integer` runs [base integer](../../corpus/base-integer.s),
+  [multiply and divide](../../corpus/mul-div.s) and
+  [bit manipulation](../../corpus/bitmanip.s) against manifest-checked Sail runs.
+* `--memory` runs [base memory](../../corpus/base-memory.s) and a bounded
+  [revocation](../../corpus/cap-revoke.s) program on both service patterns.
+  The driver checks the full originals against the Sail manifest first.
+  It assembles the first eight revocation phases with an extra store of
+  the interior cursor after publication, clears the bitmap and exits.
+  Sail runs that same derived ELF to supply the retirement reference.
+* `--models` runs the operands from the
+  [replacement instruction checks](../assurance/rtl-cosimulation-harness.md#replacement-instruction-checks)
+  on the live core. Compare the vector digest with the independent
+  `python tools/run.py testrig bmc-models` report.
 
 An AXI loader installs the ELF segments with the core in reset. The bench
 checks the actual reset grants and starts canonical 32-bit fetch at the ELF
@@ -250,9 +262,14 @@ or sequential successor, instruction and ordered effects. Each committed
 store comes from the head of the speculative store queue as it becomes
 committed. The driver separately checks the bus write, tag and successful
 reply. Exit requires the untagged success value in drained SRAM at `tohost`.
-For each capability load the bench compares the SRAM sample with the raw
-bus observation and reads the encoded destination in the register file
-after its write edge, independently of the write probe.
+The bench checks the data source, byte lanes, raw response and tag for
+each load. It reads the encoded destination in the register file after its
+write edge, independently of the write probe. The driver compares the
+post-write value with Sail, including sign extension on narrow loads.
+The delayed service pattern drains older stores before a device grant.
+The driver checks ordered bitmap accesses, including the actual write
+strobes and readback data at the
+[mapped revocation filter](platform-device-contracts.md#mapped-revocation-and-load-filter).
 
 At `441384686` on 2026-12-23, Verilator 5.054 matched both integer
 members and the tagged, restricted and adjacent-granule programs through
@@ -265,11 +282,25 @@ diagnoses. All eight controls reached HTIF success. The report retains the
 frames, bus events, raw samples, verdicts and input identities.
 [Live scalar retirement and independent tag observations](../implementation/retained-evidence/r2-live-scalar-20261223/manifest.json), SHA256 `bb8900e1e5222ed8777ee10f18bea458f82e27d1d2733cf2e941a3996f62397b`.
 
-This checkpoint covers successful first-class SRAM accesses. The core
+At `49c2a2b8e` on 2026-12-23, `rtl scalar-run --memory --integer --models`
+under Verilator 5.054 matched all three integer members and repeated
+the capability comparisons and controls. On each service pattern the
+base memory program matched 198 records with 13 loads and the derived
+revocation program matched 204 records with nine loads. The bitmap
+read back the published bit and then zero. At retirement 44 the revoked
+cursor arrived tagged from SRAM and lost its tag before writeback.
+Clearing the bit restored tagged delivery at retirement 52. With the bit
+set again the interior cursor lost its tag at retirement 61 on both the
+SRAM and forwarding paths. The out-of-interval root retained its tag.
+The live core and the separate RVFI checks each matched 4,905 Sail
+writebacks with the same vector digest.
+[Scalar memory, bit manipulation and replacement instruction comparisons](../implementation/retained-evidence/r2-memory-models-20261223/manifest.json), SHA256 `eea17da804d0471d88c93c82fb061477f0c1b1fde3e4fd1e6300f701f4855d6c`.
+
+This checkpoint covers successful first-class SRAM and bitmap accesses. The core
 performs permission checks and the adapter applies the load's strip bit.
 The bench ties the additional fabric authority and ordinary-access inputs
-high and its strip input low. The bitmap stays clear, interrupts stay
-inactive and a bus error or synchronous exception fails the run. The
+high and its strip input low. Interrupts stay inactive and a bus error
+or synchronous exception fails the run. The
 two service patterns exercise data paths without establishing timing.
 
 ## What stays owed at the boundary
@@ -279,8 +310,7 @@ uses the cursor for boot, commit, exception return, trap vector and data
 addresses. Verify exception returns, trap vectors, fault retirement,
 the remaining instructions and encoding-only prediction. Bind composition
 authority, encoded fetch, scheduled service in both classes and device
-responses. Exercise both memory and forwarded results with active
-revocation through the
-[mapped revocation filter](platform-device-contracts.md#mapped-revocation-and-load-filter)
-before capability writeback. R1c-ii and the fabric own the AXI tag plane.
+responses. Repeat active revocation with scheduled grants and cover the
+remaining `cloadtags` and `cbo.zero` phase of the full program.
+R1c-ii and the fabric own the AXI tag plane.
 Whole-SoC elaboration needs these connections.

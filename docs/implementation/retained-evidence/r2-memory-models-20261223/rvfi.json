@@ -1,0 +1,38 @@
+{
+  "elf_sha256": "909e027c56a74dc9cd15a48673d82613caa3d2d9ca1ad0a58db142b2fbe3a9f8",
+  "inputs": {
+    "profile": "7ff6f9dec6fbe0c164d52eea4862cc2cd29fd5d73fe59f498ca6011a1b6f88c2",
+    "simulator": "c29388da23bb6b2522672e3d7b2667ef0bf34182c953a910a6160f8f190fdd75",
+    "tools/generated/dialect-table.json": "96b1566899c8f7765c6350e7d3446b5e4b9e97f3df745d80db84ac377fa2a587",
+    "tools/rvfi-harness/vos_bmc_bit_results.sv": "0cd85262ccd057643071b7e83cd64acb1066f1e27c474e37b15b8a2987ddfdea",
+    "tools/rvfi-harness/vos_bmc_m_results.sv": "677ef87a237b429c8bda563e38002cbd92b071048a5fc8483629d797d62dff90",
+    "tools/rvfi-harness/vos_bmc_rvfi.sv": "bc1757fb70bcc539cf6a66df92193f67dce4f7294c3e6943ff10aed459ac663c",
+    "tools/rvfi-harness/vos_bmc_rvfi_tb.sv": "11f6c303fb1687e2fc29b6aef76a8b2a025c0c034d24e5444447c1af8b71f44e",
+    "tools/vos/asm.py": "89aa4fd77963291609a6756bc872c97f26aca61a4815fa0727a54b756da7de0b",
+    "tools/vos/bmc.py": "13759917ddcee767eb67e7063f9deadf07848cae78cb25424c81353b4108cfcd",
+    "tools/vos/bmc_vectors.py": "afcfbd07e01dcaf5fa8d6f62eae85bed73cb6f3a5ac9c8c7b6b97179b7457a37",
+    "tools/vos/cli/model.py": "d7ce8ef1cddec53a4eae40f2bede1d4c8452a7123af048da986c584042f15367",
+    "tools/vos/cli/rtl.py": "8f29b6f826896e59923ab0b23f892279fb785d3cd406e611e08932e83cb61e57",
+    "tools/vos/cli/testrig.py": "6c9eae3c963988fb93a352c85dc14c4094ef5365d5c59ff3f15bb2482b64bbef",
+    "tools/vos/dialect.py": "65fe9d83f372d22b71363759f67884f2fc500c40da6f06739a2bb51314d2ea49",
+    "tools/vos/image.py": "439cae4cfba6c5924dacd1d97fc30618fb694520b21ce25b6e78042fed6a6f17",
+    "tools/vos/trace.py": "bd8c4e7fa21a4ab6f53cecf3e7e1f2b01fd5df009450c55465990cec407b9483"
+  },
+  "models": [
+    "czero.eqz",
+    "czero.nez",
+    "div",
+    "divw",
+    "rem",
+    "remuw",
+    "remw",
+    "xperm4",
+    "xperm8"
+  ],
+  "pairs": 545,
+  "schema": "vos.rvfi-models/1",
+  "trace_sha256": "593acf248e675b6a609b72e091d7db79128f11887d34387824a28768cc76fb64",
+  "vectors": 4905,
+  "vectors_sha256": "01bd7e315c4b3184fcc68de90dbd6b806d76dd9a2965236d804cae66261a8c9a",
+  "verilator": "5.054"
+}
