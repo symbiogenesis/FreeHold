@@ -19,6 +19,7 @@ Subcommands:
 - `framesim`: build `[tools/rvfi-harness/](../../rvfi-harness)` under Verilator, qualify
   locked assertion policy controls, and verify synthetic, mutant-control, and corpus frames.
 - `gpr-probe`: compare writes at the staged scalar register file with their version-2 records.
+- `bmc-models`: simulate the replacement RVFI checks against register effects from Sail.
 - `bmc`: print the bounded model-checking smoke plan and instruction scope (host-safe).
 """
 
@@ -31,7 +32,20 @@ from itertools import batched
 from pathlib import Path
 from typing import IO, cast
 
-from vos import bmc, dialect, differential, env, rtl_width, rtltrace, rvfi, trace, vengine
+from vos import (
+    bmc,
+    bmc_vectors,
+    dialect,
+    dialectgen,
+    differential,
+    env,
+    receipts,
+    rtl_width,
+    rtltrace,
+    rvfi,
+    trace,
+    vengine,
+)
 from vos.cli import rtl
 
 type Command = Callable[[argparse.Namespace], int]
@@ -1303,6 +1317,69 @@ def cmd_gpr_probe(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_bmc_models(_args: argparse.Namespace) -> int:
+    """Compare a simulated RVFI checker with the lane's concrete Sail execution."""
+    lane = env.load()
+    work = lane.lane_root / "rvfi-harness" / "bmc-models"
+    work.mkdir(parents=True, exist_ok=True)
+    sources = tuple(f"{HARNESS_DIR}/vos_bmc_{name}.sv"
+                    for name in ("m_results", "bit_results", "rvfi", "rvfi_tb"))
+    owners = (*sources, dialectgen.TABLE, "tools/vos/bmc.py", "tools/vos/bmc_vectors.py",
+              "tools/vos/dialect.py", "tools/vos/image.py", "tools/vos/cli/rtl.py",
+              "tools/vos/cli/testrig.py", "tools/vos/asm.py", "tools/vos/trace.py", "tools/vos/cli/model.py")
+
+    def inputs() -> dict[str, str]:
+        return {**receipts.file_digests(lane.root, owners), "profile": receipts.digest(lane.profile),
+                "simulator": receipts.digest(lane.simulator)}
+
+    try:
+        with env.hold_lock(work / "models", "an RVFI replacement model simulation"):
+            before = inputs()
+            pairs = list(bmc_vectors.operands())
+            elf, vectors = work / "models.elf", work / "vectors.txt"
+            case, rows = bmc_vectors.execute(lane, elf, pairs)
+            vectors.write_text("".join(rows), encoding="ascii")
+            vector_hash = receipts.digest(vectors)
+            if _verilate_models(lane.root, work, sources, vectors, len(rows)):
+                return 1
+            if before != inputs() or receipts.digest(vectors) != vector_hash:
+                raise ValueError("inputs changed during model comparison")
+            receipt = work / "report.json"
+            receipts.write(receipt, {
+                "schema": "vos.rvfi-models/1", "inputs": before, "verilator": rtl.VERILATOR_PIN,
+                "elf_sha256": receipts.digest_bytes(case.elf),
+                "trace_sha256": trace.CommitDigest(case.golden).hexdigest(), "vectors_sha256": vector_hash,
+                "pairs": len(pairs), "models": bmc_vectors.instructions(), "vectors": len(rows),
+            })
+            print(f"ok simulated retirement checks against Sail ({receipt}). Formal smoke remains open.")
+    except (OSError, ValueError, dialect.AsmError, subprocess.SubprocessError) as exc:
+        print(f"FAIL replacement models: {exc}")
+        return 1
+    return 0
+
+
+def _verilate_models(root: Path, work: Path, sources: Sequence[str], vectors: Path, count: int) -> int:
+    diagnostics: list[str] = []
+    verilator = rtl._require_verilator(diagnostics)
+    if verilator is None:
+        print("\n".join(diagnostics))
+        return 1
+    built = _verilate_sources(verilator, work, [root / path for path in sources], "vos_bmc_rvfi_tb")
+    if built.returncode:
+        print(f"FAIL replacement models build: {work / 'build.log'}")
+        return 1
+    models = len(bmc.MODELS_OWED)
+    done = subprocess.run([str(work / "obj_dir" / "framesim"), ASSERTION_LOCK,
+                           f"+vectors={vectors}", f"+count={count}", f"+models={models}"],
+                          capture_output=True, text=True, check=False, cwd=work, timeout=60)
+    (work / "check.log").write_text(done.stdout + done.stderr, encoding="utf-8")
+    if done.returncode or f"ok {models} models, {count} vectors" not in done.stdout.splitlines():
+        print(f"FAIL replacement models simulation: {work / 'check.log'}")
+        return 1
+    print(done.stdout.strip())
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(suggest_on_error=True, description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
@@ -1375,6 +1452,8 @@ def main(argv: list[str] | None = None) -> int:
     gpr.add_argument("--controls", action="store_true", help="compile and detect faulty probes")
     gpr.set_defaults(run=cmd_gpr_probe)
 
+    sub.add_parser("bmc-models", help="simulate replacement RVFI checks with Sail vectors"
+                   ).set_defaults(run=cmd_bmc_models)
     sub.add_parser("bmc", suggest_on_error=True, help="the bounded model-checking smoke this harness owes, as a "
                    "plan; runs nothing").set_defaults(run=cmd_bmc)
 

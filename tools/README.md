@@ -219,6 +219,10 @@ operations with independent handler fixtures and compare help with usage output.
 | `cic-corpus` | wsl | Inspects compiled proof objects in the native lane for M6.2b-0's CIC checker profile: for each enumerated symbol, it records the transitive dependency closure (`Print All Dependencies`), kind/opacity/universe status (`About`), and syntactic term features (`Print` under `Set Printing All`). `report` writes the report and freshness verdict to `out/`; `check` revalidates freshness against the checkout. |
 | `proof-reading` | wsl | `record` captures `Check`, location-stripped `About`, and transparent `Print` output (under `Set Printing All` and `Set Printing Universes`) for every inventory constant from the staged proof compile (or `--sources DIR`) as JSON matching [proof-reading.schema.json](proof-reading.schema.json). `compare BASE CANDIDATE` exits 0 only when both readings match and otherwise reports every differing module, constant and field. |
 
+`testrig bmc-models` runs the [replacement RVFI instruction checks](../docs/assurance/rtl-cosimulation-harness.md#replacement-instruction-checks)
+against the lane's Sail simulator with pinned Verilator. The separate
+`testrig bmc` command prints the formal smoke plan.
+
 `model simulator --out PATH` requires a fresh absolute native lane directory.
 It configures the model, builds only `sail_riscv_sim` and validates the frozen
 profile against the generated schema. Its receipt binds sources, tools, commands,

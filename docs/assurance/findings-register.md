@@ -3940,11 +3940,11 @@ A defect this repository's own work introduced and the same item closed is a `me
 
 **F-470** upstream-defect: riscv-formal's generated `div`, `divw`, `rem` and `remw` models compute the signed result inside a conditional whose other arms are unsigned, so outside its alternative-operations mode, which the curated core does not have, they divide unsigned, and `remw` tests all 64 bits of its divisor for zero
 · Raised: R2, in prose
-· Disposition: open, a riscv-formal pin whose models correct both or models the smoke's wrapper supplies, named in the smoke's plan
+· Disposition: open, the [replacement instruction checks](rtl-cosimulation-harness.md#replacement-instruction-checks) pass simulation and still need formal integration
 
 **F-471** owed-act: the curated core refuses `pack`, `packh`, `packw`, `brev8`, `xperm4` and `xperm8`, which the profile keeps under `Zbkb` and `Zbkx` (R-15-042), because the imported decoder gates them on `ZKN` with the scalar AES and SHA-2 rounds R-15-041 excludes, and it decodes `clmulr` under `RVB`, which R-15-048a excludes
 · Raised: R2, in prose
-· Disposition: open, R1b's decoder curation decoding the `Zbkb` and `Zbkx` arms apart from `ZKN` and refusing `clmulr`
+· Disposition: closed by R1b's [staged decoder and execution checks](rtl-cosimulation-harness.md#replacement-instruction-checks), which separate the retained operations from `ZKN` and reject `clmulr`
 
 ## Build-loop instruments
 

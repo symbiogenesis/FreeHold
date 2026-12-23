@@ -65,6 +65,36 @@ def _premature_read() -> None:
         _refused(partial(check, [*lines[:phase], slot, *lines[phase:]], "phase"), "saved caller field")
 
 
+def _grant_reads() -> None:
+    selected = copy_replay._load(TOOLS.parent, {})
+    with tempfile.TemporaryDirectory(prefix="protected-grants-") as directory:
+        root = Path(directory).resolve()
+        destination = _fixture(root)
+        for placement in ("lower", "upper"):
+            case = copy_replay._compose(root, destination, selected, _CONTEXT, placement, None, switched=True)
+            lines = gzip.decompress((_EVIDENCE / f"{placement}.log.gz").read_bytes()).decode().splitlines()
+            check = partial(copy_replay._observe, selected, case)
+            observed = check(lines)["observed"]
+            private = observed["protected_state"]["base"]
+            client = observed["client_stack"]["base"]
+            # The first depth guard and edge selector both read zero. A RAM
+            # replay alone cannot distinguish the two locations.
+            guard = lines.index(f"R {private:016X} 8 0 0000000000000000")
+            other = f"R {private + 16:016X} 8 0 0000000000000000"
+            _refused(partial(check, [*lines[:guard], other, *lines[guard + 1:]]), "read differs")
+            _refused(partial(check, [*lines[:guard], *lines[guard + 1:]]), "read differs")
+            _refused(partial(check, [*lines[:guard - 1], *lines[guard + 2:]]), "continuation")
+            _refused(partial(check, [*lines[:guard + 1], "X 7 0 0000000000000001", *lines[guard + 2:]]),
+                     "load differs")
+            first = next(i for i, line in enumerate(lines) if line.startswith(f"R {client:016X} "))
+            _refused(partial(check, [*lines[:first + 1], lines[first + 1].replace("X 10 1", "X 10 0"),
+                                     *lines[first + 2:]]), "load differs")
+            # An extra read after a scalar literal has no authorizing load.
+            _refused(partial(check, [*lines[:first + 4], lines[first], *lines[first + 4:]]),
+                     "unexpected switcher memory")
+
+
 def cases() -> list[Case]:
     return [Case("copy-switch-exact-authority-and-cleanup", _transfers),
+            Case("copy-switch-both-layouts-bind-loads-and-control-flow", _grant_reads),
             Case("copy-switch-refuse-before-restore", _premature_read)]

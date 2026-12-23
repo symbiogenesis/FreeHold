@@ -342,7 +342,12 @@ generated Verilog alone disappears on regeneration.
 
 The R2 plan must report each of these mnemonics as owing a model while keeping it in the instruction scope. The wrapper or a qualified corrected upstream pin must supply the reference before the instruction checks can run. Qualify word remainders with a zero low word and a nonzero high word, nonzero low-word controls and final result sign extension. Qualify both permutation widths with nonzero in-range indices and zero results for out-of-range indices. Check the plan output and keep correctly modeled unsigned `divu`, `divuw` and `remu` in ordinary scope.
 
-**Dialect scope vs. core configuration.** Because the BMC scope is derived from the frozen dialect, any profile instruction that the imported decoder still refuses or misgates fails the instruction check: the imported decoder gates `pack`, `packh`, `packw`, `brev8`, `xperm4`, and `xperm8` on `ZKN` alongside the excluded scalar AES/SHA-2 instructions (R-15-041), and decodes `clmulr` under `RVB` despite its exclusion by R-15-048a (F-471).
+**Dialect scope and core configuration.** The frozen dialect determines
+the instruction checks. The [staged decoder](../../tools/rtl-width-transforms.json)
+enables `pack`, `packh`, `packw`, `brev8`, `xperm4` and `xperm8` independently
+of `ZKN` and rejects `clmulr` (F-471). The imported pin requires those
+transformations on every build. The [execution checks](#replacement-instruction-checks)
+exercise the resulting configuration.
 
 **Wrapper obligations.** Present riscv-formal signals at `XLEN = 64` using the memory-encoded `rd_wdata` and the port's `order` (section 3); enable the memory fairness assumption only for `liveness`; assemble the instruction list from `bmc.py`'s scope; and supply the replacement models above. Capability tags are checked by co-simulation rather than riscv-formal.
 
@@ -360,9 +365,9 @@ the [curated M-extension execute clauses](../../model/model/extensions/M/mext_in
 Signed operations compute at the instruction width before result selection.
 Word operations read only the low 32 bits of each operand and sign-extend the
 32-bit result, including the unsigned remainder. The zero-divisor and signed
-overflow cases select the defined architectural values. The future wrapper
-still has to select each result by instruction and check the corresponding RVFI
-register and PC effects.
+overflow cases select the defined architectural values. The
+[retirement checker](#replacement-instruction-checks) selects the result
+and checks the corresponding RVFI register and PC effects.
 
 [The standalone fixture](../../tools/rvfi-harness/vos_bmc_m_results_tb.sv)
 checks signed truncation, overflow, zero and nonzero divisors at instruction
@@ -429,8 +434,44 @@ clause sources match the build inventory. The report lists seven other source
 inventory differences, including build and packaging files. All five compiled
 controls fail at their expected register assertion. [Bit-result simulation and controls](../implementation/retained-evidence/r2-bit-results-20261130/manifest.json), SHA256 `45be1b48c94d2bb82adbf9bb5aee1f160f362704f37e77290cc90c0e46dd3092`.
 
-Formal qualification and the wrapper's instruction decoding, register and PC
-checks still belong to the smoke predicate.
+The [retirement checker](#replacement-instruction-checks) connects these
+results to their encodings. Formal qualification remains open.
+
+### Replacement instruction checks
+
+Run `python tools/run.py testrig bmc-models` with the lane's Sail simulator
+and pinned Verilator. The [vector generator](../../tools/vos/bmc_vectors.py)
+uses the [smoke plan](../../tools/vos/bmc.py#MODELS_OWED) to assemble
+every replacement instruction on each operand pair. It checks the ordered
+retired words, source values and single untagged destination write before
+passing Sail's register results to the [bench](../../tools/rvfi-harness/vos_bmc_rvfi_tb.sv).
+The operands cover signed extremes, a zero low word with nonzero high bits
+and every byte selector at every lane.
+
+The [RVFI checker](../../tools/rvfi-harness/vos_bmc_rvfi.sv) decodes
+the instruction independently. A selected retirement must agree on both
+source registers, the destination and its integer write, advance the PC by
+four and have empty memory masks. An exception on a selected word fails
+even if the port drops valid. The bench exercises each failure, every
+register tuple at zero operands and all opcode and function field combinations
+at fixed register indices. It checks that each expected encoding is selected
+and that the number of selected encodings matches the plan.
+
+The report under the lane's `rvfi-harness/bmc-models` directory binds
+the simulator, profile, sources, ELF, normalized trace and vector bytes.
+This comparison uses a simulated port. The formal wrapper still needs
+the live core signals, register history, ordering, per-instruction covers
+and bounded assertions under the [smoke predicate](#7-the-bounded-model-checking-smoke).
+
+Use `rtl scalar-run --integer --models` for the second comparison. The
+staged core runs the bit-manipulation corpus member and the same generated
+instruction population in smaller programs to fit the bench's cycle limit.
+Each program has its own reset, exit and complete version-2 frame comparison
+against Sail. Match the ordered vector digest, simulator and profile between
+the two reports. The [decoder controls](../../tools/cheri-equiv/vos_scalar_units_tb.sv)
+in `rtl scalarcheck` require illegal instructions for `clmulr`, `aes64es` and
+`sha256sum0` while varying one register over its full range. These checks
+exercise F-471's exclusions alongside the retained operations.
 
 ### Formal front-end candidate
 
@@ -517,9 +558,11 @@ qualify the fixture's assertion policy, with the real-core attachment still owed
 
 ## 10. What is owed
 
-- The Verilator top that wraps the curated core, loads a corpus image, detects the `tohost` store and instantiates the frame writer, which waits on R1b's [core-port contract](../hardware/core-port-contract.md) stating the obligations of section 3; the curated core it wraps elaborates under Verilator.
-- The port obligations of section 3, in that contract.
-- The version-2 observation boundary of section 4.1, including its current scalar probes, before the first accepted core attachment.
+- Extend the [live scalar bench](../hardware/core-port-contract.md#live-scalar-execution)
+  to the remaining corpus and device paths. Complete the [port obligations](#3-what-the-imported-port-states-and-what-the-harness-must-supply)
+  and [version-2 observation boundary](#41-the-selected-observation-boundary),
+  including trap and control effects.
 - The declared member scope of section 5, and a disposition for the three classes it excludes.
-- The bounded model-checking smoke's four inputs of section 7, the models its plan owes in place of riscv-formal's, and the depths its first run sets.
+- The [smoke inputs](#7-the-bounded-model-checking-smoke), formal integration
+  of the replacement models and calibration of the first run's depths.
 - The revocation join of section 8, with its instrumentation priced there and its joins with M4.4 and R1c-ii.

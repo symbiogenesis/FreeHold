@@ -686,7 +686,14 @@ The exporter checks every retired instruction against the corresponding
 executable load, verifies package entry order and distinguishes the client's
 sealed imports from the private service grants. It checks the protected
 transfers and cleanup on each path and applies the same stack and return
-analyses to the service. The report binds these observations to the fixture.
+analyses to the service. The [transfer observer](../vos/copy_switch_trace.py#observe)
+also checks each client and switcher branch against the preceding register
+values. It checks every load and store against the installed word, tagged
+base, permitted object, extent and register transfer. A read of a different
+slot fails even when both slots hold the same value. The
+[RAM replay](../vos/composition_copy_handoff.py#_memory) independently
+checks the bytes and tags against the last write. The report binds these
+observations to the fixture.
 Authenticated installation, nested switches, asynchronous preemption and
 the complete roster remain open.
 

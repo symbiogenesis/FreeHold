@@ -4630,6 +4630,32 @@ All six `test_composition_copy_install` cases passed, including substitution of 
 
 Landed: Tier A.
 
+<a id="m71d-ii-f-check-scalar-grants-and-protected-copy-accesses"></a>
+
+#### M7.1d-ii-f · Check scalar grants and protected copy accesses
+
+**Archived estimate** · M7 · 0.27 h actual · agent-parallel
+
+On 2026-12-23 at `61335ff11`, the [scalar grant reader](../assurance/proof-reuse/hardware.md#installed-authority-and-isolation-probes)
+checked assembled reset, trap, retirement, restart and restore sequences.
+All 25 source changes in `test_supervisor_wiring` assembled and produced
+the expected refusals, including a second owner of the interrupt window.
+The host controls replaced the unexecuted C bodies with trap stubs.
+
+At `1eb09c7aa` the [protected copy observer](../../tools/composer/README.md#protected-copy-installation)
+checked client and switcher branches, grants and access effects on both
+[retained placements](#m71a-vi-exercise-protected-copy-calls-from-an-unprivileged-client).
+The three switcher cases and six installation cases passed. Changing a depth
+read to the edge selector failed even when both held zero. The controls also
+detected skipped and extra reads, a missing guard, lost tag and wrong register
+result.
+
+The two checks have no separate prior estimate. M7.1d-ii-b retains the
+installed roster, authenticated wiring and fresh execution. Q49b-ii retains
+independent stopped captures.
+
+Landed: Tier A.
+
 <a id="m71e-realize-the-copy-based-service"></a>
 
 #### M7.1e · Realize the copy-based service
@@ -4768,6 +4794,35 @@ Of the 18–23 h for integrated comparison and smoke, 3–5 h covers the initial
 
 Landed: Tier A.
 
+<a id="r2f-check-live-memory-effects-and-replacement-instruction-models"></a>
+
+#### R2f · Check live memory effects and replacement instruction models
+
+**Archived estimate** · RTL · 0.38 h actual · agent-parallel
+
+On 2026-12-23 at `49c2a2b8e`, `rtl scalar-run --memory --integer --models`
+matched Sail on the base integer, multiply/divide, bit manipulation and
+base memory members. The [live scalar bench](../hardware/core-port-contract.md#live-scalar-execution)
+checked the memory member and a derived revocation program on bank and
+forwarding paths. Both paths cleared the destination tag on a revoked
+interior cursor. All eight probe and delivery controls detected their
+intended faults.
+
+The [replacement checks](../assurance/rtl-cosimulation-harness.md#replacement-instruction-checks)
+at `5575dbe76` ran with the same simulator and profile at the joined revision.
+Verilator 5.054 passed `testrig bmc-models` and 78 live scalar runs. Both
+reports bind the same 4,905 Sail writes across nine forms. The focused
+BMC, width and execution controls passed.
+[Scalar memory, bit manipulation and replacement instruction comparisons](retained-evidence/r2-memory-models-20261223/manifest.json), SHA256 `eea17da804d0471d88c93c82fb061477f0c1b1fde3e4fd1e6300f701f4855d6c`.
+
+The prior R2d range of 15–18 h assigned 2–3 h to these comparisons.
+The remaining 13–15 h includes formal integration, remaining effect probes,
+injection and the full corpus. The bench uses fixed permissions and controlled
+delays. Scheduled fabric service, traps, `cloadtags` and `cbo.zero` remain open.
+Neither this split nor R1b-iv has an earlier separate calibration pair.
+
+Landed: Tier A.
+
 <a id="r1a-the-capability-formats-algebra-and-the-cross-check-that-decides-it"></a>
 
 #### R1a · The capability format's algebra, and the cross-check that decides it
@@ -4819,6 +4874,26 @@ disappeared from the trial. Default elaboration and synthesis selection
 remain unchanged. The original R1b range covered several duties with
 no separate estimate for the port. R1b-iii retains actual fabric traffic,
 retirement, encoded fetch and the production audits.
+
+Landed: Tier A.
+
+<a id="r1b-iv-separate-scalar-packing-and-permutation-from-crypto-rounds"></a>
+
+#### R1b-iv · Separate scalar packing and permutation from crypto rounds
+
+**Archived estimate** · RTL · 0.05 h actual · agent-parallel
+
+On 2026-12-23 at `8eda1e822`, the [staged transformations](../../tools/rtl-width-transforms.json)
+enabled the retained packing, bit reversal and permutation instructions while
+keeping scalar rounds disabled. The [decoder controls](../assurance/rtl-cosimulation-harness.md#replacement-instruction-checks)
+in `rtl scalarcheck` rejected `clmulr`, `aes64es` and `sha256sum0` for every
+value of the varied register field. The live bit-manipulation member passed
+in [R2f](#r2f-check-live-memory-effects-and-replacement-instruction-models).
+This closes F-471 for the staged scalar path.
+
+Of R1b-iii's 25–50 h, 1–2 h covered this decoder and ALU change.
+The remaining 24–48 h retains other decoder, trap, memory, prediction
+and audit obligations. The pin and synthesis configuration are unchanged.
 
 Landed: Tier A.
 
@@ -5249,6 +5324,28 @@ Landed: Tier A. Local C17 compilation, ASan/UBSan test run, differential trace c
 Calibration: retained estimate 8 h (range 5–11 h); actual execution time recorded as `n/a · agent-parallel` in the agent-parallel series; excluded from the human fit.
 
 Landed: Tier A. Local correspondence proofs, tampered-model rejection, ASan/UBSan execution, and mutant checks passed; hosted proof CI remains user-managed.
+
+<a id="q44-vi-observe-the-resident-owner-on-standalone-purecap-sail"></a>
+
+### Q44-vi · Observe the resident owner on standalone purecap Sail
+
+**Archived estimate** · Q · 0.32 h actual · agent-parallel
+
+On 2026-12-23 at `14e7932c4`, the owner used fixed verifier calls and
+bounded payload snapshots. The [standalone purecap fixture](../../components/storage/resident-reads.md#standalone-purecap-resident-reads)
+at `0de7390ce` checked 1,024 payload bytes per root kind and observed zero
+common stores. Three compiled defects preserved all returned bytes but
+caused eight, four and four common stores in each window.
+[Resident owner target observations](retained-evidence/q44-resident-owner-20261223/manifest.json), SHA256 `9fd1dcd89f66d18794dc77e67cc08141dd2b8ee45f0cd8a528801e4a31e10830`.
+
+The focused WSL resident C, correspondence and typed device checks passed.
+The native authenticated path detected five compiled verifier defects.
+The target used finite checks at the verifier entries and a simulator
+identified by digest. This standalone run had no separate prior estimate.
+Q44-ii and M5.3d retain installed protected calls, holder and writer
+coverage, physical sweep and refinement.
+
+Landed: Tier A.
 
 <a id="q44-v-sweep-and-reuse-native-resident-buffers-across-paired-recovery"></a>
 

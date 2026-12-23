@@ -11,6 +11,7 @@ from vos import (
     copy_authority,
     copy_service,
     dialect,
+    encoding_sites,
     holdfast_packet_caller,
     image,
     trace,
@@ -103,6 +104,62 @@ def _check_writes(actual: list[_Write], expected: list[_Write]) -> None:
         raise ValueError("incomplete or extra switcher stores")
 
 
+def _register(registers: copy_authority.Registers, reg: int, pc: int) -> tuple[int, int]:
+    if reg == 0:
+        return 0, 0
+    if reg not in registers:
+        raise ValueError(f"{pc:#x}: missing switcher register {reg}")
+    return registers[reg]
+
+
+def _next(pc: int, inst: encoding_sites.Instruction, registers: copy_authority.Registers) -> int:
+    """Follow the guards and jumps of the client and kernel, including refusal branches."""
+    op, args = inst
+    if op in ("beq", "bne"):
+        equal = _register(registers, args[0], pc)[1] == _register(registers, args[1], pc)[1]
+        return args[2] if equal == (op == "beq") else pc + 4
+    if op == "cjal":
+        return args[1]
+    if op == "cjalr":
+        tag, bits = _register(registers, args[1], pc)
+        if not tag or args[2] != 0:
+            raise ValueError(f"{pc:#x}: invalid switcher jump capability")
+        return bits & copy_authority._MASK
+    return pc + 4
+
+
+def _access(pc: int, inst: encoding_sites.Instruction, group: list[str], registers: copy_authority.Registers,
+            allowed: dict[int, copy_authority.Grants]) -> None:
+    """Check the effective grant and traffic before updating any destination register."""
+    op, args = inst
+    if op not in ("lc", "lbu", "lwu", "ld", "sd", "sc"):
+        if any(line.startswith(("R ", "W ")) for line in group[1:]):
+            raise ValueError(f"{pc:#x}: unexpected switcher memory effect")
+        return
+    reg, offset, base = args
+    tag, packed = _register(registers, base, pc)
+    if not tag or base not in allowed:
+        raise ValueError(f"{pc:#x}: missing switcher data authority")
+    grant = copy_authority._data(packed, allowed[base])
+    address = (packed & copy_authority._MASK) + offset
+    width = copy_authority._WIDTH[op]
+    if (address % width or not grant.base <= address <= grant.base + grant.size - width
+            or (op in ("lc", "sc") and grant.permissions != 9)):
+        raise ValueError(f"{pc:#x}: switcher access outside grant")
+    if op in ("sd", "sc"):
+        src_tag, value = _register(registers, reg, pc)
+        if group[1:] != [f"W {address:016X} 8 {src_tag if op == 'sc' else 0} {value:016X}"]:
+            raise ValueError(f"{pc:#x}: switcher write differs from instruction or source")
+        return
+    event = trace.parse_commit_line(group[1]) if len(group) == 3 else None
+    if event is None or event[0] != "R" or event[2][:2] != (address, width):
+        raise ValueError(f"{pc:#x}: switcher read differs from instruction")
+    _, _, loaded_tag, value = event[2]
+    if (loaded_tag != int(op == "lc") or value.bit_length() > width * 8
+            or group[2] != f"X {reg} {loaded_tag} {value:016X}"):
+        raise ValueError(f"{pc:#x}: switcher load differs from destination")
+
+
 def observe(loads: image.FixedElfLoads, offsets: dict[str, int], body: bytes, config: copy_service.Config,
             lines: list[str], control: str | None) -> dict[str, Any]:
     code, data, user, service = loads.segments
@@ -116,6 +173,13 @@ def observe(loads: image.FixedElfLoads, offsets: dict[str, int], body: bytes, co
     frame, grants = activation._private_grants(data, service, offsets)
     private = kernel.symbols["private"][1]
     protected = _Grant(private, 512, 9, private)
+    kernel_data = {31: {"private": protected}, 30: {"private": protected},
+                   2: {"client_stack": frame, "service_stack": grants["service_stack"]},
+                   7: {"tohost": grants["tohost"]}}
+    client_data = {2: {"client_stack": frame},
+                   7: {name: grants[name] for name in ("destination", "length", "request")}}
+    sites = {**encoding_sites.inspect_text(code.data, code.address, {}),
+             **encoding_sites.inspect_text(user.data, user.address, {})}
     handler = _Grant(code.address, len(code.data), 13, kernel.symbols["trap"][1])
     special = [f"S {dialect.SCRS['mtcc']} 1 {handler.bits():016X}",
                f"S {dialect.SCRS['mtdc']} 1 {protected.bits():016X}",
@@ -134,6 +198,7 @@ def observe(loads: image.FixedElfLoads, offsets: dict[str, int], body: bytes, co
     registers: copy_authority.Registers = {}
     expected_stores = _writes(kernel, client, frame, grants, config.generation, control)
     previous = -1
+    expected_pc: int | None = loads.entry
     start = refused = finished = 0
     for group in trace.instruction_groups(trace.iter_commit(lines)):
         _, location, insn = group[0].split()
@@ -141,7 +206,10 @@ def observe(loads: image.FixedElfLoads, offsets: dict[str, int], body: bytes, co
         inside = service.address <= pc < service.address + len(service.data)
         if any(line.startswith(("T ", "C ")) or (inside and line.startswith("S ")) for line in group[1:]):
             raise ValueError("trap or unexpected control effect in protected copy")
+        if expected_pc is not None and expected_pc != pc:
+            raise ValueError(f"{pc:#x}: expected switcher continuation {expected_pc:#x}")
         if inside:
+            expected_pc = None
             pending.append(group)
             continue
         if pending:
@@ -188,6 +256,16 @@ def observe(loads: image.FixedElfLoads, offsets: dict[str, int], body: bytes, co
                 if (registers != restored or writes[-1:] != [(private + 16, 8, 0, index + 1)]
                         or (stage == "resume" and previous != kernel.symbols[f"restore_{index}"][1])):
                     raise ValueError("partial or incorrect client restoration")
+        inst = sites.get(pc)
+        if inst is None or word != dialect.encode(inst[0], list(inst[1]), pc):
+            raise ValueError(f"{pc:#x}: switcher instruction differs from executable")
+        expected_pc = _next(pc, inst, registers)
+        if control in ("phase", "return-edge") and len(calls) == 2:
+            if any(line.startswith("R ") and private + 256 <= int(line.split()[1], 16) < private + 272
+                   for line in group[1:]):
+                raise ValueError("failed return read a saved caller field")
+        is_client = user.address <= pc < user.address + len(user.data)
+        _access(pc, inst, group, registers, client_data if is_client else kernel_data)
         for line in group[1:]:
             event = trace.parse_commit_line(line)
             if event is None:
@@ -201,12 +279,9 @@ def observe(loads: image.FixedElfLoads, offsets: dict[str, int], body: bytes, co
                     raise ValueError("switcher special authority differs")
             elif kind == "W":
                 address, width, tag, bits = fields
-                if user.address <= pc < user.address + len(user.data):
+                if is_client:
                     raise ValueError("unexpected client write")
                 writes.append((address, width, tag, bits))
-            elif (kind == "R" and control in ("phase", "return-edge") and len(calls) == 2
-                  and private + 256 <= fields[0] < private + 272):
-                raise ValueError("failed return read a saved caller field")
         previous = pc
     expected = [(stage, i) for i in range(3) for stage in ("edge", "call", "return", "restore", "resume")]
     count = 3
@@ -214,6 +289,7 @@ def observe(loads: image.FixedElfLoads, offsets: dict[str, int], body: bytes, co
         count = 2 if control in ("phase", "return-edge") else 1
         expected = expected[:8 if count == 2 else 6]
     if (pending or special or stages != expected or len(calls) != count or start != 1 or finished != 1
+            or expected_pc != kernel.symbols["halt"][1]
             or refused != int(control is not None)):
         raise ValueError(f"incomplete switcher boundary observations: {stages}")
     _check_writes(writes, expected_stores)

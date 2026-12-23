@@ -12,7 +12,7 @@ model owed in riscv-formal's place is owed for a form the scope covers.
 from dataclasses import replace
 
 from tests.harness import Case, ensure
-from vos import bmc, dialect
+from vos import bmc, bmc_vectors, dialect
 
 
 def _scope_is_the_integer_computational_forms() -> None:
@@ -83,6 +83,55 @@ def _only_liveness_assumes_fairness() -> None:
            f"got assumptions on {others}")
 
 
+def _replacement_vectors() -> None:
+    pairs = list(bmc_vectors.operands())
+    ensure(pairs.count((0, 0)) == 1 and (1 << 31, 1 << 32) in pairs and
+           (1 << 63, (1 << 64) - 1) in pairs, "register sweep, word zero and signed overflow")
+    for lane in range(8):
+        ensure({right >> (8 * lane) & 255 for _, right in pairs} == set(range(256)),
+               "each byte position sees every selector")
+    program = bmc_vectors.program(pairs)
+    sections, _, _ = program.assemble()
+    text, data = sections
+    ensure(text.addr + len(text.data) <= data.addr, "model vectors fit before HTIF data")
+    names = bmc_vectors.instructions()
+    sites = [site for site in program.sites if site.opcode in names]
+    ensure([site.opcode for site in sites] == names * len(pairs), "whole product of forms and inputs")
+
+
+def _replacement_observations() -> None:
+    pairs = [(1, 2)]
+    program = bmc_vectors.program(pairs)
+    program.assemble()
+    sites = [site for site in program.sites if site.opcode in bmc.MODELS_OWED]
+    records = ["I 0000000080000000 00100293", "X 5 0 0000000000000001",
+               "I 0000000080000004 00200E93", "X 29 0 0000000000000002"]
+    # A synthetic result tests transport alone. The simulator supplies real values.
+    for site in sites:
+        records.extend((f"I {site.address:016X} {site.word:08X}", "X 12 0 AABBCCDDEEFF0011"))
+    rows = bmc_vectors.vectors(sites, records, pairs)
+    ensure(rows == [f"{s.word:08X} 0000000000000001 0000000000000002 AABBCCDDEEFF0011\n"
+                    for s in sites], "observed write reaches the corresponding model")
+    for bad, reason in (
+        (records[2:], "operand"),
+        ([*records[:1], records[1].replace("5 0", "5 1"), *records[2:]], "operand"),
+        ([*records[:-1], records[-1].replace("12 0", "12 1")], "effect"),
+        ([*records[:-1], records[-1].replace("12 0", "13 0")], "effect"),
+        (records + records[-1:], "effect"),
+        (records + ["T 0 0000000000000002"], "trap"),
+        (records[:-2], "missing"),
+        (records + records[-2:], "extra"),
+        ([*records[:-2], records[-2][:-8] + "00000013", records[-1]], "retirement"),
+        (records[:4] + records[6:8] + records[4:6] + records[8:], "retirement"),
+    ):
+        try:
+            bmc_vectors.vectors(sites, bad, pairs)
+        except ValueError as exc:
+            ensure(reason in str(exc), str(exc))
+        else:
+            raise AssertionError(f"missed {reason} defect")
+
+
 def cases() -> list[Case]:
     return [
         Case("scope-is-the-integer-computational-forms",
@@ -92,4 +141,6 @@ def cases() -> list[Case]:
         Case("a-new-constructor-is-a-finding", _a_new_constructor_is_a_finding),
         Case("depths-admit-a-cover", _depths_admit_a_cover),
         Case("only-liveness-assumes-fairness", _only_liveness_assumes_fairness),
+        Case("replacement vectors cover the dialect and operand boundaries", _replacement_vectors),
+        Case("replacement observations reject missing or changed execution", _replacement_observations),
     ]
