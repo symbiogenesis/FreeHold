@@ -115,7 +115,7 @@ def _codec_drift(cc: str, work: Path, image: bytes) -> None:
 
 def _version_controls(cc: str, work: Path) -> None:
     source = PIO.read_text(encoding="utf-8")
-    for name, before, after, oracle in (
+    versions = (
         ("no-original-pin", "receipt->pinned == 1u &&", "",
          "!vos_storage_typed_verify_retained_pio(&early"),
         ("unsigned-pin", "put_le32(record + 48u, receipt->pinned);", "put_le32(record + 48u, 0u);",
@@ -137,15 +137,25 @@ def _version_controls(cc: str, work: Path) -> None:
         ("allow-deletion", "if (status != VOS_TREE_FOUND ||",
          "if (status == VOS_TREE_MISSING) return 1;\n    if (status != VOS_TREE_FOUND ||",
          "VOS_CRYPTO_DOMAIN_USER, DELETE_KEY"),
-    ):
-        ensure(source.count(before) == 1, f"{name}: expected one typed PIO edit site")
-        mutated = work / f"{name}.c"
-        mutated.write_text(source.replace(before, after), encoding="utf-8", newline="\n")
-        binary = _build(cc, work / name, FIXED, pio=mutated)
-        rejected = subprocess.run([binary, "versions"], cwd=binary.parent, capture_output=True,
-                                  text=True, check=False, timeout=20)
-        ensure(rejected.returncode == 1 and oracle in rejected.stderr,
-               f"{name}: compiled defect survived or missed its oracle: {rejected.stderr}")
+    )
+    recovery = (
+        ("ignore-shared-reset", "receipt->pio->device->requires_reset != 0u", "0",
+         "check_transfer(peer->owner, &peer->holders[h], peer->pending[h], &peer->env->fresh[h], NULL)"),
+        ("ignore-reopen", "put_le64(record + 16u, receipt->pio->open_epoch);",
+         "put_le64(record + 16u, 0u);", "!vos_storage_typed_verify_retained_pio(old, &old->identity, reused_bytes"),
+        ("no-reopen-advance", "++pio->open_epoch;", "",
+         "env->pio.open_epoch == epoch + 1u"),
+    )
+    for command, variants in (("versions", versions), ("recovery", recovery)):
+        for name, before, after, oracle in variants:
+            ensure(source.count(before) == 1, f"{name}: expected one typed PIO edit site")
+            mutated = work / f"{name}.c"
+            mutated.write_text(source.replace(before, after), encoding="utf-8", newline="\n")
+            binary = _build(cc, work / name, FIXED, pio=mutated)
+            rejected = subprocess.run([binary, command], cwd=binary.parent, capture_output=True,
+                                      text=True, check=False, timeout=20)
+            ensure(rejected.returncode == 1 and oracle in rejected.stderr,
+                   f"{name}: compiled defect survived or missed its oracle: {rejected.stderr}")
 
 
 def _sweep_controls(cc: str, work: Path) -> None:
@@ -191,6 +201,7 @@ def _native() -> None:
                 _run(binary, command)
             output = _run(binary)
             ensure("typed resident versions:" in output, f"{mode}: missing resident verdict")
+            ensure("paired resident recovery:" in output, f"{mode}: missing shared-device recovery verdict")
             _run(binary, "publish")
             results.append((output, (directory / "initial.bin").read_bytes(),
                             (directory / "publication.bin").read_bytes()))

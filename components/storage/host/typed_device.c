@@ -475,24 +475,34 @@ struct resident_environment {
     uint8_t extent[4 * BLOCK], snapshot[VOLUME], encoding[VOLUME];
     struct vos_storage_typed_resident_receipt receipt;
     struct vos_storage_typed_resident_receipt successor;
+    struct vos_storage_typed_resident_receipt fresh[VOS_RESIDENT_HOLDERS];
 };
 
-static int open_resident_environment(struct capture *capture, struct resident_environment *env)
+static int open_resident_service(struct capture *capture, struct resident_environment *env,
+                                 struct resident_environment *service)
 {
     const uint32_t slot = capture->crypto_slot;
-    env->crypto = crypto;
-    env->bus = fixture;
-    env->device = device;
-    env->device.bus.context = &env->bus;
+    if (env == service) {
+        env->crypto = crypto;
+        env->bus = fixture;
+        env->device = device;
+        env->device.bus.context = &env->bus;
+    }
+    service->bus.index = capture->index;
     struct vos_storage_typed_pio *pio = &env->pio;
     *pio = (struct vos_storage_typed_pio){
-        .device = &env->device, .profile = capture->pio.profile, .store_index = capture->index,
+        .device = &service->device, .profile = capture->pio.profile, .store_index = capture->index,
         .snapshot = env->snapshot, .encoding = env->encoding, .volume_bytes = VOLUME,
         .extent_backing = env->extent, .extent_length = capture->pio.extent_length
     };
     struct vos_storage_typed_store *store = &env->store;
-    REQUIRE(vos_storage_typed_open_pio(pio, &env->medium, store, &env->crypto, slot));
+    REQUIRE(vos_storage_typed_open_pio(pio, &env->medium, store, &service->crypto, slot));
     return 1;
+}
+
+static int open_resident_environment(struct capture *capture, struct resident_environment *env)
+{
+    return open_resident_service(capture, env, env);
 }
 
 static int resident_check(struct capture *capture, struct resident_environment *env, size_t prefix)
@@ -996,24 +1006,30 @@ static int version_controls(uint32_t index, uint32_t slot, enum edit change)
     return ok;
 }
 
+struct active_volume {
+    struct resident_environment *env;
+    size_t prefix, size;
+    struct vos_resident_owner *owner;
+    struct resident_traffic traffic;
+    struct vos_resident_handle holders[VOS_RESIDENT_HOLDERS];
+    uint64_t pending[VOS_RESIDENT_HOLDERS];
+};
+
+static const uint8_t third[sizeof(payload)] = "new bytes in the first reused slot";
+static const uint8_t fourth[sizeof(payload)] = "new bytes in the second reused slot";
+static const uint8_t *const reused_bytes[] = {third, fourth};
+
 /* Keep both old receipts cryptographically valid across reuse. Only the
  * lifetime checks distinguish a delayed operation from a new request. */
-static int reuse_versions(uint32_t index, uint32_t slot)
+static int reuse_versions(struct active_volume *volumes,
+                          const struct vos_storage_typed_device_profile *placed,
+                          uint32_t index, uint32_t slot, int controls)
 {
-    struct vos_storage_typed_device_profile placed = profile;
-    struct vos_storage_typed_device_store_profile *part = &placed.stores[index];
-    part->geometry = (struct vos_node_geometry){.fan = 4u, .arena_nodes = 2u, .block_bytes = 608u};
-    part->redo_frames = 1u;
-    part->extent_bytes = 4u * BLOCK;
-    REQUIRE(vos_storage_typed_plan_device(&placed, BLOCK, 64u, layouts));
+    struct active_volume *volume = &volumes[index];
     struct capture *capture = &captures[index];
     memset(capture, 0, sizeof(*capture));
-    vos_crypto_core_init(&crypto, 16u);
-    const uint64_t domain = part->domain_id;
-    REQUIRE(vos_crypto_core_unlock_domain(&crypto, slot, domain, 1u, master_key, sizeof(master_key)));
-    REQUIRE(format_and_open(&placed, index, slot, VOS_STORAGE_COMMIT_ROLLBACKABLE));
-    static const uint8_t third[sizeof(payload)] = "new bytes in the first reused slot";
-    static const uint8_t fourth[sizeof(payload)] = "new bytes in the second reused slot";
+    const uint64_t domain = placed->stores[index].domain_id;
+    REQUIRE(format_and_open(placed, index, slot, VOS_STORAGE_COMMIT_ROLLBACKABLE));
     const struct vos_storage_typed_pio_payload inputs[] = {
         {payload, sizeof(payload)}, {replacement, sizeof(replacement)},
         {third, sizeof(third)}, {fourth, sizeof(fourth)}
@@ -1033,17 +1049,18 @@ static int reuse_versions(uint32_t index, uint32_t slot)
     REQUIRE(vos_storage_typed_publish(store, domain, VOS_STORAGE_CUT_NONE, &ack) &&
             ack == capture->newest && ack == capture->last_reopened);
     capture->acknowledged = ack;
-    struct resident_environment env = {0};
-    REQUIRE(open_resident_environment(capture, &env));
-    struct vos_resident_owner owner;
-    struct resident_traffic traffic = {.owner = &owner};
-    REQUIRE(vos_resident_init(&owner, 1u, ack, UINT64_MAX, observe_resident, &traffic));
-    struct vos_resident_handle holders[VOS_RESIDENT_HOLDERS];
+    volume->env = map_resident_fixture(sizeof(*volume->env), &volume->prefix, &volume->size);
+    struct resident_environment *env = volume->env;
+    REQUIRE(env != MAP_FAILED && open_resident_service(capture, env, volumes[0].env));
+    struct vos_resident_owner *owner = mapped_owner(env, volume->prefix);
+    volume->owner = owner;
+    volume->traffic.owner = owner;
+    REQUIRE(vos_resident_init(owner, 1u, ack, UINT64_MAX, observe_resident, &volume->traffic));
+    struct vos_resident_handle *holders = volume->holders;
     struct vos_resident_handle delayed[VOS_RESIDENT_HOLDERS];
     uint64_t original[VOS_RESIDENT_HOLDERS];
-    struct vos_storage_typed_resident_receipt fresh[VOS_RESIDENT_HOLDERS] = {0};
     struct vos_storage_typed_resident_receipt *receipts[] = {
-        &env.receipt, &env.successor, &fresh[0], &fresh[1]
+        &env->receipt, &env->successor, &env->fresh[0], &env->fresh[1]
     };
     for (size_t i = 0u; i < tx.entry_count; ++i) {
         const uint32_t h = i % VOS_RESIDENT_HOLDERS;
@@ -1051,22 +1068,22 @@ static int reuse_versions(uint32_t index, uint32_t slot)
         struct vos_storage_typed_resident_receipt *receipt = receipts[i];
         if (h == 0u) {
             REQUIRE(vos_storage_typed_publish_resident_pio(
-                &env.pio, &env.store, domain, key, 7u, &owner, receipt));
+                &env->pio, &env->store, domain, key, 7u, owner, receipt));
         } else {
             REQUIRE(vos_storage_typed_replace_resident_pio(
-                &env.pio, &env.store, domain, key, receipts[i - 1u], &owner, receipt));
+                &env->pio, &env->store, domain, key, receipts[i - 1u], owner, receipt));
         }
-        REQUIRE(owner.common.current == h && owner.common.backing[h].occupied &&
-                memcmp(owner.common.backing[h].bytes, inputs[i].bytes, inputs[i].length) == 0);
+        REQUIRE(owner->common.current == h && owner->common.backing[h].occupied &&
+                memcmp(owner->common.backing[h].bytes, inputs[i].bytes, inputs[i].length) == 0);
         if (i == VOS_RESIDENT_HOLDERS) {
-            REQUIRE(!vos_resident_admit(&owner, h, domain, &receipt->identity, 0u,
+            REQUIRE(!vos_resident_admit(owner, h, domain, &receipt->identity, 0u,
                                          receipt->length, 1u, 99u, &holders[h]));
-            vos_resident_grants(&owner, (1u << VOS_RESIDENT_HOLDERS) - 1u);
+            vos_resident_grants(owner, (1u << VOS_RESIDENT_HOLDERS) - 1u);
         }
-        REQUIRE(vos_resident_admit(&owner, h, domain, &receipt->identity, 0u,
+        REQUIRE(vos_resident_admit(owner, h, domain, &receipt->identity, 0u,
                                     receipt->length, 1u, 99u, &holders[h]));
         uint64_t seq = 0u;
-        REQUIRE(vos_resident_begin(&owner, &holders[h], domain, 0u, receipt->length, 2u, &seq));
+        REQUIRE(vos_resident_begin(owner, &holders[h], domain, 0u, receipt->length, 2u, &seq));
         if (i < VOS_RESIDENT_HOLDERS) {
             delayed[h] = holders[h];
             original[h] = seq;
@@ -1074,24 +1091,202 @@ static int reuse_versions(uint32_t index, uint32_t slot)
             REQUIRE(seq > original[h] && holders[h].token > delayed[h].token);
             REQUIRE(vos_storage_typed_verify_retained_pio(
                 receipts[h], &delayed[h].identity, inputs[h].bytes, inputs[h].length));
-            REQUIRE(!vos_resident_close(&owner, &delayed[h], domain));
-            REQUIRE(check_transfer(&owner, &delayed[h], original[h], receipts[h], NULL));
-            REQUIRE(check_transfer(&owner, &delayed[h], seq, receipt, NULL));
-            REQUIRE(check_transfer(&owner, &holders[h], original[h], receipt, NULL));
-            REQUIRE(check_transfer(&owner, &holders[h], seq, receipts[h], NULL));
-            REQUIRE(check_transfer(&owner, &holders[h], seq, receipt, inputs[i].bytes));
+            REQUIRE(!vos_resident_close(owner, &delayed[h], domain));
+            REQUIRE(check_transfer(owner, &delayed[h], original[h], receipts[h], NULL));
+            REQUIRE(check_transfer(owner, &delayed[h], seq, receipt, NULL));
+            REQUIRE(check_transfer(owner, &holders[h], original[h], receipt, NULL));
+            REQUIRE(check_transfer(owner, &holders[h], seq, receipts[h], NULL));
+            REQUIRE(check_transfer(owner, &holders[h], seq, receipt, inputs[i].bytes));
         }
         if (i + 1u == VOS_RESIDENT_HOLDERS) {
             REQUIRE(!vos_storage_typed_replace_resident_pio(
-                &env.pio, &env.store, domain, &tx.entries[2].key, receipt, &owner, &fresh[0]));
-            REQUIRE(contain_versions(&owner, &env, &holders[0], original[0],
-                                     &holders[1], original[1], 1));
-            REQUIRE(traffic.releases == VOS_RESIDENT_BACKINGS && !traffic.premature &&
-                    !traffic.misclassified);
+                &env->pio, &env->store, domain, &tx.entries[2].key, receipt, owner, &env->fresh[0]));
+            REQUIRE(contain_versions(owner, env, &holders[0], original[0],
+                                     &holders[1], original[1], controls));
+            REQUIRE(volume->traffic.releases == VOS_RESIDENT_BACKINGS && !volume->traffic.premature &&
+                    !volume->traffic.misclassified);
             REQUIRE(!vos_storage_typed_publish_resident_pio(
-                &env.pio, &env.store, domain, key, 7u, &owner, &fresh[0]));
+                &env->pio, &env->store, domain, key, 7u, owner, &env->fresh[0]));
         }
     }
+    return 1;
+}
+
+enum { GUARDED_ROUNDS = 8u };
+_Static_assert(VOS_STORAGE_TYPED_DEVICE_STORES == 2u, "pair of independent storage volumes");
+
+/* Both domains have outstanding transfers when the reset cuts begin. */
+static int paired_reads(struct active_volume *volumes)
+{
+    struct resident_environment *service = volumes[0].env;
+    uint32_t reads[VOS_STORAGE_TYPED_DEVICE_STORES];
+    for (uint32_t i = 0u; i < VOS_STORAGE_TYPED_DEVICE_STORES; ++i) {
+        struct active_volume *v = &volumes[i];
+        REQUIRE(v->env->store.crypto == &service->crypto && v->env->pio.device == &service->device);
+        v->traffic = (struct resident_traffic){.owner = v->owner};
+        reads[i] = captures[i].reads;
+        REQUIRE(mprotect(v->env, v->prefix, PROT_READ) == 0);
+        REQUIRE(rejects_silent_store(&v->owner->common.next_token) &&
+                rejects_silent_store(&v->env->store.committed_generation) &&
+                rejects_silent_store(&v->env->fresh[1].identity.version));
+    }
+    REQUIRE(rejects_silent_store(&service->crypto.rot_epoch_counter));
+    for (size_t round = 0u; round <= GUARDED_ROUNDS; ++round) {
+        for (uint32_t h = 0u; h < VOS_RESIDENT_HOLDERS; ++h) {
+            for (uint32_t i = 0u; i < VOS_STORAGE_TYPED_DEVICE_STORES; ++i) {
+                struct active_volume *v = &volumes[i];
+                const struct vos_resident_handle *handle = &v->holders[h];
+                REQUIRE(vos_resident_begin(v->owner, handle, handle->identity.domain, 0u,
+                                           handle->length, 5u, &v->pending[h]));
+                if (round == GUARDED_ROUNDS) continue;
+                REQUIRE(check_transfer(v->owner, handle, v->pending[h],
+                                       &volumes[1u - i].env->fresh[h], NULL));
+                REQUIRE(check_transfer(v->owner, handle, v->pending[h],
+                                       &v->env->fresh[h], reused_bytes[h]));
+                const size_t count = round * VOS_RESIDENT_HOLDERS + h + 1u;
+                REQUIRE(matches_traffic(&v->traffic, count, count * sizeof(payload)));
+            }
+        }
+    }
+    for (uint32_t i = 0u; i < VOS_STORAGE_TYPED_DEVICE_STORES; ++i) {
+        REQUIRE(captures[i].reads == reads[i]);
+        REQUIRE(mprotect(volumes[i].env, volumes[i].prefix, PROT_READ | PROT_WRITE) == 0);
+    }
+    return 1;
+}
+
+static int recover_one(struct active_volume *volumes, uint32_t index, uint32_t cut)
+{
+    struct active_volume *victim = &volumes[index];
+    struct active_volume *peer = &volumes[1u - index];
+    struct resident_environment *service = volumes[0].env;
+    struct resident_environment *env = victim->env;
+    struct capture *capture = &captures[index];
+    const uint64_t domain = capture->key.domain;
+    const uint64_t epoch = env->pio.open_epoch;
+    const struct capture *other_volume = &captures[1u - index];
+    const uint32_t peer_reads = other_volume->reads;
+    const uint32_t peer_writes = other_volume->changed_blocks;
+    const uint32_t peer_flushes = other_volume->flushes;
+    uint8_t peer_image[VOLUME];
+    memcpy(peer_image, other_volume->durable, sizeof(peer_image));
+    const uint32_t reads = capture->reads;
+    const uint32_t writes = capture->changed_blocks;
+    const uint32_t flushes = capture->flushes;
+    REQUIRE(vos_resident_crash(victim->owner, 2u));
+    service->bus.index = index;
+    /* Lose a read acknowledgement. Until device reset even a
+     * peer with an intact checkpoint must withhold its resident reply. */
+    const uint32_t blocks = profile.stores[index].block_count;
+    capture->fail_read_ack_at = reads + cut;
+    REQUIRE(!vos_storage_typed_open_pio(&env->pio, &env->medium, &env->store,
+                                        &service->crypto, capture->crypto_slot));
+    REQUIRE(service->device.requires_reset && !env->store.open && capture->reads == reads + cut &&
+            !capture->fail_read_ack_at && env->pio.open_epoch == epoch);
+    for (uint32_t h = 0u; h < VOS_RESIDENT_HOLDERS; ++h) {
+        REQUIRE(check_transfer(peer->owner, &peer->holders[h], peer->pending[h],
+                               &peer->env->fresh[h], NULL));
+        REQUIRE(peer->owner->pending[h].active);
+    }
+    service->bus = (struct device_fixture){.index = index};
+    const struct vos_storage_pio_bus bus = {
+        .context = &service->bus, .load = load_register, .store = store_register
+    };
+    REQUIRE(vos_storage_pio_bind(&service->device, &bus, BLOCK, 64u, 2u) == VOS_STORAGE_PIO_OK);
+    REQUIRE(vos_storage_typed_open_pio(&env->pio, &env->medium, &env->store,
+                                       &service->crypto, capture->crypto_slot));
+    REQUIRE(env->pio.open_epoch == epoch + 1u && env->store.committed_generation == capture->acknowledged);
+    struct vos_resident_owner successor;
+    REQUIRE(vos_resident_init(&successor, 2u, capture->acknowledged, UINT64_MAX, NULL, NULL));
+    struct vos_storage_typed_resident_receipt admitted[VOS_RESIDENT_HOLDERS] = {0};
+    const struct vos_storage_typed_resident_receipt *first = &env->fresh[0];
+    /* Substitute authenticated ciphertext for the identical plaintext in
+     * the other domain. The peer's in-flight work remains deliverable. */
+    const size_t block = layouts[index].extents.first_block + 2u;
+    const size_t other = layouts[1u - index].extents.first_block + 2u;
+    uint8_t *bytes = capture->durable + block * BLOCK;
+    uint8_t original[BLOCK];
+    memcpy(original, bytes, sizeof(original));
+    memcpy(bytes, other_volume->durable + other * BLOCK, BLOCK);
+    REQUIRE(memcmp(original, bytes, BLOCK) != 0);
+    REQUIRE(!vos_storage_typed_publish_resident_pio(
+        &env->pio, &env->store, domain, &first->key, 7u, &successor, &admitted[0]));
+    REQUIRE(!successor.common.backing[0].occupied && admitted[0].store == NULL);
+    for (uint32_t h = 0u; h < VOS_RESIDENT_HOLDERS; ++h) {
+        struct vos_storage_typed_resident_receipt *old = &env->fresh[h];
+        REQUIRE(!vos_storage_typed_verify_retained_pio(old, &old->identity, reused_bytes[h], old->length));
+        REQUIRE(check_transfer(victim->owner, &victim->holders[h], victim->pending[h], old, NULL));
+        REQUIRE(check_transfer(peer->owner, &peer->holders[h], peer->pending[h],
+                               &peer->env->fresh[h], reused_bytes[h]));
+    }
+    memcpy(bytes, original, sizeof(original));
+    REQUIRE(vos_storage_typed_open_pio(&env->pio, &env->medium, &env->store,
+                                       &service->crypto, capture->crypto_slot));
+    REQUIRE(env->pio.open_epoch == epoch + 2u && env->store.committed_generation == capture->acknowledged);
+    REQUIRE(vos_storage_typed_publish_resident_pio(
+        &env->pio, &env->store, domain, &first->key, 7u, &successor, &admitted[0]));
+    for (uint32_t h = 0u; h < VOS_RESIDENT_HOLDERS; ++h) {
+        struct vos_storage_typed_resident_receipt *old = &env->fresh[h];
+        if (h != 0u)
+            REQUIRE(vos_storage_typed_replace_resident_pio(
+                &env->pio, &env->store, domain, &old->key, &admitted[0], &successor, &admitted[h]));
+        REQUIRE(memcmp(old->identity.root, admitted[h].identity.root, sizeof(old->identity.root)) != 0);
+        struct vos_resident_handle handle;
+        uint64_t seq = 0u;
+        REQUIRE(vos_resident_admit(&successor, h, domain, &admitted[h].identity, 0u,
+                                    old->length, 1u, 99u, &handle));
+        REQUIRE(vos_resident_begin(&successor, &handle, domain, 0u, handle.length, 2u, &seq));
+        REQUIRE(check_transfer(&successor, &victim->holders[h], seq, &admitted[h], NULL));
+        REQUIRE(check_transfer(&successor, &handle, seq, old, NULL));
+        REQUIRE(check_transfer(&successor, &handle, seq, &admitted[h], reused_bytes[h]));
+        const struct vos_resident_backing *closed = &victim->owner->common.backing[h];
+        REQUIRE(closed->occupied && !closed->accepting &&
+                memcmp(closed->bytes, reused_bytes[h], sizeof(payload)) == 0);
+    }
+    REQUIRE(capture->reads == reads + cut + 2u * blocks + 3u);
+    REQUIRE(capture->changed_blocks == writes && capture->flushes == flushes);
+    const size_t deliveries = (GUARDED_ROUNDS + 1u) * VOS_RESIDENT_HOLDERS;
+    REQUIRE(matches_traffic(&peer->traffic, deliveries, deliveries * sizeof(payload)));
+    REQUIRE(other_volume->reads == peer_reads && other_volume->changed_blocks == peer_writes &&
+            other_volume->flushes == peer_flushes &&
+            memcmp(peer_image, other_volume->durable, sizeof(peer_image)) == 0);
+    return 1;
+}
+
+static int reuse_campaign(int controls)
+{
+    static const uint32_t slots[] = {VOS_CRYPTO_DOMAIN_SYSTEM, VOS_CRYPTO_DOMAIN_USER};
+    struct vos_storage_typed_device_profile placed = profile;
+    struct active_volume volumes[VOS_STORAGE_TYPED_DEVICE_STORES] = {0};
+    vos_crypto_core_init(&crypto, 16u);
+    for (uint32_t i = 0u; i < VOS_STORAGE_TYPED_DEVICE_STORES; ++i) {
+        struct vos_storage_typed_device_store_profile *part = &placed.stores[i];
+        part->geometry = (struct vos_node_geometry){.fan = 4u, .arena_nodes = 2u, .block_bytes = 608u};
+        part->redo_frames = 1u;
+        part->extent_bytes = 4u * BLOCK;
+        REQUIRE(vos_crypto_core_unlock_domain(
+            &crypto, slots[i], part->domain_id, 1u, master_key, sizeof(master_key)));
+    }
+    REQUIRE(vos_storage_typed_plan_device(&placed, BLOCK, 64u, layouts));
+    for (uint32_t i = 0u; i < VOS_STORAGE_TYPED_DEVICE_STORES; ++i)
+        REQUIRE(reuse_versions(volumes, &placed, i, slots[i], controls));
+    REQUIRE(paired_reads(volumes));
+    for (uint32_t i = 0u; i < VOS_STORAGE_TYPED_DEVICE_STORES; ++i) {
+        for (uint32_t cut = 1u; cut <= placed.stores[i].block_count; ++cut) {
+            const pid_t child = fork();
+            REQUIRE(child >= 0);
+            if (child == 0) _exit(recover_one(volumes, i, cut) ? 0 : 1);
+            int status = 0;
+            REQUIRE(waitpid(child, &status, 0) == child);
+            if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+                fprintf(stderr, "paired recovery failed at volume %u read %u\n", i, cut);
+                return 0;
+            }
+        }
+    }
+    for (uint32_t i = 0u; i < VOS_STORAGE_TYPED_DEVICE_STORES; ++i)
+        REQUIRE(munmap(volumes[i].env, volumes[i].size) == 0);
+    puts("paired resident recovery: reset, authenticated readmission and peer isolation");
     return 1;
 }
 
@@ -1627,8 +1822,7 @@ static int version_campaign(void)
     REQUIRE(version_controls(1u, VOS_CRYPTO_DOMAIN_USER, SECOND_COMMIT));
     REQUIRE(version_controls(1u, VOS_CRYPTO_DOMAIN_USER, REWRITE_KEY));
     REQUIRE(version_controls(1u, VOS_CRYPTO_DOMAIN_USER, DELETE_KEY));
-    REQUIRE(reuse_versions(0u, VOS_CRYPTO_DOMAIN_SYSTEM));
-    REQUIRE(reuse_versions(1u, VOS_CRYPTO_DOMAIN_USER));
+    REQUIRE(reuse_campaign(1));
     puts("typed resident versions: guarded reads, pinned updates, invalidation, containment and native reuse");
     return 1;
 }
@@ -1650,7 +1844,10 @@ int main(int argc, char **argv)
         return version_campaign() ? 0 : 1;
     }
     if (argc == 2 && strcmp(argv[1], "reuse") == 0) {
-        return reuse_versions(1u, VOS_CRYPTO_DOMAIN_USER) ? 0 : 1;
+        return reuse_campaign(1) ? 0 : 1;
+    }
+    if (argc == 2 && strcmp(argv[1], "recovery") == 0) {
+        return reuse_campaign(0) ? 0 : 1;
     }
     if (argc == 2 && (strcmp(argv[1], "recover") == 0 || strcmp(argv[1], "recover-corrupt") == 0)) {
         return target_exchange(0, strcmp(argv[1], "recover-corrupt") == 0) ? 0 : 1;

@@ -308,6 +308,40 @@ grant reuse, machine inventory completeness, register and bitmap observations,
 scheduled sweep cost and target sanitization remain with the
 [machine owners](../../docs/implementation/contracts/workflow-formal.md#concrete-retirement-adapters-and-qualification-order).
 
+### Paired recovery after native reuse
+
+The [device campaign](host/typed_device.c) keeps both recovered stores open
+on one serialized PIO device and one crypto core. Each store has a distinct
+volume, key slot, typed index, receipt set and resident owner. The two volumes
+contain the same plaintexts at matching version numbers. The active readers
+alternate across both versions of each volume after private buffer reuse.
+Both stores, the common resident records, the receipts and the shared
+crypto and device state remain read-only during this phase. Each request
+first presents the other volume's receipt. Only the correct receipt can
+deliver. The observer checks private and reply writes after each delivery.
+
+Each reset case starts from pending transfers on both volumes. In separate
+processes the fixture crashes one owner and loses the acknowledgement of
+each possible block read during its reopen. The failed open leaves its
+epoch unchanged. The shared device requires reset, so the peer must keep
+its pending transfers and withhold the replies. After reset, rebinding and
+authenticated reopen, the peer completes both transfers even while the
+crashed volume refuses a substituted block from the peer. The peer issues
+no device commands and its durable image stays unchanged.
+
+The fixture restores the original block and reopens the same adapter again.
+The successor uses separate backing while the crashed owner's bytes stay
+in quarantine. Old receipts fail despite identical key, generation and
+plaintext. Fresh admission returns the original bytes and delayed handles
+cannot consume either new request. The [compiled controls](../../tools/tests/test_storage_typed_device.py#_version_controls)
+remove the shared reset check, open-epoch advance or open-epoch binding.
+
+This test exercises native serialized calls with the modeled register
+transport. It keeps the device reset separate from a whole-machine power
+loss. The [installed storage and crypto paths](README.md#modeled-device-pio-client)
+and the [complete target writer inventory](../../docs/implementation/contracts/resident-object-reads.md#qualification-and-controls)
+remain open.
+
 ### Pinned predecessor
 
 `vos_storage_verify_retained_resident` adds a bounded rollbackable user-data
