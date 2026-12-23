@@ -7,8 +7,8 @@ lexical release to safe reuse. It is a host analysis of an admitted contract.
 Source completeness, compiler preservation, hardware behavior and real elapsed
 bounds remain separate proof obligations. No requirement is discharged here.
 
-ArenaPlan's [resource analysis](https://github.com/symbiogenesis/ArenaPlan/blob/5f991abdfae7ce2f3436ea304730bdbc21589964/arenaplan/resources.py) uses the
-[bounded contract interpreter](https://github.com/symbiogenesis/ArenaPlan/blob/5f991abdfae7ce2f3436ea304730bdbc21589964/arenaplan/contracts.py).
+ArenaPlan's [resource analysis](https://github.com/symbiogenesis/ArenaPlan/blob/5a0b43fd50ff7fd8b18d4b4be26ca84d838fffe9/arenaplan/resources.py) uses the
+[bounded contract interpreter](https://github.com/symbiogenesis/ArenaPlan/blob/5a0b43fd50ff7fd8b18d4b4be26ca84d838fffe9/arenaplan/contracts.py).
 The mathematical models are
 [MemoryPlannerResources.v](../../../proofs/MemoryPlannerResources.v) and
 [MemoryPlannerContracts.v](../../../proofs/MemoryPlannerContracts.v).

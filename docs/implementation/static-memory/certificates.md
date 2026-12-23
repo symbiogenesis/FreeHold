@@ -16,7 +16,7 @@ optimality or infeasibility verdict.** R-05-016, R-05-020, R-05-065, R-05-066 an
 R-05-104 through R-05-106 remain unchanged. The experiment does not reopen
 [Q27a](../../../PLAN.md)'s certified-search disposition, admit its
 refused checker arm, supply the kernel-rechecked term R-05-015 requires, or close
-Q5b's actual-workload comparison. [ArenaPlan](https://github.com/symbiogenesis/ArenaPlan/blob/5f991abdfae7ce2f3436ea304730bdbc21589964/arenaplan/certificates.py)
+Q5b's actual-workload comparison. [ArenaPlan](https://github.com/symbiogenesis/ArenaPlan/blob/5a0b43fd50ff7fd8b18d4b4be26ca84d838fffe9/arenaplan/certificates.py)
 owns the finite encoding and replay. The [FreeHold backend](../../../tools/vos/cli/memory_planner_certificates.py#_backend)
 supplies the native workspace, checked executables and receipt identities.
 
@@ -40,7 +40,7 @@ parsing and the exported LLVM implementation. Its
 [MIT license](https://github.com/lammich/lrat_isa/blob/99b832b501f473f7890f20b99755b5ace86eae48/LICENSE)
 and the exact LLVM/support-file hashes are in the manifest. This integration
 compiles that unchanged LLVM with an
-[ArenaPlan I/O wrapper](https://github.com/symbiogenesis/ArenaPlan/blob/5f991abdfae7ce2f3436ea304730bdbc21589964/arenaplan/native/certificates/checker_main.cpp).
+[ArenaPlan I/O wrapper](https://github.com/symbiogenesis/ArenaPlan/blob/5a0b43fd50ff7fd8b18d4b4be26ca84d838fffe9/arenaplan/native/certificates/checker_main.cpp).
 The wrapper reads bytes and invokes the upstream checker. It supplies no logical
 checking rules. It replaces the upstream Boost-based command wrapper so the
 optional path needs no system Boost installation.
