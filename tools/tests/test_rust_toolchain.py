@@ -86,7 +86,7 @@ def consumers_read_the_owner() -> None:
         ensure(requested == [expected], "the idealloc build must install the shared owner's Rust")
         requested.clear()
         environment = env.Environment(root=root, model=root / "model", build_root=root / "native",
-                                      log_root=root / "logs", lane="", cpus=1, mem_available_mb=1024,
+                                      log_root=root / "logs", lane="", cpus=1, mem_available_mib=1024,
                                       jobs=1, test_jobs=1)
         runner = sailisla.Runner(environment, "test")
         base = root / "isla"

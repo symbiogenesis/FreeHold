@@ -1542,7 +1542,7 @@ def _early_test_starts_after_configure() -> None:
         ensure([add for name, _, add in rig.calls if name == "build"]
                == [{"NINJA_STATUS": "[%f/%t %e] "}],
                f"the build's status lines carry elapsed seconds, got {rig.calls}")
-        ensure("smt_properties_rv64d may start beside the build within 4096 MB" in text,
+        ensure("smt_properties_rv64d may start beside the build within 4096 MiB" in text,
                f"the host line states the decision, got {text!r}")
         ensure(text.index("out of 14\n") < text.index("out of 1\n")
                < text.index("STAGE ctest-early") < text.index("CTEST_EXIT=0\n")
@@ -1590,17 +1590,17 @@ def _early_test_waits_for_memory() -> None:
     build, and the host line says which and why."""
     nowhere = Path("nowhere")
     for memory, decided in (
-            (4096, (True, "smt_properties_rv64d may start beside the build within 4096 MB")),
-            (4095, (False, "smt_properties_rv64d after the build, 4096 MB wanted beside it")),
+            (4096, (True, "smt_properties_rv64d may start beside the build within 4096 MiB")),
+            (4095, (False, "smt_properties_rv64d after the build, 4096 MiB wanted beside it")),
             (0, (False, "smt_properties_rv64d after the build, no memory reading"))):
         e = env.Environment(nowhere, nowhere, nowhere, nowhere, "", 4, memory, 2, 2)
         got = _MODEL._early_decision(e)
-        ensure(got == decided, f"at {memory} MB the decision is {decided}, got {got}")
+        ensure(got == decided, f"at {memory} MiB the decision is {decided}, got {got}")
     with tempfile.TemporaryDirectory(prefix="vos-test-") as td:
         rig = _BuildRig(Path(td), memory=4095)
         code = rig.run(lambda: 0)
         ensure(code == 0 and rig.order() == ["build", "ctest"]
-               and "after the build, 4096 MB wanted beside it" in rig.text()
+               and "after the build, 4096 MiB wanted beside it" in rig.text()
                and rig.ctest_argv() == [["ctest", "--test-dir", str(rig.build), "-j", "2",
                                          "--output-on-failure"]],
                f"a short host runs the whole suite after the build, got {code}, {rig.calls}")
@@ -1975,7 +1975,7 @@ sail = sys.argv[2] or None
 model.shutil.which = lambda name: sail if name == "sail" else None
 e = env.Environment(root=root, model=root / "model", build_root=root / "build",
                     log_root=root / "log", lane="probe", cpus=1,
-                    mem_available_mb=1024, jobs=1, test_jobs=1)
+                    mem_available_mib=1024, jobs=1, test_jobs=1)
 code = model._configure(e, root / "build" / "tree")
 print(json.dumps({"code": code, "argv": seen["argv"], "add_env": seen["add_env"]}))
 """
@@ -2078,7 +2078,7 @@ model.config.validate = lambda schema, profile: (0, [])
 root = Path(sys.argv[1])
 e = env.Environment(root=root, model=root / "model", build_root=root / "build",
                     log_root=root / "log", lane="probe", cpus=1,
-                    mem_available_mb=1024, jobs=1, test_jobs=1)
+                    mem_available_mib=1024, jobs=1, test_jobs=1)
 e.build_dir.mkdir(parents=True, exist_ok=True)
 (e.build_dir / "build.ninja").write_text("Native graph", encoding="utf-8")
 code = model.cmd_emit(e, argparse.Namespace(emulator_graph=sys.argv[2] == "native"))

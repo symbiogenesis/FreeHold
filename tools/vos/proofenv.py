@@ -88,7 +88,7 @@ def _cpus() -> int:
     return os.process_cpu_count() or 1
 
 
-def _read_mem_available_mb() -> int | None:
+def _read_mem_available_mib() -> int | None:
     """Guest memory available without swapping, in MiB; None when unreadable."""
     try:
         for line in Path("/proc/meminfo").read_text().splitlines():
@@ -119,10 +119,10 @@ class Workers:
 
     jobs: int
     cpus: int
-    mem_available_mb: int | None
+    mem_available_mib: int | None
 
 
-def kernel_batch_memory_mb(stems: Iterable[str]) -> int:
+def kernel_batch_memory_mib(stems: Iterable[str]) -> int:
     """Return the MiB budget required for a kernel worker checking `stems`."""
     return max(
         (PROOF_KERNEL_MODULE_MIB.get(stem, PROOF_KERNEL_WORKER_MIB) for stem in stems),
@@ -130,11 +130,11 @@ def kernel_batch_memory_mb(stems: Iterable[str]) -> int:
     )
 
 
-def kernel_memory_budget_mb(mem_available_mb: int | None) -> int | None:
+def kernel_memory_budget_mib(mem_available_mib: int | None) -> int | None:
     """Return the usable MiB budget for concurrent kernel workers after reserving headroom."""
-    if mem_available_mb is None:
+    if mem_available_mib is None:
         return None
-    return max(0, mem_available_mb - PROOF_RESERVE_MIB)
+    return max(0, mem_available_mib - PROOF_RESERVE_MIB)
 
 
 def proof_jobs(*, kernel: bool = False) -> int:
@@ -192,21 +192,21 @@ def proof_workers(*, kernel: bool = False) -> Workers:
                         label="kernel" if kernel else "compile/audit")
 
 
-def worker_jobs(memory_mb: int, *, fallback: int = 1, label: str = "worker") -> int:
+def worker_jobs(worker_memory_mib: int, *, fallback: int = 1, label: str = "worker") -> int:
     """Limit workers to usable CPUs and a per-worker MiB budget after a 2 GiB reserve."""
-    return size_workers(memory_mb, fallback=fallback, label=label).jobs
+    return size_workers(worker_memory_mib, fallback=fallback, label=label).jobs
 
 
-def size_workers(memory_mb: int, *, fallback: int = 1, label: str = "worker") -> Workers:
+def size_workers(worker_memory_mib: int, *, fallback: int = 1, label: str = "worker") -> Workers:
     """Compute worker limits from usable CPUs and `MemAvailable`."""
     cpus = _cpus()
-    available = _read_mem_available_mb()
+    available = _read_mem_available_mib()
     if available is None:
         jobs = min(cpus, fallback)
         print(f"WARNING no MemAvailable figure from /proc/meminfo: automatic {label} "
               f"jobs limited to {jobs}; use --jobs to override", file=sys.stderr)
         return Workers(jobs, cpus, None)
-    return Workers(min(cpus, max(1, (available - PROOF_RESERVE_MIB) // memory_mb)), cpus, available)
+    return Workers(min(cpus, max(1, (available - PROOF_RESERVE_MIB) // worker_memory_mib)), cpus, available)
 
 
 def build_root() -> Path:

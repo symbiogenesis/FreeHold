@@ -52,8 +52,8 @@ PROOF_KERNEL_MODULE_MIB = proofenv.PROOF_KERNEL_MODULE_MIB
 Workers = proofenv.Workers
 install_line = proofenv.install_line
 lane_of = proofenv.lane_of
-kernel_batch_memory_mb = proofenv.kernel_batch_memory_mb
-kernel_memory_budget_mb = proofenv.kernel_memory_budget_mb
+kernel_batch_memory_mib = proofenv.kernel_batch_memory_mib
+kernel_memory_budget_mib = proofenv.kernel_memory_budget_mib
 proof_jobs = proofenv.proof_jobs
 proof_workers = proofenv.proof_workers
 worker_jobs = proofenv.worker_jobs
@@ -71,7 +71,7 @@ git_overlay = proofenv.git_overlay
 git_env = proofenv.git_env
 _env_path = proofenv._env_path
 _cpus = proofenv._cpus
-_read_mem_available_mb = proofenv._read_mem_available_mb
+_read_mem_available_mib = proofenv._read_mem_available_mib
 
 # Sail SMT memo cache filename within each lane's build root.
 TYPECHECK_CACHE = "verifiedos-typecheck-smt-cache"
@@ -117,7 +117,7 @@ class Environment:
     log_root: Path
     lane: str
     cpus: int
-    mem_available_mb: int
+    mem_available_mib: int
     jobs: int
     test_jobs: int
     compilers: list[str] = field(default_factory=list)
@@ -159,9 +159,9 @@ class Environment:
         return self.build_root / TYPECHECK_CACHE
 
     @property
-    def build_budget_mb(self) -> int:
+    def build_budget_mib(self) -> int:
         """Memory budget in MiB for a model build running `self.jobs` parallel jobs."""
-        return GENERATED_UNIT_MB + JOB_MB * self.jobs
+        return GENERATED_UNIT_MIB + JOB_MIB * self.jobs
 
     @property
     def simulator(self) -> Path:
@@ -192,8 +192,8 @@ class Environment:
                          self.oracle_root / "c_emulator" / "cheri_riscv_sim_RV64")
 
 
-def _mem_available_mb() -> int:
-    available = _read_mem_available_mb()
+def _mem_available_mib() -> int:
+    available = _read_mem_available_mib()
     if available is not None:
         return available
     print("WARNING no MemAvailable figure from /proc/meminfo: the memory guard is "
@@ -201,12 +201,12 @@ def _mem_available_mb() -> int:
     return 0
 
 
-GENERATED_UNIT_MB = 2048
-JOB_MB = 512
+GENERATED_UNIT_MIB = 2048
+JOB_MIB = 512
 
 
-def _jobs(cpus: int, mem_mb: int) -> int:
-    """Compute Ninja job count (`VOS_JOBS` override, or `cpus + 2` bounded by `mem_mb`)."""
+def _jobs(cpus: int, available_mib: int) -> int:
+    """Compute Ninja job count (`VOS_JOBS` override, or `cpus + 2` bounded by `available_mib`)."""
     raw = os.environ.get("VOS_JOBS")
     if bool(raw):
         try:
@@ -217,8 +217,8 @@ def _jobs(cpus: int, mem_mb: int) -> int:
             raise SystemExit(f"VOS_JOBS={raw!r} is not a positive count of jobs")
         return jobs
     jobs = cpus + 2
-    if mem_mb > 0:
-        jobs = min(jobs, max(1, (mem_mb - GENERATED_UNIT_MB) // JOB_MB))
+    if available_mib > 0:
+        jobs = min(jobs, max(1, (available_mib - GENERATED_UNIT_MIB) // JOB_MIB))
     return jobs
 
 
@@ -361,7 +361,7 @@ def load(*, toolchain: bool = True) -> Environment:
             log_root=log_root(),
             lane=lane_of(root),
             cpus=_cpus(),
-            mem_available_mb=0,
+            mem_available_mib=0,
             jobs=1,
             test_jobs=1,
             model_offline=model_offline(),
@@ -375,7 +375,7 @@ def load(*, toolchain: bool = True) -> Environment:
     tools = Path(__file__).resolve().parent.parent
     root = _env_path("VOS_ROOT", tools.parent)
     cpus = _cpus()
-    mem = _mem_available_mb()
+    available_mib = _mem_available_mib()
 
     # The build trees and the logs live on the guest's own filesystem rather than under
     # the source tree: /mnt/c is a 9p mount, and a build directory on it is slow enough
@@ -387,8 +387,8 @@ def load(*, toolchain: bool = True) -> Environment:
         log_root=log_root(),
         lane=lane_of(root),
         cpus=cpus,
-        mem_available_mb=mem,
-        jobs=_jobs(cpus, mem),
+        mem_available_mib=available_mib,
+        jobs=_jobs(cpus, available_mib),
         # Each ctest case is one single-threaded process with a small footprint, so the
         # core count is the whole story and the memory guard does not apply.
         test_jobs=int(os.environ.get("VOS_TEST_JOBS", cpus)),
@@ -524,12 +524,12 @@ def stage(name: str, argv: list[str], report_to: Writable | None = None, *,
     return proc.returncode
 
 
-def stage_line(name: str, wall: float, cpu_seconds: float, maxrss_kb: int, *,
+def stage_line(name: str, wall: float, cpu_seconds: float, maxrss_kib: int, *,
                start: float | None = None) -> str:
     """Format a `STAGE <name> ...` resource usage line."""
     cpu = cpu_seconds / wall * 100 if wall > 0 else 0
     began = "" if start is None else f" start=+{start:.1f}s"
-    return f"STAGE {name}{began} wall={wall:.1f}s cpu={cpu:.0f}% maxrss={maxrss_kb}kB"
+    return f"STAGE {name}{began} wall={wall:.1f}s cpu={cpu:.0f}% maxrss={maxrss_kib}kB"
 
 
 def _report_stream(report_to: Writable | None, child_stderr: object) -> Writable:

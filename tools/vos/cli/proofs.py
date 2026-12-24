@@ -521,14 +521,14 @@ def _recheck(
     reused: frozenset[str] = frozenset(),
     *,
     jobs: int = 1,
-    memory_budget_mb: int | None = None,
+    memory_budget_mib: int | None = None,
     weights: Mapping[Path, float] | None = None,
 ) -> str:
     """Recheck `sources` with `rocqchk`, returning a fault string or `""` when all batches pass.
 
     Changed modules are partitioned into a topological DAG sequence of batches (isolating
     heavy modules into singleton batches) and checked concurrently within `jobs` and
-    `memory_budget_mb`. Each intermediate batch checks its targets with their transitive
+    `memory_budget_mib`. Each intermediate batch checks its targets with their transitive
     local imports as its only admitted roots. The final batch loads every module in
     `sources`, admitting all other batches and reused roots, to verify combined
     universe constraints and module identities without a separate consistency pass.
@@ -575,7 +575,7 @@ def _recheck(
             or any(_unread_require(stmts) for stmts in index.statements.values())):
         return report(*verdict(sources, reused))
     batch_target = (min(changed_count, jobs * 2)
-                    if (memory_budget_mb is not None or changed_count >= 4 * jobs)
+                    if (memory_budget_mib is not None or changed_count >= 4 * jobs)
                     else min(changed_count, jobs))
     batches = _kernel_batches(
         index, reused, batch_target, weights=weights,
@@ -607,9 +607,9 @@ def _recheck(
             members = set(sources)
         else:
             members = targets.union(*(index.imports[source] for source in batch))
-        admitted_i = frozenset(source.stem for source in members - targets)
-        mem_i = proofenv.kernel_batch_memory_mb(source.stem for source in batch)
-        invocations.append((sorted(members), admitted_i, mem_i, batch_weight(batch)))
+        batch_admissions = frozenset(source.stem for source in members - targets)
+        batch_memory_mib = proofenv.kernel_batch_memory_mib(source.stem for source in batch)
+        invocations.append((sorted(members), batch_admissions, batch_memory_mib, batch_weight(batch)))
 
     pending = sorted(range(len(batches)),
                      key=lambda i: (-invocations[i][2], -invocations[i][3], i))
@@ -617,26 +617,26 @@ def _recheck(
     verdicts: dict[int, tuple[str, frozenset[str], frozenset[str]]] = {}
     with ThreadPoolExecutor(max_workers=max_workers) as pool:
         running: dict[Future[tuple[str, frozenset[str], frozenset[str]]], tuple[int, int]] = {}
-        active_mem = 0
+        active_memory_mib = 0
         while pending or running:
             while pending and len(running) < max_workers:
                 chosen_pos: int | None = None
                 for pos, idx in enumerate(pending):
-                    mem_i = invocations[idx][2]
-                    if (memory_budget_mb is None or not running
-                            or active_mem + mem_i <= memory_budget_mb):
+                    batch_memory_mib = invocations[idx][2]
+                    if (memory_budget_mib is None or not running
+                            or active_memory_mib + batch_memory_mib <= memory_budget_mib):
                         chosen_pos = pos
                         break
                 if chosen_pos is None:
                     break
                 idx = pending.pop(chosen_pos)
-                members_i, admitted_i, mem_i, _ = invocations[idx]
-                running[pool.submit(verdict, members_i, admitted_i)] = (idx, mem_i)
-                active_mem += mem_i
+                batch_members, batch_admissions, batch_memory_mib, _ = invocations[idx]
+                running[pool.submit(verdict, batch_members, batch_admissions)] = (idx, batch_memory_mib)
+                active_memory_mib += batch_memory_mib
             done, _ = wait(running, return_when=FIRST_COMPLETED)
             for future in done:
-                idx, mem_i = running.pop(future)
-                active_mem -= mem_i
+                idx, batch_memory_mib = running.pop(future)
+                active_memory_mib -= batch_memory_mib
                 verdicts[idx] = future.result()
 
     ordered_verdicts = [verdicts[i] for i in range(len(batches))]
@@ -1253,8 +1253,8 @@ def _reusable(root: Path, work: Path, sources: list[Path], inputs: dict[str, str
 
 def _sized_from(workers: proofenv.Workers) -> str:
     """Format the CPU and `MemAvailable` basis for an automatic worker limit."""
-    memory = ("no MemAvailable reading" if workers.mem_available_mb is None
-              else f"MemAvailable {workers.mem_available_mb:,} MiB")
+    memory = ("no MemAvailable reading" if workers.mem_available_mib is None
+              else f"MemAvailable {workers.mem_available_mib:,} MiB")
     return f"automatic, sized from {workers.cpus} usable CPU(s) and {memory}"
 
 
@@ -1356,13 +1356,13 @@ def _run_locked(root: Path, jobs: int | None, fresh: bool = False) -> int:
     # Same-run kernel admissions need the installed-library identity too. Unknown
     # contexts retain the single-process recursive check, even on a fresh run.
     kernel_basis = ""
-    kernel_memory_budget: int | None = None
+    kernel_budget_mib: int | None = None
     if context is None:
         kernel_jobs = 1
     elif jobs is None:
         sized = proofenv.proof_workers(kernel=True)
         kernel_jobs, kernel_basis = sized.jobs, f" ({_sized_from(sized)})"
-        kernel_memory_budget = proofenv.kernel_memory_budget_mb(sized.mem_available_mb)
+        kernel_budget_mib = proofenv.kernel_memory_budget_mib(sized.mem_available_mib)
     else:
         kernel_jobs = jobs
     replayed = wave_makespan([[spans[source].end - spans[source].start for source in wave]
@@ -1376,7 +1376,7 @@ def _run_locked(root: Path, jobs: int | None, fresh: bool = False) -> int:
                        for source in staged
                        if source in spans and source.stem not in reusable}
     fault = _recheck(work, staged, frozenset(reusable), jobs=kernel_jobs,
-                     memory_budget_mb=kernel_memory_budget,
+                     memory_budget_mib=kernel_budget_mib,
                      weights=compile_weights or None)
     recheck_seconds = time.perf_counter() - recheck_started
     if fault:

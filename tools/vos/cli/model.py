@@ -598,9 +598,9 @@ EARLY_STAGE = "ctest-early"
 PROPERTY_MEMO = "sail_smt_cache_properties"
 BUILD_MEMO = Path("model") / "sail_smt_cache"
 PROPERTY_MEMO_PATH = BUILD_MEMO.with_name(PROPERTY_MEMO)
-# Additional memory budget (MB) required above `e.build_budget_mb` to run `EARLY_TEST`
+# Additional memory budget (MiB) required above `e.build_budget_mib` to run `EARLY_TEST`
 # concurrently with the build.
-EARLY_TEST_MB = 1024
+EARLY_TEST_MIB = 1024
 NINJA_STATUS = "[%f/%t %e] "
 
 # `/proc` thread states in which a thread cannot spawn new processes.
@@ -723,12 +723,12 @@ class _EarlyRun:
 
 def _early_decision(e: env.Environment) -> tuple[bool, str]:
     """Decide whether available memory covers running `EARLY_TEST` beside the build."""
-    wanted = e.build_budget_mb + EARLY_TEST_MB
-    if e.mem_available_mb <= 0:
+    required_mib = e.build_budget_mib + EARLY_TEST_MIB
+    if e.mem_available_mib <= 0:
         return False, f"{EARLY_TEST} after the build, no memory reading"
-    if e.mem_available_mb < wanted:
-        return False, f"{EARLY_TEST} after the build, {wanted} MB wanted beside it"
-    return True, f"{EARLY_TEST} may start beside the build within {wanted} MB"
+    if e.mem_available_mib < required_mib:
+        return False, f"{EARLY_TEST} after the build, {required_mib} MiB wanted beside it"
+    return True, f"{EARLY_TEST} may start beside the build within {required_mib} MiB"
 
 
 def _ctest_stage(e: env.Environment, build_dir: Path, handle: IO[str],
@@ -802,7 +802,7 @@ def _build_locked(e: env.Environment, build_dir: Path, log: Path,
     with log.open("w", encoding="utf-8") as handle:
         handle.write(f"== sail: {version.stdout.strip()}\n")
         handle.write(f"== lane: {e.lane or 'primary'} in {build_dir}\n")
-        handle.write(f"== host: {e.cpus} cpu, {e.mem_available_mb} MB available; "
+        handle.write(f"== host: {e.cpus} cpu, {e.mem_available_mib} MiB available; "
                      f"build -j{e.jobs}, ctest -j{e.test_jobs}; {decision}\n")
         handle.flush()
 
