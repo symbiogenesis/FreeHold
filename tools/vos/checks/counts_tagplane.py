@@ -80,24 +80,24 @@ TIER_RE = re.compile(r"a (\d+) GB bulk tier")
 
 
 @dataclass(frozen=True)
-class Codeword:
+class CodewordLayout:
     """One codeword width R-15-181a prices: its payload, the tag bits it carries, and
     the bits the entry gives the plane with its code and the metadata in total."""
 
-    payload: int
-    tags: int
-    plane: int
-    total: int | None
+    payload_bits: int
+    tag_bits: int
+    tag_plane_bits: int
+    metadata_bits: int | None
 
 
 @dataclass(frozen=True)
-class Rung:
+class MetadataOverhead:
     """One payload on the ladder, its metadata as exact percentages of the payload: all
     of it at the linear floor, and the data code alone."""
 
-    width: int
-    total: float
-    data: float
+    payload_bits: int
+    metadata_pct: float
+    secded_pct: float
 
 
 def secded_bits(k: int) -> int:
@@ -134,68 +134,73 @@ def _only(pattern: re.Pattern[str], raw: str, what: str,
     return hits[0]
 
 
-def _floor(tags: int, what: str, g: int, missed: list[str]) -> int | None:
-    floor = DECTED_FLOOR_ANY.get(tags)
+def _floor(tag_bits: int, what: str, granule_bits: int, missed: list[str]) -> int | None:
+    floor = DECTED_FLOOR_ANY.get(tag_bits)
     if floor is None:
-        missed.append(f"{what} carries {tags} tag bits at the {g}-bit granule, a count the "
+        missed.append(f"{what} carries {tag_bits} tag bits at the {granule_bits}-bit granule, a count the "
                       f"distance-{DISTANCE} floor table does not cover; table it with the "
                       "code reaching it and the bound behind it")
     return floor
 
 
-def _normative(body: str, g: int, p: int, missed: list[str]) -> Codeword | None:
+def _normative(body: str, granule_bits: int, payload_bits: int, missed: list[str]) -> CodewordLayout | None:
     """The normative codeword: a code at or above its floor, and totals that are sums."""
-    tags = p // g
-    floor = _floor(tags, f"R-15-181a's {p}-bit payload", g, missed)
-    share = SHARE_RE.search(body)
-    if not share:
+    tag_bits = payload_bits // granule_bits
+    floor = _floor(tag_bits, f"R-15-181a's {payload_bits}-bit payload", granule_bits, missed)
+    plane_share = SHARE_RE.search(body)
+    if not plane_share:
         missed.append("R-15-181a no longer states the tag plane's share of the codeword "
                       "in a form this rule reads")
         return None
-    code, plane, stated = int(share.group(1)), int(share.group(2)), share.group(3)
-    if floor is not None and code < floor:
-        missed.append(f"R-15-181a puts a DECTED code of {code} check bits over {tags} tag "
+    dected_check_bits = int(plane_share.group(1))
+    tag_plane_bits = int(plane_share.group(2))
+    plane_pct = plane_share.group(3)
+    if floor is not None and dected_check_bits < floor:
+        missed.append(f"R-15-181a puts a DECTED code of {dected_check_bits} check bits over {tag_bits} tag "
                       f"bits, below the {floor} any code of minimum distance {DISTANCE} "
-                      f"over {tags} bits needs")
+                      f"over {tag_bits} bits needs")
     fewest = FEWEST_RE.search(body)
     if not fewest and re.search(r"\bfewest\b", body):
         missed.append("R-15-181a calls its DECTED width the fewest in a form this rule does "
                       "not read")
     if fewest and floor is not None and (int(fewest.group(1)), int(fewest.group(2)),
-                                         code) != (DISTANCE, tags, floor):
-        missed.append(f"R-15-181a calls its {code} check bits the fewest any code of "
+                                         dected_check_bits) != (DISTANCE, tag_bits, floor):
+        missed.append(f"R-15-181a calls its {dected_check_bits} check bits the fewest any code of "
                       f"minimum distance {fewest.group(1)} over {fewest.group(2)} bits "
-                      f"admits, where {tags} tag bits at distance {DISTANCE} need {floor}")
-    if plane != tags + code:
-        missed.append(f"R-15-181a puts the tag plane with its code at {plane} bits, where "
-                      f"its {tags} tag bits under {code} check bits give {tags + code}")
-    if stated != _pct(plane, p):
-        missed.append(f"R-15-181a states the tag plane's share as {stated}% of the payload, "
-                      f"where {plane} bits per {p} give {_pct(plane, p)}%")
+                      f"admits, where {tag_bits} tag bits at distance {DISTANCE} need {floor}")
+    if tag_plane_bits != tag_bits + dected_check_bits:
+        missed.append(f"R-15-181a puts the tag plane with its code at {tag_plane_bits} bits, where "
+                      f"its {tag_bits} tag bits under {dected_check_bits} check bits give {tag_bits + dected_check_bits}")
+    if plane_pct != _pct(tag_plane_bits, payload_bits):
+        missed.append(f"R-15-181a states the tag plane's share as {plane_pct}% of the payload, "
+                      f"where {tag_plane_bits} bits per {payload_bits} give {_pct(tag_plane_bits, payload_bits)}%")
 
     secded, total = SECDED_RE.search(body), TOTAL_RE.search(body)
     if not (secded and total):
         missed.append("R-15-181a no longer states its SECDED check bits and total metadata "
                       "in a form this rule reads")
-        return Codeword(p, tags, plane, None)
-    s, bits, per, pct = (int(secded.group(1)), int(total.group(1)), int(total.group(2)),
-                         total.group(3))
-    if s != secded_bits(p):
-        missed.append(f"R-15-181a puts {s} SECDED check bits over its {p}-bit payload, "
-                      f"where extended Hamming needs {secded_bits(p)}")
-    if per != p:
-        missed.append(f"R-15-181a states its total metadata per {per} data bits, where its "
-                      f"payload is {p}")
-    if bits != s + tags + code:
-        missed.append(f"R-15-181a puts the codeword's metadata at {bits} bits, where {s} "
-                      f"SECDED, {tags} tag and {code} DECTED bits give {s + tags + code}")
-    if pct != _pct(bits, p):
-        missed.append(f"R-15-181a states its total metadata as {pct}%, where {bits} bits "
-                      f"per {p} give {_pct(bits, p)}%")
-    return Codeword(p, tags, plane, bits)
+        return CodewordLayout(payload_bits, tag_bits, tag_plane_bits, None)
+    secded_check_bits = int(secded.group(1))
+    metadata_bits = int(total.group(1))
+    stated_payload_bits = int(total.group(2))
+    metadata_pct = total.group(3)
+    if secded_check_bits != secded_bits(payload_bits):
+        missed.append(f"R-15-181a puts {secded_check_bits} SECDED check bits over its {payload_bits}-bit payload, "
+                      f"where extended Hamming needs {secded_bits(payload_bits)}")
+    if stated_payload_bits != payload_bits:
+        missed.append(f"R-15-181a states its total metadata per {stated_payload_bits} data bits, where its "
+                      f"payload is {payload_bits}")
+    expected_metadata_bits = secded_check_bits + tag_bits + dected_check_bits
+    if metadata_bits != expected_metadata_bits:
+        missed.append(f"R-15-181a puts the codeword's metadata at {metadata_bits} bits, where {secded_check_bits} "
+                      f"SECDED, {tag_bits} tag and {dected_check_bits} DECTED bits give {expected_metadata_bits}")
+    if metadata_pct != _pct(metadata_bits, payload_bits):
+        missed.append(f"R-15-181a states its total metadata as {metadata_pct}%, where {metadata_bits} bits "
+                      f"per {payload_bits} give {_pct(metadata_bits, payload_bits)}%")
+    return CodewordLayout(payload_bits, tag_bits, tag_plane_bits, metadata_bits)
 
 
-def _fallback(body: str, g: int, missed: list[str]) -> Codeword | None:
+def _fallback(body: str, granule_bits: int, missed: list[str]) -> CodewordLayout | None:
     """The fallback codeword, whose code's width is implied rather than stated: the
     plane with its code less the tag bits under it, held at the same floor."""
     m = FALLBACK_RE.search(body)
@@ -203,27 +208,27 @@ def _fallback(body: str, g: int, missed: list[str]) -> Codeword | None:
         missed.append("R-15-181a no longer states its fallback codeword in a form this "
                       "rule reads")
         return None
-    fp, bits, pct = int(m.group(1)), int(m.group(2)), m.group(3)
-    plane, share = int(m.group(4)), m.group(5)
-    tags = fp // g
-    floor = _floor(tags, f"R-15-181a's {fp}-bit fallback", g, missed)
-    if floor is not None and plane - tags < floor:
-        missed.append(f"R-15-181a's {fp}-bit fallback gives the tag plane with its code "
-                      f"{plane} bits, leaving {plane - tags} check bits over {tags} tag "
+    payload_bits, metadata_bits, metadata_pct = int(m.group(1)), int(m.group(2)), m.group(3)
+    tag_plane_bits, plane_share = int(m.group(4)), m.group(5)
+    tag_bits = payload_bits // granule_bits
+    floor = _floor(tag_bits, f"R-15-181a's {payload_bits}-bit fallback", granule_bits, missed)
+    if floor is not None and tag_plane_bits - tag_bits < floor:
+        missed.append(f"R-15-181a's {payload_bits}-bit fallback gives the tag plane with its code "
+                      f"{tag_plane_bits} bits, leaving {tag_plane_bits - tag_bits} check bits over {tag_bits} tag "
                       f"bits, below the {floor} any code of minimum distance {DISTANCE} "
-                      f"over {tags} bits needs")
-    want = secded_bits(fp) + plane
-    if bits != want:
-        missed.append(f"R-15-181a puts the {fp}-bit fallback's metadata at {bits} bits, "
-                      f"where {secded_bits(fp)} SECDED check bits and the plane's {plane} "
-                      f"give {want}")
-    if pct != _pct(bits, fp):
-        missed.append(f"R-15-181a states the fallback's total metadata as {pct}%, where "
-                      f"{bits} bits per {fp} give {_pct(bits, fp)}%")
-    if share != _pct(plane, fp):
-        missed.append(f"R-15-181a states the fallback plane's share as {share}%, where "
-                      f"{plane} bits per {fp} give {_pct(plane, fp)}%")
-    return Codeword(fp, tags, plane, bits)
+                      f"over {tag_bits} bits needs")
+    expected_metadata_bits = secded_bits(payload_bits) + tag_plane_bits
+    if metadata_bits != expected_metadata_bits:
+        missed.append(f"R-15-181a puts the {payload_bits}-bit fallback's metadata at {metadata_bits} bits, "
+                      f"where {secded_bits(payload_bits)} SECDED check bits and the plane's {tag_plane_bits} "
+                      f"give {expected_metadata_bits}")
+    if metadata_pct != _pct(metadata_bits, payload_bits):
+        missed.append(f"R-15-181a states the fallback's total metadata as {metadata_pct}%, where "
+                      f"{metadata_bits} bits per {payload_bits} give {_pct(metadata_bits, payload_bits)}%")
+    if plane_share != _pct(tag_plane_bits, payload_bits):
+        missed.append(f"R-15-181a states the fallback plane's share as {plane_share}%, where "
+                      f"{tag_plane_bits} bits per {payload_bits} give {_pct(tag_plane_bits, payload_bits)}%")
+    return CodewordLayout(payload_bits, tag_bits, tag_plane_bits, metadata_bits)
 
 
 def _check_bits(m: re.Match[str] | None, where: str, missed: list[str]) -> list[int] | None:
@@ -252,19 +257,21 @@ def _check_bits(m: re.Match[str] | None, where: str, missed: list[str]) -> list[
     return tags
 
 
-def _rungs(widths: list[int], g: int, where: str, missed: list[str]) -> list[Rung] | None:
+def _rungs(widths: list[int], granule_bits: int, where: str, missed: list[str]) -> list[MetadataOverhead] | None:
     """The ladder at the payloads a site names: extended-Hamming SECDED over the data,
     one tag bit per granule, and the linear floor over the tags."""
     rungs = []
-    for w in widths:
-        tags = w // g
-        code = DECTED_FLOOR_LINEAR.get(tags)
-        if w % g or code is None:
-            missed.append(f"{where} prices a {w}-bit payload, whose tag count at the {g}-bit "
+    for payload_bits in widths:
+        tag_bits = payload_bits // granule_bits
+        tag_checks = DECTED_FLOOR_LINEAR.get(tag_bits)
+        if payload_bits % granule_bits or tag_checks is None:
+            missed.append(f"{where} prices a {payload_bits}-bit payload, whose tag count at the {granule_bits}-bit "
                           f"granule the distance-{DISTANCE} floor table does not cover")
             return None
-        s = secded_bits(w)
-        rungs.append(Rung(w, 100 * (s + tags + code) / w, 100 * s / w))
+        data_checks = secded_bits(payload_bits)
+        metadata_bits = data_checks + tag_bits + tag_checks
+        rungs.append(MetadataOverhead(payload_bits, 100 * metadata_bits / payload_bits,
+                                      100 * data_checks / payload_bits))
     return rungs
 
 
@@ -277,15 +284,15 @@ def _hold_series(where: str, what: str, stated: list[str], exact: list[float],
                       f"give {' / '.join(want)}%")
 
 
-def _smallest_step(rungs: list[Rung], width: int, where: str,
+def _smallest_step(rungs: list[MetadataOverhead], width: int, where: str,
                    missed: list[str]) -> float | None:
     """The step onto `width`, which the site declines as the ladder's smallest."""
-    at = [r.width for r in rungs]
-    if width not in at[1:]:
+    widths = [rung.payload_bits for rung in rungs]
+    if width not in widths[1:]:
         missed.append(f"{where} declines a {width}-bit rung its ladder does not step onto")
         return None
-    steps = [a.total - b.total for a, b in pairwise(rungs)]
-    step = steps[at.index(width) - 1]
+    steps = [lower.metadata_pct - upper.metadata_pct for lower, upper in pairwise(rungs)]
+    step = steps[widths.index(width) - 1]
     if step > min(steps):
         missed.append(f"{where} declines {width} as the smallest step, where its "
                       f"{figures.quantize(step, 1)} points exceed the ladder's smallest, "
@@ -293,7 +300,7 @@ def _smallest_step(rungs: list[Rung], width: int, where: str,
     return step
 
 
-def _register_ladder(accept: str, g: int, missed: list[str]) -> None:
+def _register_ladder(accept: str, granule_bits: int, missed: list[str]) -> None:
     listed = _check_bits(LIST_RE.search(accept), "R-15-181a", missed)
     ladder = LADDER_RE.search(accept)
     if not ladder:
@@ -301,13 +308,13 @@ def _register_ladder(accept: str, g: int, missed: list[str]) -> None:
                       "reads")
     if listed is None or not ladder:
         return
-    rungs = _rungs([t * g for t in listed], g, "R-15-181a", missed)
+    rungs = _rungs([tag_bits * granule_bits for tag_bits in listed], granule_bits, "R-15-181a", missed)
     if rungs is None:
         return
     _hold_series("R-15-181a", "the full ladder", ladder.group(1).split(" / "),
-                 [r.total for r in rungs], missed)
+                 [rung.metadata_pct for rung in rungs], missed)
     _hold_series("R-15-181a", "the data code's ladder", ladder.group(2).split(" / "),
-                 [r.data for r in rungs], missed)
+                 [rung.secded_pct for rung in rungs], missed)
     declined = DECLINED_RE.search(accept)
     if not declined:
         missed.append("R-15-181a no longer names the rung it declines in a form this rule "
@@ -316,7 +323,7 @@ def _register_ladder(accept: str, g: int, missed: list[str]) -> None:
         _smallest_step(rungs, int(declined.group(1)), "R-15-181a", missed)
 
 
-def _spec_ladder(raw: str, g: int, missed: list[str]) -> None:
+def _spec_ladder(raw: str, granule_bits: int, missed: list[str]) -> None:
     listed_m = _only(LIST_RE, raw, "the DECTED code's check bits per tag count", missed)
     listed = _check_bits(listed_m, SPEC, missed) if listed_m else None
     data = _only(SPEC_DATA_RE, raw, "the data code's ladder", missed)
@@ -326,29 +333,29 @@ def _spec_ladder(raw: str, g: int, missed: list[str]) -> None:
     if data is None:
         return
     widths = _series(data.group(2))
-    if listed is not None and [t * g for t in listed] != widths:
+    if listed is not None and [tag_bits * granule_bits for tag_bits in listed] != widths:
         missed.append(f"{SPEC} names tag counts {listed} beside payloads {widths}, where the "
-                      f"{g}-bit granule gives {[w // g for w in widths]}")
-    rungs = _rungs(widths, g, SPEC, missed)
+                      f"{granule_bits}-bit granule gives {[payload_bits // granule_bits for payload_bits in widths]}")
+    rungs = _rungs(widths, granule_bits, SPEC, missed)
     if rungs is None:
         return
     _hold_series(SPEC, "the data code's ladder", data.group(1).split(" → "),
-                 [r.data for r in rungs], missed)
+                 [rung.secded_pct for rung in rungs], missed)
     if total:
         _hold_series(SPEC, "the full ladder", total.group(1).split(" → "),
-                     [r.total for r in rungs], missed)
-    by = {r.width: r for r in rungs}
+                     [rung.metadata_pct for rung in rungs], missed)
+    rungs_by_width = {rung.payload_bits: rung for rung in rungs}
     if step:
-        a, b = by.get(int(step.group(1))), by.get(int(step.group(2)))
-        if a is None or b is None:
+        lower, upper = rungs_by_width.get(int(step.group(1))), rungs_by_width.get(int(step.group(2)))
+        if lower is None or upper is None:
             missed.append(f"{SPEC} prices a step from {step.group(1)} to {step.group(2)} "
                           "its ladder does not carry")
         else:
             for name, found, want in (
-                    ("the full ladder's", step.group(3), a.total - b.total),
-                    ("the data code's", step.group(4), a.data - b.data)):
+                    ("the full ladder's", step.group(3), lower.metadata_pct - upper.metadata_pct),
+                    ("the data code's", step.group(4), lower.secded_pct - upper.secded_pct)):
                 if not figures.same_figure(found, figures.quantize(want, 1)):
-                    missed.append(f"{SPEC} puts {name} step from {a.width} to {b.width} "
+                    missed.append(f"{SPEC} puts {name} step from {lower.payload_bits} to {upper.payload_bits} "
                                   f"at {found} points, where the rungs give "
                                   f"{figures.quantize(want, 1)}")
     if last:
@@ -359,7 +366,7 @@ def _spec_ladder(raw: str, g: int, missed: list[str]) -> None:
                           f"points, where the rungs give {figures.quantize(declined, 1)}")
 
 
-def _spec_plane(raw: str, normative: Codeword | None, fallback: Codeword | None,
+def _spec_plane(raw: str, normative: CodewordLayout | None, fallback: CodewordLayout | None,
                 missed: list[str]) -> None:
     """The specification's restatement of R-15-181a's plane among its metadata. A
     codeword the entry could not be read for is already a finding, so a width is blamed
@@ -368,22 +375,24 @@ def _spec_plane(raw: str, normative: Codeword | None, fallback: Codeword | None,
               missed)
     if not m:
         return
-    by = {c.payload: c for c in (normative, fallback) if c is not None}
+    layouts_by_width = {layout.payload_bits: layout for layout in (normative, fallback)
+                        if layout is not None}
     for plane, total, width in (m.group(1, 2, 3), m.group(4, 5, 6)):
-        c = by.get(int(width))
-        if c is None and (normative is None or fallback is None):
+        layout = layouts_by_width.get(int(width))
+        if layout is None and (normative is None or fallback is None):
             continue
-        if c is None:
+        if layout is None:
             missed.append(f"{SPEC} prices the tag plane at a {width}-bit codeword R-15-181a "
                           "does not state")
-        elif int(plane) != c.plane or (c.total is not None and int(total) != c.total):
+        elif (int(plane) != layout.tag_plane_bits
+              or (layout.metadata_bits is not None and int(total) != layout.metadata_bits)):
             missed.append(f"{SPEC} gives the tag plane with its code {plane} of the {total} "
-                          f"metadata bits at {width}, where R-15-181a gives {c.plane} of "
-                          f"{c.total}")
+                          f"metadata bits at {width}, where R-15-181a gives {layout.tag_plane_bits} of "
+                          f"{layout.metadata_bits}")
 
 
-def _bands(text: str, where: str, g: int, normative: Codeword | None,
-           fallback: Codeword | None, missed: list[str]) -> tuple[str, ...] | None:
+def _bands(text: str, where: str, granule_bits: int, normative: CodewordLayout | None,
+           fallback: CodewordLayout | None, missed: list[str]) -> tuple[str, ...] | None:
     """R-15-247a's DECTED-inclusive bands, wherever a copy of them is stated, and the
     figures read, so that a copy can be held against the entry as well."""
     band_mb, band_pct = BAND_MB_RE.search(text), BAND_PCT_RE.search(text)
@@ -393,33 +402,33 @@ def _bands(text: str, where: str, g: int, normative: Codeword | None,
                       "rule reads")
         return None
     lo_mb, hi_mb = int(band_mb.group(1)), int(band_mb.group(2))
-    if lo_mb <= 1000 / g:
+    if lo_mb <= 1000 / granule_bits:
         missed.append(f"{where}'s DECTED band opens at {lo_mb} MB per GB, at or below the "
-                      f"bare plane's {figures.quantize(1000 / g, 1)}")
-    if float(band_pct.group(1)) <= 100 / g:
+                      f"bare plane's {figures.quantize(1000 / granule_bits, 1)}")
+    if float(band_pct.group(1)) <= 100 / granule_bits:
         missed.append(f"{where}'s DECTED band opens at {band_pct.group(1)}% of the array, "
-                      f"at or below the bare plane's {figures.quantize(100 / g, 4)}")
+                      f"at or below the bare plane's {figures.quantize(100 / granule_bits, 4)}")
     # the bare plane's megabytes per gigabyte, scaled by the plane with its code over
     # the tag bits alone, at the normative codeword and at the fallback
-    for end, stated, c in (("opens", lo_mb, normative), ("closes", hi_mb, fallback)):
-        if c is None:
+    for end, stated, layout in (("opens", lo_mb, normative), ("closes", hi_mb, fallback)):
+        if layout is None:
             continue
-        want = _whole(1000 / g * c.plane / c.tags)
+        want = _whole(1000 / granule_bits * layout.tag_plane_bits / layout.tag_bits)
         if stated != want:
             missed.append(f"{where}'s DECTED band {end} at {stated} MB per GB, where "
-                          f"R-15-181a's {c.plane} bits over {c.tags} tag bits at "
-                          f"{c.payload} give {want}")
+                          f"R-15-181a's {layout.tag_plane_bits} bits over {layout.tag_bits} tag bits at "
+                          f"{layout.payload_bits} give {want}")
     # each end's megabytes per gigabyte over the whole tier: the low end against the
     # largest first class and the high end against the smallest
-    gb = int(tier.group(1))
-    for end, stated, mb, first in (
+    tier_gb = int(tier.group(1))
+    for end, stated, mb_per_gb, first_class_gb in (
             ("low", int(sidecar.group(1)), lo_mb, sidecar.group(4)),
             ("high", int(sidecar.group(2)), hi_mb, sidecar.group(3))):
-        want = _whole(mb * gb / (float(first) * 1000) * 100)
+        want = _whole(mb_per_gb * tier_gb / (float(first_class_gb) * 1000) * 100)
         if stated != want:
-            missed.append(f"{where} says a sidecar consumes {stated}% of a {first} GB first "
-                          f"class at the band's {end} end, where {mb} MB per GB over a "
-                          f"{gb} GB tier give {want}%")
+            missed.append(f"{where} says a sidecar consumes {stated}% of a {first_class_gb} GB first "
+                          f"class at the band's {end} end, where {mb_per_gb} MB per GB over a "
+                          f"{tier_gb} GB tier give {want}%")
     return tuple(str(v) for v in (*band_mb.group(1, 2), *sidecar.group(1, 2, 3, 4),
                                   tier.group(1)))
 
@@ -454,46 +463,46 @@ def tag_plane(ctx: Context) -> None:
         ctx.shared["tag_plane"] = 0
         return
 
-    g, p = int(granule.group(1)), int(payload.group(1))
+    granule_bits, payload_bits = int(granule.group(1)), int(payload.group(1))
     expected = {
-        "plane-exact": figures.quantize(100 / g, 4),
-        "plane-short": figures.quantize(100 / g, 2),
-        "mb-per-gb": figures.quantize(1000 / g, 1),
+        "plane-exact": figures.quantize(100 / granule_bits, 4),
+        "plane-short": figures.quantize(100 / granule_bits, 2),
+        "mb-per-gb": figures.quantize(1000 / granule_bits, 1),
     }
 
     missed: list[str] = []
     for file, key, pattern in TAG_PLANE:
-        r = figures.resolve_claim(ctx, file, pattern, expected[key],
-                                  f"the tag plane's {key} figure")
-        if bool(r.fixed):
-            reporter.line(r.fixed)
-        if bool(r.finding):
-            missed.append(r.finding)
+        claim = figures.resolve_claim(ctx, file, pattern, expected[key],
+                                      f"the tag plane's {key} figure")
+        if bool(claim.fixed):
+            reporter.line(claim.fixed)
+        if bool(claim.finding):
+            missed.append(claim.finding)
 
     body = requirements.body.get("R-15-181a", "")
-    normative = _normative(body, g, p, missed)
-    fallback = _fallback(body, g, missed)
-    _register_ladder(requirements.accept_text.get("R-15-181a", ""), g, missed)
+    normative = _normative(body, granule_bits, payload_bits, missed)
+    fallback = _fallback(body, granule_bits, missed)
+    _register_ladder(requirements.accept_text.get("R-15-181a", ""), granule_bits, missed)
 
-    held = _bands(requirements.accept_text.get("R-15-247a", ""), "R-15-247a", g, normative,
-                  fallback, missed)
+    registered_band = _bands(requirements.accept_text.get("R-15-247a", ""), "R-15-247a", granule_bits, normative,
+                             fallback, missed)
     if SPEC in ctx.corpus:
         raw = ctx.text(SPEC)
-        _spec_ladder(raw, g, missed)
+        _spec_ladder(raw, granule_bits, missed)
         _spec_plane(raw, normative, fallback, missed)
         m = _only(BAND_MB_RE, raw, "the DECTED-inclusive megabyte band", missed)
         if m:
             start, end = raw.rfind("\n", 0, m.start()) + 1, raw.find("\n", m.end())
-            copy = _bands(raw[start:end if end >= 0 else len(raw)], SPEC, g, normative,
-                          fallback, missed)
-            if bool(held) and bool(copy) and copy != held:
-                missed.append(f"{SPEC} restates R-15-247a's bands as {_band_text(copy)}, "
-                              f"where the entry states {_band_text(held)}")
+            spec_band = _bands(raw[start:end if end >= 0 else len(raw)], SPEC, granule_bits, normative,
+                               fallback, missed)
+            if bool(registered_band) and bool(spec_band) and spec_band != registered_band:
+                missed.append(f"{SPEC} restates R-15-247a's bands as {_band_text(spec_band)}, "
+                              f"where the entry states {_band_text(registered_band)}")
 
     ctx.shared["tag_plane"] = len(TAG_PLANE)
     reporter.report("K-54", "tag-plane figure(s) disagreeing with the fields they derive from:",
                     missed,
-                    f"all {len(TAG_PLANE)} tag-plane figures follow the {g}-bit granule "
-                    f"R-15-203 fixes and the {p}-bit payload R-15-181a fixes, and the DECTED "
+                    f"all {len(TAG_PLANE)} tag-plane figures follow the {granule_bits}-bit granule "
+                    f"R-15-203 fixes and the {payload_bits}-bit payload R-15-181a fixes, and the DECTED "
                     f"code over the plane clears the distance-{DISTANCE} floor beneath every "
                     "figure built on it")

@@ -147,7 +147,7 @@ def run(ctx: Context) -> None:
         # K-96 reads the nested agent-parallel table separately. If its heading
         # stops matching, the calibration reader can consume its rows.
         "rows of the plan's agent-parallel record": shared.get("parallel_rows", 0),
-        "dominant terms read from the big table": len(shared.get("ends", [])),
+        "dominant terms read from the big table": len(shared.get("performance_term_ranges", [])),
         "differential corpus members": len(shared.get("corpus_members", [])),
         # K-85 already detects a missing coverage row for each declared kind.
         # The floor catches an empty schema, which would skip those comparisons.

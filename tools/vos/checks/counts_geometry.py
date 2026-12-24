@@ -39,13 +39,13 @@ def block_geometry(ctx: Context) -> None:
     `R-15-007q`'s ceiling).
     """
     reporter, requirements = ctx.reporter, ctx.requirements
-    geo = geometry.read(ctx.root, ctx.shared.get("bundle"))
+    layout = geometry.read(ctx.root, ctx.shared.get("bundle"))
     payload = PAYLOAD_RE.search(requirements.body.get("R-15-181a", ""))
     xlen = capformat.read(ctx.root, ctx.shared.get("bundle")).defined.get("xlen")
 
-    if geo.granule_exp is None or payload is None or xlen is None:
+    if layout.granule_exp is None or payload is None or xlen is None:
         reporter.report("K-57", "block-geometry reading(s) that have moved:", [
-            None if geo.granule_exp is not None else
+            None if layout.granule_exp is not None else
             "the model no longer declares log2_cap_size in a form this rule reads, so "
             "there is no granule to derive the block against",
             None if payload is not None else
@@ -59,24 +59,26 @@ def block_geometry(ctx: Context) -> None:
         return
 
     findings: list[str] = []
-    written = {site: exp for site, exp in geo.sites.items() if exp is not None}
+    block_exponents = {site: exponent for site, exponent in layout.sites.items()
+                       if exponent is not None}
     findings += [f"{site} no longer writes the block size in a form this rule reads"
-                 for site, exp in geo.sites.items() if exp is None]
+                 for site, block_exponent in layout.sites.items() if block_exponent is None]
 
-    if len(set(written.values())) > 1:
-        findings += [f"{site} writes a block of {1 << exp} bytes"
-                     for site, exp in sorted(written.items())]
+    if len(set(block_exponents.values())) > 1:
+        findings += [f"{site} writes a block of {1 << block_exponent} bytes"
+                     for site, block_exponent in sorted(block_exponents.items())]
 
     # Floor: one ECC codeword (C5); ceiling: widest tag group fitting in XLEN (C3).
-    granule = 1 << geo.granule_exp
-    codeword = int(payload.group(1)) // 8
-    ceiling = granule * xlen                     # caps_per_block at most XLEN
-    candidates = [b for e in range(13) if codeword <= (b := 1 << e) <= ceiling]
+    granule_bytes = 1 << layout.granule_exp
+    payload_bytes = int(payload.group(1)) // 8
+    ceiling_bytes = granule_bytes * xlen  # caps_per_block at most XLEN
+    candidate_bytes = [size for exponent in range(13)
+                       if payload_bytes <= (size := 1 << exponent) <= ceiling_bytes]
 
     sentence = figures.resolve_line(
         ctx, geometry.DOCUMENT, BLOCK_CANDIDATE_SENTENCE,
-        {"bytes": _series(candidates),
-         "granules": _series([b // granule for b in candidates])},
+        {"bytes": _series(candidate_bytes),
+         "granules": _series([size // granule_bytes for size in candidate_bytes])},
         "the block's candidate set")
     findings += sentence.findings
     for repaired in sentence.fixed:
@@ -87,18 +89,18 @@ def block_geometry(ctx: Context) -> None:
         findings.append("R-15-007q no longer states the welded block's ceiling in a "
                         "form this rule reads, so the bound the destination register "
                         "sets has no normative statement left")
-    elif int(stated.group(1)) != ceiling:
+    elif int(stated.group(1)) != ceiling_bytes:
         findings.append(f"R-15-007q states a ceiling of {stated.group(1)} bytes, the "
-                        f"{granule}-byte granule and an integer destination give "
-                        f"{ceiling}")
+                        f"{granule_bytes}-byte granule and an integer destination give "
+                        f"{ceiling_bytes}")
 
-    for site, exp in written.items():
-        if (1 << exp) not in candidates:
-            findings.append(f"{site} writes a block of {1 << exp} bytes, which is "
+    for site, block_exponent in block_exponents.items():
+        if (1 << block_exponent) not in candidate_bytes:
+            findings.append(f"{site} writes a block of {1 << block_exponent} bytes, which is "
                             "outside the candidate set the constraints admit")
 
-    ctx.shared["block_candidates"] = len(candidates)
+    ctx.shared["block_candidates"] = len(candidate_bytes)
     reporter.report("K-57", "welded block-size site(s) that disagree:", findings,
-                    f"the welded block size is {1 << next(iter(written.values()), 0)} bytes "
-                    f"in all {len(geo.sites)} sites that write it, inside a candidate set of "
-                    f"{len(candidates)} under the {ceiling}-byte ceiling R-15-007q states")
+                    f"the welded block size is {1 << next(iter(block_exponents.values()), 0)} bytes "
+                    f"in all {len(layout.sites)} sites that write it, inside a candidate set of "
+                    f"{len(candidate_bytes)} under the {ceiling_bytes}-byte ceiling R-15-007q states")
