@@ -165,13 +165,14 @@ def run(root: Path, fix: bool = False, through: str | None = None,
 def main(argv: list[str] | None = None, *, mutated_markdown: list[str] | None = None) -> int:
     _utf8_output()
     parser = argparse.ArgumentParser(
+        prog="run.py check" if __name__ != "__main__" else None,
         description="Check every derived fact against the artifact that owns it.")
     parser.add_argument("--fix", action="store_true",
-                        help="rewrite the figures that are arithmetic over an artifact")
+                        help="repair derived counts, estimates and generated artifacts")
     parser.add_argument("--through", metavar="RULE",
-                        help="stop after the group that decides RULE (a K- id)")
+                        help="stop after the group that checks RULE (e.g. K-61)")
     parser.add_argument("--only-rule", metavar="RULE",
-                        help="run only the group that decides RULE and its prerequisites")
+                        help="run the group that checks RULE and its prerequisites")
     args = parser.parse_args(argv)
     if args.fix and (args.through or args.only_rule):
         parser.error("--fix repairs the whole run; it cannot stop at or narrow to one rule")
