@@ -279,6 +279,11 @@ Definition supply_params_ok (sp : SupplyParams) : bool :=
       (andb (Nat.ltb 0 sp.(sp_hyst_uv))
             (Nat.ltb sp.(sp_hyst_uv) (Nat.sub sp.(sp_vmax_uv) sp.(sp_vmin_uv))))).
 
+Definition pulse_reaches (cp : ClockParams) (pulse_max other_min permille : nat) : bool :=
+  let pulse := Nat.min pulse_max (Nat.sub cp.(cp_period_max_ps) other_min) in
+  let period := Nat.max cp.(cp_period_min_ps) (Nat.add pulse other_min) in
+  Nat.leb (Nat.mul period permille) (Nat.mul pulse 1000).
+
 Definition clock_params_ok (cp : ClockParams) : bool :=
   andb (Nat.ltb 0 cp.(cp_period_min_ps))
     (andb (Nat.leb cp.(cp_period_min_ps) cp.(cp_period_max_ps))
@@ -293,10 +298,10 @@ Definition clock_params_ok (cp : ClockParams) : bool :=
                       (andb (Nat.ltb 0 cp.(cp_duty_min_permille))
                         (andb (Nat.leb cp.(cp_duty_min_permille) cp.(cp_duty_max_permille))
                           (andb (Nat.ltb cp.(cp_duty_max_permille) 1000)
-                            (andb (Nat.leb (Nat.mul cp.(cp_duty_min_permille) cp.(cp_period_min_ps))
-                                           (Nat.mul cp.(cp_high_max_ps) 1000))
-                              (andb (Nat.leb (Nat.mul cp.(cp_high_min_ps) 1000)
-                                             (Nat.mul cp.(cp_duty_max_permille) cp.(cp_period_max_ps)))
+                            (andb (pulse_reaches cp cp.(cp_high_max_ps) cp.(cp_low_min_ps)
+                                                 cp.(cp_duty_min_permille))
+                              (andb (pulse_reaches cp cp.(cp_low_max_ps) cp.(cp_high_min_ps)
+                                                   (Nat.sub 1000 cp.(cp_duty_max_permille)))
                                 (andb (Nat.ltb 0 cp.(cp_missing_edge_max_ps))
                                   (andb (Nat.ltb 0 cp.(cp_observer_clock))
                                         (negb cp.(cp_adaptive_ref)))))))))))))))))).
@@ -719,6 +724,11 @@ Definition sensor_fault_injected (smp : SensorSample) : bool :=
         (orb smp.(ss_stopped_ref)
           (orb smp.(ss_broken_transducer) smp.(ss_health_timeout))))).
 
+Definition duty_ok (cp : ClockParams) (period high low : nat) : bool :=
+  andb (Nat.eqb (Nat.add high low) period)
+    (andb (Nat.leb (Nat.mul cp.(cp_duty_min_permille) period) (Nat.mul high 1000))
+          (Nat.leb (Nat.mul high 1000) (Nat.mul cp.(cp_duty_max_permille) period))).
+
 Definition family_excursion (s : SensorEntry) (smp : SensorSample) : option EnvironmentalTripClass :=
   match s.(se_kind) with
   | SupplyWindow =>
@@ -726,7 +736,8 @@ Definition family_excursion (s : SensorEntry) (smp : SensorSample) : option Envi
              (Nat.ltb s.(se_supply).(sp_vmax_uv) smp.(ss_voltage_uv))
       then Some TripSupplyExcursion else None
   | ClockMonitor =>
-      if orb smp.(ss_clock_stopped)
+      if orb (orb smp.(ss_clock_stopped)
+                  (negb (duty_ok s.(se_clock) smp.(ss_period_ps) smp.(ss_high_ps) smp.(ss_low_ps))))
           (orb (Nat.ltb smp.(ss_period_ps) s.(se_clock).(cp_period_min_ps))
             (orb (Nat.ltb s.(se_clock).(cp_period_max_ps) smp.(ss_period_ps))
               (orb (Nat.ltb smp.(ss_high_ps) s.(se_clock).(cp_high_min_ps))
@@ -1282,6 +1293,18 @@ Definition bad_clock_duty : ClockParams :=
      cp_duty_min_permille := 800; cp_duty_max_permille := 900;
      cp_missing_edge_max_ps := 15;
      cp_observer_clock := 21; cp_is_rot_slow := false; cp_adaptive_ref := false |}.
+
+Example narrow_clock_duty :
+  let narrow := {| default_clock with cp_duty_min_permille := 450; cp_duty_max_permille := 550 |} in
+  let clk := mk_sensor 4 ClockMonitor 21 201 (cons 0 nil) true true 902 1 nil narrow in
+  clock_params_ok narrow = true /\
+  clock_params_ok {| narrow with cp_duty_min_permille := 650; cp_duty_max_permille := 660 |} = false /\
+  family_excursion clk (inband_sample 4) = None /\
+  family_excursion clk {| (inband_sample 4) with ss_high_ps := 6; ss_low_ps := 4 |} =
+    Some TripClockExcursion /\
+  family_excursion clk {| (inband_sample 4) with ss_high_ps := 4; ss_low_ps := 6 |} =
+    Some TripClockExcursion.
+Proof. repeat split; reflexivity. Qed.
 
 Definition bad_optical_occlusion : OpticalParams :=
   {| op_photocurrent_trip_na := 50; op_dark_current_max_na := 4;

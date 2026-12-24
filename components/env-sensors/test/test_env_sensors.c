@@ -314,6 +314,24 @@ int main(void)
     invalid_duty_cycle.sensors[3].clock.duty_max_permille = 900u;
     CHECK(vos_es_validate_topology(&topo, &invalid_duty_cycle) == VOS_ES_ERR_INVALID_BANDS,
           "inconsistent clock duty accepted");
+    invalid_duty_cycle.sensors[3].clock.duty_min_permille = 650u;
+    invalid_duty_cycle.sensors[3].clock.duty_max_permille = 660u;
+    CHECK(vos_es_validate_topology(&topo, &invalid_duty_cycle) == VOS_ES_ERR_INVALID_BANDS,
+          "duty incompatible with the low pulse accepted");
+
+    struct vos_es_inventory narrow = inv;
+    narrow.sensors[3].clock.duty_min_permille = 450u;
+    narrow.sensors[3].clock.duty_max_permille = 550u;
+    const uint32_t widths[] = { 450u, 550u, 400u, 600u };
+    for (uint32_t i = 0u; i < 4u; ++i) {
+        CHECK(vos_es_controller_init(&ctrl, &topo, &narrow) == VOS_ES_OK, "valid narrow duty rejected");
+        struct vos_es_sample pulse = make_inband_sample(4u);
+        pulse.period_ps = 1000u;
+        pulse.high_ps = widths[i];
+        pulse.low_ps = pulse.period_ps - pulse.high_ps;
+        CHECK(vos_es_evaluate_step(&ctrl, &pulse, 1u, &live_env) ==
+                  (i < 2u ? VOS_ES_OK : VOS_ES_ERR_ROT_BITE), "wrong duty trip");
+    }
 
     struct vos_es_inventory backside_occlusion = inv;
     backside_occlusion.sensors[11].optical.occludes_backside = 1u;

@@ -167,6 +167,8 @@ def _validate_sensor_oracle(s: _OracleSensor) -> str:
     elif s.family == FAM_CLOCK:
         if s.adaptive_ref:
             return "MUTABLE_POLICY"
+        longest_high = min(s.high_max_ps, s.period_max_ps - s.low_min_ps)
+        longest_low = min(s.low_max_ps, s.period_max_ps - s.high_min_ps)
         if not (
             0 < s.period_min_ps <= s.period_max_ps
             and 0 < s.high_min_ps <= s.high_max_ps
@@ -176,8 +178,8 @@ def _validate_sensor_oracle(s: _OracleSensor) -> str:
             and s.high_min_ps + s.low_min_ps <= s.period_max_ps
             and s.period_min_ps <= s.high_max_ps + s.low_max_ps
             and 0 < s.duty_min_permille <= s.duty_max_permille < 1000
-            and s.duty_min_permille * s.period_min_ps <= s.high_max_ps * 1000
-            and s.high_min_ps * 1000 <= s.duty_max_permille * s.period_max_ps
+            and longest_high * 1000 >= s.duty_min_permille * max(s.period_min_ps, longest_high + s.low_min_ps)
+            and longest_low * 1000 >= (1000 - s.duty_max_permille) * max(s.period_min_ps, longest_low + s.high_min_ps)
             and s.missing_edge_max_ps > 0
             and s.observer_clock_id > 0
         ):
@@ -356,6 +358,8 @@ class _OracleController:
                     or not (s.period_min_ps <= smp.period_ps <= s.period_max_ps)
                     or not (s.high_min_ps <= smp.high_ps <= s.high_max_ps)
                     or not (s.low_min_ps <= smp.low_ps <= s.low_max_ps)
+                    or smp.high_ps + smp.low_ps != smp.period_ps
+                    or not (s.duty_min_permille * smp.period_ps <= 1000 * smp.high_ps <= s.duty_max_permille * smp.period_ps)
                     or smp.edge_gap_ps > s.missing_edge_max_ps
                 ):
                     tc = "CLOCK_EXCURSION"
@@ -508,6 +512,16 @@ def _oracle_env_sensors() -> None:
     ensure(ctrl.evaluate_step(inband) == "OK", "inband + legal table-off failed")
     ensure(ctrl.can_release_island(2), "healthy island release blocked")
     ensure(ctrl.firmware_consume() is None, "firmware consumed without hw stop")
+
+    narrow = replace(sensors[3], duty_min_permille=450, duty_max_permille=550)
+    for high, expected in ((450, "OK"), (550, "OK"), (400, "ROT_BITE"), (600, "ROT_BITE")):
+        clock_ctrl = _OracleController(topo, (*sensors[:3], narrow, *sensors[4:]))
+        pulse = _OracleSample(4, period_ps=1000, high_ps=high, low_ps=1000 - high)
+        ensure(clock_ctrl.evaluate_step((pulse,)) == expected, "wrong duty trip")
+    ensure(
+        _validate_sensor_oracle(replace(narrow, duty_min_permille=650, duty_max_permille=660)) == "INVALID_BANDS",
+        "duty incompatible with the low pulse accepted",
+    )
 
     # Island trip -> persistent latch + freeze + ack refusal + attested class
     isl_ctrl = _OracleController(topo, sensors)
@@ -701,16 +715,8 @@ def _mutants(source: str) -> list[tuple[str, str, str]]:
         (
             "allow-inconsistent-clock-duty",
             replaced(
-                "    if ((uint64_t)clock->duty_min_permille * (uint64_t)clock->period_min_ps >\n"
-                "            (uint64_t)clock->high_max_ps * 1000ULL ||\n"
-                "        (uint64_t)clock->high_min_ps * 1000ULL >\n"
-                "            (uint64_t)clock->duty_max_permille * (uint64_t)clock->period_max_ps) {\n"
-                "        return VOS_ES_ERR_INVALID_BANDS;\n"
-                "    }",
-                "    if (0 && ((uint64_t)clock->duty_min_permille * (uint64_t)clock->period_min_ps >\n"
-                "              (uint64_t)clock->high_max_ps * 1000ULL)) {\n"
-                "        return VOS_ES_ERR_INVALID_BANDS;\n"
-                "    }",
+                "    if (!pulse_reaches(clock, clock->high_max_ps, clock->low_min_ps, clock->duty_min_permille) ||",
+                "    if (0 ||",
                 "allow-inconsistent-clock-duty",
             ),
             "inconsistent clock duty accepted",
