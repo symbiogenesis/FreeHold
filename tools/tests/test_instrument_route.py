@@ -658,7 +658,7 @@ def _journal(*verdicts: tuple[mutate.Mutant, str, str], whole: int = 9,
         book = seeded.Journal(Path(scratch) / "seed" / "quickchick.journal")
         ran = len(verdicts) if picked is None else picked
         book.start("proofs/CyclicExecutive.v", "prover-then-QuickChick",
-                   seeded.Scope(whole=whole, ran=ran))
+                   seeded.Scope(population_size=whole, sample_size=ran))
         book.note(f"{tree}: baseline")
         book.note(f"{tree}: Properties.v draws from seed 42")
         book.note(f"{tree}: compiled proofs/C.v in 1.25 s, exit 0")

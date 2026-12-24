@@ -81,11 +81,14 @@ def population(root: Path, rel: str, named: tuple[str, ...] = (),
 def picked_with_scope(root: Path, rel: str,
                       args: argparse.Namespace) -> tuple[list[mutate.Mutant], Scope]:
     """Select the mutants to run and record their coverage against the full population."""
-    whole = population(root, rel)
-    picked = chosen(population(root, rel, tuple(args.region), tuple(args.operator)),
+    all_mutants = population(root, rel)
+    selected_mutants = chosen(population(root, rel, tuple(args.region), tuple(args.operator)),
                     args.limit, args.sample)
-    left = tuple(sorted({m.operator for m in whole} - {m.operator for m in picked}))
-    return picked, Scope(whole=len(whole), ran=len(picked), left=left)
+    omitted_operators = tuple(sorted(
+        {mutant.operator for mutant in all_mutants} - {mutant.operator for mutant in selected_mutants}))
+    return selected_mutants, Scope(
+        population_size=len(all_mutants), sample_size=len(selected_mutants),
+        omitted_operators=omitted_operators)
 
 
 # =====================================================================================
@@ -161,13 +164,13 @@ def _sail_run(args: argparse.Namespace, e: env.Environment, root: Path,
     stage_sail(root, spec, tree)
     original = read_source(root / rel)
     picked, scope = picked_with_scope(root, rel, args)
-    book = journal_at(e, f"sail-{spec.name}")
+    journal = journal_at(e, f"sail-{spec.name}")
 
-    out: list[str] = [book.start(rel, f"{spec.name} vector", scope)]
+    out: list[str] = [journal.start(rel, f"{spec.name} vector", scope)]
     baseline = oracle_spec.generate(root, spec, work / "base", out, model_root=tree)
     if baseline is None:
         out.append("FAIL the unmutated spec did not run, so there is no baseline")
-        book.close(1)
+        journal.close(1)
         print("\n".join(out))
         return 1
     _, total, _ = sailrig.census(baseline)
@@ -177,26 +180,26 @@ def _sail_run(args: argparse.Namespace, e: env.Environment, root: Path,
     for mutant in picked:
         write_source(tree / rel, mutant.apply(original))
         try:
-            said: list[str] = []
-            got = oracle_spec.generate(root, spec, work / "mutant", said,
+            diagnostics: list[str] = []
+            got = oracle_spec.generate(root, spec, work / "mutant", diagnostics,
                                        model_root=tree)
             if got is None:
-                verdicts.append(book.record(
+                verdicts.append(journal.record(
                     Verdict(mutant, STILLBORN, "the mutated model did not compile")))
                 continue
             _, bad, n_want, n_got = sailrig.compare(baseline, got)
             if bad or n_want != n_got:
-                verdicts.append(book.record(
+                verdicts.append(journal.record(
                     Verdict(mutant, KILLED, f"{bad} of {total} vector(s) moved", bad)))
             else:
-                verdicts.append(book.record(
+                verdicts.append(journal.record(
                     Verdict(mutant, SURVIVED, "every vector reproduced")))
         finally:
             write_source(tree / rel, original)
 
     code = summarize(out, verdicts, rel, f"{spec.name} vector",
-                     scope.decided(len(verdicts)))
-    book.close(code)
+                     scope.with_run_count(len(verdicts)))
+    journal.close(code)
     print("\n".join(out))
     return code
 
@@ -211,19 +214,19 @@ def _coq_verdict(found: gallina.Prover, work: Path, rel: str, harness: Path,
                  quickchick: bool) -> Verdict:
     """Evaluate one Gallina `mutant` in staged tree `work` against the prover and vector/QuickChick oracle."""
     walker = harness.parent / gallina.EXHAUSTIVE
-    moved = gallina.closure_dependents(work, rel, harness, walker) if quickchick else None
-    failures = gallina.compile_dependents(found, work, rel, moved)
+    dependency_waves = gallina.closure_dependents(work, rel, harness, walker) if quickchick else None
+    failures = gallina.compile_dependents(found, work, rel, dependency_waves)
     if failures:
         return Verdict(mutant, KILLED,
                        "the prover refused " + ", ".join(f.source for f in failures),
                        len(failures))
-    if gallina.compile_support(found, work, moved, randomized=quickchick):
+    if gallina.compile_support(found, work, dependency_waves, randomized=quickchick):
         return Verdict(mutant, STILLBORN,
                        "the harness would not build over the mutant")
     if quickchick:
         accepted = f"the proofs {gallina.RANDOMIZED}'s Require closure holds accepted it"
-        walked, said = gallina.walks(found, work, walker, check_population=False)
-        if said:
+        walked, harness_error = gallina.walks(found, work, walker, check_population=False)
+        if harness_error:
             return Verdict(mutant, STILLBORN,
                            "the walk harness did not run over the mutant")
         refuted = gallina.walk_failures(walked)
@@ -231,42 +234,42 @@ def _coq_verdict(found: gallina.Prover, work: Path, rel: str, harness: Path,
             return Verdict(mutant, KILLED,
                            f"{accepted} and {len(refuted)} of {len(walked)} walked "
                            f"set(s) did not hold: {refuted[0]}", len(refuted))
-        sets = gallina.properties(found, work, harness)
-        if sets.failed:
+        property_sets = gallina.properties(found, work, harness)
+        if property_sets.failed:
             return Verdict(mutant, KILLED,
-                           f"{accepted} and QuickChick refuted {sets.failed} of "
-                           f"{sets.failed + sets.passed} property set(s): {sets.why}",
-                           sets.failed)
-        if sets.ended == gallina.DRAWN_CRASHED:
-            return Verdict(mutant, KILLED, f"{accepted} and {sets.why}", 1)
-        if sets.ended == gallina.DRAWN_UNANSWERED:
+                           f"{accepted} and QuickChick refuted {property_sets.failed} of "
+                           f"{property_sets.failed + property_sets.passed} property set(s): {property_sets.why}",
+                           property_sets.failed)
+        if property_sets.ended == gallina.DRAWN_CRASHED:
+            return Verdict(mutant, KILLED, f"{accepted} and {property_sets.why}", 1)
+        if property_sets.ended == gallina.DRAWN_UNANSWERED:
             return Verdict(mutant, UNDECIDED,
-                           f"the drawn harness gave no answer over the mutant: {sets.why}, "
+                           f"the drawn harness gave no answer over the mutant: {property_sets.why}, "
                            "so nothing was decided about it")
-        if not sets.passed:
+        if not property_sets.passed:
             return Verdict(mutant, STILLBORN,
-                           f"the drawn harness decided nothing over the mutant: {sets.why}")
+                           f"the drawn harness decided nothing over the mutant: {property_sets.why}")
         return Verdict(mutant, SURVIVED,
-                       f"{accepted}, {len(walked)} walked set(s) held and {sets.passed} "
+                       f"{accepted}, {len(walked)} walked set(s) held and {property_sets.passed} "
                        "drawn property set(s) passed")
-    lines, said = gallina.vectors(found, work, harness)
-    if said:
+    lines, harness_error = gallina.vectors(found, work, harness)
+    if harness_error:
         return Verdict(mutant, STILLBORN, "the harness did not run over the mutant")
-    moved = _moved(baseline, lines)
-    if moved:
+    changed_vectors = _count_differing_lines(baseline, lines)
+    if changed_vectors:
         return Verdict(mutant, KILLED,
-                       f"the proofs accepted it and {moved} of {len(baseline)} "
-                       "vector(s) moved", moved)
+                       f"the proofs accepted it and {changed_vectors} of {len(baseline)} "
+                       "vector(s) moved", changed_vectors)
     return Verdict(mutant, SURVIVED,
                    "the proofs accepted it and every vector reproduced")
 
 
-def _accounted(book: Journal, tree: str) -> Callable[[gallina.Compiled], None]:
-    """Return a callback that logs each compile's duration and exit status to `book`."""
+def _compile_observer(journal: Journal, tree: str) -> Callable[[gallina.Compiled], None]:
+    """Return a callback that logs each compile's duration and exit status to `journal`."""
     def note(done: gallina.Compiled) -> None:
         ended = (f"stopped at gallina's per-file limit of {done.limit:g} s"
                  if done.exit is None else f"exit {done.exit}")
-        book.note(f"{tree}: compiled {done.source} in {done.seconds:.2f} s, {ended}")
+        journal.note(f"{tree}: compiled {done.source} in {done.seconds:.2f} s, {ended}")
     return note
 
 
@@ -281,14 +284,14 @@ def _stopped(stopped: gallina.CompileTimeout | gallina.CompileSignalled) -> str:
 
 def _coq_shard(found: gallina.Prover, work: Path, rel: str, harness_name: str,
                mutants: list[mutate.Mutant], original: str, baseline: list[str],
-               quickchick: bool, book: Journal) -> list[Verdict]:
+               quickchick: bool, journal: Journal) -> list[Verdict]:
     """Run one shard of `mutants` serially in `work`, restoring `original` after each mutant."""
     staged = work / rel
     harness = work / "harness" / harness_name
     verdicts: list[Verdict] = []
-    with gallina.observed(_accounted(book, work.name)):
+    with gallina.observed(_compile_observer(journal, work.name)):
         for mutant in mutants:
-            book.note(f"{work.name}: mutant {mutant.ident} ({mutant.operator}) "
+            journal.note(f"{work.name}: mutant {mutant.ident} ({mutant.operator}) "
                       f"{mutant.what}")
             write_source(staged, mutant.apply(original))
             try:
@@ -299,7 +302,7 @@ def _coq_shard(found: gallina.Prover, work: Path, rel: str, harness_name: str,
                     verdict = Verdict(mutant, UNDECIDED,
                                       f"{_stopped(stopped)}, so nothing was decided "
                                       "about it")
-                verdicts.append(book.record(verdict,
+                verdicts.append(journal.record(verdict,
                                             f"{work.name}: mutant {mutant.ident}"))
             finally:
                 write_source(staged, original)
@@ -308,14 +311,14 @@ def _coq_shard(found: gallina.Prover, work: Path, rel: str, harness_name: str,
 
 def _run_shards(found: gallina.Prover, trees: list[Path], rel: str, harness_name: str,
                 picked: list[mutate.Mutant], original: str, baseline: list[str],
-                quickchick: bool, book: Journal) -> list[Verdict]:
+                quickchick: bool, journal: Journal) -> list[Verdict]:
     """Run `picked` across `trees` using round-robin sharding and reassemble in population order."""
     if len(trees) == 1:
         return _coq_shard(found, trees[0], rel, harness_name, picked, original,
-                          baseline, quickchick, book)
+                          baseline, quickchick, journal)
     with concurrent.futures.ThreadPoolExecutor(max_workers=len(trees)) as pool:
         done = [pool.submit(_coq_shard, found, tree, rel, harness_name, part,
-                            original, baseline, quickchick, book)
+                            original, baseline, quickchick, journal)
                 for tree, part in zip(trees, shard(picked, len(trees)), strict=True)]
         got = [future.result() for future in done]
     return unshard(got)
@@ -332,7 +335,7 @@ def randomized_subjects(root: Path) -> list[str]:
 
 
 def _quickchick_baseline(root: Path, found: gallina.Prover, work: Path,
-                         harness_name: str, book: Journal | None = None
+                         harness_name: str, journal: Journal | None = None
                          ) -> tuple[list[str] | None, str]:
     """Stage and verify the unmutated QuickChick and walk harnesses in `work`."""
     gallina.stage(root, work)
@@ -345,14 +348,14 @@ def _quickchick_baseline(root: Path, found: gallina.Prover, work: Path,
     if seed is None:
         return None, (f"{harness_name} fixes QuickChick's random state other than once "
                       "after its last Require of QuickChick, so no verdict over it replays")
-    if book is not None:
-        book.note(f"{work.name}: {harness_name} draws from seed {seed}")
+    if journal is not None:
+        journal.note(f"{work.name}: {harness_name} draws from seed {seed}")
     if gallina.compile_closure(found, work, drawn, walker):
         return None, "the unmutated tree did not compile, so there is no baseline"
-    walked, said = gallina.walks(found, work, walker)
-    if said or gallina.walk_failures(walked):
+    walked, walk_error = gallina.walks(found, work, walker)
+    if walk_error or gallina.walk_failures(walked):
         return None, (f"the unmutated tree's {gallina.EXHAUSTIVE} is not green: "
-                      f"{said or '; '.join(gallina.walk_failures(walked))}")
+                      f"{walk_error or '; '.join(gallina.walk_failures(walked))}")
     sets = gallina.properties(found, work, drawn)
     if not (sets.passed or sets.failed):
         return None, f"the unmutated tree's {harness_name} decided nothing: {sets.why}"
@@ -362,17 +365,17 @@ def _quickchick_baseline(root: Path, found: gallina.Prover, work: Path,
     return [], ""
 
 
-def _stand_up(root: Path, found: gallina.Prover, trees: list[Path], harness_name: str,
-              quickchick: bool, book: Journal) -> tuple[list[str] | None, str]:
+def _prepare_baselines(root: Path, found: gallina.Prover, trees: list[Path], harness_name: str,
+              quickchick: bool, journal: Journal) -> tuple[list[str] | None, str]:
     """Stage and compile all `trees` concurrently and verify their unmutated baselines agree."""
     def one(work: Path) -> tuple[list[str] | None, str]:
-        with gallina.observed(_accounted(book, work.name)):
-            book.note(f"{work.name}: baseline")
+        with gallina.observed(_compile_observer(journal, work.name)):
+            journal.note(f"{work.name}: baseline")
             try:
                 if quickchick:
-                    return _quickchick_baseline(root, found, work, harness_name, book)
-                said: list[str] = []
-                return gallina.emit(root, work, said), "\n".join(said)
+                    return _quickchick_baseline(root, found, work, harness_name, journal)
+                diagnostics: list[str] = []
+                return gallina.emit(root, work, diagnostics), "\n".join(diagnostics)
             except (gallina.CompileTimeout, gallina.CompileSignalled) as stopped:
                 return None, f"{_stopped(stopped)}, so the unmutated tree has no baseline"
 
@@ -442,40 +445,41 @@ def _coq_run(args: argparse.Namespace, e: env.Environment, root: Path, rel: str,
                    else "prover-then-vector")
     picked, scope = picked_with_scope(root, rel, args)
 
-    book = journal_at(e, name)
-    out.append(book.start(rel, oracle_name, scope))
+    journal = journal_at(e, name)
+    out.append(journal.start(rel, oracle_name, scope))
 
     jobs = max(1, args.jobs)
     trees = [work] if jobs == 1 else [work / f"j{n}" for n in range(jobs)]
-    baseline, why = _stand_up(root, found, trees, harness_name, args.quickchick, book)
+    baseline, why = _prepare_baselines(root, found, trees, harness_name, args.quickchick, journal)
     if baseline is None:
         out.append(f"FAIL {why}")
-        book.note(f"no baseline: {why}")
-        book.close(1)
+        journal.note(f"no baseline: {why}")
+        journal.close(1)
         print("\n".join(out))
         return 1
-    said = (f"{len(baseline)} vector(s) from the Gallina front" if not args.quickchick
+    baseline_summary = (f"{len(baseline)} vector(s) from the Gallina front" if not args.quickchick
             else (f"green under QuickChick from seed "
                   f"{gallina.seed(trees[0] / 'harness' / harness_name)} and at every "
                   "point of each walked domain"))
-    out.append(f"== baseline: {said}, {gallina.version(found)} in {switch}"
+    out.append(f"== baseline: {baseline_summary}, {gallina.version(found)} in {switch}"
                + (f", over {len(trees)} staged tree(s) agreeing unmutated"
                   if len(trees) > 1 else ""))
 
     verdicts = _run_shards(found, trees, rel, harness_name, picked, original,
-                           baseline, args.quickchick, book)
+                           baseline, args.quickchick, journal)
 
-    code = summarize(out, verdicts, rel, oracle_name, scope.decided(len(verdicts)))
-    book.close(code)
+    code = summarize(out, verdicts, rel, oracle_name, scope.with_run_count(len(verdicts)))
+    journal.close(code)
     print("\n".join(out))
     return code
 
 
-def _moved(want: Iterable[str], got: Iterable[str]) -> int:
+def _count_differing_lines(want: Iterable[str], got: Iterable[str]) -> int:
     """Return the number of differing lines between `want` and `got`, including length differences."""
-    a, b = list(want), list(got)
-    moved = sum(1 for x, y in zip(a, b, strict=False) if x != y)
-    return moved + abs(len(a) - len(b))
+    expected_lines, actual_lines = list(want), list(got)
+    mismatch_count = sum(1 for expected, actual in zip(expected_lines, actual_lines, strict=False)
+                         if expected != actual)
+    return mismatch_count + abs(len(expected_lines) - len(actual_lines))
 
 
 # =====================================================================================
@@ -512,22 +516,22 @@ def cmd_properties(args: argparse.Namespace) -> int:
 
     original = read_source(path)
     picked, scope = picked_with_scope(root, rel, args)
-    book = journal_at(e, "properties")
+    journal = journal_at(e, "properties")
     out: list[str] = [
         f"== this run writes into {rel} and puts it back after every mutant.",
         "   For the length of one mutant the checkout on disk is wrong, so nothing",
         "   else may read it: `git add` would stage a defect, `check.py` would report",
         "   a format that disagrees with itself, and the selftest would copy a",
         "   mutated tree into the template every sandbox links against.",
-        book.start(rel, "$[test] harness", scope),
+        journal.start(rel, "$[test] harness", scope),
     ]
-    base_ok, base_said = _properties_run(harness)
+    base_ok, baseline_summary = _properties_run(harness)
     if not base_ok:
-        out.append(f"FAIL the unmutated model's harness is not green: {base_said}")
-        book.close(1)
+        out.append(f"FAIL the unmutated model's harness is not green: {baseline_summary}")
+        journal.close(1)
         print("\n".join(out))
         return 1
-    out.append(f"== baseline: {base_said}")
+    out.append(f"== baseline: {baseline_summary}")
 
     verdicts: list[Verdict] = []
     try:
@@ -535,12 +539,12 @@ def cmd_properties(args: argparse.Namespace) -> int:
             write_source(path, mutant.apply(original))
             built = _build_harness(e)
             if not built:
-                verdicts.append(book.record(
+                verdicts.append(journal.record(
                     Verdict(mutant, STILLBORN, "the mutated model did not build")))
             else:
-                ok, said = _properties_run(harness)
-                verdicts.append(book.record(Verdict(mutant, SURVIVED, said) if ok
-                                            else Verdict(mutant, KILLED, said, 1)))
+                ok, harness_summary = _properties_run(harness)
+                verdicts.append(journal.record(Verdict(mutant, SURVIVED, harness_summary) if ok
+                                            else Verdict(mutant, KILLED, harness_summary, 1)))
             write_source(path, original)
             if read_source(path) != original:
                 out.append(f"FAIL {rel} could not be restored; the run stops here")
@@ -551,16 +555,16 @@ def cmd_properties(args: argparse.Namespace) -> int:
     # Rebuild and check the restored source: the build tree still holds the last
     # mutant, and downstream commands trust the simulator in that tree.
     rebuilt = _build_harness(e)
-    ok, said = _properties_run(harness) if rebuilt else (False, "the rebuild failed")
-    out.append(f"== the lane's build tree, rebuilt from the restored source: {said}")
+    ok, harness_summary = _properties_run(harness) if rebuilt else (False, "the rebuild failed")
+    out.append(f"== the lane's build tree, rebuilt from the restored source: {harness_summary}")
     # Count recorded verdicts because a failed source restore can truncate the sample.
     code = summarize(out, verdicts, rel, "$[test] harness",
-                     scope.decided(len(verdicts)))
+                     scope.with_run_count(len(verdicts)))
     if not (rebuilt and ok):
         out.append(f"FAIL the lane's build tree does not hold the unmutated model; "
                    f"run `run.py model build` before anything reads {e.simulator}")
         code = 1
-    book.close(code)
+    journal.close(code)
     print("\n".join(out))
     return code
 
@@ -589,11 +593,11 @@ def _properties_run(harness: Path) -> tuple[bool, str]:
     """Run the harness and say what it reported and whether every property held."""
     done = subprocess.run([str(harness)], capture_output=True, encoding="utf-8",
                           errors="replace", check=False, timeout=600)
-    said = done.stdout + done.stderr
-    spoke = [line.strip() for line in said.splitlines() if line.strip()]
+    harness_output = done.stdout + done.stderr
+    output_lines = [line.strip() for line in harness_output.splitlines() if line.strip()]
     if done.returncode == 0:
-        return True, f"{len(spoke)} harness line(s), every property held"
-    first = next(iter(spoke), f"the harness exited {done.returncode}")
+        return True, f"{len(output_lines)} harness line(s), every property held"
+    first = next(iter(output_lines), f"the harness exited {done.returncode}")
     return False, first[:160]
 
 

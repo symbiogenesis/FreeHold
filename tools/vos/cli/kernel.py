@@ -536,7 +536,7 @@ def cmd_mutants(args: argparse.Namespace) -> int:
             verdict = run_reader_mutant(r_mutant, lines)
             decided.append((verdict, GALLINA if verdict.outcome == seeded.KILLED else None))
     verdicts = [verdict for verdict, _ in decided]
-    scope = seeded.Scope(whole=len(verdicts), ran=len(verdicts))
+    scope = seeded.Scope(population_size=len(verdicts), sample_size=len(verdicts))
     code = seeded.summarize(out, verdicts, "the kernel instance's authored defects",
                             oracle_named(decided), scope)
     print("\n".join(out))

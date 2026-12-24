@@ -255,7 +255,7 @@ def _mutants(root: Path, corpus: Corpus, reg: Register, art: Artifacts,
     verdicts = [_one_mutant(mutant, root, corpus, reg, art) for mutant in MUTANTS]
     block: list[str] = []
     summarize(block, verdicts, RULES, "quarantined rule",
-              Scope(whole=len(MUTANTS), ran=len(verdicts)))
+              Scope(population_size=len(MUTANTS), sample_size=len(verdicts)))
     rep.out.extend(block)
     rep.findings += findings_in(verdicts)
 

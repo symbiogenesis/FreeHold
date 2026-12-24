@@ -1251,8 +1251,8 @@ class Journal:
         return int(found["whole"] if found["whole"] is not None else found["ran"])
 
 
-# The scope a journal's head states, as seed's `Scope.stated` words it: the whole
-# population, or a sample of it.
+# Match the full population or sample in the journal header.
+# [Scope description](../vos/seeded.py#Scope.describe)
 _SCOPE_RE = re.compile(r"over (?:the whole population of (?P<whole>\d+)|(?P<ran>\d+) of \d+)"
                        r" mutant\(s\)")
 _ENTRY_RE = re.compile(r"^\s*(\d+)  (\S+)\s+(.*)$")
