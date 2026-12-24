@@ -67,7 +67,11 @@ commit_callbacks::commit_callbacks(FILE *trace_log) : trace_log(trace_log) {
 // leads the effects it caused rather than trailing them: an effect belongs to
 // the instruction above it, which is what makes the stream a *commit* trace and
 // not an event log.
-void commit_callbacks::pre_step_callback(ModelImpl &model, bool) {
+void commit_callbacks::pre_step_callback(ModelImpl &model, bool is_waiting) {
+  if (is_waiting) {
+    // The pending instruction will complete without a second fetch.
+    return;
+  }
   pc = model.pc();
   insn = 0;
   effects.clear();
