@@ -4,7 +4,7 @@
   "sources": [
     {
       "path": "components/storage/src/crypto_core.c",
-      "sha256": "7f090ad3e2b14a28ff50b42a9fdc10b3609ece525e34914d122a6106929e7ea2"
+      "sha256": "f59603a65415a2cc4ea782c9bd257d99b860fa66c8f46b35439c1c33ec5f2db4"
     },
     {
       "path": "components/storage/src/crypto_erase_target.c",
@@ -20,7 +20,7 @@
     },
     {
       "path": "components/storage/include/vos_crypto_core.h",
-      "sha256": "679eccc29b72d1c934065e1f996de69ac4de6b5144d2084abdf2743ddfa10499"
+      "sha256": "a06212b32adcd25a405fdca0d8f5dcc6386f9d43d9b9617c2c77afd7ddc5b480"
     },
     {
       "path": "components/storage/include/vos_crypto_client.h",
@@ -48,14 +48,14 @@
       "id": "storage-crypto-boundary",
       "source": {
         "path": "components/storage/README.md",
-        "sha256": "ee9e978681a54608c5fd7c122ef2ae3887143614653ff1660fc516e95f655810"
+        "sha256": "36c20a1060f8165ace3d6deb8ee628b301e8465ed153b421e0311e752e11367d"
       }
     },
     {
       "id": "storage-compartment",
       "source": {
         "path": "docs/implementation/contracts/boot-roster.md",
-        "sha256": "d7128ac42cac667095a7c7b26a802fdcf7b4d31f83279630c79160cc54a69fcd"
+        "sha256": "f6fa9530b6bf4f7d512033466d676c673bff5a3b84518b00fcef7ac34d2a8cb6"
       }
     },
     {

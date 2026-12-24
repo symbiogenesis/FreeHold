@@ -112,7 +112,7 @@
     },
     {
       "path": "components/storage/src/storage_typed_pio.c",
-      "sha256": "7255346e790449d677172186713ee86bec482ac6322fd0fcdc13ff22ef7e49ab"
+      "sha256": "123934c4b9b7dfe22d25feea9d038f1021f3b79345ee3a4a5f6409e59f49b955"
     },
     {
       "path": "components/storage/include/vos_storage_typed_pio.h",
@@ -124,14 +124,14 @@
       "id": "storage-boundary",
       "source": {
         "path": "components/storage/README.md",
-        "sha256": "ee9e978681a54608c5fd7c122ef2ae3887143614653ff1660fc516e95f655810"
+        "sha256": "36c20a1060f8165ace3d6deb8ee628b301e8465ed153b421e0311e752e11367d"
       }
     },
     {
       "id": "resident-reads-boundary",
       "source": {
         "path": "components/storage/resident-reads.md",
-        "sha256": "2da068df4a2f6b221e5fbe7b122a82499a95ecb3d4bdc159fdd22ae094fb10d8"
+        "sha256": "3e641da0fef55c981d8249821c7cba210fa1f37f43d291f0e1072d26cf382469"
       }
     },
     {
@@ -152,7 +152,7 @@
       "id": "storage-compartment",
       "source": {
         "path": "docs/implementation/contracts/boot-roster.md",
-        "sha256": "d7128ac42cac667095a7c7b26a802fdcf7b4d31f83279630c79160cc54a69fcd"
+        "sha256": "f6fa9530b6bf4f7d512033466d676c673bff5a3b84518b00fcef7ac34d2a8cb6"
       }
     },
     {
