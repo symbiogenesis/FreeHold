@@ -59,11 +59,11 @@ Proposed PRs remain unsubmitted until an authored PR is mapped. Backport follow-
 
 **Project benefit:** Improves correctness of the selected future Rust compiler baseline across Rust/Rust and Rust/C calls.
 
-**Scope and readiness:** No matching authored PR found; the upstream issue has an existing assignee and unsettled mixed-aggregate ABI details.
+**Scope and readiness:** No matching authored PR is recorded. The selected compiler already classifies small aggregates for CHERIoT purecap C calls. Verify tag preservation across Rust calls and Rust/C boundaries, including mixed aggregates and register exhaustion.
 
 **Evidence and acceptance:**
 
-- [Rust small-aggregate ABI issue 271](https://github.com/CHERIoT-Platform/cheri-rust/issues/271) remains open; coordinate its existing discussion before proposing a patch.
+- [Rust issue 271](https://github.com/CHERIoT-Platform/cheri-rust/issues/271) covers small-aggregate calls and returns. [Upstream PR 300](https://github.com/CHERIoT-Platform/cheri-rust/pull/300) supplies the ABI implementation and code-generation tests. [Issue 306](https://github.com/CHERIoT-Platform/cheri-rust/issues/306) requests runtime Rust/Clang agreement tests.
 
 [Next action in PLAN.md](../../PLAN.md#upstream-contributions-and-adoption).
 
@@ -289,12 +289,12 @@ Proposed PRs remain unsubmitted until an authored PR is mapped. Backport follow-
 
 **Project benefit:** Addresses a distinct code-generation qualification gap in the selected future Rust compiler baseline before adapting its unequal address and capability widths to frozen RV64.
 
-**Scope and readiness:** Existing issue 293 reports an internal compiler error on beta and pull-upstream/08-10-2026: constant-aggregate lowering passes a capability field storage size to try_to_bits, reaching a ScalarInt size mismatch (4 versus 8). The selected ba6e0e6c source retains that aggregate call site even after the related GVN repair. Targeted all-state searches found no matching repair PR. This is separate from candidate 12's call ABI and candidate 13's CTFE tests. No local compiler build or executed frozen-RV64 failure was demonstrated.
+**Scope and readiness:** Issue 293 reports a compiler error when constant-aggregate lowering uses a capability field's storage size for an address-sized integer. The selected revision retains this conversion. The purecap ABI implementation for candidate 12 and the CTFE tests proposed in candidate 13 address separate paths. No local compiler build or RV64 reproduction is claimed.
 
 **Evidence and acceptance:**
 
 - [Issue 293](https://github.com/CHERIoT-Platform/cheri-rust/issues/293) supplies the reduced program and aggregate-codegen stack trace. The report distinguishes the compiler panic from the capability violation its example is intended to exercise; compile-only success is insufficient.
-- [The selected aggregate call site](https://github.com/CHERIoT-Platform/cheri-rust/blob/ba6e0e6c9c40593f7b47d5af071a6ccb9d154cf6/compiler/rustc_codegen_ssa/src/mir/rvalue.rs#L76) passes field_layout.size to try_to_bits. [The selected compiler assessment](../assurance/proof-reuse/languages.md#cheriot-rust-selected-functional-capability-aware-compiler-baseline) records RV32E addresses with wider capability pointers and the required RV64 adaptation; source correspondence establishes no executed local reproducer.
+- [The selected aggregate lowering](https://github.com/CHERIoT-Platform/cheri-rust/blob/671b8a3afa699893b0c69490b29f932a5d604b44/compiler/rustc_codegen_ssa/src/mir/rvalue.rs) calls `try_to_bits(field_layout.size)`. The [compiler assessment](../assurance/proof-reuse/languages.md#cheriot-rust-selected-functional-capability-aware-compiler-baseline) records the donor's different address and pointer widths and the outstanding RV64 adaptation.
 - Acceptance separates address bits, capability storage and provenance; covers immediate aggregates and fallback lowering with positive and refusal controls; preserves capability tags, the intended runtime protection and ordinary integer constants. Retain the existing compiler-closure, target and certificate qualification duties.
 
 [Next action in PLAN.md](../../PLAN.md#upstream-contributions-and-adoption).
