@@ -18,7 +18,8 @@ Every site below is read from the tree at a pin, not from a description of it.
 | Interconnect | The `axi-cheri-tagcontroller` edition selected by CVA6-CHERI's `vendor/zero-day/axi_tagcontroller` gitlink | `173646d5` | 2026-08-23 |
 | Integration survey | `upstream/mocha`, `hw/top_chip/` | `464c027e` | 2026-11-08 |
 
-The Mocha line references below belong to the [2026-11-08 integration survey](../implementation/retained-evidence/submodules-20261108/hardware.json).
+The [2026-11-08 integration survey](../implementation/retained-evidence/submodules-20261108/hardware.json)
+is the source for the Mocha line references below.
 The [current source review](../implementation/evidence/cheri-source-refresh-20261224.json)
 finds the same UART and primitive trees in the selected Mocha source.
 FreeHold uses those inputs with the separate CVA6-CHERI gitlink above.

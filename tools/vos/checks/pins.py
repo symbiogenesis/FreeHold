@@ -182,6 +182,8 @@ SITE_RESIDUE: dict[tuple[str, str], str] = {
        }.items() for ident in (oid[:8], oid)},
     ("docs/hardware/cheri-version-matrix.md", "721256fe7e6da4f04ff7dd19fa465a7a0ff15ee2"):
         "the preceding Alliance Sail comparison point",
+    ("docs/hardware/cheri-version-matrix.md", "4f3a7182a3952d7a185e361393540984621034e8"):
+        "the Alliance Sail documentation release used for RVY snippets",
     ("docs/hardware/cheri-version-matrix.md", "96c96126f48fd7e73bb3aedffd35a70547dfaf49"):
         "the archived Alliance standalone model, not the Cambridge oracle gitlink",
     ("docs/background/architectural-alternatives.md", "8a4123b4"):
@@ -194,6 +196,13 @@ SITE_RESIDUE: dict[tuple[str, str], str] = {
            "docs/hardware/core-port-contract.md",
            "docs/hardware/scalar-width-transform-contract.md",
            "docs/implementation/completion-log.md",
+       )},
+    **{(f"docs/implementation/retained-evidence/{receipt}",
+        "618215934a65d8995616030decf999003c88fc71"):
+       "the Mocha input recorded by the 2026-12-23 scalar runs"
+       for receipt in (
+           "r2-live-scalar-20261223/report.json",
+           "r2-memory-models-20261223/scalar.json",
        )},
     ("docs/hardware/rtl-reparameterization-delta.md", "464c027e"):
         "the dated survey of Mocha integration around the imported datapath",
