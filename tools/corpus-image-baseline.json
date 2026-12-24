@@ -199,7 +199,7 @@
     {
       "name": "block-authority",
       "source": "block-authority.s",
-      "source_sha256": "c0b1b0b58bcd5e1100bf88c903575d8d0f6f41ed2596a54f5b07002762dd95fe",
+      "source_sha256": "323de7cbbe68a17b7837b2cca3605aa5ea44db2e369aefb9d5ef6485cbf2287c",
       "image_sha256": "bda0f67559eb3f0a656e2d60cd2ca34a346d072825c9950791b3b24bda86b64a",
       "image_bytes": 54416
     },
