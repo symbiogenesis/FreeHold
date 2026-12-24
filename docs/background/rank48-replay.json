@@ -1,6 +1,6 @@
 {
   "checker_sha256": {
-    "tools/vos/cli/matrix_identity.py": "76ad69f407b8a84774501e6c58e70e68a6a65a1db7524851b3b1127b42e68b7c",
+    "tools/vos/cli/matrix_identity.py": "4d0eebcae462e1e04d66a8654e921145929d35f25fc1bac9d298720ee281dfb3",
     "tools/vos/jsonutil.py": "651b6cf84e7e3d3af970df71a286b5c700eea9b2b1b88f2db7dd44f572bfd8e5",
     "tools/vos/matrix_identity.py": "853655ce39705e49866993976de1d0813e41796293a044c4ff696a9899a3b20e"
   },

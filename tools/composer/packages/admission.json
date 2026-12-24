@@ -52,7 +52,7 @@
     },
     {
       "path": "tools/vos/cli/admission.py",
-      "sha256": "0eb7bfde2a071e32a41321aed8947a725ea69e2fbba33a925cb13d9e12eecbdd"
+      "sha256": "0fbb4e0aa3225822ce414e13a8e8b1aefd4ab1a160aa3d93737814a1cec2df3d"
     },
     {
       "path": "tools/vos/package_admission.py",
@@ -120,7 +120,7 @@
     },
     {
       "path": "tools/vos/env.py",
-      "sha256": "8fbdd88fbb8aa2202850d65718ecaa0931143ce12da5ed57e5e0e0e5477704c2"
+      "sha256": "35f0447d88808e612c44b59c07f0981aeff10e5af28578cc787b4d785f1f2154"
     },
     {
       "path": "tools/vos/image.py",
@@ -144,7 +144,7 @@
     },
     {
       "path": "tools/vos/proofenv.py",
-      "sha256": "c89103ddc7828eb479cbde6ecc1dfb0ee93589088abb806c6877b96f848d0350"
+      "sha256": "fdfcb69c347acc4b39e0f4ce27bb47eb407854c8c6bafee7150b9d912ca93b4a"
     },
     {
       "path": "tools/vos/prooflex.py",
@@ -164,7 +164,7 @@
     },
     {
       "path": "tools/vos/register.py",
-      "sha256": "851e2bc8d1722f06673dd6aeaa0afaffed0589cd8bb58002e96b3c4d71b21fc1"
+      "sha256": "304b84de118011776bb2e48e49bba48f11abd757f9f74acb81e85b2db34db0f3"
     },
     {
       "path": "tools/vos/requirement_ids.py",
