@@ -41,8 +41,8 @@ def run(ctx: Context) -> None:
         # does: `A-12a` is an id, and a pattern stopping at the digits does not report
         # it as unknown but fails the right boundary and skips the citation entirely
         ("absence", r"A-\d+[a-z]?", artifacts.absence_ids, "docs/hardware/absence-contract.md"),
-        ("boundary", r"B-\d+", artifacts.cm_bounds, "docs/assurance/coverage-matrix.md"),
-        ("property", r"P-\d+", artifacts.cm_props, "docs/assurance/coverage-matrix.md"),
+        ("boundary", r"B-\d+", artifacts.coverage_boundaries, "docs/assurance/coverage-matrix.md"),
+        ("property", r"P-\d+", artifacts.coverage_properties, "docs/assurance/coverage-matrix.md"),
     ]
 
     # the five tokens start with five different letters, so one alternation walks the

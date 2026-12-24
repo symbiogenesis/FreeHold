@@ -357,20 +357,22 @@ def run(ctx: Context) -> None:
         # must carry is every pair of its own two enumerations, each resting on a
         # requirement
         if bool(view.get("cells")):
-            expected = [f"{b} by {p}" for b in artifacts.cm_bounds for p in artifacts.cm_props]
-            gaps = [f"{pair} has no cell" for pair in expected if pair not in artifacts.cm_cells]
+            boundaries = artifacts.coverage_boundaries
+            properties = artifacts.coverage_properties
+            expected = [f"{boundary} by {prop}" for boundary in boundaries for prop in properties]
+            gaps = [f"{pair} has no cell" for pair in expected if pair not in artifacts.coverage_cells]
             gaps += [f"{pair} names no enumerated boundary or property"
-                     for pair in artifacts.cm_cells if pair not in expected]
-            gaps += artifacts.cm_twice
+                     for pair in artifacts.coverage_cells if pair not in expected]
+            gaps += artifacts.duplicate_cell_findings
             reporter.report("K-15", "uncovered or unaccounted cell(s):", gaps,
-                            f"all {len(artifacts.cm_bounds)} by {len(artifacts.cm_props)} cells present, exactly once",
+                            f"all {len(boundaries)} by {len(properties)} cells present, exactly once",
                             "  ")
             reporter.report("K-16", "cell(s) resting on no requirement:",
-                            [pair for pair, row in artifacts.cm_cells.items()
+                            [pair for pair, row in artifacts.coverage_cells.items()
                              if not REQ_TOKEN_RE.search(row)],
                             "every cell cites a requirement", "  ")
 
-            modes, residual, unanswered = _discharge(doc.unfenced_lines(), artifacts.cm_cells)
+            modes, residual, unanswered = _discharge(doc.unfenced_lines(), artifacts.coverage_cells)
             ctx.shared["cm_modes"] = len(modes)
             ctx.shared["cm_residual"] = residual
             reporter.report("K-74", "cell(s) whose mode its own citations do not answer:",

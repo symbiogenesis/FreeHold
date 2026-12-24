@@ -57,7 +57,7 @@ def _entry_and_coread_boundaries() -> None:
         ensure(ctx.requirements.ids == _IDS, f"entry order/identity changed: {ctx.requirements.ids!r}")
         pairs = coread.pairs(ctx.corpus, ctx.requirements)
         for ident, word in zip(_IDS, _WORDS, strict=True):
-            ensure(ctx.requirements.accepts[ident] == 1,
+            ensure(ctx.requirements.criterion_counts[ident] == 1,
                    f"{ident} must own only its own acceptance criterion")
             ensure(ctx.requirements.accept_text[ident].strip() == f"· Accept: {word} criterion.",
                    f"the next header's criterion was absorbed into {ident}")

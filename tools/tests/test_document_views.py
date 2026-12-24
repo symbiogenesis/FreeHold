@@ -82,8 +82,10 @@ def _matrix_repair() -> None:
     for newline in ("\n", "\r\n"):
         raw = (body + cell).replace("\n", newline)
         ctx = _views({CROWN_JEWELS: _INVENTORY, COVERAGE_MATRIX: raw}, fix=True)
-        ensure(ctx.artifacts.cm_bounds == ["B-01"] and ctx.artifacts.cm_props == ["P-1"]
-               and not ctx.artifacts.cm_twice, "fenced examples cannot expand or duplicate the matrix")
+        ensure(ctx.artifacts.coverage_boundaries == ["B-01"]
+               and ctx.artifacts.coverage_properties == ["P-1"]
+               and not ctx.artifacts.duplicate_cell_findings,
+               "fenced examples cannot expand or duplicate the matrix")
         ensure(len(ctx.artifacts.cj_rows) == 1 and ctx.shared["cm_theorem_premises"] == 1,
                "only live specifications and theorem premises determine the standing")
         ensure(any("ok K-74:" in line for line in ctx.reporter.out),

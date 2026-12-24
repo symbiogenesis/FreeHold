@@ -88,18 +88,20 @@ def run(ctx: Context) -> None:
     reporter.report("K-04", "bookmark(s) buried in a fenced block", corpus.buried,
                     "every bookmark is addressable where it is written")
     reporter.report("K-05", "requirement(s) with no CJ- target on a trace line:",
-                    [i for i in requirements.ids if not CJ_TOKEN_RE.search(requirements.trace_of.get(i, ""))],
+                    [ident for ident in requirements.ids
+                     if not CJ_TOKEN_RE.search(requirements.trace_of.get(ident, ""))],
                     "every requirement traces to a crown-jewel target")
 
     # An entry with no criterion is an obligation nothing decides, which is the one
     # thing this register is for; an entry whose criteria straddle its conferrals reads
     # as though the lines below the first one were something other than the criterion.
     reporter.report("K-06", "requirement(s) with no acceptance criterion:",
-                    [f"{i} carries no nonempty · Accept: line" for i in requirements.ids if not requirements.accepts[i]],
+                    [f"{ident} carries no nonempty · Accept: line"
+                     for ident in requirements.ids if not requirements.criterion_counts[ident]],
                     "every requirement carries at least one acceptance criterion")
     reporter.report("K-07", "requirement(s) whose criteria straddle a conferral or the trace:",
-                    [f"{i} states a criterion below a line that must follow the criteria"
-                     for i in dict.fromkeys(requirements.late_accept)],
+                    [f"{ident} states a criterion below a line that must follow the criteria"
+                     for ident in dict.fromkeys(requirements.entries_with_late_criteria)],
                     "every entry states its criteria before its conferrals and its trace")
 
     # Strip only numeric repeated-citation suffixes: r-ss-nnnza-2 belongs to
