@@ -804,55 +804,55 @@ enum vos_rr_status vos_rr_decode_wire(
  * ========================================================================= */
 
 struct json_writer {
-    char *buf;
-    size_t cap;
-    size_t len;
+    char *buffer;
+    size_t capacity;
+    size_t length;
 };
 
-static int jw_put_bytes(struct json_writer *jw, const char *s, size_t n)
+static int json_write_bytes(struct json_writer *writer, const char *text, size_t byte_count)
 {
-    if (n > jw->cap - jw->len) {
+    if (byte_count > writer->capacity - writer->length) {
         return 0;
     }
-    memcpy(jw->buf + jw->len, s, n);
-    jw->len += n;
+    memcpy(writer->buffer + writer->length, text, byte_count);
+    writer->length += byte_count;
     return 1;
 }
 
-static int jw_put_str(struct json_writer *jw, const char *s)
+static int json_write_text(struct json_writer *writer, const char *text)
 {
-    return jw_put_bytes(jw, s, strlen(s));
+    return json_write_bytes(writer, text, strlen(text));
 }
 
-static int jw_put_hex(struct json_writer *jw, const uint8_t *data, size_t n)
+static int json_write_hex(struct json_writer *writer, const uint8_t *data, size_t byte_count)
 {
     static const char hex_digits[] = "0123456789abcdef";
-    if (n > (jw->cap - jw->len) / 2u) {
+    if (byte_count > (writer->capacity - writer->length) / 2u) {
         return 0;
     }
-    for (size_t i = 0u; i < n; ++i) {
-        jw->buf[jw->len++] = hex_digits[(data[i] >> 4u) & 0x0Fu];
-        jw->buf[jw->len++] = hex_digits[data[i] & 0x0Fu];
+    for (size_t i = 0u; i < byte_count; ++i) {
+        writer->buffer[writer->length++] = hex_digits[(data[i] >> 4u) & 0x0Fu];
+        writer->buffer[writer->length++] = hex_digits[data[i] & 0x0Fu];
     }
     return 1;
 }
 
-static int jw_put_u64(struct json_writer *jw, uint64_t val)
+static int json_write_u64(struct json_writer *writer, uint64_t value)
 {
-    char tmp[24];
-    size_t idx = 0u;
-    if (val == 0u) {
-        return jw_put_bytes(jw, "0", 1u);
+    char reversed_digits[24];
+    size_t digit_count = 0u;
+    if (value == 0u) {
+        return json_write_bytes(writer, "0", 1u);
     }
-    while (val > 0u) {
-        tmp[idx++] = (char)('0' + (char)(val % 10u));
-        val /= 10u;
+    while (value > 0u) {
+        reversed_digits[digit_count++] = (char)('0' + (char)(value % 10u));
+        value /= 10u;
     }
-    if (idx > jw->cap - jw->len) {
+    if (digit_count > writer->capacity - writer->length) {
         return 0;
     }
-    while (idx > 0u) {
-        jw->buf[jw->len++] = tmp[--idx];
+    while (digit_count > 0u) {
+        writer->buffer[writer->length++] = reversed_digits[--digit_count];
     }
     return 1;
 }
@@ -888,120 +888,120 @@ enum vos_rr_status vos_rr_encode_json(
         return VOS_RR_ERR_INVALID_ARG;
     }
 
-    struct json_writer jw = {out_json, out_cap, 0u};
-    if (!jw_put_str(&jw, "{\"schema\":\"replay-record-v1\",\"binding\":{\"base_image_root\":\"") ||
-        !jw_put_hex(&jw, record->binding.base_image_root, record->binding.base_image_root_len) ||
-        !jw_put_str(&jw, "\",\"composition\":\"") ||
-        !jw_put_hex(&jw, record->binding.composition, VOS_RR_DIGEST_BYTES) ||
-        !jw_put_str(&jw, "\",\"input_trace\":\"") ||
-        !jw_put_hex(&jw, record->binding.input_trace, VOS_RR_DIGEST_BYTES) ||
-        !jw_put_str(&jw, "\"},\"events\":[")) {
+    struct json_writer writer = {out_json, out_cap, 0u};
+    if (!json_write_text(&writer, "{\"schema\":\"replay-record-v1\",\"binding\":{\"base_image_root\":\"") ||
+        !json_write_hex(&writer, record->binding.base_image_root, record->binding.base_image_root_len) ||
+        !json_write_text(&writer, "\",\"composition\":\"") ||
+        !json_write_hex(&writer, record->binding.composition, VOS_RR_DIGEST_BYTES) ||
+        !json_write_text(&writer, "\",\"input_trace\":\"") ||
+        !json_write_hex(&writer, record->binding.input_trace, VOS_RR_DIGEST_BYTES) ||
+        !json_write_text(&writer, "\"},\"events\":[")) {
         return VOS_RR_ERR_OVER_CAPACITY;
     }
 
     for (uint32_t i = 0u; i < record->event_count; ++i) {
-        const struct vos_rr_event *ev = &record->events[i];
-        const char *sname = source_name(ev->source);
-        if (sname == NULL || ev->payload_len == 0u ||
-            ev->payload_len > VOS_RR_MAX_PAYLOAD_BYTES) {
+        const struct vos_rr_event *event = &record->events[i];
+        const char *source_label = source_name(event->source);
+        if (source_label == NULL || event->payload_len == 0u ||
+            event->payload_len > VOS_RR_MAX_PAYLOAD_BYTES) {
             return VOS_RR_ERR_INVALID_ARG;
         }
-        const char *pfield =
-            (ev->source == (uint32_t)VOS_RR_SRC_ENTROPY) ? "sealed_commitment" : "value";
-        if (i > 0u && !jw_put_str(&jw, ",")) {
+        const char *payload_field =
+            (event->source == (uint32_t)VOS_RR_SRC_ENTROPY) ? "sealed_commitment" : "value";
+        if (i > 0u && !json_write_text(&writer, ",")) {
             return VOS_RR_ERR_OVER_CAPACITY;
         }
-        if (!jw_put_str(&jw, "{\"seq\":") ||
-            !jw_put_u64(&jw, ev->seq) ||
-            !jw_put_str(&jw, ",\"point\":{\"slot\":") ||
-            !jw_put_u64(&jw, ev->point.slot) ||
-            !jw_put_str(&jw, ",\"core\":") ||
-            !jw_put_u64(&jw, ev->point.core) ||
-            !jw_put_str(&jw, ",\"retire\":") ||
-            !jw_put_u64(&jw, ev->point.retire) ||
-            !jw_put_str(&jw, ",\"ordinal\":") ||
-            !jw_put_u64(&jw, ev->point.ordinal) ||
-            !jw_put_str(&jw, "},\"source\":\"") ||
-            !jw_put_str(&jw, sname) ||
-            !jw_put_str(&jw, "\",\"interface\":\"") ||
-            !jw_put_hex(&jw, ev->interface_id, VOS_RR_DIGEST_BYTES) ||
-            !jw_put_str(&jw, "\",\"payload\":{\"") ||
-            !jw_put_str(&jw, pfield) ||
-            !jw_put_str(&jw, "\":\"") ||
-            !jw_put_hex(&jw, ev->payload, ev->payload_len) ||
-            !jw_put_str(&jw, "\"}}")) {
+        if (!json_write_text(&writer, "{\"seq\":") ||
+            !json_write_u64(&writer, event->seq) ||
+            !json_write_text(&writer, ",\"point\":{\"slot\":") ||
+            !json_write_u64(&writer, event->point.slot) ||
+            !json_write_text(&writer, ",\"core\":") ||
+            !json_write_u64(&writer, event->point.core) ||
+            !json_write_text(&writer, ",\"retire\":") ||
+            !json_write_u64(&writer, event->point.retire) ||
+            !json_write_text(&writer, ",\"ordinal\":") ||
+            !json_write_u64(&writer, event->point.ordinal) ||
+            !json_write_text(&writer, "},\"source\":\"") ||
+            !json_write_text(&writer, source_label) ||
+            !json_write_text(&writer, "\",\"interface\":\"") ||
+            !json_write_hex(&writer, event->interface_id, VOS_RR_DIGEST_BYTES) ||
+            !json_write_text(&writer, "\",\"payload\":{\"") ||
+            !json_write_text(&writer, payload_field) ||
+            !json_write_text(&writer, "\":\"") ||
+            !json_write_hex(&writer, event->payload, event->payload_len) ||
+            !json_write_text(&writer, "\"}}")) {
             return VOS_RR_ERR_OVER_CAPACITY;
         }
     }
 
-    if (!jw_put_str(&jw, "]}")) {
+    if (!json_write_text(&writer, "]}")) {
         return VOS_RR_ERR_OVER_CAPACITY;
     }
-    if (jw.len < jw.cap) {
-        out_json[jw.len] = '\0';
+    if (writer.length < writer.capacity) {
+        out_json[writer.length] = '\0';
     }
-    *out_json_len = jw.len;
+    *out_json_len = writer.length;
     return VOS_RR_OK;
 }
 
 struct json_reader {
-    const char *buf;
-    size_t len;
-    size_t pos;
+    const char *buffer;
+    size_t length;
+    size_t offset;
 };
 
-static void jr_skip_ws(struct json_reader *jr)
+static void json_skip_whitespace(struct json_reader *reader)
 {
-    while (jr->pos < jr->len) {
-        const char ch = jr->buf[jr->pos];
+    while (reader->offset < reader->length) {
+        const char ch = reader->buffer[reader->offset];
         if (ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n') {
-            jr->pos += 1u;
+            reader->offset += 1u;
         } else {
             break;
         }
     }
 }
 
-static int jr_consume(struct json_reader *jr, char expected)
+static int json_consume_char(struct json_reader *reader, char expected)
 {
-    jr_skip_ws(jr);
-    if (jr->pos >= jr->len || jr->buf[jr->pos] != expected) {
+    json_skip_whitespace(reader);
+    if (reader->offset >= reader->length || reader->buffer[reader->offset] != expected) {
         return 0;
     }
-    jr->pos += 1u;
+    reader->offset += 1u;
     return 1;
 }
 
-static int jr_read_raw_string(struct json_reader *jr,
-                              const char **out_ptr,
-                              size_t *out_len)
+static int json_read_unescaped_string(struct json_reader *reader,
+                                      const char **out_text,
+                                      size_t *out_len)
 {
-    jr_skip_ws(jr);
-    if (jr->pos >= jr->len || jr->buf[jr->pos] != '"') {
+    json_skip_whitespace(reader);
+    if (reader->offset >= reader->length || reader->buffer[reader->offset] != '"') {
         return 0;
     }
-    jr->pos += 1u;
-    const size_t start = jr->pos;
-    while (jr->pos < jr->len) {
-        const unsigned char ch = (unsigned char)jr->buf[jr->pos];
+    reader->offset += 1u;
+    const size_t start = reader->offset;
+    while (reader->offset < reader->length) {
+        const unsigned char ch = (unsigned char)reader->buffer[reader->offset];
         if (ch == '"') {
-            *out_ptr = jr->buf + start;
-            *out_len = jr->pos - start;
-            jr->pos += 1u;
+            *out_text = reader->buffer + start;
+            *out_len = reader->offset - start;
+            reader->offset += 1u;
             return 1;
         }
         if (ch < 0x20u || ch == '\\') {
             return 0;
         }
-        jr->pos += 1u;
+        reader->offset += 1u;
     }
     return 0;
 }
 
-static int jr_str_eq(const char *ptr, size_t len, const char *lit)
+static int json_string_equals(const char *text, size_t length, const char *literal)
 {
-    const size_t lit_len = strlen(lit);
-    return len == lit_len && memcmp(ptr, lit, lit_len) == 0;
+    const size_t literal_len = strlen(literal);
+    return length == literal_len && memcmp(text, literal, literal_len) == 0;
 }
 
 static int hex_nibble(char ch, uint8_t *out)
@@ -1042,114 +1042,114 @@ static int decode_hex_bytes(const char *hex,
     return 1;
 }
 
-static int jr_read_u64(struct json_reader *jr, uint64_t *out)
+static int json_read_u64(struct json_reader *reader, uint64_t *out)
 {
-    jr_skip_ws(jr);
-    if (jr->pos >= jr->len) {
+    json_skip_whitespace(reader);
+    if (reader->offset >= reader->length) {
         return 0;
     }
-    const size_t start = jr->pos;
-    if (jr->buf[start] < '0' || jr->buf[start] > '9') {
+    const size_t start = reader->offset;
+    if (reader->buffer[start] < '0' || reader->buffer[start] > '9') {
         return 0;
     }
-    if (jr->buf[start] == '0') {
-        jr->pos += 1u;
-        if (jr->pos < jr->len &&
-            ((jr->buf[jr->pos] >= '0' && jr->buf[jr->pos] <= '9') ||
-             jr->buf[jr->pos] == '.' || jr->buf[jr->pos] == 'e' ||
-             jr->buf[jr->pos] == 'E')) {
+    if (reader->buffer[start] == '0') {
+        reader->offset += 1u;
+        if (reader->offset < reader->length &&
+            ((reader->buffer[reader->offset] >= '0' && reader->buffer[reader->offset] <= '9') ||
+             reader->buffer[reader->offset] == '.' || reader->buffer[reader->offset] == 'e' ||
+             reader->buffer[reader->offset] == 'E')) {
             return 0;
         }
         *out = 0u;
         return 1;
     }
-    uint64_t acc = 0u;
-    size_t digits = 0u;
-    while (jr->pos < jr->len) {
-        const char ch = jr->buf[jr->pos];
+    uint64_t value = 0u;
+    size_t digit_count = 0u;
+    while (reader->offset < reader->length) {
+        const char ch = reader->buffer[reader->offset];
         if (ch >= '0' && ch <= '9') {
-            if (digits >= 20u) {
+            if (digit_count >= 20u) {
                 return 0;
             }
-            const uint64_t d = (uint64_t)(ch - '0');
-            if (acc > (UINT64_MAX - d) / 10u) {
+            const uint64_t digit = (uint64_t)(ch - '0');
+            if (value > (UINT64_MAX - digit) / 10u) {
                 return 0;
             }
-            acc = acc * 10u + d;
-            digits += 1u;
-            jr->pos += 1u;
+            value = value * 10u + digit;
+            digit_count += 1u;
+            reader->offset += 1u;
         } else if (ch == '.' || ch == 'e' || ch == 'E') {
             return 0;
         } else {
             break;
         }
     }
-    *out = acc;
+    *out = value;
     return 1;
 }
 
-static enum vos_rr_status parse_json_binding(struct json_reader *jr,
+static enum vos_rr_status parse_json_binding(struct json_reader *reader,
                                              struct vos_rr_binding *out_binding)
 {
-    if (!jr_consume(jr, '{')) {
+    if (!json_consume_char(reader, '{')) {
         return VOS_RR_ERR_MALFORMED;
     }
     uint32_t seen_mask = 0u;
     while (1) {
-        const char *k = NULL;
-        size_t klen = 0u;
-        if (!jr_read_raw_string(jr, &k, &klen) || !jr_consume(jr, ':')) {
+        const char *key = NULL;
+        size_t key_len = 0u;
+        if (!json_read_unescaped_string(reader, &key, &key_len) || !json_consume_char(reader, ':')) {
             return VOS_RR_ERR_MALFORMED;
         }
-        const char *v = NULL;
-        size_t vlen = 0u;
-        if (!jr_read_raw_string(jr, &v, &vlen)) {
+        const char *value = NULL;
+        size_t value_len = 0u;
+        if (!json_read_unescaped_string(reader, &value, &value_len)) {
             return VOS_RR_ERR_MALFORMED;
         }
-        if (jr_str_eq(k, klen, "base_image_root")) {
+        if (json_string_equals(key, key_len, "base_image_root")) {
             if ((seen_mask & 1u) != 0u) {
                 return VOS_RR_ERR_MALFORMED;
             }
             seen_mask |= 1u;
-            size_t blen = 0u;
-            if (!decode_hex_bytes(v, vlen, out_binding->base_image_root,
-                                  VOS_RR_MAX_BASE_ROOT_BYTES, &blen)) {
+            size_t decoded_len = 0u;
+            if (!decode_hex_bytes(value, value_len, out_binding->base_image_root,
+                                  VOS_RR_MAX_BASE_ROOT_BYTES, &decoded_len)) {
                 return VOS_RR_ERR_MALFORMED;
             }
-            out_binding->base_image_root_len = (uint32_t)blen;
-        } else if (jr_str_eq(k, klen, "composition")) {
+            out_binding->base_image_root_len = (uint32_t)decoded_len;
+        } else if (json_string_equals(key, key_len, "composition")) {
             if ((seen_mask & 2u) != 0u) {
                 return VOS_RR_ERR_MALFORMED;
             }
             seen_mask |= 2u;
-            size_t blen = 0u;
-            if (vlen != 2u * VOS_RR_DIGEST_BYTES ||
-                !decode_hex_bytes(v, vlen, out_binding->composition,
-                                  VOS_RR_DIGEST_BYTES, &blen) ||
-                blen != VOS_RR_DIGEST_BYTES) {
+            size_t decoded_len = 0u;
+            if (value_len != 2u * VOS_RR_DIGEST_BYTES ||
+                !decode_hex_bytes(value, value_len, out_binding->composition,
+                                  VOS_RR_DIGEST_BYTES, &decoded_len) ||
+                decoded_len != VOS_RR_DIGEST_BYTES) {
                 return VOS_RR_ERR_MALFORMED;
             }
-        } else if (jr_str_eq(k, klen, "input_trace")) {
+        } else if (json_string_equals(key, key_len, "input_trace")) {
             if ((seen_mask & 4u) != 0u) {
                 return VOS_RR_ERR_MALFORMED;
             }
             seen_mask |= 4u;
-            size_t blen = 0u;
-            if (vlen != 2u * VOS_RR_DIGEST_BYTES ||
-                !decode_hex_bytes(v, vlen, out_binding->input_trace,
-                                  VOS_RR_DIGEST_BYTES, &blen) ||
-                blen != VOS_RR_DIGEST_BYTES) {
+            size_t decoded_len = 0u;
+            if (value_len != 2u * VOS_RR_DIGEST_BYTES ||
+                !decode_hex_bytes(value, value_len, out_binding->input_trace,
+                                  VOS_RR_DIGEST_BYTES, &decoded_len) ||
+                decoded_len != VOS_RR_DIGEST_BYTES) {
                 return VOS_RR_ERR_MALFORMED;
             }
         } else {
             return VOS_RR_ERR_MALFORMED;
         }
-        jr_skip_ws(jr);
-        if (jr->pos < jr->len && jr->buf[jr->pos] == ',') {
-            jr->pos += 1u;
+        json_skip_whitespace(reader);
+        if (reader->offset < reader->length && reader->buffer[reader->offset] == ',') {
+            reader->offset += 1u;
             continue;
         }
-        if (jr_consume(jr, '}')) {
+        if (json_consume_char(reader, '}')) {
             break;
         }
         return VOS_RR_ERR_MALFORMED;
@@ -1157,56 +1157,56 @@ static enum vos_rr_status parse_json_binding(struct json_reader *jr,
     return (seen_mask == 7u) ? VOS_RR_OK : VOS_RR_ERR_MALFORMED;
 }
 
-static enum vos_rr_status parse_json_point(struct json_reader *jr,
-                                           struct vos_rr_point *out_pt)
+static enum vos_rr_status parse_json_point(struct json_reader *reader,
+                                           struct vos_rr_point *out_point)
 {
-    if (!jr_consume(jr, '{')) {
+    if (!json_consume_char(reader, '{')) {
         return VOS_RR_ERR_MALFORMED;
     }
     uint32_t seen_mask = 0u;
     while (1) {
-        const char *k = NULL;
-        size_t klen = 0u;
-        if (!jr_read_raw_string(jr, &k, &klen) || !jr_consume(jr, ':')) {
+        const char *key = NULL;
+        size_t key_len = 0u;
+        if (!json_read_unescaped_string(reader, &key, &key_len) || !json_consume_char(reader, ':')) {
             return VOS_RR_ERR_MALFORMED;
         }
-        uint64_t val = 0u;
-        if (!jr_read_u64(jr, &val)) {
+        uint64_t value = 0u;
+        if (!json_read_u64(reader, &value)) {
             return VOS_RR_ERR_MALFORMED;
         }
-        if (jr_str_eq(k, klen, "slot")) {
+        if (json_string_equals(key, key_len, "slot")) {
             if ((seen_mask & 1u) != 0u) {
                 return VOS_RR_ERR_MALFORMED;
             }
             seen_mask |= 1u;
-            out_pt->slot = val;
-        } else if (jr_str_eq(k, klen, "core")) {
+            out_point->slot = value;
+        } else if (json_string_equals(key, key_len, "core")) {
             if ((seen_mask & 2u) != 0u) {
                 return VOS_RR_ERR_MALFORMED;
             }
             seen_mask |= 2u;
-            out_pt->core = val;
-        } else if (jr_str_eq(k, klen, "retire")) {
+            out_point->core = value;
+        } else if (json_string_equals(key, key_len, "retire")) {
             if ((seen_mask & 4u) != 0u) {
                 return VOS_RR_ERR_MALFORMED;
             }
             seen_mask |= 4u;
-            out_pt->retire = val;
-        } else if (jr_str_eq(k, klen, "ordinal")) {
+            out_point->retire = value;
+        } else if (json_string_equals(key, key_len, "ordinal")) {
             if ((seen_mask & 8u) != 0u) {
                 return VOS_RR_ERR_MALFORMED;
             }
             seen_mask |= 8u;
-            out_pt->ordinal = val;
+            out_point->ordinal = value;
         } else {
             return VOS_RR_ERR_MALFORMED;
         }
-        jr_skip_ws(jr);
-        if (jr->pos < jr->len && jr->buf[jr->pos] == ',') {
-            jr->pos += 1u;
+        json_skip_whitespace(reader);
+        if (reader->offset < reader->length && reader->buffer[reader->offset] == ',') {
+            reader->offset += 1u;
             continue;
         }
-        if (jr_consume(jr, '}')) {
+        if (json_consume_char(reader, '}')) {
             break;
         }
         return VOS_RR_ERR_MALFORMED;
@@ -1214,124 +1214,124 @@ static enum vos_rr_status parse_json_point(struct json_reader *jr,
     return (seen_mask == 15u) ? VOS_RR_OK : VOS_RR_ERR_MALFORMED;
 }
 
-static enum vos_rr_status parse_json_payload(struct json_reader *jr,
+static enum vos_rr_status parse_json_payload(struct json_reader *reader,
                                              uint32_t *out_payload_class,
                                              uint8_t out_payload[VOS_RR_MAX_PAYLOAD_BYTES],
                                              uint32_t *out_len)
 {
-    if (!jr_consume(jr, '{')) {
+    if (!json_consume_char(reader, '{')) {
         return VOS_RR_ERR_MALFORMED;
     }
-    const char *k = NULL;
-    size_t klen = 0u;
-    const char *v = NULL;
-    size_t vlen = 0u;
-    if (!jr_read_raw_string(jr, &k, &klen) || !jr_consume(jr, ':') ||
-        !jr_read_raw_string(jr, &v, &vlen) || !jr_consume(jr, '}')) {
+    const char *key = NULL;
+    size_t key_len = 0u;
+    const char *value = NULL;
+    size_t value_len = 0u;
+    if (!json_read_unescaped_string(reader, &key, &key_len) || !json_consume_char(reader, ':') ||
+        !json_read_unescaped_string(reader, &value, &value_len) || !json_consume_char(reader, '}')) {
         return VOS_RR_ERR_MALFORMED;
     }
-    if (jr_str_eq(k, klen, "sealed_commitment")) {
+    if (json_string_equals(key, key_len, "sealed_commitment")) {
         *out_payload_class = (uint32_t)VOS_RR_CLASS_SECRET_COMMITMENT;
-    } else if (jr_str_eq(k, klen, "value")) {
+    } else if (json_string_equals(key, key_len, "value")) {
         *out_payload_class = (uint32_t)VOS_RR_CLASS_PUBLIC_VERBATIM;
     } else {
         return VOS_RR_ERR_MALFORMED;
     }
-    if (vlen == 0u) {
+    if (value_len == 0u) {
         return VOS_RR_ERR_PAYLOAD_EMPTY;
     }
-    size_t plen = 0u;
-    if (!decode_hex_bytes(v, vlen, out_payload, VOS_RR_MAX_PAYLOAD_BYTES, &plen)) {
-        return (vlen / 2u > VOS_RR_MAX_PAYLOAD_BYTES)
+    size_t payload_len = 0u;
+    if (!decode_hex_bytes(value, value_len, out_payload, VOS_RR_MAX_PAYLOAD_BYTES, &payload_len)) {
+        return (value_len / 2u > VOS_RR_MAX_PAYLOAD_BYTES)
                    ? VOS_RR_ERR_PAYLOAD_OVER_LIMIT
                    : VOS_RR_ERR_MALFORMED;
     }
-    *out_len = (uint32_t)plen;
+    *out_len = (uint32_t)payload_len;
     return VOS_RR_OK;
 }
 
-static enum vos_rr_status parse_json_event(struct json_reader *jr,
-                                           struct vos_rr_event *out_ev)
+static enum vos_rr_status parse_json_event(struct json_reader *reader,
+                                           struct vos_rr_event *out_event)
 {
-    if (!jr_consume(jr, '{')) {
+    if (!json_consume_char(reader, '{')) {
         return VOS_RR_ERR_MALFORMED;
     }
     uint32_t seen_mask = 0u;
     while (1) {
-        const char *k = NULL;
-        size_t klen = 0u;
-        if (!jr_read_raw_string(jr, &k, &klen) || !jr_consume(jr, ':')) {
+        const char *key = NULL;
+        size_t key_len = 0u;
+        if (!json_read_unescaped_string(reader, &key, &key_len) || !json_consume_char(reader, ':')) {
             return VOS_RR_ERR_MALFORMED;
         }
-        if (jr_str_eq(k, klen, "seq")) {
-            if ((seen_mask & 1u) != 0u || !jr_read_u64(jr, &out_ev->seq)) {
+        if (json_string_equals(key, key_len, "seq")) {
+            if ((seen_mask & 1u) != 0u || !json_read_u64(reader, &out_event->seq)) {
                 return VOS_RR_ERR_MALFORMED;
             }
             seen_mask |= 1u;
-        } else if (jr_str_eq(k, klen, "point")) {
+        } else if (json_string_equals(key, key_len, "point")) {
             if ((seen_mask & 2u) != 0u) {
                 return VOS_RR_ERR_MALFORMED;
             }
             seen_mask |= 2u;
-            const enum vos_rr_status st = parse_json_point(jr, &out_ev->point);
-            if (st != VOS_RR_OK) {
-                return st;
+            const enum vos_rr_status status = parse_json_point(reader, &out_event->point);
+            if (status != VOS_RR_OK) {
+                return status;
             }
-        } else if (jr_str_eq(k, klen, "source")) {
+        } else if (json_string_equals(key, key_len, "source")) {
             if ((seen_mask & 4u) != 0u) {
                 return VOS_RR_ERR_MALFORMED;
             }
             seen_mask |= 4u;
-            const char *v = NULL;
-            size_t vlen = 0u;
-            if (!jr_read_raw_string(jr, &v, &vlen)) {
+            const char *value = NULL;
+            size_t value_len = 0u;
+            if (!json_read_unescaped_string(reader, &value, &value_len)) {
                 return VOS_RR_ERR_MALFORMED;
             }
-            if (jr_str_eq(v, vlen, "entropy")) {
-                out_ev->source = (uint32_t)VOS_RR_SRC_ENTROPY;
-            } else if (jr_str_eq(v, vlen, "link_address")) {
-                out_ev->source = (uint32_t)VOS_RR_SRC_LINK_ADDRESS;
-            } else if (jr_str_eq(v, vlen, "time_read")) {
-                out_ev->source = (uint32_t)VOS_RR_SRC_TIME_READ;
-            } else if (jr_str_eq(v, vlen, "physical_event")) {
-                out_ev->source = (uint32_t)VOS_RR_SRC_PHYSICAL_EVENT;
+            if (json_string_equals(value, value_len, "entropy")) {
+                out_event->source = (uint32_t)VOS_RR_SRC_ENTROPY;
+            } else if (json_string_equals(value, value_len, "link_address")) {
+                out_event->source = (uint32_t)VOS_RR_SRC_LINK_ADDRESS;
+            } else if (json_string_equals(value, value_len, "time_read")) {
+                out_event->source = (uint32_t)VOS_RR_SRC_TIME_READ;
+            } else if (json_string_equals(value, value_len, "physical_event")) {
+                out_event->source = (uint32_t)VOS_RR_SRC_PHYSICAL_EVENT;
             } else {
                 return VOS_RR_ERR_BAD_SOURCE;
             }
-        } else if (jr_str_eq(k, klen, "interface")) {
+        } else if (json_string_equals(key, key_len, "interface")) {
             if ((seen_mask & 8u) != 0u) {
                 return VOS_RR_ERR_MALFORMED;
             }
             seen_mask |= 8u;
-            const char *v = NULL;
-            size_t vlen = 0u;
-            size_t ilen = 0u;
-            if (!jr_read_raw_string(jr, &v, &vlen) ||
-                vlen != 2u * VOS_RR_DIGEST_BYTES ||
-                !decode_hex_bytes(v, vlen, out_ev->interface_id,
-                                  VOS_RR_DIGEST_BYTES, &ilen) ||
-                ilen != VOS_RR_DIGEST_BYTES) {
+            const char *value = NULL;
+            size_t value_len = 0u;
+            size_t interface_len = 0u;
+            if (!json_read_unescaped_string(reader, &value, &value_len) ||
+                value_len != 2u * VOS_RR_DIGEST_BYTES ||
+                !decode_hex_bytes(value, value_len, out_event->interface_id,
+                                  VOS_RR_DIGEST_BYTES, &interface_len) ||
+                interface_len != VOS_RR_DIGEST_BYTES) {
                 return VOS_RR_ERR_MALFORMED;
             }
-        } else if (jr_str_eq(k, klen, "payload")) {
+        } else if (json_string_equals(key, key_len, "payload")) {
             if ((seen_mask & 16u) != 0u) {
                 return VOS_RR_ERR_MALFORMED;
             }
             seen_mask |= 16u;
-            const enum vos_rr_status st = parse_json_payload(
-                jr, &out_ev->payload_class, out_ev->payload, &out_ev->payload_len);
-            if (st != VOS_RR_OK) {
-                return st;
+            const enum vos_rr_status status = parse_json_payload(
+                reader, &out_event->payload_class, out_event->payload, &out_event->payload_len);
+            if (status != VOS_RR_OK) {
+                return status;
             }
         } else {
             return VOS_RR_ERR_MALFORMED;
         }
-        jr_skip_ws(jr);
-        if (jr->pos < jr->len && jr->buf[jr->pos] == ',') {
-            jr->pos += 1u;
+        json_skip_whitespace(reader);
+        if (reader->offset < reader->length && reader->buffer[reader->offset] == ',') {
+            reader->offset += 1u;
             continue;
         }
-        if (jr_consume(jr, '}')) {
+        if (json_consume_char(reader, '}')) {
             break;
         }
         return VOS_RR_ERR_MALFORMED;
@@ -1339,36 +1339,36 @@ static enum vos_rr_status parse_json_event(struct json_reader *jr,
     return (seen_mask == 31u) ? VOS_RR_OK : VOS_RR_ERR_MALFORMED;
 }
 
-static enum vos_rr_status parse_json_events_array(struct json_reader *jr,
+static enum vos_rr_status parse_json_events_array(struct json_reader *reader,
                                                   uint32_t max_events,
-                                                  struct vos_rr_record *out_rec)
+                                                  struct vos_rr_record *out_record)
 {
-    if (!jr_consume(jr, '[')) {
+    if (!json_consume_char(reader, '[')) {
         return VOS_RR_ERR_MALFORMED;
     }
-    jr_skip_ws(jr);
-    if (jr->pos < jr->len && jr->buf[jr->pos] == ']') {
-        jr->pos += 1u;
-        out_rec->event_count = 0u;
+    json_skip_whitespace(reader);
+    if (reader->offset < reader->length && reader->buffer[reader->offset] == ']') {
+        reader->offset += 1u;
+        out_record->event_count = 0u;
         return VOS_RR_OK;
     }
     while (1) {
-        if (out_rec->event_count >= VOS_RR_MAX_EVENTS ||
-            out_rec->event_count >= max_events) {
+        if (out_record->event_count >= VOS_RR_MAX_EVENTS ||
+            out_record->event_count >= max_events) {
             return VOS_RR_ERR_OVER_CAPACITY;
         }
-        const enum vos_rr_status st =
-            parse_json_event(jr, &out_rec->events[out_rec->event_count]);
-        if (st != VOS_RR_OK) {
-            return st;
+        const enum vos_rr_status status =
+            parse_json_event(reader, &out_record->events[out_record->event_count]);
+        if (status != VOS_RR_OK) {
+            return status;
         }
-        out_rec->event_count += 1u;
-        jr_skip_ws(jr);
-        if (jr->pos < jr->len && jr->buf[jr->pos] == ',') {
-            jr->pos += 1u;
+        out_record->event_count += 1u;
+        json_skip_whitespace(reader);
+        if (reader->offset < reader->length && reader->buffer[reader->offset] == ',') {
+            reader->offset += 1u;
             continue;
         }
-        if (jr_consume(jr, ']')) {
+        if (json_consume_char(reader, ']')) {
             break;
         }
         return VOS_RR_ERR_MALFORMED;
@@ -1401,8 +1401,8 @@ enum vos_rr_status vos_rr_decode_json(
         return VOS_RR_ERR_OVER_CAPACITY;
     }
 
-    struct json_reader jr = {json, json_len, 0u};
-    if (!jr_consume(&jr, '{')) {
+    struct json_reader reader = {json, json_len, 0u};
+    if (!json_consume_char(&reader, '{')) {
         return VOS_RR_ERR_MALFORMED;
     }
 
@@ -1411,52 +1411,52 @@ enum vos_rr_status vos_rr_decode_json(
     uint32_t seen_mask = 0u;
 
     while (1) {
-        const char *k = NULL;
-        size_t klen = 0u;
-        if (!jr_read_raw_string(&jr, &k, &klen) || !jr_consume(&jr, ':')) {
+        const char *key = NULL;
+        size_t key_len = 0u;
+        if (!json_read_unescaped_string(&reader, &key, &key_len) || !json_consume_char(&reader, ':')) {
             return VOS_RR_ERR_MALFORMED;
         }
-        if (jr_str_eq(k, klen, "schema")) {
+        if (json_string_equals(key, key_len, "schema")) {
             if ((seen_mask & 1u) != 0u) {
                 return VOS_RR_ERR_MALFORMED;
             }
             seen_mask |= 1u;
-            const char *v = NULL;
-            size_t vlen = 0u;
-            if (!jr_read_raw_string(&jr, &v, &vlen)) {
+            const char *value = NULL;
+            size_t value_len = 0u;
+            if (!json_read_unescaped_string(&reader, &value, &value_len)) {
                 return VOS_RR_ERR_MALFORMED;
             }
-            if (!jr_str_eq(v, vlen, VOS_RR_SCHEMA_V1)) {
+            if (!json_string_equals(value, value_len, VOS_RR_SCHEMA_V1)) {
                 return VOS_RR_ERR_UNKNOWN_SCHEMA;
             }
-        } else if (jr_str_eq(k, klen, "binding")) {
+        } else if (json_string_equals(key, key_len, "binding")) {
             if ((seen_mask & 2u) != 0u) {
                 return VOS_RR_ERR_MALFORMED;
             }
             seen_mask |= 2u;
-            const enum vos_rr_status st = parse_json_binding(&jr, &parsed.binding);
-            if (st != VOS_RR_OK) {
-                return st;
+            const enum vos_rr_status status = parse_json_binding(&reader, &parsed.binding);
+            if (status != VOS_RR_OK) {
+                return status;
             }
-        } else if (jr_str_eq(k, klen, "events")) {
+        } else if (json_string_equals(key, key_len, "events")) {
             if ((seen_mask & 4u) != 0u) {
                 return VOS_RR_ERR_MALFORMED;
             }
             seen_mask |= 4u;
-            const enum vos_rr_status st =
-                parse_json_events_array(&jr, limits->max_events, &parsed);
-            if (st != VOS_RR_OK) {
-                return st;
+            const enum vos_rr_status status =
+                parse_json_events_array(&reader, limits->max_events, &parsed);
+            if (status != VOS_RR_OK) {
+                return status;
             }
         } else {
             return VOS_RR_ERR_MALFORMED;
         }
-        jr_skip_ws(&jr);
-        if (jr.pos < jr.len && jr.buf[jr.pos] == ',') {
-            jr.pos += 1u;
+        json_skip_whitespace(&reader);
+        if (reader.offset < reader.length && reader.buffer[reader.offset] == ',') {
+            reader.offset += 1u;
             continue;
         }
-        if (jr_consume(&jr, '}')) {
+        if (json_consume_char(&reader, '}')) {
             break;
         }
         return VOS_RR_ERR_MALFORMED;
@@ -1465,16 +1465,16 @@ enum vos_rr_status vos_rr_decode_json(
     if (seen_mask != 7u) {
         return VOS_RR_ERR_MALFORMED;
     }
-    jr_skip_ws(&jr);
-    if (jr.pos != jr.len) {
+    json_skip_whitespace(&reader);
+    if (reader.offset != reader.length) {
         return VOS_RR_ERR_TRAILING_BYTES;
     }
 
-    const enum vos_rr_status val_st = validate_record_contents(
+    const enum vos_rr_status validation_status = validate_record_contents(
         &parsed, expected_binding, expected_events,
         limits, interfaces, interface_count);
-    if (val_st != VOS_RR_OK) {
-        return val_st;
+    if (validation_status != VOS_RR_OK) {
+        return validation_status;
     }
 
     *out_record = parsed;
