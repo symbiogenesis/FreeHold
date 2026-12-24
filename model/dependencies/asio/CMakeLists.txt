@@ -2,8 +2,8 @@ include(FetchContent)
 
 FetchContent_Declare(
   asio
-  URL https://github.com/chriskohlhoff/asio/archive/refs/tags/asio-1-39-0.tar.gz
-  URL_HASH SHA3_256=8d3cd6aba04cfb50bfbdcf9b7fc934f91bc758e561b455901a29779ea6cdf0eb
+  URL https://github.com/chriskohlhoff/asio/archive/refs/tags/asio-1-40-0.tar.gz
+  URL_HASH SHA3_256=1465bed3113bfaf28091554a64e4d99bcb646d536a1fd2374c497901eecffed6
 )
 
 # Allow downloads to be turned off (in particular, for targets that don't need it).

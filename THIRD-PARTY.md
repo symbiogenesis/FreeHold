@@ -36,7 +36,7 @@ identical root license text.
 | Transplanted capability semantics | n/a | `CTSRD-CHERI/sail-cheri-riscv` | `BSD-2-Clause` | [model/LICENCE.cheri](model/LICENCE.cheri) |
 | Transcribed capability-helper properties, `model/model/unit_tests/cap_properties.sail` | `4da8fd10` | `CTSRD-CHERI/sail-cheri-riscv-verif` | `BSD-2-Clause` | [model/LICENCE.cheri-verif](model/LICENCE.cheri-verif) |
 | ELFIO | `660e9051`, on `main`; the header reports 3.14 | Serge Lamikhov-Center | `MIT` | `model/dependencies/elfio/LICENSE.txt` |
-| Berkeley SoftFloat | `7ba79654`, on `master`, with one locally changed file | The Regents of the University of California, John R. Hauser | `BSD-3-Clause` | `model/dependencies/softfloat/berkeley-softfloat-3/COPYING.txt` |
+| Berkeley SoftFloat | `c7108fe3`, on `master`, with one locally changed file | The Regents of the University of California, John R. Hauser | `BSD-3-Clause` | `model/dependencies/softfloat/berkeley-softfloat-3/COPYING.txt` |
 
 FreeHold redistributes ArenaPlan's [contract](proofs/MemoryPlannerContracts.v),
 [resource](proofs/MemoryPlannerResources.v) and [encoding](proofs/MemoryPlannerCertificates.v)
@@ -73,15 +73,15 @@ for accrued floating-point flags.
 
 ELFIO has no release after `Release_3.12`. The vendored headers and README are the untagged `main` commit `660e90514a2e80fba1c55f2cee07bbeda3d1c601`, which includes bounds, overflow and use-after-free fixes, absent from that release, on the non-lazy load path the emulator's loader uses. Its `LICENSE.txt`, SHA-256 `54e2f5ccbae52ada660f9a38658cac957506b3fb94871fc0f056e9916c34aa2f` and read at that commit on 2026-09-29, states MIT, as does the notice each header except `elfio_version.hpp` carries. The local `CMakeLists.txt` is `Release_3.12`'s with a `SYSTEM` include and `SKIP_LINTING` added; it omits the upstream `ario` target and upstream's later top-level-only packaging changes.
 
-SoftFloat is [Berkeley SoftFloat Release 3e development source](https://github.com/ucb-bar/berkeley-softfloat-3/tree/7ba7965422693f5f45b41378481f25916673d3b1)
-at `7ba7965422693f5f45b41378481f25916673d3b1`. The
-[license](https://github.com/ucb-bar/berkeley-softfloat-3/blob/7ba7965422693f5f45b41378481f25916673d3b1/COPYING.txt)
-was read on 2026-12-13 and matches the retained BSD-3-Clause notice, SHA-256
+SoftFloat is [Berkeley SoftFloat Release 3e development source](https://github.com/ucb-bar/berkeley-softfloat-3/tree/c7108fe3ed4138751b141840b1cc359af0f1d445)
+at `c7108fe3ed4138751b141840b1cc359af0f1d445`. The
+[license](https://github.com/ucb-bar/berkeley-softfloat-3/blob/c7108fe3ed4138751b141840b1cc359af0f1d445/COPYING.txt)
+was read on 2026-12-24 and matches the retained BSD-3-Clause notice, SHA-256
 `145ea96b4a4a04a1a7738d2a2bf9e830f861971e69606187b018d9e8fc0b95c7`.
 Upstream has the corrected BF16 NaN predicate and the x86_64 `static inline`
 definition. The vendored tree preserves the local x86_64 header's end-of-file
-format and omits the upstream CI configuration. The library adds BF16 entry
-points. The curated model's instruction set and SoftFloat call sites retain
+format and omits the upstream CI configuration. The updated 8086-SSE conversions
+shift BF16 NaN payloads by 57 bits. The emulator builds the RISC-V specialization. The curated model's instruction set and SoftFloat call sites retain
 their existing scope. The source is distributed with the model.
 
 ## Fetched at build time
@@ -99,13 +99,13 @@ prepared tree contains no symbolic links.
 | Component | Version | Upstream | Integrity hash | License | License text |
 | --- | --- | --- | --- | --- | --- |
 | CLI11 | 2.7.2 development source | University of Cincinnati, Henry Schreiner | `SHA256` | `BSD-3-Clause` | `model/dependencies/CLI11/LICENSE` |
-| Asio | 1.39.0 | Christopher M. Kohlhoff | `SHA3_256` | `BSL-1.0` | `model/dependencies/asio/LICENSE_1_0.txt` |
+| Asio | 1.40.0 | Christopher M. Kohlhoff | `SHA3_256` | `BSL-1.0` | `model/dependencies/asio/LICENSE_1_0.txt` |
 | jsoncons | 1.10.0 | Daniel Parker | `SHA3_256` | `BSL-1.0` | `model/dependencies/jsoncons/LICENSE` |
 
 CLI11 uses the immutable source at
-[`e0081476ab5ce61a4efc2d8e7f3196a9cb3f137f`](https://github.com/CLIUtils/CLI11/tree/e0081476ab5ce61a4efc2d8e7f3196a9cb3f137f),
+[`f2012bb91b6352abc0e1c1167f46237c45e51b53`](https://github.com/CLIUtils/CLI11/tree/f2012bb91b6352abc0e1c1167f46237c45e51b53),
 carrying [PR 1472's unsigned conversion refusal](https://github.com/CLIUtils/CLI11/pull/1472)
-after release 2.7.2. Its own `LICENSE`, read on 2026-12-13, is byte-identical to
+after release 2.7.2. Its own `LICENSE`, read on 2026-12-24, is byte-identical to
 the retained BSD-3-Clause text, SHA-256
 `cfc76368aef8f51868fa1cda6bcfa26e583406a4cf8e48e725e7624df24d8855`.
 The focused native regression confirms the current commit retains that refusal.
@@ -116,16 +116,19 @@ interface. The [bounded adoption contract](docs/implementation/upstream-adoption
 owns parser qualification and the fresh hosted model-build requirement.
 
 Hashes identify the downloaded bytes; the licenses govern their use. Dependency updates maintain these pins locally and verify them through a fresh model build. Upstream reconciliation preserves a newer local dependency pin. Asio uses its official GitHub tag archive. The
-[Asio 1.39.0 license](https://github.com/chriskohlhoff/asio/blob/190a8d8daf1cc62909b4e0c72ff491ba264ca98e/LICENSE_1_0.txt)
-was read from the selected archive on 2026-12-13. It is byte-identical to the
+[Asio 1.40.0 license](https://github.com/chriskohlhoff/asio/blob/b06b5eaf695e255bf3e3807a5596118615c76da6/LICENSE_1_0.txt)
+was read from the selected archive on 2026-12-24. It is byte-identical to the
 retained BSL-1.0 notice, SHA-256 `c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566`.
 
 For direct online CMake configuration, [model/test/CMakeLists.txt](model/test/CMakeLists.txt) declares the downloadable test release and the SHA-256 the release publishes for each tarball it can download. Configure refuses an enabled suite with no recorded digest and fails a download whose bytes differ. After extracting a verified tarball it writes `<suite>.manifest` beside the suite, listing the tarball's digest and each extracted file's SHA-256 and path. Every later configure re-hashes the suite and keeps it only when that listing equals the manifest; a suite with no manifest, one that disagrees, or one holding a symbolic link or a name with `;` or `\` is deleted and downloaded again. Configure does not tell a FIFO or device node from a file, and reading one can stall it; the verified `riscv-tests` tarball contains neither, and the sweep and `trace-diff` named next refuse a suite holding one. [tools/vos/cli/model.py](tools/vos/cli/model.py) seeds a new build lane only with a copy that verifies against its manifest, and the profile-refusal sweep and `trace-diff --corpus` read only the declared release's suite, and only when it verifies. The manifest is a record configure keeps in the build tree, not a signature: it detects a suite no verifying configure extracted or one changed since, not a coordinated edit of the suite and its manifest. The `sail-riscv-tests` wrapper is Apache-2.0 and the `riscv-tests` sources are BSD-3-Clause; their license instruments are unchanged in the recorded release. No test binary is tracked or distributed here. The
-[2026-12-09 release](https://github.com/riscv-software-src/sail-riscv-tests/releases/tag/2026-12-09)
+[2026-12-16 release](https://github.com/riscv-software-src/sail-riscv-tests/releases/tag/2026-12-16)
 publishes the asset digests. Its
-[wrapper license](https://github.com/riscv-software-src/sail-riscv-tests/blob/2026-12-09/LICENSE)
-was read at release commit `76714a676c15c27a54deafef1f478be2a518dbc7`. The source
-and binary packages stay external.
+[wrapper license](https://github.com/riscv-software-src/sail-riscv-tests/blob/2026-12-16/LICENSE)
+was read at release commit `12700f579f1f8480276b131c2e5b231eea2a92eb`, together
+with the [test source license](https://github.com/riscv-software-src/riscv-tests/blob/5cb0e0fb635eb5d5507850b5b7b9aaf807bc9040/LICENSE).
+The release includes three relative links to `src/env/p/link.ld`. Both preparation
+routes replace them with ordinary copies before recording the manifest.
+The source and binary packages stay external.
 
 jsoncons 1.10.0's selected archive was read on 2026-10-06. Its `LICENSE` is
 byte-identical to the retained BSL-1.0 text. The verified SHA3-256 archive pin
