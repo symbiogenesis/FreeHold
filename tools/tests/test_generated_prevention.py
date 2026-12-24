@@ -78,10 +78,10 @@ def _projections() -> None:
               patch.object(composition, "projections", wraps=project) as emit):
             generated.run(ctx)
             ensure(emit.call_count == 1, "regenerated the complete projection set for a sibling row")
-            ensure(ctx.rep.findings == 3 and ctx.fixed == {
+            ensure(ctx.reporter.findings == 3 and ctx.fixed == {
                 paths[1]: "first " + composition.OUTPUTS[1], paths[-1]: "first " + composition.OUTPUTS[-1]},
-                   f"mixed projection drift: {ctx.rep.out}")
-            findings = [line.strip() for line in ctx.rep.out if line.startswith("       ")]
+                   f"mixed projection drift: {ctx.reporter.out}")
+            findings = [line.strip() for line in ctx.reporter.out if line.startswith("       ")]
             ensure(len(findings) == 3 and findings[0].startswith(paths[0])
                    and "index does not carry it" in findings[0]
                    and findings[1].startswith(paths[1]) and "line 1, byte 1 of " in findings[1]
@@ -90,7 +90,7 @@ def _projections() -> None:
 
             owner.write_bytes("next\n\u03b2".encode())
             ctx.fixed.clear()
-            ctx.rep = Reporter()
+            ctx.reporter = Reporter()
             generated.run(ctx)
             ensure(emit.call_count == 2 and ctx.fixed == {
                 path: "next\n\u03b2 " + name for path, name in zip(paths[1:], composition.OUTPUTS[1:], strict=True)},
@@ -98,9 +98,9 @@ def _projections() -> None:
 
             owner.unlink()
             ctx.fixed.clear()
-            ctx.rep = Reporter()
+            ctx.reporter = Reporter()
             generated.run(ctx)
-            failures = [line.strip() for line in ctx.rep.out if "generator for " in line]
+            failures = [line.strip() for line in ctx.reporter.out if "generator for " in line]
             ensure(len(failures) == len(indexed) and not ctx.fixed
                    and all(line.startswith(f"the generator for {path} raised: production composition "
                                            "input cannot be read: ")
@@ -157,7 +157,7 @@ def _composition_repairs() -> None:
             written.clear()
             ctx.fixed = {projection: "replacement"}
             generated.publish_composition_repairs(ctx, write, refresh=False)
-            ensure(not written and ctx.rep.findings == 1 and not ctx.fixed
+            ensure(not written and ctx.reporter.findings == 1 and not ctx.fixed
                    and protected.read_bytes() == b"untouched",
                    "an aliased projection must refuse before publishing")
 

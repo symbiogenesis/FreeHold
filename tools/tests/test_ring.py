@@ -185,11 +185,11 @@ def _the_rule_reports_rather_than_crashes() -> None:
     }
     with sandbox_tree(files) as root:
         corpus = corpus_mod.load(root)
-        ctx = Context(root=root, corpus=corpus, reg=_register(),
-                      art=read_artifacts(corpus), rep=Reporter())
+        ctx = Context(root=root, corpus=corpus, requirements=_register(),
+                      artifacts=read_artifacts(corpus), reporter=Reporter())
         with patch.object(ring, "emit", side_effect=TypeError("unexpected emitter defect")):
             rule.run(ctx)
-        said = "\n".join(ctx.rep.out)
+        said = "\n".join(ctx.reporter.out)
     ensure("FAIL K-89" in said,
            f"a generator that raises must be this rule's finding; the rule said:\n{said}")
     # Named, so the case decides the arm it exists for: catching the emitter's own

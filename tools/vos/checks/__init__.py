@@ -3,7 +3,7 @@
 
 Each module in `GROUPS` owns one `=== <group> ===` heading and the `K-nn` rules bound
 to that group in [check-registry.json](../../check-registry.json). `GROUPS` is ordered by
-data dependency: earlier groups populate [`Context`](#Context) fields (`fixed`, `q`,
+data dependency: earlier groups populate [`Context`](#Context) fields (`fixed`, `quantities`,
 `floors`, `views`, `shared`, `proof_reading`) read by later groups. In particular,
 [`generated`](generated.py#run) runs first so downstream groups read the settled Sail
 bundle and generated artifacts.
@@ -40,23 +40,23 @@ class Context:
 
     root: Path
     corpus: Corpus
-    reg: Register
-    art: Artifacts
-    rep: Reporter
+    requirements: Register
+    artifacts: Artifacts
+    reporter: Reporter
     fix: bool = False
     target_rule: str | None = None
     clock: timings.Clock = field(default_factory=timings.Clock)
     registry: Registry | None = None
     registry_faults: list[str] = field(default_factory=list)
-    group_start: int = 0
-    group_findings: int = 0
+    decisions_before_group: int = 0
+    findings_before_group: int = 0
 
     # Rewritten file texts held in memory so later groups read repaired content
     # before `--fix` flushes changes to disk at the end of the run.
     fixed: dict[str, str] = field(default_factory=dict)
 
     # Cross-group state populated by earlier groups and consumed by later ones.
-    q: dict[str, int] = field(default_factory=dict)          # quantity -> value
+    quantities: dict[str, int] = field(default_factory=dict)  # quantity -> value
     floors: dict[str, int] = field(default_factory=dict)     # enumeration -> its size
     views: list[View] = field(default_factory=list)
     shared: dict[str, Any] = field(default_factory=dict)

@@ -24,25 +24,25 @@ WORDISH = re.compile(r"[\w-]")
 
 
 def run(ctx: Context) -> None:
-    rep, reg, art = ctx.rep, ctx.reg, ctx.art
-    rep.line(HEADING)
+    reporter, requirements, artifacts = ctx.reporter, ctx.requirements, ctx.artifacts
+    reporter.line(HEADING)
 
     tally: dict[str, int] = {}
-    for ident in reg.ids:
+    for ident in requirements.ids:
         tally[ident] = tally.get(ident, 0) + 1
-    rep.report("K-10", "requirement id(s) the register declares twice:",
-               [f"{k}, declared {n} times" for k, n in tally.items() if n > 1],
-               f"all {len(reg.ids)} register ids are distinct")
+    reporter.report("K-10", "requirement id(s) the register declares twice:",
+                    [f"{k}, declared {n} times" for k, n in tally.items() if n > 1],
+                    f"all {len(requirements.ids)} register ids are distinct")
 
     vocab = [
-        ("requirement", REQ_ID_PATTERN, reg.ids, "the register"),
-        ("crown-jewel target", CJ_ID_PATTERN, reg.cj_targets, "the register's CJ- table"),
+        ("requirement", REQ_ID_PATTERN, requirements.ids, "the register"),
+        ("crown-jewel target", CJ_ID_PATTERN, requirements.cj_targets, "the register's CJ- table"),
         # the absence token carries the suffix for the same reason the requirement one
         # does: `A-12a` is an id, and a pattern stopping at the digits does not report
         # it as unknown but fails the right boundary and skips the citation entirely
-        ("absence", r"A-\d+[a-z]?", art.absence_ids, "docs/hardware/absence-contract.md"),
-        ("boundary", r"B-\d+", art.cm_bounds, "docs/assurance/coverage-matrix.md"),
-        ("property", r"P-\d+", art.cm_props, "docs/assurance/coverage-matrix.md"),
+        ("absence", r"A-\d+[a-z]?", artifacts.absence_ids, "docs/hardware/absence-contract.md"),
+        ("boundary", r"B-\d+", artifacts.coverage_boundaries, "docs/assurance/coverage-matrix.md"),
+        ("property", r"P-\d+", artifacts.coverage_properties, "docs/assurance/coverage-matrix.md"),
     ]
 
     # the five tokens start with five different letters, so one alternation walks the
@@ -97,6 +97,6 @@ def run(ctx: Context) -> None:
             )
 
     for kind, _, _, home in vocab:
-        rep.report("K-11", f"{kind} id(s) naming nothing:", unknown[kind],
-                   f"every {kind} id used names one of the {len(declared[kind])} {home} declares")
-    rep.line()
+        reporter.report("K-11", f"{kind} id(s) naming nothing:", unknown[kind],
+                        f"every {kind} id used names one of the {len(declared[kind])} {home} declares")
+    reporter.line()

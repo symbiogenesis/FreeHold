@@ -2019,12 +2019,13 @@ def _header_context(root: Path, *, fix: bool = False, snapshot: Context | None =
     """Construct a fresh `Context` for `root`, optionally sharing `snapshot`'s loaded corpus."""
     if snapshot is None:
         corpus = corpus_mod.load(root)
-        reg, art = read_register(corpus), read_artifacts(corpus)
+        requirements, artifacts = read_register(corpus), read_artifacts(corpus)
     else:
         if snapshot.root != root:
             raise ValueError("proof-header snapshot belongs to a different root")
-        corpus, reg, art = snapshot.corpus, snapshot.reg, snapshot.art
-    return Context(root=root, corpus=corpus, reg=reg, art=art, rep=Reporter(), fix=fix)
+        corpus, requirements, artifacts = snapshot.corpus, snapshot.requirements, snapshot.artifacts
+    return Context(root=root, corpus=corpus, requirements=requirements,
+                   artifacts=artifacts, reporter=Reporter(), fix=fix)
 
 
 def _stale_header_manifest(text: str, rel: str) -> str:
@@ -2059,7 +2060,7 @@ def _proof_header_repair(box: Sandbox) -> int:
                   for rel in rels}
     row = next(row for row in generated.GENERATED if row.path == memplan.ARTIFACT)
 
-    changed, faults = proofheaders.plan(root, baseline.reg, rels, cache=baseline.proof_reading)
+    changed, faults = proofheaders.plan(root, baseline.requirements, rels, cache=baseline.proof_reading)
     _header_require(not changed and not faults,
                     f"the indexed proof corpus needs repair before mutation: "
                     f"{sorted(changed)}, {faults}")
@@ -2074,18 +2075,18 @@ def _proof_header_repair(box: Sandbox) -> int:
 
     before = _header_context(root)
     headers.run(before)
-    _header_require(before.rep.findings == len(authored),
-                    f"each stale proof needs its own finding: {before.rep.out}")
+    _header_require(before.reporter.findings == len(authored),
+                    f"each stale proof needs its own finding: {before.reporter.out}")
     _header_require(all(any(f"{rel}: generated requirement header is stale" in line
-                            for line in before.rep.out) for rel in authored),
-                    f"a stale proof was absent from the findings: {before.rep.out}")
+                            for line in before.reporter.out) for rel in authored),
+                    f"a stale proof was absent from the findings: {before.reporter.out}")
 
     seeded_bytes = {rel: (root / rel).read_bytes() for rel in original}
     repair = _header_context(root, fix=True, snapshot=before)
     generated._host_row(repair, row, None)
     headers.run(repair)
-    _header_require(repair.rep.findings == 0,
-                    f"the corpus repair refused a stale proof: {repair.rep.out}")
+    _header_require(repair.reporter.findings == 0,
+                    f"the corpus repair refused a stale proof: {repair.reporter.out}")
     _header_require(set(repair.fixed) == authored | {memplan.ARTIFACT},
                     f"the repair omitted a proof or crossed ownership: {sorted(repair.fixed)}")
     _header_require(all((root / rel).read_bytes() == data for rel, data in seeded_bytes.items()),
@@ -2110,9 +2111,9 @@ def _proof_header_repair(box: Sandbox) -> int:
         after = _header_context(root, fix=fix, snapshot=repaired_snapshot)
         reading = generated._host_row(after, row, None)
         headers.run(after)
-        _header_require(not reading.findings and after.rep.findings == 0,
+        _header_require(not reading.findings and after.reporter.findings == 0,
                         f"the corpus did not converge after one repair: "
-                        f"{reading.findings}, {after.rep.out}")
+                        f"{reading.findings}, {after.reporter.out}")
         _header_require(not after.fixed,
                         f"the converged corpus queued another repair: {sorted(after.fixed)}")
         _header_require(all((root / rel).read_bytes() == data for rel, data in original.items()),

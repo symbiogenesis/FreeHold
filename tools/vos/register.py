@@ -38,76 +38,76 @@ class Register:
     trace_of: dict[str, str] = field(default_factory=dict)            # id -> · Trace: line
     per_section: dict[str, int] = field(default_factory=dict)         # section -> entry count
     confers: dict[str, dict[str, str]] = field(default_factory=dict)  # kind -> (id -> line)
-    accepts: dict[str, int] = field(default_factory=dict)             # id -> nonempty criterion count
+    criterion_counts: dict[str, int] = field(default_factory=dict)    # id -> nonempty criterion count
     accept_text: dict[str, str] = field(default_factory=dict)         # id -> joined accept lines
-    late_accept: list[str] = field(default_factory=list)              # criteria after conferral/trace
+    entries_with_late_criteria: list[str] = field(default_factory=list)
 
 
 def read_register(corpus: Corpus) -> Register:
     """Parse `docs/requirements-register.md` in a single pass."""
-    reg = Register()
-    section = subsec = current = entry = None
-    saw_tail = False
+    requirements = Register()
+    section = subsection = open_entry_id = last_entry_id = None
+    saw_conferral_or_trace = False
 
     document = corpus.by_name[REGISTER]
-    for i, line in enumerate(document.lines):
-        if not line or document.fenced[i]:
+    for line_index, line in enumerate(document.lines):
+        if not line or document.fenced[line_index]:
             continue
         lead = line[0]
 
         if lead == "#":
             m = _SECTION_RE.match(line)
             if m:
-                section, subsec = m.group(1), None
-                reg.per_section.setdefault(section, 0)
+                section, subsection = m.group(1), None
+                requirements.per_section.setdefault(section, 0)
                 continue
             m = _SUBSECTION_RE.match(line)
             if m:
-                subsec = m.group(1)
+                subsection = m.group(1)
 
         elif lead == "*":
             m = _ENTRY_RE.match(line)
             if m:
-                current = entry = m.group(1)
-                saw_tail = False
-                reg.ids.append(current)
-                reg.subsection[current] = subsec
-                reg.body[current] = line
-                reg.entry_lines[current] = [i]
-                reg.accepts[current] = 0
-                reg.accept_text[current] = ""
+                open_entry_id = last_entry_id = m.group(1)
+                saw_conferral_or_trace = False
+                requirements.ids.append(open_entry_id)
+                requirements.subsection[open_entry_id] = subsection
+                requirements.body[open_entry_id] = line
+                requirements.entry_lines[open_entry_id] = [line_index]
+                requirements.criterion_counts[open_entry_id] = 0
+                requirements.accept_text[open_entry_id] = ""
                 if bool(section):
-                    reg.per_section[section] += 1
+                    requirements.per_section[section] += 1
 
         elif lead == "·":
-            if bool(entry) and line.startswith("· Accept:"):
-                # `entry` remains set after `· Trace:` clears `current`, so acceptance
-                # criteria placed after a conferral or trace line are recorded in `late_accept`.
+            if bool(last_entry_id) and line.startswith("· Accept:"):
+                # Keep the last entry ID after its trace closes the entry so a late
+                # acceptance criterion still counts as an ordering error.
                 if line.removeprefix("· Accept:").strip():
-                    reg.accepts[entry] += 1
-                reg.entry_lines[entry].append(i)
-                reg.accept_text[entry] += " " + line
-                if saw_tail:
-                    reg.late_accept.append(entry)
-            elif bool(current):
+                    requirements.criterion_counts[last_entry_id] += 1
+                requirements.entry_lines[last_entry_id].append(line_index)
+                requirements.accept_text[last_entry_id] += " " + line
+                if saw_conferral_or_trace:
+                    requirements.entries_with_late_criteria.append(last_entry_id)
+            elif bool(open_entry_id):
                 m = _CONFER_RE.match(line)
                 if m:
-                    reg.confers.setdefault(m.group(1), {})[current] = line
-                    reg.entry_lines[current].append(i)
-                    saw_tail = True
+                    requirements.confers.setdefault(m.group(1), {})[open_entry_id] = line
+                    requirements.entry_lines[open_entry_id].append(line_index)
+                    saw_conferral_or_trace = True
                 elif line.startswith("· Trace:"):
-                    reg.trace_of[current] = line
-                    reg.entry_lines[current].append(i)
-                    current = None
-                    saw_tail = True
+                    requirements.trace_of[open_entry_id] = line
+                    requirements.entry_lines[open_entry_id].append(line_index)
+                    open_entry_id = None
+                    saw_conferral_or_trace = True
 
         elif lead == "|":
             m = CJ_ROW_RE.match(line)
             if m:
-                reg.cj_targets.append(m.group(1))
+                requirements.cj_targets.append(m.group(1))
 
-    reg.id_set = set(reg.ids)
-    return reg
+    requirements.id_set = set(requirements.ids)
+    return requirements
 
 
 def cj_status(row: str) -> str:
@@ -116,12 +116,12 @@ def cj_status(row: str) -> str:
 
 def cj_class(row: str) -> str | None:
     """Classify a crown-jewel status cell into `unauthored`, `partial`, `authored`, or `None`."""
-    s = cj_status(row).lower()
-    if s.startswith("not authored"):
+    status = cj_status(row).lower()
+    if status.startswith("not authored"):
         return "unauthored"
-    if s.startswith("partial"):
+    if status.startswith("partial"):
         return "partial"
-    if "authored" in s:
+    if "authored" in status:
         return "authored"
     return None
 
@@ -135,10 +135,10 @@ class Artifacts:
     absence_ids: list[str] = field(default_factory=list)
     csr_rows: dict[str, list[str]] = field(default_factory=dict)
     exclusion_rows: list[str] = field(default_factory=list)
-    cm_bounds: list[str] = field(default_factory=list)
-    cm_props: list[str] = field(default_factory=list)
-    cm_cells: dict[str, str] = field(default_factory=dict)
-    cm_twice: list[str] = field(default_factory=list)
+    coverage_boundaries: list[str] = field(default_factory=list)
+    coverage_properties: list[str] = field(default_factory=list)
+    coverage_cells: dict[str, str] = field(default_factory=dict)
+    duplicate_cell_findings: list[str] = field(default_factory=list)
 
 
 _ABSENCE_RE = re.compile(r"^\| \*\*(A-\d+[a-z]?)\*\*")
@@ -151,36 +151,36 @@ _CM_PROP_RE = re.compile(r"^\| `(P-\d)` \| [^`|]")
 
 
 def read_artifacts(corpus: Corpus) -> Artifacts:
-    art = Artifacts()
+    artifacts = Artifacts()
 
     cj = corpus.get(CROWN_JEWELS)
     if cj:
-        art.cj_lines = list(cj.unfenced_lines())
-        art.cj_rows = [ln for ln in art.cj_lines if re.match(r"^\| \d+ \|", ln)]
+        artifacts.cj_lines = list(cj.unfenced_lines())
+        artifacts.cj_rows = [line for line in artifacts.cj_lines if re.match(r"^\| \d+ \|", line)]
 
     absence = corpus.get(ABSENCE_CONTRACT)
     if absence:
-        art.absence_ids = [m.group(1) for _, m in absence.unfenced("A-", _ABSENCE_RE)]
+        artifacts.absence_ids = [m.group(1) for _, m in absence.unfenced("A-", _ABSENCE_RE)]
 
     # Collect CSR bank rows per §5.n table and §6 exclusion rows from `isa-profile.md`.
     profile = corpus.get(ISA_PROFILE)
     if profile:
-        sec = None
-        excluding = False
+        csr_section = None
+        in_exclusions = False
         for line in profile.unfenced_lines():
             m = _CSR_SECTION_RE.match(line)
             if m:
-                sec = m.group(1)
-                art.csr_rows[sec] = []
+                csr_section = m.group(1)
+                artifacts.csr_rows[csr_section] = []
             elif line.startswith("#"):
-                sec = None
-                excluding = bool(_EXCLUSION_SECTION_RE.match(line))
-            elif bool(sec) and line.startswith("| `"):
-                art.csr_rows[sec].append(line)
-            elif (excluding and line.startswith("|")
+                csr_section = None
+                in_exclusions = bool(_EXCLUSION_SECTION_RE.match(line))
+            elif bool(csr_section) and line.startswith("| `"):
+                artifacts.csr_rows[csr_section].append(line)
+            elif (in_exclusions and line.startswith("|")
                   and not _TABLE_RULE_RE.match(line)
                   and not line.startswith("| Excluded ")):
-                art.exclusion_rows.append(line)
+                artifacts.exclusion_rows.append(line)
 
     matrix = corpus.get(COVERAGE_MATRIX)
     if matrix:
@@ -188,16 +188,16 @@ def read_artifacts(corpus: Corpus) -> Artifacts:
             cell = _CM_CELL_RE.match(line)
             if cell:
                 pair = f"{cell.group(1)} by {cell.group(2)}"
-                if pair in art.cm_cells:
-                    art.cm_twice.append(f"{pair} has more than one cell")
-                art.cm_cells[pair] = line
+                if pair in artifacts.coverage_cells:
+                    artifacts.duplicate_cell_findings.append(f"{pair} has more than one cell")
+                artifacts.coverage_cells[pair] = line
                 continue
-            bound = _CM_BOUND_RE.match(line)
-            if bound:
-                art.cm_bounds.append(bound.group(1))
+            boundary_match = _CM_BOUND_RE.match(line)
+            if boundary_match:
+                artifacts.coverage_boundaries.append(boundary_match.group(1))
                 continue
-            prop = _CM_PROP_RE.match(line)
-            if prop:
-                art.cm_props.append(prop.group(1))
+            property_match = _CM_PROP_RE.match(line)
+            if property_match:
+                artifacts.coverage_properties.append(property_match.group(1))
 
-    return art
+    return artifacts

@@ -112,15 +112,15 @@ def _lists(text: str) -> tuple[str, str] | None:
 def _placement(ctx: Context) -> None:
     """K-56: every region class carries exactly one latency class, in three readings,
     and every physical byte the charge names is placed exactly once."""
-    rep, reg = ctx.rep, ctx.reg
+    reporter, requirements = ctx.reporter, ctx.requirements
     ctx.shared["placement_terms"] = 0
     ctx.shared["charged_terms"] = 0
 
-    accept = reg.accept_text.get("R-15-247s", "")
+    accept = requirements.accept_text.get("R-15-247s", "")
     register = _lists(accept)
     spec = _lists(ctx.text(SPEC))
     if register is None or spec is None:
-        rep.report("K-56", "two-class placement reading(s) that have moved:", [
+        reporter.report("K-56", "two-class placement reading(s) that have moved:", [
             None if register else
             "R-15-247s's criterion no longer states two class lists this rule can split",
             None if spec else
@@ -152,13 +152,13 @@ def _placement(ctx: Context) -> None:
                             f"places it on the {want}")
 
     for ident, literal in GOVERNS:
-        entry = reg.body.get(ident, "") + reg.accept_text.get(ident, "")
+        entry = requirements.body.get(ident, "") + requirements.accept_text.get(ident, "")
         if literal not in entry:
             findings.append(f"{ident} no longer states the placement R-15-247s "
                             f"attributes to it, which this rule reads as '{literal}'")
 
     # the charge, and the terms the criterion answers without naming
-    charge = CHARGE_RE.search(reg.body.get("R-08-045", ""))
+    charge = CHARGE_RE.search(requirements.body.get("R-08-045", ""))
     unnamed = BY_CRITERION_RE.search(accept)
     charged = [term.strip() for term in charge.group(1).split(",")] if charge else []
     by_criterion = {part.strip().lower()
@@ -188,22 +188,22 @@ def _placement(ctx: Context) -> None:
 
     ctx.shared["placement_terms"] = len(PLACEMENT)
     ctx.shared["charged_terms"] = len(charged)
-    rep.report("K-56", "term(s) the two-class placement does not place exactly once:",
-               findings,
-               f"all {len(PLACEMENT)} region classes carry exactly one latency class, "
-               f"{len(GOVERNS)} of them held at the entries that decide them, and all "
-               f"{len(charged)} physical bytes R-08-045 charges are placed, "
-               f"{len(by_criterion)} of them by criterion rather than by name")
+    reporter.report("K-56", "term(s) the two-class placement does not place exactly once:",
+                    findings,
+                    f"all {len(PLACEMENT)} region classes carry exactly one latency class, "
+                    f"{len(GOVERNS)} of them held at the entries that decide them, and all "
+                    f"{len(charged)} physical bytes R-08-045 charges are placed, "
+                    f"{len(by_criterion)} of them by criterion rather than by name")
 
 
 def _band(ctx: Context) -> None:
     """K-30 through K-33: the archetype band against the product of its rows."""
-    rep = ctx.rep
+    reporter = ctx.reporter
 
     doc = ctx.corpus.get(PERF)
     if doc is None:
-        rep.report("K-30", "missing artifact:", [f"{PERF} is not in the repository"])
-        ctx.shared["ends"] = []
+        reporter.report("K-30", "missing artifact:", [f"{PERF} is not in the repository"])
+        ctx.shared["performance_term_ranges"] = []
         return
     raw = ctx.text(PERF)
 
@@ -221,11 +221,11 @@ def _band(ctx: Context) -> None:
             continue
         label = re.sub(r"\s*\(\[?§.*$", "", cells[2].strip())
         misshapen.append(f"{label}: '{figure}'")
-    rep.report("K-30", "figure cell(s) outside the column's declared shape:", misshapen,
-               "every figure is a range over its scope, or n/a")
+    reporter.report("K-30", "figure cell(s) outside the column's declared shape:", misshapen,
+                    "every figure is a range over its scope, or n/a")
 
     unread: list[str] = []
-    ends: list[tuple[bool, int, int]] = []
+    term_ranges: list[tuple[bool, int, int]] = []
     for row, scope in TERMS:
         hits = [ln for ln in doc.lines if ln.startswith("|") and row in ln]
         if len(hits) != 1:
@@ -240,62 +240,62 @@ def _band(ctx: Context) -> None:
         if not m:
             unread.append(f"'{row}': the clause '{clauses[0].strip()}' states no range")
             continue
-        ends.append((m.group(1) == "+", int(m.group(2)), int(m.group(3))))
-    rep.report("K-31", "dominant term(s) whose row or figure the big table no longer carries:",
-               unread, f"all {len(TERMS)} dominant terms read their own row")
-    ctx.shared["ends"] = ends
+        term_ranges.append((m.group(1) == "+", int(m.group(2)), int(m.group(3))))
+    reporter.report("K-31", "dominant term(s) whose row or figure the big table no longer carries:",
+                    unread, f"all {len(TERMS)} dominant terms read their own row")
+    ctx.shared["performance_term_ranges"] = term_ranges
 
-    band_m = BAND_RE.search(raw)
+    band_match = BAND_RE.search(raw)
     credit_rows = list(CREDIT_RE.finditer(raw))
 
     if unread:
         # reported above; without every term there is no product to compare against
         return
-    if not band_m or len(credit_rows) != 2:
-        rep.report("K-32", "unreadable compound(s):",
-                   ["the general-scalar band or its credit table is not in the form "
-                    "this check reads"])
+    if not band_match or len(credit_rows) != 2:
+        reporter.report("K-32", "unreadable compound(s):",
+                        ["the general-scalar band or its credit table is not in the form "
+                         "this check reads"])
         return
 
     # the better end takes every term's smaller figure and the worse end every term's
     # larger, gains included: the pairing rule, not a choice of which end to be kind at
     product: dict[str, int] = {}
     for end in ("Better", "Worse"):
-        p = 1.0
-        for gain, lo, hi in ends:
-            v = lo if end == "Better" else hi
-            p *= (1 + v / 100) if gain else (1 - v / 100)
-        product[end] = round((1 - p) * 100)
-    band = {"Better": int(band_m.group(1)), "Worse": int(band_m.group(2))}
+        throughput_ratio = 1.0
+        for is_gain, low_pct, high_pct in term_ranges:
+            change_pct = low_pct if end == "Better" else high_pct
+            throughput_ratio *= (1 + change_pct / 100) if is_gain else (1 - change_pct / 100)
+        product[end] = round((1 - throughput_ratio) * 100)
+    band = {"Better": int(band_match.group(1)), "Worse": int(band_match.group(2))}
 
-    stale = [c for c in credit_rows if int(c.group(2)) != product[c.group(1)]]
+    stale = [credit for credit in credit_rows if int(credit.group(2)) != product[credit.group(1)]]
     if stale and ctx.fix:
         def repair(m: re.Match[str]) -> str:
             end = m.group(1)
             return f"| {end} | −{product[end]}% | {m.group(3)} points {m.group(4)} |"
         ctx.fixed[PERF] = CREDIT_RE.sub(repair, raw)
-        for c in stale:
-            rep.line(f"fixed: {c.group(1)} product: {c.group(2)}% -> {product[c.group(1)]}%")
+        for credit in stale:
+            reporter.line(f"fixed: {credit.group(1)} product: {credit.group(2)}% -> {product[credit.group(1)]}%")
     else:
-        rep.report("K-32", "product cell(s) disagreeing with the rows they compound:",
-                   [f"{c.group(1)}: the table says {c.group(2)}%, the rows compound to "
-                    f"{product[c.group(1)]}%" for c in stale],
-                   f"the general-scalar band stands {product['Better']}% to "
-                   f"{product['Worse']}% by its rows")
+        reporter.report("K-32", "product cell(s) disagreeing with the rows they compound:",
+                        [f"{credit.group(1)}: the table says {credit.group(2)}%, the rows compound to "
+                         f"{product[credit.group(1)]}%" for credit in stale],
+                        f"the general-scalar band stands {product['Better']}% to "
+                        f"{product['Worse']}% by its rows")
 
     # the band is optimistic where it is nearer zero than the product and conservative
     # where it is further, so neither the gap nor its sense is free to state
     miscredited: list[str] = []
-    for c in credit_rows:
-        end = c.group(1)
-        gap = abs(band[end] - product[end])
-        want = "optimistic" if band[end] < product[end] else "conservative"
-        if int(c.group(3)) != gap or c.group(4) != want:
+    for credit in credit_rows:
+        end = credit.group(1)
+        gap_points = abs(band[end] - product[end])
+        expected_credit = "optimistic" if band[end] < product[end] else "conservative"
+        if int(credit.group(3)) != gap_points or credit.group(4) != expected_credit:
             miscredited.append(
-                f"{end}: the table credits {c.group(3)} points {c.group(4)}, "
-                f"the band stands {gap} points {want} of the product")
-    rep.report("K-33", "credit(s) the band and the product do not support:", miscredited,
-               "every credit is the gap between the band and its product")
+                f"{end}: the table credits {credit.group(3)} points {credit.group(4)}, "
+                f"the band stands {gap_points} points {expected_credit} of the product")
+    reporter.report("K-33", "credit(s) the band and the product do not support:", miscredited,
+                    "every credit is the gap between the band and its product")
 
 
 WASM_CASES = ("Broad coverage", "Very high coverage")
@@ -348,18 +348,21 @@ def _wasm(ctx: Context) -> None:
                 problems.append(f"unknown or duplicate Wasm model case: {name}")
                 continue
             try:
-                f = float(cells[2])
-                wb, ww = (float(cell) for cell in cells[3].split(" / "))
-                hb, hw = (float(cell) for cell in cells[4].split(" / "))
+                coverage = float(cells[2])
+                min_slowdown, max_slowdown = (float(cell) for cell in cells[3].split(" / "))
+                min_overhead, max_overhead = (float(cell) for cell in cells[4].split(" / "))
             except ValueError:
                 problems.append(f"{name}: nonnumeric Wasm model assumption")
                 continue
-            if (not all(math.isfinite(v) for v in (f, wb, ww, hb, hw))
-                    or not 0 <= f <= 1 or not 1 <= wb <= ww or not 0 <= hb <= hw
-                    or not math.isfinite(f + (1 - f) * ww + hw)):
+            assumptions = (coverage, min_slowdown, max_slowdown, min_overhead, max_overhead)
+            if (not all(math.isfinite(value) for value in assumptions)
+                    or not 0 <= coverage <= 1
+                    or not 1 <= min_slowdown <= max_slowdown
+                    or not 0 <= min_overhead <= max_overhead
+                    or not math.isfinite(coverage + (1 - coverage) * max_slowdown + max_overhead)):
                 problems.append(f"{name}: invalid Wasm model domain or endpoint ordering")
                 continue
-            cases[name] = (f, wb, ww, hb, hw)
+            cases[name] = assumptions
         if set(cases) != set(WASM_CASES):
             problems.append("Wasm model must contain each declared coverage case exactly once")
     if len(bands) == 1:
@@ -367,46 +370,49 @@ def _wasm(ctx: Context) -> None:
         if not 0 <= native_better <= native_worse < 100:
             problems.append("Wasm model native scalar penalties must be ordered in [0, 100)")
     if problems:
-        ctx.rep.report("K-111", "unreadable Wasm performance model:", problems)
+        ctx.reporter.report("K-111", "unreadable Wasm performance model:", problems)
         return
 
-    native = tuple(1 - int(v) / 100 for v in bands[0].groups())
+    native_ratios = tuple(1 - int(v) / 100 for v in bands[0].groups())
     rows = [WASM_RESULT_HEADER]
-    conventional: list[int] = []
+    conventional_penalties: list[int] = []
 
-    def penalty(ratio: float) -> int:
+    def penalty_pct(ratio: float) -> int:
         return round(100 * (1 - ratio))
 
-    def band(values: tuple[int, int]) -> str:
+    def format_band(values: tuple[int, int]) -> str:
         return f"−{values[0]}% to −{values[1]}%"
 
     for name in WASM_CASES:
-        f, wb, ww, hb, hw = cases[name]
-        fb, fw = f + (1 - f) * wb + hb, f + (1 - f) * ww + hw
-        base = (penalty(1 / wb), penalty(1 / ww))
-        selected = (penalty(1 / fb), penalty(1 / fw))
-        cross = (penalty(native[0] / fb), penalty(native[1] / fw))
-        conventional.extend(cross)
-        rows.append(f"| {name} | {band(base)} | {band(selected)} | {band(cross)} |")
-    wanted = "\n".join(rows)
+        coverage, min_slowdown, max_slowdown, min_overhead, max_overhead = cases[name]
+        min_time = coverage + (1 - coverage) * min_slowdown + min_overhead
+        max_time = coverage + (1 - coverage) * max_slowdown + max_overhead
+        unaccelerated = (penalty_pct(1 / min_slowdown), penalty_pct(1 / max_slowdown))
+        selected = (penalty_pct(1 / min_time), penalty_pct(1 / max_time))
+        vs_conventional = (penalty_pct(native_ratios[0] / min_time),
+                           penalty_pct(native_ratios[1] / max_time))
+        conventional_penalties.extend(vs_conventional)
+        rows.append(f"| {name} | {format_band(unaccelerated)} | {format_band(selected)} | "
+                    f"{format_band(vs_conventional)} |")
+    expected_table = "\n".join(rows)
     summary = (archetypes[0].group(1)
-               + f"**{band((min(conventional), max(conventional)))}**"
+               + f"**{format_band((min(conventional_penalties), max(conventional_penalties)))}**"
                + archetypes[0].group(2))
     stale: list[str] = []
     repaired = raw
-    if blocks["results"].group(1) != wanted:
+    if blocks["results"].group(1) != expected_table:
         stale.append("Wasm result table disagrees with authored assumptions/native band")
-        m = blocks["results"]
-        repaired = repaired[:m.start(1)] + wanted + repaired[m.end(1):]
+        result_block = blocks["results"]
+        repaired = repaired[:result_block.start(1)] + expected_table + repaired[result_block.end(1):]
     if archetypes[0].group() != summary:
         stale.append("Wasm archetype band disagrees with modeled coverage cases")
         repaired = WASM_ARCHETYPE_RE.sub(lambda _: summary, repaired)
     if stale and ctx.fix:
         ctx.fixed[PERF] = repaired
-        ctx.rep.line("fixed: Wasm modeled penalties from authored assumptions and native band")
+        ctx.reporter.line("fixed: Wasm modeled penalties from authored assumptions and native band")
         stale = []
-    ctx.rep.report("K-111", "stale Wasm modeled penalties:", stale,
-                   "Wasm modeled penalties follow their assumptions and comparator")
+    ctx.reporter.report("K-111", "stale Wasm modeled penalties:", stale,
+                        "Wasm modeled penalties follow their assumptions and comparator")
 
 
 WASM_SCALAR_HEADER = (
@@ -431,61 +437,62 @@ def _wasm_scalar(ctx: Context) -> None:
     start, end = "<!-- wasm-scalar-inputs -->", "<!-- /wasm-scalar-inputs -->"
     blocks = list(re.finditer(re.escape(start) + r"\n(.*?)\n" + re.escape(end),
                               raw, re.DOTALL))
-    native = list(BAND_RE.finditer(raw))
+    native_bands = list(BAND_RE.finditer(raw))
     sites = [list(pattern.finditer(raw)) for pattern in WASM_SCALAR_SITES]
     problems: list[str] = []
     if raw.count(start) != 1 or raw.count(end) != 1 or len(blocks) != 1:
         problems.append("scalar Wasm target requires one complete input block")
-    if len(native) != 1 or any(len(matches) != 1 for matches in sites):
+    if len(native_bands) != 1 or any(len(matches) != 1 for matches in sites):
         problems.append("scalar Wasm target requires one native band and both headline sites")
     if problems:
-        ctx.rep.report("K-112", "unreadable scalar Wasm target:", problems)
+        ctx.reporter.report("K-112", "unreadable scalar Wasm target:", problems)
         return
     lines = blocks[0].group(1).splitlines()
     if len(lines) != 3 or "\n".join(lines[:2]) != WASM_SCALAR_HEADER:
-        ctx.rep.report("K-112", "unreadable scalar Wasm target:",
-                       ["scalar Wasm input header or single assumption row is malformed"])
+        ctx.reporter.report("K-112", "unreadable scalar Wasm target:",
+                            ["scalar Wasm input header or single assumption row is malformed"])
         return
     cells = [cell.strip() for cell in lines[2].split("|")]
     if len(cells) != 4 or cells[0] or cells[-1]:
-        ctx.rep.report("K-112", "unreadable scalar Wasm target:", ["expected two cells"])
+        ctx.reporter.report("K-112", "unreadable scalar Wasm target:", ["expected two cells"])
         return
     try:
-        pb, pw = (float(cell) for cell in cells[1].split(" / "))
-        gb, gw = (float(cell) for cell in cells[2].split(" / "))
-        nb, nw = (int(value) for value in native[0].groups())
+        min_penalty, max_penalty = (float(cell) for cell in cells[1].split(" / "))
+        max_gain, min_gain = (float(cell) for cell in cells[2].split(" / "))
+        min_native, max_native = (int(value) for value in native_bands[0].groups())
     except ValueError as exc:
-        ctx.rep.report("K-112", "unreadable scalar Wasm target:", [str(exc)])
+        ctx.reporter.report("K-112", "unreadable scalar Wasm target:", [str(exc)])
         return
-    if (not all(math.isfinite(value) for value in (pb, pw, gb, gw))
-            or not 0 <= nb <= nw < 100 or not 0 <= pb <= pw < 100
-            or not 1 <= gw <= gb or pb < nb or pw < nw):
-        ctx.rep.report("K-112", "unreadable scalar Wasm target:",
-                       ["invalid domain, endpoint order or reference/native relation"])
+    if (not all(math.isfinite(value) for value in (min_penalty, max_penalty, max_gain, min_gain))
+            or not 0 <= min_native <= max_native < 100 or not 0 <= min_penalty <= max_penalty < 100
+            or not 1 <= min_gain <= max_gain or min_penalty < min_native or max_penalty < max_native):
+        ctx.reporter.report("K-112", "unreadable scalar Wasm target:",
+                            ["invalid domain, endpoint order or reference/native relation"])
         return
-    penalties = [round(100 * (1 - min(1 - n / 100, (1 - p / 100) * g)))
-                 for n, p, g in ((nb, pb, gb), (nw, pw, gw))]
-    wanted = f"**−{penalties[0]}% to −{penalties[1]}%**"
+    endpoints = ((min_native, min_penalty, max_gain), (max_native, max_penalty, min_gain))
+    penalties = [round(100 * (1 - min(1 - native_pct / 100, (1 - reference_pct / 100) * gain)))
+                 for native_pct, reference_pct, gain in endpoints]
+    expected_headline = f"**−{penalties[0]}% to −{penalties[1]}%**"
     repaired = raw
     stale: list[str] = []
     for pattern, matches in zip(WASM_SCALAR_SITES, sites, strict=True):
         match = matches[0]
-        replacement = match.group(1) + wanted + match.group(2)
+        replacement = match.group(1) + expected_headline + match.group(2)
         if match.group() != replacement:
             stale.append("scalar Wasm headline disagrees with incremental target/native ceiling")
             repaired = pattern.sub(lambda _, value=replacement: value, repaired)
     if stale and ctx.fix:
         ctx.fixed[PERF] = repaired
-        ctx.rep.line("fixed: scalar Wasm headline targets from authored inputs and native ceiling")
+        ctx.reporter.line("fixed: scalar Wasm headline targets from authored inputs and native ceiling")
         stale = []
-    ctx.rep.report("K-112", "stale scalar Wasm targets:", stale,
-                   "scalar Wasm headlines follow their inputs without double-counting hardware")
+    ctx.reporter.report("K-112", "stale scalar Wasm targets:", stale,
+                        "scalar Wasm headlines follow their inputs without double-counting hardware")
 
 
 def run(ctx: Context) -> None:
-    ctx.rep.line(HEADING)
+    ctx.reporter.line(HEADING)
     _band(ctx)
     _placement(ctx)
     _wasm(ctx)
     _wasm_scalar(ctx)
-    ctx.rep.line()
+    ctx.reporter.line()

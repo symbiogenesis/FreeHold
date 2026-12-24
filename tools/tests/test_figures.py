@@ -36,24 +36,25 @@ def _live() -> Context:
     """
     root = corpus_mod.find_root()
     corpus = corpus_mod.load(root)
-    reg = read_register(corpus)
-    art = read_artifacts(corpus)
-    ctx = Context(root=root, corpus=corpus, reg=reg, art=art, rep=Reporter())
+    requirements = read_register(corpus)
+    artifacts = read_artifacts(corpus)
+    ctx = Context(root=root, corpus=corpus, requirements=requirements,
+                  artifacts=artifacts, reporter=Reporter())
     views.run(ctx)
     confers.run(ctx)
     counts.run(ctx)
     return ctx
 
 
-def _tag_expected(reg: Register) -> dict[str, str]:
+def _tag_expected(requirements: Register) -> dict[str, str]:
     """The tag-plane values, from the two register fields that fix them.
 
     Deliberately the same arithmetic counts_tagplane.tag_plane performs: the test must
     compute the expected spellings independently of the code under test, and a
     drift between the two is this test failing loudly, which is the point.
     """
-    granule = counts.GRANULE_RE.search(reg.body.get("R-15-203", ""))
-    payload = counts.PAYLOAD_RE.search(reg.body.get("R-15-181a", ""))
+    granule = counts.GRANULE_RE.search(requirements.body.get("R-15-203", ""))
+    payload = counts.PAYLOAD_RE.search(requirements.body.get("R-15-181a", ""))
     if granule is None or payload is None:
         raise AssertionError("the register no longer fixes the granule and payload "
                              "the tag-plane claims derive from")
@@ -183,15 +184,15 @@ def _find_all_equals_finditer() -> None:
 def _claims_closure() -> None:
     ctx = _live()
     for file, quantity, style, pattern in counts.CLAIMS:
-        expected = (figures.words(ctx.q[quantity]) if style == "words"
-                    else str(ctx.q[quantity]))
+        expected = (figures.words(ctx.quantities[quantity]) if style == "words"
+                    else str(ctx.quantities[quantity]))
         _closure(file, pattern, expected, ctx.corpus.by_name[file].raw,
                  f"claim '{quantity}'")
 
 
 def _tag_plane_closure() -> None:
     ctx = _live()
-    expected = _tag_expected(ctx.reg)
+    expected = _tag_expected(ctx.requirements)
     for file, key, pattern in counts.TAG_PLANE:
         _closure(file, pattern, expected[key], ctx.corpus.by_name[file].raw,
                  f"tag-plane '{key}'")

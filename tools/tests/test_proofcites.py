@@ -264,8 +264,8 @@ def _a_flag_before_a_brace_is_the_braces() -> None:
 
 def _context(root: Path) -> Context:
     corpus = corpus_mod.load(root)
-    return Context(root=root, corpus=corpus, reg=read_register(corpus),
-                   art=read_artifacts(corpus), rep=Reporter())
+    return Context(root=root, corpus=corpus, requirements=read_register(corpus),
+                   artifacts=read_artifacts(corpus), reporter=Reporter())
 
 
 def _k108(artifact: str) -> list[str]:
@@ -275,7 +275,7 @@ def _k108(artifact: str) -> list[str]:
         citations.run(ctx)
     out: list[str] = []
     collecting = False
-    for line in ctx.rep.out:
+    for line in ctx.reporter.out:
         if line.startswith("FAIL K-108:"):
             collecting = True
         elif collecting and line.startswith("       "):

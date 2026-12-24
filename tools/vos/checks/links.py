@@ -123,8 +123,8 @@ def licence_findings(corpus: Corpus) -> tuple[int, list[str]]:
 
 
 def run(ctx: Context) -> None:
-    rep, corpus = ctx.rep, ctx.corpus
-    rep.line(HEADING)
+    reporter, corpus = ctx.reporter, ctx.corpus
+    reporter.line(HEADING)
 
     bundle = ctx.shared.get("bundle")
     sail_id = ctx.shared.get("sail_source_identity")
@@ -147,12 +147,12 @@ def run(ctx: Context) -> None:
         lychee_future = pool.submit(run_lychee)
         source_future = pool.submit(source_refs.findings, ctx.root, corpus, sail_bundle=sail_arg)
         dead = lychee_future.result() + source_future.result()
-    rep.report("K-12", "dead link(s):", dead,
-               "Markdown and source-comment links resolve; fragments name headings, "
-               "anchors or supported source declarations")
+    reporter.report("K-12", "dead link(s):", dead,
+                    "Markdown and source-comment links resolve; fragments name headings, "
+                    "anchors or supported source declarations")
 
     count, findings = licence_findings(corpus)
     ctx.shared["licence_texts"] = count
-    rep.report("K-80", "licence text(s) the repository does not carry:", findings,
-               f"all {count} licence texts the third-party page locates are tracked files")
-    rep.line()
+    reporter.report("K-80", "licence text(s) the repository does not carry:", findings,
+                    f"all {count} licence texts the third-party page locates are tracked files")
+    reporter.line()

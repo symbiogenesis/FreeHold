@@ -153,8 +153,8 @@ AGENDAS: list[Agenda] = [
 
 
 def run(ctx: Context) -> None:
-    rep, reg, art = ctx.rep, ctx.reg, ctx.art
-    rep.line(HEADING)
+    reporter, requirements, artifacts = ctx.reporter, ctx.requirements, ctx.artifacts
+    reporter.line(HEADING)
 
     # --- the crown-jewel inventory: rows against the requirements conferring it ------
     #
@@ -164,7 +164,7 @@ def run(ctx: Context) -> None:
     # the register never did. Conferral is the whole membership rule, so a row standing
     # behind no conferring requirement is the view legislating, which a derived view
     # may not do. Rows only: the theorem table is targets, not specifications.
-    cj_confer = [i for i in reg.ids if CJ_VOCAB.search(reg.body[i])]
+    cj_confer = [i for i in requirements.ids if CJ_VOCAB.search(requirements.body[i])]
 
     # Each row's citations are read once and asked two questions. K-18 asks whether one
     # of them confers, which is the direction below; the formal-discharge agenda asks
@@ -172,43 +172,43 @@ def run(ctx: Context) -> None:
     # requirement the inventory names is one the review gate already reads.
     cj_cited: set[str] = set()
     rowless: list[str] = []
-    for row in art.cj_rows:
+    for row in artifacts.cj_rows:
         tokens = REQ_TOKEN_RE.findall(row)
         cj_cited.update(tokens)
         if not any(c in cj_confer for c in tokens):
             rowless.append(f"row {row.split('|')[1].strip()}: {row.split('|')[2].strip()}")
 
-    rep.report("K-18", "crown-jewel row(s) no requirement confers:", rowless,
-               f"every row cites one of the {len(cj_confer)} requirements that confer the status")
+    reporter.report("K-18", "crown-jewel row(s) no requirement confers:", rowless,
+                    f"every row cites one of the {len(cj_confer)} requirements that confer the status")
 
-    rep.report("K-19", "Accept-line crown-jewel assertion(s) neither conferred nor dispositioned:",
-               [f"{i} asserts the status in a criterion and confers on no entry line"
-                for i in reg.ids
-                if CJ_VOCAB.search(reg.accept_text[i])
-                and i not in cj_confer and i not in CJ_ACCEPT_DISPOSITION],
-               "every Accept-line use of the status is a conferrer's or dispositioned")
+    reporter.report("K-19", "Accept-line crown-jewel assertion(s) neither conferred nor dispositioned:",
+                    [f"{i} asserts the status in a criterion and confers on no entry line"
+                     for i in requirements.ids
+                     if CJ_VOCAB.search(requirements.accept_text[i])
+                     and i not in cj_confer and i not in CJ_ACCEPT_DISPOSITION],
+                    "every Accept-line use of the status is a conferrer's or dispositioned")
 
     # --- the fail-closed seam register --------------------------------------------
     #
     # The R-17-030 seam entries name the requirements whose refusals they compose.
     # Every conferred refusal needs a seam, and every seam needs at least one
     # requirement that confers a refusal.
-    fc_seams = [i for i in reg.ids if _FC_SEAM_RE.search(reg.body[i])]
-    fc_confer = list(reg.confers.get("Fail-closed", {}))
+    fc_seams = [i for i in requirements.ids if _FC_SEAM_RE.search(requirements.body[i])]
+    fc_confer = list(requirements.confers.get("Fail-closed", {}))
     fc_cited: dict[str, str] = {}
     for seam in fc_seams:
-        for token in REQ_TOKEN_RE.findall(reg.body[seam]):
+        for token in REQ_TOKEN_RE.findall(requirements.body[seam]):
             fc_cited[token] = seam
 
-    rep.report("K-20", "fail-closed conferral(s) no seam collects:",
-               [f"{i} confers a refusal no R-17-030 seam names"
-                for i in fc_confer if i not in fc_cited],
-               f"all {len(fc_confer)} conferred refusals reach the register")
+    reporter.report("K-20", "fail-closed conferral(s) no seam collects:",
+                    [f"{i} confers a refusal no R-17-030 seam names"
+                     for i in fc_confer if i not in fc_cited],
+                    f"all {len(fc_confer)} conferred refusals reach the register")
 
-    rep.report("K-21", "fail-closed seam(s) no requirement confers:",
-               [f"{s} composes a refusal no requirement confers" for s in fc_seams
-                if not any(c in fc_confer for c in REQ_TOKEN_RE.findall(reg.body[s]))],
-               f"all {len(fc_seams)} seams stand on a conferred refusal")
+    reporter.report("K-21", "fail-closed seam(s) no requirement confers:",
+                    [f"{s} composes a refusal no requirement confers" for s in fc_seams
+                     if not any(c in fc_confer for c in REQ_TOKEN_RE.findall(requirements.body[s]))],
+                    f"all {len(fc_seams)} seams stand on a conferred refusal")
 
     # --- the RoT-fresh enumeration --------------------------------------------------
     #
@@ -216,12 +216,12 @@ def run(ctx: Context) -> None:
     # so the citation and the membership are two readings rather than one: K-22 decides
     # that a conferral names the entry collecting it, and K-73 below decides that the
     # state it names is one that entry carries.
-    rot = reg.confers.get("RoT-fresh", {})
+    rot = requirements.confers.get("RoT-fresh", {})
     rf_confer = list(rot)
-    rep.report("K-22", "RoT-fresh conferral(s) not naming the enumeration:",
-               [f"{i} confers freshness without citing R-10-013"
-                for i in rf_confer if not _ROT_ENUM_RE.search(rot[i])],
-               f"all {len(rf_confer)} conferred states name the enumeration")
+    reporter.report("K-22", "RoT-fresh conferral(s) not naming the enumeration:",
+                    [f"{i} confers freshness without citing R-10-013"
+                     for i in rf_confer if not _ROT_ENUM_RE.search(rot[i])],
+                    f"all {len(rf_confer)} conferred states name the enumeration")
 
     # --- and its states, against the conferrals that name them ----------------------
     #
@@ -239,7 +239,7 @@ def run(ctx: Context) -> None:
     # finding rather than a comparison quietly made against nothing.
     states: list[str] = []
     disagree: list[str] = []
-    enumerated = _ROT_STATES_RE.search(reg.body.get("R-10-013", ""))
+    enumerated = _ROT_STATES_RE.search(requirements.body.get("R-10-013", ""))
     if enumerated is None:
         disagree.append("R-10-013 no longer enumerates its states in a form this rule "
                         "reads")
@@ -258,10 +258,10 @@ def run(ctx: Context) -> None:
                 named.add(state.group(1))
         disagree += [f"R-10-013 enumerates '{s}' and no requirement confers it"
                      for s in states if s not in named]
-    rep.report("K-73", "freshness state(s) the enumeration and its conferrals disagree "
-               "on:", disagree,
-               f"all {len(states)} states R-10-013 enumerates stand on a conferral, and "
-               "every conferral names one")
+    reporter.report("K-73", "freshness state(s) the enumeration and its conferrals disagree "
+                    "on:", disagree,
+                    f"all {len(states)} states R-10-013 enumerates stand on a conferral, and "
+                    "every conferral names one")
 
     # --- the agenda: what the vocabulary catches and the conferral did not -----------
     held_by_agenda = {
@@ -272,10 +272,10 @@ def run(ctx: Context) -> None:
     for agenda in AGENDAS:
         vocab = re.compile(agenda["vocab"], re.IGNORECASE)
         held = held_by_agenda[agenda["name"]] | set(agenda["ruling"]) | set(agenda["disposition"])
-        rep.report("K-23", f"{agenda['name']} candidate(s) neither conferred nor dispositioned:",
-                   [f"{i} uses the vocabulary of {agenda['name']} and is in no column"
-                    for i in reg.ids if vocab.search(reg.body[i]) and i not in held],
-                   f"every {agenda['name']} candidate is conferred, collected, or dispositioned")
+        reporter.report("K-23", f"{agenda['name']} candidate(s) neither conferred nor dispositioned:",
+                        [f"{i} uses the vocabulary of {agenda['name']} and is in no column"
+                         for i in requirements.ids if vocab.search(requirements.body[i]) and i not in held],
+                        f"every {agenda['name']} candidate is conferred, collected, or dispositioned")
 
     # --- the suppressions themselves, against the entries they name -----------------
     #
@@ -297,21 +297,21 @@ def run(ctx: Context) -> None:
     for agenda in AGENDAS:
         vocab = re.compile(agenda["vocab"], re.IGNORECASE)
         for i in [*agenda["ruling"], *agenda["disposition"]]:
-            if i not in reg.id_set:
+            if i not in requirements.id_set:
                 dead.append(f"{i} is held out of the {agenda['name']} agenda and is no live requirement")
-            elif not vocab.search(reg.body[i]):
+            elif not vocab.search(requirements.body[i]):
                 dead.append(f"{i} is held out of the {agenda['name']} agenda, "
                             "whose vocabulary its entry no longer carries")
     for i in CJ_ACCEPT_DISPOSITION:
-        if i not in reg.id_set:
+        if i not in requirements.id_set:
             dead.append(f"{i} is dispositioned for a crown-jewel criterion and is no live requirement")
-        elif not CJ_VOCAB.search(reg.accept_text[i]) or i in cj_confer:
+        elif not CJ_VOCAB.search(requirements.accept_text[i]) or i in cj_confer:
             dead.append(f"{i} is dispositioned for a crown-jewel criterion it no longer states")
 
     dispositions = sum(len(a["disposition"]) for a in AGENDAS)
-    rep.report("K-45", "suppression(s) standing over a finding no check would make:", dead,
-               f"all {dispositions + len(CJ_ACCEPT_DISPOSITION)} dispositions and every ruling "
-               "suppress a live finding")
+    reporter.report("K-45", "suppression(s) standing over a finding no check would make:", dead,
+                    f"all {dispositions + len(CJ_ACCEPT_DISPOSITION)} dispositions and every ruling "
+                    "suppress a live finding")
 
     # The RoT-fresh agenda's own count, and the critique's claim over it is about that
     # agenda rather than about whichever row sits second. Read by name, so a fourth
@@ -329,4 +329,4 @@ def run(ctx: Context) -> None:
         dispositions=dispositions,
         rot_cases=len(by_name["RoT-fresh"]["disposition"]),
     )
-    rep.line()
+    reporter.line()

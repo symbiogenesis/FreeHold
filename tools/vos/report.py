@@ -27,12 +27,12 @@ class Reporter:
         grouped summary lines rather than one line per finding (as in `typecheck.py`).
         """
         self.decisions.append(rule)
-        found = [str(i) for i in items if i]
+        found = [str(item) for item in items if item]
         if found:
             total = len(found) if count is None else count
             self.findings += total
             self.out.append(f"{pad}FAIL {rule}: {total} {label}")
-            self.out.extend(f"{pad}       {f}" for f in found)
+            self.out.extend(f"{pad}       {finding}" for finding in found)
         else:
             self.out.append(f"{pad}ok {rule}: {ok or label}")
 
@@ -44,19 +44,21 @@ def sites(name: str, lines: list[int], cap: int = 12) -> str:
     return f"{name}: {len(lines)} line(s): {shown}"
 
 
-def apart(ref: str, commit: str) -> tuple[str, str]:
+def abbreviate_revisions(ref: str, commit: str) -> tuple[str, str]:
     """Truncate two revision strings to at least 12 hex digits and past any shared prefix."""
     if ref == commit:
         return ref[:12], commit[:12]
-    shown = max(12, next((i + 1 for i, (a, b) in enumerate(zip(ref, commit, strict=False))
-                          if a != b), min(len(ref), len(commit)) + 1))
-    return ref[:shown], commit[:shown]
+    differing_digits = (position for position, (left, right)
+                        in enumerate(zip(ref, commit, strict=False), start=1) if left != right)
+    prefix_length = max(12, next(differing_digits, min(len(ref), len(commit)) + 1))
+    return ref[:prefix_length], commit[:prefix_length]
 
 
-def diverges(expected: str, held: str) -> int:
-    """Return the 1-based line number where `expected` and `held` first differ."""
-    mine, theirs = expected.splitlines(), held.splitlines()
-    for i, (a, b) in enumerate(zip(mine, theirs, strict=False), start=1):
-        if a != b:
-            return i
-    return min(len(mine), len(theirs)) + 1
+def first_differing_line(expected: str, actual: str) -> int:
+    """Return the 1-based line number where `expected` and `actual` first differ."""
+    expected_lines, actual_lines = expected.splitlines(), actual.splitlines()
+    paired_lines = zip(expected_lines, actual_lines, strict=False)
+    for line_number, (expected_line, actual_line) in enumerate(paired_lines, start=1):
+        if expected_line != actual_line:
+            return line_number
+    return min(len(expected_lines), len(actual_lines)) + 1

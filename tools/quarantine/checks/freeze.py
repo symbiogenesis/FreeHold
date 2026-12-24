@@ -27,7 +27,7 @@ HEADING = "=== freeze: the measurement instrument against its contract ==="
 
 def run(ctx: Context) -> None:
     """Run K-77 and record enumeration and relation sizes in `ctx.shared`."""
-    rep = ctx.rep
+    rep = ctx.reporter
     rep.line(HEADING)
 
     # Read from the tracked corpus so an untracked or index-deleted file does not pass.

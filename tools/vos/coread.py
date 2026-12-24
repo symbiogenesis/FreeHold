@@ -45,54 +45,59 @@ def digest(text: str) -> str:
 def spans(corpus: Corpus) -> dict[str, str]:
     """Return `{bookmark_id: owned_prose_text}` for every unfenced bookmark in [spec.md](../../docs/spec.md)."""
     doc = corpus.by_name[PROSE]
-    at = corpus.prose_anchors
-    boundaries = sorted(at.keys() | {i for i, _ in doc.headings} | {len(doc.lines)})
-    out: dict[str, str] = {}
+    anchors_by_line = corpus.prose_anchors
+    boundaries = sorted(anchors_by_line.keys() | {i for i, _ in doc.headings} | {len(doc.lines)})
+    text_by_bookmark: dict[str, str] = {}
     for start, end in pairwise(boundaries):
-        if start not in at:
+        if start not in anchors_by_line:
             continue
         text = "\n".join(doc.lines[start:end])
-        for ident in at[start]:
-            out[ident] = text
-    return out
+        for ident in anchors_by_line[start]:
+            text_by_bookmark[ident] = text
+    return text_by_bookmark
 
 
 def bookmarks(corpus: Corpus, reg: Register) -> dict[str, list[str]]:
     """Return the sorted prose bookmarks cited by each requirement."""
-    carried: dict[str, list[str]] = {}
+    bookmarks_by_base: dict[str, list[str]] = {}
     for ident in corpus.anchor_count:
         if _PROSE_ID_RE.match(ident):
-            carried.setdefault(_CITATION_SUFFIX_RE.sub(r"\1", ident), []).append(ident)
+            bookmarks_by_base.setdefault(_CITATION_SUFFIX_RE.sub(r"\1", ident), []).append(ident)
 
-    out: dict[str, list[str]] = {}
+    bookmarks_by_requirement: dict[str, list[str]] = {}
     for ident in reg.ids:
         derived = "r" + ident[1:].lower()
-        targets = set(carried.get(derived, ()))
+        targets = set(bookmarks_by_base.get(derived, ()))
         trace = reg.trace_of.get(ident, "")
         if "(spec.md#" in trace:
-            targets.update(a for a in _TRACE_ANCHOR_RE.findall(trace) if a in corpus.anchor_count)
-        out[ident] = sorted(targets)
-    return out
+            targets.update(anchor for anchor in _TRACE_ANCHOR_RE.findall(trace)
+                           if anchor in corpus.anchor_count)
+        bookmarks_by_requirement[ident] = sorted(targets)
+    return bookmarks_by_requirement
 
 
 def pairs(corpus: Corpus, reg: Register) -> dict[str, tuple[str, str]]:
     """Return `{requirement_id: (prose_text, entry_text)}` for every requirement in `reg`."""
-    by_span = spans(corpus)
-    marks = bookmarks(corpus, reg)
-    return {ident: ("\n".join(by_span[t] for t in marks[ident]), entry_text(reg, ident))
-            for ident in reg.ids}
+    text_by_bookmark = spans(corpus)
+    bookmarks_by_requirement = bookmarks(corpus, reg)
+    return {
+        ident: ("\n".join(text_by_bookmark[bookmark] for bookmark in bookmarks_by_requirement[ident]),
+                entry_text(reg, ident))
+        for ident in reg.ids
+    }
 
 
 def entry_text(reg: Register, ident: str) -> str:
     """Return the co-read text of `ident` (body, acceptance criteria, and conferrals, excluding `· Trace:`)."""
     parts = [reg.body.get(ident, ""), reg.accept_text.get(ident, "")]
     parts += [reg.confers.get(kind, {}).get(ident, "") for kind in _CONFERRAL_KINDS]
-    return " ".join(p for p in parts if p)
+    return " ".join(part for part in parts if part)
 
 
 def current(corpus: Corpus, reg: Register) -> dict[str, tuple[str, str]]:
     """Return `{requirement_id: (prose_digest, entry_digest)}` for the current tree."""
-    return {i: (digest(p), digest(e)) for i, (p, e) in pairs(corpus, reg).items()}
+    return {ident: (digest(prose), digest(entry))
+            for ident, (prose, entry) in pairs(corpus, reg).items()}
 
 
 def read_ledger(root: Path, *, strict: bool = False) -> dict[str, tuple[str, str]]:
@@ -121,8 +126,8 @@ def read_ledger(root: Path, *, strict: bool = False) -> dict[str, tuple[str, str
 
 def write_ledger(root: Path, rows: dict[str, tuple[str, str]]) -> None:
     """Atomically write `rows` to [tools/co-read.json](../co-read.json), one requirement per line."""
-    body = ",\n".join(f'  {json.dumps(k)}: [{json.dumps(p)}, {json.dumps(e)}]'
-                      for k, (p, e) in rows.items())
+    body = ",\n".join(f'  {json.dumps(ident)}: [{json.dumps(prose_digest)}, {json.dumps(entry_digest)}]'
+                      for ident, (prose_digest, entry_digest) in rows.items())
     text = "{\n" + body + "\n}\n" if rows else "{}\n"
     path = root / LEDGER
     with contextlib.suppress(OSError):

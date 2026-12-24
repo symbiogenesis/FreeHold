@@ -548,8 +548,8 @@ def _checks_preserve_results_and_refresh_bytes() -> None:
     tree = {"README.md": "# Fixture\n", REGISTER: "# Register\n", evidence: "placeholder"}
     with sandbox_tree(tree) as root:
         found = corpus.load(root)
-        ctx = Context(root=root, corpus=found, reg=read_register(found),
-                      art=read_artifacts(found), rep=Reporter())
+        ctx = Context(root=root, corpus=found, requirements=read_register(found),
+                      artifacts=read_artifacts(found), reporter=Reporter())
         pin_ctx = replace(ctx, target_rule="K-81")
         interim_ctx = replace(ctx, target_rule="K-114")
         values = [gzip.compress(b"ordinary text\n"),

@@ -145,7 +145,7 @@ MUTANTS: tuple[Mutant, ...] = (
 
 def _context(root: Path, corpus: Corpus, reg: Register, art: Artifacts) -> Context:
     """Create a fresh [`Context`](../vos/checks/__init__.py#Context) with its own reporter."""
-    return Context(root=root, corpus=corpus, reg=reg, art=art, rep=Reporter())
+    return Context(root=root, corpus=corpus, requirements=reg, artifacts=art, reporter=Reporter())
 
 
 def _failed(rep: Reporter) -> set[str]:
@@ -157,8 +157,8 @@ def _rules(ctx: Context, rep: Reporter) -> None:
     """Run all quarantined check groups over the live tree."""
     for group in GROUPS:
         group.run(ctx)
-    rep.out.extend(ctx.rep.out)
-    rep.findings += ctx.rep.findings
+    rep.out.extend(ctx.reporter.out)
+    rep.findings += ctx.reporter.findings
 
 
 def _floors(ctx: Context, rep: Reporter) -> None:
@@ -234,7 +234,7 @@ def _one_mutant(mutant: Mutant, root: Path, corpus: Corpus, reg: Register,
                            "asked about it")
         for group in GROUPS:
             group.run(ctx)
-        failed = sorted(_failed(ctx.rep))
+        failed = sorted(_failed(ctx.reporter))
         if mutant.rule in failed:
             return Verdict(mutant, KILLED, f"the run reported {', '.join(failed)}")
         return Verdict(mutant, SURVIVED,
@@ -308,7 +308,7 @@ def run(root: Path, slow: bool = False) -> Reporter:
     _rules(ctx, rep)
     _floors(ctx, rep)
     _registry(ctx, rep)
-    _mutants(root, corpus, reg, art, rep, clean=ctx.rep.findings == 0)
+    _mutants(root, corpus, reg, art, rep, clean=ctx.reporter.findings == 0)
     _tests(rep, slow)
 
     if rep.findings:

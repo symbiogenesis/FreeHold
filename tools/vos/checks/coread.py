@@ -23,16 +23,16 @@ HEADING = "=== coread: every entry and its prose, read together as they now stan
 
 
 def run(ctx: Context) -> None:
-    rep = ctx.rep
-    rep.line(HEADING)
+    reporter = ctx.reporter
+    reporter.line(HEADING)
 
     try:
         ledger = coread.read_ledger(ctx.root, strict=True)
     except (OSError, ValueError) as error:
-        rep.report("K-61", "unreadable co-read ledger:", [f"{coread.LEDGER}: {error}"])
-        rep.line()
+        reporter.report("K-61", "unreadable co-read ledger:", [f"{coread.LEDGER}: {error}"])
+        reporter.line()
         return
-    live = coread.current(ctx.corpus, ctx.reg)
+    live = coread.current(ctx.corpus, ctx.requirements)
     empty = coread.digest("")
 
     findings: list[str] = []
@@ -72,7 +72,7 @@ def run(ctx: Context) -> None:
         if ident not in live
     ]
 
-    rep.report("K-61", "requirement(s) owed a reading against their prose:", findings,
-               f"all {len(live)} entries and the prose they cite were last read "
-               f"together as they now stand")
-    rep.line()
+    reporter.report("K-61", "requirement(s) owed a reading against their prose:", findings,
+                    f"all {len(live)} entries and the prose they cite were last read "
+                    f"together as they now stand")
+    reporter.line()

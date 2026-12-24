@@ -22,8 +22,8 @@ def core_classes(ctx: Context) -> None:
     3. Every unfenced `VLEN=n` token in the Markdown corpus names a non-zero `VLEN`
        present in the composed core classes.
     """
-    rep, reg = ctx.rep, ctx.reg
-    cc = coreclass.read(ctx.root, reg.body.get("R-15-113", ""))
+    reporter, requirements = ctx.reporter, ctx.requirements
+    cc = coreclass.read(ctx.root, requirements.body.get("R-15-113", ""))
 
     findings = [f"{site} no longer writes the core-class table in a form this rule reads"
                 for site, table in sorted(cc.stated.items()) if table is None]
@@ -70,8 +70,8 @@ def core_classes(ctx: Context) -> None:
         1 for table in cc.stated.values() if table is not None) + (
         (cc.declared is not None) + (cc.roster is not None))
     ctx.shared["vlen_tokens"] = tokens
-    rep.report("K-60", "core-class table site(s) that disagree:", findings,
-               f"the {len(coreclass.CLASSES)} core classes carry one vector geometry "
-               f"across all {len(cc.stated) + 1} sites that write it, the "
-               f"{len(cc.counts)} stated counts are the composed roster's, and every "
-               f"one of the corpus's {tokens} VLEN tokens is a composed geometry")
+    reporter.report("K-60", "core-class table site(s) that disagree:", findings,
+                    f"the {len(coreclass.CLASSES)} core classes carry one vector geometry "
+                    f"across all {len(cc.stated) + 1} sites that write it, the "
+                    f"{len(cc.counts)} stated counts are the composed roster's, and every "
+                    f"one of the corpus's {tokens} VLEN tokens is a composed geometry")

@@ -44,7 +44,7 @@ def cap_format(ctx: Context) -> None:
     Report-only: `model/` is `-text`, `R-15-007` is normative, and RTL/prose sites
     couple the width to surrounding slice expressions and prose claims.
     """
-    rep, reg = ctx.rep, ctx.reg
+    reporter, requirements = ctx.reporter, ctx.requirements
     fmt = capformat.read(ctx.root, ctx.shared.get("bundle"))
     findings: list[str] = []
 
@@ -80,7 +80,7 @@ def cap_format(ctx: Context) -> None:
         else:
             held += 1
 
-    entry = reg.body.get("R-15-007", "")
+    entry = requirements.body.get("R-15-007", "")
     if not entry:
         findings.append("R-15-007 is not declared, so the parameterization has no "
                         "normative statement to hold the transcriptions against")
@@ -142,12 +142,12 @@ def cap_format(ctx: Context) -> None:
             held += 1
     ctx.shared["cap_format_sites"] = held
 
-    rep.report("K-79", "capability-format site(s) disagreeing with the Sail "
-               "definition:", findings,
-               f"all {held} sites restating one of the "
-               f"{ctx.shared.get('cap_format_params', 0)} frozen capability-format "
-               f"parameters state what {capformat.CAP_FORMAT}, "
-               f"{capformat.CAP_COMMON} and {capformat.XLEN_FILE} fix, both packings "
-               f"and all {len(capformat.BUDGETS)} written-out budgets spend the "
-               f"capability's {want.get('cap_width', 0)} bits exactly over six "
-               "abutting fields, and the figures they derive are that arithmetic")
+    reporter.report("K-79", "capability-format site(s) disagreeing with the Sail "
+                    "definition:", findings,
+                    f"all {held} sites restating one of the "
+                    f"{ctx.shared.get('cap_format_params', 0)} frozen capability-format "
+                    f"parameters state what {capformat.CAP_FORMAT}, "
+                    f"{capformat.CAP_COMMON} and {capformat.XLEN_FILE} fix, both packings "
+                    f"and all {len(capformat.BUDGETS)} written-out budgets spend the "
+                    f"capability's {want.get('cap_width', 0)} bits exactly over six "
+                    "abutting fields, and the figures they derive are that arithmetic")

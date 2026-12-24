@@ -94,8 +94,8 @@ def kind_of(path: str) -> str:
 
 
 def run(ctx: Context) -> None:
-    rep, root = ctx.rep, ctx.root
-    rep.line(HEADING)
+    reporter, root = ctx.reporter, ctx.root
+    reporter.line(HEADING)
 
     declarations = DECLARATION_RE.findall(ctx.text(LICENSE_MAP))
 
@@ -125,9 +125,9 @@ def run(ctx: Context) -> None:
             fault = _fault(root, path, expected)
             if bool(fault):
                 faults.append(fault)
-    rep.report("K-52", "file(s) whose license mark is missing or misspelled:", faults,
-               f"all {len(markable)} markable files carry `{expected}` in their own "
-               "comment syntax")
+    reporter.report("K-52", "file(s) whose license mark is missing or misspelled:", faults,
+                    f"all {len(markable)} markable files carry `{expected}` in their own "
+                    "comment syntax")
 
     # the rulings, both directions
     dead = [f"`{kind}` is {where} and the repository carries no such file; a ruling "
@@ -135,12 +135,12 @@ def run(ctx: Context) -> None:
             for table, where in ((MARKABLE, "given a comment syntax"),
                                  (REFUSED, "refused by name"))
             for kind in table if kind not in seen]
-    rep.report("K-53", "file kind(s) with no ruling, or a ruling with no file:",
-               unruled + dead,
-               f"every kind of the {len(ctx.corpus.tracked)} tracked files is ruled on, "
-               f"by {len(MARKABLE)} comment syntaxes, {len(REFUSED)} refusals, and "
-               f"{len(REFUSED_TREES)} refused trees")
-    rep.line()
+    reporter.report("K-53", "file kind(s) with no ruling, or a ruling with no file:",
+                    unruled + dead,
+                    f"every kind of the {len(ctx.corpus.tracked)} tracked files is ruled on, "
+                    f"by {len(MARKABLE)} comment syntaxes, {len(REFUSED)} refusals, and "
+                    f"{len(REFUSED_TREES)} refused trees")
+    reporter.line()
 
 
 def _fault(root: Path, path: str, expected: str) -> str | None:

@@ -811,9 +811,9 @@ def _binds(node: ast.AST) -> list[tuple[str, ast.expr]]:
 
 
 def run(ctx: Context) -> None:
-    rep = ctx.rep
-    rep.line(HEADING)
+    reporter = ctx.reporter
+    reporter.line(HEADING)
     findings, ok = decide(ctx.root, ctx.corpus.tracked, INSTRUMENTS)
-    rep.report("K-117", "form(s) Rocq 9.3 adds in a file an older Rocq compiles, or a "
-               "reading of what compiles it that failed:", findings, ok)
-    rep.line()
+    reporter.report("K-117", "form(s) Rocq 9.3 adds in a file an older Rocq compiles, or a "
+                    "reading of what compiles it that failed:", findings, ok)
+    reporter.line()

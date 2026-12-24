@@ -47,7 +47,7 @@ def shipped_configurations(ctx: Context) -> None:
     `CONFIG_DIVERGENCE` tuple and on no other key, and selects a distinct
     `platform.hartid` across the set (`R-15-005`).
     """
-    rep = ctx.rep
+    reporter = ctx.reporter
     findings: list[str] = []
     tables = {rel: config.flat_of(ctx.root / rel) for rel in SHIPPED_CONFIGS}
     primary = tables[SHIPPED_PRIMARY]
@@ -84,10 +84,10 @@ def shipped_configurations(ctx: Context) -> None:
                  if len(rels) > 1]
 
     ctx.shared["shipped_config_values"] = len(primary)
-    rep.report("K-65", "shipped configuration(s) that are not one model's:", findings,
-               f"the {len(SHIPPED_CONFIGS)} shipped configurations state the same "
-               f"{len(primary)} values, each differing from the primary in exactly the "
-               "keys its own row declares, and each composing a different core")
+    reporter.report("K-65", "shipped configuration(s) that are not one model's:", findings,
+                    f"the {len(SHIPPED_CONFIGS)} shipped configurations state the same "
+                    f"{len(primary)} values, each differing from the primary in exactly the "
+                    "keys its own row declares, and each composing a different core")
 
 
 def vectorless_configurations(ctx: Context) -> None:
@@ -102,7 +102,7 @@ def vectorless_configurations(ctx: Context) -> None:
     [`config_gated_vector_extensions`](../coreclass.py#config_gated_vector_extensions)
     is `False`.
     """
-    rep = ctx.rep
+    reporter = ctx.reporter
     findings: list[str] = []
     bundle = ctx.shared.get("bundle")
     rungs = coreclass.zvl_rungs(bundle)
@@ -144,10 +144,10 @@ def vectorless_configurations(ctx: Context) -> None:
                      for ext, key in sorted(gated.items())
                      if config.value(path, *key.split(".")) is True]
 
-    rep.report("K-78", "vectorless composition(s) naming a vector extension:", findings,
-               f"the {vectorless} shipped configuration(s) composing a hart on a "
-               f"vectorless class clear all {len(gated)} config-gated vector extensions "
-               f"and sit below all {len(rungs)} minimum-vector-length rungs")
+    reporter.report("K-78", "vectorless composition(s) naming a vector extension:", findings,
+                    f"the {vectorless} shipped configuration(s) composing a hart on a "
+                    f"vectorless class clear all {len(gated)} config-gated vector extensions "
+                    f"and sit below all {len(rungs)} minimum-vector-length rungs")
 
 
 APERTURE_CONFIG = "model/model/core/platform_config.sail"
@@ -175,7 +175,7 @@ def aperture_placements(ctx: Context) -> None:
        it inside `Some(IOMemory)` via `within_configured_pma_memory` and includes it in
        the `declared_apertures` disjointness list.
     """
-    rep = ctx.rep
+    reporter = ctx.reporter
     findings: list[str] = []
     texts: dict[str, str] = {}
     for rel in (APERTURE_CONFIG, APERTURE_TREE, APERTURE_VALIDATOR):
@@ -237,11 +237,11 @@ def aperture_placements(ctx: Context) -> None:
                                 f"validate")
 
     ctx.shared["declared_apertures"] = declared
-    rep.report("K-94", "declared aperture(s) the model does not place:", findings,
-               f"each of the {declared} apertures the {len(SHIPPED_CONFIGS)} shipped "
-               f"configurations declare carries a `reg` in the attested devicetree, a "
-               f"validator clause holding it inside a configured IO memory region, and a "
-               f"row in the list the whole-map check walks")
+    reporter.report("K-94", "declared aperture(s) the model does not place:", findings,
+                    f"each of the {declared} apertures the {len(SHIPPED_CONFIGS)} shipped "
+                    f"configurations declare carries a `reg` in the attested devicetree, a "
+                    f"validator clause holding it inside a configured IO memory region, and a "
+                    f"row in the list the whole-map check walks")
 
 
 BY_NAME_ROW_RE = re.compile(r"(?m)^\|([^|\n]*)\|[^|\n]*excluded \*\*by name rather than "
@@ -258,13 +258,13 @@ def excluded_by_name_keys(ctx: Context) -> None:
     [`config_gated_extensions`](../coreclass.py#config_gated_extensions), that key must
     be present and `False` across `SHIPPED_CONFIGS`.
     """
-    rep = ctx.rep
+    reporter = ctx.reporter
     findings: list[str] = []
     path = ctx.root / PROFILE
     text = path.read_text(encoding="utf-8") if path.is_file() else ""
     if not text:
-        rep.report("K-87", "missing artifact:", [f"{PROFILE} is not in the repository"],
-                   "")
+        reporter.report("K-87", "missing artifact:", [f"{PROFILE} is not in the repository"],
+                        "")
         return
 
     rows = BY_NAME_ROW_RE.findall(text)
@@ -292,11 +292,11 @@ def excluded_by_name_keys(ctx: Context) -> None:
                                 f"a machine the profile excludes it from by name")
 
     ctx.shared["excluded_by_name_gated"] = len(carried)
-    rep.report("K-87", "excluded-by-name extension(s) a configuration still switches on:",
-               findings,
-               f"each of the {len(carried)} extensions the profile excludes by name and "
-               f"the model still gates on a key reads false in all "
-               f"{len(SHIPPED_CONFIGS)} shipped configurations")
+    reporter.report("K-87", "excluded-by-name extension(s) a configuration still switches on:",
+                    findings,
+                    f"each of the {len(carried)} extensions the profile excludes by name and "
+                    f"the model still gates on a key reads false in all "
+                    f"{len(SHIPPED_CONFIGS)} shipped configurations")
 
 
 # CMake configuration template (`@VARIABLE@` placeholders prevent JSON parsing).
@@ -316,7 +316,7 @@ def device_region_executability(ctx: Context) -> None:
     non-executable `MainMemory` regions (such as data scratchpads under `R-15-167` /
     `R-18-009`) are valid.
     """
-    rep = ctx.rep
+    reporter = ctx.reporter
     findings: list[str] = []
     read: list[tuple[str, str, bool]] = []
 
@@ -382,7 +382,7 @@ def device_region_executability(ctx: Context) -> None:
                         "template declares is typed IOMemory, so this rule decides "
                         "nothing about a device endpoint at all")
 
-    rep.report("K-101", "device region(s) a composition declares executable:", findings,
-               f"each of the {len(device)} IO memory regions the "
-               f"{len(SHIPPED_CONFIGS)} shipped configurations and {CONFIG_TEMPLATE} "
-               f"declare is non-executable, out of {len(read)} regions read")
+    reporter.report("K-101", "device region(s) a composition declares executable:", findings,
+                    f"each of the {len(device)} IO memory regions the "
+                    f"{len(SHIPPED_CONFIGS)} shipped configurations and {CONFIG_TEMPLATE} "
+                    f"declare is non-executable, out of {len(read)} regions read")

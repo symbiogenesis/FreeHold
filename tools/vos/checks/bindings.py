@@ -30,8 +30,8 @@ _LINK_RE = re.compile(r"\]\([^)]+\)")
 
 
 def run(ctx: Context) -> None:
-    rep, corpus = ctx.rep, ctx.corpus
-    rep.line(HEADING)
+    reporter, corpus = ctx.reporter, ctx.corpus
+    reporter.line(HEADING)
 
     apex_path = ctx.root / apex.APEX
     missing = []
@@ -40,9 +40,9 @@ def run(ctx: Context) -> None:
     if BINDINGS not in corpus:
         missing.append(f"{BINDINGS} is not in the repository")
     if missing:
-        rep.report("K-42", "missing artifact(s):", missing)
+        reporter.report("K-42", "missing artifact(s):", missing)
         ctx.shared.update(apex=None, row_order=[])
-        rep.line()
+        reporter.line()
         return
 
     # Shared parse used by both this check and [vos/cli/blast.py](../cli/blast.py).
@@ -64,10 +64,10 @@ def run(ctx: Context) -> None:
                  if f not in record.field_set]
     if not problems and row_order != record.fields:
         problems.append("the rows are not in the record's declaration order")
-    rep.report("K-42", "field row(s) disagreeing with the record:", problems,
-               f"the view carries the record's {len(record.fields)} Prop fields, in "
-               f"declaration order; the record makes {record.declarations} declarations "
-               "and this run read them all")
+    reporter.report("K-42", "field row(s) disagreeing with the record:", problems,
+                    f"the view carries the record's {len(record.fields)} Prop fields, in "
+                    f"declaration order; the record makes {record.declarations} declarations "
+                    "and this run read them all")
 
     wrong = []
     for f in row_order:
@@ -77,8 +77,8 @@ def run(ctx: Context) -> None:
         computed = ", ".join(sorted(record.consumers[f])) or "none"
         if stated != computed:
             wrong.append(f"{f}: the view says '{stated}', the statement gives '{computed}'")
-    rep.report("K-43", "consumer cell(s) disagreeing with the statement:", wrong,
-               "every consumer cell restates the statement exactly")
+    reporter.report("K-43", "consumer cell(s) disagreeing with the statement:", wrong,
+                    "every consumer cell restates the statement exactly")
 
     bad = []
     for f in row_order:
@@ -88,8 +88,8 @@ def run(ctx: Context) -> None:
         if cell != "none yet" and not _LINK_RE.search(cell):
             bad.append(f"{f}: '{cell}' is neither 'none yet' nor a link to the "
                        "instantiating artifact")
-    rep.report("K-44", "instantiation cell(s) in no readable form:", bad,
-               "every instantiation cell is 'none yet' or a link the links group resolves")
+    reporter.report("K-44", "instantiation cell(s) in no readable form:", bad,
+                    "every instantiation cell is 'none yet' or a link the links group resolves")
 
     ctx.shared.update(apex=record, row_order=row_order)
-    rep.line()
+    reporter.line()

@@ -85,7 +85,7 @@ def _missing_file_finding_fails_even_with_the_right_count() -> None:
     def omit_one(ctx: Context) -> None:
         run(ctx)
         if not ctx.fix:
-            ctx.rep.out = [line for line in ctx.rep.out if "proofs/Other.v:" not in line]
+            ctx.reporter.out = [line for line in ctx.reporter.out if "proofs/Other.v:" not in line]
 
     with _fixture() as (box, original), patch.object(headers, "run", side_effect=omit_one):
         problems, out = selftest._proof_header_repair_path(box)

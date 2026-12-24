@@ -36,8 +36,8 @@ def _fixture() -> dict[str, str]:
 
 def _context(root: Path) -> Context:
     corpus = corpus_mod.load(root)
-    return Context(root=root, corpus=corpus, reg=read_register(corpus),
-                   art=read_artifacts(corpus), rep=Reporter(), fix=False)
+    return Context(root=root, corpus=corpus, requirements=read_register(corpus),
+                   artifacts=read_artifacts(corpus), reporter=Reporter(), fix=False)
 
 
 def _tokens_are_complete() -> None:
@@ -54,12 +54,12 @@ def _entry_and_coread_boundaries() -> None:
     # would append its criterion and conferral to the previously parsed entry.
     with sandbox_tree(_fixture()) as root:
         ctx = _context(root)
-        ensure(ctx.reg.ids == _IDS, f"entry order/identity changed: {ctx.reg.ids!r}")
-        pairs = coread.pairs(ctx.corpus, ctx.reg)
+        ensure(ctx.requirements.ids == _IDS, f"entry order/identity changed: {ctx.requirements.ids!r}")
+        pairs = coread.pairs(ctx.corpus, ctx.requirements)
         for ident, word in zip(_IDS, _WORDS, strict=True):
-            ensure(ctx.reg.accepts[ident] == 1,
+            ensure(ctx.requirements.criterion_counts[ident] == 1,
                    f"{ident} must own only its own acceptance criterion")
-            ensure(ctx.reg.accept_text[ident].strip() == f"· Accept: {word} criterion.",
+            ensure(ctx.requirements.accept_text[ident].strip() == f"· Accept: {word} criterion.",
                    f"the next header's criterion was absorbed into {ident}")
             prose, entry = pairs[ident]
             ensure(f"{word} prose." in prose and f"{word} criterion." in entry,
@@ -69,7 +69,7 @@ def _entry_and_coread_boundaries() -> None:
                        f"{ident} absorbed a neighbor's co-read material")
         ensure("double repeated." in pairs["R-17-030za"][0],
                "the numeric citation suffix must still join its multi-letter entry")
-        ensure(coread.bookmarks(ctx.corpus, ctx.reg)["R-17-030za"]
+        ensure(coread.bookmarks(ctx.corpus, ctx.requirements)["R-17-030za"]
                == ["r-17-030za", "r-17-030za-2"],
                "the base bookmark and its repeat are distinct sites of one ID")
 
@@ -80,8 +80,8 @@ def _empty_criterion() -> None:
     with sandbox_tree(files) as root:
         ctx = _context(root)
         traces.run(ctx)
-        ensure(ctx.rep.findings == 1 and any("R-17-030za carries no" in line for line in ctx.rep.out),
-               f"a blank criterion must not discharge the obligation: {ctx.rep.out!r}")
+        ensure(ctx.reporter.findings == 1 and any("R-17-030za carries no" in line for line in ctx.reporter.out),
+               f"a blank criterion must not discharge the obligation: {ctx.reporter.out!r}")
 
 
 def _names_resolve_complete_ids() -> None:
@@ -90,14 +90,14 @@ def _names_resolve_complete_ids() -> None:
     with sandbox_tree(files) as root:
         ctx = _context(root)
         names.run(ctx)
-        ensure(ctx.rep.findings == 0, f"live IDs failed: {ctx.rep.out!r}")
+        ensure(ctx.reporter.findings == 0, f"live IDs failed: {ctx.reporter.out!r}")
     files["docs/references.md"] += "R-17-030zz is absent.\n"
     with sandbox_tree(files) as root:
         ctx = _context(root)
         names.run(ctx)
-        ensure(ctx.rep.findings == 1
-               and any("uses R-17-030zz," in line for line in ctx.rep.out),
-               f"a dead multi-letter ID must be reported whole: {ctx.rep.out!r}")
+        ensure(ctx.reporter.findings == 1
+               and any("uses R-17-030zz," in line for line in ctx.reporter.out),
+               f"a dead multi-letter ID must be reported whole: {ctx.reporter.out!r}")
 
 
 def _numeric_repeats_keep_their_requirement() -> None:
@@ -105,15 +105,15 @@ def _numeric_repeats_keep_their_requirement() -> None:
     with sandbox_tree(files) as root:
         ctx = _context(root)
         traces.run(ctx)
-        ensure(ctx.rep.findings == 0, f"live repeat did not resolve: {ctx.rep.out!r}")
+        ensure(ctx.reporter.findings == 0, f"live repeat did not resolve: {ctx.reporter.out!r}")
     files[PROSE] += '\nOrphan. <a id="r-17-030zz-2"></a>\n'
     with sandbox_tree(files) as root:
         ctx = _context(root)
         traces.run(ctx)
-        ensure(ctx.rep.findings == 1
+        ensure(ctx.reporter.findings == 1
                and any("#r-17-030zz-2: no requirement R-17-030zz " in line
-                       for line in ctx.rep.out),
-               f"a dead repeat must name its full missing base: {ctx.rep.out!r}")
+                       for line in ctx.reporter.out),
+               f"a dead repeat must name its full missing base: {ctx.reporter.out!r}")
 
 
 def _proof_manifests_and_dead_citations() -> None:
@@ -127,15 +127,15 @@ def _proof_manifests_and_dead_citations() -> None:
     with sandbox_tree(files) as root:
         ctx = _context(root)
         citations.run(ctx)
-        ensure(ctx.rep.findings == 0,
-               f"multi-letter references must remain valid manifest data: {ctx.rep.out!r}")
+        ensure(ctx.reporter.findings == 0,
+               f"multi-letter references must remain valid manifest data: {ctx.reporter.out!r}")
     files["proofs/Fixture.v"] += "(* R-17-030zz *)\n"
     with sandbox_tree(files) as root:
         ctx = _context(root)
         citations.run(ctx)
-        ensure(ctx.rep.findings == 1
-               and any("cites R-17-030zz," in line for line in ctx.rep.out),
-               f"authored dead references must survive manifest exclusion: {ctx.rep.out!r}")
+        ensure(ctx.reporter.findings == 1
+               and any("cites R-17-030zz," in line for line in ctx.reporter.out),
+               f"authored dead references must survive manifest exclusion: {ctx.reporter.out!r}")
 
 
 def _view_places_complete_entries() -> None:

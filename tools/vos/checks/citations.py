@@ -57,8 +57,8 @@ _INSIDE = "R-99-002"
 
 
 def run(ctx: Context) -> None:
-    rep = ctx.rep
-    rep.line(HEADING)
+    reporter = ctx.reporter
+    reporter.line(HEADING)
 
     rels = [rel for rel in ctx.corpus.tracked if proofcites.is_source(rel)]
     # An artifact this run could not open is handed to both rules, because neither can
@@ -70,7 +70,7 @@ def run(ctx: Context) -> None:
 
     _cited(ctx, rels, read, faults)
     _regions(ctx, rels, read, faults)
-    rep.line()
+    reporter.line()
 
 
 def _absent(what: str) -> list[str]:
@@ -83,7 +83,7 @@ def _absent(what: str) -> list[str]:
 def _cited(ctx: Context, rels: list[str], read: list[Artifact],
            faults: list[str]) -> None:
     """K-103: every citation a shipped proof artifact makes names a live requirement."""
-    rep, reg = ctx.rep, ctx.reg
+    reporter, requirements = ctx.reporter, ctx.requirements
     findings = list(faults) if rels else _absent("read a citation out of") + faults
 
     total = 0
@@ -94,23 +94,23 @@ def _cited(ctx: Context, rels: list[str], read: list[Artifact],
         distinct |= set(cited)
         findings += [f"{rel} cites {ident}, which names no live requirement: the "
                      "register declares no such entry, or has struck it"
-                     for ident in sorted(set(cited)) if ident not in reg.id_set]
+                     for ident in sorted(set(cited)) if ident not in requirements.id_set]
 
     if rels and not total:
         findings.append(f"the {len(read)} proof artifacts make no requirement citation "
                         "at all, so this rule would agree with every one of no citations")
 
-    rep.report("K-103", "proof citation(s) naming no live requirement:", findings,
-               f"all {total} requirement citations the {len(read)} proof artifacts "
-               f"make, {len(distinct)} of them distinct, name a live requirement of the "
-               "register")
+    reporter.report("K-103", "proof citation(s) naming no live requirement:", findings,
+                    f"all {total} requirement citations the {len(read)} proof artifacts "
+                    f"make, {len(distinct)} of them distinct, name a live requirement of the "
+                    "register")
 
 
-def _transcribable(reg: Register, cited: set[str]) -> set[str]:
+def _transcribable(requirements: Register, cited: set[str]) -> set[str]:
     """IDs permitted in legacy normative transcriptions, excluding criteria."""
     named = set(cited)
     for ident in cited:
-        body = reg.body.get(ident)
+        body = requirements.body.get(ident)
         if bool(body):
             named |= set(proofcites.ids(body))
     return named
@@ -195,7 +195,7 @@ def _regions(ctx: Context, rels: list[str], read: list[Artifact],
     a member count, so a tree with no derived region at all still decides that the
     exclusion excludes, which is the property that stops it widening while nobody looks.
     """
-    rep, reg = ctx.rep, ctx.reg
+    reporter, requirements = ctx.reporter, ctx.requirements
     findings = list(faults) if rels else _absent("read a derived region out of") + faults
 
     probes, moved = _probe()
@@ -208,7 +208,7 @@ def _regions(ctx: Context, rels: list[str], read: list[Artifact],
             continue
         cited = set(ctx.proof_reading.ids(text))
         for span in region.spans:
-            allowed = cited if _manifest(text[span[0]:span[1]]) else _transcribable(reg, cited)
+            allowed = cited if _manifest(text[span[0]:span[1]]) else _transcribable(requirements, cited)
             regions += 1
             lines += sum(1 for line in text[span[0]:span[1]].splitlines() if line.strip())
             findings += _content(rel, text, span)
@@ -219,9 +219,9 @@ def _regions(ctx: Context, rels: list[str], read: list[Artifact],
                 for ident in sorted(set(proofcites.cited_within(text, span)))
                 if ident not in allowed]
 
-    rep.report("K-108", "derived region(s) the citation exclusion cannot be held to:",
-               findings,
-               f"the {len(read)} proof artifacts' derived-region delimiters balance, "
-               f"the {lines} lines their {regions} regions carry reference only "
-               f"permitted entries, and the exclusion holding a region out "
-               f"of K-103's reading answers at each of its {probes} probes")
+    reporter.report("K-108", "derived region(s) the citation exclusion cannot be held to:",
+                    findings,
+                    f"the {len(read)} proof artifacts' derived-region delimiters balance, "
+                    f"the {lines} lines their {regions} regions carry reference only "
+                    f"permitted entries, and the exclusion holding a region out "
+                    f"of K-103's reading answers at each of its {probes} probes")

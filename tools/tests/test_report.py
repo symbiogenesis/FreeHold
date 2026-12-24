@@ -8,7 +8,7 @@ stdout grep must fail here first, beside the module that made the promise.
 """
 
 from tests.harness import Case, ensure
-from vos.report import Reporter, apart, sites
+from vos.report import Reporter, abbreviate_revisions, sites
 
 
 def _falsy_items_dropped() -> None:
@@ -101,22 +101,23 @@ def _sites_capped() -> None:
            f"exactly the cap prints whole, with no 'and 0 more': {at_cap!r}")
 
 
-def _apart_quotes_two_commits_distinctly() -> None:
+def _revision_prefixes_distinguish_commits() -> None:
     # Two revisions are quoted at twelve digits, or one digit past what they share, so
     # a finding naming two different commits never prints one id for both; an equal pair
     # keeps twelve.
-    s = "0123456789abcdef0123456789abcdef01234567"
-    first = f"f{s[1:]}"
-    last = f"{s[:-1]}8"
-    for ref, commit, want in (
-            (s, s, (s[:12], s[:12])),
-            (first, s, (first[:12], s[:12])),
-            (last, s, (last, s)),
-            (s[:12], s, (s[:12], s[:13]))):
-        got = apart(ref, commit)
-        ensure(got == want, f"apart({ref!r}, {commit!r}) is {got!r}, not {want!r}")
-        ensure(ref == commit or got[0] != got[1],
-               f"two different revisions printed as one: {got!r}")
+    revision = "0123456789abcdef0123456789abcdef01234567"
+    different_first_digit = f"f{revision[1:]}"
+    different_last_digit = f"{revision[:-1]}8"
+    for ref, commit, expected in (
+            (revision, revision, (revision[:12], revision[:12])),
+            (different_first_digit, revision, (different_first_digit[:12], revision[:12])),
+            (different_last_digit, revision, (different_last_digit, revision)),
+            (revision[:12], revision, (revision[:12], revision[:13]))):
+        prefixes = abbreviate_revisions(ref, commit)
+        ensure(prefixes == expected,
+               f"abbreviate_revisions({ref!r}, {commit!r}) returned {prefixes!r}, expected {expected!r}")
+        ensure(ref == commit or prefixes[0] != prefixes[1],
+               f"two different revisions printed as one: {prefixes!r}")
 
 
 def cases() -> list[Case]:
@@ -131,5 +132,5 @@ def cases() -> list[Case]:
         Case("line-appends-verbatim", _line_appends_verbatim),
         Case("sites-uncapped", _sites_uncapped),
         Case("sites-capped", _sites_capped),
-        Case("apart-quotes-two-commits-distinctly", _apart_quotes_two_commits_distinctly),
+        Case("revision-prefixes-distinguish-commits", _revision_prefixes_distinguish_commits),
     ]

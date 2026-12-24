@@ -28,7 +28,7 @@ from vos import literalsearch, rtl_width
 from vos import pins as pins_mod
 from vos.checks import generated
 from vos.checks.interims import archive_needles
-from vos.report import apart
+from vos.report import abbreviate_revisions
 from vos.retained_evidence import is_compressed_evidence
 lazy from vos import devtools
 
@@ -311,8 +311,8 @@ BINDINGS: list[tuple[str, str, Callable[[str], str], str]] = [
 
 
 def run(ctx: Context) -> None:
-    rep = ctx.rep
-    rep.line(HEADING)
+    reporter = ctx.reporter
+    reporter.line(HEADING)
     target = ctx.target_rule
     if target == "K-118":
         _dev_tools(ctx)
@@ -324,7 +324,7 @@ def run(ctx: Context) -> None:
         _pins(ctx)
         _dev_tools(ctx)
         _bindings(ctx)
-    rep.line()
+    reporter.line()
 
 
 def _bindings(ctx: Context) -> None:
@@ -345,15 +345,15 @@ def _bindings(ctx: Context) -> None:
             findings.append(f"{file}'s {label} names {path}, which the index carries no "
                             "gitlink for")
         elif oid != recorded:
-            stated, carried = apart(recorded, oid)
+            stated, carried = abbreviate_revisions(recorded, oid)
             findings.append(
                 f"{file}'s {label} is {stated} and the index carries {path} at "
                 f"{carried}; regenerate it from a checkout at the gitlink, which "
                 "re-derives what was read there and is never a token repair")
-    ctx.rep.report("K-116", "tool-consumed RTL binding(s) that disagree with the gitlink "
-                   "they were derived through:", findings,
-                   f"the {len(BINDINGS)} tool-consumed RTL binding(s) record the commits "
-                   "the index carries for their gitlinks")
+    ctx.reporter.report("K-116", "tool-consumed RTL binding(s) that disagree with the gitlink "
+                        "they were derived through:", findings,
+                        f"the {len(BINDINGS)} tool-consumed RTL binding(s) record the commits "
+                        "the index carries for their gitlinks")
 
 
 def _dev_tools(ctx: Context) -> None:
@@ -363,12 +363,12 @@ def _dev_tools(ctx: Context) -> None:
     if expected is not None and expected != text:
         if ctx.fix and not findings:
             ctx.fixed[devtools.RECORD] = expected
-            ctx.rep.line(f"fixed: {devtools.RECORD} generated development-tool view")
+            ctx.reporter.line(f"fixed: {devtools.RECORD} generated development-tool view")
         else:
             findings.append(f"{devtools.RECORD}'s development-tool view is stale; "
                             f"regenerate from {devtools.DATA} without changing reviewed identities")
-    ctx.rep.report("K-118", "unreadable or stale development-tool review(s):", findings,
-                   "dependency owners agree with authored licence reviews and their generated view")
+    ctx.reporter.report("K-118", "unreadable or stale development-tool review(s):", findings,
+                        "dependency owners agree with authored licence reviews and their generated view")
 
 
 def _sources(ctx: Context, named: list[tuple[str, str, pins_mod.Pin]]) -> Iterator[tuple[str, str, list[bool]]]:
@@ -454,7 +454,7 @@ def _sources(ctx: Context, named: list[tuple[str, str, pins_mod.Pin]]) -> Iterat
 
 def _pins(ctx: Context) -> None:
     """K-81: the record's pin table against the index, and every restatement against it."""
-    rep, sh = ctx.rep, ctx.shared
+    reporter, shared = ctx.reporter, ctx.shared
     label = "upstream pin(s) that disagree with the gitlink that owns them:"
     record = pins_mod.RECORD
 
@@ -466,9 +466,9 @@ def _pins(ctx: Context) -> None:
     read = pins_mod.read_record(ctx.text(record))
 
     if read.fault is not None or not gitlinks:
-        sh["record_pins"] = 0
-        sh["pin_restatements"] = 0
-        rep.report("K-81", label, [
+        shared["record_pins"] = 0
+        shared["pin_restatements"] = 0
+        reporter.report("K-81", label, [
             read.fault,
             f"the git index carries no gitlink at all, so {record}'s pin table would "
             "be held against nothing" if not gitlinks else None,
@@ -478,7 +478,7 @@ def _pins(ctx: Context) -> None:
     findings: list[str] = []
     settled: dict[str, tuple[pins_mod.Pin, str]] = {}
     seen: set[str] = set()
-    if "citation_window" not in sh:
+    if "citation_window" not in shared:
         findings.append("the counts group has not read the model window, so the "
                         "commits the ported headers state are unread here")
     for pin in read.rows:
@@ -500,7 +500,7 @@ def _pins(ctx: Context) -> None:
         elif not gitlinks[pin.path].startswith(pin.short):
             # The row is quoted whole, as the record spells it, and the gitlink at
             # twelve digits or as far as the two must run to differ.
-            _, carried = apart(pin.short, gitlinks[pin.path])
+            _, carried = abbreviate_revisions(pin.short, gitlinks[pin.path])
             findings.append(
                 f"{where} pins {pin.path} at {pin.short} and the index carries it at "
                 f"{carried}; the terms on that row were read at the "
@@ -527,12 +527,12 @@ def _pins(ctx: Context) -> None:
                 "the pin table states it any more; a scoped residue that suppresses "
                 "nothing is a carve-out nobody audits")
 
-    sh["record_pins"] = len(read.rows)
-    sh["pin_restatements"] = held
-    rep.report("K-81", label, findings,
-               f"the {len(read.rows)} upstream pins {record} records are the commits "
-               f"the index carries, and the {held} sites restating one state the same "
-               "id")
+    shared["record_pins"] = len(read.rows)
+    shared["pin_restatements"] = held
+    reporter.report("K-81", label, findings,
+                    f"the {len(read.rows)} upstream pins {record} records are the commits "
+                    f"the index carries, and the {held} sites restating one state the same "
+                    "id")
 
 
 def _restatements(ctx: Context, rows: list[pins_mod.Pin],

@@ -73,8 +73,8 @@ def _decide(files: dict[str, str], accept: str | None = _EMPTY,
 
 def _context(root: Path) -> Context:
     corpus = corpus_mod.load(root)
-    return Context(root=root, corpus=corpus, reg=read_register(corpus),
-                   art=read_artifacts(corpus), rep=Reporter())
+    return Context(root=root, corpus=corpus, requirements=read_register(corpus),
+                   artifacts=read_artifacts(corpus), reporter=Reporter())
 
 
 def _names(blob: bytes) -> list[str]:

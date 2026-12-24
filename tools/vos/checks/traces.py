@@ -35,8 +35,8 @@ _CITATION_SUFFIX_RE = re.compile(rf"^({REQ_ID_PATTERN})-\d+$", re.IGNORECASE)
 
 
 def run(ctx: Context) -> None:
-    rep, reg, corpus = ctx.rep, ctx.reg, ctx.corpus
-    rep.line(HEADING)
+    reporter, requirements, corpus = ctx.reporter, ctx.requirements, ctx.corpus
+    reporter.line(HEADING)
 
     spec_targets = corpus.by_name[PROSE].targets
     anchors = corpus.anchor_count
@@ -45,8 +45,8 @@ def run(ctx: Context) -> None:
     wrong_section: list[str] = []
     restated: list[str] = []
 
-    for ident in reg.ids:
-        trace = reg.trace_of.get(ident)
+    for ident in requirements.ids:
+        trace = requirements.trace_of.get(ident)
         if not bool(trace):
             continue
         derived = "r-" + ident[2:].lower()
@@ -79,28 +79,30 @@ def run(ctx: Context) -> None:
         if len(links) == 1 and links[0][1] == derived and ";" not in tail:
             restated.append(f"{ident} writes out #{derived}, which its id already derives")
 
-    rep.report("K-01", "trace target(s) that are no bookmark:", bad_target,
-               "every trace target is a prose bookmark")
-    rep.report("K-02", "trace(s) restating the derived citation:", restated,
-               "every trace is derived, or departs from the derived form")
-    rep.report("K-03", "bookmark(s) declared more than once in one document",
-               corpus.declared_twice, "every bookmark id is unique where it is declared")
-    rep.report("K-04", "bookmark(s) buried in a fenced block", corpus.buried,
-               "every bookmark is addressable where it is written")
-    rep.report("K-05", "requirement(s) with no CJ- target on a trace line:",
-               [i for i in reg.ids if not CJ_TOKEN_RE.search(reg.trace_of.get(i, ""))],
-               "every requirement traces to a crown-jewel target")
+    reporter.report("K-01", "trace target(s) that are no bookmark:", bad_target,
+                    "every trace target is a prose bookmark")
+    reporter.report("K-02", "trace(s) restating the derived citation:", restated,
+                    "every trace is derived, or departs from the derived form")
+    reporter.report("K-03", "bookmark(s) declared more than once in one document",
+                    corpus.declared_twice, "every bookmark id is unique where it is declared")
+    reporter.report("K-04", "bookmark(s) buried in a fenced block", corpus.buried,
+                    "every bookmark is addressable where it is written")
+    reporter.report("K-05", "requirement(s) with no CJ- target on a trace line:",
+                    [ident for ident in requirements.ids
+                     if not CJ_TOKEN_RE.search(requirements.trace_of.get(ident, ""))],
+                    "every requirement traces to a crown-jewel target")
 
     # An entry with no criterion is an obligation nothing decides, which is the one
     # thing this register is for; an entry whose criteria straddle its conferrals reads
     # as though the lines below the first one were something other than the criterion.
-    rep.report("K-06", "requirement(s) with no acceptance criterion:",
-               [f"{i} carries no nonempty · Accept: line" for i in reg.ids if not reg.accepts[i]],
-               "every requirement carries at least one acceptance criterion")
-    rep.report("K-07", "requirement(s) whose criteria straddle a conferral or the trace:",
-               [f"{i} states a criterion below a line that must follow the criteria"
-                for i in dict.fromkeys(reg.late_accept)],
-               "every entry states its criteria before its conferrals and its trace")
+    reporter.report("K-06", "requirement(s) with no acceptance criterion:",
+                    [f"{ident} carries no nonempty · Accept: line"
+                     for ident in requirements.ids if not requirements.criterion_counts[ident]],
+                    "every requirement carries at least one acceptance criterion")
+    reporter.report("K-07", "requirement(s) whose criteria straddle a conferral or the trace:",
+                    [f"{ident} states a criterion below a line that must follow the criteria"
+                     for ident in dict.fromkeys(requirements.entries_with_late_criteria)],
+                    "every entry states its criteria before its conferrals and its trace")
 
     # Strip only numeric repeated-citation suffixes: r-ss-nnnza-2 belongs to
     # R-ss-nnnza, which remains distinct from R-ss-nnnz and R-ss-nnn.
@@ -110,11 +112,11 @@ def run(ctx: Context) -> None:
             continue
         base = _CITATION_SUFFIX_RE.sub(r"\1", ident)
         req = "R" + base[1:]
-        if req not in reg.id_set:
+        if req not in requirements.id_set:
             orphans.append(f"#{ident}: no requirement {req} in the register")
-    rep.report("K-08", "prose bookmark(s) naming no live requirement", sorted(orphans),
-               "every prose r-* bookmark names a live requirement")
+    reporter.report("K-08", "prose bookmark(s) naming no live requirement", sorted(orphans),
+                    "every prose r-* bookmark names a live requirement")
 
-    rep.report("K-09", "trace(s) whose display section is wrong", wrong_section,
-               "every trace displays the section its bookmark sits in")
-    rep.line()
+    reporter.report("K-09", "trace(s) whose display section is wrong", wrong_section,
+                    "every trace displays the section its bookmark sits in")
+    reporter.line()

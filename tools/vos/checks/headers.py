@@ -15,18 +15,18 @@ HEADING = "=== headers: generated proof manifests against their requirement owne
 
 
 def run(ctx: Context) -> None:
-    ctx.rep.line(HEADING)
-    reg = ctx.reg
+    ctx.reporter.line(HEADING)
+    requirements = ctx.requirements
     if REGISTER in ctx.fixed:
         # Do not publish a register midway through a repair. Only this reader needs
         # its repaired lines; all other corpus indexes retain their current owner.
         corpus = copy.copy(ctx.corpus)
         corpus.by_name = {**corpus.by_name,
                           REGISTER: corpus_mod.from_text(ctx.fixed[REGISTER], REGISTER)}
-        reg = read_register(corpus)
+        requirements = read_register(corpus)
     rels = [rel for rel in ctx.corpus.tracked
             if proofcites.is_source(rel) and rel not in proofheaders.EXCLUDED]
-    changed, faults = proofheaders.plan(ctx.root, reg, rels, cache=ctx.proof_reading)
+    changed, faults = proofheaders.plan(ctx.root, requirements, rels, cache=ctx.proof_reading)
     if not rels:
         faults.append("the index carries no proof header for this rule to check")
     if ctx.fix:
@@ -41,12 +41,12 @@ def run(ctx: Context) -> None:
                               f"proof header failed: {exc}")
                 del changed[memplan.SOURCE]
             else:
-                ctx.rep.line(f"fixed: {memplan.ARTIFACT} from its repaired proof header")
+                ctx.reporter.line(f"fixed: {memplan.ARTIFACT} from its repaired proof header")
         ctx.fixed.update(changed)
         for rel in changed:
-            ctx.rep.line(f"fixed: {rel} generated requirement header")
+            ctx.reporter.line(f"fixed: {rel} generated requirement header")
     else:
         faults.extend(f"{rel}: generated requirement header is stale" for rel in changed)
-    ctx.rep.report("K-109", "stale or unreadable generated proof header(s):", faults,
-                   f"all {len(rels)} generated proof headers match their requirement owners")
-    ctx.rep.line()
+    ctx.reporter.report("K-109", "stale or unreadable generated proof header(s):", faults,
+                        f"all {len(rels)} generated proof headers match their requirement owners")
+    ctx.reporter.line()

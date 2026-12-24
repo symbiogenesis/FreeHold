@@ -40,19 +40,19 @@ _SCHEMA_HEADING_RE = re.compile(
 
 
 def run(ctx: Context) -> None:
-    rep, root = ctx.rep, ctx.root
-    rep.line(HEADING)
+    reporter, root = ctx.reporter, ctx.root
+    reporter.line(HEADING)
 
     try:
         corpus = differential.load(root)
     except (OSError, json.JSONDecodeError, KeyError, TypeError) as exc:
         # TypeError is a manifest whose members is not the list of row mappings the
         # parse iterates, which is as unreadable as a row missing a key
-        rep.report("K-50", "corpus manifest(s) unreadable:",
-                   [f"{differential.CORPUS_DIR}/{differential.MANIFEST}: {exc}"],
-                   "the corpus manifest parses")
-        rep.report("K-51", "corpus member(s) that do not assemble:", [],
-                   "no members to assemble")
+        reporter.report("K-50", "corpus manifest(s) unreadable:",
+                        [f"{differential.CORPUS_DIR}/{differential.MANIFEST}: {exc}"],
+                        "the corpus manifest parses")
+        reporter.report("K-51", "corpus member(s) that do not assemble:", [],
+                        "no members to assemble")
         # the manifest is the rule's other side, so an unreadable one is a finding
         # rather than a rule that quietly does not run
         _schema(ctx, None)
@@ -60,7 +60,7 @@ def run(ctx: Context) -> None:
         # this path too: a manifest that stopped parsing must not take down a rule
         # whose two sides are both still there to be held against each other
         _record_kinds(ctx)
-        rep.line()
+        reporter.line()
         return
 
     ctx.shared["corpus_members"] = corpus.members
@@ -77,8 +77,8 @@ def run(ctx: Context) -> None:
             for name in sorted(listed - described)]
     gaps += [f"{DOC} carries {source}, which the manifest does not list"
              for source in sorted(linked - {m.source for m in corpus.members})]
-    rep.report("K-50", "corpus member(s) in one artifact and not the other:", gaps,
-               f"all {len(corpus.members)} members are listed and described")
+    reporter.report("K-50", "corpus member(s) in one artifact and not the other:", gaps,
+                    f"all {len(corpus.members)} members are listed and described")
 
     # Every member assembles, and the checks it declares are the checks it has.
     faults = []
@@ -106,14 +106,14 @@ def run(ctx: Context) -> None:
         if not member.digest:
             faults.append(f"{member.name}: no commit-trace digest; run "
                           f"`run.py model corpus --refresh`")
-    rep.report("K-51", "corpus member(s) that do not assemble as recorded:", faults,
-               f"all {len(corpus.members)} members assemble, with "
-               f"{sum(m.checks for m in corpus.members)} checks and a recorded digest")
+    reporter.report("K-51", "corpus member(s) that do not assemble as recorded:", faults,
+                    f"all {len(corpus.members)} members assemble, with "
+                    f"{sum(m.checks for m in corpus.members)} checks and a recorded digest")
 
     _schema(ctx, corpus.trace_schema)
     _hand_written_words(ctx, corpus, doc, sources_text)
     _record_kinds(ctx)
-    rep.line()
+    reporter.line()
 
 
 def _schema(ctx: Context, declared: int | None) -> None:
@@ -124,7 +124,7 @@ def _schema(ctx: Context, declared: int | None) -> None:
     today or are findings, so a reworded heading takes the comparison down loudly
     instead of leaving the rule green over a version nothing states.
     """
-    rep = ctx.rep
+    reporter = ctx.reporter
     findings: list[str] = []
     manifest = f"{differential.CORPUS_DIR}/{differential.MANIFEST}"
     section, stated = "", ""
@@ -142,10 +142,10 @@ def _schema(ctx: Context, declared: int | None) -> None:
             findings.append(f"{DOC}'s §{section} heading states version {stated}, "
                             f"{manifest} declares trace_schema {declared}")
 
-    rep.report("K-71", "commit-trace schema version(s) the document and the manifest "
-               "disagree on:", findings,
-               f"{DOC}'s §{section} heading states commit-trace schema version "
-               f"{stated}, the grammar {manifest} declares")
+    reporter.report("K-71", "commit-trace schema version(s) the document and the manifest "
+                    "disagree on:", findings,
+                    f"{DOC}'s §{section} heading states commit-trace schema version "
+                    f"{stated}, the grammar {manifest} declares")
 
 
 # The three grounds §3 admits, keyed by the word the Ground cell leads with, and
@@ -166,7 +166,7 @@ _ROW = re.compile(
 def _hand_written_words(ctx: Context, corpus: differential.Corpus, doc: str,
                         sources_text: dict[str, str] | None = None) -> None:
     """K-72: every `.word` in a member is enumerated, on a ground the encoder agrees to."""
-    rep = ctx.rep
+    reporter = ctx.reporter
     declared: dict[tuple[str, int], tuple[str, str]] = {}
     faults = []
 
@@ -219,8 +219,8 @@ def _hand_written_words(ctx: Context, corpus: differential.Corpus, doc: str,
                    + ("a refusal" if built is None else f"0x{built:08X}")
                    + ", which is not the word the member writes"))
 
-    rep.report("K-72", "hand-written corpus word(s) unenumerated or on a stale ground:",
-               faults, f"all {len(declared)} hand-written words are enumerated on a "
+    reporter.report("K-72", "hand-written corpus word(s) unenumerated or on a stale ground:",
+                    faults, f"all {len(declared)} hand-written words are enumerated on a "
                        f"ground the encoder agrees to")
 
 
@@ -281,7 +281,7 @@ def _record_kinds(ctx: Context) -> None:
     through. The code side is decided by calling both functions, so what the rule holds
     is what the projection does and not what a pattern says about its source.
     """
-    rep = ctx.rep
+    reporter = ctx.reporter
     doc = ctx.text(DOC)
     findings: list[str] = []
     declared: set[str] = set()
@@ -344,12 +344,12 @@ def _record_kinds(ctx: Context) -> None:
                      "keeps it" for kind in sorted(elides - dropped)]
 
     ctx.shared["record kinds the commit-trace schema declares"] = len(declared)
-    rep.report("K-85", "commit-trace record kind(s) the document and the projection "
-               "disagree on:", findings,
-               f"all {len(declared)} record kinds {DOC}'s schema table declares are met "
-               f"or elided exactly once, and that split is the {len(meets)} kinds "
-               f"rvfi.py's projection emits against the {len(elides)} its packet view "
-               "drops")
+    reporter.report("K-85", "commit-trace record kind(s) the document and the projection "
+                    "disagree on:", findings,
+                    f"all {len(declared)} record kinds {DOC}'s schema table declares are met "
+                    f"or elided exactly once, and that split is the {len(meets)} kinds "
+                    f"rvfi.py's projection emits against the {len(elides)} its packet view "
+                    "drops")
 
 
 def _linked_sources(doc: str) -> set[str]:
