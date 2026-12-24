@@ -264,12 +264,12 @@ def _coq_verdict(found: gallina.Prover, work: Path, rel: str, harness: Path,
                    "the proofs accepted it and every vector reproduced")
 
 
-def _compile_observer(journal: Journal, tree: str) -> Callable[[gallina.Compiled], None]:
+def _compile_observer(journal: Journal, tree: str) -> Callable[[gallina.CompileTiming], None]:
     """Return a callback that logs each compile's duration and exit status to `journal`."""
-    def note(done: gallina.Compiled) -> None:
-        ended = (f"stopped at gallina's per-file limit of {done.limit:g} s"
-                 if done.exit is None else f"exit {done.exit}")
-        journal.note(f"{tree}: compiled {done.source} in {done.seconds:.2f} s, {ended}")
+    def note(timing: gallina.CompileTiming) -> None:
+        ended = (f"stopped at gallina's per-file limit of {timing.timeout_seconds:g} s"
+                 if timing.exit_code is None else f"exit {timing.exit_code}")
+        journal.note(f"{tree}: compiled {timing.source} in {timing.seconds:.2f} s, {ended}")
     return note
 
 

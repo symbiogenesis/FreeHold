@@ -95,11 +95,11 @@ _REQUIRES_QUICKCHICK = re.compile(r"\bFrom\s+QuickChick\s+Require\b"
 
 
 @dataclass(frozen=True)
-class Failure:
+class CompileFailure:
     """A Gallina source that failed to compile and its compiler diagnostic."""
 
     source: str
-    said: str
+    diagnostic: str
 
 
 @dataclass(frozen=True)
@@ -111,13 +111,13 @@ class Prover:
 
 
 @dataclass(frozen=True)
-class Compiled:
+class CompileTiming:
     """Result record for a single prover invocation."""
 
     source: str
     seconds: float
-    exit: int | None
-    limit: float
+    exit_code: int | None
+    timeout_seconds: float
 
 
 class CompileTimeout(subprocess.TimeoutExpired):
@@ -166,7 +166,7 @@ class Walk:
 _COUNT = re.compile(r"[0-9]+")
 
 # Match QuickChick plugin failure lines when an extracted test binary exits nonzero or is signalled.
-_UNFINISHED = re.compile(r"^(?:Error:[ \t]*)?(?P<said>\S.*?: (?:Exited with status "
+_UNFINISHED = re.compile(r"^(?:Error:[ \t]*)?(?P<diagnostic>\S.*?: (?:Exited with status "
                          r"(?P<status>-?\d+)|(?P<signalled>Killed|Stopped) \(-?\d+\)))"
                          r"[ \t]*$", re.MULTILINE)
 
@@ -231,12 +231,12 @@ def stage(root: Path, work: Path) -> Path:
     return work
 
 
-_OBSERVER: ContextVar[Callable[[Compiled], None] | None] = ContextVar("gallina_observer",
+_OBSERVER: ContextVar[Callable[[CompileTiming], None] | None] = ContextVar("gallina_observer",
                                                                      default=None)
 
 
 @contextmanager
-def observed(callback: Callable[[Compiled], None]) -> Generator[None]:
+def observed(callback: Callable[[CompileTiming], None]) -> Generator[None]:
     """Invoke `callback` after each `compile_one` run within this context."""
     token = _OBSERVER.set(callback)
     try:
@@ -260,7 +260,7 @@ def compile_one(found: Prover, work: Path, source: Path,
                 timeout: float | None = None) -> subprocess.CompletedProcess[str]:
     """Compile `source` in `work` with `-Q proofs "" -Q harness ""`, raising `CompileTimeout` on timeout."""
     rel = source.relative_to(work).as_posix()
-    limit = COMPILE_TIMEOUT if timeout is None else timeout
+    timeout_seconds = COMPILE_TIMEOUT if timeout is None else timeout
     argv = [*found.argv, "-q", "-Q", PROOFS, "", "-Q", "harness", "", rel]
     # The target switch's PATH and OCAMLPATH keep ocamlfind in extracted
     # QuickChick programs from selecting the Sail switch's packages.
@@ -272,18 +272,18 @@ def compile_one(found: Prover, work: Path, source: Path,
                           errors="replace", env=environment,
                           start_new_session=sys.platform != "win32") as running:
         try:
-            stdout, stderr = running.communicate(timeout=limit)
+            stdout, stderr = running.communicate(timeout=timeout_seconds)
         except subprocess.TimeoutExpired as expired:
             _stop(running)
             if observer is not None:
-                observer(Compiled(rel, time.monotonic() - began, None, limit))
-            raise CompileTimeout(rel, limit, argv) from expired
+                observer(CompileTiming(rel, time.monotonic() - began, None, timeout_seconds))
+            raise CompileTimeout(rel, timeout_seconds, argv) from expired
         except BaseException:
             _stop(running)
             raise
     done = subprocess.CompletedProcess(argv, running.returncode, stdout, stderr)
     if observer is not None:
-        observer(Compiled(rel, time.monotonic() - began, done.returncode, limit))
+        observer(CompileTiming(rel, time.monotonic() - began, done.returncode, timeout_seconds))
     return done
 
 
@@ -296,34 +296,34 @@ def compile_checked(found: Prover, work: Path, source: Path) -> subprocess.Compl
 
 
 def _compile_waves(found: Prover, work: Path,
-                   ordered: list[list[Path]]) -> list[Failure]:
-    """Compile dependency waves in order and return all `Failure` records."""
-    out: list[Failure] = []
+                   ordered: list[list[Path]]) -> list[CompileFailure]:
+    """Compile dependency waves in order and return all `CompileFailure` records."""
+    out: list[CompileFailure] = []
     for wave in ordered:
         for source in wave:
             done = compile_checked(found, work, source)
             if done.returncode != 0:
-                out.append(Failure(source=source.name,
-                                   said=(done.stderr or done.stdout).strip()))
+                out.append(CompileFailure(source=source.name,
+                                   diagnostic=(done.stderr or done.stdout).strip()))
     return out
 
 
-def _compile_all(found: Prover, work: Path, sources: list[Path]) -> list[Failure]:
+def _compile_all(found: Prover, work: Path, sources: list[Path]) -> list[CompileFailure]:
     """Compile `sources` in `Require` dependency order."""
     return _compile_waves(found, work, proofs.waves(sources))
 
 
-def compile_proofs(found: Prover, work: Path) -> list[Failure]:
+def compile_proofs(found: Prover, work: Path) -> list[CompileFailure]:
     """Compile all `.v` files under `work / PROOFS` in `Require` order."""
     return _compile_all(found, work, sorted((work / PROOFS).glob("*.v")))
 
 
 def compile_dependents(found: Prover, work: Path, rel: str,
-                       moved: list[list[Path]] | None = None) -> list[Failure]:
+                       dependency_waves: list[list[Path]] | None = None) -> list[CompileFailure]:
     """Compile `rel` and its reverse `Require` dependents in `work / PROOFS`."""
-    if moved is not None:
-        return _compile_waves(found, work, [[s for s in wave if s.parent == work / PROOFS]
-                                            for wave in moved])
+    if dependency_waves is not None:
+        return _compile_waves(found, work, [[source for source in wave if source.parent == work / PROOFS]
+                                            for wave in dependency_waves])
     sources = sorted((work / PROOFS).glob("*.v"))
     stem = Path(rel).stem
     if stem not in {source.stem for source in sources}:
@@ -336,21 +336,21 @@ def closure(work: Path, *harnesses: Path) -> list[list[Path]]:
     sources = (sorted((work / PROOFS).glob("*.v"))
                + sorted(harnesses[0].parent.glob("*.v")))
     index = proofs.SourceIndex.read(sources)
-    wanted = {s for harness in harnesses for s in index.imports[harness]} | set(harnesses)
-    return [[s for s in wave if s in wanted] for wave in index.ordered
-            if any(s in wanted for s in wave)]
+    wanted = {source for harness in harnesses for source in index.imports[harness]} | set(harnesses)
+    return [[source for source in wave if source in wanted] for wave in index.ordered
+            if any(source in wanted for source in wave)]
 
 
 def closure_dependents(work: Path, rel: str, *harnesses: Path) -> list[list[Path]]:
     """Return the subset of `closure(work, *harnesses)` (excluding `harnesses`) that depends on `rel`."""
-    whole = [kept for wave in closure(work, *harnesses)
-             if (kept := [s for s in wave if s not in harnesses])]
-    return proofs.dependents([s for wave in whole for s in wave], Path(rel).stem) or whole
+    dependency_waves = [kept for wave in closure(work, *harnesses)
+             if (kept := [source for source in wave if source not in harnesses])]
+    return proofs.dependents([source for wave in dependency_waves for source in wave], Path(rel).stem) or dependency_waves
 
 
-def compile_closure(found: Prover, work: Path, *harnesses: Path) -> list[Failure]:
+def compile_closure(found: Prover, work: Path, *harnesses: Path) -> list[CompileFailure]:
     """Compile the `Require` dependencies of `harnesses` (excluding `harnesses` themselves)."""
-    return _compile_waves(found, work, [[s for s in wave if s not in harnesses]
+    return _compile_waves(found, work, [[source for source in wave if source not in harnesses]
                                         for wave in closure(work, *harnesses)])
 
 
@@ -359,13 +359,13 @@ def is_support(name: str, randomized: bool = False) -> bool:
     return name not in ENTRY_POINTS and (randomized or name not in RANDOMIZED_SUPPORT)
 
 
-def compile_support(found: Prover, work: Path, moved: list[list[Path]] | None = None,
-                    randomized: bool = False) -> list[Failure]:
+def compile_support(found: Prover, work: Path, dependency_waves: list[list[Path]] | None = None,
+                    randomized: bool = False) -> list[CompileFailure]:
     """Compile shared support files in `work / "harness"`."""
-    if moved is not None:
-        return _compile_waves(found, work, [[s for s in wave if s.parent == work / "harness"
-                                             and is_support(s.name, randomized)]
-                                            for wave in moved])
+    if dependency_waves is not None:
+        return _compile_waves(found, work, [[source for source in wave if source.parent == work / "harness"
+                                             and is_support(source.name, randomized)]
+                                            for wave in dependency_waves])
     shared = [p for p in sorted((work / "harness").glob("*.v"))
               if is_support(p.name, randomized)]
     return _compile_all(found, work, shared)
@@ -391,21 +391,21 @@ def properties(found: Prover, work: Path, harness: Path) -> Drawn:
 
 def drawn_sets(done: subprocess.CompletedProcess[str]) -> Drawn:
     """Classify QuickChick compile output into `DRAWN_DECIDED`, `DRAWN_CRASHED`, `DRAWN_UNANSWERED`, or `DRAWN_NOTHING`."""
-    said = done.stdout + done.stderr
-    passed = said.count("+++ Passed")
-    failed = said.count("*** Failed")
+    harness_output = done.stdout + done.stderr
+    passed = harness_output.count("+++ Passed")
+    failed = harness_output.count("*** Failed")
     if failed:
-        return Drawn(passed, failed, _first(said, ""), DRAWN_DECIDED)
+        return Drawn(passed, failed, _first(harness_output, ""), DRAWN_DECIDED)
     if done.returncode < 0:
         return Drawn(0, 0, f"the prover compiling it was ended by "
                            f"{signal_named(-done.returncode)}, which decides nothing about "
                            "the subject", DRAWN_UNANSWERED)
     if done.returncode != 0:
-        unfinished = _UNFINISHED.search(said)
+        unfinished = _UNFINISHED.search(harness_output)
         if unfinished:
-            ended, why = _unfinished(said, unfinished)
+            ended, why = _unfinished(harness_output, unfinished)
             return Drawn(0, 0, why, ended)
-        error = _first(said, "")
+        error = _first(harness_output, "")
         return Drawn(0, 0, f"it did not build: {error}" if error else "it did not build",
                      DRAWN_NOTHING)
     if not passed:
@@ -413,15 +413,15 @@ def drawn_sets(done: subprocess.CompletedProcess[str]) -> Drawn:
     return Drawn(passed, 0, "", DRAWN_DECIDED)
 
 
-def _unfinished(said: str, report: re.Match[str]) -> tuple[str, str]:
+def _unfinished(harness_output: str, report: re.Match[str]) -> tuple[str, str]:
     """Classify an unfinished QuickChick test binary execution (`DRAWN_CRASHED` vs `DRAWN_UNANSWERED`)."""
-    ahead, after = said[:report.start()], said[report.end():]
+    ahead, after = harness_output[:report.start()], harness_output[report.end():]
     named = [m.group("set") for m in _QUICKCHECKING.finditer(ahead)]
     lines = [m.group("line") for m in _LOCATED.finditer(ahead)]
     which = " ".join([*([f"`{named[-1][:120]}`"] if named else []),
                       *([f"at line {lines[-1]}"] if lines else [])])
     program = f"the program of the drawn set {which}" if which else "a drawn set's program"
-    line = report.group("said")[:200]
+    line = report.group("diagnostic")[:200]
     nothing = "which decides nothing about the subject"
     if report.group("signalled"):
         how = report.group("signalled").lower()
@@ -489,9 +489,9 @@ def walks(found: Prover, work: Path, harness: Path, *,
             expected = _walk_domains(harness)
         except (OSError, ValueError) as error:
             return [], f"{harness.name}: {error}"
-    lines, said = vectors(found, work, harness, allow_empty=check_population)
-    if said:
-        return [], said
+    lines, harness_error = vectors(found, work, harness, allow_empty=check_population)
+    if harness_error:
+        return [], harness_error
     out: list[Walk] = []
     seen: set[str] = set()
     for line in lines:
@@ -591,14 +591,14 @@ def emit(root: Path, work: Path, out: list[str],
     stage(root, work)
     failures = compile_proofs(found, work) + compile_support(found, work)
     if failures:
-        out.extend(f"FAIL {f.source} did not compile:\n{f.said}" for f in failures)
+        out.extend(f"FAIL {failure.source} did not compile:\n{failure.diagnostic}" for failure in failures)
         return None
     source = work / "harness" / harness
     if not source.is_file():
         out.append(f"FAIL there is no harness at {HARNESS_DIR}/{harness}")
         return None
-    lines, said = vectors(found, work, source)
-    if said:
-        out.append(f"FAIL {harness} did not run:\n{said}")
+    lines, diagnostic = vectors(found, work, source)
+    if diagnostic:
+        out.append(f"FAIL {harness} did not run:\n{diagnostic}")
         return None
     return lines

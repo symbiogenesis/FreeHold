@@ -335,36 +335,36 @@ def anchors(root: Path) -> tuple[Anchors | None, list[str]]:
                    bare=Fraction(endpoint.group(4))), said
 
 
-def held(lines: list[str], fixed: Anchors, whose: str) -> list[str]:
+def check_anchors(lines: list[str], fixed: Anchors, source_name: str) -> list[str]:
     """Check one side's vector `lines` against the register's `fixed` reference `Anchors`."""
-    found = {line.split(" -> ")[0]: line.split(" -> ")[1].split()
+    values_by_key = {line.split(" -> ")[0]: line.split(" -> ")[1].split()
              for line in lines if " -> " in line}
     w, h, k = REFERENCE
     findings: list[str] = []
-    linear = found.get(f"{PREFIX} lin {w} {h} {k}")
-    reference = found.get(f"{PREFIX} ref 0")
+    linear = values_by_key.get(f"{PREFIX} lin {w} {h} {k}")
+    reference = values_by_key.get(f"{PREFIX} ref 0")
     if (linear is None or reference is None
             or len(linear) < 2 or len(reference) < 5):
-        return [f"{whose} states no complete line at the reference instantiation "
+        return [f"{source_name} states no complete line at the reference instantiation "
                 f"(w = {w}, h = {h}, k = {k}), so none of the four figures "
                 f"{SLOT_MODEL} and {PACKING_TERM} quote is decided"]
-    for what, got, want, scale in (
+    for quantity, actual, expected, scale in (
             ("the intercept of the linear form", linear[0], fixed.intercept,
              COEFF_SCALE),
             ("the slope of the linear form", linear[1], fixed.slope, COEFF_SCALE),
             ("the bare model at p = 0", reference[0], fixed.bare, BITS_SCALE),
             ("the packed model at p = 0", reference[4], fixed.packed, BITS_SCALE)):
-        at = want * scale
-        if at.denominator != 1:
-            findings.append(f"{REGISTER} states {what} as {want}, which is finer than "
+        scaled_expected = expected * scale
+        if scaled_expected.denominator != 1:
+            findings.append(f"{REGISTER} states {quantity} as {expected}, which is finer than "
                             f"the 1/{scale} this comparison is stated at")
-        elif got != str(int(at)):
-            findings.append(f"{whose} makes {what} {got} and {REGISTER} states "
-                            f"{int(at)}, both at 1/{scale} of a bit")
+        elif actual != str(int(scaled_expected)):
+            findings.append(f"{source_name} makes {quantity} {actual} and {REGISTER} states "
+                            f"{int(scaled_expected)}, both at 1/{scale} of a bit")
     num, den = int(reference[1]), int(reference[2])
     if num * fixed.bound_den != den * fixed.bound_num:
         findings.append(
-            f"{whose} makes the packing bound at p = 0 and k = {k} {num}/{den} and "
+            f"{source_name} makes the packing bound at p = 0 and k = {k} {num}/{den} and "
             f"{REGISTER} states {fixed.bound_num}/{fixed.bound_den}")
     return findings
 
@@ -379,26 +379,26 @@ def family_counts(lines: list[str]) -> dict[str, int]:
     return counts
 
 
-def empty_families(lines: list[str], whose: str) -> list[str]:
+def empty_families(lines: list[str], source_name: str) -> list[str]:
     """Report any family in `FAMILIES` with zero vectors in `lines`."""
-    return [f"{whose} states no vector in the `{name}` family, so this comparison "
+    return [f"{source_name} states no vector in the `{name}` family, so this comparison "
             f"decides nothing about it" for name, count in family_counts(lines).items()
             if count == 0]
 
 
-def compare(theirs: list[str], ours: list[str]) -> list[str]:
-    """Compare prover vector lines `theirs` against model vector lines `ours` by point key."""
+def compare(prover_vectors: list[str], model_vectors: list[str]) -> list[str]:
+    """Compare the prover and Python model vectors by point key."""
     def index(lines: list[str]) -> dict[str, str]:
         return {line.split(" -> ")[0]: line.split(" -> ")[1]
                 for line in lines if line.startswith(f"{PREFIX} ") and " -> " in line}
 
-    prover, model = index(theirs), index(ours)
+    prover, model = index(prover_vectors), index(model_vectors)
     if not prover:
-        return [f"the harness states no vector at all, having printed {len(theirs)} "
+        return [f"the harness states no vector at all, having printed {len(prover_vectors)} "
                 f"line(s) none of which is a `{PREFIX} ` point"]
     findings = [f"the harness answers `{key} -> {prover[key]}` and this model answers "
-                f"`{ours_at}`" for key, ours_at in model.items()
-                if key in prover and prover[key] != ours_at]
+                f"`{model_value}`" for key, model_value in model.items()
+                if key in prover and prover[key] != model_value]
     findings += [f"the harness states `{key}` and this model states no such point"
                  for key in prover if key not in model]
     findings += [f"this model states `{key}` and the harness states no such point"

@@ -899,7 +899,7 @@ def _a_compile_a_signal_ended_is_no_refusal() -> None:
     ensure(vector is not None and vector.source == f"harness/{gallina.ENUMERATIVE}"
            and vector.signal == 9,
            f"a harness compile a signal ended is raised by source and signal: {vector!r}")
-    ensure([(f.source, f.said) for f in refused] == [("A.v", "Error: refused")]
+    ensure([(f.source, f.diagnostic) for f in refused] == [("A.v", "Error: refused")]
            and unbuilt == ([], "Error: refused"),
            f"a positive nonzero exit is still a failure: {refused} {unbuilt}")
     killed = gallina.drawn_sets(subprocess.CompletedProcess([], -9, "+++ Passed 10000 tests\n",
