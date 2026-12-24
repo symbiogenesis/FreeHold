@@ -59,11 +59,10 @@ The other summaries reported no axioms.
 ## FreeHold resolver tests
 
 The [resolver script](../../../../tools/checker-reproductions/resolver-roots/README.md#running)
-from `63f85c27fb75b4745013c22f7e1a68b5c5f0f148` compiled every case and
-obtained a recursive `rocqchk -silent -o` summary with no axioms from each.
-Every compiler and checker exit was zero. The script itself exited 1 because
-it compares against the pre-fix checker exits. `Minimal`, `VstShape` and
-`AliasTypedField` changed from 129 to zero. The controls kept their zero exits.
+compiled the unchanged fixtures from `63f85c27fb75b4745013c22f7e1a68b5c5f0f148`
+and obtained a recursive `rocqchk -silent -o` summary with no axioms from each.
+The 9.3.1 comparison passed. `Minimal`, `VstShape` and `AliasTypedField`
+changed from 129 to zero. The controls kept their zero exits.
 
 This resolves the standalone alias-field symptom in F-780. The full VST
 2.17 Floyd closure still needs rebuilding and recursive checking for F-486.
