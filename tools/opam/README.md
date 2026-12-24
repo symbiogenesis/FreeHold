@@ -101,9 +101,9 @@ Q39's separate whole-environment kernel acceptance open.
 **Qualified QuickChick pins.** The table records the commits in
 [quickchick.lock](quickchick.lock). Each opam pin binds a package to a
 `git+URL#COMMIT` source. Import fails if the commit is unavailable.
-[quickchick.py](../vos/cli/quickchick.py) uses `PINS` for that snapshot and
-`RECIPE_PINS` for the [candidate recipe](#rocq-dependency-refresh).
-The candidate pins QuickChick alone and installs Simple IO from a release.
+[quickchick.py](../vos/cli/quickchick.py) uses `PINS` for that snapshot.
+The separate [candidate recipe](#rocq-dependency-refresh) installs published
+releases of both QuickChick and Simple IO.
 
 When a published package admits the locked prover and builds with the other
 roots, replace its candidate pin and update the
@@ -203,25 +203,20 @@ records the earlier candidate selection. The optional
 [Sail LSP closure](../sail-lsp/sources.lock.json) already selects the latest
 published releases of its dependencies at the review date.
 
-The QuickChick recipe selects the
-[`v2.2.1` tag](https://github.com/QuickChick/QuickChick/tree/6c5777252afba58405cbf755c44d3c36cbe071a0)
-by commit pending publication of its opam package. Its
-[package declaration](https://github.com/QuickChick/QuickChick/blob/6c5777252afba58405cbf755c44d3c36cbe071a0/coq-quickchick.opam)
-accepts both Simple IO package names and requires `dune >= 3.21 & < 3.24`.
-The recipe pairs Dune 3.23.1 with published `rocq-simple-io` 1.12.0, whose
-[opam declaration](https://github.com/rocq-prover/opam/blob/f62cac9a3fd64e9541e0976be6c00160f5c7cedc/released/packages/rocq-simple-io/rocq-simple-io.1.12.0/opam)
-requires Dune 3.23 or later and Rocq below 9.4. Rocq 9.3.0, OCaml 5.4.1,
-findlib 1.9.8, Stdlib 9.2.0, ExtLib 0.13.2 and `ocaml_intrinsics_kernel`
-v0.17.3 are the other selected roots. A solver dry run without a switch build resolved
-this recipe with Rocq-Elpi 3.7.0, Elpi 4.1.1, Hierarchy Builder 1.10.4 and
-Cmdliner 2.1.2. QuickChick 2.2.1 changes extraction of `Nat.sub`,
+The hosted recipe selects
+[QuickChick 2.2.1](https://github.com/rocq-prover/opam/blob/39ff49be3a18fbb4e1b482004f793b3d7c026a0d/released/packages/coq-quickchick/coq-quickchick.2.2.1/opam)
+and [Simple IO 1.12.0](https://github.com/rocq-prover/opam/blob/39ff49be3a18fbb4e1b482004f793b3d7c026a0d/released/packages/rocq-simple-io/rocq-simple-io.1.12.0/opam)
+in `verifiedos-quickchick-9.3.1-ocaml-5.4.1`. Simple IO needs Dune 3.23
+or later and QuickChick needs Dune below 3.24. The solver accepted Dune
+3.23.1, Rocq 9.3.1, Stdlib 9.2.0 and the updated library versions in
+[the recipe](../vos/cli/quickchick.py). QuickChick 2.2.1 changes extraction of `Nat.sub`,
 `Hexadecimal.int`, `Number.int` and random draws over large ranges.
 Simple IO propagates the universe state returned by
 `interp_constr`. Qualification must exercise polymorphic extraction and the
 existing property harness. [Selected licenses](../../THIRD-PARTY.md#development-tools-contained-by-use)
 
-Ordinary checks and provisioning require the qualified lock's source.
-`--recipe` requires the candidate's source. Focused controls must accept each
+Ordinary checks and provisioning require the qualified lock's commit.
+`--recipe` requires the published version. Focused controls must accept each
 source in its own mode and reject crossed sources before staging.
 Candidate adoption requires a passing fresh build, property checks, independent
 import and seeded comparison against the qualified lock through the
