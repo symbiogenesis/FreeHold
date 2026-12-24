@@ -42,30 +42,24 @@ INSTALL: tuple[tuple[str, ...], ...] = (
      f"--switch={gallina.QUICKCHICK_SWITCH}", "-y"),
 )
 
-# Candidate recipe at Rocq 9.3.0; see [opam/README.md](../../opam/README.md).
-RECIPE_PINS: tuple[tuple[str, str, str], ...] = (
-    (PACKAGE, "https://github.com/QuickChick/QuickChick.git",
-     "6c5777252afba58405cbf755c44d3c36cbe071a0"),
-)
+# [Candidate recipe](../../opam/README.md#rocq-dependency-refresh) from released packages.
+RECIPE_VERSION = "2.2.1"
 STDLIB = "9.2.0"
 DUNE = "3.23.1"
 EXTLIB = "0.13.2"
 INTRINSICS = "v0.17.3"
 RECIPE_SIMPLE_IO = "1.12.0"
-_, _RECIPE_URL, _RECIPE_COMMIT = RECIPE_PINS[0]
-RECIPE_PIN = f"git+{_RECIPE_URL}#{_RECIPE_COMMIT}"
 RECIPE: tuple[tuple[str, ...], ...] = (
     ("opam", "switch", "create", gallina.QUICKCHICK_RECIPE_SWITCH,
      "--repos=rocq-released,default", f"--packages=ocaml-base-compiler.{env.OCAML_VERSION}",
      "--no-switch", "-y"),
-    *(("opam", "pin", "add", f"--switch={gallina.QUICKCHICK_RECIPE_SWITCH}", "--no-action",
-       "-y", f"{name}.dev", f"git+{url}#{commit}") for name, url, commit in RECIPE_PINS),
     ("opam", "install", f"--switch={gallina.QUICKCHICK_RECIPE_SWITCH}", "-y",
      f"ocamlfind.{env.OCAMLFIND_VERSION}",
      f"rocq-core.{gallina.QUICKCHICK_RECIPE_ROCQ_VERSION}", f"rocq-stdlib.{STDLIB}",
      f"dune.{DUNE}", f"coq-ext-lib.{EXTLIB}", f"ocaml_intrinsics_kernel.{INTRINSICS}",
-     f"rocq-simple-io.{RECIPE_SIMPLE_IO}",
-     *(f"{name}.dev" for name, _, _ in RECIPE_PINS)),
+     "cmdliner.2.1.2", "csexp.1.6.0", "elpi.4.1.3", "rocq-elpi.3.8.0",
+     "rocq-hierarchy-builder.1.10.4",
+     f"rocq-simple-io.{RECIPE_SIMPLE_IO}", f"{PACKAGE}.{RECIPE_VERSION}"),
 )
 
 
@@ -76,14 +70,22 @@ def installed(switch: str) -> str | None:
                           capture_output=True, encoding="utf-8", errors="replace",
                           check=False, stdin=subprocess.DEVNULL,
                           env=env.declining_environment())
-    fields = done.stdout.split() if done.returncode == 0 else []
-    return fields[-1] if fields else None
+    rows = done.stdout.strip().splitlines()
+    if done.returncode or len(rows) != 1:
+        return None
+    match rows[0].split():
+        case [version] | [version, "-" | "--"]:
+            return version
+        case [_, pin]:
+            return pin
+        case _:
+            return None
 
 
 def _held(recipe: bool) -> tuple[str, str | None, gallina.Prover | None, list[str]]:
-    """Inspect the QuickChick switch (or recipe switch) and return `(switch, pin, prover, reasons)`."""
+    """Inspect the selected switch and return `(switch, source, prover, reasons)`."""
     switch = gallina.QUICKCHICK_RECIPE_SWITCH if recipe else gallina.QUICKCHICK_SWITCH
-    expected = RECIPE_PIN if recipe else INSTALL_PIN
+    expected = RECIPE_VERSION if recipe else INSTALL_PIN
     held = installed(switch)
     found = gallina.prover(switch)
     why: list[str] = []
@@ -103,9 +105,9 @@ def _install(recipe: bool) -> tuple[tuple[str, ...], ...]:
 
 
 def cmd_check(args: argparse.Namespace) -> int:
-    """Report whether the QuickChick switch and prover are installed at the expected pin."""
+    """Check the selected QuickChick release or commit and report the installed prover."""
     switch, held, found, why = _held(args.recipe)
-    expected = RECIPE_PIN if args.recipe else INSTALL_PIN
+    expected = RECIPE_VERSION if args.recipe else INSTALL_PIN
     prover_version = gallina.version(found) if found else "no `rocq` binary"
     out: list[str] = ["== the randomized half's switch",
                       f"   {switch}  {PACKAGE} {held or 'not installed'}  {prover_version}"]
@@ -282,7 +284,7 @@ def _freeze(args: argparse.Namespace, e: env.Environment, root: Path, work: Path
 
 
 COMMANDS: cli.Table = {
-    "check": (cmd_check, "which QuickChick commit is installed, and what installing costs"),
+    "check": (cmd_check, "verify the installed QuickChick release or commit"),
     "vectors": (cmd_vectors, "the enumerative half: generated inputs, as text"),
     "properties": (cmd_properties, "the randomized half: QuickChick's draws and the "
                                    "walks over domains no larger than them"),
@@ -296,10 +298,7 @@ def _flags(name: str, sub: argparse.ArgumentParser) -> None:
                          help="print the first N vectors as a sample")
     if name in ("check", "properties"):
         sub.add_argument("--recipe", action="store_true",
-                         help="run in the switch RECIPE builds from its commit pins, "
-                              "the provisioned QuickChick switch while its lock is "
-                              "RECIPE's export, and name RECIPE's build rather than the "
-                              "lock's import where that switch cannot run the half")
+                         help="use the candidate switch built from released packages")
 
 
 def main(argv: list[str] | None = None) -> int:

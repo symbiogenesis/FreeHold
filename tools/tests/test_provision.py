@@ -321,7 +321,7 @@ def _a_pinned_source_is_held_by_its_commit() -> None:
     answers = {
         f"dev {pin}": (True, f"built from {pin}"),
         f"dev {other}": (False, f"built from {other}"),
-        f"dev {quickchick.RECIPE_PIN}": (False, f"built from {quickchick.RECIPE_PIN}"),
+        quickchick.RECIPE_VERSION: (False, "from no pinned source"),
         "2.2.0": (False, "from no pinned source"),
         "": (False, "carries no coq-quickchick"),
     }
