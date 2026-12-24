@@ -543,7 +543,7 @@ class Program:
     source_path: Path | None = None
 
 
-class _Draw:
+class _CampaignRng:
     """A deterministic draw, so that a seed names one campaign on every machine and every
     interpreter: Knuth's MMIX multiplier and increment over 64 bits, the top bits taken."""
 
@@ -555,17 +555,17 @@ class _Draw:
         return low + (self.state >> 33) % (high - low + 1)
 
 
-class _Expect:
+class _ExpectedValue:
     """The expected constant of each numbered check, one of them moved off by one when
     the program is the perturbed twin. The draws never depend on the perturbation, so a
     perturbed campaign differs from its seed's ordinary one in exactly one constant per
     program."""
 
-    def __init__(self, perturb: int) -> None:
-        self.perturb = perturb
+    def __init__(self, perturbed_check: int) -> None:
+        self.perturbed_check = perturbed_check
 
-    def __call__(self, check: int, value: int) -> int:
-        return value + (1 if check == self.perturb else 0)
+    def __call__(self, check_number: int, value: int) -> int:
+        return value + (1 if check_number == self.perturbed_check else 0)
 
 
 # The generated programs stay inside the selected scalar source profile
@@ -576,62 +576,63 @@ class _Expect:
 # compiler and of the emulator.
 
 
-def _memory(name: str, draw: _Draw, e: _Expect) -> tuple[str, int, int]:
+def _memory(name: str, rng: _CampaignRng, expected_value: _ExpectedValue) -> tuple[str, int, int]:
     """Pointers stored to a stack array of pointers, reloaded through an index the
     program computes, written through, and copied pointer by pointer."""
-    n = draw.between(4, 7)
-    m, c = draw.between(3, 19), draw.between(1, 50)
-    r = draw.between(1, n - 1)
-    t = draw.between(0, n - 1)
-    d = draw.between(1, 9)
-    cells = [i * m + c for i in range(n)]
-    hit = (t + r) % n
-    after = list(cells)
-    after[hit] += d
-    via_copy = after[((t + 1) % n + r) % n]
+    element_count = rng.between(4, 7)
+    stride, offset = rng.between(3, 19), rng.between(1, 50)
+    rotation = rng.between(1, element_count - 1)
+    slot_index = rng.between(0, element_count - 1)
+    increment = rng.between(1, 9)
+    cells = [i * stride + offset for i in range(element_count)]
+    cell_index = (slot_index + rotation) % element_count
+    updated_values = list(cells)
+    updated_values[cell_index] += increment
+    next_value = updated_values[((slot_index + 1) % element_count + rotation) % element_count]
     return f"""\
 /* {name}: pointers stored to a stack array, reloaded through a computed index. */
 int main(void)
 {{
-    long cells[{n}];
-    long *slots[{n}];
-    long *copies[{n}];
+    long cells[{element_count}];
+    long *slots[{element_count}];
+    long *copies[{element_count}];
     long *p;
     long i, k, sum;
-    for (i = 0; i < {n}; i++) {{
-        cells[i] = i * {m} + {c};
-        slots[i] = &cells[(i + {r}) % {n}];
+    for (i = 0; i < {element_count}; i++) {{
+        cells[i] = i * {stride} + {offset};
+        slots[i] = &cells[(i + {rotation}) % {element_count}];
     }}
     k = 0;
-    for (i = 0; i < {n}; i++)
-        if (cells[i] == {cells[t]})
+    for (i = 0; i < {element_count}; i++)
+        if (cells[i] == {cells[slot_index]})
             k = i;
     p = slots[k];
-    if (*p != {e(1, cells[hit])})
+    if (*p != {expected_value(1, cells[cell_index])})
         return 1;
-    *p = *p + {d};
-    if (cells[{hit}] != {e(2, after[hit])})
+    *p = *p + {increment};
+    if (cells[{cell_index}] != {expected_value(2, updated_values[cell_index])})
         return 2;
-    for (i = 0; i < {n}; i++)
+    for (i = 0; i < {element_count}; i++)
         copies[i] = slots[i];
-    if (*copies[(k + 1) % {n}] != {e(3, via_copy)})
+    if (*copies[(k + 1) % {element_count}] != {expected_value(3, next_value)})
         return 3;
     sum = 0;
-    for (i = 0; i < {n}; i++)
+    for (i = 0; i < {element_count}; i++)
         sum = sum + *copies[i];
-    if (sum != {e(4, sum(after))})
+    if (sum != {expected_value(4, sum(updated_values))})
         return 4;
     return 0;
 }}
 """, 4, 0
 
 
-def _struct(name: str, draw: _Draw, e: _Expect) -> tuple[str, int, int]:
+def _struct(name: str, rng: _CampaignRng, expected_value: _ExpectedValue) -> tuple[str, int, int]:
     """Two pointers held in struct fields beside mixed-width scalars, the struct copied
     whole and reached through a pointer to the copy."""
-    a, b = draw.between(2, 90), draw.between(1, 60)
-    g, s = draw.between(1, 40), draw.between(1, 300)
-    v, k, d = draw.between(100, 900), draw.between(2, 9), draw.between(1, 9)
+    first_value, second_value = rng.between(2, 90), rng.between(1, 60)
+    tag, small = rng.between(1, 40), rng.between(1, 300)
+    value, multiplier, increment = rng.between(100, 900), rng.between(2, 9), rng.between(1, 9)
+    reach_result = first_value * multiplier + second_value + value + small
     return f"""\
 /* {name}: pointers in struct fields, the struct copied and reached through memory. */
 struct rec {{
@@ -649,40 +650,40 @@ static long reach(struct rec *q, long k)
 
 int main(void)
 {{
-    long a = {a};
-    long b = {b};
+    long a = {first_value};
+    long b = {second_value};
     struct rec src;
     struct rec dst;
-    src.tag = {g};
+    src.tag = {tag};
     src.first = &a;
-    src.small = {s};
-    src.value = {v};
+    src.small = {small};
+    src.value = {value};
     src.second = &b;
     dst = src;
-    if (reach(&dst, {k}) != {e(1, a * k + b + v + s)})
+    if (reach(&dst, {multiplier}) != {expected_value(1, reach_result)})
         return 1;
-    *dst.second = *dst.second + {d};
-    if (b != {e(2, b + d)})
+    *dst.second = *dst.second + {increment};
+    if (b != {expected_value(2, second_value + increment)})
         return 2;
     src.first = &b;
-    if (*dst.first + *src.first != {e(3, a + b + d)})
+    if (*dst.first + *src.first != {expected_value(3, first_value + second_value + increment)})
         return 3;
-    if (dst.tag + dst.small != {e(4, g + s)})
+    if (dst.tag + dst.small != {expected_value(4, tag + small)})
         return 4;
     return 0;
 }}
 """, 4, 0
 
 
-def _call(name: str, draw: _Draw, e: _Expect) -> tuple[str, int, int]:
+def _call(name: str, rng: _CampaignRng, expected_value: _ExpectedValue) -> tuple[str, int, int]:
     """A pointer crossing calls in both directions, and live across a nested call."""
-    n = draw.between(5, 9)
-    k, c = draw.between(2, 11), draw.between(0, 40)
-    ix = draw.between(1, n - 2)
-    j = draw.between(1, n - 1 - ix)
-    d = draw.between(1, 9)
-    arena = [i * k + c for i in range(n)]
-    v = arena[ix]
+    element_count = rng.between(5, 9)
+    stride, offset = rng.between(2, 11), rng.between(0, 40)
+    base_index = rng.between(1, element_count - 2)
+    relative_index = rng.between(1, element_count - 1 - base_index)
+    increment = rng.between(1, 9)
+    arena = [i * stride + offset for i in range(element_count)]
+    initial_value = arena[base_index]
     return f"""\
 /* {name}: a pointer passed in, returned, and live across a nested call. */
 static long *at(long *base, long index)
@@ -704,52 +705,52 @@ static long twice(long *p, long by)
 
 int main(void)
 {{
-    long arena[{n}];
+    long arena[{element_count}];
     long *q;
     long i;
-    for (i = 0; i < {n}; i++)
-        arena[i] = i * {k} + {c};
-    q = at(arena, {ix});
-    if (*q != {e(1, v)})
+    for (i = 0; i < {element_count}; i++)
+        arena[i] = i * {stride} + {offset};
+    q = at(arena, {base_index});
+    if (*q != {expected_value(1, initial_value)})
         return 1;
-    if (twice(q, {d}) != {e(2, 2 * v + 3 * d)})
+    if (twice(q, {increment}) != {expected_value(2, 2 * initial_value + 3 * increment)})
         return 2;
-    if (arena[{ix}] != {e(3, v + 2 * d)})
+    if (arena[{base_index}] != {expected_value(3, initial_value + 2 * increment)})
         return 3;
-    if (*at(q, {j}) != {e(4, arena[ix + j])})
+    if (*at(q, {relative_index}) != {expected_value(4, arena[base_index + relative_index])})
         return 4;
     return 0;
 }}
 """, 4, 0
 
 
-def _stack(name: str, draw: _Draw, e: _Expect) -> tuple[str, int, int]:
+def _stack(name: str, rng: _CampaignRng, expected_value: _ExpectedValue) -> tuple[str, int, int]:
     """Pointer arguments past the eight argument registers, in the caller's outgoing
     area, beside one in a register."""
-    total = draw.between(10, 12)
-    in_reg = draw.between(0, 7)
-    first_stack = draw.between(8, total - 2)
-    second_stack = draw.between(first_stack + 1, total - 1)
-    x, y = draw.between(1, 70), draw.between(1, 70)
-    words = {i: draw.between(1, 99) for i in range(total)
-             if i not in (in_reg, first_stack, second_stack)}
-    low, high = min(words), max(words)
-    minus = sorted(words)[1]
+    argument_count = rng.between(10, 12)
+    register_index = rng.between(0, 7)
+    first_stack_index = rng.between(8, argument_count - 2)
+    second_stack_index = rng.between(first_stack_index + 1, argument_count - 1)
+    x, y = rng.between(1, 70), rng.between(1, 70)
+    words = {i: rng.between(1, 99) for i in range(argument_count)
+             if i not in (register_index, first_stack_index, second_stack_index)}
+    first_word, last_word = min(words), max(words)
+    subtracted_word = sorted(words)[1]
     params, args = [], []
-    for i in range(total):
-        if i in (in_reg, first_stack, second_stack):
+    for i in range(argument_count):
+        if i in (register_index, first_stack_index, second_stack_index):
             params.append(f"long *p{i}")
-            args.append({in_reg: "&x", first_stack: "&y", second_stack: "&z"}[i])
+            args.append({register_index: "&x", first_stack_index: "&y", second_stack_index: "&z"}[i])
         else:
             params.append(f"long a{i}")
             args.append(str(words[i]))
-    z = y + x + words[low] + words[high]
+    expected_sum = y + x + words[first_word] + words[last_word]
     return f"""\
 /* {name}: pointer arguments beyond the argument registers. */
 static long gather({", ".join(params)})
 {{
-    *p{second_stack} = *p{first_stack} + *p{in_reg} + a{low} + a{high};
-    return *p{second_stack} - a{minus};
+    *p{second_stack_index} = *p{first_stack_index} + *p{register_index} + a{first_word} + a{last_word};
+    return *p{second_stack_index} - a{subtracted_word};
 }}
 
 int main(void)
@@ -757,28 +758,28 @@ int main(void)
     long x = {x};
     long y = {y};
     long z = 0;
-    if (gather({", ".join(args)}) != {e(1, z - words[minus])})
+    if (gather({", ".join(args)}) != {expected_value(1, expected_sum - words[subtracted_word])})
         return 1;
-    if (z != {e(2, z)})
+    if (z != {expected_value(2, expected_sum)})
         return 2;
-    if (x + y != {e(3, x + y)})
+    if (x + y != {expected_value(3, x + y)})
         return 3;
     return 0;
 }}
 """, 3, 0
 
 
-def _nullable(name: str, draw: _Draw, e: _Expect) -> tuple[str, int, int]:
+def _nullable(name: str, rng: _CampaignRng, expected_value: _ExpectedValue) -> tuple[str, int, int]:
     """A pointer or null chosen on a branch and returned, stored, tested against null
     and dereferenced where it is not null."""
-    x, d = draw.between(1, 90), draw.between(1, 9)
-    p = draw.between(2, 3)
-    m = draw.between(1, p - 1)
-    o = draw.between(0, p - 1)
-    n = draw.between(p + 1, 8)
-    flags = [(i * m + o) % p for i in range(n)]
-    live = sum(1 for f in flags if f)
-    first_live = next(i for i, f in enumerate(flags) if f)
+    initial_value, increment = rng.between(1, 90), rng.between(1, 9)
+    period = rng.between(2, 3)
+    stride = rng.between(1, period - 1)
+    offset = rng.between(0, period - 1)
+    slot_count = rng.between(period + 1, 8)
+    flags = [(i * stride + offset) % period for i in range(slot_count)]
+    nonnull_count = sum(1 for flag in flags if flag)
+    first_nonnull = next(i for i, flag in enumerate(flags) if flag)
     choose = ("""\
 static long *choose(long *p, long flag)
 {
@@ -786,7 +787,7 @@ static long *choose(long *p, long flag)
         return p;
     return 0;
 }
-""" if draw.between(0, 1) else """\
+""" if rng.between(0, 1) else """\
 static long *choose(long *p, long flag)
 {
     long *r = 0;
@@ -800,49 +801,51 @@ static long *choose(long *p, long flag)
 {choose}
 int main(void)
 {{
-    long x = {x};
-    long *hold[{n}];
+    long x = {initial_value};
+    long *hold[{slot_count}];
     long i, live, sum;
-    for (i = 0; i < {n}; i++)
-        hold[i] = choose(&x, (i * {m} + {o}) % {p});
+    for (i = 0; i < {slot_count}; i++)
+        hold[i] = choose(&x, (i * {stride} + {offset}) % {period});
     live = 0;
     sum = 0;
-    for (i = 0; i < {n}; i++)
+    for (i = 0; i < {slot_count}; i++)
         if (hold[i] != 0) {{
             live = live + 1;
             sum = sum + *hold[i];
         }}
-    if (live != {e(1, live)})
+    if (live != {expected_value(1, nonnull_count)})
         return 1;
-    if (sum != {e(2, live * x)})
+    if (sum != {expected_value(2, nonnull_count * initial_value)})
         return 2;
-    x = x + {d};
-    if (*hold[{first_live}] != {e(3, x + d)})
+    x = x + {increment};
+    if (*hold[{first_nonnull}] != {expected_value(3, initial_value + increment)})
         return 3;
     return 0;
 }}
 """, 3, 0
 
 
-def _spill(name: str, draw: _Draw, e: _Expect) -> tuple[str, int, int]:
+def _spill(name: str, rng: _CampaignRng, expected_value: _ExpectedValue) -> tuple[str, int, int]:
     """More pointers live across calls than there are registers to keep them in."""
-    k = draw.between(10, 14)
-    m, c = draw.between(1, 13), draw.between(0, 30)
-    r = draw.between(1, k - 1)
-    u = draw.between(0, k - 1)
-    w = (u + draw.between(1, k - 1)) % k
-    v, x = draw.between(1, 50), draw.between(1, 50)
-    a = [i * m + c for i in range(k)]
-    target = [(i + r) % k for i in range(k)]
-    after = list(a)
-    after[target[u]] += v
-    first = after[target[u]]
-    after[target[w]] += x
-    second = after[target[w]]
-    names = [f"p{i}" for i in range(k)]
-    pointers = ", ".join("*" + p for p in names)
-    loads = " + ".join("*" + p for p in names)
-    bind = "".join(f"    {p} = &a[{target[i]}];\n" for i, p in enumerate(names))
+    pointer_count = rng.between(10, 14)
+    stride, offset = rng.between(1, 13), rng.between(0, 30)
+    rotation = rng.between(1, pointer_count - 1)
+    first_index = rng.between(0, pointer_count - 1)
+    second_index = (first_index + rng.between(1, pointer_count - 1)) % pointer_count
+    first_increment, second_increment = rng.between(1, 50), rng.between(1, 50)
+    values = [i * stride + offset for i in range(pointer_count)]
+    targets = [(i + rotation) % pointer_count for i in range(pointer_count)]
+    updated_values = list(values)
+    first_target, second_target = targets[first_index], targets[second_index]
+    updated_values[first_target] += first_increment
+    first_result = updated_values[first_target]
+    updated_values[second_target] += second_increment
+    second_result = updated_values[second_target]
+    target_sum = updated_values[first_target] + updated_values[second_target]
+    names = [f"p{i}" for i in range(pointer_count)]
+    pointers = ", ".join("*" + pointer for pointer in names)
+    loads = " + ".join("*" + pointer for pointer in names)
+    assignments = "".join(f"    {pointer} = &a[{targets[i]}];\n" for i, pointer in enumerate(names))
     return f"""\
 /* {name}: pointers live across calls beyond the register file's reach. */
 static long touch(long *p, long v)
@@ -853,61 +856,61 @@ static long touch(long *p, long v)
 
 int main(void)
 {{
-    long a[{k}];
+    long a[{pointer_count}];
     long {pointers};
     long i, s;
-    for (i = 0; i < {k}; i++)
-        a[i] = i * {m} + {c};
-{bind}    s = touch(p{u}, {v});
-    s = s + touch(p{w}, {x});
+    for (i = 0; i < {pointer_count}; i++)
+        a[i] = i * {stride} + {offset};
+{assignments}    s = touch(p{first_index}, {first_increment});
+    s = s + touch(p{second_index}, {second_increment});
     s = s + {loads};
-    if (s != {e(1, first + second + sum(after))})
+    if (s != {expected_value(1, first_result + second_result + sum(updated_values))})
         return 1;
-    if (a[{target[u]}] + a[{target[w]}] != {e(2, after[target[u]] + after[target[w]])})
+    if (a[{first_target}] + a[{second_target}] != {expected_value(2, target_sum)})
         return 2;
     return 0;
 }}
 """, 2, 0
 
 
-def _narrow(name: str, draw: _Draw, e: _Expect) -> tuple[str, int, int]:
+def _narrow(name: str, rng: _CampaignRng, expected_value: _ExpectedValue) -> tuple[str, int, int]:
     """A local array narrowed to exactly its own bytes by the plan-bound `csetbounds`
     primitive, written through the narrowed capability and read back through both.
 
     The length is a multiple of 256 bytes, the stack region's granule under the plan's
     representability decision, and the array is the frame's only object, so it sits at
     the top of the harness stack where the independent plan request places it."""
-    n = 32 * draw.between(1, 3)
-    m, c = draw.between(1, 17), draw.between(0, 60)
-    j, k = draw.between(0, n - 1), draw.between(0, n - 1)
-    d = draw.between(1, 9)
-    values = [i * m + c for i in range(n)]
-    after = list(values)
-    after[k] += d
+    element_count = 32 * rng.between(1, 3)
+    stride, offset = rng.between(1, 17), rng.between(0, 60)
+    read_index, write_index = rng.between(0, element_count - 1), rng.between(0, element_count - 1)
+    increment = rng.between(1, 9)
+    values = [i * stride + offset for i in range(element_count)]
+    updated_values = list(values)
+    updated_values[write_index] += increment
     return f"""\
 /* {name}: a local array narrowed to its own bytes by a plan-bound csetbounds. */
 extern long *csetbounds(long *, unsigned long);
 
 int main(void)
 {{
-    long values[{n}];
-    long *p = csetbounds(values, {8 * n}UL);
+    long values[{element_count}];
+    long *p = csetbounds(values, {8 * element_count}UL);
     long i, sum;
-    for (i = 0; i < {n}; i++)
-        p[i] = i * {m} + {c};
-    if (p[{j}] != {e(1, values[j])})
+    for (i = 0; i < {element_count}; i++)
+        p[i] = i * {stride} + {offset};
+    if (p[{read_index}] != {expected_value(1, values[read_index])})
         return 1;
-    p[{k}] = p[{k}] + {d};
+    p[{write_index}] = p[{write_index}] + {increment};
     sum = 0;
-    for (i = 0; i < {n}; i++)
+    for (i = 0; i < {element_count}; i++)
         sum = sum + values[i];
-    if (sum != {e(2, sum(after))})
+    if (sum != {expected_value(2, sum(updated_values))})
         return 2;
-    if (values[{k}] != {e(3, after[k])})
+    if (values[{write_index}] != {expected_value(3, updated_values[write_index])})
         return 3;
     return 0;
 }}
-""", 3, 8 * n
+""", 3, 8 * element_count
 
 
 PATTERNS: Final = (_memory, _struct, _call, _stack, _nullable, _spill, _narrow)
@@ -919,7 +922,7 @@ CHECKS: Final[dict[str, int]] = {"memory": 4, "struct": 4, "call": 4, "stack": 3
 
 
 def pattern_names() -> list[str]:
-    return [make.__name__.lstrip("_") for make in PATTERNS]
+    return [generate.__name__.lstrip("_") for generate in PATTERNS]
 
 
 def programs(seed: int, count: int, perturb: bool = False,
@@ -929,27 +932,27 @@ def programs(seed: int, count: int, perturb: bool = False,
     Deterministic by construction: the same seed, count and pattern selection name the
     same texts, so a campaign a completion note quotes can be regenerated and a digest
     held against it. `patterns` selects a subset in the table's order, every pattern by
-    default. With `perturb`, program `k` moves check `k // len(selected) % checks + 1`
-    off by one and expects `main` to return that number; the draws are the ordinary
-    campaign's.
+    default. With `perturb`, program `program_index` moves check
+    `program_index // len(selected) % checks + 1` off by one. The program should return
+    the check number. Both variants use the same random draws.
     """
     unknown = sorted(set(patterns or []) - set(pattern_names()))
     if unknown:
         raise ValueError(f"no generator pattern named {', '.join(unknown)}")
-    selected = [make for make in PATTERNS
-                if patterns is None or make.__name__.lstrip("_") in patterns]
-    draw = _Draw(seed)
-    out: list[Program] = []
-    for k in range(count):
-        make = selected[k % len(selected)]
-        pattern = make.__name__.lstrip("_")
-        chosen = k // len(selected) % CHECKS[pattern] + 1 if perturb else 0
-        name = f"g{seed}-{k:02d}-{pattern}" + (f"-p{chosen}" if chosen else "")
-        source, checks, narrowed = make(name, draw, _Expect(chosen))
+    selected = [generate for generate in PATTERNS
+                if patterns is None or generate.__name__.lstrip("_") in patterns]
+    rng = _CampaignRng(seed)
+    generated: list[Program] = []
+    for program_index in range(count):
+        generate = selected[program_index % len(selected)]
+        pattern = generate.__name__.lstrip("_")
+        perturbed_check = program_index // len(selected) % CHECKS[pattern] + 1 if perturb else 0
+        name = f"g{seed}-{program_index:02d}-{pattern}" + (f"-p{perturbed_check}" if perturbed_check else "")
+        source, checks, narrowed_bytes = generate(name, rng, _ExpectedValue(perturbed_check))
         if checks != CHECKS[pattern]:
             raise AssertionError(f"{pattern} carries {checks} checks, not {CHECKS[pattern]}")
-        out.append(Program(name, pattern, source, checks, chosen, narrowed))
-    return out
+        generated.append(Program(name, pattern, source, checks, perturbed_check, narrowed_bytes))
+    return generated
 
 
 # =====================================================================================
