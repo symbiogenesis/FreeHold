@@ -76,6 +76,7 @@ HARNESS_DIR = "tools/quickchick"
 
 ENUMERATIVE = "Vectors.v"
 RANDOMIZED = "Properties.v"
+RELEASE_EXTRACTION = "ReleaseExtraction.v"
 EXHAUSTIVE = "Walks.v"
 FREEZE = "FreezeModel.v"
 KERNEL = "KernelVectors.v"
@@ -86,7 +87,7 @@ FREEZE_MODEL = "freeze-model.txt"
 
 # Entry-point harnesses excluded from `compile_support`.
 ENTRY_POINTS: frozenset[str] = frozenset({ENUMERATIVE, RANDOMIZED, EXHAUSTIVE, FREEZE,
-                                          KERNEL})
+                                          KERNEL, RELEASE_EXTRACTION})
 
 # Support files required only by the randomized/walk entry points (`Properties.v`, `Walks.v`).
 RANDOMIZED_SUPPORT: frozenset[str] = frozenset({"IPCProperties.v"})

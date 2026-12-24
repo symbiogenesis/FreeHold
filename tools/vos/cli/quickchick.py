@@ -8,6 +8,8 @@ Harnesses under `tools/quickchick/`:
 - [quickchick/Properties.v](../../quickchick/Properties.v) and
   [quickchick/Walks.v](../../quickchick/Walks.v): seeded QuickChick property sets and
   exhaustive small-domain walks, run in the QuickChick switch (or `--recipe` switch).
+- [quickchick/ReleaseExtraction.v](../../quickchick/ReleaseExtraction.v): the
+  candidate's polymorphic Simple IO call and QuickChick arithmetic.
 - [quickchick/FreezeModel.v](../../quickchick/FreezeModel.v): cross-checks the freeze
   density model (R-15-036i) against [vos/freezemodel.py](../freezemodel.py) and the
   register's anchor figures (R-15-036h, R-15-036j).
@@ -171,6 +173,34 @@ def cmd_properties(args: argparse.Namespace) -> int:
     return _with_workspace(args, _properties)
 
 
+def stage_properties(root: Path, work: Path, found: gallina.Prover) -> str:
+    """Stage both randomized routes with the subtraction override only on the pinned switch."""
+    gallina.stage(root, work)
+    if found.switch != gallina.QUICKCHICK_RECIPE_SWITCH:
+        return ""
+    drawn = work / "harness" / gallina.RANDOMIZED
+    if not drawn.is_file():
+        return f"missing {gallina.RANDOMIZED} in {gallina.HARNESS_DIR}"
+    override = b'Extract Constant Nat.sub => "fun n m -> Stdlib.max 0 (n-m)".'
+    source = drawn.read_bytes()
+    if source.count(override) != 1:
+        return f"{drawn.name} must have exactly one pinned subtraction override"
+    drawn.write_bytes(source.replace(override, b""))
+    return ""
+
+
+def _release_extraction(found: gallina.Prover, work: Path) -> bool:
+    """Require both the polymorphic RunIO output and the extracted arithmetic verdict."""
+    probe = work / "harness" / gallina.RELEASE_EXTRACTION
+    if not probe.is_file():
+        return False
+    done = gallina.compile_checked(found, work, probe)
+    print(done.stdout + done.stderr)
+    sets = gallina.drawn_sets(done)
+    return (done.returncode == 0 and sets.passed == 1 and sets.failed == 0
+            and done.stdout.splitlines().count("polymorphic extraction passed") == 1)
+
+
 def _properties(args: argparse.Namespace, e: env.Environment, root: Path, work: Path) -> int:
     del e
     switch, held, found, why = _held(args.recipe)
@@ -181,7 +211,9 @@ def _properties(args: argparse.Namespace, e: env.Environment, root: Path, work: 
                          f"       {env.install_line(_install(args.recipe))}"]))
         return 1
 
-    gallina.stage(root, work)
+    if problem := stage_properties(root, work, found):
+        print(f"FAIL {problem}")
+        return 1
     drawn = work / "harness" / gallina.RANDOMIZED
     walked = work / "harness" / gallina.EXHAUSTIVE
     for harness in (drawn, walked):
@@ -194,6 +226,10 @@ def _properties(args: argparse.Namespace, e: env.Environment, root: Path, work: 
               "after its last Require of QuickChick, so no verdict it reaches replays; it "
               "states the seed in one "
               '`Extract Constant newRandomSeed => "(Random.State.make [|N|])".` after it')
+        return 1
+    if args.recipe and not _release_extraction(found, work):
+        print(f"FAIL {gallina.RELEASE_EXTRACTION} did not confirm polymorphic IO and "
+              f"extracted arithmetic in {switch}")
         return 1
     failures = gallina.compile_closure(found, work, drawn, walked)
     if failures:

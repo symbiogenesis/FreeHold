@@ -539,6 +539,14 @@ Checks against a `RECIPE` switch pass `--recipe`. The
 published QuickChick release in its own switch. Default checks require the
 qualified lock's commit in the provisioned switch.
 
+For a recipe build, `quickchick properties --recipe` first runs
+[ReleaseExtraction.v](../quickchick/ReleaseExtraction.v). The probe requires
+output from a universe-polymorphic Simple IO application and a passing
+QuickChick check of subtraction, integer conversions and large-range draws.
+Both properties and seeded mutation runs omit the pinned switch's `Nat.sub`
+override in the [staged copy](../vos/cli/quickchick.py#stage_properties)
+of [Properties.v](../quickchick/Properties.v). Both retain its fixed seed.
+
 - **Build job:** Builds the candidate switch, runs `quickchick check` and
   `quickchick properties`, and exports the switch (uploading the export only if all checks
   pass).

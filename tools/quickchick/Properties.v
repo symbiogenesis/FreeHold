@@ -18,16 +18,12 @@
    properties in [IPCProperties.v](IPCProperties.v). The comments beside
    each `QuickChick` command describe its generator's domain.
 
-   **What a run extracts is fixed in this file, so a verdict replays.** Two
-   sentences below the imports replace two of QuickChick's own extraction
-   choices. QuickChick extracts `Nat.sub` as OCaml's `(-)`, which goes below
-   zero where Gallina's subtraction stops at it, so a verdict on any
-   subtraction the extracted program reaches would judge arithmetic Gallina
-   does not have; the first sentence restores the truncating extraction
-   Stdlib's own ExtrOcamlNatInt gives it. QuickChick seeds its random state
-   with `Random.State.make_self_init`, from system-dependent data, so no
-   verdict need replay; the second fixes the seed, which `run.py quickchick
-   properties` reads and reports, and every set is drawn from that seed.
+   The pinned QuickChick needs the subtraction override below. The
+   [candidate staging step](../vos/cli/quickchick.py#stage_properties)
+   omits it for both properties and seeded mutants. The release has its
+   own truncating subtraction, checked by [ReleaseExtraction.v](ReleaseExtraction.v).
+   Both switches retain the fixed seed that `run.py quickchick properties`
+   reads and reports, so every property set replays.
 
    It needs `coq-quickchick`, which this repository installs in a switch of
    its own, the one tools/vos/gallina.py's QUICKCHICK_SWITCH names, from the
@@ -120,10 +116,8 @@ Open Scope string_scope.
    the properties, and they are what a run would otherwise be read through. *)
 Set Warnings "-extraction-opaque-accessed,-extraction".
 
-(* Gallina's subtraction stops at zero, and QuickChick extracts it as OCaml's
-   `(-)`, which does not. This restores the truncating extraction Stdlib's
-   ExtrOcamlNatInt states, word for word, so the program a property is
-   decided by computes the subtraction the definitions compute. *)
+(* The pinned version uses OCaml's `(-)`, which can return negative values.
+   Restore the truncating subtraction used by Stdlib's ExtrOcamlNatInt. *)
 Extract Constant Nat.sub => "fun n m -> Stdlib.max 0 (n-m)".
 
 (* QuickChick draws from `Random.State.make_self_init ()`, seeded from
