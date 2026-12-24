@@ -3,7 +3,6 @@
 
 import io
 import json
-import os
 import tempfile
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -684,51 +683,15 @@ def image_launch_controls() -> None:
 def focused_producer() -> None:
     root = TOOLS.parent
     producer, simulator, receipt = root / "producer", root / "sim", root / "receipt"
-    expected = {"model/example": "expected"}
-    profile = scalar_join.receipts.digest(root / scalar_join.boot_handoff.MAIN_CONFIG)
-    for population, fingerprint in ((expected, profile), ({"model/example": "changed"}, profile),
-                                    (expected, "wrong profile")):
-        binding = {"identity": {"model_inputs": population, "profile_sha256": fingerprint},
-                   "schema": scalar_join.simulator_build.SCHEMA, "full_model_acceptance": "pending",
-                   "bundled_model_tests": "not-run"}
-        with (patch.object(scalar_join.simulator_build, "read", return_value=binding) as read,
-              patch.object(scalar_join.receipts, "inputs", return_value=expected) as sources):
-            try:
-                result = scalar_join._focused(root, producer, simulator, receipt)
-            except ValueError as error:
-                ensure((population != expected or fingerprint != profile) and "joined model" in str(error),
-                       f"wrong focused producer refusal: {error}")
-            else:
-                ensure(population == expected and fingerprint == profile
-                       and result["full_model_acceptance"] == "pending"
-                       and result["bundled_model_tests"] == "not-run",
-                       "focused simulator ignored model drift or promoted a model verdict")
-            read.assert_called_once_with(producer, simulator, receipt)
-            sources.assert_called_once_with(root, "model")
-    ensure("components/copy-service" in scalar_join.INPUTS,
-           "copy target sources are missing from the joined campaign")
-
-
-def focused_environment() -> None:
-    root = TOOLS.parent
-    producer = root / "producer"
-    original = os.pathsep.join(("solver", str(root / "bin"), "compiler"))
-    expected = os.pathsep.join(("solver", str(producer / "bin"), "compiler"))
-
-    def refuse(*_: object) -> None:
-        ensure(os.environ["PATH"] == expected, "overrode more than the consumer launcher")
-        raise ValueError("native validation refused")
-
-    with (patch.dict(os.environ, PATH=original),
-          patch.object(scalar_join.toolenv, "environment", side_effect=[root, producer]),
-          patch.object(scalar_join.simulator_build, "read", side_effect=refuse)):
-        try:
-            scalar_join._focused(root, producer, root / "sim", root / "receipt")
-        except ValueError as error:
-            ensure(str(error) == "native validation refused", "native refusal was hidden")
-        else:
-            raise AssertionError("native refusal accepted")
-        ensure(os.environ["PATH"] == original, "producer launcher leaked after validation")
+    binding = {"schema": "focused", "full_model_acceptance": "pending",
+               "bundled_model_tests": "not-run"}
+    with patch.object(scalar_join.shared_simulator, "read", return_value=binding) as read:
+        result = scalar_join._focused(root, producer, simulator, receipt)
+    read.assert_called_once_with(root, simulator, receipt, producer)
+    ensure(result == {**binding, "producer": str(producer)},
+           "the focused probe must preserve the producing lane and its pending model verdict")
+    ensure({"components/copy-service", "tools/vos/shared_simulator.py"} <= set(scalar_join.INPUTS),
+           "missing copy or shared producer sources in the joined campaign")
 
 
 def cases() -> list[Case]:
@@ -750,6 +713,5 @@ def cases() -> list[Case]:
             Case("joined locked compiler refusal precedes target compilation", locked_producer_refusal),
             Case("copy recovery requires exact interrupted and fresh transfers", interrupted_trace_controls),
             Case("joined manifest, image and assembly drift block launch", image_launch_controls),
-            Case("focused producer requires this checkout's model and profile", focused_producer),
-            Case("cross-lane native validation restores the consumer launcher", focused_environment),
+            Case("focused recovery binds the shared producer without promoting its verdict", focused_producer),
             Case("joined real boot observer streams target output and retains refusals", joined_boot_observer)]
