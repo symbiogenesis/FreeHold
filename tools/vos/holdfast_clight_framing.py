@@ -4,6 +4,7 @@
 from collections.abc import Callable
 from typing import Final
 
+from vos import holdfast_handoff_census
 from vos.holdfast_clight import (
     _ASSUMPTIONS,
     _DUMP,
@@ -215,11 +216,29 @@ _PROOFS: Final[dict[str, Record]] = {
     },
 }
 
+_SUCCESS_PROOFS: Final[dict[str, Record]] = {
+    **_PROOFS,
+    "guards": {
+        **_PROOFS["guards"],
+        "unit_sha256": {"PacketClightGuards.v": "2083751500565e54b8fbcd260edc63b506712baf3b0e52f51030df923701c149"},
+    },
+    "fill": {
+        **_PROOFS["fill"],
+        "unit_sha256": {"PacketClightFill.v": "d6077883af1f88853f9a51b1ea895d1560522969e0a78d77da47eeb5d77751d6"},
+        "statement_sha256": {
+            **_PROOFS["fill"]["statement_sha256"],
+            "framing_to_decision": "2bdb44f78ab64b3eff8525d28972a9106b86cf46330e901c2aea51922ff5c911",
+        },
+    },
+}
+
 
 def verify_framing(report: Record, handoff: Record, dump: bytes) -> None:
     """Check each branch, typed operation, control and proof boundary against one Q39 dump."""
     _match(digest_bytes(dump), _DUMP, "framing dump")
     registers = _registers(dump.decode("ascii"))
+    proofs = (_SUCCESS_PROOFS if holdfast_handoff_census.requires_packet_success(handoff["git_revision"])
+              else _PROOFS)
 
     def check(name: str, function: int, build: Callable[[_Fragment], list[str]], refusals: list[str],
               assumptions: Record, flags: Record) -> None:
@@ -231,7 +250,7 @@ def verify_framing(report: Record, handoff: Record, dump: bytes) -> None:
         }, f"{name} observations")
         source = f"PacketClight{name.title()}.v"
         _match(report[name], {
-            **_PROOFS[name], **flags, "external_call_laws_proved": False,
+            **proofs[name], **flags, "external_call_laws_proved": False,
             "proof_source_sha256": handoff["source_closure"][f"tools/toolchain/{source}"],
             "nodes_sha256": digest, "additional_operations": fragment.operations,
             "theorem_assumptions": assumptions,

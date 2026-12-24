@@ -14,7 +14,7 @@ from vos.receipts import digest_bytes
 def _covered() -> Inputs:
     """Extend the frozen rejection fixture with the same operations under a new producer revision."""
     report, decision, handoff, dump = _fixture(extended=True)
-    handoff["git_revision"] = "f" * 40
+    handoff["git_revision"] = holdfast_handoff_census.COVERAGE_REVISION
     closure = handoff["source_closure"]
     closure.update(holdfast_handoff_census.COVERAGE_SOURCES)
     for record in report, decision:
