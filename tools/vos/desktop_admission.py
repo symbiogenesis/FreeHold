@@ -95,7 +95,7 @@ class PoolState:
 
     @property
     def used_bytes(self) -> int:
-        return sum(m.held_bytes for m in self.members)
+        return sum(member.held_bytes for member in self.members)
 
     @property
     def committed_bytes(self) -> int:
@@ -107,7 +107,7 @@ class PoolState:
 
     @property
     def sheddable_bytes(self) -> int:
-        return sum(m.sheddable_bytes for m in self.members if m.live)
+        return sum(member.sheddable_bytes for member in self.members if member.live)
 
 
 @dataclass(frozen=True)
@@ -128,28 +128,28 @@ def validate_pool_state(state: PoolState) -> None:
     if state.focused_id is not None:
         _require_nat(state.focused_id, "pool.focused_id")
     seen_ids: set[int] = set()
-    for m in state.members:
-        _require_nat(m.id, "member.id")
-        if m.id in seen_ids:
-            raise DesktopAdmissionError(f"duplicate pool member id {m.id}")
-        seen_ids.add(m.id)
-        _require_nat(m.floor_bytes, f"member[{m.id}].floor_bytes")
-        _require_nat(m.extra_bytes, f"member[{m.id}].extra_bytes")
-        _require_nat(m.sheddable_bytes, f"member[{m.id}].sheddable_bytes")
-        _require_nat(m.last_focus_tick, f"member[{m.id}].last_focus_tick")
+    for member in state.members:
+        _require_nat(member.id, "member.id")
+        if member.id in seen_ids:
+            raise DesktopAdmissionError(f"duplicate pool member id {member.id}")
+        seen_ids.add(member.id)
+        _require_nat(member.floor_bytes, f"member[{member.id}].floor_bytes")
+        _require_nat(member.extra_bytes, f"member[{member.id}].extra_bytes")
+        _require_nat(member.sheddable_bytes, f"member[{member.id}].sheddable_bytes")
+        _require_nat(member.last_focus_tick, f"member[{member.id}].last_focus_tick")
         for flag_name, flag in (
-            ("live", m.live),
-            ("hibernated", m.hibernated),
-            ("consent_bearing", m.consent_bearing),
-            ("mid_transaction", m.mid_transaction),
-            ("sacrificable", m.sacrificable),
-            ("checkpointable", m.checkpointable),
+            ("live", member.live),
+            ("hibernated", member.hibernated),
+            ("consent_bearing", member.consent_bearing),
+            ("mid_transaction", member.mid_transaction),
+            ("sacrificable", member.sacrificable),
+            ("checkpointable", member.checkpointable),
         ):
-            _require_bool(flag, f"member[{m.id}].{flag_name}")
-        if m.sheddable_bytes > m.extra_bytes:
+            _require_bool(flag, f"member[{member.id}].{flag_name}")
+        if member.sheddable_bytes > member.extra_bytes:
             raise DesktopAdmissionError(
-                f"member[{m.id}]: sheddable_bytes ({m.sheddable_bytes}) > "
-                f"extra_bytes ({m.extra_bytes})"
+                f"member[{member.id}]: sheddable_bytes ({member.sheddable_bytes}) > "
+                f"extra_bytes ({member.extra_bytes})"
             )
     if state.committed_bytes > state.capacity_bytes:
         raise DesktopAdmissionError(
@@ -158,9 +158,9 @@ def validate_pool_state(state: PoolState) -> None:
 
 
 def _find_member(members: tuple[PoolMember, ...], member_id: int) -> PoolMember | None:
-    for m in members:
-        if m.id == member_id:
-            return m
+    for member in members:
+        if member.id == member_id:
+            return member
     return None
 
 
@@ -173,15 +173,15 @@ def launch_member(state: PoolState, member_id: int) -> LadderResult:
         return LadderResult(LadderOutcome.REFUSE_LAUNCH, state)
     updated = tuple(
         replace(
-            m,
+            member,
             extra_bytes=0,
             sheddable_bytes=0,
             live=True,
             hibernated=False,
         )
-        if m.id == member_id
-        else m
-        for m in state.members
+        if member.id == member_id
+        else member
+        for member in state.members
     )
     return LadderResult(LadderOutcome.GRANTED, replace(state, members=updated))
 
@@ -195,8 +195,8 @@ def alloc_chunk(state: PoolState, member_id: int, req_bytes: int) -> LadderResul
     if target is None or not target.live or req_bytes > state.free_bytes:
         return LadderResult(LadderOutcome.REFUSE_REQUEST, state)
     updated = tuple(
-        replace(m, extra_bytes=m.extra_bytes + req_bytes) if m.id == member_id else m
-        for m in state.members
+        replace(member, extra_bytes=member.extra_bytes + req_bytes) if member.id == member_id else member
+        for member in state.members
     )
     return LadderResult(LadderOutcome.GRANTED, replace(state, members=updated))
 
@@ -204,20 +204,20 @@ def alloc_chunk(state: PoolState, member_id: int, req_bytes: int) -> LadderResul
 def shed_owner_local(state: PoolState) -> LadderResult:
     """Rung 2: shed owner-local state into quarantine (awaiting reuse barrier)."""
     validate_pool_state(state)
-    shed_amt = state.sheddable_bytes
-    if shed_amt == 0:
+    shed_bytes = state.sheddable_bytes
+    if shed_bytes == 0:
         return LadderResult(LadderOutcome.REFUSE_AT_CEILING, state)
     updated = tuple(
-        replace(m, extra_bytes=m.extra_bytes - m.sheddable_bytes, sheddable_bytes=0)
-        if m.live
-        else m
-        for m in state.members
+        replace(member, extra_bytes=member.extra_bytes - member.sheddable_bytes, sheddable_bytes=0)
+        if member.live
+        else member
+        for member in state.members
     )
     return LadderResult(
         LadderOutcome.SHED_LOCAL,
         replace(
             state,
-            quarantined_bytes=state.quarantined_bytes + shed_amt,
+            quarantined_bytes=state.quarantined_bytes + shed_bytes,
             members=updated,
         ),
     )
@@ -240,11 +240,11 @@ def pick_lru_victim(
 ) -> PoolMember | None:
     """Select the least-recently-focused eligible member, or None at ceiling."""
     best: PoolMember | None = None
-    for m in members:
-        if hibernation_eligible(focused_id, m) and (
-            best is None or m.last_focus_tick < best.last_focus_tick
+    for member in members:
+        if hibernation_eligible(focused_id, member) and (
+            best is None or member.last_focus_tick < best.last_focus_tick
         ):
-            best = m
+            best = member
     return best
 
 
@@ -254,18 +254,18 @@ def hibernate_lru(state: PoolState) -> LadderResult:
     victim = pick_lru_victim(state.focused_id, state.members)
     if victim is None:
         return LadderResult(LadderOutcome.REFUSE_AT_CEILING, state)
-    reclaimed = victim.floor_bytes + victim.extra_bytes
+    reclaimed_bytes = victim.floor_bytes + victim.extra_bytes
     updated = tuple(
-        replace(m, extra_bytes=0, sheddable_bytes=0, live=False, hibernated=True)
-        if m.id == victim.id
-        else m
-        for m in state.members
+        replace(member, extra_bytes=0, sheddable_bytes=0, live=False, hibernated=True)
+        if member.id == victim.id
+        else member
+        for member in state.members
     )
     return LadderResult(
         LadderOutcome.HIBERNATED,
         replace(
             state,
-            quarantined_bytes=state.quarantined_bytes + reclaimed,
+            quarantined_bytes=state.quarantined_bytes + reclaimed_bytes,
             members=updated,
         ),
         victim_id=victim.id,
@@ -280,9 +280,9 @@ def complete_reuse_barrier(state: PoolState) -> PoolState:
 
 def exhaustion_step(state: PoolState, member_id: int, req_bytes: int) -> LadderResult:
     """Execute one step of the finite pool exhaustion ladder."""
-    alloc = alloc_chunk(state, member_id, req_bytes)
-    if alloc.outcome == LadderOutcome.GRANTED:
-        return alloc
+    allocation = alloc_chunk(state, member_id, req_bytes)
+    if allocation.outcome == LadderOutcome.GRANTED:
+        return allocation
     if state.sheddable_bytes > 0:
         return shed_owner_local(state)
     return hibernate_lru(state)
@@ -293,21 +293,21 @@ def run_exhaustion_campaign(
 ) -> tuple[LadderResult, ...]:
     """Walk the finite exhaustion ladder until granted or ceiling refusal (barrier-free)."""
     steps: list[LadderResult] = []
-    cur = state
+    current_state = state
     for _ in range(len(state.members) + 3):
-        alloc = alloc_chunk(cur, member_id, req_bytes)
-        steps.append(alloc)
-        if alloc.outcome == LadderOutcome.GRANTED:
+        allocation = alloc_chunk(current_state, member_id, req_bytes)
+        steps.append(allocation)
+        if allocation.outcome == LadderOutcome.GRANTED:
             break
-        if cur.sheddable_bytes > 0:
-            shed = shed_owner_local(cur)
+        if current_state.sheddable_bytes > 0:
+            shed = shed_owner_local(current_state)
             steps.append(shed)
-            cur = shed.state
+            current_state = shed.state
             continue
-        hib = hibernate_lru(cur)
-        steps.append(hib)
-        cur = hib.state
-        if hib.outcome == LadderOutcome.REFUSE_AT_CEILING:
+        hibernation = hibernate_lru(current_state)
+        steps.append(hibernation)
+        current_state = hibernation.state
+        if hibernation.outcome == LadderOutcome.REFUSE_AT_CEILING:
             break
     return tuple(steps)
 
@@ -455,33 +455,33 @@ def max_slot_gap(geom: SlotGeometry) -> int:
     return max(slot_gaps(geom.frame_period, geom.domain_slots), default=geom.frame_period)
 
 
-def eff_request_member(dom: DomainSpec, m: MemberSpec) -> int:
-    return m.request + call_bound(dom) + dom.yield_bound
+def eff_request_member(dom: DomainSpec, member: MemberSpec) -> int:
+    return member.request + call_bound(dom) + dom.yield_bound
 
 
 def eff_request_focus(dom: DomainSpec) -> int:
     return dom.focus_request + call_bound(dom) + dom.yield_bound
 
 
-def dispatches_ahead(dom: DomainSpec, m: MemberSpec) -> int:
-    return 1 + (m.weight * eff_request_focus(dom)) // (
-        dom.focus_weight * eff_request_member(dom, m)
+def dispatches_ahead(dom: DomainSpec, member: MemberSpec) -> int:
+    return 1 + (member.weight * eff_request_focus(dom)) // (
+        dom.focus_weight * eff_request_member(dom, member)
     )
 
 
-def member_eevdf_cost(dom: DomainSpec, m: MemberSpec) -> int:
-    return dispatches_ahead(dom, m) * (eff_request_member(dom, m) + intra_step_cost(dom))
+def member_eevdf_cost(dom: DomainSpec, member: MemberSpec) -> int:
+    return dispatches_ahead(dom, member) * (eff_request_member(dom, member) + intra_step_cost(dom))
 
 
 def eevdf_interference_for_focus(
     dom: DomainSpec, focus_id: int, live: Sequence[MemberSpec]
 ) -> int:
-    return sum(member_eevdf_cost(dom, m) for m in live if m.id != focus_id)
+    return sum(member_eevdf_cost(dom, member) for member in live if member.id != focus_id)
 
 
 def worst_eevdf_interference(dom: DomainSpec) -> int:
     return max(
-        (eevdf_interference_for_focus(dom, f.id, dom.members) for f in dom.members),
+        (eevdf_interference_for_focus(dom, focused_member.id, dom.members) for focused_member in dom.members),
         default=0,
     )
 
@@ -493,35 +493,35 @@ def focus_work_cycles(dom: DomainSpec) -> int:
 def min_slot_usable(dom: DomainSpec, geom: SlotGeometry) -> int:
     if not geom.domain_slots:
         return 0
-    return min(slot_usable_cycles(dom, s.width) for s in geom.domain_slots)
+    return min(slot_usable_cycles(dom, slot.width) for slot in geom.domain_slots)
 
 
 def focus_dispatch_cycles(dom: DomainSpec, geom: SlotGeometry) -> int:
-    u = min_slot_usable(dom, geom)
-    if u == 0:
+    cycles_per_slot = min_slot_usable(dom, geom)
+    if cycles_per_slot == 0:
         return 0
-    work = focus_work_cycles(dom)
-    k = max(1, _ceil_div(work, u))
-    tail = unusable_tail_bound(dom)
+    work_cycles = focus_work_cycles(dom)
+    dispatch_slots = max(1, _ceil_div(work_cycles, cycles_per_slot))
+    tail_cycles = unusable_tail_bound(dom)
     return (
-        tail
-        + k * (max_slot_gap(geom) + slot_entry_overhead(dom))
-        + (k - 1) * tail
-        + work
+        tail_cycles
+        + dispatch_slots * (max_slot_gap(geom) + slot_entry_overhead(dom))
+        + (dispatch_slots - 1) * tail_cycles
+        + work_cycles
     )
 
 
 def exec_extra_cycles(dom: DomainSpec, geom: SlotGeometry) -> int:
-    u = min_slot_usable(dom, geom)
-    if u == 0 or dom.focus_exec_cycles == 0:
+    cycles_per_slot = min_slot_usable(dom, geom)
+    if cycles_per_slot == 0 or dom.focus_exec_cycles == 0:
         return 0
-    work = focus_work_cycles(dom)
-    k_disp = max(1, _ceil_div(work, u))
-    k_tot = max(1, _ceil_div(work + dom.focus_exec_cycles, u))
-    per_extra_slot = (
+    work_cycles = focus_work_cycles(dom)
+    dispatch_slots = max(1, _ceil_div(work_cycles, cycles_per_slot))
+    total_slots = max(1, _ceil_div(work_cycles + dom.focus_exec_cycles, cycles_per_slot))
+    extra_slot_overhead = (
         max_slot_gap(geom) + slot_entry_overhead(dom) + unusable_tail_bound(dom)
     )
-    return (k_tot - k_disp) * per_extra_slot + dom.focus_exec_cycles
+    return (total_slots - dispatch_slots) * extra_slot_overhead + dom.focus_exec_cycles
 
 
 def input_to_response_cycles(dom: DomainSpec, geom: SlotGeometry) -> int:
@@ -532,44 +532,44 @@ def total_weight_subset(
     dom: DomainSpec, focus_id: int | None, live: Sequence[MemberSpec]
 ) -> int:
     return sum(
-        dom.focus_weight if (focus_id is not None and m.id == focus_id) else m.weight
-        for m in live
+        dom.focus_weight if (focus_id is not None and member.id == focus_id) else member.weight
+        for member in live
     )
 
 
 def worst_total_weight_against(dom: DomainSpec, member_id: int) -> int:
-    base_w = total_weight_subset(dom, None, dom.members)
+    unfocused_weight = total_weight_subset(dom, None, dom.members)
     return max(
-        [base_w]
+        [unfocused_weight]
         + [
-            total_weight_subset(dom, f.id, dom.members)
-            for f in dom.members
-            if f.id != member_id
+            total_weight_subset(dom, focused_member.id, dom.members)
+            for focused_member in dom.members
+            if focused_member.id != member_id
         ]
     )
 
 
-def member_eevdf_share(dom: DomainSpec, m: MemberSpec) -> Fraction:
-    return Fraction(m.weight, worst_total_weight_against(dom, m.id))
+def member_eevdf_share(dom: DomainSpec, member: MemberSpec) -> Fraction:
+    return Fraction(member.weight, worst_total_weight_against(dom, member.id))
 
 
 def domain_net_share(dom: DomainSpec, geom: SlotGeometry) -> Fraction:
-    usable = sum(slot_usable_cycles(dom, s.width) for s in geom.domain_slots)
+    usable = sum(slot_usable_cycles(dom, slot.width) for slot in geom.domain_slots)
     return Fraction(usable, geom.frame_period)
 
 
-def member_step_efficiency(dom: DomainSpec, m: MemberSpec) -> Fraction:
-    eff = eff_request_member(dom, m)
-    return Fraction(eff, eff + intra_step_cost(dom))
+def member_step_efficiency(dom: DomainSpec, member: MemberSpec) -> Fraction:
+    effective_request = eff_request_member(dom, member)
+    return Fraction(effective_request, effective_request + intra_step_cost(dom))
 
 
 def member_net_share(
-    dom: DomainSpec, geom: SlotGeometry, m: MemberSpec
+    dom: DomainSpec, geom: SlotGeometry, member: MemberSpec
 ) -> Fraction:
     return (
-        member_eevdf_share(dom, m)
+        member_eevdf_share(dom, member)
         * domain_net_share(dom, geom)
-        * member_step_efficiency(dom, m)
+        * member_step_efficiency(dom, member)
     )
 
 
@@ -601,84 +601,84 @@ def _validate_inputs(dom: DomainSpec, geom: SlotGeometry) -> list[str]:
         errors.append(
             f"R-18-004a(vi): desktop roster requires >= 8 members, found {len(dom.members)}"
         )
-    if not any(m.is_build for m in dom.members):
+    if not any(member.is_build for member in dom.members):
         errors.append("R-18-004a(vi): desktop roster missing toolchain build member")
 
     seen_ids: set[int] = set()
-    for m in dom.members:
-        _require_nat(m.id, "member.id")
-        _require_nat(m.app, "member.app")
-        _require_bool(m.is_build, "member.is_build")
-        _require_nat(m.weight, f"member[{m.id}].weight", positive=True)
-        _require_nat(m.request, f"member[{m.id}].request", positive=True)
-        _require_fraction(m.min_share, f"member[{m.id}].min_share")
-        _require_nat(m.floor_bytes, f"member[{m.id}].floor_bytes")
-        if m.id in seen_ids:
-            errors.append(f"duplicate member id {m.id}")
-        seen_ids.add(m.id)
+    for member in dom.members:
+        _require_nat(member.id, "member.id")
+        _require_nat(member.app, "member.app")
+        _require_bool(member.is_build, "member.is_build")
+        _require_nat(member.weight, f"member[{member.id}].weight", positive=True)
+        _require_nat(member.request, f"member[{member.id}].request", positive=True)
+        _require_fraction(member.min_share, f"member[{member.id}].min_share")
+        _require_nat(member.floor_bytes, f"member[{member.id}].floor_bytes")
+        if member.id in seen_ids:
+            errors.append(f"duplicate member id {member.id}")
+        seen_ids.add(member.id)
 
     if not geom.domain_slots:
         errors.append("slot geometry declares no domain slots")
-    pos = 0
+    previous_slot_end = 0
     for idx, slot in enumerate(geom.domain_slots):
         _require_nat(slot.start, f"slot[{idx}].start")
         _require_nat(slot.width, f"slot[{idx}].width", positive=True)
-        if slot.start < pos:
-            errors.append(f"slot[{idx}] overlaps or is out of order (start={slot.start} < {pos})")
-        pos = slot.start + slot.width
-    if pos > geom.frame_period:
-        errors.append(f"domain slots end at {pos} > frame_period {geom.frame_period}")
+        if slot.start < previous_slot_end:
+            errors.append(f"slot[{idx}] overlaps or is out of order (start={slot.start} < {previous_slot_end})")
+        previous_slot_end = slot.start + slot.width
+    if previous_slot_end > geom.frame_period:
+        errors.append(f"domain slots end at {previous_slot_end} > frame_period {geom.frame_period}")
     return errors
 
 
 def analyze_domain(dom: DomainSpec, geom: SlotGeometry) -> AdmissionAnalysis:
     """Compute exact rational admission diagnostics for `(dom, geom)`."""
     errors = _validate_inputs(dom, geom)
-    tot_width = sum(s.width for s in geom.domain_slots)
-    if tot_width + geom.reserved_band + geom.peer_width > geom.frame_period:
+    total_width = sum(slot.width for slot in geom.domain_slots)
+    if total_width + geom.reserved_band + geom.peer_width > geom.frame_period:
         errors.append(
-            f"frame budget exceeded: {tot_width} + {geom.reserved_band} + "
+            f"frame budget exceeded: {total_width} + {geom.reserved_band} + "
             f"{geom.peer_width} > {geom.frame_period}"
         )
 
-    min_w = min_usable_slot_width(dom)
-    for idx, s in enumerate(geom.domain_slots):
-        if s.width < min_w:
+    minimum_width = min_usable_slot_width(dom)
+    for idx, slot in enumerate(geom.domain_slots):
+        if slot.width < minimum_width:
             errors.append(
-                f"R-11-006c: slot[{idx}] width {s.width} < min_usable_slot_width {min_w}"
+                f"R-11-006c: slot[{idx}] width {slot.width} < min_usable_slot_width {minimum_width}"
             )
 
-    tot_usable = sum(slot_usable_cycles(dom, s.width) for s in geom.domain_slots)
-    min_u = min_slot_usable(dom, geom)
-    if min_u == 0:
+    total_usable_cycles = sum(slot_usable_cycles(dom, slot.width) for slot in geom.domain_slots)
+    min_usable_cycles = min_slot_usable(dom, geom)
+    if min_usable_cycles == 0:
         errors.append("shortest domain slot yields 0 usable cycles")
-    if tot_usable < geom.admitted_member_service_floor:
+    if total_usable_cycles < geom.admitted_member_service_floor:
         errors.append(
-            f"usable domain cycles {tot_usable} < admitted floor "
+            f"usable domain cycles {total_usable_cycles} < admitted floor "
             f"{geom.admitted_member_service_floor}"
         )
 
     shares: dict[int, Fraction] = {}
-    if dom.members and len({m.id for m in dom.members}) == len(dom.members):
-        for m in dom.members:
-            net = member_net_share(dom, geom, m)
-            shares[m.id] = net
-            if net < m.min_share:
+    if dom.members and len({member.id for member in dom.members}) == len(dom.members):
+        for member in dom.members:
+            net_share = member_net_share(dom, geom, member)
+            shares[member.id] = net_share
+            if net_share < member.min_share:
                 errors.append(
-                    f"R-07-037g: member {m.id} net share {net} < min_share {m.min_share}"
+                    f"R-07-037g: member {member.id} net share {net_share} < min_share {member.min_share}"
                 )
 
-    disp_cyc = focus_dispatch_cycles(dom, geom)
-    resp_cyc = input_to_response_cycles(dom, geom)
-    disp_ms = Fraction(disp_cyc, dom.opp_cycles_per_ms)
-    resp_ms = Fraction(resp_cyc, dom.opp_cycles_per_ms)
-    if min_u > 0 and disp_ms > dom.dispatch_deadline_ms:
+    dispatch_cycles = focus_dispatch_cycles(dom, geom)
+    response_cycles = input_to_response_cycles(dom, geom)
+    dispatch_ms = Fraction(dispatch_cycles, dom.opp_cycles_per_ms)
+    response_ms = Fraction(response_cycles, dom.opp_cycles_per_ms)
+    if min_usable_cycles > 0 and dispatch_ms > dom.dispatch_deadline_ms:
         errors.append(
-            f"R-11-006c/R-18-004a: focus dispatch {disp_ms} ms > {dom.dispatch_deadline_ms} ms"
+            f"R-11-006c/R-18-004a: focus dispatch {dispatch_ms} ms > {dom.dispatch_deadline_ms} ms"
         )
-    if min_u > 0 and resp_ms > dom.response_deadline_ms:
+    if min_usable_cycles > 0 and response_ms > dom.response_deadline_ms:
         errors.append(
-            f"R-11-022a/R-18-004a: input-to-response {resp_ms} ms > {dom.response_deadline_ms} ms"
+            f"R-11-022a/R-18-004a: input-to-response {response_ms} ms > {dom.response_deadline_ms} ms"
         )
 
     return AdmissionAnalysis(
@@ -689,17 +689,17 @@ def analyze_domain(dom: DomainSpec, geom: SlotGeometry) -> AdmissionAnalysis:
         boundary_need=boundary_need(dom),
         slot_entry_overhead=slot_entry_overhead(dom),
         unusable_tail_bound=unusable_tail_bound(dom),
-        min_usable_slot_width=min_w,
-        total_domain_width=tot_width,
-        total_usable_cycles=tot_usable,
-        min_slot_usable=min_u,
+        min_usable_slot_width=minimum_width,
+        total_domain_width=total_width,
+        total_usable_cycles=total_usable_cycles,
+        min_slot_usable=min_usable_cycles,
         max_slot_gap=max_slot_gap(geom),
         worst_eevdf_interference=worst_eevdf_interference(dom),
         focus_work_cycles=focus_work_cycles(dom),
-        focus_dispatch_cycles=disp_cyc,
-        input_to_response_cycles=resp_cyc,
-        focus_dispatch_ms=disp_ms,
-        input_to_response_ms=resp_ms,
+        focus_dispatch_cycles=dispatch_cycles,
+        input_to_response_cycles=response_cycles,
+        focus_dispatch_ms=dispatch_ms,
+        input_to_response_ms=response_ms,
         domain_net_share=domain_net_share(dom, geom),
         member_net_shares=shares,
     )
@@ -714,72 +714,72 @@ def admit_domain(dom: DomainSpec, geom: SlotGeometry) -> AdmissionAnalysis:
 
 
 def compare_slot_geometries(
-    dom: DomainSpec, base: SlotGeometry, cand: SlotGeometry
+    dom: DomainSpec, baseline: SlotGeometry, candidate: SlotGeometry
 ) -> GeometryComparison:
-    """Compare offline `cand` against standing `base` holding `dom` fixed (`R-11-022a`)."""
-    base_res = analyze_domain(dom, base)
-    cand_res = analyze_domain(dom, cand)
+    """Compare offline `candidate` against standing `baseline` holding `dom` fixed (`R-11-022a`)."""
+    baseline_analysis = analyze_domain(dom, baseline)
+    candidate_analysis = analyze_domain(dom, candidate)
     reasons: list[str] = []
-    if not base_res.admitted:
-        reasons.extend(f"baseline: {e}" for e in base_res.errors)
-    if not cand_res.admitted:
-        reasons.extend(f"candidate: {e}" for e in cand_res.errors)
-    if cand.frame_period != base.frame_period:
+    if not baseline_analysis.admitted:
+        reasons.extend(f"baseline: {error}" for error in baseline_analysis.errors)
+    if not candidate_analysis.admitted:
+        reasons.extend(f"candidate: {error}" for error in candidate_analysis.errors)
+    if candidate.frame_period != baseline.frame_period:
         reasons.append(
-            f"frame_period changed ({cand.frame_period} != {base.frame_period})"
+            f"frame_period changed ({candidate.frame_period} != {baseline.frame_period})"
         )
-    if cand.reserved_band != base.reserved_band:
+    if candidate.reserved_band != baseline.reserved_band:
         reasons.append(
-            f"reserved_band changed ({cand.reserved_band} != {base.reserved_band})"
+            f"reserved_band changed ({candidate.reserved_band} != {baseline.reserved_band})"
         )
-    if cand.peer_width != base.peer_width:
-        reasons.append(f"peer_width changed ({cand.peer_width} != {base.peer_width})")
-    if cand_res.total_domain_width != base_res.total_domain_width:
+    if candidate.peer_width != baseline.peer_width:
+        reasons.append(f"peer_width changed ({candidate.peer_width} != {baseline.peer_width})")
+    if candidate_analysis.total_domain_width != baseline_analysis.total_domain_width:
         reasons.append(
-            f"total domain share changed ({cand_res.total_domain_width} != "
-            f"{base_res.total_domain_width})"
+            f"total domain share changed ({candidate_analysis.total_domain_width} != "
+            f"{baseline_analysis.total_domain_width})"
         )
-    if cand.peer_service_floor < base.peer_service_floor:
+    if candidate.peer_service_floor < baseline.peer_service_floor:
         reasons.append(
-            f"peer service bound weakened ({cand.peer_service_floor} < "
-            f"{base.peer_service_floor})"
+            f"peer service bound weakened ({candidate.peer_service_floor} < "
+            f"{baseline.peer_service_floor})"
         )
-    if cand_res.total_usable_cycles < base.admitted_member_service_floor:
+    if candidate_analysis.total_usable_cycles < baseline.admitted_member_service_floor:
         reasons.append(
-            f"member service bound weakened ({cand_res.total_usable_cycles} < "
-            f"{base.admitted_member_service_floor})"
+            f"member service bound weakened ({candidate_analysis.total_usable_cycles} < "
+            f"{baseline.admitted_member_service_floor})"
         )
-    if cand.peak_memory_bytes > base.peak_memory_bytes:
+    if candidate.peak_memory_bytes > baseline.peak_memory_bytes:
         reasons.append(
-            f"admitted peak memory increased ({cand.peak_memory_bytes} > "
-            f"{base.peak_memory_bytes})"
+            f"admitted peak memory increased ({candidate.peak_memory_bytes} > "
+            f"{baseline.peak_memory_bytes})"
         )
-    if cand_res.focus_dispatch_ms >= base_res.focus_dispatch_ms:
+    if candidate_analysis.focus_dispatch_ms >= baseline_analysis.focus_dispatch_ms:
         reasons.append(
-            f"focus dispatch bound did not improve ({cand_res.focus_dispatch_ms} ms >= "
-            f"{base_res.focus_dispatch_ms} ms)"
+            f"focus dispatch bound did not improve ({candidate_analysis.focus_dispatch_ms} ms >= "
+            f"{baseline_analysis.focus_dispatch_ms} ms)"
         )
-    if cand_res.input_to_response_ms >= base_res.input_to_response_ms:
+    if candidate_analysis.input_to_response_ms >= baseline_analysis.input_to_response_ms:
         reasons.append(
-            f"input-to-response did not improve ({cand_res.input_to_response_ms} ms >= "
-            f"{base_res.input_to_response_ms} ms)"
+            f"input-to-response did not improve ({candidate_analysis.input_to_response_ms} ms >= "
+            f"{baseline_analysis.input_to_response_ms} ms)"
         )
     return GeometryComparison(
         accepted=not reasons,
         reasons=tuple(reasons),
-        baseline=base_res,
-        candidate=cand_res,
+        baseline=baseline_analysis,
+        candidate=candidate_analysis,
     )
 
 
 def admit_slot_geometry_candidate(
-    dom: DomainSpec, base: SlotGeometry, cand: SlotGeometry
+    dom: DomainSpec, baseline: SlotGeometry, candidate: SlotGeometry
 ) -> GeometryComparison:
-    """Compare `cand` against `base` and raise `DesktopAdmissionError` if rejected."""
-    comp = compare_slot_geometries(dom, base, cand)
-    if not comp.accepted:
-        raise DesktopAdmissionError("; ".join(comp.reasons))
-    return comp
+    """Compare `candidate` against `baseline` and raise `DesktopAdmissionError` if rejected."""
+    comparison = compare_slot_geometries(dom, baseline, candidate)
+    if not comparison.accepted:
+        raise DesktopAdmissionError("; ".join(comparison.reasons))
+    return comparison
 
 
 # =========================================================================
