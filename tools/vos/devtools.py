@@ -13,7 +13,7 @@ from typing import Any, cast
 from vos import yamlutil
 from vos.jsonutil import unique_object
 from vos.pyversion import pinned_version
-from vos.report import apart
+from vos.report import abbreviate_revisions
 from vos.schema import validate
 from vos.yamlutil import MappingNode, Node, ScalarNode, SequenceNode
 
@@ -364,7 +364,7 @@ def _action_census(owners: Owners, actions: tuple[Action, ...], findings: list[s
                     continue
                 action = reviewed[repository]
                 if (commit, release) != (action.commit, action.release):
-                    ran, wanted = apart(commit, action.commit)
+                    ran, wanted = abbreviate_revisions(commit, action.commit)
                     findings.append(f"{where}: runs {repository} at {ran} ({release}); "
                                     f"reviewed {wanted} ({action.release}); "
                                     "a changed identity needs a licence reading")

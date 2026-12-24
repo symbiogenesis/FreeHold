@@ -124,7 +124,7 @@ def run(ctx: Context) -> None:
                                 f"working tree, so there is no artifact here to read")
             elif got != wanted:
                 findings.append(
-                    f"{emitter.ARTIFACT}:{report.diverges(wanted, got)} is not what "
+                    f"{emitter.ARTIFACT}:{report.first_differing_line(wanted, got)} is not what "
                     f"`{REPAIR}` writes from {emitter.DECLARATION} and the register; "
                     f"either an owner moved and the artifact was not regenerated, or "
                     f"the artifact was edited by hand")

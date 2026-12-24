@@ -61,7 +61,7 @@ from vos import (
     wire_formats,
 )
 from vos import corpus as corpus_mod
-from vos.report import apart
+from vos.report import abbreviate_revisions
 
 if TYPE_CHECKING:
     from . import Context
@@ -290,7 +290,7 @@ def _device_regs_row(ctx: Context, row: Row, staged: bytes | None) -> Reading:
         out.findings.append(f"{row.path} records its owners at {device_regs.UPSTREAM}, "
                             "which the index carries no gitlink for")
     elif oid != recorded:
-        stated, carried = apart(recorded, oid)
+        stated, carried = abbreviate_revisions(recorded, oid)
         out.findings.append(
             f"{row.path} records its owners at {stated} and the index carries "
             f"{device_regs.UPSTREAM} at {carried}; regenerate it with `{row.generator}` "
