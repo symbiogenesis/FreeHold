@@ -29,24 +29,26 @@ const struct vos_pool_size_class vos_pool_std_classes[VOS_POOL_STD_CLASS_COUNT] 
   {65536u, 65536u, 1024u}
 };
 
-static int extents_overlap(uint64_t b1, uint64_t l1, uint64_t b2, uint64_t l2)
+static int extents_overlap(uint64_t left_base, uint64_t left_len,
+                           uint64_t right_base, uint64_t right_len)
 {
-  if (l1 == 0u || l2 == 0u) {
+  if (left_len == 0u || right_len == 0u) {
     return 0;
   }
-  if (b1 < b2) {
-    return (b2 - b1) < l1;
+  if (left_base < right_base) {
+    return (right_base - left_base) < left_len;
   }
-  return (b1 - b2) < l2;
+  return (left_base - right_base) < right_len;
 }
 
-static int extents_granules_disjoint(uint64_t b1, uint64_t l1, uint64_t b2, uint64_t l2)
+static int revocation_granules_disjoint(uint64_t left_base, uint64_t left_len,
+                                        uint64_t right_base, uint64_t right_len)
 {
-  const uint64_t f1 = b1 / VOS_POOL_REV_GRANULE;
-  const uint64_t lim1 = ((b1 + l1 - 1u) / VOS_POOL_REV_GRANULE) + 1u;
-  const uint64_t f2 = b2 / VOS_POOL_REV_GRANULE;
-  const uint64_t lim2 = ((b2 + l2 - 1u) / VOS_POOL_REV_GRANULE) + 1u;
-  return lim1 <= f2 || lim2 <= f1;
+  const uint64_t left_start = left_base / VOS_POOL_REV_GRANULE;
+  const uint64_t left_end = ((left_base + left_len - 1u) / VOS_POOL_REV_GRANULE) + 1u;
+  const uint64_t right_start = right_base / VOS_POOL_REV_GRANULE;
+  const uint64_t right_end = ((right_base + right_len - 1u) / VOS_POOL_REV_GRANULE) + 1u;
+  return left_end <= right_start || right_end <= left_start;
 }
 
 static void zero_bytes(uint8_t *dst, uint64_t len)
@@ -61,25 +63,25 @@ static int matches_live_slot(const struct vos_pool *pool, const struct vos_pool_
   if (grant->issuer_id != pool->issuer_id || grant->slot >= pool->plan.slot_count) {
     return 0;
   }
-  const struct vos_pool_slot *sl = &pool->slots[grant->slot];
-  return sl->phase == VOS_SLOT_LIVE && sl->grant.holder == grant->holder &&
-         sl->grant.slot == grant->slot && sl->grant.base == grant->base &&
-         sl->grant.length == grant->length && sl->grant.serial == grant->serial &&
-         sl->grant.generation == grant->generation &&
-         sl->grant.issuer_id == grant->issuer_id;
+  const struct vos_pool_slot *slot = &pool->slots[grant->slot];
+  return slot->phase == VOS_SLOT_LIVE && slot->grant.holder == grant->holder &&
+         slot->grant.slot == grant->slot && slot->grant.base == grant->base &&
+         slot->grant.length == grant->length && slot->grant.serial == grant->serial &&
+         slot->grant.generation == grant->generation &&
+         slot->grant.issuer_id == grant->issuer_id;
 }
 
-static enum vos_pool_status check_parent(const struct vos_pool *pool)
+static enum vos_pool_status check_parent_chain(const struct vos_pool *pool)
 {
-  const struct vos_pool *cur = pool;
+  const struct vos_pool *current = pool;
   for (uint32_t depth = 0u; depth < VOS_POOL_MAX_SLOTS; ++depth) {
-    if (cur->parent == 0) {
+    if (current->parent == 0) {
       return VOS_POOL_OK;
     }
-    if (!matches_live_slot(cur->parent, &cur->parent_grant)) {
+    if (!matches_live_slot(current->parent, &current->parent_grant)) {
       return VOS_POOL_ERR_PARENT_DEAD;
     }
-    cur = cur->parent;
+    current = current->parent;
   }
   return VOS_POOL_ERR_PARENT_DEAD;
 }
@@ -89,59 +91,61 @@ uint64_t vos_pool_representable_granule(uint64_t length)
   if (length < 128u) {
     return 1u;
   }
-  uint64_t g = 1u;
+  uint64_t granule = 1u;
   for (uint32_t bit = 0u; bit < 57u; ++bit) {
-    if (g > (UINT64_MAX / 128u)) {
+    if (granule > (UINT64_MAX / 128u)) {
       break;
     }
-    if ((128u * g) <= length) {
-      g *= 2u;
+    if ((128u * granule) <= length) {
+      granule *= 2u;
     } else {
       break;
     }
   }
-  return g;
+  return granule;
 }
 
-int vos_pool_size_class_exact(const struct vos_pool_size_class *sc)
+int vos_pool_size_class_exact(const struct vos_pool_size_class *size_class)
 {
-  if (sc == 0 || sc->length == 0u || sc->alignment == 0u) {
+  if (size_class == 0 || size_class->length == 0u || size_class->alignment == 0u) {
     return 0;
   }
-  const uint64_t g = vos_pool_representable_granule(sc->length);
-  if (sc->granule != 0u && sc->granule != g) {
+  const uint64_t granule = vos_pool_representable_granule(size_class->length);
+  if (size_class->granule != 0u && size_class->granule != granule) {
     return 0;
   }
-  return (sc->length % g) == 0u && (sc->alignment % g) == 0u;
+  return (size_class->length % granule) == 0u && (size_class->alignment % granule) == 0u;
 }
 
-uint64_t vos_pool_narrow_length(const struct vos_pool_size_class *sc, uint64_t requested)
+uint64_t vos_pool_narrow_length(const struct vos_pool_size_class *size_class,
+                                uint64_t requested_len)
 {
-  if (sc == 0 || requested == 0u || requested > sc->length || sc->granule == 0u) {
+  if (size_class == 0 || requested_len == 0u || requested_len > size_class->length ||
+      size_class->granule == 0u) {
     return 0u;
   }
-  const uint64_t g = sc->granule;
-  const uint64_t r = requested % g;
-  if (r == 0u) {
-    return requested;
+  const uint64_t granule = size_class->granule;
+  const uint64_t remainder = requested_len % granule;
+  if (remainder == 0u) {
+    return requested_len;
   }
-  if (requested > UINT64_MAX - (g - r)) {
+  if (requested_len > UINT64_MAX - (granule - remainder)) {
     return 0u;
   }
-  const uint64_t rounded = requested + (g - r);
-  if (rounded > sc->length) {
+  const uint64_t rounded = requested_len + (granule - remainder);
+  if (rounded > size_class->length) {
     return 0u;
   }
   return rounded;
 }
 
-static int revocable_interval_ok(const struct vos_pool_interval *iv)
+static int revocable_interval_ok(const struct vos_pool_interval *interval)
 {
-  if (iv == 0 || iv->span == 0u || iv->base > UINT64_MAX - iv->span) {
+  if (interval == 0 || interval->span == 0u || interval->base > UINT64_MAX - interval->span) {
     return 0;
   }
-  return (iv->base % VOS_POOL_ROT_UNION_ALIGN) == 0u &&
-         ((iv->base + iv->span) % VOS_POOL_ROT_UNION_ALIGN) == 0u;
+  return (interval->base % VOS_POOL_ROT_UNION_ALIGN) == 0u &&
+         ((interval->base + interval->span) % VOS_POOL_ROT_UNION_ALIGN) == 0u;
 }
 
 enum vos_pool_status vos_pool_plan_validate(const struct vos_pool_plan *plan)
@@ -160,9 +164,9 @@ enum vos_pool_status vos_pool_plan_validate(const struct vos_pool_plan *plan)
   if (plan->revocable_count > 0u) {
     int contained = 0;
     for (uint32_t i = 0u; i < plan->revocable_count; ++i) {
-      const struct vos_pool_interval *iv = &plan->revocable[i];
-      if (revocable_interval_ok(iv) && iv->base <= plan->base &&
-          (plan->base + plan->span) <= (iv->base + iv->span)) {
+      const struct vos_pool_interval *interval = &plan->revocable[i];
+      if (revocable_interval_ok(interval) && interval->base <= plan->base &&
+          (plan->base + plan->span) <= (interval->base + interval->span)) {
         contained = 1;
         break;
       }
@@ -174,39 +178,39 @@ enum vos_pool_status vos_pool_plan_validate(const struct vos_pool_plan *plan)
   uint64_t total_len = 0u;
   const uint64_t arena_top = plan->base + plan->span;
   for (uint32_t i = 0u; i < plan->slot_count; ++i) {
-    const struct vos_pool_slot_layout *sl = &plan->slots[i];
-    if (sl->cls >= plan->class_count) {
+    const struct vos_pool_slot_layout *slot = &plan->slots[i];
+    if (slot->cls >= plan->class_count) {
       return VOS_POOL_ERR_SHAPE;
     }
-    const struct vos_pool_size_class *sc = &plan->classes[sl->cls];
-    if (sl->base > UINT64_MAX - sc->length) {
+    const struct vos_pool_size_class *size_class = &plan->classes[slot->cls];
+    if (slot->base > UINT64_MAX - size_class->length) {
       return VOS_POOL_ERR_OUTSIDE_ARENA;
     }
-    const uint64_t top = sl->base + sc->length;
-    if ((sl->base % sc->alignment) != 0u) {
+    const uint64_t slot_top = slot->base + size_class->length;
+    if ((slot->base % size_class->alignment) != 0u) {
       return VOS_POOL_ERR_UNALIGNED;
     }
-    if (sl->base < plan->base || top > arena_top) {
+    if (slot->base < plan->base || slot_top > arena_top) {
       return VOS_POOL_ERR_OUTSIDE_ARENA;
     }
-    if (total_len > UINT64_MAX - sc->length) {
+    if (total_len > UINT64_MAX - size_class->length) {
       return VOS_POOL_ERR_ALLOWANCE;
     }
-    total_len += sc->length;
+    total_len += size_class->length;
   }
   if (plan->quarantine_allowance < total_len) {
     return VOS_POOL_ERR_ALLOWANCE;
   }
   for (uint32_t i = 0u; i < plan->slot_count; ++i) {
-    const uint64_t b1 = plan->slots[i].base;
-    const uint64_t l1 = plan->classes[plan->slots[i].cls].length;
+    const uint64_t left_base = plan->slots[i].base;
+    const uint64_t left_len = plan->classes[plan->slots[i].cls].length;
     for (uint32_t j = i + 1u; j < plan->slot_count; ++j) {
-      const uint64_t b2 = plan->slots[j].base;
-      const uint64_t l2 = plan->classes[plan->slots[j].cls].length;
-      if (extents_overlap(b1, l1, b2, l2)) {
+      const uint64_t right_base = plan->slots[j].base;
+      const uint64_t right_len = plan->classes[plan->slots[j].cls].length;
+      if (extents_overlap(left_base, left_len, right_base, right_len)) {
         return VOS_POOL_ERR_OVERLAP;
       }
-      if (!extents_granules_disjoint(b1, l1, b2, l2)) {
+      if (!revocation_granules_disjoint(left_base, left_len, right_base, right_len)) {
         return VOS_POOL_ERR_SHARED_GRANULE;
       }
     }
@@ -220,9 +224,9 @@ enum vos_pool_status vos_pool_init(struct vos_pool *pool, const struct vos_pool_
   if (pool == 0 || plan == 0 || backing == 0 || issuer_id == 0u) {
     return VOS_POOL_ERR_INVALID;
   }
-  const enum vos_pool_status st = vos_pool_plan_validate(plan);
-  if (st != VOS_POOL_OK) {
-    return st;
+  const enum vos_pool_status plan_status = vos_pool_plan_validate(plan);
+  if (plan_status != VOS_POOL_OK) {
+    return plan_status;
   }
   if (backing_len < plan->span) {
     return VOS_POOL_ERR_SHAPE;
@@ -275,9 +279,9 @@ enum vos_pool_status vos_pool_grant_live(const struct vos_pool *pool,
   if (pool == 0 || grant == 0) {
     return VOS_POOL_ERR_INVALID;
   }
-  const enum vos_pool_status pst = check_parent(pool);
-  if (pst != VOS_POOL_OK) {
-    return pst;
+  const enum vos_pool_status parent_status = check_parent_chain(pool);
+  if (parent_status != VOS_POOL_OK) {
+    return parent_status;
   }
   if (!matches_live_slot(pool, grant)) {
     return VOS_POOL_ERR_STALE_OR_FOREIGN;
@@ -288,42 +292,43 @@ enum vos_pool_status vos_pool_grant_live(const struct vos_pool *pool,
   return VOS_POOL_OK;
 }
 
-static enum vos_pool_status alloc_impl(struct vos_pool *pool, uint32_t holder, uint32_t cls,
-                                       uint32_t launch_island, uint64_t requested_len,
-                                       int narrow, struct vos_pool_grant *out_grant)
+static enum vos_pool_status allocate_slot(struct vos_pool *pool, uint32_t holder,
+                                          uint32_t class_index, uint32_t launch_island,
+                                          uint64_t requested_len, int narrow_to_request,
+                                          struct vos_pool_grant *out_grant)
 {
   if (pool == 0 || out_grant == 0) {
     return VOS_POOL_ERR_INVALID;
   }
-  const enum vos_pool_status pst = check_parent(pool);
-  if (pst != VOS_POOL_OK) {
-    return pst;
+  const enum vos_pool_status parent_status = check_parent_chain(pool);
+  if (parent_status != VOS_POOL_OK) {
+    return parent_status;
   }
   if (launch_island != pool->plan.island) {
     return VOS_POOL_ERR_FOREIGN_ISLAND;
   }
-  if (cls >= pool->plan.class_count) {
+  if (class_index >= pool->plan.class_count) {
     return VOS_POOL_ERR_SHAPE;
   }
-  const struct vos_pool_size_class *sc = &pool->plan.classes[cls];
-  uint64_t grant_len = sc->length;
-  if (narrow) {
-    grant_len = vos_pool_narrow_length(sc, requested_len);
+  const struct vos_pool_size_class *size_class = &pool->plan.classes[class_index];
+  uint64_t grant_len = size_class->length;
+  if (narrow_to_request) {
+    grant_len = vos_pool_narrow_length(size_class, requested_len);
     if (grant_len == 0u) {
       return VOS_POOL_ERR_OUT_OF_RANGE;
     }
   }
   for (uint32_t i = 0u; i < pool->plan.slot_count; ++i) {
-    if (pool->plan.slots[i].cls == cls && pool->slots[i].phase == VOS_SLOT_FREE) {
+    if (pool->plan.slots[i].cls == class_index && pool->slots[i].phase == VOS_SLOT_FREE) {
       if (pool->serial == UINT64_MAX || pool->slots[i].generation == UINT64_MAX) {
         return VOS_POOL_ERR_SERIAL_EXHAUSTED;
       }
       const uint64_t base = pool->plan.slots[i].base;
       const uint64_t offset = base - pool->plan.base;
-      zero_bytes(pool->backing + offset, sc->length);
+      zero_bytes(pool->backing + offset, size_class->length);
       ++pool->serial;
       ++pool->slots[i].generation;
-      const struct vos_pool_grant g = {
+      const struct vos_pool_grant grant = {
         .holder = holder,
         .slot = i,
         .base = base,
@@ -333,41 +338,42 @@ static enum vos_pool_status alloc_impl(struct vos_pool *pool, uint32_t holder, u
         .issuer_id = pool->issuer_id
       };
       pool->slots[i].phase = VOS_SLOT_LIVE;
-      pool->slots[i].grant = g;
+      pool->slots[i].grant = grant;
       pool->slots[i].in_sweep = 0u;
       pool->slots[i].has_child = 0u;
       pool->slots[i].zeroed = 1u;
-      POOL_TRACE(pool, VOS_PEV_ZERO, base, sc->length, 0u, 0u, 0u);
-      POOL_TRACE(pool, VOS_PEV_GRANT, holder, cls, base, base, grant_len);
-      *out_grant = g;
+      POOL_TRACE(pool, VOS_PEV_ZERO, base, size_class->length, 0u, 0u, 0u);
+      POOL_TRACE(pool, VOS_PEV_GRANT, holder, class_index, base, base, grant_len);
+      *out_grant = grant;
       return VOS_POOL_OK;
     }
   }
   return VOS_POOL_ERR_EXHAUSTED;
 }
 
-enum vos_pool_status vos_pool_alloc(struct vos_pool *pool, uint32_t holder, uint32_t cls,
+enum vos_pool_status vos_pool_alloc(struct vos_pool *pool, uint32_t holder, uint32_t class_index,
                                     uint32_t launch_island, struct vos_pool_grant *out_grant)
 {
-  return alloc_impl(pool, holder, cls, launch_island, 0u, 0, out_grant);
+  return allocate_slot(pool, holder, class_index, launch_island, 0u, 0, out_grant);
 }
 
-enum vos_pool_status vos_pool_alloc_narrowed(struct vos_pool *pool, uint32_t holder, uint32_t cls,
-                                             uint32_t launch_island, uint64_t requested_len,
+enum vos_pool_status vos_pool_alloc_narrowed(struct vos_pool *pool, uint32_t holder,
+                                             uint32_t class_index, uint32_t launch_island,
+                                             uint64_t requested_len,
                                              struct vos_pool_grant *out_grant)
 {
-  return alloc_impl(pool, holder, cls, launch_island, requested_len, 1, out_grant);
+  return allocate_slot(pool, holder, class_index, launch_island, requested_len, 1, out_grant);
 }
 
 enum vos_pool_status vos_pool_write(struct vos_pool *pool, const struct vos_pool_grant *grant,
                                     uint64_t offset, uint8_t value)
 {
-  uint32_t slot_idx = 0u;
-  const enum vos_pool_status gst = vos_pool_grant_live(pool, grant, &slot_idx);
-  if (gst != VOS_POOL_OK) {
-    return gst;
+  uint32_t slot_index = 0u;
+  const enum vos_pool_status grant_status = vos_pool_grant_live(pool, grant, &slot_index);
+  if (grant_status != VOS_POOL_OK) {
+    return grant_status;
   }
-  if (pool->slots[slot_idx].has_child) {
+  if (pool->slots[slot_index].has_child) {
     return VOS_POOL_ERR_HEAP_OWNED;
   }
   if (offset >= grant->length) {
@@ -375,7 +381,7 @@ enum vos_pool_status vos_pool_write(struct vos_pool *pool, const struct vos_pool
   }
   const uint64_t backing_offset = (grant->base - pool->plan.base) + offset;
   pool->backing[backing_offset] = value;
-  pool->slots[slot_idx].zeroed = 0u;
+  pool->slots[slot_index].zeroed = 0u;
   POOL_TRACE(pool, VOS_PEV_WRITE, grant->base + offset, value, 0u, 0u, 0u);
   return VOS_POOL_OK;
 }
@@ -386,10 +392,10 @@ enum vos_pool_status vos_pool_read(const struct vos_pool *pool, const struct vos
   if (out_value == 0) {
     return VOS_POOL_ERR_INVALID;
   }
-  uint32_t slot_idx = 0u;
-  const enum vos_pool_status gst = vos_pool_grant_live(pool, grant, &slot_idx);
-  if (gst != VOS_POOL_OK) {
-    return gst;
+  uint32_t slot_index = 0u;
+  const enum vos_pool_status grant_status = vos_pool_grant_live(pool, grant, &slot_index);
+  if (grant_status != VOS_POOL_OK) {
+    return grant_status;
   }
   if (offset >= grant->length) {
     return VOS_POOL_ERR_OUT_OF_RANGE;
@@ -405,15 +411,15 @@ static enum vos_pool_status insert_holder(struct vos_pool *pool, uint32_t id,
 {
   uint32_t vacant = pool->holder_count;
   for (uint32_t i = 0u; i < pool->holder_count; ++i) {
-    struct vos_pool_holder *h = &pool->holders[i];
-    if (!h->active) {
+    struct vos_pool_holder *entry = &pool->holders[i];
+    if (!entry->active) {
       if (vacant == pool->holder_count) {
         vacant = i;
       }
-    } else if (h->id == id) {
-      h->kind = kind;
-      h->cap_base = cap_base;
-      h->cap_length = cap_length;
+    } else if (entry->id == id) {
+      entry->kind = kind;
+      entry->cap_base = cap_base;
+      entry->cap_length = cap_length;
       return VOS_POOL_OK;
     }
   }
@@ -435,24 +441,24 @@ static enum vos_pool_status insert_holder(struct vos_pool *pool, uint32_t id,
 
 enum vos_pool_status vos_pool_release(struct vos_pool *pool, const struct vos_pool_grant *grant)
 {
-  uint32_t slot_idx = 0u;
-  const enum vos_pool_status gst = vos_pool_grant_live(pool, grant, &slot_idx);
-  if (gst != VOS_POOL_OK) {
-    return gst;
+  uint32_t slot_index = 0u;
+  const enum vos_pool_status grant_status = vos_pool_grant_live(pool, grant, &slot_index);
+  if (grant_status != VOS_POOL_OK) {
+    return grant_status;
   }
   if (pool->epoch == UINT64_MAX) {
     return VOS_POOL_ERR_EPOCH_EXHAUSTED;
   }
-  const uint32_t cls = pool->plan.slots[slot_idx].cls;
-  const uint64_t slot_len = pool->plan.classes[cls].length;
-  const enum vos_pool_status hst =
-      insert_holder(pool, slot_idx, VOS_HOLDER_REG, grant->base, slot_len);
-  if (hst != VOS_POOL_OK) {
-    return hst;
+  const uint32_t class_index = pool->plan.slots[slot_index].cls;
+  const uint64_t slot_len = pool->plan.classes[class_index].length;
+  const enum vos_pool_status holder_status =
+      insert_holder(pool, slot_index, VOS_HOLDER_REG, grant->base, slot_len);
+  if (holder_status != VOS_POOL_OK) {
+    return holder_status;
   }
   ++pool->epoch;
-  pool->slots[slot_idx].phase = VOS_SLOT_PENDING;
-  POOL_TRACE(pool, VOS_PEV_RELEASE, grant->base, cls, 0u, 0u, 0u);
+  pool->slots[slot_index].phase = VOS_SLOT_PENDING;
+  POOL_TRACE(pool, VOS_PEV_RELEASE, grant->base, class_index, 0u, 0u, 0u);
   return VOS_POOL_OK;
 }
 
@@ -463,9 +469,9 @@ enum vos_pool_status vos_pool_add_holder(struct vos_pool *pool, uint32_t id,
   if (pool == 0 || cap_length == 0u || cap_base > UINT64_MAX - cap_length) {
     return VOS_POOL_ERR_INVALID;
   }
-  const enum vos_pool_status pst = check_parent(pool);
-  if (pst != VOS_POOL_OK) {
-    return pst;
+  const enum vos_pool_status parent_status = check_parent_chain(pool);
+  if (parent_status != VOS_POOL_OK) {
+    return parent_status;
   }
   return insert_holder(pool, id, kind, cap_base, cap_length);
 }
@@ -475,9 +481,9 @@ enum vos_pool_status vos_pool_clear_holder(struct vos_pool *pool, uint32_t id)
   if (pool == 0) {
     return VOS_POOL_ERR_INVALID;
   }
-  const enum vos_pool_status pst = check_parent(pool);
-  if (pst != VOS_POOL_OK) {
-    return pst;
+  const enum vos_pool_status parent_status = check_parent_chain(pool);
+  if (parent_status != VOS_POOL_OK) {
+    return parent_status;
   }
   for (uint32_t i = 0u; i < pool->holder_count; ++i) {
     if (pool->holders[i].active && pool->holders[i].id == id) {
@@ -494,9 +500,9 @@ enum vos_pool_status vos_pool_clear_registers(struct vos_pool *pool, uint32_t sl
   if (pool == 0) {
     return VOS_POOL_ERR_INVALID;
   }
-  const enum vos_pool_status pst = check_parent(pool);
-  if (pst != VOS_POOL_OK) {
-    return pst;
+  const enum vos_pool_status parent_status = check_parent_chain(pool);
+  if (parent_status != VOS_POOL_OK) {
+    return parent_status;
   }
   if (slot_index >= pool->plan.slot_count) {
     return VOS_POOL_ERR_OUT_OF_RANGE;
@@ -504,35 +510,36 @@ enum vos_pool_status vos_pool_clear_registers(struct vos_pool *pool, uint32_t sl
   if (pool->slots[slot_index].phase != VOS_SLOT_PENDING) {
     return VOS_POOL_ERR_NO_PENDING;
   }
-  const uint64_t s_base = pool->plan.slots[slot_index].base;
-  const uint64_t s_len = pool->plan.classes[pool->plan.slots[slot_index].cls].length;
+  const uint64_t slot_base = pool->plan.slots[slot_index].base;
+  const uint64_t slot_len = pool->plan.classes[pool->plan.slots[slot_index].cls].length;
   for (uint32_t i = 0u; i < pool->holder_count; ++i) {
-    struct vos_pool_holder *h = &pool->holders[i];
-    if (h->active && h->kind == VOS_HOLDER_REG &&
-        extents_overlap(h->cap_base, h->cap_length, s_base, s_len)) {
-      h->active = 0u;
-      h->cap_base = 0u;
-      h->cap_length = 0u;
+    struct vos_pool_holder *entry = &pool->holders[i];
+    if (entry->active && entry->kind == VOS_HOLDER_REG &&
+        extents_overlap(entry->cap_base, entry->cap_length, slot_base, slot_len)) {
+      entry->active = 0u;
+      entry->cap_base = 0u;
+      entry->cap_length = 0u;
     }
   }
   return VOS_POOL_OK;
 }
 
-static enum vos_pool_status pending_status(const struct vos_pool *pool)
+static enum vos_pool_status check_pending_holders(const struct vos_pool *pool)
 {
   enum vos_pool_status status = VOS_POOL_ERR_NO_PENDING;
-  for (uint32_t s = 0u; s < pool->plan.slot_count; ++s) {
-    if (pool->slots[s].phase != VOS_SLOT_PENDING) {
+  for (uint32_t slot_index = 0u; slot_index < pool->plan.slot_count; ++slot_index) {
+    if (pool->slots[slot_index].phase != VOS_SLOT_PENDING) {
       continue;
     }
     status = VOS_POOL_OK;
-    const uint64_t s_base = pool->plan.slots[s].base;
-    const uint64_t s_len = pool->plan.classes[pool->plan.slots[s].cls].length;
-    for (uint32_t h = 0u; h < pool->holder_count; ++h) {
-      const struct vos_pool_holder *he = &pool->holders[h];
-      if (he->active && (he->kind == VOS_HOLDER_REG || he->kind == VOS_HOLDER_SAVED_CTX ||
-                         he->kind == VOS_HOLDER_STORED_CELL) &&
-          extents_overlap(he->cap_base, he->cap_length, s_base, s_len)) {
+    const uint64_t slot_base = pool->plan.slots[slot_index].base;
+    const uint64_t slot_len = pool->plan.classes[pool->plan.slots[slot_index].cls].length;
+    for (uint32_t holder_index = 0u; holder_index < pool->holder_count; ++holder_index) {
+      const struct vos_pool_holder *holder = &pool->holders[holder_index];
+      if (holder->active &&
+          (holder->kind == VOS_HOLDER_REG || holder->kind == VOS_HOLDER_SAVED_CTX ||
+           holder->kind == VOS_HOLDER_STORED_CELL) &&
+          extents_overlap(holder->cap_base, holder->cap_length, slot_base, slot_len)) {
         return VOS_POOL_ERR_HOLDER_ACTIVE;
       }
     }
@@ -545,7 +552,7 @@ int vos_pool_no_holder_for_pending(const struct vos_pool *pool)
   if (pool == 0) {
     return 0;
   }
-  const enum vos_pool_status status = pending_status(pool);
+  const enum vos_pool_status status = check_pending_holders(pool);
   return status == VOS_POOL_OK || status == VOS_POOL_ERR_NO_PENDING;
 }
 
@@ -554,11 +561,11 @@ enum vos_pool_status vos_pool_barrier(struct vos_pool *pool)
   if (pool == 0) {
     return VOS_POOL_ERR_INVALID;
   }
-  const enum vos_pool_status pst = check_parent(pool);
-  if (pst != VOS_POOL_OK) {
-    return pst;
+  const enum vos_pool_status parent_status = check_parent_chain(pool);
+  if (parent_status != VOS_POOL_OK) {
+    return parent_status;
   }
-  const enum vos_pool_status pending = pending_status(pool);
+  const enum vos_pool_status pending = check_pending_holders(pool);
   if (pending != VOS_POOL_OK) {
     return pending;
   }
@@ -594,9 +601,9 @@ enum vos_pool_status vos_pool_sweep_begin(struct vos_pool *pool)
   if (pool == 0) {
     return VOS_POOL_ERR_INVALID;
   }
-  const enum vos_pool_status pst = check_parent(pool);
-  if (pst != VOS_POOL_OK) {
-    return pst;
+  const enum vos_pool_status parent_status = check_parent_chain(pool);
+  if (parent_status != VOS_POOL_OK) {
+    return parent_status;
   }
   if (pool->sweep_active) {
     return VOS_POOL_ERR_SWEEP_ACTIVE;
@@ -622,9 +629,9 @@ enum vos_pool_status vos_pool_sweep_end(struct vos_pool *pool)
   if (pool == 0) {
     return VOS_POOL_ERR_INVALID;
   }
-  const enum vos_pool_status pst = check_parent(pool);
-  if (pst != VOS_POOL_OK) {
-    return pst;
+  const enum vos_pool_status parent_status = check_parent_chain(pool);
+  if (parent_status != VOS_POOL_OK) {
+    return parent_status;
   }
   if (!pool->sweep_active) {
     return VOS_POOL_ERR_NO_SWEEP;
@@ -657,37 +664,37 @@ enum vos_pool_status vos_pool_heap_init(struct vos_pool *parent,
       issuer_id == 0u || issuer_id == parent->issuer_id) {
     return VOS_POOL_ERR_INVALID;
   }
-  uint32_t slot_idx = 0u;
-  const enum vos_pool_status gst = vos_pool_grant_live(parent, parent_grant, &slot_idx);
-  if (gst != VOS_POOL_OK) {
-    return gst;
+  uint32_t slot_index = 0u;
+  const enum vos_pool_status grant_status = vos_pool_grant_live(parent, parent_grant, &slot_index);
+  if (grant_status != VOS_POOL_OK) {
+    return grant_status;
   }
-  if (parent->slots[slot_idx].has_child) {
+  if (parent->slots[slot_index].has_child) {
     return VOS_POOL_ERR_CHILD_EXISTS;
   }
-  struct vos_pool_plan cplan = {0};
-  cplan.island = parent->plan.island;
-  cplan.memory_class = parent->plan.memory_class;
-  cplan.base = parent_grant->base;
-  cplan.span = parent_grant->length;
-  cplan.class_count = class_count;
+  struct vos_pool_plan child_plan = {0};
+  child_plan.island = parent->plan.island;
+  child_plan.memory_class = parent->plan.memory_class;
+  child_plan.base = parent_grant->base;
+  child_plan.span = parent_grant->length;
+  child_plan.class_count = class_count;
   for (uint32_t i = 0u; i < class_count; ++i) {
-    cplan.classes[i] = classes[i];
+    child_plan.classes[i] = classes[i];
   }
-  cplan.slot_count = slot_count;
+  child_plan.slot_count = slot_count;
   for (uint32_t i = 0u; i < slot_count; ++i) {
-    cplan.slots[i] = slots[i];
+    child_plan.slots[i] = slots[i];
   }
-  cplan.quarantine_allowance = parent_grant->length;
+  child_plan.quarantine_allowance = parent_grant->length;
   const uint64_t offset = parent_grant->base - parent->plan.base;
-  const enum vos_pool_status ist =
-      vos_pool_init(child, &cplan, parent->backing + offset, parent_grant->length, issuer_id);
-  if (ist != VOS_POOL_OK) {
-    return ist;
+  const enum vos_pool_status init_status =
+      vos_pool_init(child, &child_plan, parent->backing + offset, parent_grant->length, issuer_id);
+  if (init_status != VOS_POOL_OK) {
+    return init_status;
   }
   child->parent = parent;
   child->parent_grant = *parent_grant;
-  parent->slots[slot_idx].has_child = 1u;
+  parent->slots[slot_index].has_child = 1u;
   return VOS_POOL_OK;
 }
 
@@ -703,32 +710,33 @@ enum vos_pool_status vos_domain_pools_init(struct vos_domain_pools *domain,
     return VOS_POOL_ERR_SHAPE;
   }
   for (uint32_t i = 0u; i < pool_count; ++i) {
-    const struct vos_pool *p = bindings[i].pool;
-    if (p == 0) {
+    const struct vos_pool *pool = bindings[i].pool;
+    if (pool == 0) {
       return VOS_POOL_ERR_INVALID;
     }
-    const enum vos_pool_status pst = vos_pool_plan_validate(&p->plan);
-    if (pst != VOS_POOL_OK) {
-      return pst;
+    const enum vos_pool_status plan_status = vos_pool_plan_validate(&pool->plan);
+    if (plan_status != VOS_POOL_OK) {
+      return plan_status;
     }
-    if (bindings[i].island != p->plan.island ||
-        bindings[i].memory_class != p->plan.memory_class) {
+    if (bindings[i].island != pool->plan.island ||
+        bindings[i].memory_class != pool->plan.memory_class) {
       return VOS_POOL_ERR_FOREIGN_ISLAND;
     }
   }
   for (uint32_t i = 0u; i < pool_count; ++i) {
-    const struct vos_pool *pi = bindings[i].pool;
+    const struct vos_pool *left_pool = bindings[i].pool;
     for (uint32_t j = i + 1u; j < pool_count; ++j) {
-      const struct vos_pool *pj = bindings[j].pool;
+      const struct vos_pool *right_pool = bindings[j].pool;
       if (bindings[i].island == bindings[j].island &&
           bindings[i].memory_class == bindings[j].memory_class) {
         return VOS_POOL_ERR_OVERLAP;
       }
-      if (extents_overlap(pi->plan.base, pi->plan.span, pj->plan.base, pj->plan.span)) {
+      if (extents_overlap(left_pool->plan.base, left_pool->plan.span,
+                          right_pool->plan.base, right_pool->plan.span)) {
         return VOS_POOL_ERR_OVERLAP;
       }
-      if (!extents_granules_disjoint(pi->plan.base, pi->plan.span,
-                                     pj->plan.base, pj->plan.span)) {
+      if (!revocation_granules_disjoint(left_pool->plan.base, left_pool->plan.span,
+                                        right_pool->plan.base, right_pool->plan.span)) {
         return VOS_POOL_ERR_SHARED_GRANULE;
       }
     }
@@ -739,12 +747,12 @@ enum vos_pool_status vos_domain_pools_init(struct vos_domain_pools *domain,
         return VOS_POOL_ERR_SHAPE;
       }
     }
-    const uint32_t isl = launches[m].island;
+    const uint32_t island = launches[m].island;
     for (uint32_t c = 0u; c < pool_count; ++c) {
-      const uint32_t mc = bindings[c].memory_class;
+      const uint32_t memory_class = bindings[c].memory_class;
       int found = 0;
       for (uint32_t k = 0u; k < pool_count; ++k) {
-        if (bindings[k].island == isl && bindings[k].memory_class == mc) {
+        if (bindings[k].island == island && bindings[k].memory_class == memory_class) {
           found = 1;
           break;
         }
@@ -766,7 +774,7 @@ enum vos_pool_status vos_domain_pools_init(struct vos_domain_pools *domain,
 }
 
 enum vos_pool_status vos_domain_pools_allocate(struct vos_domain_pools *domain, uint32_t holder,
-                                               uint32_t memory_class, uint32_t cls,
+                                               uint32_t memory_class, uint32_t class_index,
                                                struct vos_pool_grant *out_grant)
 {
   if (domain == 0 || out_grant == 0) {
@@ -787,7 +795,7 @@ enum vos_pool_status vos_domain_pools_allocate(struct vos_domain_pools *domain, 
   for (uint32_t i = 0u; i < domain->pool_count; ++i) {
     if (domain->pools[i].island == island &&
         domain->pools[i].memory_class == memory_class) {
-      return vos_pool_alloc(domain->pools[i].pool, holder, cls, island, out_grant);
+      return vos_pool_alloc(domain->pools[i].pool, holder, class_index, island, out_grant);
     }
   }
   return VOS_POOL_ERR_MISSING_POOL;
