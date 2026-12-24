@@ -317,6 +317,46 @@ the token counter caused eight common stores per window. Touching the
 replacement version and reacquiring the live reservation caused four each.
 [Standalone resident owner and target store observations](../../docs/implementation/retained-evidence/q44-resident-owner-20261223/manifest.json), SHA256 `9fd1dcd89f66d18794dc77e67cc08141dd2b8ee45f0cd8a528801e4a31e10830`.
 
+### Typed receipt replay on purecap
+
+The [native device campaign](host/typed_device.c) exports both versions from
+each volume after authenticated publication, reopen and replacement. The
+exchange includes the durable ciphertext, authenticated leaf descriptor,
+key, plaintext, checkpoint MAC and receipt root. The two target programs
+share these exact inputs, the Q39 compiler and a development Sail simulator.
+
+The [crypto program](test/crypto_resident_target.c) compiles the full C core.
+For each exported extent it unlocks the designated domain with the public
+test key, opens the ciphertext and reproduces the payload digest and
+`VOSTRES2` root. The same plaintexts in different domains give different
+digests. Altered ciphertext and the peer domain's block refuse.
+
+The [owner program](test/resident_pio_target.c) runs the actual resident
+owner, typed key codec and PIO completion checks. It imports the native
+successor lookup and replays the crypto responses for the exact inputs
+checked by the other program. The private PIO links compare addresses
+of live, disjoint objects under the [scalar placement assumptions](../../docs/implementation/contracts/compiler-source-values.md#3-pointer-arithmetic-and-comparison).
+Reopen identity still depends on the open epoch. A reset, changed epoch,
+damaged backing or lost predecessor pin blocks delivery. After the system
+generation advances, the old request refuses. The pinned user request
+continues to return the original bytes. Predecessor quarantine cancels
+the old request and preserves the pending successor.
+
+Across three rounds, the trace reader checks each call count and every
+reply byte, including sentinel writes on refusals. The system and user
+windows delivered 117 and 231 bytes respectively with zero common stores.
+The compiled reacquisition control returned the same bytes and added three
+and six common stores respectively. The fixture accounts for stack writes
+separately and rejects undeclared writes. Live protected calls, target tree
+authentication, installed writer coverage, containment and sweep through
+physical reuse remain open.
+
+The retained driver takes the checkout, fresh native work directory,
+qualified compiler, simulator and fresh export directory. The recorded
+crypto and owner runs used independent work directories and one native
+binary. The driver combines those phases for replay.
+[Typed storage and crypto resident replay](../../docs/implementation/retained-evidence/m53d-q44-typed-resident-exchange-20261224/manifest.json), SHA256 `5ecab0738114b5d3d4b6698b0acfe3cddbf8203172b707c079ec0301136af191`.
+
 ### Native sweep and reuse of private resident buffers
 
 The [native sweep](host/resident_sweep.c) handles the closed, stopped scalar

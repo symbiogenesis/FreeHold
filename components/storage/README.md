@@ -155,9 +155,27 @@ exactly 384 and 1,536 stores of a single zero byte and cleared the affected
 tags. A rounded containing capability also passed. Invalid slots, null,
 sealed and read-only capabilities, and grants missing part of the core returned
 refusal without changing core bytes or tags. The Q39 compiler emits the layout
-selector and still refuses the full C core's volatile temporary wipes.
-Protected entry and installed slot authority remain open.
+selector. Protected entry and installed slot authority remain open.
 [Qualified core-bound erasure replay](../../docs/implementation/retained-evidence/m53d-crypto-core-authority-20261204/manifest.json), SHA256 `ef9ab894152179566bf5e28babf7482c757896a0e2882d0081e9015fa9e4405f`.
+
+The [crypto C source](src/crypto_core.c) now lowers as a whole with
+`VOS_STORAGE_TARGET`. Its scalar route clears the declared fields of the
+schedule, slot, core and hash state. The [slot layout](include/vos_crypto_core.h)
+names the last four bytes so the wipe covers the entire stride. The native
+route keeps its volatile byte stores. Both routes pass the native epoch and
+cache controls. A compiled omission of the typed round-key clear fails.
+
+The [resident exchange](resident-reads.md#typed-receipt-replay-on-purecap)
+supplies the emitted assembly for the C slot-clear check. A focused Sail
+simulator with matching model inputs ran the same assembly with tagged
+granules across the entire test object. Locking slot one cleared exactly
+384 bytes and all 48 tags. Erasing the domain array cleared exactly 1,536
+bytes and all 192 tags. Slot four refused without a write to the object.
+These checks cover this assembly and the supplied live core. Ordinary
+typed stores still require final-code checks after optimization. Temporary
+buffers, registers, spills and caller frames retain their
+[erasure obligations](../../docs/spec.md#r-05-126d).
+[Typed crypto slot erasure on source-bound Sail](../../docs/implementation/retained-evidence/m53d-typed-crypto-erase-20261224/manifest.json), SHA256 `4eeef1bab4731dfadcfd7df015dc7599f9a6b0a9ccec872de3f2400f2a7e54ff`.
 
 ### Storage calls to the crypto core
 

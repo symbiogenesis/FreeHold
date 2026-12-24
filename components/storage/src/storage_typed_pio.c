@@ -3,6 +3,10 @@
 
 #include "vos_storage_wire.h"
 
+#ifdef VOS_STORAGE_TARGET
+extern unsigned long cgetaddr(const void *pointer);
+#endif
+
 _Static_assert((uint64_t)VOS_NODE_NONCE_MAX_ID >=
                VOS_STORAGE_TYPED_MAX_ARENA_NODES + VOS_STORAGE_MAX_BATCH - 1u,
                "extent nonce coordinates must clear the node arena");
@@ -133,11 +137,21 @@ static int persist(void *context, const struct vos_storage_typed_medium *medium)
            vos_storage_pio_flush(pio->device) == VOS_STORAGE_PIO_OK;
 }
 
+/* Use only stable private links to live object bases in a disjoint
+ * placement. Keep the typed operands at the address observation site.
+ * Address comparison cannot establish lifetime or distinguish reopen. */
+#ifdef VOS_STORAGE_TARGET
+#define SAME_LIVE_BASE(left, right) \
+    ((left) != NULL && (right) != NULL && cgetaddr(left) == cgetaddr(right))
+#else
+#define SAME_LIVE_BASE(left, right) ((left) != NULL && (left) == (right))
+#endif
+
 static int bound_to(const struct vos_storage_typed_pio *pio,
                     const struct vos_storage_typed_store *store)
 {
     if (pio == NULL || store == NULL || !store->open ||
-        pio->bound_store != store || store->persistence != pio) {
+        !SAME_LIVE_BASE(pio->bound_store, store) || !SAME_LIVE_BASE(store->persistence, pio)) {
         return 0;
     }
 #ifdef VOS_STORAGE_FIXED_TYPED_PIO
@@ -412,7 +426,8 @@ static int matches_admission(
     const struct vos_storage_typed_store *store = receipt->store;
     const struct vos_storage_typed_key *key = &receipt->key;
     const struct vos_resident_identity *admitted = &receipt->identity;
-    if (store->medium != receipt->medium || store->crypto != receipt->crypto ||
+    if (!SAME_LIVE_BASE(store->medium, receipt->medium) ||
+        !SAME_LIVE_BASE(store->crypto, receipt->crypto) ||
         !((store->crypto_slot == VOS_CRYPTO_DOMAIN_USER && admitted->kind == VOS_RESIDENT_USER) ||
           (store->crypto_slot == VOS_CRYPTO_DOMAIN_SYSTEM && admitted->kind == VOS_RESIDENT_SYSTEM)) ||
         identity->owner != admitted->owner || identity->kind != admitted->kind ||
@@ -435,8 +450,9 @@ int vos_storage_typed_replace_resident_pio(
     const struct vos_storage_typed_resident_receipt *prior,
     struct vos_resident_owner *owner, struct vos_storage_typed_resident_receipt *receipt)
 {
-    if (prior == NULL || prior == receipt || owner == NULL || key == NULL ||
-        prior->pio != pio || prior->store != store || prior->key.domain != caller_domain ||
+    if (prior == NULL || SAME_LIVE_BASE(prior, receipt) || owner == NULL || key == NULL ||
+        !SAME_LIVE_BASE(prior->pio, pio) || !SAME_LIVE_BASE(prior->store, store) ||
+        prior->key.domain != caller_domain ||
         key->space != prior->key.space || key->kind != prior->key.kind ||
         key->object != prior->key.object || key->attribute != prior->key.attribute ||
         key->version <= prior->key.version) {

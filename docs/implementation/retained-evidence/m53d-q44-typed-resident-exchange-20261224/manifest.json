@@ -1,0 +1,22 @@
+{
+  "files": {
+    "crypto.json": {
+      "bytes": 27785,
+      "encoding": "identity",
+      "path": "crypto.json",
+      "sha256": "9f8f19f5f49a08206e8d7befa4b1be7e3dc68b02e4a68587e56dea4271424a06"
+    },
+    "driver.py.txt": {
+      "bytes": 14243,
+      "encoding": "identity",
+      "path": "driver.py.txt",
+      "sha256": "67b11beda75c4fd549c9c3976b53892892db92d9e19a86084c79f6196bc577ca"
+    },
+    "owner.json": {
+      "bytes": 21942,
+      "encoding": "identity",
+      "path": "owner.json",
+      "sha256": "07f055c052ae25b88cefc6f05f12883769b544d75eaa67193d87ebba8d66318d"
+    }
+  }
+}

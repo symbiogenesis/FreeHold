@@ -6,11 +6,59 @@ static void zero_bytes(uint8_t *dst, size_t length)
     if (dst == NULL) {
         return;
     }
+#ifdef VOS_STORAGE_TARGET
+    uint8_t *wipe = dst;
+#else
     volatile uint8_t *wipe = dst;
+#endif
     for (size_t i = 0u; i < length; ++i) {
         wipe[i] = 0u;
     }
 }
+
+#ifdef VOS_STORAGE_TARGET
+/* The scalar compiler requires typed stores here. Check the emitted
+ * erasure path separately before relying on physical sanitization. */
+static void clear_schedule(struct vos_crypto_aes_schedule *sched)
+{
+    sched->nr = 0u;
+    zero_bytes(sched->round_keys, sizeof(sched->round_keys));
+}
+
+static void clear_domain(struct vos_crypto_domain_slot *slot)
+{
+    slot->provisioned = 0u;
+    slot->key_bytes = 0u;
+    slot->domain_id = 0u;
+    slot->key_epoch = 0u;
+    zero_bytes(slot->aead_key, sizeof(slot->aead_key));
+    zero_bytes(slot->dedup_key, sizeof(slot->dedup_key));
+    zero_bytes(slot->commit_key, sizeof(slot->commit_key));
+    clear_schedule(&slot->aead_schedule);
+    zero_bytes(slot->ghash_subkey, sizeof(slot->ghash_subkey));
+    slot->reserved = 0u;
+}
+
+static void clear_core(struct vos_crypto_core *core)
+{
+    for (uint32_t i = 0u; i < VOS_CRYPTO_MAX_DOMAINS; ++i) {
+        clear_domain(&core->domains[i]);
+        core->domain_context[i] = 0u;
+        core->sealed_epochs[i].domain_id = 0u;
+        core->sealed_epochs[i].key_epoch = 0u;
+        core->sealed_epochs[i].epoch = 0u;
+        zero_bytes(core->sealed_epochs[i].root, sizeof(core->sealed_epochs[i].root));
+    }
+    core->rot_epoch_counter = 0u;
+    core->rot_epoch_ceiling = 0u;
+    core->epoch_sealed = 0u;
+    core->epoch_sealed_mask = 0u;
+}
+#else
+#define clear_schedule(sched) zero_bytes((uint8_t *)(sched), sizeof(*(sched)))
+#define clear_domain(slot) zero_bytes((uint8_t *)(slot), sizeof(*(slot)))
+#define clear_core(core) zero_bytes((uint8_t *)(core), sizeof(*(core)))
+#endif
 
 static void copy_bytes(uint8_t *dst, const uint8_t *src, size_t length)
 {
@@ -181,7 +229,14 @@ static void sha256_final(struct sha256_state *st, uint8_t digest[VOS_CRYPTO_DIGE
     for (uint32_t i = 0u; i < 8u; ++i) {
         put_be32(digest + 4u * i, st->h[i]);
     }
+#ifdef VOS_STORAGE_TARGET
+    for (size_t i = 0u; i < 8u; ++i) st->h[i] = 0u;
+    zero_bytes(st->block, sizeof(st->block));
+    st->block_used = 0u;
+    st->total_bits = 0u;
+#else
     zero_bytes((uint8_t *)st, sizeof(*st));
+#endif
 }
 
 int vos_sha256(const uint8_t *message, size_t length,
@@ -400,7 +455,7 @@ int vos_aes_encrypt_block(const uint8_t *key, size_t key_bytes,
         return 0;
     }
     aes_encrypt_with_schedule(&sched, input, output);
-    zero_bytes((uint8_t *)&sched, sizeof(sched));
+    clear_schedule(&sched);
     return 1;
 }
 
@@ -451,7 +506,7 @@ int vos_aes_decrypt_block(const uint8_t *key, size_t key_bytes,
     }
     aes_add_round_key(tmp, sched.round_keys);
     copy_bytes(output, tmp, 16u);
-    zero_bytes((uint8_t *)&sched, sizeof(sched));
+    clear_schedule(&sched);
     return 1;
 }
 
@@ -660,7 +715,7 @@ int vos_aes_gcm_encrypt(const uint8_t *key, size_t key_bytes,
     const int ok = aes_gcm_encrypt_with_schedule(&sched, h, iv, iv_length,
                                                  aad, aad_length, plaintext,
                                                  length, ciphertext, tag);
-    zero_bytes((uint8_t *)&sched, sizeof(sched));
+    clear_schedule(&sched);
     zero_bytes(h, sizeof(h));
     return ok;
 }
@@ -685,7 +740,7 @@ int vos_aes_gcm_open(const uint8_t *key, size_t key_bytes,
     const int ok = aes_gcm_open_with_schedule(&sched, h, iv, iv_length,
                                               aad, aad_length, ciphertext,
                                               length, tag, plaintext);
-    zero_bytes((uint8_t *)&sched, sizeof(sched));
+    clear_schedule(&sched);
     zero_bytes(h, sizeof(h));
     return ok;
 }
@@ -709,7 +764,7 @@ void vos_crypto_core_init(struct vos_crypto_core *core,
     if (core == NULL) {
         return;
     }
-    zero_bytes((uint8_t *)core, sizeof(*core));
+    clear_core(core);
     core->rot_epoch_ceiling = rot_epoch_ceiling;
 }
 
@@ -740,7 +795,7 @@ int vos_crypto_core_unlock_domain(struct vos_crypto_core *core, uint32_t slot,
     const uint8_t label_dedup[8] = {'V', 'O', 'S', 'D', 'D', 'U', 'P', '1'};
     const uint8_t label_commit[8] = {'V', 'O', 'S', 'C', 'M', 'I', 'T', '1'};
     struct vos_crypto_domain_slot *dst = &core->domains[slot];
-    zero_bytes((uint8_t *)dst, sizeof(*dst));
+    clear_domain(dst);
     derive_purpose_key(master_key, key_bytes, domain_id, key_epoch,
                        label_aead, dst->aead_key);
     derive_purpose_key(master_key, key_bytes, domain_id, key_epoch,
@@ -751,7 +806,7 @@ int vos_crypto_core_unlock_domain(struct vos_crypto_core *core, uint32_t slot,
     dst->key_epoch = key_epoch;
     dst->key_bytes = (uint32_t)key_bytes;
     if (!aes_expand_key(dst->aead_key, key_bytes, &dst->aead_schedule)) {
-        zero_bytes((uint8_t *)dst, sizeof(*dst));
+        clear_domain(dst);
         return 0;
     }
     const uint8_t zero_blk[16] = {0};
@@ -766,7 +821,7 @@ int vos_crypto_core_lock_domain(struct vos_crypto_core *core, uint32_t slot)
     if (core == NULL || !crypto_slot_exists(slot)) {
         return 0;
     }
-    zero_bytes((uint8_t *)&core->domains[slot], sizeof(core->domains[slot]));
+    clear_domain(&core->domains[slot]);
     return 1;
 }
 
@@ -775,7 +830,11 @@ void vos_crypto_core_erase_all(struct vos_crypto_core *core)
     if (core == NULL) {
         return;
     }
+    #ifdef VOS_STORAGE_TARGET
+    for (uint32_t i = 0u; i < VOS_CRYPTO_MAX_DOMAINS; ++i) clear_domain(&core->domains[i]);
+#else
     zero_bytes((uint8_t *)core->domains, sizeof(core->domains));
+#endif
 }
 
 static const struct vos_crypto_domain_slot *active_slot(

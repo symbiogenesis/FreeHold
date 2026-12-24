@@ -26,7 +26,16 @@ struct vos_crypto_domain_slot {
     uint8_t commit_key[VOS_CRYPTO_DIGEST_BYTES];
     struct vos_crypto_aes_schedule aead_schedule;
     uint8_t ghash_subkey[VOS_CRYPTO_BLOCK_BYTES];
+#ifdef VOS_STORAGE_TARGET
+    /* Name the scalar ABI's tail padding for the typed erasure path. */
+    uint32_t reserved;
+#endif
 };
+
+#ifdef VOS_STORAGE_TARGET
+_Static_assert(sizeof(struct vos_crypto_domain_slot) == 384u, "scalar crypto slot stride");
+_Static_assert(offsetof(struct vos_crypto_domain_slot, reserved) == 380u, "slot tail");
+#endif
 
 struct vos_crypto_epoch_seal {
     uint64_t domain_id;
