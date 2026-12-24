@@ -17,15 +17,16 @@ def _comparison(root: Path, event_name: str, event: object) -> tuple[str | None,
     match event_name, event:
         case "push", {"before": str(base)}:
             return base, None
-        case "pull_request", {"pull_request": {"base": {"sha": before}, "head": {"sha": after}}}:
-            if is_commit_id(before) and is_commit_id(after):
-                try:
-                    result = subprocess.run(["git", "-C", str(root), "merge-base", before, after],
-                                            capture_output=True, text=True, check=True, timeout=30)
-                    return result.stdout.strip(), after
-                except (OSError, UnicodeError, subprocess.SubprocessError):
-                    return None, None
-    return None, None
+        case "pull_request", {"pull_request": {"base": {"sha": before}, "head": {"sha": after}}} if (
+                is_commit_id(before) and is_commit_id(after)):
+            try:
+                result = subprocess.run(["git", "-C", str(root), "merge-base", before, after],
+                                        capture_output=True, text=True, check=True, timeout=30)
+                return result.stdout.strip(), after
+            except (OSError, UnicodeError, subprocess.SubprocessError):
+                return None, None
+        case _:
+            return None, None
 
 
 def main() -> None:

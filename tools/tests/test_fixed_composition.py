@@ -395,6 +395,8 @@ def _publication_checks_staged_image_and_input_snapshots() -> None:
                         write(recipe, input_bytes[recipe] + b" ")
                     case "store drift":
                         write(stored_object, input_bytes[stored_object] + b" ")
+                    case _:
+                        raise AssertionError(f"unknown staged write variant: {variant}")
             return write(path, data)
 
         for variant, expected in variants:
