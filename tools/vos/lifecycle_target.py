@@ -206,7 +206,8 @@ def source(kernel_stream: str, supervisor_stream: str,
            service_text: str = "", service_data: str = "", init_extra: str = "",
            after_ack: str = "", retire_extra: str = "", fault_handler: str = "",
            dispatch_handler: str = "", supervisor_publish_extra: str = "",
-           timer_extra: str = "", initial_empty: bool = False, image_manifest: bool = False) -> str:
+           timer_extra: str = "", initial_empty: bool = False, image_manifest: bool = False,
+           initial_epoch: int = 0x100000001) -> str:
     """Compose original compiled units with explicit authority and timer adapters.
 
     Offline service fragments own their labels and declared extents. The default
@@ -248,9 +249,11 @@ def source(kernel_stream: str, supervisor_stream: str,
         for i in range(GRANTS_PER_GENERATION):
             lines += [f"    li x5, {first_mask << (i + shift)}", f"    sd x5, {8 * i}(c21)"]
     if image_manifest:
+        if type(initial_epoch) is not int or not 0 < initial_epoch < (1 << 64) - 1:
+            raise ValueError("image manifest needs a nonzero initial epoch with room for restart")
         lines += [*_root(), *_address(10, "effects"),
                   *_cap(11, "supervisor_manifest", MANIFEST_SLOT, 3),
-                  "    li x12, 0x100000001", "    call k_vos_kernel_effect_init",
+                  f"    li x12, {initial_epoch:#x}", "    call k_vos_kernel_effect_init",
                   "image_manifest_return:", "    li x3, 1", "    beqz x10, lifecycle_fail"]
     else:
         lines += _call("vos_join_manifest", ("supervisor_manifest",))

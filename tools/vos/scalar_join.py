@@ -9,6 +9,8 @@ outside this checkpoint.
 
 import hashlib
 import json
+import os
+import sys
 from collections import deque
 from collections.abc import Iterable
 from concurrent.futures import ProcessPoolExecutor
@@ -34,7 +36,10 @@ from vos import (
     model_build_receipt,
     receipts,
     scalar_wiring,
+    simulator_build,
     supervisor_context,
+    supervisor_image,
+    toolenv,
     trace,
 )
 from vos import compiler_diff as cd
@@ -44,7 +49,8 @@ LIMITS = ("Explicit reset composition; persistent private copy allocation, separ
           "grant slots. No external clients, physical WCET, full boot roster or ring bitmap claim.")
 INPUTS = (*lifecycle_target.INPUTS, *copy_partition.INPUTS, "tools/vos/scalar_join.py",
           "tools/vos/scalar_wiring.py", "tools/vos/encoding_sites.py", "tools/vos/composition_packet.py",
-          "tools/vos/supervisor_context.py", "tools/vos/boot.py")
+          "tools/vos/supervisor_context.py", "tools/vos/boot.py",
+          "tools/vos/simulator_build.py", "tools/vos/native_build.py", "tools/vos/toolenv.py")
 MAX_ROWS = 24  # At most12 supervisor stages, each with its fixed copy row.
 
 
@@ -229,9 +235,14 @@ def table_rows(first_deadline: int, boundary: int, copy_slot: int,
 
 def source(root: Path, kernel: str, supervisor: str, copy: str,
            windows: tuple[int, int], bitmap: tuple[int, int], boundary: int,
-           service_slot: int, defect: str = "none", *, generated_manifest: bool = False) -> str:
+           service_slot: int, defect: str = "none", *, generated_manifest: bool = False,
+           image_manifest: bool = False) -> str:
     """Compose stable owner hooks; never rewrite another emitter's assembly."""
-    if defect not in ("none", "stale", "incomplete", "manifest-write"):
+    generated_manifest = generated_manifest or image_manifest
+    interrupted = defect == "interrupted"
+    if interrupted and not image_manifest:
+        raise ValueError("interrupted publication requires the image manifest")
+    if defect not in ("none", "stale", "incomplete", "manifest-write", "interrupted"):
         raise ValueError("unknown scalar join control")
     if defect == "manifest-write" and not generated_manifest:
         raise ValueError("manifest-write control requires the checked production manifest")
@@ -327,9 +338,16 @@ def source(root: Path, kernel: str, supervisor: str, copy: str,
               "scalar_join_ack_continue:"]
     fault = ["    csrr x5, mcause", "    li x6, 28", "    li x3, 26",
              "    bne x5, x6, lifecycle_fail", "    cspecialrw c20, mepcc, cnull",
-             "    cgetaddr x5, c20", "    li x6, vos_copy_partition_fault",
+             "    cgetaddr x5, c20"]
+    if interrupted:
+        fault += ["    ld x7, 120(c31)", "    li x6, 1", "    bne x7, x6, scalar_join_terminal",
+                  "    li x6, vos_copy_partition_interrupted", "    bne x5, x6, lifecycle_fail",
+                  *address(20, "service_state"), "    li x5, 124", "    sd x5, 64(c20)",
+                  "    j scalar_join_recover", "scalar_join_terminal:"]
+    fault += ["    li x6, vos_copy_partition_fault",
              "    bne x5, x6, lifecycle_fail", "    ld x5, 120(c31)", "    li x6, 1",
-             "    bne x5, x6, scalar_join_second_fault", "    li x5, 2", "    sd x5, 120(c31)",
+             "    bne x5, x6, scalar_join_second_fault", "scalar_join_recover:",
+             "    li x5, 2", "    sd x5, 120(c31)",
              "    j scalar_join_return_supervisor", "scalar_join_second_fault:", "    li x6, 3",
              "    bne x5, x6, lifecycle_fail", "    li x5, 4", "    sd x5, 120(c31)",
              "    j lifecycle_finish_check"]
@@ -351,7 +369,8 @@ def source(root: Path, kernel: str, supervisor: str, copy: str,
              "    bne x6, x7, scalar_join_publish_current", "    addi x5, x5, -1",
              f"    sd x5, {8 * layout['REQ_EPOCH']}(c12)", "scalar_join_publish_current:"]
     service = "\n".join([".align 16", "scalar_join_copy_code:", cd.normalize(copy),
-             copy_target.adapter(root), copy_notification.adapter(root), copy_partition.entry(root),
+             copy_target.adapter(root), copy_notification.adapter(root),
+             copy_partition.entry(root, interrupt_submission=interrupted),
              "scalar_join_copy_entry:", "    cspecialrw c5, pcc, cnull",
              "scalar_join_copy_base:", "    cgetbase x6, c5", "    li x7, scalar_join_copy_code",
              "    bne x6, x7, vos_copy_partition_failed_fault", "    j vos_copy_partition_entry",
@@ -360,6 +379,7 @@ def source(root: Path, kernel: str, supervisor: str, copy: str,
     return lifecycle_target.source(kernel, supervisor, windows, bitmap, boundary,
         defect=defect if defect in {"incomplete", "manifest-write"} else "none",
         owned_bytes=copy_partition.OWNED_BYTES, initial_empty=generated_manifest,
+        image_manifest=image_manifest, initial_epoch=1,
         service_text=service, init_extra="\n".join(init), after_ack="\n".join(after),
         retire_extra="\n".join(["    lc c20, 96(c31)", copy_partition.clear_span("scalar_join")]),
         fault_handler="" if defect == "manifest-write" else "\n".join(fault),
@@ -372,12 +392,74 @@ def source(root: Path, kernel: str, supervisor: str, copy: str,
                                       "    li x3, 27", "    bne x5, x6, lifecycle_fail"]))
 
 
+class _Recovery:
+    """Observe the [first ring slot](../../components/copy-service/include/vos_copy_service.h) on both entries."""
+
+    def __init__(self, symbols: dict[str, int], send: int) -> None:
+        self.s = symbols
+        self.send = send
+        self.destination = symbols["service_state"] + 72
+        self.events: list[tuple[int, str, int]] = []
+
+    def write(self, order: int, pc: int, effect: tuple[int, ...], ring: bytearray) -> None:
+        if not self.s["scalar_join_copy_code"] <= pc < self.s["scalar_join_copy_code_end"]:
+            return
+        address, width, tag, value = effect
+        offset = address - self.s["lifecycle_owned_span"]
+        if offset < 2 and offset + width > 0:
+            if (width, tag, offset) not in ((1, 0, 0), (1, 0, 1)):
+                self.events.append((order, "invalid-index", value))
+            elif not value:
+                self.events.append((order, "reset-index", offset))
+            elif (offset == 0 and self.s["vos_copy_submit"] <= pc < self.s["vos_copy_submit_return"]
+                  and ring[1] == 0 and int.from_bytes(ring[4:8], "little") == 1
+                  and int.from_bytes(ring[16:20], "little") == 2
+                  and int.from_bytes(ring[24:28], "little") == 1
+                  and int.from_bytes(ring[28:32], "little") == 7
+                  and int.from_bytes(ring[32:40], "little") == 1 and value == 1):
+                self.events.append((order, "publish-request-7", ring[40]))
+            elif (offset == 1 and self.s["vos_copy_take"] <= pc < self.s["vos_copy_take_return"]
+                  and value == 1 and ring[0] == 1):
+                self.events.append((order, "terminal", value))
+            else:
+                self.events.append((order, "invalid-publication", value))
+        elif offset < 12 and offset + width > 8:
+            name = "generation" if (offset, width, tag) == (8, 4, 0) else "invalid-generation"
+            self.events.append((order, name, value))
+        elif address < self.destination + 8 and address + width > self.destination:
+            name = "payload" if (address, width, tag) == (self.destination, 1, 0) else "invalid-payload"
+            self.events.append((order, name, value))
+        elif address == self.send:
+            name = "notify" if pc == self.s["vos_copy_notify_store"] and (width, tag) == (8, 0) else "invalid-notify"
+            self.events.append((order, name, value))
+
+    def valid(self, wire: WireTrace) -> bool:
+        expected = [
+            ("entry", 1), ("reset-index", 0), ("reset-index", 1), ("generation", 1),
+            ("publish-request-7", 123), ("fault", 28),
+            ("entry", 2), ("reset-index", 0), ("reset-index", 1), ("generation", 2),
+            ("publish-request-7", 124), ("notify", 1), ("payload", 124), ("terminal", 1),
+            ("read-result", 124), ("fault", 28)]
+        if [(event, value) for _, event, value in self.events] != expected:
+            return False
+        orders = [order for order, _, _ in self.events]
+        if orders != sorted(set(orders)) or len(wire.requests) != 3 or len(wire.acknowledgments) != 3:
+            return False
+        start, retire, restart = wire.requests
+        first, retired, fresh = wire.acknowledgments
+        return (first.words[:4] == (1, 0, 2, 1) and retired.words[:4] == (2, 0, 1, 2)
+                and fresh.words[:4] == (3, 0, 2, 2)
+                and start.trace_order < first.trace_order < orders[0]
+                and orders[5] < retire.trace_order < retired.trace_order
+                < restart.trace_order < fresh.trace_order < orders[6])
+
+
 class _ScalarJoinObserver:
     """Single-pass stateful observer combining monitor and wire-trace decoding."""
 
     def __init__(self, symbols: dict[str, int], windows: tuple[int, int],
                  bitmap: tuple[int, int], bound: dict[str, object], defect: str,
-                 expected_manifest: bytes | None = None) -> None:
+                 expected_manifest: bytes | None = None, loaded_manifest: bytes | None = None) -> None:
         self.symbols = symbols
         self.windows = windows
         self.bitmap = bitmap
@@ -391,7 +473,7 @@ class _ScalarJoinObserver:
         self.acknowledgment = bytearray(256)
         self.tagged: set[int] = set()
         self.slots: dict[int, tuple[int, int]] = {}
-        self.manifest = (lifecycle_target.ManifestTrace(symbols, expected_manifest)
+        self.manifest = (lifecycle_target.ManifestTrace(symbols, expected_manifest, loaded_manifest)
                          if expected_manifest is not None else None)
         self.entries: list[int] = []
         self.faults: list[tuple[int, tuple[int, ...]]] = []
@@ -425,6 +507,7 @@ class _ScalarJoinObserver:
                                      ("length", extent), ("permissions", perm)):
                 self.checks[symbols[f"supervisor_cap_{reg}_{suffix}"]] = (expected, [])
         self.send, _, _ = copy_notification.layout(Path(cast(str, bound["root"])))
+        self.recovery = _Recovery(symbols, self.send) if defect == "interrupted" else None
         self.expected_slots = {symbols[name] + offset for name in ("saved_clear", "restore_context")
                                for offset in range(0, 264, 8)}
         self.mepcc: tuple[int, ...] | None = None
@@ -538,6 +621,8 @@ class _ScalarJoinObserver:
                         for r, (tag, value) in self.registers.items() if r))
             if pc == self.sym_copy_entry:
                 self.generations.append(self.registers[11])
+                if self.recovery is not None:
+                    self.recovery.events.append((order, "entry", self.registers[11][1]))
                 allowed = {2, 10, 12, 13, 14, 15}
                 self.fresh_images.append(
                     self.previous_pc == self.sym_copy_restore_dispatch and
@@ -594,9 +679,14 @@ class _ScalarJoinObserver:
                 manifest.end_reaction()
             if fields[0] == 0:
                 self.faults.append((self.pc, fields))
+                if self.recovery is not None:
+                    self.recovery.events.append((self.order, "fault", fields[1]))
             elif self.tenant == 1 and self.sym_copy_idle <= self.pc <= self.sym_copy_idle + 4:
                 self.idle_traps.append(self.order)
         elif kind == "R":
+            if self.recovery is not None and self.pc == self.symbols["vos_copy_partition_read_result"]:
+                value = fields[3] if fields[:3] == (self.sym_service_state_72, 1, 0) else -1
+                self.recovery.events.append((self.order, "read-result", value))
             if manifest is not None:
                 manifest.read(*fields)
             pc = self.pc
@@ -640,8 +730,10 @@ class _ScalarJoinObserver:
                     self.bitmap_effects.append((order, "publish", value))
             if address == self.send and value == 1:
                 self.notifications.append(order)
-            if address == self.sym_service_state_72 and width == 1 and value == 123:
+            if address == self.sym_service_state_72 and width == 1 and value == (124 if self.recovery else 123):
                 self.payloads.append(order)
+            if self.recovery is not None:
+                self.recovery.write(order, pc, fields, self.owned)
             if self.sym_supervisor_text_base <= pc < self.sym_supervisor_text_end:
                 self.confined &= (
                     (self.wt_req_addr <= address and address + width <= self.wt_req_addr + 512) or
@@ -693,7 +785,7 @@ class _ScalarJoinObserver:
 
     def finish(self) -> dict[str, object]:
         wire = WireTrace(tuple(self.wt_requests), tuple(self.wt_acks), tuple(self.wt_reads))
-        expected_entries = 2 if self.defect == "none" else 1
+        expected_entries = 2 if self.defect in ("none", "interrupted") else 1
         reqs = [list(item.words[:6]) for item in wire.requests]
         acks = [list(item.words[:12]) for item in wire.acknowledgments]
         manifest = self.manifest
@@ -714,11 +806,15 @@ class _ScalarJoinObserver:
             else:
                 facts["exact_generated_manifest_in_target"] = False
             return {"ok": all(facts.values()), "facts": facts, "requests": reqs, "acknowledgments": acks}
+        expected_faults = [(self.symbols["vos_copy_partition_fault"], (0, 28))] * expected_entries
+        if self.recovery is not None:
+            expected_faults[0] = (self.symbols["vos_copy_partition_interrupted"], (0, 28))
         facts = {
-            "actual_copy_payload_notification": len(self.payloads) == len(self.notifications) == expected_entries,
+            "actual_copy_payload_notification": len(self.payloads) == len(self.notifications) == (
+                1 if self.recovery is not None else expected_entries),
             "fresh_copy_generations": self.generations == [(0, n) for n in range(1, expected_entries + 1)],
             "exact_copy_pcc_base": self.copy_bases == [self.sym_copy_code] * expected_entries,
-            "completed_copy_faults": self.faults == [(self.symbols["vos_copy_partition_fault"], (0, 28))] * expected_entries,
+            "completed_copy_faults": self.faults == expected_faults,
             "all_resident_scrubs": bool(self.scrubs) and all(self.scrubs),
             "all_33_trap_words_and_tags_saved": bool(self.saved_captures) and all(self.saved_captures),
             "fresh_images_exclude_undeclared_roots": bool(self.fresh_images) and all(self.fresh_images),
@@ -757,7 +853,9 @@ class _ScalarJoinObserver:
             facts["fresh_epoch_or_stale_refusal"] = (
                 len(acks) == 3 and acks[-1][0:2] == [3, 2 if self.defect == "stale" else 0] and acks[-1][3] == 2)
             facts["final_copy_state"] = self.phase == (2 if self.defect == "stale" else 4)
-        if self.defect != "none":
+        if self.recovery is not None:
+            facts["interrupted_publication_and_fresh_result"] = self.recovery.valid(wire)
+        elif self.defect != "none":
             facts["refusal_preserves_next_idle_copy_row"] = (
                 bool(self.releases) and self.releases[-1]["idle"] is True and bool(self.idle_traps) and
                 self.refusal_order is not None and self.idle_traps[-1] > self.refusal_order)
@@ -782,7 +880,8 @@ class _ScalarJoinObserver:
         return {"ok": all(facts.values()), "facts": facts, "requests": reqs, "acknowledgments": acks,
                 "later_ack_reads": wire.later_reads, "release_instants": self.releases, "handler_steps": self.work_steps,
                 "retirement_acknowledgments": retirements, "retirement_finding": retirement_finding,
-                "copy_reset": copy_reset}
+                "copy_reset": copy_reset,
+                "copy_recovery_events": self.recovery.events if self.recovery is not None else None}
 
 
 def observations(log: Path, symbols: dict[str, int], windows: tuple[int, int],
@@ -810,6 +909,8 @@ class TargetCase:
     instruction_limit: int
     timeout: int
     expected_manifest: bytes | None = None
+    manifest_binding: dict[str, object] | None = None
+    assembly_sha256: str | None = None
 
 
 def execute_case(case: TargetCase) -> dict[str, object]:
@@ -817,10 +918,18 @@ def execute_case(case: TargetCase) -> dict[str, object]:
     elf = case.out / f"{case.name}.elf"
     source = case.out / f"{case.name}.s"
     assembly, installed = source.read_bytes(), elf.read_bytes()
+    loaded = None
+    if case.manifest_binding is not None:
+        if (case.expected_manifest is None
+                or case.manifest_binding["image_sha256"] != receipts.digest_bytes(installed)
+                or case.manifest_binding["expected_manifest_sha256"] != receipts.digest_bytes(case.expected_manifest)
+                or case.assembly_sha256 != receipts.digest_bytes(assembly)):
+            raise ValueError("bound scalar assembly, manifest or ELF changed before launch")
+        loaded = case.expected_manifest
     grants = None
-    if case.name == "none":
+    if case.name in ("none", "interrupted"):
         grants = scalar_wiring.verify(Path(cast(str, case.bound["root"])),
-                                      assembly.decode("utf-8"), installed)
+                                      assembly.decode("utf-8"), installed, manifest=loaded)
     log = case.out / f"{case.name}.trace"
     console = case.out / f"{case.name}.console"
     members = [{"id": member, "entry": f"{case.symbols[label]:#x}"} for member, label in (
@@ -831,7 +940,7 @@ def execute_case(case: TargetCase) -> dict[str, object]:
     expected_members = members[:2] if case.name == "manifest-write" else members
     record: dict[str, object] = {"members": expected_members}
     observer = _ScalarJoinObserver(case.symbols, case.windows, case.bitmap, case.bound,
-                                   case.name, case.expected_manifest)
+                                   case.name, case.expected_manifest, loaded)
     tail_lines: deque[str] = deque(maxlen=64)
     feed = observer.feed
 
@@ -866,13 +975,40 @@ def execute_case(case: TargetCase) -> dict[str, object]:
             "emulator_verdict": projection.verdict, "findings": boot_findings,
             "production_admission": False, "milestone_acceptance": "open",
             "scope": "bounded scalar checkpoint; reset initialization, no authenticated full-roster boot"}}
+    if case.manifest_binding is not None:
+        result["manifest_binding"] = case.manifest_binding
     receipts.write(case.out / f"{case.name}.json", result)
     return result
 
 
+def _focused(root: Path, producer: Path, simulator: Path, receipt: Path) -> dict[str, object]:
+    """Recheck the live producer and require the consuming lane's exact model."""
+    # Each launcher prepends its own locked environment. Replay native discovery
+    # with the producer's launcher entry only, never a PATH taken from a receipt.
+    original = os.environ["PATH"]
+    consumer_bin = str(toolenv.environment(root, sys.platform) / "bin")
+    producer_bin = str(toolenv.environment(producer, sys.platform) / "bin")
+    try:
+        os.environ["PATH"] = os.pathsep.join(
+            producer_bin if entry == consumer_bin else entry for entry in original.split(os.pathsep))
+        checked = simulator_build.read(producer, simulator, receipt)
+    finally:
+        os.environ["PATH"] = original
+    identity = checked["identity"]
+    if (not isinstance(identity, dict)
+            or identity["model_inputs"] != receipts.inputs(root, "model")
+            or identity["profile_sha256"] != receipts.digest(root / boot_handoff.MAIN_CONFIG)):
+        raise ValueError("focused simulator does not match the joined model and profile")
+    return {"schema": checked["schema"], "producer": str(producer),
+            "full_model_acceptance": checked["full_model_acceptance"],
+            "bundled_model_tests": checked["bundled_model_tests"]}
+
+
 def run(root: Path, out: Path, ccomp: Path, arguments: list[str], simulator: Path,
         build_receipt: Path, timeout: int = 1800, *,
-        generated_manifest: bool = False) -> dict[str, object]:
+        generated_manifest: bool = False, image_manifest: bool = False,
+        focused_simulator_root: Path | None = None) -> dict[str, object]:
+    generated_manifest = generated_manifest or image_manifest
     out.mkdir(parents=True, exist_ok=True)
     receipts.write(out / "report.json", {"ok": False, "status": "incomplete",
                                        "generated_manifest": generated_manifest})
@@ -889,7 +1025,13 @@ def run(root: Path, out: Path, ccomp: Path, arguments: list[str], simulator: Pat
     model_receipt = model_build_receipt.capture(build_receipt)
     external["build_receipt"] = model_receipt.sha256
     private = compiler_inputs(arguments)
-    model_receipt.require_model(external["simulator"], model)
+    focused = None
+    if focused_simulator_root is None:
+        model_receipt.require_model(external["simulator"], model)
+    else:
+        focused = _focused(root, focused_simulator_root, simulator, build_receipt)
+        if receipts.digest(build_receipt) != model_receipt.sha256:
+            raise ValueError("focused simulator receipt changed during preparation")
     args = [str(ccomp), *arguments, "-fverifiedos-typed", f"-I{root / 'components/supervisor/include'}", f"-I{root / 'kernel/include'}"]
     unit = root / "components/supervisor/test/context_join.c"
     snapshot: dict[str, bytes] = {}
@@ -897,7 +1039,8 @@ def run(root: Path, out: Path, ccomp: Path, arguments: list[str], simulator: Pat
     if generated_manifest:
         unit, snapshot, expected_manifest = lifecycle_target.manifest_unit(root, out)
     unit_bytes = unit.read_bytes() if generated_manifest else b""
-    kernel = cd.compile_c([*args, "-DVOS_JOIN_KERNEL", "-DVOS_JOIN_INITIAL_EPOCH=1",
+    kernel_flags = ["-DVOS_JOIN_IMAGE_MANIFEST"] if image_manifest else []
+    kernel = cd.compile_c([*args, *kernel_flags, "-DVOS_JOIN_KERNEL", "-DVOS_JOIN_INITIAL_EPOCH=1",
                            f"-DVOS_JOIN_OWNED_BYTES={copy_partition.OWNED_BYTES}"], unit, out / "kernel", timeout)
     supervisor = cd.compile_c(args, root / "components/supervisor/test/context_join.c", out / "supervisor", timeout)
     if generated_manifest:
@@ -933,9 +1076,11 @@ def run(root: Path, out: Path, ccomp: Path, arguments: list[str], simulator: Pat
                       lifecycle_target.instruction_counts(supervisor.stream), backoff_count=backoff_count)})
     instruction_limit = MAX_ROWS * (boundary + max(service_slot, lifecycle_target.SLOT)) + 1048576
     windows = boot_handoff.timer_windows(root)
+    imported = {"supervisor_manifest": lifecycle_target.IMAGE_MANIFEST_BASE} if image_manifest else {}
     probe = asm.Assembler(source(root, kernel.stream, supervisor.stream, copy.stream, windows, (0, 1), boundary,
-                                 service_slot, generated_manifest=generated_manifest),
-                          "layout", text_base=lifecycle_target.TEXT_BASE, data_base=lifecycle_target.DATA_BASE)
+                                 service_slot, generated_manifest=generated_manifest, image_manifest=image_manifest),
+                          "layout", text_base=lifecycle_target.TEXT_BASE, data_base=lifecycle_target.DATA_BASE,
+                          externals=imported)
     probe.assemble()
     bitmap = kernel_target.revocation_window(root, probe.symbols["grant_slots"])
     profile = jsonc.load(root / boot_handoff.MAIN_CONFIG)
@@ -949,22 +1094,41 @@ def run(root: Path, out: Path, ccomp: Path, arguments: list[str], simulator: Pat
     receipts.write(profile_path, profile)
     cases = []
     controls = ("none", "stale", "incomplete", "manifest-write") if generated_manifest else ("none", "stale", "incomplete")
+    if image_manifest:
+        controls = (*controls, "interrupted")
+    if focused is not None:
+        if not image_manifest:
+            raise ValueError("the focused recovery probe requires an installed manifest")
+        controls = ("none", "interrupted", "manifest-write")
     for defect in controls:
         emitted = source(root, kernel.stream, supervisor.stream, copy.stream, windows, bitmap, boundary,
-                         service_slot, defect, generated_manifest=generated_manifest)
+                         service_slot, defect, generated_manifest=generated_manifest, image_manifest=image_manifest)
         source_path = out / f"{defect}.s"
-        source_path.write_text(emitted, encoding="utf-8")
-        assembler = asm.Assembler(emitted, defect, text_base=lifecycle_target.TEXT_BASE, data_base=lifecycle_target.DATA_BASE)
-        sections, symbols, entry = assembler.assemble()
+        source_path.write_bytes(emitted.encode("utf-8"))
+        elf = out / f"{defect}.elf"
+        binding = None
+        if image_manifest:
+            assembler, blob = scalar_wiring.assemble(emitted, expected_manifest)
+            elf.write_bytes(blob)
+            binding = supervisor_image.verify(
+                root, elf.read_bytes(), image_sha256=receipts.digest_bytes(blob),
+                address=lifecycle_target.IMAGE_MANIFEST_BASE, size=lifecycle_target.MANIFEST_SLOT,
+                checked_snapshot=snapshot, section_name=lifecycle_target.IMAGE_MANIFEST_SECTION)
+        else:
+            assembler = asm.Assembler(emitted, defect, text_base=lifecycle_target.TEXT_BASE, data_base=lifecycle_target.DATA_BASE)
+            image.write_elf(elf, *assembler.assemble())
         if assembler.symbols["scalar_join_copy_code_end"] - assembler.symbols["scalar_join_copy_code"] > copy_partition.CODE_BYTES:
             raise ValueError("copy code exceeds the exact composed PCC extent")
-        elf = out / f"{defect}.elf"
-        image.write_elf(elf, sections, symbols, entry)
-        cases.append(TargetCase(simulator, profile_path, out, defect, assembler.symbols,
-                                windows, bitmap, bound, instruction_limit, timeout, expected_manifest))
+        cases.append(TargetCase(simulator, profile_path, out, defect, assembler.symbols | imported,
+                                windows, bitmap, bound, instruction_limit, timeout, expected_manifest,
+                                binding, receipts.digest_bytes(emitted.encode("utf-8"))))
+    if image_manifest:
+        lifecycle_target.manifest_unchanged(root, out, snapshot)
+        if unit.read_bytes() != unit_bytes:
+            raise ValueError("generated scalar join unit changed during preparation")
     # Assembly and all file creation above are serial. Workers receive immutable
     # source-bound inputs and own only their distinct trace/receipt paths.
-    with ProcessPoolExecutor(max_workers=max(1, len(cases))) as pool:
+    with ProcessPoolExecutor(max_workers=min(os.process_cpu_count() or 1, len(cases))) as pool:
         results = list(pool.map(execute_case, cases))
     unchanged = inputs == receipts.inputs(root, *INPUTS) and model == receipts.inputs(root, "model")
     unchanged &= private == compiler_inputs(arguments) and external == {
@@ -972,6 +1136,9 @@ def run(root: Path, out: Path, ccomp: Path, arguments: list[str], simulator: Pat
         "build_receipt": receipts.digest(build_receipt)}
     if not compiler_provenance.unchanged(provenance_files):
         raise ValueError("contained compiler build receipt changed during execution")
+    if (focused_simulator_root is not None
+            and _focused(root, focused_simulator_root, simulator, build_receipt) != focused):
+        raise ValueError("focused simulator binding changed during execution")
     if generated_manifest:
         lifecycle_target.manifest_unchanged(root, out, snapshot)
         if unit.read_bytes() != unit_bytes:
@@ -981,7 +1148,8 @@ def run(root: Path, out: Path, ccomp: Path, arguments: list[str], simulator: Pat
               "sources": inputs, "model_sources": model, "external": external, "compiler_inputs": private,
               "bound": bound, "results": results, "limits": LIMITS, "instruction_limit": instruction_limit,
               "timeout_seconds_per_image": timeout, "inputs_unchanged": unchanged,
-              "generated_manifest": generated_manifest, "production_admission": False,
+              "generated_manifest": generated_manifest, "image_manifest": image_manifest,
+              "focused_simulator": focused, "production_admission": False,
               "milestone_acceptance": "open",
               "production_manifest": {name: hashlib.sha256(data).hexdigest() for name, data in snapshot.items()},
               "expected_manifest_sha256": hashlib.sha256(expected_manifest).hexdigest() if expected_manifest is not None else None}

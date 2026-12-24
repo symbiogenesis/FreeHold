@@ -3,10 +3,12 @@
 
 import io
 import json
+import os
 import tempfile
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Self, override
@@ -342,7 +344,8 @@ def manifest_consumer_observations() -> None:
                    f"wrong manifest consumption verdict for {name}")
 
 
-def generated_pipeline(generated: bool = True, drift: str = "") -> None:
+def generated_pipeline(generated: bool = True, drift: str = "", *,
+                       installed: bool = False, focused: bool = False) -> None:
     """Exercise real joined source generation, with synthetic target execution."""
     with tempfile.TemporaryDirectory(prefix="vos-scalar-manifest-") as temporary:
         fixture = Path(temporary)
@@ -362,6 +365,8 @@ def generated_pipeline(generated: bool = True, drift: str = "") -> None:
             role = work.name
             compiled_roles.append(role)
             if role == "kernel":
+                ensure(("-DVOS_JOIN_IMAGE_MANIFEST" in args) == installed,
+                       "kernel used the wrong manifest source")
                 ensure("-DVOS_JOIN_INITIAL_EPOCH=1" in args and
                        f"-DVOS_JOIN_OWNED_BYTES={scalar_join.copy_partition.OWNED_BYTES}" in args,
                        "generated mode changed the joined epoch or complete copy allocation")
@@ -385,9 +390,10 @@ def generated_pipeline(generated: bool = True, drift: str = "") -> None:
             return SimpleNamespace(stream=f"{role}_body:\n    ret\n", diagnostics="")
 
         def assemble(text: str, *_args: object, **_kwargs: object) -> SimpleNamespace:
+            init = "call k_vos_join_bind" if installed else "call k_vos_join_init"
             ensure(all(label in text for label in
                        ("k_kernel_body:", "s_supervisor_body:", "copy_body:",
-                        "scalar_join_copy_entry:", "call k_vos_join_init", "call s_vos_join_react")),
+                        "scalar_join_copy_entry:", init, "call s_vos_join_react")),
                    "joined source generation dropped an actual component")
             emitted.append(text)
             return SimpleNamespace(symbols={"grant_slots": 512, "scalar_join_copy_code": 0,
@@ -397,6 +403,11 @@ def generated_pipeline(generated: bool = True, drift: str = "") -> None:
         def execute(case: scalar_join.TargetCase) -> dict[str, object]:
             ensure(case.expected_manifest == (expected if generated else None),
                    "joined observer did not receive the independent manifest layout")
+            ensure((case.manifest_binding is not None) == installed, "joined image lost its policy binding")
+            if case.manifest_binding is not None:
+                ensure(case.manifest_binding["image_sha256"] == scalar_join.receipts.digest(out / f"{case.name}.elf")
+                       and case.symbols["supervisor_manifest"] == scalar_join.lifecycle_target.IMAGE_MANIFEST_BASE,
+                       "launch binding did not use the prepared ELF and reservation")
             executed.append(case.name)
             if drift == "execute-unit":
                 unit = out / "manifest-target.c"
@@ -412,7 +423,6 @@ def generated_pipeline(generated: bool = True, drift: str = "") -> None:
             replacements = [
                 (scalar_join.compiler_provenance, "find_root", lambda: fixture),
                 (scalar_join.receipts, "inputs", lambda *args: {}),
-                (scalar_join.model_build_receipt, "require_build", lambda *args: None),
                 (scalar_join, "compiler_inputs", lambda *args: {}),
                 (scalar_join.cd, "compile_c", compile_c),
                 (scalar_join.lifecycle_target, "instruction_counts", lambda *args: {}),
@@ -426,10 +436,18 @@ def generated_pipeline(generated: bool = True, drift: str = "") -> None:
             ]
             for module, member, replacement in replacements:
                 stack.enter_context(patch.object(module, member, replacement))
+            complete = stack.enter_context(patch.object(scalar_join.model_build_receipt, "require_build"))
+            probe = stack.enter_context(patch.object(scalar_join, "_focused", return_value={
+                "full_model_acceptance": "pending", "bundled_model_tests": "not-run"}))
             report = scalar_join.run(root, out, ccomp, [], simulator, receipt,
-                                     generated_manifest=generated)
+                                     generated_manifest=generated and not installed,
+                                     image_manifest=installed, focused_simulator_root=root if focused else None)
+            ensure(complete.call_count == (0 if focused else 1) and probe.call_count == (2 if focused else 0),
+                   "recovery probe bypassed the selected simulator validator")
         ensure(compiled_roles == ["kernel", "supervisor", "copy"], "joined compile membership changed")
         expected_controls = ["none", "stale", "incomplete", "manifest-write"] if generated else ["none", "stale", "incomplete"]
+        if installed:
+            expected_controls = ["none", "interrupted", "manifest-write"] if focused else [*expected_controls, "interrupted"]
         ensure(sorted(executed) == sorted(expected_controls), "joined controls omitted a required path")
         ensure(report["ok"] is True and report["production_admission"] is False and
                report["milestone_acceptance"] == "open", "fixture execution promoted acceptance")
@@ -437,8 +455,9 @@ def generated_pipeline(generated: bool = True, drift: str = "") -> None:
             name: scalar_join.receipts.digest(out / name) for name in snapshot} if generated else {}),
             "joined receipt lost its checked projection identities")
         if generated:
-            ensure("supervisor_permission_control:\n    sd x0, 0(c10)" in emitted[-1] and
-                   "li x6, supervisor_permission_control" in emitted[-1],
+            control = emitted[expected_controls.index("manifest-write") + 1]
+            ensure("supervisor_permission_control:\n    sd x0, 0(c10)" in control and
+                   "li x6, supervisor_permission_control" in control,
                    "joined manifest write control lacks the actual store and named fault check")
             ensure("    ld x5, 80(c11)\n    beqz x5, supervisor_poll_return" in emitted[0],
                    "short-delay generated policy lost its initial empty publication")
@@ -569,13 +588,13 @@ def _joined_boot_case(scenario: str) -> None:
                 raise AssertionError("retained grant sites for substituted bytes")
             result = scalar_join.execute_case(case)
         if name == "none":
-            wiring.assert_called_once_with(out, "scripted compiled-source placeholder", b"scripted image")
+            wiring.assert_called_once_with(out, "scripted compiled-source placeholder", b"scripted image", manifest=None)
             ensure(lifecycle.return_value.finish.return_value.get("static_grant_sites") == [{"pc": 0x1000}],
                    "normal receipt omitted scalar grant sites")
         else:
             wiring.assert_not_called()
         lifecycle.assert_called_once_with(case.symbols, case.windows, case.bitmap, case.bound,
-                                          case.name, case.expected_manifest)
+                                          case.name, case.expected_manifest, None)
         ensure(lifecycle.return_value.method_calls == [*(call.feed(line) for line in lines), call.finish()],
                "lifecycle observer must see every line in order before finishing")
         ensure((out / f"{name}.trace").read_bytes() == text.encode("utf-8"),
@@ -596,6 +615,122 @@ def _joined_boot_case(scenario: str) -> None:
             ensure(observed["findings"] == [], "lifecycle refusal was replaced by boot failure")
 
 
+def interrupted_trace_controls() -> None:
+    symbols = {"lifecycle_owned_span": 0x4000, "service_state": 0x2000, "scalar_join_copy_code": 0x10000,
+               "scalar_join_copy_code_end": 0x20000, "vos_copy_submit": 0x10100,
+               "vos_copy_submit_return": 0x10200, "vos_copy_take": 0x10300,
+               "vos_copy_take_return": 0x10400, "vos_copy_notify_store": 0x10500}
+    reader = scalar_join._Recovery(symbols, 0x1000)
+    ring = bytearray(64)
+    for generation, start, payload in ((1, 10, 123), (2, 30, 124)):
+        reader.events.append((start, "entry", generation))
+        for i, (offset, width, value) in enumerate(((0, 1, 0), (1, 1, 0), (8, 4, generation))):
+            reader.write(start + i + 1, 0x10010, (0x4000 + offset, width, 0, value), ring)
+        ring[4], ring[16], ring[24], ring[28], ring[32], ring[40] = 1, 2, 1, 7, 1, payload
+        reader.write(start + 4, 0x10104, (0x4000, 1, 0, 1), ring)
+        if generation == 2:
+            reader.write(start + 5, 0x10500, (0x1000, 8, 0, 1), ring)
+            reader.write(start + 6, 0x10600, (0x2048, 1, 0, payload), ring)
+            ring[0] = 1
+            reader.write(start + 7, 0x10304, (0x4001, 1, 0, 1), ring)
+            reader.events.append((start + 8, "read-result", payload))
+        reader.events.append((start + 9, "fault", 28))
+
+    def publication(order: int, words: tuple[int, ...]) -> scalar_join.Publication:
+        return scalar_join.Publication(order, 1, 0x400, words)
+
+    wire = scalar_join.WireTrace(
+        (publication(1, (1,)), publication(20, (2,)), publication(25, (3,))),
+        (publication(2, (1, 0, 2, 1)), publication(22, (2, 0, 1, 2)), publication(28, (3, 0, 2, 2))), ())
+    ensure(reader.valid(wire), f"valid recovery trace refused: {reader.events}")
+    original = reader.events.copy()
+    for index, (order, event, value) in enumerate(original):
+        for mutation in ([], [(order, event, value + 1)], [(order, event, value)] * 2):
+            reader.events = original[:index] + mutation + original[index + 1:]
+            ensure(not reader.valid(wire), f"accepted changed {event}")
+    reader.events = original
+    for bad in (publication(31, (3, 0, 2, 2)), publication(28, (3, 0, 2, 1)), publication(28, (3, 2, 2, 2))):
+        ensure(not reader.valid(replace(wire, acknowledgments=(*wire.acknowledgments[:-1], bad))),
+               "accepted a late, stale or refused restart")
+
+
+def image_launch_controls() -> None:
+    with tempfile.TemporaryDirectory() as temporary:
+        out = Path(temporary)
+        elf = out / "interrupted.elf"
+        source = out / "interrupted.s"
+        source.write_bytes(b"expected assembly")
+        elf.write_bytes(b"expected image")
+        policy = b"expected manifest"
+        bound = scalar_join.TargetCase(out / "sim", out / "profile", out, "interrupted",
+            {}, (0, 0), (0, 0), {}, 40, 2, policy,
+            {"image_sha256": scalar_join.receipts.digest(elf),
+             "expected_manifest_sha256": scalar_join.receipts.digest_bytes(policy)},
+            scalar_join.receipts.digest(source))
+        with patch.object(boot, "boot_image") as run:
+            for changed in ("manifest", "assembly", "image"):
+                case = replace(bound, expected_manifest=b"stale") if changed == "manifest" else bound
+                source.write_bytes(b"stale" if changed == "assembly" else b"expected assembly")
+                elf.write_bytes(b"stale" if changed == "image" else b"expected image")
+                try:
+                    scalar_join.execute_case(case)
+                except ValueError as error:
+                    ensure("changed before launch" in str(error), f"unrelated substitution failure: {error}")
+                else:
+                    raise AssertionError(f"accepted substituted {changed}")
+            run.assert_not_called()
+
+
+def focused_producer() -> None:
+    root = TOOLS.parent
+    producer, simulator, receipt = root / "producer", root / "sim", root / "receipt"
+    expected = {"model/example": "expected"}
+    profile = scalar_join.receipts.digest(root / scalar_join.boot_handoff.MAIN_CONFIG)
+    for population, fingerprint in ((expected, profile), ({"model/example": "changed"}, profile),
+                                    (expected, "wrong profile")):
+        binding = {"identity": {"model_inputs": population, "profile_sha256": fingerprint},
+                   "schema": scalar_join.simulator_build.SCHEMA, "full_model_acceptance": "pending",
+                   "bundled_model_tests": "not-run"}
+        with (patch.object(scalar_join.simulator_build, "read", return_value=binding) as read,
+              patch.object(scalar_join.receipts, "inputs", return_value=expected) as sources):
+            try:
+                result = scalar_join._focused(root, producer, simulator, receipt)
+            except ValueError as error:
+                ensure((population != expected or fingerprint != profile) and "joined model" in str(error),
+                       f"wrong focused producer refusal: {error}")
+            else:
+                ensure(population == expected and fingerprint == profile
+                       and result["full_model_acceptance"] == "pending"
+                       and result["bundled_model_tests"] == "not-run",
+                       "focused simulator ignored model drift or promoted a model verdict")
+            read.assert_called_once_with(producer, simulator, receipt)
+            sources.assert_called_once_with(root, "model")
+    ensure("components/copy-service" in scalar_join.INPUTS,
+           "copy target sources are missing from the joined campaign")
+
+
+def focused_environment() -> None:
+    root = TOOLS.parent
+    producer = root / "producer"
+    original = os.pathsep.join(("solver", str(root / "bin"), "compiler"))
+    expected = os.pathsep.join(("solver", str(producer / "bin"), "compiler"))
+
+    def refuse(*_: object) -> None:
+        ensure(os.environ["PATH"] == expected, "overrode more than the consumer launcher")
+        raise ValueError("native validation refused")
+
+    with (patch.dict(os.environ, PATH=original),
+          patch.object(scalar_join.toolenv, "environment", side_effect=[root, producer]),
+          patch.object(scalar_join.simulator_build, "read", side_effect=refuse)):
+        try:
+            scalar_join._focused(root, producer, root / "sim", root / "receipt")
+        except ValueError as error:
+            ensure(str(error) == "native validation refused", "native refusal was hidden")
+        else:
+            raise AssertionError("native refusal accepted")
+        ensure(os.environ["PATH"] == original, "producer launcher leaked after validation")
+
+
 def cases() -> list[Case]:
     return [Case("joined request publication and later acknowledgment chronology", wire_publication_order),
             Case("scalar retirement bitmap and acknowledgment observations", retirement_acknowledgment_observer),
@@ -606,7 +741,15 @@ def cases() -> list[Case]:
             Case("joined serialized readonly-manifest fault and spoiled traces", manifest_permission_observer),
             Case("generated manifest loads and immutability across reactions", manifest_consumer_observations),
             Case("production manifest reaches real joined source generation", generated_pipeline),
+            Case("installed join keeps all controls and the complete model receipt",
+                 lambda: generated_pipeline(installed=True)),
+            Case("focused recovery probe revalidates its narrow receipt",
+                 lambda: generated_pipeline(installed=True, focused=True)),
             Case("ordinary scalar comparison keeps its manifest", lambda: generated_pipeline(False)),
             Case("joined manifest compile and execution drift refuse", generated_drift),
             Case("joined locked compiler refusal precedes target compilation", locked_producer_refusal),
+            Case("copy recovery requires exact interrupted and fresh transfers", interrupted_trace_controls),
+            Case("joined manifest, image and assembly drift block launch", image_launch_controls),
+            Case("focused producer requires this checkout's model and profile", focused_producer),
+            Case("cross-lane native validation restores the consumer launcher", focused_environment),
             Case("joined real boot observer streams target output and retains refusals", joined_boot_observer)]

@@ -66,7 +66,7 @@ def target_parser(name: str, parser: argparse.ArgumentParser) -> None:
             parser.add_argument("--ccomp", metavar="PATH", type=Path, required=True,
                                 help="contained compiler executable")
         return
-    if name not in {"target", "notification", "partition", "join"}:
+    if name not in {"target", "notification", "partition", "join", "probe-recovery"}:
         return
     parser.add_argument("--ccomp", metavar="PATH", type=Path, required=True,
                         help="contained compiler executable")
@@ -78,11 +78,17 @@ def target_parser(name: str, parser: argparse.ArgumentParser) -> None:
                         help="matching emulator build receipt")
     parser.add_argument("--reference", metavar="DIR", type=Path,
                         help="reference comparison directory (used by target only)")
-    if name == "join":
+    if name in {"join", "probe-recovery"}:
         parser.add_argument("--timeout", metavar="SECONDS", type=int, default=1800,
                             help="time limit per compilation or target run (default %(default)s)")
+    if name == "join":
         parser.add_argument("--generated-manifest", action="store_true",
                             help="consume the checked production supervisor manifest in the scalar join")
+        parser.add_argument("--image-manifest", action="store_true",
+                            help="bind kernel and supervisor to one checked read-only manifest load")
+    if name == "probe-recovery":
+        parser.add_argument("--focused-simulator-root", metavar="CHECKOUT", type=Path, required=True,
+                            help="validate a focused simulator against its live producer checkout and this model")
 
 
 def cmd_partition(args: argparse.Namespace) -> int:
@@ -96,13 +102,27 @@ def cmd_partition(args: argparse.Namespace) -> int:
 
 
 def cmd_join(args: argparse.Namespace) -> int:
-    work = env.load().lane_root / ("scalar-manifest-join" if args.generated_manifest else "scalar-join")
+    directory = "scalar-manifest-join" if args.generated_manifest else "scalar-join"
+    if args.image_manifest:
+        directory = "scalar-image-join"
+    work = env.load().lane_root / directory
     with env.hold_lock(work, "the scalar supervisor and copy integration checkpoint"):
         report = scalar_join.run(find_root(), work, args.ccomp, args.ccomp_arg,
                                  args.simulator, args.build_receipt, args.timeout,
-                                 generated_manifest=args.generated_manifest)
+                                 generated_manifest=args.generated_manifest, image_manifest=args.image_manifest)
     print(f"report: {work / 'report.json'}")
     print(report["limits"])
+    return 0 if report["ok"] else 1
+
+
+def cmd_probe_recovery(args: argparse.Namespace) -> int:
+    work = env.load().lane_root / "scalar-recovery-probe"
+    with env.hold_lock(work, "a focused supervisor and copy recovery probe"):
+        report = scalar_join.run(find_root(), work, args.ccomp, args.ccomp_arg,
+                                 args.simulator, args.build_receipt, args.timeout,
+                                 image_manifest=True, focused_simulator_root=args.focused_simulator_root)
+    print(f"focused recovery probe: {work / 'report.json'}")
+    print("Full model acceptance pending.", report["limits"])
     return 0 if report["ok"] else 1
 
 
@@ -146,6 +166,7 @@ COMMANDS: cli.Table = {
     "notification": (cmd_notification, "actual interrupt-file store and ordinary pending load"),
     "partition": (cmd_partition, "confined copy payload, fault and private activation reset"),
     "join": (cmd_join, "scalar supervisor and copy payload/fault/restart checkpoint"),
+    "probe-recovery": (cmd_probe_recovery, "development probe of interrupted copy on a focused simulator"),
     "prepare-package": (cmd_prepare_package, "prepare or replay standalone copy-service sources and adapters"),
     "check-package-syntax": (cmd_check_package_syntax, "check and report strict native syntax of a prepared copy service"),
     "lower-package": (cmd_lower_package, "emit and assemble the complete standalone copy-service stream"),
