@@ -1,6 +1,9 @@
 # The RTL Re-Parameterization Delta
 
-*The per-site account of what the frozen 64+1-bit capability format requires of the imported CHERI-CVA6 datapath, which implements the ISAv8/v9 128-bit lineage. The [plan's §11](../../PLAN.md#11-building-an-fpga-from-it-all) says the format is **re-parameterized, not configured**, and books that under R1; this document is the enumeration that makes the R1 estimate a measurement rather than a guess.*
+The [R1 curation work](../../PLAN.md#11-building-an-fpga-from-it-all) adapts
+the imported 128-bit CVA6-CHERI datapath to FreeHold's 64+1-bit capability
+format and [ISAv9 instruction map](scalar-width-transform-contract.md#canonical-capability-decode).
+This inventory identifies the affected sources and the changes to each.
 
 > **Precedence.** [The Sail model](../../model/model/core/cap_format.sail) is the definition and this document is a reading of it against one importable implementation. Where the two disagree the model wins and this document is defective. [The frozen profile's §4.1](isa-profile.md#41-the-capability-format) is the prose the model implements, and R-15-007a is the obligation the narrowing owes.
 
@@ -15,16 +18,14 @@ Every site below is read from the tree at a pin, not from a description of it.
 | Interconnect | The `axi-cheri-tagcontroller` edition selected by CVA6-CHERI's `vendor/zero-day/axi_tagcontroller` gitlink | `173646d5` | 2026-08-23 |
 | Integration survey | `upstream/mocha`, `hw/top_chip/` | `464c027e` | 2026-11-08 |
 
-The imported datapath selects its nested tag controller independently of
-FreeHold's standalone survey gitlink. The [integration survey](../implementation/retained-evidence/submodules-20261108/hardware.json)
-found the same controller in Mocha, with an output-assertion patch to its
-wrapper. The Mocha line references below belong to that survey.
-
-The [current source census](../implementation/evidence/upstream-source-refresh-20261213.json)
-shows that Mocha now selects a newer CVA6-CHERI revision in its vendor lock.
-FreeHold still imports the implementation in the table through its own gitlink.
-The UART register inputs, assertion header and consumed primitive subtrees
-are unchanged.
+The Mocha line references below belong to the [2026-11-08 integration survey](../implementation/retained-evidence/submodules-20261108/hardware.json).
+The [current source review](../implementation/evidence/cheri-source-refresh-20261224.json)
+finds the same UART and primitive trees in the selected Mocha source.
+FreeHold uses those inputs with the separate CVA6-CHERI gitlink above.
+Mocha's vendor locks now select an RVY 0.9.10 core and a different
+tag controller. The [scalar transform contract](scalar-width-transform-contract.md#transform-boundary)
+explains the core selection and the [synthesis record](../../rtl/synthesis-provenance.md#4a-the-tag-fabrics-route-recorded-so-it-is-not-derived-twice)
+identifies the controller used for the fabric design.
 
 The two capability formats, stated as their own sources state them:
 

@@ -25,7 +25,7 @@
 [submodule "upstream/cva6-cheri"]
 	path = upstream/cva6-cheri
 	url = https://github.com/lowRISC/cva6-cheri
-	branch = mocha
+	branch = mocha_0.9.3
 [submodule "upstream/axi-cheri-tagcontroller"]
 	path = upstream/axi-cheri-tagcontroller
 	url = https://github.com/Capabilities-Limited/axi_cheri_tagcontroller
