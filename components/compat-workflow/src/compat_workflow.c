@@ -41,39 +41,39 @@ static int check_authorities(const struct vos_compat_service *svc)
     if (svc == NULL) {
         return 0;
     }
-    const struct vos_compat_editor_auth *ea = &svc->editor_auth;
-    const struct vos_compat_builder_auth *ba = &svc->builder_auth;
+    const struct vos_compat_editor_auth *editor = &svc->editor_auth;
+    const struct vos_compat_builder_auth *builder = &svc->builder_auth;
 
-    if (ea->private_source_ep == 0u || ea->private_result_ep == 0u ||
-        ea->holds_exec_staged != 0u || ea->holds_signing_key != 0u ||
-        ea->holds_mint_cap != 0u || ea->holds_sealing_cap != 0u ||
-        ea->holds_wiring_cap != 0u || ea->holds_boot_select_cap != 0u) {
+    if (editor->private_source_ep == 0u || editor->private_result_ep == 0u ||
+        editor->holds_exec_staged != 0u || editor->holds_signing_key != 0u ||
+        editor->holds_mint_cap != 0u || editor->holds_sealing_cap != 0u ||
+        editor->holds_wiring_cap != 0u || editor->holds_boot_select_cap != 0u) {
         return 0;
     }
-    if (ba->immutable_closure_ok == 0u || ba->output_reservation_ok == 0u ||
-        ba->diagnostics_ep_ok == 0u || ba->holds_exec_staged != 0u ||
-        ba->holds_sealing_cap != 0u || ba->holds_wiring_cap != 0u ||
-        ba->holds_signing_key != 0u) {
+    if (builder->immutable_closure_ok == 0u || builder->output_reservation_ok == 0u ||
+        builder->diagnostics_ep_ok == 0u || builder->holds_exec_staged != 0u ||
+        builder->holds_sealing_cap != 0u || builder->holds_wiring_cap != 0u ||
+        builder->holds_signing_key != 0u) {
         return 0;
     }
     return 1;
 }
 
 static int pool_decl_valid(uint32_t expected_kind,
-                           const struct vos_compat_pool_decl *pd)
+                           const struct vos_compat_pool_decl *pool)
 {
-    if (pd == NULL || pd->kind != expected_kind || pd->max_capacity == 0u) {
+    if (pool == NULL || pool->kind != expected_kind || pool->max_capacity == 0u) {
         return 0;
     }
-    if (pd->has_owning_compartment == 0u || pd->has_derivation_source == 0u ||
-        pd->has_bind_release_caps == 0u || pd->has_thresholds == 0u ||
-        pd->has_release_bound == 0u || pd->has_lifecycle == 0u ||
-        pd->has_recovery_reserve == 0u || pd->has_confidentiality == 0u ||
-        pd->has_telemetry == 0u || pd->has_restart_semantics == 0u) {
+    if (pool->has_owning_compartment == 0u || pool->has_derivation_source == 0u ||
+        pool->has_bind_release_caps == 0u || pool->has_thresholds == 0u ||
+        pool->has_release_bound == 0u || pool->has_lifecycle == 0u ||
+        pool->has_recovery_reserve == 0u || pool->has_confidentiality == 0u ||
+        pool->has_telemetry == 0u || pool->has_restart_semantics == 0u) {
         return 0;
     }
-    if (pd->low_threshold > pd->max_capacity ||
-        pd->exhausted_threshold > pd->max_capacity) {
+    if (pool->low_threshold > pool->max_capacity ||
+        pool->exhausted_threshold > pool->max_capacity) {
         return 0;
     }
     return 1;
@@ -206,12 +206,12 @@ int vos_compat_cache_lookup(const struct vos_compat_service *svc,
     const uint32_t cap = svc->profile.pools[VOS_COMPAT_POOL_PROOF_CACHE].max_capacity;
     const uint32_t limit = cap < VOS_COMPAT_MAX_CACHE_ENTRIES ? cap : VOS_COMPAT_MAX_CACHE_ENTRIES;
     for (uint32_t i = 0u; i < limit; ++i) {
-        const struct vos_compat_cache_entry *e = &svc->proof_cache[i];
-        if (e->valid != 0u && e->verified != 0u &&
-            equal_hashes(&e->key_digest, &key) &&
-            cache_identity_equal(&e->identity, id)) {
+        const struct vos_compat_cache_entry *entry = &svc->proof_cache[i];
+        if (entry->valid != 0u && entry->verified != 0u &&
+            equal_hashes(&entry->key_digest, &key) &&
+            cache_identity_equal(&entry->identity, id)) {
             if (out_entry != NULL) {
-                *out_entry = *e;
+                *out_entry = *entry;
             }
             return 1;
         }
@@ -237,10 +237,10 @@ enum vos_compat_status vos_compat_service_init(struct vos_compat_service *svc,
         memset(svc, 0, sizeof(*svc));
         return VOS_COMPAT_ERR_AUTHORITY;
     }
-    const enum vos_compat_status pst = vos_compat_profile_validate(profile);
-    if (pst != VOS_COMPAT_OK) {
+    const enum vos_compat_status profile_status = vos_compat_profile_validate(profile);
+    if (profile_status != VOS_COMPAT_OK) {
         memset(svc, 0, sizeof(*svc));
-        return pst;
+        return profile_status;
     }
     svc->profile = *profile;
     svc->running_gen_root = *initial_root;
@@ -295,10 +295,10 @@ enum vos_compat_status vos_compat_read_source_slice(const struct vos_compat_serv
     return VOS_COMPAT_OK;
 }
 
-static void abort_partial(struct vos_compat_partial_stage *ps)
+static void clear_partial_stage(struct vos_compat_partial_stage *partial)
 {
-    zero_bytes(ps->bytes, sizeof(ps->bytes));
-    memset(ps, 0, sizeof(*ps));
+    zero_bytes(partial->bytes, sizeof(partial->bytes));
+    memset(partial, 0, sizeof(*partial));
 }
 
 static struct vos_compat_partial_stage *find_partial_by_slot(struct vos_compat_service *svc,
@@ -350,16 +350,16 @@ enum vos_compat_status vos_compat_stage_edited_source(struct vos_compat_service 
     const uint32_t max_partials = svc->profile.max_partial_objects;
 
     uint32_t active_count = 0u;
-    struct vos_compat_partial_stage *ps = find_partial_by_slot(svc, slot_id, &active_count);
+    struct vos_compat_partial_stage *partial = find_partial_by_slot(svc, slot_id, &active_count);
 
     if (declared_total == 0u || declared_total > max_bytes || chunk_len > max_chunk) {
-        if (ps != NULL) {
-            abort_partial(ps);
+        if (partial != NULL) {
+            clear_partial_stage(partial);
         }
         return VOS_COMPAT_ERR_STAGING_OVER_BUDGET;
     }
 
-    if (ps == NULL) {
+    if (partial == NULL) {
         if (active_count >= max_partials) {
             return VOS_COMPAT_ERR_STAGING_OVER_BUDGET;
         }
@@ -368,75 +368,75 @@ enum vos_compat_status vos_compat_stage_edited_source(struct vos_compat_service 
         }
         for (uint32_t i = 0u; i < VOS_COMPAT_MAX_PARTIAL_OBJS; ++i) {
             if (svc->partials[i].active == 0u) {
-                ps = &svc->partials[i];
+                partial = &svc->partials[i];
                 break;
             }
         }
-        if (ps == NULL) {
+        if (partial == NULL) {
             return VOS_COMPAT_ERR_STAGING_OVER_BUDGET;
         }
-        memset(ps, 0, sizeof(*ps));
-        ps->active = 1u;
-        ps->slot_id = slot_id;
-        ps->declared_total = declared_total;
-        ps->next_seq = 0u;
-        ps->accum_bytes = 0u;
+        memset(partial, 0, sizeof(*partial));
+        partial->active = 1u;
+        partial->slot_id = slot_id;
+        partial->declared_total = declared_total;
+        partial->next_seq = 0u;
+        partial->accum_bytes = 0u;
     } else {
-        if (seq != ps->next_seq || declared_total != ps->declared_total ||
-            chunk_len > ps->declared_total - ps->accum_bytes) {
-            abort_partial(ps);
+        if (seq != partial->next_seq || declared_total != partial->declared_total ||
+            chunk_len > partial->declared_total - partial->accum_bytes) {
+            clear_partial_stage(partial);
             return VOS_COMPAT_ERR_STAGING_SEQUENCE;
         }
     }
 
     if (chunk_len > 0u) {
-        memcpy(ps->bytes + ps->accum_bytes, chunk_bytes, chunk_len);
-        ps->accum_bytes += chunk_len;
+        memcpy(partial->bytes + partial->accum_bytes, chunk_bytes, chunk_len);
+        partial->accum_bytes += chunk_len;
     }
-    ps->next_seq += 1u;
+    partial->next_seq += 1u;
 
     if (is_final == 0u) {
         return VOS_COMPAT_OK;
     }
 
-    if (ps->accum_bytes != ps->declared_total) {
-        abort_partial(ps);
+    if (partial->accum_bytes != partial->declared_total) {
+        clear_partial_stage(partial);
         return VOS_COMPAT_ERR_STAGING_INCOMPLETE;
     }
     if (expected_digest == NULL) {
-        abort_partial(ps);
+        clear_partial_stage(partial);
         return VOS_COMPAT_ERR_STAGING_DIGEST;
     }
 
-    struct vos_compat_hash actual;
-    if (!vos_sha256(ps->bytes, ps->accum_bytes, actual.bytes)) {
-        abort_partial(ps);
+    struct vos_compat_hash actual_digest;
+    if (!vos_sha256(partial->bytes, partial->accum_bytes, actual_digest.bytes)) {
+        clear_partial_stage(partial);
         return VOS_COMPAT_ERR_CRYPTO;
     }
-    if (!equal_hashes(&actual, expected_digest)) {
-        abort_partial(ps);
+    if (!equal_hashes(&actual_digest, expected_digest)) {
+        clear_partial_stage(partial);
         return VOS_COMPAT_ERR_STAGING_DIGEST;
     }
 
     if (svc->staged_count >= VOS_COMPAT_MAX_STAGED_OBJS) {
-        abort_partial(ps);
+        clear_partial_stage(partial);
         return VOS_COMPAT_ERR_STAGING_OVER_BUDGET;
     }
 
-    struct vos_compat_staged_obj *dst = &svc->staged[svc->staged_count];
-    memset(dst, 0, sizeof(*dst));
-    dst->valid = 1u;
-    dst->obj_id = slot_id;
-    dst->total_bytes = ps->accum_bytes;
-    dst->executable = 0u;
-    dst->content_digest = actual;
-    memcpy(dst->bytes, ps->bytes, ps->accum_bytes);
+    struct vos_compat_staged_obj *staged = &svc->staged[svc->staged_count];
+    memset(staged, 0, sizeof(*staged));
+    staged->valid = 1u;
+    staged->obj_id = slot_id;
+    staged->total_bytes = partial->accum_bytes;
+    staged->executable = 0u;
+    staged->content_digest = actual_digest;
+    memcpy(staged->bytes, partial->bytes, partial->accum_bytes);
     svc->staged_count += 1u;
 
     if (out_staged != NULL) {
-        *out_staged = *dst;
+        *out_staged = *staged;
     }
-    abort_partial(ps);
+    clear_partial_stage(partial);
     return VOS_COMPAT_OK;
 }
 
@@ -480,11 +480,11 @@ enum vos_compat_status vos_compat_submit_build(struct vos_compat_service *svc,
                                              uint32_t closure_depth,
                                              uint64_t toolchain_id,
                                              uint64_t config_id,
-                                             const struct vos_compat_profile *req_profile,
+                                             const struct vos_compat_profile *requested_profile,
                                              uint32_t *out_slot,
                                              uint32_t *out_epoch)
 {
-    if (svc == NULL || closure_digest == NULL || req_profile == NULL ||
+    if (svc == NULL || closure_digest == NULL || requested_profile == NULL ||
         out_slot == NULL || out_epoch == NULL) {
         return VOS_COMPAT_ERR_INVALID_ARG;
     }
@@ -497,82 +497,82 @@ enum vos_compat_status vos_compat_submit_build(struct vos_compat_service *svc,
     if (comp_service_ep_ok == 0u) {
         return VOS_COMPAT_ERR_COMP_SERVICE;
     }
-    if (vos_compat_profile_validate(req_profile) != VOS_COMPAT_OK ||
-        !profiles_match(&svc->profile, req_profile) ||
-        toolchain_id != req_profile->toolchain_id ||
-        config_id != req_profile->config_id) {
+    if (vos_compat_profile_validate(requested_profile) != VOS_COMPAT_OK ||
+        !profiles_match(&svc->profile, requested_profile) ||
+        toolchain_id != requested_profile->toolchain_id ||
+        config_id != requested_profile->config_id) {
         return VOS_COMPAT_ERR_INVALID_PROFILE;
     }
-    if (closure_objs > req_profile->pools[VOS_COMPAT_POOL_SOURCE_INDEX].max_capacity ||
-        closure_edges > req_profile->max_source_edges ||
-        closure_depth > req_profile->max_source_depth) {
+    if (closure_objs > requested_profile->pools[VOS_COMPAT_POOL_SOURCE_INDEX].max_capacity ||
+        closure_edges > requested_profile->max_source_edges ||
+        closure_depth > requested_profile->max_source_depth) {
         return VOS_COMPAT_ERR_INDEX_EXHAUSTED;
     }
-    if (svc->epoch_retired != 0u || svc->next_job_epoch >= req_profile->epoch_limit) {
+    if (svc->epoch_retired != 0u || svc->next_job_epoch >= requested_profile->epoch_limit) {
         svc->epoch_retired = 1u;
         return VOS_COMPAT_ERR_EPOCH_EXHAUSTED;
     }
 
-    const uint32_t max_jobs = req_profile->pools[VOS_COMPAT_POOL_BUILD_JOBS].max_capacity;
+    const uint32_t max_jobs = requested_profile->pools[VOS_COMPAT_POOL_BUILD_JOBS].max_capacity;
     uint32_t active_jobs = 0u;
-    uint32_t free_idx = VOS_COMPAT_MAX_JOBS;
+    uint32_t free_slot = VOS_COMPAT_MAX_JOBS;
     for (uint32_t i = 0u; i < VOS_COMPAT_MAX_JOBS; ++i) {
-        const uint32_t lc = svc->jobs[i].lifecycle;
-        if (lc != VOS_COMPAT_LC_FREE && lc != VOS_COMPAT_LC_REUSABLE) {
+        const uint32_t lifecycle = svc->jobs[i].lifecycle;
+        if (lifecycle != VOS_COMPAT_LC_FREE && lifecycle != VOS_COMPAT_LC_REUSABLE) {
             active_jobs += 1u;
-        } else if (free_idx == VOS_COMPAT_MAX_JOBS) {
-            free_idx = i;
+        } else if (free_slot == VOS_COMPAT_MAX_JOBS) {
+            free_slot = i;
         }
     }
-    if (active_jobs >= max_jobs || free_idx >= VOS_COMPAT_MAX_JOBS) {
+    if (active_jobs >= max_jobs || free_slot >= VOS_COMPAT_MAX_JOBS) {
         return VOS_COMPAT_ERR_JOB_POOL_EXHAUSTED;
     }
 
-    uint32_t next_lc = 0u;
-    const enum vos_compat_status lc_st = vos_compat_lifecycle_step(
-        svc->jobs[free_idx].lifecycle, VOS_COMPAT_ACT_BIND, &next_lc);
-    if (lc_st != VOS_COMPAT_OK) {
-        return lc_st;
+    uint32_t next_lifecycle = 0u;
+    const enum vos_compat_status bind_status = vos_compat_lifecycle_step(
+        svc->jobs[free_slot].lifecycle, VOS_COMPAT_ACT_BIND, &next_lifecycle);
+    if (bind_status != VOS_COMPAT_OK) {
+        return bind_status;
     }
 
-    struct vos_compat_build_job *jb = &svc->jobs[free_idx];
-    memset(jb, 0, sizeof(*jb));
-    jb->handle_slot = free_idx;
-    jb->epoch = svc->next_job_epoch;
+    struct vos_compat_build_job *job = &svc->jobs[free_slot];
+    memset(job, 0, sizeof(*job));
+    job->handle_slot = free_slot;
+    job->epoch = svc->next_job_epoch;
     svc->next_job_epoch += 1u;
-    jb->lifecycle = next_lc;
-    jb->stage = VOS_COMPAT_JOB_RUNNING;
-    jb->closure_digest = *closure_digest;
-    jb->profile_id = req_profile->profile_id;
-    jb->step_budget = req_profile->step_budget;
-    jb->output_executable = 0u;
+    job->lifecycle = next_lifecycle;
+    job->stage = VOS_COMPAT_JOB_RUNNING;
+    job->closure_digest = *closure_digest;
+    job->profile_id = requested_profile->profile_id;
+    job->step_budget = requested_profile->step_budget;
+    job->output_executable = 0u;
 
-    *out_slot = jb->handle_slot;
-    *out_epoch = jb->epoch;
+    *out_slot = job->handle_slot;
+    *out_epoch = job->epoch;
     return VOS_COMPAT_OK;
 }
 
-static struct vos_compat_build_job *find_job(struct vos_compat_service *svc,
-                                             uint32_t slot,
-                                             uint32_t epoch,
-                                             enum vos_compat_status *err_out)
+static struct vos_compat_build_job *lookup_job_by_handle(struct vos_compat_service *svc,
+                                                         uint32_t slot,
+                                                         uint32_t epoch,
+                                                         enum vos_compat_status *err_out)
 {
     if (slot >= VOS_COMPAT_MAX_JOBS) {
         *err_out = VOS_COMPAT_ERR_STALE_HANDLE;
         return NULL;
     }
-    struct vos_compat_build_job *jb = &svc->jobs[slot];
-    if (jb->lifecycle == VOS_COMPAT_LC_FREE || jb->epoch != epoch) {
+    struct vos_compat_build_job *job = &svc->jobs[slot];
+    if (job->lifecycle == VOS_COMPAT_LC_FREE || job->epoch != epoch) {
         *err_out = VOS_COMPAT_ERR_STALE_HANDLE;
         return NULL;
     }
-    return jb;
+    return job;
 }
 
 enum vos_compat_status vos_compat_advance_build(struct vos_compat_service *svc,
                                               uint32_t slot,
                                               uint32_t epoch,
-                                              uint32_t steps_req,
+                                              uint32_t requested_steps,
                                               uint32_t workset_bytes,
                                               const struct vos_compat_hash *output_digest,
                                               const uint8_t *diag_msg,
@@ -586,53 +586,53 @@ enum vos_compat_status vos_compat_advance_build(struct vos_compat_service *svc,
     if (!check_authorities(svc)) {
         return VOS_COMPAT_ERR_AUTHORITY;
     }
-    enum vos_compat_status st = VOS_COMPAT_OK;
-    struct vos_compat_build_job *jb = find_job(svc, slot, epoch, &st);
-    if (jb == NULL) {
-        return st;
+    enum vos_compat_status lookup_status = VOS_COMPAT_OK;
+    struct vos_compat_build_job *job = lookup_job_by_handle(svc, slot, epoch, &lookup_status);
+    if (job == NULL) {
+        return lookup_status;
     }
-    if (jb->lifecycle != VOS_COMPAT_LC_BOUND || jb->stage != VOS_COMPAT_JOB_RUNNING) {
+    if (job->lifecycle != VOS_COMPAT_LC_BOUND || job->stage != VOS_COMPAT_JOB_RUNNING) {
         return VOS_COMPAT_ERR_JOB_NOT_ACTIVE;
     }
-    if (steps_req > jb->step_budget || jb->steps_used > jb->step_budget - steps_req) {
+    if (requested_steps > job->step_budget || job->steps_used > job->step_budget - requested_steps) {
         return VOS_COMPAT_ERR_BUDGET_EXPANSION;
     }
     const uint32_t arena_cap = svc->profile.pools[VOS_COMPAT_POOL_PASS_ARENAS].max_capacity;
     if (workset_bytes > arena_cap) {
-        jb->stage = VOS_COMPAT_JOB_FAILED;
-        memset(&jb->output_digest, 0, sizeof(jb->output_digest));
-        jb->output_executable = 0u;
+        job->stage = VOS_COMPAT_JOB_FAILED;
+        memset(&job->output_digest, 0, sizeof(job->output_digest));
+        job->output_executable = 0u;
         return VOS_COMPAT_ERR_PASS_ARENA_EXHAUSTED;
     }
 
-    jb->steps_used += steps_req;
+    job->steps_used += requested_steps;
     if (diag_msg_len > 0u) {
-        const uint32_t max_recs =
+        const uint32_t max_records =
             svc->profile.pools[VOS_COMPAT_POOL_DIAGNOSTICS_BUFFER].max_capacity;
         const uint32_t max_rec_bytes = svc->profile.max_diag_record_bytes;
         const uint32_t max_diag_bytes = svc->profile.max_diag_bytes;
         const uint32_t rec_len = diag_msg_len > max_rec_bytes ? max_rec_bytes : diag_msg_len;
         if (diag_msg_len > max_rec_bytes) {
-            jb->diag_truncated = 1u;
+            job->diag_truncated = 1u;
         }
-        if (jb->diag_count >= max_recs || rec_len > max_diag_bytes - jb->diag_bytes) {
-            jb->diag_truncated = 1u;
+        if (job->diag_count >= max_records || rec_len > max_diag_bytes - job->diag_bytes) {
+            job->diag_truncated = 1u;
         } else {
-            struct vos_compat_diag_record *dr = &jb->diags[jb->diag_count];
-            memset(dr, 0, sizeof(*dr));
-            dr->seq = jb->diag_count;
-            dr->len = rec_len;
-            dr->is_truncation_marker = 0u;
-            memcpy(dr->text, diag_msg, rec_len);
-            jb->diag_count += 1u;
-            jb->diag_bytes += rec_len;
+            struct vos_compat_diag_record *diagnostic = &job->diags[job->diag_count];
+            memset(diagnostic, 0, sizeof(*diagnostic));
+            diagnostic->seq = job->diag_count;
+            diagnostic->len = rec_len;
+            diagnostic->is_truncation_marker = 0u;
+            memcpy(diagnostic->text, diag_msg, rec_len);
+            job->diag_count += 1u;
+            job->diag_bytes += rec_len;
         }
     }
 
     if (finish_build != 0u) {
-        jb->stage = VOS_COMPAT_JOB_COMPLETED;
-        jb->output_digest = *output_digest;
-        jb->output_executable = 0u;
+        job->stage = VOS_COMPAT_JOB_COMPLETED;
+        job->output_digest = *output_digest;
+        job->output_executable = 0u;
     }
     return VOS_COMPAT_OK;
 }
@@ -660,7 +660,7 @@ enum vos_compat_status vos_compat_read_diagnostics(const struct vos_compat_servi
         svc->jobs[slot].epoch != epoch) {
         return VOS_COMPAT_ERR_STALE_HANDLE;
     }
-    const struct vos_compat_build_job *jb = &svc->jobs[slot];
+    const struct vos_compat_build_job *job = &svc->jobs[slot];
     memset(out_view, 0, sizeof(*out_view));
 
     const uint32_t cap_recs =
@@ -669,16 +669,16 @@ enum vos_compat_status vos_compat_read_diagnostics(const struct vos_compat_servi
     const uint32_t eff_recs = max_records < cap_recs ? max_records : cap_recs;
     const uint32_t eff_bytes = max_bytes < cap_bytes ? max_bytes : cap_bytes;
 
-    uint32_t trunc = jb->diag_truncated;
+    uint32_t truncated = job->diag_truncated;
     if (max_records > cap_recs || max_bytes > cap_bytes) {
-        trunc = 1u;
+        truncated = 1u;
     }
 
-    for (uint32_t i = seq_start; i < jb->diag_count; ++i) {
-        const struct vos_compat_diag_record *src = &jb->diags[i];
+    for (uint32_t i = seq_start; i < job->diag_count; ++i) {
+        const struct vos_compat_diag_record *src = &job->diags[i];
         if (out_view->record_count >= eff_recs ||
             src->len > eff_bytes - out_view->total_bytes) {
-            trunc = 1u;
+            truncated = 1u;
             break;
         }
         out_view->records[out_view->record_count] = *src;
@@ -686,14 +686,14 @@ enum vos_compat_status vos_compat_read_diagnostics(const struct vos_compat_servi
         out_view->total_bytes += src->len;
     }
 
-    if (trunc != 0u) {
+    if (truncated != 0u) {
         out_view->truncated = 1u;
         out_view->marker_code = VOS_COMPAT_DIAG_TRUNCATED_MARKER;
         if (out_view->record_count < VOS_COMPAT_MAX_DIAG_RECORDS) {
-            struct vos_compat_diag_record *m = &out_view->records[out_view->record_count];
-            memset(m, 0, sizeof(*m));
-            m->seq = out_view->record_count;
-            m->is_truncation_marker = 1u;
+            struct vos_compat_diag_record *marker = &out_view->records[out_view->record_count];
+            memset(marker, 0, sizeof(*marker));
+            marker->seq = out_view->record_count;
+            marker->is_truncation_marker = 1u;
             out_view->record_count += 1u;
         }
     }
@@ -715,34 +715,34 @@ enum vos_compat_status vos_compat_cancel_build(struct vos_compat_service *svc,
     if (cancel_cap_ok == 0u) {
         return VOS_COMPAT_ERR_MISSING_GRANT;
     }
-    enum vos_compat_status st = VOS_COMPAT_OK;
-    struct vos_compat_build_job *jb = find_job(svc, slot, epoch, &st);
-    if (jb == NULL) {
-        return st;
+    enum vos_compat_status lookup_status = VOS_COMPAT_OK;
+    struct vos_compat_build_job *job = lookup_job_by_handle(svc, slot, epoch, &lookup_status);
+    if (job == NULL) {
+        return lookup_status;
     }
 
-    uint32_t lc = jb->lifecycle;
-    if (vos_compat_lifecycle_step(lc, VOS_COMPAT_ACT_QUIESCE, &lc) != VOS_COMPAT_OK ||
-        vos_compat_lifecycle_step(lc, VOS_COMPAT_ACT_REVOKE, &lc) != VOS_COMPAT_OK ||
-        vos_compat_lifecycle_step(lc, VOS_COMPAT_ACT_SWEEP, &lc) != VOS_COMPAT_OK) {
+    uint32_t lifecycle = job->lifecycle;
+    if (vos_compat_lifecycle_step(lifecycle, VOS_COMPAT_ACT_QUIESCE, &lifecycle) != VOS_COMPAT_OK ||
+        vos_compat_lifecycle_step(lifecycle, VOS_COMPAT_ACT_REVOKE, &lifecycle) != VOS_COMPAT_OK ||
+        vos_compat_lifecycle_step(lifecycle, VOS_COMPAT_ACT_SWEEP, &lifecycle) != VOS_COMPAT_OK) {
         return VOS_COMPAT_ERR_JOB_NOT_ACTIVE;
     }
 
-    jb->stage = VOS_COMPAT_JOB_CANCELLED;
-    memset(&jb->output_digest, 0, sizeof(jb->output_digest));
-    jb->output_executable = 0u;
+    job->stage = VOS_COMPAT_JOB_CANCELLED;
+    memset(&job->output_digest, 0, sizeof(job->output_digest));
+    job->output_executable = 0u;
 
     if (interrupt_mid_sweep != 0u) {
-        (void)vos_compat_lifecycle_step(lc, VOS_COMPAT_ACT_INTERRUPT, &lc);
-        jb->lifecycle = lc;
+        (void)vos_compat_lifecycle_step(lifecycle, VOS_COMPAT_ACT_INTERRUPT, &lifecycle);
+        job->lifecycle = lifecycle;
         return VOS_COMPAT_ERR_LIFECYCLE_INTERRUPTED;
     }
 
-    if (vos_compat_lifecycle_step(lc, VOS_COMPAT_ACT_RELEASE, &lc) != VOS_COMPAT_OK) {
-        jb->lifecycle = lc;
+    if (vos_compat_lifecycle_step(lifecycle, VOS_COMPAT_ACT_RELEASE, &lifecycle) != VOS_COMPAT_OK) {
+        job->lifecycle = lifecycle;
         return VOS_COMPAT_ERR_LIFECYCLE_INTERRUPTED;
     }
-    jb->lifecycle = lc;
+    job->lifecycle = lifecycle;
     return VOS_COMPAT_OK;
 }
 
@@ -755,12 +755,13 @@ enum vos_compat_status vos_compat_submit_successor_admission(struct vos_compat_s
     if (!check_authorities(svc)) {
         return VOS_COMPAT_ERR_AUTHORITY;
     }
-    enum vos_compat_status st = VOS_COMPAT_OK;
-    const struct vos_compat_build_job *jb = find_job(svc, pkg->job_slot, pkg->job_epoch, &st);
-    if (jb == NULL) {
-        return st;
+    enum vos_compat_status lookup_status = VOS_COMPAT_OK;
+    const struct vos_compat_build_job *job =
+        lookup_job_by_handle(svc, pkg->job_slot, pkg->job_epoch, &lookup_status);
+    if (job == NULL) {
+        return lookup_status;
     }
-    if (jb->stage != VOS_COMPAT_JOB_COMPLETED) {
+    if (job->stage != VOS_COMPAT_JOB_COMPLETED) {
         return VOS_COMPAT_ERR_JOB_NOT_ACTIVE;
     }
     if (pkg->proof_complete == 0u) {

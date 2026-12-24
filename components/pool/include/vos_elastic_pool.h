@@ -183,11 +183,12 @@ struct vos_domain_pools {
 
 /* Admission-time representable granule and class exactness (R-15-007k). */
 uint64_t vos_pool_representable_granule(uint64_t length);
-int vos_pool_size_class_exact(const struct vos_pool_size_class *sc);
+int vos_pool_size_class_exact(const struct vos_pool_size_class *size_class);
 enum vos_pool_status vos_pool_plan_validate(const struct vos_pool_plan *plan);
 
 /* Exact granule narrowing for positive requested lengths without runtime CRRL/CRAM. */
-uint64_t vos_pool_narrow_length(const struct vos_pool_size_class *sc, uint64_t requested);
+uint64_t vos_pool_narrow_length(const struct vos_pool_size_class *size_class,
+                                uint64_t requested_len);
 
 /* Pool lifecycle. Caller owns `backing` of `plan->span` bytes. */
 enum vos_pool_status vos_pool_init(struct vos_pool *pool, const struct vos_pool_plan *plan,
@@ -202,10 +203,11 @@ enum vos_pool_status vos_pool_bind_effects(struct vos_pool *pool,
 enum vos_pool_status vos_pool_grant_live(const struct vos_pool *pool,
                                          const struct vos_pool_grant *grant,
                                          uint32_t *out_slot_index);
-enum vos_pool_status vos_pool_alloc(struct vos_pool *pool, uint32_t holder, uint32_t cls,
+enum vos_pool_status vos_pool_alloc(struct vos_pool *pool, uint32_t holder, uint32_t class_index,
                                     uint32_t launch_island, struct vos_pool_grant *out_grant);
-enum vos_pool_status vos_pool_alloc_narrowed(struct vos_pool *pool, uint32_t holder, uint32_t cls,
-                                             uint32_t launch_island, uint64_t requested_len,
+enum vos_pool_status vos_pool_alloc_narrowed(struct vos_pool *pool, uint32_t holder,
+                                             uint32_t class_index, uint32_t launch_island,
+                                             uint64_t requested_len,
                                              struct vos_pool_grant *out_grant);
 enum vos_pool_status vos_pool_write(struct vos_pool *pool, const struct vos_pool_grant *grant,
                                     uint64_t offset, uint8_t value);
@@ -240,7 +242,7 @@ enum vos_pool_status vos_domain_pools_init(struct vos_domain_pools *domain,
                                            const struct vos_domain_launch *launches,
                                            uint32_t member_count);
 enum vos_pool_status vos_domain_pools_allocate(struct vos_domain_pools *domain, uint32_t holder,
-                                               uint32_t memory_class, uint32_t cls,
+                                               uint32_t memory_class, uint32_t class_index,
                                                struct vos_pool_grant *out_grant);
 
 #endif

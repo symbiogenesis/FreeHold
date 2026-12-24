@@ -18,16 +18,16 @@ static uint32_t g_checks = 0u;
 
 static struct vos_machine make_test_machine(void)
 {
-  struct vos_machine m = {0};
-  m.csr_count = 4u;
-  m.roster[0] = (struct vos_csr_row){.csr = 0x100u, .nameable = 1u, .zeroized = 0u};
-  m.roster[1] = (struct vos_csr_row){.csr = 0x101u, .nameable = 1u, .zeroized = 1u};
-  m.roster[2] = (struct vos_csr_row){.csr = 0x102u, .nameable = 0u, .zeroized = 0u};
-  m.roster[3] = (struct vos_csr_row){.csr = 0x103u, .nameable = 1u, .zeroized = 0u};
-  m.pending_swapped = 1u;
-  m.rotation_swaps_pending = 1u;
-  m.pending_static_mask = 0x0fu;
-  return m;
+  struct vos_machine machine = {0};
+  machine.csr_count = 4u;
+  machine.roster[0] = (struct vos_csr_row){.csr = 0x100u, .nameable = 1u, .zeroized = 0u};
+  machine.roster[1] = (struct vos_csr_row){.csr = 0x101u, .nameable = 1u, .zeroized = 1u};
+  machine.roster[2] = (struct vos_csr_row){.csr = 0x102u, .nameable = 0u, .zeroized = 0u};
+  machine.roster[3] = (struct vos_csr_row){.csr = 0x103u, .nameable = 1u, .zeroized = 0u};
+  machine.pending_swapped = 1u;
+  machine.rotation_swaps_pending = 1u;
+  machine.pending_static_mask = 0x0fu;
+  return machine;
 }
 
 static struct vos_context make_test_context(uint64_t seed)
@@ -44,55 +44,62 @@ static struct vos_context make_test_context(uint64_t seed)
   return ctx;
 }
 
-static struct vos_frame make_test_frame(uint32_t t0, uint32_t t1, uint32_t t2)
+static struct vos_frame make_test_frame(uint32_t reserved_tenant,
+                                        uint32_t first_discretionary,
+                                        uint32_t second_discretionary)
 {
-  struct vos_frame f = {0};
-  f.major_frame = 300u;
-  f.phase_offset = 10u;
-  f.reserved_count = 1u;
-  f.slot_count = 3u;
-  f.slots[0] = (struct vos_slot){.width = 50u, .offset = 0u, .bound = 40u, .period = 300u, .tenant = t0};
-  f.slots[1] = (struct vos_slot){.width = 100u, .offset = 50u, .bound = 80u, .period = 300u, .tenant = t1};
-  f.slots[2] = (struct vos_slot){.width = 100u, .offset = 150u, .bound = 80u, .period = 300u, .tenant = t2};
-  return f;
+  struct vos_frame frame = {0};
+  frame.major_frame = 300u;
+  frame.phase_offset = 10u;
+  frame.reserved_count = 1u;
+  frame.slot_count = 3u;
+  frame.slots[0] = (struct vos_slot){.width = 50u, .offset = 0u,
+                                     .bound = 40u, .period = 300u, .tenant = reserved_tenant};
+  frame.slots[1] = (struct vos_slot){.width = 100u, .offset = 50u,
+                                     .bound = 80u, .period = 300u, .tenant = first_discretionary};
+  frame.slots[2] = (struct vos_slot){.width = 100u, .offset = 150u,
+                                     .bound = 80u, .period = 300u, .tenant = second_discretionary};
+  return frame;
 }
 
 static int test_general_csr_restore_and_static_elision(void)
 {
-  const struct vos_machine m = make_test_machine();
-  const struct vos_context succ = make_test_context(1u);
+  const struct vos_machine machine = make_test_machine();
+  const struct vos_context successor = make_test_context(1u);
   const struct vos_context pre = make_test_context(2u);
   struct vos_context post = {0};
   struct vos_restore_receipt receipt = {0};
 
   /* StaticSlotManifest with VS=Off, XS=Off allows vmclear elision. */
-  const struct vos_static_slot_manifest ssm_off = {.vs_off = 1u, .xs_off = 1u};
-  CHECK_MSG(vos_elastic_static_slot_switch(&m, &ssm_off, &succ, &pre, &post, &receipt) ==
+  const struct vos_static_slot_manifest manifest_off = {.vs_off = 1u, .xs_off = 1u};
+  CHECK_MSG(vos_elastic_static_slot_switch(&machine, &manifest_off, &successor,
+                                           &pre, &post, &receipt) ==
                 VOS_ELASTIC_OK,
             "static switch with VS/XS=Off must succeed");
   CHECK_MSG(receipt.vmclear_executed == 0u && post.csr[1] == pre.csr[1],
             "static switch with VS/XS=Off elides vmclear");
 
   /* StaticSlotManifest with VS=On or XS=On must execute vmclear and zeroize CSR[1]. */
-  const struct vos_static_slot_manifest ssm_vs_on = {.vs_off = 0u, .xs_off = 1u};
-  CHECK_MSG(vos_elastic_static_slot_switch(&m, &ssm_vs_on, &succ, &pre, &post, &receipt) ==
+  const struct vos_static_slot_manifest manifest_vs_on = {.vs_off = 0u, .xs_off = 1u};
+  CHECK_MSG(vos_elastic_static_slot_switch(&machine, &manifest_vs_on, &successor,
+                                           &pre, &post, &receipt) ==
                 VOS_ELASTIC_OK,
             "static switch with VS!=Off must succeed");
   CHECK_MSG(receipt.vmclear_executed == 1u && post.csr[1] == 0u &&
-                post.csr[0] == succ.csr[0] && post.csr[2] == pre.csr[2] &&
-                post.csr[3] == succ.csr[3],
+                post.csr[0] == successor.csr[0] && post.csr[2] == pre.csr[2] &&
+                post.csr[3] == successor.csr[3],
             "static switch with VS!=Off must execute vmclear and restore CSRs");
 
   /* Incomplete CSR restoration must be refused. */
   struct vos_restore_receipt incomplete = receipt;
   incomplete.csr_written[3] = 0u;
-  CHECK_MSG(vos_elastic_verify_restore(&m, &succ, &pre, &post, 1, 1, &incomplete) ==
+  CHECK_MSG(vos_elastic_verify_restore(&machine, &successor, &pre, &post, 1, 1, &incomplete) ==
                 VOS_ELASTIC_ERR_INCOMPLETE_RESTORE,
             "incomplete CSR restore must be refused");
 
   struct vos_context bad_post = post;
   bad_post.csr[1] = pre.csr[1];
-  CHECK_MSG(vos_elastic_verify_restore(&m, &succ, &pre, &bad_post, 1, 1, &receipt) ==
+  CHECK_MSG(vos_elastic_verify_restore(&machine, &successor, &pre, &bad_post, 1, 1, &receipt) ==
                 VOS_ELASTIC_ERR_WRONG_CSR_DISPOSITION,
             "unzeroed zeroizable CSR must be refused");
 
@@ -101,19 +108,19 @@ static int test_general_csr_restore_and_static_elision(void)
   for (uint32_t r = 0u; r < VOS_REGISTER_COUNT; ++r) {
     bad_post = post;
     bad_post.reg[r].value ^= UINT64_C(1);
-    CHECK_MSG(vos_elastic_verify_restore(&m, &succ, &pre, &bad_post, 1, 1, &receipt) ==
+    CHECK_MSG(vos_elastic_verify_restore(&machine, &successor, &pre, &bad_post, 1, 1, &receipt) ==
                   VOS_ELASTIC_ERR_INCOMPLETE_RESTORE,
               "wrong register value must be refused even with equal tag");
     bad_post = post;
     bad_post.reg[r].tag ^= 1u;
-    CHECK_MSG(vos_elastic_verify_restore(&m, &succ, &pre, &bad_post, 1, 1, &receipt) ==
+    CHECK_MSG(vos_elastic_verify_restore(&machine, &successor, &pre, &bad_post, 1, 1, &receipt) ==
                   VOS_ELASTIC_ERR_INCOMPLETE_RESTORE,
               "wrong register tag must be refused even with equal value");
   }
 
   incomplete = receipt;
   incomplete.reg_written_mask = UINT32_MAX ^ 1u;
-  CHECK_MSG(vos_elastic_verify_restore(&m, &succ, &pre, &post, 1, 1, &incomplete) ==
+  CHECK_MSG(vos_elastic_verify_restore(&machine, &successor, &pre, &post, 1, 1, &incomplete) ==
                 VOS_ELASTIC_ERR_INCOMPLETE_RESTORE,
             "incomplete register restore must be refused");
   return 0;
@@ -122,16 +129,17 @@ static int test_general_csr_restore_and_static_elision(void)
 static int test_table_permutation_and_boundary_swap(void)
 {
   const struct vos_frame base = make_test_frame(10u, 20u, 30u);
-  const struct vos_frame perm = make_test_frame(10u, 30u, 20u);
-  const struct vos_frame bad_res = make_test_frame(20u, 10u, 30u);
+  const struct vos_frame permutation = make_test_frame(10u, 30u, 20u);
+  const struct vos_frame reserved_changed = make_test_frame(20u, 10u, 30u);
   const struct vos_frame bad_multiset = make_test_frame(10u, 20u, 20u);
-  struct vos_frame bad_order = perm;
+  struct vos_frame bad_order = permutation;
   bad_order.slots[1].offset = 150u;
   bad_order.slots[2].offset = 50u;
 
-  CHECK_MSG(vos_frame_check_tenant_permutation(&base, &perm) == VOS_ELASTIC_OK,
+  CHECK_MSG(vos_frame_check_tenant_permutation(&base, &permutation) == VOS_ELASTIC_OK,
             "discretionary permutation accepted");
-  CHECK_MSG(vos_frame_check_tenant_permutation(&base, &bad_res) == VOS_ELASTIC_ERR_NOT_PERMUTATION,
+  CHECK_MSG(vos_frame_check_tenant_permutation(&base, &reserved_changed) ==
+                VOS_ELASTIC_ERR_NOT_PERMUTATION,
             "reserved-band permutation refused");
   CHECK_MSG(vos_frame_check_tenant_permutation(&base, &bad_multiset) ==
                 VOS_ELASTIC_ERR_NOT_PERMUTATION,
@@ -140,184 +148,190 @@ static int test_table_permutation_and_boundary_swap(void)
                 VOS_ELASTIC_ERR_NOT_PERMUTATION,
             "wrong table order must be refused");
 
-  struct vos_elastic_table_exec te;
-  CHECK_MSG(vos_elastic_table_init(&te, &base, 0u) == VOS_ELASTIC_OK, "table init");
-  CHECK_MSG(vos_elastic_table_stage_swap(&te, &bad_order, 1u, 1) == VOS_ELASTIC_ERR_INVALID,
+  struct vos_elastic_table_exec table;
+  CHECK_MSG(vos_elastic_table_init(&table, &base, 0u) == VOS_ELASTIC_OK, "table init");
+  CHECK_MSG(vos_elastic_table_stage_swap(&table, &bad_order, 1u, 1) == VOS_ELASTIC_ERR_INVALID,
             "wrong table order must be refused at swap stage");
-  CHECK_MSG(vos_elastic_table_stage_swap(&te, &perm, 1u, 1) == VOS_ELASTIC_OK,
+  CHECK_MSG(vos_elastic_table_stage_swap(&table, &permutation, 1u, 1) == VOS_ELASTIC_OK,
             "stage valid permutation");
 
   uint8_t swapped = 0u;
-  CHECK_MSG(vos_elastic_table_advance(&te, &swapped) == VOS_ELASTIC_OK && swapped == 0u &&
-                te.active_frame.slots[1].tenant == 20u && te.rung_index == 0u,
+  CHECK_MSG(vos_elastic_table_advance(&table, &swapped) == VOS_ELASTIC_OK && swapped == 0u &&
+                table.active_frame.slots[1].tenant == 20u && table.rung_index == 0u,
             "swap must not occur mid-frame at slot 1");
-  CHECK_MSG(vos_elastic_table_advance(&te, &swapped) == VOS_ELASTIC_OK && swapped == 0u &&
-                te.active_frame.slots[2].tenant == 30u,
+  CHECK_MSG(vos_elastic_table_advance(&table, &swapped) == VOS_ELASTIC_OK && swapped == 0u &&
+                table.active_frame.slots[2].tenant == 30u,
             "swap must not occur mid-frame at slot 2");
-  CHECK_MSG(vos_elastic_table_advance(&te, &swapped) == VOS_ELASTIC_OK && swapped == 1u &&
-                te.exec.cursor == 0u && te.exec.frame_index == 1u &&
-                te.active_frame.slots[1].tenant == 30u && te.rung_index == 1u,
+  CHECK_MSG(vos_elastic_table_advance(&table, &swapped) == VOS_ELASTIC_OK && swapped == 1u &&
+                table.exec.cursor == 0u && table.exec.frame_index == 1u &&
+                table.active_frame.slots[1].tenant == 30u && table.rung_index == 1u,
             "atomic table swap must occur at major-frame boundary");
   return 0;
 }
 
 static int test_same_label_group_rotation(void)
 {
-  const struct vos_machine m = make_test_machine();
-  struct vos_same_label_group g = {0};
-  g.tenant = 5u;
-  g.label = 42u;
-  g.count = 3u;
-  g.cursor = 0u;
+  const struct vos_machine machine = make_test_machine();
+  struct vos_same_label_group group = {0};
+  group.tenant = 5u;
+  group.label = 42u;
+  group.count = 3u;
+  group.cursor = 0u;
   for (uint32_t i = 0u; i < 3u; ++i) {
-    g.members[i].partition_idx = i;
-    g.members[i].label = 42u;
-    g.members[i].app_id = 1u;
-    g.members[i].ctx = make_test_context(i + 1u);
+    group.members[i].partition_idx = i;
+    group.members[i].label = 42u;
+    group.members[i].app_id = 1u;
+    group.members[i].ctx = make_test_context(i + 1u);
   }
   struct vos_context post = {0};
   struct vos_restore_receipt receipt = {0};
-  CHECK_MSG(vos_group_rotate_next(&g, &m, &post, &receipt) == VOS_ELASTIC_OK &&
-                g.cursor == 1u && receipt.vmclear_executed == 0u &&
-                post.csr[1] == g.members[0].ctx.csr[1] &&
-                post.csr[0] == g.members[1].ctx.csr[0] &&
-                post.pending == g.members[1].ctx.pending,
+  CHECK_MSG(vos_group_rotate_next(&group, &machine, &post, &receipt) == VOS_ELASTIC_OK &&
+                group.cursor == 1u && receipt.vmclear_executed == 0u &&
+                post.csr[1] == group.members[0].ctx.csr[1] &&
+                post.csr[0] == group.members[1].ctx.csr[0] &&
+                post.pending == group.members[1].ctx.pending,
             "same-label rotation must omit vmclear and swap pending/restorable CSRs");
 
-  g.members[2].label = 99u;
-  CHECK_MSG(vos_group_rotate_next(&g, &m, &post, &receipt) == VOS_ELASTIC_ERR_INVALID,
+  group.members[2].label = 99u;
+  CHECK_MSG(vos_group_rotate_next(&group, &machine, &post, &receipt) == VOS_ELASTIC_ERR_INVALID,
             "cross-label group member must be refused");
   return 0;
 }
 
 static struct vos_elastic_decl make_test_decl(void)
 {
-  struct vos_elastic_decl d = {0};
-  d.count = 3u;
-  d.weights[0] = 1u;
-  d.weights[1] = 2u;
-  d.weights[2] = 3u;
-  d.requests[0] = 4u;
-  d.requests[1] = 4u;
-  d.requests[2] = 4u;
-  d.app_ids[0] = 10u;
-  d.app_ids[1] = 20u;
-  d.app_ids[2] = 10u;
-  d.focus_weight = 2u;
-  d.focus_request = 4u;
-  d.call_interval = 2u;
-  d.yield_bound = 2u;
-  d.step_cost = 5u;
-  d.width_count = 1u;
-  d.widths[0] = 100u;
-  d.core_count = 1u;
-  d.cores[0] = 0u;
-  d.dormant[0][0] = 1u;
-  d.dormant[1][0] = 1u;
-  d.dormant[2][0] = 0u;
-  d.vmclear_cost = 3u;
-  d.machine = make_test_machine();
-  return d;
+  struct vos_elastic_decl domain = {0};
+  domain.count = 3u;
+  domain.weights[0] = 1u;
+  domain.weights[1] = 2u;
+  domain.weights[2] = 3u;
+  domain.requests[0] = 4u;
+  domain.requests[1] = 4u;
+  domain.requests[2] = 4u;
+  domain.app_ids[0] = 10u;
+  domain.app_ids[1] = 20u;
+  domain.app_ids[2] = 10u;
+  domain.focus_weight = 2u;
+  domain.focus_request = 4u;
+  domain.call_interval = 2u;
+  domain.yield_bound = 2u;
+  domain.step_cost = 5u;
+  domain.width_count = 1u;
+  domain.widths[0] = 100u;
+  domain.core_count = 1u;
+  domain.cores[0] = 0u;
+  domain.dormant[0][0] = 1u;
+  domain.dormant[1][0] = 1u;
+  domain.dormant[2][0] = 0u;
+  domain.vmclear_cost = 3u;
+  domain.machine = make_test_machine();
+  return domain;
 }
 
 static int test_eevdf_dispatch_vmclear_boundary_and_leave(void)
 {
-  const struct vos_elastic_decl d = make_test_decl();
-  CHECK_MSG(vos_elastic_decl_admits(&d) == VOS_ELASTIC_OK, "decl admits");
-  CHECK_MSG(vos_elastic_call_bound(&d) == 4u && vos_elastic_boundary_need(&d) == 11u,
+  const struct vos_elastic_decl domain = make_test_decl();
+  CHECK_MSG(vos_elastic_decl_admits(&domain) == VOS_ELASTIC_OK, "decl admits");
+  CHECK_MSG(vos_elastic_call_bound(&domain) == 4u && vos_elastic_boundary_need(&domain) == 11u,
             "call_bound=4 and boundary_need=11");
 
-  struct vos_elastic_domain_state st;
-  CHECK_MSG(vos_elastic_init_state(&d, &st, 0u, 0x3u) == VOS_ELASTIC_OK, "init state");
+  struct vos_elastic_domain_state state;
+  CHECK_MSG(vos_elastic_init_state(&domain, &state, 0u, 0x3u) == VOS_ELASTIC_OK, "init state");
   for (uint32_t i = 0u; i < 3u; ++i) {
-    st.contexts[i].arch = make_test_context(i + 1u);
+    state.contexts[i].arch = make_test_context(i + 1u);
   }
-  CHECK_MSG(vos_rat_eq(vos_elastic_sum_competing_lag(&d, &st), vos_rat_make(0, 1)),
+  CHECK_MSG(vos_rat_eq(vos_elastic_sum_competing_lag(&domain, &state), vos_rat_make(0, 1)),
             "fresh zero-sum lag");
 
   /* Member 2 has no dormant placement on core 0. */
-  st.contexts[0].sm.request_cell =
+  state.contexts[0].sm.request_cell =
       (struct vos_session_request){.kind = VOS_SREQ_LAUNCH, .member = 2u, .core = 0u};
-  CHECK_MSG(vos_elastic_enact_session_request(&d, &st) == VOS_ELASTIC_ERR_NOT_PLACED &&
-                !st.contexts[2].dispatch.active,
+  CHECK_MSG(vos_elastic_enact_session_request(&domain, &state) == VOS_ELASTIC_ERR_NOT_PLACED &&
+                !state.contexts[2].dispatch.active,
             "unplaced launch must refuse");
 
-  CHECK_MSG(vos_rat_eq(st.contexts[1].dispatch.deadline, vos_rat_make(5, 1)),
+  CHECK_MSG(vos_rat_eq(state.contexts[1].dispatch.deadline, vos_rat_make(5, 1)),
             "cooperative deadline includes the sink yield bound");
-  enum vos_yield_outcome out = VOS_YIELD_CONTINUE;
+  enum vos_yield_outcome outcome = VOS_YIELD_CONTINUE;
   int32_t next = -1;
   struct vos_context post = {0};
   struct vos_restore_receipt receipt = {0};
-  CHECK_MSG(vos_elastic_invoke_pc_yield(&d, &st, 1, 0u, 100u, &out, &next, &post, &receipt) ==
+  CHECK_MSG(vos_elastic_invoke_pc_yield(&domain, &state, 1, 0u, 100u,
+                                        &outcome, &next, &post, &receipt) ==
                 VOS_ELASTIC_OK &&
-                out == VOS_YIELD_SWITCHED && next == 1,
+                outcome == VOS_YIELD_SWITCHED && next == 1,
             "initial dispatch selects member 1");
 
   /* Two ticks used of four requested, with at least eleven left. */
-  CHECK_MSG(vos_elastic_invoke_pc_yield(&d, &st, 1, 2u, 100u, &out, &next, &post, &receipt) ==
+  CHECK_MSG(vos_elastic_invoke_pc_yield(&domain, &state, 1, 2u, 100u,
+                                        &outcome, &next, &post, &receipt) ==
                 VOS_ELASTIC_OK &&
-                out == VOS_YIELD_CONTINUE && st.current == 1,
+                outcome == VOS_YIELD_CONTINUE && state.current == 1,
             "tentative yield continues within request and boundary");
 
   /* Ten ticks left cannot cover the eleven-tick boundary bound. */
-  CHECK_MSG(vos_elastic_invoke_pc_yield(&d, &st, 1, 2u, 10u, &out, &next, &post, &receipt) ==
+  CHECK_MSG(vos_elastic_invoke_pc_yield(&domain, &state, 1, 2u, 10u,
+                                        &outcome, &next, &post, &receipt) ==
                 VOS_ELASTIC_OK &&
-                out == VOS_YIELD_SWITCH_REQUESTED && st.current == 1,
+                outcome == VOS_YIELD_SWITCH_REQUESTED && state.current == 1,
             "boundary overrun must request switch");
-  CHECK_MSG(vos_elastic_invoke_pc_yield(&d, &st, 0, 2u, 10u, &out, &next, &post, &receipt) ==
+  CHECK_MSG(vos_elastic_invoke_pc_yield(&domain, &state, 0, 2u, 10u,
+                                        &outcome, &next, &post, &receipt) ==
                 VOS_ELASTIC_ERR_BOUNDARY,
             "boundary overrun must be refused on dispatch step");
 
   /* The second tentative yield switches from app 20 to app 10 and runs vmclear. */
-  CHECK_MSG(vos_elastic_invoke_pc_yield(&d, &st, 1, 2u, 100u, &out, &next, &post, &receipt) ==
+  CHECK_MSG(vos_elastic_invoke_pc_yield(&domain, &state, 1, 2u, 100u,
+                                        &outcome, &next, &post, &receipt) ==
                 VOS_ELASTIC_OK &&
-                out == VOS_YIELD_SWITCHED && next == 0,
+                outcome == VOS_YIELD_SWITCHED && next == 0,
             "repeated tentative backstop switches to member 0");
   CHECK_MSG(receipt.vmclear_executed == 1u && post.csr[1] == 0u,
             "cross-app switch must execute vmclear");
-  CHECK_MSG(vos_rat_eq(vos_elastic_sum_competing_lag(&d, &st), vos_rat_make(0, 1)),
+  CHECK_MSG(vos_rat_eq(vos_elastic_sum_competing_lag(&domain, &state), vos_rat_make(0, 1)),
             "charge preserves zero-sum lag");
 
   /* Same-app step between member 0 (app 10) and member 2 (app 10) elides vmclear. */
-  CHECK_MSG(vos_elastic_context_step(&d, &st, 0u, 2u, &post, &receipt) == VOS_ELASTIC_OK &&
-                receipt.vmclear_executed == 0u && post.csr[1] == st.contexts[0].arch.csr[1],
+  CHECK_MSG(vos_elastic_context_step(&domain, &state, 0u, 2u, &post, &receipt) == VOS_ELASTIC_OK &&
+                receipt.vmclear_executed == 0u && post.csr[1] == state.contexts[0].arch.csr[1],
             "same-app step elides vmclear");
 
   /* Charging member 1 six ticks gives vtime 2, eligibility (0, 3) and
    * lag (+2, -2). When member 0 leaves, add its lag / remaining weight
    * (2 / 2) to vtime. Member 1 becomes eligible at 3. Without the adjustment,
    * vtime stays at 2 and the selector returns -1. */
-  struct vos_elastic_domain_state leave_st;
-  CHECK_MSG(vos_elastic_init_state(&d, &leave_st, 0u, 0x3u) == VOS_ELASTIC_OK, "leave init");
-  leave_st.current = 1;
-  CHECK_MSG(vos_elastic_invoke_pc_yield(&d, &leave_st, 0, 6u, 100u, &out, &next, &post, &receipt) ==
+  struct vos_elastic_domain_state leave_state;
+  CHECK_MSG(vos_elastic_init_state(&domain, &leave_state, 0u, 0x3u) == VOS_ELASTIC_OK, "leave init");
+  leave_state.current = 1;
+  CHECK_MSG(vos_elastic_invoke_pc_yield(&domain, &leave_state, 0, 6u, 100u,
+                                        &outcome, &next, &post, &receipt) ==
                 VOS_ELASTIC_OK,
             "charge member 1");
-  CHECK_MSG(vos_elastic_published_leave(&d, &leave_st, 0u) == VOS_ELASTIC_OK,
+  CHECK_MSG(vos_elastic_published_leave(&domain, &leave_state, 0u) == VOS_ELASTIC_OK,
             "published leave of member 0");
-  CHECK_MSG(vos_rat_eq(vos_elastic_sum_competing_lag(&d, &leave_st), vos_rat_make(0, 1)),
+  CHECK_MSG(vos_rat_eq(vos_elastic_sum_competing_lag(&domain, &leave_state), vos_rat_make(0, 1)),
             "published leave must preserve zero-sum lag");
-  CHECK_MSG(vos_elastic_select(&d, &leave_st) == 1,
+  CHECK_MSG(vos_elastic_select(&domain, &leave_state) == 1,
             "dropped EEVDF leave adjustment causes starvation of eligible member");
 
   /* The cooperative lag bound includes the separate sink budget. */
-  const struct vos_rat bound = vos_elastic_lag_bound(&d);
+  const struct vos_rat bound = vos_elastic_lag_bound(&domain);
   CHECK_MSG(vos_rat_eq(bound, vos_rat_make(10, 1)), "lag bound includes the sink yield bound");
-  for (uint32_t i = 0u; i < d.count; ++i) {
-    if (st.contexts[i].dispatch.active && st.contexts[i].dispatch.pending) {
-      const struct vos_rat lag_i = vos_rat_abs(vos_elastic_accounting_lag(&d, &st, i));
-      CHECK_MSG(vos_rat_cmp(lag_i, bound) <= 0, "accounting lag within cooperative bound");
+  for (uint32_t i = 0u; i < domain.count; ++i) {
+    if (state.contexts[i].dispatch.active && state.contexts[i].dispatch.pending) {
+      const struct vos_rat member_lag = vos_rat_abs(vos_elastic_accounting_lag(&domain, &state, i));
+      CHECK_MSG(vos_rat_cmp(member_lag, bound) <= 0, "accounting lag within cooperative bound");
     }
   }
 
-  struct vos_elastic_decl focused = d;
+  struct vos_elastic_decl focused = domain;
   focused.focus_request = UINT32_MAX;
   const int64_t padded_focus = (int64_t)UINT32_MAX + 6;
   CHECK_MSG(vos_rat_eq(vos_elastic_lag_bound(&focused), vos_rat_make(padded_focus, 1)),
             "lag bound includes the largest focused request without wrapping");
-  CHECK_MSG(vos_elastic_init_state(&d, &st, 0u, 0x3u) == VOS_ELASTIC_OK &&
-                vos_elastic_reweight(&d, &focused, &st, 1u, 1u) == VOS_ELASTIC_OK &&
-                vos_rat_eq(st.contexts[1].dispatch.deadline, vos_rat_make(padded_focus, 2)),
+  CHECK_MSG(vos_elastic_init_state(&domain, &state, 0u, 0x3u) == VOS_ELASTIC_OK &&
+                vos_elastic_reweight(&domain, &focused, &state, 1u, 1u) == VOS_ELASTIC_OK &&
+                vos_rat_eq(state.contexts[1].dispatch.deadline, vos_rat_make(padded_focus, 2)),
             "focused deadline includes the sink and preserves the widened request");
   return 0;
 }
@@ -325,49 +339,51 @@ static int test_eevdf_dispatch_vmclear_boundary_and_leave(void)
 static int run_eevdf_trace(void)
 {
   /* Replay the exact 3-member cooperative trace and emit rational state lines. */
-  struct vos_elastic_decl d = make_test_decl();
-  d.weights[0] = 1u;
-  d.weights[1] = 9u;
-  d.weights[2] = 90u;
-  d.requests[0] = 4u;
-  d.requests[1] = 1u;
-  d.requests[2] = 4u;
-  d.app_ids[0] = 0u;
-  d.app_ids[1] = 1u;
-  d.app_ids[2] = 2u;
+  struct vos_elastic_decl domain = make_test_decl();
+  domain.weights[0] = 1u;
+  domain.weights[1] = 9u;
+  domain.weights[2] = 90u;
+  domain.requests[0] = 4u;
+  domain.requests[1] = 1u;
+  domain.requests[2] = 4u;
+  domain.app_ids[0] = 0u;
+  domain.app_ids[1] = 1u;
+  domain.app_ids[2] = 2u;
 
-  struct vos_elastic_domain_state st;
-  if (vos_elastic_init_state(&d, &st, 0u, 0x7u) != VOS_ELASTIC_OK) {
+  struct vos_elastic_domain_state state;
+  if (vos_elastic_init_state(&domain, &state, 0u, 0x7u) != VOS_ELASTIC_OK) {
     return 2;
   }
   const uint32_t steps[6] = {9u, 1u, 1u, 6u, 6u, 6u};
   for (uint32_t k = 0u; k < 6u; ++k) {
-    enum vos_yield_outcome out = VOS_YIELD_CONTINUE;
+    enum vos_yield_outcome outcome = VOS_YIELD_CONTINUE;
     int32_t next = -1;
     struct vos_context post = {0};
     struct vos_restore_receipt receipt = {0};
-    if (st.current < 0) {
-      if (vos_elastic_invoke_pc_yield(&d, &st, 0, 0u, 100u, &out, &next, &post, &receipt) !=
+    if (state.current < 0) {
+      if (vos_elastic_invoke_pc_yield(&domain, &state, 0, 0u, 100u,
+                                      &outcome, &next, &post, &receipt) !=
           VOS_ELASTIC_OK) {
         return 2;
       }
     }
-    const uint32_t cur = (uint32_t)st.current;
-    if (vos_elastic_invoke_pc_yield(&d, &st, 0, steps[k], 100u, &out, &next, &post, &receipt) !=
+    const uint32_t current = (uint32_t)state.current;
+    if (vos_elastic_invoke_pc_yield(&domain, &state, 0, steps[k], 100u,
+                                    &outcome, &next, &post, &receipt) !=
         VOS_ELASTIC_OK) {
       return 2;
     }
-    const struct vos_rat sum = vos_elastic_sum_competing_lag(&d, &st);
-    const struct vos_rat l0 = vos_elastic_accounting_lag(&d, &st, 0u);
-    const struct vos_rat l1 = vos_elastic_accounting_lag(&d, &st, 1u);
-    const struct vos_rat l2 = vos_elastic_accounting_lag(&d, &st, 2u);
+    const struct vos_rat sum = vos_elastic_sum_competing_lag(&domain, &state);
+    const struct vos_rat lag0 = vos_elastic_accounting_lag(&domain, &state, 0u);
+    const struct vos_rat lag1 = vos_elastic_accounting_lag(&domain, &state, 1u);
+    const struct vos_rat lag2 = vos_elastic_accounting_lag(&domain, &state, 2u);
     printf("STEP %u cur=%u next=%d vmclear=%u v=%lld/%lld sum=%lld/%lld l0=%lld/%lld l1=%lld/%lld l2=%lld/%lld\n",
-           k, cur, next, (unsigned)receipt.vmclear_executed,
-           (long long)st.contexts[0].sm.vtime.num, (long long)st.contexts[0].sm.vtime.den,
+           k, current, next, (unsigned)receipt.vmclear_executed,
+           (long long)state.contexts[0].sm.vtime.num, (long long)state.contexts[0].sm.vtime.den,
            (long long)sum.num, (long long)sum.den,
-           (long long)l0.num, (long long)l0.den,
-           (long long)l1.num, (long long)l1.den,
-           (long long)l2.num, (long long)l2.den);
+           (long long)lag0.num, (long long)lag0.den,
+           (long long)lag1.num, (long long)lag1.den,
+           (long long)lag2.num, (long long)lag2.den);
   }
   return 0;
 }

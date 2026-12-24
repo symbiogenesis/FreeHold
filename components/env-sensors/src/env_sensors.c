@@ -4,13 +4,13 @@
 #include <stddef.h>
 #include <string.h>
 
-static int find_sensor_index(const struct vos_es_inventory *inv, uint32_t sensor_id,
-                             uint32_t *out_idx)
+static int find_sensor_index(const struct vos_es_inventory *inventory, uint32_t sensor_id,
+                             uint32_t *out_index)
 {
-    for (uint32_t i = 0u; i < inv->sensor_count; ++i) {
-        if (inv->sensors[i].sensor_id == sensor_id) {
-            if (out_idx != NULL) {
-                *out_idx = i;
+    for (uint32_t i = 0u; i < inventory->sensor_count; ++i) {
+        if (inventory->sensors[i].sensor_id == sensor_id) {
+            if (out_index != NULL) {
+                *out_index = i;
             }
             return 1;
         }
@@ -18,65 +18,65 @@ static int find_sensor_index(const struct vos_es_inventory *inv, uint32_t sensor
     return 0;
 }
 
-static enum vos_es_status validate_supply_cfg(const struct vos_es_supply_cfg *s)
+static enum vos_es_status validate_supply_cfg(const struct vos_es_supply_cfg *supply)
 {
-    if (s->voltage_min_uv == 0u || s->voltage_min_uv >= s->voltage_max_uv ||
-        s->hysteresis_uv == 0u ||
-        s->hysteresis_uv >= (s->voltage_max_uv - s->voltage_min_uv)) {
+    if (supply->voltage_min_uv == 0u || supply->voltage_min_uv >= supply->voltage_max_uv ||
+        supply->hysteresis_uv == 0u ||
+        supply->hysteresis_uv >= (supply->voltage_max_uv - supply->voltage_min_uv)) {
         return VOS_ES_ERR_INVALID_BANDS;
     }
     return VOS_ES_OK;
 }
 
-static enum vos_es_status validate_clock_cfg(const struct vos_es_clock_cfg *c)
+static enum vos_es_status validate_clock_cfg(const struct vos_es_clock_cfg *clock)
 {
-    if (c->adaptive_ref != 0u) {
+    if (clock->adaptive_ref != 0u) {
         return VOS_ES_ERR_MUTABLE_POLICY;
     }
-    if (c->period_min_ps == 0u || c->period_min_ps > c->period_max_ps ||
-        c->high_min_ps == 0u || c->high_min_ps > c->high_max_ps ||
-        c->low_min_ps == 0u || c->low_min_ps > c->low_max_ps ||
-        c->high_max_ps >= c->period_max_ps || c->low_max_ps >= c->period_max_ps ||
-        c->missing_edge_max_ps == 0u || c->observer_clock_id == 0u) {
+    if (clock->period_min_ps == 0u || clock->period_min_ps > clock->period_max_ps ||
+        clock->high_min_ps == 0u || clock->high_min_ps > clock->high_max_ps ||
+        clock->low_min_ps == 0u || clock->low_min_ps > clock->low_max_ps ||
+        clock->high_max_ps >= clock->period_max_ps || clock->low_max_ps >= clock->period_max_ps ||
+        clock->missing_edge_max_ps == 0u || clock->observer_clock_id == 0u) {
         return VOS_ES_ERR_INVALID_BANDS;
     }
-    if ((uint64_t)c->high_min_ps + (uint64_t)c->low_min_ps > (uint64_t)c->period_max_ps ||
-        (uint64_t)c->period_min_ps > (uint64_t)c->high_max_ps + (uint64_t)c->low_max_ps) {
+    if ((uint64_t)clock->high_min_ps + (uint64_t)clock->low_min_ps > (uint64_t)clock->period_max_ps ||
+        (uint64_t)clock->period_min_ps > (uint64_t)clock->high_max_ps + (uint64_t)clock->low_max_ps) {
         return VOS_ES_ERR_INVALID_BANDS;
     }
-    if (c->duty_min_permille == 0u || c->duty_min_permille > c->duty_max_permille ||
-        c->duty_max_permille >= 1000u) {
+    if (clock->duty_min_permille == 0u || clock->duty_min_permille > clock->duty_max_permille ||
+        clock->duty_max_permille >= 1000u) {
         return VOS_ES_ERR_INVALID_BANDS;
     }
-    if ((uint64_t)c->duty_min_permille * (uint64_t)c->period_min_ps >
-            (uint64_t)c->high_max_ps * 1000ULL ||
-        (uint64_t)c->high_min_ps * 1000ULL >
-            (uint64_t)c->duty_max_permille * (uint64_t)c->period_max_ps) {
+    if ((uint64_t)clock->duty_min_permille * (uint64_t)clock->period_min_ps >
+            (uint64_t)clock->high_max_ps * 1000ULL ||
+        (uint64_t)clock->high_min_ps * 1000ULL >
+            (uint64_t)clock->duty_max_permille * (uint64_t)clock->period_max_ps) {
         return VOS_ES_ERR_INVALID_BANDS;
     }
     return VOS_ES_OK;
 }
 
-static enum vos_es_status validate_timing_cfg(const struct vos_es_timing_cfg *t)
+static enum vos_es_status validate_timing_cfg(const struct vos_es_timing_cfg *timing)
 {
-    if (t->samples_operand != 0u || t->fixed_public_excitation == 0u) {
+    if (timing->samples_operand != 0u || timing->fixed_public_excitation == 0u) {
         return VOS_ES_ERR_MUTABLE_POLICY;
     }
-    if (t->slack_min_ps == 0u || t->correspondence_qualified == 0u) {
+    if (timing->slack_min_ps == 0u || timing->correspondence_qualified == 0u) {
         return VOS_ES_ERR_INVALID_BANDS;
     }
     return VOS_ES_OK;
 }
 
-static enum vos_es_status validate_optical_cfg(const struct vos_es_optical_cfg *o)
+static enum vos_es_status validate_optical_cfg(const struct vos_es_optical_cfg *optical)
 {
-    if (o->occludes_backside != 0u) {
+    if (optical->occludes_backside != 0u) {
         return VOS_ES_ERR_BACKSIDE_OCCLUSION;
     }
-    if (o->photocurrent_trip_na == 0u ||
-        o->dark_current_max_na >= o->photocurrent_trip_na ||
-        o->site_pitch_um == 0u ||
-        o->site_pitch_um > o->max_site_pitch_um) {
+    if (optical->photocurrent_trip_na == 0u ||
+        optical->dark_current_max_na >= optical->photocurrent_trip_na ||
+        optical->site_pitch_um == 0u ||
+        optical->site_pitch_um > optical->max_site_pitch_um) {
         return VOS_ES_ERR_INVALID_BANDS;
     }
     return VOS_ES_OK;
@@ -115,36 +115,37 @@ enum vos_es_status vos_es_validate_sensor(const struct vos_es_sensor *sensor)
     }
 }
 
-enum vos_es_status vos_es_check_dependencies(const struct vos_es_inventory *inv)
+enum vos_es_status vos_es_check_dependencies(const struct vos_es_inventory *inventory)
 {
-    if (inv == NULL || inv->sensor_count == 0u || inv->sensor_count > VOS_ES_MAX_SENSORS) {
+    if (inventory == NULL || inventory->sensor_count == 0u ||
+        inventory->sensor_count > VOS_ES_MAX_SENSORS) {
         return VOS_ES_ERR_INVALID_ARG;
     }
 
-    for (uint32_t i = 0u; i < inv->sensor_count; ++i) {
-        const struct vos_es_sensor *s = &inv->sensors[i];
-        if (s->dep_count > VOS_ES_MAX_DEPS) {
+    for (uint32_t i = 0u; i < inventory->sensor_count; ++i) {
+        const struct vos_es_sensor *sensor = &inventory->sensors[i];
+        if (sensor->dep_count > VOS_ES_MAX_DEPS) {
             return VOS_ES_ERR_INVALID_ARG;
         }
-        for (uint32_t j = i + 1u; j < inv->sensor_count; ++j) {
-            if (inv->sensors[j].sensor_id == s->sensor_id) {
+        for (uint32_t j = i + 1u; j < inventory->sensor_count; ++j) {
+            if (inventory->sensors[j].sensor_id == sensor->sensor_id) {
                 return VOS_ES_ERR_INVALID_ARG;
             }
         }
-        if (s->health_observer_id == s->sensor_id ||
-            s->ref_resource_id == s->resource_id ||
-            s->uses_only_guarded_liveness != 0u) {
+        if (sensor->health_observer_id == sensor->sensor_id ||
+            sensor->ref_resource_id == sensor->resource_id ||
+            sensor->uses_only_guarded_liveness != 0u) {
             return VOS_ES_ERR_SELF_OBSERVATION;
         }
-        if (s->family == VOS_ES_FAM_CLOCK && s->clock.is_rot_slow_clock != 0u &&
-            s->clock.observer_clock_id == s->resource_id) {
+        if (sensor->family == VOS_ES_FAM_CLOCK && sensor->clock.is_rot_slow_clock != 0u &&
+            sensor->clock.observer_clock_id == sensor->resource_id) {
             return VOS_ES_ERR_SELF_OBSERVATION;
         }
-        for (uint32_t d = 0u; d < s->dep_count; ++d) {
-            if (s->dep_sensor_ids[d] == s->sensor_id) {
+        for (uint32_t dependency = 0u; dependency < sensor->dep_count; ++dependency) {
+            if (sensor->dep_sensor_ids[dependency] == sensor->sensor_id) {
                 return VOS_ES_ERR_DEPENDENCY_CYCLE;
             }
-            if (!find_sensor_index(inv, s->dep_sensor_ids[d], NULL)) {
+            if (!find_sensor_index(inventory, sensor->dep_sensor_ids[dependency], NULL)) {
                 return VOS_ES_ERR_MISSING_DEPENDENCY;
             }
         }
@@ -152,40 +153,41 @@ enum vos_es_status vos_es_check_dependencies(const struct vos_es_inventory *inv)
 
     /* Bounded iterative 3-color DFS (0 = unvisited, 1 = active, 2 = done). */
     uint8_t color[VOS_ES_MAX_SENSORS];
-    uint32_t stack_idx[VOS_ES_MAX_SENSORS];
-    uint32_t stack_edge[VOS_ES_MAX_SENSORS];
+    uint32_t sensor_stack[VOS_ES_MAX_SENSORS];
+    uint32_t next_edge[VOS_ES_MAX_SENSORS];
     memset(color, 0, sizeof(color));
 
-    for (uint32_t start = 0u; start < inv->sensor_count; ++start) {
+    for (uint32_t start = 0u; start < inventory->sensor_count; ++start) {
         if (color[start] != 0u) {
             continue;
         }
-        uint32_t sp = 0u;
+        uint32_t depth = 0u;
         color[start] = 1u;
-        stack_idx[sp] = start;
-        stack_edge[sp] = 0u;
-        ++sp;
+        sensor_stack[depth] = start;
+        next_edge[depth] = 0u;
+        ++depth;
 
-        while (sp > 0u) {
-            const uint32_t cur = stack_idx[sp - 1u];
-            const uint32_t edge = stack_edge[sp - 1u];
-            const struct vos_es_sensor *cs = &inv->sensors[cur];
-            if (edge < cs->dep_count) {
-                stack_edge[sp - 1u] = edge + 1u;
-                uint32_t nxt = 0u;
-                (void)find_sensor_index(inv, cs->dep_sensor_ids[edge], &nxt);
-                if (color[nxt] == 1u) {
+        while (depth > 0u) {
+            const uint32_t current_index = sensor_stack[depth - 1u];
+            const uint32_t edge = next_edge[depth - 1u];
+            const struct vos_es_sensor *current_sensor = &inventory->sensors[current_index];
+            if (edge < current_sensor->dep_count) {
+                next_edge[depth - 1u] = edge + 1u;
+                uint32_t dependency_index = 0u;
+                (void)find_sensor_index(inventory, current_sensor->dep_sensor_ids[edge],
+                                        &dependency_index);
+                if (color[dependency_index] == 1u) {
                     return VOS_ES_ERR_DEPENDENCY_CYCLE;
                 }
-                if (color[nxt] == 0u) {
-                    color[nxt] = 1u;
-                    stack_idx[sp] = nxt;
-                    stack_edge[sp] = 0u;
-                    ++sp;
+                if (color[dependency_index] == 0u) {
+                    color[dependency_index] = 1u;
+                    sensor_stack[depth] = dependency_index;
+                    next_edge[depth] = 0u;
+                    ++depth;
                 }
             } else {
-                color[cur] = 2u;
-                --sp;
+                color[current_index] = 2u;
+                --depth;
             }
         }
     }
@@ -193,94 +195,96 @@ enum vos_es_status vos_es_check_dependencies(const struct vos_es_inventory *inv)
     return VOS_ES_OK;
 }
 
-static int sensor_covers_rail_site(const struct vos_es_sensor *s,
-                                   const struct vos_es_rail_spec *r,
+static int sensor_covers_rail_site(const struct vos_es_sensor *sensor,
+                                   const struct vos_es_rail_spec *rail,
                                    uint32_t site_id)
 {
-    return s->family == VOS_ES_FAM_SUPPLY &&
-           s->resource_id == r->rail_id &&
-           s->site_id == site_id &&
-           (s->affected_island_mask & r->island_mask) == r->island_mask &&
-           (r->reaches_rot == 0u || s->rot_self_fault != 0u);
+    return sensor->family == VOS_ES_FAM_SUPPLY &&
+           sensor->resource_id == rail->rail_id &&
+           sensor->site_id == site_id &&
+           (sensor->affected_island_mask & rail->island_mask) == rail->island_mask &&
+           (rail->reaches_rot == 0u || sensor->rot_self_fault != 0u);
 }
 
-static int sensor_covers_clock_site(const struct vos_es_sensor *s,
-                                    const struct vos_es_clock_spec *c,
+static int sensor_covers_clock_site(const struct vos_es_sensor *sensor,
+                                    const struct vos_es_clock_spec *clock,
                                     uint32_t site_id)
 {
-    return s->family == VOS_ES_FAM_CLOCK &&
-           s->resource_id == c->clock_id &&
-           s->site_id == site_id &&
-           (s->affected_island_mask & c->island_mask) == c->island_mask &&
-           (c->reaches_rot == 0u || s->rot_self_fault != 0u) &&
-           (c->is_rot_slow_clock == 0u || s->clock.is_rot_slow_clock != 0u);
+    return sensor->family == VOS_ES_FAM_CLOCK &&
+           sensor->resource_id == clock->clock_id &&
+           sensor->site_id == site_id &&
+           (sensor->affected_island_mask & clock->island_mask) == clock->island_mask &&
+           (clock->reaches_rot == 0u || sensor->rot_self_fault != 0u) &&
+           (clock->is_rot_slow_clock == 0u || sensor->clock.is_rot_slow_clock != 0u);
 }
 
-static int sensor_covers_datapath(const struct vos_es_sensor *s,
-                                  const struct vos_es_datapath_spec *d)
+static int sensor_covers_datapath(const struct vos_es_sensor *sensor,
+                                  const struct vos_es_datapath_spec *datapath)
 {
-    const uint32_t bit = (d->island_id < VOS_ES_MAX_ISLANDS) ? (1u << d->island_id) : 0u;
-    return s->family == VOS_ES_FAM_TIMING &&
-           s->resource_id == d->datapath_id &&
-           bit != 0u &&
-           (s->affected_island_mask & bit) == bit &&
-           (d->reaches_rot == 0u || s->rot_self_fault != 0u);
+    const uint32_t island_bit =
+        (datapath->island_id < VOS_ES_MAX_ISLANDS) ? (1u << datapath->island_id) : 0u;
+    return sensor->family == VOS_ES_FAM_TIMING &&
+           sensor->resource_id == datapath->datapath_id &&
+           island_bit != 0u &&
+           (sensor->affected_island_mask & island_bit) == island_bit &&
+           (datapath->reaches_rot == 0u || sensor->rot_self_fault != 0u);
 }
 
-enum vos_es_status vos_es_validate_topology(const struct vos_es_topology *topo,
-                                            const struct vos_es_inventory *inv)
+enum vos_es_status vos_es_validate_topology(const struct vos_es_topology *topology,
+                                            const struct vos_es_inventory *inventory)
 {
-    if (topo == NULL || inv == NULL) {
+    if (topology == NULL || inventory == NULL) {
         return VOS_ES_ERR_INVALID_ARG;
     }
-    if (topo->rail_count == 0u || topo->rail_count > VOS_ES_MAX_RAILS ||
-        topo->clock_count == 0u || topo->clock_count > VOS_ES_MAX_CLOCKS ||
-        topo->datapath_count == 0u || topo->datapath_count > VOS_ES_MAX_DATAPATHS ||
-        topo->region_count == 0u || topo->region_count > VOS_ES_MAX_REGIONS ||
-        inv->sensor_count == 0u || inv->sensor_count > VOS_ES_MAX_SENSORS) {
+    if (topology->rail_count == 0u || topology->rail_count > VOS_ES_MAX_RAILS ||
+        topology->clock_count == 0u || topology->clock_count > VOS_ES_MAX_CLOCKS ||
+        topology->datapath_count == 0u || topology->datapath_count > VOS_ES_MAX_DATAPATHS ||
+        topology->region_count == 0u || topology->region_count > VOS_ES_MAX_REGIONS ||
+        inventory->sensor_count == 0u || inventory->sensor_count > VOS_ES_MAX_SENSORS) {
         return VOS_ES_ERR_EMPTY_TOPOLOGY;
     }
-    if (topo->has_rot == 0u || topo->has_s0 == 0u || topo->has_s1 == 0u) {
+    if (topology->has_rot == 0u || topology->has_s0 == 0u || topology->has_s1 == 0u) {
         return VOS_ES_ERR_MISSING_BLOCK;
     }
 
-    uint32_t has_dp_rot = 0u;
-    uint32_t has_dp_s0 = 0u;
-    uint32_t has_dp_s1 = 0u;
-    for (uint32_t i = 0u; i < topo->datapath_count; ++i) {
-        if (topo->datapaths[i].block_class == VOS_ES_BLK_ROT) {
-            has_dp_rot = 1u;
-        } else if (topo->datapaths[i].block_class == VOS_ES_BLK_S0) {
-            has_dp_s0 = 1u;
-        } else if (topo->datapaths[i].block_class == VOS_ES_BLK_S1) {
-            has_dp_s1 = 1u;
+    uint32_t has_rot_datapath = 0u;
+    uint32_t has_s0_datapath = 0u;
+    uint32_t has_s1_datapath = 0u;
+    for (uint32_t i = 0u; i < topology->datapath_count; ++i) {
+        if (topology->datapaths[i].block_class == VOS_ES_BLK_ROT) {
+            has_rot_datapath = 1u;
+        } else if (topology->datapaths[i].block_class == VOS_ES_BLK_S0) {
+            has_s0_datapath = 1u;
+        } else if (topology->datapaths[i].block_class == VOS_ES_BLK_S1) {
+            has_s1_datapath = 1u;
         }
     }
-    if (has_dp_rot == 0u || has_dp_s0 == 0u || has_dp_s1 == 0u) {
+    if (has_rot_datapath == 0u || has_s0_datapath == 0u || has_s1_datapath == 0u) {
         return VOS_ES_ERR_MISSING_BLOCK;
     }
 
-    for (uint32_t i = 0u; i < inv->sensor_count; ++i) {
-        const enum vos_es_status st = vos_es_validate_sensor(&inv->sensors[i]);
-        if (st != VOS_ES_OK) {
-            return st;
+    for (uint32_t i = 0u; i < inventory->sensor_count; ++i) {
+        const enum vos_es_status status = vos_es_validate_sensor(&inventory->sensors[i]);
+        if (status != VOS_ES_OK) {
+            return status;
         }
     }
 
-    const enum vos_es_status dep_st = vos_es_check_dependencies(inv);
-    if (dep_st != VOS_ES_OK) {
-        return dep_st;
+    const enum vos_es_status dependency_status = vos_es_check_dependencies(inventory);
+    if (dependency_status != VOS_ES_OK) {
+        return dependency_status;
     }
 
-    for (uint32_t r = 0u; r < topo->rail_count; ++r) {
-        const struct vos_es_rail_spec *rail = &topo->rails[r];
+    for (uint32_t rail_index = 0u; rail_index < topology->rail_count; ++rail_index) {
+        const struct vos_es_rail_spec *rail = &topology->rails[rail_index];
         if (rail->site_count == 0u || rail->site_count > VOS_ES_MAX_SITES_PER_NODE) {
             return VOS_ES_ERR_UNCOVERED_RAIL;
         }
-        for (uint32_t si = 0u; si < rail->site_count; ++si) {
+        for (uint32_t site = 0u; site < rail->site_count; ++site) {
             int covered = 0;
-            for (uint32_t k = 0u; k < inv->sensor_count; ++k) {
-                if (sensor_covers_rail_site(&inv->sensors[k], rail, rail->site_ids[si])) {
+            for (uint32_t sensor_index = 0u; sensor_index < inventory->sensor_count; ++sensor_index) {
+                if (sensor_covers_rail_site(&inventory->sensors[sensor_index], rail,
+                                            rail->site_ids[site])) {
                     covered = 1;
                     break;
                 }
@@ -291,15 +295,16 @@ enum vos_es_status vos_es_validate_topology(const struct vos_es_topology *topo,
         }
     }
 
-    for (uint32_t c = 0u; c < topo->clock_count; ++c) {
-        const struct vos_es_clock_spec *clk = &topo->clocks[c];
-        if (clk->site_count == 0u || clk->site_count > VOS_ES_MAX_SITES_PER_NODE) {
+    for (uint32_t clock_index = 0u; clock_index < topology->clock_count; ++clock_index) {
+        const struct vos_es_clock_spec *clock = &topology->clocks[clock_index];
+        if (clock->site_count == 0u || clock->site_count > VOS_ES_MAX_SITES_PER_NODE) {
             return VOS_ES_ERR_UNCOVERED_CLOCK;
         }
-        for (uint32_t si = 0u; si < clk->site_count; ++si) {
+        for (uint32_t site = 0u; site < clock->site_count; ++site) {
             int covered = 0;
-            for (uint32_t k = 0u; k < inv->sensor_count; ++k) {
-                if (sensor_covers_clock_site(&inv->sensors[k], clk, clk->site_ids[si])) {
+            for (uint32_t sensor_index = 0u; sensor_index < inventory->sensor_count; ++sensor_index) {
+                if (sensor_covers_clock_site(&inventory->sensors[sensor_index], clock,
+                                             clock->site_ids[site])) {
                     covered = 1;
                     break;
                 }
@@ -310,11 +315,11 @@ enum vos_es_status vos_es_validate_topology(const struct vos_es_topology *topo,
         }
     }
 
-    for (uint32_t d = 0u; d < topo->datapath_count; ++d) {
-        const struct vos_es_datapath_spec *dp = &topo->datapaths[d];
+    for (uint32_t path_index = 0u; path_index < topology->datapath_count; ++path_index) {
+        const struct vos_es_datapath_spec *datapath = &topology->datapaths[path_index];
         int covered = 0;
-        for (uint32_t k = 0u; k < inv->sensor_count; ++k) {
-            if (sensor_covers_datapath(&inv->sensors[k], dp)) {
+        for (uint32_t sensor_index = 0u; sensor_index < inventory->sensor_count; ++sensor_index) {
+            if (sensor_covers_datapath(&inventory->sensors[sensor_index], datapath)) {
                 covered = 1;
                 break;
             }
@@ -324,23 +329,23 @@ enum vos_es_status vos_es_validate_topology(const struct vos_es_topology *topo,
         }
     }
 
-    for (uint32_t reg = 0u; reg < topo->region_count; ++reg) {
-        const struct vos_es_region_spec *lr = &topo->regions[reg];
-        if (lr->occludes_backside != 0u) {
+    for (uint32_t region_index = 0u; region_index < topology->region_count; ++region_index) {
+        const struct vos_es_region_spec *region = &topology->regions[region_index];
+        if (region->occludes_backside != 0u) {
             return VOS_ES_ERR_BACKSIDE_OCCLUSION;
         }
-        if (lr->gap_free == 0u || lr->declared_pitch_um == 0u) {
+        if (region->gap_free == 0u || region->declared_pitch_um == 0u) {
             return VOS_ES_ERR_UNCOVERED_REGION;
         }
         int covered = 0;
-        int pitch_bad = 0;
-        for (uint32_t k = 0u; k < inv->sensor_count; ++k) {
-            const struct vos_es_sensor *s = &inv->sensors[k];
-            if (s->family == VOS_ES_FAM_OPTICAL && s->resource_id == lr->region_id &&
-                (s->affected_island_mask & lr->island_mask) == lr->island_mask &&
-                (lr->reaches_rot == 0u || s->rot_self_fault != 0u)) {
-                if (s->optical.site_pitch_um > lr->declared_pitch_um) {
-                    pitch_bad = 1;
+        int pitch_exceeded = 0;
+        for (uint32_t sensor_index = 0u; sensor_index < inventory->sensor_count; ++sensor_index) {
+            const struct vos_es_sensor *sensor = &inventory->sensors[sensor_index];
+            if (sensor->family == VOS_ES_FAM_OPTICAL && sensor->resource_id == region->region_id &&
+                (sensor->affected_island_mask & region->island_mask) == region->island_mask &&
+                (region->reaches_rot == 0u || sensor->rot_self_fault != 0u)) {
+                if (sensor->optical.site_pitch_um > region->declared_pitch_um) {
+                    pitch_exceeded = 1;
                 } else {
                     covered = 1;
                     break;
@@ -348,7 +353,7 @@ enum vos_es_status vos_es_validate_topology(const struct vos_es_topology *topo,
             }
         }
         if (!covered) {
-            return pitch_bad ? VOS_ES_ERR_PITCH_VIOLATION : VOS_ES_ERR_UNCOVERED_REGION;
+            return pitch_exceeded ? VOS_ES_ERR_PITCH_VIOLATION : VOS_ES_ERR_UNCOVERED_REGION;
         }
     }
 
@@ -356,68 +361,68 @@ enum vos_es_status vos_es_validate_topology(const struct vos_es_topology *topo,
 }
 
 enum vos_es_status vos_es_controller_init(struct vos_es_controller *ctrl,
-                                          const struct vos_es_topology *topo,
-                                          const struct vos_es_inventory *inv)
+                                          const struct vos_es_topology *topology,
+                                          const struct vos_es_inventory *inventory)
 {
     if (ctrl == NULL) {
         return VOS_ES_ERR_INVALID_ARG;
     }
     memset(ctrl, 0, sizeof(*ctrl));
-    const enum vos_es_status st = vos_es_validate_topology(topo, inv);
-    if (st != VOS_ES_OK) {
-        return st;
+    const enum vos_es_status status = vos_es_validate_topology(topology, inventory);
+    if (status != VOS_ES_OK) {
+        return status;
     }
     ctrl->inventory_valid = 1u;
-    ctrl->inventory = *inv;
+    ctrl->inventory = *inventory;
     return VOS_ES_OK;
 }
 
-static enum vos_es_trip_class evaluate_one_sample(const struct vos_es_sensor *s,
-                                                  const struct vos_es_sample *smp)
+static enum vos_es_trip_class classify_sample(const struct vos_es_sensor *sensor,
+                                              const struct vos_es_sample *sample)
 {
-    (void)smp->sw_operand_value;
-    if (smp->sensor_disabled != 0u || smp->corrupt_constants != 0u ||
-        smp->open_or_stuck_line != 0u || smp->stopped_reference != 0u ||
-        smp->broken_transducer != 0u || smp->health_timeout != 0u) {
+    (void)sample->sw_operand_value;
+    if (sample->sensor_disabled != 0u || sample->corrupt_constants != 0u ||
+        sample->open_or_stuck_line != 0u || sample->stopped_reference != 0u ||
+        sample->broken_transducer != 0u || sample->health_timeout != 0u) {
         return VOS_ES_TRIP_SENSOR_FAULT;
     }
-    if (smp->transition_overrun != 0u) {
+    if (sample->transition_overrun != 0u) {
         return VOS_ES_TRIP_UNEXPECTED_DEACTIVATION;
     }
-    if (smp->physically_inactive != 0u) {
-        if (s->always_on == 0u && smp->table_off_authorized != 0u &&
-            smp->consumer_reset_isolated != 0u) {
+    if (sample->physically_inactive != 0u) {
+        if (sensor->always_on == 0u && sample->table_off_authorized != 0u &&
+            sample->consumer_reset_isolated != 0u) {
             return VOS_ES_TRIP_NONE;
         }
         return VOS_ES_TRIP_UNEXPECTED_DEACTIVATION;
     }
 
-    switch (s->family) {
+    switch (sensor->family) {
     case VOS_ES_FAM_SUPPLY:
-        if (smp->voltage_uv < s->supply.voltage_min_uv ||
-            smp->voltage_uv > s->supply.voltage_max_uv) {
+        if (sample->voltage_uv < sensor->supply.voltage_min_uv ||
+            sample->voltage_uv > sensor->supply.voltage_max_uv) {
             return VOS_ES_TRIP_SUPPLY_EXCURSION;
         }
         return VOS_ES_TRIP_NONE;
     case VOS_ES_FAM_CLOCK:
-        if (smp->clock_stopped != 0u ||
-            smp->period_ps < s->clock.period_min_ps ||
-            smp->period_ps > s->clock.period_max_ps ||
-            smp->high_ps < s->clock.high_min_ps ||
-            smp->high_ps > s->clock.high_max_ps ||
-            smp->low_ps < s->clock.low_min_ps ||
-            smp->low_ps > s->clock.low_max_ps ||
-            smp->edge_gap_ps > s->clock.missing_edge_max_ps) {
+        if (sample->clock_stopped != 0u ||
+            sample->period_ps < sensor->clock.period_min_ps ||
+            sample->period_ps > sensor->clock.period_max_ps ||
+            sample->high_ps < sensor->clock.high_min_ps ||
+            sample->high_ps > sensor->clock.high_max_ps ||
+            sample->low_ps < sensor->clock.low_min_ps ||
+            sample->low_ps > sensor->clock.low_max_ps ||
+            sample->edge_gap_ps > sensor->clock.missing_edge_max_ps) {
             return VOS_ES_TRIP_CLOCK_EXCURSION;
         }
         return VOS_ES_TRIP_NONE;
     case VOS_ES_FAM_TIMING:
-        if (smp->slack_ps < s->timing.slack_min_ps) {
+        if (sample->slack_ps < sensor->timing.slack_min_ps) {
             return VOS_ES_TRIP_TIMING_MARGIN;
         }
         return VOS_ES_TRIP_NONE;
     case VOS_ES_FAM_OPTICAL:
-        if (smp->photocurrent_na > s->optical.photocurrent_trip_na) {
+        if (sample->photocurrent_na > sensor->optical.photocurrent_trip_na) {
             return VOS_ES_TRIP_OPTICAL_ILLUMINATION;
         }
         return VOS_ES_TRIP_NONE;
@@ -443,8 +448,8 @@ enum vos_es_status vos_es_evaluate_step(struct vos_es_controller *ctrl,
     int rot_bite = 0;
 
     for (uint32_t i = 0u; i < sample_count; ++i) {
-        uint32_t idx = 0u;
-        if (!find_sensor_index(&ctrl->inventory, samples[i].sensor_id, &idx)) {
+        uint32_t sensor_index = 0u;
+        if (!find_sensor_index(&ctrl->inventory, samples[i].sensor_id, &sensor_index)) {
             ctrl->rot_latch = 1u;
             ctrl->rot_watchdog_bite = 1u;
             ctrl->reset_hold = 1u;
@@ -452,19 +457,19 @@ enum vos_es_status vos_es_evaluate_step(struct vos_es_controller *ctrl,
             ctrl->pending_firmware_consume = 1u;
             return VOS_ES_ERR_ROT_BITE;
         }
-        const struct vos_es_sensor *s = &ctrl->inventory.sensors[idx];
-        const enum vos_es_trip_class tc = evaluate_one_sample(s, &samples[i]);
-        if (tc != VOS_ES_TRIP_NONE) {
+        const struct vos_es_sensor *sensor = &ctrl->inventory.sensors[sensor_index];
+        const enum vos_es_trip_class trip_class = classify_sample(sensor, &samples[i]);
+        if (trip_class != VOS_ES_TRIP_NONE) {
             tripped = 1;
             ctrl->rot_latch = 1u;
-            ctrl->last_trip_class = (uint32_t)tc;
+            ctrl->last_trip_class = (uint32_t)trip_class;
             ctrl->pending_firmware_consume = 1u;
-            if (s->rot_self_fault != 0u) {
+            if (sensor->rot_self_fault != 0u) {
                 rot_bite = 1;
                 ctrl->rot_watchdog_bite = 1u;
                 ctrl->reset_hold = 1u;
             } else {
-                ctrl->frozen_island_mask |= s->affected_island_mask;
+                ctrl->frozen_island_mask |= sensor->affected_island_mask;
             }
         }
     }
@@ -559,23 +564,23 @@ enum vos_es_status vos_es_firmware_consume_event(struct vos_es_controller *ctrl,
         return VOS_ES_ERR_NO_HW_STOP;
     }
 
-    struct vos_es_attested_event rec;
-    memset(&rec, 0, sizeof(rec));
-    rec.trip_class = ctrl->last_trip_class;
-    rec.known_trip = (ctrl->last_trip_class != VOS_ES_TRIP_NONE &&
-                      ctrl->last_trip_class != VOS_ES_TRIP_UNKNOWN_RESET_OR_POWER_LOSS)
-                         ? 1u
-                         : 0u;
+    struct vos_es_attested_event event;
+    memset(&event, 0, sizeof(event));
+    event.trip_class = ctrl->last_trip_class;
+    event.known_trip = (ctrl->last_trip_class != VOS_ES_TRIP_NONE &&
+                        ctrl->last_trip_class != VOS_ES_TRIP_UNKNOWN_RESET_OR_POWER_LOSS)
+                           ? 1u
+                           : 0u;
     ctrl->recurrent_containment_count += 1u;
-    rec.recurrent_count = ctrl->recurrent_containment_count;
-    rec.lost_accounting_interval = ctrl->lost_accounting_interval;
+    event.recurrent_count = ctrl->recurrent_containment_count;
+    event.lost_accounting_interval = ctrl->lost_accounting_interval;
 
     if (ctrl->event_count < VOS_ES_MAX_ATTESTED_LOG) {
-        ctrl->events[ctrl->event_count] = rec;
+        ctrl->events[ctrl->event_count] = event;
         ctrl->event_count += 1u;
     }
     ctrl->pending_firmware_consume = 0u;
     ctrl->lost_accounting_interval = 0u;
-    *out_event = rec;
+    *out_event = event;
     return VOS_ES_OK;
 }

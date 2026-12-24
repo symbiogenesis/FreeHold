@@ -761,8 +761,8 @@ def _mutants(source: str) -> list[tuple[str, str, str]]:
         (
             "authority-editor-signing",
             replaced(
-                "ea->holds_exec_staged != 0u || ea->holds_signing_key != 0u ||",
-                "ea->holds_exec_staged != 0u || (0u && ea->holds_signing_key != 0u) ||",
+                "editor->holds_exec_staged != 0u || editor->holds_signing_key != 0u ||",
+                "editor->holds_exec_staged != 0u || (0u && editor->holds_signing_key != 0u) ||",
                 "authority-editor-signing",
             ),
             "editor holding signing key accepted",
@@ -770,8 +770,8 @@ def _mutants(source: str) -> list[tuple[str, str, str]]:
         (
             "authority-builder-exec",
             replaced(
-                "ba->diagnostics_ep_ok == 0u || ba->holds_exec_staged != 0u ||",
-                "ba->diagnostics_ep_ok == 0u || (0u && ba->holds_exec_staged != 0u) ||",
+                "builder->diagnostics_ep_ok == 0u || builder->holds_exec_staged != 0u ||",
+                "builder->diagnostics_ep_ok == 0u || (0u && builder->holds_exec_staged != 0u) ||",
                 "authority-builder-exec",
             ),
             "builder holding execute authority accepted",
@@ -779,8 +779,8 @@ def _mutants(source: str) -> list[tuple[str, str, str]]:
         (
             "profile-missing-recovery",
             replaced(
-                "pd->has_recovery_reserve == 0u || pd->has_confidentiality == 0u ||",
-                "(0u && pd->has_recovery_reserve == 0u) || pd->has_confidentiality == 0u ||",
+                "pool->has_recovery_reserve == 0u || pool->has_confidentiality == 0u ||",
+                "(0u && pool->has_recovery_reserve == 0u) || pool->has_confidentiality == 0u ||",
                 "profile-missing-recovery",
             ),
             "profile missing R-08-046 recovery reserve accepted",
@@ -806,12 +806,12 @@ def _mutants(source: str) -> list[tuple[str, str, str]]:
         (
             "stage-digest-mismatch",
             replaced(
-                "    if (!equal_hashes(&actual, expected_digest)) {\n"
-                "        abort_partial(ps);\n"
+                "    if (!equal_hashes(&actual_digest, expected_digest)) {\n"
+                "        clear_partial_stage(partial);\n"
                 "        return VOS_COMPAT_ERR_STAGING_DIGEST;\n"
                 "    }",
-                "    if (0 && !equal_hashes(&actual, expected_digest)) {\n"
-                "        abort_partial(ps);\n"
+                "    if (0 && !equal_hashes(&actual_digest, expected_digest)) {\n"
+                "        clear_partial_stage(partial);\n"
                 "        return VOS_COMPAT_ERR_STAGING_DIGEST;\n"
                 "    }",
                 "stage-digest-mismatch",
@@ -821,8 +821,8 @@ def _mutants(source: str) -> list[tuple[str, str, str]]:
         (
             "stage-mark-executable",
             replaced(
-                "    dst->executable = 0u;",
-                "    dst->executable = 1u;",
+                "    staged->executable = 0u;",
+                "    staged->executable = 1u;",
                 "stage-mark-executable",
             ),
             "staged object executable or digest mismatch",
@@ -830,11 +830,11 @@ def _mutants(source: str) -> list[tuple[str, str, str]]:
         (
             "epoch-wrap-instead-of-retire",
             replaced(
-                "    if (svc->epoch_retired != 0u || svc->next_job_epoch >= req_profile->epoch_limit) {\n"
+                "    if (svc->epoch_retired != 0u || svc->next_job_epoch >= requested_profile->epoch_limit) {\n"
                 "        svc->epoch_retired = 1u;\n"
                 "        return VOS_COMPAT_ERR_EPOCH_EXHAUSTED;\n"
                 "    }",
-                "    if (0u && (svc->epoch_retired != 0u || svc->next_job_epoch >= req_profile->epoch_limit)) {\n"
+                "    if (0u && (svc->epoch_retired != 0u || svc->next_job_epoch >= requested_profile->epoch_limit)) {\n"
                 "        svc->epoch_retired = 1u;\n"
                 "        return VOS_COMPAT_ERR_EPOCH_EXHAUSTED;\n"
                 "    }",
@@ -845,10 +845,10 @@ def _mutants(source: str) -> list[tuple[str, str, str]]:
         (
             "advance-budget-expansion",
             replaced(
-                "    if (steps_req > jb->step_budget || jb->steps_used > jb->step_budget - steps_req) {\n"
+                "    if (requested_steps > job->step_budget || job->steps_used > job->step_budget - requested_steps) {\n"
                 "        return VOS_COMPAT_ERR_BUDGET_EXPANSION;\n"
                 "    }",
-                "    if (0u && (steps_req > jb->step_budget || jb->steps_used > jb->step_budget - steps_req)) {\n"
+                "    if (0u && (requested_steps > job->step_budget || job->steps_used > job->step_budget - requested_steps)) {\n"
                 "        return VOS_COMPAT_ERR_BUDGET_EXPANSION;\n"
                 "    }",
                 "advance-budget-expansion",
@@ -859,15 +859,15 @@ def _mutants(source: str) -> list[tuple[str, str, str]]:
             "advance-pass-arena-exhaustion",
             replaced(
                 "    if (workset_bytes > arena_cap) {\n"
-                "        jb->stage = VOS_COMPAT_JOB_FAILED;\n"
-                "        memset(&jb->output_digest, 0, sizeof(jb->output_digest));\n"
-                "        jb->output_executable = 0u;\n"
+                "        job->stage = VOS_COMPAT_JOB_FAILED;\n"
+                "        memset(&job->output_digest, 0, sizeof(job->output_digest));\n"
+                "        job->output_executable = 0u;\n"
                 "        return VOS_COMPAT_ERR_PASS_ARENA_EXHAUSTED;\n"
                 "    }",
                 "    if (0u && workset_bytes > arena_cap) {\n"
-                "        jb->stage = VOS_COMPAT_JOB_FAILED;\n"
-                "        memset(&jb->output_digest, 0, sizeof(jb->output_digest));\n"
-                "        jb->output_executable = 0u;\n"
+                "        job->stage = VOS_COMPAT_JOB_FAILED;\n"
+                "        memset(&job->output_digest, 0, sizeof(job->output_digest));\n"
+                "        job->output_executable = 0u;\n"
                 "        return VOS_COMPAT_ERR_PASS_ARENA_EXHAUSTED;\n"
                 "    }",
                 "advance-pass-arena-exhaustion",
@@ -887,12 +887,12 @@ def _mutants(source: str) -> list[tuple[str, str, str]]:
             "cancel-interrupt-early-reusable",
             replaced(
                 "    if (interrupt_mid_sweep != 0u) {\n"
-                "        (void)vos_compat_lifecycle_step(lc, VOS_COMPAT_ACT_INTERRUPT, &lc);\n"
-                "        jb->lifecycle = lc;\n"
+                "        (void)vos_compat_lifecycle_step(lifecycle, VOS_COMPAT_ACT_INTERRUPT, &lifecycle);\n"
+                "        job->lifecycle = lifecycle;\n"
                 "        return VOS_COMPAT_ERR_LIFECYCLE_INTERRUPTED;\n"
                 "    }",
                 "    if (interrupt_mid_sweep != 0u) {\n"
-                "        jb->lifecycle = VOS_COMPAT_LC_REUSABLE;\n"
+                "        job->lifecycle = VOS_COMPAT_LC_REUSABLE;\n"
                 "        return VOS_COMPAT_ERR_LIFECYCLE_INTERRUPTED;\n"
                 "    }",
                 "cancel-interrupt-early-reusable",

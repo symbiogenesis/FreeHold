@@ -250,12 +250,12 @@ struct vos_es_controller {
 };
 
 enum vos_es_status vos_es_validate_sensor(const struct vos_es_sensor *sensor);
-enum vos_es_status vos_es_check_dependencies(const struct vos_es_inventory *inv);
-enum vos_es_status vos_es_validate_topology(const struct vos_es_topology *topo,
-                                            const struct vos_es_inventory *inv);
+enum vos_es_status vos_es_check_dependencies(const struct vos_es_inventory *inventory);
+enum vos_es_status vos_es_validate_topology(const struct vos_es_topology *topology,
+                                            const struct vos_es_inventory *inventory);
 enum vos_es_status vos_es_controller_init(struct vos_es_controller *ctrl,
-                                          const struct vos_es_topology *topo,
-                                          const struct vos_es_inventory *inv);
+                                          const struct vos_es_topology *topology,
+                                          const struct vos_es_inventory *inventory);
 enum vos_es_status vos_es_evaluate_step(struct vos_es_controller *ctrl,
                                         const struct vos_es_sample *samples,
                                         uint32_t sample_count,
