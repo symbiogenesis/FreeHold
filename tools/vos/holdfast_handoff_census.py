@@ -309,6 +309,78 @@ COVERAGE_SOURCES: Final = {
 }
 
 
+PACKET_SUCCESS_REVISION: Final = "aa48543fece6fe04ce1ec7507e23d0523fdef050"
+# The success path extends the packet proof to byte writes, payload copy and
+# result publication. Keep its proof and observation sources with the same
+# checked frontend, native export and handoff producers.
+PACKET_SUCCESS_SOURCES: Final = {
+    **COVERAGE_SOURCES,
+    "tools/rocq/native_stage0_ir.v": "9f3ae9416d8f42037dd9603b218b880546a6d0e9e7daa6efc4a079b391b9919b",
+    "tools/rocq/packet_span_layout.v": "aeaec5d123ca750759cddfea2206a814f89d1834e10411a0146230e3914b7512",
+    "tools/toolchain/PacketClightCopy.v": "1ab80d31c58b1a5e489df04cea208019dcc568df1796437717acb2f0d9805c02",
+    "tools/toolchain/PacketClightCoverage.v": "a0350792b23ffd6a461a20d3cd28906788ab3db0b1a18cb3481a260cd6f42cc4",
+    "tools/toolchain/PacketClightFill.v": "eb8bb8ed93657c7d6605640b78fcca97c41f20b3ddb4743cdf6aba4711379766",
+    "tools/toolchain/PacketClightGuards.v": "20d595f559943860dca87dfe4d1321c38032e33c177fd2e19c8d817db798a441",
+    "tools/toolchain/PacketClightHeader.v": "30224f329f2adf94c5e31dd6ee40c6e0642fcbe93a6e45f2bc86cc1b4ffe6aca",
+    "tools/toolchain/PacketClightPublish.v": "16733be280814b19c0ec89a1ed1b8c5a36ae4cf9748b68d577d7eb1e6eaf898b",
+    "tools/toolchain/PacketClightWrite.v": "c49d0a3f17cff75f8428e452f2fb33682d42403b81f4659954d257cbbebc0559",
+    "tools/toolchain/PacketFill.ml": "4af814f775156e97037e0da23d349f7acbd564f66910af9f6efbcc352f9423d8",
+    "tools/toolchain/PacketReject.ml": "67c0966d946d7009ea41c644158e893909945422a265480bb248ad2bb5e48085",
+    "tools/toolchain/__init__.py": "f14fef61105551cc33ea75571d218b3e1e621fcb8295e39fb6832b4c3cfa9668",
+    "tools/toolchain/arena_systems_trial.py": "9bf10cdf45cacf829e260258c876bd2fad18cda6402e4049487888176fb38e7c",
+    "tools/toolchain/assurance_presets.py": "b46f5deb30b61e99a4482068927664789d9f4158bae615d874d7cc1c4dcf3847",
+    "tools/toolchain/bounded_pool.py": "cf5c5c8f6f24a6498bea54505eb5a832d897f77f07ecfb2417897155cdb71461",
+    "tools/toolchain/cli/holdfast_parser.py": "0fb67f4a481c00c386c69647f86817d03816329e71c48b0c6c2eeaa9a8dd7b1c",
+    "tools/toolchain/copy_service_trial.py": "e45ddfdfba040ca6de08bb4264fc83705134ea7df39c3904be8c81128033fc58",
+    "tools/toolchain/core_soundness.py": "46ef4bd7d1d41ba0fb0d8ba9063dbd8855a8205534582fac5c35d23e0f122d60",
+    "tools/toolchain/elaborate.py": "2d184cb1656520e8559edb377c3cb3da294c89ff638397970d578b78a36824e6",
+    "tools/toolchain/elaborate_borrows.py": "17aa1fd51ddc9a7a979c9030c2e7a997899ec9cc81333f8cec0cfd8eff018bfc",
+    "tools/toolchain/elaborate_declarations.py": "a92065a8c2f4833a79fb91fa309f09102fc03bb537035db92027a4125202e2d8",
+    "tools/toolchain/elaborate_flow_lints.py": "5f2cc88d99439f8f14bd42401eefdd450c056bc6f975f500311322035e3c4632",
+    "tools/toolchain/elaborate_intrinsics.py": "f05c7228345b8a50766cd09c79a365beac22d133b45edb7f6dd497555b79f890",
+    "tools/toolchain/elaborate_pairs.py": "89f1e76347b069ea5e4f13367995cc0a8c5f171458281763d3a1adac3dca461f",
+    "tools/toolchain/elaborate_patterns.py": "7071cb79d82e1066268300930b7ef31f523d67a96b8c38aaf4345b555d3c75f2",
+    "tools/toolchain/elaborate_proofs.py": "7de73cf70970b4d5e3a230a9fcbd505bf32d3a0c48d1b5a9e76d83cf71a818dc",
+    "tools/toolchain/elaborate_ranges.py": "1d866df420cc39178f6dca699e0ddafa615325b83866f157affc7798398ce888",
+    "tools/toolchain/elaborate_solver.py": "21f793e672b5cedbc7202e7483ed8a2273651d4f715dcb0f0fe8282f3892991a",
+    "tools/toolchain/elaborate_statements.py": "e7735bac073d93d7620febad5a78a926bff606d2aeee5ed00b447487c2aea557",
+    "tools/toolchain/elaborate_strings.py": "43ae859bde3b578fde3e9de30bbc3c8c016dcc6218ba5474dbb20bc31c2fb56a",
+    "tools/toolchain/elaborate_types.py": "3d13f1c100449d30980abb83ed2b9c04350ee9dac73a968eb63a9a3313394298",
+    "tools/toolchain/elaborate_whnf.py": "99fa5575bc433cd28df9e5c99d22fd591d833d23529963c11abcd3c66eea8a52",
+    "tools/toolchain/extension_clients.py": "e970dd99a6a46b632d60c999b8474ca6a673422ed087edff6686e5fcacc60e0f",
+    "tools/toolchain/first_slice.py": "dd4fb3b79d7d062204d801fadcb8b98e4e1bd6d18ad5cd189717b7455c67d943",
+    "tools/toolchain/handler_laws.py": "1ae69c23ddd43fb707528e7b09d35ff6c6d970fe0f3e7026798edde238b038d7",
+    "tools/toolchain/hashing.py": "2dfd8149abc8dae56dc5c51f4ac1be0951862e09b49f1ada28b6320dfbbb11cc",
+    "tools/toolchain/loans.py": "28056a986646a9000757e58f9cd38118e50db1b618721ca9460aadec4655d85f",
+    "tools/toolchain/mutation_laws.py": "e50112c90e80beba217f9e6206ea1355f56fc9ce2b743ede3c48dc1b910e4071",
+    "tools/toolchain/native_packet_replay.py": "3919dcca785061f1537d04ab4a421903acadde26ea22ef92dafbbfa57986464e",
+    "tools/toolchain/native_payload_replay.py": "4f801b2b411b2dc5982677614c6895962a74c107c96d6e472ff065e1634094b0",
+    "tools/toolchain/native_slot_replay.py": "f12b30957c61c496a77a4984d813979fcccb10fef3eae00375f46cbc8d7e948c",
+    "tools/toolchain/native_stage0_ir.py": "df497f0cae90c4b9775439ed7e42e700c2eb3f6e6bd132a88577f0e75df56dd2",
+    "tools/toolchain/opaque_loan_trial.py": "7268e023399d14de52edc52ef225c9bd37ee5f37a886ef072b57b1b12c38cfb4",
+    "tools/toolchain/package_evidence.py": "bb073829184cabca8418aa438bacf7fed3c7be5a485a4960aed6d3b45d938dd6",
+    "tools/toolchain/packet_clight_binding.py": "f2f31bd92b2af86fae513400a5ef5e05936566707495372ddfa252010be9e34e",
+    "tools/toolchain/packet_clight_copy.py": "bd6318ab4f6dfbda14293e35729190d574c620a6b950048e83efdaeeb4c0090f",
+    "tools/toolchain/packet_clight_coverage.py": "d2623be5058b238d32179cea2d1a42a86496ae6a75ea909eb583d57b359a4d86",
+    "tools/toolchain/packet_clight_fill.py": "60afc33946b9c531b8f548a86143177cabca0d2bda2884c68678a8acacfb8023",
+    "tools/toolchain/packet_clight_publish.py": "7a7047aa6c8224633bbb30fa53f378529e4ccd879936d06bccac3248cc77b053",
+    "tools/toolchain/packet_clight_representation.py": "d4c8a936d32df2e3f4d8e810358ee0075d11a911ca235683cc197250cbf6c6cb",
+    "tools/toolchain/packet_clight_write.py": "bf87174ba52476baefdd3ec48c303a6dd2433a5551f0ed87bc30542faa24b6e1",
+    "tools/toolchain/packet_entry_audit.py": "7886a37f9aeab30927fd809595e6437f11f20fb37f26cebbfafc0b29e215db37",
+    "tools/toolchain/proof_harness.py": "4c44068fbee27f6a7e54141260f76521d9cf4e46f270bf56e8c13385c759208e",
+    "tools/toolchain/relational_ifc.py": "8e7e7b63873fc74ca6b07f974f17af07efe84e80b140c5c5662df993ccddf35b",
+    "tools/toolchain/release_closure.py": "7730555413bbc5d0217d0598ed115fdcd3cca3634b86d15e36ba07cf64a0e327",
+    "tools/toolchain/release_effects.py": "81cecb8e3d8d1925f6f927e5bdb6544b3c95fce48d78fdb698e7660bcf46580d",
+    "tools/toolchain/runtime_ownership.py": "f5d571b1ab82551d2d0ac0b74af6412dbf6f6816e024f85c39444a89b8eeac15",
+    "tools/toolchain/runtime_primitives.py": "e4979f866b7bf8718ec81feddefa6be5f08ed4bbd6ef60262db92dc6dc3272bf",
+    "tools/toolchain/secret_tag_trial.py": "8a81650b81a90e48d1b61e0ce599e5ed5a84b0557fd2c923429abe2a3a621246",
+    "tools/toolchain/smt_trial.py": "0a29edf653790d77d839cb434380042462ccd68b147fe47bf374ae7aa6a29cc1",
+    "tools/toolchain/source.py": "edc931c73be8eb01de555c88e6be659a7293602ef9c155f5f7410e1e43210db2",
+    "tools/toolchain/sync_lowering.py": "920805896bc64f6cc5c100a55d774ca64d3e5cac78f0ada505626de6a9e5cd5c",
+    "tools/toolchain/two_phase_lowering.py": "97bd4d52b0505eb1d15345c1ae8b7701f7a7430db774c9695163502254724593",
+}
+
+
 def requires_clight(revision: str) -> bool:
     """New packet handoffs bind erased span resources and the Q39 replay together."""
     return requires_packet_reconstruction(revision) and revision != RECONSTRUCTION_REVISION
@@ -357,6 +429,11 @@ def requires_rejections(revision: str) -> bool:
 def requires_operation_coverage(revision: str) -> bool:
     """Require each observed builtin's typed premise after the original rejection replay."""
     return requires_rejections(revision) and revision != REJECTION_REVISION
+
+
+def requires_packet_success(revision: str) -> bool:
+    """Require writer, copy and publication evidence beyond the rejection-only inventory."""
+    return requires_operation_coverage(revision) and revision != COVERAGE_REVISION
 
 
 def uses_mapped_frontend(revision: str) -> bool:
@@ -616,7 +693,8 @@ def validate_handoff_census(
         DECISION_REVISION: DECISION_SOURCES,
         HEADER_REVISION: HEADER_SOURCES,
         REJECTION_REVISION: REJECTION_SOURCES,
-    }.get(revision, COVERAGE_SOURCES)
+        COVERAGE_REVISION: COVERAGE_SOURCES,
+    }.get(revision, PACKET_SUCCESS_SOURCES)
     for path, digest in reviewed_sources.items():
         _require(_closure_digest(closure, path) == digest, f"unreviewed source_closure input {path}")
     _require(_module_path("loop_borrowing") not in closure, "unreviewed Q25cf optional sibling")
