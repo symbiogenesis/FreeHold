@@ -438,3 +438,80 @@ function test_ordered_indexed_segment_store_source_overlap() -> unit =
 $[test]
 function test_unordered_indexed_segment_store_source_overlap() -> unit =
   vector_indexed_store_overlap_cases(INDEXED_UNORDERED)
+
+// EMUL is checked before the register file or the base capability is used.
+// A legal shape with the same untagged base must reach the capability check.
+function vector_memory_emul_case(inst : instruction, legal : bool) -> unit = {
+  let word : bits(32) = encdec(inst);
+  let decoded : instruction = encdec(word);
+  assert(decoded == inst);
+  let before = V(Vregidx(0b01000));
+  match execute(decoded) {
+    Illegal_Instruction() => assert(not(legal)),
+    Ext_DataAddr_Check_Failure((capEx, idx)) => {
+      assert(legal);
+      assert(capEx == CapEx_TagViolation);
+      assert(idx == capreg_idx_of_regidx(encdec_reg(0b00010)));
+    },
+    _ => assert(false, "vector memory must reject the shape or the base"),
+  };
+  assert(V(Vregidx(0b01000)) == before);
+  assert(vl == 0x0000000000000001);
+}
+
+function vector_memory_emul_cases(width : vlewidth, legal : bool) -> unit = {
+  let base = encdec_reg(0b00010);
+  let stride = encdec_reg(0b00000);
+  let data = Vregidx(0b01000);
+  C(base) = null_cap;
+  V(data) = ones();
+  vector_memory_emul_case(VLSEGTYPE(1, 0b1, base, width, data), legal);
+  vector_memory_emul_case(VSSEGTYPE(1, 0b1, base, width, data), legal);
+  vector_memory_emul_case(VLSSEGTYPE(1, 0b1, stride, base, width, data), legal);
+  vector_memory_emul_case(VSSSEGTYPE(1, 0b1, stride, base, width, data), legal);
+}
+
+$[test]
+function test_vector_memory_emul_limits() -> unit = {
+  vector_test_vtype(0b000, 1); // e8,m8
+  vtype[vlmul] = 0b011;
+  vector_memory_emul_cases(VLE64, false);
+  vector_memory_emul_cases(VLE16, false);
+  vector_memory_emul_cases(VLE8, true);
+  vector_test_vtype(0b011, 1); // e64,m1
+  vector_memory_emul_cases(VLE8, true);
+  // vsetvli already refuses e64,mf2. Exercise the lower bound directly.
+  vtype[vlmul] = 0b111;
+  vector_memory_emul_cases(VLE8, false);
+}
+
+$[test]
+function test_vector_permutation_register_groups() -> unit = {
+  let dst = Vregidx(0b01000);
+  let index = Vregidx(0b10000);
+  let data = Vregidx(0b00000);
+  vector_test_vtype(0b000, 1);
+  vtype[vlmul] = 0b011;
+  V(dst) = ones();
+  let gather = VVTYPE(VV_VRGATHEREI16, 0b1, data, index, dst);
+  match execute(gather) {
+    Illegal_Instruction() => (),
+    _ => assert(false, "e8,m8 would require sixteen index registers"),
+  };
+  assert(V(dst) == ones());
+  vtype[vlmul] = 0b010;
+  V(data) = zeros();
+  V(index) = zeros();
+  match execute(gather) {
+    Retire_Success() => (),
+    _ => assert(false, "e8,m4 permits eight aligned index registers"),
+  };
+  match execute(VIOTA_M(0b1, Vregidx(0b01011), dst)) {
+    Illegal_Instruction() => (),
+    _ => assert(false, "v11 overlaps the v8-v11 destination"),
+  };
+  match execute(VIOTA_M(0b1, Vregidx(0b01100), dst)) {
+    Retire_Success() => (),
+    _ => assert(false, "v12 is outside the v8-v11 destination"),
+  };
+}
