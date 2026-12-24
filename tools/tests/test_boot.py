@@ -82,7 +82,7 @@ def _contract_roster_reads() -> None:
     by_id = roster.by_id()
     for member in ("supervisor", "admission", "composer", "copy-service"):
         ensure(by_id[member].owner == "M7.1",
-               f"{member} is statement-only and M7.1 is its executable owner")
+               f"M7.1 owns the executable product for {member}")
     ensure({m.kind for m in roster.members} <= set(boot.KINDS), "kinds are the closed set")
     # R-10-022: storage invokes seal/open and never holds the keys, so the crypto core is a
     # compartment of the image, started before the member that calls it.
@@ -90,8 +90,9 @@ def _contract_roster_reads() -> None:
     ensure(crypto.kind == "image" and crypto.rank is not None and storage.rank is not None
            and crypto.rank < storage.rank,
            f"the crypto core is an image member entered before storage: {crypto}")
-    ensure(bool(roster.blocking()),
-           "no roster member has an executable product at this revision, so the roster blocks")
+    ensure(crypto.status == storage.status == "partial"
+           and crypto in roster.blocking() and storage in roster.blocking(),
+           "target components still need an installed two-instance storage and crypto product")
 
 
 def _roster_refusals() -> None:
@@ -601,7 +602,7 @@ def _cli(argv: list[str]) -> tuple[int, str]:
 
 def _command() -> None:
     code, said = _cli(["roster"])
-    ensure(code == 0 and "OPEN boot roster" in said and "statement-only" in said,
+    ensure(code == 0 and "OPEN boot roster" in said and "partial" in said,
            f"the contract's roster reads and says it is blocked: {said}")
     code, said = _cli(["roster", "--roster", "tools/boot/missing.json"])
     ensure(code == 2, f"an unreadable roster is exit 2: {said}")
