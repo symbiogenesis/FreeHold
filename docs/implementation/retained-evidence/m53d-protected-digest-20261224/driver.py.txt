@@ -1,0 +1,302 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Replay the protected storage digest edge on a source-bound focused Sail build."""
+import json
+import hmac
+import struct
+import subprocess
+import sys
+from pathlib import Path
+
+root, work, compiler, simulator, build, export = (Path(x).resolve() for x in sys.argv[1:])
+sys.path.insert(0, str(root / "tools"))
+from vos import asm, compiler_diff, compiler_provenance, copy_activation, copy_switch
+from vos import holdfast_packet_caller as abi
+from vos import image, receipts, simulator_build, trace
+from vos.composition_copy_activation import _Grant
+
+storage = root / "components/storage"
+profile = root / "model/config/verifiedos.json"
+placement = root / "docs/implementation/retained-evidence/m53d-numeric-updater-lowering-20261129/composition.json"
+evidence = root / "docs/implementation/retained-evidence/m53d-q44-typed-resident-exchange-20261224"
+native = evidence / "crypto.json"
+entry = "vos_crypto_core_keyed_digest"
+base = 0x80000000
+client_base = base + copy_switch.CLIENT_OFFSET
+service = base + copy_activation.SERVICE_OFFSET
+key_data = base + 0x500000
+inputs = [storage / "test/digest_switch.s", storage / "test/digest_client.s", storage / "src/crypto_core.c",
+          *[storage / f"include/vos_crypto_{name}.h" for name in ("client", "core", "erase")],
+          profile, placement, native, evidence / "manifest.json",
+          *[root / f"tools/vos/{name}.py" for name in ("asm", "compiler_diff", "compiler_provenance",
+             "composition_copy_activation", "copy_activation", "copy_switch", "holdfast_packet_caller",
+             "image", "simulator_build", "trace")]]
+
+def require(condition, msg):
+    if not condition:
+        raise ValueError(msg)
+
+def hashes():
+    return {p.relative_to(root).as_posix(): receipts.digest(p) for p in inputs}
+
+def keys():
+    # Reconstruct only these public fixture slots, using the same domain and
+    # epoch input as the native fixture. Neither caller receives key bytes.
+    require(receipts.digest(evidence / "manifest.json") ==
+            "5ecab0738114b5d3d4b6698b0acfe3cddbf8203172b707c079ec0301136af191", "manifest")
+    require(receipts.digest(native) == json.loads((evidence / "manifest.json").read_text())
+            ["files"]["crypto.json"]["sha256"], "exchange")
+    fields = [line.split() for line in json.loads(native.read_text())["native"].splitlines()]
+    core = bytearray(2048)
+    expectations = []
+    for slot in range(2):
+        row = fields[2*slot]
+        require(row[:6] == [str(slot), "7", "1", "1", "2", str(slot)], "fixture identity")
+        domain = bytes.fromhex(row[6])[:8][::-1]
+        data = bytes.fromhex(row[7])
+        digest = bytes.fromhex(row[9])[64:]
+        epoch = (1).to_bytes(8, "little")
+        master = bytes.fromhex("57190e").ljust(32, b"\0")
+        key = hmac.digest(master, b"VOSDDUP1" + domain + epoch, "sha256")
+        require(len(data) == 39 and len(digest) == 32 and hmac.digest(
+            key, b"VOSKDIG1" + domain + len(data).to_bytes(8,"little") + data, "sha256") == digest,
+            "native payload and digest")
+        pos = slot * 384
+        core[pos:pos+24] = (1).to_bytes(4,"little") + (32).to_bytes(4,"little") + domain + epoch
+        core[pos+56:pos+88] = key
+        record = (struct.pack("<8s4Q3I", b"VOSTRES2", *map(int,row[1:5]), slot, len(data), int(row[5]))
+                  + bytes.fromhex(row[6]) + bytes.fromhex(row[8]) + digest)
+        root = bytes.fromhex(row[11])
+        require(len(record) == 164 and len(root) == 32 and hmac.digest(
+            key, b"VOSKDIG1" + domain + len(record).to_bytes(8,"little") + record, "sha256") == root,
+            "native receipt and root")
+        expectations.append((data, digest, record, root))
+    require(expectations[0][0] == expectations[1][0] and expectations[0][1] != expectations[1][1],
+            "domain separation")
+    return bytes(core), expectations
+
+def assemble_client(slot, fault, length):
+    lines = [f".equ request_slot, {slot ^ int(fault == 'slot')}",
+             f".equ request_length, {length + int(fault == 'length')}",
+             f".equ output_slot, {0 if fault == 'output' else 8}"]
+    return copy_switch._assemble(lines + inputs[1].read_text().splitlines(), client_base)
+
+def assemble_switch(client, slot, size, data):
+    lines = [f".equ payload_length, {len(data)}", f".equ client, {client_base}", f".equ service, {service}",
+             f".equ digest, {digest}", f".equ crypto_data, {key_data}",
+             f".equ resume_link, {copy_switch.client_link(client, 'resume')}",
+             ".text", "_start:", "cmove c4, c1"]
+    def grant(reg, label, length, mask):
+        lines.extend((f"la c5, {label}", "cgetaddr x5, c5", f"csetaddr c{reg}, c4, x5",
+                      f"li x5, {length}", f"csetbounds c{reg}, c{reg}, x5", f"li x5, {mask}",
+                      f"candperm c{reg}, c{reg}, x5"))
+    def code(label, length, target, mask):
+        lines.extend((f"la c7, {label}", f"li x5, {length}", "csetbounds c7, c7, x5",
+                      f"la c5, {target}", "cgetaddr x5, c5", "csetaddr c7, c7, x5",
+                      f"li x5, {mask}", "candperm c7, c7, x5"))
+    grant(31, "private", 512, 0xfe)
+    grant(2, "client_stack", 128, 0xfe)
+    lines.extend(("sc c2, 32(c31)", "li x5, 1", "sd x5, 8(c31)", f"li x5, {slot}", "sd x5, 80(c31)"))
+    for label, length, mask, offset in (("crypto_stack",4096,0xfe,24),("tohost",8,6,40),
+                                        ("crypto_data",2048,2,56),("payload",len(data),2,64),("reply",32,6,72)):
+        grant(7, label, length, mask)
+        lines.append(f"sc c7, {offset}(c31)")
+        if offset >= 64:
+            lines.append(f"sc c7, {offset - 64}(c2)")
+    code("service", len(body), "digest", 0x102)
+    lines.extend(("csealentry c7, c7", "sc c7, 48(c31)"))
+    for label, offset in (("edge",16),("done",24)):
+        code("_start", size, label, 0x9cb)
+        lines.extend(("csealentry c7, c7", f"sc c7, {offset}(c2)"))
+    code("_start", size, "trap", 0x9ca)
+    lines += ["cspecialrw cnull, mtcc, c7", "cspecialrw cnull, mtdc, c31",
+              "cmove c5, cnull", "cspecialrw cnull, mepcc, c5"]
+    code("client", len(client.text), "client", 0x102)
+    lines += ["cclear 0, 0xff7b", "cclear 1, 0xffff", "cjr c7"]
+    lines += inputs[0].read_text().splitlines()
+    lines += ["done:", "cspecialrw c31, mtdc, cnull", *copy_switch._caller(client, "stop", 1),
+              "bnez x10, refuse", "j finish", "trap:", "li x10, 111", "j finish",
+              "refuse:", "li x10, 91", "finish:", "cspecialrw c31, mtdc, cnull",
+              "lc c7, 40(c31)", "lc c2, 24(c31)", *copy_switch._scrub("discard", 2, 4096),
+              "lc c2, 32(c31)", *copy_switch._scrub("clear_client", 2, 128),
+              "cmove c5, cnull", "cspecialrw cnull, mtdc, c5", *copy_switch._scrub("erase", 31, 512),
+              "cclear 0, 0xfb7f", "cclear 1, 0xffff", "slli x10, x10, 1",
+              "ori x10, x10, 1", "sd x10, 0(c7)", "halt:", "j halt",
+              ".data", "crypto_stack:", ".space 4096", "client_stack:", ".space 128",
+              "private:", ".space 512", "payload:", ".byte "+",".join(map(str,data)),
+              ".balign 8", "reply:", ".space 32", "tohost:", ".dword 0"]
+    return copy_switch._assemble(lines, base)
+
+def run(slot, fault, query):
+    data, expected = expectations[slot][2:] if query == "receipt" else expectations[slot][:2]
+    client = assemble_client(slot, fault, len(data))
+    size = 4096
+    for _ in range(4):
+        kernel = assemble_switch(client, slot, size, data)
+        if size == len(kernel.text):
+            break
+        size = len(kernel.text)
+    else:
+        raise ValueError("unstable kernel extent")
+    require(len(kernel.text) == size and not client.initializer, "layout")
+    name = f"{query}-{slot}-{fault or 'pass'}"
+    elf = work / f"{name}.elf"
+    loads = [image.FixedSection(".text", base, kernel.text, executable=True),
+             image.FixedSection(".data", base+copy_activation.DATA_OFFSET, kernel.initializer, writable=True),
+             image.FixedSection(".client", client_base, client.text, executable=True),
+             image.FixedSection(".crypto", service, body, executable=True),
+             image.FixedSection(".fixture", key_data, core)]
+    image.write_elf(elf, loads, kernel.symbols, base)
+    loaded = image.read_fixed_loads(elf.read_bytes())
+    require([(s.address,s.flags,s.data) for s in loaded.segments] ==
+            [(s.addr,s.p_flags,s.data) for s in loads], "physical loads differ")
+    command = [str(simulator), "--config", str(profile), "--trace-commit", "--inst-limit", "1500000", str(elf)]
+    log = work / f"{name}.log"
+    with log.open("w") as out:
+        result = subprocess.run(command, cwd=work, stdout=out, stderr=subprocess.STDOUT, timeout=120)
+    verdict, code, message = compiler_diff.htif_verdict(log.read_text(), result.returncode)
+    print(name, message, flush=True)
+    require((verdict,code) == (("fail",91) if fault else ("pass",0)), f"{name}: {message}")
+    return dict(query=query, slot=slot, control=fault, command=command, code=code, sha256=receipts.digest(elf),
+                kernel=receipts.digest_bytes(kernel.source.encode()), client=receipts.digest_bytes(client.source.encode()),
+                **observe(kernel, client, slot, fault, log, loaded, data, expected))
+
+def observe(kernel, client, slot, fault, log, loaded, data, expected):
+    k = {label: value[1] for label, value in kernel.symbols.items()}
+    c = {label: value[1] for label, value in client.symbols.items()}
+    executable = image.ExecutableImage(tuple((s.address,s.data) for s in loaded.segments if s.flags == 5))
+    stack, private, caller = k["crypto_stack"], k["private"], k["client_stack"]
+    reply, payload = k["reply"], k["payload"]
+    def grant(address, length, perms):
+        return (1, _Grant(address, length, perms, address).bits())
+    clear = dict.fromkeys(range(1,32), (0,0))
+    link = (1,copy_switch.client_link(client,"resume"))
+    restored = {**clear,1:link,2:grant(caller,128,9),10:(0,1)}
+    transfer = {**clear,1:(1,_Grant(service,len(body),10,digest,abi._FORWARD).bits()),
+                2:(1,grant(stack,4096,9)[1]+4096),10:grant(key_data,2048,1),11:(0,slot),
+                12:grant(payload,len(data),1),13:(0,len(data)),14:grant(reply,32,2)}
+    entered = {**transfer,1:(1,_Grant(base,len(kernel.text),13,k["return_digest"],abi._BACKWARD).bits())}
+    first = {**clear,2:grant(caller,128,9),7:grant(client_base,len(client.text),10)}
+    reads, writes, keys, client_reads, terminal = [], [], [], [], []
+    scrubs = {k[label]:[] for label in ("prepare","cleanup","pop","discard","clear_client","erase")}
+    regs, events = {}, []
+    count = service_count = 0
+    records = trace.CommitDigest()
+    pc = None
+    with log.open() as lines:
+        for line in lines:
+            parsed = trace.parse_commit_line(line)
+            if parsed is None:
+                require(line[:2] not in {x+" " for x in "IXSCRWT"}, "malformed trace")
+                continue
+            kind, order, fields, normalized = parsed
+            records.add(normalized)
+            require(kind not in ("T","C"),"unexpected trap or CSR")
+            if kind == "I":
+                prev, pc = pc, fields[0]
+                require(order == count and not terminal and executable.word(pc) == fields[1], "retired word or order")
+                count += 1
+                inside = service <= pc < service + len(body)
+                user = client_base <= pc < client_base + len(client.text)
+                service_count += int(inside)
+                if pc == client_base:
+                    require(regs == first,"initial client authority")
+                    events.append("client")
+                if pc == k["edge"]:
+                    sentry = _Grant(base,len(kernel.text),29,pc,abi._FORWARD).bits()
+                    require(prev == c["invoke"] and regs[1] == link and regs[5] == (1,sentry)
+                            and regs[6] == (0,99),"wrong client import")
+                    events.append("edge")
+                if pc == k["refuse"]:
+                    require(fault and prev == k["check_"+fault], "wrong refusal")
+                    events.append("refuse")
+                if pc == k["call_digest"]:
+                    require(regs == transfer, f"transfer mismatch {[(r,regs[r],transfer[r]) for r in regs if regs[r]!=transfer[r]]}")
+                    events.append("call")
+                if inside and (prev is None or not service <= prev < service + len(body)):
+                    require(prev == k["call_digest"] and pc == digest and regs == entered, "callee entry")
+                    events.append("digest")
+                if prev is not None and service <= prev < service+len(body) and not inside:
+                    require(pc == k["return_digest"] and regs[10] == (0,1),"wrong continuation")
+                    events.append("return")
+                if pc == c["resume"]:
+                    require(prev == k["restore"] and regs == restored, "register leak")
+                    events.append("resume")
+                if pc == k["done"]:
+                    events.append("done")
+                if pc == k["finish"]:
+                    events.append("finish")
+            if kind == "X":
+                regs[fields[0]] = fields[1:]
+            if kind == "S":
+                require(not user and not inside, "unprivileged special-register access")
+            if kind not in ("R","W"):
+                continue
+            address, width, tag, value = fields
+            require(width in (1,2,4,8),"unexpected width")
+            end = address + width
+            if inside:
+                if stack <= address and end <= stack + 4096:
+                    continue
+                if kind == "R" and payload <= address and end <= payload + len(data):
+                    reads.append(fields)
+                elif kind == "R" and key_data <= address and end <= key_data + 2048:
+                    keys.append(fields)
+                elif kind == "W" and reply <= address and end <= reply + 32:
+                    writes.append(fields)
+                else:
+                    raise ValueError(f"unexpected crypto access {fields}")
+            elif user:
+                require(kind == "R" and width == 8 and tag == 1 and caller <= address < caller + 32,
+                        "unexpected client access")
+                client_reads.append(address - caller)
+            elif address == k["tohost"]:
+                terminal.append(fields)
+            else:
+                require(stack <= address and end <= private + 512,"kernel access outside declared frames")
+                if kind == "W" and pc in scrubs:
+                    scrubs[pc].append(fields)
+    require(events == (["client","edge","refuse","finish"] if fault else
+            ["client","edge","call","digest","return","resume","done","finish"]),f"events {events}")
+    offsets = [0,0 if fault == "output" else 8,16] + ([] if fault else [24])
+    require(client_reads == offsets, "client grant slots")
+    require(terminal == [(k["tohost"],8,0,183 if fault else 1)],"terminal verdict")
+    require(reads == ([] if fault else [(payload+i,1,0,x) for i,x in enumerate(data)]), "source read")
+    require(writes == ([] if fault else [(reply+i,1,0,x) for i,x in enumerate(expected)]), "reply bytes")
+    key = key_data + slot*384
+    required = [(key,4,0,1),(key+8,8,0,int.from_bytes(core[slot*384+8:slot*384+16],"little"))]
+    required += [(key+56+i,1,0,core[slot*384+56+i]) for i in range(32)]
+    require(keys == ([] if fault else required), "wrong core slot or key bytes")
+    for label, origin, size in (("prepare",stack,4096),("cleanup",stack,4096),
+                                ("pop",private+256,256),("discard",stack,4096),
+                                ("clear_client",caller,128),("erase",private,512)):
+        if fault and label in ("prepare","cleanup","pop"):
+            size = 0
+        require(scrubs[k[label]] == [(origin+i,8,0,0) for i in range(0,size,8)], label)
+    return dict(instructions=count, trace_sha256=records.hexdigest(), events=events, service_instructions=service_count,
+                selected_core_reads=len(keys), input_reads=len(reads), reply_bytes=len(writes),
+                digest=expected.hex() if not fault else None, cleared_granules=sum(map(len,scrubs.values())))
+
+work.mkdir(parents=True, exist_ok=False)
+bound = hashes()
+record = simulator_build.read(Path(json.loads(build.read_text())["identity"]["source_root"]).parent, simulator, build)
+require(record["identity"]["model_inputs"] == receipts.inputs(root,"model") and
+        record["identity"]["profile_sha256"] == receipts.digest(profile), "model drift")
+provenance = compiler_provenance.read(compiler, root / compiler_provenance.LOCK)
+core, expectations = keys()
+flags = [str(compiler), "-Werror", "-fverifiedos-typed", "-DVOS_STORAGE_TARGET", f"-I{storage/'include'}",
+         "-fverifiedos-profile", str(profile), "-fverifiedos-composition", str(placement)]
+compiled = compiler_diff.compile_c(flags, inputs[2], work / "compile", timeout=180)
+require(compiled.stream is not None, compiled.diagnostics)
+sections, symbols, _ = asm.Assembler(compiler_diff.normalize(compiled.stream), "crypto", text_base=service).assemble()
+require(not sections[1].data and sections[0].addr == service, "unexpected crypto initializer")
+body = copy_activation.padded(bytes(sections[0].data),service)
+digest = symbols[entry][1]
+cases = [run(slot, fault, query) for slot in range(2) for query in ("payload","receipt")
+         for fault in ("slot","length","output",None)]
+require(hashes() == bound and receipts.digest(simulator) == record["artifacts"][simulator_build.ARTIFACT]
+        and compiler_provenance.read(compiler, root / compiler_provenance.LOCK) == provenance, "drift")
+report = dict(inputs=bound, compiler=provenance, lowering=compiler_diff.compiled_json(compiled),
+              source_bound_simulator=receipts.digest(simulator), build_sha256=receipts.digest(build),
+              crypto_text_sha256=receipts.digest_bytes(body), digest_entry=digest, cases=cases)
+export.mkdir(parents=True, exist_ok=False)
+(export/"report.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
