@@ -1,0 +1,58 @@
+{
+  "files": {
+    "freehold/v1/device-registers.json": {
+      "bytes": 37459,
+      "encoding": "identity",
+      "path": "freehold/v1/device-registers.json",
+      "sha256": "1faf9e9c5c90bf9c20748090408a9e22800609b8f6c519bca4d679f95c338d31"
+    },
+    "freehold/v1/holdfast-package.toml": {
+      "bytes": 513,
+      "encoding": "identity",
+      "path": "freehold/v1/holdfast-package.toml",
+      "sha256": "da6b2cebf5a13a7a8cd0edd3069a6c1a7168be15e2a3e4cc6fe7c9dc482345cb"
+    },
+    "freehold/v1/holdfast-packet-call.json": {
+      "bytes": 1000,
+      "encoding": "identity",
+      "path": "freehold/v1/holdfast-packet-call.json",
+      "sha256": "75de0e4f2531e678deca358708e4e086984c332f37082b444369d1f864c382b0"
+    },
+    "freehold/v1/ring-reference.json": {
+      "bytes": 11136,
+      "encoding": "identity",
+      "path": "freehold/v1/ring-reference.json",
+      "sha256": "96e0d8fc6993846ba43ea85d497132bf4852181a3a48800ba3a94d8c95cd74f0"
+    },
+    "interfaces-report.json": {
+      "bytes": 3340,
+      "encoding": "identity",
+      "path": "interfaces-report.json",
+      "sha256": "aa8746c42e2f5433e6941eadd302431bb2328a8b321535500583fe26ce98db05"
+    },
+    "interfaces.lock": {
+      "bytes": 6242,
+      "encoding": "identity",
+      "path": "interfaces.lock",
+      "sha256": "0b71d1cb25fa7d7874a56ad1d793497850e4113a815ddd792fa2a1a983836d82"
+    },
+    "review-assurance.json": {
+      "bytes": 44910,
+      "encoding": "identity",
+      "path": "review-assurance.json",
+      "sha256": "7aa26990993fb17365faa04a9392b0808d9688ece53b5ae3168ceecc30cf9e69"
+    },
+    "review.lock": {
+      "bytes": 6647,
+      "encoding": "identity",
+      "path": "review.lock",
+      "sha256": "33bdb51b2ffe2dd29d3c531b06545086a6943d7e167140f25795da1f6c9aef21"
+    },
+    "stale-lock.log": {
+      "bytes": 69,
+      "encoding": "identity",
+      "path": "stale-lock.log",
+      "sha256": "d634740f14f6b036e850a5b15a26ae4867db960c2bb52fa54a76097cb95b31c7"
+    }
+  }
+}
