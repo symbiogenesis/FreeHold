@@ -21,7 +21,7 @@
       "tool": "Node.js",
       "subject": "the reviewed release",
       "reviewed": [
-        "26.15.0"
+        "26.15.1"
       ],
       "owners": [
         {
@@ -2120,7 +2120,7 @@
       "id": "Node.js",
       "tool": "Node.js",
       "license": "`MIT`, with dependency notices in the upstream `LICENSE`",
-      "standing": "Runs the host-side Wasm oracle. [The runtime helper](tools/wasm-oracle/node.sh) pins its release, verifies the official archive hash, and installs it under a versioned project prefix. The upstream `LICENSE` at `v${node_js_1_0}`, blob `fc7b8c7d2111e12c10dca5b54e8ded99f6bf1d56`, SHA-256 `8e603aa87c70d36e497004f0dec63111511cb61b7d65ace12e10ea791599286c`, was read at [the release commit](https://github.com/nodejs/node/blob/d818f1a89471e73fe9d139b743784b7a9d24224c/LICENSE) and matches the 26.13.1 license. The full component comparison remains pending.",
+      "standing": "Runs the host-side Wasm oracle. [The runtime helper](tools/wasm-oracle/node.sh) pins its release, verifies the official archive hash, and installs it under a versioned project prefix. The upstream `LICENSE` at `v${node_js_1_0}`, blob `5987b4664195746b91e21677f5b68defebab86fc`, SHA-256 `1566d3e45ef9276ddbf693d9eb7e4fa60d25261c13f9feebb800158294d88cc8`, was read at [the release commit](https://github.com/nodejs/node/blob/941629326e97614302fbb7094fc4881da338ca26/LICENSE). The bundled notices update the Unicode copyright years and identify zlib 1.4. No Node.js source or binary is redistributed here. The full component comparison remains pending.",
       "reviews": [
         "node_js_1"
       ]
