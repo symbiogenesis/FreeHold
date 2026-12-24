@@ -51,13 +51,13 @@ The proof switch locks Rocq 9.3.0 (`rocq-core` and `rocq-runtime` 9.3.0 from the
 - **Cofixpoint guard-checker defects ([#22386](https://github.com/rocq-prover/rocq/issues/22386) / [#22388](https://github.com/rocq-prover/rocq/pull/22388) and [#22389](https://github.com/rocq-prover/rocq/issues/22389) / [#22392](https://github.com/rocq-prover/rocq/pull/22392), F-565):** Both fixes landed on `master` after the 9.3 branch cut and remain absent from Rocq 9.3.0. Before compilation, the proof gate rejects any sentence in an authored proof source containing `CoInductive`, `CoFixpoint`, `cofix`, Ltac2's `cofix_` tactic, or `CoFix` outside comments and strings, as well as custom notation declarations that could disguise those tokens. This lexical guard retires only when the proof switch upgrades to a Rocq release whose `kernel/inductive.ml` carries both `let check_one_cofix ?evars env nbfix def vlra =` (#22388) and `raise (CoFixGuardError (env, RecCallInNonMainMutual c))` (#22392) alongside `test-suite/bugs/bug_22386.v` and `test-suite/bugs/bug_22389.v`.
 
 The locked Rocq 9.3.0 checker predates the resolver-roots fix from
-[#22556](https://github.com/rocq-prover/rocq/pull/22556). Rocq 9.2.1 ships this fix,
-and the v9.3 maintenance branch carries it.
-The proof-lock move and VST requalification remain open. At publication,
-verify the [9.3.1 backports and object format](../../docs/implementation/upstream-prs.md#upstream-r-2)
-against the release tag. Rebuild dependencies and proofs from source in a
-clean switch. The maintenance changelog changes the compiled-library magic
-number, so 9.3.0 objects cannot serve as release evidence. Check the
+[#22556](https://github.com/rocq-prover/rocq/pull/22556). Rocq 9.2.1 and
+[9.3.1](https://github.com/rocq-prover/rocq/releases/tag/V9.3.1) ship this fix.
+The 9.3.1 tag includes the [reviewed backports](../../docs/implementation/upstream-prs.md#upstream-r-2).
+The release archive contains both cofixpoint checks above and their regressions.
+The [object format](https://github.com/rocq-prover/rocq/blob/V9.3.1/doc/sphinx/changes.rst#changes-in-931)
+changed from 90300 to 90301. Rebuild dependencies and proofs from source
+in a clean switch before proof-lock adoption and VST requalification. Check the
 [remaining checker fix](../../docs/implementation/upstream-prs.md#upstream-r-1)
 separately before retiring any restriction.
 
@@ -239,31 +239,42 @@ assumptions, recursive kernel checks, an independent clean import and the
 before replacing that snapshot. This does not resume the deferred bootstrap
 backport or the Rocq 9.3 compatibility trial.
 
-For the other snapshots, isolated fresh `OPAMROOT` builds on 2026-11-27 proved
-that `rocq.lock` (candidate export SHA-256
-`5e8b95fb55c76d53003ed809f43c79e59aa271b40fe4a591aa258e0fb4ee691c`,
-`ProofSupport.v` strict `rocq c` and `rocqchk -silent -o` exit 0 with zero
-axioms) and `sail.lock` (candidate export SHA-256
-`545770555a9dd76ec5232f5cc2b771068f7736e16aecb47f868f97fdb5f47713`,
-`sail --version` `0.20.3`) build cleanly with `dune.3.25.0` and only Dune
-packages changed. Both snapshots remain at `dune.3.24.2` until `Q45` lands them
-together with: (1) Fiat-Crypto generator rebuild and re-emission
-([fiat_crypto_emit.py](../fiat_crypto_emit.py) binds
-[manifest.json](../generated/fiat-crypto/manifest.json) to `rocq.lock`'s exact
-SHA-256 under `K-88`), (2) [sail-support-qualification.json](sail-support-qualification.json)'s
-`base_lock.sha256` refresh, (3) [development-tools.json](../development-tools.json)'s
-`dune_109` and `dune_110` update, and (4) Guest CI acceptance. The
-[hosted instrument route](../ci/README.md#instrument-switch-route) owns
-QuickChick adoption. The qualified lock and candidate recipe both select Dune
-3.23.1. `contained-compiler.lock` remains at
-`dune.3.24.2` (with `ocaml-base-compiler.4.14.5` and `dune.3.25.0` as
-candidates) pending Q39's contained-compiler rebuild because
-[compiler_provenance.py](../vos/compiler_provenance.py) binds retained target
-receipts to that lock's SHA-256. `rupicola.lock` (Rocq 9.2.0) and
-`certirocq.lock` (Rocq 9.1.1) are hard-capped at `dune.3.23.1` by upstream
-`rocq-runtime` (`dune < 3.24`) until those stacks move to Rocq 9.3.0.
+The following 2026-12-24 candidate exports use Dune 3.25.0. To reproduce
+a trial, use the [create-and-import procedure](#local-switch-installation)
+in a private root with the linked export. Each aarch64 build preserved the
+original package names, reproduced its export after the focused check and
+matched an empty-switch import dry run at every installed version.
 
-Retained versions have concrete constraints: CertiRocq's
+- [Sail](../../docs/implementation/evidence/opam-20261224/sail.lock) also
+  upgrades csexp to 1.6.0. Sail 0.20.3 passed the curated project's strict
+  typecheck with the [pinned Z3](../z3-requirements.txt).
+- [Proof gate](../../docs/implementation/evidence/opam-20261224/proof-gate.lock)
+  uses Rocq 9.3.1 and Stdlib 9.2.0. Strict compilation of
+  [ProofSupport.v](../../proofs/ProofSupport.v) produced no diagnostics.
+  The [replay candidate](../../docs/implementation/evidence/opam-20261224/rocq.lock)
+  adds stdpp 1.13.0 and compiled a `From stdpp Require Import base.` probe.
+  Recursive `rocqchk -silent -o` reported no axioms for either probe.
+- [Contained compiler toolchain](../../docs/implementation/evidence/opam-20261224/contained-compiler.lock)
+  pairs Rocq 9.3.1 with OCaml 4.14.5 and Menhir 20260209. The fresh install
+  needed an explicit `opam install --unset-root coq-stdlib.9.2.0` to preserve
+  the compatibility metapackage. A Stdlib list import passed `coqc` and
+  VM-profile `coqchk` with no axioms.
+
+Adopt Sail and the proof gate together after the
+[Fiat-Crypto rebuild, re-emission and vector checks](../../docs/implementation/fiat-crypto-emission.md#reproduction-procedure)
+and Guest CI acceptance. The [emission manifest](../generated/fiat-crypto/manifest.json)
+and [Sail support qualification](sail-support-qualification.json) bind
+the exact SHA-256 of the historical `rocq.lock`. Refresh both identities
+and the `dune_109` and `dune_110` entries in
+[development-tools.json](../development-tools.json) with the accepted exports.
+
+The [compiler provenance check](../vos/compiler_provenance.py) binds retained
+target receipts to the qualified lock's SHA-256. Keep that lock with the
+sealed compiler pair until [Q39's rebuild and consumer checks](../../docs/implementation/contained-compiler-port-decisions.md)
+pass.
+
+Rupicola and CertiRocq retain Dune 3.23.1 because their `rocq-runtime`
+packages require Dune below 3.24. CertiRocq's
 [published metadata](https://github.com/rocq-prover/opam/blob/39ff49be3a18fbb4e1b482004f793b3d7c026a0d/released/packages/rocq-certirocq/rocq-certirocq.0.9.1%2B9.1/opam)
 requires WasmCert exactly 2.2.0 and Rocq below 9.2; `rocq-equations.1.3.2+9.3` is
 now published for Rocq 9.3, while MetaRocq (`1.5.1+9.2`, no `+9.3` release),

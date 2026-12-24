@@ -2748,7 +2748,7 @@ independent comparison instruments at their existing assurance boundaries.
 
 The [upstream adoption tracker](docs/implementation/upstream-prs.md) governs
 changes that need consumer qualification. The proof lock stays on Rocq 9.3.0
-pending publication and qualification of the 9.3.1 backports. The locked Sail
+pending [qualification of Rocq 9.3.1](tools/opam/README.md#rocq-dependency-refresh). The locked Sail
 release remains the baseline for the SystemVerilog signedness comparison, and
 the LSP retains its dependency-refresh patch pending the symlink-retarget
 control. The Sail-RISC-V comparison pin carries no resolution of the open
