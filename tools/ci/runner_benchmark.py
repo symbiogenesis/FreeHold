@@ -44,10 +44,10 @@ class Sample(TypedDict):
 TREE_INTERVAL = 0.1
 
 
-def _peak_rss_kb() -> float | None:
+def _peak_rss_kib() -> float | None:
     """The measured worker's process peak, unavailable on the Windows API route."""
-    rss = paired_benchmark.peak_rss_kib()
-    return None if rss is None else float(rss)
+    rss_kib = paired_benchmark.peak_rss_kib()
+    return None if rss_kib is None else float(rss_kib)
 
 
 def _identity(root: Path) -> str:
@@ -109,7 +109,7 @@ def _work(root: Path, kind: str) -> Sample:
     times = os.times()
     return {
         "component_seconds": elapsed, "setup_seconds": setup,
-        "cpu_seconds": time.process_time() - cpu, "peak_rss_kb": _peak_rss_kb(),
+        "cpu_seconds": time.process_time() - cpu, "peak_rss_kb": _peak_rss_kib(),
         "child_cpu_seconds": (times.children_user + times.children_system - children
                               if sys.platform != "win32" else None),
         "workers": metrics["workers"], "worker_limit": metrics["worker_limit"],
