@@ -504,7 +504,12 @@ class _OracleWorkflow:
             return "AUTHORITY"
         if self.admitted is None or not self.consent_granted:
             return "NO_ADMITTED"
+        if self.boot_epoch == 2**64 - 1:
+            return "EPOCH_EXHAUSTED"
         self.running_gen_root, self.running_roster_hash = self.admitted
+        self.jobs.clear()
+        self.partials.clear()
+        self.admitted = None
         self.boot_epoch += 1
         self.consent_granted = False
         self.consent_outstanding = 0
@@ -620,25 +625,6 @@ def _compat_workflow_oracle() -> None:
         ) == "OK",
         "consent failed",
     )
-    ensure(wf.boot_successor() == "OK" and wf.boot_epoch == 2, "boot_successor failed")
-    ensure(
-        wf.read_successor_test_result(True, cand_root, 42, 2, 32, cand_root, 42) == "OK",
-        "read_successor_test_result failed",
-    )
-
-    # Negative controls
-    ensure(wf.attempt_forbidden_op("EXEC_STAGED_NATIVE") == "REFUSED_EXEC_STAGED_NATIVE",
-           "R-02-008 refusal failed")
-    ensure(
-        wf.request_generation_consent(
-            cand_root, cand_roster, user_consented=True, on_die_cred_ok=True, external_roaming_key=True
-        ) == "EXTERNAL_AUTH_DECLINED",
-        "R-12-020 external roaming key accepted",
-    )
-    ensure(
-        wf.read_successor_test_result(True, cand_root, 42, 1, 32, cand_root, 42) == "RESULT_UNBOUND",
-        "old epoch test result accepted",
-    )
     ensure(
         replace(cid, imported_lemma_digest=_digest(0x99)).key_digest() not in wf.proof_cache,
         "cache key collision on lemma change",
@@ -662,13 +648,38 @@ def _compat_workflow_oracle() -> None:
         "cache hit bypassed TAL check",
     )
 
+    ensure(wf.boot_successor() == "OK" and wf.boot_epoch == 2, "boot_successor failed")
+    ensure(wf.read_diagnostics(slot, epoch, True, 4, 128)[0] == "STALE_HANDLE",
+           "old job survived boot")
+    ensure(
+        wf.read_successor_test_result(True, cand_root, 42, 2, 32, cand_root, 42) == "OK",
+        "read_successor_test_result failed",
+    )
+
+    # Negative controls
+    ensure(wf.attempt_forbidden_op("EXEC_STAGED_NATIVE") == "REFUSED_EXEC_STAGED_NATIVE",
+           "R-02-008 refusal failed")
+    ensure(
+        wf.request_generation_consent(
+            cand_root, cand_roster, user_consented=True, on_die_cred_ok=True, external_roaming_key=True
+        ) == "EXTERNAL_AUTH_DECLINED",
+        "R-12-020 external roaming key accepted",
+    )
+    ensure(
+        wf.read_successor_test_result(True, cand_root, 42, 1, 32, cand_root, 42) == "RESULT_UNBOUND",
+        "old epoch test result accepted",
+    )
     # Diagnostics overflow truncation & interrupted cancel + epoch exhaustion
     bst2, h2 = wf.submit_build(True, True, 4, 6, 3, wf.profile)
     ensure(bst2 == "OK" and h2 is not None, "submit_build 2 failed")
     if h2 is None:
         return
     s2, e2 = h2
-    for _ in range(5):
+    for _ in range(2):
+        ensure(wf.advance_build(s2, e2, 50, 1024, b"x" * 40, False) == "OK", "diag write failed")
+    ensure(wf.read_diagnostics(s2, e2, True, 1, 128) ==
+           ("OK", ([b"x" * 40], True, DIAG_TRUNCATED_MARKER)), "short read lost truncation")
+    for _ in range(3):
         ensure(wf.advance_build(s2, e2, 50, 1024, b"x" * 40, False) == "OK", "diag fill failed")
     dst2, dv2 = wf.read_diagnostics(s2, e2, True, 4, 128)
     ensure(dst2 == "OK" and dv2 is not None and dv2[1] is True and dv2[2] == DIAG_TRUNCATED_MARKER,

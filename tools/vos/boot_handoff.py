@@ -1255,9 +1255,25 @@ def chain_case_findings(root: Path) -> list[str]:
 # --- one harness run ------------------------------------------------------------------
 
 
-def _record_findings(lay: Layout, record: bytes, said: dict[str, str], payload: bytes,
+def _release_fields(lay: Layout, signed: bytes) -> tuple[int, bytes]:
+    """Read the version and exact payload span from the original image."""
+    def field(macro: str) -> int:
+        offset = lay[macro]
+        return int.from_bytes(signed[offset:offset + 8], "little")
+
+    start = field("BOOT_HDR_PAYLOAD_OFFSET")
+    length = field("BOOT_HDR_PAYLOAD_LENGTH")
+    if (start != lay["BOOT_HEADER_BYTES"] or start + length > len(signed)
+            or not 0 < length <= lay["BRINGUP_MMODE_REGION_BYTES"]):
+        raise ValueError("released image has an invalid payload extent")
+    return field("BOOT_HDR_SECURITY_VERSION"), signed[start:start + length]
+
+
+def _record_findings(lay: Layout, record: bytes, said: dict[str, str], signed: bytes,
                      inputs: RotInputs) -> list[str]:
-    """Hold the handoff record the RoT wrote against what it reported and measured."""
+    """Check both the reported fields and the handoff against the signed image."""
+    version, payload = _release_fields(lay, signed)
+
     def word(macro: str) -> int:
         at = lay[macro]
         return int.from_bytes(record[at:at + 8], "little")
@@ -1271,12 +1287,17 @@ def _record_findings(lay: Layout, record: bytes, said: dict[str, str], payload: 
         "HANDOFF_LIFECYCLE_AT": inputs.lifecycle,
         "HANDOFF_ENTROPY_AT": 1 if inputs.entropy_ok else 0,
         "HANDOFF_BOOT_TARGET_AT": inputs.boot_target & 1, "HANDOFF_FLOOR_AT": inputs.floor,
-        "HANDOFF_SECURITY_VERSION_AT": int(said["security_version"]),
+        "HANDOFF_SECURITY_VERSION_AT": version,
         "HANDOFF_LOAD_BASE_AT": lay["BRINGUP_MMODE_LOAD_BASE"],
         "HANDOFF_PAYLOAD_LENGTH_AT": len(payload),
     }
     findings = [f"record {macro} holds {word(macro)}, expected {value}"
                 for macro, value in expected.items() if word(macro) != value]
+    if len(record) != lay["HANDOFF_BYTES"]:
+        findings.append("record size disagrees with the handoff layout")
+    for key, expected_field in (("security_version", version), ("payload_length", len(payload))):
+        if said.get(key) != str(expected_field):
+            findings.append(f"reported {key} disagrees with the signed image")
     digest = hashlib.shake_256(payload).hexdigest(32)
     for macro, value in (("HANDOFF_IMAGE_DIGEST_AT", digest),
                          ("HANDOFF_GENERATION_AT", said["generation"]),
@@ -1438,11 +1459,10 @@ def run_harness(root: Path, simulator: Path, out: Path, timeout: int,
                 problems.append(f"released={said.get('released')} log={said.get('log')}")
             window = (directory / "sram.bin").read_bytes()
             record = (directory / "handoff.bin").read_bytes()
-            header = lay["BOOT_HEADER_BYTES"]
-            payload = data[header:header + int(said.get("payload_length", "0"))]
+            _, payload = _release_fields(lay, data)
             if not payload or window[:len(payload)] != payload or any(window[len(payload):]):
                 problems.append("the placed window is not exactly the payload")
-            problems += _record_findings(lay, record, said, payload, inputs)
+            problems += _record_findings(lay, record, said, data, inputs)
             want = expected_registers(root, lay, inputs,
                                       hashlib.shake_256(payload).digest(lay["BOOT_DIGEST_BYTES"]))
             if (said.get("generation"), said.get("device"), said.get("chain")) != want:

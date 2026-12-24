@@ -523,7 +523,7 @@ def execute_controls(root: Path, out: Path, stage: str, consumer: str,
         window = (destination / "sram.bin").read_bytes()
         record = (destination / "handoff.bin").read_bytes()
         if (window[:len(built.payload)] != built.payload or any(window[len(built.payload):])
-                or boot_handoff._record_findings(lay, record, release, built.payload, inputs)):
+                or boot_handoff._record_findings(lay, record, release, signed, inputs)):
             raise ValueError(f"control {name} release bytes disagree")
         elf = destination / "kernel.elf"
         boot_handoff.placed_elf(lay, window, record, built.symbols["tohost"], elf)
@@ -626,7 +626,7 @@ def run(root: Path, ccomp: Path, ccomp_args: list[str], simulator: Path,
     window, record = (out / "sram.bin").read_bytes(), (out / "handoff.bin").read_bytes()
     if window[:len(built.payload)] != built.payload or any(window[len(built.payload):]):
         raise ValueError("released kernel bytes differ from the compiled payload")
-    if findings := boot_handoff._record_findings(lay, record, release, built.payload, inputs):
+    if findings := boot_handoff._record_findings(lay, record, release, signed, inputs):
         raise ValueError("released kernel record disagrees: " + "; ".join(findings))
     expected = boot_handoff.expected_registers(root, lay, inputs,
         hashlib.shake_256(built.payload).digest(lay["BOOT_DIGEST_BYTES"]))

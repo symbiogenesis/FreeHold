@@ -447,8 +447,8 @@ def adjudicate(reference: Sequence[rvfi.Execution], candidate: Sequence[rvfi.Exe
                *, addr_digits: int = rvfi.PHYSADDR_DIGITS,
                context: int = 4) -> trace.Verdict:
     """Adjudicate two RVFI packet streams after projecting both into commit-trace records."""
-    return trace.adjudicate(project(reference, addr_digits=addr_digits),
-                            project(candidate, addr_digits=addr_digits), context)
+    return trace.adjudicate_complete(project(reference, addr_digits=addr_digits),
+                                     project(candidate, addr_digits=addr_digits), context)
 
 
 # --- shrinking -------------------------------------------------------------

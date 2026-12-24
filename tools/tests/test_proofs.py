@@ -35,6 +35,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from tests.harness import TOOLS, Case, ensure
+from vos import proofaudit
 from vos.cli import proofs as gate
 
 _ROOT = TOOLS.parent
@@ -371,6 +372,37 @@ def _a_decorated_witness_is_no_witness() -> None:
                f"a Program witness stopped counting under {decoration!r}, got {found!r}")
 
 
+def _section_and_distinct_record_witnesses() -> None:
+    empty = "Record Machine : Type := { impossible : False }. "
+    section = ("Section Outer. Variable x : Machine. Section Inner. "
+               "Definition witness_Machine : Machine := x. End Inner. End Outer. ")
+    statement = "Theorem vacuous (m : Machine) : True. Proof. exact I. Qed."
+    found = gate.scan_witnesses(empty + section + statement)
+    ensure(found.unbuilt == ["Machine"], "a generalized section parameter is no witness")
+    after = gate.scan_witnesses(_MACHINE + "Section X. End X. " + _WITNESSED + statement)
+    ensure(not after.unbuilt, "a closed witness after End must count")
+    aborted = gate.scan_witnesses(empty + "Definition witness_Machine : Machine. Abort. " + statement)
+    ensure(aborted.unbuilt == ["Machine"], "an aborted definition cannot supply an instance")
+    for use in (statement, statement.replace(": Machine", ": Missing.Machine")):
+        found = gate.scan_witnesses(use, (empty, _MACHINE + _WITNESSED))
+        ensure(found.unbuilt == ["Machine"], "a distinct carrier supplied the only witness")
+
+
+def _elaborated_witness_identity() -> None:
+    facts = gate._witness_facts(tuple(gate._sentences(_MACHINE + _WITNESSED)))
+    header = proofaudit.EMPTY_BLACKLIST + "\nA.Machine: Set\n"
+    valid = "A.witness_Machine: A.Machine\n"
+    gate._check_local_witnesses(facts, proofaudit.inventory(header + valid, "A"))
+    for output in ("", "A.witness_Machine: B.Machine",
+                   "A.witness_Machine: forall _ : A.Machine, A.Machine",
+                   valid + "A.Nested.Machine: Set"):
+        try:
+            gate._check_local_witnesses(facts, proofaudit.inventory(header + output, "A"))
+        except proofaudit.AuditError:
+            continue
+        raise AssertionError(f"invalid native witness accepted: {output!r}")
+
+
 def _a_companion_witness_inhabits_an_imported_record() -> None:
     alone = gate.scan_witnesses(_COMPANION)
     ensure(alone.quantified == {},
@@ -648,6 +680,8 @@ def cases() -> list[Case]:
         Case("two-full-stops-end-no-statement",
              _a_token_ending_in_two_full_stops_ends_no_statement),
         Case("decorated-witness-is-no-witness", _a_decorated_witness_is_no_witness),
+        Case("elaborated-witness-identity", _elaborated_witness_identity),
+        Case("distinct-record-witnesses", _section_and_distinct_record_witnesses),
         Case("companion-witness-inhabits", _a_companion_witness_inhabits_an_imported_record),
         Case("comment-is-not-read", _a_comment_is_not_read),
         Case("commented-witness-witnesses-nothing", _a_witness_inside_a_comment_witnesses_nothing),

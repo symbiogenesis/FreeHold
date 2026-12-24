@@ -561,6 +561,47 @@ def _trace_diff_limit_aliases() -> None:
             ensure(status == 0, f"trace-diff refused {minimum} and {maximum}")
 
 
+_RETIRED = "[7]: 0x0000000080000054 (0x00000113) addi x2, x0, 0x0"
+
+
+def _trace_capture_under_lock() -> None:
+    from vos.cli import testrig
+
+    with tempfile.TemporaryDirectory(prefix="vos-test-") as td:
+        e = _environment(Path(td))
+        path = e.log("testrig").with_suffix(".trace")
+
+        class Lock(io.StringIO):
+            def close(self) -> None:
+                if not self.closed:
+                    path.write_text("next run", encoding="utf-8")
+                super().close()
+
+        with (patch.object(env, "hold_lock", return_value=Lock()),
+              patch.object(testrig.vengine, "free_port", return_value=1),
+              patch.object(testrig.vengine, "spawn"),
+              patch.object(testrig.vengine, "connect")):
+            run = testrig._Run(e, trace_commit=True)
+            path.write_text("first run", encoding="utf-8")
+            run.close()
+            ensure(path.read_text(encoding="utf-8") == "next run", "lock release")
+            ensure(run.commit() == ["first run"], "snapshot must precede lock release")
+
+
+def _trace_diff_failed_executors() -> None:
+    args = argparse.Namespace(instruction_limit=1, timeout=1, context=4)
+    e = _environment(Path("test"))
+    success = subprocess.CompletedProcess(["sim"], 0, _RETIRED, "")
+    empty = subprocess.CompletedProcess(["sim"], 0, "", "")
+    failed = subprocess.CalledProcessError(42, ["sim"], output=_RETIRED)
+    for outcomes, expected in (([failed], 1), ([success, failed], 1),
+                               ([empty], 1), ([success, success], 0)):
+        with (patch.object(subprocess, "run", side_effect=outcomes) as run,
+              redirect_stdout(io.StringIO())):
+            code = model._adjudicate(e, args, [Path("member")])
+            ensure(code == expected and run.call_args.kwargs["check"], "trace exit status")
+
+
 def _trace_diff_needs_a_vouched_oracle() -> None:
     """A comparison runs the oracle only where a passing `oracle` run vouches for it:
     the stamp vouches for the pinned bytes at this checkout's pin, the receipt names that
@@ -574,13 +615,13 @@ def _trace_diff_needs_a_vouched_oracle() -> None:
         elf = _corpus_fixture(e) / "rv64ui-p-add"
         elf.write_bytes(b"program")
         _seal(elf.parent)
-        args = argparse.Namespace(elf=[], corpus=True, instruction_limit=1, timeout=1)
+        args = argparse.Namespace(elf=[], corpus=True, instruction_limit=1, timeout=1, context=4)
         stamp = e.oracle_root / model.ORACLE_STAMP
         receipt = model.oracle_receipt(e.oracle_root)
 
         def traced() -> tuple[int, bool, str]:
             with (patch.object(model, "_missing_simulator", return_value=None),
-                  patch.object(model, "_run_trace", return_value=[]) as runner,
+                  patch.object(model, "_run_trace", return_value=[_RETIRED]) as runner,
                   patch.object(env, "hold_lock", side_effect=_unlocked),
                   redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()) as err):
                 code = model.cmd_trace_diff(e, args)
@@ -672,7 +713,7 @@ def _trace_diff_holds_the_oracle_tree() -> None:
         elf = _corpus_fixture(e) / "rv64ui-p-add"
         elf.write_bytes(b"program")
         _seal(elf.parent)
-        args = argparse.Namespace(elf=[], corpus=True, instruction_limit=1, timeout=1)
+        args = argparse.Namespace(elf=[], corpus=True, instruction_limit=1, timeout=1, context=4)
         said = ""
         with (env.hold_lock(e.oracle_root, "an oracle build"),
               patch.object(model, "_missing_simulator", return_value=None),
@@ -695,15 +736,15 @@ def _trace_diff_holds_the_oracle_tree() -> None:
                 arrivals.append(str(err))
             else:
                 arrivals.append("admitted")
-            return []
+            return [_RETIRED]
 
         with (patch.object(model, "_missing_simulator", return_value=None),
               patch.object(model, "_run_trace", side_effect=run) as runner,
               redirect_stdout(io.StringIO())):
             code = model.cmd_trace_diff(e, args)
-        ensure(code == 0 and runner.call_count == 1,
+        ensure(code == 0 and runner.call_count == 2,
                f"control: with nothing holding the tree the comparison runs, got {code}")
-        ensure(len(arrivals) == 1 and "while a trace-diff reads it" in arrivals[0],
+        ensure(len(arrivals) == 2 and "while a trace-diff reads it" in arrivals[0],
                f"an oracle build arriving mid-comparison is refused naming the reader, "
                f"got {arrivals}")
         env.hold_lock(e.oracle_root, "an oracle build").close()
@@ -879,13 +920,13 @@ def _warm_test_corpus() -> None:
         ensure(model_corpus.sweep_inputs(e.build_dir, e.model) == [current],
                "sweep must select the declaration, regardless of donor cache sort order")
         _vouched_oracle(e)
-        args = argparse.Namespace(elf=[], corpus=True, instruction_limit=1, timeout=1)
+        args = argparse.Namespace(elf=[], corpus=True, instruction_limit=1, timeout=1, context=4)
         with (patch.object(model, "_missing_simulator", return_value=None),
-              patch.object(model, "_run_trace", return_value=[]) as runner,
+              patch.object(model, "_run_trace", return_value=[_RETIRED]) as runner,
               patch.object(env, "hold_lock", side_effect=_unlocked) as lock,
               redirect_stdout(io.StringIO())):
-            ensure(model.cmd_trace_diff(e, args) == 0, "empty traces are skipped")
-            ensure(runner.call_count == 1 and runner.call_args.args[0][-1] == str(current),
+            ensure(model.cmd_trace_diff(e, args) == 0, "matching traces agree")
+            ensure(runner.call_count == 2 and runner.call_args.args[0][-1] == str(current),
                    "trace-diff must use the same declared release as sweep")
             ensure(lock.call_args_list == [call(e.oracle_root, "a trace-diff", shared=True)],
                    f"trace-diff holds the oracle's tree shared, got {lock.call_args_list}")
@@ -920,7 +961,7 @@ def _unverified_corpus_is_refused() -> None:
                "precondition: the sealed suite is read")
         fake = SimpleNamespace(run=Mock(side_effect=AssertionError("ran an unverified suite")),
                                TimeoutExpired=subprocess.TimeoutExpired)
-        trace = argparse.Namespace(elf=[], corpus=True, instruction_limit=1, timeout=1)
+        trace = argparse.Namespace(elf=[], corpus=True, instruction_limit=1, timeout=1, context=4)
         for change, why in ((lambda: elf.write_bytes(b"changed"), "disagrees"),
                             (lambda: model_corpus.corpus_manifest(suite).unlink(),
                              "has no riscv-tests.manifest")):
@@ -998,6 +1039,8 @@ def cases() -> list[Case]:
             Case("oracle-receipt-follows-a-passing-suite",
                  _oracle_receipt_follows_a_passing_suite),
             Case("oracle-suite-runs-the-built-simulator", _oracle_suite_runs_the_built_simulator),
+            Case("trace-capture-under-lock", _trace_capture_under_lock),
+            Case("trace-diff-failed-executors", _trace_diff_failed_executors),
             Case("trace-diff-limit-aliases", _trace_diff_limit_aliases),
             Case("trace-diff-needs-a-vouched-oracle", _trace_diff_needs_a_vouched_oracle),
             Case("oracle-pins-hold-both-checkouts", _oracle_pins_hold_both_checkouts),

@@ -27,6 +27,7 @@ import argparse
 import subprocess
 import sys
 from collections.abc import Callable, Sequence
+from contextlib import ExitStack
 from dataclasses import dataclass, field, replace
 from itertools import batched
 from pathlib import Path
@@ -143,33 +144,46 @@ class _Run:
         self.log_path.parent.mkdir(parents=True, exist_ok=True)
         # Acquire the lane lock before opening output files in write mode so a
         # concurrent run cannot truncate an active trace.
-        self._lock = env.hold_lock(self.log_path, "an RVFI-DII run")
-        self._log: IO[bytes] = self.log_path.open("wb")
-        self.port = vengine.free_port()
-        self.child = vengine.spawn(e.simulator, e.profile, self.port, self._log,
-                                   trace_output=self.trace_path if trace_commit else None)
+        self._commit: list[str] | None = None
+        self._trace_commit = trace_commit
+        with ExitStack() as resources:
+            resources.enter_context(env.hold_lock(self.log_path, "an RVFI-DII run"))
+            self._log: IO[bytes] = resources.enter_context(self.log_path.open("wb"))
+            if trace_commit:
+                self.trace_path.write_bytes(b"")
+            self.port = vengine.free_port()
+            self.child = vengine.spawn(e.simulator, e.profile, self.port, self._log,
+                                       trace_output=self.trace_path if trace_commit else None)
+            self._resources = resources.pop_all()
         try:
             self.session = vengine.connect(self.port, self.child)
-        except ConnectionError:
+        except BaseException:
             self._reap()
             raise
 
     def _reap(self) -> None:
         try:
-            self.child.wait(timeout=30)
-        except subprocess.TimeoutExpired:
-            self.child.kill()
-            self.child.wait()
-        self._log.close()
-        self._lock.close()
+            try:
+                self.child.wait(timeout=30)
+            except subprocess.TimeoutExpired:
+                self.child.kill()
+                self.child.wait()
+            if self._trace_commit:
+                self._commit = self.trace_path.read_text(encoding="utf-8", errors="replace").splitlines()
+        finally:
+            self._resources.close()
 
     def close(self) -> None:
-        self.session.close()
-        self._reap()
+        try:
+            self.session.close()
+        finally:
+            self._reap()
 
     def commit(self) -> list[str]:
-        """Return the commit trace lines written by this run (call after `close`)."""
-        return self.trace_path.read_text(encoding="utf-8", errors="replace").splitlines()
+        """Read the trace captured after child exit while this run still held the lock."""
+        if self._commit is None:
+            raise RuntimeError("no completed commit trace")
+        return self._commit
 
 
 def cmd_handshake(args: argparse.Namespace) -> int:
@@ -345,7 +359,7 @@ def cmd_bridge(args: argparse.Namespace) -> int:
     view, elided = rvfi.packet_view(commit)
     digits = rvfi.address_digits(view)
     projected = vengine.project(packets, addr_digits=digits)
-    verdict = trace.adjudicate(view, projected, args.context)
+    verdict = trace.adjudicate_complete(view, projected, args.context)
 
     print(f"template         {args.template}")
     print(f"stream           {len(stream)} instructions")

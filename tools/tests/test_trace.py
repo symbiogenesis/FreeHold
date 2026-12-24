@@ -227,6 +227,14 @@ def _batched_digest() -> None:
            "seeded batched CommitDigest differs from reference SHA-256")
 
 
+def _complete_streams() -> None:
+    records = ["I 0 0000000080000000 00100093", "X 1 0 0000000000000001"]
+    ensure(trace.adjudicate_complete(records, records).ok, "same stream")
+    for other in (records[:1], ["I 0 0000000000001000 00000013", *records], []):
+        ensure(not trace.adjudicate_complete(records, other).ok, "different candidate")
+        ensure(not trace.adjudicate_complete(other, records).ok, "different reference")
+
+
 def cases() -> list[Case]:
     return [
         Case("commit-shapes", _commit_shapes),
@@ -238,6 +246,7 @@ def cases() -> list[Case]:
         Case("adjudicate-divergence", _adjudicate_divergence),
         Case("adjudicate-errors", _adjudicate_errors),
         Case("shorter-stream-not-divergence", _shorter_stream_not_divergence),
+        Case("complete-streams", _complete_streams),
         Case("digest", _digest),
         Case("incremental-digest", _incremental_digest),
         Case("batched-digest", _batched_digest),

@@ -514,17 +514,12 @@ enum vos_compat_status vos_compat_submit_build(struct vos_compat_service *svc,
     }
 
     const uint32_t max_jobs = requested_profile->pools[VOS_COMPAT_POOL_BUILD_JOBS].max_capacity;
-    uint32_t active_jobs = 0u;
-    uint32_t free_slot = VOS_COMPAT_MAX_JOBS;
-    for (uint32_t i = 0u; i < VOS_COMPAT_MAX_JOBS; ++i) {
-        const uint32_t lifecycle = svc->jobs[i].lifecycle;
-        if (lifecycle != VOS_COMPAT_LC_FREE && lifecycle != VOS_COMPAT_LC_REUSABLE) {
-            active_jobs += 1u;
-        } else if (free_slot == VOS_COMPAT_MAX_JOBS) {
-            free_slot = i;
-        }
+    uint32_t free_slot = 0u;
+    while (free_slot < max_jobs && svc->jobs[free_slot].lifecycle != VOS_COMPAT_LC_FREE &&
+           svc->jobs[free_slot].lifecycle != VOS_COMPAT_LC_REUSABLE) {
+        ++free_slot;
     }
-    if (active_jobs >= max_jobs || free_slot >= VOS_COMPAT_MAX_JOBS) {
+    if (free_slot == max_jobs) {
         return VOS_COMPAT_ERR_JOB_POOL_EXHAUSTED;
     }
 
@@ -689,7 +684,7 @@ enum vos_compat_status vos_compat_read_diagnostics(const struct vos_compat_servi
     if (truncated != 0u) {
         out_view->truncated = 1u;
         out_view->marker_code = VOS_COMPAT_DIAG_TRUNCATED_MARKER;
-        if (out_view->record_count < VOS_COMPAT_MAX_DIAG_RECORDS) {
+        if (out_view->record_count < eff_recs) {
             struct vos_compat_diag_record *marker = &out_view->records[out_view->record_count];
             memset(marker, 0, sizeof(*marker));
             marker->seq = out_view->record_count;
@@ -857,9 +852,20 @@ enum vos_compat_status vos_compat_boot_successor(struct vos_compat_service *svc)
     if (svc->has_admitted == 0u || svc->consent_granted == 0u) {
         return VOS_COMPAT_ERR_NO_ADMITTED;
     }
+    if (svc->boot_epoch == UINT64_MAX) {
+        return VOS_COMPAT_ERR_EPOCH_EXHAUSTED;
+    }
     svc->running_gen_root = svc->admitted_root;
     svc->running_roster_hash = svc->admitted_roster_hash;
     svc->boot_epoch += 1u;
+    /* Preserve the monotone job epoch and completed content-addressed objects. */
+    memset(svc->jobs, 0, sizeof(svc->jobs));
+    memset(svc->partials, 0, sizeof(svc->partials));
+    svc->has_last_test_result = 0u;
+    memset(&svc->last_test_result, 0, sizeof(svc->last_test_result));
+    svc->has_admitted = 0u;
+    memset(&svc->admitted_root, 0, sizeof(svc->admitted_root));
+    memset(&svc->admitted_roster_hash, 0, sizeof(svc->admitted_roster_hash));
     svc->consent_granted = 0u;
     svc->consent_outstanding = 0u;
     svc->successor_booted = 1u;

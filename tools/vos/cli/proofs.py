@@ -93,7 +93,9 @@ _SECTION_BINDER = re.compile("^" + proofaudit.CONTROL_PREFIXES + "(" + "|".join(
                              + r")\s+(.*)", re.DOTALL)
 _BINDER = re.compile(r"[({]\s*[\w']+(?:\s+[\w']+)*\s*:\s*([^)}]*)[)}]")
 _QUANTIFIER = re.compile(r"\b(?:forall|exists)\s+[\w']+(?:\s+[\w']+)*\s*:\s*([^,]*),")
-_HEAD = re.compile(r"^([\w']+)")
+_HEAD = re.compile(r"^([\w']+(?:\.[\w']+)*)")
+_SECTION = re.compile("^" + proofaudit.CONTROL_PREFIXES + r"Section\s+([\w']+)")
+_END = re.compile("^" + proofaudit.CONTROL_PREFIXES + r"End\s+([\w']+)")
 _TOP_DELIMITERS = {mark: re.compile(r"[()\[\]{}]|" + re.escape(mark))
                    for mark in (":", ":=", "->")}
 _REQUIRE_TOKEN = re.compile(r"\bRequire\b")
@@ -155,7 +157,7 @@ def _quantified_heads(text: str) -> set[str]:
         for hit in pattern.finditer(text):
             head = _instance_head(hit.group(1))
             if head is not None:
-                found.add(head)
+                found.add(head.rsplit(".", 1)[-1])
     return found
 
 
@@ -183,7 +185,21 @@ def _witness_facts(statements: tuple[str, ...]) -> _WitnessFacts:
     records: set[str] = set()
     witnesses: dict[str, list[str]] = {}
     quantified: dict[str, int] = {}
+    sections: list[str] = []
+    pending: str | None = None
     for sentence in statements:
+        if pending is not None and sentence in ("Defined", "Qed", "Abort", "Admitted"):
+            if sentence in ("Defined", "Qed"):
+                witnesses.setdefault(pending, []).append(WITNESS_PREFIX + pending)
+            pending = None
+            continue
+        if section := _SECTION.match(sentence):
+            sections.append(section.group(1))
+            continue
+        if end := _END.match(sentence):
+            if sections and sections[-1] == end.group(1):
+                sections.pop()
+            continue
         record = _RECORD.match(sentence)
         if record:
             records.add(record.group(1))
@@ -208,26 +224,37 @@ def _witness_facts(statements: tuple[str, ...]) -> _WitnessFacts:
             for head in _quantified_heads(f"{binders} {typ}"):
                 quantified[head] = quantified.get(head, 0) + 1
         # Only a closed, correctly ascribed, undecorated Definition names a record witness.
-        if (keyword != "Definition" or prefix.split() not in ([], ["Program"])
+        # Section variables can become implicit parameters at End, even when
+        # the declaration has no explicit binders. Require a top-level term.
+        if (sections or keyword != "Definition" or prefix.split() not in ([], ["Program"])
                 or not name.startswith(WITNESS_PREFIX) or binders.strip()):
             continue
         claimed = name[len(WITNESS_PREFIX):]
         if _instance_head(typ) == claimed and name not in witnesses.get(claimed, []):
-            witnesses.setdefault(claimed, []).append(name)
+            if body is None:
+                pending = claimed
+            else:
+                witnesses.setdefault(claimed, []).append(name)
     return _WitnessFacts(frozenset(records), MappingProxyType(
         {record: tuple(names) for record, names in witnesses.items()}),
         MappingProxyType(quantified))
 
 
 def _combine_witnesses(own: _WitnessFacts, imported: tuple[_WitnessFacts, ...]) -> Witnesses:
-    records: set[str] = set()
+    owners: dict[str, list[_WitnessFacts]] = {}
     witnesses: dict[str, list[str]] = {}
     for source in (own, *imported):
-        records.update(source.records)
+        for record in source.records:
+            owners.setdefault(record, []).append(source)
         for record, names in source.witnesses.items():
             found = witnesses.setdefault(record, [])
             found.extend(name for name in names if name not in found)
-    ranged = {record: count for record, count in own.quantified.items() if record in records}
+    # A short name cannot disambiguate independently declared carriers. Require
+    # each such owner to exhibit its own inhabitant, even for qualified uses.
+    for record, sources in owners.items():
+        if len(sources) > 1 and any(record not in source.witnesses for source in sources):
+            witnesses.pop(record, None)
+    ranged = {record: count for record, count in own.quantified.items() if record in owners}
     return Witnesses(quantified=ranged, witnesses=witnesses,
                      unbuilt=sorted(record for record in ranged if record not in witnesses))
 
@@ -238,6 +265,7 @@ class ProofAnalysis:
 
     index: proofs_mod.SourceIndex
     witnesses: Mapping[Path, Witnesses]
+    declarations: Mapping[Path, _WitnessFacts]
 
     @classmethod
     def read(cls, sources: list[Path]) -> ProofAnalysis:
@@ -245,7 +273,33 @@ class ProofAnalysis:
         facts = {source: _witness_facts(parsed) for source, parsed in index.statements.items()}
         witnesses = {source: _combine_witnesses(own, tuple(facts[path] for path in index.imports[source]))
                      for source, own in facts.items()}
-        return cls(index, MappingProxyType(witnesses))
+        return cls(index, MappingProxyType(witnesses), MappingProxyType(facts))
+
+
+def _check_local_witnesses(facts: _WitnessFacts, symbols: list[proofaudit.Symbol]) -> None:
+    """Confirm each locally ascribed witness survives elaboration at the named carrier."""
+    by_name: dict[str, set[str]] = {}
+    for symbol in symbols:
+        short = symbol["name"].rsplit(".", 1)[-1]
+        if short in facts.records:
+            by_name.setdefault(short, set()).add(symbol["name"])
+    instances: dict[str, set[str]] = {}
+    for symbol in symbols:
+        short = symbol["name"].rsplit(".", 1)[-1]
+        if not short.startswith(WITNESS_PREFIX):
+            continue
+        record = short[len(WITNESS_PREFIX):]
+        if record not in facts.witnesses:
+            continue
+        head = _instance_head(symbol["type"].lstrip("@"))
+        if head is None or head.rsplit(".", 1)[-1] != record:
+            raise proofaudit.AuditError(f"{symbol['name']} is not a closed instance of {record}")
+        instances.setdefault(record, set()).add(head)
+    for record in facts.witnesses:
+        carriers = by_name.get(record, set())
+        if record not in instances or (record in facts.records and
+                                       (not carriers or not carriers <= instances[record])):
+            raise proofaudit.AuditError(f"missing compiled witness for {record}")
 
 
 def _imported(source: Path, sources: list[Path]) -> tuple[str, ...]:
@@ -718,6 +772,9 @@ def _check_source(root: Path, source: Path, sources: list[Path] | ProofAnalysis,
                             proofaudit.inventory_query(source.stem))
             symbols = proofaudit.inventory(output, source.stem)
             proofaudit.bind_claims(text, symbols)
+            facts = (sources.declarations[source] if isinstance(sources, ProofAnalysis)
+                     else _witness_facts(tuple(_sentences(text))))
+            _check_local_witnesses(facts, symbols)
             output = _query(root, directory, "Assumptions",
                             proofaudit.assumption_query(source.stem, symbols))
             proofaudit.assumptions(output, symbols)

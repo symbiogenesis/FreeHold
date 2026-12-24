@@ -238,6 +238,27 @@ int main(void)
     CHECK(memcmp(svc.running_gen_root.bytes, init_root.bytes, VOS_COMPAT_DIGEST_BYTES) == 0,
           "admission mutated running generation before consent/boot");
 
+    /* Negative controls: ProofCache invalidation & no admission bypass. */
+    struct vos_compat_cache_identity changed_cache_id = cache_id;
+    changed_cache_id.imported_lemma_digest.bytes[0] ^= 1u;
+    CHECK(vos_compat_cache_lookup(&svc, &changed_cache_id, NULL) == 0,
+          "cache hit after lemma change");
+    changed_cache_id = cache_id;
+    changed_cache_id.semantics_digest.bytes[0] ^= 1u;
+    CHECK(vos_compat_cache_lookup(&svc, &changed_cache_id, NULL) == 0,
+          "cache hit after semantics change");
+    changed_cache_id = cache_id;
+    changed_cache_id.assumption_digest.bytes[0] ^= 1u;
+    CHECK(vos_compat_cache_lookup(&svc, &changed_cache_id, NULL) == 0,
+          "cache hit after assumption change");
+
+    struct vos_compat_admission_pkg cache_bypass_pkg = pkg;
+    cache_bypass_pkg.cache_hit_used = 1u;
+    cache_bypass_pkg.tal_ok = 0u;
+    CHECK(vos_compat_submit_successor_admission(&svc, &cache_bypass_pkg) ==
+              VOS_COMPAT_ERR_TAL_OR_CORR,
+          "cache hit bypassed TAL check");
+
     struct vos_compat_consent_req consent;
     memset(&consent, 0, sizeof(consent));
     consent.candidate_root = cand_root;
@@ -247,12 +268,22 @@ int main(void)
     consent.external_roaming_key = 0u;
     CHECK(vos_compat_request_generation_consent(&svc, &consent) == VOS_COMPAT_OK,
           "request_generation_consent failed");
+    svc.boot_epoch = UINT64_MAX;
+    CHECK(vos_compat_boot_successor(&svc) == VOS_COMPAT_ERR_EPOCH_EXHAUSTED &&
+              svc.boot_epoch == UINT64_MAX && svc.consent_granted == 1u,
+          "successor boot epoch wrapped");
+    svc.boot_epoch = 1u;
     CHECK(vos_compat_boot_successor(&svc) == VOS_COMPAT_OK,
           "boot_successor failed");
     CHECK(svc.boot_epoch == 2u &&
               memcmp(svc.running_gen_root.bytes, cand_root.bytes, VOS_COMPAT_DIGEST_BYTES) == 0,
           "successor boot did not advance generation");
 
+    CHECK(vos_compat_read_diagnostics(&svc, slot, epoch, 1u, 0u, 4u, 128u, &diagnostics) ==
+              VOS_COMPAT_ERR_STALE_HANDLE &&
+              vos_compat_submit_successor_admission(&svc, &pkg) == VOS_COMPAT_ERR_STALE_HANDLE &&
+              vos_compat_request_generation_consent(&svc, &consent) == VOS_COMPAT_ERR_NO_ADMITTED,
+          "successor boot retained old handles or consent target");
     struct vos_compat_test_result test_result;
     memset(&test_result, 0, sizeof(test_result));
     test_result.grant_ok = 1u;
@@ -326,27 +357,6 @@ int main(void)
           "mismatched digest staging accepted");
     CHECK(svc.staged_count == staged_before, "failed staging published object");
 
-    /* 5. Negative controls: ProofCache invalidation & no admission bypass. */
-    struct vos_compat_cache_identity changed_cache_id = cache_id;
-    changed_cache_id.imported_lemma_digest.bytes[0] ^= 1u;
-    CHECK(vos_compat_cache_lookup(&svc, &changed_cache_id, NULL) == 0,
-          "cache hit after lemma change");
-    changed_cache_id = cache_id;
-    changed_cache_id.semantics_digest.bytes[0] ^= 1u;
-    CHECK(vos_compat_cache_lookup(&svc, &changed_cache_id, NULL) == 0,
-          "cache hit after semantics change");
-    changed_cache_id = cache_id;
-    changed_cache_id.assumption_digest.bytes[0] ^= 1u;
-    CHECK(vos_compat_cache_lookup(&svc, &changed_cache_id, NULL) == 0,
-          "cache hit after assumption change");
-
-    struct vos_compat_admission_pkg cache_bypass_pkg = pkg;
-    cache_bypass_pkg.cache_hit_used = 1u;
-    cache_bypass_pkg.tal_ok = 0u;
-    CHECK(vos_compat_submit_successor_admission(&svc, &cache_bypass_pkg) ==
-              VOS_COMPAT_ERR_TAL_OR_CORR,
-          "cache hit bypassed TAL check");
-
     /* 6. Negative controls: Diagnostics overflow truncation marker, cancel stale/interrupt, budget/arena. */
     uint32_t busy_slot = 0u;
     uint32_t busy_epoch = 0u;
@@ -358,12 +368,28 @@ int main(void)
           "budget expansion accepted");
 
     const uint8_t long_diag[40] = "diagnostic-overflow-payload-record-0001";
-    for (uint32_t i = 0u; i < 5u; ++i) {
+    for (uint32_t i = 0u; i < 2u; ++i) {
         CHECK(vos_compat_advance_build(&svc, busy_slot, busy_epoch, 50u, 1024u, &build_digest,
                                        long_diag, 40u, 0u) == VOS_COMPAT_OK,
               "advance_build diag fill failed");
     }
     struct vos_compat_diag_view overflow_view;
+    CHECK(vos_compat_read_diagnostics(&svc, busy_slot, busy_epoch, 1u, 0u, 1u, 128u, &overflow_view) ==
+              VOS_COMPAT_OK && overflow_view.record_count == 1u && overflow_view.truncated == 1u &&
+              overflow_view.total_bytes == 40u,
+          "diagnostics record limit exceeded");
+    CHECK(vos_compat_read_diagnostics(&svc, busy_slot, busy_epoch, 1u, 0u, 0u, 128u, &overflow_view) ==
+              VOS_COMPAT_OK && overflow_view.record_count == 0u && overflow_view.truncated == 1u,
+          "zero-record view grew a marker record");
+    CHECK(vos_compat_read_diagnostics(&svc, busy_slot, busy_epoch, 1u, 1u, 1u, 40u, &overflow_view) ==
+              VOS_COMPAT_OK && overflow_view.record_count == 1u && overflow_view.truncated == 0u &&
+              overflow_view.records[0].seq == 1u,
+          "diagnostics sequence start ignored");
+    for (uint32_t i = 0u; i < 3u; ++i) {
+        CHECK(vos_compat_advance_build(&svc, busy_slot, busy_epoch, 50u, 1024u, &build_digest,
+                                       long_diag, 40u, 0u) == VOS_COMPAT_OK,
+              "advance_build overflow fill failed");
+    }
     CHECK(vos_compat_read_diagnostics(&svc, busy_slot, busy_epoch, 1u, 0u, 4u, 128u, &overflow_view) ==
               VOS_COMPAT_OK &&
               overflow_view.truncated == 1u &&
@@ -413,6 +439,10 @@ int main(void)
     CHECK(vos_compat_submit_build(&svc, 1u, 1u, &staged_digest, 4u, 6u, 3u,
                                   10u, 20u, &prof, &last_slot, &last_epoch) == VOS_COMPAT_OK,
           "submit_build 4 failed");
+    CHECK(last_slot == arena_slot && last_epoch != arena_epoch &&
+              vos_compat_cancel_build(&svc, arena_slot, arena_epoch, 1u, 0u) ==
+                  VOS_COMPAT_ERR_STALE_HANDLE,
+          "released job was not rebound with a fresh epoch");
     uint32_t rejected_slot = 0u;
     uint32_t rejected_epoch = 0u;
     CHECK(vos_compat_submit_build(&svc, 1u, 1u, &staged_digest, 4u, 6u, 3u,
