@@ -11,7 +11,7 @@ from pathlib import Path
 from vos import corpus, jsonutil, pinned_binary
 from vos.report import Reporter
 
-VERSION = "0.4.2"
+VERSION = "0.4.4"
 BASE = f"https://github.com/rvben/rumdl/releases/download/v{VERSION}"
 
 _EXPECTED_CONFIG: dict[str, dict[str, object]] = {
@@ -38,14 +38,14 @@ class Asset(pinned_binary.Asset):
 
 ASSETS: dict[str, Asset] = {
     "windows": Asset("x86_64-pc-windows-msvc",
-                     "c11b9f638c954cdc8701276519f95d8eee8a753cfb243c824e108e14d3a4915c",
-                     "03355ee5df1ea00cc693f9e90351e89bfcbfeaf7d1eb89d6913eca35250788d8"),
+                     "30eff563102c7d9012294ca371e7230ffba347dc3f61a389a6ddcee57b31e519",
+                     "5a5f5065fee6b987615770254f8e985b36357caaf0a5eb68f3ec55b37bd05c1e"),
     "linux-x64": Asset("x86_64-unknown-linux-gnu",
-                       "7aca5b15811abc34ce1a235d73b0936900a37dd09b639604f874f7d350610a92",
-                       "3b5051cf7591432b1beac8b24453f52d0e811ecaf1103c6e52a91244377b3c61"),
+                       "ca0b6e1508e57ff0dfb370ac6567e08a969a8e89354b31ab41bbf3554e68388e",
+                       "7996bd696970afbc528619879d0985b1ae1f7f72abbe542a1c52628d34edbae1"),
     "linux-arm64": Asset("aarch64-unknown-linux-gnu",
-                         "3e5ba8a7dca71787cb3e1154e13957bc115f07e2254c7b1f755ac0bf37216291",
-                         "cf2b31d37189ebee1e6e36adbb0da33fa5e61778398cb201c0fe11dc818fea75"),
+                         "3da7d55102f93641d27953b262a2f8dd4a7b6b56101744d5cad55d0bf80cb9a9",
+                         "c89cabdd94040080051d5c9e0e40225ccd46da581594cd0fc1ae6a635df90ca4"),
 }
 
 
