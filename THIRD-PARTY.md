@@ -1333,9 +1333,9 @@ with an opam-verified archive SHA-256 of
 These packages are inputs to the hosted test switch. Their source and outputs
 stay in the build environment.
 
-The [default opam repository COPYING](https://github.com/ocaml/opam-repository/blob/615c20356c202f0e50ee5b3903c92b878de7c2a8/COPYING)
-and [Rocq released repository LICENSE](https://github.com/rocq-prover/opam/blob/f62cac9a3fd64e9541e0976be6c00160f5c7cedc/released/LICENSE)
-read at the 2026-12-13 revisions retain the CC0-1.0 and MIT terms respectively.
+The [default opam repository COPYING](https://github.com/ocaml/opam-repository/blob/da01f8fcf288d1fb5e87ecc68850f0c4b113f901/COPYING)
+and [Rocq released repository LICENSE](https://github.com/rocq-prover/opam/blob/39ff49be3a18fbb4e1b482004f793b3d7c026a0d/released/LICENSE)
+read at the 2026-12-24 revisions retain the CC0-1.0 and MIT terms respectively.
 Both instruments match the previously selected files byte for byte. The
 reviewed archives supply metadata to private Guest CI switches.
 

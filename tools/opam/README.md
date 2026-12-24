@@ -188,12 +188,14 @@ To refresh a resolution, update repository metadata, review `opam upgrade --swit
 
 ## Rocq dependency refresh
 
-The 2026-12-13 review selects
-[`615c2035`](https://github.com/ocaml/opam-repository/tree/615c20356c202f0e50ee5b3903c92b878de7c2a8/packages)
+The 2026-12-24 review selects
+[`da01f8fc`](https://github.com/ocaml/opam-repository/tree/da01f8fcf288d1fb5e87ecc68850f0c4b113f901/packages)
 for the default opam repository and
-[`f62cac9a`](https://github.com/rocq-prover/opam/tree/f62cac9a3fd64e9541e0976be6c00160f5c7cedc/released/packages)
-for `rocq-released`. The archive comparison found byte-identical package
-definitions and patches for the releases named by the existing snapshots.
+[`39ff49be`](https://github.com/rocq-prover/opam/tree/39ff49be3a18fbb4e1b482004f793b3d7c026a0d/released/packages)
+for `rocq-released`. Across the previous snapshots, the only change to a
+locked release's definition or patches raises the
+[mdx 2.7.0](https://github.com/ocaml/opam-repository/blob/da01f8fcf288d1fb5e87ecc68850f0c4b113f901/packages/mdx/mdx.2.7.0/opam)
+OCaml minimum from 4.08.0 to 4.11.0. Both CertiRocq compilers satisfy it.
 [Guest bootstrap](../ci/bootstrap_guest.py) uses the refreshed digests for
 installation and cache reuse. The
 [2026-11-27 enumeration](../../docs/implementation/evidence/rocq-dependency-refresh-20261127.json)
