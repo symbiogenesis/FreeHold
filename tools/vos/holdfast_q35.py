@@ -28,14 +28,18 @@ _CALLER_SHA: Final = "b21a457291162450c68d167ff49738b271ab6bb3e697d1a72d737a1729
 _EMULATOR: Final = "holdfast-q35-9cdf5ce-20261129"
 _EMULATOR_SHA: Final = "1d22a1a2382f7ee6a0b9e697473ace5eefcd495a496e65d4de02c59baa39c1fa"
 _PAIR: Final = "q35p-holdfast-emulator-refresh-20261125"
-_CURRENT_PAIR: Final = "q35p-holdfast-emulator-refresh-20261215"
-_CURRENT_PAIR_SHA: Final = "4f8967990ff4976e1d65e14f8c904668a032cfde8738b44f478e371bfc3b905b"
+_BF16_PAIR: Final = "q35p-holdfast-emulator-refresh-20261215"
+_BF16_PAIR_SHA: Final = "4f8967990ff4976e1d65e14f8c904668a032cfde8738b44f478e371bfc3b905b"
+_CURRENT_PAIR: Final = "q35p-holdfast-emulator-refresh-20261224"
+_CURRENT_PAIR_SHA: Final = "89c0cd9ae70af0e46718fca78b93c3d6caeabf53a51940f087cdedc2b52ca57c"
 _OUTPUTS: Final = ("sail_riscv_config_schema.json", "sail_riscv_model.cpp", "sail_riscv_model.h")
 _RETURNS: Final = "q35d-stage0-returns-d52b107-20261212"
 _RETURNS_SHA: Final = "67cfd37b808beae2d3294ba95b692761da9b2d9d4395cbefa905c8e0360d41ef"
-# This handoff predates the [BF16 correction](../../docs/implementation/upstream-adoption.md#bf16-widening-legality).
-# Only its exact Stage 0 preflight can be paired with the reviewed replacement.
+# The two historical handoffs used Stage 0 and the [BF16 correction](../../docs/implementation/upstream-adoption.md#bf16-widening-legality).
+# Bind each to its original preflight, separately from the live vector and WFI comparison.
 _PRE_BF16_REVISION: Final = "a7980fcfa2b7b06a6508341a07cd735549745c27"
+_BF16_HANDOFF_REVISION: Final = "5a307810fc61671992de7f0224fe676b34da3f98"
+_VECTOR_PREFLIGHT: Final = "8f03733b0f169418aae4ead8c35b8ddf1f1299c96714e086ce1a2350a0def3ed"
 _BF16_PREFLIGHT: Final = "c057c9dcb51cd3b5214312901edb33dbfa99e3c56a5a4db66bbd57a5bda54d39"
 _PRODUCERS: Final = frozenset((
     "q25am", "q25an", "q25ao", "q25ap", "q25aq", "q25ar", "q25as", "q25at", "q25ba",
@@ -225,9 +229,11 @@ def _preflight_digest(preflight: Mapping[str, object]) -> str:
     return _inventory_digest({k: v for k, v in preflight.items() if k != "checkout"})
 
 
-def _current_pair(evidence: Path, historical: _Bundle, model: Mapping[str, Any]) -> dict[str, Any]:
-    """Join the sequential C++ pair to the live emitter preflight and reviewed plugin populations."""
-    pair = _Bundle(evidence, f"{_CURRENT_PAIR}/manifest.json", _CURRENT_PAIR_SHA)
+def _sequential_pair(
+    evidence: Path, historical: _Bundle, model: Mapping[str, Any], directory: str, digest: str,
+) -> dict[str, Any]:
+    """Bind both C++ emissions to the specified model and reviewed plugin populations."""
+    pair = _Bundle(evidence, f"{directory}/manifest.json", digest)
     _require(set(pair.files) == {"stock.json", "patched.json", "comparison.json", "driver.txt.gz"},
              "Q35 sequential pair member inventory differs")
     pair.member("driver.txt.gz")
@@ -279,7 +285,7 @@ def _current_pair(evidence: Path, historical: _Bundle, model: Mapping[str, Any])
             for item in outputs.values()), f"Q35 sequential {label} output inventory differs")
         results[label] = outputs
     _require(results["stock"] == results["patched"], "Q35 sequential pair generated outputs differ")
-    return {"manifest_sha256": _CURRENT_PAIR_SHA, "outputs": results["stock"]}
+    return {"manifest_sha256": digest, "outputs": results["stock"]}
 
 
 def _emulator(
@@ -289,11 +295,16 @@ def _emulator(
     actual = report["emitter_preflight"]
     live_digest = _preflight_digest(live)
     recorded_digest = _preflight_digest(actual)
-    if report["holdfast"]["revision"] == _PRE_BF16_REVISION:
-        _require(recorded_digest == stage0_preflight,
-                 "Q35 recorded emitter preflight differs from the historical Stage 0 handoff")
-        _require(live_digest == _BF16_PREFLIGHT,
-                 "Q35 live emitter preflight differs from the reviewed BF16 refresh")
+    revision = report["holdfast"]["revision"]
+    if revision in (_PRE_BF16_REVISION, _BF16_HANDOFF_REVISION):
+        if revision == _PRE_BF16_REVISION:
+            _require(recorded_digest == stage0_preflight,
+                     "Q35 recorded emitter preflight differs from the historical Stage 0 handoff")
+        else:
+            _require(recorded_digest == _BF16_PREFLIGHT,
+                     "Q35 recorded emitter preflight differs from the historical BF16 handoff")
+        _require(live_digest == _VECTOR_PREFLIGHT,
+                 "Q35 live emitter preflight differs from the reviewed vector and WFI refresh")
     else:
         _require(recorded_digest == live_digest, "Q35 recorded emitter preflight differs from live checkout")
     model = cast(Mapping[str, Any], live["model_inputs"])
@@ -337,9 +348,12 @@ def _emulator(
                  f"Q35 retained {label} emulator tool identity differs")
     _require(output_identities["stock"] == output_identities["patched"],
              "Q35 historical emulator generated outputs differ")
+    if revision == _BF16_HANDOFF_REVISION:
+        _sequential_pair(evidence, pair, actual["model_inputs"], _BF16_PAIR, _BF16_PAIR_SHA)
+    current_pair = _sequential_pair(evidence, pair, model, _CURRENT_PAIR, _CURRENT_PAIR_SHA)
     return {"current_model_inputs": model, "handoff_model_inputs": actual["model_inputs"],
             "handoff_preflight_matches_live": recorded_digest == live_digest,
-            "current_sequential_pair": _current_pair(evidence, pair, model) if recorded_digest == live_digest else None,
+            "current_sequential_pair": current_pair,
             "stage0_preflight_matches_live": stage0_preflight == live_digest,
             "historical_model_inputs": pair_inputs,
             "historical_populations": sorted(prior["populations"])}

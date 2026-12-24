@@ -42,9 +42,9 @@ def retained_q35() -> None:
     ensure(result["pending_production_machine_inputs"] == ["Q35p-ii", "Q35b-ii"],
            "production inputs remain pending")
     emission = result["emitter"]
-    current = pin["revision"] != holdfast_q35._PRE_BF16_REVISION
+    current = pin["revision"] not in (holdfast_q35._PRE_BF16_REVISION, holdfast_q35._BF16_HANDOFF_REVISION)
     ensure(emission["handoff_preflight_matches_live"] is current
-           and (emission["current_sequential_pair"] is not None) is current
+           and emission["current_sequential_pair"]["manifest_sha256"] == holdfast_q35._CURRENT_PAIR_SHA
            and (emission["handoff_model_inputs"] == emission["current_model_inputs"]) is current
            and emission["stage0_preflight_matches_live"] is False,
            "the historical model received current replay credit")
@@ -109,7 +109,8 @@ def _fixture(root: Path, pin: dict[str, Any]) -> Path:
         emitter.SCOPED, emitter.BUILD_INPUT, emitter.REPLAY, emitter.FROZEN, emitter.REFRESH,
         *(evidence / name for name in (
             "holdfast-q35-db9179c-20261202", "holdfast-q35-9cdf5ce-20261129",
-            holdfast_q35._PAIR, holdfast_q35._CURRENT_PAIR, "q35-holdfast-canonical-20261124",
+            holdfast_q35._PAIR, holdfast_q35._BF16_PAIR, holdfast_q35._CURRENT_PAIR,
+            "q35-holdfast-canonical-20261124",
             "q35p-canonical-callers-20261125", "q35p-canonical-tag-effects-20261127",
             "holdfast-q35-d52b107-20261206", q35d.CANONICAL, q35d.ENTRY, holdfast_q35._RETURNS,
         )),
@@ -246,12 +247,24 @@ def emitter_transition() -> None:
         changed = deepcopy(live)
         changed[group][field] = "0" * 64
         with patch.object(emitter, "preflight_checkout", return_value=changed):
-            reject("reviewed BF16 refresh")
+            reject("reviewed vector and WFI refresh")
 
     # Replacing the recorded preflight with today's live inputs would invent a replay.
     report["emitter_preflight"] = live
     reject("historical Stage 0 handoff")
+    report = json.loads(read_record(evidence / "holdfast-q35-5a30781-20261221/report.json"))
+    bf16 = report["emitter_preflight"]
+    ensure(verify()["handoff_preflight_matches_live"] is False, "credited a historical BF16 replay")
+    with patch.object(holdfast_q35, "_BF16_PAIR_SHA", "0" * 64):
+        reject("manifest digest mismatch")
+    report["emitter_preflight"] = live
+    reject("historical BF16 handoff")
+    report["emitter_preflight"] = retained
+    reject("historical BF16 handoff")
     report["holdfast"]["revision"] = "a" * 40
+    report["emitter_preflight"] = bf16
+    reject("differs from live checkout")
+    report["emitter_preflight"] = live
     result = verify()
     ensure(result["handoff_preflight_matches_live"] is True, "fresh matching preflight refused")
     current = result["current_sequential_pair"]
@@ -396,7 +409,7 @@ def cases() -> list[Case]:
         Case("retained native development identities, pending production inputs", retained_q35),
         Case("handoff rename binds the retired and replacement modules", handoff_source_rename),
         Case("recomputed manifest and changed source refusal controls", recomputed_manifest_controls),
-        Case("only the reviewed BF16 refresh can follow the historical emitter handoff", emitter_transition),
+        Case("historical emitter handoffs bind their original model and the reviewed live comparison", emitter_transition),
         Case("exact proof reader transitions", reader_sources),
         Case("Q35d reduction refuses stale inputs, changed outcomes and rehashed claims", stage0_controls),
     ]
