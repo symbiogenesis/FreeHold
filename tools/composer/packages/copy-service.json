@@ -80,7 +80,7 @@
     },
     {
       "path": "tools/generated/sail_riscv_model.json",
-      "sha256": "8d302aeb02143c17d1fa9119b520460ddbe86ecfdea2ada8fca0df240f015357"
+      "sha256": "32f0568a7ad3fca6424ef18efe78c731aa5d804aa1fe6bc685c0f42ea13f5e4c"
     },
     {
       "path": "tools/vos/__init__.py",
@@ -104,7 +104,7 @@
     },
     {
       "path": "tools/vos/boot_handoff.py",
-      "sha256": "e0a5db6d1ad49917bc5e99a35cdf0b57c24dec4370f67bc16b37bac6d324c7d8"
+      "sha256": "cd8bbd8c2d10aeeee9cc16d8f31a3a728673cc1c63bc1a5c0e932de253186f06"
     },
     {
       "path": "tools/vos/boot_signing.py",
@@ -240,7 +240,7 @@
     },
     {
       "path": "tools/vos/kernel_target.py",
-      "sha256": "0b386f1a8adb1d0b6283e5b3405453ca3c5cb4550a79d60d25ea3b258108385b"
+      "sha256": "5f632ce68b5d0685322bb011b88ceb21948d190a6dd0e6619bba86f955246d4c"
     },
     {
       "path": "tools/vos/kernelrun.py",
@@ -344,7 +344,7 @@
     },
     {
       "path": "tools/vos/trace.py",
-      "sha256": "bd8c4e7fa21a4ab6f53cecf3e7e1f2b01fd5df009450c55465990cec407b9483"
+      "sha256": "f84a585a1f18ec3d3370a5e66d41dc879deb934ad7fdf579f370693d82f65594"
     }
   ],
   "interfaces": [

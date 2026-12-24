@@ -48,7 +48,7 @@
     },
     {
       "path": "tools/generated/dialect-table.json",
-      "sha256": "96b1566899c8f7765c6350e7d3446b5e4b9e97f3df745d80db84ac377fa2a587"
+      "sha256": "1ee4e6d6bd072110987cfb65ad5f39b5a619a1f0c7866cf2aa84f54375387c04"
     },
     {
       "path": "tools/vos/cli/admission.py",
@@ -192,7 +192,7 @@
     },
     {
       "path": "tools/vos/trace.py",
-      "sha256": "bd8c4e7fa21a4ab6f53cecf3e7e1f2b01fd5df009450c55465990cec407b9483"
+      "sha256": "f84a585a1f18ec3d3370a5e66d41dc879deb934ad7fdf579f370693d82f65594"
     }
   ],
   "interfaces": [

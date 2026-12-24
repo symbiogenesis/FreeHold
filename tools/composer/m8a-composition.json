@@ -217,7 +217,7 @@
         },
         {
           "path": "tools/vos/trace.py",
-          "sha256": "bd8c4e7fa21a4ab6f53cecf3e7e1f2b01fd5df009450c55465990cec407b9483"
+          "sha256": "f84a585a1f18ec3d3370a5e66d41dc879deb934ad7fdf579f370693d82f65594"
         }
       ]
     }
@@ -386,7 +386,7 @@
         },
         {
           "path": "proofs/JournalIndex.v",
-          "sha256": "01d73a89a628dd4ded5ac252bd403c5c39ad7e024dda1d86e2923eef721fc766"
+          "sha256": "6a190638026056c69775dfda613b0058facb57a95a5a28ee814cc15894605dcb"
         },
         {
           "path": "proofs/StorageRecovery.v",
@@ -395,7 +395,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/storage.json",
-        "sha256": "49934b17d7949bb839b2be099ac6ac73e11f931eaa96ec4fa1d9faac69da515e"
+        "sha256": "ae94cfdde8216f6de279388a53b74e470c6c455744d98768fc11e8f5a291ef66"
       },
       "artifact_slot": "storage-artifact",
       "entry": null,
@@ -490,7 +490,7 @@
         },
         {
           "path": "tools/generated/sail_riscv_model.json",
-          "sha256": "8d302aeb02143c17d1fa9119b520460ddbe86ecfdea2ada8fca0df240f015357"
+          "sha256": "32f0568a7ad3fca6424ef18efe78c731aa5d804aa1fe6bc685c0f42ea13f5e4c"
         },
         {
           "path": "tools/vos/__init__.py",
@@ -514,7 +514,7 @@
         },
         {
           "path": "tools/vos/boot_handoff.py",
-          "sha256": "e0a5db6d1ad49917bc5e99a35cdf0b57c24dec4370f67bc16b37bac6d324c7d8"
+          "sha256": "cd8bbd8c2d10aeeee9cc16d8f31a3a728673cc1c63bc1a5c0e932de253186f06"
         },
         {
           "path": "tools/vos/boot_signing.py",
@@ -650,7 +650,7 @@
         },
         {
           "path": "tools/vos/kernel_target.py",
-          "sha256": "0b386f1a8adb1d0b6283e5b3405453ca3c5cb4550a79d60d25ea3b258108385b"
+          "sha256": "5f632ce68b5d0685322bb011b88ceb21948d190a6dd0e6619bba86f955246d4c"
         },
         {
           "path": "tools/vos/kernelrun.py",
@@ -754,12 +754,12 @@
         },
         {
           "path": "tools/vos/trace.py",
-          "sha256": "bd8c4e7fa21a4ab6f53cecf3e7e1f2b01fd5df009450c55465990cec407b9483"
+          "sha256": "f84a585a1f18ec3d3370a5e66d41dc879deb934ad7fdf579f370693d82f65594"
         }
       ],
       "descriptor": {
         "path": "tools/composer/packages/copy-service.json",
-        "sha256": "6c90193adfc4d8dbfef315d3883fd86be0d9df6f69c494227a2288e18833a327"
+        "sha256": "3e884a056ac65a74b98d295f3310f89d50c27902f13f0fb0bef55f8029e2f9c9"
       },
       "artifact_slot": "copy-service-artifact",
       "entry": null,
@@ -814,7 +814,7 @@
         },
         {
           "path": "tools/generated/dialect-table.json",
-          "sha256": "96b1566899c8f7765c6350e7d3446b5e4b9e97f3df745d80db84ac377fa2a587"
+          "sha256": "1ee4e6d6bd072110987cfb65ad5f39b5a619a1f0c7866cf2aa84f54375387c04"
         },
         {
           "path": "tools/vos/cli/composer.py",
@@ -882,7 +882,7 @@
         },
         {
           "path": "tools/vos/boot_handoff.py",
-          "sha256": "e0a5db6d1ad49917bc5e99a35cdf0b57c24dec4370f67bc16b37bac6d324c7d8"
+          "sha256": "cd8bbd8c2d10aeeee9cc16d8f31a3a728673cc1c63bc1a5c0e932de253186f06"
         },
         {
           "path": "tools/vos/boot_signing.py",
@@ -918,7 +918,7 @@
         },
         {
           "path": "tools/vos/cli/model.py",
-          "sha256": "760f572e3082137395eec9bc3f403a8feee01db6975892705b0c90c8fdef59c1"
+          "sha256": "9935e6a7f84c2afa3bf6c4684edafa4b552f4369dba9be30c9f64d91a4fb0dab"
         },
         {
           "path": "tools/vos/commands.py",
@@ -1210,12 +1210,12 @@
         },
         {
           "path": "tools/vos/trace.py",
-          "sha256": "bd8c4e7fa21a4ab6f53cecf3e7e1f2b01fd5df009450c55465990cec407b9483"
+          "sha256": "f84a585a1f18ec3d3370a5e66d41dc879deb934ad7fdf579f370693d82f65594"
         }
       ],
       "descriptor": {
         "path": "tools/composer/packages/composer.json",
-        "sha256": "49970d976d0a075abdc7f9ec788b9e809498c767f93d9b67ee94d8ce24471e88"
+        "sha256": "6e22b7cb922c18eeed34300e7a9d48025dcf149570ff7fa7c47d0be331a343f1"
       },
       "artifact_slot": "composer-artifact",
       "entry": null,
@@ -1278,7 +1278,7 @@
         },
         {
           "path": "tools/generated/dialect-table.json",
-          "sha256": "96b1566899c8f7765c6350e7d3446b5e4b9e97f3df745d80db84ac377fa2a587"
+          "sha256": "1ee4e6d6bd072110987cfb65ad5f39b5a619a1f0c7866cf2aa84f54375387c04"
         },
         {
           "path": "tools/vos/cli/admission.py",
@@ -1422,12 +1422,12 @@
         },
         {
           "path": "tools/vos/trace.py",
-          "sha256": "bd8c4e7fa21a4ab6f53cecf3e7e1f2b01fd5df009450c55465990cec407b9483"
+          "sha256": "f84a585a1f18ec3d3370a5e66d41dc879deb934ad7fdf579f370693d82f65594"
         }
       ],
       "descriptor": {
         "path": "tools/composer/packages/admission.json",
-        "sha256": "31104aa7b737ce7401f5542e8f01acad046251f492ab2a712ab545151fa41a04"
+        "sha256": "ad984742652caca91ac266052e4ddf9396522c8e16193ad481a8de73b1cd9937"
       },
       "artifact_slot": "admission-artifact",
       "entry": null,
