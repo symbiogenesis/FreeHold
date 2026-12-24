@@ -12,67 +12,67 @@
         }                                                                     \
     } while (0)
 
-static struct vos_es_sensor make_base_sensor(uint32_t sid,
+static struct vos_es_sensor make_base_sensor(uint32_t sensor_id,
                                              uint32_t family,
                                              uint32_t resource_id,
                                              uint32_t site_id,
                                              uint32_t island_mask,
                                              uint32_t rot_self_fault,
                                              uint32_t always_on,
-                                             uint32_t ref_res,
-                                             uint32_t health_obs)
+                                             uint32_t reference_resource,
+                                             uint32_t health_observer)
 {
-    struct vos_es_sensor s;
-    memset(&s, 0, sizeof(s));
-    s.sensor_id = sid;
-    s.family = family;
-    s.resource_id = resource_id;
-    s.site_id = site_id;
-    s.affected_island_mask = island_mask;
-    s.rot_self_fault = rot_self_fault;
-    s.always_on = always_on;
-    s.enable_constant = 1u;
-    s.has_pending = 0u;
-    s.has_owner = 1u;
-    s.has_evidence_tuple = 1u;
-    s.retired_artifact = 0u;
-    s.sw_writable_threshold = 0u;
-    s.sw_writable_disable = 0u;
-    s.dynamic_calibration = 0u;
-    s.adds_isa_or_csr = 0u;
-    s.opp_table_bound = 1u;
-    s.ref_resource_id = ref_res;
-    s.health_observer_id = health_obs;
-    s.uses_only_guarded_liveness = 0u;
+    struct vos_es_sensor sensor;
+    memset(&sensor, 0, sizeof(sensor));
+    sensor.sensor_id = sensor_id;
+    sensor.family = family;
+    sensor.resource_id = resource_id;
+    sensor.site_id = site_id;
+    sensor.affected_island_mask = island_mask;
+    sensor.rot_self_fault = rot_self_fault;
+    sensor.always_on = always_on;
+    sensor.enable_constant = 1u;
+    sensor.has_pending = 0u;
+    sensor.has_owner = 1u;
+    sensor.has_evidence_tuple = 1u;
+    sensor.retired_artifact = 0u;
+    sensor.sw_writable_threshold = 0u;
+    sensor.sw_writable_disable = 0u;
+    sensor.dynamic_calibration = 0u;
+    sensor.adds_isa_or_csr = 0u;
+    sensor.opp_table_bound = 1u;
+    sensor.ref_resource_id = reference_resource;
+    sensor.health_observer_id = health_observer;
+    sensor.uses_only_guarded_liveness = 0u;
 
-    s.supply.voltage_min_uv = 750000u;
-    s.supply.voltage_max_uv = 850000u;
-    s.supply.hysteresis_uv = 15000u;
+    sensor.supply.voltage_min_uv = 750000u;
+    sensor.supply.voltage_max_uv = 850000u;
+    sensor.supply.hysteresis_uv = 15000u;
 
-    s.clock.period_min_ps = 900u;
-    s.clock.period_max_ps = 1100u;
-    s.clock.high_min_ps = 400u;
-    s.clock.high_max_ps = 600u;
-    s.clock.low_min_ps = 400u;
-    s.clock.low_max_ps = 600u;
-    s.clock.duty_min_permille = 400u;
-    s.clock.duty_max_permille = 600u;
-    s.clock.missing_edge_max_ps = 1500u;
-    s.clock.observer_clock_id = 21u;
-    s.clock.is_rot_slow_clock = 0u;
-    s.clock.adaptive_ref = 0u;
+    sensor.clock.period_min_ps = 900u;
+    sensor.clock.period_max_ps = 1100u;
+    sensor.clock.high_min_ps = 400u;
+    sensor.clock.high_max_ps = 600u;
+    sensor.clock.low_min_ps = 400u;
+    sensor.clock.low_max_ps = 600u;
+    sensor.clock.duty_min_permille = 400u;
+    sensor.clock.duty_max_permille = 600u;
+    sensor.clock.missing_edge_max_ps = 1500u;
+    sensor.clock.observer_clock_id = 21u;
+    sensor.clock.is_rot_slow_clock = 0u;
+    sensor.clock.adaptive_ref = 0u;
 
-    s.timing.slack_min_ps = 120u;
-    s.timing.correspondence_qualified = 1u;
-    s.timing.fixed_public_excitation = 1u;
-    s.timing.samples_operand = 0u;
+    sensor.timing.slack_min_ps = 120u;
+    sensor.timing.correspondence_qualified = 1u;
+    sensor.timing.fixed_public_excitation = 1u;
+    sensor.timing.samples_operand = 0u;
 
-    s.optical.photocurrent_trip_na = 500u;
-    s.optical.dark_current_max_na = 40u;
-    s.optical.site_pitch_um = 50u;
-    s.optical.max_site_pitch_um = 60u;
-    s.optical.occludes_backside = 0u;
-    return s;
+    sensor.optical.photocurrent_trip_na = 500u;
+    sensor.optical.dark_current_max_na = 40u;
+    sensor.optical.site_pitch_um = 50u;
+    sensor.optical.max_site_pitch_um = 60u;
+    sensor.optical.occludes_backside = 0u;
+    return sensor;
 }
 
 static void build_valid_system(struct vos_es_topology *topo,
@@ -178,27 +178,27 @@ static void build_valid_system(struct vos_es_topology *topo,
         13u, VOS_ES_FAM_OPTICAL, 41u, 401u, (1u << 1) | (1u << 2) | (1u << 3) | (1u << 4), 0u, 1u, 904u, 1u);
 }
 
-static struct vos_es_sample make_inband_sample(uint32_t sid)
+static struct vos_es_sample make_inband_sample(uint32_t sensor_id)
 {
-    struct vos_es_sample smp;
-    memset(&smp, 0, sizeof(smp));
-    smp.sensor_id = sid;
-    smp.voltage_uv = 760000u;
-    if (sid == 3u) {
-        smp.period_ps = 10000u;
-        smp.high_ps = 5000u;
-        smp.low_ps = 5000u;
-        smp.edge_gap_ps = 10500u;
+    struct vos_es_sample sample;
+    memset(&sample, 0, sizeof(sample));
+    sample.sensor_id = sensor_id;
+    sample.voltage_uv = 760000u;
+    if (sensor_id == 3u) {
+        sample.period_ps = 10000u;
+        sample.high_ps = 5000u;
+        sample.low_ps = 5000u;
+        sample.edge_gap_ps = 10500u;
     } else {
-        smp.period_ps = 1050u;
-        smp.high_ps = 520u;
-        smp.low_ps = 530u;
-        smp.edge_gap_ps = 1100u;
+        sample.period_ps = 1050u;
+        sample.high_ps = 520u;
+        sample.low_ps = 530u;
+        sample.edge_gap_ps = 1100u;
     }
-    smp.slack_ps = 130u;
-    smp.photocurrent_na = 420u;
-    smp.sw_operand_value = 0x12345678ULL;
-    return smp;
+    sample.slack_ps = 130u;
+    sample.photocurrent_na = 420u;
+    sample.sw_operand_value = 0x12345678ULL;
+    return sample;
 }
 
 int main(void)
@@ -246,13 +246,13 @@ int main(void)
     CHECK(vos_es_can_release_island(&island_ctrl, 2u, 1u, 1u, 1u) == VOS_ES_ERR_TRIP_LATCHED,
           "frozen island released");
 
-    struct vos_es_attested_event ev;
-    CHECK(vos_es_firmware_consume_event(&ctrl, &ev) == VOS_ES_ERR_NO_HW_STOP,
+    struct vos_es_attested_event event;
+    CHECK(vos_es_firmware_consume_event(&ctrl, &event) == VOS_ES_ERR_NO_HW_STOP,
           "firmware consumed without hw stop");
-    CHECK(vos_es_firmware_consume_event(&island_ctrl, &ev) == VOS_ES_OK &&
-              ev.known_trip == 1u &&
-              ev.trip_class == VOS_ES_TRIP_SUPPLY_EXCURSION &&
-              ev.recurrent_count == 1u,
+    CHECK(vos_es_firmware_consume_event(&island_ctrl, &event) == VOS_ES_OK &&
+              event.known_trip == 1u &&
+              event.trip_class == VOS_ES_TRIP_SUPPLY_EXCURSION &&
+              event.recurrent_count == 1u,
           "attested island event mismatch");
 
     /* 4. RoT self-fault with dead CPU, dead main clock, and dead mailbox -> immediate bite. */
@@ -266,9 +266,9 @@ int main(void)
 
     /* 5. Disabling sensor fault latches failure rather than disarming. */
     struct vos_es_controller fault_ctrl = ctrl;
-    struct vos_es_sample dis = make_inband_sample(13u);
-    dis.sensor_disabled = 1u;
-    CHECK(vos_es_evaluate_step(&fault_ctrl, &dis, 1u, &live_env) == VOS_ES_ERR_TRIP_LATCHED &&
+    struct vos_es_sample disabled = make_inband_sample(13u);
+    disabled.sensor_disabled = 1u;
+    CHECK(vos_es_evaluate_step(&fault_ctrl, &disabled, 1u, &live_env) == VOS_ES_ERR_TRIP_LATCHED &&
               fault_ctrl.last_trip_class == VOS_ES_TRIP_SENSOR_FAULT,
           "disabled sensor disarmed");
 
@@ -290,61 +290,61 @@ int main(void)
           "release before reset table recovery");
     CHECK(vos_es_can_release_island(&pwr_ctrl, 2u, 1u, 1u, 1u) == VOS_ES_ERR_RESET_HELD,
           "island released during reset hold");
-    CHECK(vos_es_firmware_consume_event(&pwr_ctrl, &ev) == VOS_ES_OK &&
-              ev.known_trip == 0u &&
-              ev.trip_class == VOS_ES_TRIP_UNKNOWN_RESET_OR_POWER_LOSS &&
-              ev.lost_accounting_interval == 1u,
+    CHECK(vos_es_firmware_consume_event(&pwr_ctrl, &event) == VOS_ES_OK &&
+              event.known_trip == 0u &&
+              event.trip_class == VOS_ES_TRIP_UNKNOWN_RESET_OR_POWER_LOSS &&
+              event.lost_accounting_interval == 1u,
           "power loss event mismatch");
     CHECK(vos_es_recover_reset(&pwr_ctrl, 1u, 1u) == VOS_ES_OK && pwr_ctrl.reset_hold == 0u,
           "valid recovery failed");
 
     /* 8. Negative validation controls. */
-    struct vos_es_inventory inv_pend = inv;
-    inv_pend.sensors[0].has_pending = 1u;
-    CHECK(vos_es_validate_topology(&topo, &inv_pend) == VOS_ES_ERR_PENDING_FIELD,
+    struct vos_es_inventory pending_field = inv;
+    pending_field.sensors[0].has_pending = 1u;
+    CHECK(vos_es_validate_topology(&topo, &pending_field) == VOS_ES_ERR_PENDING_FIELD,
           "pending field accepted");
 
-    struct vos_es_inventory inv_sw = inv;
-    inv_sw.sensors[0].sw_writable_threshold = 1u;
-    CHECK(vos_es_validate_topology(&topo, &inv_sw) == VOS_ES_ERR_MUTABLE_POLICY,
+    struct vos_es_inventory writable_threshold = inv;
+    writable_threshold.sensors[0].sw_writable_threshold = 1u;
+    CHECK(vos_es_validate_topology(&topo, &writable_threshold) == VOS_ES_ERR_MUTABLE_POLICY,
           "sw writable threshold accepted");
 
-    struct vos_es_inventory inv_duty = inv;
-    inv_duty.sensors[3].clock.duty_min_permille = 800u;
-    inv_duty.sensors[3].clock.duty_max_permille = 900u;
-    CHECK(vos_es_validate_topology(&topo, &inv_duty) == VOS_ES_ERR_INVALID_BANDS,
+    struct vos_es_inventory invalid_duty_cycle = inv;
+    invalid_duty_cycle.sensors[3].clock.duty_min_permille = 800u;
+    invalid_duty_cycle.sensors[3].clock.duty_max_permille = 900u;
+    CHECK(vos_es_validate_topology(&topo, &invalid_duty_cycle) == VOS_ES_ERR_INVALID_BANDS,
           "inconsistent clock duty accepted");
 
-    struct vos_es_inventory inv_occ = inv;
-    inv_occ.sensors[11].optical.occludes_backside = 1u;
-    CHECK(vos_es_validate_topology(&topo, &inv_occ) == VOS_ES_ERR_BACKSIDE_OCCLUSION,
+    struct vos_es_inventory backside_occlusion = inv;
+    backside_occlusion.sensors[11].optical.occludes_backside = 1u;
+    CHECK(vos_es_validate_topology(&topo, &backside_occlusion) == VOS_ES_ERR_BACKSIDE_OCCLUSION,
           "backside occlusion accepted");
 
-    struct vos_es_inventory inv_cyc = inv;
-    inv_cyc.sensors[0].dep_count = 1u;
-    inv_cyc.sensors[0].dep_sensor_ids[0] = 2u;
-    CHECK(vos_es_validate_topology(&topo, &inv_cyc) == VOS_ES_ERR_DEPENDENCY_CYCLE,
+    struct vos_es_inventory dependency_cycle = inv;
+    dependency_cycle.sensors[0].dep_count = 1u;
+    dependency_cycle.sensors[0].dep_sensor_ids[0] = 2u;
+    CHECK(vos_es_validate_topology(&topo, &dependency_cycle) == VOS_ES_ERR_DEPENDENCY_CYCLE,
           "dependency cycle accepted");
 
-    struct vos_es_inventory inv_self = inv;
-    inv_self.sensors[2].clock.observer_clock_id = 20u;
-    CHECK(vos_es_validate_topology(&topo, &inv_self) == VOS_ES_ERR_SELF_OBSERVATION,
+    struct vos_es_inventory self_observation = inv;
+    self_observation.sensors[2].clock.observer_clock_id = 20u;
+    CHECK(vos_es_validate_topology(&topo, &self_observation) == VOS_ES_ERR_SELF_OBSERVATION,
           "rot slow clock self-observation accepted");
 
-    struct vos_es_topology topo_nos1 = topo;
-    topo_nos1.has_s1 = 0u;
-    CHECK(vos_es_validate_topology(&topo_nos1, &inv) == VOS_ES_ERR_MISSING_BLOCK,
+    struct vos_es_topology missing_s1 = topo;
+    missing_s1.has_s1 = 0u;
+    CHECK(vos_es_validate_topology(&missing_s1, &inv) == VOS_ES_ERR_MISSING_BLOCK,
           "missing s1 accepted");
 
-    struct vos_es_inventory inv_nocov = inv;
-    inv_nocov.sensors[4].site_id = 999u;
-    CHECK(vos_es_validate_topology(&topo, &inv_nocov) == VOS_ES_ERR_UNCOVERED_CLOCK,
+    struct vos_es_inventory uncovered_clock = inv;
+    uncovered_clock.sensors[4].site_id = 999u;
+    CHECK(vos_es_validate_topology(&topo, &uncovered_clock) == VOS_ES_ERR_UNCOVERED_CLOCK,
           "uncovered clock leaf accepted");
 
-    struct vos_es_inventory inv_pitch = inv;
-    inv_pitch.sensors[12].optical.site_pitch_um = 65u;
-    inv_pitch.sensors[12].optical.max_site_pitch_um = 70u;
-    CHECK(vos_es_validate_topology(&topo, &inv_pitch) == VOS_ES_ERR_PITCH_VIOLATION,
+    struct vos_es_inventory excessive_pitch = inv;
+    excessive_pitch.sensors[12].optical.site_pitch_um = 65u;
+    excessive_pitch.sensors[12].optical.max_site_pitch_um = 70u;
+    CHECK(vos_es_validate_topology(&topo, &excessive_pitch) == VOS_ES_ERR_PITCH_VIOLATION,
           "optical pitch violation accepted");
 
     puts("env_sensors_test: ok");

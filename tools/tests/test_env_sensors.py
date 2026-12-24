@@ -701,14 +701,14 @@ def _mutants(source: str) -> list[tuple[str, str, str]]:
         (
             "allow-inconsistent-clock-duty",
             replaced(
-                "    if ((uint64_t)c->duty_min_permille * (uint64_t)c->period_min_ps >\n"
-                "            (uint64_t)c->high_max_ps * 1000ULL ||\n"
-                "        (uint64_t)c->high_min_ps * 1000ULL >\n"
-                "            (uint64_t)c->duty_max_permille * (uint64_t)c->period_max_ps) {\n"
+                "    if ((uint64_t)clock->duty_min_permille * (uint64_t)clock->period_min_ps >\n"
+                "            (uint64_t)clock->high_max_ps * 1000ULL ||\n"
+                "        (uint64_t)clock->high_min_ps * 1000ULL >\n"
+                "            (uint64_t)clock->duty_max_permille * (uint64_t)clock->period_max_ps) {\n"
                 "        return VOS_ES_ERR_INVALID_BANDS;\n"
                 "    }",
-                "    if (0 && ((uint64_t)c->duty_min_permille * (uint64_t)c->period_min_ps >\n"
-                "              (uint64_t)c->high_max_ps * 1000ULL)) {\n"
+                "    if (0 && ((uint64_t)clock->duty_min_permille * (uint64_t)clock->period_min_ps >\n"
+                "              (uint64_t)clock->high_max_ps * 1000ULL)) {\n"
                 "        return VOS_ES_ERR_INVALID_BANDS;\n"
                 "    }",
                 "allow-inconsistent-clock-duty",
@@ -718,10 +718,10 @@ def _mutants(source: str) -> list[tuple[str, str, str]]:
         (
             "allow-backside-occlusion",
             replaced(
-                "    if (o->occludes_backside != 0u) {\n"
+                "    if (optical->occludes_backside != 0u) {\n"
                 "        return VOS_ES_ERR_BACKSIDE_OCCLUSION;\n"
                 "    }",
-                "    if (0 && o->occludes_backside != 0u) {\n"
+                "    if (0 && optical->occludes_backside != 0u) {\n"
                 "        return VOS_ES_ERR_BACKSIDE_OCCLUSION;\n"
                 "    }",
                 "allow-backside-occlusion",
@@ -731,10 +731,10 @@ def _mutants(source: str) -> list[tuple[str, str, str]]:
         (
             "skip-dependency-cycle-check",
             replaced(
-                "                if (color[nxt] == 1u) {\n"
+                "                if (color[dependency_index] == 1u) {\n"
                 "                    return VOS_ES_ERR_DEPENDENCY_CYCLE;\n"
                 "                }",
-                "                if (0 && color[nxt] == 1u) {\n"
+                "                if (0 && color[dependency_index] == 1u) {\n"
                 "                    return VOS_ES_ERR_DEPENDENCY_CYCLE;\n"
                 "                }",
                 "skip-dependency-cycle-check",
@@ -744,12 +744,12 @@ def _mutants(source: str) -> list[tuple[str, str, str]]:
         (
             "allow-slow-clock-self-observation",
             replaced(
-                "        if (s->family == VOS_ES_FAM_CLOCK && s->clock.is_rot_slow_clock != 0u &&\n"
-                "            s->clock.observer_clock_id == s->resource_id) {\n"
+                "        if (sensor->family == VOS_ES_FAM_CLOCK && sensor->clock.is_rot_slow_clock != 0u &&\n"
+                "            sensor->clock.observer_clock_id == sensor->resource_id) {\n"
                 "            return VOS_ES_ERR_SELF_OBSERVATION;\n"
                 "        }",
-                "        if (0 && s->family == VOS_ES_FAM_CLOCK && s->clock.is_rot_slow_clock != 0u &&\n"
-                "            s->clock.observer_clock_id == s->resource_id) {\n"
+                "        if (0 && sensor->family == VOS_ES_FAM_CLOCK && sensor->clock.is_rot_slow_clock != 0u &&\n"
+                "            sensor->clock.observer_clock_id == sensor->resource_id) {\n"
                 "            return VOS_ES_ERR_SELF_OBSERVATION;\n"
                 "        }",
                 "allow-slow-clock-self-observation",
@@ -759,10 +759,10 @@ def _mutants(source: str) -> list[tuple[str, str, str]]:
         (
             "allow-missing-s1-block",
             replaced(
-                "    if (topo->has_rot == 0u || topo->has_s0 == 0u || topo->has_s1 == 0u) {\n"
+                "    if (topology->has_rot == 0u || topology->has_s0 == 0u || topology->has_s1 == 0u) {\n"
                 "        return VOS_ES_ERR_MISSING_BLOCK;\n"
                 "    }",
-                "    if (topo->has_rot == 0u || topo->has_s0 == 0u) {\n"
+                "    if (topology->has_rot == 0u || topology->has_s0 == 0u) {\n"
                 "        return VOS_ES_ERR_MISSING_BLOCK;\n"
                 "    }",
                 "allow-missing-s1-block",
@@ -785,14 +785,14 @@ def _mutants(source: str) -> list[tuple[str, str, str]]:
         (
             "allow-optical-pitch-exceeded",
             replaced(
-                "                if (s->optical.site_pitch_um > lr->declared_pitch_um) {\n"
-                "                    pitch_bad = 1;\n"
+                "                if (sensor->optical.site_pitch_um > region->declared_pitch_um) {\n"
+                "                    pitch_exceeded = 1;\n"
                 "                } else {\n"
                 "                    covered = 1;\n"
                 "                    break;\n"
                 "                }",
-                "                if (0 && s->optical.site_pitch_um > lr->declared_pitch_um) {\n"
-                "                    pitch_bad = 1;\n"
+                "                if (0 && sensor->optical.site_pitch_um > region->declared_pitch_um) {\n"
+                "                    pitch_exceeded = 1;\n"
                 "                } else {\n"
                 "                    covered = 1;\n"
                 "                    break;\n"
@@ -804,14 +804,14 @@ def _mutants(source: str) -> list[tuple[str, str, str]]:
         (
             "disarm-on-sensor-fault",
             replaced(
-                "    if (smp->sensor_disabled != 0u || smp->corrupt_constants != 0u ||\n"
-                "        smp->open_or_stuck_line != 0u || smp->stopped_reference != 0u ||\n"
-                "        smp->broken_transducer != 0u || smp->health_timeout != 0u) {\n"
+                "    if (sample->sensor_disabled != 0u || sample->corrupt_constants != 0u ||\n"
+                "        sample->open_or_stuck_line != 0u || sample->stopped_reference != 0u ||\n"
+                "        sample->broken_transducer != 0u || sample->health_timeout != 0u) {\n"
                 "        return VOS_ES_TRIP_SENSOR_FAULT;\n"
                 "    }",
-                "    if (smp->corrupt_constants != 0u ||\n"
-                "        smp->open_or_stuck_line != 0u || smp->stopped_reference != 0u ||\n"
-                "        smp->broken_transducer != 0u || smp->health_timeout != 0u) {\n"
+                "    if (sample->corrupt_constants != 0u ||\n"
+                "        sample->open_or_stuck_line != 0u || sample->stopped_reference != 0u ||\n"
+                "        sample->broken_transducer != 0u || sample->health_timeout != 0u) {\n"
                 "        return VOS_ES_TRIP_SENSOR_FAULT;\n"
                 "    }",
                 "disarm-on-sensor-fault",
@@ -821,11 +821,11 @@ def _mutants(source: str) -> list[tuple[str, str, str]]:
         (
             "allow-unexpected-deactivation",
             replaced(
-                "        if (s->always_on == 0u && smp->table_off_authorized != 0u &&\n"
-                "            smp->consumer_reset_isolated != 0u) {\n"
+                "        if (sensor->always_on == 0u && sample->table_off_authorized != 0u &&\n"
+                "            sample->consumer_reset_isolated != 0u) {\n"
                 "            return VOS_ES_TRIP_NONE;\n"
                 "        }",
-                "        if (s->always_on == 0u && smp->table_off_authorized != 0u) {\n"
+                "        if (sensor->always_on == 0u && sample->table_off_authorized != 0u) {\n"
                 "            return VOS_ES_TRIP_NONE;\n"
                 "        }",
                 "allow-unexpected-deactivation",
@@ -835,19 +835,19 @@ def _mutants(source: str) -> list[tuple[str, str, str]]:
         (
             "skip-rot-watchdog-bite",
             replaced(
-                "            if (s->rot_self_fault != 0u) {\n"
+                "            if (sensor->rot_self_fault != 0u) {\n"
                 "                rot_bite = 1;\n"
                 "                ctrl->rot_watchdog_bite = 1u;\n"
                 "                ctrl->reset_hold = 1u;\n"
                 "            } else {\n"
-                "                ctrl->frozen_island_mask |= s->affected_island_mask;\n"
+                "                ctrl->frozen_island_mask |= sensor->affected_island_mask;\n"
                 "            }",
-                "            if (0 && s->rot_self_fault != 0u) {\n"
+                "            if (0 && sensor->rot_self_fault != 0u) {\n"
                 "                rot_bite = 1;\n"
                 "                ctrl->rot_watchdog_bite = 1u;\n"
                 "                ctrl->reset_hold = 1u;\n"
                 "            } else {\n"
-                "                ctrl->frozen_island_mask |= s->affected_island_mask;\n"
+                "                ctrl->frozen_island_mask |= sensor->affected_island_mask;\n"
                 "            }",
                 "skip-rot-watchdog-bite",
             ),
