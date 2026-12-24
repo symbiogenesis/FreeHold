@@ -108,11 +108,7 @@ def _variants(source: str) -> list[tuple[str, str, str]]:
                   "const int cross_app = ((void)d, (void)out_member, (void)in_member, 0);"),
          "cross-app switch must execute vmclear"),
         ("dropped-eevdf-leave-adjustment",
-         replaced("  if (w_rem > 0u) {\n"
-                  "    struct vos_session_mgr_fields *sm = &st->contexts[st->sm_idx].sm;\n"
-                  "    sm->vtime = vos_rat_add(sm->vtime, vos_rat_div(lag_j, vos_rat_make((int64_t)w_rem, 1)));\n"
-                  "  }",
-                  "  (void)w_rem; (void)lag_j;"),
+         replaced("    sm->vtime = adjusted;", "    (void)adjusted;"),
          "published leave must preserve zero-sum lag"),
         ("boundary-overrun-accepted",
          replaced("return vos_elastic_boundary_need(d) <= rem;",

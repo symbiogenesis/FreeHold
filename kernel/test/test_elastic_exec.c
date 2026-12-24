@@ -357,6 +357,79 @@ static int test_eevdf_dispatch_vmclear_boundary_and_leave(void)
   return 0;
 }
 
+static int test_session_accounting(void)
+{
+  const struct vos_elastic_decl d = make_test_decl();
+  struct vos_elastic_domain_state st;
+  enum vos_yield_outcome outcome;
+  int32_t next = 0;
+  CHECK_MSG(vos_elastic_init_state(&d, &st, 0u, 3u) == VOS_ELASTIC_OK, "session init");
+  struct vos_session_mgr_fields *sm = &st.contexts[0].sm;
+  CHECK_MSG(vos_elastic_invoke_pc_yield(&d, &st, 0, 0u, 0u, &outcome, &next, 0, 0) ==
+                VOS_ELASTIC_ERR_BOUNDARY && st.current == -1 && next == -1,
+            "an idle domain cannot dispatch without a complete boundary budget");
+  CHECK_MSG(vos_elastic_invoke_pc_yield(&d, &st, 0, 0u, 11u, &outcome, &next, 0, 0) ==
+                VOS_ELASTIC_OK && next == 1, "initial selection at the budget limit");
+  CHECK_MSG(vos_elastic_invoke_pc_yield(&d, &st, 0, 3u, 11u, &outcome, &next, 0, 0) ==
+                VOS_ELASTIC_OK && next == 0, "serve member 1 before close");
+  sm->request_cell = (struct vos_session_request){.kind = VOS_SREQ_LAUNCH, .member = 1u};
+  CHECK_MSG(vos_elastic_enact_session_request(&d, &st) == VOS_ELASTIC_OK &&
+                vos_rat_eq(vos_elastic_accounting_lag(&d, &st, 1u), vos_rat_make(-1, 1)),
+            "a duplicate launch must retain lag");
+  sm->request_cell = (struct vos_session_request){.kind = VOS_SREQ_CLOSE, .member = 1u};
+  CHECK_MSG(vos_elastic_enact_session_request(&d, &st) == VOS_ELASTIC_OK &&
+                vos_rat_eq(sm->vtime, vos_rat_make(0, 1)) && vos_elastic_select(&d, &st) == 0,
+            "session close must publish the departing lag");
+  sm->request_cell = (struct vos_session_request){.kind = VOS_SREQ_CLOSE, .member = 0u};
+  CHECK_MSG(vos_elastic_enact_session_request(&d, &st) == VOS_ELASTIC_OK && st.current == -1,
+            "closing the current member retires it");
+  CHECK_MSG(vos_elastic_init_state(&d, &st, 0u, 3u) == VOS_ELASTIC_OK, "focus init");
+  sm->request_cell = (struct vos_session_request){.kind = VOS_SREQ_FOCUS, .member = 0u, .has_focus = 1u};
+  CHECK_MSG(vos_elastic_enact_session_request(&d, &st) == VOS_ELASTIC_OK &&
+                vos_rat_eq(st.contexts[0].dispatch.deadline, vos_rat_make(5, 1)) &&
+                vos_elastic_select(&d, &st) == 0, "focus reweights before the next selection");
+  sm->request_cell = (struct vos_session_request){.kind = VOS_SREQ_FOCUS};
+  CHECK_MSG(vos_elastic_enact_session_request(&d, &st) == VOS_ELASTIC_OK &&
+                vos_rat_eq(st.contexts[0].dispatch.deadline, vos_rat_make(10, 1)) &&
+                vos_elastic_select(&d, &st) == 1, "clearing focus restores base deadlines");
+  return 0;
+}
+
+static int test_eevdf_arithmetic(void)
+{
+  struct vos_elastic_decl d = make_test_decl();
+  struct vos_elastic_domain_state st;
+  enum vos_yield_outcome outcome;
+  int32_t next = -1;
+  d.weights[0] = UINT32_C(1) << 31u;
+  d.weights[1] = d.weights[0];
+  CHECK_MSG(vos_elastic_init_state(&d, &st, 0u, 3u) == VOS_ELASTIC_OK, "wide weights init");
+  st.current = 0;
+  CHECK_MSG(vos_elastic_invoke_pc_yield(&d, &st, 0, 1u, 100u, &outcome, &next, 0, 0) ==
+                VOS_ELASTIC_OK && vos_rat_eq(st.contexts[0].sm.vtime, vos_rat_make(1, INT64_C(4294967296))) &&
+                vos_rat_eq(vos_elastic_sum_competing_lag(&d, &st), vos_rat_make(0, 1)),
+            "total weight above UINT32_MAX advances virtual time exactly");
+  d.weights[0] = UINT32_MAX - 1u;
+  d.weights[1] = 1u;
+  CHECK_MSG(vos_elastic_init_state(&d, &st, 0u, 3u) == VOS_ELASTIC_OK, "coprime weights init");
+  st.current = 0;
+  CHECK_MSG(vos_elastic_invoke_pc_yield(&d, &st, 0, 1u, 100u, &outcome, &next, 0, 0) ==
+                VOS_ELASTIC_OK &&
+                vos_rat_eq(vos_elastic_accounting_lag(&d, &st, 0u), vos_rat_make(-1, UINT32_MAX)) &&
+                vos_rat_eq(vos_elastic_sum_competing_lag(&d, &st), vos_rat_make(0, 1)),
+            "lag cancels large coprime denominators before multiplying");
+  const struct vos_rat large = vos_rat_make(INT64_MAX, 1);
+  CHECK_MSG(vos_rat_add(large, large).den == 0 && vos_rat_mul(large, large).den == 0 &&
+                vos_rat_make(INT64_MIN, -1).den == 0 && vos_rat_make(1, INT64_MIN).den == 0,
+            "unrepresentable rational arithmetic is refused");
+  st.contexts[0].sm.vtime = large;
+  CHECK_MSG(vos_elastic_invoke_pc_yield(&d, &st, 0, 1u, 100u, &outcome, &next, 0, 0) ==
+                VOS_ELASTIC_ERR_ARITHMETIC && vos_rat_eq(st.contexts[0].sm.vtime, large) &&
+                vos_rat_eq(st.contexts[1].dispatch.eligible, vos_rat_make(0, 1)),
+            "arithmetic failure preserves accounting state");
+  return 0;
+}
+
 static int run_eevdf_trace(void)
 {
   /* Replay the exact 3-member cooperative trace and emit rational state lines. */
@@ -417,7 +490,8 @@ int main(int argc, char **argv)
   if (test_general_csr_restore_and_static_elision() != 0 ||
       test_table_permutation_and_boundary_swap() != 0 ||
       test_same_label_group_rotation() != 0 ||
-      test_eevdf_dispatch_vmclear_boundary_and_leave() != 0) {
+      test_eevdf_dispatch_vmclear_boundary_and_leave() != 0 ||
+      test_session_accounting() != 0 || test_eevdf_arithmetic() != 0) {
     return 1;
   }
   printf("ok elastic_exec %u checks\n", g_checks);
