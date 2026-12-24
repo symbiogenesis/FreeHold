@@ -223,6 +223,30 @@ def _image_builder() -> None:
            "two roots produce one fixture signature")
 
 
+def _release_image_fields() -> None:
+    lay = bh.layout(ROOT)
+    payload = b"payload" + bytes(4)
+    data = bh.build_image(lay, payload, security_version=7, signer=bh.root_key("production"))
+    ensure(bh._release_fields(lay, data + b"extra") == (7, payload), "signed extent")
+    said = dict.fromkeys(("generation", "device", "chain"), bytes(32).hex())
+    said.update(security_version="6", payload_length="7")
+    record = bh.put_word(bytes(lay["HANDOFF_BYTES"]), lay["HANDOFF_SECURITY_VERSION_AT"], 6)
+    record = bh.put_word(record, lay["HANDOFF_PAYLOAD_LENGTH_AT"], 7)
+    findings = bh._record_findings(lay, record, said, data, bh.RotInputs(0, 1, 0, 5))
+    for key in ("security_version", "payload_length", "HANDOFF_SECURITY_VERSION_AT",
+                "HANDOFF_PAYLOAD_LENGTH_AT"):
+        ensure(any(key in item for item in findings), f"missed common error in {key}")
+
+
+def _driver_hex() -> None:
+    with tempfile.TemporaryDirectory(prefix="vos-test-") as td:
+        binary, _ = bh.compile_rot_stage(ROOT, Path(td))
+        for pair in ("aB", "1Z", "+1", " 1", "0x"):
+            result = subprocess.run([str(binary), "shake256-lines"], input=f"1 {pair}\n",
+                                    capture_output=True, text=True, check=False)
+            ensure(result.returncode == (0 if pair == "aB" else 2), f"driver accepted {pair!r}")
+
+
 def _explicit_signer() -> None:
     lay = bh.layout(ROOT)
     seen: list[tuple[bytes, bytes]] = []
@@ -424,6 +448,8 @@ def cases() -> list[Case]:
             Case("chain table, case and door drift is reported", _chain_drift_is_reported),
             Case("the descriptor's counts and magic are held", _descriptor_counts_are_held),
             Case("the image builder places every field", _image_builder),
+            Case("handoff fields come from the image", _release_image_fields),
+            Case("the host driver requires hex pairs", _driver_hex, lane="guest"),
             Case("an explicit signer receives the exact prefix", _explicit_signer),
             Case("the scheduled producer follows timer owners", _scheduled_producer),
             Case("the target stack budget includes large frames", _target_stack_budget),

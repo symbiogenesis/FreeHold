@@ -85,7 +85,7 @@ static void print_hex(const char *key, const uint8_t *bytes, size_t len) {
 }
 
 static int parse_hex(const char *text, uint8_t *out, size_t len) {
-  if (strlen(text) != 2 * len) {
+  if (strlen(text) != 2 * len || strspn(text, "0123456789abcdefABCDEF") != 2 * len) {
     return 0;
   }
   for (size_t i = 0; i < len; i++) {

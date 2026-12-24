@@ -589,7 +589,7 @@ def _run_composed_variant(
     _require(
         window[: len(built.payload)] == built.payload
         and not any(window[len(built.payload) :])
-        and not boot_handoff._record_findings(lay, record, release, built.payload, inputs),
+        and not boot_handoff._record_findings(lay, record, release, signed, inputs),
         f"{destination.name}: release bytes disagree",
     )
     elf = destination / "kernel.elf"
