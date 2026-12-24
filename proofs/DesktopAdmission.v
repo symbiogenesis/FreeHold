@@ -388,12 +388,13 @@ Definition complete_reuse_barrier (ps : PoolState) : PoolState :=
 
 Definition exhaustion_step (ps : PoolState) (mid req : nat) : LadderResult :=
   let r_alloc := alloc_chunk ps mid req in
-  match lr_outcome r_alloc with
-  | OutcomeGranted => r_alloc
-  | _ =>
+  match lr_outcome r_alloc, find_member mid (ps_members ps) with
+  | OutcomeRefuseRequest, Some m =>
+      if negb (pm_live m) then r_alloc else
       if Nat.ltb 0 (pool_sheddable_list (ps_members ps))
       then shed_owner_local ps
       else hibernate_lru ps
+  | _, _ => r_alloc
   end.
 
 Lemma fold_over_add_shift : forall (A : Type) (f : A -> nat) (l : list A) (acc : nat),
@@ -658,18 +659,13 @@ Proof.
          [destruct (pm_live m && Nat.leb req (pool_free ps)) |];
          reflexivity);
     try (destruct (Nat.eqb (pool_sheddable_list (ps_members ps)) 0); reflexivity);
-    try (destruct (pick_lru_victim (ps_focused ps) (ps_members ps)); reflexivity);
-    try (destruct (find_member mid (ps_members ps)) as [m|];
-         [destruct (pm_live m && Nat.leb req (pool_free ps));
-          [reflexivity |
-           destruct (Nat.ltb 0 (pool_sheddable_list (ps_members ps)));
-           [destruct (Nat.eqb (pool_sheddable_list (ps_members ps)) 0) |
-            destruct (pick_lru_victim (ps_focused ps) (ps_members ps))];
-           reflexivity] |
-          destruct (Nat.ltb 0 (pool_sheddable_list (ps_members ps)));
-          [destruct (Nat.eqb (pool_sheddable_list (ps_members ps)) 0) |
-           destruct (pick_lru_victim (ps_focused ps) (ps_members ps))];
-          reflexivity]).
+    try (destruct (pick_lru_victim (ps_focused ps) (ps_members ps)); reflexivity).
+  all: destruct (find_member mid (ps_members ps)) as [m|]; try reflexivity;
+    destruct (pm_live m); try reflexivity;
+    destruct (Nat.leb req (pool_free ps)); try reflexivity;
+    destruct (Nat.ltb 0 (pool_sheddable_list (ps_members ps)));
+    destruct (Nat.eqb (pool_sheddable_list (ps_members ps)) 0);
+    destruct (pick_lru_victim (ps_focused ps) (ps_members ps)); reflexivity.
 Qed.
 
 (* =========================================================================
@@ -886,9 +882,22 @@ Definition domain_net_share (dom : DomainSpec) (sg : SlotGeometry) : Q :=
 Definition member_step_efficiency (dom : DomainSpec) (m : MemberSpec) : Q :=
   qpos (eff_request_member dom m) (eff_request_member dom m + intra_step_cost dom).
 
-Definition member_net_share (dom : DomainSpec) (sg : SlotGeometry) (m : MemberSpec) : Q :=
+Definition background_share (dom : DomainSpec) (sg : SlotGeometry) (m : MemberSpec) : Q :=
   Qmult (member_eevdf_share dom m)
         (Qmult (domain_net_share dom sg) (member_step_efficiency dom m)).
+
+Definition focused_step_efficiency (dom : DomainSpec) : Q :=
+  qpos (eff_request_focus dom) (eff_request_focus dom + intra_step_cost dom).
+
+Definition focused_share (dom : DomainSpec) (sg : SlotGeometry) (m : MemberSpec) : Q :=
+  Qmult (qpos (ds_focus_weight dom)
+              (total_weight_subset dom (Some (ms_id m)) (ds_members dom)))
+        (Qmult (domain_net_share dom sg) (focused_step_efficiency dom)).
+
+Definition member_net_share (dom : DomainSpec) (sg : SlotGeometry) (m : MemberSpec) : Q :=
+  let bg := background_share dom sg m in
+  let fg := focused_share dom sg m in
+  if Qle_bool bg fg then bg else fg.
 
 Definition member_spec_valid (m : MemberSpec) : bool :=
   Nat.ltb 0 (ms_weight m)
@@ -919,8 +928,10 @@ Definition domain_admits (dom : DomainSpec) (sg : SlotGeometry) : bool :=
   && all_of (fun m => Qle_bool (member_min_share m) (member_net_share dom sg m)) (ds_members dom)
   && Nat.leb (sg_admitted_member_service_floor sg) (total_usable_cycles dom sg)
   && Nat.ltb 0 (min_slot_usable dom sg)
-  && Qle_bool (focus_dispatch_ms dom sg) (ds_dispatch_deadline_ms dom)
-  && Qle_bool (input_to_response_ms dom sg) (ds_response_deadline_ms dom).
+  && (Qle_bool (focus_dispatch_ms dom sg) (ds_dispatch_deadline_ms dom)
+      && Qle_bool (focus_dispatch_ms dom sg) (167 # 10)%Q)
+  && (Qle_bool (input_to_response_ms dom sg) (ds_response_deadline_ms dom)
+      && Qle_bool (input_to_response_ms dom sg) (667 # 10)%Q).
 
 (* Subset / admissible-load monotonicity theorems. *)
 Definition AdmissibleLiveSet (dom : DomainSpec) (live : list MemberSpec) : Prop :=
@@ -1122,10 +1133,12 @@ Theorem minimum_share_preserved_under_all_admissible_loads :
     In m (ds_members dom) ->
     AdmissibleLiveSet dom live ->
     In m live ->
-    (forall f, focus_id = Some f -> In f (map ms_id (ds_members dom)) /\ f <> ms_id m) ->
+    (forall f, focus_id = Some f -> In f (map ms_id (ds_members dom))) ->
     (member_min_share m <=
-     Qmult (qpos (ms_weight m) (total_weight_subset dom focus_id live))
-           (Qmult (domain_net_share dom sg) (member_step_efficiency dom m)))%Q.
+     Qmult (qpos (focus_weight_for dom focus_id m) (total_weight_subset dom focus_id live))
+           (Qmult (domain_net_share dom sg)
+             (if is_focused_id focus_id (ms_id m)
+              then focused_step_efficiency dom else member_step_efficiency dom m)))%Q.
 Proof.
   intros dom sg m live focus_id Hadm Hm Hlive Hmlive Hfoc.
   unfold domain_admits in Hadm.
@@ -1136,22 +1149,49 @@ Proof.
   pose proof (all_of_in _ _ _ _ Hval Hm) as Hvm.
   unfold member_spec_valid in Hvm. rewrite !andb_true_iff in Hvm.
   destruct Hvm as [[Hwm Hrm] _]. apply Nat.ltb_lt in Hwm. apply Nat.ltb_lt in Hrm.
-  apply Nat.ltb_lt in Hfp.
+  apply Nat.ltb_lt in Hfp. apply Nat.ltb_lt in Hfw. apply Nat.ltb_lt in Hfr.
   assert (Htw_pos : 0 < total_weight_subset dom focus_id live).
-  { clear - Hmlive Hwm Hfoc.
+  { clear - Hmlive Hwm Hfw.
     assert (Hfw_pos : 0 < focus_weight_for dom focus_id m).
     { unfold focus_weight_for. destruct focus_id as [fid |].
-      - destruct (Hfoc fid eq_refl) as [_ Hne].
-        destruct (Nat.eqb (ms_id m) fid) eqn:E.
-        + apply Nat.eqb_eq in E. exfalso. apply Hne. symmetry. exact E.
-        + exact Hwm.
+      - destruct (Nat.eqb (ms_id m) fid); assumption.
       - exact Hwm. }
     induction live as [| x rest IH]; [destruct Hmlive |].
     unfold total_weight_subset. rewrite fold_add_cons.
     destruct Hmlive as [Hx | Hmlive].
     - subst x. lia.
     - pose proof (IH Hmlive) as Hr. unfold total_weight_subset in Hr. lia. }
-  pose proof (worst_total_weight_bounds_subset dom (ms_id m) focus_id live Hdist Hlive Hfoc) as Hwle.
+  assert (Hboth : (member_min_share m <= background_share dom sg m)%Q /\
+                  (member_min_share m <= focused_share dom sg m)%Q).
+  { unfold member_net_share in Hmin_m.
+    destruct (Qle_bool (background_share dom sg m) (focused_share dom sg m)) eqn:E.
+    - apply Qle_bool_iff in E. split; [assumption|eapply Qle_trans; eassumption].
+    - assert (Hrev : (focused_share dom sg m <= background_share dom sg m)%Q).
+      { apply Qlt_le_weak, Qnot_le_lt. intro H. apply Qle_bool_iff in H. congruence. }
+      split; [eapply Qle_trans; eassumption|assumption]. }
+  destruct Hboth as [Hbg Hfg].
+  destruct (is_focused_id focus_id (ms_id m)) eqn:F.
+  { destruct focus_id as [f|]; [|discriminate F]. simpl in F.
+    apply Nat.eqb_eq in F. subst f. unfold focus_weight_for. rewrite Nat.eqb_refl.
+    destruct Hlive as [Hnd Hsub].
+    pose proof (fold_add_subset_le (focus_weight_for dom (Some (ms_id m))) live
+      (ds_members dom) Hnd (distinct_member_ids_nodup _ Hdist) Hsub) as Hwle.
+    apply (Qle_trans _ _ _ Hfg). unfold focused_share.
+    apply Qmult_le_compat_r.
+    - unfold qpos. apply qdiv_denom_anti; assumption.
+    - unfold domain_net_share, focused_step_efficiency, eff_request_focus, qpos, Qdiv.
+      apply Qmult_le_0_compat; apply Qmult_le_0_compat;
+        try (change 0%Q with (qn 0); apply qn_inj_le; lia);
+        apply Qlt_le_weak; apply Qinv_lt_0_compat; apply qn_pos; lia. }
+  assert (Hother : forall f, focus_id = Some f ->
+           In f (map ms_id (ds_members dom)) /\ f <> ms_id m).
+  { intros f E. split; [exact (Hfoc f E)|]. subst focus_id. simpl in F.
+    apply Nat.eqb_neq in F. congruence. }
+  assert (Hweight : focus_weight_for dom focus_id m = ms_weight m).
+  { unfold focus_weight_for. destruct focus_id as [f|]; [|reflexivity].
+    simpl in F. rewrite Nat.eqb_sym, F. reflexivity. }
+  rewrite Hweight.
+  pose proof (worst_total_weight_bounds_subset dom (ms_id m) focus_id live Hdist Hlive Hother) as Hwle.
   assert (Heevdf_le : (member_eevdf_share dom m <= qpos (ms_weight m) (total_weight_subset dom focus_id live))%Q).
   { unfold member_eevdf_share, qpos. apply qdiv_denom_anti; assumption. }
   assert (Hnonneg : (0 <= Qmult (domain_net_share dom sg) (member_step_efficiency dom m))%Q).
@@ -1160,8 +1200,8 @@ Proof.
       apply Qmult_le_0_compat;
       try (change 0%Q with (qn 0); apply qn_inj_le; lia);
       apply Qlt_le_weak; apply Qinv_lt_0_compat; apply qn_pos; lia. }
-  apply (Qle_trans _ (member_net_share dom sg m) _ Hmin_m).
-  unfold member_net_share.
+  apply (Qle_trans _ (background_share dom sg m) _ Hbg).
+  unfold background_share.
   apply Qmult_le_compat_r; assumption.
 Qed.
 
@@ -1173,15 +1213,18 @@ Theorem admitted_desktop_meets_16_7ms_and_66_7ms_with_8_members_and_build :
     /\ (exists b, In b (ds_members dom) /\ ms_is_build b = true)
     /\ min_usable_slot_width dom <= sg_frame_period sg
     /\ (focus_dispatch_ms dom sg <= ds_dispatch_deadline_ms dom)%Q
-    /\ (input_to_response_ms dom sg <= ds_response_deadline_ms dom)%Q.
+    /\ (input_to_response_ms dom sg <= ds_response_deadline_ms dom)%Q
+    /\ (focus_dispatch_ms dom sg <= 167 # 10)%Q
+    /\ (input_to_response_ms dom sg <= 667 # 10)%Q.
 Proof.
   intros dom sg Hadm.
   unfold domain_admits in Hadm. rewrite !andb_true_iff in Hadm.
   destruct Hadm as [[[[[[[[[[[[[[[[Hlen Hbuild] _] _] _] _] _] _] Hnonnil] _] Hsum] Hminw] _] _] _] Hdisp] Hresp].
   apply Nat.leb_le in Hlen.
   apply Nat.leb_le in Hsum.
-  apply Qle_bool_iff in Hdisp.
-  apply Qle_bool_iff in Hresp.
+  destruct Hdisp as [Hdisp Hdisp_limit]. destruct Hresp as [Hresp Hresp_limit].
+  apply Qle_bool_iff in Hdisp. apply Qle_bool_iff in Hdisp_limit.
+  apply Qle_bool_iff in Hresp. apply Qle_bool_iff in Hresp_limit.
   destruct (any_of_in _ _ _ Hbuild) as [b [Hbin Hbis]].
   assert (Hslot : min_usable_slot_width dom <= sg_frame_period sg).
   { destruct (sg_domain_slots sg) as [| s rest] eqn:Es; [discriminate Hnonnil |].
@@ -1295,6 +1338,17 @@ Definition base_slot_geometry : SlotGeometry := {|
   sg_admitted_member_service_floor := 100;
   sg_peak_memory_bytes := 1024
 |}.
+
+Example self_focus_and_loose_deadlines_cannot_hide_refusals :
+  let first := mk_member 0 1 false 4 1 7 50 128 in
+  let lowered := {| demo_domain_spec with ds_focus_weight := 2;
+                    ds_members := first :: tl demo_roster |} in
+  let slow := {| demo_domain_spec with ds_opp_cycles_per_ms := 1;
+                 ds_dispatch_deadline_ms := 500%Q; ds_response_deadline_ms := 500%Q |} in
+  Qeq_bool (member_net_share lowered base_slot_geometry first) (23 # 250)%Q = true /\
+  domain_admits lowered base_slot_geometry = false /\
+  domain_admits slow base_slot_geometry = false.
+Proof. vm_compute; repeat split; reflexivity. Qed.
 
 (* Two shorter focus slots halving max slot gap (80 -> 40) at identical 120-tick share. *)
 Definition two_slot_geometry : SlotGeometry := {|
@@ -1416,6 +1470,11 @@ Definition demo_pool_state : PoolState := {|
   ps_other_domain := 512;
   ps_members := demo_pool_members
 |}.
+
+Example dormant_request_cannot_trigger_reclamation :
+  let ps := complete_reuse_barrier demo_pool_state in
+  exhaustion_step ps 7 1 = {| lr_outcome := OutcomeRefuseRequest; lr_state := ps |}.
+Proof. reflexivity. Qed.
 
 (* Notice: member 0 is focused with oldest pm_last_focus = 0; member 1 is non-sacrificable;
    member 2 is consent-bearing; member 3 is mid-transaction; member 4 is uncheckpointable;

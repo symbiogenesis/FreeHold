@@ -72,6 +72,12 @@ def pool_focused_protection_and_lru_hibernation() -> None:
 
 def pool_exhaustion_ladder_campaign_and_ceiling() -> None:
     pool = da.demo_pool_state()
+    available = da.complete_reuse_barrier(pool)
+    for requester in (7, 99):
+        refusal = da.LadderResult(da.LadderOutcome.REFUSE_REQUEST, available)
+        ensure(da.exhaustion_step(available, requester, 1) == refusal, "invalid allocation shed state")
+        ensure(da.run_exhaustion_campaign(available, requester, 1) == (refusal,),
+               "invalid requester caused reclamation")
     # Requesting 16 bytes triggers: refuse request -> shed local (72 bytes) -> still in quarantine
     # -> hibernate 5 -> hibernate 6 -> ceiling refusal (since reuse barrier has not run).
     steps = da.run_exhaustion_campaign(pool, member_id=0, req_bytes=16)
@@ -135,6 +141,26 @@ def minimum_share_and_eevdf_exact_accounting() -> None:
         ),
     )
     _refused(lambda: da.admit_domain(demanding, two_slots), "R-07-037g: member 2 net share")
+
+    lower_focus = replace(
+        dom, focus_weight=2,
+        members=(replace(dom.members[0], min_share=Fraction(7, 50)), *dom.members[1:]),
+    )
+    focused = da.analyze_domain(lower_focus, da.base_slot_geometry())
+    ensure(focused.member_net_shares[0] == Fraction(23, 250), "self-focus share omitted")
+    ensure(not focused.admitted, "focused member lost its guaranteed share")
+
+
+def product_deadlines_cannot_be_relaxed() -> None:
+    relaxed = replace(
+        da.demo_domain_spec(), opp_cycles_per_ms=1,
+        dispatch_deadline_ms=Fraction(500), response_deadline_ms=Fraction(500),
+    )
+    baseline = da.base_slot_geometry()
+    _refused(lambda: da.admit_domain(relaxed, baseline), "focus dispatch 124 ms > 167/10 ms")
+    _refused(lambda: da.admit_domain(relaxed, baseline), "input-to-response 300 ms > 667/10 ms")
+    strict = replace(da.demo_domain_spec(), dispatch_deadline_ms=Fraction(12))
+    _refused(lambda: da.admit_domain(strict, baseline), "focus dispatch 62/5 ms > 12 ms")
 
 
 def slot_geometry_two_slot_accepted() -> None:
@@ -250,6 +276,7 @@ def cases() -> list[Case]:
             pool_exhaustion_ladder_campaign_and_ceiling,
             desktop_roster_8_members_build_and_bounds,
             minimum_share_and_eevdf_exact_accounting,
+            product_deadlines_cannot_be_relaxed,
             slot_geometry_two_slot_accepted,
             slot_geometry_shorter_visit_period_and_invariant_refutations,
             desktop_admission_proof_surface,

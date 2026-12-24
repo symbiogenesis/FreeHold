@@ -281,7 +281,8 @@ def complete_reuse_barrier(state: PoolState) -> PoolState:
 def exhaustion_step(state: PoolState, member_id: int, req_bytes: int) -> LadderResult:
     """Execute one step of the finite pool exhaustion ladder."""
     allocation = alloc_chunk(state, member_id, req_bytes)
-    if allocation.outcome == LadderOutcome.GRANTED:
+    target = _find_member(state.members, member_id)
+    if allocation.outcome == LadderOutcome.GRANTED or target is None or not target.live:
         return allocation
     if state.sheddable_bytes > 0:
         return shed_owner_local(state)
@@ -295,20 +296,13 @@ def run_exhaustion_campaign(
     steps: list[LadderResult] = []
     current_state = state
     for _ in range(len(state.members) + 3):
-        allocation = alloc_chunk(current_state, member_id, req_bytes)
-        steps.append(allocation)
-        if allocation.outcome == LadderOutcome.GRANTED:
+        step = exhaustion_step(current_state, member_id, req_bytes)
+        if step.outcome not in (LadderOutcome.GRANTED, LadderOutcome.REFUSE_REQUEST):
+            steps.append(LadderResult(LadderOutcome.REFUSE_REQUEST, current_state))
+        steps.append(step)
+        if step.outcome not in (LadderOutcome.SHED_LOCAL, LadderOutcome.HIBERNATED):
             break
-        if current_state.sheddable_bytes > 0:
-            shed = shed_owner_local(current_state)
-            steps.append(shed)
-            current_state = shed.state
-            continue
-        hibernation = hibernate_lru(current_state)
-        steps.append(hibernation)
-        current_state = hibernation.state
-        if hibernation.outcome == LadderOutcome.REFUSE_AT_CEILING:
-            break
+        current_state = step.state
     return tuple(steps)
 
 
@@ -566,11 +560,13 @@ def member_step_efficiency(dom: DomainSpec, member: MemberSpec) -> Fraction:
 def member_net_share(
     dom: DomainSpec, geom: SlotGeometry, member: MemberSpec
 ) -> Fraction:
-    return (
-        member_eevdf_share(dom, member)
-        * domain_net_share(dom, geom)
-        * member_step_efficiency(dom, member)
+    background = member_eevdf_share(dom, member) * member_step_efficiency(dom, member)
+    focused_weight = total_weight_subset(dom, member.id, dom.members)
+    focused_request = eff_request_focus(dom)
+    focused = Fraction(dom.focus_weight, focused_weight) * Fraction(
+        focused_request, focused_request + intra_step_cost(dom)
     )
+    return domain_net_share(dom, geom) * min(background, focused)
 
 
 def _validate_inputs(dom: DomainSpec, geom: SlotGeometry) -> list[str]:
@@ -672,13 +668,15 @@ def analyze_domain(dom: DomainSpec, geom: SlotGeometry) -> AdmissionAnalysis:
     response_cycles = input_to_response_cycles(dom, geom)
     dispatch_ms = Fraction(dispatch_cycles, dom.opp_cycles_per_ms)
     response_ms = Fraction(response_cycles, dom.opp_cycles_per_ms)
-    if min_usable_cycles > 0 and dispatch_ms > dom.dispatch_deadline_ms:
+    dispatch_limit = min(dom.dispatch_deadline_ms, Fraction(167, 10))
+    response_limit = min(dom.response_deadline_ms, Fraction(667, 10))
+    if min_usable_cycles > 0 and dispatch_ms > dispatch_limit:
         errors.append(
-            f"R-11-006c/R-18-004a: focus dispatch {dispatch_ms} ms > {dom.dispatch_deadline_ms} ms"
+            f"R-11-006c/R-18-004a: focus dispatch {dispatch_ms} ms > {dispatch_limit} ms"
         )
-    if min_usable_cycles > 0 and response_ms > dom.response_deadline_ms:
+    if min_usable_cycles > 0 and response_ms > response_limit:
         errors.append(
-            f"R-11-022a/R-18-004a: input-to-response {response_ms} ms > {dom.response_deadline_ms} ms"
+            f"R-11-022a/R-18-004a: input-to-response {response_ms} ms > {response_limit} ms"
         )
 
     return AdmissionAnalysis(
