@@ -405,7 +405,7 @@ def _the_oracle_candidates_build_from_released_packages() -> None:
         switch = gallina.oracle_candidate_switch(ocaml)
         words = [word for step in steps for word in step]
         refresh = set(gallina.ORACLE_REFRESH_PACKAGES)
-        ensure(refresh and refresh.intersection(words) == (
+        ensure(bool(refresh) and refresh.intersection(words) == (
             refresh if ocaml == gallina.ORACLE_REFRESH_OCAML else set()),
             f"{ocaml}: only the refresh trial requests its transitive upgrades: {steps}")
         ensure(steps[0][:4] == ("opam", "switch", "create", switch)
@@ -981,9 +981,10 @@ def _the_quickchick_lock_is_the_qualified_switch() -> None:
                f"the QuickChick lock does not pin {name} to {commit}")
     ensure(quickchick.INSTALL_PIN in text,
            "the default source check does not hold the qualified lock's QuickChick pin")
-    ensure(gallina.QUICKCHICK_SWITCH == (
-        f"verifiedos-quickchick-{gallina.QUICKCHICK_ROCQ_VERSION}-ocaml-{env.OCAML_VERSION}"),
-        "the lock's switch must follow the qualified compiler and prover")
+    convention = (f"verifiedos-quickchick-{gallina.QUICKCHICK_ROCQ_VERSION}-ocaml-"
+                  f"{env.OCAML_VERSION}")
+    ensure(convention == gallina.QUICKCHICK_SWITCH,
+           "the lock's switch must follow the qualified compiler and prover")
     ensure(quickchick.INSTALL[-1][3:5] == (str(env.OPAM_LOCKS / "quickchick.lock"),
                                             f"--switch={gallina.QUICKCHICK_SWITCH}"),
            f"the install does not import the snapshot into the switch: {quickchick.INSTALL}")
