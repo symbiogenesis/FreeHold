@@ -23,44 +23,44 @@ static struct vos_compat_hash make_hash(uint8_t tag)
 
 static struct vos_compat_editor_auth default_editor_auth(void)
 {
-    struct vos_compat_editor_auth ea;
-    memset(&ea, 0, sizeof(ea));
-    ea.private_source_ep = 1u;
-    ea.private_result_ep = 1u;
-    return ea;
+    struct vos_compat_editor_auth editor;
+    memset(&editor, 0, sizeof(editor));
+    editor.private_source_ep = 1u;
+    editor.private_result_ep = 1u;
+    return editor;
 }
 
 static struct vos_compat_builder_auth default_builder_auth(void)
 {
-    struct vos_compat_builder_auth ba;
-    memset(&ba, 0, sizeof(ba));
-    ba.immutable_closure_ok = 1u;
-    ba.output_reservation_ok = 1u;
-    ba.diagnostics_ep_ok = 1u;
-    return ba;
+    struct vos_compat_builder_auth builder;
+    memset(&builder, 0, sizeof(builder));
+    builder.immutable_closure_ok = 1u;
+    builder.output_reservation_ok = 1u;
+    builder.diagnostics_ep_ok = 1u;
+    return builder;
 }
 
-static struct vos_compat_pool_decl make_pool_decl(uint32_t kind, uint32_t cap)
+static struct vos_compat_pool_decl make_pool_decl(uint32_t kind, uint32_t capacity)
 {
-    struct vos_compat_pool_decl pd;
-    memset(&pd, 0, sizeof(pd));
-    pd.kind = kind;
-    pd.max_capacity = cap;
-    pd.low_threshold = cap > 1u ? cap / 2u : 1u;
-    pd.exhausted_threshold = cap;
-    pd.release_bound_ticks = 100u;
-    pd.recovery_reserve = 1u;
-    pd.has_owning_compartment = 1u;
-    pd.has_derivation_source = 1u;
-    pd.has_bind_release_caps = 1u;
-    pd.has_thresholds = 1u;
-    pd.has_release_bound = 1u;
-    pd.has_lifecycle = 1u;
-    pd.has_recovery_reserve = 1u;
-    pd.has_confidentiality = 1u;
-    pd.has_telemetry = 1u;
-    pd.has_restart_semantics = 1u;
-    return pd;
+    struct vos_compat_pool_decl pool;
+    memset(&pool, 0, sizeof(pool));
+    pool.kind = kind;
+    pool.max_capacity = capacity;
+    pool.low_threshold = capacity > 1u ? capacity / 2u : 1u;
+    pool.exhausted_threshold = capacity;
+    pool.release_bound_ticks = 100u;
+    pool.recovery_reserve = 1u;
+    pool.has_owning_compartment = 1u;
+    pool.has_derivation_source = 1u;
+    pool.has_bind_release_caps = 1u;
+    pool.has_thresholds = 1u;
+    pool.has_release_bound = 1u;
+    pool.has_lifecycle = 1u;
+    pool.has_recovery_reserve = 1u;
+    pool.has_confidentiality = 1u;
+    pool.has_telemetry = 1u;
+    pool.has_restart_semantics = 1u;
+    return pool;
 }
 
 static struct vos_compat_profile default_profile(void)
@@ -108,23 +108,23 @@ static struct vos_compat_cache_identity default_cache_id(void)
 
 int main(void)
 {
-    struct vos_compat_editor_auth ea = default_editor_auth();
-    struct vos_compat_builder_auth ba = default_builder_auth();
+    struct vos_compat_editor_auth editor = default_editor_auth();
+    struct vos_compat_builder_auth builder = default_builder_auth();
     struct vos_compat_profile prof = default_profile();
     const struct vos_compat_hash init_root = make_hash(0xA0u);
     const struct vos_compat_hash init_roster = make_hash(0xB0u);
 
     /* 0. Authority separation & R-08-046 profile completeness controls. */
     struct vos_compat_service bad_svc;
-    struct vos_compat_editor_auth bad_ea = ea;
-    bad_ea.holds_signing_key = 1u;
-    CHECK(vos_compat_service_init(&bad_svc, &bad_ea, &ba, &prof, &init_root, &init_roster) ==
+    struct vos_compat_editor_auth bad_editor = editor;
+    bad_editor.holds_signing_key = 1u;
+    CHECK(vos_compat_service_init(&bad_svc, &bad_editor, &builder, &prof, &init_root, &init_roster) ==
               VOS_COMPAT_ERR_AUTHORITY,
           "editor holding signing key accepted");
 
-    struct vos_compat_builder_auth bad_ba = ba;
-    bad_ba.holds_exec_staged = 1u;
-    CHECK(vos_compat_service_init(&bad_svc, &ea, &bad_ba, &prof, &init_root, &init_roster) ==
+    struct vos_compat_builder_auth bad_builder = builder;
+    bad_builder.holds_exec_staged = 1u;
+    CHECK(vos_compat_service_init(&bad_svc, &editor, &bad_builder, &prof, &init_root, &init_roster) ==
               VOS_COMPAT_ERR_AUTHORITY,
           "builder holding execute authority accepted");
 
@@ -139,7 +139,7 @@ int main(void)
           "ordinary mode borrowing composition slots accepted");
 
     struct vos_compat_service svc;
-    CHECK(vos_compat_service_init(&svc, &ea, &ba, &prof, &init_root, &init_roster) ==
+    CHECK(vos_compat_service_init(&svc, &editor, &builder, &prof, &init_root, &init_roster) ==
               VOS_COMPAT_OK,
           "service init failed");
 
@@ -200,21 +200,22 @@ int main(void)
                                   10u, 20u, &prof, &slot, &epoch) == VOS_COMPAT_OK,
           "submit_build failed");
 
-    const struct vos_compat_hash build_out_dig = make_hash(0xC1u);
+    const struct vos_compat_hash build_digest = make_hash(0xC1u);
     const uint8_t diag1[] = "compile: ok";
-    CHECK(vos_compat_advance_build(&svc, slot, epoch, 400u, 4096u, &build_out_dig,
+    CHECK(vos_compat_advance_build(&svc, slot, epoch, 400u, 4096u, &build_digest,
                                    diag1, (uint32_t)(sizeof(diag1) - 1u), 1u) == VOS_COMPAT_OK,
           "advance_build failed");
     CHECK(svc.jobs[slot].output_executable == 0u, "build output marked executable");
 
-    struct vos_compat_diag_view dview;
-    CHECK(vos_compat_read_diagnostics(&svc, slot, epoch, 1u, 0u, 4u, 128u, &dview) == VOS_COMPAT_OK &&
-              dview.record_count == 1u && dview.truncated == 0u,
+    struct vos_compat_diag_view diagnostics;
+    CHECK(vos_compat_read_diagnostics(&svc, slot, epoch, 1u, 0u, 4u, 128u, &diagnostics) ==
+              VOS_COMPAT_OK &&
+              diagnostics.record_count == 1u && diagnostics.truncated == 0u,
           "read_diagnostics failed");
 
     const struct vos_compat_hash cand_root = make_hash(0xD1u);
     const struct vos_compat_hash cand_roster = make_hash(0xE1u);
-    const struct vos_compat_cache_identity cid = default_cache_id();
+    const struct vos_compat_cache_identity cache_id = default_cache_id();
 
     struct vos_compat_admission_pkg pkg;
     memset(&pkg, 0, sizeof(pkg));
@@ -228,7 +229,7 @@ int main(void)
     pkg.tal_ok = 1u;
     pkg.source_corr_ok = 1u;
     pkg.cache_hit_used = 0u;
-    pkg.cache_id = cid;
+    pkg.cache_id = cache_id;
     pkg.candidate_root = cand_root;
     pkg.candidate_roster_hash = cand_roster;
 
@@ -237,14 +238,14 @@ int main(void)
     CHECK(memcmp(svc.running_gen_root.bytes, init_root.bytes, VOS_COMPAT_DIGEST_BYTES) == 0,
           "admission mutated running generation before consent/boot");
 
-    struct vos_compat_consent_req creq;
-    memset(&creq, 0, sizeof(creq));
-    creq.candidate_root = cand_root;
-    creq.roster_hash = cand_roster;
-    creq.user_consented = 1u;
-    creq.on_die_cred_ok = 1u;
-    creq.external_roaming_key = 0u;
-    CHECK(vos_compat_request_generation_consent(&svc, &creq) == VOS_COMPAT_OK,
+    struct vos_compat_consent_req consent;
+    memset(&consent, 0, sizeof(consent));
+    consent.candidate_root = cand_root;
+    consent.roster_hash = cand_roster;
+    consent.user_consented = 1u;
+    consent.on_die_cred_ok = 1u;
+    consent.external_roaming_key = 0u;
+    CHECK(vos_compat_request_generation_consent(&svc, &consent) == VOS_COMPAT_OK,
           "request_generation_consent failed");
     CHECK(vos_compat_boot_successor(&svc) == VOS_COMPAT_OK,
           "boot_successor failed");
@@ -252,17 +253,17 @@ int main(void)
               memcmp(svc.running_gen_root.bytes, cand_root.bytes, VOS_COMPAT_DIGEST_BYTES) == 0,
           "successor boot did not advance generation");
 
-    struct vos_compat_test_result tres;
-    memset(&tres, 0, sizeof(tres));
-    tres.grant_ok = 1u;
-    tres.candidate_root = cand_root;
-    tres.test_id = 42u;
-    tres.boot_epoch = 2u;
-    tres.result_bytes = 32u;
-    tres.passed = 1u;
-    struct vos_compat_test_result out_tres;
-    CHECK(vos_compat_read_successor_test_result(&svc, &tres, &cand_root, 42u, &out_tres) ==
-              VOS_COMPAT_OK && out_tres.passed == 1u,
+    struct vos_compat_test_result test_result;
+    memset(&test_result, 0, sizeof(test_result));
+    test_result.grant_ok = 1u;
+    test_result.candidate_root = cand_root;
+    test_result.test_id = 42u;
+    test_result.boot_epoch = 2u;
+    test_result.result_bytes = 32u;
+    test_result.passed = 1u;
+    struct vos_compat_test_result read_result;
+    CHECK(vos_compat_read_successor_test_result(&svc, &test_result, &cand_root, 42u, &read_result) ==
+              VOS_COMPAT_OK && read_result.passed == 1u,
           "read_successor_test_result failed");
 
     /* 2. Negative controls: R-02-008 same-gen native execution & forbidden operations. */
@@ -318,25 +319,25 @@ int main(void)
     CHECK(vos_compat_stage_edited_source(&svc, 1u, 10u, 0u, 2000u, edited, 50u,
                                          &staged_digest, 0u, &staged_out) == VOS_COMPAT_ERR_STAGING_OVER_BUDGET,
           "over-budget staging accepted");
-    struct vos_compat_hash wrong_dig = staged_digest;
-    wrong_dig.bytes[0] ^= 0xFFu;
+    struct vos_compat_hash wrong_digest = staged_digest;
+    wrong_digest.bytes[0] ^= 0xFFu;
     CHECK(vos_compat_stage_edited_source(&svc, 1u, 11u, 0u, 100u, edited, 100u,
-                                         &wrong_dig, 1u, &staged_out) == VOS_COMPAT_ERR_STAGING_DIGEST,
+                                         &wrong_digest, 1u, &staged_out) == VOS_COMPAT_ERR_STAGING_DIGEST,
           "mismatched digest staging accepted");
     CHECK(svc.staged_count == staged_before, "failed staging published object");
 
     /* 5. Negative controls: ProofCache invalidation & no admission bypass. */
-    struct vos_compat_cache_identity cid_bad = cid;
-    cid_bad.imported_lemma_digest.bytes[0] ^= 1u;
-    CHECK(vos_compat_cache_lookup(&svc, &cid_bad, NULL) == 0,
+    struct vos_compat_cache_identity changed_cache_id = cache_id;
+    changed_cache_id.imported_lemma_digest.bytes[0] ^= 1u;
+    CHECK(vos_compat_cache_lookup(&svc, &changed_cache_id, NULL) == 0,
           "cache hit after lemma change");
-    cid_bad = cid;
-    cid_bad.semantics_digest.bytes[0] ^= 1u;
-    CHECK(vos_compat_cache_lookup(&svc, &cid_bad, NULL) == 0,
+    changed_cache_id = cache_id;
+    changed_cache_id.semantics_digest.bytes[0] ^= 1u;
+    CHECK(vos_compat_cache_lookup(&svc, &changed_cache_id, NULL) == 0,
           "cache hit after semantics change");
-    cid_bad = cid;
-    cid_bad.assumption_digest.bytes[0] ^= 1u;
-    CHECK(vos_compat_cache_lookup(&svc, &cid_bad, NULL) == 0,
+    changed_cache_id = cache_id;
+    changed_cache_id.assumption_digest.bytes[0] ^= 1u;
+    CHECK(vos_compat_cache_lookup(&svc, &changed_cache_id, NULL) == 0,
           "cache hit after assumption change");
 
     struct vos_compat_admission_pkg cache_bypass_pkg = pkg;
@@ -347,73 +348,76 @@ int main(void)
           "cache hit bypassed TAL check");
 
     /* 6. Negative controls: Diagnostics overflow truncation marker, cancel stale/interrupt, budget/arena. */
-    uint32_t s2 = 0u;
-    uint32_t e2 = 0u;
+    uint32_t busy_slot = 0u;
+    uint32_t busy_epoch = 0u;
     CHECK(vos_compat_submit_build(&svc, 1u, 1u, &staged_digest, 4u, 6u, 3u,
-                                  10u, 20u, &prof, &s2, &e2) == VOS_COMPAT_OK,
+                                  10u, 20u, &prof, &busy_slot, &busy_epoch) == VOS_COMPAT_OK,
           "submit_build 2 failed");
-    CHECK(vos_compat_advance_build(&svc, s2, e2, 1001u, 1024u, &build_out_dig,
+    CHECK(vos_compat_advance_build(&svc, busy_slot, busy_epoch, 1001u, 1024u, &build_digest,
                                    NULL, 0u, 0u) == VOS_COMPAT_ERR_BUDGET_EXPANSION,
           "budget expansion accepted");
 
     const uint8_t long_diag[40] = "diagnostic-overflow-payload-record-0001";
     for (uint32_t i = 0u; i < 5u; ++i) {
-        CHECK(vos_compat_advance_build(&svc, s2, e2, 50u, 1024u, &build_out_dig,
+        CHECK(vos_compat_advance_build(&svc, busy_slot, busy_epoch, 50u, 1024u, &build_digest,
                                        long_diag, 40u, 0u) == VOS_COMPAT_OK,
               "advance_build diag fill failed");
     }
-    struct vos_compat_diag_view ov_view;
-    CHECK(vos_compat_read_diagnostics(&svc, s2, e2, 1u, 0u, 4u, 128u, &ov_view) == VOS_COMPAT_OK &&
-              ov_view.truncated == 1u &&
-              ov_view.marker_code == VOS_COMPAT_DIAG_TRUNCATED_MARKER,
+    struct vos_compat_diag_view overflow_view;
+    CHECK(vos_compat_read_diagnostics(&svc, busy_slot, busy_epoch, 1u, 0u, 4u, 128u, &overflow_view) ==
+              VOS_COMPAT_OK &&
+              overflow_view.truncated == 1u &&
+              overflow_view.marker_code == VOS_COMPAT_DIAG_TRUNCATED_MARKER,
           "diagnostics overflow missing truncation marker");
 
     /* Interrupted cancel must NOT become REUSABLE; stale handle preserves job. */
-    CHECK(vos_compat_cancel_build(&svc, s2, 999u, 1u, 0u) == VOS_COMPAT_ERR_STALE_HANDLE,
+    CHECK(vos_compat_cancel_build(&svc, busy_slot, 999u, 1u, 0u) == VOS_COMPAT_ERR_STALE_HANDLE,
           "stale handle cancel accepted");
-    CHECK(svc.jobs[s2].lifecycle == VOS_COMPAT_LC_BOUND, "stale cancel altered job");
-    CHECK(vos_compat_cancel_build(&svc, s2, e2, 1u, 1u) == VOS_COMPAT_ERR_LIFECYCLE_INTERRUPTED,
+    CHECK(svc.jobs[busy_slot].lifecycle == VOS_COMPAT_LC_BOUND, "stale cancel altered job");
+    CHECK(vos_compat_cancel_build(&svc, busy_slot, busy_epoch, 1u, 1u) ==
+              VOS_COMPAT_ERR_LIFECYCLE_INTERRUPTED,
           "interrupted cancel succeeded");
-    CHECK(svc.jobs[s2].lifecycle != VOS_COMPAT_LC_REUSABLE,
+    CHECK(svc.jobs[busy_slot].lifecycle != VOS_COMPAT_LC_REUSABLE,
           "interrupted cancel became reusable early");
 
     /* Pass arena exhaustion ends job unadmitted & preserves running generation. */
-    uint32_t s3 = 0u;
-    uint32_t e3 = 0u;
+    uint32_t arena_slot = 0u;
+    uint32_t arena_epoch = 0u;
     CHECK(vos_compat_submit_build(&svc, 1u, 1u, &staged_digest, 4u, 6u, 3u,
-                                  10u, 20u, &prof, &s3, &e3) == VOS_COMPAT_OK,
+                                  10u, 20u, &prof, &arena_slot, &arena_epoch) == VOS_COMPAT_OK,
           "submit_build 3 failed");
-    CHECK(vos_compat_advance_build(&svc, s3, e3, 50u, 9000u, &build_out_dig,
+    CHECK(vos_compat_advance_build(&svc, arena_slot, arena_epoch, 50u, 9000u, &build_digest,
                                    NULL, 0u, 1u) == VOS_COMPAT_ERR_PASS_ARENA_EXHAUSTED,
           "pass arena exhaustion accepted");
-    CHECK(svc.jobs[s3].stage == VOS_COMPAT_JOB_FAILED, "arena exhaustion did not fail job");
-    CHECK(vos_compat_cancel_build(&svc, s3, e3, 1u, 0u) == VOS_COMPAT_OK &&
-              svc.jobs[s3].lifecycle == VOS_COMPAT_LC_REUSABLE,
+    CHECK(svc.jobs[arena_slot].stage == VOS_COMPAT_JOB_FAILED, "arena exhaustion did not fail job");
+    CHECK(vos_compat_cancel_build(&svc, arena_slot, arena_epoch, 1u, 0u) == VOS_COMPAT_OK &&
+              svc.jobs[arena_slot].lifecycle == VOS_COMPAT_LC_REUSABLE,
           "clean cancel did not reach reusable");
 
     /* 7. Negative controls: R-12-020 external authenticator declined & old-epoch test result refused. */
-    struct vos_compat_consent_req ext_creq = creq;
-    ext_creq.external_roaming_key = 1u;
-    CHECK(vos_compat_request_generation_consent(&svc, &ext_creq) ==
+    struct vos_compat_consent_req external_consent = consent;
+    external_consent.external_roaming_key = 1u;
+    CHECK(vos_compat_request_generation_consent(&svc, &external_consent) ==
               VOS_COMPAT_ERR_EXTERNAL_AUTH_DECLINED,
           "external roaming authenticator accepted");
 
-    struct vos_compat_test_result old_tres = tres;
-    old_tres.boot_epoch = 1u;
-    CHECK(vos_compat_read_successor_test_result(&svc, &old_tres, &cand_root, 42u, &out_tres) ==
+    struct vos_compat_test_result stale_result = test_result;
+    stale_result.boot_epoch = 1u;
+    CHECK(vos_compat_read_successor_test_result(&svc, &stale_result, &cand_root, 42u, &read_result) ==
               VOS_COMPAT_ERR_RESULT_UNBOUND,
           "old boot epoch test result accepted");
 
     /* 8. Negative controls: Epoch exhaustion retires handle namespace without wrapping. */
-    uint32_t s4 = 0u;
-    uint32_t e4 = 0u;
+    uint32_t last_slot = 0u;
+    uint32_t last_epoch = 0u;
     CHECK(vos_compat_submit_build(&svc, 1u, 1u, &staged_digest, 4u, 6u, 3u,
-                                  10u, 20u, &prof, &s4, &e4) == VOS_COMPAT_OK,
+                                  10u, 20u, &prof, &last_slot, &last_epoch) == VOS_COMPAT_OK,
           "submit_build 4 failed");
-    uint32_t s5 = 0u;
-    uint32_t e5 = 0u;
+    uint32_t rejected_slot = 0u;
+    uint32_t rejected_epoch = 0u;
     CHECK(vos_compat_submit_build(&svc, 1u, 1u, &staged_digest, 4u, 6u, 3u,
-                                  10u, 20u, &prof, &s5, &e5) == VOS_COMPAT_ERR_EPOCH_EXHAUSTED &&
+                                  10u, 20u, &prof, &rejected_slot, &rejected_epoch) ==
+              VOS_COMPAT_ERR_EPOCH_EXHAUSTED &&
               svc.epoch_retired == 1u && svc.next_job_epoch == prof.epoch_limit,
           "epoch exhaustion wrapped or failed to retire");
 
