@@ -1,0 +1,70 @@
+{
+  "code": 0,
+  "compcert_ini_sha256": "e0efcb8f02d749b406ed243e21408307f2189af136ae562a48b0d2044581550f",
+  "compiler_provenance": {
+    "build_receipt": "present",
+    "compiler_sha256": "72f7895dafb721732fbc31c8cd48fd0ac9d900dadc4f704405a5bd5d133cce7a",
+    "kind": "fresh clean build with post-compilation pre-query seal and fresh complete kernel audit",
+    "revision": "916797e3d57b71d659f54ef0dbf72927357c543d",
+    "source_count": 571,
+    "toolchain": {
+      "lock_sha256": "982f22ed4165415d83b9fc73fd0337b6c49e9db732dd930c00e1d53726506cdf",
+      "menhir": {
+        "executable_sha256": "2f76189c74d9628b13f5970fa51b662f535c3b90fe8777243f048ccea5e3be16",
+        "package": "menhir",
+        "reported_version": "menhir, version 20260209",
+        "version": "20260209"
+      },
+      "ocaml": {
+        "executable_sha256": "8cdaa808b53af2d8bcefecc51d632ca65babd1c0318798aa3fea77ea91d0cf95",
+        "package": "ocaml-base-compiler",
+        "reported_version": "4.14.4",
+        "version": "4.14.4"
+      },
+      "prover": {
+        "executable_sha256": "ef64deb234272eaf236610d0e8f30978d682e9fc4daf1dce4349ed6c2256f404",
+        "package": "rocq-core",
+        "reported_version": "The Rocq Prover, version 9.3.0\ncompiled with OCaml 4.14.4",
+        "version": "9.3.0"
+      }
+    }
+  },
+  "compiler_sha256": "72f7895dafb721732fbc31c8cd48fd0ac9d900dadc4f704405a5bd5d133cce7a",
+  "controls_sha256": "c83677c356047ce3a9ecf68ade077a4e2ac36b426ad2a8bcbe4e6632b04ff139",
+  "elf_sha256": "a1598ed8877f6ffd51efdd95e50da0eb5d39b5b4a9373922dc2916e921a2c87f",
+  "envelope_sha256": "a780d95ef649e88bc507659581614a2725b881d7ad90ddb95fad3636acedd568",
+  "frozen_members": {
+    "compiled C": {
+      "bytes": 4808,
+      "sha256": "a4d9ebf4439c5237ef4aaf8e8030f589b030bcad488701a036b7d2aacb91ee3a"
+    },
+    "src/atomic_target.s": {
+      "bytes": 532,
+      "sha256": "80411cc51436678d7d3c514effc3230b82f247c92a1b74ec26388a100327e46e"
+    },
+    "src/notification_target.s": {
+      "bytes": 96,
+      "sha256": "702fa545fd8ef32131913841d6ad19455dec63a406ae8cec8406b6890802d322"
+    }
+  },
+  "frozen_members_matched": true,
+  "frozen_source_revision": "498127d6be3d1a70581ba4a9cc025c2d923e66f7",
+  "holdfast_client_c_sha256": "c7aa335602bc1512892c571459226a6d9d164eda8e4f6e057414a67dfb683e44",
+  "holdfast_client_h_sha256": "7820ab3f57345e0d3c5bb0abc360e470493e572dfde9e2309c78b6b050c2c41d",
+  "holdfast_revision": "aa48543fece6fe04ce1ec7507e23d0523fdef050",
+  "installed_entry": null,
+  "native_parity_matched": true,
+  "native_parity_sha256": "5373bf05caf8ccb96fb6c3ce494ddfabc0ba1efe1b7e9825b72b6438576c808e",
+  "negative_controls_passed": true,
+  "prepared_source_sha256": "b727126811216a36d5df20adb17e7b29526a48b74ad14a94399581c22bb65d04",
+  "production_admission": false,
+  "profile_sha256": "7ff6f9dec6fbe0c164d52eea4862cc2cd29fd5d73fe59f498ca6011a1b6f88c2",
+  "qualified_producer": false,
+  "raw_log_sha256": "9745c6580da6c23e2fd90675a3c28bd409e8639a1704dcb5fd7fce1a07532548",
+  "scope": "Q25bb purecap HoldFast client end-to-end target execution against frozen 498127d6 copy-service",
+  "simulator_sha256": "dae7008727781fe22368c8a1dbaa7c387e33af10a3e2613ef6c23fcbec11560f",
+  "trace_records": 9490563,
+  "trace_sha256": "91b423c7b9f22eebeed079dc61bce56d0c741cf5806070138d9fcc94ec29a64a",
+  "trial_acceptance": false,
+  "verdict": "pass"
+}

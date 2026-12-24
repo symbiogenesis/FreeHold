@@ -59,6 +59,9 @@ _OPT_IN_DRIVER: Final = "ac225a9f90cb1a4dcc2e994c347736b9530cc1422eb834615dc8606
 _ISOLATED_DRIVER: Final = "58cc97e6c53543f4b27c13fdbc5c5e329610218c9fbe6a40c8206e25fe7b3e30"
 # The BF16 handoff used the indexed readers and the driver preserved at 1aba64d8b.
 _INDEXED_DRIVER: Final = "0c603482a4f3b2e2f97a849b30b193cd0c90f67a3c8973cb0e44ba35be59e50f"
+# The December 24 machine handoff ran the driver at 5724442f7 before the
+# copy and packet verifiers learned to read the new HoldFast reports.
+_DECEMBER_HANDOFF_DRIVER: Final = "0f60134633a3331aaf82b047f76bf96e04aadb7399f722afcdad9b54fc7a3d01"
 _TESTS: Final = {
     "test_sail_emitter_qualification": "emitter-tests.log",
     "test_sail_tag_outcomes": "tag-outcomes-tests.log",
@@ -176,9 +179,12 @@ def _caller(root: Path, evidence: Path, report: Mapping[str, Any]) -> dict[str, 
     recorded_readers = inputs["reading_sources_sha256"]
     readers = verify_reader_sources(root, recorded_readers)
     reported = report["current_reader_sources_sha256"]
-    historical = report["holdfast"]["revision"] == _BF16_HANDOFF_REVISION
-    if historical:
-        _require(report["driver_sha256"] == _INDEXED_DRIVER and _inventory_digest(reported) == _INDEXED_READERS,
+    retained_driver = {
+        _BF16_HANDOFF_REVISION: _INDEXED_DRIVER,
+        holdfast_handoff_census.PACKET_SUCCESS_REVISION: _DECEMBER_HANDOFF_DRIVER,
+    }.get(report["holdfast"]["revision"])
+    if retained_driver is not None:
+        _require(report["driver_sha256"] == retained_driver and _inventory_digest(reported) == _INDEXED_READERS,
                  "Q35 recorded current readers differ from the indexed handoff or its driver")
     if reported != readers:
         transition = report["driver_sha256"], _inventory_digest(reported), _inventory_digest(readers)
@@ -186,7 +192,7 @@ def _caller(root: Path, evidence: Path, report: Mapping[str, Any]) -> dict[str, 
             (_OPT_IN_DRIVER, _OPT_IN_READERS, _ISOLATED_READERS),
             (_ISOLATED_DRIVER, _ISOLATED_READERS, _INDEXED_READERS),
         }, "Q35 recorded current readers differ")
-    elif not historical:
+    elif retained_driver is None:
         _require(report["driver_sha256"] == receipts.digest(_path(root, report["driver_path"])),
                  "Q35 recorded current readers differ from the live driver")
     closure.verify_frozen_canonical_closure(

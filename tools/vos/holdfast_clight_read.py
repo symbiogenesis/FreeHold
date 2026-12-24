@@ -91,9 +91,12 @@ def verify_read(report: Record, representation: Record, handoff: Record) -> None
     try:
         closure = handoff["source_closure"]
         sources = _SOURCES
-        if holdfast_handoff_census.requires_rejections(handoff["git_revision"]):
-            binding = holdfast_handoff_census.REJECTION_SOURCES["tools/toolchain/packet_clight_binding.py"]
-            sources = {**sources, "packet_clight_binding.py": binding}
+        revision = handoff["git_revision"]
+        if holdfast_handoff_census.requires_rejections(revision):
+            proof_sources = (holdfast_handoff_census.PACKET_SUCCESS_SOURCES
+                             if holdfast_handoff_census.requires_packet_success(revision)
+                             else holdfast_handoff_census.REJECTION_SOURCES)
+            sources = {**sources, "packet_clight_binding.py": proof_sources["tools/toolchain/packet_clight_binding.py"]}
         for name, expected in sources.items():
             _match(closure[f"tools/toolchain/{name}"], expected, f"reader source {name}")
         _match(report["source_closure_sha256"], digest_bytes(_canonical(closure)), "reader source closure")

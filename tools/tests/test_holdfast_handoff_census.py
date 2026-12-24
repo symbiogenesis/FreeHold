@@ -164,7 +164,7 @@ def _reconstruction_census() -> None:
     reject(handoff, "source_closure")
     closure = handoff["source_closure"]
     del closure["tools/toolchain/verifiedos_handoff.py"]
-    closure.update(holdfast_handoff_census.COVERAGE_SOURCES)
+    closure.update(holdfast_handoff_census.PACKET_SUCCESS_SOURCES)
     pools = handoff["local_producers"]["Q25bx"]["live_check"]
     pools.update({"case_count": 5, "rocq_replayed": True})
     loan = handoff["local_producers"]["Q25fg"]
@@ -210,6 +210,9 @@ def _reconstruction_census() -> None:
         "tools/toolchain/PacketClightDisjoint.v", "tools/toolchain/PacketClightFill.v",
         "tools/toolchain/PacketClightReject.v", "tools/toolchain/PacketReject.ml",
         "tools/toolchain/PacketClightCoverage.v", "tools/toolchain/packet_clight_coverage.py",
+        "tools/toolchain/PacketClightWrite.v", "tools/toolchain/packet_clight_write.py",
+        "tools/toolchain/PacketClightCopy.v", "tools/toolchain/packet_clight_copy.py",
+        "tools/toolchain/PacketClightPublish.v", "tools/toolchain/packet_clight_publish.py",
         "tools/toolchain/import_reads.py", "tools/toolchain/c11_oracle.py", "tools/toolchain/copy_service_trial.py",
         "tools/toolchain/bounded_pool.py", "tools/rocq/pool_links.v", "examples/pool_links.hf",
         "tools/toolchain/packet_clight_binding.py", "tools/toolchain/packet_clight_reject.py",
@@ -278,6 +281,10 @@ def _native_export_transition() -> None:
     ensure(not coverage(holdfast_handoff_census.REJECTION_REVISION), "original rejection replay predates coverage")
     for revision in (holdfast_handoff_census.COVERAGE_REVISION, "1" * 40):
         ensure(coverage(revision), "new pins require an exact operation inventory")
+    success = holdfast_handoff_census.requires_packet_success
+    ensure(not success(holdfast_handoff_census.COVERAGE_REVISION), "first inventory predates success execution")
+    for revision in (holdfast_handoff_census.PACKET_SUCCESS_REVISION, "1" * 40):
+        ensure(success(revision), "new pins require writer, copy and publication proofs")
     for requires in (holdfast_handoff_census.requires_packet_loop, holdfast_handoff_census.requires_slots):
         ensure(not requires(handoff["git_revision"]), "first schema 2 pin predates the new replays")
         ensure(requires("1" * 40), "future pins must retain the caller, loop and slot checks")

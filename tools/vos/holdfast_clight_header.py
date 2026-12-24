@@ -45,6 +45,16 @@ _EXTENDED_STATEMENTS: Final = {
 _EXTENDED_MODULES: Final = [
     "PacketClightGuards", "PacketClightHeader", "PacketClightDisjoint", "PacketClightFill", "PacketClightReject",
 ]
+_SUCCESS_PREMISES: Final = "84518dbfa6ce94a245a7c5ab33b7c112bfbc81d06048ccd9f2995764856ef93d"
+_SUCCESS_OBSERVER: Final = "d9cb5455780ebc32c55c6019c743c0e3c4512feb06a87531e2abd13fc4071311"
+_SUCCESS_BINARY: Final = "af14af4956d226e3b7ce5cae980c56fba4cb7f00752d40443d30cac5a7a2710d"
+_SUCCESS_UNIT: Final = "0a7919622b25cbab5a68dadd1d70b93ba6c50c53617671b703394036f59b17ad"
+_SUCCESS_STATEMENTS: Final = {
+    **_EXTENDED_STATEMENTS,
+    "header_to_decision": "d6579b098d96db77a1fdffe6c483818e61aa1bfafca4cfa5771f0ea7557457f0",
+}
+_SUCCESS_SECTIONS: Final = ("writer", "copy", "publication")
+_SUCCESS_MODULES: Final = ("PacketClightWrite", "PacketClightCopy", "PacketClightPublish")
 
 
 def _fragment(dump: bytes) -> tuple[list[str], list[Record]]:
@@ -91,8 +101,10 @@ def verify_header(report: Record, decision: Record, handoff: Record, dump: bytes
     """Require the same validator, receipt and decision under the extended joint kernel check."""
     try:
         closure = handoff["source_closure"]
-        extended = holdfast_handoff_census.requires_rejections(handoff["git_revision"])
-        covered = holdfast_handoff_census.requires_operation_coverage(handoff["git_revision"])
+        revision = handoff["git_revision"]
+        extended = holdfast_handoff_census.requires_rejections(revision)
+        covered = holdfast_handoff_census.requires_operation_coverage(revision)
+        success = holdfast_handoff_census.requires_packet_success(revision)
         sources = holdfast_handoff_census.HEADER_SOURCES
         names = ["PacketHeader.ml", "PacketClightHeader.v", "packet_clight_header.py"]
         if extended:
@@ -104,16 +116,22 @@ def verify_header(report: Record, decision: Record, handoff: Record, dump: bytes
         if covered:
             sources = holdfast_handoff_census.COVERAGE_SOURCES
             names.extend(["PacketClightCoverage.v", "packet_clight_coverage.py", "packet_clight_sites.py"])
+        if success:
+            sources = holdfast_handoff_census.PACKET_SUCCESS_SOURCES
         for name in names:
             path = f"tools/toolchain/{name}"
             _match(closure[path], sources[path], f"header source {name}")
         _match(report["source_closure_sha256"], digest_bytes(_canonical(closure)), "header source closure")
-        _match(report["producer_revision"], handoff["git_revision"], "header revision")
+        _match(report["producer_revision"], revision, "header revision")
         _match(report["receipt_sha256"], handoff["packet_replay"]["receipt_sha256"], "header receipt")
         _match(report["clight_sha256"], digest_bytes(dump), "header dump")
-        _match(digest_bytes(_canonical(report["premises"])), _EXTENDED_PREMISES if extended else _PREMISES,
-               "header premises")
+        premises = _EXTENDED_PREMISES if extended else _PREMISES
+        if success:
+            premises = _SUCCESS_PREMISES
+        _match(digest_bytes(_canonical(report["premises"])), premises, "header premises")
         additions = ("guards", "disjoint", "fill", "rejections") if extended else ()
+        if success:
+            additions += _SUCCESS_SECTIONS
         sections = {"internal_clight", "header", *additions}
         if covered:
             sections.add("operation_coverage")
@@ -127,11 +145,14 @@ def verify_header(report: Record, decision: Record, handoff: Record, dump: bytes
         internal = decision["internal_clight"]
         nodes, moves = _fragment(dump)
         digest = digest_bytes(("\n".join(nodes) + "\n").encode("ascii"))
+        observer = _EXTENDED_OBSERVER if extended else _OBSERVER
+        binary = _EXTENDED_BINARY if extended else _BINARY
+        if success:
+            observer, binary = _SUCCESS_OBSERVER, _SUCCESS_BINARY
         _match({k: v for k, v in report["internal_clight"].items() if k not in additions}, {
             **internal,
             "build": {
-                **internal["build"], "observer_sha256": _EXTENDED_OBSERVER if extended else _OBSERVER,
-                "instrumented_compiler_sha256": _EXTENDED_BINARY if extended else _BINARY,
+                **internal["build"], "observer_sha256": observer, "instrumented_compiler_sha256": binary,
             },
             "header": {
                 "nodes": nodes, "nodes_sha256": digest,
@@ -142,12 +163,18 @@ def verify_header(report: Record, decision: Record, handoff: Record, dump: bytes
             },
         }, "header observations")
         modules = _EXTENDED_MODULES if extended else ["PacketClightHeader"]
+        if success:
+            modules = [*modules, *_SUCCESS_MODULES]
         if covered:
             modules = [*modules, "PacketClightCoverage"]
+        unit = _EXTENDED_UNIT if extended else _UNIT
+        statements = _EXTENDED_STATEMENTS if extended else _STATEMENTS
+        if success:
+            unit, statements = _SUCCESS_UNIT, _SUCCESS_STATEMENTS
         _match(report["header"], {
             "proof_source_sha256": closure["tools/toolchain/PacketClightHeader.v"], "binding_sha256": _BINDING,
-            "unit_sha256": {"PacketClightHeader.v": _EXTENDED_UNIT if extended else _UNIT},
-            "statement_sha256": _EXTENDED_STATEMENTS if extended else _STATEMENTS,
+            "unit_sha256": {"PacketClightHeader.v": unit},
+            "statement_sha256": statements,
             "theorem_assumptions": {
                 "observed_header": [], "observed_header_moves": [],
                 "header_operation_types": _ASSUMPTIONS, "header_memory": _ASSUMPTIONS,
@@ -163,9 +190,13 @@ def verify_header(report: Record, decision: Record, handoff: Record, dump: bytes
 
             holdfast_clight_framing.verify_framing(report, handoff, dump)
             holdfast_clight_reject.verify_rejections(report, handoff, dump)
+        if success:
+            from vos import holdfast_clight_success
+
+            holdfast_clight_success.verify_success(report, handoff, dump)
         if covered:
             from vos import holdfast_clight_coverage
 
-            holdfast_clight_coverage.verify_coverage(report, handoff, dump)
+            holdfast_clight_coverage.verify_coverage(report, handoff, dump, success=success)
     except (AttributeError, IndexError, KeyError, OverflowError, TypeError) as error:
         raise ValueError(f"malformed packet Clight header: {error}") from error

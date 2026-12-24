@@ -29,6 +29,9 @@ _CONTROLS: Final = [
 _OPERATORS: Final = ["%", "*", "+", "-", "/", "ShiftLeft", "ShiftRight", "unary-"]
 _PAIRS: Final = ["width_boundaries_and_range", "first_slice_contextual_literals"]
 _ADD: Final = "PacketSpanLayout.packet_usize_add_no_overflow"
+_WRAPPING: Final = "RuntimePrimitives.wrapping_in_range"
+_PACKET_ADDITION: Final = {"holdfast_op": _ADD, "c_symbol": _ADD, "rocq_theorem": _ADD}
+_RUNTIME_USIZE: Final = {"holdfast_op": "usize", "c_symbol": "unsigned long", "rocq_theorem": _WRAPPING}
 
 
 def _match(actual: object, expected: object, field: str) -> None:
@@ -119,24 +122,27 @@ def packet_additions(core: Record, source: bytes, *, reconstruct: bool) -> list[
     return additions
 
 
-def _guard(site: Record, source: bytes) -> dict[str, object]:
+def _guard(site: Record, source: bytes, operation: Record) -> dict[str, object]:
     return {
         "declaration": site["declaration"], "span": site["span"], "width": site["width"],
         **_location(source, site["span"][0]), "operator": "+", "guard_proved": True,
-        "rocq_theorem": _ADD, "c_primitive": _ADD, "guard_obligation": "representable_sum_in_range",
+        "rocq_theorem": operation["rocq_theorem"], "c_primitive": operation["c_symbol"],
+        "guard_obligation": "representable_sum_in_range",
     }
 
 
-def _packet_guards(example: Record, core: Record, lowering: Record, source: bytes, *, reconstruct: bool) -> int:
+def _packet_guards(example: Record, core: Record, lowering: Record, source: bytes, *,
+                   reconstruct: bool, runtime_arithmetic: bool) -> int:
     additions = [op for op in lowering["integer_arithmetic_and_literals"] if op["operation"] == "+"]
     expected = packet_additions(core, source, reconstruct=reconstruct)
+    operation = _RUNTIME_USIZE if runtime_arithmetic else _PACKET_ADDITION
     for guard, lowered, op, site in zip(
         example["partial_word_guards"], lowering["partial_word_guards"], additions, expected, strict=True,
     ):
         _match(op, {k: v for k, v in site.items() if k != "guard_theorems"}, "addition operand spans or emitted primitive")
         _match(lowered, site, "guard theorem assignment")
         _match({k: v for k, v in guard.items() if k not in ("c_start_line", "c_end_line")},
-               _guard(site, source), "frontend addition")
+               _guard(site, source, operation), "frontend addition")
         first, last = guard["c_start_line"], guard["c_end_line"]
         if type(first) is not int or type(last) is not int or not 0 < first <= last:
             raise ValueError("Q25at invalid C interval")
@@ -144,10 +150,12 @@ def _packet_guards(example: Record, core: Record, lowering: Record, source: byte
 
 
 def _guard_lines(lines: list[str], source: bytes, core: Record, guards: list[Record],
-                 operations: list[Record], statements: list[Record]) -> list[int]:
+                 operations: list[Record], statements: list[Record], *, runtime_arithmetic: bool) -> list[int]:
     """Find each addition in the full synchronous C, including both uses of the same length expression."""
     sites = packet_additions(core, source, reconstruct=True)
-    additions = [op for op in operations if op["holdfast_op"] == _ADD]
+    operation = _RUNTIME_USIZE if runtime_arithmetic else _PACKET_ADDITION
+    additions = [op for op in operations if op["holdfast_op"] == operation["holdfast_op"]]
+    _match((len(guards), len(additions)), (len(sites), len(sites)), "full addition inventory")
     ranges: list[tuple[int, int]] = []
     update = core["checksum_sites"][4]
     _match(update["operation"], "accumulator update", "checksum statement")
@@ -167,10 +175,10 @@ def _guard_lines(lines: list[str], source: bytes, core: Record, guards: list[Rec
             **position, **_location(source, span[0]), "source_span": span, "declaration": site["declaration"],
             "rule_family": rule,
         }, "mapped statement")
-        _match(guard, {**_guard(site, source), **position}, "mapped frontend guard")
+        _match(guard, {**_guard(site, source, operation), **position}, "mapped frontend guard")
         _match(op, {
             **position, **_location(source, lo), "span": [lo, hi], "declaration": site["declaration"],
-            "c_symbol": _ADD, "holdfast_op": _ADD, "rocq_theorem": _ADD,
+            **operation,
         }, "mapped addition receipt")
         ranges.append((first, last))
 
@@ -243,7 +251,8 @@ def verify_lowering(frontend: Record, snapshot: bytes, emitted: bytes, handoff: 
             **projection, "operation_receipts": operations,
             "pending_external_producers_sha256": _digest(projection["pending_external_producers"]),
         }, "lowering inspection projection")
-        uses = _guard_lines(lines, source, core, example["partial_word_guards"], operations, statements)
+        uses = _guard_lines(lines, source, core, example["partial_word_guards"], operations, statements,
+                            runtime_arithmetic=holdfast_handoff_census.requires_packet_success(handoff["git_revision"]))
         return {
             "source_map_entries": len(statements), "operation_receipts": len(operations),
             "guarded_additions": len(uses), "guard_lines": uses, "production_admission": False,
@@ -252,7 +261,8 @@ def verify_lowering(frontend: Record, snapshot: bytes, emitted: bytes, handoff: 
         raise ValueError(f"malformed Q25at lowering snapshot: {error}") from error
 
 
-def _packet(example: Record, core: Record, qualification: Record, *, reconstruct: bool) -> dict[str, int]:
+def _packet(example: Record, core: Record, qualification: Record, *, reconstruct: bool,
+            runtime_arithmetic: bool) -> dict[str, int]:
     lowering = qualification["lowering_provenance"]
     source = bytes.fromhex(core["packet_file"]["source_hex"])
     package = example["source_package"]
@@ -298,34 +308,54 @@ def _packet(example: Record, core: Record, qualification: Record, *, reconstruct
     _match(lowering["packet_return_paths"],
            [{key: row[key] for key in ("span", "outcome", "observed_inputs")} for row in transfer],
            "lowered return authority")
-    proofs = _packet_guards(example, core, lowering, source, reconstruct=reconstruct)
+    proofs = _packet_guards(example, core, lowering, source, reconstruct=reconstruct,
+                            runtime_arithmetic=runtime_arithmetic)
     return {"erased_declarations": len(erased), "guard_theorems": proofs,
             "guarded_additions": len(example["partial_word_guards"]), "loan_exits": len(transfer)}
 
 
 # The mapping distinguishes the synchronous shift wrapper from the operation
 # receipt's primitive. Both must carry the same checked shift law and source site.
+_COPY_SHIFT_RIGHT: Final = "u32.CheckedShiftRight"
 _COPY_OPERATIONS: Final = {
-    "u32.CheckedShiftRight": ("ShiftRight", "u32", "shift_count_lt_width", "holdfast_sync_shiftright_u32",
-                              "holdfast_checkedshiftright_u32", "RuntimePrimitives.checked_shift_sound"),
+    _COPY_SHIFT_RIGHT: ("ShiftRight", "u32", "shift_count_lt_width", "holdfast_sync_shiftright_u32",
+                        "holdfast_checkedshiftright_u32", "RuntimePrimitives.checked_shift_sound"),
     "u32.WrappingShiftLeft": ("ShiftLeft", "u32", "shift_count_lt_width_and_in_range", "holdfast_wrappingshiftleft_u32",
-                             "holdfast_wrappingshiftleft_u32", "RuntimePrimitives.wrapping_in_range"),
+                              "holdfast_wrappingshiftleft_u32", _WRAPPING),
     "usize": ("*", "usize", "representable_product_in_range", "unsigned long",
-              "unsigned long", "RuntimePrimitives.wrapping_in_range"),
+              "unsigned long", _WRAPPING),
     _ADD: ("+", "usize", "representable_sum_in_range", _ADD, _ADD, _ADD),
+}
+# The synchronous receipt now uses the same primitive for both operators.
+# Keep their distinct proof obligations tied to the reviewed copy source spans.
+_COPY_ARITHMETIC: Final = {
+    (6513, 6546): "*", (7704, 7737): "*", (8808, 8841): "*", (8862, 8896): "*",
+    (9498, 9514): "+", (9544, 9560): "+", (10252, 10285): "*", (10538, 10554): "+",
+    (12008, 12041): "*", (12062, 12096): "*", (12231, 12247): "+", (12937, 12953): "+", (12985, 13001): "+",
 }
 
 
-def _copy(example: Record, lowered: Record) -> int:
+def _copy(example: Record, lowered: Record, *, runtime_arithmetic: bool) -> int:
     for key in ("module", "source_sha256", "syntax_sha256", "gallina_sha256"):
         _match(example["source_package"][key], lowered[key], f"copy source package {key}")
     for key in ("lowered_c_sha256", "source_map_sha256", "erased_proof_sites", "executable_signatures", "resolved_calls"):
         _match(example[key], lowered[key], f"copy lowering {key}")
     sites = [row for row in lowered["operation_receipts"] if row["holdfast_op"] in _COPY_OPERATIONS]
-    _match(sorted({row["holdfast_op"] for row in sites}), sorted(_COPY_OPERATIONS), "copy operation families")
+    families = _COPY_OPERATIONS.keys() - {_ADD} if runtime_arithmetic else _COPY_OPERATIONS.keys()
+    _match(sorted({row["holdfast_op"] for row in sites}), sorted(families), "copy operation families")
+    if runtime_arithmetic:
+        _match([row["span"] for row in sites if row["holdfast_op"] == "usize"],
+               [list(span) for span in _COPY_ARITHMETIC], "copy arithmetic inventory")
     expected = []
     for site in sites:
-        operator, width, obligation, primitive, symbol, theorem = _COPY_OPERATIONS[site["holdfast_op"]]
+        operation = site["holdfast_op"]
+        operator, width, obligation, primitive, symbol, theorem = _COPY_OPERATIONS[operation]
+        if runtime_arithmetic and operation == _COPY_SHIFT_RIGHT:
+            symbol = primitive
+        if runtime_arithmetic and operation == "usize":
+            operator = _COPY_ARITHMETIC[tuple(site["span"])]
+            if operator == "+":
+                obligation = "representable_sum_in_range"
         _match((site["rocq_theorem"], site["c_symbol"]), (theorem, symbol), "copy primitive or theorem")
         expected.append({
             **{key: site[key] for key in ("span", "source_line", "source_column", "c_start_line", "c_end_line", "declaration")},
@@ -391,10 +421,14 @@ def _verify(report: Record, producer: Record, handoff: Record, packet: Record, c
     _match(sorted({g["operator"] for g in guards}), _OPERATORS, "guarded operators")
     _match([g["guard_proved"] for g in guards], [True] * len(guards), "guard proofs")
     _match(fixture["proof_erasure_byte_identical"], True, "partial word erasure")
+    revision = handoff["git_revision"]
+    runtime_arithmetic = holdfast_handoff_census.requires_packet_success(revision)
     return {
         "packet": _packet(examples[0], live["packet_source_core"]["core"], packet,
-                          reconstruct=holdfast_handoff_census.requires_packet_reconstruction(handoff["git_revision"])),
-        "copy_guarded_operations": _copy(examples[1], copy["source_example"]["lowered_receipt"]),
+                          reconstruct=holdfast_handoff_census.requires_packet_reconstruction(revision),
+                          runtime_arithmetic=runtime_arithmetic),
+        "copy_guarded_operations": _copy(examples[1], copy["source_example"]["lowered_receipt"],
+                                         runtime_arithmetic=runtime_arithmetic),
         "frontend_theorems": len(_THEOREMS), "individual_example_proofs_replayed": False,
         "whole_frontend_correspondence": False, "production_admission": False,
     }

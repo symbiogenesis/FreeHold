@@ -252,6 +252,30 @@ def _client_comparison() -> None:
     refuses(lock, unchecked, "mismatch: coverage")
 
 
+def _client_foreign_authority() -> None:
+    bundle = TOOLS.parent / EVIDENCE / "holdfast-interfaces-aa48543-20261224"
+    inputs = _retained_inputs(bundle)
+    raw = read_record(bundle / "review.lock")
+    report = json.loads(read_record(bundle / "review-assurance.json"), object_pairs_hook=unique_object)
+
+    def refuses(answer: dict[str, Any], section: str) -> None:
+        try:
+            holdfast_interface_review.compare(*inputs, client=(raw, answer))
+        except ValueError as exc:
+            ensure(f"mismatch: {section}" in str(exc), f"wrong client refusal: {exc}")
+        else:
+            raise AssertionError(f"expected a refusal for {section}")
+
+    result = holdfast_interface_review.compare(*inputs, client=(raw, report))
+    ensure(result["client"]["reported_kernel_proofs"] == ["Boundaries", "Slot"], "wrong current client proofs")
+    for section, field in (("policy", "foreign_grants"), ("coverage", "foreign_requirements")):
+        changed = deepcopy(report)
+        changed[section][field] = [{"kind": "external"}]
+        refuses(changed, section)
+        del changed[section][field]
+        refuses(changed, section)
+
+
 def _return_files(root: Path) -> tuple[dict[str, Any], dict[str, Any]]:
     """Supply synthetic external identities for offline refusal tests."""
     holdfast_interfaces.run(root, _WORKSPACE, check=False)
@@ -364,6 +388,7 @@ def cases() -> list[Case]:
             Case("decoder-limits", _decoder_limits),
             Case("retained-holdfast-comparison", _retained_comparison),
             Case("review-client-comparison", _client_comparison),
+            Case("review-client-foreign-authority", _client_foreign_authority),
             Case("compare-origins", _compare_origins),
             Case("compare-report", _compare_report),
             Case("refuse-invalid-inputs", _refuse_invalid_inputs),

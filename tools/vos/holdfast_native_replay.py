@@ -5,6 +5,7 @@ import shutil
 import tempfile
 from collections.abc import Mapping
 from pathlib import Path
+from typing import Any
 
 from vos import (
     env,
@@ -146,6 +147,14 @@ def stage(root: Path, holdfast_repo: Path, *, prepared_pilot: Path | None = None
     if prepared_pilot is not None:
         _stage_pilot(prepared_pilot, inputs.get("pilot_native_sha256", {}), work)
     emit(holdfast_repo, pin["revision"], pin["menhir_fork_revision"], work, prepared=prepared_pilot is not None)
+    return _stage_observations(root, work, inputs)
+
+
+def _stage_observations(root: Path, work: Path, inputs: dict[str, Any]) -> dict[str, object]:
+    """Check completed producer outputs against the active pin before retaining them."""
+    revision = inputs["holdfast_revision"]
+    if holdfast_pin.load_pin(root)["revision"] != revision:
+        raise ValueError("active HoldFast revision changed during native replay")
     for path, digest in inputs["sources_sha256"].items():
         if receipts.digest(work / "source" / path) != digest:
             raise ValueError(f"native producer input differs from the verified Q25ba handoff: {path}")
@@ -164,7 +173,7 @@ def stage(root: Path, holdfast_repo: Path, *, prepared_pilot: Path | None = None
     checked = holdfast_native_ir.verify_active(root, bundle.manifest, bundle.sha256, ir_dir=work)
     staging = root / "out" / "holdfast-native-ir"
     staging.mkdir(parents=True, exist_ok=True)
-    export = Path(tempfile.mkdtemp(prefix=f"{pin['revision'][:7]}-", dir=staging))
+    export = Path(tempfile.mkdtemp(prefix=f"{revision[:7]}-", dir=staging))
     target = export / "bundle"
     pending = export / "pending"
     shutil.copytree(bundle.manifest.parent, pending)

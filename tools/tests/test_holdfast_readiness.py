@@ -720,6 +720,12 @@ def _reused_q25ba_q25bb_bundles_follow_reused_from() -> None:
         header_required = holdfast_handoff_census.requires_packet_header
         rejection_required = holdfast_handoff_census.requires_rejections
         coverage_required = holdfast_handoff_census.requires_operation_coverage
+        success_required = holdfast_handoff_census.requires_packet_success
+        if orig_rev == holdfast_handoff_census.COVERAGE_REVISION:
+            _expect_readiness_error(
+                "active pin requires the packet Clight success and publication replay",
+                lambda: holdfast_readiness.verify_active_pin(root), "reused stale operation inventory",
+            )
         if orig_rev == holdfast_handoff_census.REJECTION_REVISION:
             _expect_readiness_error(
                 "active pin requires the packet Clight operation inventory",
@@ -761,6 +767,8 @@ def _reused_q25ba_q25bb_bundles_follow_reused_from() -> None:
                 lambda: holdfast_readiness.verify_active_pin(root), "reused stale packet Clight replay",
             )
         with (
+            patch.object(holdfast_handoff_census, "requires_packet_success",
+                         lambda rev: success_required(orig_rev if rev == active_rev else rev)),
             patch.object(holdfast_handoff_census, "requires_operation_coverage",
                          lambda rev: coverage_required(orig_rev if rev == active_rev else rev)),
             patch.object(holdfast_handoff_census, "requires_rejections",

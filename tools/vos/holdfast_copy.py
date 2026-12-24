@@ -27,6 +27,32 @@ _BASELINE_API_SHA: Final = "a76dab37ca467caeb6f2da3ef007d02edc43715922f33133126d
 _STALE: Final = "stale package lock: inputs for copy-service@original changed"
 _VARIANTS: Final = ("original", "reordered")
 _RENAME_REVISION: Final = holdfast_handoff_census.RECONSTRUCTION_REVISION
+_ORDERED_LOWERING_REVISION: Final = "aa48543fece6fe04ce1ec7507e23d0523fdef050"
+_ORDERED_LOWERING_MENHIR: Final = (
+    "451de84cb546b2343c02418cebcf36a8abf26db5bdb9423e08153bc79f6fb162",
+    "df8c1d2bd2979e79b52daffd94907f8eb89ec06313db5900a6dcc08c7a660658",
+)
+_ORDERED_LOWERING_DESTINATIONS: Final = {
+    "holdfast_copy_trial_storage": 13652,
+    "vos_copy_init_generation": 12364,
+    "vos_copy_payload_limit": 12336,
+    "vos_copy_submit": 12636,
+    "vos_copy_take": 13148,
+}
+_ORDERED_LOWERING_PROVIDERS: Final = {
+    "original": {
+        "image_sha256": "284b40909698bc5228563e7a3d0265de76dffc22004385a1be7784ee57820af3",
+        "lowered_c_sha256": "cf53a7ab4bc183edb036a2bf0cb4ff375abd1e351331f0a2563de453cfb06024",
+        "provider_c_sha256": "0c26255544268a1313efaae849d2e3f416c709f62d4861c8c3ffe8f683cdaae3",
+        "provider_object_sha256": "f1fd1045bd0c3da02a78807ab25ee80418cfef9015cd8f91e001a3f3725dfd97",
+    },
+    "reordered": {
+        "image_sha256": "aaff065cd6933086e0445ee392e39c7df290ac121d031c28e655e9558efeaaa8",
+        "lowered_c_sha256": "7bd0ed1c013e865bce0a48e853b5f99e9581e6e8763181b0085e5cb006a45fdd",
+        "provider_c_sha256": "92c30f83399ad91c23499a7aa622cab34972ef0ec65bfe9cb6dc14a6b9041afb",
+        "provider_object_sha256": "f25c31cae5b2ef39da7e7c35fa3ba5da2ba9b977808fc469cbe4f5b0f9d11e7a",
+    },
+}
 _PARSER_INPUTS: Final = {
     "tools/opam/menhir.lock",
     *(f"tools/toolchain/{name}.py" for name in (
@@ -113,9 +139,18 @@ def _producer(packet: Document, closure: Mapping[str, Any], lock: Document) -> D
             frontend += ("toolchain/content_mapping.py", "toolchain/freehold_inputs.py")
         if holdfast_handoff_census.requires_operation_coverage(packet["producer_revision"]):
             frontend += ("toolchain/import_reads.py",)
+    ordered_lowering = packet["producer_revision"] == _ORDERED_LOWERING_REVISION
+    if ordered_lowering:
+        frontend += ("toolchain/elaborate_pairs.py", "toolchain/paired_network.v")
     sources = {name: _digest(closure["tools/" + name], name) for name in frontend}
+    if ordered_lowering:
+        # Keep the lock producer's literal fingerprint key and use the committed path in the handoff.
+        sources["toolchain/../rocq/paired_sort.v"] = _digest(closure["tools/rocq/paired_sort.v"], "paired sort")
+        packet_menhir, copy_menhir = _ORDERED_LOWERING_MENHIR
+        _equal(binary["menhir"], packet_menhir, "ordered lowering packet Menhir identity")
+        binary = binary | {"menhir": copy_menhir}
     return {"frontend_sha256": _sha(_encoded(sources)), "parser_inputs": parser_inputs,
-            "parser_toolchain": tools | {"menhir_executable": str(path)}, "parser_sha256": parser_sha,
+            "parser_toolchain": tools | {"menhir_executable": str(path), "binary_sha256": binary}, "parser_sha256": parser_sha,
             "ocamlrun_sha256": binary["ocamlrun"], "python": execution["python_version"],
             "python_sha256": _digest(execution["files"]["python"]["sha256"], "Python")}
 
@@ -257,7 +292,7 @@ def _packages(
 
 
 def _provider_sources(comparison: Document, packet: Document, reference: Document) -> None:
-    """Apply only the two reviewed provenance changes to each frozen native link."""
+    """Apply the reviewed provenance and lowering changes to each frozen native link."""
     revision = comparison["holdfast_revision"]
     project = holdfast_handoff_census.handoff_project(revision)
     _equal(holdfast_handoff_census.handoff_project(packet["producer_revision"]), project, "provider frontend generation")
@@ -274,6 +309,14 @@ def _provider_sources(comparison: Document, packet: Document, reference: Documen
             source_sha256="153c75042e0466b1e721bc21c763e8cd73d42cf9c9c3257e84ed1bd33fde269a",
             gallina_sha256="977d55ff362dbe733a8497342df2a06972da117f0977a6205e6ba9a793cc1faa",
         )
+    if revision == _ORDERED_LOWERING_REVISION:
+        _equal(packet["producer_revision"], revision, "ordered lowering packet revision")
+        for variant, identities in _ORDERED_LOWERING_PROVIDERS.items():
+            provider = reference["providers"][variant]
+            destinations = provider["linked_call_destinations"]
+            provider.update(identities, linked_call_destinations={
+                name: [_ORDERED_LOWERING_DESTINATIONS[name]] * len(calls) for name, calls in destinations.items()
+            })
     summary = comparison["holdfast_local_qualification"]
     expected: Document
     if revision == _RENAME_REVISION:

@@ -990,11 +990,21 @@ def _freehold_transition() -> None:
 
 
 def _reviewed_q25bb_adapter_transition() -> None:
-    before, after = holdfast_pin_replay._DIAGNOSTIC_REVISIONS
-    retained = _ROOT / holdfast_pin.EVIDENCE_REL / "holdfast-q25bb-pin-483efb3-20261205"
+    _check_adapter_transition(holdfast_pin_replay._DIAGNOSTIC_REVISIONS,
+                              holdfast_pin_replay._Q25BB_ADAPTER_CHANGES, "holdfast-q25bb-pin-483efb3-20261205")
+    _check_adapter_transition(
+        holdfast_pin_replay._PACKET_SUCCESS_REVISIONS,
+        holdfast_pin_replay._Q25BB_SUCCESS_PIN_ADAPTER_CHANGES, "holdfast-q25bb-pin-5a30781-20261221",
+    )
+
+
+def _check_adapter_transition(
+    revisions: tuple[str, str], changes: dict[str, tuple[str | int, str | int]], bundle: str,
+) -> None:
+    before, after = revisions
+    retained = _ROOT / holdfast_pin.EVIDENCE_REL / bundle
     previous = json.loads(read_record(retained / "holdfast-qualification.json"))
     candidate = deepcopy(previous)
-    changes = holdfast_pin_replay._Q25BB_ADAPTER_CHANGES
     for name, (_, new) in changes.items():
         if name == "adapter_sha256":
             candidate["frozen_c_client"][name] = new

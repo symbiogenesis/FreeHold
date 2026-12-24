@@ -1,0 +1,451 @@
+{
+  "compiler_config_sha256": "e0efcb8f02d749b406ed243e21408307f2189af136ae562a48b0d2044581550f",
+  "compiler_sha256": "72f7895dafb721732fbc31c8cd48fd0ac9d900dadc4f704405a5bd5d133cce7a",
+  "harness_sha256": "737f90c13e628d82846f518619866de4984fba3aa8d6a3a92e50879cdae26f55",
+  "holdfast_adapter_producer_sha256": "e45ddfdfba040ca6de08bb4264fc83705134ea7df39c3904be8c81128033fc58",
+  "holdfast_example_sha256": "621bcbbc53e57ff7a6d0e5da31517a900fdea58709e1fbc9677f9c87b413a9ad",
+  "holdfast_revision": "aa48543fece6fe04ce1ec7507e23d0523fdef050",
+  "installed_entry": null,
+  "lowered_c_sha256": "cf53a7ab4bc183edb036a2bf0cb4ff375abd1e351331f0a2563de453cfb06024",
+  "observations": {
+    "baseline": {
+      "adapter_sha256": "1e73999bd908e437a10f5eb34e3312ab0b71d83d9a7289f92cab58dafa61138d",
+      "assembly_sha256": "363ef987345dead074ac3ca516a4674270c2d1aa59c9b8321c9dc49de6903bd9",
+      "caller_footprint_differences": [],
+      "elf_sha256": "7c2c931dc0bcf9e9d775d644bde13cd06cc5efd42b7adb66554cfc906d00df6f",
+      "htif_code": 0,
+      "normalized_trace_sha256": "0a2bd5fd0ce006d774396711d993cd2f313229002ca3aab54da0ce9eec535c06",
+      "operations": [
+        {
+          "caller_arena_accesses": [],
+          "case": "empty-take",
+          "entry": "vos_copy_take",
+          "retired": 631
+        },
+        {
+          "caller_arena_accesses": [],
+          "case": "stale-submit",
+          "entry": "vos_copy_submit",
+          "retired": 140
+        },
+        {
+          "caller_arena_accesses": [],
+          "case": "short-source-submit",
+          "entry": "vos_copy_submit",
+          "retired": 165
+        },
+        {
+          "caller_arena_accesses": [],
+          "case": "invalid-operation-submit",
+          "entry": "vos_copy_submit",
+          "retired": 175
+        },
+        {
+          "caller_arena_accesses": [
+            [
+              "R",
+              0,
+              1
+            ],
+            [
+              "R",
+              1,
+              1
+            ],
+            [
+              "R",
+              2,
+              1
+            ]
+          ],
+          "case": "accepted-submit",
+          "entry": "vos_copy_submit",
+          "retired": 4775
+        },
+        {
+          "caller_arena_accesses": [],
+          "case": "duplicate-submit",
+          "entry": "vos_copy_submit",
+          "retired": 945
+        },
+        {
+          "caller_arena_accesses": [],
+          "case": "short-destination-take",
+          "entry": "vos_copy_take",
+          "retired": 1133
+        },
+        {
+          "caller_arena_accesses": [
+            [
+              "W",
+              8,
+              1
+            ],
+            [
+              "W",
+              9,
+              1
+            ],
+            [
+              "W",
+              10,
+              1
+            ]
+          ],
+          "case": "accepted-take",
+          "entry": "vos_copy_take",
+          "retired": 4995
+        }
+      ],
+      "raw_trace_sha256": "9564f09b1481f2a707784a17700c7b13c2b127e628bb02393506817bae780977",
+      "retired": 13735,
+      "text_bytes": 12988
+    },
+    "previous-adapter": {
+      "adapter_sha256": "4d7be95e5f272d9fb5f10f4925e183e15effe2dbc7e4204b98280922e6297f4e",
+      "assembly_sha256": "133ab23408556254ac356b1474d5c67164d85195ccbe6a04d60a6b51382f911a",
+      "caller_footprint_differences": [
+        "empty-take",
+        "stale-submit",
+        "short-source-submit",
+        "invalid-operation-submit",
+        "accepted-submit",
+        "duplicate-submit",
+        "short-destination-take",
+        "accepted-take"
+      ],
+      "elf_sha256": "2e89d6bf4943b9c8029c4912f70cecf888c62a2f482bb26f559f6a457ca14e86",
+      "htif_code": 0,
+      "normalized_trace_sha256": "cf3f1a318ac431a5948f6fcaa4b31780750afc34913d54d0aae7d40e962e32a3",
+      "operations": [
+        {
+          "caller_arena_accesses": [
+            [
+              "R",
+              8,
+              1
+            ],
+            [
+              "R",
+              9,
+              1
+            ],
+            [
+              "R",
+              10,
+              1
+            ],
+            [
+              "R",
+              11,
+              1
+            ]
+          ],
+          "case": "empty-take",
+          "entry": "vos_copy_take",
+          "retired": 734
+        },
+        {
+          "caller_arena_accesses": [
+            [
+              "R",
+              0,
+              1
+            ],
+            [
+              "R",
+              1,
+              1
+            ],
+            [
+              "R",
+              2,
+              1
+            ],
+            [
+              "R",
+              3,
+              1
+            ]
+          ],
+          "case": "stale-submit",
+          "entry": "vos_copy_submit",
+          "retired": 660
+        },
+        {
+          "caller_arena_accesses": [
+            [
+              "R",
+              0,
+              1
+            ],
+            [
+              "R",
+              1,
+              1
+            ]
+          ],
+          "case": "short-source-submit",
+          "entry": "vos_copy_submit",
+          "retired": 557
+        },
+        {
+          "caller_arena_accesses": [
+            [
+              "R",
+              0,
+              1
+            ],
+            [
+              "R",
+              1,
+              1
+            ],
+            [
+              "R",
+              2,
+              1
+            ],
+            [
+              "R",
+              3,
+              1
+            ]
+          ],
+          "case": "invalid-operation-submit",
+          "entry": "vos_copy_submit",
+          "retired": 695
+        },
+        {
+          "caller_arena_accesses": [
+            [
+              "R",
+              0,
+              1
+            ],
+            [
+              "R",
+              1,
+              1
+            ],
+            [
+              "R",
+              2,
+              1
+            ],
+            [
+              "R",
+              3,
+              1
+            ]
+          ],
+          "case": "accepted-submit",
+          "entry": "vos_copy_submit",
+          "retired": 4315
+        },
+        {
+          "caller_arena_accesses": [
+            [
+              "R",
+              0,
+              1
+            ],
+            [
+              "R",
+              1,
+              1
+            ],
+            [
+              "R",
+              2,
+              1
+            ],
+            [
+              "R",
+              3,
+              1
+            ]
+          ],
+          "case": "duplicate-submit",
+          "entry": "vos_copy_submit",
+          "retired": 1465
+        },
+        {
+          "caller_arena_accesses": [
+            [
+              "R",
+              8,
+              1
+            ],
+            [
+              "R",
+              9,
+              1
+            ]
+          ],
+          "case": "short-destination-take",
+          "entry": "vos_copy_take",
+          "retired": 1188
+        },
+        {
+          "caller_arena_accesses": [
+            [
+              "R",
+              8,
+              1
+            ],
+            [
+              "R",
+              9,
+              1
+            ],
+            [
+              "R",
+              10,
+              1
+            ],
+            [
+              "R",
+              11,
+              1
+            ],
+            [
+              "W",
+              8,
+              1
+            ],
+            [
+              "W",
+              9,
+              1
+            ],
+            [
+              "W",
+              10,
+              1
+            ],
+            [
+              "W",
+              11,
+              1
+            ]
+          ],
+          "case": "accepted-take",
+          "entry": "vos_copy_take",
+          "retired": 5122
+        }
+      ],
+      "raw_trace_sha256": "216566dbeb4eeb02bb148d01d963fb931e91a1c7d9315cc2dc05b720037ed97d",
+      "retired": 15512,
+      "text_bytes": 12896
+    },
+    "read-source-extent": {
+      "adapter_sha256": "e3e334f0f68fd727e163bdbeb40398cb7d5019bde198ea46d60e986b56212d12",
+      "assembly_sha256": "3be787fe9556d46beab3d9fade13573f71287cc5188ca6eda133e02f9e3861e0",
+      "caller_footprint_differences": [
+        "accepted-submit"
+      ],
+      "elf_sha256": "49aa25133f35b46063528628d39ce917220a06ac14b91605eebd513bc274fe7d",
+      "htif_code": 0,
+      "normalized_trace_sha256": "1b74ea62f98ace4e9cf8398620e81c1adc27c0c18bfcfd39fda2d20d309610b1",
+      "operations": [
+        {
+          "caller_arena_accesses": [],
+          "case": "empty-take",
+          "entry": "vos_copy_take",
+          "retired": 631
+        },
+        {
+          "caller_arena_accesses": [],
+          "case": "stale-submit",
+          "entry": "vos_copy_submit",
+          "retired": 140
+        },
+        {
+          "caller_arena_accesses": [],
+          "case": "short-source-submit",
+          "entry": "vos_copy_submit",
+          "retired": 165
+        },
+        {
+          "caller_arena_accesses": [],
+          "case": "invalid-operation-submit",
+          "entry": "vos_copy_submit",
+          "retired": 175
+        },
+        {
+          "caller_arena_accesses": [
+            [
+              "R",
+              0,
+              1
+            ],
+            [
+              "R",
+              1,
+              1
+            ],
+            [
+              "R",
+              2,
+              1
+            ],
+            [
+              "R",
+              3,
+              1
+            ]
+          ],
+          "case": "accepted-submit",
+          "entry": "vos_copy_submit",
+          "retired": 4799
+        },
+        {
+          "caller_arena_accesses": [],
+          "case": "duplicate-submit",
+          "entry": "vos_copy_submit",
+          "retired": 945
+        },
+        {
+          "caller_arena_accesses": [],
+          "case": "short-destination-take",
+          "entry": "vos_copy_take",
+          "retired": 1133
+        },
+        {
+          "caller_arena_accesses": [
+            [
+              "W",
+              8,
+              1
+            ],
+            [
+              "W",
+              9,
+              1
+            ],
+            [
+              "W",
+              10,
+              1
+            ]
+          ],
+          "case": "accepted-take",
+          "entry": "vos_copy_take",
+          "retired": 4995
+        }
+      ],
+      "raw_trace_sha256": "5ea302fac80ecb9866626539aa9fa5bf7ad47906bf47d7b1dca9a8cf16e7e5f7",
+      "retired": 13759,
+      "text_bytes": 12988
+    }
+  },
+  "previous_adapter_producer_sha256": "bbbf4415626b715d49ebdbd6db225361509c9f96d0167feff9f1daacae727648",
+  "previous_holdfast_revision": "f65ac6a68a285860348d764c4d5be7198b7bccea",
+  "production_admission": false,
+  "profile_sha256": "7ff6f9dec6fbe0c164d52eea4862cc2cd29fd5d73fe59f498ca6011a1b6f88c2",
+  "qualified_producer": false,
+  "schema": "verifiedos-holdfast-copy-adapter-footprint/1",
+  "simulator_sha256": "dae7008727781fe22368c8a1dbaa7c387e33af10a3e2613ef6c23fcbec11560f",
+  "trial_acceptance": false
+}
