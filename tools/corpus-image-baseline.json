@@ -52,9 +52,9 @@
     {
       "name": "cap-trap",
       "source": "cap-trap.s",
-      "source_sha256": "2ebc5dd2d661b80d29b01cac6f118b1334a95f6e054d83e301b083289343a617",
-      "image_sha256": "afb1f4d6ef67d389baa5a348a601d6347c2d2e3521b4b14d0f5669f9adb168fe",
-      "image_bytes": 1312
+      "source_sha256": "9bc6790742d1e5375079aa127dfa9efa6ea1cb1efaccf227a9e94b416a4e3faf",
+      "image_sha256": "9162b26e42f356e6d5a56f0e3ca35e4070ae9e63e87a7ee73302ecaea3882ace",
+      "image_bytes": 1360
     },
     {
       "name": "cap-control",
@@ -101,9 +101,9 @@
     {
       "name": "cap-indexed",
       "source": "cap-indexed.s",
-      "source_sha256": "1c31cd7bf62fd35625a3c989208ae529cc385ce9a4e22f16e6bc98bb51ece199",
-      "image_sha256": "1cd3491d8626823398ba48f5076e9e2e1407b5554ab3771c21ca7de1c68dce0b",
-      "image_bytes": 1432
+      "source_sha256": "422866e88dd43107a2c62c37dafe48592bbb11de59c73a2e6ef1391823c75c29",
+      "image_sha256": "211fccaa438f3e3a35f230f3d31ec7723b2979266a88104c966b831df49e8f1a",
+      "image_bytes": 1464
     },
     {
       "name": "cap-revoke",
@@ -129,58 +129,58 @@
     {
       "name": "platform-scrub",
       "source": "platform-scrub.s",
-      "source_sha256": "22aaf519462838daaa36c2c9b8572d7cc78c956a27f03412c80dcac9a48f43bc",
-      "image_sha256": "640625d7fe75c169738afd908cb6119b0e0ec94577d31158ba9329ea249cb5a2",
-      "image_bytes": 18384
+      "source_sha256": "d17a36f359f43a8f54c8d8dd2e7480f1631e730d6bf130b9d4bacba5409828db",
+      "image_sha256": "9a91c31f7abf54edb008da5490ac829299926a332a61eea3da62020d2245c5ee",
+      "image_bytes": 18416
     },
     {
       "name": "platform-memclass",
       "source": "platform-memclass.s",
-      "source_sha256": "23510ee0f6ea18dbdfd1077248fe4bdf81aae4b627695e8b8f6a20afd9268231",
-      "image_sha256": "8a76460e651b7fc4bfa4450c8d59051d9ee2e2ac89eec9928a33981b6b26aca6",
-      "image_bytes": 1776
+      "source_sha256": "ee113cc247419a2bc8f732f91235ad300ca982049830dfd8e083e6b0edde6244",
+      "image_sha256": "42de5ad8314150028ecbceddbc8678d0a7fb13cb5cc9d31128e913852229220c",
+      "image_bytes": 1792
     },
     {
       "name": "platform-memseq",
       "source": "platform-memseq.s",
-      "source_sha256": "25d16bc288f2b340e99846b74b02b1f622b278528349cf5989e0f4c7a307d8cd",
-      "image_sha256": "cc304d7b72a556bc63a9fe369808100b66d8fba310781645b411298df473829e",
-      "image_bytes": 1408
+      "source_sha256": "3e705b842974ba857abde9bcee67151b8331dedc4735625274e34faad94b032b",
+      "image_sha256": "6eb4b18cfd72e384e08a14eea91b5ac59cb34c1b9f02ad5324a5a99b18a4c87e",
+      "image_bytes": 1440
     },
     {
       "name": "memory-model",
       "source": "memory-model.s",
-      "source_sha256": "04f292ae059d605626e579416a16fe0898f671ecad3d4e5bb7d3a52381ae44cf",
-      "image_sha256": "1b356b19eddf3e289324f0f2d3bba6887bc586e659310dcc3a32c09479847cbc",
+      "source_sha256": "e3e6d0d306ff97a27b2b678ed713ac5dfa6b744c900c0bdef904529b91ff962d",
+      "image_sha256": "d0087d8663b636e6a1a2a40f12f3d7669d87827c63f75250aa91cd058ea5448c",
       "image_bytes": 1368
     },
     {
       "name": "platform-coreclass",
       "source": "platform-coreclass.s",
-      "source_sha256": "a92fd069238f1ee12e1ffb1c1d831b1540fe641cb16a3ce52d71844dbd69944c",
-      "image_sha256": "f51af32dac3f594e27de9d31c646ca4a3d238327efa74e57312cb482c66861e3",
-      "image_bytes": 1152
+      "source_sha256": "95e99ffdea6c44e77bc5559ac373e42963c7b3a36e63f657c010990be3aaa5cd",
+      "image_sha256": "3dcb1f0a4f6175d4dff589b01da7c7d2614b6967ba50e6a4c51aeef89d7f10c1",
+      "image_bytes": 1200
     },
     {
       "name": "vector-memory",
       "source": "vector-memory.s",
-      "source_sha256": "7f7d8f1dade4140d117344e24b8592cf9c1ab0dd55a78c01c04b3cf278a3c458",
-      "image_sha256": "af3f09c61d7cc58025f47971e9413e6a4c384f7ea3cda38d2c2bba4e89bd6450",
-      "image_bytes": 2056
+      "source_sha256": "ad982061a6d54dc85ebeac66936b70faa9569a212467b677a8e08c904fe1b226",
+      "image_sha256": "879c1283b9f108dc385a8b14041cdd54faa5125d3678a2ddb009dab2d7074c61",
+      "image_bytes": 2088
     },
     {
       "name": "vector-geometry",
       "source": "vector-geometry.s",
-      "source_sha256": "dbb4d2e4f0291223d097b110441c61438dcc677611e6403ecff854ad983e1aa4",
-      "image_sha256": "e0f412bcfb99e9b7dabec5241ba4462b8eb6b6a93f137e31986b3f8e5759c834",
-      "image_bytes": 2528
+      "source_sha256": "2e6ee8ffaf3957f8168be26146cd18b045e349b73a542a06c29c671b7538d8d2",
+      "image_sha256": "c69ad7c8c6a088766f006d682630061b3c31365b0867b4697a771e6c23b30266",
+      "image_bytes": 2544
     },
     {
       "name": "keccak-perm",
       "source": "keccak-perm.s",
-      "source_sha256": "9d2a78379989171fecd51337ba600300d4bd4ed3cb66406f50ede5af8b82ced2",
-      "image_sha256": "3b0e8fa0f044fbab7ef7c398b33ca236fc1a8b06872ba8b334188e0d9eab396a",
-      "image_bytes": 2192
+      "source_sha256": "1e964d631b801ef8e0dff890e7016d805f5d0ff67224b4dc027a9331c3eb224b",
+      "image_sha256": "5b31fc895eda5a584aa9e3e00a102c8eaf185cc5e42c794b5afb9d1efc3210f5",
+      "image_bytes": 2272
     },
     {
       "name": "fec-surface",
@@ -192,9 +192,9 @@
     {
       "name": "platform-rot",
       "source": "platform-rot.s",
-      "source_sha256": "227981edfce4066ffefb2c655d92fcc00be47f685209ea78b6dae0c914bff08f",
-      "image_sha256": "5beb75decd1da46e388aae631a0dcb1539c45f90b8df4ebd01a896613ea63f16",
-      "image_bytes": 1184
+      "source_sha256": "9e5fe2bb73657a3221552167264c194547e463721d043296a4e53b6d275e3d8a",
+      "image_sha256": "7c0401590888e75b2335b35b8b72ecd7411112c02b0bc2470f9d56f5e19f0148",
+      "image_bytes": 1232
     },
     {
       "name": "block-authority",
