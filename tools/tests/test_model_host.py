@@ -1203,7 +1203,7 @@ def _seed_refuses_an_entry_replaced_during_the_copy() -> None:
         entry = _extracted(donor, {"rv64ui-p-add": b"\x7fELF"}) / "rv64ui-p-add"
         copy = model_corpus._copy_regular_file
 
-        def replacing(source: Path, destination: Path, verified: model_corpus._Hashed) -> None:
+        def replacing(source: Path, destination: Path, verified: model_corpus._HashedFile) -> None:
             if source == entry:
                 entry.unlink()
                 os.mkfifo(entry)

@@ -78,7 +78,7 @@ class _CorpusEntry(NamedTuple):
     regular: bool
 
 
-class _Hashed(NamedTuple):
+class _HashedFile(NamedTuple):
     """Digest and descriptor identity `(device, inode, size)` of a regular file."""
 
     digest: str
@@ -92,7 +92,7 @@ class VerifiedSuite(NamedTuple):
 
     suite: Path
     manifest: bytes
-    files: dict[str, _Hashed]
+    files: dict[str, _HashedFile]
 
 
 def _corpus_entries(suite: Path) -> list[_CorpusEntry]:
@@ -125,10 +125,10 @@ def _listing_head(suite: Path, tarball_sha256: str) -> str:
 
 
 def _hashed_listing(suite: Path, tarball_sha256: str,
-                    entries: list[_CorpusEntry]) -> tuple[bytes, dict[str, _Hashed]]:
-    """Render the manifest bytes for `entries` and collect `_Hashed` records by relative path."""
+                    entries: list[_CorpusEntry]) -> tuple[bytes, dict[str, _HashedFile]]:
+    """Render the manifest bytes for `entries` and collect `_HashedFile` records by relative path."""
     lines = [_listing_head(suite, tarball_sha256)]
-    files: dict[str, _Hashed] = {}
+    files: dict[str, _HashedFile] = {}
     for entry in entries:
         hashed = _regular_digest(entry.path) if entry.regular else None
         if hashed is None:
@@ -151,8 +151,8 @@ _REGULAR_ONLY = (os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_NOF
 
 def _open_regular(path: Path | str) -> int | None:
     """Open `path` as a read-only regular file, verifying `lstat`/`fstat` type and `(st_dev, st_ino)` agreement."""
-    named = os.lstat(path)
-    if not stat.S_ISREG(named.st_mode):
+    path_stat = os.lstat(path)
+    if not stat.S_ISREG(path_stat.st_mode):
         return None
     try:
         fd = os.open(path, _REGULAR_ONLY)
@@ -161,26 +161,26 @@ def _open_regular(path: Path | str) -> int | None:
             return None
         raise
     try:
-        held = os.fstat(fd)
+        file_stat = os.fstat(fd)
     except BaseException:
         os.close(fd)
         raise
-    if (not stat.S_ISREG(held.st_mode)
-            or (held.st_dev, held.st_ino) != (named.st_dev, named.st_ino)):
+    if (not stat.S_ISREG(file_stat.st_mode)
+            or (file_stat.st_dev, file_stat.st_ino) != (path_stat.st_dev, path_stat.st_ino)):
         os.close(fd)
         return None
     return fd
 
 
-def _regular_digest(path: Path) -> _Hashed | None:
-    """Hash `path` through `_open_regular`, returning its `_Hashed` record or `None` if non-regular."""
+def _regular_digest(path: Path) -> _HashedFile | None:
+    """Hash `path` through `_open_regular`, returning its `_HashedFile` record or `None` if non-regular."""
     fd = _open_regular(path)
     if fd is None:
         return None
     with os.fdopen(fd, "rb") as stream:
         digest = hashlib.file_digest(stream, "sha256").hexdigest()
-        held = os.fstat(stream.fileno())
-        return _Hashed(digest, held.st_dev, held.st_ino, stream.tell())
+        file_stat = os.fstat(stream.fileno())
+        return _HashedFile(digest, file_stat.st_dev, file_stat.st_ino, stream.tell())
 
 
 _HASHED_LINE = re.compile(rb"[0-9a-f]{64}  (.*)", re.DOTALL)
@@ -198,16 +198,18 @@ def _non_regular(suite: Path) -> ValueError:
                       "no manifest configure writes holds; configure downloads it again")
 
 
-def _disagreement(suite: Path, manifest: Path, held: list[bytes], kept: list[bytes],
-                  found: list[bytes], *, cut: bool = False) -> ValueError:
-    """Build the `ValueError` reporting the first line where `kept` and `found` diverge."""
-    where = next((i for i, (a, b) in enumerate(zip(kept, found, strict=False)) if a != b),
-                 min(len(kept), len(found)))
+def _manifest_mismatch(suite: Path, manifest: Path, manifest_lines: list[bytes],
+                       expected_lines: list[bytes], actual_lines: list[bytes], *,
+                       truncated: bool = False) -> ValueError:
+    """Build the `ValueError` reporting the first line where expected and actual lines diverge."""
+    mismatch_index = next(
+        (i for i, (expected, actual) in enumerate(zip(expected_lines, actual_lines, strict=False))
+         if expected != actual), min(len(expected_lines), len(actual_lines)))
     manifest_line, tree_line = (
-        lines[where].decode("utf-8", "replace") if where < len(lines) else "<end>"
-        for lines in (held, found))
-    unread = ", read no further," if cut and where == len(held) - 1 else ""
-    return ValueError(f"{suite} disagrees with {manifest.name} at line {where + 1}: the "
+        lines[mismatch_index].decode("utf-8", "replace") if mismatch_index < len(lines) else "<end>"
+        for lines in (manifest_lines, actual_lines))
+    unread = ", read no further," if truncated and mismatch_index == len(manifest_lines) - 1 else ""
+    return ValueError(f"{suite} disagrees with {manifest.name} at line {mismatch_index + 1}: the "
                       f"manifest has {manifest_line!r}{unread} and the tree {tree_line!r}; "
                       "configure downloads it again")
 
@@ -239,26 +241,27 @@ def verify_test_corpus(suite: Path, tarball_sha256: str) -> VerifiedSuite:
             raise ValueError(f"cannot list {suite}: {err}") from err
         if not all(entry.regular for entry in entries):
             raise _non_regular(suite)
-        head = _listed(_listing_head(suite, tarball_sha256))
-        length = len(head) + sum(64 + 2 + len(entry.listed) + 1 for entry in entries)
+        header = _listed(_listing_head(suite, tarball_sha256))
+        expected_bytes = len(header) + sum(64 + 2 + len(entry.listed) + 1 for entry in entries)
         try:
-            recorded = handle.read(length + 1)
+            manifest_bytes = handle.read(expected_bytes + 1)
         except OSError as err:
             raise ValueError(f"cannot read {manifest}: {err}") from err
-    held = recorded.splitlines()
-    kept = [*held[:1], *(_recorded_path(line) for line in held[1:])]
-    walked = [head.rstrip(b"\n"), *(entry.listed for entry in entries)]
-    if kept != walked:
-        raise _disagreement(suite, manifest, held, kept, walked, cut=len(recorded) > length)
+    manifest_lines = manifest_bytes.splitlines()
+    manifest_paths = [*manifest_lines[:1], *(_recorded_path(line) for line in manifest_lines[1:])]
+    tree_paths = [header.rstrip(b"\n"), *(entry.listed for entry in entries)]
+    if manifest_paths != tree_paths:
+        raise _manifest_mismatch(suite, manifest, manifest_lines, manifest_paths, tree_paths,
+                                 truncated=len(manifest_bytes) > expected_bytes)
     try:
-        rendered, files = _hashed_listing(suite, tarball_sha256, entries)
+        tree_manifest, files = _hashed_listing(suite, tarball_sha256, entries)
     except OSError as err:
         raise ValueError(f"cannot list {suite}: {err}") from err
-    if b"\nunhashed " in rendered:
+    if b"\nunhashed " in tree_manifest:
         raise _non_regular(suite)
-    if recorded != rendered:
-        raise _disagreement(suite, manifest, held, held, rendered.splitlines())
-    return VerifiedSuite(suite, recorded, files)
+    if manifest_bytes != tree_manifest:
+        raise _manifest_mismatch(suite, manifest, manifest_lines, manifest_lines, tree_manifest.splitlines())
+    return VerifiedSuite(suite, manifest_bytes, files)
 
 
 def pinned_suite(directory: Path, model_root: Path) -> VerifiedSuite:
@@ -285,10 +288,10 @@ def verified_inputs(verified: VerifiedSuite, pattern: str) -> dict[Path, str]:
 def sweep_corpus(directory: Path, model_root: Path, xlen: str = "64") -> dict[Path, str]:
     """Return `{path: sha256}` for the verified `rv{xlen}*-p-*` ELF suite under `directory`."""
     verified = pinned_suite(directory, model_root)
-    elves = verified_inputs(verified, f"rv{xlen}*-p-*")
-    if not elves:
+    elf_digests = verified_inputs(verified, f"rv{xlen}*-p-*")
+    if not elf_digests:
         raise ValueError(f"no rv{xlen} physical-variant ELF inputs under {verified.suite}")
-    return elves
+    return elf_digests
 
 
 def sweep_inputs(directory: Path, model_root: Path, xlen: str = "64") -> list[Path]:
@@ -304,9 +307,9 @@ def copy_verified_suite(suite: Path, into: Path, digest: str) -> None:
     try:
         copy = staging / into.name
         copy.mkdir()
-        for relative, held in verified.files.items():
+        for relative, verified_file in verified.files.items():
             (copy / relative).parent.mkdir(parents=True, exist_ok=True)
-            _copy_regular_file(suite / relative, copy / relative, held)
+            _copy_regular_file(suite / relative, copy / relative, verified_file)
         corpus_manifest(copy).write_bytes(verified.manifest)
         verify_test_corpus(copy, digest)
         copy.rename(into)
@@ -318,15 +321,15 @@ def copy_verified_suite(suite: Path, into: Path, digest: str) -> None:
 _COPY_CHUNK = 1 << 20
 
 
-def _copy_regular_file(source: Path, destination: Path, verified: _Hashed) -> None:
+def _copy_regular_file(source: Path, destination: Path, verified: _HashedFile) -> None:
     """Copy `source` to `destination` through `_open_regular`, enforcing `verified`'s `(device, inode, size)`."""
     fd = _open_regular(source)
     if fd is None:
         raise ValueError(f"{source} is not a regular file; the donor changed after it "
                          "verified")
     with os.fdopen(fd, "rb", buffering=0) as reader:
-        held = os.fstat(reader.fileno())
-        if (held.st_dev, held.st_ino, held.st_size) != (verified.device, verified.inode,
+        file_stat = os.fstat(reader.fileno())
+        if (file_stat.st_dev, file_stat.st_ino, file_stat.st_size) != (verified.device, verified.inode,
                                                          verified.size):
             raise ValueError(f"{source} is not the file that verified; the donor changed "
                              "after it verified")
@@ -341,5 +344,5 @@ def _copy_regular_file(source: Path, destination: Path, verified: _Hashed) -> No
         raise ValueError(f"{source} is {'longer' if copied > verified.size else 'shorter'} "
                          f"than the {verified.size} bytes that verified; the donor changed "
                          "after it verified")
-    destination.chmod(stat.S_IMODE(held.st_mode))
-    os.utime(destination, ns=(held.st_atime_ns, held.st_mtime_ns))
+    destination.chmod(stat.S_IMODE(file_stat.st_mode))
+    os.utime(destination, ns=(file_stat.st_atime_ns, file_stat.st_mtime_ns))

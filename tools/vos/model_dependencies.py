@@ -54,7 +54,7 @@ _MAX_MEMBERS = 200_000
 _MAX_BYTES = 2 * 1024 * 1024 * 1024
 
 
-def _one(pattern: str, text: str, owner: Path, label: str) -> re.Match[str]:
+def _require_single_match(pattern: str, text: str, owner: Path, label: str) -> re.Match[str]:
     found = list(re.finditer(pattern, text, re.MULTILINE))
     if len(found) != 1:
         raise ValueError(f"{owner}: expected exactly one supported {label}")
@@ -67,7 +67,7 @@ def dependencies(model_root: Path) -> tuple[Dependency, ...]:
     for directory in _DEPENDENCIES:
         owner = model_root / "dependencies" / directory / "CMakeLists.txt"
         text = owner.read_text(encoding="utf-8")
-        declaration = _one(r"FetchContent_Declare\(\s*([A-Za-z0-9_]+)\s+([\s\S]*?)\n\)",
+        declaration = _require_single_match(r"FetchContent_Declare\(\s*([A-Za-z0-9_]+)\s+([\s\S]*?)\n\)",
                            text, owner, "FetchContent declaration")
         name = declaration[1]
         if name != directory.lower():
@@ -77,13 +77,13 @@ def dependencies(model_root: Path) -> tuple[Dependency, ...]:
                 or len(re.findall(r"^\s*URL_HASH\s", body, re.MULTILINE)) != 1
                 or len(re.findall(r"\bFetchContent_Declare\s*\(", text)) != 1):
             raise ValueError(f"{owner}: ambiguous FetchContent input declaration")
-        url = _one(r'^\s*URL\s+"?(https://[^\s";]+)"?\s*$', body, owner, "HTTPS URL")[1]
-        pinned = _one(r"^\s*URL_HASH\s+(SHA256|SHA3_256)=([0-9a-f]{64})\s*$",
+        url = _require_single_match(r'^\s*URL\s+"?(https://[^\s";]+)"?\s*$', body, owner, "HTTPS URL")[1]
+        pinned = _require_single_match(r"^\s*URL_HASH\s+(SHA256|SHA3_256)=([0-9a-f]{64})\s*$",
                       body, owner, "archive hash")
         selected.append(Dependency(name, url, pinned[1].lower(), pinned[2], True))
     owner = model_root / "test/CMakeLists.txt"
     text = owner.read_text(encoding="utf-8")
-    base = _one(r'^set\(TEST_DOWNLOAD_URL "(https://[^";\s]+)" CACHE STRING "[^"\r\n]*"\)$',
+    base = _require_single_match(r'^set\(TEST_DOWNLOAD_URL "(https://[^";\s]+)" CACHE STRING "[^"\r\n]*"\)$',
                 text, owner, "test download URL")[1]
     version = model_corpus.test_corpus_version(model_root)
     digests = model_corpus.test_corpus_digests(model_root, version)
@@ -95,24 +95,24 @@ def dependencies(model_root: Path) -> tuple[Dependency, ...]:
 
 
 def _open_regular(path: Path) -> IO[bytes]:
-    named = path.lstat()
-    if not stat.S_ISREG(named.st_mode):
+    path_stat = path.lstat()
+    if not stat.S_ISREG(path_stat.st_mode):
         raise ValueError(f"{path}: dependency input must be a regular file")
     flags = (os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
              | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOCTTY", 0))
     descriptor = os.open(path, flags)
     try:
-        _held_identity(path, named, descriptor)
+        _verify_file_identity(path, path_stat, descriptor)
         return os.fdopen(descriptor, "rb")
     except BaseException:
         os.close(descriptor)
         raise
 
 
-def _held_identity(path: Path, named: os.stat_result, descriptor: int) -> None:
-    held = os.fstat(descriptor)
-    if (not stat.S_ISREG(held.st_mode)
-            or (named.st_dev, named.st_ino) != (held.st_dev, held.st_ino)):
+def _verify_file_identity(path: Path, path_stat: os.stat_result, descriptor: int) -> None:
+    file_stat = os.fstat(descriptor)
+    if (not stat.S_ISREG(file_stat.st_mode)
+            or (path_stat.st_dev, path_stat.st_ino) != (file_stat.st_dev, file_stat.st_ino)):
         raise ValueError(f"{path}: dependency input changed during opening")
 
 
