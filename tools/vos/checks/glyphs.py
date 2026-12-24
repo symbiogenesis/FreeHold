@@ -127,8 +127,8 @@ def _texts(ctx: Context) -> Iterator[tuple[str, str]]:
 
 
 def run(ctx: Context) -> None:
-    rep = ctx.rep
-    rep.line(HEADING)
+    reporter = ctx.reporter
+    reporter.line(HEADING)
 
     mojibake_hits: list[str] = []
     for name, raw in _texts(ctx):
@@ -138,6 +138,6 @@ def run(ctx: Context) -> None:
         if damage:
             mojibake_hits.append(sites(name, damage))
 
-    rep.report("K-41", "file(s) carrying mojibake or a replacement character", mojibake_hits,
-               "no encoding damage in any tracked file")
-    rep.line()
+    reporter.report("K-41", "file(s) carrying mojibake or a replacement character", mojibake_hits,
+                    "no encoding damage in any tracked file")
+    reporter.line()

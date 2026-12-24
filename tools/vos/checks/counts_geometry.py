@@ -38,13 +38,13 @@ def block_geometry(ctx: Context) -> None:
     agree and lie within the candidate set (report-only for site declarations and
     `R-15-007q`'s ceiling).
     """
-    rep, reg = ctx.rep, ctx.reg
+    reporter, requirements = ctx.reporter, ctx.requirements
     geo = geometry.read(ctx.root, ctx.shared.get("bundle"))
-    payload = PAYLOAD_RE.search(reg.body.get("R-15-181a", ""))
+    payload = PAYLOAD_RE.search(requirements.body.get("R-15-181a", ""))
     xlen = capformat.read(ctx.root, ctx.shared.get("bundle")).defined.get("xlen")
 
     if geo.granule_exp is None or payload is None or xlen is None:
-        rep.report("K-57", "block-geometry reading(s) that have moved:", [
+        reporter.report("K-57", "block-geometry reading(s) that have moved:", [
             None if geo.granule_exp is not None else
             "the model no longer declares log2_cap_size in a form this rule reads, so "
             "there is no granule to derive the block against",
@@ -80,9 +80,9 @@ def block_geometry(ctx: Context) -> None:
         "the block's candidate set")
     findings += sentence.findings
     for repaired in sentence.fixed:
-        rep.line(repaired)
+        reporter.line(repaired)
 
-    stated = BLOCK_CEILING_RE.search(reg.accept_text.get("R-15-007q", ""))
+    stated = BLOCK_CEILING_RE.search(requirements.accept_text.get("R-15-007q", ""))
     if stated is None:
         findings.append("R-15-007q no longer states the welded block's ceiling in a "
                         "form this rule reads, so the bound the destination register "
@@ -98,7 +98,7 @@ def block_geometry(ctx: Context) -> None:
                             "outside the candidate set the constraints admit")
 
     ctx.shared["block_candidates"] = len(candidates)
-    rep.report("K-57", "welded block-size site(s) that disagree:", findings,
-               f"the welded block size is {1 << next(iter(written.values()), 0)} bytes "
-               f"in all {len(geo.sites)} sites that write it, inside a candidate set of "
-               f"{len(candidates)} under the {ceiling}-byte ceiling R-15-007q states")
+    reporter.report("K-57", "welded block-size site(s) that disagree:", findings,
+                    f"the welded block size is {1 << next(iter(written.values()), 0)} bytes "
+                    f"in all {len(geo.sites)} sites that write it, inside a candidate set of "
+                    f"{len(candidates)} under the {ceiling}-byte ceiling R-15-007q states")

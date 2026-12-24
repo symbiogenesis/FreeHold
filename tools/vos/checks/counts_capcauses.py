@@ -24,11 +24,11 @@ def cap_causes(ctx: Context) -> None:
         if actual != expected:
             if ctx.fix:
                 ctx.fixed[capcauses.ADAPTER] = expected
-                ctx.rep.line(f"fixed: {capcauses.ADAPTER} generated capability exceptions")
+                ctx.reporter.line(f"fixed: {capcauses.ADAPTER} generated capability exceptions")
             else:
                 faults.append(f"{capcauses.ADAPTER}: generated exception section is stale; "
                               "run tools/run.py check --fix")
     except (capcauses.CauseError, OSError, UnicodeError) as exc:
         faults.append(str(exc))
-    ctx.rep.report("K-104", "stale or unreadable capability exception section(s):", faults,
-                   "the adapter's exception section is regenerated from its Sail owners")
+    ctx.reporter.report("K-104", "stale or unreadable capability exception section(s):", faults,
+                        "the adapter's exception section is regenerated from its Sail owners")

@@ -20,7 +20,7 @@ def _check(trace: str) -> Reporter:
     ctx = Context(tree.root, tree, read_register(tree), read_artifacts(tree), Reporter())
     traces.run(ctx)
     names.run(ctx)
-    return ctx.rep
+    return ctx.reporter
 
 
 def _target_presence() -> None:

@@ -155,7 +155,7 @@ def _checker_repair_preserves_authored_bytes() -> None:
         corpus = Corpus(root, [], {}, list(tree))
         ctx = Context(root, corpus, Register(), Artifacts(), Reporter(), fix=True)
         cap_causes(ctx)
-        ensure(ctx.rep.findings == 0, f"repair refused CRLF delimiters: {ctx.rep.out}")
+        ensure(ctx.reporter.findings == 0, f"repair refused CRLF delimiters: {ctx.reporter.out}")
         expected = (prefix + generated + suffix).encode("utf-8")
         ensure(ctx.fixed[capcauses.ADAPTER].encode("utf-8") == expected,
                "checker normalized authored bytes outside the generated region")
@@ -163,11 +163,11 @@ def _checker_repair_preserves_authored_bytes() -> None:
         ensure(path.read_bytes() == expected, "repair output changed authored line endings")
         again = Context(root, corpus, Register(), Artifacts(), Reporter(), fix=True)
         cap_causes(again)
-        ensure(again.rep.findings == 0 and not again.fixed, "byte-preserving repair has no fixpoint")
+        ensure(again.reporter.findings == 0 and not again.fixed, "byte-preserving repair has no fixpoint")
         corpus.tracked.remove(capcauses.COMMON_TYPES)
         missing = Context(root, corpus, Register(), Artifacts(), Reporter(), fix=True)
         cap_causes(missing)
-        ensure(missing.rep.findings == 1 and not missing.fixed,
+        ensure(missing.reporter.findings == 1 and not missing.fixed,
                "an untracked mapped-width owner was accepted or repaired")
 
 

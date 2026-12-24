@@ -237,15 +237,15 @@ def _memory_plan_header_repair_updates_its_export_once() -> None:
 
     def context(root: Path, fix: bool = False) -> Context:
         corpus = corpus_mod.load(root)
-        return Context(root=root, corpus=corpus, reg=read_register(corpus),
-                       art=read_artifacts(corpus), rep=Reporter(), fix=fix)
+        return Context(root=root, corpus=corpus, requirements=read_register(corpus),
+                       artifacts=read_artifacts(corpus), reporter=Reporter(), fix=fix)
 
     with sandbox_tree(files) as root:
         before = context(root)
         ensure(not generated._host_row(before, row, None).findings,
                "K-88 must initially agree with the stale source's own export")
         headers.run(before)
-        ensure(any(line.startswith("FAIL K-109:") for line in before.rep.out),
+        ensure(any(line.startswith("FAIL K-109:") for line in before.reporter.out),
                "the seeded header was not a K-109 finding")
 
         repair = context(root, fix=True)
@@ -265,9 +265,9 @@ def _memory_plan_header_repair_updates_its_export_once() -> None:
             after = context(root, fix=fix)
             reading = generated._host_row(after, row, None)
             headers.run(after)
-            ensure(not reading.findings and after.rep.findings == 0,
+            ensure(not reading.findings and after.reporter.findings == 0,
                    f"K-88 and K-109 must be clean after one repair: "
-                   f"{reading.findings}, {after.rep.out}")
+                   f"{reading.findings}, {after.reporter.out}")
             ensure(after.fixed == {}, "the second repair must queue no bytes")
 
 

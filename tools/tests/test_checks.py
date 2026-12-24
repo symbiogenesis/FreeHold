@@ -56,16 +56,17 @@ def _work_files(plan: str, m8a: tuple[str, ...] = (),
 
 def _context(root: Path, fix: bool = False) -> Context:
     corpus = corpus_mod.load(root)
-    reg = read_register(corpus)
-    art = read_artifacts(corpus)
-    return Context(root=root, corpus=corpus, reg=reg, art=art, rep=Reporter(), fix=fix)
+    requirements = read_register(corpus)
+    artifacts = read_artifacts(corpus)
+    return Context(root=root, corpus=corpus, requirements=requirements,
+                   artifacts=artifacts, reporter=Reporter(), fix=fix)
 
 
 def _findings_under(ctx: Context, rule: str) -> list[str]:
     """The indented findings under one rule's FAIL line."""
     out: list[str] = []
     collecting = False
-    for line in ctx.rep.out:
+    for line in ctx.reporter.out:
         if line.startswith(f"FAIL {rule}:"):
             collecting = True
         elif collecting and line.startswith("       "):
@@ -91,8 +92,8 @@ def _estimates_refused_edit_writes_nothing() -> None:
                f"a refused edit staged a write anyway: {list(ctx.fixed)!r}")
         ensure("not unique enough to rewrite"
                in " ".join(_findings_under(ctx, "K-36")),
-               f"the refusal is K-36's finding: {ctx.rep.out!r}")
-        ensure(not any(line.startswith("fixed:") for line in ctx.rep.out),
+               f"the refusal is K-36's finding: {ctx.reporter.out!r}")
+        ensure(not any(line.startswith("fixed:") for line in ctx.reporter.out),
                "nothing was rewritten, so nothing may report as fixed")
 
 
@@ -111,8 +112,8 @@ def _estimates_repair_reaches_fixpoint() -> None:
         repaired = ctx.fixed[PLAN]
         ensure("· 3 h, range 2–4\n" in repaired,
                f"the obsolete share is removed: {repaired!r}")
-        ensure(any(line.startswith("fixed: A:") for line in ctx.rep.out),
-               f"the rewrite reports itself: {ctx.rep.out!r}")
+        ensure(any(line.startswith("fixed: A:") for line in ctx.reporter.out),
+               f"the rewrite reports itself: {ctx.reporter.out!r}")
 
     with sandbox_tree({"docs/requirements-register.md": _REGISTER_MIN,
                        PLAN: repaired}) as root:
@@ -120,8 +121,8 @@ def _estimates_repair_reaches_fixpoint() -> None:
         estimates.run(again)
         ensure(again.fixed == {},
                f"the second --fix must stage nothing: {list(again.fixed)!r}")
-        ensure(not any(line.startswith("fixed:") for line in again.rep.out),
-               f"and report no rewrite: {again.rep.out!r}")
+        ensure(not any(line.startswith("fixed:") for line in again.reporter.out),
+               f"and report no rewrite: {again.reporter.out!r}")
 
 
 def _estimate_summary() -> str:
@@ -339,10 +340,10 @@ def _bindings_truncated_row_is_a_finding() -> None:
         found = _findings_under(ctx, "K-42")
         ensure(any("too narrow to carry the view's cells" in f for f in found),
                f"the truncated row is a K-42 finding, not a crash: {found!r}")
-        ensure(any(line.startswith(("ok K-43:", "FAIL K-43:")) for line in ctx.rep.out)
+        ensure(any(line.startswith(("ok K-43:", "FAIL K-43:")) for line in ctx.reporter.out)
                and any(line.startswith(("ok K-44:", "FAIL K-44:"))
-                       for line in ctx.rep.out),
-               f"the group decides its other rules past the bad row: {ctx.rep.out!r}")
+                       for line in ctx.reporter.out),
+               f"the group decides its other rules past the bad row: {ctx.reporter.out!r}")
 
 
 def _counts_overflow_is_a_finding() -> None:
@@ -400,9 +401,9 @@ def _counts_prereqs(spec: str, fix: bool = False) -> Context:
 
 def _counts_multiline_prerequisites_keep_their_owner() -> None:
     ctx = _counts_prereqs(_PREREQ_SPEC)
-    ensure(ctx.q["build-prereqs"] == 4,
+    ensure(ctx.quantities["build-prereqs"] == 4,
            "the whole bookmarked list counts, and the next bookmark's markers do not")
-    ensure(ctx.q["tcb-items"] == 1,
+    ensure(ctx.quantities["tcb-items"] == 1,
            "the prerequisite bullets must not become extra TCB members")
     found = _findings_under(ctx, "K-24")
     ensure(not any("build-prereqs" in f for f in found),
@@ -412,7 +413,7 @@ def _counts_multiline_prerequisites_keep_their_owner() -> None:
 def _counts_removed_prerequisite_is_a_finding() -> None:
     ctx = _counts_prereqs(_PREREQ_SPEC.replace("- (3) Cost annotations.\n", ""))
     found = _findings_under(ctx, "K-24")
-    ensure(ctx.q["build-prereqs"] == 3
+    ensure(ctx.quantities["build-prereqs"] == 3
            and any("build-prereqs asserted as 'Four', the artifact gives 'three'" in f
                    for f in found),
            f"removing a member invalidates the declared count: {found!r}")
@@ -424,7 +425,7 @@ def _counts_unreadable_prerequisite_owner_is_not_repaired() -> None:
                  .replace("(3)", "three").replace("(4)", "four")):
         ctx = _counts_prereqs(spec, fix=True)
         found = _findings_under(ctx, "K-24")
-        ensure(ctx.q["build-prereqs"] == 0
+        ensure(ctx.quantities["build-prereqs"] == 0
                and any(f.startswith("build-prereqs's owner no longer states") for f in found),
                f"a missing bookmark or unreadable enumeration is a finding: {found!r}")
         ensure(counts.REGISTER not in ctx.fixed and counts.SPEC not in ctx.fixed,
@@ -800,7 +801,7 @@ def _wasm_model_repair_and_comparator() -> None:
         again = _context(root, fix=True)
         compounds._wasm(again)
         ensure(not again.fixed and not _findings_under(again, "K-111"),
-               f"Wasm repair must reach a fixpoint: {again.rep.out!r}")
+               f"Wasm repair must reach a fixpoint: {again.reporter.out!r}")
 
 
 def _wasm_model_bad_inputs_refuse_repair() -> None:

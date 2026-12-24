@@ -66,9 +66,9 @@ def _glyph_decisions_survive_compression() -> None:
             original, compressed = _ctx(root, plain), _ctx(root, packed)
             glyphs.run(original)
             glyphs.run(compressed)
-            ensure(bool(original.rep.findings) == damaged,
+            ensure(bool(original.reporter.findings) == damaged,
                    "the fixture must exercise both clean text and detected damage")
-            ensure([line.replace(plain, packed) for line in original.rep.out] == compressed.rep.out,
+            ensure([line.replace(plain, packed) for line in original.reporter.out] == compressed.reporter.out,
                    "gzip must keep the original encoding-damage decision and line numbers")
 
 

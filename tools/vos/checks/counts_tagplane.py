@@ -439,12 +439,12 @@ def tag_plane(ctx: Context) -> None:
     bands across [requirements-register.md](../../../docs/requirements-register.md) and
     [spec.md](../../../docs/spec.md).
     """
-    rep, reg = ctx.rep, ctx.reg
+    reporter, requirements = ctx.reporter, ctx.requirements
 
-    granule = GRANULE_RE.search(reg.body.get("R-15-203", ""))
-    payload = PAYLOAD_RE.search(reg.body.get("R-15-181a", ""))
+    granule = GRANULE_RE.search(requirements.body.get("R-15-203", ""))
+    payload = PAYLOAD_RE.search(requirements.body.get("R-15-181a", ""))
     if not granule or not payload:
-        rep.report("K-54", "tag-plane field(s) the register no longer fixes:", [
+        reporter.report("K-54", "tag-plane field(s) the register no longer fixes:", [
             None if granule else
             "R-15-203 no longer states the granule width in a form this rule reads",
             None if payload else
@@ -466,16 +466,16 @@ def tag_plane(ctx: Context) -> None:
         r = figures.resolve_claim(ctx, file, pattern, expected[key],
                                   f"the tag plane's {key} figure")
         if bool(r.fixed):
-            rep.line(r.fixed)
+            reporter.line(r.fixed)
         if bool(r.finding):
             missed.append(r.finding)
 
-    body = reg.body.get("R-15-181a", "")
+    body = requirements.body.get("R-15-181a", "")
     normative = _normative(body, g, p, missed)
     fallback = _fallback(body, g, missed)
-    _register_ladder(reg.accept_text.get("R-15-181a", ""), g, missed)
+    _register_ladder(requirements.accept_text.get("R-15-181a", ""), g, missed)
 
-    held = _bands(reg.accept_text.get("R-15-247a", ""), "R-15-247a", g, normative,
+    held = _bands(requirements.accept_text.get("R-15-247a", ""), "R-15-247a", g, normative,
                   fallback, missed)
     if SPEC in ctx.corpus:
         raw = ctx.text(SPEC)
@@ -491,9 +491,9 @@ def tag_plane(ctx: Context) -> None:
                               f"where the entry states {_band_text(held)}")
 
     ctx.shared["tag_plane"] = len(TAG_PLANE)
-    rep.report("K-54", "tag-plane figure(s) disagreeing with the fields they derive from:",
-               missed,
-               f"all {len(TAG_PLANE)} tag-plane figures follow the {g}-bit granule "
-               f"R-15-203 fixes and the {p}-bit payload R-15-181a fixes, and the DECTED "
-               f"code over the plane clears the distance-{DISTANCE} floor beneath every "
-               "figure built on it")
+    reporter.report("K-54", "tag-plane figure(s) disagreeing with the fields they derive from:",
+                    missed,
+                    f"all {len(TAG_PLANE)} tag-plane figures follow the {g}-bit granule "
+                    f"R-15-203 fixes and the {p}-bit payload R-15-181a fixes, and the DECTED "
+                    f"code over the plane clears the distance-{DISTANCE} floor beneath every "
+                    "figure built on it")

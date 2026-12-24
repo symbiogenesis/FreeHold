@@ -191,7 +191,7 @@ def _region_layouts_refuse_before_any_repair() -> None:
         with sandbox_tree(files) as root:
             context = _context(root)
             meta._registry(context)
-            ensure(context.rep.findings > 0 and not context.fixed,
+            ensure(context.reporter.findings > 0 and not context.fixed,
                    f"ambiguous generated regions must refuse before repair: {markers}")
             ensure((root / checkregistry.DOCUMENT).read_text(encoding="utf-8") == broken,
                    "a refused render must preserve its original source")
@@ -216,13 +216,13 @@ def _suffixed_ids_keep_identity_in_views_and_holder_readers() -> None:
         deferred = meta._quarantined_rules(context)
         ensure(deferred == {"K-58a"}, "deferred registry readers must retain suffixes")
         meta._landings(context, set(registry.identifiers) | deferred)
-        ensure(context.rep.findings == 0,
-               f"valid suffixed holders and historical retirements must resolve: {context.rep.out}")
+        ensure(context.reporter.findings == 0,
+               f"valid suffixed holders and historical retirements must resolve: {context.reporter.out}")
         (root / "docs/current.md").write_text("# Current\n\nHeld by **K-40a**.\n",
                                              encoding="utf-8", newline="")
         context = _context(root)
         meta._landings(context, set(registry.identifiers) | deferred)
-        ensure(context.rep.findings > 0 and any("K-40a" in line for line in context.rep.out),
+        ensure(context.reporter.findings > 0 and any("K-40a" in line for line in context.reporter.out),
                "a retired suffixed holder must still refuse current claims")
 
 
@@ -264,10 +264,10 @@ class _Group:
 def _driver_checks_actual_callback_verdicts() -> None:
     def fixture(ctx: Context) -> None:
         for ident in ("K-01", "K-02", "K-03"):
-            ctx.rep.report(ident, "fixture", [])
+            ctx.reporter.report(ident, "fixture", [])
 
     def omitted(ctx: Context) -> None:
-        ctx.rep.report("K-01", "fixture", [])
+        ctx.reporter.report("K-01", "fixture", [])
 
     with sandbox_tree(_files(_owner())) as root:
         registry = checkregistry.read(root)

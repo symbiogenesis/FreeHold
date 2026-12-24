@@ -25,14 +25,14 @@ _NON_NORMATIVE = "non-normative"
 
 
 def run(ctx: Context) -> None:
-    rep, reg, corpus = ctx.rep, ctx.reg, ctx.corpus
-    rep.line(HEADING)
+    reporter, requirements, corpus = ctx.reporter, ctx.requirements, ctx.corpus
+    reporter.line(HEADING)
 
     prose = corpus.get(PROSE)
     if prose is None or REGISTER not in corpus:
-        rep.report("K-62", "missing artifact:",
-                   [f"{PROSE if prose is None else REGISTER} is not in the repository"])
-        rep.line()
+        reporter.report("K-62", "missing artifact:",
+                        [f"{PROSE if prose is None else REGISTER} is not in the repository"])
+        reporter.line()
         return
 
     normative: dict[str, str] = {}   # section number -> its title
@@ -47,22 +47,22 @@ def run(ctx: Context) -> None:
     findings = [
         f"§{n} of the prose, '{title}', states obligations and the register carries no "
         f"§{n}; a section extracted by nothing is the coarsest extraction defect"
-        for n, title in normative.items() if n not in reg.per_section
+        for n, title in normative.items() if n not in requirements.per_section
     ]
     findings += [
         f"the register carries §{n} and the prose numbers no normative section {n}"
-        for n in reg.per_section if n not in normative
+        for n in requirements.per_section if n not in normative
     ]
     # A section heading with no entry beneath it is an extraction that decided nothing,
     # and it reads from the count exactly as a full one does.
     findings += [
         f"the register's §{n} carries no requirement, so it is a heading rather than "
         f"an extraction"
-        for n, count in reg.per_section.items() if n in normative and not count
+        for n, count in requirements.per_section.items() if n in normative and not count
     ]
 
-    rep.report("K-62", "section(s) the prose and the register disagree on:", findings,
-               f"all {len(normative)} normative sections of the prose are extracted, "
-               f"and no register section stands over the {len(excused)} the prose "
-               f"marks non-normative")
-    rep.line()
+    reporter.report("K-62", "section(s) the prose and the register disagree on:", findings,
+                    f"all {len(normative)} normative sections of the prose are extracted, "
+                    f"and no register section stands over the {len(excused)} the prose "
+                    f"marks non-normative")
+    reporter.line()

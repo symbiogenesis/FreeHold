@@ -86,7 +86,7 @@ def _tag_findings(files: dict[str, str]) -> list[str]:
     with sandbox_tree(files) as root:
         ctx = _context(root)
         counts_tagplane.tag_plane(ctx)
-        return [line.strip() for line in ctx.rep.out if line.startswith("       ")]
+        return [line.strip() for line in ctx.reporter.out if line.startswith("       ")]
 
 
 def _context(root: Path, *, fix: bool = False) -> Context:
@@ -111,8 +111,8 @@ def _candidate_calculation_without_numeric_prose() -> None:
     with sandbox_tree(files) as root:
         ctx = _context(root)
         _geometry(ctx)
-        ensure(ctx.rep.findings == 0, "a single candidate calculation suffices: "
-               + "\n".join(ctx.rep.out))
+        ensure(ctx.reporter.findings == 0, "a single candidate calculation suffices: "
+               + "\n".join(ctx.reporter.out))
         ensure(ctx.shared["block_candidates"] == 5,
                "the admissible set remains available to the owner floor")
 
@@ -123,7 +123,7 @@ def _candidate_repair_and_missing_calculation() -> None:
     with sandbox_tree({REGISTER: _GEOMETRY_REGISTER, geometry.DOCUMENT: stale}) as root:
         ctx = _context(root, fix=True)
         _geometry(ctx)
-        ensure(ctx.rep.findings == 0 and ctx.text(geometry.DOCUMENT) == _CANDIDATES,
+        ensure(ctx.reporter.findings == 0 and ctx.text(geometry.DOCUMENT) == _CANDIDATES,
                "repair restores both units of the single candidate calculation")
         ensure((root / geometry.DOCUMENT).read_text(encoding="utf-8") == stale,
                "a rule fixture records repairs without writing its source document")
@@ -131,7 +131,7 @@ def _candidate_repair_and_missing_calculation() -> None:
                        geometry.DOCUMENT: "See the normative bound.\n"}) as root:
         ctx = _context(root)
         _geometry(ctx)
-        ensure(ctx.rep.findings > 0, "the retained calculation cannot disappear silently")
+        ensure(ctx.reporter.findings > 0, "the retained calculation cannot disappear silently")
 
 
 def _geometry_decisions_remain_guarded() -> None:
@@ -146,13 +146,13 @@ def _geometry_decisions_remain_guarded() -> None:
         for block, mismatch, granule, xlen, message in variants:
             ctx = _context(root)
             _geometry(ctx, block=block, mismatch=mismatch, granule=granule, xlen=xlen)
-            ensure(ctx.rep.findings > 0, message)
+            ensure(ctx.reporter.findings > 0, message)
     for register in (_GEOMETRY_REGISTER.replace("**512 bytes**", "**256 bytes**"),
                      _GEOMETRY_REGISTER.replace("data payload is 256", "payload omitted")):
         with sandbox_tree({REGISTER: register, geometry.DOCUMENT: _CANDIDATES}) as root:
             ctx = _context(root, fix=True)
             _geometry(ctx)
-            ensure(ctx.rep.findings > 0 and REGISTER not in ctx.fixed,
+            ensure(ctx.reporter.findings > 0 and REGISTER not in ctx.fixed,
                    "a wrong normative bound or missing payload is reported, not repaired")
 
 
@@ -161,14 +161,14 @@ def _tag_calculation_without_background_copies() -> None:
     with sandbox_tree(files) as root:
         ctx = _context(root)
         counts_tagplane.tag_plane(ctx)
-        ensure(ctx.rep.findings == 0, "canonical tag arithmetic needs no narrative copies: "
-               + "\n".join(ctx.rep.out))
+        ensure(ctx.reporter.findings == 0, "canonical tag arithmetic needs no narrative copies: "
+               + "\n".join(ctx.reporter.out))
     for register in (_TAG_REGISTER.replace("**64-bit**", "width unstated"),
                      _TAG_REGISTER.replace("code is 12", "code is 13")):
         with sandbox_tree({REGISTER: register, counts_tagplane.SPEC: _TAG_SPEC}) as root:
             ctx = _context(root)
             counts_tagplane.tag_plane(ctx)
-            ensure(ctx.rep.findings > 0,
+            ensure(ctx.reporter.findings > 0,
                    "the canonical granule and code-inclusive share remain guarded")
 
 

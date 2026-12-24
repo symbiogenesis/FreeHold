@@ -59,12 +59,12 @@ RANGE_SITES: list[tuple[str, str, str]] = [
 
 def owned_figures(ctx: Context) -> None:
     """K-69: figures fixed by an owning requirement entry match every registered restatement site (rewritten from the owner under `--fix`)."""
-    rep, reg = ctx.rep, ctx.reg
+    reporter, requirements = ctx.reporter, ctx.requirements
     missed: list[str] = []
     held = 0
 
     def owner_text(ident: str) -> str:
-        return reg.body.get(ident, "") + " " + reg.accept_text.get(ident, "")
+        return requirements.body.get(ident, "") + " " + requirements.accept_text.get(ident, "")
 
     for key, ident, owner_pattern, sites in OWNED:
         m = re.search(owner_pattern, owner_text(ident))
@@ -77,7 +77,7 @@ def owned_figures(ctx: Context) -> None:
             r = figures.resolve_claim(ctx, file, pattern, m.group(1),
                                       f"the {key} figure")
             if bool(r.fixed):
-                rep.line(r.fixed)
+                reporter.line(r.fixed)
             if bool(r.finding):
                 missed.append(r.finding)
 
@@ -94,11 +94,11 @@ def owned_figures(ctx: Context) -> None:
                                       shape.format(lo=lo, hi=hi),
                                       "the no-C code-size range")
             if bool(r.fixed):
-                rep.line(r.fixed)
+                reporter.line(r.fixed)
             if bool(r.finding):
                 missed.append(r.finding)
 
-    rep.report("K-69", "owned figure(s) restated differently than their entry fixes:",
-               missed,
-               f"all {len(OWNED) + 1} owned figures are restated identically at "
-               f"their {held} registered sites")
+    reporter.report("K-69", "owned figure(s) restated differently than their entry fixes:",
+                    missed,
+                    f"all {len(OWNED) + 1} owned figures are restated identically at "
+                    f"their {held} registered sites")

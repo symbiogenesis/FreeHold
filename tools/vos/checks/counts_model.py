@@ -52,7 +52,7 @@ def citation_window(ctx: Context) -> tuple[list[tuple[str, str]], list[str]]:
 def model_citations(ctx: Context, window: list[tuple[str, str]],
                     faults: list[str]) -> None:
     """K-63: every `R-NN-NNN` token in the `model/` citation window names a requirement in [requirements-register.md](../../../docs/requirements-register.md)."""
-    rep, reg = ctx.rep, ctx.reg
+    reporter, requirements = ctx.reporter, ctx.requirements
     findings: list[str] = list(faults)
     cited = 0
     files = 0
@@ -62,24 +62,24 @@ def model_citations(ctx: Context, window: list[tuple[str, str]],
             files += 1
         cited += len(found)
         findings += [f"{rel} cites {ident}, which the register does not declare"
-                     for ident in sorted(set(found)) if ident not in reg.id_set]
+                     for ident in sorted(set(found)) if ident not in requirements.id_set]
     ctx.shared["model_citations"] = cited
-    rep.report("K-63", "model citation(s) naming no requirement:", findings,
-               f"all {cited} requirement citations the model makes, across {files} of "
-               "its files, name a requirement the register declares")
+    reporter.report("K-63", "model citation(s) naming no requirement:", findings,
+                    f"all {cited} requirement citations the model makes, across {files} of "
+                    "its files, name a requirement the register declares")
 
 
 def excluded_forms(ctx: Context) -> None:
     """K-66: no instruction form excluded in [isa-profile.md](../../../docs/hardware/isa-profile.md) §6 remains on the Sail decode or corpus-assembler surface.
 
-    For each row in `ctx.art.exclusion_rows`:
+    For each row in `ctx.artifacts.exclusion_rows`:
     1. Any `Sail: `CTOR`` marker is checked against the decoded AST constructors in
        [`BUNDLE`](../sailbundle.py#BUNDLE) (`bundle.decoded()`).
     2. Every other backticked name in the first cell is checked against both the Sail
        assembly mappings (`bundle.assembly()`, via [`spelled_by`](../decode.py#spelled_by))
        and the differential-corpus assembler table ([`encoder_rows`](../decode.py#encoder_rows)).
     """
-    rep = ctx.rep
+    reporter = ctx.reporter
     findings: list[str] = []
     bundle = ctx.shared.get("bundle")
     spellings: list[sailbundle.Spelled] = []
@@ -95,7 +95,7 @@ def excluded_forms(ctx: Context) -> None:
 
     names = 0
     markers = 0
-    for row in ctx.art.exclusion_rows:
+    for row in ctx.artifacts.exclusion_rows:
         cells = row.strip().strip("|").split("|")
         ground = ", ".join(sorted(set(REQ_TOKEN_RE.findall(cells[-1])))) or "no requirement"
         for ctor in MARKER_RE.findall(cells[0]):
@@ -122,11 +122,11 @@ def excluded_forms(ctx: Context) -> None:
     ctx.shared["decode_spellings"] = len(mnemonics)
     ctx.shared["decoded_names"] = len(decoded)
     ctx.shared["encoder_rows"] = len(decode.dialect.MNEMONICS)
-    rep.report("K-66", "excluded form(s) still on the decode surface:", findings,
-               f"none of the {names} names the profile's {len(ctx.art.exclusion_rows)} "
-               f"exclusion rows spell is among the {len(mnemonics)} mnemonics the "
-               f"model's {len(spellings)} assembly clauses spell, {exact} of them "
-               f"enumerated from the bundle and the rest read as skeletons, or carried "
-               f"by the {len(decode.dialect.MNEMONICS)} encoder rows, and none of the "
-               f"{markers} Sail constructors they mark is among the {len(decoded)} "
-               f"names the decode surface decodes to")
+    reporter.report("K-66", "excluded form(s) still on the decode surface:", findings,
+                    f"none of the {names} names the profile's {len(ctx.artifacts.exclusion_rows)} "
+                    f"exclusion rows spell is among the {len(mnemonics)} mnemonics the "
+                    f"model's {len(spellings)} assembly clauses spell, {exact} of them "
+                    f"enumerated from the bundle and the rest read as skeletons, or carried "
+                    f"by the {len(decode.dialect.MNEMONICS)} encoder rows, and none of the "
+                    f"{markers} Sail constructors they mark is among the {len(decoded)} "
+                    f"names the decode surface decodes to")

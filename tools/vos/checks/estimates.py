@@ -574,13 +574,13 @@ def _work_order_results(ctx: Context, order: workorder.WorkOrder) -> figures.Lin
 
 
 def run(ctx: Context) -> None:
-    rep = ctx.rep
-    rep.line(HEADING)
+    reporter = ctx.reporter
+    reporter.line(HEADING)
 
     if PLAN not in ctx.corpus:
-        rep.report("K-34", "missing artifact:", [f"{PLAN} is not in the repository"])
+        reporter.report("K-34", "missing artifact:", [f"{PLAN} is not in the repository"])
         ctx.shared.update(items=[], sections=[], calibration_rows=0)
-        rep.line()
+        reporter.line()
         return
 
     raw = ctx.text(PLAN)
@@ -588,9 +588,9 @@ def run(ctx: Context) -> None:
     items, sections, malformed = _parse(raw, log)
     ctx.shared.update(items=items, sections=sections)
 
-    rep.report("K-34", "item(s) whose estimate cell the document cannot read:", malformed,
-               f"all {len(items)} items carry a cell in the declared shape, and every one "
-               "is under a subtotal")
+    reporter.report("K-34", "item(s) whose estimate cell the document cannot read:", malformed,
+                    f"all {len(items)} items carry a cell in the declared shape, and every one "
+                    "is under a subtotal")
 
     # the width test the authority class has always implied and never stated. The class is a
     # prior on a range, and a prior nothing measures the range against decides nothing, so the
@@ -607,11 +607,11 @@ def run(ctx: Context) -> None:
     # arithmetic over one.
     narrow = [i for i in items
               if not i.done and i.cls == "X" and i.lo > 0 and i.hi < 2 * i.lo]
-    rep.report("K-86", "open class-X item(s) whose range spans under a factor of two:",
-               [f"{i.label}: {format_hours(i.lo)}–{format_hours(i.hi)} spans "
-                f"{i.hi / i.lo:.2f}, against the 2.00 the class owes"
-                for i in narrow],
-               "every open class-X range spans at least a factor of two end to end")
+    reporter.report("K-86", "open class-X item(s) whose range spans under a factor of two:",
+                    [f"{i.label}: {format_hours(i.lo)}–{format_hours(i.hi)} spans "
+                     f"{i.hi / i.lo:.2f}, against the 2.00 the class owes"
+                     for i in narrow],
+                    "every open class-X range spans at least a factor of two end to end")
 
     open_items = [i for i in items if not i.done]
     grand = round(sum(i.hours for i in items), 1)
@@ -717,19 +717,19 @@ def run(ctx: Context) -> None:
                                     "the line is not unique enough to rewrite")
                 continue
             raw = re.sub(pattern, lambda _m, n=new: n, raw)
-            rep.line(f"fixed: {what}: {old.strip()} -> {new.strip()}")
+            reporter.line(f"fixed: {what}: {old.strip()} -> {new.strip()}")
         # recorded only where a rewrite landed: an edit refused as unrewritable leaves
         # the text as it was, and recording it anyway would write the file back
         # byte-identical and report a rewrite on every run without ever reaching one
         if raw != pristine:
             ctx.fixed[PLAN] = raw
-        rep.report("K-36", "figure(s) the repair could not place:", unrewritable,
-                   f"all {len(edits)} rewritten item cells and subtotals were placed")
+        reporter.report("K-36", "figure(s) the repair could not place:", unrewritable,
+                        f"all {len(edits)} rewritten item cells and subtotals were placed")
     else:
-        rep.report("K-36", "item or subtotal figure(s) disagreeing with the hours beneath them:",
-                   [f"{what}: {new.strip()}" for what, _, new in edits],
-                   f"all {len(items)} item cells and {len(sections)} subtotals agree with "
-                   "their hours")
+        reporter.report("K-36", "item or subtotal figure(s) disagreeing with the hours beneath them:",
+                        [f"{what}: {new.strip()}" for what, _, new in edits],
+                        f"all {len(items)} item cells and {len(sections)} subtotals agree with "
+                        "their hours")
 
     # Each measure has one generated home. Narrative wording carries no numeric
     # obligation, and a broken source must not rewrite the measure it owns.
@@ -764,33 +764,33 @@ def run(ctx: Context) -> None:
                 f"{format_hours(round(sum(i.hi for i in gate_a), 2))}")
     summary = _summary_results(ctx, values)
     for line in summary.fixed:
-        rep.line(line)
+        reporter.line(line)
     stated.extend(summary.findings)
-    rep.report("K-37", "estimate summary or partition finding(s):", stated,
-               "the generated summary agrees with its item and record owners")
+    reporter.report("K-37", "estimate summary or partition finding(s):", stated,
+                    "the generated summary agrees with its item and record owners")
 
     view = _work_order_results(ctx, order)
     derived.extend(view.findings)
     for line in view.fixed:
-        rep.line(line)
+        reporter.line(line)
     # ---- K-96: explicit work membership and the marked calibration results ----
     calibration = _calibration_results(ctx, {"attended": fit, AGENT_PARALLEL: pfit},
                                        valid_records=valid_records)
     for line in calibration.fixed:
-        rep.line(line)
+        reporter.line(line)
     derived.extend(calibration.findings)
-    rep.report("K-96", "work-order or calibration finding(s):", derived,
-               f"the work order classifies {len(open_items)} open cells, the calibration "
-               f"fits over {len(all_pairs)} of the record's {len(record)} rows and the "
-               f"agent-parallel series over {len(ppairs)} of its own record's "
-               f"{len(precord)}, and the generated calibration results agree")
+    reporter.report("K-96", "work-order or calibration finding(s):", derived,
+                    f"the work order classifies {len(open_items)} open cells, the calibration "
+                    f"fits over {len(all_pairs)} of the record's {len(record)} rows and the "
+                    f"agent-parallel series over {len(ppairs)} of its own record's "
+                    f"{len(precord)}, and the generated calibration results agree")
 
     # Repair mode decides the pending repaired view, including a refused rewrite,
     # so every clean run supplies a K-35 verdict without vouching for stale cells.
     midpoint_items = _parse(ctx.text(PLAN))[0] if ctx.fix else items
-    rep.report("K-35", "open item(s) whose midpoint is not the mean of its range:",
-               [f"{i.label}: {format_hours(i.stated)} h against a {format_hours(i.lo)}–"
-                f"{format_hours(i.hi)} range, whose mean is {format_hours(i.hours)} h"
-                for i in midpoint_items if not i.done and i.stated != i.hours],
-               "every open midpoint is the mean of its own range")
-    rep.line()
+    reporter.report("K-35", "open item(s) whose midpoint is not the mean of its range:",
+                    [f"{i.label}: {format_hours(i.stated)} h against a {format_hours(i.lo)}–"
+                     f"{format_hours(i.hi)} range, whose mean is {format_hours(i.hours)} h"
+                     for i in midpoint_items if not i.done and i.stated != i.hours],
+                    "every open midpoint is the mean of its own range")
+    reporter.line()

@@ -20,8 +20,8 @@ RULE_RE = re.compile(r"^\s*\|[\s:|-]+\|\s*$")
 
 
 def run(ctx: Context) -> None:
-    rep = ctx.rep
-    rep.line(HEADING)
+    reporter = ctx.reporter
+    reporter.line(HEADING)
 
     ruleless: list[str] = []
     for doc in ctx.corpus.docs:
@@ -51,6 +51,6 @@ def run(ctx: Context) -> None:
         if rows and not has_rule:
             ruleless.append(f"{doc.name}:{start_line + 1}, {rows} row(s) with no header rule")
 
-    rep.report("K-39", "run(s) of table rows carrying no header rule:", ruleless,
-               "every table row belongs to a table with a header rule")
-    rep.line()
+    reporter.report("K-39", "run(s) of table rows carrying no header rule:", ruleless,
+                    "every table row belongs to a table with a header rule")
+    reporter.line()

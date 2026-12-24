@@ -174,7 +174,7 @@ class Standing:
     text: str | None = None                                   # the matrix, rewritten
 
 
-def _inventory(art: Artifacts) -> tuple[dict[str, list[int]], dict[int, str | None], int]:
+def _inventory(artifacts: Artifacts) -> tuple[dict[str, list[int]], dict[int, str | None], int]:
     """Map each `CJ-` target to its inventory rows and each row to its status class.
 
     Specification targets map directly to the inventory rows naming them; theorem
@@ -183,7 +183,7 @@ def _inventory(art: Artifacts) -> tuple[dict[str, list[int]], dict[int, str | No
     """
     rows_of: dict[str, list[int]] = {}
     status: dict[int, str | None] = {}
-    for row in art.cj_rows:
+    for row in artifacts.cj_rows:
         cols = [c.strip() for c in row.strip().strip("|").split("|")]
         m = _CJ_SPEC_ROW_RE.match(row)
         if m is None or len(cols) < 3:
@@ -194,7 +194,7 @@ def _inventory(art: Artifacts) -> tuple[dict[str, list[int]], dict[int, str | No
             rows_of.setdefault(target, []).append(number)
 
     premises = 0
-    for line in art.cj_lines:
+    for line in artifacts.cj_lines:
         m = CJ_ROW_RE.match(line)
         if m is None:
             continue
@@ -207,7 +207,7 @@ def _inventory(art: Artifacts) -> tuple[dict[str, list[int]], dict[int, str | No
     return rows_of, status, premises
 
 
-def _standing(ctx: Context, reg: Register, art: Artifacts) -> Standing:
+def _standing(ctx: Context, requirements: Register, artifacts: Artifacts) -> Standing:
     """Compute each coverage-matrix cell's standing from the crown-jewel inventory (`K-95`).
 
     Joins each cell's cited requirements to their `Trace:` targets and the inventory
@@ -216,7 +216,7 @@ def _standing(ctx: Context, reg: Register, art: Artifacts) -> Standing:
     when `ctx.fix` is set.
     """
     result = Standing()
-    rows_of, status, result.premises = _inventory(art)
+    rows_of, status, result.premises = _inventory(artifacts)
     if not status:
         result.gaps.append("the crown-jewel inventory yields no specification row this "
                            "rule can read, so no cell's standing is decided")
@@ -231,7 +231,7 @@ def _standing(ctx: Context, reg: Register, art: Artifacts) -> Standing:
         cols = [c.strip() for c in m.group("head").strip().strip("|").split("|")]
         pair = f"{cols[0].strip('`')} by {cols[1].strip('`')}"
         reached = {n for ident in REQ_TOKEN_RE.findall(cols[4])
-                   for target in CJ_TOKEN_RE.findall(reg.trace_of.get(ident, ""))
+                   for target in CJ_TOKEN_RE.findall(requirements.trace_of.get(ident, ""))
                    for n in rows_of.get(target, [])}
         if not reached:
             result.gaps.append(f"{pair} cites requirements constraining no inventory "
@@ -280,7 +280,7 @@ def _provenance(ctx: Context) -> list[str]:
     grounded `n/a`), and every named setting matches the RTL configuration package.
     """
     record = provenance.read(ctx.root)
-    declared = dict.fromkeys(ctx.art.absence_ids)
+    declared = dict.fromkeys(ctx.artifacts.absence_ids)
     ctx.shared["absence_ids"] = len(declared)
     ctx.shared["provenance_rows"] = len(record.rows)
 
@@ -319,21 +319,21 @@ def _provenance(ctx: Context) -> list[str]:
 
 
 def run(ctx: Context) -> None:
-    rep, reg, art, corpus = ctx.rep, ctx.reg, ctx.art, ctx.corpus
+    reporter, requirements, artifacts, corpus = ctx.reporter, ctx.requirements, ctx.artifacts, ctx.corpus
     ctx.views = VIEWS
-    rep.line(HEADING)
+    reporter.line(HEADING)
 
     # A view that is not there and a view that is there and short of a member fail
     # differently and are repaired differently, so they are two rules: the first is
     # whether the artifact a requirement obliges exists at all, and it is decided once
     # over the whole table rather than once per view.
-    rep.report("K-49", "declared view(s) not in the repository:",
-               [f"{v['file']}, which {v['governing']} requires, is not in the repository"
-                for v in VIEWS if v["file"] not in corpus],
-               f"all {len(VIEWS)} views the register obliges exist")
+    reporter.report("K-49", "declared view(s) not in the repository:",
+                    [f"{v['file']}, which {v['governing']} requires, is not in the repository"
+                     for v in VIEWS if v["file"] not in corpus],
+                    f"all {len(VIEWS)} views the register obliges exist")
 
     for view in VIEWS:
-        rep.line(f"{view['file']} (per {view['governing']})")
+        reporter.line(f"{view['file']} (per {view['governing']})")
         doc = corpus.get(view["file"])
         if doc is None:
             continue
@@ -345,85 +345,85 @@ def run(ctx: Context) -> None:
             cited = {ident for line in doc.unfenced_lines() if "R-" in line
                      for ident in REQ_TOKEN_RE.findall(line)}
             if bool(view.get("secs")):
-                bearing = [i for i in reg.ids if reg.subsection.get(i) in view["secs"]]
+                bearing = [i for i in requirements.ids if requirements.subsection.get(i) in view["secs"]]
             else:
                 pattern = re.compile(view["body"], re.IGNORECASE)
-                bearing = [i for i in reg.ids if pattern.search(reg.body[i])]
-            rep.report("K-14", "bearing requirement(s) not carried:",
-                       sorted(i for i in bearing if i not in cited),
-                       f"all {len(bearing)} bearing requirements are carried", "  ")
+                bearing = [i for i in requirements.ids if pattern.search(requirements.body[i])]
+            reporter.report("K-14", "bearing requirement(s) not carried:",
+                            sorted(i for i in bearing if i not in cited),
+                            f"all {len(bearing)} bearing requirements are carried", "  ")
 
         # a matrix view is bearing over a product rather than a subsection: what it
         # must carry is every pair of its own two enumerations, each resting on a
         # requirement
         if bool(view.get("cells")):
-            expected = [f"{b} by {p}" for b in art.cm_bounds for p in art.cm_props]
-            gaps = [f"{pair} has no cell" for pair in expected if pair not in art.cm_cells]
+            expected = [f"{b} by {p}" for b in artifacts.cm_bounds for p in artifacts.cm_props]
+            gaps = [f"{pair} has no cell" for pair in expected if pair not in artifacts.cm_cells]
             gaps += [f"{pair} names no enumerated boundary or property"
-                     for pair in art.cm_cells if pair not in expected]
-            gaps += art.cm_twice
-            rep.report("K-15", "uncovered or unaccounted cell(s):", gaps,
-                       f"all {len(art.cm_bounds)} by {len(art.cm_props)} cells present, exactly once",
-                       "  ")
-            rep.report("K-16", "cell(s) resting on no requirement:",
-                       [pair for pair, row in art.cm_cells.items()
-                        if not REQ_TOKEN_RE.search(row)],
-                       "every cell cites a requirement", "  ")
+                     for pair in artifacts.cm_cells if pair not in expected]
+            gaps += artifacts.cm_twice
+            reporter.report("K-15", "uncovered or unaccounted cell(s):", gaps,
+                            f"all {len(artifacts.cm_bounds)} by {len(artifacts.cm_props)} cells present, exactly once",
+                            "  ")
+            reporter.report("K-16", "cell(s) resting on no requirement:",
+                            [pair for pair, row in artifacts.cm_cells.items()
+                             if not REQ_TOKEN_RE.search(row)],
+                            "every cell cites a requirement", "  ")
 
-            modes, residual, unanswered = _discharge(doc.unfenced_lines(), art.cm_cells)
+            modes, residual, unanswered = _discharge(doc.unfenced_lines(), artifacts.cm_cells)
             ctx.shared["cm_modes"] = len(modes)
             ctx.shared["cm_residual"] = residual
-            rep.report("K-74", "cell(s) whose mode its own citations do not answer:",
-                       unanswered,
-                       f"every cell's discharge mode names one of the {len(modes)} the "
-                       f"matrix declares, and each of the {residual} booking a residual "
-                       "cites the §17 entry that books it", "  ")
+            reporter.report("K-74", "cell(s) whose mode its own citations do not answer:",
+                            unanswered,
+                            f"every cell's discharge mode names one of the {len(modes)} the "
+                            f"matrix declares, and each of the {residual} booking a residual "
+                            "cites the §17 entry that books it", "  ")
 
-            standing = _standing(ctx, reg, art)
+            standing = _standing(ctx, requirements, artifacts)
             ctx.shared["cm_standing"] = standing.classes
             ctx.shared["cm_standing_rows"] = standing.rows_reached
             ctx.shared["cm_theorem_premises"] = standing.premises
             if standing.text is not None:
                 ctx.fixed[COVERAGE_MATRIX] = standing.text
             for line in standing.fixed:
-                rep.line(line)
+                reporter.line(line)
             n = standing.classes
-            rep.report("K-95", "cell(s) whose standing is not the inventory's:",
-                       standing.gaps,
-                       f"every cell stands as the inventory's rows its requirements "
-                       f"constrain make it, {n.get('authored', 0)} authored, "
-                       f"{n.get('partial', 0)} partial, {n.get('unauthored', 0)} not "
-                       f"authored, over the {standing.rows_reached} rows the cells reach",
-                       "  ")
+            reporter.report("K-95", "cell(s) whose standing is not the inventory's:",
+                            standing.gaps,
+                            f"every cell stands as the inventory's rows its requirements "
+                            f"constrain make it, {n.get('authored', 0)} authored, "
+                            f"{n.get('partial', 0)} partial, {n.get('unauthored', 0)} not "
+                            f"authored, over the {standing.rows_reached} rows the cells reach",
+                            "  ")
 
         # the profile's CSR bank is the one table in a derived view whose rows are
         # decided one at a time rather than carried wholesale from a subsection, so
         # each row owes the requirement that admits or excludes it, as a cell does
         if bool(view.get("csr_rows")):
             uncited = [f"§{sec}: {row.split('|')[1].strip()} cites no requirement"
-                       for sec, rows in art.csr_rows.items() for row in rows
+                       for sec, rows in artifacts.csr_rows.items() for row in rows
                        if not REQ_TOKEN_RE.search(row)]
-            total = sum(len(rows) for rows in art.csr_rows.values())
-            rep.report("K-29", "CSR row(s) resting on no requirement:", uncited,
-                       f"all {total} rows of the CSR bank cite a governing requirement", "  ")
+            total = sum(len(rows) for rows in artifacts.csr_rows.values())
+            reporter.report("K-29", "CSR row(s) resting on no requirement:", uncited,
+                            f"all {total} rows of the CSR bank cite a governing requirement", "  ")
 
         # a view standing in for the CJ- vocabulary must account for every target
         if bool(view.get("targets")):
-            targets = {target for line in art.cj_lines if "CJ-" in line
+            targets = {target for line in artifacts.cj_lines if "CJ-" in line
                        for target in CJ_TOKEN_RE.findall(line)}
-            rep.report("K-17", "CJ- target(s) unaccounted for:",
-                       [t for t in reg.cj_targets if t not in targets],
-                       f"all {len(reg.cj_targets)} CJ- targets accounted for", "  ")
+            reporter.report("K-17", "CJ- target(s) unaccounted for:",
+                            [t for t in requirements.cj_targets if t not in targets],
+                            f"all {len(requirements.cj_targets)} CJ- targets accounted for", "  ")
 
     # The absence contract is the one view whose discharge has a second half living
     # outside the document corpus: a configuration that takes each absence in a
     # build. The record binding the two is held here rather than in a group of its
     # own, because what it is held against is this view's own enumeration.
     gaps = _provenance(ctx)
-    rep.report("K-76", "absence(s) bound to nothing, or bound to a build that is "
-               "not this one:", gaps,
-               f"all {ctx.shared.get('absence_ids', 0)} absences the contract "
-               f"enumerates are bound by the provenance record's "
-               f"{ctx.shared.get('provenance_rows', 0)} rows, and every setting "
-               "they name is the one the configuration package states")
-    rep.line()
+    reporter.report("K-76", "absence(s) bound to nothing, or bound to a build that is "
+                    "not this one:", gaps,
+                    f"all {ctx.shared.get('absence_ids', 0)} absences the contract "
+                    f"enumerates are bound by the provenance record's "
+                    f"{ctx.shared.get('provenance_rows', 0)} rows, and every setting "
+                    "they name is the one the configuration package states")
+    reporter.line()

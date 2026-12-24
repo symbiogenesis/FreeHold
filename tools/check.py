@@ -80,28 +80,29 @@ def run(root: Path, fix: bool = False, through: str | None = None,
         raise ValueError("--fix repairs the whole run; it cannot stop at or narrow to one rule")
     if through is not None and only_rule is not None:
         raise ValueError("--through and --only-rule are mutually exclusive")
-    measured = clock or timings.Clock()
-    with measured.timing("phase", "corpus load"):
+    run_clock = clock or timings.Clock()
+    with run_clock.timing("phase", "corpus load"):
         corpus = corpus_mod.load(root, mutated_markdown=mutated_markdown if bool(only_rule) else frozenset())
-    with measured.timing("phase", "register read"):
-        reg = read_register(corpus)
-    with measured.timing("phase", "artifacts read"):
-        art = read_artifacts(corpus)
-    ctx = Context(root=root, corpus=corpus, reg=reg, art=art, rep=Reporter(), fix=fix,
-                  clock=measured)
+    with run_clock.timing("phase", "register read"):
+        requirements = read_register(corpus)
+    with run_clock.timing("phase", "artifacts read"):
+        artifacts = read_artifacts(corpus)
+    ctx = Context(root=root, corpus=corpus, requirements=requirements,
+                  artifacts=artifacts, reporter=Reporter(), fix=fix, clock=run_clock)
     try:
         ctx.registry = checkregistry.read(root)
         groups = ctx.registry.bind((group.__name__.rpartition(".")[2], group.run)
                                    for group in GROUPS)
     except (OSError, ValueError, TypeError, AttributeError) as exc:
-        ctx.rep.report("K-00", "invalid executable rule registry:", [str(exc)])
-        return ctx.rep
-    decided = re.compile(rf"\s*(?:ok|FAIL) {re.escape(through)}:") if through is not None and through else None
+        ctx.reporter.report("K-00", "invalid executable rule registry:", [str(exc)])
+        return ctx.reporter
+    through_verdict = (re.compile(rf"\s*(?:ok|FAIL) {re.escape(through)}:")
+                       if through is not None and through else None)
     target_group: str | None = None
     needed_groups: set[str] | None = None
     if only_rule is not None and only_rule:
         target_group = next(
-            (group.name for group in groups if any(r.ident == only_rule for r in group.rules)),
+            (group.name for group in groups if any(rule.ident == only_rule for rule in group.rules)),
             None,
         )
         if target_group is not None:
@@ -110,21 +111,22 @@ def run(root: Path, fix: bool = False, through: str | None = None,
     selected = [group for group in groups if needed_groups is None or group.name in needed_groups]
     skipped = len(groups) - len(selected)
     for index, group in enumerate(selected):
-        start = len(ctx.rep.out)
-        ctx.group_start = len(ctx.rep.decisions)
-        ctx.group_findings = ctx.rep.findings
-        with measured.timing("group", group.name):
+        output_start = len(ctx.reporter.out)
+        ctx.decisions_before_group = len(ctx.reporter.decisions)
+        ctx.findings_before_group = ctx.reporter.findings
+        with run_clock.timing("group", group.name):
             group.run(ctx)
         if group.name != "meta":
             expected_rules = (
-                tuple(r for r in group.rules if r.ident == only_rule)
+                tuple(rule for rule in group.rules if rule.ident == only_rule)
                 if only_rule is not None and group.name == target_group and group.name == "pins"
                 else group.rules
             )
             ctx.registry_faults += checkregistry.verdict_faults(
-                expected_rules, ctx.rep.decisions[ctx.group_start:],
-                clean=ctx.rep.findings == ctx.group_findings)
-        if decided is not None and any(decided.match(line) for line in ctx.rep.out[start:]):
+                expected_rules, ctx.reporter.decisions[ctx.decisions_before_group:],
+                clean=ctx.reporter.findings == ctx.findings_before_group)
+        if through_verdict is not None and any(
+                through_verdict.match(line) for line in ctx.reporter.out[output_start:]):
             skipped = len(groups) - index - 1
             break
 
@@ -133,7 +135,7 @@ def run(root: Path, fix: bool = False, through: str | None = None,
             # Preserve existing line endings (`newline=""`) when writing repaired text.
             (root / name).write_text(text, encoding="utf-8", newline="")
 
-        active = bool(ctx.fixed)
+        has_repairs = bool(ctx.fixed)
         refresh = bool(ctx.fixed.keys() - generated.COMPOSITION_PROJECTIONS)
         if refresh:
             for name in generated.COMPOSITION_REPAIRS:
@@ -141,23 +143,23 @@ def run(root: Path, fix: bool = False, through: str | None = None,
         for name, text in ctx.fixed.items():
             if name not in generated.COMPOSITION_REPAIRS:
                 write(name, text)
-        if active:
+        if has_repairs:
             generated.publish_composition_repairs(ctx, write, refresh=refresh)
-        ctx.rep.line(f"rewrote {len(ctx.fixed)} file(s)." if ctx.fixed
-                     else "nothing to rewrite.")
+        ctx.reporter.line(f"rewrote {len(ctx.fixed)} file(s)." if ctx.fixed
+                          else "nothing to rewrite.")
 
     if skipped:
         if only_rule is not None:
-            ctx.rep.line(f"ran {len(groups) - skipped} of {len(groups)} group(s) for "
-                         f"{only_rule}; {skipped} unrelated group(s) decided nothing.")
+            ctx.reporter.line(f"ran {len(groups) - skipped} of {len(groups)} group(s) for "
+                              f"{only_rule}; {skipped} unrelated group(s) decided nothing.")
         else:
-            ctx.rep.line(f"stopped after the group deciding {through}; "
-                         f"the {skipped} later group(s) decided nothing.")
-    if ctx.rep.findings:
-        ctx.rep.line(f"{ctx.rep.findings} finding(s).")
+            ctx.reporter.line(f"stopped after the group deciding {through}; "
+                              f"the {skipped} later group(s) decided nothing.")
+    if ctx.reporter.findings:
+        ctx.reporter.line(f"{ctx.reporter.findings} finding(s).")
     elif not skipped:
-        ctx.rep.line("every derived fact agrees with its artifact.")
-    return ctx.rep
+        ctx.reporter.line("every derived fact agrees with its artifact.")
+    return ctx.reporter
 
 
 def main(argv: list[str] | None = None, *, mutated_markdown: list[str] | None = None) -> int:

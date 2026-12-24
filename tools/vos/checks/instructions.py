@@ -56,13 +56,13 @@ def _content_faults(root: Path) -> list[str]:
 
 
 def run(ctx: Context) -> None:
-    ctx.rep.line(HEADING)
+    ctx.reporter.line(HEADING)
     faults: list[str] = []
     try:
         faults.extend(_index_faults(ctx.root))
     except (ValueError, OSError, subprocess.SubprocessError) as exc:
         faults.append(str(exc))
     faults.extend(_content_faults(ctx.root))
-    ctx.rep.report("K-110", "invalid shared agent instructions:", faults,
-                   "AGENTS.md is tracked as one nonempty UTF-8 regular file")
-    ctx.rep.line()
+    ctx.reporter.report("K-110", "invalid shared agent instructions:", faults,
+                        "AGENTS.md is tracked as one nonempty UTF-8 regular file")
+    ctx.reporter.line()

@@ -579,7 +579,7 @@ def scan(ctx: Context, excluded: dict[str, str], snapshots: bool = False) -> Sca
 def _resolve(name: str, ctx: Context, read: Scan) -> list[tuple[str, str]] | str:
     """The anchors a consumer entry names, or why it names none."""
     if REQ_TOKEN_RE.fullmatch(name):
-        if name not in ctx.reg.id_set:
+        if name not in ctx.requirements.id_set:
             return "the register declares no such requirement"
         return [(REGISTER, name)]
     if name.startswith("`"):
@@ -610,14 +610,14 @@ def decide(ctx: Context, excluded: dict[str, str],
 
     # the lists, fail-closed at every reading
     lists = Lists()
-    if GOVERNING not in ctx.reg.id_set:
+    if GOVERNING not in ctx.requirements.id_set:
         found.append(f"the register declares no {GOVERNING}, so there are no consumer "
                      "lists to hold a citation against")
-    elif not ctx.reg.accept_text.get(GOVERNING, "").strip():
+    elif not ctx.requirements.accept_text.get(GOVERNING, "").strip():
         found.append(f"{GOVERNING} carries no criterion, which is where its consumer "
                      "lists are held")
     else:
-        lists = read_lists(ctx.reg.accept_text[GOVERNING])
+        lists = read_lists(ctx.requirements.accept_text[GOVERNING])
         found += lists.faults
 
     # the surfaces, fail-closed at every reading
@@ -755,9 +755,9 @@ def decide(ctx: Context, excluded: dict[str, str],
 
 
 def run(ctx: Context) -> None:
-    rep = ctx.rep
-    rep.line(HEADING)
+    reporter = ctx.reporter
+    reporter.line(HEADING)
     found, ok = decide(ctx, EXCLUDED, NON_PREMISE, snapshots=True)
-    rep.report("K-114", "citation(s) of an interim anchor's lineage that R-05-022's "
-               "consumer lists do not account for:", found, ok)
-    rep.line()
+    reporter.report("K-114", "citation(s) of an interim anchor's lineage that R-05-022's "
+                    "consumer lists do not account for:", found, ok)
+    reporter.line()

@@ -35,7 +35,7 @@ def _license_declaration() -> None:
             ctx = Context(root, source, Register(), Artifacts(), Reporter())
             marks.run(ctx)
             verdict = "ok" if clean else "FAIL"
-            ensure(any(line.startswith(f"{verdict} K-52:") for line in ctx.rep.out),
+            ensure(any(line.startswith(f"{verdict} K-52:") for line in ctx.reporter.out),
                    f"licensing declaration gave an unexpected verdict for {raw!r}")
 
 

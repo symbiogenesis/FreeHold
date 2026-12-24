@@ -23,7 +23,7 @@ HEADING = "=== banks: the second class's bank grant, in both artifacts that stat
 
 
 def run(ctx: Context) -> None:
-    rep = ctx.rep
+    rep = ctx.reporter
     rep.line(HEADING)
 
     grant = banks.read(ctx.root)

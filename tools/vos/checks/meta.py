@@ -77,8 +77,8 @@ _SYMBOL_TREE = "tools/"
 
 
 def run(ctx: Context) -> None:
-    rep = ctx.rep
-    rep.line(HEADING)
+    reporter = ctx.reporter
+    reporter.line(HEADING)
     if ctx.registry is None:
         try:
             ctx.registry = checkregistry.read(ctx.root)
@@ -89,7 +89,7 @@ def run(ctx: Context) -> None:
     _quarantine(ctx)
     _lane(ctx)
     _registry(ctx)
-    rep.line()
+    reporter.line()
 
 
 def _registry(ctx: Context) -> None:
@@ -109,7 +109,7 @@ def _registry(ctx: Context) -> None:
             if rendered != doc.raw:
                 if ctx.fix:
                     ctx.fixed[RULES] = rendered
-                    ctx.rep.line(f"fixed: {RULES} from its rule metadata")
+                    ctx.reporter.line(f"fixed: {RULES} from its rule metadata")
                 else:
                     findings.append(f"{RULES} has stale generated registry or reach views")
     if ctx.registry is not None:
@@ -117,11 +117,11 @@ def _registry(ctx: Context) -> None:
         # reports plus this group's other rules, before reporting itself.
         rules = [r for r in ctx.registry.rules if r.group == "meta" and r.ident != "K-00"]
         findings += checkregistry.verdict_faults(
-            rules, ctx.rep.decisions[ctx.group_start:],
-            clean=ctx.rep.findings == ctx.group_findings)
-    ctx.rep.report("K-00", "invalid rule definitions, verdicts or generated views:", findings,
-                   "typed rule metadata binds the executable groups, every clean group "
-                   "decides its declared rules, and generated registry views agree")
+            rules, ctx.reporter.decisions[ctx.decisions_before_group:],
+            clean=ctx.reporter.findings == ctx.findings_before_group)
+    ctx.reporter.report("K-00", "invalid rule definitions, verdicts or generated views:", findings,
+                        "typed rule metadata binds the executable groups, every clean group "
+                        "decides its declared rules, and generated registry views agree")
 
 
 def _lane(ctx: Context) -> None:
@@ -131,7 +131,7 @@ def _lane(ctx: Context) -> None:
     every `path's SYMBOL` token still appears in that file, and every `run.py <cmd>`
     reference names a registered command (with non-zero symbol and command count floors).
     """
-    rep = ctx.rep
+    reporter = ctx.reporter
     findings: list[str] = []
     facts = provision.FACTS
     if not facts:
@@ -184,12 +184,12 @@ def _lane(ctx: Context) -> None:
                         "the reading that holds a row's consumer against the entry "
                         "point's table decides nothing")
 
-    rep.report("K-100", "row(s) of the lane's fact table naming what this tree does not "
-               "carry:", findings,
-               f"the {paths} artifacts {PROVISION}'s {len(facts)} rows name are paths the "
-               f"index carries, the {symbols} symbols they name are ones those files "
-               f"still spell, and the {named} run.py commands they name are the entry "
-               "point's")
+    reporter.report("K-100", "row(s) of the lane's fact table naming what this tree does not "
+                    "carry:", findings,
+                    f"the {paths} artifacts {PROVISION}'s {len(facts)} rows name are paths the "
+                    f"index carries, the {symbols} symbols they name are ones those files "
+                    f"still spell, and the {named} run.py commands they name are the entry "
+                    "point's")
 
 
 def _source(ctx: Context, rel: str) -> str:
@@ -218,7 +218,7 @@ def _landings(ctx: Context, registered: set[str]) -> None:
 
     Retired (`~~K-NN~~`) rule IDs are valid only in [completion-log.md](../../../docs/implementation/completion-log.md).
     """
-    rep = ctx.rep
+    reporter = ctx.reporter
     findings: list[str] = []
     registry = ctx.corpus.get(RULES)
     retired = ({m.group(1) for _, m in registry.unfenced(
@@ -266,12 +266,12 @@ def _landings(ctx: Context, registered: set[str]) -> None:
                                 "holding what it created, which is the fourth of the "
                                 "four conditions Tier B is admitted on")
 
-    rep.report("K-84", "holder citation(s) and landing declaration(s) no registry "
-               "answers:", findings,
-               f"the corpus's {cited} holder citations name active, quarantined or "
-               f"historical retired rules, and each of the {declared} landing declarations "
-               "in the plan and the completion log states a tier and, at Tier B, the "
-               "rule holding what it created")
+    reporter.report("K-84", "holder citation(s) and landing declaration(s) no registry "
+                    "answers:", findings,
+                    f"the corpus's {cited} holder citations name active, quarantined or "
+                    f"historical retired rules, and each of the {declared} landing declarations "
+                    "in the plan and the completion log states a tier and, at Tier B, the "
+                    "rule holding what it created")
 
 
 def _at(text: str, offset: int) -> int:
@@ -298,7 +298,7 @@ def _reaches(path: str, text: str) -> list[str]:
 
 def _quarantine(ctx: Context) -> None:
     """K-83: no Python file under `tools/` outside `tools/quarantine/` imports or references `tools/quarantine/`."""
-    rep = ctx.rep
+    reporter = ctx.reporter
     findings: list[str] = []
 
     roster = [path for path in ctx.corpus.tracked
@@ -322,6 +322,6 @@ def _quarantine(ctx: Context) -> None:
                 continue
             findings += _reaches(path, _source(ctx, path))
 
-    rep.report("K-83", "site(s) outside the quarantine that reach into it:", findings,
-               f"none of the {len(window)} sources under {TOOLS_TREE} outside the "
-               f"quarantine imports or launches one of the {len(roster)} it carries")
+    reporter.report("K-83", "site(s) outside the quarantine that reach into it:", findings,
+                    f"none of the {len(window)} sources under {TOOLS_TREE} outside the "
+                    f"quarantine imports or launches one of the {len(roster)} it carries")

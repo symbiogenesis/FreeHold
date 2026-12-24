@@ -360,44 +360,44 @@ def _radio_protocols(reg_accept: str) -> int:
 
 
 def _quantities(ctx: Context) -> dict[str, int]:
-    reg, art, sh = ctx.reg, ctx.art, ctx.shared
-    classes = [cj_class(row) for row in art.cj_rows]
+    requirements, artifacts, shared = ctx.requirements, ctx.artifacts, ctx.shared
+    classes = [cj_class(row) for row in artifacts.cj_rows]
     return {
-        "requirements": len(reg.ids),
-        "lettered": sum(1 for i in reg.ids if i[-1].isalpha()),
-        "sections": len(reg.per_section),
-        "cj-targets": len(reg.cj_targets),
-        "cj-specs": len(art.cj_rows),
+        "requirements": len(requirements.ids),
+        "lettered": sum(1 for i in requirements.ids if i[-1].isalpha()),
+        "sections": len(requirements.per_section),
+        "cj-targets": len(requirements.cj_targets),
+        "cj-specs": len(artifacts.cj_rows),
         "cj-authored": classes.count("authored"),
         "cj-partial": classes.count("partial"),
         "cj-unauthored": classes.count("unauthored"),
-        "cj-theorems": sum(1 for ln in art.cj_lines if CJ_ROW_RE.match(ln)),
-        "cj-conferring": len(sh["cj_confer"]),
-        "fc-seams": len(sh["fc_seams"]),
-        "fc-conferrals": len(sh["fc_confer"]),
-        "rot-fresh": len(sh["rf_confer"]),
-        "dispositions": sh["dispositions"],
-        "rot-cases": sh["rot_cases"],
+        "cj-theorems": sum(1 for ln in artifacts.cj_lines if CJ_ROW_RE.match(ln)),
+        "cj-conferring": len(shared["cj_confer"]),
+        "fc-seams": len(shared["fc_seams"]),
+        "fc-conferrals": len(shared["fc_confer"]),
+        "rot-fresh": len(shared["rf_confer"]),
+        "dispositions": shared["dispositions"],
+        "rot-cases": shared["rot_cases"],
         "views": len(ctx.views),
-        "boundaries": len(art.cm_bounds),
-        "properties": len(art.cm_props),
-        "cells": len(art.cm_cells),
-        "cells-authored": sh.get("cm_standing", {}).get("authored", 0),
-        "cells-partial": sh.get("cm_standing", {}).get("partial", 0),
-        "cells-unauthored": sh.get("cm_standing", {}).get("unauthored", 0),
+        "boundaries": len(artifacts.cm_bounds),
+        "properties": len(artifacts.cm_props),
+        "cells": len(artifacts.cm_cells),
+        "cells-authored": shared.get("cm_standing", {}).get("authored", 0),
+        "cells-partial": shared.get("cm_standing", {}).get("partial", 0),
+        "cells-unauthored": shared.get("cm_standing", {}).get("unauthored", 0),
         "model-facts": len(corpus_mod.MODEL_FACTS),
         "type-obligations": _enumeration(TYPE_OBLIGATIONS_RE,
-                                         reg.body.get("R-05-029", "")),
+                                         requirements.body.get("R-05-029", "")),
         "unary-invariants": _enumeration(UNARY_INVARIANTS_RE,
-                                         reg.body.get("R-05-159", "")),
-        "seam-lemmas": _enumeration(SEAM_LEMMAS_RE, reg.body.get("R-05-160", ""), ";"),
-        "frozen-absences": sum(1 for b in reg.body.values() if ": Absence (" in b),
-        "admission-tests": len(ENUM_MARK_RE.findall(reg.body.get("R-15-010", ""))),
+                                         requirements.body.get("R-05-159", "")),
+        "seam-lemmas": _enumeration(SEAM_LEMMAS_RE, requirements.body.get("R-05-160", ""), ";"),
+        "frozen-absences": sum(1 for b in requirements.body.values() if ": Absence (" in b),
+        "admission-tests": len(ENUM_MARK_RE.findall(requirements.body.get("R-15-010", ""))),
         "tcb-items": _spec_lines(ctx, ". ", TCB_ITEM_RE, until="## 6. "),
         "assurance-tiers": _spec_lines(ctx, "| **Tier", TIER_ROW_RE),
         "build-prereqs": _anchor_span_marks(ctx, "r-06-024"),
-        "radio-protocols": _radio_protocols(reg.accept_text.get("R-12-043e", "")),
-        "iris-theories": _enumeration(IRIS_THEORIES_RE, reg.body.get("R-13-017", "")),
+        "radio-protocols": _radio_protocols(requirements.accept_text.get("R-12-043e", "")),
+        "iris-theories": _enumeration(IRIS_THEORIES_RE, requirements.body.get("R-13-017", "")),
         "provision-facts": len(provision.FACTS),
         "provision-uncommanded": sum(1 for f in provision.FACTS if not f.install),
         "provision-switches": sum(1 for f in provision.FACTS
@@ -406,61 +406,61 @@ def _quantities(ctx: Context) -> dict[str, int]:
 
 
 def run(ctx: Context) -> None:
-    rep, reg, art = ctx.rep, ctx.reg, ctx.art
-    ctx.q = _quantities(ctx)
-    rep.line(HEADING)
+    reporter, requirements, artifacts = ctx.reporter, ctx.requirements, ctx.artifacts
+    ctx.quantities = _quantities(ctx)
+    reporter.line(HEADING)
 
     def expected(quantity: str, style: str) -> str:
-        n = ctx.q[quantity]
-        return figures.words(n) if style == "words" else str(n)
+        value = ctx.quantities[quantity]
+        return figures.words(value) if style == "words" else str(value)
 
     # Skip claims whose required owner count is 0 so `--fix` never overwrites
     # document counts with "zero" when an owner regex stops matching.
-    dead = {q for q in REQUIRED_COUNTS if not bool(ctx.q.get(q))}
+    missing_counts = {quantity for quantity in REQUIRED_COUNTS if not bool(ctx.quantities.get(quantity))}
     claimed = {quantity for _, quantity, _, _ in CLAIMS}
     missed: list[str] = [
-        f"{q}'s owner no longer states its enumeration in a form this rule reads, "
+        f"{quantity}'s owner no longer states its enumeration in a form this rule reads, "
         f"so its claims stand unresolved rather than repaired to zero"
-        for q in sorted(dead & claimed)]
+        for quantity in sorted(missing_counts & claimed)]
 
     for file, quantity, style, pattern in CLAIMS:
-        if quantity in dead:
+        if quantity in missing_counts:
             continue
         try:
-            want = expected(quantity, style)
+            expected_value = expected(quantity, style)
         except ValueError:
-            missed.append(f"{quantity} is {ctx.q[quantity]}, which has no word form; "
+            missed.append(f"{quantity} is {ctx.quantities[quantity]}, which has no word form; "
                           f"the claim in {file} must state it in digits")
             continue
-        r = figures.resolve_claim(ctx, file, pattern, want, quantity)
-        if bool(r.fixed):
-            rep.line(r.fixed)
-        if bool(r.finding):
-            missed.append(r.finding)
-    rep.report("K-24", "asserted count(s) disagreeing with their artifact:", missed,
-               f"all {len(CLAIMS)} asserted counts agree")
+        claim = figures.resolve_claim(ctx, file, pattern, expected_value, quantity)
+        if bool(claim.fixed):
+            reporter.line(claim.fixed)
+        if bool(claim.finding):
+            missed.append(claim.finding)
+    reporter.report("K-24", "asserted count(s) disagreeing with their artifact:", missed,
+                    f"all {len(CLAIMS)} asserted counts agree")
 
-    rep.report("K-25", "crown-jewel row(s) whose status is in no class:",
-               [f"row {row.split('|')[1].strip()}: {cj_status(row)}"
-                for row in art.cj_rows if not bool(cj_class(row))],
-               f"{ctx.q['cj-specs']} rows partition into {ctx.q['cj-authored']} authored, "
-               f"{ctx.q['cj-partial']} partial, {ctx.q['cj-unauthored']} not authored")
+    reporter.report("K-25", "crown-jewel row(s) whose status is in no class:",
+                    [f"row {row.split('|')[1].strip()}: {cj_status(row)}"
+                     for row in artifacts.cj_rows if not bool(cj_class(row))],
+                    f"{ctx.quantities['cj-specs']} rows partition into {ctx.quantities['cj-authored']} authored, "
+                    f"{ctx.quantities['cj-partial']} partial, {ctx.quantities['cj-unauthored']} not authored")
 
-    rep.report("K-26", "unheld restatement(s) of a counted figure:",
-               unheld_counts(ctx), "every count in a declared scope is held by a claim")
+    reporter.report("K-26", "unheld restatement(s) of a counted figure:",
+                    unheld_counts(ctx), "every count in a declared scope is held by a claim")
 
     register_raw = ctx.text(REGISTER)
     rows = list(re.finditer(COVERAGE_ROW_RE, register_raw))
     listed = [m.group(1) for m in rows]
 
-    mismatched = [f"§{s} has no Coverage row" for s in reg.per_section if s not in listed]
+    mismatched = [f"§{s} has no Coverage row" for s in requirements.per_section if s not in listed]
     mismatched += [f"Coverage row §{s} names no section" for s in listed
-                   if s not in reg.per_section]
-    rep.report("K-27", "Coverage row(s) not matching the section list:", mismatched,
-               f"{len(rows)} Coverage rows, one per section")
+                   if s not in requirements.per_section]
+    reporter.report("K-27", "Coverage row(s) not matching the section list:", mismatched,
+                    f"{len(rows)} Coverage rows, one per section")
 
     def held(m: re.Match[str]) -> int | None:
-        return reg.per_section.get(m.group(1))
+        return requirements.per_section.get(m.group(1))
 
     wrong = [m for m in rows if int(m.group(2)) != held(m)]
     repairable = [m for m in wrong if held(m) is not None]
@@ -473,15 +473,15 @@ def run(ctx: Context) -> None:
                     else re.sub(r"\*\*\d+\*\* \|$", f"**{count}** |", m.group()))
         ctx.fixed[REGISTER] = re.sub(COVERAGE_ROW_RE, repair, register_raw)
         for m in repairable:
-            rep.line(f"fixed: Coverage §{m.group(1)}: {m.group(2)} -> {held(m)}")
+            reporter.line(f"fixed: Coverage §{m.group(1)}: {m.group(2)} -> {held(m)}")
         wrong = [m for m in wrong if held(m) is None]
 
     if wrong or not repairing:
-        rep.report("K-28", "Coverage row(s) disagreeing with the register:",
-                   [f"§{m.group(1)} says {m.group(2)}, register holds "
-                    f"{held(m) if held(m) is not None else 'no such section'}"
-                    for m in wrong],
-                   "every Coverage row matches the register")
+        reporter.report("K-28", "Coverage row(s) disagreeing with the register:",
+                        [f"§{m.group(1)} says {m.group(2)}, register holds "
+                         f"{held(m) if held(m) is not None else 'no such section'}"
+                         for m in wrong],
+                        "every Coverage row matches the register")
 
     tag_plane(ctx)
     owned_figures(ctx)
@@ -499,4 +499,4 @@ def run(ctx: Context) -> None:
     aperture_placements(ctx)
     excluded_by_name_keys(ctx)
     device_region_executability(ctx)
-    rep.line()
+    reporter.line()

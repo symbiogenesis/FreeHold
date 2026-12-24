@@ -92,8 +92,8 @@ def _sail_state(raw: str, name: str) -> tuple[list[int] | None, str]:
 
 
 def run(ctx: Context) -> None:
-    rep = ctx.rep
-    rep.line(HEADING)
+    reporter = ctx.reporter
+    reporter.line(HEADING)
 
     findings: list[str] = []
     texts: dict[str, str] = {}
@@ -134,8 +134,8 @@ def run(ctx: Context) -> None:
             else:
                 decided += 1
 
-    rep.report("K-91", "known answer(s) the two FIPS 202 transcriptions disagree about:",
-               findings,
-               f"the {decided} known answer(s) {GALLINA} and {SAIL} both quote are the "
-               f"same {LANES}-lane state, read through each file's own order")
-    rep.line()
+    reporter.report("K-91", "known answer(s) the two FIPS 202 transcriptions disagree about:",
+                    findings,
+                    f"the {decided} known answer(s) {GALLINA} and {SAIL} both quote are the "
+                    f"same {LANES}-lane state, read through each file's own order")
+    reporter.line()

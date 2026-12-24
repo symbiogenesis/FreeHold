@@ -75,14 +75,14 @@ def freeze_delta(ctx: Context) -> None:
     2. Every count-word restatement of the total, instrumented, and bounded counts in
        `DELTA_FIGURES` matches the partition.
     """
-    rep, reg = ctx.rep, ctx.reg
+    reporter, requirements = ctx.reporter, ctx.requirements
     label = "delta item(s) the freeze contract does not account for exactly once:"
 
-    items = _delta_items(reg.body.get(DELTA_OWNER, ""))
+    items = _delta_items(requirements.body.get(DELTA_OWNER, ""))
     marks = [mark for mark, _ in items]
     if not items or marks != list(DELTA_MARKS[:len(items)]):
         ctx.shared["delta_items"] = 0
-        rep.report("K-70", label, [
+        reporter.report("K-70", label, [
             f"{DELTA_OWNER} enumerates "
             + (", ".join(f"({mark})" for mark in marks) or "nothing this rule reads")
             + ", which is not the run of markers its closed delta is written in, so "
@@ -102,7 +102,7 @@ def freeze_delta(ctx: Context) -> None:
     ]
     if any(unreadable):
         ctx.shared["delta_items"] = 0
-        rep.report("K-70", label, unreadable)
+        reporter.report("K-70", label, unreadable)
         return
 
     instrumented = {m.group(1) for m in INSTRUMENT_ROW_RE.finditer(instrument)}
@@ -144,8 +144,8 @@ def freeze_delta(ctx: Context) -> None:
                             f"{DELTA_OWNER}'s enumeration gives '{stated[which]}'")
 
     ctx.shared["delta_items"] = len(items)
-    rep.report("K-70", label, findings,
-               f"all {len(items)} items of {DELTA_OWNER}'s closed delta are accounted "
-               f"for once, {len(covered['instrumented'])} by the §1 instrument table and "
-               f"{len(covered['bounded'])} by §10's boundary bullets, and the "
-               f"{len(DELTA_FIGURES)} restatements of that shape agree")
+    reporter.report("K-70", label, findings,
+                    f"all {len(items)} items of {DELTA_OWNER}'s closed delta are accounted "
+                    f"for once, {len(covered['instrumented'])} by the §1 instrument table and "
+                    f"{len(covered['bounded'])} by §10's boundary bullets, and the "
+                    f"{len(DELTA_FIGURES)} restatements of that shape agree")

@@ -646,8 +646,8 @@ def _checker_stops_after_the_rules_group() -> None:
             # a part a group measures inside itself, as the generated group does its rows
             with ctx.clock.timing("row", f"{name}'s part"):
                 for rule in rules:
-                    ctx.rep.report(rule, "finding(s):",
-                                   ["seeded"] if rule == "K-02" else [], "held")
+                    ctx.reporter.report(rule, "finding(s):",
+                                        ["seeded"] if rule == "K-02" else [], "held")
         return SimpleNamespace(__name__=f"vos.checks.{name}", run=run)
 
     declared = (("first", ("K-01",)), ("second", ("K-02", "K-03")),
@@ -922,14 +922,14 @@ def _repair_snapshots_share_only_unchanged_inputs() -> None:
         with patch.object(selftest.corpus_mod, "load", side_effect=AssertionError("unexpected read")):
             plain = selftest._header_context(root, snapshot=original)
             fixing = selftest._header_context(root, fix=True, snapshot=original)
-        ensure(plain.corpus is original.corpus and fixing.reg is original.reg
-               and fixing.art is original.art and fixing.fix and not plain.fix,
+        ensure(plain.corpus is original.corpus and fixing.requirements is original.requirements
+               and fixing.artifacts is original.artifacts and fixing.fix and not plain.fix,
                "explicit immutable facts must be shared across distinct repair decisions")
         fixing.fixed["fixture.md"] = "repair"
         fixing.shared["state"] = "private"
-        fixing.rep.report("fixture", "fault", ["private finding"])
-        ensure(not plain.fixed and not plain.shared and not plain.rep.findings
-               and not original.fixed and not original.rep.findings,
+        fixing.reporter.report("fixture", "fault", ["private finding"])
+        ensure(not plain.fixed and not plain.shared and not plain.reporter.findings
+               and not original.fixed and not original.reporter.findings,
                "shared input snapshots must not share decisions or queued writes")
         path = root / "fixture.md"
         before = path.stat()

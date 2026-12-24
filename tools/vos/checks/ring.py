@@ -90,13 +90,13 @@ def _definition(text: str, name: str) -> str | None:
 
 
 def run(ctx: Context) -> None:
-    rep = ctx.rep
-    rep.line(HEADING)
+    reporter = ctx.reporter
+    reporter.line(HEADING)
 
     findings: list[str] = []
     owners = 0
     try:
-        wanted = emitter.emit(ctx.root, register=ctx.reg)
+        wanted = emitter.emit(ctx.root, register=ctx.requirements)
         owners = len(emitter.OWNED_ENTRIES)
     except emitter.RingError as exc:
         findings.append(f"{emitter.ARTIFACT} cannot be emitted: {exc}")
@@ -129,11 +129,11 @@ def run(ctx: Context) -> None:
                     f"either an owner moved and the artifact was not regenerated, or "
                     f"the artifact was edited by hand")
 
-    rep.report("K-89", "generated interface artifact(s) adrift from an owner:", findings,
-               f"{emitter.ARTIFACT} is what `{REPAIR}` writes from "
-               f"{emitter.DECLARATION} and the {owners} register entries it reads")
+    reporter.report("K-89", "generated interface artifact(s) adrift from an owner:", findings,
+                    f"{emitter.ARTIFACT} is what `{REPAIR}` writes from "
+                    f"{emitter.DECLARATION} and the {owners} register entries it reads")
     _encoding(ctx, wanted)
-    rep.line()
+    reporter.line()
 
 
 def _ladder(entry: str, emitted: str, findings: list[str]) -> None:
@@ -270,7 +270,7 @@ def _encoding(ctx: Context, emitted: str | None) -> None:
     emitter that did not run is this rule's own fail-closed finding, named as such: K-89
     says why, and a green line here would claim agreement with §4.2 over nothing.
     """
-    rep = ctx.rep
+    reporter = ctx.reporter
     findings: list[str] = []
     profile = ctx.text(PROFILE)
 
@@ -291,9 +291,9 @@ def _encoding(ctx: Context, emitted: str | None) -> None:
             _ladder(entry.group(0), emitted, findings)
         _members(profile, emitted, findings)
 
-    rep.report("K-99", "statement(s) of the wire encoding the emitter and the profile "
-               "disagree on:", findings,
-               f"{emitter.ARTIFACT}'s width ladder is the one {LADDER_ENTRY}'s rungs "
-               f"give, and its two encoded sizes spend one declared width on each of "
-               f"{DESCRIPTOR_ENTRY}'s {len(_DESCRIPTOR)} descriptor members and each of "
-               f"`{BUFFER_ROW}`'s {len(_BUFFER_REF)}")
+    reporter.report("K-99", "statement(s) of the wire encoding the emitter and the profile "
+                    "disagree on:", findings,
+                    f"{emitter.ARTIFACT}'s width ladder is the one {LADDER_ENTRY}'s rungs "
+                    f"give, and its two encoded sizes spend one declared width on each of "
+                    f"{DESCRIPTOR_ENTRY}'s {len(_DESCRIPTOR)} descriptor members and each of "
+                    f"`{BUFFER_ROW}`'s {len(_BUFFER_REF)}")

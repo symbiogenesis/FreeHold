@@ -196,16 +196,16 @@ COSTATED: list[tuple[str, list[tuple[str, str]]]] = [
 def _site_text(ctx: Context, where: str) -> str:
     """What a site is held against: an entry's own lines, or a document's text."""
     if where.startswith("R-"):
-        reg = ctx.reg
-        parts = [reg.body.get(where, ""), reg.accept_text.get(where, "")]
-        parts += [lines.get(where, "") for lines in reg.confers.values()]
+        requirements = ctx.requirements
+        parts = [requirements.body.get(where, ""), requirements.accept_text.get(where, "")]
+        parts += [lines.get(where, "") for lines in requirements.confers.values()]
         return " ".join(p for p in parts if p)
     return ctx.text(where)
 
 
 def run(ctx: Context) -> None:
-    rep = ctx.rep
-    rep.line(HEADING)
+    reporter = ctx.reporter
+    reporter.line(HEADING)
 
     findings: list[str] = []
     sites = 0
@@ -220,7 +220,7 @@ def run(ctx: Context) -> None:
             findings.append(f"{fact}: " + "; ".join(moved) +
                             f" (the sites stating it together: {siblings})")
 
-    rep.report("K-68", "co-stated fact(s) with a moved site:", findings,
-               f"all {len(COSTATED)} co-stated facts stand at every one of their "
-               f"{sites} sites")
-    rep.line()
+    reporter.report("K-68", "co-stated fact(s) with a moved site:", findings,
+                    f"all {len(COSTATED)} co-stated facts stand at every one of their "
+                    f"{sites} sites")
+    reporter.line()

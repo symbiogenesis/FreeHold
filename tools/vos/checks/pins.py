@@ -311,8 +311,8 @@ BINDINGS: list[tuple[str, str, Callable[[str], str], str]] = [
 
 
 def run(ctx: Context) -> None:
-    rep = ctx.rep
-    rep.line(HEADING)
+    reporter = ctx.reporter
+    reporter.line(HEADING)
     target = ctx.target_rule
     if target == "K-118":
         _dev_tools(ctx)
@@ -324,7 +324,7 @@ def run(ctx: Context) -> None:
         _pins(ctx)
         _dev_tools(ctx)
         _bindings(ctx)
-    rep.line()
+    reporter.line()
 
 
 def _bindings(ctx: Context) -> None:
@@ -350,10 +350,10 @@ def _bindings(ctx: Context) -> None:
                 f"{file}'s {label} is {stated} and the index carries {path} at "
                 f"{carried}; regenerate it from a checkout at the gitlink, which "
                 "re-derives what was read there and is never a token repair")
-    ctx.rep.report("K-116", "tool-consumed RTL binding(s) that disagree with the gitlink "
-                   "they were derived through:", findings,
-                   f"the {len(BINDINGS)} tool-consumed RTL binding(s) record the commits "
-                   "the index carries for their gitlinks")
+    ctx.reporter.report("K-116", "tool-consumed RTL binding(s) that disagree with the gitlink "
+                        "they were derived through:", findings,
+                        f"the {len(BINDINGS)} tool-consumed RTL binding(s) record the commits "
+                        "the index carries for their gitlinks")
 
 
 def _dev_tools(ctx: Context) -> None:
@@ -363,12 +363,12 @@ def _dev_tools(ctx: Context) -> None:
     if expected is not None and expected != text:
         if ctx.fix and not findings:
             ctx.fixed[devtools.RECORD] = expected
-            ctx.rep.line(f"fixed: {devtools.RECORD} generated development-tool view")
+            ctx.reporter.line(f"fixed: {devtools.RECORD} generated development-tool view")
         else:
             findings.append(f"{devtools.RECORD}'s development-tool view is stale; "
                             f"regenerate from {devtools.DATA} without changing reviewed identities")
-    ctx.rep.report("K-118", "unreadable or stale development-tool review(s):", findings,
-                   "dependency owners agree with authored licence reviews and their generated view")
+    ctx.reporter.report("K-118", "unreadable or stale development-tool review(s):", findings,
+                        "dependency owners agree with authored licence reviews and their generated view")
 
 
 def _sources(ctx: Context, named: list[tuple[str, str, pins_mod.Pin]]) -> Iterator[tuple[str, str, list[bool]]]:
@@ -454,7 +454,7 @@ def _sources(ctx: Context, named: list[tuple[str, str, pins_mod.Pin]]) -> Iterat
 
 def _pins(ctx: Context) -> None:
     """K-81: the record's pin table against the index, and every restatement against it."""
-    rep, sh = ctx.rep, ctx.shared
+    reporter, sh = ctx.reporter, ctx.shared
     label = "upstream pin(s) that disagree with the gitlink that owns them:"
     record = pins_mod.RECORD
 
@@ -468,7 +468,7 @@ def _pins(ctx: Context) -> None:
     if read.fault is not None or not gitlinks:
         sh["record_pins"] = 0
         sh["pin_restatements"] = 0
-        rep.report("K-81", label, [
+        reporter.report("K-81", label, [
             read.fault,
             f"the git index carries no gitlink at all, so {record}'s pin table would "
             "be held against nothing" if not gitlinks else None,
@@ -529,10 +529,10 @@ def _pins(ctx: Context) -> None:
 
     sh["record_pins"] = len(read.rows)
     sh["pin_restatements"] = held
-    rep.report("K-81", label, findings,
-               f"the {len(read.rows)} upstream pins {record} records are the commits "
-               f"the index carries, and the {held} sites restating one state the same "
-               "id")
+    reporter.report("K-81", label, findings,
+                    f"the {len(read.rows)} upstream pins {record} records are the commits "
+                    f"the index carries, and the {held} sites restating one state the same "
+                    "id")
 
 
 def _restatements(ctx: Context, rows: list[pins_mod.Pin],

@@ -448,8 +448,8 @@ def _malformed(pair: Pair) -> str:
 
 
 def run(ctx: Context) -> None:
-    rep = ctx.rep
-    rep.line(HEADING)
+    reporter = ctx.reporter
+    reporter.line(HEADING)
 
     texts, findings = _texts(ctx)
 
@@ -491,9 +491,9 @@ def run(ctx: Context) -> None:
         decided += 1
         values += pair["size"]
 
-    rep.report("K-107", "published constant(s) two transcriptions disagree about:",
-               findings,
-               f"the {decided} published constant(s) this rule pairs between the "
-               f"Gallina references and the curated model are the same {values} "
-               f"value(s), read through each side's own order")
-    rep.line()
+    reporter.report("K-107", "published constant(s) two transcriptions disagree about:",
+                    findings,
+                    f"the {decided} published constant(s) this rule pairs between the "
+                    f"Gallina references and the curated model are the same {values} "
+                    f"value(s), read through each side's own order")
+    reporter.line()

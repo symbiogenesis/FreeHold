@@ -61,7 +61,7 @@ def _growth_does_not_reclassify_counts() -> None:
         ctx = _context(root)
         before: list[str] | None = None
         for size in (3, 14, 17, 157, 17000):
-            ctx.q = {"cj-specs": size, "type-obligations": size}
+            ctx.quantities = {"cj-specs": size, "type-obligations": size}
             findings = counts.unheld_counts(ctx)
             ensure(len(findings) == 1 and "Seventeen" in findings[0],
                    f"only the explicit live inventory statement is a candidate: {findings}")

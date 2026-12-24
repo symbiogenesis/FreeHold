@@ -48,12 +48,12 @@ def _citations() -> None:
                "~~~\nCJ-T R-01-001\n~~~\n")
     missing = _views({CROWN_JEWELS: example})
     for rule in ("K-14", "K-17"):
-        ensure(any(f"FAIL {rule}: 1 " in line for line in missing.rep.out),
-               f"{rule} must ignore fenced citations and identifier prefixes: {missing.rep.out}")
+        ensure(any(f"FAIL {rule}: 1 " in line for line in missing.reporter.out),
+               f"{rule} must ignore fenced citations and identifier prefixes: {missing.reporter.out}")
     present = _views({CROWN_JEWELS: example + "(CJ-T), R-01-001.\n"})
     for rule in ("K-14", "K-17"):
-        ensure(any(f"ok {rule}:" in line for line in present.rep.out),
-               f"{rule} must accept complete citations: {present.rep.out}")
+        ensure(any(f"ok {rule}:" in line for line in present.reporter.out),
+               f"{rule} must accept complete citations: {present.reporter.out}")
 
 
 def _companion_rows() -> None:
@@ -63,10 +63,10 @@ def _companion_rows() -> None:
                       "| `real` | R-01-001 |\n## 6. Excluded\n"
                       "~~~\n| demo | sample |\n~~~\n| real | item |\n"),
     })
-    ensure(ctx.art.absence_ids == ["A-01"], "a displayed absence cannot require a binding")
-    ensure(ctx.art.csr_rows == {"5.1": ["| `real` | R-01-001 |"]},
+    ensure(ctx.artifacts.absence_ids == ["A-01"], "a displayed absence cannot require a binding")
+    ensure(ctx.artifacts.csr_rows == {"5.1": ["| `real` | R-01-001 |"]},
            "a fenced heading cannot end the active CSR section")
-    ensure(ctx.art.exclusion_rows == ["| real | item |"], "only live exclusions count")
+    ensure(ctx.artifacts.exclusion_rows == ["| real | item |"], "only live exclusions count")
 
 
 def _matrix_repair() -> None:
@@ -77,16 +77,16 @@ def _matrix_repair() -> None:
             "The modes are **proved** where established.\n")
     cell = "| `B-01` | `P-1` | live | proved | R-01-001 | partial |  \n"
     missing = _views({CROWN_JEWELS: _INVENTORY, COVERAGE_MATRIX: body})
-    ensure(any("B-01 by P-1 has no cell" in line for line in missing.rep.out),
+    ensure(any("B-01 by P-1 has no cell" in line for line in missing.reporter.out),
            "a fenced cell cannot fill a missing boundary and property pair")
     for newline in ("\n", "\r\n"):
         raw = (body + cell).replace("\n", newline)
         ctx = _views({CROWN_JEWELS: _INVENTORY, COVERAGE_MATRIX: raw}, fix=True)
-        ensure(ctx.art.cm_bounds == ["B-01"] and ctx.art.cm_props == ["P-1"]
-               and not ctx.art.cm_twice, "fenced examples cannot expand or duplicate the matrix")
-        ensure(len(ctx.art.cj_rows) == 1 and ctx.shared["cm_theorem_premises"] == 1,
+        ensure(ctx.artifacts.cm_bounds == ["B-01"] and ctx.artifacts.cm_props == ["P-1"]
+               and not ctx.artifacts.cm_twice, "fenced examples cannot expand or duplicate the matrix")
+        ensure(len(ctx.artifacts.cj_rows) == 1 and ctx.shared["cm_theorem_premises"] == 1,
                "only live specifications and theorem premises determine the standing")
-        ensure(any("ok K-74:" in line for line in ctx.rep.out),
+        ensure(any("ok K-74:" in line for line in ctx.reporter.out),
                "a fenced discharge vocabulary cannot override the live vocabulary")
         expected = (body + cell.replace("partial", "authored")).replace("\n", newline)
         ensure(ctx.fixed.get(COVERAGE_MATRIX) == expected,

@@ -15,8 +15,8 @@ REGISTER = "# Register\n\n## §1\n\n**R-01-001** MUST x.\n· Trace: t\n"
 
 def _context(root: Path, fix: bool = False) -> Context:
     docs = corpus.load(root)
-    return Context(root=root, corpus=docs, reg=read_register(docs),
-                   art=read_artifacts(docs), rep=Reporter(), fix=fix)
+    return Context(root=root, corpus=docs, requirements=read_register(docs),
+                   artifacts=read_artifacts(docs), reporter=Reporter(), fix=fix)
 
 
 def _files(plan: str) -> dict[str, str]:
@@ -49,13 +49,13 @@ def _legacy_cells_migrate_once() -> None:
     with sandbox_tree(_files(plan)) as root:
         stale = _context(root)
         estimates.run(stale)
-        ensure(any(line.startswith("FAIL K-35:") for line in stale.rep.out),
+        ensure(any(line.startswith("FAIL K-35:") for line in stale.reporter.out),
                "read-only checking must refuse a stale midpoint")
         ctx = _context(root, fix=True)
         estimates.run(ctx)
         ensure(ctx.fixed.get(PLAN) == expected,
                f"migration must remove only shares and repair the midpoint: {ctx.fixed!r}")
-        ensure(any(line.startswith("ok K-35:") for line in ctx.rep.out),
+        ensure(any(line.startswith("ok K-35:") for line in ctx.reporter.out),
                "repair mode must decide the repaired midpoint for the rule registry")
     with sandbox_tree(_files(expected)) as root:
         ctx = _context(root, fix=True)
@@ -78,7 +78,7 @@ def _grand_total_change_keeps_other_cells() -> None:
         ensure("21 h · 100% · 3 h complete · open range 12–24 h." in repaired,
                "aggregate scope must still follow the changed estimate")
         ensure(not any(line.startswith(("fixed: A:", "fixed: B:", "fixed: C:"))
-                       for line in ctx.rep.out), "only the aggregate needs repair")
+                       for line in ctx.reporter.out), "only the aggregate needs repair")
 
 
 def _malformed_cells_report_instead_of_crashing() -> None:
@@ -207,7 +207,7 @@ def _missing_work_owner_preserves_its_values() -> None:
     with sandbox_tree(_files(plan)) as root:
         ctx = _context(root, fix=True)
         estimates.run(ctx)
-        ensure(any(line.startswith("FAIL K-96:") for line in ctx.rep.out),
+        ensure(any(line.startswith("FAIL K-96:") for line in ctx.reporter.out),
                "missing work-order ownership must remain a finding")
         repaired = ctx.fixed[PLAN]
         ensure("| Remaining h | 3 |" in repaired, "independent valid measures still repair")
@@ -308,7 +308,7 @@ def _invalid_records_never_rewrite_calibration() -> None:
         with sandbox_tree(_files(invalid)) as root:
             ctx = _context(root, fix=True)
             estimates.run(ctx)
-            ensure(any(line.startswith("FAIL K-96:") for line in ctx.rep.out),
+            ensure(any(line.startswith("FAIL K-96:") for line in ctx.reporter.out),
                    "invalid records must remain findings")
             ensure(not ctx.fixed, "invalid records must not overwrite calibrated evidence")
 

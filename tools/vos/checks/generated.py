@@ -812,8 +812,8 @@ def publish_composition_repairs(ctx: Context, write: Callable[[str, str], None],
         except OSError:
             aliased = True
         if aliased:
-            ctx.rep.report("K-88", "aliased generated composition output:",
-                           [f"{row.path} must name its own file before repair"])
+            ctx.reporter.report("K-88", "aliased generated composition output:",
+                                [f"{row.path} must name its own file before repair"])
             for path in COMPOSITION_REPAIRS:
                 ctx.fixed.pop(path, None)
             return
@@ -825,17 +825,17 @@ def publish_composition_repairs(ctx: Context, write: Callable[[str, str], None],
             with ctx.clock.timing("row", row.path):
                 reading = _composition_row(ctx, row, project, bindings)
             if row.path not in ctx.fixed and reading.findings:
-                ctx.rep.report("K-88", "composition output could not be repaired:",
-                               reading.findings)
+                ctx.reporter.report("K-88", "composition output could not be repaired:",
+                                    reading.findings)
         if row.path in ctx.fixed:
             body = ctx.fixed[row.path]
             write(row.path, body)
-            ctx.rep.line(f"fixed: {row.path} rewritten by its generator, {len(body.encode('utf-8'))} bytes")
+            ctx.reporter.line(f"fixed: {row.path} rewritten by its generator, {len(body.encode('utf-8'))} bytes")
 
 
 def run(ctx: Context) -> None:
-    rep = ctx.rep
-    rep.line(HEADING)
+    reporter = ctx.reporter
+    reporter.line(HEADING)
 
     findings: list[str] = []
     fixed: list[str] = []
@@ -886,7 +886,7 @@ def run(ctx: Context) -> None:
     provenance = "; ".join(f"{name}: {ctx.shared[key]}" for name, key in (
         ("signature staging", "signature_provenance"), ("chain staging", "chain_provenance"))
         if key in ctx.shared)
-    rep.report(
+    reporter.report(
         "K-88", "generated artifact(s) that are not what their generator wrote:",
         findings,
         f"all {len(GENERATED) - (len(CHAIN_PATHS) if absent else 0)} present generated "
@@ -899,5 +899,5 @@ def run(ctx: Context) -> None:
         f"guest or external-input regeneration remains `{guest}`; the rank-48 receipt "
         f"has source/result provenance checked here, without rerunning its external inputs")
     for line in fixed:
-        rep.line(line)
-    rep.line()
+        reporter.line(line)
+    reporter.line()
