@@ -88,12 +88,14 @@ _start:
         li      t5, 28
         li      t6, 0x141
         cld     t2, c10[t1 << 3]
+        bnez    t5, fail
 
         # And the store side of the same bound.
         li      gp, 7
         li      t5, 28
         li      t6, 0x141
         csd     t0, c10[t1 << 3]
+        bnez    t5, fail
 
         # An index the offset-then-dereference pair could not have represented:
         # still a length violation on the authority, and still at the access,
@@ -103,6 +105,7 @@ _start:
         li      t5, 28
         li      t6, 0x141
         cld     t2, c10[t1 << 3]
+        bnez    t5, fail
 
         # The authority is checked for the permission the access needs, exactly
         # as a displaced access is: a read-only view stores nowhere.
@@ -113,6 +116,7 @@ _start:
         li      t5, 28
         li      t6, 0x173
         csd     t0, c11[t1 << 3]
+        bnez    t5, fail
 
         # An integer in the base register is an untagged capability, so an
         # indexed access through it faults where it is rather than reaching
@@ -121,16 +125,19 @@ _start:
         li      t5, 28
         li      t6, 2
         cld     t2, cnull[t1 << 3]
+        bnez    t5, fail
 
         li      gp, 0
         j       pass
 
 # The handler resumes the interrupted program past the faulting instruction.
 handler:
+        beqz    t5, fail
         csrr    t4, mcause
         bne     t4, t5, fail
         csrr    t4, mtval
         bne     t4, t6, fail
+        li      t5, 0           # Only a checked trap clears the expected cause.
         csrr    t4, mepc
         addi    t4, t4, 4
         csrw    mepc, t4

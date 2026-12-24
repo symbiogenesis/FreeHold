@@ -217,6 +217,7 @@ _start:
         li      t5, 28
         li      t6, 801
         ld      t2, 0(c25)
+        bnez    t5, fail
 
         li      gp, 0
         j       pass
@@ -226,10 +227,12 @@ _start:
 # resumes past the faulting instruction: MEPCC is not sealed on the way in, so
 # its integer view can be advanced and `mret` returns through it.
 handler:
+        beqz    t5, fail
         csrr    t4, mcause
         bne     t4, t5, fail
         csrr    t4, mtval
         bne     t4, t6, fail
+        li      t5, 0           # Only a checked trap clears the expected cause.
         csrr    t4, mepc
         addi    t4, t4, 4
         csrw    mepc, t4

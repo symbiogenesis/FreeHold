@@ -68,6 +68,7 @@ _start:
         li      t5, 5
         li      t6, OTP
         ld      t1, 0(c10)
+        bnez    t5, fail
 
         # And the lifecycle burn door does not answer either. This is the check
         # worth having a program for: a store here is the one access in the
@@ -78,6 +79,7 @@ _start:
         li      t5, 7
         li      t6, OTP
         sd      zero, 0(c10)
+        bnez    t5, fail
 
         # The entropy root's draw door. There is no reduced-rate answer and no
         # last-known-good one anywhere in this device (R-15-241b), and from here
@@ -88,6 +90,7 @@ _start:
         li      t5, 5
         li      t6, TRNG
         ld      t1, 0(c11)
+        bnez    t5, fail
 
         # The counter file. A read of a monotonic counter is not a way in, and
         # neither is the advance door: a counter an application core could
@@ -97,11 +100,13 @@ _start:
         li      t5, 5
         li      t6, CTR
         ld      t1, 0(c12)
+        bnez    t5, fail
 
         li      gp, 5
         li      t5, 7
         li      t6, CTR
         sd      zero, 0(c12)
+        bnez    t5, fail
 
         # The watchdog, in both directions. The pet door is the one a wedged
         # core would want and the one a wedged core must not have: pets are
@@ -111,11 +116,13 @@ _start:
         li      t5, 5
         li      t6, WDT
         ld      t1, 0(c13)
+        bnez    t5, fail
 
         li      gp, 7
         li      t5, 7
         li      t6, WDT
         sd      zero, 0(c13)
+        bnez    t5, fail
 
         # A capability-width access is not a way in either. There is nothing in
         # any of these windows a tag could be loaded out of and nothing an
@@ -124,6 +131,7 @@ _start:
         li      t5, 5
         li      t6, OTP
         lc      c14, 0(c10)
+        bnez    t5, fail
 
         # Nor is a narrower one. The refusal is the window's rather than one
         # register's, so it does not turn on the width a requester happens to
@@ -132,6 +140,7 @@ _start:
         li      t5, 5
         li      t6, CTR
         lw      t1, 0(c12)
+        bnez    t5, fail
 
         # The last doubleword of a window answers as the first does: the whole
         # region is refused, not one address inside it.
@@ -141,6 +150,7 @@ _start:
         li      t5, 5
         li      t6, WDT_TOP
         ld      t1, 0(c15)
+        bnez    t5, fail
 
         # The contrast that makes the refusal the slave's. One page above the
         # last window is IO memory no device claims, and it reads as zero rather
@@ -162,10 +172,12 @@ _start:
 # resumes past the faulting instruction: MEPCC is not sealed on the way in, so
 # its integer view can be advanced and `mret` returns through it.
 handler:
+        beqz    t5, fail
         csrr    t4, mcause
         bne     t4, t5, fail
         csrr    t4, mtval
         bne     t4, t6, fail
+        li      t5, 0           # Only a checked trap clears the expected cause.
         csrr    t4, mepc
         addi    t4, t4, 4
         csrw    mepc, t4

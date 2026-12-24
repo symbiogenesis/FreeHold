@@ -118,6 +118,7 @@ _start:
         li      t5, 28
         li      t6, 499
         cbo.scrub (c15)
+        bnez    t5, fail
 
         # Read permission is owed first and separately, because the scrub reads
         # before it writes.
@@ -127,6 +128,7 @@ _start:
         li      t5, 28
         li      t6, 530
         cbo.scrub (c16)
+        bnez    t5, fail
 
         # And only over an array that carries the code it verifies. A device
         # register has no codeword to scrub, so IO memory refuses it at the PMA
@@ -139,6 +141,7 @@ _start:
         li      t5, 7
         li      t6, 0x2100000
         cbo.scrub (c17)
+        bnez    t5, fail
 
         # `vmclear` clears the vector register file, the vector CSRs, the matrix
         # unit's architectural state, and the class's scratchpad in one
@@ -309,10 +312,12 @@ scan:
 # resumes past the faulting instruction: MEPCC is not sealed on the way in, so
 # its integer view can be advanced and `mret` returns through it.
 handler:
+        beqz    t5, fail
         csrr    t4, mcause
         bne     t4, t5, fail
         csrr    t4, mtval
         bne     t4, t6, fail
+        li      t5, 0           # Only a checked trap clears the expected cause.
         csrr    t4, mepc
         addi    t4, t4, 4
         csrw    mepc, t4
