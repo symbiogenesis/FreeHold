@@ -1,0 +1,16 @@
+{
+  "files": {
+    "driver.py.txt": {
+      "bytes": 5464,
+      "encoding": "identity",
+      "path": "driver.py.txt",
+      "sha256": "be7b8d6225da3e8a6603b18c3886305f5b5fa761b354fb33fefec5b44651d73d"
+    },
+    "erase.json": {
+      "bytes": 111507,
+      "encoding": "identity",
+      "path": "erase.json",
+      "sha256": "a7f66e6c130eba7ad0b50872e7a964ddb87f909011055ff02c1df627cab6a7b2"
+    }
+  }
+}

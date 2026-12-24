@@ -1,0 +1,266 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Run the finite two-image replay with authenticated native fixture inputs."""
+import concurrent.futures
+import os
+import json
+import shutil
+import struct
+import subprocess
+import sys
+from pathlib import Path
+
+root, work, compiler, simulator, export = [Path(arg).resolve() for arg in sys.argv[1:]]
+sys.path.insert(0, str(root / "tools"))
+from tests.test_storage_typed_device import _build, FIXED
+from vos import asm, compiler_diff, compiler_provenance, image, receipts, trace
+
+storage = root / "components/storage"
+profile = root / "model/config/verifiedos.json"
+placement = root / "docs/implementation/retained-evidence/m53d-numeric-updater-lowering-20261129/composition.json"
+inputs = [profile, placement, root / "tools/tests/test_storage_typed_device.py",
+          *[root / f"tools/vos/{name}.py" for name in ("asm", "compiler_diff", "compiler_provenance", "image", "trace")],
+          *sorted(p for base in (storage, root / "kernel", root / "components/supervisor")
+                  for p in base.rglob("*") if p.suffix in (".c", ".h"))]
+
+
+def require(condition, error):
+    if not condition:
+        raise ValueError(error)
+
+
+def identities():
+    return {p.relative_to(root).as_posix(): receipts.digest(p) for p in inputs}
+
+
+def exchange(native):
+    rows = []
+    for i, line in enumerate(native.splitlines()):
+        fields = line.split()
+        slot, owner, epoch, context, generation, pinned = map(int, fields[:6])
+        key, data, mac, extent, cipher, digest = map(bytes.fromhex, fields[6:])
+        domain, space, kind, obj, attr, version = struct.unpack(">6Q", key)
+        require((space, kind, obj, attr, version) == (0, 0, 7, 0, 1 + i % 2), "key")
+        require((slot, owner, epoch, context, generation, pinned) ==
+                (i // 2, 7, 1, 1, 2 + i % 2, int(i == 2)), "admission")
+        require(tuple(map(len, (data, mac, extent, cipher, digest))) == (39, 32, 96, 39, 32), "widths")
+        magic, block, length, node, gen, key_epoch, leaf = struct.unpack("<8s4Q2I", extent[:48])
+        require((magic, length, gen, key_epoch, leaf) == (b"VOSEXT01", 39, generation, 1, 0), "extent")
+        nonce = struct.pack("<Q", gen) + node.to_bytes(3, "little") + bytes([key_epoch * 2 + leaf])
+        aad = struct.pack("<8s5Q2I", b"VOSEXTA1", domain, key_epoch, block, node, gen, leaf, 0)
+        header = struct.pack("<8s4Q3I", b"VOSTRES2", owner, epoch, context, generation, slot, length, pinned)
+        row = data.ljust(64, b"\0") + header + key + mac + extent[64:] + digest + extent[48:64] + cipher + nonce + aad
+        require(len(row) == 383, "row")
+        rows.append(row + b"\0")
+    require(len(rows) == 4 and rows[0][116:124] != rows[2][116:124], "domains")
+    for a, b in zip(rows[:2], rows[2:], strict=True):
+        require(a[:39] == b[:39] and a[196:228] != b[196:228] and a[228:260] != b[228:260], "separation")
+    return rows
+
+
+def compile_unit(name, source):
+    case = work / name
+    case.mkdir()
+    flags = [str(compiler), "-Werror", "-fverifiedos-typed", "-DVOS_STORAGE_TARGET",
+             f"-I{storage / 'include'}", f"-I{storage / 'test'}",
+             "-fverifiedos-profile", str(profile), "-fverifiedos-composition", str(placement)]
+    compiled = compiler_diff.compile_c(flags, source, case, timeout=180)
+    require(compiled.stream is not None, compiled.diagnostics)
+    return compiled
+
+
+def launch(name, compiled, entry, regions, tracing, selected=None):
+    case = work / name
+    case.mkdir()
+    setup = "" if selected is None else f"    li a1, {selected}\n"
+    memory = "\n.data\n"
+    for arg, (label, size) in enumerate(regions, 10):
+        setup += f"""    li t0, {label}
+    csetaddr c{arg}, c4, t0
+    li t1, {size}
+    csetbounds c{arg}, c{arg}, t1
+    cgetlen t2, c{arg}
+    bne t1, t2, bad_layout
+"""
+        memory += f"    .balign {size}\n{label}:\n"
+        if label == "rows":
+            data = b"".join(rows)
+            memory += "    .byte " + ",".join(map(str, data)) + "\n"
+            size -= len(data)
+        memory += f"    .space {size}\n"
+    setup += f"    call {entry}\n    j done\nbad_layout:\n    li a0, 254\ndone:"
+    prologue = compiler_diff.PROLOGUE.replace("        call    main", setup)
+    program = compiler_diff.compose(compiled.stream, prologue) + memory
+    sections, syms, start = asm.Assembler(program, name, data_base=0x80020000).assemble()
+    require(sections[0].addr + len(sections[0].data) <= sections[1].addr, "text overlap")
+    elf = case / "exchange.elf"
+    image.write_elf(elf, sections, syms, start)
+    command = [str(simulator), "--config", str(profile), "--inst-limit", "100000000"]
+    if tracing:
+        command.append("--trace-commit")
+    command.append(str(elf))
+    log = case / "sail.log"
+    print(name, command, flush=True)
+    with log.open("w") as out:
+        result = subprocess.run(command, cwd=case, stdout=out, stderr=subprocess.STDOUT, timeout=1200)
+    with log.open("rb") as data:
+        data.seek(max(0, log.stat().st_size - 2048))
+        tail = data.read().decode()
+    verdict, code, detail = compiler_diff.htif_verdict(tail, result.returncode)
+    require(verdict == "pass" and code == 0, f"{verdict} {code}: {detail} {tail[-500:]}")
+    record = dict(command=command, verdict=verdict, code=code, elf_sha256=receipts.digest(elf),
+                  compiler=compiler_diff.compiled_json(compiled), text_bytes=len(sections[0].data))
+    if tracing:
+        record.update(inspect(log, syms))
+    print(name, "pass", flush=True)
+    return record
+
+
+work.mkdir(parents=True, exist_ok=False)
+bound = identities()
+provenance = compiler_provenance.read(compiler, root / compiler_provenance.LOCK)
+simulator_hash = receipts.digest(simulator)
+cc = shutil.which("cc")
+binary = _build(cc, work / "native", FIXED)
+native = subprocess.check_output([binary, "resident-export"], cwd=binary.parent, text=True, timeout=60)
+rows = exchange(native)
+regions = [("rows", 2048)]
+compiled_core = compile_unit("core", storage / "test/crypto_resident_target.c")
+with concurrent.futures.ThreadPoolExecutor(max_workers=min(4, os.process_cpu_count() or 1)) as pool:
+    runs = [pool.submit(launch, f"crypto{i}", compiled_core, "crypto_exchange", regions, False, i) for i in range(4)]
+    crypto = [run.result() for run in runs]
+require(identities() == bound and receipts.digest(simulator) == simulator_hash and
+        compiler_provenance.read(compiler, root / compiler_provenance.LOCK) == provenance, "inputs changed")
+export.mkdir(parents=True, exist_ok=False)
+result = dict(inputs=bound, compiler=provenance, development_simulator_sha256=simulator_hash,
+              native=native, native_binary_sha256=receipts.digest(binary), crypto=crypto,
+              exchange_sha256=receipts.digest_bytes(b"".join(rows)))
+(export / "crypto.json").write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")
+
+
+def excerpt(unit, first, following):
+    text = (storage / f"src/{unit}.c").read_text()
+    require(text.count(first) == text.count(following) == 1, f"ambiguous {first}")
+    i = text.index(first)
+    return text[i:text.index(following, i)]
+
+
+def owner_source():
+    return "\n".join((
+        (storage / "src/resident_reads.c").read_text(),
+        '#include "vos_storage_wire.h"',
+        excerpt("typed_entry", "static void put_word(", "static int valid_extent("),
+        excerpt("storage_typed_pio", "/* Use only stable private links", "#ifdef VOS_STORAGE_FIXED_TYPED_PIO\nint vos_storage_typed_pio_bound("),
+        excerpt("storage_typed_pio", "static uint32_t resident_pinned(", "static int publish_resident("),
+        excerpt("storage_typed_pio", "static int matches_admission(", "int vos_storage_typed_replace_resident_pio("),
+        excerpt("storage_typed_pio", "static int verify_resident(", "int vos_storage_typed_reserve_pio("),
+        excerpt("storage_publish", "static int object_digest_common(", "enum {\n    MANIFEST_ITEM_BYTES"),
+        excerpt("storage_publish", "int vos_storage_typed_object_digest(", "int vos_storage_typed_seal_extent("),
+        (storage / "test/resident_pio_target.c").read_text()))
+
+
+def inspect(log, syms):
+    registers = {}
+    marker = syms["read_window"][1]
+    calls = {syms[name][1]: name for name in (
+        "vos_resident_begin", "vos_resident_complete", "vos_storage_typed_lookup",
+        "vos_storage_typed_verify_retained_pio", "vos_storage_typed_verify_resident_pio",
+        "vos_crypto_core_keyed_digest")}
+    base, top = (syms[name][1] for name in ("__vos_stack", "__vos_stack_top"))
+    services = syms["services"][1]
+    result = []
+    active = None
+    records = trace.CommitDigest()
+    count = 0
+    with log.open() as lines:
+        for line in lines:
+            parsed = trace.parse_commit_line(line)
+            if parsed is None:
+                require(line[:2] not in {x + " " for x in "IXSCRWT"}, "malformed trace")
+                continue
+            kind, order, fields, normalized = parsed
+            records.add(normalized)
+            require(kind != "T", "trap")
+            if kind == "X":
+                reg, tag, value = fields
+                registers[reg] = tag, value
+            if kind == "I":
+                if count:
+                    require(order == previous + 1, "discontinuous order")
+                previous = order
+                count += 1
+                pc = fields[0]
+                if active and pc in calls:
+                    counters[calls[pc]] += 1
+                if pc == marker:
+                    args = [registers[i] for i in range(10, 15)]
+                    require(not any(tag for tag, value in args), "marker argument tag")
+                    start, end, output, slot, opening = (v for t, v in args)
+                    require(services <= start < end == output and end - start == 96 and
+                            output + 39 <= services + 8192 and slot == len(result) < 2,
+                            f"marker shape {args}")
+                    if opening == 1:
+                        require(active is None and (slot == 0 or start >= result[0]["output"] + 39),
+                                "overlapping service or window")
+                        active = args[:4]
+                        observed = []
+                        counters = {name: 0 for name in calls.values()}
+                        window = dict(open_order=order, slot=slot, private=start, output=output,
+                                      stack_stores=0, common_stores=0, private_stores=0, calls=counters)
+                    else:
+                        require(opening == 0 and active == args[:4], "closing marker")
+                        expected = []
+                        for _ in range(3):
+                            for payload in (b"", b"", rows[2][1:39] if slot else b"", rows[2*slot+1][:39]):
+                                expected.append((0, 0xa5))
+                                expected.extend(enumerate(payload))
+                        require(observed == expected, "wrong reply stores")
+                        begins = 3 * (slot + 1)
+                        require(counters["vos_resident_begin"] == begins and
+                                counters["vos_resident_complete"] == 12 and
+                                counters["vos_storage_typed_lookup"] == 3 + 6 * slot and
+                                counters["vos_crypto_core_keyed_digest"] == 6 + 12 * slot and
+                                counters["vos_storage_typed_verify_retained_pio"] == begins and
+                                counters["vos_storage_typed_verify_resident_pio"] == begins and
+                                window["private_stores"] and window["stack_stores"], f"activity {window}")
+                        window.update(close_order=order, verified_payload_bytes=len(observed)-12)
+                        result.append(window)
+                        active = None
+            if kind == "W" and active:
+                address, width, tag, value = fields
+                limit = address + width
+                require(width > 0, "empty write")
+                if base <= address and limit <= top:
+                    window["stack_stores"] += 1
+                elif start <= address and limit <= end:
+                    window["private_stores"] += 1
+                elif output <= address and limit <= output + 39:
+                    require(width == 1 and not tag, "reply width")
+                    observed.append((address - output, value))
+                elif services <= address and limit <= services + 8192 and limit <= start:
+                    window["common_stores"] += 1
+                else:
+                    raise ValueError(f"undeclared or overlapping store {fields}")
+    require(active is None and len(result) == 2, "missing complete windows")
+    return dict(instructions=count, trace_records=records.records, digest=records.hexdigest(), windows=result)
+
+
+regions += [("services", 8192), ("stores", 1048576), ("media", 524288)]
+source = work / "owner.c"
+source.write_text(owner_source())
+owner = launch("owner", compile_unit("clean", source), "resident_exchange", regions, True)
+require(all(w["common_stores"] == 0 for w in owner["windows"]), "common write on read")
+site = "/* BEGIN_TRAFFIC:"
+clean = source.read_text()
+require(clean.count(site) == 1, "mutation anchor")
+mutant = work / "reacquire.c"
+mutant.write_text(clean.replace(site, "o->common.reservation[holder].live = 1u;\n    " + site))
+control = launch("reacquire", compile_unit("defect", mutant), "resident_exchange", regions, True)
+require(all(w["common_stores"] == w["calls"]["vos_resident_begin"] for w in control["windows"]),
+        "common write defect survived or missed its oracle")
+require(identities() == bound and receipts.digest(simulator) == simulator_hash and
+        compiler_provenance.read(compiler, root / compiler_provenance.LOCK) == provenance, "inputs changed")
+result = dict(inputs=bound, compiler=provenance, development_simulator_sha256=simulator_hash,
+              native_binary_sha256=receipts.digest(binary), owner=owner, control=control,
+              exchange_sha256=receipts.digest_bytes(b"".join(rows)))
+export.mkdir(parents=True, exist_ok=True)
+(export / "owner.json").write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")

@@ -846,6 +846,54 @@ static int contain_versions(struct vos_resident_owner *owner, struct resident_en
     return 1;
 }
 
+static int export_resident;
+
+static void print_hex(const uint8_t *bytes, size_t length)
+{
+    for (size_t i = 0u; i < length; ++i) printf("%02x", (unsigned)bytes[i]);
+}
+
+/* Only published fixture bytes and public context identifiers cross the
+ * native boundary. Obtain both payload digests from the live successor. */
+static int export_admission(const struct vos_storage_typed_resident_receipt *r,
+                            const uint8_t *bytes)
+{
+    const struct vos_storage_typed_store *store = r->store;
+    struct vos_storage_extent extent;
+    struct vos_crypto_domain_binding binding;
+    uint8_t key[VOS_STORAGE_TYPED_KEY_BYTES];
+    uint8_t digest[VOS_CRYPTO_DIGEST_BYTES];
+    REQUIRE(vos_crypto_core_domain_binding(store->crypto, store->crypto_slot, &binding));
+    REQUIRE(vos_storage_typed_key_encode(&r->key, key, sizeof(key)));
+    REQUIRE(vos_storage_typed_lookup(store, r->identity.domain, &r->key, &extent) == VOS_TREE_FOUND);
+    REQUIRE(r->length == sizeof(payload) && extent.byte_length == r->length);
+    REQUIRE(vos_storage_typed_object_digest(store, bytes, r->length, digest));
+    REQUIRE(memcmp(digest, extent.content_digest, sizeof(digest)) == 0);
+    const uint32_t index = r->pio->store_index;
+    const uint64_t base = r->pio->profile->stores[index].first_block;
+    REQUIRE(extent.block_address >= base && extent.block_address - base < VOLUME / BLOCK);
+    const size_t offset = (size_t)(extent.block_address - base) * BLOCK;
+    uint8_t descriptor[VOS_STORAGE_EXTENT_BYTES];
+    REQUIRE(vos_storage_extent_encode(&extent, descriptor, sizeof(descriptor)));
+    printf("%u %llu %llu %llu %llu %u ", store->crypto_slot,
+           (unsigned long long)r->identity.owner, (unsigned long long)r->pio->open_epoch,
+           (unsigned long long)binding.key_context, (unsigned long long)r->identity.generation,
+           r->pinned);
+    print_hex(key, sizeof(key));
+    putchar(' ');
+    print_hex(bytes, r->length);
+    putchar(' ');
+    print_hex(r->checkpoint_mac, sizeof(r->checkpoint_mac));
+    putchar(' ');
+    print_hex(descriptor, sizeof(descriptor));
+    putchar(' ');
+    print_hex(captures[index].durable + offset, r->length);
+    putchar(' ');
+    print_hex(r->identity.root, sizeof(r->identity.root));
+    putchar('\n');
+    return !ferror(stdout);
+}
+
 static int version_check(struct capture *capture, struct resident_environment *env,
                          size_t prefix, enum edit change)
 {
@@ -991,6 +1039,10 @@ static int version_check(struct capture *capture, struct resident_environment *e
     REQUIRE(mprotect(env, prefix, PROT_READ | PROT_WRITE) == 0);
     REQUIRE(capture->reads == before + 2u && capture->changed_blocks == writes &&
             capture->flushes == flushes);
+    if (export_resident) {
+        REQUIRE(export_admission(old, payload));
+        REQUIRE(export_admission(next, replacement));
+    }
 
     if (change == CLOSE_FIRST) {
         /* A closed predecessor remains charged. It cannot cancel the peer. */
@@ -1868,6 +1920,11 @@ int main(int argc, char **argv)
     }
     if (argc == 2 && strcmp(argv[1], "versions") == 0) {
         return version_campaign() ? 0 : 1;
+    }
+    if (argc == 2 && strcmp(argv[1], "resident-export") == 0) {
+        export_resident = 1;
+        return version_controls(0u, VOS_CRYPTO_DOMAIN_SYSTEM, NEW_VERSION) &&
+               version_controls(1u, VOS_CRYPTO_DOMAIN_USER, NEW_VERSION) ? 0 : 1;
     }
     if (argc == 2 && strcmp(argv[1], "reuse") == 0) {
         return reuse_campaign(1) ? 0 : 1;

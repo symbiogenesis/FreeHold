@@ -1,0 +1,125 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Replay the typed slot-clear assembly from the resident exchange on source-bound Sail."""
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+root, exchange, work, simulator, build, export = [Path(s).resolve() for s in sys.argv[1:]]
+sys.path.insert(0, str(root / "tools"))
+from vos import asm, compiler_diff, image, receipts, simulator_build, trace
+
+def require(condition, why):
+    if not condition:
+        raise ValueError(why)
+
+profile = root / "model/config/verifiedos.json"
+stream = exchange / "core/crypto_resident_target.s"
+crypto = root / "out/evidence/exchange-final/crypto.json"
+expected = json.loads(crypto.read_text())["crypto"][0]["compiler"]["stream_sha256"]
+record = simulator_build.read(root.parent / "m8join", simulator, build)
+require(record["identity"]["model_inputs"] == receipts.inputs(root, "model") and
+        record["identity"]["profile_sha256"] == receipts.digest(profile), "lane drift")
+require(receipts.digest(stream) == expected, "core drift")
+work.mkdir(parents=True, exist_ok=False)
+
+def run(name, start, length, call):
+    setup = f"""    li t0, scratch
+    csetaddr c10, c4, t0
+    li t0, 2048
+    csetbounds c10, c10, t0
+    cmove c11, c10
+    li t0, 256
+fill:
+    sc c4, 0(c11)
+    cincoffsetimm c11, c11, 8
+    addi t0, t0, -1
+    bnez t0, fill
+invoke:
+    {call}
+    li t0, scratch
+    csetaddr c10, c4, t0
+    li t0, {start}
+    cincoffset c10, c10, t0
+    li t0, {length // 8}
+    beqz t0, checked
+reload:
+    lc c11, 0(c10)
+    cgettag t1, c11
+    bnez t1, failed
+    cincoffsetimm c10, c10, 8
+    addi t0, t0, -1
+    bnez t0, reload
+checked:
+    li a0, 0
+    j done
+failed:
+    li a0, 1
+done:"""
+    prologue = compiler_diff.PROLOGUE.replace("        call    main", setup)
+    source = compiler_diff.compose(stream.read_text(), prologue) + "\n.data\n.balign 2048\nscratch:\n.space 2048\n"
+    sections, symbols, entry = asm.Assembler(source, name, data_base=0x80020000).assemble()
+    require(sections[0].addr + len(sections[0].data) <= sections[1].addr, "text overlap")
+    elf = work / (name + ".elf")
+    image.write_elf(elf, sections, symbols, entry)
+    command = [str(simulator), "--config", str(profile), "--trace-commit", "--inst-limit", "1000000", str(elf)]
+    proc = subprocess.run(command, cwd=work, capture_output=True, text=True, timeout=90)
+    log = proc.stdout + proc.stderr
+    verdict, code, message = compiler_diff.htif_verdict(log, proc.returncode)
+    require(verdict == "pass" and code == 0, message)
+    origin = symbols["scratch"][1]
+    stack = symbols["__vos_stack"][1]
+    top = symbols["__vos_stack_top"][1]
+    fill, cleared, reloaded = [], [], []
+    active = False
+    count = stores = 0
+    records = trace.CommitDigest()
+    for line in log.splitlines():
+        parsed = trace.parse_commit_line(line)
+        if parsed is None:
+            require(line[:2] not in {k + " " for k in "IXSCRWT"}, "bad record")
+            continue
+        kind, order, fields, normalized = parsed
+        records.add(normalized)
+        require(kind != "T", "trap")
+        if kind == "I":
+            if count:
+                require(order == last + 1, "instruction gap")
+            last = order
+            count += 1
+            if fields[0] == symbols["invoke"][1]:
+                active = True
+        if kind in ("R", "W"):
+            address, width, tag, value = fields
+            if stack <= address and address + width <= top or address == symbols["tohost"][1]:
+                continue
+            if kind == "R" and not origin <= address < origin + 2048:
+                continue
+            offset = address - origin
+            if kind == "W" and not active:
+                require(width == 8 and tag == 1, f"fill {fields}")
+                fill.append(offset)
+            elif kind == "W":
+                require(tag == 0 and value == 0 and width in (1, 4, 8), f"wipe {fields}")
+                stores += 1
+                cleared.extend(range(offset, offset + width))
+            elif width == 8 and tag == 0 and value == 0:
+                reloaded.append(offset)
+    require(fill == list(range(0, 2048, 8)), "missing tagged fill")
+    require(sorted(cleared) == list(range(start, start + length)), "inexact write coverage")
+    require(reloaded == list(range(start, start + length, 8)), f"readback {reloaded[:4]}")
+    return dict(elf_sha256=receipts.digest(elf), command=command, trace_sha256=records.hexdigest(),
+                instructions=count, tagged_fill=len(fill), zero_stores=stores, cleared_bytes=len(cleared),
+                untagged_reloads=len(reloaded), code=code)
+
+cases = dict(lock=run("lock", 384, 384, "li a1, 1\n    call vos_crypto_core_lock_domain\n    beqz a0, failed"),
+             erase=run("erase", 0, 1536, "call vos_crypto_core_erase_all"),
+             invalid=run("invalid", 0, 0, "li a1, 4\n    call vos_crypto_core_lock_domain\n    bnez a0, failed"))
+require(receipts.digest(stream) == expected and receipts.digest(simulator) ==
+        record["artifacts"][simulator_build.ARTIFACT], "input drift")
+export.mkdir(parents=True, exist_ok=False)
+result = dict(stream_sha256=expected, simulator_sha256=receipts.digest(simulator),
+              build_sha256=receipts.digest(build), profile_sha256=receipts.digest(profile),
+              model_inputs=record["identity"]["model_inputs"], cases=cases)
+(export / "erase.json").write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")
+print(cases)
