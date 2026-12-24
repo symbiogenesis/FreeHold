@@ -66,10 +66,16 @@ def _producers() -> None:
     # Storage's receipt exchange used a separate simulator. Only its compiler and native inputs join here.
     crypto = json.loads(read_record(_STORAGE / "crypto.json"))
     owner = json.loads(read_record(_STORAGE / "owner.json"))
-    compiler = target["compiler_provenance"]["compiler_sha256"]
-    ensure(external["compiler"] == compiler == recovery["compiler_provenance"]["compiler_sha256"]
-           and all(row["compiler"] and all(item["compiler_sha256"] == compiler for item in row["compiler"])
-                   for row in (crypto, owner, protected)), "different compiler for storage or scalar copy")
+    compiler = target["compiler_provenance"]
+    ensure(external["compiler"] == compiler["compiler_sha256"] and recovery["compiler_provenance"] == compiler,
+           "different compiler for scalar recovery and copy")
+    # Each checkout supplies its own lock path. Compare receipt roles and exact bytes across checkouts.
+    expected_receipts = recovery["compiler_receipts_sha256"]
+    for row in (crypto, owner, protected):
+        provenance, inputs = row["compiler"]
+        ensure(provenance == compiler and sorted(inputs.values()) == sorted(expected_receipts.values())
+               and all(inputs[path] == sha for path, sha in expected_receipts.items()
+                       if not path.endswith("/contained-compiler.lock")), "different storage compiler inputs")
     ensure(all(crypto[key] == owner[key] for key in ("development_simulator_sha256", "exchange_sha256",
                                                     "native_binary_sha256")), "unrelated storage transcript")
     for name in ("crypto.json", "manifest.json"):
