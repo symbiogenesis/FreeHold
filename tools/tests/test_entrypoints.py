@@ -109,7 +109,7 @@ def _wsl_bootstrap_isolates_pycache() -> None:
     """WSL reading a Windows checkout routes guest bytecode onto the native lane."""
     run_spec = Path(TOOLS / "run.py")
     ensure('"-B"' in run_spec.read_text(encoding="utf-8"),
-           "tools/run.py GUEST invocation must pass -B before toolenv bootstrap")
+           "tools/run.py WSL invocation must pass -B before toolenv bootstrap")
     with tempfile.TemporaryDirectory(prefix="vos-pycache-layout-") as temporary:
         root = Path(temporary).resolve() / "source"
         root.mkdir()

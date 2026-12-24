@@ -75,7 +75,7 @@ lazy from vos import (
 lazy from vos import corpus as git_corpus
 
 # Shared handler signature, recovered from argparse with a cast before dispatch.
-type Command = Callable[[env.Environment, argparse.Namespace], int]
+type ModelHandler = Callable[[env.Environment, argparse.Namespace], int]
 
 SCHEMA = "sail_riscv_config_schema.json"
 EMIT_TARGET = "generated_sail_riscv_model"
@@ -2461,20 +2461,18 @@ def main(argv: list[str] | None = None) -> int:
     ka.set_defaults(run=cmd_keepalive)
 
     args = parser.parse_args(argv)
-    # Read host-compatible subcommands from the shared command table.
-    hosted = next((c.host_ok for c in commands.COMMANDS if c.name == "model"), frozenset())
-    needs_guest = args.command not in hosted
+    needs_guest = commands.BY_NAME["model"].guest_only([args.command])
     needs_toolchain = needs_guest and args.command not in ("lane", "keepalive")
-    e = env.load(toolchain=needs_toolchain)
-    e.model_offline = e.model_offline or getattr(args, "offline", False)
+    environment = env.load(toolchain=needs_toolchain)
+    environment.model_offline = environment.model_offline or getattr(args, "offline", False)
     if needs_toolchain:
         # every loop holds the distribution up while it runs, so a long build does not
         # lose the VM underneath it; the keepalive command manages that lease directly
         env.keepalive()
     # Restore the signature erased by argparse so the call and return type are checked.
-    run = cast("Command", args.run)
+    handler = cast("ModelHandler", args.run)
     try:
-        return run(e, args)
+        return handler(environment, args)
     except (ValueError, OSError, subprocess.TimeoutExpired) as err:
         print(str(err), file=sys.stderr)
         return 1

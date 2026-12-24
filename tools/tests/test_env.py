@@ -675,12 +675,9 @@ def _load_probe(which: str) -> dict[str, object]:
 def _host_lane_reading_drives_no_toolchain() -> None:
     """`load(toolchain=False)` skips the three preparations on the machine that has them.
 
-    The guard used to be the win32 refusal's arm, so the promise was true exactly where
-    nothing could check it and false where a `host_ok` subcommand actually pays for it:
-    inside the guest, a question about a JSON file raised the OCaml stack, shelled out
-    for the opam switch and announced an absent solver prefix first. The full reading is
-    run beside it so this is a difference and not an assertion about a machine that
-    happens to have no opam.
+    A host-compatible subcommand can also run in WSL. Compare the two loads
+    there to verify that only the toolchain load changes the OCaml stack,
+    adjusts PATH and queries opam.
     """
     lean = _load_probe("lean")
     ensure(lean["path_moved"] is False and lean["stack_raised"] is False
