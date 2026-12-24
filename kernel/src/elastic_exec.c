@@ -52,7 +52,7 @@ static int cmp_u128(uint64_t hi1, uint64_t lo1, uint64_t hi2, uint64_t lo2)
 struct vos_rat vos_rat_make(int64_t num, int64_t den)
 {
   if (den == 0) {
-    return (struct vos_rat){0, 1};
+    return (struct vos_rat){0, 0};
   }
   uint64_t anum = u64_abs(num);
   uint64_t aden = u64_abs(den);
@@ -63,49 +63,83 @@ struct vos_rat vos_rat_make(int64_t num, int64_t den)
   const uint64_t g = gcd_u64(anum, aden);
   anum /= g;
   aden /= g;
+  if (anum > INT64_MAX || aden > INT64_MAX) {
+    return (struct vos_rat){0, 0};
+  }
   const int64_t rden = (int64_t)aden;
   const int64_t rnum = neg ? -(int64_t)anum : (int64_t)anum;
   return (struct vos_rat){rnum, rden};
 }
 
+static int product_fits(int64_t a, int64_t b)
+{
+  return b == 0 || u64_abs(a) <= (uint64_t)INT64_MAX / u64_abs(b);
+}
+
 struct vos_rat vos_rat_add(struct vos_rat a, struct vos_rat b)
 {
+  if (a.den <= 0 || b.den <= 0) {
+    return (struct vos_rat){0, 0};
+  }
   const uint64_t da = (uint64_t)a.den;
   const uint64_t db = (uint64_t)b.den;
   const uint64_t g = gcd_u64(da, db);
   const int64_t fa = (int64_t)(db / g);
   const int64_t fb = (int64_t)(da / g);
-  const int64_t num = a.num * fa + b.num * fb;
-  const int64_t den = a.den * fa;
-  return vos_rat_make(num, den);
+  if (!product_fits(a.num, fa) || !product_fits(b.num, fb)) {
+    return (struct vos_rat){0, 0};
+  }
+  const int64_t x = a.num * fa;
+  const int64_t y = b.num * fb;
+  if ((y > 0 && x > INT64_MAX - y) || (y < 0 && x < INT64_MIN - y)) {
+    return (struct vos_rat){0, 0};
+  }
+  const int64_t num = x + y;
+  const int64_t cancel = (int64_t)gcd_u64(u64_abs(num), g);
+  if (!product_fits(a.den / cancel, fa)) {
+    return (struct vos_rat){0, 0};
+  }
+  return vos_rat_make(num / cancel, (a.den / cancel) * fa);
 }
 
 struct vos_rat vos_rat_sub(struct vos_rat a, struct vos_rat b)
 {
+  if (b.num == INT64_MIN) {
+    return (struct vos_rat){0, 0};
+  }
   return vos_rat_add(a, (struct vos_rat){-b.num, b.den});
 }
 
 struct vos_rat vos_rat_mul(struct vos_rat a, struct vos_rat b)
 {
+  if (a.den <= 0 || b.den <= 0) {
+    return (struct vos_rat){0, 0};
+  }
   const uint64_t g1 = gcd_u64(u64_abs(a.num), (uint64_t)b.den);
   const uint64_t g2 = gcd_u64(u64_abs(b.num), (uint64_t)a.den);
   const int64_t an = a.num / (int64_t)g1;
   const int64_t bd = b.den / (int64_t)g1;
   const int64_t bn = b.num / (int64_t)g2;
   const int64_t ad = a.den / (int64_t)g2;
+  if (!product_fits(an, bn) || !product_fits(ad, bd)) {
+    return (struct vos_rat){0, 0};
+  }
   return vos_rat_make(an * bn, ad * bd);
 }
 
 struct vos_rat vos_rat_div(struct vos_rat a, struct vos_rat b)
 {
-  if (b.num == 0) {
-    return (struct vos_rat){0, 1};
+  if (b.num == 0 || b.den <= 0) {
+    return (struct vos_rat){0, 0};
   }
   return vos_rat_mul(a, vos_rat_make(b.den, b.num));
 }
 
 struct vos_rat vos_rat_abs(struct vos_rat a)
 {
+  if (a.num == INT64_MIN || a.den <= 0) {
+    return (struct vos_rat){0, 0};
+  }
   return a.num < 0 ? (struct vos_rat){-a.num, a.den} : a;
 }
 
@@ -132,7 +166,7 @@ int vos_rat_cmp(struct vos_rat a, struct vos_rat b)
 
 int vos_rat_eq(struct vos_rat a, struct vos_rat b)
 {
-  return vos_rat_cmp(a, b) == 0;
+  return a.den > 0 && b.den > 0 && vos_rat_cmp(a, b) == 0;
 }
 
 /* General CSR restoration and static-slot admission. */
@@ -169,6 +203,11 @@ static void record_full_restore(const struct vos_machine *m, const struct vos_co
     vos_switch_image(m, &succ_copy, &pre_copy, post);
   } else {
     vos_rotation_image(m, &succ_copy, &pre_copy, post);
+    /* Static-slot elision skips vmclear only. The rotation policy governs
+     * same-label rotation, independently of the static pending write. */
+    if (perform_pending_swap && !m->rotation_swaps_pending) {
+      post->pending = vos_pending_written(m, &succ_copy);
+    }
   }
   if (receipt != 0) {
     receipt->reg_written_mask = UINT32_MAX;
@@ -369,10 +408,10 @@ static int competing(const struct vos_elastic_decl *d,
   return i < d->count && st->contexts[i].dispatch.active && st->contexts[i].dispatch.pending;
 }
 
-static uint32_t total_weight(const struct vos_elastic_decl *d,
+static uint64_t total_weight(const struct vos_elastic_decl *d,
                              const struct vos_elastic_domain_state *st)
 {
-  uint32_t total = 0u;
+  uint64_t total = 0u;
   for (uint32_t j = 0u; j < d->count; ++j) {
     if (competing(d, st, j)) {
       total += eff_weight(d, st, j);
@@ -508,19 +547,21 @@ enum vos_elastic_status vos_elastic_enact_session_request(const struct vos_elast
     if (!launch_placed(d, req.member, req.core)) {
       return VOS_ELASTIC_ERR_NOT_PLACED;
     }
-    struct vos_member_dispatch_fields *df = &st->contexts[req.member].dispatch;
-    df->active = 1u;
-    df->pending = 1u;
-    df->weight = d->weights[req.member];
-    df->request = d->requests[req.member];
-    df->eligible = sm->vtime;
-    df->deadline = coop_deadline_at(d, st, req.member, sm->vtime);
-    df->switch_requested_pending = 0u;
-    return VOS_ELASTIC_OK;
+    /* A duplicate launch must not reset accumulated service. */
+    return competing(d, st, req.member) ? VOS_ELASTIC_OK : vos_elastic_join(d, st, req.member);
   }
   if (req.kind == VOS_SREQ_CLOSE) {
     if (req.member >= d->count) {
       return VOS_ELASTIC_ERR_INVALID;
+    }
+    if (competing(d, st, req.member)) {
+      const enum vos_elastic_status status = vos_elastic_published_leave(d, st, req.member);
+      if (status != VOS_ELASTIC_OK) {
+        return status;
+      }
+    }
+    if (st->current == (int32_t)req.member) {
+      st->current = -1;
     }
     struct vos_member_dispatch_fields *df = &st->contexts[req.member].dispatch;
     df->active = 0u;
@@ -529,12 +570,7 @@ enum vos_elastic_status vos_elastic_enact_session_request(const struct vos_elast
     return VOS_ELASTIC_OK;
   }
   if (req.kind == VOS_SREQ_FOCUS) {
-    if (req.has_focus && req.member >= d->count) {
-      return VOS_ELASTIC_ERR_INVALID;
-    }
-    sm->has_focus = req.has_focus ? 1u : 0u;
-    sm->focus = req.has_focus ? req.member : 0u;
-    return VOS_ELASTIC_OK;
+    return vos_elastic_reweight(d, d, st, req.has_focus, req.member);
   }
   return VOS_ELASTIC_ERR_INVALID;
 }
@@ -567,10 +603,13 @@ enum vos_yield_outcome vos_elastic_reply(const struct vos_elastic_decl *d,
   if (used >= eff_request(d, st, member)) {
     return VOS_YIELD_SWITCH_REQUESTED;
   }
-  const uint32_t tw = total_weight(d, st);
+  const uint64_t tw = total_weight(d, st);
   struct vos_rat adv_vtime = st->contexts[st->sm_idx].sm.vtime;
   if (tw > 0u) {
     adv_vtime = vos_rat_add(adv_vtime, vos_rat_make((int64_t)used, (int64_t)tw));
+    if (adv_vtime.den == 0) {
+      return VOS_YIELD_SWITCH_REQUESTED;
+    }
   }
   const struct vos_rat my_dl = st->contexts[member].dispatch.deadline;
   for (uint32_t j = 0u; j < d->count; ++j) {
@@ -614,6 +653,10 @@ enum vos_elastic_status vos_elastic_invoke_pc_yield(const struct vos_elastic_dec
     return VOS_ELASTIC_ERR_INVALID;
   }
   if (st->current < 0) {
+    if (!vos_elastic_boundary_ok(d, rem)) {
+      *out_next = -1;
+      return VOS_ELASTIC_ERR_BOUNDARY;
+    }
     const int32_t next = vos_elastic_select(d, st);
     st->current = next;
     *out_outcome = VOS_YIELD_SWITCHED;
@@ -629,14 +672,18 @@ enum vos_elastic_status vos_elastic_invoke_pc_yield(const struct vos_elastic_dec
     if (!vos_elastic_boundary_ok(d, rem)) {
       return VOS_ELASTIC_ERR_BOUNDARY;
     }
-    const uint32_t tw = total_weight(d, st);
+    const uint64_t tw = total_weight(d, st);
     struct vos_session_mgr_fields *sm = &st->contexts[st->sm_idx].sm;
-    if (tw > 0u) {
-      sm->vtime = vos_rat_add(sm->vtime, vos_rat_make((int64_t)used, (int64_t)tw));
-    }
+    const struct vos_rat vtime = vos_rat_add(sm->vtime, vos_rat_make((int64_t)used, (int64_t)tw));
     const uint32_t w_cur = eff_weight(d, st, cur);
-    df->eligible = vos_rat_add(df->eligible, vos_rat_make((int64_t)used, (int64_t)w_cur));
-    df->deadline = coop_deadline_at(d, st, cur, df->eligible);
+    const struct vos_rat eligible = vos_rat_add(df->eligible, vos_rat_make((int64_t)used, (int64_t)w_cur));
+    const struct vos_rat deadline = coop_deadline_at(d, st, cur, eligible);
+    if (vtime.den == 0 || eligible.den == 0 || deadline.den == 0) {
+      return VOS_ELASTIC_ERR_ARITHMETIC;
+    }
+    sm->vtime = vtime;
+    df->eligible = eligible;
+    df->deadline = deadline;
     df->switch_requested_pending = 0u;
     const int32_t next = vos_elastic_select(d, st);
     st->current = next;
@@ -667,10 +714,16 @@ enum vos_elastic_status vos_elastic_join(const struct vos_elastic_decl *d,
   }
   const struct vos_rat vtime = st->contexts[st->sm_idx].sm.vtime;
   struct vos_member_dispatch_fields *df = &st->contexts[member].dispatch;
+  const struct vos_rat deadline = coop_deadline_at(d, st, member, vtime);
+  if (deadline.den == 0) {
+    return VOS_ELASTIC_ERR_ARITHMETIC;
+  }
   df->active = 1u;
   df->pending = 1u;
+  df->weight = d->weights[member];
+  df->request = d->requests[member];
   df->eligible = vtime;
-  df->deadline = coop_deadline_at(d, st, member, vtime);
+  df->deadline = deadline;
   df->switch_requested_pending = 0u;
   return VOS_ELASTIC_OK;
 }
@@ -683,12 +736,19 @@ enum vos_elastic_status vos_elastic_published_leave(const struct vos_elastic_dec
     return VOS_ELASTIC_ERR_NOT_COMPETING;
   }
   const struct vos_rat lag_j = vos_elastic_accounting_lag(d, st, member);
-  st->contexts[member].dispatch.pending = 0u;
-  st->contexts[member].dispatch.switch_requested_pending = 0u;
-  const uint32_t w_rem = total_weight(d, st);
+  const uint64_t w_rem = total_weight(d, st) - eff_weight(d, st, member);
   if (w_rem > 0u) {
     struct vos_session_mgr_fields *sm = &st->contexts[st->sm_idx].sm;
-    sm->vtime = vos_rat_add(sm->vtime, vos_rat_div(lag_j, vos_rat_make((int64_t)w_rem, 1)));
+    const struct vos_rat adjusted = vos_rat_add(sm->vtime, vos_rat_div(lag_j, vos_rat_make((int64_t)w_rem, 1)));
+    if (adjusted.den == 0) {
+      return VOS_ELASTIC_ERR_ARITHMETIC;
+    }
+    sm->vtime = adjusted;
+  }
+  st->contexts[member].dispatch.pending = 0u;
+  st->contexts[member].dispatch.switch_requested_pending = 0u;
+  if (st->current == (int32_t)member) {
+    st->current = -1;
   }
   return VOS_ELASTIC_OK;
 }
@@ -705,21 +765,27 @@ enum vos_elastic_status vos_elastic_reweight(const struct vos_elastic_decl *old_
   if (has_focus && focus_member >= new_d->count) {
     return VOS_ELASTIC_ERR_INVALID;
   }
-  struct vos_rat lags[VOS_ELASTIC_MAX_MEMBERS];
-  for (uint32_t j = 0u; j < old_d->count; ++j) {
-    lags[j] = vos_elastic_accounting_lag(old_d, st, j);
-  }
   struct vos_session_mgr_fields *sm = &st->contexts[st->sm_idx].sm;
+  struct vos_rat eligible[VOS_ELASTIC_MAX_MEMBERS];
+  struct vos_rat deadline[VOS_ELASTIC_MAX_MEMBERS];
+  for (uint32_t j = 0u; j < new_d->count; ++j) {
+    const int focused = has_focus && focus_member == j;
+    const uint32_t weight = focused ? new_d->focus_weight : new_d->weights[j];
+    const uint32_t request = focused ? new_d->focus_request : new_d->requests[j];
+    const struct vos_rat lag = vos_elastic_accounting_lag(old_d, st, j);
+    eligible[j] = vos_rat_sub(sm->vtime, vos_rat_div(lag, vos_rat_make(weight, 1)));
+    deadline[j] = vos_rat_add(eligible[j], vos_rat_make(cooperative_request(new_d, request), weight));
+    if (eligible[j].den == 0 || deadline[j].den == 0) {
+      return VOS_ELASTIC_ERR_ARITHMETIC;
+    }
+  }
   sm->has_focus = has_focus ? 1u : 0u;
   sm->focus = has_focus ? focus_member : 0u;
   for (uint32_t j = 0u; j < new_d->count; ++j) {
-    const uint32_t w_new = eff_weight(new_d, st, j);
-    const struct vos_rat ve_new =
-        vos_rat_sub(sm->vtime, vos_rat_div(lags[j], vos_rat_make((int64_t)w_new, 1)));
     st->contexts[j].dispatch.weight = new_d->weights[j];
     st->contexts[j].dispatch.request = new_d->requests[j];
-    st->contexts[j].dispatch.eligible = ve_new;
-    st->contexts[j].dispatch.deadline = coop_deadline_at(new_d, st, j, ve_new);
+    st->contexts[j].dispatch.eligible = eligible[j];
+    st->contexts[j].dispatch.deadline = deadline[j];
   }
   return VOS_ELASTIC_OK;
 }
@@ -732,9 +798,15 @@ struct vos_rat vos_elastic_accounting_lag(const struct vos_elastic_decl *d,
     return vos_rat_make(0, 1);
   }
   const struct vos_rat w = vos_rat_make((int64_t)eff_weight(d, st, member), 1);
-  const struct vos_rat diff =
-      vos_rat_sub(st->contexts[st->sm_idx].sm.vtime, st->contexts[member].dispatch.eligible);
-  return vos_rat_mul(w, diff);
+  const struct vos_rat vtime = st->contexts[st->sm_idx].sm.vtime;
+  const struct vos_rat eligible = st->contexts[member].dispatch.eligible;
+  const struct vos_rat diff = vos_rat_sub(vtime, eligible);
+  if (diff.den > 0) {
+    return vos_rat_mul(w, diff);
+  }
+  /* The weight can cancel a denominator before the common denominator
+   * of vtime and eligibility would exceed the signed representation. */
+  return vos_rat_sub(vos_rat_mul(w, vtime), vos_rat_mul(w, eligible));
 }
 
 struct vos_rat vos_elastic_sum_competing_lag(const struct vos_elastic_decl *d,

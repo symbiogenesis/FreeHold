@@ -460,72 +460,126 @@ Definition set_placed_sm {m : Machine} (st : DomainPlacedState m)
        else dps_contexts st j;
      dps_current := dps_current st |}.
 
+Definition coop_reweight (d d' : Decl) (s : DState) (f' : option nat) : DState :=
+  let s1 := {| s with ds_focus := f' |} in
+  {| s1 with
+     ds_member := fun j =>
+       let w' := qn (eff_weight d' s1 j) in
+       let ve' := Qminus (ds_vtime s) (Qdiv (accounting_lag d s j) w') in
+       {| (ds_member s j) with
+          pc_eligible := ve';
+          pc_deadline := coop_deadline_at d' s1 j ve' |} |}.
+
+Definition coop_published_leave (d : Decl) (s : DState) (j : nat) : DState :=
+  let l_j := accounting_lag d s j in
+  let s_left := set_member s j {| (ds_member s j) with pc_pending := false |} in
+  let w_rem := total_weight d s_left in
+  if Nat.eqb w_rem 0
+  then s_left
+  else {| s_left with ds_vtime := Qplus (ds_vtime s_left) (Qdiv l_j (qn w_rem)) |}.
+
+(* Requests use the declaration's dense index. Resolve its manifest identity
+   in the same order used by domain admission before checking placement. *)
+Definition placed_launch_ok (dom : Domain) (d : Decl) (idx core : nat) : bool :=
+  Nat.ltb idx (dc_count d) && Nat.ltb idx (length (dom_members dom))
+  && launch_ok dom (nth idx (dom_members dom) 0) core.
+
 Definition enact_session_request (dom : Domain) (d : Decl) {m : Machine}
     (st : DomainPlacedState m) : DomainPlacedState m :=
   let sm := sm_fields st in
   match smf_request_cell sm with
   | None => st
   | Some req =>
-      let cleared := set_placed_sm st {| smf_vtime := smf_vtime sm;
-                                          smf_focus := smf_focus sm;
-                                          smf_request_cell := None |} in
+      let cleared := set_placed_sm st {| sm with smf_request_cell := None |} in
+      let s := to_dstate cleared in
       match req with
       | ReqLaunch mem core =>
-          if launch_ok dom mem core
+          if placed_launch_ok dom d mem core
           then
             let df := ppc_dispatch (dps_contexts cleared mem) in
-            let s := to_dstate cleared in
             let ve := smf_vtime sm in
             set_placed_dispatch cleared mem
-              {| mdf_active := true;
-                 mdf_pending := true;
-                 mdf_weight := dc_weight d mem;
-                 mdf_request := dc_request d mem;
-                 mdf_eligible := ve;
-                 mdf_deadline := coop_deadline_at d s mem ve;
-                 mdf_switch_requested_pending := false |}
+              (if mdf_active df && mdf_pending df then df else
+               {| mdf_active := true;
+                  mdf_pending := true;
+                  mdf_weight := dc_weight d mem;
+                  mdf_request := dc_request d mem;
+                  mdf_eligible := ve;
+                  mdf_deadline := coop_deadline_at d s mem ve;
+                  mdf_switch_requested_pending := false |})
           else cleared
       | ReqClose mem =>
-          let df := ppc_dispatch (dps_contexts cleared mem) in
-          set_placed_dispatch cleared mem
-            {| mdf_active := false;
-               mdf_pending := false;
-               mdf_weight := mdf_weight df;
-               mdf_request := mdf_request df;
-               mdf_eligible := mdf_eligible df;
-               mdf_deadline := mdf_deadline df;
-               mdf_switch_requested_pending := false |}
+          if Nat.ltb mem (dc_count d) then
+            let df := ppc_dispatch (dps_contexts cleared mem) in
+            let adjusted := if competing d s mem then coop_published_leave d s mem else s in
+            let left := set_placed_sm cleared
+              {| sm with smf_vtime := ds_vtime adjusted; smf_request_cell := None |} in
+            let closed := set_placed_dispatch left mem
+              {| df with mdf_active := false; mdf_pending := false;
+                         mdf_switch_requested_pending := false |} in
+            match dps_current st with
+            | Some i => if Nat.eqb i mem then {| closed with dps_current := None |} else closed
+            | None => closed
+            end
+          else cleared
       | ReqFocus f =>
           let valid := match f with None => true | Some idx => Nat.ltb idx (dc_count d) end in
-          if valid
-          then set_placed_sm cleared {| smf_vtime := smf_vtime sm;
-                                        smf_focus := f;
-                                        smf_request_cell := None |}
+          if valid then
+            let updated := coop_reweight d d s f in
+            let focused := set_placed_sm cleared
+              {| sm with smf_focus := f; smf_request_cell := None |} in
+            {| focused with dps_contexts := fun i =>
+               let ctx := dps_contexts focused i in
+               let pc := ds_member updated i in
+               if Nat.ltb i (dc_count d) then
+                 {| ctx with ppc_dispatch :=
+                    {| (ppc_dispatch ctx) with mdf_eligible := pc_eligible pc;
+                                               mdf_deadline := pc_deadline pc |} |}
+               else ctx |}
           else cleared
       end
   end.
 
 (*| discharges: R-07-037i |*)
 Theorem request_cell_launch_activates_only_placed :
-  forall (dom : Domain) (d : Decl) (m : Machine) (st : DomainPlacedState m) (mem core : nat),
-    smf_request_cell (sm_fields st) = Some (ReqLaunch mem core) ->
-    launch_ok dom mem core = true ->
-    In mem (dom_members dom) /\ In core (dom_cores dom) /\ dom_dormant dom mem core = true
+  forall (dom : Domain) (d : Decl) (m : Machine) (st : DomainPlacedState m) (idx core : nat),
+    smf_request_cell (sm_fields st) = Some (ReqLaunch idx core) ->
+    placed_launch_ok dom d idx core = true ->
+    let mem := nth idx (dom_members dom) 0 in
+    idx < dc_count d /\ idx < length (dom_members dom)
+    /\ In mem (dom_members dom) /\ In core (dom_cores dom) /\ dom_dormant dom mem core = true
     /\ dps_sm_idx (enact_session_request dom d st) = dps_sm_idx st
-    /\ mdf_active (ppc_dispatch (dps_contexts (enact_session_request dom d st) mem)) = true
+    /\ mdf_active (ppc_dispatch (dps_contexts (enact_session_request dom d st) idx)) = true
     /\ smf_request_cell (sm_fields (enact_session_request dom d st)) = None.
 Proof.
-  intros dom d m st mem core Hcell Hok.
-  destruct (launch_activates_only_placed_contexts dom mem core Hok) as [ Hm [ Hc Hd ] ].
-  split; [ exact Hm | split; [ exact Hc | split; [ exact Hd | ] ] ].
+  intros dom d m st idx core Hcell Hok mem.
   unfold enact_session_request. rewrite Hcell, Hok.
+  unfold placed_launch_ok in Hok.
+  apply andb_true_iff in Hok as [Hrange Hplaced].
+  apply andb_true_iff in Hrange as [Hi Hlen].
+  destruct (launch_activates_only_placed_contexts dom mem core Hplaced) as [ Hm [ Hc Hd ] ].
+  split; [ now apply Nat.ltb_lt | split; [ now apply Nat.ltb_lt | ] ].
+  split; [ exact Hm | split; [ exact Hc | split; [ exact Hd | ] ] ].
   split; [ reflexivity | ].
   split.
-  - unfold set_placed_dispatch. simpl. rewrite Nat.eqb_refl. reflexivity.
+  - unfold set_placed_dispatch. cbn. rewrite Nat.eqb_refl.
+    destruct (mdf_active _ && mdf_pending _) eqn:Ha; [now apply andb_true_iff in Ha as [Ha _] | reflexivity].
   - unfold set_placed_dispatch, sm_fields, set_placed_sm. simpl.
-    destruct (Nat.eqb (dps_sm_idx st) mem) eqn:E.
-    + apply Nat.eqb_eq in E. subst mem. rewrite Nat.eqb_refl. reflexivity.
+    destruct (Nat.eqb (dps_sm_idx st) idx) eqn:E.
+    + apply Nat.eqb_eq in E. subst idx. rewrite Nat.eqb_refl. reflexivity.
     + rewrite Nat.eqb_refl. reflexivity.
+Qed.
+
+Theorem rejected_launch_preserves_dispatch :
+  forall (dom : Domain) (d : Decl) (m : Machine) (st : DomainPlacedState m) idx core i,
+    smf_request_cell (sm_fields st) = Some (ReqLaunch idx core) ->
+    placed_launch_ok dom d idx core = false ->
+    ppc_dispatch (dps_contexts (enact_session_request dom d st) i) =
+    ppc_dispatch (dps_contexts st i).
+Proof.
+  intros dom d m st idx core i Hcell Hbad.
+  unfold enact_session_request. rewrite Hcell, Hbad.
+  unfold set_placed_sm. cbn. destruct (Nat.eqb i (dps_sm_idx st)); reflexivity.
 Qed.
 
 (* =========================================================================
@@ -551,7 +605,7 @@ Definition invoke_pc_yield (d : Decl) {m : Machine} (st : DomainPlacedState m)
     (tentative : bool) (used rem : nat) : YieldOutcome * DomainPlacedState m :=
   match dps_current st with
   | None =>
-      let next := select d (to_dstate st) in
+      let next := if boundary_ok d rem then select d (to_dstate st) else None in
       (YSwitched next,
        {| dps_sm_idx := dps_sm_idx st;
           dps_contexts := dps_contexts st;
@@ -562,7 +616,7 @@ Definition invoke_pc_yield (d : Decl) {m : Machine} (st : DomainPlacedState m)
       if negb tentative || mdf_switch_requested_pending df
       then
         let s' := coop_charge d s i used (mdf_pending df) in
-        let next := select d s' in
+        let next := if boundary_ok d rem then select d s' else None in
         let sm := sm_fields st in
         let st1 := set_placed_sm st {| smf_vtime := ds_vtime s';
                                        smf_focus := ds_focus s';
@@ -866,23 +920,6 @@ Definition coop_join (d : Decl) (s : DState) (j : nat) : DState :=
        pc_eligible := v;
        pc_deadline := coop_deadline_at d s j v |}.
 
-Definition coop_reweight (d d' : Decl) (s : DState) (f' : option nat) : DState :=
-  let s1 := {| s with ds_focus := f' |} in
-  {| s1 with
-     ds_member := fun j =>
-       let w' := qn (eff_weight d' s1 j) in
-       let ve' := Qminus (ds_vtime s) (Qdiv (accounting_lag d s j) w') in
-       {| (ds_member s j) with
-          pc_eligible := ve';
-          pc_deadline := coop_deadline_at d' s1 j ve' |} |}.
-
-Definition coop_published_leave (d : Decl) (s : DState) (j : nat) : DState :=
-  let l_j := accounting_lag d s j in
-  let s_left := set_member s j {| (ds_member s j) with pc_pending := false |} in
-  let w_rem := total_weight d s_left in
-  if Nat.eqb w_rem 0
-  then s_left
-  else {| s_left with ds_vtime := Qplus (ds_vtime s_left) (Qdiv l_j (qn w_rem)) |}.
 
 Definition coop_zero_lag_leave (s : DState) (j : nat) : DState :=
   set_member s j {| (ds_member s j) with pc_pending := false |}.
@@ -2850,6 +2887,41 @@ Definition witness_DomainPlacedState : DomainPlacedState demo_rotation_swaps :=
   {| dps_sm_idx := 0;
      dps_contexts := fun _ => witness_PlacedPartitionContext;
      dps_current := Some 0 |}.
+
+Definition session_demo_decl : Decl :=
+  {| omitted_vd_decl with dc_count := 2;
+                          dc_weight := fun i => S i;
+                          dc_request := fun _ => 4;
+                          dc_focus_weight := 2 |}.
+
+Definition session_demo_request (st : DomainPlacedState demo_rotation_swaps)
+    (req : SessionRequest) : DomainPlacedState demo_rotation_swaps :=
+  set_placed_sm st {| (sm_fields st) with smf_request_cell := Some req |}.
+
+Example launch_uses_dense_index :
+  let dom := {| demo_domain with dom_members := cons 5 nil;
+                                dom_dormant := fun i c => Nat.eqb i 5 && Nat.eqb c 0 |} in
+  let d := {| session_demo_decl with dc_count := 1 |} in
+  let idle := {| witness_PlacedPartitionContext with ppc_dispatch :=
+                  {| witness_MemberDispatchFields with mdf_active := false; mdf_pending := false |} |} in
+  let st := {| witness_DomainPlacedState with dps_contexts := fun _ => idle; dps_current := None |} in
+  let launched := fun i => enact_session_request dom d (session_demo_request st (ReqLaunch i 0)) in
+  mdf_active (ppc_dispatch (dps_contexts (launched 0) 0)) = true /\
+  mdf_active (ppc_dispatch (dps_contexts (launched 5) 5)) = false /\
+  fst (invoke_pc_yield d (launched 0) false 0 0) = YSwitched None /\
+  fst (invoke_pc_yield d (launched 0) false 0 11) = YSwitched (Some 0).
+Proof. repeat split; reflexivity. Qed.
+
+Example session_focus_and_close_adjust_accounting :
+  let d := session_demo_decl in
+  let st := {| witness_DomainPlacedState with dps_current := Some 1 |} in
+  let focused := enact_session_request demo_domain d (session_demo_request st (ReqFocus (Some 0))) in
+  let served := snd (invoke_pc_yield d st false 3 100) in
+  let closed := enact_session_request demo_domain d (session_demo_request served (ReqClose 1)) in
+  Qeq_bool (mdf_deadline (ppc_dispatch (dps_contexts focused 0))) 5 = true /\
+  Qeq_bool (smf_vtime (sm_fields closed)) 0 = true /\
+  select d (to_dstate closed) = Some 0.
+Proof. repeat split; reflexivity. Qed.
 
 Definition witness_StaticSlotManifest : StaticSlotManifest :=
   {| ssm_vs_off := true;

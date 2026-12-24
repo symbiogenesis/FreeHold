@@ -35,13 +35,16 @@ enum vos_elastic_status {
   VOS_ELASTIC_ERR_NOT_PLACED = 9,
   VOS_ELASTIC_ERR_BOUNDARY = 10,
   VOS_ELASTIC_ERR_NOT_COMPETING = 11,
-  VOS_ELASTIC_ERR_CLOCK_HORIZON = 12
+  VOS_ELASTIC_ERR_CLOCK_HORIZON = 12,
+  VOS_ELASTIC_ERR_ARITHMETIC = 13
 };
 
-/* Exact integer-backed rationals. */
+/* Exact integer-backed rationals. Arithmetic propagates {0, 0} on invalid
+ * input or unrepresentable intermediate values. Only compare valid values.
+ * Dispatch refuses an arithmetic error before publishing an update. */
 struct vos_rat {
   int64_t num;
-  int64_t den; /* strictly positive */
+  int64_t den; /* strictly positive for a valid value */
 };
 
 struct vos_rat vos_rat_make(int64_t num, int64_t den);

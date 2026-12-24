@@ -28,6 +28,17 @@ static enum vos_es_status validate_supply_cfg(const struct vos_es_supply_cfg *su
     return VOS_ES_OK;
 }
 
+/* Maximize this pulse's share over jointly admissible periods and widths. */
+static int pulse_reaches(const struct vos_es_clock_cfg *clock, uint32_t pulse_max,
+                         uint32_t other_min, uint32_t permille)
+{
+    const uint32_t limit = clock->period_max_ps - other_min;
+    const uint32_t pulse = pulse_max < limit ? pulse_max : limit;
+    const uint32_t span = pulse + other_min;
+    const uint32_t period = span > clock->period_min_ps ? span : clock->period_min_ps;
+    return (uint64_t)pulse * 1000u >= (uint64_t)period * permille;
+}
+
 static enum vos_es_status validate_clock_cfg(const struct vos_es_clock_cfg *clock)
 {
     if (clock->adaptive_ref != 0u) {
@@ -48,10 +59,8 @@ static enum vos_es_status validate_clock_cfg(const struct vos_es_clock_cfg *cloc
         clock->duty_max_permille >= 1000u) {
         return VOS_ES_ERR_INVALID_BANDS;
     }
-    if ((uint64_t)clock->duty_min_permille * (uint64_t)clock->period_min_ps >
-            (uint64_t)clock->high_max_ps * 1000ULL ||
-        (uint64_t)clock->high_min_ps * 1000ULL >
-            (uint64_t)clock->duty_max_permille * (uint64_t)clock->period_max_ps) {
+    if (!pulse_reaches(clock, clock->high_max_ps, clock->low_min_ps, clock->duty_min_permille) ||
+        !pulse_reaches(clock, clock->low_max_ps, clock->high_min_ps, 1000u - clock->duty_max_permille)) {
         return VOS_ES_ERR_INVALID_BANDS;
     }
     return VOS_ES_OK;
@@ -412,6 +421,9 @@ static enum vos_es_trip_class classify_sample(const struct vos_es_sensor *sensor
             sample->high_ps > sensor->clock.high_max_ps ||
             sample->low_ps < sensor->clock.low_min_ps ||
             sample->low_ps > sensor->clock.low_max_ps ||
+            (uint64_t)sample->high_ps + sample->low_ps != sample->period_ps ||
+            (uint64_t)sample->high_ps * 1000u < (uint64_t)sensor->clock.duty_min_permille * sample->period_ps ||
+            (uint64_t)sample->high_ps * 1000u > (uint64_t)sensor->clock.duty_max_permille * sample->period_ps ||
             sample->edge_gap_ps > sensor->clock.missing_edge_max_ps) {
             return VOS_ES_TRIP_CLOCK_EXCURSION;
         }
