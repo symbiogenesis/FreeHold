@@ -941,7 +941,9 @@ def _active_bundle(root: Path) -> tuple[dict[str, Any], Path, dict[str, Any]]:
                 expected_sources = holdfast_handoff_census.DECISION_SOURCES
                 paths.append("tools/rocq/copy_service_laws.v")
             if holdfast_handoff_census.requires_rejections(str(revision)):
-                expected_sources = holdfast_handoff_census.REJECTION_SOURCES
+                expected_sources = (holdfast_handoff_census.PACKET_SUCCESS_SOURCES
+                                    if holdfast_handoff_census.requires_packet_success(str(revision))
+                                    else holdfast_handoff_census.REJECTION_SOURCES)
                 paths.extend(("tools/rocq/packet_span_layout.v", "tools/rocq/packet_authored_core.v"))
                 for kind in _PROJECTIONS:
                     paths.extend((f"tools/rocq/native_{kind}.v", f"tools/toolchain/native_{kind}_replay.py"))
