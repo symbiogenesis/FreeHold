@@ -13,6 +13,9 @@ from vos import (
     composition_copy_activation,
     composition_copy_handoff,
     composition_copy_install,
+    composition_copy_member,
+    composition_copy_probe,
+    composition_copy_roster,
     composition_mmode,
     composition_staged,
     corpus,
@@ -89,8 +92,9 @@ def _build_record(root: Path, args: argparse.Namespace) -> None:
     if checking:
         image = production.reference(root, args.image)
         record = production._decode_json(root / transport, snapshots[transport])
-        if args.installed_layout or args.installed_assembly:
-            inspect = (production.inspect_installed_assembly if args.installed_assembly else
+        if args.installed_layout or args.installed_assembly or args.installed_copy:
+            inspect = (composition_copy_roster.inspect if args.installed_copy else
+                       production.inspect_installed_assembly if args.installed_assembly else
                        production.inspect_installed_layout)
             layout = inspect(root, args.source, record, outputs, graph, image)
             recheck_transport()
@@ -215,6 +219,17 @@ def main(argv: list[str] | None = None) -> int:
     destination = installation.add_mutually_exclusive_group()
     destination.add_argument("--output", metavar="FILE", help="publish a canonical report under out/")
     destination.add_argument("--check", help="check an existing canonical report under out/")
+    member = commands.add_parser("export-copy-member", suggest_on_error=True,
+                                 help="place the protected copy product in a roster assembly candidate")
+    member.add_argument("source", help="production composition declaration")
+    member.add_argument("--placement", required=True, choices=("lower", "upper"),
+                        help="select the qualified service code placement")
+    member.add_argument("--output", metavar="DIR", required=True, help="fresh directory under out/")
+    probe = commands.add_parser("probe-copy-member", suggest_on_error=True,
+                                help="execute the copy roster entry in the protected fixture")
+    probe.add_argument("--build", type=Path, required=True, help="focused simulator build directory")
+    probe.add_argument("--build-source", type=Path, help="source checkout for a shared simulator build")
+    probe.add_argument("--output", metavar="DIR", required=True, help="fresh directory under out/")
     activation = commands.add_parser("inspect-copy-activation", suggest_on_error=True,
                                      help="inspect the exact retained copy-service ELF and Sail handoff")
     activation.add_argument("elf", type=Path, help="retained copy-service ELF image")
@@ -269,6 +284,8 @@ def main(argv: list[str] | None = None) -> int:
                                      help="inventory all physical loads against a fully placed boot recipe")
             observation.add_argument("--installed-assembly", action="store_true",
                                      help="also compare reassembled bound products with every member load")
+            observation.add_argument("--installed-copy", action="store_true",
+                                     help="check all assembled products and reconstruct the qualified copy member")
     promote = commands.add_parser("promote", suggest_on_error=True, help="check production admission readiness (currently refused)")
     promote.add_argument("source", help="production composition declaration")
     commands.add_parser("compare", suggest_on_error=True, help="compare the executable filter with source predicate readings")
@@ -317,6 +334,15 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "export-copy-install":
             summary = composition_copy_install.export(root, output=args.output, existing=args.check,
                                                       switched=args.switched)
+            print(composer.canonical_bytes(summary).decode(), end="")
+            return 0
+        if args.command == "export-copy-member":
+            summary = composition_copy_member.export(root, args.source, args.placement, args.output)
+            print(composer.canonical_bytes(summary).decode(), end="")
+            return 0
+        if args.command == "probe-copy-member":
+            lane = env.load().lane_root
+            summary = composition_copy_probe.run(root, lane, args.build, args.build_source, args.output)
             print(composer.canonical_bytes(summary).decode(), end="")
             return 0
         if args.command == "inspect-copy-activation":

@@ -701,6 +701,80 @@ observations to the fixture.
 Authenticated installation, nested switches, asynchronous preemption and
 the complete roster remain open.
 
+### Copy-service roster entry
+
+Use the [protected copy handoff](#protected-copy-installation) to supply one
+real member to the [placed assembly writer](#placement-and-build-bindings).
+Start with the typed roster declaration, including its source-owned
+copy-service inventory. Select `lower` or `upper` and a fresh directory.
+
+```console
+python tools/run.py composer export-copy-member tools/composer/m8a-composition.json --placement lower --output out/copy-member
+python tools/run.py composer project out/copy-member/composition.json --output out/copy-projections
+```
+
+The [producer](../vos/composition_copy_member.py#export) reconstructs the
+protected campaign and reads each instruction back through the assembler
+rows. It emits `copy-service.s` with one assembler site per word. The
+candidate `composition.json` selects this producer, binds its inputs and
+reserves the member's text and an unused doubleword for the empty data
+section. Use the assembly file for the reported artifact slot. The command
+leaves other members' declarations intact. Complete their placements and
+products, the manifest, graph and HTIF reservations before projecting for
+the full writer. Use a directory only after the declaration publishes.
+
+The [roster entry](../../docs/implementation/contracts/boot-roster.md#3-entry-and-handoff)
+must name the first text byte. The retained service begins with private
+code. The producer places a no-link jump to `vos_copy_init_generation`
+immediately before the service, filling the rest of the additional bounds
+granule with breakpoints. The original public addresses, compiler and
+adapter bytes and trailing guard remain unchanged. Initialization requires
+the kernel to supply the ring in `c10`, the generation in `x11`, an isolated
+stack and a sealed continuation under the [scalar calling convention](../../docs/implementation/contracts/purecap-abi.md#4-calls-and-returns).
+Only the kernel may import the new entry. The reported forward sentry
+describes the required exact executable extent. The original protected
+fixture entered the initializer directly.
+
+The [entry probe](../vos/composition_copy_probe.py#run) exercises this
+jump on the focused Sail simulator. Pass the directory that contains
+`simulator-build.json` and `build/`. A shared build also takes
+`--build-source PATH` naming its original checkout. The reader validates
+the build there and independently checks the model inputs and profile
+against the member checkout before and after execution.
+
+```console
+python tools/run.py composer probe-copy-member --build BUILD --output out/copy-probe
+```
+
+At both placements the depth-one switcher uses the member's exact
+executable bounds and enters through the new sentry. The observer requires
+one no-link jump with no register or memory effects and checks the
+initializer, submit and take calls through restoration of the client.
+A control redirects the jump into the leading breakpoint fill. It must
+reach the switcher trap handler, scrub tagged memory and report failure
+through HTIF. Each case runs twice with strict instruction checks and
+matching normalized commit traces. The output includes the ELF and
+compressed replay log per case. Read `report.json` after publication.
+The probe uses a fixture switcher and client and carries no full-boot
+or full-model verdict.
+
+[Copy-service roster-entry probe](../../docs/implementation/retained-evidence/m71a-copy-roster-entry-20261224/manifest.json), SHA256 `b660f70e4b5c41841fe2c12e694ca5b8ce30e13a7a402e20070fc424c5781ba2`.
+
+Use `check-build-record --installed-copy` with the resulting declaration,
+projections, graph, build record and image. The
+[reader](../vos/composition_copy_roster.py#inspect) extends
+`--installed-assembly` with the current producer and source population,
+protected placement, canonical assembly artifact, whole executable load
+and each public ABI symbol. It reconstructs the selected probe ELF from
+the installed product, checks the retained trace against the physical
+instructions and replays the sentries, calls, continuations and tagged
+memory through cleanup. This establishes the entry transfer in the
+fixture. The [focused comparison](../tests/test_composition_copy_member.py)
+uses the scalar graph and comparison products for the remaining slots. It
+checks both placements and refusals after rebuilding the outer digests.
+The installed switcher, authenticated handoff, full-roster execution and
+admission of every word including the new entry remain open.
+
 ### Placement and build bindings
 
 Image entries may be unresolved; a declared entry follows the boot contract's

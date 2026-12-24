@@ -1,0 +1,40 @@
+{
+  "files": {
+    "copy-service.s.txt": {
+      "bytes": 23040,
+      "encoding": "identity",
+      "path": "copy-service.s.txt",
+      "sha256": "614258a7e38039dabb93620afd282ea441ec60af4c725b7fbb2d11490f3dbfbe"
+    },
+    "guard.log.gz": {
+      "bytes": 259645,
+      "encoding": "gzip",
+      "path": "guard.log.gz",
+      "sha256": "68f7b5502a5e441046fa50832b5616ae2e48e097e16047a39ee867029a1d7d57",
+      "stored_bytes": 25483,
+      "stored_sha256": "7fa495624f1f844f0c48cd419264b7d9165a0fcf2859f6b09905ef2f276a7096"
+    },
+    "lower.log.gz": {
+      "bytes": 1266889,
+      "encoding": "gzip",
+      "path": "lower.log.gz",
+      "sha256": "b3249055114e2cfb141251871d27e3e285d023cbc8ff77954e64b99bb4967d6b",
+      "stored_bytes": 129103,
+      "stored_sha256": "941f9017dd63f1ea5dd5faa07bd389c67aa7f0da86303c9eafe75f3e325e5199"
+    },
+    "report.json": {
+      "bytes": 62975,
+      "encoding": "identity",
+      "path": "report.json",
+      "sha256": "e74cd6bc8db2ec8cbdf66651b2b03d39bd02e08778dfd676dff119469a25ae0e"
+    },
+    "upper.log.gz": {
+      "bytes": 1266889,
+      "encoding": "gzip",
+      "path": "upper.log.gz",
+      "sha256": "994a16142a15936ed0a617b41b4752985bb51dd1fe5f6f420834a6117b92c983",
+      "stored_bytes": 129100,
+      "stored_sha256": "3af179ef778255d74a83bc88586b5fbf38a54a7853a99f45132dde2c13d42ba6"
+    }
+  }
+}

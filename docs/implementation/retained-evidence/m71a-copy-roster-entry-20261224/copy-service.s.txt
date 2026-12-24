@@ -1,0 +1,1386 @@
+.text
+_start:
+j vos_copy_init_generation
+ebreak
+ebreak
+ebreak
+ebreak
+ebreak
+ebreak
+ebreak
+ebreak
+ebreak
+ebreak
+ebreak
+ebreak
+ebreak
+ebreak
+ebreak
+cmove c30, c2
+cincoffsetimm c2, c2, -16
+sc c30, 0(c2)
+sc c1, 8(c2)
+addi x11, x10, 0
+bne x11, x0, .+12
+lui x10, 1
+cjal c0, .+88
+addi x11, x10, 0
+addiw x31, x0, 1
+bne x11, x31, .+12
+lui x10, 1
+cjal c0, .+68
+addi x13, x10, 0
+addiw x31, x0, 2
+bne x13, x31, .+12
+addiw x10, x0, 0
+cjal c0, .+48
+addi x12, x10, 0
+addiw x31, x0, 3
+bne x12, x31, .+12
+addiw x10, x0, 64
+cjal c0, .+28
+addi x6, x10, 0
+addiw x31, x0, 4
+bne x6, x31, .+12
+addiw x10, x0, 0
+cjal c0, .+8
+addiw x10, x0, 0
+lc c1, 8(c2)
+lc c2, 0(c2)
+cjalr c0, c1, 0
+cmove c30, c2
+cincoffsetimm c2, c2, -16
+sc c30, 0(c2)
+sc c1, 8(c2)
+cmove c11, c10
+addi x14, x0, 0
+cincoffset c13, c11, x14
+lw x11, 0(c13)
+cmove c15, c10
+addi x12, x0, 4
+cincoffset c12, c15, x12
+lw x12, 0(c12)
+subw x6, x11, x12
+addiw x6, x6, 256
+andi x10, x6, 255
+lc c1, 8(c2)
+lc c2, 0(c2)
+cjalr c0, c1, 0
+cmove c30, c2
+cincoffsetimm c2, c2, -16
+sc c30, 0(c2)
+sc c1, 8(c2)
+cmove c12, c10
+addi x13, x0, 0
+cincoffset c13, c12, x13
+lw x11, 0(c13)
+addiw x31, x0, 256
+bgeu x11, x31, .+28
+cmove c13, c10
+addi x11, x0, 4
+cincoffset c11, c13, x11
+lw x15, 0(c11)
+sltiu x14, x15, 256
+cjal c0, .+8
+addiw x14, x0, 0
+addi x11, x14, 0
+beq x11, x0, .+32
+cmove c10, c10
+cjal c1, .-152
+addi x6, x10, 0
+addiw x31, x0, 64
+sltu x6, x31, x6
+xori x6, x6, 1
+cjal c0, .+8
+addiw x6, x0, 0
+addi x10, x6, 0
+lc c1, 8(c2)
+lc c2, 0(c2)
+cjalr c0, c1, 0
+cmove c30, c2
+cincoffsetimm c2, c2, -32
+sc c30, 0(c2)
+sc c1, 8(c2)
+sc c10, 16(c2)
+lc c10, 16(c2)
+cmove c10, c10
+cjal c1, .-152
+addi x14, x10, 0
+beq x14, x0, .+36
+lc c13, 16(c2)
+cmove c10, c13
+cjal c1, .-244
+addi x10, x10, 0
+addiw x31, x0, 64
+sltu x11, x10, x31
+xori x11, x11, 1
+cjal c0, .+8
+addiw x11, x0, 1
+addi x11, x11, 0
+beq x11, x0, .+12
+addiw x10, x0, 0
+cjal c0, .+56
+lc c11, 16(c2)
+cmove c13, c11
+addi x12, x0, 0
+cincoffset c13, c13, x12
+lc c12, 16(c2)
+cmove c10, c12
+addi x14, x0, 0
+cincoffset c15, c10, x14
+lw x14, 0(c15)
+addiw x15, x14, 1
+andi x14, x15, 255
+sw x14, 0(c13)
+addiw x10, x0, 1
+lc c1, 8(c2)
+lc c2, 0(c2)
+cjalr c0, c1, 0
+cmove c30, c2
+cincoffsetimm c2, c2, -32
+sc c30, 0(c2)
+sc c1, 8(c2)
+sc c10, 16(c2)
+lc c10, 16(c2)
+cmove c10, c10
+cjal c1, .-308
+addi x14, x10, 0
+beq x14, x0, .+28
+lc c13, 16(c2)
+cmove c10, c13
+cjal c1, .-400
+addi x10, x10, 0
+sltiu x11, x10, 1
+cjal c0, .+8
+addiw x11, x0, 1
+addi x11, x11, 0
+beq x11, x0, .+12
+addiw x10, x0, 0
+cjal c0, .+56
+lc c11, 16(c2)
+cmove c13, c11
+addi x12, x0, 4
+cincoffset c13, c13, x12
+lc c12, 16(c2)
+cmove c10, c12
+addi x14, x0, 4
+cincoffset c15, c10, x14
+lw x14, 0(c15)
+addiw x15, x14, 1
+andi x14, x15, 255
+sw x14, 0(c13)
+addiw x10, x0, 1
+lc c1, 8(c2)
+lc c2, 0(c2)
+cjalr c0, c1, 0
+cmove c30, c2
+cincoffsetimm c2, c2, -48
+sc c30, 0(c2)
+sc c1, 8(c2)
+sc c12, 40(c2)
+sd x11, 32(c2)
+sc c10, 24(c2)
+lc c13, 24(c2)
+cmove c10, c13
+cjal c1, .-464
+addi x11, x10, 0
+beq x11, x0, .+24
+ld x13, 32(c2)
+addi x14, x13, 0
+addi x31, x0, 8
+sltu x10, x31, x14
+cjal c0, .+8
+addiw x10, x0, 1
+addi x15, x10, 0
+beq x15, x0, .+12
+addiw x10, x0, 0
+cjal c0, .+100
+addi x10, x0, 0
+sd x10, 16(c2)
+ld x10, 16(c2)
+addi x10, x10, 0
+ld x12, 32(c2)
+addi x13, x12, 0
+bgeu x10, x13, .+68
+lc c14, 24(c2)
+cmove c10, c14
+cjal c1, .-428
+lc c12, 40(c2)
+cmove c12, c12
+ld x11, 16(c2)
+addi x13, x11, 0
+slli x15, x13, 2
+cincoffset c13, c12, x15
+addi x12, x10, 0
+sw x12, 0(c13)
+ld x11, 16(c2)
+addi x14, x11, 0
+addi x15, x14, 1
+sd x15, 16(c2)
+cjal c0, .-80
+addiw x10, x0, 1
+lc c1, 8(c2)
+lc c2, 0(c2)
+cjalr c0, c1, 0
+cmove c30, c2
+cincoffsetimm c2, c2, -16
+sc c30, 0(c2)
+sc c1, 8(c2)
+addi x14, x11, 0
+beq x14, x0, .+344
+addi x12, x11, 0
+addiw x31, x0, 1
+beq x12, x31, .+292
+addi x12, x11, 0
+addiw x31, x0, 2
+beq x12, x31, .+204
+addi x15, x11, 0
+addiw x31, x0, 3
+beq x15, x31, .+152
+addi x12, x11, 0
+addiw x31, x0, 4
+bne x12, x31, .+80
+cmove c14, c10
+addi x13, x0, 0
+cincoffset c11, c14, x13
+lw x13, 0(c11)
+addiw x31, x0, 4
+bne x13, x31, .+28
+cmove c11, c10
+addi x15, x0, 4
+cincoffset c11, c11, x15
+lw x12, 0(c11)
+sltu x11, x0, x12
+cjal c0, .+8
+addiw x11, x0, 1
+addi x13, x11, 0
+beq x13, x0, .+12
+addiw x10, x0, 0
+cjal c0, .+284
+addiw x15, x0, 5
+cjal c0, .+252
+addi x14, x11, 0
+addiw x31, x0, 5
+bne x14, x31, .+44
+cmove c11, c10
+addi x15, x0, 0
+cincoffset c11, c11, x15
+lw x11, 0(c11)
+addiw x31, x0, 2
+beq x11, x31, .+12
+addiw x10, x0, 0
+cjal c0, .+232
+addiw x15, x0, 4
+cjal c0, .+200
+addiw x10, x0, 0
+cjal c0, .+216
+cmove c12, c10
+addi x11, x0, 0
+cincoffset c11, c12, x11
+lw x11, 0(c11)
+addiw x31, x0, 3
+beq x11, x31, .+12
+addiw x10, x0, 0
+cjal c0, .+184
+addiw x15, x0, 4
+cjal c0, .+152
+cmove c15, c10
+addi x11, x0, 0
+cincoffset c13, c15, x11
+lw x13, 0(c13)
+addiw x31, x0, 2
+bne x13, x31, .+28
+cmove c12, c10
+addi x13, x0, 8
+cincoffset c13, c12, x13
+lw x14, 0(c13)
+sltiu x13, x14, 1
+cjal c0, .+8
+addiw x13, x0, 1
+addi x11, x13, 0
+beq x11, x0, .+12
+addiw x10, x0, 0
+cjal c0, .+108
+addiw x15, x0, 3
+cjal c0, .+76
+cmove c15, c10
+addi x12, x0, 0
+cincoffset c14, c15, x12
+lw x11, 0(c14)
+addiw x31, x0, 1
+beq x11, x31, .+12
+addiw x10, x0, 0
+cjal c0, .+68
+addiw x15, x0, 2
+cjal c0, .+36
+cmove c12, c10
+addi x11, x0, 0
+cincoffset c15, c12, x11
+lw x12, 0(c15)
+beq x12, x0, .+12
+addiw x10, x0, 0
+cjal c0, .+32
+addiw x15, x0, 1
+cmove c11, c10
+addi x14, x0, 0
+cincoffset c14, c11, x14
+addi x10, x15, 0
+sw x10, 0(c14)
+addiw x10, x0, 1
+lc c1, 8(c2)
+lc c2, 0(c2)
+cjalr c0, c1, 0
+cmove c30, c2
+cincoffsetimm c2, c2, -16
+sc c30, 0(c2)
+sc c1, 8(c2)
+addi x15, x14, 0
+addi x13, x13, 0
+bltu x13, x15, .+20
+addi x13, x14, 0
+addi x11, x11, 0
+sltu x11, x11, x13
+cjal c0, .+8
+addiw x11, x0, 1
+addi x13, x11, 0
+beq x13, x0, .+12
+addiw x10, x0, 0
+cjal c0, .+72
+addi x5, x0, 0
+addi x13, x5, 0
+addi x15, x14, 0
+bgeu x13, x15, .+52
+cmove c11, c10
+addi x15, x5, 0
+cincoffset c13, c11, x15
+cmove c15, c12
+addi x11, x5, 0
+cincoffset c15, c15, x11
+lbu x15, 0(c15)
+andi x11, x15, 255
+sb x11, 0(c13)
+addi x15, x5, 0
+addi x5, x15, 1
+cjal c0, .-56
+addiw x10, x0, 1
+lc c1, 8(c2)
+lc c2, 0(c2)
+cjalr c0, c1, 0
+cmove c30, c2
+cincoffsetimm c2, c2, -32
+sc c30, 0(c2)
+sc c1, 8(c2)
+sw x11, 24(c2)
+sc c10, 16(c2)
+lc c12, 16(c2)
+cmove c10, c12
+addi x14, x0, 0
+cincoffset c11, c10, x14
+cmove c10, c11
+cjal c1, .-1120
+addi x13, x10, 0
+beq x13, x0, .+108
+lc c13, 16(c2)
+cmove c14, c13
+addi x10, x0, 8
+cincoffset c11, c14, x10
+lw x11, 0(c11)
+beq x11, x0, .+48
+lc c11, 16(c2)
+cmove c10, c11
+addi x15, x0, 12
+cincoffset c15, c10, x15
+lc c14, 16(c2)
+cmove c14, c14
+addi x11, x0, 12
+cincoffset c12, c14, x11
+lw x10, 0(c12)
+addiw x12, x10, 1
+sw x12, 0(c15)
+lw x15, 24(c2)
+addi x13, x15, 0
+bne x13, x0, .+28
+lc c10, 16(c2)
+cmove c12, c10
+addi x13, x0, 8
+cincoffset c13, c12, x13
+addiw x10, x0, 0
+sw x10, 0(c13)
+lc c1, 8(c2)
+lc c2, 0(c2)
+cjalr c0, c1, 0
+cmove c30, c2
+cincoffsetimm c2, c2, -32
+sc c30, 0(c2)
+sc c1, 8(c2)
+sw x12, 28(c2)
+sw x11, 24(c2)
+sc c10, 16(c2)
+addi x14, x13, 0
+bne x14, x0, .+260
+lc c10, 16(c2)
+cmove c12, c10
+addi x11, x0, 0
+cincoffset c13, c12, x11
+cmove c10, c13
+cjal c1, .-1500
+addi x13, x10, 0
+addi x10, x13, 0
+lw x11, 28(c2)
+addi x15, x11, 0
+bgeu x15, x10, .+8
+addi x13, x11, 0
+lc c15, 16(c2)
+cmove c11, c15
+addi x14, x0, 0
+cincoffset c14, c11, x14
+addi x12, x0, 4
+cincoffset c11, c14, x12
+lc c14, 16(c2)
+cmove c15, c14
+addi x12, x0, 0
+cincoffset c10, c15, x12
+addi x12, x0, 4
+cincoffset c10, c10, x12
+lw x14, 0(c10)
+addi x12, x13, 0
+addw x10, x14, x12
+andi x15, x10, 255
+sw x15, 0(c11)
+lw x12, 24(c2)
+addi x10, x12, 0
+addiw x31, x0, 1
+bne x10, x31, .+28
+lc c14, 16(c2)
+cmove c11, c14
+addi x12, x0, 8
+cincoffset c10, c11, x12
+addiw x11, x0, 0
+sw x11, 0(c10)
+lc c10, 16(c2)
+cmove c10, c10
+addi x12, x0, 16
+cincoffset c10, c10, x12
+lc c15, 16(c2)
+cmove c15, c15
+addi x14, x0, 0
+cincoffset c12, c15, x14
+addi x15, x0, 0
+cincoffset c14, c12, x15
+lw x14, 0(c14)
+sw x14, 0(c10)
+lc c11, 16(c2)
+cmove c10, c11
+addi x11, x0, 20
+cincoffset c11, c10, x11
+lc c12, 16(c2)
+cmove c14, c12
+addi x12, x0, 20
+cincoffset c12, c14, x12
+lw x10, 0(c12)
+addi x13, x13, 0
+addw x12, x10, x13
+sw x12, 0(c11)
+cjal c0, .+232
+addi x14, x13, 0
+addiw x31, x0, 1
+beq x14, x31, .+196
+addi x14, x13, 0
+addiw x31, x0, 2
+beq x14, x31, .+132
+addi x13, x13, 0
+addiw x31, x0, 3
+bne x13, x31, .+196
+lc c13, 16(c2)
+cmove c14, c13
+addi x12, x0, 8
+cincoffset c10, c14, x12
+lw x14, 0(c10)
+beq x14, x0, .+64
+lc c13, 16(c2)
+cmove c13, c13
+addi x15, x0, 16
+cincoffset c12, c13, x15
+lw x13, 0(c12)
+lc c12, 16(c2)
+cmove c15, c12
+addi x10, x0, 0
+cincoffset c15, c15, x10
+addi x12, x0, 4
+cincoffset c14, c15, x12
+lw x14, 0(c14)
+xor x14, x13, x14
+sltiu x14, x14, 1
+cjal c0, .+8
+addiw x14, x0, 0
+lc c10, 16(c2)
+cmove c10, c10
+addi x12, x0, 24
+cincoffset c13, c10, x12
+addi x10, x14, 0
+sw x10, 0(c13)
+cjal c0, .+80
+lc c11, 16(c2)
+cmove c14, c11
+addi x15, x0, 16
+cincoffset c11, c14, x15
+lc c14, 16(c2)
+cmove c12, c14
+addi x13, x0, 0
+cincoffset c15, c12, x13
+addi x12, x0, 0
+cincoffset c14, c15, x12
+lw x15, 0(c14)
+sw x15, 0(c11)
+cjal c0, .+28
+lc c13, 16(c2)
+cmove c14, c13
+addi x12, x0, 8
+cincoffset c15, c14, x12
+addiw x11, x0, 1
+sw x11, 0(c15)
+lc c1, 8(c2)
+lc c2, 0(c2)
+cjalr c0, c1, 0
+cmove c30, c2
+cincoffsetimm c2, c2, -48
+sc c30, 0(c2)
+sc c1, 8(c2)
+sw x13, 20(c2)
+sw x12, 28(c2)
+sw x11, 24(c2)
+sc c10, 32(c2)
+lw x14, 20(c2)
+addi x11, x14, 0
+addiw x31, x0, 4
+bgeu x31, x11, .+12
+addiw x11, x0, 4
+sw x11, 20(c2)
+addiw x10, x0, 0
+sw x10, 16(c2)
+lw x12, 16(c2)
+addi x15, x12, 0
+addiw x31, x0, 4
+bltu x31, x15, .+112
+addi x12, x12, 0
+lw x10, 20(c2)
+addi x10, x10, 0
+bne x12, x10, .+24
+lc c13, 32(c2)
+cmove c10, c13
+lw x11, 24(c2)
+addi x11, x11, 0
+cjal c1, .-816
+lw x11, 16(c2)
+addi x13, x11, 0
+addiw x31, x0, 4
+bgeu x13, x31, .+40
+lc c15, 32(c2)
+cmove c10, c15
+lw x12, 24(c2)
+addi x11, x12, 0
+lw x14, 28(c2)
+addi x12, x14, 0
+lw x13, 16(c2)
+addi x13, x13, 0
+cjal c1, .-696
+lw x10, 16(c2)
+addi x13, x10, 0
+addiw x15, x13, 1
+sw x15, 16(c2)
+cjal c0, .-120
+lc c1, 8(c2)
+lc c2, 0(c2)
+cjalr c0, c1, 0
+cmove c30, c2
+cincoffsetimm c2, c2, -16
+sc c30, 0(c2)
+sc c1, 8(c2)
+cmove c15, c10
+addi x13, x0, 8
+cincoffset c13, c15, x13
+addi x12, x11, 0
+sw x12, 0(c13)
+addiw x5, x0, 0
+addi x14, x5, 0
+addiw x31, x0, 64
+bgeu x14, x31, .+348
+cmove c15, c10
+addi x11, x0, 16
+cincoffset c14, c15, x11
+cmove c13, c14
+addi x11, x5, 0
+slli x11, x11, 32
+srli x11, x11, 32
+lui x15, 1
+addi x15, x15, 24
+mul x15, x11, x15
+cincoffset c11, c13, x15
+addi x13, x0, 0
+cincoffset c13, c11, x13
+addi x14, x0, 0
+cincoffset c12, c13, x14
+addiw x11, x0, 0
+sw x11, 0(c12)
+cmove c15, c10
+addi x11, x0, 16
+cincoffset c14, c15, x11
+cmove c14, c14
+addi x13, x5, 0
+slli x13, x13, 32
+srli x13, x13, 32
+lui x15, 1
+addi x15, x15, 24
+mul x11, x13, x15
+cincoffset c12, c14, x11
+addi x15, x0, 0
+cincoffset c13, c12, x15
+addi x11, x0, 4
+cincoffset c13, c13, x11
+addiw x12, x0, 0
+sw x12, 0(c13)
+cmove c11, c10
+addi x12, x0, 16
+cincoffset c11, c11, x12
+cmove c13, c11
+addi x12, x5, 0
+slli x12, x12, 32
+srli x12, x12, 32
+lui x15, 1
+addi x15, x15, 24
+mul x12, x12, x15
+cincoffset c11, c13, x12
+addi x15, x0, 0
+cincoffset c11, c11, x15
+addi x14, x0, 8
+cincoffset c11, c11, x14
+addiw x14, x0, 0
+sw x14, 0(c11)
+cmove c11, c10
+addi x12, x0, 16
+cincoffset c11, c11, x12
+cmove c12, c11
+addi x14, x5, 0
+slli x14, x14, 32
+srli x14, x14, 32
+lui x15, 1
+addi x15, x15, 24
+mul x11, x14, x15
+cincoffset c14, c12, x11
+addi x11, x0, 0
+cincoffset c13, c14, x11
+addi x12, x0, 12
+cincoffset c11, c13, x12
+addiw x14, x0, 0
+sw x14, 0(c11)
+cmove c13, c10
+addi x12, x0, 16
+cincoffset c11, c13, x12
+cmove c12, c11
+addi x11, x5, 0
+slli x11, x11, 32
+srli x11, x11, 32
+lui x13, 1
+addi x13, x13, 24
+mul x15, x11, x13
+cincoffset c12, c12, x15
+addi x13, x0, 16
+cincoffset c11, c12, x13
+addi x13, x0, 0
+sd x13, 0(c11)
+addi x14, x5, 0
+addiw x5, x14, 1
+cjal c0, .-352
+lc c1, 8(c2)
+lc c2, 0(c2)
+cjalr c0, c1, 0
+cmove c30, c2
+cincoffsetimm c2, c2, -16
+sc c30, 0(c2)
+sc c1, 8(c2)
+cmove c10, c10
+addiw x11, x0, 1
+cjal c1, .-432
+lc c1, 8(c2)
+lc c2, 0(c2)
+cjalr c0, c1, 0
+cmove c30, c2
+cincoffsetimm c2, c2, -80
+sc c30, 0(c2)
+sc c1, 8(c2)
+sc c12, 24(c2)
+sc c10, 40(c2)
+cmove c12, c11
+addi x14, x0, 0
+cincoffset c13, c12, x14
+lw x13, 0(c13)
+sw x13, 20(c2)
+cmove c14, c11
+addi x10, x0, 4
+cincoffset c13, c14, x10
+lw x13, 0(c13)
+sw x13, 48(c2)
+cmove c10, c11
+addi x15, x0, 8
+cincoffset c14, c10, x15
+lw x15, 0(c14)
+sw x15, 16(c2)
+cmove c13, c11
+addi x12, x0, 16
+cincoffset c10, c13, x12
+lc c12, 0(c10)
+sc c12, 64(c2)
+cmove c13, c11
+addi x10, x0, 24
+cincoffset c12, c13, x10
+ld x14, 0(c12)
+sd x14, 56(c2)
+cmove c14, c11
+addi x13, x0, 32
+cincoffset c12, c14, x13
+ld x14, 0(c12)
+sd x14, 32(c2)
+lc c14, 24(c2)
+cmove c10, c14
+cjal c1, .-2704
+addi x14, x10, 0
+beq x14, x0, .+44
+lw x15, 20(c2)
+addi x14, x15, 0
+lc c10, 40(c2)
+cmove c15, c10
+addi x13, x0, 8
+cincoffset c15, c15, x13
+lw x10, 0(c15)
+xor x11, x14, x10
+sltu x11, x0, x11
+cjal c0, .+8
+addiw x11, x0, 1
+addi x15, x11, 0
+bne x15, x0, .+36
+lc c12, 24(c2)
+cmove c10, c12
+cjal c1, .-2848
+addi x12, x10, 0
+addiw x31, x0, 64
+sltu x13, x12, x31
+xori x13, x13, 1
+cjal c0, .+8
+addiw x13, x0, 1
+addi x11, x13, 0
+bne x11, x0, .+28
+lw x10, 16(c2)
+addi x13, x10, 0
+addiw x31, x0, 5
+sltu x14, x13, x31
+xori x14, x14, 1
+cjal c0, .+8
+addiw x14, x0, 1
+addi x15, x14, 0
+bne x15, x0, .+28
+ld x11, 32(c2)
+addi x14, x11, 0
+ld x13, 56(c2)
+addi x15, x13, 0
+sltu x10, x15, x14
+cjal c0, .+8
+addiw x10, x0, 1
+addi x10, x10, 0
+bne x10, x0, .+44
+lw x12, 16(c2)
+addi x10, x12, 0
+cjal c1, .-3092
+ld x11, 32(c2)
+addi x13, x11, 0
+addi x12, x10, 0
+slli x12, x12, 32
+srli x12, x12, 32
+sltu x12, x12, x13
+cjal c0, .+8
+addiw x12, x0, 1
+addi x12, x12, 0
+beq x12, x0, .+12
+addiw x10, x0, 0
+cjal c0, .+676
+addiw x10, x0, 0
+sw x10, 16(c2)
+lc c15, 24(c2)
+cmove c10, c15
+cjal c1, .-3032
+lw x12, 16(c2)
+addi x15, x12, 0
+addi x10, x10, 0
+bgeu x15, x10, .+144
+lc c15, 40(c2)
+cmove c11, c15
+addi x14, x0, 16
+cincoffset c10, c11, x14
+cmove c10, c10
+lc c11, 24(c2)
+cmove c12, c11
+addi x11, x0, 4
+cincoffset c13, c12, x11
+lw x12, 0(c13)
+lw x11, 16(c2)
+addi x15, x11, 0
+addw x15, x12, x15
+andi x11, x15, 63
+slli x11, x11, 32
+srli x11, x11, 32
+lui x13, 1
+addi x13, x13, 24
+mul x11, x11, x13
+cincoffset c15, c10, x11
+addi x11, x0, 0
+cincoffset c13, c15, x11
+addi x14, x0, 12
+cincoffset c15, c13, x14
+lw x13, 0(c15)
+lw x12, 48(c2)
+addi x14, x12, 0
+bne x13, x14, .+12
+addiw x10, x0, 0
+cjal c0, .+520
+lw x15, 16(c2)
+addi x14, x15, 0
+addiw x10, x14, 1
+sw x10, 16(c2)
+cjal c0, .-164
+lc c11, 40(c2)
+cmove c11, c11
+addi x12, x0, 16
+cincoffset c11, c11, x12
+cmove c12, c11
+lc c13, 24(c2)
+cmove c14, c13
+addi x15, x0, 0
+cincoffset c10, c14, x15
+lw x11, 0(c10)
+andi x13, x11, 63
+slli x13, x13, 32
+srli x13, x13, 32
+lui x14, 1
+addi x14, x14, 24
+mul x13, x13, x14
+cincoffset c10, c12, x13
+sc c10, 16(c2)
+cmove c15, c10
+addi x11, x0, 0
+cincoffset c15, c15, x11
+addi x14, x0, 0
+cincoffset c14, c15, x14
+lw x10, 0(c14)
+beq x10, x0, .+44
+lc c14, 16(c2)
+cmove c14, c14
+addi x11, x0, 0
+cincoffset c13, c14, x11
+addi x12, x0, 0
+cincoffset c11, c13, x12
+lw x10, 0(c11)
+xori x10, x10, 5
+sltu x10, x0, x10
+cjal c0, .+8
+addiw x10, x0, 0
+addi x11, x10, 0
+bne x11, x0, .+40
+lc c11, 16(c2)
+cmove c14, c11
+addi x13, x0, 0
+cincoffset c10, c14, x13
+addi x15, x0, 4
+cincoffset c12, c10, x15
+lw x15, 0(c12)
+sltu x14, x0, x15
+cjal c0, .+8
+addiw x14, x0, 1
+addi x15, x14, 0
+beq x15, x0, .+12
+addiw x10, x0, 0
+cjal c0, .+292
+lc c11, 16(c2)
+cmove c10, c11
+addi x12, x0, 0
+cincoffset c15, c10, x12
+addi x14, x0, 0
+cincoffset c11, c15, x14
+addiw x12, x0, 0
+sw x12, 0(c11)
+lc c13, 16(c2)
+cmove c11, c13
+addi x13, x0, 0
+cincoffset c12, c11, x13
+addi x13, x0, 12
+cincoffset c14, c12, x13
+lw x15, 48(c2)
+addi x15, x15, 0
+sw x15, 0(c14)
+lc c13, 16(c2)
+cmove c15, c13
+addi x14, x0, 0
+cincoffset c14, c15, x14
+addi x15, x0, 8
+cincoffset c13, c14, x15
+addiw x12, x0, 0
+sw x12, 0(c13)
+lc c10, 16(c2)
+cmove c13, c10
+addi x10, x0, 0
+cincoffset c12, c13, x10
+cmove c10, c12
+addiw x11, x0, 0
+cjal c1, .-2828
+lc c14, 16(c2)
+cmove c10, c14
+addi x11, x0, 24
+cincoffset c12, c10, x11
+cmove c12, c12
+cmove c10, c12
+lc c13, 64(c2)
+cmove c12, c13
+ld x14, 56(c2)
+addi x13, x14, 0
+ld x11, 32(c2)
+addi x14, x11, 0
+lui x11, 1
+cjal c1, .-2452
+lc c15, 16(c2)
+cmove c15, c15
+addi x10, x0, 16
+cincoffset c10, c15, x10
+ld x12, 32(c2)
+addi x11, x12, 0
+sd x11, 0(c10)
+lc c10, 16(c2)
+cmove c13, c10
+addi x12, x0, 0
+cincoffset c15, c13, x12
+addi x12, x0, 8
+cincoffset c12, c15, x12
+addiw x13, x0, 1
+sw x13, 0(c12)
+lc c14, 16(c2)
+cmove c10, c14
+addi x13, x0, 0
+cincoffset c11, c10, x13
+cmove c10, c11
+addiw x11, x0, 1
+cjal c1, .-2972
+lc c12, 24(c2)
+cmove c10, c12
+cjal c1, .-3484
+addiw x10, x0, 1
+lc c1, 8(c2)
+lc c2, 0(c2)
+cjalr c0, c1, 0
+cmove c30, c2
+cincoffsetimm c2, c2, -64
+sc c30, 0(c2)
+sc c1, 8(c2)
+sc c15, 24(c2)
+sc c14, 48(c2)
+sc c13, 56(c2)
+sd x12, 32(c2)
+sc c11, 40(c2)
+sc c10, 16(c2)
+lc c13, 24(c2)
+cmove c10, c13
+cjal c1, .-3676
+addi x11, x10, 0
+beq x11, x0, .+28
+lc c12, 24(c2)
+cmove c10, c12
+cjal c1, .-3768
+addi x10, x10, 0
+sltiu x11, x10, 1
+cjal c0, .+8
+addiw x11, x0, 1
+addi x12, x11, 0
+beq x12, x0, .+12
+addiw x10, x0, 0
+cjal c0, .+580
+lc c14, 16(c2)
+cmove c10, c14
+addi x12, x0, 16
+cincoffset c15, c10, x12
+cmove c14, c15
+lc c10, 24(c2)
+cmove c15, c10
+addi x10, x0, 4
+cincoffset c10, c15, x10
+lw x12, 0(c10)
+andi x10, x12, 63
+slli x10, x10, 32
+srli x10, x10, 32
+lui x11, 1
+addi x11, x11, 24
+mul x15, x10, x11
+cincoffset c12, c14, x15
+sc c12, 16(c2)
+cmove c14, c12
+addi x10, x0, 0
+cincoffset c11, c14, x10
+addi x14, x0, 0
+cincoffset c11, c11, x14
+lw x15, 0(c11)
+addiw x31, x0, 2
+bne x15, x31, .+40
+lc c11, 16(c2)
+cmove c11, c11
+addi x12, x0, 0
+cincoffset c10, c11, x12
+addi x13, x0, 8
+cincoffset c12, c10, x13
+lw x12, 0(c12)
+sltiu x10, x12, 1
+cjal c0, .+8
+addiw x10, x0, 1
+addi x15, x10, 0
+bne x15, x0, .+40
+lc c11, 16(c2)
+cmove c14, c11
+addi x15, x0, 0
+cincoffset c11, c14, x15
+addi x15, x0, 4
+cincoffset c14, c11, x15
+lw x10, 0(c14)
+sltu x12, x0, x10
+cjal c0, .+8
+addiw x12, x0, 1
+addi x13, x12, 0
+bne x13, x0, .+40
+lc c14, 16(c2)
+cmove c14, c14
+addi x13, x0, 16
+cincoffset c14, c14, x13
+ld x13, 0(c14)
+ld x14, 32(c2)
+addi x15, x14, 0
+sltu x14, x15, x13
+cjal c0, .+8
+addiw x14, x0, 1
+addi x12, x14, 0
+beq x12, x0, .+12
+addiw x10, x0, 0
+cjal c0, .+324
+lc c14, 16(c2)
+cmove c14, c14
+addi x11, x0, 0
+cincoffset c11, c14, x11
+cmove c10, c11
+addiw x11, x0, 2
+cjal c1, .-3388
+lc c13, 16(c2)
+cmove c10, c13
+addi x13, x0, 0
+cincoffset c12, c10, x13
+addi x14, x0, 4
+cincoffset c12, c12, x14
+addiw x10, x0, 1
+sw x10, 0(c12)
+lc c15, 40(c2)
+cmove c10, c15
+ld x12, 32(c2)
+addi x11, x12, 0
+lc c15, 16(c2)
+cmove c14, c15
+addi x13, x0, 24
+cincoffset c13, c14, x13
+cmove c13, c13
+cmove c12, c13
+lc c13, 16(c2)
+cmove c13, c13
+addi x14, x0, 16
+cincoffset c13, c13, x14
+ld x13, 0(c13)
+lc c14, 16(c2)
+cmove c14, c14
+addi x15, x0, 16
+cincoffset c14, c14, x15
+ld x14, 0(c14)
+cjal c1, .-3072
+lc c10, 56(c2)
+cmove c11, c10
+lc c10, 16(c2)
+cmove c15, c10
+addi x14, x0, 16
+cincoffset c14, c15, x14
+ld x12, 0(c14)
+sd x12, 0(c11)
+lc c11, 48(c2)
+cmove c12, c11
+lc c15, 16(c2)
+cmove c11, c15
+addi x15, x0, 0
+cincoffset c10, c11, x15
+addi x11, x0, 12
+cincoffset c15, c10, x11
+lw x13, 0(c15)
+sw x13, 0(c12)
+lc c13, 16(c2)
+cmove c13, c13
+addi x12, x0, 0
+cincoffset c11, c13, x12
+addi x12, x0, 4
+cincoffset c14, c11, x12
+addiw x13, x0, 0
+sw x13, 0(c14)
+lc c13, 16(c2)
+cmove c15, c13
+addi x13, x0, 0
+cincoffset c12, c15, x13
+cmove c10, c12
+addiw x11, x0, 3
+cjal c1, .-3636
+lc c15, 16(c2)
+cmove c15, c15
+addi x11, x0, 0
+cincoffset c12, c15, x11
+cmove c10, c12
+addiw x11, x0, 4
+cjal c1, .-3664
+lc c11, 24(c2)
+cmove c10, c11
+cjal c1, .-4020
+addiw x10, x0, 1
+lc c1, 8(c2)
+lc c2, 0(c2)
+cjalr c0, c1, 0
+cmove c30, c2
+cincoffsetimm c2, c2, -16
+sc c30, 0(c2)
+sc c1, 8(c2)
+lui x10, 64
+addiw x10, x10, 1552
+lc c1, 8(c2)
+lc c2, 0(c2)
+cjalr c0, c1, 0
+cmove c30, c2
+cincoffsetimm c2, c2, -16
+sc c30, 0(c2)
+sc c1, 8(c2)
+addiw x6, x0, 1
+bne x6, x0, .+12
+addiw x6, x0, 0
+cjal c0, .+8
+addiw x6, x0, 1
+addi x6, x6, 0
+bne x6, x0, .+12
+addiw x6, x0, 0
+cjal c0, .+8
+addiw x6, x0, 1
+addi x6, x6, 0
+bne x6, x0, .+12
+addiw x6, x0, 0
+cjal c0, .+8
+addiw x6, x0, 1
+addi x6, x6, 0
+bne x6, x0, .+12
+addiw x6, x0, 0
+cjal c0, .+8
+addiw x6, x0, 1
+addi x6, x6, 0
+bne x6, x0, .+12
+addiw x6, x0, 0
+cjal c0, .+8
+addiw x6, x0, 1
+addi x6, x6, 0
+bne x6, x0, .+12
+addiw x6, x0, 0
+cjal c0, .+8
+addiw x6, x0, 1
+addi x6, x6, 0
+bne x6, x0, .+12
+addiw x6, x0, 0
+cjal c0, .+8
+addiw x6, x0, 1
+addi x6, x6, 0
+bne x6, x0, .+12
+addiw x6, x0, 0
+cjal c0, .+8
+addiw x6, x0, 1
+addi x6, x6, 0
+bne x6, x0, .+12
+addiw x6, x0, 0
+cjal c0, .+8
+addiw x6, x0, 1
+addi x6, x6, 0
+bne x6, x0, .+12
+addiw x6, x0, 0
+cjal c0, .+8
+addiw x6, x0, 1
+addi x6, x6, 0
+bne x6, x0, .+12
+addiw x6, x0, 0
+cjal c0, .+8
+addiw x6, x0, 1
+addi x10, x6, 0
+lc c1, 8(c2)
+lc c2, 0(c2)
+cjalr c0, c1, 0
+vos_copy_init:
+addiw x11, x0, 1
+vos_copy_init_generation:
+beq x11, x0, .+60
+cmove c5, c2
+cincoffsetimm c2, c2, -16
+sc c1, 0(c2)
+sc c5, 8(c2)
+fence 3, 3
+sb x0, 0(c10)
+sb x0, 1(c10)
+sw x0, 4(c10)
+fence 3, 3
+cjal c1, .-2548
+addiw x10, x0, 1
+lc c1, 0(c2)
+lc c2, 8(c2)
+cjalr c0, c1, 0
+addiw x10, x0, 0
+cjalr c0, c1, 0
+vos_copy_submit:
+cmove c5, c2
+cincoffsetimm c2, c2, -96
+sc c1, 0(c2)
+sc c5, 8(c2)
+sc c10, 16(c2)
+sc c17, 24(c2)
+sw x11, 32(c2)
+sw x12, 36(c2)
+sw x13, 40(c2)
+sc c14, 48(c2)
+sd x15, 56(c2)
+sd x16, 64(c2)
+fence 3, 3
+lbu x5, 0(c10)
+lbu x6, 1(c10)
+fence 3, 3
+sw x5, 72(c2)
+sw x6, 76(c2)
+cincoffsetimm c11, c2, 32
+cincoffsetimm c12, c2, 72
+cjal c1, .-2208
+beq x10, x0, .+44
+lc c5, 16(c2)
+lwu x6, 72(c2)
+fence 3, 3
+sb x6, 0(c5)
+fence 3, 3
+cincoffsetimm c5, c5, 4
+amoswap.w.aqrl x6, x0, (c5)
+fence 3, 3
+lc c5, 24(c2)
+sw x6, 0(c5)
+lc c1, 0(c2)
+lc c2, 8(c2)
+cjalr c0, c1, 0
+vos_copy_take:
+cmove c5, c2
+cincoffsetimm c2, c2, -48
+sc c1, 0(c2)
+sc c5, 8(c2)
+sc c10, 16(c2)
+fence 3, 3
+lbu x5, 0(c10)
+lbu x6, 1(c10)
+fence 3, 3
+sw x5, 24(c2)
+sw x6, 28(c2)
+cincoffsetimm c15, c2, 24
+cjal c1, .-1240
+beq x10, x0, .+24
+lc c5, 16(c2)
+lwu x6, 28(c2)
+fence 3, 3
+sb x6, 1(c5)
+fence 3, 3
+lc c1, 0(c2)
+lc c2, 8(c2)
+cjalr c0, c1, 0
+vos_copy_prepare_sleep:
+addiw x5, x0, 1
+fence 3, 3
+sw x5, 4(c10)
+fence 3, 3
+lbu x5, 0(c10)
+lbu x6, 1(c10)
+fence 3, 3
+sub x10, x5, x6
+sltiu x10, x10, 1
+cjalr c0, c1, 0
+vos_copy_submit_batch:
+addiw x5, x0, 8
+bltu x5, x12, .+180
+cmove c5, c2
+cincoffsetimm c2, c2, -96
+sc c1, 0(c2)
+sc c5, 8(c2)
+sc c10, 16(c2)
+sc c11, 24(c2)
+sd x12, 32(c2)
+sc c13, 40(c2)
+sc c14, 48(c2)
+sd x0, 56(c2)
+ld x5, 56(c2)
+ld x6, 32(c2)
+beq x5, x6, .+112
+lc c5, 24(c2)
+lwu x11, 0(c5)
+lwu x12, 4(c5)
+lwu x13, 8(c5)
+lc c14, 16(c5)
+ld x15, 24(c5)
+ld x16, 32(c5)
+sw x0, 64(c2)
+cincoffsetimm c17, c2, 64
+lc c10, 16(c2)
+cjal c1, .-368
+lc c5, 40(c2)
+sw x10, 0(c5)
+cincoffsetimm c5, c5, 4
+sc c5, 40(c2)
+lc c5, 48(c2)
+lwu x6, 64(c2)
+sw x6, 0(c5)
+cincoffsetimm c5, c5, 4
+sc c5, 48(c2)
+lc c5, 24(c2)
+cincoffsetimm c5, c5, 40
+sc c5, 24(c2)
+ld x5, 56(c2)
+addi x5, x5, 1
+sd x5, 56(c2)
+cjal c0, .-116
+addiw x10, x0, 1
+lc c1, 0(c2)
+lc c2, 8(c2)
+cjalr c0, c1, 0
+addiw x10, x0, 0
+cjalr c0, c1, 0
+vos_copy_notify:
+beq x11, x0, .+44
+addiw x5, x0, 64
+bgeu x11, x5, .+36
+addiw x5, x0, 1
+bltu x5, x12, .+28
+beq x12, x0, .+16
+fence 15, 15
+sd x11, 0(c10)
+fence 15, 15
+addiw x10, x0, 1
+cjalr c0, c1, 0
+addiw x10, x0, 0
+cjalr c0, c1, 0
+vos_copy_poll:
+beq x11, x0, .+36
+addiw x5, x0, 64
+bgeu x11, x5, .+28
+fence 15, 15
+ld x5, 0(c10)
+fence 15, 15
+srl x5, x5, x11
+andi x10, x5, 1
+cjalr c0, c1, 0
+addiw x10, x0, -1
+cjalr c0, c1, 0
+ebreak

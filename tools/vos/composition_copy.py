@@ -259,7 +259,7 @@ def _bind_composed(root: Path, composed: ComposedImage, layout: _Layout,
 
 
 def _production_copy_symbols(blob: bytes, text: image.LoadSegment,
-                             expected: dict[str, int]) -> None:
+                             expected: dict[str, int], *, closed: bool = False) -> None:
     sections, names, symbols = package_artifacts._elf_symbols(blob)
     matches = [(index, section) for index, section in enumerate(sections[1:], start=1)
                if names.startswith(b".text.copy-service\0", section[0])]
@@ -270,6 +270,12 @@ def _production_copy_symbols(blob: bytes, text: image.LoadSegment,
             or section[3] != text.address or section[5] != len(text.data)
             or not blob.startswith(text.data, section[4])):
         raise production.CompositionError("copy production image: copy-service section differs from its physical load")
+    if closed:
+        allowed = {f"copy-service.{name}".encode() for name in expected}
+        if any(name not in allowed for name, _, at, value in symbols
+               if at == text_index or name.startswith(b"copy-service.")
+               or text.address <= value < text.address + len(text.data)):
+            raise production.CompositionError("copy production image: undeclared copy-service symbol")
     for name, address in expected.items():
         label = f"copy-service.{name}".encode()
         definitions = [(info, index, value) for symbol, info, index, value in symbols if symbol == label]
