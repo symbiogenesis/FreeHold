@@ -1132,10 +1132,22 @@ Definition rec3 (c : Composition) (t b v : nat) (cl : bool) : Rec :=
 
 Definition Writer : Type := Composition -> Batch -> list Rec.
 
-Definition spec_writer : Writer := fun c ba =>
+Definition batch_records : Writer := fun c ba =>
   cons (rec3 c (batch_txn c) (object_block c) (ba_object ba) false)
   (cons (rec3 c (batch_txn c) (meta_block c) (ba_meta ba) false)
   (cons (rec3 c (batch_txn c) (index_block c) (ba_index ba) true) nil)).
+
+(* Transaction IDs scope over the whole journal. Allocate one per batch,
+   starting at the composition's initial ID, even across repeated keys. *)
+Fixpoint spec_write_batches (c : Composition) (bs : list Batch) : list Rec :=
+  match bs with
+  | nil => nil
+  | cons ba rest =>
+      app (batch_records c ba)
+          (spec_write_batches {| c with batch_txn := S (batch_txn c) |} rest)
+  end.
+
+Definition spec_writer : Writer := fun c ba => spec_write_batches c (cons ba nil).
 
 (* The construction R-10-005b's own sentence excludes: the index update in a
    transaction of its own, which is what "in the same L0 transaction" is
@@ -1210,8 +1222,8 @@ Qed.
    The premise that both blocks are present in the surviving prefix would
    exclude every cut where the index has not landed, which is exactly where
    a mismatch could be seen; so the obligation below is the *disjunction*
-   the entry's words carry, that at every cut either neither block is
-   observed as updated or both are, stated over an arbitrary writer and an
+   the entry's words carry, that at every cut either no block is
+   observed as updated or all three are, stated over an arbitrary writer and an
    arbitrary cut. What gates it is a second property of the writer: the
    transaction is committed in a surviving prefix only where every block it
    names is in that prefix. A writer that closes its transaction before the
@@ -1223,13 +1235,18 @@ Definition CommitsOnlyWithEveryBlock (c : Composition) (wr : Writer) : Prop :=
     commits (scan (take i (wr c ba))) (batch_txn c) = true ->
     andb (any_of (fun r => Nat.eqb (rec_block r) (object_block c))
                  (scan (take i (wr c ba))))
-         (any_of (fun r => Nat.eqb (rec_block r) (index_block c))
-                 (scan (take i (wr c ba)))) = true.
+         (andb (any_of (fun r => Nat.eqb (rec_block r) (meta_block c))
+                       (scan (take i (wr c ba))))
+               (any_of (fun r => Nat.eqb (rec_block r) (index_block c))
+                       (scan (take i (wr c ba))))) = true.
+
+Definition together (c : Composition) (j : list Rec) : bool :=
+  andb (bool_eqb (touched j (object_block c)) (touched j (meta_block c)))
+       (bool_eqb (touched j (object_block c)) (touched j (index_block c))).
 
 Definition NeverObservedApart (c : Composition) (wr : Writer) : Prop :=
   forall (ba : Batch) (i : nat),
-    bool_eqb (touched (take i (wr c ba)) (object_block c))
-             (touched (take i (wr c ba)) (index_block c)) = true.
+    together c (take i (wr c ba)) = true.
 
 (*| discharges: R-10-005c |*)
 Theorem the_object_and_the_index_are_never_observed_apart :
@@ -1242,14 +1259,16 @@ Proof.
                  (scan (take i (wr c ba))) = true)
     by exact (all_of_scan _ (take i (wr c ba))
                 (all_of_take Rec _ i (wr c ba) (Hone ba))).
-  unfold touched. unfold touched_under. unfold writes_committed.
+  unfold together, touched, touched_under, writes_committed.
   rewrite (any_of_one_transaction (batch_txn c) (scan (take i (wr c ba)))
              (commits (scan (take i (wr c ba)))) (object_block c) Ht).
   rewrite (any_of_one_transaction (batch_txn c) (scan (take i (wr c ba)))
+             (commits (scan (take i (wr c ba)))) (meta_block c) Ht).
+  rewrite (any_of_one_transaction (batch_txn c) (scan (take i (wr c ba)))
              (commits (scan (take i (wr c ba)))) (index_block c) Ht).
   destruct (commits (scan (take i (wr c ba))) (batch_txn c)) eqn:E.
-  - destruct (andb_split _ _ (Hall ba i E)) as [ A B ].
-    rewrite A. rewrite B. reflexivity.
+  - destruct (andb_split _ _ (Hall ba i E)) as [ A BC ].
+    destruct (andb_split _ _ BC) as [ B C ]. rewrite A, B, C. reflexivity.
   - reflexivity.
 Qed.
 
@@ -1260,6 +1279,34 @@ Lemma rec3_is_intact :
   forall (c : Composition) (t b v : nat) (cl : bool), intact (rec3 c t b v cl) = true.
 Proof.
   intros c t b v cl. unfold intact. simpl. exact (nat_eqb_refl (granules c)).
+Qed.
+
+(* A previous batch cannot commit a later batch's partial records. At any
+   cut the k-th ID commits exactly when its own third record has landed. *)
+Theorem batch_commit_at_its_own_close :
+  forall (bs : list Batch) (c : Composition) (k i : nat),
+    commits (scan (take i (spec_write_batches c bs))) (Nat.add (batch_txn c) k) =
+    andb (Nat.ltb k (count_of bs)) (Nat.leb (Nat.mul (S k) 3) i).
+Proof.
+  assert (Hlater : forall n k, Nat.eqb n (Nat.add n (S k)) = false).
+  { induction n as [|n IH]; intro k; [ reflexivity | exact (IH k) ]. }
+  induction bs as [|ba bs IH]; intros c k i.
+  - destruct i; reflexivity.
+  - destruct i as [|[|[|i]]].
+    + destruct (Nat.ltb k (count_of (cons ba bs))); reflexivity.
+    + destruct (Nat.ltb k (count_of (cons ba bs)));
+        cbn [spec_write_batches batch_records app take scan]; rewrite rec3_is_intact;
+        unfold commits; simpl; destruct (Nat.eqb (batch_txn c) (Nat.add (batch_txn c) k));
+        reflexivity.
+    + destruct (Nat.ltb k (count_of (cons ba bs)));
+        cbn [spec_write_batches batch_records app take scan]; repeat rewrite rec3_is_intact;
+        unfold commits; simpl; destruct (Nat.eqb (batch_txn c) (Nat.add (batch_txn c) k));
+        reflexivity.
+    + cbn [spec_write_batches batch_records app take scan]. repeat rewrite rec3_is_intact.
+      unfold commits. simpl. destruct k as [|k].
+      * rewrite ProofSupport.nat_add_zero, nat_eqb_refl. reflexivity.
+      * rewrite Hlater, add_succ_right.
+        exact (IH {| c with batch_txn := S (batch_txn c) |} k i).
 Qed.
 
 Lemma the_specification_writer_is_intact :
@@ -1302,9 +1349,12 @@ Proof.
                (batch_txn c) eq_refl) in H. discriminate H.
   - unfold spec_writer. simpl. apply andb_join.
     + rewrite (nat_eqb_refl (object_block c)). reflexivity.
-    + rewrite (nat_eqb_refl (index_block c)).
-      destruct (Nat.eqb (object_block c) (index_block c));
-        destruct (Nat.eqb (meta_block c) (index_block c)); reflexivity.
+    + apply andb_join.
+      * rewrite (nat_eqb_refl (meta_block c)).
+        destruct (Nat.eqb (object_block c) (meta_block c)); reflexivity.
+      * rewrite (nat_eqb_refl (index_block c)).
+        destruct (Nat.eqb (object_block c) (index_block c));
+          destruct (Nat.eqb (meta_block c) (index_block c)); reflexivity.
 Qed.
 
 (*| discharges: R-10-005c |*)
@@ -1351,14 +1401,6 @@ Proof.
   assert (Hc : Nat.eqb (S (batch_txn c)) (batch_txn c) = true) by exact H4.
   rewrite (nat_eqb_succ_self (batch_txn c)) in Hc. discriminate Hc.
 Qed.
-
-(* The twin: the split writer keeps every obligation JournalIndex.v states
-   of a journal. Its records are intact, its two transactions each commit,
-   and recovery lands every committed write; what it breaks is the clause
-   that puts the three updates in *one* transaction, which is a different
-   obligation from R-10-002's atomicity of a transaction. *)
-Definition together (c : Composition) (j : list Rec) : bool :=
-  bool_eqb (touched j (object_block c)) (touched j (index_block c)).
 
 (* =========================================================================
    R-10-005c: the live query.
@@ -1493,7 +1535,7 @@ Qed.
 Definition Committer : Type := nat -> Store -> Store.
 
 Definition spec_commit (c : Composition) (ba : Batch) : Committer :=
-  fun _ s => put s (object_block c) (ba_object ba).
+  fun _ s => spec_recover (spec_writer c ba) s.
 
 Definition NeverBackpressuresTheCommit (cw : Committer) : Prop :=
   forall (o1 o2 : nat) (s : Store) (b : nat), cw o1 s b = cw o2 s b.
@@ -1507,7 +1549,7 @@ Proof. intros c ba o1 o2 s b. reflexivity. Qed.
 Definition backpressure_commit (c : Composition) (ba : Batch) : Committer :=
   fun o s => if Nat.leb (queue_bound c) o
              then s
-             else put s (object_block c) (ba_object ba).
+             else spec_commit c ba o s.
 
 (* R-10-005c's "derived only after the committing L0 transaction", read off
    JournalIndex.v's own commit predicate over its own surviving prefix. *)
@@ -3171,6 +3213,27 @@ Definition l2_store : Store := fun b => b.
 
 Definition l2_view (j : list Rec) : list nat :=
   map_over (fun b => spec_recover j l2_store b) (upto 5).
+
+Example a_complete_batch_does_not_commit_the_next_partial_update :
+  let next := {| ba_object := 21; ba_meta := 22; ba_index := 23 |} in
+  let j := spec_write_batches l2_demo (cons demo_batch (cons next nil)) in
+  l2_view (take 4 j) = l2_view (spec_writer l2_demo demo_batch) /\
+  l2_view (take 5 j) = l2_view (spec_writer l2_demo demo_batch) /\
+  l2_view (take 6 j) = cons 0 (cons 21 (cons 22 (cons 23 (cons 4 nil)))) :=
+  conj eq_refl (conj eq_refl eq_refl).
+
+Definition missing_metadata_writer : Writer := fun c ba =>
+  cons (rec3 c (batch_txn c) (object_block c) (ba_object ba) false)
+  (cons (rec3 c (batch_txn c) (index_block c) (ba_index ba) true) nil).
+
+Example an_object_and_index_without_metadata_are_refused :
+  ~ CommitsOnlyWithEveryBlock l2_demo missing_metadata_writer /\
+  ~ NeverObservedApart l2_demo missing_metadata_writer.
+Proof.
+  split; intro H.
+  - specialize (H demo_batch 2 eq_refl). discriminate H.
+  - specialize (H demo_batch 2). discriminate H.
+Qed.
 
 Example the_batch_is_three_records_in_one_transaction :
   count_of (spec_writer l2_demo demo_batch) = 3
