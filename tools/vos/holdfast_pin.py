@@ -464,8 +464,17 @@ def _render_pin_region(
                             p2 += (
                                 f"The {sum(unit['theorems'] for unit in units)} framing, guard, scrub and rejection "
                                 "theorems follow all four errors through result writes and return. "
-                                f"External laws for {operations} typed operations and the success exit remain open."
                             )
+                            if "publication" in clight:
+                                success = [clight[name] for name in ("writer", "copy", "publication")]
+                                operations += sum(unit["additional_operations"] for unit in success)
+                                p2 += (
+                                    f"The {sum(unit['theorems'] for unit in success)} success-path theorems cover "
+                                    "the header and payload copies, temporary descriptor release, view publication "
+                                    f"and successful return. External laws for {operations} typed operations remain open."
+                                )
+                            else:
+                                p2 += f"External laws for {operations} typed operations and the success exit remain open."
                             if coverage := clight.get("operation_coverage"):
                                 _require(coverage["assumed"] == operations,
                                          "Clight operation inventory differs from fragments")

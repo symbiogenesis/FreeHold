@@ -494,6 +494,13 @@ def _check_q25bb_client_closure(
         changes = {_DIAGNOSTIC_ELABORATOR_PATH: _DIAGNOSTIC_ELABORATOR_DIGESTS}
     elif (baseline_revision, target_revision) == _FREEHOLD_REVISIONS:
         changes = {_Q25BB_COPY_TRIAL: _Q25BB_RENAME_DIGESTS}
+    elif (baseline_revision, target_revision) == (
+        holdfast_handoff_census.COVERAGE_REVISION, holdfast_handoff_census.PACKET_SUCCESS_REVISION,
+    ):
+        changes = {
+            path: (holdfast_handoff_census.COVERAGE_SOURCES[path], holdfast_handoff_census.PACKET_SUCCESS_SOURCES[path])
+            for path in ("tools/toolchain/__init__.py", _Q25BB_HASHING_PATH)
+        }
     elif previous == current:
         return {}
     else:
@@ -1643,6 +1650,9 @@ def _q25ba_reuse_check(
         return None
     if (holdfast_handoff_census.requires_operation_coverage(target_revision)
             and not holdfast_handoff_census.requires_operation_coverage(baseline_rev)):
+        return None
+    if (holdfast_handoff_census.requires_packet_success(target_revision)
+            and not holdfast_handoff_census.requires_packet_success(baseline_rev)):
         return None
     if not _git_is_ancestor(source, baseline_rev, target_revision):
         return None
@@ -2882,7 +2892,6 @@ def _replay_adapter_footprint(
         "observations": observations,
         **copy_q25bb_client.NON_ACCEPTANCE_FLAGS,
     }
-    holdfast_footprint.verify_observations(report)
     _write_json(out_dir / "report.json", report)
     return report
 
@@ -3137,27 +3146,14 @@ def replay_q25bb(
             retained_evidence.Member(guest_log_path, "guest-focused-tests.log"),
         ]
 
-    baseline_rev, prev_manifest_path, prev_manifest, _, _, previous_comp = _resolve_baseline_bundle(
-        evidence, pin_doc, "q25bb",
-    )
-    prev_dir = prev_manifest_path.parent
-    placement_dir = evidence / _Q25BB_PLACEMENT_BUNDLE
-    placement_manifest = _load_bound_json(placement_dir / "manifest.json", _Q25BB_PLACEMENT_MANIFEST_SHA)
-
     _log("q25bb: running FreeHold tests, copy client, HoldFast qualification, and footprint/locks in parallel")
 
-    def _run_target_and_syntax() -> tuple[Path, dict[str, Any], dict[str, Any]]:
+    def _run_target_and_syntax() -> None:
         copy_q25bb_client.run(
             root, source, compiler, simulator, target_dir, cc=cc, expected_revision=target_revision,
         )
-        recorded = target_dir / "prepared" / copy_package.RECORD
-        record = json.loads(recorded.read_text(encoding="utf-8"))
-        old_record = _bundle_member_json(prev_dir, prev_manifest, "source-record.json")
-        _require(_without(record, "sources") == _without(old_record, "sources"), "prepared record metadata drifted")
-        _require(record["outputs"] == copy_q25bb_client.FROZEN_PREPARED_OUTPUTS, "prepared outputs drifted")
-        syntax = copy_package.check_syntax(root, recorded.parent, work / "syntax")
+        syntax = copy_package.check_syntax(root, target_dir / "prepared", work / "syntax")
         _write_json(work / "syntax.json", syntax)
-        return recorded, record, syntax
 
     def _run_hf_cli_step(sub_args: list[str], out_name: str, key: str) -> None:
         step_env = _holdfast_env(q_lane / "hf" / key, build_root=build_root, include_vos_vars=True)
@@ -3177,9 +3173,9 @@ def replay_q25bb(
         )
         (work / "guest-package-tests.log").write_text(pkg_test_log, encoding="utf-8")
 
-    def _run_footprint() -> dict[str, Any]:
+    def _run_footprint() -> None:
         fp_env = _holdfast_env(q_lane / "fp", build_root=build_root, include_vos_vars=True)
-        return _replay_adapter_footprint(root, source, target_revision, compiler, simulator, footprint_dir, fp_env)
+        _replay_adapter_footprint(root, source, target_revision, compiler, simulator, footprint_dir, fp_env)
 
     def _run_locks() -> dict[str, str]:
         lk_env = _holdfast_env(q_lane / "lk", build_root=build_root, include_vos_vars=True)
@@ -3213,12 +3209,43 @@ def replay_q25bb(
         f_qual.result()
         f_pkg_test = pool.submit(_run_hf_pkg_tests)
         f_vos.result()
-        recorded, record, syntax = f_client.result()
+        f_client.result()
         f_caller.result()
         f_cases.result()
         f_pkg_test.result()
-        footprint = f_fp.result()
+        f_fp.result()
         f_locks.result()
+
+    return _verify_q25bb_replay(root, source, pin_doc, target_revision, q_lane, compiler,
+                                allow_gallina_change=allow_gallina_change)
+
+
+def _verify_q25bb_replay(
+    root: Path, source: Path, pin_doc: Mapping[str, Any], target_revision: str, q_lane: Path,
+    compiler: Path, *, allow_gallina_change: bool = False,
+) -> tuple[dict[str, Any], list[retained_evidence.Member]]:
+    """Compare the completed native copy reports and stage the verified members."""
+    evidence = root / holdfast_pin.EVIDENCE_REL
+    q25bb_entry = pin_doc["replays"]["q25bb"]
+    previous_rev = pin_doc["revision"]
+    prev_entry_path = evidence / q25bb_entry["path"]
+    baseline_rev, prev_manifest_path, prev_manifest, _, _, previous_comp = _resolve_baseline_bundle(
+        evidence, pin_doc, "q25bb",
+    )
+    prev_dir = prev_manifest_path.parent
+    placement_dir = evidence / _Q25BB_PLACEMENT_BUNDLE
+    placement_manifest = _load_bound_json(placement_dir / "manifest.json", _Q25BB_PLACEMENT_MANIFEST_SHA)
+    work = q_lane / "work"
+    target_dir = work / "target"
+    footprint_dir = q_lane / "footprint"
+    footprint = json.loads((footprint_dir / "report.json").read_bytes())
+    holdfast_footprint.verify_observations(footprint)
+    recorded = target_dir / "prepared" / copy_package.RECORD
+    record = json.loads(recorded.read_bytes())
+    old_record = _bundle_member_json(prev_dir, prev_manifest, "source-record.json")
+    _require(_without(record, "sources") == _without(old_record, "sources"), "prepared record metadata drifted")
+    _require(record["outputs"] == copy_q25bb_client.FROZEN_PREPARED_OUTPUTS, "prepared outputs drifted")
+    syntax = json.loads((work / "syntax.json").read_bytes())
 
     # Validate client closure & accounting policy thresholds.
     closure = {path: _sha256(_git(source, "show", f"{target_revision}:{path}")) for path in _Q25BB_CLIENT_CLOSURE}

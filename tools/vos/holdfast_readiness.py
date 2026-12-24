@@ -2138,6 +2138,15 @@ def _checksum_loop(
                         "conditional_execution_replayed",
                     )},
                 }
+            if holdfast_handoff_census.requires_packet_success(handoff["git_revision"]):
+                for name in ("writer", "copy", "publication"):
+                    unit = prefix[name]
+                    summary[name] = {
+                        "theorems": len(unit["statement_sha256"]),
+                        "additional_operations": len(unit["additional_operations"]),
+                        **{key: value for key, value in unit.items() if key.endswith("_proved")},
+                    }
+                summary["operation_coverage"]["all_five_returns_proved"] = prefix["operation_coverage"]["all_five_returns_proved"]
     return summary
 
 
@@ -2861,6 +2870,9 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
     if (holdfast_handoff_census.requires_operation_coverage(revision)
             and not holdfast_handoff_census.requires_operation_coverage(q25ba_rev)):
         raise ReadinessError("q25ba: the active pin requires the packet Clight operation inventory")
+    if (holdfast_handoff_census.requires_packet_success(revision)
+            and not holdfast_handoff_census.requires_packet_success(q25ba_rev)):
+        raise ReadinessError("q25ba: the active pin requires the packet Clight success and publication replay")
     handoff_verify_path = q25ba_dir / "handoff-verify.json"
     handoff_verify = _retained_json(handoff_verify_path) if record_exists(handoff_verify_path) else {}
     handoff = _load_json_object(q25ba_dir / "verifiedos-handoff.json.gz", gzipped=True)
@@ -3169,6 +3181,8 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
                 ready_locally.extend(("q25ba_conditional_framing_to_decision", "q25ba_conditional_rejection_returns"))
             if "operation_coverage" in readiness_audits["packet_clight"]:
                 ready_locally.append("q25ba_conditional_operation_inventory")
+            if "publication" in readiness_audits["packet_clight"]:
+                ready_locally.append("q25ba_conditional_validator_returns")
         if "development_clients" in readiness_audits:
             ready_locally.extend(("indexed_staging_host_accesses", "q25bx_elastic_pool_histories"))
         if "Q25fe_smt_trial" in readiness_audits:
