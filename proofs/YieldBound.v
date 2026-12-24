@@ -146,11 +146,12 @@ Definition strip_mine_cfg (ls : LoopSpec) : Cfg := {|
 Lemma strip_mine_sinks_yield : forall ls : LoopSpec,
   SinksYieldWithinOneReaction (strip_mine_cfg ls).
 Proof.
-  intros ls. split.
-  - intros v Hs Hp. cbn in Hs, Hp. apply Nat.eqb_eq in Hs. subst v. discriminate Hp.
-  - intros v inner [ Hs [ _ [ Hc Hi ] ] ]. cbn in Hs. apply Nat.eqb_eq in Hs. subst v.
+  intros ls v Hs. cbn in Hs. apply Nat.eqb_eq in Hs. subst v. split.
+  - discriminate.
+  - exists 0. intros inner [ _ [ _ [ Hc Hi ] ] ].
     destruct inner as [ | x rest ].
-    + split; [ reflexivity | ]. intros w Hw Hp.
+    + split; [ reflexivity | ]. split; [ reflexivity | ]. split; [ exists 5; reflexivity | ].
+      intros w Hw Hp.
       destruct w as [ | [ | [ | [ | [ | [ | w ] ] ] ] ] ];
         cbn in Hw, Hp |- *; try discriminate Hw; try discriminate Hp; reflexivity.
     + exfalso. destruct (path_head _ _ _ _ Hc Hi) as [ Hx4 Hx ].
@@ -185,7 +186,7 @@ Proof.
       destruct x as [ | [ | [ | [ | [ | [ | x ] ] ] ] ] ];
         destruct y as [ | [ | [ | [ | [ | [ | y ] ] ] ] ] ];
         cbn in Hxy, Hx, Hy; try discriminate Hxy; try discriminate Hx; discriminate Hy.
-  - exact (strip_mine_sinks_yield ls).
+  - exact (conj loop_has_no_dead_ends (strip_mine_sinks_yield ls)).
 Qed.
 
 Definition total_polls (iters k : nat) : nat :=
@@ -232,33 +233,63 @@ Definition lower_sink_before_yield
     else cfg_poll g v;
   cfg_yield := fun v =>
     if Nat.eqb v y then true else cfg_yield g v;
-  cfg_sink := fun v => Nat.eqb v s;
+  cfg_sink := fun v => Nat.eqb v s || cfg_sink g v;
   cfg_entry := cfg_entry g;
   cfg_exit := fun v =>
     if Nat.eqb v s || Nat.eqb v y then false else cfg_exit g v;
   cfg_cost := fun v => if Nat.eqb v y then y_cost else cfg_cost g v
 |}.
 
-(*| discharges: R-07-037h |*)
-Theorem lower_sink_establishes_sinks_yield :
+Lemma lower_sink_yields_at_target :
   forall (g : Cfg) (s y resume y_cost : nat),
     s <> y ->
-    SinksYieldWithinOneReaction (lower_sink_before_yield g s y resume y_cost).
+    SinkYieldsAt (lower_sink_before_yield g s y resume y_cost) s.
 Proof.
   intros g s y resume y_cost Hne. split.
-  - intros v Hs Hp. cbn in Hs, Hp. apply Nat.eqb_eq in Hs. subst v.
+  - intro Hp. cbn in Hp.
     destruct (Nat.eqb s y) eqn:Esy.
     + apply Nat.eqb_eq in Esy. contradiction.
     + rewrite Nat.eqb_refl in Hp. discriminate Hp.
-  - intros v inner [ Hs [ _ [ Hc Hi ] ] ]. cbn in Hs. apply Nat.eqb_eq in Hs. subst v.
+  - exists 0. intros inner [ _ [ _ [ Hc Hi ] ] ].
     destruct inner as [ | x rest ].
     + split.
       * cbn. rewrite Nat.eqb_refl. reflexivity.
-      * intros w Hw Hp. cbn in Hw. rewrite Nat.eqb_refl in Hw.
+      * split; [ reflexivity | ]. split.
+        { exists y. cbn. rewrite !Nat.eqb_refl. reflexivity. }
+        intros w Hw Hp. cbn in Hw. rewrite Nat.eqb_refl in Hw.
         apply Nat.eqb_eq in Hw. subst w. cbn. rewrite Nat.eqb_refl. reflexivity.
     + exfalso. destruct (path_head _ _ _ _ Hc Hi) as [ Hsx Hx ].
       cbn in Hsx, Hx. rewrite Nat.eqb_refl in Hsx. apply Nat.eqb_eq in Hsx. subst x.
       rewrite Nat.eqb_refl in Hx. discriminate Hx.
+Qed.
+
+(* Lowering discharges the selected site's obligation. Every other sink
+   must still pass on the resulting graph, including paths through s. *)
+(*| discharges: R-07-037h |*)
+Theorem lower_sink_establishes_sinks_yield :
+  forall (g : Cfg) (s y resume y_cost : nat),
+    s <> y ->
+    let lowered := lower_sink_before_yield g s y resume y_cost in
+    SinksYieldWithinOneReaction lowered <->
+    (forall v, v <> s -> cfg_sink g v = true -> SinkYieldsAt lowered v).
+Proof.
+  intros g s y resume y_cost Hne lowered. split.
+  - intros H v _ Hs. apply H. cbn. rewrite Hs, orb_true_r. reflexivity.
+  - intros H v Hs. destruct (Nat.eq_dec v s) as [E|E].
+    + subst v. exact (lower_sink_yields_at_target g s y resume y_cost Hne).
+    + apply H; [assumption|]. cbn in Hs. apply Nat.eqb_neq in E.
+      rewrite E in Hs. exact Hs.
+Qed.
+
+Example lowering_one_sink_cannot_hide_another :
+  let g := {| unyielding_cfg with cfg_sink := fun v => Nat.eqb v 2 || Nat.eqb v 4 |} in
+  let lowered := lower_sink_before_yield g 2 5 1 1 in
+  cfg_sink lowered 4 = true /\ ~ SinksYieldWithinOneReaction lowered.
+Proof.
+  split; [ reflexivity | ]. intro H.
+  destruct (H 4 eq_refl) as [ _ [ bound Hp ] ].
+  destruct (Hp nil ltac:(repeat split; reflexivity)) as [ _ [ _ [ _ Hw ] ] ].
+  specialize (Hw 1 eq_refl eq_refl). discriminate Hw.
 Qed.
 
 Theorem lower_sink_preserves_polls :
@@ -570,6 +601,7 @@ Definition CallContextSound
     (caller : Cfg) (call_pre call_post pre post : nat) : Prop :=
   cfg_poll caller call_pre = false
   /\ cfg_exit caller call_pre = false
+  /\ cfg_edge caller call_pre call_post = true
   /\ (forall from inner,
         (Nat.eqb from (cfg_entry caller) || cfg_poll caller from) = true ->
         all_of (fun v => negb (cfg_poll caller v)) inner = true ->
@@ -816,47 +848,102 @@ Lemma inline_preserves_sinks_ok :
     (forall v inner, SinkPath caller v inner -> ~ In call_pre (v :: inner)) ->
     SinksYieldWithinOneReaction (inline_call_cfg caller call_pre call_post callee).
 Proof.
-  intros caller call_pre call_post callee [ Hs1a Hs1b ] [ Hs2a Hs2b ] Hno_pre.
-  split.
-  - intros x Hs Hp. cbn in Hs, Hp |- *.
-    destruct (Nat.even x); [ exact (Hs1a _ Hs Hp) | exact (Hs2a _ Hs Hp) ].
-  - intros x inner [ Hs [ Hp [ Hc Hi ] ] ].
-    destruct (even_decomp x) as [ [ u [ Hx [ Ex Dx ] ] ] | [ v [ Hx [ Ex Dx ] ] ] ].
-    + subst x. unfold_inline_in Hs. unfold_inline_in Hp. rewrite Ex, Dx in Hs, Hp.
+  intros caller call_pre call_post callee Hs1 Hs2 Hno_pre x Hs.
+  destruct (even_decomp x) as [ [ u [ Hx [ Ex Dx ] ] ] | [ v [ Hx [ Ex Dx ] ] ] ].
+  - subst x. unfold_inline_in Hs. rewrite Ex, Dx in Hs.
+    destruct (Hs1 u Hs) as [ Hpoll [ bound Hpath ] ]. split.
+    + cbn [cfg_poll cfg_yield inline_call_cfg]. rewrite Ex, Dx. exact Hpoll.
+    + exists bound. intros inner [ _ [ Hp [ Hc Hi ] ] ].
+      unfold_inline_in Hp. rewrite Ex, Dx in Hp.
       destruct (inline_caller_sink_stays_in_caller caller call_pre call_post callee Hno_pre
                   u nil inner Hs Hp eq_refl eq_refl Hc Hi)
         as [ inner' [ Hmap [ Hc' [ Hi' Hlast ] ] ] ].
       cbn [last] in Hc', Hlast.
       assert (Hsp : SinkPath caller u inner') by (repeat split; assumption).
-      destruct (Hs1b u inner' Hsp) as [ Hext Hw ].
+      destruct (Hpath inner' Hsp) as [ Hext [ Hlen [ [z Hz] Hw ] ] ].
+      assert (Hneq : last inner' u <> call_pre).
+      { intro E. apply (Hno_pre u inner' Hsp).
+        destruct inner' as [ | a r ]; [ left; exact E | ].
+        right. rewrite <- E. apply last_in. discriminate. }
       rewrite Hlast. split.
-      * cbn [cfg_exit inline_call_cfg]. rewrite even_2n, div2_2n. exact Hext.
-      * intros w Hew Hpw.
-        destruct (chain_inline_caller_step caller call_pre call_post callee _ _ Hew)
-          as [ [ w' [ Hw_eq [ Hedge _ ] ] ] | [ Hpre _ ] ].
-        -- subst w. unfold_inline_in Hpw. cbn [cfg_yield inline_call_cfg].
-           rewrite even_2n, div2_2n in Hpw |- *.
-           exact (Hw w' Hedge Hpw).
-        -- exfalso. apply (Hno_pre u inner' Hsp).
-           destruct inner' as [ | a r ]; [ left; exact Hpre | ].
-           right. rewrite <- Hpre. apply last_in. discriminate.
-    + subst x. unfold_inline_in Hs. unfold_inline_in Hp. rewrite Ex, Dx in Hs, Hp.
+      { cbn [cfg_exit inline_call_cfg]. rewrite even_2n, div2_2n. exact Hext. }
+      split; [ rewrite Hmap, length_map; exact Hlen | ]. split.
+      { exists (2 * z). cbn [cfg_edge inline_call_cfg]. apply Nat.eqb_neq in Hneq.
+        rewrite !even_2n, !div2_2n, Hz, Hneq. reflexivity. }
+      intros w Hew Hpw.
+      destruct (chain_inline_caller_step caller call_pre call_post callee _ _ Hew)
+        as [ [ w' [ Hw_eq [ Hedge _ ] ] ] | [ Hpre _ ] ].
+      * subst w. unfold_inline_in Hpw. cbn [cfg_yield inline_call_cfg].
+        rewrite even_2n, div2_2n in Hpw |- *.
+        exact (Hw w' Hedge Hpw).
+      * contradiction.
+  - subst x. unfold_inline_in Hs. rewrite Ex, Dx in Hs.
+    destruct (Hs2 v Hs) as [ Hpoll [ bound Hpath ] ]. split.
+    + cbn [cfg_poll cfg_yield inline_call_cfg]. rewrite Ex, Dx. exact Hpoll.
+    + exists bound. intros inner [ _ [ Hp [ Hc Hi ] ] ].
+      unfold_inline_in Hp. rewrite Ex, Dx in Hp.
       assert (Hno_exit : forall w p, SinkPath callee w p -> cfg_exit callee (last p w) = false).
-      { intros w p Hwp. exact (proj1 (Hs2b w p Hwp)). }
+      { intros w p Hwp. destruct (Hs2 w (proj1 Hwp)) as [ _ [ depth Hw ] ].
+        exact (proj1 (Hw p Hwp)). }
       destruct (inline_callee_sink_stays_in_callee caller call_pre call_post callee Hno_exit
                   v nil inner Hs Hp eq_refl eq_refl Hc Hi)
         as [ inner' [ Hmap [ Hc' [ Hi' Hlast ] ] ] ].
       cbn [last] in Hc', Hlast.
       assert (Hsp : SinkPath callee v inner') by (repeat split; assumption).
-      destruct (Hs2b v inner' Hsp) as [ _ Hw ].
+      destruct (Hpath inner' Hsp) as [ Hext [ Hlen [ [z Hz] Hw ] ] ].
       rewrite Hlast. split; [ cbn [cfg_exit inline_call_cfg]; rewrite even_2n_1; reflexivity | ].
+      split; [ rewrite Hmap, length_map; exact Hlen | ]. split.
+      { exists (2 * z + 1). cbn [cfg_edge inline_call_cfg].
+        rewrite !even_2n_1, !div2_2n_1. exact Hz. }
       intros w Hew Hpw.
       destruct (chain_inline_callee_step caller call_pre call_post callee _ _ Hew)
         as [ [ w' [ Hw_eq Hedge ] ] | [ Hexit _ ] ].
       * subst w. unfold_inline_in Hpw. cbn [cfg_yield inline_call_cfg].
         rewrite even_2n_1, div2_2n_1 in Hpw |- *.
         exact (Hw w' Hedge Hpw).
-      * exfalso. rewrite (Hno_exit v inner' Hsp) in Hexit. discriminate Hexit.
+      * congruence.
+Qed.
+
+Lemma inline_preserves_continuation :
+  forall caller call_pre call_post callee,
+    NoDeadEnds caller -> NoDeadEnds callee ->
+    cfg_edge caller call_pre call_post = true ->
+    NoDeadEnds (inline_call_cfg caller call_pre call_post callee).
+Proof.
+  intros caller call_pre call_post callee Hcaller Hcallee Hcall x Hx Hexit.
+  destruct (even_decomp x) as [ [ u [ Hu [ Eu Du ] ] ] | [ v [ Hv [ Ev Dv ] ] ] ].
+  - subst x. unfold_inline_in Hexit. rewrite Eu, Du in Hexit.
+    assert (Hstart : u = cfg_entry caller \/ cfg_poll caller u = true \/
+                     exists z, cfg_edge caller z u = true).
+    { destruct Hx as [ E | [ Hp | [ z Hedge ] ] ].
+      - left. unfold_inline_in E. lia.
+      - right. left. unfold_inline_in Hp. rewrite Eu, Du in Hp. exact Hp.
+      - right. right. unfold_inline_in Hedge. rewrite Eu, Du in Hedge.
+        destruct (Nat.even z); apply andb_prop in Hedge.
+        + exists (z / 2). exact (proj1 Hedge).
+        + destruct Hedge as [ _ E ]. apply Nat.eqb_eq in E. subst u.
+          exists call_pre. exact Hcall. }
+    destruct (Nat.eqb u call_pre) eqn:Epre.
+    + exists (2 * cfg_entry callee + 1). cbn [cfg_edge inline_call_cfg].
+      rewrite Eu, Du, even_2n_1, div2_2n_1, Epre, Nat.eqb_refl. reflexivity.
+    + destruct (Hcaller u Hstart Hexit) as [w Hw].
+      exists (2 * w). cbn [cfg_edge inline_call_cfg].
+      rewrite !even_2n, !div2_2n, Epre, Hw. reflexivity.
+  - subst x. destruct (cfg_exit callee v) eqn:Eexit.
+    + exists (2 * call_post). cbn [cfg_edge inline_call_cfg].
+      rewrite Ev, Dv, even_2n, div2_2n, Eexit, Nat.eqb_refl. reflexivity.
+    + assert (Hstart : v = cfg_entry callee \/ cfg_poll callee v = true \/
+                       exists z, cfg_edge callee z v = true).
+      { destruct Hx as [ E | [ Hp | [ z Hedge ] ] ].
+        - unfold_inline_in E. lia.
+        - right. left. unfold_inline_in Hp. rewrite Ev, Dv in Hp. exact Hp.
+        - unfold_inline_in Hedge. rewrite Ev, Dv in Hedge.
+          destruct (Nat.even z).
+          + left. apply andb_prop in Hedge. apply Nat.eqb_eq. exact (proj2 Hedge).
+          + right. right. exists (z / 2). exact Hedge. }
+      destruct (Hcallee v Hstart Eexit) as [w Hw].
+      exists (2 * w + 1). cbn [cfg_edge inline_call_cfg].
+      rewrite !even_2n_1, !div2_2n_1. exact Hw.
 Qed.
 
 (* Path-splitting helpers for proving `ReactionsWithin (inline_call_cfg ...) Y`. *)
@@ -1065,10 +1152,10 @@ Theorem inline_call_cfg_admits :
     YieldBoundAdmits (inline_call_cfg caller call_pre call_post callee) Y.
 Proof.
   intros caller callee call_pre call_post pre post Y t_callee is_rec
-         [ Hbc1 [ Hrc1 [ [ Hrx1 Hex1 ] Hs1 ] ] ]
-         [ Hbc2 [ Hrc2 [ [ Hrx2 Hex2 ] Hs2 ] ] ]
+         [ Hbc1 [ Hrc1 [ [ Hrx1 Hex1 ] [ Hprogress1 Hs1 ] ] ] ]
+         [ Hbc2 [ Hrc2 [ [ Hrx2 Hex2 ] [ Hprogress2 Hs2 ] ] ] ]
          [ Ht_e [ Ht_p [ Ht_x Ht_flag ] ] ]
-         [ Hpre_np [ Hpre_nx [ Hpre_b [ Hpost_rx [ Hpost_ex [ Hno_re Hno_sink ] ] ] ] ] ]
+         [ Hpre_np [ Hpre_nx [ Hcall [ Hpre_b [ Hpost_rx [ Hpost_ex [ Hno_re Hno_sink ] ] ] ] ] ] ]
          Hcs.
   apply call_site_admits_iff in Hcs. unfold CallSiteAdmits in Hcs. cbn in Hcs.
   destruct (inline_preserves_polls caller call_pre call_post callee Hbc1 Hbc2 Hrc1 Hrc2)
@@ -1259,7 +1346,9 @@ Proof.
            ++ pose proof (Ht_x v l_mid Hpoll_v Hex) as Hcx. unfold reaction_cost in Hcx.
               destruct Ht_flag as [ _ [ _ Hxeq ] ]. destruct Hcs as [ _ Hcs1 ].
               unfold fn_full_cost in Hcs1. rewrite Hxeq in Hcx. lia.
-  - exact (inline_preserves_sinks_ok caller call_pre call_post callee Hs1 Hs2 Hno_sink).
+  - split.
+    + exact (inline_preserves_continuation caller call_pre call_post callee Hprogress1 Hprogress2 Hcall).
+    + exact (inline_preserves_sinks_ok caller call_pre call_post callee Hs1 Hs2 Hno_sink).
 Qed.
 
 (* =========================================================================
@@ -1451,17 +1540,28 @@ Proof.
       cbn in H; try discriminate H; reflexivity.
   - intros v H. cbn in H. discriminate H.
   - apply paths_within_reactions. exact lowered_unyielding_paths_within.
-  - apply lower_sink_establishes_sinks_yield. discriminate.
+  - split.
+    { intros v Hv Hexit. destruct v as [ | [ | [ | [ | [ | [ | v ] ] ] ] ] ].
+      - exists 1. reflexivity.
+      - exists 2. reflexivity.
+      - exists 1. reflexivity.
+      - discriminate Hexit.
+      - exists 5. reflexivity.
+      - exists 1. reflexivity.
+      - destruct Hv as [E|[E|[u E]]]; try discriminate E.
+        destruct u as [ | [ | [ | [ | [ | [ | u ] ] ] ] ] ]; discriminate E. }
+    apply (proj2 (lower_sink_establishes_sinks_yield unyielding_cfg 4 5 1 1 ltac:(discriminate))).
+    intros v Hne Hv. cbn in Hv. apply Nat.eqb_eq in Hv. contradiction.
 Qed.
 
 (* Positive witness 3: multi-function caller + direct callee (no internal poll)
    + polled recursive callee, both as concrete `inline_call_cfg` and
    whole-program `ProgStep` trace with `run_counter` gap bound. *)
 
-(* Caller: 0 (entry, cost 1) -> 1 (call_pre, cost 2), 2 (call_post, cost 1) -> 3 (exit, cost 1). *)
+(* Caller with the call edge 1 -> 2 replaced during inlining. *)
 Definition mf_caller_cfg : Cfg := {|
   cfg_edge := fun u v =>
-    match u, v with 0, 1 => true | 2, 3 => true | _, _ => false end;
+    match u, v with 0, 1 => true | 1, 2 => true | 2, 3 => true | _, _ => false end;
   cfg_back := fun _ _ => false;
   cfg_recursive_entry := fun _ => false;
   cfg_poll := fun _ => false;
@@ -1519,34 +1619,39 @@ Proof.
   split; [ | split; [ | split ] ].
   - intros u v H. cbn in H. discriminate H.
   - intros v H. cbn in H. discriminate H.
-  - apply paths_within_reactions. intros from inner Hc Hi. unfold reaction_cost.
-    destruct inner as [ | x [ | y rest ] ].
-    + destruct from as [ | [ | [ | [ | from ] ] ] ]; cbn; lia.
-    + destruct (path_head _ _ _ _ Hc Hi) as [ Hfx _ ].
-      destruct from as [ | [ | [ | [ | from ] ] ] ];
-        destruct x as [ | [ | [ | [ | x ] ] ] ]; cbn in Hfx |- *; try discriminate Hfx; lia.
-    + exfalso.
-      destruct from as [ | [ | [ | [ | from ] ] ] ];
-        destruct x as [ | [ | [ | [ | x ] ] ] ];
-        destruct y as [ | [ | [ | [ | y ] ] ] ]; cbn in Hc; discriminate Hc.
-  - split; [ intros v Hs; cbn in Hs; discriminate Hs
-           | intros v inner [ Hs _ ]; cbn in Hs; discriminate Hs ].
+  - split.
+    + intros from inner to [ _ [ _ [ _ Hto ] ] ]. discriminate Hto.
+    + intros from inner [ Hfrom [ _ [ Hc _ ] ] ].
+      destruct from as [ | from ]; [ | discriminate Hfrom ].
+      destruct inner as [ | x rest ]; [ cbn; lia | ].
+      destruct x as [ | [ | x ] ]; try discriminate Hc.
+      destruct rest as [ | y rest ]; [ cbn; lia | ].
+      destruct y as [ | [ | [ | y ] ] ]; try discriminate Hc.
+      destruct rest as [ | z rest ]; [ cbn; lia | ].
+      destruct z as [ | [ | [ | [ | z ] ] ] ]; try discriminate Hc.
+      destruct rest; [ cbn; lia | discriminate Hc ].
+  - split; [ | intros v Hs; discriminate Hs ].
+    intros v Hv Hexit. destruct v as [ | [ | [ | [ | v ] ] ] ].
+    + exists 1. reflexivity.
+    + exists 2. reflexivity.
+    + exists 3. reflexivity.
+    + discriminate Hexit.
+    + destruct Hv as [E|[E|[u E]]]; try discriminate E.
+      destruct u as [ | [ | [ | u ] ] ]; discriminate E.
 Qed.
 
 Lemma mf_caller_ctx_sound : CallContextSound mf_caller_cfg 1 2 3 2.
 Proof.
   repeat split; try reflexivity.
   - intros from inner Hfrom _ Hc Hlast. unfold reaction_cost.
-    destruct inner as [ | x [ | y rest ] ].
-    + cbn in Hlast. subst from. cbn in Hfrom. discriminate Hfrom.
-    + destruct from as [ | [ | [ | [ | from ] ] ] ];
-        destruct x as [ | [ | [ | [ | x ] ] ] ];
-        cbn in Hfrom, Hc, Hlast |- *; try discriminate Hfrom; try discriminate Hc;
-        try discriminate Hlast; lia.
-    + exfalso.
-      destruct from as [ | [ | [ | [ | from ] ] ] ];
-        destruct x as [ | [ | [ | [ | x ] ] ] ];
-        destruct y as [ | [ | [ | [ | y ] ] ] ]; cbn in Hc; discriminate Hc.
+    destruct from as [ | from ]; [ | discriminate Hfrom ].
+    destruct inner as [ | x rest ]; [ discriminate Hlast | ].
+    destruct x as [ | [ | x ] ]; try discriminate Hc.
+    destruct rest as [ | y rest ]; [ cbn; lia | ].
+    destruct y as [ | [ | [ | y ] ] ]; try discriminate Hc.
+    destruct rest as [ | z rest ]; [ discriminate Hlast | ].
+    destruct z as [ | [ | [ | [ | z ] ] ] ]; try discriminate Hc.
+    destruct rest; [ discriminate Hlast | discriminate Hc ].
   - intros inner to _ _ Hc Hto.
     destruct inner as [ | x rest ].
     + cbn in Hto. discriminate Hto.
@@ -1588,8 +1693,12 @@ Proof.
       destruct from as [ | [ | from ] ];
         destruct x as [ | [ | x ] ];
         destruct y as [ | [ | y ] ]; cbn in Hc; discriminate Hc.
-  - split; [ intros v Hs; cbn in Hs; discriminate Hs
-           | intros v inner [ Hs _ ]; cbn in Hs; discriminate Hs ].
+  - split; [ | intros v Hs; discriminate Hs ].
+    intros v Hv Hexit. destruct v as [ | [ | v ] ].
+    + exists 1. reflexivity.
+    + discriminate Hexit.
+    + destruct Hv as [E|[E|[u E]]]; try discriminate E.
+      destruct u; discriminate E.
 Qed.
 
 Lemma mf_leaf_triple_sound : FnTripleSound mf_leaf_cfg mf_leaf_triple.
@@ -1639,8 +1748,14 @@ Proof.
         destruct z as [ | [ | [ | [ | z ] ] ] ];
         cbn in Hxy, Hyz, Hx, Hy, Hz;
         try discriminate Hxy; try discriminate Hyz; try discriminate Hx; try discriminate Hy; discriminate Hz.
-  - split; [ intros v Hs; cbn in Hs; discriminate Hs
-           | intros v inner [ Hs _ ]; cbn in Hs; discriminate Hs ].
+  - split; [ | intros v Hs; discriminate Hs ].
+    intros v Hv Hexit. destruct v as [ | [ | [ | [ | v ] ] ] ].
+    + exists 1. reflexivity.
+    + exists 2. reflexivity.
+    + exists 3. reflexivity.
+    + discriminate Hexit.
+    + destruct Hv as [E|[E|[u E]]]; try discriminate E.
+      destruct u as [ | [ | [ | u ] ] ]; discriminate E.
 Qed.
 
 Lemma mf_rec_triple_sound : FnTripleSound mf_rec_cfg mf_rec_triple.

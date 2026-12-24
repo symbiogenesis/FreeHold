@@ -384,7 +384,8 @@ Definition catalog_covers_all_recipes (cat : list RecipeSpec) : bool :=
     all_recipes.
 
 Definition catalog_admitted (req : StandingServices) (cat : list RecipeSpec) : bool :=
-  andb (catalog_covers_all_recipes cat)
+  andb (andb (Nat.eqb (ProofSupport.count_of cat) (ProofSupport.count_of all_recipes))
+             (catalog_covers_all_recipes cat))
        (ProofSupport.all_of (recipe_admitted req) cat).
 
 Definition recipe_everyday : RecipeSpec := {|
@@ -747,7 +748,8 @@ Definition edge_admitted (g : ModeGraph) (e : TransitionEdge) : bool :=
         (Nat.leb (edge_store_bytes e) (mg_store_capacity g)))))))))).
 
 Definition graph_admitted (g : ModeGraph) : bool :=
-  andb (distinct_node_ids (mg_nodes g))
+  andb (andb (Nat.ltb 0 (ProofSupport.count_of (mg_nodes g)))
+             (distinct_node_ids (mg_nodes g)))
   (andb (ProofSupport.all_of (node_admitted g) (mg_nodes g))
         (ProofSupport.all_of (edge_admitted g) (mg_edges g))).
 
@@ -781,7 +783,8 @@ Definition edge_matches_selections
 
 Definition selection_edge_reachable
     (g : ModeGraph) (src dst : SelectionTriple) : bool :=
-  ProofSupport.any_of (edge_matches_selections g src dst) (mg_edges g).
+  andb (graph_admitted g)
+       (ProofSupport.any_of (edge_matches_selections g src dst) (mg_edges g)).
 
 Lemma fold_max_bound : forall (A : Type) (f : A -> nat) (l : list A) (init cap : nat),
   Nat.leb init cap = true ->
@@ -1004,6 +1007,11 @@ Definition pos_mode_graph : ModeGraph := {|
 |}.
 
 Definition witness_ModeGraph : ModeGraph := pos_mode_graph.
+
+Example duplicate_recipe_and_empty_graph_are_refused :
+  catalog_admitted required_standing_default (cons recipe_everyday default_catalog) = false /\
+  graph_admitted {| pos_mode_graph with mg_nodes := nil; mg_edges := nil |} = false.
+Proof. split; reflexivity. Qed.
 
 (* =========================================================================
    S4. Reclamation-economics comparison across `FrozenResident`,

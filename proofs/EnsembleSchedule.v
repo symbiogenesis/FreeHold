@@ -325,6 +325,12 @@ Fixpoint slots_agree (a b : list LinkSlot) : bool :=
 Definition views_agree (t : LinkTable) : bool :=
   slots_agree (lv_slots (lt_near t)) (lv_slots (lt_far t)).
 
+(* Empty lists agree but cannot carry a hop. A usable table has a
+   positive slot period and at least one paired send and receive. *)
+Definition link_has_service (t : LinkTable) : bool :=
+  andb (Nat.ltb 0 (lt_period t))
+    (match lv_slots (lt_near t) with nil => false | cons _ _ => views_agree t end).
+
 (* R-12-015d's binding: each end's declared digest is the digest of the
    link's table, so the two ends bind one value. *)
 Definition link_digest_ok (dg : LinkTable -> nat) (t : LinkTable) : bool :=
@@ -334,7 +340,7 @@ Definition link_digest_ok (dg : LinkTable -> nat) (t : LinkTable) : bool :=
 Definition link_ok {T : Type} (e : Emission T) (scope : GuardScope)
                    (skew : nat) (dg : LinkTable -> nat) (t : LinkTable) : bool :=
   andb (link_members_named e t)
-       (andb (views_agree t)
+       (andb (link_has_service t)
              (andb (link_guard_ok scope skew t)
                    (andb (link_cadence_ok e t)
                          (link_digest_ok dg t)))).
@@ -480,9 +486,11 @@ Fixpoint max_guard (l : list LinkSlot) : nat :=
 Definition link_hop_term {T : Type} (e : Emission T) (i : nat) : option nat :=
   match nth_of (em_links e) i with
   | None => None
-  | Some t => Some (lt_period t
-                    + Nat.max (max_guard (lv_slots (lt_near t)))
-                              (max_guard (lv_slots (lt_far t))))
+  | Some t =>
+      if link_has_service t
+      then Some (lt_period t + Nat.max (max_guard (lv_slots (lt_near t)))
+                                       (max_guard (lv_slots (lt_far t))))
+      else None
   end.
 
 (* The construction R-11-014b's "derived ... and never asserted" excludes: a
@@ -736,7 +744,9 @@ Proof.
   unfold link_ok in Hok.
   destruct (andb_split _ _ Hok) as [ _ Hok1 ].
   destruct (andb_split _ _ Hok1) as [ Hag _ ].
-  exact Hag.
+  unfold link_has_service in Hag.
+  destruct (andb_split _ _ Hag) as [_ Hslots].
+  unfold views_agree in *. destruct (lv_slots (lt_near t)); [discriminate Hslots|exact Hslots].
 Qed.
 
 (* O2 (R-11-017a, R-15-196a). An admitted emission's every link meets the
@@ -996,7 +1006,7 @@ Theorem the_link_hop_term_is_derived :
   forall T : Type, OperandDetermined (@link_hop_term T).
 Proof.
   intros T. unfold OperandDetermined. intros e1 e2 i t1 t2 H1 H2 Hp Hn Hf.
-  unfold link_hop_term. rewrite H1. rewrite H2.
+  unfold link_hop_term. rewrite H1. rewrite H2. unfold link_has_service, views_agree.
   rewrite Hp. rewrite Hn. rewrite Hf. reflexivity.
 Qed.
 
@@ -1671,6 +1681,15 @@ Qed.
 Example the_qualified_reference_emission_is_accepted :
   qualified_emission_admits demo_composition demo_digest
     (with_derived_bound demo_emission) 20 = true := eq_refl.
+
+Example an_empty_link_cannot_carry_a_deadline :
+  let empty := {| lv_slots := nil; lv_digest := 356 |} in
+  let t := {| demo_link with lt_near := empty; lt_far := empty |} in
+  let e := with_derived_bound {| demo_emission with em_links := cons t nil |} in
+  link_digest_ok demo_digest t = true /\
+  qualified_emission_admits demo_composition demo_digest e 20 = false /\
+  chain_admits e (cons (link_hop 0) nil) 100 = false.
+Proof. repeat split; reflexivity. Qed.
 Example an_asserted_bound_cannot_replace_derivation :
   emission_admits demo_composition every_slot skew_declared demo_digest demo_emission = true /\
   qualified_emission_admits demo_composition demo_digest demo_emission 20 = false.

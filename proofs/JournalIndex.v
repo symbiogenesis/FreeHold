@@ -2351,8 +2351,28 @@ Definition Buffered (ka : KeyAlgebra) : Type := prod (Index ka) (Index ka).
 Definition blook (ka : KeyAlgebra) (k : Key ka) (bx : Buffered ka) : option nat :=
   if look ka k (fst bx) is Some v then Some v else look ka k (snd bx).
 
+(* The message log is newest first, as in blook. Apply older entries
+   first so a repeated key keeps the value visible before a flush. *)
+Fixpoint flush_messages (ka : KeyAlgebra) (buf ix : Index ka) : Index ka :=
+  match buf with
+  | nil => ix
+  | cons e rest => ins ka (fst e) (snd e) (flush_messages ka rest ix)
+  end.
+
 Definition flush (ka : KeyAlgebra) (bx : Buffered ka) : Buffered ka :=
-  pair nil (ins_all ka (fst bx) (snd bx)).
+  pair nil (flush_messages ka (fst bx) (snd bx)).
+
+Theorem flush_preserves_every_lookup :
+  forall (ka : KeyAlgebra) (k : Key ka) (bx : Buffered ka),
+    blook ka k (flush ka bx) = blook ka k bx.
+Proof.
+  intros ka k [buf ix]. induction buf as [|[j v] rest IH].
+  - reflexivity.
+  - unfold blook, flush in *. simpl in *.
+    destruct (key_eqb ka k j) eqn:E.
+    + rewrite (key_eqb_true ka k j E). apply the_key_just_written_reads_back.
+    + rewrite no_other_key_moves by exact E. exact IH.
+Qed.
 
 (* R-10-004's named fallback, the plain copy-on-write B+ tree with no
    message log: it reads the flushed side alone. It is an *admitted*
@@ -3483,6 +3503,11 @@ Example the_overflowing_builder_still_partitions_the_keys :
 
 Definition demo_buffer : Buffered nat_keys :=
   pair (cons (pair 3 33) nil) (demo_index demo_entries).
+
+Example repeated_buffer_key_keeps_its_visible_value :
+  let bx : Buffered nat_keys := pair (cons (pair 3 33) (cons (pair 3 34) nil)) nil in
+  blook nat_keys 3 bx = Some 33 /\ blook nat_keys 3 (flush nat_keys bx) = Some 33.
+Proof. split; reflexivity. Qed.
 
 Example a_buffered_message_is_visible_before_it_is_flushed :
   blook nat_keys 3 demo_buffer = Some 33
