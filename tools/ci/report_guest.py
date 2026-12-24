@@ -127,17 +127,21 @@ def build_failure_rows(path: Path) -> list[str]:
 
 def report(lane: str, logs: Path, console: Path, proof: Path,
            steps: dict[str, dict[str, str]], revision: str, *, toolchains: str,
-           sail_memo: str | None = None, reading_base: str | None = None) -> str:
+           sail_memo: str | None = None, reading_base: str | None = None,
+           opam_candidate: bool = False) -> str:
     """Keep command outcomes even when evidence is absent or unreadable."""
     logs.mkdir(parents=True, exist_ok=True)
     outcomes = {name: steps.get(name, {}).get("outcome", "skipped") for name in LANES[lane]}
     results: dict[str, object] = {"revision": revision, "lane": lane, "toolchains": toolchains}
+    if opam_candidate:
+        results["opam_candidate"] = True
     if sail_memo is not None:
         results["sail_memo"] = sail_memo
     if reading_base is not None:
         results["reading_base"] = reading_base
     receipts.write(logs / "results.json", {**results, "commands": outcomes})
-    rows = [f"### Guest gates: {lane}", "", f"Toolchains: {TOOLCHAINS[toolchains]}"]
+    title = "Opam candidate" if opam_candidate else "Guest gates"
+    rows = [f"### {title}: {lane}", "", f"Toolchains: {TOOLCHAINS[toolchains]}"]
     if sail_memo is not None:
         rows.extend(("", f"Sail memo: {SAIL_MEMO[sail_memo]}"))
     rows.extend(("", "| Command | Outcome |", "| --- | --- |"))
@@ -190,6 +194,7 @@ def main() -> None:
         os.environ.get("GUEST_REVISION") or os.environ["GITHUB_SHA"],
         toolchains=toolchains, sail_memo=sail_memo or None,
         reading_base=reading_base or None,
+        opam_candidate=os.environ.get("GUEST_OPAM_CANDIDATE") == "true",
     )
     with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8", newline="") as stream:
         stream.write(summary)
