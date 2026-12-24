@@ -189,11 +189,11 @@ def _python_inputs() -> None:
     after = {name: digest_bytes((TOOLS.parent / name).read_bytes()) for name in (toolenv.PROJECT, toolenv.LOCK)}
     ensure(not install._python_changes(before, before), "unchanged Python inputs")
     _refused(partial(install._python_changes, after, before), "differs from the lowering")
-    for name in after:
+    for name, current in after.items():
         _refused(partial(install._python_changes, before, {**after, name: before[name]}), "differs from the lowering")
         _refused(partial(install._python_changes, before, {**after, name: "0" * 64}), "differs from the lowering")
         _refused(partial(install._python_changes, {**before, name: "0" * 64}, after), "differs from the lowering")
-        _refused(partial(install._python_changes, before, {name: after[name]}), "missing copy Python")
+        _refused(partial(install._python_changes, before, {name: current}), "missing copy Python")
 
 
 def _sources() -> None:
