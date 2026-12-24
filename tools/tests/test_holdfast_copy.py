@@ -230,6 +230,27 @@ def _import_reads() -> None:
     _refuse(old, "original provider lock")
 
 
+def _ordered_lowering() -> None:
+    baseline = _fixture("5a30781-20261221")
+    documents, _, closure = baseline
+    packet = documents["packet-qualification"]
+    revision = "aa48543fece6fe04ce1ec7507e23d0523fdef050"
+    documents["comparison.json"]["holdfast_revision"] = revision
+    _refuse(baseline, "ordered lowering packet revision")
+
+    packet["producer_revision"] = revision
+    packet["parser"]["toolchain"]["binary_sha256"]["menhir"] = (
+        "451de84cb546b2343c02418cebcf36a8abf26db5bdb9423e08153bc79f6fb162"
+    )
+    for path in ("tools/toolchain/elaborate_pairs.py", "tools/toolchain/paired_network.v", "tools/rocq/paired_sort.v"):
+        closure.pop(path, None)
+        _refuse(baseline, path)
+        closure[path] = "0" * 64
+    _refuse(baseline, "original provider lock")
+    packet["parser"]["toolchain"]["binary_sha256"]["menhir"] = "0" * 64
+    _refuse(baseline, "ordered lowering packet Menhir identity")
+
+
 def _evolution() -> None:
     baseline = _fixture("6827a59-20261221")
     result = holdfast_copy.verify_providers(*baseline)
@@ -332,6 +353,7 @@ def cases() -> list[Case]:
         Case("holdfast-copy-quantified-frontend", _quantified_frontend),
         Case("holdfast-copy-mapped-frontend", _mapped_frontend),
         Case("holdfast-copy-import-reads", _import_reads),
+        Case("holdfast-copy-ordered-lowering", _ordered_lowering),
         Case("holdfast-copy-package-evolution", _evolution),
         Case("holdfast-copy-release-effects", _release_effects),
         Case("holdfast-copy-package-receipts", _packages),
