@@ -48,7 +48,7 @@ from vos import (
 )
 from vos.cli import rtl
 
-type Command = Callable[[argparse.Namespace], int]
+type TestRigHandler = Callable[[argparse.Namespace], int]
 
 NO_DEFECT = "none"
 
@@ -1397,7 +1397,7 @@ def main(argv: list[str] | None = None) -> int:
         target.add_argument("--seed", type=int, default=1, help="the generator's seed")
         target.add_argument("--count", type=int, default=200,
                             help="instructions after the template's preamble")
-        target.add_argument("--context", type=int, default=4,
+        target.add_argument("--context", metavar="RECORDS", type=int, default=4,
                             help="records of agreement to print before a divergence")
 
     run = sub.add_parser("run", suggest_on_error=True, help="generate, drive, adjudicate, and shrink")
@@ -1408,7 +1408,7 @@ def main(argv: list[str] | None = None) -> int:
                      help="how many consecutive seeds to sweep")
     run.add_argument("--shrink", action="store_true",
                      help="reduce the counterexample by delta debugging")
-    run.add_argument("--budget", type=int, default=4000,
+    run.add_argument("--budget", metavar="RUNS", type=int, default=4000,
                      help="the most executor runs the shrinker may spend")
     run.set_defaults(run=cmd_run)
 
@@ -1422,7 +1422,7 @@ def main(argv: list[str] | None = None) -> int:
     adapt.add_argument("frame", type=Path, help=f"the RTL harness's `{rtltrace.FORMAT}` frame")
     adapt.add_argument("reference", type=Path,
                        help="the emulator's commit trace of the same program")
-    adapt.add_argument("--context", type=int, default=4,
+    adapt.add_argument("--context", metavar="RECORDS", type=int, default=4,
                        help="records of agreement to print before a divergence")
     adapt.set_defaults(run=cmd_adapt)
 
@@ -1433,7 +1433,7 @@ def main(argv: list[str] | None = None) -> int:
                        help="frame format to qualify (default: 1)")
     carry.add_argument("--sites", type=int, default=4,
                        help="maximum sites per seed and member")
-    carry.add_argument("--timeout", type=int, default=120,
+    carry.add_argument("--timeout", metavar="SECONDS", type=int, default=120,
                        help="seconds one member may run on the emulator")
     carry.set_defaults(run=cmd_carry)
 
@@ -1445,7 +1445,7 @@ def main(argv: list[str] | None = None) -> int:
     framesim.add_argument("--corpus", action="store_true",
                           help="also drive every member carry holds whole, from its "
                                "golden trace")
-    framesim.add_argument("--timeout", type=int, default=120,
+    framesim.add_argument("--timeout", metavar="SECONDS", type=int, default=120,
                           help="seconds one member may run on the emulator")
     framesim.set_defaults(run=cmd_framesim)
 
@@ -1459,6 +1459,6 @@ def main(argv: list[str] | None = None) -> int:
                    "plan; runs nothing").set_defaults(run=cmd_bmc)
 
     args = parser.parse_args(argv)
-    handler = cast("Command", args.run)
+    handler = cast("TestRigHandler", args.run)
     return handler(args)
 

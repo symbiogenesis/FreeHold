@@ -10,9 +10,12 @@ from vos.floordiv import assembly, evaluate, plan
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(suggest_on_error=True, prog="run.py floor-div", description=__doc__)
-    parser.add_argument("--width", type=int, required=True)
-    parser.add_argument("--divisor", type=int, required=True)
-    parser.add_argument("--value", type=int, action="append", default=[])
+    parser.add_argument("--width", metavar="BITS", type=int, required=True,
+                        help="signed operand width (8, 16, 32 or 64 bits)")
+    parser.add_argument("--divisor", metavar="INTEGER", type=int, required=True,
+                        help="nonzero signed constant")
+    parser.add_argument("--value", metavar="DIVIDEND", type=int, action="append", default=[],
+                        help="signed dividend to evaluate (repeatable)")
     parser.add_argument("--assembly", action="store_true",
                         help="emit a width-64 fragment; x10 in/out, x5/x6/x7 clobbered")
     args = parser.parse_args(argv)

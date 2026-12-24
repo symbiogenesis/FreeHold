@@ -91,9 +91,10 @@ def _check(extraction: Read) -> tuple[Acceptance, Completion, dict[str, Json], b
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(suggest_on_error=True, prog="run.py phase-evaluate", description=__doc__)
-    parser.add_argument("schedule", type=Path)
-    parser.add_argument("resources", type=Path)
-    parser.add_argument("--costs", type=Path, required=True)
+    parser.add_argument("schedule", type=Path, help="phase schedule JSON declaration")
+    parser.add_argument("resources", type=Path, help="resource definitions bound to the schedule")
+    parser.add_argument("--costs", metavar="FILE", type=Path, required=True,
+                        help="cost declaration for this same schedule")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
     root = Path(__file__).resolve().parents[3]

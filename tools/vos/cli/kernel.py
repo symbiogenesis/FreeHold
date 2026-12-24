@@ -680,32 +680,39 @@ COMMANDS: cli.Table = {
 
 def _flags(name: str, sub: argparse.ArgumentParser) -> None:
     if name in {"protected", "loan"}:
-        sub.add_argument("--ccomp", required=True, help="accepted contained compiler")
-        sub.add_argument("--compiler-config", required=True, help="contained compiler configuration")
+        sub.add_argument("--ccomp", metavar="PATH", required=True, help="accepted contained compiler")
+        sub.add_argument("--compiler-config", metavar="FILE", required=True,
+                         help="contained compiler configuration")
         if name == "protected":
-            sub.add_argument("--boundary-runner", required=True, help="contained run_timer.py producer runner")
-        sub.add_argument("--simulator", required=True, help="golden emulator executable")
-        sub.add_argument("--build-receipt", required=True, help="successful model-source build receipt")
-        sub.add_argument("--out", help="native output directory with fresh campaign children")
-        sub.add_argument("--timeout", type=int, default=180, help="seconds per contained campaign")
+            sub.add_argument("--boundary-runner", metavar="PATH", required=True,
+                             help="contained run_timer.py producer runner")
+        sub.add_argument("--simulator", metavar="PATH", required=True, help="golden emulator executable")
+        sub.add_argument("--build-receipt", metavar="FILE", required=True,
+                         help="successful model-source build receipt")
+        sub.add_argument("--out", metavar="DIR", help="native output directory with fresh campaign children")
+        sub.add_argument("--timeout", metavar="SECONDS", type=int, default=180,
+                         help="seconds per contained campaign")
     if name == "target":
-        sub.add_argument("--ccomp", required=True, help="accepted contained compiler")
-        sub.add_argument("--ccomp-arg", action="append", default=[], help="compiler argument")
-        sub.add_argument("--simulator", required=True, help="golden emulator executable")
-        sub.add_argument("--build-receipt", required=True, help="successful source-bound model build")
-        sub.add_argument("--out", help="native output directory in this lane")
-        sub.add_argument("--timeout", type=int, default=120, help="seconds per process")
+        sub.add_argument("--ccomp", metavar="PATH", required=True, help="accepted contained compiler")
+        sub.add_argument("--ccomp-arg", metavar="ARG", action="append", default=[], help="compiler argument")
+        sub.add_argument("--simulator", metavar="PATH", required=True, help="golden emulator executable")
+        sub.add_argument("--build-receipt", metavar="FILE", required=True,
+                         help="successful source-bound model build")
+        sub.add_argument("--out", metavar="DIR", help="native output directory in this lane")
+        sub.add_argument("--timeout", metavar="SECONDS", type=int, default=120, help="seconds per process")
         frozen = sub.add_mutually_exclusive_group()
         frozen.add_argument("--export", nargs="?", const="corpus/kernel-instance.s",
                             help="write the accepted released-image corpus source")
         frozen.add_argument("--check", nargs="?", const="corpus/kernel-instance.s",
                             help="require the corpus source to match a fresh target run")
     if name in ("restore", "effects"):
-        sub.add_argument("--simulator", help="explicit golden emulator executable")
-        sub.add_argument("--build-receipt", required=True,
+        sub.add_argument("--simulator", metavar="PATH", help="explicit golden emulator executable")
+        sub.add_argument("--build-receipt", metavar="FILE", required=True,
                          help="successful model build receipt binding simulator and model sources")
-        sub.add_argument("--out", help="output directory (default: this lane's kernel-restore/)")
-        sub.add_argument("--timeout", type=int, default=60, help="seconds per target control")
+        sub.add_argument("--out", metavar="DIR",
+                         help="output directory (default: this lane's kernel-restore/)")
+        sub.add_argument("--timeout", metavar="SECONDS", type=int, default=60,
+                         help="seconds per target control")
     if name == "vectors":
         sub.add_argument("--show", type=int, default=3, metavar="N",
                          help="print the first N vectors as a sample")

@@ -23,9 +23,9 @@ SCOPE = ("boot harness evidence at the composed boundary; M7.1 acceptance stays 
          "while any listed join is open")
 
 
-def _out(name: str, given: str | None) -> Path:
-    if bool(given):
-        return Path(given)
+def _output_directory(name: str, requested_path: str | None) -> Path:
+    if requested_path:
+        return Path(requested_path)
     # The guest's outputs are the lane's; a host composition is derived output under the
     # ignored build tree, on freeze-emit's precedent.
     if sys.platform == "win32":
@@ -61,7 +61,7 @@ def cmd_compose(args: argparse.Namespace) -> int:
     root = corpus.find_root()
     try:
         recipe = boot.load_recipe(root, args.recipe)
-        out = _out(recipe.name, args.out)
+        out = _output_directory(recipe.name, args.out)
         record = boot.compose(root, recipe, out)
     except (boot.RecipeError, OSError) as exc:
         print(f"FAIL boot compose: {exc}")
@@ -92,7 +92,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     try:
         recipe_snapshot = (root / args.recipe).read_bytes()
         recipe = boot.parse_recipe(recipe_snapshot, args.recipe)
-        out = _out(recipe.name, args.out)
+        out = _output_directory(recipe.name, args.out)
         record, record_snapshot = boot.read_record(out)
         composed = cast("dict[str, str]", record["recipe"])["path"]
         if composed != recipe.path:
@@ -161,7 +161,7 @@ def cmd_run_fixed(args: argparse.Namespace) -> int:
         if simulator is None or not simulator.is_file():
             print("FAIL boot run-fixed: no golden emulator; select this lane's emulator or --simulator PATH")
             return 2
-        result = fixed_boot.run(root, recipe, _out("fixed-package", args.out), simulator,
+        result = fixed_boot.run(root, recipe, _output_directory("fixed-package", args.out), simulator,
                                 timeout=args.timeout, refresh=args.refresh, keep_trace=args.keep_trace)
     except (boot.RecipeError, OSError) as error:
         print(f"FAIL boot run-fixed: {error}")
@@ -288,34 +288,36 @@ def main(argv: list[str] | None = None) -> int:
     run = sub.add_parser("run", suggest_on_error=True, help="boot a composed image on the golden emulator and digest it")
     for command, handler in ((compose, cmd_compose), (run, cmd_run)):
         command.add_argument("recipe", help="a recipe JSON, relative to the repository root")
-        command.add_argument("--out", help="where the image and records are written and read")
+        command.add_argument("--out", metavar="DIR", help="where the image and records are written and read")
         command.set_defaults(run=handler)
-    run.add_argument("--simulator", help="the emulator to boot on (default: this lane's)")
+    run.add_argument("--simulator", metavar="PATH", help="the emulator to boot on (default: this lane's)")
     run.add_argument("--refresh", action="store_true",
                      help="write this run's digests into the recipe, from a clean run only")
     run.add_argument("--keep-trace", action="store_true",
                      help="keep the whole commit trace beside the record as trace.log")
-    run.add_argument("--timeout", type=float, default=900.0,
+    run.add_argument("--timeout", metavar="SECONDS", type=float, default=900.0,
                      help="seconds before a boot counts as never having reported")
     fixed = sub.add_parser("run-fixed", suggest_on_error=True,
                            help="observe an existing fixed-package image without rebuilding its producers")
     fixed.add_argument("recipe", help="fixed-package observation recipe relative to the checkout")
-    fixed.add_argument("--out", help="where observer logs and run.json are written")
-    fixed.add_argument("--simulator", help="the emulator to boot on (default: this lane's)")
+    fixed.add_argument("--out", metavar="DIR", help="where observer logs and run.json are written")
+    fixed.add_argument("--simulator", metavar="PATH", help="the emulator to boot on (default: this lane's)")
     fixed.add_argument("--refresh", action="store_true", help="capture expected digests from a clean run")
     fixed.add_argument("--keep-trace", action="store_true", help="retain the complete commit trace")
-    fixed.add_argument("--timeout", type=float, default=900.0, help="maximum run time in seconds")
+    fixed.add_argument("--timeout", metavar="SECONDS", type=float, default=900.0,
+                       help="maximum run time in seconds")
     fixed.set_defaults(run=cmd_run_fixed)
     replay = sub.add_parser("replay-copy", suggest_on_error=True,
                             help="replay both fixed copy-service layouts and terminal faults on current Sail")
     replay.add_argument("--build", type=Path, required=True, help="focused simulator output directory")
     replay.add_argument("--switcher-ccomp", type=Path, metavar="PATH",
                         help="lower with the qualified compiler and replay the protected client and switcher")
-    replay.add_argument("--out", required=True, help="fresh checkout-relative directory under out/")
+    replay.add_argument("--out", metavar="DIR", required=True,
+                        help="fresh checkout-relative directory under out/")
     replay.set_defaults(run=cmd_replay_copy)
     prepare = sub.add_parser("prepare-fixed-fixture", suggest_on_error=True,
                              help="construct two stored fixture packages at two translated layouts")
-    prepare.add_argument("--out", default="out/fixed-boot-fixture",
+    prepare.add_argument("--out", metavar="DIR", default="out/fixed-boot-fixture",
                          help="fresh checkout-relative output directory under out/")
     prepare.set_defaults(run=cmd_prepare_fixed_fixture)
     args = parser.parse_args(argv)

@@ -95,26 +95,41 @@ def main(argv: list[str] | None = None) -> int:
     operations = parser.add_subparsers(dest="operation", required=True)
     observe_parser = operations.add_parser("observe-parser", suggest_on_error=True,
                                           help="verify or run the single stopped Q39 observation")
-    observe_parser.add_argument("--source", type=Path, required=True)
-    observe_parser.add_argument("--revision", required=True, help="exact committed public worktree revision")
-    observe_parser.add_argument("--owner", required=True)
-    observe_parser.add_argument("--lane-root", type=Path, required=True)
+    observe_parser.add_argument("--source", metavar="DIR", type=Path, required=True,
+                                help="private compiler source directory")
+    observe_parser.add_argument("--revision", metavar="COMMIT", required=True,
+                                help="exact committed public worktree revision")
+    observe_parser.add_argument("--owner", metavar="NAME", required=True,
+                                help="person or session responsible for this observation")
+    observe_parser.add_argument("--lane-root", metavar="DIR", type=Path, required=True,
+                                help="native directory for this observation")
     observer_mode = observe_parser.add_mutually_exclusive_group()
     observer_mode.add_argument("--capture", action="store_true", help="consume the one-shot launch allowance")
     observer_mode.add_argument("--timed-preflight", action="store_true",
                                help="verify timed argument sites without launching a checker")
     for operation in ("build", "status", "prime"):
         command = operations.add_parser(operation, suggest_on_error=True)
-        for name in ("source", "lane-root", "out", "cache", "driver-root", "driver-manifest",
-                     "opam-root", "lock", "configuration"):
-            command.add_argument("--" + name, type=Path, required=True)
-        command.add_argument("--source-revision", required=True)
-        command.add_argument("--switch", required=True)
-        command.add_argument("--kernel-profile", choices=("standard", "vm"), required=True)
-        command.add_argument("--jobs", type=positive_int, default=1)
-        command.add_argument("--reuse-from", type=Path, required=operation == "prime",
+        for option, metavar, description in (
+                ("--source", "DIR", "compiler source checkout"),
+                ("--lane-root", "DIR", "native root for the output and cache directories"),
+                ("--out", "DIR", "compiler output directory in this lane"),
+                ("--cache", "DIR", "reuse index directory separate from the compiler output"),
+                ("--driver-root", "DIR", "private compiler driver directory"),
+                ("--driver-manifest", "FILE", "manifest of the private driver inputs"),
+                ("--opam-root", "DIR", "opam root containing the selected switch"),
+                ("--lock", "FILE", "compiler toolchain lock file"),
+                ("--configuration", "FILE", "compiler build configuration JSON")):
+            command.add_argument(option, type=Path, required=True, metavar=metavar, help=description)
+        command.add_argument("--source-revision", metavar="COMMIT", required=True,
+                             help="exact compiler source commit")
+        command.add_argument("--switch", metavar="NAME", required=True, help="opam switch name")
+        command.add_argument("--kernel-profile", choices=("standard", "vm"), required=True,
+                             help="checker kernel profile")
+        command.add_argument("--jobs", metavar="N", type=positive_int, default=1,
+                             help="maximum parallel build jobs (default %(default)s)")
+        command.add_argument("--reuse-from", metavar="FILE", type=Path, required=operation == "prime",
                              help="explicit candidate; prime authenticates compilation without an audit")
-        command.add_argument("--relocation", type=Path,
+        command.add_argument("--relocation", metavar="FILE", type=Path,
                              help="explicit catalog/seal/mapping connection; read-only status only")
         command.add_argument("--json", action="store_true")
         if operation == "build":

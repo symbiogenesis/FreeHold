@@ -332,7 +332,7 @@ def main(argv: list[str] | None = None) -> int:
         description="Run behavioral tests for the Python tools.")
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument("--only", metavar="SUBSTRING",
-                        help="run only the modules whose name carries this")
+                           help="run modules whose names contain this substring")
     selection.add_argument("--shard", type=sharding.parse, metavar="INDEX/TOTAL",
                            help="run a disjoint partition of the discovered modules, and "
                                 "this shard's share of the cases of each module declaring "
@@ -341,7 +341,7 @@ def main(argv: list[str] | None = None) -> int:
                            help="run only slow toolchain controls; require the guest Sail toolchain")
     parser.add_argument("--slow", action="store_true",
                         help="include the cases marked slow")
-    parser.add_argument("--jobs", type=int,
+    parser.add_argument("--jobs", metavar="N", type=int,
                         help="worker processes (default: available CPUs, capped at eight)")
     args = parser.parse_args(argv)
     if args.jobs is not None and args.jobs < 1:

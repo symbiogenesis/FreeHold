@@ -302,7 +302,7 @@ def _flags(name: str, parser: argparse.ArgumentParser) -> None:
         parser.add_argument("--module", action="append", metavar="NAME",
                             help="read only this module (repeatable; default: every "
                                  "source compiled)")
-        parser.add_argument("--out", help=f"where to write the reading (default {READING})")
+        parser.add_argument("--out", metavar="FILE", help=f"where to write the reading (default {READING})")
         parser.add_argument("--jobs", type=positive_int,
                             help="modules compiled or read at once (default: the proof "
                                  "gate's compile limit)")

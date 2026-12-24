@@ -48,9 +48,12 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(suggest_on_error=True, prog="run.py matrix-identity", description=__doc__)
     parser.add_argument("action", choices=("replay", "check-report"))
     inputs = parser.add_mutually_exclusive_group()
-    inputs.add_argument("--source-dir", type=Path)
-    inputs.add_argument("--fetch", action="store_true")
-    parser.add_argument("--output", type=Path)
+    inputs.add_argument("--source-dir", metavar="DIR", type=Path,
+                        help="absolute path to the pinned input directory")
+    inputs.add_argument("--fetch", action="store_true",
+                        help="download and verify the pinned inputs in a temporary directory")
+    parser.add_argument("--output", metavar="FILE", type=Path,
+                        help="absolute file path for the replay report")
     args = parser.parse_args(argv)
     try:
         rendered = run(args, find_root())

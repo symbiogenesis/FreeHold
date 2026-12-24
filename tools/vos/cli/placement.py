@@ -237,7 +237,7 @@ def _flags(name: str, sub: argparse.ArgumentParser) -> None:
                          help="check one island, default every island independently")
         sub.add_argument("--max-candidates", type=int, default=4096,
                          help="maximum candidates evaluated per island (default 4096)")
-        sub.add_argument("--timeout", type=float, default=10,
+        sub.add_argument("--timeout", metavar="SECONDS", type=float, default=10,
                          help="seconds per solver invocation (default 10)")
 
 

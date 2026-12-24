@@ -17,7 +17,7 @@ def main(argv: list[str] | None = None) -> int:
         if operation != "serve":
             command.add_argument("--json", action="store_true")
         if operation == "qualify":
-            command.add_argument("--timeout", type=float, default=90,
+            command.add_argument("--timeout", metavar="SECONDS", type=float, default=90,
                                  help="per-operation bound in seconds (1..600; default 90)")
     args = parser.parse_args(argv)
     try:

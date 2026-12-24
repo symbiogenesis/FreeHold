@@ -306,10 +306,14 @@ def run(args: argparse.Namespace, root: Path, output: Path) -> tuple[dict[str, A
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(suggest_on_error=True, prog="run.py memory-candidates", description=__doc__)
     parser.add_argument("action", choices=("demo", "plan", "logs"))
-    parser.add_argument("--instance", type=Path)
-    parser.add_argument("--baseline", type=Path)
-    parser.add_argument("--timeout", type=float, default=30)
-    parser.add_argument("--iterations", type=int, default=1)
+    parser.add_argument("--instance", metavar="FILE", type=Path,
+                        help="portable planning instance JSON for plan")
+    parser.add_argument("--baseline", metavar="FILE", type=Path,
+                        help="baseline placement JSON checked before candidate generation")
+    parser.add_argument("--timeout", metavar="SECONDS", type=float, default=30,
+                        help="candidate process time limit (default %(default)s)")
+    parser.add_argument("--iterations", metavar="N", type=int, default=1,
+                        help="search iterations (1 to 100, default %(default)s)")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
     root = find_root()

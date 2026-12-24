@@ -558,11 +558,12 @@ def complete(root: Path, args: argparse.Namespace, path: Path) -> Batch:
 
 
 def _add_init_args(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--worktree", action="append", type=Path, default=[],
+    parser.add_argument("--worktree", metavar="PATH", action="append", type=Path, default=[],
                         help="batch-owned worktree to integrate and retire (repeatable)")
-    parser.add_argument("--host-worktree", action="append", type=Path, default=[],
+    parser.add_argument("--host-worktree", metavar="PATH", action="append", type=Path, default=[],
                         help="host-owned worktree to integrate and retain (repeatable)")
-    parser.add_argument("--remote", default="origin", help="local remote tracking ref name for advisory CI scope")
+    parser.add_argument("--remote", metavar="NAME", default="origin",
+                        help="remote whose local main tracking ref determines the CI recommendation")
     parser.add_argument("--cold", action="store_true", help="record a need for cold Guest CI and fresh proofs")
     parser.add_argument("--full-ci", action="store_true",
                         help="recommend every Host CI check and Guest CI lane regardless of changed paths")
@@ -570,7 +571,8 @@ def _add_init_args(parser: argparse.ArgumentParser) -> None:
                         help="full lowercase SHA of a commit main's head descends from; "
                              "Guest CI's proofs lane reads that commit's proofs and compares "
                              "them with the settled revision's (default: no reading)")
-    parser.add_argument("--defer", action="append", default=[], help="acceptance check outside CI")
+    parser.add_argument("--defer", metavar="CHECK", action="append", default=[],
+                        help="acceptance check outside CI")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -584,11 +586,13 @@ def main(argv: list[str] | None = None) -> int:
                                  help="init, integrate and finish a batch in one command")
     _add_init_args(completing)
     for sub in (finishing, completing):
-        sub.add_argument("--path", action="append", default=[], help="individual file to stage and commit")
-        sub.add_argument("--message", help="commit message for explicitly selected --path files")
+        sub.add_argument("--path", metavar="FILE", action="append", default=[],
+                         help="individual file to stage and commit")
+        sub.add_argument("--message", metavar="TEXT",
+                         help="commit message for explicitly selected --path files")
     status = subs.add_parser("status", suggest_on_error=True, help="read only the local journal")
     for sub in (init, joining, finishing, completing, status):
-        sub.add_argument("batch")
+        sub.add_argument("batch", help="name of the local integration batch")
     args = parser.parse_args(argv)
     path: Path | None = None
     try:

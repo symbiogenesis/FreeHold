@@ -319,7 +319,7 @@ def _flags(name: str, parser: argparse.ArgumentParser) -> None:
         parser.add_argument("--credit-laws", type=Path,
                             help="check measured bounds against the pinned external resource_credits.v")
     elif name == "report":
-        parser.add_argument("--out", help=f"where to write the report (default {REPORT})")
+        parser.add_argument("--out", metavar="FILE", help=f"where to write the report (default {REPORT})")
         parser.add_argument("--only", help="read only the proof sources whose name contains this")
         parser.add_argument("--max-bytes", type=int, default=MAX_QUERY_BYTES,
                             help="bound on one query's captured output")
