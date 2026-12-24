@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+name = "freehold"
+revision = "v1"
+edition = "math-2"
+target = "rocq-gallina"
+inputs = ["ring-reference.json", "device-registers.json", "holdfast-packet-call.json"]
+modules = {}
+dependencies = {}
+
+[mappings]
+"FreeHold.Ring" = { input = "ring-reference.json", decoder = "freehold-ring-v1" }
+"FreeHold.Registers" = { input = "device-registers.json", decoder = "freehold-registers-v1" }
+"FreeHold.Packet" = { input = "holdfast-packet-call.json", decoder = "freehold-packet-v1" }

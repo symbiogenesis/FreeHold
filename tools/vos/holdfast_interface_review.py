@@ -250,16 +250,25 @@ def _client(entry: Document, producer: Document, raw: bytes, report: object) -> 
         raise ValueError("missing client assurance claim")
 
     scope = {"preset": "safe", "endpoint": "source-verified", "required_properties": ["type-safety", "ownership", "effects"]}
+    policy: Document = {**scope, "scope": "baseline", "external_assumptions": [], "approved_environment": [],
+                        "pending_required_goals": "reject", "project_added_axioms": "reject", "selected_claims": []}
+    coverage: Document = {**scope, "kernel_checked": True, "modules": modules, "claim_counts": counts(len(claims)),
+                          "assumption_paths": [], "assumptions": [], "missing_coverage": [], "missing_property_evidence": [],
+                          "reachable_modules": sorted(modules), "reachable_packages": sorted(packages)}
+    reported_policy = report.get("policy")
+    reported_coverage = report.get("coverage")
+    # Current reports expose both foreign-authority inventories. Historical reports omit both.
+    if ((isinstance(reported_policy, dict) and "foreign_grants" in reported_policy)
+            or (isinstance(reported_coverage, dict) and "foreign_requirements" in reported_coverage)):
+        policy["foreign_grants"] = []
+        coverage["foreign_requirements"] = []
     required = {
         "status": "accepted", "preset": "safe", "endpoint": "source-verified", "violations": [],
-        "policy": {**scope, "scope": "baseline", "external_assumptions": [], "approved_environment": [],
-                   "pending_required_goals": "reject", "project_added_axioms": "reject", "selected_claims": []},
+        "policy": policy,
         "lock_sha256": digest_bytes(raw), "closure_sha256": digest_bytes(_encoded(closure)),
         "claims_sha256": digest_bytes(_encoded(claims)),
         "dependency_edges": [{"from": "review", "to": "freehold", "revision": "v1", "kind": "package-dependency"}],
-        "coverage": {**scope, "kernel_checked": True, "modules": modules, "claim_counts": counts(len(claims)),
-                     "assumption_paths": [], "assumptions": [], "missing_coverage": [], "missing_property_evidence": [],
-                     "reachable_modules": sorted(modules), "reachable_packages": sorted(packages)},
+        "coverage": coverage,
     }
     if report.keys() != required.keys() | {"engine_sha256", "claims"} or not _digest(report["engine_sha256"]):
         raise ValueError("invalid client assurance report or engine identity")
