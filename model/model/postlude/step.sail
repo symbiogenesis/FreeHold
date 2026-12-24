@@ -100,9 +100,9 @@ private function wait_is_nop(wr : WaitReason) -> bool =
 // it returns false. A latched core fail-stop also returns true without
 // fetching, retiring or changing PC; the platform services the RoT bite.
 //
-// * step_no: the current step number; this is maintained by by the
+// * step_no: the current step number; this is maintained by the
 //            non-Sail harness and is incremented when `try_step()`
-//            returns true.
+//            returns false.
 // * exit_wait: if true, and the model is waiting (HART_WAITING)
 //              then it will wake up (switch to HART_ACTIVE) and
 //              complete the WFI/WRS instruction, either successfully
@@ -203,8 +203,8 @@ function loop () : unit -> nat = {
   while not(htif_done) & not(trap_fail_stop) do {
     // This standalone loop always exits immediately out of waiting
     // states.
-    let stepped = try_step(step_no, true);
-    if stepped then {
+    let waiting = try_step(step_no, true);
+    if not(waiting) then {
       step_no = step_no + 1;
       if get_config_print_instr() then {
         print_step()
@@ -212,7 +212,7 @@ function loop () : unit -> nat = {
       sail_end_cycle()
     };
 
-    if not(htif_done) then {
+    if not(waiting) & not(htif_done) then {
       // update time
       i = i + 1;
       if i == plat_insns_per_tick then {

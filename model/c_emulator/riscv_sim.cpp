@@ -452,7 +452,8 @@ void run_sail(
 
   while (!model.htif_done() && !(stop_at_pc && stop_at_pc->stop_requested()) &&
          (opts.insn_limit == 0 || run_info.total_insns < opts.insn_limit)) {
-    if (run_info.rvfi.has_value()) {
+    // Keep the injected word and its packet until the waiting hart completes it.
+    if (run_info.rvfi.has_value() && !is_waiting) {
       switch (run_info.rvfi->pre_step(opts.config_print_rvfi)) {
       case RVFI_prestep_continue:
         continue;
@@ -494,7 +495,7 @@ void run_sail(
       if (opts.config_print_instr) {
         flush_logs(run_info);
       }
-      if (run_info.rvfi) {
+      if (run_info.rvfi && !is_waiting) {
         run_info.rvfi->send_trace(opts.config_print_rvfi);
       }
       if (is_waiting) {
@@ -537,12 +538,13 @@ void run_sail(
       finish(model, opts, elf_info, run_info);
     }
 
-    if (opts.do_show_times && (run_info.total_insns & 0xfffff) == 0) {
+    if (opts.do_show_times && !is_waiting && (run_info.total_insns & 0xfffff) == 0) {
       const auto now = steady_clock::now();
       const auto interval = now - interval_start;
       interval_start = now;
 
-      uint64_t kips = 0x100000 / duration_cast<milliseconds>(interval).count();
+      const auto elapsed_ms = duration_cast<milliseconds>(interval).count();
+      uint64_t kips = elapsed_ms == 0 ? 0 : 0x100000 / elapsed_ms;
       fprintf(stdout, "kips: %" PRIu64 "\n", kips);
     }
 

@@ -115,20 +115,24 @@ _start:
         li      t5, 28
         li      t6, 417
         vl1re64.v v9, (c13)
+        bnez    t5, fail
 
         li      gp, 7
         li      t5, 28
         li      t6, 417
         vs1r.v  v9, (c13)
+        bnez    t5, fail
 
         li      gp, 0
         j       pass
 
 handler:
+        beqz    t5, fail
         csrr    t4, mcause
         bne     t4, t5, fail
         csrr    t4, mtval
         bne     t4, t6, fail
+        li      t5, 0           # Only a checked trap clears the expected cause.
         csrr    t4, mepc
         addi    t4, t4, 4
         csrw    mepc, t4

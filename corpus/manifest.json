@@ -48,8 +48,8 @@
       "name": "cap-trap",
       "source": "cap-trap.s",
       "checks": 9,
-      "records": 321,
-      "digest": "5572f6c0a74e8b50"
+      "records": 357,
+      "digest": "ac5ab9dcfcff719c"
     },
     {
       "name": "cap-control",
@@ -97,8 +97,8 @@
       "name": "cap-indexed",
       "source": "cap-indexed.s",
       "checks": 10,
-      "records": 287,
-      "digest": "9c1dd986816207e0"
+      "records": 307,
+      "digest": "4be104d57919dc7c"
     },
     {
       "name": "cap-revoke",
@@ -125,57 +125,57 @@
       "name": "platform-scrub",
       "source": "platform-scrub.s",
       "checks": 12,
-      "records": 1996,
-      "digest": "62a3e53a86244741"
+      "records": 2008,
+      "digest": "999fb19feabfcc39"
     },
     {
       "name": "platform-memclass",
       "source": "platform-memclass.s",
       "checks": 8,
-      "records": 380,
-      "digest": "713b7fbdd0b4326c"
+      "records": 384,
+      "digest": "41f69743285ebc8e"
     },
     {
       "name": "platform-memseq",
       "source": "platform-memseq.s",
       "checks": 8,
-      "records": 470,
-      "digest": "50ebdc2f2405ca34"
+      "records": 494,
+      "digest": "843c0ea108bbdf86"
     },
     {
       "name": "memory-model",
       "source": "memory-model.s",
       "checks": 8,
-      "records": 154,
-      "digest": "42f5b4e12458c216"
+      "records": 158,
+      "digest": "69b7385661b7cd8b"
     },
     {
       "name": "platform-coreclass",
       "source": "platform-coreclass.s",
-      "checks": 7,
-      "records": 139,
-      "digest": "08dc5de2138fc13f"
+      "checks": 8,
+      "records": 153,
+      "digest": "d86c9abc033cd6d7"
     },
     {
       "name": "vector-memory",
       "source": "vector-memory.s",
       "checks": 16,
-      "records": 515,
-      "digest": "9051d2f0912a079d"
+      "records": 531,
+      "digest": "10d4b6004dee9702"
     },
     {
       "name": "vector-geometry",
       "source": "vector-geometry.s",
       "checks": 7,
-      "records": 296,
-      "digest": "5fbe902664052155"
+      "records": 304,
+      "digest": "8871578d21b8b433"
     },
     {
       "name": "keccak-perm",
       "source": "keccak-perm.s",
-      "checks": 8,
-      "records": 616,
-      "digest": "eb25a51fc2e6fca4"
+      "checks": 9,
+      "records": 680,
+      "digest": "5254d0b2f715591b"
     },
     {
       "name": "fec-surface",
@@ -188,8 +188,8 @@
       "name": "platform-rot",
       "source": "platform-rot.s",
       "checks": 11,
-      "records": 341,
-      "digest": "e55fa211df468baa"
+      "records": 381,
+      "digest": "446a175c509aef82"
     },
     {
       "name": "block-authority",

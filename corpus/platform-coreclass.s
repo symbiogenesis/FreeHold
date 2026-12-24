@@ -61,6 +61,7 @@ _start:
         li      t5, 2
         li      t6, 0xf1429073
         .word   0xf1429073
+        bnez    t5, fail
 
         # The geometry, which is the one class-table figure the instruction set
         # carries. Reaching a vector CSR at all needs the extension-context gate
@@ -127,6 +128,15 @@ _start:
         li      t2, 32
         bne     t1, t2, fail
 
+        # A bounded wait retires once, then resumes at the adjacent word.
+        # The commit trace must retain the original WFI opcode.
+        li      gp, 8
+        li      t0, 0
+        wfi
+        addi    t0, t0, 1
+        li      t1, 1
+        bne     t0, t1, fail
+
         li      gp, 0
         j       pass
 
@@ -135,10 +145,12 @@ _start:
 # resumes past the faulting instruction: MEPCC is not sealed on the way in, so
 # its integer view can be advanced and `mret` returns through it.
 handler:
+        beqz    t5, fail
         csrr    t4, mcause
         bne     t4, t5, fail
         csrr    t4, mtval
         bne     t4, t6, fail
+        li      t5, 0           # Only a checked trap clears the expected cause.
         csrr    t4, mepc
         addi    t4, t4, 4
         csrw    mepc, t4

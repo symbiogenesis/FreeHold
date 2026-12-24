@@ -43,7 +43,8 @@ package cva6_config_pkg;
       RVB: bit'(1),
       ZKN: bit'(0),
 
-      // Exclude vector, hypervisor and coprocessor paths from C-class.
+      // This scalar-core elaboration omits the separate C-class vector datapath
+      // (VLEN=256, R-15-113), the hypervisor and the coprocessor interface.
       RVV: bit'(0),
       RVH: bit'(0),
       CvxifEn: bit'(0),
@@ -105,9 +106,11 @@ package cva6_config_pkg;
       NrNonIdempotentRules: unsigned'(2),
       NonIdempotentAddrBase: 1024'({64'h0, 64'h2_0000}),
       NonIdempotentLength: 1024'({64'h1_0000, 64'h8000_0000 - 64'h2_0000}),
-      NrExecuteRegionRules: unsigned'(3),
-      ExecuteRegionAddrBase: 1024'({64'h8000_0000, 64'h1_0000, 64'h0}),
-      ExecuteRegionLength: 1024'({64'h40000000, 64'h10000, 64'h1000}),
+      // Only the two main-memory windows in [the SoC map](vos_soc_map_pkg.sv)
+      // are executable. The lower ROM and device regions are data only.
+      NrExecuteRegionRules: unsigned'(2),
+      ExecuteRegionAddrBase: 1024'({64'h1_0000_0000, 64'h8000_0000}),
+      ExecuteRegionLength: 1024'({64'h2_0000_0000, 64'h8000_0000}),
       NrCachedRegionRules: unsigned'(2),
       CachedRegionAddrBase: 1024'({64'h8000_0000, 64'h1_0000}),
       CachedRegionLength: 1024'({64'h40000000, 64'h1_0000}),

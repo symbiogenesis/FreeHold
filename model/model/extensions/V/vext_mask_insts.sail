@@ -272,9 +272,9 @@ function clause execute VIOTA_M(vm, vs2, vd) = {
   let LMUL_pow = get_lmul_pow();
   let num_elem = get_num_elem(LMUL_pow, SEW);
 
+  // The source mask occupies one register even for a grouped destination.
   if illegal_normal(vd, vm) |
-     not(valid_reg_group(vd, LMUL_pow)) |
-     vd == vs2
+     not(valid_disjoint_reg_groups(vs2, vd, 0, LMUL_pow))
   then return Illegal_Instruction();
 
   let 'n = num_elem;

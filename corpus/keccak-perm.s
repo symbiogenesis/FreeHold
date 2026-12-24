@@ -153,6 +153,7 @@ _start:
         li      t5, 2
         li      t6, 0x0170200B
         .word   0x0170200B
+        bnez    t5, fail
 
         # The capability checks reach this unit as they reach every other: the
         # element group is loaded through an explicit capability operand of the
@@ -166,6 +167,7 @@ _start:
         li      t5, 28
         li      t6, 0x181
         vle64.v v0, (c12)
+        bnez    t5, fail
 
         # And the gate is the context as well as the class, which is where this
         # instruction parts company with `vmclear`: that one is the switcher's
@@ -178,8 +180,24 @@ _start:
         li      t5, 2
         li      t6, 0x0180200B
         vkeccak.vi v0, v0, 24
+        bnez    t5, fail
         li      t0, 0x200
         csrrs   zero, mstatus, t0
+
+        # The same word must be decoded again when only vl changes. The
+        # incomplete group must trap, and a full group must work again.
+        li      gp, 9
+        vsetvli t0, t3, VTYPE_E64_M8
+        vmv.v.i v0, 0         # Dirty VS before the cached decode.
+        vkeccak.vi v0, v0, 24
+        li      t2, 31
+        vsetvli t0, t2, VTYPE_E64_M8
+        li      t5, 2
+        li      t6, 0x0180200B
+        vkeccak.vi v0, v0, 24
+        bnez    t5, fail
+        vsetvli t0, t3, VTYPE_E64_M8
+        vkeccak.vi v0, v0, 24
 
         li      gp, 0
         j       pass
@@ -189,10 +207,12 @@ _start:
 # resumes past the faulting instruction: MEPCC is not sealed on the way in, so
 # its integer view can be advanced and `mret` returns through it.
 handler:
+        beqz    t5, fail
         csrr    t4, mcause
         bne     t4, t5, fail
         csrr    t4, mtval
         bne     t4, t6, fail
+        li      t5, 0           # Only a checked trap clears the expected cause.
         csrr    t4, mepc
         addi    t4, t4, 4
         csrw    mepc, t4

@@ -102,6 +102,7 @@ _start:
         li      t5, 28
         li      t6, 385
         vle64.v v9, (c12)
+        bnez    t5, fail
 
         # Masking that element off retires the operation. The check it owes is
         # still performed and its failure is discarded, which is what keeps the
@@ -125,6 +126,7 @@ _start:
         li      t5, 28
         li      t6, 385
         vle64.v v9, (c12), v0.t
+        bnez    t5, fail
 
         # A vector store clears the tag of the granule its element overwrites,
         # and the masked-off element's granule keeps both its tag and its bits.
@@ -178,6 +180,7 @@ _start:
         li      t5, 28
         li      t6, 385
         vse64.v v8, (c12), v0.t
+        bnez    t5, fail
 
         # The indexed form. Each element's address is a runtime index out of a
         # vector register, so no check over the base can stand in for the
@@ -196,6 +199,7 @@ _start:
         li      t5, 28
         li      t6, 513
         vluxei64.v v9, (c16), v4
+        bnez    t5, fail
 
         li      gp, 13
         vmv.v.i v0, 0
@@ -247,10 +251,12 @@ _start:
 # and the trap value against what the check in flight declared, and resumes past
 # the faulting instruction.
 handler:
+        beqz    t5, fail
         csrr    t4, mcause
         bne     t4, t5, fail
         csrr    t4, mtval
         bne     t4, t6, fail
+        li      t5, 0           # Only a checked trap clears the expected cause.
         csrr    t4, mepc
         addi    t4, t4, 4
         csrw    mepc, t4

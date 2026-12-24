@@ -60,6 +60,7 @@ _start:
         li      t5, 5
         li      t6, SEQ
         ld      t1, 0(c10)
+        bnez    t5, fail
 
         # And a doubleword write of it. The slave answers in neither direction,
         # so there is no status register to poll and no command register to
@@ -69,6 +70,7 @@ _start:
         li      t5, 7
         li      t6, SEQ
         sd      zero, 0(c10)
+        bnez    t5, fail
 
         # A narrower access is not a way in either. The refusal is the window's
         # rather than one register's, so it does not turn on the width a
@@ -77,6 +79,7 @@ _start:
         li      t5, 5
         li      t6, SEQ_8
         lw      t1, 8(c10)
+        bnez    t5, fail
 
         # Nor is a capability-width access, in either direction. There is
         # nothing in the window a tag could be loaded out of and nothing an
@@ -85,11 +88,13 @@ _start:
         li      t5, 5
         li      t6, SEQ
         lc      c13, 0(c10)
+        bnez    t5, fail
 
         li      gp, 5
         li      t5, 7
         li      t6, SEQ
         sc      c8, 0(c10)
+        bnez    t5, fail
 
         # The last doubleword of the window answers as the first does: the whole
         # region is refused, not one address inside it.
@@ -99,6 +104,7 @@ _start:
         li      t5, 5
         li      t6, SEQ_TOP
         ld      t1, 0(c11)
+        bnez    t5, fail
 
         # The contrast that makes the refusal the slave's. One page above the
         # window is IO memory no device claims, and it reads as zero rather than
@@ -147,10 +153,12 @@ spin:
 # resumes past the faulting instruction: MEPCC is not sealed on the way in, so
 # its integer view can be advanced and `mret` returns through it.
 handler:
+        beqz    t5, fail
         csrr    t4, mcause
         bne     t4, t5, fail
         csrr    t4, mtval
         bne     t4, t6, fail
+        li      t5, 0           # Only a checked trap clears the expected cause.
         csrr    t4, mepc
         addi    t4, t4, 4
         csrw    mepc, t4

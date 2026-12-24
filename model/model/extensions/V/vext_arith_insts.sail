@@ -60,6 +60,8 @@ function clause execute VVTYPE(funct6, vm, vs2, vs1, vd) = {
   // is reserved."
 
   let vs1_emul_pow = if funct6 == VV_VRGATHEREI16 then 4 + LMUL_pow - SEW_pow else LMUL_pow;
+  if funct6 == VV_VRGATHEREI16 & not(valid_eew_emul(16, vs1_emul_pow))
+  then return Illegal_Instruction();
 
   // Check for source destination overlaps for vrgather instructions.
   let src_dst_overlap : bool = if funct6 == VV_VRGATHER

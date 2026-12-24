@@ -732,6 +732,7 @@ void ModelImpl::sync_decode_cache_state() {
   m_dc_misa = zmisa.zbits;
   m_dc_mstatus = zmstatus.zbits;
   m_dc_vtype = zvtype.zbits;
+  m_dc_vl = zvl;
   invalidate_decode_cache();
 }
 
@@ -823,16 +824,12 @@ void ModelImpl::tick_clock() {
 }
 
 bool ModelImpl::try_step(int64_t step_no, bool exit_wait) {
-  if (m_dc_enabled) {
-    const uint64_t misa_bits = zmisa.zbits;
-    const uint64_t mstatus_bits = zmstatus.zbits;
-    const uint64_t vtype_bits = zvtype.zbits;
-    if (m_dc_misa != misa_bits || m_dc_mstatus != mstatus_bits || m_dc_vtype != vtype_bits) {
-      m_dc_misa = misa_bits;
-      m_dc_mstatus = mstatus_bits;
-      m_dc_vtype = vtype_bits;
-      invalidate_decode_cache();
-    }
+  // Element-group instructions depend on vl even when vtype and VS are unchanged.
+  if (
+    m_dc_enabled &&
+    (m_dc_misa != zmisa.zbits || m_dc_mstatus != zmstatus.zbits || m_dc_vtype != zvtype.zbits || m_dc_vl != zvl)
+  ) {
+    sync_decode_cache_state();
   }
   sail_int sail_step;
   CREATE(sail_int)(&sail_step);
