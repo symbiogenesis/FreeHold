@@ -78,7 +78,10 @@ def _physical(root: Path, placement: str, record: dict[str, Any]) -> bytes:
     export = ("export-copy-member", composition.EXAMPLE, "--placement", placement, "--output", directory)
     report = _run(root, *export)
     source = report["source"]
-    artifact = root / report["artifact"]["path"]
+    relative = report["artifact"]["path"]
+    if not isinstance(relative, str):
+        raise TypeError("copy member artifact requires a path")
+    artifact = root / relative
     original = artifact.read_bytes()
     _others(root, source, report)
     options = (source, "--projections", PROJECT, "--graph", GRAPH, "--image", ELF)

@@ -1034,7 +1034,7 @@
         },
         {
           "path": "tools/vos/composition_copy_member.py",
-          "sha256": "a383c57c57c931524196369cfb1692ad6f49946450bf5f133068c0b27eefcb30"
+          "sha256": "deee025e7d1bf37a095279c208c096a714c025e5525b28f85bc6b1f3f5a6183a"
         },
         {
           "path": "tools/vos/composition_copy_probe.py",
@@ -1315,7 +1315,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/composer.json",
-        "sha256": "62eb576a3012222edd3e2d98fdd906c86cf46c8a7454fab8172fd30e8be957f5"
+        "sha256": "ab0fe5831e04401b52f20164bb30b47756466a22ee14766bf1d0bcf7aba1aec5"
       },
       "artifact_slot": "composer-artifact",
       "entry": null,

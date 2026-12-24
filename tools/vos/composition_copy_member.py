@@ -98,9 +98,9 @@ def _assemble(report: dict[str, Any], producer: dict[str, Any], placement: str |
     assembly = ("\n".join(lines) + "\n").encode()
     if isinstance(placement, int):
         matches = [name for name, row in report["layouts"].items() if row["service_base"] - prefix == placement]
-        if len(matches) != 1:
+        if len(matches) != 1 or not isinstance(matches[0], str):
             raise ValueError("copy member placement lacks a unique qualified service base")
-        placement, = matches
+        placement = matches[0]
     if placement not in report["layouts"]:
         raise ValueError("unknown copy member placement")
     layout = report["layouts"][placement]
@@ -115,7 +115,7 @@ def _assemble(report: dict[str, Any], producer: dict[str, Any], placement: str |
         raise ValueError("copy member assembly changed the service, instruction count or entries")
     encoding_sites.inspect_text(bytes(text.data[:prefix]), base, {
         base: ("cjal", (0, public[_INITIALIZE])),
-        **{pc: ("ebreak", ()) for pc in range(base + 4, base + prefix, 4)}})
+        **dict.fromkeys(range(base + 4, base + prefix, 4), ("ebreak", ()))})
     sentry = _Grant(base, len(text.data), 10, base, holdfast_packet_caller._FORWARD)
     reservation = {"text_base": hex(base), "text_bytes": len(text.data),
                    "data_base": hex(base + len(text.data)), "data_bytes": 8}
