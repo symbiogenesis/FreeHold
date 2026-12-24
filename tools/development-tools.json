@@ -1371,7 +1371,7 @@
       "tool": "Rocq prover: `rocq-core`, `rocq-runtime` and `rocqchk`",
       "subject": "the lowering switch's edition",
       "reviewed": [
-        "9.2.0"
+        "9.2.1"
       ],
       "owners": [
         {
@@ -1417,7 +1417,7 @@
       "subject": "the tags read",
       "reviewed": [
         "9.1.1",
-        "9.2.0",
+        "9.2.1",
         "9.3.0"
       ],
       "owners": [
@@ -1880,7 +1880,7 @@
       "tool": "the section's paragraphs",
       "subject": "lowering snapshot's prover",
       "reviewed": [
-        "9.2.0"
+        "9.2.1"
       ],
       "owners": [
         {
