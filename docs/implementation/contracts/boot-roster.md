@@ -66,8 +66,8 @@ the evidence that depends on it.
 | `mmode-firmware` | `image` | 1 | `partial` | M3.5 | [MModeFirmware.v](../../../proofs/MModeFirmware.v) | the image entry, reached with the reset root pair; enters `kernel` through [the selected scalar handoff](purecap-abi.md#7-the-kernel-entry-interface) |
 | `kernel` | `image` | 2 | `partial` | M4.4 | [KernelInstance.v](../../../proofs/KernelInstance.v), [PartitionContext.v](../../../proofs/PartitionContext.v), [CyclicExecutive.v](../../../proofs/CyclicExecutive.v) | entered from `mmode-firmware` by the handoff's no-link sentry jump; dispatches `supervisor` as its first partition by `mret` |
 | `supervisor` | `image` | 3 | `partial` | M7.1 | [SupervisionTree.v](../../../proofs/SupervisionTree.v) | the kernel's first partition; starts `crypto-core`, `storage` and `copy-service` in its manifest's start order |
-| `crypto-core` | `image` | 4 | `statement-only` | M5.3d for the seal/open and keyed-digest operations storage invokes | [Keccak.v](../../../proofs/Keccak.v), [Sha256.v](../../../proofs/Sha256.v), [AesGcm.v](../../../proofs/AesGcm.v), [MlDsa.v](../../../proofs/MlDsa.v) | started by `supervisor` before `storage`; holds the volume keys and serves storage's seal/open and keyed-digest calls through its entry, no key material crossing to the caller (R-10-022, R-10-012, R-10-023) |
-| `storage` | `image` | 5 | `statement-only` | M5.3d | [ExecutableIndex.v](../../../proofs/ExecutableIndex.v), [JournalIndex.v](../../../proofs/JournalIndex.v), [StorageRecovery.v](../../../proofs/StorageRecovery.v) | started by `supervisor`; one index body at the system-integrity and user-data instantiations over the modeled block device, calling `crypto-core` for seal/open over ciphertext extents and tags |
+| `crypto-core` | `image` | 4 | `partial` | M5.3d for the seal/open and keyed-digest operations storage invokes | [Keccak.v](../../../proofs/Keccak.v), [Sha256.v](../../../proofs/Sha256.v), [AesGcm.v](../../../proofs/AesGcm.v), [MlDsa.v](../../../proofs/MlDsa.v) | started by `supervisor` before `storage`; holds the volume keys and serves storage's seal/open and keyed-digest calls through its entry, no key material crossing to the caller (R-10-022, R-10-012, R-10-023) |
+| `storage` | `image` | 5 | `partial` | M5.3d | [ExecutableIndex.v](../../../proofs/ExecutableIndex.v), [JournalIndex.v](../../../proofs/JournalIndex.v), [StorageRecovery.v](../../../proofs/StorageRecovery.v) | started by `supervisor`; one index body at the system-integrity and user-data instantiations over the modeled block device, calling `crypto-core` for seal/open over ciphertext extents and tags |
 | `copy-service` | `image` | 6 | `partial` | M7.1 | [CopyRingService.v](../../../proofs/CopyRingService.v), [RingContract.v](../../../proofs/RingContract.v) | started by `supervisor`; serves one ring of the reference world in [the ring declaration](../../../interfaces/ring-reference.json) |
 | `composer` | `offline` | n/a | `partial` | M7.1 | [HandlerGraph.v](../../../proofs/HandlerGraph.v) | runs at composition over the roster; emits the typed handler graph the image carries |
 | `admission` | `offline` | n/a | `partial` | M7.1 | [AdmissionPath.v](../../../proofs/AdmissionPath.v) | runs at composition over the composed roster; emits the admission record bound to the image digest |
@@ -90,9 +90,13 @@ have target execution evidence. The [scalar integration checkpoint](#2a-scalar-i
 joins the supervisor, kernel lifecycle consumer and copy service with normal
 restart and two refusal controls. These bounded products do not yet supply the
 complete roster recipe, authenticated handoff and all producer joins required
-below, so their rows remain `partial`. The offline composer and admission checker
-also remain `partial`; executable storage and its separate crypto-core compartment
-remain open at M5.3d. The modeled block device and RoT peripherals are executable
+below, so their rows remain `partial`. The [copy-service entry](../../../tools/composer/README.md#copy-service-roster-entry)
+has a physical placement and protected execution with a fixture switcher.
+The [typed receipt replay](../../../components/storage/resident-reads.md#typed-receipt-replay-on-purecap)
+executes the crypto core and resident storage code in separate target programs.
+The installed storage instances, protected calls and recovery path remain
+open at M5.3d. The offline composer and admission checker also remain
+`partial`. The modeled block device and RoT peripherals are executable
 Sail devices used by members, not roster members themselves. A status moves to
 `executable` in the same edit that adds the member's product to a recipe, on the
 owner's landed evidence.
@@ -115,11 +119,10 @@ SLH-DSA over SHAKE256, and M-mode uses ML-DSA-87 to verify the kernel stage.
 M3.5 owns the firmware bindings and the target execution that exercises them.
 [Boot signature bindings](boot-handoff.md#5-measurement-and-the-operations-the-boot-image-calls)
 
-**The executable owner of each statement-only userland member is M7.1**: M6.1a's
-supervisor, M6.2a's composition-time admission, M6.3a's package composer and M6.5a's
-copy-based service. M6.2b's on-device CIC checker is not a roster member: M7.1's own
-acceptance keeps that deferred checker outside this roster, and R-06-014 makes the checkers
-the admitters no admission certificate covers.
+**M7.1 owns the executable products** for M6.1a's supervisor, M6.2a's
+composition-time admission, M6.3a's package composer and M6.5a's copy-based
+service. M7.1 excludes M6.2b's deferred on-device CIC checker from this
+roster. R-06-014 makes the checkers the admitters no admission certificate covers.
 
 ### 2a. Scalar integration and producer joins
 

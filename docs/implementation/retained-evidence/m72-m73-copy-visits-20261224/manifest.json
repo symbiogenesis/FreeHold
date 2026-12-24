@@ -1,0 +1,80 @@
+{
+  "files": {
+    "lower.charges.json": {
+      "bytes": 7326,
+      "encoding": "identity",
+      "path": "lower.charges.json",
+      "sha256": "8d866d8d71fbc976eae345d397626c37a5733b7884a924aa5e1328c3ae2d3d2d"
+    },
+    "lower.elf.gz": {
+      "bytes": 589832,
+      "encoding": "gzip",
+      "path": "lower.elf.gz",
+      "sha256": "94df168b4d0fb0deac150c6e6d7a4fee9b7050030ff341cd257bd8c01c45459b",
+      "stored_bytes": 12100,
+      "stored_sha256": "9ccd1764993a9f4bacc8fb6e14198ebc368dca91962f78294316b5fda84fdfe0"
+    },
+    "lower.json": {
+      "bytes": 888,
+      "encoding": "identity",
+      "path": "lower.json",
+      "sha256": "e8cf97551e15ae0c8b7219d51d566399a657293ca1b1a62bd5ea551d5c3e3872"
+    },
+    "lower.log.gz": {
+      "bytes": 3280028,
+      "encoding": "gzip",
+      "path": "lower.log.gz",
+      "sha256": "2ee770811c24dcb43d76237124c7bfd559edeea037a3a7bd11a7644e8a0219d6",
+      "stored_bytes": 554589,
+      "stored_sha256": "1899b77aaea8df9a4cb5f84731e34f97a5c77781bd1e69920438574eb580dd0e"
+    },
+    "lowering/handoff.json": {
+      "bytes": 44691,
+      "encoding": "identity",
+      "path": "lowering/handoff.json",
+      "sha256": "196e91f43688263f7bb9fa7ea0ee83b7b849958c4e05b82b4c0994bfceddb706"
+    },
+    "package.s.gz": {
+      "bytes": 27171,
+      "encoding": "gzip",
+      "path": "package.s.gz",
+      "sha256": "63d1606ebc80d5892347b93008ec82aaea4f85e6d895a1a62f3321d73a9e3432",
+      "stored_bytes": 5035,
+      "stored_sha256": "6839891d1c9f8be668eb63f168fa89510fadb9cb61e123444e829449a576c1cc"
+    },
+    "report.json": {
+      "bytes": 155820,
+      "encoding": "identity",
+      "path": "report.json",
+      "sha256": "f2dd0db98143da1c93a61da526af9fe4ea67159ac6b662bdda71a12c953da76c"
+    },
+    "upper.charges.json": {
+      "bytes": 54942,
+      "encoding": "identity",
+      "path": "upper.charges.json",
+      "sha256": "a170c517a59c5823614e6eb5023f8becb5f2e5ba63ce06d9fe1bc670c5bf550e"
+    },
+    "upper.elf.gz": {
+      "bytes": 868960,
+      "encoding": "gzip",
+      "path": "upper.elf.gz",
+      "sha256": "a2eaba1cf13096bb7547f16af499677fa852ffb88efdf13f1eacb88fc7517851",
+      "stored_bytes": 50061,
+      "stored_sha256": "98b0b05a91cc8306f9b567c039b2b0851ec538fd2a66989aabcb175d9ba74aed"
+    },
+    "upper.json": {
+      "bytes": 888,
+      "encoding": "identity",
+      "path": "upper.json",
+      "sha256": "9e6a0868aad4887aaff44877993d8e07ad7e44dea1784ac5c75098964ea9cbd7"
+    },
+    "upper.log.gz": {
+      "bytes": 53554770,
+      "encoding": "gzip",
+      "path": "upper.log.gz",
+      "sha256": "ca2890b9f929898e669864957476e85faac882e97cc5a1c0a617555049545504",
+      "stored_bytes": 7385640,
+      "stored_sha256": "03676e0ab2a74bc4e62a6964895047c3bf01e6ab195d4dd0f4af058b10c16ebb"
+    }
+  }
+}

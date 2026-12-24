@@ -1,0 +1,12 @@
+{
+  "files": {
+    "simulator-build.json.gz": {
+      "bytes": 1001455,
+      "encoding": "gzip",
+      "path": "simulator-build.json.gz",
+      "sha256": "8a9ba1fb3a3f679e58433181c32b6b644241ff1eae183797fb7c2d1fc155b28e",
+      "stored_bytes": 152107,
+      "stored_sha256": "3d9c634f421c8cc0245736369239d10e4930c2311ef4a939173bc0c072e6790e"
+    }
+  }
+}

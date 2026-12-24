@@ -3,13 +3,15 @@
 
 import hashlib
 from collections import deque
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from itertools import pairwise
 from pathlib import Path
 
 from vos import copy_envelope, image, trace
 from vos.kernelrun import parse_record
+
+type EffectObserver = Callable[[int, int, str, tuple[int, ...]], None]
 
 
 @dataclass(frozen=True)
@@ -107,7 +109,8 @@ class CopyRingInputs:
 
 
 def observe_bound_copy_ring(elf_bytes: bytes, raw_trace: bytes | Path,
-                            expected: CopyRingInputs) -> CopyRingObservation:
+                            expected: CopyRingInputs, *,
+                            effect: EffectObserver | None = None) -> CopyRingObservation:
     """Replay one scalar image and trace, streaming a trace supplied as a file."""
     if hashlib.sha256(elf_bytes).hexdigest() != expected.elf_sha256:
         raise ValueError("scalar ELF differs from its expected digest")
@@ -147,7 +150,7 @@ def observe_bound_copy_ring(elf_bytes: bytes, raw_trace: bytes | Path,
         raise ValueError("copy notification word requires aligned MMIO outside loaded extents")
     if isinstance(raw_trace, bytes):
         return _observe_copy_ring(raw_trace.decode("utf-8").splitlines(), layout,
-                                  capacity=expected.capacity, span=expected.span, elf=elf)
+                                  capacity=expected.capacity, span=expected.span, elf=elf, effect=effect)
 
     digest = hashlib.sha256()
     with raw_trace.open("rb") as stream:
@@ -157,7 +160,7 @@ def observe_bound_copy_ring(elf_bytes: bytes, raw_trace: bytes | Path,
                 yield line.decode("utf-8")
 
         result = _observe_copy_ring(traced_lines(), layout, capacity=expected.capacity,
-                                    span=expected.span, elf=elf)
+                                    span=expected.span, elf=elf, effect=effect)
     if digest.hexdigest() != expected.raw_trace_sha256:
         raise ValueError("raw scalar trace differs from its expected digest")
     return result
@@ -187,7 +190,8 @@ def observe_copy_ring(lines: Iterable[str], layout: CopyRingLayout, *, capacity:
 
 
 def _observe_copy_ring(lines: Iterable[str], layout: CopyRingLayout, *, capacity: int,
-                       span: int, elf: copy_envelope.FixedElfLoads | None) -> CopyRingObservation:
+                       span: int, elf: copy_envelope.FixedElfLoads | None,
+                       effect: EffectObserver | None = None) -> CopyRingObservation:
     if not 0 < capacity < span <= 256:
         raise ValueError("copy ring requires a bounded single-byte index")
     head_load, tail_load = layout.take_index_loads
@@ -316,6 +320,8 @@ def _observe_copy_ring(lines: Iterable[str], layout: CopyRingLayout, *, capacity
             raise ValueError("effects before an instruction or trap in scalar trace")
         if kind in ("R", "W") and (fields[1] <= 0 or len(text.rsplit(" ", 1)[1]) != 2 * fields[1]):
             raise ValueError("invalid scalar memory effect width")
+        if effect is not None:
+            effect(order, pc, kind, fields)
         if clock is not None and pc == layout.drain_checkpoint and kind in ("R", "W"):
             if kind != "R" or fields[:3] != (clock, 8, 0) or drain_tick is not None:
                 raise ValueError("copy drain checkpoint requires one exact untagged clock read")
