@@ -107,12 +107,14 @@ def _gcm(key: bytes, iv: bytes, aad: bytes, plaintext: bytes) -> tuple[bytes, by
     return bytes(ciphertext), tag
 
 
-def _build(output: Path, *sources: Path, shared: bool = False) -> None:
+def _build(output: Path, *sources: Path, shared: bool = False, typed: bool = False) -> None:
     cc = next((path for name in ("cc", "gcc", "clang") if (path := shutil.which(name)) is not None), None)
     ensure(cc is not None, "native C compiler unavailable")
     command = [str(cc), "-std=c17", "-O2", "-Wall", "-Wextra", "-Werror", "-Wstrict-prototypes"]
     if shared:
         command.extend(["-shared", "-fPIC"])
+    if typed:
+        command.append("-DVOS_STORAGE_TARGET")
     command.extend([f"-I{INCLUDE}", *(str(path) for path in sources), "-o", str(output)])
     built = subprocess.run(command, capture_output=True, text=True, check=False, timeout=60)
     ensure(built.returncode == 0, f"native crypto build failed: {built.stderr}")
@@ -179,10 +181,11 @@ def _epoch_and_cache_controls() -> None:
     expected = hmac.new(commit_key, payload + bytes(range(1, 33)), hashlib.sha256).hexdigest()
     with tempfile.TemporaryDirectory() as tmp:
         binary = Path(tmp) / "crypto-regressions"
-        _build(binary, SOURCE, HARNESS)
-        result = subprocess.run([str(binary)], capture_output=True, text=True, check=False, timeout=60)
-        ensure(result.returncode == 0, result.stderr)
-        ensure(result.stdout.strip() == expected, "sealed state differs from independent epoch HMAC oracle")
+        for typed in (False, True):
+            _build(binary, SOURCE, HARNESS, typed=typed)
+            result = subprocess.run([str(binary)], capture_output=True, text=True, check=False, timeout=60)
+            ensure(result.returncode == 0, result.stderr)
+            ensure(result.stdout.strip() == expected, "sealed state differs from independent epoch HMAC oracle")
         source = SOURCE.read_text(encoding="utf-8")
         for name, needle, replacement in (
             ("state-binding", "copy_bytes(payload + 48u, state_digest, VOS_CRYPTO_DIGEST_BYTES);",
@@ -191,11 +194,12 @@ def _epoch_and_cache_controls() -> None:
              "expected_epoch != core->rot_epoch_counter ||"),
             ("key-cache", "aes_gcm_encrypt_with_schedule(&dom->aead_schedule, dom->ghash_subkey,",
              "vos_aes_gcm_encrypt(dom->aead_key, dom->key_bytes,"),
+            ("retained-schedule", "zero_bytes(sched->round_keys, sizeof(sched->round_keys));", ""),
         ):
             ensure(source.count(needle) == 1, f"missing crypto control target: {name}")
             mutant = Path(tmp) / f"{name}.c"
             mutant.write_text(source.replace(needle, replacement, 1), encoding="utf-8")
-            _build(binary, mutant, HARNESS)
+            _build(binary, mutant, HARNESS, typed=name == "retained-schedule")
             result = subprocess.run([str(binary)], capture_output=True, text=True, check=False, timeout=60)
             ensure(result.returncode != 0, f"compiled crypto defect survived: {name}")
 
