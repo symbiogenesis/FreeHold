@@ -18,6 +18,17 @@ normalizes source line endings to LF before these identities and replacements;
 this makes the identity independent of Git's host text checkout conversion.
 The selected source pin remains recorded separately.
 
+The [CVA6-CHERI update branch](../../.gitmodules) is `mocha_0.9.3`, whose
+tip matches the [transform registry](../../tools/rtl-width-transforms.json).
+The [2026-12-24 source review](../implementation/evidence/cheri-source-refresh-20261224.json)
+found incompatible changes on the `mocha` branch. Its RVY 0.9.10 core
+replaces the `RVZcheripurecap` setting with `RVY` and removes the branch
+unit's `target_pcc_meta` declaration and capability exception block.
+The current transformations use that block to encode the fault cause and
+register for a jump. Moving to that core requires adapting the configuration,
+decoder and fault paths and checking them against the
+[live scalar comparisons](core-port-contract.md#live-scalar-execution).
+
 The pinned front end generates a bypass when the return stack is absent.
 Its configuration checker still asserts a positive depth at startup. The
 curated transform replaces that assertion with a check for zero return
