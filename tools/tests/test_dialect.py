@@ -105,6 +105,11 @@ _GOLDEN: Final[tuple[tuple[str, tuple[int, ...], int, int], ...]] = (
     ("vadd.vv", (1, 2, 3, 1), 0x0, 0x022180D7),
     ("vand.vi", (1, 2, -16, 0), 0x0, 0x242830D7),
     ("vmul.vv", (1, 2, 3, 1), 0x0, 0x9621A0D7),
+    # BF16 multiply-add prints vs1 before vs2. The mask is optional.
+    ("vfwmaccbf16.vv", (1, 2, 3, 1), 0x0, 0xEE3110D7),
+    ("vfwmaccbf16.vf", (1, 2, 3, 0), 0x0, 0xEC3150D7),
+    ("vfncvtbf16.f.f.w", (1, 2, 1), 0x0, 0x4A2E90D7),
+    ("vfwcvtbf16.f.f.v", (1, 2, 0), 0x0, 0x482690D7),
     # vadc.vvm uses a literal v0 operand with no encoded field.
     ("vadc.vvm", (1, 2, 3), 0x0, 0x402180D7),
 )
