@@ -342,6 +342,14 @@ checkout. The probe validates the [focused build](../../tools/vos/simulator_buil
 before and after execution and requires this checkout's exact model and
 profile. Bundled model tests and full model acceptance remain pending.
 
+The Q39 probe passed with the checked projections regenerated for the
+supervisor worktree. All three runs exited successfully. In the interrupted
+trace, the kernel read back the retired grant bits, cleared the entire
+524,288-byte private allocation and acknowledged epoch two. The second
+activation read byte 124. Only its publication produced a notification.
+The write control trapped at the named store before any request.
+[Interrupted copy on the focused simulator](../../docs/implementation/retained-evidence/m71b-interrupted-copy-20261224/manifest.json), SHA256 `6ada475d8ab191054bc52b133d7e1391ed4faea4475e1d0f5b43e8cebaa23e6b`.
+
 The copy activation contains both endpoints. The result read belongs to
 that activation. The [installed recovery contract](../../docs/implementation/contracts/supervisor-context.md#copy-service-recovery-across-publication)
 still requires an external client's interrupted result, delayed old replies,
