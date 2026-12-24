@@ -167,7 +167,7 @@ def run(root: Path, out: Path, ccomp: Path, ccomp_args: list[str], simulator: Pa
     compiled = cd.compile_c([str(ccomp), *ccomp_args, "-fverifiedos-typed",
                              "-I" + str(root / "firmware/include")], root / SOURCE, out / "compiled")
     if compiled.stream is None or compiled.exit_code or cd.refusals(compiled.stream):
-        raise ValueError(f"RoT release target compilation refused: {compiled.said}")
+        raise ValueError(f"RoT release target compilation refused: {compiled.diagnostics}")
     stream = compiled.stream
     frames = boot_target.stack_ceiling(stream)
     if frames > cd.STACK_BYTES:

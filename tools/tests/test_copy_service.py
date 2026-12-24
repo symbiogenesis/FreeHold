@@ -226,8 +226,8 @@ def target_compile_unit() -> None:
         compiler = out / "ccomp"
         arguments = ["-conf", str(out / "compiler.ini")]
         stream = "    nop\n"
-        preprocessed = cd.Preprocessed((), str(root), 0, "", out / "unit.i", "source", "preprocessed")
-        result = cd.Compiled((), 0, "", stream, "stream", 1, preprocessed)
+        preprocessed = cd.PreprocessingResult((), str(root), 0, "", out / "unit.i", "source", "preprocessed")
+        result = cd.CompilationResult((), 0, "", stream, "stream", 1, preprocessed)
         with patch.object(cd, "compile_c", return_value=result) as compile_c:
             actual = copy_target.compile_unit(root, out, compiler, arguments, configuration, 13)
         compile_c.assert_called_once_with([str(compiler), *arguments, "-fverifiedos-typed", f"-I{out}",
@@ -236,7 +236,7 @@ def target_compile_unit() -> None:
         ensure(actual == (stream, preprocessed.sha256), "compiler result was rewritten")
         ensure((out / "copy_service_config.h").read_text(encoding="utf-8")
                == c.configuration_header(configuration), "typed copy header changed")
-        failed = cd.Compiled((), 1, "fixture refusal", None, "", 0, preprocessed)
+        failed = cd.CompilationResult((), 1, "fixture refusal", None, "", 0, preprocessed)
         with patch.object(cd, "compile_c", return_value=failed):
             try:
                 copy_target.compile_unit(root, out, compiler, arguments, configuration, 13,

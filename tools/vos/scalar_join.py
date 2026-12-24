@@ -909,7 +909,7 @@ def run(root: Path, out: Path, ccomp: Path, arguments: list[str], simulator: Pat
     copy = cd.compile_c([str(ccomp), *arguments, "-fverifiedos-typed", f"-I{out}",
                         f"-I{root / 'components/copy-service/include'}"], root / "components/copy-service/test/target_unit.c", out / "copy", timeout)
     if kernel.stream is None or supervisor.stream is None or copy.stream is None:
-        raise ValueError(f"typed join compilation refused: {kernel.said};{supervisor.said};{copy.said}")
+        raise ValueError(f"typed join compilation refused: {kernel.diagnostics};{supervisor.diagnostics};{copy.diagnostics}")
     counts = lifecycle_target.instruction_counts(kernel.stream)
     bound = lifecycle_target.longest_path(counts, copy_partition.OWNED_BYTES, 1 << 26)
     copy_counts = lifecycle_target.instruction_counts(copy.stream)

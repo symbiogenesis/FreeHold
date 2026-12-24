@@ -501,7 +501,7 @@ def execute_controls(root: Path, out: Path, stage: str, consumer: str,
     mutant_unit.write_text("\n".join(parts), encoding="utf-8", newline="\n")
     mutant_compile = compiler_diff.compile_c(compiler_argv, mutant_unit, mutant_dir / "compiler", timeout)
     if mutant_compile.exit_code != 0 or mutant_compile.stream is None:
-        raise ValueError("the C switch mutant is stillborn: " + mutant_compile.said)
+        raise ValueError("the C switch mutant is stillborn: " + mutant_compile.diagnostics)
     rows.append(("wrong-c-switch", stage, consumer_source(
         compiler_diff.normalize(mutant_compile.stream), lay["INIT_MAGIC"], windows, bitmap), "complete_restores"))
     results: list[dict[str, object]] = []
@@ -581,7 +581,7 @@ def run(root: Path, ccomp: Path, ccomp_args: list[str], simulator: Path,
     compiled = compiler_diff.compile_c([str(ccomp), *flags], root / "kernel/test/target_unit.c",
                                        out / "compiler", timeout)
     if compiled.exit_code != 0 or compiled.stream is None:
-        raise ValueError(f"kernel C compilation failed: {compiled.said}")
+        raise ValueError(f"kernel C compilation failed: {compiled.diagnostics}")
     lay = boot_handoff.layout(root)
     compare, clock = boot_handoff.timer_windows(root)
     windows = ((compare, 8), (clock, 8))

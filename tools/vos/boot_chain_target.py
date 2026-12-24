@@ -68,7 +68,7 @@ def _json(payload: object) -> bytes:
 _MARKER = re.compile(r'^# \d+ "([^"]+)"', re.MULTILINE)
 
 
-def read_sources(root: Path, unit: cd.Compiled, source: str | None) -> dict[str, str]:
+def read_sources(root: Path, unit: cd.CompilationResult, source: str | None) -> dict[str, str]:
     """This checkout's files the preprocessor read, from the unit's line markers; a unit
     compiled from a checkout source must name it."""
     base = root.resolve()
@@ -125,7 +125,7 @@ class Unit:
 
 
 def compile_unit(root: Path, out: Path, ccomp: Path, compiler_args: Sequence[str], name: str,
-                 unit: Unit) -> tuple[cd.Compiled, bytes]:
+                 unit: Unit) -> tuple[cd.CompilationResult, bytes]:
     """One unit through the contained compiler, its stream held to the accepted dialect.
 
     A mutant is the runtime source with one exact substitution, written to the output
@@ -147,7 +147,7 @@ def compile_unit(root: Path, out: Path, ccomp: Path, compiler_args: Sequence[str
             *lane_arguments(root, unit.arguments), *extra]
     compiled = cd.compile_c(argv, source, out / name / "compiled")
     if compiled.stream is None or compiled.exit_code:
-        raise ValueError(f"{name} target compilation refused: {compiled.said}")
+        raise ValueError(f"{name} target compilation refused: {compiled.diagnostics}")
     if cd.refusals(compiled.stream):
         raise ValueError(f"{name} target stream is outside the accepted dialect")
     raw = (out / name / "compiled" / f"{source.stem}.s").read_bytes()

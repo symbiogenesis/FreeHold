@@ -308,7 +308,7 @@ def run(root: Path, ccomp: Path, config: Path, simulator: Path, build_receipt: P
                             "-I" + str(root / "components/supervisor/include")],
                            root / "kernel/test/copy_loan_target.c", out / "compiled", timeout)
     if compiled.exit_code or compiled.stream is None:
-        raise ValueError(f"loan C compilation failed: {compiled.said}")
+        raise ValueError(f"loan C compilation failed: {compiled.diagnostics}")
     cases: list[dict[str, object]] = []
     for defect in ("none", "revoked-resident", "wrong-slot", "missing-stack", "missing-saved", "missing-frames"):
         text = experiment(compiled.stream, defect)

@@ -287,7 +287,7 @@ def lower(root: Path, prepared: Path, output: Path, compiler: Path) -> dict[str,
         compiled = compiler_diff.compile_c([str(compiler), *arguments, "-fverifiedos-typed",
                                             f"-I{staged / 'include'}"], source, staged / "build")
         if compiled.exit_code or compiled.stream is None:
-            raise PackageError(f"standalone copy package compilation failed: {compiled.said}")
+            raise PackageError(f"standalone copy package compilation failed: {compiled.diagnostics}")
         _check_preprocessed_headers(compiled.preprocessed.path, source,
                                     {*(staged / name for name in outputs), *(Path(name) for name in inputs)})
         if any((staged / name).read_bytes() != raw for name, raw in outputs.items()):

@@ -650,10 +650,10 @@ def _composers() -> tuple[Any, Any]:
     return rot, mmode
 
 
-def _compile_c(root: Path) -> Callable[..., cd.Compiled]:
+def _compile_c(root: Path) -> Callable[..., cd.CompilationResult]:
     """`ccomp -S`'s stand-in: the accepted fixture stream, and a unit whose markers name
     the source and every frozen file."""
-    def compile_c(ccomp: list[str], source: Path, fresh: Path, timeout: int = 0) -> cd.Compiled:
+    def compile_c(ccomp: list[str], source: Path, fresh: Path, timeout: int = 0) -> cd.CompilationResult:
         fresh.mkdir(parents=True, exist_ok=True)
         raw = _STREAM.encode("utf-8")
         (fresh / f"{source.stem}.s").write_bytes(raw)
@@ -661,8 +661,8 @@ def _compile_c(root: Path) -> Callable[..., cd.Compiled]:
         unit.write_text("\n".join([f'# 1 "{source.name}"', *(
             f'# 1 "{(root / path).as_posix()}" 1' for path in (*bc.FROZEN, bh.CHAIN_HEADER))]) + "\n",
             encoding="utf-8")
-        prepared = cd.Preprocessed((), str(source.parent), 0, "", unit, "", "unit")
-        return cd.Compiled((*ccomp, "-S", unit.name), 0, "", _STREAM,
+        prepared = cd.PreprocessingResult((), str(source.parent), 0, "", unit, "", "unit")
+        return cd.CompilationResult((*ccomp, "-S", unit.name), 0, "", _STREAM,
                            hashlib.sha256(raw).hexdigest(), len(_STREAM.splitlines()), prepared)
     return compile_c
 
@@ -1074,7 +1074,7 @@ def _preserving_stage_refuses_changed_inputs() -> None:
                 if label == "compiled":
                     original_compile = target.compile_unit
 
-                    def changed_compile(*args: Any, **kwargs: Any) -> tuple[cd.Compiled, bytes]:  # noqa: ANN401
+                    def changed_compile(*args: Any, **kwargs: Any) -> tuple[cd.CompilationResult, bytes]:  # noqa: ANN401
                         compiled, raw = original_compile(*args, **kwargs)  # noqa: B023
                         return compiled, raw + b"\n# changed output\n"
 

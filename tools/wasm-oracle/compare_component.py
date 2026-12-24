@@ -209,7 +209,7 @@ def main() -> int:
         host_observation = cc.decode(host.stdout, ids)
         compiled = cd.compile_c([str(compiler), "-conf", str(config), "-fverifiedos-typed"], source, stage / "compiled")
         save(stage / "compile.json", cd.compiled_json(compiled))
-        require(compiled.stream is not None and compiled.exit_code == 0, "component C lowering failed: " + compiled.said)
+        require(compiled.stream is not None and compiled.exit_code == 0, "component C lowering failed: " + compiled.diagnostics)
         if compiled.stream is None:
             raise ValueError("missing compiler stream")
         setup = "        li t0, __vos_observed\n        csetaddr ca0, c4, t0\n        call main\n"

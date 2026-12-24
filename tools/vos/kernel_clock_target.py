@@ -512,7 +512,7 @@ def _compile_mutated_target_unit(
     old: str,
     new: str,
     timeout: int,
-) -> compiler_diff.Compiled:
+) -> compiler_diff.CompilationResult:
     scratch.mkdir(parents=True, exist_ok=True)
     sources = {
         unit: (root / f"kernel/src/{unit}.c").read_text(encoding="utf-8")
@@ -529,7 +529,7 @@ def _compile_mutated_target_unit(
     compiled = compiler_diff.compile_c(compiler_argv, mutant_unit, scratch / "compiler", timeout)
     _require(
         compiled.exit_code == 0 and compiled.stream is not None,
-        f"{name}: C mutant is stillborn: {compiled.said}",
+        f"{name}: C mutant is stillborn: {compiled.diagnostics}",
     )
     return compiled
 
@@ -661,7 +661,7 @@ def run(
         compiler_argv, root / "kernel/test/target_unit.c", out / "compiler-unit", timeout
     )
     if compiled_unit.exit_code != 0 or compiled_unit.stream is None:
-        raise ValueError(f"kernel target_unit.c compilation failed: {compiled_unit.said}")
+        raise ValueError(f"kernel target_unit.c compilation failed: {compiled_unit.diagnostics}")
     unit_stream = compiled_unit.stream
 
     # --- Part A: Standalone Clock-Horizon Purecap Target Harness ---
@@ -678,7 +678,7 @@ def run(
         part_a_argv, driver_c, part_a_dir / "compiler-driver", timeout
     )
     if compiled_driver.exit_code != 0 or compiled_driver.stream is None:
-        raise ValueError(f"Part A clock_driver.c compilation failed: {compiled_driver.said}")
+        raise ValueError(f"Part A clock_driver.c compilation failed: {compiled_driver.diagnostics}")
     driver_stream = compiled_driver.stream
 
     part_a_elf = part_a_dir / "clock-horizon.elf"
@@ -830,7 +830,7 @@ def run(
         compiler_argv, switch_unit, switch_ctrl_dir / "compiler", timeout
     )
     if switch_compile.exit_code != 0 or switch_compile.stream is None:
-        raise ValueError(f"wrong-c-switch mutant is stillborn: {switch_compile.said}")
+        raise ValueError(f"wrong-c-switch mutant is stillborn: {switch_compile.diagnostics}")
     kt_rows.append((
         "wrong-c-switch",
         stage,

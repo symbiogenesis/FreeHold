@@ -211,13 +211,13 @@ def controls(text: str, stage: Path, simulator: Path) -> dict[str, object]:
         source.write_text(text.replace(old, new), encoding="utf-8", newline="\n")
         elf = stage / f"{name}.elf"
         asm.assemble_file(source, elf)
-        ran = compiler_diff.run_image([str(simulator)], ROOT / "model/config/verifiedos.json",
+        emulator_run = compiler_diff.run_image([str(simulator)], ROOT / "model/config/verifiedos.json",
                                       elf, stage)
-        if ran.code != expected or ran.verdict not in ("fail", "trap") or not ran.records:
-            raise ValueError(f"live target control survived or did not run: {name}: {ran}")
+        if emulator_run.code != expected or emulator_run.verdict not in ("fail", "trap") or not emulator_run.record_count:
+            raise ValueError(f"live target control survived or did not run: {name}: {emulator_run}")
         results[name] = {"image_sha256": sha(elf), "assembled": True,
-                         "verdict": ran.verdict, "code": ran.code,
-                         "records": ran.records, "digest": ran.digest}
+                         "verdict": emulator_run.verdict, "code": emulator_run.code,
+                         "records": emulator_run.record_count, "digest": emulator_run.trace_digest}
     return results
 
 
@@ -264,7 +264,7 @@ def native(args: argparse.Namespace) -> int:
         [str(ccomp), "-conf", str(config), "-fverifiedos-typed"], source, stage / "compiled")
     json_write(stage / "compile.json", compiler_diff.compiled_json(compiled))
     if compiled.exit_code or compiled.stream is None:
-        raise ValueError(f"compiler refused client: {compiled.said}")
+        raise ValueError(f"compiler refused client: {compiled.diagnostics}")
     # This client must contain only its two functions. Undefined calls cannot
     # silently pull in a runtime because the in-tree assembler has no linker.
     functions = re.findall(r"(?m)^\s*\.globl\s+(\w+)\s*$", compiled.stream)
@@ -281,11 +281,11 @@ def native(args: argparse.Namespace) -> int:
     terminal.unlink(missing_ok=True)
     argv = [str(simulator), "--config", str(ROOT / "model/config/verifiedos.json"),
             "--trace-commit", "--inst-limit", "100000", "--terminal-log", str(terminal), str(elf)]
-    ran = subprocess.run(argv, capture_output=True, text=True, check=False, timeout=30)
-    said = ran.stdout + ran.stderr
-    (stage / "trace.log").write_text(said, encoding="utf-8")
-    records = trace.normalize_commit(said.splitlines())
-    verdict, code, detail = compiler_diff.htif_verdict(said, ran.returncode)
+    process = subprocess.run(argv, capture_output=True, text=True, check=False, timeout=30)
+    emulator_output = process.stdout + process.stderr
+    (stage / "trace.log").write_text(emulator_output, encoding="utf-8")
+    records = trace.normalize_commit(emulator_output.splitlines())
+    verdict, code, detail = compiler_diff.htif_verdict(emulator_output, process.returncode)
     slots = slot_roundtrips(records, symbols["hello_slots"][1], len(MESSAGE))
     if (verdict != "pass" or code != 0 or not records
             or len(slots) != len(MESSAGE) or terminal.read_bytes() != MESSAGE):

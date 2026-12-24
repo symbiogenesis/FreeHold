@@ -897,7 +897,7 @@ def run(root: Path, ccomp: Path, config: Path, simulator: Path,
         if source_path.read_bytes() != unit_bytes:
             raise ValueError("generated target compilation unit changed during compilation")
     if kernel.stream is None or supervisor_component.stream is None:
-        raise ValueError(f"component compilation refused: {kernel.said}; {supervisor_component.said}")
+        raise ValueError(f"component compilation refused: {kernel.diagnostics}; {supervisor_component.diagnostics}")
     bound = longest_path(instruction_counts(kernel.stream))
     backoff_count = (len(json.loads(snapshot["manifest.json"])["payload"]["policy"]["backoff"])
                      if generated_manifest else 1)

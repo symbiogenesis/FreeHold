@@ -122,7 +122,7 @@ def run(root: Path, out: Path, ccomp: Path, ccomp_args: list[str], simulator: Pa
     compiled = cd.compile_c([str(ccomp), *ccomp_args, "-fverifiedos-typed",
                              "-I" + str(root / "firmware/include")], root / SOURCE, out / "compiled")
     if compiled.stream is None or compiled.exit_code:
-        raise ValueError(f"SLH target compilation refused: {compiled.said}")
+        raise ValueError(f"SLH target compilation refused: {compiled.diagnostics}")
     if cd.refusals(compiled.stream):
         raise ValueError("SLH target stream is outside the accepted assembler dialect")
     # Every allocation is a constant negative increment in this finite scalar

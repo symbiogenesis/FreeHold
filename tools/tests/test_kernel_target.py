@@ -34,7 +34,7 @@ def report_retains_locked_tools() -> None:
                "BOOT_SIGNATURE_BYTES": 1, "BOOT_DIGEST_BYTES": 1}
         symbols = {"retired_object": target.DATA_OFFSET + 64, "tohost": 100}
         built = SimpleNamespace(payload=b"payload", symbols=symbols)
-        compiled = SimpleNamespace(exit_code=0, stream="stream", said="", argv=["ccomp"],
+        compiled = SimpleNamespace(exit_code=0, stream="stream", diagnostics="", argv=["ccomp"],
                                    stream_sha256="s", preprocessed=SimpleNamespace(sha256="p"))
         release = {"verdict": "release", "released": "1", "generation": "g",
                    "device": "d", "chain": "c"}

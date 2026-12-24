@@ -241,7 +241,7 @@ def _generator_is_deterministic() -> None:
            f"the patterns cycle, got {[p.pattern for p in first]}")
     for program in first:
         ensure("int main(void)" in program.source and program.checks > 0
-               and program.checks == cd.CHECKS[program.pattern] and program.expect == 0,
+               and program.checks == cd.CHECKS[program.pattern] and program.expected_exit_code == 0,
                f"{program.name} must define main and carry its pattern's checks")
         ensure(all(f"return {k};" in program.source for k in range(1, program.checks + 1)),
                f"{program.name} must name each of its checks through main's return")
@@ -250,10 +250,10 @@ def _generator_is_deterministic() -> None:
         ensure("volatile" not in program.source
                and FILE_SCOPE_OBJECT.search(program.source) is None,
                f"{program.name} must declare no global object (selected source profile)")
-        ensure((program.narrowing > 0) == (program.pattern == "narrow")
-               and program.narrowing % 256 == 0
-               and (not program.narrowing
-                    or f"csetbounds(values, {program.narrowing}UL)" in program.source),
+        ensure((program.narrowed_bytes > 0) == (program.pattern == "narrow")
+               and program.narrowed_bytes % 256 == 0
+               and (not program.narrowed_bytes
+                    or f"csetbounds(values, {program.narrowed_bytes}UL)" in program.source),
                f"{program.name}: only the narrowing pattern narrows, by whole 256-byte granules")
     ensure(cd.programs(8, 14) != first, "a different seed draws different constants")
     chosen = cd.programs(7, 4, patterns=["call", "narrow"])
@@ -273,7 +273,7 @@ def _perturbed_twins_move_one_check() -> None:
            "a perturbed campaign keeps the ordinary campaign's membership")
     moved: set[tuple[str, int]] = set()
     for plain, twin in zip(ordinary, twins, strict=True):
-        ensure(1 <= twin.expect <= twin.checks and twin.name == f"{plain.name}-p{twin.expect}",
+        ensure(1 <= twin.expected_exit_code <= twin.checks and twin.name == f"{plain.name}-p{twin.expected_exit_code}",
                f"{twin.name} must name the check it moves")
         before = plain.source.replace(plain.name, "NAME").splitlines()
         after = twin.source.replace(twin.name, "NAME").splitlines()
@@ -283,9 +283,9 @@ def _perturbed_twins_move_one_check() -> None:
         value = int(old.rsplit("!= ", 1)[1].rstrip(")"))
         ensure(new == old.replace(f"!= {value})", f"!= {value + 1})"),
                f"{twin.name}: the moved line is the check's constant plus one: {changed}")
-        ensure(after[before.index(old) + 1].strip() == f"return {twin.expect};",
-               f"{twin.name}: the moved constant guards check {twin.expect}")
-        moved.add((twin.pattern, twin.expect))
+        ensure(after[before.index(old) + 1].strip() == f"return {twin.expected_exit_code};",
+               f"{twin.name}: the moved constant guards check {twin.expected_exit_code}")
+        moved.add((twin.pattern, twin.expected_exit_code))
     ensure(moved == {(name, check) for name in PATTERN_NAMES
                      for check in range(1, cd.CHECKS[name] + 1)},
            f"28 twins move every check of every pattern at least once, got {sorted(moved)}")
@@ -381,7 +381,7 @@ main:
         asm.assemble_file(assembly, elf)
         result = cd.run_image([str(environment.simulator)], environment.profile, elf,
                               directory, inst_limit=1000)
-        ensure((result.verdict, result.code) == (verdict, code) and result.records > 0,
+        ensure((result.verdict, result.code) == (verdict, code) and result.record_count > 0,
                f"{name}: expected {verdict}/{code}, got {result}")
         if name == "positive":
             ensure(result.cap_roundtrip, "the local stack must store and reload a tagged value")
@@ -445,16 +445,16 @@ def _loop_over_fake_ccomp_dialect() -> None:
         profile = scratch / "profile.json"
         run = cd.run_program(cd.Program("d-pass", "given", DIALECT_C, 1), ccomp, work,
                              sim, profile, "")
-        ran = run.ran
-        if ran is None:
+        emulator_run = run.emulator_run
+        if emulator_run is None:
             raise AssertionError(f"a dialect stream must reach the emulator, got "
                                  f"{run.verdict}: {run.detail}")
-        ensure(run.verdict == "pass" and ran.code == 0,
+        ensure(run.verdict == "pass" and emulator_run.code == 0,
                f"a dialect stream runs to a pass, got {run.verdict}: {run.detail}")
         expected = trace.normalize_commit(list(RECORDS))
-        ensure(ran.records == len(expected) and ran.digest == trace.digest(expected),
+        ensure(emulator_run.record_count == len(expected) and emulator_run.trace_digest == trace.digest(expected),
                "the trace is normalized and digested as the corpus digests a member")
-        ensure(ran.cap_roundtrip and ran.emitted == b"true\n",
+        ensure(emulator_run.cap_roundtrip and emulator_run.emitted == b"true\n",
                "a tagged write read back tagged is reported, and the terminal log is read")
         ensure(run.compiled is not None
                and run.compiled.argv == (*ccomp, "-S", "d-pass.i", "-o", "d-pass.s"),
@@ -465,20 +465,20 @@ def _loop_over_fake_ccomp_dialect() -> None:
         ensure(run.image_bytes > cd.STACK_BYTES and (work / "d-pass.elf").is_file(),
                "the image is written beside the stream")
 
-        for name, verdict, code, said in (("d-fail2", "fail", 2, "main returned 2"),
+        for name, verdict, code, expected_detail in (("d-fail2", "fail", 2, "main returned 2"),
                                           ("d-trap", "trap", 284, "cause 28"),
                                           ("d-silent", "no-verdict", None, "no HTIF verdict"),
                                           ("d-loop", "no-verdict", None, "trap loop")):
             run = cd.run_program(cd.Program(name, "given", DIALECT_C, 1), ccomp, work, sim,
                                  profile, "")
-            ensure(run.verdict == verdict and run.ran is not None and run.ran.code == code
-                   and said in run.detail,
-                   f"{name}: wanted {verdict} {code} {said!r}, got {run.verdict} "
-                   f"{run.ran and run.ran.code} {run.detail!r}")
+            ensure(run.verdict == verdict and run.emulator_run is not None and run.emulator_run.code == code
+                   and expected_detail in run.detail,
+                   f"{name}: wanted {verdict} {code} {expected_detail!r}, got {run.verdict} "
+                   f"{run.emulator_run and run.emulator_run.code} {run.detail!r}")
 
         run = cd.run_program(cd.Program("d-wait", "given", DIALECT_C, 1), ccomp, work,
                              None, profile, "the emulator half waits")
-        ensure(run.verdict == "assembled" and "waits" in run.detail and run.ran is None,
+        ensure(run.verdict == "assembled" and "waits" in run.detail and run.emulator_run is None,
                f"with no emulator the image is assembled and the wait is said: {run}")
 
 
@@ -490,7 +490,7 @@ def _loop_over_fake_ccomp_lp64d() -> None:
         work.mkdir()
         run = cd.run_program(cd.Program("stock", "given", LP64D_C, 1), ccomp, work,
                              [str(scratch / "no-such-simulator")], scratch / "p.json", "")
-        ensure(run.verdict == "dialect-refused" and run.ran is None,
+        ensure(run.verdict == "dialect-refused" and run.emulator_run is None,
                f"an lp64d stream is the pre-backend refusal, got {run.verdict}: {run.detail}")
         ensure({(r.kind, r.name) for r in run.refusals}
                == {(kind, name) for kind, name, _ in REFUSED},
@@ -539,11 +539,11 @@ def _source_interpreter_reading() -> None:
                and not cd.as_expected(differ),
                f"an image that disagrees with the interpreter is not a pass: {differ}")
         two = DIALECT_C + "/* FAKE-CCOMP: interp 2 */\n"
-        twin = cd.run_program(cd.Program("i-fail2", "given", two, 2, expect=2), ccomp, work,
+        twin = cd.run_program(cd.Program("i-fail2", "given", two, 2, expected_exit_code=2), ccomp, work,
                               sim, profile, "", interp=True)
-        ensure(twin.verdict == "fail" and cd.target_code(twin.ran) == 2 and cd.as_expected(twin),
+        ensure(twin.verdict == "fail" and cd.target_code(twin.emulator_run) == 2 and cd.as_expected(twin),
                f"a perturbed twin failing at its moved check is as expected: {twin}")
-        early = cd.run_program(cd.Program("i-pass2", "given", DIALECT_C, 2, expect=2), ccomp,
+        early = cd.run_program(cd.Program("i-pass2", "given", DIALECT_C, 2, expected_exit_code=2), ccomp,
                                work, sim, profile, "")
         ensure(early.verdict == "pass" and not cd.as_expected(early),
                "a perturbed twin that passes has not failed where its source says")
@@ -565,7 +565,7 @@ def _narrowing_program_inputs() -> None:
         profile.write_text("{}\n", encoding="utf-8")
         narrow = cd.Program("n-pass", "narrow", DIALECT_C, 1, 0, 512)
         run = cd.run_program(narrow, ccomp, work, sim, profile, "", interp=True)
-        ensure(run.verdict == "pass" and run.interpreted is None and run.narrowing == 512,
+        ensure(run.verdict == "pass" and run.interpreted is None and run.narrowed_bytes == 512,
                f"a narrowing program compiles against its plan and has no C reading: {run}")
         base, top = cd.harness_stack()
         ensure(top - base == cd.STACK_BYTES, "the plan's region is the harness stack")
@@ -658,7 +658,7 @@ def _component_harness_on_sail() -> None:
     controls = (("component-true", "li a0, 0", "pass", 0, b"true\n"),
                 ("component-false", "li a0, 5", "fail", 1, b"false\n"),
                 ("component-trap", "lc c6, 0(cnull)", "trap", 284, b""))
-    for name, instruction, verdict, code, said in controls:
+    for name, instruction, verdict, code, expected_output in controls:
         body = f"        .text\nmain:\n        {instruction}\n        ret\n"
         assembly, elf = directory / f"{name}.s", directory / f"{name}.elf"
         assembly.write_text(cd.compose(body, cd.COMPONENT_PROLOGUE), encoding="utf-8",
@@ -666,9 +666,9 @@ def _component_harness_on_sail() -> None:
         asm.assemble_file(assembly, elf)
         result = cd.run_image([str(environment.simulator)], environment.profile, elf,
                               directory, inst_limit=2000)
-        ensure((result.verdict, result.code, result.emitted) == (verdict, code, said)
-               and result.records > 0,
-               f"{name}: expected {verdict}/{code}/{said!r}, got {result}")
+        ensure((result.verdict, result.code, result.emitted) == (verdict, code, expected_output)
+               and result.record_count > 0,
+               f"{name}: expected {verdict}/{code}/{expected_output!r}, got {result}")
 
 
 def _recorded_run_disagreements() -> None:
@@ -690,21 +690,21 @@ def _recorded_run_disagreements() -> None:
                "a run held against its own record agrees")
         renamed = json.loads(json.dumps(cd.report_json(failed)))
         renamed["name"] = "r-pass"
-        said = cd.disagreements([passed], {"programs": [renamed]})
-        ensure(len(said) == 1 and said[0].startswith("r-pass: HTIF 0 against the recorded 2"),
-               f"a changed HTIF code is the first disagreement: {said}")
+        differences = cd.disagreements([passed], {"programs": [renamed]})
+        ensure(len(differences) == 1 and differences[0].startswith("r-pass: HTIF 0 against the recorded 2"),
+               f"a changed HTIF code is the first disagreement: {differences}")
         moved = json.loads(json.dumps(cd.report_json(passed)))
         moved["run"]["digest"] = "0" * 16
-        said = cd.disagreements([passed], {"programs": [moved]})
-        ensure(len(said) == 1 and "trace digest" in said[0] and "0000000000000000" in said[0],
-               f"a moved digest is named with both digests: {said}")
+        differences = cd.disagreements([passed], {"programs": [moved]})
+        ensure(len(differences) == 1 and "trace digest" in differences[0] and "0000000000000000" in differences[0],
+               f"a moved digest is named with both digests: {differences}")
         stock = json.loads(json.dumps(cd.report_json(passed)))
         stock["name"] = "r-stock"
         stock["source_sha256"] = refused.source_sha256
         stock["ccomp"] = json.loads(json.dumps(cd.report_json(refused)))["ccomp"]
-        said = cd.disagreements([refused], {"programs": [stock]})
-        ensure(said == ["r-stock: verdict 'dialect-refused' against the recorded 'pass'"],
-               f"a stream refused here and run there is a verdict disagreement: {said}")
+        differences = cd.disagreements([refused], {"programs": [stock]})
+        ensure(differences == ["r-stock: verdict 'dialect-refused' against the recorded 'pass'"],
+               f"a stream refused here and run there is a verdict disagreement: {differences}")
         ensure(cd.disagreements([passed], {"programs": []}) == ["r-pass: not in the recorded run"]
                and cd.disagreements([passed], {}) == ["the recorded run carries no `programs` list"],
                "an absent program and an absent list are each named")
@@ -941,12 +941,12 @@ def _preprocessed_input_is_frozen_for_both_readings() -> None:
         changed = _script(scratch, "mutator", FAKE_CCOMP +
                           '\nsource.write_bytes(source.read_bytes() + b" changed")\n')
         refused = cd.compile_c([sys.executable, str(changed)], source, scratch / "changed")
-        ensure(refused.stream is None and "input changed" in refused.said,
+        ensure(refused.stream is None and "input changed" in refused.diagnostics,
                "a compiler that changes its input cannot return bound evidence")
         compiled.preprocessed.path.write_bytes(raw + b" changed")
         interpreted = cd.interpret_c(compiler, compiled.preprocessed.path, scratch / "interp",
                                      expected_sha256=compiled.preprocessed.sha256)
-        ensure(interpreted.code is None and "input changed" in interpreted.said,
+        ensure(interpreted.code is None and "input changed" in interpreted.diagnostics,
                "the interpreter refuses an input changed since compilation")
 
 
