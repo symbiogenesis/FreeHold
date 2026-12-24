@@ -265,6 +265,7 @@ class ProofAnalysis:
 
     index: proofs_mod.SourceIndex
     witnesses: Mapping[Path, Witnesses]
+    declarations: Mapping[Path, _WitnessFacts]
 
     @classmethod
     def read(cls, sources: list[Path]) -> ProofAnalysis:
@@ -272,7 +273,33 @@ class ProofAnalysis:
         facts = {source: _witness_facts(parsed) for source, parsed in index.statements.items()}
         witnesses = {source: _combine_witnesses(own, tuple(facts[path] for path in index.imports[source]))
                      for source, own in facts.items()}
-        return cls(index, MappingProxyType(witnesses))
+        return cls(index, MappingProxyType(witnesses), MappingProxyType(facts))
+
+
+def _check_local_witnesses(facts: _WitnessFacts, symbols: list[proofaudit.Symbol]) -> None:
+    """Confirm each locally ascribed witness survives elaboration at the named carrier."""
+    by_name: dict[str, set[str]] = {}
+    for symbol in symbols:
+        short = symbol["name"].rsplit(".", 1)[-1]
+        if short in facts.records:
+            by_name.setdefault(short, set()).add(symbol["name"])
+    instances: dict[str, set[str]] = {}
+    for symbol in symbols:
+        short = symbol["name"].rsplit(".", 1)[-1]
+        if not short.startswith(WITNESS_PREFIX):
+            continue
+        record = short[len(WITNESS_PREFIX):]
+        if record not in facts.witnesses:
+            continue
+        head = _instance_head(symbol["type"].lstrip("@"))
+        if head is None or head.rsplit(".", 1)[-1] != record:
+            raise proofaudit.AuditError(f"{symbol['name']} is not a closed instance of {record}")
+        instances.setdefault(record, set()).add(head)
+    for record in facts.witnesses:
+        carriers = by_name.get(record, set())
+        if record not in instances or (record in facts.records and
+                                       (not carriers or not carriers <= instances[record])):
+            raise proofaudit.AuditError(f"missing compiled witness for {record}")
 
 
 def _imported(source: Path, sources: list[Path]) -> tuple[str, ...]:
@@ -745,6 +772,9 @@ def _check_source(root: Path, source: Path, sources: list[Path] | ProofAnalysis,
                             proofaudit.inventory_query(source.stem))
             symbols = proofaudit.inventory(output, source.stem)
             proofaudit.bind_claims(text, symbols)
+            facts = (sources.declarations[source] if isinstance(sources, ProofAnalysis)
+                     else _witness_facts(tuple(_sentences(text))))
+            _check_local_witnesses(facts, symbols)
             output = _query(root, directory, "Assumptions",
                             proofaudit.assumption_query(source.stem, symbols))
             proofaudit.assumptions(output, symbols)
