@@ -48,7 +48,7 @@ sys.path.insert(0, str(HERE.parent))
 
 from vos import env  # noqa: E402  (run by hand, outside run.py's environment)
 
-SWITCH = "verifiedos-rupicola-9.2.0-ocaml-5.4.1"
+SWITCH = "verifiedos-rupicola-9.2.1-ocaml-5.4.1"
 SOURCE = HERE / "DescriptorCheck.v"
 BASELINE = HERE / "IpChecksumBaseline.v"
 OWNER = HERE.parent.parent / "proofs" / "RingContract.v"

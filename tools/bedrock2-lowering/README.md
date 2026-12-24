@@ -35,7 +35,7 @@ sources outside `proofs/` also keeps `run.py proofs` independent of the Rupicola
 
 ## Pinned environment
 
-* **The switch** is `verifiedos-rupicola-9.2.0-ocaml-5.4.1`, created over `ocaml-base-compiler.5.4.1` with `ocamlfind.1.9.8`. OCaml 5.5 requires findlib's preview package, so 5.4.1 is the newest compiler compatible with its stable release. What it must hold, and what `regenerate.py` prints at the top of every run, is `coq-rupicola` **0.0.11**, `coq-bedrock2` and `coq-bedrock2-compiler` **0.0.9**, `coq-coqutil` **0.0.7**, `coq-riscv` **0.0.6**, `rocq-core` **9.2.0** and the `coq` **9.2.0** compatibility metapackage, whose terms are read at [THIRD-PARTY.md](../../THIRD-PARTY.md). The prover is Rocq 9.2.0 spelled `coqc`, the metapackage supplying that name where the proof gate's switch has only `rocq`.
+* **The switch** is `verifiedos-rupicola-9.2.1-ocaml-5.4.1`. Its [snapshot](../opam/rupicola.lock) pairs Rocq 9.2.1 with the `coq` compatibility package that supplies `coqc`. The [lowering driver](regenerate.py#environment) prints the installed prover and library versions at the start of each run. [Tool licenses](../../THIRD-PARTY.md#development-tools-contained-by-use)
 * **The owner** is [proofs/RingContract.v](../../proofs/RingContract.v), which `run.py ring emit` writes from [interfaces/ring-reference.json](../../interfaces/ring-reference.json) and rule K-89 holds byte-identical to its generator. It carries no `Require` of its own, so it compiles in this switch as it stands; the driver copies it into the stage beside the component.
 * **The reaching exit** is the contained purecap `ccomp` of M1.2's build lane, `/root/build/secomp-m12/ccomp`, reporting *The CompCert C verified compiler, version 3.17*, with the preprocessor line of its `compcert.ini` relaxed as M1.2's cell records. It is not in this tree and never conveyed; the driver runs it only when handed its path, and its terms are the ones [THIRD-PARTY.md](../../THIRD-PARTY.md) decomposes under CompCert and SECOMP.
 * **The stage** is a directory under `/root/build/lane-<lane>`, outside every checkout, named on the command line. `run.py model lane` supplies the lane root. Every path the driver takes is absolute: a relative write from the guest lands in the primary checkout.
@@ -113,7 +113,7 @@ Compile the verified exit in the descriptor stage containing `DescriptorCheck.vo
 ```console
 $ cd "$lane_root/q2-descriptor"
 $ cp "$repo/tools/bedrock2-lowering/VerifiedExit.v" .
-$ opam exec --switch=verifiedos-rupicola-9.2.0-ocaml-5.4.1 -- coqc VerifiedExit.v
+$ opam exec --switch=verifiedos-rupicola-9.2.1-ocaml-5.4.1 -- coqc VerifiedExit.v
 === INSTRUCTION COUNT ===
      = 257%nat
 ```

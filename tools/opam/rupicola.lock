@@ -13,12 +13,12 @@ compiler: [
   "ocaml-options-vanilla.1"
 ]
 roots: [
-  "coq.9.2.0"
+  "coq.9.2.1"
   "coq-bedrock2-compiler.0.0.9"
   "coq-rupicola.0.0.11"
   "ocaml-base-compiler.5.4.1"
   "ocamlfind.1.9.8"
-  "rocq-core.9.2.0"
+  "rocq-core.9.2.1"
 ]
 installed: [
   "base-bigarray.base"
@@ -31,14 +31,14 @@ installed: [
   "conf-gmp.5"
   "conf-linux-libc-dev.0"
   "conf-pkg-config.5"
-  "coq.9.2.0"
+  "coq.9.2.1"
   "coq-bedrock2.0.0.9"
   "coq-bedrock2-compiler.0.0.9"
   "coq-coqutil.0.0.7"
-  "coq-core.9.2.0"
+  "coq-core.9.2.1"
   "coq-riscv.0.0.6"
   "coq-rupicola.0.0.11"
-  "coqide-server.9.2.0"
+  "coqide-server.9.2.1"
   "dune.3.23.1"
   "ocaml.5.4.1"
   "ocaml-base-compiler.5.4.1"
@@ -46,8 +46,8 @@ installed: [
   "ocaml-config.3"
   "ocaml-options-vanilla.1"
   "ocamlfind.1.9.8"
-  "rocq-core.9.2.0"
-  "rocq-runtime.9.2.0"
+  "rocq-core.9.2.1"
+  "rocq-runtime.9.2.1"
   "rocq-stdlib.9.2.0"
   "zarith.1.14"
 ]
