@@ -181,8 +181,8 @@ def export(root: Path, source: str, placement: str, output: str) -> dict[str, ob
             "artifact": artifact_ref, **selected.details}
 
 
-def inspect(root: Path, source: str, record: object, outputs: dict[str, bytes], graph: bytes,
-            image_ref: dict[str, str]) -> dict[str, object]:
+def _installed(root: Path, source: str, record: object, outputs: dict[str, bytes], graph: bytes,
+               image_ref: dict[str, str], inputs: dict[Path, bytes]) -> tuple[dict[str, Any], _Member]:
     """Require the complete qualified service in the same physical ELF as all other products."""
     root = root.resolve()
     observation = composition.inspect_installed_assembly(root, source, record, outputs, graph, image_ref)
@@ -193,7 +193,6 @@ def inspect(root: Path, source: str, record: object, outputs: dict[str, bytes], 
     if recipe.get("manifest_base") is None:
         raise ValueError("copy member requires the installed supervisor manifest")
     artifact = checked["artifacts"][member["artifact_slot"]]
-    inputs: dict[Path, bytes] = {}
     selected = _assemble(*_recover(root, inputs), int(member["placement"]["text_base"], 16))
     if (member["placement"] != selected.placement or member["producer"] != PRODUCER
             or selected.producer not in checked["binding"]["member_producers"]
@@ -210,6 +209,4 @@ def inspect(root: Path, source: str, record: object, outputs: dict[str, bytes], 
         raise ValueError("copy member physical text differs from the complete executable")
     composition_copy._production_copy_symbols(blob, segment, {
         "_start": entry, **selected.details["public_abi_addresses"]}, closed=True)
-    composition.validate_build_record(root, source, record, outputs, graph, image_ref)
-    composition_copy._stable(inputs)
-    return {**observation, "kind": "installed-copy-observation", "copy": selected.details}
+    return observation, selected

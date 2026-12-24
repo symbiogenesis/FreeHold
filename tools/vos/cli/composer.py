@@ -15,6 +15,7 @@ from vos import (
     composition_copy_install,
     composition_copy_member,
     composition_copy_probe,
+    composition_copy_roster,
     composition_mmode,
     composition_staged,
     corpus,
@@ -92,7 +93,7 @@ def _build_record(root: Path, args: argparse.Namespace) -> None:
         image = production.reference(root, args.image)
         record = production._decode_json(root / transport, snapshots[transport])
         if args.installed_layout or args.installed_assembly or args.installed_copy:
-            inspect = (composition_copy_member.inspect if args.installed_copy else
+            inspect = (composition_copy_roster.inspect if args.installed_copy else
                        production.inspect_installed_assembly if args.installed_assembly else
                        production.inspect_installed_layout)
             layout = inspect(root, args.source, record, outputs, graph, image)

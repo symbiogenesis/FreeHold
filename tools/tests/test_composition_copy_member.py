@@ -2,6 +2,7 @@
 """Physical copy product and producer checks in a six-slot composition."""
 
 import json
+import shutil
 import struct
 from contextlib import redirect_stdout
 from functools import partial
@@ -23,11 +24,13 @@ from vos import (
     composition_copy_install,
     composition_copy_member,
     composition_copy_probe,
+    composition_copy_roster,
     copy_service,
     image,
     package_artifacts,
 )
 from vos.cli import composer as cli
+from vos.receipts import digest_bytes
 
 
 def _run(root: Path, *args: str, refusal: str | None = None) -> dict[str, Any]:
@@ -113,8 +116,18 @@ def _physical(root: Path, placement: str, record: dict[str, Any]) -> bytes:
     ensure(4 * len(assembler.sites) == len(text), "the assembler inventories all installed words")
     ensure(observed["required_start_sentry"]["base"] == entry
            and observed["required_start_sentry"]["bytes"] == len(text), "no executable slack")
+    probe = observed["entry_probe"]
+    ensure(probe["observed_sentry"] == observed["required_start_sentry"] and probe["fresh_execution"] is False
+           and probe["fixture_image_sha256"] != digest_bytes(blob), "installed member matches the live fixture")
     if placement == "upper":
         return original
+
+    evidence = (root / composition_copy_roster._REPORT).parent
+    trace = evidence / "lower.log.gz"
+    saved_trace = trace.read_bytes()
+    trace.write_bytes((evidence / "upper.log.gz").read_bytes())
+    _run(root, *check, refusal="differs from its retained digest")
+    trace.write_bytes(saved_trace)
 
     # Rebuild every outer binding so each refusal depends on the product itself.
     for before, after in ((b"j vos_copy_init_generation", b"j vos_copy_submit"),
@@ -169,6 +182,8 @@ def _joined() -> None:
                and case.offsets["vos_copy_init_generation"] == 0,
                "guard reaches the first breakpoint with a single changed instruction")
     with _sandbox() as (root, raw):
+        evidence = Path(composition_copy_roster._REPORT).parent
+        shutil.copytree(ROOT / evidence, root / evidence, dirs_exist_ok=True)
         snapshots = {root / path.relative_to(ROOT): data for path, data in inputs.items()}
         for path, data in snapshots.items():
             path.parent.mkdir(parents=True, exist_ok=True)

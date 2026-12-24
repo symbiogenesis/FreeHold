@@ -732,8 +732,8 @@ adapter bytes and trailing guard remain unchanged. Initialization requires
 the kernel to supply the ring in `c10`, the generation in `x11`, an isolated
 stack and a sealed continuation under the [scalar calling convention](../../docs/implementation/contracts/purecap-abi.md#4-calls-and-returns).
 Only the kernel may import the new entry. The reported forward sentry
-describes the required exact executable extent. The retained execution
-entered the initializer directly.
+describes the required exact executable extent. The original protected
+fixture entered the initializer directly.
 
 The [entry probe](../vos/composition_copy_probe.py#run) exercises this
 jump on the focused Sail simulator. Pass the directory that contains
@@ -758,12 +758,18 @@ compressed replay log per case. Read `report.json` after publication.
 The probe uses a fixture switcher and client and carries no full-boot
 or full-model verdict.
 
+[Copy-service roster-entry probe](../../docs/implementation/retained-evidence/m71a-copy-roster-entry-20261224/manifest.json), SHA256 `b660f70e4b5c41841fe2c12e694ca5b8ce30e13a7a402e20070fc424c5781ba2`.
+
 Use `check-build-record --installed-copy` with the resulting declaration,
 projections, graph, build record and image. The
-[reader](../vos/composition_copy_member.py#inspect) extends
+[reader](../vos/composition_copy_roster.py#inspect) extends
 `--installed-assembly` with the current producer and source population,
 protected placement, canonical assembly artifact, whole executable load
-and each public ABI symbol. The [focused comparison](../tests/test_composition_copy_member.py)
+and each public ABI symbol. It reconstructs the selected probe ELF from
+the installed product, checks the retained trace against the physical
+instructions and replays the sentries, calls, continuations and tagged
+memory through cleanup. This establishes the entry transfer in the
+fixture. The [focused comparison](../tests/test_composition_copy_member.py)
 uses the scalar graph and comparison products for the remaining slots. It
 checks both placements and refusals after rebuilding the outer digests.
 The installed switcher, authenticated handoff, full-roster execution and
