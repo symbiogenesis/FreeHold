@@ -62,8 +62,10 @@ adopts only the guard ordering for `vfwmaccbf16.vf`. The
 [curated instruction](../../model/model/extensions/bfloat16/zvfbfwma_insts.sail)
 must check the widened register group before asserting that it fits. The
 [frozen profile](../hardware/isa-profile.md#2-adopted-extensions) retains the
-integer scalar operand, static rounding and absence of accrued flags. Encoding,
-assembly and the vector-vector form stay unchanged.
+integer scalar operand, static rounding and absence of accrued flags. The guard
+change preserves the encoding and vector-vector execution. A separate
+[assembly correction](../assurance/sail-rocq-emission.md#retained-evidence)
+separates the operands of both forms and lets the optional mask supply its own comma.
 
 The Sail unit test must exercise the instruction at SEW 16 with one active
 element. At LMUL 8, widening would need 16 registers. The model chooses

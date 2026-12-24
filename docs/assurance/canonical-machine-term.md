@@ -311,7 +311,8 @@ including its classified floating-point axioms. The receipt binds the
 compiled objects and local resource measurements. [Q35d Stage 0](machine-logic-breakdown.md#q35d-stage-0)
 uses those objects for a bounded reduction through the kernel function's
 return. The [BF16 guard repair](../implementation/upstream-adoption.md#bf16-widening-legality)
-changes the project inputs and emitted term. A new Stage 0 evaluation requires
+and the later [vector, WFI/WRS and disassembly changes](sail-rocq-emission.md#retained-evidence)
+each change the project inputs and emitted term. A new Stage 0 evaluation requires
 recompilation and a fresh binding to the new term. Production support
 qualification remains open.
 [Private matched canonical input at `d52b107`](../implementation/retained-evidence/holdfast-canonical-input-d52b107-20261206/manifest.json), SHA256 `26be7f155da68f460aa5b2bfbc08a8324a8ee73de9ee12a92f189e8ad69ce63f`.

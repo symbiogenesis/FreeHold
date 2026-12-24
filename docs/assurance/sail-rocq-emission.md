@@ -14,12 +14,20 @@ Production support carriage remains with Q35q and Q35n-ii.
 
 ## Retained evidence
 
-- [Current canonical emissions](../implementation/retained-evidence/q35o-holdfast-refresh-20261214/manifest.json), SHA256 `cc35298d93ff6cd9a545e70b6c79daf793ab6a533c9e5d93e6b6c855459923cb`.
+- [Current canonical emissions](../implementation/retained-evidence/q35o-holdfast-refresh-20261224/manifest.json), SHA256 `d8b7639bb5ec75950610f6a2caeb50c680df6735816ba44e846442b35ec6a859`.
+  At `bc8dc4c0`, the vector, WFI/WRS and BF16 disassembly changes update
+  `rv64d.v` under both emitters. The profile and `rv64d_types.v` retain their December 14 bytes.
+- [Current canonical main frozen comparison](../implementation/retained-evidence/q35o-holdfast-main-20261224/manifest.json), SHA256 `e322b82251e2108bace488bc9c22a50b7df98d073b873c499dc62c0e79b3a71e`.
+  Stock and patched readings agree on every declaration with unchanged library inputs.
+- [Current canonical candidate replay](../implementation/retained-evidence/q35-holdfast-canonical-20261224/manifest.json), SHA256 `d70738b934d441c8653f25d90c848d6b9a35734048eaf851de70e3e024f3c7af`.
+  The strict Rocq compile produced no diagnostics. The recursive kernel check reproduced
+  the December 14 context byte for byte, including the 31 classified floating-point axioms.
+- [December 14 canonical emissions](../implementation/retained-evidence/q35o-holdfast-refresh-20261214/manifest.json), SHA256 `cc35298d93ff6cd9a545e70b6c79daf793ab6a533c9e5d93e6b6c855459923cb`.
   At `8c7c247f`, the [BF16 guard repair and test](../implementation/upstream-adoption.md#bf16-widening-legality)
   change `rv64d.v` under both emitters. The profile and `rv64d_types.v` retain their December 4 bytes.
-- [Current canonical main frozen comparison](../implementation/retained-evidence/q35o-holdfast-main-20261214/manifest.json), SHA256 `339ef80fc5449516303bd71a91e2f34c5a6de056b2d21dad93eb0f8ff2189dc3`.
+- [December 14 canonical main frozen comparison](../implementation/retained-evidence/q35o-holdfast-main-20261214/manifest.json), SHA256 `339ef80fc5449516303bd71a91e2f34c5a6de056b2d21dad93eb0f8ff2189dc3`.
   Stock and patched readings agree on every declaration with unchanged library inputs.
-- [Current canonical candidate replay](../implementation/retained-evidence/q35-holdfast-canonical-20261214/manifest.json), SHA256 `ed72ef334fc88317de2701647c701ac683efafd535a81f112144f1c0049b4598`.
+- [December 14 canonical candidate replay](../implementation/retained-evidence/q35-holdfast-canonical-20261214/manifest.json), SHA256 `ed72ef334fc88317de2701647c701ac683efafd535a81f112144f1c0049b4598`.
   Strict compilation produced no diagnostics. The recursive kernel check reproduced
   the previous context byte for byte, including the classified floating-point axioms.
 - [December 4 emission receipts](../implementation/retained-evidence/q35o-holdfast-refresh-20261204/manifest.json), SHA256 `0c9b30c1afdef682066b2c526cc60ac0f6d37f53fc64352c0053b7547e051cc4`.
