@@ -239,6 +239,7 @@ private:
   uint64_t m_dc_misa = UINT64_MAX;
   uint64_t m_dc_mstatus = UINT64_MAX;
   uint64_t m_dc_vtype = UINT64_MAX;
+  uint64_t m_dc_vl = UINT64_MAX;
 
   const void *m_ram_cache_head = nullptr;
   uint64_t m_ram_cache_id = 0;
