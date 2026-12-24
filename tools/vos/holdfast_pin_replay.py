@@ -268,6 +268,34 @@ _Q25BB_ADAPTER_CHANGES: Final[dict[str, tuple[str | int, str | int]]] = {
     ),
     "lowered_c_bytes": (171141, 171588),
 }
+_PACKET_SUCCESS_REVISIONS: Final = (
+    holdfast_handoff_census.COVERAGE_REVISION, holdfast_handoff_census.PACKET_SUCCESS_REVISION,
+)
+_Q25BB_SUCCESS_PIN_ADAPTER_CHANGES: Final[dict[str, tuple[str | int, str | int]]] = {
+    "adapter_sha256": (
+        "10d4fe854460d400dfbeb12ea266973ac78bdccb477048869a61cca165576fcd",
+        "1e73999bd908e437a10f5eb34e3312ab0b71d83d9a7289f92cab58dafa61138d",
+    ),
+    "assembly_sha256": (
+        "ef5cb0f2809f94b35366a606ea5a1f02ccf8ffda5b59d213931810ee52845e98",
+        "c89343c84283c64f28ccd1a6c471534fdf16e53613721fcea61eb99a2a0fcb1a",
+    ),
+    "assembly_line_count": (20146, 20151),
+    "footprint_assembly_sha256": (
+        "03790de635d82b987a81861e78921bd0c3c39879abdab26104192e8ce51ff72e",
+        "1b72495117f32a431cee44f11944d0ad574f3681a6834b4b8c650b91cf8d4bfe",
+    ),
+    "footprint_assembly_line_count": (8789, 8803),
+    "lowered_c_sha256": (
+        "a53175a42119b000394dd733e7e2a50f17bca7dbbb71d0c6a4cf973edfd68b3e",
+        "cf53a7ab4bc183edb036a2bf0cb4ff375abd1e351331f0a2563de453cfb06024",
+    ),
+    "source_map_sha256": (
+        "51f781bb362502c2cad012df5d7966147632aa23971c44cea1670236006e1d0e",
+        "a7b89ea2542ad302097c8bb4dff3752649242c4315ff392938f7984cc9bd21ac",
+    ),
+    "lowered_c_bytes": (171588, 172096),
+}
 _LIVE_ID_LAWS: Final = [
     "represented_live_id_scan_exact",
     "represented_live_id_scan_membership",
@@ -494,9 +522,7 @@ def _check_q25bb_client_closure(
         changes = {_DIAGNOSTIC_ELABORATOR_PATH: _DIAGNOSTIC_ELABORATOR_DIGESTS}
     elif (baseline_revision, target_revision) == _FREEHOLD_REVISIONS:
         changes = {_Q25BB_COPY_TRIAL: _Q25BB_RENAME_DIGESTS}
-    elif (baseline_revision, target_revision) == (
-        holdfast_handoff_census.COVERAGE_REVISION, holdfast_handoff_census.PACKET_SUCCESS_REVISION,
-    ):
+    elif (baseline_revision, target_revision) == _PACKET_SUCCESS_REVISIONS:
         changes = {
             path: (holdfast_handoff_census.COVERAGE_SOURCES[path], holdfast_handoff_census.PACKET_SUCCESS_SOURCES[path])
             for path in ("tools/toolchain/__init__.py", _Q25BB_HASHING_PATH)
@@ -521,12 +547,16 @@ def _check_q25bb_adapter_outputs(
     """Keep adapted output identity strict and distinguish its reviewed change."""
     old_client, client = previous["frozen_c_client"], current["frozen_c_client"]
     old_cc, cc = old_client["compcert"], client["compcert"]
-    if (baseline_revision, target_revision) != _DIAGNOSTIC_REVISIONS:
+    changes = {
+        _DIAGNOSTIC_REVISIONS: _Q25BB_ADAPTER_CHANGES,
+        _PACKET_SUCCESS_REVISIONS: _Q25BB_SUCCESS_PIN_ADAPTER_CHANGES,
+    }.get((baseline_revision, target_revision))
+    if changes is None:
         _require(old_cc["assembly_sha256"] == cc["assembly_sha256"]
                  and old_client["adapter_sha256"] == client["adapter_sha256"],
                  "Q25bb local qualification invariants failed: adapter output drift")
         return {}
-    assembly_fields = tuple(name for name in _Q25BB_ADAPTER_CHANGES if "assembly_" in name)
+    assembly_fields = tuple(name for name in changes if "assembly_" in name)
     lowering_fields = ("lowered_c_sha256", "source_map_sha256")
     adapter_fields = ("adapter_sha256", *assembly_fields)
 
@@ -545,7 +575,7 @@ def _check_q25bb_adapter_outputs(
         })
 
     old_values, values = fields(previous), fields(current)
-    for name, expected in _Q25BB_ADAPTER_CHANGES.items():
+    for name, expected in changes.items():
         _require((old_values[name], values[name]) == expected,
                  f"Q25bb reviewed adapter output drifted: {name}")
     _require(_without(old_client, "adapter_sha256", "compcert") == _without(client, "adapter_sha256", "compcert")
