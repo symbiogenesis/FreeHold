@@ -1523,25 +1523,35 @@ Definition ReactionsWithin (g : Cfg) (Y : nat) : Prop :=
   (forall from inner to, Reaction g from inner to -> reaction_cost g from inner <= Y)
   /\ (forall from inner, ExitReaction g from inner -> reaction_cost g from inner <= Y).
 
-(* R-07-037h's second acceptance, its second half: a path from a
-   switch-requested return, through blocks that carry no poll site, never
-   leaves through an exit and reaches no poll site but a real yield. The
-   reaction the switch-requested reply falls in therefore ends at a real
-   yield, and ReactionsWithin bounds its sink by the yield bound. *)
+(* Every poll-free prefix from a switch-requested return must continue,
+   cannot exit, and may reach only a real yield as its first poll. A finite
+   bound on prefix length rules out infinite paths even at zero cost.
+   ReactionsWithin bounds the cost of the containing reaction. *)
 Definition SinkPath (g : Cfg) (v : nat) (inner : list nat) : Prop :=
   cfg_sink g v = true /\ cfg_poll g v = false /\ chain g v inner = true
   /\ all_of (fun u => negb (cfg_poll g u)) inner = true.
 
-Definition SinksYieldWithinOneReaction (g : Cfg) : Prop :=
-  (forall v, cfg_sink g v = true -> cfg_poll g v = true -> cfg_yield g v = true)
-  /\ (forall v inner, SinkPath g v inner ->
+Definition SinkYieldsAt (g : Cfg) (v : nat) : Prop :=
+  (cfg_poll g v = true -> cfg_yield g v = true)
+  /\ (exists bound, forall inner, SinkPath g v inner ->
         cfg_exit g (last inner v) = false
+        /\ length inner <= bound
+        /\ (exists w, cfg_edge g (last inner v) w = true)
         /\ forall w, cfg_edge g (last inner v) w = true -> cfg_poll g w = true ->
                      cfg_yield g w = true).
 
+Definition SinksYieldWithinOneReaction (g : Cfg) : Prop :=
+  forall v, cfg_sink g v = true -> SinkYieldsAt g v.
+
+(* Reaction costs alone can miss a prefix ending at a dangling block.
+   Check every start and every edge target, including disconnected code. *)
+Definition NoDeadEnds (g : Cfg) : Prop :=
+  forall v, (v = cfg_entry g \/ cfg_poll g v = true \/ exists u, cfg_edge g u v = true) ->
+            cfg_exit g v = false -> exists w, cfg_edge g v w = true.
+
 Definition YieldBoundAdmits (g : Cfg) (Y : nat) : Prop :=
   PollsEveryBackEdge g /\ PollsEveryRecursiveEntry g /\ ReactionsWithin g Y
-  /\ SinksYieldWithinOneReaction g.
+  /\ NoDeadEnds g /\ SinksYieldWithinOneReaction g.
 
 Lemma sum_list_app : forall l r, sum_list (l ++ r) = sum_list l + sum_list r.
 Proof.
@@ -1642,16 +1652,31 @@ Qed.
 
 Lemma loop_sinks_yield : SinksYieldWithinOneReaction loop_cfg.
 Proof.
-  split.
-  - intros v Hs Hp. cbn in Hs. apply Nat.eqb_eq in Hs. subst v. cbn in Hp. discriminate Hp.
-  - intros v inner [ Hs [ _ [ Hc Hi ] ] ]. cbn in Hs. apply Nat.eqb_eq in Hs. subst v.
+  intros v Hs. cbn in Hs. apply Nat.eqb_eq in Hs. subst v. split.
+  - discriminate.
+  - exists 0. intros inner [ _ [ _ [ Hc Hi ] ] ].
     destruct inner as [ | x rest ].
-    + split; [ reflexivity | ]. intros w Hw Hp.
+    + split; [ reflexivity | ]. split; [ reflexivity | ]. split; [ exists 5; reflexivity | ].
+      intros w Hw Hp.
       destruct w as [ | [ | [ | [ | [ | [ | w ] ] ] ] ] ];
         cbn in Hw, Hp |- *; try discriminate Hw; try discriminate Hp; reflexivity.
     + exfalso. destruct (path_head _ _ _ _ Hc Hi) as [ Hx4 Hx ].
       destruct x as [ | [ | [ | [ | [ | [ | x ] ] ] ] ] ];
         cbn in Hx4, Hx; try discriminate Hx4; discriminate Hx.
+Qed.
+
+Lemma loop_has_no_dead_ends : NoDeadEnds loop_cfg.
+Proof.
+  intros v Hv Hexit.
+  destruct v as [ | [ | [ | [ | [ | [ | v ] ] ] ] ] ].
+  - exists 1. reflexivity.
+  - exists 2. reflexivity.
+  - exists 1. reflexivity.
+  - discriminate Hexit.
+  - exists 5. reflexivity.
+  - exists 1. reflexivity.
+  - destruct Hv as [E|[E|[u E]]]; try discriminate E.
+    destruct u as [ | [ | [ | [ | [ | [ | u ] ] ] ] ] ]; discriminate E.
 Qed.
 
 Theorem the_polled_loop_is_admitted_at_its_longest_reaction :
@@ -1663,7 +1688,7 @@ Proof.
       cbn in H; try discriminate H; reflexivity.
   - intros v H. cbn in H. discriminate H.
   - apply paths_within_reactions. exact loop_paths_within.
-  - exact loop_sinks_yield.
+  - exact (conj loop_has_no_dead_ends loop_sinks_yield).
 Qed.
 
 (* A reaction above the declared bound is refused. *)
@@ -1740,10 +1765,10 @@ Theorem a_sink_that_does_not_yield_is_refused :
   /\ ~ YieldBoundAdmits unyielding_cfg 6.
 Proof.
   assert (Hn : ~ SinksYieldWithinOneReaction unyielding_cfg).
-  { intros [ _ H ].
+  { intros Hs. destruct (Hs 4 eq_refl) as [ _ [ bound H ] ].
     assert (Hp : SinkPath unyielding_cfg 4 nil).
     { split; [ reflexivity | split; [ reflexivity | split; reflexivity ] ]. }
-    destruct (H 4 nil Hp) as [ _ Hw ].
+    destruct (H nil Hp) as [ _ [ _ [ _ Hw ] ] ].
     specialize (Hw 1 eq_refl eq_refl). cbn in Hw. discriminate Hw. }
   split; [ | split; [ | split; [ | split ] ] ].
   - intros u v H.
@@ -1752,7 +1777,56 @@ Proof.
   - intros v H. cbn in H. discriminate H.
   - apply paths_within_reactions. exact unyielding_paths_within.
   - exact Hn.
-  - intros [ _ [ _ [ _ H ] ] ]. exact (Hn H).
+  - intros [ _ [ _ [ _ [ _ H ] ] ] ]. exact (Hn H).
+Qed.
+
+Definition dead_end_sink : Cfg :=
+  {| unyielding_cfg with
+     cfg_edge := fun u v => negb (Nat.eqb u 4) && unyielding_edge u v;
+     cfg_back := fun u v => Nat.eqb u 2 && Nat.eqb v 1 |}.
+
+Example a_sink_without_a_successor_is_refused :
+  ~ SinksYieldWithinOneReaction dead_end_sink.
+Proof.
+  intro Hs.
+  destruct (Hs 4 eq_refl) as [ _ [ bound H ] ].
+  destruct (H nil ltac:(repeat split; reflexivity)) as [ _ [ _ [ [ w Hw ] _ ] ] ].
+  discriminate Hw.
+Qed.
+
+Example one_yielding_branch_cannot_hide_a_dead_end :
+  let g := {| loop_cfg with
+              cfg_edge := fun u v => loop_edge u v || (Nat.eqb u 4 && Nat.eqb v 6) |} in
+  cfg_edge g 4 5 = true /\ cfg_yield g 5 = true /\ ~ SinksYieldWithinOneReaction g.
+Proof.
+  split; [ reflexivity | ]. split; [ reflexivity | ]. intro Hs.
+  destruct (Hs 4 eq_refl) as [ _ [ bound H ] ].
+  destruct (H (cons 6 nil) ltac:(repeat split; reflexivity)) as [ _ [ _ [ [ w Hw ] _ ] ] ].
+  discriminate Hw.
+Qed.
+
+Example an_ordinary_dead_end_is_refused :
+  forall Y, ~ YieldBoundAdmits {| dead_end_sink with cfg_sink := fun _ => false |} Y.
+Proof.
+  intros Y [ _ [ _ [ _ [ H _ ] ] ] ].
+  destruct (H 4 (or_intror (or_intror (ex_intro _ 1 eq_refl))) eq_refl) as [ w Hw ].
+  discriminate Hw.
+Qed.
+
+Definition spinning_sink : Cfg :=
+  {| dead_end_sink with
+     cfg_edge := fun u v => if Nat.eqb u 4 then Nat.eqb v 4 else unyielding_edge u v |}.
+
+Example an_unmarked_poll_free_cycle_cannot_trap_a_sink :
+  forall Y, ~ YieldBoundAdmits spinning_sink Y.
+Proof.
+  intros Y [ _ [ _ [ _ [ _ Hs ] ] ] ].
+  destruct (Hs 4 eq_refl) as [ _ [ bound H ] ].
+  assert (Hpath : forall n, SinkPath spinning_sink 4 (repeat 4 n)).
+  { induction n as [|n IH]; [ repeat split; reflexivity | ].
+    destruct IH as [ _ [ _ [ Hc Hi ] ] ]. repeat split; assumption. }
+  destruct (H _ (Hpath (S bound))) as [ _ [ Hle _ ] ].
+  rewrite repeat_length in Hle. lia.
 Qed.
 
 Fixpoint pump (k : nat) : list nat :=
