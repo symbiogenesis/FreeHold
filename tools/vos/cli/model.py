@@ -1791,9 +1791,14 @@ def _adjudicate(e: env.Environment, args: argparse.Namespace, elf_paths: list[Pa
     shortest = None
 
     for elf in elf_paths:
-        curated_lines = _run_trace(
-            [str(e.simulator), "--config", str(profile), "--trace-instr", "--trace-gpr",
-             "--trace-mem", "--inst-limit", str(args.instruction_limit), str(elf)], args.timeout)
+        try:
+            curated_lines = _run_trace(
+                [str(e.simulator), "--config", str(profile), "--trace-instr", "--trace-gpr",
+                 "--trace-mem", "--inst-limit", str(args.instruction_limit), str(elf)], args.timeout)
+        except subprocess.CalledProcessError as exc:
+            print(f"SHORT   {elf.name} (curated executor exited {exc.returncode})")
+            tally["SHORT"] += 1
+            continue
         if curated_lines is None:
             print(f"SHORT   {elf.name} (curated executor: no exit within {args.timeout}s)")
             tally["SHORT"] += 1
@@ -1804,8 +1809,13 @@ def _adjudicate(e: env.Environment, args: argparse.Namespace, elf_paths: list[Pa
             tally["SKIP"] += 1
             continue
 
-        oracle_lines = _run_trace(
-            [str(e.oracle), "-v", "-l", str(args.instruction_limit), str(elf)], args.timeout)
+        try:
+            oracle_lines = _run_trace(
+                [str(e.oracle), "-v", "-l", str(args.instruction_limit), str(elf)], args.timeout)
+        except subprocess.CalledProcessError as exc:
+            print(f"SHORT   {elf.name} (oracle executor exited {exc.returncode})")
+            tally["SHORT"] += 1
+            continue
         if oracle_lines is None:
             print(f"SHORT   {elf.name} (oracle executor: no exit within {args.timeout}s)")
             tally["SHORT"] += 1
@@ -1846,14 +1856,14 @@ def _adjudicate(e: env.Environment, args: argparse.Namespace, elf_paths: list[Pa
     print(f"TOTAL agree={tally['AGREE']} prefix={tally['PREFIX']} short={tally['SHORT']} "
           f"skip={tally['SKIP']} of {sum(tally.values())}; "
           f"shortest prefix {shortest if shortest is not None else 'n/a'}")
-    return 1 if tally["SHORT"] else 0
+    return 1 if tally["SHORT"] or not (tally["AGREE"] or tally["PREFIX"]) else 0
 
 
 def _run_trace(argv: list[str], timeout: int) -> list[str] | None:
     """Run `argv` and return merged stdout/stderr lines, or `None` on timeout."""
     try:
         done = subprocess.run(argv, capture_output=True, text=True, errors="replace",
-                              timeout=timeout, check=False)
+                              timeout=timeout, check=True)
     except subprocess.TimeoutExpired:
         return None
     return (done.stdout + done.stderr).splitlines()

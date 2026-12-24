@@ -248,3 +248,20 @@ def adjudicate(curated: list[str], oracle: list[str], context: int = 4) -> Verdi
                            divergence=(curated[i], aligned[i]),
                            agreed=tuple(curated[max(0, i - context):i]))
     return Verdict(prefix=compared, compared=compared)
+
+
+def adjudicate_complete(reference: list[str], candidate: list[str], context: int = 4) -> Verdict:
+    """Compare same-run projections, including any leading or trailing records."""
+    if _first_retire_pc(reference) is None:
+        return Verdict(error="no retire records in the reference trace")
+    compared = min(len(reference), len(candidate))
+    for i in range(compared):
+        if reference[i] != candidate[i]:
+            return Verdict(prefix=i, compared=compared,
+                           divergence=(reference[i], candidate[i]),
+                           agreed=tuple(reference[max(0, i - context):i]))
+    if len(reference) != len(candidate):
+        return Verdict(prefix=compared, compared=compared,
+                       error=f"incomplete traces: {len(reference)} reference records, "
+                             f"{len(candidate)} candidate records")
+    return Verdict(prefix=compared, compared=compared)
