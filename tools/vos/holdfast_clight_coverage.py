@@ -131,14 +131,13 @@ def _inventory(report: Record, dump: bytes, *, success: bool = False) -> Record:
 def verify_coverage(report: Record, handoff: Record, dump: bytes, *, success: bool = False) -> None:
     """Bind the operation table to the conditional execution under the [header audit](holdfast_clight_header.py#verify_header)."""
     inventory = _inventory(report, dump, success=success)
-    if success:
-        inventory.update(all_five_returns_proved=True)
     unit = _SUCCESS_UNIT if success else _UNIT
     assumptions = {**_ASSUMED, **dict.fromkeys(
         ("covered_payload", "covered_success", "covered_validator"), _CALL_ASSUMPTIONS,
     )} if success else _ASSUMED
     _match(report.get("operation_coverage"), {
         **inventory,
+        **({"all_five_returns_proved": True} if success else {}),
         "proof_source_sha256": handoff["source_closure"]["tools/toolchain/PacketClightCoverage.v"],
         "binding_sha256": _SUCCESS_BINDING if success else _BINDING,
         "unit_sha256": {"PacketClightCoverage.v": unit},

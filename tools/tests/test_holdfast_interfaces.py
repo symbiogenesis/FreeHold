@@ -267,7 +267,9 @@ def _client_foreign_authority() -> None:
             raise AssertionError(f"expected a refusal for {section}")
 
     result = holdfast_interface_review.compare(*inputs, client=(raw, report))
-    ensure(result["client"]["reported_kernel_proofs"] == ["Boundaries", "Slot"], "wrong current client proofs")
+    client = result["client"]
+    ensure(isinstance(client, dict) and client.get("reported_kernel_proofs") == ["Boundaries", "Slot"],
+           "wrong current client proofs")
     for section, field in (("policy", "foreign_grants"), ("coverage", "foreign_requirements")):
         changed = deepcopy(report)
         changed[section][field] = [{"kind": "external"}]

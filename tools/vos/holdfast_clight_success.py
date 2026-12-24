@@ -108,7 +108,7 @@ def _operation(group: str, token: str, signature: str) -> dict[str, object]:
     elif ",i64" in parameters:
         primitive = "Offset" if group == "publication" else "Advance"
         operation = {"name": "advance"}
-    elif result == "void" or parameters.startswith("*") and not result.startswith("*"):
+    elif result == "void" or (parameters.startswith("*") and not result.startswith("*")):
         store = result == "void"
         kind = parameters.split(",")[1] if store else result
         payload, width, extension, load, write = {
@@ -153,11 +153,9 @@ def _operations(group: str, nodes: list[str], dump: str) -> list[dict[str, objec
 
 def _theorem_assumptions(group: str) -> dict[str, list[str]]:
     _, execution, store, _, _ = _LABELS[group]
-    assumptions = {
-        **dict.fromkeys(_EQUALITIES[group], []),
-        **dict.fromkeys(_TYPES[group], _ASSUMPTIONS),
-        **dict.fromkeys(execution, _CALL_ASSUMPTIONS),
-    }
+    assumptions: dict[str, list[str]] = {name: [] for name in _EQUALITIES[group]}
+    assumptions.update(dict.fromkeys(_TYPES[group], _ASSUMPTIONS))
+    assumptions.update(dict.fromkeys(execution, _CALL_ASSUMPTIONS))
     if store:
         assumptions[store] = _POINTER
     return assumptions
