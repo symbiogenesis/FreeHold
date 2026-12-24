@@ -4005,8 +4005,8 @@ Each entry states one atomic obligation with criteria sufficient to decide it. R
 · Accept: it clears the five admission tests (R-15-010): one Sail clause composing the model's defined cases, the load's revoked result and the group read (1); one fixed latency independent of the tags found, the revocation bits set, and the clears performed, every granule taking its cycle, on the R-15-053 list (2, R-15-011); no state surviving a partition switch (3); no authority minted, the result an integer and the instruction able only to destroy (4); no autonomous continuation past the group boundary, the next group being the sweep task's next instruction (5). It requires the lattice element a tag-preserving capability load requires over the group and takes a dialect encoding beside `cloadtags`, contending for no custom opcode space and no image budget.
 · Trace: CJ-CERISE, CJ-SAIL, CJ-WCET
 
-**R-15-008** IS: The base sealed-entry and forward/backward-edge sentry semantics are the only sentry semantics the profile carries; the frozen dialect adds no sentry surface to the standard-track base.
-· Accept: CHERIoT's interrupt-state sentry variants are absent (R-15-078).
+**R-15-008** IS: The profile carries only plain sealed entries with the forward/backward-edge distinction of R-15-071.
+· Accept: Capability jump-and-link through a forward-edge sentry unseals it into PCC and seals the return address as a backward-edge sentry (R-15-068). A return capability targets only a return site (R-15-071). No sentry encodes, captures or restores interrupt state (R-15-070).
 · Trace: CJ-SAIL
 
 **R-15-009** IS: The bespoke matrix extension is fork-and-frozen until a ratified RISC-V matrix extension supersedes it, at which point it re-pins; its Sail semantics land with the instruction surface rather than ahead of it. The re-pin candidates comprise the attached AME (`Ztt` family), the integrated IME (`Zvvm` family), and the vector-coupled VME (`Zvt` family, the track of the earlier `Zvopmm` proposal). A track's draft name or review milestone admits none of its instruction or state surface.

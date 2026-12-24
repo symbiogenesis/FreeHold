@@ -240,21 +240,23 @@ The Git index contains a gitlink for each component below, with no source files 
 
 Dependency updates resolve the development branches in [.gitmodules](.gitmodules) to fixed commits and review the licenses at changed pins. Nested submodules retain the revisions selected by their parent upstream. Historical measurements identify the editions actually built.
 
-The [2026-12-13 source census](docs/implementation/evidence/upstream-source-refresh-20261213.json)
-records the configured refs, selected revisions, source readings, and candidate
-dispositions. The changed gitlinks distribute only upstream identities. The
-selected licenses and notices apply to source obtained from those repositories.
+The [CHERI source review](docs/implementation/evidence/cheri-source-refresh-20261224.json)
+records the 2026-12-24 source and license comparisons, including the nested
+compiler and hardware revisions. The [general source census](docs/implementation/evidence/upstream-source-refresh-20261213.json)
+covers the other references. A gitlink distributes only an upstream identity.
+The selected licenses and notices apply to source obtained from those repositories.
 The November reviews retain the previous source comparisons and license
 identities for the [model and proof references](docs/implementation/retained-evidence/submodules-20261108/model.json)
 and [LLVM](docs/implementation/retained-evidence/submodules-20261108/llvm-project.json).
 
-Mocha's consumed UART register/status sources, primitive packages, assertion
-header and primitive libraries are byte-identical to their preceding reading.
-The register package is regenerated from the selected UART inputs. Mocha's
-vendor lock moves to a later CVA6-CHERI revision. FreeHold elaboration uses its
-separately indexed core and Mocha's unchanged primitive inputs. OpenTitan's
-SECDED assertion and generator are byte-identical at the selected reference. The [sensor contract](docs/hardware/environmental-fault-sensors.md)
-records its earlier AST source reading.
+Mocha's UART and primitive trees match the previous reading. The generated
+register package records the new source revision. FreeHold stages its scalar
+core from the separate `mocha_0.9.3` branch. Mocha's RVY 0.9.10 vendor lock
+selects a core that fails the [width transforms](tools/rtl-width-transforms.json)
+at the branch unit, CSR bank and other sites. The [RTL delta](docs/hardware/rtl-reparameterization-delta.md#1-what-is-read-and-at-which-revision)
+distinguishes the interconnect and core sources. OpenTitan's SECDED assertion
+and generator match the previous reading. The [sensor contract](docs/hardware/environmental-fault-sensors.md)
+follows the updated AST wiring.
 
 Perennial retains its reviewed Rocq PoWER correspondence edition because the
 current `master` no longer contains `src/program_proof/verus/wrs.v`, the source
@@ -279,17 +281,17 @@ The consumed rows cover all direct tool access. No proof under [proofs/](proofs/
 
 | Submodule | Upstream | Pin | License | Standing | Use |
 | --- | --- | --- | --- | --- | --- |
-| `upstream/sail-riscv` | `riscv/sail-riscv` | `f352d8b7` | `BSD-2-Clause` | Comparison reference for the curated model. The completion log identifies the last semantic reconciliation; this pin does not replace the curated ISA. | read |
+| `upstream/sail-riscv` | `riscv/sail-riscv` | `63268e3e` | `BSD-2-Clause` | Comparison reference for the curated model. The completion log identifies the last semantic reconciliation; this pin does not replace the curated ISA. | read |
 | `upstream/sail-cheri-riscv` | `CTSRD-CHERI/sail-cheri-riscv` | `db4f21d8` | `BSD-2-Clause` | Capability semantics oracle built by `run.py model oracle`. The selected revision attributes a special-register ASR fault to PCC. | consumed |
 | `upstream/SECOMP` | `secure-compilation/SECOMP` | `cbef9c33` | INRIA Non-Commercial License Agreement, over a dual-licensed subset | CompCert fork measured in a separate, unpublished local repository. No build here invokes it. | read |
 | `upstream/llvm-project` | `llvm/llvm-project` | `1c570a5e`, on `main` | `Apache-2.0 WITH LLVM-exception` | Untrusted disassembly and object tooling for M1.4 to re-home to the frozen dialect, reusing the in-tree assembler's generated encoding and image composition. | pinned to read later |
-| `upstream/cheri-rust` | `CHERIoT-Platform/cheri-rust` | `ba6e0e6c`, on `beta` | `Apache-2.0 OR MIT`, except as noted by `COPYRIGHT` and the dependency notices | Selected functional Rust producer baseline for R-18-014/R-18-015's future certifying Rust implementation; adapt its capability-aware compiler rather than construct that functional port anew. The donor is RV32E/CHERIoT, not the frozen target. No build here invokes it and no compiler, library or proof source is conveyed. | read |
-| `upstream/mocha` | `lowRISC/mocha` | `61821593`, on `main` | `Apache-2.0` for lowRISC content; vendored subtrees have the terms below | Bring-up SoC used to author the device and tag-fabric descriptions in [the RTL delta](docs/hardware/rtl-reparameterization-delta.md) and [provenance record](rtl/synthesis-provenance.md). `run.py rtl devicescheck` reads its UART register and status declarations. `run.py rtl elaborate` reads the primitive packages, assertion header and primitive libraries of its vendored OpenTitan tree, the edition it integrates the imported core with. | consumed |
-| `upstream/cva6-cheri` | `lowRISC/cva6-cheri` | `0c7b3adf` | `SHL-0.51` at the root; file-specific `Apache-2.0 WITH SHL-2.0` and `Apache-2.0 WITH SHL-2.1` | C-class scalar datapath adapted to the 64+1-bit profile. `run.py rtl elaborate` builds the baseline and curated configurations. | consumed |
+| `upstream/cheri-rust` | `CHERIoT-Platform/cheri-rust` | `671b8a3a`, on `beta` | `Apache-2.0 OR MIT`, except as noted by `COPYRIGHT` and the dependency notices | Selected functional Rust producer baseline for R-18-014/R-18-015's future certifying Rust implementation; adapt its capability-aware compiler rather than construct that functional port anew. The donor is RV32E/CHERIoT, not the frozen target. No build here invokes it and no compiler, library or proof source is conveyed. | read |
+| `upstream/mocha` | `lowRISC/mocha` | `059035e2`, on `main` | `Apache-2.0` for lowRISC content; vendored subtrees have the terms below | Bring-up SoC used to author the device and tag-fabric descriptions in [the RTL delta](docs/hardware/rtl-reparameterization-delta.md) and [provenance record](rtl/synthesis-provenance.md). `run.py rtl devicescheck` reads its UART register and status declarations. `run.py rtl elaborate` reads the primitive packages, assertion header and primitive libraries of its vendored OpenTitan tree, independently of Mocha’s own core selection. | consumed |
+| `upstream/cva6-cheri` | `lowRISC/cva6-cheri` | `0c7b3adf`, on `mocha_0.9.3` | `SHL-0.51` at the root; file-specific `Apache-2.0 WITH SHL-2.0` and `Apache-2.0 WITH SHL-2.1` | C-class scalar datapath adapted to the 64+1-bit profile. `run.py rtl elaborate` builds the baseline and curated configurations. | consumed |
 | `upstream/axi-cheri-tagcontroller` | `Capabilities-Limited/axi_cheri_tagcontroller` | `27fd079e` | `SHL-0.51` | Tag-fabric survey reference. The flat-store design in the RTL delta uses CVA6-CHERI's older nested pin, identified in the provenance record. | read |
-| `upstream/opentitan` | `lowRISC/opentitan` | `b40178a9`, on `master` | `Apache-2.0` | RoT peripheral reference. [The hardware proof-reuse survey](docs/assurance/proof-reuse/hardware.md) cites its SECDED assertions and generator at this pin. | read |
-| `upstream/ibex` | `lowRISC/ibex` | `741f02ac` | `Apache-2.0` | RoT functional reference. | pinned to read later |
-| `upstream/cheriot-ibex` | `microsoft/cheriot-ibex` | `cc4b8873` | `Apache-2.0` | Conformance-methodology reference: its `dv/formal` carries the formal artifact [HW-10](docs/assurance/proof-reuse/hardware.md#hw-10-cheriot-ibex-observational-rtlsail-verification) reads. The profile does not adopt its RV32 capability encoding. The selected source includes the stack-zeroing stall fix and the later compressed HINT and tag-shadow range corrections. Formal replay remains unqualified. `lowRISC/ibex` `master` has carried the maintained CHERIoT v1.0 RTL since `f1cea015`, which the Ibex pin includes. That is a restructured integration: it renames the modules and drops cheriot-ibex's stack zeroing, TBRE revocation engine and legacy instruction formats, so the `dv/formal` artifact does not target it. The milestone that reads this reference decides which of the two it means. | pinned to read later |
+| `upstream/opentitan` | `lowRISC/opentitan` | `e73a27ba`, on `master` | `Apache-2.0` | RoT peripheral reference. [The hardware proof-reuse survey](docs/assurance/proof-reuse/hardware.md) cites its SECDED assertions and generator at this pin. | read |
+| `upstream/ibex` | `lowRISC/ibex` | `35c95d7a` | `Apache-2.0` | RoT functional reference. The [hardware survey](docs/assurance/proof-reuse/hardware.md#hw-10-cheriot-ibex-observational-rtlsail-verification) distinguishes its CHERIoT resumable NMI extension from the separately pinned formal artifact. | read |
+| `upstream/cheriot-ibex` | `microsoft/cheriot-ibex` | `cc4b8873` | `Apache-2.0` | Conformance-methodology reference: its `dv/formal` carries the formal artifact [HW-10](docs/assurance/proof-reuse/hardware.md#hw-10-cheriot-ibex-observational-rtlsail-verification) reads. The profile does not adopt its RV32 capability encoding. The selected source includes the stack-zeroing stall fix and the later compressed HINT and tag-shadow range corrections. Formal replay remains unqualified. `lowRISC/ibex` `master` has carried the maintained CHERIoT v1.0 RTL since `f1cea015`, which the Ibex pin includes. That is a restructured integration: it renames the modules and drops cheriot-ibex's stack zeroing, TBRE revocation engine and legacy instruction formats, so the `dv/formal` artifact does not target it. Only the Microsoft fork supplies the reviewed formal interface. | read |
 | `upstream/rupicola` | `mit-plv/rupicola` | `57712fc9` | `MIT` | Relational-compilation toolkit for the GC-free lowering review, with Bedrock2 as a nested submodule. The lowering switch uses released opam packages. | pinned to read later |
 | `upstream/katamaran` | `katamaran-project/katamaran` | `d8d5d560` | `BSD-2-Clause` | Deferred separation-logic verifier using its own deep embedding rather than Sail; includes PR 73 import cleanup, universal-contract work, revised bitvector tactics and restructured RISC-V case studies. | pinned to read later |
 | `upstream/sail-katamaran-backend` | `katamaran-project/sail-backend` | `e4434f39` | `BSD-2-Clause`, stated in packaging; see below | Translation backend for the Katamaran route. | pinned to read later |
@@ -313,7 +315,7 @@ The reference pins above select the exact source editions in the [reuse binding 
 
 The pinned RTL sources have the license scope below. The [Solderpad review](#the-rtl-substrate) covers the hardware-license family.
 
-**Mocha.** The root has no `LICENSE`. Its `REUSE.toml` assigns `Apache-2.0` to `path = ["*", "doc/**"]` for lowRISC Contributors (COSMIC project); `LICENSES/` supplies the applicable texts. The separate `hw/vendor/REUSE.toml` assigns:
+**Mocha.** The [README](https://github.com/lowRISC/mocha/blob/059035e27d68898b460ed96a055d5c7176648e83/README.md#license) gives Apache-2.0 as the default. The root `REUSE.toml` assigns that license to the listed lock, JSON, Markdown, notice and documentation files for lowRISC and contributors (COSMIC project). The applicable texts are in `LICENSES/`. The separate `hw/vendor/REUSE.toml` assigns:
 
 - CHERI-CVA6: `SHL-0.51 OR Apache-2.0 OR BSD-3-Clause`.
 - Tag controller and PULP AXI, AXI-LLC, register-interface, debug, and atomics blocks: `SHL-0.51`.
@@ -323,11 +325,11 @@ The pinned RTL sources have the license scope below. The [Solderpad review](#the
 - CVFPU and the floating-point divide and square-root unit: `SHL-0.51`. CVFPU’s OpenC910 and OpenE906 subtrees carry separate `Apache-2.0` annotations.
 - UART 16550: `Apache-2.0`, credited to lowRISC and contributors (COSMIC project).
 
-The selected [NOTICE](https://github.com/lowRISC/mocha/blob/618215934a65d8995616030decf999003c88fc71/NOTICE) identifies the COSMIC and OpenTitan projects.
+The selected [NOTICE](https://github.com/lowRISC/mocha/blob/059035e27d68898b460ed96a055d5c7176648e83/NOTICE) identifies the COSMIC and OpenTitan projects.
 
-The OpenTitan subtree, `hw/vendor/lowrisc_ip/`, supplies platform devices. Its `ip/` directory includes `rom_ctrl`, `uart`, `entropy_src`, `i2c`, `kmac`, `lc_ctrl`, the `prim` families, `rv_core_pkg`, `rv_timer`, `spi_device`, `spi_host`, and `tlul`. Its `ip_templates/` includes `alert_handler`, `clkmgr`, `gpio`, `pwrmgr`, `rstmgr`, and `rv_plic`. The primitive files the imported core's elaboration reads carry OpenTitan's own `Apache-2.0` headers, and none of Mocha's `patches/lowrisc_ip/prim/` patches modifies them.
+The OpenTitan subtree, `hw/vendor/lowrisc_ip/`, supplies platform devices. Its `ip/` directory includes `rom_ctrl`, `uart`, `entropy_src`, `i2c`, `kmac`, `lc_ctrl`, the `prim` families, `rv_core_pkg`, `rv_timer`, `spi_device`, `spi_host`, and `tlul`. Its `ip_templates/` includes `alert_handler`, `clkmgr`, `gpio`, `pwrmgr`, `rstmgr`, and `rv_plic`. The primitive files carry OpenTitan's own `Apache-2.0` headers. Mocha's [primitive patches](https://github.com/lowRISC/mocha/tree/059035e27d68898b460ed96a055d5c7176648e83/hw/vendor/patches/lowrisc_ip/prim) include an assertion change in `prim_fifo_async.sv`. The elaboration inputs come from Mocha's vendored tree.
 
-The manifest does not annotate `hw/vendor/lint/` or `hw/vendor/sonata_system/`. Their waiver and DPI simulation files instead carry lowRISC copyright notices and `SPDX-License-Identifier: Apache-2.0` in each file. These headers apply at `ef1370c1`.
+The manifest does not annotate `hw/vendor/lint/` or `hw/vendor/sonata_system/`. Each waiver and DPI simulation file in those directories at the selected revision carries a lowRISC copyright notice and `SPDX-License-Identifier: Apache-2.0`.
 
 **CHERI-CVA6.** The root Solderpad v0.51 license governs files without a separate tag. Tagged files use `SHL-0.51`, `Apache-2.0 WITH SHL-2.0`, or `Apache-2.0 WITH SHL-2.1`. Each instrument permits an Apache-2.0 election, covering the complete datapath.
 
@@ -811,12 +813,12 @@ and distribution, including the contributors' additions.
 
 The readings below select implementation starting points and proof-interface
 patterns at their linked owners. CHERIoT Rust's selected source and nested LLVM
-instruments were re-read on 2026-10-31. No compiler, runtime, analyzer, proof
+instruments were re-read on 2026-12-24. No compiler, runtime, analyzer, proof
 source, compiled object or dependency package is incorporated or conveyed by
 these selections. Each actual incorporation must read its full closure; source
 selection supplies no accepted local proof.
 
-Rust's `REUSE.toml` adds an annotation for
+Rust's `REUSE.toml` includes an annotation for
 `compiler/rustc_middle/src/ptrauth/llvm_siphash/tests.rs`, retaining its LLVM and
 Rust notices under `Apache-2.0 WITH LLVM-exception AND (Apache-2.0 OR MIT)`.
 The root grants and nested LLVM license texts are unchanged; the root grant does
@@ -824,7 +826,7 @@ not replace this file-specific declaration.
 
 | Source and exact edition | Instruments read | Intended use and remaining licence boundary |
 | --- | --- | --- |
-| [CHERIoT Rust `ba6e0e6c`](https://github.com/CHERIoT-Platform/cheri-rust/tree/ba6e0e6c9c40593f7b47d5af071a6ccb9d154cf6) | `LICENSE-MIT`, `LICENSE-APACHE` and `COPYRIGHT`: Apache-2.0 OR MIT except stated exceptions; `src/llvm-project` pin `675963fc` has its own `llvm/`, `clang/` and `lld/` instruments, Apache-2.0 with LLVM exceptions, legacy NCSA text and file-specific exceptions | Functional capability-aware compiler baseline for the [certifying Rust producer](docs/assurance/proof-reuse/languages.md#cheriot-rust-selected-functional-capability-aware-compiler-baseline). No compiler source is redistributed. Future build/runtime closure, standard libraries and conveyed dependencies retain their separate notices; the root grant does not classify all Cargo/LLVM dependencies. |
+| [CHERIoT Rust `671b8a3a`](https://github.com/CHERIoT-Platform/cheri-rust/tree/671b8a3afa699893b0c69490b29f932a5d604b44) | `LICENSE-MIT`, `LICENSE-APACHE` and `COPYRIGHT`: Apache-2.0 OR MIT except stated exceptions; `src/llvm-project` pin `fd016fee` has its own `llvm/`, `clang/` and `lld/` instruments, Apache-2.0 with LLVM exceptions, legacy NCSA text and file-specific exceptions | Functional capability-aware compiler baseline for the [certifying Rust producer](docs/assurance/proof-reuse/languages.md#cheriot-rust-selected-functional-capability-aware-compiler-baseline). No compiler source is redistributed. Future build/runtime closure, standard libraries and conveyed dependencies retain their separate notices; the root grant does not classify all Cargo/LLVM dependencies. |
 | [GarageDoor's Fiat-Crypto `36676697`](https://github.com/mit-plv/fiat-crypto/tree/36676697ca59b0b3d8bcc477dac1eacda89e921c) | `COPYRIGHT`, `LICENSE-MIT`, `LICENSE-APACHE` and `LICENSE-BSD1`: MIT OR Apache-2.0 OR BSD-1-Clause | [Q35d's integration recipe](docs/assurance/proof-reuse/systems.md#sys-garagedoor-a-composed-software-image-theorem-with-explicit-machine-entry-conditions), read as proof architecture. This historical artifact selects its own nested sources and changes no current Fiat pin or emission provenance. No theorem or extensionality premise is imported. |
 | [PoWER `41cab950`](https://github.com/microsoft/verified-storage/tree/41cab95051229ebd457b4eed7fc111e3e7c9099c), with Perennial `65884f24` | Microsoft's `LICENSE.txt` and Perennial's `LICENSE`: MIT | [Storage crash-interface design](docs/assurance/proof-reuse/systems.md#sys-power-write-permissions-joined-to-a-crash-invariant-in-perennial). No Verus service or Goose runtime is imported; actual Rocq dependency closure and the local bit-tear adapter require qualification before theorem reuse. |
 | [Sailor `55faed60`](https://github.com/neeluk7/sailor_artifact/tree/55faed606bdff9655be32681384dc4e748c0cec7) | Root `LICENSE`: Apache-2.0 | [Bounded context-state adapter](docs/assurance/proof-reuse/hardware.md#hw-17-sailor-dependency-analysis-and-context-switch-test-generation). Read separate Sail/Isla/model grants before copying or executing their sources; no upstream setup script or symbolic-model patch is applied to the acceptance toolchain. |

@@ -1,7 +1,6 @@
 # Merged upstream opportunities
 
-Selected gitlink availability checked **2026-10-31 (America/Chicago)**. The
-retrospective window is **2026-07-22 through 2026-10-22**, reviewed against FreeHold
+The retrospective window is **2026-07-22 through 2026-10-22**, reviewed against FreeHold
 `7a183c2b9d1ca41e1df2c8b470a4781cf815dac0`. The [PR tracker](upstream-prs.md) owns
 contributions and open watches; this review owns the retrospective adoption
 judgments below. It changes no dependency pin, implementation estimate or
@@ -11,7 +10,9 @@ acceptance predicate.
 The [bounded adoption contract](upstream-adoption.md) owns the selected changes'
 technical acceptance and validation scope. The findings retain their retrospective
 source readings; reference availability follows the
-[selected-pin ledger](../../THIRD-PARTY.md#pinned-as-submodules).
+[selected-pin ledger](../../THIRD-PARTY.md#pinned-as-submodules). The
+[CHERI source review](evidence/cheri-source-refresh-20261224.json) records the
+compiler and hardware references checked on 2026-12-24.
 
 The scope is every direct upstream gitlink, the additional projects named by the
 tracker, and the relevant compiler, proof, compute and host-tool donors named by
@@ -35,7 +36,7 @@ order and the execution actions associated with the evidence below.
 | **Indexed segment-store overlap legality.** [sail-riscv #1990](https://github.com/riscv/sail-riscv/pull/1990), merged 2026-10-09, `94139d1b7413cdbe517a80dcdb8b365b2189af0e`, checks every segment field's source overlap. | The reference pin includes it, but `execute VSXSEGTYPE` in [vext_mem_insts.sail](../../model/model/extensions/V/vext_mem_insts.sail) still calls the non-segmented `valid_src_overlap`. This is an actual curated-source adoption gap, separate from tracker candidate 33's legality-before-assertion issue. |
 | **A smaller vector-length representation.** [sail-riscv #2026](https://github.com/riscv/sail-riscv/pull/2026), merged 2026-10-19, `cd3f185e3a40cd402632d78a2bc213d62ae6f753`, narrows `vl` to `bits(vlen_exp + 1)`. | The selected reference includes this change; [vext_regs.sail](../../model/model/extensions/V/vext_regs.sail) still declares `vl : xlenbits`. A bounded representation can remove impossible states and reduce generated state/term size. No size or speed improvement is measured here. |
 | **Assertion controls that cannot be switched off by the design.** [Verilator #8086](https://github.com/verilator/verilator/pull/8086), merged 2026-08-12, `44fe96b2da73e6ea9cd45e7ac00bb616efbcb85a`, adds `+verilator+assert+lock`. | The locked Verilator 5.052 already has this facility. [_verilate](../../tools/vos/cli/testrig.py) builds the frame fixture without `--assert`, and its simulator launch does not lock assertion controls. Existing explicit fixture self-checks remain useful; the opportunity concerns assertions in a real attached core. |
-| **AXI request, response and completion observation.** Mocha's [event-port addition](https://github.com/lowRISC/mocha/commit/35d5ebc383ac20ad0b918a5fd30db11047ca2805) and [same-ID ordering repair](https://github.com/lowRISC/mocha/commit/7a654caed0e1121e9ad405038ea40f9a0840a49d) landed 2026-10-21 and are included in the selected `61821593` reference. | The [co-simulation contract](../assurance/rtl-cosimulation-harness.md#8-the-revocation-join) still proposes a device-completion monitor. Existing donor transaction collection and scoreboards could supply its AXI observation layer. |
+| **AXI request, response and completion observation.** Mocha's [event-port addition](https://github.com/lowRISC/mocha/commit/35d5ebc383ac20ad0b918a5fd30db11047ca2805) and [same-ID ordering repair](https://github.com/lowRISC/mocha/commit/7a654caed0e1121e9ad405038ea40f9a0840a49d) landed 2026-10-21 and are included in the selected `059035e2` reference. | The [co-simulation contract](../assurance/rtl-cosimulation-harness.md#8-the-revocation-join) still proposes a device-completion monitor. Existing donor transaction collection and scoreboards could supply its AXI observation layer. |
 | **Failing explicitly on unlowered formal checks.** Yosys [b7b8ea97846f6d3f8509187a5f6c71c458f74e15](https://github.com/YosysHQ/yosys/commit/b7b8ea97846f6d3f8509187a5f6c71c458f74e15) landed 2026-08-13 and refuses residual `$check` cells in the SMT2/BTOR path. | The [R2 contract](../assurance/rtl-cosimulation-harness.md) already requires retained properties and failing controls, but no local qualified Yosys pin establishes this behavior. |
 | **Concurrency-interface v2.** [sail-riscv #1871](https://github.com/riscv/sail-riscv/pull/1871), landed commit `4f8ce828fcacd6f392cb4f9be9046d46ce4bec07`, dated 2026-10-01, adds byte-vector memory requests, architecture access classifiers and explicit address-space/tag-count fields. | The curated [physical-memory interface](../../model/model/core/phys_mem_interface.sail) uses the older request API and standalone tag primitives. The new framework is relevant to a future Q35r/Q35s port. |
 

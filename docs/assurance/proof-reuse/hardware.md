@@ -273,6 +273,13 @@ It excludes stack zeroing and reservation/revocation. The [source census](../../
 records the unchanged formal README and the RTL changes for compressed HINTs and
 tag-shadow bounds. The paper’s full result still requires a formal replay.
 
+The standalone [lowRISC Ibex reference](https://github.com/lowRISC/ibex/blob/35c95d7a1324bcb6cd0a89c4276949301e8b4823/doc/03_reference/cheriot.rst)
+extends CHERIoT with resumable NMIs. It saves PCC in `mnepcc`, enters via
+`mntcc` and provides `mnscratchc` for handler state. The Microsoft proof
+artifact does not cover this implementation. FreeHold excludes a second
+saved-PC bank under R-15-073b. OpenTitan also selects its own Ibex revision
+through its [vendor lock](https://github.com/lowRISC/opentitan/blob/e73a27bade715c15bfb8e867dfc06d23c85257b4/hw/vendor/lowrisc_ibex.lock.hjson).
+
 **Reuse:** the closest concrete CHERI RTL-to-Sail methodology for R1/R2 and
 CJ-RTL-SAIL. It needs the lowRISC Sail fork, `psgen`, Nix and JasperGold, with
 reset and clock-gating configuration changes. The
@@ -369,19 +376,19 @@ and possible separately contained library use need an explicit future choice.
 **Standing: established hardware project proof suite.** The lowRISC
 contributors' [SECDED generator documentation](https://opentitan.org/book/util/design/index.html)
 describes generated RTL, assertions and formal targets. At local upstream pin
-`b40178a9`,
-[prim_secded_39_32_assert_fpv.sv](https://github.com/lowRISC/opentitan/blob/b40178a90b2d36a46e62ee21d3e4729b7ee06b67/hw/ip/prim/fpv/vip/prim_secded_39_32_assert_fpv.sv)
+`e73a27ba`,
+[prim_secded_39_32_assert_fpv.sv](https://github.com/lowRISC/opentitan/blob/e73a27bade715c15bfb8e867dfc06d23c85257b4/hw/ip/prim/fpv/vip/prim_secded_39_32_assert_fpv.sv)
 contains `SingleErrorCorrect_A`, single/double detection and syndrome properties,
 under `MaxTwoErrors_M`, which assumes at most two injected errors.
-[util/design/secded_gen.py](https://github.com/lowRISC/opentitan/blob/b40178a90b2d36a46e62ee21d3e4729b7ee06b67/util/design/secded_gen.py)
-generates the assertion family. The [source census](../../implementation/evidence/upstream-source-refresh-20261213.json)
+[util/design/secded_gen.py](https://github.com/lowRISC/opentitan/blob/e73a27bade715c15bfb8e867dfc06d23c85257b4/util/design/secded_gen.py)
+generates the assertion family. The [CHERI source review](../../implementation/evidence/cheri-source-refresh-20261224.json)
 records byte-identical 39/32 assertion and generator sources. The generator
 supports data widths through 256 bits with an iterative selection algorithm for larger
 Hsiao codes, rewrites the emitted encoders, and computes software parity with integers,
 applying inverted-code masks after parity generation. Any selected output still
 requires qualification. Both file headers name Apache-2.0 and lowRISC
 contributors, under the root
-[LICENSE](https://github.com/lowRISC/opentitan/blob/b40178a90b2d36a46e62ee21d3e4729b7ee06b67/LICENSE).
+[LICENSE](https://github.com/lowRISC/opentitan/blob/e73a27bade715c15bfb8e867dfc06d23c85257b4/LICENSE).
 
 **Reuse:** nearest permissible verification-IP template for the data-code half
 of R-15-175/R-15-179/R-15-181a. The inspected instance is 39/32, not the local

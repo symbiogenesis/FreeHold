@@ -188,8 +188,13 @@ SITE_RESIDUE: dict[tuple[str, str], str] = {
         "the historical CHERIoT-Ibex stack-zeroing fix",
     ("docs/hardware/cheri-version-matrix.md", "8a4123b4"):
         "the historical CHERIoT-Ibex stack-zeroing fix",
-    ("docs/hardware/environmental-fault-sensors.md", "7d46c648e2016d23275a6c50b6e5393e1806cc8e"):
-        "the selected edition of the Earl Grey sensor design used by the contract",
+    **{(file, "61821593"):
+       "the Mocha revision used in the recorded scalar qualification"
+       for file in (
+           "docs/hardware/core-port-contract.md",
+           "docs/hardware/scalar-width-transform-contract.md",
+           "docs/implementation/completion-log.md",
+       )},
     ("docs/hardware/rtl-reparameterization-delta.md", "464c027e"):
         "the dated survey of Mocha integration around the imported datapath",
     **{(f"docs/implementation/retained-evidence/submodules-20261108/{name}.json", ident):
@@ -280,10 +285,10 @@ SITE_RESIDUE: dict[tuple[str, str], str] = {
     ("docs/assurance/proof-reuse/languages.md", "14537282"):
         "the numeral of the archived SECOMP artifact's Zenodo record, "
         "not an object id",
-    ("THIRD-PARTY.md", "675963fc"):
+    ("THIRD-PARTY.md", "fd016fee"):
         "the LLVM dependency selected by CHERIoT Rust's own gitlink, "
         "not the independent upstream LLVM tooling pin",
-    ("docs/assurance/proof-reuse/languages.md", "675963fce3ae380774038a7e001ad33f63c8dcdd"):
+    ("docs/assurance/proof-reuse/languages.md", "fd016fee6eb60898d6dc27adbb18333104eb27ac"):
         "the LLVM dependency selected by the source-qualified CHERIoT Rust fork, "
         "not the independent upstream LLVM tooling pin",
     ("THIRD-PARTY.md", "36676697"):
