@@ -348,6 +348,13 @@ def reader_sources() -> None:
         _report_variant(root, pin, manifest,
                         lambda r: r.update(driver_sha256=holdfast_q35._OPT_IN_DRIVER),
                         "recorded current readers differ")
+        _report_variant(root, pin, manifest,
+                        lambda r: r.update(driver_sha256="0" * 64),
+                        "recorded current readers differ")
+        if pin["revision"] == holdfast_q35._BF16_HANDOFF_REVISION:
+            _report_variant(root, pin, manifest,
+                            lambda r: r.update(driver_sha256=receipts.digest(root / r["driver_path"])),
+                            "indexed handoff or its driver")
         for name in (grammar, "tools/vos/proofaudit.py"):
             path = root / name
             source = path.read_bytes()

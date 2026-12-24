@@ -57,6 +57,8 @@ _ISOLATED_READERS: Final = "1e5c29e384fc3d8525168ff18955d4230a05a60dab0704d158c6
 _INDEXED_READERS: Final = "9ad5165f8ed34446b01211d0bef5e73d772c86046f9d63721c51b0d243b056cd"
 _OPT_IN_DRIVER: Final = "ac225a9f90cb1a4dcc2e994c347736b9530cc1422eb834615dc86067af3433d0"
 _ISOLATED_DRIVER: Final = "58cc97e6c53543f4b27c13fdbc5c5e329610218c9fbe6a40c8206e25fe7b3e30"
+# The BF16 handoff used the indexed readers and the driver preserved at 1aba64d8b.
+_INDEXED_DRIVER: Final = "0c603482a4f3b2e2f97a849b30b193cd0c90f67a3c8973cb0e44ba35be59e50f"
 _TESTS: Final = {
     "test_sail_emitter_qualification": "emitter-tests.log",
     "test_sail_tag_outcomes": "tag-outcomes-tests.log",
@@ -174,12 +176,19 @@ def _caller(root: Path, evidence: Path, report: Mapping[str, Any]) -> dict[str, 
     recorded_readers = inputs["reading_sources_sha256"]
     readers = verify_reader_sources(root, recorded_readers)
     reported = report["current_reader_sources_sha256"]
+    historical = report["holdfast"]["revision"] == _BF16_HANDOFF_REVISION
+    if historical:
+        _require(report["driver_sha256"] == _INDEXED_DRIVER and _inventory_digest(reported) == _INDEXED_READERS,
+                 "Q35 recorded current readers differ from the indexed handoff or its driver")
     if reported != readers:
         transition = report["driver_sha256"], _inventory_digest(reported), _inventory_digest(readers)
         _require(transition in {
             (_OPT_IN_DRIVER, _OPT_IN_READERS, _ISOLATED_READERS),
             (_ISOLATED_DRIVER, _ISOLATED_READERS, _INDEXED_READERS),
         }, "Q35 recorded current readers differ")
+    elif not historical:
+        _require(report["driver_sha256"] == receipts.digest(_path(root, report["driver_path"])),
+                 "Q35 recorded current readers differ from the live driver")
     closure.verify_frozen_canonical_closure(
         _path(root, frozen["path"]), frozen["sha256"], assumptions, kernel, installed,
     )
