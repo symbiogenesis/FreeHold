@@ -191,6 +191,33 @@ The native harness passes a pointer to its local crypto core. The required
 target sentry, capability wiring and separate installed crypto-core compartment
 remain open under [the boot-roster contract](../../docs/implementation/contracts/boot-roster.md#2-the-roster).
 
+#### Protected digest calls
+
+An [assembly client](test/digest_client.s) calls the compiled
+`vos_crypto_core_keyed_digest` through a [depth-one switcher](test/digest_switch.s)
+using [scalar sentries](../../docs/implementation/contracts/purecap-abi.md#4-calls-and-returns).
+The trusted test bootstrap gives the client a read-only input, a 32-byte
+reply buffer and two kernel sentries for invocation and completion. The
+switcher checks the caller stack and return link, assigned slot, exact
+length and both buffer capabilities. Only the crypto compartment receives
+the read-only grant over a 2 KiB test core containing both public fixture
+slots. The caller and crypto code run without system-register access.
+
+On a source-bound Sail simulator, both slots reproduced the
+[resident exchange](resident-reads.md#typed-receipt-replay-on-purecap)
+digests for the 39-byte payload and 164-byte receipt. The trace checks
+the executable words, register transfers, selected slot reads, every input
+and reply byte, the hardware return link and clearing of the 4 KiB service
+stack and activation frame. Selecting the other slot, adding one to the
+length or substituting the input grant for the reply ended each call at
+its rejection branch with HTIF 91. None entered crypto or accessed the
+input, key or reply bytes.
+
+The fixture preloads public test keys and uses a separate image per call.
+Boot installation, private key provisioning and dispatch from the resident
+storage owner to this service remain open.
+[Protected crypto digest calls](../../docs/implementation/retained-evidence/m53d-protected-digest-20261224/manifest.json), SHA256 `f18fd29e6aa7a094329a8e090b36d26358b8917bb39108c9d04bcfdf7394749b`.
+
 ### Authenticated publication and reopen
 
 [The early publication and reopen producer](src/storage_publish.c) and
