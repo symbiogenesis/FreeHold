@@ -1,0 +1,30 @@
+{
+  "files": {
+    "comparison.json": {
+      "bytes": 22360,
+      "encoding": "identity",
+      "path": "comparison.json",
+      "sha256": "e8a6d5657513dd5133131507aa5f23f22cc9b6d32601cb87766263132328f9ab"
+    },
+    "driver.txt.gz": {
+      "bytes": 9752,
+      "encoding": "gzip",
+      "path": "driver.txt.gz",
+      "sha256": "33867e70503c8de26e2d7e4096bbaeb2216d01a5c98890f93cce6a0f8a4570ad",
+      "stored_bytes": 3383,
+      "stored_sha256": "4e43dcdfb26c529d31dd5ad39303905952088780a80ea24ce456a10739a7f593"
+    },
+    "patched.json": {
+      "bytes": 13027,
+      "encoding": "identity",
+      "path": "patched.json",
+      "sha256": "7df2960a183b5486ca04e46892792f94ef574ca21a6099261af3565a669fb2de"
+    },
+    "stock.json": {
+      "bytes": 12600,
+      "encoding": "identity",
+      "path": "stock.json",
+      "sha256": "cabd071e8014c830a84117899692fd09046a8013d1007df044a85affb3adcc46"
+    }
+  }
+}
