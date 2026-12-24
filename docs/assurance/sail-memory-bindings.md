@@ -336,8 +336,9 @@ inventories, the producer clauses, and the two focused check logs. The
 `5a30781` handoff includes the [BF16 guard repair](../implementation/upstream-adoption.md#bf16-widening-legality).
 The current preflight and [paired emulator emission](#paired-emulator-emission)
 also cover the later fixes to vector legality checks, WFI and WRS completion,
-and BF16 disassembly. A native handoff replay on those inputs is a separate check.
-The private caller and Stage 0 results apply to the earlier term. The historical
+and BF16 disassembly. The current native handoff checks its emitter preflight
+against these model inputs. The private caller and Stage 0 results apply to
+the earlier term. The historical
 prerequisite strings predate the F-480 review act. The named
 floating-point classification is now landed under [R-06-011](../requirements-register.md#6-trusted-computing-base)
 and [R-05-164](../spec.md#r-05-164),
