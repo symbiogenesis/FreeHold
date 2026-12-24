@@ -369,6 +369,7 @@ def lower_sink_before_yield(cfg: Cfg, yield_block_cost: int = 1) -> Cfg:
             BasicBlock(
                 id=yield_id,
                 cost=yield_block_cost,
+                is_exit=not resume_targets,
                 is_poll=True,
                 is_real_yield=True,
             )
@@ -460,8 +461,6 @@ def _longest_reactions(
             continue
         visited.add(cur)
         order.add(cur)
-        if not successors[cur] and not blocks[cur].is_exit:
-            raise YieldBoundError(f"{cfg.name}: non-exit dead end at {cur}")
         for nxt in successors[cur]:
             if not blocks[nxt].is_poll:
                 order.add(nxt, cur)
@@ -501,6 +500,12 @@ def analyze_cfg_reactions(cfg: Cfg) -> tuple[list[ReactionPath], FnCostTriple]:
     blocks = validate_cfg(cfg)
     entry = cfg.entry_block()
     successors = _successors(cfg)
+    targets = {edge.target for edge in cfg.edges}
+    for block in cfg.blocks:
+        if (block.is_entry or block.is_poll or block.id in targets) and not (
+            block.is_exit or successors[block.id]
+        ):
+            raise YieldBoundError(f"{cfg.name}: non-exit dead end at {block.id}")
     all_reactions: list[ReactionPath] = []
     for block in cfg.blocks:
         if block.is_entry or block.is_poll:
@@ -648,7 +653,7 @@ def _summarize(
     )
     if result.has_internal_poll:
         result = replace(result, poll_to_poll=max(interior, result.poll_to_poll))
-    maximum = max(interior, *(rx.cost for rx in reactions))
+    maximum = max(interior, max(rx.cost for rx in reactions))
     if maximum > yield_bound:
         kind = "reaction"
         if fn.calls:

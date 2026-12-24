@@ -339,6 +339,23 @@ def nested_costs_recursion_and_sinks() -> None:
     yb.admit_program((caller, function("y")), 3, 0)
     dead = yb.Cfg("stop", (yb.BasicBlock("entry", 20, is_entry=True),), ())
     _refused(lambda: yb.verify_function(dead, 1), "dead end")
+    stray = yb.Cfg("stray", (*function("stray").cfg.blocks,
+                            yb.BasicBlock("start", 1), yb.BasicBlock("end", 1)),
+                   (yb.CfgEdge("a", "b"), yb.CfgEdge("start", "end")))
+    _refused(lambda: yb.verify_function(stray, 1), "dead end")
+    recursive = function("r", "r", poll=True)
+    start, end = recursive.cfg.blocks
+    guarded = replace(recursive.cfg, blocks=(start, replace(end, is_poll=True)))
+    yb.admit_program((replace(recursive, cfg=guarded),), 1, 0)
+    serial = yb.ProgramFunction(
+        "main",
+        yb.Cfg("main", (yb.BasicBlock("x", 2, is_entry=True), yb.BasicBlock("y", 3),
+                         yb.BasicBlock("z", 4, is_exit=True)),
+               (yb.CfgEdge("x", "y"), yb.CfgEdge("y", "z"))),
+        (yb.CallSite("main", "x", "y", "a"), yb.CallSite("main", "y", "z", "a")),
+    )
+    verdict = yb.verify_program((serial, *chain), 20, 0)
+    ensure(not verdict.admitted and verdict.max_reaction_cost == 21, str(verdict))
 
 
 def joined_reaction_paths() -> None:
