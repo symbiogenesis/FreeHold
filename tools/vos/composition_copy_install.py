@@ -28,6 +28,7 @@ from vos import (
     holdfast_packet_caller,
     image,
     python_dependencies,
+    sailbundle,
     simulator_build,
     trace,
 )
@@ -55,6 +56,22 @@ def _member(root: Path, inputs: dict[Path, bytes], name: str, expected: str, *, 
     return raw
 
 
+_COPY_BUNDLE_REFRESH: Final = (
+    "8d302aeb02143c17d1fa9119b520460ddbe86ecfdea2ada8fca0df240f015357",
+    "32f0568a7ad3fca6424ef18efe78c731aa5d804aa1fe6bc685c0f42ea13f5e4c",
+)
+
+
+def _model_changes(bundle: tuple[str, str], table: tuple[str, str]) -> dict[str, dict[str, str]]:
+    """Keep the historical lowering distinct from the reviewed rebuild of both inputs."""
+    if bundle[0] == bundle[1] and table[0] == table[1]:
+        return {}
+    if bundle != _COPY_BUNDLE_REFRESH or table != product.COPY_DIALECT_REFRESH:
+        raise ValueError("copy model bundle or dialect differs from the lowering and reviewed refresh")
+    return {name: {"retained": old, "current": new}
+            for name, (old, new) in ((sailbundle.BUNDLE, bundle), (dialect.TABLE_PATH, table))}
+
+
 def _sources(root: Path, inputs: dict[Path, bytes], record: dict[str, Any], scratch: Path) -> dict[str, Any]:
     """Require identical recipe outputs even when a Python helper changed since lowering."""
     before = record["source_record"]
@@ -64,15 +81,17 @@ def _sources(root: Path, inputs: dict[Path, bytes], record: dict[str, Any], scra
     inputs.update((root / name, raw) for name, raw in captured.items())
     retained = before["sources"]
     now = current["sources"]
+    assembly = record["target_record"]["assembly_observation"]
+    table = product._capture(inputs, root / dialect.TABLE_PATH)
+    changes = _model_changes((retained.get(sailbundle.BUNDLE, ""), now[sailbundle.BUNDLE]),
+                             (assembly["dialect_table_sha256"], digest_bytes(table)))
     drift = {name: now.get(name) for name in sorted(retained.keys() | now.keys())
-             if retained.get(name) != now.get(name)}
+             if name != sailbundle.BUNDLE and retained.get(name) != now.get(name)}
     if (any(not name.endswith(".py") for name in drift)
             or cas.canonical({**current, "sources": retained}) != cas.canonical(before)):
         raise ValueError("copy source, declaration, adapter or prepared output differs from the lowering")
-    assembly = record["target_record"]["assembly_observation"]
-    product._capture(inputs, root / dialect.TABLE_PATH, assembly["dialect_table_sha256"])
     if dialect._load(root) != dialect.TABLE:
-        raise ValueError("loaded dialect table differs from the retained copy target")
+        raise ValueError("loaded dialect table differs from the captured copy assembler input")
     helpers = python_dependencies.sources(root, ("tools/vos/composition_copy_install.py",))
     observer: dict[str, str] = {}
     schemas = (path.relative_to(root).as_posix() for path in (cas.SCHEMA, fixed_composition.SCHEMA))
@@ -80,7 +99,7 @@ def _sources(root: Path, inputs: dict[Path, bytes], record: dict[str, Any], scra
         path = root / name
         observer[name] = digest_bytes(inputs[path] if path in inputs else product._capture(inputs, path))
     return {"source_record_sha256": digest_bytes(copy_package._encoded(current)),
-            "changed_python_helpers": drift, "observer_sources": observer}
+            "changed_model_inputs": changes, "changed_python_helpers": drift, "observer_sources": observer}
 
 
 def _handover(controller: copy_activation.Controller, loads: image.FixedElfLoads,
@@ -389,5 +408,6 @@ def export(root: Path, *, output: str | None, existing: str | None, switched: bo
             "layouts": {name: layout["image_sha256"] for name, layout in result["layouts"].items()},
             "entry_stack_bytes": result["stack"]["entry_bytes"],
             "return_rights": result["return_rights"],
+            "changed_model_inputs": result["current_preparation"]["changed_model_inputs"],
             "changed_python_helpers": result["current_preparation"]["changed_python_helpers"],
             "authenticated_handoff": False, "production_admission": False}

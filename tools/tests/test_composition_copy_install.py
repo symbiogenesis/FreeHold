@@ -12,10 +12,11 @@ from unittest.mock import patch
 from tests.harness import TOOLS, Case, ensure
 from tests.test_composition_copy import _refused
 from tests.test_copy_replay import _CONTEXT, _fixture
+from vos import composition_copy as product
 from vos import composition_copy_activation as activation
 from vos import composition_copy_handoff as handoff
 from vos import composition_copy_install as install
-from vos import copy_activation, copy_replay, copy_stack, copy_switch, dialect, image
+from vos import copy_activation, copy_replay, copy_stack, copy_switch, dialect, image, sailbundle
 from vos import package_artifacts as cas
 from vos.receipts import digest_bytes
 
@@ -30,6 +31,11 @@ def _campaign() -> None:
     ensure(not record["production_admission"] and not record["authenticated_handoff"]
            and not record["fresh_execution"] and not record["fresh_lowering"]
            and record["installed_switcher"] is None, "wrong installation claim")
+    preparation = record["current_preparation"]
+    changes = preparation["changed_model_inputs"]
+    ensure(set(changes) == {sailbundle.BUNDLE, dialect.TABLE_PATH}
+           and all(name.endswith(".py") for name in preparation["changed_python_helpers"]),
+           "separate model inputs from helper changes")
     layouts = record["layouts"]
     rights = record["return_rights"]
     ensure(rights["stack_bounds_bytes"] == record["stack"]["entry_bytes"]
@@ -144,6 +150,25 @@ def _stack() -> None:
         _refused(partial(copy_stack.inspect, changed, inventory, entries, floor), reason)
 
 
+def _model_inputs() -> None:
+    bundle = install._COPY_BUNDLE_REFRESH
+    table = product.COPY_DIALECT_REFRESH
+    unchanged = (bundle[0], bundle[0])
+    ensure(not install._model_changes(unchanged, (table[0], table[0])), "unchanged inputs")
+    for bundles, tables in ((unchanged, table), (bundle, (table[0], table[0])),
+                            ((bundle[0], "0" * 64), table), (bundle, ("0" * 64, table[1]))):
+        _refused(partial(install._model_changes, bundles, tables), "differs from the lowering")
+    target = copy_replay._load(TOOLS.parent, {}).record["target_record"]["assembly_observation"]
+    refreshed = {**target, "dialect_table_sha256": table[1]}
+    ensure(product.same_copy_assembly(target, refreshed), "reviewed assembler refresh refused")
+    ensure(not product.same_copy_assembly(refreshed, target)
+           and not product.same_copy_assembly({}, {})
+           and not product.same_copy_assembly(target, {**refreshed, "instructions": 0})
+           and not product.same_copy_assembly(target, {**refreshed, "sections": {}})
+           and not product.same_copy_assembly(target, {**refreshed, "dialect_table_sha256": "0" * 64}),
+           "unreviewed assembler or changed emission accepted")
+
+
 def _sources() -> None:
     root = TOOLS.parent
     selected = copy_replay._load(root, {})
@@ -221,5 +246,6 @@ def cases() -> list[Case]:
             Case("copy-install-protected-imports-and-physical-instructions", _protected_install),
             Case("copy-install-root-clear-and-authority-controls", _transfers),
             Case("copy-install-stack-closure-and-transfer-controls", _stack),
+            Case("copy-install-reviewed-model-inputs", _model_inputs),
             Case("copy-install-source-and-generated-output-drift", _sources),
             Case("copy-install-drift-preserves-existing-report", _publication)]

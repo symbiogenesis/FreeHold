@@ -468,6 +468,24 @@ def export_qualified(root: Path, prepared: Path, target: Path, *,
     return _finish_export(root, inputs, layout, result, code_object, check_code_object, composed_image)
 
 
+# The December 24 table changes BF16 syntax and vector source locations. All
+# assembler rows in the qualified service, including its guards, are identical.
+COPY_DIALECT_REFRESH: Final = (
+    "96b1566899c8f7765c6350e7d3446b5e4b9e97f3df745d80db84ac377fa2a587",
+    "1ee4e6d6bd072110987cfb65ad5f39b5a619a1f0c7866cf2aa84f54375387c04",
+)
+
+
+def same_copy_assembly(recorded: dict[str, Any], current: dict[str, Any]) -> bool:
+    """Compare every observed field, allowing only the reviewed table transition."""
+    key = "dialect_table_sha256"
+    if key not in recorded or key not in current:
+        return False
+    if (recorded[key], current[key]) == COPY_DIALECT_REFRESH:
+        current = {**current, key: recorded[key]}
+    return package_artifacts.canonical(current) == package_artifacts.canonical(recorded)
+
+
 def _qualified_layout(root: Path, inputs: dict[Path, bytes], raw: bytes, record: dict[str, Any],
                       activation: dict[str, Any]) -> tuple[_Layout, list[asm.Site]]:
     """Reassemble one bound stream at every placement observed by the qualified producer."""
@@ -489,7 +507,7 @@ def _qualified_layout(root: Path, inputs: dict[Path, bytes], raw: bytes, record:
                                     "sha256": production.digest(bytes(section.data))} for section in sections},
     }
     if (not code or data.data or set(entries) != set(copy_envelope.PUBLIC_ENTRIES)
-            or package_artifacts.canonical(observed) != package_artifacts.canonical(record["assembly_observation"])):
+            or not same_copy_assembly(record["assembly_observation"], observed)):
         raise production.CompositionError("qualified copy reassembly differs from its recorded RX/ABI population")
     bases = []
     identity = production.digest(code)

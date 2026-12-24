@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from tests.harness import Case, ensure
-from vos import asm, dialect, holdfast_pin, holdfast_q35, image, q35d, receipts
+from vos import asm, composition_copy, dialect, holdfast_pin, holdfast_q35, image, q35d, receipts
 from vos.corpus import find_root
 from vos.encoding_sites import inspect_text
 
@@ -72,7 +72,9 @@ def shared_encoding() -> None:
     load, = [s for s in image.read_fixed_loads(blob).segments if s.address == base and s.flags & image.PF_X]
     body = load.data[:report["service_body_bytes"]]
     section = assembly["sections"][".text"]
-    ensure(receipts.digest(ROOT / dialect.TABLE_PATH) == assembly["dialect_table_sha256"]
+    # These two sites use the same unchanged rows as the qualified copy body.
+    ensure((assembly["dialect_table_sha256"], receipts.digest(ROOT / dialect.TABLE_PATH))
+           == composition_copy.COPY_DIALECT_REFRESH
            and receipts.digest_bytes(blob) == lower["image_sha256"]
            and receipts.digest_bytes(load.data) == lower["service_sha256"]
            and len(body) == section["bytes"] == report["service_body_bytes"]

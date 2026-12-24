@@ -245,8 +245,8 @@ def export(root: Path, compiler: Path, work: Path, output: str) -> dict[str, obj
         record = copy_package.lower(root, prepared, target, compiler)
         raw = product._capture(inputs, target / copy_package.TARGET_STREAM, historical["assembly_sha256"])
         if (any(record[key] != historical[key] for key in (
-                "compiler_provenance", "compiler_inputs_sha256", "components_sha256",
-                "assembly_sha256", "assembly_observation"))
+                "compiler_provenance", "compiler_inputs_sha256", "components_sha256", "assembly_sha256"))
+                or not product.same_copy_assembly(historical["assembly_observation"], record["assembly_observation"])
                 or product._capture(inputs, target / copy_package.TARGET_RECORD) != copy_package._encoded(record)
                 or record["source_record_sha256"] != digest_bytes(copy_package._encoded(source))):
             raise ValueError("current copy lowering differs from its source or qualified emission")
