@@ -230,13 +230,14 @@ Only that passing run's export replaces the lock. Stop on
 a changed statement, assumption, unsupported API or failed property. Compatible
 released packages retire the source pins under the existing rule.
 
-CertiRocq's compatible transitive candidates in its Rocq 9.1.1 / OCaml 4.14
-closure are `ocaml-base-compiler.4.14.5` (whose `runtime/caml/mlvalues.h` keeps
-`Hd_val` as a macro), `ocaml-version.4.1.6`, `cmdliner.2.1.2`,
-`rocq-elpi.3.7.0`, `elpi.4.1.1`, and `rocq-hierarchy-builder.1.10.4`
-(`rocq-runtime.9.1.1` still caps `dune < 3.24`). Trial them in a private native
-switch imported from `certirocq.lock`, preserving the `4.14` compiler lineage
-and every bounded version. Require an actual successful export, unchanged demo
+The [CertiRocq candidate](../vos/gallina.py#oracle_candidate_build) selects
+OCaml 4.14.5, which keeps `Hd_val` as a macro. The solver resolved the
+Rocq 9.1.1 closure with ocaml-version 4.1.6, Cmdliner 2.1.2, csexp 1.6.0,
+Rocq-Elpi 3.8.0, Elpi 4.1.3 and Hierarchy Builder 1.10.4. The recipe
+requests these versions only in the new switch. Trial the same upgrades in
+a private native switch imported from `certirocq.lock`, preserving the
+`4.14` compiler lineage and every bounded version.
+Require an actual successful export, unchanged demo
 and IPC kernel/Wasm answers, the negative IPC control, exact consumer
 assumptions, recursive kernel checks, an independent clean import and the
 [complete-vector comparison](../wasm-oracle/README.md#the-purecap-counterpart-ipc_oraclec-m12f)
@@ -268,13 +269,11 @@ receipts to that lock's SHA-256. `rupicola.lock` (Rocq 9.2.0) and
 `rocq-runtime` (`dune < 3.24`) until those stacks move to Rocq 9.3.0.
 
 Retained versions have concrete constraints: CertiRocq's
-[published metadata](https://github.com/rocq-prover/opam/blob/f62cac9a3fd64e9541e0976be6c00160f5c7cedc/released/packages/rocq-certirocq/rocq-certirocq.0.9.1%2B9.1/opam)
+[published metadata](https://github.com/rocq-prover/opam/blob/39ff49be3a18fbb4e1b482004f793b3d7c026a0d/released/packages/rocq-certirocq/rocq-certirocq.0.9.1%2B9.1/opam)
 requires WasmCert exactly 2.2.0 and Rocq below 9.2; `rocq-equations.1.3.2+9.3` is
 now published for Rocq 9.3, while MetaRocq (`1.5.1+9.2`, no `+9.3` release),
-`coq-wasm` (`2.2.1`, `< 9.3~`) and `coq-menhirlib` (`20260209`, `< 9.3`) still
-exclude released Rocq 9.3.0 adoption. `rocq-elpi` 3.7.0 and `elpi` 4.1.1 lift
-the `dune < 3.24` cap from 9.3.0 closures, while `rocq-runtime` 9.1.1 and 9.2.0
-retain it. Stable findlib 1.9.8 still excludes OCaml 5.5 and later (`1.9.9~preview`
+`coq-wasm` (`2.2.2`, `< 9.3~`) and `coq-menhirlib` (`20260209`, `< 9.3`) still
+exclude Rocq 9.3. Stable findlib 1.9.8 still excludes OCaml 5.5 and later (`1.9.9~preview`
 is marked `avoid-version`). The `rocq-sail-stdpp` 0.20.3 (`< 9.3~`) and
 released lowering-package refusals above remain applicable.
 

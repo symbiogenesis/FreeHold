@@ -1339,6 +1339,13 @@ read at the 2026-12-24 revisions retain the CC0-1.0 and MIT terms respectively.
 Both instruments match the previously selected files byte for byte. The
 reviewed archives supply metadata to private Guest CI switches.
 
+The 2026-12-24 review verified these release archives against their opam
+checksums for the private toolchain builds. No source or binary is redistributed.
+
+- [csexp 1.6.0](https://github.com/ocaml-dune/csexp/releases/tag/1.6.0), archive SHA-256 `83cd85f3af9d37d2da68205cf5ead34f347ce4518cc50705913fa844b24502a5`. Its MIT `LICENSE.md` credits Jane Street Group, LLC, 2016, and matches Dune 3.25.0's license below.
+- [Rocq-Elpi 3.8.0](https://github.com/LPCIC/coq-elpi/releases/tag/v3.8.0), archive SHA-256 `5c386e952e931ab94300591c3b94fc98897f25fc6e38fff5ea228fc944f253cd`. Its `LICENSE` matches 3.7.0 below and the package declares LGPL-2.1-or-later.
+- [Elpi 4.1.3](https://github.com/LPCIC/elpi/releases/tag/v4.1.3), archive SHA-256 `bb505d6d1f0d5a1d8d7167bcfac54f8a6f691ad09aef168c8da840cecff56699`. Its `LICENSE` matches 4.1.1 below. The same file-specific notices apply to the Patricia maps, trie and sequence implementation.
+
 The 2026-11-08 and 2026-11-27 reviews read the checksum-verified candidate
 release archives below, each matching its published opam checksum (recorded in
 [the 2026-11-27 refresh ledger](docs/implementation/evidence/rocq-dependency-refresh-20261127.json)):
