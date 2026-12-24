@@ -7,7 +7,7 @@ from copy import deepcopy
 from typing import Any
 
 from tests.harness import Case, ensure
-from vos import holdfast_frontend, holdfast_pin
+from vos import holdfast_frontend, holdfast_handoff_census, holdfast_pin
 from vos.corpus import find_root
 from vos.jsonutil import unique_object
 from vos.receipts import digest_bytes
@@ -106,9 +106,65 @@ def _checks() -> None:
         _refuse(frontend, doc, altered, handoff, packet, reason)
 
 
+def _runtime_packet_additions() -> None:
+    frontend, doc, emitted, handoff, packet = _fixture()
+    handoff["git_revision"] = packet["producer_revision"] = holdfast_handoff_census.PACKET_SUCCESS_REVISION
+    for guard in frontend["examples"][0]["partial_word_guards"]:
+        guard.update(c_primitive="unsigned long", rocq_theorem="RuntimePrimitives.wrapping_in_range")
+    for owner in (doc["receipt"], doc["lowering"]):
+        for row in owner["operation_receipts"]:
+            if row["holdfast_op"] == "PacketSpanLayout.packet_usize_add_no_overflow":
+                row.update(holdfast_op="usize", c_symbol="unsigned long",
+                           rocq_theorem="RuntimePrimitives.wrapping_in_range")
+    doc["binding"].pop("snapshot_sha256")
+    doc["binding"]["snapshot_sha256"] = digest_bytes(_encode(doc))
+    summary = holdfast_frontend.verify_lowering(frontend, _encode(doc), emitted, handoff, packet)
+    ensure(summary["guarded_additions"] == 3, "every authored addition must bind to its runtime operation")
+
+    changed = deepcopy(doc)
+    for owner in (changed["receipt"], changed["lowering"]):
+        additions = [row for row in owner["operation_receipts"] if row["holdfast_op"] == "usize"]
+        additions[1].update(additions[2])
+    _refuse(frontend, changed, emitted, handoff, packet, "mapped addition receipt")
+    changed = deepcopy(doc)
+    for owner in (changed["receipt"], changed["lowering"]):
+        next(row for row in owner["operation_receipts"] if row["holdfast_op"] == "usize")["c_symbol"] = "unsigned int"
+    _refuse(frontend, changed, emitted, handoff, packet, "mapped addition receipt")
+
+
+def _runtime_copy_arithmetic() -> None:
+    frontend, *_ = _fixture()
+    example = frontend["examples"][1]
+    directory = find_root() / holdfast_pin.EVIDENCE_REL / "holdfast-q25bb-pin-f6581d8-20261215"
+    qualification = json.loads(read_record(directory / "holdfast-qualification.json"), object_pairs_hook=unique_object)
+    lowered = qualification["source_example"]["lowered_receipt"]
+    operations = lowered["operation_receipts"]
+    for row in operations:
+        if row["holdfast_op"] == "PacketSpanLayout.packet_usize_add_no_overflow":
+            row.update(holdfast_op="usize", c_symbol="unsigned long", rocq_theorem="RuntimePrimitives.wrapping_in_range")
+        if row["holdfast_op"] == "u32.CheckedShiftRight":
+            row["c_symbol"] = "holdfast_sync_shiftright_u32"
+    for guard in example["partial_word_guards"]:
+        if guard["operator"] == "+":
+            guard.update(c_primitive="unsigned long", rocq_theorem="RuntimePrimitives.wrapping_in_range")
+    ensure(holdfast_frontend._copy(example, lowered, runtime_arithmetic=True) == 19,
+           "the new shared primitive must cover both guarded copy operators")
+
+    guard = next(guard for guard in example["partial_word_guards"] if guard["operator"] == "+")
+    guard.update(operator="*", guard_obligation="representable_product_in_range")
+    try:
+        holdfast_frontend._copy(example, lowered, runtime_arithmetic=True)
+    except ValueError as error:
+        ensure("copy guarded operations" in str(error), f"unexpected copy refusal {error}")
+    else:
+        raise AssertionError("shared copy runtime primitive hid an altered proof obligation")
+
+
 def cases() -> list[Case]:
     return [
         Case("Q25at full C inspection binds the producer and complete receipt", _identity),
         Case("Q25at map joins addition receipts to unique authored statements", _origins),
         Case("Q25at full C checks distinguish packet and destination length comparisons", _checks),
+        Case("Q25at runtime arithmetic receipt keeps each packet addition bound", _runtime_packet_additions),
+        Case("Q25at runtime arithmetic receipt distinguishes the copy proof obligations", _runtime_copy_arithmetic),
     ]
