@@ -1816,7 +1816,7 @@ def _development_clients(
         work = Path(directory)
         generated = work / "stage.c"
         receipt = run("lower-sync", str(root / holdfast_stage.SOURCE), "--output", str(generated))
-        observations = holdfast_stage.observe(root, work, receipt, generated.read_bytes())
+        observations = holdfast_stage.observe(root, work, receipt, generated.read_bytes(), revision=revision)
 
         def replay(spec: dict[str, Any]) -> dict[str, Any]:
             path = work / f"{spec['name']}.json"

@@ -1975,7 +1975,7 @@ def verify_development_clients(root: Path, revision: str, receipt: bytes, raw: b
         raise ReadinessError("HoldFast development client inputs differ")
     try:
         return {
-            "staging": holdfast_stage.verify(root, receipt, record["stage_transcripts_sha256"]),
+            "staging": holdfast_stage.verify(root, receipt, record["stage_transcripts_sha256"], revision=revision),
             "pools": holdfast_pool.verify(record["pool_reports"]),
         }
     except ValueError as error:

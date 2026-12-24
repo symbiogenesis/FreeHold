@@ -6,11 +6,12 @@ import subprocess
 from pathlib import Path
 from typing import Any, Final
 
-from vos import receipts
+from vos import holdfast_handoff_census, receipts
 from vos.jsonutil import unique_object
 
 SOURCE: Final = "tools/holdfast/Stage.hf"
 _RECEIPT: Final = "63d516f665fd38ad68ed10ecc6a7d4044017b05c6b217468aa06d52d13ac2d4b"
+_TYPED_RECEIPT: Final = "a6faf34ebefa93e06e82dd4dc6afb913defbeaddaf5d837b98632309cbec5407"
 _FILL: Final = "(*octet) = (unsigned char)(0U);"
 _COPY: Final = "(*item) = holdfast_span_read(backing, src, i);"
 _READ: Final = "holdfast_span_read(backing, src, i)"
@@ -92,8 +93,9 @@ def _instrument(code: str, defect: str) -> str:
     return "#include <stdio.h>\n" + code.replace(_FILL, fill).replace(_COPY, copy).replace(_LOAD, load)
 
 
-def _receipt(root: Path, raw: bytes) -> dict[str, Any]:
-    if receipts.digest_bytes(raw) != _RECEIPT:
+def _receipt(root: Path, raw: bytes, revision: str) -> dict[str, Any]:
+    expected = _TYPED_RECEIPT if holdfast_handoff_census.requires_packet_success(revision) else _RECEIPT
+    if receipts.digest_bytes(raw) != expected:
         raise ValueError("indexed staging lowering receipt changed")
     report = json.loads(raw, object_pairs_hook=unique_object)
     if report["source_sha256"] != receipts.digest(root / SOURCE):
@@ -101,9 +103,9 @@ def _receipt(root: Path, raw: bytes) -> dict[str, Any]:
     return report
 
 
-def observe(root: Path, directory: Path, raw: bytes, lowered: bytes) -> dict[str, str]:
+def observe(root: Path, directory: Path, raw: bytes, lowered: bytes, *, revision: str) -> dict[str, str]:
     """Compile each control separately. A failed build never counts as detection."""
-    report = _receipt(root, raw)
+    report = _receipt(root, raw, revision)
     if receipts.digest_bytes(lowered) != report["lowered_c_sha256"]:
         raise ValueError("indexed staging C differs from the lowering receipt")
     code = lowered.decode("utf-8")
@@ -119,9 +121,9 @@ def observe(root: Path, directory: Path, raw: bytes, lowered: bytes) -> dict[str
     return results
 
 
-def verify(root: Path, raw: bytes, observed: object) -> dict[str, Any]:
+def verify(root: Path, raw: bytes, observed: object, *, revision: str) -> dict[str, Any]:
     """Reconstruct the complete transcripts, including the expected effect of each compiled defect."""
-    report = _receipt(root, raw)
+    report = _receipt(root, raw, revision)
     expected = {name: receipts.digest_bytes(_expected(trace=name != "plain", defect=name))
                 for name in ("plain", "trace", *_CONTROLS)}
     if observed != expected or any(expected[name] == expected["trace"] for name in _CONTROLS):
