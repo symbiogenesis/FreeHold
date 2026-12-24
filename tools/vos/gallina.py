@@ -35,7 +35,14 @@ ORACLE_ROCQ_VERSION = "9.1.1"
 CERTIROCQ_VERSION = "0.9.1+9.1"
 ORACLE_OCAML_VERSION = "4.14.4"
 ORACLE_SWITCH = f"verifiedos-certirocq-0.9.1-ocaml-{ORACLE_OCAML_VERSION}"
-ORACLE_CANDIDATE_OCAML_VERSIONS: tuple[str, ...] = ("4.14.4", "5.1.1")
+ORACLE_REFRESH_OCAML = "4.14.5"
+ORACLE_CANDIDATE_OCAML_VERSIONS = (ORACLE_REFRESH_OCAML, ORACLE_OCAML_VERSION, "5.1.1")
+
+# Release targets for the [private trial](../opam/README.md#rocq-dependency-refresh).
+ORACLE_REFRESH_PACKAGES = (
+    "cmdliner.2.1.2", "csexp.1.6.0", "ocaml-version.4.1.6",
+    "elpi.4.1.3", "rocq-elpi.3.8.0", "rocq-hierarchy-builder.1.10.4",
+)
 
 
 def oracle_candidate_switch(ocaml: str) -> str:
@@ -46,11 +53,12 @@ def oracle_candidate_switch(ocaml: str) -> str:
 def oracle_candidate_build(ocaml: str) -> tuple[tuple[str, ...], ...]:
     """Return the `opam` commands to build a CertiRocq candidate switch for `ocaml`."""
     switch = oracle_candidate_switch(ocaml)
+    refresh = ORACLE_REFRESH_PACKAGES if ocaml == ORACLE_REFRESH_OCAML else ()
     return (
         ("opam", "switch", "create", switch, "--repos=rocq-released,default",
          f"--packages=ocaml-base-compiler.{ocaml}", "--no-switch", "-y"),
         ("opam", "install", f"--switch={switch}", "-y",
-         f"ocamlfind.{env.OCAMLFIND_VERSION}", f"rocq-certirocq.{CERTIROCQ_VERSION}"),
+         f"ocamlfind.{env.OCAMLFIND_VERSION}", f"rocq-certirocq.{CERTIROCQ_VERSION}", *refresh),
     )
 
 

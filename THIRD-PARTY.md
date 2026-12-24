@@ -1323,11 +1323,13 @@ and its verbatim notice have an explicit BSD-2-Clause entry in the
 | Rust 1.100.1 and SHA2 | Rust core license texts (`COPYRIGHT`, `LICENSE-APACHE`, `LICENSE-MIT`), read in the 1.100.1 component archives on 2026-12-13, and sha2 0.8.2 license texts; MIT OR Apache-2.0. Cargo's `LICENSE-THIRD-PARTY` in the same archives (SHA-256 `cbc759b1f17a2ac38fe3eb9e9563b1a08ba0f900611c49faaf68b46907b6d898`) lists the terms of libraries linked into the Cargo binary, including OpenSSL, libgit2 (GPL-2.0 with its linking exception), libssh2 and libcurl; they govern that tool binary, not its build outputs. The rustc archives, whose notice files are byte-identical for both targets, were read on 2026-12-13. The compiler links the LLVM 23.1 library the archive ships (`lib/libLLVM.so.23.1-rust-1.100.1-stable`), which `share/doc/rust/COPYRIGHT.html` (SHA-256 `d5a611d33c23248dec086ca86ce6123ecfc26b2b9666e34beaa4dda012d53e4b`) lists as Apache-2.0 WITH LLVM-exception AND NCSA; that governs the compiler binary. `share/doc/rust/COPYRIGHT-library.html` (SHA-256 `626556344c12679d7cab2c1aa2ce80de01937b62c2c88c62f0650a469be18799`) gives the standard library's terms, Apache-2.0 OR MIT with Unicode-3.0 and BSD-2-Clause file exceptions, and the notices of the out-of-tree crates used to build it; the standard-library parts linked into a build output carry those notices | Optional lane-local Rust build tool, installed from the component archives the [shared Rust pin](tools/rust-toolchain.json) fixes for these tools and the [idealloc candidate build](#optional-static-memory-research-tools), and authored-driver dependency. Locked transitive Cargo sources remain native build inputs, not tracked source or normal host-gate prerequisites. Distribution of a resulting executable must retain the applicable dependency notices, including those `COPYRIGHT-library.html` lists for the standard-library parts linked into it. |
 | LLVM libclang 21.1.8 | Installed `libclang1-21` 21.1.8-6ubuntu1 copyright and [release license](https://github.com/llvm/llvm-project/blob/2078da43e25a4623cab2d0d60decddf709aaea28/LICENSE.TXT); Apache-2.0 WITH LLVM-exception with its separately licensed third-party/legacy notices | Optional system-provided compiler AST API called through standard-library ctypes, separate from the compiler-development gitlink. No LLVM source or binary is redistributed in this tree. Exact selected tool/library bytes enter the qualification receipt. |
 
-The 2026-12-13 [QuickChick candidate](tools/opam/README.md#rocq-dependency-refresh)
+The 2026-12-24 [QuickChick candidate](tools/opam/README.md#rocq-dependency-refresh)
 selects [QuickChick 2.2.1](https://github.com/QuickChick/QuickChick/blob/6c5777252afba58405cbf755c44d3c36cbe071a0/LICENSE)
 and [Rocq Simple IO 1.12.0](https://github.com/Lysxia/rocq-simple-io/blob/13c0c18362fbbf60089d71d6fc6e88d1045df5b3/LICENSE).
-Their MIT license texts match the qualified inputs byte for byte. QuickChick's
-license SHA-256 is `6010f188d0030246256c850749c34754b1014a5171316173258530d515965031`.
+Their MIT license texts match the qualified inputs byte for byte.
+The published QuickChick archive matches opam's SHA-512 and has SHA-256
+`3de6ede2b05dd720fe414286d2c2284fa53ba8e37a710abe0095932f6d840e2e`.
+Its license SHA-256 is `6010f188d0030246256c850749c34754b1014a5171316173258530d515965031`.
 Rocq Simple IO's license SHA-256 is
 `1b4f292e1d0dd5bc383a146f9234f382f8bf7533b56d26af0ed37046d07fd69d`,
 with an opam-verified archive SHA-256 of
@@ -1335,11 +1337,19 @@ with an opam-verified archive SHA-256 of
 These packages are inputs to the hosted test switch. Their source and outputs
 stay in the build environment.
 
-The [default opam repository COPYING](https://github.com/ocaml/opam-repository/blob/615c20356c202f0e50ee5b3903c92b878de7c2a8/COPYING)
-and [Rocq released repository LICENSE](https://github.com/rocq-prover/opam/blob/f62cac9a3fd64e9541e0976be6c00160f5c7cedc/released/LICENSE)
-read at the 2026-12-13 revisions retain the CC0-1.0 and MIT terms respectively.
+The [default opam repository COPYING](https://github.com/ocaml/opam-repository/blob/da01f8fcf288d1fb5e87ecc68850f0c4b113f901/COPYING)
+and [Rocq released repository LICENSE](https://github.com/rocq-prover/opam/blob/39ff49be3a18fbb4e1b482004f793b3d7c026a0d/released/LICENSE)
+read at the 2026-12-24 revisions retain the CC0-1.0 and MIT terms respectively.
 Both instruments match the previously selected files byte for byte. The
 reviewed archives supply metadata to private Guest CI switches.
+
+The 2026-12-24 review verified these release archives against their opam
+checksums for the private toolchain builds. No source or binary is redistributed.
+
+- [Rocq 9.3.1](https://github.com/rocq-prover/rocq/releases/tag/V9.3.1), archive SHA-256 `2faee603cb93d283558ece301961d06ded0cb60cdb27d312b18e03d7002f53c3`. Its `LICENSE` and `CREDITS` match blobs `27950e8d20578abb2b348618feb28f0426638820` and `4f1071612d5b8de3099fa65487da6df223ee2854`. The prover uses LGPL-2.1-only. The separately licensed reference manual stays outside these builds.
+- [csexp 1.6.0](https://github.com/ocaml-dune/csexp/releases/tag/1.6.0), archive SHA-256 `83cd85f3af9d37d2da68205cf5ead34f347ce4518cc50705913fa844b24502a5`. Its MIT `LICENSE.md` credits Jane Street Group, LLC, 2016, and matches Dune 3.25.0's license below.
+- [Rocq-Elpi 3.8.0](https://github.com/LPCIC/coq-elpi/releases/tag/v3.8.0), archive SHA-256 `5c386e952e931ab94300591c3b94fc98897f25fc6e38fff5ea228fc944f253cd`. Its `LICENSE` matches 3.7.0 below and the package declares LGPL-2.1-or-later.
+- [Elpi 4.1.3](https://github.com/LPCIC/elpi/releases/tag/v4.1.3), archive SHA-256 `bb505d6d1f0d5a1d8d7167bcfac54f8a6f691ad09aef168c8da840cecff56699`. Its `LICENSE` matches 4.1.1 below. The same file-specific notices apply to the Patricia maps, trie and sequence implementation.
 
 The 2026-11-08 and 2026-11-27 reviews read the checksum-verified candidate
 release archives below, each matching its published opam checksum (recorded in

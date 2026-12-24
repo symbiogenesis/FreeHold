@@ -392,6 +392,9 @@ def _the_oracle_candidates_build_from_released_packages() -> None:
     candidates = gallina.ORACLE_CANDIDATE_OCAML_VERSIONS
     ensure(len(candidates) > 0 and len(set(candidates)) == len(candidates),
            "the candidates are a nonempty order without repeats")
+    ensure(gallina.ORACLE_REFRESH_OCAML in candidates
+           and gallina.ORACLE_REFRESH_OCAML != gallina.ORACLE_OCAML_VERSION,
+           "the refresh must have its own switch separate from the qualified oracle")
     ensure(gallina.oracle_candidate_switch(gallina.ORACLE_OCAML_VERSION)
            == gallina.ORACLE_SWITCH
            and gallina.ORACLE_OCAML_VERSION in gallina.ORACLE_CANDIDATE_OCAML_VERSIONS,
@@ -401,6 +404,10 @@ def _the_oracle_candidates_build_from_released_packages() -> None:
         steps = gallina.oracle_candidate_build(ocaml)
         switch = gallina.oracle_candidate_switch(ocaml)
         words = [word for step in steps for word in step]
+        refresh = set(gallina.ORACLE_REFRESH_PACKAGES)
+        ensure(refresh and refresh.intersection(words) == (
+            refresh if ocaml == gallina.ORACLE_REFRESH_OCAML else set()),
+            f"{ocaml}: only the refresh trial requests its transitive upgrades: {steps}")
         ensure(steps[0][:4] == ("opam", "switch", "create", switch)
                and all(step[:2] == ("opam", "install") and f"--switch={switch}" in step
                        for step in steps[1:]),
