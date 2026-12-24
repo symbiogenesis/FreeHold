@@ -343,7 +343,8 @@ def manifest_consumer_observations() -> None:
                    f"wrong manifest consumption verdict for {name}")
 
 
-def generated_pipeline(generated: bool = True, drift: str = "") -> None:
+def generated_pipeline(generated: bool = True, drift: str = "", *,
+                       installed: bool = False, focused: bool = False) -> None:
     """Exercise real joined source generation, with synthetic target execution."""
     with tempfile.TemporaryDirectory(prefix="vos-scalar-manifest-") as temporary:
         fixture = Path(temporary)
@@ -363,6 +364,8 @@ def generated_pipeline(generated: bool = True, drift: str = "") -> None:
             role = work.name
             compiled_roles.append(role)
             if role == "kernel":
+                ensure(("-DVOS_JOIN_IMAGE_MANIFEST" in args) == installed,
+                       "kernel used the wrong manifest source")
                 ensure("-DVOS_JOIN_INITIAL_EPOCH=1" in args and
                        f"-DVOS_JOIN_OWNED_BYTES={scalar_join.copy_partition.OWNED_BYTES}" in args,
                        "generated mode changed the joined epoch or complete copy allocation")
@@ -386,9 +389,10 @@ def generated_pipeline(generated: bool = True, drift: str = "") -> None:
             return SimpleNamespace(stream=f"{role}_body:\n    ret\n", diagnostics="")
 
         def assemble(text: str, *_args: object, **_kwargs: object) -> SimpleNamespace:
+            init = "call k_vos_join_bind" if installed else "call k_vos_join_init"
             ensure(all(label in text for label in
                        ("k_kernel_body:", "s_supervisor_body:", "copy_body:",
-                        "scalar_join_copy_entry:", "call k_vos_join_init", "call s_vos_join_react")),
+                        "scalar_join_copy_entry:", init, "call s_vos_join_react")),
                    "joined source generation dropped an actual component")
             emitted.append(text)
             return SimpleNamespace(symbols={"grant_slots": 512, "scalar_join_copy_code": 0,
@@ -398,6 +402,11 @@ def generated_pipeline(generated: bool = True, drift: str = "") -> None:
         def execute(case: scalar_join.TargetCase) -> dict[str, object]:
             ensure(case.expected_manifest == (expected if generated else None),
                    "joined observer did not receive the independent manifest layout")
+            ensure((case.manifest_binding is not None) == installed, "joined image lost its policy binding")
+            if case.manifest_binding is not None:
+                ensure(case.manifest_binding["image_sha256"] == scalar_join.receipts.digest(out / f"{case.name}.elf")
+                       and case.symbols["supervisor_manifest"] == scalar_join.lifecycle_target.IMAGE_MANIFEST_BASE,
+                       "launch binding did not use the prepared ELF and reservation")
             executed.append(case.name)
             if drift == "execute-unit":
                 unit = out / "manifest-target.c"
@@ -413,7 +422,6 @@ def generated_pipeline(generated: bool = True, drift: str = "") -> None:
             replacements = [
                 (scalar_join.compiler_provenance, "find_root", lambda: fixture),
                 (scalar_join.receipts, "inputs", lambda *args: {}),
-                (scalar_join.model_build_receipt, "require_build", lambda *args: None),
                 (scalar_join, "compiler_inputs", lambda *args: {}),
                 (scalar_join.cd, "compile_c", compile_c),
                 (scalar_join.lifecycle_target, "instruction_counts", lambda *args: {}),
@@ -427,10 +435,18 @@ def generated_pipeline(generated: bool = True, drift: str = "") -> None:
             ]
             for module, member, replacement in replacements:
                 stack.enter_context(patch.object(module, member, replacement))
+            complete = stack.enter_context(patch.object(scalar_join.model_build_receipt, "require_build"))
+            probe = stack.enter_context(patch.object(scalar_join, "_focused", return_value={
+                "full_model_acceptance": "pending", "bundled_model_tests": "not-run"}))
             report = scalar_join.run(root, out, ccomp, [], simulator, receipt,
-                                     generated_manifest=generated)
+                                     generated_manifest=generated and not installed,
+                                     image_manifest=installed, focused_simulator_root=root if focused else None)
+            ensure(complete.call_count == (0 if focused else 1) and probe.call_count == (2 if focused else 0),
+                   "recovery probe bypassed the selected simulator validator")
         ensure(compiled_roles == ["kernel", "supervisor", "copy"], "joined compile membership changed")
         expected_controls = ["none", "stale", "incomplete", "manifest-write"] if generated else ["none", "stale", "incomplete"]
+        if installed:
+            expected_controls = ["none", "interrupted", "manifest-write"] if focused else [*expected_controls, "interrupted"]
         ensure(sorted(executed) == sorted(expected_controls), "joined controls omitted a required path")
         ensure(report["ok"] is True and report["production_admission"] is False and
                report["milestone_acceptance"] == "open", "fixture execution promoted acceptance")
@@ -438,8 +454,9 @@ def generated_pipeline(generated: bool = True, drift: str = "") -> None:
             name: scalar_join.receipts.digest(out / name) for name in snapshot} if generated else {}),
             "joined receipt lost its checked projection identities")
         if generated:
-            ensure("supervisor_permission_control:\n    sd x0, 0(c10)" in emitted[-1] and
-                   "li x6, supervisor_permission_control" in emitted[-1],
+            control = emitted[expected_controls.index("manifest-write") + 1]
+            ensure("supervisor_permission_control:\n    sd x0, 0(c10)" in control and
+                   "li x6, supervisor_permission_control" in control,
                    "joined manifest write control lacks the actual store and named fault check")
             ensure("    ld x5, 80(c11)\n    beqz x5, supervisor_poll_return" in emitted[0],
                    "short-delay generated policy lost its initial empty publication")
@@ -701,6 +718,10 @@ def cases() -> list[Case]:
             Case("joined serialized readonly-manifest fault and spoiled traces", manifest_permission_observer),
             Case("generated manifest loads and immutability across reactions", manifest_consumer_observations),
             Case("production manifest reaches real joined source generation", generated_pipeline),
+            Case("installed join keeps all controls and the complete model receipt",
+                 lambda: generated_pipeline(installed=True)),
+            Case("focused recovery probe revalidates its narrow receipt",
+                 lambda: generated_pipeline(installed=True, focused=True)),
             Case("ordinary scalar comparison keeps its manifest", lambda: generated_pipeline(False)),
             Case("joined manifest compile and execution drift refuse", generated_drift),
             Case("joined locked compiler refusal precedes target compilation", locked_producer_refusal),
