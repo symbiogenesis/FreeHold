@@ -9,6 +9,7 @@ and [ElasticDomain.v](../../proofs/ElasticDomain.v) (`R-07-037h`, `R-05-102`,
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from enum import Enum
+from graphlib import CycleError, TopologicalSorter
 
 
 class YieldBoundError(ValueError):
@@ -409,94 +410,101 @@ def verify_sinks(cfg: Cfg) -> list[str]:
         if edge.is_switch_requested and not blocks[edge.target].is_sink
     ]
 
+    successors = _successors(cfg)
     for blk in cfg.blocks:
         if not blk.is_sink:
             continue
-        if blk.is_poll:
-            if not blk.is_real_yield:
-                errors.append(
-                    f"{cfg.name}: sink {blk.id} is a tentative poll without real yield"
-                )
-            continue
-        # DFS over poll-free paths starting at sink `blk.id`.
-        stack: list[tuple[str, frozenset[str]]] = [(blk.id, frozenset({blk.id}))]
-        while stack:
-            cur, path = stack.pop()
-            cur_blk = blocks[cur]
-            if cur_blk.is_exit:
-                errors.append(
-                    f"{cfg.name}: sink {blk.id} reaches exit {cur} without yielding"
-                )
+        pending = [blk.id]
+        visited: set[str] = set()
+        paths: TopologicalSorter[str] = TopologicalSorter()
+        while pending:
+            cur = pending.pop()
+            if cur in visited:
                 continue
-            outgoing = cfg.outgoing(cur)
-            if not outgoing:
-                errors.append(
-                    f"{cfg.name}: sink {blk.id} stalls at {cur} without reaching a yield"
-                )
-                continue
-            for edge in outgoing:
-                nxt = blocks[edge.target]
-                if nxt.is_poll:
-                    if not nxt.is_real_yield:
-                        errors.append(
-                            f"{cfg.name}: sink {blk.id} returns to tentative poll "
-                            f"{nxt.id} without real yield"
-                        )
-                elif nxt.id in path:
+            visited.add(cur)
+            current = blocks[cur]
+            if current.is_poll:
+                if not current.is_real_yield:
                     errors.append(
-                        f"{cfg.name}: sink {blk.id} loops poll-free through {nxt.id} "
-                        "without yielding"
+                        f"{cfg.name}: sink {blk.id} reaches tentative poll {cur} without real yield"
                     )
-                else:
-                    stack.append((nxt.id, path | {nxt.id}))
+                continue
+            if current.is_exit or not successors[cur]:
+                errors.append(f"{cfg.name}: sink {blk.id} stops at {cur} without yielding")
+            paths.add(cur, *successors[cur])
+            pending.extend(successors[cur])
+        try:
+            paths.prepare()
+        except CycleError:
+            errors.append(f"{cfg.name}: sink {blk.id} loops poll-free without yielding")
     return errors
 
 
-def _enumerate_poll_free_reactions(
-    cfg: Cfg, blocks: dict[str, BasicBlock], start: str
+def _successors(cfg: Cfg) -> dict[str, list[str]]:
+    successors: dict[str, list[str]] = {b.id: [] for b in cfg.blocks}
+    for edge in cfg.edges:
+        successors[edge.source].append(edge.target)
+    return successors
+
+
+def _longest_reactions(
+    cfg: Cfg, blocks: dict[str, BasicBlock], start: str, successors: dict[str, list[str]]
 ) -> list[ReactionPath]:
-    """Enumerate all simple poll-free reactions starting at `start` (refusing cycles)."""
+    """Keep one longest witness per terminal edge instead of expanding every path."""
+    order: TopologicalSorter[str] = TopologicalSorter()
+    pending = [start]
+    visited: set[str] = set()
+    while pending:
+        cur = pending.pop()
+        if cur in visited:
+            continue
+        visited.add(cur)
+        order.add(cur)
+        if not successors[cur] and not blocks[cur].is_exit:
+            raise YieldBoundError(f"{cfg.name}: non-exit dead end at {cur}")
+        for nxt in successors[cur]:
+            if not blocks[nxt].is_poll:
+                order.add(nxt, cur)
+                pending.append(nxt)
+
+    costs = {start: blocks[start].cost}
+    parent: dict[str, str] = {}
     results: list[ReactionPath] = []
-    start_blk = blocks[start]
-    # Stack item: (current_id, path_nodes_after_start, visited_inner, running_cost)
-    stack: list[tuple[str, tuple[str, ...], frozenset[str], int]] = [
-        (start, (), frozenset(), start_blk.cost)
-    ]
-    while stack:
-        cur, inner, visited, cost = stack.pop()
-        cur_blk = blocks[cur]
-        if cur_blk.is_exit:
-            results.append(ReactionPath(start, inner, None, True, cost))
-        for edge in cfg.outgoing(cur):
-            nxt_blk = blocks[edge.target]
-            if nxt_blk.is_poll:
-                results.append(ReactionPath(start, inner, nxt_blk.id, False, cost))
-            elif nxt_blk.id in visited:
-                raise YieldBoundError(
-                    f"{cfg.name}: unpolled poll-free cycle reaching {nxt_blk.id}"
-                )
-            else:
-                stack.append(
-                    (
-                        nxt_blk.id,
-                        (*inner, nxt_blk.id),
-                        visited | {nxt_blk.id},
-                        cost + nxt_blk.cost,
-                    )
-                )
+
+    def record(node: str, end: str | None) -> None:
+        inner: list[str] = []
+        cursor = node
+        while cursor != start:
+            inner.append(cursor)
+            cursor = parent[cursor]
+        results.append(ReactionPath(start, tuple(reversed(inner)), end, end is None, costs[node]))
+
+    try:
+        for cur in order.static_order():
+            if blocks[cur].is_exit:
+                record(cur, None)
+            for nxt in successors[cur]:
+                if blocks[nxt].is_poll:
+                    record(cur, nxt)
+                else:
+                    cost = costs[cur] + blocks[nxt].cost
+                    if cost > costs.get(nxt, -1):
+                        costs[nxt] = cost
+                        parent[nxt] = cur
+    except CycleError as exc:
+        raise YieldBoundError(f"{cfg.name}: unpolled poll-free cycle from {start}") from exc
     return results
 
 
 def analyze_cfg_reactions(cfg: Cfg) -> tuple[list[ReactionPath], FnCostTriple]:
-    """Compute all intra-function reactions and the function's `FnCostTriple`."""
+    """Compute maximal intra-function reactions and the function's cost triple."""
     blocks = validate_cfg(cfg)
     entry = cfg.entry_block()
-    starts = [entry.id] + [
-        b.id for b in cfg.blocks if b.is_poll and b.id != entry.id
-    ]
+    successors = _successors(cfg)
     all_reactions: list[ReactionPath] = []
-    for start in starts:
-        all_reactions.extend(_enumerate_poll_free_reactions(cfg, blocks, start))
+    for block in cfg.blocks:
+        if block.is_entry or block.is_poll:
+            all_reactions.extend(_longest_reactions(cfg, blocks, block.id, successors))
 
     entry_to_poll = [r for r in all_reactions if r.start == entry.id and not r.is_exit]
     entry_to_exit = [r for r in all_reactions if r.start == entry.id and r.is_exit]
@@ -520,7 +528,7 @@ def analyze_cfg_reactions(cfg: Cfg) -> tuple[list[ReactionPath], FnCostTriple]:
         raise YieldBoundError(
             f"{cfg.name}: mixed poll-free exit and internal poll from entry {entry.id}"
         )
-    if entry_to_poll or poll_to_poll or poll_to_exit:
+    if entry_to_poll:
         triple = FnCostTriple(
             entry_to_first_poll=max((r.cost for r in entry_to_poll), default=0),
             poll_to_poll=max((r.cost for r in poll_to_poll), default=0),
@@ -579,78 +587,6 @@ def check_call_site(
     return errors
 
 
-def _max_poll_free_cost_to(
-    cfg: Cfg, blocks: dict[str, BasicBlock], target_id: str
-) -> int:
-    """Maximum poll-free reaction cost from entry or any poll site ending at `target_id`."""
-    entry = cfg.entry_block()
-    starts = [entry.id] + [
-        b.id for b in cfg.blocks if b.is_poll and b.id != entry.id
-    ]
-    best = 0
-    found = False
-    for start in starts:
-        start_blk = blocks[start]
-        if start == target_id and not start_blk.is_poll:
-            best = max(best, start_blk.cost)
-            found = True
-        stack: list[tuple[str, frozenset[str], int]] = [
-            (start, frozenset(), start_blk.cost)
-        ]
-        while stack:
-            cur, visited, cost = stack.pop()
-            for edge in cfg.outgoing(cur):
-                nxt = blocks[edge.target]
-                if nxt.is_poll:
-                    continue
-                if nxt.id == target_id:
-                    best = max(best, cost + nxt.cost)
-                    found = True
-                elif nxt.id not in visited:
-                    stack.append((nxt.id, visited | {nxt.id}, cost + nxt.cost))
-    if not found:
-        raise YieldBoundError(
-            f"{cfg.name}: call pre_block {target_id} is unreachable poll-free"
-        )
-    return best
-
-
-def _max_poll_free_cost_from(
-    cfg: Cfg, blocks: dict[str, BasicBlock], post_id: str, pre_id: str
-) -> int:
-    """Maximum poll-free reaction cost starting at `post_id` to next poll or exit."""
-    post_blk = blocks[post_id]
-    if post_blk.is_poll:
-        return 0
-    best = 0
-    found = False
-    stack: list[tuple[str, frozenset[str], int]] = [
-        (post_id, frozenset({post_id}), post_blk.cost)
-    ]
-    while stack:
-        cur, visited, cost = stack.pop()
-        cur_blk = blocks[cur]
-        if cur_blk.is_exit:
-            best = max(best, cost)
-            found = True
-        for edge in cfg.outgoing(cur):
-            nxt = blocks[edge.target]
-            if nxt.id == pre_id and not nxt.is_poll:
-                raise YieldBoundError(
-                    f"{cfg.name}: poll-free path from {post_id} re-enters call {pre_id}"
-                )
-            if nxt.is_poll:
-                best = max(best, cost)
-                found = True
-            elif nxt.id not in visited:
-                stack.append((nxt.id, visited | {nxt.id}, cost + nxt.cost))
-    if not found:
-        raise YieldBoundError(
-            f"{cfg.name}: call post_block {post_id} reaches neither poll nor exit"
-        )
-    return best
-
-
 def verify_function(
     cfg: Cfg, yield_bound: int
 ) -> tuple[FnCostTriple, list[ReactionPath], list[str]]:
@@ -665,6 +601,81 @@ def verify_function(
                 f"yield_bound {yield_bound}"
             )
     return triple, reactions, errors
+
+
+@dataclass(frozen=True)
+class _Summary:
+    triple: FnCostTriple
+    first_polls_yield: bool
+
+
+def _summarize(
+    fn: ProgramFunction, known: dict[str, _Summary], yield_bound: int
+) -> tuple[_Summary, int, list[str]]:
+    """Replace each call edge by its prefix, first poll and return suffix.
+
+    A poll-free callee contributes its full cost on the original path. Internal
+    poll-to-poll maxima propagate separately, including those of nested calls.
+    """
+    cfg = fn.cfg
+    blocks = cfg.block_map()
+    edges = {(e.source, e.target): e for e in cfg.edges}
+    interior = 0
+    for index, call in enumerate(fn.calls):
+        callee = known[call.callee_fn]
+        triple = callee.triple
+        edge = edges.pop((call.pre_block, call.post_block))
+        prefix = f"call{index}"
+        while prefix in blocks or prefix + "_poll" in blocks:
+            prefix += "_"
+        blocks[prefix] = BasicBlock(prefix, triple.entry_to_first_poll)
+        edges[call.pre_block, prefix] = CfgEdge(call.pre_block, prefix)
+        last = prefix
+        if triple.has_internal_poll:
+            interior = max(interior, triple.poll_to_poll)
+            last = prefix + "_poll"
+            blocks[last] = BasicBlock(last, triple.last_poll_to_exit, is_poll=True,
+                                      is_real_yield=callee.first_polls_yield)
+            edges[prefix, last] = CfgEdge(prefix, last)
+        edges[last, call.post_block] = replace(edge, source=last)
+    expanded = Cfg(cfg.name, tuple(blocks.values()), tuple(edges.values()))
+    reactions, result = analyze_cfg_reactions(expanded)
+    errors = verify_sinks(expanded)
+    entry = cfg.entry_block()
+    first_real = entry.is_real_yield if entry.is_poll else all(
+        rx.end is not None and blocks[rx.end].is_real_yield
+        for rx in reactions if rx.start == entry.id
+    )
+    if result.has_internal_poll:
+        result = replace(result, poll_to_poll=max(interior, result.poll_to_poll))
+    maximum = max(interior, *(rx.cost for rx in reactions))
+    if maximum > yield_bound:
+        kind = "reaction"
+        if fn.calls:
+            kind = ("cross-call last_poll_to_exit + post" if result.has_internal_poll
+                    and maximum == result.last_poll_to_exit else "cross-call reaction")
+            if not result.has_internal_poll:
+                kind = "cross-call pre + callee_full + post"
+        errors.append(f"{fn.name}: {kind} ({maximum}) > yield_bound ({yield_bound})")
+    return _Summary(result, first_real), maximum, errors
+
+
+def _recursive_edges(functions: dict[str, ProgramFunction]) -> set[tuple[str, str]]:
+    """An edge is recursive exactly when the callee can reach its caller."""
+    recursive: set[tuple[str, str]] = set()
+    for name, fn in functions.items():
+        pending = [call.callee_fn for call in fn.calls]
+        seen: set[str] = set()
+        while pending:
+            node = pending.pop()
+            if node in seen or node not in functions:
+                continue
+            seen.add(node)
+            for call in functions[node].calls:
+                if call.callee_fn == name:
+                    recursive.add((node, name))
+                pending.append(call.callee_fn)
+    return recursive
 
 
 def verify_program(
@@ -689,62 +700,55 @@ def verify_program(
             raise YieldBoundError(f"duplicate function {fn.name}")
         fn_map[fn.name] = fn
 
-    triples: dict[str, FnCostTriple] = {}
+    recursive = _recursive_edges(fn_map)
+    order: TopologicalSorter[str] = TopologicalSorter()
     errors: list[str] = []
+    known: dict[str, _Summary] = {}
     max_cost = 0
     for fn in functions:
-        triple, reactions, fn_errors = verify_function(fn.cfg, yield_bound)
-        triples[fn.name] = triple
-        errors.extend(fn_errors)
-        for rx in reactions:
-            max_cost = max(max_cost, rx.cost)
-
-    for fn in functions:
-        blocks = validate_cfg(fn.cfg)
+        order.add(fn.name)
+        errors.extend(verify_polls(fn.cfg))
+        available = {(e.source, e.target) for e in fn.cfg.edges if not e.is_switch_requested}
         for cs in fn.calls:
+            _require_bool(cs.is_recursive, "call.is_recursive")
             if cs.caller_fn != fn.name:
-                errors.append(
-                    f"call site in {fn.name} declares caller_fn={cs.caller_fn}"
-                )
-                continue
-            if cs.callee_fn not in triples:
+                errors.append(f"call site in {fn.name} declares caller_fn={cs.caller_fn}")
+            if cs.callee_fn not in fn_map:
                 errors.append(f"{fn.name}: unknown callee {cs.callee_fn}")
                 continue
-            if cs.pre_block not in blocks or cs.post_block not in blocks:
-                errors.append(
-                    f"{fn.name}: call site blocks ({cs.pre_block}, {cs.post_block}) missing"
-                )
-                continue
-            callee_triple = triples[cs.callee_fn]
-            if cs.is_recursive and not blocks[fn.cfg.entry_block().id].is_poll and not (
-                blocks[cs.pre_block].is_poll or fn_map[cs.callee_fn].cfg.entry_block().is_poll
-            ):
-                errors.append(
-                    f"{fn.name}: recursive call to {cs.callee_fn} lacks recursive-entry poll"
-                )
-            pre_cost = _max_poll_free_cost_to(fn.cfg, blocks, cs.pre_block)
-            post_cost = _max_poll_free_cost_from(
-                fn.cfg, blocks, cs.post_block, cs.pre_block
-            )
-            cs_errors = check_call_site(
-                pre_cost,
-                callee_triple,
-                post_cost,
-                yield_bound,
-                is_recursive=cs.is_recursive,
-            )
-            errors.extend(f"{fn.name}->{cs.callee_fn}: {msg}" for msg in cs_errors)
-            if callee_triple.has_internal_poll:
-                max_cost = max(
-                    max_cost,
-                    pre_cost + callee_triple.entry_to_first_poll,
-                    callee_triple.poll_to_poll,
-                    callee_triple.last_poll_to_exit + post_cost,
-                )
+            edge = (cs.pre_block, cs.post_block)
+            if edge not in available:
+                errors.append(f"{fn.name}: missing, duplicate or switch-requested call edge {edge}")
             else:
-                max_cost = max(
-                    max_cost, pre_cost + callee_triple.full_cost + post_cost
-                )
+                available.remove(edge)
+            cyclic = (fn.name, cs.callee_fn) in recursive
+            if cyclic or cs.is_recursive:
+                entry = fn_map[cs.callee_fn].cfg.entry_block()
+                if not entry.is_poll:
+                    errors.append(
+                        f"{fn.name}: recursive call to {cs.callee_fn} lacks recursive-entry poll"
+                    )
+                known[cs.callee_fn] = _Summary(FnCostTriple(0, 0, 0, True), entry.is_real_yield)
+            if not cyclic:
+                order.add(fn.name, cs.callee_fn)
+
+    if not errors:
+        # Cutting recursive calls at their mandatory entry polls leaves a DAG.
+        # Return suffixes can still accumulate across stack frames. Iterate to
+        # a fixed point, refusing growth across a repeated function.
+        sequence = tuple(order.static_order())
+        for _ in range(2 * len(sequence) + 1):
+            previous = known.copy()
+            for name in sequence:
+                summary, cost, found = _summarize(fn_map[name], known, yield_bound)
+                known[name] = summary
+                max_cost = max(max_cost, cost)
+                errors.extend(found)
+            if errors or not recursive or known == previous:
+                break
+        else:
+            errors.append("unbounded poll-free return through recursive calls")
+    triples = {name: summary.triple for name, summary in known.items()}
 
     return YieldBoundVerdict(
         admitted=not errors,

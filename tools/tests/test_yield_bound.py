@@ -316,6 +316,45 @@ def yield_bound_proof_surface() -> None:
     ensure(not re.search(r"\bAdmitted\b", text), "YieldBound.v contains Admitted")
 
 
+def nested_costs_recursion_and_sinks() -> None:
+    def function(name: str, target: str | None = None, *, sink: bool = False,
+                 poll: bool = False, real: bool = False) -> yb.ProgramFunction:
+        cfg = yb.Cfg(name, (
+            yb.BasicBlock("a", 1, is_entry=True, is_sink=sink, is_poll=poll, is_real_yield=real),
+            yb.BasicBlock("b", 1, is_exit=True, is_poll=sink, is_real_yield=sink),
+        ), (yb.CfgEdge("a", "b"),))
+        calls = (yb.CallSite(name, "a", "b", target),) if target else ()
+        return yb.ProgramFunction(name, cfg, calls)
+
+    chain = (function("a", "b"), function("b", "c"), function("c"))
+    verdict = yb.verify_program(chain, 4, 0)
+    ensure(not verdict.admitted and verdict.max_reaction_cost == 6, str(verdict))
+    ensure(yb.admit_program(chain[::-1], 6, 0).triples["a"].full_cost == 6, "nested summary")
+    for cycle in ((function("r", "r"),), (function("a", "b"), function("b", "a"))):
+        _refused(lambda cycle=cycle: yb.admit_program(cycle, 10, 0), "recursive-entry")
+    _refused(lambda: yb.admit_program((function("r", "r", poll=True),), 99, 0), "unbounded")
+    caller = function("x", "y", sink=True)
+    _refused(lambda: yb.admit_program((caller, function("y", poll=True)), 99, 0), "tentative")
+    yb.admit_program((caller, function("y", poll=True, real=True)), 2, 0)
+    yb.admit_program((caller, function("y")), 3, 0)
+    dead = yb.Cfg("stop", (yb.BasicBlock("entry", 20, is_entry=True),), ())
+    _refused(lambda: yb.verify_function(dead, 1), "dead end")
+
+
+def joined_reaction_paths() -> None:
+    blocks = [yb.BasicBlock("0", 1, is_entry=True)]
+    edges: list[yb.CfgEdge] = []
+    for n in range(30):
+        for side, cost in (("l", 1), ("r", 2)):
+            branch = f"{side}{n}"
+            blocks.append(yb.BasicBlock(branch, cost))
+            edges.extend((yb.CfgEdge(str(n), branch), yb.CfgEdge(branch, str(n + 1))))
+        blocks.append(yb.BasicBlock(str(n + 1), 1, is_exit=n == 29))
+    cfg = yb.Cfg("diamonds", tuple(blocks), tuple(edges))
+    reactions, triple = yb.analyze_cfg_reactions(cfg)
+    ensure(len(reactions) == 1 and triple.full_cost == 91, str(triple))
+
+
 def cases() -> list[Case]:
     return [
         Case(fn.__name__, fn)
@@ -326,6 +365,8 @@ def cases() -> list[Case]:
             sink_before_yield_acceptance_and_refusal,
             cross_call_triple_exact_boundaries,
             counter_invocation_gaps_and_tal014_expressiveness,
+            nested_costs_recursion_and_sinks,
+            joined_reaction_paths,
             yield_bound_proof_surface,
         )
     ]
