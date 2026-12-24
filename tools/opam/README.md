@@ -8,7 +8,7 @@ Each `.lock` file records the complete compiler, root-package and installed-pack
 | [proof-gate.lock](proof-gate.lock) | `verifiedos-rocq-9.3.0-ocaml-5.4.1` | Rocq 9.3.0, Stdlib 9.2.0 |
 | [certirocq.lock](certirocq.lock) | `verifiedos-certirocq-0.9.1-ocaml-4.14.4` | CertiRocq 0.9.1+9.1, Rocq 9.1.1, CompCert 3.18 |
 | [quickchick.lock](quickchick.lock) | `verifiedos-quickchick-9.3.0-ocaml-5.4.1` | QuickChick and `coq-simple-io` at pinned commits, ExtLib 0.13.2, Rocq 9.3.0, Stdlib 9.2.0, dune 3.23.1 |
-| [rupicola.lock](rupicola.lock) | `verifiedos-rupicola-9.2.0-ocaml-5.4.1` | Rupicola 0.0.11, bedrock2 compiler 0.0.9, Rocq 9.2.0 |
+| [rupicola.lock](rupicola.lock) | `verifiedos-rupicola-9.2.1-ocaml-5.4.1` | Rupicola 0.0.11, bedrock2 compiler 0.0.9, Rocq 9.2.1 |
 | [contained-compiler.lock](contained-compiler.lock) | `verifiedos-contained-compiler-9.3.0-ocaml-4.14.4` | Rocq 9.3.0, Stdlib 9.2.0, OCaml 4.14.4, dune 3.24.2, Menhir 20260209 |
 
 The [December dependency review](#rocq-dependency-refresh) checked the
@@ -129,7 +129,15 @@ The qualified QuickChick snapshot uses Dune 3.23.1. Its MathComp dependency brin
 `rocq-elpi` 3.5.1 through `rocq-hierarchy-builder`. That version of Elpi requires
 dune 3.13 or later and below 3.24.
 
-The Rupicola switch uses Rocq 9.2.0 because the released `coq-bedrock2` 0.0.9, which the bedrock2 compiler and Rupicola packages require, does not build against Rocq 9.3.0. The released lowering packages, `coq-coqutil` 0.0.7, `coq-riscv` 0.0.6, `coq-bedrock2` and `coq-bedrock2-compiler` 0.0.9 and `coq-rupicola` 0.0.11, set no upper bound on the prover; their tagged commits date from 2025-09-05 to 2025-10-02, and their GitHub releases were published on 2025-10-06. The `master` branches of mit-plv's bedrock2 and coqutil later adapted sources those packages build to three changes milestoned for Rocq 9.3+rc1, [rocq#21849](https://github.com/rocq-prover/rocq/pull/21849), [#21987](https://github.com/rocq-prover/rocq/pull/21987) and [#21478](https://github.com/rocq-prover/rocq/pull/21478): bedrock2's for #21849 and #21987, coqutil's for #21987 and #21478. No tagged release carries those adaptations. Measured on 2026-09-30 in a private opam root on the guest, in a switch created with `--repos=rocq-released,default --packages=ocaml-base-compiler.5.4.1`, `opam install -j2 ocamlfind.1.9.8 rocq-core.9.3.0 coq.9.3.0 coq-coqutil.0.0.7 coq-riscv.0.0.6 coq-bedrock2.0.0.9 coq-bedrock2-compiler.0.0.9 coq-rupicola.0.0.11` installs coqutil and riscv-coq beside `rocq-stdlib` 9.2.0 and fails first at `coq-bedrock2` 0.0.9: Rocq 9.3.0 refuses line 3 of `bedrock2/src/bedrock2/SuppressibleWarnings.v`, `Arguments warning_marker {T} msg%message_scope.`, because #21849 makes the `argument-scope-delimiter` deprecation an error by default, and the build passes no warning flag. The bedrock2 compiler and Rupicola packages were not reached.
+The Rupicola switch uses Rocq 9.2.1. The released lowering packages
+allow the solver to select Rocq 9.3.1, but Bedrock2 0.0.9 fails to compile
+there. On the unmodified
+[SuppressibleWarnings.v](https://github.com/mit-plv/bedrock2/blob/v0.0.9/bedrock2/src/bedrock2/SuppressibleWarnings.v#L3)
+from the checksum-verified package archive, `rocq c -q SuppressibleWarnings.v`
+with Rocq 9.3.1 and OCaml 5.4.1 rejected
+`Arguments warning_marker {T} msg%message_scope.` The
+[argument-scope-delimiter change](https://github.com/rocq-prover/rocq/pull/21849)
+makes this syntax an error by default. The package does not override it.
 
 [vos/opam_client.py](../vos/opam_client.py) defines the reviewed opam client release,
 per-architecture SHA-256 digests, package repositories, root format (`OPAM_ROOT_FORMAT`),
@@ -153,10 +161,10 @@ snapshot for the switch you need. This example installs Rupicola.
 ```console
 $ opam repository add rocq-released https://rocq-prover.org/opam/released --dont-select
 $ opam update --all
-$ opam switch create verifiedos-rupicola-9.2.0-ocaml-5.4.1 \
+$ opam switch create verifiedos-rupicola-9.2.1-ocaml-5.4.1 \
     --repos=rocq-released,default --empty --no-switch -y
 $ opam switch import tools/opam/rupicola.lock \
-    --switch=verifiedos-rupicola-9.2.0-ocaml-5.4.1 -y
+    --switch=verifiedos-rupicola-9.2.1-ocaml-5.4.1 -y
 ```
 
 Use the corresponding switch name and snapshot for Sail and the prover. For Sail,
