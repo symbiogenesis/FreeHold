@@ -749,29 +749,18 @@ int vos_cp_stage_current(struct vos_cp_engine *eng, uint32_t security_critical)
         return VOS_CP_ERR_OUT_OF_SPACE;
     }
 
-    uint64_t sealed_epoch = 0u;
-    uint8_t sealed_root[VOS_CRYPTO_DIGEST_BYTES];
-    zero_bytes(sealed_root, sizeof(sealed_root));
-    if (security_critical != 0u) {
-        uint8_t digest[VOS_CRYPTO_DIGEST_BYTES];
-        if (!vos_sha256(candidate_wire,
-                        candidate_len - (size_t)VOS_CRYPTO_DIGEST_BYTES,
-                        digest)) {
-            return VOS_CP_ERR_AUTH_FAILED;
-        }
-        if (!vos_crypto_core_seal_epoch(&eng->crypto, idx, domain_for_app(cur_id),
-                                        gen, digest, &sealed_epoch, sealed_root) ||
-            sealed_epoch != meta.fresh_epoch) {
-            return VOS_CP_ERR_FRESH_FAILED;
-        }
+    /* Reserve the proposed epoch in the authenticated wire. Keep the active
+     * checkpoint's seal valid until the commit cut. */
+    if (security_critical != 0u &&
+        eng->crypto.rot_epoch_counter >= eng->crypto.rot_epoch_ceiling) {
+        return VOS_CP_ERR_FRESH_FAILED;
     }
 
     zero_bytes(dst, sizeof(*dst));
     copy_bytes(dst->wire, candidate_wire, candidate_len);
     dst->wire_len = (uint32_t)candidate_len;
     dst->generation = gen;
-    dst->fresh_epoch = sealed_epoch;
-    copy_bytes(dst->fresh_root, sealed_root, VOS_CRYPTO_DIGEST_BYTES);
+    dst->fresh_epoch = meta.fresh_epoch;
     dst->valid = 1u;
     dst->committed = 0u;
 
@@ -815,6 +804,27 @@ int vos_cp_commit_staged(struct vos_cp_engine *eng)
         return vrc;
     }
 
+    if (decoded_meta.generation != staged->generation ||
+        decoded_meta.fresh_epoch != staged->fresh_epoch) {
+        return VOS_CP_ERR_INCOMPLETE_CHECKPOINT;
+    }
+    /* The pilot models seal and publication as one commit event. No
+     * fallible operation or crash cut follows a successful seal here. */
+    if (decoded_meta.security_critical != 0u) {
+        uint8_t digest[VOS_CRYPTO_DIGEST_BYTES];
+        if (!vos_sha256(staged->wire,
+                        staged->wire_len - (size_t)VOS_CRYPTO_DIGEST_BYTES,
+                        digest)) {
+            return VOS_CP_ERR_AUTH_FAILED;
+        }
+        if (eng->crypto.rot_epoch_counter == UINT64_MAX ||
+            decoded_meta.fresh_epoch != eng->crypto.rot_epoch_counter + 1u ||
+            !vos_crypto_core_seal_epoch(&eng->crypto, idx, domain_for_app(cur_id),
+                                        decoded_meta.generation, digest,
+                                        &staged->fresh_epoch, staged->fresh_root)) {
+            return VOS_CP_ERR_FRESH_FAILED;
+        }
+    }
     staged->committed = 1u;
     st->active_slot = stage_idx;
     st->staging_dirty = 0u;

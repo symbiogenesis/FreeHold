@@ -247,6 +247,9 @@ Record SlotStore := {
   slot_b : option ConcreteCheckpoint;
   active_slot : bool; (* false = slot A active, true = slot B active *)
   staging_dirty : bool;
+  (* The trusted seal names the authenticated generation independently of
+     the A/B slots. Only commit publishes a new binding. *)
+  sealed_generation : nat;
   endurance_used : nat;
   endurance_limit : nat;
   space_reserved : nat
@@ -256,6 +259,7 @@ Definition mk_initial_store (init_cp : ConcreteCheckpoint) : SlotStore :=
   {| slot_a := Some init_cp;
      slot_b := None;
      active_slot := false;
+     sealed_generation := if ccp_security_critical init_cp then ccp_generation init_cp else 0;
      staging_dirty := false;
      endurance_used := 0;
      endurance_limit := MAX_ENDURANCE;
@@ -270,6 +274,16 @@ Definition active_cp (st : SlotStore) : option ConcreteCheckpoint :=
 Definition inactive_cp (st : SlotStore) : option ConcreteCheckpoint :=
   if active_slot st then slot_a st else slot_b st.
 
+Definition seal_matches (st : SlotStore) (c : ConcreteCheckpoint) : bool :=
+  negb (ccp_security_critical c) ||
+  (ccp_fresh_ok c && (ccp_generation c =? sealed_generation st)).
+
+Definition reopen_cp (st : SlotStore) : option ConcreteCheckpoint :=
+  match active_cp st with
+  | Some c => if seal_matches st c then Some c else None
+  | None => None
+  end.
+
 Definition stage_inactive (st : SlotStore) (c : ConcreteCheckpoint) : option SlotStore :=
   if (endurance_used st <? endurance_limit st) &&
      (ccp_space_cost c <=? space_reserved st)
@@ -277,6 +291,7 @@ Definition stage_inactive (st : SlotStore) (c : ConcreteCheckpoint) : option Slo
                slot_b := if active_slot st then slot_b st else Some c;
                active_slot := active_slot st;
                staging_dirty := true;
+               sealed_generation := sealed_generation st;
                endurance_used := S (endurance_used st);
                endurance_limit := endurance_limit st;
                space_reserved := space_reserved st |}
@@ -290,6 +305,8 @@ Definition commit_flip (st : SlotStore) (a : WorkflowProfiles.App) : option Slot
         then Some {| slot_a := slot_a st;
                      slot_b := slot_b st;
                      active_slot := negb (active_slot st);
+                     sealed_generation := if ccp_security_critical c
+                                          then ccp_generation c else sealed_generation st;
                      staging_dirty := false;
                      endurance_used := endurance_used st;
                      endurance_limit := endurance_limit st;
@@ -303,6 +320,7 @@ Definition discard_staging (st : SlotStore) : SlotStore :=
   {| slot_a := if active_slot st then None else slot_a st;
      slot_b := if active_slot st then slot_b st else None;
      active_slot := active_slot st;
+     sealed_generation := sealed_generation st;
      staging_dirty := false;
      endurance_used := endurance_used st;
      endurance_limit := endurance_limit st;
@@ -335,6 +353,36 @@ Proof.
   unfold active_cp, discard_staging; cbn.
   destruct (active_slot st); reflexivity.
 Qed.
+
+Theorem pre_commit_crash_preserves_reopening :
+  forall st c st',
+    stage_inactive st c = Some st' ->
+    reopen_cp (discard_staging st') = reopen_cp st.
+Proof.
+  intros st c st' H.
+  unfold reopen_cp. rewrite (pre_commit_crash_preserves_prior_checkpoint st c st' H).
+  unfold stage_inactive in H.
+  destruct ((endurance_used st <? endurance_limit st) &&
+            (ccp_space_cost c <=? space_reserved st)); try discriminate.
+  inversion H; subst. reflexivity.
+Qed.
+
+Example critical_replacement_crash_cuts :
+  let old := {| witness_ConcreteCheckpoint with
+                ccp_security_critical := true; ccp_fresh_ok := true |} in
+  let new := {| old with ccp_generation := 2 |} in
+  match stage_inactive (mk_initial_store old) new with
+  | Some staged =>
+      reopen_cp (discard_staging staged) = Some old /\
+      match commit_flip staged WorkflowProfiles.Editor with
+      | Some committed =>
+          reopen_cp (discard_staging committed) = Some new /\
+          seal_matches committed old = false
+      | None => False
+      end
+  | None => False
+  end.
+Proof. repeat split; vm_reflexivity. Qed.
 
 Theorem post_commit_crash_preserves_new_checkpoint :
   forall st c st1 a st2,
@@ -706,7 +754,7 @@ Definition pilot_propose (c : WorkflowProfiles.Edge) (s : PilotState)
           let dst_st := pilot_get_store s a in
           if negb (pilot_get_owns s a) &&
              negb (pilot_get_owns s (WorkflowProfiles.other a))
-          then match active_cp dst_st with
+          then match reopen_cp dst_st with
                | Some cp =>
                    if concrete_cp_ok a (space_reserved dst_st) cp
                    then Some {| (pilot_set_app_fields s a WorkflowProfiles.Restoring
@@ -725,7 +773,7 @@ Definition pilot_propose (c : WorkflowProfiles.Edge) (s : PilotState)
       | Some a, WorkflowProfiles.Closed =>
           let dst_ph := pilot_get_phase s a in
           let dst_st := pilot_get_store s a in
-          match dst_ph, active_cp dst_st with
+          match dst_ph, reopen_cp dst_st with
           | WorkflowProfiles.Restoring, Some cp =>
               if concrete_cp_ok a (space_reserved dst_st) cp
               then let s1 := pilot_apply_doc s a (ccp_doc cp) in
@@ -818,7 +866,8 @@ Definition pilot_propose (c : WorkflowProfiles.Edge) (s : PilotState)
             if concrete_cp_ok WorkflowProfiles.Editor
                               (space_reserved (ps_editor_store s)) cp
             then if grant_is_valid g
-                 then let s1 := pilot_apply_doc s WorkflowProfiles.Editor (ccp_doc cp) in
+                 then if seal_matches (ps_editor_store s) cp then
+                      let s1 := pilot_apply_doc s WorkflowProfiles.Editor (ccp_doc cp) in
                       Some {| s1 with
                               ps_editor_phase := WorkflowProfiles.Active;
                               ps_editor_owns_slate := true;
@@ -829,6 +878,7 @@ Definition pilot_propose (c : WorkflowProfiles.Edge) (s : PilotState)
                               ps_target := None;
                               ps_locked := false;
                               ps_recovery_outcome := RecoveryOk |}
+                      else None
                  else Some {| s with
                               ps_editor_grant := false;
                               ps_editor_session := false;
@@ -926,7 +976,8 @@ Proof.
   intros c s t cp ed Hcp Hdoc H.
   unfold pilot_propose in H.
   destruct (negb (ps_painter_owns_slate s)); try discriminate.
-  rewrite Hcp in H; cbn in H.
+  rewrite Hcp in H.
+  destruct (seal_matches (ps_editor_store s) cp); cbn in H; try discriminate.
   inversion H; subst; clear H.
   unfold pilot_apply_doc; rewrite Hdoc; cbn.
   repeat split; reflexivity.
@@ -968,7 +1019,8 @@ Proof.
   - destruct (concrete_cp_ok WorkflowProfiles.Editor
                              (space_reserved (ps_editor_store s)) cp) eqn:Hcp.
     + destruct (grant_is_valid g) eqn:Hg.
-      * inversion H; subst; clear H.
+      * destruct (seal_matches (ps_editor_store s) cp); try discriminate.
+        inversion H; subst; clear H.
         split.
         { destruct (ccp_doc cp); reflexivity. }
         { intros _. exists cp.
@@ -1242,6 +1294,17 @@ Proof.
   unfold active_cp, discard_staging; cbn.
   split; [destruct (active_slot (ps_editor_store s)); reflexivity |
           destruct (active_slot (ps_painter_store s)); reflexivity].
+Qed.
+
+Theorem crash_preserves_reopening :
+  forall c s cut t,
+    pilot_propose c s (PCrash cut) = Some t ->
+    reopen_cp (ps_editor_store t) = reopen_cp (ps_editor_store s) /\
+    reopen_cp (ps_painter_store t) = reopen_cp (ps_painter_store s).
+Proof.
+  intros c s cut t H.
+  destruct (crash_preserves_active_cp c s cut t H) as [He Hp].
+  unfold reopen_cp. rewrite He, Hp. inversion H; subst. split; reflexivity.
 Qed.
 
 Example every_pilot_crash_cut_preserves_durable_and_recovers :

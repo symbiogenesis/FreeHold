@@ -314,6 +314,26 @@ static int test_lock_unlock_recovery(void)
           eng.apps[0].tagged_state_restored == 0u,
           "unlock restored document without reviving session or tagged state");
 
+    const uint64_t first_epoch = eng.crypto.rot_epoch_counter;
+    CHECK(vos_cp_editor_apply_insert(&eng.editor_doc, 2u, 'X') == VOS_CP_OK, "edit X");
+    CHECK(vos_cp_lock_editor(&eng, &cleared, 1u, VOS_CP_CUT_AFTER_STAGE_BEFORE_COMMIT) ==
+              VOS_CP_OK && eng.crypto.rot_epoch_counter == first_epoch,
+          "staging a second Fresh checkpoint preserves the first seal");
+    CHECK(vos_cp_recover_quarantined_slate(&eng, &cleared) == VOS_CP_OK &&
+          vos_cp_unlock_editor(&eng, VOS_CP_GRANT_VALID, master_key,
+                               VOS_CRYPTO_KEY_BYTES_256, &outcome) == VOS_CP_OK &&
+          eng.editor_doc.text_len == 2u && eng.editor_doc.text[1] == 'K',
+          "precommit crash reopens the last acknowledged Fresh checkpoint");
+    CHECK(vos_cp_editor_apply_insert(&eng.editor_doc, 2u, 'Y') == VOS_CP_OK, "edit Y");
+    CHECK(vos_cp_lock_editor(&eng, &cleared, 1u, VOS_CP_CUT_AFTER_COMMIT_BEFORE_RELEASE) ==
+              VOS_CP_OK && eng.crypto.rot_epoch_counter == first_epoch + 1u,
+          "commit advances the seal once");
+    CHECK(vos_cp_recover_quarantined_slate(&eng, &cleared) == VOS_CP_OK &&
+          vos_cp_unlock_editor(&eng, VOS_CP_GRANT_VALID, master_key,
+                               VOS_CRYPTO_KEY_BYTES_256, &outcome) == VOS_CP_OK &&
+          eng.editor_doc.text_len == 3u && eng.editor_doc.text[2] == 'Y',
+          "postcommit crash reopens the replacement Fresh checkpoint");
+
     /* Incomplete/corrupted checkpoint preserves declared recovery outcome */
     CHECK(vos_cp_lock_editor(&eng, &cleared, 1u, VOS_CP_CUT_NONE) == VOS_CP_OK,
           "relock editor");
