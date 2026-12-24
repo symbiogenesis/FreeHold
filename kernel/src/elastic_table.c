@@ -92,14 +92,25 @@ enum vos_elastic_status vos_elastic_table_advance(struct vos_elastic_table_exec 
     return VOS_ELASTIC_ERR_INVALID;
   }
   *out_swapped = 0u;
-  if (!vos_exec_advance(&te->active_frame, &te->exec)) {
-    return VOS_ELASTIC_ERR_CLOCK_HORIZON;
-  }
-  if (te->exec.cursor == 0u && te->has_pending_swap) {
+  if (te->has_pending_swap && te->exec.cursor + 1u == te->active_frame.slot_count) {
+    /* A replacement can change the first offset. Check the two releases
+     * against the frames that actually supply them before publishing either. */
+    uint64_t release;
+    if (!vos_exec_release(&te->active_frame, &te->exec, &release) ||
+        te->exec.frame_index == UINT64_MAX) {
+      return VOS_ELASTIC_ERR_CLOCK_HORIZON;
+    }
+    const struct vos_exec next = {.frame_index = te->exec.frame_index + 1u, .cursor = 0u};
+    if (!vos_exec_release(&te->pending_frame, &next, &release)) {
+      return VOS_ELASTIC_ERR_CLOCK_HORIZON;
+    }
+    te->exec = next;
     te->active_frame = te->pending_frame;
     te->rung_index = te->pending_rung_index;
     te->has_pending_swap = 0u;
     *out_swapped = 1u;
+  } else if (!vos_exec_advance(&te->active_frame, &te->exec)) {
+    return VOS_ELASTIC_ERR_CLOCK_HORIZON;
   }
   return VOS_ELASTIC_OK;
 }

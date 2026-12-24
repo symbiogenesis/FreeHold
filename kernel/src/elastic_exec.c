@@ -169,6 +169,11 @@ static void record_full_restore(const struct vos_machine *m, const struct vos_co
     vos_switch_image(m, &succ_copy, &pre_copy, post);
   } else {
     vos_rotation_image(m, &succ_copy, &pre_copy, post);
+    /* Static-slot elision skips vmclear only. The rotation policy governs
+     * same-label rotation, independently of the static pending write. */
+    if (perform_pending_swap && !m->rotation_swaps_pending) {
+      post->pending = vos_pending_written(m, &succ_copy);
+    }
   }
   if (receipt != 0) {
     receipt->reg_written_mask = UINT32_MAX;

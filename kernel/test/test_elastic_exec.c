@@ -78,6 +78,12 @@ static int test_general_csr_restore_and_static_elision(void)
             "static switch with VS/XS=Off must succeed");
   CHECK_MSG(receipt.vmclear_executed == 0u && post.csr[1] == pre.csr[1],
             "static switch with VS/XS=Off elides vmclear");
+  struct vos_machine retain_on_rotation = machine;
+  retain_on_rotation.rotation_swaps_pending = 0u;
+  CHECK_MSG(vos_elastic_static_slot_switch(&retain_on_rotation, &manifest_off, &successor,
+                                           &pre, &post, &receipt) == VOS_ELASTIC_OK &&
+                receipt.pending_written && post.pending == successor.pending,
+            "static switch still writes pending when same-label rotation retains it");
 
   /* StaticSlotManifest with VS=On or XS=On must execute vmclear and zeroize CSR[1]. */
   const struct vos_static_slot_manifest manifest_vs_on = {.vs_off = 0u, .xs_off = 1u};
@@ -166,6 +172,21 @@ static int test_table_permutation_and_boundary_swap(void)
                 table.exec.cursor == 0u && table.exec.frame_index == 1u &&
                 table.active_frame.slots[1].tenant == 30u && table.rung_index == 1u,
             "atomic table swap must occur at major-frame boundary");
+  const struct vos_frame last = {.major_frame = UINT64_MAX, .slot_count = 1u,
+                                 .slots = {{.width = 1u}}};
+  struct vos_frame past = last;
+  past.slots[0].offset = 1u;
+  CHECK_MSG(vos_elastic_table_init(&table, &last, 0u) == VOS_ELASTIC_OK &&
+                vos_elastic_table_stage_swap(&table, &past, 1u, 0) == VOS_ELASTIC_OK &&
+                vos_elastic_table_advance(&table, &swapped) == VOS_ELASTIC_ERR_CLOCK_HORIZON &&
+                !swapped && table.has_pending_swap && table.rung_index == 0u &&
+                table.active_frame.slots[0].offset == 0u && table.exec.frame_index == 0u,
+            "overflow of replacement release preserves pending swap and cursor");
+  CHECK_MSG(vos_elastic_table_init(&table, &past, 0u) == VOS_ELASTIC_OK &&
+                vos_elastic_table_stage_swap(&table, &last, 1u, 0) == VOS_ELASTIC_OK &&
+                vos_elastic_table_advance(&table, &swapped) == VOS_ELASTIC_OK &&
+                swapped && table.exec.frame_index == 1u,
+            "last representable replacement release is admitted");
   return 0;
 }
 
