@@ -613,6 +613,15 @@ from a passing run's artifact, its SHA-256 equal to the artifact's. That landing
 `report.json` and any failing step's text log, at their `out/instrument-ci/` paths,
 under `docs/implementation/retained-evidence/`, each cited with its SHA-256.
 
+For the [release candidate](../opam/README.md#rocq-dependency-refresh), select
+`build=recipe`, `sample=20` and a `base_revision` on main whose QuickChick lock
+matches the candidate's qualified lock. The base runs `INSTALL`. The build,
+import and both candidate seed jobs must use the same unpinned package versions.
+The [closing checks](../vos/cli/instrument_ci.py#_release_refusals) require
+all three seed journals to account for the full sample with matching verdicts.
+An undecided case or a difference needs review before adoption. A run without a
+base can still diagnose the build, extraction, properties and import.
+
 ## Sail runtime qualification
 
 [sail-runtime-qualification.yml](../../.github/workflows/sail-runtime-qualification.yml)

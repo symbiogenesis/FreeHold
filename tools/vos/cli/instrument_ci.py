@@ -671,6 +671,55 @@ def read_run(client: Client, checkout: Path, run_id: int, *, parent: str | None,
     return lines, held
 
 
+def _release_refusals(checkout: Path, tested: str, request: dict[str, object],
+                      report: dict[str, object], by_key: dict[str, Path]) -> list[str]:
+    """Hold a released recipe to the qualified base and both seeded candidate builds."""
+    if request.get("build") != "recipe":
+        return []
+    source = route.source_at(checkout, tested, route.QUICKCHICK)
+    if source is None:
+        return ["the tested QuickChick recipe is missing"]
+    version = route.string_constant(source, "RECIPE_VERSION")
+    if version is None:
+        # Earlier recipes provisioned a Git pin and had no release declaration.
+        return []
+    base = request.get("base_revision")
+    if not isinstance(base, str) or not route.FULL_COMMIT.fullmatch(base):
+        return ["a released QuickChick recipe requires a seeded comparison with the locked switch"]
+    refusals: list[str] = []
+    install = _receipt(by_key.get("seed-base")) or {}
+    if (install.get("recipe") != "INSTALL" or install.get("flag") != ""
+            or differing(checkout, base, tested, [route.LOCK])):
+        refusals.append("the base must use INSTALL with the candidate revision's qualified lock")
+
+    build = _receipt(by_key.get("build")) or {}
+    closure = route.closure_of(build) or []
+    packages = {package.name: package.version for package in closure}
+    simple_io = route.string_constant(source, "RECIPE_SIMPLE_IO")
+    if (len(packages) != len(closure) or route.pins_of(closure)
+            or packages.get("coq-quickchick") != version
+            or simple_io in (None, "") or packages.get("rocq-simple-io") != simple_io):
+        refusals.append("the build must hold the declared QuickChick and Simple IO releases "
+                        "without source pins")
+    for key in ("build", "import", "seed-candidate-1", "seed-candidate-2"):
+        receipt = _receipt(by_key.get(key)) or {}
+        if (receipt.get("flag") != "--recipe" or receipt.get("switch") != build.get("switch")
+                or route.closure_of(receipt) != closure):
+            refusals.append(f"{key} did not check the candidate recipe's switch and packages")
+    seed = _rows(report.get("seed")) or {}
+    runs = _rows(seed.get("runs")) or {}
+    for name in route.SEED_RUNS:
+        run = _rows(runs.get(name)) or {}
+        counts = [run.get(field) for field in ("picked", "decided", "verdicts")]
+        if (run.get("complete") is not True or run.get("shortfall") is not None
+                or run.get("undecided") != 0 or any(n != route.FULL_SAMPLE for n in counts)):
+            refusals.append(f"seed-{name} did not decide all {route.FULL_SAMPLE} sampled mutants")
+    refusals.extend(f"the seeded comparison needs review of {field}"
+                    for field in ("candidate_differences", "base_differences", "other_verdicts")
+                    if seed.get(field) != [])
+    return refusals
+
+
 def closing_evidence(checkout: Path, report: dict[str, object], plan: dict[str, object],
                      by_key: dict[str, Path], *, parent: str | None, closing: str | None,
                      closing_paths: Sequence[str]) -> tuple[list[str], list[str]]:
@@ -693,6 +742,7 @@ def closing_evidence(checkout: Path, report: dict[str, object], plan: dict[str, 
     if not isinstance(tested, str) or not route.FULL_COMMIT.fullmatch(tested):
         refusals.append("the build job recorded no tested revision")
         return refusals, lines
+    refusals += _release_refusals(checkout, tested, request, report, by_key)
     inputs = side_inputs(checkout, tested)
     moved = differing(checkout, tested, target, inputs)
     lines.append(f"== git diff --quiet {tested} {target} -- <{len(inputs)} route inputs>: "
