@@ -558,7 +558,7 @@
         },
         {
           "path": "tools/vos/commands.py",
-          "sha256": "cbd015266bf80ce182cdb85b7837ad7c17463cf46da1bb4b53181115b256ef76"
+          "sha256": "32a3eb1b7738c8966605eb60b647880903b81f955526b59d026c6765e31aba27"
         },
         {
           "path": "tools/vos/compiler_component.py",
@@ -666,7 +666,7 @@
         },
         {
           "path": "tools/vos/gallina.py",
-          "sha256": "c55f66f4662b5439f9725ac2d4e6ae4ec6f512ee6d2dcd177dec11cea84f52ca"
+          "sha256": "e28403b15823d807a7490c6517088e1e1c4ea5844ae709ff47e1e2a1357cef78"
         },
         {
           "path": "tools/vos/image.py",
@@ -835,7 +835,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/copy-service.json",
-        "sha256": "f47964ed6ee46c1bb4e2024ccfd223e88a5142506c04f08ff29036257874e364"
+        "sha256": "c526415fcfd0f2f64babb1aa8dbb34c908074dcb648de027c84cdf8adc377ddb"
       },
       "artifact_slot": "copy-service-artifact",
       "entry": null,
@@ -998,7 +998,7 @@
         },
         {
           "path": "tools/vos/commands.py",
-          "sha256": "cbd015266bf80ce182cdb85b7837ad7c17463cf46da1bb4b53181115b256ef76"
+          "sha256": "32a3eb1b7738c8966605eb60b647880903b81f955526b59d026c6765e31aba27"
         },
         {
           "path": "tools/vos/compiler_component.py",
@@ -1162,7 +1162,7 @@
         },
         {
           "path": "tools/vos/gallina.py",
-          "sha256": "c55f66f4662b5439f9725ac2d4e6ae4ec6f512ee6d2dcd177dec11cea84f52ca"
+          "sha256": "e28403b15823d807a7490c6517088e1e1c4ea5844ae709ff47e1e2a1357cef78"
         },
         {
           "path": "tools/vos/holdfast_packet_caller.py",
@@ -1315,7 +1315,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/composer.json",
-        "sha256": "77f9cb9fb2dd569c0a598dd8bce98802c2283ca30a4235c892da265bc7db17ad"
+        "sha256": "81542769d517429ad0a9cfeabe4f66058aaf5f0dc7bbf0b570472fdca2b93404"
       },
       "artifact_slot": "composer-artifact",
       "entry": null,

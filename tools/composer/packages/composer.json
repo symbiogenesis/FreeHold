@@ -148,7 +148,7 @@
     },
     {
       "path": "tools/vos/commands.py",
-      "sha256": "cbd015266bf80ce182cdb85b7837ad7c17463cf46da1bb4b53181115b256ef76"
+      "sha256": "32a3eb1b7738c8966605eb60b647880903b81f955526b59d026c6765e31aba27"
     },
     {
       "path": "tools/vos/compiler_component.py",
@@ -312,7 +312,7 @@
     },
     {
       "path": "tools/vos/gallina.py",
-      "sha256": "c55f66f4662b5439f9725ac2d4e6ae4ec6f512ee6d2dcd177dec11cea84f52ca"
+      "sha256": "e28403b15823d807a7490c6517088e1e1c4ea5844ae709ff47e1e2a1357cef78"
     },
     {
       "path": "tools/vos/holdfast_packet_caller.py",
