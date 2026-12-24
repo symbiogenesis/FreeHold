@@ -62,9 +62,10 @@ def _client(base: int, generation: int, control: str | None) -> Controller:
     return _assemble(lines, base)
 
 
-def _bootstrap(client: Controller, offsets: dict[str, int], service_bytes: int, kernel_bytes: int) -> list[str]:
+def _bootstrap(client: Controller, offsets: dict[str, int], service_bytes: int, kernel_bytes: int,
+               service_prefix: int) -> list[str]:
     client_base = client.symbols["_start"][1]
-    service = client_base - CLIENT_OFFSET + SERVICE_OFFSET
+    service = client_base - CLIENT_OFFSET + SERVICE_OFFSET - service_prefix
     lines = [f".equ client, {client_base:#x}", f".equ service, {service:#x}",
              ".text", "_start:", "cmove c4, c1"]
 
@@ -163,16 +164,18 @@ def _edge(client: Controller, i: int, control: str | None) -> list[str]:
 
 
 def programs(base: int, offsets: dict[str, int], body: bytes, generation: int,
-             control: str | None) -> tuple[Controller, Controller]:
+             control: str | None, *, service_prefix: int = 0) -> tuple[Controller, Controller]:
     if control is not None and control not in CONTROLS:
         raise ValueError("unknown switcher control")
     client = _client(base + CLIENT_OFFSET, generation, control)
-    service = copy_activation.padded(body, base + SERVICE_OFFSET)
+    if not 0 <= service_prefix < len(body) or service_prefix % 4:
+        raise ValueError("invalid protected copy entry prefix")
+    service = copy_activation.padded(body, base + SERVICE_OFFSET - service_prefix)
     if any(offsets[name] % 4 or not 0 <= offsets[name] < len(body) for name in CALLS):
         raise ValueError("invalid copy export offset")
     size = 4096
     for _ in range(4):
-        lines = _bootstrap(client, offsets, len(service), size)
+        lines = _bootstrap(client, offsets, len(service), size, service_prefix)
         for i in range(len(CALLS)):
             lines += _edge(client, i, control)
         lines += ["done:", "cspecialrw c31, mtdc, cnull", *_caller(client, "stop", len(CALLS)),

@@ -4,6 +4,7 @@
 import json
 import struct
 from contextlib import redirect_stdout
+from functools import partial
 from io import StringIO
 from pathlib import Path
 from typing import Any
@@ -13,8 +14,19 @@ from tests.harness import Case, ensure
 from tests.test_composition import IMAGES, ROOT, _sandbox
 from tests.test_composition_assembly_image import ELF
 from tests.test_composition_build_cli import ARTIFACTS, GRAPH, PROJECT, RECORD
+from tests.test_composition_copy import _refused
 from tests.test_composition_layout import BASE, GAP, HTIF, STRIDE
-from vos import asm, composer, composition, composition_copy_install, image, package_artifacts
+from vos import (
+    asm,
+    composer,
+    composition,
+    composition_copy_install,
+    composition_copy_member,
+    composition_copy_probe,
+    copy_service,
+    image,
+    package_artifacts,
+)
 from vos.cli import composer as cli
 
 
@@ -145,6 +157,17 @@ def _joined() -> None:
     # Replay the protected campaign once and freeze its inputs for both placements and mutations.
     inputs: dict[Path, bytes] = {}
     record = composition_copy_install._candidate(ROOT, inputs, {}, switched=True)
+    config = copy_service.configuration(ROOT)
+    for name in ("lower", "upper"):
+        member = composition_copy_member._assemble(record, {}, name)
+        case = composition_copy_probe._case(member, config, guard=False)
+        guard = composition_copy_probe._case(member, config, guard=True)
+        service = case.loads.segments[-1]
+        altered = guard.loads.segments[-1]
+        ensure(case.loads.segments[:-1] == guard.loads.segments[:-1] and service.data == member.text
+               and altered.data[4:] == service.data[4:] and altered.data[:4] == bytes.fromhex("6f004000")
+               and case.offsets["vos_copy_init_generation"] == 0,
+               "guard reaches the first breakpoint with a single changed instruction")
     with _sandbox() as (root, raw):
         snapshots = {root / path.relative_to(ROOT): data for path, data in inputs.items()}
         for path, data in snapshots.items():
@@ -169,5 +192,20 @@ def _joined() -> None:
             ensure(not (root / "out/refused").exists(), "forbidden imports publish no product")
 
 
+def _jump() -> None:
+    jump = composition_copy_probe._jump
+    records = ["I 1000 0400006F", "I 1040 00100093"]
+    jump(records, 0x1000, 64, 0x1040, None)
+    for changed in ([records[1]], records[:1], [records[0], "I 1044 00100093"],
+                    ["I 1000 040000EF", records[1]], [records[0], "X 1 0 0000000000000000", records[1]]):
+        _refused(partial(jump, changed, 0x1000, 64, 0x1040, None), "without a link")
+    _refused(partial(jump, records * 2, 0x1000, 64, 0x1040, None), "reentry")
+    guard = ["I 1000 0040006F", "I 1004 00100073", "T 0 3", "I 2000 00100093"]
+    jump(guard, 0x1000, 64, 0x1004, 0x2000)
+    for changed in (guard[:-1], [*guard[:2], "T 0 28", guard[-1]], [*guard[:3], "I 2004 00100093"]):
+        _refused(partial(jump, changed, 0x1000, 64, 0x1004, 0x2000), "trap handler")
+
+
 def cases() -> list[Case]:
-    return [Case("protected-service-in-both-placed-assembly-rosters", _joined)]
+    return [Case("protected-service-in-both-placed-assembly-rosters", _joined),
+            Case("protected-roster-entry-jump-and-guard", _jump)]

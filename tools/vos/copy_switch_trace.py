@@ -161,13 +161,14 @@ def _access(pc: int, inst: encoding_sites.Instruction, group: list[str], registe
 
 
 def observe(loads: image.FixedElfLoads, offsets: dict[str, int], body: bytes, config: copy_service.Config,
-            lines: list[str], control: str | None) -> dict[str, Any]:
+            lines: list[str], control: str | None, *, service_prefix: int = 0) -> dict[str, Any]:
     code, data, user, service = loads.segments
-    kernel, client = switch.programs(loads.entry, offsets, body, config.generation, control)
+    kernel, client = switch.programs(loads.entry, offsets, body, config.generation, control,
+                                     service_prefix=service_prefix)
     if (loads.entry != code.address or code.data != kernel.text or user.data != client.text
             or data.data != kernel.initializer or service.data != copy_activation.padded(body, service.address)
             or [item.address - loads.entry for item in loads.segments] != [
-                0, copy_activation.DATA_OFFSET, switch.CLIENT_OFFSET, copy_activation.SERVICE_OFFSET]
+                0, copy_activation.DATA_OFFSET, switch.CLIENT_OFFSET, copy_activation.SERVICE_OFFSET - service_prefix]
             or [item.flags for item in loads.segments] != [5, 6, 5, 5]):
         raise ValueError("protected copy loads differ")
     frame, grants = activation._private_grants(data, service, offsets)

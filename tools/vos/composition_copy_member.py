@@ -66,14 +66,18 @@ class _Member:
     producer: dict[str, Any]
 
 
-def _member(root: Path, inputs: dict[Path, bytes], placement: str | int) -> _Member:
-    """Recover the original code and prepend a separately accounted bounded entry."""
+def _recover(root: Path, inputs: dict[Path, bytes]) -> tuple[dict[str, Any], dict[str, Any]]:
     report = composition_copy_install._candidate(root, inputs, {}, switched=True)
     for name in python_dependencies.sources(root, ("tools/vos/composition_copy_member.py",)):
         if root / name not in inputs:
             composition_copy._capture(inputs, root / name)
     snapshots = {path.relative_to(root).as_posix(): digest_bytes(data) for path, data in inputs.items()}
     producer = {"id": PRODUCER, "sources": [{"path": path, "sha256": snapshots[path]} for path in sorted(snapshots)]}
+    return report, producer
+
+
+def _assemble(report: dict[str, Any], producer: dict[str, Any], placement: str | int) -> _Member:
+    """Recover the original code and prepend a separately accounted bounded entry."""
     code = bytes.fromhex(report["code"]["hex"])
     offsets = report["public_entry_offsets"]
     labels = {offset: name for name, offset in offsets.items()}
@@ -153,7 +157,7 @@ def export(root: Path, source: str, placement: str, output: str) -> dict[str, ob
             or any(item["id"] == PRODUCER for item in raw["producers"])):
         raise ValueError("copy member producer or placement already selected")
     inputs: dict[Path, bytes] = {}
-    selected = _member(root, inputs, placement)
+    selected = _assemble(*_recover(root, inputs), placement)
     if raw["configuration"]["sha256"] != selected.details["configuration_sha256"]:
         raise ValueError("copy member configuration differs from qualified placement")
     raw["producers"].append(selected.producer)
@@ -190,7 +194,7 @@ def inspect(root: Path, source: str, record: object, outputs: dict[str, bytes], 
         raise ValueError("copy member requires the installed supervisor manifest")
     artifact = checked["artifacts"][member["artifact_slot"]]
     inputs: dict[Path, bytes] = {}
-    selected = _member(root, inputs, int(member["placement"]["text_base"], 16))
+    selected = _assemble(*_recover(root, inputs), int(member["placement"]["text_base"], 16))
     if (member["placement"] != selected.placement or member["producer"] != PRODUCER
             or selected.producer not in checked["binding"]["member_producers"]
             or any(row["id"] != "copy-service" and row["producer"] == PRODUCER for row in recipe["members"])

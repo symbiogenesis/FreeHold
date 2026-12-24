@@ -733,8 +733,30 @@ the kernel to supply the ring in `c10`, the generation in `x11`, an isolated
 stack and a sealed continuation under the [scalar calling convention](../../docs/implementation/contracts/purecap-abi.md#4-calls-and-returns).
 Only the kernel may import the new entry. The reported forward sentry
 describes the required exact executable extent. The retained execution
-entered the initializer directly and supplies no observation of this jump
-or its live authority.
+entered the initializer directly.
+
+The [entry probe](../vos/composition_copy_probe.py#run) exercises this
+jump on the focused Sail simulator. Pass the directory that contains
+`simulator-build.json` and `build/`. A shared build also takes
+`--build-source PATH` naming its original checkout. The reader validates
+the build there and independently checks the model inputs and profile
+against the member checkout before and after execution.
+
+```console
+python tools/run.py composer probe-copy-member --build BUILD --output out/copy-probe
+```
+
+At both placements the depth-one switcher uses the member's exact
+executable bounds and enters through the new sentry. The observer requires
+one no-link jump with no register or memory effects and checks the
+initializer, submit and take calls through restoration of the client.
+A control redirects the jump into the leading breakpoint fill. It must
+reach the switcher trap handler, scrub tagged memory and report failure
+through HTIF. Each case runs twice with strict instruction checks and
+matching normalized commit traces. The output includes the ELF and
+compressed replay log per case. Read `report.json` after publication.
+The probe uses a fixture switcher and client and carries no full-boot
+or full-model verdict.
 
 Use `check-build-record --installed-copy` with the resulting declaration,
 projections, graph, build record and image. The

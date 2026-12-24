@@ -14,6 +14,7 @@ from vos import (
     composition_copy_handoff,
     composition_copy_install,
     composition_copy_member,
+    composition_copy_probe,
     composition_mmode,
     composition_staged,
     corpus,
@@ -223,6 +224,11 @@ def main(argv: list[str] | None = None) -> int:
     member.add_argument("--placement", required=True, choices=("lower", "upper"),
                         help="select the qualified service code placement")
     member.add_argument("--output", metavar="DIR", required=True, help="fresh directory under out/")
+    probe = commands.add_parser("probe-copy-member", suggest_on_error=True,
+                                help="execute the copy roster entry in the protected fixture")
+    probe.add_argument("--build", type=Path, required=True, help="focused simulator build directory")
+    probe.add_argument("--build-source", type=Path, help="source checkout for a shared simulator build")
+    probe.add_argument("--output", metavar="DIR", required=True, help="fresh directory under out/")
     activation = commands.add_parser("inspect-copy-activation", suggest_on_error=True,
                                      help="inspect the exact retained copy-service ELF and Sail handoff")
     activation.add_argument("elf", type=Path, help="retained copy-service ELF image")
@@ -331,6 +337,11 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.command == "export-copy-member":
             summary = composition_copy_member.export(root, args.source, args.placement, args.output)
+            print(composer.canonical_bytes(summary).decode(), end="")
+            return 0
+        if args.command == "probe-copy-member":
+            lane = env.load().lane_root
+            summary = composition_copy_probe.run(root, lane, args.build, args.build_source, args.output)
             print(composer.canonical_bytes(summary).decode(), end="")
             return 0
         if args.command == "inspect-copy-activation":
