@@ -307,7 +307,7 @@ def _wsl_stdout_is_protocol_only() -> None:
         return SimpleNamespace(returncode=7)
 
     with (patch.object(runner.subprocess, "run", side_effect=child), redirect_stdout(out), redirect_stderr(err)):
-        code = runner._in_guest(TOOLS.parent, BY_NAME["sail-assist"], ["status", "sample", "--json"])
+        code = runner._run_in_wsl(TOOLS.parent, BY_NAME["sail-assist"], ["status", "sample", "--json"])
     ensure(code == 7 and json.loads(out.getvalue()) == {"native": "result"} and "WSL" in err.getvalue(),
            "Windows dispatch must preserve native status and reserve stdout for the result")
 

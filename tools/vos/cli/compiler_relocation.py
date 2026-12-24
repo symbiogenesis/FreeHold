@@ -12,13 +12,18 @@ from vos.corpus import find_root
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(suggest_on_error=True, prog="run.py compiler-relocation", description=__doc__)
-    parser.add_argument("--catalog", type=Path, required=True)
-    parser.add_argument("--catalog-sha256", required=True,
+    parser.add_argument("--catalog", metavar="FILE", type=Path, required=True,
+                        help="retained compilation candidate catalog")
+    parser.add_argument("--catalog-sha256", metavar="DIGEST", required=True,
                         help="trusted catalog identity, supplied independently of the mapping")
-    parser.add_argument("--candidate", required=True)
-    parser.add_argument("--seal", type=Path, required=True, help="raw or losslessly gzipped catalog-bound seal")
-    parser.add_argument("--mapping", type=Path, required=True)
-    parser.add_argument("--output", type=Path, help="optional metadata report below this checkout's out/")
+    parser.add_argument("--candidate", metavar="NAME", required=True,
+                        help="unique compilation candidate name in the catalog")
+    parser.add_argument("--seal", metavar="FILE", type=Path, required=True,
+                        help="raw or losslessly gzipped catalog-bound seal")
+    parser.add_argument("--mapping", metavar="FILE", type=Path, required=True,
+                        help="JSON mapping of each sealed helper and lock file to its restored path")
+    parser.add_argument("--output", metavar="FILE", type=Path,
+                        help="optional metadata report below this checkout's out/")
     args = parser.parse_args(argv)
     try:
         report = compiler_relocation.verify(args.catalog, args.catalog_sha256, args.candidate,

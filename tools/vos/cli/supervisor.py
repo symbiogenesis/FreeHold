@@ -42,11 +42,16 @@ def flags(name: str, parser: argparse.ArgumentParser) -> None:
         parser.add_argument("--generated-manifest", action="store_true",
                             help="compare the linked generated policy with the Gallina reference")
     if name == "target":
-        parser.add_argument("--ccomp", type=Path, required=True)
-        parser.add_argument("--compiler-config", type=Path, required=True)
-        parser.add_argument("--simulator", type=Path, required=True)
-        parser.add_argument("--build-receipt", type=Path, required=True)
-        parser.add_argument("--timeout", type=int, default=180)
+        parser.add_argument("--ccomp", metavar="PATH", type=Path, required=True,
+                            help="contained compiler executable")
+        parser.add_argument("--compiler-config", metavar="FILE", type=Path, required=True,
+                            help="compiler configuration file")
+        parser.add_argument("--simulator", metavar="PATH", type=Path, required=True,
+                            help="golden emulator executable")
+        parser.add_argument("--build-receipt", metavar="FILE", type=Path, required=True,
+                            help="matching emulator build receipt")
+        parser.add_argument("--timeout", metavar="SECONDS", type=int, default=180,
+                            help="time limit per target run (default %(default)s)")
         manifest = parser.add_mutually_exclusive_group()
         manifest.add_argument("--generated-manifest", action="store_true",
                               help="consume the checked production manifest in the bounded target component")

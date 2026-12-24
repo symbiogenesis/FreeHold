@@ -115,15 +115,16 @@ TABLE: Table = {"run": (cmd_run, "standard vectors, refusal controls and indepen
 
 def _flags(name: str, parser: argparse.ArgumentParser) -> None:
     if name == "join":
-        parser.add_argument("--out", required=True, help="directory for the joined report.json")
+        parser.add_argument("--out", metavar="DIR", required=True, help="directory for the joined report.json")
         parser.add_argument("reports", nargs="+", help="shard report.json files, one or more interfaces each")
         return
     if name == "verify":
         return
-    parser.add_argument("--out", help="native lane output directory")
+    parser.add_argument("--out", metavar="DIR", help="native lane output directory")
     if name == "stage":
-        parser.add_argument("--ccomp", required=True, help="accepted contained compiler")
-        parser.add_argument("--ccomp-arg", action="append", default=[], help="compiler argument, repeatable")
+        parser.add_argument("--ccomp", metavar="PATH", required=True, help="accepted contained compiler")
+        parser.add_argument("--ccomp-arg", metavar="ARG", action="append", default=[],
+                            help="compiler argument, repeatable")
         parser.add_argument("--check", action="store_true", help="compare with the tracked streams; write nothing")
         return
     parser.add_argument("--first", action="store_true", help="first positive per scheme only; incomplete evidence")
@@ -131,16 +132,19 @@ def _flags(name: str, parser: argparse.ArgumentParser) -> None:
         parser.add_argument("--gallina", action="store_true", help="also compare the exact ML-DSA Gallina reference")
         return
     source = parser.add_mutually_exclusive_group(required=True)
-    source.add_argument("--ccomp", help="accepted contained compiler")
+    source.add_argument("--ccomp", metavar="PATH", help="accepted contained compiler")
     source.add_argument("--staged", action="store_true",
                         help=f"execute the tracked streams under {boot_crypto_target.STAGED}")
-    parser.add_argument("--ccomp-arg", action="append", default=[], help="compiler argument, repeatable")
+    parser.add_argument("--ccomp-arg", metavar="ARG", action="append", default=[],
+                        help="compiler argument, repeatable")
     parser.add_argument("--mode", action="append", choices=boot_crypto_target.MODES,
                         help="interface to execute, repeatable; default all five")
-    parser.add_argument("--simulator", required=True, help="golden model executable")
-    parser.add_argument("--build-receipt", required=True, help="successful matching model build receipt")
-    parser.add_argument("--timeout", type=int, default=1200, help="seconds per target case")
-    parser.add_argument("--inst-limit", type=int, default=500_000_000, help="instructions per target case")
+    parser.add_argument("--simulator", metavar="PATH", required=True, help="golden model executable")
+    parser.add_argument("--build-receipt", metavar="FILE", required=True,
+                        help="successful matching model build receipt")
+    parser.add_argument("--timeout", metavar="SECONDS", type=int, default=1200, help="seconds per target case")
+    parser.add_argument("--inst-limit", metavar="N", type=int, default=500_000_000,
+                        help="instructions per target case")
     parser.add_argument("--jobs", type=int, choices=range(1, 7), default=1, help="isolated target cases in parallel")
 
 

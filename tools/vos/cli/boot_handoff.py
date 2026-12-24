@@ -270,15 +270,17 @@ TABLE: Table = {
 
 def _chain_flags(name: str, sub: argparse.ArgumentParser) -> None:
     if name == "chain-join":
-        sub.add_argument("--out", required=True, help="directory for the joined report.json")
+        sub.add_argument("--out", metavar="DIR", required=True, help="directory for the joined report.json")
         sub.add_argument("reports", nargs="+", help="chain shard report.json files")
         return
     if name == "chain-verify":
         return
-    sub.add_argument("--out", help="native output directory")
+    sub.add_argument("--out", metavar="DIR", help="native output directory")
     if name == "chain-stage":
-        sub.add_argument("--ccomp", required=True, help="accepted contained compiler executable")
-        sub.add_argument("--ccomp-arg", action="append", default=[], help="compiler option, repeatable")
+        sub.add_argument("--ccomp", metavar="PATH", required=True,
+                         help="accepted contained compiler executable")
+        sub.add_argument("--ccomp-arg", metavar="ARG", action="append", default=[],
+                         help="compiler option, repeatable")
         sub.add_argument("--preserve-images", action="store_true",
                          help="refresh provenance only after identical streams, layouts and signatures")
         return
@@ -289,16 +291,17 @@ def _chain_flags(name: str, sub: argparse.ArgumentParser) -> None:
                         help="one case of the contract's section 9.12")
     chosen.add_argument("--group", choices=sorted(boot_chain.GROUPS),
                         help="the main-die or the watchdog group")
-    sub.add_argument("--cold-boot",
+    sub.add_argument("--cold-boot", metavar="DIR",
                      help="cold-boot's output directory, holding its report.json, R1 capture and "
                           "R2 response; main-die cases require it")
-    sub.add_argument("--simulator", required=True, help="golden emulator")
-    sub.add_argument("--build-receipt", required=True, help="successful matching model build receipt")
-    sub.add_argument("--timeout", type=int, default=boot_chain_target.TIMEOUTS["boot"],
+    sub.add_argument("--simulator", metavar="PATH", required=True, help="golden emulator")
+    sub.add_argument("--build-receipt", metavar="FILE", required=True,
+                     help="successful matching model build receipt")
+    sub.add_argument("--timeout", metavar="SECONDS", type=int, default=boot_chain_target.TIMEOUTS["boot"],
                      help="seconds each boot run may take")
-    sub.add_argument("--main-timeout", type=int, default=boot_chain_target.TIMEOUTS["main"],
+    sub.add_argument("--main-timeout", metavar="SECONDS", type=int, default=boot_chain_target.TIMEOUTS["main"],
                      help="seconds each main-die run may take")
-    sub.add_argument("--short-timeout", type=int, default=boot_chain_target.TIMEOUTS["short"],
+    sub.add_argument("--short-timeout", metavar="SECONDS", type=int, default=boot_chain_target.TIMEOUTS["short"],
                      help="seconds each service, runtime-only or control run may take")
     sub.add_argument("--jobs", type=int, choices=range(1, 7), default=1,
                      help="cases of the selection executed at once")
@@ -309,25 +312,30 @@ def _flags(name: str, sub: argparse.ArgumentParser) -> None:
         _chain_flags(name, sub)
         return
     if name in ("signature-target", "release-target"):
-        sub.add_argument("--ccomp", required=True, help="accepted contained compiler executable")
-        sub.add_argument("--ccomp-arg", action="append", default=[], help="compiler option, repeatable")
-        sub.add_argument("--simulator", help="golden emulator (default: lane model build)")
-        sub.add_argument("--build-receipt", required=True, help="successful matching model build receipt")
-        sub.add_argument("--image", required=True, help="complete real-signed boot image")
-        sub.add_argument("--public-key", required=True, help="exact raw SLH public-key file")
-        sub.add_argument("--out", help="native output directory")
-        sub.add_argument("--timeout", type=int, default=1200, help="seconds per target run")
-        sub.add_argument("--inst-limit", type=int,
+        sub.add_argument("--ccomp", metavar="PATH", required=True,
+                         help="accepted contained compiler executable")
+        sub.add_argument("--ccomp-arg", metavar="ARG", action="append", default=[],
+                         help="compiler option, repeatable")
+        sub.add_argument("--simulator", metavar="PATH", help="golden emulator (default: lane model build)")
+        sub.add_argument("--build-receipt", metavar="FILE", required=True,
+                         help="successful matching model build receipt")
+        sub.add_argument("--image", metavar="FILE", required=True, help="complete real-signed boot image")
+        sub.add_argument("--public-key", metavar="FILE", required=True, help="exact raw SLH public-key file")
+        sub.add_argument("--out", metavar="DIR", help="native output directory")
+        sub.add_argument("--timeout", metavar="SECONDS", type=int, default=1200, help="seconds per target run")
+        sub.add_argument("--inst-limit", metavar="N", type=int,
                          default=1_500_000_000 if name == "release-target" else 150_000_000,
                          help="instructions per target run")
     if name == "run":
-        sub.add_argument("--out", help="output directory (default: the lane's boot-handoff/)")
-        sub.add_argument("--timeout", type=int, default=60,
+        sub.add_argument("--out", metavar="DIR", help="output directory (default: the lane's boot-handoff/)")
+        sub.add_argument("--timeout", metavar="SECONDS", type=int, default=60,
                          help="seconds allowed for each emulator run")
         sub.add_argument("--signature-scheme", choices=("fixture", "slh256s"), default="fixture",
                          help="fixture controls or real SLH-DSA-SHAKE-256s verification")
-        sub.add_argument("--simulator", help="explicit golden emulator, requiring --build-receipt")
-        sub.add_argument("--build-receipt", help="successful model build receipt binding the simulator")
+        sub.add_argument("--simulator", metavar="PATH",
+                         help="explicit golden emulator, requiring --build-receipt")
+        sub.add_argument("--build-receipt", metavar="FILE",
+                         help="successful model build receipt binding the simulator")
 
 
 def main(argv: list[str] | None = None) -> int:

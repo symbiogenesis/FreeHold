@@ -55,23 +55,32 @@ def cmd_notification(args: argparse.Namespace) -> int:
 
 def target_parser(name: str, parser: argparse.ArgumentParser) -> None:
     if name == "prepare-package":
-        parser.add_argument("--output", type=Path, required=True)
+        parser.add_argument("--output", metavar="DIR", type=Path, required=True,
+                            help="directory for the prepared package and source record")
         parser.add_argument("--check", action="store_true", help="replay the prepared source record without publishing")
         return
     if name in {"check-package-syntax", "lower-package"}:
-        parser.add_argument("--prepared", type=Path, required=True)
+        parser.add_argument("--prepared", metavar="DIR", type=Path, required=True,
+                            help="prepared package directory")
         if name == "lower-package":
-            parser.add_argument("--ccomp", type=Path, required=True)
+            parser.add_argument("--ccomp", metavar="PATH", type=Path, required=True,
+                                help="contained compiler executable")
         return
     if name not in {"target", "notification", "partition", "join"}:
         return
-    parser.add_argument("--ccomp", type=Path, required=True)
-    parser.add_argument("--ccomp-arg", action="append", default=[])
-    parser.add_argument("--simulator", type=Path, required=True)
-    parser.add_argument("--build-receipt", type=Path, required=True)
-    parser.add_argument("--reference", type=Path)
+    parser.add_argument("--ccomp", metavar="PATH", type=Path, required=True,
+                        help="contained compiler executable")
+    parser.add_argument("--ccomp-arg", metavar="ARG", action="append", default=[],
+                        help="compiler argument (repeatable)")
+    parser.add_argument("--simulator", metavar="PATH", type=Path, required=True,
+                        help="golden emulator executable")
+    parser.add_argument("--build-receipt", metavar="FILE", type=Path, required=True,
+                        help="matching emulator build receipt")
+    parser.add_argument("--reference", metavar="DIR", type=Path,
+                        help="reference comparison directory (used by target only)")
     if name == "join":
-        parser.add_argument("--timeout", type=int, default=1800)
+        parser.add_argument("--timeout", metavar="SECONDS", type=int, default=1800,
+                            help="time limit per compilation or target run (default %(default)s)")
         parser.add_argument("--generated-manifest", action="store_true",
                             help="consume the checked production supervisor manifest in the scalar join")
 

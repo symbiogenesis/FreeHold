@@ -234,12 +234,12 @@ def run(build: bool = True, out: Path | None = None, proofs: bool = True) -> Rep
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(suggest_on_error=True, description=__doc__)
+    parser = argparse.ArgumentParser(suggest_on_error=True, prog="run.py evidence", description=__doc__)
     parser.add_argument("--no-build", action="store_true",
                         help="require current build evidence without rebuilding")
     parser.add_argument("--no-proofs", action="store_true",
                         help="leave the proof gate to a separate run; the record names it excluded")
-    parser.add_argument("--out", type=Path, help="where to write the JSON execution record")
+    parser.add_argument("--out", metavar="FILE", type=Path, help="where to write the JSON execution record")
     args = parser.parse_args(argv)
     report = run(build=not args.no_build, out=args.out, proofs=not args.no_proofs)
     print("\n".join(report.out))

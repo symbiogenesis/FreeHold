@@ -16,25 +16,27 @@ from vos.corpus import find_root
 
 def parser() -> argparse.ArgumentParser:
     # Native executables and waiving the per-pool bound are outside this interface.
-    result = argparse.ArgumentParser(suggest_on_error=True, description=__doc__,
+    result = argparse.ArgumentParser(suggest_on_error=True, prog="run.py memory-planner", description=__doc__,
                                      argument_default=argparse.SUPPRESS, allow_abbrev=False)
     result.add_argument("action", choices=("plan", "check", "solve", "verify", "demo", "contracts",
                                           "resources", "resource-proof", "demo-tflm", "structure-corpus"))
-    result.add_argument("--instance", type=Path, help="portable instance JSON")
-    result.add_argument("--baseline", type=Path, help="standing placement JSON, checked first")
-    result.add_argument("--candidate", type=Path, action="append",
+    result.add_argument("--instance", metavar="FILE", type=Path, help="portable instance JSON")
+    result.add_argument("--baseline", metavar="FILE", type=Path, help="standing placement JSON, checked first")
+    result.add_argument("--candidate", metavar="FILE", type=Path, action="append",
                         help="candidate placement JSON; repeat for a portfolio")
-    result.add_argument("--contract", type=Path, help="bounded component contract JSON")
-    result.add_argument("--resource-budget", type=Path,
+    result.add_argument("--contract", metavar="FILE", type=Path, help="bounded component contract JSON")
+    result.add_argument("--resource-budget", metavar="FILE", type=Path,
                         help="resource contract JSON including placement, budgets and event costs")
-    result.add_argument("--evidence", type=Path, help="complete result JSON for independent replay")
-    result.add_argument("--work-budget", type=int,
+    result.add_argument("--evidence", metavar="FILE", type=Path,
+                        help="complete result JSON for independent replay")
+    result.add_argument("--work-budget", metavar="N", type=int,
                         help="deterministic optional search budget; zero retains supplied candidates")
     result.add_argument("--certify", action="store_true", help="request independent finite optimality replay")
-    result.add_argument("--replay-budget", type=int, help="independent replay limit (default: 100000)")
+    result.add_argument("--replay-budget", metavar="N", type=int,
+                        help="independent replay limit (default: 100000)")
     result.add_argument("--two-stack", action="store_true",
                         help="try the recognized bipartite-crossing candidate; requires an explicit object limit")
-    result.add_argument("--two-stack-max-objects", type=int,
+    result.add_argument("--two-stack-max-objects", metavar="N", type=int,
                         help="declared object-count limit for --two-stack or structure-corpus")
     result.add_argument("--json", action="store_true", default=False, help="emit the full result and evidence")
     return result

@@ -145,48 +145,55 @@ def _build_record(root: Path, args: argparse.Namespace) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(suggest_on_error=True, description=__doc__)
+    parser = argparse.ArgumentParser(suggest_on_error=True, prog="run.py composer", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     package_store = commands.add_parser("package-store", suggest_on_error=True,
                                        help="store a fixed native artifact and its exact content objects")
-    package_store.add_argument("source")
-    package_store.add_argument("--store", default="out/native-packages")
-    package_store.add_argument("--producer-image", help="existing one-package ELF to bind before storing")
-    package_store.add_argument("--producer-base", type=lambda value: int(value, 0),
+    package_store.add_argument("source", help="fixed package declaration")
+    package_store.add_argument("--store", metavar="DIR", default="out/native-packages",
+                               help="fixed package store (default %(default)s)")
+    package_store.add_argument("--producer-image", metavar="ELF",
+                               help="existing one-package ELF to bind before storing")
+    package_store.add_argument("--producer-base", metavar="ADDRESS", type=lambda value: int(value, 0),
                                help="package base in the producer ELF (decimal or 0x-prefixed)")
     fixed = commands.add_parser("compose-fixed", suggest_on_error=True,
                                help="compose stored fixed package bytes without re-lowering")
-    fixed.add_argument("source")
-    fixed.add_argument("--store", default="out/native-packages")
-    fixed.add_argument("--output", required=True)
+    fixed.add_argument("source", help="fixed composition recipe")
+    fixed.add_argument("--store", metavar="DIR", default="out/native-packages",
+                       help="fixed package store (default %(default)s)")
+    fixed.add_argument("--output", metavar="FILE", required=True, help="composed ELF image under out/")
     fixed_check = commands.add_parser("check-fixed", suggest_on_error=True,
                                      help="check existing fixed package image bytes without rebuilding")
-    fixed_check.add_argument("source")
-    fixed_check.add_argument("--store", default="out/native-packages")
-    fixed_check.add_argument("--image", required=True)
+    fixed_check.add_argument("source", help="fixed composition recipe")
+    fixed_check.add_argument("--store", metavar="DIR", default="out/native-packages",
+                             help="fixed package store (default %(default)s)")
+    fixed_check.add_argument("--image", metavar="ELF", required=True,
+                             help="existing fixed image to check")
     emit = commands.add_parser("compose", suggest_on_error=True, help="emit canonical graph bytes from a descriptor document")
-    emit.add_argument("source")
-    emit.add_argument("--output", required=True)
+    emit.add_argument("source", help="descriptor document")
+    emit.add_argument("--output", metavar="FILE", required=True, help="canonical graph file under out/")
     fixture = commands.add_parser("fixture", suggest_on_error=True, help="emit the reference's synthetic descriptor document")
-    fixture.add_argument("--output", required=True)
+    fixture.add_argument("--output", metavar="FILE", required=True,
+                         help="synthetic descriptor file under out/")
     commands.add_parser("bind-sources", suggest_on_error=True, help="regenerate declared composer/admission source inventories")
     project = commands.add_parser("project", suggest_on_error=True, help="emit checked production composition projections")
-    project.add_argument("source")
-    project.add_argument("--output", required=True)
+    project.add_argument("source", help="production composition declaration")
+    project.add_argument("--output", metavar="DIR", required=True,
+                         help="directory for the generated projections")
     island = commands.add_parser("island-binding", suggest_on_error=True,
                                  help="check composition island bindings and emit the devicetree node")
-    island.add_argument("source")
+    island.add_argument("source", help="composition declaration containing island bindings")
     island.add_argument("--standalone", action="store_true", help="wrap the node in a complete DTS")
     staged = commands.add_parser("bind-staged-boot-chain", suggest_on_error=True, help="inspect retained boot products into a historical candidate")
-    staged.add_argument("source")
-    staged.add_argument("--output", required=True)
+    staged.add_argument("source", help="production composition declaration")
+    staged.add_argument("--output", metavar="FILE", required=True, help="historical boot-chain candidate file")
     products = commands.add_parser("export-staged-boot-products", suggest_on_error=True, help="export inspected normal-stage product identities")
-    products.add_argument("source")
-    products.add_argument("--output", required=True)
+    products.add_argument("source", help="historical boot-chain candidate")
+    products.add_argument("--output", metavar="FILE", required=True, help="boot-product catalog file")
     mmode = commands.add_parser("export-staged-mmode", suggest_on_error=True, help="export complete retained M-mode stage bytes with unresolved installed mapping")
-    mmode.add_argument("source")
-    mmode.add_argument("--products", required=True)
-    mmode.add_argument("--output", required=True)
+    mmode.add_argument("source", help="historical boot-chain candidate")
+    mmode.add_argument("--products", metavar="FILE", required=True, help="boot-product catalog")
+    mmode.add_argument("--output", metavar="FILE", required=True, help="M-mode export record file")
     copy = commands.add_parser("export-staged-copy", suggest_on_error=True,
                                help="reassemble a retained copy-service development product")
     copy.add_argument("archive", type=Path, help="native retained Q25bb archive directory")
@@ -198,19 +205,20 @@ def main(argv: list[str] | None = None) -> int:
     qualified_copy.add_argument("target", type=Path, help="retained copy-package target directory")
     handoff = commands.add_parser("export-copy-handoff", suggest_on_error=True,
                                   help="lower current copy sources and join the retained private caller")
-    handoff.add_argument("--ccomp", required=True, type=Path)
-    handoff.add_argument("--output", required=True, help="fresh directory under out/")
+    handoff.add_argument("--ccomp", metavar="PATH", required=True, type=Path,
+                         help="contained compiler executable")
+    handoff.add_argument("--output", metavar="DIR", required=True, help="fresh directory under out/")
     installation = commands.add_parser("export-copy-install", suggest_on_error=True,
                                        help="check the standalone copy installation against retained Sail executions")
     installation.add_argument("--switched", action="store_true",
                               help="reconstruct the unprivileged client and protected switcher campaign")
     destination = installation.add_mutually_exclusive_group()
-    destination.add_argument("--output", help="publish a canonical report under out/")
+    destination.add_argument("--output", metavar="FILE", help="publish a canonical report under out/")
     destination.add_argument("--check", help="check an existing canonical report under out/")
     activation = commands.add_parser("inspect-copy-activation", suggest_on_error=True,
                                      help="inspect the exact retained copy-service ELF and Sail handoff")
-    activation.add_argument("elf", type=Path)
-    activation.add_argument("trace", type=Path)
+    activation.add_argument("elf", type=Path, help="retained copy-service ELF image")
+    activation.add_argument("trace", type=Path, help="Sail execution trace")
     activation.add_argument("--require-contained-code", action="store_true",
                             help="refuse executable authority extending beyond the loaded caller or service")
     for command in (copy, qualified_copy):
@@ -224,36 +232,45 @@ def main(argv: list[str] | None = None) -> int:
                                      help="bind qualified copy-service code and ABI to a production composition ELF")
         command.add_argument("--configuration", help="check composed package placement against this target memory map")
     select = commands.add_parser("check-staged-boot-product", suggest_on_error=True, help="replay a retained product selection against actual bytes")
-    select.add_argument("source")
-    select.add_argument("--products", required=True)
-    select.add_argument("--slot", required=True)
-    select.add_argument("--unit", required=True)
-    select.add_argument("--artifact", required=True)
+    select.add_argument("source", help="historical boot-chain candidate")
+    select.add_argument("--products", metavar="FILE", required=True, help="boot-product catalog")
+    select.add_argument("--slot", metavar="NAME", required=True,
+                        help="artifact slot in the boot product")
+    select.add_argument("--unit", metavar="NAME", required=True, help="unit in the selected slot")
+    select.add_argument("--artifact", metavar="FILE", required=True,
+                        help="consumer file to compare with the selected unit")
     check_project = commands.add_parser("check-project", suggest_on_error=True, help="regenerate and compare production projections")
-    check_project.add_argument("source", nargs="?", default=production.EXAMPLE)
-    check_project.add_argument("--output", default=production.GENERATED)
+    check_project.add_argument("source", nargs="?", default=production.EXAMPLE,
+                               help="production composition declaration")
+    check_project.add_argument("--output", metavar="DIR", default=production.GENERATED,
+                               help="directory of projections to check")
     for command, help_text in (
             ("compose-assembly", "write a placed assembly ELF with its graph and supervisor manifest"),
             ("build-record", "bind published projections and produced artifacts to the final image"),
             ("check-build-record", "revalidate a saved production build record against current bytes")):
         build = commands.add_parser(command, suggest_on_error=True, help=help_text)
-        build.add_argument("source")
-        build.add_argument("--projections", default=production.GENERATED)
-        build.add_argument("--graph", required=True)
-        build.add_argument("--image", required=True)
+        build.add_argument("source", help="production composition declaration")
+        build.add_argument("--projections", metavar="DIR", default=production.GENERATED,
+                           help="published projection directory")
+        build.add_argument("--graph", metavar="FILE", required=True, help="canonical graph bytes")
+        build.add_argument("--image", metavar="ELF", required=True,
+                           help="output ELF under out/" if command == "compose-assembly" else "existing ELF image")
         if command != "check-build-record":
-            build.add_argument("--artifacts", required=True, help="JSON object mapping runtime slots to paths")
+            build.add_argument("--artifacts", metavar="FILE", required=True,
+                               help="JSON object mapping runtime slots to paths")
             if command == "build-record":
-                build.add_argument("--output", required=True)
+                build.add_argument("--output", metavar="FILE", required=True,
+                                   help="build record file under out/")
         else:
-            build.add_argument("--record", required=True)
+            build.add_argument("--record", metavar="FILE", required=True,
+                               help="saved production build record")
             observation = build.add_mutually_exclusive_group()
             observation.add_argument("--installed-layout", action="store_true",
                                      help="inventory all physical loads against a fully placed boot recipe")
             observation.add_argument("--installed-assembly", action="store_true",
                                      help="also compare reassembled bound products with every member load")
     promote = commands.add_parser("promote", suggest_on_error=True, help="check production admission readiness (currently refused)")
-    promote.add_argument("source")
+    promote.add_argument("source", help="production composition declaration")
     commands.add_parser("compare", suggest_on_error=True, help="compare the executable filter with source predicate readings")
     commands.add_parser("prove", suggest_on_error=True, help="compile finite equalities in the native guest lane")
     args = parser.parse_args(argv)

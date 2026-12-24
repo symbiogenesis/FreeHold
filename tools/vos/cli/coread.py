@@ -175,7 +175,8 @@ def _bless(root: Path, idents: list[str], everything: bool) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        suggest_on_error=True, description="Read a register entry against its prose, and record it.")
+        suggest_on_error=True, prog="run.py coread",
+        description="Compare a register entry with its cited prose and record agreement.")
     parser.add_argument("--show", nargs="*", metavar="ID",
                         help="print these pairs' two sides against each other")
     parser.add_argument("--where", nargs="*", metavar="ID",

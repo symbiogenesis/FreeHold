@@ -1781,17 +1781,19 @@ def _needs_repair(selected: list[Case], shard: Shard | None,
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        suggest_on_error=True, description="Seed each checker rule a defect it must report.")
+        suggest_on_error=True, prog="run.py selftest",
+        description="Check that each rule detects its seeded defects.")
     selection = parser.add_mutually_exclusive_group()
-    selection.add_argument("--rule", help="run one rule's case only")
+    selection.add_argument("--rule", metavar="ID",
+                           help="run the mutation cases for one checker rule, such as K-110")
     selection.add_argument("--shard", type=sharding.parse, metavar="INDEX/TOTAL",
                            help="run a disjoint partition of cases, without the repair path, "
                                 "which --repair-only runs")
     selection.add_argument("--repair-only", action="store_true",
                            help="run the repair path beside the unmutated baseline, and no case")
-    parser.add_argument("--jobs", type=int, default=_DEFAULT_JOBS,
+    parser.add_argument("--jobs", metavar="N", type=int, default=_DEFAULT_JOBS,
                         help="how many sandboxes run cases at once")
-    parser.add_argument("--sandbox", type=Path, default=None,
+    parser.add_argument("--sandbox", metavar="DIR", type=Path, default=None,
                         help="where the sandboxes are built "
                              "(default: a private directory for this run)")
     parser.add_argument("--keep", action="store_true",

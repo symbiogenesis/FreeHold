@@ -250,12 +250,13 @@ def _selective_delivery_remains_valid() -> None:
 
 
 def _cli_reports_bounded_scope() -> None:
-    output = StringIO()
-    with redirect_stdout(output):
-        status = cli.main(["qualify", "--max-n", "2", "--json"])
-    result = json.loads(output.getvalue())
-    ensure(status == 0 and result["max_n"] == 2 and result["policies"] == 5,
-           "CLI lost its enumerated bounds or verdict")
+    for option in ("--witness-limit", "--max-n"):
+        output = StringIO()
+        with redirect_stdout(output):
+            status = cli.main(["qualify", option, "2", "--json"])
+        result = json.loads(output.getvalue())
+        ensure(status == 0 and result["max_n"] == 2 and result["policies"] == 5,
+               f"{option} lost its enumerated bounds or verdict")
     output = StringIO()
     with redirect_stdout(output):
         status = cli.main(["qualify", "--max-n", "1"])

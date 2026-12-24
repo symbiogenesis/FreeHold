@@ -484,7 +484,8 @@ def run(root: Path) -> Reporter:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        suggest_on_error=True, description="Typecheck and lint this repository's own tools.")
+        suggest_on_error=True, prog="run.py typecheck",
+        description="Typecheck and lint this repository's own tools.")
     parser.parse_args(argv)
 
     report = run(corpus_mod.find_root())

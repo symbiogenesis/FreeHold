@@ -8,7 +8,7 @@ from vos import corpus, revocation
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(suggest_on_error=True, description=__doc__)
+    parser = argparse.ArgumentParser(suggest_on_error=True, prog="run.py revocation", description=__doc__)
     parser.add_argument("--json", action="store_true", help="emit machine-readable evidence")
     args = parser.parse_args(argv)
     try:

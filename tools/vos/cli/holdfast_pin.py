@@ -465,18 +465,26 @@ def _add_replay_flags(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--holdfast", help="path to HoldFast repository (defaults to sibling HoldFast)")
     parser.add_argument("--revision", help="target HoldFast commit/ref (defaults to HEAD)")
     parser.add_argument("--date", help="YYYYMMDD bundle date suffix (defaults to today)")
-    parser.add_argument("--only", action="append", choices=holdfast_pin.REPLAY_KINDS)
-    parser.add_argument("--staging-dir", default="out/holdfast-pin-staging")
-    parser.add_argument("--lane", default="/root/build/holdfast-pin-update")
+    parser.add_argument("--only", action="append", choices=holdfast_pin.REPLAY_KINDS,
+                        help="replay only these pilot cases (repeatable)")
+    parser.add_argument("--staging-dir", metavar="DIR", default="out/holdfast-pin-staging",
+                        help="directory for bundle members and staging.json")
+    parser.add_argument("--lane", metavar="DIR", default="/root/build/holdfast-pin-update",
+                        help="native guest replay working directory")
     parser.add_argument(
-        "--compiler",
+        "--compiler", metavar="PATH", help="qualified contained compiler executable",
         default=holdfast_pin.DEFAULT_REPLAY_COMPILER,
     )
-    parser.add_argument("--simulator-build", default="/root/build/q25b-simulator-1125/build")
-    parser.add_argument("--menhir-cache", default="/root/build/holdfast-menhir-fork")
-    parser.add_argument("--cc", default="/usr/bin/aarch64-linux-gnu-gcc-15")
-    parser.add_argument("--acknowledge-license-change", action="store_true")
-    parser.add_argument("--allow-gallina-change", action="store_true")
+    parser.add_argument("--simulator-build", metavar="DIR", default="/root/build/q25b-simulator-1125/build",
+                        help="directory containing the built simulator")
+    parser.add_argument("--menhir-cache", metavar="DIR", default="/root/build/holdfast-menhir-fork",
+                        help="directory containing the pinned Menhir fork archive")
+    parser.add_argument("--cc", metavar="PATH", default="/usr/bin/aarch64-linux-gnu-gcc-15",
+                        help="AArch64 C compiler executable")
+    parser.add_argument("--acknowledge-license-change", action="store_true",
+                        help="acknowledge reviewed changes to licensing or the Menhir fork")
+    parser.add_argument("--allow-gallina-change", action="store_true",
+                        help="allow reviewed Gallina changes during replay")
     parser.add_argument(
         "--fresh",
         action="store_true",
@@ -518,7 +526,8 @@ def main(argv: list[str] | None = None) -> int:
         help="assemble, scalar-profile-check, and export a fixed package for protected packet code",
     )
     p_pkg.add_argument("--protected-dir", required=True, help="protected-entry build/bundle directory")
-    p_pkg.add_argument("--configuration", default="model/config/verifiedos.json")
+    p_pkg.add_argument("--configuration", metavar="FILE", default="model/config/verifiedos.json",
+                       help="target memory map configuration")
     p_pkg.add_argument("--expected-revision", help="optional expected 40-char HoldFast producer revision")
     p_pkg.add_argument(
         "--active-q25ba", action="store_true",
@@ -542,8 +551,10 @@ def main(argv: list[str] | None = None) -> int:
     p_sync = sub.add_parser("sync", help="rewrite pinned HoldFast URLs and pin lines in pinned docs")
     p_sync.add_argument("--revision", help="override target HoldFast commit/ref")
     p_sync.add_argument("--holdfast", help="path to HoldFast repository when checking --revision")
-    p_sync.add_argument("--acknowledge-license-change", action="store_true")
-    p_sync.add_argument("--dry-run", action="store_true")
+    p_sync.add_argument("--acknowledge-license-change", action="store_true",
+                        help="acknowledge reviewed changes to licensing or the Menhir fork")
+    p_sync.add_argument("--dry-run", action="store_true",
+                        help="show which documents would change without writing them")
     p_sync.add_argument("--check", action="store_true", help="exit nonzero if any document would change")
 
     p_replay = sub.add_parser("replay", help="run Q35, Q25ba, and Q25bb replays in WSL and stage bundles")

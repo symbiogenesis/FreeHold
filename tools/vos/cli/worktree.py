@@ -302,20 +302,22 @@ def _format_plain(result: Mapping[str, object] | Sequence[Mapping[str, object]])
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(suggest_on_error=True, description=__doc__)
+    parser = argparse.ArgumentParser(suggest_on_error=True, prog="run.py worktree", description=__doc__)
     subs = parser.add_subparsers(dest="command", required=True)
     listing = subs.add_parser("list", suggest_on_error=True, help="show primary, default directory and registered worktrees")
     creating = subs.add_parser("create", suggest_on_error=True, help="provision one or more fresh lanes at an explicit base commit")
-    creating.add_argument("lanes", nargs="+", metavar="lane")
+    creating.add_argument("lanes", nargs="+", metavar="lane",
+                          help="fresh lowercase lane names with optional digits and interior hyphens")
     verifying = subs.add_parser("verify", suggest_on_error=True, help="verify an assigned registered checkout")
-    verifying.add_argument("path", type=Path)
+    verifying.add_argument("path", type=Path, help="registered worktree to verify")
     verifying.add_argument("--exact", action="store_true", help="require HEAD equal to --base")
     for sub in (creating, verifying):
-        sub.add_argument("--base", required=True, help="expected base commit revision")
-        sub.add_argument("--branch", help="fresh branch name (create), or expected branch (verify)")
+        sub.add_argument("--base", metavar="REVISION", required=True, help="expected base commit revision")
+        sub.add_argument("--branch", metavar="NAME",
+                         help="fresh branch name (create), or expected branch (verify)")
     for sub in (listing, creating, verifying):
         sub.add_argument("--json", action="store_true", help="emit machine-readable absolute paths")
-        sub.add_argument("--repo", type=Path,
+        sub.add_argument("--repo", metavar="PATH", type=Path,
                          help="explicit repository checkout, including a contained compiler; "
                               "defaults to this FreeHold checkout")
     args = parser.parse_args(argv)

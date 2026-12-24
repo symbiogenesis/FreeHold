@@ -16,7 +16,8 @@ def main(argv: list[str] | None = None) -> int:
                                  ("symbol", "find an exact symbol across kinds and clauses"),
                                  ("references", "find compiler-recorded incoming links")):
         command = commands.add_parser(operation, suggest_on_error=True, help=help_text)
-        command.add_argument("query", metavar="QUERY" if operation == "search" else "NAME")
+        command.add_argument("query", metavar="QUERY" if operation == "search" else "NAME",
+                             help="search words" if operation == "search" else "exact Sail symbol name")
         command.add_argument("--json", action="store_true", help="versioned JSON Schema output")
         command.add_argument("--limit", type=int, default=5, help="result bound, 1..50 (default: 5)")
         command.add_argument("--max-chars", type=int, default=1600,

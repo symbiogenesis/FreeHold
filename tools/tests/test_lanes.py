@@ -1,15 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The two lanes as one command surface, held to the declaration that makes it one.
+"""Check every host exception against the command's actual handler or help text.
 
-[vos/commands.py](../vos/commands.py) says which subcommands of a guest
-command answer on either lane, and `run.py` reads that `host_ok` set to decide whether
-to re-launch into WSL. A declaration like that is worth having only if the command it
-names answers where it says it does, and for as long as `model.py` loaded the build
-environment before it dispatched, the set was true of `run.py` and false of the module
-behind it: three of its members printed *the model loops run inside WSL* on the lane the
-table declared them answerable on. What is held here is that claim at the seam where it
-broke, for every member of every set: each declared subcommand is dispatched in this
-process, on whichever lane this process is, and has to answer.
+The [command table](../vos/commands.py#COMMANDS) declares which subcommands
+and help flags bypass WSL. Each must work on both platforms. This also checks
+the handler's own toolchain selection after dispatch.
 
 Operational declarations are exercised with arguments that reach their handlers:
 argparse's successful help exit alone cannot establish a handler's lane. Explicit
@@ -71,12 +65,10 @@ from vos.commands import COMMANDS, LANE_REFERENCE, help_declarations, lane_refer
 _ROOT = TOOLS.parent
 _README = TOOLS / "README.md"
 
-# Every command carrying a `host_ok` set, imported once here. The dispatch a case makes
-# is this module's `main(argv)`, which is exactly what `run.py` calls once it has
-# declined to hop.
+# Import each command with host exceptions once, as the dispatcher does.
 _MODULES: dict[str, ModuleType] = {
     command.name: import_module(command.module)
-    for command in COMMANDS if command.host_ok
+    for command in COMMANDS if command.host_exceptions
 }
 
 # What one declared subcommand has to be handed to reach its handler. A scratch
@@ -749,7 +741,7 @@ _READS_A_GITLINK: frozenset[tuple[str, str]] = frozenset({("rtl", "filelist")})
 
 
 def _declared() -> set[tuple[str, str]]:
-    return {(command.name, sub) for command in COMMANDS for sub in command.host_ok}
+    return {(command.name, sub) for command in COMMANDS for sub in command.host_exceptions}
 
 
 def _every_declaration_has_a_run() -> None:
@@ -831,9 +823,23 @@ def _declared_subcommands_answer_on_this_lane() -> None:
                    f"`run.py {name} {sub}` exited {code}: {said[-400:]!r}")
 
 
-def _run_py_hops_on_exactly_the_rest() -> None:
+def _subcommand_help_includes_command_name() -> None:
+    for name, subcommand in (("model", "asm"), ("composer", "compose"), ("testrig", "adapt")):
+        output = io.StringIO()
+        with redirect_stdout(output):
+            try:
+                _MODULES[name].main([subcommand, "--help"])
+            except SystemExit as error:
+                ensure(error.code == 0, f"{name} {subcommand} --help failed")
+            else:
+                raise AssertionError(f"{name} {subcommand} --help did not exit after printing usage")
+        expected = f"usage: run.py {name} {subcommand} "
+        ensure(expected in output.getvalue(), f"missing {expected!r} in {output.getvalue()!r}")
+
+
+def _guest_routing_matches_declarations() -> None:
     for command in COMMANDS:
-        for sub in sorted(command.host_ok):
+        for sub in sorted(command.host_exceptions):
             ensure(not command.guest_only([sub]),
                    f"`run.py {command.name} {sub}` is declared answerable here and "
                    f"must not be re-launched into the guest")
@@ -856,7 +862,7 @@ def _wsl_retry_preserves_arguments() -> None:
         out, err = io.StringIO(), io.StringIO()
         with (patch.object(runner.subprocess, "run", side_effect=OSError("WSL unavailable")),
               redirect_stdout(out), redirect_stderr(err)):
-            code = runner._in_guest(_ROOT, command, arguments)
+            code = runner._run_in_wsl(_ROOT, command, arguments)
         marker = "run it inside WSL as: "
         ensure(code == 1 and out.getvalue() == "" and marker in err.getvalue(),
                "unreachable WSL must fail with a retry on stderr")
@@ -878,7 +884,8 @@ def cases() -> list[Case]:
     return [
         Case("every-declaration-has-a-run", _every_declaration_has_a_run),
         Case("declared-subcommands-answer", _declared_subcommands_answer_on_this_lane),
-        Case("hops-on-exactly-the-rest", _run_py_hops_on_exactly_the_rest),
+        Case("subcommand-help-includes-command-name", _subcommand_help_includes_command_name),
+        Case("guest-routing-matches-declarations", _guest_routing_matches_declarations),
         Case("wsl-retry-preserves-arguments", _wsl_retry_preserves_arguments),
         Case("readme-names-every-declaration", _readme_names_every_declaration),
     ]

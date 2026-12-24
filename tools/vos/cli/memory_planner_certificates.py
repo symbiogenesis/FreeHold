@@ -207,19 +207,27 @@ def read_json(path: Path, inputs: dict[str, str]) -> object:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(suggest_on_error=True, description=__doc__)
+    parser = argparse.ArgumentParser(suggest_on_error=True, prog="run.py memory-certificates", description=__doc__)
     parser.add_argument("action", choices=("setup", "demo", "encode", "certify", "verify", "proof"))
-    parser.add_argument("--instance", type=Path)
-    parser.add_argument("--candidate", type=Path)
-    parser.add_argument("--lrat", type=Path)
-    parser.add_argument("--evidence", type=Path)
-    parser.add_argument("--bound", type=int)
-    parser.add_argument("--pool-limits", type=Path)
-    parser.add_argument("--conflict-budget", type=int, default=10000)
-    parser.add_argument("--timeout", type=int, default=30)
-    parser.add_argument("--max-domain-values", type=int, default=4096)
-    parser.add_argument("--dimacs", action="store_true", help="encode: write DIMACS instead of JSON")
-    parser.add_argument("--json", action="store_true")
+    parser.add_argument("--instance", metavar="FILE", type=Path, help="portable planning instance JSON")
+    parser.add_argument("--candidate", metavar="FILE", type=Path,
+                        help="candidate placement JSON used to derive the strict objective bound")
+    parser.add_argument("--lrat", metavar="FILE", type=Path,
+                        help="certificate supplied to certify by an external producer")
+    parser.add_argument("--evidence", metavar="FILE", type=Path,
+                        help="saved certificate receipt JSON for verify")
+    parser.add_argument("--bound", metavar="BYTES", type=int,
+                        help="upper bound on total pool height for encode")
+    parser.add_argument("--pool-limits", metavar="FILE", type=Path,
+                        help="JSON object with a limit for every pool")
+    parser.add_argument("--conflict-budget", metavar="N", type=int, default=10000,
+                        help="solver conflict limit (default %(default)s)")
+    parser.add_argument("--timeout", metavar="SECONDS", type=int, default=30,
+                        help="wall-clock time limit (default %(default)s)")
+    parser.add_argument("--max-domain-values", metavar="N", type=int, default=4096,
+                        help="finite domain size limit (default %(default)s)")
+    parser.add_argument("--dimacs", action="store_true", help="write DIMACS when encoding")
+    parser.add_argument("--json", action="store_true", help="request the default JSON output")
     args = parser.parse_args(argv)
     inputs: dict[str, str] = {}
     try:

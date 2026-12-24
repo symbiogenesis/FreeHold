@@ -1,23 +1,19 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""The one way into this repository's tools.
+"""FreeHold build and validation tools.
 
-    python tools/run.py                      prepare instructions, then every host gate
+    python tools/run.py                      run the default host gates
     python tools/run.py --fix                also repair derived artifacts, then validate
-    python tools/run.py --check --tests      complete read-only CI validation
+    python tools/run.py --check --tests      include the tools' behavioral tests
     python tools/run.py check                one gate alone, after a document edit
     python tools/run.py coread --show R-15-073c
     python tools/run.py model build          dispatched into WSL from here
     python tools/run.py evidence             the whole exit-evidence sweep
 
-[vos/commands.py](vos/commands.py#COMMANDS) defines the command table;
-`run.py <name> --help` prints that command's help. With no command name, `run.py`
-runs the [`gate`](vos/cli/gate.py#main) wave, forwarding any flags (such as `--fix`).
-
-Document gates run on the host; model, RTL, generator, and prover commands run in WSL.
-When a guest-only command is invoked on Windows, `run.py` re-launches it in WSL
-automatically. Subcommands that can run on the host are listed in `Command.host_ok`
-(see [tools/README.md](README.md)).
+The [command table](vos/commands.py#COMMANDS) lists commands, execution lanes
+and host exceptions. On Windows, guest commands run in WSL unless the first
+argument selects a host-compatible subcommand or help flag.
+With no command name, [gate](vos/cli/gate.py#main) receives all flags.
 
 Arguments after the command name are passed verbatim to that command's `main(argv)`.
 Exit 0 is clean and 1 is a finding. The repository root is resolved from this file's
@@ -48,12 +44,12 @@ from vos import corpus as corpus_mod
 from vos import toolenv
 from vos.commands import BY_NAME, COMMANDS, Command
 
-type Main = Callable[[list[str]], int]
+type CommandMain = Callable[[list[str]], int]
 
 # WSL invocation prefix. Uses the toolchain's default distribution; see
 # [the host selection guidance](README.md#running-them). `-B` keeps the outer
 # pre-bootstrap interpreter from writing `.pyc` files back across `/mnt/`.
-GUEST = ("wsl", "-u", "root", "-e", "python3", "-B", "tools/run.py")
+WSL_COMMAND_PREFIX = ("wsl", "-u", "root", "-e", "python3", "-B", "tools/run.py")
 
 
 def _utf8_output() -> None:
@@ -66,21 +62,21 @@ def _utf8_output() -> None:
 def _usage() -> str:
     """Format the command table and lane annotations for `--help`."""
     width = max(len(command.name) for command in COMMANDS)
-    lines = [__doc__.split("\n\n")[0], "", "commands:"]
+    lines = [__doc__.split("\n\n")[0], "", "usage: run.py [command] [options]", "", "commands:"]
     for command in COMMANDS:
         lane = "" if command.lane == "host" else "  [wsl]"
-        lines.append(f"  {command.name:<{width}}  {command.decides}{lane}")
+        lines.append(f"  {command.name:<{width}}  {command.summary}{lane}")
     lines += ["",
-              "`run.py <command> --help` is that command's own help.",
-              "A [wsl] command asked for here is re-launched in the guest."]
+              "Run `run.py <command> --help` for options. The default command is gate.",
+              "On Windows, [wsl] commands run in WSL by default."]
     return "\n".join(lines)
 
 
-def _in_guest(root: Path, command: Command, argv: list[str]) -> int:
+def _run_in_wsl(root: Path, command: Command, argv: list[str]) -> int:
     """Re-launch a guest command through WSL from the repository root."""
     print(f"== {command.name} runs in WSL; re-launching there", file=sys.stderr, flush=True)
     try:
-        return subprocess.run([*GUEST, command.name, *argv],
+        return subprocess.run([*WSL_COMMAND_PREFIX, command.name, *argv],
                               cwd=root, check=False).returncode
     except OSError as err:
         retry = shlex.join(["python3", "tools/run.py", command.name, *argv])
@@ -98,21 +94,24 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     # With no command name (or only flags), dispatch to `gate`.
-    name, rest = ("gate", args) if not args or args[0].startswith("-") else (args[0], args[1:])
+    if not args or args[0].startswith("-"):
+        command_name, command_args = "gate", args
+    else:
+        command_name, command_args = args[0], args[1:]
 
-    command = BY_NAME.get(name)
+    command = BY_NAME.get(command_name)
     if command is None:
-        print(f"no such command: {name}\n\n{_usage()}", file=sys.stderr)
+        print(f"no such command: {command_name}\n\n{_usage()}", file=sys.stderr)
         return 2
 
     root = corpus_mod.find_root()
-    if command.guest_only(rest) and sys.platform == "win32":
-        return _in_guest(root, command, rest)
+    if command.guest_only(command_args) and sys.platform == "win32":
+        return _run_in_wsl(root, command, command_args)
 
-    if (code := toolenv.bootstrap(root, args)) is not None:
-        return code
+    if (bootstrap_status := toolenv.bootstrap(root, args)) is not None:
+        return bootstrap_status
 
-    if name in {"memory-planner", "memory-certificates", "memory-candidates", "test", "typecheck"}:
+    if command_name in {"memory-planner", "memory-certificates", "memory-candidates", "test", "typecheck"}:
         from vos import arenaplan_pin
 
         try:
@@ -123,7 +122,7 @@ def main(argv: list[str] | None = None) -> int:
             return 1
 
     module = import_module(command.module)
-    return cast("Main", module.main)(rest)
+    return cast("CommandMain", module.main)(command_args)
 
 
 if __name__ == "__main__":
