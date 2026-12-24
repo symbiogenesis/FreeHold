@@ -108,31 +108,31 @@ class Execution:
         return self.halt == 0
 
 
-def _u(data: bytes, at: int, size: int) -> int:
-    return int.from_bytes(data[at:at + size], "little")
+def _read_uint_le(data: bytes, offset: int, size_bytes: int) -> int:
+    return int.from_bytes(data[offset:offset + size_bytes], "little")
 
 
 def encode_v2(packet: Execution) -> bytes:
     """Encode a v2 execution packet with its announced extensions in wire order."""
     if packet.wire != 2:
         raise ValueError(f"the v2 encoder received a v{packet.wire} execution packet")
-    available = 0
+    extension_mask = 0
     extensions = bytearray()
     if packet.integer_present:
-        available |= 1 << AVAILABLE_INTEGER
+        extension_mask |= 1 << AVAILABLE_INTEGER
         extensions += pack("<8s3Q4B4x", MAGIC_INTEGER, packet.rd_wdata, packet.rs1_rdata,
                            packet.rs2_rdata, packet.rd_addr, packet.rs1_addr, packet.rs2_addr,
                            packet.rd_tag)
     if packet.memory_present:
-        available |= 1 << AVAILABLE_MEMORY
+        extension_mask |= 1 << AVAILABLE_MEMORY
         extensions += pack("<8s32s32s2IQ", MAGIC_MEMORY, packet.mem_rdata.to_bytes(32, "little"),
                            packet.mem_wdata.to_bytes(32, "little"), packet.mem_rmask,
                            packet.mem_wmask, packet.mem_addr)
     # The 32-bit canonical instruction is zero-extended in the 64-bit wire field.
-    head = pack("<8s2QI4x5B3x3Q", MAGIC_V2, EXEC_V2_BYTES + len(extensions), packet.order,
+    header = pack("<8s2QI4x5B3x3Q", MAGIC_V2, EXEC_V2_BYTES + len(extensions), packet.order,
                 packet.insn, packet.trap, packet.halt, packet.intr, packet.mode, packet.ixl,
-                packet.pc_rdata, packet.pc_wdata, available)
-    return head + extensions
+                packet.pc_rdata, packet.pc_wdata, extension_mask)
+    return header + extensions
 
 
 def _read_dii(sock: socket.socket) -> bytes:
@@ -155,27 +155,27 @@ def serve_v2(sock: socket.socket, inject: Callable[[int, int], Execution],
     The caller owns the socket and supplies the instruction and complete core
     reset operations. Protocol and core failures propagate to that caller.
     """
-    selected = False
-    support = bytes(EXEC_V1_BYTES - 2) + bytes((HALT_V2_CAPABLE, 0))
-    halt = encode_v2(Execution(wire=2, halt=1))
+    version_selected = False
+    probe_reply = bytes(EXEC_V1_BYTES - 2) + bytes((HALT_V2_CAPABLE, 0))
+    halt_packet = encode_v2(Execution(wire=2, halt=1))
     while data := _read_dii(sock):
-        word, time, command = _u(data, 0, 4), _u(data, 4, 2), data[6]
+        word, wire_time, command = _read_uint_le(data, 0, 4), _read_uint_le(data, 4, 2), data[6]
         if command == CMD_END_OF_TRACE and word == VERSION_PROBE:
-            sock.sendall(support)
+            sock.sendall(probe_reply)
         elif command == CMD_SET_VERSION:
             if word != 2:
                 raise ValueError(f"unsupported RVFI-DII wire version: {word}")
             sock.sendall(VERSION_REPLY + word.to_bytes(8, "little"))
-            selected = True
+            version_selected = True
         elif command not in (CMD_INSTRUCTION, CMD_END_OF_TRACE):
             raise ValueError(f"unknown RVFI-DII command: {command:#x}")
-        elif not selected:
+        elif not version_selected:
             raise ValueError("RVFI-DII execution requires wire version 2 selection")
         elif command == CMD_END_OF_TRACE:
-            sock.sendall(halt)
+            sock.sendall(halt_packet)
             reset()
         else:
-            sock.sendall(encode_v2(inject(word, time)))
+            sock.sendall(encode_v2(inject(word, wire_time)))
 
 
 def decode_v1(data: bytes) -> Execution:
@@ -184,24 +184,24 @@ def decode_v1(data: bytes) -> Execution:
         raise ValueError(f"a v1 execution packet is {EXEC_V1_BYTES} bytes, got {len(data)}")
     return Execution(
         wire=1,
-        order=_u(data, 0, 8),
-        pc_rdata=_u(data, 8, 8),
-        pc_wdata=_u(data, 16, 8),
-        insn=_u(data, 24, 8) & 0xFFFFFFFF,
-        rs1_rdata=_u(data, 32, 8),
-        rs2_rdata=_u(data, 40, 8),
-        rd_wdata=_u(data, 48, 8),
-        mem_addr=_u(data, 56, 8),
-        mem_rdata=_u(data, 64, 8),
-        mem_wdata=_u(data, 72, 8),
-        mem_rmask=_u(data, 80, 1),
-        mem_wmask=_u(data, 81, 1),
-        rs1_addr=_u(data, 82, 1),
-        rs2_addr=_u(data, 83, 1),
-        rd_addr=_u(data, 84, 1),
-        trap=_u(data, 85, 1),
-        halt=_u(data, 86, 1),
-        intr=_u(data, 87, 1),
+        order=_read_uint_le(data, 0, 8),
+        pc_rdata=_read_uint_le(data, 8, 8),
+        pc_wdata=_read_uint_le(data, 16, 8),
+        insn=_read_uint_le(data, 24, 8) & 0xFFFFFFFF,
+        rs1_rdata=_read_uint_le(data, 32, 8),
+        rs2_rdata=_read_uint_le(data, 40, 8),
+        rd_wdata=_read_uint_le(data, 48, 8),
+        mem_addr=_read_uint_le(data, 56, 8),
+        mem_rdata=_read_uint_le(data, 64, 8),
+        mem_wdata=_read_uint_le(data, 72, 8),
+        mem_rmask=_read_uint_le(data, 80, 1),
+        mem_wmask=_read_uint_le(data, 81, 1),
+        rs1_addr=_read_uint_le(data, 82, 1),
+        rs2_addr=_read_uint_le(data, 83, 1),
+        rd_addr=_read_uint_le(data, 84, 1),
+        trap=_read_uint_le(data, 85, 1),
+        halt=_read_uint_le(data, 86, 1),
+        intr=_read_uint_le(data, 87, 1),
         integer_present=True,
         memory_present=True,
     )
@@ -213,72 +213,72 @@ def v2_trace_size(head: bytes) -> int:
         raise ValueError(f"a v2 packet's head is {EXEC_V2_BYTES} bytes, got {len(head)}")
     if head[0:8] != MAGIC_V2:
         raise ValueError(f"a v2 packet opens with {MAGIC_V2!r}, got {head[0:8]!r}")
-    return _u(head, 8, 8)
+    return _read_uint_le(head, 8, 8)
 
 
 def decode_v2(data: bytes) -> Execution:
     """Decode a v2 execution packet (`rvfi_dii_v2.sail`) and its attached extensions."""
-    size = v2_trace_size(data)
-    if len(data) != size:
-        raise ValueError(f"a v2 packet states {size} bytes and {len(data)} arrived")
+    packet_bytes = v2_trace_size(data)
+    if len(data) != packet_bytes:
+        raise ValueError(f"a v2 packet states {packet_bytes} bytes and {len(data)} arrived")
 
-    available = _u(data, 56, 8)
-    basic, pc = 16, 40
+    extension_mask = _read_uint_le(data, 56, 8)
+    basic_offset, pc_offset = 16, 40
     packet = Execution(
         wire=2,
-        order=_u(data, basic + 0, 8),
-        insn=_u(data, basic + 8, 8) & 0xFFFFFFFF,
-        trap=_u(data, basic + 16, 1),
-        halt=_u(data, basic + 17, 1),
-        intr=_u(data, basic + 18, 1),
-        mode=_u(data, basic + 19, 1),
-        ixl=_u(data, basic + 20, 1),
-        pc_rdata=_u(data, pc + 0, 8),
-        pc_wdata=_u(data, pc + 8, 8),
-        integer_present=bool((available >> AVAILABLE_INTEGER) & 1),
-        memory_present=bool((available >> AVAILABLE_MEMORY) & 1),
+        order=_read_uint_le(data, basic_offset + 0, 8),
+        insn=_read_uint_le(data, basic_offset + 8, 8) & 0xFFFFFFFF,
+        trap=_read_uint_le(data, basic_offset + 16, 1),
+        halt=_read_uint_le(data, basic_offset + 17, 1),
+        intr=_read_uint_le(data, basic_offset + 18, 1),
+        mode=_read_uint_le(data, basic_offset + 19, 1),
+        ixl=_read_uint_le(data, basic_offset + 20, 1),
+        pc_rdata=_read_uint_le(data, pc_offset + 0, 8),
+        pc_wdata=_read_uint_le(data, pc_offset + 8, 8),
+        integer_present=bool((extension_mask >> AVAILABLE_INTEGER) & 1),
+        memory_present=bool((extension_mask >> AVAILABLE_MEMORY) & 1),
     )
 
-    at = EXEC_V2_BYTES
+    extension_offset = EXEC_V2_BYTES
     if packet.integer_present:
-        packet = _with_integer(packet, data[at:at + EXT_INTEGER_BYTES])
-        at += EXT_INTEGER_BYTES
+        packet = _decode_integer_extension(packet, data[extension_offset:extension_offset + EXT_INTEGER_BYTES])
+        extension_offset += EXT_INTEGER_BYTES
     if packet.memory_present:
-        packet = _with_memory(packet, data[at:at + EXT_MEMACCESS_BYTES])
-        at += EXT_MEMACCESS_BYTES
-    if at != size:
-        raise ValueError(f"a v2 packet states {size} bytes and its extensions end at {at}")
+        packet = _decode_memory_extension(packet, data[extension_offset:extension_offset + EXT_MEMACCESS_BYTES])
+        extension_offset += EXT_MEMACCESS_BYTES
+    if extension_offset != packet_bytes:
+        raise ValueError(f"a v2 packet states {packet_bytes} bytes and its extensions end at {extension_offset}")
     return packet
 
 
-def _with_integer(packet: Execution, ext: bytes) -> Execution:
-    if len(ext) != EXT_INTEGER_BYTES or ext[0:8] != MAGIC_INTEGER:
+def _decode_integer_extension(packet: Execution, extension: bytes) -> Execution:
+    if len(extension) != EXT_INTEGER_BYTES or extension[0:8] != MAGIC_INTEGER:
         raise ValueError(f"the integer extension is {EXT_INTEGER_BYTES} bytes opening "
-                         f"{MAGIC_INTEGER!r}, got {len(ext)} bytes opening {ext[0:8]!r}")
+                         f"{MAGIC_INTEGER!r}, got {len(extension)} bytes opening {extension[0:8]!r}")
     return replace(
         packet,
-        rd_wdata=_u(ext, 8, 8),
-        rs1_rdata=_u(ext, 16, 8),
-        rs2_rdata=_u(ext, 24, 8),
-        rd_addr=_u(ext, 32, 1),
-        rs1_addr=_u(ext, 33, 1),
-        rs2_addr=_u(ext, 34, 1),
+        rd_wdata=_read_uint_le(extension, 8, 8),
+        rs1_rdata=_read_uint_le(extension, 16, 8),
+        rs2_rdata=_read_uint_le(extension, 24, 8),
+        rd_addr=_read_uint_le(extension, 32, 1),
+        rs1_addr=_read_uint_le(extension, 33, 1),
+        rs2_addr=_read_uint_le(extension, 34, 1),
         # Bit 280 (byte 35, bit 0) carries destination capability tag `rd_tag` (R-15-007i).
-        rd_tag=bool(ext[35] & 1),
+        rd_tag=bool(extension[35] & 1),
     )
 
 
-def _with_memory(packet: Execution, ext: bytes) -> Execution:
-    if len(ext) != EXT_MEMACCESS_BYTES or ext[0:8] != MAGIC_MEMORY:
+def _decode_memory_extension(packet: Execution, extension: bytes) -> Execution:
+    if len(extension) != EXT_MEMACCESS_BYTES or extension[0:8] != MAGIC_MEMORY:
         raise ValueError(f"the memory extension is {EXT_MEMACCESS_BYTES} bytes opening "
-                         f"{MAGIC_MEMORY!r}, got {len(ext)} bytes opening {ext[0:8]!r}")
+                         f"{MAGIC_MEMORY!r}, got {len(extension)} bytes opening {extension[0:8]!r}")
     return replace(
         packet,
-        mem_rdata=_u(ext, 8, 32),
-        mem_wdata=_u(ext, 40, 32),
-        mem_rmask=_u(ext, 72, 4),
-        mem_wmask=_u(ext, 76, 4),
-        mem_addr=_u(ext, 80, 8),
+        mem_rdata=_read_uint_le(extension, 8, 32),
+        mem_wdata=_read_uint_le(extension, 40, 32),
+        mem_rmask=_read_uint_le(extension, 72, 4),
+        mem_wmask=_read_uint_le(extension, 76, 4),
+        mem_addr=_read_uint_le(extension, 80, 8),
     )
 
 
