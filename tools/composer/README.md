@@ -631,8 +631,11 @@ guard, every public offset and address, the empty service initializer and
 the original source and target records. The caller owns the writable
 initializer, stack, frame and ring. Current preparation must reproduce
 the original C, headers, declarations and generated adapters. The report
-separates Python helper changes from the [reviewed model input changes](../vos/composition_copy_install.py#_model_changes)
-and preserves the original lowering and simulator identities. The December 24
+separates Python helper changes, [dependency changes](../vos/composition_copy_install.py#_python_changes)
+and [model input changes](../vos/composition_copy_install.py#_model_changes).
+For a changed Python environment, the exporter requires the exact reviewed
+transition of both the manifest and lockfile and reports both sets of hashes.
+The original lowering and simulator identities stay fixed. The December 24
 Sail bundle and assembler table must move together. The assembler changes
 affect BF16 syntax and vector source locations. Every row used by the service
 is unchanged. Reassembly still requires the same section contents, instruction

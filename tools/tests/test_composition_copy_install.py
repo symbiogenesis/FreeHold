@@ -16,7 +16,16 @@ from vos import composition_copy as product
 from vos import composition_copy_activation as activation
 from vos import composition_copy_handoff as handoff
 from vos import composition_copy_install as install
-from vos import copy_activation, copy_replay, copy_stack, copy_switch, dialect, image, sailbundle
+from vos import (
+    copy_activation,
+    copy_replay,
+    copy_stack,
+    copy_switch,
+    dialect,
+    image,
+    sailbundle,
+    toolenv,
+)
 from vos import package_artifacts as cas
 from vos.receipts import digest_bytes
 
@@ -36,6 +45,11 @@ def _campaign() -> None:
     ensure(set(changes) == {sailbundle.BUNDLE, dialect.TABLE_PATH}
            and all(name.endswith(".py") for name in preparation["changed_python_helpers"]),
            "separate model inputs from helper changes")
+    dependencies = {name: {"retained": record["source_record"]["sources"][name],
+                           "current": digest_bytes((root / name).read_bytes())}
+                    for name in (toolenv.PROJECT, toolenv.LOCK)}
+    ensure(preparation["changed_python_dependencies"] == dependencies,
+           "preserve both the historical and current Python package identities")
     layouts = record["layouts"]
     rights = record["return_rights"]
     ensure(rights["stack_bounds_bytes"] == record["stack"]["entry_bytes"]
@@ -94,7 +108,8 @@ def _campaign() -> None:
         relative = "out/installed.json"
         written = install.export(scratch, output=relative, existing=None)
         checked = install.export(scratch, output=None, existing=relative)
-        ensure(written == checked and (scratch / relative).read_bytes() == encoded
+        ensure(written == checked and checked["changed_python_dependencies"] == dependencies
+               and (scratch / relative).read_bytes() == encoded
                and checked["report_sha256"] == digest_bytes(encoded), "canonical output round-trip")
 
 
@@ -167,6 +182,18 @@ def _model_inputs() -> None:
            and not product.same_copy_assembly(target, {**refreshed, "sections": {}})
            and not product.same_copy_assembly(target, {**refreshed, "dialect_table_sha256": "0" * 64}),
            "unreviewed assembler or changed emission accepted")
+
+
+def _python_inputs() -> None:
+    before = copy_replay._load(TOOLS.parent, {}).record["source_record"]["sources"]
+    after = {name: digest_bytes((TOOLS.parent / name).read_bytes()) for name in (toolenv.PROJECT, toolenv.LOCK)}
+    ensure(not install._python_changes(before, before), "unchanged Python inputs")
+    _refused(partial(install._python_changes, after, before), "differs from the lowering")
+    for name in after:
+        _refused(partial(install._python_changes, before, {**after, name: before[name]}), "differs from the lowering")
+        _refused(partial(install._python_changes, before, {**after, name: "0" * 64}), "differs from the lowering")
+        _refused(partial(install._python_changes, {**before, name: "0" * 64}, after), "differs from the lowering")
+        _refused(partial(install._python_changes, before, {name: after[name]}), "missing copy Python")
 
 
 def _sources() -> None:
@@ -247,5 +274,6 @@ def cases() -> list[Case]:
             Case("copy-install-root-clear-and-authority-controls", _transfers),
             Case("copy-install-stack-closure-and-transfer-controls", _stack),
             Case("copy-install-reviewed-model-inputs", _model_inputs),
+            Case("copy-install-reviewed-python-inputs", _python_inputs),
             Case("copy-install-source-and-generated-output-drift", _sources),
             Case("copy-install-drift-preserves-existing-report", _publication)]

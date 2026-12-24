@@ -30,6 +30,7 @@ from vos import (
     python_dependencies,
     sailbundle,
     simulator_build,
+    toolenv,
     trace,
 )
 from vos import composition_copy as product
@@ -60,6 +61,12 @@ _COPY_BUNDLE_REFRESH: Final = (
     "8d302aeb02143c17d1fa9119b520460ddbe86ecfdea2ada8fca0df240f015357",
     "32f0568a7ad3fca6424ef18efe78c731aa5d804aa1fe6bc685c0f42ea13f5e4c",
 )
+_COPY_PYTHON_REFRESH: Final = {
+    toolenv.PROJECT: ("93ba42de31dc5b6d6e59d115ef1e939ef6d3384c5e317b270fcbc824a7763d74",
+                      "7e1a0b6e96004ad3d619383bb30b040160d33560fb406e0f50ad127c16d404df"),
+    toolenv.LOCK: ("9256c26902bbcfc59cb0524463256926870cf65e5ad24f9bfacd03a784766d61",
+                   "f0fb8b9eb30ffa66385ae407d64a1527d0691eda6e4791668ba1292eac4d8331"),
+}
 
 
 def _model_changes(bundle: tuple[str, str], table: tuple[str, str]) -> dict[str, dict[str, str]]:
@@ -70,6 +77,18 @@ def _model_changes(bundle: tuple[str, str], table: tuple[str, str]) -> dict[str,
         raise ValueError("copy model bundle or dialect differs from the lowering and reviewed refresh")
     return {name: {"retained": old, "current": new}
             for name, (old, new) in ((sailbundle.BUNDLE, bundle), (dialect.TABLE_PATH, table))}
+
+
+def _python_changes(retained: dict[str, str], current: dict[str, str]) -> dict[str, dict[str, str]]:
+    """Check the manifest and lock together when reconstructing a retained installation."""
+    if any(name not in retained or name not in current for name in _COPY_PYTHON_REFRESH):
+        raise ValueError("missing copy Python manifest or lock")
+    pairs = {name: (retained[name], current[name]) for name in _COPY_PYTHON_REFRESH}
+    if all(old == new for old, new in pairs.values()):
+        return {}
+    if pairs != _COPY_PYTHON_REFRESH:
+        raise ValueError("copy Python manifest or lock differs from the lowering and reviewed refresh")
+    return {name: {"retained": old, "current": new} for name, (old, new) in pairs.items()}
 
 
 def _sources(root: Path, inputs: dict[Path, bytes], record: dict[str, Any], scratch: Path) -> dict[str, Any]:
@@ -85,8 +104,9 @@ def _sources(root: Path, inputs: dict[Path, bytes], record: dict[str, Any], scra
     table = product._capture(inputs, root / dialect.TABLE_PATH)
     changes = _model_changes((retained.get(sailbundle.BUNDLE, ""), now[sailbundle.BUNDLE]),
                              (assembly["dialect_table_sha256"], digest_bytes(table)))
+    dependencies = _python_changes(retained, now)
     drift = {name: now.get(name) for name in sorted(retained.keys() | now.keys())
-             if name != sailbundle.BUNDLE and retained.get(name) != now.get(name)}
+             if name != sailbundle.BUNDLE and name not in dependencies and retained.get(name) != now.get(name)}
     if (any(not name.endswith(".py") for name in drift)
             or cas.canonical({**current, "sources": retained}) != cas.canonical(before)):
         raise ValueError("copy source, declaration, adapter or prepared output differs from the lowering")
@@ -99,7 +119,8 @@ def _sources(root: Path, inputs: dict[Path, bytes], record: dict[str, Any], scra
         path = root / name
         observer[name] = digest_bytes(inputs[path] if path in inputs else product._capture(inputs, path))
     return {"source_record_sha256": digest_bytes(copy_package._encoded(current)),
-            "changed_model_inputs": changes, "changed_python_helpers": drift, "observer_sources": observer}
+            "changed_model_inputs": changes, "changed_python_dependencies": dependencies,
+            "changed_python_helpers": drift, "observer_sources": observer}
 
 
 def _handover(controller: copy_activation.Controller, loads: image.FixedElfLoads,
@@ -409,5 +430,6 @@ def export(root: Path, *, output: str | None, existing: str | None, switched: bo
             "entry_stack_bytes": result["stack"]["entry_bytes"],
             "return_rights": result["return_rights"],
             "changed_model_inputs": result["current_preparation"]["changed_model_inputs"],
+            "changed_python_dependencies": result["current_preparation"]["changed_python_dependencies"],
             "changed_python_helpers": result["current_preparation"]["changed_python_helpers"],
             "authenticated_handoff": False, "production_admission": False}
