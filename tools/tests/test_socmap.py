@@ -28,10 +28,11 @@ attributes. Ambiguous, missing and incompatible classifications must refuse.
 
 import hashlib
 import json
+import re
 
 from tests.harness import Case, ensure, sandbox_tree
 from vos import corpus as corpus_mod
-from vos import sailbundle, socmap
+from vos import provenance, sailbundle, socmap
 
 # A composition carrying the least this emitter reads: one region and one window.
 _MINIMAL: dict[str, object] = {
@@ -233,8 +234,26 @@ def _the_tracked_map_is_this_checkout_s_composition() -> None:
            f"regenerate it with `{socmap.REPAIR}`")
 
 
+def _scalar_execute_regions() -> None:
+    root = corpus_mod.find_root()
+    _, _, regions = socmap.composition((root / socmap.COMPOSITION).read_bytes())
+    executable = [(r.base, r.size) for r in regions if r.executable]
+    config = (root / provenance.CONFIG).read_text(encoding="utf-8")
+    count = provenance.config_literals(config)["NrExecuteRegionRules"]
+    ensure(count == str(len(executable)), "the scalar core must cover every executable region")
+
+    def words(field: str) -> list[int]:
+        values, = re.findall(rf"^\s*{field}:\s*1024'\(\{{([^}}]+)\}}\),", config, re.MULTILINE)
+        # Rule zero is the least significant word of CVA6's packed fields.
+        return [int(value.strip().removeprefix("64'h"), 16) for value in reversed(values.split(","))]
+
+    rules = list(zip(words("ExecuteRegionAddrBase"), words("ExecuteRegionLength"), strict=True))
+    ensure(sorted(rules) == sorted(executable), f"scalar execute windows disagree with PMA: {rules!r}")
+
+
 def cases() -> list[Case]:
     return [
+        Case("scalar-execute-regions", _scalar_execute_regions),
         Case("a-window-added-to-a-composition-arrives-with-no-edit",
              _a_window_added_to_a_composition_arrives_with_no_edit),
         Case("a-window-switched-off-leaves-the-map",
