@@ -148,6 +148,15 @@ and signatures generated for authored messages with that oracle, with their
 recipe and producer identities; they contain neither private keys nor downloaded
 ACVP data.
 
+The campaigns retain ACVP-Server v1.1.0.43.
+[Release v1.1.0.44](https://github.com/usnistgov/ACVP-Server/releases/tag/v1.1.0.44)
+changes the README and every pinned vector file. Its supported test groups
+have the same sizes, but the first accepted test for each boot interface
+has different input bytes. The retained receipts cover the earlier data.
+Changing the selection requires fresh [reference and oracle comparisons](tools/ci/README.md#openssl-oracle-refresh)
+and a [boot target run](firmware/crypto/README.md#hosted-target-campaign)
+with matching vector identities.
+
 The independent oracle selects OpenSSL 3.5.9 on the 3.5 LTS line, tag-resolved commit `45e844fa2a14ec92d146bd8f5778ac130b6625fb`, from the official archive with SHA-256 `603f5602e2eef00d77fbd429d34dcd5822bb301757a1bc9cdb24c670f1eb859a`. Its own `LICENSE.txt`, read on 2026-10-19, offers Apache-2.0 and has SHA-256 `7d5450cb2d142651b8afa315b5f238efc805dad827d91ba367d8516bc9d49e7a`. The archive's separate `external/perl/Text-Template-1.56/LICENSE`, SHA-256 `9837f05336ef3cbacb6a96e1672a0426d81ad01191f214b8d48e22ca62338181`, offers the build-time template machinery under the same terms as Perl 5, Artistic-1.0 OR GPL-1.0-or-later. The private source build retains its manifest; consumers bind the actual executable, loaded libraries and configuration. The [hosted refresh route](tools/ci/README.md#openssl-oracle-refresh) owns the full functional acceptance. The [native build and focused-control bundle](docs/implementation/retained-evidence/dependencies-20261019/native-toolchains/manifest.json), SHA-256 `123319f4a3241d7c916fa6f9e6374bd0743844055de530ae3dfeea69dd10a8eb`, records the actual source build and 28 API/signing controls; it does not replace the full hosted campaigns. Historical Ubuntu 3.5.5 receipts retain their measured package and binary identities. No OpenSSL implementation, source archive or binary is copied or distributed here; these functional comparisons admit no new proof foundation.
 
 The hosted oracle workflow can select [OpenSSL 3.5.10](https://github.com/openssl/openssl/releases/tag/openssl-3.5.10)
