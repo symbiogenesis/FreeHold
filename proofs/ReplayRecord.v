@@ -1139,13 +1139,40 @@ Fixpoint run_ct_trace
     (step_obs : nat -> list nat -> list nat -> ReplayObs)
     (state : nat)
     (public_inputs : list (list nat))
-    (secret_draws : list (list nat)) : list CTStep :=
+    (secret_draws : list (list nat)) : option (list CTStep) :=
   match public_inputs, secret_draws with
+  | nil, nil => Some nil
   | cons pub pubs, cons draw draws =>
-      cons (obs_ct (step_obs state pub draw))
-           (run_ct_trace step_obs (S state) pubs draws)
-  | _, _ => nil
+      match run_ct_trace step_obs (S state) pubs draws with
+      | Some tail => Some (cons (obs_ct (step_obs state pub draw)) tail)
+      | None => None
+      end
+  | _, _ => None
   end.
+
+Theorem replay_consumes_every_input_and_draw :
+  forall step_obs inputs state draws trace,
+    run_ct_trace step_obs state inputs draws = Some trace ->
+    ProofSupport.count_of inputs = ProofSupport.count_of trace /\
+    ProofSupport.count_of draws = ProofSupport.count_of trace.
+Proof.
+  intros step_obs inputs. induction inputs as [|pub pubs IH];
+    intros state [|draw draws] trace H; simpl in H; try discriminate H.
+  - injection H as H. subst trace. split; reflexivity.
+  - destruct (run_ct_trace step_obs (S state) pubs draws) as [rest|] eqn:E;
+      [|discriminate H].
+    injection H as H. subst trace.
+    destruct (IH (S state) draws rest E) as [Hi Hd].
+    simpl. rewrite Hi, Hd. split; reflexivity.
+Qed.
+
+Example replay_requires_exact_draw_count :
+  let observe := fun (_ : nat) (_ _ : list nat) => witness_ReplayObs in
+  let one := cons (@nil nat) nil in
+  run_ct_trace observe 0 one nil = None /\
+  run_ct_trace observe 0 nil one = None /\
+  run_ct_trace observe 0 one one = Some (cons witness_CTStep nil).
+Proof. repeat split; reflexivity. Qed.
 
 (*| discharges: R-16-018, R-16-019 |*)
 Theorem ct_scope_deterministic_replay_equivalence :
@@ -1159,7 +1186,7 @@ Theorem ct_scope_deterministic_replay_equivalence :
 Proof.
   intros step_obs state public_inputs. revert state.
   induction public_inputs as [|pub pubs IH]; intros state draws1 draws2 Hct Hlen.
-  - destruct draws1; destruct draws2; reflexivity.
+  - destruct draws1; destruct draws2; try discriminate Hlen; reflexivity.
   - destruct draws1 as [|d1 ds1]; destruct draws2 as [|d2 ds2];
       try discriminate Hlen; [reflexivity|].
     simpl in *. injection Hlen as Hlen'.
