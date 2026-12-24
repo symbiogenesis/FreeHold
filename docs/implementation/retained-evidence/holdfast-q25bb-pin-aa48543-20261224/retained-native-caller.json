@@ -1,0 +1,120 @@
+{
+  "abi_sha256": "132bcda8c6e4a89ac4432ba96a184b948c11b6e6aa721d8d159760631cdbfcc1",
+  "caller_input_sha256": {
+    "caller.c": "09a777d286f53158a42ce46aeed7552ee9dd7e7436bc25705635a88d495f8152",
+    "q25bb-copy-client.c": "c7aa335602bc1512892c571459226a6d9d164eda8e4f6e057414a67dfb683e44",
+    "q25bb-copy-client.h": "7820ab3f57345e0d3c5bb0abc360e470493e572dfde9e2309c78b6b050c2c41d",
+    "vos_copy_service.h": "132bcda8c6e4a89ac4432ba96a184b948c11b6e6aa721d8d159760631cdbfcc1"
+  },
+  "caller_object_sha256": "32d596116c711261bbd445467b6c123b85a7c980b6d81fc0edaf7137147909c0",
+  "caller_source_sha256": "c7aa335602bc1512892c571459226a6d9d164eda8e4f6e057414a67dfb683e44",
+  "compiler_sha256": "5b06a5b85cab901e2af3e8f351a6d4e8e6a93af24797bd8c01e5391ac6b4e63b",
+  "compiler_target": "aarch64-linux-gnu",
+  "endpoint": "host-native-development",
+  "objdump_sha256": "7ebcdd8feeb1902f352ba76017580f711105df03ac52c5332a1e3c522decd0fe",
+  "providers": {
+    "original": {
+      "caller_object_sha256": "32d596116c711261bbd445467b6c123b85a7c980b6d81fc0edaf7137147909c0",
+      "exit_code": 0,
+      "gallina_sha256": "1180f6527c999dbeee8424710c645904eb4322625c12a5ca28437eee7d7c8f2d",
+      "image_sha256": "284b40909698bc5228563e7a3d0265de76dffc22004385a1be7784ee57820af3",
+      "kernel_assumptions": [],
+      "linked_call_destinations": {
+        "holdfast_copy_trial_storage": [
+          13652
+        ],
+        "vos_copy_init_generation": [
+          12364,
+          12364,
+          12364,
+          12364,
+          12364
+        ],
+        "vos_copy_payload_limit": [
+          12336
+        ],
+        "vos_copy_submit": [
+          12636,
+          12636,
+          12636,
+          12636,
+          12636,
+          12636,
+          12636,
+          12636,
+          12636,
+          12636,
+          12636
+        ],
+        "vos_copy_take": [
+          13148,
+          13148,
+          13148,
+          13148,
+          13148,
+          13148
+        ]
+      },
+      "lock_sha256": "8585e8b7f039237ef9b105f52ebd7561c8022f79493733a9f5e8842164ca1410",
+      "lowered_c_sha256": "cf53a7ab4bc183edb036a2bf0cb4ff375abd1e351331f0a2563de453cfb06024",
+      "provider_c_sha256": "0c26255544268a1313efaae849d2e3f416c709f62d4861c8c3ffe8f683cdaae3",
+      "provider_object_sha256": "f1fd1045bd0c3da02a78807ab25ee80418cfef9015cd8f91e001a3f3725dfd97",
+      "source_sha256": "621bcbbc53e57ff7a6d0e5da31517a900fdea58709e1fbc9677f9c87b413a9ad"
+    },
+    "reordered": {
+      "caller_object_sha256": "32d596116c711261bbd445467b6c123b85a7c980b6d81fc0edaf7137147909c0",
+      "exit_code": 0,
+      "gallina_sha256": "977d55ff362dbe733a8497342df2a06972da117f0977a6205e6ba9a793cc1faa",
+      "image_sha256": "aaff065cd6933086e0445ee392e39c7df290ac121d031c28e655e9558efeaaa8",
+      "kernel_assumptions": [],
+      "linked_call_destinations": {
+        "holdfast_copy_trial_storage": [
+          13652
+        ],
+        "vos_copy_init_generation": [
+          12364,
+          12364,
+          12364,
+          12364,
+          12364
+        ],
+        "vos_copy_payload_limit": [
+          12336
+        ],
+        "vos_copy_submit": [
+          12636,
+          12636,
+          12636,
+          12636,
+          12636,
+          12636,
+          12636,
+          12636,
+          12636,
+          12636,
+          12636
+        ],
+        "vos_copy_take": [
+          13148,
+          13148,
+          13148,
+          13148,
+          13148,
+          13148
+        ]
+      },
+      "lock_sha256": "0185a73956ebbfe2e7f626cfd88365a9a6760f7a0d335dc68403c0686786d615",
+      "lowered_c_sha256": "7bd0ed1c013e865bce0a48e853b5f99e9581e6e8763181b0085e5cb006a45fdd",
+      "provider_c_sha256": "92c30f83399ad91c23499a7aa622cab34972ef0ec65bfe9cb6dc14a6b9041afb",
+      "provider_object_sha256": "f25c31cae5b2ef39da7e7c35fa3ba5da2ba9b977808fc469cbe4f5b0f9d11e7a",
+      "source_sha256": "153c75042e0466b1e721bc21c763e8cd73d42cf9c9c3257e84ed1bd33fde269a"
+    }
+  },
+  "refusals": {
+    "redirected_call": "linked caller destinations differ from the retained object relocations",
+    "stale_image": "linked image differs from the receipt subject",
+    "stale_lock": "stale package lock: inputs for copy-service@original changed",
+    "wrong_abi": "conflicting types for vos_copy_payload_limit"
+  },
+  "schema": 1
+}
