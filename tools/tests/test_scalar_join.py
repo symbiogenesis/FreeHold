@@ -7,6 +7,7 @@ import tempfile
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Self, override
@@ -569,13 +570,13 @@ def _joined_boot_case(scenario: str) -> None:
                 raise AssertionError("retained grant sites for substituted bytes")
             result = scalar_join.execute_case(case)
         if name == "none":
-            wiring.assert_called_once_with(out, "scripted compiled-source placeholder", b"scripted image")
+            wiring.assert_called_once_with(out, "scripted compiled-source placeholder", b"scripted image", manifest=None)
             ensure(lifecycle.return_value.finish.return_value.get("static_grant_sites") == [{"pc": 0x1000}],
                    "normal receipt omitted scalar grant sites")
         else:
             wiring.assert_not_called()
         lifecycle.assert_called_once_with(case.symbols, case.windows, case.bitmap, case.bound,
-                                          case.name, case.expected_manifest)
+                                          case.name, case.expected_manifest, None)
         ensure(lifecycle.return_value.method_calls == [*(call.feed(line) for line in lines), call.finish()],
                "lifecycle observer must see every line in order before finishing")
         ensure((out / f"{name}.trace").read_bytes() == text.encode("utf-8"),
@@ -596,6 +597,100 @@ def _joined_boot_case(scenario: str) -> None:
             ensure(observed["findings"] == [], "lifecycle refusal was replaced by boot failure")
 
 
+def interrupted_trace_controls() -> None:
+    symbols = {"lifecycle_owned_span": 0x4000, "service_state": 0x2000, "scalar_join_copy_code": 0x10000,
+               "scalar_join_copy_code_end": 0x20000, "vos_copy_submit": 0x10100,
+               "vos_copy_submit_return": 0x10200, "vos_copy_take": 0x10300,
+               "vos_copy_take_return": 0x10400, "vos_copy_notify_store": 0x10500}
+    reader = scalar_join._Recovery(symbols, 0x1000)
+    ring = bytearray(64)
+    for generation, start, payload in ((1, 10, 123), (2, 30, 124)):
+        reader.events.append((start, "entry", generation))
+        for i, (offset, width, value) in enumerate(((0, 1, 0), (1, 1, 0), (8, 4, generation))):
+            reader.write(start + i + 1, 0x10010, (0x4000 + offset, width, 0, value), ring)
+        ring[4], ring[16], ring[24], ring[28], ring[32], ring[40] = 1, 2, 1, 7, 1, payload
+        reader.write(start + 4, 0x10104, (0x4000, 1, 0, 1), ring)
+        if generation == 2:
+            reader.write(start + 5, 0x10500, (0x1000, 8, 0, 1), ring)
+            reader.write(start + 6, 0x10600, (0x2048, 1, 0, payload), ring)
+            ring[0] = 1
+            reader.write(start + 7, 0x10304, (0x4001, 1, 0, 1), ring)
+            reader.events.append((start + 8, "read-result", payload))
+        reader.events.append((start + 9, "fault", 28))
+
+    def publication(order: int, words: tuple[int, ...]) -> scalar_join.Publication:
+        return scalar_join.Publication(order, 1, 0x400, words)
+
+    wire = scalar_join.WireTrace(
+        (publication(1, (1,)), publication(20, (2,)), publication(25, (3,))),
+        (publication(2, (1, 0, 2, 1)), publication(22, (2, 0, 1, 2)), publication(28, (3, 0, 2, 2))), ())
+    ensure(reader.valid(wire), f"valid recovery trace refused: {reader.events}")
+    original = reader.events.copy()
+    for index, (order, event, value) in enumerate(original):
+        for mutation in ([], [(order, event, value + 1)], [(order, event, value)] * 2):
+            reader.events = original[:index] + mutation + original[index + 1:]
+            ensure(not reader.valid(wire), f"accepted changed {event}")
+    reader.events = original
+    for bad in (publication(31, (3, 0, 2, 2)), publication(28, (3, 0, 2, 1)), publication(28, (3, 2, 2, 2))):
+        ensure(not reader.valid(replace(wire, acknowledgments=(*wire.acknowledgments[:-1], bad))),
+               "accepted a late, stale or refused restart")
+
+
+def image_launch_controls() -> None:
+    with tempfile.TemporaryDirectory() as temporary:
+        out = Path(temporary)
+        elf = out / "interrupted.elf"
+        source = out / "interrupted.s"
+        source.write_bytes(b"expected assembly")
+        elf.write_bytes(b"expected image")
+        policy = b"expected manifest"
+        bound = scalar_join.TargetCase(out / "sim", out / "profile", out, "interrupted",
+            {}, (0, 0), (0, 0), {}, 40, 2, policy,
+            {"image_sha256": scalar_join.receipts.digest(elf),
+             "expected_manifest_sha256": scalar_join.receipts.digest_bytes(policy)},
+            scalar_join.receipts.digest(source))
+        with patch.object(boot, "boot_image") as run:
+            for changed in ("manifest", "assembly", "image"):
+                case = replace(bound, expected_manifest=b"stale") if changed == "manifest" else bound
+                source.write_bytes(b"stale" if changed == "assembly" else b"expected assembly")
+                elf.write_bytes(b"stale" if changed == "image" else b"expected image")
+                try:
+                    scalar_join.execute_case(case)
+                except ValueError as error:
+                    ensure("changed before launch" in str(error), f"unrelated substitution failure: {error}")
+                else:
+                    raise AssertionError(f"accepted substituted {changed}")
+            run.assert_not_called()
+
+
+def focused_producer() -> None:
+    root = TOOLS.parent
+    producer, simulator, receipt = root / "producer", root / "sim", root / "receipt"
+    expected = {"model/example": "expected"}
+    profile = scalar_join.receipts.digest(root / scalar_join.boot_handoff.MAIN_CONFIG)
+    for population, fingerprint in ((expected, profile), ({"model/example": "changed"}, profile),
+                                    (expected, "wrong profile")):
+        binding = {"identity": {"model_inputs": population, "profile_sha256": fingerprint},
+                   "schema": scalar_join.simulator_build.SCHEMA, "full_model_acceptance": "pending",
+                   "bundled_model_tests": "not-run"}
+        with (patch.object(scalar_join.simulator_build, "read", return_value=binding) as read,
+              patch.object(scalar_join.receipts, "inputs", return_value=expected) as sources):
+            try:
+                result = scalar_join._focused(root, producer, simulator, receipt)
+            except ValueError as error:
+                ensure((population != expected or fingerprint != profile) and "joined model" in str(error),
+                       f"wrong focused producer refusal: {error}")
+            else:
+                ensure(population == expected and fingerprint == profile
+                       and result["full_model_acceptance"] == "pending"
+                       and result["bundled_model_tests"] == "not-run",
+                       "focused simulator ignored model drift or promoted a model verdict")
+            read.assert_called_once_with(producer, simulator, receipt)
+            sources.assert_called_once_with(root, "model")
+    ensure("components/copy-service" in scalar_join.INPUTS,
+           "copy target sources are missing from the joined campaign")
+
+
 def cases() -> list[Case]:
     return [Case("joined request publication and later acknowledgment chronology", wire_publication_order),
             Case("scalar retirement bitmap and acknowledgment observations", retirement_acknowledgment_observer),
@@ -609,4 +704,7 @@ def cases() -> list[Case]:
             Case("ordinary scalar comparison keeps its manifest", lambda: generated_pipeline(False)),
             Case("joined manifest compile and execution drift refuse", generated_drift),
             Case("joined locked compiler refusal precedes target compilation", locked_producer_refusal),
+            Case("copy recovery requires exact interrupted and fresh transfers", interrupted_trace_controls),
+            Case("joined manifest, image and assembly drift block launch", image_launch_controls),
+            Case("focused producer requires this checkout's model and profile", focused_producer),
             Case("joined real boot observer streams target output and retains refusals", joined_boot_observer)]

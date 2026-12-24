@@ -42,7 +42,8 @@ class _Wiring:
     """Recognize only the scalar adapter's closed instruction sequences."""
 
     def __init__(self, root: Path, assembler: asm.Assembler, text: bytes) -> None:
-        self.s = assembler.symbols
+        self.s = assembler.symbols | assembler.externals
+        self.image_manifest = "supervisor_manifest" in assembler.externals
         self.pc = assembler.text_base
         self.lines = {site.address: site.source for site in assembler.sites}
         self.words = encoding_sites.inspect_text(
@@ -197,9 +198,19 @@ class _Wiring:
                 self.literal(5, self.bit << (generation * count + slot), f"{prefix} mask {slot}")
                 self.expect("sd", 5, 8 * slot, 21)
         self.roots()
-        self.address(10, "supervisor_manifest")
-        self.expect("cjal", 1, s["k_vos_join_manifest"])
-        self.roots()
+        if self.image_manifest:
+            self.address(10, "effects")
+            self.record("manifest c11", self.cap(11),
+                        _span(lifecycle_target.IMAGE_MANIFEST_BASE, supervisor_manifest.SLOT, 3), register=True)
+            self.literal(12, 1, "initial epoch")
+            self.expect("cjal", 1, s["k_vos_kernel_effect_init"])
+            self.at("image_manifest_return")
+            self.literal(3, 1, "manifest admission failure")
+            self.expect("beq", 10, 0, s["lifecycle_fail"])
+        else:
+            self.address(10, "supervisor_manifest")
+            self.expect("cjal", 1, s["k_vos_join_manifest"])
+            self.roots()
         self.roots()
         for reg, name in enumerate(("effects", "lifecycle", "acknowledgment", "old_roots", "old_masks"), 10):
             self.address(reg, name)
@@ -207,7 +218,7 @@ class _Wiring:
         self.record("init c17", self.cap(17), _span(owned, copy_partition.OWNED_BYTES, 7), register=True)
         self.expect("lc", 15, 32, 31)
         self.expect("lc", 16, 24, 31)
-        self.expect("cjal", 1, s["k_vos_join_init"])
+        self.expect("cjal", 1, s["k_vos_join_bind" if self.image_manifest else "k_vos_join_init"])
         self.roots()
         self.literal(3, 1, "init failure")
         self.expect("beq", 10, 0, s["lifecycle_fail"])
@@ -554,7 +565,8 @@ class _Wiring:
             ("old_masks", size), ("fresh_masks", size), ("tohost", 8),
             ("effects", 8192), ("lifecycle", 512), ("kernel_stack", lifecycle_target.STACK),
             ("request", self.layout["REQ_BYTES"]), ("acknowledgment", self.layout["ACK_BYTES"]),
-            ("supervisor_manifest", supervisor_manifest.SLOT), ("supervisor_stack", lifecycle_target.STACK),
+            *([] if self.image_manifest else [("supervisor_manifest", supervisor_manifest.SLOT)]),
+            ("supervisor_stack", lifecycle_target.STACK),
             ("lifecycle_owned_span", copy_partition.OWNED_BYTES)]
         top = lifecycle_target.DATA_BASE
         for name, length in windows:
@@ -578,15 +590,35 @@ class _Wiring:
             raise ValueError("invalid scalar entry placement")
 
 
-def verify(root: Path, source: str, elf: bytes) -> list[dict[str, int | str | bool]]:
-    """Check the normal scalar image and return its grant-site witnesses."""
+def assemble(source: str, manifest: bytes | None = None) -> tuple[asm.Assembler, bytes]:
+    """Assemble the complete scalar image at its independently selected placement."""
+    base = lifecycle_target.IMAGE_MANIFEST_BASE
+    imports = {supervisor_manifest.SYMBOL: base} if manifest is not None else {}
     assembler = asm.Assembler(source, text_base=lifecycle_target.TEXT_BASE,
-                              data_base=lifecycle_target.DATA_BASE)
+                              data_base=lifecycle_target.DATA_BASE, externals=imports)
     sections, symbols, entry = assembler.assemble()
-    if image.elf_bytes(sections, symbols, entry) != elf:
+    if manifest is not None:
+        if not 0 < len(manifest) <= supervisor_manifest.SLOT:
+            raise ValueError("invalid scalar manifest extent")
+        payload = bytearray(manifest.ljust(supervisor_manifest.SLOT, b"\0"))
+        sections.append(image.Section(supervisor_manifest.SECTION, base, payload))
+        symbols[supervisor_manifest.SYMBOL] = supervisor_manifest.SECTION, base
+    return assembler, image.elf_bytes(sections, symbols, entry)
+
+
+def verify(root: Path, source: str, elf: bytes, *, manifest: bytes | None = None) -> list[dict[str, int | str | bool]]:
+    """Check the normal scalar image and return its grant-site witnesses."""
+    assembler, rebuilt = assemble(source, manifest)
+    if rebuilt != elf:
         raise ValueError("scalar wiring source does not reproduce installed ELF")
     loads = image.read_fixed_loads(elf)
-    data, text = loads.segments
+    if manifest is not None:
+        policy, data, text = loads.segments
+        if (policy.address != lifecycle_target.IMAGE_MANIFEST_BASE or policy.flags != image.PF_R
+                or policy.data != manifest.ljust(supervisor_manifest.SLOT, b"\0")):
+            raise ValueError("unexpected read-only scalar manifest load")
+    else:
+        data, text = loads.segments
     if (loads.entry != lifecycle_target.TEXT_BASE or text.address != loads.entry
             or data.address != lifecycle_target.DATA_BASE or data.flags != image.PF_R | image.PF_W
             or text.flags != image.PF_R | image.PF_X):

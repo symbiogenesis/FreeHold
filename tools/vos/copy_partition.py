@@ -74,13 +74,15 @@ def clear_span(prefix: str = PREFIX, base: int = 20) -> str:
             f"{prefix}_clear_end:\n")
 
 
-def entry(root: Path) -> str:
+def entry(root: Path, *, interrupt_submission: bool = False) -> str:
     """Actual non-ASR payload/notification entry; no kernel trap ownership.
 
     Inputs: c2 exact tail stack at top; c10 exact private span (data RW), x11
     nonzero 32-bit generation; c12 source RO, c13 destination data RW, c14
     SETEIPNUM data RW, c15 pending RO. c1/c4 are null. It never returns: the
     completed reaction faults at a named point for this bounded experiment.
+    The interrupted path instead faults on generation one between the returning
+    submit and its notification. Generation two must deliver a different byte.
     The source/destination extents are eight bytes, with no capability-store
     permission. Every cached input capability is on the owned tail stack.
     """
@@ -133,6 +135,10 @@ def entry(root: Path) -> str:
 
     submit(True)
     submit(False)
+    if interrupt_submission:
+        lines += ["    ld x5, 8(c2)", "    li x6, 2", f"    beq x5, x6, {p}_signal",
+                  f"{p}_interrupted:", "    ld x5, 0(cnull)", f"    j {p}_failed_fault",
+                  f"{p}_signal:"]
     lines += ["    lc c10, 32(c2)", "    li x11, 1", "    lwu x12, 48(c2)",
               f"{p}_notify:", "    call vos_copy_notify", f"    beqz x10, {p}_failed_fault",
               "    lc c10, 40(c2)", "    li x11, 1", "    call vos_copy_poll",
@@ -142,7 +148,8 @@ def entry(root: Path) -> str:
               "    call vos_copy_take", f"    beqz x10, {p}_failed_fault",
               "    ld x5, 56(c2)", "    li x6, 1", f"    bne x5, x6, {p}_failed_fault",
               "    lwu x5, 64(c2)", "    li x6, 7", f"    bne x5, x6, {p}_failed_fault",
-              "    lc c5, 24(c2)", "    lbu x6, 0(c5)", "    li x7, 123",
+              "    lc c5, 24(c2)", f"{p}_read_result:", "    lbu x6, 0(c5)",
+              f"    li x7, {124 if interrupt_submission else 123}",
               f"    bne x6, x7, {p}_failed_fault", "    lc c12, 0(c2)",
               f"    li x5, {OWNED_BYTES - 8}", "    cincoffset c6, c12, x5",
               "    li x5, 0x456789ab", "    sd x5, 0(c6)",

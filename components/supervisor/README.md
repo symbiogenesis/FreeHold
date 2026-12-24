@@ -307,6 +307,47 @@ remain bounded reset composition evidence; authenticated handoff, storage/crypto
 and full-roster joins above remain open and supply no production admission or
 accepted full-roster measurement identity.
 
+### Interrupted copy with the installed scalar manifest
+
+`python tools/run.py copy-service join --image-manifest` uses the join's
+compiler, simulator and complete model-build receipt arguments. It places
+the checked policy in one 512-byte read-only ELF load. The kernel takes its
+initial effect state directly from this load at epoch one. The non-ASR
+supervisor reads the same reservation on each reaction. The
+[grant checker](../../tools/vos/scalar_wiring.py#verify) reconstructs the
+kernel and supervisor capabilities from the assembled image for the ordinary
+and interrupted cases. The [manifest reader](../../tools/vos/supervisor_image.py#verify)
+checks every prepared image before any launch. Each worker checks its bound
+image and assembly again at launch. A write through the supervisor's grant
+must fault before publication.
+
+In the interrupted case, the first copy activation submits request 7 with
+byte 123 and faults before signaling. The kernel checks the faulting PC,
+prepares byte 124 for the next activation and dispatches the supervisor.
+The [trace reader](../../tools/vos/scalar_join.py#_Recovery) checks the
+staged slot when its producer index changes. It requires the fault before
+retirement, the reset and acknowledged restart before the fresh entry,
+and a second publication under generation two with the same number and
+the new byte. Only that second submission can signal, write the destination,
+advance the consumer index and return the byte at the result load. The
+case report records the ordered memory effects alongside the retirement
+and release observations. The stale and incomplete cases still require
+an idle copy slot after refusal.
+
+`python tools/run.py copy-service probe-recovery` runs the ordinary,
+interrupted and manifest-write cases with a focused simulator for development.
+Pass `--ccomp` and the joined compiler arguments, `--simulator`,
+`--build-receipt` and `--focused-simulator-root` naming the live producer
+checkout. The probe validates the [focused build](../../tools/vos/simulator_build.py#read)
+before and after execution and requires this checkout's exact model and
+profile. Bundled model tests and full model acceptance remain pending.
+
+The copy activation contains both endpoints. The result read belongs to
+that activation. The [installed recovery contract](../../docs/implementation/contracts/supervisor-context.md#copy-service-recovery-across-publication)
+still requires an external client's interrupted result, delayed old replies,
+the other publication cuts and an independent peer under the authenticated
+full roster. Neither command supplies those claims.
+
 ### Native recovery during copy publication
 
 Run `python3 tools/run.py test --only test_supervisor_copy_recovery` in Linux

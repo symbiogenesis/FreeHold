@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Rebuild the [scalar wiring](../vos/scalar_wiring.py#verify) on each source change."""
 
+import json
+
 from tests.harness import TOOLS, Case, ensure
 from vos import (
     asm,
@@ -11,17 +13,20 @@ from vos import (
     lifecycle_target,
     scalar_join,
     scalar_wiring,
+    supervisor,
     supervisor_context,
+    supervisor_image,
 )
+from vos.receipts import digest_bytes
 
 
-def _source() -> str:
+def _source(*, image_manifest: bool = False, defect: str = "none") -> str:
     """Supply traps for the unexecuted C bodies. Keep all grant sites and both adapters."""
     root = TOOLS.parent
     windows = boot_handoff.timer_windows(root)
     bitmap = kernel_target.revocation_window(root, lifecycle_target.DATA_BASE)
-    source = scalar_join.source(root, "", "", "", windows, bitmap, 1 << 20, 1 << 19,
-                                generated_manifest=True)
+    source = scalar_join.source(root, "", "", "", windows, bitmap, 1 << 20, 1 << 19, defect,
+                                generated_manifest=True, image_manifest=image_manifest)
     items = asm.Assembler(source).items
     calls = {i.args[0] for i in items if i.kind == "insn" and i.text == "call"}
     imports = calls - {i.text for i in items if i.kind == "label"}
@@ -31,7 +36,8 @@ def _source() -> str:
                        for name in sorted(imports) if name.startswith(prefix))
 
     return scalar_join.source(root, stubs("k_vos_", "k_"), stubs("s_vos_", "s_"), stubs("vos_copy_"),
-                              windows, bitmap, 1 << 20, 1 << 19, generated_manifest=True)
+                              windows, bitmap, 1 << 20, 1 << 19, defect, generated_manifest=True,
+                              image_manifest=image_manifest)
 
 
 def _build(source: str) -> bytes:
@@ -117,5 +123,41 @@ def supervisor_wiring() -> None:
            "restored source did not restore the grant witnesses")
 
 
+def supervisor_image_wiring() -> None:
+    root = TOOLS.parent
+    snapshot = supervisor.checked_manifest(root)
+    policy = lifecycle_target.manifest_bytes(json.loads(snapshot["manifest.json"])["payload"])
+    for control in ("none", "interrupted"):
+        source = _source(image_manifest=True, defect=control)
+        built, elf = scalar_wiring.assemble(source, policy)
+        sites = scalar_wiring.verify(root, source, elf, manifest=policy)
+        base = lifecycle_target.IMAGE_MANIFEST_BASE
+        ensure([(site["phase"], site["slot"], site["length"], site["mask"]) for site in sites if site["base"] == base]
+               == [("reset", "manifest c11", 512, 3), ("supervisor", "c10", 512, 3)],
+               "kernel and supervisor must read one exact manifest")
+        binding = supervisor_image.verify(root, elf, image_sha256=digest_bytes(elf), address=base,
+                                          size=512, checked_snapshot=snapshot,
+                                          section_name=lifecycle_target.IMAGE_MANIFEST_SECTION)
+        ensure(binding["authenticated_boot"] is False and "k_vos_join_manifest" not in built.symbols
+               and ("vos_copy_partition_interrupted" in built.symbols) == (control == "interrupted"),
+               "wrong installed producer or recovery cut")
+        for original, altered, diagnostic in (
+                ("li x5, 3\n    candperm c11, c11, x5", "li x5, 7\n    candperm c11, c11, x5", "manifest c11"),
+                ("li x12, 0x1\n    call k_vos_kernel_effect_init",
+                 "li x12, 0x2\n    call k_vos_kernel_effect_init", "initial epoch"),
+                ("call k_vos_join_bind", "call k_vos_kernel_effect_init", "expected ('cjal'")):
+            ensure(source.count(original) == 1, f"ambiguous image mutation: {original}")
+            mutant = source.replace(original, altered)
+            _, changed = scalar_wiring.assemble(mutant, policy)
+            ensure(changed != elf, "image control did not change the installed ELF")
+            try:
+                scalar_wiring.verify(root, mutant, changed, manifest=policy)
+            except ValueError as error:
+                ensure(diagnostic in str(error), f"wrong reboot wiring refusal: {error}")
+            else:
+                raise AssertionError(f"accepted changed manifest grant: {diagnostic}")
+
+
 def cases() -> list[Case]:
-    return [Case("scalar grants bind reset, retirement, restart and restore slots", supervisor_wiring)]
+    return [Case("scalar grants bind reset, retirement, restart and restore slots", supervisor_wiring),
+            Case("read-only scalar policy grants and actual recovery sites", supervisor_image_wiring)]
