@@ -224,6 +224,7 @@ Record ProfilePools : Type := {
   pp_max_chunk_bytes : nat;
   pp_max_partial_objects : nat;
   pp_epoch_limit : nat;
+  pp_max_diag_record_bytes : nat;
   pp_max_diag_bytes : nat;
   pp_max_checking_steps : nat;
   pp_max_result_bytes : nat;
@@ -266,7 +267,8 @@ Definition profile_valid (bp : BuildProfile) : bool :=
                             (andb (Nat.ltb 0 p.(pp_max_chunk_bytes))
                               (andb (Nat.ltb 0 p.(pp_max_partial_objects))
                                 (andb (Nat.ltb 0 p.(pp_epoch_limit))
-                                  (andb (Nat.ltb 0 p.(pp_max_diag_bytes))
+                                  (andb (andb (Nat.ltb 0 p.(pp_max_diag_record_bytes))
+                                              (Nat.ltb 0 p.(pp_max_diag_bytes)))
                                     (andb (Nat.ltb 0 p.(pp_max_checking_steps))
                                           (Nat.ltb 0 p.(pp_max_result_bytes))))))))))))))))))).
 
@@ -342,6 +344,12 @@ Inductive JobStage : Type :=
 | JobFailed
 | JobCancelled.
 
+Record DiagRecord : Type := {
+  dr_seq : nat;
+  dr_bytes : nat;
+  dr_is_truncation_marker : bool
+}.
+
 Record BuildJob : Type := {
   jb_handle_slot : nat;
   jb_epoch : nat;
@@ -353,18 +361,12 @@ Record BuildJob : Type := {
   jb_steps_used : nat;
   jb_output_digest : nat;
   jb_output_executable : bool;
-  jb_diag_records : nat;
+  jb_diag_records : list DiagRecord;
   jb_diag_bytes : nat;
   jb_diag_truncated : bool
 }.
 
 Definition TRUNCATED_DIAG_MARKER : nat := 999999.
-
-Record DiagRecord : Type := {
-  dr_seq : nat;
-  dr_bytes : nat;
-  dr_is_truncation_marker : bool
-}.
 
 Record DiagnosticsView : Type := {
   dv_records : list DiagRecord;
@@ -698,8 +700,16 @@ Definition op_stage_edited_source
       end.
 
 (* Op 3: SubmitBuild *)
-Definition live_job_count (jobs : list BuildJob) : nat :=
-  PS.count_where (fun j => negb (lifecycle_eqb j.(jb_lifecycle) Reusable)) jobs.
+Definition job_available (j : BuildJob) : bool :=
+  orb (lifecycle_eqb j.(jb_lifecycle) Free) (lifecycle_eqb j.(jb_lifecycle) Reusable).
+
+Fixpoint first_available_job (jobs : list BuildJob) (slot remaining : nat) : option nat :=
+  match remaining with
+  | O => None
+  | S more =>
+      if PS.all_of (fun j => orb (negb (Nat.eqb j.(jb_handle_slot) slot)) (job_available j)) jobs
+      then Some slot else first_available_job jobs (S slot) more
+  end.
 
 Definition op_submit_build
     (st : WorkflowState)
@@ -743,11 +753,11 @@ Definition op_submit_build
            ws_last_diag_view := st.(ws_last_diag_view);
            ws_last_test_result := st.(ws_last_test_result) |} in
       OpErr ErrEpochExhausted retired_st
-    else if negb (Nat.ltb (live_job_count st.(ws_jobs))
-                          p.(pp_build_jobs).(pd_max_capacity)) then
-      OpErr ErrJobPoolExhausted st
-    else
-      let slot := PS.count_of st.(ws_jobs) in
+    else match first_available_job st.(ws_jobs) 0 p.(pp_build_jobs).(pd_max_capacity) with
+    | None => OpErr ErrJobPoolExhausted st
+    | Some slot =>
+      let retained := PS.filter_of (fun j => negb (Nat.eqb j.(jb_handle_slot) slot))
+                                   st.(ws_jobs) in
       let job := {| jb_handle_slot := slot;
                     jb_epoch := st.(ws_next_job_epoch);
                     jb_lifecycle := Bound;
@@ -758,7 +768,7 @@ Definition op_submit_build
                     jb_steps_used := 0;
                     jb_output_digest := 0;
                     jb_output_executable := false;
-                    jb_diag_records := 0;
+                    jb_diag_records := nil;
                     jb_diag_bytes := 0;
                     jb_diag_truncated := false |} in
       OpOk {| ws_editor_auth := st.(ws_editor_auth);
@@ -771,7 +781,7 @@ Definition op_submit_build
               ws_epoch_retired := false;
               ws_partials := st.(ws_partials);
               ws_staged := st.(ws_staged);
-              ws_jobs := app st.(ws_jobs) (cons job nil);
+              ws_jobs := app retained (cons job nil);
               ws_proof_cache := st.(ws_proof_cache);
               ws_admitted_root := st.(ws_admitted_root);
               ws_admitted_roster := st.(ws_admitted_roster);
@@ -779,7 +789,8 @@ Definition op_submit_build
               ws_consent_outstanding := st.(ws_consent_outstanding);
               ws_successor_booted := st.(ws_successor_booted);
               ws_last_diag_view := st.(ws_last_diag_view);
-              ws_last_test_result := st.(ws_last_test_result) |}.
+              ws_last_test_result := st.(ws_last_test_result) |}
+    end.
 
 (* Helpers for job lookup & replacement *)
 Fixpoint find_job_by_slot (slot : nat) (jobs : list BuildJob) : option BuildJob :=
@@ -800,7 +811,7 @@ Fixpoint replace_job_by_slot (slot : nat) (nj : BuildJob) (jobs : list BuildJob)
 (* Op 4: AdvanceBuild *)
 Definition op_advance_build
     (st : WorkflowState)
-    (slot epoch steps_req workset_bytes output_digest diag_recs diag_bytes : nat)
+    (slot epoch steps_req workset_bytes output_digest diag_bytes : nat)
     (finish_build : bool) : OpOutcome :=
   if negb (check_authorities st) then OpErr ErrAuthorityViolation st
   else
@@ -852,14 +863,16 @@ Definition op_advance_build
                    ws_last_diag_view := st.(ws_last_diag_view);
                    ws_last_test_result := st.(ws_last_test_result) |}
             else
-              let new_recs := Nat.add j.(jb_diag_records) diag_recs in
-              let new_bytes := Nat.add j.(jb_diag_bytes) diag_bytes in
-              let max_recs := p.(pp_diagnostics_buffer).(pd_max_capacity) in
-              let max_dbytes := p.(pp_max_diag_bytes) in
-              let over := orb (negb (Nat.leb new_recs max_recs))
-                              (negb (Nat.leb new_bytes max_dbytes)) in
-              let capped_recs := Nat.min new_recs max_recs in
-              let capped_bytes := Nat.min new_bytes max_dbytes in
+              let records := j.(jb_diag_records) in
+              let n := PS.count_of records in
+              let size := Nat.min diag_bytes p.(pp_max_diag_record_bytes) in
+              let total := Nat.add j.(jb_diag_bytes) size in
+              let fits := andb (Nat.ltb n p.(pp_diagnostics_buffer).(pd_max_capacity))
+                               (Nat.leb total p.(pp_max_diag_bytes)) in
+              let keep := andb (Nat.ltb 0 size) fits in
+              let over := andb (Nat.ltb 0 diag_bytes)
+                               (orb (negb fits) (Nat.ltb size diag_bytes)) in
+              let rec := {| dr_seq := n; dr_bytes := size; dr_is_truncation_marker := false |} in
               let next_j :=
                 {| jb_handle_slot := j.(jb_handle_slot);
                    jb_epoch := j.(jb_epoch);
@@ -871,8 +884,8 @@ Definition op_advance_build
                    jb_steps_used := Nat.add j.(jb_steps_used) steps_req;
                    jb_output_digest := if finish_build then output_digest else 0;
                    jb_output_executable := false;
-                   jb_diag_records := capped_recs;
-                   jb_diag_bytes := capped_bytes;
+                   jb_diag_records := if keep then app records (cons rec nil) else records;
+                   jb_diag_bytes := if keep then total else j.(jb_diag_bytes);
                    jb_diag_truncated := orb j.(jb_diag_truncated) over |} in
               OpOk {| ws_editor_auth := st.(ws_editor_auth);
                       ws_builder_auth := st.(ws_builder_auth);
@@ -896,11 +909,21 @@ Definition op_advance_build
     end.
 
 (* Op 5: ReadDiagnostics *)
-Definition op_read_diagnostics
+Fixpoint diagnostic_prefix (records : list DiagRecord) (remaining bytes : nat)
+    : list DiagRecord :=
+  match records, remaining with
+  | cons r rest, S more =>
+      if Nat.leb r.(dr_bytes) bytes
+      then cons r (diagnostic_prefix rest more (Nat.sub bytes r.(dr_bytes)))
+      else nil
+  | _, _ => nil
+  end.
+
+Definition op_read_diagnostics_from
     (st : WorkflowState)
     (slot epoch : nat)
     (result_ep_ok : bool)
-    (req_records req_bytes : nat) : OpOutcome :=
+    (seq_start req_records req_bytes : nat) : OpOutcome :=
   if negb (check_authorities st) then OpErr ErrAuthorityViolation st
   else if negb result_ep_ok then OpErr ErrMissingGrant st
   else
@@ -914,14 +937,19 @@ Definition op_read_diagnostics
           let cap_bytes := p.(pp_max_diag_bytes) in
           let over_req := orb (negb (Nat.leb req_records cap_recs))
                               (negb (Nat.leb req_bytes cap_bytes)) in
-          let trunc := orb j.(jb_diag_truncated) over_req in
-          let ret_recs := Nat.min j.(jb_diag_records) (Nat.min req_records cap_recs) in
-          let ret_bytes := Nat.min j.(jb_diag_bytes) (Nat.min req_bytes cap_bytes) in
+          let available := PS.drop_of seq_start j.(jb_diag_records) in
+          let limit := Nat.min req_records cap_recs in
+          let selected := diagnostic_prefix available limit (Nat.min req_bytes cap_bytes) in
+          let ret_recs := PS.count_of selected in
+          let ret_bytes := PS.fold_over (fun n r => Nat.add n r.(dr_bytes)) 0 selected in
+          let incomplete := Nat.ltb ret_recs (PS.count_of available) in
+          let trunc := orb j.(jb_diag_truncated) (orb over_req incomplete) in
           let marker := if trunc then TRUNCATED_DIAG_MARKER else 0 in
           let rec_list :=
-            if trunc
-            then cons {| dr_seq := ret_recs; dr_bytes := 0; dr_is_truncation_marker := true |} nil
-            else cons {| dr_seq := 0; dr_bytes := ret_bytes; dr_is_truncation_marker := false |} nil in
+            if andb trunc (Nat.ltb ret_recs limit)
+            then app selected (cons {| dr_seq := ret_recs; dr_bytes := 0;
+                                        dr_is_truncation_marker := true |} nil)
+            else selected in
           let view := {| dv_records := rec_list;
                          dv_total_bytes := ret_bytes;
                          dv_truncated := trunc;
@@ -946,6 +974,10 @@ Definition op_read_diagnostics
                   ws_last_diag_view := Some view;
                   ws_last_test_result := st.(ws_last_test_result) |}
     end.
+
+Definition op_read_diagnostics (st : WorkflowState) (slot epoch : nat)
+    (result_ep_ok : bool) (req_records req_bytes : nat) : OpOutcome :=
+  op_read_diagnostics_from st slot epoch result_ep_ok 0 req_records req_bytes.
 
 (* Op 6: CancelBuild *)
 Definition op_cancel_build
@@ -1162,17 +1194,17 @@ Definition op_boot_successor (st : WorkflowState) : OpOutcome :=
                 ws_boot_epoch := S st.(ws_boot_epoch);
                 ws_next_job_epoch := st.(ws_next_job_epoch);
                 ws_epoch_retired := st.(ws_epoch_retired);
-                ws_partials := st.(ws_partials);
+                ws_partials := nil;
                 ws_staged := st.(ws_staged);
-                ws_jobs := st.(ws_jobs);
+                ws_jobs := nil;
                 ws_proof_cache := st.(ws_proof_cache);
-                ws_admitted_root := st.(ws_admitted_root);
-                ws_admitted_roster := st.(ws_admitted_roster);
+                ws_admitted_root := None;
+                ws_admitted_roster := None;
                 ws_consent_granted := false;
                 ws_consent_outstanding := 0;
                 ws_successor_booted := true;
-                ws_last_diag_view := st.(ws_last_diag_view);
-                ws_last_test_result := st.(ws_last_test_result) |}
+                ws_last_diag_view := None;
+                ws_last_test_result := None |}
     | _, _ => OpErr ErrNoAdmittedCandidate st
     end.
 
@@ -1459,7 +1491,7 @@ Theorem diagnostics_overflow_emits_truncation_marker :
     view.(dv_marker_code) = TRUNCATED_DIAG_MARKER.
 Proof.
   intros st slot epoch req_recs req_bytes j view next_st Hauth Hfind Hep Htr H Hview.
-  unfold op_read_diagnostics in H.
+  unfold op_read_diagnostics, op_read_diagnostics_from in H.
   rewrite Hauth, Hfind, Hep in H. simpl in H.
   rewrite Htr in H. simpl in H.
   inversion H; subst; clear H.
@@ -1532,6 +1564,7 @@ Definition demo_profile_with_epoch_limit (limit : nat) : BuildProfile :=
           pp_max_chunk_bytes := 1024;
           pp_max_partial_objects := 4;
           pp_epoch_limit := limit;
+          pp_max_diag_record_bytes := 64;
           pp_max_diag_bytes := 512;
           pp_max_checking_steps := 2000;
           pp_max_result_bytes := 256;
@@ -1601,7 +1634,8 @@ Example positive_end_to_end_successor_generation_trace :
   let s3 := outcome_state o3 in
   let o4 := op_submit_build s3 true true 777 4 6 3 10 20 demo_profile in
   let s4 := outcome_state o4 in
-  let o5 := op_advance_build s4 0 1 400 4096 888 2 128 true in
+  let first := op_advance_build s4 0 1 200 4096 888 64 false in
+  let o5 := op_advance_build (outcome_state first) 0 1 200 4096 888 64 true in
   let s5 := outcome_state o5 in
   let o6 := op_read_diagnostics s5 0 1 true 4 256 in
   let s6 := outcome_state o6 in
@@ -1647,10 +1681,40 @@ Example positive_end_to_end_successor_generation_trace :
   outcome_ok o8 = true /\
   outcome_ok o9 = true /\
   outcome_ok o10 = true /\
+  s9.(ws_jobs) = nil /\
+  s9.(ws_next_job_epoch) = 2 /\
+  outcome_err (op_read_diagnostics s9 0 1 true 1 64) = Some ErrStaleHandle /\
   s10.(ws_running_gen_root) = 3000 /\
   s10.(ws_boot_epoch) = 2 /\
   s10.(ws_last_test_result) = Some tr /\
   PS.all_of (fun o => negb o.(st_executable)) s10.(ws_staged) = true.
+Proof. repeat split; reflexivity. Qed.
+
+Example diagnostic_reads_only_return_whole_records :
+  let st := outcome_state (op_submit_build initial_state true true 777 4 6 3 10 20 demo_profile) in
+  let first := outcome_state (op_advance_build st 0 1 100 1024 888 20 false) in
+  let second := outcome_state (op_advance_build first 0 1 100 1024 888 30 false) in
+  let read := fun start count bytes =>
+    match (outcome_state (op_read_diagnostics_from second 0 1 true start count bytes)).(ws_last_diag_view) with
+    | Some v => Some (v.(dv_total_bytes), PS.count_of v.(dv_records), v.(dv_marker_code))
+    | None => None
+    end in
+  read 0 1 128 = Some (20, 1, TRUNCATED_DIAG_MARKER) /\
+  read 0 4 49 = Some (20, 2, TRUNCATED_DIAG_MARKER) /\
+  read 0 0 128 = Some (0, 0, TRUNCATED_DIAG_MARKER) /\
+  read 1 1 30 = Some (30, 1, 0).
+Proof. repeat split; reflexivity. Qed.
+
+Example cancelled_slot_is_rebound_with_a_fresh_epoch :
+  let submit := fun st => op_submit_build st true true 777 4 6 3 10 20 demo_profile in
+  let first := outcome_state (submit initial_state) in
+  let released := outcome_state (op_cancel_build first 0 1 true false) in
+  let next := outcome_state (submit released) in
+  first_available_job first.(ws_jobs) 0 1 = None /\
+  first_available_job released.(ws_jobs) 0 1 = Some 0 /\
+  PS.count_of next.(ws_jobs) = 1 /\
+  outcome_ok (op_read_diagnostics next 0 2 true 1 64) = true /\
+  outcome_err (op_read_diagnostics next 0 1 true 1 64) = Some ErrStaleHandle.
 Proof. repeat split; reflexivity. Qed.
 
 Example same_id_foreign_epoch_limit_refused :
@@ -1691,10 +1755,10 @@ Example negative_controls_all_refused :
   (outcome_state o_ep).(ws_next_job_epoch) = 4 /\
   (* 4. AdvanceBuild budget expansion & pass-arena exhaustion *)
   let s_job := outcome_state (op_submit_build initial_state true true 777 4 6 3 10 20 demo_profile) in
-  outcome_err (op_advance_build s_job 0 1 1001 1024 888 1 32 true) = Some ErrBudgetExpansion /\
-  outcome_err (op_advance_build s_job 0 1 100 9000 888 1 32 true) = Some ErrPassArenaExhausted /\
+  outcome_err (op_advance_build s_job 0 1 1001 1024 888 32 true) = Some ErrBudgetExpansion /\
+  outcome_err (op_advance_build s_job 0 1 100 9000 888 32 true) = Some ErrPassArenaExhausted /\
   (* 5. Diagnostics overflow emits truncation marker *)
-  let s_diag := outcome_state (op_advance_build s_job 0 1 100 1024 888 20 1024 true) in
+  let s_diag := outcome_state (op_advance_build s_job 0 1 100 1024 888 1024 true) in
   let o_dv := op_read_diagnostics s_diag 0 1 true 4 128 in
   outcome_ok o_dv = true /\
   match (outcome_state o_dv).(ws_last_diag_view) with
@@ -1715,7 +1779,7 @@ Example negative_controls_all_refused :
                        ci_config_hash := 20; ci_assumption_set_hash := 555; ci_profile_id := 1 |} in
   cache_identity_eqb demo_cache_id shifted_id = false /\
   (* 8. Admission failure leaves running gen unchanged *)
-  let s_done := outcome_state (op_advance_build s_job 0 1 100 1024 888 1 32 true) in
+  let s_done := outcome_state (op_advance_build s_job 0 1 100 1024 888 32 true) in
   let bad_pkg := {| ap_job_slot := 0; ap_job_epoch := 1; ap_proof_complete := false;
                     ap_checking_arena_ok := true; ap_checking_steps := 100;
                     ap_roster_entries := 2; ap_roster_valid := true; ap_tal_ok := true;
@@ -1770,7 +1834,7 @@ Definition witness_BuildJob : BuildJob :=
   {| jb_handle_slot := 0; jb_epoch := 1; jb_lifecycle := Bound; jb_stage := JobRunning;
      jb_closure_digest := 777; jb_profile_id := 1; jb_step_budget := 1000; jb_steps_used := 0;
      jb_output_digest := 0; jb_output_executable := false;
-     jb_diag_records := 0; jb_diag_bytes := 0; jb_diag_truncated := false |}.
+     jb_diag_records := nil; jb_diag_bytes := 0; jb_diag_truncated := false |}.
 Definition witness_DiagRecord : DiagRecord :=
   {| dr_seq := 0; dr_bytes := 32; dr_is_truncation_marker := false |}.
 Definition witness_DiagnosticsView : DiagnosticsView :=
