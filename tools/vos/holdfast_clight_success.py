@@ -57,6 +57,43 @@ _AUDIT_IDENTITIES: Final = {
     "publication": ("4454f04e0a69d240bc3eb65f6ba045ed4c11d976606fc3c6e79f9da70cea6d39",
                     "00effa340660720c52ef6b62f699c6613ce06a0fafb08e1a8cbb759a61c6b558"),
 }
+_STATEMENTS: Final = {
+    "writer": {
+        "observed_writer": "c76e0508bb2efa9c2067e2533b3d0f7b68e9173b0d3312b44c047a0bedf3bea2",
+        "observed_header_writes": "7df2f6e6cbfffc0ed5c40486c11d973cf3ec7881b5899ba626703747bfa407c8",
+        "observed_writer_operations": "ce31443dd4af8038d1e358609a35d5a4592180238381e2aaed328e74b57883c3",
+        "writer_operation_types": "fbcda3bb3606c94473d3aefef97d716b07b53426fe4ac58357ac75cf43225067",
+        "writer_store_types": "684440cd261b8d87271be8e79bfb3cbb03b348724219af0fd92a720f4e545921",
+        "writer_execution": "d26f9322d5247f79383c11e2a984d5e630f3a74d418efbb80bba71260661eb61",
+        "header_writes": "53a14d87ea2b54d53bb5dab1f34e29d8e9deeaa51fec13ca8fed9add2b0e2352",
+        "framing_to_payload": "bd06d61b134b10cf79549c5c65dbedf7fdafd84d7b646d6a283d2b7bb0db6a0e",
+    },
+    "copy": {
+        "observed_prefix": "5a2d8fc206cd650444a01a5d6e87b1844c573f1d35b0c94401e949798cd5819b",
+        "observed_payload": "96c85279aa5b7b5268e749904b468d5df00c2cc92f9197b235e6675c09ad31f9",
+        "observed_payload_call": "2359465c29de75a55adf7c633455f3213743cbdfee3f915d65dcbfa876854aa5",
+        "observed_copy_operations": "87adcde0d046ddb9f353fba59961e958d7d67d07d9913a2945c56a61e7b0ae7c",
+        "copy_operation_types": "69a1fce2c7eb8245bd65ad8cd7993185daeb01dd9dc47d018531739e8f9af33f",
+        "copy_store_types": "d325d6f8703b0be96b8036c3fd945747972a9a898e5c8b68c8eaef9bc953caac",
+        "payload_operation_types": "80d3e849d9ebbaf021960c64d197d3468737d6a205dffe37a87ecbbf44e1c406",
+        "local_address_types": "814f954b091ad35a6b7d46931bf06b1a410700c02618d8422981b48d0e1e0ce1",
+        "prefix_execution": "944ba42452ccb6a8d9701ef6d3766315761be3f5189cc2683dc49133171e94b0",
+        "prefix_call": "6ea7f21458dc14128f514b46a1b87ea5cc3c929a807c35f01ca01dc79bad7aa8",
+        "payload_steps": "725fde307e03bfb6813f69b4a1da8518f0e89104ee1da7003d2e66e35e8f7ba6",
+        "payload_execution": "422a3813cddd76707ab7ccd7f0f83d76aa5b123ce7fe07f2e49695b8a90278d3",
+        "framing_to_publication": "ff4ee61e1d4d664e943a02d9c0d49b3b2b4bbcf74baaa0804b685387d033bdfd",
+    },
+    "publication": {
+        "observed_slice": "d49997fe5c818c290467f7698d730430c870d9b80335dbf34faa2db944a46e92",
+        "observed_publication": "1340a60e20b9958737b0da2e03883caa313d00cdb4013e00d915aa7223a69ec8",
+        "observed_publication_ops": "b5a72abc79fee48e4d7ddb3ff376e28d88be1e80028fc66988f42f29bd34a474",
+        "publication_types": "4fb4888b09d436f82ac085b81f99dcbfa9a9a51ab886955609d49bd75cd9f4e4",
+        "slice_contract": "f02128068fd2496a7f352480d37df449bfa629496daaf66605c9c340d3be79a0",
+        "published_result": "15715c5621292faf5a87ca762f9baf238b213c3655b6b04641683d9f1fd9cd4e",
+        "success_return": "1fe2cf3c97f5841ced997539307a21886ada1ea07ec633931cc3419f26f14ea9",
+        "framing_to_success": "b3e0f62cb45a0e14347354f4c23e3a220c2826f1f17c9044b79bd39b247ffa27",
+    },
+}
 _LOCAL_ADDRESSES: Final = {"__vos_typed_77_1", "__vos_typed_77_4", "__vos_typed_77_8", "__vos_typed_77_9"}
 _VIEW_ADDRESS: Final = "__vos_typed_94_147"
 
@@ -129,9 +166,9 @@ def _theorem_assumptions(group: str) -> dict[str, list[str]]:
 def verify_success(report: Record, handoff: Record, dump: bytes) -> None:
     """Check the success proofs' frozen observations, assumptions and refusal controls."""
     _match(digest_bytes(dump), _DUMP, "success dump")
+    text = dump.decode("ascii")
     try:
         for group, (suffix, _, _, positive, negative) in _LABELS.items():
-            proof = report[group]
             observed = report["internal_clight"][group]
             nodes = observed["nodes"]
             digest = digest_bytes(("\n".join(nodes) + "\n").encode("ascii"))
@@ -143,22 +180,13 @@ def verify_success(report: Record, handoff: Record, dump: bytes) -> None:
             unit = f"PacketClight{suffix}.v"
             source = handoff["source_closure"][f"tools/toolchain/{unit}"]
             _match(source, _SOURCES[group], f"{group} committed source")
-            _match(proof["proof_source_sha256"], source, f"{group} proof source")
             binding, generated = _AUDIT_IDENTITIES[group]
-            _match(proof["binding_sha256"], binding, f"{group} generated binding")
-            _match(proof["unit_sha256"], {unit: generated}, f"{group} proof unit")
-            _match(proof["nodes_sha256"], digest, f"{group} proof observations")
-            _match(proof["additional_operations"], _operations(group, nodes, dump.decode("ascii")),
-                   f"{group} operations")
-            _match(proof["theorem_assumptions"], _theorem_assumptions(group), f"{group} assumptions")
-            _match(sorted(proof["statement_sha256"]), sorted(proof["theorem_assumptions"]), f"{group} statements")
-            if not all(re.fullmatch("[a-f0-9]{64}", digest) for digest in proof["statement_sha256"].values()):
-                raise ValueError(f"packet Clight {group} has malformed statement digests")
-            for label in positive:
-                _match(proof[label], True, label)
-            for label in [*negative, "external_call_laws_proved"]:
-                _match(proof[label], False, label)
-            if group == "publication":
-                _match(proof["nodes"], nodes, "publication proof nodes")
+            _match(report[group], {
+                "proof_source_sha256": source, "binding_sha256": binding, "unit_sha256": {unit: generated},
+                "nodes_sha256": digest, "additional_operations": _operations(group, nodes, text),
+                "theorem_assumptions": _theorem_assumptions(group), "statement_sha256": _STATEMENTS[group],
+                **dict.fromkeys(positive, True), **dict.fromkeys([*negative, "external_call_laws_proved"], False),
+                **({"nodes": nodes} if group == "publication" else {}),
+            }, f"{group} proof audit")
     except (KeyError, OverflowError, TypeError) as error:
         raise ValueError(f"malformed packet Clight success: {error}") from error
