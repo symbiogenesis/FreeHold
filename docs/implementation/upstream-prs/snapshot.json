@@ -1091,7 +1091,7 @@
       "review": "The [merged change](https://github.com/riscv/sail-riscv/commit/6e2f7a935b82df6cc5c8eedafa947b8b3cd8d51c) checks legality before asserting the widened group fits. It also delays converting the scalar until a lane is active to avoid writing exception flags. Only the guard ordering applies to FreeHold's [BF16 clause](../../model/model/extensions/bfloat16/zvfbfwma_insts.sail).",
       "next_action": "Qualify the [guard repair](upstream-adoption.md#bf16-widening-legality) with the model gates. Keep M-class profile enablement and the separate [vector memory checks](#upstream-33) independent.",
       "evidence": [
-        "The [comparison pin](https://github.com/riscv/sail-riscv/compare/6e2f7a935b82df6cc5c8eedafa947b8b3cd8d51c...f352d8b70e2ad3d0796c3771c57a42f60138057a) contains the merge. The curated `.vf` form reads the low 16 bits of an integer register and [the conversion](../../model/model/extensions/bfloat16/zfbfmin_utils.sail#bf16_to_f32_set_flags) discards exception flags.",
+        "The [comparison pin](https://github.com/riscv/sail-riscv/compare/6e2f7a935b82df6cc5c8eedafa947b8b3cd8d51c...63268e3e764eba0fb5b2ae508a1ef15f25d35b33) contains the merge. The curated `.vf` form reads the low 16 bits of an integer register and [the conversion](../../model/model/extensions/bfloat16/zfbfmin_utils.sail#bf16_to_f32_set_flags) discards exception flags.",
         "Upstream CI succeeded, but the Rocq build and Lean emulator failed. The skipped full-test runs supply no execution evidence for FreeHold."
       ],
       "kind": "watch"

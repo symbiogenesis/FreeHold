@@ -1958,7 +1958,7 @@ Merged: `2026-11-17T13:40:21Z`.
 
 **Additional evidence:**
 
-- The [comparison pin](https://github.com/riscv/sail-riscv/compare/6e2f7a935b82df6cc5c8eedafa947b8b3cd8d51c...f352d8b70e2ad3d0796c3771c57a42f60138057a) contains the merge. The curated `.vf` form reads the low 16 bits of an integer register and [the conversion](../../model/model/extensions/bfloat16/zfbfmin_utils.sail#bf16_to_f32_set_flags) discards exception flags.
+- The [comparison pin](https://github.com/riscv/sail-riscv/compare/6e2f7a935b82df6cc5c8eedafa947b8b3cd8d51c...63268e3e764eba0fb5b2ae508a1ef15f25d35b33) contains the merge. The curated `.vf` form reads the low 16 bits of an integer register and [the conversion](../../model/model/extensions/bfloat16/zfbfmin_utils.sail#bf16_to_f32_set_flags) discards exception flags.
 - Upstream CI succeeded, but the Rocq build and Lean emulator failed. The skipped full-test runs supply no execution evidence for FreeHold.
 
 [Next action in PLAN.md](../../PLAN.md#upstream-contributions-and-adoption).
