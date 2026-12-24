@@ -227,10 +227,10 @@ def _incremental_run() -> None:
 
             def tamper(_root: Path, sources: list[Path],
                        _reused: frozenset[str], *, jobs: int,
-                       memory_budget_mb: int | None = None,
+                       memory_budget_mib: int | None = None,
                        weights: object = None) -> str:
                 ensure(jobs == 2, "kernel job limit was not forwarded")
-                ensure(memory_budget_mb is None,
+                ensure(memory_budget_mib is None,
                        "explicit --jobs must not attach an automatic memory budget")
                 sources[0].with_suffix(".vo").write_bytes(b"changed during kernel check")
                 return ""
@@ -260,8 +260,8 @@ def _incremental_run() -> None:
                 run(set(texts), fresh=True, jobs=None, kernel_jobs=3, refusal="--fresh")
                 ensure([call.kwargs for call in sizing.call_args_list] == [{}, {"kernel": True}],
                        "automatic sizing must sample compilation and kernel phases separately")
-                ensure(recheck.call_args.kwargs["memory_budget_mb"]
-                       == gate.proofenv.kernel_memory_budget_mb(12000),
+                ensure(recheck.call_args.kwargs["memory_budget_mib"]
+                       == gate.proofenv.kernel_memory_budget_mib(12000),
                        "automatic kernel sizing must forward its memory budget")
                 logged = output.getvalue()[said:]
                 ensure("compile/audit worker limit: 8 (automatic, sized from 8 usable CPU(s) "
@@ -1275,36 +1275,36 @@ def _memory_aware_kernel_scheduler_respects_budget() -> None:
             (folder / f"{name}.vo").write_bytes(b"obj" * len(name))
         sources = gate._sources(root)
 
-        def run_budget(budget_mb: int) -> tuple[list[tuple[str, set[str]]], int]:
+        def run_budget(budget_mib: int) -> tuple[list[tuple[str, set[str]]], int]:
             lock = threading.Lock()
             active = 0
-            active_mem = 0
-            peak_mem_with_multi = 0
+            active_memory_mib = 0
+            peak_concurrent_mib = 0
             events: list[tuple[str, set[str]]] = []
 
             def recheck(_base: Path, members: list[Path],
                         admitted: frozenset[str]) -> subprocess.CompletedProcess[str]:
-                nonlocal active, active_mem, peak_mem_with_multi
+                nonlocal active, active_memory_mib, peak_concurrent_mib
                 targets = {s.stem for s in members} - admitted
-                mem = gate.proofenv.kernel_batch_memory_mb(targets)
+                batch_memory_mib = gate.proofenv.kernel_batch_memory_mib(targets)
                 with lock:
                     active += 1
-                    active_mem += mem
+                    active_memory_mib += batch_memory_mib
                     if active > 1:
-                        peak_mem_with_multi = max(peak_mem_with_multi, active_mem)
+                        peak_concurrent_mib = max(peak_concurrent_mib, active_memory_mib)
                     events.append(("start", targets))
                 time.sleep(0.08 if "HmacDrbg" in targets else 0.04)
                 with lock:
                     active -= 1
-                    active_mem -= mem
+                    active_memory_mib -= batch_memory_mib
                     events.append(("end", targets))
                 return subprocess.CompletedProcess([], 0, stdout="", stderr=KERNEL_CLEAN)
 
             with patch.object(gate, "_recheck_joint", side_effect=recheck):
                 fault = gate._recheck(root, sources, frozenset(), jobs=4,
-                                      memory_budget_mb=budget_mb)
-            ensure(fault == "", f"memory-aware kernel check failed at {budget_mb} MiB: {fault}")
-            return events, peak_mem_with_multi
+                                      memory_budget_mib=budget_mib)
+            ensure(fault == "", f"memory-aware kernel check failed at {budget_mib} MiB: {fault}")
+            return events, peak_concurrent_mib
 
         # 12,500 MiB fits HmacDrbg (10,240) + one ordinary batch (2,048) = 12,288, not two.
         events_12500, peak_12500 = run_budget(12500)

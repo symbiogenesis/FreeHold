@@ -180,7 +180,7 @@ def _sail_pin_is_locked_release() -> None:
         for version in ("0.20.4", "0.20", "maker.0.20.3"):
             _reject(lambda v=version: sailisla.baseline_packages(root, pin(v)))
         environment = env.Environment(root=root, model=root / "model", build_root=root / "native",
-                                      log_root=root / "logs", lane="", cpus=1, mem_available_mb=1024,
+                                      log_root=root / "logs", lane="", cpus=1, mem_available_mib=1024,
                                       jobs=1, test_jobs=1)
         runner = sailisla.Runner(environment, "test")
         with patch.object(sailisla.Runner, "run") as run:
@@ -226,7 +226,7 @@ def _provision_uses_fresh_prefix() -> None:
              "tools/sail-isla/driver/Cargo.toml": "[package]\n"}
     with sandbox_tree(files) as root:
         environment = env.Environment(root=root, model=root / "model", build_root=root / "native",
-                                      log_root=root / "logs", lane="", cpus=1, mem_available_mb=1024,
+                                      log_root=root / "logs", lane="", cpus=1, mem_available_mib=1024,
                                       jobs=1, test_jobs=1)
         base = environment.lane_root / "sail-isla"
         stale = base / "sail-prefix/lib/superseded/META"
@@ -331,7 +331,7 @@ def _runner_answers_no_question() -> None:
     with (sandbox_tree(files) as root, patch.dict(os.environ, answers),
           patch.object(sailisla.subprocess, "run", side_effect=run)):
         environment = env.Environment(root=root, model=root / "model", build_root=root / "native",
-                                      log_root=root / "logs", lane="", cpus=1, mem_available_mb=1024,
+                                      log_root=root / "logs", lane="", cpus=1, mem_available_mib=1024,
                                       jobs=1, test_jobs=1)
         with patch.object(sailisla, "shutil", SimpleNamespace(which=lambda name: str(root / name))):
             refused = _refusal(lambda: sailisla._prerequisites(

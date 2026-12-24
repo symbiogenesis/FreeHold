@@ -54,7 +54,7 @@ def _bad_frames() -> None:
 
 def _environment(root: Path) -> env.Environment:
     return env.Environment(root=root, model=root / "model", build_root=root / "native",
-                           log_root=root / "logs", lane="", cpus=1, mem_available_mb=1024,
+                           log_root=root / "logs", lane="", cpus=1, mem_available_mib=1024,
                            jobs=1, test_jobs=1)
 
 

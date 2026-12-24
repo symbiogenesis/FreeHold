@@ -82,18 +82,18 @@ def accept(mode: str, stream: str) -> int:
 
 
 def compile_mode(root: Path, out: Path, ccomp: Path, compiler_args: list[str],
-                 mode: str) -> tuple[cd.Compiled, str, int]:
+                 mode: str) -> tuple[cd.CompilationResult, str, int]:
     """Compile one interface through the contained compiler and accept its stream."""
     scheme, selected = interface(mode)
     unit = cd.compile_c([str(ccomp), *compiler_args, "-fverifiedos-typed",
         "-I" + str(root / "firmware/include"), f"-DVOS_TARGET_SCHEME={scheme}",
         f"-DVOS_TARGET_INTERFACE={selected}"], root / SOURCE, out / mode / "compiled")
     if unit.stream is None or unit.exit_code:
-        raise ValueError(f"{mode} target compilation refused: {unit.said}")
+        raise ValueError(f"{mode} target compilation refused: {unit.diagnostics}")
     return unit, unit.stream, accept(mode, unit.stream)
 
 
-def read_sources(root: Path, unit: cd.Compiled) -> dict[str, str]:
+def read_sources(root: Path, unit: cd.CompilationResult) -> dict[str, str]:
     """This checkout's files that the preprocessor read, from the unit's line markers."""
     base = root.resolve()
     text = unit.preprocessed.path.read_text(encoding="utf-8", errors="replace")
@@ -109,7 +109,7 @@ def read_sources(root: Path, unit: cd.Compiled) -> dict[str, str]:
     return found
 
 
-def search_directories(root: Path, unit: cd.Compiled, sources: dict[str, str]) -> set[str]:
+def search_directories(root: Path, unit: cd.CompilationResult, sources: dict[str, str]) -> set[str]:
     """The checkout directories an include of this unit can search: each read file's
     own directory, which a quoted include tries first, and each `-I` directory."""
     base = root.resolve()

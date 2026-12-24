@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Literal, NotRequired, TypedDict, cast
 
 
-class Check(TypedDict, total=False):
+class StatusCheck(TypedDict, total=False):
     name: str
     context: str
     status: str
@@ -24,14 +24,14 @@ class Check(TypedDict, total=False):
     targetUrl: str
 
 
-class Run(TypedDict):
+class WorkflowRun(TypedDict):
     name: str
     status: str
     conclusion: str | None
     html_url: str
 
 
-class Pull(TypedDict):
+class PullRequest(TypedDict):
     number: int
     title: str
     url: str
@@ -42,11 +42,11 @@ class Pull(TypedDict):
     headRefOid: str
     updatedAt: str
     mergedAt: str | None
-    statusCheckRollup: list[Check]
-    workflow_runs: list[Run]
+    statusCheckRollup: list[StatusCheck]
+    workflow_runs: list[WorkflowRun]
 
 
-class Item(TypedDict):
+class ReviewCandidate(TypedDict):
     id: str
     repository: str
     topic: str
@@ -68,8 +68,8 @@ class Snapshot(TypedDict):
     created_since: str
     reviewed_on: str
     observed_at: str
-    items: list[Item]
-    pulls: list[Pull]
+    items: list[ReviewCandidate]
+    pulls: list[PullRequest]
 
 
 HERE = Path(__file__).resolve().parent
@@ -79,7 +79,7 @@ PLAN = HERE.parents[2] / "PLAN.md"
 PLAN_START = "<!-- upstream-backlog:start -->"
 PLAN_END = "<!-- upstream-backlog:end -->"
 PLAN_LINK = "../../PLAN.md#upstream-contributions-and-adoption"
-FIELDS = ("number,title,url,state,isDraft,mergeable,reviewDecision,headRefOid,updatedAt,"
+PR_VIEW_FIELDS = ("number,title,url,state,isDraft,mergeable,reviewDecision,headRefOid,updatedAt,"
           "mergedAt,statusCheckRollup")
 ORIGINAL_IDS = frozenset(str(i) for i in range(1, 16))
 
@@ -131,25 +131,25 @@ def refresh(snapshot: Snapshot) -> None:
     if len(discovered) >= 100:
         raise ValueError("discovery reached its limit; narrow or paginate the search")
     repositories = {item["repository"].casefold() for item in snapshot["items"]}
-    known = {pull["url"] for pull in snapshot["pulls"]}
+    known_urls = {pull["url"] for pull in snapshot["pulls"]}
     for record in discovered:
         repository = cast(dict[str, str], record["repository"])["nameWithOwner"]
-        if repository.casefold() in repositories and record["url"] not in known:
+        if repository.casefold() in repositories and record["url"] not in known_urls:
             raise ValueError(f"map this newly discovered upstream PR first: {record['url']}")
-    pulls: list[Pull] = []
+    pulls: list[PullRequest] = []
     for previous in snapshot["pulls"]:
-        pull = cast(Pull, json.loads(github("pr", "view", previous["url"], "--json", FIELDS)))
+        pull = cast(PullRequest, json.loads(github("pr", "view", previous["url"], "--json", PR_VIEW_FIELDS)))
         repository = "/".join(pull["url"].split("/")[3:5])
         response = cast(dict[str, list[dict[str, object]]], json.loads(github(
             "api", f"repos/{repository}/actions/runs", "--method", "GET",
             "-f", f"head_sha={pull['headRefOid']}", "-f", "per_page=100",
         )))
-        runs = response["workflow_runs"]
-        if len(runs) >= 100:
+        workflow_runs = response["workflow_runs"]
+        if len(workflow_runs) >= 100:
             raise ValueError(f"workflow discovery reached its limit: {pull['url']}")
-        pull["workflow_runs"] = [cast(Run, {
+        pull["workflow_runs"] = [cast(WorkflowRun, {
             key: run[key] for key in ("name", "status", "conclusion", "html_url")
-        }) for run in runs if run["head_sha"] == pull["headRefOid"]]
+        }) for run in workflow_runs if run["head_sha"] == pull["headRefOid"]]
         pulls.append(pull)
     snapshot["pulls"] = pulls
     snapshot["observed_at"] = datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S UTC")
@@ -160,7 +160,7 @@ def cell(value: str) -> str:
     return value.replace("|", "\\|").replace("\n", " ")
 
 
-def pull_status(pull: Pull) -> str:
+def pull_status(pull: PullRequest) -> str:
     """GitHub can retain the draft flag after a PR merges or closes."""
     if pull["state"] != "OPEN":
         return pull["state"].capitalize()
@@ -173,7 +173,7 @@ def pull_status(pull: Pull) -> str:
     return f"{status} ({', '.join(blockers)})" if blockers else status
 
 
-def pull_review(item: Item, pull: Pull) -> list[str]:
+def pull_review(item: ReviewCandidate, pull: PullRequest) -> list[str]:
     """Keep authored and watched PRs subject to the same evidence presentation."""
     lines = [
         f"<a id=\"upstream-{item['id'].lower()}\"></a>",

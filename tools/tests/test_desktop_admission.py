@@ -49,25 +49,25 @@ def pool_focused_protection_and_lru_hibernation() -> None:
     pool = da.demo_pool_state()
     # Member 0 is focused with oldest tick (0); members 1..4 are protected/uncheckpointable;
     # member 5 (tick 5) and member 6 (tick 8) are eligible, so LRU must pick member 5.
-    res = da.hibernate_lru(pool)
-    ensure(res.outcome == da.LadderOutcome.HIBERNATED, f"expected hibernation, got {res}")
-    ensure(res.victim_id == 5, f"expected LRU eligible victim 5, got {res.victim_id}")
-    ensure(res.state.quarantined_bytes == pool.quarantined_bytes + 96,
+    first = da.hibernate_lru(pool)
+    ensure(first.outcome == da.LadderOutcome.HIBERNATED, f"expected hibernation, got {first}")
+    ensure(first.victim_id == 5, f"expected LRU eligible victim 5, got {first.victim_id}")
+    ensure(first.state.quarantined_bytes == pool.quarantined_bytes + 96,
            "reclaimed bytes bypassed reuse barrier")
-    ensure(res.state.free_bytes == 0, "free bytes grew ahead of reuse barrier")
-    ensure(res.state.fixed_tier_bytes == 2048 and res.state.other_domain_bytes == 512,
+    ensure(first.state.free_bytes == 0, "free bytes grew ahead of reuse barrier")
+    ensure(first.state.fixed_tier_bytes == 2048 and first.state.other_domain_bytes == 512,
            "external domains touched by hibernation")
 
     # Next hibernation picks member 6 (tick 8), never focused member 0 (tick 0).
-    res2 = da.hibernate_lru(res.state)
-    ensure(res2.outcome == da.LadderOutcome.HIBERNATED and res2.victim_id == 6,
-           f"expected victim 6, got {res2}")
+    second = da.hibernate_lru(first.state)
+    ensure(second.outcome == da.LadderOutcome.HIBERNATED and second.victim_id == 6,
+           f"expected victim 6, got {second}")
 
     # Now only focused (0) and protected/uncheckpointable (1..4) remain -> ceiling refusal.
-    res3 = da.hibernate_lru(res2.state)
-    ensure(res3.outcome == da.LadderOutcome.REFUSE_AT_CEILING,
-           f"expected ceiling refusal, got {res3}")
-    ensure(res3.state == res2.state, "ceiling refusal mutated pool state")
+    refusal = da.hibernate_lru(second.state)
+    ensure(refusal.outcome == da.LadderOutcome.REFUSE_AT_CEILING,
+           f"expected ceiling refusal, got {refusal}")
+    ensure(refusal.state == second.state, "ceiling refusal mutated pool state")
 
 
 def pool_exhaustion_ladder_campaign_and_ceiling() -> None:
@@ -85,111 +85,111 @@ def pool_exhaustion_ladder_campaign_and_ceiling() -> None:
                "exhaustion campaign modified external domains")
 
     ceiling = da.demo_ceiling_pool_state()
-    c_steps = da.run_exhaustion_campaign(ceiling, member_id=0, req_bytes=8)
+    ceiling_steps = da.run_exhaustion_campaign(ceiling, member_id=0, req_bytes=8)
     ensure(
-        [s.outcome for s in c_steps]
+        [s.outcome for s in ceiling_steps]
         == [da.LadderOutcome.REFUSE_REQUEST, da.LadderOutcome.REFUSE_AT_CEILING],
-        f"unexpected ceiling campaign {c_steps}",
+        f"unexpected ceiling campaign {ceiling_steps}",
     )
 
 
 def desktop_roster_8_members_build_and_bounds() -> None:
     dom = da.demo_domain_spec()
-    base = da.base_slot_geometry()
+    baseline = da.base_slot_geometry()
     ensure(len(dom.members) >= 8, "expected >= 8 live members")
-    ensure(any(m.is_build for m in dom.members), "expected build member")
+    ensure(any(member.is_build for member in dom.members), "expected build member")
 
-    res = da.admit_domain(dom, base)
-    ensure(res.admitted, f"expected baseline admission, got {res.errors}")
-    ensure(res.boundary_need == 4, f"expected boundary_need 4, got {res.boundary_need}")
-    ensure(res.focus_dispatch_cycles == 124, f"expected 124 cycles, got {res.focus_dispatch_cycles}")
-    ensure(res.focus_dispatch_ms == Fraction(124, 10), f"bad dispatch ms {res.focus_dispatch_ms}")
-    ensure(res.input_to_response_ms == Fraction(300, 10),
-           f"bad response ms {res.input_to_response_ms}")
-    ensure(res.focus_dispatch_ms <= Fraction(167, 10), "exceeds 16.7 ms gate")
-    ensure(res.input_to_response_ms <= Fraction(667, 10), "exceeds 66.7 ms gate")
+    analysis = da.admit_domain(dom, baseline)
+    ensure(analysis.admitted, f"expected baseline admission, got {analysis.errors}")
+    ensure(analysis.boundary_need == 4, f"expected boundary_need 4, got {analysis.boundary_need}")
+    ensure(analysis.focus_dispatch_cycles == 124, f"expected 124 cycles, got {analysis.focus_dispatch_cycles}")
+    ensure(analysis.focus_dispatch_ms == Fraction(124, 10), f"bad dispatch ms {analysis.focus_dispatch_ms}")
+    ensure(analysis.input_to_response_ms == Fraction(300, 10),
+           f"bad response ms {analysis.input_to_response_ms}")
+    ensure(analysis.focus_dispatch_ms <= Fraction(167, 10), "exceeds 16.7 ms gate")
+    ensure(analysis.input_to_response_ms <= Fraction(667, 10), "exceeds 66.7 ms gate")
 
     # Reject roster with < 8 members or without build member.
     small_dom = replace(dom, members=dom.members[:7])
-    _refused(lambda: da.admit_domain(small_dom, base), ">= 8 members")
+    _refused(lambda: da.admit_domain(small_dom, baseline), ">= 8 members")
     no_build_dom = replace(
-        dom, members=tuple(replace(m, is_build=False) for m in dom.members)
+        dom, members=tuple(replace(member, is_build=False) for member in dom.members)
     )
-    _refused(lambda: da.admit_domain(no_build_dom, base), "build member")
+    _refused(lambda: da.admit_domain(no_build_dom, baseline), "build member")
 
 
 def minimum_share_and_eevdf_exact_accounting() -> None:
     dom = da.demo_domain_spec()
-    two = da.two_slot_geometry()
-    res = da.admit_domain(dom, two)
+    two_slots = da.two_slot_geometry()
+    analysis = da.admit_domain(dom, two_slots)
     # Member 2 has weight 1, worst total weight 19, domain net share 110/200, step eff 4/5 -> 11/475.
-    ensure(res.member_net_shares[2] == Fraction(11, 475),
-           f"unexpected member 2 net share {res.member_net_shares[2]}")
-    ensure(res.member_net_shares[2] >= Fraction(1, 50), "member 2 below min share")
+    ensure(analysis.member_net_shares[2] == Fraction(11, 475),
+           f"unexpected member 2 net share {analysis.member_net_shares[2]}")
+    ensure(analysis.member_net_shares[2] >= Fraction(1, 50), "member 2 below min share")
 
     # Raising member 2's declared min_share above 11/475 fails admission.
     demanding = replace(
         dom,
         members=tuple(
-            replace(m, min_share=Fraction(1, 40)) if m.id == 2 else m for m in dom.members
+            replace(member, min_share=Fraction(1, 40)) if member.id == 2 else member for member in dom.members
         ),
     )
-    _refused(lambda: da.admit_domain(demanding, two), "R-07-037g: member 2 net share")
+    _refused(lambda: da.admit_domain(demanding, two_slots), "R-07-037g: member 2 net share")
 
 
 def slot_geometry_two_slot_accepted() -> None:
     dom = da.demo_domain_spec()
-    base = da.base_slot_geometry()
-    two = da.two_slot_geometry()
-    comp = da.admit_slot_geometry_candidate(dom, base, two)
-    ensure(comp.accepted, f"expected acceptance, got {comp.reasons}")
-    ensure(comp.baseline.total_domain_width == comp.candidate.total_domain_width == 120,
+    baseline = da.base_slot_geometry()
+    two_slots = da.two_slot_geometry()
+    comparison = da.admit_slot_geometry_candidate(dom, baseline, two_slots)
+    ensure(comparison.accepted, f"expected acceptance, got {comparison.reasons}")
+    ensure(comparison.baseline.total_domain_width == comparison.candidate.total_domain_width == 120,
            "domain share not preserved")
-    ensure(comp.candidate.max_slot_gap == 40 < comp.baseline.max_slot_gap == 80,
+    ensure(comparison.candidate.max_slot_gap == 40 < comparison.baseline.max_slot_gap == 80,
            "max slot gap did not halve")
-    ensure(comp.candidate.focus_dispatch_ms == Fraction(84, 10)
-           < comp.baseline.focus_dispatch_ms == Fraction(124, 10),
+    ensure(comparison.candidate.focus_dispatch_ms == Fraction(84, 10)
+           < comparison.baseline.focus_dispatch_ms == Fraction(124, 10),
            "focus dispatch did not improve")
-    ensure(comp.candidate.input_to_response_ms == Fraction(260, 10)
-           < comp.baseline.input_to_response_ms == Fraction(300, 10),
+    ensure(comparison.candidate.input_to_response_ms == Fraction(260, 10)
+           < comparison.baseline.input_to_response_ms == Fraction(300, 10),
            "input-to-response did not improve")
 
 
 def slot_geometry_shorter_visit_period_and_invariant_refutations() -> None:
     dom = da.demo_domain_spec()
-    base = da.base_slot_geometry()
-    frag = da.fragmented_15slot_geometry()
+    baseline = da.base_slot_geometry()
+    fragmented = da.fragmented_15slot_geometry()
 
-    comp = da.compare_slot_geometries(dom, base, frag)
-    ensure(not comp.accepted, "fragmented 15-slot candidate unexpectedly accepted")
-    ensure(comp.candidate.total_domain_width == comp.baseline.total_domain_width == 120,
+    comparison = da.compare_slot_geometries(dom, baseline, fragmented)
+    ensure(not comparison.accepted, "fragmented 15-slot candidate unexpectedly accepted")
+    ensure(comparison.candidate.total_domain_width == comparison.baseline.total_domain_width == 120,
            "expected identical share in fragmented refutation")
-    ensure(comp.candidate.total_usable_cycles == 45 < base.admitted_member_service_floor,
-           f"expected collapsed usable cycles, got {comp.candidate.total_usable_cycles}")
-    ensure(comp.candidate.focus_dispatch_ms == Fraction(117, 5) > Fraction(167, 10),
-           f"expected dispatch > 16.7 ms, got {comp.candidate.focus_dispatch_ms}")
+    ensure(comparison.candidate.total_usable_cycles == 45 < baseline.admitted_member_service_floor,
+           f"expected collapsed usable cycles, got {comparison.candidate.total_usable_cycles}")
+    ensure(comparison.candidate.focus_dispatch_ms == Fraction(117, 5) > Fraction(167, 10),
+           f"expected dispatch > 16.7 ms, got {comparison.candidate.focus_dispatch_ms}")
     _refused(
-        lambda: da.admit_slot_geometry_candidate(dom, base, frag),
+        lambda: da.admit_slot_geometry_candidate(dom, baseline, fragmented),
         "usable domain cycles 45 < admitted floor 100",
     )
 
     # Peer service bound weakened -> refused.
     weak_peer = replace(da.two_slot_geometry(), peer_service_floor=50)
     _refused(
-        lambda: da.admit_slot_geometry_candidate(dom, base, weak_peer),
+        lambda: da.admit_slot_geometry_candidate(dom, baseline, weak_peer),
         "peer service bound weakened",
     )
 
     # Admitted peak memory increased -> refused.
     bloated_mem = replace(da.two_slot_geometry(), peak_memory_bytes=1280)
     _refused(
-        lambda: da.admit_slot_geometry_candidate(dom, base, bloated_mem),
+        lambda: da.admit_slot_geometry_candidate(dom, baseline, bloated_mem),
         "admitted peak memory increased",
     )
 
     # Shortest slot < min_usable_slot_width -> refused.
     too_short = replace(
-        base,
+        baseline,
         domain_slots=tuple(da.SlotWindow(i * 10, 5) for i in range(20)),
     )
     _refused(lambda: da.admit_domain(dom, too_short), "min_usable_slot_width")

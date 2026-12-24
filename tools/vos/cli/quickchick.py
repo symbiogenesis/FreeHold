@@ -106,14 +106,14 @@ def cmd_check(args: argparse.Namespace) -> int:
     """Report whether the QuickChick switch and prover are installed at the expected pin."""
     switch, held, found, why = _held(args.recipe)
     expected = RECIPE_PIN if args.recipe else INSTALL_PIN
-    said = gallina.version(found) if found else "no `rocq` binary"
+    prover_version = gallina.version(found) if found else "no `rocq` binary"
     out: list[str] = ["== the randomized half's switch",
-                      f"   {switch}  {PACKAGE} {held or 'not installed'}  {said}"]
+                      f"   {switch}  {PACKAGE} {held or 'not installed'}  {prover_version}"]
     out.extend(f"     {line}" for line in why)
     out.append("")
     if not why:
         recipe = " --recipe" if args.recipe else ""
-        out.append(f"ok {PACKAGE} is built from {expected} in {switch} under {said}; "
+        out.append(f"ok {PACKAGE} is built from {expected} in {switch} under {prover_version}; "
                    f"`run.py quickchick properties{recipe}` runs the randomized half")
         print("\n".join(out))
         return 0
@@ -195,8 +195,8 @@ def _properties(args: argparse.Namespace, e: env.Environment, root: Path, work: 
         return 1
     failures = gallina.compile_closure(found, work, drawn, walked)
     if failures:
-        print("\n".join(f"FAIL {f.source} did not compile:\n{f.said}"
-                        for f in failures))
+        print("\n".join(f"FAIL {failure.source} did not compile:\n{failure.diagnostic}"
+                        for failure in failures))
         return 1
     done = gallina.compile_checked(found, work, drawn)
     print(done.stdout + done.stderr)
@@ -206,9 +206,9 @@ def _properties(args: argparse.Namespace, e: env.Environment, root: Path, work: 
         print(f"FAIL {gallina.RANDOMIZED} decided no property set under {PACKAGE} in "
               f"{switch}: {why}")
         return 1
-    found_walks, said = gallina.walks(found, work, walked)
-    if said:
-        print(f"FAIL {gallina.EXHAUSTIVE} did not run in {switch}:\n{said}")
+    found_walks, walk_error = gallina.walks(found, work, walked)
+    if walk_error:
+        print(f"FAIL {gallina.EXHAUSTIVE} did not run in {switch}:\n{walk_error}")
         return 1
     print("\n".join(f"walked {w.name}: {w.points} point(s), {w.premise} meeting its "
                     f"premise, {w.refuted} refuting it" for w in found_walks))
@@ -232,50 +232,50 @@ def cmd_freeze(args: argparse.Namespace) -> int:
 
 def _freeze(args: argparse.Namespace, e: env.Environment, root: Path, work: Path) -> int:
 
-    ours = freezemodel.vector_lines()
-    fixed, said = freezemodel.anchors(root)
-    findings: list[str] = [*said, *freezemodel.empty_families(ours, freezemodel.MODULE)]
-    if fixed is not None:
-        findings += freezemodel.held(ours, fixed, freezemodel.MODULE)
+    model_vectors = freezemodel.vector_lines()
+    anchors, anchor_findings = freezemodel.anchors(root)
+    findings: list[str] = [*anchor_findings, *freezemodel.empty_families(model_vectors, freezemodel.MODULE)]
+    if anchors is not None:
+        findings += freezemodel.check_anchors(model_vectors, anchors, freezemodel.MODULE)
 
     # Write `model_file` after `gallina.emit`, which stages a clean `work` directory.
-    staged: list[str] = []
-    theirs = gallina.emit(root, work, staged, harness=gallina.FREEZE)
-    model_file = gallina.write(ours, work / gallina.FREEZE_MODEL)
+    prover_log: list[str] = []
+    prover_vectors = gallina.emit(root, work, prover_log, harness=gallina.FREEZE)
+    model_file = gallina.write(model_vectors, work / gallina.FREEZE_MODEL)
 
     out: list[str] = [
         f"== the freeze density model ({freezemodel.SLOT_MODEL} and "
         f"{freezemodel.PACKING_TERM}), stated twice (lane {e.lane or 'primary'})",
-        f"   {freezemodel.MODULE:<32} {len(ours):>4} vector(s)  {model_file}",
-        *staged]
-    if theirs is None:
+        f"   {freezemodel.MODULE:<32} {len(model_vectors):>4} vector(s)  {model_file}",
+        *prover_log]
+    if prover_vectors is None:
         out.extend(f"     {line}" for line in findings)
         out.append(f"FAIL {freezemodel.HARNESS} did not answer, so nothing was "
                    "compared; the model's own statement stands unchecked")
         print("\n".join(out))
         return 1
 
-    vector_file = gallina.write(theirs, work / gallina.FREEZE_VECTORS)
+    vector_file = gallina.write(prover_vectors, work / gallina.FREEZE_VECTORS)
     found = gallina.vector_prover()
-    out.append(f"   {freezemodel.HARNESS:<32} {len(theirs):>4} vector(s)  "
+    out.append(f"   {freezemodel.HARNESS:<32} {len(prover_vectors):>4} vector(s)  "
                f"{vector_file}")
     out.append(f"   {gallina.version(found) if found else 'unknown prover'} in the "
                f"{found.switch if found else gallina.VECTOR_SWITCH} switch")
     out.append("   " + "  ".join(f"{name} {count}" for name, count
-                                 in freezemodel.family_counts(theirs).items()))
-    out.extend(f"     {line}" for line in ours[:args.show])
+                                 in freezemodel.family_counts(prover_vectors).items()))
+    out.extend(f"     {line}" for line in model_vectors[:args.show])
 
-    findings += freezemodel.empty_families(theirs, freezemodel.HARNESS)
-    if fixed is not None:
-        findings += freezemodel.held(theirs, fixed, freezemodel.HARNESS)
-    findings += freezemodel.compare(theirs, ours)
+    findings += freezemodel.empty_families(prover_vectors, freezemodel.HARNESS)
+    if anchors is not None:
+        findings += freezemodel.check_anchors(prover_vectors, anchors, freezemodel.HARNESS)
+    findings += freezemodel.compare(prover_vectors, model_vectors)
     if findings:
         out.extend(f"     {line}" for line in findings)
         out.append(f"FAIL {len(findings)} finding(s) against an arithmetic "
                    f"{freezemodel.COMMITMENT} makes permanent")
         print("\n".join(out))
         return 1
-    out.append(f"ok the two statements of the model agree on {len(ours)} vector(s), "
+    out.append(f"ok the two statements of the model agree on {len(model_vectors)} vector(s), "
                f"and both agree with {freezemodel.REGISTER}")
     print("\n".join(out))
     return 0

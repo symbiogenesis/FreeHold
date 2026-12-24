@@ -59,7 +59,7 @@ def compile_unit(root: Path, out: Path, ccomp: Path, arguments: list[str], confi
                              f"-I{root / 'components/copy-service/include'}"],
                             root / "components/copy-service/test/target_unit.c", out / "compiler", timeout)
     if compiled.exit_code or compiled.stream is None:
-        raise ValueError(f"{stage} failed: {compiled.said}")
+        raise ValueError(f"{stage} failed: {compiled.diagnostics}")
     return compiled.stream, compiled.preprocessed.sha256
 
 

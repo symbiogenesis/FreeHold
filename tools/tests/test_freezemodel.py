@@ -232,15 +232,15 @@ def _a_silent_harness_is_one_finding() -> None:
 
 
 def _a_disagreement_is_named_both_ways() -> None:
-    ours = fm.vector_lines()
-    moved = [ours[0].replace("-> 32", "-> 33"), *ours[1:-1], "fm obe 99 -> 1 1"]
-    got = fm.compare(moved, ours)
-    ensure(len(got) == 3, f"three defects were seeded and {len(got)} reported: {got}")
-    ensure(any("this model answers" in f for f in got), f"no value disagreement: {got}")
-    ensure(any("the harness states `fm obe 99`" in f for f in got),
-           f"an invented point was not named: {got}")
-    ensure(any("this model states `fm obe 8`" in f for f in got),
-           f"a dropped point was not named: {got}")
+    model_vectors = fm.vector_lines()
+    modified_vectors = [model_vectors[0].replace("-> 32", "-> 33"), *model_vectors[1:-1], "fm obe 99 -> 1 1"]
+    findings = fm.compare(modified_vectors, model_vectors)
+    ensure(len(findings) == 3, f"three defects were seeded and {len(findings)} reported: {findings}")
+    ensure(any("this model answers" in f for f in findings), f"no value disagreement: {findings}")
+    ensure(any("the harness states `fm obe 99`" in f for f in findings),
+           f"an invented point was not named: {findings}")
+    ensure(any("this model states `fm obe 8`" in f for f in findings),
+           f"a dropped point was not named: {findings}")
 
 
 def _a_moved_register_sentence_decides_nothing() -> None:
@@ -262,7 +262,7 @@ def _the_register_states_the_four_figures() -> None:
            f"{fm.REGISTER}'s own figures were not read: {said}")
     if fixed is None:
         return
-    findings = fm.held(fm.vector_lines(), fixed, fm.MODULE)
+    findings = fm.check_anchors(fm.vector_lines(), fixed, fm.MODULE)
     ensure(not findings, "\n".join(findings))
 
 
@@ -271,7 +271,7 @@ def _a_side_stating_no_reference_point_is_a_finding() -> None:
     ensure(fixed is not None, f"{fm.REGISTER}'s own figures were not read: {said}")
     if fixed is None:
         return
-    got = fm.held(["fm bar -> 32 70 75 2240 2400"], fixed, "a side")
+    got = fm.check_anchors(["fm bar -> 32 70 75 2240 2400"], fixed, "a side")
     ensure(len(got) == 1 and "reference instantiation" in got[0],
            f"a side stating no reference line gave {got}")
 

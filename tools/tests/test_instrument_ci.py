@@ -573,14 +573,14 @@ def _reader_prints_each_peak() -> None:
         if not line.startswith("     "):
             break
         shown[line.split()[0]] = line
-    ensure("peak 543612 kB from GNU time; GNU time 543612 kB, sampler none" in
+    ensure("peak 543612 KiB from GNU time; GNU time 543612 KiB, sampler none" in
            shown["properties"]
-           and "peak 1772936 kB from GNU time; GNU time 1772936 kB, sampler 1383676 kB, "
-               "sampled tree 2050476 kB" in shown["provision"]
-           and "peak 155064 kB from the sampler" in shown["check"]
+           and "peak 1772936 KiB from GNU time; GNU time 1772936 KiB, sampler 1383676 KiB, "
+               "sampled tree 2050476 KiB" in shown["provision"]
+           and "peak 155064 KiB from the sampler" in shown["check"]
            and shown["export"].endswith("peak none: neither GNU time nor the sampler "
                                         "recorded one")
-           and not any(line.endswith("peak 0 kB") or "peak None" in line for line in lines),
+           and not any(line.endswith("peak 0 KiB") or "peak None" in line for line in lines),
            f"the reader prints each step's peak and where it came from, never 0: {lines!r}")
 
 

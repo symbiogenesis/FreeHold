@@ -382,7 +382,7 @@ def generated_pipeline(generated: bool = True, drift: str = "") -> None:
             else:
                 ensure(unit == root / "components/copy-service/test/target_unit.c",
                        "joined source omitted the real copy producer")
-            return SimpleNamespace(stream=f"{role}_body:\n    ret\n", said="")
+            return SimpleNamespace(stream=f"{role}_body:\n    ret\n", diagnostics="")
 
         def assemble(text: str, *_args: object, **_kwargs: object) -> SimpleNamespace:
             ensure(all(label in text for label in

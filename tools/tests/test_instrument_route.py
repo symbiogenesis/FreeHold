@@ -658,7 +658,7 @@ def _journal(*verdicts: tuple[mutate.Mutant, str, str], whole: int = 9,
         book = seeded.Journal(Path(scratch) / "seed" / "quickchick.journal")
         ran = len(verdicts) if picked is None else picked
         book.start("proofs/CyclicExecutive.v", "prover-then-QuickChick",
-                   seeded.Scope(whole=whole, ran=ran))
+                   seeded.Scope(population_size=whole, sample_size=ran))
         book.note(f"{tree}: baseline")
         book.note(f"{tree}: Properties.v draws from seed 42")
         book.note(f"{tree}: compiled proofs/C.v in 1.25 s, exit 0")
@@ -828,9 +828,9 @@ def _join_gives_each_step_peak() -> None:
            and rows["export"]["peak_rss_kb"] is None and rows["export"]["peak_from"] is None,
            f"report.json gives each step's peak and both figures: {rows!r}")
     text = route.summary(report)
-    ensure("543612 kB from GNU time; GNU time 543612 kB, sampler none, sampled tree none" in text
-           and "155064 kB from the sampler; GNU time none, sampler 155064 kB, sampled tree "
-               "160000 kB" in text
+    ensure("543612 KiB from GNU time; GNU time 543612 KiB, sampler none, sampled tree none" in text
+           and "155064 KiB from the sampler; GNU time none, sampler 155064 KiB, sampled tree "
+               "160000 KiB" in text
            and "| none: neither GNU time nor the sampler recorded one |" in text
            and not re.search(r"\| 0 \|", text),
            f"the job summary gives each step's peak and where it came from, never 0: {text!r}")
@@ -838,7 +838,7 @@ def _join_gives_each_step_peak() -> None:
         "verdict": route.UNDECIDED, "steps": {"seed": {
             "verdict": route.UNDECIDED, "reason": "the step reached its limit of 60 s and "
                                                   "timeout ended it"}}}}))
-    ensure("recorded `quickchick properties` peak, 543612 kB from GNU time" in
+    ensure("recorded `quickchick properties` peak, 543612 KiB from GNU time" in
            route.summary(limited),
            "a seed step at its limit names the properties peak the next dispatch stands on")
 

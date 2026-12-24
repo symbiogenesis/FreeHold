@@ -67,7 +67,7 @@ def _a_run_that_kills_them_all_says_over_how_many() -> None:
     verdicts = [seeded.Verdict(m, seeded.KILLED, f"the run reported {m.rule}")
                 for m in MUTANTS]
     code = seeded.summarize(out, verdicts, RULES, "quarantined rule",
-                            seeded.Scope(whole=len(MUTANTS), ran=len(verdicts)))
+                            seeded.Scope(population_size=len(MUTANTS), sample_size=len(verdicts)))
     ensure(code == 0, f"a population that was all killed failed: {out}")
     ensure("whole population" in out[-1], f"the closing line reads {out[-1]!r}")
     ensure(f"of {len(MUTANTS)} mutant(s)" in out[-1],

@@ -97,14 +97,14 @@ def _a_journal_note_is_no_verdict() -> None:
     head says, and counts as no verdict on the closing line, which counts an undecided
     verdict apart from the decided ones."""
     with tempfile.TemporaryDirectory(prefix="vos-test-") as td:
-        book = seeded.Journal(Path(td) / "run.journal")
-        book.start("f.sail", "test", seeded.Scope(whole=2, ran=2))
-        book.note("t: compiled f.v in 1.25 s, exit 0")
-        book.record(seeded.Verdict(_mutant(1), seeded.KILLED, "moved"))
-        book.note("no baseline: f.v did not compile:\n3 errors")
-        book.record(seeded.Verdict(_mutant(2), seeded.UNDECIDED, "limit"))
-        book.close(1)
-        lines = book.path.read_text(encoding="utf-8").splitlines()
+        journal = seeded.Journal(Path(td) / "run.journal")
+        journal.start("f.sail", "test", seeded.Scope(population_size=2, sample_size=2))
+        journal.note("t: compiled f.v in 1.25 s, exit 0")
+        journal.record(seeded.Verdict(_mutant(1), seeded.KILLED, "moved"))
+        journal.note("no baseline: f.v did not compile:\n3 errors")
+        journal.record(seeded.Verdict(_mutant(2), seeded.UNDECIDED, "limit"))
+        journal.close(1)
+        lines = journal.path.read_text(encoding="utf-8").splitlines()
     ensure("`-- `" in lines[2] and lines[3] == "-- t: compiled f.v in 1.25 s, exit 0"
            and lines[5:7] == ["-- no baseline: f.v did not compile:", "-- 3 errors"]
            and lines[-1] == "== complete: 1 verdict(s) decided, 1 undecided, exit 1",
@@ -152,7 +152,7 @@ def _the_kill_span_is_reported() -> None:
 
 def _a_kill_on_no_measured_movement_claims_no_span() -> None:
     """An oracle whose answer is a rule firing has nothing to say beyond that it fired,
-    so it reports `moved` as zero and the span line must not invent a unit for it."""
+    so it reports `difference_count` as zero and the span line must not invent a unit for it."""
     out: list[str] = []
     seeded.summarize(out, [seeded.Verdict(_mutant(), seeded.KILLED, "reported")],
                      "f.sail", "test")
@@ -229,7 +229,7 @@ def _a_partial_run_says_so_on_the_line_that_gets_quoted() -> None:
     out: list[str] = []
     code = seeded.summarize(
         out, [seeded.Verdict(_mutant(), seeded.KILLED, "moved")], "f.sail", "test",
-        seeded.Scope(whole=382, ran=16, left=("const-inc",)))
+        seeded.Scope(population_size=382, sample_size=16, omitted_operators=("const-inc",)))
     ensure(code == 0, "a killed mutant failed the run")
     closing = out[-1]
     ensure(closing.startswith("ok "), f"the closing line was {closing!r}")
@@ -245,7 +245,7 @@ def _a_whole_run_says_that_too() -> None:
     which kind of run produced the number."""
     out: list[str] = []
     seeded.summarize(out, [seeded.Verdict(_mutant(), seeded.KILLED, "moved")],
-                     "f.sail", "test", seeded.Scope(whole=1, ran=1))
+                     "f.sail", "test", seeded.Scope(population_size=1, sample_size=1))
     ensure("whole population" in out[-1], f"the closing line was {out[-1]!r}")
 
 
@@ -262,8 +262,8 @@ def _a_loop_that_passes_no_scope_reports_what_it_did_before() -> None:
 
 
 def _a_scope_is_partial_only_when_it_ran_less() -> None:
-    ensure(not seeded.Scope(whole=8, ran=8).partial, "a whole scope read as partial")
-    ensure(seeded.Scope(whole=8, ran=7).partial, "a partial scope read as whole")
+    ensure(not seeded.Scope(population_size=8, sample_size=8).is_partial, "a whole scope read as partial")
+    ensure(seeded.Scope(population_size=8, sample_size=7).is_partial, "a partial scope read as whole")
 
 
 def _a_scope_narrows_to_what_was_decided() -> None:
@@ -272,12 +272,12 @@ def _a_scope_narrows_to_what_was_decided() -> None:
     Its closing line has to be about the verdicts printed under it and not about the
     population it set out to run, which is the same misquotation the scope exists for.
     """
-    scope = seeded.Scope(whole=382, ran=16, left=("const-inc",))
-    stopped = scope.decided(9)
-    ensure((stopped.whole, stopped.ran) == (382, 9),
+    scope = seeded.Scope(population_size=382, sample_size=16, omitted_operators=("const-inc",))
+    stopped = scope.with_run_count(9)
+    ensure((stopped.population_size, stopped.sample_size) == (382, 9),
            f"a stopped run's scope reads {stopped}")
-    ensure(stopped.left == ("const-inc",), "the axis a reader can act on was dropped")
-    ensure("9 of 382" in stopped.stated(), f"the clause says {stopped.stated()!r}")
+    ensure(stopped.omitted_operators == ("const-inc",), "the axis a reader can act on was dropped")
+    ensure("9 of 382" in stopped.describe(), f"the clause says {stopped.describe()!r}")
 
 
 def _the_finding_count_and_the_exit_code_agree() -> None:
@@ -315,12 +315,12 @@ def _a_journal_is_complete_up_to_where_the_run_stopped() -> None:
     """The whole point: a run killed at member three has the first three on disk, with
     no closing line, and the head says what population they are three of."""
     with tempfile.TemporaryDirectory(prefix="vos-test-") as td:
-        book = seeded.Journal(Path(td) / "deep" / "run.journal")
-        said = book.start("f.sail", "test", seeded.Scope(whole=382, ran=16))
-        ensure(str(book.path) in said, f"the run is not told where the journal is: {said}")
+        journal = seeded.Journal(Path(td) / "deep" / "run.journal")
+        banner = journal.start("f.sail", "test", seeded.Scope(population_size=382, sample_size=16))
+        ensure(str(journal.path) in banner, f"the run is not told where the journal is: {banner}")
         for n in range(3):
-            book.record(seeded.Verdict(_mutant(n), seeded.KILLED, f"moved {n}"))
-        lines = book.path.read_text(encoding="utf-8").splitlines()
+            journal.record(seeded.Verdict(_mutant(n), seeded.KILLED, f"moved {n}"))
+        lines = journal.path.read_text(encoding="utf-8").splitlines()
         ensure("16 of 382" in lines[1], f"the head does not carry the scope: {lines[:2]}")
         ensure(sum(1 for line in lines if "killed" in line) == 3,
                f"three decided verdicts are not all on disk: {lines}")
@@ -332,12 +332,12 @@ def _a_finished_run_closes_its_journal() -> None:
     """And the closing line's absence is what makes the case above readable: without
     one, a truncated file and a finished file are the same file."""
     with tempfile.TemporaryDirectory(prefix="vos-test-") as td:
-        book = seeded.Journal(Path(td) / "run.journal")
-        book.start("f.sail", "test", seeded.Scope(whole=2, ran=2))
-        book.record(seeded.Verdict(_mutant(1), seeded.SURVIVED, "reproduced"))
-        book.record(seeded.Verdict(_mutant(2), seeded.UNSEEDED, "moved off"))
-        book.close(1)
-        lines = book.path.read_text(encoding="utf-8").splitlines()
+        journal = seeded.Journal(Path(td) / "run.journal")
+        journal.start("f.sail", "test", seeded.Scope(population_size=2, sample_size=2))
+        journal.record(seeded.Verdict(_mutant(1), seeded.SURVIVED, "reproduced"))
+        journal.record(seeded.Verdict(_mutant(2), seeded.UNSEEDED, "moved off"))
+        journal.close(1)
+        lines = journal.path.read_text(encoding="utf-8").splitlines()
         ensure(lines[-1] == "== complete: 2 verdict(s) decided, exit 1",
                f"the closing line reads {lines[-1]!r}")
         ensure(any("survived" in line for line in lines)
@@ -350,16 +350,16 @@ def _a_journal_names_the_verdict_it_hands_back() -> None:
     statements are where a verdict reaches the report and not the file, which is the
     defect the journal exists to prevent arriving inside the journal."""
     with tempfile.TemporaryDirectory(prefix="vos-test-") as td:
-        book = seeded.Journal(Path(td) / "run.journal")
-        book.start("f.sail", "test", seeded.Scope(whole=1, ran=1))
+        journal = seeded.Journal(Path(td) / "run.journal")
+        journal.start("f.sail", "test", seeded.Scope(population_size=1, sample_size=1))
         verdict = seeded.Verdict(_mutant(7), seeded.KILLED, "moved 4", 4)
-        ensure(book.record(verdict) is verdict, "record did not hand its verdict back")
-        written = book.path.read_text(encoding="utf-8")
+        ensure(journal.record(verdict) is verdict, "record did not hand its verdict back")
+        written = journal.path.read_text(encoding="utf-8")
         ensure(verdict.mutant.what in written and "moved 4" in written,
                f"the line does not name the defect or how it died: {written!r}")
-        ensure(book.record(verdict, "j1: mutant op/7") is verdict,
+        ensure(journal.record(verdict, "j1: mutant op/7") is verdict,
                "record did not hand its verdict back")
-        lines = book.path.read_text(encoding="utf-8").splitlines()
+        lines = journal.path.read_text(encoding="utf-8").splitlines()
         ensure(lines[-2:] == ["-- j1: mutant op/7 is verdict 2",
                               f"    2  killed    {verdict.mutant.what}: moved 4"]
                and not any(line.startswith("--") for line in lines[:-2]),

@@ -73,7 +73,7 @@ def _compiler_identity(spelled: str) -> dict[str, Json]:
     """Return executable identity plus source build provenance and receipt digests."""
     result = _executable_identity(spelled)
     provenance, files = compiler_provenance.read(Path(spelled), required=False)
-    file_bindings: dict[str, Json] = {name: cast("Json", digest) for name, digest in files.items()}
+    file_bindings: dict[str, Json] = {name: cast("Json", trace_digest) for name, trace_digest in files.items()}
     result.update({"provenance": provenance, "receipts_sha256": file_bindings})
     return result
 
@@ -132,12 +132,12 @@ def _print_report(report: cd.Report) -> None:
                      if r.kind == kind and r.name == name and r.detail), "")
         print(f"{'':<16}   {kind:<9} {name:<16} line(s) {where}"
               + (f": {note}" if note else ""))
-    if report.ran is not None:
-        print(f"{'':<16}   {report.ran.records} records, digest {report.ran.digest}, "
-              f"capability round trip: {'yes' if report.ran.cap_roundtrip else 'no'}")
+    if report.emulator_run is not None:
+        print(f"{'':<16}   {report.emulator_run.record_count} records, digest {report.emulator_run.trace_digest}, "
+              f"capability round trip: {'yes' if report.emulator_run.cap_roundtrip else 'no'}")
     if report.interpreted is not None:
         print(f"{'':<16}   interpreter: main returned {report.interpreted.code}"
-              + (f", expected {report.expect}" if report.expect else ""))
+              + (f", expected {report.expected_exit_code}" if report.expected_exit_code else ""))
 
 
 def _program(args: argparse.Namespace) -> int:
@@ -240,7 +240,7 @@ def _component(args: argparse.Namespace) -> int:
     host_bytes: bytes | None = None
     purecap_bytes: bytes | None = None
     bindings: dict[str, Json] = {}
-    interpreted: cd.Interpreted | None = None
+    interpreted: cd.InterpreterResult | None = None
     simulator: list[str] | None = None
     compiler_identity: dict[str, Json] | None = None
     if args.c and not args.purecap_record:
@@ -269,7 +269,7 @@ def _component(args: argparse.Namespace) -> int:
                 lowered, elf = cd.lower_component(source, ccomp, workdir, args.compile_timeout)
                 if elf is None:
                     stage = (f"ccomp exited {lowered.compiled.exit_code}: "
-                             f"{lowered.compiled.said}" if lowered.compiled.stream is None
+                             f"{lowered.compiled.diagnostics}" if lowered.compiled.stream is None
                              else "the assembler refused " + "; ".join(
                                  f"{r.kind} {r.name} line {r.line}" for r in lowered.refusals))
                     purecap = cd.output_of("purecap", None, b"", f"lowering stopped: {stage}")
@@ -385,7 +385,7 @@ def _generate(args: argparse.Namespace) -> int:
         path = out / f"{program.name}.c"
         path.write_text(program.source, encoding="utf-8", newline="\n")
         rows.append({"name": program.name, "pattern": program.pattern,
-                     "checks": program.checks, "expect": program.expect,
+                     "checks": program.checks, "expect": program.expected_exit_code,
                      "sha256": _sha256(path.read_bytes())})
         print(f"WROTE   {path} ({program.pattern}, {program.checks} checks)")
     manifest: dict[str, Json] = {"seed": args.seed, "count": args.count,

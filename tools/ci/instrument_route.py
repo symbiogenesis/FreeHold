@@ -609,13 +609,15 @@ def update_inputs(root: Path, **fields: str) -> dict[str, object]:
 
 @dataclass(frozen=True)
 class Sample:
-    """One minute's reading: the step's largest resident set and its tree's total, the
-    root's free disk and the load average."""
+    """One sample of process memory, free disk space and load average.
 
-    rss_max_kb: int
-    rss_tree_kb: int
-    free_disk: int | None
-    load: tuple[float, float, float] | None
+    Progress logs and receipts retain the historical _kb keys for KiB readings.
+    """
+
+    max_process_rss_kib: int
+    tree_rss_kib: int
+    free_disk_bytes: int | None
+    load_average: tuple[float, float, float] | None
 
 
 def _load_average() -> tuple[float, float, float] | None:
@@ -657,8 +659,9 @@ def _tree(pid: int) -> set[int]:
 
 
 def linux_sample(pid: int, root: Path) -> Sample:
-    sizes = [_rss_kb(member) for member in _tree(pid)]
-    return Sample(max(sizes, default=0), sum(sizes), free_disk(root), _load_average())
+    rss_values_kib = [_rss_kb(member) for member in _tree(pid)]
+    return Sample(max(rss_values_kib, default=0), sum(rss_values_kib),
+                  free_disk(root), _load_average())
 
 
 class Sampler:
@@ -679,21 +682,22 @@ class Sampler:
         self._thread = threading.Thread(target=self._loop, daemon=True)
 
     def sample(self) -> Sample:
-        found = self.read()
+        reading = self.read()
         self.samples += 1
-        self.peak_rss_kb = max(self.peak_rss_kb, found.rss_max_kb)
-        self.peak_tree_kb = max(self.peak_tree_kb, found.rss_tree_kb)
-        if found.free_disk is not None:
-            self.lowest_free_disk = (found.free_disk if self.lowest_free_disk is None
-                                     else min(self.lowest_free_disk, found.free_disk))
-        load = ",".join(f"{value:.2f}" for value in found.load) if found.load else "unread"
-        disk = found.free_disk if found.free_disk is not None else "unread"
+        self.peak_rss_kb = max(self.peak_rss_kb, reading.max_process_rss_kib)
+        self.peak_tree_kb = max(self.peak_tree_kb, reading.tree_rss_kib)
+        if reading.free_disk_bytes is not None:
+            self.lowest_free_disk = (reading.free_disk_bytes if self.lowest_free_disk is None
+                                     else min(self.lowest_free_disk, reading.free_disk_bytes))
+        load = (",".join(f"{value:.2f}" for value in reading.load_average)
+                if reading.load_average else "unread")
+        disk = reading.free_disk_bytes if reading.free_disk_bytes is not None else "unread"
         self.progress.parent.mkdir(parents=True, exist_ok=True)
         with self.progress.open("a", encoding="utf-8", newline="\n") as stream:
-            stream.write(f"{_now()} {self.step} rss_max_kb={found.rss_max_kb} "
-                         f"rss_tree_kb={found.rss_tree_kb} free_disk_bytes={disk} "
+            stream.write(f"{_now()} {self.step} rss_max_kb={reading.max_process_rss_kib} "
+                         f"rss_tree_kb={reading.tree_rss_kib} free_disk_bytes={disk} "
                          f"load={load}\n")
-        return found
+        return reading
 
     def _loop(self) -> None:
         while not self._stop.wait(self.interval):
@@ -1251,8 +1255,8 @@ class Journal:
         return int(found["whole"] if found["whole"] is not None else found["ran"])
 
 
-# The scope a journal's head states, as seed's `Scope.stated` words it: the whole
-# population, or a sample of it.
+# Match the full population or sample in the journal header.
+# [Scope description](../vos/seeded.py#Scope.describe)
 _SCOPE_RE = re.compile(r"over (?:the whole population of (?P<whole>\d+)|(?P<ran>\d+) of \d+)"
                        r" mutant\(s\)")
 _ENTRY_RE = re.compile(r"^\s*(\d+)  (\S+)\s+(.*)$")
@@ -1537,8 +1541,10 @@ PEAK_FROM_SAMPLER = "sampler"
 
 
 def _figure(value: object) -> int | None:
-    """A recorded memory figure in kB, None where there is none: the sampler's zero is
-    no reading, of a step it never sampled or of a process gone before it read one."""
+    """Return the reading in KiB, or None if the sampler missed the process.
+
+    A zero means the step was never sampled or the process had already exited.
+    """
     if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
         return None
     return int(value)
@@ -1578,10 +1584,10 @@ def peak_text(row: dict[str, object]) -> str:
 
     def shown(name: str) -> str:
         value = row.get(name)
-        return f"{value} kB" if value is not None else "none"
+        return f"{value} KiB" if value is not None else "none"
 
     named = "GNU time" if source == PEAK_FROM_TIME else "the sampler"
-    return (f"{peak} kB from {named}; GNU time {shown('maxrss_kb')}, sampler "
+    return (f"{peak} KiB from {named}; GNU time {shown('maxrss_kb')}, sampler "
             f"{shown('sampled_rss_kb')}, sampled tree {shown('sampled_tree_rss_kb')}")
 
 

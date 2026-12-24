@@ -338,7 +338,7 @@ def _vos_ccache_launcher_and_context_cleanup() -> None:
         ctx_src.mkdir(parents=True)
         e = vos_env.Environment(
             root=root, model=ctx_src, build_root=root, log_root=root,
-            lane="ctx", cpus=1, mem_available_mb=1024, jobs=1, test_jobs=1,
+            lane="ctx", cpus=1, mem_available_mib=1024, jobs=1, test_jobs=1,
         )
         ctx_link = ctx_parent / ".vos_src"
 

@@ -28,7 +28,7 @@ def report_retains_locked_tools(generated: bool = False, drift: str = "", *,
         config.write_bytes(b"configuration")
         receipt.write_text("{}", encoding="utf-8")
         out = root / "out"
-        compiled = SimpleNamespace(stream="stream", said="")
+        compiled = SimpleNamespace(stream="stream", diagnostics="")
         snapshot = supervisor.checked_manifest(TOOLS.parent)
         def compile_checked(args: list[str], source: Path, work: Path) -> SimpleNamespace:
             if generated and "-DVOS_JOIN_KERNEL" in args:

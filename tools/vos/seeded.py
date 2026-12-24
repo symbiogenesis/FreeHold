@@ -32,25 +32,26 @@ class Seeded(Protocol):
 
 @dataclass(frozen=True)
 class Scope:
-    """Population coverage of a mutation run."""
+    """Planned sample size at launch and actual count in the final report."""
 
-    whole: int
-    ran: int
-    left: tuple[str, ...] = ()
+    population_size: int
+    sample_size: int
+    omitted_operators: tuple[str, ...] = ()
 
     @property
-    def partial(self) -> bool:
-        return self.ran < self.whole
+    def is_partial(self) -> bool:
+        return self.sample_size < self.population_size
 
-    def decided(self, ran: int) -> Scope:
+    def with_run_count(self, sample_size: int) -> Scope:
         """Return a copy updated with the count of mutants actually evaluated."""
-        return Scope(whole=self.whole, ran=ran, left=self.left)
+        return Scope(population_size=self.population_size, sample_size=sample_size,
+                     omitted_operators=self.omitted_operators)
 
-    def stated(self) -> str:
+    def describe(self) -> str:
         """Format the scope clause for summary headers and closing lines."""
-        if not self.partial:
-            return f"over the whole population of {self.whole} mutant(s)"
-        return (f"over {self.ran} of {self.whole} mutant(s), which is a sample and "
+        if not self.is_partial:
+            return f"over the whole population of {self.population_size} mutant(s)"
+        return (f"over {self.sample_size} of {self.population_size} mutant(s), which is a sample and "
                 "not the population")
 
 
@@ -61,7 +62,7 @@ class Verdict:
     mutant: Seeded
     outcome: str
     detail: str
-    moved: int = 0
+    difference_count: int = 0
 
 
 class Journal:
@@ -70,28 +71,28 @@ class Journal:
     def __init__(self, path: Path) -> None:
         self.path = path
         self._lock = Lock()
-        self._n = 0
-        self._undecided = 0
+        self._verdict_count = 0
+        self._undecided_count = 0
 
     def start(self, subject: str, oracle_name: str, scope: Scope) -> str:
         """Initialize the journal file with the run header and return a status banner."""
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._write("w", [f"== {subject} against the {oracle_name} oracle",
-                          f"   scope: {scope.stated()}",
+                          f"   scope: {scope.describe()}",
                           "   one line per verdict, as it is decided, and any note the "
                           "loop writes on lines opening `-- `; the closing line is "
                           "written only by a run that finished"])
         return (f"== every verdict is written to {self.path} as it is decided, so a "
                 "run that does not finish still says what it decided")
 
-    def record(self, verdict: Verdict, about: str = "") -> Verdict:
-        """Append `verdict` (and optional `about` note) to the journal and return it."""
+    def record(self, verdict: Verdict, note: str = "") -> Verdict:
+        """Record an optional note and the verdict, then return the verdict."""
         with self._lock:
-            self._n += 1
+            self._verdict_count += 1
             if verdict.outcome == UNDECIDED:
-                self._undecided += 1
-            self._write("a", [*([f"-- {about} is verdict {self._n}"] if about else []),
-                              f"{self._n:>5}  {verdict.outcome:<9} "
+                self._undecided_count += 1
+            self._write("a", [*([f"-- {note} is verdict {self._verdict_count}"] if note else []),
+                              f"{self._verdict_count:>5}  {verdict.outcome:<9} "
                               f"{verdict.mutant.what}: {verdict.detail}"])
         return verdict
 
@@ -102,9 +103,9 @@ class Journal:
 
     def close(self, code: int) -> None:
         """Write the completion footer line with decided/undecided counts and exit code."""
-        undecided = f", {self._undecided} undecided" if self._undecided else ""
-        self._write("a", [f"== complete: {self._n - self._undecided} verdict(s) decided"
-                          f"{undecided}, exit {code}"])
+        undecided_clause = f", {self._undecided_count} undecided" if self._undecided_count else ""
+        self._write("a", [f"== complete: {self._verdict_count - self._undecided_count} verdict(s) decided"
+                          f"{undecided_clause}, exit {code}"])
 
     def _write(self, mode: str, lines: list[str]) -> None:
         with self.path.open(mode, encoding="utf-8", newline="\n") as handle:
@@ -113,9 +114,9 @@ class Journal:
 
 def findings_in(verdicts: list[Verdict]) -> int:
     """Count failing verdicts (`survived`, `unseeded`, `undecided`), or 1 if none are live."""
-    counted = sum(1 for v in verdicts if v.outcome in (SURVIVED, UNSEEDED, UNDECIDED))
-    live = any(v.outcome in (KILLED, SURVIVED) for v in verdicts)
-    return counted + (0 if live or counted else 1)
+    failure_count = sum(1 for verdict in verdicts if verdict.outcome in (SURVIVED, UNSEEDED, UNDECIDED))
+    has_live_mutants = any(verdict.outcome in (KILLED, SURVIVED) for verdict in verdicts)
+    return failure_count + (0 if has_live_mutants or failure_count else 1)
 
 
 def chosen[T](population: list[T], limit: int, sample: int) -> list[T]:
@@ -140,53 +141,53 @@ def unshard[T](parts: list[list[T]]) -> list[T]:
 def summarize(out: list[str], verdicts: list[Verdict], subject: str,
               oracle_name: str, scope: Scope | None = None) -> int:
     """Append the mutation summary report to `out` and return the exit code (0 or 1)."""
-    killed = [v for v in verdicts if v.outcome == KILLED]
-    survived = [v for v in verdicts if v.outcome == SURVIVED]
-    still = [v for v in verdicts if v.outcome == STILLBORN]
-    unseeded = [v for v in verdicts if v.outcome == UNSEEDED]
-    undecided = [v for v in verdicts if v.outcome == UNDECIDED]
-    live = len(killed) + len(survived)
+    killed = [verdict for verdict in verdicts if verdict.outcome == KILLED]
+    survived = [verdict for verdict in verdicts if verdict.outcome == SURVIVED]
+    stillborn = [verdict for verdict in verdicts if verdict.outcome == STILLBORN]
+    unseeded = [verdict for verdict in verdicts if verdict.outcome == UNSEEDED]
+    undecided = [verdict for verdict in verdicts if verdict.outcome == UNDECIDED]
+    live_count = len(killed) + len(survived)
 
     out.append("")
     out.append(f"== {subject} against the {oracle_name} oracle")
-    counted = (f"{len(killed)} killed, {len(survived)} survived, "
-               f"{len(still)} stillborn")
-    out.append(f"   {len(verdicts)} mutant(s) run: {counted}"
+    outcome_counts = (f"{len(killed)} killed, {len(survived)} survived, "
+               f"{len(stillborn)} stillborn")
+    out.append(f"   {len(verdicts)} mutant(s) run: {outcome_counts}"
                + (f", {len(unseeded)} unseeded" if unseeded else "")
                + (f", {len(undecided)} undecided" if undecided else ""))
     if scope is not None:
-        out.append(f"   scope: {scope.stated()}")
-        if scope.left:
-            out.append("   not asked about at all: " + ", ".join(scope.left))
+        out.append(f"   scope: {scope.describe()}")
+        if scope.omitted_operators:
+            out.append("   not asked about at all: " + ", ".join(scope.omitted_operators))
     if killed:
-        moved = [v.moved for v in killed if v.moved]
-        span = (f", on between {min(moved)} and {max(moved)} lines"
-                if moved else "")
-        out.append(f"   every kill{span}")
-        out.extend(f"     {v.mutant.what}: {v.detail}" for v in killed)
-    if still:
-        out.append(f"   {len(still)} stillborn, which decide nothing about the oracle:")
-        out.extend(f"     {v.mutant.what}: {v.detail}" for v in still)
+        difference_counts = [verdict.difference_count for verdict in killed if verdict.difference_count]
+        difference_range = (f", on between {min(difference_counts)} and {max(difference_counts)} lines"
+                if difference_counts else "")
+        out.append(f"   every kill{difference_range}")
+        out.extend(f"     {verdict.mutant.what}: {verdict.detail}" for verdict in killed)
+    if stillborn:
+        out.append(f"   {len(stillborn)} stillborn, which decide nothing about the oracle:")
+        out.extend(f"     {verdict.mutant.what}: {verdict.detail}" for verdict in stillborn)
     out.append("")
 
-    found = bool(findings_in(verdicts))
+    has_findings = bool(findings_in(verdicts))
     if unseeded:
         out.append(f"FAIL {len(unseeded)} of {len(verdicts)} mutant(s) seeded nothing, "
                    f"so the {oracle_name} oracle was never asked about them:")
-        out.extend(f"       {v.mutant.what}: {v.detail}" for v in unseeded)
+        out.extend(f"       {verdict.mutant.what}: {verdict.detail}" for verdict in unseeded)
     if survived:
-        out.append(f"FAIL {len(survived)} of {live} live mutant(s) survived the "
+        out.append(f"FAIL {len(survived)} of {live_count} live mutant(s) survived the "
                    f"{oracle_name} oracle, so it does not reach the site:")
-        out.extend(f"       {v.mutant.what}: {v.detail}" for v in survived)
+        out.extend(f"       {verdict.mutant.what}: {verdict.detail}" for verdict in survived)
     if undecided:
         out.append(f"FAIL {len(undecided)} of {len(verdicts)} mutant(s) went undecided, "
                    f"the {oracle_name} oracle giving no answer about them:")
-        out.extend(f"       {v.mutant.what}: {v.detail}" for v in undecided)
-    if not live and not unseeded and not undecided:
+        out.extend(f"       {verdict.mutant.what}: {verdict.detail}" for verdict in undecided)
+    if not live_count and not unseeded and not undecided:
         out.append(f"FAIL every one of {len(verdicts)} mutant(s) was stillborn, so the "
                    f"{oracle_name} oracle decided nothing")
-    if found:
+    if has_findings:
         return 1
-    said = f"ok all {live} live mutant(s) were killed by the {oracle_name} oracle"
-    out.append(said if scope is None else f"{said}, {scope.stated()}")
+    success_message = f"ok all {live_count} live mutant(s) were killed by the {oracle_name} oracle"
+    out.append(success_message if scope is None else f"{success_message}, {scope.describe()}")
     return 0

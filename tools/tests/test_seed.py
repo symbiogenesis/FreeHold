@@ -153,14 +153,14 @@ def _sharded(answers: dict[str, subprocess.CompletedProcess[str]], quickchick: b
     with (tempfile.TemporaryDirectory(prefix="vos-rig-") as td,
           tempfile.TemporaryDirectory(prefix="vos-work-") as wd):
         work = gallina.stage(_checkout(_RIG, Path(td)), Path(wd) / "tree")
-        book = Journal(Path(wd) / "seed.journal")
-        book.start("proofs/A.v", "seed", Scope(whole=1, ran=1))
+        journal = Journal(Path(wd) / "seed.journal")
+        journal.start("proofs/A.v", "seed", Scope(population_size=1, sample_size=1))
         with patch.object(gallina, "compile_one", side_effect=_answered(answers, [])):
             got = seed._coq_shard(gallina.Prover("s", ("rocq", "c")), work, "proofs/A.v",
                                   gallina.RANDOMIZED if quickchick else gallina.ENUMERATIVE,
                                   [mutant], _RIG["proofs/A.v"], [] if quickchick else ["v 1"],
-                                  quickchick, book)
-        lines = book.path.read_text(encoding="utf-8").splitlines()
+                                  quickchick, journal)
+        lines = journal.path.read_text(encoding="utf-8").splitlines()
     return got, lines
 
 
@@ -202,12 +202,12 @@ def _a_source_round_trips_byte_for_byte() -> None:
                f"the round trip rewrote the file: {path.read_bytes()!r}")
 
 
-def _moved_counts_a_length_change() -> None:
-    ensure(seed._moved(["a", "b"], ["a", "b"]) == 0,
+def _line_difference_includes_length_change() -> None:
+    ensure(seed._count_differing_lines(["a", "b"], ["a", "b"]) == 0,
            "two equal vector sets moved")
-    ensure(seed._moved(["a", "b"], ["a", "c"]) == 1,
+    ensure(seed._count_differing_lines(["a", "b"], ["a", "c"]) == 1,
            "one changed line did not count as one")
-    ensure(seed._moved(["a", "b", "c"], ["a"]) == 2,
+    ensure(seed._count_differing_lines(["a", "b", "c"], ["a"]) == 2,
            "a shortened answer did not count its missing lines")
 
 
@@ -278,7 +278,7 @@ def _the_walks_decide_a_mutant_before_the_draws() -> None:
     ensure(unbuilt.outcome == STILLBORN and gallina.RANDOMIZED not in compiled,
            f"a walk harness that does not build decides nothing: {unbuilt} {compiled}")
     refuted, compiled = _verdict(True, {gallina.EXHAUSTIVE: _REFUTED})
-    ensure(refuted.outcome == KILLED and refuted.moved == 1
+    ensure(refuted.outcome == KILLED and refuted.difference_count == 1
            and "prop_w: 2 of 9 point(s) refute it, the first at position 4" in refuted.detail
            and gallina.RANDOMIZED not in compiled,
            f"a refuted walk kills the mutant before a draw: {refuted} {compiled}")
@@ -303,7 +303,7 @@ def _a_drawn_harness_that_does_not_build_is_stillborn() -> None:
            f"a drawn harness that does not build decides nothing: {unbuilt}")
     refuted, _ = _verdict(True, {gallina.RANDOMIZED:
                                  _done(0, "+++ Passed 10000 tests\n*** Failed after 3 tests\n")})
-    ensure(refuted.outcome == KILLED and refuted.moved == 1
+    ensure(refuted.outcome == KILLED and refuted.difference_count == 1
            and "QuickChick refuted 1 of 2 property set(s)" in refuted.detail,
            f"a refuted draw kills the mutant: {refuted}")
     got, why, _ = _baseline(_RIG, {gallina.RANDOMIZED: _done(1)})
@@ -332,7 +332,7 @@ def _a_drawn_set_is_scored_by_how_its_program_ended() -> None:
     crash = "Fatal error: exception Not_found\n"
     crashed, _ = _verdict(True, {gallina.RANDOMIZED: _drawn_ending("Exited with status 2",
                                                                    crash)})
-    ensure(crashed.outcome == KILLED and crashed.moved == 1
+    ensure(crashed.outcome == KILLED and crashed.difference_count == 1
            and crashed.detail == (f"the proofs {gallina.RANDOMIZED}'s Require closure holds "
                                   "accepted it and the program of the drawn set `prop_b` at "
                                   "line 4 exited with status 2 on the uncaught exception "
@@ -347,7 +347,7 @@ def _a_drawn_set_is_scored_by_how_its_program_ended() -> None:
             ("stopped", "Stopped (-10)", ""),
             ("unclassified", "Exited with status 2", "")):
         undecided, _ = _verdict(True, {gallina.RANDOMIZED: _drawn_ending(report, stderr)})
-        ensure(undecided.outcome == UNDECIDED and undecided.moved == 0
+        ensure(undecided.outcome == UNDECIDED and undecided.difference_count == 0
                and undecided.detail.startswith("the drawn harness gave no answer over the "
                                                "mutant: the program of the drawn set `prop_b`")
                and f"Properties.native: {report}, so nothing was decided about it"
@@ -417,10 +417,10 @@ def _a_compile_a_signal_ends_leaves_the_mutant_undecided() -> None:
     with (tempfile.TemporaryDirectory(prefix="vos-rig-") as td,
           tempfile.TemporaryDirectory(prefix="vos-work-") as wd,
           patch.object(gallina, "compile_one", side_effect=_answered({"A.v": signalled}, []))):
-        book = Journal(Path(wd) / "seed.journal")
-        book.start("proofs/A.v", "seed", Scope(whole=1, ran=1))
-        got, why = seed._stand_up(_checkout(_RIG, Path(td)), gallina.Prover("s", ("rocq", "c")),
-                                  [Path(wd) / "tree"], gallina.RANDOMIZED, True, book)
+        journal = Journal(Path(wd) / "seed.journal")
+        journal.start("proofs/A.v", "seed", Scope(population_size=1, sample_size=1))
+        got, why = seed._prepare_baselines(_checkout(_RIG, Path(td)), gallina.Prover("s", ("rocq", "c")),
+                                  [Path(wd) / "tree"], gallina.RANDOMIZED, True, journal)
     ensure(got is None and why.startswith("the compile of proofs/A.v was ended by signal 9")
            and why.endswith(", so the unmutated tree has no baseline"),
            f"a baseline compile a signal ended leaves no baseline: {why}")
@@ -783,7 +783,7 @@ def _mutation_workspaces_are_held_for_the_whole_run() -> None:
 def cases() -> list[Case]:
     return [
         Case("a source round trips byte for byte", _a_source_round_trips_byte_for_byte),
-        Case("a length change counts as movement", _moved_counts_a_length_change),
+        Case("a length change counts as movement", _line_difference_includes_length_change),
         Case("the randomized mode refuses a subject outside its closure",
              _the_randomized_mode_refuses_a_subject_outside_its_closure),
         Case("the randomized baseline compiles its closure alone",
