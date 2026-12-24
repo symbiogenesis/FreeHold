@@ -546,6 +546,21 @@ def _oracle_suite_runs_the_built_simulator() -> None:
                f"the suite runs the tree's simulator, got {tally} and {ran}")
 
 
+def _trace_diff_limit_aliases() -> None:
+    def check_limits(_environment: env.Environment, args: argparse.Namespace) -> int:
+        ensure(args.min_matching_records == 7 and args.instruction_limit == 31,
+               "trace comparison must distinguish the required prefix from the instruction cap")
+        return 0
+
+    with (patch.object(env, "load", return_value=_environment(TOOLS.parent)),
+          patch.object(env, "keepalive"),
+          patch.object(model, "cmd_trace_diff", check_limits)):
+        for minimum, maximum in (("--min-matching-records", "--instruction-limit"),
+                                 ("--floor", "--limit")):
+            status = model.main(["trace-diff", "--corpus", minimum, "7", maximum, "31"])
+            ensure(status == 0, f"trace-diff refused {minimum} and {maximum}")
+
+
 def _trace_diff_needs_a_vouched_oracle() -> None:
     """A comparison runs the oracle only where a passing `oracle` run vouches for it:
     the stamp vouches for the pinned bytes at this checkout's pin, the receipt names that
@@ -559,7 +574,7 @@ def _trace_diff_needs_a_vouched_oracle() -> None:
         elf = _corpus_fixture(e) / "rv64ui-p-add"
         elf.write_bytes(b"program")
         _seal(elf.parent)
-        args = argparse.Namespace(elf=[], corpus=True, limit=1, timeout=1)
+        args = argparse.Namespace(elf=[], corpus=True, instruction_limit=1, timeout=1)
         stamp = e.oracle_root / model.ORACLE_STAMP
         receipt = model.oracle_receipt(e.oracle_root)
 
@@ -657,7 +672,7 @@ def _trace_diff_holds_the_oracle_tree() -> None:
         elf = _corpus_fixture(e) / "rv64ui-p-add"
         elf.write_bytes(b"program")
         _seal(elf.parent)
-        args = argparse.Namespace(elf=[], corpus=True, limit=1, timeout=1)
+        args = argparse.Namespace(elf=[], corpus=True, instruction_limit=1, timeout=1)
         said = ""
         with (env.hold_lock(e.oracle_root, "an oracle build"),
               patch.object(model, "_missing_simulator", return_value=None),
@@ -864,7 +879,7 @@ def _warm_test_corpus() -> None:
         ensure(model_corpus.sweep_inputs(e.build_dir, e.model) == [current],
                "sweep must select the declaration, regardless of donor cache sort order")
         _vouched_oracle(e)
-        args = argparse.Namespace(elf=[], corpus=True, limit=1, timeout=1)
+        args = argparse.Namespace(elf=[], corpus=True, instruction_limit=1, timeout=1)
         with (patch.object(model, "_missing_simulator", return_value=None),
               patch.object(model, "_run_trace", return_value=[]) as runner,
               patch.object(env, "hold_lock", side_effect=_unlocked) as lock,
@@ -905,7 +920,7 @@ def _unverified_corpus_is_refused() -> None:
                "precondition: the sealed suite is read")
         fake = SimpleNamespace(run=Mock(side_effect=AssertionError("ran an unverified suite")),
                                TimeoutExpired=subprocess.TimeoutExpired)
-        trace = argparse.Namespace(elf=[], corpus=True, limit=1, timeout=1)
+        trace = argparse.Namespace(elf=[], corpus=True, instruction_limit=1, timeout=1)
         for change, why in ((lambda: elf.write_bytes(b"changed"), "disagrees"),
                             (lambda: model_corpus.corpus_manifest(suite).unlink(),
                              "has no riscv-tests.manifest")):
@@ -983,6 +998,7 @@ def cases() -> list[Case]:
             Case("oracle-receipt-follows-a-passing-suite",
                  _oracle_receipt_follows_a_passing_suite),
             Case("oracle-suite-runs-the-built-simulator", _oracle_suite_runs_the_built_simulator),
+            Case("trace-diff-limit-aliases", _trace_diff_limit_aliases),
             Case("trace-diff-needs-a-vouched-oracle", _trace_diff_needs_a_vouched_oracle),
             Case("oracle-pins-hold-both-checkouts", _oracle_pins_hold_both_checkouts),
             Case("oracle-blob-framing", _oracle_blob_framing),

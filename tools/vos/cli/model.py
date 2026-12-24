@@ -1649,8 +1649,8 @@ def _vouch_for_oracle(e: env.Environment, tree: Path, handle: IO[str], timeout: 
 def _oracle_suite(e: env.Environment, simulator: Path, tree: Path, handle: IO[str],
                   timeout: int) -> tuple[int, int]:
     """Run the RV64 ELFs bundled under `sail-riscv/test/riscv-tests` and return `(passed, failed)`."""
-    elves = sorted((tree / "sail-riscv" / "test" / "riscv-tests").glob("rv64*.elf"))
-    if not elves:
+    elf_paths = sorted((tree / "sail-riscv" / "test" / "riscv-tests").glob("rv64*.elf"))
+    if not elf_paths:
         handle.write("no bundled rv64 ELFs found under sail-riscv/test/riscv-tests\n")
         return 0, 0
 
@@ -1664,12 +1664,12 @@ def _oracle_suite(e: env.Environment, simulator: Path, tree: Path, handle: IO[st
 
     failed = 0
     with ThreadPoolExecutor(max_workers=e.test_jobs) as pool:
-        for elf, ok in zip(elves, pool.map(passed, elves), strict=True):
+        for elf, ok in zip(elf_paths, pool.map(passed, elf_paths), strict=True):
             if not ok:
                 failed += 1
                 handle.write(f"FAILED: {elf.name}\n")
-    handle.write(f"TESTS pass={len(elves) - failed} fail={failed}\n")
-    return len(elves) - failed, failed
+    handle.write(f"TESTS pass={len(elf_paths) - failed} fail={failed}\n")
+    return len(elf_paths) - failed, failed
 
 
 def cmd_sweep(e: env.Environment, args: argparse.Namespace) -> int:
@@ -1679,7 +1679,7 @@ def cmd_sweep(e: env.Environment, args: argparse.Namespace) -> int:
         return 1
     sim = e.simulator
     try:
-        elves = model_corpus.sweep_inputs(e.build_dir, e.model, args.xlen)
+        elf_paths = model_corpus.sweep_inputs(e.build_dir, e.model, args.xlen)
     except ValueError as err:
         print(str(err), file=sys.stderr)
         return 1
@@ -1696,7 +1696,7 @@ def cmd_sweep(e: env.Environment, args: argparse.Namespace) -> int:
 
     tally = {"PASS": 0, "REFUSE": 0, "HANG": 0}
     with ThreadPoolExecutor(max_workers=e.test_jobs) as pool:
-        for elf, (verdict, detail) in zip(elves, pool.map(classify, elves), strict=True):
+        for elf, (verdict, detail) in zip(elf_paths, pool.map(classify, elf_paths), strict=True):
             tally[verdict] += 1
             print(f"{verdict} {elf.name}{detail}")
 
@@ -1706,7 +1706,7 @@ def cmd_sweep(e: env.Environment, args: argparse.Namespace) -> int:
 
 
 def cmd_trace_diff(e: env.Environment, args: argparse.Namespace) -> int:
-    """Run the curated model and the M0.4 oracle over `elves` (or `--corpus`) and adjudicate their traces.
+    """Compare curated model and M0.4 oracle traces for the selected ELF files.
 
     Holds a shared lock on `e.oracle_root` and verifies that the oracle simulator
     matches its passing receipt before running.
@@ -1718,15 +1718,15 @@ def cmd_trace_diff(e: env.Environment, args: argparse.Namespace) -> int:
         print(missing, file=sys.stderr)
         return 1
 
-    elves = [Path(p) for p in args.elf]
+    elf_paths = [Path(p) for p in args.elf]
     if args.corpus:
         try:
             verified = model_corpus.pinned_suite(e.build_dir, e.model)
         except ValueError as err:
             print(str(err), file=sys.stderr)
             return 1
-        elves = list(model_corpus.verified_inputs(verified, "rv64ui-p-*"))
-    if not elves:
+        elf_paths = list(model_corpus.verified_inputs(verified, "rv64ui-p-*"))
+    if not elf_paths:
         print("nothing to compare: pass one or more ELFs, or --corpus", file=sys.stderr)
         return 1
 
@@ -1734,7 +1734,7 @@ def cmd_trace_diff(e: env.Environment, args: argparse.Namespace) -> int:
         if (missing := _missing_oracle(e) or _unvouched_oracle(e)) is not None:
             print(missing, file=sys.stderr)
             return 1
-        return _adjudicate(e, args, elves)
+        return _adjudicate(e, args, elf_paths)
 
 
 def _missing_oracle(e: env.Environment) -> str | None:
@@ -1784,16 +1784,16 @@ def _unvouched_oracle(e: env.Environment) -> str | None:
     return None
 
 
-def _adjudicate(e: env.Environment, args: argparse.Namespace, elves: list[Path]) -> int:
-    """Run both executors over `elves` and adjudicate their normalized traces."""
+def _adjudicate(e: env.Environment, args: argparse.Namespace, elf_paths: list[Path]) -> int:
+    """Run both executors over `elf_paths` and adjudicate their normalized traces."""
     profile = e.profile
     tally = {"AGREE": 0, "PREFIX": 0, "SHORT": 0, "SKIP": 0}
     shortest = None
 
-    for elf in elves:
+    for elf in elf_paths:
         curated_lines = _run_trace(
             [str(e.simulator), "--config", str(profile), "--trace-instr", "--trace-gpr",
-             "--trace-mem", "--inst-limit", str(args.limit), str(elf)], args.timeout)
+             "--trace-mem", "--inst-limit", str(args.instruction_limit), str(elf)], args.timeout)
         if curated_lines is None:
             print(f"SHORT   {elf.name} (curated executor: no exit within {args.timeout}s)")
             tally["SHORT"] += 1
@@ -1805,7 +1805,7 @@ def _adjudicate(e: env.Environment, args: argparse.Namespace, elves: list[Path])
             continue
 
         oracle_lines = _run_trace(
-            [str(e.oracle), "-v", "-l", str(args.limit), str(elf)], args.timeout)
+            [str(e.oracle), "-v", "-l", str(args.instruction_limit), str(elf)], args.timeout)
         if oracle_lines is None:
             print(f"SHORT   {elf.name} (oracle executor: no exit within {args.timeout}s)")
             tally["SHORT"] += 1
@@ -1829,8 +1829,9 @@ def _adjudicate(e: env.Environment, args: argparse.Namespace, elves: list[Path])
 
         if shortest is None or verdict.prefix < shortest:
             shortest = verdict.prefix
-        if verdict.prefix < args.floor:
-            print(f"SHORT   {elf.name} ({verdict.line()}, below the floor of {args.floor})")
+        if verdict.prefix < args.min_matching_records:
+            print(f"SHORT   {elf.name} ({verdict.line()}, "
+                  f"below the floor of {args.min_matching_records})")
             for record in verdict.agreed:
                 print(f"          agreed : {record}")
             print(f"          curated: {divergence[0]}")
@@ -2347,7 +2348,7 @@ def main(argv: list[str] | None = None) -> int:
     build.set_defaults(run=cmd_build)
 
     simulator = sub.add_parser("simulator", suggest_on_error=True, help="build only the Q39 replay simulator dependency")
-    simulator.add_argument("--out", required=True,
+    simulator.add_argument("--out", metavar="DIR", required=True,
                            help="fresh absolute native output directory in this checkout's lane")
     simulator.add_argument("--offline", action="store_true", help="require already verified dependency inputs")
     simulator.set_defaults(run=cmd_simulator)
@@ -2363,7 +2364,7 @@ def main(argv: list[str] | None = None) -> int:
                                      "SMT target, one verdict and one time per property")
     smt.add_argument("--property", action="append", default=[], metavar="NAME",
                      help="run this property alone (repeatable; default: every one)")
-    smt.add_argument("--timeout", type=int, default=600,
+    smt.add_argument("--timeout", metavar="SECONDS", type=int, default=600,
                      help="seconds the solver gets per property before it is undecided")
     smt.add_argument("--solver", choices=SMT_SOLVERS, default="z3",
                      help="SMT-LIB2 solver for emitted properties (default: z3)")
@@ -2378,66 +2379,68 @@ def main(argv: list[str] | None = None) -> int:
                             help="build the M0.4 capability oracle and run its suite")
     oracle.add_argument("--resync", action="store_true",
                         help="re-copy the pinned tree before building")
-    oracle.add_argument("--timeout", type=int, default=5,
+    oracle.add_argument("--timeout", metavar="SECONDS", type=int, default=5,
                         help="seconds before a bundled test counts as failed")
     oracle.set_defaults(run=cmd_oracle)
 
     sweep = sub.add_parser("sweep", suggest_on_error=True, help="classify riscv-tests against the frozen profile")
-    sweep.add_argument("--xlen", default="64")
-    sweep.add_argument("--timeout", type=int, default=10,
+    sweep.add_argument("--xlen", default="64", metavar="BITS",
+                       help="RISC-V register width of the test suite (default %(default)s)")
+    sweep.add_argument("--timeout", metavar="SECONDS", type=int, default=10,
                        help="seconds before a test is classified as a hang")
     sweep.set_defaults(run=cmd_sweep)
 
-    td = sub.add_parser("trace-diff", suggest_on_error=True,
-                        help="adjudicate the curated model against the M0.4 oracle")
-    td.add_argument("elf", nargs="*", help="the programs to run on both executors")
-    td.add_argument("--corpus", action="store_true",
-                    help="every rv64ui-p-* in the downloaded suite")
-    td.add_argument("--floor", type=int, default=0,
-                    help="the agreeing prefix below which a member is a regression")
-    td.add_argument("--limit", type=int, default=100000, help="instruction limit per run")
-    td.add_argument("--timeout", type=int, default=60,
-                    help="seconds before an executor counts as hung")
-    td.add_argument("--context", type=int, default=4,
-                    help="records of agreement to print before a divergence")
-    td.set_defaults(run=cmd_trace_diff)
+    trace_diff = sub.add_parser("trace-diff", suggest_on_error=True,
+                                help="compare Sail and M0.4 oracle execution traces")
+    trace_diff.add_argument("elf", nargs="*", help="the programs to run on both executors")
+    trace_diff.add_argument("--corpus", action="store_true",
+                            help="every rv64ui-p-* in the downloaded suite")
+    trace_diff.add_argument("--min-matching-records", "--floor", type=int, default=0, metavar="N",
+                            help="report a regression if traces diverge before N matching records")
+    trace_diff.add_argument("--instruction-limit", "--limit", type=int, default=100000, metavar="N",
+                            help="run at most N instructions per executor (default %(default)s)")
+    trace_diff.add_argument("--timeout", metavar="SECONDS", type=int, default=60,
+                            help="seconds before an executor counts as hung")
+    trace_diff.add_argument("--context", metavar="RECORDS", type=int, default=4,
+                            help="records of agreement to print before a divergence")
+    trace_diff.set_defaults(run=cmd_trace_diff)
 
-    cp = sub.add_parser("corpus", suggest_on_error=True, help="assemble and run the differential corpus")
-    cp.add_argument("member", nargs="*", help="the members to run (default: all)")
-    cp.add_argument("--assemble-only", action="store_true",
-                    help="write the images and do not run them")
-    cp.add_argument("--persistence-only", action="store_true",
-                    help="run only the architectural persistent-device reopen campaign")
-    cp.add_argument("--capability-traffic", action="store_true",
-                    help="observe completed tagged stores and loads in cap-memory and cap-revoke")
-    cp.add_argument("--workload-pairs", type=int, metavar="N",
-                    help="also generate and check two matched ordinary-fetch workloads (2 to 64 pairs)")
-    cp.add_argument("--check-observer", action="store_true",
-                    help="with two pairs, check adjacent tag clearing and synthetic RTL probe faults")
-    cp.add_argument("--out", help="where to write the images")
-    cp.add_argument("--refresh", action="store_true",
-                    help="rewrite the manifest's record counts and trace digests")
-    cp.add_argument("--timeout", type=int, default=30,
-                    help="seconds before a member counts as never having reported")
-    cp.set_defaults(run=cmd_corpus)
+    corpus = sub.add_parser("corpus", suggest_on_error=True, help="assemble and run the differential corpus")
+    corpus.add_argument("member", nargs="*", help="the members to run (default: all)")
+    corpus.add_argument("--assemble-only", action="store_true",
+                        help="write the images and do not run them")
+    corpus.add_argument("--persistence-only", action="store_true",
+                        help="run only the architectural persistent-device reopen campaign")
+    corpus.add_argument("--capability-traffic", action="store_true",
+                        help="observe completed tagged stores and loads in cap-memory and cap-revoke")
+    corpus.add_argument("--workload-pairs", type=int, metavar="N",
+                        help="also generate and check two matched ordinary-fetch workloads (2 to 64 pairs)")
+    corpus.add_argument("--check-observer", action="store_true",
+                        help="with two pairs, check adjacent tag clearing and synthetic RTL probe faults")
+    corpus.add_argument("--out", metavar="DIR", help="where to write the images")
+    corpus.add_argument("--refresh", action="store_true",
+                        help="rewrite the manifest's record counts and trace digests")
+    corpus.add_argument("--timeout", metavar="SECONDS", type=int, default=30,
+                        help="time limit per corpus member (default %(default)s)")
+    corpus.set_defaults(run=cmd_corpus)
 
-    fz = sub.add_parser("freeze-emit", suggest_on_error=True,
-                        help="emit §4's link map and per-site table for the corpus")
-    fz.add_argument("member", nargs="*", help="the members to emit (default: all)")
-    fz.add_argument("--out", help=f"where to write them (default: "
-                                  f"{freezeschema.BUILD_DIR})")
-    fz.add_argument("--header", type=int, default=None,
-                    help="bundle header bits (default: 16; FD-2 declares no default arm)")
-    fz.add_argument("--slots", type=int, default=None,
-                    help="slots per bundle (default: 7; FD-2 declares no default arm)")
-    fz.add_argument("--width", type=int, default=None,
-                    help="slot width in bits (default: 16)")
-    fz.set_defaults(run=cmd_freeze_emit)
+    freeze_emit = sub.add_parser("freeze-emit", suggest_on_error=True,
+                                 help="emit the link map and per-site table for the corpus")
+    freeze_emit.add_argument("member", nargs="*", help="the members to emit (default: all)")
+    freeze_emit.add_argument("--out", metavar="DIR",
+                             help=f"output directory (default {freezeschema.BUILD_DIR})")
+    freeze_emit.add_argument("--header", metavar="BITS", type=int, default=None,
+                             help="bundle header bits (default: 16; FD-2 declares no default arm)")
+    freeze_emit.add_argument("--slots", type=int, default=None,
+                             help="slots per bundle (default: 7; FD-2 declares no default arm)")
+    freeze_emit.add_argument("--width", metavar="BITS", type=int, default=None,
+                             help="slot width in bits (default: 16)")
+    freeze_emit.set_defaults(run=cmd_freeze_emit)
 
-    asm_cmd = sub.add_parser("asm", suggest_on_error=True, help="assemble one dialect program")
-    asm_cmd.add_argument("source")
-    asm_cmd.add_argument("elf")
-    asm_cmd.set_defaults(run=cmd_asm)
+    assemble = sub.add_parser("asm", suggest_on_error=True, help="assemble one dialect program")
+    assemble.add_argument("source", help="input assembly source")
+    assemble.add_argument("elf", help="output ELF image")
+    assemble.set_defaults(run=cmd_asm)
 
     sub.add_parser("reference", suggest_on_error=True,
                    help="print the frozen golden model's identity"
@@ -2445,20 +2448,21 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("devicetree", suggest_on_error=True,
                    help="generate, compile, and size-check the attested devicetree"
                    ).set_defaults(run=cmd_devicetree)
-    ck = sub.add_parser("config-keys", suggest_on_error=True, help="compare two configurations' key sets")
-    ck.add_argument("generated", type=Path)
-    ck.add_argument("profile", type=Path)
-    ck.set_defaults(run=cmd_config_keys)
+    config_keys = sub.add_parser("config-keys", suggest_on_error=True, help="compare two configurations' key sets")
+    config_keys.add_argument("generated", type=Path, help="generated configuration file")
+    config_keys.add_argument("profile", type=Path, help="reference profile configuration")
+    config_keys.set_defaults(run=cmd_config_keys)
 
-    vc = sub.add_parser("validate-config", suggest_on_error=True, help="validate a config against a schema")
-    vc.add_argument("schema", type=Path)
-    vc.add_argument("config", type=Path)
-    vc.set_defaults(run=cmd_validate_config)
+    validate_config = sub.add_parser("validate-config", suggest_on_error=True, help="validate a config against a schema")
+    validate_config.add_argument("schema", type=Path, help="JSON Schema file")
+    validate_config.add_argument("config", type=Path, help="configuration file to validate")
+    validate_config.set_defaults(run=cmd_validate_config)
 
-    ka = sub.add_parser("keepalive", suggest_on_error=True, help="hold the WSL distribution up for a bounded time")
-    ka.add_argument("--hours", type=int, default=env.keepalive_hours())
-    ka.add_argument("--stop", action="store_true")
-    ka.set_defaults(run=cmd_keepalive)
+    keepalive = sub.add_parser("keepalive", suggest_on_error=True, help="hold the WSL distribution up for a bounded time")
+    keepalive.add_argument("--hours", type=int, default=env.keepalive_hours(), metavar="N",
+                           help="keep WSL running for N hours (default %(default)s)")
+    keepalive.add_argument("--stop", action="store_true", help="stop the WSL keepalive process")
+    keepalive.set_defaults(run=cmd_keepalive)
 
     args = parser.parse_args(argv)
     needs_guest = commands.BY_NAME["model"].guest_only([args.command])
