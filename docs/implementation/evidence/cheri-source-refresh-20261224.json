@@ -1,0 +1,567 @@
+{
+  "schema": 1,
+  "read_date": "2026-12-24",
+  "base_revision": "84284c2dc530c463b0e39cfc8597715ded8f9cec",
+  "scope": "CHERI model, compiler, hardware and validation references. Gitlinks identify source revisions. Source comparison does not qualify a build or replace historical evidence. File hashes cover raw upstream bytes.",
+  "components": [
+    {
+      "path": "upstream/SECOMP",
+      "repository": "https://github.com/secure-compilation/SECOMP",
+      "ref": "refs/heads/ccs-main",
+      "previous_revision": "cbef9c338d23f40db5054c9a3d6f2b3b873e9204",
+      "observed_revision": "cbef9c338d23f40db5054c9a3d6f2b3b873e9204",
+      "selected_revision": "cbef9c338d23f40db5054c9a3d6f2b3b873e9204",
+      "disposition": "The configured ref resolves to the selected gitlink."
+    },
+    {
+      "path": "upstream/TestRIG",
+      "repository": "https://github.com/CTSRD-CHERI/TestRIG",
+      "ref": "refs/heads/master",
+      "previous_revision": "70717956d9a0445a11ac9a070387d119c523d60f",
+      "observed_revision": "70717956d9a0445a11ac9a070387d119c523d60f",
+      "selected_revision": "70717956d9a0445a11ac9a070387d119c523d60f",
+      "disposition": "The configured ref resolves to the selected gitlink."
+    },
+    {
+      "path": "upstream/axi-cheri-tagcontroller",
+      "repository": "https://github.com/Capabilities-Limited/axi_cheri_tagcontroller",
+      "ref": "refs/heads/main",
+      "previous_revision": "27fd079ede6ad4df7594f20791c4a79f79d1fb6c",
+      "observed_revision": "27fd079ede6ad4df7594f20791c4a79f79d1fb6c",
+      "selected_revision": "27fd079ede6ad4df7594f20791c4a79f79d1fb6c",
+      "disposition": "The configured ref resolves to the selected gitlink."
+    },
+    {
+      "path": "upstream/cerise",
+      "repository": "https://github.com/logsem/cerise",
+      "ref": "refs/heads/main",
+      "previous_revision": "9eb72e675216d7c5473499f392b18049364db03a",
+      "observed_revision": "9eb72e675216d7c5473499f392b18049364db03a",
+      "selected_revision": "9eb72e675216d7c5473499f392b18049364db03a",
+      "disposition": "The configured ref resolves to the selected gitlink."
+    },
+    {
+      "path": "upstream/cerisier",
+      "repository": "https://github.com/logsem/cerisier",
+      "ref": "refs/heads/main",
+      "previous_revision": "57ed584ae17eed308ae0fa554cf0dde9843112c1",
+      "observed_revision": "57ed584ae17eed308ae0fa554cf0dde9843112c1",
+      "selected_revision": "57ed584ae17eed308ae0fa554cf0dde9843112c1",
+      "disposition": "The configured ref resolves to the selected gitlink."
+    },
+    {
+      "path": "upstream/cheri-rust",
+      "repository": "https://github.com/CHERIoT-Platform/cheri-rust",
+      "ref": "refs/heads/beta",
+      "previous_revision": "ba6e0e6c9c40593f7b47d5af071a6ccb9d154cf6",
+      "observed_revision": "671b8a3afa699893b0c69490b29f932a5d604b44",
+      "selected_revision": "671b8a3afa699893b0c69490b29f932a5d604b44",
+      "disposition": "Select the RV32E compiler reference with its purecap ABI classifier, tests and nested LLVM. Source comparison only. Aggregate lowering, tagged interoperation and the executable dependency closure remain unqualified.",
+      "source_readings": [
+        {
+          "path": ".gitmodules",
+          "previous_sha256": "8911a61427cfcd023f2e854260d2278d7e4c1810e127a9be5d28a97223541454",
+          "tip_sha256": "e1e95a8831e7c91503b7bd3901b4049116cd924f6b96013fcaeeb791ae5a0f18"
+        },
+        {
+          "path": "cheri/gen_bootstrap.py",
+          "previous_sha256": "1190a631c31da74ba9f2dba0733429bb04e352dd50aa3d7a1039082b3e89896a",
+          "tip_sha256": "1190a631c31da74ba9f2dba0733429bb04e352dd50aa3d7a1039082b3e89896a"
+        },
+        {
+          "path": "compiler/rustc_codegen_ssa/src/mir/rvalue.rs",
+          "previous_sha256": "f58c197860f5b4ec129a92afcc1002a965c50fc5dd17786ee1ce8fd18aec2400",
+          "tip_sha256": "15d0bc09c927cf0ce54bf0963bd7bd498eeecd912119875b4f6cf5bca0a35cd8"
+        },
+        {
+          "path": "compiler/rustc_target/src/callconv/riscv/cheriot.rs",
+          "tip_sha256": "5ef83987572088457b6051241e94659a417917085f0975a1db192ecf22462c5f"
+        },
+        {
+          "path": "compiler/rustc_target/src/spec/targets/riscv32cheriot_unknown_cheriotrtos.rs",
+          "previous_sha256": "ef60177ae138054868d4a6fabbdc121a4bf80966e193d5e446fd5e18d9aae41d",
+          "tip_sha256": "ef60177ae138054868d4a6fabbdc121a4bf80966e193d5e446fd5e18d9aae41d"
+        },
+        {
+          "path": "COPYRIGHT",
+          "previous_sha256": "172020dbfd5b53a226dfde77616190a48dcff519b0bc0e6deb91a8450782c4af",
+          "tip_sha256": "172020dbfd5b53a226dfde77616190a48dcff519b0bc0e6deb91a8450782c4af"
+        },
+        {
+          "path": "LICENSE-APACHE",
+          "previous_sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+          "tip_sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+        },
+        {
+          "path": "LICENSE-MIT",
+          "previous_sha256": "b71bd43a069ca0641a9ecfe585ca7b3c53b5cc1608f8b68321168698e28b5ea1",
+          "tip_sha256": "b71bd43a069ca0641a9ecfe585ca7b3c53b5cc1608f8b68321168698e28b5ea1"
+        },
+        {
+          "path": "README.md",
+          "previous_sha256": "cd51bc3866054a6d7a06b43f4e366323e7c6e7e3cfb1613740b3a855fede0cd2",
+          "tip_sha256": "cd51bc3866054a6d7a06b43f4e366323e7c6e7e3cfb1613740b3a855fede0cd2"
+        },
+        {
+          "path": "REUSE.toml",
+          "previous_sha256": "bc1e72e255bbd9ac52491e99c61f5110dee151a3ccada2f8e0d5ac94472fc14e",
+          "tip_sha256": "bc1e72e255bbd9ac52491e99c61f5110dee151a3ccada2f8e0d5ac94472fc14e"
+        },
+        {
+          "path": "src/bootstrap/src/core/config/config.rs",
+          "previous_sha256": "c04de106c1c54f9c31d32bcc8e2853870d2302aeb11da7837a3163a369b1245c",
+          "tip_sha256": "584a9c2aee1d00e25d115cd082acdbddd78c79506e78268f4833e27212828368"
+        },
+        {
+          "path": "src/version",
+          "previous_sha256": "61f1ffeb35f086978057973777bef224c93f437fb057f879ed98e91b53f36d8f",
+          "tip_sha256": "f5e4ace3ef5df22e892ed5e7e0b0ebc5b6b2bdf20a73305258e645df9ccec6fc"
+        },
+        {
+          "path": "tests/assembly-llvm/cheriot-purecap-abi.rs",
+          "tip_sha256": "8896e4af352d3d597bbc0ff306754a0e88cb42603a0fc823f9854d290d76b330"
+        },
+        {
+          "path": "tests/codegen-llvm/cheriot/purecap-abi.rs",
+          "tip_sha256": "c493b4894a460dc9cf2d743670994c528d8ba166eb047b827ec4b0675a792a48"
+        }
+      ],
+      "nested_llvm": {
+        "path": "src/llvm-project",
+        "repository": "https://github.com/CHERIoT-Platform/llvm-project",
+        "previous_revision": "675963fce3ae380774038a7e001ad33f63c8dcdd",
+        "selected_revision": "fd016fee6eb60898d6dc27adbb18333104eb27ac",
+        "source_readings": [
+          {
+            "path": "clang/LICENSE.TXT",
+            "previous_sha256": "ebcd9bbf783a73d05c53ba4d586b8d5813dcdf3bbec50265860ccc885e606f47",
+            "tip_sha256": "ebcd9bbf783a73d05c53ba4d586b8d5813dcdf3bbec50265860ccc885e606f47"
+          },
+          {
+            "path": "lld/LICENSE.TXT",
+            "previous_sha256": "f7891568956e34643eb6a0db1462db30820d40d7266e2a78063f2fe233ece5a0",
+            "tip_sha256": "f7891568956e34643eb6a0db1462db30820d40d7266e2a78063f2fe233ece5a0"
+          },
+          {
+            "path": "llvm/LICENSE.TXT",
+            "previous_sha256": "8d85c1057d742e597985c7d4e6320b015a9139385cff4cbae06ffc0ebe89afee",
+            "tip_sha256": "8d85c1057d742e597985c7d4e6320b015a9139385cff4cbae06ffc0ebe89afee"
+          }
+        ]
+      }
+    },
+    {
+      "path": "upstream/cheriot-ibex",
+      "repository": "https://github.com/microsoft/cheriot-ibex",
+      "ref": "refs/heads/main",
+      "previous_revision": "cc4b8873530360e3b883300a659b7c0353e36c5b",
+      "observed_revision": "cc4b8873530360e3b883300a659b7c0353e36c5b",
+      "selected_revision": "cc4b8873530360e3b883300a659b7c0353e36c5b",
+      "disposition": "The configured ref resolves to the selected gitlink."
+    },
+    {
+      "path": "upstream/cva6-cheri",
+      "repository": "https://github.com/lowRISC/cva6-cheri",
+      "ref": "refs/heads/mocha_0.9.3",
+      "previous_revision": "0c7b3adf3458012210a0612efba72058c1dbd84b",
+      "observed_revision": "0c7b3adf3458012210a0612efba72058c1dbd84b",
+      "selected_revision": "0c7b3adf3458012210a0612efba72058c1dbd84b",
+      "disposition": "Keep the source that passes the width registry, tracking mocha_0.9.3. The newer RVY 0.9.10 core changes the source identities and lacks required edit sites.",
+      "candidate": {
+        "ref": "refs/heads/mocha",
+        "revision": "a5a13f02a0a102cb8bcd70be030e69b21e44bcde",
+        "source_readings": [
+          {
+            "path": ".gitmodules",
+            "previous_sha256": "4d62c123713d0445515274a9411dfa9c4ddde8158c1d44f9c9345253fb8fa8ed",
+            "tip_sha256": "bc8f49664a27e20eedbdc5ec6e3bc1369365070ffd0209c5ecaac50b908fcc7b"
+          },
+          {
+            "path": "core/include/cva6_cheri_pkg.sv",
+            "previous_sha256": "deaa47a2cc088b1eb62eac17c12218c020379a5751bec2fa899bafc3f9cab7eb",
+            "tip_sha256": "1f2fa2e693d22c1034b39ef722f042f26636afb9929c3d3ab8f0601c31c2ada8"
+          },
+          {
+            "path": "LICENSE",
+            "previous_sha256": "b41106a9d0de1cf6ab4ea56bedf677503085c0570248f37fe2cdf657a5e72601",
+            "tip_sha256": "b41106a9d0de1cf6ab4ea56bedf677503085c0570248f37fe2cdf657a5e72601"
+          },
+          {
+            "path": "README.md",
+            "previous_sha256": "4be930811b673dfbf2a917699758a36a1363b4c15b2a78eb197a0d4703184143",
+            "tip_sha256": "1ea9c894d7c6cd8892db87d184a02becc37e9884379134f4b79efd1375b4d0aa"
+          }
+        ],
+        "width_registry": "tools/rtl-width-transforms.json",
+        "registry_sha256": "da36fc09fab924d0310a4981670849679eb2ec6eea0c4860bb871d21afd0568f",
+        "comparison": "All selected sources passed rtl_width.transform, including the output digest. For the candidate, compare LF-normalized input SHA-256 and separately count exact edits in order, recording the first mismatch per file with zero-based index. No candidate output was staged.",
+        "sources_checked": 23,
+        "candidate_input_mismatches": [
+          "core/include/ariane_pkg.sv",
+          "core/include/build_config_pkg.sv",
+          "core/branch_unit.sv",
+          "core/issue_read_operands.sv",
+          "core/load_store_unit.sv",
+          "core/csr_regfile.sv",
+          "core/cheri_unit.sv",
+          "core/store_unit.sv",
+          "core/commit_stage.sv",
+          "core/cva6.sv",
+          "core/ariane_regfile_ff.sv",
+          "core/id_stage.sv",
+          "core/decoder.sv",
+          "core/load_unit.sv",
+          "core/frontend/frontend.sv",
+          "core/mult.sv",
+          "core/ex_stage.sv",
+          "core/cva6_rvfi_probes.sv",
+          "core/scoreboard.sv",
+          "core/issue_stage.sv",
+          "core/include/riscv_pkg.sv",
+          "core/include/config_pkg.sv"
+        ],
+        "candidate_edit_mismatches": [
+          {
+            "path": "core/branch_unit.sv",
+            "edit_index": 0,
+            "expected": 1,
+            "found": 0
+          },
+          {
+            "path": "core/issue_read_operands.sv",
+            "edit_index": 7,
+            "expected": 1,
+            "found": 0
+          },
+          {
+            "path": "core/load_store_unit.sv",
+            "edit_index": 5,
+            "expected": 1,
+            "found": 0
+          },
+          {
+            "path": "core/csr_regfile.sv",
+            "edit_index": 2,
+            "expected": 1,
+            "found": 0
+          },
+          {
+            "path": "core/cheri_unit.sv",
+            "edit_index": 15,
+            "expected": 1,
+            "found": 0
+          },
+          {
+            "path": "core/commit_stage.sv",
+            "edit_index": 0,
+            "expected": 1,
+            "found": 0
+          },
+          {
+            "path": "core/cva6.sv",
+            "edit_index": 0,
+            "expected": 1,
+            "found": 0
+          },
+          {
+            "path": "core/decoder.sv",
+            "edit_index": 0,
+            "expected": 1,
+            "found": 0
+          },
+          {
+            "path": "core/load_unit.sv",
+            "edit_index": 0,
+            "expected": 1,
+            "found": 0
+          },
+          {
+            "path": "core/mult.sv",
+            "edit_index": 0,
+            "expected": 1,
+            "found": 0
+          },
+          {
+            "path": "core/ex_stage.sv",
+            "edit_index": 2,
+            "expected": 1,
+            "found": 0
+          },
+          {
+            "path": "core/cva6_rvfi_probes.sv",
+            "edit_index": 0,
+            "expected": 1,
+            "found": 0
+          },
+          {
+            "path": "core/include/riscv_pkg.sv",
+            "edit_index": 0,
+            "expected": 1,
+            "found": 0
+          }
+        ],
+        "tag_controller": {
+          "path": "vendor/capltd/axi_cheri_tagcontroller",
+          "revision": "c8245850aa741fb69d723eea6a4098346c12760a"
+        }
+      },
+      "tag_controller": {
+        "path": "vendor/zero-day/axi_tagcontroller",
+        "revision": "173646d5947d09bcb27f6ae3817ae7f6d3c1f6a9"
+      }
+    },
+    {
+      "path": "upstream/ibex",
+      "repository": "https://github.com/lowRISC/ibex",
+      "ref": "refs/heads/master",
+      "previous_revision": "741f02acd1a9dddf5d4ce04a7274b97a04b60264",
+      "observed_revision": "35c95d7a1324bcb6cd0a89c4276949301e8b4823",
+      "selected_revision": "35c95d7a1324bcb6cd0a89c4276949301e8b4823",
+      "disposition": "Standalone CHERIoT implementation reference adds resumable NMI capability registers. The separate formal comparison uses the Microsoft fork.",
+      "source_readings": [
+        {
+          "path": "doc/03_reference/cheriot.rst",
+          "previous_sha256": "12339c4d6e29844e00ad948661b66a6f3d39785fa92979ee46bb120242976558",
+          "tip_sha256": "d97d3471e415d022e4ba0df9793604356dabe7044d5b75528737fb091f3cc531"
+        },
+        {
+          "path": "dv/uvm/core_ibex/directed_tests/cheriot_nmi_test/cheriot_nmi_test.S",
+          "tip_sha256": "ee93de57f57a127d6a737e381d1fc69316d0f275c40b34acc3badc56250e7221"
+        },
+        {
+          "path": "LICENSE",
+          "previous_sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "tip_sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+        },
+        {
+          "path": "rtl/ibex_core.sv",
+          "previous_sha256": "d64156ec45384e6a56d938610ea8ccefe031c74df93cf55f3392a4c11e3bf9a0",
+          "tip_sha256": "bf553c82f00a3a4900e6ce2b9d9c24d639d80219d173dee2a5b95a1d984deb62"
+        }
+      ]
+    },
+    {
+      "path": "upstream/mocha",
+      "repository": "https://github.com/lowRISC/mocha",
+      "ref": "refs/heads/main",
+      "previous_revision": "618215934a65d8995616030decf999003c88fc71",
+      "observed_revision": "059035e27d68898b460ed96a055d5c7176648e83",
+      "selected_revision": "059035e27d68898b460ed96a055d5c7176648e83",
+      "disposition": "Post-RC-1 reference. UART register and status inputs and the assertion header match the previous edition. The top-level REUSE scope changed. FreeHold selects its scalar core independently of the vendor lock.",
+      "source_readings": [
+        {
+          "path": "doc/proj/cva6-cheri.md",
+          "previous_sha256": "09769d2fa508003e1f6515b3350465f27e092cafee8c45115295514362bcb29a",
+          "tip_sha256": "b0c3960a7d31c884995aed07a2d1f9906d99581a9b9c6ab7987e75074aaffe18"
+        },
+        {
+          "path": "doc/proj/stages.md",
+          "previous_sha256": "be2d65403a02473853f996692807cf42f972728fae644b3f230c0364929fdda8",
+          "tip_sha256": "db01d717aabc8861af14194c92115dee900b11b55c7095acc4568859b319aacf"
+        },
+        {
+          "path": "hw/vendor/cva6_cheri.lock.hjson",
+          "previous_sha256": "506c130fbf1e16ddf1cc790db5b29c65b577136f4ff0ff6acef425acc85e331d",
+          "tip_sha256": "90da98240f5ac1692da30ccecc977eccd6019669ab44d705ad9885ca36b51ca5"
+        },
+        {
+          "path": "hw/vendor/lowrisc_ip/ip/prim/rtl/prim_assert.sv",
+          "previous_sha256": "d717d5dbcba3b5aa8a731ef9f8af18b036b49edef282f0a43a51f5ad2dd9bb40",
+          "tip_sha256": "d717d5dbcba3b5aa8a731ef9f8af18b036b49edef282f0a43a51f5ad2dd9bb40"
+        },
+        {
+          "path": "hw/vendor/lowrisc_ip/ip/uart/data/uart.hjson",
+          "previous_sha256": "4960f3f5bac47c62cccaf928dafc1c6c3dc0cf823da6cdf07b46b51e413394bc",
+          "tip_sha256": "4960f3f5bac47c62cccaf928dafc1c6c3dc0cf823da6cdf07b46b51e413394bc"
+        },
+        {
+          "path": "hw/vendor/lowrisc_ip/ip/uart/rtl/uart_reg_pkg.sv",
+          "previous_sha256": "106f8da3d41f8cfe585a58e91c251e23e76c81d25956cb751f61644023dfa01b",
+          "tip_sha256": "106f8da3d41f8cfe585a58e91c251e23e76c81d25956cb751f61644023dfa01b"
+        },
+        {
+          "path": "hw/vendor/REUSE.toml",
+          "previous_sha256": "64a44c77d0b32056c7109d8e56abb676bace5af5e1185631ee2e3f51609e4ffd",
+          "tip_sha256": "64a44c77d0b32056c7109d8e56abb676bace5af5e1185631ee2e3f51609e4ffd"
+        },
+        {
+          "path": "hw/vendor/tagctrl.lock.hjson",
+          "previous_sha256": "1bd89494ca19bb53932e284d9adef2caf583b04f395b421ec42652e28e440616",
+          "tip_sha256": "1bd89494ca19bb53932e284d9adef2caf583b04f395b421ec42652e28e440616"
+        },
+        {
+          "path": "LICENSES/Apache-2.0.txt",
+          "previous_sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "tip_sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+        },
+        {
+          "path": "LICENSES/BSD-3-Clause.txt",
+          "previous_sha256": "5a93d5831e1297ab10fe643e1a631e83be392896da14ee2951285a79012df69d",
+          "tip_sha256": "5a93d5831e1297ab10fe643e1a631e83be392896da14ee2951285a79012df69d"
+        },
+        {
+          "path": "LICENSES/CC-BY-SA-4.0.txt",
+          "previous_sha256": "cde7883b9050a1104f4ac19a1572aafd6e5d7323b68351aaf51fbf4beba54966",
+          "tip_sha256": "cde7883b9050a1104f4ac19a1572aafd6e5d7323b68351aaf51fbf4beba54966"
+        },
+        {
+          "path": "LICENSES/MIT.txt",
+          "previous_sha256": "b05785f9f18e6716bab63424b11454513b9943a222595b70411009202fc592b5",
+          "tip_sha256": "b05785f9f18e6716bab63424b11454513b9943a222595b70411009202fc592b5"
+        },
+        {
+          "path": "LICENSES/SHL-0.51.txt",
+          "previous_sha256": "3a8703a66bc3ac9a0c001549499b2528b01bc0e5a12c6fd968f7551e5b320448",
+          "tip_sha256": "3a8703a66bc3ac9a0c001549499b2528b01bc0e5a12c6fd968f7551e5b320448"
+        },
+        {
+          "path": "LICENSES/SHL-2.0.txt",
+          "previous_sha256": "0d4bb5faca4b9bb1b22a56369bc7f3380a8ee5a2d228f0ebcd2fe95d8b10a62f",
+          "tip_sha256": "0d4bb5faca4b9bb1b22a56369bc7f3380a8ee5a2d228f0ebcd2fe95d8b10a62f"
+        },
+        {
+          "path": "LICENSES/SHL-2.1.txt",
+          "previous_sha256": "6fa7fc99563ae8b86d910c33820be9af08052b7c527bd61d5661b0c2cbd623e9",
+          "tip_sha256": "6fa7fc99563ae8b86d910c33820be9af08052b7c527bd61d5661b0c2cbd623e9"
+        },
+        {
+          "path": "NOTICE",
+          "previous_sha256": "23b36da6b08603c8295404c53eaac5f83c5def5cad2be788c463d243a343aadf",
+          "tip_sha256": "23b36da6b08603c8295404c53eaac5f83c5def5cad2be788c463d243a343aadf"
+        },
+        {
+          "path": "README.md",
+          "previous_sha256": "4ce335238ec593e56692e8b5a2e5c3b143871e3696b8d51d90992e4064c4e50e",
+          "tip_sha256": "4ce335238ec593e56692e8b5a2e5c3b143871e3696b8d51d90992e4064c4e50e"
+        },
+        {
+          "path": "REUSE.toml",
+          "previous_sha256": "8c8f3c92ee69630e014e2ac43ad4c56166183c2b9bf5aabf92e06c03afc7c80d",
+          "tip_sha256": "9eaad96621ba0e71e0c79d8df265de047663b64fa74d3ab11162c552f1d29c72"
+        }
+      ],
+      "vendor_locks": {
+        "hw/vendor/cva6_cheri.lock.hjson": "a5a13f02a0a102cb8bcd70be030e69b21e44bcde",
+        "hw/vendor/tagctrl.lock.hjson": "30d9d6981c507ae8a3e422c2d6323db0ede549c2"
+      },
+      "unchanged_trees": {
+        "hw/vendor/lowrisc_ip/ip/prim": "15c02bf0d34fb1ff47c8f8787534bffb8f744224",
+        "hw/vendor/lowrisc_ip/ip/prim_generic": "e9718403df0b58456f9b817af49ff2dbe3180992",
+        "hw/vendor/lowrisc_ip/ip/uart": "a1d2caef091cbfeb2d9acaa808e134ba2e21bc5d"
+      },
+      "release": {
+        "tag": "v0.2.0",
+        "revision": "01e6d8e7c20fd60b32e35984f3b0f417aae2f3a7",
+        "published": "2026-12-18"
+      }
+    },
+    {
+      "path": "upstream/opentitan",
+      "repository": "https://github.com/lowRISC/opentitan",
+      "ref": "refs/heads/master",
+      "previous_revision": "b40178a90b2d36a46e62ee21d3e4729b7ee06b67",
+      "observed_revision": "e73a27bade715c15bfb8e867dfc06d23c85257b4",
+      "selected_revision": "e73a27bade715c15bfb8e867dfc06d23c85257b4",
+      "disposition": "Peripheral reference. The SECDED assertion and generator are unchanged. The AST partition wiring was reviewed again. The bundled Ibex revision comes from its vendor lock.",
+      "source_readings": [
+        {
+          "path": "hw/ip/prim/fpv/vip/prim_secded_39_32_assert_fpv.sv",
+          "previous_sha256": "88abf956639d3ba7ff67d3cd1ea7e17255bd4e2091a630688630185ed5d9ed75",
+          "tip_sha256": "88abf956639d3ba7ff67d3cd1ea7e17255bd4e2091a630688630185ed5d9ed75"
+        },
+        {
+          "path": "hw/top_earlgrey/ip/ast/README.md",
+          "previous_sha256": "b77e6f7fda5f076acb6d4487da2686c7d8d957079e4691a75d11765203fcc214",
+          "tip_sha256": "5a96db0b3fc524ce124696999363dd3b710c058e7a6f1a5515fc3529f62588e2"
+        },
+        {
+          "path": "hw/top_earlgrey/ip/ast/rtl/ast.sv",
+          "previous_sha256": "10010bd97978a7f05e20dd09d3b4a3c904c2b0d077b758bdcff6d4603fa8a8ff",
+          "tip_sha256": "212318dbe88a64bf34ca90e2cbf9ccce1d83e1335ab041cb34b5c2e2230b56a9"
+        },
+        {
+          "path": "hw/top_earlgrey/ip/ast/rtl/ast_part_primary.sv",
+          "previous_sha256": "3c6717bb8a62a917c17de8a4119896d8bdc536401dc07a1064ef12f56c9b9be7",
+          "tip_sha256": "3c6717bb8a62a917c17de8a4119896d8bdc536401dc07a1064ef12f56c9b9be7"
+        },
+        {
+          "path": "hw/top_earlgrey/ip/ast/rtl/ast_part_secondary.sv",
+          "previous_sha256": "0f2fa223a9b62dc24f5a3ffb367c051fd60f950ea5dfa59d0b25532f7815ce47",
+          "tip_sha256": "57e9ca57c0d5dc99e2cc08fb9a977bd863ff1863332593c8d39898da4dd03c07"
+        },
+        {
+          "path": "hw/top_earlgrey/ip/sensor_ctrl/doc/theory_of_operation.md",
+          "previous_sha256": "a7a6f18b367818ab97b06ac639eb97e1bbc0f210f4242f9d034b712c12c45b7a",
+          "tip_sha256": "a7a6f18b367818ab97b06ac639eb97e1bbc0f210f4242f9d034b712c12c45b7a"
+        },
+        {
+          "path": "hw/top_earlgrey/ip/sensor_ctrl/rtl/sensor_ctrl.sv",
+          "previous_sha256": "b473653c531332c983a2d900c8bbc866683172801332ceb88ea9a2d3f1740efd",
+          "tip_sha256": "b473653c531332c983a2d900c8bbc866683172801332ceb88ea9a2d3f1740efd"
+        },
+        {
+          "path": "hw/top_earlgrey/ip_autogen/alert_handler/doc/theory_of_operation.md",
+          "previous_sha256": "dd593ab07709fd1d24dc07324346a235b7c016a54a426dd70ab217bcc0687aba",
+          "tip_sha256": "dd593ab07709fd1d24dc07324346a235b7c016a54a426dd70ab217bcc0687aba"
+        },
+        {
+          "path": "hw/top_earlgrey/ip_autogen/alert_handler/rtl/alert_handler.sv",
+          "previous_sha256": "4e59d692605d308d9d98df25a38bcdf5748cbec30782e6261ac98ae49d5911f6",
+          "tip_sha256": "4e59d692605d308d9d98df25a38bcdf5748cbec30782e6261ac98ae49d5911f6"
+        },
+        {
+          "path": "hw/vendor/lowrisc_ibex.lock.hjson",
+          "previous_sha256": "b8eba06e81992b108230e966a6438a6057963e06ed139a9c4201c984d6402704",
+          "tip_sha256": "214ad3cb8407d972ba58e8a2205eb5e0c26868f1ec5ade179ac8da990c268a86"
+        },
+        {
+          "path": "LICENSE",
+          "previous_sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "tip_sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+        },
+        {
+          "path": "util/design/secded_gen.py",
+          "previous_sha256": "c0a70389c75127c377103c69044366757f1e22ad357ea09adb7ccda64eea8e70",
+          "tip_sha256": "c0a70389c75127c377103c69044366757f1e22ad357ea09adb7ccda64eea8e70"
+        }
+      ],
+      "vendor_locks": {
+        "hw/vendor/lowrisc_ibex.lock.hjson": "222e3759f545a109ba1eb72b6e2b38591fa26606"
+      }
+    },
+    {
+      "path": "upstream/sail-cheri-riscv",
+      "repository": "https://github.com/CTSRD-CHERI/sail-cheri-riscv",
+      "ref": "refs/heads/master",
+      "previous_revision": "db4f21d8bd624eaa54f412cb0de6eb57f7bf4760",
+      "observed_revision": "db4f21d8bd624eaa54f412cb0de6eb57f7bf4760",
+      "selected_revision": "db4f21d8bd624eaa54f412cb0de6eb57f7bf4760",
+      "disposition": "The configured ref resolves to the selected gitlink."
+    },
+    {
+      "path": "upstream/sail-cheri-riscv-verif",
+      "repository": "https://github.com/CTSRD-CHERI/sail-cheri-riscv-verif",
+      "ref": "refs/heads/master",
+      "previous_revision": "4da8fd10e323ab67b92a771b02f5e989067ff81a",
+      "observed_revision": "4da8fd10e323ab67b92a771b02f5e989067ff81a",
+      "selected_revision": "4da8fd10e323ab67b92a771b02f5e989067ff81a",
+      "disposition": "The configured ref resolves to the selected gitlink."
+    },
+    {
+      "path": "upstream/sail-riscv",
+      "repository": "https://github.com/riscv/sail-riscv",
+      "ref": "refs/heads/master",
+      "previous_revision": "f352d8b70e2ad3d0796c3771c57a42f60138057a",
+      "observed_revision": "63268e3e764eba0fb5b2ae508a1ef15f25d35b33",
+      "selected_revision": "63268e3e764eba0fb5b2ae508a1ef15f25d35b33",
+      "disposition": "Advance the stock ISA comparison, including configuration, vector register group and software-check reporting changes. The curated model and Cambridge oracle keep their separate identities.",
+      "source_readings": [
+        {
+          "path": "LICENCE",
+          "previous_sha256": "14cfdf5bfb57ba19f57f31c4a79b3712ede0fda06b1674cb40dec393f8694185",
+          "tip_sha256": "14cfdf5bfb57ba19f57f31c4a79b3712ede0fda06b1674cb40dec393f8694185"
+        }
+      ]
+    }
+  ]
+}

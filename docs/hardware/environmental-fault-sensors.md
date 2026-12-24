@@ -32,27 +32,23 @@ coverage and rates do not become FreeHold values.
 | Logic-tier illumination | Distributed direct CMOS photodiode/photocurrent detector with threshold output | [The authors' institutional record of *Silicon Proven … Sub-Vt Optical Sensor for Hardware Security Applications*, 2023](https://cris.biu.ac.il/en/publications/silicon-proven-129-%CE%BCm-18-%CE%BCm-65nm-sub-vt-optical-sensor-for-hardwa/) identifies direct optical sensing inside the digital logic fabric; the publication is [IEEE Access, DOI 10.1109/ACCESS.2023.3338001](https://doi.org/10.1109/ACCESS.2023.3338001). Device/process transfer, spectral response and placement are qualification work. No reported sensitivity or false-positive rate is imported. |
 
 The sensor comparison uses OpenTitan
-`7d46c648e2016d23275a6c50b6e5393e1806cc8e`, under its
-[root Apache-2.0 LICENSE](https://github.com/lowRISC/opentitan/blob/7d46c648e2016d23275a6c50b6e5393e1806cc8e/LICENSE)
-and the inspected RTL's Apache-2.0 headers, re-read on 2026-11-08. The
-sensor-controller and alert-handler RTL and all three operation documents
-remain byte-identical to the preceding source reading, while `ast.sv` and
-`ast_part_secondary.sv` narrow partition clock/reset/bypass ports without
-changing the structures below. [Exact source identities](../implementation/retained-evidence/submodules-20261108/hardware.json)
-record this comparison. The [source census](../implementation/evidence/upstream-source-refresh-20261213.json)
-shows that the current OpenTitan gitlink changes the AST sources. The findings
-below apply only to the reviewed revision. This document incorporates no source.
-Its existing [third-party row](../../THIRD-PARTY.md#pinned-as-submodules) remains the
-licensing/provenance owner; an implementation that copies or adapts code owes its
-own incorporation reading and distribution record.
+`e73a27bade715c15bfb8e867dfc06d23c85257b4`, under its
+[root Apache-2.0 LICENSE](https://github.com/lowRISC/opentitan/blob/e73a27bade715c15bfb8e867dfc06d23c85257b4/LICENSE)
+and the inspected RTL's Apache-2.0 headers, read on 2026-12-24. The
+[CHERI source review](../implementation/evidence/cheri-source-refresh-20261224.json)
+records unchanged sensor-controller and alert-handler inputs and the updated AST
+partitions. The [primary partition](https://github.com/lowRISC/opentitan/blob/e73a27bade715c15bfb8e867dfc06d23c85257b4/hw/top_earlgrey/ip/ast/rtl/ast_part_primary.sv)
+drives the other-0 alert from TL-UL integrity errors. The pair reaches the
+secondary partition over `intraip_p2s`. The physical alert inputs below remain
+tied inactive. This comparison incorporates no source. [License and use](../../THIRD-PARTY.md#pinned-as-submodules)
 
 The exact structural references are:
 
 | Pinned artifact | Structure read | Boundary that FreeHold must supply |
 | --- | --- | --- |
-| [Earl Grey `sensor_ctrl.sv`](https://github.com/lowRISC/opentitan/blob/7d46c648e2016d23275a6c50b6e5393e1806cc8e/hw/top_earlgrey/ip/sensor_ctrl/rtl/sensor_ctrl.sv) and its [operation document](https://github.com/lowRISC/opentitan/blob/7d46c648e2016d23275a6c50b6e5393e1806cc8e/hw/top_earlgrey/ip/sensor_ctrl/doc/theory_of_operation.md) | Independent synchronization of active-high/active-low sensor indications; assertion of either active polarity forms an event; fatal events persist without acknowledging the sensor. | It also has writable alert enables, fatal/recoverable selection, trigger/test fields and a filtered wake path. Those policies are not this contract's immutable, unconditional fail-stop path. |
-| [Earl Grey `alert_handler.sv`](https://github.com/lowRISC/opentitan/blob/7d46c648e2016d23275a6c50b6e5393e1806cc8e/hw/top_earlgrey/ip_autogen/alert_handler/rtl/alert_handler.sv) and its [operation document](https://github.com/lowRISC/opentitan/blob/7d46c648e2016d23275a6c50b6e5393e1806cc8e/hw/top_earlgrey/ip_autogen/alert_handler/doc/theory_of_operation.md) | Alert receivers, channel pinging, signal-integrity failures, escalation senders and hardened controller state. | Configurable classes, accumulation, interrupts and escalation waits do not establish an immediate RoT latch, an independent RoT bite or physical sensor health. Channel pinging alone cannot discover a detached transducer that still returns a healthy channel response. |
-| [Earl Grey `ast.sv`](https://github.com/lowRISC/opentitan/blob/7d46c648e2016d23275a6c50b6e5393e1806cc8e/hw/top_earlgrey/ip/ast/rtl/ast.sv), [AST specification](https://github.com/lowRISC/opentitan/blob/7d46c648e2016d23275a6c50b6e5393e1806cc8e/hw/top_earlgrey/ip/ast/README.md) and [`ast_part_secondary.sv`](https://github.com/lowRISC/opentitan/blob/7d46c648e2016d23275a6c50b6e5393e1806cc8e/hw/top_earlgrey/ip/ast/rtl/ast_part_secondary.sv) | Supply/clock interfaces, primary/secondary partitions and paired alert interfaces. | The secondary partition's **Alerts Open-Source Selection** ties the shield, clock-glitch, glitch-detector, temperature and other physical source pairs inactive; other-0 comes from TLUL integrity. These are placeholders, not active analog detectors. The upstream programmable/deep-sleep and boot-response choices do not qualify this die. Foundry-specific cells and their evidence are external prerequisites. |
+| [Earl Grey `sensor_ctrl.sv`](https://github.com/lowRISC/opentitan/blob/e73a27bade715c15bfb8e867dfc06d23c85257b4/hw/top_earlgrey/ip/sensor_ctrl/rtl/sensor_ctrl.sv) and its [operation document](https://github.com/lowRISC/opentitan/blob/e73a27bade715c15bfb8e867dfc06d23c85257b4/hw/top_earlgrey/ip/sensor_ctrl/doc/theory_of_operation.md) | Independent synchronization of active-high/active-low sensor indications; assertion of either active polarity forms an event; fatal events persist without acknowledging the sensor. | It also has writable alert enables, fatal/recoverable selection, trigger/test fields and a filtered wake path. Those policies are not this contract's immutable, unconditional fail-stop path. |
+| [Earl Grey `alert_handler.sv`](https://github.com/lowRISC/opentitan/blob/e73a27bade715c15bfb8e867dfc06d23c85257b4/hw/top_earlgrey/ip_autogen/alert_handler/rtl/alert_handler.sv) and its [operation document](https://github.com/lowRISC/opentitan/blob/e73a27bade715c15bfb8e867dfc06d23c85257b4/hw/top_earlgrey/ip_autogen/alert_handler/doc/theory_of_operation.md) | Alert receivers, channel pinging, signal-integrity failures, escalation senders and hardened controller state. | Configurable classes, accumulation, interrupts and escalation waits do not establish an immediate RoT latch, an independent RoT bite or physical sensor health. Channel pinging alone cannot discover a detached transducer that still returns a healthy channel response. |
+| [Earl Grey `ast.sv`](https://github.com/lowRISC/opentitan/blob/e73a27bade715c15bfb8e867dfc06d23c85257b4/hw/top_earlgrey/ip/ast/rtl/ast.sv), [AST specification](https://github.com/lowRISC/opentitan/blob/e73a27bade715c15bfb8e867dfc06d23c85257b4/hw/top_earlgrey/ip/ast/README.md) and [`ast_part_secondary.sv`](https://github.com/lowRISC/opentitan/blob/e73a27bade715c15bfb8e867dfc06d23c85257b4/hw/top_earlgrey/ip/ast/rtl/ast_part_secondary.sv) | Supply/clock interfaces, primary/secondary partitions and paired alert interfaces. | The secondary partition's **Alerts Open-Source Selection** ties the shield, clock-glitch, glitch-detector, temperature and other physical source pairs inactive; other-0 comes from TLUL integrity. These are placeholders, not active analog detectors. The upstream programmable/deep-sleep and boot-response choices do not qualify this die. Foundry-specific cells and their evidence are external prerequisites. |
 
 ## 2. Inventory generated from the composed topology
 
