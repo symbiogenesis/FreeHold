@@ -436,3 +436,73 @@ declaration digests, terminal instruction order and the projected `ring`. The
 full capture producer still owns workload boundaries, tick frequency, accepted
 roster identity and completeness across all installed rings. The evidence
 provider must bind the charges to their executable sources for M7.3 acceptance.
+
+### Timed copy visits and reclamation
+
+```console
+python tools/run.py boot measure-copy --build BUILD --ccomp CCOMP --out out/copy-visits
+```
+
+Supply the absolute focused simulator directory and qualified compiler in the
+guest and choose a fresh output directory. The [producer](../../../tools/vos/copy_measurement.py#run)
+lowers the [current copy handoff](../../../tools/composer/README.md#current-copy-handoff)
+once and checks the complete service body and exported addresses at both
+placements. Each image records the drains and a subsequent grant retirement
+in one execution. Both returned HTIF 0.
+
+The scalar caller submits bursts of one, seven and eight single-byte requests.
+Within each burst the operation ordinals alternate between `read_extent` and
+`write_extent`. These exercise copy and accounting only. Each policy includes
+one empty drain. At both placements, handling the same 16 requests one at a
+time used 17 visits totaling 5,120 CLINT ticks. An eight-request limit used
+four visits totaling 4,944 ticks. Each policy issued three notifications.
+The upper placement also filled the 64-element queue four times, refused
+one further submission each time and wrapped both indices.
+
+Each visit starts its clock before initializing the slot budget and ends
+after checking the returned bytes. The caller debits one declaration unit of
+overhead and reserves all four declared costs before each nonempty take.
+The [observer](../../../tools/vos/copy_measurement.py#measure) checks the target's
+read, subtraction result and write against the declaration, matches the
+notification decision and device store to the publication, and joins the
+FIFO delivery to its charge. The smallest remaining balance was 8,111 units.
+The clock excludes submission and inter-visit time. These totals provide
+neither end-to-end latency nor worst-case execution time.
+
+The first request of each burst reads from an eight-byte grant. After the
+final visit, the privileged caller saves tagged copies in two separate
+blocks, sets the revocation bit, reads it back and clears registers. The
+[reclamation reader](../../../tools/vos/copy_sweep.py#Observer) checks each
+granule read and revoked tag clear, the surviving tag masks, zeroing and
+bitmap restoration. The 16,384-byte stack and 128 bytes of explicit holders
+took 513 and five ticks to scan. Both images measured 536 ticks between
+the pre-retirement and post-release clock reads. Stale copies lost their
+tags, adjacent live copies retained theirs and a fresh grant read zero
+before its first write. The caller serializes these scans itself. Installed
+holder completeness, kernel barriers, scheduled sweep capacity, allocator
+quarantine and the composed workload remain open.
+
+The [offline replay](../../../tools/tests/test_copy_measurement.py)
+reassembles both images, streams the saved traces and checks changed effects
+with recomputed trace digests. Decompress the ELF and log for the
+[scalar projection](#scalar-ring-capture-projection) and pair them with the
+same placement's layout and charges.
+[Qualified copy-service visits and reclamation on Sail](../retained-evidence/m72-m73-copy-visits-20261224/manifest.json), SHA256 `a2bf6f643fccd315cc889cb31bbd7ac44c8bc8850c38b88ffe59a4412fd09ea4`.
+
+### Shared target evidence
+
+The [joined checks](../../../tools/tests/test_roster_capture.py) compare the
+[protected member](../../../tools/composer/README.md#copy-service-roster-entry)
+with both timed ELF loads, including the trailing breakpoint fill. They
+check the protected entry bounds, the ABI addresses, the copy source
+identities and the [recovery policy](../../../components/supervisor/README.md#interrupted-copy-with-the-installed-scalar-manifest)
+against the current manifest bytes. The protected entry adds a leading jump.
+The supervisor uses a separate image and its original projection identities.
+
+The copy runs, interrupted recovery and crypto slot erasure share a simulator
+receipt. The [typed receipt exchange](../../../components/storage/resident-reads.md#typed-receipt-replay-on-purecap)
+uses another development simulator. The comparison binds its compiler,
+native binary and exchange identities separately. These observations support
+component reuse. Full model acceptance, authenticated roster execution and
+both installed measurement verdicts remain open.
+[Shared focused Sail build](../retained-evidence/m8a-shared-simulator-20261224/manifest.json), SHA256 `9f4a2ca0e9031b041bf2f30953e5ef445be68020a12af9b469be4c154bd048d9`.
