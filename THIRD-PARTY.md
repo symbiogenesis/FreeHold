@@ -171,16 +171,26 @@ the target image.
 
 The [candidate integration](docs/implementation/static-memory/candidates.md)
 fetches idealloc's `coreba` implementation at the revision and source hashes in
-[its manifest](tools/memory-planner/idealloc.json). The [mirror](https://github.com/pxanthopoulos/idealloc/tree/3b7eb67f234905ebccb90e252b220189770c9dcb)
-supplies the original Git commit. Its [MIT license](https://github.com/pxanthopoulos/idealloc/blob/3b7eb67f234905ebccb90e252b220189770c9dcb/LICENSE)
+[its manifest](tools/memory-planner/idealloc.json). The [selected fork](https://github.com/pxanthopoulos/idealloc/tree/ded85a7555f893c7e5f277d8b0911d5d6a7e3165)
+supplies the seeded algorithm. Its [MIT license](https://github.com/pxanthopoulos/idealloc/blob/ded85a7555f893c7e5f277d8b0911d5d6a7e3165/LICENSE)
 was reviewed and matches the pinned hash. It stays with the fetched source. ArenaPlan supplies the
-[Rust bridge](https://github.com/symbiogenesis/ArenaPlan/blob/15122b21d52f42e34505302e9380300318775154/arenaplan/native/idealloc/bridge.rs). The Rust toolchain is installed from the same
+[Rust bridge](https://github.com/symbiogenesis/ArenaPlan/blob/15122b21d52f42e34505302e9380300318775154/arenaplan/native/idealloc/bridge.rs).
+The private build adapts its Apache-2.0 call site to the selected worker pool.
+The Rust toolchain is installed from the same
 hash-pinned 1.101.0 component archives as the optional Isla tools, whose license
 reading is recorded under [Sail agent assistance references](#sail-agent-assistance-references).
 Rust tooling, Cargo dependencies, caches, source and executables stay in the
 native guest lane; their individual licenses and pinned dependency closure
 remain applicable. This is an untrusted candidate producer, not code installed
 in a FreeHold image.
+
+The 2026-12-24 review checked the changed idealloc crates against the
+[Cargo lock](tools/memory-planner/idealloc.Cargo.lock). `byteorder` and
+`memchr` offer MIT or the Unlicense. The other updates offer MIT or Apache-2.0.
+`pathfinder_simd` omits its license files from the archive. The selected
+revision supplies the [MIT](https://github.com/servo/pathfinder/blob/c1baff34ca00e0fa77d9f5ca015dbbdc0b5268c0/LICENSE-MIT)
+and [Apache](https://github.com/servo/pathfinder/blob/c1baff34ca00e0fa77d9f5ca015dbbdc0b5268c0/LICENSE-APACHE)
+instruments.
 
 The [certificate integration](docs/implementation/static-memory/certificates.md)
 fetches `lrat_isa` and CaDiCaL using [its pinned manifest](tools/memory-planner/certificates.json).

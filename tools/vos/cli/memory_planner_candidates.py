@@ -148,6 +148,21 @@ def _source_path(pin: dict[str, Any], relative: Path) -> str:
     return f"{project}/{revision}/{relative.as_posix()}"
 
 
+def _adapt_bridge(source: bytes) -> bytes:
+    """Keep the non-Send placement in one worker and return only the encoded rows."""
+    start = b"    let (placement, _untrusted_height) = algo::idealloc(jobs, 1.0, 0, iterations);\n"
+    end = b"    fs::write(&args[2], output)?;"
+    prefix, _, rest = source.partition(start)
+    encoding, _, suffix = rest.partition(end)
+    if source.count(start) != 1 or source.count(end) != 1 or not suffix:
+        raise ValueError("the pinned ArenaPlan bridge no longer matches the idealloc adapter")
+    worker = (b"    // FreeHold selects one worker, the upstream stack size, seed zero and quiet output.\n"
+              b"    let output = coreba::pool::with_pool(1, 0, move || {\n"
+              b"        let (placement, _untrusted_height) = algo::idealloc(jobs, 1.0, 0, iterations, 0, false);\n")
+    body = b"".join(b"    " + line for line in encoding.splitlines(keepends=True))
+    return prefix + worker + body + b"        output\n    })?;\n" + end + suffix
+
+
 def build_idealloc(root: Path, output: Path) -> dict[str, Any]:
     """Build the pinned core and ArenaPlan bridge while the caller holds the output lock."""
     output = native_output(root, output)
@@ -174,7 +189,7 @@ def build_idealloc(root: Path, output: Path) -> dict[str, Any]:
     workspace = source / "Cargo.toml"
     bridge = source / "coreba/src/bin/vos_bridge.rs"
     bridge.parent.mkdir(parents=True, exist_ok=True)
-    bridge.write_bytes((root / BRIDGE_PATH).read_bytes())
+    bridge.write_bytes(_adapt_bridge((root / BRIDGE_PATH).read_bytes()))
     manifest = source / "coreba/Cargo.toml"
     with manifest.open("a", encoding="utf-8", newline="") as stream:
         stream.write('\n[[bin]]\nname = "vos-idealloc"\npath = "src/bin/vos_bridge.rs"\n')
@@ -220,6 +235,7 @@ def build_idealloc(root: Path, output: Path) -> dict[str, Any]:
     rustc = Path(cargo_env["RUSTC"])
     receipt = {"schema": "vos-idealloc-build-v4", "commit": pin["commit"], "license": pin["license"],
                "manifest_sha256": digest(root / PIN_PATH), "bridge_sha256": digest(root / BRIDGE_PATH),
+               "compiled_bridge_sha256": digest(bridge),
                "rust_pin_sha256": digest(root / rust_toolchain.PATH),
                "workspace_sha256": digest(workspace), "patched_crate_manifest_sha256": digest(manifest),
                "upstream_lock_sha256": upstream_lock,

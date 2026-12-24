@@ -1,17 +1,17 @@
 {
-  "commit": "3b7eb67f234905ebccb90e252b220189770c9dcb",
+  "commit": "ded85a7555f893c7e5f277d8b0911d5d6a7e3165",
   "license": "MIT",
-  "interface": "coreba::algo::idealloc(JobSet, 1.0, 0, max_lives) -> (PlacedJobRegistry, usize)",
+  "interface": "coreba::algo::idealloc(JobSet, 1.0, 0, max_lives, 0, false) -> (PlacedJobRegistry, usize)",
   "schema": "vos-idealloc-pin-v4",
   "repository": "https://github.com/pxanthopoulos/idealloc",
   "files": [
     {
       "path": "Cargo.lock",
-      "sha256": "6e48f02d61d7e789eb721ba35e922b3eba97c12e003f5e11bb2252332cdacc01"
+      "sha256": "de367a030547cae3192e71cf260fdb52faf5073822f591c6a0da2315f494de5b"
     },
     {
       "path": "Cargo.toml",
-      "sha256": "4fb0e27386a8080c89460012bd08c36bf56ef371d8aac8e17913f5d458dc02ce"
+      "sha256": "aa77750877b530e4d2531ec8ecffc102458744e2bce95bbbf0e602d06fae44c5"
     },
     {
       "path": "LICENSE",
@@ -27,35 +27,35 @@
     },
     {
       "path": "coreba/src/algo/boxing.rs",
-      "sha256": "a76a2af3226316a6aa5a7e84d576e73cf5403e440da717e028686fe27de92aee"
+      "sha256": "f811b0641a32cb024391902907f97d4faaee06cd9b465f932dadac2138f6cc70"
     },
     {
       "path": "coreba/src/algo/mod.rs",
-      "sha256": "5a785b0d4c82d0e8963a588295415a138aa74a83b7b6451f9bd3be081076cec4"
+      "sha256": "ae57ef382713f1bb57b47cced32ce8b1de8d9bf23e7a6df56c4dd6ace74e00d6"
     },
     {
       "path": "coreba/src/algo/placement.rs",
-      "sha256": "06086c95482950cff89d7b773ccfbff24dfdebb180a7e6d9f4571702d5a99f59"
+      "sha256": "55c447a84233194ae041bea1cfe4406ef9900f438ebe035de95956e34354d6a2"
     },
     {
       "path": "coreba/src/analyze.rs",
-      "sha256": "81799dfcfdfd7858b01a043ef6c6eb6834616ef4490d7b1da837346c584349af"
+      "sha256": "5ec4c5820c0adb4a16f3f7a531de99f1542112ee44b792a04fbfacb10d482e1e"
     },
     {
       "path": "coreba/src/bin/heuristic.rs",
-      "sha256": "62493f08510ad05d6fef97ab641a5f818b2b99aaa1084503e5d71d9af085b212"
+      "sha256": "c98d52f7b914bc154715cb409ca175448f7fb45bee9f8194436c8964dd02c635"
     },
     {
       "path": "coreba/src/bin/idealloc.rs",
-      "sha256": "ea96b7e50294a0ecce1713141fb120fef228af85138f7fbe1ed47d70509576d7"
+      "sha256": "d9bfa1f9d286d57a730d6e15a22ade974b61c6632981bde664c62357b9f4b238"
     },
     {
       "path": "coreba/src/helpe.rs",
-      "sha256": "b74a1ce0565b8f2078cbdcc34c19bc3165c41a938dbe641f7f38eb63061fd0e6"
+      "sha256": "8958524bf9e00ee1f6a7fa1eedf51d2593a0338a8d7821e5f08411e74127cce5"
     },
     {
       "path": "coreba/src/instance.rs",
-      "sha256": "ff4fa4390a86bb5d9158075e24b6d38348b345ece70e6b01323e479599eff20a"
+      "sha256": "f119c6440e8aadfc921885bcf675f682abe752e6bfd614eead9fc0494aa24c9e"
     },
     {
       "path": "coreba/src/job.rs",
@@ -67,7 +67,7 @@
     },
     {
       "path": "coreba/src/lib.rs",
-      "sha256": "2bbce543185d09cbc9cd2c4ea27464f8849452c262ceac19844ae180b2ea481d"
+      "sha256": "7a3c71780b356e8b64599f6f014b8b95922e75d240a61028537069bd1a77d448"
     },
     {
       "path": "coreba/src/lib/elements.rs",
@@ -136,22 +136,35 @@
     {
       "sha256": "d98e8f42aa8a69a54692e093f1075ababa77b1d268f70f691e03d4e596e5fe04",
       "path": "uncore/src/lib/tracer.rs"
+    },
+    {
+      "path": "coreba/src/pool.rs",
+      "sha256": "13689bd0f8d934a44b5f72fe3e0c9def14e54726e8ec392ff1d6b19bb2892730"
+    },
+    {
+      "path": "idealloc-ffi/Cargo.toml",
+      "sha256": "3e40b03db452fefaf156bef4d645ad7f5218eddd9e3b08b371e842e9281f6dd8"
+    },
+    {
+      "path": "idealloc-ffi/src/lib.rs",
+      "sha256": "84c3f33ad7fd0b61f2c0f0d289acd7c400b01395f9e4602d37fbb08cf8a75393"
     }
   ],
   "license_review": "Upstream LICENSE read before integration; copyright 2024 Christos Lamprakos, retain notice and permission with copies.",
   "cargo_lock": "idealloc.Cargo.lock",
   "cargo_lock_overrides": {
     "adler2": "2.0.1",
-    "android_system_properties": "0.1.6",
-    "anstyle": "1.0.14",
+    "android_system_properties": "0.1.7",
+    "anstyle": "1.0.15",
     "anstyle-parse": "0.2.7",
-    "autocfg": "1.5.1",
-    "bumpalo": "3.20.3",
+    "autocfg": "1.5.2",
+    "bumpalo": "3.20.4",
     "bytemuck": "1.25.2",
+    "byteorder": "1.5.1",
     "cfg-if": "1.0.5",
     "clap_lex": "0.7.7",
-    "colorchoice": "1.0.5",
-    "crc32fast": "1.5.4",
+    "colorchoice": "1.0.6",
+    "crc32fast": "1.5.6",
     "crossbeam-deque": "0.8.8",
     "crossbeam-epoch": "0.9.21",
     "crossbeam-utils": "0.8.23",
@@ -163,14 +176,14 @@
     "hashbrown": "0.15.5",
     "indexmap": "2.11.1",
     "is_terminal_polyfill": "1.70.2",
-    "itoa": "1.0.18",
+    "itoa": "1.0.19",
     "jpeg-decoder": "0.3.2",
     "lazy_static": "1.5.1",
-    "libc": "0.2.191",
+    "libc": "0.2.192",
     "log": "0.4.35",
-    "memchr": "2.8.3",
+    "memchr": "2.8.4",
     "once_cell": "1.21.4",
-    "pathfinder_simd": "0.5.6",
+    "pathfinder_simd": "0.5.7",
     "pkg-config": "0.3.34",
     "proc-macro2": "1.0.107",
     "quote": "1.0.47",

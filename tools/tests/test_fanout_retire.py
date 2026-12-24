@@ -836,7 +836,7 @@ def _idealloc_build_lock() -> None:
         (checkout / candidates.PIN_PATH).write_text(json.dumps(pin), encoding="utf-8")
         (checkout / candidates.PIN_PATH).with_name("idealloc.Cargo.lock").write_text(
             sources["Cargo.lock"], encoding="utf-8")
-        (checkout / candidates.BRIDGE_PATH).write_text("// bridge\n", encoding="utf-8")
+        (checkout / candidates.BRIDGE_PATH).write_bytes((TOOLS.parent / candidates.BRIDGE_PATH).read_bytes())
         for name, text in sources.items():
             source = output / "upstream" / name
             source.parent.mkdir(parents=True, exist_ok=True)
