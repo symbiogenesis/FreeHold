@@ -78,11 +78,25 @@ store probe, standalone package checks and curated elaboration cover names,
 members and widths. Whole-core absence and correspondence require separate
 checks. [Scalar width contract](../docs/hardware/scalar-width-transform-contract.md)
 
-**The capability- and tag-carrying interconnect is curated here as a functional reference and authored under route (a) afterwards**, and that disposition is written down because both readings are otherwise equally available from the artifacts. R-15-092 requires the net-new blocks authored in a formal-semantics HDL and proven, and names the DMA fabric among them; the pinned `axi-cheri-tagcontroller` is described in [THIRD-PARTY.md](../THIRD-PARTY.md) as the functional reference for exactly that block. Whether elaborating the pinned tree is the act R-15-092 forbids is a question neither artifact answers.
+The [FPGA plan](../PLAN.md#11-building-an-fpga-from-it-all) uses a functional
+reference for the tag fabric during bring-up. R1/R2 still owe its local
+elaboration and differential campaign. R-15-092 requires the production DMA
+fabric to be authored in Kami/Kôika under route (a).
 
-It is not. The three-route ladder permits a functional reference before the authored closing block, and R-15-092's *authored* describes the artifact of record. The plan's [§11](../PLAN.md#11-building-an-fpga-from-it-all) places route (a) after the co-simulation gate. R1/R2 still owe the curated fabric's local elaboration and differential campaign; choosing its reference does not establish that those checks have passed.
+**The imported datapath selects the functional reference.** CVA6-CHERI's
+nested `vendor/zero-day/axi_tagcontroller` gitlink selects
+`Capabilities-Limited/axi_cheri_tagcontroller` at `173646d5`. That edition
+carries the flat tag store and `axi_tagctrl_reg_wrap.sv` read by
+[the delta's §2.4](../docs/hardware/rtl-reparameterization-delta.md#24-the-tag-plane-and-the-bus-user-bits).
+The standalone `upstream/axi-cheri-tagcontroller` survey covers a root-and-leaf
+table and per-stream caches that would require different curation.
 
-**The functional reference is the edition the imported datapath selects.** CVA6-CHERI's nested `vendor/zero-day/axi_tagcontroller` gitlink selects `Capabilities-Limited/axi_cheri_tagcontroller` at `173646d5`; Mocha's `hw/vendor/tagctrl.lock.hjson` selects the same edition with its own patches. That edition carries the flat tag store and `axi_tagctrl_reg_wrap.sv` read by [the delta's §2.4](../docs/hardware/rtl-reparameterization-delta.md). The standalone `upstream/axi-cheri-tagcontroller` gitlink follows current upstream work, whose root-and-leaf table and per-stream caches require a different curation. Advancing that survey pin does not change the nested reference selected by the datapath or establish evidence for the newer fabric.
+The [2026-12-24 source review](../docs/implementation/evidence/cheri-source-refresh-20261224.json)
+distinguishes Mocha's `hw/vendor/tagctrl.lock.hjson` from the nested
+`vendor/capltd/axi_cheri_tagcontroller` in the RVY 0.9.10 core named by
+Mocha's `hw/vendor/cva6_cheri.lock.hjson`. Each selects a different
+controller revision. FreeHold takes the UART and primitive inputs from
+Mocha and stages its own [selected scalar core](../docs/hardware/scalar-width-transform-contract.md#transform-boundary).
 
 **What that means for an auditor reading this record.** The fabric carries no row in [§2](#2-the-absences-the-contract-enumerates): those rows bind an absence to the parameters that remove it, while this section selects a reference for a structure the curated build must contain. No local FEV, Kôika/Kami refinement or completed whole-fabric differential receipt covers this block. R2's capability-widened commit-trace comparison must establish agreement with the golden model before that evidence can be claimed; it will remain distinct from refinement.
 
