@@ -729,17 +729,6 @@ bytes. Upgrades and changes to pins, dependencies or cooldown trigger resolution
 and can replace an excluded locked release with an older eligible one.
 [Lock options](uv.lock)
 
-`[tool.uv.exclude-newer-package]` preserves grandfathered releases. The
-one-time exception for the [reviewed jsonschema-rs wheel](jsonschema-rs.md#published-wheel-evidence)
-ends at the last upload of that release. Set the cutoff to the next
-whole second after the last file's upload. The index uses microseconds, so a
-lockfile's millisecond timestamp can silently exclude a file. Remove an entry
-three days after its cutoff, at the unchecked date in its manifest comment.
-`uv lock --project tools` should remove only that row from
-`[options.exclude-newer-package]` and the header with the last row. A version
-change for the exempt package indicates premature removal. If that version
-holds, review other `[[package]]` changes separately as index drift.
-
 Install a missing interpreter with the platform installer or
 `uv python install --no-config --default <major.minor.patch>` using
 `requires-python`. Put the selected `python` on Windows PATH and `python3` on
