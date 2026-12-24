@@ -749,13 +749,14 @@ checks all four errors through invalidation of the view and return.
 The nine fields occupy 52 bytes of the 56-byte result. The Clight proof
 requires separate descriptor, backing and result blocks with the stated
 access rights. It permits either packet write bit and only reads the
-packet. Supply the installed entry memory, discharge the external operation
-laws, prove the successful copy and return, and bind symbols and instructions
-to the installed image. The [operation reader](tools/vos/holdfast_clight_coverage.py#verify_coverage)
-joins each observed builtin to its type theorem, external call premise and
-required memory effect. It checks that the remaining sites are explicitly
-excluded. The conditional execution theorem leaves each implementation law
-to the compiler bridge.
+packet. The [success reader](tools/vos/holdfast_clight_success.py#verify_success)
+checks the header writes, the payload loop, release of the temporary
+descriptors and publication of the returned view. The
+[operation reader](tools/vos/holdfast_clight_coverage.py#verify_coverage)
+joins the five conditional returns to the observed builtin types, call
+premises and memory effects. Supply the installed entry memory, establish
+the external operation laws and bind the symbols and instructions to the
+installed image.
 
 The [portable Sail reader](tools/vos/holdfast_packet_memory.py#verify)
 checks the order of descriptor loads, arena accesses and result stores
@@ -792,6 +793,11 @@ refusal controls. The independent client trial and installed evidence
 remain open.
 
 The reviewed extent-disjointness lowering changes the adapted purecap assembly and images, distinct from the frozen standalone C baseline. The independent footprint reader still observes no caller-buffer access on refusals, the requested read on successful submit and the requested write on successful take. It detects the compiled overread control despite HTIF `0`. The active copy-service replay retains the measured retired-instruction and executable-byte counts, the changed adapter identities and the footprint controls.
+
+The current lowering materializes byte and metadata offsets before
+combining values or making nested calls. The adapter replay binds the
+resulting C and assembly digests and checks the same caller read and write
+sets. The linked provider calls still target the two checked private layouts.
 
 The configuration-bound reader matches both retained images and places each copy-service RX reservation in first-class memory under the exact model configuration. The development bundle validator checks the frozen source revision, per-call instruction, write and stack observations, and their summaries. [Configuration-bound copy-service placements](docs/implementation/retained-evidence/q25bb-configured-fixed-placements-20261130/manifest.json), SHA256 `edfd1e795f533d9be006ffa04f5ee2acf33f0c8e64edb2217416300ee8cd71bf`.
 

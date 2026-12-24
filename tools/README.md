@@ -560,8 +560,10 @@ The [header reader](vos/holdfast_clight_header.py#verify_header) still checks
 the decision, compiler, dump, proof context and negative controls.
 The [operation inventory](vos/holdfast_clight_coverage.py#verify_coverage)
 reconstructs each builtin's signature, type theorem, external premise and
-memory effect. A site outside the observed fragment gets no credit. Every
-implementation premise inside it remains conditional.
+memory effect. The [success reader](vos/holdfast_clight_success.py#verify_success)
+checks the header writes, payload copy and view publication in the same
+joint proof report. The five returns depend on the external operation laws
+and caller premises still owed by the compiler and installation work.
 
 After publication, `holdfast-pin native-ir --prepared-pilot <guest-directory>`
 reads both schema 2 clients, the slot proof report and the projected
