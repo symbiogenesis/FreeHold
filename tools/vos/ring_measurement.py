@@ -17,7 +17,13 @@ from typing import cast
 from vos import ring as ring_owner
 from vos.jsonc import Json
 from vos.jsonutil import unique_object
-from vos.ring_trace import CopyRingInputs, CopyRingLayout, CopySubmitSites, observe_bound_copy_ring
+from vos.ring_trace import (
+    CopyRingInputs,
+    CopyRingLayout,
+    CopyRingObservation,
+    CopySubmitSites,
+    observe_bound_copy_ring,
+)
 
 COST_FIELDS = ("validation_cost", "device_service_bound", "cancellation_cleanup_cost",
                "completion_publication_cost")
@@ -354,11 +360,32 @@ def project_scalar(descriptor: bytes, charge_bytes: bytes, elf_bytes: bytes, raw
                               _digest(evidence["raw_trace_sha256"], "raw_trace_sha256"),
                               layout, ring["capacity"], ring["index_span"])
     observation = observe_bound_copy_ring(elf_bytes, raw_trace, expected)
+    activations = project_activations(observation, charge_evidence["activations"], world)
+    if (root / ring_owner.DECLARATION).read_bytes() != declaration_blob:
+        raise ValueError("ring declaration changed during scalar projection")
+    return {
+        "scope": "bounded scalar ring projection",
+        "evidence_sha256": hashlib.sha256(descriptor).hexdigest(),
+        "charge_evidence_sha256": charge_hash,
+        "elf_sha256": expected.elf_sha256,
+        "raw_trace_sha256": expected.raw_trace_sha256,
+        "declaration_sha256": declaration_hash,
+        "terminal_trace_order": observation.terminal_order,
+        "cost_unit": "declaration_units",
+        "ring": {"ring_id": _name(evidence["ring_id"], "ring_id"),
+                 "world": world["world"], "activations": activations},
+    }
+
+
+def project_activations(observation: CopyRingObservation, charge_rows: Json,
+                        world: ring_owner.World) -> list[Json]:
+    """Join one finished trace to its ordered activation and publication debits."""
+    ring = world["ring"]
     if (observation.trailing_takes or observation.trailing_notification_orders
             or observation.trailing_queue_high_water):
         raise ValueError("scalar copy ring has activity or outstanding work after its last checkpoint")
 
-    charges = _array(charge_evidence["activations"], "activations")
+    charges = _array(charge_rows, "activations")
     if len(charges) != len(observation.drains):
         raise ValueError("activation charge count differs from observed drain count")
     activations: list[Json] = []
@@ -394,17 +421,4 @@ def project_scalar(descriptor: bytes, charge_bytes: bytes, elf_bytes: bytes, raw
             "activation_overhead_cost": _number(row["activation_overhead_cost"], "activation_overhead_cost"),
             "requests": requests,
         })
-    if (root / ring_owner.DECLARATION).read_bytes() != declaration_blob:
-        raise ValueError("ring declaration changed during scalar projection")
-    return {
-        "scope": "bounded scalar ring projection",
-        "evidence_sha256": hashlib.sha256(descriptor).hexdigest(),
-        "charge_evidence_sha256": charge_hash,
-        "elf_sha256": expected.elf_sha256,
-        "raw_trace_sha256": expected.raw_trace_sha256,
-        "declaration_sha256": declaration_hash,
-        "terminal_trace_order": observation.terminal_order,
-        "cost_unit": "declaration_units",
-        "ring": {"ring_id": _name(evidence["ring_id"], "ring_id"),
-                 "world": world["world"], "activations": activations},
-    }
+    return activations

@@ -12,6 +12,7 @@ unreadable input, missing record, or unavailable simulator.
 
 import argparse
 import json
+import subprocess
 import sys
 from pathlib import Path
 from typing import cast
@@ -148,6 +149,21 @@ def cmd_replay_copy(args: argparse.Namespace) -> int:
         return 2
     except ValueError as error:
         print(f"FAIL boot replay-copy: {error}")
+        return 1
+    print(json.dumps(result, indent=2))
+    return 0
+
+
+def cmd_measure_copy(args: argparse.Namespace) -> int:
+    from vos import copy_measurement, dialect
+
+    try:
+        result = copy_measurement.run(corpus.find_root(), env.load().lane_root, args.build, args.ccomp, args.out)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        print(f"FAIL boot measure-copy: {error}")
+        return 2
+    except (ValueError, dialect.AsmError) as error:
+        print(f"FAIL boot measure-copy: {error}")
         return 1
     print(json.dumps(result, indent=2))
     return 0
@@ -315,6 +331,12 @@ def main(argv: list[str] | None = None) -> int:
     replay.add_argument("--out", metavar="DIR", required=True,
                         help="fresh checkout-relative directory under out/")
     replay.set_defaults(run=cmd_replay_copy)
+    measure = sub.add_parser("measure-copy", suggest_on_error=True,
+                             help="measure timed copy-service bursts and executable slot debits on Sail")
+    measure.add_argument("--build", type=Path, required=True, help="focused simulator output directory")
+    measure.add_argument("--ccomp", type=Path, required=True, help="qualified contained compiler")
+    measure.add_argument("--out", required=True, help="fresh checkout-relative directory under out/")
+    measure.set_defaults(run=cmd_measure_copy)
     prepare = sub.add_parser("prepare-fixed-fixture", suggest_on_error=True,
                              help="construct two stored fixture packages at two translated layouts")
     prepare.add_argument("--out", metavar="DIR", default="out/fixed-boot-fixture",
