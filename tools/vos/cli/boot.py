@@ -24,7 +24,7 @@ SCOPE = ("boot harness evidence at the composed boundary; M7.1 acceptance stays 
 
 
 def _output_directory(name: str, requested_path: str | None) -> Path:
-    if requested_path:
+    if bool(requested_path):
         return Path(requested_path)
     # The guest's outputs are the lane's; a host composition is derived output under the
     # ignored build tree, on freeze-emit's precedent.
