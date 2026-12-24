@@ -323,7 +323,7 @@ def nested_costs_recursion_and_sinks() -> None:
             yb.BasicBlock("a", 1, is_entry=True, is_sink=sink, is_poll=poll, is_real_yield=real),
             yb.BasicBlock("b", 1, is_exit=True, is_poll=sink, is_real_yield=sink),
         ), (yb.CfgEdge("a", "b"),))
-        calls = (yb.CallSite(name, "a", "b", target),) if target else ()
+        calls = (yb.CallSite(name, "a", "b", target),) if target is not None else ()
         return yb.ProgramFunction(name, cfg, calls)
 
     chain = (function("a", "b"), function("b", "c"), function("c"))

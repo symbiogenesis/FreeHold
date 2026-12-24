@@ -229,7 +229,7 @@ def _witness_facts(statements: tuple[str, ...]) -> _WitnessFacts:
         if (sections or keyword != "Definition" or prefix.split() not in ([], ["Program"])
                 or not name.startswith(WITNESS_PREFIX) or binders.strip()):
             continue
-        claimed = name[len(WITNESS_PREFIX):]
+        claimed = str(name[len(WITNESS_PREFIX):])
         if _instance_head(typ) == claimed and name not in witnesses.get(claimed, []):
             if body is None:
                 pending = claimed

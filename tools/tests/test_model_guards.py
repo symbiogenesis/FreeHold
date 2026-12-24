@@ -11,7 +11,7 @@ import tempfile
 from contextlib import ExitStack, redirect_stderr, redirect_stdout
 from pathlib import Path
 from types import SimpleNamespace
-from typing import cast
+from typing import cast, override
 from unittest.mock import Mock, call, patch
 
 from tests.harness import TOOLS, Case, ensure, sandbox_tree
@@ -572,6 +572,7 @@ def _trace_capture_under_lock() -> None:
         path = e.log("testrig").with_suffix(".trace")
 
         class Lock(io.StringIO):
+            @override
             def close(self) -> None:
                 if not self.closed:
                     path.write_text("next run", encoding="utf-8")

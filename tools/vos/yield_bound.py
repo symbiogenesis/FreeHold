@@ -653,7 +653,7 @@ def _summarize(
     )
     if result.has_internal_poll:
         result = replace(result, poll_to_poll=max(interior, result.poll_to_poll))
-    maximum = max(interior, max(rx.cost for rx in reactions))
+    maximum = max(interior, *(rx.cost for rx in reactions))
     if maximum > yield_bound:
         kind = "reaction"
         if fn.calls:
