@@ -214,16 +214,16 @@ def planner_controls_are_action_specific() -> None:
                        f"{action} must refuse the unused control {option}={value}")
                 ensure(not report["input_sha256"], "unused controls are refused before opening inputs")
 
-    # An alignment gap forces finite replay beyond the live-demand bound.
-    raw = {"name": "bounded-replay", "pools": [{"id": "a", "capacity": 5}],
-           "buffers": [{"id": name, "size": 2, "alignment": 3, "allowed_pools": ["a"], "intervals": [[0, 1]]}
-                       for name in ("first", "second")]}
+    # A five-cycle needs three bytes even though every clique fits in two.
+    raw = {"name": "bounded-replay", "pools": [{"id": "arena", "capacity": 3}],
+           "buffers": [{"id": name, "size": 1, "allowed_pools": ["arena"]} for name in "abcde"],
+           "conflicts": [["a", "b"], ["b", "c"], ["c", "d"], ["d", "e"], ["e", "a"]]}
     with tempfile.TemporaryDirectory() as directory:
         instance = Path(directory) / "instance.json"
         evidence = Path(directory) / "evidence.json"
         instance.write_text(json.dumps(raw), encoding="utf-8")
-        code, report = invoke(["solve", "--instance", str(instance), "--work-budget", "20",
-                               "--certify", "--replay-budget", "20"])
+        code, report = invoke(["solve", "--instance", str(instance), "--work-budget", "1000",
+                               "--certify", "--replay-budget", "1000"])
         ensure(code == 0 and report["evidence"]["status"] == "checked optimal",
                "solve consumes supported search and certification controls")
         evidence.write_text(json.dumps(report), encoding="utf-8")
@@ -232,7 +232,7 @@ def planner_controls_are_action_specific() -> None:
         ensure(code == 1 and limited["evidence"]["status"] == "unknown"
                and limited["evidence"]["reason"] == "replay budget exhausted",
                "verify consumes its replay limit and makes no claim after exhaustion")
-        code, complete = invoke([*arguments, "--replay-budget", "20"])
+        code, complete = invoke([*arguments, "--replay-budget", "1000"])
         ensure(code == 0 and complete["evidence"]["status"] == "checked optimal",
                "verify still accepts a sufficient independent replay budget")
 
