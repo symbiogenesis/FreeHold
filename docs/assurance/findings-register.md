@@ -1010,7 +1010,7 @@ A defect this repository's own work introduced and the same item closed is a `me
 
 **F-486** upstream-defect: `rocqchk` 9.2.0 raises an "Incompatible resolver roots" anomaly checking VST 2.17's `VST.floyd.SeparationLogicAsLogicSoundness`, which every Verifiable C client loads, so the gate reads no summary for any Floyd client over either CompCert route
 · Raised: Q35e
-· Disposition: open for release adoption and VST requalification: upstream resolved [#22555](https://github.com/rocq-prover/rocq/issues/22555#event-32794329058) through [#22556](https://github.com/rocq-prover/rocq/pull/22556), merged 2026-10-08 at `33ec1b11dbf2af4be99d53adeb275c5924e37e41` and shipped in Rocq 9.2.1. The locked 9.3.0 checker remains affected. [Q35h's record](checker-resolver-anomaly.md)
+· Disposition: open for release adoption and VST requalification. The [9.3.1 candidate](../implementation/evidence/opam-20261224/rocq-regressions.md#freehold-resolver-tests) passes the standalone cases. The locked 9.3.0 checker remains affected. [Q35h's record](checker-resolver-anomaly.md#disposition)
 
 **F-487** owed-act: the kernel checker's summary names checked fields of alias-sealed and functor-sealed modules as axioms, 204 fields of VST's `Share` and `R` in the recursively checked `SequentialClight` closure, and no rule decides whether the gate covers them by the same run's checking evidence or an R-05-164 amendment enumerates them
 · Raised: Q35e
@@ -1086,7 +1086,7 @@ A defect this repository's own work introduced and the same item closed is a `me
 
 **F-780** upstream-defect: `rocqchk` 9.2, 9.3.0 and master at `981bb63f` abort with `Type error: IllFormedConstant` on a constant typed through the alias field of a sealed module inside an applied functor, where 9.1.1 raises the "Incompatible resolver roots" anomaly on the same file and `rocq c` accepts it
 · Raised: Q35h
-· Disposition: open for post-fix qualification: carried in [#22555](https://github.com/rocq-prover/rocq/issues/22555#event-32794329058) as a symptom of F-486's defect; upstream closed the report through [#22556](https://github.com/rocq-prover/rocq/pull/22556) on 2026-10-08. Rocq 9.2.1 ships the fix. The symptom still needs a FreeHold post-fix check. [Q35h's record](checker-resolver-anomaly.md)
+· Disposition: closed by the [9.3.1 post-fix check](../implementation/evidence/opam-20261224/rocq-regressions.md#freehold-resolver-tests) of `AliasTypedField.v` with no axioms. F-486 owns VST adoption and requalification.
 
 **F-781** measurement: the kernel checker's `-admit M` leaves M's whole dependency closure unchecked except the libraries named on the command line, which it checks even inside that closure, so the smallest admission over VST 2.17's client, the soundness module admitted and its 653 other interned libraries named, names 282 constants, 60 of them the admitted module's own sealed fields
 · Raised: Q35h
@@ -1627,11 +1627,11 @@ A defect this repository's own work introduced and the same item closed is a `me
 
 **F-565** upstream-defect: the locked proof switch's Rocq 9.3.0 carries the cofixpoint guard-checker inconsistencies #22386 and #22389, which Rocq's critical-bug list reports fixed in V9.3
 · Raised: Q39
-· Disposition: standing, the proof audit's refusal of coinductive types and cofixpoints in the sources the gate compiles covering the forms an authored source writes, a word joined to a token a dependency declares aside, until a move of the proof switch's lock to a Rocq release carrying #22388 and #22392
+· Disposition: standing until the proof lock adopts a release carrying #22388 and #22392. The [9.3.1 candidate](../implementation/evidence/opam-20261224/rocq-regressions.md#release-tests) passes both regressions. The proof audit continues to refuse coinductive types and cofixpoints.
 
 **F-525** upstream-defect: the locked proof switch's Rocq 9.3.0 carries #22387, module subtyping of inductives whose constructor types differ in let-ins, which Rocq's critical-bug list reports fixed in 9.2.0 and 9.3
 · Raised: Q39
-· Disposition: standing, the proof audit's refusal of functors and module signatures in authored sources covering the form
+· Disposition: standing, covered by the proof audit's refusal of functors and module signatures in authored sources. The [9.3.1 candidate](../implementation/evidence/opam-20261224/rocq-regressions.md#release-tests) passes the module-subtyping regressions.
 
 **F-784** measurement: OpenTitan AST's pinned secondary partition ties detector pairs inactive, and its software-selected sensor/alert policy supplies no FreeHold physical detector or immutable fail-stop qualification
 · Raised: Q41
