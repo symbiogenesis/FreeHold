@@ -107,7 +107,9 @@ derives the four byte values and widened length from initialized spans
 after the scrub. The joint proof follows the length tests and both
 orders of the disjointness check, clears the destination prefix on
 successful framing and executes the header and length guards. Each
-error path writes the result and returns. Success reaches the copy.
+error path writes the result and returns. The successful path copies the
+header and payload, releases the temporary span descriptors and publishes
+the read-only view before returning.
 The proof still assumes the external operation laws and the initial
 memory and permissions. The installed call site and builtins need to
 establish those premises.
@@ -174,8 +176,8 @@ these refusals. The retained record must account for the checked sites against
 the client inventories. This review covers the emitted structure. Proving
 the declarations true for concrete memory remains with Q25dd.
 
-At pilot pin `5a30781`, both clients retain the schema 1 exports and schema 2
-programs from `6827a59`. The schema 2 file digests cover the indented
+At pilot pin `aa48543`, both clients retain the schema 1 exports and schema 2
+programs checked at `5a30781`. The schema 2 file digests cover the indented
 JSON that HoldFast supplies in its review bundle. The
 [schema 2 exporter](https://github.com/symbiogenesis/HoldFast/blob/aa48543fece6fe04ce1ec7507e23d0523fdef050/tools/README.md#stage-0-client-exports)
 preserves the packet instructions. The copy-service export supplies
@@ -184,7 +186,8 @@ slots and executable arms. The receipt binds both clients and the frozen
 caller to the Q25ba source closure, scalar profile, model configuration
 and purecap ABI. The [pilot index](../../../tools/vos/holdfast_pilot.py#verify)
 binds both schema 2 exports, the copy-service proof report and the projected
-Rocq input by digest. FreeHold regenerates all four in a separate checkout.
+Rocq input by digest. The native replay reads those exact four files from
+the prepared pilot.
 
 FreeHold runs `check-native-ir --packet` and `--payload` and reprojects
 each erased schema 2 client from the file used for execution. The
@@ -256,7 +259,8 @@ the copy-service loop, including their iterator slots and declared bound shapes.
 The raw IR stays in native build storage.
 [Independent reader](../../../tools/vos/holdfast_native_ir.py) ·
 [External HoldFast containment](../../../THIRD-PARTY.md#used-by-the-build-not-conveyed) ·
-[Q25dd Stage 0 replay at `5a30781`](../retained-evidence/holdfast-native-ir-5a30781-20261221/manifest.json), SHA256 `349329eddd126753df052c524fefa98815f5ee8768210cd923b4a99a8e38d067`.
+[Q25dd Stage 0 replay at `aa48543`](../retained-evidence/holdfast-native-ir-aa48543-20261224/manifest.json), SHA256 `773d2b662065ae33e0f68354ed333bbfed48dd6affa6705cb7859c9ef2afdfb0`.
+[Prior Stage 0 replay at `5a30781`](../retained-evidence/holdfast-native-ir-5a30781-20261221/manifest.json), SHA256 `349329eddd126753df052c524fefa98815f5ee8768210cd923b4a99a8e38d067`.
 [Prior Stage 0 replay at `6827a59`](../retained-evidence/holdfast-native-ir-6827a59-20261221/manifest.json), SHA256 `1e6120d6237e78f5c14ddd77489528546225cdfc3a36aab74b62af5da7e88f5f`.
 [Prior Stage 0 replay at `e817759`](../retained-evidence/holdfast-native-ir-e817759-20261220/manifest.json), SHA256 `46acb1d5ee5c01187f062c13f86119befab2ce77502aa435f228922bda46f055`.
 [Prior Stage 0 replay at `f6581d8`](../retained-evidence/holdfast-native-ir-f6581d8-20261215/manifest.json), SHA256 `e763b3779dfb37a1b79ed5b1985cf54549919babed4d087e764867b354e0f014`.
@@ -289,8 +293,8 @@ and counts derived spans from the capability slots left after binding the
 parameters. It requires the original exports to repeat the authority checks.
 
 The interpreted packet validator matched every first-slice call
-in the [retained Sail qualification](../retained-evidence/holdfast-q25ba-5a30781-20261221/manifest.json),
-SHA256 `e3cdc7cab077132e11f2879ab4dc6d0461c8903c3772f6529d265fb87223ba0e`.
+in the [retained Sail qualification](../retained-evidence/holdfast-q25ba-aa48543-20261224/manifest.json),
+SHA256 `f9db9787eb83e5ee6916d002b34e83b73a9f3daf5ff33d0161648e600495b89f`.
 The comparison covers the result, copied length, returned descriptor, packet and
 destination bytes, and the ordered arena reads and writes. It
 detects the redirected empty and full views and the writable partial view.
@@ -329,7 +333,8 @@ The static call graph bounds simultaneous frames and slots at 2 and 13 for
 `PrepareAndValidatePacket`, 4 and 51 for `Submit`, and 3 and 32 for `Take`.
 These are IR bounds. Physical stack bytes depend on the emitted calling
 convention, spills and frame layout.
-[Q25dd bounded execution at `5a30781`](../retained-evidence/holdfast-native-execution-5a30781-20261221/manifest.json), SHA256 `e037c6ddd3a19845c29c56f1f1f8c15d8f80e1ae3f559b37a800a619e6102e75`.
+[Q25dd bounded execution at `aa48543`](../retained-evidence/holdfast-native-execution-aa48543-20261224/manifest.json), SHA256 `66e4573a041316c250122e971700ce9794770c4ea7183ac98681ccc5a3f5ad74`.
+[Prior bounded execution at `5a30781`](../retained-evidence/holdfast-native-execution-5a30781-20261221/manifest.json), SHA256 `e037c6ddd3a19845c29c56f1f1f8c15d8f80e1ae3f559b37a800a619e6102e75`.
 [Prior bounded execution at `6827a59`](../retained-evidence/holdfast-native-execution-6827a59-20261221/manifest.json), SHA256 `e936d62054e646baabcce07fcf36b87be36e49a210a5fdf26a8135f0ae196039`.
 [Prior bounded execution at `e817759`](../retained-evidence/holdfast-native-execution-e817759-20261220/manifest.json), SHA256 `e2d52fd0c521dea869ed028df52bbc919d147af623680befcd3426af1d8b65a3`.
 [Prior bounded execution at `f6581d8`](../retained-evidence/holdfast-native-execution-f6581d8-20261215/manifest.json), SHA256 `fbaeb19114ce4548b12dd5fce3fa01d0e27f802b1f601a48f94a452812e63a21`.
@@ -340,6 +345,7 @@ convention, spills and frame layout.
 [Prior bounded execution at `724b317`](../retained-evidence/holdfast-native-execution-724b317-20261213/manifest.json), SHA256 `7b3a1d62df856836683e937531d7768b610ae53bcf08d357cb11ae484789c1bc`.
 [Prior bounded execution at `6bd3175`](../retained-evidence/holdfast-native-execution-6bd3175-20261213/manifest.json), SHA256 `935b581e873815bdf6fab08248e4fe64678f4821910c2d7196a31be340a8cfae`.
 [Prior bounded execution at `ad7cbdb`](../retained-evidence/holdfast-native-execution-ad7cbdb-20261212/manifest.json), SHA256 `3e0af8ccc1f3b31b2fedf8827e329cc8236ac8cb22b0f0fbe503d6a5f573ebd7`.
+[Prior Sail qualification at `5a30781`](../retained-evidence/holdfast-q25ba-5a30781-20261221/manifest.json), SHA256 `e3cdc7cab077132e11f2879ab4dc6d0461c8903c3772f6529d265fb87223ba0e`.
 [Prior Sail qualification at `e817759`](../retained-evidence/holdfast-q25ba-e817759-20261220/manifest.json), SHA256 `77ff84be97819363d2c4daeccb31d8be5a2f3e82ae91a310f498baa58e2a40fb`.
 [Prior Sail qualification at `f6581d8`](../retained-evidence/holdfast-q25ba-f6581d8-20261215/manifest.json), SHA256 `e315a290334f9472d6e63ec95ad8359e3ff678ebdbf279632166e80daecaedb1`.
 [Prior Sail qualification at `1c6dced`](../retained-evidence/holdfast-q25ba-1c6dced-20261215/manifest.json), SHA256 `f58460a81e0866396047ee54fd0b5f1d5c62f598ca980be58007d973a2074a78`.

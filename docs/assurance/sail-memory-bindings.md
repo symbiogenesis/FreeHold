@@ -333,7 +333,9 @@ handoff to its predecessor and the immutable private caller and paired
 emulator records. It rereads the named caller source and lock identities, the
 emitter preflights for the retained and current models, the historical assumption and recursive-kernel
 inventories, the producer clauses, and the two focused check logs. The
-`5a30781` handoff includes the [BF16 guard repair](../implementation/upstream-adoption.md#bf16-widening-legality).
+[`5a30781` handoff](../implementation/retained-evidence/holdfast-q35-5a30781-20261221/manifest.json),
+SHA256 `5d982e0fde22bb33bf94750e945248de717f067cab5318f82e0fbf3045582420`,
+includes the [BF16 guard repair](../implementation/upstream-adoption.md#bf16-widening-legality).
 The current preflight and [paired emulator emission](#paired-emulator-emission)
 also cover the later fixes to vector legality checks, WFI and WRS completion,
 and BF16 disassembly. The current native handoff checks its emitter preflight
