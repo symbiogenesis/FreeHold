@@ -111,7 +111,7 @@ INSTRUMENTS: tuple[Instrument, ...] = (
                gallina.QUICKCHICK_SWITCH, gallina.QUICKCHICK_ROCQ_VERSION,
                (f"{RIG}/{gallina.RANDOMIZED}", f"{RIG}/{gallina.EXHAUSTIVE}"),
                support=True),
-    # The same two in the switch QuickChick's commit-pinned recipe builds.
+    # The same two in the candidate QuickChick switch.
     Instrument("quickchick properties --recipe", "tools/vos/cli/quickchick.py",
                gallina.QUICKCHICK_RECIPE_SWITCH, gallina.QUICKCHICK_RECIPE_ROCQ_VERSION,
                (f"{RIG}/{gallina.RANDOMIZED}", f"{RIG}/{gallina.EXHAUSTIVE}")),

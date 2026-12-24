@@ -214,18 +214,18 @@ def _line_difference_includes_length_change() -> None:
 def _seed_coq_holds_the_installed_quickchick() -> None:
     """`seed coq --quickchick` holds what QuickChick's switch carries as `quickchick
     check` holds it: each mode accepts its own source and refuses the other's source
-    before a tree is staged. Releases and unknown commits also refuse; the selected
+    before a tree is staged. Other releases and unknown commits fail. The selected
     source runs the population in the switch it was asked of."""
-    other = quickchick.RECIPE_PIN.rsplit("#", 1)[0] + "#" + "0" * 40
+    other = quickchick.INSTALL_PIN.rsplit("#", 1)[0] + "#" + "0" * 40
     for recipe, source, code in ((False, "2.2.0", 1), (True, "2.2.0", 1),
                                  (False, other, 1),
                                  (True, other, 1),
-                                 (False, quickchick.RECIPE_PIN, 1),
+                                 (False, quickchick.RECIPE_VERSION, 1),
                                  (True, quickchick.INSTALL_PIN, 1),
                                  (False, quickchick.INSTALL_PIN, 0),
-                                 (True, quickchick.RECIPE_PIN, 0)):
+                                 (True, quickchick.RECIPE_VERSION, 0)):
         switch = gallina.QUICKCHICK_RECIPE_SWITCH if recipe else gallina.QUICKCHICK_SWITCH
-        wanted = quickchick.RECIPE_PIN if recipe else quickchick.INSTALL_PIN
+        wanted = quickchick.RECIPE_VERSION if recipe else quickchick.INSTALL_PIN
         asked: list[str] = []
 
         def held(name: str, source: str = source, asked: list[str] = asked) -> str:
@@ -313,9 +313,8 @@ def _a_drawn_harness_that_does_not_build_is_stillborn() -> None:
 
 def _drawn_ending(report: str, stderr: str, out: str = "QuickChecking prop_b\n"
                   ) -> subprocess.CompletedProcess[str]:
-    """The drawn harness's compile where a set's extracted program built and ended on
-    `report`, as QuickChick 2.2.0's plugin, and the recipe's pinned commit, whose
-    plugin/quickChick.mlg.cppo is the same file, report it, with `stderr` after it."""
+    """A QuickChick compile where the extracted program built and ended with
+    `report` followed by `stderr`."""
     return subprocess.CompletedProcess(
         [], 1, out, 'File "./harness/Properties.v", line 4, characters 0-22:\nError:\n'
                     f"time /tmp/QC/_build/Properties.native: {report}\n\n{stderr}\n")

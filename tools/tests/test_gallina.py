@@ -742,12 +742,9 @@ def _a_drawn_harness_that_does_not_build_decides_nothing() -> None:
            f"two passing sets: {read['passed']}")
 
 
-# A drawn harness whose first set passed and whose second set's extracted program built
-# and did not finish, as QuickChick 2.2.0's plugin, and the recipe's pinned commit, whose
-# plugin/quickChick.mlg.cppo is the same file, report it: the notice naming each set as
-# it starts, then the prover's header and `Error:`, QuickChick's report of the program,
-# `time` and the program, a blank line, and what the program and GNU time wrote to
-# standard error.
+# QuickChick reports a passing set followed by a program that built and did
+# not finish. The prover's error names the program and includes its stderr
+# and GNU time's diagnostics.
 _PROGRAM = "time /tmp/QuickChick1/_build/Properties.native"
 _TWO_SETS = ("QuickChecking (forAll genA prop_a)\n+++ Passed 10000 tests\n"
              "Time Elapsed: 0.101s\nQuickChecking (forAll genB prop_b)\nTime Elapsed: 0.002s\n")
@@ -915,16 +912,14 @@ def _a_compile_a_signal_ended_is_no_refusal() -> None:
 
 
 def _quickchick_rejects_another_source() -> None:
-    """QuickChick's own switch is the one asked, and a QuickChick built from any source
-    but the selected mode's commit is refused before staging. The qualified and
-    candidate sources are distinct, and each refuses the other's source."""
-    other = quickchick.RECIPE_PIN.rsplit("#", 1)[0] + "#" + "0" * 40
-    ensure(quickchick.INSTALL_PIN != quickchick.RECIPE_PIN,
-           "this refresh must exercise independently selected qualified and candidate sources")
-    for recipe, expected, crossed in ((False, quickchick.INSTALL_PIN, quickchick.RECIPE_PIN),
-                                      (True, quickchick.RECIPE_PIN, quickchick.INSTALL_PIN)):
+    """Each mode accepts its own source and rejects crossed sources before staging."""
+    other = quickchick.INSTALL_PIN.rsplit("#", 1)[0] + "#" + "0" * 40
+    for recipe, expected, crossed in ((False, quickchick.INSTALL_PIN, quickchick.RECIPE_VERSION),
+                                      (True, quickchick.RECIPE_VERSION, quickchick.INSTALL_PIN)):
         asked: list[str] = []
         switch = gallina.QUICKCHICK_RECIPE_SWITCH if recipe else gallina.QUICKCHICK_SWITCH
+        release = (gallina.QUICKCHICK_RECIPE_ROCQ_VERSION if recipe
+                   else gallina.QUICKCHICK_ROCQ_VERSION)
         for held_source in ("2.2.0", other, crossed):
             def held(switch: str, source: str = held_source, asked: list[str] = asked) -> str:
                 asked.append(switch)
@@ -932,7 +927,7 @@ def _quickchick_rejects_another_source() -> None:
 
             with (patch.object(quickchick, "installed", side_effect=held),
                   patch.object(gallina, "prover", return_value=["rocq", "c"]),
-                  patch.object(gallina, "version", return_value="9.3.0"),
+                  patch.object(gallina, "version", return_value=release),
                   patch.object(gallina, "stage") as stage,
                   redirect_stdout(io.StringIO()) as output):
                 ensure(quickchick.cmd_check(argparse.Namespace(recipe=recipe)) == 1,
@@ -943,16 +938,17 @@ def _quickchick_rejects_another_source() -> None:
                 ensure(stage.call_count == 0, "another source must be refused before staging")
                 ensure(held_source in output.getvalue() and expected in output.getvalue(),
                        "a refusal must name the installed and the selected source")
-        ensure(set(asked) == {switch}, f"recipe={recipe} asked other switches: {asked}")
         with (patch.object(quickchick, "installed", return_value=expected),
-              patch.object(gallina, "prover", return_value=["rocq", "c"]),
-              patch.object(gallina, "version", return_value="9.3.0"),
+              patch.object(gallina, "prover", return_value=["rocq", "c"]) as prover,
+              patch.object(gallina, "version", return_value=release),
               redirect_stdout(io.StringIO()) as output):
             flag = " --recipe" if recipe else ""
             ensure(quickchick.cmd_check(argparse.Namespace(recipe=recipe)) == 0
                    and f"`run.py quickchick properties{flag}` runs" in output.getvalue()
                    and expected in output.getvalue(),
-                   f"the selected commit must pass the check in its mode: {output.getvalue()}")
+                   f"the selected source must pass the check in its mode: {output.getvalue()}")
+        ensure(set(asked) == {switch} and prover.call_args.args == (switch,),
+               f"recipe={recipe} must read QuickChick and Rocq in {switch}")
 
 
 def _the_quickchick_lock_is_the_qualified_switch() -> None:
@@ -978,64 +974,40 @@ def _the_quickchick_lock_is_the_qualified_switch() -> None:
                f"the QuickChick lock does not pin {name} to {commit}")
     ensure(quickchick.INSTALL_PIN in text,
            "the default source check does not hold the qualified lock's QuickChick pin")
-    ensure(gallina.QUICKCHICK_RECIPE_SWITCH == gallina.QUICKCHICK_SWITCH,
-           "the lock's switch is not the one the recipe builds")
+    ensure(gallina.QUICKCHICK_SWITCH == (
+        f"verifiedos-quickchick-{gallina.QUICKCHICK_ROCQ_VERSION}-ocaml-{env.OCAML_VERSION}"),
+        "the lock's switch must follow the qualified compiler and prover")
     ensure(quickchick.INSTALL[-1][3:5] == (str(env.OPAM_LOCKS / "quickchick.lock"),
                                             f"--switch={gallina.QUICKCHICK_SWITCH}"),
            f"the install does not import the snapshot into the switch: {quickchick.INSTALL}")
 
 
-def _the_recipe_pins_whole_commits_and_is_asked_by_name() -> None:
-    """The candidate pins QuickChick's exact source and installs released dependencies.
-
-    `check --recipe` asks the candidate switch alone and requires the pinned commit.
-    """
+def _the_recipe_installs_released_packages() -> None:
+    """The hosted recipe selects exact releases in the candidate switch."""
     convention = (f"verifiedos-quickchick-{gallina.QUICKCHICK_RECIPE_ROCQ_VERSION}-ocaml-"
                   f"{env.OCAML_VERSION}")
-    ensure(convention == gallina.QUICKCHICK_RECIPE_SWITCH,
-           "the recipe's switch does not follow the project's naming convention")
-    pins = {name: (url, commit) for name, url, commit in quickchick.RECIPE_PINS}
-    ensure(set(pins) == {quickchick.PACKAGE}
-           and all(re.fullmatch(r"[0-9a-f]{40}", commit) for _, commit in pins.values()),
-           f"the recipe pins QuickChick to one whole commit: {pins}")
     switch = gallina.QUICKCHICK_RECIPE_SWITCH
-    create, *pinning, install = quickchick.RECIPE
+    ensure(switch == convention and switch != gallina.QUICKCHICK_SWITCH,
+           "the candidate switch must name its own prover and compiler")
+    create, install = quickchick.RECIPE
     ensure(create[:4] == ("opam", "switch", "create", switch)
+           and "--repos=rocq-released,default" in create
            and f"--packages=ocaml-base-compiler.{env.OCAML_VERSION}" in create,
            f"the recipe creates its switch at the repository's OCaml: {create}")
-    ensure([step[:4] for step in pinning] == [("opam", "pin", "add", f"--switch={switch}")] * len(pins)
-           and [step[-2:] for step in pinning]
-           == [(f"{name}.dev", f"git+{url}#{commit}") for name, (url, commit) in pins.items()],
-           f"the recipe pins each package to its commit before installing: {pinning}")
-    ensure(install[:3] == ("opam", "install", f"--switch={switch}")
-           and {f"rocq-core.{gallina.QUICKCHICK_RECIPE_ROCQ_VERSION}",
+    packages = install[4:]
+    ensure(install[:4] == ("opam", "install", f"--switch={switch}", "-y")
+           and all(re.fullmatch(r"[a-z][a-z_-]*\.v?\d+(?:\.\d+)+", item) for item in packages)
+           and {f"ocamlfind.{env.OCAMLFIND_VERSION}",
+                f"rocq-core.{gallina.QUICKCHICK_RECIPE_ROCQ_VERSION}",
                 f"rocq-stdlib.{quickchick.STDLIB}", f"dune.{quickchick.DUNE}",
                 f"coq-ext-lib.{quickchick.EXTLIB}",
                 f"ocaml_intrinsics_kernel.{quickchick.INTRINSICS}",
                 f"rocq-simple-io.{quickchick.RECIPE_SIMPLE_IO}",
-                *(f"{name}.dev" for name in pins)} <= set(install)
-           and "coq-ext-lib.dev" not in install and "coq-simple-io.dev" not in install,
-           f"the recipe installs released ExtLib and Simple IO beside its pinned QuickChick: {install}")
-    url, commit = pins[quickchick.PACKAGE]
-    ensure(f"git+{url}#{commit}" == quickchick.RECIPE_PIN,
-           "the pin a check holds is QuickChick's in the recipe")
-    asked: list[str] = []
-    for source, code in ((quickchick.RECIPE_PIN, 0), ("2.2.0", 1)):
-        def held(switch: str, source: str = source) -> str:
-            asked.append(switch)
-            return source
-
-        with (patch.object(quickchick, "installed", side_effect=held),
-              patch.object(gallina, "prover", return_value=["rocq", "c"]),
-              patch.object(gallina, "version", return_value="9.3.0"),
-              redirect_stdout(io.StringIO()) as output):
-            ensure(quickchick.cmd_check(argparse.Namespace(recipe=True)) == code,
-                   f"a recipe switch holding {source} must exit {code}: {output.getvalue()}")
-        ensure(code != 0
-               or "`run.py quickchick properties --recipe` runs" in output.getvalue(),
-               f"a passing `check --recipe` names the run in the recipe's switch: "
-               f"{output.getvalue()}")
-    ensure(set(asked) == {switch}, f"`check --recipe` asked other switches: {asked}")
+                f"{quickchick.PACKAGE}.{quickchick.RECIPE_VERSION}"} <= set(packages),
+           f"the recipe must install QuickChick and its released dependencies: {install}")
+    ensure({"cmdliner", "csexp", "elpi", "rocq-elpi", "rocq-hierarchy-builder"}
+           <= {item.partition(".")[0] for item in packages},
+           f"the recipe must select the reviewed transitive upgrades: {packages}")
 
 
 def _the_installed_quickchick_is_read_without_answering() -> None:
@@ -1045,8 +1017,14 @@ def _the_installed_quickchick_is_read_without_answering() -> None:
     opam prints is read as the pinned source or the release, and a list that did not
     exit 0 reads as holding none."""
     answers = {"OPAMYES": "1", "OpamConfirmLevel": "unsafe-yes", "OPAMROOT": "/elsewhere"}
-    printed = {"pinned": (0, f"dev {quickchick.RECIPE_PIN}\n", quickchick.RECIPE_PIN),
-               "released": (0, "2.2.0\n", "2.2.0"),
+    version = quickchick.RECIPE_VERSION
+    printed = {"pinned": (0, f"dev {quickchick.INSTALL_PIN}\n", quickchick.INSTALL_PIN),
+               "released": (0, f"{version}\n", version),
+               "single dash": (0, f"{version} -\n", version),
+               "double dash": (0, f"{version} --\n", version),
+               "pinned release": (0, f"{version} {quickchick.INSTALL_PIN}\n", quickchick.INSTALL_PIN),
+               "ambiguous": (0, f"2.2.0\n{version}\n", None),
+               "extra field": (0, f"dev unexpected {version}\n", None),
                "absent": (0, "", None),
                "declined": (1, "2.2.0\n", None)}
     for label, (code, out, want) in printed.items():
@@ -1208,8 +1186,8 @@ def cases() -> list[Case]:
         Case("QuickChick rejects another source", _quickchick_rejects_another_source),
         Case("the QuickChick lock is the qualified switch",
              _the_quickchick_lock_is_the_qualified_switch),
-        Case("the recipe pins whole commits and is asked by name",
-             _the_recipe_pins_whole_commits_and_is_asked_by_name),
+        Case("the QuickChick recipe installs released packages",
+             _the_recipe_installs_released_packages),
         Case("the installed QuickChick is read without answering",
              _the_installed_quickchick_is_read_without_answering),
         Case("a switch's opam environment answers no question",

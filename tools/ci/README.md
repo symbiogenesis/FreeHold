@@ -533,8 +533,11 @@ revision, and verifies that each checkout is on `main` before executing code.
 `bootstrap_instrument.py` installs distribution prerequisites (`PACKAGES`), the reviewed
 opam client, and a fresh private opam root, then builds the switch (`quickchick.RECIPE`
 into `gallina.QUICKCHICK_RECIPE_SWITCH` when `build=recipe`, `quickchick.INSTALL` into
-`gallina.QUICKCHICK_SWITCH` when `build=install`, and `INSTALL` on the base side). Checks
-against a `RECIPE` switch pass `--recipe`:
+`gallina.QUICKCHICK_SWITCH` when `build=install`, and `INSTALL` on the base side).
+Checks against a `RECIPE` switch pass `--recipe`. The
+[candidate recipe](../opam/README.md#rocq-dependency-refresh) requires the
+published QuickChick release in its own switch. Default checks require the
+qualified lock's commit in the provisioned switch.
 
 - **Build job:** Builds the candidate switch, runs `quickchick check` and
   `quickchick properties`, and exports the switch (uploading the export only if all checks

@@ -630,11 +630,8 @@ def _flags(name: str, sub: argparse.ArgumentParser) -> None:
                               "domains no larger than them, decide instead of the "
                               "enumerative harness's vectors")
         sub.add_argument("--recipe", action="store_true",
-                         help="with --quickchick, run in the switch tools/vos/cli/"
-                              "quickchick.py's RECIPE builds from its commit pins, "
-                              "the provisioned QuickChick switch while its lock is "
-                              "RECIPE's export, and point a refusal at `quickchick "
-                              "check --recipe`")
+                         help="with --quickchick, use the candidate switch built from "
+                              "released packages")
         sub.add_argument("--jobs", type=int, default=1, metavar="N",
                          help="stage N trees and run the population across them at "
                               "once. Every mutant is one prover run and the trees "

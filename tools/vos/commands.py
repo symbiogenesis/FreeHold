@@ -205,7 +205,7 @@ COMMANDS: tuple[Command, ...] = (
             "export, check and search for memory placements", lane="guest",
             host_exceptions=frozenset({"export", "check", "admit", "search"})),
     Command("quickchick", "vos.cli.quickchick",
-            "run Gallina property and vector tests or verify the QuickChick pin", lane="guest"),
+            "run Gallina property and vector tests or verify the QuickChick source", lane="guest"),
     Command("kernel", "vos.cli.kernel",
             "compare kernel C and execution traces with Gallina vectors",
             lane="guest", host_exceptions=frozenset({"reader"})),

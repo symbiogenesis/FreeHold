@@ -7,7 +7,8 @@ and compilation happen under the lane's build root (`work_dir`), never in `proof
 Switch selection by harness:
 - Stdlib-only harnesses (`Vectors.v`, `FreezeModel.v`, `KernelVectors.v`, `Walks.v`) compile
   in `VECTOR_SWITCH` (`env.ROCQ_SWITCH`).
-- Randomized QuickChick harnesses (`Properties.v`) compile in `QUICKCHICK_SWITCH`.
+- Randomized QuickChick harnesses compile in `QUICKCHICK_SWITCH` or, with
+  `--recipe`, in `QUICKCHICK_RECIPE_SWITCH`.
 - The CertiRocq Wasm oracle compiles in `ORACLE_SWITCH` (Rocq 9.1.1 / OCaml 4.14.4).
 """
 
@@ -54,12 +55,13 @@ def oracle_candidate_build(ocaml: str) -> tuple[tuple[str, ...], ...]:
     )
 
 
-# QuickChick switch (`tools/opam/quickchick.lock` and `tools/vos/cli/quickchick.py#RECIPE`).
-QUICKCHICK_RECIPE_ROCQ_VERSION = "9.3.0"
+# The [qualified snapshot](../opam/quickchick.lock) and [candidate recipe](cli/quickchick.py#RECIPE)
+# use separate switches until the hosted export qualifies.
+QUICKCHICK_ROCQ_VERSION = "9.3.0"
+QUICKCHICK_SWITCH = f"verifiedos-quickchick-{QUICKCHICK_ROCQ_VERSION}-ocaml-{env.OCAML_VERSION}"
+QUICKCHICK_RECIPE_ROCQ_VERSION = "9.3.1"
 QUICKCHICK_RECIPE_SWITCH = (f"verifiedos-quickchick-{QUICKCHICK_RECIPE_ROCQ_VERSION}"
                             f"-ocaml-{env.OCAML_VERSION}")
-QUICKCHICK_ROCQ_VERSION = QUICKCHICK_RECIPE_ROCQ_VERSION
-QUICKCHICK_SWITCH = QUICKCHICK_RECIPE_SWITCH
 
 PROOFS = "proofs"
 HARNESS_DIR = "tools/quickchick"
