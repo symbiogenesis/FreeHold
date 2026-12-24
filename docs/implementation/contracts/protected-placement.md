@@ -19,7 +19,7 @@ of the actual ranges, roles, transfers and scans. The trial trusts the
 inventory and observation boundary. Deriving them from one candidate would
 lose the omission check.
 
-1. Recheck planner feasibility with [ArenaPlan's `check_placement`](https://github.com/symbiogenesis/ArenaPlan/blob/5a0b43fd50ff7fd8b18d4b4be26ca84d838fffe9/arenaplan/core.py).
+1. Recheck planner feasibility with [ArenaPlan's `check_placement`](https://github.com/symbiogenesis/ArenaPlan/blob/15122b21d52f42e34505302e9380300318775154/arenaplan/core.py).
    Resolve each pool against the [composition](../../../model/config/verifiedos.json)
    with the [same region reader as the RTL map](../../../tools/vos/socmap.py#composition).
    Pools occupy disjoint complete granules in single readable, writable

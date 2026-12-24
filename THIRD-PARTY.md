@@ -174,7 +174,7 @@ fetches idealloc's `coreba` implementation at the revision and source hashes in
 [its manifest](tools/memory-planner/idealloc.json). The [mirror](https://github.com/pxanthopoulos/idealloc/tree/3b7eb67f234905ebccb90e252b220189770c9dcb)
 supplies the original Git commit. Its [MIT license](https://github.com/pxanthopoulos/idealloc/blob/3b7eb67f234905ebccb90e252b220189770c9dcb/LICENSE)
 was reviewed and matches the pinned hash. It stays with the fetched source. ArenaPlan supplies the
-[Rust bridge](https://github.com/symbiogenesis/ArenaPlan/blob/5a0b43fd50ff7fd8b18d4b4be26ca84d838fffe9/arenaplan/native/idealloc/bridge.rs). The Rust toolchain is installed from the same
+[Rust bridge](https://github.com/symbiogenesis/ArenaPlan/blob/15122b21d52f42e34505302e9380300318775154/arenaplan/native/idealloc/bridge.rs). The Rust toolchain is installed from the same
 hash-pinned 1.100.1 component archives as the optional Isla tools, whose license
 reading is recorded under [Sail agent assistance references](#sail-agent-assistance-references).
 Rust tooling, Cargo dependencies, caches, source and executables stay in the
@@ -186,7 +186,7 @@ The [certificate integration](docs/implementation/static-memory/certificates.md)
 fetches `lrat_isa` and CaDiCaL using [its pinned manifest](tools/memory-planner/certificates.json).
 Both upstream MIT license texts are read and hashed before incorporation and
 remain beside the downloaded source. ArenaPlan supplies the
-[I/O harness](https://github.com/symbiogenesis/ArenaPlan/blob/5a0b43fd50ff7fd8b18d4b4be26ca84d838fffe9/arenaplan/native/certificates/checker_main.cpp).
+[I/O harness](https://github.com/symbiogenesis/ArenaPlan/blob/15122b21d52f42e34505302e9380300318775154/arenaplan/native/certificates/checker_main.cpp).
 The upstream LLVM checker and solver are fetched into the guest build lane.
 Compiling the upstream generated LLVM is distinct from rebuilding its Isabelle
 proofs. The integration records its parser, harness, compiler and runtime boundary
@@ -1402,7 +1402,7 @@ TFLite Micro's planner interface at `4eaa491c1c8dedd9a3baf421968afd0d5b82f6aa`
 was read on 2026-11-08. Its Apache-2.0 `LICENSE` is byte-identical to the recorded
 reading. The planner's method signatures are unchanged; its quoted include closure
 consists of the planner header and `micro/micro_common.h`.
-The [interface pin](https://github.com/symbiogenesis/ArenaPlan/blob/5a0b43fd50ff7fd8b18d4b4be26ca84d838fffe9/arenaplan/native/interfaces.json) records their hashes;
+The [interface pin](https://github.com/symbiogenesis/ArenaPlan/blob/15122b21d52f42e34505302e9380300318775154/arenaplan/native/interfaces.json) records their hashes;
 the native `memory-planner demo-tflm` owns their compile and execution check.
 
 ### Candidates whose terms decide a consumer
