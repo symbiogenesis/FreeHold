@@ -499,8 +499,9 @@ identities and the [recovery policy](../../../components/supervisor/README.md#in
 against the current manifest bytes. The protected entry adds a leading jump.
 The supervisor uses a separate image and its original projection identities.
 
-The copy runs, interrupted recovery and crypto slot erasure share a simulator
-receipt. The [typed receipt exchange](../../../components/storage/resident-reads.md#typed-receipt-replay-on-purecap)
+The copy runs, interrupted recovery, crypto slot erasure and
+[protected digest calls](../../../components/storage/README.md#protected-digest-calls)
+share a simulator receipt. The [typed receipt exchange](../../../components/storage/resident-reads.md#typed-receipt-replay-on-purecap)
 uses another development simulator. The comparison binds its compiler,
 native binary and exchange identities separately. These observations support
 component reuse. Full model acceptance, authenticated roster execution and

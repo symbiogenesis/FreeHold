@@ -38,11 +38,14 @@ def _producers() -> None:
     measured = json.loads(read_record(_MEASURE / "report.json"))
     recovery = _recovery()
     erase = json.loads(read_record(_RECORDS / "m53d-typed-crypto-erase-20261224/erase.json"))
+    protected = json.loads(read_record(_RECORDS / "m53d-protected-digest-20261224/report.json"))
     external = recovery["external"]
     ensure((measured["simulator_build_sha256"], measured["simulator_sha256"], measured["profile_sha256"])
            == (installed["simulator_build_sha256"], installed["simulator_sha256"], installed["configuration_sha256"])
            == (external["build_receipt"], external["simulator"], recovery["model_sources"]["model/config/verifiedos.json"])
-           == (erase["build_sha256"], erase["simulator_sha256"], erase["profile_sha256"]) == expected
+           == (erase["build_sha256"], erase["simulator_sha256"], erase["profile_sha256"])
+           == (protected["build_sha256"], protected["source_bound_simulator"],
+               protected["inputs"]["model/config/verifiedos.json"]) == expected
            and erase["model_inputs"] == recovery["model_sources"] == model, "mixed simulator or model identities")
     ensure(all(not record["production_admission"] for record in (installed, measured, recovery))
            and not installed["authenticated_handoff"] and not measured["full_roster"],
@@ -58,7 +61,7 @@ def _producers() -> None:
            and handoff["compiler_qualification"] == measured["compiler_qualification"], "copy handoff mismatch")
     files = {path: sha for path, sha in sources.items() if path.startswith("components/copy-service/")}
     ensure(bool(files) and all(archive["sources"][path] == sha for archive in (recovery, installed)
-                         for path, sha in files.items()), "production copy inputs differ across captures")
+                              for path, sha in files.items()), "production copy inputs differ across captures")
 
     # Storage's receipt exchange used a separate simulator. Only its compiler and native inputs join here.
     crypto = json.loads(read_record(_STORAGE / "crypto.json"))
@@ -66,9 +69,13 @@ def _producers() -> None:
     compiler = target["compiler_provenance"]["compiler_sha256"]
     ensure(external["compiler"] == compiler == recovery["compiler_provenance"]["compiler_sha256"]
            and all(row["compiler"] and all(item["compiler_sha256"] == compiler for item in row["compiler"])
-                   for row in (crypto, owner)), "different compiler for storage or scalar copy")
+                   for row in (crypto, owner, protected)), "different compiler for storage or scalar copy")
     ensure(all(crypto[key] == owner[key] for key in ("development_simulator_sha256", "exchange_sha256",
                                                     "native_binary_sha256")), "unrelated storage transcript")
+    for name in ("crypto.json", "manifest.json"):
+        source = _STORAGE / name
+        ensure(protected["inputs"][source.relative_to(_ROOT).as_posix()] == digest_bytes(read_record(source)),
+               "protected digest input differs from the authenticated exchange")
 
 
 def _service(assembly: bytes, placement: dict[str, Any], elf: bytes, layout: dict[str, Any]) -> str:
