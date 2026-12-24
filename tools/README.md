@@ -685,14 +685,15 @@ of every mapped definition, the client declarations and the reported
 kernel proofs of `Slot` and `Boundaries`. HoldFast owns the proof replay
 and the individual claim bindings to generated Gallina.
 
-The [HoldFast interface comparison and client replay at `5a30781`](../docs/implementation/retained-evidence/holdfast-interfaces-5a30781-20261221/manifest.json), SHA256 `024a7af30447aa64947510b869d8ca70c7bd47f6cccd5f42df534fbb371c6108`,
-used the same exported bytes as the
-[comparison at `6827a59`](../docs/implementation/retained-evidence/holdfast-interfaces-6827a59-20261221/manifest.json), SHA256 `9d51f661719571ae9395198cd93347e52aead0af4a076e2c1a5247464fb7295d`.
-HoldFast refused the older lock after the compiler and parser changed.
-The fresh lock and report agree on copy bounds, slot indexing, register
-directions and packet extent. The client proved slot decomposition and
-the register and descriptor boundaries without assumptions. Keep this
-comparison independent of the pin replay.
+The comparison at `aa48543` reproduces the exported bytes, checks the four
+interface laws and the importing client's Safe claim inventory, and confirms
+that the foreign authority inventories are empty. HoldFast refuses the
+`5a30781` lock as stale. Keep this comparison independent of the pin replay.
+[HoldFast interface comparison and client replay at `aa48543`](../docs/implementation/retained-evidence/holdfast-interfaces-aa48543-20261224/manifest.json), SHA256 `6420d02f500969a52da6f7eb3c120d0e1c1659afb520de63ec54085856dcc376`.
+
+The same export was used for the
+[comparison at `5a30781`](../docs/implementation/retained-evidence/holdfast-interfaces-5a30781-20261221/manifest.json), SHA256 `024a7af30447aa64947510b869d8ca70c7bd47f6cccd5f42df534fbb371c6108`,
+and the [comparison at `6827a59`](../docs/implementation/retained-evidence/holdfast-interfaces-6827a59-20261221/manifest.json), SHA256 `9d51f661719571ae9395198cd93347e52aead0af4a076e2c1a5247464fb7295d`.
 
 These projections carry no MMIO or call authority. They cannot discharge
 receiver validation, prove device behavior or qualify an installed component.
