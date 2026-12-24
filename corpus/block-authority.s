@@ -9,7 +9,7 @@
 # Input model/model/core/xlen.sail: 8c164c3c26d2cd5983a50bf6eeefa38f3a2abda58b79354ec0fb42f60958126a
 # Input model/model/core/types_common.sail: 8aecb1cfa1646ef8babedcf1a1785475c36f16dd00637c61992538f2c5fdfeeb
 # Input interfaces/block-device-contract.md: 436d071c9d8ee04aaac66b866faa17fbd6f53d04194eb01105145b58e215b3f8
-# Input tools/generated/dialect-table.json: 96b1566899c8f7765c6350e7d3446b5e4b9e97f3df745d80db84ac377fa2a587
+# Input tools/generated/dialect-table.json: 1ee4e6d6bd072110987cfb65ad5f39b5a619a1f0c7866cf2aa84f54375387c04
         .text
         .globl _start
 _start:
