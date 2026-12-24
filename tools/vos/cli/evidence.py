@@ -234,7 +234,7 @@ def run(build: bool = True, out: Path | None = None, proofs: bool = True) -> Rep
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(suggest_on_error=True, description=__doc__)
+    parser = argparse.ArgumentParser(suggest_on_error=True, prog="run.py evidence", description=__doc__)
     parser.add_argument("--no-build", action="store_true",
                         help="require current build evidence without rebuilding")
     parser.add_argument("--no-proofs", action="store_true",

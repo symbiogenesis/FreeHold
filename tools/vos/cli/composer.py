@@ -145,7 +145,7 @@ def _build_record(root: Path, args: argparse.Namespace) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(suggest_on_error=True, description=__doc__)
+    parser = argparse.ArgumentParser(suggest_on_error=True, prog="run.py composer", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     package_store = commands.add_parser("package-store", suggest_on_error=True,
                                        help="store a fixed native artifact and its exact content objects")

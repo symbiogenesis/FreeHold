@@ -302,7 +302,7 @@ def _format_plain(result: Mapping[str, object] | Sequence[Mapping[str, object]])
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(suggest_on_error=True, description=__doc__)
+    parser = argparse.ArgumentParser(suggest_on_error=True, prog="run.py worktree", description=__doc__)
     subs = parser.add_subparsers(dest="command", required=True)
     listing = subs.add_parser("list", suggest_on_error=True, help="show primary, default directory and registered worktrees")
     creating = subs.add_parser("create", suggest_on_error=True, help="provision one or more fresh lanes at an explicit base commit")

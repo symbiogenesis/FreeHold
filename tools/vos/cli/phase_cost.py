@@ -12,7 +12,7 @@ from vos.receipts import file_digests
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(suggest_on_error=True, description=__doc__)
+    parser = argparse.ArgumentParser(suggest_on_error=True, prog="run.py phase-cost", description=__doc__)
     parser.add_argument("--input", type=Path, required=True, metavar="FILE")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)

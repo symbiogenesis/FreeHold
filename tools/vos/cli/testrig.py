@@ -1382,7 +1382,7 @@ def _verilate_models(root: Path, work: Path, sources: Sequence[str], vectors: Pa
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(suggest_on_error=True, description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(suggest_on_error=True, prog="run.py testrig", description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
 
     sub.add_parser("protocol", suggest_on_error=True, help="the wire this rig speaks, and where the two "

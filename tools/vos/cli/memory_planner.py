@@ -16,7 +16,7 @@ from vos.corpus import find_root
 
 def parser() -> argparse.ArgumentParser:
     # Native executables and waiving the per-pool bound are outside this interface.
-    result = argparse.ArgumentParser(suggest_on_error=True, description=__doc__,
+    result = argparse.ArgumentParser(suggest_on_error=True, prog="run.py memory-planner", description=__doc__,
                                      argument_default=argparse.SUPPRESS, allow_abbrev=False)
     result.add_argument("action", choices=("plan", "check", "solve", "verify", "demo", "contracts",
                                           "resources", "resource-proof", "demo-tflm", "structure-corpus"))

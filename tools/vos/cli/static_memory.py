@@ -96,7 +96,7 @@ def read_input(path: Path) -> tuple[object, str]:
 
 def parser() -> tuple[argparse.ArgumentParser, manifest.Registration]:
     """Capture the command inventory from the same action used to parse the request."""
-    result = argparse.ArgumentParser(suggest_on_error=True, description=__doc__.splitlines()[0])
+    result = argparse.ArgumentParser(suggest_on_error=True, prog="run.py static-memory", description=__doc__.splitlines()[0])
     action = result.add_argument("action", choices=("corpus", "compare", "check",
                                                    *EXPERIMENT_SOURCES))
     result.add_argument("--json", action="store_true", help="emit the replayable receipt")

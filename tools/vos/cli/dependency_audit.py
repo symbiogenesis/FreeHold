@@ -204,7 +204,7 @@ def _report(root: Path, args: argparse.Namespace) -> tuple[int, int, int]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(prog="run.py dependency-audit", description=__doc__)
     parser.add_argument("--out", required=True, type=Path, help="report JSON path")
     parser.add_argument("--query", action="store_true", help="send exact identities to the OSV advisory service")
     parser.add_argument("--runner-packages", action="store_true", help="include selected installed Ubuntu packages")

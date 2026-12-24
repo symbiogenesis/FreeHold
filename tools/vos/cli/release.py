@@ -158,7 +158,7 @@ def _release(stage: Path, inventory_path: Path, *, emit: bool) -> dict[str, Any]
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(prog="run.py release", description=__doc__)
     parser.add_argument("action", choices=("emit", "check"))
     parser.add_argument("--stage", type=Path, required=True, help="already populated release staging directory")
     parser.add_argument("--inventory", type=Path, required=True, help="producer inventory JSON outside staging")

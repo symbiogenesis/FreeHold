@@ -1781,7 +1781,8 @@ def _needs_repair(selected: list[Case], shard: Shard | None,
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        suggest_on_error=True, description="Seed each checker rule a defect it must report.")
+        suggest_on_error=True, prog="run.py selftest",
+        description="Check that each rule detects its seeded defects.")
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument("--rule", help="run one rule's case only")
     selection.add_argument("--shard", type=sharding.parse, metavar="INDEX/TOTAL",

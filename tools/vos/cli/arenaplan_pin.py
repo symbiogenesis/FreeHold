@@ -77,7 +77,7 @@ def sync(root: Path, repo: Path, revision: str) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(prog="run.py arenaplan-pin", description=__doc__)
     actions = parser.add_subparsers(dest="action", required=True)
     prepare = actions.add_parser("prepare", help="obtain the exact pinned package and verify all files")
     prepare.add_argument("--repo", type=Path, help="use a local Git clone instead of fetching")

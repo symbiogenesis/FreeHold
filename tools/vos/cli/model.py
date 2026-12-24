@@ -2305,7 +2305,7 @@ def cmd_keepalive(e: env.Environment, args: argparse.Namespace) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(suggest_on_error=True, description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(suggest_on_error=True, prog="run.py model", description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
 
     sub.add_parser("typecheck", suggest_on_error=True, help="Sail typecheck only, no emission").set_defaults(

@@ -327,7 +327,9 @@ def run(only: str | None = None, slow: bool = False, jobs: int | None = None,
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(suggest_on_error=True, description="Run the tools' own behavioral tests.")
+    parser = argparse.ArgumentParser(
+        suggest_on_error=True, prog="run.py test",
+        description="Run behavioral tests for the Python tools.")
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument("--only", metavar="SUBSTRING",
                         help="run only the modules whose name carries this")

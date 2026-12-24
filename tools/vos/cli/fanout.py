@@ -574,7 +574,7 @@ def _add_init_args(parser: argparse.ArgumentParser) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(suggest_on_error=True, description=__doc__)
+    parser = argparse.ArgumentParser(suggest_on_error=True, prog="run.py fanout", description=__doc__)
     subs = parser.add_subparsers(dest="command", required=True)
     init = subs.add_parser("init", suggest_on_error=True, help="record completed worker handoffs and batch ownership")
     _add_init_args(init)

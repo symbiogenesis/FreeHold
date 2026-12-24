@@ -100,7 +100,8 @@ def _output_path(root: Path, name: str | None) -> Path:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        suggest_on_error=True, description="Weave the specification and the register into one reading view.")
+        suggest_on_error=True, prog="run.py view",
+        description="Render requirements alongside their specification text.")
     parser.add_argument("--out", metavar="PATH",
                         help="external or ignored repository-relative output (default: out/spec-woven.md)")
     args = parser.parse_args(argv)

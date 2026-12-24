@@ -9,7 +9,7 @@ from vos.floordiv import assembly, evaluate, plan
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(suggest_on_error=True, description=__doc__)
+    parser = argparse.ArgumentParser(suggest_on_error=True, prog="run.py floor-div", description=__doc__)
     parser.add_argument("--width", type=int, required=True)
     parser.add_argument("--divisor", type=int, required=True)
     parser.add_argument("--value", type=int, action="append", default=[])

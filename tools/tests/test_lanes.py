@@ -823,6 +823,20 @@ def _declared_subcommands_answer_on_this_lane() -> None:
                    f"`run.py {name} {sub}` exited {code}: {said[-400:]!r}")
 
 
+def _subcommand_help_includes_command_name() -> None:
+    for name, subcommand in (("model", "asm"), ("composer", "compose"), ("testrig", "adapt")):
+        output = io.StringIO()
+        with redirect_stdout(output):
+            try:
+                _MODULES[name].main([subcommand, "--help"])
+            except SystemExit as error:
+                ensure(error.code == 0, f"{name} {subcommand} --help failed")
+            else:
+                raise AssertionError(f"{name} {subcommand} --help did not exit after printing usage")
+        expected = f"usage: run.py {name} {subcommand} "
+        ensure(expected in output.getvalue(), f"missing {expected!r} in {output.getvalue()!r}")
+
+
 def _guest_routing_matches_declarations() -> None:
     for command in COMMANDS:
         for sub in sorted(command.host_exceptions):
@@ -870,6 +884,7 @@ def cases() -> list[Case]:
     return [
         Case("every-declaration-has-a-run", _every_declaration_has_a_run),
         Case("declared-subcommands-answer", _declared_subcommands_answer_on_this_lane),
+        Case("subcommand-help-includes-command-name", _subcommand_help_includes_command_name),
         Case("guest-routing-matches-declarations", _guest_routing_matches_declarations),
         Case("wsl-retry-preserves-arguments", _wsl_retry_preserves_arguments),
         Case("readme-names-every-declaration", _readme_names_every_declaration),

@@ -304,7 +304,7 @@ def run(args: argparse.Namespace, root: Path, output: Path) -> tuple[dict[str, A
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(suggest_on_error=True, description=__doc__)
+    parser = argparse.ArgumentParser(suggest_on_error=True, prog="run.py memory-candidates", description=__doc__)
     parser.add_argument("action", choices=("demo", "plan", "logs"))
     parser.add_argument("--instance", type=Path)
     parser.add_argument("--baseline", type=Path)
