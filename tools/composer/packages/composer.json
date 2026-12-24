@@ -44,7 +44,7 @@
     },
     {
       "path": "tools/vos/cli/composer.py",
-      "sha256": "086033a997711d09a0e2f6ec7adf193e02c494cb6a7a951dc6a6b8b75687b5c1"
+      "sha256": "d52ad36183a6b5f1901b58772e907c926b904f44f1a2a9f960f2ec20009b0066"
     },
     {
       "path": "tools/composer/fixed-package.schema.json",
@@ -168,7 +168,7 @@
     },
     {
       "path": "tools/vos/composition_copy.py",
-      "sha256": "a3fddc2a4adf2ee95a87b863bbfa70444ff2635d26a64481cdb9652bcd3d3eee"
+      "sha256": "198c9d1571ba7017a99e481fcdee1671d1389625c8a4eb2e37de51ccb469e905"
     },
     {
       "path": "tools/vos/composition_copy_activation.py",
@@ -181,6 +181,18 @@
     {
       "path": "tools/vos/composition_copy_install.py",
       "sha256": "6c91e3556427ed01ffa7f19654824ae2d59cac39a0b872d2e50782e6eeef04e6"
+    },
+    {
+      "path": "tools/vos/composition_copy_member.py",
+      "sha256": "a383c57c57c931524196369cfb1692ad6f49946450bf5f133068c0b27eefcb30"
+    },
+    {
+      "path": "tools/vos/composition_copy_probe.py",
+      "sha256": "7501d302faba3b7638a707e007d6dd4e45969ba6490dd7d76bae1c2864881f73"
+    },
+    {
+      "path": "tools/vos/composition_copy_roster.py",
+      "sha256": "aed1d1f610dc44354fefbf586a63026a1a0d9d52eedd37583e414e50c428a38d"
     },
     {
       "path": "tools/vos/composition_mmode.py",
@@ -240,11 +252,11 @@
     },
     {
       "path": "tools/vos/copy_switch.py",
-      "sha256": "ae22ed136aedc0a98c09a73f25e6e2cf7f65c4e052888b83a7608f41b4ce12d2"
+      "sha256": "737a3dfec2c0af1baf717776593fa72de16d2c002ed4106a788fa82c2da478d6"
     },
     {
       "path": "tools/vos/copy_switch_trace.py",
-      "sha256": "154e7f1abffd5e3a1e79564f317413c4cff65d76fb444dc98851f9ad47ebfe92"
+      "sha256": "8540aeefbef7bca9bf0ea8a51538deb2f7159f58deff2ec3ddfdc55b93991467"
     },
     {
       "path": "tools/vos/copy_target.py",
@@ -371,6 +383,10 @@
       "sha256": "2bc88450098ad7d153e54e93180c375ad26806bb9829f051d110f777d9eea864"
     },
     {
+      "path": "tools/vos/pyversion.py",
+      "sha256": "991aa726a40f2ff1f7ec2bec5ca3ac02ca43c226be1c7ca16c1a9b9da7d93061"
+    },
+    {
       "path": "tools/vos/receipts.py",
       "sha256": "4f636a0e3a28476dbdd6c3cdfcef7572c40542cb8c45e765f98afff401435514"
     },
@@ -419,6 +435,10 @@
       "sha256": "62f31d41d8d13dd8ffaa825392ba946ee83f860814edadc6da48919e803e7895"
     },
     {
+      "path": "tools/vos/shared_simulator.py",
+      "sha256": "26df81cdfb86530c80820c98b763187b623305ed0b49477e5e8f18f5ee845834"
+    },
+    {
       "path": "tools/vos/simulator_build.py",
       "sha256": "b0e293d7426d940bfb655a8b5a008aff2a2bb64c10668a52002644f75359819a"
     },
@@ -433,6 +453,10 @@
     {
       "path": "tools/vos/supervisor_manifest.py",
       "sha256": "72ffae1deecab31e873b83087543e6fb388675acba3510c5aa5c974c60441144"
+    },
+    {
+      "path": "tools/vos/toolenv.py",
+      "sha256": "3d9306040394565dce60730fa62e91bb5601088e6dba68c0e5dd8fade7618da0"
     },
     {
       "path": "tools/vos/trace.py",
