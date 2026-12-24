@@ -3,6 +3,7 @@
 
 import io
 import json
+import os
 import tempfile
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -708,6 +709,28 @@ def focused_producer() -> None:
            "copy target sources are missing from the joined campaign")
 
 
+def focused_environment() -> None:
+    root = TOOLS.parent
+    producer = root / "producer"
+    original = os.pathsep.join(("solver", str(root / "bin"), "compiler"))
+    expected = os.pathsep.join(("solver", str(producer / "bin"), "compiler"))
+
+    def refuse(*_: object) -> None:
+        ensure(os.environ["PATH"] == expected, "overrode more than the consumer launcher")
+        raise ValueError("native validation refused")
+
+    with (patch.dict(os.environ, PATH=original),
+          patch.object(scalar_join.toolenv, "environment", side_effect=[root, producer]),
+          patch.object(scalar_join.simulator_build, "read", side_effect=refuse)):
+        try:
+            scalar_join._focused(root, producer, root / "sim", root / "receipt")
+        except ValueError as error:
+            ensure(str(error) == "native validation refused", "native refusal was hidden")
+        else:
+            raise AssertionError("native refusal accepted")
+        ensure(os.environ["PATH"] == original, "producer launcher leaked after validation")
+
+
 def cases() -> list[Case]:
     return [Case("joined request publication and later acknowledgment chronology", wire_publication_order),
             Case("scalar retirement bitmap and acknowledgment observations", retirement_acknowledgment_observer),
@@ -728,4 +751,5 @@ def cases() -> list[Case]:
             Case("copy recovery requires exact interrupted and fresh transfers", interrupted_trace_controls),
             Case("joined manifest, image and assembly drift block launch", image_launch_controls),
             Case("focused producer requires this checkout's model and profile", focused_producer),
+            Case("cross-lane native validation restores the consumer launcher", focused_environment),
             Case("joined real boot observer streams target output and retains refusals", joined_boot_observer)]

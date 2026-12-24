@@ -10,6 +10,7 @@ outside this checkpoint.
 import hashlib
 import json
 import os
+import sys
 from collections import deque
 from collections.abc import Iterable
 from concurrent.futures import ProcessPoolExecutor
@@ -38,6 +39,7 @@ from vos import (
     simulator_build,
     supervisor_context,
     supervisor_image,
+    toolenv,
     trace,
 )
 from vos import compiler_diff as cd
@@ -48,7 +50,7 @@ LIMITS = ("Explicit reset composition; persistent private copy allocation, separ
 INPUTS = (*lifecycle_target.INPUTS, *copy_partition.INPUTS, "tools/vos/scalar_join.py",
           "tools/vos/scalar_wiring.py", "tools/vos/encoding_sites.py", "tools/vos/composition_packet.py",
           "tools/vos/supervisor_context.py", "tools/vos/boot.py",
-          "tools/vos/simulator_build.py", "tools/vos/native_build.py")
+          "tools/vos/simulator_build.py", "tools/vos/native_build.py", "tools/vos/toolenv.py")
 MAX_ROWS = 24  # At most12 supervisor stages, each with its fixed copy row.
 
 
@@ -981,7 +983,17 @@ def execute_case(case: TargetCase) -> dict[str, object]:
 
 def _focused(root: Path, producer: Path, simulator: Path, receipt: Path) -> dict[str, object]:
     """Recheck the live producer and require the consuming lane's exact model."""
-    checked = simulator_build.read(producer, simulator, receipt)
+    # Each launcher prepends its own locked environment. Replay native discovery
+    # with the producer's launcher entry only, never a PATH taken from a receipt.
+    original = os.environ["PATH"]
+    consumer_bin = str(toolenv.environment(root, sys.platform) / "bin")
+    producer_bin = str(toolenv.environment(producer, sys.platform) / "bin")
+    try:
+        os.environ["PATH"] = os.pathsep.join(
+            producer_bin if entry == consumer_bin else entry for entry in original.split(os.pathsep))
+        checked = simulator_build.read(producer, simulator, receipt)
+    finally:
+        os.environ["PATH"] = original
     identity = checked["identity"]
     if (not isinstance(identity, dict)
             or identity["model_inputs"] != receipts.inputs(root, "model")
