@@ -49,12 +49,14 @@ _READER: Final = "tools/vos/proofaudit.py"
 # default printing mode. The opt-in printer leaves that mode intact. The next
 # revision isolates [requirement IDs](requirement_ids.py) without changing the
 # pattern used by the [proof citation reader](proofcites.py). Sharing indexed
-# sentences changes only precompile scans. The caller's inventory, assumption
-# and kernel readers are unchanged.
+# sentences changes only precompile scans. Gating `coinductive_forms` in
+# `precompile_refusals` on `proofenv.ROCQ_VERSION != "9.3.1"` preserves locked
+# Rocq 9.3.0. The caller's inventory, assumption and kernel readers are unchanged.
 _NATIVE_READERS: Final = "fef09e1bb2056ad1e696a65d0074c0cef5da4bb2022a29deea1a34298ed83396"
 _OPT_IN_READERS: Final = "5a0a3bd7b0a4ed0abbda567200b8f93371a1a769fe5f0e501bcdb5d4db002d82"
 _ISOLATED_READERS: Final = "1e5c29e384fc3d8525168ff18955d4230a05a60dab0704d158c68d81d30b4be7"
 _INDEXED_READERS: Final = "9ad5165f8ed34446b01211d0bef5e73d772c86046f9d63721c51b0d243b056cd"
+_COFIX_GUARD_READERS: Final = "405640bfe9dd7324dc230ebb341de247553a61ff0e939c85826d3a8d9a5e6706"
 _OPT_IN_DRIVER: Final = "ac225a9f90cb1a4dcc2e994c347736b9530cc1422eb834615dc86067af3433d0"
 _ISOLATED_DRIVER: Final = "58cc97e6c53543f4b27c13fdbc5c5e329610218c9fbe6a40c8206e25fe7b3e30"
 # The BF16 handoff used the indexed readers and the driver preserved at 1aba64d8b.
@@ -140,7 +142,9 @@ def verify_reader_sources(root: Path, recorded: Mapping[str, str]) -> dict[str, 
             for name in python_dependencies.sources(root, (_READER,))}
     if live != recorded:
         _require(_inventory_digest(recorded) == _NATIVE_READERS
-                 and _inventory_digest(live) in {_OPT_IN_READERS, _ISOLATED_READERS, _INDEXED_READERS},
+                 and _inventory_digest(live) in {
+                     _OPT_IN_READERS, _ISOLATED_READERS, _INDEXED_READERS, _COFIX_GUARD_READERS,
+                 },
                  "Q35 live proof reader closure differs")
     return live
 
@@ -191,6 +195,8 @@ def _caller(root: Path, evidence: Path, report: Mapping[str, Any]) -> dict[str, 
         _require(transition in {
             (_OPT_IN_DRIVER, _OPT_IN_READERS, _ISOLATED_READERS),
             (_ISOLATED_DRIVER, _ISOLATED_READERS, _INDEXED_READERS),
+            (_INDEXED_DRIVER, _INDEXED_READERS, _COFIX_GUARD_READERS),
+            (_DECEMBER_HANDOFF_DRIVER, _INDEXED_READERS, _COFIX_GUARD_READERS),
         }, "Q35 recorded current readers differ")
     elif retained_driver is None:
         _require(report["driver_sha256"] == receipts.digest(_path(root, report["driver_path"])),

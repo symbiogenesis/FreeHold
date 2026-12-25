@@ -70,15 +70,19 @@ _ISA_PROFILE: Final = "docs/hardware/isa-profile.md"
 # compressed profile (7d7f1ea53) and updated the RVY comparison of two exclusions
 # (361771847). The [vector and matrix comparisons](../../docs/hardware/isa-profile.md#2-adopted-extensions)
 # changed at d4c453e1f and c5daa7756. The [dictionary layout](../../docs/hardware/isa-profile.md#11-the-instruction-encoding)
-# changed at ee2be16b1. Stage 0 interprets scalar IR before instruction selection
-# or dictionary encoding. Only named producers can use these historical inputs.
+# changed at ee2be16b1. Commit 3a628301f updated only the RVY draft comparison
+# notes without amending the profile. Stage 0 interprets scalar IR before
+# instruction selection or dictionary encoding. Only named producers can use
+# these historical inputs.
 _BEFORE_RENAME: Final = "9b2ef2770a8092319e5fe3ec5a99efc9d1babc02d47ae2f85766f347f39945e1"
 _AFTER_RENAME: Final = "cd21abe4399eaeb4ccbbf6a3b88452effead7e3b0df3a631caec58094c1c7f20"
 _RVY_COMPARISON: Final = "d13537a7ffb18e54097a7dce207e07399c40a6f5abe6f0ae2149e090c971564a"
 _VECTOR_MATRIX_COMPARISON: Final = "b864fa861ba3caffad574d6a6333405c2b9c606028b04353c04cf8bc5011def9"
 _DICTIONARY_LAYOUT: Final = "20ac639edf8bcd68a3e39ebcd3015cd21ae06d8d3e9bdb9366c48f3e417b7afd"
+_RVY_DRAFT_REFRESH: Final = "8a27e25023936895603d981c409991493b29522f3518f405bbf5ac8ced8fdeb4"
 _PROFILE_EDITIONS: Final = (
-    _BEFORE_RENAME, _AFTER_RENAME, _RVY_COMPARISON, _VECTOR_MATRIX_COMPARISON, _DICTIONARY_LAYOUT,
+    _BEFORE_RENAME, _AFTER_RENAME, _RVY_COMPARISON, _VECTOR_MATRIX_COMPARISON,
+    _DICTIONARY_LAYOUT, _RVY_DRAFT_REFRESH,
 )
 _RETAINED_PROFILES: Final = {
     "72816185b77746ce789660e8e30a172abdb9dcce": _BEFORE_RENAME,
@@ -90,6 +94,10 @@ _RETAINED_PROFILES: Final = {
     "a7980fcfa2b7b06a6508341a07cd735549745c27": _RVY_COMPARISON,
     holdfast_handoff_census.SLOT_REVISION: _VECTOR_MATRIX_COMPARISON,
     holdfast_handoff_census.DECISION_REVISION: _VECTOR_MATRIX_COMPARISON,
+    holdfast_handoff_census.HEADER_REVISION: _DICTIONARY_LAYOUT,
+    holdfast_handoff_census.REJECTION_REVISION: _DICTIONARY_LAYOUT,
+    holdfast_handoff_census.COVERAGE_REVISION: _DICTIONARY_LAYOUT,
+    holdfast_handoff_census.PACKET_SUCCESS_REVISION: _DICTIONARY_LAYOUT,
 }
 _TARGET_PATHS: Final = (
     _ISA_PROFILE,
