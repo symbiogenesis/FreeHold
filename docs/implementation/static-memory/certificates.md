@@ -16,7 +16,7 @@ optimality or infeasibility verdict.** R-05-016, R-05-020, R-05-065, R-05-066 an
 R-05-104 through R-05-106 remain unchanged. The experiment does not reopen
 [Q27a](../../../PLAN.md)'s certified-search disposition, admit its
 refused checker arm, supply the kernel-rechecked term R-05-015 requires, or close
-Q5b's actual-workload comparison. [ArenaPlan](https://github.com/symbiogenesis/ArenaPlan/blob/15122b21d52f42e34505302e9380300318775154/arenaplan/certificates.py)
+Q5b's actual-workload comparison. [ArenaPlan](https://github.com/symbiogenesis/ArenaPlan/blob/43d62fcb475cdb161669b9e25ec4c5230a678d3a/arenaplan/certificates.py)
 owns the finite encoding and replay. The [FreeHold backend](../../../tools/vos/cli/memory_planner_certificates.py#_backend)
 supplies the native workspace, checked executables and receipt identities.
 
@@ -40,7 +40,7 @@ parsing and the exported LLVM implementation. Its
 [MIT license](https://github.com/lammich/lrat_isa/blob/99b832b501f473f7890f20b99755b5ace86eae48/LICENSE)
 and the exact LLVM/support-file hashes are in the manifest. This integration
 compiles that unchanged LLVM with an
-[ArenaPlan I/O wrapper](https://github.com/symbiogenesis/ArenaPlan/blob/15122b21d52f42e34505302e9380300318775154/arenaplan/native/certificates/checker_main.cpp).
+[ArenaPlan I/O wrapper](https://github.com/symbiogenesis/ArenaPlan/blob/43d62fcb475cdb161669b9e25ec4c5230a678d3a/arenaplan/native/certificates/checker_main.cpp).
 The wrapper reads bytes and invokes the upstream checker. It supplies no logical
 checking rules. It replaces the upstream Boost-based command wrapper so the
 optional path needs no system Boost installation.
@@ -91,7 +91,7 @@ most `H - 1`. Default pool limits are the full input capacities; callers can sta
 stricter limits explicitly, which narrows the optimality claim.
 
 When the conservative estimate of one-hot variables exceeds 64, ArenaPlan uses
-[a binary encoding](https://github.com/symbiogenesis/ArenaPlan/blob/15122b21d52f42e34505302e9380300318775154/arenaplan/_bitcnf.py).
+[a binary encoding](https://github.com/symbiogenesis/ArenaPlan/blob/43d62fcb475cdb161669b9e25ec4c5230a678d3a/arenaplan/_bitcnf.py).
 Pool selectors choose one allowed pool. An unsigned binary quotient multiplied
 by the alignment represents a free offset. Comparison clauses constrain the
 resulting extents, reservations, conflicts and alias offsets. When the per-pool

@@ -41,7 +41,7 @@ This validates metadata and finite host/reference behavior. It supplies no theor
 | [Shortest-path implementation evidence scope](#shortest-path) | source inspection | await workload | 2026-10-20 |
 | [DeepMind Signal binary proof and exceptional inputs](#signal-binary) | source inspection | await workload | 2026-12-12 |
 | [Optional transfers by matching and set packing](#streaming-matching) | source inspection | await workload | 2026-12-17 |
-| [ArenaPlan two-stack lifetime placement](#two-stack) | independent replay | evaluate now | 2026-12-24 |
+| [ArenaPlan two-stack lifetime placement](#two-stack) | independent replay | evaluate now | 2026-12-25 |
 | [Few-type packing and scheduling](#type-fpt) | source inspection | await workload | 2026-10-20 |
 | [Unforced three-dimensional Navier–Stokes claim](#unforced-navier-stokes) | source inspection | await workload | 2026-11-25 |
 | [Word-RAM integer shortest paths and minimum-cost arborescences](#word-ram-sssp) | source inspection | await workload | 2026-12-17 |
@@ -868,13 +868,13 @@ Next action: Charge storage and input replay for the actual graph. Check all man
 
 ArenaPlan constructs two stacks for the recognized bipartite-crossing interval subset. The portable checker validates candidates independently and retains the checked baseline on unsupported structure, failure or regression. Optimality requires separate finite certification.
 
-Evidence stage: **independent replay**. Disposition: **evaluate now**. Inspected: 2026-12-24.
+Evidence stage: **independent replay**. Disposition: **evaluate now**. Inspected: 2026-12-25.
 
 Selected sources:
 
-- [git](https://github.com/symbiogenesis/ArenaPlan/blob/15122b21d52f42e34505302e9380300318775154/arenaplan/structure.py); identity `15122b21d52f42e34505302e9380300318775154`.
-- [git](https://github.com/symbiogenesis/ArenaPlan/blob/15122b21d52f42e34505302e9380300318775154/arenaplan/_stacks.py); identity `15122b21d52f42e34505302e9380300318775154`.
-- [git](https://github.com/symbiogenesis/ArenaPlan/blob/15122b21d52f42e34505302e9380300318775154/arenaplan/_intervals.py); identity `15122b21d52f42e34505302e9380300318775154`.
+- [git](https://github.com/symbiogenesis/ArenaPlan/blob/43d62fcb475cdb161669b9e25ec4c5230a678d3a/arenaplan/structure.py); identity `43d62fcb475cdb161669b9e25ec4c5230a678d3a`.
+- [git](https://github.com/symbiogenesis/ArenaPlan/blob/43d62fcb475cdb161669b9e25ec4c5230a678d3a/arenaplan/_stacks.py); identity `43d62fcb475cdb161669b9e25ec4c5230a678d3a`.
+- [git](https://github.com/symbiogenesis/ArenaPlan/blob/43d62fcb475cdb161669b9e25ec4c5230a678d3a/arenaplan/_intervals.py); identity `43d62fcb475cdb161669b9e25ec4c5230a678d3a`.
 
 Assumptions and exclusions:
 
