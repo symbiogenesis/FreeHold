@@ -666,7 +666,7 @@
         },
         {
           "path": "tools/vos/gallina.py",
-          "sha256": "e28403b15823d807a7490c6517088e1e1c4ea5844ae709ff47e1e2a1357cef78"
+          "sha256": "8be2ea95e79ed1a42417fd6894133b83bbbbfbed9971a223d4af4a7c2dd9e9bb"
         },
         {
           "path": "tools/vos/image.py",
@@ -710,7 +710,7 @@
         },
         {
           "path": "tools/vos/model_dependencies.py",
-          "sha256": "42e3e00f007641eb895bd316a6d3601d7851f8ae44e9c9444b87df97e1982454"
+          "sha256": "152668d752efb73a6a06c1f6474804c27a36948395f46c987d99d5e483d68bcb"
         },
         {
           "path": "tools/vos/native_build.py",
@@ -835,7 +835,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/copy-service.json",
-        "sha256": "c526415fcfd0f2f64babb1aa8dbb34c908074dcb648de027c84cdf8adc377ddb"
+        "sha256": "e6b1fca57e6e5d2ff2224ada1ffd29015cec7f1bdda21275ac9354d27ecd1cfa"
       },
       "artifact_slot": "copy-service-artifact",
       "entry": null,
@@ -1162,7 +1162,7 @@
         },
         {
           "path": "tools/vos/gallina.py",
-          "sha256": "e28403b15823d807a7490c6517088e1e1c4ea5844ae709ff47e1e2a1357cef78"
+          "sha256": "8be2ea95e79ed1a42417fd6894133b83bbbbfbed9971a223d4af4a7c2dd9e9bb"
         },
         {
           "path": "tools/vos/holdfast_packet_caller.py",
@@ -1198,7 +1198,7 @@
         },
         {
           "path": "tools/vos/model_dependencies.py",
-          "sha256": "42e3e00f007641eb895bd316a6d3601d7851f8ae44e9c9444b87df97e1982454"
+          "sha256": "152668d752efb73a6a06c1f6474804c27a36948395f46c987d99d5e483d68bcb"
         },
         {
           "path": "tools/vos/native_build.py",
@@ -1315,7 +1315,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/composer.json",
-        "sha256": "81542769d517429ad0a9cfeabe4f66058aaf5f0dc7bbf0b570472fdca2b93404"
+        "sha256": "f2f03a89684fcc5a9cb0bd0e0d46bc56f1098b9790c343736a5dd7ede8aa5d5c"
       },
       "artifact_slot": "composer-artifact",
       "entry": null,

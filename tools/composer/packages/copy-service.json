@@ -256,7 +256,7 @@
     },
     {
       "path": "tools/vos/gallina.py",
-      "sha256": "e28403b15823d807a7490c6517088e1e1c4ea5844ae709ff47e1e2a1357cef78"
+      "sha256": "8be2ea95e79ed1a42417fd6894133b83bbbbfbed9971a223d4af4a7c2dd9e9bb"
     },
     {
       "path": "tools/vos/image.py",
@@ -300,7 +300,7 @@
     },
     {
       "path": "tools/vos/model_dependencies.py",
-      "sha256": "42e3e00f007641eb895bd316a6d3601d7851f8ae44e9c9444b87df97e1982454"
+      "sha256": "152668d752efb73a6a06c1f6474804c27a36948395f46c987d99d5e483d68bcb"
     },
     {
       "path": "tools/vos/native_build.py",
