@@ -4,7 +4,7 @@ This document owns M3.4c-ii's derivation recipe, destination, licensing decision
 
 ## Destination and license decision
 
-The selected generator is `mit-plv/fiat-crypto` at `1e721c6f18c43b90922e7bc57fd64848e5cff2be`, the exact `upstream/fiat-crypto` gitlink. Its own `COPYRIGHT` offers MIT, Apache-2.0 or BSD-1-Clause. This project elects Apache-2.0, as its existing ledger does. The selected revision's `LICENSE-APACHE` and `AUTHORS` were read before incorporating its output; generated output retains the upstream authors' notice and all notices emitted by the generator. The generator and its libraries are build-time inputs, not artifacts to distribute from this repository. Every nested dependency used to build it needs its own license receipt; no permission for a dependency is inferred from Fiat-Crypto's election.
+The selected generator is `mit-plv/fiat-crypto` at `88d4884b1206953d47654a6d91b0fab7849a4866`, the exact `upstream/fiat-crypto` gitlink. Its own `COPYRIGHT` offers MIT, Apache-2.0 or BSD-1-Clause. This project elects Apache-2.0, as its existing ledger does. The selected revision's `LICENSE-APACHE` and `AUTHORS` were read before incorporating its output; generated output retains the upstream authors' notice and all notices emitted by the generator. The generator and its libraries are build-time inputs, not artifacts to distribute from this repository. Every nested dependency used to build it needs its own license receipt; no permission for a dependency is inferred from Fiat-Crypto's election.
 
 Generated field routines belong under `tools/generated/fiat-crypto/` as C inclusion headers, with `// SPDX-License-Identifier: Apache-2.0` in the opening comment. The generator emits static/internal routines suitable for inclusion into a consuming translation unit. The `.h` suffix describes that interface and already has a K-52/K-53 comment-syntax ruling; it does not hide an unruled file kind. The provenance wrapper is an explicit reproducible transformation, not a claim that a wrapped header is byte-identical to raw stdout. No generated field arithmetic belongs in the modified Sail model, whose upstream bytes have their own BSD-2-Clause boundary and `-text -eol` rule. No checker exemption or license-map change is needed.
 
@@ -53,50 +53,39 @@ The generation half is accepted only when:
 
 If the current generator cannot be built or run, record the exact failed tuple and command. The destination and acceptance contract remain an authored checkpoint; no emission or reproducibility result may be fabricated from the historical build, upstream checked-in output or a successful package installation.
 
-## Current 2026-10-19 emission and replay
+## Current 2026-12-24 emission and replay
 
-The selected parent `1e721c6f18c43b90922e7bc57fd64848e5cff2be` was archived
-with its unchanged exact nested revisions and built in a fresh native tree.
-The [build receipt](retained-evidence/dependencies-20261019/fiat/build.json)
-records a successful locked Rocq 9.3.0 / OCaml 5.4.1 build in 1,130.5 seconds.
-The [before and after export hashes](retained-evidence/dependencies-20261019/fiat/switch-exports.json)
-match the unchanged proof lock. The generator executable has SHA-256
-`eb983672439aa0ca1375f0760af5097ac09ceb0f4182062dcbe93a7de3c24389`.
-
-Before building, restore the parent repository's Git index at that exact
-revision in the unpacked tree. Upstream's `make_tactics.sh` enumerates tracked
-Gallina imports with `git ls-files`; an archive without that index silently
-loses imports. This build verifies all 4,092 archived regular files against
-the post-build source bytes. The emitter requires the matching parent HEAD
-and index and rejects any changed archived file before emission or replay.
-The focused control reproduces a truncated generated import list and refuses it.
+The selected parent `88d4884b1206953d47654a6d91b0fab7849a4866` was archived
+with its exact nested revisions and built in a fresh native tree under the
+unchanged locked Rocq 9.3.0 / OCaml 5.4.1 switch in 1,084.79 seconds (exit 0).
+The before and after switch exports match `tools/opam/rocq.lock` byte for byte
+(`3e70338fb77832f9e09ee8780cd10524e002420b1ca9aa5f56a15777765e1b32`). The
+generator executable has SHA-256
+`32ff03fdceebe318d7bb9caea4bcc23761fc95b9c17ca62e267f70e0164c8dd2`. All 4,094
+archived regular files matched the post-build source bytes, and all 18 parent
+and nested license instruments match the 2026-10-19
+[license receipt](retained-evidence/dependencies-20261019/fiat/licenses.json)
+byte for byte.
 
 The [generated manifest](../../tools/generated/fiat-crypto/manifest.json) binds
 the raw and wrapped hashes, exact archives, executable, recipes and emitter
-identity for the tracked headers.
-The [independent integer comparison](retained-evidence/dependencies-20261019/fiat/vectors.json.archive.gz)
-passes all 6,786 operation results within its stated canonical-input scope.
-It makes no divstep, target-refinement or timing claim.
+identity for the tracked headers. Both raw field bodies match the 2026-10-19
+emission byte for byte (`25519_32.h`:
+`0600b8d461d3bf94199efced49097c7682623ed27a4c146d7dde103859338ef0`; `p256_32.h`:
+`1cce0302f067c020553c06eae6547430bd6f1ff8d9198cd1258de2c8888ea0ca`). Repeated
+emission, `--check`, and the [native vector check](../../tools/fiat_crypto_vectors.py)
+under GCC 15.2.0 (`-std=c17 -O2 -Wall -Wextra -Wstrict-prototypes -Werror`)
+passed all 6,786 operation results across 377 pairs per field. It makes no
+divstep, target-refinement or timing claim.
 
-The [independent source and build review](retained-evidence/dependencies-20261019/fiat/independent-review.json),
-SHA-256 `ee01195bd9147dbb5bfe9eab9bbab3c6f46fa0770332d57154ba3ab4fec8f965`,
-verifies the indexed source, all eleven archives and 4,092 source files, actual
-build log, executable and unchanged proof-switch exports. Its
+The earlier 2026-10-19 emission at `1e721c6f18c43b90922e7bc57fd64848e5cff2be`
+remains in `retained-evidence/dependencies-20261019/fiat/` with its
+[build receipt](retained-evidence/dependencies-20261019/fiat/build.json),
+[before and after export hashes](retained-evidence/dependencies-20261019/fiat/switch-exports.json),
+[independent source and build review](retained-evidence/dependencies-20261019/fiat/independent-review.json),
 [isolated emission replay](retained-evidence/dependencies-20261019/fiat/independent-emission.json),
-SHA-256 `f20b97d0c8a9ed30f459051fb363107fe4e3a8be3d0adfe5a6822ab8035cf0a8`,
-executes each recipe twice using the reviewed generator and reproduces both
-headers with their original wrappers.
-
-The current [FreeHold wrapper](../../tools/fiat_crypto_emit.py#wrap) updates
-the attribution and inclusion guards. Both field bodies match the raw stdout
-hashes from each independent replay. The [native vector check](../../tools/fiat_crypto_vectors.py)
-passed with the current headers under C17. Replaying the generator against the
-current wrappers remains pending because the recorded executable was unavailable.
-
-The [license receipt](retained-evidence/dependencies-20261019/fiat/licenses.json)
-binds the parent and nested inputs to their own license instruments and verifies
-every retained instrument digest against the actual build tree. No dependency
-source, library, proof object or generator executable is incorporated.
+[vector receipt](retained-evidence/dependencies-20261019/fiat/vectors.json.archive.gz)
+and [license receipt](retained-evidence/dependencies-20261019/fiat/licenses.json).
 
 ## Reproduction procedure
 

@@ -1,16 +1,16 @@
 {
   "schema": 1,
-  "source_pin": "1e721c6f18c43b90922e7bc57fd64848e5cff2be",
+  "source_pin": "88d4884b1206953d47654a6d91b0fab7849a4866",
   "sources": [
     {
       "path": ".",
-      "revision": "1e721c6f18c43b90922e7bc57fd64848e5cff2be",
-      "archive_sha256": "f511c7dbdc37898239d3513975a241473279767dcbf2f348c9cceb010e287536"
+      "revision": "88d4884b1206953d47654a6d91b0fab7849a4866",
+      "archive_sha256": "90a33dca5abd609a6968b306b4706639cad1f05d811b1328cd5de942fe81dc95"
     },
     {
       "path": "coqprime",
-      "revision": "5e7a62fe05871f1cf402e01f2d07c8d5afa6a509",
-      "archive_sha256": "8be752cbe892f31db570b36e2666d61d3cb71b022acec3fa9bb2aee1e8547d10"
+      "revision": "ab9aea8e0a0a01a38549b96a6c211b1a8e93b239",
+      "archive_sha256": "668d5e24e1265b16fd4d9dee65d80b70436510b6f11ab7186e9ca04ced6dd78a"
     },
     {
       "path": "etc/coq-scripts",
@@ -19,8 +19,8 @@
     },
     {
       "path": "rewriter",
-      "revision": "902bd7bfd807f4511fa07b0b1f07ca640f9da4a8",
-      "archive_sha256": "428865dc1fe613028d2d6c160fe175fd82d0e9c6067ce0359930a125fda40239"
+      "revision": "f1f12d06d7008cffe33db15d77e87ff3b7f42a54",
+      "archive_sha256": "e8e143f00667cea6b906c195eca90ffe254895c99071f3347a0bb266a8006edf"
     },
     {
       "path": "rewriter/etc/coq-scripts",
@@ -29,18 +29,18 @@
     },
     {
       "path": "rupicola",
-      "revision": "d33f7024a7a03c9e0f05f746dff8434d450a4f6e",
-      "archive_sha256": "c68f1c7743ebe5c9b9d8de8c514bc582e19a7c20327e01679ba59b270f6af04e"
+      "revision": "9d465a774abf12fa7794982ccce0e36791253f11",
+      "archive_sha256": "f1357aab95733b791445efb70a1042507f1a5f725603bb60bac7a45ee1bbf20d"
     },
     {
       "path": "rupicola/bedrock2",
-      "revision": "757f17c6083bf8d43b5293a0db545c8d0aa32a13",
-      "archive_sha256": "1bf5106f9a8179b90a5a94246a87b39794118b2cdc40db5b3cf29440673a8ca6"
+      "revision": "da59320eec1cf120d2de15af3f9729d5a60c809e",
+      "archive_sha256": "7e8815f0a1a593d9bf9c53063b9390d66d2ddb0b08d57d4393c50d759ae16678"
     },
     {
       "path": "rupicola/bedrock2/deps/coqutil",
-      "revision": "4c399b76628330f77c53c25ebbeceadb115602ee",
-      "archive_sha256": "8115b8ee6436e64b4449619032c5f4e233705453ef89391834a78fe79f861eea"
+      "revision": "0e4c21de0917a63a6ea1ce38b51bfb9625ed75f1",
+      "archive_sha256": "f03cb35ca9b2d29954d6647ae591f570e2efd97e007a472c725d72511e388e1c"
     },
     {
       "path": "rupicola/bedrock2/deps/coqutil/etc/coq-scripts",
@@ -49,17 +49,17 @@
     },
     {
       "path": "rupicola/bedrock2/deps/kami",
-      "revision": "9217329eb4e1d751f28ab175ebab230b1e8fd4da",
-      "archive_sha256": "f9da2267a93164471ffa49567f7c57794414fb15b2d04fe740893e3e3bdce347"
+      "revision": "f087977edcde66f3c8070afce195affbb7c0c030",
+      "archive_sha256": "5222e450838dcc493ee084ecd288feb236072b1ba1bdeb1ad4fe8b380fdee570"
     },
     {
       "path": "rupicola/bedrock2/deps/riscv-coq",
-      "revision": "45dc8dfc17c77aabb433355b9d39edc6bfd429ae",
-      "archive_sha256": "4c5db3e8026797ae55859d2bed8ee8f7591ba7b5ff1f0587e530f33fa9ae13b2"
+      "revision": "1653243a4921a0528871d67ebef8fa6b1afe66bf",
+      "archive_sha256": "47ad1854c4172727a996034bcb6ddc0c185f83fc4711e37de270200636b51669"
     }
   ],
   "owners": {
-    "tools/fiat_crypto_emit.py": "11bb60ee8f2b4ecb03a0c29e2268c0581d2ce926183c9d8ea42ad2c4bc7044bb"
+    "tools/fiat_crypto_emit.py": "c0bc35d9d0203be367f0bb12c7814e71cf8b760a57333fb3553ab20b8713456a"
   },
   "recipes": {
     "25519_32.h": [
@@ -88,7 +88,7 @@
       "--static"
     ]
   },
-  "generator_sha256": "eb983672439aa0ca1375f0760af5097ac09ceb0f4182062dcbe93a7de3c24389",
+  "generator_sha256": "32ff03fdceebe318d7bb9caea4bcc23761fc95b9c17ca62e267f70e0164c8dd2",
   "build_command": [
     "opam",
     "exec",
@@ -108,16 +108,16 @@
     "export_before_sha256": "3e70338fb77832f9e09ee8780cd10524e002420b1ca9aa5f56a15777765e1b32",
     "export_after_sha256": "3e70338fb77832f9e09ee8780cd10524e002420b1ca9aa5f56a15777765e1b32"
   },
-  "source_index_revision": "1e721c6f18c43b90922e7bc57fd64848e5cff2be",
-  "generator_executable": "/root/build/deps-refresh-20261019-fiat-indexed/source/src/ExtractionOCaml/fiat_crypto",
+  "source_index_revision": "88d4884b1206953d47654a6d91b0fab7849a4866",
+  "generator_executable": "/root/build/lane-pin-upstreams-1224/source/src/ExtractionOCaml/fiat_crypto",
   "outputs": {
     "25519_32.h": {
       "raw_sha256": "0600b8d461d3bf94199efced49097c7682623ed27a4c146d7dde103859338ef0",
-      "header_sha256": "0b51084681bee768dc4b6ff1832d2c7ac70efb7435fb67707b4af1bd8e46d2d7"
+      "header_sha256": "959bc32ccf7a390360b39ad3a91f6c91c8a52863e4f3a3d48ea812ca6ea7fae7"
     },
     "p256_32.h": {
       "raw_sha256": "1cce0302f067c020553c06eae6547430bd6f1ff8d9198cd1258de2c8888ea0ca",
-      "header_sha256": "216d91df3b85e12bca12a21ba3dea385a9cd5aedd5ac126e075cb52ab6c672c4"
+      "header_sha256": "c095e546be896cdacbaa180092bcb2d002fa8be9cf6e8f4001544312fb842381"
     }
   }
 }
