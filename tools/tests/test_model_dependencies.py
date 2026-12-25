@@ -196,6 +196,57 @@ def _directory_aliases() -> None:
                 _refuses(model, build, "alias expansion escaped the materialization byte budget")
 
 
+def _linker_scripts() -> None:
+    def suite(alias: str, link: str, *, missing: bool = False) -> bytes:
+        contents = io.BytesIO()
+        with tarfile.open(fileobj=contents, mode="w:gz") as bundle:
+            entry = tarfile.TarInfo(alias)
+            entry.type = tarfile.SYMTYPE
+            entry.linkname = link
+            bundle.addfile(entry)
+            if not missing:
+                script = tarfile.TarInfo("./src/env/p/link.ld")
+                script.size = 4
+                bundle.addfile(script, io.BytesIO(b"text"))
+        return contents.getvalue()
+
+    with tempfile.TemporaryDirectory(prefix="vos-test-scripts-") as name:
+        root = Path(name)
+        archive = root / "suite.tar.gz"
+        target = root / "riscv-tests"
+        alias = "src/env/pm/link.ld"
+
+        def extract(data: bytes) -> None:
+            archive.write_bytes(data)
+            pin = dependencies.Dependency("riscv-tests", "", "sha256",
+                                          hashlib.sha256(data).hexdigest(), False)
+            dependencies._materialize(archive, pin, target)
+
+        for bad in (suite("rv64ui-p-add", "../p/link.ld"), suite(alias, "/src/env/p/link.ld"),
+                    suite(alias, "../v/link.ld"), suite(alias, "../p/link.ld", missing=True)):
+            try:
+                extract(bad)
+            except ValueError:
+                ensure(not target.exists(), "invalid link published a test suite")
+                continue
+            raise AssertionError("unexpected RISC-V test link accepted")
+
+        data = suite("./" + alias, "../p/link.ld")
+        extract(data)
+        copy = target / alias
+        ensure(copy.read_bytes() == b"text" and not copy.is_symlink(),
+               "test linker script alias did not become a regular file")
+        extract(data)
+        copy.write_bytes(b"edit")
+        ensure((target / "src/env/p/link.ld").read_bytes() == b"text",
+               "linker script copy shares its target's identity")
+        try:
+            extract(data)
+        except ValueError:
+            return
+        raise AssertionError("changed linker script copy passed offline verification")
+
+
 def _population_archive(files: list[tuple[str, bytes]]) -> bytes:
     contents = io.BytesIO()
     with tarfile.open(fileobj=contents, mode="w:gz") as bundle:
@@ -315,6 +366,7 @@ def cases() -> list[Case]:
             Case("offline archive and population substitutions refuse without repair", _offline_refusals),
             Case("dependency extraction rejects unsafe archive members", _unsafe_archives),
             Case("internal directory aliases become bounded ordinary copies", _directory_aliases),
+            Case("only known test linker scripts become verified file copies", _linker_scripts),
             Case("archive member hashes consume one forward gzip traversal", _forward_population),
             Case("population read failures retain the original refusal order", _population_failure_order),
             Case("truncated headers, payloads and compressed streams refuse", _population_truncation),

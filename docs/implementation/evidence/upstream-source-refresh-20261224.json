@@ -1,0 +1,343 @@
+{
+  "schema": 1,
+  "read_date": "2026-12-24",
+  "base_revision": "63f85c27fb75b4745013c22f7e1a68b5c5f0f148",
+  "scope": "Gitlink selection, upstream license instruments and named source continuity. Comparison, qualification and historical measurements retain their own evidence.",
+  "components": [
+    {
+      "path": "upstream/SECOMP",
+      "repository": "https://github.com/secure-compilation/SECOMP",
+      "ref": "refs/heads/ccs-main",
+      "previous_revision": "cbef9c338d23f40db5054c9a3d6f2b3b873e9204",
+      "observed_revision": "cbef9c338d23f40db5054c9a3d6f2b3b873e9204",
+      "selected_revision": "cbef9c338d23f40db5054c9a3d6f2b3b873e9204",
+      "disposition": "The configured ref resolves to the selected gitlink."
+    },
+    {
+      "path": "upstream/TestRIG",
+      "repository": "https://github.com/CTSRD-CHERI/TestRIG",
+      "ref": "refs/heads/master",
+      "previous_revision": "70717956d9a0445a11ac9a070387d119c523d60f",
+      "observed_revision": "70717956d9a0445a11ac9a070387d119c523d60f",
+      "selected_revision": "70717956d9a0445a11ac9a070387d119c523d60f",
+      "disposition": "The configured ref resolves to the selected gitlink."
+    },
+    {
+      "path": "upstream/axi-cheri-tagcontroller",
+      "repository": "https://github.com/Capabilities-Limited/axi_cheri_tagcontroller",
+      "ref": "refs/heads/main",
+      "previous_revision": "27fd079ede6ad4df7594f20791c4a79f79d1fb6c",
+      "observed_revision": "27fd079ede6ad4df7594f20791c4a79f79d1fb6c",
+      "selected_revision": "27fd079ede6ad4df7594f20791c4a79f79d1fb6c",
+      "disposition": "The configured ref resolves to the selected gitlink."
+    },
+    {
+      "path": "upstream/cerise",
+      "repository": "https://github.com/logsem/cerise",
+      "ref": "refs/heads/main",
+      "previous_revision": "9eb72e675216d7c5473499f392b18049364db03a",
+      "observed_revision": "9eb72e675216d7c5473499f392b18049364db03a",
+      "selected_revision": "9eb72e675216d7c5473499f392b18049364db03a",
+      "disposition": "The configured ref resolves to the selected gitlink."
+    },
+    {
+      "path": "upstream/cerisier",
+      "repository": "https://github.com/logsem/cerisier",
+      "ref": "refs/heads/main",
+      "previous_revision": "57ed584ae17eed308ae0fa554cf0dde9843112c1",
+      "observed_revision": "57ed584ae17eed308ae0fa554cf0dde9843112c1",
+      "selected_revision": "57ed584ae17eed308ae0fa554cf0dde9843112c1",
+      "disposition": "The configured ref resolves to the selected gitlink."
+    },
+    {
+      "path": "upstream/cheri-rust",
+      "repository": "https://github.com/CHERIoT-Platform/cheri-rust",
+      "ref": "refs/heads/beta",
+      "previous_revision": "671b8a3afa699893b0c69490b29f932a5d604b44",
+      "observed_revision": "671b8a3afa699893b0c69490b29f932a5d604b44",
+      "selected_revision": "671b8a3afa699893b0c69490b29f932a5d604b44",
+      "disposition": "The configured ref resolves to the selected gitlink."
+    },
+    {
+      "path": "upstream/cheriot-ibex",
+      "repository": "https://github.com/microsoft/cheriot-ibex",
+      "ref": "refs/heads/main",
+      "previous_revision": "cc4b8873530360e3b883300a659b7c0353e36c5b",
+      "observed_revision": "cc4b8873530360e3b883300a659b7c0353e36c5b",
+      "selected_revision": "cc4b8873530360e3b883300a659b7c0353e36c5b",
+      "disposition": "The configured ref resolves to the selected gitlink."
+    },
+    {
+      "path": "upstream/cva6-cheri",
+      "repository": "https://github.com/lowRISC/cva6-cheri",
+      "ref": "refs/heads/mocha_0.9.3",
+      "previous_revision": "0c7b3adf3458012210a0612efba72058c1dbd84b",
+      "observed_revision": "0c7b3adf3458012210a0612efba72058c1dbd84b",
+      "selected_revision": "0c7b3adf3458012210a0612efba72058c1dbd84b",
+      "disposition": "The configured ref resolves to the selected gitlink."
+    },
+    {
+      "path": "upstream/fiat",
+      "repository": "https://github.com/mit-plv/fiat",
+      "ref": "HEAD",
+      "previous_revision": "b7757d28f68c39c3c58192a27f217064b0b35e3b",
+      "observed_revision": "77f43f5d5408b3543f8dd01d4d43f4c4c70f1213",
+      "selected_revision": "77f43f5d5408b3543f8dd01d4d43f4c4c70f1213",
+      "disposition": "Advance the Narcissus parser reference (gitlink updated in pin-host-1224). LICENSE and README.md are byte-identical; locked-prover builds reproduce the missing mult_comm refusal on Rocq 9.3.0.",
+      "source_readings": [
+        {
+          "path": "LICENSE",
+          "previous_sha256": "0b0e51877adbb3b464253ac9d5e79bcc92ad7f958370c601ce7e259ccf92435a",
+          "tip_sha256": "0b0e51877adbb3b464253ac9d5e79bcc92ad7f958370c601ce7e259ccf92435a"
+        },
+        {
+          "path": "README.md",
+          "previous_sha256": "356bd311bafe497766cb7e699b3e59519fe4d1fa62256515dd0d8fc4d3e593db",
+          "tip_sha256": "356bd311bafe497766cb7e699b3e59519fe4d1fa62256515dd0d8fc4d3e593db"
+        }
+      ]
+    },
+    {
+      "path": "upstream/fiat-crypto",
+      "repository": "https://github.com/mit-plv/fiat-crypto",
+      "ref": "refs/heads/master",
+      "previous_revision": "1e721c6f18c43b90922e7bc57fd64848e5cff2be",
+      "observed_revision": "88d4884b1206953d47654a6d91b0fab7849a4866",
+      "selected_revision": "88d4884b1206953d47654a6d91b0fab7849a4866",
+      "disposition": "Advance the field-arithmetic generator pin. All 18 parent and nested license instruments match the 2026-10-19 reading byte for byte. Rebuilt under unchanged tools/opam/rocq.lock (1084.79 s, exit 0, 4094 archived files); repeated emission and 6786 C17 vector checks passed with unchanged raw field bodies.",
+      "source_readings": [
+        {
+          "path": "AUTHORS",
+          "previous_sha256": "ad74c036a6afaedc418fed65f171c877c2f74a4c70938a03930aa11c98a20508",
+          "tip_sha256": "ad74c036a6afaedc418fed65f171c877c2f74a4c70938a03930aa11c98a20508"
+        },
+        {
+          "path": "COPYRIGHT",
+          "previous_sha256": "6c935d087a2992d0f092665400a2fa99c98db58d96fbe29368f8f48182bed9aa",
+          "tip_sha256": "6c935d087a2992d0f092665400a2fa99c98db58d96fbe29368f8f48182bed9aa"
+        },
+        {
+          "path": "LICENSE-APACHE",
+          "previous_sha256": "9eacbcb81be660840c714a560a9d65ba07913db98dd4baf969f78dd499fdd60f",
+          "tip_sha256": "9eacbcb81be660840c714a560a9d65ba07913db98dd4baf969f78dd499fdd60f"
+        }
+      ]
+    },
+    {
+      "path": "upstream/hacl-star",
+      "repository": "https://github.com/hacl-star/hacl-star",
+      "ref": "refs/heads/main",
+      "previous_revision": "f557259007db9933442dde10aa995c1b00bd3446",
+      "observed_revision": "f557259007db9933442dde10aa995c1b00bd3446",
+      "selected_revision": "f557259007db9933442dde10aa995c1b00bd3446",
+      "disposition": "The configured ref resolves to the selected gitlink."
+    },
+    {
+      "path": "upstream/ibex",
+      "repository": "https://github.com/lowRISC/ibex",
+      "ref": "refs/heads/master",
+      "previous_revision": "35c95d7a1324bcb6cd0a89c4276949301e8b4823",
+      "observed_revision": "35c95d7a1324bcb6cd0a89c4276949301e8b4823",
+      "selected_revision": "35c95d7a1324bcb6cd0a89c4276949301e8b4823",
+      "disposition": "The configured ref resolves to the selected gitlink."
+    },
+    {
+      "path": "upstream/katamaran",
+      "repository": "https://github.com/katamaran-project/katamaran",
+      "ref": "refs/heads/main",
+      "previous_revision": "d8d5d560581f31bf701af3c07ada3370a7a712e7",
+      "observed_revision": "55a09f9e712608bd92075d5247f60595d5de7edf",
+      "selected_revision": "55a09f9e712608bd92075d5247f60595d5de7edf",
+      "disposition": "Advance the deferred source reference. LICENSE and theories/Notations.v are byte-identical.",
+      "source_readings": [
+        {
+          "path": "LICENSE",
+          "previous_sha256": "6b961710f8d256461e624d0659fbaade43505b2ae709f91c8f0c3e34a08d010a",
+          "tip_sha256": "6b961710f8d256461e624d0659fbaade43505b2ae709f91c8f0c3e34a08d010a"
+        },
+        {
+          "path": "theories/Notations.v",
+          "previous_sha256": "8041975bd9a84dd6591f3ad3d64fc270686f9db802807ee787fff8e1426f6716",
+          "tip_sha256": "8041975bd9a84dd6591f3ad3d64fc270686f9db802807ee787fff8e1426f6716"
+        }
+      ]
+    },
+    {
+      "path": "upstream/libjade",
+      "repository": "https://github.com/formosa-crypto/formosa-libjade",
+      "ref": "refs/heads/main",
+      "previous_revision": "76579946c7c12078fd854ff7226bc0e4a31fbdf4",
+      "observed_revision": "6446919bd12b2c280ff3c0ec7cb5ca8f219ed1e8",
+      "selected_revision": "6446919bd12b2c280ff3c0ec7cb5ca8f219ed1e8",
+      "disposition": "Retarget .gitmodules to https://github.com/formosa-crypto/formosa-libjade after the previous repository published a relocation notice at 89c38602783d9c90dda11a9b8053295a8a088597. The maintained tree carries CC0-1.0 OR Apache-2.0 terms and ML-KEM-1024/ML-DSA-87 AVX2 sources; remains unbuilt and unqualified as a comparator.",
+      "source_readings": [
+        {
+          "path": "LICENSE",
+          "tip_sha256": "86792d7738a5103541121138e3904aa8a8b01a3cade9d48963803546f28989c8"
+        },
+        {
+          "path": "README.md",
+          "tip_sha256": "128f51ca859038817f1afebb057b32f344de8f229bcc3ebc39d5a803908f3f4d"
+        },
+        {
+          "path": "README.md (relocated old repo 89c38602)",
+          "tip_sha256": "4af3c2c5eac91599ac7abe75cab8148fec7b46a4818215e06dc9d0e027559018"
+        }
+      ]
+    },
+    {
+      "path": "upstream/llvm-project",
+      "repository": "https://github.com/llvm/llvm-project",
+      "ref": "refs/heads/main",
+      "previous_revision": "1c570a5e4ad6007c90f1c67ec071fd443a067a5f",
+      "observed_revision": "c9f6051f08bfbfa013ff021146701dab7551eae4",
+      "selected_revision": "c9f6051f08bfbfa013ff021146701dab7551eae4",
+      "disposition": "Advance the read-ahead tooling reference with identical LICENSE.TXT. Decoder and disassembler qualification belongs to M1.4.",
+      "source_readings": [
+        {
+          "path": "LICENSE.TXT",
+          "previous_sha256": "8d85c1057d742e597985c7d4e6320b015a9139385cff4cbae06ffc0ebe89afee",
+          "tip_sha256": "8d85c1057d742e597985c7d4e6320b015a9139385cff4cbae06ffc0ebe89afee"
+        }
+      ]
+    },
+    {
+      "path": "upstream/mocha",
+      "repository": "https://github.com/lowRISC/mocha",
+      "ref": "refs/heads/main",
+      "previous_revision": "059035e27d68898b460ed96a055d5c7176648e83",
+      "observed_revision": "059035e27d68898b460ed96a055d5c7176648e83",
+      "selected_revision": "059035e27d68898b460ed96a055d5c7176648e83",
+      "disposition": "The configured ref resolves to the selected gitlink."
+    },
+    {
+      "path": "upstream/opentitan",
+      "repository": "https://github.com/lowRISC/opentitan",
+      "ref": "refs/heads/master",
+      "previous_revision": "e73a27bade715c15bfb8e867dfc06d23c85257b4",
+      "observed_revision": "e73a27bade715c15bfb8e867dfc06d23c85257b4",
+      "selected_revision": "e73a27bade715c15bfb8e867dfc06d23c85257b4",
+      "disposition": "The configured ref resolves to the selected gitlink."
+    },
+    {
+      "path": "upstream/perennial",
+      "repository": "https://github.com/mit-pdos/perennial",
+      "ref": "refs/heads/master",
+      "previous_revision": "65884f2494ce65c5369094050dfb7eca19299152",
+      "observed_revision": "c3b7ecff27c1a6e8ed058d5aca362df1e2f63311",
+      "selected_revision": "a6e069e3239e722613b915a6d37baaef8fab3068",
+      "disposition": "Advance to the last parent before eb748d43 removed src/program_proof/verus/wrs.v. LICENSE and wrs.v are byte-identical to the previous pin; the branch tip c3b7ecff lacks this interface.",
+      "source_readings": [
+        {
+          "path": "LICENSE",
+          "previous_sha256": "042d905c3e11164d3281d10035a5243952a5297fce5edbb4594c6adaf88ebad3",
+          "tip_sha256": "042d905c3e11164d3281d10035a5243952a5297fce5edbb4594c6adaf88ebad3"
+        },
+        {
+          "path": "src/program_proof/verus/wrs.v",
+          "previous_sha256": "1d7707d11ad6eb8d716f522172d591cceea4360f5d1b98da9939bb0ef89aa25f",
+          "tip_sha256": "1d7707d11ad6eb8d716f522172d591cceea4360f5d1b98da9939bb0ef89aa25f"
+        }
+      ]
+    },
+    {
+      "path": "upstream/rupicola",
+      "repository": "https://github.com/mit-plv/rupicola",
+      "ref": "refs/heads/master",
+      "previous_revision": "57712fc93a98159bc0cc79cd26cf19023d5e377e",
+      "observed_revision": "9d465a774abf12fa7794982ccce0e36791253f11",
+      "selected_revision": "9d465a774abf12fa7794982ccce0e36791253f11",
+      "disposition": "Advance the lowering reference pin. LICENSE and AUTHORS are byte-identical; the lowering switch uses released opam packages.",
+      "source_readings": [
+        {
+          "path": "LICENSE",
+          "previous_sha256": "c9f9bd53ed50adf16b775a819f418236d12ebfe279c4120f3ae89b5402493b15",
+          "tip_sha256": "c9f9bd53ed50adf16b775a819f418236d12ebfe279c4120f3ae89b5402493b15"
+        },
+        {
+          "path": "AUTHORS",
+          "previous_sha256": "82b42b22d98b235ebb1893c1ee8c4dd7831a80e3275cb8cc8d5e8193147adfab",
+          "tip_sha256": "82b42b22d98b235ebb1893c1ee8c4dd7831a80e3275cb8cc8d5e8193147adfab"
+        }
+      ]
+    },
+    {
+      "path": "upstream/s2n-bignum",
+      "repository": "https://github.com/awslabs/s2n-bignum",
+      "ref": "HEAD",
+      "previous_revision": "b4f17ee743ebc9b53a26c3cd1908f50f0658314f",
+      "observed_revision": "59d970d6b7a74f285de47c4258327b0d6ce1d380",
+      "selected_revision": "59d970d6b7a74f285de47c4258327b0d6ce1d380",
+      "disposition": "Advance the NTT and Keccak proof reference. LICENSE is byte-identical.",
+      "source_readings": [
+        {
+          "path": "LICENSE",
+          "previous_sha256": "41c6380384dc6065456d01405ef0b43e5fe39ba1bccc4ec67801cc66142728e5",
+          "tip_sha256": "41c6380384dc6065456d01405ef0b43e5fe39ba1bccc4ec67801cc66142728e5"
+        }
+      ]
+    },
+    {
+      "path": "upstream/sail-cheri-riscv",
+      "repository": "https://github.com/CTSRD-CHERI/sail-cheri-riscv",
+      "ref": "refs/heads/master",
+      "previous_revision": "db4f21d8bd624eaa54f412cb0de6eb57f7bf4760",
+      "observed_revision": "db4f21d8bd624eaa54f412cb0de6eb57f7bf4760",
+      "selected_revision": "db4f21d8bd624eaa54f412cb0de6eb57f7bf4760",
+      "disposition": "The configured ref resolves to the selected gitlink."
+    },
+    {
+      "path": "upstream/sail-cheri-riscv-verif",
+      "repository": "https://github.com/CTSRD-CHERI/sail-cheri-riscv-verif",
+      "ref": "refs/heads/master",
+      "previous_revision": "4da8fd10e323ab67b92a771b02f5e989067ff81a",
+      "observed_revision": "4da8fd10e323ab67b92a771b02f5e989067ff81a",
+      "selected_revision": "4da8fd10e323ab67b92a771b02f5e989067ff81a",
+      "disposition": "The configured ref resolves to the selected gitlink."
+    },
+    {
+      "path": "upstream/sail-katamaran-backend",
+      "repository": "https://github.com/katamaran-project/sail-backend",
+      "ref": "refs/heads/master",
+      "previous_revision": "e4434f394c797472c04c0d916f6a0ab7f7df0562",
+      "observed_revision": "2a5e85bfe16aed6c12c3f029049b647bfe7e6c7c",
+      "selected_revision": "2a5e85bfe16aed6c12c3f029049b647bfe7e6c7c",
+      "disposition": "Advance the deferred Sail backend reference. default.nix and monads.nix both declare licenses.bsd2.",
+      "source_readings": [
+        {
+          "path": "default.nix",
+          "previous_sha256": "e19536d29fbf1c877cc36f7e940cbc4a89f6294dc89812365454beb210371c6e",
+          "tip_sha256": "6ffcfba1bc9b601e7f78d3b49b81a28e79e1095e99dec0b724b933870013287a"
+        },
+        {
+          "path": "monads.nix",
+          "previous_sha256": "d06a451950f3e67cca760b60b7a9348afe2f11ddcef4449d35bafe4ad15632af",
+          "tip_sha256": "d06a451950f3e67cca760b60b7a9348afe2f11ddcef4449d35bafe4ad15632af"
+        },
+        {
+          "path": "dune-project",
+          "previous_sha256": "763b7ca1d71f1a4d7487941de86e59b344560af5ef50c361bcc7c28b1e355ed6",
+          "tip_sha256": "01f6a99036ccc2ed4039dce55f1c25e96e9bff6d0662dc03d339a2900d508e26"
+        }
+      ]
+    },
+    {
+      "path": "upstream/sail-riscv",
+      "repository": "https://github.com/riscv/sail-riscv",
+      "ref": "refs/heads/master",
+      "previous_revision": "63268e3e764eba0fb5b2ae508a1ef15f25d35b33",
+      "observed_revision": "63268e3e764eba0fb5b2ae508a1ef15f25d35b33",
+      "selected_revision": "63268e3e764eba0fb5b2ae508a1ef15f25d35b33",
+      "disposition": "The configured ref resolves to the selected gitlink."
+    },
+    {
+      "path": "upstream/vasn",
+      "repository": "https://github.com/zhouxt1/vasn",
+      "ref": "HEAD",
+      "previous_revision": "5db5727c06a3e996be6f87c3f0fa19d37817b739",
+      "observed_revision": "5db5727c06a3e996be6f87c3f0fa19d37817b739",
+      "selected_revision": "5db5727c06a3e996be6f87c3f0fa19d37817b739",
+      "disposition": "The configured ref resolves to the selected gitlink."
+    }
+  ]
+}

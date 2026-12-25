@@ -15,7 +15,7 @@ import tarfile
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-PIN = "1e721c6f18c43b90922e7bc57fd64848e5cff2be"
+PIN = "88d4884b1206953d47654a6d91b0fab7849a4866"
 RECIPES = {
     "25519_32.h": ["unsaturated-solinas", "25519", "32", "10", "2^255 - 19",
                    "carry_mul", "carry_square", "carry_scmul121666", "carry",

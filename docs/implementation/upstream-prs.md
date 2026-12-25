@@ -276,8 +276,8 @@ Proposed PRs remain unsubmitted until an authored PR is mapped. Backport follow-
 
 **Evidence and acceptance:**
 
-- [The current emission record](fiat-crypto-emission.md#current-2026-10-19-emission-and-replay) owns the successful indexed build, source-byte checks and truncated-import refusal control.
-- [The pinned script](https://github.com/mit-plv/fiat-crypto/blob/1e721c6f18c43b90922e7bc57fd64848e5cff2be/src/Util/make_tactics.sh) generates imports from tracked tactic files. The upstream issue is broader than that script; coordinate the supported archive distribution and dependency scope.
+- [The current emission record](fiat-crypto-emission.md#current-2026-12-24-emission-and-replay) owns the successful indexed build, source-byte checks and truncated-import refusal control.
+- [The pinned script](https://github.com/mit-plv/fiat-crypto/blob/88d4884b1206953d47654a6d91b0fab7849a4866/src/Util/make_tactics.sh) generates imports from tracked tactic files. The upstream issue is broader than that script; coordinate the supported archive distribution and dependency scope.
 - Acceptance compares the complete generated import roster and a real generator build from the exact Git checkout and supported source archive, with missing/partial-index refusal controls. Preserve deterministic ordering, the locked proof switch, source identities and existing emission replay checks.
 
 [Next action in PLAN.md](../../PLAN.md#upstream-contributions-and-adoption).
@@ -1572,7 +1572,7 @@ Current head: `144ac4d1790e9d0cd6aa235a2596e97b1f6d1af2`.
 
 **Additional evidence:**
 
-- [The P256 header](../../tools/generated/fiat-crypto/p256_32.h) contains the affected contracts. [The emission contract](fiat-crypto-emission.md#current-2026-10-19-emission-and-replay) records 6,786 checked operation results and makes no divstep claim.
+- [The P256 header](../../tools/generated/fiat-crypto/p256_32.h) contains the affected contracts. [The emission contract](fiat-crypto-emission.md#current-2026-12-24-emission-and-replay) records 6,786 checked operation results and makes no divstep claim.
 - The narrower PRs [2402](https://github.com/mit-plv/fiat-crypto/pull/2402), [2417](https://github.com/mit-plv/fiat-crypto/pull/2417) and [2420](https://github.com/mit-plv/fiat-crypto/pull/2420) also remain open as drafts and cover overlapping contracts.
 - Acceptance checks all three synthesized contracts and their exact assumptions at the locked prover, saturated n+1-limb values, signed delta bounds and inversion preconditions; rebuild the pinned generator and replay the recorded recipes. Comment repair alone supplies neither target refinement nor a complete inversion theorem.
 

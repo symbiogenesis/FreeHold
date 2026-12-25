@@ -52,6 +52,7 @@ _DEPENDENCIES = ("CLI11", "jsoncons", "asio")
 _UNSAFE_NAME = re.compile(r"[\\;:\r\n]")
 _MAX_MEMBERS = 200_000
 _MAX_BYTES = 2 * 1024 * 1024 * 1024
+_LINKER_SCRIPTS = frozenset(f"src/env/{variant}/link.ld" for variant in ("pm", "pt", "v"))
 
 
 def _require_single_match(pattern: str, text: str, owner: Path, label: str) -> re.Match[str]:
@@ -149,8 +150,7 @@ def _population(bundle: tarfile.TarFile, dependency: Dependency) -> Population:
             continue
         if (not parts or PurePosixPath(member.name).is_absolute() or ".." in parts
                 or _UNSAFE_NAME.search(member.name)
-                or not (member.isdir() or member.isfile()
-                        or (dependency.source_root and member.issym()))):
+                or not (member.isdir() or member.isfile() or member.issym())):
             raise ValueError(f"{dependency.name}: unsafe archive member {member.name!r}")
         total += member.size
         if len(members) >= _MAX_MEMBERS or total > _MAX_BYTES or member.size < 0:
@@ -188,6 +188,10 @@ def _population(bundle: tarfile.TarFile, dependency: Dependency) -> Population:
             raise ValueError(f"{dependency.name}: repeated archive member {relative}")
         kinds[relative] = member.isdir()
         if member.issym():
+            if not dependency.source_root and (
+                    dependency.name != "riscv-tests" or relative not in _LINKER_SCRIPTS
+                    or member.linkname != "../p/link.ld"):
+                raise ValueError(f"{dependency.name}: unexpected test archive alias {relative}")
             aliases[relative] = _alias_target(relative, member.linkname, dependency.name)
         elif member.isdir():
             directories.add(relative)
@@ -205,19 +209,25 @@ def _population(bundle: tarfile.TarFile, dependency: Dependency) -> Population:
     original_files = dict(files)
     original_directories = frozenset(directories)
     for alias, target in aliases.items():
-        if (target not in original_directories or alias in original_directories
+        if not dependency.source_root:
+            if target not in original_files or alias in original_directories:
+                raise ValueError(f"{dependency.name}: invalid linker script alias {alias}")
+            files[alias] = original_files[target]
+            sizes[alias] = sizes[target]
+        elif (target not in original_directories or alias in original_directories
                 or any(path == target or path.startswith(target + "/") for path in aliases)
                 or any(path != alias and (path.startswith(alias + "/") or alias.startswith(path + "/"))
                        for path in aliases)):
             raise ValueError(f"{dependency.name}: alias is not an independent internal directory: {alias}")
-        directories.add(alias)
-        directories.update(alias + path[len(target):] for path in original_directories
-                           if path.startswith(target + "/"))
-        for path, digest in original_files.items():
-            if path.startswith(target + "/"):
-                copied = alias + path[len(target):]
-                files[copied] = digest
-                sizes[copied] = sizes[path]
+        else:
+            directories.add(alias)
+            directories.update(alias + path[len(target):] for path in original_directories
+                               if path.startswith(target + "/"))
+            for path, digest in original_files.items():
+                if path.startswith(target + "/"):
+                    copied = alias + path[len(target):]
+                    files[copied] = digest
+                    sizes[copied] = sizes[path]
         if len(files) + len(directories) > _MAX_MEMBERS or sum(sizes.values()) > _MAX_BYTES:
             raise ValueError(f"{dependency.name}: aliases exceed materialization limits")
     return Population([member for member, _ in members if not member.issym()], prefix,
@@ -324,7 +334,10 @@ def _materialize(archive: Path, dependency: Dependency, target: Path) -> None:
             for alias, target_name in population.aliases.items():
                 destination = staged / alias
                 destination.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copytree(staged / target_name, destination)
+                if alias in population.files:
+                    shutil.copyfile(staged / target_name, destination)
+                else:
+                    shutil.copytree(staged / target_name, destination)
             manifest = model_corpus.corpus_manifest(staged)
             # A temporary name must not change the tarball-name line.
             manifest.write_bytes(_manifest(target, population, archive_sha256))

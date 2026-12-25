@@ -1099,8 +1099,10 @@ it refuses a missing archive or an existing tree whose contents changed.
 from the existing model declarations, verifies archive bytes and compares each
 materialized source population with the authenticated archive. Corrupt or
 substituted inputs refuse rather than being silently repaired. Archive extraction
-rejects escaping paths and special files. Safe archive-internal directory aliases
-are materialized as ordinary directory copies; no filesystem links are installed.
+rejects escaping paths and special files. Source directory aliases become ordinary
+copies. The RISC-V tests also use three linker script aliases under `src/env/`.
+Preparation copies the authenticated `p/link.ld` file to `pm`, `pt` and `v` and
+rejects other test archive links. No filesystem links are installed.
 Preparation supplies verified source overrides and disconnected settings to CMake.
 Configuration refuses a missing or invalid offline suite before deleting or
 fetching anything. Acquisition is the network-using phase; these settings do not

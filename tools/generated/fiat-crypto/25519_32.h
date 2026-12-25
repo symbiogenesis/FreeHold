@@ -2,7 +2,7 @@
 // Copyright 2015-2020 the fiat-crypto authors.
 // Authors: Andres Erbsen; Google Inc.; Jade Philipoom;
 // Massachusetts Institute of Technology; Zoe Paraskevopoulou.
-// Generated from Fiat-Crypto 1e721c6f18c43b90922e7bc57fd64848e5cff2be.
+// Generated from Fiat-Crypto 88d4884b1206953d47654a6d91b0fab7849a4866.
 // Apache-2.0 elected from upstream COPYRIGHT; see ../../../COPYRIGHT.md.
 // FreeHold added the inclusion wrapper. The generated body below is unchanged.
 #ifndef FREEHOLD_FIAT_25519_32_H

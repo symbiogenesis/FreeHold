@@ -1,7 +1,7 @@
 # CMake options for test downloads
 option(VOS_MODEL_OFFLINE "Refuse dependency acquisition during model configuration" OFF)
 set(TEST_DOWNLOAD_URL "https://github.com/riscv-software-src/sail-riscv-tests/releases/download" CACHE STRING "Base URL to download precompiled riscv-tests and riscv-vector-tests from")
-set(TEST_DOWNLOAD_VERSION "2026-12-09" CACHE STRING "Version of precompiled tests to download")
+set(TEST_DOWNLOAD_VERSION "2026-12-16" CACHE STRING "Version of precompiled tests to download")
 
 # The SHA-256 of every release asset this file can download, as the GitHub
 # release publishes it, keyed by release and tarball name. Configure refuses an
@@ -19,6 +19,12 @@ set(TEST_DOWNLOAD_SHA256_2026-12-09_riscv-vector-tests-v64x64 "6a0347d106ee966b0
 set(TEST_DOWNLOAD_SHA256_2026-12-09_riscv-vector-tests-v128x64 "9efbfe56a0b1f45b9dd9c3ecfa9f3a334b12d4a75fad71159e007a2055f2d636")
 set(TEST_DOWNLOAD_SHA256_2026-12-09_riscv-vector-tests-v256x64 "5e79b04e69735f828ba4fffc511b698944ec97b04418c7f5b3c56c5eabc9354c")
 set(TEST_DOWNLOAD_SHA256_2026-12-09_riscv-vector-tests-v512x64 "ef940bb45492ab60046bc49365175ae578043cc526bad8f17ee69dcfa5480b5f")
+set(TEST_DOWNLOAD_SHA256_2026-12-16_riscv-tests "e434fe4eb00c1522c495ffde24c748581fff202d964ddb26871515d278cf807c")
+set(TEST_DOWNLOAD_SHA256_2026-12-16_riscv-arch-tests "0616868d19c22905c7dde2fd8e4b2ace6807234833059e2ead7767878d29c457")
+set(TEST_DOWNLOAD_SHA256_2026-12-16_riscv-vector-tests-v64x64 "ebeb0b651bbdb73e2daf79f5b6a0735e8e544c19e2c0a078521acc39182d9873")
+set(TEST_DOWNLOAD_SHA256_2026-12-16_riscv-vector-tests-v128x64 "7f36f3c1ffc5571fb88f8514025a91d6a87676264f50a8442b3a39e9971632f1")
+set(TEST_DOWNLOAD_SHA256_2026-12-16_riscv-vector-tests-v256x64 "17f6dfc21ebb313a92d49bd4efc45f05e63bacaebdb7e8dafff15241c9c24b56")
+set(TEST_DOWNLOAD_SHA256_2026-12-16_riscv-vector-tests-v512x64 "cdcdee46dd994168fc7b1aefb8a6751dcc98c3d204f79b8269e3edcce9bfad7d")
 
 # The listing an extracted suite is held to, which download_riscv_tests records
 # as <suite>.manifest beside a suite it has just extracted from a verified
@@ -166,6 +172,29 @@ function(download_riscv_tests DOWNLOAD_PATH TARBALL_NAME DOWNLOAD_URL)
         )
         if(NOT extract_diagnostics STREQUAL "")
             message(FATAL_ERROR "Failed to extract ${TARBALL_NAME}")
+        endif()
+
+        # Match offline preparation. Only the three known linker scripts in
+        # the authenticated suite can alias the ordinary p/link.ld member.
+        if(TARBALL_NAME STREQUAL "riscv-tests")
+            set(env_dir "${suite}/src/env")
+            foreach(dir IN ITEMS "${suite}/src" "${env_dir}" "${env_dir}/p"
+                    "${env_dir}/pm" "${env_dir}/pt" "${env_dir}/v")
+                if(IS_SYMLINK "${dir}")
+                    message(FATAL_ERROR "Unexpected RISC-V test directory link: ${dir}")
+                endif()
+            endforeach()
+            foreach(variant IN ITEMS pm pt v)
+                set(script "${env_dir}/${variant}/link.ld")
+                if(IS_SYMLINK "${script}")
+                    file(READ_SYMLINK "${script}" target)
+                    if(NOT target STREQUAL "../p/link.ld" OR IS_SYMLINK "${env_dir}/p/link.ld")
+                        message(FATAL_ERROR "Unexpected RISC-V linker script link: ${script}")
+                    endif()
+                    file(REMOVE "${script}")
+                    file(COPY_FILE "${env_dir}/p/link.ld" "${script}")
+                endif()
+            endforeach()
         endif()
 
         # Record what the verified tarball extracted to, for the check above.

@@ -1485,7 +1485,7 @@ CASES: list[Case] = [
               "actions/runs/33583780922): **success**")),
     ("K-81", "a declared workflow identifier used as a source pin outside its tracker scope",
      _literal("docs/implementation/fiat-crypto-emission.md",
-              "1e721c6f18c43b90922e7bc57fd64848e5cff2be", "33583780870")),
+              "88d4884b1206953d47654a6d91b0fab7849a4866", "33583780870")),
 
     ("K-84", "a landing naming a holder the rule registry does not carry",
      _k84_unregistered_holder),

@@ -75,6 +75,12 @@ _CAPTURING_RECEIPTS: dict[str, str] = {
 # These sites retain measured or external editions, or record identifiers that
 # resemble object ids. They do not state this repository's current top-level pin.
 SITE_RESIDUE: dict[tuple[str, str], str] = {
+    ("docs/implementation/retained-evidence/submodules-20261108/model.json",
+     "e4434f394c797472c04c0d916f6a0ab7f7df0562"):
+        "the Sail backend package and license URLs inspected in the November review",
+    ("docs/implementation/retained-evidence/submodules-20261108/s2n-bignum.json",
+     "b4f17ee743ebc9b53a26c3cd1908f50f0658314f"):
+        "the proof source and notice URLs inspected in the November review",
     **{("docs/implementation/retained-evidence/submodules-20261108/hardware.json", ident):
        f"the {name} edition used as the preceding side of the 2026-11-08 comparison, "
        "not the current gitlink"
