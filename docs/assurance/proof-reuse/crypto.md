@@ -140,12 +140,7 @@ The [upstream README](https://github.com/fmlab-iis/coq-cryptoline) specifies Coq
 
 At the selected `f557259007db9933442dde10aa995c1b00bd3446`, [`specs/Spec.SHA3.fst`](https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/specs/Spec.SHA3.fst) supplies a concrete SHA-3 specification. The [project README](https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/README.md) identifies memory safety, functional correctness and secret independence proofs for SHA-2/SHA-3, HMAC/HKDF, AES-GCM and classical curves. These give independent specification/refinement comparisons for M3.4a/c/d and local Keccak/AES/SHA files.
 
-The [source review](../../implementation/evidence/upstream-source-refresh-20261224.json)
-records unchanged P256 proof bytes. The Keccak proof spells out universal
-quantifiers. The NTT proof also changes its tactics. Both retain the named
-functional and safety statements. The soundness notes expand the list of
-variable-time routines intended for public inputs. No native HOL Light replay
-or new algorithm qualification is recorded.
+The [reference refresh receipt](../../implementation/retained-evidence/submodules-20261031/software.json) binds the selected license and unchanged SHA-3 specification bytes. The current [P256 multiplication interface](https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/code/ecdsap256/Hacl.Impl.P256.PointMul.fsti) requires a valid curve point; the [K256 GLV lemmas](https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/code/k256/Hacl.Spec.K256.GLV.Lemmas.fst) likewise quantify over valid-point refinements. Those domains and the selected source's remaining assumptions must accompany any future reuse. No extraction or proof replay is performed by this reference update.
 
 **Terms:** [`LICENSE`](https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/LICENSE) is Apache-2.0; generated C additionally has an MIT option according to upstream. Preserve each primitive's authorship metadata on any acquisition. **Disposition:** the existing pin remains an oracle/reference. F*/Z3 assumptions, representation conversion, the compiler boundary and the bespoke target still need bridges; secret independence here does not prove R-05-062 directly. Copying a C artifact would not import its proof into Rocq.
 

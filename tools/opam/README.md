@@ -281,7 +281,7 @@ Local qualification status on 2026-12-24:
 - The [Rocq 9.3.1 regression and resolver checks](../../docs/implementation/evidence/opam-20261224/rocq-regressions.md)
   passed on the candidate proof switch, including the cofixpoint, inductive-subtyping,
   universe-checking and standalone alias-field cases.
-- Rebuilding Fiat-Crypto under the unchanged [replay candidate](../../docs/implementation/evidence/opam-20261224/rocq.lock)
+- Rebuilding Fiat-Crypto under the unchanged [candidate replay lock](../../docs/implementation/evidence/opam-20261224/rocq.lock)
   (1,111.91 s, exit 0, generator SHA-256
   `fcf6c9a1883fd1c43de419b44d97f2853462fd8232bbff7ccf387bb07d4f59fe`)
   produced byte-identical raw field headers on repeated runs (`25519_32.h`:

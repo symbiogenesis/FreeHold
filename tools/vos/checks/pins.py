@@ -75,6 +75,13 @@ _CAPTURING_RECEIPTS: dict[str, str] = {
 # These sites retain measured or external editions, or record identifiers that
 # resemble object ids. They do not state this repository's current top-level pin.
 SITE_RESIDUE: dict[tuple[str, str], str] = {
+    ("THIRD-PARTY.md", "eb748d43ea45304fe45665b8ae4d23ce89ecd5b0"):
+        "the Perennial commit that removed src/program_proof/verus/wrs.v, not the selected parent gitlink",
+    ("docs/implementation/completion-log.md", "b7757d28"):
+        "the historical upstream/fiat pin tested and refused by U-13, not the current gitlink",
+    ("docs/implementation/evidence/upstream-source-refresh-20261224.json",
+     "89c38602783d9c90dda11a9b8053295a8a088597"):
+        "the relocated former libjade repository tip carrying the move notice, not the maintained formosa-libjade gitlink",
     ("docs/implementation/retained-evidence/submodules-20261108/model.json",
      "e4434f394c797472c04c0d916f6a0ab7f7df0562"):
         "the Sail backend package and license URLs inspected in the November review",

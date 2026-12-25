@@ -201,8 +201,12 @@ def _workflow_titles() -> None:
         contents = (ROOT / ".github/workflows" / workflow).read_text(encoding="utf-8")
         ensure(f"\nname: {workflow.removesuffix('.yml')}\n" in contents,
                f"{workflow} is named for its file, matching their workflow identities")
-        ensure("format('{0}:{1}', github.workflow, inputs.title || inputs.revision || github.sha)"
-               in contents and "fanout_token" not in contents,
+        expected = (
+            "format('{0}:{1}{2}', github.workflow, inputs.opam_candidate && 'opam-candidate-' || '', inputs.title || inputs.revision || github.sha)"
+            if workflow == ci.GUEST
+            else "format('{0}:{1}', github.workflow, inputs.title || inputs.revision || github.sha)"
+        )
+        ensure(expected in contents and "fanout_token" not in contents,
                f"{workflow} titles a dispatch with its name and the title input, and no token")
 
 

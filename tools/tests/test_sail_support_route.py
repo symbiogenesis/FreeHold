@@ -112,7 +112,7 @@ def opam_candidate_selection() -> None:
                    "plan did not bind the dispatch lock")
             with patch.object(route, "qualify") as qualify:
                 ensure(route.main(["build", "--side", str(side), "--root", str(out / "build")]) == 0
-                       and qualify.call_args.args[1] == (selected if marker else default)
+                       and qualify.call_args.args[1] == (selected if marker is not None else default)
                        and route.load(out / "build/upload/receipt.json").get("candidate_base_lock") == marker,
                        "build receipt and selected lock must follow the plan")
 
