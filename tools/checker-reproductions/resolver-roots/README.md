@@ -1,12 +1,13 @@
 # The checker's "Incompatible resolver roots" anomaly
 
 Q35h's standalone reproduction of F-486 ([rocq-prover/rocq#22555](https://github.com/rocq-prover/rocq/issues/22555)).
-While `rocq c` accepts every file in this directory, `rocqchk` aborts with
+Before the [resolver fix](https://github.com/rocq-prover/rocq/pull/22556),
+`rocq c` accepted every file in this directory, but `rocqchk` aborted with
 `Incompatible resolver roots: <application path> is not a subpath of <functor path>` when
 checking an applied functor whose body opaquely ascribes (`:`) a module containing a
-submodule. The anomaly is raised by `add_delta_resolver` in `kernel/mod_subst.ml`
-(introduced in PR #20124 on 2025-01-27 and present in Rocq 9.1 through 9.3.0). The proof
-gate encountered this shape in VST 2.17's `floyd/SeparationLogicAsLogicSoundness.v`.
+submodule. The failure arose in `add_delta_resolver` in `kernel/mod_subst.ml`.
+The proof gate encountered this shape in VST 2.17's
+`floyd/SeparationLogicAsLogicSoundness.v`.
 [The anomaly record](../../../docs/assurance/checker-resolver-anomaly.md) documents the
 reduction, measurements across released checkers and `rocq` master (`981bb63f`), and
 [disposition](../../../docs/assurance/checker-resolver-anomaly.md#disposition). All files
@@ -27,6 +28,11 @@ the constant and the sibling module each leave the anomaly in place, and the sea
 submodule under it, its position inside a functor body and the functor's application
 each remove it.
 
+The [Rocq 9.3.1 candidate](../../../docs/implementation/evidence/opam-20261224/rocq-regressions.md#freehold-resolver-tests)
+compiles and recursively checks every file with no axioms. The fixture source
+comments describe the historical versions above. Their bytes stay fixed for
+comparison with the original measurement.
+
 ## Running
 
 In the WSL guest, with the switch's name and an output directory on the guest's own
@@ -39,6 +45,13 @@ bash tools/checker-reproductions/resolver-roots/run.sh verifiedos-rocq-9.3.0-oca
 The script copies the files, compiles each with the switch's `rocq c -q -Q . Repro`,
 checks each with `rocqchk -silent -o -Q . Repro Repro.<File>` and prints one line per
 file with both exit statuses and the checker's message. `tools.txt` under the output
-directory records the checker's version and SHA-256 and the sources' hashes, and each
-`<File>.time` is GNU time's record of the check. The run installs nothing and leaves
-the switch unchanged.
+directory records both tool versions, both executable hashes and the source hashes.
+Each `<File>.time` is GNU time's record of the check. The run installs nothing.
+
+The script matches compiler and checker versions. It recognizes 9.1.1,
+9.2.0 (also printed as `9.2`), 9.3.0 and 9.3.1. A mismatched or unmeasured
+version pair exits 2. On 9.3.1 all checks must succeed. On the older releases,
+each expected failure must match both the exit code and the diagnostic above.
+Every successful check must print the measured axiom-free context, including
+the indices section on 9.3. The wrapper exits zero only when all results match.
+A differing case is marked `unexpected` and causes exit 1.

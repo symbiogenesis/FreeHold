@@ -35,6 +35,8 @@ from vos import compiler_component, opam_client, proofaudit, receipts  # noqa: E
 
 SCHEMA = "verifiedos-sail-support-qualification/1"
 RECIPE = "tools/opam/sail-support-qualification.json"
+CANDIDATE_LOCK = {"path": "docs/implementation/evidence/opam-20261224/rocq.lock",
+                  "sha256": "c7cfe26d2f93d755ae37b4eeccb6265adb5605380494083ac5b7a7a7a1a3da31"}
 SWITCH = "sail-support-qualification"
 REVISION = re.compile(r"[0-9a-f]{40}")
 SHA256 = re.compile(r"[0-9a-f]{64}")
@@ -249,7 +251,18 @@ def guarded_revision(checkout: Path, revision: str, dispatch: str, ref: str) -> 
                     revision, dispatch], check=True)
 
 
-def recipe(side: Path) -> dict[str, Any]:
+def candidate_enabled() -> bool:
+    value = os.environ.get("SAIL_SUPPORT_OPAM_CANDIDATE", "false")
+    if value not in {"true", "false"}:
+        raise ValueError("opam_candidate must be true or false")
+    return value == "true"
+
+
+def candidate_binding(opam_candidate: bool) -> dict[str, object]:
+    return {"candidate_base_lock": CANDIDATE_LOCK.copy()} if opam_candidate else {}
+
+
+def recipe(side: Path, *, opam_candidate: bool = False) -> dict[str, Any]:
     found = load(side / RECIPE)
     if found.get("schema") != SCHEMA or found.get("strict_support_modules") != 29:
         raise ValueError("unsupported source-carriage recipe")
@@ -260,6 +273,9 @@ def recipe(side: Path) -> dict[str, Any]:
         asset(side, entry)
     if set(found["probes"]) != {"term", "eqdep", "real", "notation"}:
         raise ValueError("missing independently expected probe controls")
+    if opam_candidate:
+        asset(side, CANDIDATE_LOCK)
+        found["base_lock"] = CANDIDATE_LOCK.copy()
     return found
 
 
@@ -356,11 +372,12 @@ def snapshot_metadata(text: str, patch_files: dict[str, bytes], source_sha: str)
 
 
 class Campaign:
-    def __init__(self, root: Path, side: Path, phase: str) -> None:
+    def __init__(self, root: Path, side: Path, phase: str, *, opam_candidate: bool = False) -> None:
         if root.exists() or not root.is_absolute():
             raise ValueError("campaign requires a fresh absolute native root")
         root.mkdir(parents=True)
         self.root, self.side, self.phase = root, side, phase
+        self.opam_candidate = opam_candidate
         self.upload = root / "upload"
         self.upload.mkdir()
         self.environment = dict(os.environ, OPAMROOT=str(root / "opam"), OPAMYES="1",
@@ -371,7 +388,7 @@ class Campaign:
         self.report: dict[str, Any] = {"schema": SCHEMA, "phase": phase, "status": "pending",
             "run_id": os.environ.get("GITHUB_RUN_ID"), "run_attempt": os.environ.get("GITHUB_RUN_ATTEMPT"),
             "revision": os.environ["TESTED_REVISION"], "dispatch_revision": os.environ["GITHUB_SHA"],
-            "recipe_sha256": receipts.digest(side / RECIPE), "commands": [],
+            "recipe_sha256": receipts.digest(side / RECIPE), **candidate_binding(opam_candidate), "commands": [],
             "strict_support_modules": 29, "dependency_source_settings": "unchanged package settings",
             "cold": True, "started_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
         self.save()
@@ -711,7 +728,7 @@ def native_dataset(campaign: Campaign, api: CensusAPI, roots: list[str],
     return metadata, searches, readings
 
 
-def native_sources(side: Path) -> dict[str, str]:
+def native_sources(side: Path, *, opam_candidate: bool = False) -> dict[str, str]:
     paths = ["tools/ci/sail_support_route.py", "tools/ci/bootstrap_instrument.py",
              "tools/vos/compiler_component.py", "tools/vos/opam_client.py", "tools/vos/proofaudit.py",
              "tools/vos/receipts.py", "tools/rocq-census/census.py", "tools/rocq-census/census-schema.json",
@@ -723,7 +740,7 @@ def native_sources(side: Path) -> dict[str, str]:
     python_sources = {name for name in tracked if name.endswith(".py")}
     if not {name for name in paths if name.endswith(".py")} <= python_sources:
         raise ValueError("native qualification implementation entrypoint is not tracked")
-    found = recipe(side)
+    found = recipe(side, opam_candidate=opam_candidate)
     paths += [RECIPE, ".github/workflows/sail-support-qualification.yml", "tools/pyproject.toml", "tools/uv.lock",
               found["base_lock"]["path"], found["frozen_inventory"]["path"],
               *(entry["path"] for entry in found["patches"]),
@@ -903,7 +920,8 @@ def native_controls(campaign: Campaign, mappings: list[str]) -> None:
 
 
 def publish_native_qualification(campaign: Campaign, modules: list[str], roots: list[Path]) -> None:
-    if campaign.report["native_sources_before"] != native_sources(campaign.side):
+    sources = native_sources(campaign.side, opam_candidate=campaign.opam_candidate)
+    if campaign.report["native_sources_before"] != sources:
         raise ValueError("native qualification source inputs changed during execution")
     runtime = native_runtime(campaign)
     if campaign.report["native_runtime_before"] != runtime:
@@ -921,7 +939,8 @@ def publish_native_qualification(campaign: Campaign, modules: list[str], roots: 
     qualified = {"schema": NATIVE_SCHEMA, "status": "passed", "modules": modules,
         "revision": campaign.report["revision"], "dispatch_revision": campaign.report["dispatch_revision"],
         "run_id": campaign.report["run_id"], "run_attempt": campaign.report["run_attempt"], "cold": True,
-        "recipe_sha256": receipts.digest(campaign.side / RECIPE), "sources": native_sources(campaign.side),
+        "recipe_sha256": receipts.digest(campaign.side / RECIPE), "sources": sources,
+        **candidate_binding(campaign.opam_candidate),
         "protected_roots": [str(root.resolve(strict=True)) for root in roots],
         "load_paths": campaign.report["native_load_paths"],
         "opam_context": {"root": campaign.environment["OPAMROOT"], "switch": campaign.environment["OPAMSWITCH"],
@@ -935,6 +954,7 @@ def publish_native_qualification(campaign: Campaign, modules: list[str], roots: 
     write(target, qualified)
     try:
         validate_native_qualification(campaign.upload, campaign.side, campaign.report["revision"],
+            opam_candidate=campaign.opam_candidate,
             run_id=campaign.report["run_id"], run_attempt=campaign.report["run_attempt"],
             dispatch_revision=campaign.report["dispatch_revision"])
     except OSError, ValueError, KeyError, TypeError:
@@ -943,6 +963,7 @@ def publish_native_qualification(campaign: Campaign, modules: list[str], roots: 
 
 
 def validate_native_qualification(artifact_root: Path, side: Path, revision: str, *,
+                                  opam_candidate: bool = False,
                                   run_id: str | None = None,
                                   run_attempt: str | None = None,
                                   dispatch_revision: str | None = None) -> dict[str, Any]:
@@ -957,9 +978,11 @@ def validate_native_qualification(artifact_root: Path, side: Path, revision: str
             or (run_attempt is not None and row.get("run_attempt") != run_attempt)
             or (dispatch_revision is not None and row.get("dispatch_revision") != dispatch_revision)
             or row.get("recipe_sha256") != receipts.digest(side / RECIPE)
-            or row.get("sources") != native_sources(side)):
+            or row.get("candidate_base_lock") != (CANDIDATE_LOCK if opam_candidate else None)
+            or row.get("sources") != native_sources(side, opam_candidate=opam_candidate)):
         raise ValueError("native qualification does not bind the requested inputs/run")
-    found, spec, api = recipe(side), control_spec(side), census_api(side)
+    found = recipe(side, opam_candidate=opam_candidate)
+    spec, api = control_spec(side), census_api(side)
     frozen = load(asset(side, found["frozen_inventory"]))["queries"]
     frozen_labels = {"frozen-" + str(index) + "-" + name
                      for index in range(len(frozen)) for name in ("baseline", "candidate")}
@@ -1388,7 +1411,7 @@ def qualify(campaign: Campaign, found: dict[str, Any], imported: Path | None) ->
     for index, source in enumerate(selected):
         campaign.run("strict-" + str(index), campaign.executable(["rocq", "c", *candidate_map,
                       *STRICT, str(source)]), root, strict=True)
-    campaign.report["native_sources_before"] = native_sources(side)
+    campaign.report["native_sources_before"] = native_sources(side, opam_candidate=campaign.opam_candidate)
     campaign.report["native_runtime_before"] = native_runtime(campaign)
     plugin, control_inputs = prepare_native(campaign, candidate_map)
     probes = root / "probes"
@@ -1458,7 +1481,12 @@ def required_labels(phase: str, frozen_count: int, *, has_values_lemmas: bool = 
               for side_name in ("baseline", "candidate")), *phases[phase]}
 
 
-def join(artifacts: Path | None, side: Path, revision: str, root: Path) -> None:
+def plan_record(side: Path, revision: str, opam_candidate: bool) -> dict[str, object]:
+    return {"schema": SCHEMA, "revision": revision, "dispatch_revision": os.environ["GITHUB_SHA"],
+            "recipe_sha256": receipts.digest(side / RECIPE), **candidate_binding(opam_candidate)}
+
+
+def join(artifacts: Path | None, side: Path, revision: str, root: Path, *, opam_candidate: bool = False) -> None:
     if artifacts is None:
         raise ValueError("join needs same-run artifacts")
     needs = decode(os.environ["CAMPAIGN_NEEDS"])
@@ -1467,6 +1495,11 @@ def join(artifacts: Path | None, side: Path, revision: str, root: Path) -> None:
     if any(needs.get(name, {}).get("result") != "success" for name in ("plan", "build", "import")):
         raise ValueError("campaign job failed, skipped or supplied no success verdict")
     found = load(side / RECIPE)
+    if opam_candidate:
+        plan = artifacts / f"sail-support-plan-{os.environ['GITHUB_RUN_ID']}-{os.environ['GITHUB_RUN_ATTEMPT']}"
+        if load(plan / "plan.json") != plan_record(side, revision, opam_candidate):
+            raise ValueError("candidate plan differs from this campaign")
+        found["base_lock"] = CANDIDATE_LOCK
     frozen_count = len(load(asset(side, found["frozen_inventory"]))["queries"])
     support_modules = ["SailStdpp." + name for name in found.get("support_modules", [])]
     has_values_lemmas = VALUES_LEMMAS_MODULE in support_modules
@@ -1479,11 +1512,15 @@ def join(artifacts: Path | None, side: Path, revision: str, root: Path) -> None:
                 or row["dispatch_revision"] != os.environ["GITHUB_SHA"]
                 or row["run_id"] != os.environ["GITHUB_RUN_ID"]
                 or row["run_attempt"] != os.environ["GITHUB_RUN_ATTEMPT"]
-                or row["recipe_sha256"] != receipts.digest(side / RECIPE)):
+                or row["recipe_sha256"] != receipts.digest(side / RECIPE)
+                or row.get("candidate_base_lock") != (CANDIDATE_LOCK if opam_candidate else None)):
             raise ValueError("artifact does not bind this passing campaign")
+        if opam_candidate:
+            same_closure(row["installed_closure"], expected_closure(side, found))
         if receipts.digest(path.parent / "sail-support.lock") != row["export_sha256"]:
             raise ValueError("artifact snapshot differs from recorded export")
         native = validate_native_qualification(path.parent, side, revision,
+            opam_candidate=opam_candidate,
             run_id=os.environ["GITHUB_RUN_ID"], run_attempt=os.environ["GITHUB_RUN_ATTEMPT"],
             dispatch_revision=os.environ["GITHUB_SHA"])
         evidence = row.get("evidence")
@@ -1524,7 +1561,8 @@ def join(artifacts: Path | None, side: Path, revision: str, root: Path) -> None:
             or len({row["export_sha256"] for row in reports}) != 1
             or not next(row for row in reports if row["phase"] == "import")["reexport_identical"]):
         raise ValueError("cold source carriage lacks matching successful independent evidence")
-    write(root / "report.json", {"schema": SCHEMA, "status": "passed", "jobs": reports})
+    write(root / "report.json", {"schema": SCHEMA, "status": "passed", "jobs": reports,
+                                 **candidate_binding(opam_candidate)})
 
 
 def checked_import(snapshot: Path | None, expected: str | None) -> None:
@@ -1542,20 +1580,21 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--artifacts", type=Path)
     args = parser.parse_args(argv)
     campaign: Campaign | None = None
+    opam_candidate = False
     try:
+        opam_candidate = candidate_enabled()
         revision = os.environ["TESTED_REVISION"]
         guarded_revision(args.side, revision, os.environ["GITHUB_SHA"], os.environ["GITHUB_REF"])
-        found = recipe(args.side)
+        found = recipe(args.side, opam_candidate=opam_candidate)
         if args.command == "plan":
-            write(args.root / "plan.json", {"schema": SCHEMA, "revision": revision,
-                  "dispatch_revision": os.environ["GITHUB_SHA"], "recipe_sha256": receipts.digest(args.side / RECIPE)})
+            write(args.root / "plan.json", plan_record(args.side, revision, opam_candidate))
             return 0
         if args.command == "join":
-            join(args.artifacts, args.side, revision, args.root)
+            join(args.artifacts, args.side, revision, args.root, opam_candidate=opam_candidate)
             return 0
         if args.command == "import":
             checked_import(args.snapshot, args.expected_sha256)
-        campaign = Campaign(args.root, args.side, args.command)
+        campaign = Campaign(args.root, args.side, args.command, opam_candidate=opam_candidate)
         qualify(campaign, found, args.snapshot if args.command == "import" else None)
         if bool(output := os.environ.get("GITHUB_OUTPUT")):
             with Path(output).open("a", encoding="utf-8", newline="") as stream:
@@ -1566,7 +1605,7 @@ def main(argv: list[str] | None = None) -> int:
             campaign.save()
         else:
             write(args.root / ("failure.json" if args.command in {"plan", "join"} else "upload/failure.json"),
-                  {"schema": SCHEMA, "status": "failed", "reason": str(error)})
+                  {"schema": SCHEMA, "status": "failed", "reason": str(error), **candidate_binding(opam_candidate)})
         print("FAIL sail-support-carriage: " + str(error), file=sys.stderr)
         return 1
     return 0

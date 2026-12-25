@@ -74,6 +74,49 @@ def asset_guards() -> None:
         refuses(lambda: route.asset(root, entry | {"sha256": "0" * 64}))
 
 
+def opam_candidate_selection() -> None:
+    side = TOOLS.parent
+    workflow = (side / ".github/workflows/sail-support-qualification.yml").read_text(encoding="utf-8")
+    ensure(re.search(r"(?m)^      opam_candidate:\n        description: [^\n]+\n"
+                     r"        type: boolean\n        default: false$", workflow) is not None
+           and "  SAIL_SUPPORT_OPAM_CANDIDATE: ${{ toJSON(inputs.opam_candidate) }}" in workflow,
+           "the candidate must be an explicit, workflow-wide dispatch choice")
+    default = route.recipe(side)
+    selected = route.recipe(side, opam_candidate=True)
+    ensure(default["base_lock"]["path"] == "tools/opam/rocq.lock"
+           and selected == default | {"base_lock": route.CANDIDATE_LOCK}
+           and selected["base_lock"]["path"] == "docs/implementation/evidence/opam-20261224/rocq.lock",
+           "the candidate replaces only the base export, preserving probes, patches and frozen readings")
+    expected = route.expected_closure(side, selected)
+    ensure(expected["rocq-core"] == "9.3.1" and expected["rocq-stdpp"] == "1.13.0"
+           and expected["dune"] == "3.25.0", "candidate must use the reviewed replay closure")
+    with patch.dict(route.CANDIDATE_LOCK, {"sha256": "0" * 64}):
+        refuses(lambda: route.recipe(side, opam_candidate=True))
+        ensure(route.recipe(side) == default, "default qualification must not depend on the trial lock")
+    with tempfile.TemporaryDirectory(prefix="vos-sail-opam-") as directory, \
+            patch.dict(route.os.environ, {"TESTED_REVISION": "a" * 40, "GITHUB_SHA": "a" * 40,
+                "GITHUB_REF": "refs/heads/main"}), patch.object(route, "guarded_revision"):
+        root = Path(directory)
+        route.os.environ.pop("SAIL_SUPPORT_OPAM_CANDIDATE", None)
+        route.os.environ.pop("GITHUB_OUTPUT", None)
+        ensure(not route.candidate_enabled(), "default campaign selected an experimental lock")
+        route.os.environ["SAIL_SUPPORT_OPAM_CANDIDATE"] = "yes"
+        refuses(route.candidate_enabled)
+        for mode in ("false", "true"):
+            route.os.environ["SAIL_SUPPORT_OPAM_CANDIDATE"] = mode
+            marker = route.CANDIDATE_LOCK if mode == "true" else None
+            out = root / mode
+            args = ["--side", str(side), "--root", str(out / "plan")]
+            ensure(route.main(["plan", *args]) == 0
+                   and route.load(out / "plan/plan.json").get("candidate_base_lock") == marker,
+                   "plan did not bind the dispatch lock")
+            with patch.object(route, "qualify") as qualify:
+                ensure(route.main(["build", "--side", str(side), "--root", str(out / "build")]) == 0
+                       and qualify.call_args.args[1] == (selected if marker else default)
+                       and route.load(out / "build/upload/receipt.json").get("candidate_base_lock") == marker,
+                       "build receipt and selected lock must follow the plan")
+
+
 def archive_guards() -> None:
     with tempfile.TemporaryDirectory(prefix="vos-sail-archive-") as directory:
         root = Path(directory)
@@ -208,6 +251,32 @@ def complete_join_and_missing_steps() -> None:
                 patch.object(route, "validate_native_qualification", return_value={"commands": []}):
             route.join(artifacts, side, "a" * 40, root / "result")
             ensure(route.load(root / "result/report.json")["status"] == "passed", "complete independent pair accepted")
+            trial = root / "candidate"
+            shutil.copytree(artifacts, trial)
+            lock = side / route.CANDIDATE_LOCK["path"]
+            lock.parent.mkdir(parents=True)
+            shutil.copyfile(TOOLS.parent / route.CANDIDATE_LOCK["path"], lock)
+            plan = trial / "sail-support-plan-1-2/plan.json"
+            route.write(plan, route.plan_record(side, "a" * 40, True))
+            candidate_join = partial(route.join, trial, side, "a" * 40, root / "trial-result", opam_candidate=True)
+            refuses(candidate_join)
+            versions = route.expected_closure(side, {"base_lock": route.CANDIDATE_LOCK})
+            closure = [{"name": name, "version": version, "pin": ""} for name, version in versions.items()]
+            for phase in ("build", "import"):
+                target = trial / phase / "receipt.json"
+                route.write(target, route.load(target) | {"candidate_base_lock": route.CANDIDATE_LOCK,
+                                                           "installed_closure": closure})
+                if phase == "build":
+                    refuses(candidate_join)
+            candidate_join()
+            ensure(route.load(root / "trial-result/report.json")["candidate_base_lock"] == route.CANDIDATE_LOCK,
+                   "joined candidate report omits the reviewed base export")
+            refuses(partial(route.join, trial, side, "a" * 40, root / "swapped"))
+            route.write(plan, route.plan_record(side, "a" * 40, False))
+            refuses(candidate_join)
+            route.write(plan, route.plan_record(side, "a" * 40, True))
+            lock.write_bytes(b"wrong lock")
+            refuses(candidate_join)
             contents = (TOOLS.parent / ".github/workflows/sail-support-qualification.yml").read_text(encoding="utf-8")
             download = next(step for step in workflows._step_texts(workflows._workflow_jobs(contents)["join"])
                             if "uses: actions/download-artifact@" in step)
@@ -845,6 +914,10 @@ def standalone_native_replay() -> None:
                 patch.object(route, "control_spec", return_value=spec), patch.object(route, "census_api", return_value=api), \
                 patch.object(route, "kernel_reading", return_value=[]):
             route.validate_native_qualification(artifact, side, "a" * 40, run_id="1", run_attempt="2")
+            refuses(lambda: route.validate_native_qualification(artifact, side, "a" * 40, opam_candidate=True))
+            route.write(target, record | {"candidate_base_lock": route.CANDIDATE_LOCK})
+            refuses(lambda: route.validate_native_qualification(artifact, side, "a" * 40))
+            route.write(target, record)
 
             class OwnedGraph(dict[str, Any]):
                 def __init__(self, contents: dict[str, Any], owner: object = None) -> None:
@@ -1158,6 +1231,7 @@ def parallel_queries_keep_deterministic_order() -> None:
 
 def cases() -> list[Case]:
     return [Case("canonical-json-streaming", canonical_json_streaming),
+            Case("opam-candidate-selection", opam_candidate_selection),
             Case("main-revision-guards", revision_guards), Case("immutable-assets", asset_guards),
             Case("contained-source-symlinks", archive_guards), Case("closure-and-portability", closure_and_portability),
             Case("exact-kernel-context", exact_kernel_context), Case("cold-and-snapshot", cold_and_snapshot_guards),
