@@ -322,16 +322,16 @@
       "pr": null,
       "benefit": "Addresses known locked-prover defects and creates a path to retiring the specific local proof restrictions after qualified release adoption.",
       "reviewed_head": null,
-      "review": "Rocq 9.2.1 shipped fixes 22388, 22392, 22394 and 22556. The v9.3 branch now carries all four plus 22494 and 22624 through [R-2](#upstream-r-2). The bundle excludes checker fix 22456, assigned to 9.4+rc1. [Rocq 9.2.1 changelog](https://github.com/rocq-prover/rocq/blob/V9.2.1/doc/sphinx/changes.rst#version-921)",
-      "next_action": "Check with release maintainers about 22456. Verify its regression separately from the merged R-2 bundle before changing the lock or any local restriction.",
+      "review": "Rocq 9.2.1 shipped fixes 22388, 22392, 22394 and 22556. The published Rocq 9.3.1 release carries all four plus 22494 and 22624 through [R-2](#upstream-r-2), and passed local regression and resolver checks. The release excludes checker fix 22456, assigned to 9.4+rc1. [Rocq 9.3.1 release](https://github.com/rocq-prover/rocq/releases/tag/V9.3.1)",
+      "next_action": "Check with release maintainers about 22456 and verify its regression separately from the 9.3.1 bundle. Complete VST Floyd requalification (F-486) and hosted Q45-ii adoption before moving the production lock or retiring remaining guards.",
       "evidence": [
         "[Fix 22388](https://github.com/rocq-prover/rocq/pull/22388) corrects the environment used for cofixpoint recursive trees; [fix 22392](https://github.com/rocq-prover/rocq/pull/22392) rejects recursive calls outside the main nested-cofixpoint branch; [fix 22394](https://github.com/rocq-prover/rocq/pull/22394) repairs inductive subtyping with constructor let-ins.",
-        "[Fix 22494](https://github.com/rocq-prover/rocq/pull/22494) repairs inductive-subtyping conditions, including uniform-parameter consistency in [issue 22510](https://github.com/rocq-prover/rocq/issues/22510). Its bug_15842.v and bug_22510.v regressions belong in release qualification; the local lock guide already records this defect.",
-        "[Checker fix 22556](https://github.com/rocq-prover/rocq/pull/22556) addresses the separate sealed-module delta-resolver anomaly; its release adoption and VST requalification retain their existing obligations.",
-        "[Merged fix 22624](https://github.com/rocq-prover/rocq/pull/22624), tracked in candidate 20, addresses the locked-version universe-checking inconsistency 22287. An upstream merge or assigned milestone does not establish released backport carriage.",
+        "[Fix 22494](https://github.com/rocq-prover/rocq/pull/22494) repairs inductive-subtyping conditions, including uniform-parameter consistency in [issue 22510](https://github.com/rocq-prover/rocq/issues/22510). Its bug_15842.v and bug_22510.v regressions passed locally on the 9.3.1 candidate switch.",
+        "[Checker fix 22556](https://github.com/rocq-prover/rocq/pull/22556) addresses the separate sealed-module delta-resolver anomaly; the standalone alias-field cases passed locally on 9.3.1, while full VST requalification (F-486) retains its existing obligation.",
+        "[Merged fix 22624](https://github.com/rocq-prover/rocq/pull/22624), tracked in candidate 20, addresses the locked-version universe-checking inconsistency 22287. Its bug_22287.v regression passed locally on the 9.3.1 candidate switch.",
         "[Merged fix 22456](https://github.com/rocq-prover/rocq/pull/22456), tracked in candidate 39, validates serialized delta aliases. Check release carriage independently of the other checker fix.",
-        "[The prover lock guide](../../tools/opam/README.md) owns the recorded defects, local restrictions, residual exposure and exact lock-move predicate. Acceptance requires the chosen release to carry the fixes and their regression tests, then project-specific requalification; a milestone, prepared backport or upstream merge supplies no release-adoption verdict.",
-        "The [9.3.1 milestone](https://github.com/rocq-prover/rocq/milestone/74) remains open. [R-2](#upstream-r-2) records the backports and their checks."
+        "[The prover lock guide](../../tools/opam/README.md) owns the recorded defects, local restrictions, residual exposure and exact lock-move predicate. The [local Rocq 9.3.1 checks](evidence/opam-20261224/rocq-regressions.md) supply pre-adoption evidence; production lock movement awaits hosted Q45-ii qualification.",
+        "Rocq 9.3.1 is published and tracked in [R-2](#upstream-r-2)."
       ],
       "kind": "backport",
       "proposed_on": "2026-10-21",
@@ -343,12 +343,12 @@
       "topic": "Backport fixes to Rocq 9.3.1",
       "issue": "https://github.com/rocq-prover/rocq/milestone/74",
       "pr": "https://github.com/rocq-prover/rocq/pull/23012",
-      "benefit": "Brings six fixes tracked against the locked Rocq 9.3.0 toolchain to the v9.3 maintenance branch.",
+      "benefit": "Brings six fixes tracked against the locked Rocq 9.3.0 toolchain to the published 9.3.1 maintenance release.",
       "reviewed_head": "4ae830a3f263495474eb814e658f680bce553f47",
-      "review": "The [backport commits](https://github.com/rocq-prover/rocq/pull/23012/commits) include 22388, 22392, 22394, 22494, 22556 and 22624. The bundle merged into v9.3 without 22456. The recorded GitHub and GitLab results cover the reviewed head.",
-      "next_action": "Verify the fixes and regressions at the published 9.3.1 tag when available. Rebuild dependencies and proofs from source and qualify the prover and its consumers before moving the lock.",
+      "review": "The [backport commits](https://github.com/rocq-prover/rocq/pull/23012/commits) include 22388, 22392, 22394, 22494, 22556 and 22624 without 22456. Rocq 9.3.1 is published, and the local candidate proof switch passed all nine regression fixtures (`bug_15842`, `bug_22287`, `bug_22386`, `bug_22387`, `bug_22389`, `bug_22424`, `bug_22510`, `bug_22555`, `bug_22645`) and all six standalone resolver reproductions.",
+      "next_action": "Complete hosted Q45-ii qualification and VST Floyd requalification (F-486), and keep checker fix 22456 tracked separately under [R-1](#upstream-r-1), before moving the production lock.",
       "evidence": [
-        "[Maintenance commit 4ae830a3](https://github.com/rocq-prover/rocq/commit/4ae830a3f263495474eb814e658f680bce553f47) includes the backports. The [release list](https://github.com/rocq-prover/rocq/releases) has no 9.3.1 publication at the snapshot date.",
+        "The [9.3.1 release](https://github.com/rocq-prover/rocq/releases/tag/V9.3.1) is published and passed the local [regression and resolver checks](evidence/opam-20261224/rocq-regressions.md), changing `Minimal`, `VstShape` and `AliasTypedField` from exit 129 to zero.",
         "The [maintenance changelog](https://github.com/rocq-prover/rocq/blob/4ae830a3f263495474eb814e658f680bce553f47/doc/sphinx/changes.rst#L119-L130) changes the compiled-library magic number from 90300 to 90301. The [nested fixpoint regression](https://github.com/rocq-prover/rocq/blob/4ae830a3f263495474eb814e658f680bce553f47/test-suite/bugs/bug_22645.v#L1-L2) disables native compilation for issue 16599, leaving that path untested by this case.",
         "[R-1](#upstream-r-1) owns remaining backport coordination, including checker fix 22456. The [prover lock guide](../../tools/opam/README.md) owns the local restrictions and release-adoption conditions."
       ],
@@ -364,12 +364,12 @@
       "pr": "https://github.com/rocq-prover/rocq/pull/22624",
       "benefit": "Addresses the universe-checking inconsistency already reproduced against locked Rocq 9.3.0 and the dependency-source exposure outside the authored-source lexical restriction.",
       "reviewed_head": "fef0f3b5dc8274d87b0d59001115bb09075244db",
-      "review": "Existing upstream PR, not a new implementation commission. It fixes issue 22287 and includes bug_22287.v; the observed milestone is 9.3.1. The locked compiler reports the published reproducer closed under the global context, while its checker rejects that object. That one rejection does not establish absence of the defect.",
-      "next_action": "Replay bug_22287.v on the release carrying the [R-2 backport](#upstream-r-2) before changing the prover lock or local restrictions.",
+      "review": "Existing upstream PR, not a new implementation commission. It fixes issue 22287 and includes bug_22287.v; it shipped in Rocq 9.3.1. On the local 9.3.1 candidate switch, bug_22287.v passed compilation as well as nonrecursive and recursive kernel checking with no axioms.",
+      "next_action": "Complete hosted Q45-ii adoption of Rocq 9.3.1 before changing the production prover lock or retiring local restrictions.",
       "evidence": [
         "[The prover lock guide](../../tools/opam/README.md) records the locked-version reproduction, current mitigations and residual dependency exposure.",
         "[Issue 22287](https://github.com/rocq-prover/rocq/issues/22287) is the existing report; do not open a duplicate. Acceptance retains the current exact audits and requires qualified release adoption.",
-        "[PR 23012](https://github.com/rocq-prover/rocq/pull/23012/commits) carries the fix on v9.3."
+        "[PR 23012](https://github.com/rocq-prover/rocq/pull/23012/commits) carries the fix into Rocq 9.3.1, verified locally in the [9.3.1 regression record](evidence/opam-20261224/rocq-regressions.md)."
       ],
       "proposed_on": "2026-10-22",
       "priority": "highest",
