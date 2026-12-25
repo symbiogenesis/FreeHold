@@ -47,15 +47,12 @@ new opam solution. Cargo still
 builds transitive libraries required by the two selected crate graphs.
 
 The December 2026 refresh keeps the upstream source revisions and the standalone
-lock's exact dependency graph. The refreshed standalone executor and authored
-driver both passed locked native release builds with Rust 1.99.1. Rebuild both
-with the shared Rust 1.100.1 pin before qualifying the updated campaign.
-The shipped registry license files were read for all changed crates. `byteorder`,
-`memchr` and `walkdir` offer MIT or the Unlicense. The updated regular-expression
-crates, `smallvec`, `unicode-segmentation`, `hashbrown`, Serde crates and
-`siphasher` offer MIT or Apache-2.0. `zerocopy` and `zerocopy-derive` also
-offer BSD-2-Clause. These crates are external build inputs for the optional
-campaign. [License inventory](../../THIRD-PARTY.md#sail-agent-assistance-references)
+lock's exact dependency graph. The authored driver uses Cargo's updated
+resolution, including the new target-specific dependencies of `getrandom`.
+The standalone executor and driver both passed locked aarch64 Linux release
+builds with Rust 1.101.0 and the pinned Z3 library. The complete optional
+campaign still needs qualification against these builds.
+[License inventory](../../THIRD-PARTY.md#sail-agent-assistance-references)
 
 The Isla lock override still carries two RustSec advisories, as OSV listed them
 on 2026-10-20: rand 0.7.3

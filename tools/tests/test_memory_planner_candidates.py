@@ -74,6 +74,22 @@ def pinned_source_url() -> None:
         raise AssertionError("accepted a non-GitHub source or a moving revision")
 
 
+def bridge_call_and_output_are_bound() -> None:
+    source = (TOOLS.parent / candidates.BRIDGE_PATH).read_bytes()
+    adapted = candidates._adapt_bridge(source)
+    ensure(adapted.count(b"coreba::pool::with_pool(1, 0, move || {") == 1
+           and adapted.count(b"algo::idealloc(jobs, 1.0, 0, iterations, 0, false)") == 1
+           and b"output\n    })?;\n    fs::write(&args[2], output)?;" in adapted,
+           "only encoded rows may leave the worker")
+    for drift in (source.replace(b"algo::idealloc", b"algo::other"),
+                  source.replace(b"fs::write", b"write"), source + source):
+        try:
+            candidates._adapt_bridge(drift)
+        except ValueError:
+            continue
+        raise AssertionError("accepted a changed or ambiguous bridge")
+
+
 def override_copy_and_early_refusal() -> None:
     upstream = ('version = 3\n[[package]]\nname = "crate"\nversion = "1.0.0"\n'
                 'source = "registry+https://github.com/rust-lang/crates.io-index"\n'
@@ -256,6 +272,7 @@ def cases() -> list[Case]:
     return [Case("dependency archive and unpacked-source tampering refused", dependency_archive_and_source_identity),
             Case("idealloc pin manifest schema leaves Rust to its owner", pin_manifest_schema_is_current),
             Case("idealloc source follows the pinned GitHub repository and commit", pinned_source_url),
+            Case("idealloc bridge binds the worker call and output", bridge_call_and_output_are_bound),
             Case("idealloc override preserves source and refuses drift before installers", override_copy_and_early_refusal),
             Case("Rust component digest mismatch refused before install", rust_component_digest_mismatch_is_refused),
             Case("invalid baseline skips optional setup", invalid_baseline_skips_setup),

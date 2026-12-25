@@ -1,8 +1,8 @@
 # Optional static-memory candidate generators
 
 The portable planner can consume the real pinned
-[idealloc](https://github.com/pxanthopoulos/idealloc/tree/3b7eb67f234905ebccb90e252b220189770c9dcb)
-implementation as an untrusted candidate generator. Its original algorithm runs
+[idealloc](https://github.com/pxanthopoulos/idealloc/tree/ded85a7555f893c7e5f277d8b0911d5d6a7e3165)
+implementation as an untrusted candidate generator. The seeded algorithm runs
 through ArenaPlan's [Rust bridge](https://github.com/symbiogenesis/ArenaPlan/blob/15122b21d52f42e34505302e9380300318775154/arenaplan/native/idealloc/bridge.rs).
 The [portable checker](../portable-memory-planner.md) checks every returned identity,
 offset and original constraint before selecting a result. Failure, timeout,
@@ -20,15 +20,20 @@ python tools/run.py test --only memory_planner_candidates
 
 The runner selects the native guest lane. The build, Rust installation, Cargo
 cache and evidence live beneath that lane's `memory-planner-idealloc` directory.
-The idealloc sources stay outside the checkout. The mirror supplies the original
-commit and every fetched file must match its pinned hash. The exact revision, source
+The idealloc sources stay outside the checkout. Every file fetched from the
+selected fork must match its pinned hash. The exact revision, source
 file hashes and reviewed MIT license are in the
 [pin manifest](../../../tools/memory-planner/idealloc.json). The upstream copyright
 and permission notice remain in the downloaded workspace. Registry dependency
 licenses and source identities are recorded separately in the build receipt.
 
-The bridge is the only added upstream binary target. The downloaded upstream
-algorithms and dependency lock remain unchanged. A fresh native build copy uses
+The [build adapter](../../../tools/vos/cli/memory_planner_candidates.py#_adapt_bridge)
+changes the ArenaPlan bridge in the private build copy. It runs the algorithm
+and encodes the placement on one worker because the reference-counted
+placement cannot cross threads. Only the output string leaves the worker.
+The build receipt identifies both the original and compiled bridge sources.
+The downloaded upstream algorithms and dependency lock remain unchanged.
+A fresh native build copy uses
 the qualified [Cargo override](../../../tools/memory-planner/idealloc.Cargo.lock)
 declared by the pin manifest; Cargo builds only `coreba` and the bridge.
 
@@ -110,9 +115,11 @@ adjacent intervals remain disjoint and every original overlapping pair still
 overlaps. Logical time is compressed, while byte sizes remain exact. The
 conversion tests include adjacent, nested, crossing and large-endpoint cases.
 
-The pinned algorithm is stochastic. Its proposed offsets and time can vary;
-the library does not convert a random proposal into a deterministic-result
-claim. The iteration parameter and subprocess timeout are explicit. The timeout
+The bridge selects seed zero and disables progress output. On aarch64 Linux
+with the pinned Rust compiler, two runs of the [fixed fixture](../retained-evidence/dependencies-20261019/memory-planner/idealloc.json)
+reproduced its recorded offsets. The portable checker accepted the result.
+The malformed job, iteration, identity and overlap controls all refused.
+The iteration parameter and subprocess timeout are explicit. The timeout
 limits candidate execution, independently of compilation and downloads. One
 Rayon worker limits the upstream's large per-worker virtual stack reservation.
 This does not establish a resident-memory bound or a worst-case execution time.
@@ -138,8 +145,8 @@ ordinary checked fallback remains available.
 Elapsed values are measurements from the current run, including the indicated
 Python checking work. These synthetic traces are not the paper's benchmark
 suite, a composed FreeHold roster, target timing evidence, or a demonstration
-of the upstream paper's large-instance scaling claims. Repeated execution may
-change timings and stochastic candidates. The
+of the upstream paper's large-instance scaling claims. Timings may vary
+across runs. The
 [existing scaling and transformation experiments](experiments.md)
 remain separate artifacts and predate this adapter.
 

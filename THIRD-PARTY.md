@@ -180,16 +180,26 @@ the target image.
 
 The [candidate integration](docs/implementation/static-memory/candidates.md)
 fetches idealloc's `coreba` implementation at the revision and source hashes in
-[its manifest](tools/memory-planner/idealloc.json). The [mirror](https://github.com/pxanthopoulos/idealloc/tree/3b7eb67f234905ebccb90e252b220189770c9dcb)
-supplies the original Git commit. Its [MIT license](https://github.com/pxanthopoulos/idealloc/blob/3b7eb67f234905ebccb90e252b220189770c9dcb/LICENSE)
+[its manifest](tools/memory-planner/idealloc.json). The [selected fork](https://github.com/pxanthopoulos/idealloc/tree/ded85a7555f893c7e5f277d8b0911d5d6a7e3165)
+supplies the seeded algorithm. Its [MIT license](https://github.com/pxanthopoulos/idealloc/blob/ded85a7555f893c7e5f277d8b0911d5d6a7e3165/LICENSE)
 was reviewed and matches the pinned hash. It stays with the fetched source. ArenaPlan supplies the
-[Rust bridge](https://github.com/symbiogenesis/ArenaPlan/blob/15122b21d52f42e34505302e9380300318775154/arenaplan/native/idealloc/bridge.rs). The Rust toolchain is installed from the same
-hash-pinned 1.100.1 component archives as the optional Isla tools, whose license
+[Rust bridge](https://github.com/symbiogenesis/ArenaPlan/blob/15122b21d52f42e34505302e9380300318775154/arenaplan/native/idealloc/bridge.rs).
+The private build adapts its Apache-2.0 call site to the selected worker pool.
+The Rust toolchain is installed from the same
+hash-pinned 1.101.0 component archives as the optional Isla tools, whose license
 reading is recorded under [Sail agent assistance references](#sail-agent-assistance-references).
 Rust tooling, Cargo dependencies, caches, source and executables stay in the
 native guest lane; their individual licenses and pinned dependency closure
 remain applicable. This is an untrusted candidate producer, not code installed
 in a FreeHold image.
+
+The 2026-12-24 review checked the changed idealloc crates against the
+[Cargo lock](tools/memory-planner/idealloc.Cargo.lock). `byteorder` and
+`memchr` offer MIT or the Unlicense. The other updates offer MIT or Apache-2.0.
+`pathfinder_simd` omits its license files from the archive. The selected
+revision supplies the [MIT](https://github.com/servo/pathfinder/blob/c1baff34ca00e0fa77d9f5ca015dbbdc0b5268c0/LICENSE-MIT)
+and [Apache](https://github.com/servo/pathfinder/blob/c1baff34ca00e0fa77d9f5ca015dbbdc0b5268c0/LICENSE-APACHE)
+instruments.
 
 The [certificate integration](docs/implementation/static-memory/certificates.md)
 fetches `lrat_isa` and CaDiCaL using [its pinned manifest](tools/memory-planner/certificates.json).
@@ -1329,7 +1339,7 @@ and its verbatim notice have an explicit BSD-2-Clause entry in the
 | OCaml LSP/JSON-RPC 1.28.1 | [ocaml-lsp LICENSE.md](https://github.com/ocaml/ocaml-lsp/blob/1.28.1/LICENSE.md), ISC, read from the pinned archive on 2026-11-08 | Optional protocol libraries built in the private LSP prefix, without changing the shared opam switch. |
 | topkg 1.1.1 and uutf 1.0.4 | Their selected release license texts, ISC; topkg's read from the 1.1.1 archive on 2026-09-29 | Optional LSP build dependencies, built in the same private prefix. |
 | ppx_yojson_conv_lib v0.17.0 | Selected release `LICENSE.md`, MIT | Optional LSP JSON support; source/archive hashes are recorded by its build recipe. |
-| Rust 1.100.1 and SHA2 | Rust core license texts (`COPYRIGHT`, `LICENSE-APACHE`, `LICENSE-MIT`), read in the 1.100.1 component archives on 2026-12-13, and sha2 0.8.2 license texts; MIT OR Apache-2.0. Cargo's `LICENSE-THIRD-PARTY` in the same archives (SHA-256 `cbc759b1f17a2ac38fe3eb9e9563b1a08ba0f900611c49faaf68b46907b6d898`) lists the terms of libraries linked into the Cargo binary, including OpenSSL, libgit2 (GPL-2.0 with its linking exception), libssh2 and libcurl; they govern that tool binary, not its build outputs. The rustc archives, whose notice files are byte-identical for both targets, were read on 2026-12-13. The compiler links the LLVM 23.1 library the archive ships (`lib/libLLVM.so.23.1-rust-1.100.1-stable`), which `share/doc/rust/COPYRIGHT.html` (SHA-256 `d5a611d33c23248dec086ca86ce6123ecfc26b2b9666e34beaa4dda012d53e4b`) lists as Apache-2.0 WITH LLVM-exception AND NCSA; that governs the compiler binary. `share/doc/rust/COPYRIGHT-library.html` (SHA-256 `626556344c12679d7cab2c1aa2ce80de01937b62c2c88c62f0650a469be18799`) gives the standard library's terms, Apache-2.0 OR MIT with Unicode-3.0 and BSD-2-Clause file exceptions, and the notices of the out-of-tree crates used to build it; the standard-library parts linked into a build output carry those notices | Optional lane-local Rust build tool, installed from the component archives the [shared Rust pin](tools/rust-toolchain.json) fixes for these tools and the [idealloc candidate build](#optional-static-memory-research-tools), and authored-driver dependency. Locked transitive Cargo sources remain native build inputs, not tracked source or normal host-gate prerequisites. Distribution of a resulting executable must retain the applicable dependency notices, including those `COPYRIGHT-library.html` lists for the standard-library parts linked into it. |
+| Rust 1.101.0 and SHA2 | Rust core license texts (`COPYRIGHT`, `LICENSE-APACHE`, `LICENSE-MIT`), read in the 1.101.0 component archives on 2026-12-24, and sha2 0.8.2 license texts; MIT OR Apache-2.0. Cargo's `LICENSE-THIRD-PARTY` in the same archives (SHA-256 `cbc759b1f17a2ac38fe3eb9e9563b1a08ba0f900611c49faaf68b46907b6d898`) lists the terms of libraries linked into the Cargo binary, including OpenSSL, libgit2 (GPL-2.0 with its linking exception), libssh2 and libcurl; they govern that tool binary, not its build outputs. The rustc archives, whose notice files are byte-identical for both targets, were read on 2026-12-24. The compiler links the LLVM 23.1 library the archive ships (`lib/libLLVM.so.23.1-rust-1.101.0-stable`), which `share/doc/rust/COPYRIGHT.html` (SHA-256 `52bbaa39ec86b32565e411ba7240111acc0a48c4fc38037bcc1776e500f8f7d3`) lists as Apache-2.0 WITH LLVM-exception AND NCSA; that governs the compiler binary. `share/doc/rust/COPYRIGHT-library.html` (SHA-256 `6ff267b906703be75054cd9148037ad347f3afa78f189108e60bd9933a0e3766`) gives the standard library's terms, Apache-2.0 OR MIT with Unicode-3.0 and BSD-2-Clause file exceptions, and the notices of the out-of-tree crates used to build it; the standard-library parts linked into a build output carry those notices | Optional lane-local Rust build tool, installed from the component archives the [shared Rust pin](tools/rust-toolchain.json) fixes for these tools and the [idealloc candidate build](#optional-static-memory-research-tools), and authored-driver dependency. Locked transitive Cargo sources remain native build inputs, not tracked source or normal host-gate prerequisites. Distribution of a resulting executable must retain the applicable dependency notices, including those `COPYRIGHT-library.html` lists for the standard-library parts linked into it. |
 | LLVM libclang 21.1.8 | Installed `libclang1-21` 21.1.8-6ubuntu1 copyright and [release license](https://github.com/llvm/llvm-project/blob/2078da43e25a4623cab2d0d60decddf709aaea28/LICENSE.TXT); Apache-2.0 WITH LLVM-exception with its separately licensed third-party/legacy notices | Optional system-provided compiler AST API called through standard-library ctypes, separate from the compiler-development gitlink. No LLVM source or binary is redistributed in this tree. Exact selected tool/library bytes enter the qualification receipt. |
 
 The 2026-12-24 [QuickChick candidate](tools/opam/README.md#rocq-dependency-refresh)
@@ -1384,8 +1394,13 @@ files' LGPL-2.1 linking-exception notices are identified in the
 [license receipt](docs/implementation/retained-evidence/dependencies-20261019/licenses/ppxlib.json).
 Only the lock and qualification metadata are conveyed here.
 
-The changed Cargo packages in the authored driver and optional standalone Isla
-locks were read from their checksum-verified release archives on 2026-10-19.
+The 2026-12-24 review checked each changed standalone Isla and driver crate
+against the Cargo checksum. Their licenses offer MIT or Apache-2.0, except
+Tokio (MIT) and r-efi (MIT, Apache-2.0 or LGPL-2.1-or-later). The
+[r-efi AUTHORS file](https://github.com/r-efi/r-efi/blob/c0371abfefa6e779867c378f62f750747e320ca9/AUTHORS)
+contains its MIT grant. These packages remain private development inputs.
+The October readings below describe their respective earlier locks.
+
 The [license census](docs/implementation/retained-evidence/dependencies-20261019/licenses/cargo.json)
 records each archive checksum, package expression and own notice-file hashes.
 The [exact-lock OSV reading](docs/implementation/retained-evidence/dependencies-20261019/licenses/cargo-osv.json)

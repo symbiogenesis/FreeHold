@@ -18,10 +18,10 @@
   },
   "producer": {
     "repository": "https://github.com/arminbiere/cadical",
-    "commit": "6b3d70b9ce00ecbce3f829bab76d185f0e92618c",
+    "commit": "601d873c26b9061c6f35a5a39d59a18ed175010e",
     "license": "MIT",
-    "license_reviewed": "2026-12-13",
-    "license_sha256": "9caaed67d8cd9d1c0744ad533b3ed95af756aa54c0402e38746be1f85a4e176c",
+    "license_reviewed": "2026-12-24",
+    "license_sha256": "ffdacc41418248f2ed3b84b758e555e0d991ad2e17b7bb8a814b737cec9598de",
     "role": "untrusted LRAT producer; exit status alone never establishes infeasibility"
   }
 }
