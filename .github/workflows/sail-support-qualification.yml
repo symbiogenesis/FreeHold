@@ -10,6 +10,10 @@ on:
         description: Exact full main commit at dispatch (empty selects dispatch SHA)
         type: string
         default: ""
+      opam_candidate:
+        description: Test the reviewed Rocq 9.3.1 replay lock instead of the production base
+        type: boolean
+        default: false
       title:
         description: Optional human-readable run label
         type: string
@@ -26,6 +30,7 @@ env:
   PYTHONUTF8: "1"
   PYTHONUNBUFFERED: "1"
   TESTED_REVISION: ${{ inputs.revision || github.sha }}
+  SAIL_SUPPORT_OPAM_CANDIDATE: ${{ toJSON(inputs.opam_candidate) }}
   UV_PROJECT_ENVIRONMENT: out/venv-linux
 jobs:
   plan:
