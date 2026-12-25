@@ -539,13 +539,24 @@ Checks against a `RECIPE` switch pass `--recipe`. The
 published QuickChick release in its own switch. Default checks require the
 qualified lock's commit in the provisioned switch.
 
+For a recipe build, `quickchick properties --recipe` first runs
+[ReleaseExtraction.v](../quickchick/ReleaseExtraction.v). The probe requires
+output from a universe-polymorphic Simple IO application and a passing
+QuickChick check of subtraction, integer conversions and large-range draws.
+Both properties and seeded mutation runs omit the pinned switch's `Nat.sub`
+override in the [staged copy](../vos/cli/quickchick.py#stage_properties)
+of [Properties.v](../quickchick/Properties.v). Both retain its fixed seed.
+
 - **Build job:** Builds the candidate switch, runs `quickchick check` and
   `quickchick properties`, and exports the switch (uploading the export only if all checks
   pass).
 - **Import job:** On a separate runner, verifies the build job's export SHA-256, imports it
   into a fresh root using [the lock guide's](../opam/README.md) create-and-import form,
   runs `quickchick check`, and verifies the exit code, installed package closure, and
-  pin URLs/commits (recording any re-export byte difference as an observation).
+  pin URLs/commits. For the released recipe, the importer restores the compiler
+  invariant from the recipe with `opam switch set-invariant --no-action`, leaving
+  the imported packages unchanged. The import check requires a byte-identical
+  re-export. Historical pinned recipes record byte differences as observations.
 - **Seed jobs (when `base_revision` is supplied):** One base run and two candidate runs
   each build their switch in a fresh root, list the sampled population with `seed list`,
   and run `seed coq --quickchick --sample N` over `seed`'s default subject. The route
@@ -604,6 +615,16 @@ workflow, `bootstrap_instrument.py`, `instrument_route.py`, `opam_client.py`, `g
 from a passing run's artifact, its SHA-256 equal to the artifact's. That landing copies
 `report.json` and any failing step's text log, at their `out/instrument-ci/` paths,
 under `docs/implementation/retained-evidence/`, each cited with its SHA-256.
+
+For the [release candidate](../opam/README.md#rocq-dependency-refresh), select
+`build=recipe`, `sample=20` and a `base_revision` on main whose QuickChick lock
+matches the candidate's qualified lock. The base runs `INSTALL`. The build,
+import and both candidate seed jobs must use the same unpinned package versions.
+The reader checks the uploaded re-export against the build's export digest.
+The [closing checks](../vos/cli/instrument_ci.py#_release_refusals) require
+all three seed journals to account for the full sample with matching verdicts.
+An undecided case or a difference needs review before adoption. A run without a
+base can still diagnose the build, extraction, properties and import.
 
 ## Sail runtime qualification
 

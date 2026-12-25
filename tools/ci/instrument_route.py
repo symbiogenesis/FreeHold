@@ -78,8 +78,7 @@ RECEIPT = "receipt.json"
 PLAN = "plan.json"
 REPORT = "report.json"
 PROGRESS = "progress.log"
-# The build job's export, staged once every check on its switch passed, and the import
-# job's re-export, an observation beside it.
+# The build job's export and the independent import job's re-export.
 EXPORT = "export/quickchick.lock"
 REEXPORT = "export/reexport.lock"
 # Where `seed coq --quickchick` journals its verdicts under the root's build tree: the
@@ -1147,9 +1146,7 @@ def pins_of(closure: Sequence[Package]) -> dict[str, tuple[str, str]]:
 
 def compare_import(build: dict[str, object], imported: dict[str, object],
                    run_id: str) -> dict[str, object]:
-    """Whether the import job's switch is the build's: decided by `quickchick check`'s
-    exit 0 on it, the installed closure and each pin's URL and commit, with the byte
-    difference of its re-export recorded as an observation and nothing more."""
+    """Check source identities and require an exact re-export for the released recipe."""
     reasons: list[str] = []
     if build.get("job") != "build":
         reasons.append(f"the build receipt names job {build.get('job')!r}")
@@ -1185,6 +1182,11 @@ def compare_import(build: dict[str, object], imported: dict[str, object],
         reasons.append(f"the pins differ: the build's {pins_of(built)}, the import's "
                        f"{pins_of(taken)}")
     observed = imported.get("reexport")
+    if build.get("flag") == "--recipe" and any(
+            p.name == "coq-quickchick" and not p.pin for p in built or []):
+        record = as_object(observed) if isinstance(observed, dict) else {}
+        if record.get("identical") is not True or record.get("sha256") != exported.get("sha256"):
+            reasons.append("the released recipe's re-export must match the build byte for byte")
     return {"verdict": PASSED if not reasons else FAILED, "reasons": reasons,
             "check": check, "closure_equal": closure_equal, "pins_equal": pins_equal,
             "pins": {name: {"url": url, "commit": commit}

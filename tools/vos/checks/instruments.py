@@ -111,10 +111,11 @@ INSTRUMENTS: tuple[Instrument, ...] = (
                gallina.QUICKCHICK_SWITCH, gallina.QUICKCHICK_ROCQ_VERSION,
                (f"{RIG}/{gallina.RANDOMIZED}", f"{RIG}/{gallina.EXHAUSTIVE}"),
                support=True),
-    # The same two in the candidate QuickChick switch.
+    # The candidate properties run also checks the release's own extraction.
     Instrument("quickchick properties --recipe", "tools/vos/cli/quickchick.py",
                gallina.QUICKCHICK_RECIPE_SWITCH, gallina.QUICKCHICK_RECIPE_ROCQ_VERSION,
-               (f"{RIG}/{gallina.RANDOMIZED}", f"{RIG}/{gallina.EXHAUSTIVE}")),
+               (f"{RIG}/{gallina.RANDOMIZED}", f"{RIG}/{gallina.EXHAUSTIVE}",
+                f"{RIG}/{gallina.RELEASE_EXTRACTION}")),
     Instrument("seed coq --quickchick --recipe", "tools/vos/cli/quickchick.py",
                gallina.QUICKCHICK_RECIPE_SWITCH, gallina.QUICKCHICK_RECIPE_ROCQ_VERSION,
                (f"{RIG}/{gallina.RANDOMIZED}", f"{RIG}/{gallina.EXHAUSTIVE}"),

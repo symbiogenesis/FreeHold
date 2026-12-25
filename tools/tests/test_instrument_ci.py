@@ -18,7 +18,7 @@ from unittest.mock import patch
 
 from ci import instrument_route as route
 from tests.harness import Case, ensure, sandbox_tree
-from tests.test_instrument_route import _artifacts, _commit, _git, _peaked_steps
+from tests.test_instrument_route import _artifacts, _commit, _git, _journal, _mutant, _peaked_steps
 from vos import fanout_ci
 from vos.cli import instrument_ci as reader
 
@@ -474,6 +474,68 @@ def _reader_decides_a_refused_plan() -> None:
                "each artifact is saved and extracted under out/instrument-ci/<run id>/")
 
 
+def _released_recipe_needs_seeded_evidence() -> None:
+    """A successful diagnostic run alone cannot replace the qualified QuickChick lock."""
+    with _repository() as (root, commits), tempfile.TemporaryDirectory() as scratch:
+        base = commits["tip"]
+        tip = _commit(root, {route.QUICKCHICK: 'RECIPE_VERSION = "2.2.1"\n'
+                                               'RECIPE_SIMPLE_IO = "1.12.0"\n'}, "recipe")
+        packages = [{"name": "coq-quickchick", "version": "2.2.1"},
+                    {"name": "rocq-simple-io", "version": "1.12.0"}]
+        edits: dict[str, dict[str, object]] = {
+            name: {"closure": packages}
+            for name in ("build", "import", "seed-candidate-1", "seed-candidate-2")}
+        edits["seed-base"] = {"recipe": "INSTALL", "flag": ""}
+        lock = b'opam-version: "2.0"\ncompiler: ["ocaml-base-compiler.5.4.1"]\n'
+        digest = hashlib.sha256(lock).hexdigest()
+        edits["build"]["export"] = {"sha256": digest}
+        edits["import"]["import_source"] = {"sha256": digest}
+        edits["import"]["reexport"] = {"sha256": digest, "identical": True}
+        journal = _journal(*[(_mutant(f"swap/{i}", i, "a", "b"), "killed", "refuted")
+                             for i in range(1, route.FULL_SAMPLE + 1)], whole=100, close=0)
+        artifacts = Path(scratch)
+        _artifacts(artifacts, candidate=tip, base=base, edits=edits, run_id="9",
+                   journals={f"seed-{name}": journal for name in route.SEED_RUNS})
+        paths = {key: artifacts / route.artifact_name(key, base if key == "seed-base" else tip)
+                 for key in edits}
+        reexport = paths["import"] / route.REEXPORT
+        reexport.parent.mkdir()
+        reexport.write_bytes(lock)
+        report = route.join(artifacts, {job: {"result": "success"} for job in route.JOB_STEPS}, "9")
+        request = route.as_object(report["request"])
+
+        def issues() -> list[str]:
+            return reader._release_refusals(root, tip, request, report, paths)
+
+        refused = issues()
+        ensure(not refused, f"the released recipe and matching seed runs were refused: {refused}")
+        reexport.write_bytes(lock.split(b"compiler:")[0])
+        ensure(bool(issues()), "a missing compiler block escaped the re-export check")
+        reexport.write_bytes(lock)
+        request["base_revision"] = ""
+        ensure(bool(issues()), "an unseeded diagnostic run qualified the recipe")
+        request["base_revision"] = base
+        comparison = route.as_object(report["seed"])
+        for field in ("base_differences", "candidate_differences", "other_verdicts"):
+            comparison[field] = ["changed"]
+            ensure(bool(issues()), f"{field} went unexamined")
+            comparison[field] = []
+        runs = route.as_object(comparison["runs"])
+        candidate = route.as_object(runs["candidate-2"])
+        candidate["undecided"] = 1
+        ensure(bool(issues()), "an undecided mutant was accepted")
+        candidate["undecided"] = 0
+        paths["seed-candidate-1"] = paths["seed-base"]
+        ensure(bool(issues()), "the pinned base stood in for a candidate")
+        paths["seed-candidate-1"] = artifacts / route.artifact_name("seed-candidate-1", tip)
+        for name in ("build", "import", "seed-candidate-1", "seed-candidate-2"):
+            path = paths[name] / route.RECEIPT
+            receipt = route.load_json(path) or {}
+            receipt["closure"] = [packages[0], {**packages[1], "pin": "unexpected"}]
+            path.write_text(json.dumps(receipt), encoding="utf-8")
+        ensure(bool(issues()), "matching source pins passed for published releases")
+
+
 def _reader_reproduces_and_compares() -> None:
     with _repository() as (root, commits), tempfile.TemporaryDirectory() as scratch:
         tip = commits["tip"]
@@ -632,6 +694,7 @@ def cases() -> list[Case]:
             Case("closing-commit-refusals", _closing_commit_refusals),
             Case("input-refusals", _input_refusals),
             Case("reader-decides-a-refused-plan", _reader_decides_a_refused_plan),
+            Case("released-recipe-needs-seeded-evidence", _released_recipe_needs_seeded_evidence),
             Case("reader-reproduces-and-compares", _reader_reproduces_and_compares),
             Case("reader-prints-each-peak", _reader_prints_each_peak),
             Case("fanout-never-runs-the-route", _fanout_never_runs_the_route)]

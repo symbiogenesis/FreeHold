@@ -1046,7 +1046,7 @@ def _closure(pin: str = "git+https://github.com/QuickChick/QuickChick.git#3d4d6c
 
 
 def _import_comparison() -> None:
-    build: dict[str, object] = {"job": "build", "run_id": RUN_ID, "switch": "s",
+    build: dict[str, object] = {"job": "build", "run_id": RUN_ID, "switch": "s", "flag": "--recipe",
                                 "closure": _closure(), "export": {"sha256": "f" * 64}}
     imported: dict[str, object] = {
         "job": "import", "switch": "s", "closure": list(reversed(_closure())),
@@ -1061,6 +1061,15 @@ def _import_comparison() -> None:
                "commit": "3d4d6c0e9f"},
            f"an equal closure, pins and a passing check decide; a re-export that differs "
            f"is an observation: {found!r}")
+    releases = [{"name": "coq-quickchick", "version": "2.2.1"}]
+    candidate = build | {"closure": releases}
+    for observation, expected in (({}, route.FAILED),
+                                  ({"identical": False, "sha256": "f" * 64}, route.FAILED),
+                                  ({"identical": True, "sha256": "e" * 64}, route.FAILED),
+                                  ({"identical": True, "sha256": "f" * 64}, route.PASSED)):
+        rebuilt = imported | {"closure": releases, "reexport": observation}
+        ensure(route.compare_import(candidate, rebuilt, RUN_ID)["verdict"] == expected,
+               f"a release requires an exact independent re-export: {observation}")
     cases: list[tuple[dict[str, object], dict[str, object], str]] = [
         ({}, {"steps": {"check": {"verdict": route.FAILED}}}, "not exit 0"),
         ({}, {"closure": [*_closure(), {"name": "extra", "version": "1", "pin": ""}]},

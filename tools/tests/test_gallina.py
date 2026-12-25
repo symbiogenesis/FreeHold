@@ -544,6 +544,63 @@ def _the_randomized_harness_compiles_its_closure_alone() -> None:
            f"the report must carry the seed and the walks: {output.getvalue()}")
 
 
+def _the_recipe_tests_upstream_extraction() -> None:
+    """The candidate runs both probes before properties and uses upstream subtraction in seed."""
+    rig = env.OPAM_LOCKS.parent / "quickchick"
+    drawn = (rig / gallina.RANDOMIZED).read_text(encoding="utf-8")
+    files = {"proofs/A.v": _A,
+             f"{gallina.HARNESS_DIR}/{gallina.RANDOMIZED}": drawn,
+             f"{gallina.HARNESS_DIR}/{gallina.EXHAUSTIVE}": _DECLARED_WALK,
+             f"{gallina.HARNESS_DIR}/{gallina.RELEASE_EXTRACTION}":
+                 (rig / gallina.RELEASE_EXTRACTION).read_text(encoding="utf-8")}
+    release = gallina.Prover(gallina.QUICKCHICK_RECIPE_SWITCH, ("rocq", "c"))
+    locked = gallina.Prover(gallina.QUICKCHICK_SWITCH, ("rocq", "c"))
+    marker = "polymorphic extraction passed\n"
+    passed = "+++ Passed 32 tests\n"
+    compiled: list[str] = []
+
+    def compile_one(found: gallina.Prover, work: Path, source: Path
+                    ) -> subprocess.CompletedProcess[str]:
+        compiled.append(source.name)
+        if source.name == gallina.RELEASE_EXTRACTION:
+            return answer
+        if source.name == gallina.RANDOMIZED:
+            text = source.read_text(encoding="utf-8")
+            ensure((text == drawn) == (found == locked)
+                   and ("Extract Constant Nat.sub" in text) == (found == locked)
+                   and gallina.seed(source) == gallina.seed(rig / gallina.RANDOMIZED),
+                   f"wrong subtraction or seed for {found.switch}")
+        said = ('= ["prop_w 9 9 0 -"] : list string\n' if source.name == gallina.EXHAUSTIVE
+                else passed)
+        return subprocess.CompletedProcess([], 0, said, "")
+
+    with (_tree(files) as td, tempfile.TemporaryDirectory(prefix="vos-work-") as wd,
+          patch.object(gallina, "compile_one", side_effect=compile_one),
+          patch.object(quickchick, "_held", return_value=(
+              release.switch, quickchick.RECIPE_VERSION, release, [])),
+          redirect_stdout(io.StringIO())):
+        root, work = Path(td), Path(wd) / "gallina"
+        for code, message, expected in ((0, marker, 1), (0, passed, 1),
+                                         (0, marker + "*** Failed\n", 1),
+                                         (1, marker + passed, 1), (0, marker + passed, 0)):
+            compiled.clear()
+            answer = subprocess.CompletedProcess([], code, message, "")
+            result = quickchick._properties(argparse.Namespace(recipe=True), Mock(), root, work)
+            ensure(result == expected and compiled[0] == gallina.RELEASE_EXTRACTION
+                   and (gallina.RANDOMIZED in compiled) == (expected == 0),
+                   f"release probe exit {code}, {message!r}: {result}, {compiled}")
+        for prover in (locked, release):
+            compiled.clear()
+            got, why = seed._quickchick_baseline(root, prover, work, gallina.RANDOMIZED)
+            ensure(got == [] and gallina.RANDOMIZED in compiled
+                   and gallina.RELEASE_EXTRACTION not in compiled, f"{prover.switch}: {why}")
+        original = root / gallina.HARNESS_DIR / gallina.RANDOMIZED
+        ensure(original.read_text(encoding="utf-8") == drawn, "staging changed the source")
+        original.write_text(drawn * 2, encoding="utf-8")
+        ensure(bool(quickchick.stage_properties(root, work, release)),
+               "a second extraction override must stop the trial")
+
+
 def _the_randomized_half_refuses_what_does_not_replay_or_hold() -> None:
     """A drawn harness fixing no seed is refused before anything compiles, a drawn
     harness that does not build is a build failure rather than sets that failed, and a
@@ -1181,6 +1238,7 @@ def cases() -> list[Case]:
              _the_randomized_support_is_built_for_that_half_alone),
         Case("the randomized harness compiles its closure alone",
              _the_randomized_harness_compiles_its_closure_alone),
+        Case("the recipe tests upstream extraction", _the_recipe_tests_upstream_extraction),
         Case("the randomized half refuses what does not replay or hold",
              _the_randomized_half_refuses_what_does_not_replay_or_hold),
         Case("instrument commands report a stopped compile and its source",
