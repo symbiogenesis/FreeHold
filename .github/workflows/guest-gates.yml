@@ -18,7 +18,7 @@
 # or else with the checked-out revision.
 
 name: guest-gates
-run-name: ${{ format('{0}:{1}', github.workflow, inputs.title || inputs.revision || github.sha) }}
+run-name: ${{ format('{0}:{1}{2}', github.workflow, inputs.opam_candidate && 'opam-candidate-' || '', inputs.title || inputs.revision || github.sha) }}
 
 on:
   workflow_dispatch:
@@ -37,6 +37,10 @@ on:
         default: all
       cold:
         description: Install toolchains cold and recompile/recheck every proof
+        type: boolean
+        default: false
+      opam_candidate:
+        description: Qualify the Q45 Sail and Rocq snapshots in all three cold lanes
         type: boolean
         default: false
       reading_base:
@@ -59,7 +63,8 @@ env:
   PYTHONUTF8: "1"
   PYTHONUNBUFFERED: "1"
   GUEST_REVISION: ${{ inputs.revision || github.sha }}
-  GUEST_COLD: ${{ inputs.cold == true || github.event.schedule == '23 4 1 * *' }}
+  GUEST_COLD: ${{ inputs.cold == true || inputs.opam_candidate == true || github.event.schedule == '23 4 1 * *' }}
+  GUEST_OPAM_CANDIDATE: ${{ inputs.opam_candidate == true }}
   # GNU time's figures for each command, including the peak resident memory of its
   # largest process, which sizes the proof gate's kernel workers.
   GUEST_TIME: 'real %e\nuser %U\nsys %S\nmaxrss_kb %M'
@@ -86,7 +91,7 @@ jobs:
         env:
           REQUESTED_LANES: ${{ inputs.lanes }}
           GUEST_EVENT: ${{ github.event_name }}
-          FORCE_ALL: ${{ github.event_name == 'schedule' || inputs.cold == true || inputs.reading_base != '' || github.run_attempt > 1 }}
+          FORCE_ALL: ${{ github.event_name == 'schedule' || inputs.cold == true || inputs.opam_candidate == true || inputs.reading_base != '' || github.run_attempt > 1 }}
         run: |
           lanes="$REQUESTED_LANES"
           if [[ "$GUEST_EVENT" != workflow_dispatch ]]; then
@@ -266,12 +271,16 @@ jobs:
                                 check=False).returncode:
                   raise SystemExit("reading_base is not an ancestor of the revision")
 
+      - name: Stage candidate opam exports in this runner
+        if: ${{ inputs.opam_candidate == true }}
+        run: python3 tools/ci/opam_candidate.py stage
+
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version-file: tools/pyproject.toml
-          enable-cache: true
+          enable-cache: ${{ inputs.opam_candidate != true }}
           # Every lane resolves the same lockfile; one saver avoids a racing upload.
-          save-cache: ${{ github.ref == 'refs/heads/main' && matrix.lane == 'model' }}
+          save-cache: ${{ github.ref == 'refs/heads/main' && inputs.opam_candidate != true && matrix.lane == 'model' }}
           # The key names the runner image but no workflow; the suffix keeps Host CI's
           # smaller download set from claiming it on a shared image. The boot
           # signature campaign restores this cache under the same suffix.
@@ -281,6 +290,7 @@ jobs:
             tools/uv.lock
 
       - name: Cache guest source downloads
+        if: ${{ inputs.opam_candidate != true }}
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.GUEST_DOWNLOAD_PATHS }}
@@ -351,25 +361,28 @@ jobs:
             --root "$HOME/freehold-guest" --install-system "${toolchain_options[@]}" \
             --github-env "$GITHUB_ENV" --github-path "$GITHUB_PATH" \
             2>&1 | tee "$RUNNER_TEMP/guest-bootstrap-console.log"
+          if [[ "$GUEST_OPAM_CANDIDATE" == true ]]; then
+            python3 tools/ci/opam_candidate.py verify "${toolchain_options[@]}"
+          fi
 
       # One saver per installation layer. Cold runs build every selected layer
       # and can seed caches only where the corresponding exact key was absent.
       - name: Save the Sail toolchain
-        if: ${{ github.ref == 'refs/heads/main' && matrix.lane == 'model' && steps.bootstrap.outcome == 'success' && steps.sail-toolchain.outputs.cache-hit != 'true' }}
+        if: ${{ github.ref == 'refs/heads/main' && inputs.opam_candidate != true && matrix.lane == 'model' && steps.bootstrap.outcome == 'success' && steps.sail-toolchain.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.GUEST_SAIL_PATHS }}
           key: ${{ steps.sail-toolchain.outputs.cache-primary-key }}
 
       - name: Save the Rocq toolchain
-        if: ${{ github.ref == 'refs/heads/main' && matrix.lane == 'proofs' && steps.bootstrap.outcome == 'success' && steps.rocq-toolchain.outputs.cache-hit != 'true' }}
+        if: ${{ github.ref == 'refs/heads/main' && inputs.opam_candidate != true && matrix.lane == 'proofs' && steps.bootstrap.outcome == 'success' && steps.rocq-toolchain.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.GUEST_ROCQ_PATHS }}
           key: ${{ steps.rocq-toolchain.outputs.cache-primary-key }}
 
       - name: Save the Verilator toolchain
-        if: ${{ github.ref == 'refs/heads/main' && matrix.lane == 'rtl' && steps.bootstrap.outcome == 'success' && steps.rtl-toolchain.outputs.cache-hit != 'true' }}
+        if: ${{ github.ref == 'refs/heads/main' && inputs.opam_candidate != true && matrix.lane == 'rtl' && steps.bootstrap.outcome == 'success' && steps.rtl-toolchain.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.GUEST_VERILATOR_PATHS }}
@@ -515,7 +528,7 @@ jobs:
 
       - name: Save the compiler cache
         # Only main's model lane saves it, after a passing sweep and its trim.
-        if: ${{ github.ref == 'refs/heads/main' && matrix.lane == 'model' && !cancelled() && steps.evidence.outcome == 'success' && steps.ccache.outcome == 'success' && steps.ccache.outputs.cache-hit != 'true' && steps.ccache-trim.outcome == 'success' }}
+        if: ${{ github.ref == 'refs/heads/main' && inputs.opam_candidate != true && matrix.lane == 'model' && !cancelled() && steps.evidence.outcome == 'success' && steps.ccache.outcome == 'success' && steps.ccache.outputs.cache-hit != 'true' && steps.ccache-trim.outcome == 'success' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -526,7 +539,7 @@ jobs:
       - name: Save the Sail memo
         # Sail rewrites the memo whole at exit; one writer per runner keeps it intact.
         # Only the model lane saves it, after a passing sweep; the rtl lane never does.
-        if: ${{ github.ref == 'refs/heads/main' && matrix.lane == 'model' && !cancelled() && steps.evidence.outcome == 'success' && steps.sail-memo.outcome == 'success' && steps.sail-memo.outputs.cache-hit != 'true' }}
+        if: ${{ github.ref == 'refs/heads/main' && inputs.opam_candidate != true && matrix.lane == 'model' && !cancelled() && steps.evidence.outcome == 'success' && steps.sail-memo.outcome == 'success' && steps.sail-memo.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -536,7 +549,7 @@ jobs:
 
       - name: Save the Sail property memo
         # The property test is that memo's one writer; it is saved as the build memo is.
-        if: ${{ github.ref == 'refs/heads/main' && matrix.lane == 'model' && !cancelled() && steps.evidence.outcome == 'success' && steps.property-memo.outcome == 'success' && steps.property-memo.outputs.cache-hit != 'true' }}
+        if: ${{ github.ref == 'refs/heads/main' && inputs.opam_candidate != true && matrix.lane == 'model' && !cancelled() && steps.evidence.outcome == 'success' && steps.property-memo.outcome == 'success' && steps.property-memo.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -602,7 +615,7 @@ jobs:
       - name: Save validated proof cache
         # A rebuilt toolchain may differ byte-for-byte from an existing immutable
         # installation cache. Seed cold proof results only with a new toolchain key.
-        if: ${{ github.ref == 'refs/heads/main' && !cancelled() && steps.proofs.outcome == 'success' && steps.proof-cache.outcome == 'success' && steps.proof-cache.outputs.cache-hit != 'true' && (env.GUEST_COLD != 'true' || steps.rocq-toolchain.outputs.cache-hit != 'true') }}
+        if: ${{ github.ref == 'refs/heads/main' && inputs.opam_candidate != true && !cancelled() && steps.proofs.outcome == 'success' && steps.proof-cache.outcome == 'success' && steps.proof-cache.outputs.cache-hit != 'true' && (env.GUEST_COLD != 'true' || steps.rocq-toolchain.outputs.cache-hit != 'true') }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.GUEST_PROOF_PATHS }}
@@ -755,7 +768,7 @@ jobs:
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: guest-${{ matrix.lane }}-${{ env.GUEST_REVISION }}-${{ github.run_attempt }}
+          name: ${{ inputs.opam_candidate && 'opam-candidate' || 'guest' }}-${{ matrix.lane }}-${{ env.GUEST_REVISION }}-${{ github.run_attempt }}
           path: ~/freehold-guest/logs/
           if-no-files-found: error
           retention-days: 14

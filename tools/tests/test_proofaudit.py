@@ -737,6 +737,22 @@ def _coinductive_controls_reach_the_compiler() -> None:
                    f"a control did not reach the compiler: {text!r}: {checked.error!r}")
 
 
+def _only_the_reviewed_prover_can_check_cofixpoints() -> None:
+    text = _STREAM + '\nCoFixpoint ones : stream := Cons 1 ones.\nTactic Notation "#a" := idtac.'
+    for pin in ("9.3.0", "9.3.1~rc1", "9.3.1+dev", "9.4.0"):
+        with patch.object(gate.proofenv, "ROCQ_VERSION", pin):
+            ensure(list(proofaudit.precompile_refusals(text)) == [
+                (_COINDUCTIVE, proofaudit.coinductive_forms(text))],
+                f"unqualified pin {pin} must retain the lexical protection")
+    with patch.object(gate.proofenv, "ROCQ_VERSION", "9.3.1"):
+        ensure(not list(proofaudit.precompile_refusals(text)),
+               "the reviewed prover must check cofixpoints itself")
+        for refused in ('Unset Universe Checking.', 'Unset Guard Checking.', 'Load "Other".',
+                        'Module Type M.', 'Infix "^." := Nat.add.'):
+            ensure(bool(list(proofaudit.precompile_refusals(text + "\n" + refused))),
+                   f"cofixpoint qualification must preserve the refusal of {refused}")
+
+
 def _precompile_scans_share_sentences() -> None:
     text = ('(* Load "hidden.v". *) Set Warnings "none".\n'
             'Time Module Type M. Load "one.v". Load "two.v".\n'
@@ -1045,6 +1061,8 @@ def cases() -> list[Case]:
                  _hiding_tokens_are_refused_before_compiling),
             Case("coinductive-controls-reach-the-compiler",
                  _coinductive_controls_reach_the_compiler),
+            Case("cofixpoint-retirement-follows-exact-pin",
+                 _only_the_reviewed_prover_can_check_cofixpoints),
             Case("precompile-scans-share-sentences", _precompile_scans_share_sentences),
             Case("shipped-sources-write-no-coinductive-form",
                  _shipped_sources_write_no_coinductive_form),

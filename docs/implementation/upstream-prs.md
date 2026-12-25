@@ -150,17 +150,17 @@ Proposed PRs remain unsubmitted until an authored PR is mapped. Backport follow-
 
 **Project benefit:** Addresses known locked-prover defects and creates a path to retiring the specific local proof restrictions after qualified release adoption.
 
-**Scope and readiness:** Rocq 9.2.1 shipped fixes 22388, 22392, 22394 and 22556. The v9.3 branch now carries all four plus 22494 and 22624 through [R-2](#upstream-r-2). The bundle excludes checker fix 22456, assigned to 9.4+rc1. [Rocq 9.2.1 changelog](https://github.com/rocq-prover/rocq/blob/V9.2.1/doc/sphinx/changes.rst#version-921)
+**Scope and readiness:** Rocq 9.2.1 shipped fixes 22388, 22392, 22394 and 22556. The published Rocq 9.3.1 release carries all four plus 22494 and 22624 through [R-2](#upstream-r-2), and passed local regression and resolver checks. The release excludes checker fix 22456, assigned to 9.4+rc1. [Rocq 9.3.1 release](https://github.com/rocq-prover/rocq/releases/tag/V9.3.1)
 
 **Evidence and acceptance:**
 
 - [Fix 22388](https://github.com/rocq-prover/rocq/pull/22388) corrects the environment used for cofixpoint recursive trees; [fix 22392](https://github.com/rocq-prover/rocq/pull/22392) rejects recursive calls outside the main nested-cofixpoint branch; [fix 22394](https://github.com/rocq-prover/rocq/pull/22394) repairs inductive subtyping with constructor let-ins.
-- [Fix 22494](https://github.com/rocq-prover/rocq/pull/22494) repairs inductive-subtyping conditions, including uniform-parameter consistency in [issue 22510](https://github.com/rocq-prover/rocq/issues/22510). Its bug_15842.v and bug_22510.v regressions belong in release qualification; the local lock guide already records this defect.
-- [Checker fix 22556](https://github.com/rocq-prover/rocq/pull/22556) addresses the separate sealed-module delta-resolver anomaly; its release adoption and VST requalification retain their existing obligations.
-- [Merged fix 22624](https://github.com/rocq-prover/rocq/pull/22624), tracked in candidate 20, addresses the locked-version universe-checking inconsistency 22287. An upstream merge or assigned milestone does not establish released backport carriage.
+- [Fix 22494](https://github.com/rocq-prover/rocq/pull/22494) repairs inductive-subtyping conditions, including uniform-parameter consistency in [issue 22510](https://github.com/rocq-prover/rocq/issues/22510). Its bug_15842.v and bug_22510.v regressions passed locally on the 9.3.1 candidate switch.
+- [Checker fix 22556](https://github.com/rocq-prover/rocq/pull/22556) addresses the separate sealed-module delta-resolver anomaly; the standalone alias-field cases passed locally on 9.3.1, while full VST requalification (F-486) retains its existing obligation.
+- [Merged fix 22624](https://github.com/rocq-prover/rocq/pull/22624), tracked in candidate 20, addresses the locked-version universe-checking inconsistency 22287. Its bug_22287.v regression passed locally on the 9.3.1 candidate switch.
 - [Merged fix 22456](https://github.com/rocq-prover/rocq/pull/22456), tracked in candidate 39, validates serialized delta aliases. Check release carriage independently of the other checker fix.
-- [The prover lock guide](../../tools/opam/README.md) owns the recorded defects, local restrictions, residual exposure and exact lock-move predicate. Acceptance requires the chosen release to carry the fixes and their regression tests, then project-specific requalification; a milestone, prepared backport or upstream merge supplies no release-adoption verdict.
-- The [9.3.1 milestone](https://github.com/rocq-prover/rocq/milestone/74) remains open. [R-2](#upstream-r-2) records the backports and their checks.
+- [The prover lock guide](../../tools/opam/README.md) owns the recorded defects, local restrictions, residual exposure and exact lock-move predicate. The [local Rocq 9.3.1 checks](evidence/opam-20261224/rocq-regressions.md) supply pre-adoption evidence; production lock movement awaits hosted Q45-ii qualification.
+- Rocq 9.3.1 is published and tracked in [R-2](#upstream-r-2).
 
 [Next action in PLAN.md](../../PLAN.md#upstream-contributions-and-adoption).
 
@@ -1064,9 +1064,9 @@ Current head: `4ae830a3f263495474eb814e658f680bce553f47`.
 
 **Priority:** Highest.
 
-**Project benefit:** Brings six fixes tracked against the locked Rocq 9.3.0 toolchain to the v9.3 maintenance branch.
+**Project benefit:** Brings six fixes tracked against the locked Rocq 9.3.0 toolchain to the published 9.3.1 maintenance release.
 
-**Static review:** The [backport commits](https://github.com/rocq-prover/rocq/pull/23012/commits) include 22388, 22392, 22394, 22494, 22556 and 22624. The bundle merged into v9.3 without 22456. The recorded GitHub and GitLab results cover the reviewed head.
+**Static review:** The [backport commits](https://github.com/rocq-prover/rocq/pull/23012/commits) include 22388, 22392, 22394, 22494, 22556 and 22624 without 22456. Rocq 9.3.1 is published, and the local candidate proof switch passed all nine regression fixtures (`bug_15842`, `bug_22287`, `bug_22386`, `bug_22387`, `bug_22389`, `bug_22424`, `bug_22510`, `bug_22555`, `bug_22645`) and all six standalone resolver reproductions.
 
 Merged: `2026-12-13T18:44:04Z`.
 
@@ -1094,7 +1094,7 @@ Merged: `2026-12-13T18:44:04Z`.
 
 **Additional evidence:**
 
-- [Maintenance commit 4ae830a3](https://github.com/rocq-prover/rocq/commit/4ae830a3f263495474eb814e658f680bce553f47) includes the backports. The [release list](https://github.com/rocq-prover/rocq/releases) has no 9.3.1 publication at the snapshot date.
+- The [9.3.1 release](https://github.com/rocq-prover/rocq/releases/tag/V9.3.1) is published and passed the local [regression and resolver checks](evidence/opam-20261224/rocq-regressions.md), changing `Minimal`, `VstShape` and `AliasTypedField` from exit 129 to zero.
 - The [maintenance changelog](https://github.com/rocq-prover/rocq/blob/4ae830a3f263495474eb814e658f680bce553f47/doc/sphinx/changes.rst#L119-L130) changes the compiled-library magic number from 90300 to 90301. The [nested fixpoint regression](https://github.com/rocq-prover/rocq/blob/4ae830a3f263495474eb814e658f680bce553f47/test-suite/bugs/bug_22645.v#L1-L2) disables native compilation for issue 16599, leaving that path untested by this case.
 - [R-1](#upstream-r-1) owns remaining backport coordination, including checker fix 22456. The [prover lock guide](../../tools/opam/README.md) owns the local restrictions and release-adoption conditions.
 
@@ -1111,7 +1111,7 @@ Current head: `fef0f3b5dc8274d87b0d59001115bb09075244db`.
 
 **Project benefit:** Addresses the universe-checking inconsistency already reproduced against locked Rocq 9.3.0 and the dependency-source exposure outside the authored-source lexical restriction.
 
-**Static review:** Existing upstream PR, not a new implementation commission. It fixes issue 22287 and includes bug_22287.v; the observed milestone is 9.3.1. The locked compiler reports the published reproducer closed under the global context, while its checker rejects that object. That one rejection does not establish absence of the defect.
+**Static review:** Existing upstream PR, not a new implementation commission. It fixes issue 22287 and includes bug_22287.v; it shipped in Rocq 9.3.1. On the local 9.3.1 candidate switch, bug_22287.v passed compilation as well as nonrecursive and recursive kernel checking with no axioms.
 
 Merged: `2026-10-23T10:10:53Z`.
 
@@ -1134,7 +1134,7 @@ Merged: `2026-10-23T10:10:53Z`.
 
 - [The prover lock guide](../../tools/opam/README.md) records the locked-version reproduction, current mitigations and residual dependency exposure.
 - [Issue 22287](https://github.com/rocq-prover/rocq/issues/22287) is the existing report; do not open a duplicate. Acceptance retains the current exact audits and requires qualified release adoption.
-- [PR 23012](https://github.com/rocq-prover/rocq/pull/23012/commits) carries the fix on v9.3.
+- [PR 23012](https://github.com/rocq-prover/rocq/pull/23012/commits) carries the fix into Rocq 9.3.1, verified locally in the [9.3.1 regression record](evidence/opam-20261224/rocq-regressions.md).
 
 [Next action in PLAN.md](../../PLAN.md#upstream-contributions-and-adoption).
 

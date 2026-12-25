@@ -276,6 +276,26 @@ the exact SHA-256 of the historical `rocq.lock`. Refresh both identities
 and the `dune_109` and `dune_110` entries in
 [development-tools.json](../development-tools.json) with the accepted exports.
 
+Local qualification status on 2026-12-24:
+
+- The [Rocq 9.3.1 regression and resolver checks](../../docs/implementation/evidence/opam-20261224/rocq-regressions.md)
+  passed on the candidate proof switch, including the cofixpoint, inductive-subtyping,
+  universe-checking and standalone alias-field cases.
+- Rebuilding Fiat-Crypto under the unchanged [replay candidate](../../docs/implementation/evidence/opam-20261224/rocq.lock)
+  (1,111.91 s, exit 0, generator SHA-256
+  `fcf6c9a1883fd1c43de419b44d97f2853462fd8232bbff7ccf387bb07d4f59fe`)
+  produced byte-identical raw field headers on repeated runs (`25519_32.h`:
+  `0600b8d461d3bf94199efced49097c7682623ed27a4c146d7dde103859338ef0`; `p256_32.h`:
+  `1cce0302f067c020553c06eae6547430bd6f1ff8d9198cd1258de2c8888ea0ca`). The
+  production manifest stays bound to `tools/opam/rocq.lock` until hosted adoption.
+- Opt-in `opam_candidate` runs are wired for cold [Guest CI](../ci/README.md#q45-candidate-run),
+  Sail support qualification, and the QuickChick release recipe (with
+  compiler-invariant restore, exact re-export check, and 20-mutant seeded
+  comparison). [proofaudit.py](../vos/proofaudit.py) exercises Rocq's cofixpoint
+  checks only on the regression-tested 9.3.1 pin while preserving refusal on
+  9.3.0 and unknown versions.
+- Production snapshots remain unchanged pending hosted qualification.
+
 The [compiler provenance check](../vos/compiler_provenance.py) binds retained
 target receipts to the qualified lock's SHA-256. Keep that lock with the
 sealed compiler pair until [Q39's rebuild and consumer checks](../../docs/implementation/contained-compiler-port-decisions.md)

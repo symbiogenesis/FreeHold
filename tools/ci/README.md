@@ -100,6 +100,25 @@ three lanes naming the current revision, because a dispatch can test an older
 commit. A different revision, failed or canceled run, absent history or failed
 lookup causes the weekly run to execute all lanes.
 
+### Q45 candidate run
+
+To qualify the [Sail and proof snapshots](../opam/README.md#rocq-dependency-refresh),
+set `opam_candidate: true` in a manual Guest CI dispatch. This selects all
+three lanes cold. After the revision check, [the staging step](opam_candidate.py#stage)
+copies the two reviewed exports and changes the expected Rocq version to
+9.3.1 in the runner checkout. It refuses a changed production pin.
+Each lane [checks its switches](opam_candidate.py#verify) before running any
+consumer. Empty-switch import omits the compiler invariant. Restoring it
+with `--no-action` leaves the installed packages unchanged. Each new export
+must match the selected snapshot byte for byte.
+
+The trial saves no caches. Its `opam-candidate-*` artifacts include the
+runner diff, verified exports and a marked `results.json`. The weekly
+production check requires ordinary `guest-*` artifacts. Run the regular
+cold handoff separately on the same revision.
+
+### Runner resources
+
 The planning job has `actions: read` for the history lookup. Gate lanes use
 `contents: read` and run without repository secrets or initialized submodules. The public repository's standard
 [runner](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)

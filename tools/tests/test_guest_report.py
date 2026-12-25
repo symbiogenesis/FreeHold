@@ -687,7 +687,8 @@ def _compiler_cache_faults(contents: str) -> list[str]:
     if not _runs(trim, CCACHE_TRIM):
         faults.append("the trim leaves entries this build did not use")
     if _with(save, "key") != ["${{ steps.ccache.outputs.cache-primary-key }}"] or _conjuncts(
-            save) != {"github.ref == 'refs/heads/main'", model, "!cancelled()",
+            save) != {"github.ref == 'refs/heads/main'", "inputs.opam_candidate != true",
+                      model, "!cancelled()",
                       "steps.evidence.outcome == 'success'", "steps.ccache.outcome == 'success'",
                       "steps.ccache.outputs.cache-hit != 'true'",
                       "steps.ccache-trim.outcome == 'success'"}:

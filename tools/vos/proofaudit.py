@@ -6,7 +6,7 @@ from collections import defaultdict
 from collections.abc import Iterator
 from typing import TypedDict
 
-from vos import proofcites
+from vos import proofcites, proofenv
 from vos.proofs import ATTRIBUTE_OPEN, CONTROL_PREFIXES, SENTENCE_END, sentences
 
 MARKER = "VOS_PROOF_AUDIT|"
@@ -367,9 +367,16 @@ _PRECOMPILE_RULES = (
 )
 
 
+def _needs_cofix_guard(pin: str) -> bool:
+    """Keep the lexical check outside the [tested release](../../docs/implementation/evidence/opam-20261224/rocq-regressions.md)."""
+    return pin != "9.3.1"
+
+
 def precompile_refusals(text: _Source) -> Iterator[tuple[str, list[str]]]:
     """Yield each violated rule's diagnostic prefix and findings in gate order."""
     parsed = _statements(text)
     for scan, reason in _PRECOMPILE_RULES:
+        if scan is coinductive_forms and not _needs_cofix_guard(proofenv.ROCQ_VERSION):
+            continue
         if findings := scan(parsed):
             yield reason, findings
