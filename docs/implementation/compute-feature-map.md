@@ -18,14 +18,13 @@ R-04-001a and R-13-018a through R-13-018c remain the normative owners.
 
 The 1.2 source mode is the common mandatory language base useful to the pilot
 and both surveyed OpenCL routes; it does not discard the later API or optional
-language features from the audit. 3.0.19 is a reproducible qualification target,
-not a claim to be the newest standard. The upstream tags checked on 2026-10-19
-identify [3.1.2 at 219be24fc8947c68ee45b4d25b55a92b8f799f29](https://github.com/KhronosGroup/OpenCL-Docs/tree/219be24fc8947c68ee45b4d25b55a92b8f799f29)
-as the latest release. The [development tip at f03cc607100cc8212cb6aff1d92938448c9c1be0](https://github.com/KhronosGroup/OpenCL-Docs/tree/f03cc607100cc8212cb6aff1d92938448c9c1be0)
-also carries the 3.1 core feature block, including
-`clGetKernelSuggestedLocalWorkSize`; it is outside this frozen audit.
-Q30g owns a clause/API/capability delta audit before a 3.1 claim or next feature
-slice: retain every applicable addition, assign its proof and resource work,
+language features from the audit. The pilot uses 3.0.19, the latest 3.0 release.
+As of 2026-12-24, the latest release and development tip both point to
+[OpenCL-Docs v3.1.3](https://github.com/KhronosGroup/OpenCL-Docs/tree/588c588cd9afd578feeaa5f1ad1cbaf36392e143).
+Its [3.1 core registry block](https://github.com/KhronosGroup/OpenCL-Docs/blob/588c588cd9afd578feeaa5f1ad1cbaf36392e143/xml/cl.xml)
+adds `clGetKernelSuggestedLocalWorkSize` outside the frozen audit.
+Before a 3.1 claim or the next feature slice, Q30g must review the changed
+clauses, APIs and capabilities, retain every applicable addition, assign its proof and resource work,
 and explain any rejection against a requirement or measured limit. The pilot
 does not establish a reason to cap eventual support at 3.0 or at C 1.2.
 

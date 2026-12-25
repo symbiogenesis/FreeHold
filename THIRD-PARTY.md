@@ -148,6 +148,15 @@ and signatures generated for authored messages with that oracle, with their
 recipe and producer identities; they contain neither private keys nor downloaded
 ACVP data.
 
+The campaigns retain ACVP-Server v1.1.0.43.
+[Release v1.1.0.44](https://github.com/usnistgov/ACVP-Server/releases/tag/v1.1.0.44)
+changes the README and every pinned vector file. Its supported test groups
+have the same sizes, but the first accepted test for each boot interface
+has different input bytes. The retained receipts cover the earlier data.
+Changing the selection requires fresh [reference and oracle comparisons](tools/ci/README.md#openssl-oracle-refresh)
+and a [boot target run](firmware/crypto/README.md#hosted-target-campaign)
+with matching vector identities.
+
 The independent oracle selects OpenSSL 3.5.9 on the 3.5 LTS line, tag-resolved commit `45e844fa2a14ec92d146bd8f5778ac130b6625fb`, from the official archive with SHA-256 `603f5602e2eef00d77fbd429d34dcd5822bb301757a1bc9cdb24c670f1eb859a`. Its own `LICENSE.txt`, read on 2026-10-19, offers Apache-2.0 and has SHA-256 `7d5450cb2d142651b8afa315b5f238efc805dad827d91ba367d8516bc9d49e7a`. The archive's separate `external/perl/Text-Template-1.56/LICENSE`, SHA-256 `9837f05336ef3cbacb6a96e1672a0426d81ad01191f214b8d48e22ca62338181`, offers the build-time template machinery under the same terms as Perl 5, Artistic-1.0 OR GPL-1.0-or-later. The private source build retains its manifest; consumers bind the actual executable, loaded libraries and configuration. The [hosted refresh route](tools/ci/README.md#openssl-oracle-refresh) owns the full functional acceptance. The [native build and focused-control bundle](docs/implementation/retained-evidence/dependencies-20261019/native-toolchains/manifest.json), SHA-256 `123319f4a3241d7c916fa6f9e6374bd0743844055de530ae3dfeea69dd10a8eb`, records the actual source build and 28 API/signing controls; it does not replace the full hosted campaigns. Historical Ubuntu 3.5.5 receipts retain their measured package and binary identities. No OpenSSL implementation, source archive or binary is copied or distributed here; these functional comparisons admit no new proof foundation.
 
 The hosted oracle workflow can select [OpenSSL 3.5.10](https://github.com/openssl/openssl/releases/tag/openssl-3.5.10)
@@ -305,7 +314,7 @@ The consumed rows cover all direct tool access. No proof under [proofs/](proofs/
 | `upstream/perennial` | `mit-pdos/perennial` | `65884f24` | `MIT` | Selected Rocq PoWER write/crash-interface source for M5.3d's later storage refinement. The pinned `LICENSE` has an unnamed 2021 copyright notice, which an incorporation must preserve. The local bit-tear relation, exact assumptions and locked-prover compatibility remain unqualified; no Goose runtime or proof dependency is incorporated. | read |
 | `upstream/s2n-bignum` | `awslabs/s2n-bignum` | `b4f17ee7` | `Apache-2.0 OR ISC OR MIT-0` | Exact NTT and Keccak functional/public-event proof reference for M3.4b and M7.1f. The root license offers the stated choices; component notices still apply. Its HOL Light/AArch64 or x86 proofs supply no CHERI-Sail theorem or admitted assembly leaf. | read |
 | `upstream/vasn` | `zhouxt1/vasn` | `5db5727c` | `MIT` | Source and independent PER-oracle candidate for R-18-029's unpriced ASN.1-to-Narcissus front end. The license credits Xiaotian Zhou, 2026. No Verus runtime, SSE2 leaf, schema, generated parser or proof dependency is incorporated. | read |
-| `upstream/fiat` | `mit-plv/fiat` | `b7757d28` | `MIT`. Its nested `etc/coq-scripts` helper has a separate MIT notice. | Narcissus reference for U-13. The [locked-prover trial](docs/assurance/proof-reuse/parsers.md#narcissus-locked-prover-trial) records the notices and the failure to compile the ARP decoder. Only the parent Git reference is distributed here. | read |
+| `upstream/fiat` | `mit-plv/fiat` | `77f43f5d` | `MIT`. Its nested `etc/coq-scripts` helper has a separate MIT notice. | Narcissus reference for U-13. The [locked-prover trial](docs/assurance/proof-reuse/parsers.md#narcissus-locked-prover-trial) records the notices and the failure to compile the ARP decoder. Only the parent Git reference is distributed here. | read |
 
 ### Proof source binding scope
 
