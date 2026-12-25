@@ -22,6 +22,7 @@ import hashlib
 import json
 import os
 import platform
+import re
 import shlex
 import subprocess
 import sys
@@ -62,6 +63,7 @@ def steps(value):
 print(json.dumps({
     "install": steps(getattr(quickchick, "INSTALL", None)),
     "recipe": steps(getattr(quickchick, "RECIPE", None)),
+    "recipe_version": getattr(quickchick, "RECIPE_VERSION", None),
     "switch": getattr(gallina, "QUICKCHICK_SWITCH", None),
     "recipe_switch": getattr(gallina, "QUICKCHICK_RECIPE_SWITCH", None),
 }))
@@ -130,6 +132,16 @@ def plan_build(decl: dict[str, object], build: str,
         return name, steps, switch, flag
     form = [["opam", "switch", "create", switch, REPOS, "--empty", "--no-switch", "-y"],
             ["opam", "switch", "import", str(imported), f"--switch={switch}", "-y"]]
+    if build == "recipe" and decl.get("recipe_version") is not None:
+        # Imports into an empty switch lose the compiler invariant. Restore
+        # only the metadata so the solver cannot change the imported closure.
+        compilers = [arg.removeprefix("--packages=") for step in steps
+                     if step[:3] == ["opam", "switch", "create"]
+                     for arg in step if arg.startswith("--packages=")]
+        if len(compilers) != 1 or not re.fullmatch(r"ocaml-base-compiler\.\d+\.\d+\.\d+", compilers[0]):
+            raise ValueError("the release recipe must select one exact OCaml compiler")
+        form.append(["opam", "switch", "set-invariant", f"--switch={switch}",
+                     "--no-action", compilers[0], "-y"])
     return f"import into {name}'s switch", form, switch, flag
 
 
@@ -219,8 +231,7 @@ def closure(switch: str) -> list[dict[str, str]]:
 
 
 def reexport_observation(original: bytes, again: bytes) -> dict[str, object]:
-    """The byte difference between an imported export and the import's re-export,
-    an observation the comparison records and never decides by."""
+    """Record the re-export's identity and any difference for the import comparison."""
     found: dict[str, object] = {"identical": original == again,
                                 "sha256": hashlib.sha256(again).hexdigest(),
                                 "bytes": len(again)}

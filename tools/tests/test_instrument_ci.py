@@ -486,6 +486,11 @@ def _released_recipe_needs_seeded_evidence() -> None:
             name: {"closure": packages}
             for name in ("build", "import", "seed-candidate-1", "seed-candidate-2")}
         edits["seed-base"] = {"recipe": "INSTALL", "flag": ""}
+        lock = b'opam-version: "2.0"\ncompiler: ["ocaml-base-compiler.5.4.1"]\n'
+        digest = hashlib.sha256(lock).hexdigest()
+        edits["build"]["export"] = {"sha256": digest}
+        edits["import"]["import_source"] = {"sha256": digest}
+        edits["import"]["reexport"] = {"sha256": digest, "identical": True}
         journal = _journal(*[(_mutant(f"swap/{i}", i, "a", "b"), "killed", "refuted")
                              for i in range(1, route.FULL_SAMPLE + 1)], whole=100, close=0)
         artifacts = Path(scratch)
@@ -493,6 +498,9 @@ def _released_recipe_needs_seeded_evidence() -> None:
                    journals={f"seed-{name}": journal for name in route.SEED_RUNS})
         paths = {key: artifacts / route.artifact_name(key, base if key == "seed-base" else tip)
                  for key in edits}
+        reexport = paths["import"] / route.REEXPORT
+        reexport.parent.mkdir()
+        reexport.write_bytes(lock)
         report = route.join(artifacts, {job: {"result": "success"} for job in route.JOB_STEPS}, "9")
         request = route.as_object(report["request"])
 
@@ -501,6 +509,9 @@ def _released_recipe_needs_seeded_evidence() -> None:
 
         refused = issues()
         ensure(not refused, f"the released recipe and matching seed runs were refused: {refused}")
+        reexport.write_bytes(lock.split(b"compiler:")[0])
+        ensure(bool(issues()), "a missing compiler block escaped the re-export check")
+        reexport.write_bytes(lock)
         request["base_revision"] = ""
         ensure(bool(issues()), "an unseeded diagnostic run qualified the recipe")
         request["base_revision"] = base

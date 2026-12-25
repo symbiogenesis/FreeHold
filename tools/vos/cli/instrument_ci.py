@@ -693,6 +693,16 @@ def _release_refusals(checkout: Path, tested: str, request: dict[str, object],
         refusals.append("the base must use INSTALL with the candidate revision's qualified lock")
 
     build = _receipt(by_key.get("build")) or {}
+    imported = _receipt(by_key.get("import")) or {}
+    comparison = route.compare_import(build, imported, str(report.get("run_id")))
+    if comparison["verdict"] != route.PASSED:
+        refusals.extend(str(reason) for reason in route.as_list(comparison["reasons"]))
+    directory = by_key.get("import")
+    reexport = directory / route.REEXPORT if directory is not None else None
+    exported = _rows(build.get("export")) or {}
+    if (reexport is None or not reexport.is_file()
+            or receipts.digest(reexport) != exported.get("sha256")):
+        refusals.append("the independent re-export artifact must match the build's export")
     closure = route.closure_of(build) or []
     packages = {package.name: package.version for package in closure}
     simple_io = route.string_constant(source, "RECIPE_SIMPLE_IO")

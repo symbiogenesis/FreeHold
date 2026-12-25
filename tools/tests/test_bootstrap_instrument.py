@@ -84,6 +84,28 @@ def _builds_refuse_what_they_cannot_run() -> None:
         raise AssertionError(f"a recipe the route cannot run must be refused ({fragment!r})")
 
 
+def _release_import_restores_the_compiler() -> None:
+    export = Path("build") / "export" / "quickchick.lock"
+    compiler = "ocaml-base-compiler.5.4.1"
+    steps = [[*_RECIPE[0], f"--packages={compiler}"]]
+    release = _decl(recipe=steps, recipe_version="2.2.1")
+    _, imported, switch, _ = bootstrap.plan_build(release, "recipe", export)
+    ensure(len(imported) == 3 and imported[1][2] == "import" and imported[-1] == [
+        "opam", "switch", "set-invariant", f"--switch={switch}", "--no-action", compiler, "-y"],
+        f"restore only the release compiler metadata after import: {imported}")
+    ensure(bootstrap.plan_build(release, "recipe", None)[1] == steps
+           and len(bootstrap.plan_build(release, "install", export)[1]) == 2,
+           "the fresh recipe and qualified import keep their own commands")
+    for flags in ([], ["--packages=ocaml"], [f"--packages={compiler}"] * 2):
+        bad = _decl(recipe=[[*_RECIPE[0], *flags]], recipe_version="2.2.1")
+        try:
+            bootstrap.plan_build(bad, "recipe", export)
+        except ValueError as error:
+            ensure("one exact OCaml compiler" in str(error), str(error))
+            continue
+        raise AssertionError(f"ambiguous or missing compiler accepted: {flags}")
+
+
 def _declarations_are_the_sides() -> None:
     files = {
         "tools/vos/__init__.py": "",
@@ -103,7 +125,7 @@ def _declarations_are_the_sides() -> None:
         found = bootstrap.declarations(side)
         ensure(found == {"install": [["opam", "switch", "create", "qc-base"]], "recipe": None,
                          "switch": "qc-base", "recipe_switch": "qc-9.3.0",
-                         "subject": "proofs/CyclicExecutive.v"},
+                         "subject": "proofs/CyclicExecutive.v", "recipe_version": None},
                f"the side's own declarations are read, RECIPE absent as null: {found!r}")
         (side / "tools/vos/cli/quickchick.py").write_text("raise SystemExit(3)\n",
                                                           encoding="utf-8")
@@ -208,6 +230,7 @@ def _refusals_before_any_build() -> None:
 def cases() -> list[Case]:
     return [Case("prerequisites", _prerequisites),
             Case("builds-choose-their-recipe", _builds_choose_their_recipe),
+            Case("release-import-restores-the-compiler", _release_import_restores_the_compiler),
             Case("builds-refuse-what-they-cannot-run", _builds_refuse_what_they_cannot_run),
             Case("declarations-are-the-sides", _declarations_are_the_sides),
             Case("closure-and-reexport", _closure_and_reexport),
