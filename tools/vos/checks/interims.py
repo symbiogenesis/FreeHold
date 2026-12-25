@@ -124,6 +124,8 @@ EXCLUDED: dict[str, str] = {
     "docs/background/": _SURVEY,
     "docs/implementation/static-memory/literature.md": _SURVEY,
     "docs/implementation/upstream-merged-review.md": _SURVEY,
+    "docs/implementation/evidence/upstream-source-refresh-20261224.json":
+        "a source and licence census without any foreign-prover verdict or admission",
     "docs/implementation/evidence/upstream-source-refresh-20261213.json":
         "a branch, source and licence census for reference pins, without a "
         "foreign-prover verdict or artifact admission",
@@ -228,7 +230,7 @@ NON_PREMISE: dict[tuple[str, str], NonPremise] = {
         "assurance beside libcrux/HACL*", ("is admissible interim assurance exactly as",)),
     (PLAN, "4. Verified crypto core (Coq)"): NonPremise(
         (FSTAR, EASYCRYPT), "installed OpenSSL's behaviour as the reference's oracle, HACL* and "
-        "libjade named only as editions that do not carry it, no "
+        "libjade as unqualified comparators, no "
         "F*/Z3 dependency entering the golden model, and EasyCrypt gadget proofs "
         "informing the masking half without discharging it",
         ("behavior as the oracle", "dependency enters the golden model",

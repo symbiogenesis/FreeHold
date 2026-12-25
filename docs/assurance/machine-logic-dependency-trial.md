@@ -106,7 +106,7 @@ adding an assumption is not a compatibility fix.
 Katamaran [PR 73](https://github.com/katamaran-project/katamaran/pull/73) supplies
 that import removal upstream: it removes unused `Program.Equality` imports from
 six Iris modules without changing definitions, statements or proof scripts.
-The deferred reference pin selects `d8d5d560581f31bf701af3c07ada3370a7a712e7`,
+The deferred reference pin selects `55a09f9e712608bd92075d5247f60595d5de7edf`,
 which includes that cleanup, universal-contract and shallow-executor soundness
 development, revised bitvector tactics and restructured RISC-V case studies.
 The continuation can consume the removal

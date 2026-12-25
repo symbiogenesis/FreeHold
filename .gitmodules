@@ -80,7 +80,7 @@
 	branch = main
 [submodule "upstream/libjade"]
 	path = upstream/libjade
-	url = https://github.com/formosa-crypto/libjade
+	url = https://github.com/formosa-crypto/formosa-libjade
 	branch = main
 [submodule "upstream/perennial"]
 	path = upstream/perennial

@@ -245,8 +245,8 @@ Dependency updates resolve the development branches in [.gitmodules](.gitmodules
 
 The [CHERI source review](docs/implementation/evidence/cheri-source-refresh-20261224.json)
 records the 2026-12-24 source and license comparisons, including the nested
-compiler and hardware revisions. The [general source census](docs/implementation/evidence/upstream-source-refresh-20261213.json)
-covers the other references. A gitlink distributes only an upstream identity.
+compiler and hardware revisions. The [general source census](docs/implementation/evidence/upstream-source-refresh-20261224.json)
+records the branch tips, selected revisions and license checks. A gitlink distributes only an upstream identity.
 The selected licenses and notices apply to source obtained from those repositories.
 The November reviews retain the previous source comparisons and license
 identities for the [model and proof references](docs/implementation/retained-evidence/submodules-20261108/model.json)
@@ -261,10 +261,9 @@ distinguishes the interconnect and core sources. OpenTitan's SECDED assertion
 and generator match the previous reading. The [sensor contract](docs/hardware/environmental-fault-sensors.md)
 follows the updated AST wiring.
 
-Perennial retains its reviewed Rocq PoWER correspondence edition because the
-current `master` no longer contains `src/program_proof/verus/wrs.v`, the source
-selected by the storage consumer. Its census records the candidate and refusal;
-advancing a reference must preserve its named interface or qualify a replacement.
+Perennial follows the last parent before [the removal of the PoWER source](https://github.com/mit-pdos/perennial/commit/eb748d43ea45304fe45665b8ae4d23ce89ecd5b0).
+Its `src/program_proof/verus/wrs.v` and MIT license match the previous reading
+byte for byte. The current `master` lacks this storage interface.
 
 SECOMP's current reference differs from the M1.1 edition only in `README.md`.
 The contained compiler and ABI measurements retain their historical start-from
@@ -287,7 +286,7 @@ The consumed rows cover all direct tool access. No proof under [proofs/](proofs/
 | `upstream/sail-riscv` | `riscv/sail-riscv` | `63268e3e` | `BSD-2-Clause` | Comparison reference for the curated model. The completion log identifies the last semantic reconciliation; this pin does not replace the curated ISA. | read |
 | `upstream/sail-cheri-riscv` | `CTSRD-CHERI/sail-cheri-riscv` | `db4f21d8` | `BSD-2-Clause` | Capability semantics oracle built by `run.py model oracle`. The selected revision attributes a special-register ASR fault to PCC. | consumed |
 | `upstream/SECOMP` | `secure-compilation/SECOMP` | `cbef9c33` | INRIA Non-Commercial License Agreement, over a dual-licensed subset | CompCert fork measured in a separate, unpublished local repository. No build here invokes it. | read |
-| `upstream/llvm-project` | `llvm/llvm-project` | `1c570a5e`, on `main` | `Apache-2.0 WITH LLVM-exception` | Untrusted disassembly and object tooling for M1.4 to re-home to the frozen dialect, reusing the in-tree assembler's generated encoding and image composition. | pinned to read later |
+| `upstream/llvm-project` | `llvm/llvm-project` | `c9f6051f`, on `main` | `Apache-2.0 WITH LLVM-exception` | Untrusted disassembly and object tooling for M1.4 to re-home to the frozen dialect, reusing the in-tree assembler's generated encoding and image composition. | pinned to read later |
 | `upstream/cheri-rust` | `CHERIoT-Platform/cheri-rust` | `671b8a3a`, on `beta` | `Apache-2.0 OR MIT`, except as noted by `COPYRIGHT` and the dependency notices | Selected functional Rust producer baseline for R-18-014/R-18-015's future certifying Rust implementation; adapt its capability-aware compiler rather than construct that functional port anew. The donor is RV32E/CHERIoT, not the frozen target. No build here invokes it and no compiler, library or proof source is conveyed. | read |
 | `upstream/mocha` | `lowRISC/mocha` | `059035e2`, on `main` | `Apache-2.0` for lowRISC content; vendored subtrees have the terms below | Bring-up SoC used to author the device and tag-fabric descriptions in [the RTL delta](docs/hardware/rtl-reparameterization-delta.md) and [provenance record](rtl/synthesis-provenance.md). `run.py rtl devicescheck` reads its UART register and status declarations. `run.py rtl elaborate` reads the primitive packages, assertion header and primitive libraries of its vendored OpenTitan tree, independently of Mocha’s own core selection. | consumed |
 | `upstream/cva6-cheri` | `lowRISC/cva6-cheri` | `0c7b3adf`, on `mocha_0.9.3` | `SHL-0.51` at the root; file-specific `Apache-2.0 WITH SHL-2.0` and `Apache-2.0 WITH SHL-2.1` | C-class scalar datapath adapted to the 64+1-bit profile. `run.py rtl elaborate` builds the baseline and curated configurations. | consumed |
@@ -295,24 +294,24 @@ The consumed rows cover all direct tool access. No proof under [proofs/](proofs/
 | `upstream/opentitan` | `lowRISC/opentitan` | `e73a27ba`, on `master` | `Apache-2.0` | RoT peripheral reference. [The hardware proof-reuse survey](docs/assurance/proof-reuse/hardware.md) cites its SECDED assertions and generator at this pin. | read |
 | `upstream/ibex` | `lowRISC/ibex` | `35c95d7a` | `Apache-2.0` | RoT functional reference. The [hardware survey](docs/assurance/proof-reuse/hardware.md#hw-10-cheriot-ibex-observational-rtlsail-verification) distinguishes its CHERIoT resumable NMI extension from the separately pinned formal artifact. | read |
 | `upstream/cheriot-ibex` | `microsoft/cheriot-ibex` | `cc4b8873` | `Apache-2.0` | Conformance-methodology reference: its `dv/formal` carries the formal artifact [HW-10](docs/assurance/proof-reuse/hardware.md#hw-10-cheriot-ibex-observational-rtlsail-verification) reads. The profile does not adopt its RV32 capability encoding. The selected source includes the stack-zeroing stall fix and the later compressed HINT and tag-shadow range corrections. Formal replay remains unqualified. `lowRISC/ibex` `master` has carried the maintained CHERIoT v1.0 RTL since `f1cea015`, which the Ibex pin includes. That is a restructured integration: it renames the modules and drops cheriot-ibex's stack zeroing, TBRE revocation engine and legacy instruction formats, so the `dv/formal` artifact does not target it. Only the Microsoft fork supplies the reviewed formal interface. | read |
-| `upstream/rupicola` | `mit-plv/rupicola` | `57712fc9` | `MIT` | Relational-compilation toolkit for the GC-free lowering review, with Bedrock2 as a nested submodule. The lowering switch uses released opam packages. | pinned to read later |
-| `upstream/katamaran` | `katamaran-project/katamaran` | `d8d5d560` | `BSD-2-Clause` | Deferred separation-logic verifier using its own deep embedding rather than Sail; includes PR 73 import cleanup, universal-contract work, revised bitvector tactics and restructured RISC-V case studies. | pinned to read later |
-| `upstream/sail-katamaran-backend` | `katamaran-project/sail-backend` | `e4434f39` | `BSD-2-Clause`, stated in packaging; see below | Translation backend for the Katamaran route. | pinned to read later |
+| `upstream/rupicola` | `mit-plv/rupicola` | `9d465a77` | `MIT` | Relational-compilation toolkit for the GC-free lowering review, with Bedrock2 as a nested submodule. The lowering switch uses released opam packages. | pinned to read later |
+| `upstream/katamaran` | `katamaran-project/katamaran` | `55a09f9e` | `BSD-2-Clause` | Deferred separation-logic verifier using its own deep embedding rather than Sail; includes PR 73 import cleanup, universal-contract work, revised bitvector tactics and restructured RISC-V case studies. | pinned to read later |
+| `upstream/sail-katamaran-backend` | `katamaran-project/sail-backend` | `2a5e85bf` | `BSD-2-Clause`, stated in packaging; see below | Translation backend for the Katamaran route. | pinned to read later |
 | `upstream/cerise` | `logsem/cerise` | `9eb72e67` | `BSD-3-Clause`; `extra/` is `BSD-2-Clause` | Capability-machine contract and sentry-reasoning reference for the kernel milestone. | pinned to read later |
 | `upstream/cerisier` | `logsem/cerisier` | `57ed584a` | `BSD-3-Clause`; `extra/` is `BSD-2-Clause` | Extension of that contract to local attestation. | pinned to read later |
 | `upstream/sail-cheri-riscv-verif` | `CTSRD-CHERI/sail-cheri-riscv-verif` | `4da8fd10` | `BSD-2-Clause` | Source of [the transcribed property suite](model/model/unit_tests/cap_properties.sail), checked by `run.py model smt` at the frozen widths. No tool opens this pin; Isla is not installed. | read |
 | `upstream/TestRIG` | `CTSRD-CHERI/TestRIG` | `70717956` | `BSD-2-Clause` | `LICENSE` reviewed at the pin. Its `RVFI-DII.md` informs [the local protocol codec](tools/vos/rvfi.py). The upstream engine is TestRIG's own submodule; no build here uses this pin. | read |
-| `upstream/fiat-crypto` | `mit-plv/fiat-crypto` | `1e721c6f` | `MIT OR Apache-2.0 OR BSD-1-Clause`; this project elects `Apache-2.0` under `COPYRIGHT` | Classical field-arithmetic generator. The locked-kernel derivation at this pin emits the tracked 32-bit 25519 and P256 inclusion headers; the generator and its dependencies remain external build inputs. | generated field headers incorporated |
+| `upstream/fiat-crypto` | `mit-plv/fiat-crypto` | `88d4884b` | `MIT OR Apache-2.0 OR BSD-1-Clause`; this project elects `Apache-2.0` under `COPYRIGHT` | Classical field-arithmetic generator. The locked-kernel derivation at this pin emits the tracked 32-bit 25519 and P256 inclusion headers; the generator and its dependencies remain external build inputs. | generated field headers incorporated |
 | `upstream/hacl-star` | `hacl-star/hacl-star` | `f5572590` | `Apache-2.0` | Planned behavioral comparator from the F*/Low* lineage for classical primitives, among them SHA-2, SHA-3, HMAC, HKDF, ChaCha20-Poly1305, AES-GCM, X25519, Ed25519 signatures, P256 ECDSA and ECDH, and secp256k1 ECDSA. Its AES-GCM exists only as Vale assembly for x86-64 and ppc64le (`dist/gcc-compatible/aesgcm-*`), so the aarch64 guest cannot run that comparison. Its only post-quantum code is FrodoKEM; it carries no ML-KEM, ML-DSA or SLH-DSA. No differential run, build, copying, or extraction occurs here. | pinned to read later |
-| `upstream/libjade` | `formosa-crypto/libjade` | `76579946` | `CC0-1.0 OR Apache-2.0` | Planned independent comparator from the Jasmin/EasyCrypt lineage, with the same usage limits. Its primitives sit under `oldsrc-should-delete/`: SHA-2, SHA-3, SHAKE, ChaCha, Salsa20, Poly1305, Kyber512, Kyber768, ML-KEM-768, X-Wing and Falcon-512 verification, with Curve25519 in the nested `formosa-25519`. None is a conforming ML-KEM-1024 or an ML-DSA-87: the nested `formosa-mlkem` this pin selects carries `code/jasmin/1024/{ref,avx2,avx2_stack}` with `MLKEM_K = 4`, an unfinished port from K=3 whose key generation and encapsulation hash 1,184 of the 1,568 public-key bytes. Neither that repository's root nor those sources state a licence, and libjade's terms are not read as covering it, as [the reading of a later revision](docs/assurance/proof-reuse/crypto.md#formosa-ml-kem-correctness-and-ind-cca) also records. Every implementation targets AMD64 only, so a differential run needs an x86-64 machine, not the aarch64 guest. The nested `formosa-mlkem` submodule has an SSH URL: initialize this pin non-recursively, or pass `-c url.https://github.com/.insteadOf=git@github.com:` to a recursive fetch without SSH credentials. | pinned to read later |
-| `upstream/perennial` | `mit-pdos/perennial` | `65884f24` | `MIT` | Selected Rocq PoWER write/crash-interface source for M5.3d's later storage refinement. The pinned `LICENSE` has an unnamed 2021 copyright notice, which an incorporation must preserve. The local bit-tear relation, exact assumptions and locked-prover compatibility remain unqualified; no Goose runtime or proof dependency is incorporated. | read |
-| `upstream/s2n-bignum` | `awslabs/s2n-bignum` | `b4f17ee7` | `Apache-2.0 OR ISC OR MIT-0` | Exact NTT and Keccak functional/public-event proof reference for M3.4b and M7.1f. The root license offers the stated choices; component notices still apply. Its HOL Light/AArch64 or x86 proofs supply no CHERI-Sail theorem or admitted assembly leaf. | read |
+| `upstream/libjade` | `formosa-crypto/formosa-libjade` | `6446919b` | `CC0-1.0 OR Apache-2.0` | Planned independent comparator from the Jasmin/EasyCrypt lineage. The maintained repository includes FIPS 202, ML-KEM-1024 and ML-DSA-87 implementations for x86-64 with AVX2. Its benchmark submodules remain external. FreeHold has not built or qualified the implementations. | pinned to read later |
+| `upstream/perennial` | `mit-pdos/perennial` | `a6e069e3` | `MIT` | Selected Rocq PoWER write/crash-interface source for M5.3d's later storage refinement. The pinned `LICENSE` has an unnamed 2021 copyright notice, which an incorporation must preserve. The local bit-tear relation, exact assumptions and locked-prover compatibility remain unqualified; no Goose runtime or proof dependency is incorporated. | read |
+| `upstream/s2n-bignum` | `awslabs/s2n-bignum` | `59d970d6` | `Apache-2.0 OR ISC OR MIT-0` | Exact NTT and Keccak functional/public-event proof reference for M3.4b and M7.1f. The root license offers the stated choices; component notices still apply. Its HOL Light/AArch64 or x86 proofs supply no CHERI-Sail theorem or admitted assembly leaf. | read |
 | `upstream/vasn` | `zhouxt1/vasn` | `5db5727c` | `MIT` | Source and independent PER-oracle candidate for R-18-029's unpriced ASN.1-to-Narcissus front end. The license credits Xiaotian Zhou, 2026. No Verus runtime, SSE2 leaf, schema, generated parser or proof dependency is incorporated. | read |
 | `upstream/fiat` | `mit-plv/fiat` | `b7757d28` | `MIT`. Its nested `etc/coq-scripts` helper has a separate MIT notice. | Narcissus reference for U-13. The [locked-prover trial](docs/assurance/proof-reuse/parsers.md#narcissus-locked-prover-trial) records the notices and the failure to compile the ARP decoder. Only the parent Git reference is distributed here. | read |
 
 ### Proof source binding scope
 
-The reference pins above select the exact source editions in the [reuse binding handoff](docs/implementation/reuse-source-bindings.md). Perennial's retained source license was re-read on 2026-10-31 and s2n-bignum's selected instrument on 2026-11-08; vasn's unchanged reading is dated 2026-10-23: Perennial's [LICENSE](https://github.com/mit-pdos/perennial/blob/65884f2494ce65c5369094050dfb7eca19299152/LICENSE), s2n-bignum's [LICENSE](https://github.com/awslabs/s2n-bignum/blob/b4f17ee743ebc9b53a26c3cd1908f50f0658314f/LICENSE), and vasn's [LICENSE](https://github.com/zhouxt1/vasn/blob/5db5727c06a3e996be6f87c3f0fa19d37817b739/LICENSE). Only URLs and gitlinks are distributed here. Initializing one obtains external source under its own terms; no recursive dependency, package, binary or foreign-prover verdict is admitted by the pin. Implementation, extraction or redistribution requires the selected closure's own license and semantic qualification at its existing owner. The Perennial selection retains the Rocq crash interface rather than its default Lean branch.
+The reference pins above select the exact source editions in the [reuse binding handoff](docs/implementation/reuse-source-bindings.md). The 2026-12-24 review covers Perennial and s2n-bignum. The vasn reading dates to 2026-10-23. The selected texts are Perennial's [LICENSE](https://github.com/mit-pdos/perennial/blob/a6e069e3239e722613b915a6d37baaef8fab3068/LICENSE), s2n-bignum's [LICENSE](https://github.com/awslabs/s2n-bignum/blob/59d970d6b7a74f285de47c4258327b0d6ce1d380/LICENSE), and vasn's [LICENSE](https://github.com/zhouxt1/vasn/blob/5db5727c06a3e996be6f87c3f0fa19d37817b739/LICENSE). Only URLs and gitlinks are distributed here. Initializing one obtains external source under its own terms; no recursive dependency, package, binary or foreign-prover verdict is admitted by the pin. Implementation, extraction or redistribution requires the selected closure's own license and semantic qualification at its existing owner. The Perennial selection retains the Rocq crash interface rather than its default Lean branch.
 
 ### RTL license scope
 
@@ -354,7 +353,7 @@ The pinned editions have the following terms.
 
 **Katamaran and its Sail backend.** Katamaran's `LICENSE` is BSD-2-Clause, copyright 2019 Dominique Devriese, Georgy Lukyanov, Sander Huyghebaert, and Steven Keuchel, developed at the Vrije Universiteit Brussel Software Languages Lab.
 
-At the selected `d8d5d560581f31bf701af3c07ada3370a7a712e7` reference, the
+At the selected `55a09f9e712608bd92075d5247f60595d5de7edf` reference, the
 license has SHA-256
 `6b961710f8d256461e624d0659fbaade43505b2ae709f91c8f0c3e34a08d010a`.
 The reference includes PR 73's unused `Program.Equality` import removal and later
@@ -366,7 +365,7 @@ no Katamaran source, compiled library or binary is redistributed or accepted
 as a proof dependency by this update. Historical dependency-trial identities
 and their qualification refusals remain unchanged.
 
-The Sail backend states its terms in `default.nix`, `nanosail.nix`, and `monads.nix`. Each sets `meta.license = licenses.bsd2` for a package built from the repository; together they cover `sail_katamaran_backend`, `nanosail`, and `monads`. There is no standalone software license or notice file; `COPYING` licenses `docs/katamaran_logo.svg` under `CC-BY-SA-4.0`. `dune-project` names Marius Goyet, Frederic Vogels, and Tex Schönlank and omits a license stanza. The recorded review accepts the packaging grant as BSD-2-Clause and requires a redistribution notice using that authorship information if vendored.
+The Sail backend's `default.nix` now covers the plugin and its embedded libraries, including `nanosail` and `microsail`, in one package. It and `monads.nix` both declare `licenses.bsd2`. There is no standalone software license or notice file; `COPYING` licenses `docs/katamaran_logo.svg` under `CC-BY-SA-4.0`. `dune-project` names Marius Goyet, Frederic Vogels, and Tex Schönlank and omits a license stanza. The recorded review accepts the packaging grant as BSD-2-Clause and requires a redistribution notice using that authorship information if vendored.
 
 **Cerise and Cerisier.** Each root `LICENSE` states BSD-3-Clause except for `extra/`. That directory contains coqdoc theming under its own BSD-2-Clause `extra/LICENSE`, copyright 2016 Tobias Tebbi. The proof developments remain under BSD-3-Clause.
 
@@ -458,13 +457,13 @@ own installed versions rather than relabelling this local reading.
 
 Generator dependencies and generated output have separate licensing records.
 The selected generator is `mit-plv/fiat-crypto` at
-`1e721c6f18c43b90922e7bc57fd64848e5cff2be`, built in an isolated native tree
+`88d4884b1206953d47654a6d91b0fab7849a4866`, built in an isolated native tree
 under the locked proof switch.
 The [emission manifest](tools/generated/fiat-crypto/manifest.json) owns every
-nested revision and archive hash. The
+nested revision and archive hash. Every parent and nested license instrument
+digest matches the 2026-10-19
 [license receipt](docs/implementation/retained-evidence/dependencies-20261019/fiat/licenses.json)
-binds the selected parent instruments and the nested instruments to the actual
-build tree.
+byte for byte.
 
 - **Fiat and Rewriter:** `COPYRIGHT` offers MIT / Apache-2.0 / BSD-1-Clause;
   Apache-2.0 is elected, with the applicable `LICENSE-APACHE` and `AUTHORS` notices.
@@ -480,7 +479,7 @@ Apache-2.0 provenance wrapper. Generated C is output of the generator;
 Coqprime's presence in the build does not by itself apply its license to that
 output. Whether Coqprime code survives extraction into the standalone OCaml
 binary remains unresolved; extraction review is required before distributing
-that binary. The [emission and replay record](docs/implementation/fiat-crypto-emission.md#current-2026-10-19-emission-and-replay)
+that binary. The [emission and replay record](docs/implementation/fiat-crypto-emission.md#current-2026-12-24-emission-and-replay)
 owns build identity, reproducibility and the bounded integer comparisons.
 
 ### WAH host comparison
@@ -831,7 +830,7 @@ not replace this file-specific declaration.
 | --- | --- | --- |
 | [CHERIoT Rust `671b8a3a`](https://github.com/CHERIoT-Platform/cheri-rust/tree/671b8a3afa699893b0c69490b29f932a5d604b44) | `LICENSE-MIT`, `LICENSE-APACHE` and `COPYRIGHT`: Apache-2.0 OR MIT except stated exceptions; `src/llvm-project` pin `fd016fee` has its own `llvm/`, `clang/` and `lld/` instruments, Apache-2.0 with LLVM exceptions, legacy NCSA text and file-specific exceptions | Functional capability-aware compiler baseline for the [certifying Rust producer](docs/assurance/proof-reuse/languages.md#cheriot-rust-selected-functional-capability-aware-compiler-baseline). No compiler source is redistributed. Future build/runtime closure, standard libraries and conveyed dependencies retain their separate notices; the root grant does not classify all Cargo/LLVM dependencies. |
 | [GarageDoor's Fiat-Crypto `36676697`](https://github.com/mit-plv/fiat-crypto/tree/36676697ca59b0b3d8bcc477dac1eacda89e921c) | `COPYRIGHT`, `LICENSE-MIT`, `LICENSE-APACHE` and `LICENSE-BSD1`: MIT OR Apache-2.0 OR BSD-1-Clause | [Q35d's integration recipe](docs/assurance/proof-reuse/systems.md#sys-garagedoor-a-composed-software-image-theorem-with-explicit-machine-entry-conditions), read as proof architecture. This historical artifact selects its own nested sources and changes no current Fiat pin or emission provenance. No theorem or extensionality premise is imported. |
-| [PoWER `41cab950`](https://github.com/microsoft/verified-storage/tree/41cab95051229ebd457b4eed7fc111e3e7c9099c), with Perennial `65884f24` | Microsoft's `LICENSE.txt` and Perennial's `LICENSE`: MIT | [Storage crash-interface design](docs/assurance/proof-reuse/systems.md#sys-power-write-permissions-joined-to-a-crash-invariant-in-perennial). No Verus service or Goose runtime is imported; actual Rocq dependency closure and the local bit-tear adapter require qualification before theorem reuse. |
+| [PoWER `41cab950`](https://github.com/microsoft/verified-storage/tree/41cab95051229ebd457b4eed7fc111e3e7c9099c), with Perennial `a6e069e3` | Microsoft's `LICENSE.txt` and Perennial's `LICENSE`: MIT | [Storage crash-interface design](docs/assurance/proof-reuse/systems.md#sys-power-write-permissions-joined-to-a-crash-invariant-in-perennial). No Verus service or Goose runtime is imported; actual Rocq dependency closure and the local bit-tear adapter require qualification before theorem reuse. |
 | [Sailor `55faed60`](https://github.com/neeluk7/sailor_artifact/tree/55faed606bdff9655be32681384dc4e748c0cec7) | Root `LICENSE`: Apache-2.0 | [Bounded context-state adapter](docs/assurance/proof-reuse/hardware.md#hw-17-sailor-dependency-analysis-and-context-switch-test-generation). Read separate Sail/Isla/model grants before copying or executing their sources; no upstream setup script or symbolic-model patch is applied to the acceptance toolchain. |
 | [Granite `cd302ac1`](https://github.com/mit-plv/granite/tree/cd302ac10b18b3ddb82382afaaff7d2d5e003e12) | Root `LICENSE`: MIT | Leakage-composition reference. Exact Quartz gitlink `9f6251db92234ad3b901977a81de4445b7b0b0c4` is unavailable through inspected public endpoints, so its source/terms and complete build closure remain unqualified. No substitute revision is selected. |
 | [Archived MachCSL Rocq `e2d23d62`](https://github.com/mit-pdos/xv6iris/tree/e2d23d627ae3e9c9520399121d260f11592df45f) | No grant established from the complete tracked path inventory, README or inspected proof headers | Source-location reference only. First-party terms are required before copying/adapting the proof machinery; the xv6 kernel's grant does not establish the proof development's terms. The maintained Lean edition is not the selected local prover. |
@@ -1010,14 +1009,14 @@ The cryptography milestone distinguishes generated arithmetic, authored specific
 
 | Component | Standing taken | What it is |
 | --- | --- | --- |
-| Fiat-Crypto | [Pinned as a submodule](#pinned-as-submodules). Recorded generation at `1e721c6f` emits `tools/generated/fiat-crypto/25519_32.h` and `p256_32.h`; the [emission record](docs/implementation/fiat-crypto-emission.md) and manifest bind source and output. Historical build measurements retain their measured revisions. | Required classical field arithmetic, admitted by a recorded derivation. |
+| Fiat-Crypto | [Pinned as a submodule](#pinned-as-submodules). Recorded generation at `88d4884b` emits `tools/generated/fiat-crypto/25519_32.h` and `p256_32.h`; the [emission record](docs/implementation/fiat-crypto-emission.md) and manifest bind source and output. Historical build measurements retain their measured revisions. | Required classical field arithmetic, admitted by a recorded derivation. |
 | VST's `sha/` and `hmacdrbg/` | Reviewed, not acquired. The directories use BSD-2-Clause through `LICENSE` and `LICENSE-OPAM`; the project authors its own specifications. | SHA-256 and HMAC-DRBG-SHA-256 specifications, refinement proofs, and an FCF security proof. |
 | FIPS 202/203/204/205 and NIST ACVP known-answer vectors | Publication and immutable ACVP-source license reviewed. The tracked ML-KEM/ML-DSA and boot-signature campaigns fetch through [one pin owner](tools/vos/acvp.py) holding each source hash and retain the NIST notice; downloaded data remain native build inputs. | Validation inputs for authored primitives. |
-| Behavioral oracles | HACL* at `f5572590` and libjade at `76579946` remain [pinned leads](#pinned-as-submodules) for the primitives their rows list; neither carries a conforming ML-KEM-1024 or an ML-DSA-87, libjade's nested K=4 port being unfinished. The ML-KEM/ML-DSA independent campaigns execute privately built OpenSSL 3.5.9; no upstream implementation is copied. | Independent functional comparisons, without claiming the unrun HACL*/libjade qualification. |
+| Behavioral oracles | HACL* at `f5572590` and libjade at `6446919b` remain [pinned leads](#pinned-as-submodules). The independent campaigns use privately built OpenSSL 3.5.9. | Independent functional comparisons, without claiming the unrun HACL*/libjade qualification. |
 
 #### Fiat-Crypto
 
-The register requires each field-arithmetic implementation to trace to a Fiat-Crypto derivation. The recorded run at `1e721c6f18c43b90922e7bc57fd64848e5cff2be` produces the two static 32-bit inclusion headers in `tools/generated/fiat-crypto/`. Its [emission contract and record](docs/implementation/fiat-crypto-emission.md) state the field scope, exact commands, wrapper, replay checks and remaining target obligations. The adjacent manifest records raw and wrapped hashes, the generator identity and every archived gitlink revision. This incorporates the emitted field routines only, without incorporating a complete curve protocol, generator binary or proof library.
+The register requires each field-arithmetic implementation to trace to a Fiat-Crypto derivation. The recorded run at `88d4884b1206953d47654a6d91b0fab7849a4866` produces the two static 32-bit inclusion headers in `tools/generated/fiat-crypto/`. Its [emission contract and record](docs/implementation/fiat-crypto-emission.md) state the field scope, exact commands, wrapper, replay checks and remaining target obligations. The adjacent manifest records raw and wrapped hashes, the generator identity and every archived gitlink revision. This incorporates the emitted field routines only, without incorporating a complete curve protocol, generator binary or proof library.
 
 `COPYRIGHT` offers `MIT OR Apache-2.0 OR BSD-1-Clause`, with full texts in `LICENSE-MIT`, `LICENSE-APACHE`, and `LICENSE-BSD-1`; there is no root `LICENSE`. This project elects Apache-2.0, including its express patent grant. The other upstream options remain available for a later use. [The generator-build record](#the-fiat-crypto-generators-own-build) covers its dependencies separately.
 
@@ -1068,7 +1067,10 @@ RFC 4231's HMAC-SHA-256 cases have separate provenance: `rfc-editor.org/rfc/rfc4
 
 #### Behavioral oracles
 
-HACL* uses unmodified Apache-2.0 terms and the F*/Low* verification lineage. Libjade states `CC0-1.0 OR Apache-2.0` in `LICENSE`, with texts under `LICENSES/`, and uses Jasmin/EasyCrypt. Their pins reserve reproducible comparator editions. No command builds them or computes a differential result, and no artifact is copied, vendored, or extracted from either.
+HACL* uses unmodified Apache-2.0 terms and the F*/Low* verification lineage. Libjade states `CC0-1.0 OR Apache-2.0` in `LICENSE`, with texts under `LICENSES/`, and uses Jasmin/EasyCrypt. The previous repository published a relocation notice. The maintained tree supplies
+`src/mlkem/avx2/sct/1024` and `src/mldsa/avx2/sct/87` with their public headers.
+The [separate Formosa ML-KEM review](docs/assurance/proof-reuse/crypto.md#formosa-ml-kem-correctness-and-ind-cca)
+covers its own revision and terms. The pins reserve reproducible comparator editions. No command builds them or computes a differential result, and no artifact is copied, vendored, or extracted from either.
 
 The comparator role does not supply a proof assumption or enter the trust base. A later import of a post-quantum primitive from the HACL* lineage is a separate act governed by R-05-061; that lineage's ML-KEM and ML-DSA are libcrux's, not this pin's, whose only post-quantum code is FrodoKEM. R-05-022 identifies that interim F*/Z3 dependence alongside EasyCrypt's Why3/SMT; R-05-022a requires progress toward the named destination as consumers grow. The aiT, Binsec/Rel and Cranelift/Crocus exceptions do not extend to HACL*. R-05-109 and R-05-073 distinguish a comparator from an artifact on which a proof depends. Libjade has no corresponding interim entry.
 

@@ -72,7 +72,7 @@ No upstream source, gitlink, new switch lock or installed package is incorporate
 | Islaris | [`rems-project/islaris` at `c978e10f50db5c40f0fdf113f5f76a779782c6f9`](https://github.com/rems-project/islaris/tree/c978e10f50db5c40f0fdf113f5f76a779782c6f9) | The selected immutable revision, obtained from upstream `HEAD` on 2026-10-10. `README.md`, `islaris.opam`, `dune-project`, build stanzas, `theories/adequacy.v`, `theories/opsem.v`, RISC-V architecture/specs and the selected example were read. This revision is a design and port input, refused as an unchanged foundation at the lock. |
 | Isla trace language | [`rems-project/isla-lang` at `bda86c9f0bd28bbaa2481f50ddc986ede342805a`](https://github.com/rems-project/isla-lang/tree/bda86c9f0bd28bbaa2481f50ddc986ede342805a) | Islaris's `pin-depends` revision; its generated trace language is copied into Islaris's theory by its build. Source and package metadata were read; no build or semantic connection is claimed. |
 | Katamaran | [`47bc545117348495f71aad9e20d5c9bb9ed3a757`](https://github.com/katamaran-project/katamaran/tree/47bc545117348495f71aad9e20d5c9bb9ed3a757) | The historical gitlink used in the recorded trial, inspected with `git ls-files -s upstream`; its source was fetched at that exact revision into the native lane. `dune-project` version 0.2.0 bounds Coq below 9.1, Iris below 4.4 and stdpp below 1.12. `Iris/Instance.v` and `Iris/BinaryAdequacy.v` concern its own μSail relation. No build at 9.3 is inferred from the pin or these theorem names. |
-| Sail-to-μSail producer | [`e4434f394c797472c04c0d916f6a0ab7f7df0562`](https://github.com/katamaran-project/sail-backend/tree/e4434f394c797472c04c0d916f6a0ab7f7df0562) | The indexed `upstream/sail-katamaran-backend` gitlink. Its usage document describes a Sail plugin, configuration and templates; unsupported translations remain explicitly reported. That producer supplies candidate μSail, not a theorem relating it to Sail's Rocq output. |
+| Sail-to-μSail producer | [`2a5e85bfe16aed6c12c3f029049b647bfe7e6c7c`](https://github.com/katamaran-project/sail-backend/tree/2a5e85bfe16aed6c12c3f029049b647bfe7e6c7c) | The indexed `upstream/sail-katamaran-backend` gitlink. The plugin accepts an S-expression configuration and templates. Its README targets Sail 0.20.3 and Rocq 9.2 and reports whole-ISA translation as work in progress. That producer supplies candidate μSail, not a theorem relating it to Sail's Rocq output. |
 | Iris candidate | [`iris-4.5.0`, `b909adcc698a6c38f4c3b2645936bdd0d870d412`](https://gitlab.mpi-sws.org/iris/iris/-/tree/b909adcc698a6c38f4c3b2645936bdd0d870d412) | The released baseline selected for the one prospective instance below. Its published `rocq-iris` 4.5.0 package metadata admits Rocq 9.3 and stdpp 1.13.0. The tag's source `rocq-iris.opam` is development metadata with different bounds; it is not substituted for the published package's constraints. This selection does not qualify Islaris or Katamaran against that Iris release. |
 
 ### The actual licences
@@ -92,8 +92,8 @@ PLDI artifact deposit's separate terms, and nothing from that deposit was fetche
 is BSD-2-Clause. Katamaran's `LICENSE`, SHA-256
 `6b961710f8d256461e624d0659fbaade43505b2ae709f91c8f0c3e34a08d010a`,
 has the two-condition BSD grant. The selected sail-backend tree has no tracked
-standalone licence file; `default.nix`, `nanosail.nix` and `monads.nix` declare
-`licenses.bsd2` for its three packages. [The accepted packaging-grant reading](../../THIRD-PARTY.md#proof-and-lowering-references)
+standalone software licence file. `default.nix` covers the plugin and embedded libraries,
+including NanoSail. It and `monads.nix` declare `licenses.bsd2`. [The accepted packaging-grant reading](../../THIRD-PARTY.md#proof-and-lowering-references)
 records BSD-2-Clause terms at this pin and requires a redistribution notice using
 `dune-project`'s authorship if vendored. This item incorporates none of its code.
 

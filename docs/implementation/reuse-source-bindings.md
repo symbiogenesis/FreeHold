@@ -25,7 +25,7 @@ references or execute their scripts.
 
 [`upstream/perennial`](../../upstream/perennial) selects the Rocq PoWER
 correspondence edition. Start at
-[`src/program_proof/verus/wrs.v`](https://github.com/mit-pdos/perennial/blob/65884f2494ce65c5369094050dfb7eca19299152/src/program_proof/verus/wrs.v):
+[`src/program_proof/verus/wrs.v`](https://github.com/mit-pdos/perennial/blob/a6e069e3239e722613b915a6d37baaef8fab3068/src/program_proof/verus/wrs.v):
 `wpc_Simulate` separates `P` over the durable/current disks from the durable-disk
 crash predicate `Pcrash`, with an explicit `Pcfupd` crash update and write-preservation premises;
 `wp_wr_sm` relates these to an abstract recovered state. These are the selected
@@ -46,18 +46,20 @@ native assumption/kernel audit remain prerequisites for any proof import.
 ## Cryptography: functional results and public event traces
 
 [`upstream/s2n-bignum`](../../upstream/s2n-bignum) supplies the comparisons below.
-The [reference refresh receipt](retained-evidence/submodules-20261108/s2n-bignum.json) verifies that the selected NTT and Keccak source files and `SOUNDNESS.md` are byte-identical to the preceding source reading. Shared proof infrastructure has not been replayed here.
+The [source review](evidence/upstream-source-refresh-20261224.json) records
+the revised NTT and Keccak proof sources and soundness notes. Both files retain
+the functional and public-event statements below. HOL Light replay remains open.
 
 | Source and statements | Existing consumer and next comparison |
 | --- | --- |
-| [`arm/proofs/mlkem_ntt.ml`](https://github.com/awslabs/s2n-bignum/blob/b4f17ee743ebc9b53a26c3cd1908f50f0658314f/arm/proofs/mlkem_ntt.ml): `MLKEM_NTT_SUBROUTINE_CORRECT`, `MLKEM_NTT_SUBROUTINE_SAFE` | M3.4b's [PqArith.v](../../proofs/PqArith.v) and [MlKem.v](../../proofs/MlKem.v): compare coefficient representation, twiddle tables, range premises and the arithmetic postcondition before lowering. |
-| [`arm/proofs/sha3_keccak_f1600.ml`](https://github.com/awslabs/s2n-bignum/blob/b4f17ee743ebc9b53a26c3cd1908f50f0658314f/arm/proofs/sha3_keccak_f1600.ml): `SHA3_KECCAK_F1600_SUBROUTINE_CORRECT`, `SHA3_KECCAK_F1600_SUBROUTINE_SAFE` | M7.1f's [boot-crypto consumer](../../firmware/crypto/README.md), [Keccak.v](../../proofs/Keccak.v) and [C permutation](../../firmware/crypto/keccak.c): compare the 24-round permutation, state layout and constants separately from padding, sponge and signature verification. |
+| [`arm/proofs/mlkem_ntt.ml`](https://github.com/awslabs/s2n-bignum/blob/59d970d6b7a74f285de47c4258327b0d6ce1d380/arm/proofs/mlkem_ntt.ml): `MLKEM_NTT_SUBROUTINE_CORRECT`, `MLKEM_NTT_SUBROUTINE_SAFE` | M3.4b's [PqArith.v](../../proofs/PqArith.v) and [MlKem.v](../../proofs/MlKem.v): compare coefficient representation, twiddle tables, range premises and the arithmetic postcondition before lowering. |
+| [`arm/proofs/sha3_keccak_f1600.ml`](https://github.com/awslabs/s2n-bignum/blob/59d970d6b7a74f285de47c4258327b0d6ce1d380/arm/proofs/sha3_keccak_f1600.ml): `SHA3_KECCAK_F1600_SUBROUTINE_CORRECT`, `SHA3_KECCAK_F1600_SUBROUTINE_SAFE` | M7.1f's [boot-crypto consumer](../../firmware/crypto/README.md), [Keccak.v](../../proofs/Keccak.v) and [C permutation](../../firmware/crypto/keccak.c): compare the 24-round permutation, state layout and constants separately from padding, sponge and signature verification. |
 
 The `_SAFE` statements make the event list a function of public pointers, code,
 stack and return placement and bound memory accesses independently of secret
 coefficients or state. Use this separation when defining the local binary
 judgment for R-05-062/R-05-063. The
-[`SOUNDNESS.md` limits](https://github.com/awslabs/s2n-bignum/blob/b4f17ee743ebc9b53a26c3cd1908f50f0658314f/SOUNDNESS.md)
+[`SOUNDNESS.md` limits](https://github.com/awslabs/s2n-bignum/blob/59d970d6b7a74f285de47c4258327b0d6ce1d380/SOUNDNESS.md)
 and [crypto qualification](../assurance/proof-reuse/crypto.md#s2n-bignum-machine-code-arithmetic)
 remain applicable: HOL Light/AArch64 execution is not CHERI-RV64/Sail execution,
 and modeled instruction/address observations do not establish physical timing or
