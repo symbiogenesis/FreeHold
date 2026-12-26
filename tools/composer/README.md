@@ -926,3 +926,18 @@ placed build records continue to use the previous checks, not this mode.
 production admission implementation. M7.1a placement/image construction, M7.1b
 manifest admission and target execution, real producer/descriptor adapters,
 full-roster boot and fault/restart observations remain joins.
+
+## Integrated roster image and measurement checkpoints
+
+[composition_roster_image.py](../vos/composition_roster_image.py) assembles a
+six-member physical ELF image with read-only `.manifest` and `.handler_graph`
+loads, `tohost`, W^X checks, non-overlap checks, and grant/layout refusal
+controls (tested by
+[test_composition_roster_image.py](../tests/test_composition_roster_image.py)).
+[roster_measurements_runner.py](../vos/roster_measurements_runner.py) replays
+the retained timed copy-service captures through `allocation_churn.analyze`
+and ring-measurement layout checks with stale-digest and invalid-retirement
+refusal controls (tested by
+[test_roster_measurements_runner.py](../tests/test_roster_measurements_runner.py)).
+Both helpers retain `full_roster: false` and `production_admission: false`
+while full-roster target execution and admission remain open.
