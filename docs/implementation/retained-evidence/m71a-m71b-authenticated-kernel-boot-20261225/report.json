@@ -1,0 +1,88 @@
+{
+  "cases": [
+    {
+      "elf_sha256": "4e5a3162c490aa42e3f37a1347ce959b552b1d9036fb9995a5a5cca6ea6c54d8",
+      "entered_kernel": true,
+      "entered_supervisor": true,
+      "envelope": {
+        "hmac_sha256": "b9ef79ff5a50cead4f9f3357315d35b1f9cf05fa984d9a352279b965a67ad2bd",
+        "kernel_fnv64": 16067724860871584186,
+        "magic": "VOSKERN1",
+        "manifest_fnv64": 13056086429790667045,
+        "payload_bytes": 756,
+        "payload_sha256": "c4e6459c24c21c8cf02a684752d80b1ae6983122764fb01c8e42bbb4dd35de5a"
+      },
+      "htif_exit": 0,
+      "mode": "pass",
+      "production_admission": false,
+      "retired": 4750,
+      "trace_digest": "e63aaca5a15f77c3d6a07a605f758d725508677be9e38c4cf65cefc1fdfb2839",
+      "trapped": false,
+      "verdict": "pass"
+    },
+    {
+      "elf_sha256": "290d416d65bcc61f93cf106faf68b55ba6eaddcbc84790cf4758d41f0f81bc3e",
+      "entered_kernel": false,
+      "entered_supervisor": false,
+      "envelope": {
+        "hmac_sha256": "b9ef79ff5a50cead4f9f3357315d35b1f9cf05fa984d9a352279b965a67ad2bd",
+        "kernel_fnv64": 16067724860871584186,
+        "magic": "VOSKERN1",
+        "manifest_fnv64": 13056086429790667045,
+        "payload_bytes": 756,
+        "payload_sha256": "c4e6459c24c21c8cf02a684752d80b1ae6983122764fb01c8e42bbb4dd35de5a"
+      },
+      "htif_exit": 93,
+      "mode": "tamper",
+      "production_admission": false,
+      "retired": 1500,
+      "trace_digest": "b753cbd02108d39a97e66174bbcee042b67180420c7dd008bb3966243725a061",
+      "trapped": false,
+      "verdict": "fail"
+    },
+    {
+      "elf_sha256": "6afc0210d77abf70e90795ae89cb25e518fb37c31a9eaa3c5f9af94d259d3c07",
+      "entered_kernel": true,
+      "entered_supervisor": false,
+      "envelope": {
+        "hmac_sha256": "b01caa5c9a17e3e7baae711c92889215ea3c5404fe174d5a265e557d0cdfdf58",
+        "kernel_fnv64": 1009976694543291527,
+        "magic": "VOSKERN1",
+        "manifest_fnv64": 13056086429790667045,
+        "payload_bytes": 756,
+        "payload_sha256": "9239abb8d82e5d90af60b3ffb14b3e00bf78a74dd614726750e6f0419930bb8c"
+      },
+      "htif_exit": 95,
+      "mode": "bad-root",
+      "production_admission": false,
+      "retired": 4737,
+      "trace_digest": "9618badeb5ddeb7a4ac331b942245a7290445043e23bc29e9c5485579f9db15a",
+      "trapped": false,
+      "verdict": "fail"
+    },
+    {
+      "elf_sha256": "e826e743dd7a3b61bce1f131e83c4d60c0c8f653c555c2a0b0b17f7a113094e0",
+      "entered_kernel": true,
+      "entered_supervisor": true,
+      "envelope": {
+        "hmac_sha256": "b9ef79ff5a50cead4f9f3357315d35b1f9cf05fa984d9a352279b965a67ad2bd",
+        "kernel_fnv64": 16067724860871584186,
+        "magic": "VOSKERN1",
+        "manifest_fnv64": 13056086429790667045,
+        "payload_bytes": 756,
+        "payload_sha256": "c4e6459c24c21c8cf02a684752d80b1ae6983122764fb01c8e42bbb4dd35de5a"
+      },
+      "htif_exit": 97,
+      "mode": "manifest-write",
+      "production_admission": false,
+      "retired": 4753,
+      "trace_digest": "18c405fb6fa957713280f2d92e8f3696c88cd58142e3892c322a636f510f814e",
+      "trapped": true,
+      "verdict": "fail"
+    }
+  ],
+  "full_roster": false,
+  "production_admission": false,
+  "schema_version": 1,
+  "scope": "authenticated-mmode-kernel-supervisor-sail-handoff"
+}

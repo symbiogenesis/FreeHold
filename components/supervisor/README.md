@@ -422,6 +422,23 @@ identity and clock scale are synthetic. It charges the declared operation
 bounds and one unit of activation overhead. The installed credit and
 priority policy, actual charges, full roster and target timing remain open.
 
+### Authenticated M-mode to manifest-bound supervisor boot
+
+[The authenticated kernel boot runner](../../tools/vos/authenticated_kernel_boot.py)
+packages the scalar kernel and checked 512-byte read-only `.manifest` load in a
+`VOSKERN1` stage-2 envelope authenticated with HMAC-SHA-256 (standing in for
+M3.5b ML-DSA-87 verification) without modifying frozen firmware sources. M-mode
+verifies kernel and manifest integrity before installing the 48-byte six-entry
+root table and `vos_init_descriptor`, clearing non-ABI registers, and jumping
+via a no-link sentry. On the shared focused Sail simulator, all four cases
+matched their expected verdicts: `pass` (HTIF exit `0`, `4,750` retired,
+entering kernel and supervisor with no trap), `tamper` (exit `93`, `1,500`
+retired, refused in M-mode before kernel entry), `bad-root` (exit `95`, `4,737`
+retired, refused in kernel before `mret`), and `manifest-write` (exit `97`,
+`4,753` retired, trapped on supervisor store through its read-only manifest
+capability). `full_roster` and `production_admission` remain `false`.
+[Authenticated M-mode to scalar kernel and manifest-bound supervisor boot](../../docs/implementation/retained-evidence/m71a-m71b-authenticated-kernel-boot-20261225/manifest.json), SHA256 `ea5ba1913a15be5161d414ffd1ef46aa28f69a0f56513837b8c743a3d5139f22`.
+
 ## Focused comparison
 
 `python tools/run.py supervisor check` compiles the C harness with the native C
