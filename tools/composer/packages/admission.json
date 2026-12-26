@@ -200,7 +200,7 @@
       "id": "admission-boundary",
       "source": {
         "path": "tools/admission/README.md",
-        "sha256": "77007a344ca8c2afdfa378543074df57d22cec80689490fafbda9c46e35be523"
+        "sha256": "5cac70ee248b2e6019c0e80274f1f6bcf1e2ddf221d14005582d2ae88e0beb80"
       }
     },
     {
