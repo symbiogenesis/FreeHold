@@ -118,8 +118,10 @@ def run_storage_crypto_join(
 
     for slot in range(2):
         item = slots[slot]
-        data: bytes = item["data"]
-        expected: bytes = item["digest"]
+        data = item["data"]
+        expected = item["digest"]
+        if not isinstance(data, bytes) or not isinstance(expected, bytes):
+            raise TypeError(f"slot {slot} fixture data and digest must be bytes")
         for fault in (None, "slot", "length", "output"):
             client_lines = [
                 f".equ request_slot, {slot ^ int(fault == 'slot')}",

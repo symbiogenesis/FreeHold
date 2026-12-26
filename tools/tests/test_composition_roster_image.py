@@ -1,11 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 """Behavioral tests and refusal controls for [composition_roster_image.py](../vos/composition_roster_image.py)."""
 
+from tests.harness import TOOLS, Case, ensure
 from vos import composition_roster_image as cri
 from vos import image
 from vos.composition_roster_image import RosterImageError
-
-from tests.harness import TOOLS, Case, ensure
 
 _ROOT = TOOLS.parent
 _NOP = b"\x13\x00\x00\x00"
@@ -24,7 +23,8 @@ def _specs() -> tuple[cri.MemberSpec, ...]:
 
 
 def _expect_refusal(fn_call: object, fragment: str) -> None:
-    assert callable(fn_call)
+    if not callable(fn_call):
+        raise TypeError("expected callable refusal probe")
     try:
         fn_call()
     except RosterImageError as error:

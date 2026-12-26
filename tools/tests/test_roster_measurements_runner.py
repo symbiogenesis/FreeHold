@@ -1,9 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Tests for integrated M7.2/M7.3b capture analysis in [roster_measurements_runner.py](../vos/roster_measurements_runner.py)."""
 
-from vos import roster_measurements_runner as runner
-
 from tests.harness import TOOLS, Case, ensure
+from vos import roster_measurements_runner as runner
 
 _ROOT = TOOLS.parent
 

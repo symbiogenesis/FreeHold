@@ -1,9 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Host tests for [authenticated_kernel_boot.py](../vos/authenticated_kernel_boot.py)."""
 
-from vos import authenticated_kernel_boot as akb
-
 from tests.harness import TOOLS, Case, ensure
+from vos import authenticated_kernel_boot as akb
 
 _ROOT = TOOLS.parent
 
