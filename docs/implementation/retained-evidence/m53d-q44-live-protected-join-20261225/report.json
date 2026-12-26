@@ -1,0 +1,131 @@
+{
+  "cases": [
+    {
+      "control": "pass",
+      "elf_sha256": "ff2cd67ae6e4b1ffc0087439e3c2ae4d5f8704f7cd2b4800a0f6c2a383c5c6a9",
+      "htif_exit": 0,
+      "reply_digest": "d7374cbea2ff80700c4e2895470e8fffe9b333a1a2b21c194931a107d9560a36",
+      "retired": 162352,
+      "scrub_granules_zeroed": 1552,
+      "slot": 0,
+      "trace_digest": "1bd89309fc5258e5efcfac93f7cc396bec759f522f5c8bf757ef691053ca37b5",
+      "verdict": "pass"
+    },
+    {
+      "control": "slot",
+      "elf_sha256": "86655a43618d3f8e6692eb20bfdf0bcf8795842dfff3c7ff7161a813a86c9e26",
+      "htif_exit": 91,
+      "reply_digest": null,
+      "retired": 2555,
+      "scrub_granules_zeroed": 512,
+      "slot": 0,
+      "trace_digest": "40a92f0c2657acee0ce007073324d4c3347f71d6b4377811f6961becee9757e3",
+      "verdict": "fail"
+    },
+    {
+      "control": "length",
+      "elf_sha256": "a6c7317c483226b2b0d6adbd4310eece9c8f3542761c799a787e9386e3bafd56",
+      "htif_exit": 91,
+      "reply_digest": null,
+      "retired": 2559,
+      "scrub_granules_zeroed": 512,
+      "slot": 0,
+      "trace_digest": "ec8512fe2bf4ec19c1ef6115ba34f472965eaa459f86d4bcd71bd34418178f78",
+      "verdict": "fail"
+    },
+    {
+      "control": "output",
+      "elf_sha256": "4ffe6999965c1e7c128380d97e713a320aa2dd94c7cf35290646154b4a572a5b",
+      "htif_exit": 91,
+      "reply_digest": null,
+      "retired": 2565,
+      "scrub_granules_zeroed": 512,
+      "slot": 0,
+      "trace_digest": "3f9c73d32534c7f463d55888813f473d5f486ea3e5cead995e58e79c15e23962",
+      "verdict": "fail"
+    },
+    {
+      "control": "pass",
+      "elf_sha256": "1ea042db70be62f57e868cdded7477bab4a4726b95de75591861d886d233e377",
+      "htif_exit": 0,
+      "reply_digest": "9dd129702048870d94c199dcfde3b5d160e57df312e1ca73d69c995d70633996",
+      "retired": 162352,
+      "scrub_granules_zeroed": 1552,
+      "slot": 1,
+      "trace_digest": "460533377b44ccedfbef27f8bcb07b5947483440b0d166f15f959ada8bc83484",
+      "verdict": "pass"
+    },
+    {
+      "control": "slot",
+      "elf_sha256": "72cdede95bc58adff67154ea41814b2c31c16fa63e852da70c5a8fd044386493",
+      "htif_exit": 91,
+      "reply_digest": null,
+      "retired": 2555,
+      "scrub_granules_zeroed": 512,
+      "slot": 1,
+      "trace_digest": "5d8038053061068fb025382ce6285fb963a50d5dd4908c197db76186099e112f",
+      "verdict": "fail"
+    },
+    {
+      "control": "length",
+      "elf_sha256": "ac8c3009e3c47380ff11c44b64eb5b9ab4a46eb481dec23dc69c5ca837c6401a",
+      "htif_exit": 91,
+      "reply_digest": null,
+      "retired": 2559,
+      "scrub_granules_zeroed": 512,
+      "slot": 1,
+      "trace_digest": "6597d8c115e966dd906a84511c3d7f93232c5f22f0446d9784e5aee30dfa2d01",
+      "verdict": "fail"
+    },
+    {
+      "control": "output",
+      "elf_sha256": "0ee72da3a371f2196973cea3fbea05203078a7ecf0f4918494d998585bdbbcf5",
+      "htif_exit": 91,
+      "reply_digest": null,
+      "retired": 2565,
+      "scrub_granules_zeroed": 512,
+      "slot": 1,
+      "trace_digest": "3ff26c26a66981610ece9308ea29a515c88dbdc29fd97d60281689cd19136e02",
+      "verdict": "fail"
+    }
+  ],
+  "compiler": [
+    {
+      "build_receipt": "present",
+      "compiler_sha256": "72f7895dafb721732fbc31c8cd48fd0ac9d900dadc4f704405a5bd5d133cce7a",
+      "kind": "fresh clean build with post-compilation pre-query seal and fresh complete kernel audit",
+      "revision": "916797e3d57b71d659f54ef0dbf72927357c543d",
+      "source_count": 571,
+      "toolchain": {
+        "lock_sha256": "982f22ed4165415d83b9fc73fd0337b6c49e9db732dd930c00e1d53726506cdf",
+        "menhir": {
+          "executable_sha256": "2f76189c74d9628b13f5970fa51b662f535c3b90fe8777243f048ccea5e3be16",
+          "package": "menhir",
+          "reported_version": "menhir, version 20260209",
+          "version": "20260209"
+        },
+        "ocaml": {
+          "executable_sha256": "8cdaa808b53af2d8bcefecc51d632ca65babd1c0318798aa3fea77ea91d0cf95",
+          "package": "ocaml-base-compiler",
+          "reported_version": "4.14.4",
+          "version": "4.14.4"
+        },
+        "prover": {
+          "executable_sha256": "ef64deb234272eaf236610d0e8f30978d682e9fc4daf1dce4349ed6c2256f404",
+          "package": "rocq-core",
+          "reported_version": "The Rocq Prover, version 9.3.0\ncompiled with OCaml 4.14.4",
+          "version": "9.3.0"
+        }
+      }
+    },
+    {
+      "/mnt/c/Users/symbi/source/repos/FreeHold/.worktrees/m8a-storage-crypto/tools/opam/contained-compiler.lock": "982f22ed4165415d83b9fc73fd0337b6c49e9db732dd930c00e1d53726506cdf",
+      "/root/build/lane-q39-replan-20261203/qual-v2-1/qualified/compiler/build-inputs.json": "3eaccd1e6e383513e8e0aed4ebb65aab0fe23d17184c67cbdbcc1516b10224a9",
+      "/root/build/lane-q39-replan-20261203/qual-v2-1/qualified/compiler/build-result.json": "fb6da50bc59e521d9266e23edd58f2c192845bb7cd2e609d99c67148257cb56f"
+    }
+  ],
+  "crypto_text_sha256": "40dceac34de0c7fce045e80abb24bae542760cd63cdb8827059410dbcbaea2d7",
+  "production_admission": false,
+  "schema_version": 1,
+  "scope": "live-protected-storage-crypto-sail-join"
+}

@@ -532,5 +532,9 @@ storage verifiers and the named cuts. It supplies no general C refinement,
 callback termination or cost bound, or coverage of arbitrary opaque writes.
 Q44 retains the [target writer and lifetime checks](../../docs/implementation/contracts/resident-object-reads.md#qualification-and-controls).
 Q47 retains the [linked native callback obligations](../../docs/implementation/contracts/runtime-boundary-hardening.md#callback-safety-predicate).
+For the 8-case live Q39 `qual-v2-1` and shared Sail protected crypto-core call
+checkpoint across both slots, see
+[live protected storage and crypto-core join](README.md#live-protected-storage-and-crypto-core-join)
+and [storage_target_join.py](../../tools/vos/storage_target_join.py).
 
 This document uses `CC-BY-4.0` under [COPYRIGHT.md](../../COPYRIGHT.md).
