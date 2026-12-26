@@ -566,3 +566,20 @@ qualify the fixture's assertion policy, with the real-core attachment still owed
 - The [smoke inputs](#7-the-bounded-model-checking-smoke), formal integration
   of the replacement models and calibration of the first run's depths.
 - The revocation join of section 8, with its instrumentation priced there and its joins with M4.4 and R1c-ii.
+
+### Extended version-2 frame writer and R3 offline comparator
+
+[vos_rvfi_frame_v2_ext.sv](../../tools/rvfi-harness/vos_rvfi_frame_v2_ext.sv)
+extends `MaxEffects` to 64 (preserving
+[vos_rvfi_frame_v2.sv](../../tools/rvfi-harness/vos_rvfi_frame_v2.sv) intact)
+so 32-register `cclear`, multi-beat `cbo.zero`, and complete capability-fault
+trap retirements (`mepc`/`mcause`/`mtval`/`T`) serialize together with UART TX
+(`U`) and HTIF `tohost` (`H`) records.
+[rtl_r2_r3_cosim.py](../../tools/vos/rtl_r2_r3_cosim.py) executes the extended
+writer, five compiled writer/bench mutation controls, and
+`vos_bmc_m_results.sv`/`vos_bmc_bit_results.sv` F-470 checks against independent
+Python oracles under pinned Verilator 5.054.
+[r3_boot_compare.py](../../tools/vos/r3_boot_compare.py) verifies ELF segment
+readback and compares `BootDigest` fields against an independent Sail
+expectation (`curated_core_attached: false` until R1b/R1c-ii attach the curated
+core and Yosys runs the formal BMC smoke).
