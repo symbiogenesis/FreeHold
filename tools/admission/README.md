@@ -123,3 +123,31 @@ production derivation verdict.
 [The production prerequisite handoff](../../docs/implementation/contracts/production-admission.md)
 assigns the installed-object, real-derivation and checker-foundation decisions
 needed before this refusal join can become an independently checked admission.
+
+## M7.1c prerequisite foundations (non-accepting)
+
+Three local prerequisite modules advance M7.1c while keeping
+`production_admission: false` and `tal_metatheory_proved: false`:
+
+- **Storage role split ([storage-role-split.json](storage-role-split.json),
+  [storage_role_split.py](../vos/storage_role_split.py)).** Closed schema
+  validated against the active requirements register that separates
+  `contained-filesystem` (M5.3d `user-data`, `checker-admitted`, crypto slot 1),
+  `protected-integrity-reader` (M5.3d `system-integrity`, `tcb-release`, crypto
+  slot 0), and `protected-ab-transactor` (M5.4 `generation-ab`, `tcb-release`,
+  no volume slot, generation-root and RoT counter publication). Run
+  `python tools/run.py test --only test_storage_role_split`.
+- **Authenticated checked-state transaction
+  ([checked_state_tx.py](../vos/checked_state_tx.py)).** Binds
+  [package_admission.py](../vos/package_admission.py) reuse keys to an
+  HMAC-authenticated booted generation root, stages private successor verdicts
+  while re-running fresh layout/TAL, linkage and generation checks, and discards
+  staged state on interrupted commit or reboot. Run
+  `python tools/run.py test --only test_checked_state_tx`.
+- **Structural CHERI-TAL preflight for `copy-service`
+  ([tal_copy_checker.py](../vos/tal_copy_checker.py)).** Independently decodes
+  raw installed executable bytes via [encoding_sites.py](../vos/encoding_sites.py),
+  emits the complete instruction-population census for `R-18-018(b)`, rejects
+  privileged/CSR/system ops, out-of-bounds branches and reachable `ebreak`, and
+  checks forward must-initialized write-before-read dataflow over all incoming
+  CFG paths. Run `python tools/run.py test --only test_tal_copy_checker`.

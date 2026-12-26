@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "scope": "installed-storage-role-split",
+  "production_admission": false,
+  "roles": [
+    {
+      "role": "contained-filesystem",
+      "owner": "M5.3d",
+      "member": "storage",
+      "instance": "user-data",
+      "route": "checker-admitted",
+      "entry": "vos_storage_fs_entry",
+      "crypto_slot": 1,
+      "root_authority": "user-data-volume-root",
+      "writable_user_data": true,
+      "publishes_generation_root": false,
+      "rot_counter_authority": false,
+      "verifies_base_object_before_release": true,
+      "requirements": ["R-06-006", "R-10-003", "R-10-016", "R-10-022"]
+    },
+    {
+      "role": "protected-integrity-reader",
+      "owner": "M5.3d",
+      "member": "storage",
+      "instance": "system-integrity",
+      "route": "tcb-release",
+      "entry": "vos_storage_integrity_read_entry",
+      "crypto_slot": 0,
+      "root_authority": "boot-attested-system-root",
+      "writable_user_data": false,
+      "publishes_generation_root": false,
+      "rot_counter_authority": false,
+      "verifies_base_object_before_release": true,
+      "requirements": ["R-06-005", "R-10-001", "R-10-003", "R-10-022"]
+    },
+    {
+      "role": "protected-ab-transactor",
+      "owner": "M5.4",
+      "member": "object-transactor",
+      "instance": "generation-ab",
+      "route": "tcb-release",
+      "entry": "vos_transactor_commit_entry",
+      "crypto_slot": null,
+      "root_authority": "generation-ab-metadata-root",
+      "writable_user_data": false,
+      "publishes_generation_root": true,
+      "rot_counter_authority": true,
+      "verifies_base_object_before_release": true,
+      "requirements": ["R-06-005", "R-10-013c", "R-10-013e", "R-10-022"]
+    }
+  ]
+}
