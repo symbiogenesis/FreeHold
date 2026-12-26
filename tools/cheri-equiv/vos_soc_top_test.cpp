@@ -1,0 +1,285 @@
+// SPDX-License-Identifier: Apache-2.0
+// Integrated Verilator bench for [vos_scalar_soc_top](../../rtl/vos_scalar_soc_top.sv).
+#include "Vvos_scalar_soc_top.h"
+#include "vos_device_fixture.h"
+
+namespace {
+constexpr unsigned Okay = 0, SlaveError = 2, DecodeError = 3;
+constexpr uint64_t DtbWord0 = 0xfeedface00001001ULL;
+constexpr uint64_t DtbWord1 = 0x0123456789abcdefULL;
+
+struct req {
+  uint64_t addr;
+  bool write = false;
+  uint64_t data = 0;
+  unsigned size = 3;
+  unsigned strb = 0xff;
+  bool tag = false;
+  bool auth = true;
+  bool ordinary = true;
+  bool fetch = false;
+  bool strip = false;
+};
+
+struct reply {
+  unsigned resp;
+  uint64_t data;
+  bool tag;
+};
+
+class soc_bench {
+  Vvos_scalar_soc_top rtl;
+  blkdev::image image;
+  vos::block_image_adapter<Vvos_scalar_soc_top> adapter;
+  const fixture &f;
+  uint64_t dtb_base;
+  unsigned id = 0;
+
+  void tick() { adapter.advance(false, false); }
+
+  void reset() {
+    rtl.reset_i = true;
+    rtl.eval();
+    check(!rtl.ar_ready_o && !rtl.aw_ready_o && !rtl.b_valid_o && !rtl.r_valid_o
+          && !rtl.memory_grant_o && !rtl.device_accept_o && !rtl.dtb_read_o,
+          "reset must block all handshakes and effects");
+    adapter.advance(true, false);
+    rtl.reset_i = false;
+    rtl.eval();
+  }
+
+  void send(req r) {
+    rtl.aw_addr_i = rtl.ar_addr_i = r.addr;
+    rtl.aw_id_i = rtl.ar_id_i = id;
+    rtl.aw_size_i = rtl.ar_size_i = r.size;
+    rtl.aw_len_i = rtl.ar_len_i = 0;
+    rtl.aw_burst_i = rtl.ar_burst_i = 1;
+    rtl.aw_prot_i = rtl.ar_prot_i = r.fetch ? 4 : 0;
+    rtl.aw_user_i = rtl.ar_user_i = 0;
+    rtl.aw_lock_i = rtl.ar_lock_i = 0;
+    rtl.aw_atop_i = 0;
+    rtl.aw_authorized_i = rtl.ar_authorized_i = r.auth;
+    rtl.aw_ordinary_i = rtl.ar_ordinary_i = r.ordinary;
+    rtl.ar_strip_i = r.strip;
+    rtl.w_data_i = r.data;
+    rtl.w_strb_i = r.strb;
+    rtl.w_user_i = r.tag;
+    rtl.w_last_i = 1;
+    rtl.aw_valid_i = r.write;
+    rtl.ar_valid_i = !r.write;
+    rtl.eval();
+    if (!(r.write ? rtl.aw_ready_o : rtl.ar_ready_o)) tick();
+    check(r.write ? rtl.aw_ready_o : rtl.ar_ready_o, "address channel handshake");
+    tick();
+    rtl.aw_valid_i = rtl.ar_valid_i = false;
+    if (r.write) {
+      rtl.w_valid_i = true;
+      rtl.eval();
+      check(rtl.w_ready_o, "W channel handshake");
+      tick();
+      rtl.w_valid_i = false;
+    }
+  }
+
+  void drain_sram() {
+    rtl.slot_i = true;
+    for (int i = 0; i < 32; ++i) {
+      rtl.eval();
+      if (rtl.wbuffer_empty_o) break;
+      tick();
+    }
+    rtl.slot_i = false;
+    rtl.eval();
+    check(rtl.wbuffer_empty_o, "SRAM write buffer did not drain");
+  }
+
+public:
+  uint64_t assertions = 0;
+
+  soc_bench(const std::filesystem::path &path, const fixture &fx, uint64_t dtb_addr)
+      : rtl(), image(path.string(), blkdev::image::mode::open, fx.geometry, {}, ""),
+        adapter(rtl, image), f(fx), dtb_base(dtb_addr) {
+    // Verilator represents packed [DtbWords-1:0][63:0] as 32-bit little-endian words.
+    rtl.dtb_rom_i[0] = uint32_t(DtbWord0);
+    rtl.dtb_rom_i[1] = uint32_t(DtbWord0 >> 32);
+    rtl.dtb_rom_i[2] = uint32_t(DtbWord1);
+    rtl.dtb_rom_i[3] = uint32_t(DtbWord1 >> 32);
+    for (int i = 4; i < 32; ++i) rtl.dtb_rom_i[i] = 0;
+    rtl.b_ready_i = true;
+    rtl.r_ready_i = true;
+    rtl.tx_ready_i = true;
+    reset();
+  }
+
+  void close() { check(image.close(), "block image close failed"); }
+
+  reply xfer(req r, bool allow_drain = true) {
+    send(r);
+    for (int i = 0; i < 64; ++i) {
+      rtl.eval();
+      if (r.write && rtl.b_valid_o) {
+        unsigned resp = rtl.b_resp_o;
+        check(rtl.b_id_o == id, "B ID mismatch");
+        tick();
+        id = (id + 1) & 15;
+        ++assertions;
+        return {resp, 0, false};
+      }
+      if (!r.write && rtl.r_valid_o) {
+        unsigned resp = rtl.r_resp_o;
+        uint64_t data = rtl.r_data_o;
+        bool tag = rtl.r_user_o;
+        check(rtl.r_id_o == id, "R ID mismatch");
+        tick();
+        id = (id + 1) & 15;
+        ++assertions;
+        return {resp, data, tag};
+      }
+      if (allow_drain && !rtl.wbuffer_empty_o && (rtl.dtb_read_o || !rtl.memory_grant_o)) {
+        rtl.slot_i = true;
+      }
+      tick();
+      rtl.slot_i = false;
+    }
+    throw std::runtime_error("transfer timed out");
+  }
+
+  void finish_blk(unsigned command, unsigned steps, std::span<const uint8_t> tear = {}) {
+    for (unsigned i = 1; i <= steps; ++i) {
+      const bool cancel = i == steps && !tear.empty();
+      const bool send_cmd = i == steps && !cancel;
+      rtl.step_i = true;
+      rtl.reset_i = cancel;
+      rtl.eval();
+      check(rtl.backend_command_o == command && rtl.backend_request_o == send_cmd
+            && rtl.backend_commit_o == send_cmd && rtl.backend_tear_o == cancel,
+            "unexpected block backend boundary");
+      adapter.advance(cancel, true, {.tear_mask = cancel ? tear : std::span<const uint8_t>{}});
+    }
+    rtl.step_i = false;
+    rtl.reset_i = false;
+    rtl.eval();
+    auto st = xfer({f.block + Status, false});
+    check(st.resp == Okay && st.data == (tear.empty() ? Done : 0), "unexpected post-step status");
+  }
+
+  void run_phase1(std::span<const uint8_t> incoming) {
+    // 1. Ordered SRAM capability store + tag preservation + forwarding.
+    const uint64_t base = f.interval;
+    const uint64_t cap = memory_cap(base, 0);
+    check(xfer({base, true, cap, 3, 0xff, true}).resp == Okay, "tagged SRAM store failed");
+    auto rv1 = xfer({base, false});
+    check(rv1.resp == Okay && rv1.data == cap && rv1.tag, "tagged SRAM load lost tag or data");
+
+    // 2. Partial store clears capability tag.
+    check(xfer({base, true, 0x55ULL, 0, 0x01, false}).resp == Okay, "partial SRAM store failed");
+    auto rv2 = xfer({base, false});
+    check(rv2.resp == Okay && !rv2.tag && (rv2.data & 0xffULL) == 0x55ULL,
+          "partial store must clear tag and keep byte");
+
+    // 3. Mapped revocation bitmap strips tag on load after draining.
+    const uint64_t cap2 = memory_cap(base + 8, 0);
+    check(xfer({base + 8, true, cap2, 3, 0xff, true}).resp == Okay, "second tagged store failed");
+    drain_sram();
+    auto rv3 = xfer({base + 8, false});
+    check(rv3.resp == Okay && rv3.tag, "unrevoked cap lost tag");
+    // Revoke granule at base+8 (bit 1 of word 0 in bitmap).
+    check(xfer({f.bitmap, true, 0x2ULL}).resp == Okay, "bitmap write failed");
+    auto rv4 = xfer({base + 8, false});
+    check(rv4.resp == Okay && !rv4.tag, "revoked capability tag MUST be stripped");
+
+    // 4. Immutable DTB ROM read inside window; write/fetch/out-of-range refuse.
+    auto dv0 = xfer({dtb_base, false});
+    check(dv0.resp == Okay && dv0.data == DtbWord0 && !dv0.tag, "DTB word 0 read mismatch");
+    auto dv1 = xfer({dtb_base + 8, false});
+    check(dv1.resp == Okay && dv1.data == DtbWord1 && !dv1.tag, "DTB word 1 read mismatch");
+    check(xfer({dtb_base, true, 0xdeadbeefULL}).resp == DecodeError, "DTB write MUST return DecodeError");
+    check(xfer({dtb_base, false, 0, 3, 0xff, false, true, true, true}).resp == DecodeError,
+          "DTB fetch MUST return DecodeError");
+    auto do0 = xfer({dtb_base + 8 * 16, false});
+    check(do0.resp == SlaveError || do0.resp == DecodeError, "DTB out-of-range read MUST refuse");
+
+    // 5. Unclaimed IO outside DTB window returns DecodeError.
+    check(xfer({0x0000000000000008ULL, false}).resp == DecodeError,
+          "unclaimed IO read MUST return DecodeError");
+
+    // 6. Polled UART TX and empty RX fault routing.
+    check(xfer({f.uart + Tx, true, uint64_t{'A'} << 32, 2, 0xf0, false}).resp == Okay,
+          "UART TX write failed");
+    check(xfer({f.uart + Rx, false, 0, 2, 0xff}).resp == SlaveError,
+          "empty UART RX read MUST return SlaveError");
+    rtl.rx_valid_i = true;
+    rtl.rx_data_i = 'Z';
+    tick();
+    rtl.rx_valid_i = false;
+    auto ur1 = xfer({f.uart + Rx, false, 0, 2, 0xff});
+    check(ur1.resp == Okay && (ur1.data & 0xffULL) == 'Z', "UART RX byte mismatch");
+
+    // 7. Persistent block write -> flush.
+    check(xfer({f.block + Block, true, f.geometry.block_count - 1}).resp == Okay, "blk select failed");
+    for (size_t i = 0; i < incoming.size(); i += 8) {
+      check(xfer({f.block + Data + i, true, word(incoming, i)}).resp == Okay, "blk data write failed");
+    }
+    check(xfer({f.block + Command, true, Write}).resp == Okay, "blk WRITE cmd failed");
+    finish_blk(Write, f.write_steps);
+    check(xfer({f.block + Ack, true, 1}).resp == Okay, "blk ACK failed");
+    check(xfer({f.block + Command, true, Flush}).resp == Okay, "blk FLUSH cmd failed");
+    finish_blk(Flush, f.flush_steps);
+    std::cout << "ok phase1: " << assertions << " checks\n";
+  }
+
+  void run_phase2(std::span<const uint8_t> expected_block, std::span<const uint8_t> tear_payload,
+                  std::span<const uint8_t> tear_mask) {
+    check(xfer({f.block + Block, true, f.geometry.block_count - 1}).resp == Okay, "reopen blk select");
+    check(xfer({f.block + Command, true, Read}).resp == Okay, "reopen blk READ");
+    finish_blk(Read, f.read_steps);
+    for (size_t i = 0; i < expected_block.size(); i += 8) {
+      auto rv = xfer({f.block + Data + i, false});
+      check(rv.resp == Okay && rv.data == word(expected_block, i), "reopened block word mismatch");
+    }
+    check(xfer({f.block + Ack, true, 1}).resp == Okay, "reopen ACK");
+    check(xfer({f.block + Block, true, f.geometry.block_count - 1}).resp == Okay, "tear blk select");
+    for (size_t i = 0; i < tear_payload.size(); i += 8) {
+      check(xfer({f.block + Data + i, true, word(tear_payload, i)}).resp == Okay, "tear payload write");
+    }
+    check(xfer({f.block + Command, true, Write}).resp == Okay, "tear WRITE submit");
+    finish_blk(Write, f.write_steps, tear_mask);
+    std::cout << "ok phase2: " << assertions << " checks\n";
+  }
+};
+}  // namespace
+
+int main(int argc, char **argv) {
+  try {
+    check(argc == 18, "missing soc-top composition");
+    const auto f = port_fixture(argv);
+    const auto path = std::filesystem::path(argv[1]) / "soc-top.img";
+    const uint64_t dtb_base = std::stoull(argv[16]);
+    auto expected = create_medium(path, f, argv[11]);
+    const auto width = f.geometry.block_bytes;
+    std::vector<uint8_t> incoming(expected.end() - width, expected.end());
+    for (auto &byte : incoming) byte ^= 0xff;
+    {
+      soc_bench b(path, f, dtb_base);
+      b.run_phase1(incoming);
+      b.close();
+    }
+    std::ranges::copy(incoming, expected.end() - width);
+    raw(path, expected);
+    std::vector<uint8_t> tear_payload = incoming;
+    for (auto &byte : tear_payload) byte ^= 0xff;
+    const std::vector<uint8_t> tear_mask(width, 0x5a);
+    {
+      soc_bench b(path, f, dtb_base);
+      b.run_phase2(incoming, tear_payload, tear_mask);
+      b.close();
+    }
+    for (size_t i = 0; i < width; ++i) expected[expected.size() - width + i] ^= tear_mask[i];
+    raw(path, expected);
+    std::cout << "PASS vos_scalar_soc_top\n";
+    return 0;
+  } catch (const std::exception &error) {
+    std::cerr << "FAIL vos_scalar_soc_top: " << error.what() << '\n';
+    return 1;
+  }
+}

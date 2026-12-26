@@ -95,6 +95,7 @@ AUTHORED: tuple[str, ...] = (
     *DEVICE_SOURCES,
     *SRAM_SOURCES,
     SCALAR_BUS,
+    "rtl/vos_scalar_soc_top.sv",
 )
 
 # Generated sources under `rtl/`, linted ahead of `AUTHORED`.
@@ -589,6 +590,39 @@ def cmd_device_port_check(_args: argparse.Namespace) -> int:
 def cmd_scalar_bus_check(_args: argparse.Namespace) -> int:
     """Exercise the single-beat core-facing transport with the persistent block backend."""
     return _mapped_bench(scalar_bus=True)
+
+
+def cmd_soc_top_check(_args: argparse.Namespace) -> int:
+    """Exercise the core-facing scalar SoC top and kill compiled DTB/routing mutants."""
+    from vos import rtl_soc_top
+    root = find_root()
+    try:
+        mocha_uart = root / "upstream/mocha/hw/vendor/lowrisc_ip/ip/uart/rtl/uart_reg_pkg.sv"
+        if mocha_uart.is_file():
+            _check_device_registers(root)
+        else:
+            rtl_soc_top.check_generated_registers(root)
+        bundle = sailbundle.load(root)
+        _check_soc_map(root, bundle)
+        flags, args = _port_fixture(root, socmap.revocation_size(root, bundle))
+        dtb_base, dtb_end = _dtb_window(root)
+        args += (dtb_base, dtb_end)
+        flags += (f"-GDtbBase=64'd{dtb_base}",)
+    except (OSError, ValueError, sailbundle.BundleError) as error:
+        print(f"FAIL soc-top inputs: {error}")
+        return 1
+    sources = rtl_soc_top.soc_top_sources()
+    status = _image_bench(root, "vos_scalar_soc_top", sources, flags=flags, args=args)
+    if status:
+        return status
+    findings: list[str] = []
+    binary = _require_verilator(findings)
+    if binary is None:
+        print("\n".join(findings))
+        return 1
+    killed = rtl_soc_top.run_mutations(root, binary, sources, flags, args)
+    print(f"ok soc-top-check: killed {len(killed)}/{len(killed)} compiled RTL mutants ({', '.join(killed)})")
+    return 0
 
 
 def _shim_inputs(root: Path, work: Path) -> tuple[rtl_width.Staged, str]:
@@ -1477,6 +1511,7 @@ COMMANDS: cli.Table = {
     "block-image-check": (cmd_block_image_check, "exercise standalone RTL against a persistent host image"),
     "device-port-check": (cmd_device_port_check, "exercise mapped UART, persistent block and revocation transactions"),
     "scalar-bus-check": (cmd_scalar_bus_check, "exercise ordered scalar SRAM, DTB and device transactions"),
+    "soc-top-check": (cmd_soc_top_check, "exercise scalar SoC top with DTB ROM, devices, and RTL mutants"),
     "scalar-shim-check": (cmd_scalar_shim_check, "exercise the imported AXI shim on the scalar bus"),
     "vectors": (cmd_vectors,
                 "the model's own answers about the capability format, as text"),
