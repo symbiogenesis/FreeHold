@@ -6,10 +6,13 @@ supplies the native successor lookup and public test vectors. Keep crypto code
 out of the storage stream and bind both sentries to the current instance.
 """
 
+import hmac
 import json
 import struct
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from vos import (
     asm,
@@ -20,6 +23,7 @@ from vos import (
     image,
     receipts,
 )
+from vos.holdfast_packet_caller import _data_capability
 from vos.storage_target_join import EXCHANGE, PLACEMENT, PROFILE, _load_fixture
 
 _STACK = 32768
@@ -336,3 +340,228 @@ def build(root: Path, work: Path, compiler: Path, *, base: int, successor: int |
         symbols["tohost"] = (".storage.private", report)
     return Product(base, crypto.symbols[_BIND][1], base + _CLIENT, tuple(sections), symbols, rows,
                    str(provenance["compiler_sha256"]), receipts.digest_bytes(text.encode()))
+
+
+class Observer:
+    """Observe just the storage span of one shared physical commit trace."""
+
+    def __init__(self, product: Product) -> None:
+        self.product = product
+        self.base = product.entry
+        self.labels = {pc: name.split(".")[-1] for name, (_, pc) in product.symbols.items()}
+        self.keys = next(s.data for s in product.sections if s.name == ".storage.fixture")
+        self.words = {s.addr + 4 * i: word for s in product.sections if s.executable
+                      for i, (word,) in enumerate(struct.iter_unpack("<I", s.data))}
+        self.registers: dict[int, tuple[int, int]] = {}
+        self.pc = 0
+        self.order: int | None = None
+        self.entered = self.finished = False
+        self.slot = -1
+        self.bank = 0
+        self.windows: list[dict[str, Any]] = []
+        self.active = False
+        self.input_address = self.output_address = self.digest_bytes = 0
+        self.payload: dict[int, int] = {}
+        self.reply: dict[int, int] = {}
+        self.rounds: list[bytes] = []
+        self.edge = self.kind = ""
+        self.counts: Counter[str] = Counter()
+        self.calls: Counter[str] = Counter()
+        self.output: list[tuple[int, int]] = []
+        self.bounds = (0, 0)
+        self.start = self.private = self.common = 0
+        self.stack_cleared = self.frame_cleared = 0
+
+    def feed(self, kind: str, order: int | None, fields: tuple[int, ...]) -> None:
+        if kind == "I":
+            pc, word = fields
+            if pc == self.base:
+                if self.entered:
+                    raise ValueError("duplicate storage entry")
+                self.entered = True
+            if not self.entered or self.finished:
+                if pc in self.words and "storage.switch.advance" in self.product.symbols:
+                    raise ValueError("storage execution outside its activation")
+                return
+            if order is None or (self.order is not None and order != self.order + 1) or self.words.get(pc) != word:
+                raise ValueError("storage instruction order or loaded word")
+            self.order, self.pc = order, pc
+            if pc in self.labels:
+                self._visit(self.labels[pc], order)
+        elif self.entered and not self.finished:
+            if kind == "T":
+                raise ValueError("unexpected storage trap")
+            if kind == "X":
+                register, tag, value = fields
+                if 10 <= register <= 14:
+                    self.registers[register] = tag, value
+            elif kind in ("R", "W"):
+                self._memory(kind, fields)
+
+    def _visit(self, name: str, order: int) -> None:
+        if self.pc == self.product.storage_entry:
+            self.slot += 1
+            if (self.slot >= 2 or self.counts["done"] != self.slot or self.counts["return_ready"] != 1
+                    or self.registers[11] != (0, self.slot) or self.stack_cleared != _SERVICE_STACK):
+                raise ValueError("storage instance entry before crypto readiness or wrong slot")
+            self.bank = self.base + (self.slot + 1) * _BANK
+            for offset, size, mask, index in _GRANTS[:4]:
+                reg = (10, 12, 13, 14)[index]
+                if self.registers[reg] != (1, _data_capability(self.bank + offset, size, 1 if mask == 2 else 9)):
+                    raise ValueError("storage cross-instance grant")
+        if name in ("edge_binding", "edge_digest", "call_ready"):
+            if self.edge or self.kind:
+                raise ValueError("nested storage call")
+            self.edge = _DIGEST if name == "edge_digest" else _BIND
+            self.stack_cleared = self.frame_cleared = 0
+        elif name in (_BIND, _DIGEST):
+            self._entry(name)
+        elif name in ("return_ready", "return_core"):
+            self._returned()
+        elif name in ("resume_binding", "resume_digest") and self.edge:
+            # Both imports reach the common restore at the digest link.
+            if (self.edge != (_BIND if name == "resume_binding" else _DIGEST)
+                    or self.kind or (self.stack_cleared, self.frame_cleared) != (_SERVICE_STACK, 256)):
+                raise ValueError("incomplete crypto return cleanup")
+            self.edge = ""
+        elif name == "done":
+            if self.edge or self.kind or self.registers[10] != (0, 0) or len(self.windows) != self.slot + 1:
+                raise ValueError("incomplete resident delivery")
+        elif name in ("report", "advance"):
+            if self.registers[10] != (0, 0):
+                raise ValueError("storage failed")
+            self.finished = True
+        elif name == "read_window":
+            self._window(order)
+        self.counts[name] += 1
+        if self.active:
+            self.calls[name] += 1
+
+    def _entry(self, name: str) -> None:
+        slot = max(0, self.slot)
+        if self.kind or self.edge != name or self.registers[11] != (0, slot):
+            raise ValueError("crypto edge or slot mismatch")
+        if self.registers[10] != (1, _data_capability(self.base + _KEYS, 2048, 1)):
+            raise ValueError("crypto grant mismatch")
+        self.kind = name
+        if name == _DIGEST:
+            tag, self.digest_bytes = self.registers[13]
+            self.input_address = self.registers[12][1] & 0xffffffff
+            if (tag or self.digest_bytes not in (39, 164) or
+                    self.registers[12] != (1, _data_capability(self.input_address, self.digest_bytes, 1))):
+                raise ValueError("resident input grant")
+            self.payload.clear()
+            self.reply.clear()
+            self.output_address = self.registers[14][1] & 0xffffffff
+            if self.registers[14] != (1, _data_capability(self.output_address, 32, 2)):
+                raise ValueError("resident digest output grant")
+
+    def _returned(self) -> None:
+        if not self.kind or self.registers[10] != (0, 1):
+            raise ValueError("unsuccessful crypto return")
+        if self.kind == _DIGEST:
+            if len(self.payload) != self.digest_bytes or len(self.reply) != 32:
+                raise ValueError("missing digest input or reply bytes")
+            payload = bytes(self.payload[i] for i in range(self.digest_bytes))
+            pos = self.slot * 384
+            key = self.keys[pos + 56:pos + 88]
+            data = b"VOSKDIG1" + self.keys[pos + 8:pos + 16] + len(payload).to_bytes(8, "little") + payload
+            if hmac.digest(key, data, "sha256") != bytes(self.reply[i] for i in range(32)):
+                raise ValueError("wrong protected digest")
+            if self.active:
+                self.rounds.append(payload)
+        if self.slot == -1:
+            self.edge = ""
+        self.kind = ""
+
+    def _window(self, order: int) -> None:
+        args = [self.registers[i] for i in range(10, 15)]
+        start, output, end, slot, opening = (value for _, value in args)
+        if (any(tag for tag, _ in args) or opening != int(not self.active)
+                or slot != self.slot or slot != len(self.windows) or end != output or output - start != 96
+                or not self.bank + _SERVICES <= start < output <= self.bank + _SERVICES + 8192 - 39):
+            raise ValueError("resident read window shape")
+        self.active = bool(opening)
+        if opening:
+            self.bounds = (start, output)
+            self.start = order
+            self.output.clear()
+            self.rounds.clear()
+            self.calls.clear()
+            self.common = self.private = 0
+            return
+        old, new = self.product.rows[2 * slot:2 * slot + 2]
+        expected: list[tuple[int, int]] = []
+        for payload in (b"", b"", old[1:39] if slot else b"", new[:39]):
+            expected.append((0, 0xa5))
+            expected.extend(enumerate(payload))
+        per_round = (old, old, new) if slot else (new,)
+        if (self.bounds != (start, output) or self.output != expected * _ROUNDS or
+                self.rounds != [data for row in per_round for data in (row[:39], row[64:228])] * _ROUNDS):
+            raise ValueError("wrong resident payload, receipt or output")
+        expected_calls = {"vos_resident_begin": slot + 1, "vos_resident_complete": 4,
+                          "vos_storage_typed_verify_resident_pio": slot + 1,
+                          "vos_storage_typed_verify_retained_pio": slot + 1,
+                          "vos_storage_typed_lookup": len(per_round), _DIGEST: 2 * len(per_round)}
+        if not self.private or any(self.calls[name] != n * _ROUNDS for name, n in expected_calls.items()):
+            raise ValueError("incomplete resident workload")
+        self.windows.append({"slot": slot, "open_order": self.start, "close_order": order,
+                             "payload_bytes": len(self.output) - 4 * _ROUNDS,
+                             "common_stores": self.common, "private_stores": self.private,
+                             "calls": {name: self.calls[name] for name in (*expected_calls, _BIND)}})
+
+    def _memory(self, kind: str, fields: tuple[int, ...]) -> None:
+        address, width, tag, value = fields
+        limit = address + width
+        if self.base + _KEYS <= address < self.base + _KEYS + 1536:
+            slot = self.base + _KEYS + 384 * max(0, self.slot)
+            if not self.kind or kind != "R" or not slot <= address < limit <= slot + 384:
+                raise ValueError("crypto slot access outside assigned domain")
+        if self.kind == _DIGEST:
+            target = self.input_address if kind == "R" else self.output_address
+            if target <= address < target + (self.digest_bytes if kind == "R" else 32):
+                if width != 1 or tag:
+                    raise ValueError("unexpected digest memory width")
+                (self.payload if kind == "R" else self.reply)[address - target] = value
+        if kind != "W":
+            return
+        label = self.labels.get(self.pc)
+        if label in ("cleanup", "cleanup_boot", "pop"):
+            frame = label == "pop"
+            expected = self.base + (_PRIVATE + 256 + self.frame_cleared if frame
+                                    else _CRYPTO_STACK + self.stack_cleared)
+            if fields != (expected, 8, 0, 0):
+                raise ValueError("inexact storage scrub")
+            if frame:
+                self.frame_cleared += 8
+            else:
+                self.stack_cleared += 8
+        if not self.active:
+            return
+        start, output = self.bounds
+        if self.base + _PRIVATE <= address < limit <= self.base + _PRIVATE + 512:
+            if not self.base <= self.pc < self.base + _SWITCH_BYTES:
+                raise ValueError("storage private frame write")
+        elif (self.base + _CRYPTO_STACK <= address < limit <= self.base + _CRYPTO_STACK + _SERVICE_STACK
+              or self.bank + _CLIENT_STACK <= address < limit <= self.bank + _CLIENT_STACK + _STACK):
+            return
+        elif start <= address < limit <= output:
+            self.private += 1
+        elif output <= address < limit <= output + 39 and width == 1 and not tag:
+            self.output.append((address - output, value))
+        elif self.bank + _SERVICES <= address < limit <= start:
+            self.common += 1
+        else:
+            raise ValueError("undeclared resident write")
+
+    def finish(self) -> dict[str, Any]:
+        if (not self.finished or self.active or len(self.windows) != 2 or self.counts["done"] != 2
+                or self.counts["return_core"] != self.counts["restore"]
+                or self.counts["return_core"] + 1 != self.counts[_BIND] + self.counts[_DIGEST]):
+            raise ValueError("incomplete protected storage trace")
+        if any(window["common_stores"] for window in self.windows):
+            raise ValueError("common owner writes during resident reads")
+        return {"windows": self.windows, "live_digests": self.counts[_DIGEST],
+                "live_domain_queries": self.counts[_BIND], "scrubbed_returns": self.counts["restore"],
+                "compiler_sha256": self.product.compiler_sha256, "owner_source_sha256": self.product.source_sha256,
+                "native_successor_lookup": True, "production_admission": False}
