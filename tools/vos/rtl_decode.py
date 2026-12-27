@@ -19,6 +19,17 @@ _OPERATIONS: dict[str, str] = {
 _PENDING = {"cmovz", "cmovn", "cloadtags", "creclaim"}
 
 
+def csr_reference() -> str:
+    """Admit candidate addresses only. The CSR bank still checks access."""
+    # [The profile](../../docs/hardware/isa-profile.md#52-absent) excludes vstart.
+    # The [model](../../model/model/core/sys_regs.sail) also exposes mscratch,
+    # currently unnamed by the assembler.
+    addresses = (set(dialect.CSRS.values()) - {dialect.CSRS["vstart"]}) | {0x340}
+    if len(addresses) != len(dialect.CSRS) or any(not 0 <= n < 4096 for n in addresses):
+        raise ValueError("unexpected CSR overlap or address")
+    return "return number inside {" + ", ".join(f"12'h{n:03x}" for n in sorted(addresses)) + "};\n"
+
+
 def reference() -> str:
     """Render an independent word-mask comparison for every capability ALU row."""
     population = {name for name, row in dialect.TABLE.items() if row.word & 127 == 0x5b}

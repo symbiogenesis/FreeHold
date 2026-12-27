@@ -103,6 +103,8 @@ module vos_scalar_core_tb;
   `define HEAD `STORES.speculative_queue_q[`STORES.speculative_read_pointer_q]
   `define COMMIT core.commit_instr_id_commit[0]
   `define FRONT core.i_frontend
+  `define SB core.issue_stage_i.i_scoreboard
+  `define CSR core.csr_regfile_i
 
   localparam logic [63:0] ScanPc = 64'h0000_0001_0000_0000;
   logic [31:0] scan_word;
@@ -168,19 +170,45 @@ module vos_scalar_core_tb;
   endfunction
 
   int probe_fault = -1, delivery_fault = -1;
-  effect_t effects[1][2];
+  effect_t effects[1][6];
   effect_t load_effect;
+  logic trapping, trap_run, vector_pending = 0;
+  logic [63:0] vector_pc;
+  logic [31:0] issued_word[Cfg.NR_SB_ENTRIES];
+  logic [63:0] issued_pc[Cfg.NR_SB_ENTRIES];
+  localparam logic [63:0] StatusFields = 64'h8000_0020_0001_8688;
+
+  function automatic effect_t csr_write(logic [11:0] number, logic [63:0] value);
+    return '{kind: CsrWrite, index: number, value: (8*MaxMemoryBytes)'(value), default: '0};
+  endfunction
+
+  function automatic effect_t special_write(logic [11:0] number, logic [Cfg.REGLEN-1:0] cap);
+    capw_t bits;
+    bits = cap_reg_to_cap_mem(cap);
+    return '{kind: SpecialWrite, index: number, tag: bits[64],
+             value: (8*MaxMemoryBytes)'(bits[63:0]), default: '0};
+  endfunction
+
+  // Keep the original instruction before exception writeback replaces tval.
+  always_ff @(posedge clk)
+    if (running && `SB.decoded_instr_valid_i[0] && `SB.decoded_instr_ack_o[0] &&
+        !`SB.flush_unissued_instr_i) begin
+      issued_word[`SB.issue_pointer_q] <= `SB.decoded_instr_i[0].ex.tval[31:0];
+      issued_pc[`SB.issue_pointer_q] <= `SB.decoded_instr_i[0].pc;
+    end
 
   assign retired = running && !finished && core.commit_ack[0];
+  assign trapping = running && !finished && core.ex_commit.valid;
   assign storing = retired && `STORES.commit_i;
   assign loading = retired && `COMMIT.fu == ariane_pkg::LOAD;
   assign writing = `GPR.vos_gpr_probe.written[0];
   assign finish_frame = storing && 64'(`HEAD.address) == tohost;
-  assign next_pc = `COMMIT.fu == ariane_pkg::CTRL_FLOW ? target : `COMMIT.pc + 4;
+  assign next_pc = trapping ? cap_addr_bits(core.trap_vector_base_commit_pcgen) :
+                   core.eret ? cap_addr_bits(core.epc_commit_pcgen) :
+                   `COMMIT.fu == ariane_pkg::CTRL_FLOW ? target : `COMMIT.pc + 4;
   always_comb begin
     count = 0;
-    effects[0][0] = '0;
-    effects[0][1] = '0;
+    for (int i = 0; i < 6; i++) effects[0][i] = '0;
     if (loading) begin
       effects[0][0] = load_effect;
       count = 1;
@@ -193,16 +221,39 @@ module vos_scalar_core_tb;
       count = 1;
     end
     if (writing) begin
-      effects[0][count[0]] = `GPR.vos_gpr_probe.effect[0];
+      effects[0][count[2:0]] = `GPR.vos_gpr_probe.effect[0];
       if (loading && order == 64'(probe_fault))
-        effects[0][count[0]].tag = !`GPR.vos_gpr_probe.effect[0].tag;
+        effects[0][count[2:0]].tag = !`GPR.vos_gpr_probe.effect[0].tag;
       count = count + 1;
     end
+    if (trapping) begin
+      effects[0][0] = special_write(31, `CSR.mepc_d);
+      effects[0][1] = csr_write(12'h300, `CSR.mstatus_d & StatusFields);
+      effects[0][2] = csr_write(12'h342, `CSR.mcause_d);
+      effects[0][3] = csr_write(12'h343, `CSR.mtval_d);
+      effects[0][4] = csr_write(12'h341, cap_addr_bits(`CSR.mepc_d));
+      effects[0][5] = '{kind: Trap, value: (8*MaxMemoryBytes)'(core.ex_commit.cause), default: '0};
+      count = 6;
+    end else if (retired && core.eret) begin
+      effects[0][0] = csr_write(12'h300, `CSR.mstatus_d & StatusFields);
+      count = 1;
+    end else if (retired && core.csr_op_commit_csr == ariane_pkg::CSR_WRITE) begin
+      if (core.csr_addr_ex_csr == 12'h305) begin
+        effects[0][0] = special_write(28, `CSR.mtvec_d);
+        effects[0][1] = csr_write(12'h305, cap_addr_bits(`CSR.mtvec_d));
+        count = 2;
+      end else if (core.csr_addr_ex_csr == 12'h341) begin
+        effects[0][0] = special_write(31, `CSR.mepc_d);
+        effects[0][1] = csr_write(12'h341, cap_addr_bits(`CSR.mepc_d));
+        count = 2;
+      end
+    end
   end
-  vos_rvfi_frame_v2 #(.MaxEffects(2)) writer (
+  vos_rvfi_frame_v2 #(.MaxEffects(6)) writer (
     .clk_i(clk), .rst_ni(running), .finish_i(finish_frame), .valid_i(retired),
-    .trap_i(1'b0), .order_i(order), .pc_i(`COMMIT.pc), .next_pc_i(next_pc),
-    .insn_i(`COMMIT.ex.tval[31:0]), .effect_count_i(count), .effects_i(effects));
+    .trap_i(trapping), .order_i(order), .pc_i(`COMMIT.pc), .next_pc_i(next_pc),
+    .insn_i(trapping ? issued_word[`COMMIT.trans_id] : `COMMIT.ex.tval[31:0]),
+    .effect_count_i(count), .effects_i(effects));
 
   initial begin : run
     int fd;
@@ -212,9 +263,12 @@ module vos_scalar_core_tb;
     logic [4:0] rd;
     capw_t readback;
     logic [63:0] pc;
+    logic [Cfg.REGLEN-1:0] vector_state, saved_state;
+    logic [63:0] status_state, cause_state, value_state;
     boot = '0;
     forward_run = $test$plusargs("forward");
     prediction_run = $test$plusargs("prediction");
+    trap_run = $test$plusargs("traps");
     void'($value$plusargs("probe=%d", probe_fault));
     void'($value$plusargs("delivery=%d", delivery_fault));
     if (Cfg.NrCommitPorts != 1 || Cfg.RVFI_DII || Cfg.RVC || Cfg.FpgaEn)
@@ -245,8 +299,20 @@ module vos_scalar_core_tb;
     running = 1;
     for (int cycle = 0; cycle < 5000; cycle++) begin
       #1;
-      if (core.ex_commit.valid) $fatal(1, "trap pc %h cause %h tval %h",
+      if (core.ex_commit.valid && (!trap_run || finished || retired || writing || read_pending ||
+          issued_pc[`COMMIT.trans_id] != `COMMIT.pc || `STORES.commit_i))
+        $fatal(1, "trap pc %h cause %h tval %h",
         `COMMIT.pc, core.ex_commit.cause, core.ex_commit.tval);
+      if (trap_run && ((req.ar_valid && !req.ar.prot[2]) || (req.aw_valid && req.aw.addr != tohost)))
+        $fatal(1, "faulting access reached data bus");
+      if (vector_pending && (trapping || retired)) begin
+        if (vector_pc != `COMMIT.pc) $fatal(1, "wrong trap vector");
+        vector_pending = 0;
+      end
+      if (trapping) begin
+        vector_pc = next_pc;
+        vector_pending = 1;
+      end
       if (core.i_frontend.replay) $display("REPLAY %h", core.i_frontend.replay_addr);
       if (prediction_run && !finished) begin
         if (`FRONT.bht_prediction_shifted[0].valid || `FRONT.btb_prediction_shifted[0].valid ||
@@ -344,6 +410,7 @@ module vos_scalar_core_tb;
                    core.resolved_branch.is_mispredict);
         branch_pending = 1;
       end
+      if (trapping) branch_pending = 0;
       if (retired && `COMMIT.fu == ariane_pkg::CTRL_FLOW) begin
         if (!branch_pending || branch_pc != `COMMIT.pc) $fatal(1, "branch identity");
         branch_pending = 0;
@@ -354,7 +421,14 @@ module vos_scalar_core_tb;
       if (writing && !retired) $fatal(1, "unowned register write");
       if (loading && (!read_pending || !writing))
         $fatal(1, "missing load response or destination");
-      committed = retired;
+      committed = retired || trapping;
+      if (trap_run && committed) begin
+        vector_state = `CSR.mtvec_d;
+        saved_state = `CSR.mepc_d;
+        status_state = `CSR.mstatus_d;
+        cause_state = `CSR.mcause_d;
+        value_state = `CSR.mtval_d;
+      end
       pc = `COMMIT.pc;
       observe = loading;
       rd = `COMMIT.ex.tval[11:7];
@@ -363,6 +437,10 @@ module vos_scalar_core_tb;
       if (change) force core.wdata_commit_id[0][Cfg.REGLEN-1] = 1'b1;
       tick();
       if (change) release core.wdata_commit_id[0][Cfg.REGLEN-1];
+      if (trap_run && committed &&
+          {vector_state, saved_state, status_state, cause_state, value_state} !==
+          {`CSR.mtvec_q, `CSR.mepc_q, `CSR.mstatus_q, `CSR.mcause_q, `CSR.mtval_q})
+        $fatal(1, "CSR state did not latch");
       if (observe) begin
         read_pending = 0;
         readback = cap_reg_to_cap_mem(`GPR.mem[rd]);
@@ -376,6 +454,8 @@ module vos_scalar_core_tb;
     end
   end
   `undef COMMIT
+  `undef CSR
+  `undef SB
   `undef FRONT
   `undef HEAD
   `undef STORES

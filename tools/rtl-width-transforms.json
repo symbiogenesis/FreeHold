@@ -576,8 +576,13 @@
     {
       "path": "core/csr_regfile.sv",
       "source_sha256": "5f0a8cfca5f393bfb58e824d740221911d9eaa8b4d8c743d4115bbefb7e1bd2f",
-      "output_sha256": "a927ce426fe7e9df5545df913b8148991d6bc48eed6329b7345bb718e3ea630f",
+      "output_sha256": "879e75f43aa20f13a8f1086dee460abbdba4a2dfd16490a48940d868aa2c38c1",
       "edits": [
+        {
+          "old": "        riscv::CSR_MSTATUS: csr_rdata = mstatus_extended;\n",
+          "new": "        riscv::CSR_MSTATUS: csr_rdata = mstatus_extended & 64'h8000_0020_0001_8688;\n",
+          "count": 1
+        },
         {
           "old": "      automatic\n      cap_meta_data_t\n      csr_update_cap_meta = get_cap_reg_meta_data(\n          csr_update_cap_prelegal\n      );",
           "new": "\n",
@@ -1315,8 +1320,13 @@
     {
       "path": "core/decoder.sv",
       "source_sha256": "1e6065d48ba93e5a011a3442ab3c3bd821c14f5aa7e3e4a55273423502a698a3",
-      "output_sha256": "150c79c918194a9aa1596b3a17c7770648933f7688eadc1f28cd2b5d5ce1a642",
+      "output_sha256": "8e65e3b4ea0c3656500b6c023f1eb36b2a1a2c3b8f45a20149100b33229d330e",
       "edits": [
+        {
+          "old": "        end\n        // Memory ordering instructions\n",
+          "new": "          if (instr.itype.funct3 != 3'b000 && !(instr.instr[31:20] inside {\n                12'h009, 12'h00a, 12'h00f, 12'h300, 12'h301, 12'h304, 12'h305,\n                [12'h340:12'h344], [12'h7b0:12'h7b3], [12'hc20:12'hc22],\n                [12'hf11:12'hf15]})) illegal_instr = 1'b1;\n        end\n        // Memory ordering instructions\n",
+          "count": 1
+        },
         {
           "old": "          end else if (CVA6Cfg.CheriPresent && CVA6Cfg.RVA && instr.stype.funct3 == 3'h4) begin\n            unique case (instr.instr[31:27])\n              5'h1: instruction_o.op = ariane_pkg::AMO_SWAPC;\n              5'h2: instruction_o.op = ariane_pkg::AMO_LRC;\n              5'h3: instruction_o.op = ariane_pkg::AMO_SCC;\n              default: illegal_instr = 1'b1;\n            endcase\n          end else begin\n            illegal_instr = 1'b1;\n",
           "new": "          end else begin\n            // The capability-width atomics are not instructions of this\n            // profile: the retained atomics stop at doubleword and the\n            // reservation pair is excluded (R-15-024, R-15-025;\n            // cheri_insts.sail), so their encodings decode as illegal.\n            illegal_instr = 1'b1;\n",

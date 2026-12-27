@@ -161,6 +161,15 @@ Integer writes to `mtvec` and `mepc` align the address and update the
 existing capability. `mscratch` uses the integer view. Exception return
 unseals sentries only.
 
+The decoder refuses CSR operations outside the candidate address set.
+The [independent reference](../../tools/vos/rtl_decode.py#csr_reference)
+uses the assembler bank, removes [vstart](isa-profile.md#52-absent) and
+includes `mscratch` from the [model](../../model/model/core/sys_regs.sail).
+Admission at decode still requires the bank to check access. The
+`mstatus` read exposes only the model's SD, MBE, XS, VS, MPIE and MIE
+fields. The [live trap comparison](core-port-contract.md#synchronous-traps)
+covers status reads, direct vectoring and exception return.
+
 **The excluded instructions' arms go whole with their decode rows.** Capability
 reconstruction and the subset test (R-05-136, R-15-002, R-15-006, R-15-007m)
 carry the reserved-field test beside them, and the representable-alignment mask
@@ -359,8 +368,10 @@ Eleven structures were removed by parameter. No unexplained or inert
 structure or changed-line width failure remained. The imported instruction
 and data caches remain.
 
-`rtl scalarcheck` passed 148,029 controls in the
+`rtl scalarcheck` passed 197,181 controls in the
 [staged-unit bench](../../tools/cheri-equiv/vos_scalar_units_tb.sv).
+It checked all 4,096 CSR addresses for six forms with zero and nonzero
+source fields.
 Across the four source and destination pairs, the decoder accepted
 8,556 of 32,768 function fields under `0x5b` with a zero source and
 8,555 with a nonzero source. The bench checks operation,
@@ -371,7 +382,7 @@ units. It compares both bounds forms over every twelve-bit length, with
 a rounding witness and separate sealed and out-of-bounds cases. The unit
 tests share RTL format helpers with the implementation. Independent
 execution comparison now covers [selected programs](core-port-contract.md#live-scalar-execution)
-from reset through retirement. Encoded fetch, CSR instructions and
+from reset through retirement. Encoded fetch, remaining CSR behavior and
 production cache replacement remain open. The
 [cache-free trial](core-port-contract.md#joined-trial-evidence) checks the
 replacement interface in a separate elaboration.

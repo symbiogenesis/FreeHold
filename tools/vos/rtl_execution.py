@@ -188,9 +188,8 @@ def _check_fetches(program: Program, fetched: list[str]) -> None:
         if segment.flags & image.PF_X)))
     expected: list[str] = []
     prediction = None
-    for record in program.golden:
-        if not record.startswith("I "):
-            continue
+    for group in trace.instruction_groups(program.golden):
+        record = group[0]
         _, address, bits = record.split()
         pc, word = int(address, 16), int(bits, 16)
         if prediction is not None and pc != prediction:
@@ -209,7 +208,13 @@ def _check_fetches(program: Program, fetched: list[str]) -> None:
             expected.append(f"I {prediction:016X} {predicted:08X}")
         expected.append(record)
         prediction = None
-        if word & 0x7F in (0x63, 0x67):
+        if group[-1].startswith("T "):
+            prediction = pc + 4
+        elif word == 0x30200073:
+            # Writing mepc flushes the first mret fetch. It is refetched
+            # before control transfers back to the interrupted program.
+            expected.append(record)
+        elif word & 0x7F in (0x63, 0x67):
             prediction = _target(pc, word) if word & 0x8000007F == 0x80000063 else pc + 4
     # The final self-loop can be fetched while the already committed exit store drains.
     halt = f"I {program.halt:016X} 0000006F"
@@ -365,6 +370,43 @@ def _member(lane: env.Environment, output: Path, name: str) -> Program:
     return program
 
 
+def _trap_source(source: str) -> str:
+    """Install the handler via the integer view of the reset code grant."""
+    markers = list(differential.CHECK_RE.finditer(source))
+    setup = "la      c9, handler\n        cspecialrw cnull, mtcc, c9"
+    if ([int(mark[1]) for mark in markers] != [*range(1, 10), 0] or source.count(setup) != 1
+            or source.count("handler:\n") != 1 or source.count("        bnez    t5, fail") != 9):
+        raise ValueError("unexpected cap-trap source")
+    return (source.replace(setup, "li      t4, handler\n        csrw    mtvec, t4")
+            .replace("handler:\n", "handler:\n        csrr    t4, mstatus\n")
+            .replace("        bnez    t5, fail", "        csrr    t4, mstatus\n        bnez    t5, fail"))
+
+
+def _check_traps(program: Program, capture: Capture) -> None:
+    """Require the actual vector and each return to link the observed retirements."""
+    _check_memory(program, capture)
+    headers = [row.split() for row in capture.wire.decode("ascii").splitlines() if row.startswith("P ")]
+    expected = [line for line in program.golden if line.startswith("T ")]
+    if expected != ["T 0 28"] * 6 + ["T 0 4", "T 0 2", "T 0 2"]:
+        raise ValueError("unexpected trap population")
+    vector, = (row.split()[2] for row in program.golden if row.startswith("C 305 "))
+    resume = None
+    returns = 0
+    for current, successor in pairwise(headers):
+        _, _, pc, target, word, trap, _ = current
+        if trap == "1":
+            if resume is not None or target != vector or successor[2] != vector:
+                raise ValueError("unexpected synchronous trap target")
+            resume = int(pc, 16) + 4
+        elif word == "30200073":
+            if resume != int(target, 16) or target != successor[2]:
+                raise ValueError("unexpected handler return")
+            resume = None
+            returns += 1
+    if resume is not None or returns != len(expected):
+        raise ValueError("incomplete handler return")
+
+
 def _revocation_source(source: str) -> str:
     """Retain [cap-revoke](../../corpus/cap-revoke.s) through the ordinary data checks."""
     markers = list(differential.CHECK_RE.finditer(source))
@@ -418,7 +460,8 @@ def _check_memory(program: Program, capture: Capture) -> None:
 
 
 def run(root: Path, work: Path, *, integer: bool, memory: bool = False, models: bool = False,
-        prediction: bool = False, capabilities: bool = False) -> tuple[Path, dict[str, object]]:
+        prediction: bool = False, capabilities: bool = False,
+        traps: bool = False) -> tuple[Path, dict[str, object]]:
     """Compare the selected workloads and seed both kinds of restricted-load failure."""
     binary = work / "obj_dir/scalar-run"
     binary_hash = receipts.digest(binary)
@@ -461,7 +504,7 @@ def run(root: Path, work: Path, *, integer: bool, memory: bool = False, models: 
     simulator = None
     model_comparison = None
     scan = None
-    if integer or memory or models or prediction or capabilities:
+    if integer or memory or models or prediction or capabilities or traps:
         lane = env.load()
         simulator = receipts.digest(lane.simulator)
         if prediction:
@@ -475,6 +518,15 @@ def run(root: Path, work: Path, *, integer: bool, memory: bool = False, models: 
             record(program.name, program, capture, "matched")
             print(f"PASS prediction: {len(program.golden)} records, "
                   f"{len(_prediction_events(program)) // 2} predictions and resolutions")
+        if traps:
+            _member(lane, output, "cap-trap")
+            source = _trap_source((root / "corpus/cap-trap.s").read_text(encoding="utf-8"))
+            (output / "traps.s").write_text(source, encoding="utf-8")
+            program = _sail(lane, output, "traps", asm.Assembler(source, "traps.s"))
+            capture = _simulate(binary, output / program.name, program, False, "+traps")
+            _check_traps(program, capture)
+            record(program.name, program, capture, "matched")
+            print(f"PASS traps: {len(program.golden)} records")
         members = ["base-integer", "mul-div", "bitmanip"] if integer else []
         if capabilities:
             members.extend(("cap-derive", "cap-control"))

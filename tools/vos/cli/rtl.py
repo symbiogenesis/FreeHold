@@ -709,6 +709,7 @@ def cmd_scalarcheck(_args: argparse.Namespace) -> int:
             return 1
         staged = rtl_width.stage(root, files.lines, work)
         (work / "cap_decode.svh").write_text(rtl_decode.reference(), encoding="utf-8")
+        (work / "csr_decode.svh").write_text(rtl_decode.csr_reference(), encoding="utf-8")
     except (OSError, TypeError, ValueError, subprocess.CalledProcessError) as error:
         print(f"FAIL scalar staging: {error}")
         return 1
@@ -1024,7 +1025,7 @@ def _execution_inputs(root: Path, sources: tuple[str, ...]) -> dict[str, object]
               "tools/vos/trace.py", "tools/vos/differential.py", "model/config/verifiedos.json",
               "corpus/manifest.json", "corpus/base-integer.s", "corpus/base-memory.s", "corpus/mul-div.s",
               "corpus/cap-memory.s", "corpus/cap-revoke.s", "corpus/bitmanip.s",
-              "corpus/cap-derive.s", "corpus/cap-control.s")
+              "corpus/cap-derive.s", "corpus/cap-control.s", "corpus/cap-trap.s")
     revisions = {name: subprocess.run(["git", "-C", str(root / name), "rev-parse", "HEAD"],
                                       capture_output=True, text=True, check=True).stdout.strip()
                  for name in (".", CORE, PRIM_UPSTREAM)}
@@ -1037,7 +1038,8 @@ def cmd_scalar_run(args: argparse.Namespace) -> int:
     prior = os.environ.get("VOS_BUILD_DIR")
     try:
         if args.focused_build is not None:
-            if not (args.integer or args.memory or args.models or args.prediction or args.capabilities):
+            if not (args.integer or args.memory or args.models or args.prediction
+                    or args.capabilities or args.traps):
                 raise ValueError("a focused simulator requires a live comparison")
             os.environ["VOS_BUILD_DIR"] = str(args.focused_build.resolve() / "build")
         elif args.build_source is not None:
@@ -1100,7 +1102,7 @@ def _scalar_run(args: argparse.Namespace) -> int:
     before = focused()
     report, observations = rtl_execution.run(root, work, integer=args.integer, memory=args.memory,
                                              models=args.models, prediction=args.prediction,
-                                             capabilities=args.capabilities)
+                                             capabilities=args.capabilities, traps=args.traps)
     if before is not None:
         if focused() != before:
             raise ValueError("focused simulator changed during comparison")
@@ -1568,6 +1570,8 @@ def _flags(name: str, sub: argparse.ArgumentParser) -> None:
                          help="compare repeated conditional and jump predictions, redirects and live Sail")
         sub.add_argument("--capabilities", action="store_true",
                          help="compare cap-derive and cap-control against live Sail")
+        sub.add_argument("--traps", action="store_true",
+                         help="compare capability traps, handler CSRs and mret with live Sail")
         sub.add_argument("--models", action="store_true",
                          help="also execute the replacement RVFI model vectors on the staged core and Sail")
         sub.add_argument("--memory", action="store_true",

@@ -79,6 +79,10 @@ module vos_scalar_units_tb;
     return '{1'b0, ADD, '0, 1'b0, '0};
   endfunction
 
+  function automatic logic csr_candidate(logic [11:0] number);
+    `include "csr_decode.svh"
+  endfunction
+
   // The second instance exposes reservation rows hidden by RVA=0 in the core.
   function automatic config_pkg::cva6_cfg_t select_rva(bit enabled);
     config_pkg::cva6_cfg_t cfg = Cfg;
@@ -185,6 +189,21 @@ module vos_scalar_units_tb;
   endtask
 
   task automatic check_decode;
+    for (int n = 0; n < 4096; n++) begin
+      for (int f = 1; f < 16; f++) begin
+        logic [31:0] word = {n[11:0], 4'd0, f[3], f[2:0], 5'd5, 7'h73};
+        if (f[1:0] == 0) continue;
+        if (!csr_candidate(n[11:0])) expect_illegal(word);
+        else begin
+          instruction = word;
+          #1;
+          if (decoded[0].ex.valid || decoded[0].fu != CSR || decoded[0].rd != 5 ||
+              decoded[0].result[11:0] != n[11:0])
+            $fatal(1, "CSR decoder rejected or changed address %h", word);
+          checks++;
+        end
+      end
+    end
     sweep_decode(0, 0);
     sweep_decode(0, 29);
     sweep_decode(17, 29);

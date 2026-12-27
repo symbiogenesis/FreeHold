@@ -241,6 +241,11 @@ def _reset_grants_follow_the_model() -> None:
 
 
 def _decoder_reference_follows_dialect_and_rejects_drift() -> None:
+    candidates = rtl_decode.csr_reference()
+    ensure("12'h008" not in candidates and "12'h340" in candidates and "12'h3b0" not in candidates,
+           "CSR reference admitted excluded registers or lost model scratch")
+    with patch.dict(dialect.CSRS, mtvec=0x306):
+        ensure(candidates != rtl_decode.csr_reference(), "CSR reference ignored an address change")
     table = dialect.TABLE
     bounds = table["csetboundsimm"]
     expected = rtl_decode.reference()

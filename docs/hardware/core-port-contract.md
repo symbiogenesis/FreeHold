@@ -251,6 +251,8 @@ With a built Sail simulator, select any combination of these comparisons.
   `python tools/run.py testrig bmc-models` report.
 * `--prediction` checks the [static prediction path](#static-prediction) and
   compares a generated program with live Sail.
+* `--traps` compares [synchronous traps](#synchronous-traps), the handler
+  and return path with live Sail.
 * `--capabilities` runs [cap-derive](../../corpus/cap-derive.s) and
   [cap-control](../../corpus/cap-control.s) against their Sail manifest.
   The final return in the bounded callee falls at the end of the executable.
@@ -316,9 +318,33 @@ writebacks with the same vector digest.
 This checkpoint covers successful first-class SRAM and bitmap accesses. The core
 performs permission checks and the adapter applies the load's strip bit.
 The bench ties the additional fabric authority and ordinary-access inputs
-high and its strip input low. Interrupts stay inactive and a bus error
-or synchronous exception fails the run. The
-two service patterns exercise data paths without establishing timing.
+high and its strip input low. Interrupts stay inactive. A bus error always
+fails the run. Only the trap workload permits synchronous exceptions.
+The two service patterns exercise data paths without establishing timing.
+
+### Synchronous traps
+
+The [driver](../../tools/vos/rtl_execution.py#_trap_source) first checks
+the [original program](../../corpus/cap-trap.s) against its Sail manifest.
+The live variant installs the handler through the integer view of the
+reset code grant and reads `mstatus` at handler entry and after each
+`mret`. It exercises bounds, tag, store, capability-store, seal and
+execute faults, a misaligned capability load, an unallocated CSR and a
+noncanonical word. Only the exit store may reach the data bus.
+
+The bench samples each original instruction at scoreboard allocation
+before writeback can replace it with a fault value. It records the saved
+capability, architectural status, cause, trap value, saved PC and trap
+event, and checks CSR state across the write edge. The vector must name
+the first handler instruction. Each return must resume four bytes past
+the fault. The fetch comparison includes the discarded sequential word
+and the repeated fetch of `mret` after writing `mepc`.
+
+Verilator 5.054 matched all 396 Sail records over 189 retirements,
+including nine handler entries and returns. The comparison leaves
+capability writes to MTCC, different handler authority, interrupt delivery
+and the full CSR bank open.
+[Synchronous scalar trap and return comparison](../implementation/retained-evidence/r1b-traps-20261227/manifest.json), SHA256 `fd2f0301d66b087dc00064880edc1c0eb5e1749df2312b5371ac904187c635df`.
 
 ### Static prediction
 
@@ -345,7 +371,7 @@ still owns structural exclusion of mutable predictors.
 
 The [staged core](scalar-width-transform-contract.md#acceptance-evidence)
 uses the cursor for boot, commit, exception return, trap vector and data
-addresses. Verify exception returns, trap vectors, fault retirement,
+addresses. Extend exception and CSR checks to authority changes, verify
 the remaining instructions and static prediction under encoded fetch. Bind composition
 authority, encoded fetch, scheduled service in both classes and device
 responses. Repeat active revocation with scheduled grants and cover the

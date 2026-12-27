@@ -126,20 +126,25 @@ def _displacements() -> None:
             ensure(execution._target(asm.TEXT_BASE, word) == target, "displacement changed")
 
 
-def _prediction_replay() -> None:
-    path = TOOLS.parent / "docs/implementation/retained-evidence/r1b-prediction-20261227/prediction.json"
-    arm = json.loads(retained_evidence.read_record(path))["runs"]["prediction"]
+def _replay(name: str, source: str) -> tuple[execution.Program, list[str], bytes]:
+    path = TOOLS.parent / f"docs/implementation/retained-evidence/r1b-{name}-20261227/{name}.json"
+    arm = json.loads(retained_evidence.read_record(path))["runs"][name]
     wire = ("\n".join(arm["frame"]) + "\n").encode("ascii")
     golden = rtltrace.decode_v2(wire).records
-    ensure(trace.CommitDigest(golden).hexdigest() == arm["reference_sha256"], "changed prediction path")
-    assembler = asm.Assembler(execution._prediction_source(), "prediction.s")
+    ensure(trace.CommitDigest(golden).hexdigest() == arm["reference_sha256"], f"changed {name} path")
+    assembler = asm.Assembler(source, f"{name}.s")
     sections, symbols, entry = assembler.assemble()
-    program = execution.Program("prediction", image.elf_bytes(sections, symbols, entry),
+    program = execution.Program(name, image.elf_bytes(sections, symbols, entry),
                                 symbols["tohost"][1], symbols["halt"][1], golden)
-    log = "\n".join(arm["bus"])
-    execution._observations(program, log, False)
+    execution._observations(program, "\n".join(arm["bus"]), False)
+    return program, arm["bus"], wire
+
+
+def _prediction_replay() -> None:
+    program, bus, _ = _replay("prediction", execution._prediction_source())
+    log = "\n".join(bus)
     for prefix in ("P ", "A ", "F "):
-        event = next(row for row in arm["bus"] if row.startswith(prefix))
+        event = next(row for row in bus if row.startswith(prefix))
         changed = event[:-1] + ("1" if event[-1] == "0" else "0")
         for replacement in ("", changed, f"{event}\n{event}"):
             try:
@@ -149,8 +154,31 @@ def _prediction_replay() -> None:
             raise AssertionError(f"prediction replay accepted changed {event}")
 
 
+def _trap_replay() -> None:
+    source = (TOOLS.parent / "corpus/cap-trap.s").read_text(encoding="utf-8")
+    program, bus, wire = _replay("traps", execution._trap_source(source))
+    execution._check_traps(program, execution.Capture(wire, []))
+    trapped = next(row for row in wire.splitlines() if row.startswith(b"P ") and row.endswith(b" 1 6"))
+    wrong_vector = trapped.replace(trapped.split()[3], trapped.split()[2])
+    for before, after in ((trapped, wrong_vector), (b"S 31 1", b"S 31 0"), (b"T 0 28", b"T 0 27"),
+                          (b"C 343 0000000000000141", b"C 343 0000000000000140"),
+                          (b"C 300 0000000000000080", b"C 300 0000000000000000")):
+        try:
+            execution._check_traps(program, execution.Capture(wire.replace(before, after, 1), []))
+        except ValueError:
+            continue
+        raise AssertionError(f"changed trap effect accepted: {before!r}")
+    fetch = next(row for row in bus if row.endswith("30200073"))
+    try:
+        execution._observations(program, "\n".join(bus).replace(fetch, "", 1), False)
+    except ValueError:
+        return
+    raise AssertionError("missing mret refetch accepted")
+
+
 def cases() -> list[Case]:
     return [Case("observed-bus-and-load-controls", _observations),
             Case("static-prediction-displacements", _displacements),
             Case("static-prediction-replay", _prediction_replay),
+            Case("synchronous-trap-replay", _trap_replay),
             Case("device-drain-and-narrow-readback", _memory)]
