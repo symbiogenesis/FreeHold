@@ -97,7 +97,7 @@ def emit(holdfast_repo: Path, revision: str, menhir_revision: str, work: Path, *
             path.write_bytes(holdfast_native_ir._canonical(client) + b"\n")
 
     if holdfast_handoff_census.requires_rejections(revision):
-        for kind, (client, _) in holdfast_native_ir._PROJECTIONS.items():
+        for kind, (client, _) in holdfast_native_ir._projections(revision).items():
             result = replay._run_holdfast_cli(
                 source, ["holdfast-parser", "check-native-ir", f"--{kind}"], env=variables,
             )
@@ -108,8 +108,8 @@ def emit(holdfast_repo: Path, revision: str, menhir_revision: str, work: Path, *
             replay._run_holdfast_probe(
                 source,
                 "import json, sys\nfrom pathlib import Path\n"
-                "from toolchain import native_packet_replay, native_payload_replay\n"
-                "module = {'packet': native_packet_replay, 'payload': native_payload_replay}[sys.argv[1]]\n"
+                "from importlib import import_module\n"
+                "module = import_module('toolchain.native_' + sys.argv[1] + '_replay')\n"
                 "ir = json.loads(Path(sys.argv[2]).read_bytes())['erased_ir']\n"
                 "Path(sys.argv[3]).write_bytes(module.project(ir))\n"
                 "print('{}')",

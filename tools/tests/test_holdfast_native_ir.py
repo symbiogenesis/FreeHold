@@ -15,8 +15,14 @@ from unittest.mock import patch
 
 from tests.harness import Case, ensure
 from tests.retained import copy_records
+from vos import (
+    holdfast_handoff_census,
+    holdfast_native_ir,
+    holdfast_native_replay,
+    holdfast_native_service,
+    holdfast_pin,
+)
 from vos import holdfast_native_execution as execution
-from vos import holdfast_native_ir, holdfast_native_replay, holdfast_pin
 from vos.corpus import find_root
 from vos.retained_evidence import read_record
 
@@ -526,6 +532,7 @@ def _pilot_replay_identity() -> None:
 
 
 def _client_proof_identity() -> None:
+    revision = holdfast_handoff_census.PACKET_SUCCESS_REVISION
     sources = {"examples/first_slice.hf": _sha(b"packet"), "examples/copy_service.hf": _sha(b"service")}
     clients = {"first_slice": {"erased_ir_sha256": _sha(b"packet IR")},
                "copy_service": {"erased_ir_sha256": _sha(b"copy IR")}}
@@ -553,7 +560,8 @@ def _client_proof_identity() -> None:
             _write(work / f"native-{kind}.json", proofs[kind])
 
         def check() -> dict[str, object]:
-            return holdfast_native_ir._client_proofs(holdfast_native_ir._read_client_proofs(work), sources, clients)
+            reports = holdfast_native_ir._read_client_proofs(work, revision)
+            return holdfast_native_ir._client_proofs(reports, sources, clients, revision)
 
         ensure(check() == {"packet_theorems": 7, "payload_theorems": 6, "packet_projection_sha256": _sha(b"packet"),
                            "payload_projection_sha256": _sha(b"payload")}, "both native proofs are required")
@@ -574,8 +582,78 @@ def _client_proof_identity() -> None:
                 _write(work / f"native-{kind}.json", report | {field: replacement})
                 _reject_execution(check, f"native {kind} proof")
             _write(work / f"native-{kind}.json", report)
-            _reject_execution(lambda k=kind: holdfast_native_ir._client_proofs({k: proofs[k]}, sources, clients),
+            _reject_execution(lambda k=kind: holdfast_native_ir._client_proofs({k: proofs[k]}, sources, clients, revision),
                               "proof inventory")
+
+
+def _service_identity() -> None:
+    baseline = ROOT / holdfast_pin.EVIDENCE_REL / "holdfast-native-ir-aa48543-20261224"
+    observations = holdfast_native_ir._json(read_record(baseline / "native-observations.json"), "native fixture")
+    inputs = holdfast_native_ir._json(read_record(baseline / "input-bindings.json"), "native bindings")
+    sources = inputs["sources_sha256"]
+    clients = {name: client["proof_erasure"] for name, client in observations["clients"].items()}
+    previous = observations["client_proofs"]
+    report: dict[str, Any] = {
+        "accepted": True, "scope": "stage0-schema2-service-replay", "production_admission": False,
+        "source_sha256": sources["examples/copy_service.hf"],
+        "erased_ir_sha256": clients["copy_service"]["erased_ir_sha256"],
+        "projection_sha256": holdfast_native_service.PROJECTION, "axioms": [],
+        "functions": list(holdfast_native_service.FUNCTIONS),
+        "theorems": [name for unit in holdfast_native_service.UNITS.values() for name in unit],
+    }
+    latest = holdfast_handoff_census.PACKET_INSTANCE_REVISION
+
+    def check(reports: object, revision: str = latest) -> dict[str, object]:
+        return holdfast_native_ir._client_proofs(reports, sources, clients, revision)
+
+    current = previous | {"service": report}
+    ensure(check(current)["service_theorems"] == 20 and len(report["functions"]) == 19,
+           "service theorem or function coverage changed")
+    for revision in (latest, "b" * 40):
+        _reject_execution(lambda rev=revision: check(previous, rev), "proof inventory")
+    _reject_execution(lambda: check(current, inputs["holdfast_revision"]), "proof inventory")
+    for key, replacement in (
+        ("scope", previous["payload"]["scope"]), ("axioms", ["unproved"]), ("accepted", 1),
+        ("production_admission", True), ("projection_sha256", observations["slot_replay"]["projection_sha256"]),
+        ("source_sha256", "0" * 64), ("erased_ir_sha256", clients["first_slice"]["erased_ir_sha256"]),
+        ("theorems", report["theorems"][:-1]), ("functions", report["functions"][::-1]),
+    ):
+        changed = previous | {"service": report | {key: replacement}}
+        _reject_execution(lambda altered=changed: check(altered), "native service proof")
+
+
+def _service_dispatch() -> None:
+    baseline = ROOT / holdfast_pin.EVIDENCE_REL / "holdfast-native-ir-aa48543-20261224"
+    observations = holdfast_native_ir._json(read_record(baseline / "native-observations.json"), "native fixture")
+    frames = observations["call_frames"]["copy_service"]
+    holdfast_native_service.verify_frames(frames)
+    names = holdfast_native_service.FUNCTIONS
+    slots = b"slot prefix\n"
+    lines = [slots.decode()]
+    table = ["Definition service_calls : FuncEnv := fun id => match id with"]
+    for index, name in enumerate(names):
+        prefix, result = ("emitted", 6) if index < 9 else ("service", 22)
+        calls = [f"IRCall {names.index(target)} []" for target, count in frames[name]["callees"].items()
+                 for _ in range(count)]
+        if name == "HasLiveRequestId":
+            lines.append(f"Definition scan_step := {calls.pop()}.")
+        lines.append(f"Definition {prefix}_{name} := {' '.join(calls)}.")
+        table.append(f"| {index} => ([], {prefix}_{name}, {result})")
+    raw = "\n".join([*lines, *table, "| _ => ([], IRUnknownOp id, 0)", "end.", ""]).encode()
+    check = holdfast_native_service.verify_projection
+    check(raw, slots)
+    _reject_execution(lambda: check(raw, b"other"), "slot projection")
+    for before, after, pattern in (
+        (b"service_Submit, 22", b"service_Take, 22", "dispatch mismatch"),
+        (b"service_Take, 22", b"service_Take, 6", "dispatch mismatch"),
+        (b"IRUnknownOp", b"IRNop", "fallback"), (b"scan_step", b"scan_omit", "definition"),
+        (b"IRCall 4 ", b"IRCall 5 ", "service static calls"), (b"IRCall 4 ", b"IRCall 99 ", "dispatch index"),
+    ):
+        _reject_execution(lambda altered=raw.replace(before, after, 1): check(altered, slots), pattern)
+    frames["Submit"]["callees"]["WriteU32"] -= 1
+    _reject_execution(lambda: holdfast_native_service.verify_frames(frames), "service static calls")
+    frames["Submit"]["callees"]["ViewValid"] = 1
+    _reject_execution(lambda: holdfast_native_service.verify_frames(frames), "reachable functions")
 
 
 def _raw_replay_identity() -> None:
@@ -1072,6 +1150,8 @@ def cases() -> list[Case]:
         Case("holdfast-native-ir-raw-replay-identity", _raw_replay_identity),
         Case("holdfast-native-ir-pilot-replay-identity", _pilot_replay_identity),
         Case("holdfast-native-ir-packet-and-payload-proof-identity", _client_proof_identity),
+        Case("holdfast-native-ir-service-proof-identity", _service_identity),
+        Case("holdfast-native-ir-service-dispatch", _service_dispatch),
         Case("holdfast-native-ir-retained-execution", _execution_receipts),
         Case("holdfast-native-ir-execution-span-authority", _execution_spans),
         Case("holdfast-native-ir-static-span-authority", _static_span_authority),

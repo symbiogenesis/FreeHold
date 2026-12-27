@@ -19,6 +19,7 @@ from vos import (
     holdfast_handoff_census,
     holdfast_native_copy,
     holdfast_native_execution,
+    holdfast_native_service,
     holdfast_native_slots,
     holdfast_pin,
 )
@@ -31,8 +32,9 @@ _OBSERVATION_SCHEMA: Final = "verifiedos-holdfast-native-ir-observations/2"
 _V2_OBSERVATIONS: Final = "verifiedos-holdfast-native-ir-observations/3"
 _SLOT_OBSERVATIONS: Final = "verifiedos-holdfast-native-ir-observations/4"
 _CLIENT_OBSERVATIONS: Final = "verifiedos-holdfast-native-ir-observations/5"
-# Bind both projected programs separately. The slot proof covers a different
-# fragment of the same copy client.
+_SERVICE_OBSERVATIONS: Final = "verifiedos-holdfast-native-ir-observations/6"
+# The service proof folds local slices into indexed accesses. Keep the
+# payload and slot projections to check narrowing, spills and word access.
 _PROJECTIONS: Final = {
     "packet": ("first_slice", "b0dea4ee149c501554e1bf26909fdf0e232f4b388f4eebf66de0850e15bbbf04"),
     "payload": ("copy_service", "b51d79697827bfa5693e0c90f7ed084f3ba72e1e240f2f76e406d813772a6d0e"),
@@ -651,14 +653,21 @@ def _check_pilot(
                  "pilot projected Rocq input differs")
 
 
+def _projections(revision: str) -> dict[str, tuple[str, str]]:
+    if holdfast_handoff_census.requires_packet_instance(revision):
+        return {**_PROJECTIONS, "service": ("copy_service", holdfast_native_service.PROJECTION)}
+    return _PROJECTIONS
+
+
 def _client_proofs(
-    reports: object, sources: Mapping[str, str], clients: Mapping[str, Mapping[str, object]],
+    reports: object, sources: Mapping[str, str], clients: Mapping[str, Mapping[str, object]], revision: str,
 ) -> dict[str, object]:
     """Require the exact projected programs, theorem inventories and developer-only verdicts."""
     proofs = _obj(reports, "native client proofs")
-    _require(proofs.keys() == _PROJECTIONS.keys(), "native client proof inventory mismatch")
+    projections = _projections(revision)
+    _require(proofs.keys() == projections.keys(), "native client proof inventory mismatch")
     summary: dict[str, object] = {}
-    for kind, (name, digest) in _PROJECTIONS.items():
+    for kind, (name, digest) in projections.items():
         expected: dict[str, object] = {
             "scope": f"stage0-schema2-{kind}-replay", "accepted": True, "production_admission": False,
             "source_sha256": sources[f"examples/{name}.hf"], "erased_ir_sha256": clients[name]["erased_ir_sha256"],
@@ -668,6 +677,9 @@ def _client_proofs(
             theorems = ["validator_execution", "classifier_agrees", "authored_execution", "destination_bytes",
                         "untouched_frame", "packet_unchanged", "view_authority"]
             expected["functions"] = ["ComputePacketChecksum", "CopyPacketToDst", "PrepareAndValidatePacket"]
+        elif kind == "service":
+            expected["functions"] = list(holdfast_native_service.FUNCTIONS)
+            theorems = [name for unit in holdfast_native_service.UNITS.values() for name in unit]
         else:
             theorems = ["copy_loop", "submit_copy", "take_copy", "round_trip", "short_stage", "short_destination"]
             expected.update(function="CopyStagedPrefix", fragments=["Submit payload copy", "Take payload call"])
@@ -677,11 +689,13 @@ def _client_proofs(
     return summary
 
 
-def _read_client_proofs(ir_dir: Path) -> dict[str, object]:
+def _read_client_proofs(ir_dir: Path, revision: str) -> dict[str, object]:
     proofs = {}
-    for kind, (_, digest) in _PROJECTIONS.items():
+    for kind, (_, digest) in _projections(revision).items():
         projection = (ir_dir / f"emitted_{kind}.v").read_bytes()
         _equal(_sha(projection), digest, f"projected {kind} input")
+        if kind == "service":
+            holdfast_native_service.verify_projection(projection, (ir_dir / "emitted_slots.v").read_bytes())
         proofs[kind] = _json((ir_dir / f"native-{kind}.json").read_bytes(), kind)
     return proofs
 
@@ -742,8 +756,9 @@ def _read_exports(
                          projection=(ir_dir / "emitted_slots.v").read_bytes())
         extra["slot_replay"] = slot_report
     if holdfast_handoff_census.requires_rejections(inputs["holdfast_revision"]):
-        schema = _CLIENT_OBSERVATIONS
-        extra["client_proofs"] = _read_client_proofs(ir_dir)
+        schema = (_SERVICE_OBSERVATIONS if holdfast_handoff_census.requires_packet_instance(inputs["holdfast_revision"])
+                  else _CLIENT_OBSERVATIONS)
+        extra["client_proofs"] = _read_client_proofs(ir_dir, inputs["holdfast_revision"])
     return ({"schema": schema, "report_sha256": _sha(report_raw), **extra,
              "client_ir_sha256": digests,
              "clients": observed, "call_frames": call_frames, "proof_replayed": False,
@@ -953,8 +968,12 @@ def _active_bundle(root: Path) -> tuple[dict[str, Any], Path, dict[str, Any]]:
                                     if holdfast_handoff_census.requires_packet_success(str(revision))
                                     else holdfast_handoff_census.REJECTION_SOURCES)
                 paths.extend(("tools/rocq/packet_span_layout.v", "tools/rocq/packet_authored_core.v"))
-                for kind in _PROJECTIONS:
+                for kind in _projections(str(revision)):
                     paths.extend((f"tools/rocq/native_{kind}.v", f"tools/toolchain/native_{kind}_replay.py"))
+                if holdfast_handoff_census.requires_packet_instance(str(revision)):
+                    expected_sources = holdfast_handoff_census.PACKET_INSTANCE_SOURCES
+                    paths.extend(f"tools/rocq/{unit}.v" for unit in holdfast_native_service.UNITS if unit != "native_service")
+                    paths.extend(("tools/toolchain/cli/holdfast_parser.py", "tools/toolchain/solver_ledger.py"))
             for path in paths:
                 _equal(closure.get(path), expected_sources[path], f"native proof source {path}")
                 sources[path] = expected_sources[path]
@@ -1216,8 +1235,9 @@ def verify_active(
     if slots:
         expected_schema = _SLOT_OBSERVATIONS
     client_proofs = holdfast_handoff_census.requires_rejections(inputs["holdfast_revision"])
+    service = holdfast_handoff_census.requires_packet_instance(inputs["holdfast_revision"])
     if client_proofs:
-        expected_schema = _CLIENT_OBSERVATIONS
+        expected_schema = _SERVICE_OBSERVATIONS if service else _CLIENT_OBSERVATIONS
     _equal(observations.get("schema"), _LEGACY_OBSERVATION_SCHEMA if legacy else expected_schema, "native observation schema")
     fields = {"schema", "report_sha256", "client_ir_sha256", "clients", "proof_replayed", "source_interpretation_checked"}
     if schema2:
@@ -1291,7 +1311,11 @@ def verify_active(
         if pilot:
             _check_pilot(inputs["pilot_native_sha256"], ir_digests, observations["slot_replay"])
     if client_proofs:
-        execution.update(_client_proofs(observations["client_proofs"], inputs["sources_sha256"], clients))
+        execution.update(_client_proofs(
+            observations["client_proofs"], inputs["sources_sha256"], clients, inputs["holdfast_revision"],
+        ))
+        if service:
+            holdfast_native_service.verify_frames(call_frames["copy_service"])
     if ir_dir is not None:
         client_raw = {name: (ir_dir / f"{name}-ir.json").read_bytes() for name in _CLIENTS}
         _equal({name: _sha(raw) for name, raw in client_raw.items()}, ir_digests, "native IR input digest")
