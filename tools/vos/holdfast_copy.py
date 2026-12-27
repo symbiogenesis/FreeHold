@@ -27,7 +27,7 @@ _BASELINE_API_SHA: Final = "a76dab37ca467caeb6f2da3ef007d02edc43715922f33133126d
 _STALE: Final = "stale package lock: inputs for copy-service@original changed"
 _VARIANTS: Final = ("original", "reordered")
 _RENAME_REVISION: Final = holdfast_handoff_census.RECONSTRUCTION_REVISION
-_ORDERED_LOWERING_REVISION: Final = "aa48543fece6fe04ce1ec7507e23d0523fdef050"
+_ORDERED_LOWERING_REVISION: Final = holdfast_handoff_census.PACKET_SUCCESS_REVISION
 _ORDERED_LOWERING_MENHIR: Final = (
     "451de84cb546b2343c02418cebcf36a8abf26db5bdb9423e08153bc79f6fb162",
     "df8c1d2bd2979e79b52daffd94907f8eb89ec06313db5900a6dcc08c7a660658",
@@ -139,13 +139,15 @@ def _producer(packet: Document, closure: Mapping[str, Any], lock: Document) -> D
             frontend += ("toolchain/content_mapping.py", "toolchain/freehold_inputs.py")
         if holdfast_handoff_census.requires_operation_coverage(packet["producer_revision"]):
             frontend += ("toolchain/import_reads.py",)
-    ordered_lowering = packet["producer_revision"] == _ORDERED_LOWERING_REVISION
+    ordered_lowering = holdfast_handoff_census.requires_packet_success(packet["producer_revision"])
     if ordered_lowering:
         frontend += ("toolchain/elaborate_pairs.py", "toolchain/paired_network.v")
     sources = {name: _digest(closure["tools/" + name], name) for name in frontend}
     if ordered_lowering:
         # Keep the lock producer's literal fingerprint key and use the committed path in the handoff.
         sources["toolchain/../rocq/paired_sort.v"] = _digest(closure["tools/rocq/paired_sort.v"], "paired sort")
+    # Only the first ordered lowering used two separate Menhir builds.
+    if packet["producer_revision"] == _ORDERED_LOWERING_REVISION:
         packet_menhir, copy_menhir = _ORDERED_LOWERING_MENHIR
         _equal(binary["menhir"], packet_menhir, "ordered lowering packet Menhir identity")
         binary = binary | {"menhir": copy_menhir}
@@ -309,7 +311,7 @@ def _provider_sources(comparison: Document, packet: Document, reference: Documen
             source_sha256="153c75042e0466b1e721bc21c763e8cd73d42cf9c9c3257e84ed1bd33fde269a",
             gallina_sha256="977d55ff362dbe733a8497342df2a06972da117f0977a6205e6ba9a793cc1faa",
         )
-    if revision == _ORDERED_LOWERING_REVISION:
+    if holdfast_handoff_census.requires_packet_success(revision):
         _equal(packet["producer_revision"], revision, "ordered lowering packet revision")
         for variant, identities in _ORDERED_LOWERING_PROVIDERS.items():
             provider = reference["providers"][variant]

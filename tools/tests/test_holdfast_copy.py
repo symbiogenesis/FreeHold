@@ -9,7 +9,7 @@ from copy import deepcopy
 from typing import Any
 
 from tests.harness import Case, ensure
-from vos import holdfast_copy, holdfast_pin
+from vos import holdfast_copy, holdfast_handoff_census, holdfast_pin
 from vos.corpus import find_root
 from vos.jsonutil import unique_object
 from vos.retained_evidence import read_record
@@ -219,7 +219,7 @@ def _import_reads() -> None:
     old = _fixture("6827a59-20261221")
     holdfast_copy.verify_providers(*old)
     documents, _, closure = old
-    revision = "f" * 40
+    revision = holdfast_handoff_census.COVERAGE_REVISION
     documents["comparison.json"]["holdfast_revision"] = revision
     _refuse(old, "provider import tracking generation")
     documents["packet-qualification"]["producer_revision"] = revision
@@ -234,7 +234,7 @@ def _ordered_lowering() -> None:
     baseline = _fixture("5a30781-20261221")
     documents, _, closure = baseline
     packet = documents["packet-qualification"]
-    revision = "aa48543fece6fe04ce1ec7507e23d0523fdef050"
+    revision = holdfast_handoff_census.PACKET_SUCCESS_REVISION
     documents["comparison.json"]["holdfast_revision"] = revision
     _refuse(baseline, "ordered lowering packet revision")
 
@@ -249,6 +249,15 @@ def _ordered_lowering() -> None:
     _refuse(baseline, "original provider lock")
     packet["parser"]["toolchain"]["binary_sha256"]["menhir"] = "0" * 64
     _refuse(baseline, "ordered lowering packet Menhir identity")
+
+    for successor in (holdfast_handoff_census.PACKET_INSTANCE_REVISION, "f" * 40):
+        documents["comparison.json"]["holdfast_revision"] = successor
+        _refuse(baseline, "ordered lowering packet revision")
+        packet["producer_revision"] = successor
+        _refuse(baseline, "original provider lock")
+        result = holdfast_copy._producer(packet, closure, documents["original.lock"])
+        ensure(result["parser_toolchain"]["binary_sha256"] == packet["parser"]["toolchain"]["binary_sha256"],
+               "single-lane provider must use the same Menhir binary as the packet")
 
 
 def _evolution() -> None:
