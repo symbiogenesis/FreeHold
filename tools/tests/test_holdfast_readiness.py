@@ -14,7 +14,7 @@ from typing import Any
 from unittest.mock import patch
 
 from tests.harness import Case, ensure
-from tests.retained import copy_records
+from tests.retained import HOLDFAST_FIXTURES, copy_records
 from vos import (
     compiler_provenance,
     copy_envelope,
@@ -256,7 +256,7 @@ def _live_pin_readiness_passes() -> None:
 
 
 def _development_client_bindings() -> None:
-    bundle = ROOT / holdfast_pin.EVIDENCE_REL / "holdfast-q25ba-5a30781-20261221"
+    bundle = HOLDFAST_FIXTURES / "q25ba-5a30781-20261221"
     receipt = read_record(bundle / "stage-lowering.json")
     clients = json.loads(read_record(bundle / "development-clients.json"))
 
@@ -1645,7 +1645,7 @@ def _composed_packet_metadata_refusals() -> None:
               if holdfast_handoff_census.requires_rejections(revision) else "Q25ap entry bridge")
     _expect_readiness_error(reason, lambda: verify(missing), "new revision with entire bridge removed")
 
-    historical = ROOT / holdfast_pin.EVIDENCE_REL / "holdfast-q25ba-94a5d88-20261204/verifiedos-handoff.json.gz"
+    historical = HOLDFAST_FIXTURES / "q25ba-94a5d88-20261204/verifiedos-handoff.json.gz"
     older = json.loads(gzip.decompress(historical.read_bytes()))
     older_verified = holdfast_readiness.verify_handoff_payload(older, expected_revision=older["git_revision"])
     ensure(older_verified["packet_entry_bridge"] is None, "historical evidence does not claim a bridge")
@@ -1655,7 +1655,7 @@ def _composed_packet_metadata_refusals() -> None:
 def _kernel_erasure_receipt_controls() -> None:
     evidence = ROOT / holdfast_pin.EVIDENCE_REL
     member = "verifiedos-handoff.json.gz"
-    path = evidence / "holdfast-q25ba-3476540-20261205" / member
+    path = HOLDFAST_FIXTURES / "q25ba-3476540-20261205" / member
     handoff = json.loads(gzip.decompress(path.read_bytes()))
     revision = handoff["git_revision"]
 
@@ -1700,9 +1700,8 @@ def _kernel_erasure_receipt_controls() -> None:
 
 
 def _authored_guard_predicate_controls() -> None:
-    evidence = ROOT / holdfast_pin.EVIDENCE_REL
     member = "verifiedos-handoff.json.gz"
-    handoff = json.loads(gzip.decompress((evidence / "holdfast-q25ba-483efb3-20261205" / member).read_bytes()))
+    handoff = json.loads(gzip.decompress((HOLDFAST_FIXTURES / "q25ba-483efb3-20261205" / member).read_bytes()))
     revision = handoff["git_revision"]
 
     def verify(candidate: dict[str, Any]) -> dict[str, Any]:
@@ -1711,7 +1710,7 @@ def _authored_guard_predicate_controls() -> None:
 
     coverage = verify(handoff)["packet_source_core"]
     ensure(len(coverage["core"]["guard_headers"]) == 4, "all four source predicates must be present")
-    prior = json.loads(gzip.decompress((evidence / "holdfast-q25ba-3476540-20261205" / member).read_bytes()))
+    prior = json.loads(gzip.decompress((HOLDFAST_FIXTURES / "q25ba-3476540-20261205" / member).read_bytes()))
     prior_verified = holdfast_readiness.verify_handoff_payload(prior, expected_revision=prior["git_revision"])
     ensure("guard_headers" not in prior_verified["packet_source_core"]["core"], "historical receipt predates guard parsing")
 
@@ -1767,7 +1766,7 @@ def _authored_guard_predicate_controls() -> None:
 def _authored_guard_input_controls() -> None:
     # Extend the preceding receipt with the reviewed initializer windows and
     # proof identities. This is an offline reader fixture, not a new proof run.
-    path = ROOT / holdfast_pin.EVIDENCE_REL / "holdfast-q25ba-483efb3-20261205" / "packet-source-core.json"
+    path = HOLDFAST_FIXTURES / "q25ba-483efb3-20261205" / "packet-source-core.json"
     audit = json.loads(path.read_bytes())
     core, rocq = audit["core"], audit["rocq"]
     revision = "6e00873d5fe0a85ffd954e099cc71fa6cfb75660"
@@ -1848,7 +1847,7 @@ def _authored_guard_input_controls() -> None:
 def _authored_destination_write_controls() -> None:
     # The unchanged source's reviewed write windows and new proof identities
     # extend the preceding receipt. This fixture does not replay Rocq.
-    path = ROOT / holdfast_pin.EVIDENCE_REL / "holdfast-q25ba-6e00873-20261205" / "packet-source-core.json"
+    path = HOLDFAST_FIXTURES / "q25ba-6e00873-20261205" / "packet-source-core.json"
     prior = json.loads(path.read_bytes())
     old_revision = "6e00873d5fe0a85ffd954e099cc71fa6cfb75660"
     revision = "faab8f01a17d0b474c9eddab08dec7a315848cd9"
@@ -1923,7 +1922,7 @@ def _authored_destination_write_controls() -> None:
 def _authored_return_controls() -> None:
     # Review the unchanged source's return byte windows and the proof-unit
     # identities separately from the generated receipt. This is not Rocq replay.
-    path = ROOT / holdfast_pin.EVIDENCE_REL / "holdfast-q25ba-faab8f0-20261206" / "packet-source-core.json"
+    path = HOLDFAST_FIXTURES / "q25ba-faab8f0-20261206" / "packet-source-core.json"
     prior = json.loads(path.read_bytes())
     old_revision = "faab8f01a17d0b474c9eddab08dec7a315848cd9"
     revision = "6d4c8a208438190dce280a128f95852cbd9e51b1"
@@ -2006,7 +2005,7 @@ def _authored_return_controls() -> None:
 
 
 def _authored_helper_controls() -> None:
-    path = ROOT / holdfast_pin.EVIDENCE_REL / "holdfast-q25ba-6d4c8a2-20261206" / "packet-source-core.json"
+    path = HOLDFAST_FIXTURES / "q25ba-6d4c8a2-20261206" / "packet-source-core.json"
     prior = json.loads(path.read_bytes())
     audit = deepcopy(prior)
     core, rocq = audit["core"], audit["rocq"]
@@ -2085,7 +2084,7 @@ def _authored_helper_controls() -> None:
 
 
 def _authored_body_and_declaration_controls() -> None:
-    path = ROOT / holdfast_pin.EVIDENCE_REL / "holdfast-q25ba-8cb76e0-20261206" / "packet-source-core.json"
+    path = HOLDFAST_FIXTURES / "q25ba-8cb76e0-20261206" / "packet-source-core.json"
     prior = json.loads(path.read_bytes())
     audit = deepcopy(prior)
     core, rocq = audit["core"], audit["rocq"]
@@ -2175,7 +2174,7 @@ def _authored_body_and_declaration_controls() -> None:
 
 
 def _packet_contract_refusals() -> None:
-    directory = ROOT / holdfast_pin.EVIDENCE_REL / "holdfast-q25ba-3726f1b-20261212"
+    directory = HOLDFAST_FIXTURES / "q25ba-3726f1b-20261212"
     report = json.loads((directory / "packet-source-core.json").read_bytes())
     core, rocq = report["core"], report["rocq"]
     verify = holdfast_readiness.verify_packet_guard_proof
@@ -2329,7 +2328,7 @@ def _packet_reconstruction_refusals() -> None:
 
 
 def _packet_stored_result_refusals() -> None:
-    directory = ROOT / holdfast_pin.EVIDENCE_REL / "holdfast-q25ba-e817759-20261220"
+    directory = HOLDFAST_FIXTURES / "q25ba-e817759-20261220"
     original = json.loads(read_record(directory / "packet-source-core.json"))
     current = deepcopy(original)
     rocq = current["rocq"]
@@ -2378,7 +2377,7 @@ def _frontend_lowering_refusals() -> None:
     producer = json.loads(read_record(directory / "comparison.json"))["live_producers"]["Q25at"]
     handoff = json.loads(gzip.decompress((directory / "verifiedos-handoff.json.gz").read_bytes()))
     packet = json.loads(gzip.decompress((directory / "qualification.json.gz").read_bytes()))
-    copy = json.loads(read_record(evidence / "holdfast-q25bb-pin-ad7cbdb-20261212/holdfast-qualification.json"))
+    copy = json.loads(read_record(HOLDFAST_FIXTURES / "q25bb-ad7cbdb-20261212/holdfast-qualification.json"))
     result = holdfast_frontend.verify(frontend, producer, handoff, packet, copy)
     ensure(result["packet"] == {"guarded_additions": 3, "guard_theorems": 6, "loan_exits": 5, "erased_declarations": 25},
            "incomplete source and return coverage")
@@ -2431,12 +2430,11 @@ def _frontend_lowering_refusals() -> None:
 
 
 def _deployment_dependency_refusals() -> None:
-    evidence = ROOT / holdfast_pin.EVIDENCE_REL
-    directory = evidence / "holdfast-q25ba-3726f1b-20261212"
+    directory = HOLDFAST_FIXTURES / "q25ba-3726f1b-20261212"
     packet = json.loads(gzip.decompress((directory / "qualification.json.gz").read_bytes()))
     handoff = json.loads(gzip.decompress((directory / "verifiedos-handoff.json.gz").read_bytes()))
     verification = json.loads(read_record(directory / "handoff-verify.json"))
-    copy = json.loads(read_record(evidence / "holdfast-q25bb-pin-3726f1b-20261212/holdfast-qualification.json"))
+    copy = json.loads(read_record(HOLDFAST_FIXTURES / "q25bb-3726f1b-20261212/holdfast-qualification.json"))
     verify = holdfast_readiness._deployment_dependencies
     ensure(verify(handoff, verification, packet, copy) == handoff["blocking_dependencies"], "deployment producer join")
     for label, pattern, mutate in (
@@ -2456,7 +2454,7 @@ def _deployment_dependency_refusals() -> None:
 def _copy_live_id_refusals() -> None:
     evidence = ROOT / holdfast_pin.EVIDENCE_REL
     q25ba = evidence / "holdfast-q25ba-7281618-20261205"
-    q25bb = evidence / "holdfast-q25bb-pin-7281618-20261205"
+    q25bb = HOLDFAST_FIXTURES / "q25bb-7281618-20261205"
     handoff = json.loads(gzip.decompress((q25ba / "verifiedos-handoff.json.gz").read_bytes()))
     qual = json.loads(read_record(q25bb / "holdfast-qualification.json"))
     comparison = json.loads(read_record(q25bb / "comparison.json"))

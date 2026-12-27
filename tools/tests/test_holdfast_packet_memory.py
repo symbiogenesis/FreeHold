@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from tests.harness import Case, ensure
+from tests.retained import HOLDFAST_FIXTURES
 from vos import (
     asm,
     compiler_diff,
@@ -235,8 +236,7 @@ def _checksum_calls() -> None:
 
 
 def _result_history() -> None:
-    root = Path(__file__).resolve().parents[2]
-    bundle = root / "docs/implementation/retained-evidence/holdfast-q25ba-6827a59-20261221"
+    bundle = HOLDFAST_FIXTURES / "q25ba-6827a59-20261221"
     receipt = json.loads(gzip.decompress(read_record(bundle / "qualification.json.gz")))
     ensure("entry_scenarios" in holdfast_packet_memory.identities(receipt), "missing stored result scenarios")
     calls = receipt["target_entry_observations"]["first_slice"]["calls"]

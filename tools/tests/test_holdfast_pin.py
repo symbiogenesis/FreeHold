@@ -14,7 +14,7 @@ from typing import Any, cast
 from unittest.mock import patch
 
 from tests.harness import TOOLS, Case, ensure
-from tests.retained import copy_records
+from tests.retained import HOLDFAST_FIXTURES, copy_records
 from vos import copy_q25bb_client, holdfast_handoff_census, holdfast_pin, holdfast_pin_replay
 from vos.cli import holdfast_pin as holdfast_pin_cli
 from vos.retained_evidence import ARCHIVE_SUFFIX, read_record
@@ -978,7 +978,7 @@ def _freehold_transition() -> None:
     current = previous | {path: new_digest}
     closure = holdfast_pin_replay._check_q25bb_client_closure
     ensure(set(closure(before, after, previous, current)) == {path}, "copy trial rename refused")
-    retained = _ROOT / holdfast_pin.EVIDENCE_REL / "holdfast-q25bb-pin-ad7cbdb-20261212"
+    retained = HOLDFAST_FIXTURES / "q25bb-ad7cbdb-20261212"
     prior = json.loads(read_record(retained / "holdfast-qualification.json"))
     candidate = deepcopy(prior)
     laws = holdfast_pin_replay._FREEHOLD_LAWS_SHA256
@@ -1002,10 +1002,10 @@ def _freehold_transition() -> None:
 
 def _reviewed_q25bb_adapter_transition() -> None:
     _check_adapter_transition(holdfast_pin_replay._DIAGNOSTIC_REVISIONS,
-                              holdfast_pin_replay._Q25BB_ADAPTER_CHANGES, "holdfast-q25bb-pin-483efb3-20261205")
+                              holdfast_pin_replay._Q25BB_ADAPTER_CHANGES, "q25bb-483efb3-20261205")
     _check_adapter_transition(
         holdfast_pin_replay._PACKET_SUCCESS_REVISIONS,
-        holdfast_pin_replay._Q25BB_SUCCESS_PIN_ADAPTER_CHANGES, "holdfast-q25bb-pin-5a30781-20261221",
+        holdfast_pin_replay._Q25BB_SUCCESS_PIN_ADAPTER_CHANGES, "q25bb-5a30781-20261221",
     )
 
 
@@ -1013,7 +1013,7 @@ def _check_adapter_transition(
     revisions: tuple[str, str], changes: dict[str, tuple[str | int, str | int]], bundle: str,
 ) -> None:
     before, after = revisions
-    retained = _ROOT / holdfast_pin.EVIDENCE_REL / bundle
+    retained = HOLDFAST_FIXTURES / bundle
     previous = json.loads(read_record(retained / "holdfast-qualification.json"))
     candidate = deepcopy(previous)
     for name, (_, new) in changes.items():
@@ -1055,7 +1055,7 @@ def _check_adapter_transition(
 
 def _copy_live_id_law_transition() -> None:
     before, after = holdfast_pin_replay._GUARDED_QUANTIFIER_REVISIONS
-    retained = _ROOT / holdfast_pin.EVIDENCE_REL / "holdfast-q25bb-pin-3969cf3-20261204"
+    retained = HOLDFAST_FIXTURES / "q25bb-3969cf3-20261204"
     prior = json.loads(read_record(retained / "holdfast-qualification.json"))
     new = deepcopy(prior)
     binding = deepcopy(holdfast_pin_replay._LIVE_ID_BINDING)

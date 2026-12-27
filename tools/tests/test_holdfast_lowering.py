@@ -7,8 +7,8 @@ from copy import deepcopy
 from typing import Any
 
 from tests.harness import Case, ensure
-from vos import holdfast_frontend, holdfast_handoff_census, holdfast_pin
-from vos.corpus import find_root
+from tests.retained import HOLDFAST_FIXTURES
+from vos import holdfast_frontend, holdfast_handoff_census
 from vos.jsonutil import unique_object
 from vos.receipts import digest_bytes
 from vos.retained_evidence import read_record
@@ -17,7 +17,7 @@ type Data = dict[str, Any]
 
 
 def _fixture() -> tuple[Data, Data, bytes, Data, Data]:
-    directory = find_root() / holdfast_pin.EVIDENCE_REL / "holdfast-q25ba-f6581d8-20261215"
+    directory = HOLDFAST_FIXTURES / "q25ba-f6581d8-20261215"
 
     def load(name: str) -> Data:
         raw = read_record(directory / name)
@@ -135,7 +135,7 @@ def _runtime_packet_additions() -> None:
 def _runtime_copy_arithmetic() -> None:
     frontend, *_ = _fixture()
     example = frontend["examples"][1]
-    directory = find_root() / holdfast_pin.EVIDENCE_REL / "holdfast-q25bb-pin-f6581d8-20261215"
+    directory = HOLDFAST_FIXTURES / "q25bb-f6581d8-20261215"
     qualification = json.loads(read_record(directory / "holdfast-qualification.json"), object_pairs_hook=unique_object)
     lowered = qualification["source_example"]["lowered_receipt"]
     operations = lowered["operation_receipts"]

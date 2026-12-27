@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any, cast
 
 from tests.harness import TOOLS, Case, ensure
-from tests.retained import copy_records
+from tests.retained import HOLDFAST_FIXTURES, copy_records
 from vos import holdfast_q25ba as q25ba
 
 INDEPENDENT_CASES = True
@@ -361,7 +361,7 @@ def _manifest_digest_refusals() -> None:
 
 
 def _classifier_frame_extension() -> None:
-    bundle = REPO_ROOT / "docs/implementation/retained-evidence/holdfast-q25ba-8cb76e0-20261206"
+    bundle = HOLDFAST_FIXTURES / "q25ba-8cb76e0-20261206"
     previous = json.loads(gzip.decompress((bundle / "qualification.json.gz").read_bytes()))
     prior_log = gzip.decompress((bundle / "PacketSourceCorrespondence.assumptions.log.gz").read_bytes())
     before, after = q25ba.FRAME_PROOF_TRANSITION

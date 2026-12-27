@@ -8,20 +8,15 @@ from copy import deepcopy
 from typing import Any
 
 from tests.harness import Case, ensure
+from tests.retained import HOLDFAST_FIXTURES
 from vos import holdfast_handoff_census
 from vos.corpus import find_root
 from vos.retained_evidence import read_record
 
 INDEPENDENT_CASES = True
-_SOURCE = (
-    find_root() / "docs/implementation/retained-evidence/holdfast-q25ba-6d4c8a2-20261206"
-)
-_PRIOR = (
-    find_root() / "docs/implementation/retained-evidence/holdfast-q25ba-8cb76e0-20261206"
-)
-_COPY = (
-    find_root() / "docs/implementation/retained-evidence/holdfast-q25bb-pin-8cb76e0-20261206"
-)
+_SOURCE = HOLDFAST_FIXTURES / "q25ba-6d4c8a2-20261206"
+_PRIOR = HOLDFAST_FIXTURES / "q25ba-8cb76e0-20261206"
+_COPY = HOLDFAST_FIXTURES / "q25bb-8cb76e0-20261206"
 
 
 def _historical() -> tuple[dict[str, Any], dict[str, Any]]:

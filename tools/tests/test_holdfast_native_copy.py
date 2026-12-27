@@ -6,8 +6,8 @@ from pathlib import PurePosixPath
 from unittest.mock import patch
 
 from tests.harness import Case, ensure
+from tests.retained import HOLDFAST_FIXTURES
 from vos import holdfast_native_copy as copy
-from vos.corpus import find_root
 from vos.holdfast_native_execution import Machine
 from vos.jsonutil import unique_object
 from vos.retained_evidence import read_record
@@ -16,7 +16,7 @@ INDEPENDENT_CASES = True
 
 
 def _caller() -> None:
-    baseline = find_root() / "docs/implementation/retained-evidence/holdfast-q25bb-pin-0e19e94-20261214"
+    baseline = HOLDFAST_FIXTURES / "q25bb-0e19e94-20261214"
     parity = json.loads(read_record(baseline / "native-parity.json"), object_pairs_hook=unique_object)
     native = parity["native_report"]
     ensure(native["native_cases"]["baseline"]["exit"] == 0, "frozen caller must have passed")

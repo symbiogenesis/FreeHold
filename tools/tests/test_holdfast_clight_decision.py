@@ -8,8 +8,8 @@ from copy import deepcopy
 from typing import Any
 
 from tests.harness import Case, ensure
-from vos import holdfast_clight_decision, holdfast_pin, holdfast_readiness
-from vos.corpus import find_root
+from tests.retained import HOLDFAST_FIXTURES
+from vos import holdfast_clight_decision, holdfast_readiness
 from vos.jsonutil import unique_object
 from vos.receipts import digest_bytes
 from vos.retained_evidence import read_record
@@ -19,7 +19,7 @@ type Inputs = tuple[Data, Data, Data, bytes]
 
 
 def _fixture() -> Inputs:
-    directory = find_root() / holdfast_pin.EVIDENCE_REL / "holdfast-q25ba-f6581d8-20261215"
+    directory = HOLDFAST_FIXTURES / "q25ba-f6581d8-20261215"
     return (
         json.loads(read_record(directory / "packet-decision.json"), object_pairs_hook=unique_object),
         json.loads(read_record(directory / "packet-loop.json"), object_pairs_hook=unique_object),
@@ -39,7 +39,7 @@ def _refuse(inputs: Inputs, label: str) -> None:
 
 def _coverage() -> None:
     for short in ("1c6dced", "f6581d8"):
-        directory = find_root() / holdfast_pin.EVIDENCE_REL / f"holdfast-q25ba-{short}-20261215"
+        directory = HOLDFAST_FIXTURES / f"q25ba-{short}-20261215"
         try:
             summary = holdfast_readiness.verify_packet_clight(
                 read_record(directory / "packet-clight.json"),

@@ -621,6 +621,14 @@ checks the package locks, imported calls and release effects against the
 pilot producer. Keep the installed call path and the held-out comparison
 under the [adoption decision](../PLAN.md#holdfast-adoption-decision).
 
+The [pin](holdfast-pin.json) keeps full replays for the active clients,
+their comparison inputs and tests that verify original manifests. Reader
+tests that exercise individual reports use selected records from earlier
+revisions. The fixture manifest binds each original file, including the
+stored and decoded bytes of native gzip members. Full runs remain in Git
+history.
+[Historical HoldFast reader fixtures](../docs/implementation/retained-evidence/holdfast-reader-fixtures/manifest.json), SHA256 `cd2752fc6fa375e1e3e1df39c63f8f2f51d628e6eedaaa57a0c9387416d0954e`.
+
 ### Offline HoldFast interface export
 
 Run these commands at the FreeHold checkout root. Use a fresh directory for

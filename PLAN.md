@@ -800,8 +800,6 @@ At `36bfa91`, Q25bb reproduces the 9 frozen `498127d6` preparation outputs and p
 
 [Prior copy-service development replay at `aa48543`](docs/implementation/retained-evidence/holdfast-q25bb-pin-aa48543-20261224/manifest.json), SHA256 `ceb4ef35d0a3c2595290ca6415aec4cfdd4f1c7dc7c7e20aca1b1283430b8a6e`.
 
-[Prior copy-service development replay at `5a30781`](docs/implementation/retained-evidence/holdfast-q25bb-pin-5a30781-20261221/manifest.json), SHA256 `9ec8d57b6118a5c989bf81d610c0e175aec280f2071bd5fe5f6748df0c24003c`.
-
 The [provider comparison](tools/vos/holdfast_copy.py#verify_providers)
 reconstructs the package and ABI locks before and after the private slot
 table refactoring. It checks imported calls, release effects and the
