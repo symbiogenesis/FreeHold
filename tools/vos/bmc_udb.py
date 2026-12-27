@@ -22,7 +22,7 @@ INSTRUCTIONS = {
 
 def _fields(node: yamlutil.Node) -> dict[str, yamlutil.Node]:
     if not isinstance(node, yamlutil.MappingNode):
-        raise ValueError("expected a UDB mapping")
+        raise TypeError("expected a UDB mapping")
     return yamlutil.fields(node)
 
 
@@ -36,7 +36,7 @@ def compare(name: str, text: str, row: dialect.Row) -> None:
         raise ValueError(f"{name}: UDB instruction name or fixed bits disagree")
     variables = encoding["variables"]
     if not isinstance(variables, yamlutil.SequenceNode):
-        raise ValueError(f"{name}: expected a UDB variable sequence")
+        raise TypeError(f"{name}: expected a UDB variable sequence")
     actual = {}
     for node in variables.value:
         variable = _fields(node)

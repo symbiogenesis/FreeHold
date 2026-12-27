@@ -4,9 +4,12 @@
 from itertools import product
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest import TestCase
+from unittest.mock import patch
 
 from tests.harness import Case, ensure
 from vos import bmc_udb, dialect, encoding_sites
+from vos.cli import testrig
 
 _PC = 0x800018E0
 
@@ -67,6 +70,9 @@ encoding:
 """
     row = dialect.TABLE["addi"]
     bmc_udb.compare("addi", fixture, row)
+    for invalid in ("[]", fixture.partition("  variables:")[0] + "  variables: {}"):
+        with TestCase().assertRaisesRegex(TypeError, "expected a UDB"):
+            bmc_udb.compare("addi", invalid, row)
     for old, new in (("0010011", "0011011"), ("19-15", "18-14"),
                      ("true", "false"), ("xd, xs1", "xs1, xd")):
         try:
@@ -77,10 +83,21 @@ encoding:
             raise AssertionError(f"accepted changed field {new}")
 
 
+def _reject_unreviewed_frontend() -> None:
+    with (TemporaryDirectory() as tmp, patch.object(testrig.env, "load") as load,
+          patch("subprocess.run", side_effect=AssertionError("unreviewed executable ran"))):
+        load.return_value.root = Path(tmp)
+        executable = Path(tmp) / "yosys"
+        executable.write_bytes(b"wrong executable")
+        ensure(testrig.main(["bmc-frontend", "--yosys", str(executable)]) == 1,
+               "formal fixture accepted a changed executable")
+
+
 def cases() -> list[Case]:
     return [
         Case("standard register aliases, zero and signed immediate edges", _registers),
         Case("reject a changed operand or operation even on valid encodings", _changed_fields),
         Case("reject a changed database before opening the archive", _wheel),
         Case("distinguish changed fixed bits, fields, signs and order", _fields),
+        Case("reject a changed formal front end before launch", _reject_unreviewed_frontend),
     ]

@@ -772,7 +772,7 @@ def cmd_bmc(args: argparse.Namespace) -> int:
 
         try:
             checked = bmc_udb.check_wheel(args.udb_wheel)
-        except (KeyError, OSError, ValueError) as exc:
+        except (KeyError, OSError, TypeError, ValueError) as exc:
             print(f"FAIL UDB encodings: {exc}")
             return 1
         print(f"ok UDB encodings: {checked} standard RV64 forms match the Sail dialect")
@@ -1346,7 +1346,8 @@ def cmd_bmc_frontend(args: argparse.Namespace) -> int:
     try:
         executable = args.yosys.resolve(strict=True)
         if receipts.digest(executable) != "45322d262c7881ecc0d7d5b9fb3a8cf0ad122f153740577265f1734f49330aae":
-            raise ValueError("expected the reviewed Linux ARM64 libexec/yosys binary")
+            print("FAIL formal front end: expected the reviewed Linux ARM64 libexec/yosys binary")
+            return 1
         done = subprocess.run([str(executable), "-Q", "-T", "-s", "bmc_frontend.ys"],
                               cwd=root / HARNESS_DIR, capture_output=True, text=True,
                               timeout=60, check=False)
