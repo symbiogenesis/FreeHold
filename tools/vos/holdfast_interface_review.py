@@ -162,12 +162,10 @@ def _digests(value: object, names: set[str] | None = None) -> bool:
 
 
 def _producer(value: object) -> Document:
-    if not isinstance(value, dict):
-        raise ValueError("missing or invalid lock producer identity")
-    native = "parser_runtime_sha256" in value
+    native = isinstance(value, dict) and "parser_runtime_sha256" in value
     runtime = "parser_runtime_sha256" if native else "ocamlrun_sha256"
     hashes = {"frontend_sha256", runtime, "parser_sha256", "python_sha256"}
-    if (value.keys() != hashes | {"parser_inputs", "parser_toolchain", "python"}
+    if (not isinstance(value, dict) or value.keys() != hashes | {"parser_inputs", "parser_toolchain", "python"}
             or not all(_digest(value[key]) for key in hashes)
             or not isinstance(value["python"], str) or not value["python"]
             or not _digests(value["parser_inputs"]) or not isinstance(value["parser_toolchain"], dict)):
