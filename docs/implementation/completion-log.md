@@ -5957,6 +5957,42 @@ measured product comparison remain open. [Local artifact disposition](static-mem
 
 **Change-aware CI selection.** Hosted checks and local fan-out use one classifier for prose, executable Markdown, model, RTL, proof and mixed changes. Focused selection, override and resumption controls and static analysis passed. Full-source Host CI passed at `6ddfd5dc8ab739f6271912f90d32fd7a40862c9d`, and every Guest lane was dispatched for that revision. `ci-scope-20261101-final` recorded the prose-only hosted control. [Host CI](https://github.com/symbiogenesis/FreeHold/actions/runs/41316405666) · [Guest dispatch](https://github.com/symbiogenesis/FreeHold/actions/runs/41317609248) · [Selection contract](../../tools/ci/README.md#change-selection) · [Local handoff contract](../../tools/fanout.md)
 
+### Development dependencies and independent checks
+
+**Archived completion**
+
+The 2026-12-27 integration uses the [reviewed inputs](../../THIRD-PARTY.md)
+under the scope fixed at `83a4d2929`. The
+[Hypothesis tests](../../tools/README.md#generated-host-tests) at `cbd5a6c37`
+passed on Windows ARM64. They check ordered schema diagnostics and proof
+reuse after package or policy changes, failed commits and stale restoration.
+Wheel resolution covered the supported Windows and Linux architectures.
+
+The [release and advisory checks](../../tools/README.md#release-assembly-and-dependency-advisories)
+at `dc1e35346` and `775e65c82` accepted a valid stage and rejected a malformed
+SBOM even with an agreeing producer and manifest. Offline reference and
+missing or changed schema controls passed. The
+[sampling controller](../../tools/ci/census_benchmark.py#profile_candidate)
+at `f1e1231fa` passed the small transport and mocked process tests and
+the workflow passed actionlint. The absent control emission prevents native
+profiling. This result supplies no timing or hosted verdict.
+
+The [RV64 controls](../assurance/encoding-validation.md#standard-rv64-controls)
+at `d51c0d03b` detected valid encodings of unintended instructions and
+matched the selected UnifiedDB wheel. The [Yosys fixture](../assurance/rtl-cosimulation-harness.md#formal-front-end-candidate)
+at `20f96993b` reached the cover and detected a flipped arithmetic result
+and an omitted assumption on Linux ARM64. Full-core elaboration remains open.
+
+The [isolated Rocq trials](../assurance/proof-reuse/rocq-trials.md)
+recorded at `781f96de1` include focused recursive kernel checks and OCaml
+examples at the unsigned addition boundary and on matching and mismatched
+branch types. Rocq Bottom required direct compilation. The rocq-partial
+example loaded functional extensionality in the wider context. The
+[checker comparisons](../assurance/proof-reuse/languages.md#checker-and-conversion-candidates)
+establish no replacement or change to the locked proof environment.
+
+  * Landed: Tier A.
+
 ### Dependency API maintenance
 
 **Archived completion**

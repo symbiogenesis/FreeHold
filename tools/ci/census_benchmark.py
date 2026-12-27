@@ -227,23 +227,77 @@ def worker(tools: Path, prepared: Path, output: Path) -> int:
     return 0
 
 
-def compare(root: Path, base: str, descriptor: Path, output: Path, timeout: int) -> int:
+def worker_args(tools: Path, prepared: Path, sample: Path) -> list[str]:
+    return [str(Path(__file__).resolve()), "--worker-tools", str(tools),
+            "--prepared", str(prepared), "--output", str(sample)]
+
+
+def profile_candidate(tools: Path, prepared: Path, output: Path, timeout: int) -> dict[str, Any]:
+    """Sample one authenticated candidate replay without adding any paired observations."""
+    stacks = output.with_suffix(".stacks")
+    sample = output.with_name(output.stem + "-worker.json")
+    require(not stacks.exists() and not sample.exists(), "profile outputs must be fresh")
+    identity = digest(prepared)
+    command = [sys.executable, "-m", "profiling.sampling", "run", "--subprocesses",
+               "--collapsed", "-o", str(stacks), *worker_args(tools, prepared, sample)]
+    result = subprocess.run(command, check=False, timeout=timeout)
+    require(result.returncode == 0 and stacks.stat().st_size > 0, "census sampling failed or yielded no stacks")
+    # A profiler exit alone cannot establish that the worker completed.
+    checkpoint = json.loads(sample.read_text(encoding="utf-8"), object_pairs_hook=unique)
+    require(checkpoint["status"] == "complete" and checkpoint["phase"] == "finished"
+            and checkpoint["prepared_sha256"] == identity == digest(prepared)
+            and checkpoint["decisions"].keys() == {"support", "controls"},
+            "sampled replay did not complete both bound datasets")
+    return {"command": command, "stacks_sha256": digest(stacks), "worker_sha256": digest(sample)}
+
+
+def run_pairs(root: Path, base: str, prepared: Path, output: Path, timeout: int, report: dict[str, Any]) -> None:
+    baseline_tools = paired_benchmark.extract_baseline_tools(root, base, prepared.parent)
+    reference: object = None
+    for repetition in range(2):
+        for variant in paired_benchmark.paired_order(repetition):
+            tools = baseline_tools if variant == "baseline" else root / "tools"
+            sample = output.with_name(output.stem + f"-{variant}-{repetition + 1}.json")
+            report.update(status="running", active={"variant": variant, "repetition": repetition + 1, "checkpoint": str(sample)})
+            write(output, report)
+            begin = time.perf_counter()
+            command = [sys.executable, *worker_args(tools, prepared, sample)]
+            result = subprocess.run(command, check=False, timeout=timeout)
+            measurement = json.loads(sample.read_text(encoding="utf-8"))
+            measurement["process_seconds"] = time.perf_counter() - begin
+            report["samples"][variant].append(measurement)
+            require(not result.returncode and measurement["status"] != "refused",
+                    "complete replay refused; retain child checkpoint and diagnostic")
+            if reference is None:
+                reference = measurement["decisions"]
+            require(reference == measurement["decisions"],
+                    "baseline/candidate complete decisions or ordered diagnostics differ")
+            write(output, report)
+
+
+def compare(root: Path, base: str, descriptor: Path, output: Path, timeout: int, *, profile: bool = False) -> int:
     revision = paired_benchmark.validate_base(
         root, base, same_error="performance base must properly precede the tested revision",
     )
     paired_benchmark.require_clean_checkout(root, "census comparison requires a clean indexed checkout")
-    specification = json.loads(descriptor.read_text(encoding="utf-8"))
+    selection = descriptor.read_bytes()
+    specification = json.loads(selection.decode("utf-8"), object_pairs_hook=unique)
     if (specification.get("schema") != "verifiedos-census-benchmark-inputs/1" or not specification.get("support")
             or "controls" not in specification or specification.keys() - {"schema", "support", "controls", "unavailable"}):
         raise ValueError("unsupported census comparison input descriptor")
     recipe = json.loads((root / "tools/opam/sail-support-qualification.json").read_text(encoding="utf-8"))
     report: dict[str, Any] = {"status": "preparing", "scope": "retained Python replay only; no native, assumption or kernel qualification",
-                              "baseline_revision": base, "candidate_revision": revision, "workers": 1, "repetitions": 2,
-                              "python": sys.version, "platform": platform.platform(), "samples": {"baseline": [], "candidate": []},
-                              "descriptor_sha256": digest(descriptor), "unavailable": specification.get("unavailable")}
+                              "candidate_revision": revision, "workers": 1, "python": sys.version, "platform": platform.platform(),
+                              "descriptor_sha256": hashlib.sha256(selection).hexdigest(), "unavailable": specification.get("unavailable")}
+    if profile:
+        report.update(scope="candidate sampling only, no performance or qualification verdict", repetitions=1)
+    else:
+        report.update(baseline_revision=base, repetitions=2, samples={"baseline": [], "candidate": []})
     write(output, report)
     complete = False
     try:
+        if profile:
+            require(bool(specification["controls"]), "sampling requires complete retained census controls")
         with tempfile.TemporaryDirectory(prefix="vos-census-comparison-") as temporary:
             scratch = Path(temporary)
             datasets: dict[str, Any] = {}
@@ -257,28 +311,12 @@ def compare(root: Path, base: str, descriptor: Path, output: Path, timeout: int)
             report["temporary_raw_bytes"] = sum(dataset["raw_bytes"] for dataset in datasets.values())
             prepared = scratch / "inputs.json"
             write(prepared, datasets)
-            baseline_tools = paired_benchmark.extract_baseline_tools(root, base, scratch)
-            reference: object = None
-            for repetition in range(2):
-                for variant in paired_benchmark.paired_order(repetition):
-                    tools = baseline_tools if variant == "baseline" else root / "tools"
-                    sample = output.with_name(output.stem + f"-{variant}-{repetition + 1}.json")
-                    report.update(status="running", active={"variant": variant, "repetition": repetition + 1, "checkpoint": str(sample)})
-                    write(output, report)
-                    begin = time.perf_counter()
-                    command = [sys.executable, str(Path(__file__).resolve()), "--worker-tools", str(tools),
-                               "--prepared", str(prepared), "--output", str(sample)]
-                    result = subprocess.run(command, check=False, timeout=timeout)
-                    measurement = json.loads(sample.read_text(encoding="utf-8"))
-                    measurement["process_seconds"] = time.perf_counter() - begin
-                    report["samples"][variant].append(measurement)
-                    require(not result.returncode and measurement["status"] != "refused",
-                            "complete replay refused; retain child checkpoint and diagnostic")
-                    if reference is None:
-                        reference = measurement["decisions"]
-                    require(reference == measurement["decisions"],
-                            "baseline/candidate complete decisions or ordered diagnostics differ")
-                    write(output, report)
+            if profile:
+                report.update(status="sampling")
+                write(output, report)
+                report["profile"] = profile_candidate(root / "tools", prepared, output, timeout)
+            else:
+                run_pairs(root, base, prepared, output, timeout, report)
             for dataset in datasets.values():
                 for name, expected in dataset["input_hashes"].items():
                     require(digest(root / name) == expected, "retained indexed inputs changed during comparison")
@@ -289,9 +327,12 @@ def compare(root: Path, base: str, descriptor: Path, output: Path, timeout: int)
                 dirty_message="indexed source revision changed during comparison",
             )
             complete = bool(datasets.get("controls"))
-            report.update(status="complete" if complete else "incomplete-control-evidence",
-                          decisions_identical=True, median_seconds={variant: statistics.median(
-                              row["process_seconds"] for row in values) for variant, values in report["samples"].items()})
+            if profile:
+                report["status"] = "profiled"
+            else:
+                report.update(status="complete" if complete else "incomplete-control-evidence",
+                              decisions_identical=True, median_seconds={variant: statistics.median(
+                                  row["process_seconds"] for row in values) for variant, values in report["samples"].items()})
     except BaseException as error:
         report.update(status="refused", refusal={"type": type(error).__name__, "message": str(error)})
         write(output, report)
@@ -308,17 +349,21 @@ def main() -> int:
     parser.add_argument("--inputs", type=Path)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--timeout", type=int, default=4200)
+    parser.add_argument("--profile", action="store_true", help="sample only the candidate with complete retained controls")
     parser.add_argument("--worker-tools", type=Path, help=argparse.SUPPRESS)
     parser.add_argument("--prepared", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
     if os.environ.get("GITHUB_ACTIONS") != "true":
         parser.error("native census comparisons run only on GitHub Actions")
     if args.worker_tools is not None and args.prepared is not None:
+        if args.profile:
+            parser.error("sampling requires the controller to verify retained inputs")
         return worker(args.worker_tools.resolve(), args.prepared.resolve(), args.output.resolve())
     if args.base is None or args.timeout <= 0:
         parser.error("--base and a positive timeout are required")
     root = args.root.resolve()
-    return compare(root, args.base, args.inputs or root / "tools/ci/census-benchmark-inputs.json", args.output.resolve(), args.timeout)
+    return compare(root, args.base, args.inputs or root / "tools/ci/census-benchmark-inputs.json",
+                   args.output.resolve(), args.timeout, profile=args.profile)
 
 
 if __name__ == "__main__":

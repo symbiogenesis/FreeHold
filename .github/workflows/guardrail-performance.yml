@@ -18,7 +18,7 @@ on:
         type: boolean
         default: false
       profile_only:
-        description: Capture checker call costs only, without paired timing or other comparisons
+        description: Profile only the checker, or only the census when census is selected
         type: boolean
         default: false
 permissions:
@@ -39,7 +39,8 @@ jobs:
       matrix:
         scope: [checker, runner, schema, proof-identity, census]
         exclude:
-          - scope: ${{ inputs.census && !inputs.profile_only && 'none' || 'census' }}
+          - scope: ${{ inputs.census && 'none' || 'census' }}
+          - scope: ${{ inputs.profile_only && inputs.census && 'checker' || 'none' }}
           - scope: ${{ inputs.profile_only && 'runner' || 'none' }}
           - scope: ${{ inputs.profile_only && 'schema' || 'none' }}
           - scope: ${{ inputs.profile_only && 'proof-identity' || 'none' }}
@@ -170,7 +171,7 @@ jobs:
             tools/ci/proof_identity_benchmark.py --base "$PERFORMANCE_BASE" \
             --output "$RUNNER_TEMP/performance/proof-identity.json"
       - name: Compare complete native census replay
-        if: ${{ matrix.scope == 'census' }}
+        if: ${{ matrix.scope == 'census' && !inputs.profile_only }}
         timeout-minutes: 330
         shell: bash
         env:
@@ -180,6 +181,17 @@ jobs:
           uv run --project tools --locked --exact --no-python-downloads python \
             tools/ci/census_benchmark.py --base "$PERFORMANCE_BASE" \
             --output "$RUNNER_TEMP/performance/census.json"
+      - name: Sample the complete candidate census replay
+        if: ${{ matrix.scope == 'census' && inputs.profile_only }}
+        timeout-minutes: 85
+        shell: bash
+        env:
+          PERFORMANCE_BASE: ${{ inputs.performance_base }}
+          UV_PROJECT_ENVIRONMENT: out/venv-linux
+        run: |
+          uv run --project tools --locked --exact --no-python-downloads python \
+            tools/ci/census_benchmark.py --profile --base "$PERFORMANCE_BASE" \
+            --output "$RUNNER_TEMP/performance/census-profile.json"
       - name: Retain measurements or partial failure evidence
         if: ${{ !cancelled() && steps.dispatch.outcome != 'failure' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

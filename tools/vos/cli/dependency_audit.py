@@ -16,7 +16,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from vos import arenaplan_pin, compiler_component, corpus, model_dependencies, openssl, receipts
-from vos.cli import rtl
+from vos.cli import release, rtl
 from vos.jsonutil import unique_object
 
 type Identity = tuple[str, str, str]
@@ -102,6 +102,7 @@ def collect(root: Path, *, runner_packages: bool = False) -> tuple[Inventory, di
         raise ValueError(f"{owner}: unable to identify the pinned Node release")
     version("GIT", "https://github.com/nodejs/node.git", f"v{node[1]}", owner)
     commit(arenaplan_pin.read(root).revision, arenaplan_pin.MANIFEST)
+    commit(release.CYCLONEDX_REVISION, "tools/vos/cli/release.py")
     commit(openssl.REVISION, "tools/vos/openssl.py")
     commit(openssl.CANDIDATE_REVISION, "tools/vos/openssl.py (qualification candidate)")
     version("GIT", "https://github.com/verilator/verilator.git", f"v{rtl.VERILATOR_PIN}", "tools/vos/cli/rtl.py")

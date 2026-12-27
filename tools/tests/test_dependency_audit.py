@@ -5,7 +5,7 @@ from typing import Any
 
 from tests.harness import TOOLS, Case, ensure
 from vos import arenaplan_pin
-from vos.cli import dependency_audit
+from vos.cli import dependency_audit, release
 
 
 def query_population() -> None:
@@ -29,13 +29,15 @@ def query_population() -> None:
         raise AssertionError(f"an incomplete advisory response was accepted: {response}")
 
 
-def _planner_revision() -> None:
+def _vendored_revisions() -> None:
     root = TOOLS.parent
     inventory, _ = dependency_audit.collect(root)
     identity = ("commit", "", arenaplan_pin.read(root).revision)
     ensure(arenaplan_pin.MANIFEST in inventory[identity], "missing external ArenaPlan commit")
+    ensure("tools/vos/cli/release.py" in inventory["commit", "", release.CYCLONEDX_REVISION],
+           "missing CycloneDX schema commit")
 
 
 def cases() -> list[Case]:
-    return [Case("ArenaPlan advisory identity", _planner_revision),
+    return [Case("vendored advisory identities", _vendored_revisions),
             Case("exact-query-population-and-pagination", query_population)]

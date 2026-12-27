@@ -5,10 +5,11 @@ import gzip
 import hashlib
 import json
 import runpy
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from tests.harness import Case
 
@@ -82,8 +83,71 @@ class CensusBenchmarkTests(unittest.TestCase):
                 _BENCHMARK["main"]()
             self.assertEqual(refusal.exception.code, 2)
 
+    def test_sampled_worker_must_finish_both_datasets(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="vos-profile-fixture-") as temporary:
+            root = Path(temporary)
+            prepared = root / "inputs.json"
+            prepared.write_bytes(b"{}")
+            expected = _BENCHMARK["digest"](prepared)
+            checkpoint = {"prepared_sha256": expected, "phase": "finished", "status": "complete",
+                          "decisions": {"support": "test-support", "controls": "test-controls"}}
+
+            def simulate(command: list[str], *, check: bool, timeout: int) -> subprocess.CompletedProcess[str]:
+                self.assertEqual(command[1:7], ["-m", "profiling.sampling", "run", "--subprocesses", "--collapsed", "-o"])
+                self.assertEqual(command[-6:-2], ["--worker-tools", str(root / "tools"), "--prepared", str(prepared)])
+                self.assertEqual(timeout, 10)
+                Path(command[7]).write_bytes(b"fixture 1\n")
+                Path(command[-1]).write_text(json.dumps(checkpoint), encoding="utf-8")
+                return subprocess.CompletedProcess(command, 0)
+
+            profile = _BENCHMARK["profile_candidate"]
+            with patch("subprocess.run", side_effect=simulate):
+                result = profile(root / "tools", prepared, root / "good.json", 10)
+                self.assertEqual(result["stacks_sha256"], _BENCHMARK["digest"](root / "good.stacks"))
+                with self.assertRaisesRegex(ValueError, "fresh"):
+                    profile(root / "tools", prepared, root / "good.json", 10)
+                for key, bad in (("status", "refused"), ("phase", "running"), ("prepared_sha256", "other"),
+                                 ("decisions", {"support": "test-support"})):
+                    with patch.dict(checkpoint, {key: bad}), self.assertRaisesRegex(ValueError, "did not complete"):
+                        profile(root / "tools", prepared, root / f"{key}.json", 10)
+
+    def test_profile_selection_requires_controls_and_skips_timing(self) -> None:
+        compare = _BENCHMARK["compare"]
+        paired = _BENCHMARK["paired_benchmark"]
+        prepare = Mock(return_value={"raw_bytes": 2, "input_hashes": {}})
+        profile = Mock(return_value={"command": ["fixture"]})
+        pairs = Mock(side_effect=AssertionError("unexpected paired run"))
+        with (tempfile.TemporaryDirectory(prefix="vos-profile-selection-") as temporary,
+              patch.object(paired, "validate_base", return_value="candidate"),
+              patch.object(paired, "require_clean_checkout"), patch.object(paired, "verify_unchanged_checkout"),
+              patch.dict(compare.__globals__, prepare_dataset=prepare, profile_candidate=profile, run_pairs=pairs),
+              patch("platform.platform", return_value="fixture"),
+              patch("subprocess.run", side_effect=AssertionError("unexpected subprocess"))):
+            root = Path(temporary)
+            recipe = root / "tools/opam/sail-support-qualification.json"
+            recipe.parent.mkdir(parents=True)
+            recipe.write_bytes(b'{"support_modules":[]}')
+            descriptor = root / "selection.json"
+            output = root / "report.json"
+            spec = {"schema": "verifiedos-census-benchmark-inputs/1", "support": {"fixture": True}, "controls": None}
+            descriptor.write_text(json.dumps(spec), encoding="utf-8")
+            self.assertEqual(compare(root, "base", descriptor, output, 10, profile=True), 1)
+            self.assertIn("requires complete", json.loads(output.read_bytes())["refusal"]["message"])
+            prepare.assert_not_called()
+            profile.assert_not_called()
+            descriptor.write_text(json.dumps({**spec, "controls": {"fixture": True}}), encoding="utf-8")
+            self.assertEqual(compare(root, "base", descriptor, output, 10, profile=True), 0)
+            report = json.loads(output.read_bytes())
+            self.assertEqual(report["status"], "profiled")
+            self.assertEqual(set(report["input_hashes"]), {"support", "controls"})
+            self.assertTrue(report.keys().isdisjoint({"samples", "median_seconds", "decisions_identical"}))
+            profile.assert_called_once()
+            pairs.assert_not_called()
+
 
 def cases() -> list[Case]:
     tests = CensusBenchmarkTests()
     return [Case("retained-census-transport-binds-raw-native-reading-identities", tests.test_retained_inputs_bind_complete_raw_bytes_and_native_readings),
+            Case("census-profile-requires-worker-completion", tests.test_sampled_worker_must_finish_both_datasets),
+            Case("census-profile-requires-controls-without-paired-timings", tests.test_profile_selection_requires_controls_and_skips_timing),
             Case("census-comparison-keeps-order-and-refuses-duplicate-escape-local-run", tests.test_benchmark_helpers_keep_diagnostic_order_and_refuse_duplicates_and_escape)]

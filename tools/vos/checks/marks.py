@@ -57,6 +57,7 @@ MARKABLE: dict[str, tuple[str, str]] = {
     ".editorconfig": ("# ", ""),
     ".txt": ("# ", ""),
     ".cmake": ("# ", ""),
+    ".ys": ("# ", ""),
     ".sail_project": ("// ", ""),
     ".yml": ("# ", ""),
     "Dockerfile": ("# ", ""),

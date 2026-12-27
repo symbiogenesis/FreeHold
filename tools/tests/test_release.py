@@ -2,8 +2,11 @@
 """Release metadata must account for the actual shipped set and proof bytes."""
 
 import json
+import shutil
 import tempfile
 from pathlib import Path
+from unittest import TestCase
+from unittest.mock import patch
 
 from tests.harness import Case, ensure
 from vos import receipts
@@ -38,6 +41,18 @@ def release_manifest() -> None:
         ensure(manifest["sbom"]["sha256"] == receipts.digest(stage / release.SBOM)
                and manifest["proofs"]["proof.vo"] == receipts.digest(stage / "proof.vo"),
                "the release manifest must bind the SBOM and actual proof")
+        # A producer bug can leave both output files and the manifest hash in agreement.
+        sbom["components"][0]["type"] = "unknown"
+        receipts.write(stage / release.SBOM, sbom)
+        manifest["sbom"]["sha256"] = receipts.digest(stage / release.SBOM)
+        receipts.write(stage / release.MANIFEST, manifest)
+        with patch.object(release, "render", return_value=(sbom, manifest)):
+            ensure(release.main(["check", *args]) == 1, "check trusted a malformed producer")
+            (stage / release.SBOM).unlink()
+            (stage / release.MANIFEST).unlink()
+            ensure(release.main(["emit", *args]) == 1 and not (stage / release.SBOM).exists()
+                   and not (stage / release.MANIFEST).exists(), "emit published an invalid SBOM")
+        ensure(release.main(["emit", *args]) == 0, "could not restore a valid release")
         (stage / release.SBOM).write_bytes(b"{}")
         ensure(release.main(["check", *args]) == 1, "a substituted SBOM was accepted")
         (stage / "proof.vo").write_bytes(b"altered")
@@ -50,5 +65,35 @@ def release_manifest() -> None:
         ensure(release.main(["emit", *args]) == 1, "a missing proof was accepted")
 
 
+def offline_schema() -> None:
+    test = TestCase()
+    sbom = {"bomFormat": "CycloneDX", "specVersion": "1.5",
+            "metadata": {"licenses": [{"license": {"id": "Apache-2.0"}}]},
+            "signature": {"algorithm": "urn:example:fixture", "value": "fixture"}}
+    with patch("socket.getaddrinfo", side_effect=AssertionError("unexpected network lookup")):
+        release._validate_sbom(sbom)
+        with test.assertRaisesRegex(ValueError, "CycloneDX 1.5"):
+            release._validate_sbom({**sbom, "metadata": {"licenses": [{"license": {"id": "unknown-id"}}]}})
+        with test.assertRaisesRegex(ValueError, "CycloneDX 1.5"):
+            release._validate_sbom({**sbom, "signature": {"algorithm": "urn:example:fixture"}})
+        with test.assertRaisesRegex(ValueError, "CycloneDX 1.5"):
+            release._validate_sbom({**sbom, "specVersion": "1.6"})
+
+    with tempfile.TemporaryDirectory(prefix="vos-release-schema-") as prefix:
+        schemas = shutil.copytree(release._SCHEMAS, Path(prefix) / "schemas")
+        with patch.object(release, "_SCHEMAS", schemas):
+            for name in release._SCHEMA_HASHES:
+                path = schemas / name
+                original = path.read_bytes()
+                path.write_bytes(original + b" ")
+                with test.assertRaisesRegex(ValueError, "schema digest differs"):
+                    release._validate_sbom(sbom)
+                path.unlink()
+                with test.assertRaises(FileNotFoundError):
+                    release._validate_sbom(sbom)
+                path.write_bytes(original)
+
+
 def cases() -> list[Case]:
-    return [Case("release-binds-shipped-population", release_manifest)]
+    return [Case("release-binds-shipped-population", release_manifest),
+            Case("release-pinned-offline-schema-closure", offline_schema)]

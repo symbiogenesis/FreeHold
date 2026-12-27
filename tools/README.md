@@ -221,7 +221,12 @@ operations with independent handler fixtures and compare help with usage output.
 
 `testrig bmc-models` runs the [replacement RVFI instruction checks](../docs/assurance/rtl-cosimulation-harness.md#replacement-instruction-checks)
 against the lane's Sail simulator with pinned Verilator. The separate
-`testrig bmc` command prints the formal smoke plan.
+`testrig bmc` command prints the formal smoke plan. Use
+`testrig bmc --udb-wheel PATH` for the optional
+[RV64 encoding comparison](../docs/assurance/encoding-validation.md#standard-rv64-controls)
+on either host. The Linux ARM64
+[Yosys fixture](../docs/assurance/rtl-cosimulation-harness.md#formal-front-end-candidate)
+runs separately with `testrig bmc-frontend --yosys PATH` in the guest.
 
 `model simulator --out PATH` requires a fresh absolute native lane directory.
 It configures the model, builds only `sail_riscv_sim` and validates the frozen
@@ -1016,6 +1021,23 @@ and [the common verdicts](vos/seeded.py).
 
 `seed`'s three subcommands reflect their compilation cost: `seed coq` runs the prover on a Gallina file, `seed sail` compiles a small subset of Sail files for an oracle spec, and `seed properties` re-emits and recompiles the full C simulator. **`run.py seed properties` temporarily mutates `model/` in place**, verifying byte-for-byte restoration after each mutant and rebuilding the lane's build tree before exiting. **Nothing else may read or write the checkout while `seed properties` runs**, or concurrent `git add`, `check.py`, or `selftest` invocations will observe a mutated `model/` tree.
 
+## Generated host tests
+
+The development environment includes Hypothesis. The
+[test helper](tests/harness.py#run_generated) runs explicit examples first,
+generates a bounded deterministic sample and shrinks failures. A private
+temporary directory isolates its cache. Keep a minimized failure as an explicit
+regression when repairing the implementation.
+
+- Run `python tools/run.py test --only test_schema` for
+  [schema comparisons](tests/test_schema.py#_generated_comparisons). Both
+  adapter paths must preserve the Python oracle's decisions and ordered
+  diagnostics after a referenced definition changes.
+- Run `python tools/run.py test --only test_package_admission` for
+  [generation histories](tests/test_package_admission.py#_generated_histories).
+  The last committed subject determines reuse after restoration. The tests
+  vary location, source, policy and failures and check which verifiers ran.
+
 ## JSON Schema validation
 
 [The shared validator](vos/schema.py) accepts eligible Draft 2020-12 data
@@ -1050,12 +1072,19 @@ python tools/run.py release check --stage out/release --inventory out/release-in
 Publish the checked stage with `release-manifest.json` and `release.cdx.json`
 alongside its payload and proof artifacts. The check recomputes both documents,
 refuses extra or missing files, verifies content hashes and requires proof
-artifacts. Actual proof acceptance remains with the proof gate.
+artifacts. Both commands independently check the producer's SBOM against
+the [pinned CycloneDX 1.5 schemas](cyclonedx/) with an offline Draft 7
+registry. A missing or changed schema stops validation before publication.
+To update the schemas, review [the upstream terms](../THIRD-PARTY.md#vendored-and-redistributed-here),
+take the BOM and both references from one revision, update the commit and
+file hashes in the [release tool](vos/cli/release.py#_validate_sbom) and run
+`python tools/run.py test --only test_release`. Actual proof acceptance
+remains with the proof gate.
 
 The [dependency advisory workflow](../.github/workflows/dependency-advisories.yml)
 queries OSV from `main` weekly and on user dispatch. Its JSON report binds
 results to the lock or selected commit that supplied each identity. It covers
-the locked Python, Cargo and opam populations, tracked upstream gitlinks,
+the locked Python, Cargo and opam populations, the CycloneDX schema commit, tracked upstream gitlinks,
 identified source archives, and the selected build packages installed on that
 Ubuntu runner. Coverage gaps name absent packages and source populations that
 need separate advisory review. A failed or incomplete OSV response fails the
