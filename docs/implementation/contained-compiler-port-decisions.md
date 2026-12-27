@@ -11,6 +11,26 @@ default-index reuse. The [consumer and restaging checks](#consumer-qualification
 pass locally. Hosted validation remains open. The project proof switch's lock
 is unchanged. F-565 and F-525 remain standing.
 
+## Q45 contained compiler candidate
+
+The [Rocq 9.3.1 candidate](evidence/opam-20261224/contained-compiler.lock)
+passes two fresh, sealed compiler builds and complete VM kernel audits at
+private revision `916797e3d57b71d659f54ef0dbf72927357c543d`. The first build
+used an isolated copy of the candidate installation with explicit library
+paths. The second imported the lock in an empty opam root with the reviewed
+repository metadata. Both switches re-exported the candidate bytes exactly.
+
+The [Rocq 9.3.1 contained compiler qualification](retained-evidence/q39/rocq-931-qualification-20261227/manifest.json),
+SHA256 `038d226f10df40357380a2f8617366f57fd87954c96e1feff068a3a28fde4a0f`,
+records the distinct executable identities and their successful provenance
+checks against the candidate lock. Both builds agree with
+[`qual-v2-1`](#qualification-and-reuse-verdict) on the kernel roots, axiom
+names, source classifications, admissions and every extracted OCaml source
+and interface byte. Adoption still requires the
+[consumer replays and restaging](#consumer-qualification-and-restaging-verdict)
+on the selected compiler and the hosted verdicts. The qualified lock and
+firmware bindings remain unchanged.
+
 ## Candidate selection
 
 The upstream pairing, Rocq 9.1.0 with OCaml 4.14.2 and Menhir 20260209,

@@ -1,0 +1,139 @@
+{
+  "baseline": {
+    "lock_sha256": "982f22ed4165415d83b9fc73fd0337b6c49e9db732dd930c00e1d53726506cdf",
+    "name": "qual-v2-1",
+    "qualification_report_sha256": "85db7928a8cd88f52b712fecb716735ef38b8b5c70741757e1a7a2c898569c74",
+    "qualified_receipt_sha256": "fb6da50bc59e521d9266e23edd58f2c192845bb7cd2e609d99c67148257cb56f",
+    "revision": "916797e3d57b71d659f54ef0dbf72927357c543d"
+  },
+  "builds": [
+    {
+      "build": 1,
+      "check_sha256": "4e85c7f82f23390eb3a250495fff4ae6f135515c361d3f4a224185612b5e8d65",
+      "controller_policy": "fresh",
+      "controller_status": "passed",
+      "inputs_stable": true,
+      "jobs": 4,
+      "kernel_log_sha256": "b87b71ae7387dc6fd489a9108521bb5734cfe4db5f98072b8ee2171395b9a226",
+      "kernel_profile": "vm",
+      "opam_client_sha256": "8b24ef2f3f44a31763f54878454fb52afa1f2db7e00abed58b8d4e7ee7e290a6",
+      "opam_switch": "contained-compiler",
+      "phases": {
+        "classification": {
+          "action": "executed",
+          "basis": null,
+          "original_seconds": null,
+          "seconds": 7.617063338999287,
+          "status": "passed"
+        },
+        "compile": {
+          "action": "executed",
+          "basis": null,
+          "original_seconds": null,
+          "seconds": 228.865236282998,
+          "status": "passed"
+        },
+        "kernel": {
+          "action": "executed",
+          "basis": null,
+          "original_seconds": null,
+          "seconds": 278.3105476189994,
+          "status": "passed"
+        },
+        "queries": {
+          "action": "executed",
+          "basis": null,
+          "original_seconds": null,
+          "seconds": 68.54989465699873,
+          "status": "passed"
+        }
+      },
+      "qualified_inputs_unchanged": true,
+      "qualified_kernel_exit": 0,
+      "raw_receipt_sha256": "15511b126058a1c9d79909bee7b3d570cda42f0ad84a92540df45669eb440c30",
+      "runtime_configuration_sha256": "760e6a391e55a8c7cbc160226ebe66bd27dba89a8a6799306db43772b85c7419",
+      "source_snapshot_unchanged": true,
+      "switch_export_matches_lock": true,
+      "switch_origin": "isolated copy of retained Q45 candidate installation with private findlib and standard library paths"
+    },
+    {
+      "build": 2,
+      "check_sha256": "4a688bfcc7a997d68786e7948709a747528d16a0c6102964e1c2e772e1470403",
+      "controller_policy": "fresh",
+      "controller_status": "passed",
+      "import_log_sha256": "68d086dc44a8f5877a11f63e0964d90d9f874c2d4be02bdee938353c3332038e",
+      "inputs_stable": true,
+      "jobs": 4,
+      "kernel_log_sha256": "bcd757347b3cab1494fed6a68cad583f49c4a78803e6f51d49f6b2691f7e1e29",
+      "kernel_profile": "vm",
+      "opam_client_sha256": "8b24ef2f3f44a31763f54878454fb52afa1f2db7e00abed58b8d4e7ee7e290a6",
+      "opam_switch": "contained-compiler",
+      "phases": {
+        "classification": {
+          "action": "executed",
+          "basis": null,
+          "original_seconds": null,
+          "seconds": 7.689245173998643,
+          "status": "passed"
+        },
+        "compile": {
+          "action": "executed",
+          "basis": null,
+          "original_seconds": null,
+          "seconds": 193.12637513399386,
+          "status": "passed"
+        },
+        "kernel": {
+          "action": "executed",
+          "basis": null,
+          "original_seconds": null,
+          "seconds": 260.9863721239999,
+          "status": "passed"
+        },
+        "queries": {
+          "action": "executed",
+          "basis": null,
+          "original_seconds": null,
+          "seconds": 65.1514443720007,
+          "status": "passed"
+        }
+      },
+      "qualified_inputs_unchanged": true,
+      "qualified_kernel_exit": 0,
+      "raw_receipt_sha256": "640822f1fa1dba13639718a182d385c6952d16d5454ddbd285fe221d755f8a70",
+      "repositories": [
+        {
+          "archive_sha256": "0fffa2786af054d93c1a7fac3b07e71a8f792cb8cf576883dbd98d6e944afc18",
+          "metadata_sha256": "a36e1ecd3780714361c8525dfda17b993322c993869e63607077fc261111f279",
+          "name": "default",
+          "stamp": "da01f8fcf288d1fb5e87ecc68850f0c4b113f901"
+        },
+        {
+          "archive_sha256": "ab705b875d930a15d02856e43bd8c94fbee2e0f2a6cd08e803a9245f179c1036",
+          "metadata_sha256": "f67b99ebf36675ab7931db1a7a377948827d747c7c4b55ac96bb65db538f5bfa",
+          "name": "rocq-released",
+          "stamp": "39ff49be3a18fbb4e1b482004f793b3d7c026a0d"
+        }
+      ],
+      "runtime_configuration_sha256": "79c4104f80db8c6d715b889ef63632a11e634c7f24cbc09f022ebd04aec5cd27",
+      "source_snapshot_unchanged": true,
+      "switch_export_matches_lock": true,
+      "switch_origin": "fresh opam root, independent lock import with restored compiler invariant"
+    }
+  ],
+  "candidate_lock_sha256": "4e94ef28755025df60e5aedd50d451c486657f411e855cef637c1870a9d5e045",
+  "comparison": {
+    "admitted": "Admitted census using the same projection as matches",
+    "encoding": "SHA-256 of UTF-8 JSON with sorted keys, comma and colon separators, ASCII escapes and no trailing newline",
+    "extraction": "Mapping of relative extracted .ml and .mli filenames to their SHA-256 digests",
+    "matches": "Rows sorted by name, retaining declaration, source digests, locations, generated identifiers and functor or interface fields. Excludes absolute paths and raw metadata file hashes.",
+    "names": "Sorted kernel axiom names",
+    "roots": "Sorted complete root names"
+  },
+  "configuration_sha256": "566576e89592115731dfccedc811d64475fedb4e670bf9dcadd3e347a8523400",
+  "driver_manifest_sha256": "213daee0a1950fa8530a724598e008a6a21a0a15e2f5093c15492630b51df86c",
+  "private_revision": "916797e3d57b71d659f54ef0dbf72927357c543d",
+  "public_revision": "a62297200567646ef1ec443d198086de3f898316",
+  "schema": "freehold-q39-candidate-qualification/1",
+  "scope": "External contained compiler qualification. Target consumer replays, adoption and hosted validation are separate."
+}
