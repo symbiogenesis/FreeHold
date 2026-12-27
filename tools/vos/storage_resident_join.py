@@ -1,0 +1,338 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Compile two isolated resident clients with live protected digest and domain queries.
+
+The [resident exchange](../../components/storage/resident-reads.md#typed-receipt-replay-on-purecap)
+supplies the native successor lookup and public test vectors. Keep crypto code
+out of the storage stream and bind both sentries to the current instance.
+"""
+
+import json
+import struct
+from dataclasses import dataclass
+from pathlib import Path
+
+from vos import (
+    asm,
+    compiler_diff,
+    compiler_provenance,
+    copy_activation,
+    copy_switch,
+    image,
+    receipts,
+)
+from vos.storage_target_join import EXCHANGE, PLACEMENT, PROFILE, _load_fixture
+
+_STACK = 32768
+_SERVICE_STACK = 4096
+_ROUNDS = 2
+
+
+def _rows(root: Path) -> tuple[bytes, tuple[bytes, ...]]:
+    """Project the payload and receipt fields of both retained replacements."""
+    core, slots = _load_fixture(root)
+    record = json.loads((root / EXCHANGE / "crypto.json").read_bytes())
+    rows = []
+    for index, line in enumerate(record["native"].splitlines()):
+        fields = line.split()
+        slot, owner, epoch, context, generation, pin = map(int, fields[:6])
+        key, data, mac, extent, cipher, digest = map(bytes.fromhex, fields[6:])
+        if ((slot, owner, epoch, context, generation, pin) !=
+                (index // 2, 7, 1, 1, 2 + index % 2, int(index == 2))
+                or tuple(map(len, (key, data, mac, extent, cipher, digest))) != (48, 39, 32, 96, 39, 32)):
+            raise ValueError("unexpected resident input")
+        header = struct.pack("<8s4Q3I", b"VOSTRES2", owner, epoch, context, generation, slot, len(data), pin)
+        row = data.ljust(64, b"\0") + header + key + mac + extent[64:] + digest
+        if index % 2 == 0 and (row[64:228], digest) != (slots[slot]["record"], slots[slot]["root"]):
+            raise ValueError("resident fixture changed")
+        rows.append(row.ljust(384, b"\0"))
+    if len(rows) != 4 or any(a[:39] != b[:39] or a[196:228] == b[196:228]
+                              for a, b in zip(rows[:2], rows[2:], strict=True)):
+        raise ValueError("resident domain separation")
+    prepared = bytearray(core)
+    struct.pack_into("<2Q", prepared, 1536, 1, 1)  # Two active domain contexts.
+    struct.pack_into("<Q", prepared, 1576, 1)  # Fixture counter ceiling.
+    return bytes(prepared), tuple(rows)
+
+
+def _owner(storage: Path) -> str:
+    """Select the real owner and PIO verifier with the retained native lookup fixture."""
+    def part(path: str, first: str, after: str) -> str:
+        source = (storage / path).read_text(encoding="utf-8")
+        if source.count(first) != 1 or source.count(after) != 1:
+            raise ValueError(f"ambiguous storage source selection: {first}")
+        start = source.index(first)
+        return source[start:source.index(after, start)]
+
+    pio = "src/storage_typed_pio.c"
+    publish = "src/storage_publish.c"
+    fixture = "test/resident_pio_target.c"
+    client = part(fixture, "/* Project the length", "int resident_exchange(")
+    if client.count("round < 3u") != 1:
+        raise ValueError("unexpected resident workload")
+    return "\n".join((
+        '#include "resident_reads.c"',
+        '#include "vos_storage_wire.h"',
+        part("src/typed_entry.c", "static void put_word(", "static int valid_extent("),
+        part(pio, "/* Use only stable private links",
+             "#ifdef VOS_STORAGE_FIXED_TYPED_PIO\nint vos_storage_typed_pio_bound("),
+        part(pio, "static uint32_t resident_pinned(", "static int publish_resident("),
+        part(pio, "static int matches_admission(", "int vos_storage_typed_replace_resident_pio("),
+        part(pio, "static int verify_resident(", "int vos_storage_typed_reserve_pio("),
+        part(publish, "static int object_digest_common(", "enum {\n    MANIFEST_ITEM_BYTES"),
+        part(publish, "int vos_storage_typed_object_digest(", "int vos_storage_typed_seal_extent("),
+        '#include "resident_exchange.h"',
+        part(fixture, "struct vos_crypto_core {", "/* Project the length"),
+        client.replace("round < 3u", f"round < {_ROUNDS}u"),
+        """int resident_entry(const uint8_t *pair, uint32_t slot, struct service *service,
+                   struct vos_storage_typed_store *store, struct vos_storage_typed_medium *medium)
+{
+    return run_pair(pair, slot, service, store, medium);
+}""",
+    ))
+
+
+def _compile(root: Path, work: Path, compiler: Path, source: Path) -> str:
+    storage = root / "components/storage"
+    flags = [str(compiler), "-Werror", "-fverifiedos-typed", "-DVOS_STORAGE_TARGET",
+             *(f"-I{storage / path}" for path in ("include", "src", "test")),
+             "-fverifiedos-profile", str(root / PROFILE), "-fverifiedos-composition", str(root / PLACEMENT)]
+    compiled = compiler_diff.compile_c(flags, source, work / source.stem, timeout=180)
+    if compiled.stream is None:
+        raise ValueError(f"{source.name}: {compiled.diagnostics}")
+    return compiler_diff.normalize(compiled.stream)
+
+
+_BIND = "vos_crypto_core_domain_binding"
+_DIGEST = "vos_crypto_core_keyed_digest"
+
+
+def _client_stream(raw: str, imports: str) -> str:
+    """Link the two explicit ABI imports in place of the transcript definitions.
+
+    Q39 refuses externals. Preserve all other instructions and check each
+    direct call. This assembly adaptation still needs correspondence.
+    """
+    begin, end = f".globl {_BIND}\n", ".globl vos_storage_typed_lookup\n"
+    if raw.count(begin) != 1 or raw.count(end) != 1:
+        raise ValueError("ambiguous storage imports")
+    before, tail = raw.split(begin)
+    removed, after = tail.split(end)
+    if ([line for line in removed.splitlines() if line.startswith(".globl ")] != [f".globl {_DIGEST}"]
+            or not removed.startswith(f"{_BIND}:\n") or removed.count(f"{_DIGEST}:\n") != 1):
+        raise ValueError("unexpected compiled transcript definitions")
+    remainder = before + end + after
+    for target, count in ((_BIND, 2), (_DIGEST, 1)):
+        sites = [line.strip() for line in remainder.splitlines() if target in line]
+        if sites != [f"cjal cra, {target}"] * count:
+            raise ValueError(f"unexpected call sites for {target}")
+    return f".equ stack_bytes, {_STACK}\n" + imports + "\n" + remainder
+
+
+def _assemble(source: str, base: int) -> copy_activation.Controller:
+    sections, symbols, entry = asm.Assembler(source, "resident", text_base=base).assemble()
+    if sections[1].data or entry != base or not 0 < len(sections[0].data) < 0x10000:
+        raise ValueError("unexpected resident code layout")
+    return copy_activation.Controller(source, copy_activation.padded(bytes(sections[0].data), base), b"", symbols)
+
+
+def _check_caller(client: copy_activation.Controller, label: str) -> list[str]:
+    return ["cspecialrw c31, mtdc, cnull", *copy_switch._check(0, 0), *copy_switch._check(8, 1),
+            *copy_switch._check(304, 0), "lc c7, 32(c31)", "bne x2, x7, refuse",
+            "cgettag x7, c2", "beqz x7, refuse", f"li x7, {copy_switch.client_link(client, label)}",
+            "bne x1, x7, refuse", "cgettag x7, c1", "beqz x7, refuse"]
+
+
+def _narrow(reg: int, length: str, mask: int) -> list[str]:
+    return [f"csetbounds c{reg}, c{reg}, {length}", f"li x5, {mask}",
+            f"candperm c{reg}, c{reg}, x5", f"cgettag x5, c{reg}", "beqz x5, refuse",
+            f"cgetlen x5, c{reg}", f"bne x5, {length}, refuse"]
+
+
+def _edge(client: copy_activation.Controller, digest: bool) -> list[str]:
+    edge = "digest" if digest else "binding"
+    lines = [f"edge_{edge}:", *_check_caller(client, f"resume_{edge}"),
+             "cgettag x7, c11", "bnez x7, refuse", "ld x7, 16(c31)", "bne x11, x7, refuse",
+             "li x6, 32"]
+    if digest:
+        lines += ["cgettag x7, c13", "bnez x7, refuse", "li x7, 39", "beq x13, x7, length_ok",
+                  "li x7, 164", "bne x13, x7, refuse", "length_ok:",
+                  *_narrow(12, "x13", 2), *_narrow(14, "x6", 6)]
+    else:
+        lines += [*_narrow(12, "x6", 6), "li x13, 0", "cmove c14, cnull"]
+    return [*lines, f"li x6, {int(digest)}", f"lc c7, {56 if digest else 48}(c31)", "j invoke"]
+
+
+def _kernel(base: int, client: copy_activation.Controller, core: copy_activation.Controller,
+            tohost: int, successor: int | None, domain: int) -> copy_activation.Controller:
+    """Bootstrap the service, then each owner from disjoint per-slot grants."""
+    lines = [".text", "_start:", "cmove c4, c1"]
+
+    def grant(reg: int, address: int, length: int, mask: int) -> None:
+        lines.extend([f"li x5, {address}", f"csetaddr c{reg}, c4, x5", f"li x5, {length}",
+                      f"csetbounds c{reg}, c{reg}, x5", f"li x5, {mask}", f"candperm c{reg}, c{reg}, x5"])
+
+    def code(address: int, extent: int, target: int | str, mask: int = 0x102) -> None:
+        lines.extend(["auipcc c7, 0", f"li x5, {address}", "csetaddr c7, c7, x5", f"li x5, {extent}",
+                      "csetbounds c7, c7, x5", f"li x5, {target}", "csetaddr c7, c7, x5",
+                      f"li x5, {mask}", "candperm c7, c7, x5"])
+
+    grant(31, base + _PRIVATE, 512, 0xfe)
+    lines += ["cspecialrw cnull, mtdc, c31", "sc c4, 80(c31)"]
+    if successor is not None:
+        lines += ["auipcc c7, 0", f"li x5, {successor}", "csetaddr c7, c7, x5", "csealentry c7, c7",
+                  "sc c7, 88(c31)"]
+    for address, length, mask, offset in ((base + _CRYPTO_STACK, _SERVICE_STACK, 0xfe, 24),
+                                           (tohost, 8, 6, 40), (base + _KEYS, 2048, 2, 64),
+                                           (base + _PRIVATE + 512, 32, 6, 72)):
+        grant(7, address, length, mask)
+        lines += [f"sc c7, {offset}(c31)"]
+    for slot in range(2):
+        bank = base + _BANK * (slot + 1)
+        for offset, length, mask, index in _GRANTS:
+            grant(7, bank + offset, length, mask)
+            lines += [f"sc c7, {96 + slot * 40 + index * 8}(c31)"]
+    for i, name in enumerate((_BIND, _DIGEST)):
+        code(base + _CRYPTO, len(core.text), core.symbols[name][1])
+        lines += ["csealentry c7, c7", f"sc c7, {48 + 8 * i}(c31)"]
+    code(base + _CLIENT, len(client.text), base + _CLIENT)
+    lines += ["csealentry c7, c7", "sc c7, 176(c31)"]
+    code(base, _SWITCH_BYTES, "trap", 0x9ca)
+    lines += ["cspecialrw cnull, mtcc, c7", "cmove c5, cnull", "cspecialrw cnull, mepcc, c5",
+              "lc c2, 24(c31)", *copy_switch._scrub("prepare_boot", 2, _SERVICE_STACK),
+              "lc c10, 64(c31)", "li x11, 0", "lc c12, 72(c31)", "lc c1, 48(c31)",
+              "cclear 0, 0xe3f9", "cclear 1, 0xffff", "call_ready:", "cjalr c1, c1, 0",
+              "return_ready:", "cspecialrw c31, mtdc, cnull", "li x5, 1", "bne x10, x5, refuse",
+              "lc c7, 72(c31)", "ld x6, 0(c7)", f"li x5, {domain}", "bne x6, x5, refuse",
+              "ld x6, 16(c7)", "li x5, 1", "bne x6, x5, refuse",
+              "lc c2, 24(c31)", *copy_switch._scrub("cleanup_boot", 2, _SERVICE_STACK),
+              "li x11, 0", "dispatch:", "sd x11, 16(c31)", "li x5, 1", "sd x5, 8(c31)",
+              "li x5, 40", "mul x5, x5, x11", "cincoffset c6, c31, x5",
+              "lc c10, 96(c6)", "lc c12, 104(c6)", "lc c13, 112(c6)", "lc c14, 120(c6)",
+              "lc c2, 128(c6)", "sc c2, 32(c31)"]
+    for i, target in enumerate(("edge_binding", "edge_digest", "done")):
+        code(base, _SWITCH_BYTES, target, 0x9cb)
+        lines += ["csealentry c7, c7", f"sc c7, {i * 8}(c2)"]
+    lines += ["lc c7, 176(c31)", "cclear 0, 0x837b", "cclear 1, 0xffff", "enter_client:", "cjr c7",
+              *_edge(client, False), *_edge(client, True),
+              "invoke:", "cincoffsetimm c30, c31, 256", "li x5, 1", "sd x5, 0(c31)",
+              "sc c2, 0(c30)", "sc c1, 8(c30)", "sd x6, 16(c30)", "sd x5, 24(c30)",
+              "sd x5, 40(c30)", "sd x5, 48(c30)", "lc c2, 24(c31)", "sc c2, 56(c30)",
+              "sc c7, 64(c30)", "li x7, 2", "sd x7, 32(c30)",
+              *copy_switch._scrub("prepare", 2, _SERVICE_STACK),
+              "la c7, local_call", "li x5, 0xffe", "candperm c7, c7, x5", "cjr c7",
+              "local_call:", "li x5, 2", "sd x5, 8(c31)", "sd x5, 48(c30)",
+              "lc c10, 64(c31)", "lc c1, 64(c30)", "cclear 0, 0x83f9", "cclear 1, 0xffff",
+              "call_core:", "cjalr c1, c1, 0", "return_core:", "cspecialrw c31, mtdc, cnull"]
+    for position, expected in ((0, 1), (8, 2), (280, 1), (288, 2), (296, 1), (304, 2)):
+        lines += copy_switch._check(position, expected)
+    lines += ["cgettag x7, c10", "bnez x7, refuse", "cincoffsetimm c30, c31, 256",
+              "li x5, 3", "sd x5, 48(c30)", "sd x10, 72(c30)", "lc c2, 24(c31)",
+              *copy_switch._scrub("cleanup", 2, _SERVICE_STACK),
+              "lc c2, 0(c30)", "lc c1, 8(c30)", "ld x10, 72(c30)",
+              *copy_switch._scrub("pop", 30, 256), "li x5, 1", "sd x5, 8(c31)", "sd x0, 0(c31)",
+              "cclear 0, 0xfbf9", "cclear 1, 0xffff", "restore:", "ret",
+              "done:", *_check_caller(client, "stop"), "bnez x10, finish", "ld x11, 16(c31)",
+              "bnez x11, finish", "li x11, 1", "j dispatch", "trap:", "li x10, 111", "j finish",
+              "refuse:", "li x10, 91", "finish:", "cspecialrw c31, mtdc, cnull",
+              "lc c7, 40(c31)", "lc c1, 80(c31)", "lc c6, 88(c31)",
+              "lc c2, 24(c31)", *copy_switch._scrub("discard", 2, _SERVICE_STACK)]
+    for slot in range(2):
+        lines += [f"lc c2, {128 + slot * 40}(c31)", *copy_switch._scrub(f"clear_{slot}", 2, _STACK)]
+    lines += ["cmove c5, cnull", "cspecialrw cnull, mtdc, c5",
+              *copy_switch._scrub("erase", 31, 512), "cclear 0, 0xfb3d", "cclear 1, 0xffff"]
+    if successor is not None:
+        lines += ["bnez x10, report", "cmove c7, cnull", "advance:", "cjr c6"]
+    lines += ["report:", "slli x10, x10, 1", "ori x10, x10, 1", "sd x10, 0(c7)", "halt:", "j halt"]
+    result = _assemble("\n".join(lines) + "\n", base)
+    if len(result.text) > _SWITCH_BYTES:
+        raise ValueError("storage switcher exceeds reservation")
+    return result
+
+
+_SWITCH_BYTES = 4096
+_CRYPTO = 0x10000
+_CLIENT = 0x20000
+_PRIVATE = 0x30000
+_CRYPTO_STACK = 0x31000
+_KEYS = 0x32000
+_BANK = 0x100000
+_SERVICES = 0xc0000
+_ROWS = 0xc2000
+_CLIENT_STACK = 0xd0000
+_GRANTS = ((_ROWS, 1024, 2, 0), (_SERVICES, 8192, 0xfe, 1), (0, 524288, 0xfe, 2),
+           (0x80000, 262144, 0xfe, 3), (_CLIENT_STACK, _STACK, 0xfe, 4))
+
+
+@dataclass(frozen=True)
+class Product:
+    entry: int
+    crypto_entry: int
+    storage_entry: int
+    sections: tuple[image.FixedSection, ...]
+    symbols: dict[str, tuple[str, int]]
+    rows: tuple[bytes, ...]
+    compiler_sha256: str
+    source_sha256: str
+
+
+def build(root: Path, work: Path, compiler: Path, *, base: int, successor: int | None = None,
+          tohost: int | None = None, control: str | None = None) -> Product:
+    """Build a development image with the store root in c1 on entry and success."""
+    if base % _BANK or control not in (None, "slot", "length", "output", "reacquire"):
+        raise ValueError("unexpected storage placement or control")
+    provenance, files = compiler_provenance.read(compiler, root / compiler_provenance.LOCK)
+    storage = root / "components/storage"
+    work.mkdir(parents=True, exist_ok=True)
+    source = work / "resident.c"
+    text = _owner(storage)
+    if control == "reacquire":
+        if text.count("/* BEGIN_TRAFFIC:") != 1:
+            raise ValueError("ambiguous storage traffic control")
+        text = text.replace("/* BEGIN_TRAFFIC:", "o->common.reservation[holder].live = 1u;\n    /* BEGIN_TRAFFIC:")
+    source.write_text(text, encoding="utf-8")
+    raw = _compile(root, work, compiler, source)
+    imports = (storage / "test/resident_imports.s").read_text(encoding="utf-8")
+    if control in ("slot", "length", "output"):
+        site = "lc c5, 8(c2)"
+        if imports.count(site) != 1:
+            raise ValueError("ambiguous storage digest control")
+        mutation = {"slot": "xori x11, x11, 1", "length": "addi x13, x13, 1", "output": "cmove c14, cnull"}
+        imports = imports.replace(site, site + "\n    " + mutation[control])
+    client = _assemble(_client_stream(raw, imports), base + _CLIENT)
+    crypto = _assemble(_compile(root, work, compiler, storage / "src/crypto_core.c"), base + _CRYPTO)
+    if compiler_provenance.read(compiler, root / compiler_provenance.LOCK) != (provenance, files):
+        raise ValueError("storage compiler changed")
+    keys, rows = _rows(root)
+    report = base + _PRIVATE + 544 if tohost is None else tohost
+    kernel = _kernel(base, client, crypto, report, successor, int.from_bytes(rows[0][116:124], "big"))
+    switcher = kernel.text.ljust(_SWITCH_BYTES, b"\0")
+    sections = [
+        image.FixedSection(".storage.switch", base, switcher, executable=True),
+        image.FixedSection(".storage.crypto", base + _CRYPTO, crypto.text, executable=True),
+        image.FixedSection(".storage.client", base + _CLIENT, client.text, executable=True),
+        image.FixedSection(".storage.private", base + _PRIVATE, bytes(552), writable=True),
+        image.FixedSection(".storage.stack", base + _CRYPTO_STACK, bytes(_SERVICE_STACK), writable=True),
+        image.FixedSection(".storage.fixture", base + _KEYS, keys),
+    ]
+    for slot in range(2):
+        for offset, size, mask, index in _GRANTS:
+            data = b"".join(rows[2 * slot:2 * slot + 2]) if offset == _ROWS else b""
+            address = base + (slot + 1) * _BANK + offset
+            sections.append(image.FixedSection(f".storage.{slot}.{index}", address, data.ljust(size, b"\0"),
+                                               writable=mask != 2))
+    symbols: dict[str, tuple[str, int]] = {}
+    for name, program, labels in (
+        ("switch", kernel, ("_start", "call_ready", "return_ready", "edge_binding", "edge_digest", "call_core",
+                            "return_core", "prepare", "cleanup", "cleanup_boot", "pop", "restore", "done",
+                            "finish", "refuse", "advance" if successor is not None else "report")),
+        ("client", client, ("_start", "read_window", "vos_resident_begin", "vos_resident_complete",
+                            "vos_storage_typed_lookup", "vos_storage_typed_verify_retained_pio",
+                            "vos_storage_typed_verify_resident_pio", "resume_digest", "resume_binding")),
+        ("crypto", crypto, (_BIND, _DIGEST)),
+    ):
+        for label in labels:
+            symbols[f"storage.{name}.{label}"] = (f".storage.{name}", program.symbols[label][1])
+    if tohost is None:
+        symbols["tohost"] = (".storage.private", report)
+    return Product(base, crypto.symbols[_BIND][1], base + _CLIENT, tuple(sections), symbols, rows,
+                   str(provenance["compiler_sha256"]), receipts.digest_bytes(text.encode()))
