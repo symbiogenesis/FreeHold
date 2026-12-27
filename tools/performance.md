@@ -214,8 +214,15 @@ Checker and proof-context RSS figures describe their worker process, not the sum
 of its descendants or the full kernel check's residency.
 After the unprofiled checker pairs, a separate candidate-only profiler run retains
 diagnostic call costs. Its overhead supplies no baseline/candidate timing evidence.
-The diagnostic-only input selects that worker without the paired comparisons;
-it supplies no performance or checker-acceptance verdict.
+Select `profile_only` for checker diagnostics alone. Select both `profile_only`
+and `census` to sample one candidate census replay instead. The
+[controller](ci/census_benchmark.py#compare) requires complete retained controls
+before expanding either dataset. It authenticates both datasets and launches
+the same worker under [Python's sampling profiler](https://docs.python.org/3.15/library/profiling.sampling.html).
+The artifact contains collapsed stacks, the worker checkpoint and
+`census-profile.json` with the input identities and output hashes. A successful
+profile requires a finished worker with both decisions and unchanged inputs.
+Neither diagnostic supplies paired timings or a qualification verdict.
 
 The [schema comparison](ci/schema_benchmark.py) binds each schema independently
 to the complete [adapter](vos/schema.py) and an offline Python Draft 2020-12
