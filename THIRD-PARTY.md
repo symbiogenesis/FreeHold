@@ -1390,6 +1390,22 @@ Their intended use is in the private QuickChick, CertiRocq, proof and contained-
 build closures; no upstream source or executable is distributed. These readings
 permit the candidate uses and supply no build or snapshot-adoption verdict.
 
+<a id="rocq-trial-inputs"></a>
+
+**Rocq trial inputs.** The [isolated examples](docs/assurance/proof-reuse/rocq-trials.md)
+use private build outputs and the reviewed Equations archive above.
+The [checker comparison](docs/assurance/proof-reuse/languages.md#checker-and-conversion-candidates)
+uses source readings only. No upstream source, generated OCaml, plugin or
+compiled proof from these trials is redistributed or installed in a shared
+switch. The 2026-12-27 readings cover the named files at the linked revisions.
+
+| Input | Terms and license file SHA-256 | Use |
+| --- | --- | --- |
+| [Rocq Bottom 0.2.1](https://github.com/gammalphi/rocq-bottom/tree/91363ac626d9872a2e786aa840fada3fe560d4a0) | [LGPL 2.1 text](https://github.com/gammalphi/rocq-bottom/blob/91363ac626d9872a2e786aa840fada3fe560d4a0/LICENSE) `20c17d8b8c48a600800dfd14f95d5cb9ff47066a9641ddeab48dc54aec96e331` | Interval theorem and upstream OCaml transfer functions |
+| [rocq-partial v0.2](https://github.com/TheoWinterhalter/rocq-partial/tree/a75b3bd9d45d846775ca505f66c979e6b509c364) | [MIT](https://github.com/TheoWinterhalter/rocq-partial/blob/a75b3bd9d45d846775ca505f66c979e6b509c364/LICENSE) `3bf2838b31f15cdf525388a05db5f0a208f47d49390452dcb97decf0e9f56119` | Recursive inference example and extraction |
+| [Rocq4All](https://github.com/MetaRocq/Rocq4All/tree/e63fe9e33cbbed8064b9abf4e7da962fb8c4759f) | [MIT](https://github.com/MetaRocq/Rocq4All/blob/e63fe9e33cbbed8064b9abf4e7da962fb8c4759f/LICENSE) `310ccd944e4d5aa1a024ec1a4a1a182492aa2b4d1e540c0158cb7d60b1a1f437`. The [adapted partial library](https://github.com/MetaRocq/Rocq4All/blob/e63fe9e33cbbed8064b9abf4e7da962fb8c4759f/utils/partial/LICENSE) carries the same MIT notice as rocq-partial above. | Checker and export theorem reading |
+| [VMC](https://github.com/gares/vmc/tree/46b35bedb9d9d5da6bcbd2e2386f75cc6c9e07c9) | [LGPL-2.1-or-later](https://github.com/gares/vmc/blob/46b35bedb9d9d5da6bcbd2e2386f75cc6c9e07c9/README.md#license), [license text](https://github.com/gares/vmc/blob/46b35bedb9d9d5da6bcbd2e2386f75cc6c9e07c9/LICENSE) `d4594b82f4d50840df6a7e9d14132a8c0a3cc05d0ac46d15310a264a1f75447e`. The C sources in `c/src/` retain LGPL-2.1-only. `theories/Test/Cf001.v` retains [CeCILL-B](https://github.com/gares/vmc/blob/46b35bedb9d9d5da6bcbd2e2386f75cc6c9e07c9/theories/Test/LICENSE.CeCILL-B) `259d05b00bedee14532a2c6834a0a81cda967d2ccb1cb5e16c1caad8c0ddde30`. | Conversion theorem reading |
+
 QuickChick's ppxlib 0.39.0 source archive was read on 2026-10-19, before
 adopting the actual hosted export. Its MIT root grant and the OCaml-derived AST
 files' LGPL-2.1 linking-exception notices are identified in the
