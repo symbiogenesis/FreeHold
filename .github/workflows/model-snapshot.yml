@@ -15,6 +15,10 @@ on:
         type: choice
         options: [arm64, x64]
         default: arm64
+      compare_no_gdb:
+        description: Compare fresh focused builds with and without the debugger after packaging
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -30,7 +34,7 @@ env:
 jobs:
   snapshot:
     runs-on: ${{ inputs.architecture == 'arm64' && 'ubuntu-26.04-arm' || 'ubuntu-26.04' }}
-    timeout-minutes: 120
+    timeout-minutes: ${{ inputs.compare_no_gdb && 240 || 120 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -216,5 +220,28 @@ jobs:
             ${{ runner.temp }}/model-snapshot-root/logs/model-build.json
             ${{ runner.temp }}/model-snapshot-root/logs/model-build.log
           if-no-files-found: warn
+          overwrite: true
+          retention-days: 30
+      - name: Compare the focused simulator with and without GDB
+        id: debugger
+        if: ${{ inputs.compare_no_gdb }}
+        timeout-minutes: 115
+        env:
+          UV_PROJECT_ENVIRONMENT: out/venv-linux
+          CCACHE_DISABLE: "1"
+          VOS_SAIL_CACHE_DIR: ""
+          VOS_MODEL_OFFLINE: "1"
+        run: |
+          uv run --project tools --locked --exact --no-python-downloads python tools/ci/model_debugger_comparison.py
+      - name: Preserve focused build receipts and comparison diagnostics
+        if: ${{ always() && inputs.compare_no_gdb && steps.debugger.outcome != 'skipped' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: model-debugger-${{ env.TESTED_REVISION }}-${{ runner.arch }}
+          path: |
+            ${{ runner.temp }}/model-snapshot-root/build/debugger-comparison/results.json
+            ${{ runner.temp }}/model-snapshot-root/build/debugger-comparison/*/simulator-build.json
+            ${{ runner.temp }}/model-snapshot-root/build/debugger-comparison/*/logs/*.log
+          if-no-files-found: error
           overwrite: true
           retention-days: 30

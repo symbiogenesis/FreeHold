@@ -448,7 +448,21 @@ it on `main`, with a full `revision` already on `main` and the consuming machine
 model build, including the full CTest suite, on GitHub Actions. It runs neither
 the contained compiler nor the complete Guest CI lanes.
 
-The artifact contains `model-snapshot.tar.gz`: the emulator, its original
+Set `compare_no_gdb` to run an optional [debugger comparison](model_debugger_comparison.py)
+after packaging. It builds the focused simulator target once per mode in
+fresh directories, first with the debugger and then without. Both use the
+verified offline inputs, the same worker count and disabled Sail emission
+and compiler caches. The comparison revalidates each receipt, checks the
+Asio and debugger inputs and requires the same profile, toolchain, schema and
+remaining build options. Both executables must match the packaged simulator's
+ISA string, device tree and normalized commit traces for `base-integer` and
+`base-memory` in the [corpus](../../corpus/manifest.json). The default must
+emit RV64 debugger XML. The other build must refuse debugger options. The
+separate `model-debugger` artifact contains receipts, logs, output hashes,
+executable sizes and configure and target build times. A single pair describes
+that run only. Neither focused executable enters the snapshot.
+
+The snapshot archive `model-snapshot.tar.gz` contains the emulator, its original
 `model-build.json` and `model-build.log`, source/run identity, file hashes,
 dynamic-library inventory and applicable notices. It includes the selected
 model/CHERI, dependency and Sail-runtime notices, and the prominent GMP-use notice
