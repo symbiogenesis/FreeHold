@@ -4,7 +4,7 @@
 from dataclasses import replace
 
 from tests.harness import TOOLS, Case, ensure
-from vos import capability_observer, rtltrace, trace
+from vos import asm, capability_observer, dialect, rtltrace, trace
 from vos import rtl_execution as execution
 
 
@@ -109,6 +109,23 @@ def _memory() -> None:
         raise AssertionError(f"changed memory event accepted: {target}")
 
 
+def _displacements() -> None:
+    assembler = asm.Assembler(execution._prediction_source(), "prediction.s")
+    assembler.assemble()
+    ensure(set(execution._BRANCHES) <= {site.opcode for site in assembler.sites},
+           "absent branch condition")
+    for name in (*execution._BRANCHES, "cjal"):
+        args = [1] if name == "cjal" else [0, 5]
+        limit = (1 << 20) if name == "cjal" else (1 << 12)
+        offsets = ([-limit, -4, 0, limit - 2, *(1 << bit for bit in range(1, 20))]
+                   if name == "cjal" else range(-limit, limit, 2))
+        for offset in offsets:
+            target = asm.TEXT_BASE + offset
+            word = dialect.encode(name, [*args, target], asm.TEXT_BASE)
+            ensure(execution._target(asm.TEXT_BASE, word) == target, "displacement changed")
+
+
 def cases() -> list[Case]:
     return [Case("observed-bus-and-load-controls", _observations),
+            Case("static-prediction-displacements", _displacements),
             Case("device-drain-and-narrow-readback", _memory)]

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // [First capability comparison](../../docs/assurance/rtl-cosimulation-harness.md#first-capability-comparison)
-// Canonical fetch. No instruction injection or register-file stimulus.
+// Live runs use canonical fetch. The separate scan mode drives the frontend
+// response registers with the core in reset and never retires instructions.
 `include "axi/typedef.svh"
 module vos_scalar_core_tb;
   import vos_rvfi_frame_v2_pkg::*;
@@ -101,9 +102,54 @@ module vos_scalar_core_tb;
   `define STORES core.ex_stage_i.lsu_i.i_store_unit.store_buffer_i
   `define HEAD `STORES.speculative_queue_q[`STORES.speculative_read_pointer_q]
   `define COMMIT core.commit_instr_id_commit[0]
+  `define FRONT core.i_frontend
+
+  localparam logic [63:0] ScanPc = 64'h0000_0001_0000_0000;
+  logic [31:0] scan_word;
+  int scanned = 0;
+
+  task automatic expect_prediction(input logic taken, input int displacement);
+    logic [63:0] destination;
+    destination = taken ? ScanPc + 64'(displacement) : '0;
+    #1;
+    if (!`FRONT.instruction_valid[0] || `FRONT.addr[0] != ScanPc || `FRONT.instr[0] != scan_word)
+      $fatal(1, "frontend stimulus failed at %h", scan_word);
+    if (`FRONT.bp_valid !== taken || `FRONT.predict_address !== destination)
+      $fatal(1, "static prediction mismatch %h expected %b %h actual %b %h",
+             scan_word, taken, destination, `FRONT.bp_valid, `FRONT.predict_address);
+    scanned++;
+  endtask
+
+  task automatic scan_predictions;
+    force `FRONT.icache_valid_q = 1'b1;
+    force `FRONT.icache_vaddr_q = ScanPc;
+    force `FRONT.icache_data_q = scan_word;
+    if ($test$plusargs("history")) begin
+      force `FRONT.bht_prediction_shifted[0].valid = 1'b1;
+      force `FRONT.bht_prediction_shifted[0].taken = 1'b1;
+    end
+    for (int f = 0; f < 8; f++) begin
+      if (f == 2 || f == 3) continue;
+      for (int d = -4096; d < 4096; d += 2) begin
+        scan_word = {d[12], d[10:5], d[5:1], d[10:6], f[2:0], d[4:1], d[11], 7'h63};
+        expect_prediction(d < 0, d);
+      end
+    end
+    for (int d = -1048576; d < 1048576; d += 2) begin
+      scan_word = {d[20], d[10:1], d[11], d[19:12], d[5:1], 7'h6f};
+      expect_prediction(1, d);
+    end
+    for (int rd = 0; rd < 32; rd++) begin
+      for (int rs = 0; rs < 32; rs++) begin
+        scan_word = {12'b0, rs[4:0], 3'b0, rd[4:0], 7'h67};
+        expect_prediction(0, 0);
+      end
+    end
+    $display("SCANNED %0d", scanned);
+  endtask
 
   logic retired, storing, loading, writing, finish_frame, finished = 0;
-  logic read_pending = 0, branch_pending = 0, forward_run;
+  logic read_pending = 0, branch_pending = 0, forward_run, prediction_run;
   logic [63:0] order = 0, branch_pc, target, next_pc, load_addr;
   logic [31:0] count;
   logic [63:0] captured;
@@ -158,7 +204,7 @@ module vos_scalar_core_tb;
     .trap_i(1'b0), .order_i(order), .pc_i(`COMMIT.pc), .next_pc_i(next_pc),
     .insn_i(`COMMIT.ex.tval[31:0]), .effect_count_i(count), .effects_i(effects));
 
-  initial begin
+  initial begin : run
     int fd;
     addr_t address;
     data_t data;
@@ -168,10 +214,19 @@ module vos_scalar_core_tb;
     logic [63:0] pc;
     boot = '0;
     forward_run = $test$plusargs("forward");
+    prediction_run = $test$plusargs("prediction");
     void'($value$plusargs("probe=%d", probe_fault));
     void'($value$plusargs("delivery=%d", delivery_fault));
     if (Cfg.NrCommitPorts != 1 || Cfg.RVFI_DII || Cfg.RVC || Cfg.FpgaEn)
       $fatal(1, "wrong scalar configuration");
+    if (Cfg.INSTR_PER_FETCH != 1 || Cfg.RASDepth != 0 || Cfg.BTBEntries != 0 || Cfg.BHTEntries != 0)
+      $fatal(1, "unexpected fetch width or predictor storage");
+    if ($test$plusargs("scan")) begin
+      tick();
+      scan_predictions();
+      $finish;
+      disable run;
+    end
     fd = $fopen("image.txt", "r");
     if (fd == 0 || $fscanf(fd, "%h %h", entry, tohost) != 2) $fatal(1, "bad ELF header");
     if (tohost[2:0] != 0 || tohost < Base || tohost >= Base + 64'(Rows)*32)
@@ -193,6 +248,15 @@ module vos_scalar_core_tb;
       if (core.ex_commit.valid) $fatal(1, "trap pc %h cause %h tval %h",
         `COMMIT.pc, core.ex_commit.cause, core.ex_commit.tval);
       if (core.i_frontend.replay) $display("REPLAY %h", core.i_frontend.replay_addr);
+      if (prediction_run && !finished) begin
+        if (`FRONT.bht_prediction_shifted[0].valid || `FRONT.btb_prediction_shifted[0].valid ||
+            `FRONT.ras_predict.valid)
+          $fatal(1, "dynamic prediction source active");
+        if (`FRONT.instr_queue_consumed[0] && !`FRONT.flush_i &&
+            (`FRONT.bp_valid || `FRONT.instr[0][6:0] inside {7'h63, 7'h67, 7'h6f}))
+          $display("P %h %h %b %h", `FRONT.addr[0], `FRONT.instr[0],
+                   `FRONT.bp_valid, `FRONT.predict_address);
+      end
       if (req.ar_valid && rsp.ar_ready) begin
         addr = req.ar.addr;
         size = req.ar.size;
@@ -275,6 +339,9 @@ module vos_scalar_core_tb;
         if (branch_pending) $fatal(1, "overlapping branch resolutions");
         branch_pc = core.resolved_branch.pc;
         target = cap_addr_bits(core.resolved_branch.target_address);
+        if (prediction_run)
+          $display("A %h %h %b %b", branch_pc, target, core.resolved_branch.is_taken,
+                   core.resolved_branch.is_mispredict);
         branch_pending = 1;
       end
       if (retired && `COMMIT.fu == ariane_pkg::CTRL_FLOW) begin
@@ -309,6 +376,7 @@ module vos_scalar_core_tb;
     end
   end
   `undef COMMIT
+  `undef FRONT
   `undef HEAD
   `undef STORES
   `undef GPR
