@@ -154,6 +154,22 @@ def cmd_replay_copy(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_probe_resident(args: argparse.Namespace) -> int:
+    from vos import dialect, storage_resident_controls
+
+    try:
+        result = storage_resident_controls.paired(corpus.find_root(), env.load().lane_root, args.build,
+                                                   args.ccomp, args.out, args.build_source, reclaim=args.reclaim)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        print(f"FAIL boot probe-resident: {error}")
+        return 2
+    except (RuntimeError, ValueError, TypeError, dialect.AsmError) as error:
+        print(f"FAIL boot probe-resident: {error}")
+        return 1
+    print(json.dumps(result, indent=2))
+    return 0
+
+
 def cmd_probe_roster(args: argparse.Namespace) -> int:
     from vos import dialect, roster_target
 
@@ -363,6 +379,14 @@ def main(argv: list[str] | None = None) -> int:
     replay.add_argument("--out", metavar="DIR", required=True,
                         help="fresh checkout-relative directory under out/")
     replay.set_defaults(run=cmd_replay_copy)
+    resident = sub.add_parser("probe-resident", suggest_on_error=True,
+                              help="check same-version resident reads and compiled traffic controls on Sail")
+    resident.add_argument("--build", type=Path, required=True, help="focused simulator output directory")
+    resident.add_argument("--build-source", type=Path, help="original checkout for a shared simulator")
+    resident.add_argument("--ccomp", type=Path, required=True, help="qualified contained compiler")
+    resident.add_argument("--out", required=True, help="fresh checkout-relative directory under out/")
+    resident.add_argument("--reclaim", action="store_true", help="relocate, sweep and reuse the two service grants")
+    resident.set_defaults(run=cmd_probe_resident)
     probe = sub.add_parser("probe-roster", suggest_on_error=True,
                            help="capture and replay a signed scalar development image on focused Sail")
     probe.add_argument("--build", type=Path, required=True, help="focused simulator output directory")

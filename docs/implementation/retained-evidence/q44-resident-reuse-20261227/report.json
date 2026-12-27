@@ -1,0 +1,452 @@
+{
+  "build_receipt_sha256": "fba712a04b596c1e2a36a74f9fdf6233466e3abc64f12d13be524eeff49e90c5",
+  "cases": [
+    {
+      "case": "delayed",
+      "detected_by": "stored alias check",
+      "elf_sha256": "c12c4eeab22d22e000320a0ccbcb9d93fca0da77b4a2fc0762aa58767f0cbb8c",
+      "htif_exit": 92,
+      "live_digests": 32,
+      "owner_source_sha256": "7708bd6780670dd63fcaffed3e65ba18fb570086c39cf0a0baabe8a3d6a4d0c4",
+      "retired": 7382509,
+      "sweep": {
+        "cleared_tags": 8,
+        "reused_services": [],
+        "scanned_bytes": 1135168,
+        "zeroed_bytes": 0
+      },
+      "trace_digest": "6f01e7823bbe41e1ea5982dfdd2434700a64b778c7dadc45d3511f71862c9ba7",
+      "windows": [
+        {
+          "calls": {
+            "vos_crypto_core_domain_binding": 6,
+            "vos_crypto_core_keyed_digest": 12,
+            "vos_resident_begin": 6,
+            "vos_resident_complete": 6,
+            "vos_storage_typed_lookup": 6,
+            "vos_storage_typed_verify_resident_pio": 6,
+            "vos_storage_typed_verify_retained_pio": 0
+          },
+          "close_order": 2750920,
+          "common_stores": 0,
+          "lifecycle_calls": {
+            "admit": 3,
+            "begin": 10,
+            "close": 2,
+            "complete": 12,
+            "crash": 1,
+            "grants": 2,
+            "renew": 3,
+            "retire": 1
+          },
+          "open_order": 32931,
+          "payload_bytes": 79,
+          "prefixes": [
+            {
+              "bytes_written": {
+                "client_stack": 10370,
+                "crypto_stack": 437000,
+                "private": 96,
+                "reply": 79,
+                "switch": 2304
+              },
+              "payload_bytes": 77,
+              "reads": 2,
+              "stores": {
+                "client_stack": 4155,
+                "crypto_stack": 73636,
+                "private": 14,
+                "reply": 79,
+                "switch": 288
+              }
+            },
+            {
+              "bytes_written": {
+                "client_stack": 20716,
+                "crypto_stack": 874000,
+                "private": 192,
+                "reply": 83,
+                "switch": 4608
+              },
+              "payload_bytes": 79,
+              "reads": 4,
+              "stores": {
+                "client_stack": 8306,
+                "crypto_stack": 147272,
+                "private": 28,
+                "reply": 83,
+                "switch": 576
+              }
+            },
+            {
+              "bytes_written": {
+                "client_stack": 31058,
+                "crypto_stack": 1311000,
+                "private": 288,
+                "reply": 85,
+                "switch": 6912
+              },
+              "payload_bytes": 79,
+              "reads": 6,
+              "stores": {
+                "client_stack": 12456,
+                "crypto_stack": 220908,
+                "private": 42,
+                "reply": 85,
+                "switch": 864
+              }
+            }
+          ],
+          "private_stores": 42,
+          "slot": 0
+        },
+        {
+          "calls": {
+            "vos_crypto_core_domain_binding": 6,
+            "vos_crypto_core_keyed_digest": 12,
+            "vos_resident_begin": 6,
+            "vos_resident_complete": 6,
+            "vos_storage_typed_lookup": 6,
+            "vos_storage_typed_verify_resident_pio": 6,
+            "vos_storage_typed_verify_retained_pio": 0
+          },
+          "close_order": 6386755,
+          "common_stores": 0,
+          "lifecycle_calls": {
+            "admit": 3,
+            "begin": 10,
+            "close": 2,
+            "complete": 12,
+            "crash": 1,
+            "grants": 2,
+            "renew": 3,
+            "retire": 1
+          },
+          "open_order": 3669084,
+          "payload_bytes": 79,
+          "prefixes": [
+            {
+              "bytes_written": {
+                "client_stack": 10370,
+                "crypto_stack": 437000,
+                "private": 96,
+                "reply": 79,
+                "switch": 2304
+              },
+              "payload_bytes": 77,
+              "reads": 2,
+              "stores": {
+                "client_stack": 4155,
+                "crypto_stack": 73636,
+                "private": 14,
+                "reply": 79,
+                "switch": 288
+              }
+            },
+            {
+              "bytes_written": {
+                "client_stack": 20716,
+                "crypto_stack": 874000,
+                "private": 192,
+                "reply": 83,
+                "switch": 4608
+              },
+              "payload_bytes": 79,
+              "reads": 4,
+              "stores": {
+                "client_stack": 8306,
+                "crypto_stack": 147272,
+                "private": 28,
+                "reply": 83,
+                "switch": 576
+              }
+            },
+            {
+              "bytes_written": {
+                "client_stack": 31058,
+                "crypto_stack": 1311000,
+                "private": 288,
+                "reply": 85,
+                "switch": 6912
+              },
+              "payload_bytes": 79,
+              "reads": 6,
+              "stores": {
+                "client_stack": 12456,
+                "crypto_stack": 220908,
+                "private": 42,
+                "reply": 85,
+                "switch": 864
+              }
+            }
+          ],
+          "private_stores": 42,
+          "slot": 1
+        }
+      ]
+    },
+    {
+      "case": "clean",
+      "detected_by": null,
+      "elf_sha256": "f7a7df6e6ef452f9d6f369750be2142566469a81c0da23a8cb89865cc165f0cb",
+      "htif_exit": 0,
+      "live_digests": 32,
+      "owner_source_sha256": "7708bd6780670dd63fcaffed3e65ba18fb570086c39cf0a0baabe8a3d6a4d0c4",
+      "retired": 7423539,
+      "sweep": {
+        "cleared_tags": 10,
+        "reused_services": [
+          2147516416,
+          2147524608
+        ],
+        "scanned_bytes": 1659456,
+        "zeroed_bytes": 16384
+      },
+      "trace_digest": "ba9ad8d9326eaf52886234342416ee97457caa0ae06a4720913f23c8e04c464b",
+      "windows": [
+        {
+          "calls": {
+            "vos_crypto_core_domain_binding": 6,
+            "vos_crypto_core_keyed_digest": 12,
+            "vos_resident_begin": 6,
+            "vos_resident_complete": 6,
+            "vos_storage_typed_lookup": 6,
+            "vos_storage_typed_verify_resident_pio": 6,
+            "vos_storage_typed_verify_retained_pio": 0
+          },
+          "close_order": 2750920,
+          "common_stores": 0,
+          "lifecycle_calls": {
+            "admit": 3,
+            "begin": 10,
+            "close": 2,
+            "complete": 12,
+            "crash": 1,
+            "grants": 2,
+            "renew": 3,
+            "retire": 1
+          },
+          "open_order": 32931,
+          "payload_bytes": 79,
+          "prefixes": [
+            {
+              "bytes_written": {
+                "client_stack": 10370,
+                "crypto_stack": 437000,
+                "private": 96,
+                "reply": 79,
+                "switch": 2304
+              },
+              "payload_bytes": 77,
+              "reads": 2,
+              "stores": {
+                "client_stack": 4155,
+                "crypto_stack": 73636,
+                "private": 14,
+                "reply": 79,
+                "switch": 288
+              }
+            },
+            {
+              "bytes_written": {
+                "client_stack": 20716,
+                "crypto_stack": 874000,
+                "private": 192,
+                "reply": 83,
+                "switch": 4608
+              },
+              "payload_bytes": 79,
+              "reads": 4,
+              "stores": {
+                "client_stack": 8306,
+                "crypto_stack": 147272,
+                "private": 28,
+                "reply": 83,
+                "switch": 576
+              }
+            },
+            {
+              "bytes_written": {
+                "client_stack": 31058,
+                "crypto_stack": 1311000,
+                "private": 288,
+                "reply": 85,
+                "switch": 6912
+              },
+              "payload_bytes": 79,
+              "reads": 6,
+              "stores": {
+                "client_stack": 12456,
+                "crypto_stack": 220908,
+                "private": 42,
+                "reply": 85,
+                "switch": 864
+              }
+            }
+          ],
+          "private_stores": 42,
+          "slot": 0
+        },
+        {
+          "calls": {
+            "vos_crypto_core_domain_binding": 6,
+            "vos_crypto_core_keyed_digest": 12,
+            "vos_resident_begin": 6,
+            "vos_resident_complete": 6,
+            "vos_storage_typed_lookup": 6,
+            "vos_storage_typed_verify_resident_pio": 6,
+            "vos_storage_typed_verify_retained_pio": 0
+          },
+          "close_order": 6386755,
+          "common_stores": 0,
+          "lifecycle_calls": {
+            "admit": 3,
+            "begin": 10,
+            "close": 2,
+            "complete": 12,
+            "crash": 1,
+            "grants": 2,
+            "renew": 3,
+            "retire": 1
+          },
+          "open_order": 3669084,
+          "payload_bytes": 79,
+          "prefixes": [
+            {
+              "bytes_written": {
+                "client_stack": 10370,
+                "crypto_stack": 437000,
+                "private": 96,
+                "reply": 79,
+                "switch": 2304
+              },
+              "payload_bytes": 77,
+              "reads": 2,
+              "stores": {
+                "client_stack": 4155,
+                "crypto_stack": 73636,
+                "private": 14,
+                "reply": 79,
+                "switch": 288
+              }
+            },
+            {
+              "bytes_written": {
+                "client_stack": 20716,
+                "crypto_stack": 874000,
+                "private": 192,
+                "reply": 83,
+                "switch": 4608
+              },
+              "payload_bytes": 79,
+              "reads": 4,
+              "stores": {
+                "client_stack": 8306,
+                "crypto_stack": 147272,
+                "private": 28,
+                "reply": 83,
+                "switch": 576
+              }
+            },
+            {
+              "bytes_written": {
+                "client_stack": 31058,
+                "crypto_stack": 1311000,
+                "private": 288,
+                "reply": 85,
+                "switch": 6912
+              },
+              "payload_bytes": 79,
+              "reads": 6,
+              "stores": {
+                "client_stack": 12456,
+                "crypto_stack": 220908,
+                "private": 42,
+                "reply": 85,
+                "switch": 864
+              }
+            }
+          ],
+          "private_stores": 42,
+          "slot": 1
+        }
+      ]
+    }
+  ],
+  "compiler": {
+    "build_receipt": "present",
+    "compiler_sha256": "72f7895dafb721732fbc31c8cd48fd0ac9d900dadc4f704405a5bd5d133cce7a",
+    "kind": "fresh clean build with post-compilation pre-query seal and fresh complete kernel audit",
+    "revision": "916797e3d57b71d659f54ef0dbf72927357c543d",
+    "source_count": 571,
+    "toolchain": {
+      "lock_sha256": "982f22ed4165415d83b9fc73fd0337b6c49e9db732dd930c00e1d53726506cdf",
+      "menhir": {
+        "executable_sha256": "2f76189c74d9628b13f5970fa51b662f535c3b90fe8777243f048ccea5e3be16",
+        "package": "menhir",
+        "reported_version": "menhir, version 20260209",
+        "version": "20260209"
+      },
+      "ocaml": {
+        "executable_sha256": "8cdaa808b53af2d8bcefecc51d632ca65babd1c0318798aa3fea77ea91d0cf95",
+        "package": "ocaml-base-compiler",
+        "reported_version": "4.14.4",
+        "version": "4.14.4"
+      },
+      "prover": {
+        "executable_sha256": "ef64deb234272eaf236610d0e8f30978d682e9fc4daf1dce4349ed6c2256f404",
+        "package": "rocq-core",
+        "reported_version": "The Rocq Prover, version 9.3.0\ncompiled with OCaml 4.14.4",
+        "version": "9.3.0"
+      }
+    }
+  },
+  "inputs": {
+    "components/storage/include/vos_crypto_client.h": "65883932ff10de5d345e79ac833258190e0b8bf31bbe2ac2b0a5fd62be1d9f1f",
+    "components/storage/include/vos_crypto_core.h": "a06212b32adcd25a405fdca0d8f5dcc6386f9d43d9b9617c2c77afd7ddc5b480",
+    "components/storage/include/vos_crypto_erase.h": "220fd462b9367e1ac1be65d166c7298362161d6da42cefc2dab19f85199d191c",
+    "components/storage/include/vos_node_image.h": "0c9bd066a3e2f42eec2b38b4b6f59c535a795b2216bc4102410ae7ec24270359",
+    "components/storage/include/vos_resident_reads.h": "5eb163b72ad502ee2fcfef16be0f8497ee8dbcc7374693fa96038bfd764d3615",
+    "components/storage/include/vos_resident_scalar.h": "1066192700ec93a79ccee7f66e4cf20420655b4921f97b727a2d76d852dfd7a2",
+    "components/storage/include/vos_storage_pio.h": "9c5647e209c1e14869cfb39127fc1fdc851b29ea386d354f7f4197641da0e132",
+    "components/storage/include/vos_storage_publish.h": "f60200ea6a993fc9c5d080c3b8ba855b902e1da6e99529c16396a37ad74b215e",
+    "components/storage/include/vos_storage_typed_pio.h": "2a1bf823a38386aa9ef25e69b3b193f1a0d5e26ec13398e1694744748526ff93",
+    "components/storage/include/vos_storage_wire.h": "1f0f3b972fa854c653a9b6324968bc487ba9fa58b81446f1ac5d6f4464405d21",
+    "components/storage/include/vos_tree_image.h": "19a78534dc3d9d40cf9f26cee7c67d580014543909b1979bbcb3ab4327319c06",
+    "components/storage/include/vos_tree_update.h": "2075969ec56e2d72864f4bafad8a1b97dfe30ec61426554f8149a84977a5dc0b",
+    "components/storage/include/vos_typed_entry.h": "73e7c0753a988247ec187a7410586928a1e83fa3024f0d02c68186ed47050728",
+    "components/storage/include/vos_typed_tree.h": "622c3134083580fa312dc8599358a987495addcbd577bfd1c66822b684346fbb",
+    "components/storage/src/crypto_core.c": "f59603a65415a2cc4ea782c9bd257d99b860fa66c8f46b35439c1c33ec5f2db4",
+    "components/storage/src/resident_reads.c": "02bcb63d61c07db43aae8fd1daa2d7a8928f16aac20603a84ecbc2a0c60daf38",
+    "components/storage/src/storage_publish.c": "62826346704492a4f2ce15f427193f6d25a0df62291a4ee23d723083a84814ac",
+    "components/storage/src/storage_typed_pio.c": "123934c4b9b7dfe22d25feea9d038f1021f3b79345ee3a4a5f6409e59f49b955",
+    "components/storage/src/typed_entry.c": "1115cc55b271e35abd0a83270c1b70ef08f12f40be31e9bca6eb56d5fc71faab",
+    "components/storage/test/resident_exchange.h": "b5e3ce3abf54397a2e40c833fd9a75f09853dd7c9f694a1f766f92f361eeb1dd",
+    "components/storage/test/resident_imports.s": "d21da2842ec86d7b96cc1f33038f9f02808d8aaf9ab57c393da802c92f371541",
+    "components/storage/test/resident_pio_target.c": "19182fb39d4e8bfe8fb7d29ee9d9840e99b6ee8145f379f4ffb6293524a43bf1",
+    "components/storage/test/resident_traffic_target.c": "0a9d765a87ed36f8445561ee88163919eea64e4e17e8b1ea884ea2b57ece634a",
+    "docs/implementation/retained-evidence/m53d-numeric-updater-lowering-20261129/composition.json": "b8ef9ecb39a5488332f20e9e1932e77ec66247b372c950995e4e99515c9c6111",
+    "docs/implementation/retained-evidence/m53d-q44-typed-resident-exchange-20261224/crypto.json": "9f8f19f5f49a08206e8d7befa4b1be7e3dc68b02e4a68587e56dea4271424a06",
+    "docs/implementation/retained-evidence/m53d-q44-typed-resident-exchange-20261224/manifest.json": "5ecab0738114b5d3d4b6698b0acfe3cddbf8203172b707c079ec0301136af191",
+    "model/config/verifiedos.json": "7ff6f9dec6fbe0c164d52eea4862cc2cd29fd5d73fe59f498ca6011a1b6f88c2",
+    "model/model/core/cap_format.sail": "15bdd637318720551243d0f7a94d60e57870abe4bca6d5c5b099c3e24d92766a",
+    "tools/generated/dialect-table.json": "1ee4e6d6bd072110987cfb65ad5f39b5a619a1f0c7866cf2aa84f54375387c04",
+    "tools/vos/asm.py": "89aa4fd77963291609a6756bc872c97f26aca61a4815fa0727a54b756da7de0b",
+    "tools/vos/compiler_diff.py": "839cbc3d6da2ba7ddc966f4f5d2966239c11c07d7c25d0dee98749a13a6f1502",
+    "tools/vos/composition_packet.py": "13a32d8700d9d350aebce7d02ae6f836b68b090834f159fc2af0510420ffc71a",
+    "tools/vos/copy_activation.py": "9021935d3da28dfb674db846f44514ce00f24d45dc877cdcdb6c71f8bab86ae8",
+    "tools/vos/copy_switch.py": "737a3dfec2c0af1baf717776593fa72de16d2c002ed4106a788fa82c2da478d6",
+    "tools/vos/dialect.py": "65fe9d83f372d22b71363759f67884f2fc500c40da6f06739a2bb51314d2ea49",
+    "tools/vos/holdfast_packet_caller.py": "a50940fc57641e7374d9a3b11bcd5320f82a008ff499b60eef0bd23a9ee21ed4",
+    "tools/vos/image.py": "439cae4cfba6c5924dacd1d97fc30618fb694520b21ce25b6e78042fed6a6f17",
+    "tools/vos/kernel_target.py": "5f632ce68b5d0685322bb011b88ceb21948d190a6dd0e6619bba86f955246d4c",
+    "tools/vos/storage_resident_controls.py": "9f574619ba5a66e34aebbc521d7170c9f4dbd42825617ec2ed23b4e3f944abbc",
+    "tools/vos/storage_resident_join.py": "e65d7b2244b8a695ce3c9977b625d374ccaeb787181a2283a54d24eeaf63cef2",
+    "tools/vos/storage_target_join.py": "0e392dca4dfd4fd316aa53b6485f9f74fdc3d9fcd8e92d72e0d5bbc320930c8a",
+    "tools/vos/trace.py": "f84a585a1f18ec3d3370a5e66d41dc879deb934ad7fdf579f370693d82f65594"
+  },
+  "native_successor_lookup": true,
+  "production_admission": false,
+  "scope": "paired readers through physical reuse of both service grants",
+  "simulator_sha256": "440b0673cb09704ab3d0d2b19801625632c2a2106986a23bab24b5aeb265288e"
+}

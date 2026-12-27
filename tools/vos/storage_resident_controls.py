@@ -1,31 +1,47 @@
 # SPDX-License-Identifier: Apache-2.0
 """Focused Sail controls for the [live resident clients](storage_resident_join.py)."""
 
+import json
 import subprocess
+import tempfile
 from pathlib import Path
 from typing import Any
 
-from vos import compiler_diff, compiler_provenance, image, receipts, shared_simulator, trace
+from vos import (
+    compiler_diff,
+    compiler_provenance,
+    fixed_composition,
+    image,
+    receipts,
+    shared_simulator,
+    simulator_build,
+    trace,
+)
 from vos import storage_resident_join as resident
 from vos.storage_target_join import EXCHANGE, PLACEMENT, PROFILE
 
 
-def _control(work: Path, case: str, product: resident.Product, simulator: Path, profile: Path) -> dict[str, Any]:
+def _control(work: Path, case: str, product: resident.Product, simulator: Path, profile: Path,
+             *, traffic: bool = False, reclaim_root: Path | None = None) -> dict[str, Any]:
     elf = work / "control.elf"
     image.write_elf(elf, product.sections, product.symbols, product.entry)
     identity = receipts.digest(elf)
     log = work / "control.log"
-    refusal = case != "reacquire"
+    refusal = case in ("slot", "length", "output")
     args = [str(simulator), "--config", str(profile), "--inst-limit", "8000000", "--trace-commit", str(elf)]
     with log.open("wb") as output:
         process = subprocess.run(args, cwd=work, stdout=output, stderr=subprocess.STDOUT, timeout=300, check=False)
     with log.open("rb") as stream:
         stream.seek(max(0, log.stat().st_size - 1024))
         result, code, _ = compiler_diff.htif_verdict(stream.read().decode(), process.returncode)
-    if ((result, code) != (("fail", 91) if refusal else ("pass", 0))
-            or process.returncode != int(refusal) or receipts.digest(elf) != identity):
-        raise ValueError(f"{case}: wrong terminal or changed ELF")
-    observer = resident.Observer(product)
+    expected_code = 91 if refusal else 92 if case == "delayed" else 0
+    if ((result, code) != ("fail" if expected_code else "pass", expected_code)
+            or process.returncode != int(bool(expected_code)) or receipts.digest(elf) != identity):
+        raise ValueError(f"{case}: unexpected terminal {(result, code, process.returncode)} or changed ELF")
+    if reclaim_root is not None:
+        observer = resident.SweepObserver(product, reclaim_root, delayed=case == "delayed")
+    else:
+        observer = resident.PairedObserver(product) if traffic else resident.Observer(product)
     digest = trace.CommitDigest()
     instructions = 0
     rejected = False
@@ -54,28 +70,39 @@ def _control(work: Path, case: str, product: resident.Product, simulator: Path, 
                     rejected = True
             if not rejected:
                 observer.feed(kind, order, fields)
+    extra = {}
     if refusal:
         if (not rejected or observer.counts["edge_digest"] != 1 or observer.counts["refuse"] != 1
                 or observer.counts[resident._DIGEST] or observer.counts["done"]):
             raise ValueError(f"{case}: imported digest was not refused before crypto entry")
+    elif case in ("clean", "delayed"):
+        checked = observer.finish()
+        if reclaim_root is not None:
+            extra["sweep"] = checked["sweep"]
     else:
+        if traffic:
+            counts = [12, 12] if case == "counter" else [6, 6]
+        else:
+            counts = [resident._ROUNDS, 2 * resident._ROUNDS]
         try:
             observer.finish()
         except ValueError as error:
             if (str(error) != "common owner writes during resident reads" or
-                    [w["common_stores"] for w in observer.windows] != [resident._ROUNDS, 2 * resident._ROUNDS]):
+                    [w["common_stores"] for w in observer.windows] != counts):
                 raise
         else:
-            raise ValueError("reacquisition control survived")
-    return {"case": case, "elf_sha256": identity, "htif_exit": code, "trace_digest": digest.hexdigest(),
+            raise ValueError(f"{case} control survived")
+    detector = {"clean": None, "delayed": "stored alias check"}.get(case,
+                                                                  "switcher" if refusal else "common write observation")
+    return {**extra, "case": case, "elf_sha256": identity, "htif_exit": code, "trace_digest": digest.hexdigest(),
             "retired": instructions, "owner_source_sha256": product.source_sha256,
             "live_digests": observer.counts[resident._DIGEST], "windows": observer.windows,
-            "detected_by": "switcher" if refusal else "common write observation"}
+            "detected_by": detector}
 
 
 def run(root: Path, work: Path, compiler: Path, simulator: Path, receipt: Path,
-        build_source: Path | None = None) -> dict[str, Any]:
-    """Run only the controls. The shared roster boot supplies the successful trace."""
+        build_source: Path | None = None, *, traffic: bool = False, reclaim: bool = False) -> dict[str, Any]:
+    """The roster supplies its own success trace. Paired readers run their own baseline."""
     storage = root / "components/storage"
     paths = [root / PROFILE, root / PLACEMENT, root / EXCHANGE / "crypto.json",
              root / EXCHANGE / "manifest.json", storage / "test/resident_imports.s",
@@ -87,6 +114,13 @@ def run(root: Path, work: Path, compiler: Path, simulator: Path, receipt: Path,
                                                            "storage_target_join", "copy_switch", "asm", "image",
                                                            "copy_activation", "compiler_diff", "trace"))]
 
+    if traffic:
+        paths.extend([storage / "test/resident_traffic_target.c", root / "tools/generated/dialect-table.json",
+                      root / "tools/vos/composition_packet.py", root / "tools/vos/dialect.py",
+                      root / "tools/vos/holdfast_packet_caller.py"])
+    if reclaim:
+        paths.extend([root / "tools/vos/kernel_target.py", root / "model/model/core/cap_format.sail"])
+
     def inputs() -> dict[str, str]:
         return {p.relative_to(root).as_posix(): receipts.digest(p) for p in paths}
 
@@ -95,12 +129,40 @@ def run(root: Path, work: Path, compiler: Path, simulator: Path, receipt: Path,
     shared_simulator.read(root, simulator, receipt, build_source)
     sim, build = receipts.digest(simulator), receipts.digest(receipt)
     cases = []
-    for name in ("slot", "length", "output", "reacquire"):
-        target = resident.build(root, work / name, compiler, base=0x80600000, control=name)
-        cases.append(_control(work / name, name, target, simulator, root / PROFILE))
+    names = ("clean", *resident._TRAFFIC_DEFECTS) if traffic else ("slot", "length", "output", "reacquire")
+    if reclaim:
+        names = ("delayed", "clean")
+    for name in names:
+        print(f"Protected resident case {name}", flush=True)
+        target = resident.build(root, work / name, compiler, base=0x80600000, paired=traffic, reclaim=reclaim,
+                                control=None if name == "clean" else name)
+        cases.append(_control(work / name, name, target, simulator, root / PROFILE, traffic=traffic,
+                              reclaim_root=root if reclaim else None))
     if (inputs() != bound or compiler_provenance.read(compiler, root / compiler_provenance.LOCK) != producer
             or receipts.digest(simulator) != sim or receipts.digest(receipt) != build):
         raise ValueError("resident control inputs changed")
-    return {"scope": "two-instance protected resident refusal controls", "inputs": bound,
+    if len({case["elf_sha256"] for case in cases}) != len(cases):
+        raise ValueError("resident controls require distinct compiled images")
+    scope = ("paired protected same-version resident reads" if traffic
+             else "two-instance protected resident refusal controls")
+    if reclaim:
+        scope = "paired readers through physical reuse of both service grants"
+    return {"scope": scope, "inputs": bound,
             "compiler": producer[0], "simulator_sha256": sim, "build_receipt_sha256": build,
             "cases": cases, "native_successor_lookup": True, "production_admission": False}
+
+
+def paired(root: Path, lane: Path, build: Path, compiler: Path, output: str,
+           build_source: Path | None = None, *, reclaim: bool = False) -> dict[str, Any]:
+    """Keep full commit logs in the private build lane and export only a verified report."""
+    destination = fixed_composition.store_path(root, output)
+    if destination.exists():
+        raise ValueError("resident probe requires a fresh output directory")
+    simulator = build.resolve() / "build" / simulator_build.ARTIFACT
+    receipt = build.resolve() / "simulator-build.json"
+    with tempfile.TemporaryDirectory(prefix="resident-", dir=lane) as temporary:
+        report = run(root, Path(temporary), compiler, simulator, receipt, build_source, traffic=True, reclaim=reclaim)
+    destination.mkdir(parents=True)
+    path = destination / "report.json"
+    path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    return {"report": output, "report_sha256": receipts.digest(path), "cases": len(report["cases"])}

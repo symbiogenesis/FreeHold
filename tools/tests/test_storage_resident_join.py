@@ -4,7 +4,7 @@
 from collections.abc import Callable
 
 from tests.harness import TOOLS, Case, ensure
-from vos import image
+from vos import dialect, image
 from vos import storage_resident_join as resident
 
 _ROOT = TOOLS.parent
@@ -65,6 +65,7 @@ def _windows() -> None:
     _refuses(lambda: seen.feed("R", None, (base + resident._KEYS, 4, 0, 0)), "slot access")
     seen.slot = 0
     seen.bank = base + resident._BANK
+    seen.service = seen.bank + resident._SERVICES
     private = seen.bank + resident._SERVICES + 2048
     output = private + 96
     seen.registers = {10: (0, private), 11: (0, output), 12: (0, output), 13: (0, 0), 14: (0, 1)}
@@ -79,5 +80,85 @@ def _windows() -> None:
     _refuses(lambda: seen._window(3), "wrong resident payload")
 
 
+def _writers() -> None:
+    core, rows = resident._rows(_ROOT)
+    base = 0x80600000
+    private = base + resident._BANK + resident._SERVICES + 2048
+    for name, width in (("sb", 1), ("sh", 2), ("sw", 4), ("sd", 8), ("sc", 8)):
+        word = dialect.encode(name, [3, -8, 4], base)
+        sections = (image.FixedSection(".storage.fixture", base + resident._KEYS, core),
+                    image.FixedSection(".storage.switch", base, word.to_bytes(4, "little"), executable=True))
+        product = resident.Product(base, 0, 0, sections, {}, rows, "", "")
+        seen = resident.PairedObserver(product)
+        seen.slot = 0
+        seen.bank = base + resident._BANK
+        seen.bounds = private, private + 96
+        seen.active = True
+        seen.feed("X", None, (3, 1, 0x123456789abcdef0))
+        seen.feed("X", None, (4, 1, private + 8))
+        seen.feed("I", 1, (base, word))
+        value = 0x123456789abcdef0 & ((1 << (8 * width)) - 1)
+        fields = (private, width, int(name == "sc"), value)
+        _refuses(seen.finish, "missing retired resident store")
+        _refuses(lambda s=seen: s.feed("I", 2, (base, 0)), "missing retired resident store")
+        for index in range(len(fields)):
+            altered = list(fields)
+            altered[index] ^= 1
+            _refuses(lambda s=seen, f=tuple(altered): s.feed("W", None, f), "unexpected resident store")
+        seen.feed("W", None, fields)
+        ensure(seen.writers == {"private": 1} and seen.charges == {"private": width}, name)
+        _refuses(lambda s=seen, f=fields: s.feed("W", None, f), "unexpected resident store")
+    _refuses(lambda: resident._store(dialect.encode("cbo.zero", [1], base)), "unsupported instruction")
+    _refuses(lambda: resident._store(dialect.encode("csd", [3, 4, 5, 0], base)), "unsupported instruction")
+
+
+def _paired_sources() -> None:
+    storage = _ROOT / "components/storage"
+    shared = resident._owner(storage, paired=True)
+    roster = resident._owner(storage)
+    ensure("static int receive(" in shared and "static int delivery(" not in shared, "wrong paired workload")
+    ensure("static int delivery(" in roster and "static int receive(" not in roster, "roster workload drift")
+    for text in (shared, roster):
+        ensure(text.count("static int run_pair(") == text.count("int resident_entry(") == 1,
+               "ambiguous resident client")
+
+
+def _sweep() -> None:
+    core, rows = resident._rows(_ROOT)
+    base = 0x80600000
+    regions = resident._swept_regions(base)
+
+    def observer(*, omit: bool = False) -> resident.SweepObserver:
+        sections = (image.FixedSection(".storage.fixture", base + resident._KEYS, core),
+                    *(image.FixedSection(f".writable.{i}", address, bytes(size), writable=True)
+                      for i, (address, size) in enumerate(regions) if not omit or i != len(regions) - 1))
+        product = resident.Product(base, 0, 0, sections, {}, rows, "", "")
+        return resident.SweepObserver(product, _ROOT)
+
+    _refuses(lambda: observer(omit=True), "writable storage inventory")
+    start = regions[0][0]
+    retired = resident._service(1) + 120
+    group: list[tuple[str, tuple[int, ...]]] = [
+        ("R", (start, 8, 1, retired)), ("W", (start, 8, 0, retired)), ("R", (start + 8, 8, 1, base)),
+        *(("R", (start + i * 8, 8, 0, 0)) for i in range(2, 8)),
+    ]
+
+    def scan(effects: list[tuple[str, tuple[int, ...]]], result: int = 2) -> resident.SweepObserver:
+        seen = observer()
+        seen.group = effects.copy()
+        seen._group("scan_0", (11, 0, result))
+        return seen
+
+    seen = scan(group)
+    ensure(seen.scanned == 64 and seen.stale == {start: retired}, "interior grant clear")
+    _refuses(lambda: scan(group[:1] + group[2:]), "survived or changed data")
+    _refuses(lambda: scan([group[0], ("W", (start, 8, 0, retired ^ 1)), *group[2:]]),
+             "survived or changed data")
+    _refuses(lambda: scan(group[:-1]), "missing resident scan")
+    _refuses(lambda: scan(group, 0), "surviving tags")
+
+
 def cases() -> list[Case]:
-    return [Case("resident_import_linkage", _imports), Case("resident_window_attribution", _windows)]
+    return [Case("resident_import_linkage", _imports), Case("resident_window_attribution", _windows),
+            Case("resident_retired_store_coverage", _writers), Case("resident_paired_sources", _paired_sources),
+            Case("resident_reclamation_coverage", _sweep)]

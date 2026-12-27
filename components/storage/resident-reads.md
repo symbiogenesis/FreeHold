@@ -398,6 +398,70 @@ still needs target tree authentication, actual provisioning, the remaining
 writers and lifecycle cuts, and containment and sweep through physical
 reuse. The controls supply no production admission verdict.
 
+### Paired reads of one version on purecap
+
+```console
+python tools/run.py boot probe-resident --build BUILD --ccomp CCOMP --out out/paired-resident
+```
+
+Use a fresh output directory with the focused Sail build and qualified
+compiler. The [paired client](test/resident_traffic_target.c) admits two
+holders of the same successor in each domain. Both requests remain pending
+until the second holder completes first. The three rounds cover each full
+window, its last byte and an empty read at its end. Even the empty read
+requires a live protected digest of all 39 bytes and of the receipt.
+
+The [observer](../../tools/vos/storage_resident_join.py#PairedObserver)
+matches each retired store to exactly one write using its decoded width,
+offset, source and tagged base registers. It checks address, tag and value
+and charges private requests, caller and crypto stacks, switcher, replies
+and common storage separately. It trusts the simulator's retired stream,
+register effects and window arguments. The clean run delivered 79 bytes
+in six reads per domain with 42 private stores and no common stores.
+Compiled reacquisition and replacement touches each added six common
+stores per domain. Increment and decrement added twelve. All three still
+returned the expected bytes and exited with HTIF 0.
+[Protected paired readers and compiled write controls](../../docs/implementation/retained-evidence/q44-paired-resident-20261227/manifest.json), SHA256 `fd5c795f7f0a28fa3031e3e15994236514f526efe4cf9945a470c20aeebc1ff8`.
+
+Outside the windows the client exercises revocation, renewal, close,
+readmission and a stale handle. The renewed peer refuses changed backing
+outside its window, then delivers its original byte. Expiry and crash
+cancel access. The absent barrier keeps the backing in quarantine. This
+finite target still uses the native successor lookup and public test keys.
+
+### Physical sweep of both resident service allocations
+
+Add `--reclaim` to the [paired reader command](#paired-reads-of-one-version-on-purecap)
+with a new output directory. This layout places both 8 KiB service
+allocations inside the scalar profile's revocation interval. Each contains
+the actual owner's backing, both handles and the reply buffer. The typed
+store's crypto and persistence pointers include an interior cursor.
+
+After both clients return in closed quarantine, the privileged switcher
+scrubs the stacks, its private state and registers. It publishes and reads
+back each service's revocation bit. The [reclamation loop](../../tools/vos/storage_resident_join.py#_reclaim)
+executes `creclaim` across the writable image in 64-byte groups.
+The [observer](../../tools/vos/storage_resident_join.py#SweepObserver)
+matches this inventory to the writable sections, checks every granule
+read, cleared tag, preserved data word and surviving tag mask, and
+checks the zero stores before bitmap release. It uses the cursor ranges
+of this fixture's saved pointers to identify service aliases. Each client
+uses one grant for its entire service allocation.
+
+The complete run scanned 1,659,456 bytes and cleared ten tags. Both
+typed stores' saved pointers reloaded untagged after bitmap release.
+Fresh bounded grants read zero and wrote distinct words. A second image
+omitted the user typed store from the pass. The stored-tag check found
+both surviving pointers and stopped at HTIF 92 before either allocation
+was zeroed or released.
+[Protected resident sweep and delayed-holder refusal](../../docs/implementation/retained-evidence/q44-resident-reuse-20261227/manifest.json), SHA256 `334af45a75f14f09a477f2dd50d7db3fba689aa8d0a21093ccfb859efa249943`.
+
+The switcher serializes these operations on one hart using the loader's
+root. The fresh write demonstrates physical reuse. Resuming a storage
+service, covering the installed kernel, device and saved-context holders,
+and proving containment and scheduled completion still belong to the
+[retirement qualification](../../docs/implementation/contracts/workflow-formal.md#concrete-retirement-adapters-and-qualification-order).
+
 ### Native sweep and reuse of private resident buffers
 
 The [native sweep](host/resident_sweep.c) handles the closed, stopped scalar

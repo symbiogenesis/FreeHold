@@ -11,16 +11,19 @@ import json
 import struct
 from collections import Counter
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
-from typing import Any
+from typing import Any, override
 
 from vos import (
     asm,
     compiler_diff,
     compiler_provenance,
+    composition_packet,
     copy_activation,
     copy_switch,
     image,
+    kernel_target,
     receipts,
 )
 from vos.holdfast_packet_caller import _data_capability
@@ -58,7 +61,7 @@ def _rows(root: Path) -> tuple[bytes, tuple[bytes, ...]]:
     return bytes(prepared), tuple(rows)
 
 
-def _owner(storage: Path) -> str:
+def _owner(storage: Path, *, paired: bool = False) -> str:
     """Select the real owner and PIO verifier with the retained native lookup fixture."""
     def part(path: str, first: str, after: str) -> str:
         source = (storage / path).read_text(encoding="utf-8")
@@ -70,9 +73,14 @@ def _owner(storage: Path) -> str:
     pio = "src/storage_typed_pio.c"
     publish = "src/storage_publish.c"
     fixture = "test/resident_pio_target.c"
-    client = part(fixture, "/* Project the length", "int resident_exchange(")
-    if client.count("round < 3u") != 1:
-        raise ValueError("unexpected resident workload")
+    if paired:
+        client = part(fixture, "/* Project the length", "static int delivery(")
+        client += (storage / "test/resident_traffic_target.c").read_text(encoding="utf-8")
+    else:
+        client = part(fixture, "/* Project the length", "int resident_exchange(")
+        if client.count("round < 3u") != 1:
+            raise ValueError("unexpected resident workload")
+        client = client.replace("round < 3u", f"round < {_ROUNDS}u")
     return "\n".join((
         '#include "resident_reads.c"',
         '#include "vos_storage_wire.h"',
@@ -86,7 +94,7 @@ def _owner(storage: Path) -> str:
         part(publish, "int vos_storage_typed_object_digest(", "int vos_storage_typed_seal_extent("),
         '#include "resident_exchange.h"',
         part(fixture, "struct vos_crypto_core {", "/* Project the length"),
-        client.replace("round < 3u", f"round < {_ROUNDS}u"),
+        client,
         """int resident_entry(const uint8_t *pair, uint32_t slot, struct service *service,
                    struct vos_storage_typed_store *store, struct vos_storage_typed_medium *medium)
 {
@@ -167,7 +175,8 @@ def _edge(client: copy_activation.Controller, digest: bool) -> list[str]:
 
 
 def _kernel(base: int, client: copy_activation.Controller, core: copy_activation.Controller,
-            tohost: int, successor: int | None, domain: int) -> copy_activation.Controller:
+            tohost: int, successor: int | None, domain: int,
+            sweep: tuple[tuple[int, int], ...] = (), *, delayed: bool = False) -> copy_activation.Controller:
     """Bootstrap the service, then each owner from disjoint per-slot grants."""
     lines = [".text", "_start:", "cmove c4, c1"]
 
@@ -193,7 +202,7 @@ def _kernel(base: int, client: copy_activation.Controller, core: copy_activation
     for slot in range(2):
         bank = base + _BANK * (slot + 1)
         for offset, length, mask, index in _GRANTS:
-            grant(7, bank + offset, length, mask)
+            grant(7, _service(slot) if sweep and index == 1 else bank + offset, length, mask)
             lines += [f"sc c7, {96 + slot * 40 + index * 8}(c31)"]
     for i, name in enumerate((_BIND, _DIGEST)):
         code(base + _CRYPTO, len(core.text), core.symbols[name][1])
@@ -246,6 +255,8 @@ def _kernel(base: int, client: copy_activation.Controller, core: copy_activation
               *copy_switch._scrub("erase", 31, 512), "cclear 0, 0xfb3d", "cclear 1, 0xffff"]
     if successor is not None:
         lines += ["bnez x10, report", "cmove c7, cnull", "advance:", "cjr c6"]
+    if sweep:
+        lines += _reclaim(base, sweep, delayed=delayed)
     lines += ["report:", "slli x10, x10, 1", "ori x10, x10, 1", "sd x10, 0(c7)", "halt:", "j halt"]
     result = _assemble("\n".join(lines) + "\n", base)
     if len(result.text) > _SWITCH_BYTES:
@@ -267,6 +278,56 @@ _GRANTS = ((_ROWS, 1024, 2, 0), (_SERVICES, 8192, 0xfe, 1), (0, 524288, 0xfe, 2)
            (0x80000, 262144, 0xfe, 3), (_CLIENT_STACK, _STACK, 0xfe, 4))
 
 
+def _service(slot: int) -> int:
+    return 0x80008000 + 8192 * slot
+
+
+def _swept_regions(base: int) -> list[tuple[int, int]]:
+    regions = [(base + _PRIVATE, 576), (base + _CRYPTO_STACK, _SERVICE_STACK)]
+    for slot in range(2):
+        for offset, length, mask, index in _GRANTS:
+            if mask != 2:
+                regions.append((_service(slot) if index == 1 else base + (1 + slot) * _BANK + offset, length))
+    return regions
+
+
+def _reclaim(base: int, sweep: tuple[tuple[int, int], ...], *, delayed: bool = False) -> list[str]:
+    """The returned root in c1 is the only data authority apart from HTIF.
+
+    Check the storage C client's saved crypto and persistence links in its
+    typed store. Both point into the service allocation, the latter at an
+    interior cursor. Refuse release while those stored tags survive.
+    """
+    lines = ["bnez x10, report", "publish:"]
+    for slot, (word, mask) in enumerate(sweep):
+        lines += [f"li x5, {word}", "csetaddr c13, c1, x5", "ld x6, 0(c13)", "bnez x6, unsafe",
+                  f"li x6, {mask}", "sd x6, 0(c13)", "fence rw, rw", "ld x5, 0(c13)", "bne x5, x6, unsafe",
+                  f"li x5, {base + (slot + 1) * _BANK + 64}", "csetaddr c12, c1, x5",
+                  f"before_{slot}:", "cloadtags x11, (c12)", "li x5, 3", "bne x11, x5, unsafe"]
+    for i, (start, size) in enumerate(_swept_regions(base)):
+        if delayed and start == base + 2 * _BANK:
+            continue
+        lines += [f"li x5, {start}", "csetaddr c12, c1, x5", f"li x6, {size // 64}",
+                  f"scan_{i}:", "creclaim x11, (c12)", "cincoffsetimm c12, c12, 64",
+                  "addi x6, x6, -1", f"bnez x6, scan_{i}"]
+    for slot in range(2):
+        lines += [f"li x5, {base + (slot + 1) * _BANK + 64}", "csetaddr c12, c1, x5",
+                  f"after_{slot}:", "cloadtags x11, (c12)", "bnez x11, unsafe"]
+    for slot, (word, _) in enumerate(sweep):
+        lines += [f"li x5, {_service(slot)}", "csetaddr c12, c1, x5", "li x6, 1024",
+                  f"zero_{slot}:", "sd x0, 0(c12)", "cincoffsetimm c12, c12, 8",
+                  "addi x6, x6, -1", f"bnez x6, zero_{slot}", "fence rw, rw",
+                  f"li x5, {word}", "csetaddr c13, c1, x5", "sd x0, 0(c13)", "fence rw, rw",
+                  "ld x5, 0(c13)", "bnez x5, unsafe",
+                  f"li x5, {base + (slot + 1) * _BANK + 64}", "csetaddr c12, c1, x5",
+                  "lc c6, 0(c12)", "cgettag x5, c6", "bnez x5, unsafe",
+                  "lc c6, 8(c12)", "cgettag x5, c6", "bnez x5, unsafe",
+                  f"li x5, {_service(slot)}", "csetaddr c12, c1, x5", "li x6, 8192",
+                  "csetbounds c12, c12, x6", "ld x5, 0(c12)", "bnez x5, unsafe",
+                  f"li x5, {42 + slot}", "sd x5, 0(c12)"]
+    return [*lines, "j report", "unsafe:", "li x10, 92"]
+
+
 @dataclass(frozen=True)
 class Product:
     entry: int
@@ -279,21 +340,31 @@ class Product:
     source_sha256: str
 
 
+_TRAFFIC_DEFECTS = {
+    "reacquire": "o->common.reservation[holder].live = 1u;",
+    "replacement": "o->common.last_version++;",
+    "counter": "o->common.next_token++; o->common.next_token--;",
+}
+
+
 def build(root: Path, work: Path, compiler: Path, *, base: int, successor: int | None = None,
-          tohost: int | None = None, control: str | None = None) -> Product:
+          tohost: int | None = None, control: str | None = None, paired: bool = False,
+          reclaim: bool = False) -> Product:
     """Build a development image with the store root in c1 on entry and success."""
-    if base % _BANK or control not in (None, "slot", "length", "output", "reacquire"):
+    if base % _BANK or control not in (None, "slot", "length", "output", "delayed", *_TRAFFIC_DEFECTS):
         raise ValueError("unexpected storage placement or control")
+    if control == "delayed" and not reclaim:
+        raise ValueError("delayed holder requires the sweep campaign")
     provenance, files = compiler_provenance.read(compiler, root / compiler_provenance.LOCK)
     storage = root / "components/storage"
     work.mkdir(parents=True, exist_ok=True)
     source = work / "resident.c"
-    text = _owner(storage)
-    if control == "reacquire":
+    text = _owner(storage, paired=paired)
+    if control in _TRAFFIC_DEFECTS:
         text = text.replace('#include "resident_reads.c"', (storage / "src/resident_reads.c").read_text(encoding="utf-8"))
         if text.count("/* BEGIN_TRAFFIC:") != 1:
             raise ValueError("ambiguous storage traffic control")
-        text = text.replace("/* BEGIN_TRAFFIC:", "o->common.reservation[holder].live = 1u;\n    /* BEGIN_TRAFFIC:")
+        text = text.replace("/* BEGIN_TRAFFIC:", _TRAFFIC_DEFECTS[control] + "\n    /* BEGIN_TRAFFIC:")
     source.write_text(text, encoding="utf-8")
     raw = _compile(root, work, compiler, source)
     imports = (storage / "test/resident_imports.s").read_text(encoding="utf-8")
@@ -309,30 +380,40 @@ def build(root: Path, work: Path, compiler: Path, *, base: int, successor: int |
         raise ValueError("storage compiler changed")
     keys, rows = _rows(root)
     report = base + _PRIVATE + 544 if tohost is None else tohost
-    kernel = _kernel(base, client, crypto, report, successor, int.from_bytes(rows[0][116:124], "big"))
+    if reclaim and (not paired or successor is not None or tohost is not None):
+        raise ValueError("reclamation requires standalone paired clients")
+    sweep = tuple(kernel_target.revocation_window(root, _service(i)) for i in range(2)) if reclaim else ()
+    kernel = _kernel(base, client, crypto, report, successor, int.from_bytes(rows[0][116:124], "big"), sweep,
+                     delayed=control == "delayed")
     switcher = kernel.text.ljust(_SWITCH_BYTES, b"\0")
     sections = [
         image.FixedSection(".storage.switch", base, switcher, executable=True),
         image.FixedSection(".storage.crypto", base + _CRYPTO, crypto.text, executable=True),
         image.FixedSection(".storage.client", base + _CLIENT, client.text, executable=True),
-        image.FixedSection(".storage.private", base + _PRIVATE, bytes(552), writable=True),
+        image.FixedSection(".storage.private", base + _PRIVATE, bytes(576 if reclaim else 552), writable=True),
         image.FixedSection(".storage.stack", base + _CRYPTO_STACK, bytes(_SERVICE_STACK), writable=True),
         image.FixedSection(".storage.fixture", base + _KEYS, keys),
     ]
     for slot in range(2):
         for offset, size, mask, index in _GRANTS:
             data = b"".join(rows[2 * slot:2 * slot + 2]) if offset == _ROWS else b""
-            address = base + (slot + 1) * _BANK + offset
+            address = _service(slot) if reclaim and index == 1 else base + (slot + 1) * _BANK + offset
             sections.append(image.FixedSection(f".storage.{slot}.{index}", address, data.ljust(size, b"\0"),
                                                writable=mask != 2))
     symbols: dict[str, tuple[str, int]] = {}
+    if reclaim:
+        for label, (_, pc) in kernel.symbols.items():
+            if label.startswith(("before_", "scan_", "after_", "zero_")) or label == "publish":
+                symbols[f"storage.switch.{label}"] = (".storage.switch", pc)
+    lifecycle = ("vos_resident_admit", "vos_resident_close", "vos_resident_generation", "vos_resident_grants",
+                 "vos_resident_crash", "vos_resident_renew", "vos_resident_retire") if paired else ()
     for name, program, labels in (
         ("switch", kernel, ("_start", "call_ready", "return_ready", "edge_binding", "edge_digest", "call_core",
                             "return_core", "prepare", "cleanup", "cleanup_boot", "pop", "restore", "done",
                             "finish", "refuse", "advance" if successor is not None else "report")),
         ("client", client, ("_start", "read_window", "vos_resident_begin", "vos_resident_complete",
                             "vos_storage_typed_lookup", "vos_storage_typed_verify_retained_pio",
-                            "vos_storage_typed_verify_resident_pio", "resume_digest", "resume_binding")),
+                            "vos_storage_typed_verify_resident_pio", "resume_digest", "resume_binding", *lifecycle)),
         ("crypto", crypto, (_BIND, _DIGEST)),
     ):
         for label in labels:
@@ -357,8 +438,10 @@ class Observer:
         self.pc = 0
         self.order: int | None = None
         self.entered = self.finished = False
+        self.expected_exit = 0
         self.slot = -1
         self.bank = 0
+        self.service = 0
         self.windows: list[dict[str, Any]] = []
         self.active = False
         self.input_address = self.output_address = self.digest_bytes = 0
@@ -406,9 +489,12 @@ class Observer:
                     or self.registers[11] != (0, self.slot) or self.stack_cleared != _SERVICE_STACK):
                 raise ValueError("storage instance entry before crypto readiness or wrong slot")
             self.bank = self.base + (self.slot + 1) * _BANK
+            self.service = (_service(self.slot) if "storage.switch.publish" in self.product.symbols
+                            else self.bank + _SERVICES)
             for offset, size, mask, index in _GRANTS[:4]:
                 reg = (10, 12, 13, 14)[index]
-                if self.registers[reg] != (1, _data_capability(self.bank + offset, size, 1 if mask == 2 else 9)):
+                address = self.service if index == 1 else self.bank + offset
+                if self.registers[reg] != (1, _data_capability(address, size, 1 if mask == 2 else 9)):
                     raise ValueError("storage cross-instance grant")
         if name in ("edge_binding", "edge_digest", "call_ready"):
             if self.edge or self.kind:
@@ -429,7 +515,7 @@ class Observer:
             if self.edge or self.kind or self.registers[10] != (0, 0) or len(self.windows) != self.slot + 1:
                 raise ValueError("incomplete resident delivery")
         elif name in ("report", "advance"):
-            if self.registers[10] != (0, 0):
+            if self.registers[10] != (0, self.expected_exit):
                 raise ValueError("storage failed")
             self.finished = True
         elif name == "read_window":
@@ -480,7 +566,7 @@ class Observer:
         start, output, end, slot, opening = (value for _, value in args)
         if (any(tag for tag, _ in args) or opening != int(not self.active)
                 or slot != self.slot or slot != len(self.windows) or end != output or output - start != 96
-                or not self.bank + _SERVICES <= start < output <= self.bank + _SERVICES + 8192 - 39):
+                or not self.service <= start < output <= self.service + 8192 - 39):
             raise ValueError("resident read window shape")
         self.active = bool(opening)
         if opening:
@@ -491,6 +577,9 @@ class Observer:
             self.calls.clear()
             self.common = self.private = 0
             return
+        self._check_window(slot, start, output, order)
+
+    def _check_window(self, slot: int, start: int, output: int, order: int) -> None:
         old, new = self.product.rows[2 * slot:2 * slot + 2]
         expected: list[tuple[int, int]] = []
         for payload in (b"", b"", old[1:39] if slot else b"", new[:39]):
@@ -511,7 +600,7 @@ class Observer:
                              "common_stores": self.common, "private_stores": self.private,
                              "calls": {name: self.calls[name] for name in (*expected_calls, _BIND)}})
 
-    def _memory(self, kind: str, fields: tuple[int, ...]) -> None:
+    def _memory(self, kind: str, fields: tuple[int, ...]) -> str | None:
         address, width, tag, value = fields
         limit = address + width
         if self.base + _KEYS <= address < self.base + _KEYS + 1536:
@@ -525,7 +614,7 @@ class Observer:
                     raise ValueError("unexpected digest memory width")
                 (self.payload if kind == "R" else self.reply)[address - target] = value
         if kind != "W":
-            return
+            return None
         label = self.labels.get(self.pc)
         if label in ("cleanup", "cleanup_boot", "pop"):
             frame = label == "pop"
@@ -538,22 +627,26 @@ class Observer:
             else:
                 self.stack_cleared += 8
         if not self.active:
-            return
+            return None
         start, output = self.bounds
         if self.base + _PRIVATE <= address < limit <= self.base + _PRIVATE + 512:
             if not self.base <= self.pc < self.base + _SWITCH_BYTES:
                 raise ValueError("storage private frame write")
-        elif (self.base + _CRYPTO_STACK <= address < limit <= self.base + _CRYPTO_STACK + _SERVICE_STACK
-              or self.bank + _CLIENT_STACK <= address < limit <= self.bank + _CLIENT_STACK + _STACK):
-            return
-        elif start <= address < limit <= output:
+            return "switch"
+        if self.base + _CRYPTO_STACK <= address < limit <= self.base + _CRYPTO_STACK + _SERVICE_STACK:
+            return "crypto_stack"
+        if self.bank + _CLIENT_STACK <= address < limit <= self.bank + _CLIENT_STACK + _STACK:
+            return "client_stack"
+        if start <= address < limit <= output:
             self.private += 1
-        elif output <= address < limit <= output + 39 and width == 1 and not tag:
+            return "private"
+        if output <= address < limit <= output + 39 and width == 1 and not tag:
             self.output.append((address - output, value))
-        elif self.bank + _SERVICES <= address < limit <= start:
+            return "reply"
+        if self.service <= address < limit <= start:
             self.common += 1
-        else:
-            raise ValueError("undeclared resident write")
+            return "common"
+        raise ValueError("undeclared resident write")
 
     def finish(self) -> dict[str, Any]:
         if (not self.finished or self.active or len(self.windows) != 2 or self.counts["done"] != 2
@@ -566,3 +659,243 @@ class Observer:
                 "live_domain_queries": self.counts[_BIND], "scrubbed_returns": self.counts["restore"],
                 "compiler_sha256": self.product.compiler_sha256, "owner_source_sha256": self.product.source_sha256,
                 "native_successor_lookup": True, "production_admission": False}
+
+
+@lru_cache(maxsize=16384)
+def _store(word: int) -> tuple[int, int, int, int, bool] | None:
+    """Classify the paired image's retired instructions with the scalar dialect.
+
+    Reject unreviewed memory writers such as atomics, block zero and indexed
+    stores. The bounded workload uses immediate stores only.
+    """
+    for row in composition_packet._scalar_profile_rows_by_opcode()[word & 127]:
+        if not composition_packet._row_matches_word(word, row):
+            continue
+        if row.ctor in ("StoreCapImm", "STORE"):
+            value, offset, base = (composition_packet._decode_slot(word, s) for s in row.slots)
+            return value, offset, base, composition_packet._STORE_WIDTHS[row], row.ctor == "StoreCapImm"
+        if row.ctor not in {"CIndexedStore", "CReclaim"}:
+            return None
+        break
+    raise ValueError(f"unsupported instruction in resident read window: {word:#010x}")
+
+
+class PairedObserver(Observer):
+    """Attribute every retired store and verify both holders' fixed-reservation prefixes."""
+
+    def __init__(self, product: Product) -> None:
+        super().__init__(product)
+        self.registers[0] = (0, 0)
+        self.expected_write: tuple[int, ...] | None = None
+        self.writers: Counter[str] = Counter()
+        self.charges: Counter[str] = Counter()
+        self.private_writes: list[tuple[int, ...]] = []
+        self.prefixes: list[dict[str, Any]] = []
+        self.cuts: Counter[str] = Counter()
+        self.late_output: list[tuple[int, int]] = []
+
+    @override
+    def feed(self, kind: str, order: int | None, fields: tuple[int, ...]) -> None:
+        if kind == "I" and self.expected_write is not None:
+            raise ValueError("missing retired resident store")
+        if kind == "X":
+            reg, tag, value = fields
+            if reg == 0 or reg > 31:
+                raise ValueError("unexpected resident register")
+            self.registers[reg] = (tag, value)
+        super().feed(kind, order, fields)
+        if self.active and kind == "I" and (store := _store(fields[1])) is not None:
+            source, offset, base, width, capability = store
+            if source not in self.registers or base not in self.registers or not self.registers[base][0]:
+                raise ValueError("missing resident store operand")
+            tag, value = self.registers[source]
+            address = (self.registers[base][1] & ((1 << 36) - 1)) + offset
+            self.expected_write = (address, width, tag if capability else 0, value & ((1 << (8 * width)) - 1))
+
+    @override
+    def _memory(self, kind: str, fields: tuple[int, ...]) -> str | None:
+        if self.active and kind == "W":
+            if fields != self.expected_write:
+                raise ValueError(f"unexpected resident store {fields}, expected {self.expected_write}")
+            self.expected_write = None
+        region = super()._memory(kind, fields)
+        if region is not None:
+            self.writers[region] += 1
+            self.charges[region] += fields[1]
+            if region == "private":
+                self.private_writes.append((fields[0] - self.bounds[0], *fields[1:]))
+        elif (kind == "W" and self.slot >= 0 and self.slot + 1 == len(self.windows)
+              and self.counts["done"] == self.slot):
+            output = self.bounds[1]
+            address, width, tag, value = fields
+            if address < output + 39 and output < address + width:
+                if width != 1 or tag:
+                    raise ValueError("invalid resident output after read window")
+                self.late_output.append((address - output, value))
+        return region
+
+    @override
+    def _visit(self, name: str, order: int) -> None:
+        if self.active and name == "vos_resident_begin" and self.calls[name] in (2, 4):
+            self._prefix()
+        super()._visit(name, order)
+        if self.pc == self.product.storage_entry:
+            self.cuts.clear()
+            self.late_output.clear()
+        if name.startswith("vos_resident_"):
+            self.cuts[name.removeprefix("vos_resident_")] += 1
+        if name == "read_window" and self.active:
+            if self.cuts != {"admit": 2}:
+                raise ValueError("paired reservations must precede all reads")
+            self.writers.clear()
+            self.charges.clear()
+            self.private_writes.clear()
+            self.prefixes = []
+        if name == "done":
+            expected = {"admit": 3, "renew": 3, "close": 2, "grants": 2, "crash": 1, "retire": 1,
+                        "begin": 10, "complete": 12}
+            peer = self.product.rows[2 * self.slot + 1][1]
+            if self.cuts != expected or self.late_output != [(0, 0xa5)] * 4 + [(0, peer)] + [(0, 0xa5)] * 2:
+                raise ValueError("incomplete paired resident lifecycle or late output")
+            self.windows[self.slot]["lifecycle_calls"] = dict(self.cuts)
+
+    def _prefix(self) -> None:
+        completed = self.calls["vos_resident_complete"]
+        self.prefixes.append({"reads": completed, "stores": dict(self.writers), "bytes_written": dict(self.charges),
+                              "payload_bytes": len(self.output) - completed})
+
+    @override
+    def _check_window(self, slot: int, start: int, output: int, order: int) -> None:
+        self._prefix()
+        row = self.product.rows[2 * slot + 1]
+        expected = []
+        for data in (row[1:39], row[:39], row[38:39], row[38:39], b"", b""):
+            expected.append((0, 0xa5))
+            expected.extend(enumerate(data))
+        if (self.bounds != (start, output) or self.output != expected or
+                self.rounds != [row[:39], row[64:228]] * 6):
+            raise ValueError("wrong paired resident payload, receipt or output")
+        expected_calls = {"vos_resident_begin": 6, "vos_resident_complete": 6,
+                          "vos_storage_typed_verify_resident_pio": 6,
+                          "vos_storage_typed_verify_retained_pio": 0, "vos_storage_typed_lookup": 6,
+                          _DIGEST: 12, _BIND: 6}
+        forbidden = ("admit", "renew", "close", "grants", "crash", "generation", "retire")
+        if (any(self.calls[k] != v for k, v in expected_calls.items()) or
+                any(self.calls["vos_resident_" + name] for name in forbidden) or
+                [(p["reads"], p["payload_bytes"]) for p in self.prefixes] != [(2, 77), (4, 79), (6, 79)]):
+            raise ValueError(f"unexpected paired workload: {self.calls}")
+        sequences = [write for write in self.private_writes if write[0] >= 80]
+        if sequences != [(80 + 8 * holder, 8, 0, seq) for seq in (1, 2, 3) for holder in (0, 1)]:
+            raise ValueError("missing independent holder sequences")
+        self.windows.append({"slot": slot, "open_order": self.start, "close_order": order,
+                             "payload_bytes": len(self.output) - 6, "common_stores": self.common,
+                             "private_stores": self.private, "prefixes": self.prefixes, "calls": expected_calls})
+
+    @override
+    def finish(self) -> dict[str, Any]:
+        if self.expected_write is not None:
+            raise ValueError("missing retired resident store")
+        return super().finish()
+
+
+class SweepObserver(PairedObserver):
+    """Replay the complete writable inventory after both paired clients stop."""
+
+    def __init__(self, product: Product, root: Path, *, delayed: bool = False) -> None:
+        super().__init__(product)
+        self.delayed = delayed
+        self.expected_exit = 92 if delayed else 0
+        self.bitmap = [kernel_target.revocation_window(root, _service(i)) for i in range(2)]
+        layout = sorted((s.addr, len(s.data)) for s in product.sections if s.writable)
+        if sorted(_swept_regions(self.base)) != layout:
+            raise ValueError("sweep does not cover the writable storage inventory")
+        self.blocks = iter((i, address) for i, (start, size) in enumerate(_swept_regions(self.base))
+                           if not delayed or start != self.base + 2 * _BANK
+                           for address in range(start, start + size, 64))
+        self.sweeping = False
+        self.group: list[tuple[str, tuple[int, ...]]] = []
+        self.events: list[tuple[str, tuple[int, ...]]] = []
+        self.stale: dict[int, int] = {}
+        self.scanned = 0
+
+    def _group(self, label: str, result: tuple[int, ...]) -> None:
+        i, address = next(self.blocks, (-1, -1))
+        if label != f"scan_{i}":
+            raise ValueError("wrong sweep region")
+        effects = iter(self.group)
+        live = 0
+        for index in range(8):
+            at = address + 8 * index
+            row = next(effects, None)
+            if row is None or row[0] != "R" or row[1][:2] != (at, 8):
+                raise ValueError(f"missing resident scan at {at:#x}: {row}")
+            tag, value = row[1][2:]
+            cursor = value & ((1 << 36) - 1)
+            if tag and _service(0) <= cursor < _service(2):
+                if next(effects, None) != ("W", (at, 8, 0, value)):
+                    raise ValueError("retired resident alias survived or changed data")
+                self.stale[at] = value
+            else:
+                live |= tag << index
+        if next(effects, None) is not None or result != (11, 0, live):
+            raise ValueError("unexpected resident scan effects or surviving tags")
+        self.scanned += 64
+        self.group.clear()
+
+    @override
+    def feed(self, kind: str, order: int | None, fields: tuple[int, ...]) -> None:
+        super().feed(kind, order, fields)
+        label = self.labels.get(self.pc, "")
+        if kind == "I" and label == "publish":
+            if self.counts["done"] != 2 or self.sweeping:
+                raise ValueError("premature or repeated resident retirement")
+            self.sweeping = True
+        if not self.sweeping or self.finished:
+            return
+        if label.startswith("scan_"):
+            if kind in ("R", "W"):
+                if len(self.events) != 8:
+                    raise ValueError("resident scan outside published quarantine")
+                self.group.append((kind, fields))
+            elif kind == "X":
+                self._group(label, fields)
+        elif label.startswith(("before_", "after_")):
+            if kind == "X":
+                if label == "after_0" and (self.group or next(self.blocks, None) is not None):
+                    raise ValueError("release before complete resident scan")
+                self.events.append((label, fields))
+            elif kind == "W":
+                raise ValueError("unexpected store in resident tag check")
+        elif kind in ("R", "W"):
+            self.events.append((kind, fields))
+
+    @override
+    def finish(self) -> dict[str, Any]:
+        report = super().finish()
+        if self.group or next(self.blocks, None) is not None:
+            raise ValueError("incomplete resident sweep")
+        expected: list[tuple[str, tuple[int, ...]]] = []
+        for slot, (word, mask) in enumerate(self.bitmap):
+            expected.extend([("R", (word, 8, 0, 0)), ("W", (word, 8, 0, mask)),
+                             ("R", (word, 8, 0, mask)), (f"before_{slot}", (11, 0, 3))])
+        expected.extend([("after_0", (11, 0, 0)), ("after_1", (11, 0, 3 if self.delayed else 0))])
+        if self.delayed:
+            if self.events != expected:
+                raise ValueError("delayed holder did not preserve quarantine")
+            return {**report, "sweep": {"scanned_bytes": self.scanned, "cleared_tags": len(self.stale),
+                                       "zeroed_bytes": 0, "reused_services": []}}
+        for slot, (word, _) in enumerate(self.bitmap):
+            service = _service(slot)
+            expected.extend(("W", (service + offset, 8, 0, 0)) for offset in range(0, 8192, 8))
+            expected.extend([("W", (word, 8, 0, 0)), ("R", (word, 8, 0, 0))])
+            store = self.base + (slot + 1) * _BANK
+            for offset in (64, 72):
+                at = store + offset
+                if at not in self.stale or not service <= (self.stale[at] & ((1 << 36) - 1)) < service + 8192:
+                    raise ValueError("missing saved resident grant")
+                expected.append(("R", (at, 8, 0, self.stale[at])))
+            expected.extend([("R", (service, 8, 0, 0)), ("W", (service, 8, 0, 42 + slot))])
+        if self.events != expected:
+            raise ValueError("resident retirement, zeroing or fresh use mismatch")
+        return {**report, "sweep": {"scanned_bytes": self.scanned, "cleared_tags": len(self.stale),
+                                   "zeroed_bytes": 16384, "reused_services": [_service(0), _service(1)]}}
