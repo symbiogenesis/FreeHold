@@ -917,9 +917,209 @@
       "registers": []
     },
     "uart": {
-      "kind": "external",
-      "rationale": "No Sail register reader. Existing tools/vos/device_regs.py and rtl devicescheck own the upstream wrapper layout.",
-      "registers": []
+      "kind": "registers",
+      "rationale": "Polled 32-bit character registers with one buffered byte per direction. The checked Mocha layout supplies offsets and status bits.",
+      "registers": [
+        {
+          "name": "status",
+          "offset": 20,
+          "access": "ro",
+          "repeat": "single 32-bit word",
+          "bindings": [
+            {
+              "kind": "let",
+              "symbol": "UART_STATUS",
+              "contains": "int(${offset})"
+            },
+            {
+              "kind": "function",
+              "symbol": "uart_edge",
+              "contains": "offset == UART_STATUS"
+            }
+          ],
+          "fields": [
+            {
+              "name": "txfull",
+              "lsb": 0,
+              "width": 1,
+              "bindings": [
+                {
+                  "kind": "let",
+                  "symbol": "UART_TXFULL_BIT",
+                  "contains": "int(${lsb})"
+                },
+                {
+                  "kind": "function",
+                  "symbol": "uart_edge",
+                  "contains": "status[UART_TXFULL_BIT]"
+                }
+              ]
+            },
+            {
+              "name": "rxfull",
+              "lsb": 1,
+              "width": 1,
+              "bindings": [
+                {
+                  "kind": "let",
+                  "symbol": "UART_RXFULL_BIT",
+                  "contains": "int(${lsb})"
+                },
+                {
+                  "kind": "function",
+                  "symbol": "uart_edge",
+                  "contains": "status[UART_RXFULL_BIT]"
+                }
+              ]
+            },
+            {
+              "name": "txempty",
+              "lsb": 2,
+              "width": 1,
+              "bindings": [
+                {
+                  "kind": "let",
+                  "symbol": "UART_TXEMPTY_BIT",
+                  "contains": "int(${lsb})"
+                },
+                {
+                  "kind": "function",
+                  "symbol": "uart_edge",
+                  "contains": "status[UART_TXEMPTY_BIT]"
+                }
+              ]
+            },
+            {
+              "name": "txidle",
+              "lsb": 3,
+              "width": 1,
+              "bindings": [
+                {
+                  "kind": "let",
+                  "symbol": "UART_TXIDLE_BIT",
+                  "contains": "int(${lsb})"
+                },
+                {
+                  "kind": "function",
+                  "symbol": "uart_edge",
+                  "contains": "status[UART_TXIDLE_BIT]"
+                }
+              ]
+            },
+            {
+              "name": "rxidle",
+              "lsb": 4,
+              "width": 1,
+              "bindings": [
+                {
+                  "kind": "let",
+                  "symbol": "UART_RXIDLE_BIT",
+                  "contains": "int(${lsb})"
+                },
+                {
+                  "kind": "function",
+                  "symbol": "uart_edge",
+                  "contains": "status[UART_RXIDLE_BIT]"
+                }
+              ]
+            },
+            {
+              "name": "rxempty",
+              "lsb": 5,
+              "width": 1,
+              "bindings": [
+                {
+                  "kind": "let",
+                  "symbol": "UART_RXEMPTY_BIT",
+                  "contains": "int(${lsb})"
+                },
+                {
+                  "kind": "function",
+                  "symbol": "uart_edge",
+                  "contains": "status[UART_RXEMPTY_BIT]"
+                }
+              ]
+            }
+          ],
+          "views": []
+        },
+        {
+          "name": "rdata",
+          "offset": 24,
+          "access": "ro",
+          "repeat": "single 32-bit word",
+          "bindings": [
+            {
+              "kind": "let",
+              "symbol": "UART_RDATA",
+              "contains": "int(${offset})"
+            },
+            {
+              "kind": "function",
+              "symbol": "uart_edge",
+              "contains": "offset != UART_RDATA"
+            }
+          ],
+          "fields": [
+            {
+              "name": "byte",
+              "lsb": 0,
+              "width": 8,
+              "bindings": [
+                {
+                  "kind": "type",
+                  "symbol": "uart_byte",
+                  "contains": "bits(${width})"
+                },
+                {
+                  "kind": "function",
+                  "symbol": "uart_edge",
+                  "contains": "zero_extend(32, byte)"
+                }
+              ]
+            }
+          ],
+          "views": []
+        },
+        {
+          "name": "wdata",
+          "offset": 28,
+          "access": "wo",
+          "repeat": "single 32-bit word",
+          "bindings": [
+            {
+              "kind": "let",
+              "symbol": "UART_WDATA",
+              "contains": "int(${offset})"
+            },
+            {
+              "kind": "function",
+              "symbol": "uart_edge",
+              "contains": "offset != UART_WDATA"
+            }
+          ],
+          "fields": [
+            {
+              "name": "byte",
+              "lsb": 0,
+              "width": 8,
+              "bindings": [
+                {
+                  "kind": "type",
+                  "symbol": "uart_byte",
+                  "contains": "bits(${width})"
+                },
+                {
+                  "kind": "function",
+                  "symbol": "uart_edge",
+                  "contains": "value[${high}..${lsb}]"
+                }
+              ]
+            }
+          ],
+          "views": []
+        }
+      ]
     },
     "blkdev": {
       "kind": "registers",
@@ -1331,8 +1531,8 @@
     "imsic_store": "549bc26ad5b254ba14bee83ecfa690ff2a347067e46358cc866bc93587902f0c",
     "memory_sequencer_load": "e4fb00fb8ba2ae2941521d0c470aa7c7f95e63fdb7fe1e5b6e5dd241f340a545",
     "memory_sequencer_store": "f0ec45975c67838ef7167961f5889774d98537776dc74092919a0cceed542170",
-    "mmio_read": "70cfc49e51efd8f6e441e78b23a633717b34a01a7d7602130adfe72e08b04f4e",
-    "mmio_write": "e9eafbce8564b1756fd17b26492e9b1bc8ffbeff87b70d333bad7fcf78708d0e",
+    "mmio_read": "1d0e36e7844937d0375d59a113e3b6d4dbe4794f81296ab9bd89cafdde59346e",
+    "mmio_write": "b1a0bab3a8bf6c3ae08543dcdc52826a7ef5c7c9507244f5d5da5c6e8d7935fd",
     "monotonic_door_index": "4cfcb05ba55e7b96f06548d8ea82ad61c0f1935a1bcda0aeb104d5da85ed192d",
     "monotonic_load": "5ba53b2d280a7d7dab14cbef25a7acc7d5a3bb3fe4f101d82a7ba32b75684da6",
     "monotonic_store": "3e1e21cfbe00b1ad8ff773e0690fc42761e53036990218d5f75a63af12779d1d",
@@ -1344,8 +1544,11 @@
     "revocation_word_index": "df667b59b643455ab7eae4f2638cc1bea14fad68c1bda855cd44d53938e3a51a",
     "trng_load": "929af5518a30ca610e1f212d7d6d3f5eb2aac8d57a0e04b75b52c8928e5ea59b",
     "trng_store": "4dc9ae72a08f3790cfb397d36d90ba470759965b29362423805f6f0c996a1417",
+    "uart_edge": "740c6437ae26628522ae4cff3f190498efada933af54abc4e9761fa8502fab16",
+    "uart_load": "131cd232c811bf0fed821f1e305c9d28793e81fcfc07f2d58fa7bf4e95207133",
+    "uart_store": "afb3b16e3707c62aecdefdc2f22667547ee9a5b676c88adfdfc536228f9ff5ab",
     "watchdog_load": "86c2f16d561c60190648390651b4b0cbc2f4c37b1e3cb373653c7beacd7986c4",
     "watchdog_store": "f0a3b6b1f0f670611c07c77ce811b3062dd11e7a13352c2eceff24bb43be1ea5"
   },
-  "reviewed_layout_sha256": "d60456c839f2cdb9939fc06d5ee7112b4174dcf6310cf87504f21d3a08dd9d63"
+  "reviewed_layout_sha256": "59aa977015fd0fc07449cedb3a97b2693e9d07f7de106c9f78e0350b54ecfd29"
 }

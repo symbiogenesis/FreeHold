@@ -13,8 +13,8 @@ module vos_scalar_soc_top
   parameter logic [63:0] Base = VosRevocationBase,
   parameter int unsigned Rows = 8,
   parameter int unsigned Depth = 4,
-  parameter int unsigned DtbWords = 16,
-  parameter logic [63:0] DtbBase = 64'h0000_0000_0000_1000,
+  parameter logic [63:0] DtbBase = VosDtbAddress,
+  parameter int unsigned DtbWords = 32'((VosApertures[VosApBootRom].base - DtbBase) >> 3),
   localparam int unsigned RowBits = Rows > 1 ? $clog2(Rows) : 1
 ) (
   input logic clk_i, reset_i,

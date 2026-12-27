@@ -173,45 +173,9 @@ bool ModelImpl::has_fast_ram_fetch(unit) {
 }
 
 bool ModelImpl::fast_pma_access_ok(uint64_t addr, int64_t width, int64_t kind) {
-  if (width <= 0 || !vos_is_aligned64(addr, width)) {
-    return false;
-  }
-  const auto *head = zpma_regions;
-  const bool stale =
-    (m_fast_pma_head != head) || (head != nullptr && (m_fast_pma.empty() || m_fast_pma[0].base != head->hd.zbase ||
-                                                      m_fast_pma[0].size != head->hd.zsizze ||
-                                                      m_fast_pma[0].executable != head->hd.zattributes.zexecutable ||
-                                                      m_fast_pma[0].readable != head->hd.zattributes.zreadable ||
-                                                      m_fast_pma[0].writable != head->hd.zattributes.zwritable));
-  if (stale) {
-    m_fast_pma.clear();
-    for (const auto *node = head; node != nullptr; node = node->tl) {
-      m_fast_pma.push_back({
-        node->hd.zbase,
-        node->hd.zsizze,
-        node->hd.zattributes.zexecutable,
-        node->hd.zattributes.zreadable,
-        node->hd.zattributes.zwritable,
-      });
-    }
-    m_fast_pma_head = head;
-  }
-  const uint64_t w = static_cast<uint64_t>(width);
-  for (const auto &entry : m_fast_pma) {
-    if (vos_range_subset64(addr, w, entry.base, entry.size)) {
-      if (kind == 0) {
-        return entry.executable;
-      }
-      if (kind == 1) {
-        return entry.readable;
-      }
-      if (kind == 2) {
-        return entry.writable;
-      }
-      return false;
-    }
-  }
-  return false;
+  // IO routing depends on the complete request. Only the main-memory
+  // fast path can decide it without the Sail device and ROM checks.
+  return fast_ram_access_ok(addr, width, kind);
 }
 
 bool ModelImpl::fast_ram_access_ok(uint64_t addr, int64_t width, int64_t kind) {
@@ -228,7 +192,8 @@ bool ModelImpl::fast_ram_access_ok(uint64_t addr, int64_t width, int64_t kind) {
     (has_pma0 && (m_fast_ram_pma0.base != head->hd.zbase || m_fast_ram_pma0.size != head->hd.zsizze ||
                   m_fast_ram_pma0.executable != head->hd.zattributes.zexecutable ||
                   m_fast_ram_pma0.readable != head->hd.zattributes.zreadable ||
-                  m_fast_ram_pma0.writable != head->hd.zattributes.zwritable));
+                  m_fast_ram_pma0.writable != head->hd.zattributes.zwritable ||
+                  m_fast_ram_pma0.main_memory != (head->hd.zattributes.zmem_type == hart::zMainMemory)));
   const bool htif_enabled = (zhtif_tohost_base.kind == hart::Kind_zSomezIbzK);
   const uint64_t htif_base = htif_enabled ? CONVERT_OF(fbits, lbits)(zhtif_tohost_base.variants.zSomezIbzK, true) : 0;
   if (
@@ -237,6 +202,9 @@ bool ModelImpl::fast_ram_access_ok(uint64_t addr, int64_t width, int64_t kind) {
   ) {
     m_fast_ram.clear();
     for (const auto *node = head; node != nullptr; node = node->tl) {
+      if (node->hd.zattributes.zmem_type != hart::zMainMemory) {
+        continue;
+      }
       vos_append_pma_ram_region(
         m_fast_ram,
         node->hd.zbase,
@@ -288,6 +256,7 @@ bool ModelImpl::fast_ram_access_ok(uint64_t addr, int64_t width, int64_t kind) {
         head->hd.zattributes.zexecutable,
         head->hd.zattributes.zreadable,
         head->hd.zattributes.zwritable,
+        head->hd.zattributes.zmem_type == hart::zMainMemory,
       };
     }
     m_fast_ram_htif_enabled = htif_enabled;

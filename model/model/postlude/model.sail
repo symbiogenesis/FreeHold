@@ -12,6 +12,7 @@ function reset() -> unit = {
   hart_state = HART_ACTIVE();
 
   reset_sys();
+  uart_reset();
   // Ordinary chip reset selects the allowed old-byte endpoint for a tear.
   // Fault campaigns call blkdev_boundary with their explicit bit mask.
   blkdev_reset(vector_init(zeros()));

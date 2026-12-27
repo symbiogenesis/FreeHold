@@ -65,6 +65,10 @@ def run_mutations(root: Path, binary: str, sources: tuple[str, ...], flags: tupl
                                  cwd=work, capture_output=True, text=True, check=False)
             if ran.returncode == 0:
                 raise AssertionError(f"SURVIVOR mutant {name}: testbench accepted defect")
+            reason = ("DTB word 0 read mismatch" if name == "dtb_write_data_zeroed"
+                      else "a missing ROM word must fail")
+            if ran.returncode != 1 or ran.stderr.strip() != f"FAIL vos_scalar_soc_top: {reason}":
+                raise RuntimeError(f"unexpected failure for {name}: {ran.returncode} {ran.stdout}{ran.stderr}")
             killed.append(name)
     return killed
 

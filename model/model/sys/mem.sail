@@ -71,10 +71,22 @@ function write_kind_of_flags (aq : bool, rl : bool, access : MemoryAccessType(me
 // ordering properties.
 
 struct Phys_Mem_Access_Info = {
+  // A loader-backed IO read has no capability metadata.
+  rom : bool,
   // Whether the access should be split.
   splittable : Splittability,
   // The granule size to use for any splitting.
   granule_size_exp : mag_size_exp,
+}
+
+// [Unclaimed IO and the attested device tree](../../../docs/hardware/platform-device-contracts.md#unclaimed-io-and-the-attested-device-tree)
+// Keep the two immutable images separate even when they share a PMA.
+function within_platform_rom forall 'n, 0 < 'n <= max_mem_access .
+    (Physaddr(addr) : physaddr, width : int('n)) -> bool = {
+  if not(plat_have_boot_rom) then return false;
+  let dtb = config memory.dtb_address : bits(64);
+  (unsigned(addr) >= unsigned(dtb) & unsigned(addr) + width <= unsigned(plat_boot_rom_base))
+  | vos_within_window64(addr, width, plat_boot_rom_base, plat_boot_rom_size)
 }
 
 private function pmaCheck forall 'n, 0 < 'n <= max_mem_access .
@@ -91,7 +103,7 @@ private function pmaCheck forall 'n, 0 < 'n <= max_mem_access .
     _                  => -1,
   };
   if fast_kind >= 0 & fast_pma_access_ok(bits_of(paddr), width, fast_kind) then
-    return Ok(struct { splittable = CannotSplit, granule_size_exp = 0 });
+    return Ok(struct { rom = false, splittable = CannotSplit, granule_size_exp = 0 });
 
   // With no page tables there is no PBMT override: a region's PMA is
   // whatever the platform configuration declares it to be.
@@ -141,7 +153,23 @@ private function pmaCheck forall 'n, 0 < 'n <= max_mem_access .
   // Check if we need to raise an exception for misalignment.
 
   match mag_pma_check(attributes, access, paddr, width) {
-    Ok((splittable, granule_size_exp)) => Ok(struct { splittable, granule_size_exp }),
+    Ok((splittable, granule_size_exp)) => {
+      var rom : bool = false;
+      if attributes.mem_type == IOMemory then {
+        // Decide on the entire request before splitting or committing any
+        // effect. HTIF is a test hook in main memory, never an IO aperture.
+        let device = within_platform_device(paddr, width);
+        rom = not(device) & within_platform_rom(paddr, width);
+        let allowed : bool = match access {
+          Load(Data) => device | rom,
+          Store(Data) => device,
+          _ => false,
+        };
+        if not(allowed) | splittable != CannotSplit then
+          return Err(accessFaultFromAccessType(access));
+      };
+      Ok(struct { rom, splittable, granule_size_exp })
+    },
 
     Err(e) => {
       if get_config_print_pma()
@@ -177,6 +205,11 @@ private function checked_mem_read forall 'n, 0 < 'n <= max_mem_access . (
   let access_info : Phys_Mem_Access_Info = match pmaCheck(paddr, width, access) {
     Ok(access_info) => access_info,
     Err(e)          => return Err(paddr, e),
+  };
+
+  if access_info.rom then {
+    let (data, _) = read_ram(Read_plain, paddr, width, false);
+    return Ok((data, false));
   };
 
   // Decide the complete device access before any RAM effect or splitting.

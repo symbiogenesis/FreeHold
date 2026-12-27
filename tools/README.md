@@ -297,6 +297,12 @@ checkout in the active lane.
 
 `rtl scalar-bus-check` uses the same Mocha owner and persistent image to
 check [ordered SRAM, DTB and device traffic](../docs/hardware/platform-device-contracts.md#ordered-scalar-bus).
+`rtl soc-top-check` uses a short ROM provider to test missing words and
+compiled routing defects. `rtl soc-io-compare --focused-build BUILD` takes
+the output directory of `model simulator --out BUILD` and uses `dtc` to
+check the [full DTB reservation](../docs/hardware/platform-device-contracts.md#unclaimed-io-and-the-attested-device-tree)
+in Sail and the scalar top. Both commands can check the generated UART
+layout without a populated Mocha checkout.
 `rtl scalar-shim-check` also needs `upstream/cva6-cheri` populated. It
 drives the pinned AXI shim with the staged scalar widths and observes
 the response status separately from the shim's grant and EXOKAY outputs.

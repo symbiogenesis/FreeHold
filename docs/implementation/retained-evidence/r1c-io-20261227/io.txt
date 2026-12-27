@@ -1,0 +1,6 @@
+ok RTL: 2048 untagged DTB words including padding
+ok phase1: 2079 checks
+ok phase2: 23 checks
+PASS vos_scalar_soc_top
+ok Sail: 6584 DTB bytes, 9800 padding bytes, changed blob detected, ROM and IO faults, UART byte A
+ok soc-io-compare: shared blob SHA-256 e5056c99e3679fa81be25c8b1582e3107f5a68a34d4a27d210b25f390ebe179e

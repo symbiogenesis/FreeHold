@@ -18,21 +18,22 @@ covers the diagnostic port that the model enables externally. Neither object
 copies a physical base address.
 
 Each device states its kind and rationale. A `registers` device lists relative
-eight-byte-aligned register offsets, access modes, array-index domains, fields,
+register offsets, access modes, array-index domains, fields,
 and optional overlapping transfer views. Fields have a name, least-significant
-bit and positive width within a 64-bit word. Fields in one register may not
+bit and positive width. UART words are 32 bits with four-byte alignment.
+Other words are 64 bits with eight-byte alignment. Fields in one register may not
 overlap; views explicitly name subdivisions or transfer aliases. No view may
 extend outside the declared fields. Unused bits are absent from the field set.
 An argument-free `command` has no field. Array domains are descriptive model
 references; this slice emits no array address arithmetic or bounds-checking HAL.
 
 The memory sequencer declares that CPU accesses are refused. The boot ROM is
-memory rather than a register file. The UART has no Sail register reader;
-[the existing wrapper generator](../../../tools/vos/device_regs.py) and
-`python tools/run.py rtl devicescheck` retain its upstream register contract.
-This declaration does not substitute for that check or assert a UART Sail model.
-The block device's delegated reader and writer are included alongside the direct
-readers in `platform.sail`.
+memory. The [wrapper generator](../../../tools/vos/device_regs.py#sail_uart)
+projects the checked UART offsets and status bits into Sail. The declaration
+checks the [polled UART](../../hardware/platform-device-contracts.md#uart-character-wrapper)
+and block device's delegated readers and writers alongside the direct
+readers in `platform.sail`. The UART's combined queue transition is included
+in the function review. `python tools/run.py rtl devicescheck` checks the pin.
 
 ## Model correspondence and changes
 

@@ -33,6 +33,7 @@ class soc_bench {
   vos::block_image_adapter<Vvos_scalar_soc_top> adapter;
   const fixture &f;
   uint64_t dtb_base;
+  std::span<const uint8_t> rom;
   unsigned id = 0;
 
   void tick() { adapter.advance(false, false); }
@@ -96,15 +97,26 @@ class soc_bench {
 public:
   uint64_t assertions = 0;
 
-  soc_bench(const std::filesystem::path &path, const fixture &fx, uint64_t dtb_addr)
+  soc_bench(const std::filesystem::path &path, const fixture &fx, uint64_t dtb_addr,
+            std::span<const uint8_t> bytes)
       : rtl(), image(path.string(), blkdev::image::mode::open, fx.geometry, {}, ""),
-        adapter(rtl, image), f(fx), dtb_base(dtb_addr) {
+        adapter(rtl, image), f(fx), dtb_base(dtb_addr), rom(bytes) {
     // Verilator represents packed [DtbWords-1:0][63:0] as 32-bit little-endian words.
-    rtl.dtb_rom_i[0] = uint32_t(DtbWord0);
-    rtl.dtb_rom_i[1] = uint32_t(DtbWord0 >> 32);
-    rtl.dtb_rom_i[2] = uint32_t(DtbWord1);
-    rtl.dtb_rom_i[3] = uint32_t(DtbWord1 >> 32);
-    for (int i = 4; i < 32; ++i) rtl.dtb_rom_i[i] = 0;
+    if (rom.empty()) {
+      check(sizeof(rtl.dtb_rom_i) == 128, "wrong short-provider fixture");
+      rtl.dtb_rom_i[0] = uint32_t(DtbWord0);
+      rtl.dtb_rom_i[1] = uint32_t(DtbWord0 >> 32);
+      rtl.dtb_rom_i[2] = uint32_t(DtbWord1);
+      rtl.dtb_rom_i[3] = uint32_t(DtbWord1 >> 32);
+      for (int i = 4; i < 32; ++i) rtl.dtb_rom_i[i] = 0;
+    } else {
+      check(rom.size() == sizeof(rtl.dtb_rom_i), "DTB provider differs from composed window");
+      for (size_t i = 0; i < rom.size(); i += 4) {
+        uint32_t data = 0;
+        for (unsigned lane = 0; lane < 4; ++lane) data |= uint32_t(rom[i + lane]) << (lane * 8);
+        rtl.dtb_rom_i[i / 4] = data;
+      }
+    }
     rtl.b_ready_i = true;
     rtl.r_ready_i = true;
     rtl.tx_ready_i = true;
@@ -189,23 +201,40 @@ public:
     check(rv4.resp == Okay && !rv4.tag, "revoked capability tag MUST be stripped");
 
     // 4. Immutable DTB ROM read inside window; write/fetch/out-of-range refuse.
-    auto dv0 = xfer({dtb_base, false});
-    check(dv0.resp == Okay && dv0.data == DtbWord0 && !dv0.tag, "DTB word 0 read mismatch");
-    auto dv1 = xfer({dtb_base + 8, false});
-    check(dv1.resp == Okay && dv1.data == DtbWord1 && !dv1.tag, "DTB word 1 read mismatch");
+    if (rom.empty()) {
+      auto dv0 = xfer({dtb_base, false});
+      check(dv0.resp == Okay && dv0.data == DtbWord0 && !dv0.tag, "DTB word 0 read mismatch");
+      auto dv1 = xfer({dtb_base + 8, false});
+      check(dv1.resp == Okay && dv1.data == DtbWord1 && !dv1.tag, "DTB word 1 read mismatch");
+      auto beyond = xfer({dtb_base + sizeof(rtl.dtb_rom_i), false});
+      check(beyond.resp == SlaveError, "a missing ROM word must fail");
+    } else {
+      for (size_t i = 0; i < rom.size(); i += 8) {
+        auto response = xfer({dtb_base + i});
+        check(response.resp == Okay && !response.tag && response.data == word(rom, i),
+              "DTB or padding word mismatch");
+      }
+      std::cout << "ok RTL: " << rom.size() / 8 << " untagged DTB words including padding\n";
+    }
     check(xfer({dtb_base, true, 0xdeadbeefULL}).resp == DecodeError, "DTB write MUST return DecodeError");
     check(xfer({dtb_base, false, 0, 3, 0xff, false, true, true, true}).resp == DecodeError,
           "DTB fetch MUST return DecodeError");
-    auto do0 = xfer({dtb_base + 8 * 16, false});
-    check(do0.resp == SlaveError || do0.resp == DecodeError, "DTB out-of-range read MUST refuse");
-
-    // 5. Unclaimed IO outside DTB window returns DecodeError.
+    // 5. Check both an unmapped address and a hole inside the IO PMA.
     check(xfer({0x0000000000000008ULL, false}).resp == DecodeError,
           "unclaimed IO read MUST return DecodeError");
+    check(xfer({f.uart + f.uart_size, false}).resp == DecodeError, "IO hole read");
+    check(xfer({f.uart + f.uart_size, true}).resp == DecodeError, "IO hole write");
 
     // 6. Polled UART TX and empty RX fault routing.
-    check(xfer({f.uart + Tx, true, uint64_t{'A'} << 32, 2, 0xf0, false}).resp == Okay,
+    auto status = xfer({f.uart + UartStatus, false, 0, 2});
+    check(status.resp == Okay && !status.tag && (status.data >> 32) == 0x3c, "UART idle status");
+    rtl.tx_ready_i = false;
+    check(xfer({f.uart + Tx, true, uint64_t{0x141} << 32, 2, 0xf0, false}).resp == Okay,
           "UART TX write failed");
+    check(rtl.tx_valid_o && rtl.tx_data_o == 'A', "UART TX payload");
+    rtl.tx_ready_i = true;
+    tick();
+    check(!rtl.tx_valid_o, "UART TX did not drain");
     check(xfer({f.uart + Rx, false, 0, 2, 0xff}).resp == SlaveError,
           "empty UART RX read MUST return SlaveError");
     rtl.rx_valid_i = true;
@@ -251,16 +280,27 @@ public:
 
 int main(int argc, char **argv) {
   try {
-    check(argc == 18, "missing soc-top composition");
+    check(argc == 18 || argc == 19, "missing soc-top composition");
     const auto f = port_fixture(argv);
     const auto path = std::filesystem::path(argv[1]) / "soc-top.img";
     const uint64_t dtb_base = std::stoull(argv[16]);
+    const uint64_t dtb_end = std::stoull(argv[17]);
+    std::vector<uint8_t> rom;
+    if (argc == 19) {
+      check(dtb_end > dtb_base && dtb_end - dtb_base <= 65536 && (dtb_end - dtb_base) % 8 == 0,
+            "invalid composed DTB window");
+      std::ifstream stream(argv[18], std::ios::binary);
+      check(stream.good(), "missing DTB");
+      rom.assign(std::istreambuf_iterator<char>(stream), {});
+      check(!stream.bad() && !rom.empty() && rom.size() <= dtb_end - dtb_base, "invalid DTB length");
+      rom.resize(dtb_end - dtb_base, 0);
+    }
     auto expected = create_medium(path, f, argv[11]);
     const auto width = f.geometry.block_bytes;
     std::vector<uint8_t> incoming(expected.end() - width, expected.end());
     for (auto &byte : incoming) byte ^= 0xff;
     {
-      soc_bench b(path, f, dtb_base);
+      soc_bench b(path, f, dtb_base, rom);
       b.run_phase1(incoming);
       b.close();
     }
@@ -270,7 +310,7 @@ int main(int argc, char **argv) {
     for (auto &byte : tear_payload) byte ^= 0xff;
     const std::vector<uint8_t> tear_mask(width, 0x5a);
     {
-      soc_bench b(path, f, dtb_base);
+      soc_bench b(path, f, dtb_base, rom);
       b.run_phase2(incoming, tear_payload, tear_mask);
       b.close();
     }

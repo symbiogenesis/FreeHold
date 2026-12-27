@@ -223,9 +223,8 @@ private:
     bool executable;
     bool readable;
     bool writable;
+    bool main_memory;
   };
-  std::vector<FastPmaEntry> m_fast_pma;
-  const void *m_fast_pma_head = nullptr;
 
   std::vector<SafeRamRegion> m_fast_ram;
   const void *m_fast_ram_pma_head = nullptr;

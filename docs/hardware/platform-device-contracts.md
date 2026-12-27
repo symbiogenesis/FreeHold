@@ -15,13 +15,21 @@ return a decode error. The loader supplies the exact attested blob and zero
 padding within that reserved interval before releasing the core; neither writes
 nor fetches reach it. No missing device aliases RAM or a zero-returning slave.
 
-This selects the concrete lower-ROM case reported by `vos_soc_decode.sv`.
-The existing Sail `pmaCheck` remains the authority for region permissions and
-complete-access checks, but its subsequent unclaimed-IO RAM fallback is not
-evidence of this selected routing policy. Sail dispatch alignment and a
-core-facing integration test remain required before any SoC differential claim.
-The route wrapper reports the DTB destination; it does not fabricate blob bytes
-or claim that a loader has authenticated them.
+The [Sail memory path](../../model/model/sys/mem.sail) checks the complete
+IO request after PMA and alignment checks. It permits ordinary data reads
+wholly inside either the DTB reservation or boot ROM, with a clear tag.
+Crossing between the two fails. Device dispatch requires a complete aperture
+hit. The emulator's fast paths require main memory, so an unclaimed IO
+address cannot reach backing RAM or a diagnostic HTIF alias.
+
+The [comparison](../../tools/vos/io_compare.py#run_sail) compiles the
+simulator's tree with `dtc` and supplies the same bytes to the emulator and
+the [scalar top](../../rtl/vos_scalar_soc_top.sv). A purecap program compares
+each word against an independent copy in its data section and checks each
+capability tag. Changing the blob's last byte must fail this program.
+The RTL bench reads the full reservation through the ordered bus and checks
+the returned data, tags and status against the padded file. Authenticated
+loader delivery and boot through the attached core remain open.
 
 ## Common simulation slave boundary
 
@@ -51,6 +59,8 @@ offsets are
 reads them from that file rather than assigning new locations. The generated
 package records the owner revision it was emitted at: `rtl devicescheck` holds it
 against the populated checkout, and K-88 holds it against the gitlink.
+K-88 also checks the [Sail constants](../../model/model/sys/uart_regs.sail)
+against the generated package.
 
 The wrapper supplies a bounded, polled character transport: one byte of RX
 buffering and one byte of TX buffering, with external ready/valid byte channels.
@@ -61,6 +71,12 @@ fault. STATUS uses the owner's TXFULL, RXFULL, TXEMPTY, TXIDLE, RXIDLE and
 RXEMPTY positions. At this character boundary TXIDLE means the pending byte
 has been accepted by the backend, and RXIDLE means no input byte is offered.
 The backend owns actual serialization and line timing. Reset empties both queues.
+
+The [Sail wrapper](../../model/model/sys/uart.sail) accepts simultaneous
+transport and register events in `uart_edge`. In the normal emulator a
+platform tick drains pending output to the terminal. Receive offers and
+backpressure are explicit harness inputs in the
+[queue tests](../../model/model/unit_tests/test_io_route.sail).
 
 This is an authored simulation wrapper, not a copy of OpenTitan RTL or complete
 OpenTitan UART compatibility. It has no baud, parity, interrupt, FIFO-control or
@@ -175,7 +191,7 @@ reader checks the tear mask and unchanged neighbors.
 
 This test supplies the authorization bit and drives normalized requests.
 The [ordered bus](#ordered-scalar-bus) connects AXI channels and SRAM tags to
-this port. Core authorization, load writeback, Sail fallback alignment and
+this port. Core authorization, load writeback and
 whole-SoC differential execution remain open.
 
 ## Ordered scalar bus
