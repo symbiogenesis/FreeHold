@@ -12,11 +12,11 @@
     },
     {
       "path": "tools/pyproject.toml",
-      "sha256": "f4a298ab21d977c52b84c52e04527a0e0fe99ec9749aef40ce572457fc52a3c5"
+      "sha256": "bf14622d49d16ac9134e5c5fbcd765e83dbc38b41cd44f18f16fb6c4f78f4d8c"
     },
     {
       "path": "tools/uv.lock",
-      "sha256": "0efcf98b1555120f6526e11c82206eb97d0b448344226e3957a95d971a4038e2"
+      "sha256": "bfd591892a4e569cd036ec5b0cb60baf00369c63598792a321eddb5f61c9426e"
     },
     {
       "path": "tools/vos/admission.py",
@@ -88,7 +88,7 @@
     },
     {
       "path": "tools/vos/boot.py",
-      "sha256": "0c6f0b9d4010ff53c21adb42a3305294d0cc626d37b6a8770ae2fff48f48f58f"
+      "sha256": "75f14566104e089e57783303a9142e2813f456b19d5ca3e5425d175b3b016e09"
     },
     {
       "path": "tools/vos/cli/__init__.py",
@@ -96,7 +96,7 @@
     },
     {
       "path": "tools/vos/config.py",
-      "sha256": "e7df4b5decb75ec4b49e89c946a43de22f69aa8bc26289a8c227240a5a0e39da"
+      "sha256": "69bb729635462d0ef147f76080e940a268889619e875734221a7534030f01236"
     },
     {
       "path": "tools/vos/copy_package_sources.py",
@@ -136,7 +136,7 @@
     },
     {
       "path": "tools/vos/jsonc.py",
-      "sha256": "b2eec47f4fe73284e7cd69799c8b0405053e79a4bed146faa2fabd4d320f0d7a"
+      "sha256": "27ebc626a23cbfc20e13ac1f5261a8ed37edf740c94c67be17084fa20271f809"
     },
     {
       "path": "tools/vos/jsonutil.py",

@@ -1025,8 +1025,8 @@ Sorted reference payload SHA-256: `23b690105f12b96f3ef7a997cf508a5b775e70bcaf077
 | --- | --- |
 | [tools/vos/source_bindings.py](../../tools/vos/source_bindings.py) | `f245f024b8037ee833919810b4037a71980b6ad727cbbc21a73cab1ed2dbefb7` |
 | [proofs/ProofSupport.v](../../proofs/ProofSupport.v) | `530d3f148985f32bb42d64efc32db0feac46a3250e467ee4baeaa921fdbc5449` |
-| [tools/pyproject.toml](../../tools/pyproject.toml) | `f4a298ab21d977c52b84c52e04527a0e0fe99ec9749aef40ce572457fc52a3c5` |
-| [tools/uv.lock](../../tools/uv.lock) | `0efcf98b1555120f6526e11c82206eb97d0b448344226e3957a95d971a4038e2` |
+| [tools/pyproject.toml](../../tools/pyproject.toml) | `bf14622d49d16ac9134e5c5fbcd765e83dbc38b41cd44f18f16fb6c4f78f4d8c` |
+| [tools/uv.lock](../../tools/uv.lock) | `bfd591892a4e569cd036ec5b0cb60baf00369c63598792a321eddb5f61c9426e` |
 | [tools/vos/composer.py](../../tools/vos/composer.py) | `149a1e4ed115698ad731322b07023df9520f5c8fa0aad3d377e69a6316a89f17` |
 | [proofs/HandlerGraph.v](../../proofs/HandlerGraph.v) | `55c6d8415eebf9b84c36cc51e084d12d3daa016ed893ba3446f56c5c711274d3` |
 | [tools/vos/math_evidence.py](../../tools/vos/math_evidence.py) | `d1c15e0d516b6c87f9d009a4e6aa540e2b8abf7f90e14def70c4877f51b07ac8` |
@@ -1037,7 +1037,7 @@ Sorted reference payload SHA-256: `23b690105f12b96f3ef7a997cf508a5b775e70bcaf077
 | [tools/vos/device_registers.py](../../tools/vos/device_registers.py) | `fd512596e3668e83a6fd14250961fb0605241c0f9712539f036628c496316e5b` |
 | [tools/vos/device_regs.py](../../tools/vos/device_regs.py) | `1f18c6345ac4975efea4fd3718e3affa35ea7d895318605ababc3f7dce06905d` |
 | [tools/vos/env.py](../../tools/vos/env.py) | `35f0447d88808e612c44b59c07f0981aeff10e5af28578cc787b4d785f1f2154` |
-| [tools/vos/jsonc.py](../../tools/vos/jsonc.py) | `b2eec47f4fe73284e7cd69799c8b0405053e79a4bed146faa2fabd4d320f0d7a` |
+| [tools/vos/jsonc.py](../../tools/vos/jsonc.py) | `27ebc626a23cbfc20e13ac1f5261a8ed37edf740c94c67be17084fa20271f809` |
 | [tools/vos/jsonutil.py](../../tools/vos/jsonutil.py) | `651b6cf84e7e3d3af970df71a286b5c700eea9b2b1b88f2db7dd44f572bfd8e5` |
 | [tools/vos/proof_staging.py](../../tools/vos/proof_staging.py) | `ab0615ff765fa486883a2f9846bc7660efe7ef225d562dfe5a0a800addf8d32c` |
 | [tools/vos/proofenv.py](../../tools/vos/proofenv.py) | `fdfcb69c347acc4b39e0f4ce27bb47eb407854c8c6bafee7150b9d912ca93b4a` |
