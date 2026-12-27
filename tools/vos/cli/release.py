@@ -20,6 +20,38 @@ MANIFEST = "release-manifest.json"
 _OUTPUTS = {SBOM, MANIFEST}
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 _COMPONENT = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]*")
+_SCHEMAS = Path(__file__).resolve().parents[2] / "cyclonedx"
+_BOM_SCHEMA = "bom-1.5.schema.json"
+_SCHEMA_HASHES = {
+    _BOM_SCHEMA: "2d956c1d05c092695457a91f3b5c57c749793c013ec224a0935807cfc8ae4480",
+    "jsf-0.82.schema.json": "8bae002c25e723db7ee1f26afde680ae1a2b1a8f6b4b4b0fd65dc3becb090aae",
+    "spdx.schema.json": "54a6288292bc6c90b0d3952f5f939f17436fa76704ffe68a46e5b78539c7cc1b",
+}
+
+
+def _validate_sbom(sbom: dict[str, Any]) -> None:
+    """Check the producer independently against the pinned offline schema closure."""
+    from jsonschema import Draft7Validator
+    from referencing import Registry
+    from referencing.exceptions import Unresolvable
+
+    # The upstream schema only requires a string for specVersion.
+    if sbom.get("specVersion") != "1.5":
+        raise ValueError("expected a CycloneDX 1.5 document")
+    schemas: dict[str, dict[str, Any]] = {}
+    for name, expected in _SCHEMA_HASHES.items():
+        raw = (_SCHEMAS / name).read_bytes()
+        if hashlib.sha256(raw).hexdigest() != expected:
+            raise ValueError(f"CycloneDX schema digest differs: {name}")
+        schemas[name] = json.loads(raw, object_pairs_hook=unique_object)
+    registry = Registry().with_contents((doc["$id"], doc) for doc in schemas.values())
+    validator = Draft7Validator(schemas[_BOM_SCHEMA], registry=registry)
+    try:
+        error = next(validator.iter_errors(sbom), None)
+    except Unresolvable as exc:
+        raise ValueError(f"unresolved offline CycloneDX reference: {exc}") from exc
+    if error:
+        raise ValueError(f"CycloneDX 1.5 {error.json_path}: {error.message}")
 
 
 def _object(value: object, label: str, keys: set[str] | None = None) -> dict[str, Any]:
@@ -146,6 +178,7 @@ def _release(stage: Path, inventory_path: Path, *, emit: bool) -> dict[str, Any]
     with FileLock(str(root.with_name(f".{root.name}.release.lock")), timeout=30):
         inventory = json.loads(inventory_path.read_text(encoding="utf-8"), object_pairs_hook=unique_object)
         sbom, manifest = render(root, inventory)
+        _validate_sbom(sbom)
         if emit:
             receipts.write(root / SBOM, sbom)
             if render(root, inventory) != (sbom, manifest):

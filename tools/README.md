@@ -1050,7 +1050,14 @@ python tools/run.py release check --stage out/release --inventory out/release-in
 Publish the checked stage with `release-manifest.json` and `release.cdx.json`
 alongside its payload and proof artifacts. The check recomputes both documents,
 refuses extra or missing files, verifies content hashes and requires proof
-artifacts. Actual proof acceptance remains with the proof gate.
+artifacts. Both commands independently check the producer's SBOM against
+the [pinned CycloneDX 1.5 schemas](cyclonedx/) with an offline Draft 7
+registry. A missing or changed schema stops validation before publication.
+To update the schemas, review [the upstream terms](../THIRD-PARTY.md#vendored-and-redistributed-here),
+take the BOM and both references from one revision, update the
+[release pins](vos/cli/release.py#_validate_sbom) and run
+`python tools/run.py test --only test_release`. Actual proof acceptance
+remains with the proof gate.
 
 The [dependency advisory workflow](../.github/workflows/dependency-advisories.yml)
 queries OSV from `main` weekly and on user dispatch. Its JSON report binds
