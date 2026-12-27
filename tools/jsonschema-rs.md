@@ -57,7 +57,11 @@ ambiguous cases to Python. It preserves branch selection, numeric semantics
 and ordered errors through the fallback. The [hosted comparison](ci/schema_benchmark.py)
 binds an independent Python oracle and checks decisions and ordered diagnostics
 before timing. Python retirement still requires equivalent behavior without
-that fallback and complete hosted census replay.
+that fallback and complete hosted census replay. The separate
+[release validator](vos/cli/release.py#_validate_sbom) uses Python Draft 7
+with the pinned CycloneDX, SPDX and JSF resources. Preserve the
+[offline conformance and refusal cases](tests/test_release.py#offline_schema)
+when qualifying its replacement.
 [Migration contract](../PLAN.md#dependency-review-implementation) ·
 [Review inventory](../THIRD-PARTY.md) · [Hosted performance checks](performance.md)
 

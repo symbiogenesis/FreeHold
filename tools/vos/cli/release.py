@@ -20,6 +20,7 @@ MANIFEST = "release-manifest.json"
 _OUTPUTS = {SBOM, MANIFEST}
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 _COMPONENT = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]*")
+CYCLONEDX_REVISION = "840bcd79c9a190ed51d1eda2db904abc85f78f32"
 _SCHEMAS = Path(__file__).resolve().parents[2] / "cyclonedx"
 _BOM_SCHEMA = "bom-1.5.schema.json"
 _SCHEMA_HASHES = {

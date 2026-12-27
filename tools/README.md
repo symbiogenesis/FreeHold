@@ -1054,15 +1054,15 @@ artifacts. Both commands independently check the producer's SBOM against
 the [pinned CycloneDX 1.5 schemas](cyclonedx/) with an offline Draft 7
 registry. A missing or changed schema stops validation before publication.
 To update the schemas, review [the upstream terms](../THIRD-PARTY.md#vendored-and-redistributed-here),
-take the BOM and both references from one revision, update the
-[release pins](vos/cli/release.py#_validate_sbom) and run
+take the BOM and both references from one revision, update the commit and
+file hashes in the [release tool](vos/cli/release.py#_validate_sbom) and run
 `python tools/run.py test --only test_release`. Actual proof acceptance
 remains with the proof gate.
 
 The [dependency advisory workflow](../.github/workflows/dependency-advisories.yml)
 queries OSV from `main` weekly and on user dispatch. Its JSON report binds
 results to the lock or selected commit that supplied each identity. It covers
-the locked Python, Cargo and opam populations, tracked upstream gitlinks,
+the locked Python, Cargo and opam populations, the CycloneDX schema commit, tracked upstream gitlinks,
 identified source archives, and the selected build packages installed on that
 Ubuntu runner. Coverage gaps name absent packages and source populations that
 need separate advisory review. A failed or incomplete OSV response fails the
