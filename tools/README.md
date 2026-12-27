@@ -621,6 +621,14 @@ checks the package locks, imported calls and release effects against the
 pilot producer. Keep the installed call path and the held-out comparison
 under the [adoption decision](../PLAN.md#holdfast-adoption-decision).
 
+The [pin](holdfast-pin.json) keeps full replays for the active clients,
+their comparison inputs and tests that verify original manifests. Reader
+tests that exercise individual reports use selected records from earlier
+revisions. The fixture manifest binds each original file, including the
+stored and decoded bytes of native gzip members. Full runs remain in Git
+history.
+[Historical HoldFast reader fixtures](../docs/implementation/retained-evidence/holdfast-reader-fixtures/manifest.json), SHA256 `cd2752fc6fa375e1e3e1df39c63f8f2f51d628e6eedaaa57a0c9387416d0954e`.
+
 ### Offline HoldFast interface export
 
 Run these commands at the FreeHold checkout root. Use a fresh directory for
@@ -729,9 +737,8 @@ offline test rejects exchanged origins and a stale client lock.
 The earlier register input is retained with the
 [HoldFast interface comparison and client replay at `aa48543`](../docs/implementation/retained-evidence/holdfast-interfaces-aa48543-20261224/manifest.json), SHA256 `6420d02f500969a52da6f7eb3c120d0e1c1659afb520de63ec54085856dcc376`.
 
-The same export was used for the
-[comparison at `5a30781`](../docs/implementation/retained-evidence/holdfast-interfaces-5a30781-20261221/manifest.json), SHA256 `024a7af30447aa64947510b869d8ca70c7bd47f6cccd5f42df534fbb371c6108`,
-and the [comparison at `6827a59`](../docs/implementation/retained-evidence/holdfast-interfaces-6827a59-20261221/manifest.json), SHA256 `9d51f661719571ae9395198cd93347e52aead0af4a076e2c1a5247464fb7295d`.
+The test for the earlier client lock uses the same export in the
+[comparison at `5a30781`](../docs/implementation/retained-evidence/holdfast-interfaces-5a30781-20261221/manifest.json), SHA256 `024a7af30447aa64947510b869d8ca70c7bd47f6cccd5f42df534fbb371c6108`.
 
 These projections carry no MMIO or call authority. They cannot discharge
 receiver validation, prove device behavior or qualify an installed component.

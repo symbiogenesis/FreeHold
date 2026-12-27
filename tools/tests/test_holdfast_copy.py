@@ -9,6 +9,7 @@ from copy import deepcopy
 from typing import Any
 
 from tests.harness import Case, ensure
+from tests.retained import HOLDFAST_FIXTURES
 from vos import holdfast_copy, holdfast_handoff_census, holdfast_pin
 from vos.corpus import find_root
 from vos.jsonutil import unique_object
@@ -21,8 +22,13 @@ type Fixture = tuple[Documents, dict[str, str], dict[str, Any]]
 
 def _fixture(bundle: str = "d52b107-20261206") -> Fixture:
     evidence = find_root() / holdfast_pin.EVIDENCE_REL
-    packet = evidence / f"holdfast-q25ba-{bundle}"
-    directory = evidence / f"holdfast-q25bb-pin-{bundle}"
+    # The provider baseline and the early native IR tests use complete packet bundles.
+    if bundle in {"d52b107-20261206", "6bd3175-20261213", "a7980fc-20261214"}:
+        packet = evidence / f"holdfast-q25ba-{bundle}"
+    else:
+        packet = HOLDFAST_FIXTURES / f"q25ba-{bundle}"
+    directory = (evidence / f"holdfast-q25bb-pin-{bundle}" if bundle == "d52b107-20261206"
+                 else HOLDFAST_FIXTURES / f"q25bb-{bundle}")
     members = ("holdfast-qualification.json", "retained-native-caller.json", "comparison.json",
                "package-cases.json", "original.lock", "reordered.lock")
     records = {name: read_record(directory / name) for name in (*members, "stale-provider-lock.log")}

@@ -3,7 +3,10 @@
 
 from pathlib import Path
 
-from vos.retained_evidence import ARCHIVE_SUFFIX, read_record
+from vos.corpus import find_root
+from vos.retained_evidence import ARCHIVE_SUFFIX, EVIDENCE, read_record
+
+HOLDFAST_FIXTURES = find_root() / EVIDENCE / "holdfast-reader-fixtures"
 
 
 def copy_records(source: Path, destination: Path) -> None:

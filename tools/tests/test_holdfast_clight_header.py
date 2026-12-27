@@ -8,8 +8,8 @@ from copy import deepcopy
 from typing import Any
 
 from tests.harness import Case, ensure
-from vos import holdfast_clight_header, holdfast_pin
-from vos.corpus import find_root
+from tests.retained import HOLDFAST_FIXTURES
+from vos import holdfast_clight_header
 from vos.jsonutil import unique_object
 from vos.receipts import digest_bytes
 from vos.retained_evidence import read_record
@@ -19,8 +19,8 @@ type Inputs = tuple[Data, Data, Data, bytes]
 
 
 def _fixture(*, extended: bool = False) -> Inputs:
-    bundle = "holdfast-q25ba-6827a59-20261221" if extended else "holdfast-q25ba-e817759-20261220"
-    root = find_root() / holdfast_pin.EVIDENCE_REL / bundle
+    bundle = "q25ba-6827a59-20261221" if extended else "q25ba-e817759-20261220"
+    root = HOLDFAST_FIXTURES / bundle
     return (
         json.loads(read_record(root / "packet-header.json"), object_pairs_hook=unique_object),
         json.loads(read_record(root / "packet-decision.json"), object_pairs_hook=unique_object),

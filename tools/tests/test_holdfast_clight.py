@@ -8,6 +8,7 @@ from copy import deepcopy
 from typing import Any
 
 from tests.harness import Case, ensure
+from tests.retained import HOLDFAST_FIXTURES
 from vos import holdfast_clight, holdfast_pin
 from vos.corpus import find_root
 from vos.jsonutil import unique_object
@@ -19,7 +20,7 @@ type Inputs = tuple[Data, Data, str, Data, bytes]
 
 
 def _fixture() -> Inputs:
-    directory = find_root() / holdfast_pin.EVIDENCE_REL / "holdfast-q25ba-724b317-20261213"
+    directory = HOLDFAST_FIXTURES / "q25ba-724b317-20261213"
     qualification = gzip.decompress(read_record(directory / "qualification.json.gz"))
     return (
         json.loads(read_record(directory / "packet-clight.json"), object_pairs_hook=unique_object),

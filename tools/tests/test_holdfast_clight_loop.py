@@ -8,8 +8,8 @@ from copy import deepcopy
 from typing import Any
 
 from tests.harness import Case, ensure
-from vos import holdfast_clight_loop, holdfast_pin
-from vos.corpus import find_root
+from tests.retained import HOLDFAST_FIXTURES
+from vos import holdfast_clight_loop
 from vos.jsonutil import unique_object
 from vos.receipts import digest_bytes
 from vos.retained_evidence import read_record
@@ -18,7 +18,7 @@ type Data = dict[str, Any]
 
 
 def _fixture() -> tuple[Data, Data, Data]:
-    directory = find_root() / holdfast_pin.EVIDENCE_REL / "holdfast-q25ba-1c6dced-20261215"
+    directory = HOLDFAST_FIXTURES / "q25ba-1c6dced-20261215"
     return (
         json.loads(read_record(directory / "packet-loop.json"), object_pairs_hook=unique_object),
         json.loads(read_record(directory / "packet-caller.json"), object_pairs_hook=unique_object),
