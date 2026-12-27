@@ -171,10 +171,9 @@ It uses one anchored match per forward scan, with the actual name in a separate
 capture; retrying a failed suffix with `search()` would lose that linear bound.
 Completed spans skip name-line extraction while the complete streaming scan has
 found no bounded name; unfinished lines and advancing line counts remain intact.
-Nonword initial literals retain the legacy path. Lineage candidates retain the
-original raw and ASCII-folded byte searches: the byte-trie experiment increased
-their measured cost. Folding remains `bytes.lower()`. Matcher programs are local
-to an invocation and carry no source verdict or persistent cache.
+Nonword initial literals retain the legacy path. Lineage candidates use raw and
+ASCII-folded byte searches with `bytes.lower()`. Matcher programs are local to an
+invocation and carry no source verdict or persistent cache.
 The pin-ID repeat is possessive: backing off a consumed hexadecimal character can
 only put another word character before the refusing right boundary. Its frozen
 greedy oracle compares full matches, captures and bounded searches. ASCII stream
@@ -237,12 +236,10 @@ separate samples and medians in `schema.json` for acceptance, rejection and each
 fallback for input types, conversion errors and schema features.
 
 The [retained comparison evidence](../docs/performance/tool-benchmarks-2026-10-30/README.md)
-records the completed runner improvement, proof-context timing limits and rejected
-checker experiments. The selected scanner improves both complete checker samples
-with equal ordered reports and substantially lower peak worker memory. A memory
-reduction alone does not satisfy the complete checker runtime predicate; the
-accepted first-character-filtered comparison establishes its runtime improvement.
-These component and checker measurements establish no whole-CI speed factor.
+covers the first-character filter and proof-header repair. Both complete checker
+samples improved with equal ordered reports and lower peak worker memory. The
+proof-context timings were inconclusive. These comparisons establish no
+whole-CI speed factor.
 
 Additional shard changes, duration-based case ordering and new concurrent repair
 sandboxes are not selected: they add scheduling state or concurrent corpus copies
@@ -255,9 +252,7 @@ the already large native graph. No persistent acceptance cache is added.
 ## Guardrail follow-through
 
 The [follow-through record](../docs/implementation/completion-log.md#guardrail-performance-follow-through)
-summarizes the changes selected from the checker's hosted profile and the complete
-Markdown comparison. The retained-archive scan remains the main checker
-cost; complete Markdown parsing is the other targeted cost in the host gate.
+covers the name matcher and bounded Markdown workers.
 
 The name matcher establishes its initial left boundary once, then advances over
 complete word and separator runs. Its trie keeps the original terminal assertions.
@@ -286,40 +281,18 @@ equal; neither those timings nor the unchanged proof-context comparison supplies
 an additional speed factor. These measurements establish no whole-CI speed factor.
 
 The audit leaves the existing proof-context snapshots, native kernel checks,
-fresh mutant processes and independent sandboxes intact. Source parsing and
-JSON Schema setup account for small costs in the retained profile; their current
-duplication does not justify another cache. The existing runner already shares
+fresh mutant processes and independent sandboxes intact. The runner shares
 immutable templates and bytecode and overlaps independent setup. Further native
 census changes remain subject to the [missing-input follow-up](../PLAN.md#native-sail-census-validation).
 
-## October 29 Host CI scheduling
+## Host CI scheduling
 
-The [scheduling contract](../PLAN.md#host-ci-scheduling) keeps the existing test
-population and acceptance checks while redistributing Ubuntu's mutation cases
-over more runners. Windows's partitioning is unchanged. The workflow's matrix
-owns the current counts; this change reduces the work assigned to each Ubuntu
-runner and does not reduce total validation work.
-
-Recent successful Host CI runs established the scheduling bottleneck:
-
-| Baseline run | Tested revision | Longest gate step |
-| --- | --- | --- |
-| [40957610618](https://github.com/symbiogenesis/FreeHold/actions/runs/40957610618) | `ea919d9da6b29c7185ff588ad6008068fe32818e` | 978 s |
-| [40953563369](https://github.com/symbiogenesis/FreeHold/actions/runs/40953563369) | `47e6afe5535ba868ea8d7f5dec5c2f73798cce87` | 1,041 s |
-| [40935682020](https://github.com/symbiogenesis/FreeHold/actions/runs/40935682020) | `67bce3a2972189f24c60096a8f13e3be2961c72e` | 1,032 s |
-| [40928723699](https://github.com/symbiogenesis/FreeHold/actions/runs/40928723699) | `d1617e1c50b9afcf1ef8b97e7bdfb8e455722647` | 963 s |
-| [40914345900](https://github.com/symbiogenesis/FreeHold/actions/runs/40914345900) | `754f90f3550044d8c2cef6af9f189a2a7ac26256` | 1,114 s |
-
-Each maximum belonged to an Ubuntu mutation-test shard. In the first listed run,
-Ubuntu selftest members took 673.27–977.36 s while behavioral-test members took
-28.10–50.15 s. Its unpartitioned Ubuntu checker spent 90.583 s in the pin group,
-against 7.287 s in glyphs and 3.886 s in generated artifacts. These measurements
-come from the normal hosted commands on their declared runner images and Python
-3.14, using the automatic worker budgets. Each row is one run, on its own revision
-and corpus. They identify the bottleneck but supply no paired speedup measurement
-or claim of reduced checker cost. The integration handoff records the candidate's
-revision, Host CI verdict and Guest CI dispatch; subsequent normal hosted timings
-can show whether the scheduling change improves the critical path.
+The [Host CI workflow](../.github/workflows/host-gates.yml) owns the partition
+counts. For the [scheduling comparison](../PLAN.md#host-ci-scheduling), record
+the tested revisions, input scope, runner images, interpreter and worker budgets.
+Compare the longest job and mutation-phase timings with recent complete runs.
+Moving cases between runners can shorten the critical path while leaving total
+validation work unchanged.
 
 ## Parallel kernel execution
 
