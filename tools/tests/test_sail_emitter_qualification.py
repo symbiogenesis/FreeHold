@@ -180,7 +180,7 @@ def frozen_emission_join() -> None:
         record["command"][0] = "/runner/sail/bin/sail"
     bound = emitter.check_frozen_pair(root, stock, candidate)
     ensure(set(bound) == {"comparison", "inputs", "handwritten_source", "library_inputs", "original", "candidate",
-                          "refreshed_original", "refreshed_candidate"},
+                          "types_comparison", "types_inputs", "refreshed_original", "refreshed_candidate"},
            "hosted result omitted frozen comparison inputs")
 
     stale_stock = deepcopy(stock)
@@ -259,6 +259,23 @@ def changed_reading_inputs() -> None:
 
         with patch.object(emitter, "load", side_effect=changed_dependencies):
             expect_refusal("Rocq library inputs changed")
+
+        def changed_types(path: Path) -> dict[str, Any]:
+            record = load(path)
+            if path.name == "types-comparison.json":
+                record["candidate"]["frozen"]["sha256"] = "0" * 64
+            return record
+
+        def stale_types_inputs(path: Path) -> dict[str, Any]:
+            record = load(path)
+            if path.name == "types-inputs.json":
+                record["generation_receipts"]["original"] = "0" * 64
+            return record
+
+        with patch.object(emitter, "load", side_effect=changed_types):
+            expect_refusal("comparison did not match: types-comparison.json")
+        with patch.object(emitter, "load", side_effect=stale_types_inputs):
+            expect_refusal("types and main comparisons require the same inputs")
 
         for path in (support, checkout / emitter.FROZEN / "library-inputs-before.json"):
             with path.open("ab") as stream:

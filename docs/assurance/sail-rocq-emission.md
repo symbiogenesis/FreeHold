@@ -14,12 +14,22 @@ Production support carriage remains with Q35q and Q35n-ii.
 
 ## Retained evidence
 
-- [Current canonical emissions](../implementation/retained-evidence/q35o-holdfast-refresh-20261224/manifest.json), SHA256 `d8b7639bb5ec75950610f6a2caeb50c680df6735816ba44e846442b35ec6a859`.
+- [Current canonical emissions](../implementation/retained-evidence/q35o-holdfast-refresh-20261227/manifest.json), SHA256 `2576e8cf4f744c69965cfd981b837ec83e06db98e017ba00b72115697b04c771`.
+  At `b1e080bdf`, the [IO route and UART](../hardware/platform-device-contracts.md#unclaimed-io-and-the-attested-device-tree)
+  changed both emitted modules with the same frozen profile.
+- [Current canonical frozen comparisons](../implementation/retained-evidence/q35o-holdfast-main-20261227/manifest.json), SHA256 `9897f3e683c096eba5112a92eb6ef2aac3c0ee0586059a816b00f80d2ab2b54e`.
+  The two emitters agree on all 4,165 type-module declarations and 3,593
+  main-module declarations. Both comparisons used the same library bytes.
+- [Current canonical candidate replay](../implementation/retained-evidence/q35-holdfast-canonical-20261227/manifest.json), SHA256 `bf1d0cdbd57b2e547a370fc0ed8032d7aea45cb57e4777b8c454db93842a919d`.
+  Strict compilation of the handwritten support and both emitted modules
+  produced no diagnostics. The recursive kernel context matched the
+  December 24 context byte for byte.
+- [December 24 canonical emissions](../implementation/retained-evidence/q35o-holdfast-refresh-20261224/manifest.json), SHA256 `d8b7639bb5ec75950610f6a2caeb50c680df6735816ba44e846442b35ec6a859`.
   At `bc8dc4c0`, the vector, WFI/WRS and BF16 disassembly changes update
   `rv64d.v` under both emitters. The profile and `rv64d_types.v` retain their December 14 bytes.
-- [Current canonical main frozen comparison](../implementation/retained-evidence/q35o-holdfast-main-20261224/manifest.json), SHA256 `e322b82251e2108bace488bc9c22a50b7df98d073b873c499dc62c0e79b3a71e`.
+- [December 24 canonical main frozen comparison](../implementation/retained-evidence/q35o-holdfast-main-20261224/manifest.json), SHA256 `e322b82251e2108bace488bc9c22a50b7df98d073b873c499dc62c0e79b3a71e`.
   Stock and patched readings agree on every declaration with unchanged library inputs.
-- [Current canonical candidate replay](../implementation/retained-evidence/q35-holdfast-canonical-20261224/manifest.json), SHA256 `d70738b934d441c8653f25d90c848d6b9a35734048eaf851de70e3e024f3c7af`.
+- [December 24 canonical candidate replay](../implementation/retained-evidence/q35-holdfast-canonical-20261224/manifest.json), SHA256 `d70738b934d441c8653f25d90c848d6b9a35734048eaf851de70e3e024f3c7af`.
   The strict Rocq compile produced no diagnostics. The recursive kernel check reproduced
   the December 14 context byte for byte, including the 31 classified floating-point axioms.
 - [December 14 canonical emissions](../implementation/retained-evidence/q35o-holdfast-refresh-20261214/manifest.json), SHA256 `cc35298d93ff6cd9a545e70b6c79daf793ab6a533c9e5d93e6b6c855459923cb`.
@@ -145,6 +155,9 @@ driver verifies the retained Rocq library inventory against its digest and
 requires the comparison's final library stability check to have passed. The
 result records the inventory and handwritten source digests alongside the
 comparison, input record and generation receipt digests.
+The separate types and main readings must agree on the generation receipts,
+handwritten source, Rocq executable and library inventory. Each comparison
+must report equal readings with no added, missing or changed declarations.
 The `revision` input selects the exact commit on `main` carrying the current
 guard and model inputs. The hosted verdict remains due. Q35b consumes the strict
 compile, closure and size with qualified production support. Q35n owns cold
