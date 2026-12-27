@@ -51,6 +51,22 @@ def ensure(cond: bool, msg: str) -> None:
         raise AssertionError(msg)
 
 
+def run_generated(check: Callable[[], None], *, max_examples: int) -> None:
+    """Run a fresh Hypothesis property with a bounded corpus and no shared cache."""
+    from hypothesis import Phase, settings
+    from hypothesis.configuration import set_hypothesis_home_dir
+
+    with tempfile.TemporaryDirectory(prefix="vos-hypothesis-") as directory:
+        # Hypothesis can cache source constants even with its example database off.
+        set_hypothesis_home_dir(directory)
+        try:
+            policy = settings(derandomize=True, database=None, deadline=None,
+                              max_examples=max_examples, phases=(Phase.explicit, Phase.generate, Phase.shrink))
+            policy(check)()
+        finally:
+            set_hypothesis_home_dir(None)
+
+
 def with_env(name: str, value: str | None, fn: Callable[[], None]) -> None:
     """Run `fn` with one environment override in place, restoring whatever stood.
 

@@ -11,7 +11,7 @@ from pathlib import Path
 from jsonschema.exceptions import SchemaError, ValidationError
 from referencing.exceptions import Unresolvable
 
-from tests.harness import Case, ensure
+from tests.harness import Case, ensure, run_generated
 from vos.schema import (
     _compiled_authored_schema,
     _compiled_domain,
@@ -239,6 +239,38 @@ def _reference_comparisons() -> None:
             [{"child": {}}, {"child": 1}], [1], native=False)
 
 
+def _generated_comparisons() -> None:
+    from hypothesis import example, given
+    from hypothesis import strategies as st
+
+    scalar = st.one_of(st.none(), st.booleans(), st.integers(-3, 3),
+                       st.sampled_from((1.0, -0.5, 2**128, "", "a\n", "\u00e9", "42")))
+
+    @given(st.lists(scalar, max_size=5), scalar, st.sampled_from((r"^\w+$", "a$", "^[0-9]+$")),
+           st.sampled_from(("anyOf", "oneOf", "allOf")))
+    @example([1, "\u00e9"], 2, r"^\w+$", "anyOf")
+    @example([False, 1.0, "a\n"], None, "a$", "oneOf")
+    def compare(items: list[object], count: object, pattern: str, branch: str) -> None:
+        integer = {"type": "integer", "minimum": 0}
+        text = {"type": "string", "pattern": pattern}
+        definitions: dict[str, object] = {"item": {branch: [integer, text]}}
+        schema = {"$defs": definitions, "properties": {
+            "items": {"type": "array", "items": {"$ref": "#/$defs/item"}},
+            "count": integer}}
+        value = {"count": count, "items": items}
+        caller = strict_integer_validator(schema)
+        # Keep the caller binding alive across changes to a referenced definition.
+        for rule in (definitions["item"], text, integer):
+            definitions["item"] = rule
+            expected = [(e.json_path, e.message) for e in _python_validator(schema).iter_errors(value)]
+            for validator in (caller, _compiled_authored_schema(json.dumps(schema))):
+                observed = [(e.json_path, e.message) for e in validator.iter_errors(value)]
+                ensure(observed == expected and validator.is_valid(value) == (not expected),
+                       f"schema {rule!r} returned {observed!r}, expected {expected!r}")
+
+    run_generated(compare, max_examples=64)
+
+
 def _edited_subschema() -> None:
     properties: dict[str, object] = {"count": {}}
     validator = strict_integer_validator({"properties": properties})
@@ -346,6 +378,7 @@ def _authored_acceleration() -> None:
 
 def cases() -> list[Case]:
     return [Case("generated-strict-integer-values", _integer_values),
+            Case("generated-schema-verdicts-and-ordered-diagnostics", _generated_comparisons),
             Case("caller-schema-policy-and-diagnostics", _caller_schema_policy),
             Case("python-values-and-patterns", _python_values_and_patterns),
             Case("offline-and-local-schema-references", _reference_policy),
