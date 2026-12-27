@@ -6,7 +6,7 @@ from validated FreeHold bytes. HoldFast owns replay of the reported proofs.
 import json
 import re
 import tomllib
-from itertools import accumulate
+from itertools import accumulate, pairwise
 from typing import Any, Final
 
 from vos.jsonutil import unique_object
@@ -19,6 +19,9 @@ type Origins = dict[str, list[int]]
 COPY_OPERATIONS: Final = frozenset({"read_extent", "write_extent", "flush", "query_geometry", "poll_status"})
 _CLAIMS: Final = ["copy_bounds", "slot_modulo", "block_direction", "packet_extent"]
 _REVIEWERS: Final = {"copy_live_id_binding.py", "interface_review.py", "verification_site.py"}
+# Only this [client lock](../../docs/implementation/retained-evidence/holdfast-interfaces-5a30781-20261221/review.lock)
+# predates both foreign authority inventories.
+_PRE_AUTHORITY_LOCK: Final = "7d37e7892491d0a00d6fec87ff9afc4ed9a220f1c8af1537605c7ad92968b45d"
 
 
 def _encoded(value: object) -> bytes:
@@ -255,17 +258,14 @@ def _client(entry: Document, producer: Document, raw: bytes, report: object) -> 
     coverage: Document = {**scope, "kernel_checked": True, "modules": modules, "claim_counts": counts(len(claims)),
                           "assumption_paths": [], "assumptions": [], "missing_coverage": [], "missing_property_evidence": [],
                           "reachable_modules": sorted(modules), "reachable_packages": sorted(packages)}
-    reported_policy = report.get("policy")
-    reported_coverage = report.get("coverage")
-    # Current reports expose both foreign-authority inventories. Historical reports omit both.
-    if ((isinstance(reported_policy, dict) and "foreign_grants" in reported_policy)
-            or (isinstance(reported_coverage, dict) and "foreign_requirements" in reported_coverage)):
+    lock_sha256 = digest_bytes(raw)
+    if lock_sha256 != _PRE_AUTHORITY_LOCK:
         policy["foreign_grants"] = []
         coverage["foreign_requirements"] = []
     required = {
         "status": "accepted", "preset": "safe", "endpoint": "source-verified", "violations": [],
         "policy": policy,
-        "lock_sha256": digest_bytes(raw), "closure_sha256": digest_bytes(_encoded(closure)),
+        "lock_sha256": lock_sha256, "closure_sha256": digest_bytes(_encoded(closure)),
         "claims_sha256": digest_bytes(_encoded(claims)),
         "dependency_edges": [{"from": "review", "to": "freehold", "revision": "v1", "kind": "package-dependency"}],
         "coverage": coverage,
@@ -305,6 +305,7 @@ def compare(files: dict[str, bytes], raw: bytes, lock: object, report: object, *
     expected_links = _links(mappings["FreeHold.Ring"]["origins"])
     if not isinstance(links, dict) or links.keys() != expected_links.keys():
         raise ValueError("interface report link inventory differs")
+    copy_spans: list[tuple[int, int, str]] = []
     for name, span in expected_links.items():
         link = links[name]
         if (not isinstance(link, dict) or link.keys() != {"ring_span", "copy_span"}
@@ -314,6 +315,12 @@ def compare(files: dict[str, bytes], raw: bytes, lock: object, report: object, *
         if (not isinstance(copy, list) or len(copy) != 2 or not all(type(n) is int for n in copy)
                 or not 0 <= copy[0] < copy[1] <= 65_536):
             raise ValueError(f"invalid copy span for {name}")
+        copy_spans.append((copy[0], copy[1], name))
+    # Two bounds can share a ring value, but their source literals and
+    # the SlotIndex mask expression occupy distinct byte ranges.
+    for (_, end, left), (start, _, right) in pairwise(sorted(copy_spans)):
+        if end > start:
+            raise ValueError(f"overlapping copy origins for {left} and {right}")
     return {**({"client": _client(entry, producer, *client)} if client is not None else {}),
             "status": "compared", "scope": "offline interface consistency", "instance": entry["instance"],
             "reported_claims": report["claims"], "frontend_sha256": producer["frontend_sha256"],

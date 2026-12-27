@@ -276,6 +276,10 @@ def _client_foreign_authority() -> None:
         refuses(changed, section)
         del changed[section][field]
         refuses(changed, section)
+    stripped = deepcopy(report)
+    del stripped["policy"]["foreign_grants"]
+    del stripped["coverage"]["foreign_requirements"]
+    refuses(stripped, "policy")
 
 
 def _return_files(root: Path) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -354,6 +358,10 @@ def _compare_report() -> None:
         original = path.read_bytes()
         links = deepcopy(report["utf8_byte_links"])
         links["SlotIndex"]["ring_span"] = links["MAX_BATCH"]["ring_span"]
+        duplicate = deepcopy(report["utf8_byte_links"])
+        duplicate["SlotIndex"]["copy_span"] = duplicate["CAPACITY"]["copy_span"]
+        overlap = deepcopy(report["utf8_byte_links"])
+        overlap["SlotIndex"]["copy_span"] = [1, 3]
         for key, value, reason in (
             ("assumptions", ["unexpected"], "assumptions"),
             ("claims", report["claims"][1:], "claims"),
@@ -361,6 +369,8 @@ def _compare_report() -> None:
             ("lock_sha256", "0" * 64, "lock_sha256"),
             ("units_sha256", {}, "review identities"),
             ("utf8_byte_links", links, "wrong ring origin"),
+            ("utf8_byte_links", duplicate, "overlapping copy origins"),
+            ("utf8_byte_links", overlap, "overlapping copy origins"),
         ):
             path.write_bytes(json.dumps(report | {key: value}).encode())
             _refuses(root, reason, check=True, comparison=_RETURNED)

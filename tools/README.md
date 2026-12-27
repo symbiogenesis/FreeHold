@@ -663,7 +663,8 @@ Each lock and report must be a regular file under `out/` of at most 1 MiB.
 `compare` checks the export again and reconstructs the standalone package instance,
 typed definition digests and UTF-8 byte ranges from the FreeHold inputs.
 It matches the report to the exact lock and input bytes, checks the ring
-end of each copy-service link and requires a kernel-checked report of
+end of each copy-service link and rejects overlaps between distinct
+copy-source ranges. It requires a kernel-checked report of
 `copy_bounds`, `slot_modulo`, `block_direction` and `packet_extent` with
 no assumptions. A successful comparison establishes local consistency only.
 HoldFast must still replay the lock and proofs. FreeHold does not authenticate
@@ -695,8 +696,10 @@ The [client reader](vos/holdfast_interface_review.py#_client) rebuilds
 the lock from the standalone producer and package, and the reviewed
 `Review.Interfaces` manifest and source digests. It checks Safe coverage
 of every mapped definition, the client declarations and the reported
-kernel proofs of `Slot` and `Boundaries`. HoldFast owns the proof replay
-and the individual claim bindings to generated Gallina.
+kernel proofs of `Slot` and `Boundaries`. It requires explicit empty lists
+of foreign grants and requirements. Only the retained `5a30781` client
+lock predates both inventories. HoldFast owns the proof replay and the
+individual claim bindings to generated Gallina.
 
 The comparison at `aa48543` reproduces the exported bytes, checks the four
 interface laws and the importing client's Safe claim inventory, and confirms
