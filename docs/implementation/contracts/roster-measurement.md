@@ -38,6 +38,26 @@ Every report keeps milestone acceptance open and states its host-analysis scope.
 Rates are exact numerator/denominator pairs; no rounded value decides a limit.
 Fixtures are synthetic. No fixture becomes a member of the accepted roster.
 
+### Check captures from one observation window
+
+```console
+python tools/run.py ring-measurement rings.json --expected-identity rings-expected.json --allocation-capture churn.json --allocation-expected-identity churn-expected.json --json
+```
+
+The [shared check](../../../tools/vos/roster_measurement.py#join_allocation)
+requires independently bound captures with identical roster revision, image,
+composition, start tick, end tick and tick frequency. It keeps both sets of
+input digests. A mismatch or incomplete input returns exit 2 without reporting
+partial measurements. On valid input, `ring_verdict` and
+`allocation.within_declared_limits` retain each decision. The top-level
+`verdict` and exit code report whether either instrument found a limit excess.
+The [controls](../../../tools/tests/test_ring_measurement_join.py) cover all
+four limit outcomes and independently valid captures from different windows
+or compositions.
+
+The producer still needs to establish that the two inputs cover the same
+execution and workload. Use the individual commands for distinct windows.
+
 ## Allocation churn
 
 The capture contains `domains`, `teardowns` and `sweep_quanta` arrays.

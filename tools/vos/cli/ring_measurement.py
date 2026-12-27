@@ -11,7 +11,7 @@ from vos import corpus
 from vos import ring as ring_owner
 from vos.receipts import file_digests
 from vos.ring_measurement import SCOPE, analyze, project_scalar
-from vos.roster_measurement import read_inputs
+from vos.roster_measurement import join_allocation, read_inputs
 
 
 def _display(value: str) -> str:
@@ -21,7 +21,8 @@ def _display(value: str) -> str:
 
 def _evidence(report: dict[str, object]) -> None:
     for field in ("identity", "capture_sha256", "expected_identity_sha256",
-                  "declaration_sha256", "sources_sha256", "policy_sha256", "bursts_sha256"):
+                  "declaration_sha256", "sources_sha256", "policy_sha256", "bursts_sha256",
+                  "allocation_capture_sha256", "allocation_expected_identity_sha256"):
         if field in report:
             print(f"  {field}: {json.dumps(report[field], sort_keys=True)}")
 
@@ -104,15 +105,22 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--json", action="store_true", help="emit identities, accounting and exact rates")
     parser.add_argument("--bursts", type=Path, help="isolated partial-batch observations")
     parser.add_argument("--policy", type=Path, help="independently bound burst profiles and tick limits")
+    parser.add_argument("--allocation-capture", type=Path,
+                        help="also check a teardown capture from the same roster and observation window")
+    parser.add_argument("--allocation-expected-identity", type=Path,
+                        help="independent expected identity of the allocation capture")
     args = parser.parse_args(args_list)
     if (args.bursts is None) != (args.policy is None):
         parser.error("--bursts and --policy must be supplied together")
+    if (args.allocation_capture is None) != (args.allocation_expected_identity is None):
+        parser.error("--allocation-capture and --allocation-expected-identity must be supplied together")
     root = corpus.find_root()
     report: dict[str, object] = {"scope": SCOPE, "milestone_acceptance": "open"}
     try:
         sources = file_digests(root, (
             "tools/vos/ring_measurement.py", "tools/vos/jsonutil.py",
             *(("tools/vos/ring_bursts.py",) if args.bursts is not None else ()),
+            *(("tools/vos/allocation_churn.py",) if args.allocation_capture is not None else ()),
             "tools/vos/cli/ring_measurement.py", "tools/vos/roster_measurement.py",
             "tools/vos/ring.py", "tools/vos/schema.py", "docs/implementation/contracts/roster-measurement.md",
         ))
@@ -121,11 +129,22 @@ def main(argv: list[str] | None = None) -> int:
                  ("declaration", root / ring_owner.DECLARATION)]
         if args.bursts is not None:
             paths.extend([("bursts", args.bursts), ("policy", args.policy)])
+        if args.allocation_capture is not None:
+            paths.extend([("allocation_capture", args.allocation_capture),
+                          ("allocation_expected_identity", args.allocation_expected_identity)])
         inputs = read_inputs(paths, report.__setitem__)
         # Preserve available byte identities even when analysis refuses. Roster,
         # image and composition identities are published only after validation.
         result = analyze(inputs["capture"], inputs["expected_identity"], root,
                          declaration_blob=inputs["declaration"])
+        allocation = None
+        joined: dict[str, object] = {}
+        if args.allocation_capture is not None:
+            allocation = join_allocation(result, inputs["allocation_capture"], inputs["allocation_expected_identity"])
+            joined = {"allocation": allocation, "ring_verdict": result.verdict,
+                      "verdict": result.verdict if allocation["within_declared_limits"] else "exceeds_limits",
+                      "allocation_capture_sha256": report["allocation_capture_sha256"],
+                      "allocation_expected_identity_sha256": report["allocation_expected_identity_sha256"]}
         progress: dict[str, object] = {}
         if args.bursts is not None and not result.findings:
             from vos import ring_bursts
@@ -138,10 +157,10 @@ def main(argv: list[str] | None = None) -> int:
         # the interpreter's decimal conversion limit. Check the entire report
         # before publishing either a success line or partial measurements.
         try:
-            rendered = json.dumps({**asdict(result), **progress, "sources_sha256": sources}, indent=2)
+            rendered = json.dumps({**asdict(result), **joined, **progress, "sources_sha256": sources}, indent=2)
         except ValueError as error:
             raise ValueError(f"exact measurement report cannot be encoded as JSON: {error}") from error
-    except (OSError, ValueError, RecursionError) as error:
+    except (OSError, TypeError, ValueError, RecursionError) as error:
         report.update({"verdict": "malformed", "reason": str(error)})
         if args.json:
             print(json.dumps(report, indent=2))
@@ -163,5 +182,11 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  {_display(finding)}")
         if progress:
             print(f"  progress: {json.dumps(progress['progress'], sort_keys=True)}")
+        if allocation is not None:
+            print(f"{'ok' if allocation['within_declared_limits'] else 'FAIL'} allocation-churn: "
+                  f"{json.dumps(allocation['totals'], sort_keys=True)}")
+            print(f"  domains: {json.dumps(allocation['domains'], sort_keys=True)}")
+            if allocation["findings"]:
+                print(f"  findings: {json.dumps(allocation['findings'])}")
         _evidence(report)
-    return 1 if result.findings else 0
+    return 1 if result.findings or (allocation is not None and not allocation["within_declared_limits"]) else 0
