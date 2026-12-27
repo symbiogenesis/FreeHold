@@ -5,7 +5,7 @@ import hashlib
 import json
 import re
 import tempfile
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
@@ -97,7 +97,7 @@ def _join(root: Path, directory: Path, paths: list[Path]) -> dict[str, Any]:
 
 
 @contextmanager
-def joined(root: Path, paths: list[Path]) -> Iterator[Path]:
+def joined(root: Path, paths: list[Path]) -> Generator[Path]:
     """Keep original manifests intact until the normal publisher succeeds."""
     if len(paths) == 1:
         yield paths[0]

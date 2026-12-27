@@ -134,7 +134,7 @@ def _records(report: Record, name: str, case: Record, raw: bytes,
     run = boot.project(lines, entries, asm.DATA_BASE, strict_trace=True,
                        image_word=None if executable is None else executable.word)
     branch = "refusal" if name == "truncated" else "body"
-    if (run.trace_finding or run.instruction_findings or run.verdict != "SUCCESS" or run.htif_exit != 0
+    if (run.trace_finding is not None or run.instruction_findings or run.verdict != "SUCCESS" or run.htif_exit != 0
             or not 0 < run.retired <= _LIMIT or case["normalized_trace_digest"] != run.trace_digest):
         raise ValueError(f"{name} invalid protected history trace")
     _match(run.events, ["ENTER guard", f"ENTER {branch}", "ENTER resume", "HTIF 0 8 0000000000000001", "EXIT 0"],
