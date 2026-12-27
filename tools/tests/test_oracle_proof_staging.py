@@ -1,7 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 """Extraction consumers bind helper imports and refuse stale compiled baselines."""
 
+import argparse
+import contextlib
 import importlib.util
+import io
+import json
 import tempfile
 from collections.abc import Callable
 from pathlib import Path
@@ -101,6 +105,25 @@ def _producer_drift() -> None:
         _refused(lambda: extracted.require_bindings(root, work, ("MlDsa.v",), bindings), "producer changed")
 
 
+def _wasm_arguments() -> None:
+    module = _load("tools/wasm-oracle/compare_component.py", "fixture_wasm_arguments")
+    parse = cast("Callable[[list[str]], argparse.Namespace]", module.__dict__["arguments"])
+    out = ["--out", "work"]
+    compiler = ["--compiler", "ccomp", "--compiler-config", "compcert.ini"]
+    target = [*compiler, "--model-snapshot", "snapshot"]
+    trial = ["--engines-only", "--trial-wasmtime"]
+    ensure(parse(out + trial).engines_only, "explicit engine trial accepted")
+    ensure(not parse(out + target).engines_only, "target comparison remains the default")
+    for options in ([], ["--trial-wasmtime"], ["--engines-only"], target + trial, compiler, trial + compiler):
+        with contextlib.redirect_stderr(io.StringIO()):
+            try:
+                parse(out + options)
+            except SystemExit as error:
+                ensure(error.code == 2, "wrong trial argument exit")
+                continue
+        raise AssertionError(f"ambiguous component scope accepted: {options}")
+
+
 def _wasm_compile_order_and_drift() -> None:
     module = _load("tools/wasm-oracle/compare_component.py", "fixture_wasm_comparison")
     compile_reference = cast("Callable[..., proof_staging.Staged]", module.__dict__["compile_reference"])
@@ -117,6 +140,20 @@ def _wasm_compile_order_and_drift() -> None:
                 (source.parent / "ProofSupport.v").write_text("changed staged input\n", encoding="utf-8")
 
         _refused(lambda: compile_reference(root, root / "changed", before, corrupt), "staged proof bytes")
+
+
+def _wasm_target_requires_ctest() -> None:
+    module = _load("tools/wasm-oracle/compare_component.py", "fixture_wasm_snapshot")
+    target = cast("Callable[..., object]", module.__dict__["Target"])
+    with tempfile.TemporaryDirectory() as temporary:
+        root = Path(temporary)
+        config = root / "source.ini"
+        config.write_bytes(b"fixture")
+        args = argparse.Namespace(compiler=root / "compiler", compiler_config=config, model_snapshot=root)
+        for code in (1, False, None, 0.0, "0"):
+            record = {"exit_code": 0, "stages": {"configure": 0, "build": 0, "ctest": code}}
+            (root / "model-build.json").write_text(json.dumps(record), encoding="utf-8")
+            _refused(lambda: target(args, root, root), "model build did not pass")
 
 
 def _mldsa_build_closure() -> None:
@@ -157,4 +194,6 @@ def cases() -> list[Case]:
             Case("shared source and object drift refuse", _shared_source_and_object_drift),
             Case("producer drift refuses", _producer_drift),
             Case("Wasm compilation follows imports and detects drift", _wasm_compile_order_and_drift),
+            Case("Wasm trial cannot silently omit the private target", _wasm_arguments),
+            Case("Wasm target requires successful full CTest status", _wasm_target_requires_ctest),
             Case("ML-DSA compiles the selected closure", _mldsa_build_closure)]

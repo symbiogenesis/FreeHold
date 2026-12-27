@@ -214,6 +214,42 @@ def compare(left: Observation, right: Observation) -> None:
         raise ValueError("component first failures differ")
 
 
+def verify_mask(ids: tuple[str, ...], answer: Observation, *, mutant: bool) -> None:
+    """Widening the proper-mask domain adds exactly the full surface mask."""
+    site = "c_no_proper_mask_is_the_surface"
+    if ids.count(site) != 1:
+        raise ValueError("missing or ambiguous mask observation")
+    first = ids.index(site) + 1 if mutant else 0
+    compare(answer, Observation(tuple(i != first for i in range(1, len(ids) + 1)), first))
+
+
+def comparison_controls(ids: tuple[str, ...], positive: tuple[Observation, Observation],
+                        mutant: tuple[Observation, Observation], *,
+                        names: tuple[str, str]) -> list[str]:
+    """Require exact answers, then cross the two consumers and corrupt each position."""
+    for pair, changed in ((positive, False), (mutant, True)):
+        compare(*pair)
+        verify_mask(ids, pair[0], mutant=changed)
+    refused: list[str] = []
+    for name, left, right in ((names[0], mutant[0], positive[1]), (names[1], positive[0], mutant[1])):
+        try:
+            compare(left, right)
+        except ValueError as err:
+            refused.append(f"mutated-{name}: {err}")
+        else:
+            raise ValueError("cross control survived")
+    for i in range(len(ids)):
+        values = list(positive[1].values)
+        values[i] = not values[i]
+        wrong = decode(encode(ids, tuple(values), i + 1), ids)
+        try:
+            compare(positive[0], wrong)
+        except ValueError:
+            continue
+        raise ValueError(f"coordinate control survived: {i + 1}")
+    return refused
+
+
 def wrappers(gallina: str, c_source: str) -> tuple[str, str, tuple[str, ...]]:
     """Expose existing outputs without replacing a check or its implementation."""
     grouped = families(gallina)
