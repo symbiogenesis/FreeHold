@@ -11,7 +11,7 @@ is a distinct bounded privilege/transport experiment, not full roster acceptance
 import argparse
 from pathlib import Path
 
-from vos import cli, env, lifecycle_target, supervisor
+from vos import authenticated_kernel_boot, cli, env, lifecycle_target, supervisor
 from vos.corpus import find_root
 
 
@@ -37,7 +37,25 @@ def cmd_target(args: argparse.Namespace) -> int:
     return 0 if report["ok"] else 1
 
 
+def cmd_boot_probe(args: argparse.Namespace) -> int:
+    name = "signed-scalar-target" if args.target_signature else "signed-scalar-probe"
+    work = env.load().lane_root / name
+    with env.hold_lock(work, "the signed scalar entry controls"):
+        report = authenticated_kernel_boot.run_campaign(
+            find_root(), work, args.simulator, args.build_receipt, args.build_source,
+            openssl_root=args.openssl_root, target_signature=args.target_signature)
+    print(f"Development boot probe report: {work / 'report.json'}")
+    return 0 if report["ok"] else 1
+
+
 def flags(name: str, parser: argparse.ArgumentParser) -> None:
+    if name == "boot-probe":
+        parser.add_argument("--simulator", type=Path, required=True)
+        parser.add_argument("--build-receipt", type=Path, required=True)
+        parser.add_argument("--build-source", type=Path, help="live checkout for a shared focused simulator")
+        parser.add_argument("--openssl-root", type=Path, help="qualified OpenSSL installation")
+        parser.add_argument("--target-signature", action="store_true",
+                            help="exercise ML-DSA-87 on the target without commit tracing")
     if name == "check":
         parser.add_argument("--generated-manifest", action="store_true",
                             help="compare the linked generated policy with the Gallina reference")
@@ -60,6 +78,7 @@ def flags(name: str, parser: argparse.ArgumentParser) -> None:
 
 
 COMMANDS: cli.Table = {
+    "boot-probe": (cmd_boot_probe, "check signed scalar handoff and malformed loads on focused Sail"),
     "check": (cmd_check, "host C against the locked Gallina definitions"),
     "target": (cmd_target, "contained supervisor publication and trusted timer consumption"),
 }

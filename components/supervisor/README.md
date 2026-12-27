@@ -422,22 +422,40 @@ identity and clock scale are synthetic. It charges the declared operation
 bounds and one unit of activation overhead. The installed credit and
 priority policy, actual charges, full roster and target timing remain open.
 
-### Authenticated M-mode to manifest-bound supervisor boot
+### Signed scalar image handoff
 
-[The authenticated kernel boot runner](../../tools/vos/authenticated_kernel_boot.py)
-packages the scalar kernel and checked 512-byte read-only `.manifest` load in a
-`VOSKERN1` stage-2 envelope authenticated with HMAC-SHA-256 (standing in for
-M3.5b ML-DSA-87 verification) without modifying frozen firmware sources. M-mode
-verifies kernel and manifest integrity before installing the 48-byte six-entry
-root table and `vos_init_descriptor`, clearing non-ABI registers, and jumping
-via a no-link sentry. On the shared focused Sail simulator, all four cases
-matched their expected verdicts: `pass` (HTIF exit `0`, `4,750` retired,
-entering kernel and supervisor with no trap), `tamper` (exit `93`, `1,500`
-retired, refused in M-mode before kernel entry), `bad-root` (exit `95`, `4,737`
-retired, refused in kernel before `mret`), and `manifest-write` (exit `97`,
-`4,753` retired, trapped on supervisor store through its read-only manifest
-capability). `full_roster` and `production_admission` remain `false`.
-[Authenticated M-mode to scalar kernel and manifest-bound supervisor boot](../../docs/implementation/retained-evidence/m71a-m71b-authenticated-kernel-boot-20261225/manifest.json), SHA256 `ea5ba1913a15be5161d414ffd1ef46aa28f69a0f56513837b8c743a3d5139f22`.
+The [scalar installer](../../tools/vos/authenticated_kernel_boot.py#install)
+accepts a fixed reset ELF with one checked, read-only supervisor manifest.
+It preserves the load addresses, flags, symbols and entry. The development
+signer signs a 64-byte message with the internal ML-DSA-87 interface. This
+message contains the eight bytes `VOSKERN2`, the entry, HTIF address and ELF
+length as little-endian 64-bit words, then 32 bytes of SHAKE256 over the
+entire ELF. OpenSSL and the native [firmware verifier](../../firmware/crypto/mldsa87.c)
+must accept it and refuse changed entry, digest and signature controls.
+The disposable private key stays in the native lane until signing ends.
+
+Run `python tools/run.py supervisor boot-probe --simulator PATH --build-receipt FILE
+--openssl-root DIR` with the qualified OpenSSL installation and a focused
+simulator. For a shared build add `--build-source CHECKOUT`. The traced path
+trusts the host-verified reference ELF loaded with the M-mode code. Before
+jumping through a no-link sentry, M-mode compares every installed byte with
+that reference. The [observer](../../tools/vos/authenticated_kernel_boot.py#ComparisonObserver)
+checks each pair of reads and the signed entry. Each changed installed load
+must stop this comparison before transfer.
+
+Add `--target-signature` for a separate untraced run. This path calls the
+[staged verifier](../../tools/vos/boot_crypto_target.py#staged) in M-mode,
+checks the signed layout and recomputes SHAKE256 over the reference ELF
+before comparing the installed bytes. The development public key and
+wrapper are trusted in the simulated load. The reset payload still receives
+the machine's broad store and execute roots.
+
+The probe uses a synthetic six-entry table, test descriptor, kernel and
+supervisor. The [production handoff](../../docs/implementation/contracts/boot-roster.md#2a-scalar-integration-and-producer-joins)
+requires the real root distribution, RoT chain and authenticated static
+image. The [earlier checksum probe](../../docs/implementation/retained-evidence/m71a-m71b-authenticated-kernel-boot-20261225/manifest.json),
+SHA256 `ea5ba1913a15be5161d414ffd1ef46aa28f69a0f56513837b8c743a3d5139f22`,
+checked FNV values on the target. Its HMAC was host metadata only.
 
 ## Focused comparison
 
