@@ -2215,8 +2215,6 @@ Landed: Tier A.
 
 The [clock repair](contracts/executive-clock-repair.md) preserves releases at zero and `UINT64_MAX` and refuses unrepresentable release or deadline arithmetic without changing caller outputs. On base `fdec3157`, the sealed Q39 compiler and source-bound Sail simulator passed the standalone and signed two-slot purecap replays. All four compiled C mutants, fourteen kernel controls and two composed clock controls reached their expected outcomes. Epoch overflow returned HTIF 22 before any `mtimecmp` write or partition entry. The report binds the inputs and preserves the replay driver's hosted-acceptance refusal. Both offline `test --only kernel_clock_target` controls passed. Q46b-ii owns the hosted verdicts. [Qualified clock replay](retained-evidence/q46b-qualified-target-20261204/manifest.json), SHA256 `5cce11cddbe869b6b693d0e2b07115446e3b41917c26f7f7da7b0bafb41d3984`.
 
-The earlier replay used the development compiler. [Development clock replay](retained-evidence/q46b-kernel-clock-target-20261126/manifest.json), SHA256 `661a74f0b42612a05ecddfc178530d220117ed4ab4912b21f93ed08221f18bde`.
-
 Calibration. The prior Q46b range of 1–3 h assigns 1–2 h to the arithmetic repair and qualified scalar replay and 0–1 h to the hosted evidence review. The earlier implementation and replay authoring intervals are unavailable.
 
 Landed: Tier A.
