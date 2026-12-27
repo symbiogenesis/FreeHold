@@ -4657,6 +4657,28 @@ independent stopped captures.
 
 Landed: Tier A.
 
+<a id="m71d-ii-g-rebuild-the-signed-development-image-and-check-installed-grants"></a>
+
+#### M7.1d-ii-g · Rebuild the signed development image and check installed grants
+
+**Archived estimate** · M7 · 0.27 h actual · agent-parallel
+
+On 2026-12-27 at `7022cf7c6` and `1d7ac21f2`, the
+[development roster rebuild](../../tools/composer/README.md#rebuilding-the-signed-development-roster)
+with Q39 `qual-v2-1` reproduced the complete signed payload, SHA256
+`5651cb335c16c9510b04983ab6ef02bbe0cf92b510142c1ca628c0ac97b6db5c`.
+The assembled readers checked 20 kernel grants and 21 storage grants,
+including selection of the two storage banks and the final transfer.
+The focused rebuild controls passed, including changed payload and routing
+refusals. The two original signature and execution records remain historical.
+
+Of M7.1d-ii-b's 1.7–3.3 h, 0.3–0.7 h covered development image
+reconstruction and installed grant checks. The remaining 1.4–2.6 h retains
+production members, role coverage, final graph and admission bindings.
+M7.1b-ii-b still owns fresh execution of the complete authenticated lifecycle.
+
+Landed: Tier A.
+
 <a id="m71e-realize-the-copy-based-service"></a>
 
 #### M7.1e · Realize the copy-based service
@@ -4980,6 +5002,30 @@ Landed: Tier A.
 On 2026-12-21 at `4918dfa83`, the [ordered scalar bus](../hardware/platform-device-contracts.md#ordered-scalar-bus) passed `rtl scalar-bus-check`, `rtl scalar-shim-check` and `rtl device-port-check` with Verilator 5.054. The tests exercised stored and forwarded tags across revocation, ordering, boundary and burst refusals, backpressure, DTB reads and block-image persistence through interrupted writes. The four focused device-port controls passed at `70d094cf2`.
 
 The imported shim grants writes before the device effect. It does not expose ordinary AXI errors to the client. The bench observes response codes separately and supplies access decisions, slots and the DTB word. The prior 3–6 h assigns 1–2 h to the single-beat path and its controls. R1c-ii-b retains 2–4 h for real core and fabric attachment, including error delivery, completion, modeled sequencing, Sail alignment and integrated comparison.
+
+Landed: Tier A.
+
+<a id="r1c-ii-f-check-composed-io-and-the-full-device-tree-on-sail-and-rtl"></a>
+
+#### R1c-ii-f · Check composed IO and the full device tree on Sail and RTL
+
+**Archived estimate** · RTL · 0.37 h actual · agent-parallel
+
+On 2026-12-27 the [Sail route and polled UART](../hardware/platform-device-contracts.md#unclaimed-io-and-the-attested-device-tree)
+at `7a2ab4e41` passed strict typechecking, bundle generation and three
+compiled properties for IO, ROM and queue edges. The focused register and
+HoldFast interface controls passed. At `2b0a6f417`, `rtl soc-io-compare`
+checked 6,584 DTB bytes and 9,800 padding bytes in 2,048 untagged words.
+Sail rejected the changed blob, delivered the expected faults and emitted
+the expected UART byte. Verilator 5.054 passed both phases of
+`rtl soc-top-check` and each of four compiled mutants failed at the intended
+missing-word or data assertion.
+[Composed tree comparison](retained-evidence/r1c-io-20261227/manifest.json), SHA256 `ca609d12bf888fa469ea801521dff80b31f2469e5d61b0354a4f13c156beceb0`.
+
+Of R1c-ii-b's 2–4 h, 0.5–1 h covered the IO routing and device tree
+comparison. The remaining 1.5–3 h retains real core and fabric authority,
+sequencing, whole-system elaboration and integrated boot under F-229f.
+The UART receive offers in this check come from the harness.
 
 Landed: Tier A.
 
@@ -5327,6 +5373,31 @@ Landed: Tier A. Local C17 compilation, ASan/UBSan test run, differential trace c
 Calibration: retained estimate 8 h (range 5–11 h); actual execution time recorded as `n/a · agent-parallel` in the agent-parallel series; excluded from the human fit.
 
 Landed: Tier A. Local correspondence proofs, tampered-model rejection, ASan/UBSan execution, and mutant checks passed; hosted proof CI remains user-managed.
+
+<a id="q44-vii-check-paired-protected-reads-and-physical-reuse-on-purecap"></a>
+
+### Q44-vii · Check paired protected reads and physical reuse on purecap
+
+**Archived estimate** · Q · 0.35 h actual · agent-parallel
+
+On 2026-12-27 at `199e5d8aa`, `boot probe-resident` checked
+[two holders per domain](../../components/storage/resident-reads.md#paired-reads-of-one-version-on-purecap)
+on Q39 `qual-v2-1` and the focused Sail simulator from `53f2ffeb0`.
+Six reads per domain produced 79 bytes and no common writes. All three
+compiled changes preserved the returned bytes but produced six, six and
+twelve common writes per domain. At `900876576`, `--reclaim` checked
+[physical reuse](../../components/storage/resident-reads.md#physical-sweep-of-both-resident-service-allocations)
+over 7,423,539 retirements. The sweep cleared ten stale tags and zeroed
+and reused 16,384 bytes. Skipping the user store left aliases tagged
+and stopped both releases at HTIF 92. Five focused host cases passed.
+
+Of Q44-ii's 2.5–3.5 h, 1 h covered this paired reader, writer and reuse
+campaign. The remaining 1.5–2.5 h retains authenticated successor lookup,
+correspondence, complete installed holder and writer coverage, the kernel
+barrier and service reactivation. The experiment used public test keys,
+adapted imports and a privileged single-hart switcher.
+
+Landed: Tier A.
 
 <a id="q44-vi-observe-the-resident-owner-on-standalone-purecap-sail"></a>
 
