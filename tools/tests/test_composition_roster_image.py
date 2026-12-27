@@ -1,9 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 """Behavioral tests and refusal controls for [composition_roster_image.py](../vos/composition_roster_image.py)."""
 
+import json
+from dataclasses import replace
+from unittest.mock import patch
+
 from tests.harness import TOOLS, Case, ensure
+from vos import composition, image
 from vos import composition_roster_image as cri
-from vos import image
 from vos.composition_roster_image import RosterImageError
 
 _ROOT = TOOLS.parent
@@ -39,6 +43,25 @@ def _assemble_and_validate() -> None:
     ensure(report["final_target_acceptance"] is False, "final_target_acceptance must stay false")
     ensure(report["segments"] == 9, f"expected 6 text + manifest + graph + tohost, got {report['segments']}")
     ensure(len(blob) > 1024, "unexpectedly small roster ELF")
+    graph = json.loads(image.read_only_section(blob, ".handler_graph").data)
+    ensure("graph" in graph and "payload" not in graph, "expected a composed handler graph")
+
+
+def _recheck() -> None:
+    members = _specs()
+    blob, _ = cri.assemble_roster_elf(_ROOT, members)
+    changed = (*members[:-1], replace(members[-1], text=_NOP * 3))
+    _expect_refusal(lambda: cri.validate_roster_elf(blob, root=_ROOT, members=changed), "physical load")
+    # A symbol substitution retains every physical load.
+    for label in (b"tohost", b"storage._start"):
+        altered = blob.replace(b"\0" + label + b"\0", b"\0" + label.upper() + b"\0")
+        _expect_refusal(lambda: cri.validate_roster_elf(altered, root=_ROOT, members=members), "symbol")
+    excess = {m.member: m.grants for m in members}
+    excess["kernel"] |= {"undeclared"}
+    _expect_refusal(lambda: cri.verify_grants(excess), "undeclared")
+    snapshot = composition.projections(_ROOT)
+    with patch.object(composition, "projections", return_value={**snapshot, "graph-input.json": b"{}"}):
+        _expect_refusal(lambda: cri.load_checked_tables(_ROOT), "stale roster projection")
 
 
 def _refusals() -> None:
@@ -77,17 +100,7 @@ def _refusals() -> None:
         0x80000000,
     )
     _expect_refusal(
-        lambda: cri.validate_roster_elf(
-            rwx,
-            expected_entry=0x80000000,
-            expected_manifest=b"\x00",
-            manifest_base=0x80200000,
-            expected_graph=b"{}",
-            graph_base=0x80210000,
-            tohost_base=0x80220000,
-            grants={},
-            table_digests={},
-        ),
+        lambda: cri.validate_roster_elf(rwx, root=_ROOT, members=base_specs),
         "permissions",
     )
 
@@ -96,4 +109,5 @@ def cases() -> list[Case]:
     return [
         Case("composition_roster_image_valid", _assemble_and_validate),
         Case("composition_roster_image_refusals", _refusals),
+        Case("composition_roster_image_recheck", _recheck),
     ]

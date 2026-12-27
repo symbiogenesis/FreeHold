@@ -1,0 +1,28 @@
+{
+  "files": {
+    "profile.json.gz": {
+      "bytes": 9672,
+      "encoding": "gzip",
+      "path": "profile.json.gz",
+      "sha256": "43d02398c6dd112ba7207c47d412b3970c741209ad22879aea69f79c6c5b3b4a",
+      "stored_bytes": 2374,
+      "stored_sha256": "40046e8fb1fdb97e6a9df4d87327410dcf0bdd0a698bcbf645975ec25034761c"
+    },
+    "report.json.gz": {
+      "bytes": 140432,
+      "encoding": "gzip",
+      "path": "report.json.gz",
+      "sha256": "4daf804e900291bc4ed6116ba6abdec2efef880c6f6fc08d45ed35c1ff393d57",
+      "stored_bytes": 57154,
+      "stored_sha256": "fd65f94e921699e4363cbb1ee842c578feaca28277c7fbb7c6e65afe1c6ab4b5"
+    },
+    "roster.elf.gz": {
+      "bytes": 5234248,
+      "encoding": "gzip",
+      "path": "roster.elf.gz",
+      "sha256": "ed2358a6c1114ee04129f81f6dda6bce3c1dadf4d800c065b48a6a689249abfb",
+      "stored_bytes": 153422,
+      "stored_sha256": "02c8bde93d928b379db00bee165cee4c8bf32e75c96e430844397e723c954bd8"
+    }
+  }
+}

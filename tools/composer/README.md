@@ -929,15 +929,67 @@ full-roster boot and fault/restart observations remain joins.
 
 ## Integrated roster image and measurement checkpoints
 
-[composition_roster_image.py](../vos/composition_roster_image.py) assembles a
-six-member physical ELF image with read-only `.manifest` and `.handler_graph`
-loads, `tohost`, W^X checks, non-overlap checks, and grant/layout refusal
-controls (tested by
-[test_composition_roster_image.py](../tests/test_composition_roster_image.py)).
-[roster_measurements_runner.py](../vos/roster_measurements_runner.py) replays
-the retained timed copy-service captures through `allocation_churn.analyze`
-and ring-measurement layout checks with stale-digest and invalid-retirement
-refusal controls (tested by
-[test_roster_measurements_runner.py](../tests/test_roster_measurements_runner.py)).
-Both helpers retain `full_roster: false` and `production_admission: false`
-while full-roster target execution and admission remain open.
+The [physical candidate checker](../vos/composition_roster_image.py#validate_roster_elf)
+checks each code-only product against a distinct RX load and its entry symbol.
+It requires the computed handler graph, the padded supervisor policy, a cleared
+HTIF word and the exact declared grant sets. The
+[layout controls](../tests/test_composition_roster_image.py) include symbol
+substitution with unchanged load bytes. The executable probe below also needs
+initialized storage, stacks and switchers.
+
+### Single-image scalar replay
+
+Run from a checkout with the qualified contained compiler, the verified OpenSSL
+installation and a focused Sail build. For a shared simulator, add
+`--build-source CHECKOUT` to each command while its producer checkout exists.
+Use new directories for the results. Substitute the first command's
+`report_sha256` for `DIGEST`.
+
+```console
+python tools/run.py boot probe-roster --build BUILD --ccomp CCOMP --openssl-root OPENSSL --out out/roster-join
+python tools/run.py boot verify-roster --build BUILD --capture out/roster-join --report-sha256 DIGEST --out out/roster-signature
+```
+
+The [capture](../vos/roster_target.py#run) compiles the lifecycle and resident
+clients, imports the [protected copy member](#copy-service-roster-entry) at its
+upper placement and checks that the compiler identities agree. It loads the
+computed graph and the read-only supervisor policy. The development signer
+binds the entire payload ELF, including writable initializers, with the
+[scalar header](../../components/supervisor/README.md#signed-scalar-image-handoff).
+The traced path trusts the host-verified reference. M-mode compared 2,611,522
+installed bytes before entering the kernel. The timer ran at one instruction
+per tick. The kernel and non-ASR supervisor completed start, retirement and
+restart before the kernel dispatched either storage client. Five measured
+successor releases matched their declared instants.
+
+The storage switcher called the crypto core for a domain check before the
+first client entered. The [two resident clients](../../components/storage/resident-reads.md#protected-calls-during-purecap-resident-completion)
+made live protected calls. The trace includes 30 keyed digests, 19 domain
+queries including startup, and 48 scrubbed client returns. The two read
+windows delivered 78 and 154 bytes without common owner stores. The final
+switcher entered the protected copy initializer, submitted request 7 and
+returned its byte to the client. The boot observer checked issued words,
+member order, HTIF and the console. Replaying the same image reproduced all
+38 events, 10,753,256 instruction records and commit digest `b0d4d70420ecd9eb`
+with HTIF exit 0.
+[Six-member development image, profile and observed replay](../../docs/implementation/retained-evidence/m71-single-image-20261227/manifest.json), SHA256 `2dfb4d463fbb38f94fc8c656c2057fd659639c46fb5b3f6f427b58d68b84b289`.
+
+The [untraced run](../vos/roster_signature.py#run) installs the staged
+ML-DSA-87 verifier in M-mode with the same payload, key and signature.
+It recomputes SHAKE256 on the target. The unchanged image returned HTIF 0.
+Changing the signature stopped execution at 90 and changing the reference
+ELF stopped it at 91. The [host controls](../tests/test_roster_signature.py)
+reconstruct the three target images and check the installed copy ABI,
+observed sentries and complete code population against the retained report.
+[On-target signature and snapshot controls for the captured payload](../../docs/implementation/retained-evidence/m71-target-signature-20261227/manifest.json), SHA256 `4493106575252714065391ef9219ea7409572ae6ac08558d1fd265ac0f58df10`.
+
+These are development runs. The loader supplies the public key and reset
+authorities. The switchers retain privileged continuations. Crypto readiness
+uses a function entry inside the compiled core. The clients still import
+native successor lookup results and use public test keys. The workload runs
+after the bounded lifecycle check and does not exercise every service across
+restart. The [boot contract](../../docs/implementation/contracts/boot-roster.md#3-entry-and-handoff)
+still requires the RoT, installed kernel root distribution and member entry
+wiring. Production admission, the full model corpus and the measured installed
+workload remain open. The [two measurement analyzers](../../docs/implementation/contracts/roster-measurement.md#replay-both-measurements-from-the-retained-images)
+use separate timed copy captures with explicit trial limits.
