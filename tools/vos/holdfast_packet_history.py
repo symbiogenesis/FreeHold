@@ -91,9 +91,11 @@ def _image(directory: Path, name: str, case: Record, component: bytes) -> image.
 
 def _compiler(report: Record, directory: Path | None) -> bytes:
     # Both stages of the reviewed compiler emit empty logs.
-    holdfast_packet_entry.verify_compiler_process_logs(
+    logs = holdfast_packet_entry.verify_compiler_process_logs(
         report, lambda name: b"" if directory is None else (directory / "compiler" / name).read_bytes(),
     )
+    if any(logs.values()):
+        raise ValueError("unexpected protected history compiler output")
     if directory is None:
         return b""
     for filename, key in (("packet_component.c", "component_sha256"),
@@ -214,6 +216,40 @@ def _proof(report: Record, closure: Record, core: Record, declarations: list[str
     return len(theorems)
 
 
+def _spill(step: caller._Step, fields: list[str], registers: memory.Registers,
+           spills: dict[int, tuple[int, int, int]]) -> None:
+    """Check tagged saves, local temporaries and their reloads within a live frame."""
+    kind, address, size, tag, raw = fields
+    at, width, value = int(address, 16), int(size), int(raw, 16)
+    load = kind == "R"
+    if tag == "1":
+        op = "lc" if load else "sc"
+        reg, offset, base = (packet._decode_slot(step.word, slot) for slot in dialect.TABLE[op].slots)
+        if (width != 8 or base != 2 or at != registers[2][1] % caller._ADDRESS_LIMIT + offset
+                or (not load and registers.get(reg) != (1, value))):
+            raise ValueError("packet history tagged stack address or source differs")
+        effects = [" ".join(fields)]
+        if load:
+            effects.append(caller._write(reg, value, tagged=True))
+        step.check(step.pc, op, [reg, offset, base], effects, "packet history tagged spill differs")
+    else:
+        op = ("l" if load else "s") + {4: "w", 8: "d"}[width]
+        base = registers[step.word >> 15 & 31]
+        if base[1] // caller._ADDRESS_LIMIT != registers[2][1] // caller._ADDRESS_LIMIT:
+            raise ValueError("packet history temporary lacks stack authority")
+        memory._scalar(step, fields, registers, op)
+    key = (width, int(tag), value)
+    if load:
+        if spills.get(at) != key:
+            raise ValueError("packet history reload differs from a live spill")
+    else:
+        # Local fields are aligned 32- or 64-bit objects. A partial write invalidates the larger save.
+        for old in (at & ~7, at, at + 4):
+            if old in spills and old < at + width and old + spills[old][0] > at:
+                del spills[old]
+        spills[at] = key
+
+
 def _body(call: caller.Invocation, expected: Record, accesses: list[memory.Access], *,
           truncated: bool) -> tuple[list[memory.Access], int]:
     """Check each argument access at its actual PC, through the original caller's return."""
@@ -234,6 +270,7 @@ def _body(call: caller.Invocation, expected: Record, accesses: list[memory.Acces
     publication = memory._Publication.for_objects(expected, call.memory, arena, result, dst, src)
     events: list[memory.Access] = []
     observed: list[memory.Access] = []
+    spills: dict[int, tuple[int, int, int]] = {}
     peak = 0
     links = [] if truncated else [(call.resume, stack)]
     for index, step in enumerate(call.body):
@@ -271,11 +308,13 @@ def _body(call: caller.Invocation, expected: Record, accesses: list[memory.Acces
                     if tag != 1 or bits != stack[1] - depth or depth % 16 or not 0 <= depth <= frame - call.stack_base:
                         raise ValueError("packet history stack authority differs")
                     peak = max(peak, depth)
+                    spills = {addr: value for addr, value in spills.items() if addr >= frame - depth}
             elif kind in {"R", "W"}:
                 at, width = int(fields[1], 16), int(fields[2])
                 if width not in {1, 4, 8} or at % width or len(fields[4]) != 2 * width:
                     raise ValueError("packet history transfer width or alignment differs")
                 if registers[2][1] % caller._ADDRESS_LIMIT <= at < at + width <= frame:
+                    _spill(step, fields, registers, spills)
                     continue
                 # A stack-derived pointer can address the same bytes. Require the packed IDL authority.
                 tag, base = registers[step.word >> 15 & 31]
@@ -340,6 +379,11 @@ def _case(name: str, report: Record, call: Record, protected: Record, logs: Mapp
 
 
 def _identity(report: Record, handoff: Record, protected: Record, receipt: Record) -> None:
+    _match(sorted(report), sorted([
+        "cases", "compiler_processes", "component_assembly_sha256", "component_sha256",
+        "deployed_claims_closed", "directory", "execution_scope", "preprocessed_sha256",
+        "producer_revision", "producers", "rocq", "scope", "source_closure_sha256", "source_sha256",
+    ]), "report fields")
     closure = handoff["source_closure"]
     for path, digest in holdfast_handoff_census.PACKET_INSTANCE_SOURCES.items():
         if path.startswith(("tools/rocq/packet_history", "tools/toolchain/packet_")):
