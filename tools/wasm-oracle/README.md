@@ -17,9 +17,7 @@ opam snapshot. The Node.js runtime has separate acceptance checks.
 * **OCaml**: 4.14.4 with ocamlfind 1.9.8. CertiRocq's unmodified native `certirocqc` bootstrap fails with OCaml 5.4.1 because its runtime's `Hd_val` macro collides with the inline function introduced in OCaml 5.2; OCaml 4.14.4 defines `Hd_val` as the same macro, token for token. The [package snapshot guide](../opam/README.md) records this boundary and the independent 5.4.1 switches. The container imports the same snapshot; its published Rocq 9.1 image's OCaml 4.14.2 only runs opam.
 * [The runtime helper](node.sh) verifies the official archive checksum and installs **Node.js 26.15.1** in a versioned toolchain directory. The oracle runs the import-free module with `WebAssembly.instantiate`. `wasmtime` also works for modules that need no result pretty-printing.
 
-The [26.13.0 runtime reading](../../docs/implementation/retained-evidence/node-runtime-20261103/report.json)
-retains the earlier archive hashes and license identity. The
-[26.15.1 LTS release](https://nodejs.org/en/blog/release/v26.15.1) updates
+The [26.15.1 LTS release](https://nodejs.org/en/blog/release/v26.15.1) updates
 the Unicode copyright years and zlib version in the dependency notices.
 On arm64, [the oracle runner](run_demo.mjs) returned `true` with exit 0 and
 `false` with exit 1 for two synthetic modules. It refused a truncated module.
