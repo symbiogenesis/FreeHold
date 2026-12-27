@@ -239,6 +239,14 @@ Rocq-Elpi 3.8.0, Elpi 4.1.3 and Hierarchy Builder 1.10.4. The recipe
 requests these versions only in the new switch. Trial the same upgrades in
 a private native switch imported from `certirocq.lock`, preserving the
 `4.14` compiler lineage and every bounded version.
+For the fresh candidate build, use the [oracle bootstrap](../ci/bootstrap_oracle.py#native)
+with `--candidate` and the [native recipe's private root](../wasm-oracle/README.md#build-and-run).
+It uses a separate opam root, checks the requested package versions and
+installed recipe and writes a full frozen export beside the activation script.
+Use `--replay-candidate` with the same build directory to verify the receipt
+and import the export in a fresh root under `replay/`. This step rejects an
+existing replay switch or a changed re-export.
+Pass that switch and export to the comparison with `--switch` and `--oracle-snapshot`.
 Require an actual successful export, unchanged demo
 and IPC kernel/Wasm answers, the negative IPC control, exact consumer
 assumptions, recursive kernel checks, an independent clean import and the

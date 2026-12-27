@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # The host-side CertiCoq -> Wasm oracle (PLAN.md §0, M1.5):
 # Gallina components exercised on a stock Wasm engine, no cross-toolchain, no
-# image, no machine model. This container is that engine's pinned environment.
+# target image, no machine model.
 #
 # CertiRocq and coq-wasm constrain this oracle to Rocq 9.1. The proof gate
 # independently uses Rocq 9.3. The image supplies a bootstrap environment;
@@ -22,7 +22,8 @@ FROM rocq/rocq-prover:9.1.1-ocaml-4.14.2-flambda@sha256:9a1e969649a3cc3c6f310d5b
 
 USER root
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends clang curl xz-utils util-linux ca-certificates \
+    && apt-get install -y --no-install-recommends clang curl xz-utils util-linux ca-certificates rsync diffutils \
+    && install -d -o rocq -g rocq /home/rocq/freehold /home/rocq/oracle \
     && rm -rf /var/lib/apt/lists/*
 # On a TLS-intercepting network (Cisco Umbrella here), place the proxy root CA
 # beside this Dockerfile as proxy-root-ca.crt and uncomment:
@@ -30,25 +31,31 @@ RUN apt-get update \
 # RUN update-ca-certificates
 
 USER rocq
-# CertiRocq 0.9.1 for Rocq 9.1 is a released package that carries the merged
-# CertiCoq-Wasm backend (theories/CodegenWasm, mechanized against WasmCert-Coq;
-# CPP 2025) and takes released MetaRocq 1.5.1, which is both halves of what a
-# source pin and a compat patch used to buy here. The release is the whole
-# environment: no clone, no checkout, no patch.
-# The snapshot fixes OCaml 4.14.4 and every package version; the image's own OCaml
-# 4.14.2 only runs opam. These arguments name the switch; changing the compiler also
-# requires exporting the snapshot again.
-ARG OCAML_VERSION=4.14.4
-ARG TOOLCHAIN_SWITCH=verifiedos-certirocq-0.9.1-ocaml-${OCAML_VERSION}
-COPY --chown=rocq:rocq opam/certirocq.lock /tmp/certirocq.lock
-RUN opam repo list --all | grep -q rocq-released \
-    || opam repo add rocq-released https://rocq-prover.org/opam/released
-RUN opam update --all \
+# [Oracle bootstrap](../ci/bootstrap_oracle.py#docker) supplies the authenticated
+# amd64 client, both reviewed package trees and the qualified switch export.
+ARG INPUT_SHA256
+ARG TOOLCHAIN_SWITCH
+ARG OCAML_VERSION
+WORKDIR /home/rocq/freehold
+ENV OPAMROOT=/home/rocq/freehold/opam
+ENV PATH=/home/rocq/freehold/bin:${PATH}
+RUN --mount=from=oracle-inputs,source=inputs.tar,target=/tmp/inputs.tar \
+    unset OPAMSWITCH OPAM_SWITCH_PREFIX \
+    && printf '%s  /tmp/inputs.tar\n' "${INPUT_SHA256}" | sha256sum --check --strict - \
+    && tar -xf /tmp/inputs.tar \
+    && test "$(command -v opam)" = "$PWD/bin/opam" \
+    && opam init --bare --no-setup --no-opamrc -y default "file://$PWD/repositories/default" \
+    && opam repository add rocq-released "file://$PWD/repositories/rocq-released" --dont-select -y \
+    && diff -r --no-dereference repositories/default "$OPAMROOT/repo/default" \
+    && diff -r --no-dereference repositories/rocq-released "$OPAMROOT/repo/rocq-released" \
+    && rm -f "$OPAMROOT"/repo/state-*.cache \
     && opam switch create "${TOOLCHAIN_SWITCH}" --empty \
        --repos=rocq-released,default --no-switch -y \
-    && opam switch import --switch="${TOOLCHAIN_SWITCH}" /tmp/certirocq.lock -y
+    && opam switch import --switch="${TOOLCHAIN_SWITCH}" certirocq.lock -y \
+    && opam switch set-invariant --switch="${TOOLCHAIN_SWITCH}" --no-action \
+       "ocaml-base-compiler.${OCAML_VERSION}" -y
 ENV OPAMSWITCH=${TOOLCHAIN_SWITCH}
-ENV PATH=/home/rocq/.opam/${OPAMSWITCH}/bin:${PATH}
+ENV PATH=${OPAMROOT}/${OPAMSWITCH}/bin:${PATH}
 
 WORKDIR /home/rocq/oracle
 COPY --chown=rocq:rocq wasm-oracle/demo.v wasm-oracle/run_demo.mjs wasm-oracle/node.sh ./

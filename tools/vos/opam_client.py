@@ -103,6 +103,8 @@ def install(destination: Path, machine: str) -> None:
     """Download, SHA-256-verify, and mark executable the reviewed opam binary for `machine`."""
     if machine not in OPAM_HASHES:
         raise ValueError(f"no reviewed opam binary for {machine}")
+    if destination.is_symlink() or destination.parent.is_symlink():
+        raise ValueError(f"{destination}: refusing an indirect opam installation")
     architecture, expected = OPAM_HASHES[machine]
     receipts.download(release_url(architecture), destination, expected)
     destination.chmod(0o755)
@@ -401,6 +403,14 @@ def frozen_route(root: Path, sources: Path, names: tuple[str, ...]) -> Iterator[
         yield argv
 
 
+def frozen_manifest(sources: Path, names: tuple[str, ...]) -> list[dict[str, str]]:
+    """The expected repository identities, in initialization order."""
+    return [{"name": name, "url": url, "stamp": FROZEN_REPOSITORIES[name].revision,
+             "metadata_sha256": FROZEN_REPOSITORIES[name].metadata_sha256,
+             "archive_sha256": FROZEN_REPOSITORIES[name].archive_sha256}
+            for name, url in frozen_urls(sources, names)]
+
+
 def verify_frozen_root(root: Path, sources: Path, names: tuple[str, ...]) -> list[dict[str, str]]:
     """Require the complete reviewed population before allowing a switch operation."""
     if root.is_symlink() or (root / "repo").is_symlink():
@@ -411,6 +421,4 @@ def verify_frozen_root(root: Path, sources: Path, names: tuple[str, ...]) -> lis
     # Force the solver to read the definitions just checked, including after a retry.
     for cache in (root / "repo").glob("state-*.cache"):
         cache.unlink()
-    return [{**repo, "metadata_sha256": FROZEN_REPOSITORIES[repo["name"]].metadata_sha256,
-             "archive_sha256": FROZEN_REPOSITORIES[repo["name"]].archive_sha256}
-            for repo in found]
+    return frozen_manifest(sources, names)
