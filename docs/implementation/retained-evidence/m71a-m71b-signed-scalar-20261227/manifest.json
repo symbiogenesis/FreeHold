@@ -1,0 +1,20 @@
+{
+  "files": {
+    "target.json.gz": {
+      "bytes": 23699,
+      "encoding": "gzip",
+      "path": "target.json.gz",
+      "sha256": "e9d92e9f43d80e04afa6718e62317701aaaec10195e81adf81dfc21276259494",
+      "stored_bytes": 12102,
+      "stored_sha256": "9e13bf7f3c376bd6795e7a52e668134b894ea7adbe2031be4dbb9431576343f1"
+    },
+    "traced.json.gz": {
+      "bytes": 66240,
+      "encoding": "gzip",
+      "path": "traced.json.gz",
+      "sha256": "9ad0f275e9bd32d39edb0c1def4c6a494c405a5e0e0a42d3dd6bb2b129bf991c",
+      "stored_bytes": 30283,
+      "stored_sha256": "5e3dc497621467c6d662580927a8e7c8c2e516a38178c4f23a7ad64f14ad4e27"
+    }
+  }
+}

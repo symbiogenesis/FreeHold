@@ -450,6 +450,15 @@ before comparing the installed bytes. The development public key and
 wrapper are trusted in the simulated load. The reset payload still receives
 the machine's broad store and execute roots.
 
+Both paths booted the same reset payload on focused Sail with separate
+development keys. The target verifier refused the damaged signature at HTIF
+90 and the changed reference ELF at 91. The traced comparison checked
+21,856 installed bytes. Changing the kernel, supervisor, manifest padding
+or writable initializer stopped entry at 93. The kernel refused a missing
+manifest handle at 95, and the supervisor's attempted manifest store
+trapped at 97.
+[ML-DSA and installed-byte probes on focused Sail](../../docs/implementation/retained-evidence/m71a-m71b-signed-scalar-20261227/manifest.json), SHA256 `d8e7fa98f24b3583a3a3b09024dc811beb0f161d02ef9552e86c24463c60099a`.
+
 The probe uses a synthetic six-entry table, test descriptor, kernel and
 supervisor. The [production handoff](../../docs/implementation/contracts/boot-roster.md#2a-scalar-integration-and-producer-joins)
 requires the real root distribution, RoT chain and authenticated static
