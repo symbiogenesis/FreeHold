@@ -271,16 +271,9 @@ The raw IR stays in native build storage.
 [Independent reader](../../../tools/vos/holdfast_native_ir.py) ·
 [External HoldFast containment](../../../THIRD-PARTY.md#used-by-the-build-not-conveyed) ·
 [Q25dd Stage 0 replay at `36bfa91`](../retained-evidence/holdfast-native-ir-36bfa91-20261227/manifest.json), SHA256 `b481c2724d5c4ad625f29c952683b839f6a1008154b1cf1f005cc4f713fd5a7f`.
-[Prior Q25dd Stage 0 replay at `aa48543`](../retained-evidence/holdfast-native-ir-aa48543-20261224/manifest.json), SHA256 `773d2b662065ae33e0f68354ed333bbfed48dd6affa6705cb7859c9ef2afdfb0`.
-[Prior Stage 0 replay at `5a30781`](../retained-evidence/holdfast-native-ir-5a30781-20261221/manifest.json), SHA256 `349329eddd126753df052c524fefa98815f5ee8768210cd923b4a99a8e38d067`.
-[Prior Stage 0 replay at `6827a59`](../retained-evidence/holdfast-native-ir-6827a59-20261221/manifest.json), SHA256 `1e6120d6237e78f5c14ddd77489528546225cdfc3a36aab74b62af5da7e88f5f`.
-[Prior Stage 0 replay at `e817759`](../retained-evidence/holdfast-native-ir-e817759-20261220/manifest.json), SHA256 `46acb1d5ee5c01187f062c13f86119befab2ce77502aa435f228922bda46f055`.
-[Prior Stage 0 replay at `f6581d8`](../retained-evidence/holdfast-native-ir-f6581d8-20261215/manifest.json), SHA256 `e763b3779dfb37a1b79ed5b1985cf54549919babed4d087e764867b354e0f014`.
-[Prior Stage 0 replay at `1c6dced`](../retained-evidence/holdfast-native-ir-1c6dced-20261215/manifest.json), SHA256 `46edc4f03d2e93bee058ae7ab23d8c7e24b84f984ba9ff137c3c8a1998143c5a`.
 [Prior Stage 0 replay at `a7980fc`](../retained-evidence/holdfast-native-ir-a7980fc-20261214/manifest.json), SHA256 `e32af318b59f20300b5a7a6b1226448bdb937f823964c44b4abfc98b9b4494f6`.
 [Prior Stage 0 replay at `0e19e94`](../retained-evidence/holdfast-native-ir-0e19e94-20261214/manifest.json), SHA256 `db0c5d46b69927621320ec0a703bdc498b3ae54f78f13abe0a36bb24557b8307`.
 [Prior Stage 0 replay at `33a470e`](../retained-evidence/holdfast-native-ir-33a470e-20261213/manifest.json), SHA256 `4ebb257fa596cd47e547851ef5bcba5701b45cbe10decd62a5b2548ede442bb9`.
-[Prior Stage 0 replay at `724b317`](../retained-evidence/holdfast-native-ir-724b317-20261213/manifest.json), SHA256 `7a6c3b0b90333a259bc4610bf09037f39cceb2cd20041d5d201e2535b7b1fe2c`.
 [Prior Stage 0 replay at `6bd3175`](../retained-evidence/holdfast-native-ir-6bd3175-20261213/manifest.json), SHA256 `32550c01388420b32cae91b4d64e5a4475928ef69c81c044278f5077010f7c05`.
 [Prior replay at `ad7cbdb`](../retained-evidence/holdfast-native-ir-ad7cbdb-20261212/manifest.json), SHA256 `4926124d292e096e237929dc6da9ece7f65c2aad4f1856aa16b0911ae2c01733`.
 
@@ -353,16 +346,9 @@ The static call graph bounds simultaneous frames and slots at 2 and 13 for
 These are IR bounds. Physical stack bytes depend on the emitted calling
 convention, spills and frame layout.
 [Q25dd bounded execution at `36bfa91`](../retained-evidence/holdfast-native-execution-36bfa91-20261227/manifest.json), SHA256 `60667823abcb06ae2e0c25d51846258e51ffd7ea20043b4dc98f7d076d1caea0`.
-[Prior Q25dd bounded execution at `aa48543`](../retained-evidence/holdfast-native-execution-aa48543-20261224/manifest.json), SHA256 `66e4573a041316c250122e971700ce9794770c4ea7183ac98681ccc5a3f5ad74`.
-[Prior bounded execution at `5a30781`](../retained-evidence/holdfast-native-execution-5a30781-20261221/manifest.json), SHA256 `e037c6ddd3a19845c29c56f1f1f8c15d8f80e1ae3f559b37a800a619e6102e75`.
-[Prior bounded execution at `6827a59`](../retained-evidence/holdfast-native-execution-6827a59-20261221/manifest.json), SHA256 `e936d62054e646baabcce07fcf36b87be36e49a210a5fdf26a8135f0ae196039`.
-[Prior bounded execution at `e817759`](../retained-evidence/holdfast-native-execution-e817759-20261220/manifest.json), SHA256 `e2d52fd0c521dea869ed028df52bbc919d147af623680befcd3426af1d8b65a3`.
-[Prior bounded execution at `f6581d8`](../retained-evidence/holdfast-native-execution-f6581d8-20261215/manifest.json), SHA256 `fbaeb19114ce4548b12dd5fce3fa01d0e27f802b1f601a48f94a452812e63a21`.
-[Prior bounded execution at `1c6dced`](../retained-evidence/holdfast-native-execution-1c6dced-20261215/manifest.json), SHA256 `37750edb70e3194f226c6c0c11ecf99e46d8fc53a8ac92d4684b25185b69e5bb`.
 [Prior bounded execution at `a7980fc`](../retained-evidence/holdfast-native-execution-a7980fc-20261214/manifest.json), SHA256 `7a48923f68288764fd7d73f05230a5605fb1ea66b35324d183685400099a81ae`.
 [Prior bounded execution at `0e19e94`](../retained-evidence/holdfast-native-execution-0e19e94-20261214/manifest.json), SHA256 `2500f031b74ddd29d3b452f996c793f600e653591b319823f56ade15ae9bd95f`.
 [Prior bounded execution at `33a470e`](../retained-evidence/holdfast-native-execution-33a470e-20261213/manifest.json), SHA256 `8900ce0abe9132211688cddac25fea8b6c8300aa4d7bdfb62425a1f336fd3129`.
-[Prior bounded execution at `724b317`](../retained-evidence/holdfast-native-execution-724b317-20261213/manifest.json), SHA256 `7b3a1d62df856836683e937531d7768b610ae53bcf08d357cb11ae484789c1bc`.
 [Prior bounded execution at `6bd3175`](../retained-evidence/holdfast-native-execution-6bd3175-20261213/manifest.json), SHA256 `935b581e873815bdf6fab08248e4fe64678f4821910c2d7196a31be340a8cfae`.
 [Prior bounded execution at `ad7cbdb`](../retained-evidence/holdfast-native-execution-ad7cbdb-20261212/manifest.json), SHA256 `3e0af8ccc1f3b31b2fedf8827e329cc8236ac8cb22b0f0fbe503d6a5f573ebd7`.
 [Prior Sail qualification at `5a30781`](../retained-evidence/holdfast-q25ba-5a30781-20261221/manifest.json), SHA256 `e3cdc7cab077132e11f2879ab4dc6d0461c8903c3772f6529d265fb87223ba0e`.

@@ -729,9 +729,8 @@ offline test rejects exchanged origins and a stale client lock.
 The earlier register input is retained with the
 [HoldFast interface comparison and client replay at `aa48543`](../docs/implementation/retained-evidence/holdfast-interfaces-aa48543-20261224/manifest.json), SHA256 `6420d02f500969a52da6f7eb3c120d0e1c1659afb520de63ec54085856dcc376`.
 
-The same export was used for the
-[comparison at `5a30781`](../docs/implementation/retained-evidence/holdfast-interfaces-5a30781-20261221/manifest.json), SHA256 `024a7af30447aa64947510b869d8ca70c7bd47f6cccd5f42df534fbb371c6108`,
-and the [comparison at `6827a59`](../docs/implementation/retained-evidence/holdfast-interfaces-6827a59-20261221/manifest.json), SHA256 `9d51f661719571ae9395198cd93347e52aead0af4a076e2c1a5247464fb7295d`.
+The test for the earlier client lock uses the same export in the
+[comparison at `5a30781`](../docs/implementation/retained-evidence/holdfast-interfaces-5a30781-20261221/manifest.json), SHA256 `024a7af30447aa64947510b869d8ca70c7bd47f6cccd5f42df534fbb371c6108`.
 
 These projections carry no MMIO or call authority. They cannot discharge
 receiver validation, prove device behavior or qualify an installed component.

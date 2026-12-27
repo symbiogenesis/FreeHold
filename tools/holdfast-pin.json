@@ -37,12 +37,6 @@
       "sha256": "e3cdc7cab077132e11f2879ab4dc6d0461c8903c3772f6529d265fb87223ba0e"
     },
     {
-      "kind": "q35",
-      "path": "holdfast-q35-6827a59-20261221/manifest.json",
-      "revision": "6827a59de6c295dd482bc2d6aa88491483f04b48",
-      "sha256": "c63bba2df9fd4c6ef9992d8c5df3f43c07460d12e8b112b3f578192a722e7097"
-    },
-    {
       "kind": "q25bb",
       "path": "holdfast-q25bb-pin-6827a59-20261221/manifest.json",
       "revision": "6827a59de6c295dd482bc2d6aa88491483f04b48",
@@ -53,12 +47,6 @@
       "path": "holdfast-q25ba-6827a59-20261221/manifest.json",
       "revision": "6827a59de6c295dd482bc2d6aa88491483f04b48",
       "sha256": "571beafa1dc60f3ae202c495c1b20e36d333f0cbbfff42484e47b581d28b198f"
-    },
-    {
-      "kind": "q35",
-      "path": "holdfast-q35-e817759-20261220/manifest.json",
-      "revision": "e81775977d77d8dfe36a05e1ec3507ec1404501e",
-      "sha256": "f21baeac99761e1147aecc5e1c92de740b29f159ace891b7f3aa9ff5fb063a12"
     },
     {
       "kind": "q25bb",
@@ -73,12 +61,6 @@
       "sha256": "77ff84be97819363d2c4daeccb31d8be5a2f3e82ae91a310f498baa58e2a40fb"
     },
     {
-      "kind": "q35",
-      "path": "holdfast-q35-f6581d8-20261215/manifest.json",
-      "revision": "f6581d8794380bc5c711f2f1cc46d173d4abd10a",
-      "sha256": "2231502c5bdb59ef0bca863da1d3598de8742d832e6b2c7dde8b4fb8f5acb1b6"
-    },
-    {
       "kind": "q25bb",
       "path": "holdfast-q25bb-pin-f6581d8-20261215/manifest.json",
       "revision": "f6581d8794380bc5c711f2f1cc46d173d4abd10a",
@@ -89,18 +71,6 @@
       "path": "holdfast-q25ba-f6581d8-20261215/manifest.json",
       "revision": "f6581d8794380bc5c711f2f1cc46d173d4abd10a",
       "sha256": "e315a290334f9472d6e63ec95ad8359e3ff678ebdbf279632166e80daecaedb1"
-    },
-    {
-      "kind": "q35",
-      "path": "holdfast-q35-1c6dced-20261215/manifest.json",
-      "revision": "1c6dced1f88e725ab3e1389e862a0d96f5ed0b15",
-      "sha256": "9a8231a5b130bc05a66c5a69073a787308da77223fae91d71e6bdec3ec9f07de"
-    },
-    {
-      "kind": "q25bb",
-      "path": "holdfast-q25bb-pin-1c6dced-20261215/manifest.json",
-      "revision": "1c6dced1f88e725ab3e1389e862a0d96f5ed0b15",
-      "sha256": "64cd33dd3d645653600ca10b54d710777dd652e5e71cc7b0835c7ac8dcb50f29"
     },
     {
       "kind": "q25ba",
@@ -127,12 +97,6 @@
       "sha256": "ed2abab9ddc94f1bf2db97eb1ab401b051d5ebb454df835f68881a71e5c34ba6"
     },
     {
-      "kind": "q35",
-      "path": "holdfast-q35-0e19e94-20261214/manifest.json",
-      "revision": "0e19e94150f5d3c7faedb87ffd53b7b3ac5ec619",
-      "sha256": "dfa69ed939bb51e4b30e8c45c07fd8760abf92c50abfc06c9fdf81276804a8c4"
-    },
-    {
       "kind": "q25bb",
       "path": "holdfast-q25bb-pin-0e19e94-20261214/manifest.json",
       "revision": "0e19e94150f5d3c7faedb87ffd53b7b3ac5ec619",
@@ -145,28 +109,10 @@
       "sha256": "5e62f8403f011f80b4f16724e518efe5483131dc0fddba81ad3e2fe1c960a5d0"
     },
     {
-      "kind": "q35",
-      "path": "holdfast-q35-33a470e-20261213/manifest.json",
-      "revision": "33a470e70bc8e9dbbf469a0fa16fd9be26004662",
-      "sha256": "01a073f6b09db217b3fde2b236afb2114f30da54ffd3f4986bdbbc7032801793"
-    },
-    {
-      "kind": "q25bb",
-      "path": "holdfast-q25bb-pin-33a470e-20261213/manifest.json",
-      "revision": "33a470e70bc8e9dbbf469a0fa16fd9be26004662",
-      "sha256": "40c54b1a2dec0a074249c3ae48097f2f6299bdfdad00a7e530ab443b91efd5ae"
-    },
-    {
       "kind": "q25ba",
       "path": "holdfast-q25ba-33a470e-20261213/manifest.json",
       "revision": "33a470e70bc8e9dbbf469a0fa16fd9be26004662",
       "sha256": "1a22ff3613d90b48ceb9c7a8a0b7049fb108ce524d3021cd5764724eedb64131"
-    },
-    {
-      "kind": "q35",
-      "path": "holdfast-q35-724b317-20261213/manifest.json",
-      "revision": "724b31752fe7c17d5f1d810c5c037b30aaa59884",
-      "sha256": "37a5ea22f03be87c66d2fab37292a04582cbe4da3e52553fbc2d90bd30b6c0f4"
     },
     {
       "kind": "q25bb",
@@ -179,12 +125,6 @@
       "path": "holdfast-q25ba-724b317-20261213/manifest.json",
       "revision": "724b31752fe7c17d5f1d810c5c037b30aaa59884",
       "sha256": "b17d89c4136fdbf52265318d4a180cc7eff21e19b935efd5af63666a787a2039"
-    },
-    {
-      "kind": "q35",
-      "path": "holdfast-q35-6bd3175-20261213/manifest.json",
-      "revision": "6bd31752d5834781dab8b3a5d3996bac2c4bf29b",
-      "sha256": "3b53c1c9f1f75f1ec18b660dbe6ed9a46ec8ae10a2db1efef1cb8702721d6c6b"
     },
     {
       "kind": "q25bb",
