@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 """Exercise the independent bus, load and retired-register controls on retained references."""
 
+import json
 from dataclasses import replace
 
 from tests.harness import TOOLS, Case, ensure
-from vos import asm, capability_observer, dialect, rtltrace, trace
+from vos import asm, capability_observer, dialect, image, retained_evidence, rtltrace, trace
 from vos import rtl_execution as execution
 
 
@@ -125,7 +126,31 @@ def _displacements() -> None:
             ensure(execution._target(asm.TEXT_BASE, word) == target, "displacement changed")
 
 
+def _prediction_replay() -> None:
+    path = TOOLS.parent / "docs/implementation/retained-evidence/r1b-prediction-20261227/prediction.json"
+    arm = json.loads(retained_evidence.read_record(path))["runs"]["prediction"]
+    wire = ("\n".join(arm["frame"]) + "\n").encode("ascii")
+    golden = rtltrace.decode_v2(wire).records
+    ensure(trace.CommitDigest(golden).hexdigest() == arm["reference_sha256"], "changed prediction path")
+    assembler = asm.Assembler(execution._prediction_source(), "prediction.s")
+    sections, symbols, entry = assembler.assemble()
+    program = execution.Program("prediction", image.elf_bytes(sections, symbols, entry),
+                                symbols["tohost"][1], symbols["halt"][1], golden)
+    log = "\n".join(arm["bus"])
+    execution._observations(program, log, False)
+    for prefix in ("P ", "A ", "F "):
+        event = next(row for row in arm["bus"] if row.startswith(prefix))
+        changed = event[:-1] + ("1" if event[-1] == "0" else "0")
+        for replacement in ("", changed, f"{event}\n{event}"):
+            try:
+                execution._observations(program, log.replace(event, replacement, 1), False)
+            except ValueError:
+                continue
+            raise AssertionError(f"prediction replay accepted changed {event}")
+
+
 def cases() -> list[Case]:
     return [Case("observed-bus-and-load-controls", _observations),
             Case("static-prediction-displacements", _displacements),
+            Case("static-prediction-replay", _prediction_replay),
             Case("device-drain-and-narrow-readback", _memory)]

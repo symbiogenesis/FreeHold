@@ -254,9 +254,11 @@ replace the imported capability operations under `OP`, `OP-IMM` and
 [decoder reference](../../tools/vos/rtl_decode.py) derives word masks,
 operand layouts and immediate extension from the Sail-derived dialect
 table. It refuses an unclassified operation or overlap with an implemented
-row. Conditional moves (`cmovz`, `cmovn`), `cspecialrw`, `cloadtags` and
-`creclaim` remain illegal pending register merge, CSR and memory support.
-These are outstanding model operations.
+row. The read-only `cspecialrw cd, pcc, cnull` uses `AUIPCC` with zero
+offset. Both read the current PCC at the architectural PC. This read
+requires no system-register permission. A nonzero source is an illegal
+write. Other special register forms, conditional moves (`cmovz`, `cmovn`),
+`cloadtags` and `creclaim` remain pending.
 
 The [model instructions](../../model/model/extensions/CHERI/cheri_insts.sail)
 share `narrow_bounds` between the register and immediate forms (R-15-007k).
@@ -357,10 +359,11 @@ Eleven structures were removed by parameter. No unexplained or inert
 structure or changed-line width failure remained. The imported instruction
 and data caches remain.
 
-`rtl scalarcheck` passed 115,165 controls in the
+`rtl scalarcheck` passed 148,029 controls in the
 [staged-unit bench](../../tools/cheri-equiv/vos_scalar_units_tb.sv).
-For each of three source and destination pairs the decoder accepted
-8,555 of 32,768 function fields under `0x5b`. The bench checks operation,
+Across the four source and destination pairs, the decoder accepted
+8,556 of 32,768 function fields under `0x5b` with a zero source and
+8,555 with a nonzero source. The bench checks operation,
 register selection and immediate transport on admission and the trap
 cause and word on refusal. It also tests retired encoding families,
 adjacent integer operations, jumps, capability transfers and functional

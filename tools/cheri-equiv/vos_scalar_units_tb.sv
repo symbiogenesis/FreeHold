@@ -172,7 +172,8 @@ module vos_scalar_units_tb;
         if (decoded[0].ex.valid || control_flow[0] ||
             decoded[0].fu != CLU || decoded[0].op != want.op ||
             decoded[0].rs1 != rs1 || decoded[0].rd != rd || decoded[0].rs2 != want.rs2 ||
-            decoded[0].use_pc || decoded[0].use_zimm || decoded[0].use_imm != want.use_imm ||
+            decoded[0].use_pc != (want.op == AUIPCC) || decoded[0].needs_asr ||
+            decoded[0].use_zimm || decoded[0].use_imm != want.use_imm ||
             decoded[0].result !== Cfg.REGLEN'(want.imm))
           $fatal(1, "cap decode %h got=%h expected=%h", word, decoded[0], want);
         accepted++;
@@ -185,6 +186,7 @@ module vos_scalar_units_tb;
 
   task automatic check_decode;
     sweep_decode(0, 0);
+    sweep_decode(0, 29);
     sweep_decode(17, 29);
     sweep_decode(31, 31);
     // Retired encoding families and adjacent live instructions.

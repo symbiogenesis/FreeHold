@@ -15,18 +15,26 @@ _OPERATIONS: dict[str, str] = {
     "cseqx": "SCEQ", "cseal": "CSEAL", "cunseal": "CUNSEAL",
 }
 
-# Pending register merge, CSR and memory operations must still refuse.
-_PENDING = {"cmovz", "cmovn", "cspecialrw", "cloadtags", "creclaim"}
+# The special register row has one supported read. All remaining forms refuse.
+_PENDING = {"cmovz", "cmovn", "cloadtags", "creclaim"}
 
 
 def reference() -> str:
     """Render an independent word-mask comparison for every capability ALU row."""
     population = {name for name, row in dialect.TABLE.items() if row.word & 127 == 0x5b}
-    drift = population ^ (_OPERATIONS.keys() | _PENDING)
+    drift = population ^ (_OPERATIONS.keys() | _PENDING | {"cspecialrw"})
     if drift:
         raise ValueError(f"unreviewed CHERI decode population change: {sorted(drift)}")
-    lines: list[str] = []
-    previous = [dialect.TABLE[name] for name in _PENDING]
+    special = dialect.TABLE["cspecialrw"]
+    if (special.guard or special.requires or special.signature != ("reg", "scr", "reg")
+            or special.mask != 0xfe00707f
+            or tuple(slot.pieces for slot in special.slots)
+            != (((11, 7, 4, 0),), ((24, 20, 4, 0),), ((19, 15, 4, 0),))):
+        raise ValueError("unsupported special-register layout")
+    pcc = dialect.encode("cspecialrw", [0, dialect.SCRS["pcc"], 0], 0)
+    lines = [f"if ((word & 32'hfffff07f) == 32'h{pcc:08x})",
+             "  return '{1'b1, ariane_pkg::AUIPCC, 5'b0, 1'b0, 64'b0};"]
+    previous = [special, *(dialect.TABLE[name] for name in _PENDING)]
     for name, op in _OPERATIONS.items():
         row = dialect.TABLE[name]
         use_imm = row.signature == ("reg", "reg", "imm")

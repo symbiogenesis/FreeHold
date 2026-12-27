@@ -249,6 +249,22 @@ With a built Sail simulator, select any combination of these comparisons.
   [replacement instruction checks](../assurance/rtl-cosimulation-harness.md#replacement-instruction-checks)
   on the live core. Compare the vector digest with the independent
   `python tools/run.py testrig bmc-models` report.
+* `--prediction` checks the [static prediction path](#static-prediction) and
+  compares a generated program with live Sail.
+* `--capabilities` runs [cap-derive](../../corpus/cap-derive.s) and
+  [cap-control](../../corpus/cap-control.s) against their Sail manifest.
+  The final return in the bounded callee falls at the end of the executable.
+  Its discarded fall-through reads the first untouched zero word of
+  [reset SRAM](../../rtl/vos_sram_path.sv). It must not retire.
+  Both complete frames matched at 210 and 120 records respectively.
+  [PCC reads through capability derivation and control](../implementation/retained-evidence/r1b-pcc-read-20261227/manifest.json), SHA256 `9cf675702b4ec729d73cfd6dfeda33b4945982f17257d5e6525f827a56f79f37`.
+
+For a focused development comparison, pass `--focused-build DIR` with the
+output of `python tools/run.py model simulator --out DIR`. Add
+`--build-source CHECKOUT` for a build shared across lanes. The driver
+validates the receipt, native inputs, executable and agreement with this
+checkout's model and profile before and after execution. This comparison
+supplies no bundled model test verdict.
 
 An AXI loader installs the ELF segments with the core in reset. The bench
 checks the actual reset grants and starts canonical 32-bit fetch at the ELF
@@ -304,12 +320,33 @@ high and its strip input low. Interrupts stay inactive and a bus error
 or synchronous exception fails the run. The
 two service patterns exercise data paths without establishing timing.
 
+### Static prediction
+
+At the staged frontend, the bench supplies every displacement of each
+conditional branch and direct jump. It checks the prediction enable and
+target, including offsets that would fail alignment at execution. Every
+source and destination pair for a zero-offset indirect jump must disable
+prediction. This scan holds the core in reset. A forced taken history
+entry must change the first zero-displacement branch.
+
+The ordinary-fetch program repeats the same forward and backward branch
+sites with opposite outcomes for each condition, then exercises a direct
+call, a return and an indirect jump. The [observation check](../../tools/vos/rtl_execution.py#_prediction_events)
+compares each accepted prediction to the encoded displacement and each
+resolved target and redirect to the Sail path. Fetch checks include the
+discarded word. The complete frame must still match through HTIF.
+Verilator 5.054 passed 1,074,176 scan checks and detected the history
+control. All 46 live predictions and resolutions matched across 112
+retirements and 179 Sail records. The [absence audit](absence-contract.md#5-the-decision-rule-table-freeness)
+still owns structural exclusion of mutable predictors.
+[Scalar prediction and resolution](../implementation/retained-evidence/r1b-prediction-20261227/manifest.json), SHA256 `caea48a26ead72566ef140a4053fceeabb96f38b50af4e643a6f0278373d7753`.
+
 ## What stays owed at the boundary
 
 The [staged core](scalar-width-transform-contract.md#acceptance-evidence)
 uses the cursor for boot, commit, exception return, trap vector and data
 addresses. Verify exception returns, trap vectors, fault retirement,
-the remaining instructions and encoding-only prediction. Bind composition
+the remaining instructions and static prediction under encoded fetch. Bind composition
 authority, encoded fetch, scheduled service in both classes and device
 responses. Repeat active revocation with scheduled grants and cover the
 remaining `cloadtags` and `cbo.zero` phase of the full program.

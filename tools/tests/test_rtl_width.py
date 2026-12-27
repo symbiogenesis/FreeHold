@@ -248,7 +248,10 @@ def _decoder_reference_follows_dialect_and_rejects_drift() -> None:
            "unsigned bounds immediate lost")
     with patch.dict(table, csetboundsimm=replace(bounds, word=bounds.word ^ 0x4000)):
         ensure(expected != rtl_decode.reference(), "decoder oracle ignored a new opcode")
+    ensure(f"32'h{table['cspecialrw'].word:08x}" in expected and "ariane_pkg::AUIPCC" in expected,
+           "PCC read missing")
     for change in ({"extra": bounds}, {"csetboundsimm": table["cincoffsetimm"]},
+                   {"cspecialrw": replace(table["cspecialrw"], mask=0)},
                    {"csetaddr": table["cmovz"]},
                    {"csetboundsimm": replace(bounds, mask=0)},
                    {"csetboundsimm": replace(bounds, slots=bounds.slots[::-1])}):
