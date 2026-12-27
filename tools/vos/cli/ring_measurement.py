@@ -138,11 +138,13 @@ def main(argv: list[str] | None = None) -> int:
         result = analyze(inputs["capture"], inputs["expected_identity"], root,
                          declaration_blob=inputs["declaration"])
         allocation = None
+        allocation_ok = True
         joined: dict[str, object] = {}
         if args.allocation_capture is not None:
             allocation = join_allocation(result, inputs["allocation_capture"], inputs["allocation_expected_identity"])
+            allocation_ok = allocation["within_declared_limits"] is True
             joined = {"allocation": allocation, "ring_verdict": result.verdict,
-                      "verdict": result.verdict if allocation["within_declared_limits"] else "exceeds_limits",
+                      "verdict": result.verdict if allocation_ok else "exceeds_limits",
                       "allocation_capture_sha256": report["allocation_capture_sha256"],
                       "allocation_expected_identity_sha256": report["allocation_expected_identity_sha256"]}
         progress: dict[str, object] = {}
@@ -183,10 +185,10 @@ def main(argv: list[str] | None = None) -> int:
         if progress:
             print(f"  progress: {json.dumps(progress['progress'], sort_keys=True)}")
         if allocation is not None:
-            print(f"{'ok' if allocation['within_declared_limits'] else 'FAIL'} allocation-churn: "
+            print(f"{'ok' if allocation_ok else 'FAIL'} allocation-churn: "
                   f"{json.dumps(allocation['totals'], sort_keys=True)}")
             print(f"  domains: {json.dumps(allocation['domains'], sort_keys=True)}")
-            if allocation["findings"]:
+            if allocation["findings"] != []:
                 print(f"  findings: {json.dumps(allocation['findings'])}")
         _evidence(report)
-    return 1 if result.findings or (allocation is not None and not allocation["within_declared_limits"]) else 0
+    return 1 if result.findings or not allocation_ok else 0

@@ -85,7 +85,7 @@ def _decode(payload: bytes) -> _Payload:
             continue
         name = names[start:names.index(0, start)].decode()
         if (address < 0x80000000 or address + size > 0x100000000
-                or address < LIMIT and address + size > ENTRY):
+                or (address < LIMIT and address + size > ENTRY)):
             raise ValueError(f"{name}: outside scalar memory or overlapping the boot window")
         sections[index] = image.FixedSection(name, address, payload[offset:offset + size],
             writable=bool(flags & image.SHF_WRITE), executable=bool(flags & image.SHF_EXECINSTR))
@@ -155,7 +155,7 @@ def _argument(register: int, address: int, size: int, *, writable: bool = False)
 def _verify_signature(case: boot_crypto.Case, size: int) -> list[str]:
     """Verify the complete signed header and hash its reference ELF on the target."""
     stack = boot_crypto_target.STACK_BYTES
-    lines = [f"li x5, {STACK}", "csetaddr c2, c4, x5", f"li x5, {stack}",
+    lines: list[str] = [f"li x5, {STACK}", "csetaddr c2, c4, x5", f"li x5, {stack}",
              "csetbounds c2, c2, x5", "cincoffset c2, c2, x5",
              "li x5, 0xffe", "candperm c2, c2, x5",
              *_argument(10, PUBLIC, len(case.pk)), *_argument(12, PREFIX, len(case.message)),
@@ -166,13 +166,13 @@ def _verify_signature(case: boot_crypto.Case, size: int) -> list[str]:
              f"li x5, {BUFFER}", "csetaddr c7, c4, x5"]
     for i in range(0, 32, 8):
         field = int.from_bytes(case.message[i:i + 8], "little")
-        lines += [f"ld x5, {i}(c6)", f"li x8, {field}", "bne x5, x8, bad_header",
-                  f"ld x5, {32 + i}(c6)", f"ld x8, {i}(c7)", "bne x5, x8, bad_header"]
+        lines.extend([f"ld x5, {i}(c6)", f"li x8, {field}", "bne x5, x8, bad_header",
+                      f"ld x5, {32 + i}(c6)", f"ld x8, {i}(c7)", "bne x5, x8, bad_header"])
     return lines
 
 
 def _compare(layout: _Payload) -> list[str]:
-    lines = []
+    lines: list[str] = []
     for i, (section, offset) in enumerate(zip(layout.sections, layout.offsets, strict=True)):
         if not section.data:
             continue
@@ -326,7 +326,7 @@ def install(root: Path, work: Path, payload: bytes, *, openssl_root: Path | None
         "payload_entry": layout.entry, "boot_entry": ENTRY, "tohost": layout.tohost,
         "manifest": bound, "authentication": signed,
         "comparison_bytes": sum(len(s.data) for s in layout.sections),
-        "target_verifier_sha256": receipts.digest_bytes(verifier.encode()) if verifier else None,
+        "target_verifier_sha256": receipts.digest_bytes(verifier.encode()) if verifier is not None else None,
         "target_signature_installed": target_signature,
         "trusted_snapshot": not target_signature, "production_admission": False, "full_roster": False,
         "rot_release": False, "reset_authority": True,
@@ -647,7 +647,7 @@ def _execute(root: Path, work: Path, simulator: Path, case: Installation, mode: 
             if mode == "manifest-write":
                 wanted.append("TRAP")
         transitions = [event for event in projection.events if not event.startswith("HTIF ")]
-        if (projection.instruction_findings or projection.trace_finding
+        if (projection.instruction_findings or projection.trace_finding is not None
                 or projection.htif_exit != expected or boot.verdict_code(projection.verdict) != expected
                 or transitions != [*wanted, f"EXIT {expected}"] or projection.console
                 or len(projection.events) != len(wanted) + 2):

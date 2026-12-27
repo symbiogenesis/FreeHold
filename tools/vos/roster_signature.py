@@ -89,7 +89,7 @@ def _bind(root: Path, report_raw: bytes, captured: bytes, profile: bytes,
     record = json.loads(report_raw, object_pairs_hook=unique_object)
     configuration = jsonc.load(root / boot_handoff.MAIN_CONFIG)
     if not isinstance(configuration, dict) or not isinstance(platform := configuration.get("platform"), dict):
-        raise ValueError("missing model platform")
+        raise TypeError("missing model platform")
     platform["instructions_per_tick"] = 1
     if (composer.canonical_bytes(configuration) != profile
             or record["configuration_sha256"] != digest_bytes(profile)

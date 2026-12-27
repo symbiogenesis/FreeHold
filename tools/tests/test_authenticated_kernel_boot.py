@@ -44,7 +44,7 @@ def _envelope_and_layout() -> None:
         ensure(loads.entry == akb.ENTRY, "wrong boot entry")
         ensure(set(image.read_fixed_loads(payload).segments) <= set(loads.segments), "changed load")
         ensure(image.read_only_section(wrapper, ".boot_snapshot").data == payload, "wrong snapshot")
-        if stream:
+        if stream is not None:
             ensure(image.read_only_section(wrapper, ".boot_header").data == case.message, "wrong prefix")
 
 
@@ -82,8 +82,8 @@ def _comparison_coverage() -> None:
             stride = 8 if len(chunk) == 8 else 1
             for pos in range(0, len(chunk), stride):
                 value = int.from_bytes(chunk[pos:pos + stride], "little")
-                for base in (section.addr, akb.SNAPSHOT + origin):
-                    reads.append(f"R {base + index + pos:X} {stride} 0 {value:X}")
+                reads.extend(f"R {base + index + pos:X} {stride} 0 {value:X}"
+                             for base in (section.addr, akb.SNAPSHOT + origin))
 
     def observe(records: list[str]) -> dict[str, int]:
         observer = akb.ComparisonObserver(payload)

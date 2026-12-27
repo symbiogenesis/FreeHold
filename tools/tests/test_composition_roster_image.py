@@ -55,7 +55,8 @@ def _recheck() -> None:
     # A symbol substitution retains every physical load.
     for label in (b"tohost", b"storage._start"):
         altered = blob.replace(b"\0" + label + b"\0", b"\0" + label.upper() + b"\0")
-        _expect_refusal(lambda: cri.validate_roster_elf(altered, root=_ROOT, members=members), "symbol")
+        _expect_refusal(lambda candidate=altered: cri.validate_roster_elf(candidate, root=_ROOT, members=members),
+                        "symbol")
     excess = {m.member: m.grants for m in members}
     excess["kernel"] |= {"undeclared"}
     _expect_refusal(lambda: cri.verify_grants(excess), "undeclared")

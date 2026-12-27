@@ -163,7 +163,7 @@ def cmd_probe_roster(args: argparse.Namespace) -> int:
     except (OSError, subprocess.TimeoutExpired) as error:
         print(f"FAIL boot probe-roster: {error}")
         return 2
-    except (RuntimeError, ValueError, dialect.AsmError) as error:
+    except (RuntimeError, ValueError, TypeError, dialect.AsmError) as error:
         print(f"FAIL boot probe-roster: {error}")
         return 1
     print(json.dumps(result, indent=2))

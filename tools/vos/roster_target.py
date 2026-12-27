@@ -77,7 +77,7 @@ def _lifecycle(root: Path, work: Path, compiler: Path, successor: int, tohost: i
     kernel_stream, supervisor_stream = kernel.stream, supervisor.stream
     bound = lifecycle_target.longest_path(lifecycle_target.instruction_counts(kernel_stream))
     steps = bound["padded_boundary_steps"]
-    if not isinstance(steps, int):
+    if type(steps) is not int or steps <= 0:
         raise ValueError("no finite timer boundary")
     windows = boot_handoff.timer_windows(root)
     imports = {supervisor_manifest.SYMBOL: lifecycle_target.IMAGE_MANIFEST_BASE}
@@ -278,7 +278,7 @@ def run(root: Path, lane: Path, build: Path, compiler: Path, output: str, *,
     probe = composition_copy_probe._case(member, config, guard=False)
     profile = jsonc.load(root / boot_handoff.MAIN_CONFIG)
     if not isinstance(profile, dict) or not isinstance(platform := profile.get("platform"), dict):
-        raise ValueError("profile lacks a platform")
+        raise TypeError("profile lacks a platform")
     platform["instructions_per_tick"] = 1
     profile_bytes = composer.canonical_bytes(profile)
     lane.mkdir(parents=True, exist_ok=True)
