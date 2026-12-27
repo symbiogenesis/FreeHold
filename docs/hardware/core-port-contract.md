@@ -233,6 +233,7 @@ With both pins populated, `python tools/run.py rtl scalar-run` builds the
 under Verilator and runs the [first capability comparison](../assurance/rtl-cosimulation-harness.md#first-capability-comparison).
 The [driver](../../tools/vos/rtl_execution.py) reassembles each ELF and
 checks source, image and trace identity against the retained Sail campaign.
+[Scalar observer with the current corpus](../implementation/retained-evidence/r2-capability-observer-20261227/manifest.json), SHA256 `cdeba69d42a0e6516b24009a3926b12771ffde7d6d5f768c11c2400f120ae559`.
 With a built Sail simulator, select any combination of these comparisons.
 
 * `--integer` runs [base integer](../../corpus/base-integer.s),

@@ -25,7 +25,7 @@ from vos import (
     trace,
 )
 
-_CAPTURE = "docs/implementation/retained-evidence/r2-capability-observer-20261212"
+_CAPTURE = "docs/implementation/retained-evidence/r2-capability-observer-20261227"
 
 
 @dataclass(frozen=True)
