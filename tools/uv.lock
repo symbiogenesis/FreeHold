@@ -76,6 +76,9 @@ model = [
     { name = "prek" },
     { name = "typos" },
 ]
+wasm = [
+    { name = "wasmtime", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux'" },
+]
 workflows = [
     { name = "pyflakes" },
     { name = "zizmor" },
@@ -103,6 +106,7 @@ model = [
     { name = "prek", specifier = "==0.6.2" },
     { name = "typos", specifier = "==1.53.0" },
 ]
+wasm = [{ name = "wasmtime", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux'", specifier = "==51.0.0" }]
 workflows = [
     { name = "pyflakes", specifier = "==4.1.0" },
     { name = "zizmor", specifier = "==1.33.1" },
@@ -400,6 +404,19 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/2a/6b/80e69b8ed4fad45b7dd8da37907c4d86446420a5df0b14306ad038bc541b/typos-1.53.0-py3-none-musllinux_1_2_aarch64.whl", hash = "sha256:68b78e50a22b6e76f78020396fcb0a5d2632fa5d22f9fd67074d9cb22e061773", size = 7265089, upload-time = "2026-12-01T03:38:44.317Z" },
     { url = "https://files.pythonhosted.org/packages/9d/cc/87c5c0c1b344c5d1ee052dbd6fa32bad92c146764509bb814d4e863ec849/typos-1.53.0-py3-none-musllinux_1_2_x86_64.whl", hash = "sha256:d90fdb159bf42bc52b891d5a28e571815f5f42d105da4c553dbd663d4c06a2f0", size = 8313967, upload-time = "2026-12-01T03:38:45.718Z" },
     { url = "https://files.pythonhosted.org/packages/b3/fd/fe9ccd10f96cf2411e8bb94210bf63813ff21b6657229062429b1d821e42/typos-1.53.0-py3-none-win_amd64.whl", hash = "sha256:83c395d4ffd12a025e79be2259f05cdc33e14a3ff72f01237ff051bb0ffa5e61", size = 3390546, upload-time = "2026-12-01T03:38:47.294Z" },
+]
+
+[[package]]
+name = "wasmtime"
+version = "51.0.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/0f/cc/aaa0ba46a5eb2d777c0d361c1510e736729d8dbd1e6ff28b2f1760133371/wasmtime-51.0.0.tar.gz", hash = "sha256:36f2c67d8d951b1724d64d7a0f5a6c5464cc404e416e6325dd766d278fecacf9", size = 131426, upload-time = "2026-11-20T16:41:28.992Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/63/bc/fefac470bfd8cc3aaf11626ac7b7a34833a7962003de19c6987395b50ac4/wasmtime-51.0.0-py3-none-any.whl", hash = "sha256:e33711a78d289f98cb2302d494eed1f3498585dbdb8c6d86dbfe0c99b6b4bd4c", size = 8013550, upload-time = "2026-11-20T16:41:13.249Z" },
+    { url = "https://files.pythonhosted.org/packages/37/86/b15ec450e98047a9a468f6c883ebe3fba259ea6ddd2503f20aa450c3e957/wasmtime-51.0.0-py3-none-manylinux1_x86_64.whl", hash = "sha256:cb4a48bae3de3c0ca99a67e05debbe4bfe48bea7f25ac71ee42fb3fd681ef93c", size = 9533374, upload-time = "2026-11-20T16:41:18.629Z" },
+    { url = "https://files.pythonhosted.org/packages/71/a3/44a3ece3508bd475c20932bb5a7574126c9b68b1a2c41055c53f38b5c1e5/wasmtime-51.0.0-py3-none-manylinux2014_aarch64.whl", hash = "sha256:4c1ea115c98b1b0fe6dca5f7feb72691ec570fd153a6f9402920233118cacadb", size = 8546540, upload-time = "2026-11-20T16:41:20.655Z" },
+    { url = "https://files.pythonhosted.org/packages/bb/92/e77827cbeed83ba7838b17fda8620b1105545ed810d327f5885dfe7badd4/wasmtime-51.0.0-py3-none-musllinux_1_2_aarch64.whl", hash = "sha256:e830918bde48ba39c514de5e8fe4662ce2810ac9d82dc421daaf550fe7a7dd54", size = 8603496, upload-time = "2026-11-20T16:41:22.692Z" },
+    { url = "https://files.pythonhosted.org/packages/6d/be/46aa4d29e21e5e743d2918969177f8601af8c370fbf56a673d9f456d63e4/wasmtime-51.0.0-py3-none-musllinux_1_2_x86_64.whl", hash = "sha256:86f7e0d10facc02230a91531ecf09705a0ef81ef17cc96f5880d0655b9e95621", size = 9579305, upload-time = "2026-11-20T16:41:24.469Z" },
 ]
 
 [[package]]

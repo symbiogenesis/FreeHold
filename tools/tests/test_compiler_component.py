@@ -3,11 +3,13 @@
 
 import json
 import re
+import struct
+import tempfile
 from pathlib import Path
 
 from tests.harness import Case, ensure
 from vos import compiler_component as cc
-from vos import gallina
+from vos import gallina, wasm_oracle
 
 
 def _population_and_wrappers() -> None:
@@ -190,8 +192,53 @@ package "rocq-certirocq" {
         ensure(not accepted, f"{label} cannot claim the installed frozen producer")
 
 
+def _memory_vector() -> None:
+    ids = ("one", "two")
+    page = struct.pack("<6I", 0, 3, 12, 0, 1, 1)
+    result = wasm_oracle.vector(ids, 0, len(page), lambda start, end: page[start:end])
+    ensure(cc.decode(result, ids) == cc.Observation((True, False), 2), "complete vector and first failure")
+    try:
+        cc.decode('{"first_failure":0,' + result[1:], ids)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("ambiguous observation accepted")
+    for label, names, ptr, data, size in (
+        ("short", ids, 0, page[:-1], 24),
+        ("overrun", ids, 0, page, 23),
+        ("negative", ids, -12, page, 24),
+        ("misaligned", ids, 2, page, 24),
+        ("bad tag", ids, 0, b"\x01" + page[1:], 24),
+        ("bad Boolean", ids, 0, page[:4] + b"\x05" + page[5:], 24),
+        ("cycle", ids, 0, page[:8] + bytes(4) + page[12:], 24),
+        ("duplicate", ("one", "one"), 0, page, 24),
+        ("empty", (), 1, page, 24),
+        ("extra", ids[:1], 0, page, 24),
+        ("missing", ids, 12, page, 24),
+    ):
+        try:
+            wasm_oracle.vector(names, ptr, size, lambda start, end, data=data: data[start:end])
+        except ValueError:
+            continue
+        raise AssertionError(f"{label} vector accepted")
+
+
+def _wasmtime_files() -> None:
+    with tempfile.TemporaryDirectory(prefix="wasm-identity-") as directory:
+        root = Path(directory)
+        for name in ("__init__.py", "wasmtime.so"):
+            (root / name).write_bytes(b"original")
+        expected = wasm_oracle.binding_digest(root)
+        for name in ("__init__.py", "wasmtime.so", "extra.py"):
+            (root / name).write_bytes(b"changed")
+            ensure(wasm_oracle.binding_digest(root) != expected, f"hash binds {name}")
+            (root / name).write_bytes(b"original")
+
+
 def cases() -> list[Case]:
     return [Case("source-owned-component-wrappers", _population_and_wrappers),
             Case("component-coordinate-and-shape-refusals", _every_coordinate_and_shape),
+            Case("checked-wasm-vector-memory", _memory_vector),
+            Case("wasmtime-binding-and-native-bytes", _wasmtime_files),
             Case("declared-switch-and-prover-release", _declared_switch_and_prover_release),
             Case("frozen-oracle-source-and-patch-provenance", _frozen_oracle_provenance)]

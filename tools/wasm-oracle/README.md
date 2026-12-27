@@ -153,6 +153,51 @@ comparison's sources, producer identities, package export and command results.
 This is the finite authored-C reference comparison under the component contract;
 the remaining backend and refinement joins retain their existing owners.
 
+## Wasmtime trial
+
+The [candidate runner](run_wasmtime.py) uses the optional Linux `wasm` group.
+The pinned Node runner stays the default until both architectures pass the
+[trial contract](../../PLAN.md#dependency-consolidation-and-qualification).
+Use the same repository checkout and native `lane_root` as the
+[oracle build](#build-and-run). Keep the trial environment separate from
+the ordinary tooling environment.
+
+```sh
+export UV_PROJECT_ENVIRONMENT="$lane_root/wasm-trial/venv"
+export PYTHONPYCACHEPREFIX="$lane_root/pycache"
+uv run --project tools --locked --group wasm python3 tools/wasm-oracle/run_wasmtime.py --controls
+uv run --project tools --locked --group wasm python3 tools/wasm-oracle/run_wasmtime.py "$lane_root/wasm-oracle/demo.oracle_demo.wasm"
+```
+
+The scalar command prints `true` with status 0 or `false` with status 1.
+A refusal writes diagnostics to stderr and returns no Boolean. Append an
+ordered population JSON file to decode a compiled list instead. Each cell
+needs an aligned, in-bounds pointer, a valid tag and an exact Boolean.
+The [controls](../vos/wasm_controls.py#controls) compare both engines on
+synthetic modules and compare the decisions, module bytes and full page
+digests of the [imported-memory example](../../components/wasm-host/test/object_access.mjs).
+They also test traps, invalid modules, fuel exhaustion, excess memory and
+malformed values. Only that fixed example receives imported memory.
+
+For fresh complete vectors, activate the [oracle switch](#build-and-run)
+and use the [component inputs](#the-purecap-counterpart-ipc_oraclec-m12f)
+with a new native output directory.
+
+```sh
+uv run --project tools --locked --group wasm python3 tools/wasm-oracle/compare_component.py \
+    --trial-wasmtime --compiler /native/contained/ccomp \
+    --compiler-config /native/compcert.ini \
+    --model-snapshot "$lane_root/model-snapshot" --out "$lane_root/wasm-trial/component"
+```
+
+The comparison checks the installed Python and native module digests against
+the reviewed manylinux wheels before loading Wasmtime. It records interpreter,
+wheel, binding and lock identities and rechecks them at completion. The two
+engines must agree at every position for both the fresh positive and mask
+mutant. The candidate then faces the same target, crossed and corruption
+checks as the default runner. A resource refusal or an absent wheel fails
+the trial. This experiment supplies finite host evidence only.
+
 ## Keeping the VM under a long build
 
 An idle WSL utility VM can stop while a detached build or container is running.

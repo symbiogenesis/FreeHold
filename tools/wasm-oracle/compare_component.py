@@ -23,6 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from vos import asm, env, gallina, image, proof_staging, receipts, trace
 from vos import compiler_component as cc
 from vos import compiler_diff as cd
+from vos.jsonutil import unique_object
 
 # The switch the Wasm side compiles in by default, the oracle's declared one, and the
 # Rocq release its prover must report. K-117 reads both here.
@@ -62,6 +63,8 @@ def main() -> int:
     for name in ("compiler", "compiler-config", "model-snapshot", "out"):
         parser.add_argument("--" + name, required=True, type=Path)
     parser.add_argument("--switch", default=SWITCH)
+    parser.add_argument("--trial-wasmtime", action="store_true",
+                        help="require the optional Wasmtime controls and vector agreement with Node")
     parser.add_argument("--oracle-snapshot", type=Path,
                         help="candidate frozen opam export; defaults to the declared oracle snapshot")
     args = parser.parse_args()
@@ -101,6 +104,11 @@ def main() -> int:
         "tools/wasm-oracle/node.sh", "tools/vos/compiler_component.py", "tools/vos/compiler_diff.py",
         "tools/generated/dialect-table.json", "docs/implementation/contracts/compiler-component.md")]
     selected.append(oracle_snapshot)
+    candidate = [sys.executable, str(root / "tools/wasm-oracle/run_wasmtime.py")]
+    if args.trial_wasmtime:
+        selected.extend(root / name for name in (
+            "tools/wasm-oracle/run_wasmtime.py", "tools/wasm-oracle/run_demo.mjs",
+            "components/wasm-host/test/object_access.mjs", "tools/pyproject.toml", "tools/uv.lock"))
     selected += [root / name for name in proof_inputs]
     selected += sorted((root / "tools/vos").rglob("*.py"))
     sources = {str(path): sha(path) for path in selected}
@@ -111,7 +119,7 @@ def main() -> int:
     simulator = snapshot / "sail_riscv_sim"
     model_path = snapshot / "model-build.json"
     model_receipt_sha256 = sha(model_path)
-    model = json.loads(model_path.read_text())
+    model = json.loads(model_path.read_text(encoding="utf-8"), object_pairs_hook=unique_object)
     require(model.get("exit_code") == 0 and model.get("stages") ==
             {"configure": 0, "build": 0, "ctest": 0}, "model build did not pass")
     require(sha(simulator) == model["artifacts"]["c_emulator/sail_riscv_sim"], "model binary drift")
@@ -154,6 +162,11 @@ def main() -> int:
     node_sh = root / "tools/wasm-oracle/node.sh"
     node_probe = execute("node-identity", ["sh", str(node_sh), "-p", "process.execPath"], out)
     node = Path(node_probe.stdout.strip())
+    trial = None
+    if args.trial_wasmtime:
+        trial = execute("wasmtime-identity", [*candidate, "--identity"], out).stdout
+        tool_ids[sys.executable] = sha(Path(sys.executable))
+        execute("wasmtime-controls", [*candidate, "--controls"], out)
     tool_ids.update({str(node): sha(node), str(compiler): sha(compiler), str(simulator): sha(simulator),
                      str(config): sha(config), str(profile): sha(profile)})
     representation = prefix / "lib/coq/user-contrib/CertiRocq/CodegenWasm/LambdaANF_to_Wasm.v"
@@ -163,6 +176,7 @@ def main() -> int:
     declared = args.switch == SWITCH and oracle_snapshot == (root / SNAPSHOT).resolve()
     legacy = cc.legacy_oracle_snapshot(oracle_snapshot.read_text(encoding="utf-8"))
     save(producer / "identity.json", {"switch": args.switch, "tools": tool_ids,
+        "wasmtime": json.loads(trial, object_pairs_hook=unique_object) if trial is not None else None,
         "package_export_sha256": sha(producer / "packages.export"), "libraries_sha256": sha(producer / "libraries.json"),
         "oracle_snapshot": str(oracle_snapshot), "oracle_snapshot_sha256": sha(oracle_snapshot),
         "installed_metadata": str(installed_metadata),
@@ -207,6 +221,13 @@ def main() -> int:
         host = execute(label + "-wasm", [str(node), "--stack-size=10000000", str(root / "tools/wasm-oracle/run_vector.mjs"),
                                          str(wasm), str(out / "population.json")], stage)
         host_observation = cc.decode(host.stdout, ids)
+        if trial is not None:
+            alternate = execute(label + "-wasmtime", [*candidate, str(wasm), str(out / "population.json")], stage)
+            candidate_observation = cc.decode(alternate.stdout, ids)
+            cc.compare(host_observation, candidate_observation)
+            (stage / "wasmtime.json").write_text(alternate.stdout, encoding="utf-8", newline="\n")
+            # Exercise the candidate itself in all subsequent target and corruption comparisons.
+            host_observation = candidate_observation
         compiled = cd.compile_c([str(compiler), "-conf", str(config), "-fverifiedos-typed"], source, stage / "compiled")
         save(stage / "compile.json", cd.compiled_json(compiled))
         require(compiled.stream is not None and compiled.exit_code == 0, "component C lowering failed: " + compiled.diagnostics)
@@ -274,6 +295,9 @@ def main() -> int:
             pass
         else:
             raise ValueError(f"coordinate control survived: {i+1}")
+    if trial is not None:
+        require(execute("wasmtime-final", [*candidate, "--identity"], out).stdout == trial,
+                "Wasmtime installation changed during comparison")
     require(all(sha(Path(path)) == digest for path, digest in sources.items()), "source changed during comparison")
     for staged in proof_stages:
         staged.validate(root)
@@ -292,6 +316,7 @@ def main() -> int:
     require({str(path) for path in (root / "tools/vos").rglob("*.py")} <= set(sources),
             "tool source membership changed during comparison")
     save(out / "result.json", {"schema": "verifiedos-reference-component-comparison-v1", "passed": True,
+        "wasmtime_compared": trial is not None,
         "sources": sources, "proof_inputs": proof_inputs, "tools": tool_ids,
         "producer_identity_sha256": sha(producer / "identity.json"),
         "population_sha256": sha(out / "population.json"), "rows": rows, "cross_controls": cross_controls,
