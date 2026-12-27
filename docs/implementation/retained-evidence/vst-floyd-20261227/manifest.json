@@ -1,0 +1,38 @@
+{
+  "files": {
+    "kernel.log.gz": {
+      "bytes": 15065,
+      "encoding": "gzip",
+      "path": "kernel.log.gz",
+      "sha256": "2dc9c270bc40defcb66182acfce3116e9d0c99716a39b761c35631e7b0acc7c5",
+      "stored_bytes": 2306,
+      "stored_sha256": "0af1c0b8b27e009b4cbd1c62d5c5ff61b9fcba2307a7c1a559a52c99967aa014"
+    },
+    "proofauto.json": {
+      "bytes": 3412,
+      "encoding": "identity",
+      "path": "proofauto.json",
+      "sha256": "c72379e8b3a58521ba4fa3cffd1f900adce754287955cf733c4d6e59ef28fec9"
+    },
+    "proofauto.log.gz": {
+      "bytes": 15409,
+      "encoding": "gzip",
+      "path": "proofauto.log.gz",
+      "sha256": "06c4b3422cacc8523ab4ae5e9da832c50b8166187c3ac508d9134a7c02a66418",
+      "stored_bytes": 2434,
+      "stored_sha256": "662013fc6143d82b6ae7b4febeb28d5f27e6c5b53fcecb05b4017ca0d7df0144"
+    },
+    "result.json": {
+      "bytes": 5234,
+      "encoding": "identity",
+      "path": "result.json",
+      "sha256": "e31f0c07abe16427452e90c497606748731f9eb50c077fe5106b351748b943c4"
+    },
+    "switch.export": {
+      "bytes": 980,
+      "encoding": "identity",
+      "path": "switch.export",
+      "sha256": "aa96b857f68cdf41f0810e56c0fe5e60c5052a8fcb3b31bff0cd4edc8d6a54f0"
+    }
+  }
+}

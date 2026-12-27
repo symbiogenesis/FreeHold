@@ -299,9 +299,10 @@ and the `dune_109` and `dune_110` entries in
   a solver dry run on the proof candidate refused `coq-vst.2.17` because
   CompCert 3.18 requires Coq below 9.3. With `rocq-core.9.3.1` fixed, the
   solver accepted `coq-vst-zlist.2.13` and `coq-flocq.4.2.2` without changing
-  an installed version. Use the [private bundled CompCert route](../../docs/assurance/c-refinement-foundation-qualification.md#identity-containment-and-method)
-  in a separate switch. F-486 still requires a fresh VST build and recursive
-  check of the Floyd client.
+  an installed version. The [private bundled CompCert route](../../docs/assurance/c-refinement-foundation-qualification.md#identity-containment-and-method)
+  installed those prerequisites in a separate switch. The [recursive Floyd check](../../docs/assurance/checker-resolver-anomaly.md#recursive-floyd-check-on-rocq-931)
+  returned complete summaries for VST 2.17's `base` and `proofauto` modules.
+  The reported assumptions still need an independent review.
 - A private copy of the candidate contained switch reproduced its export
   before and after a focused check of the [Q39 matcher archive](../../docs/implementation/contained-compiler-port-decisions.md#qualification-and-reuse-verdict).
   The `rv64-linux` configuration required the existing `-ignore-coq-version`
