@@ -234,6 +234,14 @@ names, relevant lock, installation recipe, and reviewed opam or Verilator
 source identities. The model, proofs and RTL lanes save their Sail, Rocq and
 Verilator keys, respectively, after their installation probes pass.
 
+The [Verilator installer](../vos/cli/rtl.py#cmd_install) records the source
+archive digest and hashes of the driver and its sibling `verilator_bin`.
+Restores check both files before running the driver. Missing or stale receipts
+require a rebuild. Leave `VERILATOR_BIN`, `VERILATOR_TEST_FLAGS` and
+`VERILATOR_ROOT` unset. RTL commands ignore system copies on `PATH`.
+The receipt detects installation drift. Its integrity depends on the same
+trusted cache and local storage as the installed files.
+
 The [opam metadata owner](../vos/opam_client.py) pins archive bytes and the
 projected package trees. Bootstrap verifies prepared and restored metadata
 before installation, uses only the default repository for Sail, and gives

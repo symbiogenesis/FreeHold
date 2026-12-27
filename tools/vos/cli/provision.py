@@ -208,7 +208,7 @@ def _verilator() -> Found:
     """Probe the same project-local simulator that every RTL loop selects."""
     binary = rtl._verilator()
     if binary is None:
-        return Found(False, "no project Verilator or verilator on PATH")
+        return Found(False, "missing or invalid project Verilator installation")
     return _at_version((binary, "--version"), rtl.VERILATOR_PIN)
 
 

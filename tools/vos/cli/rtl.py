@@ -59,6 +59,7 @@ from vos import (
     socmap,
 )
 from vos.corpus import find_root
+from vos.jsonutil import unique_object
 
 # Pinned Verilator release built into a versioned project prefix.
 VERILATOR_PIN = "5.054"
@@ -71,6 +72,7 @@ VERILATOR_TAGS: dict[str, tuple[str, str]] = {
               "bbb60a403932a9f695cb6ff001ceb73de6ad9234"),
 }
 VERILATOR_HOW = "python tools/run.py rtl install"
+VERILATOR_RECEIPT = "verilator-install.json"
 VERILATOR_PREREQUISITES = ("autoconf", "bison", "flex", "g++", "make", "help2man")
 VERILATOR_PACKAGES = (*VERILATOR_PREREQUISITES, "libfl-dev")
 
@@ -185,25 +187,49 @@ def verilator_prefix() -> Path:
     return env.build_root() / "toolchains" / f"verilator-{VERILATOR_PIN}"
 
 
-def _installed_verilator() -> str | None:
-    """Return the project-local Verilator binary path if its install receipt matches `VERILATOR_SHA256`."""
-    local = verilator_prefix() / "bin" / "verilator"
-    receipt = verilator_prefix() / "source.sha256"
-    if (local.is_file() and receipt.is_file()
-            and receipt.read_text(encoding="utf-8").strip() == VERILATOR_SHA256):
-        return str(local)
-    return None
+def _verilator_paths() -> tuple[Path, Path]:
+    prefix = verilator_prefix()
+    driver = prefix / "bin" / "verilator"
+    engine = driver.with_name("verilator_bin")
+    if any(path.is_symlink() for path in (prefix, driver.parent, driver, engine, prefix / VERILATOR_RECEIPT)):
+        raise ValueError(f"{prefix}: linked Verilator installation")
+    if any(os.environ.get(name) for name in ("VERILATOR_BIN", "VERILATOR_TEST_FLAGS", "VERILATOR_ROOT")):
+        raise ValueError("unset VERILATOR_BIN, VERILATOR_TEST_FLAGS and VERILATOR_ROOT for the pinned installation")
+    return driver, engine
+
+
+def _verilator_identity() -> dict[str, str]:
+    driver, engine = _verilator_paths()
+    for path in (driver, engine):
+        if not path.is_file() or not os.access(path, os.X_OK):
+            raise ValueError(f"{path}: expected an executable file")
+    return {"version": VERILATOR_PIN, "source_sha256": VERILATOR_SHA256,
+            "driver_sha256": receipts.digest(driver), "engine_sha256": receipts.digest(engine)}
+
+
+def _verified_verilator() -> dict[str, str]:
+    identity = _verilator_identity()
+    receipt = verilator_prefix() / VERILATOR_RECEIPT
+    if json.loads(receipt.read_text(encoding="utf-8"), object_pairs_hook=unique_object) != identity:
+        raise ValueError(f"{receipt}: Verilator installation changed")
+    return identity
 
 
 def _verilator() -> str | None:
-    """Return the project-installed Verilator binary or fall back to `PATH`."""
-    return _installed_verilator() or shutil.which("verilator")
+    """Check both files before allowing even a version probe."""
+    try:
+        _verified_verilator()
+    except (OSError, ValueError):
+        return None
+    return str(verilator_prefix() / "bin" / "verilator")
 
 
 def _verilator_version(binary: str) -> str:
     """Return the bare version string reported by `binary --version`."""
     done = subprocess.run([binary, "--version"], capture_output=True, encoding="utf-8",
-                          errors="replace", check=False)
+                          errors="replace", check=False, timeout=30)
+    if done.returncode:
+        return ""
     found = re.search(r"Verilator\s+(\d+\.\d+)", done.stdout)
     return str(found.group(1)) if found else done.stdout.strip()
 
@@ -212,7 +238,7 @@ def _require_verilator(out: list[str]) -> str | None:
     """Return the Verilator binary if installed at `VERILATOR_PIN`, else append an error to `out`."""
     binary = _verilator()
     if binary is None:
-        out.append(f"FAIL verilator is not installed; {VERILATOR_HOW}")
+        out.append(f"FAIL no verified project Verilator installation; {VERILATOR_HOW}")
         return None
     version = _verilator_version(binary)
     if version != VERILATOR_PIN:
@@ -239,8 +265,12 @@ def cmd_install(args: argparse.Namespace) -> int:
     """Build and install the pinned Verilator release into `verilator_prefix()`."""
     prefix = verilator_prefix()
     with env.hold_lock(prefix, "Verilator installation"):
-        binary = prefix / "bin" / "verilator"
-        if bool(_installed_verilator()) and _verilator_version(str(binary)) == VERILATOR_PIN:
+        try:
+            binary, _ = _verilator_paths()
+        except ValueError as error:
+            print(f"FAIL Verilator installation: {error}")
+            return 1
+        if _verilator() and _verilator_version(str(binary)) == VERILATOR_PIN:
             print(f"ok verilator {VERILATOR_PIN} at {binary}")
             return 0
         missing = [name for name in VERILATOR_PREREQUISITES if not bool(shutil.which(name))]
@@ -255,6 +285,7 @@ def cmd_install(args: argparse.Namespace) -> int:
                   "apt-get install -y --no-upgrade --no-install-recommends "
                   + " ".join(VERILATOR_PACKAGES))
             return 1
+        (prefix / VERILATOR_RECEIPT).unlink(missing_ok=True)
         (prefix / "source.sha256").unlink(missing_ok=True)
         lane_root = env.lane_root(env.lane_of(find_root()))
         work = lane_root / f"verilator-{VERILATOR_PIN}-source"
@@ -278,13 +309,15 @@ def cmd_install(args: argparse.Namespace) -> int:
                     if code:
                         print(f"FAIL {argv[0]} exited {code}; see {log_path}")
                         return 1
-        except (OSError, ValueError, tarfile.TarError) as error:
+            identity = _verilator_identity()
+            if _verilator_version(str(binary)) != VERILATOR_PIN:
+                raise ValueError(f"{binary} did not report Verilator {VERILATOR_PIN}")
+            if _verilator_identity() != identity:
+                raise ValueError("Verilator changed during its version probe")
+            receipts.write(prefix / VERILATOR_RECEIPT, identity)
+        except (OSError, ValueError, tarfile.TarError, subprocess.SubprocessError) as error:
             print(f"FAIL Verilator installation: {error}")
             return 1
-        if _verilator_version(str(binary)) != VERILATOR_PIN:
-            print(f"FAIL {binary} did not report Verilator {VERILATOR_PIN}")
-            return 1
-        (prefix / "source.sha256").write_text(VERILATOR_SHA256 + "\n", encoding="utf-8")
         print(f"ok verilator {VERILATOR_PIN} at {binary}")
         return 0
 
@@ -1064,7 +1097,8 @@ def _execution_inputs(root: Path, sources: tuple[str, ...]) -> dict[str, object]
     revisions = {name: subprocess.run(["git", "-C", str(root / name), "rev-parse", "HEAD"],
                                       capture_output=True, text=True, check=True).stdout.strip()
                  for name in (".", CORE, PRIM_UPSTREAM)}
-    return {"revisions": revisions, "verilator": VERILATOR_PIN, "fetch": "canonical-32",
+    return {"revisions": revisions, "verilator": VERILATOR_PIN, "installation": _verified_verilator(),
+            "fetch": "canonical-32",
             "sources": {rel: receipts.digest(root / rel) for rel in owners}}
 
 
