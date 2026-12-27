@@ -3,6 +3,7 @@
 
 import json
 from pathlib import PurePosixPath
+from unittest.mock import patch
 
 from tests.harness import Case, ensure
 from vos import holdfast_native_copy as copy
@@ -122,10 +123,57 @@ def _corruption() -> None:
             raise AssertionError(f"missed byte change at {offset}")
 
 
+def _live_ids() -> None:
+    report = copy._scan_checks(None)
+    ensure(report["overfull"] == 191 and report["absent"] == 65 + 251 and report["found"] == 64 + 5,
+           "the scan must cover every counter distance, slot and state code")
+    ensure(report["reads"] == 5 * (sum(range(65)) + 64 * 64) + 5 * 15 + 251 * 11,
+           "overfull and Free cases must skip ID loads")
+    # The match at slot 63 must not skip the next two records.
+    with (patch.object(copy, "_scan_cases", return_value=[(3, 63, 3, True)]),
+          patch.object(Machine, "call", return_value=True)):
+        try:
+            copy._scan_checks({})
+        except ValueError as error:
+            ensure("ordered arena accesses" in str(error), str(error))
+        else:
+            raise AssertionError("accepted a correct verdict without scan reads")
+    with (patch.object(copy, "_scan_cases", return_value=[(65, 64, 3, True)]),
+          patch.object(Machine, "call", return_value=False)):
+        try:
+            copy._scan_checks({})
+        except ValueError as error:
+            ensure("live ID mismatch" in str(error), str(error))
+        else:
+            raise AssertionError("overfull ring reported an available ID")
+
+
+def _service_boundary() -> None:
+    trial = copy._Trial({}, cursor=255)
+    payload = b""
+    for call in copy._round_trip():
+        events = trial.predict(call)
+        if not call.accepted:
+            ensure(all(event[0] == "R" for event in events), "a refusal must leave memory unchanged")
+        if call.name == "Submit" and call.case == "last-slot":
+            payload = call.source
+            ensure(len(payload) == 4096 and trial.ring["Produced"] == 0, "expected a full final slot")
+        if call.name == "Take" and call.case == "last-slot":
+            ensure(trial.ring == {"Generation": 1, "Produced": 0, "Consumed": 0},
+                   "a busy generation changed across wrap")
+            src, dst = copy._SRC.base, copy._DST.base
+            ensure(trial.arena[src:src + 4096] == bytes(x ^ 255 for x in payload)
+                   and trial.arena[dst:dst + 4096] == payload and trial.arena[dst + 4096] == 0xA5,
+                   "retrieval must preserve the replacement and the suffix")
+    ensure(trial.ring == {"Generation": 2, "Produced": 1, "Consumed": 1}, "generation reinitialization")
+
+
 def cases() -> list[Case]:
     return [
         Case("holdfast-native-copy-frozen-caller", _caller),
         Case("holdfast-native-copy-wrap-and-reclaim", _wrap),
         Case("holdfast-native-copy-refusal-accesses", _refusals),
         Case("holdfast-native-copy-observation-corruption", _corruption),
+        Case("holdfast-native-copy-live-id-accesses", _live_ids),
+        Case("holdfast-native-copy-generation-and-maximum-round-trip", _service_boundary),
     ]

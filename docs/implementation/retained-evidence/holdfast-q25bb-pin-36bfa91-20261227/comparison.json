@@ -1,0 +1,107 @@
+{
+  "driver_path": "tools/vos/holdfast_pin_replay.py",
+  "driver_sha256": "faca288d2371c3b5da5196ec7dddca1acea6f81a24f961bdf683467597364b74",
+  "fixed_development_join": {
+    "public_abi_offsets": {
+      "vos_copy_init": 4808,
+      "vos_copy_init_generation": 4812,
+      "vos_copy_notify": 5340,
+      "vos_copy_poll": 5392,
+      "vos_copy_prepare_sleep": 5108,
+      "vos_copy_submit": 4880,
+      "vos_copy_submit_batch": 5148,
+      "vos_copy_take": 5020
+    },
+    "service_rx_bytes": 5436,
+    "service_rx_sha256": "47c9ba774c0a27c26797f1fcc915305b9e95a25039c538e07032b25ddfdd9802"
+  },
+  "frozen_source_revision": "498127d6be3d1a70581ba4a9cc025c2d923e66f7",
+  "holdfast_local_qualification": {
+    "axioms": [],
+    "compcert_assembly_sha256": "c89343c84283c64f28ccd1a6c471534fdf16e53613721fcea61eb99a2a0fcb1a",
+    "fault_controls": [
+      "corrupted_untouched_suffix",
+      "mutated_refusal_output",
+      "mutated_staged_prefix",
+      "wrong_payload_boundary"
+    ],
+    "holdfast_adapter_sha256": "1e73999bd908e437a10f5eb34e3312ab0b71d83d9a7289f92cab58dafa61138d",
+    "laws_source_sha256": "8e25b5d00ac9a217d69afcc5ae25929316f18c42b19778471cb47bf20b8bee9d",
+    "live_id_binding": {
+      "binding_sha256": "0729a4a88e92e310d2bc622fa51b7842f7524a0b3a46885cd669851bcddb2f4b",
+      "laws_sha256": "8e25b5d00ac9a217d69afcc5ae25929316f18c42b19778471cb47bf20b8bee9d",
+      "rocq_replayed": true,
+      "theorems": [
+        "CopyLiveIdBinding.authored_live_id_scan_exact",
+        "CopyLiveIdBinding.authored_live_id_scan_membership"
+      ]
+    },
+    "matching_gallina_sha256": "1180f6527c999dbeee8424710c645904eb4322625c12a5ca28437eee7d7c8f2d",
+    "purecap_footprint": {
+      "current_retired": 13735,
+      "current_text_bytes": 12988,
+      "previous_retired": 15512,
+      "previous_text_bytes": 12896,
+      "receipt_sha256": "ce22e80a6cdaec1b8d187ff352ba335b0001ad2cd34b5aba9be0f4a6d24ad014"
+    },
+    "receipt_sha256": "1d98f4e95bdb1ed8aa3380606bc2ac8b77737ecc3c0981e84bd8b27d4679f52b",
+    "revised_adapter_target_replay": {
+      "compcert_replayed": true,
+      "footprint_assembly_sha256": "1b72495117f32a431cee44f11944d0ad574f3681a6834b4b8c650b91cf8d4bfe",
+      "footprint_fault_controls": [
+        "mutate_staging_on_refused_submit",
+        "read_caller_on_refused_submit",
+        "read_past_accepted_submit",
+        "scan_all_physical_slots",
+        "scan_only_oldest_live_id",
+        "write_dest_on_refused_take",
+        "write_past_accepted_take"
+      ],
+      "installed_admission_claimed": false
+    },
+    "theorems": 15
+  },
+  "holdfast_package_cases": {
+    "checked_claims": 111,
+    "kernel_assumptions": [],
+    "receipt_sha256": "9fd2310d8ed58d31f9d1ba982e3d875b96ca06dca31b8f55321410084005619f"
+  },
+  "holdfast_retained_native_caller": {
+    "abi_sha256": "132bcda8c6e4a89ac4432ba96a184b948c11b6e6aa721d8d159760631cdbfcc1",
+    "caller_object_sha256": "32d596116c711261bbd445467b6c123b85a7c980b6d81fc0edaf7137147909c0",
+    "independent_stale_provider_lock_log_sha256": "402dd89f04b9e7dd02299a0efb14ffdb8e27d325eccb13e58e3a3b3ccd1bd77c",
+    "provider_lock_sha256": {
+      "original": "9ed6a626c0b1d31d0c1ddbcdfc65d3f84026c9c1a9b87154d025296f2e55d09b",
+      "reordered": "4e7d6941456ad903fe08ab0a0577bcd3b89bace37f10409d614f7aea8e978873"
+    },
+    "receipt_sha256": "8417417356da516a7e4007486171a9d5b100cc82452374265d5684fe8a350027"
+  },
+  "holdfast_revision": "36bfa917324e3dab62120d51f4c0c2745f001fac",
+  "holdfast_toolchain_tree": "0ae5e0449b97d67fac3df71b27ded3ff3ec98a8e",
+  "installed_entry": null,
+  "matching_native_exit_comparisons": 5,
+  "matching_target_elfs_and_normalized_traces": 16,
+  "prepared_outputs_matched": 9,
+  "previous_holdfast_revision": "aa48543fece6fe04ce1ec7507e23d0523fdef050",
+  "previous_manifest": {
+    "path": "docs/implementation/retained-evidence/holdfast-q25bb-pin-aa48543-20261224/manifest.json",
+    "sha256": "ceb4ef35d0a3c2595290ca6415aec4cfdd4f1c7dc7c7e20aca1b1283430b8a6e"
+  },
+  "production_admission": false,
+  "qualified_producer": false,
+  "replay_mode": "full",
+  "schema": "verifiedos-holdfast-q25bb-development-comparison/1",
+  "stale_pin_refusal": "report: HoldFast revision differs from requested pin",
+  "standalone_c17_syntax_exit": 0,
+  "trial_acceptance": false,
+  "unchanged_accounting_threshold_section_sha256": "8a0668eea0befe0cbdcf0aa2cff98b78895ffd01e188ccf010b44b62725c9736",
+  "unchanged_holdfast_client_closure_sha256": {
+    "tools/tests/fixtures/q25bb-copy-client.c": "c7aa335602bc1512892c571459226a6d9d164eda8e4f6e057414a67dfb683e44",
+    "tools/tests/fixtures/q25bb-copy-client.h": "7820ab3f57345e0d3c5bb0abc360e470493e572dfde9e2309c78b6b050c2c41d",
+    "tools/toolchain/__init__.py": "f14fef61105551cc33ea75571d218b3e1e621fcb8295e39fb6832b4c3cfa9668",
+    "tools/toolchain/cli/__init__.py": "17ff0024beb07efdcf02b9515e3ce504c779a491aea965d395495c7e4ab152b9",
+    "tools/toolchain/cli/holdfast_copy_trial.py": "04636ff1d27396aa6999cc075163ff3e8aadb18639da2b15c80ea7f48c107df2",
+    "tools/toolchain/hashing.py": "2dfd8149abc8dae56dc5c51f4ac1be0951862e09b49f1ada28b6320dfbbb11cc"
+  },
+  "verifiedos_validation_revision": "f2e81d85bb23b3462ec0f2ce5f4b136291f18af4"
+}

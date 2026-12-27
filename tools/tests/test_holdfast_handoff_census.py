@@ -164,7 +164,7 @@ def _reconstruction_census() -> None:
     reject(handoff, "source_closure")
     closure = handoff["source_closure"]
     del closure["tools/toolchain/verifiedos_handoff.py"]
-    closure.update(holdfast_handoff_census.PACKET_SUCCESS_SOURCES)
+    closure.update(holdfast_handoff_census.PACKET_INSTANCE_SOURCES)
     pools = handoff["local_producers"]["Q25bx"]["live_check"]
     pools.update({"case_count": 5, "rocq_replayed": True})
     loan = handoff["local_producers"]["Q25fg"]
@@ -285,6 +285,10 @@ def _native_export_transition() -> None:
     ensure(not success(holdfast_handoff_census.COVERAGE_REVISION), "first inventory predates success execution")
     for revision in (holdfast_handoff_census.PACKET_SUCCESS_REVISION, "1" * 40):
         ensure(success(revision), "new pins require writer, copy and publication proofs")
+    instance = holdfast_handoff_census.requires_packet_instance
+    ensure(not instance(holdfast_handoff_census.PACKET_SUCCESS_REVISION), "success predates instantiated operations")
+    for revision in (holdfast_handoff_census.PACKET_INSTANCE_REVISION, "1" * 40):
+        ensure(instance(revision), "new pins require the checked instance and all protected exits")
     for requires in (holdfast_handoff_census.requires_packet_loop, holdfast_handoff_census.requires_slots):
         ensure(not requires(handoff["git_revision"]), "first schema 2 pin predates the new replays")
         ensure(requires("1" * 40), "future pins must retain the caller, loop and slot checks")

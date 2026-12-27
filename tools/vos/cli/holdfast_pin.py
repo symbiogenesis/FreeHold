@@ -64,6 +64,13 @@ def _cmd_check(root: Path) -> int:
     return 0
 
 
+def _check_protected_code(history_rx: object, package_rx: object) -> None:
+    """Bind the executable seen in every protected history to the selected fixed package."""
+    if (not isinstance(history_rx, str) or not holdfast_pin._HEX64_RE.fullmatch(history_rx)
+            or package_rx != history_rx):
+        raise ValueError("protected packet history executable differs from the fixed package")
+
+
 def _cmd_readiness(root: Path, args: argparse.Namespace) -> int:
     scorecard = holdfast_readiness.verify_active_pin(root)
     pin = holdfast_pin.load_pin(root)
@@ -103,6 +110,14 @@ def _cmd_readiness(root: Path, args: argparse.Namespace) -> int:
         scorecard["ready_locally"].extend(
             ("q25ba_retained_fixed_package_metadata", "q25dd_native_ir_observations", "q25dd_retained_execution")
         )
+        if "protected_history" in scorecard.get("readiness_audits", {}):
+            _check_protected_code(
+                scorecard["readiness_audits"]["protected_history"]["rx_sha256"],
+                scorecard["development_route"]["packet_package"]["rx_sha256"],
+            )
+            scorecard["ready_locally"].append("q25ba_protected_histories_match_fixed_package")
+        if "service_projection_sha256" in native:
+            scorecard["ready_locally"].append("q25dd_service_control_flow_proof")
         if "packet_projection_sha256" in native:
             scorecard["ready_locally"].extend(("q25dd_packet_execution_proof", "q25dd_payload_round_trip_proof"))
     if args.portable_bundle:
@@ -359,6 +374,7 @@ def _cmd_replay(root: Path, args: argparse.Namespace) -> int:
         fresh=args.fresh,
         prepared_pilot=args.prepared_pilot,
         prepared_header_sha256=args.prepared_header_sha256,
+        prepared_history_sha256=args.prepared_history_sha256,
     )
     print(json.dumps({
         "previous_revision": staged["previous_revision"],
@@ -370,12 +386,11 @@ def _cmd_replay(root: Path, args: argparse.Namespace) -> int:
 
 
 def _cmd_publish(root: Path, args: argparse.Namespace) -> int:
-    from vos import holdfast_pin_replay
+    from vos import holdfast_pin_replay, holdfast_staging
 
-    staging = Path(args.staging)
-    if not staging.is_absolute():
-        staging = root / staging
-    summary = holdfast_pin_replay.publish_staged(root, staging, keep_staging=args.keep_staging)
+    paths = [root / path for path in args.staging]
+    with holdfast_staging.joined(root, paths) as staging:
+        summary = holdfast_pin_replay.publish_staged(root, staging, keep_staging=args.keep_staging)
     print(json.dumps(summary, indent=2, sort_keys=True))
     return 0
 
@@ -568,8 +583,14 @@ def main(argv: list[str] | None = None) -> int:
         help="with --prepared-pilot, check the separately reviewed packet-header.json beside the pilot directory",
     )
 
+    p_replay.add_argument(
+        "--prepared-history-sha256",
+        help="with --prepared-pilot, check protected-history.json beside the pilot and the original Sail runs",
+    )
+
     p_publish = sub.add_parser("publish", help="publish staged replay bundles on the host and sync pin/docs")
-    p_publish.add_argument("--staging", required=True, help="path to staging.json from `holdfast-pin replay`")
+    p_publish.add_argument("--staging", required=True, action="append",
+                           help="replay manifest (repeat to join all three scopes from one staging directory)")
     p_publish.add_argument("--keep-staging", action="store_true", help="keep staging directory under out/")
 
     p_update = sub.add_parser(
