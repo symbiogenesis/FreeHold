@@ -14,6 +14,7 @@ Subcommands:
 - `block-image-check`: run the RTL block device against the synchronous host image.
 - `device-port-check`: exercise mapped UART, persistent block and revocation transactions.
 - `scalar-bus-check`: exercise ordered SRAM, DTB and device access across AXI channels.
+- `soc-io-compare`: compare the full DTB reservation and IO behavior with a focused Sail build.
 - `scalar-shim-check`: verify the imported AXI shim's tag, channel and response bindings.
 - `vectors` / `crosscheck`: emit capability-format vectors from Sail and replay them through
   `rtl/vos_cheri_pkg.sv`.
@@ -592,22 +593,55 @@ def cmd_scalar_bus_check(_args: argparse.Namespace) -> int:
     return _mapped_bench(scalar_bus=True)
 
 
+def _soc_top_inputs(root: Path) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    from vos import rtl_soc_top
+    if (root / device_regs.UART_MODEL).read_text(encoding="utf-8") != device_regs.sail_uart(root):
+        raise ValueError("Sail UART constants differ from the checked device package")
+    if (root / device_regs.UART).is_file():
+        _check_device_registers(root)
+    else:
+        rtl_soc_top.check_generated_registers(root)
+    bundle = sailbundle.load(root)
+    _check_soc_map(root, bundle)
+    flags, args = _port_fixture(root, socmap.revocation_size(root, bundle))
+    return flags, (*args, *_dtb_window(root))
+
+
+def cmd_soc_io_compare(options: argparse.Namespace) -> int:
+    """Load the same generated DTB into the Sail simulator and the full-sized ROM."""
+    from vos import io_compare, rtl_soc_top, simulator_build
+    root = find_root()
+    build = Path(options.focused_build).resolve()
+    sim = build / "build" / simulator_build.ARTIFACT
+    receipt = build / "simulator-build.json"
+    try:
+        flags, args = _soc_top_inputs(root)
+        work = _equiv_dir(env.load())
+        checked = simulator_build.read(root, sim, receipt)
+        with tempfile.TemporaryDirectory(prefix="dtb-", dir=work) as tmp:
+            blob = io_compare.run_sail(root, sim, Path(tmp), int(args[-2]), int(args[-1]))
+            digest = receipts.digest(blob)
+            result = _image_bench(root, "vos_scalar_soc_top", rtl_soc_top.soc_top_sources(),
+                                  flags=flags, args=(*args, str(blob)))
+            if result:
+                return result
+            if receipts.digest(blob) != digest or simulator_build.read(root, sim, receipt) != checked:
+                raise ValueError("changed DTB or Sail inputs during comparison")
+    except (OSError, ValueError, TypeError, KeyError, sailbundle.BundleError, subprocess.SubprocessError) as error:
+        print(f"FAIL soc-io-compare: {error}")
+        return 1
+    print(f"ok soc-io-compare: shared blob SHA-256 {digest}")
+    return 0
+
+
 def cmd_soc_top_check(_args: argparse.Namespace) -> int:
     """Exercise the core-facing scalar SoC top and kill compiled DTB/routing mutants."""
     from vos import rtl_soc_top
     root = find_root()
     try:
-        mocha_uart = root / "upstream/mocha/hw/vendor/lowrisc_ip/ip/uart/rtl/uart_reg_pkg.sv"
-        if mocha_uart.is_file():
-            _check_device_registers(root)
-        else:
-            rtl_soc_top.check_generated_registers(root)
-        bundle = sailbundle.load(root)
-        _check_soc_map(root, bundle)
-        flags, args = _port_fixture(root, socmap.revocation_size(root, bundle))
-        dtb_base, dtb_end = _dtb_window(root)
-        args += (dtb_base, dtb_end)
-        flags += (f"-GDtbBase=64'd{dtb_base}",)
+        flags, args = _soc_top_inputs(root)
+        # A short provider exercises missing-word refusals inside the decoded range.
+        flags += ("-GDtbWords=16",)
     except (OSError, ValueError, sailbundle.BundleError) as error:
         print(f"FAIL soc-top inputs: {error}")
         return 1
@@ -1512,6 +1546,7 @@ COMMANDS: cli.Table = {
     "device-port-check": (cmd_device_port_check, "exercise mapped UART, persistent block and revocation transactions"),
     "scalar-bus-check": (cmd_scalar_bus_check, "exercise ordered scalar SRAM, DTB and device transactions"),
     "soc-top-check": (cmd_soc_top_check, "exercise scalar SoC top with DTB ROM, devices, and RTL mutants"),
+    "soc-io-compare": (cmd_soc_io_compare, "compare generated DTB and IO cases on Sail and the RTL bus"),
     "scalar-shim-check": (cmd_scalar_shim_check, "exercise the imported AXI shim on the scalar bus"),
     "vectors": (cmd_vectors,
                 "the model's own answers about the capability format, as text"),
@@ -1534,6 +1569,9 @@ def _flags(name: str, sub: argparse.ArgumentParser) -> None:
     if name == "install":
         sub.add_argument("--jobs", type=cli.positive_int, metavar="N",
                          help="worker override (default: available CPUs limited by memory)")
+    if name == "soc-io-compare":
+        sub.add_argument("--focused-build", type=Path, required=True,
+                         help="native output of model simulator for this checkout")
     if name == "filelist":
         sub.add_argument("--show", action="store_true",
                          help="print the composed list itself, entry by entry")
