@@ -120,6 +120,11 @@ add_executable(block_receipt "block_receipt.cpp" "../../c_emulator/blkdev_image.
 target_include_directories(block_receipt PRIVATE "../../c_emulator")
 add_test(NAME "block_receipt" COMMAND $<TARGET_FILE:block_receipt>)
 
+add_executable(memory_dump "memory_dump.cpp")
+target_include_directories(memory_dump PRIVATE "../../c_emulator")
+target_link_libraries(memory_dump PRIVATE sail_runtime)
+add_test(NAME "memory_dump" COMMAND $<TARGET_FILE:memory_dump>)
+
 add_executable(elf_loader_test "elf_loader.cpp")
 target_link_libraries(elf_loader_test PRIVATE riscv_model_support)
 add_test(NAME "elf_loader" COMMAND $<TARGET_FILE:elf_loader_test>)
