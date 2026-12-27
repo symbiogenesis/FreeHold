@@ -129,15 +129,18 @@ def _displacements() -> None:
 def _replay(name: str, source: str) -> tuple[execution.Program, list[str], bytes]:
     path = TOOLS.parent / f"docs/implementation/retained-evidence/r1b-{name}-20261227/{name}.json"
     arm = json.loads(retained_evidence.read_record(path))["runs"][name]
-    wire = ("\n".join(arm["frame"]) + "\n").encode("ascii")
+    frame = [str(row) for row in arm["frame"]]
+    bus = [str(row) for row in arm["bus"]]
+    ensure(frame == arm["frame"] and bus == arm["bus"], "non-text observation")
+    wire = ("\n".join(frame) + "\n").encode("ascii")
     golden = rtltrace.decode_v2(wire).records
     ensure(trace.CommitDigest(golden).hexdigest() == arm["reference_sha256"], f"changed {name} path")
     assembler = asm.Assembler(source, f"{name}.s")
     sections, symbols, entry = assembler.assemble()
     program = execution.Program(name, image.elf_bytes(sections, symbols, entry),
                                 symbols["tohost"][1], symbols["halt"][1], golden)
-    execution._observations(program, "\n".join(arm["bus"]), False)
-    return program, arm["bus"], wire
+    execution._observations(program, "\n".join(bus), False)
+    return program, bus, wire
 
 
 def _prediction_replay() -> None:
