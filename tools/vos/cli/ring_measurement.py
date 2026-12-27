@@ -11,7 +11,7 @@ from vos import corpus
 from vos import ring as ring_owner
 from vos.receipts import file_digests
 from vos.ring_measurement import SCOPE, analyze, project_scalar
-from vos.roster_measurement import read_inputs
+from vos.roster_measurement import join_allocation, read_inputs
 
 
 def _display(value: str) -> str:
@@ -21,7 +21,8 @@ def _display(value: str) -> str:
 
 def _evidence(report: dict[str, object]) -> None:
     for field in ("identity", "capture_sha256", "expected_identity_sha256",
-                  "declaration_sha256", "sources_sha256", "policy_sha256", "bursts_sha256"):
+                  "declaration_sha256", "sources_sha256", "policy_sha256", "bursts_sha256",
+                  "allocation_capture_sha256", "allocation_expected_identity_sha256"):
         if field in report:
             print(f"  {field}: {json.dumps(report[field], sort_keys=True)}")
 
@@ -47,13 +48,56 @@ def _project_scalar(argv: list[str]) -> int:
     return 0
 
 
+def _replay_copy(argv: list[str]) -> int:
+    from vos import roster_measurements_runner as runner
+
+    parser = argparse.ArgumentParser(
+        suggest_on_error=True, prog="run.py ring-measurement --replay-copy",
+        description="Replay the standalone copy traces against trial bounds over one workload period.",
+    )
+    parser.add_argument("--sweep-budget-ticks", required=True, type=int, help="trial scan allowance in CLINT ticks")
+    parser.add_argument("--quarantine-bytes", required=True, type=int, help="trial quarantine capacity in bytes")
+    parser.add_argument("--json", action="store_true", help="include identities and complete analyzer reports")
+    args = parser.parse_args(argv)
+    try:
+        trial = runner.Trial(args.sweep_budget_ticks, args.quarantine_bytes)
+        report = runner.analyze_retained_captures(corpus.find_root(), trial)
+        rendered = json.dumps(report, indent=2)
+    except (OSError, TypeError, ValueError, RecursionError) as error:
+        if args.json:
+            print(json.dumps({"verdict": "malformed", "reason": str(error), "milestone_acceptance": "open"}))
+        else:
+            print(f"FAIL copy replay: {_display(str(error))}", file=sys.stderr)
+        return 2
+    if args.json:
+        print(rendered)
+    else:
+        print(f"{'ok' if report['within_trial_limits'] else 'FAIL'} standalone copy trial, roster acceptance open")
+        for name, item in report["placements"].items():
+            domain = item["allocation"]["domains"][0]
+            queue = item["ring"]["rings"][0]
+            print(f"  {name}: swept {domain['swept_capability_bytes_total']} bytes in "
+                  f"{domain['sweep_ticks_total']}/{trial.sweep_budget_ticks} ticks, quarantine "
+                  f"{domain['quarantine_peak_bytes']}/{trial.quarantine_capacity_bytes} bytes, queue "
+                  f"{queue['queue_high_water']}/{queue['capacity']}, peak charge "
+                  f"{queue['max_activation_cost']}/{queue['slot_budget']} declaration units")
+            for size, policy in item["matched_policies"].items():
+                print(f"    batch {size}: {policy['requests']} matched requests, {policy['visits']} visits, "
+                      f"{policy['visit_ticks']} visit ticks, {policy['notifications']} notifications")
+            for finding in (*item["allocation"]["findings"], *item["ring"]["findings"]):
+                print(f"    {_display(finding)}")
+    return 0 if report["within_trial_limits"] else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     args_list = sys.argv[1:] if argv is None else argv
+    if args_list[:1] == ["--replay-copy"]:
+        return _replay_copy(args_list[1:])
     if args_list[:1] == ["--project-scalar"]:
         return _project_scalar(args_list[1:])
     parser = argparse.ArgumentParser(
         suggest_on_error=True, prog="run.py ring-measurement", description=__doc__,
-        epilog="Use --project-scalar --help to project a bounded scalar copy-ring replay.",
+        epilog="Use --project-scalar --help for one ring or --replay-copy --help for both retained measurements.",
     )
     parser.add_argument("capture", type=Path, help="ring capture JSON under roster-measurement")
     parser.add_argument("--expected-identity", type=Path, required=True,
@@ -61,15 +105,22 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--json", action="store_true", help="emit identities, accounting and exact rates")
     parser.add_argument("--bursts", type=Path, help="isolated partial-batch observations")
     parser.add_argument("--policy", type=Path, help="independently bound burst profiles and tick limits")
+    parser.add_argument("--allocation-capture", type=Path,
+                        help="also check a teardown capture from the same roster and observation window")
+    parser.add_argument("--allocation-expected-identity", type=Path,
+                        help="independent expected identity of the allocation capture")
     args = parser.parse_args(args_list)
     if (args.bursts is None) != (args.policy is None):
         parser.error("--bursts and --policy must be supplied together")
+    if (args.allocation_capture is None) != (args.allocation_expected_identity is None):
+        parser.error("--allocation-capture and --allocation-expected-identity must be supplied together")
     root = corpus.find_root()
     report: dict[str, object] = {"scope": SCOPE, "milestone_acceptance": "open"}
     try:
         sources = file_digests(root, (
             "tools/vos/ring_measurement.py", "tools/vos/jsonutil.py",
             *(("tools/vos/ring_bursts.py",) if args.bursts is not None else ()),
+            *(("tools/vos/allocation_churn.py",) if args.allocation_capture is not None else ()),
             "tools/vos/cli/ring_measurement.py", "tools/vos/roster_measurement.py",
             "tools/vos/ring.py", "tools/vos/schema.py", "docs/implementation/contracts/roster-measurement.md",
         ))
@@ -78,11 +129,22 @@ def main(argv: list[str] | None = None) -> int:
                  ("declaration", root / ring_owner.DECLARATION)]
         if args.bursts is not None:
             paths.extend([("bursts", args.bursts), ("policy", args.policy)])
+        if args.allocation_capture is not None:
+            paths.extend([("allocation_capture", args.allocation_capture),
+                          ("allocation_expected_identity", args.allocation_expected_identity)])
         inputs = read_inputs(paths, report.__setitem__)
         # Preserve available byte identities even when analysis refuses. Roster,
         # image and composition identities are published only after validation.
         result = analyze(inputs["capture"], inputs["expected_identity"], root,
                          declaration_blob=inputs["declaration"])
+        allocation = None
+        joined: dict[str, object] = {}
+        if args.allocation_capture is not None:
+            allocation = join_allocation(result, inputs["allocation_capture"], inputs["allocation_expected_identity"])
+            joined = {"allocation": allocation, "ring_verdict": result.verdict,
+                      "verdict": result.verdict if allocation["within_declared_limits"] else "exceeds_limits",
+                      "allocation_capture_sha256": report["allocation_capture_sha256"],
+                      "allocation_expected_identity_sha256": report["allocation_expected_identity_sha256"]}
         progress: dict[str, object] = {}
         if args.bursts is not None and not result.findings:
             from vos import ring_bursts
@@ -95,10 +157,10 @@ def main(argv: list[str] | None = None) -> int:
         # the interpreter's decimal conversion limit. Check the entire report
         # before publishing either a success line or partial measurements.
         try:
-            rendered = json.dumps({**asdict(result), **progress, "sources_sha256": sources}, indent=2)
+            rendered = json.dumps({**asdict(result), **joined, **progress, "sources_sha256": sources}, indent=2)
         except ValueError as error:
             raise ValueError(f"exact measurement report cannot be encoded as JSON: {error}") from error
-    except (OSError, ValueError, RecursionError) as error:
+    except (OSError, TypeError, ValueError, RecursionError) as error:
         report.update({"verdict": "malformed", "reason": str(error)})
         if args.json:
             print(json.dumps(report, indent=2))
@@ -120,5 +182,11 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  {_display(finding)}")
         if progress:
             print(f"  progress: {json.dumps(progress['progress'], sort_keys=True)}")
+        if allocation is not None:
+            print(f"{'ok' if allocation['within_declared_limits'] else 'FAIL'} allocation-churn: "
+                  f"{json.dumps(allocation['totals'], sort_keys=True)}")
+            print(f"  domains: {json.dumps(allocation['domains'], sort_keys=True)}")
+            if allocation["findings"]:
+                print(f"  findings: {json.dumps(allocation['findings'])}")
         _evidence(report)
-    return 1 if result.findings else 0
+    return 1 if result.findings or (allocation is not None and not allocation["within_declared_limits"]) else 0

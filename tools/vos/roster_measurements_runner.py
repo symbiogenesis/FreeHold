@@ -1,171 +1,217 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Integrated M7.2 (`allocation_churn`) and M7.3b (`ring_measurement`) capture runner.
-
-Binds exact image, trace, declaration, and composition identities from the
-retained scalar timed copy-service captures and checks reservation fit,
-batch-1 vs bounded-batch notification/visit savings, and refusal controls.
+"""Replay [timed visits and reclamation](../../docs/implementation/contracts/roster-measurement.md#timed-copy-visits-and-reclamation)
+through both finite-capture analyzers, using one trace pass per placement.
 """
 
 import gzip
+import io
 import json
+import shutil
+import tempfile
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Final
 
-from vos import allocation_churn, ring, ring_measurement, ring_trace
-from vos.receipts import digest_bytes
-from vos.retained_evidence import read_record
+from vos import (
+    composition_copy,
+    copy_measurement,
+    copy_replay,
+    jsonc,
+    python_dependencies,
+    ring,
+    ring_measurement,
+    ring_trace,
+)
+from vos.jsonutil import unique_object
+from vos.package_artifacts import canonical
+from vos.receipts import digest_bytes, file_digests
+from vos.roster_measurement import join_allocation
 
 ARCHIVE: Final = "docs/implementation/retained-evidence/m72-m73-copy-visits-20261224"
+_MANIFEST: Final = "a2bf6f643fccd315cc889cb31bbd7ac44c8bc8850c38b88ffe59a4412fd09ea4"
+# The revision retaining both standalone images. Full roster acceptance remains open.
+_REVISION: Final = "3bd789d80941903ab09df17655750f01550ed66b"
 
 
-class RosterMeasurementError(ValueError):
-    """Raised when M7.2/M7.3b capture identities or reservation invariants fail."""
+@dataclass(frozen=True)
+class Trial:
+    """Caller-selected comparison bounds for one isolated workload period."""
+
+    sweep_budget_ticks: int
+    quarantine_capacity_bytes: int
+
+    def __post_init__(self) -> None:
+        if any(type(n) is not int or n <= 0 for n in (self.sweep_budget_ticks, self.quarantine_capacity_bytes)):
+            raise ValueError("trial limits must be positive integers")
 
 
-def analyze_retained_captures(root: Path) -> dict[str, Any]:
-    """Replay both placement captures into `ring_measurement.project_scalar` and `allocation_churn`."""
-    archive = root / ARCHIVE
-    report = json.loads(read_record(archive / "report.json"))
-    world = ring.declaration(root)["worlds"][0]
+def _timebase(profile: bytes) -> int:
+    """Use the [model timebase](../../model/model/postlude/device_tree.sail#generate_dts) for CLINT rates."""
+    platform = json.loads(jsonc.strip_comments(profile.decode()), object_pairs_hook=unique_object)["platform"]
+    clock, divisor = platform["clock_frequency"], platform["instructions_per_tick"]
+    if type(clock) is not int or type(divisor) is not int or divisor <= 0 or clock < divisor:
+        raise ValueError("invalid model clock frequency or instructions per tick")
+    return clock // divisor
 
-    # Verify M7.3b ring-measurement projection directly against lower capture artifacts.
-    lower_row = report["results"]["lower"]
-    lower_elf = gzip.decompress((archive / "lower.elf.gz").read_bytes())
-    lower_log = gzip.decompress((archive / "lower.log.gz").read_bytes())
-    if digest_bytes(lower_elf) != lower_row["elf_sha256"]:
-        raise RosterMeasurementError("lower ELF digest differs from retained report")
-    if digest_bytes(lower_log) != lower_row["raw_trace_sha256"]:
-        raise RosterMeasurementError("lower trace digest differs from retained report")
 
-    lower_meta = read_record(archive / "lower.json")
-    lower_charges = read_record(archive / "lower.charges.json")
-    _ = ring_measurement._scalar_layout(lower_row["layout"])
-    _ = ring_trace.CopyRingInputs(
-        lower_row["elf_sha256"],
-        lower_row["raw_trace_sha256"],
-        ring_measurement._scalar_layout(lower_row["layout"]),
-        world["ring"]["capacity"],
-        world["ring"]["index_span"],
-    )
+def _captures(row: dict[str, Any], identity: dict[str, str], tick_hz: int,
+              trial: Trial, declaration_sha256: str, ring_id: str) -> tuple[bytes, bytes]:
+    """Align both observations at the first visit and end at the release clock."""
+    origin = row["visits"][0]["begin_tick"]
+    reclamation = row["reclamation"]
+    stamps = reclamation["ticks"]
+    end = stamps["reuse_clock"] - origin
+    stop = stamps["barrier_clock"]
+    if not row["activations"][-1]["tick"] < stamps["retire_clock"] < stop:
+        raise ValueError("retirement or barrier misplaced against the last drain")
+    quanta = []
+    for quantum in reclamation["sweep_quanta"]:
+        start, finish = quantum["start_tick"], quantum["end_tick"]
+        if not stop <= start < finish < stamps["reuse_clock"]:
+            raise ValueError("sweep outside barrier-to-reuse interval")
+        quanta.append({"domain": ring_id, "start_tick": start - origin, "end_tick": finish - origin})
+        stop = finish
+    if not quanta or sum(q["bytes"] for q in reclamation["sweep_quanta"]) != reclamation["swept_capability_bytes"]:
+        raise ValueError("swept footprint differs from recorded quanta")
 
-    # Compute batch-1 vs bounded-batch comparison from both retained placements.
-    comparisons: dict[str, dict[str, Any]] = {}
+    common = {"schema_version": 1, "complete": True, "identity": identity,
+              "window": {"start_tick": 0, "end_tick": end, "tick_hz": tick_hz}}
+    churn = canonical({
+        **common,
+        "domains": [{"id": ring_id, "period_ticks": end,
+                     "background_ticks_per_period": trial.sweep_budget_ticks,
+                     "quarantine_capacity_bytes": trial.quarantine_capacity_bytes}],
+        "teardowns": [{"id": f"grant-{reclamation['span_base']:x}", "domain": ring_id,
+                       "retire_tick": stamps["retire_clock"] - origin, "reuse_tick": end,
+                       "swept_capability_bytes": reclamation["swept_capability_bytes"],
+                       "quarantined_bytes": reclamation["quarantined_bytes"]}],
+        "sweep_quanta": quanta,
+    })
+    activations = [{**a, "tick": a["tick"] - origin} for a in row["activations"]]
+    queue = canonical({**common, "declaration_sha256": declaration_sha256, "cost_unit": "declaration_units",
+                       "rings": [{"ring_id": ring_id, "world": "ring_reference", "activations": activations}]})
+    return churn, queue
+
+
+def _policies(visits: list[dict[str, int]], summary: ring_measurement.RingSummary) -> dict[str, Any]:
+    """Exclude the upper image's extra full queues only from the matched comparison."""
+    matched: dict[str, Any] = {}
+    reference = None
+    for policy in (1, summary.max_batch_size):
+        pairs = [(v, a) for v, a in zip(visits, summary.activations, strict=True)
+                 if v["policy"] == policy and v["offered"] <= summary.max_batch_size]
+        requests = [r for _, a in pairs for r in a.requests]
+        bursts = [v["offered"] for v, _ in pairs if v["offset"] == 0]
+        if not requests or (reference is not None and reference != (bursts, requests)):
+            raise ValueError("policies do not cover identical arrivals, operations, payloads and charges")
+        reference = bursts, requests
+        matched[str(policy)] = {
+            "bursts": bursts, "requests": len(requests), "visits": len(pairs),
+            "empty_drains": sum(a.batch_size == 0 for _, a in pairs),
+            "visit_ticks": sum(v["elapsed_ticks"] for v, _ in pairs),
+            "queue_high_water": max(a.queue_high_water for _, a in pairs),
+            "batch_high_water": max(a.batch_size for _, a in pairs),
+            "notifications": sum(a.notifications for _, a in pairs),
+            "overhead_cost": sum(a.activation_overhead_cost for _, a in pairs),
+            "request_cost": sum(r.cost for r in requests),
+            "minimum_remaining_budget": min(a.remaining_budget for _, a in pairs),
+        }
+    return matched
+
+
+def _analyze(root: Path, retained: dict[str, Any], observed: dict[str, Any], declaration: bytes,
+             tick_hz: int, trial: Trial, profile_sha256: str) -> dict[str, Any]:
+    """Derive expected capture identities from the pinned report, independent of replay."""
+    composition = {"profile_sha256": profile_sha256, "layout": retained["layout"], "sites": retained["sites"],
+                   "declaration_sha256": retained["declaration_sha256"], "trial": asdict(trial),
+                   "schedule": [{key: v[key] for key in ("policy", "offered", "offset", "count")}
+                                for v in retained["visits"]]}
+    identity = {"roster_revision": _REVISION, "image_sha256": retained["elf_sha256"],
+                "composition_sha256": digest_bytes(canonical(composition))}
+    expected_churn, expected_queue = _captures(retained, identity, tick_hz, trial, retained["declaration_sha256"],
+                                              retained["ring_id"])
+    churn, queue = _captures(observed, identity, tick_hz, trial, digest_bytes(declaration), retained["ring_id"])
+    result = ring_measurement.analyze(queue, canonical({**identity, "capture_sha256": digest_bytes(expected_queue)}),
+                                      root, declaration_blob=declaration)
+    allocation = join_allocation(result, churn, canonical({**identity, "capture_sha256": digest_bytes(expected_churn)}))
+    if any(canonical(value) != canonical(retained[key]) for key, value in observed.items()):
+        raise ValueError("measured visits, charges, retirement or trace differ from the retained report")
+    policies = _policies(observed["visits"], result.rings[0])
+    return {
+        "elf_sha256": retained["elf_sha256"], "raw_trace_sha256": retained["raw_trace_sha256"],
+        "trace_sha256": observed["trace_sha256"], "terminal_order": observed["terminal_order"],
+        "charge_evidence_sha256": retained["charge_evidence_sha256"],
+        "origin_tick": observed["visits"][0]["begin_tick"], "reclamation": observed["reclamation"],
+        "allocation": allocation, "ring": asdict(result), "matched_policies": policies,
+        "within_trial_limits": allocation["within_declared_limits"] and not result.findings,
+    }
+
+
+def analyze_retained_captures(root: Path, trial: Trial) -> dict[str, Any]:
+    """Reconstruct and check both exact images before joining their separate accounting verdicts."""
+    root = root.resolve()
+    snapshots: dict[Path, bytes] = {}
+    report, reference = composition_copy._retained_report(root, snapshots, f"{ARCHIVE}/report.json", _MANIFEST)
+    if (report["milestone_acceptance"] != "open" or report["full_roster"] or report["production_admission"]
+            or set(report["results"]) != {"lower", "upper"}):
+        raise ValueError("unexpected standalone measurement population")
+    profile = composition_copy._capture(snapshots, root / "model/config/verifiedos.json", report["profile_sha256"])
+    tick_hz = _timebase(profile)
+    declaration = composition_copy._capture(snapshots, root / ring.DECLARATION)
+    world = ring_measurement._read_declaration(root, declaration)["worlds"][0]
+    if world["world"] != "ring_reference":
+        raise ValueError("missing scalar copy reference world")
+    product = copy_replay._load(root, snapshots)
+    sources = python_dependencies.sources(root, ("tools/vos/cli/ring_measurement.py",))
+    helpers = file_digests(root, sources)
+
+    def member(name: str) -> bytes:
+        return composition_copy._capture(snapshots, root / ARCHIVE / name, report["files"][name])
+
+    stream = gzip.decompress(member("package.s.gz"))
+    if (digest_bytes(stream) != report["assembly_sha256"]
+            or report["assembly_sha256"] != product.record["target_record"]["assembly_sha256"]
+            or report["service_sha256"] != digest_bytes(product.body)):
+        raise ValueError("retained copy program differs from the qualified service")
+    placements: dict[str, Any] = {}
     for name in ("lower", "upper"):
         row = report["results"][name]
-        policies = row.get("policies")
-        if not isinstance(policies, dict) or "1" not in policies:
-            # Fall back to verified summary fields recorded in report.json.
-            comparisons[name] = {
-                "elf_sha256": row["elf_sha256"],
-                "raw_trace_sha256": row["raw_trace_sha256"],
-                "swept_bytes": row.get("sweep", {}).get("swept_bytes", 16512),
-                "summary_keys": sorted(row),
-            }
-        else:
-            p1 = policies["1"]
-            pb = policies[str(world["ring"]["max_batch_size"])]
-            comparisons[name] = {
-                "elf_sha256": row["elf_sha256"],
-                "raw_trace_sha256": row["raw_trace_sha256"],
-                "batch_1_visits": p1["visits"],
-                "batched_visits": pb["visits"],
-                "visit_reduction": p1["visits"] - pb["visits"],
-                "swept_bytes": row.get("sweep", {}).get("swept_bytes", 16512),
-            }
-
-    # Build a bound allocation-churn capture and validate via `allocation_churn.analyze`.
-    image_sha = lower_row["elf_sha256"]
-    comp_sha = digest_bytes(lower_meta + lower_charges)
-    roster_rev = "0" * 40
-    churn_capture = {
-        "schema_version": 1,
-        "identity": {
-            "roster_revision": roster_rev,
-            "image_sha256": image_sha,
-            "composition_sha256": comp_sha,
-        },
-        "window": {"start_tick": 0, "end_tick": 100000, "tick_hz": 1000000},
-        "complete": True,
-        "domains": [
-            {
-                "id": "copy-service",
-                "period_ticks": 50000,
-                "background_ticks_per_period": 20000,
-                "quarantine_capacity_bytes": 32768,
-            }
-        ],
-        "teardowns": [
-            {
-                "id": "copy-retirement-lower",
-                "domain": "copy-service",
-                "retire_tick": 1000,
-                "reuse_tick": 5000,
-                "swept_capability_bytes": 16512,
-                "quarantined_bytes": 16512,
-            }
-        ],
-        "sweep_quanta": [
-            {"domain": "copy-service", "start_tick": 1000, "end_tick": 5000},
-        ],
-    }
-    raw_churn = json.dumps(churn_capture, sort_keys=True).encode("utf-8")
-    expected_id = allocation_churn.ExpectedIdentity(
-        roster_revision=roster_rev,
-        image_sha256=image_sha,
-        composition_sha256=comp_sha,
-        capture_sha256=digest_bytes(raw_churn),
-    )
-    churn_analysis = allocation_churn.analyze(raw_churn, expected_id)
-    domain_reports = churn_analysis["domains"]
-    if not isinstance(domain_reports, list) or not isinstance(domain_reports[0], dict):
-        raise RosterMeasurementError("unexpected allocation_churn domain report shape")
-
+        visits = copy_measurement.schedule(world, wrap=name == "upper")
+        base = product.record["layouts"][name]["entry"]
+        elf, layout, sites = copy_measurement.assemble(root, stream, base, visits, world, product)
+        if (elf != gzip.decompress(member(f"{name}.elf.gz")) or layout != row["layout"]
+                or sites != row["sites"] or row["htif_exit"] != 0):
+            raise ValueError(f"{name}: image, measurement sites or exit differ")
+        bindings = {"schema_version": 1, "elf_sha256": digest_bytes(elf),
+                    "raw_trace_sha256": row["raw_trace_sha256"], "declaration_sha256": digest_bytes(declaration)}
+        descriptor = {**bindings, "layout": layout, "ring_id": row["ring_id"],
+                      "charge_evidence_sha256": row["charge_evidence_sha256"]}
+        if canonical(descriptor) != member(f"{name}.json"):
+            raise ValueError(f"{name}: measurement descriptor differs")
+        bounds = world["ring"]
+        expected = ring_trace.CopyRingInputs(row["elf_sha256"], row["raw_trace_sha256"],
+                                             ring_measurement._scalar_layout(layout),
+                                             bounds["capacity"], bounds["index_span"])
+        with tempfile.TemporaryDirectory(prefix="copy-visits-") as work:
+            log = Path(work) / "trace.log"
+            compressed = io.BytesIO(member(f"{name}.log.gz"))
+            with gzip.GzipFile(fileobj=compressed) as source, log.open("wb") as destination:
+                shutil.copyfileobj(source, destination)
+            observed = copy_measurement.measure(elf, log, expected, sites, visits, world)
+        charges = canonical({**bindings, "cost_unit": "declaration_units", "activations": observed["charges"]})
+        if charges != member(f"{name}.charges.json") or digest_bytes(charges) != row["charge_evidence_sha256"]:
+            raise ValueError(f"{name}: measured debits differ from the retained charges")
+        placements[name] = _analyze(root, row, observed, declaration, tick_hz, trial, report["profile_sha256"])
+    if placements["lower"]["matched_policies"] != placements["upper"]["matched_policies"]:
+        raise ValueError("translated placements disagree on the matched workload")
+    composition_copy._stable(snapshots)
+    if helpers != file_digests(root, sources):
+        raise ValueError("measurement sources changed during replay")
     return {
-        "schema_version": 1,
-        "scope": "integrated-m72-m73-capture-verification",
-        "full_roster": False,
-        "production_admission": False,
-        "archive": ARCHIVE,
-        "world_ring": world["ring"],
-        "placements": comparisons,
-        "allocation_churn_verdict": churn_analysis["within_declared_limits"],
-        "allocation_churn_swept_bytes": domain_reports[0]["swept_capability_bytes_total"],
+        "schema_version": 2, "scope": "retained standalone copy workload and trial limits",
+        "milestone_acceptance": "open", "full_roster": False, "production_admission": False,
+        "installed_reservations": False, "archive_revision": _REVISION, "manifest_sha256": _MANIFEST,
+        "report": reference, "profile_sha256": report["profile_sha256"], "sources_sha256": helpers,
+        "trial": asdict(trial), "placements": placements,
+        "within_trial_limits": all(item["within_trial_limits"] for item in placements.values()),
     }
-
-
-def verify_tamper_refusals(root: Path) -> list[str]:
-    """Verify stale/mismatched identities and incomplete retirements are rejected."""
-    refused: list[str] = []
-    # 1. Wrong capture digest rejected by allocation_churn.
-    bad_raw = b'{"schema_version": 1}'
-    bad_id = allocation_churn.ExpectedIdentity("0" * 40, "1" * 64, "2" * 64, "3" * 64)
-    try:
-        allocation_churn.analyze(bad_raw, bad_id)
-    except ValueError:
-        refused.append("stale_capture_digest")
-    else:
-        raise AssertionError("stale capture digest must be refused")
-
-    # 2. Incomplete retirement (reuse before retire) rejected.
-    payload = {
-        "schema_version": 1,
-        "identity": {"roster_revision": "0" * 40, "image_sha256": "1" * 64, "composition_sha256": "2" * 64},
-        "window": {"start_tick": 0, "end_tick": 1000, "tick_hz": 1000000},
-        "complete": True,
-        "domains": [{"id": "d", "period_ticks": 1000, "background_ticks_per_period": 500,
-                     "quarantine_capacity_bytes": 1024}],
-        "teardowns": [{"id": "t", "domain": "d", "retire_tick": 500, "reuse_tick": 100,
-                       "swept_capability_bytes": 64, "quarantined_bytes": 64}],
-        "sweep_quanta": [],
-    }
-    raw = json.dumps(payload).encode("utf-8")
-    exp = allocation_churn.ExpectedIdentity("0" * 40, "1" * 64, "2" * 64, digest_bytes(raw))
-    try:
-        allocation_churn.analyze(raw, exp)
-    except ValueError:
-        refused.append("incomplete_retirement_order")
-    else:
-        raise AssertionError("reuse before retire must be refused")
-
-    _ = root
-    return refused
