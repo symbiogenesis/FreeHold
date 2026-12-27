@@ -320,7 +320,7 @@
     },
     {
       "path": "tools/vos/holdfast_packet_caller.py",
-      "sha256": "a50940fc57641e7374d9a3b11bcd5320f82a008ff499b60eef0bd23a9ee21ed4"
+      "sha256": "53a61b40231fac438e6c87b3190203c5651557d7fa015a32b8feb1008f6eff3e"
     },
     {
       "path": "tools/vos/image.py",

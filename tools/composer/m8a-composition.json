@@ -1214,7 +1214,7 @@
         },
         {
           "path": "tools/vos/holdfast_packet_caller.py",
-          "sha256": "a50940fc57641e7374d9a3b11bcd5320f82a008ff499b60eef0bd23a9ee21ed4"
+          "sha256": "53a61b40231fac438e6c87b3190203c5651557d7fa015a32b8feb1008f6eff3e"
         },
         {
           "path": "tools/vos/image.py",
@@ -1363,7 +1363,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/composer.json",
-        "sha256": "d5a8971519a8ba0ea19f84f34df59e1f37ac0a058f2e7065d409a8362fd59125"
+        "sha256": "66b952aa304a2ed19f5bbd52ad788e5cc15bd4a943fe2fa94060c0f735e82f96"
       },
       "artifact_slot": "composer-artifact",
       "entry": null,
