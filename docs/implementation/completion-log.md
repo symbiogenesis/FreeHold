@@ -4922,6 +4922,33 @@ and audit obligations. The pin and synthesis configuration are unchanged.
 
 Landed: Tier A.
 
+<a id="r1b-v-check-static-predictions-capability-control-and-synchronous-traps"></a>
+
+#### R1b-v · Check static predictions, capability control and synchronous traps
+
+**Archived estimate** · RTL · 0.45 h actual · agent-parallel
+
+On 2026-12-27 at `880fdec96` the [staged scalar frontend](../hardware/core-port-contract.md#static-prediction)
+passed 1,074,176 checks and detected a forced history entry. Verilator
+5.054 matched all 46 live predictions and resolutions over 112 retirements.
+At `4fedcfa1e`, [read-only PCC support](../hardware/core-port-contract.md#live-scalar-execution)
+let the complete derivation and control members match 210 and 120 Sail
+records respectively. At `52b112f84`, the
+[synchronous trap comparison](../hardware/core-port-contract.md#synchronous-traps)
+matched 396 records over 189 retirements including nine traps and returns.
+The staged decoder checks included 49,152 CSR cases. These runs used
+the focused Sail model from `53f2ffeb0` and canonical fetch. At `c9cd0623b`
+the five execution and twelve width controls passed.
+
+Of R1b-iii's 24–48 h, 2–4 h covered the frontend scan and live redirects,
+1–2 h the PCC and full control paths and 3–6 h the synchronous trap,
+return and status observations. The remaining 18–36 h retains encoded
+fetch, the netlist audit, remaining operations and CSRs, platform
+grants, interrupt handling and scheduled memory. R2d still owns integrated
+corpus and bounded checks.
+
+Landed: Tier A.
+
 <a id="r1c-i-write-the-mmio-windows-into-the-composition"></a>
 
 #### R1c-i · Write the MMIO windows into the composition
