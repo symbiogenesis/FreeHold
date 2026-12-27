@@ -23,6 +23,7 @@ from vos import (
     copy_stack,
     copy_switch,
     copy_switch_trace,
+    device_registers,
     dialect,
     fixed_composition,
     holdfast_packet_caller,
@@ -57,10 +58,24 @@ def _member(root: Path, inputs: dict[Path, bytes], name: str, expected: str, *, 
     return raw
 
 
-_COPY_BUNDLE_REFRESH: Final = (
-    "8d302aeb02143c17d1fa9119b520460ddbe86ecfdea2ada8fca0df240f015357",
-    "32f0568a7ad3fca6424ef18efe78c731aa5d804aa1fe6bc685c0f42ea13f5e4c",
-)
+# The retained recipes predate the UART source split. None records an absent
+# recipe input. Both new sources are required by the current MMIO reader.
+_COPY_MODEL_REFRESH: Final[dict[str, tuple[str | None, str]]] = {
+    sailbundle.BUNDLE: (
+        "8d302aeb02143c17d1fa9119b520460ddbe86ecfdea2ada8fca0df240f015357",
+        "5a4a87491231be804bf7a2ef4ac9a34018365cde9075e733f9393a217a8c7342"),
+    device_registers.DECLARATION: (
+        "1faf9e9c5c90bf9c20748090408a9e22800609b8f6c519bca4d679f95c338d31",
+        "32a09b40ff22d17f991064487f6cfb619a724cc968f3a9035675f2449290438c"),
+    device_registers.SCHEMA: (
+        "e496eb0082a4dbb29b2481ec4292099631365a2a715b8150981003b69b225016",
+        "e5a8fbed06a10fab0ea7b636a8034b3018f545c77dc540eae4da318c57d7f26f"),
+    device_registers.PLATFORM: (
+        "4d24680034583f16387c5601380abfdf986d26929c2f378eb1dd79168a1bf503",
+        "ee0d440a1598404d9b45153e8921cce3c568ed9ce7e4301cf360583ac19b40fb"),
+    "model/model/sys/uart_regs.sail": (None, "88ae9c3a42a769acd6405ac00828e6fddbb88021eba56177950e17a28252d1b3"),
+    "model/model/sys/uart.sail": (None, "dd449a3caa7460840a10dd31675cae41289de69eb9584fdfc7479adfe51177ad"),
+}
 _COPY_PYTHON_REFRESH: Final = {
     toolenv.PROJECT: ("93ba42de31dc5b6d6e59d115ef1e939ef6d3384c5e317b270fcbc824a7763d74",
                       "f4a298ab21d977c52b84c52e04527a0e0fe99ec9749aef40ce572457fc52a3c5"),
@@ -69,14 +84,19 @@ _COPY_PYTHON_REFRESH: Final = {
 }
 
 
-def _model_changes(bundle: tuple[str, str], table: tuple[str, str]) -> dict[str, dict[str, str]]:
-    """Keep the historical lowering distinct from the reviewed rebuild of both inputs."""
-    if bundle[0] == bundle[1] and table[0] == table[1]:
+def _model_changes(retained: dict[str, str], current: dict[str, str],
+                   table: tuple[str, str]) -> dict[str, dict[str, str | None]]:
+    """Accept the reviewed model, register and assembler transition only as a unit."""
+    before = {name: retained[name] for name in _COPY_MODEL_REFRESH if name in retained}
+    after = {name: current[name] for name in _COPY_MODEL_REFRESH if name in current}
+    if before == after and table[0] == table[1]:
         return {}
-    if bundle != _COPY_BUNDLE_REFRESH or table != product.COPY_DIALECT_REFRESH:
-        raise ValueError("copy model bundle or dialect differs from the lowering and reviewed refresh")
-    return {name: {"retained": old, "current": new}
-            for name, (old, new) in ((sailbundle.BUNDLE, bundle), (dialect.TABLE_PATH, table))}
+    if (before != {name: old for name, (old, _) in _COPY_MODEL_REFRESH.items() if old is not None}
+            or after != {name: new for name, (_, new) in _COPY_MODEL_REFRESH.items()}
+            or table != product.COPY_DIALECT_REFRESH):
+        raise ValueError("copy model, MMIO or dialect differs from the lowering and reviewed refresh")
+    before[dialect.TABLE_PATH], after[dialect.TABLE_PATH] = table
+    return {name: {"retained": before.get(name), "current": after[name]} for name in after}
 
 
 def _python_changes(retained: dict[str, str], current: dict[str, str]) -> dict[str, dict[str, str]]:
@@ -102,11 +122,10 @@ def _sources(root: Path, inputs: dict[Path, bytes], record: dict[str, Any], scra
     now = current["sources"]
     assembly = record["target_record"]["assembly_observation"]
     table = product._capture(inputs, root / dialect.TABLE_PATH)
-    changes = _model_changes((retained.get(sailbundle.BUNDLE, ""), now[sailbundle.BUNDLE]),
-                             (assembly["dialect_table_sha256"], digest_bytes(table)))
+    changes = _model_changes(retained, now, (assembly["dialect_table_sha256"], digest_bytes(table)))
     dependencies = _python_changes(retained, now)
     drift = {name: now.get(name) for name in sorted(retained.keys() | now.keys())
-             if name != sailbundle.BUNDLE and name not in dependencies and retained.get(name) != now.get(name)}
+             if name not in _COPY_MODEL_REFRESH and name not in dependencies and retained.get(name) != now.get(name)}
     if (any(not name.endswith(".py") for name in drift)
             or cas.canonical({**current, "sources": retained}) != cas.canonical(before)):
         raise ValueError("copy source, declaration, adapter or prepared output differs from the lowering")

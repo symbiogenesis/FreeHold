@@ -21,6 +21,7 @@ from vos import (
     copy_replay,
     copy_stack,
     copy_switch,
+    device_registers,
     dialect,
     image,
     sailbundle,
@@ -28,6 +29,24 @@ from vos import (
 )
 from vos import package_artifacts as cas
 from vos.receipts import digest_bytes
+
+_MODEL_SOURCES = (
+    sailbundle.BUNDLE, device_registers.DECLARATION, device_registers.SCHEMA, device_registers.PLATFORM,
+    "model/model/sys/uart.sail", "model/model/sys/uart_regs.sail",
+)
+
+
+def _check_model_report(record: dict[str, Any]) -> None:
+    retained = record["source_record"]["sources"]
+    expected = {name: {"retained": retained.get(name), "current": digest_bytes((TOOLS.parent / name).read_bytes())}
+                for name in _MODEL_SOURCES}
+    expected[dialect.TABLE_PATH] = {
+        "retained": record["target_record"]["assembly_observation"]["dialect_table_sha256"],
+        "current": digest_bytes((TOOLS.parent / dialect.TABLE_PATH).read_bytes())}
+    preparation = record["current_preparation"]
+    ensure(preparation["changed_model_inputs"] == expected
+           and all(name.endswith(".py") for name in preparation["changed_python_helpers"]),
+           "preserve the exact lowering and current model, MMIO and assembler input populations")
 
 
 def _campaign() -> None:
@@ -41,10 +60,7 @@ def _campaign() -> None:
            and not record["fresh_execution"] and not record["fresh_lowering"]
            and record["installed_switcher"] is None, "wrong installation claim")
     preparation = record["current_preparation"]
-    changes = preparation["changed_model_inputs"]
-    ensure(set(changes) == {sailbundle.BUNDLE, dialect.TABLE_PATH}
-           and all(name.endswith(".py") for name in preparation["changed_python_helpers"]),
-           "separate model inputs from helper changes")
+    _check_model_report(record)
     dependencies = {name: {"retained": record["source_record"]["sources"][name],
                            "current": digest_bytes((root / name).read_bytes())}
                     for name in (toolenv.PROJECT, toolenv.LOCK)}
@@ -166,14 +182,24 @@ def _stack() -> None:
 
 
 def _model_inputs() -> None:
-    bundle = install._COPY_BUNDLE_REFRESH
-    table = product.COPY_DIALECT_REFRESH
-    unchanged = (bundle[0], bundle[0])
-    ensure(not install._model_changes(unchanged, (table[0], table[0])), "unchanged inputs")
-    for bundles, tables in ((unchanged, table), (bundle, (table[0], table[0])),
-                            ((bundle[0], "0" * 64), table), (bundle, ("0" * 64, table[1]))):
-        _refused(partial(install._model_changes, bundles, tables), "differs from the lowering")
-    target = copy_replay._load(TOOLS.parent, {}).record["target_record"]["assembly_observation"]
+    record = copy_replay._load(TOOLS.parent, {}).record
+    before = record["source_record"]["sources"]
+    after = {name: digest_bytes((TOOLS.parent / name).read_bytes()) for name in _MODEL_SOURCES}
+    target = record["target_record"]["assembly_observation"]
+    table = target["dialect_table_sha256"], digest_bytes((TOOLS.parent / dialect.TABLE_PATH).read_bytes())
+    ensure(not install._model_changes(before, before, (table[0], table[0])), "unchanged inputs")
+    reason = "differs from the lowering"
+    for pair in ((table[0], table[0]), ("0" * 64, table[1]), (table[0], "0" * 64)):
+        _refused(partial(install._model_changes, before, after, pair), reason)
+    _refused(partial(install._model_changes, before, before, table), reason)
+    _refused(partial(install._model_changes, after, before, table), reason)
+    for name in _MODEL_SOURCES:
+        missing = {key: value for key, value in after.items() if key != name}
+        _refused(partial(install._model_changes, before, missing, table), reason)
+        _refused(partial(install._model_changes, before, {**after, name: "0" * 64}, table), reason)
+        _refused(partial(install._model_changes, {**before, name: after[name]}, after, table), reason)
+        if name in before:
+            _refused(partial(install._model_changes, before, {**after, name: before[name]}, table), reason)
     refreshed = {**target, "dialect_table_sha256": table[1]}
     ensure(product.same_copy_assembly(target, refreshed), "reviewed assembler refresh refused")
     ensure(not product.same_copy_assembly(refreshed, target)
@@ -201,10 +227,11 @@ def _sources() -> None:
     selected = copy_replay._load(root, {})
     source = selected.record["source_record"]
     with tempfile.TemporaryDirectory(prefix="copy-install-sources-") as scratch:
-        for key, name in (("sources", handoff._CONFIG), ("outputs", "include/copy_service_config.h")):
+        for key, name in (("sources", handoff._CONFIG), ("sources", dialect.TABLE_PATH),
+                          ("outputs", "include/copy_service_config.h"), ("outputs", "src/notification_target.s")):
             stale = {**source, key: {**source[key], name: "0" * 64}}
             record = {**selected.record, "source_record": stale}
-            _refused(partial(install._sources, root, {}, record, Path(scratch) / key), "differs from the lowering")
+            _refused(partial(install._sources, root, {}, record, Path(scratch) / name), "differs from the lowering")
 
 
 def _publication() -> None:
@@ -233,6 +260,7 @@ def _publication() -> None:
 def _protected_install() -> None:
     root = TOOLS.parent
     record = install.candidate(root, switched=True)
+    _check_model_report(record)
     layouts = record["layouts"]
     ensure(record["installed_switcher"] == "depth-one-fixture" and not record["authenticated_handoff"]
            and not record["production_admission"] and not record["fresh_execution"], "protected fixture scope")
