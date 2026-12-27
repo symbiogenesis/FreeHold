@@ -130,7 +130,6 @@ distribution candidate below has passed acquisition and ELF/dependency preflight
 without replacing the installed binary. Its single bounded independent attempt
 refuses opening the prescribed event before control activation, as the outcome
 below records. No stack-observation qualification or Parser attempt is accepted.
-Q39's complete qualification and Q43's genuine complete default reuse remain open.
 
 ## Private distribution-tool prerequisite
 
@@ -294,11 +293,9 @@ native OCaml compiler. Section presence alone establishes no unwind verdict.
 
 The target distinction is conversion under declaration-type inference, body
 inference or final comparison, or during module checking or subtyping. The
-historical sample already finds closure conversion under structure-field
-checking. All four whole audits proceed past the same lemma name in generic
-module contexts and end at its concrete Parser occurrence. The locked checker
-uses distinct phase call sites. A later diagnostic must bind the live caller's
-source site and the declaration or module identity independently of the
+[Parser log](#parser-notice-recognition) identifies the target declaration.
+The locked checker uses distinct phase call sites. A diagnostic must bind
+the live caller's source site and the declaration or module identity independently of the
 conversion function name. The checker sends its declaration-entry notice through
 a synchronous console feeder with a formatter flush. Before using that notice,
 bind the installed implementation and require a complete drained record from
@@ -309,7 +306,6 @@ observation. Repeated snapshots give no compared terms, cause or progress bound.
 [Module checking](https://github.com/rocq-prover/rocq/blob/V9.3.0/checker/mod_checking.ml#L262-L328)
 [Checker feedback setup](https://github.com/rocq-prover/rocq/blob/V9.3.0/checker/coqchk_main.ml#L435-L440)
 [Feedback implementation](https://ocaml.org/u/4ab63f3d84e8baf8c600d4361ecf7619/rocq-runtime/9.3.0/src/rocq-runtime.lib/feedback.ml.html)
-[Retained audit logs](../retained-evidence/q39/pending-audits-20261012/README.md)
 
 The retained checker's static call-site map distinguishes type inference, body
 inference and final comparison. The body inference path inlines a wrapper from
@@ -477,9 +473,8 @@ the total output allowance. This qualifies the independent observer controls.
 
 Test whether closure conversion is live in the final type comparison for
 `compcert.cparser.Parser.MenhirLibParser.Complete.Valid.is_validator_forall_items`
-at one stopped observation. The buffered profile and earlier passive sample
-leave that phase undecided. Qualification of the one-worker observer on C and
-native OCaml supports attempting the stack capture. The checker's own ELF,
+at one stopped observation. The buffered profile leaves that phase undecided.
+Qualification of the one-worker observer on C and native OCaml supports attempting the stack capture. The checker's own ELF,
 debug information, source and mappings determine its interpretation.
 
 Land this predicate before preparing a Parser controller or launching the
@@ -558,8 +553,8 @@ raw MI, inferior console, debugger stderr, mappings, clock/cleanup records,
 and the static source-site map and decision in the native lane. An explicit
 public receipt may export identities and diagnostic output without distributing
 contained source or object bytes. A successful result locates a sampled
-operation. Root cause, reduction-specific evidence, termination and Q39/Q43's
-complete qualification and reuse remain open.
+operation. Root cause, termination, complete qualification and reuse each
+require separate evidence.
 
 The restored-guest read-only preflight matches the complete 14,490-entry
 historical digest population using the explicit lock and Git-blob substitutions
@@ -681,8 +676,7 @@ entry symbol and refused the capture. Replay binds both conversion symbol
 extents in the exact checker ELF. It maps the saved declaration return to
 `0x3da8b0`, immediately after the bound `infer_hconstr` call. The sampled
 conversion was in body inference, which rejects the final-comparison
-hypothesis at this stop. Compared-term identity, root cause, termination,
-whole-kernel qualification and Q43 reuse remain open.
+hypothesis at this stop.
 [Matched Parser stop and offline phase replay](../retained-evidence/q39/parser-matched-20261129/manifest.json), SHA256 `7c331dc8b8c3c0d24fb8c9c06d64f7f7f8fd540a2573f155eac186bae9c44a00`.
 
 ### Application argument at the saved stop
@@ -836,36 +830,14 @@ clock record, and a return without entry. Each must refuse classification.
 The timed verdict supplies an input to compiler diagnosis. Whole-kernel
 qualification, compared-term identity and root cause require separate evidence.
 
-The native short control reached the target notice, parent-owned all-stop,
-scoped stack and first live instruction read. Its first breakpoint reply
-contained the debugger's singleton `thread-groups` list, which the reader
-refused. The debugger exited normally after its owned inferior was signalled
-and reaped. No conversion interval was collected, and the long control and
-Parser were unrun. The reader now binds the observed reply's single inferior
-group and exact instruction address in an offline control. The short control's
-launch allowance was consumed.
-[Native short timing control refusal](../retained-evidence/q39/parser-timed-short-20261202/manifest.json), SHA256 `ba9afe1f4933a882f7ae38662f9d5c6462c94ea46bd23930896ec0f58511691a`.
-
-### Bounded timed control re-authorization
-
-This owner act authorizes one fresh launch each for the short and long
-locked-OCaml timed controls using the corrected MI reader
-(`q39_parser_capture.py` / `q39_parser_observation.py`), bound to the retained
-fixture ELF (`32ab9f2b35e2f762eb169a123f6f1e8f7d5da37d15e82134bb20d9813589c1c3`)
-and source (`699b03caec81dd9b45e56de21d90519f66935145349cb77d59d44f6297df32be`),
-within the existing 8-second per-control and 60-second combined caps, plus
-offline replay of all required negative controls.
-
-Only if both positive controls and the offline replay pass, this act authorizes
-the sole bounded `Parser` timed-observation launch on the sealed
-`vm-clean-rebuild-1` basis (`continuation.json` SHA-256
-`8f2ac8b3f021c8f628f2bbe5b8b028d312c0849bc2710ed18ed3bb64dcd5b75b`, checker
-SHA-256 `512386977ad72517d53ba0338139e111b1cb594b46bc3549bdb388242b8316bb`) under
-all existing bounds (90 s launch-to-arm, 2 s armed window, 250 ms timer stop, 16
-armed stops maximum, 512 MiB address space, 90 inferior CPU-seconds, 16 MiB
-total capture cap, owned-child cleanup, and pre/post input rehash). If either
-control fails, stop without launching `Parser`, retain the refusal bundle, and
-return to Q39.
+If either control fails, retain the refusal bundle and stop before launching
+`Parser`. The qualified MI reader binds the debugger's singleton `thread-groups` list
+to the owned inferior and checks the exact breakpoint address. The timed
+controls use fixture ELF `32ab9f2b35e2f762eb169a123f6f1e8f7d5da37d15e82134bb20d9813589c1c3`
+and source `699b03caec81dd9b45e56de21d90519f66935145349cb77d59d44f6297df32be`.
+The sealed `vm-clean-rebuild-1` input binds `continuation.json` SHA-256
+`8f2ac8b3f021c8f628f2bbe5b8b028d312c0849bc2710ed18ed3bb64dcd5b75b` and checker
+SHA-256 `512386977ad72517d53ba0338139e111b1cb594b46bc3549bdb388242b8316bb`.
 
 ### Timed control qualification and Parser observation outcome
 
@@ -897,9 +869,7 @@ false`, `returned = false`, `hertz = 100`), `replayed_equal = true`, and clean
 owned-child cleanup (`debugger_exit = 0`, `reaped = true`, `terminal = SIGTERM`,
 `within_deadline = true`). This establishes that body inference for
 `compcert.cparser.Parser.MenhirLibParser.Complete.Valid.is_validator_forall_items`
-spends >= 100 ms (at least 250 ms) in a single application-argument conversion
-rather than returning across rapid successive arguments; root-cause analysis,
-fresh sealed Q39 qualifications, and Q43 default reuse remain open.
+spends at least 250 ms in a single application-argument conversion.
 [Qualified timed controls and Parser timed observation](../retained-evidence/q39/parser-timed-20261203/manifest.json), SHA256 `c9d1ed853d21d0df302c0228abf2d4e170bf6e56335707684691649d4d1368af`.
 
 ### Static root-cause diagnosis of the Parser argument stall
@@ -964,10 +934,7 @@ identifies the cause of the `application = 1`, `index = 0` stall:
      `1.1858 s` (`n = 40`), `1.2125 s` (`n = 80`), and `1.2026 s` (`n = 160`).
    [Synthetic FMapAVL confirmation bundle](../retained-evidence/q39/parser-root-cause-20261203/manifest.json), SHA256 `dee88a3fef254a47720d04bb63b9f1c84e49a3459d1ec673f44bddbfe277d505`.
 
-This diagnosis modifies no contained compiler source, prover switch, or sealed
-artifact, and launches no fresh audit. The candidate remediation requiring a
-bounded Q39 replan is a statement-, definition-, transparency-, and
-extraction-preserving proof-script repair in `MenhirLib/Validator_complete.v`
-(`is_validator_forall_items` keeping `im` abstract via `rewrite -Him` instead
-of `intros ->`), verified by exact `Set Printing All` frozen-reading comparison
-before running two fresh sealed Q39 qualifications and Q43 default reuse.
+The [qualified repair](../contained-compiler-port-decisions.md#qualification-and-reuse-verdict)
+preserves the frozen readings and extraction output. The
+[default reuse checkpoint](contained-compiler-reuse.md#complete-tier-default-reuse-checkpoint)
+records the independent complete qualifications and reuse result.

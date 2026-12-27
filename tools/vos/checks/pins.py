@@ -255,9 +255,6 @@ SITE_RESIDUE: dict[tuple[str, str], str] = {
         "the historical SECOMP source and licence reading recorded at M1.1",
     ("docs/implementation/completion-log.md", "ae79548c0fb30c708ec3f870d4b462611ed87b4f"):
         "the OpenTitan source reading recorded at the completed Q41 contract landing",
-    ("docs/implementation/retained-evidence/q39/shelving-triage-20261012/release-triage.json",
-     "5c20b839e556b78c0ee7f1ce5b28fb00d0e69d78"):
-        "the immutable SECOMP comparison base used in the historical Q39 triage",
     ("docs/implementation/retained-evidence/close3-q35p-20261013/bindings.sail.txt",
      "bb07488d"):
         "the unchanged historical CHERI transplant header in Q35p's model-owner reproducer, "

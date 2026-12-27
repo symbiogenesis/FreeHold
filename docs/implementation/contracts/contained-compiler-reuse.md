@@ -100,33 +100,6 @@ not relocate them or leave a lookup pointing at deleted inputs.
 
 ## Reuse predicates
 
-The original four audit interruptions are bound by the action journal
-[`q39/interrupted-audits-20261012/checker-control.json`](../retained-evidence/q39/interrupted-audits-20261012/checker-control.json),
-SHA256 `829273a4cd7520c020faf6b9068689bc3d29b92a38fa9ec88589531aba4e6f80`,
-and the retained-copy manifest
-[`q39/interrupted-audits-20261012/manifest.json`](../retained-evidence/q39/interrupted-audits-20261012/manifest.json),
-SHA256 `8f22c5b1948c8d174c07d628ee7149b638506cac5c1dea467a5bf103336c0f00`.
-They record the exact checker identities and preserved receipt bytes, with no
-accepted resume checkpoint or complete default-reuse basis. Referencing those
-records supplies no successful kernel verdict.
-
-The preceding pending-audit exports are retained under
-[`q39/pending-audits-20261012/manifest.json`](../retained-evidence/q39/pending-audits-20261012/manifest.json),
-SHA256 `a06e489df5a4ced45b1eac3c1a2268f7751ed3eef2a6bb50150bd366ecd5e2ac`.
-Its stored and decompressed hashes preserve the exact metadata and diagnostic
-payloads. The separate
-[`q39/pending-audits-20261012/summary.json`](../retained-evidence/q39/pending-audits-20261012/summary.json),
-SHA256 `0b664102b1211bbee79f312fbbd5a08290706cf46ebe8f6dbfb17aa6932cc708`,
-[`q39/pending-audits-20261012/verification.json`](../retained-evidence/q39/pending-audits-20261012/verification.json),
-SHA256 `72f08076a0594c3debb802b07f8d712075bb3f88240e302de07f26182dbdc15d`,
-and [`q39/pending-audits-20261012/verify.py`](../retained-evidence/q39/pending-audits-20261012/verify.py),
-SHA256 `e4afb0b1522dce6dae29503c6c4e8d844b018b151359293abf926366be011427`,
-record and check retention, not successful full kernel acceptance. The bounded
-shelving observations are bound by
-[`q39/shelving-triage-20261012/manifest.json`](../retained-evidence/q39/shelving-triage-20261012/manifest.json),
-SHA256 `42c1e087f0ec6ed20c4a1b8b1e2b88d18da1efab0f834d7d7529188e56a27c0d`;
-they likewise supply no accepted checkpoint.
-
 Compilation reuse requires the seven successful export, configure, clean,
 dependency, proof, extraction and compiler stages, authenticated pre-query seal,
 stage logs, source archive and source/object/compiler/configuration populations,
@@ -219,27 +192,12 @@ retention lists alone supply no authority. The older direct source/output driver
 requires explicit `--fresh`, so its cold route cannot silently become the normal
 policy.
 
-The integrator's bounded replans cover only diagnosed implementation defects:
-one additional public fixture-refusal candidate with five active minutes; one
-private retention/legacy-cold candidate with ten active minutes; and one private
-timing/exit candidate with ten active minutes. A slow mocked test wrapper on the
-Windows mount was interrupted with the integrator's authorization and retained as
-incomplete evidence. Its replacement uses unique native Temp fixtures. No original
-compiler producer was interrupted, restarted or changed. These decisions retain
-completed work while refusing malformed evidence, and authorize no new proof search,
-installation or cold compiler audit.
-
 The actual guest front door and durable private driver agree on an empty-index
 `status` operation: expected exit 1, outcome `unavailable`, every phase `not_run`,
 no compiler or basis, and no output lane created. Its retained summary digest is
 `f5fb86229d523b6c4459ee0a11bfec79d5f167c87f8d36b31da68dd186ab1fa9`.
 The private development handoff digest is
 `0eebda3f0207f704d64014a0e9a2974d5a165fd8e872aed93287027d360e48f3`.
-Neither check establishes a genuine cache hit or compiler correctness. Q43 remains
-open until an original Q39 qualification passes, its unchanged result primes the
-index, and the following normal build reuses that exact complete evidence without
-compilation, queries or checker execution. The required public validation handoff
-remains pending with the shared batch.
 
 ## Retained incomplete compilation
 
@@ -288,16 +246,9 @@ keeps complete and compilation tiers separate, prefers complete qualification an
 retains a useful compilation basis after a later audit failure. Ordinary `status`
 remains read-only and `--fresh` bypasses both tiers. Focused fixture controls check
 priming, phase/basis consistency, stale and poisoned hints, cold bypass, legacy
-index migration and failed-audit preservation.
-
-An interrupted kernel check supplies no resumable checkpoint or kernel credit.
-The dated catalog and its status observations remain unchanged; no live candidate
-was primed or newly qualified by that earlier checkpoint. Automatic indexing of newly
-completed compilation after a failed fresh audit still needs the private driver's
-truthful partial-result protocol, whose bounded implementation replan is owed
-before construction. Genuine Q39-qualified whole-set/default reuse remains open.
-Neither fixture priming nor this catalog closes Q39, clears the firmware
-provenance blockers, or supplies successful hosted qualification.
+index migration and failed-audit preservation. Automatic indexing after a
+failed fresh audit requires a separate plan and a private driver protocol
+that identifies the successful compilation stages and failed audit.
 
 [Actual compilation-index bundle](../retained-evidence/q43/compilation-index-20261013/manifest.json), SHA256 `999243add4e7b256e12ccd61ceab0f6a39f702d975b55e29a73626a20ad1b1ac`,
 records the later actual `compiler-build prime` and default read-only `status`
@@ -306,8 +257,7 @@ basis; default status authenticated that indexed basis and reported compile
 `reused`, `input_stable: true`, and queries, kernel and classification `not_run`.
 The original failed qualification receipt stayed byte-identical and
 `passed: false`. This establishes genuine default-index compilation reuse only.
-Complete-tier priming and unchanged all-phase default reuse still need a newly
-qualified Q39 pair. Native retained basis paths and the two exact index/controller
+Native retained basis paths and the two exact index/controller
 metadata paths in the bundle remain part of the reproducibility boundary.
 
 ### Complete-tier default reuse checkpoint
@@ -471,15 +421,12 @@ validator check them. Do not turn a prefix substitution, a retained plan or an
 old successful status into acceptance. Reuse unchanged-input observations for
 planning instead of repeating status solely to restate the placement result.
 
-The next acceptance-releasing work is Q39's bounded diagnosis and complete locked
-qualification. The [matched stop replay](contained-checker-observation.md#application-argument-at-the-saved-stop)
+The [matched stop replay](contained-checker-observation.md#application-argument-at-the-saved-stop)
 localizes the sampled work to the type comparison for an application argument.
 The [locked-source capture review](../contained-compiler-port-decisions.md#capture-prerequisite-at-the-locked-checker)
 records the limits of the checker CLI and profiling API. The
 [timed argument observation](contained-checker-observation.md#one-timed-parser-argument-observation)
-uses the application activation and argument identity to distinguish a long
-invocation from successive short comparisons. Its predicate and attempt budget
-govern implementation and qualification of the capture method.
+identifies a long invocation by application activation and argument index.
 Before another diagnostic, land its exact hypothesis, selected sealed input,
 supported capture method, wall-time/resource cap, stopping rule and decisive
 positive/refusal observations. An unsupported capture method or missing bound
@@ -496,7 +443,6 @@ needs its own landed predicate and focused positive/refusal controls.
 Complete proof gates and benchmarks remain hosted-only under the
 [validation handoff](../../../AGENTS.md#tool-execution-and-validation), with hosted
 execution and verdicts owned by the user. No new compiler qualification or audit
-is launched by this continuation handoff. Q39 still requires both complete
-qualifications and its target/consumer checks; Q43 then requires genuine unchanged
-complete-tier default reuse. Compilation-only status, metadata availability and
-pending hosted checks supply none of those verdicts.
+is launched by this continuation handoff. The [complete-tier default reuse checkpoint](#complete-tier-default-reuse-checkpoint)
+records the qualified compiler and actual reuse result separately from the
+compilation-only status checks.
