@@ -48,7 +48,7 @@ def _validate_sbom(sbom: dict[str, Any]) -> None:
     registry = Registry().with_contents((doc["$id"], doc) for doc in schemas.values())
     validator = Draft7Validator(schemas[_BOM_SCHEMA], registry=registry)
     try:
-        error = next(validator.iter_errors(sbom), None)
+        error = next(iter(validator.iter_errors(sbom)), None)
     except Unresolvable as exc:
         raise ValueError(f"unresolved offline CycloneDX reference: {exc}") from exc
     if error:
