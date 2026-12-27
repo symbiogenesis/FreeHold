@@ -1032,9 +1032,12 @@ Sorted reference payload SHA-256: `23b690105f12b96f3ef7a997cf508a5b775e70bcaf077
 | [tools/vos/math_evidence.py](../../tools/vos/math_evidence.py) | `d1c15e0d516b6c87f9d009a4e6aa540e2b8abf7f90e14def70c4877f51b07ac8` |
 | [tools/vos/__init__.py](../../tools/vos/__init__.py) | `f4bf65b676335680ed2e74c496374a83a2d37380cb6bc32a0af94d192c788e36` |
 | [tools/vos/atomic.py](../../tools/vos/atomic.py) | `384e706e945f8cead1e1b3791f916f6e7f8783a7497c17dd3a551a765e670471` |
-| [tools/vos/copy_package_sources.py](../../tools/vos/copy_package_sources.py) | `56c485b22965d08be561ec09906059da62bfea2f242c7a50326ec5246b6aa092` |
+| [tools/vos/copy_package_sources.py](../../tools/vos/copy_package_sources.py) | `11447686c89a1869af3378cf1b96857eee3e79f1d7d231769583026f037efd0c` |
 | [tools/vos/corpus.py](../../tools/vos/corpus.py) | `b52229b7d59009b03abb993b63f153d60c3b14b7d385d9e6969bb55d07bcae85` |
+| [tools/vos/device_registers.py](../../tools/vos/device_registers.py) | `fd512596e3668e83a6fd14250961fb0605241c0f9712539f036628c496316e5b` |
+| [tools/vos/device_regs.py](../../tools/vos/device_regs.py) | `4eb23c63bcd99a9b19be50f4ced5ce1101bd2c426669f1a33a0cb7763db2d0bb` |
 | [tools/vos/env.py](../../tools/vos/env.py) | `35f0447d88808e612c44b59c07f0981aeff10e5af28578cc787b4d785f1f2154` |
+| [tools/vos/jsonc.py](../../tools/vos/jsonc.py) | `b2eec47f4fe73284e7cd69799c8b0405053e79a4bed146faa2fabd4d320f0d7a` |
 | [tools/vos/jsonutil.py](../../tools/vos/jsonutil.py) | `651b6cf84e7e3d3af970df71a286b5c700eea9b2b1b88f2db7dd44f572bfd8e5` |
 | [tools/vos/proof_staging.py](../../tools/vos/proof_staging.py) | `ab0615ff765fa486883a2f9846bc7660efe7ef225d562dfe5a0a800addf8d32c` |
 | [tools/vos/proofenv.py](../../tools/vos/proofenv.py) | `fdfcb69c347acc4b39e0f4ce27bb47eb407854c8c6bafee7150b9d912ca93b4a` |
@@ -1044,5 +1047,7 @@ Sorted reference payload SHA-256: `23b690105f12b96f3ef7a997cf508a5b775e70bcaf077
 | [tools/vos/receipts.py](../../tools/vos/receipts.py) | `4f636a0e3a28476dbdd6c3cdfcef7572c40542cb8c45e765f98afff401435514` |
 | [tools/vos/rocqterm.py](../../tools/vos/rocqterm.py) | `615415810520768480e6e41e3b20bb183bd33f638c5b0321711c37fb5084fa07` |
 | [tools/vos/sailbundle.py](../../tools/vos/sailbundle.py) | `c40daebc10e32481b5505fa7c0d9bccf9de837196d8cbe980817cf60f74f39ef` |
+| [tools/vos/schema.py](../../tools/vos/schema.py) | `62f31d41d8d13dd8ffaa825392ba946ee83f860814edadc6da48919e803e7895` |
+| [tools/vos/socmap.py](../../tools/vos/socmap.py) | `39bc697a87a03166b464382a6c4563023c9f57e7a3d1e4f4a25edceb44b9fe53` |
 
 Before adopting a compact dictionary, name a real consumer, record its table shapes and access trace or justified query distribution, compare sorted arrays and generated perfect hashing, and declare finite byte/work thresholds. Construction and any randomized seed need their own bounds. Timing comparisons and benchmarks run on CI. Dynamic service indexes separately owe update, exhaustion and recovery behavior.

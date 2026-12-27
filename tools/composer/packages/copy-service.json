@@ -52,11 +52,11 @@
     },
     {
       "path": "interfaces/device-registers.json",
-      "sha256": "1faf9e9c5c90bf9c20748090408a9e22800609b8f6c519bca4d679f95c338d31"
+      "sha256": "32a09b40ff22d17f991064487f6cfb619a724cc968f3a9035675f2449290438c"
     },
     {
       "path": "interfaces/device-registers.schema.json",
-      "sha256": "e496eb0082a4dbb29b2481ec4292099631365a2a715b8150981003b69b225016"
+      "sha256": "e5a8fbed06a10fab0ea7b636a8034b3018f545c77dc540eae4da318c57d7f26f"
     },
     {
       "path": "interfaces/ring-reference.json",
@@ -72,15 +72,23 @@
     },
     {
       "path": "model/model/sys/platform.sail",
-      "sha256": "4d24680034583f16387c5601380abfdf986d26929c2f378eb1dd79168a1bf503"
+      "sha256": "ee0d440a1598404d9b45153e8921cce3c568ed9ce7e4301cf360583ac19b40fb"
     },
     {
       "path": "model/model/sys/rot.sail",
       "sha256": "c2ca68ce1577f5a2822a7a45c5f94012ff4ae1984fdde4a20aba6eec6a976bef"
     },
     {
+      "path": "model/model/sys/uart.sail",
+      "sha256": "dd449a3caa7460840a10dd31675cae41289de69eb9584fdfc7479adfe51177ad"
+    },
+    {
+      "path": "model/model/sys/uart_regs.sail",
+      "sha256": "88ae9c3a42a769acd6405ac00828e6fddbb88021eba56177950e17a28252d1b3"
+    },
+    {
       "path": "tools/generated/sail_riscv_model.json",
-      "sha256": "32f0568a7ad3fca6424ef18efe78c731aa5d804aa1fe6bc685c0f42ea13f5e4c"
+      "sha256": "5a4a87491231be804bf7a2ef4ac9a34018365cde9075e733f9393a217a8c7342"
     },
     {
       "path": "tools/vos/__init__.py",
@@ -196,7 +204,7 @@
     },
     {
       "path": "tools/vos/copy_package_sources.py",
-      "sha256": "56c485b22965d08be561ec09906059da62bfea2f242c7a50326ec5246b6aa092"
+      "sha256": "11447686c89a1869af3378cf1b96857eee3e79f1d7d231769583026f037efd0c"
     },
     {
       "path": "tools/vos/copy_partition.py",
@@ -216,7 +224,11 @@
     },
     {
       "path": "tools/vos/device_registers.py",
-      "sha256": "907e79fbde26043258bb3bd66588a03cc0c77b3ca68f065dff07007d718df38a"
+      "sha256": "fd512596e3668e83a6fd14250961fb0605241c0f9712539f036628c496316e5b"
+    },
+    {
+      "path": "tools/vos/device_regs.py",
+      "sha256": "4eb23c63bcd99a9b19be50f4ced5ce1101bd2c426669f1a33a0cb7763db2d0bb"
     },
     {
       "path": "tools/vos/dialect.py",

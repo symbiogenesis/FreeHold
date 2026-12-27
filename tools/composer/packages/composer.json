@@ -180,7 +180,7 @@
     },
     {
       "path": "tools/vos/composition_copy_install.py",
-      "sha256": "41fae4d5634e525bdf26b73ccaf9d013fad34fe50b9c4e8ab87ab6f7445c91da"
+      "sha256": "506b3a06a4fd89a001b2b27d2c5e955706159af8e30ab51f70a7933042bc1258"
     },
     {
       "path": "tools/vos/composition_copy_member.py",
@@ -232,7 +232,7 @@
     },
     {
       "path": "tools/vos/copy_package_sources.py",
-      "sha256": "56c485b22965d08be561ec09906059da62bfea2f242c7a50326ec5246b6aa092"
+      "sha256": "11447686c89a1869af3378cf1b96857eee3e79f1d7d231769583026f037efd0c"
     },
     {
       "path": "tools/vos/copy_replay.py",
@@ -268,7 +268,11 @@
     },
     {
       "path": "tools/vos/device_registers.py",
-      "sha256": "907e79fbde26043258bb3bd66588a03cc0c77b3ca68f065dff07007d718df38a"
+      "sha256": "fd512596e3668e83a6fd14250961fb0605241c0f9712539f036628c496316e5b"
+    },
+    {
+      "path": "tools/vos/device_regs.py",
+      "sha256": "4eb23c63bcd99a9b19be50f4ced5ce1101bd2c426669f1a33a0cb7763db2d0bb"
     },
     {
       "path": "tools/vos/dialect.py",

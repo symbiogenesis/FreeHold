@@ -100,11 +100,19 @@
     },
     {
       "path": "tools/vos/copy_package_sources.py",
-      "sha256": "56c485b22965d08be561ec09906059da62bfea2f242c7a50326ec5246b6aa092"
+      "sha256": "11447686c89a1869af3378cf1b96857eee3e79f1d7d231769583026f037efd0c"
     },
     {
       "path": "tools/vos/corpus.py",
       "sha256": "b52229b7d59009b03abb993b63f153d60c3b14b7d385d9e6969bb55d07bcae85"
+    },
+    {
+      "path": "tools/vos/device_registers.py",
+      "sha256": "fd512596e3668e83a6fd14250961fb0605241c0f9712539f036628c496316e5b"
+    },
+    {
+      "path": "tools/vos/device_regs.py",
+      "sha256": "4eb23c63bcd99a9b19be50f4ced5ce1101bd2c426669f1a33a0cb7763db2d0bb"
     },
     {
       "path": "tools/vos/dialect.py",
@@ -185,6 +193,10 @@
     {
       "path": "tools/vos/schema.py",
       "sha256": "62f31d41d8d13dd8ffaa825392ba946ee83f860814edadc6da48919e803e7895"
+    },
+    {
+      "path": "tools/vos/socmap.py",
+      "sha256": "39bc697a87a03166b464382a6c4563023c9f57e7a3d1e4f4a25edceb44b9fe53"
     },
     {
       "path": "tools/vos/supervisor_manifest.py",
