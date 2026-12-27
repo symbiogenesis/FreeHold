@@ -47,14 +47,18 @@ def _consumers() -> None:
                 name in argv and name + "Check" in argv for name in oracle.SCALARS
             ), "kernel check omitted a consumer or admitted a library")
             error = ("\nCONTEXT SUMMARY\n===============\n* Theory: Set is predicative\n"
-                     "* Theory: Rewrite rules are not allowed\n* Axioms: <none>\n"
+                     "* Theory: Rewrite rules are not allowed\n* Axioms:\n    Core.f\n"
                      + "".join(f"* {section}: <none>\n" for section in proofaudit.KERNEL_UNSAFE))
         elif module.endswith("Inventory"):
             name = module.removesuffix("Inventory")
             output = f"{proofaudit.EMPTY_BLACKLIST}\n{name}.sample: bool\n"
         elif module.endswith("Assumptions"):
             name = module.removesuffix("Assumptions")
-            if fault != "omission":
+            ensure("Set Printing Fully Qualified." not in (cwd / item).read_text(encoding="utf-8"),
+                   "the oracle uses a printing option unavailable in Rocq 9.1")
+            if fault == "assumption" and name == "ipc_oracle":
+                output = f"{proofaudit.MARKER}{name}.sample\nAxioms:\nCore.f : bool\n"
+            elif fault != "omission":
                 output = f"{proofaudit.MARKER}{name}.sample\nClosed under the global context\n"
         elif module in oracle.SCALARS:
             wasm = cwd / f"{module}.{oracle.SCALARS[module]}.wasm"
@@ -76,8 +80,10 @@ def _consumers() -> None:
             oracle.consumers(root / "ok", root, "test", root)
             result = oracle.read(root / "consumers.json")
             ensure(set(oracle.SCALARS) <= set(result["symbols"]), "missing consumer assumptions")
+            ensure(result["kernel_axioms"] == ["Core.f"], "missing recursive dependency axioms")
             for case, reason in (("wrong", "kernel answer"), ("trap", "Boolean"),
-                                 ("omission", "assumption responses")):
+                                 ("omission", "assumption responses"),
+                                 ("assumption", "ipc_oracle.sample has unexpected assumptions")):
                 fault = case
                 _refuse(lambda case=case: oracle.consumers(root / case, root, "test", root), reason)
 

@@ -117,8 +117,11 @@ def consumers(work: Path, out: Path, switch: str, prefix: Path) -> None:
         listing = compile_source(module + "Inventory", proofaudit.inventory_query(module))
         symbols = proofaudit.inventory(listing, module)
         require(bool(symbols), f"empty inventory for {module}")
-        query = proofaudit.assumption_query(module, symbols, fully_qualified=True)
+        query = proofaudit.assumption_query(module, symbols)
         proofaudit.assumptions(compile_source(module + "Assumptions", query), symbols)
+        for symbol in symbols:
+            require(not symbol["assumptions"],
+                    f"{symbol['name']} has unexpected assumptions: {symbol['assumptions']}")
         inventory[module] = symbols
     result = run(*opam, str(checker), "-silent", "-o", "-Q", ".", "", *modules)
     # The compatibility launcher can warn before the native summary.

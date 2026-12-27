@@ -220,9 +220,10 @@ The [native checks](../ci/wasm_oracle_qualification.py#consumers) compile the
 local proof closure, demo, IPC and widened-mask control in each switch.
 Kernel conversion checks the expected Booleans and population size. Node and
 Wasmtime must both print the expected answer and exit with the corresponding
-status. A trap with exit 1 cannot stand in for `false`. The driver collects
-every consumer constant’s type and assumptions, then runs recursive
-`coqchk -silent -o` over the roots without admissions.
+status. A trap with exit 1 cannot stand in for `false`. The driver records
+each local constant’s type and requires `Print Assumptions` to report it
+closed under the global context. Recursive `coqchk -silent -o` checks the
+roots without admissions and reports dependency axioms separately.
 
 The [join](../ci/wasm_oracle_qualification.py#join) requires identical consumer
 sources, statements, assumptions and kernel axioms across both architectures
