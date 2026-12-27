@@ -628,7 +628,8 @@ def cmd_soc_io_compare(options: argparse.Namespace) -> int:
             if result:
                 return result
             if receipts.digest(blob) != digest or simulator_build.read(root, sim, receipt) != checked:
-                raise ValueError("changed DTB or Sail inputs during comparison")
+                print("FAIL soc-io-compare: changed DTB or Sail inputs during comparison")
+                return 1
     except (OSError, ValueError, TypeError, KeyError, sailbundle.BundleError, subprocess.SubprocessError) as error:
         print(f"FAIL soc-io-compare: {error}")
         return 1
@@ -1069,15 +1070,17 @@ def _execution_inputs(root: Path, sources: tuple[str, ...]) -> dict[str, object]
 
 def cmd_scalar_run(args: argparse.Namespace) -> int:
     """Run the staged core and the ordered bus together in the lane's simulator."""
+    if args.focused_build is not None and not (args.integer or args.memory or args.models or args.prediction
+                                               or args.capabilities or args.traps):
+        print("FAIL scalar execution: a focused simulator requires a live comparison")
+        return 1
+    if args.focused_build is None and args.build_source is not None:
+        print("FAIL scalar execution: --build-source requires --focused-build")
+        return 1
     prior = os.environ.get("VOS_BUILD_DIR")
     try:
         if args.focused_build is not None:
-            if not (args.integer or args.memory or args.models or args.prediction
-                    or args.capabilities or args.traps):
-                raise ValueError("a focused simulator requires a live comparison")
             os.environ["VOS_BUILD_DIR"] = str(args.focused_build.resolve() / "build")
-        elif args.build_source is not None:
-            raise ValueError("--build-source requires --focused-build")
         return _scalar_run(args)
     except (OSError, TypeError, ValueError, KeyError, dialect.AsmError, subprocess.SubprocessError,
             sailbundle.BundleError) as error:
