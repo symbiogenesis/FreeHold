@@ -283,11 +283,33 @@ the exact SHA-256 of the historical `rocq.lock`. Refresh both identities
 and the `dune_109` and `dune_110` entries in
 [development-tools.json](../development-tools.json) with the accepted exports.
 
-Local qualification status on 2026-12-24:
+**Qualification status as of 2026-12-27**
 
 - The [Rocq 9.3.1 regression and resolver checks](../../docs/implementation/evidence/opam-20261224/rocq-regressions.md)
   passed on the candidate proof switch, including the cofixpoint, inductive-subtyping,
-  universe-checking and standalone alias-field cases.
+  universe-checking and standalone alias-field cases. The opt-in Guest proofs lane
+  now [replays these checks](../ci/opam_candidate.py#regressions) after matching
+  its switch export. It authenticates the source archive already in opam's
+  download cache and checks the exact assumptions in both checker modes.
+  The `rocq-regressions/` logs retain command outputs, fixture and tool digests
+  and the resolver verdict. The private aarch64 replay passed with an unchanged
+  proof export. The [separate serialized-alias fix](../../docs/implementation/upstream-prs.md#upstream-r-1)
+  remains outside this release.
+- For [VST Floyd](../../docs/assurance/checker-resolver-anomaly.md#disposition),
+  a solver dry run on the proof candidate refused `coq-vst.2.17` because
+  CompCert 3.18 requires Coq below 9.3. With `rocq-core.9.3.1` fixed, the
+  solver accepted `coq-vst-zlist.2.13` and `coq-flocq.4.2.2` without changing
+  an installed version. Use the [private bundled CompCert route](../../docs/assurance/c-refinement-foundation-qualification.md#identity-containment-and-method)
+  in a separate switch. F-486 still requires a fresh VST build and recursive
+  check of the Floyd client.
+- A private copy of the candidate contained switch reproduced its export
+  before and after a focused check of the [Q39 matcher archive](../../docs/implementation/contained-compiler-port-decisions.md#qualification-and-reuse-verdict).
+  The `rv64-linux` configuration required the existing `-ignore-coq-version`
+  override. With the same preprocessor settings, `make -f Makefile lib/Coqlib.vo`
+  succeeded with deprecation warnings. The recursive check with
+  `coqchk -silent -o -bytecode-compiler yes` reported no axioms. Both fresh compiler builds,
+  complete kernel and assumption checks and [consumer requalification](../../docs/implementation/contained-compiler-port-decisions.md#consumer-qualification-and-restaging-verdict)
+  remain required.
 - Rebuilding Fiat-Crypto under the unchanged
   [candidate replay lock](../../docs/implementation/evidence/opam-20261224/rocq.lock)
   (1,111.91 s, exit 0, generator SHA-256
