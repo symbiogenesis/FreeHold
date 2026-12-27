@@ -2731,7 +2731,7 @@ independent comparison instruments at their existing assurance boundaries.
 - **Emulator and oracle distribution. Start:** the hosted model snapshot and
   the locked Wasm oracle. **Owns:** dynamic system GMP by default for standalone
   builds, retirement or equivalent qualification of inherited binary packaging,
-  and the reviewed Node 26.15.0 LTS pin and archive identities. **Check:** the
+  and the reviewed [Node LTS pin and archive identities](tools/wasm-oracle/node.sh). **Check:** the
   maintained packaging route retains the snapshot's notice and library checks;
   the explicit static build is confined to development. Node archive identities
   match the release's own manifest and the oracle's positive and refusal
@@ -2794,6 +2794,52 @@ runtime controls and offline Rocq emission passed. The
 [schema engine decision](docs/implementation/completion-log.md#schema-engine-selection)
 records the reviewed split. The dependency handoff records the remaining hosted
 and release acceptance checks.
+
+### Dependency consolidation and qualification
+
+- **Model checks. Start** from the hosted model hook selection and K-118.
+  **Owns** the model hook configuration, shared preparation driver, workflow,
+  review inventory and locked Linux wheels. **Check** the same paths, advisory
+  spelling status, fatal tool failures, formatting refusals and clean second
+  run. Compare standalone Oxfmt with the pinned formatter on Markdown, YAML
+  and commented JSON, preserving comments and accepted bytes. Verify archive
+  and executable identities on both hosted architectures. **Join** Host CI and
+  equivalent-work timing. **Execute** retire redundant wrapper builds separately
+  and replace npm only after parity or explicit review of every difference.
+- **Tool identities. Start** from the locked Guest repositories, instrument
+  and CertiRocq recipes and Verilator install receipt. **Owns** bootstrap and
+  cache verification. **Check** reject different metadata and missing or
+  changed driver and binary bytes before reuse. **Join** cold Guest, instrument
+  and native oracle qualification. **Execute** share the frozen repository
+  client, keep incompatible switches separate and preserve the exact legacy
+  lock boundary until a fresh export qualifies.
+- **Reader and inventory coverage. Start** from the shared JSON reader and
+  development inventory. **Owns** JSONC readers, K-118 and dependency-audit.
+  **Check** reject duplicate names including nested and escaped equivalents,
+  detect unreviewed transitive packages and bind action, hook, binary and
+  incorporated source identities or record specific gaps. **Join** Host CI and
+  the advisory report. **Execute** reuse authoritative manifests and keep
+  advisory coverage distinct from release contents.
+- **Wasm runner trial. Start** from the scalar, vector and imported-memory
+  controls. **Owns** a locked, optional Python Wasmtime runner and comparison
+  path. **Check** bound resource use, reject traps, malformed values, cycles,
+  memory violations and unintended writes. **Join** both Linux architectures,
+  the [complete vector experiment](tools/wasm-oracle/README.md#the-purecap-counterpart-ipc_oraclec)
+  with fresh producer identities and the application host controls.
+  **Execute** compare against the pinned runtime and retain it until the
+  positive, crossed, first-failure and corruption controls qualify its successor.
+- **Emulator dependencies. Start** from the locked Sail runtime and emulator
+  build. **Owns** memory dump and debugger dependency selection. **Check**
+  preserve dump bytes across boundaries and partial tails, refusal behavior,
+  debugger builds and dependency receipts. **Join** hosted model and snapshot
+  validation and equivalent-work timings. **Execute** qualify bulk reads only
+  where the runtime supports them and omit debugger headers only for builds
+  that can exclude the debugger. Keep fallbacks for supported configurations.
+
+Keep prover adoption with [Q45](#12-build-order-milestones-and-execution-state)
+and the [Rocq qualification procedure](tools/opam/README.md#rocq-dependency-refresh).
+The [schema comparison](#dependency-review-implementation) and
+[census controls](#native-sail-census-validation) govern validator changes.
 
 ## Shared decisions and proof reuse
 
