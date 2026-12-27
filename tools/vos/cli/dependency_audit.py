@@ -15,7 +15,16 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from vos import arenaplan_pin, compiler_component, corpus, model_dependencies, openssl, receipts
+from vos import (
+    arenaplan_pin,
+    compiler_component,
+    corpus,
+    devtools,
+    model_dependencies,
+    opam_client,
+    openssl,
+    receipts,
+)
 from vos.cli import release, rtl
 from vos.jsonutil import unique_object
 
@@ -27,8 +36,24 @@ _COMMIT = re.compile(r"[0-9a-f]{40}")
 _OPAM_LOCKS = ("sail", "proof-gate", "rocq", "quickchick", "certirocq", "rupicola", "contained-compiler")
 _CARGO_LOCKS = ("tools/sail-isla/driver/Cargo.lock", "tools/sail-isla/isla.Cargo.lock",
                 "tools/memory-planner/idealloc.Cargo.lock")
-_PIP_LOCKS = ("tools/z3-requirements.txt", "tools/ci/model-hooks-constraints.txt",
-              "tools/ci/model-hooks-build-constraints.txt")
+_PIP_LOCKS = ("tools/z3-requirements.txt",)
+# The release tag spellings correspond to the reviewed download recipes.
+_RELEASES = {
+    ("tools/ci/actionlint.sh", "actionlint_version"): ("rhysd/actionlint", "v"),
+    ("tools/ci/model_hooks.py", "OXFMT_VERSION"): ("oxc-project/oxc", "oxfmt_v"),
+    ("tools/ci/shellcheck.py", "SHELLCHECK_VERSION"): ("koalaman/shellcheck", "v"),
+    ("tools/vos/markdownlint.py", "VERSION"): ("rvben/rumdl", "v"),
+    ("tools/vos/lychee.py", "VERSION"): ("lycheeverse/lychee", "lychee-v"),
+    ("tools/vos/opam_client.py", "OPAM_VERSION"): ("ocaml/opam", ""),
+    ("tools/pyproject.toml", "tool.uv.required-version"): ("astral-sh/uv", ""),
+    ("tools/pyproject.toml", "project.requires-python"): ("python/cpython", "v"),
+    ("tools/wasm-oracle/node.sh", "node_version"): ("nodejs/node", "v"),
+}
+# These upstream commits describe only the base of each locally curated tree.
+_VENDORED = {
+    "model/dependencies/elfio": "660e90514a2e80fba1c55f2cee07bbeda3d1c601",
+    "model/dependencies/softfloat": "c7108fe3ed4138751b141840b1cc359af0f1d445",
+}
 
 
 def collect(root: Path, *, runner_packages: bool = False) -> tuple[Inventory, dict[str, str]]:
@@ -80,8 +105,42 @@ def collect(root: Path, *, runner_packages: bool = False) -> tuple[Inventory, di
         for sha in re.findall(r'"git\+https://[^"\n]+#([0-9a-f]{40})"', text):
             commit(sha, owner)
 
-    for owner, sha in corpus.read_index(root).gitlinks.items():
+    index = corpus.read_index(root)
+    for owner, sha in index.gitlinks.items():
         commit(sha, owner)
+
+    document = devtools.read(root, index.indexed)
+    if findings := devtools.review_findings(root, index.indexed, document):
+        raise ValueError("unverified development tool identities: " + "; ".join(findings))
+    for action in document.actions:
+        commit(action.commit, f"{devtools.DATA}: action {action.repository}")
+    remaining = set(_RELEASES)
+    for review in document.reviews:
+        for site in review.owners:
+            key = (site.path, site.key)
+            if key in _RELEASES:
+                repository, prefix = _RELEASES[key]
+                edition, = review.reviewed
+                version("GIT", f"https://github.com/{repository}.git", prefix + edition, site.path)
+                remaining.discard(key)
+            elif site.kind == "pre-commit-rev":
+                revision, = review.reviewed
+                commit(revision, f"{site.path}: {site.key}")
+            elif key == ("tools/ci/model_hooks.py", "OXFMT_REVISION"):
+                revision, = review.reviewed
+                commit(revision, site.path)
+            elif key == ("tools/ci/model_hook_comparison.py", "PRETTIER_VERSION"):
+                edition, = review.reviewed
+                version("npm", "prettier", edition, site.path)
+    if remaining:
+        raise ValueError(f"missing reviewed tool editions: {sorted(remaining)}")
+    for name, metadata in opam_client.FROZEN_REPOSITORIES.items():
+        commit(metadata.revision, f"tools/vos/opam_client.py: {name}")
+    for directory, revision in _VENDORED.items():
+        manifest = receipts.inputs(root, directory)
+        content = receipts.digest_bytes(json.dumps(manifest, sort_keys=True).encode())
+        commit(revision, f"{directory} (upstream base, local manifest sha256:{content})")
+        gaps[directory] = "upstream query excludes local changes and packaging, which need separate review"
 
     for archive in model_dependencies.dependencies(root / "model"):
         owner = f"model archive: {archive.name} ({archive.algorithm}:{archive.digest})"
@@ -96,18 +155,12 @@ def collect(root: Path, *, runner_packages: bool = False) -> tuple[Inventory, di
         else:
             version("GIT", f"https://github.com/{tag[1]}.git", tag[2] or tag[3], owner)
 
-    owner = "tools/wasm-oracle/node.sh"
-    node = re.search(r"^node_version=([0-9.]+)$", (root / owner).read_text(encoding="utf-8"), re.MULTILINE)
-    if node is None:
-        raise ValueError(f"{owner}: unable to identify the pinned Node release")
-    version("GIT", "https://github.com/nodejs/node.git", f"v{node[1]}", owner)
     commit(arenaplan_pin.read(root).revision, arenaplan_pin.MANIFEST)
     commit(release.CYCLONEDX_REVISION, "tools/vos/cli/release.py")
     commit(openssl.REVISION, "tools/vos/openssl.py")
     commit(openssl.CANDIDATE_REVISION, "tools/vos/openssl.py (qualification candidate)")
-    version("GIT", "https://github.com/verilator/verilator.git", f"v{rtl.VERILATOR_PIN}", "tools/vos/cli/rtl.py")
-    gaps["vendored model dependencies and other source-built tools"] = (
-        "review exact source identities and upstream feeds in THIRD-PARTY.md; content hashes are not OSV identities")
+    commit(rtl.VERILATOR_TAGS[rtl.VERILATOR_PIN][1], "tools/vos/cli/rtl.py")
+    gaps["source-built tools"] = "review non-registry components and local patches against upstream feeds"
     if runner_packages:
         installed, missing = _ubuntu_packages()
         for (ecosystem, name, value), owners in installed.items():
@@ -212,7 +265,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         rows, affected, gaps = _report(corpus.find_root(), args)
-    except (OSError, ValueError, subprocess.SubprocessError, KeyError, TypeError) as exc:
+    except (OSError, RuntimeError, ValueError, subprocess.SubprocessError, KeyError, TypeError) as exc:
         print(f"dependency audit failed: {exc}", file=sys.stderr)
         return 1
     verdict = f"{affected} with reported advisories" if args.query else "inventory only"

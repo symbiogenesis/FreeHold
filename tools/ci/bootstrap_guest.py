@@ -130,7 +130,7 @@ def recipe(selected: tuple[str, ...]) -> dict[str, object]:
         }
     if "rtl" in selected:
         found["verilator"] = {"release": rtl.VERILATOR_PIN, "url": rtl.VERILATOR_URL,
-                              "sha256": rtl.VERILATOR_SHA256}
+                              "sha256": rtl.VERILATOR_SHA256, "receipt": rtl.VERILATOR_RECEIPT}
     return found
 
 

@@ -6,6 +6,8 @@ import re
 from pathlib import Path
 from typing import cast
 
+from vos.jsonutil import unique_object
+
 type Json = dict[str, Json] | list[Json] | str | int | float | bool | None
 
 
@@ -29,7 +31,10 @@ def strip_comments(text: str) -> str:
                                 uncommented)
 
 
+def loads(text: str) -> Json:
+    """Decode a configuration snapshot, rejecting repeated names at every depth."""
+    return cast("Json", json.loads(strip_comments(text), object_pairs_hook=unique_object))
+
+
 def load(path: str | Path) -> Json:
-    # `json.loads` is typed `Any`, and `Json` is by construction everything it can
-    # return, so this narrows an untyped boundary rather than asserting past one.
-    return cast("Json", json.loads(strip_comments(Path(path).read_text(encoding="utf-8"))))
+    return loads(Path(path).read_text(encoding="utf-8"))

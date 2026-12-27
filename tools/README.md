@@ -230,7 +230,10 @@ runs separately with `testrig bmc-frontend --yosys PATH` in the guest.
 
 `model simulator --out PATH` requires a fresh absolute native lane directory.
 It configures the model, builds only `sail_riscv_sim` and validates the frozen
-profile against the generated schema. Its receipt binds sources, tools, commands,
+profile against the generated schema. Pass `--no-gdb` to omit the debugger,
+target XML and Asio download. This build refuses GDB options before execution.
+The default retains the debugger. The receipt binds the selection to both
+the configure command and CMake cache. It also binds sources, tools, commands,
 logs and simulator, with bundled tests unrun and full acceptance pending. Q39's
 HELLO and large-argument replays and the bounded fixed-package fixture may use
 it. The fixture checks it before and after execution. Roster acceptance stays
@@ -1122,9 +1125,12 @@ remains with the proof gate.
 The [dependency advisory workflow](../.github/workflows/dependency-advisories.yml)
 queries OSV from `main` weekly and on user dispatch. Its JSON report binds
 results to the lock or selected commit that supplied each identity. It covers
-the locked Python, Cargo and opam populations, the CycloneDX schema commit, tracked upstream gitlinks,
-identified source archives, and the selected build packages installed on that
-Ubuntu runner. Coverage gaps name absent packages and source populations that
+the locked Python, Cargo and opam populations, the CycloneDX schema commit,
+tracked upstream gitlinks, reviewed actions and hooks, standalone tool releases,
+opam repositories, identified source archives and selected build packages on the
+Ubuntu runner. The inventory checks reviewed editions against executable owners.
+ELFIO and SoftFloat queries use upstream base commits. Local manifest hashes
+identify the working bytes for separate review. Coverage gaps name absent packages and source populations that
 need separate advisory review. A failed or incomplete OSV response fails the
 report. Reported advisory IDs still need review against actual consumers.
 

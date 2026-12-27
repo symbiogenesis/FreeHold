@@ -3,6 +3,7 @@
 
 import hashlib
 import io
+import os
 import re
 import tarfile
 from argparse import Namespace
@@ -81,7 +82,7 @@ def _failed_repair_invalidates_receipt() -> None:
         (work / f"verilator-{rtl.VERILATOR_PIN}.tar.gz").write_bytes(b"cached source")
         ensure(rtl.cmd_install(Namespace(jobs=1)) == 1, "the attempted repair must report failure")
         ensure(not receipt.exists(), "a failed repair must invalidate the previous completion receipt")
-        ensure(rtl._verilator() == "/usr/bin/verilator", "the partial prefix must not be selected")
+        ensure(rtl._verilator() is None, "the partial prefix must not select a PATH fallback")
 
 
 def _provision_probes_the_selected_project_binary() -> None:
@@ -90,19 +91,41 @@ def _provision_probes_the_selected_project_binary() -> None:
         binary = rtl.verilator_prefix() / "bin" / "verilator"
         binary.parent.mkdir(parents=True)
         binary.write_text("fixture", encoding="utf-8")
+        engine = binary.with_name("verilator_bin")
+        engine.write_text("engine", encoding="utf-8")
+        for path in (binary, engine):
+            path.chmod(0o755)
         with (patch.object(rtl.shutil, "which", return_value="/usr/bin/verilator"),
+              patch.dict(os.environ, VERILATOR_BIN="", VERILATOR_ROOT="", VERILATOR_TEST_FLAGS=""),
               patch.object(provision, "_at_version",
                            return_value=provision.Found(True, rtl.VERILATOR_PIN)) as probe):
-            ensure(rtl._verilator() == "/usr/bin/verilator",
-                   "an unfinished installation must not hide the working PATH binary")
             (rtl.verilator_prefix() / "source.sha256").write_text(
                 rtl.VERILATOR_SHA256, encoding="utf-8")
-            ensure(rtl._verilator() == str(binary), "the project binary precedes PATH")
+            ensure(not provision._verilator().present, "a source marker alone is insufficient")
+            probe.assert_not_called()
+            receipt = rtl.verilator_prefix() / rtl.VERILATOR_RECEIPT
+            identity = rtl._verilator_identity()
+            with patch.object(rtl, "_verilator_version", return_value=rtl.VERILATOR_PIN):
+                rtl._seal_verilator(binary)
+            ensure(rtl._verilator() == str(binary), "the project binary must be selected")
             ensure(provision._verilator().present, "the selected binary is what gets probed")
             probe.assert_called_once_with((str(binary), "--version"), rtl.VERILATOR_PIN)
-            binary.unlink()
-            ensure(rtl._verilator() == "/usr/bin/verilator",
-                   "PATH remains available when no project installation exists")
+            for key in ("VERILATOR_BIN", "VERILATOR_ROOT", "VERILATOR_TEST_FLAGS"):
+                with patch.dict(os.environ, {key: "override"}):
+                    ensure(rtl._verilator() is None, f"accepted {key} override")
+            with patch.object(rtl, "_verilator_version") as version:
+                for file in (binary, engine, receipt):
+                    contents = file.read_bytes()
+                    file.write_bytes(b"changed")
+                    ensure(rtl._require_verilator([]) is None, f"accepted changed {file.name}")
+                    file.unlink()
+                    ensure(rtl._require_verilator([]) is None, f"accepted missing {file.name}")
+                    file.write_bytes(contents)
+                    file.chmod(0o755)
+                with patch.object(rtl, "VERILATOR_SHA256", "0" * 64):
+                    ensure(rtl._require_verilator([]) is None, "accepted stale source identity")
+                version.assert_not_called()
+            ensure(rtl._verified_verilator() == identity, "restored pair must validate")
 
 
 def _pin_has_its_tag_identity() -> None:

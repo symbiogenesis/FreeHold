@@ -13,12 +13,14 @@
 #ifdef SAILCOV
 #include "sail_coverage.h"
 #endif
+#ifdef VOS_MODEL_GDB
 #include "gdb/target_regs.h"
+#include <asio/version.hpp>
+#endif
 #include "sail_riscv_version.h"
 #include "symbol_table.h"
 #include "traploop_detector.h"
 
-#include <asio.hpp>
 #include <fcntl.h>
 
 using std::chrono::duration_cast;
@@ -36,7 +38,11 @@ void print_build_info() {
   std::cout << "CLI11: " << CLI11_VERSION << std::endl;
   std::cout << "ELFIO: " << ELFIO_VERSION << std::endl;
   std::cout << "JSONCONS: " << jsoncons::version() << std::endl;
+#ifdef VOS_MODEL_GDB
   std::cout << "ASIO: " << ASIO_VERSION << std::endl;
+#else
+  std::cout << "GDB server: disabled" << std::endl;
+#endif
 }
 
 jsoncons::json parse_json_or_exit(const std::string &json_text, const std::string &source_desc) {
@@ -642,6 +648,16 @@ void init_logs(const CLIOptions &opts, run_info &run_info) {
 // json configuration string; returns whether to continue with model
 // initialization.
 InitResult preinit_args(const CLIOptions &opts, std::string &config_json_string) {
+#ifndef VOS_MODEL_GDB
+  if (opts.gdb_server_port != 0 || opts.config_print_gdbserver || opts.do_print_gdb_target_xml) {
+    if (opts.gdb_server_port != 0 && (!opts.blkdev_image.empty() || !opts.blkdev_image_create.empty())) {
+      fprintf(stderr, "Block device image refused: block-device images are unavailable in GDB server mode\n");
+    } else {
+      fprintf(stderr, "GDB support is disabled in this build.\n");
+    }
+    return InitResult::ExitFailure;
+  }
+#endif
   if (opts.do_print_version) {
     std::cout << version_info::release_version() << std::endl;
     return InitResult::ExitSuccess;
@@ -766,10 +782,12 @@ InitResult preinit_model(
     fprintf(stdout, "%s\n", model.generate_isa_string().c_str());
     return InitResult::ExitSuccess;
   }
+#ifdef VOS_MODEL_GDB
   if (opts.do_print_gdb_target_xml) {
     fprintf(stdout, "%s", get_target_xml(model).c_str());
     return InitResult::ExitSuccess;
   }
+#endif
 
   // The block device's host image is bound after the configuration is
   // validated and before any ELF loads or instruction runs, so a refusal

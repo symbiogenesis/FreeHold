@@ -183,6 +183,11 @@ def inspect(root: Path, indexed: frozenset[str], text: str) -> tuple[str | None,
         expected = view(text, render(document))
     except (OSError, ValueError, TypeError, KeyError) as error:
         return None, [f"development-tool review input is unreadable: {error}"]
+    return expected, review_findings(root, indexed, document)
+
+
+def review_findings(root: Path, indexed: frozenset[str], document: Document) -> list[str]:
+    """Check license and advisory identities against their live executable owners."""
     findings: list[str] = []
     owners = Owners(root, indexed)
     for review in document.reviews:
@@ -200,7 +205,7 @@ def inspect(root: Path, indexed: frozenset[str], text: str) -> tuple[str | None,
     _hook_census(owners, document.reviews, findings)
     _action_census(owners, document.actions, findings)
     findings.extend(owners.faults.values())
-    return expected, findings
+    return findings
 
 
 def _scalar(node: object) -> str | None:

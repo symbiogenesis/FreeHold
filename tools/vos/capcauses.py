@@ -6,7 +6,6 @@ small packing functions are translated only in their reviewed shapes; an owner
 with unsupported syntax, missing definitions or duplicate rows refuses emission.
 """
 
-import json
 import re
 from pathlib import Path
 
@@ -104,9 +103,13 @@ def render(causes: str, exceptions: str, types: str, xlen: str, config: str,
     if widths_match is None:
         raise CauseError("Sail regidx width selection has unsupported syntax")
     try:
-        base_e = json.loads(jsonc.strip_comments(config))["base"]["E"]
-    except (ValueError, KeyError, TypeError) as exc:
-        raise CauseError(f"{CONFIG}: cannot read base.E") from exc
+        profile = jsonc.loads(config)
+    except ValueError as exc:
+        raise CauseError(f"{CONFIG}: cannot read base.E: {exc}") from exc
+    base = profile.get("base") if isinstance(profile, dict) else None
+    if not isinstance(base, dict) or "E" not in base:
+        raise CauseError(f"{CONFIG}: cannot read base.E")
+    base_e = base["E"]
     if not isinstance(base_e, bool):
         raise CauseError(f"{CONFIG}: base.E must be boolean")
     file_width = int(widths_match.group(1 if base_e else 2))

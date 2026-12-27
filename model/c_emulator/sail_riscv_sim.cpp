@@ -1,6 +1,8 @@
 #include "cli_options.h"
+#ifdef VOS_MODEL_GDB
 #include "gdb/gdb_run_info.h"
 #include "gdb/gdbserver.h"
+#endif
 #include "riscv_callbacks_commit.h"
 #include "riscv_callbacks_log.h"
 #include "riscv_callbacks_stop_at_pc.h"
@@ -8,7 +10,6 @@
 #include "riscv_sim.h"
 #include "traploop_detector.h"
 
-#include <asio.hpp>
 #include <iostream>
 
 namespace {
@@ -87,13 +88,16 @@ int inner_main(int argc, char **argv) {
     model.register_callback(std::make_shared<commit_callbacks>(run_info.trace_log));
   }
 
+#ifdef VOS_MODEL_GDB
   if (opts.gdb_server_port != 0) {
     gdb_run_info info = {
       .enable_trace = opts.config_print_gdbserver,
       .trace_log = run_info.trace_log,
     };
     run_gdbserver(model, info, opts.gdb_server_port);
-  } else {
+  } else
+#endif
+  {
     run_model(opts, model, entry, elf_info, run_info);
   }
 

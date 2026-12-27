@@ -346,7 +346,7 @@ def _materialize(archive: Path, dependency: Dependency, target: Path) -> None:
             _verify(target, population, archive_sha256)
 
 
-def prepare(model_root: Path, build_dir: Path, *, offline: bool = False,
+def prepare(model_root: Path, build_dir: Path, *, offline: bool = False, gdb: bool = True,
             cache_root: Path | None = None) -> list[str]:
     """Return offline CMake arguments after authenticating every selected input.
 
@@ -363,12 +363,15 @@ def prepare(model_root: Path, build_dir: Path, *, offline: bool = False,
     if ".." in home.parts or ".." in build_dir.parts:
         raise ValueError("dependency cache and build paths must not contain parent traversal")
     _ordinary_directory(home, create=True)
-    arguments = ["-DFETCHCONTENT_FULLY_DISCONNECTED=ON", "-DVOS_MODEL_OFFLINE=ON"]
+    arguments = ["-DFETCHCONTENT_FULLY_DISCONNECTED=ON", "-DVOS_MODEL_OFFLINE=ON",
+                 f"-DVOS_MODEL_GDB={'ON' if gdb else 'OFF'}"]
     corpus_version = model_corpus.test_corpus_version(model_root)
     with FileLock(home / ".prepare.lock", timeout=180, fallback_to_soft=False,
                   preserve_lock_file=True):
         tasks: list[tuple[Dependency, Path, Path]] = []
         for dependency in selected:
+            if not gdb and dependency.name == "asio":
+                continue
             archive = home / f"{dependency.name}-{dependency.algorithm}-{dependency.digest}.tar.gz"
             if not archive.exists() and not archive.is_symlink():
                 if offline:

@@ -13,7 +13,7 @@ from typing import cast
 from vos import config, env, native_build, receipts, rocqterm
 from vos.jsonc import Json
 
-SCHEMA = "verifiedos-focused-simulator-build/2"
+SCHEMA = "verifiedos-focused-simulator-build/3"
 PROFILE = "q39-compiler-replay"
 TARGET = "sail_riscv_sim"
 ARTIFACT = "c_emulator/sail_riscv_sim"
@@ -134,6 +134,10 @@ def read(root: Path, simulator: Path, path: Path) -> dict[str, Json]:
                 or selected.get("sha256") != _mapping(tools[role])["sha256"]):
             raise ValueError("focused simulator selected producer disagrees with its actual identity")
     stages = _mapping(record.get("stages"))
+    gdb = record.get("gdb")
+    if not isinstance(gdb, bool):
+        raise TypeError("focused simulator receipt lacks GDB selection")
+    selection = "ON" if gdb else "OFF"
     if set(stages) != {"configure", "target-build"}:
         raise ValueError("focused simulator stages must be configure and explicit target build")
     for name, raw in stages.items():
@@ -156,7 +160,8 @@ def read(root: Path, simulator: Path, path: Path) -> dict[str, Json]:
                     or arguments.count("--build") != 1 or arguments.index("--build") + 1 >= len(arguments)
                     or arguments[arguments.index("--build") + 1] != build_root):
                 raise ValueError("focused simulator receipt did not build the explicit target")
-        elif (arguments.count("-S") != 1 or arguments.count("-B") != 1
+        elif ([arg for arg in arguments if arg.startswith("-DVOS_MODEL_GDB")] != [f"-DVOS_MODEL_GDB={selection}"]
+                or arguments.count("-S") != 1 or arguments.count("-B") != 1
                 or arguments.index("-S") + 1 >= len(arguments) or arguments.index("-B") + 1 >= len(arguments)
                 or arguments[arguments.index("-S") + 1] != source_root
                 or arguments[arguments.index("-B") + 1] != build_root
@@ -179,6 +184,8 @@ def read(root: Path, simulator: Path, path: Path) -> dict[str, Json]:
         if receipts.digest(directory / name) != artifacts[name]:
             raise ValueError("focused simulator cache/schema differs from frozen validation evidence")
     cache = (directory / CACHE).read_text(encoding="utf-8")
+    if _cache_value(cache, "VOS_MODEL_GDB") != selection:
+        raise ValueError("focused simulator debugger selection differs from the cache")
     if (_cache_value(cache, "CMAKE_HOME_DIRECTORY") != source_root
             or _cache_value(cache, "CMAKE_CACHEFILE_DIR") != build_root):
         raise ValueError("focused simulator source/build roots disagree with CMake's actual selection")
@@ -198,7 +205,28 @@ def read(root: Path, simulator: Path, path: Path) -> dict[str, Json]:
     return record
 
 
-def build(e: env.Environment, out: Path) -> int:
+def _check_debugger(simulator: Path, *, gdb: bool) -> list[str]:
+    """Probe the installed mode without starting a debugger or executing an image."""
+    argv = [str(simulator), "--build-info"]
+    info = subprocess.run(argv, check=True, text=True, capture_output=True, timeout=30).stdout.splitlines()
+    asio = [line for line in info if line.startswith("ASIO:")]
+    disabled = "GDB server: disabled" in info
+    if gdb:
+        matches = not disabled and len(asio) == 1 and re.fullmatch(r"ASIO: [0-9]+", asio[0]) is not None
+    else:
+        matches = disabled and not asio
+    if not matches:
+        raise ValueError("focused simulator build information disagrees with the requested debugger mode")
+    if not gdb:
+        for flags in (["--gdb-server-port", "1234"], ["--print-gdb-target-xml"], ["--trace-gdbserver"]):
+            refused = subprocess.run([*argv, *flags], check=False, text=True, capture_output=True, timeout=30)
+            if refused.returncode != 1 or refused.stderr.strip() != "GDB support is disabled in this build.":
+                raise ValueError(f"focused simulator failed to refuse {flags[0]} before execution")
+            info.append(f"refused {flags[0]}")
+    return info
+
+
+def build(e: env.Environment, out: Path, *, gdb: bool = True) -> int:
     """Configure and build one explicit target in a fresh, exclusively locked lane."""
     from vos.cli import model
     if not out.is_absolute() or not out.resolve().is_relative_to(e.lane_root.resolve()):
@@ -216,7 +244,7 @@ def build(e: env.Environment, out: Path) -> int:
     passed = True
     lock = env.build_lock(directory)
     try:
-        prepared = model._prepared_options(e, directory)
+        prepared = model._prepared_options(e, directory, gdb=gdb)
         commands = {"configure": [cmake, *model.configure_command(e, directory, prepared)[1:]],
                     "target-build": [cmake, "--build", str(directory), "-j", str(e.jobs),
                                      "--target", TARGET]}
@@ -248,6 +276,8 @@ def build(e: env.Environment, out: Path) -> int:
             native_build.validate(native_before)
         validation, messages = (config.validate(directory / model.SCHEMA, e.profile)
                                 if passed else (1, ["build stage failed"]))
+        if passed and validation == 0:
+            messages.extend(_check_debugger(directory / ARTIFACT, gdb=gdb))
         (logs / "profile-validation.log").write_text("\n".join(messages) + "\n", encoding="utf-8")
         after = _identity(e)
         unchanged = before == after
@@ -258,7 +288,7 @@ def build(e: env.Environment, out: Path) -> int:
         evidence: dict[str, Json] = {"cache_sha256": artifacts.get(CACHE),
             "schema_sha256": artifacts.get(CONFIG_SCHEMA), "profile_sha256": before["profile_sha256"],
             "validation_log_sha256": receipts.digest(logs / "profile-validation.log")}
-        record: dict[str, Json] = {"schema": SCHEMA, "profile": PROFILE,
+        record: dict[str, Json] = {"schema": SCHEMA, "profile": PROFILE, "gdb": gdb,
             "passed": passed, "exit_code": 0 if passed else 1, "inputs_unchanged": unchanged,
             "identity": before, "stages": stages, "profile_validation_exit": validation,
             "build_root": str(directory.resolve()), "configured_producers": configured,

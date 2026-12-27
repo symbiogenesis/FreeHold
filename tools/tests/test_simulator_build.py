@@ -37,6 +37,7 @@ def fixture(root: Path) -> tuple[Path, Path, dict[str, Any]]:
     build = out / "build"
     build.mkdir(exist_ok=True)
     cache = (f"SAIL_BIN:FILEPATH={root / 'sail'}\n"
+             "VOS_MODEL_GDB:BOOL=ON\n"
              f"CMAKE_CXX_COMPILER:FILEPATH={root / 'cxx'}\n"
              f"CMAKE_HOME_DIRECTORY:INTERNAL={model}\n"
              f"CMAKE_CACHEFILE_DIR:INTERNAL={build}\n")
@@ -45,6 +46,7 @@ def fixture(root: Path) -> tuple[Path, Path, dict[str, Any]]:
     validation_log = out / "logs/profile-validation.log"
     validation_log.write_text("valid", encoding="utf-8")
     commands = {"configure": [str(root / "cmake"), "-S", str(model), "-B", str(build),
+                               "-DVOS_MODEL_GDB=ON",
                                "-DSAIL_BIN=" + str(root / "sail")],
                 "target-build": [str(root / "cmake"), "--build", str(build),
                                   "--target", dependency.TARGET]}
@@ -54,6 +56,7 @@ def fixture(root: Path) -> tuple[Path, Path, dict[str, Any]]:
         log.write_text(name, encoding="utf-8")
         stages[name] = {"argv": argv, "exit": 0, "log_sha256": receipts.digest(log)}
     record = {"schema": dependency.SCHEMA, "profile": dependency.PROFILE, "passed": True,
+              "gdb": True,
               "exit_code": 0, "inputs_unchanged": True, "profile_validation_exit": 0,
               "identity": {"model_inputs": _inputs(root), "source_root": str(model),
                            "generator_inputs": {"fixture": True},
@@ -87,7 +90,7 @@ def consumer_refusals() -> None:
                    "honest focused dependency refused")
             mutants = []
             for key, value in (("schema", 1), ("profile", "general-target"), ("passed", False),
-                               ("inputs_unchanged", False), ("exit_code", 1),
+                               ("inputs_unchanged", False), ("exit_code", 1), ("gdb", False), ("gdb", 1),
                                ("bundled_model_tests", "passed"),
                                ("full_model_acceptance", "passed"), ("profile_validation_exit", 1)):
                 record = copy.deepcopy(original)
@@ -114,6 +117,11 @@ def consumer_refusals() -> None:
                 mutants.append(record)
             record = copy.deepcopy(original)
             record["stages"]["target-build"]["argv"][-1] = "all"
+            mutants.append(record)
+            record = copy.deepcopy(original)
+            record["gdb"] = False
+            argv = record["stages"]["configure"]["argv"]
+            argv[argv.index("-DVOS_MODEL_GDB=ON")] = "-DVOS_MODEL_GDB=OFF"
             mutants.append(record)
             record = copy.deepcopy(original)
             record["identity"]["model_inputs"].pop("model/source.sail")
@@ -152,6 +160,25 @@ def consumer_refusals() -> None:
                 changed.write_bytes(before)
 
 
+def debugger_selection() -> None:
+    path = Path("simulator")
+    enabled = subprocess.CompletedProcess([], 0, "ASIO: 104000\n", "")
+    disabled = subprocess.CompletedProcess([], 0, "GDB server: disabled\n", "")
+    refusal = subprocess.CompletedProcess([], 1, "", "GDB support is disabled in this build.\n")
+    with patch.object(dependency.subprocess, "run", return_value=enabled):
+        dependency._check_debugger(path, gdb=True)
+    with patch.object(dependency.subprocess, "run", side_effect=[disabled, refusal, refusal, refusal]):
+        dependency._check_debugger(path, gdb=False)
+    for gdb, results in ((True, [disabled]), (False, [enabled]), (False, [disabled, disabled]),
+                         (False, [disabled, subprocess.CompletedProcess([], 1, "", "unrelated failure")])):
+        with patch.object(dependency.subprocess, "run", side_effect=results):
+            try:
+                dependency._check_debugger(path, gdb=gdb)
+            except ValueError:
+                continue
+            raise AssertionError("wrong debugger mode or refusal accepted")
+
+
 def producer_checks() -> None:
     for defect in ("none", "source-moved", "tool-moved", "target-failed"):
         with tempfile.TemporaryDirectory(prefix="vos-focused-producer-") as name:
@@ -164,6 +191,7 @@ def producer_checks() -> None:
             altered_tools["cxx"]["sha256"] = "2" * 64
             tool_reads = [tools, altered_tools if defect == "tool-moved" else tools]
             configured = [str(root / "cmake"), "-S", str(e.model), "-B", str(out / "build"),
+                          "-DVOS_MODEL_GDB=OFF",
                           "-DSAIL_BIN=" + str(root / "sail")]
             calls = []
 
@@ -176,6 +204,7 @@ def producer_checks() -> None:
                 directory.mkdir(parents=True, exist_ok=True)
                 if "-S" in argv:
                     (directory / dependency.CACHE).write_text(
+                        "VOS_MODEL_GDB:BOOL=OFF\n"
                         f"SAIL_BIN:FILEPATH={_tools['sail']['executable']}\n"
                         f"CMAKE_CXX_COMPILER:FILEPATH={_tools['cxx']['executable']}\n"
                         f"CMAKE_HOME_DIRECTORY:INTERNAL={_model}\n"
@@ -193,6 +222,7 @@ def producer_checks() -> None:
             with (patch.object(receipts, "inputs", side_effect=_inputs),
                   patch.object(dependency.rocqterm, "generator_identity", return_value={"fixture": True}),
                   patch.object(dependency, "_tools", side_effect=tool_reads),
+                  patch.object(dependency, "_check_debugger", return_value=[]),
                   patch("vos.cli.model.configure_command", return_value=configured),
                   patch("vos.cli.model._generator_identity", return_value={}),
                   patch("vos.cli.model.model_dependencies.prepare", return_value=[]),
@@ -203,7 +233,7 @@ def producer_checks() -> None:
                   patch.object(dependency.subprocess, "run", side_effect=stage),
                   patch.object(dependency.config, "validate", return_value=(0, ["valid"])),
                   patch.object(env, "build_lock", return_value=None) as locked):
-                code = dependency.build(e, out)
+                code = dependency.build(e, out, gdb=False)
             record = json.loads((out / "simulator-build.json").read_text(encoding="utf-8"))
             ensure((code == 0) is (defect == "none") and record["passed"] is (defect == "none"),
                    f"focused producer accepted {defect}")
@@ -214,4 +244,5 @@ def producer_checks() -> None:
 
 def cases() -> list[Case]:
     return [Case("focused dependency validates identities, source population and stages", consumer_refusals),
+            Case("focused binary and debugger refusals match selection", debugger_selection),
             Case("focused producer refuses source/tool movement and failed target", producer_checks)]
