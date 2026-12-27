@@ -13,6 +13,7 @@ import os
 import struct
 import subprocess
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -614,20 +615,19 @@ def _execute(root: Path, work: Path, simulator: Path, case: Installation, mode: 
     path = work / f"{mode}.elf"
     path.write_bytes(blob)
     log = work / f"{mode}.log"
+    limit = 500_000 if traced else 2_000_000_000
     command = [str(simulator), "--config", str(root / boot_handoff.MAIN_CONFIG),
-               *(["--trace-commit"] if traced else []), "--inst-limit",
-               "500000" if traced else "2000000000", str(path)]
+               *(["--trace-commit"] if traced else []), "--inst-limit", str(limit), str(path)]
     with log.open("w", encoding="utf-8") as stream:
         process = subprocess.run(command, cwd=work, stdout=stream, stderr=subprocess.STDOUT,
                                  timeout=60 if traced else 1800, check=False)
     if path.read_bytes() != blob:
         raise ValueError(f"{mode}: scalar boot image changed during execution")
     output = log.read_text(encoding="utf-8")
-    verdict, code, detail = compiler_diff.htif_verdict(output, process.returncode)
-    if ((verdict, code) != ("fail" if expected else "pass", expected)
-            or process.returncode != expected):
-        raise ValueError(f"scalar boot {mode}: expected exit {expected}, observed {detail}")
-    result: dict[str, object] = {"mode": mode, "htif_exit": code,
+    ending = boot_chain_target.classify(output, process.returncode, limit)
+    if ending.code != expected or ending.kind != ("failure" if expected else "success"):
+        raise ValueError(f"scalar boot {mode}: expected HTIF {expected}, observed {ending}")
+    result: dict[str, object] = {"mode": mode, "htif_exit": ending.code, "process_exit": process.returncode,
         "image_sha256": receipts.digest_bytes(blob), "log_sha256": receipts.digest(log)}
     if traced:
         loads = image.read_fixed_loads(blob)
@@ -675,7 +675,8 @@ def run_campaign(root: Path, work: Path, simulator: Path, receipt: Path,
     results: list[dict[str, object]] = []
     controls: dict[str, tuple[tuple[str, int | None, int], ...]]
     if target_signature:
-        controls = {"pass": (("invalid-signature", SIGNATURE, 90), ("pass", None, 0))}
+        controls = {"pass": (("invalid-signature", SIGNATURE, 90), ("pass", None, 0),
+                             ("invalid-snapshot", SNAPSHOT, 91))}
     else:
         controls = {"pass": (("pass", None, 0), ("tamper", KERNEL_BASE, 93),
                              ("tamper-supervisor", SUP_BASE, 93), ("tamper-manifest", MANIFEST_BASE, 93),
@@ -686,11 +687,14 @@ def run_campaign(root: Path, work: Path, simulator: Path, receipt: Path,
         case = install(root, work / name, _fixture_payload(root, name), openssl_root=openssl_root,
                        target_signature=target_signature, manifest_address=MANIFEST_BASE)
         installs[name] = case.report
-        for mode, corrupt, expected in cases:
-            result = _execute(root, work, simulator, case, mode, corrupt, expected,
-                              traced=not target_signature)
-            results.append(result)
-            print(f"ok signed boot {mode} (HTIF {result['htif_exit']})", flush=True)
+        # Independent image/log paths share the same signature and immutable reference bytes.
+        with ThreadPoolExecutor(max_workers=min(2, os.process_cpu_count() or 1)) as pool:
+            runs = [pool.submit(_execute, root, work, simulator, case, mode, corrupt, expected,
+                                traced=not target_signature) for mode, corrupt, expected in cases]
+            for run in runs:
+                result = run.result()
+                results.append(result)
+                print(f"ok signed boot {result['mode']} (HTIF {result['htif_exit']})", flush=True)
     if (sources != receipts.inputs(root, *inputs)
             or checked != shared_simulator.read(root, simulator, receipt, build_source)):
         raise ValueError("scalar boot inputs changed during execution")
