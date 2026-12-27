@@ -994,3 +994,41 @@ still requires the RoT, installed kernel root distribution and member entry
 wiring. Production admission, the full model corpus and the measured installed
 workload remain open. The [two measurement analyzers](../../docs/implementation/contracts/roster-measurement.md#replay-both-measurements-from-the-retained-images)
 use separate timed copy captures with explicit trial limits.
+
+### Rebuilding the signed development roster
+
+Run `python tools/run.py boot rebuild-roster --ccomp CCOMP` with the
+qualified compiler used by the [single-image replay](#single-image-scalar-replay).
+The [rebuild](../vos/roster_rebuild.py#run) pins both retained manifests,
+recompiles the kernel, supervisor, resident clients and crypto core, and
+reassembles the protected copy member. It compares the complete payload
+ELF with the signed snapshot, including writable initializers, unused
+bytes, symbols, graph and padded policy. It also reconstructs the traced
+wrapper, the staged signature verifier and both damaged target images.
+The output reports current and historical projection identities separately.
+The graph and policy bytes must match even when the source inventories
+in the projection envelopes have changed.
+
+The [kernel reader](../vos/scalar_wiring.py#roster_sites) decodes reset,
+trap save, retirement, supervisor restoration and the final storage
+transfer from the assembled instructions. The
+[storage reader](../vos/roster_wiring.py#storage_sites) checks the
+switcher's grants against separate role constraints for the two banks,
+crypto stack, fixture and readiness reply. It follows the slot selection,
+sealed callbacks and exit scrubs through the transfer to the copy
+switcher. The rebuild and fresh capture check sentry cursors against
+the compiled symbols. The historical ELF exports only the crypto
+readiness entry. Its other crypto and callback targets need the rebuild
+for that comparison.
+
+The [stage checks](../vos/roster_wiring.py#stages) place supervisor
+requests, timer traps, acknowledgments and retirement in the same order
+as the service transfers. They check both read windows and the number of
+crypto entries against the boot events. Run
+`python tools/run.py test --only roster_rebuild` for
+[controls on installed bytes, grants and chronology](../tests/test_roster_rebuild.py).
+Reconstruction reuses the historical execution. It establishes no run
+on a changed model. The broad privileged continuations, import
+adaptation and public keys remain development inputs. Executed effects
+inside the callbacks, all-path authority and production admission retain
+their own checks.

@@ -28,6 +28,7 @@ from vos import (
     image,
     jsonc,
     receipts,
+    roster_wiring,
     shared_simulator,
     simulator_build,
     supervisor_manifest,
@@ -46,10 +47,14 @@ def _check_payload(record: dict[str, Any], payload: bytes, layout: handoff._Payl
         raise ValueError("payload section inventory differs")
     members = composition_roster_image.ROSTER_MEMBERS
     entries = {members[0]: handoff.ENTRY}
-    for name in members[1:]:
+    homes = {s.name: s for s in layout.sections}
+    roles = (".text.kernel", ".text.supervisor", ".storage.crypto", ".storage.client", ".text.copy-service")
+    for name, expected in zip(members[1:], roles, strict=True):
         section, address = layout.symbols[f"{name}._start"]
-        if not any(s.name == section and s.executable and address % 4 == 0
-                   and s.addr <= address <= s.addr + len(s.data) - 4 for s in layout.sections):
+        home = homes.get(expected)
+        if (section != expected or home is None or not home.executable or address % 4
+                or not home.addr <= address <= home.addr + len(home.data) - 4
+                or (name != "crypto-core" and address != home.addr)):
             raise ValueError(f"invalid installed entry for {name}")
         entries[name] = address
     if (record["entries"] != entries or entries["kernel"] != layout.entry
@@ -62,6 +67,10 @@ def _check_payload(record: dict[str, Any], payload: bytes, layout: handoff._Payl
             or digest_bytes("".join(f"{line}\n" for line in events).encode("ascii")) != record["expected"]["event_sha256"]
             or observed["comparison"]["compared_bytes"] != sum(len(s.data) for s in layout.sections)):
         raise ValueError("event or loaded-byte coverage differs")
+    roster_wiring.stages(record, homes[".text.supervisor"])
+    grants = roster_wiring.storage_sites(layout.sections, tohost=layout.tohost, binding=entries["crypto-core"])
+    if "storage_grants" in record and composer.canonical_bytes(grants) != composer.canonical_bytes(record["storage_grants"]):
+        raise ValueError("storage grant witnesses differ from installed code")
     # Decode the exact installed member including the leading jump and guards.
     start = entries["copy-service"]
     service = next((s for s in image.read_fixed_loads(payload).segments if s.address == start), None)
@@ -101,6 +110,16 @@ def _bind(root: Path, report_raw: bytes, captured: bytes, profile: bytes,
     payload = bytes(image.read_only_section(captured, ".boot_snapshot").data)
     layout = handoff._decode(payload)
     _check_payload(record, payload, layout)
+    policy, graph, tables = composition_roster_image.load_checked_tables(root)
+    if (record["tables"] != tables or layout.manifest.name != supervisor_manifest.SECTION
+            or layout.manifest.data != policy or image.read_only_section(payload, ".handler_graph").data != graph):
+        raise ValueError("capture uses another graph or manifest")
+    return _target(root, record, captured, payload, layout, profile, report_sha256)
+
+
+def _target(root: Path, record: dict[str, Any], captured: bytes, payload: bytes,
+            layout: handoff._Payload, profile: bytes, report_sha256: str) -> tuple[bytes, dict[str, Any]]:
+    """Reconstruct both the traced and signature-verifying wrappers with one development signature."""
     signed = record["installation"]["authentication"]
     case = boot_crypto.Case("scalar", boot_chain.MLDSA, bytes.fromhex(signed["signer"]["root"]),
                             bytes.fromhex(signed["message"]), b"", bytes.fromhex(signed["signature"]), True)
@@ -110,10 +129,6 @@ def _bind(root: Path, report_raw: bytes, captured: bytes, profile: bytes,
             or digest_bytes(payload) != record["installation"]["payload_sha256"]
             or handoff._wrap(payload, layout, case, None) != captured):
         raise ValueError("captured wrapper differs from the signed payload")
-    policy, graph, tables = composition_roster_image.load_checked_tables(root)
-    if (record["tables"] != tables or layout.manifest.name != supervisor_manifest.SECTION
-            or layout.manifest.data != policy or image.read_only_section(payload, ".handler_graph").data != graph):
-        raise ValueError("capture uses another graph or manifest")
     _, streams = boot_crypto_target.staged(root)
     verifier = streams[boot_chain.MLDSA]
     target = handoff._wrap(payload, layout, case, verifier)
