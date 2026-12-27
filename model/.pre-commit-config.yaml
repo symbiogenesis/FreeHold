@@ -3,7 +3,7 @@
 # This directory is not the Git top level, which prek runs from, so the
 # paths below are written from the repository root: `files` keeps every hook
 # inside model/, and the exclusion and hook configuration paths name model/.
-# Run with `prek run --config model/.pre-commit-config.yaml`.
+# Use the shared model preparation command to supply the verified executables.
 # Each remote rev is the full commit of the tag its `# frozen:` comment names:
 # a tag can be moved, a commit cannot.
 files: "^model/"
@@ -23,26 +23,32 @@ repos:
       - id: check-added-large-files
       - id: check-executables-have-shebangs
       - id: check-shebang-scripts-are-executable
-  - repo: https://github.com/pre-commit/mirrors-clang-format
-    rev: 83fd2c08b5d8d02b304bb024983c775927ca13b3 # frozen: v23.1.8
+  - repo: local
     hooks:
       - id: clang-format
-        types_or: [c, c++] # Don't try running clang-format on .json files
+        name: clang-format
+        language: system
+        entry: /bin/sh tools/ci/model-tool.sh clang-format
+        types_or: [c, c++]
   - repo: builtin
     hooks:
       - id: deny-pattern
         name: forbid-tabs
         args: ['\t']
         exclude: '.*\.(diff|dump|patch|svg|S|old)|Makefile*'
-  - repo: https://github.com/rbubley/mirrors-prettier
-    rev: 95bfc3e4fe1aaeb838617a6f0c949684b2b84e91 # frozen: v3.10.3
+  - repo: local
     hooks:
-      - id: prettier
-  - repo: https://github.com/crate-ci/typos
-    rev: 530a344fe896d73d3051f14d9985d10463c95fba # frozen: v1.53.0
+      - id: oxfmt
+        name: Oxfmt
+        language: system
+        entry: /bin/sh tools/ci/model-tool.sh oxfmt
+        types: [text]
+        files: '\.(md|markdown|json|jsonc|ya?ml)$'
+  - repo: local
     hooks:
       - id: typos
         name: Model spelling (advisory)
-        entry: sh tools/ci/model-typos.sh
-        args: [--config, model/.typos.toml, --force-exclude]
+        language: system
+        entry: /bin/sh tools/ci/model-tool.sh typos
+        types: [text]
         verbose: true

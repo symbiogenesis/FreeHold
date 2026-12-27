@@ -127,7 +127,6 @@
             "opam-any",
             "assign",
             "shell",
-            "pip",
             "pre-commit",
             "pre-commit-rev",
             "python"

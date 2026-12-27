@@ -69,19 +69,10 @@ def model_prepare(root: Path, names: list[str]) -> int:
     uv = shutil.which("uv")
     if uv is None:
         raise ValueError("the locked uv client is required")
-    child = os.environ.copy()
-    child.update({
-        "UV_PROJECT_ENVIRONMENT": str(lane / "venv-model"),
-        "PREK_HOME": str(lane / "prek"),
-        "PREK_UV_SOURCE": "none",
-        "UV_PYTHON_DOWNLOADS": "never",
-        "UV_CONSTRAINT": str(root / "tools/ci/model-hooks-constraints.txt"),
-        "UV_BUILD_CONSTRAINT": str(root / "tools/ci/model-hooks-build-constraints.txt"),
-        "UV_EXCLUDE_NEWER": "3 days",
-    })
+    child = os.environ | {"UV_PROJECT_ENVIRONMENT": str(lane / "venv-model")}
+    child.pop("VIRTUAL_ENV", None)
     argv = [uv, "run", "--project", "tools", "--locked", "--exact", "--only-group", "model",
-            "--no-python-downloads", "prek", "run", "--config", "model/.pre-commit-config.yaml",
-            "--show-diff-on-failure", "--files", *paths]
+            "--no-python-downloads", "python", "tools/ci/model_hooks.py", "--files", *paths]
     return subprocess.run(argv, cwd=root, env=child, check=False, timeout=1800).returncode
 
 

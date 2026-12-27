@@ -119,22 +119,23 @@ def _workflow_dependencies() -> None:
 def _model_spelling_is_advisory() -> None:
     hook = (TOOLS.parent / "model/.pre-commit-config.yaml").read_text(encoding="utf-8")
     spelling = hook.split("      - id: typos\n", 1)[1]
-    ensure("entry: sh tools/ci/model-typos.sh" in spelling and "verbose: true" in spelling,
+    ensure("entry: /bin/sh tools/ci/model-tool.sh typos" in spelling and "verbose: true" in spelling,
            "normal model hooks print spelling findings through the advisory wrapper")
     if sys.platform != "linux":
         return
     with tempfile.TemporaryDirectory() as temporary:
-        executable = Path(temporary) / "typos"
+        executable = Path(temporary) / "bin" / "typos"
+        executable.parent.mkdir()
         executable.write_text('#!/bin/sh\nprintf "%s\\n" "$@"\nexit "$SPELLING_STATUS"\n',
                               encoding="utf-8")
         executable.chmod(0o755)
-        environment = os.environ | {"PATH": temporary + os.pathsep + os.environ["PATH"]}
+        environment = os.environ | {"UV_PROJECT_ENVIRONMENT": temporary}
         for status, expected in ((0, 0), (2, 0), (1, 1), (127, 127)):
             result = subprocess.run(
-                ["sh", str(TOOLS / "ci/model-typos.sh"), "SPELLING DIAGNOSTIC"],
+                ["sh", str(TOOLS / "ci/model-tool.sh"), "typos", "SPELLING DIAGNOSTIC"],
                 capture_output=True, text=True, check=False, timeout=30,
                 env=environment | {"SPELLING_STATUS": str(status)})
-            ensure(result.returncode == expected and result.stdout == "SPELLING DIAGNOSTIC\n",
+            ensure(result.returncode == expected and result.stdout.endswith("SPELLING DIAGNOSTIC\n"),
                    f"typos exit {status} must preserve output and return {expected}")
 
 

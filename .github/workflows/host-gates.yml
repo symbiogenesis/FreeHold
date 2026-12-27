@@ -523,31 +523,15 @@ jobs:
             tools/pyproject.toml
             tools/uv.lock
 
-      # The curated model's pre-commit hooks, as model/.pre-commit-config.yaml pins them
-      # by commit, run over model/ with the prek tools/uv.lock's model group locks,
-      # in an environment of their own. Spelling findings are advisory.
-      # prek runs pre-commit-hooks in-process in Rust; for
-      # Python hooks, the runner's uv (selected by PREK_UV_SOURCE=none) installs each
-      # hook's dependencies at the hashed wheels tools/ci/model-hooks-constraints.txt
-      # fixes and builds its package with the hashed backends
-      # tools/ci/model-hooks-build-constraints.txt fixes, both named by absolute path
-      # because uv runs in each hook's clone, and admits no file uploaded within three
-      # days. prettier installs from npm on the runner's Node.js.
+      # Run the isolated model group with the same selection policy as local preparation.
       - name: Model hooks
         if: ${{ !cancelled() && steps.dispatch.outcome != 'failure' }}
         shell: bash
         env:
           UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/venv-model
-          PREK_HOME: ${{ runner.temp }}/prek
-          PREK_UV_SOURCE: none
-          UV_PYTHON_DOWNLOADS: never
-          UV_CONSTRAINT: ${{ github.workspace }}/tools/ci/model-hooks-constraints.txt
-          UV_BUILD_CONSTRAINT: ${{ github.workspace }}/tools/ci/model-hooks-build-constraints.txt
-          UV_EXCLUDE_NEWER: 3 days
         run: |
           uv run --project tools --locked --exact --only-group model --no-python-downloads \
-            prek run --config model/.pre-commit-config.yaml --all-files \
-            --show-diff-on-failure --color=always
+            python tools/ci/model_hooks.py --all-files
 
   # Historical evidence uses the names in
   # [HOST_JOBS](../../tools/vos/fanout_ci.py#HOST_JOBS).

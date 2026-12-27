@@ -1,12 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 """Selected-file preparation respects ownership, locked editions and no-build scope."""
 
+import io
 import subprocess
+import tarfile
 import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
+from ci import model_hooks
 from tests.harness import TOOLS, Case, ensure
+from vos import receipts
 from vos.cli import prepare
 
 
@@ -81,19 +85,53 @@ def _locked_model_hooks() -> None:
             ensure(argv[:9] == ["/usr/bin/uv", "run", "--project", "tools", "--locked", "--exact",
                                 "--only-group", "model", "--no-python-downloads"],
                    "model preparation must use the locked model group")
-            ensure(argv[9:] == ["prek", "run", "--config", "model/.pre-commit-config.yaml",
-                                "--show-diff-on-failure", "--files", "model/README.md"],
-                   "model preparation must run prek on the selected files")
-            ensure(child["PREK_HOME"] == str(base / "build" / "model-hooks" / "prek")
-                   and child["PREK_UV_SOURCE"] == "none"
-                   and child["UV_PYTHON_DOWNLOADS"] == "never"
-                   and child["UV_CONSTRAINT"] == str(root / "tools/ci/model-hooks-constraints.txt")
-                   and child["UV_BUILD_CONSTRAINT"] == str(root / "tools/ci/model-hooks-build-constraints.txt")
-                   and child["UV_EXCLUDE_NEWER"] == "3 days",
-                   "model preparation must pass isolated prek and uv constraint variables")
+            ensure(argv[9:] == ["python", "tools/ci/model_hooks.py", "--files", "model/README.md"],
+                   "model preparation must run the shared driver on the selected files")
+            ensure(child["UV_PROJECT_ENVIRONMENT"] == str(base / "build" / "model-hooks" / "venv-model"),
+                   "model preparation must pass isolated prek and uv environments")
+
+
+def _oxfmt_identity() -> None:
+    for arch, asset in model_hooks.ASSETS.items():
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            payload = b"fixture"
+            archive = root / f"oxfmt-{asset.target}.tar.gz"
+            with tarfile.open(archive, "w:gz") as bundle:
+                entry = tarfile.TarInfo(asset.executable)
+                entry.size = len(payload)
+                bundle.addfile(entry, io.BytesIO(payload))
+            fixture = model_hooks.Oxfmt(asset.target, receipts.digest(archive), receipts.digest_bytes(payload))
+            target = fixture._install(root, "", "oxfmt", nested=False)
+            ensure(target.read_bytes() == payload, f"{arch} installed a different member")
+            target.write_bytes(b"changed")
+            for broken in ("executable", "archive"):
+                if broken == "archive":
+                    target.unlink()
+                    archive.write_bytes(b"changed")
+                try:
+                    fixture._install(root, "", "oxfmt", nested=False)
+                except ValueError:
+                    pass
+                else:
+                    raise AssertionError(f"{arch} accepted changed {broken}")
+
+
+def _hook_dispatch() -> None:
+    with (patch.object(model_hooks, "install", return_value=Path("reviewed-executable")),
+          patch.object(model_hooks.subprocess, "run", return_value=subprocess.CompletedProcess([], 7)) as run):
+        for paths in (["--files", "model/config/verifiedos.json"], ["--all-files"]):
+            ensure(model_hooks.main(paths) == 7, "a failed hook must fail preparation and CI")
+            command = run.call_args.args[0]
+            child = run.call_args.kwargs["env"]
+            ensure(command[-len(paths):] == paths and child["MODEL_OXFMT"] == "reviewed-executable"
+                   and Path(command[0]) == Path(child["UV_PROJECT_ENVIRONMENT"]) / "bin/prek",
+                   "the verified binaries and the exact selection must reach prek")
 
 
 def cases() -> list[Case]:
     return [Case("contained explicit selection", _selection),
+            Case("Oxfmt archive and binary identities", _oxfmt_identity),
+            Case("model driver selection and refusals", _hook_dispatch),
             Case("locked import formatter and check-only mode", _locked_formatter),
-            Case("locked model hook runner and uv constraints", _locked_model_hooks)]
+            Case("locked model hook runner and uv environment", _locked_model_hooks)]

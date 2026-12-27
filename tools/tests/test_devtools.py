@@ -8,6 +8,9 @@ from typing import cast
 from tests.harness import TOOLS, Case, ensure, sandbox_tree
 from vos import corpus, devtools
 
+_LOCK = ('[[package]]\nname = "demo"\nversion = "1.2.3"\n'
+         'source = { registry = "https://pypi.org/simple" }\n')
+
 
 def _data() -> dict[str, object]:
     return {"schema": 2, "reviews": [{"id": "verilator", "tool": "Verilator", "subject": "release",
@@ -37,9 +40,8 @@ def _files(data: dict[str, object] | None = None) -> dict[str, str]:
             devtools.RECORD: ("# Licences\n\n" + devtools.HEADING + "\n" + devtools.BEGIN + "\n"
                              + body + devtools.END + "\n#### Other\n\nUntouched 9.9.9.\n"),
             ".github/workflows/a.yml": "steps:\n  - uses: example/action@" + "a" * 40 + " # v1.2.3\n",
-            "tools/uv.lock": '[[package]]\nname = "demo"\nversion = "1.2.3"\n',
-            devtools.HOOK_CONFIG: "repos: []\n", devtools.HOOK_CONSTRAINTS: "# no pin\n",
-            devtools.HOOK_BUILD_CONSTRAINTS: "# no pin\n"}
+            "tools/uv.lock": _LOCK,
+            devtools.HOOK_CONFIG: "repos: []\n"}
 
 
 def _inspect(files: dict[str, str]) -> tuple[str | None, list[str]]:
@@ -98,8 +100,7 @@ def _shape_and_template_membership_fail_closed() -> None:
 def _markers_and_missing_sources_fail_closed() -> None:
     files = _files()
     for absent in (devtools.DATA, devtools.SCHEMA, devtools.RECORD, "tools/uv.lock",
-                   devtools.HOOK_CONFIG, devtools.HOOK_CONSTRAINTS,
-                   devtools.HOOK_BUILD_CONSTRAINTS):
+                   devtools.HOOK_CONFIG):
         _expected, faults = _inspect({path: text for path, text in files.items() if path != absent})
         ensure(bool(faults), f"a missing owner or source passed: {absent}")
     record = files[devtools.RECORD]
@@ -113,14 +114,13 @@ def _markers_and_missing_sources_fail_closed() -> None:
 
 def _owner_readers_cover_every_supported_identity() -> None:
     commit = "a" * 40
-    files = {"tools/uv.lock": '[[package]]\nname = "demo"\nversion = "1.2.3"\n',
+    files = {"tools/uv.lock": _LOCK,
              "tools/pyproject.toml": '[project]\nrequires-python = "==3.14.7"\n'
                                        '[tool.uv]\nrequired-version = "==1.2.3"\n',
              "tools/opam/x.lock": 'installed: ["demo.1.2.3"]\n'
                                   f'package "demo" {{\nurl {{ src: "git+x#{commit}" }}\n}}\n',
              "tools/opam/y.lock": 'installed: ["demo.1.2.3"]\n',
              "constant.py": 'VERSION = "1.2.3"\n', "constant.sh": 'version=1.2.3\n',
-             "pins.txt": 'demo==1.2.3\n',
              devtools.HOOK_CONFIG: 'repos:\n  - repo: https://github.com/example/hooks\n'
                                   f'    rev: {commit} # frozen: v1.2.3\n'}
     rows = [("uv", "tools/uv.lock", "demo", "1.2.3"),
@@ -132,7 +132,6 @@ def _owner_readers_cover_every_supported_identity() -> None:
             ("opam-any", "tools/opam/", "demo", "1.2.3"),
             ("assign", "constant.py", "VERSION", "1.2.3"),
             ("shell", "constant.sh", "version", "1.2.3"),
-            ("pip", "pins.txt", "demo", "1.2.3"),
             ("pre-commit", devtools.HOOK_CONFIG, "https://github.com/example/hooks", "1.2.3"),
             ("pre-commit-rev", devtools.HOOK_CONFIG, "https://github.com/example/hooks", commit)]
     with sandbox_tree(files) as root:
@@ -152,17 +151,27 @@ def _owner_readers_cover_every_supported_identity() -> None:
                 raise AssertionError(f"missing {kind} source passed")
 
 
-def _hook_and_pip_inventory_still_require_reviews() -> None:
+def _uv_inventory_is_total() -> None:
+    files = _files()
+    local = '[[package]]\nname = "freehold-tools"\nversion = "0"\nsource = { virtual = "." }\n'
+    _expected, faults = _inspect({**files, devtools.UV_LOCK: local + _LOCK})
+    ensure(not faults, f"the virtual root needs no upstream review: {faults!r}")
+    indirect = _LOCK.replace('"demo"', '"indirect"')
+    _expected, faults = _inspect({**files, devtools.UV_LOCK: _LOCK + indirect})
+    ensure(len(faults) == 1 and "indirect" in faults[0], f"unreviewed package passed: {faults!r}")
+    for changed in (local, _LOCK + _LOCK, _LOCK.replace("pypi.org", "elsewhere.invalid"),
+                    _LOCK + local.replace("freehold-tools", "indirect")):
+        _expected, faults = _inspect({**files, devtools.UV_LOCK: changed})
+        ensure(bool(faults), f"ambiguous or unsupported package inventory passed: {changed}")
+
+
+def _hook_inventory_requires_reviews() -> None:
     files = _files()
     for extra in ("repos:\n  - repo: local\n", "repos:\n  - repo: https://example.invalid/hooks\n"
                   + "    rev: " + "b" * 40 + " # frozen: v1.0.0\n",
                   "repos:\n  - {repo: unreviewed, rev: v1}\n"):
         _expected, faults = _inspect({**files, devtools.HOOK_CONFIG: extra})
         ensure(bool(faults), f"an unreviewed hook route passed: {extra!r}")
-    for pin in ("unreviewed==1.0.0\n", "demo>=1.0\n", "-r more.txt\n",
-                'demo==1.2.3 \\\n ; sys_platform == "never"\n'):
-        _expected, faults = _inspect({**files, devtools.HOOK_CONSTRAINTS: pin})
-        ensure(bool(faults), f"a pin without a reviewed owner passed: {pin!r}")
 
 
 def _hook_yaml_population_and_source_policy() -> None:
@@ -277,7 +286,8 @@ def _verilator_review_binding_preserves_retired_rule_refusals() -> None:
     data = _data()
     reviews = cast("list[dict[str, object]]", data["reviews"])
     reviews[0]["owners"] = [{"kind": "assign", "path": "tools/vos/cli/rtl.py",
-                              "key": "VERILATOR_PIN"}]
+                              "key": "VERILATOR_PIN"},
+                             {"kind": "uv", "path": devtools.UV_LOCK, "key": "demo"}]
     files = {**_files(data), "tools/vos/cli/rtl.py": 'VERILATOR_PIN = "1.2.3"\n'}
     expected, faults = _inspect(files)
     ensure(expected == files[devtools.RECORD] and not faults,
@@ -524,7 +534,8 @@ def cases() -> list[Case]:
             Case("shape-and-template-membership-fail-closed", _shape_and_template_membership_fail_closed),
             Case("markers-and-missing-sources-fail-closed", _markers_and_missing_sources_fail_closed),
             Case("owner-readers-cover-every-supported-identity", _owner_readers_cover_every_supported_identity),
-            Case("hook-and-pip-inventory-still-require-reviews", _hook_and_pip_inventory_still_require_reviews),
+            Case("all-locked-packages-need-review", _uv_inventory_is_total),
+            Case("hook-inventory-requires-reviews", _hook_inventory_requires_reviews),
             Case("hook-yaml-population-and-source-policy", _hook_yaml_population_and_source_policy),
             Case("view-preserves-unrelated-document-bytes", _view_preserves_unrelated_document_bytes),
             Case("rows-require-explicit-owners-or-dispositions", _rows_require_explicit_owners_or_dispositions),
