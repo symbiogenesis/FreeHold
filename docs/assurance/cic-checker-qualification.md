@@ -256,6 +256,15 @@ envelope, valid commitments and sufficient resources so that refusal isolates
 the type mismatch. Qualification of the bounded checker remains open. The
 size of the Lean export gives no bound on its arena.
 
+The [number-field proof](../background/open-math-conjectures.md#birch-and-swinnerton-dyer-formula-over-number-fields)
+separates agreement among admissible choices from showing that a particular
+object qualifies. Apply that distinction to [serializer correspondence](#guard-scope-and-the-first-checked-example).
+Two readers could reproduce the same bytes even if the writer mistakenly
+sealed a transparent definition. In the [recursive fixture](#isolated-prefix-replay),
+trace the availability of `Nat.leb` from the source through both committed
+prefixes. Its body is present in both. Only the original makes it available
+for conversion. A check of the body alone would miss the difference.
+
 The survey's September proof-complexity-generator conversion starts from an
 assumed hardness property; its restricted applications retain their stated
 assumptions. It supplies no unconditional certificate-size or arena lower bound

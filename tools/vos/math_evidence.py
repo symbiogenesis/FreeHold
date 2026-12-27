@@ -30,7 +30,7 @@ REQUIRED_IDS = frozenset({
     "logspace103", "comparator", "shortest-path", "linear-mst", "deterministic-dlp", "li-li",
     "dedekind-erh", "external-assumptions", "inference-policy", "residue-cover", "streaming-matching",
     "binary-rank", "pinwheel-windows", "deobfuscated-corpus", "rlwe-cvp-december", "dsa-qptas",
-    "optimal-list-labeling", "word-ram-sssp", "bsd-rank",
+    "optimal-list-labeling", "word-ram-sssp", "bsd-rank", "bsd-formula",
 })
 STAGES = ("source inspection", "supplied replay", "independent replay", "production acceptance")
 DISPOSITIONS = ("evaluate now", "await workload", "monitor security")

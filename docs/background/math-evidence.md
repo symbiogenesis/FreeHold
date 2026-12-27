@@ -8,7 +8,8 @@ This validates metadata and finite host/reference behavior. It supplies no theor
 | --- | --- | --- | --- |
 | [VP versus VNP and polynomial identity testing](#arithmetic-hierarchy) | source inspection | await workload | 2026-11-25 |
 | [Binary lower bounds for small matrix products](#binary-rank) | source inspection | await workload | 2026-12-12 |
-| [Birch and Swinnerton-Dyer rank equality over the rationals](#bsd-rank) | supplied replay | evaluate now | 2026-12-21 |
+| [Birch and Swinnerton-Dyer formula over number fields](#bsd-formula) | supplied replay | evaluate now | 2026-12-27 |
+| [Birch and Swinnerton-Dyer rank equality over the rationals](#bsd-rank) | supplied replay | evaluate now | 2026-12-27 |
 | [Classical integer factorization and finite-field discrete logarithms](#cogentic-factoring-dlp) | source inspection | monitor security | 2026-11-25 |
 | [Deterministic two-party communication and real rank](#cogentic-logrank) | source inspection | await workload | 2026-12-17 |
 | [Lean Comparator maintenance route](#comparator) | source inspection | evaluate now | 2026-10-20 |
@@ -88,11 +89,42 @@ Local evidence: [docs/background/open-math-conjectures.md#finite-matrix-multipli
 
 Next action: Match field, shape and coefficient domain before comparing exact product counts. Evaluate numerical behavior and finite resource costs independently.
 
+## Birch and Swinnerton-Dyer formula over number fields <a id="bsd-formula"></a>
+
+For every abelian variety A over a number field K, OpenAI family 387 gives the order of vanishing of the Hasse–Weil L-function at 1 as the rank of A(K). The leading coefficient has the same positive value given by the Birch and Swinnerton-Dyer formula for every admissible choice of arithmetic data.
+
+Evidence stage: **supplied replay**. Disposition: **evaluate now**. Inspected: 2026-12-27.
+
+Selected sources:
+
+- [git](https://github.com/openai/math/blob/0364b3e06d1c3b91010358658966a9ae79491f15/lean/docs/387.md); identity `0364b3e06d1c3b91010358658966a9ae79491f15`.
+- [git](https://github.com/openai/math/blob/0364b3e06d1c3b91010358658966a9ae79491f15/lean/ComparatorChallenges/NumberFieldBSD.lean); identity `0364b3e06d1c3b91010358658966a9ae79491f15`.
+- [git](https://github.com/openai/math/blob/0364b3e06d1c3b91010358658966a9ae79491f15/lean/ComparatorChallenges/NumberFieldBSD.json); identity `0364b3e06d1c3b91010358658966a9ae79491f15`.
+- [git](https://github.com/openai/math/blob/0364b3e06d1c3b91010358658966a9ae79491f15/lean/OAI/AlgebraicGeometry/AbelianVariety/BirchSwinnertonDyer.lean); identity `0364b3e06d1c3b91010358658966a9ae79491f15`.
+- [git](https://github.com/openai/math/blob/0364b3e06d1c3b91010358658966a9ae79491f15/lean/ComparatorChallenges/StrongBSD.lean); identity `0364b3e06d1c3b91010358658966a9ae79491f15`.
+- [git](https://github.com/openai/math/blob/0364b3e06d1c3b91010358658966a9ae79491f15/lean/ComparatorChallenges/FCStrongBSD.lean); identity `0364b3e06d1c3b91010358658966a9ae79491f15`.
+- [git](https://github.com/openai/math/blob/0364b3e06d1c3b91010358658966a9ae79491f15/lean/ComparatorChallenges/EllipticCurveRiemannHypothesis.lean); identity `0364b3e06d1c3b91010358658966a9ae79491f15`.
+- [git](https://github.com/openai/math/blob/0364b3e06d1c3b91010358658966a9ae79491f15/lean/ComparatorChallenges/EquivariantBSDRank.lean); identity `0364b3e06d1c3b91010358658966a9ae79491f15`.
+- [git](https://github.com/openai/math/blob/0364b3e06d1c3b91010358658966a9ae79491f15/lean/ComparatorChallenges/KatoMainConjecture.lean); identity `0364b3e06d1c3b91010358658966a9ae79491f15`.
+- [git](https://github.com/openai/math/blob/0364b3e06d1c3b91010358658966a9ae79491f15/preprints/Finiteness-of-Tate-Shafarevich-groups-of-abelian-varieties-over-number-fields-December-19-2026/README.md); identity `0364b3e06d1c3b91010358658966a9ae79491f15`.
+
+Assumptions and exclusions:
+
+- In Sutherland's 17:27 UTC report on 27 December, NumberFieldBSD, StrongBSD and FCStrongBSD each passed challenge export, both --compare checks and replay by nanoda, con-leche and con-ron. Comparator and Lean's paranoid kernel were still running for all three. FreeHold did not replay the exports.
+- StrongBSD proves finite generation over ℚ. FCStrongBSD assumes it. The separate elliptic Riemann hypothesis target includes existence of a completion and passed all reported checks.
+- The Artin twist target gives only the order at 1. Identifying the period-defined zeta classes in the cyclotomic length formula with Kato's original classes requires results outside Lean.
+
+Consumer: [docs/assurance/proof-assistance.md#statement-freeze](../assurance/proof-assistance.md#statement-freeze). Owner: Portable proof assistance and M6.2b-0a-ii serializer correspondence.
+
+Local evidence: [docs/background/open-math-conjectures.md#birch-and-swinnerton-dyer-formula-over-number-fields](open-math-conjectures.md#birch-and-swinnerton-dyer-formula-over-number-fields); [docs/assurance/proof-assistance.md#research-handoff-for-future-proof-producers](../assurance/proof-assistance.md#research-handoff-for-future-proof-producers); [docs/assurance/cic-checker-qualification.md#guard-scope-and-the-first-checked-example](../assurance/cic-checker-qualification.md#guard-scope-and-the-first-checked-example); [docs/assurance/cic-checker-qualification.md#research-boundary-for-certificate-and-checker-cost](../assurance/cic-checker-qualification.md#research-boundary-for-certificate-and-checker-cost).
+
+Next action: Trace the actual exported term, expected proposition and ordered environment through serialization and decoding. Check that the soundness theorem applies to those decoded objects and that its hypotheses hold for the same input.
+
 ## Birch and Swinnerton-Dyer rank equality over the rationals <a id="bsd-rank"></a>
 
 For every elliptic curve E over ℚ, the order of vanishing of L(E,s) at s = 1 equals the rank of E(ℚ). Andrew Sutherland reports successful checks of WeierstrassCurve.Affine.Rat.weakBSD and a separate elliptic Riemann hypothesis challenge against the same Lean export.
 
-Evidence stage: **supplied replay**. Disposition: **evaluate now**. Inspected: 2026-12-21.
+Evidence stage: **supplied replay**. Disposition: **evaluate now**. Inspected: 2026-12-27.
 
 Selected sources:
 
@@ -105,7 +137,7 @@ Selected sources:
 
 Assumptions and exclusions:
 
-- The rank equality leaves the general leading-coefficient formula over ℚ open. A separate challenge covers the full formula over global function fields.
+- The rank challenge at 25d68c07 determines the order alone. Family 386 covers the full formula over global function fields. Family 387 has separate statements and replay evidence for number fields.
 - The rank theorem constructs a continuation. The extracted elliptic Riemann hypothesis challenge quantifies over pairs satisfying IsCompletion. Their existence is proved separately in the export.
 - Sutherland reports that Comparator checked the rank statement and its dependencies against a separate Mathlib build with only propext, Classical.choice and Quot.sound permitted. FreeHold inspected the report and source files without replaying the export.
 
@@ -997,7 +1029,7 @@ Sorted reference payload SHA-256: `23b690105f12b96f3ef7a997cf508a5b775e70bcaf077
 | [tools/uv.lock](../../tools/uv.lock) | `f0fb8b9eb30ffa66385ae407d64a1527d0691eda6e4791668ba1292eac4d8331` |
 | [tools/vos/composer.py](../../tools/vos/composer.py) | `149a1e4ed115698ad731322b07023df9520f5c8fa0aad3d377e69a6316a89f17` |
 | [proofs/HandlerGraph.v](../../proofs/HandlerGraph.v) | `55c6d8415eebf9b84c36cc51e084d12d3daa016ed893ba3446f56c5c711274d3` |
-| [tools/vos/math_evidence.py](../../tools/vos/math_evidence.py) | `2eb498d82095f8d057ac90807b924c7bfd45f8ca7878641b151532dbd023868b` |
+| [tools/vos/math_evidence.py](../../tools/vos/math_evidence.py) | `d1c15e0d516b6c87f9d009a4e6aa540e2b8abf7f90e14def70c4877f51b07ac8` |
 | [tools/vos/__init__.py](../../tools/vos/__init__.py) | `f4bf65b676335680ed2e74c496374a83a2d37380cb6bc32a0af94d192c788e36` |
 | [tools/vos/atomic.py](../../tools/vos/atomic.py) | `384e706e945f8cead1e1b3791f916f6e7f8783a7497c17dd3a551a765e670471` |
 | [tools/vos/copy_package_sources.py](../../tools/vos/copy_package_sources.py) | `56c485b22965d08be561ec09906059da62bfea2f242c7a50326ec5246b6aa092` |

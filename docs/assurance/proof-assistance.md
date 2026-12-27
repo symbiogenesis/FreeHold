@@ -347,6 +347,15 @@ The [Birch and Swinnerton-Dyer example](../background/open-math-conjectures.md#b
 illustrates how a single export can contain both a conditional theorem and a
 separate construction that lies outside the statement being checked.
 
+When the consumer can choose any admissible witness, check the order of the
+quantifiers. A proof of `forall x, exists c, R x c` lets the result depend on
+`x`. For a common result, look for `exists c, forall x, R x c` and check
+separately that the domain is inhabited. The [number-field formula](../background/open-math-conjectures.md#birch-and-swinnerton-dyer-formula-over-number-fields)
+constructs an instance and proves the coefficient is independent of the
+choices. When the consumer names a particular object, check that it satisfies
+the characterization used in the proof. The identification of the zeta
+classes with Kato's construction illustrates how that step can remain external.
+
 The proof gate's
 [native receipt](../../tools/README.md#current-evidence-and-generated-documentation)
 already records each compiled constant's fully qualified name and its type as
@@ -515,6 +524,14 @@ latter in isolation checks reproducibility. Its correspondence to the intended
 mathematical claim still needs a separate reading. The same distinction applies
 to [host-selected module propositions](../hardware/immutable-module-admission.md#acceptance-before-implementation).
 The host supplies the target even when the submitted proof already names one.
+
+Keep the outcome of each replay with its export digest, checker version and
+resource limits. In the [family 387 checks](https://math.mit.edu/~drew/full-bsd/),
+the versions of `con-leche` and `con-ron` bundled with Lean 4.36.0 declined an
+unsupported inductive type. A memory guard interrupted some concurrent kernel
+runs. Neither event supplies a typing verdict. Record the runs with the
+4.37.0-rc2 checkers and the isolated kernel retries separately, even when
+they use identical export bytes.
 
 The [de-obfuscated corpus and mid-December checks](../background/open-math-conjectures.md#de-obfuscated-proof-corpora-and-renaming-verification)
 add three concrete controls for mechanical renaming and external Lean packages
