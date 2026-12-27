@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Final, cast
 
 from tests.harness import Case, ensure
-from vos import jsonc
+from vos import boot, config, jsonc
 
 # (input, what json.loads makes of the stripped text, or None for no parse).
 # Every entry is also held to length preservation, unterminated input included.
@@ -107,6 +107,28 @@ def _load_reads_the_dialect() -> None:
                "load must decode the dialect the model's own reader accepts")
 
 
+def _duplicate_members() -> None:
+    with tempfile.TemporaryDirectory(prefix="vos-test-") as td:
+        path = Path(td) / "profile.json"
+        spec = Path(td) / "schema.json"
+        spec.write_text("{}", encoding="utf-8")
+        for text in ('{"a":1, /* repeated */ "a":2,}',
+                     r'{"memory":{"regions":[{"a":1,"\u0061":1}]}}'):
+            path.write_text(text, encoding="utf-8")
+            code, lines = config.validate(spec, path)
+            ensure(code == 1 and "duplicate JSON key: a" in lines[0], f"configuration accepted: {lines}")
+            ensure(config.value(path) is None, "ambiguous configuration entered the lookup cache")
+            for snapshot in (None, text.encode()):
+                try:
+                    boot.regions(path, snapshot=snapshot)
+                except boot.RecipeError as error:
+                    ensure("duplicate JSON key: a" in str(error), f"wrong boot refusal: {error}")
+                else:
+                    raise AssertionError("boot accepted repeated configuration members")
+        ensure(jsonc.loads('[{"a":1},{"a":2,}]') == [{"a": 1}, {"a": 2}],
+               "names may recur in distinct objects")
+
+
 def cases() -> list[Case]:
     return [
         Case("dialect-corners", _dialect_corners),
@@ -114,4 +136,5 @@ def cases() -> list[Case]:
         Case("newlines-survive-blanking", _newlines_survive_blanking),
         Case("line-comment-terminators", _line_comment_terminators),
         Case("load-reads-the-dialect", _load_reads_the_dialect),
+        Case("duplicate-members", _duplicate_members),
     ]

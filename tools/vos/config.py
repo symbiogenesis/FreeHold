@@ -138,7 +138,10 @@ def _undeclared(config: Json, schema: Json, path: str = "") -> list[str]:
 
 def validate(schema_path: Path, config_path: Path) -> tuple[int, list[str]]:
     """Validate `config_path` against `schema_path` and reject any config keys absent from `schema_path`."""
-    config = jsonc.load(config_path)
+    try:
+        config = jsonc.load(config_path)
+    except (OSError, ValueError) as error:
+        return 1, [f"{config_path}: cannot read a valid configuration: {error}"]
     try:
         schema = json.loads(schema_path.read_text(encoding="utf-8"), object_pairs_hook=unique_object)
         if not isinstance(schema, (dict, bool)):
