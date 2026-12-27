@@ -1180,6 +1180,8 @@ def _execute(
                     boundaries["copy_slots"] = holdfast_native_slots.exercise(
                         service, records=holdfast_handoff_census.requires_packet_decision(inputs["holdfast_revision"]),
                     )
+                if holdfast_handoff_census.requires_packet_instance(inputs["holdfast_revision"]):
+                    boundaries["copy_service"] = holdfast_native_copy.service_checks(service)
         if holdfast_handoff_census.requires_representation(inputs["holdfast_revision"]):
             boundaries["packet_memory"] = memory
         return {**boundaries, "qualification_sha256": digest, "matched_packet_calls": list(memory),
@@ -1385,6 +1387,8 @@ def verify_retained_execution(
             boundaries["copy_slots"] = holdfast_native_slots.expected(
                 records=holdfast_handoff_census.requires_packet_decision(inputs["holdfast_revision"]),
             )
+        if holdfast_handoff_census.requires_packet_instance(inputs["holdfast_revision"]):
+            boundaries["copy_service"] = holdfast_native_copy.service_checks(None)
     if holdfast_handoff_census.requires_representation(inputs["holdfast_revision"]):
         boundaries["packet_memory"] = holdfast_native_execution.expected_packet_memory(calls)
     if inputs["holdfast_revision"] not in _PRE_AUTHORITY_EXECUTION:
@@ -1420,6 +1424,7 @@ def verify_retained_execution(
     _retained_frame_bounds(execution.get("static_frame_bounds"), observations)
     return {"revision": route["revision"], "execution_manifest_sha256": expected_manifest_sha256,
             **({"copy_slots": boundaries["copy_slots"]} if "copy_slots" in boundaries else {}),
+            **({"copy_service": boundaries["copy_service"]} if "copy_service" in boundaries else {}),
             **({"copy_trial": boundaries["copy_trial"], "copy_transitions": boundaries["copy_transitions"]}
                if schema2 else {}),
             "packet_memory_sha256": _sha(_canonical(execution["packet_memory"])) if "packet_memory" in execution else None,

@@ -9,7 +9,7 @@ adapter and its transfers have a separate [footprint check](holdfast_footprint.p
 import hashlib
 import json
 from collections import Counter
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Generator, Iterator, Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final, Literal
 
@@ -99,6 +99,83 @@ def _controls() -> Iterator[_Call]:
         yield _Call("Take", "wrap", True, request=request, payload=b"\x5a")
 
 
+def _round_trip() -> Iterator[_Call]:
+    """Cross the last slot with a full, nonuniform payload and a pending generation change."""
+    original = bytes((i + i // 256) % 256 for i in range(_STRIDE))
+    replacement = bytes(byte ^ 0xFF for byte in original)
+    yield _Call("Submit", "unknown-operation", False, op=len(_LIMITS))
+    yield _Call("Submit", "last-slot", True, request=0xFFFFFFFF, op=1, length=_STRIDE, source=original)
+    yield _Call("InitGeneration", "nonempty", False, generation=2)
+    yield _Call("Take", "busy", False, readers=255, source=replacement)
+    yield _Call("Take", "short", False, extent=_STRIDE - 1)
+    yield _Call("Take", "last-slot", True, request=0xFFFFFFFF, extent=_STRIDE, payload=original)
+    yield _Call("InitGeneration", "empty", True, generation=2)
+    yield _Call("Submit", "stale", False, request=0xFFFFFFFF)
+    yield _Call("Submit", "first-slot", True, generation=2, request=0xFFFFFFFF, op=2)
+    yield _Call("Take", "first-slot", True, request=0xFFFFFFFF, extent=0)
+
+
+def _scan_cases() -> Iterator[tuple[int, int, int, bool]]:
+    """Start at counter 255. Give each physical slot a distinct high byte in its ID."""
+    for distance in range(256):
+        # Test the first excluded slot. At capacity or beyond, use a missing ID.
+        yield distance, (255 + distance) % _CAPACITY if distance < _CAPACITY else _CAPACITY, 3, distance > _CAPACITY
+    for slot in range(_CAPACITY):
+        yield _CAPACITY, slot, 3, True
+    for state in range(256):
+        # Check the decoder in the second of three records across wrap.
+        yield 3, 0, state, 1 <= state <= 5
+
+
+def _scan_reads(
+    arena: bytearray, base: int, consumed: int, distance: int, request: int,
+) -> Generator[ByteEvent, None, bool]:
+    if distance > _CAPACITY:
+        return True
+    duplicate = False
+    for index in range(consumed, consumed + distance):
+        address = base + 16 * (index % _CAPACITY)
+        state = arena[address + 12]
+        yield "R", address + 12, state
+        if 1 <= state <= 5:
+            for offset in range(address, address + 4):
+                yield "R", offset, arena[offset]
+            if int.from_bytes(arena[address:address + 4], "little") == request:
+                duplicate = True
+    return duplicate
+
+
+def _scan_checks(functions: Mapping[str, Node] | None) -> dict[str, object]:
+    """Compare membership and all ordered reads, even after a successful match."""
+    meta = execution.Span(1, _META.length, False)
+    ids = [(slot << 24) | 0xC5B4A3 for slot in range(_CAPACITY)]
+    initial = bytearray(b"\xa5" * (meta.length + 2))
+    for slot, request in enumerate(ids):
+        base = meta.base + 16 * slot
+        initial[base:base + 4] = request.to_bytes(4, "little")
+        initial[base + 12] = 3
+    counts: Counter[str] = Counter()
+    trace = hashlib.sha256()
+    for distance, slot, state, expected in _scan_cases():
+        arena = initial.copy()
+        arena[meta.base + 12] = state
+        ring = {"Generation": 1, "Produced": (255 + distance) % 256, "Consumed": 255}
+        request = ids[slot] if slot < _CAPACITY else 0xFFFFFFFF
+        events = list(_scan_reads(arena, meta.base, ring["Consumed"], distance, request))
+        if functions is not None:
+            machine = execution.Machine(functions, arena.copy())
+            actual_ring = ring.copy()
+            actual = machine.call("HasLiveRequestId", actual_ring, meta, request)
+            if actual is not expected or machine.field_writes or actual_ring != ring:
+                raise ValueError(f"Stage 0 live ID mismatch at distance {distance}, slot {slot}, state {state}")
+            _check_memory("live ID scan", machine, arena, events)
+        counts["overfull" if distance > _CAPACITY else "found" if expected else "absent"] += 1
+        counts["reads"] += len(events)
+        row = (ring, request, state, expected, events)
+        trace.update((json.dumps(row, separators=(",", ":")) + "\n").encode())
+    return {**counts, "trace_sha256": trace.hexdigest()}
+
+
 def _metadata_reads(call: _Call, ring: Mapping[str, int], arena: bytearray) -> Iterator[ByteEvent]:
     """Follow the guard and body reads in the serialized core, before any stores."""
     produced, consumed = ring["Produced"], ring["Consumed"]
@@ -108,16 +185,7 @@ def _metadata_reads(call: _Call, ring: Mapping[str, int], arena: bytearray) -> I
                 or call.length > min(call.extent, _LIMITS[call.op]) or occupancy >= _CAPACITY):
             return
         # The scan visits the entire live window even if the first ID matches.
-        duplicate = False
-        for index in range(consumed, consumed + occupancy):
-            base = 16 * (index % _CAPACITY)
-            state = arena[base + 12]
-            yield "R", base + 12, state
-            if 1 <= state <= 5:
-                for offset in range(base, base + 4):
-                    yield "R", offset, arena[offset]
-                if int.from_bytes(arena[base:base + 4], "little") == call.request:
-                    duplicate = True
+        duplicate = yield from _scan_reads(arena, _META.base, consumed, occupancy, call.request)
         if not duplicate:
             offset = 16 * (produced % _CAPACITY) + 12
             yield "R", offset, arena[offset]
@@ -256,3 +324,10 @@ def copy_trial(functions: Mapping[str, Node]) -> dict[str, object]:
     """Check core behavior with fixed inputs, then exercise refusal across wrap."""
     return {"caller_sha256": CALLER_SHA256, "frozen": _campaign(_Trial(functions).run, _calls()),
             "controls": _campaign(_Trial(functions, cursor=255).run, _controls())}
+
+
+def service_checks(functions: Mapping[str, Node] | None) -> dict[str, object]:
+    """Exercise the service projection's scan and queue cases, or rebuild their offline expectations."""
+    trial = _Trial(functions if functions is not None else {}, cursor=255)
+    replay = trial.run if functions is not None else trial.predict
+    return {"live_id": _scan_checks(functions), "round_trip": _campaign(replay, _round_trip())}
