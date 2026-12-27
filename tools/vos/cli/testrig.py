@@ -20,6 +20,7 @@ Subcommands:
   locked assertion policy controls, and verify synthetic, mutant-control, and corpus frames.
 - `gpr-probe`: compare writes at the staged scalar register file with their version-2 records.
 - `bmc-models`: simulate the replacement RVFI checks against register effects from Sail.
+- `bmc-frontend`: exercise the integrated Yosys front end on a standalone property fixture.
 - `bmc`: print the bounded model-checking smoke plan and instruction scope (host-safe).
 """
 
@@ -766,7 +767,15 @@ def cmd_carry(args: argparse.Namespace) -> int:
 
 def cmd_bmc(args: argparse.Namespace) -> int:
     """Print the bounded model-checking smoke plan (`[vos/bmc.py](../bmc.py)`) and validate its scope."""
-    del args
+    if args.udb_wheel is not None:
+        from vos import bmc_udb
+
+        try:
+            checked = bmc_udb.check_wheel(args.udb_wheel)
+        except (KeyError, OSError, ValueError) as exc:
+            print(f"FAIL UDB encodings: {exc}")
+            return 1
+        print(f"ok UDB encodings: {checked} standard RV64 forms match the Sail dialect")
     _rule("the predicate (R-15-094: bounded-depth evidence, the ground of no refinement)")
     print("  for the curated scalar core under a riscv-formal wrapper, with instruction")
     print("  and data memory responses unconstrained and reset held for the first cycle,")
@@ -1331,6 +1340,27 @@ def cmd_gpr_probe(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_bmc_frontend(args: argparse.Namespace) -> int:
+    """Run the [Yosys fixture](../../rvfi-harness/bmc_frontend.ys) with a reviewed executable."""
+    root = env.load(toolchain=False).root
+    try:
+        executable = args.yosys.resolve(strict=True)
+        if receipts.digest(executable) != "45322d262c7881ecc0d7d5b9fb3a8cf0ad122f153740577265f1734f49330aae":
+            raise ValueError("expected the reviewed Linux ARM64 libexec/yosys binary")
+        done = subprocess.run([str(executable), "-Q", "-T", "-s", "bmc_frontend.ys"],
+                              cwd=root / HARNESS_DIR, capture_output=True, text=True,
+                              timeout=60, check=False)
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        print(f"FAIL formal front end: {exc}")
+        return 1
+    if done.returncode or "FreeHold formal controls passed" not in done.stdout.splitlines():
+        print(done.stdout, done.stderr, sep="\n")
+        print("FAIL formal front end: missing or failed property checks")
+        return 1
+    print("ok formal front end: cover reachable, assertion holds, corruption and missing assumption detected")
+    return 0
+
+
 def cmd_bmc_models(_args: argparse.Namespace) -> int:
     """Compare a simulated RVFI checker with the lane's concrete Sail execution."""
     lane = env.load()
@@ -1469,8 +1499,12 @@ def main(argv: list[str] | None = None) -> int:
 
     sub.add_parser("bmc-models", help="simulate replacement RVFI checks with Sail vectors"
                    ).set_defaults(run=cmd_bmc_models)
-    sub.add_parser("bmc", suggest_on_error=True, help="the bounded model-checking smoke this harness owes, as a "
-                   "plan; runs nothing").set_defaults(run=cmd_bmc)
+    frontend = sub.add_parser("bmc-frontend", help="trial integrated read_slang on a standalone fixture")
+    frontend.add_argument("--yosys", type=Path, required=True, help="guest path to the reviewed libexec/yosys")
+    frontend.set_defaults(run=cmd_bmc_frontend)
+    plan = sub.add_parser("bmc", suggest_on_error=True, help="print the bounded model-checking smoke plan")
+    plan.add_argument("--udb-wheel", type=Path, help="also compare RV64 encoding fields with a local UDB wheel")
+    plan.set_defaults(run=cmd_bmc)
 
     args = parser.parse_args(argv)
     handler = cast("TestRigHandler", args.run)

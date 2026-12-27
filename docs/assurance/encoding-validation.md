@@ -138,3 +138,25 @@ kernel's exact assumption verdict. Return any incompatible rule or missing
 for scope and pricing. Q2c retains the producer and complete installed
 records. The [first admission case](../implementation/contracts/production-admission.md#first-executable-case-and-acceptance)
 requires an entire eligible member.
+
+## Standard RV64 controls
+
+The [register and immediate tests](../../tools/tests/test_bmc_udb.py) use
+the [ACT4 test plan](https://riscv.github.io/riscv-arch-test/ctp.html)'s
+register equality and operand boundary cases. Run
+`python tools/run.py test --only test_bmc_udb` on the host. The tests
+exercise the [site reader](../../tools/vos/encoding_sites.py#inspect_text)
+on zero, aliased and distinct registers in M and Zicond instructions and
+the signed limits of the `addi` immediate. Valid instructions with changed
+source order, signedness, condition or immediate must fail the original
+request.
+
+For an independent check, download the [selected UnifiedDB wheel](../../THIRD-PARTY.md#rv64-encoding-data)
+outside the checkout and run `python tools/run.py testrig bmc --udb-wheel PATH`.
+The [reader](../../tools/vos/bmc_udb.py#check_wheel) verifies the digest
+before opening the archive. It compares fixed bits, assembly order, field
+locations and sign extension against the Sail-derived table. The selected
+wheel agrees for the tested RV64 forms. The host tests need no download.
+These checks cover encoding only. Sail determines execution, including
+capability effects, and the [first instance](#local-checks-and-first-instance)
+still needs its checked lift.

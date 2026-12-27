@@ -475,22 +475,25 @@ exercise F-471's exclusions alongside the retained operations.
 
 ### Formal front-end candidate
 
-Read on 2026-10-10: trial [sv-elab's 2026-09-08 release](https://github.com/povik/sv-elab/releases/tag/2026-09-08),
-revision `b4fd362f4c53dc8ffab6946b9f866a6ea89e366d`, through Yosys `read_slang`
-before authoring a compatibility layer for the existing smoke. Its
-[pinned README](https://github.com/povik/sv-elab/blob/b4fd362f4c53dc8ffab6946b9f866a6ea89e366d/README.md)
-lists plugin compatibility with Yosys 0.52–0.66 and integration from 0.67; neither
-establishes that this curated core is supported. Its
-[SVA lowering](https://github.com/povik/sv-elab/blob/b4fd362f4c53dc8ffab6946b9f866a6ea89e366d/src/sva.cc)
-supports simple assertion expressions, supported clocks and `disable iff`, while
-rejecting richer expression kinds and repetition. The
-[formal fixtures](https://github.com/povik/sv-elab/blob/b4fd362f4c53dc8ffab6946b9f866a6ea89e366d/tests/various/formal_stmts.sv)
-also cover immediate assertions and `$past`. Use the Yosys route: this edition's
-standalone backend does not lower assertions.
+The integrated Yosys `read_slang` front end passes the
+[standalone fixture](../../tools/rvfi-harness/vos_bmc_frontend.sv) on
+Linux ARM64. Verify the [selected archive](../../THIRD-PARTY.md#formal-front-end-candidate)
+outside the checkout, extract it there and run
+`python tools/run.py testrig bmc-frontend --yosys /path/to/oss-cad-suite/libexec/yosys`.
+Supply the guest path to the executable. The driver refuses the shell
+wrapper and other binaries before launch.
 
-Within the existing front-end prerequisite, pin the actual Yosys/plugin/dependency
-closure and read its terms as [THIRD-PARTY.md](../../THIRD-PARTY.md#formal-front-end-candidate)
-records. Read the curated core and wrapper without suppressing assertions or
+The [formal script](../../tools/rvfi-harness/bmc_frontend.ys) requires
+one assertion, assumption and cover after lowering. In a separate copy
+of the design it constrains the lowered cover, proves that it demands the
+intended event and requires a witness. The original design checks the
+[replacement arithmetic](../../tools/rvfi-harness/vos_bmc_m_results.sv)
+on signed division with a negative dividend and on word remainders with
+a nonzero divisor whose low word is zero. The assertion must hold with
+valid input. Flipping one result bit and separately removing the validity
+assumption must each produce a counterexample. A tool error fails the trial.
+
+For R2, read the curated core and wrapper without suppressing assertions or
 accepting unexplained black boxes. Inspect retained assertion, assumption and cover
 cells; exercise a satisfiable cover and a deliberately failing safety property.
 Compare the signed arithmetic edge cases above through the formal front end and
@@ -498,10 +501,9 @@ Verilator. Record unsupported constructs and stop before a speculative parser po
 Run the bounded smoke at its declared scope; complete gate suites and comparative
 benchmarks remain CI-only.
 
-This is a candidate for R2's existing bring-up work. No front end is installed or
-qualified by this reading, and no acceptance gate is added. Its possible saving is
-avoided compatibility work; price that only after the actual core passes the trial.
-The trial supplies no RTL-to-Sail refinement evidence.
+The fixture exercises combinational properties. Core elaboration, clocked
+properties, the bounded smoke and RTL-to-Sail refinement remain open.
+Price any avoided compatibility work only after the actual core passes.
 
 ## 8. The revocation join
 
@@ -544,7 +546,8 @@ complete that duty.
 | `python tools/run.py testrig carry --frame-version 2` | guest | the full frame round trip over digest-checked golden traces and detection of sampled continuation-field changes |
 | `python tools/run.py testrig carry` | guest | the version-1 frame's carrying capacity and seeded single-field detections over the corpus's golden traces |
 | `python tools/run.py testrig framesim --controls --corpus` | guest | that both SystemVerilog writers' fixture frames decode field for field, that compiled assertions stay enabled under locked runtime controls, that the seeded writer mutants are detected, and that every member `carry` holds whole comes back whole through the version-1 writer |
-| `python tools/run.py testrig bmc` | either | the smoke's plan and its instruction scope; it runs nothing |
+| `python tools/run.py testrig bmc` | either | print the smoke plan and check instruction scope. Add `--udb-wheel PATH` for the [RV64 encoding check](encoding-validation.md#standard-rv64-controls) |
+| `python tools/run.py testrig bmc-frontend --yosys PATH` | guest | run the [formal front-end fixture](#formal-front-end-candidate) on Linux ARM64 |
 | `python tools/run.py test --only rtltrace` | either | the protocol refusals, the projection, the seeds, `carry`'s totals and their scopes, the writer mutants' anchors, the stimulus layout against its bench and this document's field table against the decoder |
 
 **Every producer above is a fixture or the golden model.** `framesim`'s driver is a bench fed from stimulus files and `carry`'s producer is the golden trace re-encoded; they establish the adapter's handling of the protocol and of real record shapes, and the round trip of the authored format package's register form over the values they drive. The co-simulation gate's evidence is a frame the core wrote.
