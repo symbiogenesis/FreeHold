@@ -9,12 +9,13 @@ import hashlib
 import tempfile
 from collections.abc import Callable
 from dataclasses import asdict, replace
+from functools import partial
 from itertools import product
 from pathlib import Path
 from typing import cast
 from unittest.mock import Mock, patch
 
-from tests.harness import Case, ensure
+from tests.harness import Case, ensure, run_generated
 from vos import image
 from vos import package_admission as admission
 from vos import package_artifacts as artifacts
@@ -197,6 +198,64 @@ def _reuse_across_reboot_and_change() -> None:
         _refused(lambda: admission.prepare_generation(requests, _image(root, requests), b"uncommitted",
                                                        checks.checkers(), prior=cast("admission.AuthenticatedState", first)),
                  "only authenticated")
+
+
+def _generated_histories() -> None:
+    from hypothesis import example, given
+    from hypothesis import strategies as st
+
+    step = st.tuples(st.booleans(), st.booleans(), st.sampled_from(("commit", "refuse", "stale")))
+    with tempfile.TemporaryDirectory(prefix="vos-package-histories-") as directory:
+        root = Path(directory)
+        original = _artifact(root, "alpha")
+        updated = _artifact(root, "alpha", changed="source")
+
+        @given(st.lists(step, min_size=1, max_size=6))
+        @example([(True, False, "refuse"), (False, False, "commit"), (True, False, "commit"),
+                  (True, False, "stale"), (True, True, "commit"), (False, False, "commit")])
+        def compare(history: list[tuple[bool, bool, str]]) -> None:
+            # Only the last committed subject survives. Returning to an older
+            # subject after a different commit requires a new proof check.
+            admitted: admission.ProofKey | None = None
+            prior: admission.AuthenticatedState | None = None
+            current = _Current(None)
+            for index, (changed, policy, action) in enumerate([(False, False, "commit"), *history]):
+                artifact = updated if changed else original
+                context = _context(artifact, policy=_sha(b"new policy" if policy else b"policy"))
+                key = artifact.identity, _sha(canonical_bytes(asdict(context)))
+                base = 0x80000000 + index * 4096
+                requests = _requests((artifact,), (context,), base)
+                generation = f"generation {index}".encode()
+                checks = _Checks({artifact.identity: context})
+                prepare = partial(admission.prepare_generation, requests, _image(root, requests),
+                                  generation, checks.checkers(), prior=prior)
+                if action == "stale":
+                    previous = current.root
+                    current.root = "0" * 64
+                    _refused(prepare, "stale or corrupt")
+                    current.root = previous
+                    ensure(not (checks.packages or checks.layouts or checks.linkages or checks.generations),
+                           "stale admission reached a checker")
+                    continue
+                reused = key == admitted
+                if action == "refuse":
+                    checks.generation_ok = False
+                    _refused(prepare, "wiring")
+                else:
+                    candidate = prepare()
+                    ensure(candidate.reused == ((key,) if reused else ())
+                           and candidate.checked == (() if reused else (key,)),
+                           "package proof decisions differ from the last committed subject")
+                    current.root = candidate.checked_root
+                    prior = admission.restore(candidate.checked_set, current)
+                    admitted = key
+                ensure(checks.packages == ([] if reused else [artifact.identity])
+                       and checks.layouts == [base] and checks.linkages == checks.generations == [generation],
+                       "proof reuse or fresh checker calls differ from expected history")
+                ensure(prior is not None and prior._entries == {admitted} and prior.root == current.root,
+                       "committed state no longer matches the expected subject")
+
+        run_generated(compare, max_examples=24)
 
 
 def _artifact_changes_invalidate() -> None:
@@ -549,6 +608,7 @@ def _checker_input_drift_refuses() -> None:
 
 def cases() -> list[Case]:
     return [Case("persistent prior admission reuses only unchanged package proofs", _reuse_across_reboot_and_change),
+            Case("generated histories retain only the current admitted subject", _generated_histories),
             Case("every artifact and proof object change invalidates reuse", _artifact_changes_invalidate),
             Case("trusted current context controls every reuse dimension", _current_context_controls_reuse),
             Case("unanchored corrupt and fabricated checked states refuse", _unanchored_and_forged_state_refuses),
