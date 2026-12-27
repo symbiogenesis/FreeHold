@@ -417,6 +417,7 @@ _Q25BA_OPTIONAL_FOCUSED_MODULES: Final[tuple[str, ...]] = (
     "test_holdfast_opaque_loans",
     "test_holdfast_native_ir",
     "test_holdfast_native_stage0_ir",
+    "test_holdfast_native_service",
     "test_holdfast_import_reads",
     "test_holdfast_indexed_iteration",
     "test_holdfast_bounded_pool",
@@ -1834,12 +1835,12 @@ def _development_clients(
         })
 
 
-def _prepared_header(pilot: Path, expected: str) -> bytes:
+def _prepared_report(pilot: Path, expected: str, name: str) -> bytes:
     """Read the reviewed report once. The common reader binds it to the live pilot and compiler."""
-    path = pilot.parent / "packet-header.json"
-    _require(path.is_file() and not path.is_symlink(), f"missing or redirected packet header: {path}")
+    path = pilot.parent / name
+    _require(path.is_file() and not path.is_symlink(), f"missing or redirected report: {path}")
     raw = path.read_bytes()
-    _require(_sha256(raw) == expected, "prepared packet header digest differs")
+    _require(_sha256(raw) == expected, f"prepared {name} digest differs")
     return raw
 
 
@@ -1857,6 +1858,7 @@ def replay_q25ba(
     fresh: bool = False,
     prepared_pilot: Path | None = None,
     prepared_header_sha256: str | None = None,
+    prepared_history_sha256: str | None = None,
     reuse_ctx: Mapping[str, Any] | None = None,
 ) -> tuple[dict[str, Any], list[retained_evidence.Member]]:
     """Run HoldFast Q25ba packet-validator and protected-entry development replay."""
@@ -2021,6 +2023,23 @@ def replay_q25ba(
                  and _sha256(artifact.read_bytes()) == digest, f"unexpected pilot run artifact: {path}")
         return artifact
 
+    def _run_histories() -> tuple[Path, bytes, dict[str, Any]]:
+        if prepared_history_sha256 is None:
+            proc = _run_holdfast_cli(
+                source, ["holdfast-parser", "packet-protected-entry", "--ccomp", str(compiler), "--all-exits"],
+                env=env, timeout=1800,
+            )
+            _require(proc.returncode == 0, f"protected packet histories failed: {proc.stderr}")
+            raw = proc.stdout.encode("utf-8")
+        else:
+            if prepared_pilot is None:
+                raise ValueError("prepared histories require the original pilot")
+            raw = _prepared_report(prepared_pilot.resolve(strict=True), prepared_history_sha256, "protected-history.json")
+        report = holdfast_readiness._json_object(Path("protected-history.json"), raw, None)
+        path = _run_artifact(str(Path(report["directory"]) / "report.json"),
+                             "protected-entry-", "report.json", _sha256(raw))
+        return path.parent, raw, report
+
     def _run_core() -> subprocess.CompletedProcess[str]:
         c_env = dict(env)
         c_env["PYTHONPYCACHEPREFIX"] = str(q_lane / "pycache" / "core")
@@ -2117,7 +2136,9 @@ def replay_q25ba(
         _require(proc.returncode == 0, f"smt-trial --qualify failed:\n{proc.stdout}\n{proc.stderr}")
         return json.loads(proc.stdout), proc.stdout.encode("utf-8")
 
+    instance = holdfast_handoff_census.requires_packet_instance(target_revision)
     with ThreadPoolExecutor(max_workers=12) as pool:
+        f_histories = pool.submit(_run_histories) if instance else None
         f_pilot = pool.submit(_prepare_pilot)
         f_core = pool.submit(_run_core)
         f_fe = pool.submit(_run_frontend)
@@ -2213,9 +2234,11 @@ def replay_q25ba(
                 env=pr_env,
             )
 
+        header_command = "check-packet-instance" if instance else "check-packet-header"
+
         def _run_clight(command: str) -> bytes:
-            if command == "check-packet-header" and prepared_header_sha256 is not None:
-                return _prepared_header(pilot_dir, prepared_header_sha256)
+            if command == header_command and prepared_header_sha256 is not None:
+                return _prepared_report(pilot_dir, prepared_header_sha256, "packet-header.json")
             clight_env = dict(env)
             clight_env["PYTHONPYCACHEPREFIX"] = str(q_lane / "pycache" / command)
             # The immutable switch lives outside the isolated HoldFast build root.
@@ -2236,7 +2259,7 @@ def replay_q25ba(
         need_loop = holdfast_handoff_census.requires_packet_loop(target_revision)
         f_caller = pool.submit(_run_clight, "check-packet-caller") if need_loop else None
         f_loop = pool.submit(_run_clight, "check-packet-loop") if need_loop else None
-        f_header = (pool.submit(_run_clight, "check-packet-header")
+        f_header = (pool.submit(_run_clight, header_command)
                     if holdfast_handoff_census.requires_packet_header(target_revision) else None)
         f_lowering = pool.submit(_packet_lowering, source, q_lane, env)
         f_verify = pool.submit(_run_verify)
@@ -2616,6 +2639,20 @@ def replay_q25ba(
         if checksum_program is not None:
             readiness_audits["Q25at_source_core"]["checksum_program"] = checksum_program
         extra_audit_files.append(("packet-source-core.json", sc_raw, "identity"))
+
+    if f_histories is not None:
+        from vos import holdfast_packet_history
+
+        if source_core_res is None:
+            raise ValueError("protected histories require the authored packet source proof")
+        directory, history_raw, report = f_histories.result()
+        logs = {case: (directory / f"{case}.sail.log").read_bytes() for case in holdfast_packet_history.ALL_CASES}
+        readiness_audits["protected_history"] = holdfast_packet_history.verify(
+            report, handoff, protected, receipt, logs, core=source_core_res[0], directory=directory,
+        )
+        extra_audit_files.append(("protected-history.json", history_raw, "identity"))
+        gzip_members.extend((f"history-{case}.sail.log.gz", gzip.compress(raw, mtime=0), "gzip")
+                            for case, raw in logs.items())
 
     if smt_trial_res is not None:
         st_doc, st_raw = smt_trial_res
@@ -3569,6 +3606,7 @@ def stage_replay(
     fresh: bool = False,
     prepared_pilot: Path | None = None,
     prepared_header_sha256: str | None = None,
+    prepared_history_sha256: str | None = None,
 ) -> dict[str, Any]:
     """Run selected HoldFast replays in WSL and stage bundle members under `staging_dir`."""
     pin_doc = holdfast_pin.load_pin(root)
@@ -3591,6 +3629,10 @@ def stage_replay(
         _require(prepared_pilot is not None and holdfast_handoff_census.requires_packet_header(resolved)
                  and re.fullmatch(r"[0-9a-f]{64}", prepared_header_sha256) is not None,
                  "--prepared-header-sha256 requires --prepared-pilot, a header replay and a lowercase SHA-256")
+    if prepared_history_sha256 is not None:
+        _require(prepared_pilot is not None and holdfast_handoff_census.requires_packet_instance(resolved)
+                 and re.fullmatch(r"[0-9a-f]{64}", prepared_history_sha256) is not None,
+                 "--prepared-history-sha256 requires --prepared-pilot, protected histories and a lowercase SHA-256")
     for scope in scopes:
         _require(scope in holdfast_pin.REPLAY_KINDS, f"unknown replay scope: {scope!r}")
 
@@ -3650,6 +3692,7 @@ def stage_replay(
                     fresh=fresh,
                     prepared_pilot=prepared_pilot,
                     prepared_header_sha256=prepared_header_sha256,
+                    prepared_history_sha256=prepared_history_sha256,
                     reuse_ctx=q25ba_reuse,
                 )
                 bundle_name = f"holdfast-q25ba-{short}-{date_stamp}"

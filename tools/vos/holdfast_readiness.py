@@ -2147,6 +2147,15 @@ def _checksum_loop(
                         **{key: value for key, value in unit.items() if key.endswith("_proved")},
                     }
                 summary["operation_coverage"]["all_five_returns_proved"] = prefix["operation_coverage"]["all_five_returns_proved"]
+            if holdfast_handoff_census.requires_packet_instance(handoff["git_revision"]):
+                instance = prefix["instance"]
+                summary["instance"] = {
+                    "theorems": len(instance["statement_sha256"]),
+                    **{key: instance[key] for key in (
+                        "discharged", "rows_sha256", "instructions_sha256", "original_events_sha256",
+                        "specialized_events_sha256", "replaced_assumptions", "machine_effects_proved",
+                    )},
+                }
     return summary
 
 
@@ -2873,6 +2882,9 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
     if (holdfast_handoff_census.requires_packet_success(revision)
             and not holdfast_handoff_census.requires_packet_success(q25ba_rev)):
         raise ReadinessError("q25ba: the active pin requires the packet Clight success and publication replay")
+    if (holdfast_handoff_census.requires_packet_instance(revision)
+            and not holdfast_handoff_census.requires_packet_instance(q25ba_rev)):
+        raise ReadinessError("q25ba: the active pin requires the Clight instance and protected histories")
     handoff_verify_path = q25ba_dir / "handoff-verify.json"
     handoff_verify = _retained_json(handoff_verify_path) if record_exists(handoff_verify_path) else {}
     handoff = _load_json_object(q25ba_dir / "verifiedos-handoff.json.gz", gzipped=True)
@@ -3093,6 +3105,23 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
         if readiness_audits is None or _canonical_json(expected) != _canonical_json(clight):
             raise ReadinessError("packet Clight summary differs from the verified replay")
         readiness_audits["packet_clight"] = clight
+        if holdfast_handoff_census.requires_packet_instance(q25ba_rev):
+            from vos import holdfast_packet_history
+
+            history = _json_object(Path("protected-history.json"), read_packet_member("protected-history.json"), None)
+            source_proof = _json_object(Path("packet-source-core.json"), read_packet_member("packet-source-core.json"), None)
+            logs = {case: _packet_gzip(q25ba_dir, members, f"history-{case}.sail.log.gz")
+                    for case in holdfast_packet_history.ALL_CASES}
+            try:
+                checked = holdfast_packet_history.verify(
+                    history, handoff, protected_report, packet_qualification, logs, core=source_proof,
+                )
+            except ValueError as error:
+                raise ReadinessError(f"protected history differs: {error}") from error
+            declared = _as_dict(metadata.get("protected_history"), "q25ba.protected_history")
+            if _canonical_json(declared) != _canonical_json(checked):
+                raise ReadinessError("protected history summary differs from the verified replay")
+            readiness_audits["protected_history"] = checked
         if holdfast_handoff_census.requires_operation_coverage(q25ba_rev):
             clients = verify_development_clients(
                 root, q25ba_rev, read_packet_member("stage-lowering.json"), read_packet_member("development-clients.json"),
@@ -3183,6 +3212,10 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
                 ready_locally.append("q25ba_conditional_operation_inventory")
             if "publication" in readiness_audits["packet_clight"]:
                 ready_locally.append("q25ba_conditional_validator_returns")
+            if "instance" in readiness_audits["packet_clight"]:
+                ready_locally.append("q25ba_clight_instance_operations")
+        if "protected_history" in readiness_audits:
+            ready_locally.append("q25ba_protected_all_exit_histories")
         if "development_clients" in readiness_audits:
             ready_locally.extend(("indexed_staging_host_accesses", "q25bx_elastic_pool_histories"))
         if "Q25fe_smt_trial" in readiness_audits:

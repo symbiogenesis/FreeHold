@@ -471,8 +471,17 @@ def _render_pin_region(
                                 p2 += (
                                     f"The {sum(unit['theorems'] for unit in success)} success-path theorems cover "
                                     "the header and payload copies, temporary descriptor release, view publication "
-                                    f"and successful return. External laws for {operations} typed operations remain open."
+                                    "and successful return."
                                 )
+                                if instance := clight.get("instance"):
+                                    _require(instance["discharged"] == operations, "Clight instance coverage differs")
+                                    p2 += (
+                                        f" The specialized Clight instance discharges all {operations} typed operations "
+                                        "for the observed program. The installed compiler and machine still need "
+                                        "correspondence evidence."
+                                    )
+                                else:
+                                    p2 += f" External laws for {operations} typed operations remain open."
                             else:
                                 p2 += f"External laws for {operations} typed operations and the success exit remain open."
                             if coverage := clight.get("operation_coverage"):
@@ -560,6 +569,12 @@ def _render_pin_region(
                 "derivation, raw-entry exclusion and exact-image admission. "
                 f"[Handoff replay procedure]({repo_url}/blob/{revision}/tools/README.md#{project}-packet-pilot-replay)."
             )
+        history = comp.get("readiness_audits", {}).get("protected_history")
+        histories = (
+            f"The [protected history reader](tools/vos/holdfast_packet_history.py#verify) checks {history['cases']} "
+            f"separate cases across all exits, with {history['retired']:,} retired instructions and "
+            f"{history['theorems']} theorems with no axioms. "
+        ) if history else ""
         return (
             f"The `{short}` handoff reconstructs the protected component from the checked lowering, "
             f"reassembles all {protected_count} development ELFs and replays their Sail traces. "
@@ -568,7 +583,7 @@ def _render_pin_region(
             "and producer revision to check the retired instructions and complete guard path. "
             "The 32-byte descriptor takes the bound refusal before any guard memory event. "
             "Legal short and overlapping spans with 40-byte descriptors reach the validator and freshly write `FramingShort`. "
-            "The harness uses a trusted caller and shared PCC. The composition still owes the installed import sentry, "
+            f"{histories}The harness uses a trusted caller and shared PCC. The composition still owes the installed import sentry, "
             "IDL and caller derivation, raw-entry exclusion and exact-image admission. "
             f"[Handoff replay procedure]({repo_url}/blob/{revision}/tools/README.md#{project}-packet-pilot-replay)."
         )

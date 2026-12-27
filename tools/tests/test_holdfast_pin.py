@@ -656,13 +656,14 @@ def _prepared_pilot_scope() -> None:
             header.write_bytes(b"original")
             digest = holdfast_pin_replay._sha256(header.read_bytes())
             rc = holdfast_pin_cli.main(["replay", "--holdfast", str(repo), "--prepared-pilot", str(pilot),
-                                        "--prepared-header-sha256", digest])
+                                        "--prepared-header-sha256", digest, "--prepared-history-sha256", "b" * 64])
         ensure(rc == 0 and stage.call_args.kwargs["prepared_pilot"] == pilot, "prepared pilot directory lost")
         ensure(stage.call_args.kwargs["prepared_header_sha256"] == digest, "prepared header identity lost")
-        ensure(holdfast_pin_replay._prepared_header(pilot, digest) == b"original", "prepared header lost")
+        ensure(stage.call_args.kwargs["prepared_history_sha256"] == "b" * 64, "prepared history identity lost")
+        ensure(holdfast_pin_replay._prepared_report(pilot, digest, header.name) == b"original", "prepared header lost")
         header.write_bytes(b"substituted")
         try:
-            holdfast_pin_replay._prepared_header(pilot, digest)
+            holdfast_pin_replay._prepared_report(pilot, digest, header.name)
         except ValueError as error:
             ensure("digest differs" in str(error), str(error))
         else:
@@ -683,6 +684,16 @@ def _prepared_pilot_scope() -> None:
                     ensure("--prepared-header-sha256" in str(error), str(error))
                 else:
                     raise AssertionError("accepted unbound prepared header")
+            for directory, sha in ((None, digest), (pilot, "invalid")):
+                try:
+                    holdfast_pin_replay.stage_replay(
+                        root, repo, date_stamp="20261227", staging_dir=root / "out",
+                        prepared_pilot=directory, prepared_history_sha256=sha,
+                    )
+                except ValueError as error:
+                    ensure("--prepared-history-sha256" in str(error), str(error))
+                else:
+                    raise AssertionError("accepted unbound prepared histories")
             for fresh, scopes in ((True, ("q25ba",)), (False, ("q35",))):
                 try:
                     holdfast_pin_replay.stage_replay(
