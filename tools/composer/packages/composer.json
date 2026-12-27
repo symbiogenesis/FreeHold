@@ -12,11 +12,11 @@
     },
     {
       "path": "tools/pyproject.toml",
-      "sha256": "7e1a0b6e96004ad3d619383bb30b040160d33560fb406e0f50ad127c16d404df"
+      "sha256": "f4a298ab21d977c52b84c52e04527a0e0fe99ec9749aef40ce572457fc52a3c5"
     },
     {
       "path": "tools/uv.lock",
-      "sha256": "f0fb8b9eb30ffa66385ae407d64a1527d0691eda6e4791668ba1292eac4d8331"
+      "sha256": "0efcf98b1555120f6526e11c82206eb97d0b448344226e3957a95d971a4038e2"
     },
     {
       "path": "tools/vos/composer.py",
@@ -456,7 +456,7 @@
     },
     {
       "path": "tools/vos/toolenv.py",
-      "sha256": "3d9306040394565dce60730fa62e91bb5601088e6dba68c0e5dd8fade7618da0"
+      "sha256": "a3aad39eed5233d12876dd5afc82dd4aa78b907242b78b65c9f68d86e6987a13"
     },
     {
       "path": "tools/vos/trace.py",
