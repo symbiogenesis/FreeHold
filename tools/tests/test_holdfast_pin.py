@@ -1096,6 +1096,18 @@ def _copy_live_id_law_transition() -> None:
             raise AssertionError(f"copy live-ID {change} substitution accepted")
 
 
+def _protected_executable() -> None:
+    check = holdfast_pin_cli._check_protected_code
+    check("a" * 64, "a" * 64)
+    for history, package in ((None, None), ("", ""), ("f" * 64, "b" * 64), ("a" * 64, None)):
+        try:
+            check(history, package)
+        except ValueError as error:
+            ensure("fixed package" in str(error), str(error))
+        else:
+            raise AssertionError("protected history accepted missing or different package bytes")
+
+
 def _route_selection_and_joined_readiness() -> None:
     pin = holdfast_pin.load_pin(_ROOT)
     route = holdfast_pin.route_replays(_ROOT, pin)
@@ -1129,6 +1141,10 @@ def _route_selection_and_joined_readiness() -> None:
     joined = scorecard["development_route"]
     if route["revision"] == pin["revision"]:
         ensure(joined["status"] == "matched", "current route receipts were not independently checked")
+        if holdfast_handoff_census.requires_packet_instance(pin["revision"]):
+            ensure({"q25ba_protected_histories_match_fixed_package", "q25dd_service_control_flow_proof",
+                    "q25ba_clight_instance_operations"} <= set(scorecard["ready_locally"]),
+                   "instance, service and protected code checks must all join")
         ensure(joined["packet_package"]["exact_elf_cas_replayed"] is False,
                "offline metadata cannot claim a new ELF/CAS replay")
         ensure(joined["native_ir"]["raw_ir_rechecked"] is False,
@@ -1290,5 +1306,6 @@ def cases() -> list[Case]:
         Case("holdfast-pin-route-selection-and-joined-readiness", _route_selection_and_joined_readiness),
         Case("holdfast-pin-packet-checksum-requires-checked-program-and-claims",
              _packet_checksum_requires_checked_program_and_claims),
+        Case("holdfast-pin-protected-executable", _protected_executable),
         Case("holdfast-pin-packet-package-binds-active-q25ba-report", _packet_package_binds_active_q25ba_report),
     ]

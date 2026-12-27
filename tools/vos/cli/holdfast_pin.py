@@ -64,6 +64,13 @@ def _cmd_check(root: Path) -> int:
     return 0
 
 
+def _check_protected_code(history_rx: object, package_rx: object) -> None:
+    """Bind the executable seen in every protected history to the selected fixed package."""
+    if (not isinstance(history_rx, str) or not holdfast_pin._HEX64_RE.fullmatch(history_rx)
+            or package_rx != history_rx):
+        raise ValueError("protected packet history executable differs from the fixed package")
+
+
 def _cmd_readiness(root: Path, args: argparse.Namespace) -> int:
     scorecard = holdfast_readiness.verify_active_pin(root)
     pin = holdfast_pin.load_pin(root)
@@ -103,6 +110,14 @@ def _cmd_readiness(root: Path, args: argparse.Namespace) -> int:
         scorecard["ready_locally"].extend(
             ("q25ba_retained_fixed_package_metadata", "q25dd_native_ir_observations", "q25dd_retained_execution")
         )
+        if "protected_history" in scorecard.get("readiness_audits", {}):
+            _check_protected_code(
+                scorecard["readiness_audits"]["protected_history"]["rx_sha256"],
+                scorecard["development_route"]["packet_package"]["rx_sha256"],
+            )
+            scorecard["ready_locally"].append("q25ba_protected_histories_match_fixed_package")
+        if "service_projection_sha256" in native:
+            scorecard["ready_locally"].append("q25dd_service_control_flow_proof")
         if "packet_projection_sha256" in native:
             scorecard["ready_locally"].extend(("q25dd_packet_execution_proof", "q25dd_payload_round_trip_proof"))
     if args.portable_bundle:
