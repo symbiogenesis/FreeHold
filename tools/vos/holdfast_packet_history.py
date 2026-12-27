@@ -142,16 +142,175 @@ def _records(report: Record, name: str, case: Record, raw: bytes,
     return trace.normalize_commit(lines)
 
 
-def _counts(records: list[str]) -> dict[str, int]:
-    """Recount the executed words using the FreeHold dialect, independently of the producer decoder."""
+_MASK: Final = (1 << 64) - 1
+_ROOT: Final = 0b11001
+_WIDTH: Final = {"lbu": 1, "lw": 4, "ld": 8, "lc": 8, "sb": 1, "sw": 4, "sd": 8, "sc": 8}
+
+
+def _signed_word(value: int) -> int:
+    return (value + (1 << 31)) % (1 << 32) - (1 << 31)
+
+
+class _Execution:
+    """Execute only the packet harness profile, starting with its tagged data and code roots."""
+
+    def __init__(self) -> None:
+        self.pc = asm.TEXT_BASE
+        self.registers: memory.Registers = {0: (0, 0), 1: (1, _ROOT << 59)}
+        self.data: dict[int, int] = {}
+        self.tags: set[int] = set()
+        # This harness only requests exactly representable objects. Index their bounds by
+        # packed metadata and refuse aliases that would require general capability decoding.
+        self.bounds = {(_ROOT << 59) // caller._ADDRESS_LIMIT: (0, caller._ADDRESS_LIMIT)}
+
+    def _number(self, reg: int) -> int:
+        tag, value = self.registers[reg]
+        if tag:
+            raise ValueError("packet arithmetic used a capability")
+        return value
+
+    def _tagged(self, reg: int) -> int:
+        tag, value = self.registers[reg]
+        if not tag:
+            raise ValueError("packet instruction lacks a tagged operand")
+        return value
+
+    def _transfer(self, op: str, reg: int, offset: int, base: int) -> list[str]:
+        width = _WIDTH[op]
+        cap = self._tagged(base)
+        meta, cursor = divmod(cap, caller._ADDRESS_LIMIT)
+        address = cursor + offset
+        lo, hi = self.bounds[meta]
+        store = op.startswith("s")
+        if (address % width or not lo <= address < address + width <= hi or (store and cap >> 59 == 1)
+                or (op in {"lc", "sc"} and cap >> 59 != caller._STACK)):
+            raise ValueError("packet replay transfer outside authority")
+        if store:
+            value = self._tagged(reg) if op == "sc" else self._number(reg) % (1 << (width * 8))
+            self.tags.discard(address & ~7)
+            if op == "sc":
+                self.tags.add(address)
+            self.data.update(enumerate(value.to_bytes(width, "little"), address))
+        else:
+            value = int.from_bytes(bytes(self.data[address + i] for i in range(width)), "little")
+        tag = int(op in {"lc", "sc"} and address in self.tags)
+        event = f"{'W' if store else 'R'} {address:016X} {width} {tag} {value:0{width * 2}X}"
+        if store:
+            return [event]
+        return [event, *self._set(reg, tag, _signed_word(value) if op == "lw" else value)]
+
+    def _set(self, reg: int, tag: int, value: int) -> list[str]:
+        if not reg:
+            return []
+        self.registers[reg] = tag, value & _MASK
+        return [caller._write(reg, value & _MASK, tagged=bool(tag))]
+
+    def _capability(self, op: str, reg: int, src: int, arg: int) -> list[str]:
+        bits = self._tagged(src)
+        meta, cursor = divmod(bits, caller._ADDRESS_LIMIT)
+        if op == "csealentry":
+            if meta * caller._ADDRESS_LIMIT != caller._DEVELOPMENT_PCC:
+                raise ValueError("unexpected packet sentry authority")
+            return self._set(reg, 1, bits | caller._FORWARD)
+        if op in {"cincoffset", "cincoffsetimm", "csetaddr"}:
+            delta = arg if op == "cincoffsetimm" else self._number(arg)
+            address = delta if op == "csetaddr" else (cursor + delta) & _MASK
+            if not 0 <= address < caller._ADDRESS_LIMIT:
+                raise ValueError("packet cursor overflow")
+            return self._set(reg, 1, bits - cursor + address)
+        lo, hi = self.bounds[meta]
+        rights = bits >> 59
+        if op.startswith("cget"):
+            getters = {"cgetbase": lo, "cgetlen": hi - lo, "cgetaddr": cursor,
+                       "cgettag": 1, "cgetsealed": 0, "cgetperm": {1: 2, 2: 6}[rights]}
+            return self._set(reg, 0, getters[op])
+        if op == "csetbounds":
+            length = self._number(arg)
+            if not lo <= cursor < cursor + length <= hi:
+                raise ValueError("packet bounds exceed parent")
+            lo, hi = cursor, cursor + length
+            derived = caller._data_capability(cursor, length, rights)
+        elif op == "candperm":
+            narrowed = {(_ROOT, 0xFFE): caller._STACK, (caller._STACK, 6): 2, (caller._STACK, 2): 1}
+            derived = (narrowed[rights, self._number(arg)] << 59) | (bits % (1 << 59))
+        else:
+            raise ValueError(f"unsupported packet capability instruction {op}")
+        if self.bounds.setdefault(derived // caller._ADDRESS_LIMIT, (lo, hi)) != (lo, hi):
+            raise ValueError("ambiguous packed packet authority")
+        return self._set(reg, 1, derived)
+
+    def step(self, op: str, args: list[int]) -> list[str]:
+        here = self.pc
+        self.pc += 4
+        rd, src = args[:2]
+        arg = args[2] if len(args) == 3 else 0
+        if op in _WIDTH:
+            return self._transfer(op, rd, src, arg)
+        if op.startswith("b"):
+            left, right = self._number(rd), self._number(src)
+            if {"beq": left == right, "bne": left != right, "bltu": left < right, "bgeu": left >= right}[op]:
+                self.pc = here + arg
+            return []
+        if op in {"cjal", "cjalr"}:
+            link = caller._DEVELOPMENT_PCC | caller._BACKWARD | self.pc
+            if op == "cjal":
+                self.pc = here + src
+            else:
+                target = self._tagged(src)
+                expected = caller._DEVELOPMENT_PCC | (caller._FORWARD if rd else caller._BACKWARD)
+                if arg or target - target % caller._ADDRESS_LIMIT != expected:
+                    raise ValueError("packet transfer through wrong sentry")
+                self.pc = target % caller._ADDRESS_LIMIT
+            return self._set(rd, 1, link)
+        if op == "cspecialrw" and args == [0, 28, 9]:
+            return [f"S 28 1 {self._tagged(arg):016X}"]
+        if op == "auipcc":
+            return self._set(rd, 1, caller._DEVELOPMENT_PCC | (here + (src << 12)))
+        if op == "cmove":
+            return self._set(rd, *self.registers[src])
+        if op.startswith("c"):
+            return self._capability(op, rd, src, arg)
+        if op == "lui":
+            return self._set(rd, 0, _signed_word(src << 12))
+        left = self._number(src)
+        right = self._number(arg) if op in {"add", "sub", "sltu", "xor"} else arg
+        match op:
+            case "addi" | "add":
+                value = left + right
+            case "addiw":
+                value = _signed_word(left + right)
+            case "sub":
+                value = left - right
+            case "andi":
+                value = left & right
+            case "xor" | "xori":
+                value = left ^ right
+            case "sltu" | "sltiu":
+                value = int(left < (right & _MASK))
+            case "slli":
+                value = left << right
+            case "srli":
+                value = left >> right
+            case _:
+                raise ValueError(f"unsupported packet arithmetic instruction {op}")
+        return self._set(rd, 0, value)
+
+
+def _replay(records: list[str]) -> dict[str, int]:
+    """Decode the FreeHold dialect afresh and compare each successor and complete effect list."""
     names = {row: name for name, row in dialect.TABLE.items()}
     rows = packet._scalar_profile_rows_by_opcode()
     counts: Counter[str] = Counter()
-    for record in records:
-        if record.startswith("I "):
-            word = int(record.split()[2], 16)
-            mnemonic, = (names[row] for row in rows[word & 127] if packet._row_matches_word(word, row))
-            counts[mnemonic] += 1
+    machine = _Execution()
+    for record, *effects in trace.instruction_groups(records):
+        _, pc, encoded = record.split()
+        word = int(encoded, 16)
+        row, = (row for row in rows[word & 127] if packet._row_matches_word(word, row))
+        op = names[row]
+        args = [packet._decode_slot(word, slot) for slot in row.slots]
+        if machine.pc != int(pc, 16) or machine.step(op, args) != effects:
+            raise ValueError(f"packet replay PC or effects differ for {op} at {pc}")
+        counts[op] += 1
     return dict(counts)
 
 
@@ -351,7 +510,7 @@ def _case(name: str, report: Record, call: Record, protected: Record, logs: Mapp
     invocation = caller.invocation(records, name, case["symbols"], case["result_address"], layout)
     truncated = name == "truncated"
     events, peak = _body(invocation, call, accesses, truncated=truncated)
-    counts = _counts(records)
+    counts = _replay(records)
     raw = case["symbols"][packet.RAW_ENTRY_SYMBOL]
     observation = {
         "guard_pc": invocation.guard, "resume_pc": invocation.resume,
