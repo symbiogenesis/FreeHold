@@ -20,18 +20,18 @@ def checker_pins(root: Path) -> dict[str, str]:
     project = tomllib.loads((root / PROJECT).read_text(encoding="utf-8"))
     dependencies = project["dependency-groups"]["dev"]
     if not isinstance(dependencies, list):
-        raise TypeError("dependency-groups.dev must be a list of exact checker pins")
+        raise TypeError("dependency-groups.dev must be a list of exact development pins")
     pins: dict[str, str] = {}
     for dependency in dependencies:
         if not isinstance(dependency, str):
-            raise TypeError("every checker dependency must be an exact pin")
+            raise TypeError("every development dependency must be an exact pin")
         name, separator, version = dependency.partition("==")
-        if not separator or not version or name in pins:
-            raise ValueError(f"invalid or duplicate checker pin: {dependency}")
+        if not separator or not version or "*" in version or name in pins:
+            raise ValueError(f"invalid or duplicate development pin: {dependency}")
         pins[name] = version
-    if set(pins) != {"ty", "ruff"}:
-        raise ValueError("dependency-groups.dev must pin ty and ruff")
-    return pins
+    if set(pins) != {"ty", "ruff", "hypothesis"}:
+        raise ValueError("dependency-groups.dev must pin ty, ruff and hypothesis")
+    return {name: pins[name] for name in ("ty", "ruff")}
 
 
 def environment(root: Path, platform: str) -> Path:

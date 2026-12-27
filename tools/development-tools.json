@@ -1142,6 +1142,36 @@
       ]
     },
     {
+      "id": "hypothesis",
+      "tool": "Hypothesis and Sorted Containers",
+      "subject": "Hypothesis's locked release",
+      "reviewed": [
+        "6.178.0"
+      ],
+      "owners": [
+        {
+          "kind": "uv",
+          "path": "tools/uv.lock",
+          "key": "hypothesis"
+        }
+      ]
+    },
+    {
+      "id": "sortedcontainers",
+      "tool": "Hypothesis and Sorted Containers",
+      "subject": "Sorted Containers' locked release",
+      "reviewed": [
+        "2.4.0"
+      ],
+      "owners": [
+        {
+          "kind": "uv",
+          "path": "tools/uv.lock",
+          "key": "sortedcontainers"
+        }
+      ]
+    },
+    {
       "id": "ruamel_yaml_and_filelock_74",
       "tool": "ruamel.yaml and filelock",
       "subject": "ruamel.yaml's locked release",
@@ -2413,6 +2443,16 @@
       "standing": "Direct host runtime dependency in [tools/pyproject.toml](tools/pyproject.toml), whose prebuilt `cp310-abi3` wheels [tools/uv.lock](tools/uv.lock) fixes by hash for compiled JSON Schema Draft 2020-12 validation on the host and in native Sail census replay. The reviewed `python-v${jsonschema_rs_71_0}` release commit `e7864429590c5c1071d67d24577160928c09963a` carries [LICENSE](https://github.com/Stranger6667/jsonschema/blob/e7864429590c5c1071d67d24577160928c09963a/LICENSE), blob `20c070f6401feda6f47be1b158f4f5a4a9d14062` and SHA-256 `117829c3ca21efb132d81a44b55363d395ab8eea18526873bc828da4c0e5f038`, granting MIT, copyright 2020-2026 Dmitry Dygalo. The reviewed Windows and glibc Linux wheels for ARM64 and x86-64 each declare `License :: OSI Approved :: MIT License`, and each bundled `jsonschema-py.cyclonedx.json` lists permissive terms for the Rust dependencies. No jsonschema-rs source or compiled wheel is redistributed here.",
       "reviews": [
         "jsonschema_rs_71"
+      ]
+    },
+    {
+      "id": "hypothesis and sortedcontainers",
+      "tool": "Hypothesis and Sorted Containers",
+      "license": "`MPL-2.0` and `Apache-2.0` respectively",
+      "standing": "Hypothesis `${hypothesis_0}` generates and shrinks host test examples. The [development group](tools/pyproject.toml) and [lock](tools/uv.lock) keep it and its dependency Sorted Containers `${sortedcontainers_0}` outside shipped artifacts. The reviewed CPython 3.15 Windows and glibc Linux wheels for ARM64 and x86-64 carry the same Hypothesis `LICENSE.txt` (SHA-256 `ac89037bac63550644dce8cf32c6765e5fab9dc1a1ce94b89f8a805f341a6750`), crediting David R. MacIver under MPL 2.0 with separately noted exceptions. The wheels include native dependency SBOMs and separate frontend notices. The Sorted Containers wheel's `LICENSE` (SHA-256 `1db7cae7fce6452e2e608e401a0f953e0133e4c2d75db69fb8ae851d2086f5b6`) credits Grant Jenks under Apache 2.0. Neither package is redistributed here.",
+      "reviews": [
+        "hypothesis",
+        "sortedcontainers"
       ]
     },
     {

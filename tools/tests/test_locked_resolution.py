@@ -51,9 +51,14 @@ def _exact_checker_pins() -> None:
         root = Path(directory)
         (root / "tools").mkdir()
         path = root / toolenv.PROJECT
-        for dependencies in ('["ty>=1", "ruff==2"]',
-                             '["ty==1", "ty==1", "ruff==2"]',
-                             '["ty==1"]', '"invalid"'):
+        path.write_text('[dependency-groups]\ndev = ["ty==1", "ruff==2", "hypothesis==3"]\n', encoding="utf-8")
+        ensure(toolenv.checker_pins(root) == {"ty": "1", "ruff": "2"},
+               "test generators must remain separate from the checker executables")
+        for dependencies in ('["ty>=1", "ruff==2", "hypothesis==3"]',
+                             '["ty==1", "ty==1", "ruff==2", "hypothesis==3"]',
+                             '["ty==1", "ruff==2", "hypothesis>=3"]',
+                             '["ty==1", "ruff==2", "hypothesis==3.*"]',
+                             '["ty==1", "ruff==2"]', '["ty==1", "hypothesis==3"]', '"invalid"'):
             path.write_text(f"[dependency-groups]\ndev = {dependencies}\n", encoding="utf-8")
             try:
                 toolenv.checker_pins(root)
