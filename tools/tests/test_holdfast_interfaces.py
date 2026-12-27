@@ -339,6 +339,52 @@ def _return_files(root: Path) -> tuple[dict[str, Any], dict[str, Any]]:
     return lock, report
 
 
+def _parser_identities() -> None:
+    with _fixture() as root:
+        lock, report = _return_files(root)
+        bytecode = lock["producer"]
+        native = deepcopy(bytecode)
+        del native["ocamlrun_sha256"]
+        native["parser_runtime_sha256"] = receipts.digest_bytes(b"native runtime")
+        chain = native["parser_toolchain"]
+        binaries = chain["binary_sha256"]
+        del binaries["ocamlrun"]
+        binaries["ocamlopt"] = receipts.digest_bytes(b"native compiler")
+        chain["ocamlopt"] = chain["ocamlc"] = "5.5.2"
+
+        def publish(producer: dict[str, Any]) -> None:
+            raw = holdfast_interface_review._encoded(lock | {"producer": producer}) + b"\n"
+            (root / _RETURNED[0]).write_bytes(raw)
+            report["lock_sha256"] = receipts.digest_bytes(raw)
+            (root / _RETURNED[1]).write_bytes(json.dumps(report).encode())
+
+        for producer in (bytecode, native):
+            publish(producer)
+            result = holdfast_interfaces.run(root, _WORKSPACE, check=True, comparison=_RETURNED)
+            ensure(result["status"] == "compared", "valid parser identity refused")
+
+        for producer in (
+            native | {"ocamlrun_sha256": bytecode["ocamlrun_sha256"]},
+            {k: v for k, v in native.items() if k != "parser_runtime_sha256"},
+            native | {"parser_runtime_sha256": "bad"},
+        ):
+            publish(producer)
+            _refuses(root, "producer identity", check=True, comparison=_RETURNED)
+
+        for producer in (
+            bytecode | {"ocamlrun_sha256": "0" * 64},
+            native | {"parser_toolchain": bytecode["parser_toolchain"]},
+            bytecode | {"parser_toolchain": chain},
+            native | {"parser_toolchain": chain | {"bytecode_interpreter": "ocamlrun"}},
+            native | {"parser_toolchain": chain | {"ocamlopt": "other"}},
+            native | {"parser_toolchain": chain | {"ocamlc": None, "ocamlopt": None}},
+            native | {"parser_toolchain": chain | {"binary_sha256": binaries | {"ocamlrun": "0" * 64}}},
+            native | {"parser_toolchain": chain | {"binary_sha256": binaries | {"ocamlopt": None}}},
+        ):
+            publish(producer)
+            _refuses(root, "parser tool identities", check=True, comparison=_RETURNED)
+
+
 def _compare_origins() -> None:
     with _fixture() as root:
         source = root / _RING
@@ -431,6 +477,7 @@ def cases() -> list[Case]:
             Case("review-client-comparison", _client_comparison),
             Case("review-client-foreign-authority", _client_foreign_authority),
             Case("review-client-moved-register-origins", _moved_registers),
+            Case("parser-identities", _parser_identities),
             Case("compare-origins", _compare_origins),
             Case("compare-report", _compare_report),
             Case("refuse-invalid-inputs", _refuse_invalid_inputs),
