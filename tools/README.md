@@ -582,6 +582,13 @@ joint proof report. The specialized proof uses the exact observed function
 bodies and dispatcher. It still requires successful memory preparation.
 The installed compiler and caller need separate evidence.
 
+To combine independent `replay --only` runs, use the same dedicated
+`--staging-dir` under `out/` and rename each `staging.json` before the next
+run. Repeat `--staging <manifest>` on one `holdfast-pin publish` command.
+The manifests must cover each scope once and agree on the current pin,
+target, licensing, Menhir fork and live replay driver. Use `--keep-staging`
+to preserve the directory after successful publication.
+
 After publication, `holdfast-pin native-ir --prepared-pilot <guest-directory>`
 reads both schema 2 clients, the slot proof report and the projected
 Rocq input from the same review. All four digests must match the active

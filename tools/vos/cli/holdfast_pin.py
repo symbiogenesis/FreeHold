@@ -386,12 +386,11 @@ def _cmd_replay(root: Path, args: argparse.Namespace) -> int:
 
 
 def _cmd_publish(root: Path, args: argparse.Namespace) -> int:
-    from vos import holdfast_pin_replay
+    from vos import holdfast_pin_replay, holdfast_staging
 
-    staging = Path(args.staging)
-    if not staging.is_absolute():
-        staging = root / staging
-    summary = holdfast_pin_replay.publish_staged(root, staging, keep_staging=args.keep_staging)
+    paths = [root / path for path in args.staging]
+    with holdfast_staging.joined(root, paths) as staging:
+        summary = holdfast_pin_replay.publish_staged(root, staging, keep_staging=args.keep_staging)
     print(json.dumps(summary, indent=2, sort_keys=True))
     return 0
 
@@ -590,7 +589,8 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     p_publish = sub.add_parser("publish", help="publish staged replay bundles on the host and sync pin/docs")
-    p_publish.add_argument("--staging", required=True, help="path to staging.json from `holdfast-pin replay`")
+    p_publish.add_argument("--staging", required=True, action="append",
+                           help="replay manifest (repeat to join all three scopes from one staging directory)")
     p_publish.add_argument("--keep-staging", action="store_true", help="keep staging directory under out/")
 
     p_update = sub.add_parser(
