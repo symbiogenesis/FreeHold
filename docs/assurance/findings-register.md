@@ -1489,7 +1489,7 @@ A defect this repository's own work introduced and the same item closed is a `me
 · Raised: Q38i
 · Disposition: standing, the four modules keeping their scripts
 
-**F-579** measurement: MlDsa.v's three single-evaluation candidates stay unmade, two retained-evidence copies and a dated benchmark binding its digest and no command regenerating a dated record
+**F-579** measurement: Q38i exempted three single-evaluation candidates in MlDsa.v because dated records bound its source digest
 · Raised: Q38i
 · Disposition: standing, the cast clause's own exemption
 

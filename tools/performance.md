@@ -171,10 +171,9 @@ It uses one anchored match per forward scan, with the actual name in a separate
 capture; retrying a failed suffix with `search()` would lose that linear bound.
 Completed spans skip name-line extraction while the complete streaming scan has
 found no bounded name; unfinished lines and advancing line counts remain intact.
-Nonword initial literals retain the legacy path. Lineage candidates retain the
-original raw and ASCII-folded byte searches: the byte-trie experiment increased
-their measured cost. Folding remains `bytes.lower()`. Matcher programs are local
-to an invocation and carry no source verdict or persistent cache.
+Nonword initial literals retain the legacy path. Lineage candidates use raw and
+ASCII-folded byte searches with `bytes.lower()`. Matcher programs are local to an
+invocation and carry no source verdict or persistent cache.
 The pin-ID repeat is possessive: backing off a consumed hexadecimal character can
 only put another word character before the refusing right boundary. Its frozen
 greedy oracle compares full matches, captures and bounded searches. ASCII stream
@@ -237,12 +236,10 @@ separate samples and medians in `schema.json` for acceptance, rejection and each
 fallback for input types, conversion errors and schema features.
 
 The [retained comparison evidence](../docs/performance/tool-benchmarks-2026-10-30/README.md)
-records the completed runner improvement, proof-context timing limits and rejected
-checker experiments. The selected scanner improves both complete checker samples
-with equal ordered reports and substantially lower peak worker memory. A memory
-reduction alone does not satisfy the complete checker runtime predicate; the
-accepted first-character-filtered comparison establishes its runtime improvement.
-These component and checker measurements establish no whole-CI speed factor.
+covers the first-character filter and proof-header repair. Both complete checker
+samples improved with equal ordered reports and lower peak worker memory. The
+proof-context timings were inconclusive. These comparisons establish no
+whole-CI speed factor.
 
 Additional shard changes, duration-based case ordering and new concurrent repair
 sandboxes are not selected: they add scheduling state or concurrent corpus copies
@@ -255,9 +252,7 @@ the already large native graph. No persistent acceptance cache is added.
 ## Guardrail follow-through
 
 The [follow-through record](../docs/implementation/completion-log.md#guardrail-performance-follow-through)
-summarizes the changes selected from the checker's hosted profile and the complete
-Markdown comparison. The retained-archive scan remains the main checker
-cost; complete Markdown parsing is the other targeted cost in the host gate.
+covers the name matcher and bounded Markdown workers.
 
 The name matcher establishes its initial left boundary once, then advances over
 complete word and separator runs. Its trie keeps the original terminal assertions.
@@ -286,83 +281,18 @@ equal; neither those timings nor the unchanged proof-context comparison supplies
 an additional speed factor. These measurements establish no whole-CI speed factor.
 
 The audit leaves the existing proof-context snapshots, native kernel checks,
-fresh mutant processes and independent sandboxes intact. Source parsing and
-JSON Schema setup account for small costs in the retained profile; their current
-duplication does not justify another cache. The existing runner already shares
+fresh mutant processes and independent sandboxes intact. The runner shares
 immutable templates and bytecode and overlaps independent setup. Further native
 census changes remain subject to the [missing-input follow-up](../PLAN.md#native-sail-census-validation).
 
-## October 29 Host CI scheduling
+## Host CI scheduling
 
-The [scheduling contract](../PLAN.md#host-ci-scheduling) keeps the existing test
-population and acceptance checks while redistributing Ubuntu's mutation cases
-over more runners. Windows's partitioning is unchanged. The workflow's matrix
-owns the current counts; this change reduces the work assigned to each Ubuntu
-runner and does not reduce total validation work.
-
-Recent successful Host CI runs established the scheduling bottleneck:
-
-| Baseline run | Tested revision | Longest gate step |
-| --- | --- | --- |
-| [40957610618](https://github.com/symbiogenesis/FreeHold/actions/runs/40957610618) | `ea919d9da6b29c7185ff588ad6008068fe32818e` | 978 s |
-| [40953563369](https://github.com/symbiogenesis/FreeHold/actions/runs/40953563369) | `47e6afe5535ba868ea8d7f5dec5c2f73798cce87` | 1,041 s |
-| [40935682020](https://github.com/symbiogenesis/FreeHold/actions/runs/40935682020) | `67bce3a2972189f24c60096a8f13e3be2961c72e` | 1,032 s |
-| [40928723699](https://github.com/symbiogenesis/FreeHold/actions/runs/40928723699) | `d1617e1c50b9afcf1ef8b97e7bdfb8e455722647` | 963 s |
-| [40914345900](https://github.com/symbiogenesis/FreeHold/actions/runs/40914345900) | `754f90f3550044d8c2cef6af9f189a2a7ac26256` | 1,114 s |
-
-Each maximum belonged to an Ubuntu mutation-test shard. In the first listed run,
-Ubuntu selftest members took 673.27–977.36 s while behavioral-test members took
-28.10–50.15 s. Its unpartitioned Ubuntu checker spent 90.583 s in the pin group,
-against 7.287 s in glyphs and 3.886 s in generated artifacts. These measurements
-come from the normal hosted commands on their declared runner images and Python
-3.14, using the automatic worker budgets. Each row is one run, on its own revision
-and corpus. They identify the bottleneck but supply no paired speedup measurement
-or claim of reduced checker cost. The integration handoff records the candidate's
-revision, Host CI verdict and Guest CI dispatch; subsequent normal hosted timings
-can show whether the scheduling change improves the critical path.
-
-## Recorded component measurements
-
-The September 19, 2026 measurements use Python 3.14.7 on Windows ARM64 and
-alternate old and new implementations over identical inputs. These are medians
-of local component timings, not estimates of kernel-checking or whole-gate speed.
-Unrelated guest proof jobs were active on the machine.
-
-| Measured operation | Before | After | Repetitions | Workers |
-| --- | --- | --- | --- | --- |
-| Dependency waves and witness analysis over the proof corpus | 0.542 s | 0.159 s | 7 | 1 |
-| Indexed generated-artifact blob reads | 0.335 s | 0.110 s | 7 | 1 |
-| Git index metadata without consuming document contents | 0.245 s | 0.077 s | 7 | 1 |
-| Mutation template construction after one document edit | 5.277 s | 3.996 s | 5 | 8 |
-
-The proof comparison loads baseline CLI source from `62a39d76`; the candidate
-change landed at `4e6d4e15`. Dependencies, wave order and witness decisions agree
-across the complete source set. The index comparison timed a working tree based
-on `1c7ac000` with three uncommitted candidate files, later accepted at
-`d1d97788`; the complete checker reports agree. The template comparison loads
-baseline `7a06adca` and times the reset candidate in a working tree based on
-`bfc6d0d`, before the repair landed at `ecc9ace7`. It uses the same shared corpus
-module and private fixture bytes, with separate caches. The edited-template
-timing includes the cached-object completeness check and fresh index construction.
-
-Full checker timing, unchanged-template timing and complete installed-library
-context timing did not establish a reliable improvement. Pin-scanning rewrites
-that measured slower were rejected. The adopted changes add no dependency and
-retain fresh processes for checker mutations.
-
-[Provenance notes](../docs/performance/tool-benchmarks-2026-09-19/README.md) and the archived
-[proof script](../docs/performance/tool-benchmarks-2026-09-19/proof-benchmark.py) and
-[proof samples](../docs/performance/tool-benchmarks-2026-09-19/proof-results.json),
-[checker script](../docs/performance/tool-benchmarks-2026-09-19/checker-benchmark.py) and
-[checker samples](../docs/performance/tool-benchmarks-2026-09-19/checker-results.json), and
-[template script](../docs/performance/tool-benchmarks-2026-09-19/runner-final-benchmark.py) and
-[template samples](../docs/performance/tool-benchmarks-2026-09-19/runner-final-results.json) are tracked.
-CI-only replays write new results under ignored `out/performance-20260919/`
-and measure the current checkout, so they do not recreate the historical input
-population after later source edits. The native proof-cache and assumption-audit
-regressions exercise actual Rocq behavior; these timing scripts do not issue proof
-evidence. Changed gate inputs invalidate existing native proof receipts under the
-normal proof-evidence contract.
+The [Host CI workflow](../.github/workflows/host-gates.yml) owns the partition
+counts. For the [scheduling comparison](../PLAN.md#host-ci-scheduling), record
+the tested revisions, input scope, runner images, interpreter and worker budgets.
+Compare the longest job and mutation-phase timings with recent complete runs.
+Moving cases between runners can shorten the critical path while leaving total
+validation work unchanged.
 
 ## Parallel kernel execution
 
@@ -430,14 +360,7 @@ unequal proof costs and repeated external-library reads can limit improvement;
 compiled size does not predict conversion time exactly. No speedup is claimed
 until the focused host/native regressions, stable host wave and comparison pass.
 
-## September 26 source scans and context queries
-
-The [recorded comparisons](../docs/performance/tool-benchmarks-2026-09-26/README.md)
-retain baseline/candidate scripts, raw samples, input scope and source identities.
-On Python 3.14.7 / Windows ARM64, identical complete checker reports took a median
-3.529 seconds against 5.873 seconds before; source mutation enumeration took
-1.055 seconds against 2.250 seconds. Complete Sail context API calls also improved.
-These measurements exclude interpreter startup and do not claim a whole-gate speedup.
+## Source scans and context queries
 
 The [count checker](vos/checks/counts.py) searches for declared subjects before
 applying the full count grammar at candidate offsets. Per-invocation document
@@ -467,24 +390,15 @@ default to at most the standard selftest worker count. An explicit
 For a single repairable rule, the runner builds the private copy first, then
 runs the rule's cases in one sandbox that it resets after each mutation.
 Copy fallback, private repair files, fresh checker processes and ordered reports
-retain their existing behavior. Recorded setup medians with eight workers improved
-from 0.988 to 0.425 seconds for the object store, 1.512 to 0.691 seconds for the first
-sandbox, and 2.838 to 2.227 seconds for a complete warm template.
+retain their existing behavior.
 
-## September 27 JSONC scanning
+The [JSONC reader](vos/jsonc.py) blanks comments and trailing commas outside
+strings while preserving source positions for diagnostics.
 
-The [recorded comparison](../docs/performance/tool-benchmarks-2026-09-27/README.md)
-retains the source identities, replay script and raw samples. String-aware token
-passes replace the JSONC reader's per-character Python state machine, preserving
-exact output and error offsets. Configuration scanning and JSON parsing took a
-median 4.842 ms against 13.534 ms before on the measured corpus. This is a
-component improvement; no whole-gate or proof-compilation speedup is claimed.
+## Checker and test setup
 
-## October 2 checker fixed cost
-
-The [recorded comparison](../docs/performance/tool-benchmarks-2026-10-02/README.md)
-retains the replay script and raw samples. Every checker run, and so every selftest
-mutation case, regenerates the K-88 host rows in its generated group. The
+The checker regenerates the K-88 host rows on every run, including each
+selftest mutation case. The
 [elastic-pool campaign](vos/elastic_pool_campaign.py) runs each command prefix once
 and forks the pool for each continuation, and its observer checks each distinct
 history once; [its test](tests/test_elastic_pool.py) holds the forked histories
@@ -492,6 +406,4 @@ equal to fresh replays. The [wire-format inventory](vos/wire_formats.py) reads a
 blanks each proof source at most once, and blanks only a source whose text contains
 a Narcissus name. The [test harness](tests/harness.py) runs one `git init` per
 process and copies that repository into each sandbox tree, except a tree whose files
-reach into `.git`. Component medians fell from 60.1 to 25.9 ms for the campaign,
-186.1 to 100.7 ms for the inventory and 164.9 to 85.7 ms for a one-file sandbox
-tree. No whole-gate speedup is claimed.
+reach into `.git`.
