@@ -635,8 +635,9 @@ separates Python helper changes, [dependency changes](../vos/composition_copy_in
 and [model input changes](../vos/composition_copy_install.py#_model_changes).
 For a changed Python environment, the exporter requires the exact reviewed
 transition of both the manifest and lockfile and reports both sets of hashes.
-The original lowering and simulator identities stay fixed. The December 24
-Sail bundle and assembler table must move together. The assembler changes
+The original lowering and simulator identities stay fixed. The reviewed
+transition binds the Sail bundle, assembler table, device declaration and
+schema, platform dispatch and both new UART sources together. The assembler changes
 affect BF16 syntax and vector source locations. Every row used by the service
 is unchanged. Reassembly still requires the same section contents, instruction
 count and public entry offsets. Neither command runs the compiler or

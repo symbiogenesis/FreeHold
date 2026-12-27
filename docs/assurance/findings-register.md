@@ -3779,7 +3779,7 @@ A defect this repository's own work introduced and the same item closed is a `me
 
 **F-229f** measurement: the attested devicetree lands in the one case the decode refuses to resolve, occupying half a device region while being a blob and not a device, so an access no aperture claims is reached on every composed die
 · Raised: R1c-ii
-· Disposition: standing. [The standalone route](../hardware/platform-device-contracts.md#unclaimed-io-and-the-attested-device-tree) selects the DTB image for complete ordinary reads in the composed interval and refuses other unclaimed IO. Sail dispatch alignment and integrated boot remain open.
+· Disposition: standing. [Sail and the ordered RTL bus](../hardware/platform-device-contracts.md#unclaimed-io-and-the-attested-device-tree) check the same DTB and padding, refuse writes and reject unclaimed IO outside the reservation. Authenticated delivery and integrated boot remain open.
 
 **F-229g** owed-act: one declared aperture has an extent no composition states, its size being a model constant rather than a configuration key, so a generated map is total over ten of the eleven windows
 · Raised: R1c-ii
