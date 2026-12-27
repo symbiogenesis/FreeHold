@@ -1396,11 +1396,27 @@ release archives below, each matching its published opam checksum (recorded in
 - `cmdliner.2.1.2` (archive SHA-256 `8395e62005624c31c9f72d0e6884d5c96fec6bf2c5e8de8bf7e84b75d6628b9d`): `LICENSE.md` is ISC, byte-identical to `2.1.1`, SHA-256 `deb8445a08c3a4fe46462e3b58f863782476d45bc762ca386a4c74bc01ef02c8`.
 - `ocaml-version.4.1.6` (archive SHA-256 `da7530e7debf782d3d337014bdc2d3f27690e769141a4bebaea203f4b157c99f`): `LICENSE.md` is ISC, byte-identical to `4.1.4` and `4.1.5`, SHA-256 `ff39345135a4aa7cf87c00045bd0929131e1ebbfe7e1a8f35d3c79bdb3c5fed8`.
 - `ocaml-base-compiler.4.14.5` (archive SHA-256 `608c30e5b97fc4568741db8e5e674a5a081ef08a3c4d17172deb1dc6c8825037`): `LICENSE` is `LGPL-2.1-or-later WITH OCaml-LGPL-linking-exception`, byte-identical to `4.14.4`, SHA-256 `65f47d3bf5a921011ac7fa30f23d54f9dffbe7683921eeb116d5ce8dc26ff0c1`, and `runtime/caml/mlvalues.h` retains the `Hd_val` macro.
-- `rocq-equations.1.3.2+9.3` (archive SHA-256 `6365789af331b4b87fd2348bff93144baaa4faf43906388dc0706bf8223c89f`): `LICENSE` is `LGPL-2.1-only`, byte-identical to `1.3.1+9.1`, SHA-256 `d4594b82f4d50840df6a7e9d14132a8c0a3cc05d0ac46d15310a264a1f75447e`.
+- `rocq-equations.1.3.2+9.3` (archive SHA-256 `6365789af331b4b87fd2348bff93144baaa4faf43906388dc0706bf8223c89f7`): `LICENSE` is `LGPL-2.1-only`, byte-identical to `1.3.1+9.1`, SHA-256 `d4594b82f4d50840df6a7e9d14132a8c0a3cc05d0ac46d15310a264a1f75447e`.
 
 Their intended use is in the private QuickChick, CertiRocq, proof and contained-compiler
 build closures; no upstream source or executable is distributed. These readings
 permit the candidate uses and supply no build or snapshot-adoption verdict.
+
+<a id="rocq-trial-inputs"></a>
+
+**Rocq trial inputs.** The [isolated examples](docs/assurance/proof-reuse/rocq-trials.md)
+use private build outputs and the reviewed Equations archive above.
+The [checker comparison](docs/assurance/proof-reuse/languages.md#checker-and-conversion-candidates)
+uses source readings only. No upstream source, generated OCaml, plugin or
+compiled proof from these trials is redistributed or installed in a shared
+switch. The 2026-12-27 readings cover the named files at the linked revisions.
+
+| Input | Terms and license file SHA-256 | Use |
+| --- | --- | --- |
+| [Rocq Bottom 0.2.1](https://github.com/gammalphi/rocq-bottom/tree/91363ac626d9872a2e786aa840fada3fe560d4a0) | [LGPL 2.1 text](https://github.com/gammalphi/rocq-bottom/blob/91363ac626d9872a2e786aa840fada3fe560d4a0/LICENSE) `20c17d8b8c48a600800dfd14f95d5cb9ff47066a9641ddeab48dc54aec96e331` | Interval theorem and upstream OCaml transfer functions |
+| [rocq-partial v0.2](https://github.com/TheoWinterhalter/rocq-partial/tree/a75b3bd9d45d846775ca505f66c979e6b509c364) | [MIT](https://github.com/TheoWinterhalter/rocq-partial/blob/a75b3bd9d45d846775ca505f66c979e6b509c364/LICENSE) `3bf2838b31f15cdf525388a05db5f0a208f47d49390452dcb97decf0e9f56119` | Recursive inference example and extraction |
+| [Rocq4All](https://github.com/MetaRocq/Rocq4All/tree/e63fe9e33cbbed8064b9abf4e7da962fb8c4759f) | [MIT](https://github.com/MetaRocq/Rocq4All/blob/e63fe9e33cbbed8064b9abf4e7da962fb8c4759f/LICENSE) `310ccd944e4d5aa1a024ec1a4a1a182492aa2b4d1e540c0158cb7d60b1a1f437`. The [adapted partial library](https://github.com/MetaRocq/Rocq4All/blob/e63fe9e33cbbed8064b9abf4e7da962fb8c4759f/utils/partial/LICENSE) carries the same MIT notice as rocq-partial above. | Checker and export theorem reading |
+| [VMC](https://github.com/gares/vmc/tree/46b35bedb9d9d5da6bcbd2e2386f75cc6c9e07c9) | [LGPL-2.1-or-later](https://github.com/gares/vmc/blob/46b35bedb9d9d5da6bcbd2e2386f75cc6c9e07c9/README.md#license), [license text](https://github.com/gares/vmc/blob/46b35bedb9d9d5da6bcbd2e2386f75cc6c9e07c9/LICENSE) `d4594b82f4d50840df6a7e9d14132a8c0a3cc05d0ac46d15310a264a1f75447e`. The C sources in `c/src/` retain LGPL-2.1-only. `theories/Test/Cf001.v` retains [CeCILL-B](https://github.com/gares/vmc/blob/46b35bedb9d9d5da6bcbd2e2386f75cc6c9e07c9/theories/Test/LICENSE.CeCILL-B) `259d05b00bedee14532a2c6834a0a81cda967d2ccb1cb5e16c1caad8c0ddde30`. | Conversion theorem reading |
 
 QuickChick's ppxlib 0.39.0 source archive was read on 2026-10-19, before
 adopting the actual hosted export. Its MIT root grant and the OCaml-derived AST

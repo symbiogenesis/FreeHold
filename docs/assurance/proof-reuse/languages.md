@@ -4,7 +4,7 @@ This inventory records upstream proof artifacts and their local qualification bo
 
 The integration baseline is the [project plan](../../../PLAN.md): M1.1/M1.1a/M1.1b and M1.2a are completed compiler investigations, M1.6 is the completed lowering investigation, M6.1a supplies the supervision-tree reference, and M6.2a supplies the admission-path statement artifact. The corresponding target refinements and hardening proofs remain separate work. [AdmissionPath.v](../../../proofs/AdmissionPath.v) expressly distinguishes its closed statement artifacts from an implemented, verified checker; [VerifiedExit.v](../../../tools/bedrock2-lowering/VerifiedExit.v) expressly distinguishes its RV32I measurement from the descriptor derivation over 64-bit words. Those distinctions apply to completed work throughout this inventory.
 
-Source inspection, upstream publications and license inspection support the assessments below. These upstream developments are not rebuilt in this survey, and their complete transitive assumption sets are not certified here. Before importing any result into the standalone gate at the [current prover lock](../../../tools/opam/rocq.lock), instantiate its actual premises, establish its relation to the frozen Sail semantics, and run the project's assumption audit under R-05-164. A theorem with a parameterized premise is not automatically an axiom-free proof of that premise. The [third-party ledger](../../../THIRD-PARTY.md) owns the repository's existing containment and incorporation decisions.
+Source inspection, upstream publications and license inspection support the assessments below. The [isolated Rocq trials](rocq-trials.md) identify the exact modules rebuilt and the scope of their assumption checks. Before importing any result into the standalone gate at the [current prover lock](../../../tools/opam/rocq.lock), instantiate its actual premises, establish its relation to the frozen Sail semantics, and run the project's assumption audit under R-05-164. A theorem with a parameterized premise is not automatically an axiom-free proof of that premise. The [third-party ledger](../../../THIRD-PARTY.md) owns the repository's existing containment and incorporation decisions.
 
 ## Compiler correctness and resource planning
 
@@ -306,11 +306,13 @@ obligation or estimate reduction is claimed.
 
 #### PartialFun infrastructure
 
-**Authority and artifact.** Théo Winterhalter's [PartialFun library](https://github.com/TheoWinterhalter/rocq-partialfun) and [*Composable partial functions in Coq* presentation](https://theowinterhalter.github.io/res/slides/partial-fun-types23.pdf). The repository identifies `theories/PartialFun.v` as the library and `Examples.v` as examples.
-
-**Use and limits.** Supports dependent partial functions and proofs about terminating outputs. Evaluate its open-recursion and induction infrastructure for the Gallina reference checker before writing equivalent machinery. Its execution and extraction support supplies no PCUIC soundness, cumulative step bound, bounded arena or CompCert-C theorem. In particular, a recursion-depth fuel argument alone does not bound total work across recursive branches.
-
-**License and disposition.** The repository advertises MIT; the actual license text at an immutable selected revision is unread. Its README describes an early-stage library targeting Rocq 9.0 and matching Equations, not a local 9.2 compatibility result. Unqualified source lead for M6.2b-0; evaluate or reimplement the method only through the foundation's qualification step.
+Théo Winterhalter's [2023 presentation](https://theowinterhalter.github.io/res/slides/partial-fun-types23.pdf)
+and the [historical PartialFun interface](https://github.com/TheoWinterhalter/rocq-partial/blob/b1e77fb732fbd9d3e2c597011c1acf0cfa16d0a1/theories/PartialFun.v)
+describe the earlier approach. The old repository URL redirects to rocq-partial.
+The [isolated inference trial](rocq-trials.md#rocq-partial-and-recursive-inference)
+uses v0.2's `PFix` and `Partial` interfaces. Its graph induction is a
+candidate for reasoning about terminating results. The checker still needs
+an explicit exhaustion path and a shared work bound across recursive calls.
 
 #### Rocq guard specification and reimplementation
 
@@ -327,6 +329,45 @@ obligation or estimate reduction is claimed.
 **Use and limits.** Proves strong normalization and decidable type inference for the Calculus of Constructions and extracts a certified checker. The absence of CIC inductives limits direct use for M6.2b-0. Retain it as a secondary metatheory reference if the exported corpus justifies a smaller profile; do not assume a universe cap alone makes this result apply, or erase necessary recursion to fit it.
 
 **License and disposition.** Historical source terms are unread and the linked development targets Coq 6.1. Reference only; no modern build or local corpus translation is claimed.
+
+### Checker and conversion candidates
+
+The [source and license readings](../../../THIRD-PARTY.md#rocq-trial-inputs)
+of 2026-12-27 support two comparisons for the
+[recursive export and conversion checkpoint](../cic-checker-qualification.md#guard-scope-and-the-first-checked-example).
+Neither candidate was built or added to the checker.
+
+**Rocq4All.** The [Rocq4All team's](https://metarocq.github.io/Rocq4All/#team)
+[`run_unified_main_sound`](https://github.com/MetaRocq/Rocq4All/blob/e63fe9e33cbbed8064b9abf4e7da962fb8c4759f/safechecker/theories/pipeline/TemplateNestedExportPipeline.v#L72-L91)
+decomposes acceptance into successful import, environment checking and
+the exported result under guard instances and a kernel environment
+certificate. [The environment round trip](https://github.com/MetaRocq/Rocq4All/blob/e63fe9e33cbbed8064b9abf4e7da962fb8c4759f/export/theories/ExportJsonEnv.v#L883-L884)
+returns a canonicalized exportable environment. M6.2b-0a can use this
+decomposition to compare normalized declarations with the exact ordered
+environment reconstructed from FreeHold bytes. The local parser, guard
+proof, cumulative work and arena accounting remain open.
+
+The [inspected edition](https://github.com/MetaRocq/Rocq4All/blob/e63fe9e33cbbed8064b9abf4e7da962fb8c4759f/README.md#building)
+uses development Rocq and Equations with OCaml 4.14. Its
+[Rocq self-check](https://github.com/MetaRocq/Rocq4All/blob/e63fe9e33cbbed8064b9abf4e7da962fb8c4759f/README.md#L117-L129)
+uses an unsafe guard. Template polymorphism and `Prop ≤ Type` remain
+unsupported. [Injectivity and normalization](https://github.com/MetaRocq/Rocq4All/blob/e63fe9e33cbbed8064b9abf4e7da962fb8c4759f/README.md#L366-L401)
+are hypotheses where used. Check the actual exported closure and
+instantiate each premise before crediting a theorem.
+
+**VMC.** Enrico Tassi and Benjamin Grégoire's
+[`vm_conv_sound`](https://github.com/gares/vmc/blob/46b35bedb9d9d5da6bcbd2e2386f75cc6c9e07c9/theories/Main/Top.v#L180-L238)
+requires both terms to have sorts, compatible tables, guard stability,
+successful machine runs and an accepting comparison of their returned
+words. It concludes the PCUIC comparison extended with eta and primitive
+rules. Use this positive result to separate the two execution witnesses
+from the comparison proof in M6.2b-0b-ii. The
+[model boundary](https://github.com/gares/vmc/blob/46b35bedb9d9d5da6bcbd2e2386f75cc6c9e07c9/theories/Main/Top.v#L40-L69)
+retains guard, extensionality and primitive assumptions. The
+[interpreter trial](https://github.com/gares/vmc/blob/46b35bedb9d9d5da6bcbd2e2386f75cc6c9e07c9/README.md#status)
+targets the 9.3.1 line. The local conversion relation, environment
+loading, sealed-constant refusal, exhaustion and executable correspondence
+still need independent evidence.
 
 ### Bounded checker costs
 
