@@ -13,8 +13,9 @@ from tests.harness import TOOLS, Case, ensure
 from vos import kernel_clock_target as kct
 from vos.retained_evidence import read_record
 
-REPO_ROOT = TOOLS.parent
-BUNDLE_DIR = REPO_ROOT / "docs/implementation/retained-evidence/q46b-kernel-clock-target-20261126"
+EVIDENCE = TOOLS.parent / "docs/implementation/retained-evidence"
+BUNDLE_DIR = EVIDENCE / "q46b-qualified-target-20261204"
+DRIVER = EVIDENCE / "q46b-kernel-clock-target-20261126/driver.py.txt"
 
 
 def _sha256(raw: bytes) -> str:
@@ -33,7 +34,7 @@ def _refuse(fn: Callable[[], object], expected: str) -> None:
 def _retained_bundle_positive() -> None:
     manifest = json.loads((BUNDLE_DIR / "manifest.json").read_text(encoding="utf-8"))
     files = cast(dict[str, Any], manifest["files"])
-    expected_members = {"report.json", "controls.json", "driver.py.txt"}
+    expected_members = {"report.json", "controls.json"}
     ensure(set(files.keys()) == expected_members, f"unexpected bundle members: {sorted(files)}")
     for name in expected_members:
         raw = read_record(BUNDLE_DIR / name)
@@ -44,8 +45,13 @@ def _retained_bundle_positive() -> None:
         )
     report, controls = kct.validate_bundle_dir(BUNDLE_DIR)
     ensure(
-        files["driver.py.txt"]["sha256"] == report["sources"]["tools/vos/kernel_clock_target.py"],
+        _sha256(read_record(DRIVER)) == report["sources"]["tools/vos/kernel_clock_target.py"],
         "the archived driver must match the source identity recorded by the replay",
+    )
+    provenance = report["compiler_provenance"]
+    ensure(
+        provenance["build_receipt"] == "present" and provenance["compiler_sha256"] == report["compiler_sha256"],
+        "the clock replay must bind its compiler to the sealed build",
     )
     ensure(report["qualified_producer"] is False, f"unexpected qualified_producer: {report}")
     ensure(report["production_admission"] is False, f"unexpected production_admission: {report}")

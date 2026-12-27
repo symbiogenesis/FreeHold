@@ -576,8 +576,7 @@ def _k103(box: Sandbox) -> bool:
 
 def _k114_compressed_premise(box: Sandbox) -> bool:
     """Append an unlisted premise inside retained gzip evidence."""
-    rel = ("docs/implementation/retained-evidence/q39/pending-audits-20261012/"
-           "raw/standard-source/progress.json.gz")
+    rel = "docs/implementation/retained-evidence/q39/bounded-parser-profile-20261013/parser.log.gz"
     target = box.path / rel
     raw = gzip.decompress(target.read_bytes())
     box.touched.add(rel)

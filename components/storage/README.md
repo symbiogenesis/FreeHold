@@ -559,20 +559,14 @@ calls without an admitted implementation. The installed call boundary still
 needs the complete storage source closure and protected crypto transport.
 
 The [numeric node codec](src/node_image.c) and [typed entry codec](src/typed_entry.c)
-emit typed purecap assembly with the retained development compiler from the
-[executive-clock campaign](../../kernel/README.md#executive-clock-horizon). The
-repository assembler accepts both streams. Scalar little-endian words encode
-the `VOSNODE1` and `VOSEXT01` magic bytes, and bounded byte copies preserve the
-extent tag and keyed digest. The native byte controls check their wire formats
-and refusal behavior.
+encode the `VOSNODE1` and `VOSEXT01` magic bytes as little-endian scalar words.
+Bounded byte copies preserve the extent tag and keyed digest. The native
+byte controls check their wire formats and refusal behavior.
 
-The numeric tree reader now uses a bounded depth-first traversal with one frame
-per admitted level. Full lookup still validates off-route branches, and path
-lookup still decodes exactly the selected path. The retained development
-compiler emits both lookup entries when the node codec and reader are compiled
-as one unit. Their normalized stream assembles with the repository assembler.
-[Numeric index lowering preflight](../../docs/implementation/retained-evidence/m53d-numeric-reader-lowering-20261129/manifest.json),
-SHA256 `d6e2e5ec55a47a8b7d778fa4db082ee110018a71f4d6dff5d284c10ccbf7c434`.
+The numeric tree reader uses a bounded depth-first traversal with one frame
+per admitted level. Full lookup validates off-route branches, and path
+lookup decodes exactly the selected path. The bounded numeric unit below
+assembles both entries together with the updater.
 
 The numeric updater's separate-arena compaction checks live backing bases with
 the profile-bound `cgetaddr` primitive under `VOS_STORAGE_TARGET`. Native builds
@@ -655,16 +649,6 @@ remaining installed two-instance join.
 The typed device codec and PIO writer pass span records by pointer. The codec
 represents its three wire tags as little-endian words, and the two-volume
 native controls check their exact bytes across persistence and recovery.
-The development preflight cleared the aggregate-call refusals and found the
-device unit's requirement for composition-bound code authority.
-[Typed device lowering preflight](../../docs/implementation/retained-evidence/m53d-typed-device-lowering-20261129/manifest.json), SHA256 `68d7777e9e0523c4b9ad40cf2cec87c3c9e1a85414cb0e3f5def62862b19bcb8`.
-
-The earlier direct volatile C accessors cleared the pointer-origin refusal and
-reached the compiler's unsupported volatile-operation check. The current
-[effect stages and scalar driver](#modeled-device-pio-client) execute the ordered
-MMIO path under the qualified compiler.
-[Direct PIO development lowering](../../docs/implementation/retained-evidence/m53d-direct-pio-20261130/manifest.json),
-SHA256 `c5e84b0808fef66731e144252bdaae8d9b6944aa6df95118f0012d6c0c318263`.
 
 The current Q39 build of the [PIO stages](src/storage_pio.c) reproduces
 the emitted assembly digest from the [ordered device replay](#modeled-device-pio-client).
@@ -705,14 +689,8 @@ exactly representable stack capability for each installed storage instance.
 The [M8a composition](../../tools/composer/m8a-composition.json) still has no
 storage producer, entry, placement or imports.
 
-The storage-wide preflight at `e03f4a58` reproduced the kernel control's assembly
-digest and located the remaining source boundaries. These include aggregate
-globals and by-value aggregates, a pointer-origin operation in the PIO adapter,
-an unresolved external call in the tree updater and target header dependencies.
-Further lowering requires an explicit target source closure and placement plan
-under [the scalar source-value contract](../../docs/implementation/contracts/compiler-source-values.md).
-[Development preflight](../../docs/implementation/retained-evidence/m53d-storage-lowering-20261129/manifest.json),
-SHA256 `5bf85dacf7a1ffa68d1c686809b539cbbd6ff83d24434e71366de015e8356d7d`.
+The installed source closure and placement must satisfy
+[the scalar source-value contract](../../docs/implementation/contracts/compiler-source-values.md).
 
 The installed call still depends on the
 [scalar cross-compartment switcher](../../docs/implementation/contracts/purecap-abi.md#4-calls-and-returns)

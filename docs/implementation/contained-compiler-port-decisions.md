@@ -7,9 +7,9 @@ and reviewed private helper classification matcher
 (`916797e3d57b71d659f54ef0dbf72927357c543d`) now pass complete 215-root
 VM-profile `coqchk -o` qualification and whole-environment classification
 across both independently lock-imported switches and Q43 complete-tier
-default-index reuse, while consumer campaigns, 270-argument target replay, HELLO
-controls, manifest restaging, and hosted validation remain open. The project
-proof switch's lock is unchanged; F-565 and F-525 remain standing.
+default-index reuse. The [consumer and restaging checks](#consumer-qualification-and-restaging-verdict)
+pass locally. Hosted validation remains open. The project proof switch's lock
+is unchanged. F-565 and F-525 remain standing.
 
 ## Candidate selection
 
@@ -231,37 +231,10 @@ and any prover/compiler change require their own bounded scope.
 <a id="shelve-the-incomplete-audits-after-checkpoint-and-release-triage"></a>
 ## Interrupted-audit state
 
-The [terminal bundle](retained-evidence/q39/interrupted-audits-20261012/README.md)
-records identity-bound SIGTERM of all four original standard/VM checkers. All
-four original producers finish at exit 1 with genuine fresh-kernel return code
-`-15`. Completed builds, archives, objects, original helpers, locked switches and
-bound source worktrees remain at their native paths. Their in-memory checker
-environments are lost. The original seven-stage receipts remain `passed: false`
-and `kernel: null`; separate qualification receipts record the interruptions.
-No complete kernel, classification, final stability or resumable checkpoint is
-accepted. Q39 and Q43 remain open, including firmware provenance blockers.
-
-The [bounded source and activity triage](retained-evidence/q39/shelving-triage-20261012/README.md)
-identifies kernel closure reduction/conversion under `check_structure_field`.
-That establishes activity, not forward progress, a termination bound or an
-infinite loop. A last `checking cst:` line is printed before checking its type
-and body; module/subtyping work may continue without another line. A single
-register sample cannot identify the current call stack or remaining work.
-
-The frozen [CompCert 3.18 comparison](https://github.com/AbsInt/CompCert/compare/7b1f02b09954b9b916eb2a91d283c9b5355bf172...14d616046360a0b2611ebdfc2f98368af402e1f7)
-leaves the parser grammar, validator-completeness source and Menhir generation
-file unchanged. The contained immutable `VERSION` records 3.17; the comparison
-does not establish equality with its customized sources. The bounded development
-review identifies no matching fix. No release upgrade, port or proof repair is
-selected. Native compilation bytes and sealed dependencies must remain at their
-bound paths; public metadata is not their backup.
-
-A resumed effort requires a bounded diagnosis and a new complete qualified pair
-under the unchanged acceptance predicate before classification, final stability,
-target replay and restaging. A changed prover or compiler requires separately
-qualified source/toolchain identities. Publication and hosted validation retain
-the repository handoff requirements; pending or interrupted checks supply no
-passing evidence.
+The four original standard and VM audits stopped before qualification.
+Their in-memory checker states supplied no resumable checkpoint. The
+[qualified pair](#qualification-and-reuse-verdict) comes from two fresh builds
+with complete kernel audits.
 
 ## Relocated input readiness
 
@@ -271,15 +244,9 @@ the explicitly mapped helper and lock bytes. The restored private worktree retai
 the catalog's revision and is clean. The local `plan-next-20261109` handoff retains
 the inventory and its native report identity; no private source is exported.
 
-The historical absolute host helper and lock paths are absent. Matching their
-relocated bytes does not satisfy the existing path-bound reuse validator or change
-any historical receipt. An authenticated relocation connection remains required
-before reuse; a complete kernel audit, its diagnosis and target qualification
-remain open. This inventory runs no compiler, query or checker.
-
-The [capture prerequisite](#capture-prerequisite-at-the-locked-checker) identifies
-the missing observation interface in the retained locked checker. It supplies no
-new diagnostic or root-cause verdict.
+The original host helper and lock paths are absent. The
+[read-only status check](#read-only-relocated-compilation-status) authenticates
+the relocated bytes for compilation reuse alone.
 
 ### Explicit relocated-path verification
 
@@ -359,11 +326,9 @@ ordinary fan-out handoff. No source move, copy, path alias or containment
 relaxation is needed for this route.
 
 The [continuation handoff](contracts/contained-compiler-reuse.md#continuation-from-an-isolated-public-lane)
-separates that satisfied placement condition from Q39's unresolved diagnostic and
-qualification inputs. Historical status arguments refer to a retired lane and
-are provenance, not a current launch command. A new invocation binds its own
-absolute paths and revalidates every retained input; neither the supported lane
-route nor a compilation-tier status closes Q39 or Q43.
+specifies the inputs for an isolated checkout. Historical status arguments
+refer to a retired lane. A new invocation binds its own absolute paths and
+revalidates every retained input.
 
 ## Bounded Parser diagnostic
 
@@ -448,9 +413,8 @@ tool/event/kernel tuple without deciding whether another tuple could work.
 The one-worker GDB tuple passes the bounded C and locked native OCaml stack
 controls. The matched Parser capture and offline replay locate the sampled
 conversion in body inference and reject the final-comparison hypothesis at
-that stop. A further diagnosis needs a bounded question about the work done
-during body inference and evidence that can answer it. Q39 and Q43 retain
-their complete qualification and reuse predicates.
+that stop. The [timed Parser observation](contracts/contained-checker-observation.md#timed-control-qualification-and-parser-observation-outcome)
+identifies a long conversion in the first application argument.
 [Debugger controls](contracts/contained-checker-observation.md#bounded-debugger-worker-count-comparison) · [Matched Parser stop](contracts/contained-checker-observation.md#matched-stop-and-phase-decision)
 
 ## Bounded MenhirLib Validator_complete proof-script repair replan

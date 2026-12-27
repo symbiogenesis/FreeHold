@@ -23,18 +23,16 @@ checks success before programming the timer or dispatching a successor.
 ASan/UBSan controls on the guest and the host assembly-adapter controls. Its
 executable mutants distinguish compiled defects from compilation failures.
 M4.4a's original target and corpus captures identify pre-repair source bytes.
-The [Q46b purecap clock-horizon replay manifest](../docs/implementation/retained-evidence/q46b-kernel-clock-target-20261126/manifest.json), SHA256 `661a74f0b42612a05ecddfc178530d220117ed4ab4912b21f93ed08221f18bde`,
-retains [vos/kernel_clock_target.py](../tools/vos/kernel_clock_target.py)'s
-development CHERI-CompCert (`-fverifiedos-typed`) and source-bound Sail target
-replay: standalone purecap clock-horizon controls (valid `0`/`UINT64_MAX`, table
-order, phase/product/sum/frame-exhaustion/epoch/duration refusals, and four
-compiled C mutants) plus the composed two-slot kernel replay (with `.data` at
-`0xb000`), all fourteen `kernel_target` controls, `adapter-epoch-overflow`
-(HTIF 22 with no `mtimecmp` write or partition entry), and
-`mutated-unguarded-target-release`. This replay records `qualified_producer: false`
-and `production_admission: false` (`qualified_target_entry_producer_refusal`
-present). Q39 producer qualification and Q46b hosted acceptance remain open in
-[the plan](../PLAN.md#q-assessment-actions).
+The [Q46b clock replay](../docs/implementation/retained-evidence/q46b-qualified-target-20261204/manifest.json),
+SHA256 `5cce11cddbe869b6b693d0e2b07115446e3b41917c26f7f7da7b0bafb41d3984`,
+uses the sealed Q39 compiler and source-bound Sail simulator. The
+[replay driver](../docs/implementation/retained-evidence/q46b-kernel-clock-target-20261126/driver.py.txt),
+SHA256 `07fa75122827e14fede7043975009fcff6573e4d525412d6f8e1dee743f617ed`,
+covers both standalone arithmetic and the signed two-slot kernel. The
+epoch-overflow control returned HTIF 22 before any `mtimecmp` write or
+partition entry. The unguarded mutant reached both. The report keeps
+`qualified_producer` and `production_admission` false pending
+[hosted acceptance](../PLAN.md#q-assessment-actions).
 
 ## What each file owns
 
