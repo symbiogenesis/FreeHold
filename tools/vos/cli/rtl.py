@@ -226,8 +226,11 @@ def _verilator() -> str | None:
 
 def _verilator_version(binary: str) -> str:
     """Return the bare version string reported by `binary --version`."""
-    done = subprocess.run([binary, "--version"], capture_output=True, encoding="utf-8",
-                          errors="replace", check=False, timeout=30)
+    try:
+        done = subprocess.run([binary, "--version"], capture_output=True, encoding="utf-8",
+                              errors="replace", check=False, timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
     if done.returncode:
         return ""
     found = re.search(r"Verilator\s+(\d+\.\d+)", done.stdout)
@@ -261,6 +264,15 @@ def _extract_verilator(archive: Path, work: Path) -> Path:
     return source_dir
 
 
+def _seal_verilator(binary: Path) -> None:
+    identity = _verilator_identity()
+    if _verilator_version(str(binary)) != VERILATOR_PIN:
+        raise ValueError(f"{binary} did not report Verilator {VERILATOR_PIN}")
+    if _verilator_identity() != identity:
+        raise ValueError("Verilator changed during its version probe")
+    receipts.write(verilator_prefix() / VERILATOR_RECEIPT, identity)
+
+
 def cmd_install(args: argparse.Namespace) -> int:
     """Build and install the pinned Verilator release into `verilator_prefix()`."""
     prefix = verilator_prefix()
@@ -270,7 +282,7 @@ def cmd_install(args: argparse.Namespace) -> int:
         except ValueError as error:
             print(f"FAIL Verilator installation: {error}")
             return 1
-        if _verilator() and _verilator_version(str(binary)) == VERILATOR_PIN:
+        if _verilator() is not None and _verilator_version(str(binary)) == VERILATOR_PIN:
             print(f"ok verilator {VERILATOR_PIN} at {binary}")
             return 0
         missing = [name for name in VERILATOR_PREREQUISITES if not bool(shutil.which(name))]
@@ -309,12 +321,7 @@ def cmd_install(args: argparse.Namespace) -> int:
                     if code:
                         print(f"FAIL {argv[0]} exited {code}; see {log_path}")
                         return 1
-            identity = _verilator_identity()
-            if _verilator_version(str(binary)) != VERILATOR_PIN:
-                raise ValueError(f"{binary} did not report Verilator {VERILATOR_PIN}")
-            if _verilator_identity() != identity:
-                raise ValueError("Verilator changed during its version probe")
-            receipts.write(prefix / VERILATOR_RECEIPT, identity)
+            _seal_verilator(binary)
         except (OSError, ValueError, tarfile.TarError, subprocess.SubprocessError) as error:
             print(f"FAIL Verilator installation: {error}")
             return 1

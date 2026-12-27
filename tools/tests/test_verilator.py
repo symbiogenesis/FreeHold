@@ -12,7 +12,7 @@ from subprocess import CompletedProcess
 from unittest.mock import patch
 
 from tests.harness import Case, ensure, sandbox_tree
-from vos import env, proofenv, receipts
+from vos import env, proofenv
 from vos.cli import provision, rtl
 
 
@@ -105,7 +105,8 @@ def _provision_probes_the_selected_project_binary() -> None:
             probe.assert_not_called()
             receipt = rtl.verilator_prefix() / rtl.VERILATOR_RECEIPT
             identity = rtl._verilator_identity()
-            receipts.write(receipt, identity)
+            with patch.object(rtl, "_verilator_version", return_value=rtl.VERILATOR_PIN):
+                rtl._seal_verilator(binary)
             ensure(rtl._verilator() == str(binary), "the project binary must be selected")
             ensure(provision._verilator().present, "the selected binary is what gets probed")
             probe.assert_called_once_with((str(binary), "--version"), rtl.VERILATOR_PIN)
