@@ -4,6 +4,7 @@
 import re
 from typing import Final
 
+from vos import holdfast_clight_instance, holdfast_handoff_census
 from vos.holdfast_clight import _ASSUMPTIONS, Record, _canonical, _match, _registers
 from vos.holdfast_clight_framing import _TYPES
 from vos.holdfast_clight_read import _CALL_ASSUMPTIONS
@@ -132,6 +133,8 @@ def verify_coverage(report: Record, handoff: Record, dump: bytes, *, success: bo
     """Bind the operation table to the conditional execution under the [header audit](holdfast_clight_header.py#verify_header)."""
     inventory = _inventory(report, dump, success=success)
     unit = _SUCCESS_UNIT if success else _UNIT
+    if holdfast_handoff_census.requires_packet_instance(handoff["git_revision"]):
+        unit = holdfast_clight_instance.COVERAGE_UNIT
     assumptions = {**_ASSUMED, **dict.fromkeys(
         ("covered_payload", "covered_success", "covered_validator"), _CALL_ASSUMPTIONS,
     )} if success else _ASSUMED
@@ -142,6 +145,6 @@ def verify_coverage(report: Record, handoff: Record, dump: bytes, *, success: bo
         "binding_sha256": _SUCCESS_BINDING if success else _BINDING,
         "unit_sha256": {"PacketClightCoverage.v": unit},
         "statement_sha256": _SUCCESS_STATEMENTS if success else _STATEMENTS,
-        "theorem_assumptions": assumptions,
+        "theorem_assumptions": holdfast_clight_instance.assumptions(handoff, assumptions),
         "conditional_execution_replayed": True, "address_as_move_refused": True, "widened_scrub_refused": True,
     }, "operation coverage")

@@ -4,7 +4,7 @@
 from collections.abc import Callable
 from typing import Final
 
-from vos import holdfast_handoff_census
+from vos import holdfast_clight_instance, holdfast_handoff_census
 from vos.holdfast_clight import (
     _ASSUMPTIONS,
     _DUMP,
@@ -253,7 +253,7 @@ def verify_framing(report: Record, handoff: Record, dump: bytes) -> None:
             **proofs[name], **flags, "external_call_laws_proved": False,
             "proof_source_sha256": handoff["source_closure"][f"tools/toolchain/{source}"],
             "nodes_sha256": digest, "additional_operations": fragment.operations,
-            "theorem_assumptions": assumptions,
+            "theorem_assumptions": holdfast_clight_instance.assumptions(handoff, assumptions),
         }, f"{name} execution")
 
     check("guards", _VALIDATOR, _guards, [
