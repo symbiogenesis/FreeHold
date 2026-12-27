@@ -193,7 +193,12 @@ class _Publication:
             if base < end or base + size > arena % caller._ADDRESS_LIMIT:
                 raise ValueError("first-slice scalar objects overlap or leave the caller frame")
             end = base + size
+        return cls.for_objects(call, memory, arena % caller._ADDRESS_LIMIT, result, destination, packet)
 
+    @classmethod
+    def for_objects(cls, call: Mapping[str, Any], memory: Mapping[int, int],
+                    arena: int, result: int, destination: int, packet: int) -> _Publication:
+        """Use the same ordered effects for either caller's checked object layout."""
         def require_bytes(at: int, data: bytes) -> None:
             if any(memory.get(at + i) != byte for i, byte in enumerate(data)):
                 raise ValueError("first-slice scalar argument or backing differs from the caller's stores")
@@ -202,7 +207,7 @@ class _Publication:
         before, source = bytes.fromhex(call["before"]), bytes.fromhex(call["input"])
         offset = 68 if call["case"] == "overlap" else 128
         for base, cursor, data in ((destination, 64, before), (packet, offset, source)):
-            require_bytes(arena % caller._ADDRESS_LIMIT + cursor, data)
+            require_bytes(arena + cursor, data)
             require_bytes(base, struct.pack("<QQQIII", cursor, cursor, len(data), 1, 1, 1))
             for i, value in enumerate((cursor, cursor, len(data))):
                 fields[base + i * 8, 8] = value

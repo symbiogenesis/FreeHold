@@ -272,9 +272,25 @@ def _return_effects(steps: list[_Step], *, resume: int, guard: int, refusal: int
     return {"descriptor_reads": reads, "result_stores": expected_stores, "caller_status_reads": expected_status}
 
 
-def observe(lines: Iterable[str], name: str, symbols: Mapping[str, object], result: int,
-            layout: dict[str, Any]) -> dict[str, dict[str, int]]:
-    """Check the report-bound development call and the authority actually observed there."""
+@dataclass(frozen=True)
+class Invocation:
+    """Checked caller state before the memory-free guard, and the steps after it."""
+
+    guard: int
+    refusal: int
+    resume: int
+    stack_base: int
+    objects_end: int
+    bases: dict[str, int]
+    memory: dict[int, int]
+    registers: dict[int, tuple[int, int]]
+    setup: list[_Step]
+    body: list[_Step]
+
+
+def invocation(records: Iterable[str], name: str, symbols: Mapping[str, object], result: int,
+               layout: dict[str, Any]) -> Invocation:
+    """Check the IDL arguments, sealed call and complete guard on normalized retirements."""
     def symbol_address(symbol: str) -> int:
         value = symbols.get(symbol)
         if type(value) is not int or not 0 <= value < _ADDRESS_LIMIT or value % 4:
@@ -294,7 +310,7 @@ def observe(lines: Iterable[str], name: str, symbols: Mapping[str, object], resu
     callee: list[_Step] = []
     stack_writes: list[tuple[int, int]] = []
     arguments = {arg["register"]: arg for arg in layout["arguments"]}
-    for group in trace.instruction_groups(trace.iter_commit(lines)):
+    for group in trace.instruction_groups(records):
         _, pc_text, word_text = group[0].split()
         pc, word = int(pc_text, 16), int(word_text, 16)
         step = _Step(pc, word, group[1:])
@@ -386,6 +402,18 @@ def observe(lines: Iterable[str], name: str, symbols: Mapping[str, object], resu
         bases[argument["role"]] = base
     if bases["result"] != result:
         raise ValueError("packet caller result cursor differs from the protected report")
+    truncated = name == "truncated"
+    start = _guard(callee, guard, bound, refusal, raw, getters, truncated)
+    if len(callee) <= start or callee[start].pc != (resume if truncated else raw):
+        raise ValueError("packet guard transfer differs from the protected entry path")
+    return Invocation(guard, refusal, resume, stack_base, end, bases, memory, registers, caller, callee[start:])
+
+
+def observe(lines: Iterable[str], name: str, symbols: Mapping[str, object], result: int,
+            layout: dict[str, Any]) -> dict[str, dict[str, int]]:
+    """Check the report-bound development call and the authority actually observed there."""
+    call = invocation(trace.iter_commit(lines), name, symbols, result, layout)
+    bases, memory, registers = call.bases, call.memory, call.registers
 
     def initialized(address: int, width: int) -> bytes:
         try:
@@ -414,15 +442,12 @@ def observe(lines: Iterable[str], name: str, symbols: Mapping[str, object], resu
     overlap = max(destination.start, packet.start) < min(destination.stop, packet.stop)
     if overlap != (name == "overlap") or (len(packet) < 4) != (name != "overlap"):
         raise ValueError("packet caller fixture differs from its declared framing case")
-    truncated = name == "truncated"
-    start = _guard(callee, guard, bound, refusal, raw, getters, truncated)
-    if len(callee) <= start or callee[start].pc != (resume if truncated else raw):
-        raise ValueError("packet guard transfer differs from the protected entry path")
-    effects = _return_effects(callee[start:], resume=resume, guard=guard, refusal=refusal, truncated=truncated,
-                              stack_base=stack_base, frame_cap=registers[2][1], objects_end=end,
+    effects = _return_effects(call.body, resume=call.resume, guard=call.guard, refusal=call.refusal,
+                              truncated=name == "truncated", stack_base=call.stack_base,
+                              frame_cap=registers[2][1], objects_end=call.objects_end,
                               layout=layout, bases=bases, descriptors=descriptors)
-    stack_use = _observe_stack(callee[start:], resume, stack_base, registers[2][1],
-                               {reg: registers[reg][1] for reg in arguments})
+    stack_use = _observe_stack(call.body, call.resume, call.stack_base, registers[2][1],
+                               {arg["register"]: registers[arg["register"]][1] for arg in layout["arguments"]})
     return {
         "object_bases": bases,
         "call_effects": effects,
