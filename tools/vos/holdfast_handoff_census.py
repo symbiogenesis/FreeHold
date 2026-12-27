@@ -381,6 +381,71 @@ PACKET_SUCCESS_SOURCES: Final = {
 }
 
 
+PACKET_INSTANCE_REVISION: Final = "36bfa917324e3dab62120d51f4c0c2745f001fac"
+
+# Bind the protected histories, specialized Clight semantics and service
+# proof to the same producer closure as the handoff and native exports.
+PACKET_INSTANCE_SOURCES: Final = {
+    **PACKET_SUCCESS_SOURCES,
+    "tools/rocq/native_service.v": "6d176c6e70de522847ced67e8e2e59d97bc67e9b2d7cad5fc1098883962a60e1",
+    "tools/rocq/native_service_copy.v": "1b2e345cffdfe06b5a16b084061539803e6466be1cc81bca60c8b26a81b6ae3a",
+    "tools/rocq/native_service_execution.v": "5a8d460cc63620893db5b1fd7691108549f458863ef0f82d757b42144bb1132b",
+    "tools/rocq/native_service_guards.v": "5e8dda7c9685d6322b9122a96160b8ab8031268c37f9ef88eb42f2ae48ee0b30",
+    "tools/rocq/native_service_queue.v": "a2060da87b54364966c932dd988d8f2eb521e926dd89bbde3c81592c75ff221b",
+    "tools/rocq/native_stage0_opt.v": "d4601da63055a36bb1b6733012789c64d269de68ddb2fe8d60d3bf79935586a3",
+    "tools/rocq/native_stage0_opt_clients.v": "a24e844c804f19f82c88008e379d9e8c1fbe3e3c9bef8eee12271d329434daf9",
+    "tools/rocq/packet_history.v": "db7047616c25cc805b4e931f468f8cc5f923e839ff4faf441e92b415d3d813fc",
+    "tools/rocq/packet_history_claim.v": "184c42df6feb7369018e26723c27a482abe8eb019cc88bdcafab66b24d924d29",
+    "tools/rocq/packet_history_review.v": "cb8a16e69a9bf9d90f89a8789c92d583049c139013a8ee192db8dfd57757ce95",
+    "tools/toolchain/PacketClightCoverage.v": "24d0bb33a45769763c286e7e6510515c64807900647818c97ddf0a4ea0dd8c3d",
+    "tools/toolchain/PacketClightEntry.v": "5adc80405cebf86b8ebf781b19fe312dd1d753429483499810ed635bdd8d6c23",
+    "tools/toolchain/PacketClightInstance.v": "cb5798cff5376696deb0905cd96652f66d4fc76255c190da000157aea58c1c2f",
+    "tools/toolchain/PacketClightOperations.v": "da9629ef84c1c7ab1b0141fd143604d67fcf01b20fa37855d319c23be84884ad",
+    "tools/toolchain/PacketClightProgram.v": "3ded977c1782c24945367f15ff629a1a4e01be0ef7997a4e8bf4c9a27f353f79",
+    "tools/toolchain/PacketClightRealization.v": "90c4a2d46277fa74ee90e817d07d79bbceb022edb6ef15efc6b7ab20f94041f0",
+    "tools/toolchain/PacketProgram.ml": "eed9365e19a2dc4730865d3a1694480e31fc664d7db4640965a763dfa82104cf",
+    "tools/toolchain/arena_systems_trial.py": "c2bb204b4a04d7170b2515297b6f1539ae3acd1ca3dd9634edae1bb55674649f",
+    "tools/toolchain/bounded_pool.py": "cb90e00c2cc98240b455941b3e4fe4e2fe55dfff32a52705e6099cc3c7117dc0",
+    "tools/toolchain/cli/holdfast_parser.py": "44a03ddbcbb2a15e1f8fe608ff1a53181a26d6b4d1e98fd044fe6ffd57316bcd",
+    "tools/toolchain/copy_live_id_binding.py": "09e80468a8ac5e750bb29d1f70567ee1a2f521bf6c69c1f6c5283a743853caa5",
+    "tools/toolchain/elaborate.py": "a8c08e1588b7c0a9f7fb14e2da837065bad239528a8ad5abc486a7af6e18680c",
+    "tools/toolchain/elaborate_declarations.py": "d7c1b3d040e34f96435a2303bbf64bbb0cb8b3ae1370f0ec7377086a9e3c1e08",
+    "tools/toolchain/elaborate_patterns.py": "d358a83671302309a4f6dd12e4c3aa715c9095daff5107dbae0e5be121ce3a5c",
+    "tools/toolchain/elaborate_proofs.py": "5e8f48458b12916f8dd3737e0a7a4485bb963a928ee07d161767ec27fcf7fdce",
+    "tools/toolchain/elaborate_solver.py": "58388aa5f7ef2f43f55e592b972cfc384b1c3a5e0b1ab5fe98a715ab3566bc29",
+    "tools/toolchain/elaborate_statements.py": "40f9375f88165dcca6fc6221930635e24d79aaa8ca6ef16f9a85e36020c5fb2f",
+    "tools/toolchain/elaborate_whnf.py": "dc198dae13a35579bb1d93aec0808a937fa1837c4857c6ce27c98bb4b77c9fee",
+    "tools/toolchain/extension_clients.py": "41b9b483128df5dc894a734822b7e002c0f8831c12bc76413b10149824ef7f47",
+    "tools/toolchain/loan_pair_routes.py": "0b24b7a57d8b32c73216c42e69c9f60d317c63cd1a44a27c1c03edfab9fb9145",
+    "tools/toolchain/lowering_inspection.py": "5f1fbdc9aefffed32aee0e8659e46b6382964a2f746d97543851739a0a96d198",
+    "tools/toolchain/mutation_laws.py": "7cb257ba422d5af61c06fef28eee720d9989b3118b32d6c4912d3444c9d4968f",
+    "tools/toolchain/native_packet_replay.py": "b76e9ffbdc36762e0939dd76a014388a0ec160b4fb15b85fa22ed3b528d5b7ad",
+    "tools/toolchain/native_service_replay.py": "6f6fe72dd0876faa7c6f64c65f25414f83072fbf80b231d00f2cc693f381234a",
+    "tools/toolchain/native_stage0_ir.py": "e6051aaa4d4d07990921566d77fd528b6118be2205878670e18822b1ed16466e",
+    "tools/toolchain/native_stage0_opt.py": "6633bc2fc4243d4085d2c450142ed3054a018b22c9d345f270c45249165b0240",
+    "tools/toolchain/native_stage0_opt_replay.py": "cef12921f56bde0193955dfe0bb9c69d9416d700c36b7f09940f8125b3e881bd",
+    "tools/toolchain/opaque_loan_trial.py": "d37265d10b2c0d22ee780bc8651c85104c66a7c2e4d248e12694ca55b33eeb38",
+    "tools/toolchain/packet_clight.py": "b2421493455912432d11d3f56fbd3f25d15f9d04344fc8c02eb4477712bb0978",
+    "tools/toolchain/packet_clight_fill.py": "7d92741d45f207a4e2eeaad622d160d1d1002771ace1290f160ef63aa82469ac",
+    "tools/toolchain/packet_clight_guards.py": "d4e6a5a7f5e89d26f2a4f4adbecf979f1cbd4097d540444102e55454997b9f44",
+    "tools/toolchain/packet_clight_instance.py": "e4b815222b249af5ce21c1d7e4dd213bdf7079d6c6defbab8556b08c6eb123c2",
+    "tools/toolchain/packet_clight_program.py": "1583b7de49c8a24ca3e4b53eb716fe53d4936233a5ef2498ad3abbd2d0af051d",
+    "tools/toolchain/packet_clight_representation.py": "accf44005aa2709c8dc54ef702354cb4ae530554aa3656e5f56ba038b4e9b270",
+    "tools/toolchain/packet_entry_audit.py": "df5524f26222c3c6a380acb2d5bd275a26c990c2cebcc2353672ad0222163df6",
+    "tools/toolchain/packet_history.py": "ca5dcd4b4e28b93de846aa13c931304acbc7b100ae5a0770cbaae5f5238df000",
+    "tools/toolchain/packet_machine.py": "6bc79d71672fbf764b41f80a52915623b5081ac58d7fa3188bfb2d376f3f3bed",
+    "tools/toolchain/packet_protected.py": "56f8e26d1cd1ebb0348418146488eb4223c4ab703046c2c762fe89c971b8b323",
+    "tools/toolchain/proof_harness.py": "b106d87e527b9ab599207fe0868e8f0903308319e8f948305f3ae1a7d0fd0dfd",
+    "tools/toolchain/proofenv.py": "e8acc3abeb8f34984e57c71565c6cbddcfe934b4921c74fa5e69841297b26ef1",
+    "tools/toolchain/release_closure.py": "e301afb5bac87abdead4b7aeb81bd7687109aa8020fac8ff1f73846378b07925",
+    "tools/toolchain/release_effects.py": "eb1678e5b8494ae803051484f52722d1b97bfc4aeaa6dcee0355c8359c26d491",
+    "tools/toolchain/smt_trial.py": "0d8339cd60300f3e4571d7c816604afd6700fb411f87c44641c7ed5c1cbd15e2",
+    "tools/toolchain/solver_ledger.py": "1347eba422255cdacfc97353bd1020007cccd2911e2193787bd55aa9a8f96b03",
+    "tools/toolchain/sync_lowering.py": "ef5a5b45669b85a686df0a8c09d21490034a5cd35817bd2e738aa1f82e597bb3",
+    "tools/toolchain/two_phase_lowering.py": "fab018049f589096ac8260b2e41bea6d5f3f8d54d5be66ac6f066f188068511c",
+}
+
+
 def requires_clight(revision: str) -> bool:
     """New packet handoffs bind erased span resources and the Q39 replay together."""
     return requires_packet_reconstruction(revision) and revision != RECONSTRUCTION_REVISION
@@ -434,6 +499,11 @@ def requires_operation_coverage(revision: str) -> bool:
 def requires_packet_success(revision: str) -> bool:
     """Require writer, copy and publication evidence beyond the rejection-only inventory."""
     return requires_operation_coverage(revision) and revision != COVERAGE_REVISION
+
+
+def requires_packet_instance(revision: str) -> bool:
+    """Require the specialized Clight instance and all-exit histories on later pins."""
+    return requires_packet_success(revision) and revision != PACKET_SUCCESS_REVISION
 
 
 def uses_mapped_frontend(revision: str) -> bool:
@@ -694,7 +764,8 @@ def validate_handoff_census(
         HEADER_REVISION: HEADER_SOURCES,
         REJECTION_REVISION: REJECTION_SOURCES,
         COVERAGE_REVISION: COVERAGE_SOURCES,
-    }.get(revision, PACKET_SUCCESS_SOURCES)
+        PACKET_SUCCESS_REVISION: PACKET_SUCCESS_SOURCES,
+    }.get(revision, PACKET_INSTANCE_SOURCES)
     for path, digest in reviewed_sources.items():
         _require(_closure_digest(closure, path) == digest, f"unreviewed source_closure input {path}")
     _require(_module_path("loop_borrowing") not in closure, "unreviewed Q25cf optional sibling")
