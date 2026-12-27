@@ -1,0 +1,164 @@
+# SPDX-License-Identifier: Apache-2.0
+name: wasm-oracle-qualification
+run-name: ${{ format('wasm-oracle-qualification:{0}', github.sha) }}
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+env:
+  PYTHONUTF8: "1"
+  PYTHONUNBUFFERED: "1"
+
+jobs:
+  fresh:
+    if: github.ref == 'refs/heads/main'
+    name: Fresh ${{ matrix.stage }} (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-26.04, ubuntu-26.04-arm]
+        stage: [qualified, candidate]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          submodules: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: tools/pyproject.toml
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version-file: tools/pyproject.toml
+          enable-cache: false
+      - name: Compile and check consumers and vectors
+        env:
+          STAGE: ${{ matrix.stage }}
+          UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/venv-oracle
+        run: |
+          uv run --project tools --locked --exact --no-dev --group wasm --no-python-downloads \
+            python tools/ci/wasm_oracle_qualification.py --stage "$STAGE"
+      - name: Preserve receipts and observations
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: oracle-${{ matrix.stage }}-${{ runner.arch }}
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/evidence/*.log
+            ${{ runner.temp }}/evidence/*.json
+            ${{ runner.temp }}/evidence/switch.export
+            ${{ runner.temp }}/evidence/vectors/result.json
+            ${{ runner.temp }}/evidence/vectors/steps.json
+            ${{ runner.temp }}/evidence/vectors/producer/identity.json
+            ${{ runner.temp }}/evidence/vectors/population.json
+            ${{ runner.temp }}/evidence/vectors/positive/host.json
+            ${{ runner.temp }}/evidence/vectors/positive/wasmtime.json
+            ${{ runner.temp }}/evidence/vectors/mask-mutant/host.json
+            ${{ runner.temp }}/evidence/vectors/mask-mutant/wasmtime.json
+
+  replay:
+    needs: fresh
+    name: Independent replay (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-26.04, ubuntu-26.04-arm]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          submodules: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: tools/pyproject.toml
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version-file: tools/pyproject.toml
+          enable-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: oracle-candidate-${{ runner.arch }}
+          path: ${{ runner.temp }}/candidate
+      - name: Import the candidate into a clean switch and repeat all checks
+        env:
+          UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/venv-oracle
+        run: |
+          uv run --project tools --locked --exact --no-dev --group wasm --no-python-downloads \
+            python tools/ci/wasm_oracle_qualification.py --stage replay
+      - name: Preserve receipts and observations
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: oracle-replay-${{ runner.arch }}
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/evidence/*.log
+            ${{ runner.temp }}/evidence/*.json
+            ${{ runner.temp }}/evidence/switch.export
+            ${{ runner.temp }}/evidence/vectors/result.json
+            ${{ runner.temp }}/evidence/vectors/steps.json
+            ${{ runner.temp }}/evidence/vectors/producer/identity.json
+            ${{ runner.temp }}/evidence/vectors/population.json
+            ${{ runner.temp }}/evidence/vectors/positive/host.json
+            ${{ runner.temp }}/evidence/vectors/positive/wasmtime.json
+            ${{ runner.temp }}/evidence/vectors/mask-mutant/host.json
+            ${{ runner.temp }}/evidence/vectors/mask-mutant/wasmtime.json
+
+  join:
+    needs: [fresh, replay]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          submodules: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: tools/pyproject.toml
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version-file: tools/pyproject.toml
+          enable-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: oracle-*
+          path: ${{ runner.temp }}/incoming
+      - name: Compare all assumptions, kernel contexts, re-exports and decoded vectors
+        env:
+          UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/venv-oracle
+        run: |
+          uv run --project tools --locked --exact --no-dev --group wasm --no-python-downloads \
+            python tools/ci/wasm_oracle_qualification.py --stage join
+
+  docker:
+    name: Docker smoke (amd64)
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          submodules: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: tools/pyproject.toml
+      - name: Build the qualified container and run the demo
+        run: |
+          python3 tools/ci/bootstrap_oracle.py --root "$RUNNER_TEMP/docker-tools" --docker
+          result=$(docker run --rm wasm-oracle bash -ec \
+            'rocq c demo.v >&2 && sh node.sh --stack-size=10000000 run_demo.mjs demo.oracle_demo.wasm')
+          echo "$result"
+          test "$result" = true
