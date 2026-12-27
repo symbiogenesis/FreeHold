@@ -303,14 +303,13 @@ and the `dune_109` and `dune_110` entries in
   installed those prerequisites in a separate switch. The [recursive Floyd check](../../docs/assurance/checker-resolver-anomaly.md#recursive-floyd-check-on-rocq-931)
   returned complete summaries for VST 2.17's `base` and `proofauto` modules.
   The reported assumptions still need an independent review.
-- A private copy of the candidate contained switch reproduced its export
-  before and after a focused check of the [Q39 matcher archive](../../docs/implementation/contained-compiler-port-decisions.md#qualification-and-reuse-verdict).
-  The `rv64-linux` configuration required the existing `-ignore-coq-version`
-  override. With the same preprocessor settings, `make -f Makefile lib/Coqlib.vo`
-  succeeded with deprecation warnings. The recursive check with
-  `coqchk -silent -o -bytecode-compiler yes` reported no axioms. Both fresh compiler builds,
-  complete kernel and assumption checks and [consumer requalification](../../docs/implementation/contained-compiler-port-decisions.md#consumer-qualification-and-restaging-verdict)
-  remain required.
+- The [Q45 contained compiler candidate](../../docs/implementation/contained-compiler-port-decisions.md#q45-contained-compiler-candidate)
+  passed two fresh builds and complete VM kernel checks. The second build
+  imported the lock into an empty opam root. Both switches reproduced the
+  candidate export exactly. Both builds matched `qual-v2-1` on kernel roots,
+  axiom names, source classifications and admissions. Every extracted OCaml
+  source and interface matched byte for byte. Adoption still requires full
+  consumer requalification, firmware restaging and hosted validation.
 - Rebuilding Fiat-Crypto under the unchanged
   [candidate replay lock](../../docs/implementation/evidence/opam-20261224/rocq.lock)
   (1,111.91 s, exit 0, generator SHA-256
@@ -329,7 +328,7 @@ and the `dune_109` and `dune_110` entries in
 
 The [compiler provenance check](../vos/compiler_provenance.py) binds retained
 target receipts to the qualified lock's SHA-256. Keep that lock with the
-sealed compiler pair until [Q39's rebuild and consumer checks](../../docs/implementation/contained-compiler-port-decisions.md)
+sealed compiler pair until the [candidate adoption checks](../../docs/implementation/contained-compiler-port-decisions.md#q45-contained-compiler-candidate)
 pass.
 
 Rupicola and CertiRocq retain Dune 3.23.1 because their `rocq-runtime`
