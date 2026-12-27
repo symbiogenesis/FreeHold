@@ -162,15 +162,27 @@ def _digests(value: object, names: set[str] | None = None) -> bool:
 
 
 def _producer(value: object) -> Document:
-    hashes = {"frontend_sha256", "ocamlrun_sha256", "parser_sha256", "python_sha256"}
-    if (not isinstance(value, dict) or value.keys() != hashes | {"parser_inputs", "parser_toolchain", "python"}
+    if not isinstance(value, dict):
+        raise ValueError("missing or invalid lock producer identity")
+    native = "parser_runtime_sha256" in value
+    runtime = "parser_runtime_sha256" if native else "ocamlrun_sha256"
+    hashes = {"frontend_sha256", runtime, "parser_sha256", "python_sha256"}
+    if (value.keys() != hashes | {"parser_inputs", "parser_toolchain", "python"}
             or not all(_digest(value[key]) for key in hashes)
             or not isinstance(value["python"], str) or not value["python"]
             or not _digests(value["parser_inputs"]) or not isinstance(value["parser_toolchain"], dict)):
         raise ValueError("missing or invalid lock producer identity")
-    tools = value["parser_toolchain"].get("binary_sha256")
-    if (not _digests(tools, {"menhir", "ocamlc", "ocamllex", "ocamlrun"})
-            or tools["ocamlrun"] != value["ocamlrun_sha256"]):
+    toolchain = value["parser_toolchain"]
+    tools = toolchain.get("binary_sha256")
+    if not _digests(tools, {"menhir", "ocamlc", "ocamllex", "ocamlopt" if native else "ocamlrun"}):
+        raise ValueError("invalid lock parser tool identities")
+    if native:
+        # The native runtime digest identifies the loader and shared libraries separately from the compiler.
+        version = toolchain.get("ocamlopt")
+        if ("bytecode_interpreter" in toolchain or not isinstance(version, str)
+                or not version or version != toolchain.get("ocamlc")):
+            raise ValueError("invalid native parser tool identities")
+    elif "ocamlopt" in toolchain or tools["ocamlrun"] != value[runtime]:
         raise ValueError("invalid lock parser tool identities")
     return value
 

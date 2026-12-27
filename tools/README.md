@@ -697,6 +697,15 @@ no assumptions. A successful comparison establishes local consistency only.
 HoldFast must still replay the lock and proofs. FreeHold does not authenticate
 the producer or check the copy-source locations against the external source.
 
+The [lock reader](vos/holdfast_interface_review.py#_producer) checks two
+parser formats. Both identify Menhir, `ocamlc` and `ocamllex`. Native builds
+require matching `ocamlopt` and `ocamlc` versions. They identify the loader
+and shared libraries separately in `parser_runtime_sha256`. Bytecode builds
+identify `ocamlrun` and repeat its digest in `ocamlrun_sha256`.
+Mixed inventories fail comparison. HoldFast
+checks the runtime files during replay. FreeHold requires the same producer
+in the standalone lock and any importing client lock.
+
 Run `python tools/run.py test --only test_holdfast_interfaces` to check the
 reader against the export from FreeHold `b5d940121` and the lock and report
 returned by HoldFast `e81775977d77d8dfe36a05e1ec3507ec1404501e`.
