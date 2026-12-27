@@ -3093,6 +3093,36 @@ redistribution from reduced total validation work. Dispatch every Guest CI lane
 for the same revision and finish without waiting for its verdict. No checker,
 proof, model, cache-acceptance or test-selection change belongs to this task.
 
+## Development dependencies and independent checks
+
+Keep these changes within the existing host tests, release tooling, hosted
+diagnostics and qualification work. Review the selected licenses and record
+incorporated inputs in [the dependency inventory](THIRD-PARTY.md).
+
+- **Host tests.** Lock Hypothesis for development with compatible wheels on
+  every supported host. Generate reproducible schema comparisons against the
+  Python oracle and package-admission histories against expected state.
+  Require the focused tests to preserve diagnostic order, reject stale inputs
+  and retain fixed regressions without persistent example state.
+- **Release.** Check generated and verified SBOMs against pinned CycloneDX 1.5
+  schema data offline. Exercise a valid release, a malformed document even when
+  the producer agrees, and missing or changed schema data. Preserve exact
+  manifest, inventory and file checks. [Release contract](tools/README.md#release-assembly-and-dependency-advisories)
+- **Hosted diagnostics.** Exercise selection and refusal on small fixtures.
+  Keep Python sampling separate from timed comparisons and require the complete
+  bound inputs in [the census campaign](#native-sail-census-validation).
+- **Hardware.** At [R2](docs/assurance/rtl-cosimulation-harness.md#formal-front-end-candidate)
+  test property preservation through the integrated Yosys front end. Exercise
+  standard RV64 operand and encoding controls from the ACT4 and UDB review
+  against the [encoding contract](docs/assurance/encoding-validation.md).
+  Require a distinguishing failure and retain Sail as the machine reference.
+- **Proof reuse.** Assess Rocq Bottom and rocq-partial on isolated examples
+  for arithmetic bounds and recursive domains. Check version, extraction,
+  assumptions and resource gaps or record the first missing prerequisite.
+  Compare Rocq4All and VMC with M6.2b's checker and conversion obligations in
+  [the proof inventory](docs/assurance/proof-reuse.md). Keep the locked proof
+  gate and estimates unchanged until the relevant owner qualifies a replacement.
+
 ## Native Sail census validation
 
 Q35q owns native inventory qualification. Full native
