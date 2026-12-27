@@ -159,7 +159,7 @@ def cmd_probe_resident(args: argparse.Namespace) -> int:
 
     try:
         result = storage_resident_controls.paired(corpus.find_root(), env.load().lane_root, args.build,
-                                                   args.ccomp, args.out, args.build_source)
+                                                   args.ccomp, args.out, args.build_source, reclaim=args.reclaim)
     except (OSError, subprocess.TimeoutExpired) as error:
         print(f"FAIL boot probe-resident: {error}")
         return 2
@@ -385,6 +385,7 @@ def main(argv: list[str] | None = None) -> int:
     resident.add_argument("--build-source", type=Path, help="original checkout for a shared simulator")
     resident.add_argument("--ccomp", type=Path, required=True, help="qualified contained compiler")
     resident.add_argument("--out", required=True, help="fresh checkout-relative directory under out/")
+    resident.add_argument("--reclaim", action="store_true", help="relocate, sweep and reuse the two service grants")
     resident.set_defaults(run=cmd_probe_resident)
     probe = sub.add_parser("probe-roster", suggest_on_error=True,
                            help="capture and replay a signed scalar development image on focused Sail")

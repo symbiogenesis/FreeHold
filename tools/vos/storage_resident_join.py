@@ -23,6 +23,7 @@ from vos import (
     copy_activation,
     copy_switch,
     image,
+    kernel_target,
     receipts,
 )
 from vos.holdfast_packet_caller import _data_capability
@@ -174,7 +175,8 @@ def _edge(client: copy_activation.Controller, digest: bool) -> list[str]:
 
 
 def _kernel(base: int, client: copy_activation.Controller, core: copy_activation.Controller,
-            tohost: int, successor: int | None, domain: int) -> copy_activation.Controller:
+            tohost: int, successor: int | None, domain: int,
+            sweep: tuple[tuple[int, int], ...] = (), *, delayed: bool = False) -> copy_activation.Controller:
     """Bootstrap the service, then each owner from disjoint per-slot grants."""
     lines = [".text", "_start:", "cmove c4, c1"]
 
@@ -200,7 +202,7 @@ def _kernel(base: int, client: copy_activation.Controller, core: copy_activation
     for slot in range(2):
         bank = base + _BANK * (slot + 1)
         for offset, length, mask, index in _GRANTS:
-            grant(7, bank + offset, length, mask)
+            grant(7, _service(slot) if sweep and index == 1 else bank + offset, length, mask)
             lines += [f"sc c7, {96 + slot * 40 + index * 8}(c31)"]
     for i, name in enumerate((_BIND, _DIGEST)):
         code(base + _CRYPTO, len(core.text), core.symbols[name][1])
@@ -253,6 +255,8 @@ def _kernel(base: int, client: copy_activation.Controller, core: copy_activation
               *copy_switch._scrub("erase", 31, 512), "cclear 0, 0xfb3d", "cclear 1, 0xffff"]
     if successor is not None:
         lines += ["bnez x10, report", "cmove c7, cnull", "advance:", "cjr c6"]
+    if sweep:
+        lines += _reclaim(base, sweep, delayed=delayed)
     lines += ["report:", "slli x10, x10, 1", "ori x10, x10, 1", "sd x10, 0(c7)", "halt:", "j halt"]
     result = _assemble("\n".join(lines) + "\n", base)
     if len(result.text) > _SWITCH_BYTES:
@@ -272,6 +276,56 @@ _ROWS = 0xc2000
 _CLIENT_STACK = 0xd0000
 _GRANTS = ((_ROWS, 1024, 2, 0), (_SERVICES, 8192, 0xfe, 1), (0, 524288, 0xfe, 2),
            (0x80000, 262144, 0xfe, 3), (_CLIENT_STACK, _STACK, 0xfe, 4))
+
+
+def _service(slot: int) -> int:
+    return 0x80008000 + 8192 * slot
+
+
+def _swept_regions(base: int) -> list[tuple[int, int]]:
+    regions = [(base + _PRIVATE, 576), (base + _CRYPTO_STACK, _SERVICE_STACK)]
+    for slot in range(2):
+        for offset, length, mask, index in _GRANTS:
+            if mask != 2:
+                regions.append((_service(slot) if index == 1 else base + (1 + slot) * _BANK + offset, length))
+    return regions
+
+
+def _reclaim(base: int, sweep: tuple[tuple[int, int], ...], *, delayed: bool = False) -> list[str]:
+    """The returned root in c1 is the only data authority apart from HTIF.
+
+    Check the storage C client's saved crypto and persistence links in its
+    typed store. Both point into the service allocation, the latter at an
+    interior cursor. Refuse release while those stored tags survive.
+    """
+    lines = ["bnez x10, report", "publish:"]
+    for slot, (word, mask) in enumerate(sweep):
+        lines += [f"li x5, {word}", "csetaddr c13, c1, x5", "ld x6, 0(c13)", "bnez x6, unsafe",
+                  f"li x6, {mask}", "sd x6, 0(c13)", "fence rw, rw", "ld x5, 0(c13)", "bne x5, x6, unsafe",
+                  f"li x5, {base + (slot + 1) * _BANK + 64}", "csetaddr c12, c1, x5",
+                  f"before_{slot}:", "cloadtags x11, (c12)", "li x5, 3", "bne x11, x5, unsafe"]
+    for i, (start, size) in enumerate(_swept_regions(base)):
+        if delayed and start == base + 2 * _BANK:
+            continue
+        lines += [f"li x5, {start}", "csetaddr c12, c1, x5", f"li x6, {size // 64}",
+                  f"scan_{i}:", "creclaim x11, (c12)", "cincoffsetimm c12, c12, 64",
+                  "addi x6, x6, -1", f"bnez x6, scan_{i}"]
+    for slot in range(2):
+        lines += [f"li x5, {base + (slot + 1) * _BANK + 64}", "csetaddr c12, c1, x5",
+                  f"after_{slot}:", "cloadtags x11, (c12)", "bnez x11, unsafe"]
+    for slot, (word, _) in enumerate(sweep):
+        lines += [f"li x5, {_service(slot)}", "csetaddr c12, c1, x5", "li x6, 1024",
+                  f"zero_{slot}:", "sd x0, 0(c12)", "cincoffsetimm c12, c12, 8",
+                  "addi x6, x6, -1", f"bnez x6, zero_{slot}", "fence rw, rw",
+                  f"li x5, {word}", "csetaddr c13, c1, x5", "sd x0, 0(c13)", "fence rw, rw",
+                  "ld x5, 0(c13)", "bnez x5, unsafe",
+                  f"li x5, {base + (slot + 1) * _BANK + 64}", "csetaddr c12, c1, x5",
+                  "lc c6, 0(c12)", "cgettag x5, c6", "bnez x5, unsafe",
+                  "lc c6, 8(c12)", "cgettag x5, c6", "bnez x5, unsafe",
+                  f"li x5, {_service(slot)}", "csetaddr c12, c1, x5", "li x6, 8192",
+                  "csetbounds c12, c12, x6", "ld x5, 0(c12)", "bnez x5, unsafe",
+                  f"li x5, {42 + slot}", "sd x5, 0(c12)"]
+    return [*lines, "j report", "unsafe:", "li x10, 92"]
 
 
 @dataclass(frozen=True)
@@ -294,10 +348,13 @@ _TRAFFIC_DEFECTS = {
 
 
 def build(root: Path, work: Path, compiler: Path, *, base: int, successor: int | None = None,
-          tohost: int | None = None, control: str | None = None, paired: bool = False) -> Product:
+          tohost: int | None = None, control: str | None = None, paired: bool = False,
+          reclaim: bool = False) -> Product:
     """Build a development image with the store root in c1 on entry and success."""
-    if base % _BANK or control not in (None, "slot", "length", "output", *_TRAFFIC_DEFECTS):
+    if base % _BANK or control not in (None, "slot", "length", "output", "delayed", *_TRAFFIC_DEFECTS):
         raise ValueError("unexpected storage placement or control")
+    if control == "delayed" and not reclaim:
+        raise ValueError("delayed holder requires the sweep campaign")
     provenance, files = compiler_provenance.read(compiler, root / compiler_provenance.LOCK)
     storage = root / "components/storage"
     work.mkdir(parents=True, exist_ok=True)
@@ -323,23 +380,31 @@ def build(root: Path, work: Path, compiler: Path, *, base: int, successor: int |
         raise ValueError("storage compiler changed")
     keys, rows = _rows(root)
     report = base + _PRIVATE + 544 if tohost is None else tohost
-    kernel = _kernel(base, client, crypto, report, successor, int.from_bytes(rows[0][116:124], "big"))
+    if reclaim and (not paired or successor is not None or tohost is not None):
+        raise ValueError("reclamation requires standalone paired clients")
+    sweep = tuple(kernel_target.revocation_window(root, _service(i)) for i in range(2)) if reclaim else ()
+    kernel = _kernel(base, client, crypto, report, successor, int.from_bytes(rows[0][116:124], "big"), sweep,
+                     delayed=control == "delayed")
     switcher = kernel.text.ljust(_SWITCH_BYTES, b"\0")
     sections = [
         image.FixedSection(".storage.switch", base, switcher, executable=True),
         image.FixedSection(".storage.crypto", base + _CRYPTO, crypto.text, executable=True),
         image.FixedSection(".storage.client", base + _CLIENT, client.text, executable=True),
-        image.FixedSection(".storage.private", base + _PRIVATE, bytes(552), writable=True),
+        image.FixedSection(".storage.private", base + _PRIVATE, bytes(576 if reclaim else 552), writable=True),
         image.FixedSection(".storage.stack", base + _CRYPTO_STACK, bytes(_SERVICE_STACK), writable=True),
         image.FixedSection(".storage.fixture", base + _KEYS, keys),
     ]
     for slot in range(2):
         for offset, size, mask, index in _GRANTS:
             data = b"".join(rows[2 * slot:2 * slot + 2]) if offset == _ROWS else b""
-            address = base + (slot + 1) * _BANK + offset
+            address = _service(slot) if reclaim and index == 1 else base + (slot + 1) * _BANK + offset
             sections.append(image.FixedSection(f".storage.{slot}.{index}", address, data.ljust(size, b"\0"),
                                                writable=mask != 2))
     symbols: dict[str, tuple[str, int]] = {}
+    if reclaim:
+        for label, (_, pc) in kernel.symbols.items():
+            if label.startswith(("before_", "scan_", "after_", "zero_")) or label == "publish":
+                symbols[f"storage.switch.{label}"] = (".storage.switch", pc)
     lifecycle = ("vos_resident_admit", "vos_resident_close", "vos_resident_generation", "vos_resident_grants",
                  "vos_resident_crash", "vos_resident_renew", "vos_resident_retire") if paired else ()
     for name, program, labels in (
@@ -373,8 +438,10 @@ class Observer:
         self.pc = 0
         self.order: int | None = None
         self.entered = self.finished = False
+        self.expected_exit = 0
         self.slot = -1
         self.bank = 0
+        self.service = 0
         self.windows: list[dict[str, Any]] = []
         self.active = False
         self.input_address = self.output_address = self.digest_bytes = 0
@@ -422,9 +489,12 @@ class Observer:
                     or self.registers[11] != (0, self.slot) or self.stack_cleared != _SERVICE_STACK):
                 raise ValueError("storage instance entry before crypto readiness or wrong slot")
             self.bank = self.base + (self.slot + 1) * _BANK
+            self.service = (_service(self.slot) if "storage.switch.publish" in self.product.symbols
+                            else self.bank + _SERVICES)
             for offset, size, mask, index in _GRANTS[:4]:
                 reg = (10, 12, 13, 14)[index]
-                if self.registers[reg] != (1, _data_capability(self.bank + offset, size, 1 if mask == 2 else 9)):
+                address = self.service if index == 1 else self.bank + offset
+                if self.registers[reg] != (1, _data_capability(address, size, 1 if mask == 2 else 9)):
                     raise ValueError("storage cross-instance grant")
         if name in ("edge_binding", "edge_digest", "call_ready"):
             if self.edge or self.kind:
@@ -445,7 +515,7 @@ class Observer:
             if self.edge or self.kind or self.registers[10] != (0, 0) or len(self.windows) != self.slot + 1:
                 raise ValueError("incomplete resident delivery")
         elif name in ("report", "advance"):
-            if self.registers[10] != (0, 0):
+            if self.registers[10] != (0, self.expected_exit):
                 raise ValueError("storage failed")
             self.finished = True
         elif name == "read_window":
@@ -496,7 +566,7 @@ class Observer:
         start, output, end, slot, opening = (value for _, value in args)
         if (any(tag for tag, _ in args) or opening != int(not self.active)
                 or slot != self.slot or slot != len(self.windows) or end != output or output - start != 96
-                or not self.bank + _SERVICES <= start < output <= self.bank + _SERVICES + 8192 - 39):
+                or not self.service <= start < output <= self.service + 8192 - 39):
             raise ValueError("resident read window shape")
         self.active = bool(opening)
         if opening:
@@ -573,7 +643,7 @@ class Observer:
         if output <= address < limit <= output + 39 and width == 1 and not tag:
             self.output.append((address - output, value))
             return "reply"
-        if self.bank + _SERVICES <= address < limit <= start:
+        if self.service <= address < limit <= start:
             self.common += 1
             return "common"
         raise ValueError("undeclared resident write")
@@ -654,7 +724,8 @@ class PairedObserver(Observer):
             self.charges[region] += fields[1]
             if region == "private":
                 self.private_writes.append((fields[0] - self.bounds[0], *fields[1:]))
-        elif kind == "W" and self.slot >= 0 and self.slot + 1 == len(self.windows):
+        elif (kind == "W" and self.slot >= 0 and self.slot + 1 == len(self.windows)
+              and self.counts["done"] == self.slot):
             output = self.bounds[1]
             address, width, tag, value = fields
             if address < output + 39 and output < address + width:
@@ -725,3 +796,106 @@ class PairedObserver(Observer):
         if self.expected_write is not None:
             raise ValueError("missing retired resident store")
         return super().finish()
+
+
+class SweepObserver(PairedObserver):
+    """Replay the complete writable inventory after both paired clients stop."""
+
+    def __init__(self, product: Product, root: Path, *, delayed: bool = False) -> None:
+        super().__init__(product)
+        self.delayed = delayed
+        self.expected_exit = 92 if delayed else 0
+        self.bitmap = [kernel_target.revocation_window(root, _service(i)) for i in range(2)]
+        layout = sorted((s.addr, len(s.data)) for s in product.sections if s.writable)
+        if sorted(_swept_regions(self.base)) != layout:
+            raise ValueError("sweep does not cover the writable storage inventory")
+        self.blocks = iter((i, address) for i, (start, size) in enumerate(_swept_regions(self.base))
+                           if not delayed or start != self.base + 2 * _BANK
+                           for address in range(start, start + size, 64))
+        self.sweeping = False
+        self.group: list[tuple[str, tuple[int, ...]]] = []
+        self.events: list[tuple[str, tuple[int, ...]]] = []
+        self.stale: dict[int, int] = {}
+        self.scanned = 0
+
+    def _group(self, label: str, result: tuple[int, ...]) -> None:
+        i, address = next(self.blocks, (-1, -1))
+        if label != f"scan_{i}":
+            raise ValueError("wrong sweep region")
+        effects = iter(self.group)
+        live = 0
+        for index in range(8):
+            at = address + 8 * index
+            row = next(effects, None)
+            if row is None or row[0] != "R" or row[1][:2] != (at, 8):
+                raise ValueError(f"missing resident scan at {at:#x}: {row}")
+            tag, value = row[1][2:]
+            cursor = value & ((1 << 36) - 1)
+            if tag and _service(0) <= cursor < _service(2):
+                if next(effects, None) != ("W", (at, 8, 0, value)):
+                    raise ValueError("retired resident alias survived or changed data")
+                self.stale[at] = value
+            else:
+                live |= tag << index
+        if next(effects, None) is not None or result != (11, 0, live):
+            raise ValueError("unexpected resident scan effects or surviving tags")
+        self.scanned += 64
+        self.group.clear()
+
+    @override
+    def feed(self, kind: str, order: int | None, fields: tuple[int, ...]) -> None:
+        super().feed(kind, order, fields)
+        label = self.labels.get(self.pc, "")
+        if kind == "I" and label == "publish":
+            if self.counts["done"] != 2 or self.sweeping:
+                raise ValueError("premature or repeated resident retirement")
+            self.sweeping = True
+        if not self.sweeping or self.finished:
+            return
+        if label.startswith("scan_"):
+            if kind in ("R", "W"):
+                if len(self.events) != 8:
+                    raise ValueError("resident scan outside published quarantine")
+                self.group.append((kind, fields))
+            elif kind == "X":
+                self._group(label, fields)
+        elif label.startswith(("before_", "after_")):
+            if kind == "X":
+                if label == "after_0" and (self.group or next(self.blocks, None) is not None):
+                    raise ValueError("release before complete resident scan")
+                self.events.append((label, fields))
+            elif kind == "W":
+                raise ValueError("unexpected store in resident tag check")
+        elif kind in ("R", "W"):
+            self.events.append((kind, fields))
+
+    @override
+    def finish(self) -> dict[str, Any]:
+        report = super().finish()
+        if self.group or next(self.blocks, None) is not None:
+            raise ValueError("incomplete resident sweep")
+        expected: list[tuple[str, tuple[int, ...]]] = []
+        for slot, (word, mask) in enumerate(self.bitmap):
+            expected.extend([("R", (word, 8, 0, 0)), ("W", (word, 8, 0, mask)),
+                             ("R", (word, 8, 0, mask)), (f"before_{slot}", (11, 0, 3))])
+        expected.extend([("after_0", (11, 0, 0)), ("after_1", (11, 0, 3 if self.delayed else 0))])
+        if self.delayed:
+            if self.events != expected:
+                raise ValueError("delayed holder did not preserve quarantine")
+            return {**report, "sweep": {"scanned_bytes": self.scanned, "cleared_tags": len(self.stale),
+                                       "zeroed_bytes": 0, "reused_services": []}}
+        for slot, (word, _) in enumerate(self.bitmap):
+            service = _service(slot)
+            expected.extend(("W", (service + offset, 8, 0, 0)) for offset in range(0, 8192, 8))
+            expected.extend([("W", (word, 8, 0, 0)), ("R", (word, 8, 0, 0))])
+            store = self.base + (slot + 1) * _BANK
+            for offset in (64, 72):
+                at = store + offset
+                if at not in self.stale or not service <= (self.stale[at] & ((1 << 36) - 1)) < service + 8192:
+                    raise ValueError("missing saved resident grant")
+                expected.append(("R", (at, 8, 0, self.stale[at])))
+            expected.extend([("R", (service, 8, 0, 0)), ("W", (service, 8, 0, 42 + slot))])
+        if self.events != expected:
+            raise ValueError("resident retirement, zeroing or fresh use mismatch")
+        return {**report, "sweep": {"scanned_bytes": self.scanned, "cleared_tags": len(self.stale),
+                                   "zeroed_bytes": 16384, "reused_services": [_service(0), _service(1)]}}

@@ -429,6 +429,39 @@ outside its window, then delivers its original byte. Expiry and crash
 cancel access. The absent barrier keeps the backing in quarantine. This
 finite target still uses the native successor lookup and public test keys.
 
+### Physical sweep of both resident service allocations
+
+Add `--reclaim` to the [paired reader command](#paired-reads-of-one-version-on-purecap)
+with a new output directory. This layout places both 8 KiB service
+allocations inside the scalar profile's revocation interval. Each contains
+the actual owner's backing, both handles and the reply buffer. The typed
+store's crypto and persistence pointers include an interior cursor.
+
+After both clients return in closed quarantine, the privileged switcher
+scrubs the stacks, its private state and registers. It publishes and reads
+back each service's revocation bit. The [reclamation loop](../../tools/vos/storage_resident_join.py#_reclaim)
+executes `creclaim` across the writable image in 64-byte groups.
+The [observer](../../tools/vos/storage_resident_join.py#SweepObserver)
+matches this inventory to the writable sections, checks every granule
+read, cleared tag, preserved data word and surviving tag mask, and
+checks the zero stores before bitmap release. It uses the cursor ranges
+of this fixture's saved pointers to identify service aliases. Each client
+uses one grant for its entire service allocation.
+
+The complete run scanned 1,659,456 bytes and cleared ten tags. Both
+typed stores' saved pointers reloaded untagged after bitmap release.
+Fresh bounded grants read zero and wrote distinct words. A second image
+omitted the user typed store from the pass. The stored-tag check found
+both surviving pointers and stopped at HTIF 92 before either allocation
+was zeroed or released.
+[Protected resident sweep and delayed-holder refusal](../../docs/implementation/retained-evidence/q44-resident-reuse-20261227/manifest.json), SHA256 `334af45a75f14f09a477f2dd50d7db3fba689aa8d0a21093ccfb859efa249943`.
+
+The switcher serializes these operations on one hart using the loader's
+root. The fresh write demonstrates physical reuse. Resuming a storage
+service, covering the installed kernel, device and saved-context holders,
+and proving containment and scheduled completion still belong to the
+[retirement qualification](../../docs/implementation/contracts/workflow-formal.md#concrete-retirement-adapters-and-qualification-order).
+
 ### Native sweep and reuse of private resident buffers
 
 The [native sweep](host/resident_sweep.c) handles the closed, stopped scalar
