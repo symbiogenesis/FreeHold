@@ -221,7 +221,12 @@ operations with independent handler fixtures and compare help with usage output.
 
 `testrig bmc-models` runs the [replacement RVFI instruction checks](../docs/assurance/rtl-cosimulation-harness.md#replacement-instruction-checks)
 against the lane's Sail simulator with pinned Verilator. The separate
-`testrig bmc` command prints the formal smoke plan.
+`testrig bmc` command prints the formal smoke plan. Use
+`testrig bmc --udb-wheel PATH` for the optional
+[RV64 encoding comparison](../docs/assurance/encoding-validation.md#standard-rv64-controls)
+on either host. The Linux ARM64
+[Yosys fixture](../docs/assurance/rtl-cosimulation-harness.md#formal-front-end-candidate)
+runs separately with `testrig bmc-frontend --yosys PATH` in the guest.
 
 `model simulator --out PATH` requires a fresh absolute native lane directory.
 It configures the model, builds only `sail_riscv_sim` and validates the frozen
