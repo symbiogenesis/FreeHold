@@ -203,11 +203,11 @@ fault coverage belongs to the long-delay comparison policy.
 SHA256 `728234a19e213a63131c4701db407686183ed891f1789d9b50de26f676ba3d6a`, records
 passing target compilation and Sail simulation under `qual-v2-1` (`ok: true`,
 all 10 controls including `manifest-write`, `bound` `159,440` / padded `262,144`
-steps, reaction bound `154,074` steps for 4 backoff entries). The prior
-[native layout and target-refusal evidence](../../docs/implementation/retained-evidence/m71b-generated-manifest-20261013/manifest.json),
-SHA256 `883342b839f8c893af56718c4e0e9f9afa03aedc873641dec4f29c37a99df294`,
-binds regenerated projections, final source/header identities and the native C
-wrapper controls. Final M7.1b acceptance still requires authenticated manifest
+steps, reaction bound `154,074` steps for 4 backoff entries). The
+[native and target receipts](../../docs/implementation/retained-evidence/m71b-scalar-source-receipts-20261203/manifest.json),
+SHA256 `0c58bdf03bcc9b3cc8d023fffc86522bac6a5e245ab4ce5a44fa6c5d6964376c`,
+include the native wrapper's matching layout and its changed-manifest control.
+Final M7.1b acceptance still requires authenticated manifest
 admission and boot handoff and observed start/fault order through the full real
 [boot roster](../../docs/implementation/contracts/boot-roster.md).
 
@@ -220,19 +220,7 @@ the installed supervisor entry receives a bounded read-only capability to the
 same address. The observer checks the loaded policy bytes and padding, reads by
 both consumers, and every traced write overlapping the reservation from reset.
 
-The Q39-compiled lifecycle completed on Sail. The separate store control
-trapped at the supervisor's manifest-write instruction and left the reservation
-intact. Both cases use the component harness's reset authority. M7.1b-ii still
-requires the authenticated boot handoff and full-roster lifecycle run.
-[Supervisor image-manifest target evidence](../../docs/implementation/retained-evidence/m71b-physical-manifest-20261204/manifest.json),
-SHA256 `abb1c16791b9b031d881b4a7b097abb32ab9e8635166572d7979b5abdc560085`.
-
-After the storage and composer changes, the regenerated C and JSON projections
-reproduce the 512-byte read-only manifest, both target ELFs and both execution traces.
-[Integrated composition target replay](../../docs/implementation/retained-evidence/m71b-joined-manifest-20261204/manifest.json),
-SHA256 `a6dabad9ff50d8bee3236d0972cb006b0a6cd385714e808957584471db45cfb9`.
-
-The [installed-manifest reader](../../tools/vos/supervisor_image.py) now checks
+The [installed-manifest reader](../../tools/vos/supervisor_image.py) checks
 both scalar image-manifest cases before either emulator launch. The target
 supplies the declared reservation and the digest of the encoded ELF, not a
 digest derived from the file being checked. The reader independently regenerates
@@ -248,11 +236,12 @@ within a read-only load and refusal of incorrect extents, bytes, permissions or
 image identity. `python tools/run.py test --only lifecycle_target` also exercises
 the launch boundary, including a changed second prepared ELF, invalid placement,
 permissions or padding, and compilation-snapshot drift, all before execution.
-The Q39-qualified replay reproduced both earlier ELFs, commit traces and
-lifecycle observations on the freshly source-bound Sail model; both cases pass
-and report the same verified 512-byte manifest reservation. The build and target
-reports retain their exact inputs and verdicts.
-[Scalar manifest reader replay](../../docs/implementation/retained-evidence/m71b-manifest-reader-20261206/manifest.json), SHA256 `15ff043a2301525ece21a58acc929bbe0e794f2413ad9f904044ef080bd486cf`.
+
+The Q39-compiled lifecycle completed on Sail. The store control trapped at
+the supervisor's manifest-write instruction and left the reservation intact.
+Both cases use the component harness's reset authority and verify the same
+512-byte read-only manifest.
+[Scalar manifest replay with the merged projections](../../docs/implementation/retained-evidence/m71b-manifest-reader-merged-20261206/manifest.json), SHA256 `44262940530c3a2d28fd98ff19493c900321c419d83dec06552666376aa4ed17`.
 
 The reader accepts a composition-declared reservation rather than requiring the
 scalar fixed address or section. Authenticated boot handoff and actual
@@ -462,9 +451,7 @@ trapped at 97.
 The probe uses a synthetic six-entry table, test descriptor, kernel and
 supervisor. The [production handoff](../../docs/implementation/contracts/boot-roster.md#2a-scalar-integration-and-producer-joins)
 requires the real root distribution, RoT chain and authenticated static
-image. The [earlier checksum probe](../../docs/implementation/retained-evidence/m71a-m71b-authenticated-kernel-boot-20261225/manifest.json),
-SHA256 `ea5ba1913a15be5161d414ffd1ef46aa28f69a0f56513837b8c743a3d5139f22`,
-checked FNV values on the target. Its HMAC was host metadata only.
+image.
 
 ## Focused comparison
 
