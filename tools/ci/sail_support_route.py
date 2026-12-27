@@ -1316,8 +1316,12 @@ def qualify(campaign: Campaign, found: dict[str, Any], imported: Path | None) ->
     (root / "bin").mkdir()
     opam_client.install(root / "bin/opam", platform.machine())
     campaign.environment["PATH"] = str(root / "bin") + os.pathsep + os.environ.get("PATH", "")
-    for index, command in enumerate(opam_client.remaining_route(root / "opam")):
+    opam_root = root / "opam"
+    sources = root / "opam-repositories"
+    repositories = opam_client.ROCQ_REPOSITORIES
+    for index, command in enumerate(opam_client.frozen_route(opam_root, sources, repositories)):
         campaign.run("root-" + str(index), list(command), root)
+    opam_client.verify_frozen_root(opam_root, sources, repositories)
     base_lock = asset(side, found["base_lock"])
     campaign.opam("create", ["switch", "create", SWITCH, "--empty", "--no-switch",
                             "--repos=rocq-released,default", "-y"])

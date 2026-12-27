@@ -92,7 +92,7 @@ def _imported(steps: tuple[tuple[str, ...], ...]) -> list[Path]:
 
 
 OPAM_ROOTS = {"sail": "opam", "rocq": "opam-rocq"}
-OPAM_METADATA = {"sail": ("default",), "rocq": ("default", "rocq-released")}
+OPAM_METADATA = {"sail": ("default",), "rocq": opam_client.ROCQ_REPOSITORIES}
 
 
 def _snapshot_digests(selected: tuple[str, ...]) -> dict[str, str]:
@@ -266,7 +266,7 @@ def install_switch(steps: tuple[tuple[str, ...], ...], log: IO[str]) -> None:
 
 
 def initialize_repositories(opam: Path, log: IO[str],
-                            sources: Path, names: tuple[str, ...]) -> str:
+                            sources: Path, names: tuple[str, ...]) -> tuple[str, list[dict[str, str]]]:
     """Create, resume or verify one reviewed opam root before a switch import."""
     expected = opam_client.frozen_urls(sources, names)
     if opam.is_symlink() or (opam / "repo").is_symlink():
@@ -279,9 +279,7 @@ def initialize_repositories(opam: Path, log: IO[str],
         opam_client.verified_frozen_repositories(opam, fetched)
     else:
         try:
-            opam_client.initialized_format(opam)
-            found = opam_client.initialized_repositories(opam, expected)
-            opam_client.verified_frozen_repositories(opam, found)
+            found = opam_client.verify_frozen_root(opam, sources, names)
         except ValueError as error:
             gaps = [gap for gap in opam_client.root_gaps(opam, expected) if gap not in str(error)]
             further = f"; the root {' and '.join(gaps)}" if gaps else ""
@@ -293,15 +291,11 @@ def initialize_repositories(opam: Path, log: IO[str],
         print(f"== {kept}", flush=True)
         log.write(f"\n== {kept}\n")
         log.flush()
-        return "kept"
+        return "kept", found
 
-    route = opam_client.remaining_route(opam, expected)
-    downloads = sources.parent / "downloads" / "opam-repositories"
-    for argv in route:
-        name, _ = argv[-2:] if argv[1] == "init" else argv[3:5]
-        opam_client.prepare_frozen_repository(sources, downloads, name)
+    for argv in opam_client.frozen_route(opam, sources, names):
         run(argv, log)
-    return how
+    return how, opam_client.verify_frozen_root(opam, sources, names)
 
 
 def install_layers(root: Path, jobs: int, log: IO[str], selected: tuple[str, ...],
@@ -319,16 +313,9 @@ def install_layers(root: Path, jobs: int, log: IO[str], selected: tuple[str, ...
                 opam = root / OPAM_ROOTS[name]
                 os.environ["OPAMROOT"] = str(opam)
                 names = OPAM_METADATA[name]
-                how = initialize_repositories(opam, log, sources, names)
-                fmt = opam_client.initialized_format(opam)
-                found = opam_client.initialized_repositories(
-                    opam, opam_client.frozen_urls(sources, names))
-                if how != "kept":
-                    opam_client.verified_frozen_repositories(opam, found)
-                roots[name] = {"action": how, "format": fmt, "repositories": found}
-                # Resolve from the definitions just verified, including after a resume.
-                for cache in (opam / "repo").glob("state-*.cache"):
-                    cache.unlink()
+                how, found = initialize_repositories(opam, log, sources, names)
+                roots[name] = {"action": how, "format": opam_client.OPAM_ROOT_FORMAT,
+                               "repositories": found}
             install_toolchains(root, jobs, log, (name,))
             if name == "sail":
                 record["solver_sha256"] = receipts.digest(root / "z3" / "bin" / "z3")

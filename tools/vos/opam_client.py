@@ -2,13 +2,14 @@
 """Reviewed opam client release, root format, and repository initialization.
 
 [Guest bootstrap](../ci/bootstrap_guest.py) and [developer provisioning](cli/provision.py)
-share the client release, root format and repository initialization route. Guest installs
-use locally materialized reviewed package metadata revisions.
+share the client release and root format. Guest CI, instrument qualification
+and the Wasm oracle use locally materialized reviewed package metadata revisions.
 """
 
 import hashlib
 import re
 import tarfile
+from collections.abc import Iterator
 from dataclasses import dataclass
 from itertools import zip_longest
 from pathlib import Path, PurePosixPath
@@ -66,6 +67,8 @@ FROZEN_REPOSITORIES: dict[str, FrozenRepository] = {
         "released",
     ),
 }
+
+ROCQ_REPOSITORIES = ("default", "rocq-released")
 
 
 type RepositoryURLs = tuple[tuple[str, str], ...]
@@ -356,6 +359,8 @@ def prepare_frozen_repository(sources: Path, downloads: Path, name: str) -> None
     """Materialize one exact upstream repository as a verified local opam source."""
     pin = FROZEN_REPOSITORIES[name]
     destination = sources / name
+    if sources.is_symlink() or destination.is_symlink():
+        raise ValueError(f"{destination}: refusing an indirect metadata source")
     if destination.exists():
         _verified_metadata(destination, pin)
         return
@@ -383,3 +388,29 @@ def verified_frozen_repositories(root: Path, found: list[dict[str, str]]) -> Non
         if (root / "repo" / f"{name}.tar.gz").exists():
             raise ValueError(f"{root}: unexpected packed metadata for local repository {name}")
         _verified_metadata(root / "repo" / name, pin)
+
+
+def frozen_route(root: Path, sources: Path, names: tuple[str, ...]) -> Iterator[tuple[str, ...]]:
+    """Prepare the reviewed local inputs before each outstanding initialization step."""
+    if root.is_symlink() or (root / "repo").is_symlink():
+        raise ValueError(f"{root}: refusing an indirect opam root")
+    downloads = sources.parent / "downloads" / "opam-repositories"
+    for argv in remaining_route(root, frozen_urls(sources, names)):
+        name = argv[-2] if argv[1] == "init" else argv[3]
+        prepare_frozen_repository(sources, downloads, name)
+        yield argv
+
+
+def verify_frozen_root(root: Path, sources: Path, names: tuple[str, ...]) -> list[dict[str, str]]:
+    """Require the complete reviewed population before allowing a switch operation."""
+    if root.is_symlink() or (root / "repo").is_symlink():
+        raise ValueError(f"{root}: refusing an indirect opam root")
+    initialized_format(root)
+    found = initialized_repositories(root, frozen_urls(sources, names))
+    verified_frozen_repositories(root, found)
+    # Force the solver to read the definitions just checked, including after a retry.
+    for cache in (root / "repo").glob("state-*.cache"):
+        cache.unlink()
+    return [{**repo, "metadata_sha256": FROZEN_REPOSITORIES[repo["name"]].metadata_sha256,
+             "archive_sha256": FROZEN_REPOSITORIES[repo["name"]].archive_sha256}
+            for repo in found]

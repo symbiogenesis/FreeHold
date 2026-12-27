@@ -313,9 +313,7 @@ def _a_pinned_source_is_held_by_its_commit() -> None:
     """QuickChick's switch builds a commit no release carries, and a pinned build calls
     itself `dev`, so its fact holds the source opam states rather than a version: the
     pinned commit passes, another commit, an unpinned release and an absent package do
-    not, each said apart. The fact plans its switch as every switch row does, so over a
-    root in an older format a switch without the pinned build is reported, never
-    planned."""
+    not, each said apart. Only the hosted instrument route installs this switch."""
     pin = quickchick.INSTALL_PIN
     other = pin.rsplit("#", 1)[0] + "#" + "0" * 40
     answers = {
@@ -340,8 +338,8 @@ def _a_pinned_source_is_held_by_its_commit() -> None:
                 ensure(found.present is present and said in found.saw
                        and found.repairable is (present or root != older),
                        f"{answer!r} over the {root.name} root read as {found}")
-    ensure(gallina.QUICKCHICK_SWITCH in " ".join(" ".join(step) for step in fact.install),
-           "the QuickChick fact's install creates the switch gallina.py names")
+    ensure(not provision.plan([(fact, provision.Found(False, "missing switch"))]),
+           "local provisioning must leave QuickChick imports to the hosted instrument route")
 
 
 def _opam_root_fixture(root: Path) -> None:

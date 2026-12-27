@@ -507,10 +507,14 @@ qualify the refreshed external oracle; target and refinement joins remain open.
 
 [instrument-switches.yml](../../.github/workflows/instrument-switches.yml) builds and
 checks QuickChick's switch on GitHub-hosted runners. QuickChick switch builds, checks and lock exports use
-this route exclusively. Use explicit imports for other switches in the local guest
-because the generic provisioner includes QuickChick's import recipe (F-616).
+this route exclusively. The local provisioner only reports QuickChick's status.
 Each hosted run builds or imports the switch into a fresh opam root with a fresh
-opam download cache. It can restore the uv download cache created by Guest CI.
+opam download cache. The instrument and Sail support qualification routes
+materialize the [reviewed repository snapshots](../vos/opam_client.py#FROZEN_REPOSITORIES)
+from authenticated archives. Each verifies opam's local URLs, revision stamps
+and package definitions and discards cached solver state before switch creation.
+The instrument receipt records the repository and archive identities.
+The job can restore the uv download cache created by Guest CI.
 The [local switch installation instructions](../opam/README.md#local-switch-installation)
 cover CertiRocq and the other separately installed switches.
 

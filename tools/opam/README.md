@@ -172,9 +172,8 @@ pass `--repos=default`. These commands preserve existing switches and the active
 switch. Use the [Wasm oracle recipe](../wasm-oracle/README.md#pinned-environment)
 for CertiRocq.
 
-On a local guest, use the explicit imports above. The unrestricted
-`run.py provision --apply` can import QuickChick when its switch is missing
-(F-616). QuickChick builds, checks and lock exports belong to the
+On a local guest, `run.py provision --apply` reports QuickChick without
+installing it. QuickChick builds, checks and lock exports belong to the
 [hosted instrument route](../ci/README.md#instrument-switch-route).
 
 The contained compiler has its own switch and source-containment boundary. Import

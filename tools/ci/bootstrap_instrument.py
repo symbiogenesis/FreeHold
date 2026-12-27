@@ -42,7 +42,7 @@ from vos import env, opam_client, receipts  # noqa: E402
 # sources, and git for a commit-pinned recipe's sources and an export carrying its pins.
 PACKAGES: tuple[str, ...] = tuple(dict.fromkeys((
     *opam_client.ROOT_PREREQUISITES, "build-essential", "git", "libgmp-dev", "m4",
-    "patch", "pkg-config",
+    "patch", "pkg-config", "rsync",
 )))
 # The repositories a QuickChick switch resolves from, as the owner's recipes name them,
 # which the create-and-import form names too.
@@ -332,10 +332,13 @@ def provision(args: argparse.Namespace, runner: Runner = _run) -> int:
     reported = _read(("opam", "--version")).strip()
     route.update_receipt(root, opam_client=reported,
                          opam_client_reviewed=opam_client.OPAM_VERSION, opam_jobs=jobs)
-    for argv in opam_client.remaining_route(opam):
+    sources = root / "opam-repositories"
+    names = opam_client.ROCQ_REPOSITORIES
+    for argv in opam_client.frozen_route(opam, sources, names):
         _checked(runner, argv, build_env)
-    route.update_receipt(root, opam_root_format=opam_client.initialized_format(opam),
-                         opam_repositories=opam_client.initialized_repositories(opam))
+    repositories = opam_client.verify_frozen_root(opam, sources, names)
+    route.update_receipt(root, opam_root_format=opam_client.OPAM_ROOT_FORMAT,
+                         opam_repositories=repositories)
     for argv in steps:
         _checked(runner, argv, build_env)
     if switch not in opam_client.root_switches(opam) or not (opam / switch).is_dir():
