@@ -643,7 +643,8 @@ def _service_dispatch() -> None:
         (b"IRUnknownOp", b"IRNop", "fallback"), (b"scan_step", b"scan_omit", "definition"),
         (b"IRCall 4 ", b"IRCall 5 ", "service static calls"), (b"IRCall 4 ", b"IRCall 99 ", "dispatch index"),
     ):
-        _reject_execution(lambda altered=raw.replace(before, after, 1): check(altered, slots), pattern)
+        altered = raw.replace(before, after, 1)
+        _reject_execution(lambda changed=altered: check(changed, slots), pattern)
     frames["Submit"]["callees"]["WriteU32"] -= 1
     _reject_execution(lambda: holdfast_native_service.verify_frames(frames), "service static calls")
     frames["Submit"]["callees"]["ViewValid"] = 1
