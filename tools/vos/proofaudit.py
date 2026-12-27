@@ -207,6 +207,15 @@ def assumptions(stdout: str, symbols: list[Symbol]) -> None:
 
 def kernel_context(summary: str) -> list[str]:
     """Parse the `rocqchk -o` context summary, returning its `Axioms` list and rejecting unsafe flags."""
+    return _kernel_context(summary, indices=True)
+
+
+def oracle_kernel_context(summary: str) -> list[str]:
+    """Rocq 9.1's oracle summary ends after positivity, before later releases' indices section."""
+    return _kernel_context(summary, indices=False)
+
+
+def _kernel_context(summary: str, *, indices: bool) -> list[str]:
     lines = [line.rstrip() for line in summary.splitlines() if line.strip()]
     if tuple(lines[:2]) != KERNEL_CONTEXT:
         raise AuditError("rocqchk printed no context summary")
@@ -221,7 +230,7 @@ def kernel_context(summary: str) -> list[str]:
             raise AuditError(f"unrecognized kernel context line: {line}")
     keys = [key for key, _, _ in sections]
     expected = ["Theory", "Theory", "Axioms", *KERNEL_UNSAFE]
-    if keys != [*expected, KERNEL_INDICES]:
+    if keys != ([*expected, KERNEL_INDICES] if indices else expected):
         raise AuditError("unrecognized kernel context sections: " + ", ".join(keys))
     theory = tuple(value for key, value, _ in sections[:2])
     if theory != KERNEL_THEORY:
