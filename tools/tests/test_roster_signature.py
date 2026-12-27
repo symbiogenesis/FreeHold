@@ -41,8 +41,9 @@ def _capture() -> None:
     payload = bytes(image.read_only_section(captured, ".boot_snapshot").data)
     layout = handoff._decode(payload)
     # Preserve historical input hashes while checking the actual live graph and policy bytes.
-    policy, graph, _ = composition_roster_image.load_checked_tables(TOOLS.parent)
-    tables = policy, graph, report["tables"]
+    policy, graph, current = composition_roster_image.load_checked_tables(TOOLS.parent)
+    tables = policy, graph, {**current, **{key: report["tables"][key]
+                                          for key in ("manifest_json_sha256", "graph_input_sha256")}}
     with patch.object(composition_roster_image, "load_checked_tables", return_value=tables):
         target, identities = roster_signature._bind(TOOLS.parent, raw, captured, profile, digest_bytes(raw))
     result = _CAPTURE.parent / "m71-target-signature-20261227/target.json"

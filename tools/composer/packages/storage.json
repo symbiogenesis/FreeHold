@@ -124,14 +124,14 @@
       "id": "storage-boundary",
       "source": {
         "path": "components/storage/README.md",
-        "sha256": "9ce32d9890f3e2fc437c4192aa3cfe541c126c015ae7893859de0300310947cf"
+        "sha256": "9f903007655ac36112473c81c3f4edd842c51f44bc7a5cc66a658506161f8ebc"
       }
     },
     {
       "id": "resident-reads-boundary",
       "source": {
         "path": "components/storage/resident-reads.md",
-        "sha256": "a4e7f6131531100da232a6585d4710fe476b9de54f314100b3357db34a2884f4"
+        "sha256": "ad66bb7bffd0470edfed9067334857fb1a24e0f04554b6babdc043430f85d1a6"
       }
     },
     {

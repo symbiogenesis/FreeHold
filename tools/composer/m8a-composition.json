@@ -363,7 +363,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/crypto-core.json",
-        "sha256": "882328e590fba46a091cb56351706c1273ae9c8172ad790d45cba683f9329a22"
+        "sha256": "667a07de5125749a0e2ed9253f4bacddee66fdaf65ceb5c81f2e3352fa3ddd14"
       },
       "artifact_slot": "crypto-core-artifact",
       "entry": null,
@@ -395,7 +395,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/storage.json",
-        "sha256": "220b0af0e3ddcbf6619eb9dcf5410915ebba7f39238d79d5eccad80dda48ac4a"
+        "sha256": "007e70787d8808851d31fa0597df21d097e4465d2cc473358f831ca8ae5611a4"
       },
       "artifact_slot": "storage-artifact",
       "entry": null,
