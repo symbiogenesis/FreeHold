@@ -2,6 +2,24 @@
   "historical_replays": [
     {
       "kind": "q35",
+      "path": "holdfast-q35-aa48543-20261224/manifest.json",
+      "revision": "aa48543fece6fe04ce1ec7507e23d0523fdef050",
+      "sha256": "44ba5da827ee5d976879c1da4b63c277c749265d7988f08f35bbefe7060ee857"
+    },
+    {
+      "kind": "q25bb",
+      "path": "holdfast-q25bb-pin-aa48543-20261224/manifest.json",
+      "revision": "aa48543fece6fe04ce1ec7507e23d0523fdef050",
+      "sha256": "ceb4ef35d0a3c2595290ca6415aec4cfdd4f1c7dc7c7e20aca1b1283430b8a6e"
+    },
+    {
+      "kind": "q25ba",
+      "path": "holdfast-q25ba-aa48543-20261224/manifest.json",
+      "revision": "aa48543fece6fe04ce1ec7507e23d0523fdef050",
+      "sha256": "f9db9787eb83e5ee6916d002b34e83b73a9f3daf5ff33d0161648e600495b89f"
+    },
+    {
+      "kind": "q35",
       "path": "holdfast-q35-5a30781-20261221/manifest.json",
       "revision": "5a307810fc61671992de7f0224fe676b34da3f98",
       "sha256": "5d982e0fde22bb33bf94750e945248de717f067cab5318f82e0fbf3045582420"
@@ -315,24 +333,24 @@
     "docs/assurance/sail-memory-bindings.md",
     "docs/implementation/comparisons/resident-backend-distribution.md"
   ],
-  "previous_revision": "5a307810fc61671992de7f0224fe676b34da3f98",
+  "previous_revision": "aa48543fece6fe04ce1ec7507e23d0523fdef050",
   "replays": {
     "q25ba": {
-      "path": "holdfast-q25ba-aa48543-20261224/manifest.json",
-      "sha256": "f9db9787eb83e5ee6916d002b34e83b73a9f3daf5ff33d0161648e600495b89f"
+      "path": "holdfast-q25ba-36bfa91-20261227/manifest.json",
+      "sha256": "18f4f864d815bb4fcc35e49d5b0f6abc9747c37d280bbb5b9b2bd0978b6af25b"
     },
     "q25bb": {
-      "path": "holdfast-q25bb-pin-aa48543-20261224/manifest.json",
-      "sha256": "ceb4ef35d0a3c2595290ca6415aec4cfdd4f1c7dc7c7e20aca1b1283430b8a6e"
+      "path": "holdfast-q25bb-pin-36bfa91-20261227/manifest.json",
+      "sha256": "5c6b8822bf2334b0b3f6f7d746972694ac979cfc8241864c94f9df71a9dcae2d"
     },
     "q35": {
-      "path": "holdfast-q35-aa48543-20261224/manifest.json",
-      "sha256": "44ba5da827ee5d976879c1da4b63c277c749265d7988f08f35bbefe7060ee857"
+      "path": "holdfast-q35-36bfa91-20261227/manifest.json",
+      "sha256": "edd23fd91b3895ff2169edb1d8259aabbfaf7a9d49b0ccc9cf20cbfc3d3dc84c"
     }
   },
   "repository_url": "https://github.com/symbiogenesis/HoldFast",
   "reuse_toml_sha256": "d205acce4ac00dc3f6064b29b5f4e1c3d96d71ae8c007955f2b65cfb0ad36184",
-  "revision": "aa48543fece6fe04ce1ec7507e23d0523fdef050",
+  "revision": "36bfa917324e3dab62120d51f4c0c2745f001fac",
   "route_replays": {
     "native_execution": {
       "path": "holdfast-native-execution-aa48543-20261224/manifest.json",

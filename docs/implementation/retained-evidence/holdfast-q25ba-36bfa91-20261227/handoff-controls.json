@@ -1,0 +1,152 @@
+{
+  "boolean-solver-trust-count": {
+    "exit_code": 1,
+    "input_sha256": "dc8e3f9c65b4568869ac72d0504bfd0b7e0d32339a1f8d1fc308d2c3e29af38b",
+    "stderr": "FAIL holdfast-parser: handoff manifest packet replay source proof audit changed\n",
+    "stdout": ""
+  },
+  "changed-compiler": {
+    "exit_code": 1,
+    "input_sha256": "fa621b69ec4a6d59bd05123531c8db5a20942aec90c74c338d7189c1dcc12c4b",
+    "stderr": "FAIL holdfast-parser: recorded FreeHold ccomp SHA-256 changed at /root/build/lane-q39-replan-20261203/qual-v2-1/qualified/compiler/ccomp: expected 0000000000000000000000000000000000000000000000000000000000000000, got 72f7895dafb721732fbc31c8cd48fd0ac9d900dadc4f704405a5bd5d133cce7a\n",
+    "stdout": ""
+  },
+  "changed-export-count": {
+    "exit_code": 1,
+    "input_sha256": "82d9be5a4803dab5c9112755d6fb325091a4ccf284da3f4999f78e5c2791028a",
+    "stderr": "FAIL holdfast-parser: handoff manifest packet replay source proof audit changed\n",
+    "stdout": ""
+  },
+  "changed-layout-statement-digest": {
+    "exit_code": 1,
+    "input_sha256": "8c97c019dc5735ea5fe3ffd3012ff270ba77d7d23b385d305de1612194bb7c8d",
+    "stderr": "FAIL holdfast-parser: handoff manifest packet replay source proof audit changed\n",
+    "stdout": ""
+  },
+  "changed-packet-receipt": {
+    "exit_code": 1,
+    "input_sha256": "3ae4fed9ec71416d5337a7808daa7e2a85728f4bf640822324a4651062b9451a",
+    "stderr": "FAIL holdfast-parser: handoff manifest packet replay receipt or tool identity changed\n",
+    "stdout": ""
+  },
+  "changed-protected-report": {
+    "exit_code": 1,
+    "input_sha256": "5ad4c3de994146113d636e8bea2d8127915dee8d5e3e5fe0ba59ac8e7067924a",
+    "stderr": "FAIL holdfast-parser: handoff manifest protected entry report identity changed\n",
+    "stdout": ""
+  },
+  "core-replay-omitted": {
+    "exit_code": 1,
+    "input_sha256": "fe7eaba30ffe366bc35a2377ae3c1aea7c4c45b90f39e48aa22785df47f522d6",
+    "stderr": "FAIL holdfast-parser: handoff manifest producer Q25as has inconsistent Rocq replay status\n",
+    "stdout": ""
+  },
+  "frontend-erasure-mismatch": {
+    "exit_code": 1,
+    "input_sha256": "61f6aef4b51c3f73d23ce9b83e25d8ec9f1794c874063fb296b16b7d8b7c2d53",
+    "stderr": "FAIL holdfast-parser: handoff manifest Q25at live_check proof_erasure_verified differs from frontend coverage\n",
+    "stdout": ""
+  },
+  "frontend-omitted-control": {
+    "exit_code": 1,
+    "input_sha256": "1c12f43e3f82b0bbd5a1d3ca2f6220454a192260e1039c879d28c8edf60ef84f",
+    "stderr": "FAIL holdfast-parser: handoff manifest Q25at live_check negative_controls differs from frontend coverage\n",
+    "stdout": ""
+  },
+  "frontend-omitted-equivalence": {
+    "exit_code": 1,
+    "input_sha256": "0c0220bab6fee07f0d95d038472a4b6b5e8146be1518b6638db5a2e96dad1d1b",
+    "stderr": "FAIL holdfast-parser: handoff manifest Q25at live_check equivalence_pairs differs from frontend coverage\n",
+    "stdout": ""
+  },
+  "frontend-omitted-operators": {
+    "exit_code": 1,
+    "input_sha256": "964d44e25d13c90bbdbfd65c7e3ce45d73620a694e04cd2018174591010ae531",
+    "stderr": "FAIL holdfast-parser: handoff manifest Q25at live_check partial_word_operators differs from frontend coverage\n",
+    "stdout": ""
+  },
+  "frontend-omitted-theorem": {
+    "exit_code": 1,
+    "input_sha256": "7380dd24fb46bdd7e03636ed90797da1067f5c7146231eb38852fbac157d45d8",
+    "stderr": "FAIL holdfast-parser: handoff manifest Q25at live_check rocq_theorems differs from frontend coverage\n",
+    "stdout": ""
+  },
+  "frontend-replay-omitted": {
+    "exit_code": 1,
+    "input_sha256": "91e72802784fde28be87be2f0f6567efde761896c4ad578a4b478db9a68c5e4b",
+    "stderr": "FAIL holdfast-parser: handoff manifest producer Q25at has inconsistent Rocq replay status\n",
+    "stdout": ""
+  },
+  "frontend-stale-example": {
+    "exit_code": 1,
+    "input_sha256": "eba9bbe7d8568252e2b9a5457413d2c04f382201c4361a4a4863c6752609b7c7",
+    "stderr": "FAIL holdfast-parser: handoff manifest Q25at live_check example_sources differs from frontend coverage\n",
+    "stdout": ""
+  },
+  "frontend-unexpected-axiom": {
+    "exit_code": 1,
+    "input_sha256": "86acbc44eb6133f0089585e8748e9a029e9a31420c65fdf307b6b89d4be5f75c",
+    "stderr": "FAIL holdfast-parser: handoff manifest Q25at live_check axioms differs from frontend coverage\n",
+    "stdout": ""
+  },
+  "omitted-classifier-theorem": {
+    "exit_code": 1,
+    "input_sha256": "0180a2e1a35b523b689f73aaa6ba2b144639f54876c3add2bd39889f68e7ef31",
+    "stderr": "FAIL holdfast-parser: handoff manifest packet replay source proof audit changed\n",
+    "stdout": ""
+  },
+  "omitted-core-case": {
+    "exit_code": 1,
+    "input_sha256": "726a8365c4c0bc2aa4389da57a5d0e6ed053f0c34f2468857114eb868e1bb504",
+    "stderr": "FAIL holdfast-parser: handoff manifest Q25as live_check positive_cases differs from packet core coverage\n",
+    "stdout": ""
+  },
+  "omitted-core-proof-unit": {
+    "exit_code": 1,
+    "input_sha256": "37f383efccf84746a36cba917fbb44259bf58d373922c513893e186cc44a1fd8",
+    "stderr": "FAIL holdfast-parser: handoff manifest Q25as live_check rocq_units differs from packet core coverage\n",
+    "stdout": ""
+  },
+  "omitted-deployed-claims": {
+    "exit_code": 1,
+    "input_sha256": "ae12da45b44edd20900b4db2b3d13eac6ff3bf133b7f3a17851d8a957aad0288",
+    "stderr": "FAIL holdfast-parser: handoff manifest Q25ba live_check missing_deployed_claims differs from the foundation inventory\n",
+    "stdout": ""
+  },
+  "omitted-parser-input": {
+    "exit_code": 1,
+    "input_sha256": "44c225d605442764fafe5ffe6ae746df870b756a9f3977211ca91370985c4f12",
+    "stderr": "FAIL holdfast-parser: handoff manifest source_closure digests do not match checkout: tools/toolchain/parser.py\n",
+    "stdout": ""
+  },
+  "omitted-source-proof-audit": {
+    "exit_code": 1,
+    "input_sha256": "52b4e51c5907a41f0465810599e6445482d08f89b97d34fccc264ccc3d162bba",
+    "stderr": "FAIL holdfast-parser: handoff manifest packet replay identity is malformed\n",
+    "stdout": ""
+  },
+  "stale-pin": {
+    "exit_code": 1,
+    "input_sha256": "1e75fc50f41f2d863fc9560ebcf0b133c248012b00f80819966f40b03ba3a337",
+    "stderr": "FAIL holdfast-parser: handoff manifest git_revision 'aa48543fece6fe04ce1ec7507e23d0523fdef050' is stale for checkout 36bfa917324e3dab62120d51f4c0c2745f001fac\n",
+    "stdout": ""
+  },
+  "unqualified-descriptor-claim": {
+    "exit_code": 1,
+    "input_sha256": "5a261578f7c466f1ec8eae55db3d27588e9f6eda3cc3df5f8003a72babafdcaa",
+    "stderr": "FAIL holdfast-parser: handoff manifest substitutes or alters unqualified deployed claims: Q25ba.entry_descriptor_validity\n",
+    "stdout": ""
+  },
+  "wrong-carrier-law-count": {
+    "exit_code": 1,
+    "input_sha256": "c7b883dc7789b02e2526c1913170b65708903da29b3e1cf3830642d9c9a1514d",
+    "stderr": "FAIL holdfast-parser: handoff manifest Q25ba live_check carrier_laws_count differs from the foundation inventory\n",
+    "stdout": ""
+  },
+  "wrong-core-outcome": {
+    "exit_code": 1,
+    "input_sha256": "0a069af163aeb8c6c6c1164ec9fe3832e65d8cbbd867b92dda71f5a51c592510",
+    "stderr": "FAIL holdfast-parser: handoff manifest Q25as live_check packet_outcomes differs from packet core coverage\n",
+    "stdout": ""
+  }
+}
