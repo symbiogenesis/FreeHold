@@ -24,6 +24,7 @@ HEADING = "### Development tools, contained by use"
 BEGIN = "<!-- generated:development-tools -->"
 END = "<!-- /generated:development-tools -->"
 SNAPSHOTS = "tools/opam/"
+UV_LOCK = "tools/uv.lock"
 HOOK_CONFIG = "model/.pre-commit-config.yaml"
 HOOK_CONSTRAINTS = "tools/ci/model-hooks-constraints.txt"
 HOOK_BUILD_CONSTRAINTS = "tools/ci/model-hooks-build-constraints.txt"
@@ -198,6 +199,7 @@ def inspect(root: Path, indexed: frozenset[str], text: str) -> tuple[str | None,
             findings.append(f"{review.tool}'s {review.subject}: reviewed "
                             f"{', '.join(review.reviewed)}, owners fix {', '.join(sorted(fixed))}; "
                             "a changed edition needs a licence reading, never an automatic update")
+    _uv_census(owners, document.reviews, findings)
     _hook_census(owners, document.reviews, findings)
     _pip_census(owners, document.reviews, findings)
     _action_census(owners, document.actions, findings)
@@ -539,9 +541,15 @@ def _lock_packages(packages: object) -> dict[str, list[str]]:
     for package in cast("list[object]", packages):
         entry = cast("dict[str, object]", package) if isinstance(package, dict) else {}
         name, version = entry.get("name"), entry.get("version")
-        if not isinstance(name, str) or not isinstance(version, str):
+        if not isinstance(name, str) or not name or not isinstance(version, str) or not version:
             raise TypeError("a package entry states no name and version")
+        if name == "freehold-tools" and entry.get("source") == {"virtual": "."}:
+            continue
+        if entry.get("source") != {"registry": "https://pypi.org/simple"}:
+            raise TypeError(f"{name} has no reviewed PyPI source")
         table.setdefault(name, []).append(version)
+    if not table:
+        raise TypeError("the lock contains no external packages")
     return table
 
 
@@ -754,6 +762,18 @@ class Owners:
             raise self._fault(owner.label(), f"{owner.label()} needs one `rev: <value>` line "
                               "at its repo key's column, carrying at most its `# frozen:` tag")
         return str(read.group("rev")), str(read.group("frozen") or "")
+
+
+def _uv_census(owners: Owners, reviews: tuple[Review, ...], findings: list[str]) -> None:
+    """Every distribution needs a reviewed owner, including indirect and optional tools."""
+    try:
+        packages = owners._uv_lock(UV_LOCK)
+    except OwnerError:
+        return
+    named = {owner.key for review in reviews for owner in review.owners
+             if owner.kind == "uv" and owner.path == UV_LOCK}
+    for package in sorted(packages.keys() - named):
+        findings.append(f"{UV_LOCK} resolves {package} without a development-tool review")
 
 
 def _hook_census(owners: Owners, reviews: tuple[Review, ...], findings: list[str]) -> int:

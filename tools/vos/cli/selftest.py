@@ -1392,6 +1392,10 @@ CASES: list[Case] = [
     ("K-118", "an opam snapshot's pinned commit its development-tool row does not state",
      _first_match("tools/opam/quickchick.lock", r"(QuickChick\.git#)([0-9a-f])",
                   lambda m: m[1] + ("1" if m[2] != "1" else "2"))),
+    ("K-118", "an unreviewed transitive Python distribution in the lock",
+     _first_match("tools/uv.lock", r"\Z",
+                  lambda _: '\n[[package]]\nname = "unreviewed-dependency"\nversion = "1.0.0"\n'
+                            'source = { registry = "https://pypi.org/simple" }\n')),
     ("K-118", "a hook release the model's hook configuration pins and its row does not state",
      _first_match("model/.pre-commit-config.yaml", r"# frozen: v(\d\S*)",
                   lambda m: f"# frozen: v{m[1]}.1")),

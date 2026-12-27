@@ -9,6 +9,10 @@ from tests.harness import TOOLS, Case, ensure, sandbox_tree
 from vos import corpus, devtools
 
 
+_LOCK = ('[[package]]\nname = "demo"\nversion = "1.2.3"\n'
+         'source = { registry = "https://pypi.org/simple" }\n')
+
+
 def _data() -> dict[str, object]:
     return {"schema": 2, "reviews": [{"id": "verilator", "tool": "Verilator", "subject": "release",
                                       "reviewed": ["1.2.3"], "owners": [
@@ -37,7 +41,7 @@ def _files(data: dict[str, object] | None = None) -> dict[str, str]:
             devtools.RECORD: ("# Licences\n\n" + devtools.HEADING + "\n" + devtools.BEGIN + "\n"
                              + body + devtools.END + "\n#### Other\n\nUntouched 9.9.9.\n"),
             ".github/workflows/a.yml": "steps:\n  - uses: example/action@" + "a" * 40 + " # v1.2.3\n",
-            "tools/uv.lock": '[[package]]\nname = "demo"\nversion = "1.2.3"\n',
+            "tools/uv.lock": _LOCK,
             devtools.HOOK_CONFIG: "repos: []\n", devtools.HOOK_CONSTRAINTS: "# no pin\n",
             devtools.HOOK_BUILD_CONSTRAINTS: "# no pin\n"}
 
@@ -113,7 +117,7 @@ def _markers_and_missing_sources_fail_closed() -> None:
 
 def _owner_readers_cover_every_supported_identity() -> None:
     commit = "a" * 40
-    files = {"tools/uv.lock": '[[package]]\nname = "demo"\nversion = "1.2.3"\n',
+    files = {"tools/uv.lock": _LOCK,
              "tools/pyproject.toml": '[project]\nrequires-python = "==3.14.7"\n'
                                        '[tool.uv]\nrequired-version = "==1.2.3"\n',
              "tools/opam/x.lock": 'installed: ["demo.1.2.3"]\n'
@@ -150,6 +154,20 @@ def _owner_readers_cover_every_supported_identity() -> None:
                 ensure(bool(reader.faults), "an owner refusal must retain its diagnostic")
             else:
                 raise AssertionError(f"missing {kind} source passed")
+
+
+def _uv_inventory_is_total() -> None:
+    files = _files()
+    local = '[[package]]\nname = "freehold-tools"\nversion = "0"\nsource = { virtual = "." }\n'
+    _expected, faults = _inspect({**files, devtools.UV_LOCK: local + _LOCK})
+    ensure(not faults, f"the virtual root needs no upstream review: {faults!r}")
+    indirect = _LOCK.replace('"demo"', '"indirect"')
+    _expected, faults = _inspect({**files, devtools.UV_LOCK: _LOCK + indirect})
+    ensure(len(faults) == 1 and "indirect" in faults[0], f"unreviewed package passed: {faults!r}")
+    for changed in (local, _LOCK + _LOCK, _LOCK.replace("pypi.org", "elsewhere.invalid"),
+                    _LOCK + local.replace("freehold-tools", "indirect")):
+        _expected, faults = _inspect({**files, devtools.UV_LOCK: changed})
+        ensure(bool(faults), f"ambiguous or unsupported package inventory passed: {changed}")
 
 
 def _hook_and_pip_inventory_still_require_reviews() -> None:
@@ -277,7 +295,8 @@ def _verilator_review_binding_preserves_retired_rule_refusals() -> None:
     data = _data()
     reviews = cast("list[dict[str, object]]", data["reviews"])
     reviews[0]["owners"] = [{"kind": "assign", "path": "tools/vos/cli/rtl.py",
-                              "key": "VERILATOR_PIN"}]
+                              "key": "VERILATOR_PIN"},
+                             {"kind": "uv", "path": devtools.UV_LOCK, "key": "demo"}]
     files = {**_files(data), "tools/vos/cli/rtl.py": 'VERILATOR_PIN = "1.2.3"\n'}
     expected, faults = _inspect(files)
     ensure(expected == files[devtools.RECORD] and not faults,
@@ -524,6 +543,7 @@ def cases() -> list[Case]:
             Case("shape-and-template-membership-fail-closed", _shape_and_template_membership_fail_closed),
             Case("markers-and-missing-sources-fail-closed", _markers_and_missing_sources_fail_closed),
             Case("owner-readers-cover-every-supported-identity", _owner_readers_cover_every_supported_identity),
+            Case("all-locked-packages-need-review", _uv_inventory_is_total),
             Case("hook-and-pip-inventory-still-require-reviews", _hook_and_pip_inventory_still_require_reviews),
             Case("hook-yaml-population-and-source-policy", _hook_yaml_population_and_source_policy),
             Case("view-preserves-unrelated-document-bytes", _view_preserves_unrelated_document_bytes),
