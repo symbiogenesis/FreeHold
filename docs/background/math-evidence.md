@@ -1035,7 +1035,7 @@ Sorted reference payload SHA-256: `23b690105f12b96f3ef7a997cf508a5b775e70bcaf077
 | [tools/vos/copy_package_sources.py](../../tools/vos/copy_package_sources.py) | `11447686c89a1869af3378cf1b96857eee3e79f1d7d231769583026f037efd0c` |
 | [tools/vos/corpus.py](../../tools/vos/corpus.py) | `b52229b7d59009b03abb993b63f153d60c3b14b7d385d9e6969bb55d07bcae85` |
 | [tools/vos/device_registers.py](../../tools/vos/device_registers.py) | `fd512596e3668e83a6fd14250961fb0605241c0f9712539f036628c496316e5b` |
-| [tools/vos/device_regs.py](../../tools/vos/device_regs.py) | `4eb23c63bcd99a9b19be50f4ced5ce1101bd2c426669f1a33a0cb7763db2d0bb` |
+| [tools/vos/device_regs.py](../../tools/vos/device_regs.py) | `1f18c6345ac4975efea4fd3718e3affa35ea7d895318605ababc3f7dce06905d` |
 | [tools/vos/env.py](../../tools/vos/env.py) | `35f0447d88808e612c44b59c07f0981aeff10e5af28578cc787b4d785f1f2154` |
 | [tools/vos/jsonc.py](../../tools/vos/jsonc.py) | `b2eec47f4fe73284e7cd69799c8b0405053e79a4bed146faa2fabd4d320f0d7a` |
 | [tools/vos/jsonutil.py](../../tools/vos/jsonutil.py) | `651b6cf84e7e3d3af970df71a286b5c700eea9b2b1b88f2db7dd44f572bfd8e5` |

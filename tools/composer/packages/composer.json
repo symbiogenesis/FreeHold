@@ -272,7 +272,7 @@
     },
     {
       "path": "tools/vos/device_regs.py",
-      "sha256": "4eb23c63bcd99a9b19be50f4ced5ce1101bd2c426669f1a33a0cb7763db2d0bb"
+      "sha256": "1f18c6345ac4975efea4fd3718e3affa35ea7d895318605ababc3f7dce06905d"
     },
     {
       "path": "tools/vos/dialect.py",

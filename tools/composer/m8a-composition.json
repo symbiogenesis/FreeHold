@@ -52,7 +52,7 @@
         },
         {
           "path": "tools/vos/device_regs.py",
-          "sha256": "4eb23c63bcd99a9b19be50f4ced5ce1101bd2c426669f1a33a0cb7763db2d0bb"
+          "sha256": "1f18c6345ac4975efea4fd3718e3affa35ea7d895318605ababc3f7dce06905d"
         },
         {
           "path": "tools/vos/env.py",
@@ -173,7 +173,7 @@
         },
         {
           "path": "tools/vos/device_regs.py",
-          "sha256": "4eb23c63bcd99a9b19be50f4ced5ce1101bd2c426669f1a33a0cb7763db2d0bb"
+          "sha256": "1f18c6345ac4975efea4fd3718e3affa35ea7d895318605ababc3f7dce06905d"
         },
         {
           "path": "tools/vos/dialect.py",
@@ -670,7 +670,7 @@
         },
         {
           "path": "tools/vos/device_regs.py",
-          "sha256": "4eb23c63bcd99a9b19be50f4ced5ce1101bd2c426669f1a33a0cb7763db2d0bb"
+          "sha256": "1f18c6345ac4975efea4fd3718e3affa35ea7d895318605ababc3f7dce06905d"
         },
         {
           "path": "tools/vos/dialect.py",
@@ -879,7 +879,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/copy-service.json",
-        "sha256": "15c51a5a9fb5f192a9e91619460d45f3105a578c6bfd216254ec4310b20f84b5"
+        "sha256": "3222235658168f75f6fcee579c35b5cffeb06e02d6df24ea44afb16c29cb24c6"
       },
       "artifact_slot": "copy-service-artifact",
       "entry": null,
@@ -1166,7 +1166,7 @@
         },
         {
           "path": "tools/vos/device_regs.py",
-          "sha256": "4eb23c63bcd99a9b19be50f4ced5ce1101bd2c426669f1a33a0cb7763db2d0bb"
+          "sha256": "1f18c6345ac4975efea4fd3718e3affa35ea7d895318605ababc3f7dce06905d"
         },
         {
           "path": "tools/vos/dialect.py",
@@ -1363,7 +1363,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/composer.json",
-        "sha256": "ecd97493ccf7e42f73abc252d93f9119ac572d595c53e670f1a102f2eaaff16f"
+        "sha256": "d5a8971519a8ba0ea19f84f34df59e1f37ac0a058f2e7065d409a8362fd59125"
       },
       "artifact_slot": "composer-artifact",
       "entry": null,
@@ -1490,7 +1490,7 @@
         },
         {
           "path": "tools/vos/device_regs.py",
-          "sha256": "4eb23c63bcd99a9b19be50f4ced5ce1101bd2c426669f1a33a0cb7763db2d0bb"
+          "sha256": "1f18c6345ac4975efea4fd3718e3affa35ea7d895318605ababc3f7dce06905d"
         },
         {
           "path": "tools/vos/dialect.py",
@@ -1587,7 +1587,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/admission.json",
-        "sha256": "f99c10d2dbd9cc19069bef24f3656f2504c3e3d2e82bcee3dc30be2bd61b632a"
+        "sha256": "db6af2b6ac706421d0ab052c698e564b238060cb5e5d0ea34bf8c8fc571be22b"
       },
       "artifact_slot": "admission-artifact",
       "entry": null,
