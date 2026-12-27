@@ -1016,6 +1016,23 @@ and [the common verdicts](vos/seeded.py).
 
 `seed`'s three subcommands reflect their compilation cost: `seed coq` runs the prover on a Gallina file, `seed sail` compiles a small subset of Sail files for an oracle spec, and `seed properties` re-emits and recompiles the full C simulator. **`run.py seed properties` temporarily mutates `model/` in place**, verifying byte-for-byte restoration after each mutant and rebuilding the lane's build tree before exiting. **Nothing else may read or write the checkout while `seed properties` runs**, or concurrent `git add`, `check.py`, or `selftest` invocations will observe a mutated `model/` tree.
 
+## Generated host tests
+
+The development environment includes Hypothesis. The
+[test helper](tests/harness.py#run_generated) runs explicit examples first,
+generates a bounded deterministic sample and shrinks failures. A private
+temporary directory isolates its cache. Keep a minimized failure as an explicit
+regression when repairing the implementation.
+
+- Run `python tools/run.py test --only test_schema` for
+  [schema comparisons](tests/test_schema.py#_generated_comparisons). Both
+  adapter paths must preserve the Python oracle's decisions and ordered
+  diagnostics after a referenced definition changes.
+- Run `python tools/run.py test --only test_package_admission` for
+  [generation histories](tests/test_package_admission.py#_generated_histories).
+  The last committed subject determines reuse after restoration. The tests
+  vary location, source, policy and failures and check which verifiers ran.
+
 ## JSON Schema validation
 
 [The shared validator](vos/schema.py) accepts eligible Draft 2020-12 data
