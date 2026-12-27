@@ -4,6 +4,7 @@
 import re
 from typing import Final
 
+from vos import holdfast_clight_instance
 from vos.holdfast_clight import _ASSUMPTIONS, _DUMP, Record, _match
 from vos.holdfast_clight_caller import _POINTER
 from vos.holdfast_clight_read import _CALL_ASSUMPTIONS
@@ -182,7 +183,8 @@ def verify_success(report: Record, handoff: Record, dump: bytes) -> None:
             _match(report[group], {
                 "proof_source_sha256": source, "binding_sha256": binding, "unit_sha256": {unit: generated},
                 "nodes_sha256": digest, "additional_operations": _operations(group, nodes, text),
-                "theorem_assumptions": _theorem_assumptions(group), "statement_sha256": _STATEMENTS[group],
+                "theorem_assumptions": holdfast_clight_instance.assumptions(handoff, _theorem_assumptions(group)),
+                "statement_sha256": _STATEMENTS[group],
                 **dict.fromkeys(positive, True), **dict.fromkeys([*negative, "external_call_laws_proved"], False),
                 **({"nodes": nodes} if group == "publication" else {}),
             }, f"{group} proof audit")

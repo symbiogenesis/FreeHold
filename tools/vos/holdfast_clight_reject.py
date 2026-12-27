@@ -3,6 +3,7 @@
 
 from typing import Final
 
+from vos import holdfast_clight_instance
 from vos.holdfast_clight import _ASSUMPTIONS, _VALIDATOR, Record, _match, _registers, _temporary
 from vos.holdfast_clight_caller import _POINTER
 from vos.holdfast_clight_read import _CALL_ASSUMPTIONS
@@ -172,13 +173,13 @@ def verify_rejections(report: Record, handoff: Record, dump: bytes) -> None:
         _match(report["rejections"], {
             "proof_source_sha256": handoff["source_closure"]["tools/toolchain/PacketClightReject.v"],
             "binding_sha256": _BINDING, "unit_sha256": {"PacketClightReject.v": _UNIT},
-            "statement_sha256": _STATEMENTS, "theorem_assumptions": {
+            "statement_sha256": _STATEMENTS, "theorem_assumptions": holdfast_clight_instance.assumptions(handoff, {
                 "observed_invalidate": [], "observed_validator_params": [], "observed_rejections": [],
                 "observed_rejection_operations": [], "reject_operation_types": _ASSUMPTIONS,
                 "fresh_result": _ASSUMPTIONS, "rejection_result": _ASSUMPTIONS,
                 "invalidation_execution": _CALL_ASSUMPTIONS, "rejection_execution": _CALL_ASSUMPTIONS,
                 "validator_entry": _POINTER, "framing_to_rejection": _CALL_ASSUMPTIONS,
-            },
+            }),
             "nodes_sha256": digest, "additional_operations": operations,
             "changed_checksum_error_refused": True, "shifted_permission_refused": True,
             "framing_to_rejection_proved": True, "success_exit_proved": False, "external_call_laws_proved": False,
