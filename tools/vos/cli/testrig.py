@@ -766,7 +766,15 @@ def cmd_carry(args: argparse.Namespace) -> int:
 
 def cmd_bmc(args: argparse.Namespace) -> int:
     """Print the bounded model-checking smoke plan (`[vos/bmc.py](../bmc.py)`) and validate its scope."""
-    del args
+    if args.udb_wheel is not None:
+        from vos import bmc_udb
+
+        try:
+            checked = bmc_udb.check_wheel(args.udb_wheel)
+        except (KeyError, OSError, ValueError) as exc:
+            print(f"FAIL UDB encodings: {exc}")
+            return 1
+        print(f"ok UDB encodings: {checked} standard RV64 forms match the Sail dialect")
     _rule("the predicate (R-15-094: bounded-depth evidence, the ground of no refinement)")
     print("  for the curated scalar core under a riscv-formal wrapper, with instruction")
     print("  and data memory responses unconstrained and reset held for the first cycle,")
@@ -1469,8 +1477,9 @@ def main(argv: list[str] | None = None) -> int:
 
     sub.add_parser("bmc-models", help="simulate replacement RVFI checks with Sail vectors"
                    ).set_defaults(run=cmd_bmc_models)
-    sub.add_parser("bmc", suggest_on_error=True, help="the bounded model-checking smoke this harness owes, as a "
-                   "plan; runs nothing").set_defaults(run=cmd_bmc)
+    plan = sub.add_parser("bmc", suggest_on_error=True, help="print the bounded model-checking smoke plan")
+    plan.add_argument("--udb-wheel", type=Path, help="also compare RV64 encoding fields with a local UDB wheel")
+    plan.set_defaults(run=cmd_bmc)
 
     args = parser.parse_args(argv)
     handler = cast("TestRigHandler", args.run)

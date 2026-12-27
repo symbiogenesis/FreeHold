@@ -1284,6 +1284,18 @@ An actual installation must pin and review the complete selected Yosys, solver a
 front-end closure and preserve applicable notices; this reading qualifies no core
 or generated netlist.
 
+### RV64 encoding data
+
+The optional [standard RV64 checks](docs/assurance/encoding-validation.md#standard-rv64-controls)
+read instruction YAML from the [riscv-udb 0.1.0a0 wheel](https://pypi.org/project/riscv-udb/0.1.0a0/#files)
+as data. The [reader](tools/vos/bmc_udb.py) pins its SHA-256 and the member set.
+The wheel's `NOTICE`, `REUSE.toml`, `LICENSE-BSD-3-Clause-Clear.txt` and the
+selected files' headers identify Qualcomm Technologies and BSD-3-Clause-Clear
+terms, which grant no patent license. The wheel also includes CC BY 4.0
+material outside this selection. No wheel, data files or Python modules are
+installed or redistributed. The [ACT4 test plan](https://riscv.github.io/riscv-arch-test/ctp.html)
+informs the authored register cases. No ACT4 source or fixtures are copied.
+
 ### Proof assistance design references
 
 The [portable proof workflow](docs/assurance/proof-assistance.md) adopts local
