@@ -189,7 +189,7 @@ binds both schema 2 exports, the copy-service proof report and the projected
 Rocq input by digest. The native replay reads those exact four files from
 the prepared pilot.
 
-FreeHold runs `check-native-ir --packet` and `--payload` and reprojects
+FreeHold runs `check-native-ir` with `--packet`, `--payload` and `--service` and reprojects
 each erased schema 2 client from the file used for execution. The
 [reader](../../../tools/vos/holdfast_native_ir.py) matches the source,
 erased program and projected Rocq digests, theorem names, empty assumption
@@ -207,8 +207,19 @@ pairs the `Submit` copy with the `Take` helper call at the same offset
 and count. When the ranges fit and staging is disjoint from both client
 ranges, every byte in the destination prefix matches the original
 source. A short stage on submission or short destination on retrieval
-traps before any write in that transfer. The surrounding queue transitions
-still need a proof.
+traps before any write in that transfer.
+
+The [service proof](https://github.com/symbiogenesis/HoldFast/blob/aa48543fece6fe04ce1ec7507e23d0523fdef050/docs/extensions/unified-source-contract.md#stage-0-service-control-flow)
+follows the request scan, generation changes, guards and queue updates
+through successful and refused calls. Its round trip uses slot zero and
+allows the source to change after submission. It assumes represented spans
+with cursors at their bases, the required rights and separation, a free
+tail for insertion and an accepted head without readers for removal.
+The [projection reader](../../../tools/vos/holdfast_native_service.py#verify_projection)
+checks the embedded slot definitions and the dispatch target and result
+register of each function. The [frame reader](../../../tools/vos/holdfast_native_service.py#verify_frames)
+checks reachability and call multiplicities against the executed program.
+The projection from IR to Rocq remains trusted.
 
 The [slot replay](https://github.com/symbiogenesis/HoldFast/blob/aa48543fece6fe04ce1ec7507e23d0523fdef050/docs/extensions/unified-source-contract.md#stage-0-copy-service-slots)
 projects the slot transitions, ring arithmetic, scalar limits, little-endian
@@ -326,6 +337,11 @@ early generation and empty-queue refusals before metadata access.
 For `Submit` and `Take`, missing, read-only and write-only metadata rights
 each cause refusal without a backing access or ring store. With both
 rights, metadata one byte short also refuses without these effects.
+The [service trial](../../../tools/vos/holdfast_native_copy.py#service_checks)
+checks live request membership at each queue distance and across all slot
+states. It crosses cursor wrap with a full payload, overwrites the caller's
+source before retrieval and checks the destination and every arena access.
+A reader or a short destination blocks retrieval.
 Additional packet cases exercise adjacent and overlapping spans in both
 orders, truncation, guard precedence, scrubbing and suffix preservation.
 

@@ -449,10 +449,13 @@ extend the same observer through the checksum return. The [decision replay](http
 follows the comparison in the calling validator and checks the scrubbed
 memory at entry to the checksum rejection block. The [header replay](https://github.com/symbiogenesis/HoldFast/blob/aa48543fece6fe04ce1ec7507e23d0523fdef050/tools/README.md#packet-clight-header)
 covers the length and disjointness checks, scrub, header reads, guards
-and all four error returns. FreeHold retains the observed
-operations, the inventory of conditional operation laws and excluded sites,
-proof identities, assumptions and refusal results. The compiler
-sources, instrumented executable, linked
+and all four error returns. The [compiler instance](https://github.com/symbiogenesis/HoldFast/blob/aa48543fece6fe04ce1ec7507e23d0523fdef050/tools/README.md#packet-compiler-instance)
+specializes `common/Events.v` in a private CompCert build. FreeHold retains
+the observed operation and instruction inventories, excluded sites, source
+and proof identities, assumptions and refusal results. The
+[protected histories](https://github.com/symbiogenesis/HoldFast/blob/aa48543fece6fe04ce1ec7507e23d0523fdef050/tools/README.md#protected-packet-histories)
+include the development simulator traces and their proof report. The
+modified compiler sources, instrumented executable, linked
 libraries and CompCert proof dependencies stay in native build storage
 under the [contained evaluation terms](#compcert-and-secomp).
 The full HoldFast sources, compiled parser, generated proofs and executables

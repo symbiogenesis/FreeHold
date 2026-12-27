@@ -657,8 +657,11 @@ through both returns on the frozen caller, including wrap, source mutation,
 generation changes and refusal. The [slot replay](tools/vos/holdfast_native_slots.py)
 checks reclamation and both metadata updates between transfer and cursor
 update. The [native reader](tools/vos/holdfast_native_ir.py) binds the
-packet and payload proofs to the same erased schema 2 programs used for
-execution. Establish general termination and refinement, then measure
+packet, payload and service proofs to the same erased schema 2 programs
+used for execution. The [service checks](tools/vos/holdfast_native_copy.py#service_checks)
+compare live request scans and a staged round trip across cursor wrap,
+including an overwrite of the original source. Establish general
+termination and refinement, then measure
 physical stack use separately from the IR frame bounds.
 Q25dh needs the checked IR interpretation and qualified Q35p/Q35b inputs
 before proving native selection and linkage. Keep the direct backend and
@@ -756,16 +759,25 @@ checks the header writes, the payload loop, release of the temporary
 descriptors and publication of the returned view. The
 [operation reader](tools/vos/holdfast_clight_coverage.py#verify_coverage)
 joins the five conditional returns to the observed builtin types, call
-premises and memory effects. Supply the installed entry memory, establish
-the external operation laws and bind the symbols and instructions to the
-installed image.
+premises and memory effects. The [instance reader](tools/vos/holdfast_clight_instance.py#verify_instance)
+checks the [specialized dispatcher](https://github.com/symbiogenesis/HoldFast/blob/aa48543fece6fe04ce1ec7507e23d0523fdef050/tools/README.md#packet-compiler-instance)
+against those same operations and the complete observed functions. Its
+entry proof assumes successful preparation of fresh blocks with coherent
+backing bytes and a writable result. Derive these premises from the installed
+caller and show that the installed compiler and machine implement the
+observed operations, symbol bindings and memory effects.
 
 The [portable Sail reader](tools/vos/holdfast_packet_memory.py#verify)
 checks the order of descriptor loads, arena accesses and result stores
 alongside checksum returns on every first-slice call. Success writes a
 writable view before clearing its write bit. Keep the result private
-until return. These calls use the development harness. The protected
-entry replay covers truncation, short spans and overlap.
+until return. These calls use the development harness. For the protected
+entry, the [history reader](tools/vos/holdfast_packet_history.py#verify)
+starts with the caller's capabilities and follows every retired instruction
+through the guard and return. It checks control flow, register values,
+bounds, stack frames and ordered memory effects against Sail for descriptor
+truncation and every first-slice scenario. Readiness requires the executable
+digest to match the selected fixed package. The harness still shares PCC.
 
 **Copy service.** The [placement check](tools/composer/README.md#retained-copy-service-development-bytes)
 matches the ELF, executable extent and public ABI offsets to the target
@@ -787,6 +799,8 @@ The standalone copy-service recipe at `569951b7` passes strict C17 syntax and re
 <!-- holdfast-pin:q25bb:start -->
 At `aa48543`, Q25bb reproduces the 9 frozen `498127d6` preparation outputs and passes strict C17 syntax. All 16 ELFs, normalized Sail traces and 5 native-to-target exits match `5a30781`. The service matches both fixed placements at 5,436 RX bytes and 8 public ABI offsets. The local trial replays all 15 copy-service laws and 111 package claims with zero assumptions. The same AArch64 caller object replays at both provider layouts. Independently regenerated locks match their receipts, and the old lock refuses the reordered provider. The revised purecap adapter footprint check passes CompCert 3.17 replay and catches all 7 footprint fault controls. The reviewed extent-disjointness lowering changes the adapted C and assembly; the frozen service and caller observations and independent footprint controls still match. [Copy-service development replay at `aa48543`](docs/implementation/retained-evidence/holdfast-q25bb-pin-aa48543-20261224/manifest.json), SHA256 `ceb4ef35d0a3c2595290ca6415aec4cfdd4f1c7dc7c7e20aca1b1283430b8a6e`.
 <!-- holdfast-pin:q25bb:end -->
+
+[Prior copy-service development replay at `aa48543`](docs/implementation/retained-evidence/holdfast-q25bb-pin-aa48543-20261224/manifest.json), SHA256 `ceb4ef35d0a3c2595290ca6415aec4cfdd4f1c7dc7c7e20aca1b1283430b8a6e`.
 
 [Prior copy-service development replay at `5a30781`](docs/implementation/retained-evidence/holdfast-q25bb-pin-5a30781-20261221/manifest.json), SHA256 `9ec8d57b6118a5c989bf81d610c0e175aec280f2071bd5fe5f6748df0c24003c`.
 

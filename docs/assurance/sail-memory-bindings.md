@@ -336,11 +336,11 @@ inventories, the producer clauses, and the two focused check logs. The
 [`5a30781` handoff](../implementation/retained-evidence/holdfast-q35-5a30781-20261221/manifest.json),
 SHA256 `5d982e0fde22bb33bf94750e945248de717f067cab5318f82e0fbf3045582420`,
 includes the [BF16 guard repair](../implementation/upstream-adoption.md#bf16-widening-legality).
-The native handoff at `aa48543` covers the vector legality checks, WFI and
-WRS completion and BF16 disassembly. The reader checks that historical
-preflight separately from the current preflight and
-[paired emulator emission](#paired-emulator-emission) for the new IO route
-and UART. The private caller and Stage 0 results apply to
+The [`aa48543` handoff](../implementation/retained-evidence/holdfast-q35-aa48543-20261224/manifest.json),
+SHA256 `44ba5da827ee5d976879c1da4b63c277c749265d7988f08f35bbefe7060ee857`, covers the vector legality checks, WFI and WRS
+completion and BF16 disassembly. The current handoff checks the emitter
+preflight for the IO route and UART. The [paired emulator emission](#paired-emulator-emission)
+and the historical private caller have separate input identities. The private caller and Stage 0 results apply to
 the earlier term. The historical
 prerequisite strings predate the F-480 review act. The named
 floating-point classification is now landed under [R-06-011](../requirements-register.md#6-trusted-computing-base)
