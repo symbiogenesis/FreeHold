@@ -154,6 +154,38 @@ def cmd_replay_copy(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_probe_roster(args: argparse.Namespace) -> int:
+    from vos import dialect, roster_target
+
+    try:
+        result = roster_target.run(corpus.find_root(), env.load().lane_root, args.build, args.ccomp,
+                                   args.out, build_source=args.build_source, openssl_root=args.openssl_root)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        print(f"FAIL boot probe-roster: {error}")
+        return 2
+    except (RuntimeError, ValueError, dialect.AsmError) as error:
+        print(f"FAIL boot probe-roster: {error}")
+        return 1
+    print(json.dumps(result, indent=2))
+    return 0
+
+
+def cmd_verify_roster(args: argparse.Namespace) -> int:
+    from vos import dialect, roster_signature
+
+    try:
+        result = roster_signature.run(corpus.find_root(), env.load().lane_root, args.build, args.build_source,
+                                      args.capture, args.report_sha256, args.out)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        print(f"FAIL boot verify-roster: {error}")
+        return 2
+    except (RuntimeError, ValueError, KeyError, TypeError, dialect.AsmError) as error:
+        print(f"FAIL boot verify-roster: {error}")
+        return 1
+    print(json.dumps(result, indent=2))
+    return 0
+
+
 def cmd_measure_copy(args: argparse.Namespace) -> int:
     from vos import copy_measurement, dialect
 
@@ -331,6 +363,22 @@ def main(argv: list[str] | None = None) -> int:
     replay.add_argument("--out", metavar="DIR", required=True,
                         help="fresh checkout-relative directory under out/")
     replay.set_defaults(run=cmd_replay_copy)
+    probe = sub.add_parser("probe-roster", suggest_on_error=True,
+                           help="capture and replay a signed scalar development image on focused Sail")
+    probe.add_argument("--build", type=Path, required=True, help="focused simulator output directory")
+    probe.add_argument("--build-source", type=Path, help="original checkout for a shared simulator")
+    probe.add_argument("--openssl-root", type=Path, help="verified OpenSSL installation")
+    probe.add_argument("--ccomp", type=Path, required=True, help="qualified contained compiler")
+    probe.add_argument("--out", required=True, help="fresh checkout-relative directory under out/")
+    probe.set_defaults(run=cmd_probe_roster)
+    verify = sub.add_parser("verify-roster", suggest_on_error=True,
+                            help="verify a pinned roster capture's ML-DSA signature and payload on target")
+    verify.add_argument("--build", type=Path, required=True, help="focused simulator output directory")
+    verify.add_argument("--build-source", type=Path, help="original checkout for a shared simulator")
+    verify.add_argument("--capture", required=True, help="output directory from probe-roster")
+    verify.add_argument("--report-sha256", required=True, help="independent SHA-256 from probe-roster")
+    verify.add_argument("--out", required=True, help="fresh checkout-relative directory under out/")
+    verify.set_defaults(run=cmd_verify_roster)
     measure = sub.add_parser("measure-copy", suggest_on_error=True,
                              help="measure timed copy-service bursts and executable slot debits on Sail")
     measure.add_argument("--build", type=Path, required=True, help="focused simulator output directory")
