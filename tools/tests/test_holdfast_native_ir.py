@@ -587,31 +587,25 @@ def _client_proof_identity() -> None:
 
 
 def _service_identity() -> None:
-    baseline = ROOT / holdfast_pin.EVIDENCE_REL / "holdfast-native-ir-aa48543-20261224"
+    baseline = ROOT / holdfast_pin.EVIDENCE_REL / "holdfast-native-ir-36bfa91-20261227"
     observations = holdfast_native_ir._json(read_record(baseline / "native-observations.json"), "native fixture")
     inputs = holdfast_native_ir._json(read_record(baseline / "input-bindings.json"), "native bindings")
     sources = inputs["sources_sha256"]
     clients = {name: client["proof_erasure"] for name, client in observations["clients"].items()}
-    previous = observations["client_proofs"]
-    report: dict[str, Any] = {
-        "accepted": True, "scope": "stage0-schema2-service-replay", "production_admission": False,
-        "source_sha256": sources["examples/copy_service.hf"],
-        "erased_ir_sha256": clients["copy_service"]["erased_ir_sha256"],
-        "projection_sha256": holdfast_native_service.PROJECTION, "axioms": [],
-        "functions": list(holdfast_native_service.FUNCTIONS),
-        "theorems": [name for unit in holdfast_native_service.UNITS.values() for name in unit],
-    }
+    current = observations["client_proofs"]
+    report = current["service"]
+    previous = {name: proof for name, proof in current.items() if name != "service"}
     latest = holdfast_handoff_census.PACKET_INSTANCE_REVISION
 
     def check(reports: object, revision: str = latest) -> dict[str, object]:
         return holdfast_native_ir._client_proofs(reports, sources, clients, revision)
 
-    current = previous | {"service": report}
+    ensure(inputs["holdfast_revision"] == latest, "wrong service proof fixture")
     ensure(check(current)["service_theorems"] == 20 and len(report["functions"]) == 19,
            "service theorem or function coverage changed")
     for revision in (latest, "b" * 40):
         _reject_execution(lambda rev=revision: check(previous, rev), "proof inventory")
-    _reject_execution(lambda: check(current, inputs["holdfast_revision"]), "proof inventory")
+    _reject_execution(lambda: check(current, holdfast_handoff_census.PACKET_SUCCESS_REVISION), "proof inventory")
     for key, replacement in (
         ("scope", previous["payload"]["scope"]), ("axioms", ["unproved"]), ("accepted", 1),
         ("production_admission", True), ("projection_sha256", observations["slot_replay"]["projection_sha256"]),
@@ -623,7 +617,7 @@ def _service_identity() -> None:
 
 
 def _service_dispatch() -> None:
-    baseline = ROOT / holdfast_pin.EVIDENCE_REL / "holdfast-native-ir-aa48543-20261224"
+    baseline = ROOT / holdfast_pin.EVIDENCE_REL / "holdfast-native-ir-36bfa91-20261227"
     observations = holdfast_native_ir._json(read_record(baseline / "native-observations.json"), "native fixture")
     frames = observations["call_frames"]["copy_service"]
     holdfast_native_service.verify_frames(frames)
@@ -704,9 +698,12 @@ def _retained_execution(suffix: str, digest: str, *, boundaries: bool) -> None:
         for directory in (native, run):
             copy_records(source / directory, evidence / directory)
         (evidence / packet).mkdir()
-        for name in ("manifest.json", "verifiedos-handoff.json.gz", "handoff-verify.json", "qualification.json.gz"):
-            (evidence / packet / name).write_bytes(read_record(source / packet / name))
         bindings = _read(evidence / native / "input-bindings.json")
+        members = ["manifest.json", "verifiedos-handoff.json.gz", "handoff-verify.json", "qualification.json.gz"]
+        if holdfast_handoff_census.requires_packet_decision(bindings["holdfast_revision"]):
+            members.append("pilot-review.json")
+        for name in members:
+            (evidence / packet / name).write_bytes(read_record(source / packet / name))
         for rel in bindings["reviewed_verifiedos_inputs_sha256"]:
             (root / rel).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(ROOT / rel, root / rel)
@@ -784,6 +781,14 @@ def _retained_execution(suffix: str, digest: str, *, boundaries: bool) -> None:
                 mutated["development_execution"]["copy_entry_authority"]["Take"][-1] = "accepted"
                 sha = _retarget_member(manifest, "verification.json", json.dumps(mutated).encode())
                 _reject_execution(lambda: verify(sha), "coverage")
+            if holdfast_handoff_census.requires_packet_instance(revision):
+                ensure(result["copy_service"] == live["development_execution"]["copy_service"], "missing service evidence")
+                for name, field in (("live_id", "trace_sha256"), ("round_trip", "cases_sha256"),
+                                    ("round_trip", "arena_accesses_sha256")):
+                    altered = deepcopy(live)
+                    altered["development_execution"]["copy_service"][name][field] = "0" * 64
+                    sha = _retarget_member(manifest, "verification.json", json.dumps(altered).encode())
+                    _reject_execution(lambda s=sha: verify(s), "coverage")
             if "copy_trial" in live["development_execution"]:
                 ensure(result["copy_trial"] == live["development_execution"]["copy_trial"], "copy campaign not checked")
                 for key in ("copy_trial", "copy_transitions"):
@@ -823,6 +828,8 @@ def _retained_execution(suffix: str, digest: str, *, boundaries: bool) -> None:
 
 
 def _execution_receipts() -> None:
+    _retained_execution("36bfa91-20261227", "60667823abcb06ae2e0c25d51846258e51ffd7ea20043b4dc98f7d076d1caea0",
+                        boundaries=True)
     _retained_execution("ad7cbdb-20261212", "3e0af8ccc1f3b31b2fedf8827e329cc8236ac8cb22b0f0fbe503d6a5f573ebd7",
                         boundaries=False)
     _retained_execution("6bd3175-20261213", "935b581e873815bdf6fab08248e4fe64678f4821910c2d7196a31be340a8cfae",
