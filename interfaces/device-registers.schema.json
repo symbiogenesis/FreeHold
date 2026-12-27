@@ -11,7 +11,7 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["htif"],
-      "properties": {"htif": {"$ref": "#/$defs/device"}}
+      "properties": {"htif": {"$ref": "#/$defs/wideDevice"}}
     },
     "reviewed_functions": {
       "type": "object",
@@ -26,7 +26,14 @@
     "devices": {
       "type": "object",
       "propertyNames": {"$ref": "#/$defs/name"},
-      "additionalProperties": {"$ref": "#/$defs/device"}
+      "properties": {"uart": {"$ref": "#/$defs/device"}},
+      "additionalProperties": {"$ref": "#/$defs/wideDevice"}
+    },
+    "wideDevice": {
+      "$ref": "#/$defs/device",
+      "properties": {
+        "registers": {"items": {"properties": {"offset": {"multipleOf": 8}}}}
+      }
     },
     "device": {
       "type": "object",
@@ -47,7 +54,7 @@
       "required": ["name", "offset", "access", "repeat", "bindings", "fields", "views"],
       "properties": {
         "name": {"$ref": "#/$defs/name"},
-        "offset": {"type": "integer", "minimum": 0, "multipleOf": 8},
+        "offset": {"type": "integer", "minimum": 0, "multipleOf": 4},
         "access": {"enum": ["ro", "wo", "rw", "command"]},
         "repeat": {"$ref": "#/$defs/text"},
         "bindings": {"$ref": "#/$defs/bindings"},

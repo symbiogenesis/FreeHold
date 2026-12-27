@@ -4,7 +4,7 @@
 from pathlib import Path
 from typing import Final
 
-from vos import python_dependencies, sailbundle
+from vos import device_registers, python_dependencies, sailbundle
 
 C_FILES: Final = (
     "src/package_unit.c", "src/copy_service.c", "src/target_layout.c",
@@ -15,8 +15,7 @@ ADAPTERS: Final = ("src/atomic_target.s", "src/notification_target.s")
 DATA_INPUTS: Final = (
     "interfaces/ring-reference.json", "interfaces/device-registers.json",
     "interfaces/device-registers.schema.json", "model/config/verifiedos.json",
-    sailbundle.BUNDLE, "model/model/sys/platform.sail", "model/model/sys/rot.sail",
-    "model/model/sys/block_device.sail", "tools/pyproject.toml", "tools/uv.lock",
+    sailbundle.BUNDLE, *device_registers.MODEL_SOURCES, "tools/pyproject.toml", "tools/uv.lock",
 )
 ENTRYPOINTS: Final = ("tools/vos/copy_package.py", "tools/vos/cli/copy_service.py")
 

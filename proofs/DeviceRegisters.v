@@ -52,7 +52,10 @@ Definition boot_control_slot_offset : N := 8.
 Definition boot_control_attempts_offset : N := 16.
 Definition boot_control_release_offset : N := 24.
 (* boot_rom: memory. *)
-(* uart: external. *)
+(* uart: registers. *)
+Definition uart_status_offset : N := 20.
+Definition uart_rdata_offset : N := 24.
+Definition uart_wdata_offset : N := 28.
 (* blkdev: registers. *)
 Definition blkdev_version_offset : N := 0.
 Definition blkdev_block_bytes_offset : N := 8.
@@ -321,6 +324,70 @@ Definition boot_control_release_value_get (word : N) : N :=
 Theorem boot_control_release_value_correct : forall word : N,
   boot_control_release_value_get word = declared_extract word boot_control_release_value_shift boot_control_release_value_width.
 Proof. exact (fun word => shift_mask_correct word boot_control_release_value_shift boot_control_release_value_width). Qed.
+
+Definition uart_status_txfull_shift : N := 0.
+Definition uart_status_txfull_width : N := 1.
+Definition uart_status_txfull_get (word : N) : N :=
+  N.land (N.shiftr word 0) 1.
+Theorem uart_status_txfull_correct : forall word : N,
+  uart_status_txfull_get word = declared_extract word uart_status_txfull_shift uart_status_txfull_width.
+Proof. exact (fun word => shift_mask_correct word uart_status_txfull_shift uart_status_txfull_width). Qed.
+
+Definition uart_status_rxfull_shift : N := 1.
+Definition uart_status_rxfull_width : N := 1.
+Definition uart_status_rxfull_get (word : N) : N :=
+  N.land (N.shiftr word 1) 1.
+Theorem uart_status_rxfull_correct : forall word : N,
+  uart_status_rxfull_get word = declared_extract word uart_status_rxfull_shift uart_status_rxfull_width.
+Proof. exact (fun word => shift_mask_correct word uart_status_rxfull_shift uart_status_rxfull_width). Qed.
+
+Definition uart_status_txempty_shift : N := 2.
+Definition uart_status_txempty_width : N := 1.
+Definition uart_status_txempty_get (word : N) : N :=
+  N.land (N.shiftr word 2) 1.
+Theorem uart_status_txempty_correct : forall word : N,
+  uart_status_txempty_get word = declared_extract word uart_status_txempty_shift uart_status_txempty_width.
+Proof. exact (fun word => shift_mask_correct word uart_status_txempty_shift uart_status_txempty_width). Qed.
+
+Definition uart_status_txidle_shift : N := 3.
+Definition uart_status_txidle_width : N := 1.
+Definition uart_status_txidle_get (word : N) : N :=
+  N.land (N.shiftr word 3) 1.
+Theorem uart_status_txidle_correct : forall word : N,
+  uart_status_txidle_get word = declared_extract word uart_status_txidle_shift uart_status_txidle_width.
+Proof. exact (fun word => shift_mask_correct word uart_status_txidle_shift uart_status_txidle_width). Qed.
+
+Definition uart_status_rxidle_shift : N := 4.
+Definition uart_status_rxidle_width : N := 1.
+Definition uart_status_rxidle_get (word : N) : N :=
+  N.land (N.shiftr word 4) 1.
+Theorem uart_status_rxidle_correct : forall word : N,
+  uart_status_rxidle_get word = declared_extract word uart_status_rxidle_shift uart_status_rxidle_width.
+Proof. exact (fun word => shift_mask_correct word uart_status_rxidle_shift uart_status_rxidle_width). Qed.
+
+Definition uart_status_rxempty_shift : N := 5.
+Definition uart_status_rxempty_width : N := 1.
+Definition uart_status_rxempty_get (word : N) : N :=
+  N.land (N.shiftr word 5) 1.
+Theorem uart_status_rxempty_correct : forall word : N,
+  uart_status_rxempty_get word = declared_extract word uart_status_rxempty_shift uart_status_rxempty_width.
+Proof. exact (fun word => shift_mask_correct word uart_status_rxempty_shift uart_status_rxempty_width). Qed.
+
+Definition uart_rdata_byte_shift : N := 0.
+Definition uart_rdata_byte_width : N := 8.
+Definition uart_rdata_byte_get (word : N) : N :=
+  N.land (N.shiftr word 0) 255.
+Theorem uart_rdata_byte_correct : forall word : N,
+  uart_rdata_byte_get word = declared_extract word uart_rdata_byte_shift uart_rdata_byte_width.
+Proof. exact (fun word => shift_mask_correct word uart_rdata_byte_shift uart_rdata_byte_width). Qed.
+
+Definition uart_wdata_byte_shift : N := 0.
+Definition uart_wdata_byte_width : N := 8.
+Definition uart_wdata_byte_get (word : N) : N :=
+  N.land (N.shiftr word 0) 255.
+Theorem uart_wdata_byte_correct : forall word : N,
+  uart_wdata_byte_get word = declared_extract word uart_wdata_byte_shift uart_wdata_byte_width.
+Proof. exact (fun word => shift_mask_correct word uart_wdata_byte_shift uart_wdata_byte_width). Qed.
 
 Definition blkdev_version_value_shift : N := 0.
 Definition blkdev_version_value_width : N := 64.

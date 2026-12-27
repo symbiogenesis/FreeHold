@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
 
-from vos import jsonc, sailbundle, socmap
+from vos import device_regs, jsonc, sailbundle, socmap
 from vos.jsonc import Json
 from vos.jsonutil import unique_object
 from vos.schema import validate
@@ -26,6 +26,8 @@ PROOF_ARTIFACT = "proofs/DeviceRegisters.v"
 RTL_ARTIFACT = "rtl/generated/device_registers_pkg.sv"
 BLOCK_CONTRACT = "interfaces/block-device-contract.md"
 PLATFORM = "model/model/sys/platform.sail"
+UART = "model/model/sys/uart.sail"
+MODEL_SOURCES = (PLATFORM, "model/model/sys/rot.sail", device_regs.BLOCK_MODEL, UART, device_regs.UART_MODEL)
 ARTIFACTS = (PROOF_ARTIFACT, RTL_ARTIFACT, BLOCK_CONTRACT)
 BLOCK_TABLE_BEGIN = "<!-- block-register-layout:start -->"
 BLOCK_TABLE_END = "<!-- block-register-layout:end -->"
@@ -187,9 +189,7 @@ def read(root: Path, bundle: sailbundle.Bundle | None = None) -> Layout:
         if bundle is None:
             raise RegisterError("no model bundle")
         owners = bundle.owners()
-        # The three files contain every binding and every dispatched MMIO reader.
-        sources = (PLATFORM, "model/model/sys/rot.sail", "model/model/sys/block_device.sail")
-        for path in sources:
+        for path in MODEL_SOURCES:
             current = hashlib.md5((root / path).read_bytes(), usedforsecurity=False).hexdigest()
             if owners.get(path) != current:
                 raise RegisterError(f"{path}: model bundle is stale; regenerate before checking layouts")
@@ -198,7 +198,8 @@ def read(root: Path, bundle: sailbundle.Bundle | None = None) -> Layout:
         # Names are not reparsed as Sail definitions: this scan closes the reviewed
         # function roster; their bodies come only from the established bundle reader.
         required = set(re.findall(r"\bfunction\s+(\w+(?:_load|_store)|mmio_read|mmio_write)\b", platform))
-        required |= {"blkdev_load", "blkdev_store", "otp_fuse_index", "monotonic_door_index",
+        required |= {"blkdev_load", "blkdev_store", "uart_load", "uart_store", "uart_edge",
+                     "otp_fuse_index", "monotonic_door_index",
                      "revocation_word_index"}
         if set(review) != required:
             raise RegisterError(f"reviewed function coverage differs: missing {sorted(required - set(review))}; "
@@ -234,6 +235,8 @@ def read(root: Path, bundle: sailbundle.Bundle | None = None) -> Layout:
                                                "offset_hex3": f"0x{offset:03x}"}, name)
                 fields = _fields(reg["fields"], bundle, f"{key}.{name}", views=False)
                 views = _fields(reg["views"], bundle, f"{key}.{name}.views", views=True)
+                if key == "uart" and any(f.lsb + f.width > 32 for f in (*fields, *views)):
+                    raise RegisterError(f"uart.{name}: field outside the 32-bit word")
                 declared_mask = sum(field.mask << field.lsb for field in fields)
                 if any((view.mask << view.lsb) & ~declared_mask for view in views):
                     raise RegisterError(f"{key}.{name}: view extends outside declared fields")

@@ -178,14 +178,23 @@ function clint_store(paddr, width, data) = {
   }
 }
 
-// The timer. The performance counters are deleted (R-15-077), so
-// `mtime` is the only thing a tick advances and there is nothing left
-// to inhibit it.
+// The host accepts a queued UART byte on the next clock tick. The Rocq
+// backend retains the queue effects without writing a host terminal.
+val plat_term_write = impure {cpp: "plat_term_write", lem: "plat_term_write"} : bits(8) -> unit
+$iftarget rocq
+function plat_term_write(_) = ()
+$endif
 
 function tick_clock() -> unit = {
   mtime  = mtime  + 0x0000000000000001;
   clint_dispatch();
   // Functional device steps follow executor clock events, never status polls.
+  if plat_have_uart & not(get_config_rvfi()) then {
+    match uart_tx {
+      Some(byte) => { plat_term_write(byte); let _ = uart_edge(None(), None(), true); () },
+      None() => (),
+    };
+  };
   if plat_have_blkdev & not(get_config_rvfi()) & (blkdev_status == 1 | blkdev_host_trace_enabled()) then
     blkdev_progress(blkdev_epoch, false, None(), vector_init(zeros()));
 }
@@ -594,18 +603,6 @@ function boot_control_store(paddr, width, data) = {
   else Err(paddr, E_SAMO_Access_Fault())
 }
 
-// Basic terminal character output. Nothing reads the terminal: the HTIF
-// device leaves its input command unhandled.
-
-val plat_term_write = impure {cpp: "plat_term_write", lem: "plat_term_write"} : bits(8) -> unit
-
-// The Rocq term models the machine and not its host's terminal: the byte
-// leaves the machine, and the HTIF register effects around the write stay in
-// the term. The emulator writes it to the host's terminal descriptor.
-$iftarget rocq
-function plat_term_write(_) = ()
-$endif
-
 // Spike's HTIF device interface, which multiplexes the above MMIO devices.
 
 bitfield htif_cmd : bits(64) = {
@@ -727,28 +724,24 @@ function htif_store(addr, width, data) = {
 }
 
 // Top-level MMIO dispatch
-function within_mmio_readable forall 'n, 0 < 'n <= max_mem_access . (addr : physaddr, width : int('n)) -> bool =
+function within_platform_device forall 'n, 0 < 'n <= max_mem_access . (addr : physaddr, width : int('n)) -> bool =
   if get_config_rvfi()
   then false
   else blkdev_claims(addr, width) | within_clint(addr, width) | within_imsic(addr, width) | within_revocation(addr, width)
        | within_memory_sequencer(addr, width)
        | within_otp(addr, width) | within_trng(addr, width)
        | within_monotonic(addr, width) | within_watchdog(addr, width)
-       | within_boot_control(addr, width)
-       | (within_htif_readable(addr, width) & 1 <= 'n)
+       | within_boot_control(addr, width) | within_uart(addr, width)
+
+function within_mmio_readable forall 'n, 0 < 'n <= max_mem_access . (addr : physaddr, width : int('n)) -> bool =
+  within_platform_device(addr, width) | (not(get_config_rvfi()) & within_htif_readable(addr, width))
 
 function within_mmio_writable forall 'n, 0 < 'n <= max_mem_access . (addr : physaddr, width : int('n)) -> bool =
-  if get_config_rvfi()
-  then false
-  else blkdev_claims(addr, width) | within_clint(addr, width) | within_imsic(addr, width) | within_revocation(addr, width)
-       | within_memory_sequencer(addr, width)
-       | within_otp(addr, width) | within_trng(addr, width)
-       | within_monotonic(addr, width) | within_watchdog(addr, width)
-       | within_boot_control(addr, width)
-       | (within_htif_writable(addr, width) & 'n <= 8)
+  within_platform_device(addr, width) | (not(get_config_rvfi()) & within_htif_writable(addr, width) & 'n <= 8)
 
 function mmio_read forall 'n, 0 < 'n <= max_mem_access . (access : MemoryAccessType(mem_payload), paddr : physaddr, width : int('n)) -> MemoryOpResult(bits(8 * 'n)) =
   if blkdev_claims(paddr, width) then blkdev_load(access, paddr, width)
+  else if within_uart(paddr, width) then uart_load(access, paddr, width)
   else if within_clint(paddr, width)
   then clint_load(access, paddr, width)
   else if within_imsic(paddr, width)
@@ -773,6 +766,7 @@ function mmio_read forall 'n, 0 < 'n <= max_mem_access . (access : MemoryAccessT
 
 function mmio_write forall 'n, 0 < 'n <= max_mem_access . (paddr : physaddr, width : int('n), data: bits(8 * 'n)) -> MemoryOpResult(bool) =
   if blkdev_claims(paddr, width) then blkdev_store(paddr, width, data)
+  else if within_uart(paddr, width) then uart_store(paddr, width, data)
   else if within_clint(paddr, width)
   then clint_store(paddr, width, data)
   else if within_imsic(paddr, width)

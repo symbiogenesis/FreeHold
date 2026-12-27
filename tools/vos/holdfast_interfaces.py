@@ -25,7 +25,7 @@ _MAPPINGS: Final = (
     (composition_packet.CALL_LAYOUT_REL, "FreeHold.Packet", "freehold-packet-v1"),
 )
 _SUPPORT: Final = (device_registers.SCHEMA, sailbundle.BUNDLE, socmap.COMPOSITION,
-                   device_registers.PLATFORM, "model/model/sys/rot.sail", "model/model/sys/block_device.sail")
+                   *device_registers.MODEL_SOURCES)
 _MAX_DECLARATION: Final = 65_536
 _MAX_LEVELS: Final = 24
 _MAX_VALUES: Final = 8192

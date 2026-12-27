@@ -41,7 +41,10 @@ package device_registers_pkg;
   localparam logic [63:0] BOOT_CONTROL_ATTEMPTS_OFFSET = 64'h0000000000000010;
   localparam logic [63:0] BOOT_CONTROL_RELEASE_OFFSET = 64'h0000000000000018;
   // boot_rom: memory.
-  // uart: external.
+  // uart: registers.
+  localparam logic [63:0] UART_STATUS_OFFSET = 64'h0000000000000014;
+  localparam logic [63:0] UART_RDATA_OFFSET = 64'h0000000000000018;
+  localparam logic [63:0] UART_WDATA_OFFSET = 64'h000000000000001c;
   // blkdev: registers.
   localparam logic [63:0] BLKDEV_VERSION_OFFSET = 64'h0000000000000000;
   localparam logic [63:0] BLKDEV_BLOCK_BYTES_OFFSET = 64'h0000000000000008;
@@ -150,6 +153,30 @@ package device_registers_pkg;
   localparam int unsigned BOOT_CONTROL_RELEASE_VALUE_SHIFT = 0;
   localparam int unsigned BOOT_CONTROL_RELEASE_VALUE_WIDTH = 64;
   localparam logic [63:0] BOOT_CONTROL_RELEASE_VALUE_MASK = 64'hffffffffffffffff;
+  localparam int unsigned UART_STATUS_TXFULL_SHIFT = 0;
+  localparam int unsigned UART_STATUS_TXFULL_WIDTH = 1;
+  localparam logic [63:0] UART_STATUS_TXFULL_MASK = 64'h0000000000000001;
+  localparam int unsigned UART_STATUS_RXFULL_SHIFT = 1;
+  localparam int unsigned UART_STATUS_RXFULL_WIDTH = 1;
+  localparam logic [63:0] UART_STATUS_RXFULL_MASK = 64'h0000000000000001;
+  localparam int unsigned UART_STATUS_TXEMPTY_SHIFT = 2;
+  localparam int unsigned UART_STATUS_TXEMPTY_WIDTH = 1;
+  localparam logic [63:0] UART_STATUS_TXEMPTY_MASK = 64'h0000000000000001;
+  localparam int unsigned UART_STATUS_TXIDLE_SHIFT = 3;
+  localparam int unsigned UART_STATUS_TXIDLE_WIDTH = 1;
+  localparam logic [63:0] UART_STATUS_TXIDLE_MASK = 64'h0000000000000001;
+  localparam int unsigned UART_STATUS_RXIDLE_SHIFT = 4;
+  localparam int unsigned UART_STATUS_RXIDLE_WIDTH = 1;
+  localparam logic [63:0] UART_STATUS_RXIDLE_MASK = 64'h0000000000000001;
+  localparam int unsigned UART_STATUS_RXEMPTY_SHIFT = 5;
+  localparam int unsigned UART_STATUS_RXEMPTY_WIDTH = 1;
+  localparam logic [63:0] UART_STATUS_RXEMPTY_MASK = 64'h0000000000000001;
+  localparam int unsigned UART_RDATA_BYTE_SHIFT = 0;
+  localparam int unsigned UART_RDATA_BYTE_WIDTH = 8;
+  localparam logic [63:0] UART_RDATA_BYTE_MASK = 64'h00000000000000ff;
+  localparam int unsigned UART_WDATA_BYTE_SHIFT = 0;
+  localparam int unsigned UART_WDATA_BYTE_WIDTH = 8;
+  localparam logic [63:0] UART_WDATA_BYTE_MASK = 64'h00000000000000ff;
   localparam int unsigned BLKDEV_VERSION_VALUE_SHIFT = 0;
   localparam int unsigned BLKDEV_VERSION_VALUE_WIDTH = 64;
   localparam logic [63:0] BLKDEV_VERSION_VALUE_MASK = 64'hffffffffffffffff;

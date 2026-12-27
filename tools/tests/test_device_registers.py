@@ -17,8 +17,7 @@ from vos import device_registers as regs
 def _fixture() -> dict[str, str]:
     root = corpus.find_root()
     paths = (regs.DECLARATION, regs.SCHEMA, *regs.ARTIFACTS,
-             socmap.COMPOSITION, sailbundle.BUNDLE, regs.PLATFORM,
-             "model/model/sys/rot.sail", "model/model/sys/block_device.sail")
+             socmap.COMPOSITION, sailbundle.BUNDLE, *regs.MODEL_SOURCES)
     return {relative: (root / relative).read_text(encoding="utf-8") for relative in paths}
 
 
@@ -178,6 +177,18 @@ def _source_drift_refuses() -> None:
     _refused(tree, "declared layout does not match trng_load")
 
 
+def _uart_binding() -> None:
+    tree = dict(_fixture())
+    declaration = json.loads(tree[regs.DECLARATION])
+    uart = declaration["platform"]["uart"]["registers"]
+    uart[0]["fields"][0]["lsb"] = 6
+    tree[regs.DECLARATION] = _review_layout(declaration)
+    _refused(tree, "declared layout does not match UART_TXFULL_BIT")
+    tree = dict(_fixture())
+    tree[regs.UART] = tree[regs.UART].replace("value[7..0]", "value[8..1]")
+    _refused(tree, "model bundle is stale")
+
+
 def _declaration_schema_refusals() -> None:
     original = json.loads(_fixture()[regs.DECLARATION])
     mutations: list[object] = [None, [], dict(original, schema=True),
@@ -196,7 +207,9 @@ def _declaration_schema_refusals() -> None:
         (("harness", "htif", "registers"), []),
         ((*register, "name"), "name\n"), ((*register, "name"), "Upper"),
         ((*register, "offset"), True), ((*register, "offset"), 0.0),
-        ((*register, "offset"), -8), ((*register, "offset"), 1),
+        ((*register, "offset"), -8), ((*register, "offset"), 1), ((*register, "offset"), 4),
+        (("platform", "clint", "registers", 0, "offset"), 4),
+        (("platform", "uart", "registers", 0, "offset"), 2),
         ((*register, "access"), "unknown"), ((*register, "repeat"), " "),
         ((*register, "fields"), []), ((*register, "access"), "command"),
         ((*register, "views"), None), ((*register, "extra"), "unread"),
@@ -242,5 +255,6 @@ def cases() -> list[Case]:
             Case("invalid-layouts-refuse", _invalid_layouts_refuse),
             Case("new-aperture-and-duplicate-key-refuse", _new_aperture_and_duplicate_key_refuse),
             Case("source-drift-refuses", _source_drift_refuses),
+            Case("uart-binding", _uart_binding),
             Case("declaration-schema-refusals", _declaration_schema_refusals),
             Case("missing-or-malformed-schema-refuses", _missing_or_malformed_schema_refuses)]

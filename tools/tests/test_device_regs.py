@@ -146,6 +146,22 @@ def _stamp_is_taken_from_the_owner_checkout_itself() -> None:
                 _refused(regs.selected_revision, root)
 
 
+def _sail_uart_follows_checked_layout() -> None:
+    with sandbox_tree(_tree()) as root:
+        text = regs.emit(root, _REV)
+    with sandbox_tree({regs.ARTIFACT: text}) as root:
+        path = root / regs.ARTIFACT
+        before = regs.sail_uart(root)
+        path.write_text(text.replace("64'h1c;", "64'h2c;").replace("BIT = 5;", "BIT = 7;"),
+                        encoding="utf-8")
+        ensure(regs.sail_uart(root) == before.replace("int(28) = 28", "int(44) = 44")
+               .replace("int(5) = 5", "int(7) = 7"), "Sail must follow both owner changes")
+        for old, bad in (("64'h1c;", "64'h1e;"), ("64'h1c;", "64'h14;"),
+                         ("BIT = 5;", "BIT = 32;"), ("BIT = 5;", "BIT = 1;")):
+            path.write_text(text.replace(old, bad), encoding="utf-8")
+            _refused(regs.sail_uart, root)
+
+
 def cases() -> list[Case]:
     return [Case("owners-drive-offsets-and-fields", _owners_drive_offsets_and_fields),
             Case("missing-or-duplicate-owners-refuse", _missing_or_duplicate_owners_refuse),
@@ -156,6 +172,7 @@ def cases() -> list[Case]:
                  _uart_lines_outside_the_generators_form_refuse),
             Case("tracked-package-renders-from-this-checkout",
                  _tracked_package_renders_from_this_checkout),
+            Case("sail-uart-follows-checked-layout", _sail_uart_follows_checked_layout),
             Case("stamp-records-the-owner-revision", _stamp_records_the_owner_revision),
             Case("stamp-is-taken-from-the-owner-checkout-itself",
                  _stamp_is_taken_from_the_owner_checkout_itself)]
