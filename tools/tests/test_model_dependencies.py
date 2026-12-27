@@ -124,6 +124,19 @@ def _round_trip() -> None:
                "offline preparation must recreate absent derived trees without fetching")
 
 
+def _without_debugger() -> None:
+    with tempfile.TemporaryDirectory(prefix="vos-no-gdb-") as name:
+        model, build, assets = _fixture(Path(name))
+        del assets["asio"]
+        with patch.object(dependencies, "_download", side_effect=lambda item, path: _download(assets, item, path)):
+            arguments = dependencies.prepare(model, build, gdb=False)
+        ensure("-DVOS_MODEL_GDB=OFF" in arguments and not any("ASIO" in arg for arg in arguments),
+               "debugger-free preparation selected Asio")
+        ensure(arguments == dependencies.prepare(model, build, offline=True, gdb=False),
+               "debugger-free offline input selection changed")
+        _refuses(model, build, "the debugger build reused an incomplete dependency set")
+
+
 def _offline_refusals() -> None:
     for defect in ("archive-missing", "archive-changed", "source-changed",
                    "coordinated-manifest", "extra-file", "extra-directory", "suite-changed"):
@@ -363,6 +376,7 @@ def _cmake_offline_refusal() -> None:
 
 def cases() -> list[Case]:
     return [Case("verified acquisition supports a fully offline configure", _round_trip),
+            Case("a debugger-free build omits Asio only", _without_debugger),
             Case("offline archive and population substitutions refuse without repair", _offline_refusals),
             Case("dependency extraction rejects unsafe archive members", _unsafe_archives),
             Case("internal directory aliases become bounded ordinary copies", _directory_aliases),

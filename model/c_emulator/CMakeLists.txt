@@ -111,13 +111,6 @@ endif()
 add_library(sail_riscv_sim_support STATIC
     cli_options.cpp
     cli_options.h
-    gdb/gdb_run_info.h
-    gdb/parse_utils.h
-    gdb/parse_utils.cpp
-    gdb/requests.cpp
-    gdb/requests.h
-    gdb/triggers.cpp
-    gdb/triggers.h
 )
 
 target_include_directories(sail_riscv_sim_support
@@ -125,7 +118,7 @@ target_include_directories(sail_riscv_sim_support
 )
 
 target_link_libraries(sail_riscv_sim_support
-    PUBLIC CLI11 asio
+    PUBLIC CLI11
 )
 
 add_executable(sail_riscv_sim
@@ -142,17 +135,33 @@ add_executable(sail_riscv_sim
     riscv_callbacks_rvfi.h
     traploop_detector.cpp
     traploop_detector.h
-    gdb/gdbserver.cpp
-    gdb/gdbserver.h
-    gdb/connection.cpp
-    gdb/connection.h
-    gdb/protocol_handler.cpp
-    gdb/protocol_handler.h
-    gdb/responses.cpp
-    gdb/responses.h
-    gdb/target_regs.cpp
-    gdb/target_regs.h
 )
+
+if(VOS_MODEL_GDB)
+    target_sources(sail_riscv_sim_support PRIVATE
+        gdb/gdb_run_info.h
+        gdb/parse_utils.h
+        gdb/parse_utils.cpp
+        gdb/requests.cpp
+        gdb/requests.h
+        gdb/triggers.cpp
+        gdb/triggers.h
+    )
+    target_sources(sail_riscv_sim PRIVATE
+        gdb/gdbserver.cpp
+        gdb/gdbserver.h
+        gdb/connection.cpp
+        gdb/connection.h
+        gdb/protocol_handler.cpp
+        gdb/protocol_handler.h
+        gdb/responses.cpp
+        gdb/responses.h
+        gdb/target_regs.cpp
+        gdb/target_regs.h
+    )
+    target_link_libraries(sail_riscv_sim_support PUBLIC asio)
+    target_compile_definitions(sail_riscv_sim PRIVATE VOS_MODEL_GDB)
+endif()
 
 # The generated C model is not warnings-clean, silence them.
 set(_generated_c_warning_opt_out
@@ -169,7 +178,7 @@ set_source_files_properties(
 add_dependencies(sail_riscv_sim generated_sail_riscv_model)
 
 target_link_libraries(sail_riscv_sim
-    PRIVATE sail_riscv_sim_support CLI11 riscv_model asio
+    PRIVATE sail_riscv_sim_support CLI11 riscv_model
 )
 
 if (ENABLE_CLANG_TIDY)

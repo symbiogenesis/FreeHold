@@ -230,7 +230,10 @@ runs separately with `testrig bmc-frontend --yosys PATH` in the guest.
 
 `model simulator --out PATH` requires a fresh absolute native lane directory.
 It configures the model, builds only `sail_riscv_sim` and validates the frozen
-profile against the generated schema. Its receipt binds sources, tools, commands,
+profile against the generated schema. Pass `--no-gdb` to omit the debugger,
+target XML and Asio download. This build refuses GDB options before execution.
+The default retains the debugger. The receipt binds the selection to both
+the configure command and CMake cache. It also binds sources, tools, commands,
 logs and simulator, with bundled tests unrun and full acceptance pending. Q39's
 HELLO and large-argument replays and the bounded fixed-package fixture may use
 it. The fixture checks it before and after execution. Roster acceptance stays

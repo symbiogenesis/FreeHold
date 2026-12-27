@@ -245,10 +245,11 @@ def configure_command(e: env.Environment, build_dir: Path,
     ]
 
 
-def _prepared_options(e: env.Environment, build_dir: Path, *, source_only: bool = False) -> list[str]:
+def _prepared_options(e: env.Environment, build_dir: Path, *, source_only: bool = False,
+                      gdb: bool = True) -> list[str]:
     """Keep ordered loader selection in the graph as well as in the receipt."""
     options = [] if source_only else model_dependencies.prepare(
-        e.model, build_dir, offline=e.model_offline,
+        e.model, build_dir, offline=e.model_offline, gdb=gdb,
         cache_root=e.build_root / "shared-cache" / "model-dependencies")
     identity = json.dumps({"generator": _generator_identity(), "memo_binding": 1},
                           sort_keys=True, separators=(",", ":"))
@@ -291,7 +292,7 @@ def cmd_dependencies(e: env.Environment, args: argparse.Namespace) -> int:
 
 def cmd_simulator(e: env.Environment, args: argparse.Namespace) -> int:
     env.pinned_z3()
-    return simulator_build.build(e, Path(args.out))
+    return simulator_build.build(e, Path(args.out), gdb=not args.no_gdb)
 
 
 def _require(binary: str, how: str) -> None:
@@ -2361,6 +2362,7 @@ def main(argv: list[str] | None = None) -> int:
     simulator.add_argument("--out", metavar="DIR", required=True,
                            help="fresh absolute native output directory in this checkout's lane")
     simulator.add_argument("--offline", action="store_true", help="require already verified dependency inputs")
+    simulator.add_argument("--no-gdb", action="store_true", help="omit the GDB server and Asio from this target")
     simulator.set_defaults(run=cmd_simulator)
 
     wait = sub.add_parser("wait", suggest_on_error=True, help="wait for this lane's build, then report it")

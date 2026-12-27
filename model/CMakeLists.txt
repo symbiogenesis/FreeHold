@@ -226,6 +226,7 @@ endif()
 include(GNUInstallDirs)
 
 # Third party dependencies.
+option(VOS_MODEL_GDB "Build the emulator's GDB server and target XML support" ON)
 add_subdirectory("dependencies")
 
 # Sail C runtime.
