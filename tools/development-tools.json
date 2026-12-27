@@ -32,6 +32,21 @@
       ]
     },
     {
+      "id": "wasmtime",
+      "tool": "Wasmtime",
+      "subject": "the reviewed Python wheels",
+      "reviewed": [
+        "51.0.0"
+      ],
+      "owners": [
+        {
+          "kind": "uv",
+          "path": "tools/uv.lock",
+          "key": "wasmtime"
+        }
+      ]
+    },
+    {
       "id": "prek_2",
       "tool": "prek",
       "subject": "the reviewed release and its licence tag",
@@ -2153,6 +2168,15 @@
       "standing": "Runs the host-side Wasm oracle. [The runtime helper](tools/wasm-oracle/node.sh) pins its release, verifies the official archive hash, and installs it under a versioned project prefix. The upstream `LICENSE` at `v${node_js_1_0}`, blob `5987b4664195746b91e21677f5b68defebab86fc`, SHA-256 `1566d3e45ef9276ddbf693d9eb7e4fa60d25261c13f9feebb800158294d88cc8`, was read at [the release commit](https://github.com/nodejs/node/blob/941629326e97614302fbb7094fc4881da338ca26/LICENSE). The bundled notices update the Unicode copyright years and identify zlib 1.4. No Node.js source or binary is redistributed here. The full component comparison remains pending.",
       "reviews": [
         "node_js_1"
+      ]
+    },
+    {
+      "id": "wasmtime",
+      "tool": "Wasmtime",
+      "license": "`Apache-2.0 WITH LLVM-exception`",
+      "standing": "The [optional Wasm oracle trial](tools/wasm-oracle/README.md#wasmtime-trial) runs [Wasmtime ${wasmtime_0}](https://pypi.org/project/wasmtime/${wasmtime_0}/) under the locked Linux `wasm` group. On 2026-12-27 the x86_64 and aarch64 manylinux wheels' `LICENSE` files matched (SHA-256 `268872b9816f90fd8e85db5a28d33f8150ebb8dd016653fb39ef1f94f2686bc5`), including the LLVM exceptions. Each wheel bundles a native library. No binding, runtime or wheel is distributed here.",
+      "reviews": [
+        "wasmtime"
       ]
     },
     {

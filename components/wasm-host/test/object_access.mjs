@@ -53,10 +53,12 @@ function start(candidate, claim, current) {
 bytes.fill(0xff);
 bytes.set([1, 2, 3, 4]);
 const before = bytes.slice();
+const observations = [];
 function refuse(expected, candidate, claim, current = binding) {
   assert(WebAssembly.validate(candidate));
   assert.equal(start(candidate, claim, current), expected);
   assert.deepEqual(bytes, before);
+  observations.push([expected, digest(candidate), digest(bytes)]);
 }
 
 refuse("missing", moduleBytes, null);
@@ -82,9 +84,13 @@ for (const [dst, reason] of [[9, "field"], [13, "allocation"]]) {
   view.set(before);
   new WebAssembly.Instance(new WebAssembly.Module(changed), { h: { m: scratch } });
   assert.equal(view[dst + 3], 4);
+  observations.push(["scratch", digest(changed), digest(view)]);
 }
 assert.equal(start(moduleBytes, evidence, binding), "copied");
 const expected = before.slice();
 expected.set(before.slice(0, 4), 8);
 assert.deepEqual(bytes, expected);
-console.log("ok wasm-host: detached memory.copy controls");
+observations.push(["copied", digest(moduleBytes), digest(bytes)]);
+console.log(process.argv[2] === "--transcript"
+  ? JSON.stringify(observations)
+  : "ok wasm-host: detached memory.copy controls");

@@ -6,6 +6,8 @@ import json
 import re
 from dataclasses import dataclass
 
+from vos.jsonutil import unique_object
+
 
 @dataclass(frozen=True)
 class Observation:
@@ -54,7 +56,7 @@ def encode(ids: tuple[str, ...], values: tuple[bool, ...], first: int) -> str:
 
 def decode(text: str, ids: tuple[str, ...]) -> Observation:
     """Reject malformed, incomplete and reordered records before comparison."""
-    raw = json.loads(text)
+    raw = json.loads(text, object_pairs_hook=unique_object)
     if (not isinstance(raw, dict) or set(raw) != {"schema", "checks", "first_failure"}
             or raw["schema"] != "vos-component-vector/1"):
         raise ValueError("unsupported component observation")
