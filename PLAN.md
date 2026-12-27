@@ -2824,7 +2824,7 @@ and release acceptance checks.
   controls. **Owns** a locked, optional Python Wasmtime runner and comparison
   path. **Check** bound resource use, reject traps, malformed values, cycles,
   memory violations and unintended writes. **Join** both Linux architectures,
-  the [complete vector experiment](tools/wasm-oracle/README.md#the-purecap-counterpart-ipc_oraclec)
+  the [complete vector experiment](tools/wasm-oracle/README.md#the-purecap-counterpart-ipc_oraclec-m12f)
   with fresh producer identities and the application host controls.
   **Execute** compare against the pinned runtime and retain it until the
   positive, crossed, first-failure and corruption controls qualify its successor.
