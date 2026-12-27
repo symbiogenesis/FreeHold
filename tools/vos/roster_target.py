@@ -29,9 +29,12 @@ from vos import (
     lifecycle_target,
     package_artifacts,
     receipts,
+    roster_wiring,
+    scalar_wiring,
     shared_simulator,
     simulator_build,
     storage_resident_join,
+    storage_target_join,
     supervisor_manifest,
     tal_copy_checker,
     trace,
@@ -44,7 +47,9 @@ _GRAPH_BASE: Final = 0x80500000
 _INPUTS: Final = (
     "tools/vos", "tools/generated", "tools/composer", "tools/uv.lock", "tools/pyproject.toml",
     "firmware", "kernel", "components/storage", "components/supervisor", "components/copy-service",
-    boot.CONTRACT, boot_handoff.MAIN_CONFIG,
+    boot.CONTRACT, boot_handoff.MAIN_CONFIG, compiler_provenance.LOCK, "interfaces",
+    "model/model/sys/platform.sail", "model/model/core/cap_format.sail",
+    storage_target_join.EXCHANGE, storage_target_join.PLACEMENT,
 )
 
 
@@ -56,6 +61,29 @@ class Lifecycle:
     bitmap: tuple[int, int]
     bound: dict[str, object]
     manifest: bytes
+    grants: list[dict[str, int | str | bool]]
+
+
+def _adapter(kernel_stream: str, supervisor_stream: str, windows: tuple[int, int],
+             bitmap: tuple[int, int], boundary: int, successor: int, tohost: int) -> str:
+    """Keep the development handoff's broad reset grants in the privileged continuation."""
+    setup = f"""
+    auipcc c20, 0
+    li x5, {successor}
+    csetaddr c20, c20, x5
+    csealentry c20, c20
+    sc c20, 96(c31)"""
+    transfer = """
+    lc c20, 96(c31)
+    sc cnull, 96(c31)
+    lc c1, 0(c31)
+    cclear 0, 0xfffd
+    cclear 1, 0xffef
+    cjr c20"""
+    source = lifecycle_target.source(
+        kernel_stream, supervisor_stream, windows, bitmap, boundary, initial_empty=True,
+        image_manifest=True, init_extra=setup, dispatch_handler=transfer)
+    return kernel_target.replace_once(source, "li x5, tohost", f"li x5, {tohost}")
 
 
 def _lifecycle(root: Path, work: Path, compiler: Path, successor: int, tohost: int,
@@ -81,26 +109,9 @@ def _lifecycle(root: Path, work: Path, compiler: Path, successor: int, tohost: i
         raise ValueError("no finite timer boundary")
     windows = boot_handoff.timer_windows(root)
     imports = {supervisor_manifest.SYMBOL: lifecycle_target.IMAGE_MANIFEST_BASE}
-    # Save the trusted continuation before restricting MTCC to kernel text.
-    setup = f"""
-    auipcc c20, 0
-    li x5, {successor}
-    csetaddr c20, c20, x5
-    csealentry c20, c20
-    sc c20, 96(c31)"""
-    transfer = """
-    lc c20, 96(c31)
-    sc cnull, 96(c31)
-    lc c1, 0(c31)
-    cclear 0, 0xfffd
-    cclear 1, 0xffef
-    cjr c20"""
 
     def assemble(bitmap: tuple[int, int], boundary: int) -> asm.Assembler:
-        source = lifecycle_target.source(
-            kernel_stream, supervisor_stream, windows, bitmap, boundary, initial_empty=True,
-            image_manifest=True, init_extra=setup, dispatch_handler=transfer)
-        source = kernel_target.replace_once(source, "li x5, tohost", f"li x5, {tohost}")
+        source = _adapter(kernel_stream, supervisor_stream, windows, bitmap, boundary, successor, tohost)
         return asm.Assembler(source, "lifecycle", text_base=lifecycle_target.TEXT_BASE,
                              data_base=lifecycle_target.DATA_BASE, externals=imports)
 
@@ -122,7 +133,8 @@ def _lifecycle(root: Path, work: Path, compiler: Path, successor: int, tohost: i
         image.FixedSection(".data.kernel", data.addr, bytes(data.data), writable=True),
         image.FixedSection(supervisor_manifest.SECTION, lifecycle_target.IMAGE_MANIFEST_BASE, policy),
     )
-    return Lifecycle(sections, symbols, windows, bitmap, bound, manifest)
+    grants = scalar_wiring.roster_sites(root, program, sections[0].data, sections[2].data, successor)
+    return Lifecycle(sections, symbols, windows, bitmap, bound, manifest, grants)
 
 
 def _inventory(blob: bytes, sections: tuple[image.FixedSection, ...],
@@ -291,6 +303,8 @@ def run(root: Path, lane: Path, build: Path, compiler: Path, output: str, *,
             raise ValueError("storage compiler differs from the copy product")
         lifecycle = _lifecycle(root, work / "lifecycle", compiler, storage.entry, probe.tohost, policy)
         payload, sections, payload_entries = _payload(lifecycle, storage, probe, member, graph)
+        storage_grants = roster_wiring.storage_sites(
+            sections, tohost=probe.tohost, binding=storage.crypto_entry, symbols=storage.symbols)
         installed = authenticated_kernel_boot.install(root, work / "signed", payload, openssl_root=openssl_root)
         blob = installed.image
         entries = {installed.entry: "mmode-firmware", **payload_entries}
@@ -319,14 +333,17 @@ def run(root: Path, lane: Path, build: Path, compiler: Path, output: str, *,
         "entries": {name: addr for addr, name in entries.items()}, "tohost": probe.tohost,
         "capture_replayed": True, "expected": observed["expected"], "htif_exit": observed["htif_exit"],
     }
-    report = composer.canonical_bytes({
+    record = {
         **summary, "compiler": provenance, "tables": tables, "inputs": sources,
         "copy_sources": member.producer, "installed_copy_structure": structural,
         "storage_source_sha256": storage.source_sha256, "installation": installed.report,
         "observations": observed, "timer_account": lifecycle.bound,
+        "kernel_grants": lifecycle.grants, "storage_grants": storage_grants,
         "payload": [{"section": s.name, "base": s.addr, "bytes": len(s.data), "flags": s.p_flags,
                      "sha256": digest_bytes(s.data)} for s in sections],
-    })
+    }
+    roster_wiring.stages(record, lifecycle.sections[1])
+    report = composer.canonical_bytes(record)
     composition_copy._stable(inputs)
     if (sources != receipts.inputs(root, *_INPUTS)
             or compiler_provenance.read(compiler) != (provenance, provenance_files)
