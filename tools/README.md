@@ -679,7 +679,8 @@ Each lock and report must be a regular file under `out/` of at most 1 MiB.
 `compare` checks the export again and reconstructs the standalone package instance,
 typed definition digests and UTF-8 byte ranges from the FreeHold inputs.
 It matches the report to the exact lock and input bytes, checks the ring
-end of each copy-service link and requires a kernel-checked report of
+end of each copy-service link and rejects overlaps between distinct
+copy-source ranges. It requires a kernel-checked report of
 `copy_bounds`, `slot_modulo`, `block_direction` and `packet_extent` with
 no assumptions. A successful comparison establishes local consistency only.
 HoldFast must still replay the lock and proofs. FreeHold does not authenticate
@@ -711,13 +712,21 @@ The [client reader](vos/holdfast_interface_review.py#_client) rebuilds
 the lock from the standalone producer and package, and the reviewed
 `Review.Interfaces` manifest and source digests. It checks Safe coverage
 of every mapped definition, the client declarations and the reported
-kernel proofs of `Slot` and `Boundaries`. HoldFast owns the proof replay
-and the individual claim bindings to generated Gallina.
+kernel proofs of `Slot` and `Boundaries`. It requires explicit empty lists
+of foreign grants and requirements. Only the retained `5a30781` client
+lock predates both inventories. HoldFast owns the proof replay and the
+individual claim bindings to generated Gallina.
 
-The comparison at `aa48543` reproduces the exported bytes, checks the four
-interface laws and the importing client's Safe claim inventory, and confirms
-that the foreign authority inventories are empty. HoldFast refuses the
-`5a30781` lock as stale. Keep this comparison independent of the pin replay.
+At `36bfa91`, HoldFast checked the four interface laws without assumptions
+and replayed the importing client's Safe claims. FreeHold compared both
+reports and locks with a fresh export from `d2b809750`. The UART declarations
+moved the block register fields without changing the mapped definitions.
+Both package instances changed. HoldFast refused both previous locks and
+refused the new standalone lock against the previous register input. The
+offline test rejects exchanged origins and a stale client lock.
+[HoldFast interface comparison and client replay at `36bfa91`](../docs/implementation/retained-evidence/holdfast-interfaces-36bfa91-20261227/manifest.json), SHA256 `32fa4972316af87e6cce4a59a92a8b1b91a2d8df02b5adf8a9a3d8ecd34c7a70`.
+
+The earlier register input is retained with the
 [HoldFast interface comparison and client replay at `aa48543`](../docs/implementation/retained-evidence/holdfast-interfaces-aa48543-20261224/manifest.json), SHA256 `6420d02f500969a52da6f7eb3c120d0e1c1659afb520de63ec54085856dcc376`.
 
 The same export was used for the

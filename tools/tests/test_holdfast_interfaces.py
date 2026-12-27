@@ -276,6 +276,39 @@ def _client_foreign_authority() -> None:
         refuses(changed, section)
         del changed[section][field]
         refuses(changed, section)
+    stripped = deepcopy(report)
+    del stripped["policy"]["foreign_grants"]
+    del stripped["coverage"]["foreign_requirements"]
+    refuses(stripped, "policy")
+
+
+def _moved_registers() -> None:
+    """A UART declaration moved the byte ranges of unchanged block-register definitions."""
+    old = TOOLS.parent / EVIDENCE / "holdfast-interfaces-aa48543-20261224"
+    new = TOOLS.parent / EVIDENCE / "holdfast-interfaces-36bfa91-20261227"
+    previous = _retained_inputs(old)
+    current = _retained_inputs(new)
+
+    def client(bundle: Path) -> tuple[bytes, object]:
+        return read_record(bundle / "review.lock"), holdfast_interfaces._decode(read_record(bundle / "review-assurance.json"))
+
+    compare = holdfast_interface_review.compare
+    before = compare(*previous, client=client(old))
+    after = compare(*current, client=client(new))
+    ensure(before["mapped_sha256"] == after["mapped_sha256"] and before["instance"] != after["instance"],
+           "the package instance must bind the changed register input even when mapped definitions agree")
+    ensure(before["client"] != after["client"], "the importing client must bind the new dependency")
+    for exports, receipts_from, review, reason in (
+        (current, previous, old, "wrong lock origin for FreeHold.Registers"),
+        (previous, current, new, "wrong lock origin for FreeHold.Registers"),
+        (current, current, old, "client lock differs"),
+    ):
+        try:
+            compare(exports[0], *receipts_from[1:], client=client(review))
+        except ValueError as error:
+            ensure(reason in str(error), f"wrong stale input refusal: {error}")
+        else:
+            raise AssertionError(f"expected stale input refusal: {reason}")
 
 
 def _return_files(root: Path) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -354,6 +387,10 @@ def _compare_report() -> None:
         original = path.read_bytes()
         links = deepcopy(report["utf8_byte_links"])
         links["SlotIndex"]["ring_span"] = links["MAX_BATCH"]["ring_span"]
+        duplicate = deepcopy(report["utf8_byte_links"])
+        duplicate["SlotIndex"]["copy_span"] = duplicate["CAPACITY"]["copy_span"]
+        overlap = deepcopy(report["utf8_byte_links"])
+        overlap["SlotIndex"]["copy_span"] = [1, 3]
         for key, value, reason in (
             ("assumptions", ["unexpected"], "assumptions"),
             ("claims", report["claims"][1:], "claims"),
@@ -361,6 +398,8 @@ def _compare_report() -> None:
             ("lock_sha256", "0" * 64, "lock_sha256"),
             ("units_sha256", {}, "review identities"),
             ("utf8_byte_links", links, "wrong ring origin"),
+            ("utf8_byte_links", duplicate, "overlapping copy origins"),
+            ("utf8_byte_links", overlap, "overlapping copy origins"),
         ):
             path.write_bytes(json.dumps(report | {key: value}).encode())
             _refuses(root, reason, check=True, comparison=_RETURNED)
@@ -391,6 +430,7 @@ def cases() -> list[Case]:
             Case("retained-holdfast-comparison", _retained_comparison),
             Case("review-client-comparison", _client_comparison),
             Case("review-client-foreign-authority", _client_foreign_authority),
+            Case("review-client-moved-register-origins", _moved_registers),
             Case("compare-origins", _compare_origins),
             Case("compare-report", _compare_report),
             Case("refuse-invalid-inputs", _refuse_invalid_inputs),
