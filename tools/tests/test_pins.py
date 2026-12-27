@@ -169,6 +169,27 @@ def _scan_pairs_by_the_nearest_name() -> None:
     ], f"the scan paired {found}")
 
 
+def _retained_tool_keys() -> None:
+    named = pins.spellings(_rows())
+    digest = "a" * 64
+    keys = f'"tools/generated/nested-core/unit.h":"{digest}","tools/vos/cli/core.py":"{digest}"'
+    path = "docs/implementation/retained-evidence/fixture/receipt.json"
+    for name in (path, path + ".gz"):
+        for prefix in ("", ',"label":"İ"'):
+            line = "{" + keys + ',"address":2164260864,"pin":"example/core 12345678"' + prefix + "}"
+            sites = list(pins.scan_text(name, line, named))
+            ensure([(s.ident, s.pin.path) for s in sites] == [("12345678", "upstream/core")],
+                   "a local digest key claimed an address or masked a real pin")
+        before = '{"owner":"nested-core",' + keys + ',"commit":"ab123456"}'
+        found = list(pins.scan_text(name, before, named))
+        ensure(len(found) == 1 and found[0].pin.path == "upstream/nested-core",
+               "a local tool key changed the preceding upstream")
+        for text in ('{"tools/vos/core.py":"12345678"}', '{"upstream/core":"12345678"}',
+                     '{"tools/vos/core-12345678.py":"' + digest + '"}'):
+            ensure([s.ident for s in pins.scan_text(name, text, named)] == ["12345678"],
+                   "an explicit revision was ignored")
+
+
 def _scan_refuses_what_it_cannot_decide() -> None:
     named = pins.spellings(_rows())
     for line, why in (
@@ -371,6 +392,7 @@ def cases() -> list[Case]:
         Case("readings-that-have-moved", _readings_that_have_moved),
         Case("a-row-stating-no-id", _a_row_stating_no_id),
         Case("scan-pairs-by-the-nearest-name", _scan_pairs_by_the_nearest_name),
+        Case("retained-tool-keys", _retained_tool_keys),
         Case("scan-refuses-what-it-cannot-decide", _scan_refuses_what_it_cannot_decide),
         Case("scan-distinguishes-actions-ids-from-pins", _scan_distinguishes_actions_ids_from_pins),
         Case("scan-takes-the-longest-name", _scan_takes_the_longest_name),

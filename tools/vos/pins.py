@@ -11,7 +11,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field
 
 from . import literalsearch
-from .corpus import fence_lines
+from .corpus import COMPRESSED_EVIDENCE, fence_lines
 
 RECORD = "THIRD-PARTY.md"
 
@@ -30,6 +30,9 @@ _RULE_RE = re.compile(r"^\|[\s:|-]+\|\s*$")
 _ACTIONS_URL = re.compile(
     r"""(?:^|[\s(<"'\[`])https://github\.com/[\w-]+/[\w.-]+/actions/runs/"""
     r"""([0-9]++)(?:/job/([0-9]++))?(?=$|[/?#\s)>"'\]`])""", re.ASCII)
+_TOOL_DIGEST = re.compile(
+    r'(?:^|[{,])\s*"(tools/(?:generated|vos)/(?:[\w-]+/)*[\w.-]+)"\s*:\s*"[0-9a-f]{64}"(?=\s*[,}]|$)',
+    re.ASCII)
 
 
 @dataclass(frozen=True)
@@ -181,7 +184,7 @@ def scan_text(file: str, text: str, named: list[tuple[str, str, Pin]], *,
             if ID_RE.search(text, start, end) is None:
                 continue
             line = text[start:end].removesuffix("\r")
-            marks = _named(line, named)
+            marks = _named(line, named, file=file)
             if not marks:
                 continue
             actions = _actions_ids(line)
@@ -256,7 +259,7 @@ def _scan_ids(file: str, text: str, named: list[tuple[str, str, Pin]]) -> Iterat
             if end < 0:
                 end = len(text)
             line = text[start:end].removesuffix("\r")
-            marks = _named(line, named)
+            marks = _named(line, named, file=file)
             actions = _actions_ids(line)
             cursor = 0
         offset = m.start() - start
@@ -271,7 +274,7 @@ def _scan_ids(file: str, text: str, named: list[tuple[str, str, Pin]]) -> Iterat
                        named=spelling, pin=pin)
 
 
-def _named(line: str, named: list[tuple[str, str, Pin]]) -> list[tuple[int, str, Pin]]:
+def _named(line: str, named: list[tuple[str, str, Pin]], *, file: str = "") -> list[tuple[int, str, Pin]]:
     """Find non-overlapping upstream name matches on `line`, longest spelling first.
 
     A preceding hyphen rejects the match (so `CHERI-QEMU` or `cheriot-ibex` is not
@@ -280,6 +283,10 @@ def _named(line: str, named: list[tuple[str, str, Pin]]) -> list[tuple[int, str,
     low = line.lower()
     marks: list[tuple[int, str, Pin]] = []
     claimed: list[tuple[int, int]] = []
+    # A retained source map can name local tools after upstreams. Keep explicit
+    # name-revision paths eligible, along with every reference outside these keys.
+    if file.startswith(COMPRESSED_EVIDENCE) and file.endswith((".json", ".json.gz")):
+        claimed.extend(m.span(1) for m in _TOOL_DIGEST.finditer(low) if not ID_RE.search(m[1]))
     for needle, spelling, pin in named:
         at = low.find(needle)
         while at >= 0:
