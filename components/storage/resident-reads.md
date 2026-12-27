@@ -347,15 +347,56 @@ reply byte, including sentinel writes on refusals. The system and user
 windows delivered 117 and 231 bytes respectively with zero common stores.
 The compiled reacquisition control returned the same bytes and added three
 and six common stores respectively. The fixture accounts for stack writes
-separately and rejects undeclared writes. Live protected calls, target tree
-authentication, installed writer coverage, containment and sweep through
-physical reuse remain open.
+separately and rejects undeclared writes. The
+[protected client](#protected-calls-during-purecap-resident-completion)
+uses this exchange as input to live calls.
 
 The retained driver takes the checkout, fresh native work directory,
 qualified compiler, simulator and fresh export directory. The recorded
 crypto and owner runs used independent work directories and one native
 binary. The driver combines those phases for replay.
 [Typed storage and crypto resident replay](../../docs/implementation/retained-evidence/m53d-q44-typed-resident-exchange-20261224/manifest.json), SHA256 `5ecab0738114b5d3d4b6698b0acfe3cddbf8203172b707c079ec0301136af191`.
+
+### Protected calls during purecap resident completion
+
+The [resident image builder](../../tools/vos/storage_resident_join.py#build)
+places the two storage instances in disjoint grants for their stacks, owners,
+typed stores, media and retained input rows. They run serially on one hart.
+Before either enters, the switcher invokes the separately compiled crypto
+core and checks the system domain and key context. For each instance it
+checks the stack and return link, enforces the assigned slot, narrows the
+arguments and gives the crypto compartment its own stack and a read-only
+view of the public test key slots.
+
+The Q39 compiler refuses unresolved external calls in this unit. The
+[link adapter](../../tools/vos/storage_resident_join.py#_client_stream)
+checks the direct calls emitted for the earlier two-image fixture. It
+replaces both transcript definitions with [sentry imports](test/resident_imports.s).
+The resident owner and PIO completion checks now request the live domain
+binding and keyed digest. The successor lookup still reads native fixture
+results. This assembly adaptation needs its own correspondence evidence.
+
+The [observer](../../tools/vos/storage_resident_join.py#Observer) consumes
+the storage span of the shared boot trace. It checks instruction bytes and
+order, per-instance grants, the selected crypto slot, cleanup of the 4 KiB
+service stack and 256-byte activation frame, and each digest against the
+actual input reads and reply writes. It checks two rounds of payload and
+receipt inputs, output stores and refusal sentinels against the retained
+versions. It rejects common owner writes during either read window.
+
+The [focused controls](../../tools/vos/storage_resident_controls.py#run)
+exercise the same clients on the shared Sail build. Changing the slot,
+incrementing the length or dropping the output capability stopped the
+first digest request at HTIF 91 before entry to the digest function.
+The compiled reservation reacquisition completed with HTIF 0 and returned
+the expected 78 system and 154 user bytes. The observer rejected its two
+system and four user common writes.
+[Protected resident storage controls on the shared Sail simulator](../../docs/implementation/retained-evidence/m53d-q44-resident-controls-20261227/manifest.json), SHA256 `86d4db4c2f364650b379759121cfebd1f20060f5d2cfa5aba918abb4922a1337`.
+
+The [qualification predicate](../../docs/implementation/contracts/resident-object-reads.md#qualification-and-controls)
+still needs target tree authentication, actual provisioning, the remaining
+writers and lifecycle cuts, and containment and sweep through physical
+reuse. The controls supply no production admission verdict.
 
 ### Native sweep and reuse of private resident buffers
 

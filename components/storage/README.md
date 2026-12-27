@@ -214,8 +214,8 @@ its rejection branch with HTIF 91. None entered crypto or accessed the
 input, key or reply bytes.
 
 The fixture preloads public test keys and uses a separate image per call.
-Boot installation, private key provisioning and dispatch from the resident
-storage owner to this service remain open.
+The [resident owner](resident-reads.md#protected-calls-during-purecap-resident-completion)
+uses the same test keys in its protected calls. Boot provisioning remains open.
 [Protected crypto digest calls](../../docs/implementation/retained-evidence/m53d-protected-digest-20261224/manifest.json), SHA256 `f18fd29e6aa7a094329a8e090b36d26358b8917bb39108c9d04bcfdf7394749b`.
 
 #### Live protected storage and crypto-core join
@@ -226,10 +226,11 @@ focused Sail simulator across both `slot 0` and `slot 1` (8 cases total: 2 passi
 calls completing in `162,352` retired instructions with `1,552` scrubbed granules
 zeroed, and 6 tamper controls—wrong slot, length+1, and output-grant
 substitution—each terminating at HTIF exit `91` with `512` granules zeroed and
-no reply digest). `production_admission` remains `false`; boot installation,
-private key provisioning, and full resident storage-to-crypto purecap dispatch
-remain open under [M5.3d-ii](../../PLAN.md#dispatch-view) and
-[Q44-ii](../../PLAN.md#dispatch-view).
+no reply digest). These assembly client cases cover the digest entry.
+[Protected calls from the resident owner](resident-reads.md#protected-calls-during-purecap-resident-completion)
+also use the live domain binding. The installed tree, private key provisioning
+and production admission remain open under the
+[storage and resident work items](../../PLAN.md#dispatch-view).
 [Live protected storage and crypto-core Sail join](../../docs/implementation/retained-evidence/m53d-q44-live-protected-join-20261225/manifest.json), SHA256 `59f5ededa3855fc1f6ec2f626a94392a4d17fc0db3e7bda295ad0b35926118e3`.
 
 ### Authenticated publication and reopen
