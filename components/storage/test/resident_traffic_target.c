@@ -1,0 +1,119 @@
+// SPDX-License-Identifier: Apache-2.0
+/* The protected client builder supplies the live owner, fixed PIO verifier,
+ * native lookup and service layout from [the exchange](resident_pio_target.c).
+ * Use the authenticated successor as the only resident version. */
+_Static_assert(sizeof(struct vos_resident_request) == 40u, "paired request trace stride");
+_Static_assert(sizeof(((struct vos_resident_owner *)0)->sequence) == 16u, "paired sequences");
+
+static int receive(struct service *s, const struct vos_resident_handle *h,
+                   uint64_t sequence, uint64_t now, size_t offset, size_t count, int expected)
+{
+    size_t copied = 999u;
+    s->output[0] = 0xa5u;
+    const int ok = vos_resident_complete(&s->owner, h, h->identity.domain, sequence, now,
+                                         VOS_RESIDENT_EXACT, &s->receipt[1], s->output,
+                                         sizeof(s->output), &copied);
+    if (ok != expected) return 0;
+    if (!ok) return copied == 999u && s->output[0] == 0xa5u;
+    return copied == count && !s->owner.pending[h->holder].active &&
+           equal_bytes_ct(s->output, s->core.pair + ROW_BYTES + h->start + offset, count);
+}
+
+static int run_pair(const uint8_t *pair, uint32_t slot, struct service *s,
+                    struct vos_storage_typed_store *store, struct vos_storage_typed_medium *medium)
+{
+    const uint8_t *row = pair + ROW_BYTES;
+    const uint64_t domain = row_domain(row);
+    s->core.slot = slot;
+    s->core.pair = pair;
+    s->pio.device = &s->device;
+    s->pio.open_epoch = 1u;
+    s->pio.bound_store = store;
+    store->open = 1u;
+    store->persistence = &s->pio;
+    store->medium = medium;
+    store->crypto = &s->core;
+    store->crypto_slot = slot;
+    store->domain_id = domain;
+    store->committed_generation = 3u;
+    medium->checkpoint.snapshot_count = 1u;
+    medium->checkpoint.snapshots[0] = 2u;
+    medium->checkpoint.commit_mode = VOS_STORAGE_COMMIT_ROLLBACKABLE;
+    copy_bytes(medium->checkpoint.checkpoint_mac, row + CHECKPOINT, 32u);
+
+    struct vos_storage_typed_resident_receipt *r = &s->receipt[1];
+    r->pio = &s->pio;
+    r->store = store;
+    r->medium = medium;
+    r->crypto = &s->core;
+    r->pinned = get_le32(row + RECORD + 48u);
+    r->length = PAYLOAD_BYTES;
+    copy_bytes(r->checkpoint_mac, row + CHECKPOINT, 32u);
+    if (!vos_storage_typed_key_decode(row + TYPED_KEY, 48u, &r->key)) return 1;
+    r->identity.owner = 7u;
+    r->identity.domain = domain;
+    r->identity.object = r->key.object;
+    r->identity.version = r->key.version;
+    r->identity.generation = 3u;
+    r->identity.kind = slot == VOS_CRYPTO_DOMAIN_USER ? VOS_RESIDENT_USER : VOS_RESIDENT_SYSTEM;
+    copy_bytes(r->identity.root, row + ROOT, 32u);
+    struct vos_resident_owner *owner = &s->owner;
+    if (!vos_resident_init(owner, 1u, 3u, 99u) ||
+        !vos_resident_publish(owner, &r->identity, row, r->length)) return 2;
+    for (uint32_t i = 0u; i < 2u; ++i) {
+        if (!vos_resident_admit(owner, i, domain, &r->identity, i, r->length - i,
+                                1u, 10u, &s->handle[i])) return 3;
+    }
+    if (s->handle[0].token == s->handle[1].token) return 4;
+
+    const unsigned long start = cgetaddr(owner->pending);
+    const unsigned long end = cgetaddr(owner) + sizeof(*owner);
+    if (!read_window(start, end, cgetaddr(s->output), slot, 1u)) return 5;
+    uint64_t seq[2];
+    for (uint32_t round = 0u; round < 3u; ++round) {
+        for (uint32_t i = 0u; i < 2u; ++i) {
+            const struct vos_resident_handle *h = &s->handle[i];
+            const size_t count = round == 0u ? h->length : 2u - round;
+            if (!vos_resident_begin(owner, h, domain, h->length - count, count, 2u + round,
+                                    &seq[i]) || seq[i] != round + 1u) return 6;
+        }
+        for (uint32_t j = 0u; j < 2u; ++j) {
+            const uint32_t i = 1u - j;
+            const struct vos_resident_handle *h = &s->handle[i];
+            const size_t count = round == 0u ? h->length : 2u - round;
+            if (!receive(s, h, seq[i], 2u + round, h->length - count, count, 1)) return 7;
+        }
+    }
+    if (!read_window(start, end, cgetaddr(s->output), slot, 0u)) return 8;
+
+    /* Both readers have pending transfers at the authority and lifetime cuts. */
+    for (uint32_t i = 0u; i < 2u; ++i) {
+        if (!vos_resident_begin(owner, &s->handle[i], domain, 0u, 1u, 5u, &seq[i])) return 9;
+    }
+    const struct vos_resident_handle *peer = &s->handle[1];
+    const struct vos_resident_handle old = s->handle[0];
+    vos_resident_grants(owner, 2u);
+    if (!receive(s, &old, seq[0], 6u, 0u, 1u, 0) ||
+        vos_resident_renew(owner, &old, domain, 6u, 15u) ||
+        !vos_resident_renew(owner, peer, domain, 6u, 15u) ||
+        vos_resident_renew(owner, peer, domain, 6u, 16u)) return 10;
+    if (!vos_resident_close(owner, &old, domain) || owner->pending[0].active ||
+        !owner->pending[1].active) return 11;
+    vos_resident_grants(owner, 3u);
+    if (!vos_resident_admit(owner, 0u, domain, &r->identity, 0u, r->length,
+                            7u, 16u, &s->handle[0]) || s->handle[0].token <= old.token ||
+        !vos_resident_begin(owner, &s->handle[0], domain, 0u, 1u, 8u, &seq[0]) ||
+        seq[0] != 5u || vos_resident_close(owner, &old, domain) ||
+        !receive(s, &old, seq[0], 8u, 0u, 1u, 0)) return 12;
+    owner->common.backing[0].bytes[0] ^= 1u;
+    if (!receive(s, peer, seq[1], 10u, 0u, 1u, 0)) return 13;
+    owner->common.backing[0].bytes[0] ^= 1u;
+    if (!receive(s, peer, seq[1], 11u, 0u, 1u, 1) ||
+        !vos_resident_begin(owner, peer, domain, 0u, 0u, 12u, &seq[1]) ||
+        !receive(s, peer, seq[1], 15u, 0u, 0u, 0)) return 14;
+    if (!vos_resident_crash(owner, 2u) || owner->pending[0].active || owner->pending[1].active ||
+        !receive(s, &s->handle[0], seq[0], 15u, 0u, 1u, 0) ||
+        vos_resident_retire(owner, 0) || !owner->common.backing[0].occupied ||
+        !equal_bytes_ct(owner->common.backing[0].bytes, row, PAYLOAD_BYTES)) return 15;
+    return 0;
+}
