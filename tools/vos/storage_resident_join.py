@@ -290,6 +290,7 @@ def build(root: Path, work: Path, compiler: Path, *, base: int, successor: int |
     source = work / "resident.c"
     text = _owner(storage)
     if control == "reacquire":
+        text = text.replace('#include "resident_reads.c"', (storage / "src/resident_reads.c").read_text(encoding="utf-8"))
         if text.count("/* BEGIN_TRAFFIC:") != 1:
             raise ValueError("ambiguous storage traffic control")
         text = text.replace("/* BEGIN_TRAFFIC:", "o->common.reservation[holder].live = 1u;\n    /* BEGIN_TRAFFIC:")
