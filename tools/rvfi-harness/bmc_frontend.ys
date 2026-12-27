@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: Apache-2.0
+slang_version
+read_slang --top vos_bmc_frontend vos_bmc_m_results.sv vos_bmc_frontend.sv
+prep -top vos_bmc_frontend -flatten
+chformal -lower
+check -assert
+select -assert-count 1 t:$assert
+select -assert-count 1 t:$assume
+select -assert-count 1 t:$cover
+select -assert-count 1 w:reached %co1 t:$cover %i
+
+# Use the lowered cover as a constraint in a separate design. Insist that
+# it forces the intended event and admits at least one witness.
+design -save baseline
+chtype -set $assume t:$cover
+sat -set-assumes -prove reached 1 -verify
+sat -set-assumes -prove reached 0 -falsify
+design -load baseline
+chformal -cover -remove
+sat -set-assumes -set corrupt 0 -prove-asserts -verify
+sat -set-assumes -set corrupt 1 -prove-asserts -falsify
+sat -set corrupt 0 -prove-asserts -falsify
+log FreeHold formal controls passed

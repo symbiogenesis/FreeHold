@@ -1268,21 +1268,21 @@ The 2026-08-29 review records these references without adding gitlinks:
 
 ### Formal front-end candidate
 
-Read ahead of R2 on 2026-10-10: sv-elab (formerly yosys-slang), release
-[`2026-09-08`](https://github.com/povik/sv-elab/releases/tag/2026-09-08), revision
-`b4fd362f4c53dc8ffab6946b9f866a6ea89e366d`. Its own
-[LICENSE](https://github.com/povik/sv-elab/blob/b4fd362f4c53dc8ffab6946b9f866a6ea89e366d/LICENSE)
-grants ISC terms. The selected source's slang dependency at
-`e222e7dc0250231312f14c37d47404a49df00fe2` and fmt at
-`1be298e1bd68957e4cd352e1f676f00e07dcfb57` carry MIT licenses, read in their
-[slang](https://github.com/MikePopoloski/slang/blob/e222e7dc0250231312f14c37d47404a49df00fe2/LICENSE)
-and [fmt](https://github.com/fmtlib/fmt/blob/1be298e1bd68957e4cd352e1f676f00e07dcfb57/LICENSE)
-source editions. The intended use is an optional development-time Yosys front end
-for the [existing bounded smoke](docs/assurance/rtl-cosimulation-harness.md#formal-front-end-candidate).
-No package, source or binary is installed, copied or distributed by this reading.
-An actual installation must pin and review the complete selected Yosys, solver and
-front-end closure and preserve applicable notices; this reading qualifies no core
-or generated netlist.
+The [standalone R2 trial](docs/assurance/rtl-cosimulation-harness.md#formal-front-end-candidate)
+uses `libexec/yosys` from [OSS CAD Suite 2026-12-23](https://github.com/YosysHQ/oss-cad-suite-build/releases/tag/2026-12-23).
+The Linux ARM64 archive `oss-cad-suite-linux-arm64-20261223.tgz` has SHA-256
+`6edb727b91c4912fa398eb7acec66c9f0b8c7d8cb80f0644652d6f251aa54dac`.
+The [driver](tools/vos/cli/testrig.py#cmd_bmc_frontend) checks the extracted
+executable by digest. This binary contains Yosys
+`9e486d9dca32e78fdff03e4fd227859af8165ae9`, sv-elab
+`3f267e5e86bf843369d298fb36d8e35e671aa83b` and slang `12.1.0+42710c788`.
+
+The archive's `license/LICENSE.yosys` supplies the ISC terms for Yosys
+and sv-elab, the MIT terms for slang, fmt and MiniSat, and the notices for
+the remaining bundled components. Keep those notices with the binary. This
+development check uses Yosys's built-in SAT pass on an authored fixture.
+FreeHold redistributes no suite files and installs no solver. Qualifying
+the core still requires reviewing the selected formal toolchain and solver.
 
 ### RV64 encoding data
 
