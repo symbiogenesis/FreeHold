@@ -8,7 +8,7 @@ execution, effective tags, retirement and trap chronology.
 """
 
 from pathlib import Path
-from typing import NamedTuple
+from typing import NamedTuple, override
 
 from vos import (
     asm,
@@ -38,31 +38,16 @@ def _span(base: int, length: int, mask: int, *, stack: bool = False) -> Grant:
     return Grant(base, length, base + length if stack else base, mask)
 
 
-class _Wiring:
-    """Recognize only the scalar adapter's closed instruction sequences."""
+class GrantReader:
+    """Match decoded instructions and their literal operands at an adapter boundary."""
 
-    def __init__(self, root: Path, assembler: asm.Assembler, text: bytes) -> None:
-        self.s = assembler.symbols | assembler.externals
-        self.image_manifest = "supervisor_manifest" in assembler.externals
-        self.pc = assembler.text_base
-        self.lines = {site.address: site.source for site in assembler.sites}
-        self.words = encoding_sites.inspect_text(
-            text[:self.s["lifecycle_halt"] - self.pc], self.pc, {})
-        entry = self.s["scalar_join_copy_entry"]
-        self.words.update(encoding_sites.inspect_text(
-            text[entry - self.pc:self.s["scalar_join_copy_code_end"] - self.pc], entry, {}))
-        self.phase = "reset"
-        self.layout = supervisor_context.layout(root)
-        self.timer, self.clock = boot_handoff.timer_windows(root)
-        self.bitmap, self.bit = kernel_target.revocation_window(root, self.s["grant_slots"])
-        self.send, self.pending, _ = copy_notification.layout(root)
-        self.sites: list[dict[str, int | str | bool]] = []
-        self.private: dict[int, Grant] = {}
-        self.stores = {pc for pc, (opcode, _) in self.words.items() if opcode == "sc"}
+    def __init__(self, pc: int, words: dict[int, encoding_sites.Instruction]) -> None:
+        self.pc = pc
+        self.words = words
+        self.stores = {address for address, (opcode, _) in words.items() if opcode == "sc"}
 
     def location(self) -> str:
-        return (f"{self.phase} line {self.lines.get(self.pc)} "
-                f"text+{self.pc - lifecycle_target.TEXT_BASE:#x}")
+        return f"grant at {self.pc:#x}"
 
     def word(self) -> encoding_sites.Instruction:
         if self.pc not in self.words:
@@ -75,10 +60,6 @@ class _Wiring:
         if opcode == "sc":
             self.stores.remove(self.pc)
         self.pc += 4
-
-    def at(self, label: str) -> None:
-        if self.pc != self.s[label]:
-            raise ValueError(f"{self.location()}: expected boundary {label}")
 
     def integer(self, reg: int = 5) -> int:
         """Decode the literal without trusting the operand's source expression."""
@@ -107,6 +88,41 @@ class _Wiring:
         actual = self.integer(reg)
         if actual != wanted:
             raise ValueError(f"{where}: {name} expected {wanted:#x}, found {actual:#x}")
+
+
+class _Wiring(GrantReader):
+    """Recognize only the scalar adapter's closed instruction sequences."""
+
+    def __init__(self, root: Path, assembler: asm.Assembler, text: bytes, *,
+                 storage_entry: int | None = None) -> None:
+        self.s = assembler.symbols | assembler.externals
+        self.storage_entry = storage_entry
+        self.image_manifest = "supervisor_manifest" in assembler.externals
+        start = assembler.text_base
+        self.lines = {site.address: site.source for site in assembler.sites}
+        words = encoding_sites.inspect_text(
+            text[:self.s["lifecycle_halt"] - start], start, {})
+        if storage_entry is None:
+            entry = self.s["scalar_join_copy_entry"]
+            words.update(encoding_sites.inspect_text(
+                text[entry - start:self.s["scalar_join_copy_code_end"] - start], entry, {}))
+        self.phase = "reset"
+        self.layout = supervisor_context.layout(root)
+        self.timer, self.clock = boot_handoff.timer_windows(root)
+        self.bitmap, self.bit = kernel_target.revocation_window(root, self.s["grant_slots"])
+        self.send, self.pending, _ = copy_notification.layout(root)
+        self.sites: list[dict[str, int | str | bool]] = []
+        self.private: dict[int, Grant] = {}
+        super().__init__(start, words)
+
+    @override
+    def location(self) -> str:
+        return (f"{self.phase} line {self.lines.get(self.pc)} "
+                f"text+{self.pc - lifecycle_target.TEXT_BASE:#x}")
+
+    def at(self, label: str) -> None:
+        if self.pc != self.s[label]:
+            raise ValueError(f"{self.location()}: expected boundary {label}")
 
     def address(self, reg: int, name: str) -> None:
         self.literal(5, self.s[name], name)
@@ -202,7 +218,7 @@ class _Wiring:
             self.address(10, "effects")
             self.record("manifest c11", self.cap(11),
                         _span(lifecycle_target.IMAGE_MANIFEST_BASE, supervisor_manifest.SLOT, 3), register=True)
-            self.literal(12, 1, "initial epoch")
+            self.literal(12, 1 if self.storage_entry is None else 0x100000001, "initial epoch")
             self.expect("cjal", 1, s["k_vos_kernel_effect_init"])
             self.at("image_manifest_return")
             self.literal(3, 1, "manifest admission failure")
@@ -215,13 +231,24 @@ class _Wiring:
         for reg, name in enumerate(("effects", "lifecycle", "acknowledgment", "old_roots", "old_masks"), 10):
             self.address(reg, name)
         owned = s["lifecycle_owned_span"]
-        self.record("init c17", self.cap(17), _span(owned, copy_partition.OWNED_BYTES, 7), register=True)
+        owned_bytes = copy_partition.OWNED_BYTES if self.storage_entry is None else 64
+        self.record("init c17", self.cap(17), _span(owned, owned_bytes, 7), register=True)
         self.expect("lc", 15, 32, 31)
         self.expect("lc", 16, 24, 31)
         self.expect("cjal", 1, s["k_vos_join_bind" if self.image_manifest else "k_vos_join_init"])
         self.roots()
         self.literal(3, 1, "init failure")
         self.expect("beq", 10, 0, s["lifecycle_fail"])
+        if self.storage_entry is not None:
+            # The probe saves a privileged continuation, with the original PCC bounds.
+            self.expect("auipcc", 20, 0)
+            self.literal(5, self.storage_entry, "storage switcher")
+            self.expect("csetaddr", 20, 20, 5)
+            self.expect("csealentry", 20, 20)
+            self.expect("sc", 20, 96, 31)
+            self.address(20, "lifecycle_owned_span")
+            self.literal(6, owned_bytes // 8, "owned words")
+            return
         self.save(96, self.cap(), _span(owned, copy_partition.OWNED_BYTES, 0xfe))
         self.save(104, self.top(self.cap(), 20),
                   _span(owned + copy_partition.STACK_OFFSET, copy_partition.STACK_BYTES, 0xfe, stack=True))
@@ -289,14 +316,15 @@ class _Wiring:
             self.clear(name, kernel_restore.CONTEXT_BYTES, "lifecycle_retire_" + name)
         self.expect("cmove", 5, 0)
         self.expect("cspecialrw", 0, dialect.SCRS["mepcc"], 5)
-        self.expect("lc", 20, 96, 31)
-        self.expect("cmove", 6, 20)
-        self.literal(7, copy_partition.OWNED_BYTES // 8, "private copy reset")
-        self.at("scalar_join_clear_word")
-        self.expect("sc", 0, 0, 6)
-        self.expect("cincoffsetimm", 6, 6, 8)
-        self.expect("addi", 7, 7, -1)
-        self.expect("bne", 7, 0, s["scalar_join_clear_word"])
+        if self.storage_entry is None:
+            self.expect("lc", 20, 96, 31)
+            self.expect("cmove", 6, 20)
+            self.literal(7, copy_partition.OWNED_BYTES // 8, "private copy reset")
+            self.at("scalar_join_clear_word")
+            self.expect("sc", 0, 0, 6)
+            self.expect("cincoffsetimm", 6, 6, 8)
+            self.expect("addi", 7, 7, -1)
+            self.expect("bne", 7, 0, s["scalar_join_clear_word"])
         self.expect("cmove", 17, 0)
         self.at("lifecycle_resident_observation")
         self.expect("cgettag", 11, 17)
@@ -543,6 +571,27 @@ class _Wiring:
         self.expect("cjal", 0, s["scalar_join_copy_idle"])
         self.at("scalar_join_copy_code_end")
 
+    def storage(self) -> None:
+        """Check the dispatch decision and the transfer to the protected storage adapter."""
+        self.phase = "storage dispatch"
+        self.pc = self.s["lifecycle_finish_check"]
+        for name, code in (("outcome", 7), ("dispatchable", 8)):
+            self.roots()
+            self.address(10, "effects")
+            if name == "outcome":
+                self.address(11, "lifecycle")
+            self.expect("cjal", 1, self.s["k_vos_join_" + name])
+            self.roots()
+            self.literal(3, code, name)
+            self.expect("beq", 10, 0, self.s["lifecycle_fail"])
+        self.at("lifecycle_service_dispatch")
+        self.expect("lc", 20, 96, 31)
+        self.expect("sc", 0, 96, 31)
+        self.expect("lc", 1, 0, 31)
+        self.expect("cclear", 0, 0xfffd)
+        self.expect("cclear", 1, 0xffef)
+        self.expect("cjalr", 0, 20, 0)
+
     def complete(self) -> None:
         if self.stores:
             self.phase = "adapter"
@@ -567,7 +616,7 @@ class _Wiring:
             ("request", self.layout["REQ_BYTES"]), ("acknowledgment", self.layout["ACK_BYTES"]),
             *([] if self.image_manifest else [("supervisor_manifest", supervisor_manifest.SLOT)]),
             ("supervisor_stack", lifecycle_target.STACK),
-            ("lifecycle_owned_span", copy_partition.OWNED_BYTES)]
+            ("lifecycle_owned_span", copy_partition.OWNED_BYTES if self.storage_entry is None else 64)]
         top = lifecycle_target.DATA_BASE
         for name, length in windows:
             start = s[name]
@@ -581,8 +630,13 @@ class _Wiring:
         if (s["_start"] != lifecycle_target.TEXT_BASE or s["kernel_text_end"] != s["_start"] + (1 << 17)
                 or s["supervisor_text_base"] != s["kernel_text_end"]
                 or s["supervisor_entry"] != s["supervisor_text_base"]
-                or s["supervisor_text_end"] != s["supervisor_entry"] + 65536
-                or s["scalar_join_copy_code"] != s["supervisor_text_end"]
+                or s["supervisor_text_end"] != s["supervisor_entry"] + 65536):
+            raise ValueError("invalid scalar entry placement")
+        if self.storage_entry is not None:
+            if not self.image_manifest or s["supervisor_manifest"] != lifecycle_target.IMAGE_MANIFEST_BASE:
+                raise ValueError("misplaced installed scalar manifest")
+            return
+        if (s["scalar_join_copy_code"] != s["supervisor_text_end"]
                 or not s["scalar_join_copy_code"] <= s["vos_copy_partition_entry"]
                 < s["vos_copy_partition_failed_fault"] < s["scalar_join_copy_entry"]
                 < s["scalar_join_copy_idle"] < s["scalar_join_copy_code_end"]
@@ -634,4 +688,21 @@ def verify(root: Path, source: str, elf: bytes, *, manifest: bytes | None = None
         wiring.complete()
     except KeyError as error:
         raise ValueError(f"missing scalar wiring input {error}") from error
+    return wiring.sites
+
+
+def roster_sites(root: Path, assembler: asm.Assembler, text: bytes, data: bytes,
+                 storage_entry: int) -> list[dict[str, int | str | bool]]:
+    """Inspect the joined kernel's adapter with its own reset extent and continuation."""
+    try:
+        wiring = _Wiring(root, assembler, text, storage_entry=storage_entry)
+        wiring.placement(data)
+        wiring.bootstrap()
+        wiring.trap()
+        wiring.restart()
+        wiring.supervisor()
+        wiring.storage()
+        wiring.complete()
+    except KeyError as error:
+        raise ValueError(f"missing installed scalar wiring input {error}") from error
     return wiring.sites
