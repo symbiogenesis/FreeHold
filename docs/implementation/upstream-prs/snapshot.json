@@ -92,11 +92,11 @@
       "benefit": "Reduces byte-at-a-time sparse-memory overhead in model loading, dumps and debugger transfers.",
       "reviewed_head": "75116a2423ad5ea8eba121fb859ac672ac0722c5",
       "review": "Adds bulk sparse-memory access and buffered load_raw while retaining byte/scalar behavior, sparse zero reads, address wrapping and capability tags. Boundary, hole, interoperability, loader-tail and cleanup regressions are included. The author's follow-up awaits maintainer review.",
-      "next_action": "Track upstream review and CI approval. After runtime qualification, use its bulk read in the local dump path and compare the emitted bytes across sparse holes, chunk boundaries and the last partial chunk.",
+      "next_action": "Run the hosted emulator dump comparison on the pinned candidate. Keep production on scalar reads pending upstream acceptance, a qualified runtime and model validation.",
       "evidence": [
         "The matrix and formatting workflows report failure on the reviewed head with zero jobs recorded. The separate local harness supplies focused runtime evidence.",
         "[FreeHold focused runtime qualification](https://github.com/symbiogenesis/FreeHold/actions/runs/39372528576) passed for exact PR head 75116a2423ad5ea8eba121fb859ac672ac0722c5 using harness revision 95ba606d6f18012560ac439d4323ebab0669b52f. This is separate focused evidence, not an upstream matrix pass.",
-        "[The emulator dump](../../model/c_emulator/riscv_sim.cpp) currently reads one byte at a time when filling its output buffer."
+        "The [emulator dump](../../model/c_emulator/memory_dump.h) uses scalar reads with the locked runtime. The [isolated comparison](../../tools/ci/README.md#sail-runtime-qualification) selects the bulk reader for the candidate only. Both builds passed the [native dump controls](../../model/test/unit_tests/memory_dump.cpp) on Linux arm64, including sparse holes, full chunks, a partial tail and output failures. Hosted equivalent-work measurements remain open."
       ]
     },
     {
@@ -323,11 +323,11 @@
       "benefit": "Addresses known locked-prover defects and creates a path to retiring the specific local proof restrictions after qualified release adoption.",
       "reviewed_head": null,
       "review": "Rocq 9.2.1 shipped fixes 22388, 22392, 22394 and 22556. The published Rocq 9.3.1 release carries all four plus 22494 and 22624 through [R-2](#upstream-r-2), and passed local regression and resolver checks. The release excludes checker fix 22456, assigned to 9.4+rc1. [Rocq 9.3.1 release](https://github.com/rocq-prover/rocq/releases/tag/V9.3.1)",
-      "next_action": "Check with release maintainers about 22456 and verify its regression separately from the 9.3.1 bundle. Complete VST Floyd requalification (F-486) and hosted Q45-ii adoption before moving the production lock or retiring remaining guards.",
+      "next_action": "Check with release maintainers about 22456 and verify its regression separately from the 9.3.1 bundle. Complete Q45-ii consumer and hosted qualification before moving the production lock or retiring remaining guards.",
       "evidence": [
         "[Fix 22388](https://github.com/rocq-prover/rocq/pull/22388) corrects the environment used for cofixpoint recursive trees; [fix 22392](https://github.com/rocq-prover/rocq/pull/22392) rejects recursive calls outside the main nested-cofixpoint branch; [fix 22394](https://github.com/rocq-prover/rocq/pull/22394) repairs inductive subtyping with constructor let-ins.",
         "[Fix 22494](https://github.com/rocq-prover/rocq/pull/22494) repairs inductive-subtyping conditions, including uniform-parameter consistency in [issue 22510](https://github.com/rocq-prover/rocq/issues/22510). Its bug_15842.v and bug_22510.v regressions passed locally on the 9.3.1 candidate switch.",
-        "[Checker fix 22556](https://github.com/rocq-prover/rocq/pull/22556) addresses the separate sealed-module delta-resolver anomaly; the standalone alias-field cases passed locally on 9.3.1, while full VST requalification (F-486) retains its existing obligation.",
+        "[Checker fix 22556](https://github.com/rocq-prover/rocq/pull/22556) addresses the separate sealed-module delta-resolver anomaly. The [recursive Floyd checks](../assurance/checker-resolver-anomaly.md#recursive-floyd-check-on-rocq-931) of the rebuilt VST 2.17 base and proofauto modules passed on the 9.3.1 candidate. The generated Clight client and assumption review remain separate.",
         "[Merged fix 22624](https://github.com/rocq-prover/rocq/pull/22624), tracked in candidate 20, addresses the locked-version universe-checking inconsistency 22287. Its bug_22287.v regression passed locally on the 9.3.1 candidate switch.",
         "[Merged fix 22456](https://github.com/rocq-prover/rocq/pull/22456), tracked in candidate 39, validates serialized delta aliases. Check release carriage independently of the other checker fix.",
         "[The prover lock guide](../../tools/opam/README.md) owns the recorded defects, local restrictions, residual exposure and exact lock-move predicate. The [local Rocq 9.3.1 checks](evidence/opam-20261224/rocq-regressions.md) supply pre-adoption evidence; production lock movement awaits hosted Q45-ii qualification.",
@@ -346,7 +346,7 @@
       "benefit": "Brings six fixes tracked against the locked Rocq 9.3.0 toolchain to the published 9.3.1 maintenance release.",
       "reviewed_head": "4ae830a3f263495474eb814e658f680bce553f47",
       "review": "The [backport commits](https://github.com/rocq-prover/rocq/pull/23012/commits) include 22388, 22392, 22394, 22494, 22556 and 22624 without 22456. Rocq 9.3.1 is published, and the local candidate proof switch passed all nine regression fixtures (`bug_15842`, `bug_22287`, `bug_22386`, `bug_22387`, `bug_22389`, `bug_22424`, `bug_22510`, `bug_22555`, `bug_22645`) and all six standalone resolver reproductions.",
-      "next_action": "Complete hosted Q45-ii qualification and VST Floyd requalification (F-486), and keep checker fix 22456 tracked separately under [R-1](#upstream-r-1), before moving the production lock.",
+      "next_action": "Complete Q45-ii consumer and hosted qualification before moving the production lock. Keep checker fix 22456 tracked separately under [R-1](#upstream-r-1).",
       "evidence": [
         "The [9.3.1 release](https://github.com/rocq-prover/rocq/releases/tag/V9.3.1) is published and passed the local [regression and resolver checks](evidence/opam-20261224/rocq-regressions.md), changing `Minimal`, `VstShape` and `AliasTypedField` from exit 129 to zero.",
         "The [maintenance changelog](https://github.com/rocq-prover/rocq/blob/4ae830a3f263495474eb814e658f680bce553f47/doc/sphinx/changes.rst#L119-L130) changes the compiled-library magic number from 90300 to 90301. The [nested fixpoint regression](https://github.com/rocq-prover/rocq/blob/4ae830a3f263495474eb814e658f680bce553f47/test-suite/bugs/bug_22645.v#L1-L2) disables native compilation for issue 16599, leaving that path untested by this case.",

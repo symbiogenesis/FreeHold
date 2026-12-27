@@ -156,7 +156,7 @@ Proposed PRs remain unsubmitted until an authored PR is mapped. Backport follow-
 
 - [Fix 22388](https://github.com/rocq-prover/rocq/pull/22388) corrects the environment used for cofixpoint recursive trees; [fix 22392](https://github.com/rocq-prover/rocq/pull/22392) rejects recursive calls outside the main nested-cofixpoint branch; [fix 22394](https://github.com/rocq-prover/rocq/pull/22394) repairs inductive subtyping with constructor let-ins.
 - [Fix 22494](https://github.com/rocq-prover/rocq/pull/22494) repairs inductive-subtyping conditions, including uniform-parameter consistency in [issue 22510](https://github.com/rocq-prover/rocq/issues/22510). Its bug_15842.v and bug_22510.v regressions passed locally on the 9.3.1 candidate switch.
-- [Checker fix 22556](https://github.com/rocq-prover/rocq/pull/22556) addresses the separate sealed-module delta-resolver anomaly; the standalone alias-field cases passed locally on 9.3.1, while full VST requalification (F-486) retains its existing obligation.
+- [Checker fix 22556](https://github.com/rocq-prover/rocq/pull/22556) addresses the separate sealed-module delta-resolver anomaly. The [recursive Floyd checks](../assurance/checker-resolver-anomaly.md#recursive-floyd-check-on-rocq-931) of the rebuilt VST 2.17 base and proofauto modules passed on the 9.3.1 candidate. The generated Clight client and assumption review remain separate.
 - [Merged fix 22624](https://github.com/rocq-prover/rocq/pull/22624), tracked in candidate 20, addresses the locked-version universe-checking inconsistency 22287. Its bug_22287.v regression passed locally on the 9.3.1 candidate switch.
 - [Merged fix 22456](https://github.com/rocq-prover/rocq/pull/22456), tracked in candidate 39, validates serialized delta aliases. Check release carriage independently of the other checker fix.
 - [The prover lock guide](../../tools/opam/README.md) owns the recorded defects, local restrictions, residual exposure and exact lock-move predicate. The [local Rocq 9.3.1 checks](evidence/opam-20261224/rocq-regressions.md) supply pre-adoption evidence; production lock movement awaits hosted Q45-ii qualification.
@@ -575,7 +575,7 @@ Current head: `75116a2423ad5ea8eba121fb859ac672ac0722c5`.
 
 - The matrix and formatting workflows report failure on the reviewed head with zero jobs recorded. The separate local harness supplies focused runtime evidence.
 - [FreeHold focused runtime qualification](https://github.com/symbiogenesis/FreeHold/actions/runs/39372528576) passed for exact PR head 75116a2423ad5ea8eba121fb859ac672ac0722c5 using harness revision 95ba606d6f18012560ac439d4323ebab0669b52f. This is separate focused evidence, not an upstream matrix pass.
-- [The emulator dump](../../model/c_emulator/riscv_sim.cpp) currently reads one byte at a time when filling its output buffer.
+- The [emulator dump](../../model/c_emulator/memory_dump.h) uses scalar reads with the locked runtime. The [isolated comparison](../../tools/ci/README.md#sail-runtime-qualification) selects the bulk reader for the candidate only. Both builds passed the [native dump controls](../../model/test/unit_tests/memory_dump.cpp) on Linux arm64, including sparse holes, full chunks, a partial tail and output failures. Hosted equivalent-work measurements remain open.
 
 [Next action in PLAN.md](../../PLAN.md#upstream-contributions-and-adoption).
 
