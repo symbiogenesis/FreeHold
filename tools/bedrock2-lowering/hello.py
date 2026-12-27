@@ -107,16 +107,24 @@ def lowering_identity() -> dict[str, str]:
     found.check_returncode()
     prefix = Path(found.stdout.strip())
     files = [prefix / "bin" / name for name in ("coqc", "coqchk", "rocq")]
-    for name in ("coq", "coq-core"):
+    for variable, name in (("ROCQLIB", "coq"), ("ROCQRUNTIMELIB", "rocq-runtime")):
+        override = os.environ.get(variable)
+        if override is not None and Path(override).resolve() != (prefix / "lib" / name).resolve():
+            raise ValueError(f"{variable} selects a library outside the pinned switch")
+    for name in ("coq", "coq-core", "rocq-core", "rocq-runtime"):
         directory = prefix / "lib" / name
-        if not directory.is_dir():
+        if directory.is_symlink() or not directory.is_dir():
             raise ValueError(f"missing installed prover library tree: {directory}")
+        if name == "rocq-runtime" and not any(
+            plugin.is_file() for plugin in (directory / "plugins").rglob("*.cmxs")
+        ):
+            raise ValueError(f"missing native Rocq plugins: {directory}")
         for path in directory.rglob("*"):
             if path.is_symlink() and path.is_dir():
                 raise ValueError(f"unsupported library directory symlink: {path}")
             if path.is_file():
                 files.append(path)
-    return {str(path.relative_to(prefix)): sha(path) for path in sorted(files)}
+    return {path.relative_to(prefix).as_posix(): sha(path) for path in sorted(files)}
 
 
 def client_c(raw: str, harness: str) -> str:

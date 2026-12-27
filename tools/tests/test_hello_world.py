@@ -95,19 +95,39 @@ def _opam_reads_decline() -> None:
     answers = {"OPAMYES": "1", "OPAMCONFIRMLEVEL": "unsafe-yes", "OPAMROOT": "/elsewhere"}
     with tempfile.TemporaryDirectory(prefix="vos-test-") as td:
         prefix = Path(td)
-        for name in ("bin/coqc", "bin/coqchk", "bin/rocq", "lib/coq/A.vo",
-                     "lib/coq-core/b.cmxs"):
+        plugin = "lib/rocq-runtime/plugins/example/plugin.cmxs"
+        members = ("bin/coqc", "bin/coqchk", "bin/rocq", "lib/coq/A.vo",
+                   "lib/coq-core/META", "lib/rocq-core/META", plugin)
+        for name in members:
             (prefix / name).parent.mkdir(parents=True, exist_ok=True)
             (prefix / name).write_bytes(name.encode())
         answer = subprocess.CompletedProcess([], 0, stdout=f"{prefix}\n", stderr="")
+        answers.update(ROCQLIB=str(prefix / "lib/coq"), ROCQRUNTIMELIB=str(prefix / "lib/rocq-runtime"))
         with (patch.dict(os.environ, answers),
               patch.object(subprocess, "run", return_value=answer) as launched):
             identity = recipe.lowering_identity()
             lowering.environment()
             lowering.shipped_source()
             lowering.coqc(prefix, "Derived.v")
+        with patch.dict(os.environ, answers), patch.object(subprocess, "run", return_value=answer):
+            (prefix / plugin).write_bytes(b"changed")
+            ensure(recipe.lowering_identity()[plugin] != identity[plugin], "runtime plugin drift was invisible")
+            with patch.dict(os.environ, ROCQRUNTIMELIB=str(prefix / "lib/coq-core")):
+                try:
+                    recipe.lowering_identity()
+                except ValueError as error:
+                    ensure("ROCQRUNTIMELIB" in str(error), str(error))
+                else:
+                    raise AssertionError("accepted a runtime override outside the bound tree")
+            (prefix / plugin).unlink()
+            try:
+                recipe.lowering_identity()
+            except ValueError as error:
+                ensure("missing native Rocq plugins" in str(error), str(error))
+            else:
+                raise AssertionError("accepted a runtime with no native plugins")
     commands = [list(call.args[0]) for call in launched.call_args_list]
-    ensure(len(identity) == 5 and len(commands) == 5
+    ensure(set(identity) == set(members) and len(commands) == 5
            and all("opam" in argv for argv in commands)
            and commands[0] == ["opam", "var", f"--switch={lowering.SWITCH}", "prefix"]
            and launched.call_args_list[0].kwargs.get("timeout") == 30,
