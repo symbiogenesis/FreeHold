@@ -5,7 +5,7 @@ import json
 import subprocess
 import tempfile
 from dataclasses import asdict, dataclass, replace
-from itertools import zip_longest
+from itertools import pairwise, zip_longest
 from pathlib import Path
 
 from vos import (
@@ -14,6 +14,7 @@ from vos import (
     capability_observer,
     capability_traffic,
     config,
+    dialect,
     differential,
     env,
     image,
@@ -24,7 +25,7 @@ from vos import (
     trace,
 )
 
-_CAPTURE = "docs/implementation/retained-evidence/r2-capability-observer-20261212"
+_CAPTURE = "docs/implementation/retained-evidence/r2-capability-observer-20261227"
 
 
 @dataclass(frozen=True)
@@ -83,25 +84,138 @@ def _install(program: Program, case: Path) -> None:
                 print(f"{segment.address + i:x} {data:x}", file=stream)
 
 
+_BRANCHES = ("beq", "bne", "blt", "bge", "bltu", "bgeu")
+
+
+def _prediction_source() -> str:
+    """Repeat each signed displacement and condition at the same PC with opposite outcomes."""
+    lines = [".text", ".globl _start", "_start:", "cmove c8, c1", "li t2, 0"]
+    for name in _BRANCHES:
+        first = int(name in ("bne", "blt", "bltu"))
+        lines.extend((
+            "li t0, 0", "li t1, 2", f"again_{name}:",
+            f"{name} zero, t0, skip_{name}", "addi t2, t2, 1",
+            f"skip_{name}:", "addi t0, t0, 1", "addi t1, t1, -1",
+            f"bne t1, zero, again_{name}",
+            f"li t0, {first}", f"j test_{name}",
+            f"back_{name}:", f"li t0, {1 - first}",
+            f"test_{name}:", f"{name} zero, t0, back_{name}",
+        ))
+    lines.extend((
+        "call direct", "la c14, indirect", "cjr c14", "nop",
+        "direct:", "addi t2, t2, 1", "ret", "nop",
+        "indirect:", "li t0, 1", f"li t1, {len(_BRANCHES) + 1}",
+        "beq t2, t1, exit", "li t0, 3",
+        "exit:", "li t1, tohost", "csetaddr c31, c8, t1", "sd t0, 0(c31)",
+        "halt:", "j halt", ".data", ".align 3", "tohost:", ".dword 0",
+    ))
+    return "\n".join(lines) + "\n"
+
+
+def _target(pc: int, word: int) -> int:
+    """Recover a direct target using the model-derived displacement pieces."""
+    slot, = (s for s in dialect.TABLE["beq" if word & 0x7F == 0x63 else "cjal"].slots
+             if s.kind == "sym")
+    bits = sum(((word >> lo) & ((1 << (hi - lo + 1)) - 1)) << start
+               for hi, lo, _, start in slot.pieces)
+    return pc + (bits - (1 << slot.width) if bits >> (slot.width - 1) else bits)
+
+
+def _prediction_events(program: Program) -> list[str]:
+    """Check static direction and address at scan, then the resolved redirect at execute."""
+    expected = []
+    outcomes: dict[tuple[int, int], set[bool]] = {}
+    jumps: set[str] = set()
+    insns = [row.split() for row in program.golden if row.startswith("I ")]
+    for (_, address, bits), (_, successor, _) in pairwise(insns):
+        pc, word, actual = int(address, 16), int(bits, 16), int(successor, 16)
+        opcode = word & 0x7F
+        if opcode not in (0x63, 0x67, 0x6F):
+            continue
+        taken = actual != pc + 4
+        valid = opcode == 0x6F or (opcode == 0x63 and bool(word >> 31))
+        target = _target(pc, word) if valid else 0
+        if opcode == 0x63:
+            if taken and actual != _target(pc, word):
+                raise ValueError("Sail branch escaped its encoded displacement")
+            outcomes.setdefault((pc, word), set()).add(taken)
+        elif opcode == 0x6F:
+            if actual != target:
+                raise ValueError("Sail jump escaped its encoded displacement")
+            jumps.add("direct")
+        else:
+            jumps.add("return" if word >> 15 & 31 == 1 else "indirect")
+        redirect = actual != (target if valid else pc + 4)
+        expected.extend((f"P {address} {bits} {int(valid)} {target:016X}",
+                         f"A {address} {successor} {int(taken)} {int(redirect)}"))
+    covered = {(word >> 12 & 7, word >> 31) for (_, word), seen in outcomes.items() if len(seen) == 2}
+    if (covered != {(dialect.TABLE[name].word >> 12 & 7, sign) for name in _BRANCHES for sign in (0, 1)}
+            or jumps != {"direct", "return", "indirect"}):
+        raise ValueError("incomplete repeated-site branch or jump coverage")
+    return expected
+
+
+def _scan_predictions(binary: Path, output: Path) -> dict[str, object]:
+    """Exercise the real frontend separately from the ordinary-fetch program."""
+    expected = sum((1 << slot.width) // slot.align
+                   for name in (*_BRANCHES, "cjal")
+                   for slot in dialect.TABLE[name].slots if slot.kind == "sym")
+    expected += 32 * 32  # Every source and destination pair on a zero-offset register jump.
+    case = output / "scan"
+    case.mkdir()
+    clean = subprocess.run([str(binary), "+scan"], cwd=case, capture_output=True,
+                           text=True, check=False, timeout=60)
+    log = clean.stdout + clean.stderr
+    (case / "check.log").write_text(log, encoding="utf-8")
+    if clean.returncode or [line for line in log.splitlines() if not line.startswith("- ")] != [
+            f"SCANNED {expected}"]:
+        raise ValueError(f"frontend scan failed: {log}")
+    control = subprocess.run([str(binary), "+scan", "+history"], cwd=case,
+                             capture_output=True, text=True, check=False, timeout=60)
+    log = control.stdout + control.stderr
+    (case / "history.log").write_text(log, encoding="utf-8")
+    finding = "static prediction mismatch 00000063 expected 0 0000000000000000 actual 1 0000000100000000"
+    if not control.returncode or log.count(finding) != 1:
+        raise ValueError(f"frontend history control failed: {log}")
+    return {"checked": expected, "history_control": finding}
+
+
 def _check_fetches(program: Program, fetched: list[str]) -> None:
-    """For these programs each taken forward conditional first fetches its fall-through."""
+    """A misprediction first fetches the encoded prediction before the redirect."""
+    segments = image.read_fixed_loads(program.elf).segments
     code = image.ExecutableImage(tuple(sorted(
-        (segment.address, segment.data) for segment in image.read_fixed_loads(program.elf).segments
+        (segment.address, segment.data) for segment in segments
         if segment.flags & image.PF_X)))
     expected: list[str] = []
-    fallthrough = None
-    for record in program.golden:
-        if not record.startswith("I "):
-            continue
+    prediction = None
+    for group in trace.instruction_groups(program.golden):
+        record = group[0]
         _, address, bits = record.split()
         pc, word = int(address, 16), int(bits, 16)
-        if fallthrough is not None and pc != fallthrough:
-            predicted = code.word(fallthrough)
+        if prediction is not None and pc != prediction:
+            predicted = code.word(prediction)
+            # [cap-control](../../corpus/cap-control.s) ends with a return.
+            # Only its discarded fall-through may sample the first untouched
+            # word of [reset SRAM](../../rtl/vos_sram_path.sv).
+            if (predicted is None and program.name == "cap-control"
+                    and code.word(prediction - 4) == dialect.encode("cjalr", [0, 1, 0], prediction - 4)
+                    and any(base + len(data) == prediction for base, data in code.regions)
+                    and not any(s.address < prediction + 4 and s.address + len(s.data) > prediction
+                                for s in segments)):
+                predicted = 0
             if predicted is None:
                 raise ValueError("predicted fetch out of bounds")
-            expected.append(f"I {fallthrough:016X} {predicted:08X}")
+            expected.append(f"I {prediction:016X} {predicted:08X}")
         expected.append(record)
-        fallthrough = pc + 4 if word & 0x8000007F == 0x63 else None
+        prediction = None
+        if group[-1].startswith("T "):
+            prediction = pc + 4
+        elif word == 0x30200073:
+            # Writing mepc flushes the first mret fetch. It is refetched
+            # before control transfers back to the interrupted program.
+            expected.append(record)
+        elif word & 0x7F in (0x63, 0x67):
+            prediction = _target(pc, word) if word & 0x8000007F == 0x80000063 else pc + 4
     # The final self-loop can be fetched while the already committed exit store drains.
     halt = f"I {program.halt:016X} 0000006F"
     if (code.word(program.halt) != 0x6F or fetched[:len(expected)] != expected
@@ -140,6 +254,7 @@ def _expected_transfers(program: Program, forwarded: bool) -> list[str]:
 def _observations(program: Program, log: str, forwarded: bool) -> list[capability_observer.Sample]:
     """Check independent fetch, store, response and HTIF events through the final bus reply."""
     transfers: list[str] = []
+    predictions: list[str] = []
     fetched: list[str] = []
     replay = None
     samples: list[capability_observer.Sample] = []
@@ -158,6 +273,8 @@ def _observations(program: Program, log: str, forwarded: bool) -> list[capabilit
             replay = fetched[-1]
         elif line.startswith(("W ", "M ", "B ", "EXIT ")):
             transfers.append(line)
+        elif line.startswith(("P ", "A ")):
+            predictions.append(line)
         elif line.startswith("L "):
             _, order, pc, path, addr, raw, rd, delivered = line.split()
             transfers.append(line.rsplit(" ", 2)[0])
@@ -167,6 +284,10 @@ def _observations(program: Program, log: str, forwarded: bool) -> list[capabilit
         elif line and not line.startswith("- "):
             raise ValueError(f"unexpected simulation output: {line}")
     expected = _expected_transfers(program, forwarded)
+    controls = _prediction_events(program) if program.name == "prediction" else []
+    for index, (want, got) in enumerate(zip_longest(controls, predictions)):
+        if want != got:
+            raise ValueError(f"prediction event {index}: expected {want!r}, observed {got!r}")
     if replay is not None:
         raise ValueError("unfinished frontend replay")
     for index, (want, got) in enumerate(zip_longest(expected, transfers)):
@@ -249,6 +370,43 @@ def _member(lane: env.Environment, output: Path, name: str) -> Program:
     return program
 
 
+def _trap_source(source: str) -> str:
+    """Install the handler via the integer view of the reset code grant."""
+    markers = list(differential.CHECK_RE.finditer(source))
+    setup = "la      c9, handler\n        cspecialrw cnull, mtcc, c9"
+    if ([int(mark[1]) for mark in markers] != [*range(1, 10), 0] or source.count(setup) != 1
+            or source.count("handler:\n") != 1 or source.count("        bnez    t5, fail") != 9):
+        raise ValueError("unexpected cap-trap source")
+    return (source.replace(setup, "li      t4, handler\n        csrw    mtvec, t4")
+            .replace("handler:\n", "handler:\n        csrr    t4, mstatus\n")
+            .replace("        bnez    t5, fail", "        csrr    t4, mstatus\n        bnez    t5, fail"))
+
+
+def _check_traps(program: Program, capture: Capture) -> None:
+    """Require the actual vector and each return to link the observed retirements."""
+    _check_memory(program, capture)
+    headers = [row.split() for row in capture.wire.decode("ascii").splitlines() if row.startswith("P ")]
+    expected = [line for line in program.golden if line.startswith("T ")]
+    if expected != ["T 0 28"] * 6 + ["T 0 4", "T 0 2", "T 0 2"]:
+        raise ValueError("unexpected trap population")
+    vector, = (row.split()[2] for row in program.golden if row.startswith("C 305 "))
+    resume = None
+    returns = 0
+    for current, successor in pairwise(headers):
+        _, _, pc, target, word, trap, _ = current
+        if trap == "1":
+            if resume is not None or target != vector or successor[2] != vector:
+                raise ValueError("unexpected synchronous trap target")
+            resume = int(pc, 16) + 4
+        elif word == "30200073":
+            if resume != int(target, 16) or target != successor[2]:
+                raise ValueError("unexpected handler return")
+            resume = None
+            returns += 1
+    if resume is not None or returns != len(expected):
+        raise ValueError("incomplete handler return")
+
+
 def _revocation_source(source: str) -> str:
     """Retain [cap-revoke](../../corpus/cap-revoke.s) through the ordinary data checks."""
     markers = list(differential.CHECK_RE.finditer(source))
@@ -301,8 +459,9 @@ def _check_memory(program: Program, capture: Capture) -> None:
             raise capability_observer.LoadMismatchError(order, "register delivery")
 
 
-def run(root: Path, work: Path, *, integer: bool, memory: bool = False,
-        models: bool = False) -> tuple[Path, dict[str, object]]:
+def run(root: Path, work: Path, *, integer: bool, memory: bool = False, models: bool = False,
+        prediction: bool = False, capabilities: bool = False,
+        traps: bool = False) -> tuple[Path, dict[str, object]]:
     """Compare the selected workloads and seed both kinds of restricted-load failure."""
     binary = work / "obj_dir/scalar-run"
     binary_hash = receipts.digest(binary)
@@ -344,16 +503,39 @@ def run(root: Path, work: Path, *, integer: bool, memory: bool = False,
                         print(f"PASS {control}: detected {verdict} mismatch")
     simulator = None
     model_comparison = None
-    if integer or memory or models:
+    scan = None
+    if integer or memory or models or prediction or capabilities or traps:
         lane = env.load()
         simulator = receipts.digest(lane.simulator)
-        if integer:
-            for name in ("base-integer", "mul-div", "bitmanip"):
-                program = _member(lane, output, name)
-                capture = _simulate(binary, output / name, program, False)
-                _check_memory(program, capture)
-                print(f"PASS {name}: {len(program.golden)} records")
-                record(name, program, capture, "matched")
+        if prediction:
+            scan = _scan_predictions(binary, output)
+            print(f"PASS frontend scan: {scan['checked']} predictions, detected forced taken history")
+            source = _prediction_source()
+            (output / "prediction.s").write_text(source, encoding="ascii")
+            program = _sail(lane, output, "prediction", asm.Assembler(source, "prediction.s"))
+            capture = _simulate(binary, output / program.name, program, False, "+prediction")
+            _check_memory(program, capture)
+            record(program.name, program, capture, "matched")
+            print(f"PASS prediction: {len(program.golden)} records, "
+                  f"{len(_prediction_events(program)) // 2} predictions and resolutions")
+        if traps:
+            _member(lane, output, "cap-trap")
+            source = _trap_source((root / "corpus/cap-trap.s").read_text(encoding="utf-8"))
+            (output / "traps.s").write_text(source, encoding="utf-8")
+            program = _sail(lane, output, "traps", asm.Assembler(source, "traps.s"))
+            capture = _simulate(binary, output / program.name, program, False, "+traps")
+            _check_traps(program, capture)
+            record(program.name, program, capture, "matched")
+            print(f"PASS traps: {len(program.golden)} records")
+        members = ["base-integer", "mul-div", "bitmanip"] if integer else []
+        if capabilities:
+            members.extend(("cap-derive", "cap-control"))
+        for name in members:
+            program = _member(lane, output, name)
+            capture = _simulate(binary, output / name, program, False)
+            _check_memory(program, capture)
+            print(f"PASS {name}: {len(program.golden)} records")
+            record(name, program, capture, "matched")
         if memory:
             for program in (_member(lane, output, "base-memory"), _revocation(lane, output)):
                 for route in ("bank", "forwarded"):
@@ -371,5 +553,5 @@ def run(root: Path, work: Path, *, integer: bool, memory: bool = False,
     return output / "report.json", {
         "schema": "vos.scalar-execution/1", "simulator_sha256": simulator, "binary_sha256": binary_hash,
         "reference": _CAPTURE, "report_sha256": receipts.digest(root / _CAPTURE / "report.json"),
-        "runs": results, "model_comparison": model_comparison,
+        "runs": results, "model_comparison": model_comparison, "prediction_scan": scan,
     }

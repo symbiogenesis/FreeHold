@@ -24,6 +24,7 @@ Subcommands:
 
 import argparse
 import json
+import os
 import re
 import shlex
 import shutil
@@ -54,6 +55,7 @@ from vos import (
     rtl_width,
     sailbundle,
     sailrig,
+    shared_simulator,
     socmap,
 )
 from vos.corpus import find_root
@@ -741,6 +743,7 @@ def cmd_scalarcheck(_args: argparse.Namespace) -> int:
             return 1
         staged = rtl_width.stage(root, files.lines, work)
         (work / "cap_decode.svh").write_text(rtl_decode.reference(), encoding="utf-8")
+        (work / "csr_decode.svh").write_text(rtl_decode.csr_reference(), encoding="utf-8")
     except (OSError, TypeError, ValueError, subprocess.CalledProcessError) as error:
         print(f"FAIL scalar staging: {error}")
         return 1
@@ -1050,11 +1053,13 @@ def _execution_inputs(root: Path, sources: tuple[str, ...]) -> dict[str, object]
               "tools/vos/cli/rtl.py", "tools/vos/rtl_execution.py", "tools/vos/rtltrace.py",
               "tools/vos/capability_traffic.py", "tools/vos/capability_observer.py",
               dialectgen.TABLE, "tools/vos/dialect.py", "tools/vos/bmc.py", "tools/vos/bmc_vectors.py",
-              "tools/vos/config.py", "tools/vos/rvfi.py",
+              "tools/vos/config.py", "tools/vos/rvfi.py", "tools/vos/shared_simulator.py",
+              "tools/vos/simulator_build.py",
               "tools/vos/cli/model.py", "tools/vos/asm.py", "tools/vos/image.py",
               "tools/vos/trace.py", "tools/vos/differential.py", "model/config/verifiedos.json",
               "corpus/manifest.json", "corpus/base-integer.s", "corpus/base-memory.s", "corpus/mul-div.s",
-              "corpus/cap-memory.s", "corpus/cap-revoke.s", "corpus/bitmanip.s")
+              "corpus/cap-memory.s", "corpus/cap-revoke.s", "corpus/bitmanip.s",
+              "corpus/cap-derive.s", "corpus/cap-control.s", "corpus/cap-trap.s")
     revisions = {name: subprocess.run(["git", "-C", str(root / name), "rev-parse", "HEAD"],
                                       capture_output=True, text=True, check=True).stdout.strip()
                  for name in (".", CORE, PRIM_UPSTREAM)}
@@ -1064,17 +1069,31 @@ def _execution_inputs(root: Path, sources: tuple[str, ...]) -> dict[str, object]
 
 def cmd_scalar_run(args: argparse.Namespace) -> int:
     """Run the staged core and the ordered bus together in the lane's simulator."""
+    prior = os.environ.get("VOS_BUILD_DIR")
     try:
-        return _scalar_run(args.integer, args.memory, args.models)
+        if args.focused_build is not None:
+            if not (args.integer or args.memory or args.models or args.prediction
+                    or args.capabilities or args.traps):
+                raise ValueError("a focused simulator requires a live comparison")
+            os.environ["VOS_BUILD_DIR"] = str(args.focused_build.resolve() / "build")
+        elif args.build_source is not None:
+            raise ValueError("--build-source requires --focused-build")
+        return _scalar_run(args)
     except (OSError, TypeError, ValueError, KeyError, dialect.AsmError, subprocess.SubprocessError,
             sailbundle.BundleError) as error:
         print(f"FAIL scalar execution: {error}")
         return 1
+    finally:
+        if prior is None:
+            os.environ.pop("VOS_BUILD_DIR", None)
+        else:
+            os.environ["VOS_BUILD_DIR"] = prior
 
 
-def _scalar_run(integer: bool, memory: bool, models: bool) -> int:
+def _scalar_run(args: argparse.Namespace) -> int:
     root = find_root()
-    work = _equiv_dir(env.load()) / "scalar-run"
+    lane = env.load()
+    work = _equiv_dir(lane) / "scalar-run"
     top = "vos_scalar_core_tb"
     bench = f"tools/cheri-equiv/{top}.sv"
     sources = (*GENERATED, *DEVICE_SOURCES, *SRAM_SOURCES, SCALAR_BUS,
@@ -1103,7 +1122,25 @@ def _scalar_run(integer: bool, memory: bool, models: bool) -> int:
     findings = _curated_width_findings(root, work / "build.log", changed)
     if findings:
         raise ValueError("\n".join(findings))
-    report, observations = rtl_execution.run(root, work, integer=integer, memory=memory, models=models)
+
+    def focused() -> str | None:
+        if args.focused_build is None:
+            return None
+        path = args.focused_build / "simulator-build.json"
+        digest = receipts.digest(path)
+        shared_simulator.read(root, lane.simulator, path, args.build_source)
+        if digest != receipts.digest(path):
+            raise ValueError("focused simulator receipt changed during validation")
+        return digest
+
+    before = focused()
+    report, observations = rtl_execution.run(root, work, integer=args.integer, memory=args.memory,
+                                             models=args.models, prediction=args.prediction,
+                                             capabilities=args.capabilities, traps=args.traps)
+    if before is not None:
+        if focused() != before:
+            raise ValueError("focused simulator changed during comparison")
+        observations["simulator_receipt_sha256"] = before
     if _execution_inputs(root, sources) != inputs:
         raise ValueError("scalar inputs changed during compilation or simulation")
     receipts.write(report, {"inputs": inputs, **observations})
@@ -1560,6 +1597,16 @@ COMMANDS: cli.Table = {
 
 def _flags(name: str, sub: argparse.ArgumentParser) -> None:
     if name == "scalar-run":
+        sub.add_argument("--focused-build", type=Path, metavar="DIR",
+                         help="use the checked output directory of model simulator for live comparisons")
+        sub.add_argument("--build-source", type=Path, metavar="CHECKOUT",
+                         help="validate a shared focused build against this producer and the current model")
+        sub.add_argument("--prediction", action="store_true",
+                         help="compare repeated conditional and jump predictions, redirects and live Sail")
+        sub.add_argument("--capabilities", action="store_true",
+                         help="compare cap-derive and cap-control against live Sail")
+        sub.add_argument("--traps", action="store_true",
+                         help="compare capability traps, handler CSRs and mret with live Sail")
         sub.add_argument("--models", action="store_true",
                          help="also execute the replacement RVFI model vectors on the staged core and Sail")
         sub.add_argument("--memory", action="store_true",

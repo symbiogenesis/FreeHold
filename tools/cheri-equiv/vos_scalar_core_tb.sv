@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // [First capability comparison](../../docs/assurance/rtl-cosimulation-harness.md#first-capability-comparison)
-// Canonical fetch. No instruction injection or register-file stimulus.
+// Live runs use canonical fetch. The separate scan mode drives the frontend
+// response registers with the core in reset and never retires instructions.
 `include "axi/typedef.svh"
 module vos_scalar_core_tb;
   import vos_rvfi_frame_v2_pkg::*;
@@ -101,9 +102,56 @@ module vos_scalar_core_tb;
   `define STORES core.ex_stage_i.lsu_i.i_store_unit.store_buffer_i
   `define HEAD `STORES.speculative_queue_q[`STORES.speculative_read_pointer_q]
   `define COMMIT core.commit_instr_id_commit[0]
+  `define FRONT core.i_frontend
+  `define SB core.issue_stage_i.i_scoreboard
+  `define CSR core.csr_regfile_i
+
+  localparam logic [63:0] ScanPc = 64'h0000_0001_0000_0000;
+  logic [31:0] scan_word;
+  int scanned = 0;
+
+  task automatic expect_prediction(input logic taken, input int displacement);
+    logic [63:0] destination;
+    destination = taken ? ScanPc + 64'(displacement) : '0;
+    #1;
+    if (!`FRONT.instruction_valid[0] || `FRONT.addr[0] != ScanPc || `FRONT.instr[0] != scan_word)
+      $fatal(1, "frontend stimulus failed at %h", scan_word);
+    if (`FRONT.bp_valid !== taken || `FRONT.predict_address !== destination)
+      $fatal(1, "static prediction mismatch %h expected %b %h actual %b %h",
+             scan_word, taken, destination, `FRONT.bp_valid, `FRONT.predict_address);
+    scanned++;
+  endtask
+
+  task automatic scan_predictions;
+    force `FRONT.icache_valid_q = 1'b1;
+    force `FRONT.icache_vaddr_q = ScanPc;
+    force `FRONT.icache_data_q = scan_word;
+    if ($test$plusargs("history")) begin
+      force `FRONT.bht_prediction_shifted[0].valid = 1'b1;
+      force `FRONT.bht_prediction_shifted[0].taken = 1'b1;
+    end
+    for (int f = 0; f < 8; f++) begin
+      if (f == 2 || f == 3) continue;
+      for (int d = -4096; d < 4096; d += 2) begin
+        scan_word = {d[12], d[10:5], d[5:1], d[10:6], f[2:0], d[4:1], d[11], 7'h63};
+        expect_prediction(d < 0, d);
+      end
+    end
+    for (int d = -1048576; d < 1048576; d += 2) begin
+      scan_word = {d[20], d[10:1], d[11], d[19:12], d[5:1], 7'h6f};
+      expect_prediction(1, d);
+    end
+    for (int rd = 0; rd < 32; rd++) begin
+      for (int rs = 0; rs < 32; rs++) begin
+        scan_word = {12'b0, rs[4:0], 3'b0, rd[4:0], 7'h67};
+        expect_prediction(0, 0);
+      end
+    end
+    $display("SCANNED %0d", scanned);
+  endtask
 
   logic retired, storing, loading, writing, finish_frame, finished = 0;
-  logic read_pending = 0, branch_pending = 0, forward_run;
+  logic read_pending = 0, branch_pending = 0, forward_run, prediction_run;
   logic [63:0] order = 0, branch_pc, target, next_pc, load_addr;
   logic [31:0] count;
   logic [63:0] captured;
@@ -122,19 +170,45 @@ module vos_scalar_core_tb;
   endfunction
 
   int probe_fault = -1, delivery_fault = -1;
-  effect_t effects[1][2];
+  effect_t effects[1][6];
   effect_t load_effect;
+  logic trapping, trap_run, vector_pending = 0;
+  logic [63:0] vector_pc;
+  logic [31:0] issued_word[Cfg.NR_SB_ENTRIES];
+  logic [63:0] issued_pc[Cfg.NR_SB_ENTRIES];
+  localparam logic [63:0] StatusFields = 64'h8000_0020_0001_8688;
+
+  function automatic effect_t csr_write(logic [11:0] number, logic [63:0] value);
+    return '{kind: CsrWrite, index: number, value: (8*MaxMemoryBytes)'(value), default: '0};
+  endfunction
+
+  function automatic effect_t special_write(logic [11:0] number, logic [Cfg.REGLEN-1:0] cap);
+    capw_t bits;
+    bits = cap_reg_to_cap_mem(cap);
+    return '{kind: SpecialWrite, index: number, tag: bits[64],
+             value: (8*MaxMemoryBytes)'(bits[63:0]), default: '0};
+  endfunction
+
+  // Keep the original instruction before exception writeback replaces tval.
+  always_ff @(posedge clk)
+    if (running && `SB.decoded_instr_valid_i[0] && `SB.decoded_instr_ack_o[0] &&
+        !`SB.flush_unissued_instr_i) begin
+      issued_word[`SB.issue_pointer_q] <= `SB.decoded_instr_i[0].ex.tval[31:0];
+      issued_pc[`SB.issue_pointer_q] <= `SB.decoded_instr_i[0].pc;
+    end
 
   assign retired = running && !finished && core.commit_ack[0];
+  assign trapping = running && !finished && core.ex_commit.valid;
   assign storing = retired && `STORES.commit_i;
   assign loading = retired && `COMMIT.fu == ariane_pkg::LOAD;
   assign writing = `GPR.vos_gpr_probe.written[0];
   assign finish_frame = storing && 64'(`HEAD.address) == tohost;
-  assign next_pc = `COMMIT.fu == ariane_pkg::CTRL_FLOW ? target : `COMMIT.pc + 4;
+  assign next_pc = trapping ? cap_addr_bits(core.trap_vector_base_commit_pcgen) :
+                   core.eret ? cap_addr_bits(core.epc_commit_pcgen) :
+                   `COMMIT.fu == ariane_pkg::CTRL_FLOW ? target : `COMMIT.pc + 4;
   always_comb begin
     count = 0;
-    effects[0][0] = '0;
-    effects[0][1] = '0;
+    for (int i = 0; i < 6; i++) effects[0][i] = '0;
     if (loading) begin
       effects[0][0] = load_effect;
       count = 1;
@@ -147,18 +221,41 @@ module vos_scalar_core_tb;
       count = 1;
     end
     if (writing) begin
-      effects[0][count[0]] = `GPR.vos_gpr_probe.effect[0];
+      effects[0][count[2:0]] = `GPR.vos_gpr_probe.effect[0];
       if (loading && order == 64'(probe_fault))
-        effects[0][count[0]].tag = !`GPR.vos_gpr_probe.effect[0].tag;
+        effects[0][count[2:0]].tag = !`GPR.vos_gpr_probe.effect[0].tag;
       count = count + 1;
     end
+    if (trapping) begin
+      effects[0][0] = special_write(31, `CSR.mepc_d);
+      effects[0][1] = csr_write(12'h300, `CSR.mstatus_d & StatusFields);
+      effects[0][2] = csr_write(12'h342, `CSR.mcause_d);
+      effects[0][3] = csr_write(12'h343, `CSR.mtval_d);
+      effects[0][4] = csr_write(12'h341, cap_addr_bits(`CSR.mepc_d));
+      effects[0][5] = '{kind: Trap, value: (8*MaxMemoryBytes)'(core.ex_commit.cause), default: '0};
+      count = 6;
+    end else if (retired && core.eret) begin
+      effects[0][0] = csr_write(12'h300, `CSR.mstatus_d & StatusFields);
+      count = 1;
+    end else if (retired && core.csr_op_commit_csr == ariane_pkg::CSR_WRITE) begin
+      if (core.csr_addr_ex_csr == 12'h305) begin
+        effects[0][0] = special_write(28, `CSR.mtvec_d);
+        effects[0][1] = csr_write(12'h305, cap_addr_bits(`CSR.mtvec_d));
+        count = 2;
+      end else if (core.csr_addr_ex_csr == 12'h341) begin
+        effects[0][0] = special_write(31, `CSR.mepc_d);
+        effects[0][1] = csr_write(12'h341, cap_addr_bits(`CSR.mepc_d));
+        count = 2;
+      end
+    end
   end
-  vos_rvfi_frame_v2 #(.MaxEffects(2)) writer (
+  vos_rvfi_frame_v2 #(.MaxEffects(6)) writer (
     .clk_i(clk), .rst_ni(running), .finish_i(finish_frame), .valid_i(retired),
-    .trap_i(1'b0), .order_i(order), .pc_i(`COMMIT.pc), .next_pc_i(next_pc),
-    .insn_i(`COMMIT.ex.tval[31:0]), .effect_count_i(count), .effects_i(effects));
+    .trap_i(trapping), .order_i(order), .pc_i(`COMMIT.pc), .next_pc_i(next_pc),
+    .insn_i(trapping ? issued_word[`COMMIT.trans_id] : `COMMIT.ex.tval[31:0]),
+    .effect_count_i(count), .effects_i(effects));
 
-  initial begin
+  initial begin : run
     int fd;
     addr_t address;
     data_t data;
@@ -166,12 +263,24 @@ module vos_scalar_core_tb;
     logic [4:0] rd;
     capw_t readback;
     logic [63:0] pc;
+    logic [Cfg.REGLEN-1:0] vector_state, saved_state;
+    logic [63:0] status_state, cause_state, value_state;
     boot = '0;
     forward_run = $test$plusargs("forward");
+    prediction_run = $test$plusargs("prediction");
+    trap_run = $test$plusargs("traps");
     void'($value$plusargs("probe=%d", probe_fault));
     void'($value$plusargs("delivery=%d", delivery_fault));
     if (Cfg.NrCommitPorts != 1 || Cfg.RVFI_DII || Cfg.RVC || Cfg.FpgaEn)
       $fatal(1, "wrong scalar configuration");
+    if (Cfg.INSTR_PER_FETCH != 1 || Cfg.RASDepth != 0 || Cfg.BTBEntries != 0 || Cfg.BHTEntries != 0)
+      $fatal(1, "unexpected fetch width or predictor storage");
+    if ($test$plusargs("scan")) begin
+      tick();
+      scan_predictions();
+      $finish;
+      disable run;
+    end
     fd = $fopen("image.txt", "r");
     if (fd == 0 || $fscanf(fd, "%h %h", entry, tohost) != 2) $fatal(1, "bad ELF header");
     if (tohost[2:0] != 0 || tohost < Base || tohost >= Base + 64'(Rows)*32)
@@ -190,9 +299,30 @@ module vos_scalar_core_tb;
     running = 1;
     for (int cycle = 0; cycle < 5000; cycle++) begin
       #1;
-      if (core.ex_commit.valid) $fatal(1, "trap pc %h cause %h tval %h",
+      if (core.ex_commit.valid && (!trap_run || finished || retired || writing || read_pending ||
+          issued_pc[`COMMIT.trans_id] != `COMMIT.pc || `STORES.commit_i))
+        $fatal(1, "trap pc %h cause %h tval %h",
         `COMMIT.pc, core.ex_commit.cause, core.ex_commit.tval);
+      if (trap_run && ((req.ar_valid && !req.ar.prot[2]) || (req.aw_valid && req.aw.addr != tohost)))
+        $fatal(1, "faulting access reached data bus");
+      if (vector_pending && (trapping || retired)) begin
+        if (vector_pc != `COMMIT.pc) $fatal(1, "wrong trap vector");
+        vector_pending = 0;
+      end
+      if (trapping) begin
+        vector_pc = next_pc;
+        vector_pending = 1;
+      end
       if (core.i_frontend.replay) $display("REPLAY %h", core.i_frontend.replay_addr);
+      if (prediction_run && !finished) begin
+        if (`FRONT.bht_prediction_shifted[0].valid || `FRONT.btb_prediction_shifted[0].valid ||
+            `FRONT.ras_predict.valid)
+          $fatal(1, "dynamic prediction source active");
+        if (`FRONT.instr_queue_consumed[0] && !`FRONT.flush_i &&
+            (`FRONT.bp_valid || `FRONT.instr[0][6:0] inside {7'h63, 7'h67, 7'h6f}))
+          $display("P %h %h %b %h", `FRONT.addr[0], `FRONT.instr[0],
+                   `FRONT.bp_valid, `FRONT.predict_address);
+      end
       if (req.ar_valid && rsp.ar_ready) begin
         addr = req.ar.addr;
         size = req.ar.size;
@@ -275,8 +405,12 @@ module vos_scalar_core_tb;
         if (branch_pending) $fatal(1, "overlapping branch resolutions");
         branch_pc = core.resolved_branch.pc;
         target = cap_addr_bits(core.resolved_branch.target_address);
+        if (prediction_run)
+          $display("A %h %h %b %b", branch_pc, target, core.resolved_branch.is_taken,
+                   core.resolved_branch.is_mispredict);
         branch_pending = 1;
       end
+      if (trapping) branch_pending = 0;
       if (retired && `COMMIT.fu == ariane_pkg::CTRL_FLOW) begin
         if (!branch_pending || branch_pc != `COMMIT.pc) $fatal(1, "branch identity");
         branch_pending = 0;
@@ -287,7 +421,14 @@ module vos_scalar_core_tb;
       if (writing && !retired) $fatal(1, "unowned register write");
       if (loading && (!read_pending || !writing))
         $fatal(1, "missing load response or destination");
-      committed = retired;
+      committed = retired || trapping;
+      if (trap_run && committed) begin
+        vector_state = `CSR.mtvec_d;
+        saved_state = `CSR.mepc_d;
+        status_state = `CSR.mstatus_d;
+        cause_state = `CSR.mcause_d;
+        value_state = `CSR.mtval_d;
+      end
       pc = `COMMIT.pc;
       observe = loading;
       rd = `COMMIT.ex.tval[11:7];
@@ -296,6 +437,10 @@ module vos_scalar_core_tb;
       if (change) force core.wdata_commit_id[0][Cfg.REGLEN-1] = 1'b1;
       tick();
       if (change) release core.wdata_commit_id[0][Cfg.REGLEN-1];
+      if (trap_run && committed &&
+          {vector_state, saved_state, status_state, cause_state, value_state} !==
+          {`CSR.mtvec_q, `CSR.mepc_q, `CSR.mstatus_q, `CSR.mcause_q, `CSR.mtval_q})
+        $fatal(1, "CSR state did not latch");
       if (observe) begin
         read_pending = 0;
         readback = cap_reg_to_cap_mem(`GPR.mem[rd]);
@@ -309,6 +454,9 @@ module vos_scalar_core_tb;
     end
   end
   `undef COMMIT
+  `undef CSR
+  `undef SB
+  `undef FRONT
   `undef HEAD
   `undef STORES
   `undef GPR

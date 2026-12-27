@@ -241,6 +241,11 @@ def _reset_grants_follow_the_model() -> None:
 
 
 def _decoder_reference_follows_dialect_and_rejects_drift() -> None:
+    candidates = rtl_decode.csr_reference()
+    ensure("12'h008" not in candidates and "12'h340" in candidates and "12'h3b0" not in candidates,
+           "CSR reference admitted excluded registers or lost model scratch")
+    with patch.dict(dialect.CSRS, mtvec=0x306):
+        ensure(candidates != rtl_decode.csr_reference(), "CSR reference ignored an address change")
     table = dialect.TABLE
     bounds = table["csetboundsimm"]
     expected = rtl_decode.reference()
@@ -248,7 +253,10 @@ def _decoder_reference_follows_dialect_and_rejects_drift() -> None:
            "unsigned bounds immediate lost")
     with patch.dict(table, csetboundsimm=replace(bounds, word=bounds.word ^ 0x4000)):
         ensure(expected != rtl_decode.reference(), "decoder oracle ignored a new opcode")
+    ensure(f"32'h{table['cspecialrw'].word:08x}" in expected and "ariane_pkg::AUIPCC" in expected,
+           "PCC read missing")
     for change in ({"extra": bounds}, {"csetboundsimm": table["cincoffsetimm"]},
+                   {"cspecialrw": replace(table["cspecialrw"], mask=0)},
                    {"csetaddr": table["cmovz"]},
                    {"csetboundsimm": replace(bounds, mask=0)},
                    {"csetboundsimm": replace(bounds, slots=bounds.slots[::-1])}):

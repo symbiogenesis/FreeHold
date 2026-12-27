@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 """Exercise the independent bus, load and retired-register controls on retained references."""
 
+import json
 from dataclasses import replace
 
 from tests.harness import TOOLS, Case, ensure
-from vos import capability_observer, rtltrace, trace
+from vos import asm, capability_observer, dialect, image, retained_evidence, rtltrace, trace
 from vos import rtl_execution as execution
 
 
@@ -109,6 +110,78 @@ def _memory() -> None:
         raise AssertionError(f"changed memory event accepted: {target}")
 
 
+def _displacements() -> None:
+    assembler = asm.Assembler(execution._prediction_source(), "prediction.s")
+    assembler.assemble()
+    ensure(set(execution._BRANCHES) <= {site.opcode for site in assembler.sites},
+           "absent branch condition")
+    for name in (*execution._BRANCHES, "cjal"):
+        args = [1] if name == "cjal" else [0, 5]
+        limit = (1 << 20) if name == "cjal" else (1 << 12)
+        offsets = ([-limit, -4, 0, limit - 2, *(1 << bit for bit in range(1, 20))]
+                   if name == "cjal" else range(-limit, limit, 2))
+        for offset in offsets:
+            target = asm.TEXT_BASE + offset
+            word = dialect.encode(name, [*args, target], asm.TEXT_BASE)
+            ensure(execution._target(asm.TEXT_BASE, word) == target, "displacement changed")
+
+
+def _replay(name: str, source: str) -> tuple[execution.Program, list[str], bytes]:
+    path = TOOLS.parent / f"docs/implementation/retained-evidence/r1b-{name}-20261227/{name}.json"
+    arm = json.loads(retained_evidence.read_record(path))["runs"][name]
+    frame = [str(row) for row in arm["frame"]]
+    bus = [str(row) for row in arm["bus"]]
+    ensure(frame == arm["frame"] and bus == arm["bus"], "non-text observation")
+    wire = ("\n".join(frame) + "\n").encode("ascii")
+    golden = rtltrace.decode_v2(wire).records
+    ensure(trace.CommitDigest(golden).hexdigest() == arm["reference_sha256"], f"changed {name} path")
+    assembler = asm.Assembler(source, f"{name}.s")
+    sections, symbols, entry = assembler.assemble()
+    program = execution.Program(name, image.elf_bytes(sections, symbols, entry),
+                                symbols["tohost"][1], symbols["halt"][1], golden)
+    execution._observations(program, "\n".join(bus), False)
+    return program, bus, wire
+
+
+def _prediction_replay() -> None:
+    program, bus, _ = _replay("prediction", execution._prediction_source())
+    log = "\n".join(bus)
+    for prefix in ("P ", "A ", "F "):
+        event = next(row for row in bus if row.startswith(prefix))
+        changed = event[:-1] + ("1" if event[-1] == "0" else "0")
+        for replacement in ("", changed, f"{event}\n{event}"):
+            try:
+                execution._observations(program, log.replace(event, replacement, 1), False)
+            except ValueError:
+                continue
+            raise AssertionError(f"prediction replay accepted changed {event}")
+
+
+def _trap_replay() -> None:
+    source = (TOOLS.parent / "corpus/cap-trap.s").read_text(encoding="utf-8")
+    program, bus, wire = _replay("traps", execution._trap_source(source))
+    execution._check_traps(program, execution.Capture(wire, []))
+    trapped = next(row for row in wire.splitlines() if row.startswith(b"P ") and row.endswith(b" 1 6"))
+    wrong_vector = trapped.replace(trapped.split()[3], trapped.split()[2])
+    for before, after in ((trapped, wrong_vector), (b"S 31 1", b"S 31 0"), (b"T 0 28", b"T 0 27"),
+                          (b"C 343 0000000000000141", b"C 343 0000000000000140"),
+                          (b"C 300 0000000000000080", b"C 300 0000000000000000")):
+        try:
+            execution._check_traps(program, execution.Capture(wire.replace(before, after, 1), []))
+        except ValueError:
+            continue
+        raise AssertionError(f"changed trap effect accepted: {before!r}")
+    fetch = next(row for row in bus if row.endswith("30200073"))
+    try:
+        execution._observations(program, "\n".join(bus).replace(fetch, "", 1), False)
+    except ValueError:
+        return
+    raise AssertionError("missing mret refetch accepted")
+
+
 def cases() -> list[Case]:
     return [Case("observed-bus-and-load-controls", _observations),
+            Case("static-prediction-displacements", _displacements),
+            Case("static-prediction-replay", _prediction_replay),
+            Case("synchronous-trap-replay", _trap_replay),
             Case("device-drain-and-narrow-readback", _memory)]
