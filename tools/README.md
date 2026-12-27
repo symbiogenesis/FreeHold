@@ -1393,6 +1393,11 @@ It does not contact external links.
 The Python project lives in `tools/`. From the repository root, add a dependency
 with `uv add --project tools --no-sync PACKAGE`, or edit the manifest and run
 `uv lock --project tools`. Review and commit the manifest and lockfile together.
+When either changes, review the dependency delta for
+[standalone copy replay](composer/README.md#standalone-copy-installation).
+Bind the new pair in the [exporter](vos/composition_copy_install.py#_python_changes),
+preserve the original lowering hashes and check both placements with
+`python tools/run.py test --only test_composition_copy_install`.
 The settled revision requires the Windows and Ubuntu Host CI gates.
 To refresh resolution within the declared constraints and the
 [release cooldown](#running-them), use `uv lock --project tools --upgrade`. The

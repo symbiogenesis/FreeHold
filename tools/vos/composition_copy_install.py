@@ -63,9 +63,9 @@ _COPY_BUNDLE_REFRESH: Final = (
 )
 _COPY_PYTHON_REFRESH: Final = {
     toolenv.PROJECT: ("93ba42de31dc5b6d6e59d115ef1e939ef6d3384c5e317b270fcbc824a7763d74",
-                      "7e1a0b6e96004ad3d619383bb30b040160d33560fb406e0f50ad127c16d404df"),
+                      "f4a298ab21d977c52b84c52e04527a0e0fe99ec9749aef40ce572457fc52a3c5"),
     toolenv.LOCK: ("9256c26902bbcfc59cb0524463256926870cf65e5ad24f9bfacd03a784766d61",
-                   "f0fb8b9eb30ffa66385ae407d64a1527d0691eda6e4791668ba1292eac4d8331"),
+                   "0efcf98b1555120f6526e11c82206eb97d0b448344226e3957a95d971a4038e2"),
 }
 
 
