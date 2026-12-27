@@ -3,7 +3,7 @@
 # This directory is not the Git top level, which prek runs from, so the
 # paths below are written from the repository root: `files` keeps every hook
 # inside model/, and the exclusion and hook configuration paths name model/.
-# Run with `prek run --config model/.pre-commit-config.yaml`.
+# Use the shared model preparation command to supply the verified executables.
 # Each remote rev is the full commit of the tag its `# frozen:` comment names:
 # a tag can be moved, a commit cannot.
 files: "^model/"
@@ -36,10 +36,14 @@ repos:
         name: forbid-tabs
         args: ['\t']
         exclude: '.*\.(diff|dump|patch|svg|S|old)|Makefile*'
-  - repo: https://github.com/rbubley/mirrors-prettier
-    rev: 95bfc3e4fe1aaeb838617a6f0c949684b2b84e91 # frozen: v3.10.3
+  - repo: local
     hooks:
-      - id: prettier
+      - id: oxfmt
+        name: Oxfmt
+        language: system
+        entry: /bin/sh tools/ci/model-tool.sh oxfmt
+        types: [text]
+        files: '\.(md|markdown|json|jsonc|ya?ml)$'
   - repo: local
     hooks:
       - id: typos

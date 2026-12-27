@@ -1255,24 +1255,39 @@
       ],
       "owners": [
         {
-          "kind": "pre-commit",
-          "path": "model/.pre-commit-config.yaml",
-          "key": "https://github.com/rbubley/mirrors-prettier"
+          "kind": "assign",
+          "path": "tools/ci/model_hook_comparison.py",
+          "key": "PRETTIER_VERSION"
         }
       ]
     },
     {
-      "id": "prettier_88",
-      "tool": "prettier",
-      "subject": "the reviewed commit",
+      "id": "oxfmt_version",
+      "tool": "Oxfmt",
+      "subject": "the standalone release",
       "reviewed": [
-        "95bfc3e4fe1aaeb838617a6f0c949684b2b84e91"
+        "0.84.0"
       ],
       "owners": [
         {
-          "kind": "pre-commit-rev",
-          "path": "model/.pre-commit-config.yaml",
-          "key": "https://github.com/rbubley/mirrors-prettier"
+          "kind": "assign",
+          "path": "tools/ci/model_hooks.py",
+          "key": "OXFMT_VERSION"
+        }
+      ]
+    },
+    {
+      "id": "oxfmt_revision",
+      "tool": "Oxfmt",
+      "subject": "the reviewed release commit",
+      "reviewed": [
+        "e1be2edae9940eec6a257c6ba3b77bc958c16376"
+      ],
+      "owners": [
+        {
+          "kind": "assign",
+          "path": "tools/ci/model_hooks.py",
+          "key": "OXFMT_REVISION"
         }
       ]
     },
@@ -2430,13 +2445,22 @@
       ]
     },
     {
+      "id": "oxfmt",
+      "tool": "Oxfmt",
+      "license": "`MIT`",
+      "standing": "The [shared model runner](tools/ci/model_hooks.py) verifies the Linux x86-64 and aarch64 release archives and executables for [Oxfmt `${oxfmt_version_0}`](https://github.com/oxc-project/oxc/releases/tag/oxfmt_v${oxfmt_version_0}). The reviewed [LICENSE](https://github.com/oxc-project/oxc/blob/${oxfmt_revision_0}/LICENSE), blob `444bffc00e5190817c0092e5e6fde787102977d2`, SHA-256 `95ced5ecf1133fbf41d409b5555c86c344f83f3b019926057ddbc07cfdcc27b3`, credits VoidZero Inc. and contributors and Boshen. The binaries format model Markdown, YAML and commented JSON during development. No executable or source is redistributed here.",
+      "reviews": [
+        "oxfmt_version",
+        "oxfmt_revision"
+      ]
+    },
+    {
       "id": "prettier",
       "tool": "prettier",
       "license": "`MIT`; bundled code under the terms its notices list",
-      "standing": "The model's JSON, Markdown and YAML formatter. The reviewed `v${prettier_87_0}` revision `${prettier_88_0}` of `rbubley/mirrors-prettier` has `LICENSE`, blob `d86d9ea06347dbd79c04079484155ea94fa2c3ed`, copyright 2014 Anthony Sottile, and installs npm's `prettier` of the same release. That package declares MIT. Its `LICENSE`, SHA-256 `b0f2417199889f1c0d28ec4e0244eacf1a15de5819d61f641dd7d8f45153ac9c`, credits James Long and contributors, and its `THIRD-PARTY-NOTICES.md`, SHA-256 `5321c18612f8d72985609157ad87017df9d344619cb284126611b50a371046f9`, puts the bundled code under MIT, ISC, BSD-3-Clause, Apache-2.0, BSD-2-Clause and BlueOak-1.0.0 terms. prek can provision Node.js and npm for this hook. The package declares no dependencies. npm verifies the package against the registry's integrity hash. The hook pins only the package version, leaving the hash, Node.js and npm unpinned. No code is redistributed here.",
+      "standing": "The [manual comparison](tools/ci/model_hook_comparison.py) uses the SHA-256-pinned `prettier` `${prettier_87_0}` archive with the reviewed Node runtime. That package declares MIT. Its `LICENSE`, SHA-256 `b0f2417199889f1c0d28ec4e0244eacf1a15de5819d61f641dd7d8f45153ac9c`, credits James Long and contributors, and its `THIRD-PARTY-NOTICES.md`, SHA-256 `5321c18612f8d72985609157ad87017df9d344619cb284126611b50a371046f9`, puts the bundled code under MIT, ISC, BSD-3-Clause, Apache-2.0, BSD-2-Clause and BlueOak-1.0.0 terms. No code is redistributed here.",
       "reviews": [
-        "prettier_87",
-        "prettier_88"
+        "prettier_87"
       ]
     },
     {

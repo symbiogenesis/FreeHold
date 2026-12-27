@@ -165,7 +165,7 @@ def _uv_inventory_is_total() -> None:
         ensure(bool(faults), f"ambiguous or unsupported package inventory passed: {changed}")
 
 
-def _hook_inventory_still_require_reviews() -> None:
+def _hook_inventory_requires_reviews() -> None:
     files = _files()
     for extra in ("repos:\n  - repo: local\n", "repos:\n  - repo: https://example.invalid/hooks\n"
                   + "    rev: " + "b" * 40 + " # frozen: v1.0.0\n",
@@ -535,7 +535,7 @@ def cases() -> list[Case]:
             Case("markers-and-missing-sources-fail-closed", _markers_and_missing_sources_fail_closed),
             Case("owner-readers-cover-every-supported-identity", _owner_readers_cover_every_supported_identity),
             Case("all-locked-packages-need-review", _uv_inventory_is_total),
-            Case("hook-inventory-still-require-reviews", _hook_inventory_still_require_reviews),
+            Case("hook-inventory-requires-reviews", _hook_inventory_requires_reviews),
             Case("hook-yaml-population-and-source-policy", _hook_yaml_population_and_source_policy),
             Case("view-preserves-unrelated-document-bytes", _view_preserves_unrelated_document_bytes),
             Case("rows-require-explicit-owners-or-dispositions", _rows_require_explicit_owners_or_dispositions),

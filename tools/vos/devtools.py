@@ -664,12 +664,13 @@ def _uv_census(owners: Owners, reviews: tuple[Review, ...], findings: list[str])
         return
     named = {owner.key for review in reviews for owner in review.owners
              if owner.kind == "uv" and owner.path == UV_LOCK}
-    for package in sorted(packages.keys() - named):
-        findings.append(f"{UV_LOCK} resolves {package} without a development-tool review")
+    findings.extend(f"{UV_LOCK} resolves {package} without a development-tool review"
+                    for package in sorted(packages.keys() - named))
 
 
 _LOCAL_HOOKS = {
     "clang-format": {"name": "clang-format", "types_or": ["c", "c++"]},
+    "oxfmt": {"name": "Oxfmt", "types": ["text"], "files": r"\.(md|markdown|json|jsonc|ya?ml)$"},
     "typos": {"name": "Model spelling (advisory)", "types": ["text"], "verbose": "true"},
 }
 
@@ -702,8 +703,11 @@ def _hook_census(owners: Owners, reviews: tuple[Review, ...], findings: list[str
         return 0
     named = {owner.key for review in reviews for owner in review.owners
              if owner.kind in ("pre-commit", "pre-commit-rev") and owner.path == HOOK_CONFIG}
-    expected = {owner.key for review in reviews for owner in review.owners
-                if owner.kind == "uv" and owner.path == UV_LOCK and owner.key in _LOCAL_HOOKS}
+    reviewed = {(owner.kind, owner.path, owner.key) for review in reviews for owner in review.owners}
+    expected = {tool for tool in ("clang-format", "typos") if ("uv", UV_LOCK, tool) in reviewed}
+    if all(("assign", "tools/ci/model_hooks.py", key) in reviewed
+           for key in ("OXFMT_VERSION", "OXFMT_REVISION")):
+        expected.add("oxfmt")
     local: set[str] = set()
     for url, entry in entries:
         where = f"{HOOK_CONFIG}:{yamlutil.start(entry).line + 1}"
@@ -726,6 +730,6 @@ def _hook_census(owners: Owners, reviews: tuple[Review, ...], findings: list[str
         findings.append(f"{where} runs hooks from {url}, which no development-tools row K-118 "
                         f"holds names, so nobody read the terms of the code it installs"
                         f"{unpinned}")
-    for absent in sorted(expected - local):
-        findings.append(f"{HOOK_CONFIG} is missing the reviewed {absent} hook")
+    findings.extend(f"{HOOK_CONFIG} is missing the reviewed {absent} hook"
+                    for absent in sorted(expected - local))
     return len(entries)

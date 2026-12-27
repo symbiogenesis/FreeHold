@@ -1491,8 +1491,18 @@ and `typos` wheels directly. The [tool dispatcher](ci/model-tool.sh) invokes
 the exact environment's binaries. It preserves the upstream C and C++ file
 types and style lookup. Spelling findings remain advisory and visible. Tool
 errors fail the run. Prek runs the pinned pre-commit-hooks checks and
-the tab check in process. The Prettier mirror installs the npm package on
-the runner for Markdown, YAML and JSON formatting.
+the tab check in process. The [shared driver](ci/model_hooks.py) verifies
+standalone Oxfmt against its archive and executable digests. It formats
+Markdown, YAML and commented JSON with the [model settings](ci/model-oxfmt.json).
+Local preparation and ordinary Host CI model hooks need no Node or npm installation.
+
+The [manual comparison](../.github/workflows/model-hook-qualification.yml)
+checks both Linux architectures. Only this comparison fetches the hashed
+Prettier archive, using the [oracle runtime](wasm-oracle/node.sh) in a fresh
+directory. [Formatter controls](ci/model_hook_comparison.py) compare reviewed
+comments and output bytes, refusals, the second pass and repeated check times
+on the same tracked input files. The timings cover formatter processes and
+exclude installation. They supply no end-to-end performance verdict.
 
 K-118 checks the remote hook revisions and their frozen tags against
 [reviewed identities](development-tools.json), verifies the exact local
