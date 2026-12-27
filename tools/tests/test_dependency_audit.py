@@ -54,6 +54,10 @@ def _vendored_revisions() -> None:
     for repository, _ in dependency_audit._RELEASES.values():
         ensure(any(name == f"https://github.com/{repository}.git" for _, name, _ in inventory),
                f"missing standalone release {repository}")
+    ensure(any((eco, package) == ("npm", "prettier") for eco, package, _ in inventory),
+           "missing optional formatting comparison baseline")
+    ensure(any(eco == "commit" and "tools/ci/model_hooks.py" in owners
+               for (eco, _, _), owners in inventory.items()), "missing formatter commit")
 
 
 def _stale_review() -> None:

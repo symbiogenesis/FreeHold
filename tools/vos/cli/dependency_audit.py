@@ -15,7 +15,16 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from vos import arenaplan_pin, compiler_component, corpus, devtools, model_dependencies, opam_client, openssl, receipts
+from vos import (
+    arenaplan_pin,
+    compiler_component,
+    corpus,
+    devtools,
+    model_dependencies,
+    opam_client,
+    openssl,
+    receipts,
+)
 from vos.cli import release, rtl
 from vos.jsonutil import unique_object
 
@@ -31,6 +40,7 @@ _PIP_LOCKS = ("tools/z3-requirements.txt",)
 # The release tag spellings correspond to the reviewed download recipes.
 _RELEASES = {
     ("tools/ci/actionlint.sh", "actionlint_version"): ("rhysd/actionlint", "v"),
+    ("tools/ci/model_hooks.py", "OXFMT_VERSION"): ("oxc-project/oxc", "oxfmt_v"),
     ("tools/ci/shellcheck.py", "SHELLCHECK_VERSION"): ("koalaman/shellcheck", "v"),
     ("tools/vos/markdownlint.py", "VERSION"): ("rvben/rumdl", "v"),
     ("tools/vos/lychee.py", "VERSION"): ("lycheeverse/lychee", "lychee-v"),
@@ -116,6 +126,12 @@ def collect(root: Path, *, runner_packages: bool = False) -> tuple[Inventory, di
             elif site.kind == "pre-commit-rev":
                 revision, = review.reviewed
                 commit(revision, f"{site.path}: {site.key}")
+            elif key == ("tools/ci/model_hooks.py", "OXFMT_REVISION"):
+                revision, = review.reviewed
+                commit(revision, site.path)
+            elif key == ("tools/ci/model_hook_comparison.py", "PRETTIER_VERSION"):
+                edition, = review.reviewed
+                version("npm", "prettier", edition, site.path)
     if remaining:
         raise ValueError(f"missing reviewed tool editions: {sorted(remaining)}")
     for name, metadata in opam_client.FROZEN_REPOSITORIES.items():
