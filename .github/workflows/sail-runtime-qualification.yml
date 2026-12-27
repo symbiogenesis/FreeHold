@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Standalone upstream runtime measurements; supplies no model or proof admission.
 name: sail-runtime-qualification
-run-name: sail-runtime-qualification:${{ inputs.candidate_revision }}
+run-name: sail-runtime-qualification:${{ inputs.candidate_revision || 'pinned' }}
 
 on:
   workflow_dispatch:
@@ -11,17 +11,17 @@ on:
         type: string
         required: true
       candidate_revision:
-        description: Full local Sail candidate commit SHA (recorded identity only)
+        description: Optional patch mode only. Full local Sail commit SHA (label)
         type: string
-        required: true
+        required: false
       patch_sha256:
-        description: SHA-256 of the uncompressed git diff from the pinned Sail base
+        description: Optional patch mode only. SHA-256 of the diff from the pinned base
         type: string
-        required: true
+        required: false
       patch_gzip_base64:
-        description: Base64 of gzip-compressed git diff from the pinned Sail base
+        description: Optional patch mode only. Base64 of gzip-compressed git diff
         type: string
-        required: true
+        required: false
 
 permissions:
   contents: read
@@ -64,9 +64,9 @@ jobs:
                           os.environ["DISPATCH_MAIN_SHA"]], check=True)
 
       - name: Install runtime headers
-        run: sudo apt-get update && sudo apt-get install --no-install-recommends -y libgmp-dev clang
+        run: sudo apt-get update && sudo apt-get install --no-install-recommends -y libgmp-dev gcc g++ clang cmake make
 
-      - name: Qualify and measure the exact candidate patch
+      - name: Qualify and measure the runtime and emulator dump
         env:
           TESTED_REVISION: ${{ inputs.revision }}
           CANDIDATE_REVISION: ${{ inputs.candidate_revision }}
@@ -78,7 +78,7 @@ jobs:
         if: ${{ always() && steps.dispatch.outcome == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: sail-runtime-${{ inputs.candidate_revision }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: sail-runtime-${{ inputs.candidate_revision || 'pinned' }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/sail-runtime-qualification/upload
           if-no-files-found: error
           retention-days: 90

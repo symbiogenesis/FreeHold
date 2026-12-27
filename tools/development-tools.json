@@ -1751,6 +1751,36 @@
       ]
     },
     {
+      "id": "sail_runtime_base",
+      "tool": "Sail runtime qualification",
+      "subject": "the base for upstream runtime measurements",
+      "reviewed": [
+        "8857cacf492c71b537e879a862ab5b62ba4abf81"
+      ],
+      "owners": [
+        {
+          "kind": "assign",
+          "path": "tools/ci/sail_runtime_qualification.py",
+          "key": "BASE"
+        }
+      ]
+    },
+    {
+      "id": "sail_runtime_candidate",
+      "tool": "Sail runtime qualification",
+      "subject": "the candidate bulk memory runtime",
+      "reviewed": [
+        "75116a2423ad5ea8eba121fb859ac672ac0722c5"
+      ],
+      "owners": [
+        {
+          "kind": "assign",
+          "path": "tools/ci/sail_runtime_qualification.py",
+          "key": "CANDIDATE"
+        }
+      ]
+    },
+    {
       "id": "the_section_s_paragraphs_117",
       "tool": "the section's paragraphs",
       "subject": "Rocq Stdlib's reviewed edition",
@@ -2556,6 +2586,16 @@
       "standing": "The model's acceptance compiler, ${sail_compiler_and_its_c_runtime_116_0} in [the Sail snapshot](tools/opam/sail.lock), translates the curated model, and `model/sail_runtime/` compiles the release's `lib/` C runtime into `sail_riscv_sim` beside [GMP](#gmp-linked-into-the-golden-emulator). The tag's [LICENSE](https://github.com/rems-project/sail/blob/3df54034910b31a1e00d948ee965b2e9603d68e0/LICENSE), SHA-256 `cc5133e58dd523cb772ac7b2c3047845b54667fe856165aef651f059ca51b2fe` and installed by the switch, applies BSD-2-Clause outside the exceptions `THIRD_PARTY_FILES.md`, blob `1ea68db8d98a171ec3b126c1376524ba8692a006`, lists. The compiled runtime files carry Sail's BSD-2-Clause header except the two cJSON files, MIT, copyright 2009-2017 Dave Gamble and cJSON contributors, with `lib/CJSON_LICENSE`. Model snapshot artifacts convey the compiled runtime with its BSD-2-Clause and cJSON MIT notices beside the GMP and system-runtime notices. No Sail compiler binary or source tree is conveyed.",
       "reviews": [
         "sail_compiler_and_its_c_runtime_116"
+      ]
+    },
+    {
+      "id": "Sail runtime qualification",
+      "tool": "Sail runtime qualification",
+      "license": "`BSD-2-Clause` with the same cJSON `MIT` exception",
+      "standing": "The [hosted comparison](tools/ci/README.md#sail-runtime-qualification) builds upstream runtime tests and the emulator dump consumer. The [base](https://github.com/rems-project/sail/blob/${sail_runtime_base_0}/LICENSE) and [candidate](https://github.com/rems-project/sail/blob/${sail_runtime_candidate_0}/LICENSE) carry the release's `LICENSE`, `THIRD_PARTY_FILES.md` and `lib/CJSON_LICENSE` unchanged. The evidence artifact retains source archives with their notices and any supplied patch. The repository and model snapshots include no candidate source or binary.",
+      "reviews": [
+        "sail_runtime_base",
+        "sail_runtime_candidate"
       ]
     },
     {
