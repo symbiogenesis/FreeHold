@@ -116,9 +116,6 @@ acknowledgment clock sample and status. A successful acknowledgment advances
 the epoch once, reports the retired phase and removes the selected members from
 the started set. The focused host controls exercise the bitmap transition and
 refuse changed bits, wrong memory effects and incomplete or ambiguous order.
-The earlier [retained scalar aggregate](../retained-evidence/root/build/scalar-join/report.json.archive.gz)
-includes a refusal that advances the epoch after bitmap publication. A fresh
-target capture is required for the new initial-word observation.
 
 The [scalar integration contract](boot-roster.md#2a-scalar-integration-and-producer-joins)
 keeps the private copy-service allocation continuously owned. Its clear loop
@@ -129,7 +126,7 @@ zero store at the named clear instruction for each consecutive eight-byte
 granule, after the bitmap readback and before the completion attempt and its
 acknowledgment. Its host controls distinguish a fully observed reset followed by
 successful or incomplete retirement from missing, repeated, misplaced and
-misordered stores. A fresh target capture is required for this reading. The
+misordered stores. The
 [kernel's replacement path](../../../kernel/README.md#bounded-scalar-effects-and-fault-restart)
 installs disjoint fresh roots and keeps the retired bitmap bits set. Neither
 observation provides the corresponding retired extent's reuse tick or the
@@ -156,15 +153,12 @@ epoch are refusal controls for the capture producer. The bounded scalar run
 supplies retirement evidence for this join. The full-roster capture and M7.2's
 limits verdict remain open.
 
-The development lifecycle probe compiles the actual kernel and supervisor
-consumer and runs the shared clear loop over its 64-byte owned span in Sail.
-Both cases join the initial bitmap read, publication and readback to eight
-consecutive untagged zero stores before the completion call. The normal case
-acknowledges success. The incomplete case advances the same epoch and
-acknowledges incomplete retirement after clearing the span. This probe leaves
-the full copy-service allocation and scheduled sweep and reuse observations
-to the roster capture.
-[Development scalar lifecycle reset replay](../retained-evidence/m72-scalar-lifecycle-reset-20261129/manifest.json), SHA256 `ac05097a70b9655c54b6373488684831040b97cde5ec4605090bcc60a5406e8a`.
+The [qualified scalar join](../retained-evidence/m71b-scalar-source-receipts-20261203/manifest.json),
+SHA256 `0c58bdf03bcc9b3cc8d023fffc86522bac6a5e245ab4ce5a44fa6c5d6964376c`,
+records the initial bitmap read, publication and readback before clearing
+the 524,288-byte private copy allocation on Sail. Both the normal and
+incomplete cases report the next epoch after clearing the span. Only the normal
+case acknowledges successful retirement.
 
 #### Scalar allocation capture projection
 
