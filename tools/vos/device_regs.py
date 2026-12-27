@@ -132,7 +132,8 @@ def sail_uart(root: Path) -> str:
     positions: set[int] = set()
     for (name, form), line in zip(_UART_FORMS, uart, strict=True):
         match = form.fullmatch(line)
-        assert match is not None
+        if match is None:
+            raise ValueError(f"unexpected UART constant for {name}")
         bit = name.endswith("_BIT")
         value = int(match[1], 10 if bit else 16)
         if bit:

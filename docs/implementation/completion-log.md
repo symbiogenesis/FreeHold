@@ -4945,6 +4945,11 @@ The staged decoder checks included 49,152 CSR cases. These runs used
 the focused Sail model from `53f2ffeb0` and canonical fetch. At `c9cd0623b`
 the five execution and twelve width controls passed.
 
+With the merged IO model and both pins at the recorded revisions,
+`rtl scalar-run --prediction --capabilities --traps` reproduced these
+comparisons on the inputs listed in the
+[merged scalar and Sail observations](retained-evidence/r1b-joined-io-20261227/manifest.json), SHA256 `a533bb0e1f2112928b60991c5751914110ed1a79cf31a2bd7d2dceee2efdc5c0`.
+
 Of R1b-iii's 24–48 h, 2–4 h covered the frontend scan and live redirects,
 1–2 h the PCC and full control paths and 3–6 h the synchronous trap,
 return and status observations. The original estimate covered all of

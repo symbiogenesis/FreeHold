@@ -18,9 +18,9 @@ from vos import env, receipts, retained_evidence, rocqterm, sail_source
 EVIDENCE = Path("docs/implementation/retained-evidence")
 SCOPED = EVIDENCE / "q35o-scope-20261023"
 BUILD_INPUT = EVIDENCE / "q35o-emitter-build-input"
-REPLAY = EVIDENCE / "q35-holdfast-canonical-20261224"
-FROZEN = EVIDENCE / "q35o-holdfast-main-20261224"
-REFRESH = EVIDENCE / "q35o-holdfast-refresh-20261224"
+REPLAY = EVIDENCE / "q35-holdfast-canonical-20261227"
+FROZEN = EVIDENCE / "q35o-holdfast-main-20261227"
+REFRESH = EVIDENCE / "q35o-holdfast-refresh-20261227"
 BUILD_TARGET = "src/sail_coq_backend/sail_plugin_coq.cmxs"
 BACKEND_SOURCE = "src/sail_coq_backend/pretty_print_coq.ml"
 PLUGIN = Path(BUILD_TARGET).name
@@ -188,17 +188,28 @@ def _verified_retained_readings(
     directory = checkout / FROZEN
     comparison = evidence_input(directory, "comparison.json")
     inputs = evidence_input(directory, "inputs.json")
-    result = load(comparison)
-    if result["status"] != "identical":
-        raise ValueError("the retained canonical comparison did not match")
-    if result["library_inputs_unchanged"] is not True:
-        raise ValueError("the Rocq library inputs changed during the frozen comparison")
+    types_comparison = evidence_input(directory, "types-comparison.json")
+    types_inputs = evidence_input(directory, "types-inputs.json")
+    for reading in (comparison, types_comparison):
+        result = load(reading)
+        if (result["status"] != "identical" or result["original"] != result["candidate"]
+                or result["differences"] != {"added": [], "changed": {}, "missing": []}
+                or result["original"]["declarations"] <= 0):
+            raise ValueError(f"the retained canonical comparison did not match: {reading.name}")
+        if result["library_inputs_unchanged"] is not True:
+            raise ValueError("the Rocq library inputs changed during the frozen comparison")
     frozen_inputs = load(inputs)
+    types_scope = "Q35o canonical types only with common private tag support"
+    if (frozen_inputs["scope"] != "Q35o canonical main only with common private tag support"
+            or frozen_inputs["original_and_candidate_model_inputs_equal"] is not True
+            or load(types_inputs) != {**frozen_inputs, "scope": types_scope}):
+        raise ValueError("the canonical types and main comparisons require the same inputs")
     handwritten = exact(checkout / "model/handwritten_support/riscv_extras.v",
                         frozen_inputs["handwritten_source"])
     library_path = evidence_input(directory, "library-inputs-before.json")
     library_inputs = exact(library_path, frozen_inputs["library_inputs"]["sha256"])
     bound = {"comparison": receipts.digest(comparison), "inputs": receipts.digest(inputs),
+             "types_comparison": receipts.digest(types_comparison), "types_inputs": receipts.digest(types_inputs),
              "handwritten_source": handwritten, "library_inputs": library_inputs}
     generation = frozen_inputs["generation_receipts"]
     unchanged = ("format", "target", "outputs", "axioms")
