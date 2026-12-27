@@ -1,0 +1,16 @@
+{
+  "files": {
+    "readers.json": {
+      "bytes": 28359,
+      "encoding": "identity",
+      "path": "readers.json",
+      "sha256": "332164b042aa51da93125901649f82f25be9e7c039fea2fdea6d35e0fe1c3356"
+    },
+    "reuse.json": {
+      "bytes": 17319,
+      "encoding": "identity",
+      "path": "reuse.json",
+      "sha256": "9f8aedc614b20b7aa64327af03e24dde1b2760169ad696e8fab5670964b9df87"
+    }
+  }
+}

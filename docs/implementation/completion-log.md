@@ -4671,9 +4671,14 @@ The assembled readers checked 20 kernel grants and 21 storage grants,
 including selection of the two storage banks and the final transfer.
 The focused rebuild controls passed, including changed payload and routing
 refusals. The two original signature and execution records remain historical.
+With the merged projections at `c01d0707c`, the fresh rebuild reproduced
+all 2,616,008 payload bytes. The copy installation, roster signature,
+supervisor wiring and rebuild tests passed all 14 cases. This comparison
+checks installed bytes and grants without a fresh signature execution.
 
 Of M7.1d-ii-b's 1.7–3.3 h, 0.3–0.7 h covered development image
-reconstruction and installed grant checks. The remaining 1.4–2.6 h retains
+reconstruction and installed grant checks. This split has no independent
+earlier estimate for calibration. The remaining 1.4–2.6 h retains
 production members, role coverage, final graph and admission bindings.
 M7.1b-ii-b still owns fresh execution of the complete authenticated lifecycle.
 
@@ -4942,7 +4947,8 @@ the five execution and twelve width controls passed.
 
 Of R1b-iii's 24–48 h, 2–4 h covered the frontend scan and live redirects,
 1–2 h the PCC and full control paths and 3–6 h the synchronous trap,
-return and status observations. The remaining 18–36 h retains encoded
+return and status observations. The original estimate covered all of
+R1b-iii, so the split supplies no calibration pair. The remaining 18–36 h retains encoded
 fetch, the netlist audit, remaining operations and CSRs, platform
 grants, interrupt handling and scheduled memory. R2d still owns integrated
 corpus and bounded checks.
@@ -5050,7 +5056,8 @@ missing-word or data assertion.
 [Composed tree comparison](retained-evidence/r1c-io-20261227/manifest.json), SHA256 `ca609d12bf888fa469ea801521dff80b31f2469e5d61b0354a4f13c156beceb0`.
 
 Of R1c-ii-b's 2–4 h, 0.5–1 h covered the IO routing and device tree
-comparison. The remaining 1.5–3 h retains real core and fabric authority,
+comparison. The split has no separate prior estimate for calibration.
+The remaining 1.5–3 h retains real core and fabric authority,
 sequencing, whole-system elaboration and integrated boot under F-229f.
 The UART receive offers in this check come from the harness.
 
@@ -5418,8 +5425,13 @@ over 7,423,539 retirements. The sweep cleared ten stale tags and zeroed
 and reused 16,384 bytes. Skipping the user store left aliases tagged
 and stopped both releases at HTIF 92. Five focused host cases passed.
 
+The merged inputs at `c01d0707c` used the new IO model. All six case
+records including the complete trace digests matched the earlier captures.
+[Merged Sail paired reader and sweep observations](retained-evidence/q44-joined-io-20261227/manifest.json), SHA256 `0883c90834f467f9368309c24f909cf2e120d254e854126313de3cfebd451950`.
+
 Of Q44-ii's 2.5–3.5 h, 1 h covered this paired reader, writer and reuse
-campaign. The remaining 1.5–2.5 h retains authenticated successor lookup,
+campaign. The earlier estimate covered the full target join, so this split
+has no calibration pair. The remaining 1.5–2.5 h retains authenticated successor lookup,
 correspondence, complete installed holder and writer coverage, the kernel
 barrier and service reactivation. The experiment used public test keys,
 adapted imports and a privileged single-hart switcher.
