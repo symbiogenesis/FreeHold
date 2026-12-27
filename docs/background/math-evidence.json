@@ -1525,10 +1525,10 @@
           "identity": "25d68c071b4859f800ddbe07a3d51f37830104d2"
         }
       ],
-      "inspected": "2026-12-21",
+      "inspected": "2026-12-27",
       "stage": "supplied replay",
       "assumptions": [
-        "The rank equality leaves the general leading-coefficient formula over ℚ open. A separate challenge covers the full formula over global function fields.",
+        "The rank challenge at 25d68c07 determines the order alone. Family 386 covers the full formula over global function fields. Family 387 has separate statements and replay evidence for number fields.",
         "The rank theorem constructs a continuation. The extracted elliptic Riemann hypothesis challenge quantifies over pairs satisfying IsCompletion. Their existence is proved separately in the export.",
         "Sutherland reports that Comparator checked the rank statement and its dependencies against a separate Mathlib build with only propext, Classical.choice and Quot.sound permitted. FreeHold inspected the report and source files without replaying the export."
       ],
@@ -1543,6 +1543,82 @@
         "docs/spec.md#r-05-016a",
         "docs/hardware/immutable-module-admission.md#required-distinguishing-cases",
         "docs/assurance/cic-checker-qualification.md#native-wire-differential",
+        "docs/assurance/cic-checker-qualification.md#research-boundary-for-certificate-and-checker-cost"
+      ]
+    },
+    {
+      "id": "bsd-formula",
+      "title": "Birch and Swinnerton-Dyer formula over number fields",
+      "claim": "For every abelian variety A over a number field K, OpenAI family 387 gives the order of vanishing of the Hasse–Weil L-function at 1 as the rank of A(K). The leading coefficient has the same positive value given by the Birch and Swinnerton-Dyer formula for every admissible choice of arithmetic data.",
+      "sources": [
+        {
+          "url": "https://github.com/openai/math/blob/0364b3e06d1c3b91010358658966a9ae79491f15/lean/docs/387.md",
+          "kind": "git",
+          "identity": "0364b3e06d1c3b91010358658966a9ae79491f15"
+        },
+        {
+          "url": "https://github.com/openai/math/blob/0364b3e06d1c3b91010358658966a9ae79491f15/lean/ComparatorChallenges/NumberFieldBSD.lean",
+          "kind": "git",
+          "identity": "0364b3e06d1c3b91010358658966a9ae79491f15"
+        },
+        {
+          "url": "https://github.com/openai/math/blob/0364b3e06d1c3b91010358658966a9ae79491f15/lean/ComparatorChallenges/NumberFieldBSD.json",
+          "kind": "git",
+          "identity": "0364b3e06d1c3b91010358658966a9ae79491f15"
+        },
+        {
+          "url": "https://github.com/openai/math/blob/0364b3e06d1c3b91010358658966a9ae79491f15/lean/OAI/AlgebraicGeometry/AbelianVariety/BirchSwinnertonDyer.lean",
+          "kind": "git",
+          "identity": "0364b3e06d1c3b91010358658966a9ae79491f15"
+        },
+        {
+          "url": "https://github.com/openai/math/blob/0364b3e06d1c3b91010358658966a9ae79491f15/lean/ComparatorChallenges/StrongBSD.lean",
+          "kind": "git",
+          "identity": "0364b3e06d1c3b91010358658966a9ae79491f15"
+        },
+        {
+          "url": "https://github.com/openai/math/blob/0364b3e06d1c3b91010358658966a9ae79491f15/lean/ComparatorChallenges/FCStrongBSD.lean",
+          "kind": "git",
+          "identity": "0364b3e06d1c3b91010358658966a9ae79491f15"
+        },
+        {
+          "url": "https://github.com/openai/math/blob/0364b3e06d1c3b91010358658966a9ae79491f15/lean/ComparatorChallenges/EllipticCurveRiemannHypothesis.lean",
+          "kind": "git",
+          "identity": "0364b3e06d1c3b91010358658966a9ae79491f15"
+        },
+        {
+          "url": "https://github.com/openai/math/blob/0364b3e06d1c3b91010358658966a9ae79491f15/lean/ComparatorChallenges/EquivariantBSDRank.lean",
+          "kind": "git",
+          "identity": "0364b3e06d1c3b91010358658966a9ae79491f15"
+        },
+        {
+          "url": "https://github.com/openai/math/blob/0364b3e06d1c3b91010358658966a9ae79491f15/lean/ComparatorChallenges/KatoMainConjecture.lean",
+          "kind": "git",
+          "identity": "0364b3e06d1c3b91010358658966a9ae79491f15"
+        },
+        {
+          "url": "https://github.com/openai/math/blob/0364b3e06d1c3b91010358658966a9ae79491f15/preprints/Finiteness-of-Tate-Shafarevich-groups-of-abelian-varieties-over-number-fields-December-19-2026/README.md",
+          "kind": "git",
+          "identity": "0364b3e06d1c3b91010358658966a9ae79491f15"
+        }
+      ],
+      "inspected": "2026-12-27",
+      "stage": "supplied replay",
+      "assumptions": [
+        "In Sutherland's 17:27 UTC report on 27 December, NumberFieldBSD, StrongBSD and FCStrongBSD each passed challenge export, both --compare checks and replay by nanoda, con-leche and con-ron. Comparator and Lean's paranoid kernel were still running for all three. FreeHold did not replay the exports.",
+        "StrongBSD proves finite generation over ℚ. FCStrongBSD assumes it. The separate elliptic Riemann hypothesis target includes existence of a completion and passed all reported checks.",
+        "The Artin twist target gives only the order at 1. Identifying the period-defined zeta classes in the cyclotomic length formula with Kato's original classes requires results outside Lean."
+      ],
+      "consumer": {
+        "artifact": "docs/assurance/proof-assistance.md#statement-freeze",
+        "owner": "Portable proof assistance and M6.2b-0a-ii serializer correspondence"
+      },
+      "disposition": "evaluate now",
+      "next_action": "Trace the actual exported term, expected proposition and ordered environment through serialization and decoding. Check that the soundness theorem applies to those decoded objects and that its hypotheses hold for the same input.",
+      "evidence": [
+        "docs/background/open-math-conjectures.md#birch-and-swinnerton-dyer-formula-over-number-fields",
+        "docs/assurance/proof-assistance.md#research-handoff-for-future-proof-producers",
+        "docs/assurance/cic-checker-qualification.md#guard-scope-and-the-first-checked-example",
         "docs/assurance/cic-checker-qualification.md#research-boundary-for-certificate-and-checker-cost"
       ]
     }
