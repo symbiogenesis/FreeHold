@@ -482,11 +482,38 @@ before its first write. The caller serializes these scans itself. Installed
 holder completeness, kernel barriers, scheduled sweep capacity, allocator
 quarantine and the composed workload remain open.
 
-The [offline replay](../../../tools/tests/test_copy_measurement.py)
-reassembles both images, streams the saved traces and checks changed effects
-with recomputed trace digests. Decompress the ELF and log for the
-[scalar projection](#scalar-ring-capture-projection) and pair them with the
-same placement's layout and charges.
+#### Replay both measurements from the retained images
+
+```console
+python tools/run.py ring-measurement --replay-copy --sweep-budget-ticks 518 --quarantine-bytes 8 --json
+```
+
+The [offline replay](../../../tools/vos/roster_measurements_runner.py#analyze_retained_captures)
+reassembles the two images, checks the physical loads, observer sites and
+separate charge records and streams each saved trace once. The retained
+report supplies the expected captures independently of the replayed effects.
+For this trial, the revision identifies the commit retaining the images.
+The composition digest covers the profile and ring declaration digests,
+layout, observation sites, visit schedule and supplied trial bounds.
+Each analyzer checks its own capture digest. The two captures for a placement
+must agree on the image, revision, composition and window.
+
+Each trial period starts at the first visit's clock sample and ends at the
+reuse clock. Both analyzers use ticks relative to that first reading.
+The report retains the original clock coordinates. The CLINT frequency
+comes from the bound profile's clock divided by its instructions per tick.
+Both placements used 518 scan ticks and quarantined eight bytes for
+536 ticks. The example sets both trial limits at equality. Decreasing
+either by one fails the allocation comparison while the ring charges
+remain within their limits. The upper run includes its additional full
+queues in the analyzer and excludes them from the matched policy comparison.
+
+The [replay controls](../../../tools/tests/test_roster_measurements_runner.py)
+check the two verdicts, timing, missing service and changed charges.
+The [effect controls](../../../tools/tests/test_copy_measurement.py)
+check changes with recomputed trace digests and an independent scalar
+projection. The standalone runs establish no scheduled background
+reservation, installed allocator capacity or accepted roster identity.
 [Qualified copy-service visits and reclamation on Sail](../retained-evidence/m72-m73-copy-visits-20261224/manifest.json), SHA256 `a2bf6f643fccd315cc889cb31bbd7ac44c8bc8850c38b88ffe59a4412fd09ea4`.
 
 ### Shared target evidence

@@ -3,17 +3,13 @@
 
 import gzip
 import json
-import shutil
-import tempfile
 from dataclasses import replace
-from pathlib import Path
 from typing import Any
 
 from tests.harness import TOOLS, Case, ensure
 from tests.test_composition_copy import _refused
 from vos import (
     copy_measurement,
-    copy_replay,
     copy_sweep,
     receipts,
     ring,
@@ -35,38 +31,14 @@ def _bound(name: str, world: ring.World) -> tuple[dict[str, Any], ring_trace.Cop
                                          world["ring"]["capacity"], world["ring"]["index_span"])
 
 
-def _replay() -> None:
-    product = copy_replay._load(_ROOT, {})
-    stream = gzip.decompress((_ARCHIVE / "package.s.gz").read_bytes())
-    ensure(receipts.digest_bytes(stream) == product.record["target_record"]["assembly_sha256"],
-           "qualified service stream changed")
-    world = ring.declaration(_ROOT)["worlds"][0]
-    for name in ("lower", "upper"):
-        bound, expected = _bound(name, world)
-        base = product.record["layouts"][name]["entry"]
-        visits = copy_measurement.schedule(world, wrap=name == "upper")
-        elf, layout, sites = copy_measurement.assemble(_ROOT, stream, base, visits, world, product)
-        ensure(elf == gzip.decompress((_ARCHIVE / f"{name}.elf.gz").read_bytes())
-               and sites == bound["sites"] and layout == bound["layout"], "changed caller, service or coordinates")
-        with tempfile.TemporaryDirectory(prefix="copy-visits-") as work:
-            log = Path(work) / "trace.log"
-            with gzip.open(_ARCHIVE / f"{name}.log.gz", "rb") as source, log.open("wb") as destination:
-                shutil.copyfileobj(source, destination)
-            checked = copy_measurement.measure(elf, log, expected, sites, visits, world)
-            ensure(all(value == bound[key] for key, value in checked.items()), "measurement changed on replay")
-            if name == "lower":
-                projected: dict[str, Any] = ring_measurement.project_scalar(
-                    read_record(_ARCHIVE / "lower.json"), read_record(_ARCHIVE / "lower.charges.json"),
-                    elf, log, _ROOT)
-                ensure(projected["ring"]["activations"] == checked["activations"],
-                       "independent scalar projection differs from measured effects")
-            else:
-                ensure(max(row["queue_high_water"] for row in checked["activations"]) == product.config.capacity
-                       and sum(v.count for v in visits) > product.config.span, "full queue or wrap absent")
-        for policy in (1, product.config.batch):
-            rows = [v for v in visits if v.policy == policy and v.offered <= product.config.batch]
-            ensure(sum(v.count for v in rows) == 2 * product.config.batch
-                   and sum(v.count == 0 for v in rows) == 1, "unmatched arrivals or missing empty visit")
+def _project_lower() -> None:
+    bound, _ = _bound("lower", ring.declaration(_ROOT)["worlds"][0])
+    projected: dict[str, Any] = ring_measurement.project_scalar(
+        read_record(_ARCHIVE / "lower.json"), read_record(_ARCHIVE / "lower.charges.json"),
+        gzip.decompress((_ARCHIVE / "lower.elf.gz").read_bytes()),
+        gzip.decompress((_ARCHIVE / "lower.log.gz").read_bytes()), _ROOT)
+    ensure(projected["ring"]["activations"] == bound["activations"],
+           "independent scalar projection differs from measured effects")
 
 
 def _refusals() -> None:
@@ -103,5 +75,5 @@ def _refusals() -> None:
 
 
 def cases() -> list[Case]:
-    return [Case("both timed service placements replay through reclamation and index wrap", _replay),
+    return [Case("independent scalar projection matches measured lower activation charges", _project_lower),
             Case("rehashed debit, delivery, send, release and stale grant errors are refused", _refusals)]

@@ -47,13 +47,56 @@ def _project_scalar(argv: list[str]) -> int:
     return 0
 
 
+def _replay_copy(argv: list[str]) -> int:
+    from vos import roster_measurements_runner as runner
+
+    parser = argparse.ArgumentParser(
+        suggest_on_error=True, prog="run.py ring-measurement --replay-copy",
+        description="Replay the standalone copy traces against trial bounds over one workload period.",
+    )
+    parser.add_argument("--sweep-budget-ticks", required=True, type=int, help="trial scan allowance in CLINT ticks")
+    parser.add_argument("--quarantine-bytes", required=True, type=int, help="trial quarantine capacity in bytes")
+    parser.add_argument("--json", action="store_true", help="include identities and complete analyzer reports")
+    args = parser.parse_args(argv)
+    try:
+        trial = runner.Trial(args.sweep_budget_ticks, args.quarantine_bytes)
+        report = runner.analyze_retained_captures(corpus.find_root(), trial)
+        rendered = json.dumps(report, indent=2)
+    except (OSError, TypeError, ValueError, RecursionError) as error:
+        if args.json:
+            print(json.dumps({"verdict": "malformed", "reason": str(error), "milestone_acceptance": "open"}))
+        else:
+            print(f"FAIL copy replay: {_display(str(error))}", file=sys.stderr)
+        return 2
+    if args.json:
+        print(rendered)
+    else:
+        print(f"{'ok' if report['within_trial_limits'] else 'FAIL'} standalone copy trial, roster acceptance open")
+        for name, item in report["placements"].items():
+            domain = item["allocation"]["domains"][0]
+            queue = item["ring"]["rings"][0]
+            print(f"  {name}: swept {domain['swept_capability_bytes_total']} bytes in "
+                  f"{domain['sweep_ticks_total']}/{trial.sweep_budget_ticks} ticks, quarantine "
+                  f"{domain['quarantine_peak_bytes']}/{trial.quarantine_capacity_bytes} bytes, queue "
+                  f"{queue['queue_high_water']}/{queue['capacity']}, peak charge "
+                  f"{queue['max_activation_cost']}/{queue['slot_budget']} declaration units")
+            for size, policy in item["matched_policies"].items():
+                print(f"    batch {size}: {policy['requests']} matched requests, {policy['visits']} visits, "
+                      f"{policy['visit_ticks']} visit ticks, {policy['notifications']} notifications")
+            for finding in (*item["allocation"]["findings"], *item["ring"]["findings"]):
+                print(f"    {_display(finding)}")
+    return 0 if report["within_trial_limits"] else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     args_list = sys.argv[1:] if argv is None else argv
+    if args_list[:1] == ["--replay-copy"]:
+        return _replay_copy(args_list[1:])
     if args_list[:1] == ["--project-scalar"]:
         return _project_scalar(args_list[1:])
     parser = argparse.ArgumentParser(
         suggest_on_error=True, prog="run.py ring-measurement", description=__doc__,
-        epilog="Use --project-scalar --help to project a bounded scalar copy-ring replay.",
+        epilog="Use --project-scalar --help for one ring or --replay-copy --help for both retained measurements.",
     )
     parser.add_argument("capture", type=Path, help="ring capture JSON under roster-measurement")
     parser.add_argument("--expected-identity", type=Path, required=True,
