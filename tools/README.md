@@ -1025,7 +1025,16 @@ The command never replaces an installed client. It modifies an existing root onl
 
 Other client/root problems are reported without a repair plan: a different client release; a missing client over an older root; or a root with no format, a newer format, a required repository missing or at the wrong URL, or missing repository metadata. Switch installation is also blocked by a different client release or an older root format. The reviewed client can irreversibly upgrade an older root on its first write, or even its first read when an in-memory upgrade is insufficient, so that migration requires a deliberate step.
 
-[Guest CI bootstrap](ci/README.md) uses the same route to create an isolated opam root and install the Sail and proof snapshots with native prerequisites. The experimental CertiRocq oracle switch has a separate manual [recipe](wasm-oracle/README.md).
+[Guest CI bootstrap](ci/README.md) uses the same route to create an isolated opam root and install the Sail and proof snapshots with native prerequisites. CertiRocq has a separate [native recipe](wasm-oracle/README.md#build-and-run) and [hosted qualification](wasm-oracle/README.md#hosted-oracle-qualification).
+
+The [oracle archive preparation](ci/oracle_archives.py#prepare) seeds the private
+native and Docker caches with the original releases. It verifies Menhir from
+the opam cache and Flocq from the [openSUSE archive](https://api.opensuse.org/public/source/openSUSE:Factory/flocq?rev=37645c6bb76a550c19d43d957cd52ab4)
+against the frozen recipes. The GitHub rename of WasmCert-Coq changed the
+directory prefix in its release archive. The bootstrap verifies the renamed
+archive, restores the original Git tar headers without extracting files, and
+uses GNU gzip to reproduce the exact compressed bytes. Only an exact match
+with the original opam digest can enter the cache.
 
 The report lists two external settings as **not reached**: WSL2 memory reclamation, configured per user across distributions, and whether editing happens on the host or in the guest. Neither affects the verdict. [vos/env.py](vos/env.py) uses the same boundary for the idle timer.
 
