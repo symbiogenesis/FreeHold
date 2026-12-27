@@ -75,9 +75,6 @@ def model_prepare(root: Path, names: list[str]) -> int:
         "PREK_HOME": str(lane / "prek"),
         "PREK_UV_SOURCE": "none",
         "UV_PYTHON_DOWNLOADS": "never",
-        "UV_CONSTRAINT": str(root / "tools/ci/model-hooks-constraints.txt"),
-        "UV_BUILD_CONSTRAINT": str(root / "tools/ci/model-hooks-build-constraints.txt"),
-        "UV_EXCLUDE_NEWER": "3 days",
     })
     argv = [uv, "run", "--project", "tools", "--locked", "--exact", "--only-group", "model",
             "--no-python-downloads", "prek", "run", "--config", "model/.pre-commit-config.yaml",

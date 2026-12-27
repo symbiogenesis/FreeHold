@@ -1476,16 +1476,29 @@ synchronization would install without installing it.
 The optional `workflows` group pins zizmor and Pyflakes. Host CI syncs this group
 into a separate environment on Ubuntu for [workflow analysis](#workflow-analysis).
 
-<a id="model-hooks"></a>**Host CI runs the curated model's pre-commit hooks with `prek`.** Because `prek` runs from the repository root, [model/.pre-commit-config.yaml](../model/.pre-commit-config.yaml) scopes all hooks to `files: "^model/"`, excludes `model/dependencies/`, and passes `model/.typos.toml`. Each remote hook repository is pinned to a full commit SHA with a `# frozen:` tag comment and a matching development-tools entry in [THIRD-PARTY.md](../THIRD-PARTY.md) checked by K-118 (`git ls-remote` verifies tag-to-commit correspondence during review). `prek` executes all six hooks in `pre-commit/pre-commit-hooks` (`trailing-whitespace`, `end-of-file-fixer`, `check-yaml`, `check-added-large-files`, `check-executables-have-shebangs`, `check-shebang-scripts-are-executable`) and `forbid-tabs` (`repo: builtin`, `id: deny-pattern`) in-process on its built-in Rust fast path without creating a Python hook environment. The `model-hooks` job in [Host CI](../.github/workflows/host-gates.yml) runs `--all-files --show-diff-on-failure` and pins hook dependencies as described [below](#model-hook-dependencies). To run the hooks locally from the checkout root, set `PREK_HOME`, `PREK_UV_SOURCE=none`, `UV_PYTHON_DOWNLOADS=never`, and the `uv` constraint variables (using absolute paths), then run `uv run --project tools --locked --group model prek run --config model/.pre-commit-config.yaml --all-files` (or use `python tools/run.py prepare model --path <path>` for selected files). Because fixing hooks (`trailing-whitespace`, `end-of-file-fixer`, `clang-format`, `prettier`) modify files in place, inspect `git diff -- model` afterward. Never run `prek install` or `pre-commit install` (despite upstream's [model/CONTRIBUTING.md](../model/CONTRIBUTING.md)): it installs a shared Git hook across all worktrees that binds one OS's runner, and fails commits when fixing hooks rewrite staged files.
+<a id="model-hooks"></a>**Model hooks run in the locked Linux model group.**
+[Host CI](../.github/workflows/host-gates.yml) runs the
+[hook configuration](../model/.pre-commit-config.yaml) across the checkout.
+Use `python tools/run.py prepare model --path model/README.md` for selected
+authored files. The shared filters cover `model/` except `model/dependencies/`.
+Inspect `git diff -- model` after preparation because formatters can edit bytes.
+Do not run `prek install` or `pre-commit install`. They install a shared hook
+across worktrees, binding every checkout to one operating system.
 
-The spelling hook reports advisory findings in Host CI and in focused model
-preparation. A spelling-tool execution error still fails the hook.
+<a id="model-hook-dependencies"></a>**Reviewed model tools.** The
+[model group](pyproject.toml) installs the hash-locked `prek`, `clang-format`
+and `typos` wheels directly. The [tool dispatcher](ci/model-tool.sh) invokes
+the exact environment's binaries. It preserves the upstream C and C++ file
+types and style lookup. Spelling findings remain advisory and visible. Tool
+errors fail the run. Prek runs the pinned pre-commit-hooks checks and
+the tab check in process. The Prettier mirror installs the npm package on
+the runner for Markdown, YAML and JSON formatting.
 
-<a id="model-hook-dependencies"></a>**Model hook Python dependencies are pinned via `uv` constraint files.** With `PREK_UV_SOURCE=none`, `prek` installs each Python hook with the locked `uv` on `PATH` inside an isolated environment:
-
-- **Runtime constraints ([model-hooks-constraints.txt](ci/model-hooks-constraints.txt), `UV_CONSTRAINT`):** Pins runtime dependencies installed alongside Python hooks (`clang-format`, `typos`) with wheel `--hash=sha256:` digests for Linux `x86_64` and `aarch64`, which `uv pip install` verifies while still building each hook's local clone.
-- **Build constraints ([model-hooks-build-constraints.txt](ci/model-hooks-build-constraints.txt), `UV_BUILD_CONSTRAINT`):** Pins the isolated PEP 517 build backend (`setuptools`) with its wheel `--hash=sha256:` digest.
-- **Cooldown and review:** Host CI passes both files by absolute path along with `UV_EXCLUDE_NEWER="3 days"` (enforcing the [3-day release cooldown](#running-them)), `PREK_UV_SOURCE=none`, and `UV_PYTHON_DOWNLOADS=never`. The hook mirror selects the `prettier` version. npm verifies the package against the registry's integrity hash. Review both constraint files whenever a hook revision or the locked `uv` version changes. K-118 parses both files using pip's line-continuation and comment rules, requires every line to be a strict `<name>==<release>` pin (with optional `--hash=sha256:` digests and no pip flags, markers, extras, or URLs), and verifies that each pinned version matches its license entry in [THIRD-PARTY.md](../THIRD-PARTY.md).
+K-118 checks the remote hook revisions and their frozen tags against
+[reviewed identities](development-tools.json), verifies the exact local
+tool entries and requires reviews for all [locked Python packages](uv.lock),
+including transitive dependencies. Review wheel hashes for Linux x86-64
+and aarch64 together on updates.
 
 [ty.toml](ty.toml) enables every ty rule at error. Its admitted tables, exact
 values and keys are declared in [the configuration schema](ty-config.schema.json);

@@ -87,13 +87,11 @@ def _locked_model_hooks() -> None:
             ensure(child["PREK_HOME"] == str(base / "build" / "model-hooks" / "prek")
                    and child["PREK_UV_SOURCE"] == "none"
                    and child["UV_PYTHON_DOWNLOADS"] == "never"
-                   and child["UV_CONSTRAINT"] == str(root / "tools/ci/model-hooks-constraints.txt")
-                   and child["UV_BUILD_CONSTRAINT"] == str(root / "tools/ci/model-hooks-build-constraints.txt")
-                   and child["UV_EXCLUDE_NEWER"] == "3 days",
-                   "model preparation must pass isolated prek and uv constraint variables")
+                   and child["UV_PROJECT_ENVIRONMENT"] == str(base / "build" / "model-hooks" / "venv-model"),
+                   "model preparation must pass isolated prek and uv environments")
 
 
 def cases() -> list[Case]:
     return [Case("contained explicit selection", _selection),
             Case("locked import formatter and check-only mode", _locked_formatter),
-            Case("locked model hook runner and uv constraints", _locked_model_hooks)]
+            Case("locked model hook runner and uv environment", _locked_model_hooks)]

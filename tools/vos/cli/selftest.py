@@ -1444,16 +1444,9 @@ CASES: list[Case] = [
                   lambda _: "  - repo: https://github.com/example/unreviewed-hooks\n"
                             f"    rev: {'d' * 40} # frozen: v1.0.0\n"
                             "    hooks:\n      - id: unreviewed\n")),
-    ("K-118", "a hook build backend the pip constraints pin and its row does not state",
-     _first_match("tools/ci/model-hooks-build-constraints.txt", r"^(setuptools==)([^\s\\]+)",
-                  lambda m: f"{m[1]}{m[2]}.1")),
-    ("K-118", "a hook dependency the pip constraints pin and no row reads",
-     _first_match("tools/ci/model-hooks-constraints.txt", r"\Z",
-                  lambda _: "unreviewed-dependency==1.0.0\n")),
-    ("K-118", "a hook dependency pin a continued marker leaves applying nowhere",
-     _first_match("tools/ci/model-hooks-constraints.txt",
-                  r"^([A-Za-z0-9._-]+==[^\s\\]+(?: \\\n[ \t]+--hash=sha256:[0-9a-f]{64})*)\n",
-                  lambda m: f"{m[1]} \\\n    ; sys_platform == \"never\"\n")),
+    ("K-118", "a local hook loading an undeclared dependency",
+     _literal("model/.pre-commit-config.yaml", "        name: clang-format",
+              "        name: clang-format\n        additional_dependencies: [unreviewed]")),
 
     ("K-80", "a component's licence text named at a path the repository does not carry",
      _literal(THIRD_PARTY, "`model/dependencies/elfio/LICENSE.txt`",

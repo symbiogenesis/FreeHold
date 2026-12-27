@@ -1240,29 +1240,9 @@
       ],
       "owners": [
         {
-          "kind": "pre-commit",
-          "path": "model/.pre-commit-config.yaml",
-          "key": "https://github.com/pre-commit/mirrors-clang-format"
-        },
-        {
-          "kind": "pip",
-          "path": "tools/ci/model-hooks-constraints.txt",
+          "kind": "uv",
+          "path": "tools/uv.lock",
           "key": "clang-format"
-        }
-      ]
-    },
-    {
-      "id": "clang_format_84",
-      "tool": "clang-format",
-      "subject": "the reviewed commit",
-      "reviewed": [
-        "83fd2c08b5d8d02b304bb024983c775927ca13b3"
-      ],
-      "owners": [
-        {
-          "kind": "pre-commit-rev",
-          "path": "model/.pre-commit-config.yaml",
-          "key": "https://github.com/pre-commit/mirrors-clang-format"
         }
       ]
     },
@@ -1305,44 +1285,9 @@
       ],
       "owners": [
         {
-          "kind": "pre-commit",
-          "path": "model/.pre-commit-config.yaml",
-          "key": "https://github.com/crate-ci/typos"
-        },
-        {
-          "kind": "pip",
-          "path": "tools/ci/model-hooks-constraints.txt",
+          "kind": "uv",
+          "path": "tools/uv.lock",
           "key": "typos"
-        }
-      ]
-    },
-    {
-      "id": "typos_90",
-      "tool": "typos",
-      "subject": "the reviewed commit",
-      "reviewed": [
-        "530a344fe896d73d3051f14d9985d10463c95fba"
-      ],
-      "owners": [
-        {
-          "kind": "pre-commit-rev",
-          "path": "model/.pre-commit-config.yaml",
-          "key": "https://github.com/crate-ci/typos"
-        }
-      ]
-    },
-    {
-      "id": "the_model_hooks_pypi_dependencies_95",
-      "tool": "The model hooks' PyPI dependencies",
-      "subject": "setuptools's pinned release",
-      "reviewed": [
-        "84.2.1"
-      ],
-      "owners": [
-        {
-          "kind": "pip",
-          "path": "tools/ci/model-hooks-build-constraints.txt",
-          "key": "setuptools"
         }
       ]
     },
@@ -2478,11 +2423,10 @@
     {
       "id": "clang-format",
       "tool": "clang-format",
-      "license": "`Apache-2.0 WITH LLVM-exception`; the hook mirror `MIT`",
-      "standing": "The model's C and C++ formatter, reading the `.clang-format` the model carries from upstream, at the reviewed release. The reviewed `v${clang_format_83_0}` revision `${clang_format_84_0}` of `pre-commit/mirrors-clang-format` has `LICENSE`, blob `1962eadb1dc3e282938003e2900440c057a74ed6`, copyright 2021 Anthony Sottile, and installs PyPI's `clang-format` wheel of the same release, which [tools/ci/model-hooks-constraints.txt](tools/ci/model-hooks-constraints.txt) also fixes by hash; uv builds the mirror's placeholder package with the setuptools [tools/ci/model-hooks-build-constraints.txt](tools/ci/model-hooks-build-constraints.txt) fixes by hash. The wheel's metadata declares the Apache License and carries its LLVM exception and legacy NCSA notices in `LICENSE.md`, SHA-256 `73ba74dfaa520b49a401b5d21459a8523a146f3b7518a833eea5efa85130bf68`, beside the packaging's `COPYING.md`, SHA-256 `272ff22ee13e20e82c16b0d2c03bcefbc00800e3f09ae03bce52e2a367ddfaa1`, crediting Dominic Kempf, Heidelberg University and contributors, 2021; the executable is LLVM's. No hook source or executable is redistributed here.",
+      "license": "`Apache-2.0 WITH LLVM-exception`",
+      "standing": "The model's C and C++ formatter reads the upstream `.clang-format`. The [locked model group](tools/uv.lock) installs the reviewed `clang-format` `${clang_format_83_0}` wheel directly. The wheel's metadata declares the Apache License and carries its LLVM exception and legacy NCSA notices in `LICENSE.md`, SHA-256 `73ba74dfaa520b49a401b5d21459a8523a146f3b7518a833eea5efa85130bf68`, beside the packaging's `COPYING.md`, SHA-256 `272ff22ee13e20e82c16b0d2c03bcefbc00800e3f09ae03bce52e2a367ddfaa1`, crediting Dominic Kempf, Heidelberg University and contributors, 2021; the executable is LLVM's. No hook source or executable is redistributed here.",
       "reviews": [
-        "clang_format_83",
-        "clang_format_84"
+        "clang_format_83"
       ]
     },
     {
@@ -2499,19 +2443,9 @@
       "id": "typos",
       "tool": "typos",
       "license": "`MIT OR Apache-2.0`",
-      "standing": "The model's advisory source-code spell checker, reading [model/.typos.toml](model/.typos.toml). The reviewed `v${typos_89_0}` revision `${typos_90_0}` of `crate-ci/typos` has [LICENSE-MIT](https://github.com/crate-ci/typos/blob/${typos_90_0}/LICENSE-MIT), blob `a2d01088b6ce55e837a6d193943580f978fb2d2e` and SHA-256 `6efb0476a1cc085077ed49357026d8c173bf33017278ef440f222fb9cbcb66e6`, copyright individual contributors, and [LICENSE-APACHE](https://github.com/crate-ci/typos/blob/${typos_90_0}/LICENSE-APACHE), blob `6aa81fe0175d388df89cf5c127af4b0f44ea55cb` and SHA-256 `249fdb6694467dd615b259f7ddde07be3f8ae5a72cecebb0e24f6629af4215fe`, read on 2026-12-13, and installs PyPI's `typos` wheel of the same release, which [tools/ci/model-hooks-constraints.txt](tools/ci/model-hooks-constraints.txt) also fixes by hash; uv builds the repository's placeholder package with the setuptools [tools/ci/model-hooks-build-constraints.txt](tools/ci/model-hooks-build-constraints.txt) fixes by hash. Its bundled CycloneDX SBOM states each statically linked Rust crate's terms, every one permissive or offering a permissive election. No hook source or executable is redistributed here.",
+      "standing": "The model's advisory source-code spell checker, reading [model/.typos.toml](model/.typos.toml). The reviewed `v${typos_89_0}` revision `530a344fe896d73d3051f14d9985d10463c95fba` of `crate-ci/typos` has [LICENSE-MIT](https://github.com/crate-ci/typos/blob/530a344fe896d73d3051f14d9985d10463c95fba/LICENSE-MIT), blob `a2d01088b6ce55e837a6d193943580f978fb2d2e` and SHA-256 `6efb0476a1cc085077ed49357026d8c173bf33017278ef440f222fb9cbcb66e6`, copyright individual contributors, and [LICENSE-APACHE](https://github.com/crate-ci/typos/blob/530a344fe896d73d3051f14d9985d10463c95fba/LICENSE-APACHE), blob `6aa81fe0175d388df89cf5c127af4b0f44ea55cb` and SHA-256 `249fdb6694467dd615b259f7ddde07be3f8ae5a72cecebb0e24f6629af4215fe`, read on 2026-12-13. The [locked model group](tools/uv.lock) installs the wheel directly. Its bundled CycloneDX SBOM states each statically linked Rust crate's terms, every one permissive or offering a permissive election. No hook source or executable is redistributed here.",
       "reviews": [
-        "typos_89",
-        "typos_90"
-      ]
-    },
-    {
-      "id": "The model hooks' PyPI dependencies",
-      "tool": "The model hooks' PyPI dependencies",
-      "license": "`MIT`; setuptools vendors code under `Apache-2.0`, `Apache-2.0 OR BSD-2-Clause`, the LGPL version 3, `MPL-2.0` and `BSD-3-Clause`",
-      "standing": "What uv downloads from PyPI into the model's isolated Python hook build environments when Host CI's Model hooks step runs, or a local run given that step's variables. [tools/ci/model-hooks-constraints.txt](tools/ci/model-hooks-constraints.txt) fixes by hash the `clang-format` and `typos` wheels read in their own rows above, and [tools/ci/model-hooks-build-constraints.txt](tools/ci/model-hooks-build-constraints.txt) fixes by hash the single build backend `setuptools` that builds both placeholder packages: `setuptools` `v${the_model_hooks_pypi_dependencies_95_0}` `LICENSE`, blob `1bb5a44356f00884a71ceeefd24ded6caaba2418`, SHA-256 `86da0f01aeae46348a3c3d465195dc1ceccde79f79e87769a64b8da04b2a4741`, the MIT grant with no copyright line, its wheel vendoring importlib_metadata under `Apache-2.0`, packaging under `Apache-2.0 OR BSD-2-Clause`, autocommand under the LGPL version 3 text, jaraco.context, jaraco.functools, jaraco.text, more-itertools, platformdirs, tomli, wheel, zipp and backports.tarfile under `MIT`, and validate-pyproject's generated validator and schemas under `MPL-2.0` with fastjsonschema's code under `BSD-3-Clause`, each with the license file or notice the wheel carries. It runs only in those throwaway environments, and nothing is redistributed here.",
-      "reviews": [
-        "the_model_hooks_pypi_dependencies_95"
+        "typos_89"
       ]
     },
     {
