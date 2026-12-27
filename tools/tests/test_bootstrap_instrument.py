@@ -4,14 +4,18 @@ recipe each build runs, the closure it records and the refusals before any build
 
 import argparse
 import hashlib
+import os
 import sys
 import tempfile
+from collections.abc import Sequence
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
 from ci import bootstrap_instrument as bootstrap
 from ci import instrument_route as route
 from tests.harness import Case, ensure
+from tests.test_opam_client import opam_root
 from vos import opam_client
 
 # A side's INSTALL switch, named apart from its RECIPE switch so that the switch each
@@ -41,7 +45,7 @@ def _decl(**changes: object) -> dict[str, object]:
 
 def _prerequisites() -> None:
     ensure(set(opam_client.ROOT_PREREQUISITES) <= set(bootstrap.PACKAGES)
-           and {"build-essential", "git", "libgmp-dev"} <= set(bootstrap.PACKAGES)
+           and {"build-essential", "git", "libgmp-dev", "rsync"} <= set(bootstrap.PACKAGES)
            and len(set(bootstrap.PACKAGES)) == len(bootstrap.PACKAGES),
            f"the prerequisites are the root's and the build's, once each: {bootstrap.PACKAGES}")
 
@@ -227,8 +231,66 @@ def _refusals_before_any_build() -> None:
         raise AssertionError("an environment value with a line break is refused")
 
 
+def _frozen_root(changed: bool) -> None:
+    with tempfile.TemporaryDirectory() as scratch, patch.dict(os.environ, {}):
+        root = Path(scratch)
+        opam = root / "opam"
+        names = opam_client.ROCQ_REPOSITORIES
+        sources = root / "opam-repositories"
+        configured = opam_client.frozen_urls(sources, names)
+        commands = opam_client.create_route(configured)
+        pins = opam_client.FROZEN_REPOSITORIES
+        cache = opam / "repo/state-1.cache"
+        launched: list[tuple[str, ...]] = []
+
+        def run(argv: Sequence[str], environment: dict[str, str]) -> int:
+            ensure(environment["OPAMROOT"] == str(opam), "wrong instrument root")
+            launched.append(tuple(argv))
+            if tuple(argv) == commands[-1]:
+                opam_root(opam, "unpacked", {key: pins[key].revision for key in names}, configured)
+                (opam / "config").write_text(
+                    f'opam-root-version: "{opam_client.OPAM_ROOT_FORMAT}"\ninstalled-switches: ["{_SWITCH}"]\n',
+                    encoding="utf-8")
+                for key in names:
+                    digest = opam_client.metadata_identity(opam / "repo" / key)
+                    pins[key] = replace(pins[key], metadata_sha256=digest)
+                cache.write_bytes(b"stale")
+                if changed:
+                    (opam / "repo/default/packages/p/p.1/opam").write_bytes(b"changed")
+            if list(argv) == _INSTALL[0]:
+                ensure(not cache.exists(), "stale solver state survived initialization")
+                (opam / _SWITCH).mkdir()
+            return 0
+
+        args = argparse.Namespace(root=root, side=root, build="install", import_export=None,
+                                  install_system=False, github_env=None, github_path=None)
+        with (patch.object(sys, "platform", "linux"), patch("platform.machine", return_value="x86_64"),
+              patch.dict(pins), patch.object(opam_client, "install"),
+              patch.object(opam_client, "prepare_frozen_repository"),
+              patch.object(bootstrap, "side_revision", return_value="a" * 40),
+              patch.object(bootstrap, "declarations", return_value=_decl()),
+              patch.object(bootstrap, "missing_packages", return_value=[]),
+              patch.object(bootstrap, "_read", return_value=opam_client.OPAM_VERSION),
+              patch.object(bootstrap, "closure", return_value=[])):
+            try:
+                bootstrap.provision(args, runner=run)
+            except ValueError as error:
+                ensure(changed and "metadata disagrees" in str(error) and launched == list(commands),
+                       f"metadata drift must stop before switch creation: {launched}, {error}")
+                return
+            ensure(not changed and launched == [*commands, *map(tuple, _INSTALL)],
+                   f"expected the frozen route before switch creation, got {launched}")
+            expected = [{"name": key, "url": url, "stamp": pins[key].revision,
+                         "metadata_sha256": pins[key].metadata_sha256,
+                         "archive_sha256": pins[key].archive_sha256} for key, url in configured]
+            ensure(route.load_receipt(root)["opam_repositories"] == expected,
+                   "the receipt did not bind the reviewed metadata")
+
+
 def cases() -> list[Case]:
     return [Case("prerequisites", _prerequisites),
+            Case("instrument uses verified private metadata", lambda: _frozen_root(False)),
+            Case("changed metadata stops the instrument", lambda: _frozen_root(True)),
             Case("builds-choose-their-recipe", _builds_choose_their_recipe),
             Case("release-import-restores-the-compiler", _release_import_restores_the_compiler),
             Case("builds-refuse-what-they-cannot-run", _builds_refuse_what_they_cannot_run),

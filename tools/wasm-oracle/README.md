@@ -14,7 +14,7 @@ opam snapshot. The Node.js runtime has separate acceptance checks.
 
 * **Compiler**: CertiRocq **0.9.1 for Rocq 9.1** (`rocq-certirocq.0.9.1+9.1` from the `rocq-released` opam repository, MIT). The released package includes both the merged CertiCoq-Wasm backend (`theories/CodegenWasm`, mechanized against WasmCert-Coq, CPP 2025) and released `rocq-metarocq-erasure-plugin` / `rocq-metarocq-safechecker-plugin` (`>= 1.5.1`), with the erasure inlining toggle already placed in `unsafe_passes`, so no git pin or compatibility patch is needed.
 * **Prover**: Rocq 9.1.1. CertiRocq requires `rocq-core {>= "9.1" & < "9.2~"}`, and its `coq-wasm` dependency also requires Coq below 9.2. The [proof gate](../vos/cli/proofs.py) independently uses Rocq 9.3.0.
-* **OCaml**: 4.14.4 with ocamlfind 1.9.8. CertiRocq's unmodified native `certirocqc` bootstrap fails with OCaml 5.4.1 because its runtime's `Hd_val` macro collides with the inline function introduced in OCaml 5.2; OCaml 4.14.4 defines `Hd_val` as the same macro, token for token. The [package snapshot guide](../opam/README.md) records this boundary and the independent 5.4.1 switches. The container imports the same snapshot; its published Rocq 9.1 image's OCaml 4.14.2 only runs opam.
+* **OCaml**: 4.14.4 with ocamlfind 1.9.8. CertiRocq's unmodified native `certirocqc` bootstrap fails with OCaml 5.4.1 because its runtime's `Hd_val` macro collides with the inline function introduced in OCaml 5.2. OCaml 4.14.4 defines `Hd_val` as the same macro, token for token. The [package snapshot guide](../opam/README.md) records this boundary and the independent 5.4.1 switches. The container imports the same snapshot in a private opam root.
 * [The runtime helper](node.sh) verifies the official archive checksum and installs **Node.js 26.15.1** in a versioned toolchain directory. The oracle runs the import-free module with `WebAssembly.instantiate`. `wasmtime` also works for modules that need no result pretty-printing.
 
 The [26.15.1 LTS release](https://nodejs.org/en/blog/release/v26.15.1) updates
@@ -36,28 +36,30 @@ wrapper's invalid optional executable lookup is preserved separately from its
 successful installation; corrected qualification reused that installation.
 The complete-vector M1.2f comparison below remains a separate acceptance check.
 
-Install the switch with the recipe below. The provisioner reports an absent
-switch and checks the installed package and source provenance against the lock.
+The [oracle bootstrap](../ci/bootstrap_oracle.py) prepares the pinned opam client
+and the [same reviewed package metadata](../vos/opam_client.py#FROZEN_REPOSITORIES)
+as Guest CI. The native recipe checks the local repository URLs, stamps and
+file digests before import and records the installed recipe and full export
+digests. The [legacy snapshot](../vos/compiler_component.py#legacy_oracle_snapshot)
+still authenticates package versions only. The Docker recipe verifies the
+transferred archive and compares opam's two metadata trees before import.
 
 Both the `linux/amd64` Docker recipe and the native recipe import the same opam
-snapshot. For the native recipe, start at the assigned checkout and set `lane_root`
+snapshot. Start at the assigned checkout in the Linux guest and set `lane_root`
 to the absolute guest build directory reported by `run.py worktree list --json`.
+The native build needs the [switch prerequisites](../ci/bootstrap_guest.py#SWITCH_PACKAGES)
+and Clang. Docker requires [named build contexts](https://docs.docker.com/build/concepts/context/#named-contexts).
 
 ```console
-$ docker build -t wasm-oracle -f tools/wasm-oracle/Dockerfile tools
-$ docker run --rm wasm-oracle bash -lc \
+$ python3 tools/ci/bootstrap_oracle.py --root "$lane_root/oracle-tools" --docker
+$ docker run --rm wasm-oracle bash -c \
     'rocq c demo.v && sh node.sh --stack-size=10000000 run_demo.mjs demo.oracle_demo.wasm'
 true
 ```
 
 ```console
-$ opam repo add rocq-released https://rocq-prover.org/opam/released --dont-select
-$ opam update --all
-$ opam switch create verifiedos-certirocq-0.9.1-ocaml-4.14.4 \
-    --repos=rocq-released,default --empty --no-switch
-$ opam switch import tools/opam/certirocq.lock \
-    --switch=verifiedos-certirocq-0.9.1-ocaml-4.14.4 -y
-$ eval $(opam env --switch=verifiedos-certirocq-0.9.1-ocaml-4.14.4 --set-switch)
+$ python3 tools/ci/bootstrap_oracle.py --root "$lane_root/oracle-tools"
+$ . "$lane_root/oracle-tools/verifiedos-certirocq-0.9.1-ocaml-4.14.4.sh"
 $ work="$lane_root/wasm-oracle"
 $ mkdir -p "$work"
 $ cp tools/wasm-oracle/demo.v tools/wasm-oracle/run_demo.mjs tools/wasm-oracle/node.sh "$work/"
@@ -68,7 +70,9 @@ true
 
 The switch is separate from the proof gate and from other projects' environments. The round trip is a functional check on one boolean, so nothing it decides turns on the optimizer the emitted OCaml is compiled with.
 
-Run the native setup from the repository root. If an import fails after its switch is created, rerun the import command without repeating creation; it resumes the partial installation.
+Rerun the native bootstrap to resume an interrupted import. It rechecks the
+private root and skips creation of an existing switch. Source its activation
+file before using the component comparison from a new shell.
 
 `demo.v` is the M1.5 smoke program in the oracle's intended shape: a pure Gallina computation checked against a known answer *inside* Gallina (the [§4](../../PLAN.md#4-verified-crypto-core-coq) crypto module's KAT pattern), so only one boolean crosses the Wasm boundary. `run_demo.mjs` decodes it per the upstream value representation (nullary constructors are odd-tagged unboxed scalars). The `--stack-size` flag matches the upstream harness: the generated code recurses deeply and overflows V8's default stack.
 
@@ -80,15 +84,16 @@ imports are staged and compiled in dependency order with the repository's
 [supported Python](../pyproject.toml). The proof gate's `.vo` files belong to a
 different switch and cannot serve this oracle.
 
-Start in the assigned FreeHold worktree in WSL and replace `NAME` with its lane name.
+Start in the assigned FreeHold worktree in WSL with `lane_root` set as in
+[the native recipe](#build-and-run).
 
 ```bash
 repo=$(git rev-parse --show-toplevel)
-work=/root/build/lane-NAME/wasm
+work="$lane_root/wasm"
 mkdir -p "$work"
 cp "$repo/tools/wasm-oracle/ipc_oracle.v" "$repo/tools/wasm-oracle/run_demo.mjs" \
    "$repo/tools/wasm-oracle/node.sh" "$work/"
-eval "$(opam env --switch=verifiedos-certirocq-0.9.1-ocaml-4.14.4 --set-switch)"
+. "$lane_root/oracle-tools/verifiedos-certirocq-0.9.1-ocaml-4.14.4.sh"
 export repo work
 python3 - <<'PY'
 import os

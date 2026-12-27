@@ -709,8 +709,7 @@ FACTS: tuple[Fact, ...] = (
          "tools/vos/gallina.py's QUICKCHICK_SWITCH and "
          "tools/vos/cli/quickchick.py's PACKAGE and INSTALL_PIN",
          partial(_switch_at, gallina.QUICKCHICK_SWITCH, quickchick.PACKAGE,
-                 quickchick.INSTALL_PIN, pinned=True),
-         quickchick.INSTALL),
+                 quickchick.INSTALL_PIN, pinned=True)),
     Fact("verilator", TOOLCHAIN,
          "run.py rtl lint, elaborate and crosscheck",
          f"tools/vos/cli/rtl.py's VERILATOR_PIN, which is {rtl.VERILATOR_PIN} and "
@@ -801,8 +800,7 @@ def _verdict(rep: Reporter, fact: Fact, found: Found) -> None:
         rep.report(fact.name, "", [], f"{found.saw}, for {fact.needs}")
         return
     if not fact.install:
-        repair = ("no artifact here states a command for it, so this run reports it and "
-                  "plans nothing")
+        repair = "this run reports the missing dependency and plans nothing"
     elif not found.repairable:
         repair = (f"its command, {env.install_line(fact.install)}, does not run over what "
                   "is there, so this run plans nothing")

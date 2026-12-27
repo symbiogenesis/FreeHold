@@ -542,8 +542,10 @@ def _repositories_come_from_the_owner() -> None:
             sources = root / "opam-repositories"
             urls = client.frozen_urls(sources, names)
             with (patch.object(bootstrap, "run", side_effect=lambda argv, log: launched.append(argv)),
-                  patch.object(client, "prepare_frozen_repository") as prepare):
-                how = bootstrap.initialize_repositories(root / "absent", io.StringIO(), sources, names)
+                  patch.object(client, "prepare_frozen_repository") as prepare,
+                  patch.object(client, "verify_frozen_root") as verify):
+                how, _ = bootstrap.initialize_repositories(root / "absent", io.StringIO(), sources, names)
+            verify.assert_called_once_with(root / "absent", sources, names)
             ensure(how == "created" and launched == list(client.create_route(urls)),
                    f"bootstrap runs the owner route for {toolchain}: {launched}")
             ensure([call.args[2] for call in prepare.call_args_list] == list(names),
