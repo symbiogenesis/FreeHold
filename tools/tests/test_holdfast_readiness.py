@@ -204,6 +204,16 @@ def _live_pin_readiness_passes() -> None:
         ensure(proof["shortened_scrub_refused"] is proof["rejection_entry_memory_proved"] is True
                and proof["exit_blocks_proved"] is proof["guard_execution_proved"] is False,
                "decision proof stops before the rejection block executes")
+    if holdfast_handoff_census.requires_packet_instance(pin["revision"]):
+        audits = scorecard["readiness_audits"]
+        history = audits["protected_history"]
+        instance = audits["packet_clight"]["instance"]
+        coverage = audits["packet_clight"]["operation_coverage"]
+        ensure(instance["discharged"] == coverage["assumed"] and instance["rows_sha256"] == coverage["rows_sha256"]
+               and instance["machine_effects_proved"] is history["deployed_claims_closed"] is False,
+               "specialized operation evidence must cover every row and leave deployment open")
+        ensure(history["axioms"] == [] and history["retired"] > 0 and history["peak_stack_bytes"] > 0,
+               "expected kernel-checked protected histories with traced calls")
     copy_replay = scorecard["copy_service_target_replay"]
     comparison_path = ROOT / holdfast_pin.EVIDENCE_REL / Path(pin["replays"]["q25bb"]["path"]).parent / "comparison.json"
     comparison = json.loads(read_record(comparison_path))
@@ -721,6 +731,12 @@ def _reused_q25ba_q25bb_bundles_follow_reused_from() -> None:
         rejection_required = holdfast_handoff_census.requires_rejections
         coverage_required = holdfast_handoff_census.requires_operation_coverage
         success_required = holdfast_handoff_census.requires_packet_success
+        instance_required = holdfast_handoff_census.requires_packet_instance
+        if orig_rev == holdfast_handoff_census.PACKET_SUCCESS_REVISION:
+            _expect_readiness_error(
+                "active pin requires the Clight instance and protected histories",
+                lambda: holdfast_readiness.verify_active_pin(root), "reused stale conditional execution",
+            )
         if orig_rev == holdfast_handoff_census.COVERAGE_REVISION:
             _expect_readiness_error(
                 "active pin requires the packet Clight success and publication replay",
@@ -767,6 +783,8 @@ def _reused_q25ba_q25bb_bundles_follow_reused_from() -> None:
                 lambda: holdfast_readiness.verify_active_pin(root), "reused stale packet Clight replay",
             )
         with (
+            patch.object(holdfast_handoff_census, "requires_packet_instance",
+                         lambda rev: instance_required(orig_rev if rev == active_rev else rev)),
             patch.object(holdfast_handoff_census, "requires_packet_success",
                          lambda rev: success_required(orig_rev if rev == active_rev else rev)),
             patch.object(holdfast_handoff_census, "requires_operation_coverage",
