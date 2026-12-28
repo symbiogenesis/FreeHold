@@ -113,8 +113,13 @@ def _wasm_arguments() -> None:
     target = [*compiler, "--model-snapshot", "snapshot"]
     trial = ["--engines-only", "--trial-wasmtime"]
     ensure(parse(out + trial).engines_only, "explicit engine trial accepted")
-    ensure(not parse(out + target).engines_only, "target comparison remains the default")
-    for options in ([], ["--trial-wasmtime"], ["--engines-only"], target + trial, compiler, trial + compiler):
+    default = parse(out + target)
+    ensure(not default.engines_only and default.engine == "node", "Node target comparison remains the default")
+    engine = ["--engine", "wasmtime"]
+    selected = parse(out + target + engine)
+    ensure(selected.engine == "wasmtime" and not selected.trial_wasmtime, "single Wasmtime host selected")
+    for options in ([], ["--trial-wasmtime"], ["--engines-only"], target + trial, compiler, trial + compiler,
+                    engine + trial, [*target, *engine, "--trial-wasmtime"], [*engine, "--engines-only"]):
         with contextlib.redirect_stderr(io.StringIO()):
             try:
                 parse(out + options)

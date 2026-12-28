@@ -152,8 +152,11 @@ def arguments(argv: list[str] | None) -> argparse.Namespace:
     for name in ("compiler", "compiler-config", "model-snapshot"):
         parser.add_argument("--" + name, type=Path)
     parser.add_argument("--switch", default=SWITCH)
-    parser.add_argument("--trial-wasmtime", action="store_true",
-                        help="require the optional Wasmtime controls and vector agreement with Node")
+    engines = parser.add_mutually_exclusive_group()
+    engines.add_argument("--engine", choices=("node", "wasmtime"), default="node",
+                         help="single host engine for the target comparison (default: node)")
+    engines.add_argument("--trial-wasmtime", action="store_true",
+                         help="require the optional Wasmtime controls and vector agreement with Node")
     parser.add_argument("--oracle-snapshot", type=Path,
                         help="candidate frozen opam export; defaults to the declared oracle snapshot")
     args = parser.parse_args(argv)
@@ -205,15 +208,18 @@ def main() -> int:
 
     selected = [root / name for name in (
         "proofs/EndpointIPC.v", "tools/wasm-oracle/ipc_oracle.v", "tools/wasm-oracle/ipc_oracle.c",
-        "tools/wasm-oracle/compare_component.py", "tools/wasm-oracle/run_vector.mjs",
-        "tools/wasm-oracle/node.sh", "tools/vos/compiler_component.py", "tools/vos/compiler_diff.py",
+        "tools/wasm-oracle/compare_component.py", "tools/vos/compiler_component.py", "tools/vos/compiler_diff.py",
         "tools/generated/dialect-table.json", "docs/implementation/contracts/compiler-component.md")]
     selected.append(oracle_snapshot)
     candidate = [sys.executable, str(root / "tools/wasm-oracle/run_wasmtime.py")]
+    if args.engine == "node":
+        selected.extend(root / "tools/wasm-oracle" / name for name in ("node.sh", "run_vector.mjs"))
+    if args.trial_wasmtime or args.engine == "wasmtime":
+        selected.extend(root / name for name in (
+            "tools/wasm-oracle/run_wasmtime.py", "tools/pyproject.toml", "tools/uv.lock"))
     if args.trial_wasmtime:
         selected.extend(root / name for name in (
-            "tools/wasm-oracle/run_wasmtime.py", "tools/wasm-oracle/run_demo.mjs",
-            "components/wasm-host/test/object_access.mjs", "tools/pyproject.toml", "tools/uv.lock"))
+            "tools/wasm-oracle/run_demo.mjs", "components/wasm-host/test/object_access.mjs"))
     selected += [root / name for name in proof_inputs]
     selected += sorted((root / "tools/vos").rglob("*.py"))
     sources = {str(path): sha(path) for path in selected}
@@ -248,15 +254,19 @@ def main() -> int:
     version = execute("prover-version", ["opam", "exec", "--switch=" + args.switch, "--", str(coqc), "--version"], out)
     require(cc.reports_release(version.stdout, ROCQ_VERSION),
             f"the {args.switch} switch's prover is not Rocq {ROCQ_VERSION}")
-    node_sh = root / "tools/wasm-oracle/node.sh"
-    node_probe = execute("node-identity", ["sh", str(node_sh), "-p", "process.execPath"], out)
-    node = Path(node_probe.stdout.strip())
+    host_command = candidate
+    if args.engine == "node":
+        node_sh = root / "tools/wasm-oracle/node.sh"
+        node_probe = execute("node-identity", ["sh", str(node_sh), "-p", "process.execPath"], out)
+        node = Path(node_probe.stdout.strip())
+        tool_ids[str(node)] = sha(node)
+        host_command = [str(node), "--stack-size=10000000", str(root / "tools/wasm-oracle/run_vector.mjs")]
     trial = None
-    if args.trial_wasmtime:
+    if args.trial_wasmtime or args.engine == "wasmtime":
         trial = execute("wasmtime-identity", [*candidate, "--identity"], out).stdout
         tool_ids[sys.executable] = sha(Path(sys.executable))
+    if args.trial_wasmtime:
         execute("wasmtime-controls", [*candidate, "--controls"], out)
-    tool_ids[str(node)] = sha(node)
     if target is not None:
         tool_ids.update(target.tools)
     representation = prefix / "lib/coq/user-contrib/CertiRocq/CodegenWasm/LambdaANF_to_Wasm.v"
@@ -308,11 +318,10 @@ def main() -> int:
         wasm = stage / "ipc_oracle.ipc_checks.wasm"
         require(wasm.is_file() and wasm.stat().st_size > 0, "Wasm compiler emitted no current module")
         wasm_digest = sha(wasm)
-        host = execute(label + "-wasm", [str(node), "--stack-size=10000000", str(root / "tools/wasm-oracle/run_vector.mjs"),
-                                         str(wasm), str(out / "population.json")], stage)
-        node_observation = cc.decode(host.stdout, ids)
-        host_observation = node_observation
-        if trial is not None:
+        host = execute(label + "-wasm", [*host_command, str(wasm), str(out / "population.json")], stage)
+        primary = cc.decode(host.stdout, ids)
+        host_observation = primary
+        if args.trial_wasmtime:
             alternate = execute(label + "-wasmtime", [*candidate, str(wasm), str(out / "population.json")], stage)
             candidate_observation = cc.decode(alternate.stdout, ids)
             cc.compare(host_observation, candidate_observation)
@@ -322,7 +331,7 @@ def main() -> int:
         (stage / "host.json").write_text(host.stdout, encoding="utf-8", newline="\n")
         details: dict[str, object] = {}
         if target is None:
-            peer = node_observation
+            peer = primary
         else:
             source = stage / "ipc_vector.c"
             source.write_text(c, encoding="utf-8", newline="\n")
@@ -364,7 +373,7 @@ def main() -> int:
         schema = "verifiedos-reference-component-comparison-v1"
         scope = "finite authored-C reference comparison; no extraction/refinement proof"
     save(out / "result.json", {"schema": schema, "passed": True, "target_compared": target is not None,
-        "wasmtime_compared": trial is not None,
+        "engine": args.engine, "wasmtime_compared": trial is not None,
         "sources": sources, "proof_inputs": proof_inputs, "tools": tool_ids,
         "producer_identity_sha256": sha(producer / "identity.json"),
         "population_sha256": population_digest, "rows": rows, "cross_controls": cross_controls,
