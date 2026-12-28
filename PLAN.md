@@ -2044,7 +2044,8 @@ The same roster carries the ring-parameter measurement: queue depths, batch size
       * [M7.1d-ii-e](docs/implementation/completion-log.md#m71d-ii-e-reconstruct-the-protected-copy-installation-and-its-import-edges) reconstructs the protected fixture, checks its sealed client imports and matches the service return links to the physical traces.
       * [M7.1d-ii-f](docs/implementation/completion-log.md#m71d-ii-f-check-scalar-grants-and-protected-copy-accesses) checks scalar grant instructions through restart and the protected copy client's and switcher's accesses on retained executions.
       * [M7.1d-ii-g](docs/implementation/completion-log.md#m71d-ii-g-rebuild-the-signed-development-image-and-check-installed-grants) binds the installed scalar kernel and storage grants to the rebuilt development payload.
-      * [ ] **M7.1d-ii-b · Bind the actual roster products and final composition handoff** · 2 h, range 1.4–2.6 · I
+      * [M7.1d-ii-h](docs/implementation/completion-log.md#m71d-ii-h-export-the-installed-copy-member-and-check-the-protected-callbacks) binds the complete copy member, client grants and storage callbacks to the signed scalar payload.
+      * [ ] **M7.1d-ii-b · Bind the actual roster products and final composition handoff** · 1.7 h, range 1.2–2.2 · I
         * The [physical candidate](tools/vos/composition_roster_image.py#validate_roster_elf) checks exact loads, entries, grant declarations, policy and computed graph. The [joined development image](tools/composer/README.md#single-image-scalar-replay) also binds the copy service's complete installed code, public ABI and observed sentries. Storage uses adapted imports and an internal crypto function entry. Production descriptors, role wiring, correspondence and generation acceptance remain open.
         * The [copy member producer](tools/composer/README.md#copy-service-roster-entry) binds one physical executable member in a six-slot image, including the leading jump, complete guarded service, ABI addresses and kernel import. [Shared target checks](docs/implementation/contracts/roster-measurement.md#shared-target-evidence) compare the service with both timed layouts and the executed recovery policy with the current projection.
         * **Start:** M7.1d-ii-a for projection preparation. Bind each actual product as M7.1a supplies its real package descriptors and installed layout. **Owns:** the remaining actual product, handler, initializer, authority, image, graph, immutable manifest, boot record and admission-request bindings. **Check:** the parent's installed compositions and actual final byte/derivation predicate. **Join:** M7.1a-ii and M7.1c.
@@ -2674,6 +2675,7 @@ One row per completed item marked `agent-parallel`, using the [calibration recor
 | R1b-v | n/a | n/a |
 | R1c-ii-f | n/a | n/a |
 | Q44-vii | n/a | n/a |
+| M7.1d-ii-h | n/a | n/a |
 
 ## Static-memory research
 

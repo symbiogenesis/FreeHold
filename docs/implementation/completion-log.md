@@ -4682,6 +4682,32 @@ M7.1b-ii-b still owns fresh execution of the complete authenticated lifecycle.
 
 Landed: Tier A.
 
+<a id="m71d-ii-h-export-the-installed-copy-member-and-check-the-protected-callbacks"></a>
+
+#### M7.1d-ii-h · Export the installed copy member and check the protected callbacks
+
+**Archived estimate** · M7 · 0.28 h actual · agent-parallel
+
+On 2026-12-28 at `c890ebc1b`, the
+[installed copy export](../../tools/composer/README.md#exporting-the-installed-copy-service)
+matched the qualified member and all eight ABI entries to the signed
+development payload, SHA256
+`5651cb335c16c9510b04983ab6ef02bbe0cf92b510142c1ca628c0ac97b6db5c`.
+The reader checked 19 grants and three calls through protected return.
+The copy and signature tests passed, including changed masks, return
+addresses, roots, effects and missing scrub controls. At `7964071b0` the
+[storage reader](../../tools/vos/roster_wiring.py#storage_sites) checked
+both client imports through the common call and restore. All three
+rebuild tests passed, including changed slot, argument and spill controls.
+
+Of M7.1d-ii-b's 1.4–2.6 h, 0.2–0.4 h covered the installed export and
+callback checks. The split has no independent estimate for calibration.
+The remaining 1.2–2.2 h retains production descriptors and root
+distribution, complete grant coverage and the admission handoff. The
+historical runs use development credentials and trusted reset authorities.
+
+Landed: Tier A.
+
 <a id="m71e-realize-the-copy-based-service"></a>
 
 #### M7.1e · Realize the copy-based service
