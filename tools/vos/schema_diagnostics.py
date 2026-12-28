@@ -99,14 +99,12 @@ def _pointer(parts: Iterable[str | int]) -> str:
 class _ArrayDetails:
     """Recover positions only for failures whose error kinds omit them."""
 
-    compiled: Validator | None
+    compiled: Validator
     instance: object
 
     @cached_property
     def positions(self) -> dict[tuple[str, str], list[int]]:
         positions: dict[tuple[str, str], list[int]] = {}
-        if self.compiled is None:
-            return positions
         # Index by both paths. One rule can apply to many arrays, and several
         # branches can apply different rules to the very same array.
         for unit in self.compiled.evaluate(self.instance).list()["details"]:
@@ -280,8 +278,7 @@ def _ordered(root: Mapping[str, Any] | bool, instance: object,
 
 
 def translate(schema: Mapping[str, Any] | bool, instance: object,
-              errors: Iterable[ValidationError], *,
-              compiled: Validator | None = None,
+              errors: Iterable[ValidationError], *, compiled: Validator,
               resources: Mapping[str, Mapping[str, Any]] | None = None) -> list[Finding] | None:
     """Translate a complete rejection or defer the whole set if any path is ambiguous."""
     findings: list[tuple[list[int], Finding]] = []

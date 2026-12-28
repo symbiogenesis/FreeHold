@@ -180,14 +180,14 @@ def _resources() -> None:
     value = {"license": "unknown-id", "signature": {"signer": {}}}
     errors = list(native.iter_errors(value))
     expected = [(e.json_path, e.message) for e in oracle.iter_errors(value)]
-    findings = translate(schema, value, errors, resources=resources)
+    findings = translate(schema, value, errors, compiled=native, resources=resources)
     ensure(len(expected) == 3 and findings is not None
            and [(f.json_path, f.message) for f in findings] == expected,
            f"relative resource lost diagnostic order or local scope: {findings}")
-    ensure(translate(schema, value, errors) is None, "an unbound resource was resolved")
+    ensure(translate(schema, value, errors, compiled=native) is None, "an unbound resource was resolved")
     for missing in resources:
         incomplete = {name: doc for name, doc in resources.items() if name != missing}
-        ensure(translate(schema, value, errors, resources=incomplete) is None,
+        ensure(translate(schema, value, errors, compiled=native, resources=incomplete) is None,
                f"missing resource {missing} lost a finding")
 
 
@@ -201,11 +201,13 @@ def _fallback() -> None:
         ({"patternProperties": {"x": {}}, "additionalProperties": {"type": "integer"}}, {"a": "b"}),
         ({"$defs": {"target": {"$anchor": "word", "type": "string"}}, "$ref": "#word"}, 3),
     ]:
-        errors = jsonschema_rs.Draft202012Validator(schema, offline=True).iter_errors(value)
-        ensure(translate(schema, value, errors) is None, f"ambiguous path translated: {schema!r}")
+        native = jsonschema_rs.Draft202012Validator(schema, offline=True)
+        ensure(translate(schema, value, native.iter_errors(value), compiled=native) is None,
+               f"ambiguous path translated: {schema!r}")
     draft4 = {"minimum": 2, "exclusiveMinimum": True}
-    errors = jsonschema_rs.Draft4Validator(draft4, offline=True).iter_errors(2)
-    ensure(translate(draft4, 2, errors) is None, "Draft 4 boolean limit rendered as a number")
+    legacy = jsonschema_rs.Draft4Validator(draft4, offline=True)
+    ensure(translate(draft4, 2, legacy.iter_errors(2), compiled=legacy) is None,
+           "Draft 4 boolean limit rendered as a number")
 
 
 def cases() -> list[Case]:

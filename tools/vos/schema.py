@@ -193,8 +193,7 @@ def _native_verdict(compiled: CompiledValidator | None, instance: object) -> boo
 
 
 def _native_findings(schema: Mapping[str, Any] | bool, compiled: CompiledValidator | None,
-                     instance: object, *,
-                     resources: Mapping[str, Mapping[str, Any]] | None = None) -> list[Finding] | None:
+                     instance: object) -> list[Finding] | None:
     """Translate the entire rejection or ask the caller to replay it on Python."""
     if compiled is None:
         return None
@@ -207,8 +206,7 @@ def _native_findings(schema: Mapping[str, Any] | bool, compiled: CompiledValidat
 
     try:
         # A missing finding must never turn a native rejection into acceptance.
-        return translate(schema, instance, compiled.iter_errors(instance),
-                         compiled=compiled, resources=resources) or None
+        return translate(schema, instance, compiled.iter_errors(instance), compiled=compiled) or None
     except (TypeError, ValueError, OverflowError, RecursionError):
         return None
 

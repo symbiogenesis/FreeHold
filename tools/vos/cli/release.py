@@ -70,7 +70,8 @@ def _validate_sbom(sbom: dict[str, Any]) -> None:
         raise ValueError(f"CycloneDX 1.5: cannot validate producer data: {exc}") from exc
     if not errors:
         raise ValueError("CycloneDX 1.5: validator rejected producer data without a diagnostic")
-    findings = schema_diagnostics.translate(schemas[_BOM_SCHEMA], sbom, errors, resources=schemas)
+    findings = schema_diagnostics.translate(schemas[_BOM_SCHEMA], sbom, errors,
+                                            compiled=compiled, resources=schemas)
     # A new schema keyword can lack a translation. Preserve the native refusal
     # and its location even then.
     if findings is not None and findings:
