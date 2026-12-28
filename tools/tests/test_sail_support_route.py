@@ -213,6 +213,19 @@ def exact_kernel_context() -> None:
 
 
 def cold_and_snapshot_guards() -> None:
+    workflow = (TOOLS.parent / ".github/workflows/sail-support-qualification.yml").read_text(encoding="utf-8")
+    jobs = workflows._workflow_jobs(workflow)
+    build, importer = jobs["build"], jobs["import"]
+    lock = "name: sail-lock-${{ github.run_id }}-${{ github.run_attempt }}"
+    ensure(lock in build and "path: ${{ runner.temp }}/sail-build/upload/sail-support.lock" in build
+           and lock in importer and "name: sail-support-build-" not in importer
+           and "needs: [plan, build]" in importer and "needs.build.outputs.snapshot_sha256" in importer
+           and '--expected-sha256 "$SNAPSHOT_SHA256"' in importer,
+           "the independent importer needs only the same-attempt lock at the producer's digest")
+    for phase in ("build", "import"):
+        ensure("name: sail-support-" + phase + "-${{ github.run_id }}-${{ github.run_attempt }}" in jobs[phase]
+               and "path: ${{ runner.temp }}/sail-" + phase + "/upload/\n" in jobs[phase],
+               "the independent join still needs both full populations")
     with tempfile.TemporaryDirectory(prefix="vos-sail-cold-") as directory:
         root = Path(directory)
         refuses(lambda: route.Campaign(root, root, "build"))
