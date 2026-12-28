@@ -224,6 +224,14 @@ and joins the hidden-assumption bindings to its positive census before replaying
 all twelve corruption cases. The final job has a 355-minute bound for downloading
 both artifact sets and independently replaying their support and control graphs.
 
+Each [census](../rocq-census/census.py#census) validates its full schema before
+requesting module readings. The same invocation checks those readings against
+the graph. The [artifact verifier](../ci/sail_support_route.py#validate_native_qualification)
+checks them against the original queries and process outputs. The reader
+shares storage for identical native paths and kernel names within a single
+parse. Each corruption gets a private copy of the row it edits and passes
+through the full validator. A surviving corruption fails the campaign.
+
 This source campaign qualifies a support candidate's portability only. The
 project lock and production carriage still require Q35p's semantic agreement,
 Q35o's emission compatibility and Q35b's actual canonical consumer acceptance.

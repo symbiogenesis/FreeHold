@@ -31,7 +31,7 @@ TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
 
 from ci import bootstrap_instrument  # noqa: E402
-from vos import compiler_component, opam_client, proofaudit, receipts  # noqa: E402
+from vos import compiler_component, jsonutil, opam_client, proofaudit, proofenv, receipts  # noqa: E402
 
 SCHEMA = "verifiedos-sail-support-qualification/1"
 RECIPE = "tools/opam/sail-support-qualification.json"
@@ -62,17 +62,18 @@ VALUES_LEMMAS_KERNEL_AXIOMS = (
 )
 
 
+type Readings = Callable[[list[tuple[str, str]]], dict[str, str]]
+
+
 class CensusAPI(Protocol):
     def parse_search_requests(self, searches: dict[str, str], *,
                               expected_modules: list[str]) -> list[dict[str, Any]]: ...
 
-    def reading_targets(self, metadata: object) -> list[tuple[str, str]]: ...
-
-    def census(self, metadata: object, searches: dict[str, str], readings: dict[str, str], *,
+    def census(self, metadata: object, searches: dict[str, str], readings: Readings, *,
                expected_modules: list[str]) -> dict[str, dict[str, Any]]: ...
 
     def qualify_controls(self, metadata: object, searches: dict[str, str],
-                         readings: dict[str, str], *,
+                         readings: Readings, *,
                          positive_check: Callable[[dict[str, dict[str, Any]]], None]) -> dict[str, Any]: ...
 
 
@@ -80,13 +81,12 @@ def census_api(side: Path) -> CensusAPI:
     return cast("CensusAPI", SimpleNamespace(**runpy.run_path(str(side / "tools/rocq-census/census.py"))))
 
 
+def duplicate_key(key: str) -> ValueError:
+    return ValueError("duplicate JSON object key: " + key)
+
+
 def json_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-    result: dict[str, Any] = {}
-    for key, value in pairs:
-        if key in result:
-            raise ValueError("duplicate JSON object key: " + key)
-        result[key] = value
-    return result
+    return jsonutil.unique_object(pairs, duplicate_error=duplicate_key)
 
 
 def decode(text: str) -> object:
@@ -100,8 +100,31 @@ def load(path: Path) -> dict[str, Any]:
     return cast("dict[str, Any]", value)
 
 
+_CANONICAL = json.JSONEncoder(indent=2, sort_keys=True, allow_nan=False)
+
+
 def json_chunks(value: object) -> Iterator[str]:
-    yield from json.JSONEncoder(indent=2, sort_keys=True, allow_nan=False).iterencode(value)
+    """Stream audit tables one record at a time using the native JSON encoder."""
+    def chunks(item: object, depth: int) -> Iterator[str]:
+        indent = "\n" + "  " * depth
+        if depth < 3 and isinstance(item, dict) and item and all(isinstance(key, str) for key in item):
+            yield "{"
+            for index, key in enumerate(sorted(item)):
+                yield ("," if index else "") + indent + "  " + _CANONICAL.encode(key) + ": "
+                yield from chunks(item[key], depth + 1)
+            yield indent + "}"
+        elif depth < 3 and isinstance(item, list) and item:
+            yield "["
+            for index, entry in enumerate(item):
+                yield ("," if index else "") + indent + "  "
+                yield from chunks(entry, depth + 1)
+            yield indent + "]"
+        else:
+            # Embedded newlines in strings are escaped by the encoder. Only
+            # indentation breaks need shifting to the enclosing table depth.
+            yield _CANONICAL.encode(item).replace("\n", indent)
+
+    yield from chunks(value, 0)
     yield "\n"
 
 
@@ -195,8 +218,31 @@ def output_envelope(stdout: str, expected_path: str) -> dict[str, Any]:
 
 
 def census_file(path: Path) -> dict[str, Any]:
+    """Share repeated native names within this read-only graph, never validation results."""
+    names: dict[tuple[object, ...], dict[str, Any]] = {}
+
+    def native_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        # Only share exact wire shapes. Parents held by a pooled row stay
+        # alive for the entire parse, so their identities cannot be recycled.
+        key: tuple[object, ...]
+        match pairs:
+            case [("tag", "MPfile"), ("directory_reversed", list() as parts)] if all(type(p) is str for p in parts):
+                key = ("file", *parts)
+            case [("tag", "MPdot"), ("parent", dict() as parent), ("label", str() as label)]:
+                key = ("dot", id(parent), label)
+            case [("path", dict() as parent), ("label", str() as label)]:
+                key = ("kernel", id(parent), label)
+            case _:
+                return json_object(pairs)
+        if (existing := names.get(key)) is not None:
+            return existing
+        row = json_object(pairs)
+        if len(names) < 65536:
+            names[key] = row
+        return row
+
     with path.open(encoding="utf-8") as stream:
-        value = json.load(stream, object_pairs_hook=json_object)
+        value = json.load(stream, object_pairs_hook=native_object)
     if not isinstance(value, dict) or value.get("schema") != CENSUS_SCHEMA:
         raise ValueError("native census output file contains no census object")
     return cast("dict[str, Any]", value)
@@ -381,7 +427,7 @@ class Campaign:
         self.upload = root / "upload"
         self.upload.mkdir()
         self.environment = dict(os.environ, OPAMROOT=str(root / "opam"), OPAMYES="1",
-                                OPAMROOTISOK="1", OPAMJOBS="2", OPAMCOLOR="never")
+                                OPAMROOTISOK="1", OPAMCOLOR="never")
         self.environment.pop(OUTPUT_VARIABLE, None)
         self.environment.pop(PROGRESS_VARIABLE, None)
         self._lock = threading.Lock()
@@ -394,7 +440,9 @@ class Campaign:
         self.save()
 
     def save(self) -> None:
-        write(self.upload / "receipt.json", self.report)
+        # Only the command journal is rewritten at every launch and exit.
+        # Bulk census data and derived audits stay in their streaming files.
+        (self.upload / "receipt.json").write_text(_CANONICAL.encode(self.report) + "\n", encoding="utf-8", newline="")
 
     def update_command(self, label: str, **fields: object) -> None:
         with self._lock:
@@ -670,9 +718,8 @@ def query(campaign: Campaign, label: str, text: str, mappings: list[str], *,
     return result
 
 
-def native_readings(campaign: Campaign, api: CensusAPI, metadata: object,
+def native_readings(campaign: Campaign, targets: list[tuple[str, str]],
                     roots: list[str], mappings: list[str], prefix: str) -> dict[str, str]:
-    targets = api.reading_targets(metadata)
     if len(targets) != len(set(targets)):
         raise ValueError("native reading targets repeat")
     for kind, _ in targets:
@@ -692,7 +739,7 @@ def native_readings(campaign: Campaign, api: CensusAPI, metadata: object,
 
 
 def native_dataset(campaign: Campaign, api: CensusAPI, roots: list[str],
-                   mappings: list[str], prefix: str) -> tuple[dict[str, Any], dict[str, str], dict[str, str]]:
+                   mappings: list[str], prefix: str) -> tuple[dict[str, Any], dict[str, str], Readings]:
     inv_prefix = "inventory-" if prefix == "support" else "control-inventory-"
     search_outputs = _run_parallel(
         campaign, list(enumerate(roots)),
@@ -722,10 +769,15 @@ def native_dataset(campaign: Campaign, api: CensusAPI, roots: list[str],
     metadata = retain_census_output(emitted.stdout, output, campaign.upload / (prefix + "-census.json"),
                                     census_command)
     campaign.save()
-    readings = native_readings(campaign, api, metadata, roots, mappings, prefix)
-    for suffix, value in (("search", searches), ("readings", readings)):
-        write(campaign.upload / (prefix + "-" + suffix + ".json"), value)
-    return metadata, searches, readings
+    write(campaign.upload / (prefix + "-search.json"), searches)
+
+    # The census supplies targets after validating the entire native graph.
+    def read_targets(targets: list[tuple[str, str]]) -> dict[str, str]:
+        readings = native_readings(campaign, targets, roots, mappings, prefix)
+        write(campaign.upload / (prefix + "-readings.json"), readings)
+        return readings
+
+    return metadata, searches, read_targets
 
 
 def native_sources(side: Path, *, opam_candidate: bool = False) -> dict[str, str]:
@@ -1221,19 +1273,23 @@ def validate_native_qualification(artifact_root: Path, side: Path, revision: str
             if label not in streams or streams[label][0] != searches.get(module):
                 raise ValueError("retained Search differs from original native output")
             check_query(label, proofaudit.inventory_query(module))
-        for index, (kind, name) in enumerate(api.reading_targets(metadata)):
-            label = prefix + "-reading-" + str(index)
-            if label not in streams or streams[label][0] != readings.get(kind + ":" + name):
-                raise ValueError("retained Print reading differs from original native output")
-            command = "Print Module " if kind == "module" else "Print Module Type "
-            check_query(label, "Require " + " ".join(requested) + ".\n" + proofaudit.SETTINGS + command + name + ".\n")
+
+        def check_readings(targets: list[tuple[str, str]]) -> dict[str, str]:
+            for index, (kind, name) in enumerate(targets):
+                label = prefix + "-reading-" + str(index)
+                if label not in streams or streams[label][0] != readings.get(kind + ":" + name):
+                    raise ValueError("retained Print reading differs from original native output")
+                command = "Print Module " if kind == "module" else "Print Module Type "
+                check_query(label, "Require " + " ".join(requested) + ".\n" + proofaudit.SETTINGS + command + name + ".\n")
+            return readings
+
         if prefix == "control":
-            control_report = api.qualify_controls(metadata, searches, readings,
+            control_report = api.qualify_controls(metadata, searches, check_readings,
                                                   positive_check=lambda classified: control_census_join(classified, spec))
             if control_report != load(artifact_root / "control-adapter-verdicts.json"):
                 raise ValueError("native adapter control replay differs")
             return control_report
-        classified = api.census(metadata, searches, readings, expected_modules=requested)
+        classified = api.census(metadata, searches, check_readings, expected_modules=requested)
         del metadata
         require_canonical_json(artifact_root / "support-census-audit.json", classified)
         for index, module in enumerate(modules):
@@ -1362,6 +1418,8 @@ def qualify(campaign: Campaign, found: dict[str, Any], imported: Path | None) ->
     root, side = campaign.root, campaign.side
     os.chdir(root)
     bootstrap_instrument.system_packages(True)
+    campaign.report["opam_jobs"] = proofenv.worker_jobs(2048, label="Sail support")
+    campaign.environment["OPAMJOBS"] = str(campaign.report["opam_jobs"])
     (root / "bin").mkdir()
     opam_client.install(root / "bin/opam", platform.machine())
     campaign.environment["PATH"] = str(root / "bin") + os.pathsep + os.environ.get("PATH", "")

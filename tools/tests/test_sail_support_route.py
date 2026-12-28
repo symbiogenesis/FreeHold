@@ -38,6 +38,11 @@ def refuses(call: Callable[[], object]) -> None:
 
 def canonical_json_streaming() -> None:
     payload = {"z": [None, True, 3, {"unicode": "λ雪", "escaped": "line\n\"\\"}], "a": {"value": -0.25}}
+    for document in ({}, [], [payload, 1, False, {}, []],
+                     {"root": {"symbols": [payload, payload], "tree": {"leaf": [payload]}, "empty": []}}):
+        text = json.dumps(document, indent=2, sort_keys=True, allow_nan=False) + "\n"
+        ensure("".join(route.json_chunks(document)) == text, "streamed table rows differ from canonical JSON")
+    refuses(lambda: list(route.json_chunks({"root": {"symbols": [{"value": float("nan")}]}})))
     expected = (json.dumps(payload, indent=2, sort_keys=True, allow_nan=False) + "\n").encode("utf-8")
     with tempfile.TemporaryDirectory(prefix="vos-canonical-json-") as directory:
         path = Path(directory) / "audit.json"
@@ -208,6 +213,19 @@ def exact_kernel_context() -> None:
 
 
 def cold_and_snapshot_guards() -> None:
+    workflow = (TOOLS.parent / ".github/workflows/sail-support-qualification.yml").read_text(encoding="utf-8")
+    jobs = workflows._workflow_jobs(workflow)
+    build, importer = jobs["build"], jobs["import"]
+    lock = "name: sail-lock-${{ github.run_id }}-${{ github.run_attempt }}"
+    ensure(lock in build and "path: ${{ runner.temp }}/sail-build/upload/sail-support.lock" in build
+           and lock in importer and "name: sail-support-build-" not in importer
+           and "needs: [plan, build]" in importer and "needs.build.outputs.snapshot_sha256" in importer
+           and '--expected-sha256 "$SNAPSHOT_SHA256"' in importer,
+           "the independent importer needs only the same-attempt lock at the producer's digest")
+    for phase in ("build", "import"):
+        ensure("name: sail-support-" + phase + "-${{ github.run_id }}-${{ github.run_attempt }}" in jobs[phase]
+               and "path: ${{ runner.temp }}/sail-" + phase + "/upload/\n" in jobs[phase],
+               "the independent join still needs both full populations")
     with tempfile.TemporaryDirectory(prefix="vos-sail-cold-") as directory:
         root = Path(directory)
         refuses(lambda: route.Campaign(root, root, "build"))
@@ -403,10 +421,14 @@ def temporary_query_compiler_argv() -> None:
 
         with patch.dict(route.os.environ, {"TESTED_REVISION": "a" * 40, "GITHUB_SHA": "a" * 40}):
             campaign = route.Campaign(root / "campaign", side, "build")
-            api = SimpleNamespace(parse_search_requests=lambda *_args, **_kwargs: [],
-                reading_targets=lambda _metadata: [], census=lambda *_args, **_kwargs: {
+            def classify(metadata: object, searches: object, readings: route.Readings, *,
+                         expected_modules: list[str]) -> dict[str, Any]:
+                ensure(readings([]) == {}, "no print targets in the empty fixture")
+                return {
                     "SailStdpp.Base": {"symbols": [{"name": "SailStdpp.Base.fixture_symbol", "type": "unit",
-                        "assumptions": [], "claims": []}], "alias_audits": []}})
+                        "assumptions": [], "claims": []}], "alias_audits": []}}
+
+            api = SimpleNamespace(parse_search_requests=lambda *_args, **_kwargs: [], census=classify)
             with patch.object(campaign, "run", side_effect=capture), patch.object(route, "census_api", return_value=api):
                 route.audit_sources(campaign, found, [side / "Base.v"], [])
                 route.freeze_sources(campaign, found, side / "baseline", side / "candidate", [])
@@ -624,6 +646,28 @@ def request_file_protocol() -> None:
         refuses(lambda: route.select_requests(environment, direct="[]", source=source))
 
 
+def census_name_sharing() -> None:
+    """Parsing shares only exact repeated native names, preserving malformed inputs and member order."""
+    with tempfile.TemporaryDirectory(prefix="vos-census-names-") as directory:
+        path = Path(directory) / "native.json"
+        parent = {"tag": "MPfile", "directory_reversed": ["M", "A"]}
+        dotted = {"tag": "MPdot", "parent": parent, "label": "S"}
+        name = {"path": dotted, "label": "field"}
+        variants = [name, name, name | {"label": "other"}, dict(reversed(list(name.items()))),
+                    name | {"extra": 1}, dotted | {"label": False}, dotted | {"label": 0},
+                    *(parent | {"directory_reversed": parts} for parts in
+                      ([1], [True], [1.0], ["1"], ["A", "M"], [{}], "invalid"))]
+        wire = json.dumps({"schema": route.CENSUS_SCHEMA, "names": variants})
+        path.write_text(wire, encoding="utf-8")
+        parsed = route.census_file(path)
+        ensure(json.dumps(parsed) == wire, "sharing changed a value, scalar type or key order")
+        rows = parsed["names"]
+        ensure(rows[0] is rows[1] and rows[0]["path"] is rows[2]["path"], "repeated paths should share storage")
+        ensure(rows[0] is not route.census_file(path)["names"][0], "a new read must own its graph")
+        path.write_text(wire.replace('"label": "field"', '"label": "field", "label": "field"'), encoding="utf-8")
+        refuses(lambda: route.census_file(path))
+
+
 def native_output_file_protocol() -> None:
     with tempfile.TemporaryDirectory(prefix="vos-native-output-") as directory:
         root = Path(directory)
@@ -830,9 +874,11 @@ def standalone_native_replay() -> None:
             add(label, ["rocq", "c", *mappings, *route.STRICT, "/host/queries/" + label.replace("-", "_") + ".v"],
                 stdout, stderr, text=text, environment=environment, refusal=refusal)
 
-        def classify(metadata: object, searches: dict[str, str], readings: dict[str, str], *,
+        def classify(metadata: object, searches: dict[str, str], readings: route.Readings | dict[str, str], *,
                      expected_modules: list[str]) -> dict[str, dict[str, Any]]:
             ensure(set(searches) == set(expected_modules), "fixture adapter exact roots")
+            if callable(readings):
+                readings([("module", module) for module in expected_modules])
             result: dict[str, dict[str, Any]] = {module: {"symbols": route.proofaudit.inventory(searches[module], module),
                 "alias_audits": ([{"source_kind": "declaration-alias", "source_id": "native-alias",
                     "exported_spelling": module + ".alias", "audit_query_name": "Foreign.hidden_alias",
@@ -856,12 +902,11 @@ def standalone_native_replay() -> None:
                 for module in expected_modules for index, symbol in enumerate(route.proofaudit.inventory(searches[module], module))]
 
         control_report = {"scope": "adapter-over-native-emitted-evidence", "status": "fixture"}
-        def qualify_controls(metadata: dict[str, Any], searches: dict[str, str], readings: dict[str, str], *,
+        def qualify_controls(metadata: dict[str, Any], searches: dict[str, str], readings: route.Readings, *,
                              positive_check: Callable[[dict[str, dict[str, Any]]], None]) -> dict[str, Any]:
             positive_check(api.census(metadata, searches, readings, expected_modules=metadata["requested_roots"]))
             return deepcopy(control_report)
         api = SimpleNamespace(census=classify, parse_search_requests=requests,
-            reading_targets=lambda metadata: [("module", module) for module in metadata["requested_roots"]],
             qualify_controls=qualify_controls)
         closure_text = "".join(name + " " + version + "\n" for name, version in sorted(route.expected_closure(side, found).items()))
         add("closure", ["list", "--switch=" + route.SWITCH, "--installed", "--short", "--columns=name,version,pin", "--color=never"],
@@ -980,7 +1025,7 @@ def standalone_native_replay() -> None:
                 replayed.append(prefix)
                 return graph
 
-            def owned_classification(metadata: object, searches: dict[str, str], readings: dict[str, str], *,
+            def owned_classification(metadata: object, searches: dict[str, str], readings: route.Readings, *,
                                      expected_modules: list[str]) -> dict[str, dict[str, Any]]:
                 graph = OwnedGraph(classify(metadata, searches, readings, expected_modules=expected_modules), metadata)
                 for value in graph.values():
@@ -995,7 +1040,7 @@ def standalone_native_replay() -> None:
                 route.validate_native_qualification(artifact, side, "a" * 40)
             ensure(replayed == ["support", "control"] and all(reference() is None for reference in watched),
                    "both complete replays release their graph, classification and loop-row owners")
-            def missing_control(metadata: object, searches: dict[str, str], readings: dict[str, str], *,
+            def missing_control(metadata: object, searches: dict[str, str], readings: route.Readings, *,
                                 expected_modules: list[str]) -> dict[str, dict[str, Any]]:
                 result = classify(metadata, searches, readings, expected_modules=expected_modules)
                 if "CensusControls" in result:
@@ -1004,7 +1049,7 @@ def standalone_native_replay() -> None:
             with patch.object(api, "census", side_effect=missing_control):
                 refuses(lambda: route.validate_native_qualification(artifact, side, "a" * 40))
 
-            def unbound_control(metadata: object, searches: dict[str, str], readings: dict[str, str], *,
+            def unbound_control(metadata: object, searches: dict[str, str], readings: route.Readings, *,
                                 expected_modules: list[str]) -> dict[str, dict[str, Any]]:
                 result = classify(metadata, searches, readings, expected_modules=expected_modules)
                 if "CensusControls" in result:
@@ -1079,6 +1124,11 @@ def standalone_native_replay() -> None:
                 refuses_rebound({command["streams"]["stderr"]["path"]: b"Warning: rebound diagnostics\n",
                                  command["log"]: b"Warning: rebound diagnostics\n"},
                     lambda row, label=label: next(cmd for cmd in row["commands"] if cmd["label"] == label).update(strict=False))
+            for prefix in ("support", "control"):
+                filename = prefix + "-readings.json"
+                changed = route.load(artifact / filename)
+                changed[next(iter(changed))] = "not the original Print output"
+                refuses_rebound({filename: json.dumps(changed).encode("utf-8")})
             changed_readings: dict[str, bytes] = {}
             for name in ("candidate", "baseline"):
                 command = next(cmd for cmd in record["commands"] if cmd["label"] == "frozen-0-" + name)
@@ -1245,13 +1295,17 @@ def parallel_queries_keep_deterministic_order() -> None:
                 patch.object(route, "_jobs", return_value=4), \
                 patch.object(subprocess, "Popen", side_effect=fake_popen):
             campaign = route.Campaign(root / "campaign", side, "build")
-            api = SimpleNamespace(
-                parse_search_requests=lambda *_args, **_kwargs: [],
-                reading_targets=lambda _metadata: [("module", "SailStdpp." + m) for m in modules],
-                census=lambda *_args, **_kwargs: {
+            def classify(metadata: object, searches: object, readings: route.Readings, *,
+                         expected_modules: list[str]) -> dict[str, Any]:
+                outputs = readings([("module", module) for module in expected_modules])
+                ensure(outputs == {"module:SailStdpp." + m: f"module {m}" for m in modules}
+                       and outputs == route.load(campaign.upload / "support-readings.json"),
+                       "the census gets the original ordered readings retained for independent replay")
+                return {
                     "SailStdpp." + m: {"symbols": [{"name": f"SailStdpp.{m}.sym", "type": "unit",
                                                     "assumptions": [], "claims": []}],
-                                       "alias_audits": []} for m in modules})
+                                       "alias_audits": []} for m in modules}
+            api = SimpleNamespace(parse_search_requests=lambda *_args, **_kwargs: [], census=classify)
             with patch.object(route, "census_api", return_value=api):
                 route.audit_sources(campaign, found, [side / f"{m}.v" for m in modules], [])
                 route.freeze_sources(campaign, found, side / "baseline", side / "candidate", [])
@@ -1287,5 +1341,6 @@ def cases() -> list[Case]:
             Case("native-control-census-bindings", native_control_census_bindings),
             Case("native-command-intent-interruption", command_intent_and_interruption),
             Case("native-request-file-protocol", request_file_protocol),
+            Case("native-census-name-sharing", census_name_sharing),
             Case("native-output-file-protocol", native_output_file_protocol),
             Case("native-standalone-replay", standalone_native_replay)]
