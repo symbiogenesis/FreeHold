@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Final
 
-from vos import copy_package_sources, python_dependencies
+from vos import assembly_sources, copy_package_sources, python_dependencies
 from vos.jsonutil import unique_object
 from vos.receipts import atomic_path, digest, digest_bytes
 
@@ -28,7 +28,8 @@ PACKAGE_FILES: Final[dict[str, str]] = {
 GROUPS: Final[dict[str, tuple[str, ...]]] = {
     "shared": (OWNER, "proofs/ProofSupport.v", "tools/pyproject.toml", "tools/uv.lock"),
     "composer-reference": ("@shared", "tools/vos/composer.py", "proofs/HandlerGraph.v"),
-    "admission-reference": ("@shared", "tools/vos/admission.py", "proofs/AdmissionPath.v"),
+    "admission-reference": ("@shared", "tools/vos/admission.py", "proofs/AdmissionPath.v",
+                            *assembly_sources.INPUTS),
     "composer-package": ("@projection", "tools/vos/cli/composer.py",
                          "tools/composer/fixed-package.schema.json",
                          "tools/composer/fixed-composition.schema.json",
@@ -39,7 +40,7 @@ GROUPS: Final[dict[str, tuple[str, ...]]] = {
     "copy-service-package": ("@shared",),
     "projection": ("@composer-reference", "tools/vos/composition.py",
                    "tools/composer/composition.schema.json", "tools/composer/package.schema.json",
-                   "tools/generated/dialect-table.json"),
+                   *assembly_sources.INPUTS),
     "admission-comparison": ("@admission-package",),
     "admission-production": ("@admission-package",),
     "boot-composition": ("@composer-reference", "@admission-reference"),
@@ -91,7 +92,7 @@ def _sources(view: str, session: _Session) -> tuple[str, ...]:
             copy_sources = tuple(sorted({
                 *(f"components/copy-service/{item}" for item in
                   (*copy_package_sources.C_FILES, *copy_package_sources.ADAPTERS)),
-                *copy_package_sources.DATA_INPUTS,
+                *copy_package_sources.DATA_INPUTS, *assembly_sources.INPUTS,
                 *python_dependencies._sources(
                     root, copy_package_sources.ENTRYPOINTS,
                     parsed=session.parsed, regular_cache=session.regular_cache,

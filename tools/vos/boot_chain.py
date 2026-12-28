@@ -40,7 +40,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any, cast
 
-from vos import boot_crypto_target, compiler_provenance, config, jsonc, receipts
+from vos import assembly_sources, boot_crypto_target, compiler_provenance, config, jsonc, receipts
 from vos import boot_handoff as bh
 from vos import compiler_diff as cd
 
@@ -76,7 +76,7 @@ FROZEN = ("firmware/crypto/keccak.c", "firmware/crypto/slh256s.c", "firmware/cry
           "firmware/include/vos_boot.h", "firmware/include/vos_keccak.h",
           "firmware/include/vos_signature.h")
 REQUIRED_ARGUMENTS = ("-fverifiedos-typed", "-Ifirmware/include")
-SOURCE_INPUTS = ("firmware", "tools/vos", "tools/generated/dialect-table.json")
+SOURCE_INPUTS = ("firmware", "tools/vos", "tools/generated/dialect-table.json", *assembly_sources.PACKAGE)
 # The configuration's lifecycle names, in rot.sail's lifecycle_to_index order, which is
 # boot_handoff.LIFECYCLES's.
 LIFECYCLE_STATES = ("Lifecycle_Raw", "Lifecycle_Test", "Lifecycle_Development",

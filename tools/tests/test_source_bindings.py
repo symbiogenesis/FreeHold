@@ -65,8 +65,10 @@ def _views() -> None:
                and path in bindings.sources("admission-production"),
                f"the package and production consumer bind the proof-route input: {path}")
     for path in ("tools/vos/jsonc.py", "tools/vos/__init__.py", "tools/generated/dialect-table.json",
+                 "tools/cheriasm-pin.json", "tools/cheriasm/asm.py", "tools/cheriasm/dialect.py", "tools/cheriasm/image.py",
                  "tools/pyproject.toml", "tools/uv.lock"):
-        ensure(path in bindings.sources("projection"), f"actual projection dependency is bound: {path}")
+        for role in ("projection", "admission-reference", "copy-service-package"):
+            ensure(path in bindings.sources(role), f"{role} dependency is bound: {path}")
     for view in bindings.GROUPS:
         sources = bindings.sources(view)
         ensure(len(sources) == len(set(sources)), f"{view}: repeated joins are deduplicated")

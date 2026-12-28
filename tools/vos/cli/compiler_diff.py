@@ -30,8 +30,8 @@ import tempfile
 from pathlib import Path
 from typing import Final, cast
 
+from vos import assembly_sources, compiler_provenance, env
 from vos import compiler_diff as cd
-from vos import compiler_provenance, env
 from vos import corpus as corpus_mod
 from vos.cli import Table, dispatch
 from vos.jsonc import Json
@@ -43,8 +43,8 @@ NODE_RUNNER: Final[tuple[str, ...]] = (
 
 # In-tree inputs hashed into campaign reports alongside the external compiler identity.
 SOURCES: Final[tuple[str, ...]] = (
-    "tools/vos/cli/compiler_diff.py", "tools/vos/compiler_diff.py", "tools/vos/asm.py", "tools/vos/image.py",
-    "tools/generated/dialect-table.json", "docs/assurance/differential-corpus.md",
+    "tools/vos/cli/compiler_diff.py", "tools/vos/compiler_diff.py", *assembly_sources.INPUTS,
+    "docs/assurance/differential-corpus.md",
     "docs/implementation/contracts/purecap-abi.md", "model/model/core/cap_common.sail")
 
 # Program verdict categories in summary order.
@@ -58,8 +58,7 @@ def _sha256(data: bytes) -> str:
 
 
 def _sources(root: Path) -> dict[str, Json]:
-    return {name: _sha256((root / name).read_bytes()) for name in SOURCES
-            if (root / name).is_file()}
+    return {name: _sha256((root / name).read_bytes()) for name in SOURCES}
 
 
 def _executable_identity(spelled: str) -> dict[str, Json]:

@@ -15,6 +15,7 @@ from pathlib import Path
 
 from vos import (
     asm,
+    assembly_sources,
     boot_handoff,
     compiler_diff,
     compiler_provenance,
@@ -39,7 +40,7 @@ STACK_BYTES = 8192
 SLOT_WIDTH = 4096
 DATA_OFFSET = 0xa000
 RETIRED_BYTES = 8
-INPUTS = ("kernel", "firmware", "tools/vos", "tools/generated",
+INPUTS = ("kernel", "firmware", "tools/vos", *assembly_sources.PACKAGE, "tools/generated",
           "docs/implementation/contracts/boot-handoff.md",
           "docs/implementation/contracts/purecap-abi.md", "docs/hardware/isa-profile.md")
 

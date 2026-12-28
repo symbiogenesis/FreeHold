@@ -32,7 +32,17 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import asm, boot_signing, config, image, jsonc, model_build_receipt, receipts, trace
+from . import (
+    asm,
+    assembly_sources,
+    boot_signing,
+    config,
+    image,
+    jsonc,
+    model_build_receipt,
+    receipts,
+    trace,
+)
 
 HEADER = "firmware/include/vos_boot.h"
 # The target chain composition's owner (the contract's section 9), beside vos_boot.h and
@@ -1356,7 +1366,7 @@ def run_harness(root: Path, simulator: Path, out: Path, timeout: int,
                public_bytes=lay["BOOT_PUBLIC_KEY_BYTES"], signature_bytes=lay["BOOT_SIGNATURE_BYTES"])
               if signature_scheme == "slh256s" else None)
     roots = signer.roots if signer is not None else {state: root_key(state) for state in ROOT_STATES}
-    input_hashes = receipts.inputs(root, *INPUTS, "tools/vos")
+    input_hashes = receipts.inputs(root, *INPUTS, "tools/vos", *assembly_sources.INPUTS)
     simulator_digest = receipts.digest(simulator)
     report: dict[str, object] = {
         "contract": CONTRACT,
@@ -1534,7 +1544,7 @@ def run_harness(root: Path, simulator: Path, out: Path, timeout: int,
     report["controls"] = [control]
     report["cases"] = rows
     report["signing"] = signer.identity() if signer is not None else {"scheme": "fixture"}
-    if report["inputs_sha256"] != receipts.inputs(root, *INPUTS, "tools/vos"):
+    if report["inputs_sha256"] != receipts.inputs(root, *INPUTS, "tools/vos", *assembly_sources.INPUTS):
         findings.append("boot-handoff inputs changed during the campaign")
     if simulator_digest != receipts.digest(simulator):
         findings.append("the simulator changed during the campaign")

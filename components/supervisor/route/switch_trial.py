@@ -60,8 +60,7 @@ FROZEN = (
     "components/supervisor/test/host.c", "components/supervisor/test/effects.c", "proofs/SupervisionTree.v",
     "tools/vos/supervisor.py", "tools/vos/cli/supervisor.py",
     "tools/vos/compiler_diff.py", "tools/vos/cli/compiler_diff.py",
-    "tools/vos/asm.py", "tools/vos/image.py",
-    "tools/generated/dialect-table.json", "docs/assurance/differential-corpus.md",
+    "docs/assurance/differential-corpus.md",
     "docs/implementation/contracts/purecap-abi.md", "model/model/core/cap_common.sail",
     "kernel/src/context.c", "kernel/include/vos_kernel.h",
     "kernel/include/vos_platform.h", "model/config/verifiedos.json",
@@ -167,7 +166,8 @@ class Trial:
         }
 
     def identities(self) -> tuple[dict[str, Json], dict[str, Json]]:
-        inputs = {name: identity(self.wt / name) for name in FROZEN}
+        assembly = importlib.import_module("vos.assembly_sources")
+        inputs = {name: identity(self.wt / name) for name in (*FROZEN, *assembly.INPUTS)}
         tools: dict[str, Json] = {}
         for name, path in self.tool_paths().items():
             record = identity(path)
@@ -729,7 +729,6 @@ class Checks:
 
     def typed_compile(self, key: str, evidence: Json) -> list[str]:
         # compile_c is compiler-diff program's own front half, a frozen input.
-        sys.path.insert(0, str(self.t.wt / "tools"))
         compiler_diff = importlib.import_module("vos.compiler_diff")
         source = self.products[f"{key}_rw"]
         fresh = self.subdir(f"compile/{key}")
@@ -931,6 +930,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--revision", required=True)
     parser.add_argument("--profile", required=True, type=Path)
     args = parser.parse_args(argv)
+    sys.path.insert(0, str(args.worktree / "tools"))
     trial = Trial(args)
     return {"freeze": trial.freeze, "provision": trial.provision, "run": trial.run_checks,
             "rehash": trial.rehash}[args.command]()

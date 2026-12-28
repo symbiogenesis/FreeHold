@@ -48,6 +48,7 @@ from pathlib import Path
 from typing import IO, cast
 
 from vos import (
+    assembly_sources,
     cli,
     commands,
     env,
@@ -100,7 +101,8 @@ BUILD_GITLINKS = (ORACLE_SRC,)
 # Command dispatch is dynamic; the selected command is an explicit source root.
 BUILD_ENTRYPOINTS = ("tools/run.py", "tools/vos/cli/model.py")
 BUILD_INPUTS = ("model", "corpus", "interfaces/block-device-contract.md",
-                "tools/generated/dialect-table.json", sailbundle.BUNDLE, sailbundle.SOURCE_IDENTITY,
+                "tools/generated/dialect-table.json", *assembly_sources.PACKAGE,
+                sailbundle.BUNDLE, sailbundle.SOURCE_IDENTITY,
                 "tools/pyproject.toml", "tools/uv.lock", *BUILD_GITLINKS, ".gitmodules")
 BUILD_ARTIFACTS = ("c_emulator/sail_riscv_sim", "test/unit_tests/unit_tests",
                    "test/unit_tests/block_payload", "test/unit_tests/block_reset",
@@ -116,7 +118,7 @@ def build_inputs(root: Path, *extra: str) -> dict[str, str]:
     """
     implementation = python_dependencies.sources(root, BUILD_ENTRYPOINTS)
     manifest = receipts.inputs(root, *BUILD_INPUTS, *implementation, *extra)
-    missing = set(implementation) - manifest.keys()
+    missing = {*implementation, *assembly_sources.PACKAGE} - manifest.keys()
     if missing:
         raise ValueError("model implementation inputs are not recorded: " + ", ".join(sorted(missing)))
     for gitlink in BUILD_GITLINKS:

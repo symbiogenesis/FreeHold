@@ -8,7 +8,7 @@ the roster's partial status and cannot qualify the historical compiler or image.
 from pathlib import Path
 from typing import Any
 
-from vos import boot_chain, boot_crypto_target, compiler_provenance, composer
+from vos import assembly_sources, boot_chain, boot_crypto_target, compiler_provenance, composer
 from vos import boot_handoff as handoff
 from vos import composition as production
 
@@ -17,7 +17,7 @@ MEMBER_UNITS = (("rot-firmware", ("rom", "runtime")), ("mmode-firmware", ("mmode
 INSPECTORS = ("tools/vos/composition_staged.py", "tools/vos/boot_chain.py",
               "tools/vos/boot_crypto_target.py", "tools/vos/boot_handoff.py",
               "tools/vos/compiler_provenance.py", "tools/vos/compiler_diff.py",
-              "tools/generated/dialect-table.json", handoff.CONTRACT, handoff.ROT_CONFIG,
+              *assembly_sources.INPUTS, handoff.CONTRACT, handoff.ROT_CONFIG,
               boot_crypto_target.LOCK)
 
 

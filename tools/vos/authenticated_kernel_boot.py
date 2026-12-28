@@ -19,6 +19,7 @@ from pathlib import Path
 
 from vos import (
     asm,
+    assembly_sources,
     boot,
     boot_chain,
     boot_chain_target,
@@ -667,8 +668,8 @@ def run_campaign(root: Path, work: Path, simulator: Path, receipt: Path,
     receipts.write(report, {"ok": False, "status": "incomplete"})
     checked = shared_simulator.read(root, simulator, receipt, build_source)
     inputs = ("tools/vos/authenticated_kernel_boot.py", "tools/vos/boot_chain_target.py",
-              "tools/vos/boot.py", "tools/vos/boot_crypto.py", "tools/vos/boot_crypto_target.py", "tools/vos/asm.py",
-              "tools/vos/image.py", "tools/vos/supervisor_image.py", "tools/vos/supervisor_manifest.py",
+              "tools/vos/boot.py", "tools/vos/boot_crypto.py", "tools/vos/boot_crypto_target.py", *assembly_sources.INPUTS,
+              "tools/vos/supervisor_image.py", "tools/vos/supervisor_manifest.py",
               "tools/composer/generated/manifest.json", "firmware/crypto/target", *boot_crypto.SOURCE_FILES)
     sources = receipts.inputs(root, *inputs)
     installs: dict[str, dict[str, object]] = {}

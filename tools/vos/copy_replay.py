@@ -7,10 +7,8 @@ from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any, Final
 
-from vos import composition_copy as product
-from vos import composition_copy_activation as activation
-from vos import composition_copy_handoff as handoff
 from vos import (
+    assembly_sources,
     copy_activation,
     copy_package,
     copy_service,
@@ -23,6 +21,9 @@ from vos import (
     simulator_build,
     trace,
 )
+from vos import composition_copy as product
+from vos import composition_copy_activation as activation
+from vos import composition_copy_handoff as handoff
 from vos import package_artifacts as cas
 from vos.atomic import atomic_path
 from vos.receipts import digest, digest_bytes
@@ -255,7 +256,7 @@ def run(root: Path, lane: Path, build: Path, output: str, *, compiler: Path | No
         selected = _lower(root, lane, output, compiler, selected, inputs)
     for path, expected in selected.record["source_record"]["sources"].items():
         product._capture(inputs, root / path, expected)
-    sources = python_dependencies.sources(root, ("tools/vos/cli/boot.py",))
+    sources = (*python_dependencies.sources(root, ("tools/vos/cli/boot.py",)), assembly_sources.PIN)
     helpers = {name: digest_bytes(inputs[root / name] if root / name in inputs else
                                   product._capture(inputs, root / name)) for name in sources}
     if compiler is None:

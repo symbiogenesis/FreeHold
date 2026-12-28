@@ -11,7 +11,16 @@ from itertools import batched
 from pathlib import Path, PurePosixPath
 from typing import Any, cast
 
-from vos import asm, boot_crypto, boot_handoff, boot_target, image, model_build_receipt, receipts
+from vos import (
+    asm,
+    assembly_sources,
+    boot_crypto,
+    boot_handoff,
+    boot_target,
+    image,
+    model_build_receipt,
+    receipts,
+)
 from vos import compiler_diff as cd
 from vos.compiler_provenance import LOCK
 from vos.compiler_provenance import inspect as inspect_provenance
@@ -22,7 +31,7 @@ from vos.jsonc import Json
 SOURCE = "firmware/crypto/signature_target.c"
 MODES = ("slh", "slh-internal", "mldsa", "mldsa-internal", "mldsa-mu")
 STACK_BYTES = 32768
-SOURCES = ("firmware", "tools/vos", "tools/generated/dialect-table.json")
+SOURCES = ("firmware", "tools/vos", "tools/generated/dialect-table.json", *assembly_sources.PACKAGE)
 # The contained compiler's stream for SOURCE, one per interface, tracked so that a
 # machine without that compiler can execute it. Each file is HEADER followed by the
 # stream's exact bytes; the manifest binds those bytes to the compiler build, its

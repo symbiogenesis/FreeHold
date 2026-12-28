@@ -165,6 +165,7 @@ def _row_count() -> None:
     """
     root = corpus.find_root(Path(__file__).resolve())
     raw = json.loads((root / dialectgen.TABLE).read_text(encoding="utf-8"))
+    ensure(dialect.VERSION == dialectgen.VERSION, "assembler and Sail generator require the same table version")
     admitted = int(raw["header"]["admitted"])
     ensure(len(dialect.TABLE) == admitted + 1,
            f"TABLE carries {len(dialect.TABLE)} rows against the {admitted} the "

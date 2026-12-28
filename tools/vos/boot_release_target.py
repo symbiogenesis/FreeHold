@@ -9,13 +9,13 @@ from concurrent.futures import ThreadPoolExecutor
 from itertools import batched
 from pathlib import Path
 
-from vos import asm, boot_crypto_target, boot_target, config, image, receipts
+from vos import asm, assembly_sources, boot_crypto_target, boot_target, config, image, receipts
 from vos import boot_handoff as bh
 from vos import compiler_diff as cd
 
 SOURCE = "firmware/harness/rot_release_target.c"
 METADATA_BYTES = 128
-SOURCE_INPUTS = ("firmware", "tools/vos", "tools/generated/dialect-table.json")
+SOURCE_INPUTS = ("firmware", "tools/vos", "tools/generated/dialect-table.json", *assembly_sources.PACKAGE)
 
 
 def _word(data: bytes, at: int) -> int:

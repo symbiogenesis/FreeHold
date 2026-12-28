@@ -1155,7 +1155,8 @@ def _command_boundary_and_source_bindings() -> None:
                f"{name} help lost its public arguments: {out.getvalue()}")
     root = Path(cd.__file__).resolve().parents[2]
     sources = command._sources(root)
-    for name in ("tools/vos/compiler_diff.py", "tools/vos/cli/compiler_diff.py"):
+    for name in ("tools/vos/compiler_diff.py", "tools/vos/cli/compiler_diff.py",
+                 "tools/cheriasm-pin.json", "tools/cheriasm/asm.py", "tools/cheriasm/image.py", "tools/cheriasm/dialect.py"):
         ensure(sources.get(name) == cd._sha256((root / name).read_bytes()),
                f"campaign evidence omitted the current implementation owner: {name}")
 

@@ -191,7 +191,7 @@ def _pin(root: Path, path: str, commit: str) -> None:
 
 
 def _implementation_files() -> dict[str, str]:
-    implementation = python_dependencies.sources(ROOT, model_cli.BUILD_ENTRYPOINTS)
+    implementation = (*python_dependencies.sources(ROOT, model_cli.BUILD_ENTRYPOINTS), *model_cli.assembly_sources.PACKAGE)
     return {name: (ROOT / name).read_text(encoding="utf-8") for name in implementation}
 
 

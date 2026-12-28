@@ -4,7 +4,7 @@
   "sources": [
     {
       "path": "tools/vos/source_bindings.py",
-      "sha256": "f245f024b8037ee833919810b4037a71980b6ad727cbbc21a73cab1ed2dbefb7"
+      "sha256": "c2e2f4c8c783f41c49043ce5710d0a2fe4acc8a0d952128d138d590b14f4a80d"
     },
     {
       "path": "proofs/ProofSupport.v",
@@ -37,6 +37,50 @@
     {
       "path": "tools/composer/package.schema.json",
       "sha256": "141b95e6d0ff18ea260601e7b5fecbb157de1a3ad47eda6540e7cb64b8711ae5"
+    },
+    {
+      "path": "tools/cheriasm-pin.json",
+      "sha256": "5de3b7cd5f886a3f308b69fc43bf4be7b1c63732e60ba62bc30f8363e7342e2e"
+    },
+    {
+      "path": "tools/cheriasm/__init__.py",
+      "sha256": "f9602aa0c2e34f336a039c51a424b9a1b0b3be1bb7a873ca902bdca6369af7b8"
+    },
+    {
+      "path": "tools/cheriasm/__main__.py",
+      "sha256": "91ac115543cee5654f42b69fee90b4d69db2ba88533f3531447e48723f77762f"
+    },
+    {
+      "path": "tools/cheriasm/asm.py",
+      "sha256": "8f90288057652c67d66ccc083c21996561cc3d91c54c5f8f1bea4fe8dc5cede9"
+    },
+    {
+      "path": "tools/cheriasm/dialect.py",
+      "sha256": "6d3cf66c95eeed337bddfb300cdaee879445a6df020f1e90d731116977287b09"
+    },
+    {
+      "path": "tools/cheriasm/image.py",
+      "sha256": "7fd426852a6efb8adfe06a20f6a67970c10a6381eef5ee8df8c05e0205eaef12"
+    },
+    {
+      "path": "tools/cheriasm/pin.py",
+      "sha256": "45590fb0f28516645462bf5b6e55f1f6b8afc50eab3822733a21654aa42fbac4"
+    },
+    {
+      "path": "tools/vos/assembly_sources.py",
+      "sha256": "9137369a21059753acc2409d0b4bfce83c841147e1c5015f9d3808dac9edc8ca"
+    },
+    {
+      "path": "tools/vos/asm.py",
+      "sha256": "e15631cb186ca69903c3993354cb8dc1cf3e501d34a4223a042fa7298abdb0d1"
+    },
+    {
+      "path": "tools/vos/dialect.py",
+      "sha256": "d3615e8756b351a6187c117d9461279b4027608c34d987e6d677383f3ec68bae"
+    },
+    {
+      "path": "tools/vos/image.py",
+      "sha256": "7cda2a14ad419984221ec05d666bd132ae7c6a0deb8005c7796e0de2e80f6966"
     },
     {
       "path": "tools/generated/dialect-table.json",
@@ -75,10 +119,6 @@
       "sha256": "70e6b9014fb3d2efaf8fcbc3130b7356617b2fe9e4da0303b024c67e1e68fc70"
     },
     {
-      "path": "tools/vos/asm.py",
-      "sha256": "89aa4fd77963291609a6756bc872c97f26aca61a4815fa0727a54b756da7de0b"
-    },
-    {
       "path": "tools/vos/atomic.py",
       "sha256": "384e706e945f8cead1e1b3791f916f6e7f8783a7497c17dd3a551a765e670471"
     },
@@ -92,11 +132,11 @@
     },
     {
       "path": "tools/vos/boot.py",
-      "sha256": "75f14566104e089e57783303a9142e2813f456b19d5ca3e5425d175b3b016e09"
+      "sha256": "e21b2a3fd0a79a2de75708eaf25a4da6dfd29eafe788560446f0093fcdf6df99"
     },
     {
       "path": "tools/vos/boot_chain.py",
-      "sha256": "9ca1e586641469775ddd7458ac36b64236995037a79160ce2c89b0fba78dbe2b"
+      "sha256": "d01cf9e0b108be4df6c65d53a45e649f1b3fae5cfa18486bea570b34786b5200"
     },
     {
       "path": "tools/vos/boot_crypto.py",
@@ -104,11 +144,11 @@
     },
     {
       "path": "tools/vos/boot_crypto_target.py",
-      "sha256": "626126d7d6993b6dffc06cb99f047c603e9e51b966e3723b16bcddd29a364143"
+      "sha256": "ce4c4710e1b5613ba302b18ea8e27031a3992cd895685d59c415fab6c7e2c31f"
     },
     {
       "path": "tools/vos/boot_handoff.py",
-      "sha256": "cd8bbd8c2d10aeeee9cc16d8f31a3a728673cc1c63bc1a5c0e932de253186f06"
+      "sha256": "d012aec5e08fe345a2ed5e420c3b25b88ab98722090d4b281110b654cb060883"
     },
     {
       "path": "tools/vos/boot_signing.py",
@@ -116,7 +156,7 @@
     },
     {
       "path": "tools/vos/boot_target.py",
-      "sha256": "b2ebe72df078e9ddf0e4e7454b2902264b022bd41809219c0be205696552c077"
+      "sha256": "882af7108a1e86600f51b7f80f5bbc92e5df270e0d293411b3b125208ba8f1c6"
     },
     {
       "path": "tools/vos/capability_observer.py",
@@ -144,7 +184,7 @@
     },
     {
       "path": "tools/vos/cli/model.py",
-      "sha256": "924f2d9031a0b1b3f81ec079c6c26fbc24b18a6cb217a2ae104884296967f402"
+      "sha256": "4a25d4a1370f04d816ff24ed07273787b79969c2d8647e368270083eb1369b02"
     },
     {
       "path": "tools/vos/commands.py",
@@ -176,11 +216,11 @@
     },
     {
       "path": "tools/vos/composition_copy_handoff.py",
-      "sha256": "253b244e4c7f1a00b71b3f3d2d12675b0654b560f040cb9b6d68e1edbf32d5ba"
+      "sha256": "bed1d3f16474dc575ac533f57bde702e3cb303c35856a4340cc6b0ade2b66214"
     },
     {
       "path": "tools/vos/composition_copy_install.py",
-      "sha256": "ad3d73eb1ba01015409b4dfe560b55d9261a915c6c10d2a123176c50be986678"
+      "sha256": "3e2a9680f84e9096204fa14c9967fcc26b40c7f6fd161db61084be15d775a174"
     },
     {
       "path": "tools/vos/composition_copy_member.py",
@@ -204,7 +244,7 @@
     },
     {
       "path": "tools/vos/composition_staged.py",
-      "sha256": "719a41c10108739d2b2be9419d98da3ef6405b501b533431cf68a8fb9c1c470c"
+      "sha256": "bc63590a3a74e4fd3e2fa454c8b0ecaf21e676b8b6f24c81ad67627d34ce51c1"
     },
     {
       "path": "tools/vos/config.py",
@@ -228,15 +268,15 @@
     },
     {
       "path": "tools/vos/copy_package.py",
-      "sha256": "0b3509a8165c857a13159370ce955ec025792ac5bad351d1094e58ab7f82cb02"
+      "sha256": "369136a55467e6763bf33ece77144eb6a404c91452fc4b846ccdca5a0b2db1d9"
     },
     {
       "path": "tools/vos/copy_package_sources.py",
-      "sha256": "11447686c89a1869af3378cf1b96857eee3e79f1d7d231769583026f037efd0c"
+      "sha256": "9047a31d4425fb9e2138141ca29ec4e12a829a7d1bf421b87b28ea684b715ae1"
     },
     {
       "path": "tools/vos/copy_replay.py",
-      "sha256": "745ca2491f500d8e82e4e3d1e8dced22dfbdc6a4362bb131ae18da9c69156ca6"
+      "sha256": "bcd988a4ad4e24c68bf2226657e5be393129c1d20a5a5411c6bbcb5da02565c6"
     },
     {
       "path": "tools/vos/copy_returns.py",
@@ -260,7 +300,7 @@
     },
     {
       "path": "tools/vos/copy_target.py",
-      "sha256": "337d36db4bb6a6b22a92c50870fdfeedd6ef5a34a59e01f207ba61da67233bd2"
+      "sha256": "c47ae9d2a4ddd4111b2157bb3f084d9c605db2963f3b7316327b23617b386ddb"
     },
     {
       "path": "tools/vos/corpus.py",
@@ -273,10 +313,6 @@
     {
       "path": "tools/vos/device_regs.py",
       "sha256": "1f18c6345ac4975efea4fd3718e3affa35ea7d895318605ababc3f7dce06905d"
-    },
-    {
-      "path": "tools/vos/dialect.py",
-      "sha256": "65fe9d83f372d22b71363759f67884f2fc500c40da6f06739a2bb51314d2ea49"
     },
     {
       "path": "tools/vos/dialectgen.py",
@@ -321,10 +357,6 @@
     {
       "path": "tools/vos/holdfast_packet_caller.py",
       "sha256": "53a61b40231fac438e6c87b3190203c5651557d7fa015a32b8feb1008f6eff3e"
-    },
-    {
-      "path": "tools/vos/image.py",
-      "sha256": "439cae4cfba6c5924dacd1d97fc30618fb694520b21ce25b6e78042fed6a6f17"
     },
     {
       "path": "tools/vos/island_binding.py",
@@ -490,7 +522,7 @@
       "id": "composition-projections",
       "source": {
         "path": "docs/implementation/contracts/boot-roster.md",
-        "sha256": "f6fa9530b6bf4f7d512033466d676c673bff5a3b84518b00fcef7ac34d2a8cb6"
+        "sha256": "7c24bbe69c9f272a564051c9e602a3b165460f2a3e851db4706c7bab41a809d7"
       }
     }
   ],

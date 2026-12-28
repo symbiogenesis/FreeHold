@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any, Final
 
 from vos import (
+    assembly_sources,
     boot,
     copy_activation,
     copy_authority,
@@ -58,9 +59,10 @@ def _member(root: Path, inputs: dict[Path, bytes], name: str, expected: str, *, 
     return raw
 
 
-# The retained recipes predate the UART source split. None records an absent
-# recipe input. Both new sources are required by the current MMIO reader.
+# The retained recipes predate the UART source split and the assembler pin.
+# The current replay requires both UART sources and the exact reviewed pin.
 _COPY_MODEL_REFRESH: Final[dict[str, tuple[str | None, str]]] = {
+    assembly_sources.PIN: (None, "5de3b7cd5f886a3f308b69fc43bf4be7b1c63732e60ba62bc30f8363e7342e2e"),
     sailbundle.BUNDLE: (
         "8d302aeb02143c17d1fa9119b520460ddbe86ecfdea2ada8fca0df240f015357",
         "87dc258c4555a4c9599ccb190f317c13f1e704963cedeeb7c4984b350dbec886"),
@@ -131,7 +133,7 @@ def _sources(root: Path, inputs: dict[Path, bytes], record: dict[str, Any], scra
         raise ValueError("copy source, declaration, adapter or prepared output differs from the lowering")
     if dialect._load(root) != dialect.TABLE:
         raise ValueError("loaded dialect table differs from the captured copy assembler input")
-    helpers = python_dependencies.sources(root, ("tools/vos/composition_copy_install.py",))
+    helpers = (*python_dependencies.sources(root, ("tools/vos/composition_copy_install.py",)), assembly_sources.PIN)
     observer: dict[str, str] = {}
     schemas = (path.relative_to(root).as_posix() for path in (cas.SCHEMA, fixed_composition.SCHEMA))
     for name in (*helpers, *schemas):

@@ -599,9 +599,12 @@ def _stage0(
         "timeout", "-k", "5", str(q35d.LIMIT_SECONDS), "/usr/bin/time", "-f", "%e %M", "-o", "usage.txt",
         *flags, "Stage0.v",
     ], "Q35d reduction command differs")
-    sources = (q35d.KERNEL, q35d.ORACLE, q35d.TEMPLATE, "tools/vos/q35d.py", "tools/vos/asm.py",
-               "tools/vos/image.py", "tools/vos/dialect.py", "model/config/verifiedos.json")
-    _require(report["sources_sha256"] == {name: receipts.digest(_path(root, name)) for name in sources},
+    # Bind both complete inventories across the CheriAsm extraction. [Rendering](q35d.py#render)
+    # also compares the kernel ELF, function extents, site words and resulting Gallina bytes.
+    live = {name: receipts.digest(_path(root, name)) for name in q35d.SOURCES}
+    _require(_inventory_digest(report["sources_sha256"])
+             == "9aad895485d324a7bd493d178901fcd41eab53cfb9654a6c1eb20f90c852ea93"
+             and _inventory_digest(live) == "1da449f2d4d0a663731e9628ea51eccb64b392f6e5a701733e24ae97f4c2eb99",
              "Q35d live reduction inputs differ")
     _require(q35d.render(root, probe).encode() == run.member("Stage0.v.txt"), "Q35d reduction source differs")
     _require(report["production_qualification"] is report["function_contracts_proved"] is False

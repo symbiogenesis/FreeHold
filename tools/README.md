@@ -484,9 +484,9 @@ check verdicts:
   [proofs/MemoryPlan.v](../proofs/MemoryPlan.v) and ports its placement checks for
   [run.py placement](vos/cli/placement.py).
 - **Differential corpus and RVFI modules:** [dialect.py](vos/dialect.py) loads the encoder
-  table generated from the Sail bundle by [dialectgen.py](vos/dialectgen.py);
-  [asm.py](vos/asm.py) parses and lays out assembly; [image.py](vos/image.py) builds ELF
-  images; [compose.py](vos/compose.py) packs assembled images into link maps and per-site
+  table generated from the Sail bundle by [dialectgen.py](vos/dialectgen.py).
+  [asm.py](vos/asm.py) and [image.py](vos/image.py) use [CheriAsm](#updating-cheriasm)
+  for assembly and ELF processing. [compose.py](vos/compose.py) packs assembled images into link maps and per-site
   tables; and [differential.py](vos/differential.py) reads the differential program
   manifest (distinct from [corpus.py](vos/corpus.py), which reads repository documents).
   Alongside them, [rvfi.py](vos/rvfi.py) defines the TestRIG RVFI-DII wire format and its
@@ -1265,6 +1265,42 @@ toolchain locks and gitlinks. Unrelated tool modules and generated proof views
 do not join that identity. A later unrelated commit does not invalidate unchanged
 build inputs: the observed build revision remains provenance beside the reuse
 identity, and artifact hashes retain the actual built bytes and version stamp.
+
+## Updating CheriAsm
+
+[CheriAsm](https://github.com/symbiogenesis/CheriAsm) owns the [assembler](cheriasm/asm.py),
+[table-driven encoder](cheriasm/dialect.py) and [ELF reader and writer](cheriasm/image.py).
+FreeHold owns [Sail table generation](vos/dialectgen.py) and supplies the
+[generated table](generated/dialect-table.json) through its [binding](vos/dialect.py).
+The runner loads the [tracked package](cheriasm/) offline.
+
+Make shared changes upstream. Review the commit, license and notice under the
+[incorporation rules](../AGENTS.md#before-incorporating-an-upstream). In a FreeHold
+worktree, use a local CheriAsm checkout and the full reviewed commit ID.
+
+```console
+python <CheriAsm>/sync.py tools --revision <commit>
+python <CheriAsm>/sync.py tools --revision <commit> --check
+python tools/run.py test --only test_cheriasm
+python tools/run.py test --only test_asm
+python tools/run.py test --only test_dialect
+python tools/run.py test --only test_image
+python tools/run.py corpus-images check
+```
+
+Review and commit the package and [revision and hashes](cheriasm-pin.json) together.
+The exporter checks against Git. The offline test checks local bytes and the
+[assembly input inventory](vos/assembly_sources.py). Review changes to that inventory
+against the [copy installation](vos/composition_copy_install.py) and
+[Q35d verifier](vos/holdfast_q35.py#_stage0). Preserve the original evidence and
+verify the exact transition to the new sources, including byte-for-byte regeneration
+of the kernel image and reduction source. Refresh the composition source bindings.
+
+```console
+python tools/run.py composer bind-sources
+python tools/run.py composer project tools/composer/m8a-composition.json --output tools/composer/generated
+python tools/run.py test --only test_holdfast_q35
+```
 
 ## Updating GitFanout
 

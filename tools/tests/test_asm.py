@@ -13,6 +13,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Final
 
+from cheriasm.asm import materialize_immediate, split_operands
 from tests.harness import Case, ensure
 from vos import asm, dialect
 from vos.dialect import AsmError
@@ -110,7 +111,7 @@ def _sext(value: int, bits: int) -> int:
 
 
 def _run_materialization(program: list[asm.Instr]) -> int:
-    """The four mnemonics `_materialize` may emit, with the model's semantics:
+    """The four mnemonics `materialize_immediate` may emit, with the model's semantics:
     `lui` sign-extends to XLEN, `addiw` adds at 32 bits and re-extends, `x0`
     always reads zero. Returns what lands in x5."""
     regs = [0] * 32
@@ -124,7 +125,7 @@ def _run_materialization(program: list[asm.Instr]) -> int:
         elif mnemonic == "slli":
             result = regs[operands[1]] << operands[2]
         else:
-            raise AssertionError(f"_materialize emitted {mnemonic}, not one of its four")
+            raise AssertionError(f"materialize_immediate emitted {mnemonic}, not one of its four")
         regs[operands[0]] = result & _MASK64
         regs[0] = 0
     return regs[5]
@@ -132,7 +133,7 @@ def _run_materialization(program: list[asm.Instr]) -> int:
 
 def _materialize_edges() -> None:
     # The exact expansions at the edges, where the addiw re-extension comment in
-    # `_materialize` is load-bearing: +2^31 is NOT the lui form (lui would come
+    # `materialize_immediate` is load-bearing: +2^31 is NOT the lui form (lui would come
     # out sign-extended), and -2^31 is exactly the lui form.
     #
     # The upper immediate is handed over **signed**, which is the reading `UTYPE`'s own
@@ -149,8 +150,8 @@ def _materialize_edges() -> None:
     ]
     for value, want in expansions:
         out: list[asm.Instr] = []
-        asm._materialize(5, value, out)
-        ensure(out == want, f"_materialize({value:#x}) emitted {out}, expected {want}")
+        materialize_immediate(5, value, out)
+        ensure(out == want, f"materialize_immediate({value:#x}) emitted {out}, expected {want}")
 
 
 def _materialize_round_trip() -> None:
@@ -161,10 +162,10 @@ def _materialize_round_trip() -> None:
              0xDEADBEEFCAFEBABE)
     for value in edges:
         out: list[asm.Instr] = []
-        asm._materialize(5, value, out)
+        materialize_immediate(5, value, out)
         got = _run_materialization(out)
         ensure(got == value & _MASK64,
-               f"_materialize({value:#x}) runs to {got:#x}, not the value")
+               f"materialize_immediate({value:#x}) runs to {got:#x}, not the value")
 
 
 def _pseudo_la_ret() -> None:
@@ -226,13 +227,13 @@ def _executable_alignment() -> None:
 
 
 def _split_operands() -> None:
-    ensure(asm._split_operands('"a,\\"b", c') == ['"a,\\"b"', "c"],
+    ensure(split_operands('"a,\\"b", c') == ['"a,\\"b"', "c"],
            "a comma inside a quoted string must not split")
-    ensure(asm._split_operands("8(sp), x1") == ["8(sp)", "x1"],
+    ensure(split_operands("8(sp), x1") == ["8(sp)", "x1"],
            "a memory operand must split from its neighbour")
-    ensure(asm._split_operands("a, (b, c), d") == ["a", "(b, c)", "d"],
+    ensure(split_operands("a, (b, c), d") == ["a", "(b, c)", "d"],
            "a comma inside parentheses must not split")
-    ensure(asm._split_operands("") == [], "no operands is an empty list")
+    ensure(split_operands("") == [], "no operands is an empty list")
 
 
 def _strict_no_symbol() -> None:

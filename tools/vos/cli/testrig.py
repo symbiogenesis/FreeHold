@@ -35,10 +35,10 @@ from pathlib import Path
 from typing import IO, cast
 
 from vos import (
+    assembly_sources,
     bmc,
     bmc_vectors,
     dialect,
-    dialectgen,
     differential,
     env,
     receipts,
@@ -1369,9 +1369,9 @@ def cmd_bmc_models(_args: argparse.Namespace) -> int:
     work.mkdir(parents=True, exist_ok=True)
     sources = tuple(f"{HARNESS_DIR}/vos_bmc_{name}.sv"
                     for name in ("m_results", "bit_results", "rvfi", "rvfi_tb"))
-    owners = (*sources, dialectgen.TABLE, "tools/vos/bmc.py", "tools/vos/bmc_vectors.py",
-              "tools/vos/dialect.py", "tools/vos/image.py", "tools/vos/cli/rtl.py",
-              "tools/vos/cli/testrig.py", "tools/vos/asm.py", "tools/vos/trace.py", "tools/vos/cli/model.py")
+    owners = (*sources, *assembly_sources.INPUTS, "tools/vos/bmc.py", "tools/vos/bmc_vectors.py",
+              "tools/vos/cli/rtl.py",
+              "tools/vos/cli/testrig.py", "tools/vos/trace.py", "tools/vos/cli/model.py")
 
     def inputs() -> dict[str, str]:
         return {**receipts.file_digests(lane.root, owners), "profile": receipts.digest(lane.profile),

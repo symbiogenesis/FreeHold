@@ -12,11 +12,8 @@ from unittest.mock import patch
 from tests.harness import TOOLS, Case, ensure
 from tests.test_composition_copy import _refused
 from tests.test_copy_replay import _CONTEXT, _fixture
-from vos import composition_copy as product
-from vos import composition_copy_activation as activation
-from vos import composition_copy_handoff as handoff
-from vos import composition_copy_install as install
 from vos import (
+    assembly_sources,
     copy_activation,
     copy_replay,
     copy_stack,
@@ -27,11 +24,15 @@ from vos import (
     sailbundle,
     toolenv,
 )
+from vos import composition_copy as product
+from vos import composition_copy_activation as activation
+from vos import composition_copy_handoff as handoff
+from vos import composition_copy_install as install
 from vos import package_artifacts as cas
 from vos.receipts import digest_bytes
 
 _MODEL_SOURCES = (
-    sailbundle.BUNDLE, device_registers.DECLARATION, device_registers.SCHEMA, device_registers.PLATFORM,
+    assembly_sources.PIN, sailbundle.BUNDLE, device_registers.DECLARATION, device_registers.SCHEMA, device_registers.PLATFORM,
     "model/model/sys/uart.sail", "model/model/sys/uart_regs.sail",
 )
 

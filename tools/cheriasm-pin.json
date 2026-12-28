@@ -1,0 +1,12 @@
+{
+  "repository": "https://github.com/symbiogenesis/CheriAsm",
+  "revision": "01c1863c86fb09fab501c7529ffae810b2506012",
+  "files": {
+    "__init__.py": "f9602aa0c2e34f336a039c51a424b9a1b0b3be1bb7a873ca902bdca6369af7b8",
+    "__main__.py": "91ac115543cee5654f42b69fee90b4d69db2ba88533f3531447e48723f77762f",
+    "asm.py": "8f90288057652c67d66ccc083c21996561cc3d91c54c5f8f1bea4fe8dc5cede9",
+    "dialect.py": "6d3cf66c95eeed337bddfb300cdaee879445a6df020f1e90d731116977287b09",
+    "image.py": "7fd426852a6efb8adfe06a20f6a67970c10a6381eef5ee8df8c05e0205eaef12",
+    "pin.py": "45590fb0f28516645462bf5b6e55f1f6b8afc50eab3822733a21654aa42fbac4"
+  }
+}

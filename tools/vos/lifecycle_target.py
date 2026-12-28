@@ -17,6 +17,7 @@ from pathlib import Path
 
 from vos import (
     asm,
+    assembly_sources,
     boot_handoff,
     compiler_diff,
     compiler_provenance,
@@ -46,7 +47,7 @@ IMAGE_MANIFEST_SECTION = supervisor_manifest.SECTION
 GRANTS_PER_GENERATION = 3
 INPUTS = ("components/supervisor/include", "components/supervisor/src", "components/supervisor/test/context_join.c",
           "kernel/include", "kernel/src", "tools/vos/lifecycle_target.py",
-          "tools/vos/asm.py", "tools/vos/dialect.py", "tools/vos/image.py",
+          *assembly_sources.INPUTS,
           "tools/vos/kernel_effects.py", "tools/vos/kernel_restore.py",
           "tools/vos/kernel_target.py", "tools/vos/kernelrun.py", "tools/vos/trace.py",
           "tools/vos/boot_handoff.py", "tools/vos/jsonc.py", *model_build_receipt.INPUTS,

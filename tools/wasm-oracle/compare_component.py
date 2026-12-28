@@ -23,7 +23,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from vos import asm, env, gallina, image, proof_staging, receipts, trace
+from vos import asm, assembly_sources, env, gallina, image, proof_staging, receipts, trace
 from vos import compiler_component as cc
 from vos import compiler_diff as cd
 from vos.jsonutil import unique_object
@@ -214,7 +214,7 @@ def main() -> int:
     selected = [root / name for name in (
         "proofs/EndpointIPC.v", "tools/wasm-oracle/ipc_oracle.v", "tools/wasm-oracle/ipc_oracle.c",
         "tools/wasm-oracle/compare_component.py", "tools/vos/compiler_component.py", "tools/vos/compiler_diff.py",
-        "tools/generated/dialect-table.json", "docs/implementation/contracts/compiler-component.md")]
+        *assembly_sources.PACKAGE, "tools/generated/dialect-table.json", "docs/implementation/contracts/compiler-component.md")]
     selected.append(oracle_snapshot)
     wasmtime = [sys.executable, str(root / "tools/wasm-oracle/run_wasmtime.py")]
     if args.engine == "node":

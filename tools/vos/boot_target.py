@@ -12,7 +12,7 @@ import time
 from itertools import batched
 from pathlib import Path
 
-from vos import asm, compiler_provenance, image, model_build_receipt, receipts
+from vos import asm, assembly_sources, compiler_provenance, image, model_build_receipt, receipts
 from vos import boot_handoff as bh
 from vos import compiler_diff as cd
 
@@ -99,7 +99,7 @@ def run(root: Path, out: Path, ccomp: Path, ccomp_args: list[str], simulator: Pa
         p.resolve() for p in (root, out, ccomp, simulator, build_receipt, boot_image, public_key))
     out.mkdir(parents=True, exist_ok=True)
     provenance, provenance_files = compiler_provenance.read(ccomp)
-    sources = receipts.inputs(root, "firmware", "tools/vos")
+    sources = receipts.inputs(root, "firmware", "tools/vos", *assembly_sources.INPUTS)
     model_sources = receipts.inputs(root, "model")
     identities, model_receipt = target_identities(ccomp, simulator, build_receipt, boot_image, public_key)
     compiler_files = compiler_inputs(ccomp_args)
@@ -171,7 +171,7 @@ def run(root: Path, out: Path, ccomp: Path, ccomp_args: list[str], simulator: Pa
         receipts.write(out / "progress.json", {"status": "incomplete", "cases": rows})
         if name == "valid" and not passed:
             break
-    if sources != receipts.inputs(root, "firmware", "tools/vos") or model_sources != receipts.inputs(root, "model"):
+    if sources != receipts.inputs(root, "firmware", "tools/vos", *assembly_sources.INPUTS) or model_sources != receipts.inputs(root, "model"):
         raise ValueError("signature target sources changed during the campaign")
     if any(receipts.digest(Path(path)) != value for path, value in identities.items()):
         raise ValueError("signature target tools or inputs changed during the campaign")

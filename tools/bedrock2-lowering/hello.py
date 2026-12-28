@@ -26,6 +26,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 from ci import paired_benchmark  # noqa: E402
 from vos import (  # noqa: E402
     asm,
+    assembly_sources,
     compiler_diff,
     compiler_provenance,
     differential,
@@ -48,7 +49,7 @@ BASELINE_SHA256 = "ba4f04a2412f782ca9896029165e55421f390d09de4fb92a6c2a2796d4aaf
 MESSAGE = b"Hello, world!\n"
 MEMBER = "gallina-hello"
 INPUTS = ("tools/bedrock2-lowering", "tools/opam/rupicola.lock", "tools/vos",
-          "tools/generated/dialect-table.json", "model/config/verifiedos.json",
+          *assembly_sources.PACKAGE, "tools/generated/dialect-table.json", "model/config/verifiedos.json",
           compiler_provenance.LOCK, Q45_BUILD)
 
 

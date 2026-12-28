@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 @contextmanager
 def _fixture() -> Generator[Path]:
-    implementation = python_dependencies.sources(ROOT, model.BUILD_ENTRYPOINTS)
+    implementation = (*python_dependencies.sources(ROOT, model.BUILD_ENTRYPOINTS), *model.assembly_sources.PACKAGE)
     files = {name: (ROOT / name).read_text(encoding="utf-8") for name in implementation}
     files.update({
         "model/source.sail": "model bytes\n",
@@ -82,6 +82,7 @@ def _relevant_changes_invalidate() -> None:
             before = model.build_identity(e)
             for name in ("tools/vos/jsonc.py", "model/source.sail", "corpus/fixture.s",
                          "interfaces/block-device-contract.md", "tools/generated/dialect-table.json",
+                         "tools/cheriasm/asm.py", "tools/cheriasm-pin.json",
                          model.sailbundle.BUNDLE, model.sailbundle.SOURCE_IDENTITY,
                          "tools/pyproject.toml", "tools/uv.lock"):
                 path = root / name

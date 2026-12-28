@@ -103,6 +103,7 @@ def _fixture(root: Path, pin: dict[str, Any]) -> Path:
     # Copy only the retained evidence and live inputs consulted by the reader.
     for relative in (
         "tools/vos", "tools/sail-tag-outcomes", "tools/sail-source.json",
+        "tools/cheriasm", "tools/cheriasm-pin.json", "tools/generated/dialect-table.json",
         "tools/opam/sail.lock", "tools/opam/rocq.lock", "tools/opam/sail-support-qualification.json",
         "model/config/verifiedos.json", "model/model", "model/handwritten_support/riscv_extras.v",
         q35d.KERNEL, q35d.ORACLE, q35d.TEMPLATE,
@@ -439,6 +440,7 @@ def stage0_controls() -> None:
             ("holdfast_revision", pin["revision"], "reduction provenance"),
             ("canonical_manifest_sha256", "0" * 64, "reduction provenance"),
             ("argv", ["rocq", "c", "Stage0.v"], "reduction command"),
+            ("sources_sha256", {}, "live reduction inputs"),
             ("function_contracts_proved", True, "reduction status"),
             ("signed_image_bytes_independently_matched", True, "reduction status"),
             ("refusal_controls", [], "refusal controls"),
@@ -455,9 +457,13 @@ def stage0_controls() -> None:
         no_anchor["historical_replays"] = [item for item in pin["historical_replays"]
                                            if not item["path"].startswith("holdfast-q35-d52b107-")]
         _refuses(root, no_anchor, "historical handoff revision")
-        source = root / q35d.ORACLE
-        source.write_bytes(source.read_bytes() + b"\n")
-        _refuses(root, pin, "live reduction inputs")
+        for relative in (q35d.ORACLE, "tools/cheriasm/asm.py", "tools/cheriasm-pin.json",
+                         "tools/generated/dialect-table.json"):
+            source = root / relative
+            original_source = source.read_bytes()
+            source.write_bytes(original_source + b"\n")
+            _refuses(root, pin, "live reduction inputs")
+            source.write_bytes(original_source)
 
 
 def cases() -> list[Case]:
