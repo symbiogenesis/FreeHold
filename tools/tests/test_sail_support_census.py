@@ -764,8 +764,11 @@ class SailSupportCensusTests(unittest.TestCase):
             self.assertEqual(set(classified), {"CensusControls", "SailStdpp.TypeCasts", "SailStdpp.State_monad"})
             self.assertEqual(len(validated), 1, "join the positive census before validating corruptions")
         joined = Mock(side_effect=positive_check)
+        acquire = Mock(return_value=readings)
         with patch.dict(qualify.__globals__, {"validate_schema": full_schema}):
-            report = qualify(value, searches, readings, positive_check=joined)
+            report = qualify(value, searches, acquire, positive_check=joined)
+        acquire.assert_called_once_with(_ADAPTER["reading_targets"](value))
+        self.assertEqual(report, qualify(value, searches, readings))
         joined.assert_called_once()
         self.assertEqual(len(validated), 13, "the positive census and every mutated census validate their complete schema")
         self.assertIs(validated[0], value)
@@ -780,6 +783,29 @@ class SailSupportCensusTests(unittest.TestCase):
         incomplete, raw, printed = _controls_fixture(hidden_alias=False)
         with self.assertRaisesRegex(ValueError, "positive-control population is incomplete"):
             _ADAPTER["qualify_controls"](incomplete, raw, printed)
+
+    def test_deferred_readings_still_require_exact_targets_and_valid_input(self) -> None:
+        value, searches, readings = _fixture()
+        census = _ADAPTER["census"]
+        eager = census(value, searches, readings, expected_modules=["Root"])
+        acquire = Mock(return_value=readings)
+        validate = Mock(wraps=_ADAPTER["validate_schema"])
+        with patch.dict(census.__globals__, {"validate_schema": validate}):
+            self.assertEqual(census(value, searches, acquire, expected_modules=["Root"]), eager)
+        acquire.assert_called_once_with([("module", "Root")])
+        validate.assert_called_once_with(value)
+
+        def omit_target(targets: list[tuple[str, str]]) -> dict[str, str]:
+            targets.clear()
+            return {}
+
+        with self.assertRaisesRegex(ValueError, "missing or foreign module readings"):
+            census(value, searches, omit_target, expected_modules=["Root"])
+        value["resolvers"][0]["module_effects"][0]["output"]["extra"] = "invalid"
+        acquire.reset_mock()
+        with self.assertRaises(ValueError):
+            census(value, searches, acquire, expected_modules=["Root"])
+        acquire.assert_not_called()
 
     def test_compiled_schema_keeps_failure_locations_and_reads_edits_between_calls(self) -> None:
         validate = _ADAPTER["validate_schema"]
@@ -1384,6 +1410,7 @@ def cases() -> list[Case]:
             Case("schema-discriminators-precede-recursion-in-deterministic-bounded-traversal", checks.test_schema_discriminator_traversal_is_deterministic_and_bounds_recursive_calls),
             Case("schema-discriminators-preserve-full-branch-constraints-and-draft-verdicts", checks.test_schema_discriminator_rejection_preserves_all_branch_constraints_and_draft_verdicts),
             Case("control-replay-retains-three-roots-and-adapter-refusal-boundary", checks.test_control_replay_uses_three_complete_roots_and_distinguishes_adapter_evidence),
+            Case("deferred-readings-follow-complete-validation-once", checks.test_deferred_readings_still_require_exact_targets_and_valid_input),
             Case("compiled-schema-keeps-diagnostics-and-independent-invocations", checks.test_compiled_schema_keeps_failure_locations_and_reads_edits_between_calls),
             Case("default-schema-compiles-with-external-retrieval-disabled", checks.test_default_schema_compiles_with_external_retrieval_disabled),
             Case("default-schema-loader-refuses-duplicate-keys", checks.test_default_schema_loader_refuses_duplicate_keys),

@@ -776,10 +776,9 @@ def _trace(steps: list[dict[str, Any]], source: dict[str, Any], target: dict[str
         raise CensusError("abstract module supplied a concrete implementation")
 
 
-def _census(metadata: object, searches: dict[str, str], readings: dict[str, str], *,
-            expected_modules: list[str]) -> dict[str, dict[str, Any]]:
+def _census(value: dict[str, Any], searches: dict[str, str], readings: dict[str, str], *,
+            targets: list[tuple[str, str]], expected_modules: list[str]) -> dict[str, dict[str, Any]]:
     """Read evidence without mutating it; return guarded symbols and complete provenance."""
-    value = validate_schema(metadata)
     # The strict resolver schema contains only paths, kernel names and scalar
     # effects. Native metadata/body checks cannot match any resolver subtree.
     metadata_view = {key: item for key, item in value.items() if key != "resolvers"}
@@ -913,7 +912,6 @@ def _census(metadata: object, searches: dict[str, str], readings: dict[str, str]
     _require(used_contexts == set(contexts), "orphan native context")
 
     # Complete raw readings are retained separately from structural provenance.
-    targets = _reading_targets(value)
     _require(set(readings) == {kind + ":" + name for kind, name in targets}, "missing or foreign module readings")
     for kind, name in targets:
         _require(bool(proofaudit.QUALIFIED.fullmatch(name)) or bool(_SIMPLE_IDENTIFIER.fullmatch(name)),
@@ -1301,13 +1299,26 @@ def _census(metadata: object, searches: dict[str, str], readings: dict[str, str]
     return result
 
 
-def census(metadata: object, searches: dict[str, str], readings: dict[str, str], *,
-           expected_modules: list[str]) -> dict[str, dict[str, Any]]:
-    """Refuse malformed graph joins consistently, including missing foreign keys."""
+type _Readings = dict[str, str] | Callable[[list[tuple[str, str]]], dict[str, str]]
+
+
+def _read_census(metadata: object, searches: dict[str, str], readings: _Readings, *,
+                 expected_modules: list[str]) -> tuple[dict[str, dict[str, Any]], dict[str, str]]:
+    """Discover queries and classify one immutable graph under the same complete schema check."""
     try:
-        return _census(metadata, searches, readings, expected_modules=expected_modules)
+        value = validate_schema(metadata)
+        targets = _reading_targets(value)
+        if callable(readings):
+            readings = readings(targets.copy())
+        return _census(value, searches, readings, targets=targets, expected_modules=expected_modules), readings
     except (KeyError, IndexError, TypeError, RecursionError) as error:
         raise CensusError("incomplete or unsupported native census graph") from error
+
+
+def census(metadata: object, searches: dict[str, str], readings: _Readings, *,
+           expected_modules: list[str]) -> dict[str, dict[str, Any]]:
+    """Check supplied readings or collect them for the exact validated targets."""
+    return _read_census(metadata, searches, readings, expected_modules=expected_modules)[0]
 
 
 def _control_copy(value: dict[str, Any], table: str) -> dict[str, Any]:
@@ -1317,11 +1328,11 @@ def _control_copy(value: dict[str, Any], table: str) -> dict[str, Any]:
     return value | {table: copy.deepcopy(value[table])}
 
 
-def qualify_controls(metadata: object, searches: dict[str, str], readings: dict[str, str], *,
+def qualify_controls(metadata: object, searches: dict[str, str], readings: _Readings, *,
                      positive_check: Callable[[dict[str, dict[str, Any]]], None] | None = None) -> dict[str, Any]:
     """Replay adapter controls and expose the accepted census for a read-only positive join."""
     expected_roots = ["CensusControls", "SailStdpp.TypeCasts", "SailStdpp.State_monad"]
-    all_accepted = census(metadata, searches, readings, expected_modules=expected_roots)
+    all_accepted, readings = _read_census(metadata, searches, readings, expected_modules=expected_roots)
     value = cast("dict[str, Any]", metadata)  # The complete public census boundary succeeded without mutation.
     accepted = all_accepted["CensusControls"]
     modules = accepted["modules"]
