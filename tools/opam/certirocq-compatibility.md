@@ -1,9 +1,10 @@
 # CertiRocq compatibility qualification
 
-The Wasm oracle's next prover candidate is Rocq 9.3.0, the proof switch's
-current release. The production oracle stays at its qualified snapshot until
-the acceptance below holds. CertiRocq builds and checks remain local under
-the [instrument-route contract](../ci/README.md#instrument-switch-route).
+The compatibility trial below used Rocq 9.3.0. The proof gate now uses
+9.3.1. The production CertiRocq switch stays on 9.1.1. The
+[hosted oracle checks](../wasm-oracle/README.md#hosted-oracle-qualification)
+and [private comparison](../wasm-oracle/README.md#private-target-qualification)
+exercise that release independently of the deferred 9.3 port.
 
 ## Upstream assessment
 

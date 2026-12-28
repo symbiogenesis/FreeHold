@@ -139,13 +139,13 @@
     {
       "id": "quickchick_7",
       "tool": "QuickChick",
-      "subject": "the pinned commit",
+      "subject": "the released version",
       "reviewed": [
-        "3d4d6c0e9f72172a9f0b26db61c5496ec8e0f568"
+        "2.2.1"
       ],
       "owners": [
         {
-          "kind": "opam-pin",
+          "kind": "opam",
           "path": "tools/opam/quickchick.lock",
           "key": "coq-quickchick"
         }
@@ -153,16 +153,16 @@
     },
     {
       "id": "coq_simple_io_8",
-      "tool": "coq-simple-io",
-      "subject": "the pinned commit",
+      "tool": "rocq-simple-io",
+      "subject": "the released version",
       "reviewed": [
-        "d035c0a85f0bde4ad56c31a9fa9ef3cb5e8d0f18"
+        "1.12.0"
       ],
       "owners": [
         {
-          "kind": "opam-pin",
+          "kind": "opam",
           "path": "tools/opam/quickchick.lock",
-          "key": "coq-simple-io"
+          "key": "rocq-simple-io"
         }
       ]
     },
@@ -1498,7 +1498,7 @@
       "tool": "OCaml compiler",
       "subject": "the contained compiler switch's compiler",
       "reviewed": [
-        "4.14.4"
+        "4.14.5"
       ],
       "owners": [
         {
@@ -1514,9 +1514,15 @@
       "subject": "the tags read",
       "reviewed": [
         "4.14.4",
+        "4.14.5",
         "5.4.1"
       ],
       "owners": [
+        {
+          "kind": "opam",
+          "path": "tools/opam/contained-compiler.lock",
+          "key": "ocaml-base-compiler"
+        },
         {
           "kind": "opam",
           "path": "tools/opam/sail.lock",
@@ -2112,7 +2118,7 @@
     "",
     "**Each GitHub Action runs at the revision its row reviewed.** Every workflow `uses:` line names the action's full commit with its release in a comment: a floating tag, or a release tag outside GitHub's immutable releases, can move under a reviewed row, and a full commit cannot. K-118 compares each reference with its structured action review and generates the row and licence URL from that identity. It also holds workflow analyzer rows to the locks or scripts that install them. A new action or release needs its license read and its reviewed identity declared before a workflow runs it.",
     "",
-    "**QuickChick.** Provisioning imports the [qualified QuickChick snapshot](tools/opam/quickchick.lock) from its passing hosted run. The [opam guide](tools/opam/README.md#rocq-dependency-refresh) records the candidate and its adoption criteria. QuickChick's and `coq-simple-io`'s licences were read at their qualified commits on 2026-09-30. Released `coq-ext-lib` ${the_section_s_paragraphs_121_0}'s licence was read on 2026-10-06. QuickChick's `LICENSE`, blob `5d159d5fc2fee360ec9381bc8dcef0e8f4c94ae7` and SHA-256 `6010f188d0030246256c850749c34754b1014a5171316173258530d515965031`, is the MIT License and credits Maxime Dénès, Catalin Hritcu, Leonidas Lampropoulos and Zoe Paraskevopoulou, copyright 2014. `coq-simple-io`'s `LICENSE`, blob `931983b2d74323c26bd1f38f8f6ee376923ff794` and SHA-256 `1b4f292e1d0dd5bc383a146f9234f382f8bf7533b56d26af0ed37046d07fd69d`, is the MIT grant, copyright 2018-2022 Li-yao Xia and Yishuai Li. `coq-ext-lib`'s [${the_section_s_paragraphs_122_0} LICENSE](https://github.com/rocq-community/coq-ext-lib/blob/dd32f1c56f41d699ed2ffd4193a876c87fc44926/LICENSE), blob `3ac855e52eec1323cd2d311404683abd3176466d` and SHA-256 `0b29ddb1e8bcd044cc74aaa8f6de8502f687013ebbc9a7dc788d1c726fb9e5c6`, is the BSD 2-Clause License, copyright 2013 Gregory M. Malecha. The opam metadata at each selected source declares the same terms. No source of the three, nor anything compiled from them, is distributed here.",
+    "**QuickChick.** Provisioning imports the [qualified QuickChick snapshot](tools/opam/quickchick.lock) from its passing hosted run. The [opam guide](tools/opam/README.md#rocq-dependency-refresh) records the qualification criteria. The verified QuickChick and `rocq-simple-io` releases contain the same MIT licences as the original source pins. Released `coq-ext-lib` ${the_section_s_paragraphs_121_0}'s licence was read on 2026-10-06. QuickChick's `LICENSE`, blob `5d159d5fc2fee360ec9381bc8dcef0e8f4c94ae7` and SHA-256 `6010f188d0030246256c850749c34754b1014a5171316173258530d515965031`, is the MIT License and credits Maxime Dénès, Catalin Hritcu, Leonidas Lampropoulos and Zoe Paraskevopoulou, copyright 2014. `rocq-simple-io`'s `LICENSE`, blob `931983b2d74323c26bd1f38f8f6ee376923ff794` and SHA-256 `1b4f292e1d0dd5bc383a146f9234f382f8bf7533b56d26af0ed37046d07fd69d`, is the MIT grant, copyright 2018-2022 Li-yao Xia and Yishuai Li. `coq-ext-lib`'s [${the_section_s_paragraphs_122_0} LICENSE](https://github.com/rocq-community/coq-ext-lib/blob/dd32f1c56f41d699ed2ffd4193a876c87fc44926/LICENSE), blob `3ac855e52eec1323cd2d311404683abd3176466d` and SHA-256 `0b29ddb1e8bcd044cc74aaa8f6de8502f687013ebbc9a7dc788d1c726fb9e5c6`, is the BSD 2-Clause License, copyright 2013 Gregory M. Malecha. The opam metadata at each selected source declares the same terms. No source of the three, nor anything compiled from them, is distributed here.",
     "",
     "**Lowering stack.** Rupicola, Bedrock2, its compiler, and coqutil use MIT at their respective `LICENSE` files. `coq-riscv.${the_section_s_paragraphs_123_0}` uses BSD-3-Clause in `LICENSE.txt`, copyright 2017-2018 MIT, where MIT names the institution. [The lowering snapshot](tools/opam/rupicola.lock) fixes OCaml ${the_section_s_paragraphs_124_0}, Rocq ${the_section_s_paragraphs_125_0}, and the compatibility packages. No `run.py` command invokes this stack. [regenerate.py](tools/bedrock2-lowering/regenerate.py) is run manually; [DIGESTS.md](tools/bedrock2-lowering/DIGESTS.md) records its output digest and size. Emitted C includes Bedrock2's load-and-store preamble and stays outside the repository.",
     "",
@@ -2155,7 +2161,7 @@
       "id": "Node.js",
       "tool": "Node.js",
       "license": "`MIT`, with dependency notices in the upstream `LICENSE`",
-      "standing": "Runs the host-side Wasm oracle. [The runtime helper](tools/wasm-oracle/node.sh) pins its release, verifies the official archive hash, and installs it under a versioned project prefix. The upstream `LICENSE` at `v${node_js_1_0}`, blob `5987b4664195746b91e21677f5b68defebab86fc`, SHA-256 `1566d3e45ef9276ddbf693d9eb7e4fa60d25261c13f9feebb800158294d88cc8`, was read at [the release commit](https://github.com/nodejs/node/blob/941629326e97614302fbb7094fc4881da338ca26/LICENSE). The bundled notices update the Unicode copyright years and identify zlib 1.4. No Node.js source or binary is redistributed here. The full component comparison remains pending.",
+      "standing": "Runs the independent Wasm comparison and Docker smoke checks. [The runtime helper](tools/wasm-oracle/node.sh) pins its release, verifies the official archive hash, and installs it under a versioned project prefix. The upstream `LICENSE` at `v${node_js_1_0}`, blob `5987b4664195746b91e21677f5b68defebab86fc`, SHA-256 `1566d3e45ef9276ddbf693d9eb7e4fa60d25261c13f9feebb800158294d88cc8`, was read at [the release commit](https://github.com/nodejs/node/blob/941629326e97614302fbb7094fc4881da338ca26/LICENSE). The bundled notices update the Unicode copyright years and identify zlib 1.4. No Node.js source or binary is redistributed here.",
       "reviews": [
         "node_js_1"
       ]
@@ -2164,7 +2170,7 @@
       "id": "wasmtime",
       "tool": "Wasmtime",
       "license": "`Apache-2.0 WITH LLVM-exception`",
-      "standing": "The [optional Wasm oracle trial](tools/wasm-oracle/README.md#wasmtime-trial) runs [Wasmtime ${wasmtime_0}](https://pypi.org/project/wasmtime/${wasmtime_0}/) under the locked Linux `wasm` group. On 2026-12-27 the x86_64 and aarch64 manylinux wheels' `LICENSE` files matched (SHA-256 `268872b9816f90fd8e85db5a28d33f8150ebb8dd016653fb39ef1f94f2686bc5`), including the LLVM exceptions. Each wheel bundles a native library. No binding, runtime or wheel is distributed here.",
+      "standing": "The [native Wasm oracle](tools/wasm-oracle/README.md#wasmtime-trial) runs [Wasmtime ${wasmtime_0}](https://pypi.org/project/wasmtime/${wasmtime_0}/) under the locked Linux `wasm` group. On 2026-12-27 the x86_64 and aarch64 manylinux wheels' `LICENSE` files matched (SHA-256 `268872b9816f90fd8e85db5a28d33f8150ebb8dd016653fb39ef1f94f2686bc5`), including the LLVM exceptions. Each wheel bundles a native library. No binding, runtime or wheel is distributed here.",
       "reviews": [
         "wasmtime"
       ]
@@ -2234,16 +2240,16 @@
       "id": "QuickChick",
       "tool": "QuickChick",
       "license": "`MIT`",
-      "standing": "Gallina input generator in the qualified switch at commit `${quickchick_7_0}`.",
+      "standing": "Gallina input generator in the qualified switch at release `${quickchick_7_0}`.",
       "reviews": [
         "quickchick_7"
       ]
     },
     {
-      "id": "coq-simple-io",
-      "tool": "coq-simple-io",
+      "id": "rocq-simple-io",
+      "tool": "rocq-simple-io",
       "license": "`MIT`",
-      "standing": "QuickChick's IO library in the qualified switch at commit `${coq_simple_io_8_0}`.",
+      "standing": "QuickChick's IO library in the qualified switch at release `${coq_simple_io_8_0}`.",
       "reviews": [
         "coq_simple_io_8"
       ]
@@ -2252,7 +2258,7 @@
       "id": "coq-ext-lib",
       "tool": "coq-ext-lib",
       "license": "`BSD-2-Clause`",
-      "standing": "The library of definitions QuickChick and `coq-simple-io` build on, in their switch, at released version **${coq_ext_lib_9_0}**.",
+      "standing": "The library of definitions QuickChick and `rocq-simple-io` build on, in their switch, at released version **${coq_ext_lib_9_0}**.",
       "reviews": [
         "coq_ext_lib_9"
       ]
@@ -2542,7 +2548,7 @@
       "id": "OCaml compiler",
       "tool": "OCaml compiler",
       "license": "`LGPL-2.1` with the OCaml static-linking exception",
-      "standing": "Builds every switch: ${ocaml_compiler_105_0} in the Sail, proof, QuickChick and lowering snapshots and ${ocaml_compiler_106_0} in the CertiRocq oracle switch and ${ocaml_compiler_107_0} in the contained compiler switch. `LICENSE`, blob `3666ebe155665210b1d8478e788aa3f3e327d39e`, SHA-256 `65f47d3bf5a921011ac7fa30f23d54f9dffbe7683921eeb116d5ce8dc26ff0c1`, byte-identical at the `${ocaml_compiler_108_1}` and `${ocaml_compiler_108_0}` tags; the latter archive is verified by opam under SHA-256 `71415c000ebfce604defafaa584ab5ed10ad81ff180897db4e6fea8dac6e4b0d`. The license installed by each switch puts the files marked \"Copyright INRIA\" under LGPL version 2.1, with an exception permitting a linked executable under terms of the linker's choice; source headers name version 2.1, and opam metadata declares `LGPL-2.1-or-later WITH OCaml-LGPL-linking-exception`. The [Q39 license receipt](docs/implementation/evidence/q39-20261010-license-readings.json) binds the selected archive instruments. No compiler, runtime or executable built with it is distributed here.",
+      "standing": "Builds every switch: ${ocaml_compiler_105_0} in the Sail, proof, QuickChick and lowering snapshots and ${ocaml_compiler_106_0} in the CertiRocq oracle switch and ${ocaml_compiler_107_0} in the contained compiler switch. `LICENSE`, blob `3666ebe155665210b1d8478e788aa3f3e327d39e`, SHA-256 `65f47d3bf5a921011ac7fa30f23d54f9dffbe7683921eeb116d5ce8dc26ff0c1`, is byte-identical at tags `${ocaml_compiler_108_2}`, `${ocaml_compiler_108_1}` and `${ocaml_compiler_108_0}`. The contained compiler uses the opam archive with SHA-256 `608c30e5b97fc4568741db8e5e674a5a081ef08a3c4d17172deb1dc6c8825037`. The license installed by each switch puts the files marked \"Copyright INRIA\" under LGPL version 2.1, with an exception permitting a linked executable under terms of the linker's choice; source headers name version 2.1, and opam metadata declares `LGPL-2.1-or-later WITH OCaml-LGPL-linking-exception`. The [Q39 license receipt](docs/implementation/evidence/q39-20261010-license-readings.json) binds the selected archive instruments. No compiler, runtime or executable built with it is distributed here.",
       "reviews": [
         "ocaml_compiler_105",
         "ocaml_compiler_106",

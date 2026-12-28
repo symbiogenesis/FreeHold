@@ -150,8 +150,12 @@ def _producer_receipts() -> None:
         root = Path(name)
         simulator, path, focused = test_simulator_build.fixture(root)
         compiler = compiler_fixture.create(root)
-        with (patch.object(recipe, "ROOT", root),
-              patch.object(recipe, "COMPILER_SHA256", receipts.digest(compiler))):
+        check = root / recipe.Q45_BUILD
+        receipts.write(check, {"provenance": compiler_provenance.read(compiler, root / compiler_provenance.LOCK)[0],
+                               "qualified_receipt": receipts.digest(compiler.parent / "build-result.json"),
+                               "build_inputs": receipts.digest(compiler.parent / "build-inputs.json"),
+                               "native_export": receipts.digest(root / compiler_provenance.LOCK)})
+        with (patch.object(recipe, "ROOT", root), patch.object(recipe, "Q45_BUILD_SHA256", receipts.digest(check))):
             ensure(recipe.accepted_compiler(compiler)[0]["build_receipt"] == "present",
                    "HELLO refused its complete locked compiler")
             result_path = compiler.parent / "build-result.json"
@@ -175,8 +179,8 @@ def _producer_receipts() -> None:
         try:
             recipe.accepted_compiler(wrong)
         except ValueError as err:
-            ensure("Q39's locked rebuilt executable" in str(err),
-                   "HELLO's wrong-compiler diagnostic does not name the Q39 rebuild")
+            ensure("sealed Q45 build 1" in str(err),
+                   "HELLO's wrong-compiler diagnostic does not name the Q45 rebuild")
         else:
             raise AssertionError("HELLO accepted another compiler")
         with (patch.object(receipts, "inputs", side_effect=test_simulator_build._inputs),
@@ -238,7 +242,7 @@ def _candidate_mode() -> None:
                               ("export", True, "--export"), ("model_snapshot", None, "--model-snapshot"),
                               ("simulator", "sim", "--model-snapshot"),
                               ("model_receipt", "test", "--model-snapshot"),
-                              ("q45_candidate", False, "Q39 requires"),
+                              ("q45_candidate", False, "ordinary reproduction requires"),
                               ("config", "two/compcert.ini", "configuration")):
         with patch.object(args, key, value):
             _refuses(lambda: recipe.check_mode(args), error)
@@ -254,9 +258,7 @@ def _candidate_seal() -> None:
     with tempfile.TemporaryDirectory(prefix="vos-hello-q45-") as name:
         root = Path(name).resolve()
         compiler = compiler_fixture.create(root)
-        lock = root / recipe.Q45_LOCK
-        lock.parent.mkdir(parents=True)
-        lock.write_bytes((root / compiler_provenance.LOCK).read_bytes())
+        lock = root / compiler_provenance.LOCK
         result = compiler.parent / "build-result.json"
         manifest = compiler.parent / "build-inputs.json"
         check = root / recipe.Q45_BUILD
@@ -266,10 +268,9 @@ def _candidate_seal() -> None:
                                "native_export": receipts.digest(lock)})
         with (patch.object(recipe, "ROOT", root), patch.object(recipe, "Q45_BUILD_SHA256", receipts.digest(check))):
             def read() -> object:
-                return recipe.accepted_compiler(compiler, candidate=True)
+                return recipe.accepted_compiler(compiler)
 
             read()
-            _refuses(lambda: recipe.accepted_compiler(compiler), "Q39")
             for path in (result, manifest, check, lock):
                 original = path.read_bytes()
                 path.write_bytes(original + b"\n")
