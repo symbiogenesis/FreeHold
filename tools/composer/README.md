@@ -1040,9 +1040,13 @@ trap save, retirement, supervisor restoration and the final storage
 transfer from the assembled instructions. The
 [storage reader](../vos/roster_wiring.py#storage_sites) checks the
 switcher's grants against separate role constraints for the two banks,
-crypto stack, fixture and readiness reply. It follows the slot selection,
-sealed callbacks and exit scrubs through the transfer to the copy
-switcher. The rebuild and fresh capture check sentry cursors against
+crypto stack, fixture and readiness reply. It decodes the client import
+instructions and checks the resulting return addresses against the
+switcher's caller checks. Both callback paths must select the declared
+slot and operation, narrow their arguments and reach the same frame
+push. The reader follows the call through return checks, stack and frame
+clearing, client restoration and transfer to the copy switcher.
+The rebuild and fresh capture check sentry cursors against
 the compiled symbols. The historical ELF exports only the crypto
 readiness entry. Its other crypto and callback targets need the rebuild
 for that comparison.

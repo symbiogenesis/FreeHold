@@ -25,21 +25,6 @@ type Sites = list[dict[str, int | str]]
 type Arguments = dict[int, int | str]
 
 
-def _address(reader: GrantReader, register: int) -> int:
-    """Reconstruct a PC-relative address from both instructions at the use site."""
-    start = reader.pc
-    op, args = reader.word()
-    if op != "auipcc" or args[0] != register:
-        raise ValueError(f"{reader.location()}: expected address in c{register}")
-    reader.pc += 4
-    op, args_low = reader.word()
-    if op != "cincoffsetimm":
-        raise ValueError(f"{reader.location()}: missing offset in address")
-    low = args_low[-1]
-    reader.expect("cincoffsetimm", register, register, low)
-    return start + (args[1] << 12) + low
-
-
 def _read(section: image.FixedSection) -> GrantReader:
     return GrantReader(section.addr, encoding_sites.inspect_text(section.data, section.addr, {}))
 
@@ -100,7 +85,7 @@ def _bootstrap(reader: GrantReader, switch: image.FixedSection, user: image.Fixe
 
     def data(name: str, reg: int, slot: str) -> None:
         grant = grants[name]
-        if _address(reader, 5) != grant.base:
+        if roster_wiring._address(reader, 5) != grant.base:
             raise ValueError(f"{reader.location()}: {name} base differs")
         reader.expect("cgetaddr", 5, 5)
         reader.expect("csetaddr", reg, 4, 5)
@@ -109,11 +94,11 @@ def _bootstrap(reader: GrantReader, switch: image.FixedSection, user: image.Fixe
         emit(name, grant, reg, {1: 2, 2: 6, 9: 0xfe}[grant.permissions], slot)
 
     def code(name: str, section: image.FixedSection, mask: int, slot: str, *, sealed: bool) -> None:
-        if _address(reader, 7) != section.addr:
+        if roster_wiring._address(reader, 7) != section.addr:
             raise ValueError(f"{reader.location()}: {name} code base differs")
         reader.literal(5, len(section.data), name + " extent")
         reader.expect("csetbounds", 7, 7, 5)
-        cursor = _address(reader, 5)
+        cursor = roster_wiring._address(reader, 5)
         reader.expect("cgetaddr", 5, 5)
         reader.expect("csetaddr", 7, 7, 5)
         grant = _Grant(section.addr, len(section.data), {0x102: 10, 0x9cb: 29, 0x9ca: 13}[mask],
@@ -154,30 +139,10 @@ def _bootstrap(reader: GrantReader, switch: image.FixedSection, user: image.Fixe
     return sites, cursors
 
 
-def _guard(reader: GrantReader, slot: int, expected: int, refuse: int) -> None:
-    reader.expect("ld", 7, slot, 31)
-    reader.literal(5, expected, "protected state")
-    reader.expect("bne", 7, 5, refuse)
-
-
-def _caller(reader: GrantReader, index: int, link: int, refuse: int) -> None:
-    reader.expect("cspecialrw", 31, dialect.SCRS["mtdc"], 0)
-    for slot, value in ((0, 0), (8, 1), (16, index), (304, 0)):
-        _guard(reader, slot, value, refuse)
-    reader.expect("lc", 7, 32, 31)
-    reader.expect("bne", 2, 7, refuse)
-    reader.expect("cgettag", 7, 2)
-    reader.expect("beq", 7, 0, refuse)
-    reader.literal(7, link, "client continuation")
-    reader.expect("bne", 1, 7, refuse)
-    reader.expect("cgettag", 7, 1)
-    reader.expect("beq", 7, 0, refuse)
-
-
 def _edge(reader: GrantReader, index: int, link: int, signature: Arguments, refuse: int,
           stack: int) -> int:
     reader.literal(6, index, "edge selector")
-    _caller(reader, index, link, refuse)
+    roster_wiring._caller(reader, index, link, refuse)
     for reg, value in sorted(signature.items()):
         reader.expect("cgettag", 7, reg)
         reader.expect("beq" if isinstance(value, str) else "bne", 7, 0, refuse)
@@ -199,7 +164,7 @@ def _edge(reader: GrantReader, index: int, link: int, signature: Arguments, refu
     for reg, value in sorted(signature.items()):
         reader.expect("sc" if isinstance(value, str) else "sd", reg, 8 * reg, 30)
     roster_wiring._scrub(reader, 2, stack)
-    local = _address(reader, 7)
+    local = roster_wiring._address(reader, 7)
     reader.literal(5, 0xffe, "local link mask")
     reader.expect("candperm", 7, 7, 5)
     reader.expect("cjalr", 0, 7, 0)
@@ -219,7 +184,7 @@ def _edge(reader: GrantReader, index: int, link: int, signature: Arguments, refu
     reader.expect("cspecialrw", 31, dialect.SCRS["mtdc"], 0)
     for slot, expected in ((0, 1), (8, 2), (16, index), (304, 2), (272, index),
                            (280, 1), (288, 2), (296, 1)):
-        _guard(reader, slot, expected, refuse)
+        roster_wiring._guard(reader, slot, expected, refuse)
     reader.expect("cgettag", 7, 10)
     reader.expect("bne", 7, 0, refuse)
     reader.expect("cincoffsetimm", 30, 31, 256)
@@ -334,7 +299,7 @@ def inspect(sections: tuple[image.FixedSection, ...], exports: dict[str, int], t
                       "call": call, "return": call + 4, "target": cursors[name]})
     if reader.pc != cursors["done"]:
         raise ValueError("unexpected copy completion cursor")
-    _caller(reader, len(CALLS), links[-1], refuse)
+    roster_wiring._caller(reader, len(CALLS), links[-1], refuse)
     _terminal(reader, cursors["trap"], refuse, grants)
     _finish(reader, switch)
     return {"grants": sites, "edges": edges, "refusal": refuse, "trap": cursors["trap"],

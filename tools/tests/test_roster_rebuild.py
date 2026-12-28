@@ -136,11 +136,29 @@ def _storage() -> None:
             (encoded("sc", 7, 136, 31), encoded("sc", 7, 96, 31), "expected ('sc'"),
             (encoded("lc", 13, 112, 6), encoded("lc", 13, 120, 6), "expected ('lc'"),
             (encoded("cclear", 0, 0x837b), encoded("cclear", 0, 0x037b), "expected ('cclear'"),
+            (encoded("addiw", 7, 0, 39), encoded("addiw", 7, 0, 40), "payload length"),
+            (encoded("addiw", 7, 0, 164), encoded("addiw", 7, 0, 165), "receipt length"),
+            (encoded("csetbounds", 12, 12, 13), encoded("csetbounds", 12, 12, 6), "expected ('csetbounds'"),
+            (encoded("cgetlen", 5, 14), encoded("cgetlen", 5, 12), "expected ('cgetlen'"),
+            (encoded("lc", 7, 56, 31), encoded("lc", 7, 48, 31), "expected ('lc'"),
+            (encoded("sc", 7, 64, 30), encoded("sc", 7, 56, 30), "expected ('sc'"),
+            (encoded("cclear", 0, 0x83f9), encoded("cclear", 0, 0x83f1), "expected ('cclear'"),
+            (encoded("lc", 1, 8, 30), encoded("lc", 1, 64, 30), "expected ('lc'"),
             (encoded("lc", 2, 168, 31), encoded("lc", 2, 128, 31), "expected ('lc'"),
             (encoded("cclear", 0, 0xfb3d), encoded("cclear", 0, 0x7b3d), "expected ('cclear'"),
     ):
         ensure(switch.data.count(old) == 1, "ambiguous storage mutation")
         _refuse(partial(check, switch.data.replace(old, new)), reason)
+    client = next(s for s in sections if s.name == ".storage.client")
+    for old, new, reason in (
+            (encoded("lc", 5, 8, 2), encoded("lc", 5, 0, 2), "expected ('lc'"),
+            (encoded("sc", 1, 32, 5), encoded("sc", 1, 40, 5), "expected ('sc'"),
+            (encoded("lc", 2, 40, 2), encoded("lc", 2, 32, 2), "expected ('lc'"),
+    ):
+        code = client.data.replace(old, new, 1)
+        ensure(code != client.data, "missing client control")
+        changed = tuple(replace(s, data=code) if s is client else s for s in sections)
+        _refuse(partial(roster_wiring.storage_sites, changed, tohost=layout.tohost, binding=binding), reason)
     ensure(check(switch.data) == sites, "changed storage grant witnesses after controls")
 
 

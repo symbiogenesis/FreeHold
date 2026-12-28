@@ -14,10 +14,12 @@ from vos import (
     copy_activation,
     dialect,
     encoding_sites,
+    holdfast_packet_caller,
     image,
     lifecycle_target,
     supervisor_context,
 )
+from vos.composition_copy_activation import _Grant
 from vos.scalar_wiring import GrantReader
 
 
@@ -102,6 +104,44 @@ def stages(record: dict[str, Any], supervisor: image.FixedSection) -> None:
         last = window["close_order"]
 
 
+def _address(reader: GrantReader, register: int) -> int:
+    """Reconstruct a PC-relative address from both instructions at the use site."""
+    start = reader.pc
+    op, args = reader.word()
+    if op != "auipcc" or args[0] != register:
+        raise ValueError(f"{reader.location()}: expected address in c{register}")
+    reader.pc += 4
+    op, args_low = reader.word()
+    if op != "cincoffsetimm":
+        raise ValueError(f"{reader.location()}: missing offset in address")
+    low = args_low[-1]
+    reader.expect("cincoffsetimm", register, register, low)
+    return start + (args[1] << 12) + low
+
+
+def _guard(reader: GrantReader, slot: int, expected: int, refuse: int) -> None:
+    reader.expect("ld", 7, slot, 31)
+    reader.literal(5, expected, "protected state")
+    reader.expect("bne", 7, 5, refuse)
+
+
+def _caller(reader: GrantReader, index: int | None, link: int, refuse: int) -> None:
+    reader.expect("cspecialrw", 31, dialect.SCRS["mtdc"], 0)
+    _guard(reader, 0, 0, refuse)
+    _guard(reader, 8, 1, refuse)
+    if index is not None:
+        _guard(reader, 16, index, refuse)
+    _guard(reader, 304, 0, refuse)
+    reader.expect("lc", 7, 32, 31)
+    reader.expect("bne", 2, 7, refuse)
+    reader.expect("cgettag", 7, 2)
+    reader.expect("beq", 7, 0, refuse)
+    reader.literal(7, link, "client continuation")
+    reader.expect("bne", 1, 7, refuse)
+    reader.expect("cgettag", 7, 1)
+    reader.expect("beq", 7, 0, refuse)
+
+
 def _scrub(reader: GrantReader, register: int, size: int) -> None:
     reader.literal(5, size // 8, "cleared words")
     loop = reader.pc
@@ -109,6 +149,151 @@ def _scrub(reader: GrantReader, register: int, size: int) -> None:
     reader.expect("cincoffsetimm", register, register, 8)
     reader.expect("addi", 5, 5, -1)
     reader.expect("bne", 5, 0, loop)
+
+
+def _resident_links(client: image.FixedSection, symbols: dict[str, tuple[str, int]] | None) -> list[int]:
+    """Recover each continuation from the [client adapter](../../components/storage/test/resident_imports.s)."""
+    base = client.addr
+    end = base + 104
+    reader = GrantReader(base, encoding_sites.inspect_text(client.data[:end - base], base, {}))
+    reader.literal(5, 32768, "resident stack")
+    reader.expect("cincoffset", 2, 2, 5)
+    op, args = reader.word()
+    if op != "cjal" or not end <= args[1] < base + len(client.data) or args[1] % 4:
+        raise ValueError("invalid resident C entry")
+    reader.expect("cjal", 1, args[1])
+    reader.expect("cgetbase", 5, 2)
+    reader.expect("csetaddr", 2, 2, 5)
+    reader.expect("lc", 5, 16, 2)
+    reader.expect("cjalr", 1, 5, 0)
+    stop = reader.pc
+    reader.expect("ebreak")
+    resumes = []
+    for index, role in enumerate(("binding", "digest")):
+        reader.expect("cgetbase", 5, 2)
+        reader.expect("csetaddr", 5, 2, 5)
+        reader.expect("sc", 1, 32, 5)
+        reader.expect("sc", 2, 40, 5)
+        reader.expect("cmove", 2, 5)
+        reader.expect("lc", 5, 8 * index, 2)
+        reader.expect("cjalr", 1, 5, 0)
+        resumes.append(reader.pc)
+        if symbols is not None and symbols.get("storage.client.resume_" + role) != (client.name, reader.pc):
+            raise ValueError(f"{role} client resume symbol differs")
+        if index == 0:
+            reader.expect("cjal", 0, end - 12)
+    reader.expect("lc", 1, 32, 2)
+    reader.expect("lc", 2, 40, 2)
+    reader.expect("cjalr", 0, 1, 0)
+    if reader.pc != end:
+        raise ValueError("unexpected resident import extent")
+    return [_Grant(base, len(client.data), 10, pc, holdfast_packet_caller._BACKWARD).bits()
+            for pc in (*resumes, stop)]
+
+
+def _narrow(reader: GrantReader, register: int, size_reg: int, mask: int, refuse: int) -> None:
+    reader.expect("csetbounds", register, register, size_reg)
+    reader.literal(5, mask, "argument mask")
+    reader.expect("candperm", register, register, 5)
+    reader.expect("cgettag", 5, register)
+    reader.expect("beq", 5, 0, refuse)
+    reader.expect("cgetlen", 5, register)
+    reader.expect("bne", 5, size_reg, refuse)
+
+
+def _callbacks(reader: GrantReader, edges: list[int], links: list[int], refuse: int,
+               stack_bytes: int, switch: image.FixedSection, symbols: dict[str, tuple[str, int]] | None) -> None:
+    """Check both entry paths before accepting the common crypto call and restore."""
+    def site(name: str) -> None:
+        if symbols is not None and symbols.get("storage.switch." + name) != (switch.name, reader.pc):
+            raise ValueError(f"storage {name} instruction differs from compiled symbol")
+
+    targets = []
+    for index in range(2):
+        if reader.pc != edges[index]:
+            raise ValueError("misplaced storage callback")
+        _caller(reader, None, links[index], refuse)
+        reader.expect("cgettag", 7, 11)
+        reader.expect("bne", 7, 0, refuse)
+        reader.expect("ld", 7, 16, 31)
+        reader.expect("bne", 11, 7, refuse)
+        reader.literal(6, 32, "crypto reply bytes")
+        if index == 0:
+            _narrow(reader, 12, 6, 6, refuse)
+            reader.literal(13, 0, "unused length")
+            reader.expect("cmove", 14, 0)
+        else:
+            reader.expect("cgettag", 7, 13)
+            reader.expect("bne", 7, 0, refuse)
+            reader.literal(7, 39, "payload length")
+            reader.expect("beq", 13, 7, reader.pc + 12)
+            reader.literal(7, 164, "receipt length")
+            reader.expect("bne", 13, 7, refuse)
+            _narrow(reader, 12, 13, 2, refuse)
+            _narrow(reader, 14, 6, 6, refuse)
+        reader.literal(6, index, "crypto operation")
+        reader.expect("lc", 7, 48 + 8 * index, 31)
+        op, args = reader.word()
+        if op != "cjal":
+            raise ValueError("missing crypto invocation")
+        targets.append(args[1])
+        reader.expect("cjal", 0, args[1])
+    if targets != [reader.pc, reader.pc]:
+        raise ValueError("crypto paths do not converge at frame push")
+    reader.expect("cincoffsetimm", 30, 31, 256)
+    reader.literal(5, 1, "crypto depth")
+    reader.expect("sd", 5, 0, 31)
+    reader.expect("sc", 2, 0, 30)
+    reader.expect("sc", 1, 8, 30)
+    for offset, reg in ((16, 6), (24, 5), (40, 5), (48, 5)):
+        reader.expect("sd", reg, offset, 30)
+    reader.expect("lc", 2, 24, 31)
+    reader.expect("sc", 2, 56, 30)
+    reader.expect("sc", 7, 64, 30)
+    reader.literal(7, 2, "crypto identity")
+    reader.expect("sd", 7, 32, 30)
+    _scrub(reader, 2, stack_bytes)
+    target = _address(reader, 7)
+    reader.literal(5, 0xffe, "local call mask")
+    reader.expect("candperm", 7, 7, 5)
+    reader.expect("cjalr", 0, 7, 0)
+    if reader.pc != target:
+        raise ValueError("crypto call bypasses phase publication")
+    reader.literal(5, 2, "running")
+    reader.expect("sd", 5, 8, 31)
+    reader.expect("sd", 5, 48, 30)
+    reader.expect("lc", 10, 64, 31)
+    reader.expect("lc", 1, 64, 30)
+    reader.expect("cclear", 0, 0x83f9)
+    reader.expect("cclear", 1, 0xffff)
+    site("call_core")
+    reader.expect("cjalr", 1, 1, 0)
+    site("return_core")
+    reader.expect("cspecialrw", 31, dialect.SCRS["mtdc"], 0)
+    for slot, expected in ((0, 1), (8, 2), (280, 1), (288, 2), (296, 1), (304, 2)):
+        _guard(reader, slot, expected, refuse)
+    reader.expect("cgettag", 7, 10)
+    reader.expect("bne", 7, 0, refuse)
+    reader.expect("cincoffsetimm", 30, 31, 256)
+    reader.literal(5, 3, "returning")
+    reader.expect("sd", 5, 48, 30)
+    reader.expect("sd", 10, 72, 30)
+    reader.expect("lc", 2, 24, 31)
+    _scrub(reader, 2, stack_bytes)
+    reader.expect("lc", 2, 0, 30)
+    reader.expect("lc", 1, 8, 30)
+    reader.expect("ld", 10, 72, 30)
+    _scrub(reader, 30, 256)
+    reader.literal(5, 1, "client identity")
+    reader.expect("sd", 5, 8, 31)
+    reader.expect("sd", 0, 0, 31)
+    reader.expect("cclear", 0, 0xfbf9)
+    reader.expect("cclear", 1, 0xffff)
+    site("restore")
+    reader.expect("cjalr", 0, 1, 0)
+    if reader.pc != edges[2]:
+        raise ValueError("misplaced storage completion edge")
+    _caller(reader, None, links[2], refuse)
 
 
 def storage_sites(sections: tuple[image.FixedSection, ...], *, tohost: int,
@@ -262,8 +447,9 @@ def storage_sites(sections: tuple[image.FixedSection, ...], *, tohost: int,
     reader.expect("cjalr", 0, 7, 0)
     if not reader.pc == edges[0] < edges[1] < edges[2] < trap - 20:
         raise ValueError("storage callbacks misplaced or aliased")
-    # The dynamic observer owns the calls. Decode the slot transition and every exit.
-    reader.pc = trap - 20
+    _callbacks(reader, edges, _resident_links(client, symbols), refuse, len(stack.data), switch, symbols)
+    if reader.pc != trap - 20:
+        raise ValueError("unexpected instructions between client completion and trap")
     finish = refuse + 4
     reader.expect("bne", 10, 0, finish)
     reader.expect("ld", 11, 16, 31)
@@ -295,6 +481,6 @@ def storage_sites(sections: tuple[image.FixedSection, ...], *, tohost: int,
     reader.expect("sd", 10, 0, 7)
     reader.expect("cjal", 0, reader.pc)
     expected = copy_activation.padded(switch.data[:reader.pc - switch.addr], switch.addr)
-    if switch.data != expected.ljust(len(switch.data), b"\0"):
+    if reader.stores or switch.data != expected.ljust(len(switch.data), b"\0"):
         raise ValueError("unexpected instructions after storage switcher halt")
     return sites
