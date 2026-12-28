@@ -1,0 +1,135 @@
+{
+  "build_inputs": "5fe5858085dd18f4c511fd89c03e20e71f0180feb128116eea22862a4270648d",
+  "checks": {
+    "consumer_status": "pending",
+    "flags": [
+      "-ignore-coq-version"
+    ],
+    "hosted_status": "pending",
+    "kernel": [
+      "-bytecode-compiler",
+      "yes"
+    ],
+    "source_bound": true
+  },
+  "compared_to_candidate_1": {
+    "admitted": {
+      "after_count": 62,
+      "after_hash": "6aa5e4670b4b9cd565af8fc1284c396403a1bad1eae1319f5aa3f2e428669218",
+      "before_count": 62,
+      "before_hash": "6aa5e4670b4b9cd565af8fc1284c396403a1bad1eae1319f5aa3f2e428669218",
+      "delta": [],
+      "identical": true
+    },
+    "extraction": {
+      "after_count": 334,
+      "after_hash": "b8533ec54017678b07a5f3396a3aa8ac571794a30e667d0580793613ce269757",
+      "before_count": 334,
+      "before_hash": "b8533ec54017678b07a5f3396a3aa8ac571794a30e667d0580793613ce269757",
+      "delta": [],
+      "identical": true
+    },
+    "matches": {
+      "after_count": 171,
+      "after_hash": "ffced03b42761b3d3934772bf535967650caa40fbb9b0260cab39102687fee7d",
+      "before_count": 171,
+      "before_hash": "ffced03b42761b3d3934772bf535967650caa40fbb9b0260cab39102687fee7d",
+      "delta": [],
+      "identical": true
+    },
+    "names": {
+      "after_count": 171,
+      "after_hash": "d0eb6b0add1bf10a27a89ba0b83d5ec61e300a7f676d4814c355b50a59fa4c9b",
+      "before_count": 171,
+      "before_hash": "d0eb6b0add1bf10a27a89ba0b83d5ec61e300a7f676d4814c355b50a59fa4c9b",
+      "delta": [],
+      "identical": true
+    },
+    "roots": {
+      "after_count": 215,
+      "after_hash": "217356db2d75709f6dff6bd86fe551cd7ac16d64899c63f0b9793904e6ef2cb7",
+      "before_count": 215,
+      "before_hash": "217356db2d75709f6dff6bd86fe551cd7ac16d64899c63f0b9793904e6ef2cb7",
+      "delta": [],
+      "identical": true
+    }
+  },
+  "compared_to_qual_v2_1": {
+    "admitted": {
+      "after_count": 62,
+      "after_hash": "6aa5e4670b4b9cd565af8fc1284c396403a1bad1eae1319f5aa3f2e428669218",
+      "before_count": 62,
+      "before_hash": "6aa5e4670b4b9cd565af8fc1284c396403a1bad1eae1319f5aa3f2e428669218",
+      "delta": [],
+      "identical": true
+    },
+    "extraction": {
+      "after_count": 334,
+      "after_hash": "b8533ec54017678b07a5f3396a3aa8ac571794a30e667d0580793613ce269757",
+      "before_count": 334,
+      "before_hash": "b8533ec54017678b07a5f3396a3aa8ac571794a30e667d0580793613ce269757",
+      "delta": [],
+      "identical": true
+    },
+    "matches": {
+      "after_count": 171,
+      "after_hash": "ffced03b42761b3d3934772bf535967650caa40fbb9b0260cab39102687fee7d",
+      "before_count": 171,
+      "before_hash": "ffced03b42761b3d3934772bf535967650caa40fbb9b0260cab39102687fee7d",
+      "delta": [],
+      "identical": true
+    },
+    "names": {
+      "after_count": 171,
+      "after_hash": "d0eb6b0add1bf10a27a89ba0b83d5ec61e300a7f676d4814c355b50a59fa4c9b",
+      "before_count": 171,
+      "before_hash": "d0eb6b0add1bf10a27a89ba0b83d5ec61e300a7f676d4814c355b50a59fa4c9b",
+      "delta": [],
+      "identical": true
+    },
+    "roots": {
+      "after_count": 215,
+      "after_hash": "217356db2d75709f6dff6bd86fe551cd7ac16d64899c63f0b9793904e6ef2cb7",
+      "before_count": 215,
+      "before_hash": "217356db2d75709f6dff6bd86fe551cd7ac16d64899c63f0b9793904e6ef2cb7",
+      "delta": [],
+      "identical": true
+    }
+  },
+  "controller": "52159b9d44cd4b7fa0b9b4256b1fec956d49ec41ac0dca833751bc9c6e27c5fd",
+  "kernel_assumptions": "27726d2f485e48464a86471087e2e97d476e399aece7205ff1457b55c029608b",
+  "ledger_sha256": "825b9fd5c32e8f4faa6c105d1d8a681ded0a583ac207ca91de7794044716a978",
+  "manifest_sha256": "213daee0a1950fa8530a724598e008a6a21a0a15e2f5093c15492630b51df86c",
+  "native_export": "4e94ef28755025df60e5aedd50d451c486657f411e855cef637c1870a9d5e045",
+  "provenance": {
+    "build_receipt": "present",
+    "compiler_sha256": "6442966665f954aad77312385bd415d2532004ac1eeb10688371917c0364f977",
+    "kind": "fresh clean build with post-compilation pre-query seal and fresh complete kernel audit",
+    "revision": "916797e3d57b71d659f54ef0dbf72927357c543d",
+    "source_count": 571,
+    "toolchain": {
+      "lock_sha256": "4e94ef28755025df60e5aedd50d451c486657f411e855cef637c1870a9d5e045",
+      "menhir": {
+        "executable_sha256": "96e3deb714f4377de2dad70b0583cac2aabaeb881331720075431bddefb25e8e",
+        "package": "menhir",
+        "reported_version": "menhir, version 20260209",
+        "version": "20260209"
+      },
+      "ocaml": {
+        "executable_sha256": "cb3ced763f9c5852ece5845ff3f9b71d0c91f68a5628c6212f8b59dae45a9924",
+        "package": "ocaml-base-compiler",
+        "reported_version": "4.14.5",
+        "version": "4.14.5"
+      },
+      "prover": {
+        "executable_sha256": "fc90bdf18577644ae8a42a2d3713761674d3e28c99e835e5592e70ce1efd1c14",
+        "package": "rocq-core",
+        "reported_version": "The Rocq Prover, version 9.3.1\ncompiled with OCaml 4.14.5",
+        "version": "9.3.1"
+      }
+    }
+  },
+  "qualified_receipt": "102bc4dd620a556381b8c620bcaf42e4096257496eb231d04b7f9dda19cc5dbe",
+  "raw_seal": "45b8b1b8bec66a0accaeb204de17331697645e357a979dacb7adc6190f895f76",
+  "source_archive": "ca34a15d10eae0b6b4215bae444cc399bb43ec1f934a1610936ea1a2574b4d8e"
+}

@@ -148,6 +148,16 @@ def _prefixed_abstractions_fail_closed() -> None:
 
 
 def _kernel_context_is_exact() -> None:
+    ensure(proofaudit.oracle_kernel_context(_KERNEL_HEAD) == [], "the oracle reports no indices")
+    ensure(proofaudit.oracle_kernel_context(_LOADED_AXIOM.removesuffix(_INDICES))
+           == ["Stdlib.Logic.Eqdep.Eq_rect_eq.eq_rect_eq", "M.a"], "loaded oracle axioms omitted")
+    for summary in (KERNEL_CLEAN, _KERNEL_HEAD.replace("positivity is assumed: <none>",
+                                                       "positivity is assumed:\n    M.Bad")):
+        try:
+            proofaudit.oracle_kernel_context(summary)
+        except proofaudit.AuditError:
+            continue
+        raise AssertionError(f"an unsafe or unrecognized oracle context passed: {summary!r}")
     ensure(proofaudit.kernel_context(KERNEL_CLEAN) == [], "a clean summary names no axiom")
     ensure(proofaudit.kernel_context(_LOADED_AXIOM)
            == ["Stdlib.Logic.Eqdep.Eq_rect_eq.eq_rect_eq", "M.a"], "every loaded axiom is named")

@@ -40,7 +40,9 @@ The [oracle bootstrap](../ci/bootstrap_oracle.py) prepares the pinned opam clien
 and the [same reviewed package metadata](../vos/opam_client.py#FROZEN_REPOSITORIES)
 as Guest CI. The native recipe checks the local repository URLs, stamps and
 file digests before import and records the installed recipe and full export
-digests. The [legacy snapshot](../vos/compiler_component.py#legacy_oracle_snapshot)
+digests. Both recipes authenticate the recovered WasmCert and Menhir source
+archives against the original package checksums before opam uses them.
+The [legacy snapshot](../vos/compiler_component.py#legacy_oracle_snapshot)
 still authenticates package versions only. The Docker recipe verifies the
 transferred archive and compares opam's two metadata trees before import.
 
@@ -48,7 +50,8 @@ Both the `linux/amd64` Docker recipe and the native recipe import the same opam
 snapshot. Start at the assigned checkout in the Linux guest and set `lane_root`
 to the absolute guest build directory reported by `run.py worktree list --json`.
 The native build needs the [switch prerequisites](../ci/bootstrap_guest.py#SWITCH_PACKAGES)
-and Clang. Docker requires [named build contexts](https://docs.docker.com/build/concepts/context/#named-contexts).
+and Clang. Both recipes require GNU gzip on the Linux host.
+Docker requires [named build contexts](https://docs.docker.com/build/concepts/context/#named-contexts).
 
 ```console
 $ python3 tools/ci/bootstrap_oracle.py --root "$lane_root/oracle-tools" --docker
@@ -202,6 +205,40 @@ engines must agree at every position for both the fresh positive and mask
 mutant. The candidate then faces the same target, crossed and corruption
 checks as the default runner. A resource refusal or an absent wheel fails
 the trial. This experiment supplies finite host evidence only.
+
+## Hosted oracle qualification
+
+Manually dispatch [wasm-oracle-qualification](../../.github/workflows/wasm-oracle-qualification.yml)
+on `main` to test that revision on Linux x64 and arm64. Each architecture
+builds the qualified switch and the [Q45 candidate](../opam/README.md#rocq-dependency-refresh)
+in separate fresh jobs. Another runner imports the candidate’s frozen export
+into an empty root with `--replay-candidate`. Each replay requires its original
+architecture, revision, verified receipt and byte-identical re-export.
+An independent amd64 Docker job builds the qualified image and runs the demo.
+
+The [native checks](../ci/wasm_oracle_qualification.py#consumers) compile the
+local proof closure, demo, IPC and widened-mask control in each switch.
+Kernel conversion checks the expected Booleans and population size. Node and
+Wasmtime must both print the expected answer and exit with the corresponding
+status. A trap with exit 1 cannot stand in for `false`. The driver records
+each local constant’s type and requires `Print Assumptions` to report it
+closed under the global context. Recursive `coqchk -silent -o` checks the
+roots without admissions and reports dependency axioms separately.
+
+The [join](../ci/wasm_oracle_qualification.py#join) requires identical consumer
+sources, statements, assumptions and kernel axioms across both architectures
+and every stage. It decodes the Node and Wasmtime observations against the
+Gallina population, checks the exact seeded failure and verifies both crossed
+controls and all single-position corruptions. The `oracle-<stage>-<architecture>`
+artifacts retain the switch receipt and export, commands, producer identities,
+kernel results and vectors. Keep these artifacts with the workflow run and
+revision when assessing adoption.
+
+This hosted route runs `compare_component.py --engines-only --trial-wasmtime`.
+Its results carry `target_compared: false`. The
+[contained-compiler comparison](#the-purecap-counterpart-ipc_oraclec-m12f)
+remains a separate acceptance step before changing either the qualified
+snapshot or the default runtime.
 
 ## Keeping the VM under a long build
 
