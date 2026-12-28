@@ -403,10 +403,14 @@ def temporary_query_compiler_argv() -> None:
 
         with patch.dict(route.os.environ, {"TESTED_REVISION": "a" * 40, "GITHUB_SHA": "a" * 40}):
             campaign = route.Campaign(root / "campaign", side, "build")
-            api = SimpleNamespace(parse_search_requests=lambda *_args, **_kwargs: [],
-                reading_targets=lambda _metadata: [], census=lambda *_args, **_kwargs: {
+            def classify(metadata: object, searches: object, readings: route.Readings, *,
+                         expected_modules: list[str]) -> dict[str, Any]:
+                ensure(readings([]) == {}, "no print targets in the empty fixture")
+                return {
                     "SailStdpp.Base": {"symbols": [{"name": "SailStdpp.Base.fixture_symbol", "type": "unit",
-                        "assumptions": [], "claims": []}], "alias_audits": []}})
+                        "assumptions": [], "claims": []}], "alias_audits": []}}
+
+            api = SimpleNamespace(parse_search_requests=lambda *_args, **_kwargs: [], census=classify)
             with patch.object(campaign, "run", side_effect=capture), patch.object(route, "census_api", return_value=api):
                 route.audit_sources(campaign, found, [side / "Base.v"], [])
                 route.freeze_sources(campaign, found, side / "baseline", side / "candidate", [])
@@ -830,9 +834,11 @@ def standalone_native_replay() -> None:
             add(label, ["rocq", "c", *mappings, *route.STRICT, "/host/queries/" + label.replace("-", "_") + ".v"],
                 stdout, stderr, text=text, environment=environment, refusal=refusal)
 
-        def classify(metadata: object, searches: dict[str, str], readings: dict[str, str], *,
+        def classify(metadata: object, searches: dict[str, str], readings: route.Readings | dict[str, str], *,
                      expected_modules: list[str]) -> dict[str, dict[str, Any]]:
             ensure(set(searches) == set(expected_modules), "fixture adapter exact roots")
+            if callable(readings):
+                readings([("module", module) for module in expected_modules])
             result: dict[str, dict[str, Any]] = {module: {"symbols": route.proofaudit.inventory(searches[module], module),
                 "alias_audits": ([{"source_kind": "declaration-alias", "source_id": "native-alias",
                     "exported_spelling": module + ".alias", "audit_query_name": "Foreign.hidden_alias",
@@ -856,12 +862,11 @@ def standalone_native_replay() -> None:
                 for module in expected_modules for index, symbol in enumerate(route.proofaudit.inventory(searches[module], module))]
 
         control_report = {"scope": "adapter-over-native-emitted-evidence", "status": "fixture"}
-        def qualify_controls(metadata: dict[str, Any], searches: dict[str, str], readings: dict[str, str], *,
+        def qualify_controls(metadata: dict[str, Any], searches: dict[str, str], readings: route.Readings, *,
                              positive_check: Callable[[dict[str, dict[str, Any]]], None]) -> dict[str, Any]:
             positive_check(api.census(metadata, searches, readings, expected_modules=metadata["requested_roots"]))
             return deepcopy(control_report)
         api = SimpleNamespace(census=classify, parse_search_requests=requests,
-            reading_targets=lambda metadata: [("module", module) for module in metadata["requested_roots"]],
             qualify_controls=qualify_controls)
         closure_text = "".join(name + " " + version + "\n" for name, version in sorted(route.expected_closure(side, found).items()))
         add("closure", ["list", "--switch=" + route.SWITCH, "--installed", "--short", "--columns=name,version,pin", "--color=never"],
@@ -980,7 +985,7 @@ def standalone_native_replay() -> None:
                 replayed.append(prefix)
                 return graph
 
-            def owned_classification(metadata: object, searches: dict[str, str], readings: dict[str, str], *,
+            def owned_classification(metadata: object, searches: dict[str, str], readings: route.Readings, *,
                                      expected_modules: list[str]) -> dict[str, dict[str, Any]]:
                 graph = OwnedGraph(classify(metadata, searches, readings, expected_modules=expected_modules), metadata)
                 for value in graph.values():
@@ -995,7 +1000,7 @@ def standalone_native_replay() -> None:
                 route.validate_native_qualification(artifact, side, "a" * 40)
             ensure(replayed == ["support", "control"] and all(reference() is None for reference in watched),
                    "both complete replays release their graph, classification and loop-row owners")
-            def missing_control(metadata: object, searches: dict[str, str], readings: dict[str, str], *,
+            def missing_control(metadata: object, searches: dict[str, str], readings: route.Readings, *,
                                 expected_modules: list[str]) -> dict[str, dict[str, Any]]:
                 result = classify(metadata, searches, readings, expected_modules=expected_modules)
                 if "CensusControls" in result:
@@ -1004,7 +1009,7 @@ def standalone_native_replay() -> None:
             with patch.object(api, "census", side_effect=missing_control):
                 refuses(lambda: route.validate_native_qualification(artifact, side, "a" * 40))
 
-            def unbound_control(metadata: object, searches: dict[str, str], readings: dict[str, str], *,
+            def unbound_control(metadata: object, searches: dict[str, str], readings: route.Readings, *,
                                 expected_modules: list[str]) -> dict[str, dict[str, Any]]:
                 result = classify(metadata, searches, readings, expected_modules=expected_modules)
                 if "CensusControls" in result:
@@ -1079,6 +1084,11 @@ def standalone_native_replay() -> None:
                 refuses_rebound({command["streams"]["stderr"]["path"]: b"Warning: rebound diagnostics\n",
                                  command["log"]: b"Warning: rebound diagnostics\n"},
                     lambda row, label=label: next(cmd for cmd in row["commands"] if cmd["label"] == label).update(strict=False))
+            for prefix in ("support", "control"):
+                filename = prefix + "-readings.json"
+                changed = route.load(artifact / filename)
+                changed[next(iter(changed))] = "not the original Print output"
+                refuses_rebound({filename: json.dumps(changed).encode("utf-8")})
             changed_readings: dict[str, bytes] = {}
             for name in ("candidate", "baseline"):
                 command = next(cmd for cmd in record["commands"] if cmd["label"] == "frozen-0-" + name)
@@ -1245,13 +1255,17 @@ def parallel_queries_keep_deterministic_order() -> None:
                 patch.object(route, "_jobs", return_value=4), \
                 patch.object(subprocess, "Popen", side_effect=fake_popen):
             campaign = route.Campaign(root / "campaign", side, "build")
-            api = SimpleNamespace(
-                parse_search_requests=lambda *_args, **_kwargs: [],
-                reading_targets=lambda _metadata: [("module", "SailStdpp." + m) for m in modules],
-                census=lambda *_args, **_kwargs: {
+            def classify(metadata: object, searches: object, readings: route.Readings, *,
+                         expected_modules: list[str]) -> dict[str, Any]:
+                outputs = readings([("module", module) for module in expected_modules])
+                ensure(outputs == {"module:SailStdpp." + m: f"module {m}" for m in modules}
+                       and outputs == route.load(campaign.upload / "support-readings.json"),
+                       "the census gets the original ordered readings retained for independent replay")
+                return {
                     "SailStdpp." + m: {"symbols": [{"name": f"SailStdpp.{m}.sym", "type": "unit",
                                                     "assumptions": [], "claims": []}],
-                                       "alias_audits": []} for m in modules})
+                                       "alias_audits": []} for m in modules}
+            api = SimpleNamespace(parse_search_requests=lambda *_args, **_kwargs: [], census=classify)
             with patch.object(route, "census_api", return_value=api):
                 route.audit_sources(campaign, found, [side / f"{m}.v" for m in modules], [])
                 route.freeze_sources(campaign, found, side / "baseline", side / "candidate", [])

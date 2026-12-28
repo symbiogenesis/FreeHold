@@ -62,17 +62,18 @@ VALUES_LEMMAS_KERNEL_AXIOMS = (
 )
 
 
+type Readings = Callable[[list[tuple[str, str]]], dict[str, str]]
+
+
 class CensusAPI(Protocol):
     def parse_search_requests(self, searches: dict[str, str], *,
                               expected_modules: list[str]) -> list[dict[str, Any]]: ...
 
-    def reading_targets(self, metadata: object) -> list[tuple[str, str]]: ...
-
-    def census(self, metadata: object, searches: dict[str, str], readings: dict[str, str], *,
+    def census(self, metadata: object, searches: dict[str, str], readings: Readings, *,
                expected_modules: list[str]) -> dict[str, dict[str, Any]]: ...
 
     def qualify_controls(self, metadata: object, searches: dict[str, str],
-                         readings: dict[str, str], *,
+                         readings: Readings, *,
                          positive_check: Callable[[dict[str, dict[str, Any]]], None]) -> dict[str, Any]: ...
 
 
@@ -670,9 +671,8 @@ def query(campaign: Campaign, label: str, text: str, mappings: list[str], *,
     return result
 
 
-def native_readings(campaign: Campaign, api: CensusAPI, metadata: object,
+def native_readings(campaign: Campaign, targets: list[tuple[str, str]],
                     roots: list[str], mappings: list[str], prefix: str) -> dict[str, str]:
-    targets = api.reading_targets(metadata)
     if len(targets) != len(set(targets)):
         raise ValueError("native reading targets repeat")
     for kind, _ in targets:
@@ -692,7 +692,7 @@ def native_readings(campaign: Campaign, api: CensusAPI, metadata: object,
 
 
 def native_dataset(campaign: Campaign, api: CensusAPI, roots: list[str],
-                   mappings: list[str], prefix: str) -> tuple[dict[str, Any], dict[str, str], dict[str, str]]:
+                   mappings: list[str], prefix: str) -> tuple[dict[str, Any], dict[str, str], Readings]:
     inv_prefix = "inventory-" if prefix == "support" else "control-inventory-"
     search_outputs = _run_parallel(
         campaign, list(enumerate(roots)),
@@ -722,10 +722,15 @@ def native_dataset(campaign: Campaign, api: CensusAPI, roots: list[str],
     metadata = retain_census_output(emitted.stdout, output, campaign.upload / (prefix + "-census.json"),
                                     census_command)
     campaign.save()
-    readings = native_readings(campaign, api, metadata, roots, mappings, prefix)
-    for suffix, value in (("search", searches), ("readings", readings)):
-        write(campaign.upload / (prefix + "-" + suffix + ".json"), value)
-    return metadata, searches, readings
+    write(campaign.upload / (prefix + "-search.json"), searches)
+
+    # The census supplies targets after validating the entire native graph.
+    def read_targets(targets: list[tuple[str, str]]) -> dict[str, str]:
+        readings = native_readings(campaign, targets, roots, mappings, prefix)
+        write(campaign.upload / (prefix + "-readings.json"), readings)
+        return readings
+
+    return metadata, searches, read_targets
 
 
 def native_sources(side: Path, *, opam_candidate: bool = False) -> dict[str, str]:
@@ -1221,19 +1226,23 @@ def validate_native_qualification(artifact_root: Path, side: Path, revision: str
             if label not in streams or streams[label][0] != searches.get(module):
                 raise ValueError("retained Search differs from original native output")
             check_query(label, proofaudit.inventory_query(module))
-        for index, (kind, name) in enumerate(api.reading_targets(metadata)):
-            label = prefix + "-reading-" + str(index)
-            if label not in streams or streams[label][0] != readings.get(kind + ":" + name):
-                raise ValueError("retained Print reading differs from original native output")
-            command = "Print Module " if kind == "module" else "Print Module Type "
-            check_query(label, "Require " + " ".join(requested) + ".\n" + proofaudit.SETTINGS + command + name + ".\n")
+
+        def check_readings(targets: list[tuple[str, str]]) -> dict[str, str]:
+            for index, (kind, name) in enumerate(targets):
+                label = prefix + "-reading-" + str(index)
+                if label not in streams or streams[label][0] != readings.get(kind + ":" + name):
+                    raise ValueError("retained Print reading differs from original native output")
+                command = "Print Module " if kind == "module" else "Print Module Type "
+                check_query(label, "Require " + " ".join(requested) + ".\n" + proofaudit.SETTINGS + command + name + ".\n")
+            return readings
+
         if prefix == "control":
-            control_report = api.qualify_controls(metadata, searches, readings,
+            control_report = api.qualify_controls(metadata, searches, check_readings,
                                                   positive_check=lambda classified: control_census_join(classified, spec))
             if control_report != load(artifact_root / "control-adapter-verdicts.json"):
                 raise ValueError("native adapter control replay differs")
             return control_report
-        classified = api.census(metadata, searches, readings, expected_modules=requested)
+        classified = api.census(metadata, searches, check_readings, expected_modules=requested)
         del metadata
         require_canonical_json(artifact_root / "support-census-audit.json", classified)
         for index, module in enumerate(modules):
