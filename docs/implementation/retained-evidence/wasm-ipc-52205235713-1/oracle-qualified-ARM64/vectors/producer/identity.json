@@ -1,0 +1,29 @@
+{
+  "certirocq_recipe_sha256": "c708792422adbbb2d44bfa92843a3fa312962f2c4c3dea57e7a0f23131d43cc5",
+  "installed_metadata": "/home/runner/work/_temp/oracle-tools/opam-oracle/verifiedos-certirocq-0.9.1-ocaml-4.14.4/.opam-switch/packages/rocq-certirocq.0.9.1+9.1/opam",
+  "installed_metadata_sha256": "30533c901319fa321013482db08de952d2c1b66fe00ae8af17bae533f9a056a4",
+  "libraries_sha256": "3c95f95fe77d3fd34207a6f1b2dc81a37b5487d7375280310f80225ff2514e6b",
+  "oracle_snapshot": "/home/runner/work/FreeHold/FreeHold/tools/opam/certirocq.lock",
+  "oracle_snapshot_sha256": "8437b97944f4dcc666d2df1f2ed4db67221bf23be3efbc3ce1b483b70c04f3b1",
+  "package_export_sha256": "632f52a832d91c7b44769ce0c3b768d640c9c2e99be3cb739f1ca4b3b66d7950",
+  "representation_sha256": "b95c5d11554492ec5cc313cca80611eeb0feead433eabde3fb2ad59a8a9e3ac2",
+  "scope": "legacy oracle switch, matching its snapshot's installed package versions",
+  "source_provenance_checked": false,
+  "switch": "verifiedos-certirocq-0.9.1-ocaml-4.14.4",
+  "tools": {
+    "/home/runner/work/_temp/oracle-node/node-v26.15.1-linux-arm64/bin/node": "62ef2e996f2243b00e542354359321a1fad6325906847ae49f6df1db3c2b5f5b",
+    "/home/runner/work/_temp/oracle-tools/opam-oracle/verifiedos-certirocq-0.9.1-ocaml-4.14.4/bin/coqc": "112a566aec0880fad1ea75762a90ef44dcbf4de3096c4c3613fa6fe2577c271c",
+    "/home/runner/work/_temp/oracle-tools/opam-oracle/verifiedos-certirocq-0.9.1-ocaml-4.14.4/bin/ocamlrun": "83e246266cfd37dd17e24caf6659b303ff66af479d14dfb80dedf4100c7871fe",
+    "/home/runner/work/_temp/venv-oracle/bin/python": "343416b275c20afc098cd166e58f8cbd903e6ce7f623a4dd6f8748fd45cb100d"
+  },
+  "wasmtime": {
+    "binding_sha256": "2e3c1b9d692aaaa70e6afeed3c295da6c37f1167ed1be83f15b1a1baf4b40871",
+    "lock_sha256": "c83b6f85a03ba9febb0cf69d3c72eaa505df4f3c29d87ee8e5091d65b54c20d2",
+    "machine": "aarch64",
+    "package": "/home/runner/work/_temp/venv-oracle/lib/python3.15/site-packages/wasmtime",
+    "python": "/home/runner/work/_temp/venv-oracle/bin/python",
+    "python_sha256": "343416b275c20afc098cd166e58f8cbd903e6ce7f623a4dd6f8748fd45cb100d",
+    "release": "51.0.0",
+    "wheel": "sha256:4c1ea115c98b1b0fe6dca5f7feb72691ec570fd153a6f9402920233118cacadb"
+  }
+}

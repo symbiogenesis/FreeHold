@@ -1,0 +1,52 @@
+{
+  "files": {
+    "oracle-qualified-ARM64/stage.json": {
+      "bytes": 1792,
+      "encoding": "identity",
+      "path": "oracle-qualified-ARM64/stage.json",
+      "sha256": "b4d6846a1c8be300dfaa5d6a430c05866c352f05a9f776297c123ea28ec7e5a7"
+    },
+    "oracle-qualified-ARM64/timings.json": {
+      "bytes": 2959,
+      "encoding": "identity",
+      "path": "oracle-qualified-ARM64/timings.json",
+      "sha256": "ef5ed87f28e8939bab08fa38d4cf568dd0e9876dbb2987bc3eb6e3d4b3724895"
+    },
+    "oracle-qualified-ARM64/vectors/producer/identity.json": {
+      "bytes": 2225,
+      "encoding": "identity",
+      "path": "oracle-qualified-ARM64/vectors/producer/identity.json",
+      "sha256": "a3140cf94774e85e04af55b69dcde4b5866746e10b1bcec0c02a7de3c18a3f1e"
+    },
+    "oracle-qualified-ARM64/vectors/result.json": {
+      "bytes": 68926,
+      "encoding": "identity",
+      "path": "oracle-qualified-ARM64/vectors/result.json",
+      "sha256": "c7000c331e66488319a29aad7a5cbdaec3120ad72767bf7c9a5f3d2c6bd22ca8"
+    },
+    "oracle-qualified-X64/stage.json": {
+      "bytes": 1791,
+      "encoding": "identity",
+      "path": "oracle-qualified-X64/stage.json",
+      "sha256": "29c5ec5804172d7ffbe1c34f048a9862c9e9288835d02856e16c2f686ceb325e"
+    },
+    "oracle-qualified-X64/timings.json": {
+      "bytes": 2954,
+      "encoding": "identity",
+      "path": "oracle-qualified-X64/timings.json",
+      "sha256": "dc8e2ed710c1962c7a62cf63f56b9bf31ddfe3080944839af59e7465195e733b"
+    },
+    "oracle-qualified-X64/vectors/producer/identity.json": {
+      "bytes": 2222,
+      "encoding": "identity",
+      "path": "oracle-qualified-X64/vectors/producer/identity.json",
+      "sha256": "0543c4d02ca2af5d05665777b6f7cd85953c6cd1a158bb4000c9036227720af1"
+    },
+    "oracle-qualified-X64/vectors/result.json": {
+      "bytes": 68926,
+      "encoding": "identity",
+      "path": "oracle-qualified-X64/vectors/result.json",
+      "sha256": "cb32002aeb24f6e473b6473572e6f396faf138341d8eec45d4be1963675c3665"
+    }
+  }
+}

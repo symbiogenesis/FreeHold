@@ -1,0 +1,96 @@
+{
+  "first": "node",
+  "machine": "aarch64",
+  "measurements": {
+    "mask-mutant": {
+      "argv": {
+        "node": [
+          "/home/runner/work/_temp/oracle-node/node-v26.15.1-linux-arm64/bin/node",
+          "--stack-size=10000000",
+          "/home/runner/work/FreeHold/FreeHold/tools/wasm-oracle/run_vector.mjs",
+          "/home/runner/work/_temp/evidence/vectors/mask-mutant/ipc_oracle.ipc_checks.wasm",
+          "/home/runner/work/_temp/evidence/vectors/population.json"
+        ],
+        "wasmtime": [
+          "/home/runner/work/_temp/venv-oracle/bin/python",
+          "/home/runner/work/FreeHold/FreeHold/tools/wasm-oracle/run_wasmtime.py",
+          "/home/runner/work/_temp/evidence/vectors/mask-mutant/ipc_oracle.ipc_checks.wasm",
+          "/home/runner/work/_temp/evidence/vectors/population.json"
+        ]
+      },
+      "median_ns": {
+        "node": 37827472,
+        "wasmtime": 266808603
+      },
+      "module_sha256": "1909db40d36d40aac8ee6bbeca3f547e5d468676df998310e1ac6443eb65b91a",
+      "samples_ns": {
+        "node": [
+          39230042,
+          37631760,
+          38487447,
+          37827472,
+          38054962,
+          37583843,
+          35987861
+        ],
+        "wasmtime": [
+          265415873,
+          265249283,
+          268570019,
+          264434005,
+          268364588,
+          266893499,
+          266808603
+        ]
+      }
+    },
+    "positive": {
+      "argv": {
+        "node": [
+          "/home/runner/work/_temp/oracle-node/node-v26.15.1-linux-arm64/bin/node",
+          "--stack-size=10000000",
+          "/home/runner/work/FreeHold/FreeHold/tools/wasm-oracle/run_vector.mjs",
+          "/home/runner/work/_temp/evidence/vectors/positive/ipc_oracle.ipc_checks.wasm",
+          "/home/runner/work/_temp/evidence/vectors/population.json"
+        ],
+        "wasmtime": [
+          "/home/runner/work/_temp/venv-oracle/bin/python",
+          "/home/runner/work/FreeHold/FreeHold/tools/wasm-oracle/run_wasmtime.py",
+          "/home/runner/work/_temp/evidence/vectors/positive/ipc_oracle.ipc_checks.wasm",
+          "/home/runner/work/_temp/evidence/vectors/population.json"
+        ]
+      },
+      "median_ns": {
+        "node": 37198843,
+        "wasmtime": 265610277
+      },
+      "module_sha256": "0c14930d95cc153d52e0b3f723319880649dafbb2a79c8a11c6f45c9137fab78",
+      "samples_ns": {
+        "node": [
+          36623786,
+          37198843,
+          37790271,
+          38894679,
+          36891289,
+          36966612,
+          37672745
+        ],
+        "wasmtime": [
+          265610277,
+          267776840,
+          266201308,
+          262061247,
+          264372750,
+          261884734,
+          266700226
+        ]
+      }
+    }
+  },
+  "order": "alternating",
+  "pairs": 7,
+  "producer_identity_sha256": "a3140cf94774e85e04af55b69dcde4b5866746e10b1bcec0c02a7de3c18a3f1e",
+  "revision": "191abc0d8082aef916bda198643f04d7062bdfa3",
+  "warmups": 1,
+  "workers": 1
+}
