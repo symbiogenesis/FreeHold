@@ -1371,6 +1371,7 @@ def qualify(campaign: Campaign, found: dict[str, Any], imported: Path | None) ->
     for index, command in enumerate(opam_client.frozen_route(opam_root, sources, repositories)):
         campaign.run("root-" + str(index), list(command), root)
     opam_client.verify_frozen_root(opam_root, sources, repositories)
+    opam_client.prepare_compiler_install(opam_root)
     campaign.opam("create", ["switch", "create", SWITCH, "--empty", "--no-switch",
                             "--repos=rocq-released,default", "-y"])
     patch_files = {Path(entry["path"]).name: asset(side, entry).read_bytes() for entry in found["patches"]}

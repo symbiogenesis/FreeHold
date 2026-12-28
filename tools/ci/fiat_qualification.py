@@ -103,6 +103,7 @@ def build_generator(source: Path, upload: Path, lock: Path) -> Path:
     for command in opam_client.frozen_route(OPAM, metadata, repositories):
         subprocess.run(command, cwd=NATIVE, check=True)
     opam_client.verify_frozen_root(OPAM, metadata, repositories)
+    opam_client.prepare_compiler_install(OPAM)
     subprocess.run(["opam", "switch", "create", switch, "--empty", "--no-switch", bootstrap_instrument.REPOS,
                     "-y"], cwd=NATIVE, check=True)
     subprocess.run(["opam", "switch", "import", str(lock), f"--switch={switch}", "-y"], cwd=NATIVE, check=True)

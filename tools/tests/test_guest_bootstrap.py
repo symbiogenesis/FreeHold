@@ -616,6 +616,7 @@ def _install_over(standing: Callable[[Path], None] | None,
                            side_effect=lambda url, target, expected: target.write_bytes(b"")),
               patch.object(bootstrap.opam_client, "prepare_frozen_repository"),
               patch.object(bootstrap.opam_client, "_verified_metadata"),
+              patch.object(bootstrap.opam_client, "prepare_compiler_install"),
               patch.object(bootstrap, "run", side_effect=launch),
               patch.object(bootstrap, "install_toolchains") as toolchains,
               patch.object(bootstrap, "retain_logs"),
@@ -630,11 +631,14 @@ def _sail_archive() -> None:
     with (tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, OPAMROOT="original"),
           patch.object(bootstrap.opam_client, "install"),
           patch.object(bootstrap, "initialize_repositories", return_value=("kept", [])),
+          patch.object(bootstrap.opam_client, "prepare_compiler_install") as compiler,
           patch.object(bootstrap.opam_client, "prepare_menhir") as prepare,
           patch.object(bootstrap, "install_toolchains"), patch.object(bootstrap.receipts, "digest")):
         root = Path(directory)
         bootstrap.install_layers(root, 2, io.StringIO(), ("sail", "rocq"), {})
         sail = root / bootstrap.OPAM_ROOTS["sail"]
+        ensure([call.args for call in compiler.call_args_list] == [(sail,), (root / bootstrap.OPAM_ROOTS["rocq"],)],
+               "both frozen switches need the compiler install file")
         prepare.assert_called_once_with(sail / "download-cache", sail / "repo")
 
 

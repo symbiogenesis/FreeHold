@@ -392,6 +392,24 @@ def verified_frozen_repositories(root: Path, found: list[dict[str, str]]) -> Non
         _verified_metadata(root / "repo" / name, pin)
 
 
+def prepare_compiler_install(root: Path) -> None:
+    """Seed OCaml's extra install file from the opam mirror after root verification."""
+    from urllib.error import URLError
+
+    recipe = root / "repo/default/packages/ocaml-compiler/ocaml-compiler.5.4.1/opam"
+    extra = recipe.read_text(encoding="utf-8").partition('extra-source "ocaml-compiler.install" {')[2]
+    (digest,) = re.findall(r'"sha256=([a-f0-9]{64})"', extra.partition("}")[0])
+    cache = root / "download-cache"
+    target = cache / "sha256" / digest[:2] / digest
+    if cache.is_symlink() or target.is_symlink() or not target.resolve().is_relative_to(cache.resolve()):
+        raise ValueError(f"indirect compiler cache entry: {target}")
+    try:
+        receipts.download(f"https://opam.ocaml.org/cache/sha256/{digest[:2]}/{digest}", target, digest)
+    except (URLError, TimeoutError) as error:
+        # The frozen recipe still has the original source URL and both checksums.
+        print(f"OCaml install file mirror unavailable ({error}), using opam's upstream fetch", flush=True)
+
+
 def prepare_menhir(cache: Path, sources: Path) -> Path:
     """Supply the frozen parser archive to all five packages sharing its source."""
     recipe = sources / "default/packages/menhir/menhir.20260209/opam"

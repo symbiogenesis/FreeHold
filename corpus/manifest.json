@@ -209,8 +209,8 @@
       "name": "kernel-instance",
       "source": "kernel-instance.s",
       "checks": 22,
-      "records": 54805,
-      "digest": "96176f2ae55df528"
+      "records": 54807,
+      "digest": "8dc762246c8fed29"
     }
   ]
 }
