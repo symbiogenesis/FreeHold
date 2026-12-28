@@ -52,12 +52,28 @@ the [oracle matrix](../wasm-oracle/README.md#hosted-oracle-qualification),
 process times for the IPC modules and time to write and flush the sparse
 memory dump. A passing comparison can show a slowdown.
 
+The two architectures run their real Wasm replay imports alongside the
+candidate builds. Each importer resolves a proposed frozen export in a
+disposable opam root and starts from an empty switch in a different root.
+The [oracle join](wasm_oracle_qualification.py#join) checks the actual candidate
+receipt and requires byte equality among the proposed input, that architecture's
+real candidate export and the independent re-export. A different solver
+selection fails the campaign. The combined join repeats these checks on the
+downloaded evidence and on the packaged review.
+
 The [Sail support import](sail_support_route.py#install_support) starts in an
 empty switch and checks the installed patch metadata before adding the
 reviewed package repository. The subsequent `opam reinstall --with-test`
 uses that repository first. The public package with the same version can
 otherwise downgrade Rocq and Dune. Both jobs check every installed version
 and the import must reproduce the frozen export byte for byte.
+
+The importer downloads only the build's lock at its reported digest. The
+[Sail support join](sail_support_route.py#join) downloads both complete
+evidence sets and replays each independently. The combined join takes that
+report and the Fiat-Crypto evidence without downloading the raw censuses again.
+Sail support and Fiat-Crypto size opam installations to available CPUs and
+memory. The generator's reviewed build command stays fixed.
 
 1. Keep the run URL, attempt and original artifacts. From the same successful
    attempt download `dependency-review-<sha>-<attempt>` and
