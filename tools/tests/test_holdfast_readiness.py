@@ -214,6 +214,11 @@ def _live_pin_readiness_passes() -> None:
                "specialized operation evidence must cover every row and leave deployment open")
         ensure(history["axioms"] == [] and history["retired"] > 0 and history["peak_stack_bytes"] > 0,
                "expected kernel-checked protected histories with traced calls")
+        if holdfast_handoff_census.requires_packet_execution(pin["revision"]):
+            ensure({"q25ba_linked_packet_execution", "q25ba_native_parser_runtime"} <= set(scorecard["ready_locally"]),
+                   "missing linked execution or native parser check")
+            ensure(history["peak_stack_bytes"] < history["observed_peak_frame_bytes"] <= history["frame_bound_bytes"],
+                   "linked frame must cover caller and validator")
     copy_replay = scorecard["copy_service_target_replay"]
     comparison_path = ROOT / holdfast_pin.EVIDENCE_REL / Path(pin["replays"]["q25bb"]["path"]).parent / "comparison.json"
     comparison = json.loads(read_record(comparison_path))
@@ -732,6 +737,12 @@ def _reused_q25ba_q25bb_bundles_follow_reused_from() -> None:
         coverage_required = holdfast_handoff_census.requires_operation_coverage
         success_required = holdfast_handoff_census.requires_packet_success
         instance_required = holdfast_handoff_census.requires_packet_instance
+        execution_required = holdfast_handoff_census.requires_packet_execution
+        if orig_rev == holdfast_handoff_census.PACKET_INSTANCE_REVISION:
+            _expect_readiness_error(
+                "active pin requires the linked packet execution",
+                lambda: holdfast_readiness.verify_active_pin(root), "reused stale packet execution",
+            )
         if orig_rev == holdfast_handoff_census.PACKET_SUCCESS_REVISION:
             _expect_readiness_error(
                 "active pin requires the Clight instance and protected histories",
@@ -783,6 +794,8 @@ def _reused_q25ba_q25bb_bundles_follow_reused_from() -> None:
                 lambda: holdfast_readiness.verify_active_pin(root), "reused stale packet Clight replay",
             )
         with (
+            patch.object(holdfast_handoff_census, "requires_packet_execution",
+                         lambda rev: execution_required(orig_rev if rev == active_rev else rev)),
             patch.object(holdfast_handoff_census, "requires_packet_instance",
                          lambda rev: instance_required(orig_rev if rev == active_rev else rev)),
             patch.object(holdfast_handoff_census, "requires_packet_success",
