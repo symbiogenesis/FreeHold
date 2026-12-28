@@ -196,6 +196,23 @@ erased program and projected Rocq digests, theorem names, empty assumption
 lists and development scope. The reports retain those identities.
 Checking the raw projections requires the native work directory.
 
+The [schema 2 projection](https://github.com/symbiogenesis/HoldFast/blob/36bfa917324e3dab62120d51f4c0c2745f001fac/docs/extensions/unified-source-contract.md#stage-0-projection)
+decodes the canonical erased bytes in Rocq and compares the interpreted
+functions with the emitted terms. FreeHold checks the embedded bytes
+against the interpreter input and compares each certified frame maximum
+with the independent call graph. The host supplies the canonical encoding.
+Source typing, erasure and correspondence to installed code remain open.
+
+The [authority proof](https://github.com/symbiogenesis/HoldFast/blob/36bfa917324e3dab62120d51f4c0c2745f001fac/docs/extensions/unified-source-contract.md#stage-0-authority-and-byte-histories)
+assumes an inventory of entering roots and initialized bytes. The
+[helper checks](../../../tools/vos/holdfast_native_history.py#exercise)
+compare each read with the latest write and check the destination and
+surrounding bytes after both returns and traps. A short `WritePacket8`
+can write a prefix before trapping. The erased `CopyStagedPrefix` helper
+checks both slices first. Its short-buffer result applies to that helper.
+The service projection folds slices into parent accesses and relies on
+the declared extents.
+
 The [packet proof](https://github.com/symbiogenesis/HoldFast/blob/36bfa917324e3dab62120d51f4c0c2745f001fac/docs/extensions/unified-source-contract.md#stage-0-packet-validator)
 executes the validator and helpers on tagged spans whose cursors start
 at their bases. It relates the result and destination bytes to the
@@ -219,7 +236,10 @@ The [projection reader](../../../tools/vos/holdfast_native_service.py#verify_pro
 checks the embedded slot definitions and the dispatch target and result
 register of each function. The [frame reader](../../../tools/vos/holdfast_native_service.py#verify_frames)
 checks reachability and call multiplicities against the executed program.
-The projection from IR to Rocq remains trusted.
+The [service history proof](https://github.com/symbiogenesis/HoldFast/blob/36bfa917324e3dab62120d51f4c0c2745f001fac/tools/README.md#stage-0-client-exports)
+covers successive operations on represented rings. FreeHold compares
+the extracted evaluator's case and ordered access digests against its
+independent executions for the frozen caller and the refusal controls.
 
 The [slot replay](https://github.com/symbiogenesis/HoldFast/blob/36bfa917324e3dab62120d51f4c0c2745f001fac/docs/extensions/unified-source-contract.md#stage-0-copy-service-slots)
 projects the slot transitions, ring arithmetic, scalar limits, little-endian
@@ -239,8 +259,8 @@ clears the words and sets the free state with zero readers. The reader checks
 that transition temporaries cannot overwrite the metadata offset. It compares
 ordered writes and word readbacks at both ends of the array, including the
 preservation of padding and neighboring records. Short or unauthorized word
-access must fail before any byte access. The projection
-and the initial view remain premises. The trial leaves general schema 2
+access must fail before any byte access. The initial view remains a
+premise. The trial leaves general schema 2
 refinement and installed memory behavior open.
 
 The authored guarded quantifiers at `7281618` changed the packet IR digest

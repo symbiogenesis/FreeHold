@@ -626,7 +626,10 @@ lock and interface report against the same declarations. Require
 `run.py test --only test_holdfast_interfaces` to reproduce the package and
 mapped definitions, check the JSON byte ranges and refuse invalid or stale
 inputs, unsafe paths, redirected origins, missing claims and assumptions.
-At the join, compare a fresh export with the actual HoldFast lock and report.
+The [native parser comparison](tools/README.md#offline-holdfast-interface-export)
+matches a fresh export to both producer locks, the interface laws and the
+Safe client's mapped claims. It rejects the previous bytecode locks even
+when the exported declarations agree. Repeat the comparison at each join.
 HoldFast owns proof replay and source navigation. Keep this development
 check separate from both frozen trials, the pin and installed-image evidence.
 
@@ -658,7 +661,11 @@ generation changes and refusal. The [slot replay](tools/vos/holdfast_native_slot
 checks reclamation and both metadata updates between transfer and cursor
 update. The [native reader](tools/vos/holdfast_native_ir.py) binds the
 packet, payload and service proofs to the same erased schema 2 programs
-used for execution. The [service checks](tools/vos/holdfast_native_copy.py#service_checks)
+used for execution. It checks the frame bounds of every projected function
+and matches the ordered access digests to the packet and copy trials.
+The [helper histories](tools/vos/holdfast_native_history.py#exercise)
+check writes visible before a bounds trap as well as successful returns.
+The [service checks](tools/vos/holdfast_native_copy.py#service_checks)
 compare live request scans and a staged round trip across cursor wrap,
 including an overwrite of the original source. Establish general
 termination and refinement, then measure
@@ -775,7 +782,18 @@ starts with the caller's capabilities and follows every retired instruction
 through the guard and return. It checks control flow, register values,
 bounds, stack frames and ordered memory effects against Sail for descriptor
 truncation and every first-slice scenario. Readiness requires the executable
-digest to match the selected fixed package. The harness still shares PCC.
+digest to match the selected fixed package.
+
+The [linked execution proof](https://github.com/symbiogenesis/HoldFast/blob/36bfa917324e3dab62120d51f4c0c2745f001fac/tools/README.md#linked-packet-execution)
+compares the evaluator's ordered effects with the Sail transcript. The
+[FreeHold projection](tools/vos/holdfast_packet_execution.py#Linked) binds
+the caller's roots, executable words, stack transfers and retirements to
+the proof inputs. Across calls the [reader session](tools/vos/holdfast_packet_execution.py#_session)
+checks sharing, stale handles and refusal to replace a live view. An empty
+success still blocks the owner until the last close. Only allocation state
+and handles cross these images. They use independent memories and a shared
+PCC. Establish the installed dispatch path, private saved roots, authenticated
+handles and persistent invocation counter before relying on these laws.
 
 **Copy service.** The [placement check](tools/composer/README.md#retained-copy-service-development-bytes)
 matches the ELF, executable extent and public ABI offsets to the target

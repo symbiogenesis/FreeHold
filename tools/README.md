@@ -607,8 +607,17 @@ packet replay before any file is staged. The command still runs the schema 1,
 packet, payload and service checks and the bounded interpreter. The
 [service reader](vos/holdfast_native_service.py#verify_projection) compares
 the dispatch table and static calls with the executed program and requires
-the same slot projection. Omitting the option
-requests fresh exports and a new slot proof.
+the same slot projection. Omitting the option requests fresh exports and a
+new slot proof.
+
+The [native reader](vos/holdfast_native_ir.py#verify_active) checks the
+canonical erased bytes embedded in the frame proofs against the interpreter
+inputs. It compares the packet access proof with the ordered arena effects
+and the extracted service evaluator with both the frozen caller and refusal
+controls. The [helper probes](vos/holdfast_native_history.py#exercise) also
+check the last stored value of each byte after a trap. Offline readiness
+reconstructs the expected histories from the retained inputs. The generated
+proof units and raw exports stay in the native work directory.
 
 The Q25ba replay exercises two FreeHold clients alongside the frozen packet
 and copy workloads.

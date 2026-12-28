@@ -438,9 +438,10 @@ the Clight text dump of this lowering, the typed-site report, observed
 expression annotations, checksum reader and caller operations, loop and decision statements
 and proof identities. It includes the full synchronous C generated from the
 same Apache-2.0 example and the lowering inspection snapshot with its source map.
-The native IR bundles retain digests, structural counts, proof inventories
-and bounded execution observations. Both generations of raw IR and the
-projected Rocq units stay in native build storage. The
+The native IR bundles retain digests, structural counts, proof inventories,
+frame bounds and ordered access observations. Both generations of raw IR,
+the projected Rocq units, the extracted service evaluator and its OCaml
+driver stay in native build storage. The
 [representation replay](https://github.com/symbiogenesis/HoldFast/blob/36bfa917324e3dab62120d51f4c0c2745f001fac/THIRD-PARTY.md#freehold-clight-proof-replay)
 builds a private copy of the Q39 compiler with an observer at the typed
 Clight print site. The [checksum call replay](https://github.com/symbiogenesis/HoldFast/blob/36bfa917324e3dab62120d51f4c0c2745f001fac/tools/README.md#packet-clight-call)
@@ -458,6 +459,8 @@ include the development simulator traces and their proof report. The
 modified compiler sources, instrumented executable, linked
 libraries and CompCert proof dependencies stay in native build storage
 under the [contained evaluation terms](#compcert-and-secomp).
+The [native parser identity](https://github.com/symbiogenesis/HoldFast/blob/36bfa917324e3dab62120d51f4c0c2745f001fac/tools/toolchain/native_runtime.py)
+binds the host loader and its selected libraries alongside the executable.
 The full HoldFast sources, compiled parser, generated proofs and executables
 stay in the external checkout and native build storage. [HoldFast parser licensing record](https://github.com/symbiogenesis/HoldFast/blob/36bfa917324e3dab62120d51f4c0c2745f001fac/THIRD-PARTY.md#development-parser-generator)
 
