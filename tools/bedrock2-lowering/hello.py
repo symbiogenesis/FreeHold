@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Reproduce M1.7's client image using Q39's locked rebuilt purecap compiler.
+"""Reproduce M1.7's client with Q39's production compiler or check the Q45 candidate.
 
 Only the client assembly is exportable. All C, prover products, traces and native
 receipts stay in the explicitly selected native build lane. No runtime is linked.
@@ -8,10 +8,11 @@ receipts stay in the explicitly selected native build lane. No runtime is linked
 
 import argparse
 import dataclasses
-import hashlib
+import gzip
 import importlib
 import json
 import os
+import platform
 import re
 import subprocess
 import sys
@@ -22,11 +23,13 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 
+from ci import paired_benchmark  # noqa: E402
 from vos import (  # noqa: E402
     asm,
     compiler_diff,
     compiler_provenance,
     differential,
+    env,
     image,
     native_build,
     receipts,
@@ -35,9 +38,15 @@ from vos import (  # noqa: E402
     trace,
 )
 from vos.jsonc import Json  # noqa: E402
+from vos.jsonutil import unique_object  # noqa: E402
 
 regenerate = importlib.import_module("bedrock2-lowering.regenerate")
 COMPILER_SHA256 = "72f7895dafb721732fbc31c8cd48fd0ac9d900dadc4f704405a5bd5d133cce7a"
+Q45_LOCK = "docs/implementation/evidence/opam-20261224/contained-compiler.lock"
+Q45_BUILD = "docs/implementation/retained-evidence/q39/rocq-931-qualification-20261227/check-1.json"
+Q45_BUILD_SHA256 = "4e85c7f82f23390eb3a250495fff4ae6f135515c361d3f4a224185612b5e8d65"
+BASELINE = "docs/implementation/retained-evidence/dependencies-20261227/arm64/hello-production.json.gz"
+BASELINE_SHA256 = "ba4f04a2412f782ca9896029165e55421f390d09de4fb92a6c2a2796d4aafd6b"
 MESSAGE = b"Hello, world!\n"
 MEMBER = "gallina-hello"
 INPUTS = ("tools/bedrock2-lowering", "tools/opam/rupicola.lock", "tools/vos",
@@ -46,7 +55,7 @@ INPUTS = ("tools/bedrock2-lowering", "tools/opam/rupicola.lock", "tools/vos",
 
 
 def sha(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    return receipts.digest(path)
 
 
 def json_write(path: Path, value: object) -> None:
@@ -54,23 +63,37 @@ def json_write(path: Path, value: object) -> None:
                     encoding="utf-8", newline="\n")
 
 
-def accepted_compiler(ccomp: Path) -> tuple[dict[str, Json], dict[str, str]]:
+def accepted_compiler(ccomp: Path, *, candidate: bool = False) -> tuple[dict[str, Json], dict[str, str]]:
+    if candidate:
+        frozen = (ROOT / Q45_BUILD).read_bytes()
+        if receipts.digest_bytes(frozen) != Q45_BUILD_SHA256:
+            raise ValueError("Q45 compiler qualification record changed")
+        selected = json.loads(frozen, object_pairs_hook=unique_object)
+        provenance, files = compiler_provenance.read(ccomp, ROOT / Q45_LOCK)
+        if (provenance != selected["provenance"]
+                or files[str(ccomp.parent / "build-result.json")] != selected["qualified_receipt"]
+                or files[str(ccomp.parent / "build-inputs.json")] != selected["build_inputs"]
+                or files[str(ROOT / Q45_LOCK)] != selected["native_export"]):
+            raise ValueError("compiler differs from sealed Q45 build 1")
+        return provenance, files
     if sha(ccomp) != COMPILER_SHA256:
         raise ValueError("compiler differs from Q39's locked rebuilt executable")
     return compiler_provenance.read(ccomp, ROOT / compiler_provenance.LOCK)
 
 
-def model_receipt(root: Path, simulator: Path, path: Path) -> tuple[dict[str, object], dict[str, str]]:
+def model_receipt(root: Path, simulator: Path, path: Path, *,
+                  hosted_revision: str | None = None) -> tuple[dict[str, object], dict[str, str]]:
     """Distinguish the narrow replay dependency from a complete model acceptance."""
-    raw = json.loads(path.read_text(encoding="utf-8"))
+    raw = json.loads(path.read_bytes(), object_pairs_hook=unique_object)
     if not isinstance(raw, dict):
         raise TypeError("model receipt must be an object")
-    if raw.get("schema") == simulator_build.SCHEMA:
+    if hosted_revision is None and raw.get("schema") == simulator_build.SCHEMA:
         focused = simulator_build.read(root, simulator, path)
         return dict(focused), receipts.inputs(root, "model")
-    if (raw.get("schema") != 1 or type(raw.get("exit_code")) is not int
+    if (type(raw.get("schema")) is not int or raw["schema"] != 1 or type(raw.get("exit_code")) is not int
             or raw["exit_code"] != 0
             or raw.get("stages") != {"configure": 0, "build": 0, "ctest": 0}
+            or any(type(value) is not int for value in raw["stages"].values())
             or not isinstance(raw.get("identity"), dict)
             or not isinstance(raw["identity"].get("inputs"), dict)
             or not isinstance(raw["identity"].get("tools"), dict)
@@ -88,6 +111,14 @@ def model_receipt(root: Path, simulator: Path, path: Path) -> tuple[dict[str, ob
                 if name.startswith("model/")}
     if selected != receipts.inputs(root, "model"):
         raise ValueError("complete current model source population differs from built source")
+    if hosted_revision is not None:
+        from ci import wasm_oracle_qualification as oracle
+        snapshot = path.parent
+        if (simulator != snapshot / "sail_riscv_sim" or path.name != "model-build.json"
+                or raw.get("extra_options") != [] or raw.get("log_sha256") != sha(snapshot / "model-build.log")):
+            raise ValueError("expected a production model snapshot with its matching build log")
+        oracle.model_snapshot(snapshot, hosted_revision, platform.machine(), "https://github.com/symbiogenesis/FreeHold")
+        return cast("dict[str, object]", raw), cast("dict[str, str]", selected)
     for executable, digest in raw["identity"]["tools"].items():
         if sha(Path(executable)) != digest:
             raise ValueError("complete model producer bytes changed")
@@ -229,7 +260,33 @@ def controls(text: str, stage: Path, simulator: Path) -> dict[str, object]:
     return results
 
 
+def check_mode(args: argparse.Namespace) -> None:
+    if args.q45_candidate:
+        if not args.check or not args.controls or args.export:
+            raise ValueError("Q45 requires --check --controls and forbids --export")
+        if not args.model_snapshot or args.simulator or args.model_receipt:
+            raise ValueError("Q45 requires --model-snapshot alone for emulator inputs")
+        if Path(args.config).resolve() != Path(args.ccomp).resolve().parent / "compcert.ini":
+            raise ValueError("Q45 requires the sealed compiler's own configuration")
+    elif args.model_snapshot or not args.simulator or not args.model_receipt:
+        raise ValueError("Q39 requires --simulator and --model-receipt")
+
+
+def check_baseline(report: dict[str, object]) -> None:
+    frozen = (ROOT / BASELINE).read_bytes()
+    if receipts.digest_bytes(frozen) != BASELINE_SHA256:
+        raise ValueError("Q39 client reference changed")
+    production = json.loads(gzip.decompress(frozen), object_pairs_hook=unique_object)
+    if production["compiler_sha256"] != COMPILER_SHA256:
+        raise ValueError("client reference does not use the locked Q39 compiler")
+    for key in ("client_c_sha256", "config_sha256", "assembly_sha256", "image_sha256", "member",
+                "slot_addresses", "output_hex", "verdict", "code", "controls"):
+        if report[key] != production[key]:
+            raise ValueError(f"Q45 client differs from production in {key}")
+
+
 def native(args: argparse.Namespace) -> int:
+    check_mode(args)
     stage = Path(args.stage)
     if not stage.is_absolute():
         raise ValueError("stage must be absolute")
@@ -238,16 +295,32 @@ def native(args: argparse.Namespace) -> int:
         raise ValueError("stage must be an absolute directory under /root/build")
     if stage.is_relative_to(ROOT) or ROOT.is_relative_to(stage):
         raise ValueError("stage overlaps a source checkout")
-    stage.mkdir(parents=True, exist_ok=True)
+    ccomp = Path(args.ccomp).resolve()
+    provenance, provenance_files = accepted_compiler(ccomp, candidate=args.q45_candidate)
+    revision = None
+    lane = env.lane_of(ROOT, declared=False)
+    paths = INPUTS
+    if args.q45_candidate:
+        if not lane or env.lane_root(lane).resolve() not in stage.parents:
+            raise ValueError("Q45 requires a fresh stage inside the assigned worktree lane")
+        paired_benchmark.require_clean_checkout(ROOT, "Q45 requires a clean checkout")
+        revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+        snapshot = Path(args.model_snapshot).resolve(strict=True)
+        simulator, model_path = snapshot / "sail_riscv_sim", snapshot / "model-build.json"
+        paths = (*INPUTS, Q45_LOCK, Q45_BUILD, BASELINE, "tools/ci/wasm_oracle_qualification.py",
+                 "tools/ci/paired_benchmark.py", f"corpus/{MEMBER}.s")
+    else:
+        simulator, model_path = Path(args.simulator).resolve(), Path(args.model_receipt)
+    stage.mkdir(parents=True, exist_ok=not args.q45_candidate)
     (stage / "result.json").unlink(missing_ok=True)
-    ccomp, simulator = Path(args.ccomp).resolve(), Path(args.simulator).resolve()
-    provenance, provenance_files = accepted_compiler(ccomp)
-    inputs = receipts.inputs(ROOT, *INPUTS)
-    external_paths = (ccomp, simulator, Path(args.config), Path(args.model_receipt))
+    inputs = receipts.inputs(ROOT, *paths)
+    external_paths = [ccomp, simulator, Path(args.config), model_path]
+    if revision is not None:
+        external_paths.extend([model_path.parent / "snapshot.json", model_path.parent / "model-build.log"])
     external = {str(path): sha(path) for path in external_paths}
     lowering_environment = regenerate.environment()
     lowering_files = lowering_identity()
-    model, selected = model_receipt(ROOT, simulator, Path(args.model_receipt))
+    model, selected = model_receipt(ROOT, simulator, model_path, hosted_revision=revision)
     json_write(stage / "model-receipt.json", model)
 
     derivation = stage / "derivation"
@@ -299,25 +372,25 @@ def native(args: argparse.Namespace) -> int:
             or len(slots) != len(MESSAGE) or terminal.read_bytes() != MESSAGE):
         raise ValueError(f"target refused: {verdict} {code} {detail}; {len(slots)} slot roundtrips")
     negative = controls(text, stage, simulator) if args.controls else {}
-    if inputs != receipts.inputs(ROOT, *INPUTS):
+    if inputs != receipts.inputs(ROOT, *paths):
         raise ValueError("source inputs changed during reproduction")
     if external != {str(path): sha(path) for path in external_paths}:
         raise ValueError("external producer inputs changed during reproduction")
-    if accepted_compiler(ccomp) != (provenance, provenance_files):
+    if accepted_compiler(ccomp, candidate=args.q45_candidate) != (provenance, provenance_files):
         raise ValueError("contained compiler source, receipts or locked toolchain changed during reproduction")
-    model_receipt(ROOT, simulator, Path(args.model_receipt))
+    model_receipt(ROOT, simulator, model_path, hosted_revision=revision)
     if lowering_environment != regenerate.environment():
         raise ValueError("lowering environment changed during reproduction")
     if lowering_files != lowering_identity():
         raise ValueError("installed lowering libraries or prover changed during reproduction")
     if selected != receipts.inputs(ROOT, "model"):
         raise ValueError("model inputs changed during reproduction")
-    report = {"schema": "verifiedos-gallina-hello/1", "inputs": inputs,
+    report: dict[str, object] = {"schema": "verifiedos-gallina-hello/1", "inputs": inputs,
               "external_inputs": external, "lowering_environment": lowering_environment,
               "lowering_files": lowering_files,
               "compiler_sha256": sha(ccomp), "simulator_sha256": sha(simulator),
               "compiler_provenance": provenance, "compiler_receipts_sha256": provenance_files,
-              "config_sha256": sha(config), "model_receipt_sha256": sha(Path(args.model_receipt)),
+              "config_sha256": sha(config), "model_receipt_sha256": sha(model_path),
               "model_inputs": selected, "derivation": dataclasses.asdict(derived),
               "kernel_exit": kernel.returncode, "c_sha256": sha(raw_c.path),
               "client_c_sha256": sha(source), "assembly_sha256": sha(assembly),
@@ -332,6 +405,11 @@ def native(args: argparse.Namespace) -> int:
         tracked = ROOT / "corpus" / assembly.name
         if tracked.read_bytes() != assembly.read_bytes():
             raise ValueError("tracked client assembly differs from reproduction")
+    if revision is not None:
+        check_baseline(report)
+        paired_benchmark.verify_unchanged_checkout(ROOT, revision)
+        report.update(schema="freehold-q45-gallina-hello/1", revision=revision, lane=lane,
+                      model_snapshot_sha256=external[str(model_path.parent / "snapshot.json")])
     if args.export:
         (ROOT / "corpus" / assembly.name).write_bytes(assembly.read_bytes())
     json_write(stage / "result.json", report)
@@ -347,12 +425,14 @@ def main() -> int:
         return subprocess.run(["wsl", "-u", "root", "-e", "python3",
                                regenerate._guest_path(str(Path(__file__).resolve())), *argv],
                               check=False).returncode
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--stage", required=True)
     parser.add_argument("--ccomp", required=True)
     parser.add_argument("--config", required=True)
-    parser.add_argument("--simulator", required=True)
-    parser.add_argument("--model-receipt", required=True)
+    parser.add_argument("--simulator")
+    parser.add_argument("--model-receipt")
+    parser.add_argument("--q45-candidate", action="store_true", help="check sealed build 1 against Q39")
+    parser.add_argument("--model-snapshot", help="unpacked hosted snapshot for the Q45 trial")
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--export", action="store_true")
     parser.add_argument("--controls", action="store_true")

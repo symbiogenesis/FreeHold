@@ -78,3 +78,35 @@ The receipt is finite execution evidence. It proves no C-printer correctness,
 compiler simulation, source-to-binary refinement, secure compilation or hardware
 refinement. M1.2f owns the accepted backend/component campaign; this image reuses
 that prerequisite without repeating or broadening it.
+
+## Q45 candidate reproduction
+
+Use two clean, independent worktrees of the same commit as the successful
+[hosted model snapshot](../ci/README.md#hosted-model-snapshots). Verify the
+download against the retained workflow artifact and unpack it in each native
+lane. In each checkout run the following with its own fresh stage, the unpacked
+snapshot directory, and the directory containing the first
+[sealed candidate](../../docs/implementation/contained-compiler-port-decisions.md#q45-contained-compiler-candidate).
+
+```sh
+python3 -B tools/bedrock2-lowering/hello.py --q45-candidate --check --controls \
+  --stage "$lane_root/q45-hello" --model-snapshot "$lane_root/model-snapshot" \
+  --ccomp "$compiler/ccomp" --config "$compiler/compcert.ini"
+```
+
+This mode requires the [build 1 qualification](../../docs/implementation/retained-evidence/q39/rocq-931-qualification-20261227/check-1.json)
+and [candidate lock](../../docs/implementation/evidence/opam-20261224/contained-compiler.lock).
+It refuses the second build, the production compiler, local simulator overrides
+and `--export`. The ordinary recipe still requires the Q39 compiler. The
+[snapshot reader](../ci/wasm_oracle_qualification.py#model_snapshot) checks
+the complete unpacked file inventory, run URL, architecture and revision.
+The [model checks](hello.py#model_receipt) also require the normal full CTest
+receipt, matching build log, executable and current model sources. The hosted
+producer identities remain recorded in that receipt.
+
+Each candidate result must reproduce the [production client](../../docs/implementation/retained-evidence/dependencies-20261227/arm64/hello-production.json.gz),
+including its derived client C, configuration, assembly, image, commit trace
+digest, tagged reloads, greeting and three control results. Keep both
+`freehold-q45-gallina-hello/1` receipts and check that their lanes differ and
+their revision, snapshot, compiler, assembly and image hashes agree. These
+checks do not change the production compiler or authorize firmware restaging.
