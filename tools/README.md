@@ -564,8 +564,17 @@ The [TFLM demo](vos/cli/memory_planner.py#run) passes its guest output directory
 
 ### HoldFast development clients
 
-Run `holdfast-pin replay` once in the integration lane. If that lane has
-already run `prepare-freehold`, preserve its build directories and pass
+Run `holdfast-pin replay` once in the integration lane. For a combined
+HoldFast `prepare-freehold --with-replays --base <previous-full-revision>`
+build, preserve the output and its original run directories. Pass
+`--prepared-pilot <output>/review --prepared-replays-sha256 <reviewed-digest>`
+using the SHA-256 of `<output>/replays.json`. The
+[index reader](vos/holdfast_pilot.py#prepared_replays) checks the base and
+target revisions, location, development claims and all three report digests.
+Replay uses the checked header and histories and verifies the pilot against
+its two source inventories. Keep both per-report options unset in this mode.
+
+If that lane has already run `prepare-freehold` alone, preserve its build directories and pass
 `--prepared-pilot <guest-directory>`. Two reports from that build can be
 reused independently. Save the exact JSON output of `check-packet-instance`
 beside the pilot directory as `packet-header.json` and pass

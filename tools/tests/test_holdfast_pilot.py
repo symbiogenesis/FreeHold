@@ -124,8 +124,56 @@ def _portable() -> None:
         _verify(index, files, previous, directory, reject=True)
 
 
+def _prepared() -> None:
+    review, _, previous = _fixture()
+    base, target = previous["git_revision"], review["git_revision"]
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp).resolve()
+        pilot = root / "review"
+        pilot.mkdir()
+        subjects = {pilot / "review.json": ir._canonical(review), root / "packet-header.json": b"instance",
+                    root / "protected-history.json": b"history"}
+        for path, raw in subjects.items():
+            path.write_bytes(raw)
+        index = {
+            "schema": 1, "scope": "holdfast-freehold-prepared-replays", "base_revision": base, "git_revision": target,
+            "prepared_pilot": str(pilot), "review_sha256": ir._sha(ir._canonical(review)),
+            "prepared_header_sha256": ir._sha(b"instance"), "prepared_history_sha256": ir._sha(b"history"),
+            "production_admission": False, "artifact_accepted": False, "full_machine_refinement_closed": False,
+            "deployed_claims": review["deployed_claims"],
+        }
+
+        def check(data: Row, *, accept: bool = False, digest: str | None = None) -> None:
+            raw = ir._canonical(data)
+            (root / "replays.json").write_bytes(raw)
+            try:
+                bound = holdfast_pilot.prepared_replays(pilot, digest or ir._sha(raw), base=base, target=target)
+            except ValueError:
+                if accept:
+                    raise
+            else:
+                ensure(accept and bound == (ir._sha(b"instance"), ir._sha(b"history")), "wrong prepared replay verdict")
+
+        check(index, accept=True)
+        check(index, digest="a" * 64)
+        for field, value in (
+            ("schema", True), ("git_revision", base), ("base_revision", target), ("prepared_pilot", str(root)),
+            ("deployed_claims", {}), ("production_admission", 0), ("artifact_accepted", True),
+            ("prepared_header_sha256", ir._sha(b"history")), ("other", False),
+        ):
+            check(index | {field: value})
+        for path, raw in subjects.items():
+            path.write_bytes(raw + b" ")
+            check(index)
+            path.write_bytes(raw)
+        other = ir._canonical(review | {"git_revision": base})
+        (pilot / "review.json").write_bytes(other)
+        check(index | {"review_sha256": ir._sha(other)})
+
+
 def cases() -> list[Case]:
     return [
         Case("holdfast-pilot-offline-index", _offline),
         Case("holdfast-pilot-portable-inputs", _portable),
+        Case("holdfast-pilot-prepared-replays", _prepared),
     ]
