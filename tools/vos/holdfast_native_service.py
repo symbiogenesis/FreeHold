@@ -19,6 +19,12 @@ FUNCTIONS: Final = (
     *_SCALARS, "ReadU32", "WriteU32", "WriteSlotStateBytes", "HasLiveRequestId", "CanSubmit", "CanTake",
     "CopyStagedPrefix", "Submit", "Take", "InitGeneration",
 )
+# ViewValid has its own frame certificate outside the service dispatch graph.
+FRAME_FUNCTIONS: Final = (*_SCALARS, "ViewValid", *FUNCTIONS[len(_SCALARS):])
+HISTORY: Final = (
+    "reconstruct", "submit_preserves", "take_preserves", "empty_ring", "projection_exact",
+    "successive_calls", "wrapped_history",
+)
 UNITS: Final = {
     "native_service": (
         "scan_execution", "scan_membership", "scan_wrapped", "service_round_trip", "service_refusals",
