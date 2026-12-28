@@ -11,8 +11,20 @@ from vos.corpus import find_root
 from vos.jsonc import Json
 
 LOCK = "tools/opam/contained-compiler.lock"
+# [Q39 qualification](../../docs/implementation/contained-compiler-port-decisions.md#qualification-and-reuse-verdict)
+Q39_LOCK = "docs/implementation/evidence/q39-20261203/contained-compiler.lock"
+Q39_COMPILER_SHA256 = "72f7895dafb721732fbc31c8cd48fd0ac9d900dadc4f704405a5bd5d133cce7a"
+_Q39_LOCK_SHA256 = "982f22ed4165415d83b9fc73fd0337b6c49e9db732dd930c00e1d53726506cdf"
 TOOLS = {"prover": "rocq-core", "ocaml": "ocaml-base-compiler", "menhir": "menhir"}
 _SHA256 = re.compile(r"[0-9a-f]{64}")
+
+
+def q39_lock(root: Path) -> Path:
+    """Select the frozen switch only for replay of Q39's retained products."""
+    lock = root / Q39_LOCK
+    if receipts.digest(lock) != _Q39_LOCK_SHA256:
+        raise ValueError("retained Q39 compiler lock differs from qualification")
+    return lock
 
 
 def toolchain(raw: object, lock: Path) -> dict[str, Json]:

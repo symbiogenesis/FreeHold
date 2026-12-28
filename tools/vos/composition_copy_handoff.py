@@ -184,7 +184,7 @@ def _qualified(root: Path, inputs: dict[Path, bytes], compiler: Path, reference:
     """Check the selected compiler and its actual inputs before starting a fresh lowering."""
     qualification, receipt = product._retained_report(
         root, inputs, product.COMPILER_QUALIFICATION, product.COMPILER_QUALIFICATION_SHA256)
-    lock = root / compiler_provenance.LOCK
+    lock = compiler_provenance.q39_lock(root)
     producer, files = compiler_provenance.read(compiler, lock)
     if (producer != reference["compiler_provenance"]
             or not any(item["passed"] is True and all(item[key] == producer[key] for key in (
@@ -242,7 +242,7 @@ def export(root: Path, compiler: Path, work: Path, output: str) -> dict[str, obj
     with tempfile.TemporaryDirectory(prefix="copy-handoff-", dir=work) as scratch:
         prepared, target = Path(scratch) / "source", Path(scratch) / "target"
         source = copy_package.prepare(root, prepared)
-        record = copy_package.lower(root, prepared, target, compiler)
+        record = copy_package._lower(root, prepared, target, compiler, lock=compiler_provenance.q39_lock(root))
         raw = product._capture(inputs, target / copy_package.TARGET_STREAM, historical["assembly_sha256"])
         observation = record.get("assembly_observation")
         if (any(record[key] != historical[key] for key in (

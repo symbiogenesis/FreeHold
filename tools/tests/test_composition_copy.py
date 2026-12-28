@@ -184,7 +184,7 @@ def _qualified_copy_handoff() -> None:
         record = json.loads(record_path.read_bytes())
         record["sources"] = {source.name: sha256(source.read_bytes()).hexdigest()}
         record_path.write_bytes(composer.canonical_bytes(record))
-        for relative in (dialect.TABLE_PATH, compiler_provenance.LOCK):
+        for relative in (dialect.TABLE_PATH, compiler_provenance.Q39_LOCK):
             destination = root / relative
             destination.parent.mkdir(parents=True, exist_ok=True)
             destination.write_bytes((TOOLS.parent / relative).read_bytes())

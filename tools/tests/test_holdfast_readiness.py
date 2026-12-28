@@ -59,9 +59,9 @@ def _copy_pin_checkout(dest_root: Path, *, historical: bool = False) -> None:
     stage = dest_root / holdfast_stage.SOURCE
     stage.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(ROOT / holdfast_stage.SOURCE, stage)
-    lock = dest_root / compiler_provenance.LOCK
+    lock = dest_root / compiler_provenance.Q39_LOCK
     lock.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(ROOT / compiler_provenance.LOCK, lock)
+    shutil.copy2(compiler_provenance.q39_lock(ROOT), lock)
     (dest_root / "model" / "config").mkdir(parents=True, exist_ok=True)
     shutil.copy2(ROOT / "model" / "config" / "verifiedos.json", dest_root / "model" / "config" / "verifiedos.json")
     for doc_rel in pin["pinned_documents"]:

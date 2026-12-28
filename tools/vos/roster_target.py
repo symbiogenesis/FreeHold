@@ -47,7 +47,7 @@ _GRAPH_BASE: Final = 0x80500000
 _INPUTS: Final = (
     "tools/vos", "tools/generated", "tools/composer", "tools/uv.lock", "tools/pyproject.toml",
     "firmware", "kernel", "components/storage", "components/supervisor", "components/copy-service",
-    boot.CONTRACT, boot_handoff.MAIN_CONFIG, compiler_provenance.LOCK, "interfaces",
+    boot.CONTRACT, boot_handoff.MAIN_CONFIG, compiler_provenance.Q39_LOCK, "interfaces",
     "model/model/sys/platform.sail", "model/model/core/cap_format.sail",
     storage_target_join.EXCHANGE, storage_target_join.PLACEMENT,
 )
@@ -280,7 +280,8 @@ def run(root: Path, lane: Path, build: Path, compiler: Path, output: str, *,
     simulator_inputs = shared_simulator.read(root, simulator, receipt, build_source)
     inputs: dict[Path, bytes] = {}
     sources = receipts.inputs(root, *_INPUTS)
-    provenance, provenance_files = compiler_provenance.read(compiler)
+    lock = compiler_provenance.q39_lock(root)
+    provenance, provenance_files = compiler_provenance.read(compiler, lock)
     policy, graph, tables = composition_roster_image.load_checked_tables(root)
     member = composition_copy_member._assemble(*composition_copy_member._recover(root, inputs), "upper")
     build_sha = digest_bytes(composition_copy._capture(inputs, receipt))
@@ -297,8 +298,8 @@ def run(root: Path, lane: Path, build: Path, compiler: Path, output: str, *,
     with tempfile.TemporaryDirectory(prefix="roster-", dir=lane) as temporary:
         work = Path(temporary)
         print("Preparing scalar lifecycle and protected services", flush=True)
-        storage = storage_resident_join.build(root, work / "storage", compiler, base=_STORAGE_BASE,
-                                              successor=probe.loads.entry, tohost=probe.tohost)
+        storage = storage_resident_join._build(root, work / "storage", compiler, lock=lock, base=_STORAGE_BASE,
+                                               successor=probe.loads.entry, tohost=probe.tohost)
         if storage.compiler_sha256 != provenance["compiler_sha256"]:
             raise ValueError("storage compiler differs from the copy product")
         lifecycle = _lifecycle(root, work / "lifecycle", compiler, storage.entry, probe.tohost, policy)
@@ -346,7 +347,7 @@ def run(root: Path, lane: Path, build: Path, compiler: Path, output: str, *,
     report = composer.canonical_bytes(record)
     composition_copy._stable(inputs)
     if (sources != receipts.inputs(root, *_INPUTS)
-            or compiler_provenance.read(compiler) != (provenance, provenance_files)
+            or compiler_provenance.read(compiler, lock) != (provenance, provenance_files)
             or simulator_inputs != shared_simulator.read(root, simulator, receipt, build_source)
             or (policy, graph, tables) != composition_roster_image.load_checked_tables(root)):
         raise ValueError("roster inputs changed during execution")
