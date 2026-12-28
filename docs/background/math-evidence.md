@@ -1025,8 +1025,8 @@ Sorted reference payload SHA-256: `23b690105f12b96f3ef7a997cf508a5b775e70bcaf077
 | --- | --- |
 | [tools/vos/source_bindings.py](../../tools/vos/source_bindings.py) | `f245f024b8037ee833919810b4037a71980b6ad727cbbc21a73cab1ed2dbefb7` |
 | [proofs/ProofSupport.v](../../proofs/ProofSupport.v) | `530d3f148985f32bb42d64efc32db0feac46a3250e467ee4baeaa921fdbc5449` |
-| [tools/pyproject.toml](../../tools/pyproject.toml) | `bf14622d49d16ac9134e5c5fbcd765e83dbc38b41cd44f18f16fb6c4f78f4d8c` |
-| [tools/uv.lock](../../tools/uv.lock) | `bfd591892a4e569cd036ec5b0cb60baf00369c63598792a321eddb5f61c9426e` |
+| [tools/pyproject.toml](../../tools/pyproject.toml) | `9e023c132aa3076179c6132a460b8bdfdb61aa1df2ad917e67aa95370c753dce` |
+| [tools/uv.lock](../../tools/uv.lock) | `c83b6f85a03ba9febb0cf69d3c72eaa505df4f3c29d87ee8e5091d65b54c20d2` |
 | [tools/vos/composer.py](../../tools/vos/composer.py) | `149a1e4ed115698ad731322b07023df9520f5c8fa0aad3d377e69a6316a89f17` |
 | [proofs/HandlerGraph.v](../../proofs/HandlerGraph.v) | `55c6d8415eebf9b84c36cc51e084d12d3daa016ed893ba3446f56c5c711274d3` |
 | [tools/vos/math_evidence.py](../../tools/vos/math_evidence.py) | `d1c15e0d516b6c87f9d009a4e6aa540e2b8abf7f90e14def70c4877f51b07ac8` |
@@ -1047,7 +1047,7 @@ Sorted reference payload SHA-256: `23b690105f12b96f3ef7a997cf508a5b775e70bcaf077
 | [tools/vos/receipts.py](../../tools/vos/receipts.py) | `4f636a0e3a28476dbdd6c3cdfcef7572c40542cb8c45e765f98afff401435514` |
 | [tools/vos/rocqterm.py](../../tools/vos/rocqterm.py) | `615415810520768480e6e41e3b20bb183bd33f638c5b0321711c37fb5084fa07` |
 | [tools/vos/sailbundle.py](../../tools/vos/sailbundle.py) | `c40daebc10e32481b5505fa7c0d9bccf9de837196d8cbe980817cf60f74f39ef` |
-| [tools/vos/schema.py](../../tools/vos/schema.py) | `62f31d41d8d13dd8ffaa825392ba946ee83f860814edadc6da48919e803e7895` |
+| [tools/vos/schema.py](../../tools/vos/schema.py) | `9061ff7325927acec6cb4c55910ec959fafdb2c637afe6bd1eaa548274b1077f` |
 | [tools/vos/socmap.py](../../tools/vos/socmap.py) | `39bc697a87a03166b464382a6c4563023c9f57e7a3d1e4f4a25edceb44b9fe53` |
 
 Before adopting a compact dictionary, name a real consumer, record its table shapes and access trace or justified query distribution, compare sorted arrays and generated perfect hashing, and declare finite byte/work thresholds. Construction and any randomized seed need their own bounds. Timing comparisons and benchmarks run on CI. Dynamic service indexes separately owe update, exhaustion and recovery behavior.

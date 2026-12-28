@@ -436,7 +436,7 @@
     },
     {
       "path": "tools/vos/schema.py",
-      "sha256": "a50e925d22975b46857ba9ce86bde4f49f9e82d15b7507528add0276040c77d7"
+      "sha256": "9061ff7325927acec6cb4c55910ec959fafdb2c637afe6bd1eaa548274b1077f"
     },
     {
       "path": "tools/vos/shared_simulator.py",
