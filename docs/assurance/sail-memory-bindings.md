@@ -341,7 +341,8 @@ SHA256 `5d982e0fde22bb33bf94750e945248de717f067cab5318f82e0fbf3045582420`,
 includes the [BF16 guard repair](../implementation/upstream-adoption.md#bf16-widening-legality).
 The [`aa48543` handoff](../implementation/retained-evidence/holdfast-q35-aa48543-20261224/manifest.json),
 SHA256 `44ba5da827ee5d976879c1da4b63c277c749265d7988f08f35bbefe7060ee857`, covers the vector legality checks, WFI and WRS
-completion and BF16 disassembly. The `36bfa91` handoff checks the emitter
+completion and BF16 disassembly. The [`36bfa91` handoff](../implementation/retained-evidence/holdfast-q35-36bfa91-20261227/manifest.json),
+SHA256 `edd23fd91b3895ff2169edb1d8259aabbfaf7a9d49b0ccc9cf20cbfc3d3dc84c`, checks the emitter
 preflight for the IO route and UART. It predates the corrected IO tests.
 The reader verifies its original preflight and emulator pair separately
 from the [current pair](#paired-emulator-emission).
