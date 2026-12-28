@@ -249,7 +249,8 @@ jobs:
         if: ${{ inputs.compare_bulk_dump }}
         timeout-minutes: 95
         env:
-          UV_PROJECT_ENVIRONMENT: out/venv-linux
+          # Match the native PATH recorded by the production model build.
+          UV_PROJECT_ENVIRONMENT: ${{ github.workspace }}/out/venv-linux
           CCACHE_DISABLE: "1"
           VOS_SAIL_CACHE_DIR: ""
           VOS_MODEL_OFFLINE: "1"

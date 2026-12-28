@@ -30,5 +30,15 @@ def stable_uploads_replace() -> None:
             seen.add(prefix)
 
 
+def bulk_environment() -> None:
+    contents = (TOOLS.parent / ".github/workflows/model-snapshot.yml").read_text(encoding="utf-8")
+    job = workflows._workflow_jobs(contents)["snapshot"]
+    step, = (item for item in workflows._step_texts(job) if "sail_runtime_model.py" in item)
+    ensure("          UV_PROJECT_ENVIRONMENT: ${{ github.workspace }}/out/venv-linux"
+           in workflows._step_block(step, "env"),
+           "the bulk comparison must use the production model's checkout-relative Python environment")
+
+
 def cases() -> list[Case]:
-    return [Case("stable-artifact-rerun-replacement", stable_uploads_replace)]
+    return [Case("stable-artifact-rerun-replacement", stable_uploads_replace),
+            Case("bulk-production-environment", bulk_environment)]
