@@ -148,6 +148,9 @@ Three local prerequisite modules advance M7.1c while keeping
   ([tal_copy_checker.py](../vos/tal_copy_checker.py)).** Independently decodes
   raw installed executable bytes via [encoding_sites.py](../vos/encoding_sites.py),
   emits the complete instruction-population census for `R-18-018(b)`, rejects
-  privileged/CSR/system ops, out-of-bounds branches and reachable `ebreak`, and
-  checks forward must-initialized write-before-read dataflow over all incoming
-  CFG paths. Run `python tools/run.py test --only test_tal_copy_checker`.
+  privileged operations, out-of-bounds branches and fallthrough even in
+  private routines. Only canonical returns may transfer indirectly. Calls
+  require distinct target and continuation addresses. From each public entry
+  it rejects reachable `ebreak` and checks register initialization across
+  incoming paths, including loops back to the entry. Run
+  `python tools/run.py test --only test_tal_copy_checker`.

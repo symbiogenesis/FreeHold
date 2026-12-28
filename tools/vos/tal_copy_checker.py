@@ -106,7 +106,7 @@ def _classify_reg_use(name: str, operands: tuple[int, ...]) -> RegUse:
     return RegUse(frozenset(reads), frozenset(writes))
 
 
-def _successors(pc: int, name: str, operands: tuple[int, ...], end: int) -> tuple[int, ...]:
+def _successors(pc: int, name: str, operands: tuple[int, ...]) -> tuple[int, ...]:
     """Compute static intra-section control-flow successors for a decoded instruction."""
     nxt = pc + 4
     if name in BRANCH_OPS:
@@ -117,18 +117,17 @@ def _successors(pc: int, name: str, operands: tuple[int, ...], end: int) -> tupl
         target = operands[1]
         if rd == 0:
             return (target,)
+        if rd != 1 or target == nxt:
+            raise TalCheckError(f"{pc:#x}: direct call requires c1 and a distinct continuation")
         return (target, nxt)
     if name in INDIRECT_JUMP_OPS:
-        rd = operands[0]
-        rs1 = operands[1]
-        if rd == 0 and rs1 == 1:
-            return ()
-        if rd != 0:
-            return (nxt,)
+        # Only the canonical return has a target supplied by this ABI.
+        if name != "cjalr" or operands != (0, 1, 0):
+            raise TalCheckError(f"{pc:#x}: unsupported indirect transfer")
         return ()
     if name == "ebreak":
         return ()
-    return (nxt,) if nxt < end else ()
+    return (nxt,)
 
 
 def check_installed_bytes(
@@ -158,33 +157,30 @@ def check_installed_bytes(
     cfg_edges: dict[int, tuple[int, ...]] = {}
     predecessors: dict[int, set[int]] = {pc: set() for pc in sites}
 
-    while worklist:
-        pc = worklist.popleft()
-        if pc in reachable:
-            continue
-        if pc not in sites:
-            raise TalCheckError(f"control-flow target {pc:#x} escapes text [{base:#x}, {end:#x})")
-        reachable.add(pc)
-        name, operands = sites[pc]
+    # Inspect private routines as well as the entries exercised by the caller.
+    for pc, (name, operands) in sites.items():
         if name in FORBIDDEN_CONTAINED_OPS:
             raise TalCheckError(f"{pc:#x}: forbidden privileged/system instruction `{name}` in contained service")
-        if name == "ebreak":
-            raise TalCheckError(f"{pc:#x}: reachable `ebreak` trap instruction from declared entry")
-        succs = _successors(pc, name, operands, end)
+        succs = _successors(pc, name, operands)
         for target in succs:
             if target not in sites:
                 raise TalCheckError(f"{pc:#x}: `{name}` target {target:#x} escapes installed text")
             predecessors[target].add(pc)
-            if target not in reachable:
-                worklist.append(target)
         cfg_edges[pc] = succs
+
+    while worklist:
+        pc = worklist.popleft()
+        if pc in reachable:
+            continue
+        reachable.add(pc)
+        if sites[pc][0] == "ebreak":
+            raise TalCheckError(f"{pc:#x}: reachable `ebreak` trap instruction from declared entry")
+        worklist.extend(cfg_edges[pc])
 
     unreachable_ops: Counter[str] = Counter()
     for pc, (name, _) in sites.items():
         if pc in reachable:
             continue
-        if name in FORBIDDEN_CONTAINED_OPS:
-            raise TalCheckError(f"{pc:#x}: forbidden privileged/system instruction `{name}` in text padding")
         if name == "ebreak" and not allow_unreachable_ebreak:
             raise TalCheckError(f"{pc:#x}: unexpected `ebreak` in installed text")
         unreachable_ops[name] += 1
@@ -216,16 +212,10 @@ def check_installed_bytes(
             if iterations > max_iterations:
                 raise TalCheckError(f"entry {label!r}: write-before-read dataflow did not converge")
             for pc in sorted(sub_reach):
-                if pc == entry_pc:
-                    incoming = ABI_ENTRY_INIT_REGS
-                else:
-                    preds = [p for p in predecessors[pc] if p in sub_reach and (p, pc) in out_init]
-                    if not preds:
-                        incoming = ABI_ENTRY_INIT_REGS
-                    else:
-                        incoming = all_regs
-                        for p in preds:
-                            incoming = incoming & out_init[(p, pc)]
+                preds = [p for p in predecessors[pc] if p in sub_reach and (p, pc) in out_init]
+                incoming = ABI_ENTRY_INIT_REGS if pc == entry_pc or not preds else all_regs
+                for p in preds:
+                    incoming = incoming & out_init[(p, pc)]
                 if incoming != in_init[pc]:
                     in_init[pc] = incoming
                     changed = True
@@ -239,8 +229,6 @@ def check_installed_bytes(
                         else:
                             # Caller return edge preserves callee-saved + return registers.
                             edge_val = incoming & ABI_CALL_RETURN_REGS
-                    elif name in INDIRECT_JUMP_OPS and operands[0] != 0:
-                        edge_val = incoming & ABI_CALL_RETURN_REGS
                     else:
                         edge_val = incoming | use.writes
                     if out_init.get((pc, succ)) != edge_val:
@@ -254,8 +242,6 @@ def check_installed_bytes(
             if uninit:
                 raise TalCheckError(
                     f"entry {label!r} at {pc:#x} (`{name}`): read of uninitialized register(s) {uninit}")
-            if name in INDIRECT_JUMP_OPS and operands[0] == 0 and operands[1] == 1 and 1 not in in_init[pc]:
-                raise TalCheckError(f"entry {label!r} at {pc:#x}: return via uninitialized `c1`")
         checked_entries[label] = {
             "entry": entry_pc,
             "reachable_instructions": len(sub_reach),

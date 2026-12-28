@@ -72,8 +72,36 @@ def _refusal_controls() -> None:
     _expect_refusal(bytes(text_ebreak.data), base, {"_start": base}, "reachable `ebreak`")
 
 
+def _control_flow() -> None:
+    base = 0x80000000
+
+    def assemble(body: str) -> bytes:
+        program = asm.Assembler(".text\n_start:\n" + body + "\n", "copy", text_base=base)
+        (text, _), _, _ = program.assemble()
+        return bytes(text.data)
+
+    ret = "cjalr c0, c1, 0"
+    for body, reason in (
+        ("addi x10, x0, 1", "escapes installed text"),
+        (ret + "\naddi x10, x0, 1", "escapes installed text"),
+        ("cjalr c0, c1, 4", "unsupported indirect"),
+        ("cjalr c0, c10, 0", "unsupported indirect"),
+        ("cjalr c1, c10, 0\n" + ret, "unsupported indirect"),
+        (ret + "\ncjalr c0, c10, 0", "unsupported indirect"),
+        ("cjal c1, tail\ntail:\n" + ret, "distinct continuation"),
+        ("cjal c5, tail\n" + ret + "\ntail:\n" + ret, "requires c1"),
+    ):
+        _expect_refusal(assemble(body), base, {"_start": base}, reason)
+    # A return to the entry does not recreate caller-clobbered arguments.
+    loop = "addi x10, x12, 0\ncall helper\nj _start\nhelper:\n" + ret
+    _expect_refusal(assemble(loop), base, {"_start": base}, "uninitialized register(s) [12]")
+    fixed = loop.replace("j _start", "addi x12, x10, 0\nj _start")
+    tal_copy_checker.check_installed_bytes(assemble(fixed), base, {"_start": base})
+
+
 def cases() -> list[Case]:
     return [
         Case("tal_copy_service_census_and_checks", _qualified_copy_service),
         Case("tal_copy_checker_refusals", _refusal_controls),
+        Case("tal_copy_checker_complete_control_flow", _control_flow),
     ]
