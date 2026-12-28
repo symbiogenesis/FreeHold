@@ -1,0 +1,829 @@
+{
+  "build_receipt_sha256": "d055ac3ed6806b04c3351c6ca5107e29dbbc2976c3f22f7c6627ff1400803f5a",
+  "cases": [
+    {
+      "case": "delayed",
+      "detected_by": "stored alias check",
+      "elf_sha256": "8744f39f3f1e0255e40e1d2b1dfd39bf7d91ffc98b36e7449c577054e42acc7e",
+      "htif_exit": 92,
+      "live_digests": 62,
+      "owner_source_sha256": "d612505bcdb4b46a05345a03fe46296cd4465dc52b642d148fba0de010c8e41d",
+      "retired": 21022470,
+      "sweep": {
+        "cleared_tags": 12,
+        "reused_services": [],
+        "scanned_bytes": 1135168,
+        "zeroed_bytes": 0
+      },
+      "trace_digest": "5f4f83083b45d9ab01d49093927111a63be87eeea40ca79426180e4ef801083c",
+      "windows": [
+        {
+          "authentication": [
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              true
+            ],
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              true
+            ],
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              true
+            ],
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              true
+            ],
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              true
+            ],
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              true
+            ],
+            [
+              "checkpoint",
+              false
+            ],
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              false
+            ],
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              true
+            ]
+          ],
+          "calls": {
+            "vos_crypto_core_domain_binding": 12,
+            "vos_crypto_core_keyed_digest": 18,
+            "vos_crypto_core_verify_commit_mac": 6,
+            "vos_resident_begin": 6,
+            "vos_resident_complete": 6,
+            "vos_storage_typed_lookup": 6,
+            "vos_storage_typed_verify_resident_pio": 6,
+            "vos_storage_typed_verify_retained_pio": 0,
+            "vos_typed_tree_lookup": 6
+          },
+          "close_order": 6254898,
+          "common_stores": 0,
+          "lifecycle_calls": {
+            "admit": 4,
+            "begin": 11,
+            "close": 2,
+            "complete": 16,
+            "crash": 1,
+            "generation": 1,
+            "grants": 2,
+            "renew": 3,
+            "replace": 1,
+            "retire": 1,
+            "retire_predecessor": 1
+          },
+          "open_order": 43043,
+          "payload_bytes": 79,
+          "predecessor_bytes": 0,
+          "prefixes": [
+            {
+              "bytes_written": {
+                "client_stack": 27498,
+                "crypto_stack": 1069272,
+                "private": 96,
+                "reply": 79,
+                "switch": 4608
+              },
+              "payload_bytes": 77,
+              "reads": 2,
+              "stores": {
+                "client_stack": 9315,
+                "crypto_stack": 179888,
+                "private": 14,
+                "reply": 79,
+                "switch": 576
+              }
+            },
+            {
+              "bytes_written": {
+                "client_stack": 54972,
+                "crypto_stack": 2138544,
+                "private": 192,
+                "reply": 83,
+                "switch": 9216
+              },
+              "payload_bytes": 79,
+              "reads": 4,
+              "stores": {
+                "client_stack": 18626,
+                "crypto_stack": 359776,
+                "private": 28,
+                "reply": 83,
+                "switch": 1152
+              }
+            },
+            {
+              "bytes_written": {
+                "client_stack": 82442,
+                "crypto_stack": 3207816,
+                "private": 288,
+                "reply": 85,
+                "switch": 13824
+              },
+              "payload_bytes": 79,
+              "reads": 6,
+              "stores": {
+                "client_stack": 27936,
+                "crypto_stack": 539664,
+                "private": 42,
+                "reply": 85,
+                "switch": 1728
+              }
+            }
+          ],
+          "private_stores": 42,
+          "slot": 0
+        },
+        {
+          "authentication": [
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              true
+            ],
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              true
+            ],
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              true
+            ],
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              true
+            ],
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              true
+            ],
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              true
+            ],
+            [
+              "checkpoint",
+              false
+            ],
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              false
+            ],
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              true
+            ],
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              true
+            ],
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              true
+            ]
+          ],
+          "calls": {
+            "vos_crypto_core_domain_binding": 12,
+            "vos_crypto_core_keyed_digest": 18,
+            "vos_crypto_core_verify_commit_mac": 6,
+            "vos_resident_begin": 6,
+            "vos_resident_complete": 6,
+            "vos_storage_typed_lookup": 6,
+            "vos_storage_typed_verify_resident_pio": 6,
+            "vos_storage_typed_verify_retained_pio": 0,
+            "vos_typed_tree_lookup": 6
+          },
+          "close_order": 15692888,
+          "common_stores": 0,
+          "lifecycle_calls": {
+            "admit": 4,
+            "begin": 11,
+            "close": 2,
+            "complete": 16,
+            "crash": 1,
+            "grants": 2,
+            "renew": 3,
+            "replace": 1,
+            "retire": 1,
+            "retire_predecessor": 1
+          },
+          "open_order": 9481351,
+          "payload_bytes": 79,
+          "predecessor_bytes": 38,
+          "prefixes": [
+            {
+              "bytes_written": {
+                "client_stack": 27498,
+                "crypto_stack": 1069272,
+                "private": 96,
+                "reply": 79,
+                "switch": 4608
+              },
+              "payload_bytes": 77,
+              "reads": 2,
+              "stores": {
+                "client_stack": 9315,
+                "crypto_stack": 179888,
+                "private": 14,
+                "reply": 79,
+                "switch": 576
+              }
+            },
+            {
+              "bytes_written": {
+                "client_stack": 54972,
+                "crypto_stack": 2138544,
+                "private": 192,
+                "reply": 83,
+                "switch": 9216
+              },
+              "payload_bytes": 79,
+              "reads": 4,
+              "stores": {
+                "client_stack": 18626,
+                "crypto_stack": 359776,
+                "private": 28,
+                "reply": 83,
+                "switch": 1152
+              }
+            },
+            {
+              "bytes_written": {
+                "client_stack": 82442,
+                "crypto_stack": 3207816,
+                "private": 288,
+                "reply": 85,
+                "switch": 13824
+              },
+              "payload_bytes": 79,
+              "reads": 6,
+              "stores": {
+                "client_stack": 27936,
+                "crypto_stack": 539664,
+                "private": 42,
+                "reply": 85,
+                "switch": 1728
+              }
+            }
+          ],
+          "private_stores": 42,
+          "slot": 1
+        }
+      ]
+    },
+    {
+      "case": "clean",
+      "detected_by": null,
+      "elf_sha256": "470db4cc3db7cc0abbf8e950840da774df59e2bf34d2cf901eb1b53f8f82214a",
+      "htif_exit": 0,
+      "live_digests": 62,
+      "owner_source_sha256": "d612505bcdb4b46a05345a03fe46296cd4465dc52b642d148fba0de010c8e41d",
+      "retired": 21063500,
+      "sweep": {
+        "cleared_tags": 14,
+        "reused_services": [
+          2147516416,
+          2147524608
+        ],
+        "scanned_bytes": 1659456,
+        "zeroed_bytes": 16384
+      },
+      "trace_digest": "22df4d8a973dbabc222c35e6d2610acbe7f52ef4ef5bdff9a15ad78b6bfe19d3",
+      "windows": [
+        {
+          "authentication": [
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              true
+            ],
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              true
+            ],
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              true
+            ],
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              true
+            ],
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              true
+            ],
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              true
+            ],
+            [
+              "checkpoint",
+              false
+            ],
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              false
+            ],
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              true
+            ]
+          ],
+          "calls": {
+            "vos_crypto_core_domain_binding": 12,
+            "vos_crypto_core_keyed_digest": 18,
+            "vos_crypto_core_verify_commit_mac": 6,
+            "vos_resident_begin": 6,
+            "vos_resident_complete": 6,
+            "vos_storage_typed_lookup": 6,
+            "vos_storage_typed_verify_resident_pio": 6,
+            "vos_storage_typed_verify_retained_pio": 0,
+            "vos_typed_tree_lookup": 6
+          },
+          "close_order": 6254898,
+          "common_stores": 0,
+          "lifecycle_calls": {
+            "admit": 4,
+            "begin": 11,
+            "close": 2,
+            "complete": 16,
+            "crash": 1,
+            "generation": 1,
+            "grants": 2,
+            "renew": 3,
+            "replace": 1,
+            "retire": 1,
+            "retire_predecessor": 1
+          },
+          "open_order": 43043,
+          "payload_bytes": 79,
+          "predecessor_bytes": 0,
+          "prefixes": [
+            {
+              "bytes_written": {
+                "client_stack": 27498,
+                "crypto_stack": 1069272,
+                "private": 96,
+                "reply": 79,
+                "switch": 4608
+              },
+              "payload_bytes": 77,
+              "reads": 2,
+              "stores": {
+                "client_stack": 9315,
+                "crypto_stack": 179888,
+                "private": 14,
+                "reply": 79,
+                "switch": 576
+              }
+            },
+            {
+              "bytes_written": {
+                "client_stack": 54972,
+                "crypto_stack": 2138544,
+                "private": 192,
+                "reply": 83,
+                "switch": 9216
+              },
+              "payload_bytes": 79,
+              "reads": 4,
+              "stores": {
+                "client_stack": 18626,
+                "crypto_stack": 359776,
+                "private": 28,
+                "reply": 83,
+                "switch": 1152
+              }
+            },
+            {
+              "bytes_written": {
+                "client_stack": 82442,
+                "crypto_stack": 3207816,
+                "private": 288,
+                "reply": 85,
+                "switch": 13824
+              },
+              "payload_bytes": 79,
+              "reads": 6,
+              "stores": {
+                "client_stack": 27936,
+                "crypto_stack": 539664,
+                "private": 42,
+                "reply": 85,
+                "switch": 1728
+              }
+            }
+          ],
+          "private_stores": 42,
+          "slot": 0
+        },
+        {
+          "authentication": [
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              true
+            ],
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              true
+            ],
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              true
+            ],
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              true
+            ],
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              true
+            ],
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              true
+            ],
+            [
+              "checkpoint",
+              false
+            ],
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              false
+            ],
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              true
+            ],
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              true
+            ],
+            [
+              "checkpoint",
+              true
+            ],
+            [
+              "root",
+              true
+            ]
+          ],
+          "calls": {
+            "vos_crypto_core_domain_binding": 12,
+            "vos_crypto_core_keyed_digest": 18,
+            "vos_crypto_core_verify_commit_mac": 6,
+            "vos_resident_begin": 6,
+            "vos_resident_complete": 6,
+            "vos_storage_typed_lookup": 6,
+            "vos_storage_typed_verify_resident_pio": 6,
+            "vos_storage_typed_verify_retained_pio": 0,
+            "vos_typed_tree_lookup": 6
+          },
+          "close_order": 15692888,
+          "common_stores": 0,
+          "lifecycle_calls": {
+            "admit": 4,
+            "begin": 11,
+            "close": 2,
+            "complete": 16,
+            "crash": 1,
+            "grants": 2,
+            "renew": 3,
+            "replace": 1,
+            "retire": 1,
+            "retire_predecessor": 1
+          },
+          "open_order": 9481351,
+          "payload_bytes": 79,
+          "predecessor_bytes": 38,
+          "prefixes": [
+            {
+              "bytes_written": {
+                "client_stack": 27498,
+                "crypto_stack": 1069272,
+                "private": 96,
+                "reply": 79,
+                "switch": 4608
+              },
+              "payload_bytes": 77,
+              "reads": 2,
+              "stores": {
+                "client_stack": 9315,
+                "crypto_stack": 179888,
+                "private": 14,
+                "reply": 79,
+                "switch": 576
+              }
+            },
+            {
+              "bytes_written": {
+                "client_stack": 54972,
+                "crypto_stack": 2138544,
+                "private": 192,
+                "reply": 83,
+                "switch": 9216
+              },
+              "payload_bytes": 79,
+              "reads": 4,
+              "stores": {
+                "client_stack": 18626,
+                "crypto_stack": 359776,
+                "private": 28,
+                "reply": 83,
+                "switch": 1152
+              }
+            },
+            {
+              "bytes_written": {
+                "client_stack": 82442,
+                "crypto_stack": 3207816,
+                "private": 288,
+                "reply": 85,
+                "switch": 13824
+              },
+              "payload_bytes": 79,
+              "reads": 6,
+              "stores": {
+                "client_stack": 27936,
+                "crypto_stack": 539664,
+                "private": 42,
+                "reply": 85,
+                "switch": 1728
+              }
+            }
+          ],
+          "private_stores": 42,
+          "slot": 1
+        }
+      ]
+    }
+  ],
+  "compiler": {
+    "build_receipt": "present",
+    "compiler_sha256": "72f7895dafb721732fbc31c8cd48fd0ac9d900dadc4f704405a5bd5d133cce7a",
+    "kind": "fresh clean build with post-compilation pre-query seal and fresh complete kernel audit",
+    "revision": "916797e3d57b71d659f54ef0dbf72927357c543d",
+    "source_count": 571,
+    "toolchain": {
+      "lock_sha256": "982f22ed4165415d83b9fc73fd0337b6c49e9db732dd930c00e1d53726506cdf",
+      "menhir": {
+        "executable_sha256": "2f76189c74d9628b13f5970fa51b662f535c3b90fe8777243f048ccea5e3be16",
+        "package": "menhir",
+        "reported_version": "menhir, version 20260209",
+        "version": "20260209"
+      },
+      "ocaml": {
+        "executable_sha256": "8cdaa808b53af2d8bcefecc51d632ca65babd1c0318798aa3fea77ea91d0cf95",
+        "package": "ocaml-base-compiler",
+        "reported_version": "4.14.4",
+        "version": "4.14.4"
+      },
+      "prover": {
+        "executable_sha256": "ef64deb234272eaf236610d0e8f30978d682e9fc4daf1dce4349ed6c2256f404",
+        "package": "rocq-core",
+        "reported_version": "The Rocq Prover, version 9.3.0\ncompiled with OCaml 4.14.4",
+        "version": "9.3.0"
+      }
+    }
+  },
+  "inputs": {
+    "components/storage/host/resident_sweep.c": "d551c056cb26113faf725a585f8e6b08309e78ddec55f15a922f3e1d333e3db4",
+    "components/storage/host/resident_sweep.h": "52c5f58b3349385f1aa0da6092c163912773df9df593ae3dbf8bb1d02c8db727",
+    "components/storage/host/resident_write_guard.h": "bef18fa67c7039477ce9d0bffc076ac8cb61c49edf2b322f52350b0466d75f5b",
+    "components/storage/host/typed_device.c": "8e3fbcc7cf6774366ac057d9ba140998f96023c0b7045f181cdfa79741d4d39c",
+    "components/storage/include/vos_crypto_client.h": "65883932ff10de5d345e79ac833258190e0b8bf31bbe2ac2b0a5fd62be1d9f1f",
+    "components/storage/include/vos_crypto_core.h": "a06212b32adcd25a405fdca0d8f5dcc6386f9d43d9b9617c2c77afd7ddc5b480",
+    "components/storage/include/vos_crypto_erase.h": "220fd462b9367e1ac1be65d166c7298362161d6da42cefc2dab19f85199d191c",
+    "components/storage/include/vos_node_image.h": "0c9bd066a3e2f42eec2b38b4b6f59c535a795b2216bc4102410ae7ec24270359",
+    "components/storage/include/vos_resident_reads.h": "5eb163b72ad502ee2fcfef16be0f8497ee8dbcc7374693fa96038bfd764d3615",
+    "components/storage/include/vos_resident_scalar.h": "1066192700ec93a79ccee7f66e4cf20420655b4921f97b727a2d76d852dfd7a2",
+    "components/storage/include/vos_storage_pio.h": "9c5647e209c1e14869cfb39127fc1fdc851b29ea386d354f7f4197641da0e132",
+    "components/storage/include/vos_storage_publish.h": "f60200ea6a993fc9c5d080c3b8ba855b902e1da6e99529c16396a37ad74b215e",
+    "components/storage/include/vos_storage_typed_pio.h": "2a1bf823a38386aa9ef25e69b3b193f1a0d5e26ec13398e1694744748526ff93",
+    "components/storage/include/vos_storage_wire.h": "1f0f3b972fa854c653a9b6324968bc487ba9fa58b81446f1ac5d6f4464405d21",
+    "components/storage/include/vos_tree_image.h": "19a78534dc3d9d40cf9f26cee7c67d580014543909b1979bbcb3ab4327319c06",
+    "components/storage/include/vos_tree_update.h": "2075969ec56e2d72864f4bafad8a1b97dfe30ec61426554f8149a84977a5dc0b",
+    "components/storage/include/vos_typed_entry.h": "73e7c0753a988247ec187a7410586928a1e83fa3024f0d02c68186ed47050728",
+    "components/storage/include/vos_typed_tree.h": "622c3134083580fa312dc8599358a987495addcbd577bfd1c66822b684346fbb",
+    "components/storage/src/crypto_core.c": "f59603a65415a2cc4ea782c9bd257d99b860fa66c8f46b35439c1c33ec5f2db4",
+    "components/storage/src/node_image.c": "e8c19eb3c069bd332c593e7548714e937a5a9f944a9e4cf5bd5efb8088105b70",
+    "components/storage/src/resident_reads.c": "02bcb63d61c07db43aae8fd1daa2d7a8928f16aac20603a84ecbc2a0c60daf38",
+    "components/storage/src/resident_scalar.c": "10286ffc7037507eac81eca01bab79945fd0bf1e3fe573fedbfc8932dc2e286b",
+    "components/storage/src/storage_pio.c": "f709581006ce724ded53c9546bd7ff03063cd8d6b234dae20f07d95c0c0f6883",
+    "components/storage/src/storage_publish.c": "62826346704492a4f2ce15f427193f6d25a0df62291a4ee23d723083a84814ac",
+    "components/storage/src/storage_typed_device.c": "50481268fef12b60693350767366a63a8a123ea5a019607daf8ed31940ccd291",
+    "components/storage/src/storage_typed_pio.c": "123934c4b9b7dfe22d25feea9d038f1021f3b79345ee3a4a5f6409e59f49b955",
+    "components/storage/src/tree_image.c": "7494dcdfb771d6d33a8627d44d359d6d780cd6109bea146be5fab8b52609c97e",
+    "components/storage/src/tree_update.c": "8c662a630bd5727508a0f5c12e41b38fe25a7d405ad5256faf8beb057a9211f3",
+    "components/storage/src/typed_entry.c": "1115cc55b271e35abd0a83270c1b70ef08f12f40be31e9bca6eb56d5fc71faab",
+    "components/storage/src/typed_tree.c": "5bbd27abbec7d78abceca4d79012a0b3519f48d26c6afe3cf6e6b0f01a841475",
+    "components/storage/test/resident_exchange.h": "b5e3ce3abf54397a2e40c833fd9a75f09853dd7c9f694a1f766f92f361eeb1dd",
+    "components/storage/test/resident_imports.s": "d21da2842ec86d7b96cc1f33038f9f02808d8aaf9ab57c393da802c92f371541",
+    "components/storage/test/resident_pio_target.c": "19182fb39d4e8bfe8fb7d29ee9d9840e99b6ee8145f379f4ffb6293524a43bf1",
+    "components/storage/test/resident_traffic_target.c": "615287236d01906fc21e2a44b27e4cb05a2b5b32e2273feccdd8b5e381eea60f",
+    "components/storage/test/resident_tree_target.c": "653b2ea7b927580c42699459df978ecd769da73f8ad1bd72cedd82d3e0f6cebf",
+    "components/storage/test/resident_verify_import.s": "3949f128bbc63692f6e80467b0bc69d7ab23fb1d2313ab779b7a6983b40ea4cd",
+    "components/supervisor/include/vos_context_layout.h": "321964764103d0f48fedad126547e9f3d3af4a148efce43a89cae18a34776dc6",
+    "components/supervisor/include/vos_supervisor.h": "9b21363299a00b5b872db57922ac0b49bdf7d4d72b20b726fc0ca5c15b7a3c28",
+    "components/supervisor/include/vos_supervisor_context.h": "100d8d0744e7596f8cc91d86af6c583687cd55e1a667d02776317ed03a402799",
+    "components/supervisor/include/vos_supervisor_effects.h": "d4788e16aa95049351527f631b040f5dd5c97986d82a52ff075e19954b5ec1cd",
+    "components/supervisor/src/effects.c": "9d3210b48773ac08218e761e48abbca5e1d9e4507cb40e37074090e72c5cb375",
+    "components/supervisor/src/manifest.c": "825bf58cb0c62d82a4e56dcea8156ab65212dbeef41d7085751a47d08421630d",
+    "components/supervisor/src/supervisor.c": "a571613c4b13de70b2b513658446b19a5f15884eb305fc06584b35f06e877d66",
+    "docs/implementation/evidence/q39-20261203/contained-compiler.lock": "982f22ed4165415d83b9fc73fd0337b6c49e9db732dd930c00e1d53726506cdf",
+    "docs/implementation/retained-evidence/m53d-numeric-updater-lowering-20261129/composition.json": "b8ef9ecb39a5488332f20e9e1932e77ec66247b372c950995e4e99515c9c6111",
+    "docs/implementation/retained-evidence/m53d-q44-typed-resident-exchange-20261224/crypto.json": "9f8f19f5f49a08206e8d7befa4b1be7e3dc68b02e4a68587e56dea4271424a06",
+    "docs/implementation/retained-evidence/m53d-q44-typed-resident-exchange-20261224/manifest.json": "5ecab0738114b5d3d4b6698b0acfe3cddbf8203172b707c079ec0301136af191",
+    "kernel/include/vos_copy_loan.h": "ad3d491b7c445e20317ed165f2ca67f9f67543a80d0b127c57054a9a965d16f3",
+    "kernel/include/vos_effects.h": "eac8a5f3bc0c54ad88beafecc984def2f658a635c9a8175a1e52c5ce16a266f4",
+    "kernel/include/vos_elastic_exec.h": "d7a05fd626ad7ca962f990d12597ea2d4d62b5a59278cc5ae1176e1c930fed3b",
+    "kernel/include/vos_handoff.h": "93e92e98ca5270a2da8c2f6959a3e74c51d60341afae34576abce808289cfe58",
+    "kernel/include/vos_kernel.h": "ed1c0d71d198d501501340b6c9f38e3f5e5b1e59c2384abe5d20621fd474d908",
+    "kernel/include/vos_lifecycle.h": "99dbdb2c4d4a36e62183e28e2d5987831de3618213900f3b5b0251e2e6327554",
+    "kernel/include/vos_platform.h": "23eeb34f4c6c239391dbec8a304a9eb0af0aa4b55153b633b523478bfcbaf2b0",
+    "kernel/include/vos_target.h": "14c38d70509fd999b8e4376cd7db7ef992ab4d2c2b4b49b9f63cd844ff3a5429",
+    "kernel/src/context.c": "59e83c46ddf3dfed6b03c328ea2aaa05c0ae1694bf90dc2b97bd9cd7f137b5f3",
+    "kernel/src/effects.c": "8dcae5d0ad78dc2670cbd435f8a717c4a2a6d1f32a9699c45d85fdb69b5c7fa3",
+    "model/config/verifiedos.json": "7ff6f9dec6fbe0c164d52eea4862cc2cd29fd5d73fe59f498ca6011a1b6f88c2",
+    "model/model/core/cap_format.sail": "15bdd637318720551243d0f7a94d60e57870abe4bca6d5c5b099c3e24d92766a",
+    "tools/generated/dialect-table.json": "1ee4e6d6bd072110987cfb65ad5f39b5a619a1f0c7866cf2aa84f54375387c04",
+    "tools/vos/asm.py": "89aa4fd77963291609a6756bc872c97f26aca61a4815fa0727a54b756da7de0b",
+    "tools/vos/compiler_diff.py": "839cbc3d6da2ba7ddc966f4f5d2966239c11c07d7c25d0dee98749a13a6f1502",
+    "tools/vos/composition_packet.py": "13a32d8700d9d350aebce7d02ae6f836b68b090834f159fc2af0510420ffc71a",
+    "tools/vos/copy_activation.py": "9021935d3da28dfb674db846f44514ce00f24d45dc877cdcdb6c71f8bab86ae8",
+    "tools/vos/copy_switch.py": "737a3dfec2c0af1baf717776593fa72de16d2c002ed4106a788fa82c2da478d6",
+    "tools/vos/dialect.py": "65fe9d83f372d22b71363759f67884f2fc500c40da6f06739a2bb51314d2ea49",
+    "tools/vos/holdfast_packet_caller.py": "53a61b40231fac438e6c87b3190203c5651557d7fa015a32b8feb1008f6eff3e",
+    "tools/vos/image.py": "439cae4cfba6c5924dacd1d97fc30618fb694520b21ce25b6e78042fed6a6f17",
+    "tools/vos/kernel_target.py": "5f632ce68b5d0685322bb011b88ceb21948d190a6dd0e6619bba86f955246d4c",
+    "tools/vos/storage_resident_controls.py": "5fcc074f0dd19aa8fd987779c5e835a8a1470c96ece13c488a6c64671af6e62c",
+    "tools/vos/storage_resident_join.py": "3213bb50f0b4ababf5e1a16e71dffd61a448eb8ee4f8c356cd1ef7b221843b95",
+    "tools/vos/storage_resident_tree.py": "ccc48041e770acf3c3771f220230cf6d28c49c35e8953ce4d6fd8cb0101c095a",
+    "tools/vos/storage_target_join.py": "0e392dca4dfd4fd316aa53b6485f9f74fdc3d9fcd8e92d72e0d5bbc320930c8a",
+    "tools/vos/trace.py": "f84a585a1f18ec3d3370a5e66d41dc879deb934ad7fdf579f370693d82f65594"
+  },
+  "native": {
+    "cc_sha256": "5b06a5b85cab901e2af3e8f351a6d4e8e6a93af24797bd8c01e5391ac6b4e63b",
+    "export_sha256": "86388c4b9ebfdcf36cda18a81838ee2e15edb4f3b41b7e44c0c6b673a6e13b28",
+    "publisher_sha256": "a41144fdfbf31080fe4517640cee1bb6367db6c67aebb8b72288e6d92056594d"
+  },
+  "native_successor_lookup": false,
+  "production_admission": false,
+  "retained_q39_lock": true,
+  "scope": "paired readers through physical reuse of both service grants with protected checkpoint and root verification and target typed lookup",
+  "simulator_sha256": "882002a9a69f17f9d8ac4fe7cf86350989fde6587ab01379ee2dc4a5394cf459",
+  "target_device_open": false,
+  "tree_sha256": [
+    "21314747fcaa131c0dd7f61374f5fef5d882bb52d1b5b702f8a008c1c1b60687",
+    "23590f6a019ca05eabe2500a9f62cad7f5f2d2d728e4bce20728979cdfad800b"
+  ]
+}
