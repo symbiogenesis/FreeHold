@@ -667,10 +667,12 @@ def _fanout_never_runs_the_route() -> None:
                    'subprocess.run(["gh", "workflow", "run", "instrument-switches.yml"])\n'):
         ensure(_references_hosted_route(source), f"hosted route reference must refuse: {source!r}")
 
-    package = Path(fanout_ci.__file__).resolve().parent
-    modules = sorted(package.rglob("*fanout*.py"))
+    package = Path(fanout_ci.__file__).resolve().parents[1]
+    modules = sorted((package / "vos").rglob("*fanout*.py"))
+    modules.extend(sorted((package / "gitfanout").rglob("*.py")))
     named = {path.relative_to(package).as_posix() for path in modules}
-    ensure({"fanout_ci.py", "fanout_retire.py", "cli/fanout.py"} <= named,
+    ensure({"vos/fanout_ci.py", "vos/fanout_retire.py", "vos/cli/fanout.py",
+            "gitfanout/manager.py", "gitfanout/retire.py", "gitfanout/worktree.py"} <= named,
            f"the fanout command's modules are all read: {sorted(named)!r}")
     mentions = [path.relative_to(package).as_posix() for path in modules
                 if _references_hosted_route(path.read_text(encoding="utf-8"))]

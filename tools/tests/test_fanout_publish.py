@@ -14,8 +14,10 @@ from unittest.mock import patch
 
 from tests.fanout_fixture import commit, finish_args, fixture, git, init, refuses
 from tests.harness import Case, ensure
-from vos import ci_scope, fanout_ci, fanout_retire
-from vos.cli import fanout, worktree
+from vos import ci_scope, fanout_ci
+from vos.cli import fanout
+from vos.cli.worktree import worktree
+from vos.fanout_retire import retire as fanout_retire
 
 # Fixtures, patches and captured streams are private to each case.
 INDEPENDENT_CASES = True
@@ -84,7 +86,7 @@ def _local_completion_and_repeat() -> None:
         output.write_text("keep this evidence\n", encoding="utf-8")
         with (_local_only(), patch.object(fanout_retire, "_guest", return_value={}),
               patch.object(fanout, "_precompletion", wraps=fanout._precompletion) as preparation):
-            ensure(fanout.finish(root, state, path, finish_args()), "local completion succeeds")
+            ensure(fanout.manager.finish(root, state, path, finish_args()), "local completion succeeds")
             ensure(state["status"] == "complete" and state["ci"] is None,
                    "local success creates no hosted evidence")
             revision = git(root, "rev-parse", "HEAD")
@@ -98,12 +100,12 @@ def _local_completion_and_repeat() -> None:
             ensure(len(archived) == 1 and archived[0].read_text(encoding="utf-8") == "keep this evidence\n",
                    "ignored worker evidence survives retirement")
             saved = path.read_bytes()
-            state = fanout._load(path, root)
-            ensure(fanout.finish(root, state, path, finish_args()), "completed batch resumes locally")
+            state = fanout.manager._load(path, root)
+            ensure(fanout.manager.finish(root, state, path, finish_args()), "completed batch resumes locally")
             ensure(path.read_bytes() == saved and preparation.call_count == 1,
                    "completed resume repeats neither preparation nor journal writes")
             commit(root, "new inputs")
-            refuses(lambda: fanout.finish(root, state, path, finish_args()), "inputs changed")
+            refuses(lambda: fanout.manager.finish(root, state, path, finish_args()), "inputs changed")
         ensure(git(remote, "for-each-ref", "--format=%(refname)") == "",
                "main, worker branches and tags were never published")
 
@@ -113,7 +115,7 @@ def _offline_completion() -> None:
         git(root, "remote", "remove", "origin")
         with (_local_only(), patch.object(fanout_retire, "_guest", return_value={})):
             state, path = init(root, lane)
-            ensure(fanout.finish(root, state, path, finish_args()),
+            ensure(fanout.manager.finish(root, state, path, finish_args()),
                    "initialization and completion require no configured or reachable remote")
         selected = state.get("selection")
         ensure(selected is not None and selected["base"] is None and selected["host_full"]
@@ -133,8 +135,8 @@ def _legacy_pending_resume() -> None:
             state["status"] = status
             fanout._save(path, state)
             with (_local_only(), patch.object(fanout_retire, "_guest", return_value={})):
-                resumed = fanout._load(path, root)
-                ensure(fanout.finish(root, resumed, path, finish_args()),
+                resumed = fanout.manager._load(path, root)
+                ensure(fanout.manager.finish(root, resumed, path, finish_args()),
                        f"legacy {status} resumes without finishing its dispatch intent")
             ensure(resumed["ci"] == historical and resumed.get("revision") == revision,
                    "legacy CI evidence remains historical beside local completion")
@@ -152,16 +154,16 @@ def _legacy_completed_resume() -> None:
         state["status"] = "complete"
         fanout._save(path, state)
         saved = path.read_bytes()
-        with (_local_only(), patch.object(fanout, "_prepare") as prepare,
+        with (_local_only(), patch.object(fanout.manager, "_prepare") as prepare,
               patch.object(fanout_retire, "retire") as retire):
-            resumed = fanout._load(path, root)
-            ensure(fanout.finish(root, resumed, path, finish_args()),
+            resumed = fanout.manager._load(path, root)
+            ensure(fanout.manager.finish(root, resumed, path, finish_args()),
                    "a legacy completed journal needs no remote evidence lookup")
             prepare.assert_not_called()
             retire.assert_not_called()
             ensure(path.read_bytes() == saved and lane.exists(), "completed resume is read-only")
             commit(root, "new local inputs")
-            refuses(lambda: fanout.finish(root, resumed, path, finish_args()), "inputs changed")
+            refuses(lambda: fanout.manager.finish(root, resumed, path, finish_args()), "inputs changed")
         ensure(git(remote, "for-each-ref", "--format=%(refname)") == "",
                "completed legacy resume leaves every remote ref untouched")
 
@@ -180,11 +182,11 @@ def _historical_evidence_keeps_its_revision() -> None:
         git(root, "add", "--", "README.md")
         revision = commit(root, "changed settled input")
         with (_local_only(), patch.object(fanout_retire, "_guest", return_value={})):
-            ensure(fanout.finish(root, state, path, finish_args()), "changed pending inputs finish locally")
+            ensure(fanout.manager.finish(root, state, path, finish_args()), "changed pending inputs finish locally")
         ensure(state.get("revision") == revision and state["ci"] == historical
                and historical["revision"] == old_revision,
                "new local completion never relabels old hosted evidence")
-        ensure(fanout._load(path, root) == state, "independent historical evidence round-trips")
+        ensure(fanout.manager._load(path, root) == state, "independent historical evidence round-trips")
 
 
 def _retirement_resume() -> None:
@@ -200,14 +202,14 @@ def _retirement_resume() -> None:
 
         with (_local_only(), patch.object(fanout_retire, "_guest", return_value={}),
               patch.object(fanout, "_precompletion", wraps=fanout._precompletion) as preparation,
-              patch.object(fanout, "_prepare", wraps=fanout._prepare) as repair):
+              patch.object(fanout.manager, "_prepare", wraps=fanout.manager._prepare) as repair):
             with patch.object(fanout_retire, "_git", side_effect=interrupted):
-                refuses(lambda: fanout.finish(root, state, path, finish_args()), "interrupted")
+                refuses(lambda: fanout.manager.finish(root, state, path, finish_args()), "interrupted")
             ensure(state["status"] == "retiring" and not lane.exists()
                    and bool(git(root, "branch", "--list", "work/worker")),
                    "durable retirement interrupted between checkout and branch removal")
-            resumed = fanout._load(path, root)
-            ensure(fanout.finish(root, resumed, path, finish_args()), "missing checkout resumes from receipt")
+            resumed = fanout.manager._load(path, root)
+            ensure(fanout.manager.finish(root, resumed, path, finish_args()), "missing checkout resumes from receipt")
             ensure(resumed["status"] == "complete"
                    and not git(root, "branch", "--list", "work/worker"), "resumed retirement finishes")
             ensure(preparation.call_count == 1 and repair.call_count == 1,
@@ -222,7 +224,7 @@ def _main_only() -> None:
         state["branch"] = "work/old-integration"
         state["status"] = "complete"
         with _local_only(), patch.object(fanout_retire, "retire") as retire:
-            refuses(lambda: fanout.finish(root, state, path, finish_args()), "requires main")
+            refuses(lambda: fanout.manager.finish(root, state, path, finish_args()), "requires main")
             retire.assert_not_called()
 
 
@@ -237,7 +239,7 @@ def _preparation_findings() -> None:
             commit(root, "preparation finding")
             state, path = init(root, lane)
             with _local_only(), patch.object(fanout_retire, "retire") as retire:
-                refuses(lambda state=state, path=path: fanout.finish(root, state, path, finish_args()),
+                refuses(lambda state=state, path=path: fanout.manager.finish(root, state, path, finish_args()),
                         "exited 1")
                 retire.assert_not_called()
             ensure(lane.exists() and state["status"] != "complete" and state["ci"] is None,
@@ -266,7 +268,7 @@ def _preparation_timeouts() -> None:
                     run=launch, SubprocessError=subprocess.SubprocessError)),
                   patch.object(fanout_retire, "retire") as retire):
                 try:
-                    fanout.finish(root, state, path, finish_args())
+                    fanout.manager.finish(root, state, path, finish_args())
                 except subprocess.TimeoutExpired:
                     pass
                 else:
@@ -289,7 +291,7 @@ def _preparation_changes_inputs() -> None:
 
             with (_local_only(), patch.object(fanout, "_precompletion", side_effect=changed),
                   patch.object(fanout_retire, "retire") as retire):
-                refuses(lambda state=state, path=path: fanout.finish(root, state, path, finish_args()),
+                refuses(lambda state=state, path=path: fanout.manager.finish(root, state, path, finish_args()),
                         "revision changed" if committed else "uncommitted inputs")
                 retire.assert_not_called()
             ensure(lane.exists() and state["status"] != "complete", "changed inputs prevent retirement")
@@ -308,7 +310,7 @@ def _local_tracking_selection() -> None:
         state["cold"] = False
         with (_local_only(), patch.object(fanout_retire, "_guest", return_value={}),
               patch.object(fanout, "_precompletion") as preparation):
-            ensure(fanout.finish(root, state, path, finish_args()), "local tracking comparison finishes")
+            ensure(fanout.manager.finish(root, state, path, finish_args()), "local tracking comparison finishes")
             preparation.assert_not_called()
             selected = state.get("selection")
             ensure(selected is not None and selected["base"] == base
@@ -342,7 +344,7 @@ def _scope_overrides_and_legacy() -> None:
                    and selected["host_full"] is full and selected["model_hooks"] is full
                    and selected["guest_lanes"] == ["model", "rtl", "proofs"],
                    "acceptance expansions remain recommendations with conservative legacy defaults")
-            ensure(fanout._load(path, root) == state, "advisory scope policy round-trips")
+            ensure(fanout.manager._load(path, root) == state, "advisory scope policy round-trips")
 
 
 def _reading_base_handoff() -> None:
@@ -351,14 +353,14 @@ def _reading_base_handoff() -> None:
         commit(lane, "worker commit")
         state, path = init(root, lane, base)
         with _local_only(), patch.object(fanout_retire, "_guest", return_value={}):
-            ensure(fanout.finish(root, state, path, finish_args()), "proof reading recommendation finishes")
+            ensure(fanout.manager.finish(root, state, path, finish_args()), "proof reading recommendation finishes")
         ensure(state.get("reading_base") == base and state["ci"] is None,
                "user receives reading base without a dispatch or fabricated CI record")
-        ensure(fanout._load(path, root) == state, "reading recommendation survives resume")
+        ensure(fanout.manager._load(path, root) == state, "reading recommendation survives resume")
     with fixture() as (root, lane, _):
         state, path = init(root, lane, git(root, "rev-parse", "HEAD"))
         with _local_only(), patch.object(fanout_retire, "retire") as retire:
-            refuses(lambda: fanout.finish(root, state, path, finish_args()),
+            refuses(lambda: fanout.manager.finish(root, state, path, finish_args()),
                     "the settled revision is the reading base itself")
             retire.assert_not_called()
         ensure(state["ci"] is None and lane.exists(), "invalid reading recommendation never retires")
@@ -432,7 +434,7 @@ def _scoped_precompletion_and_parallel() -> None:
               patch.object(fanout, "subprocess", SimpleNamespace(
                   run=fake_run, SubprocessError=subprocess.SubprocessError)),
               redirect_stdout(out)):
-            ensure(fanout.finish(root, state, path, finish_args()), "scoped preparation completes")
+            ensure(fanout.manager.finish(root, state, path, finish_args()), "scoped preparation completes")
         # _prepare calls tools/run.py check --fix, and _precompletion calls only test_lanes.
         precompletion_cmds = [argv[2:] for argv in ran if argv[2:] != ["check", "--fix"]]
         ensure(precompletion_cmds == [["test", "--only", "test_lanes"]],

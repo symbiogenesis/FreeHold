@@ -10,7 +10,8 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from tests.harness import ensure, sandbox_tree
-from vos.cli import fanout, worktree
+from vos.cli import fanout
+from vos.cli.worktree import worktree
 
 FILES = {".gitignore": "/.worktrees/\n/out/\n", "README.md": "base\n",
          "tools/run.py": "raise SystemExit(0)\n"}
@@ -48,7 +49,7 @@ def init(root: Path, lane: Path,
     args = argparse.Namespace(batch="example", worktree=[lane], host_worktree=[],
                               remote="origin", cold=True, reading_base=reading_base,
                               defer=["separate experiment"])
-    return fanout.initialize(root, args), root / "out/fanout/example/state.json"
+    return fanout.manager.initialize(root, args), root / "out/fanout/example/state.json"
 
 
 def finish_args() -> argparse.Namespace:
