@@ -13,28 +13,21 @@
 # what a whole program adds is the fault a requester actually takes, at the
 # widths and through the authorities a requester actually has.
 #
-# The four windows are *in* the address map rather than absent from it, and
-# check 10 is why that matters: an IO address no device claims falls through to
-# the RAM path and reads as zero, which is silence and not a refusal. A slave
-# that means to refuse has to be in the map to do it, and the two answers one
-# page apart are what makes the refusal visible from here. This is the same
-# contrast [platform-memseq.s](platform-memseq.s) draws for the refresh
-# sequencer, and it is drawn again rather than inherited because the ground is
-# different: the sequencer refuses **every** requester, and these four refuse
-# every requester **that is not the RoT**, which from this composition is the
-# same set and from verifiedos-rot.json is not.
+# The four windows refuse requesters other than the RoT. Check 11 exercises
+# the [unclaimed IO route](../docs/hardware/platform-device-contracts.md#unclaimed-io-and-the-attested-device-tree)
+# at the first address beyond the watchdog window. This gap faults even for
+# a requester with load authority.
 #
 # The handler is installed by writing MTCC, and each faulting check leaves the
 # cause it expects in `t5` and the trap value in `t6`, exactly as
-# [cap-trap.s](cap-trap.s) does. Check 10 leaves an impossible pair there, so a
-# trap it does not expect fails rather than passing quietly.
+# [cap-trap.s](cap-trap.s) does.
 
         .equ    OTP, 0x2400000
         .equ    TRNG, 0x2500000
         .equ    CTR, 0x2600000
         .equ    WDT, 0x2700000
         .equ    WDT_TOP, 0x2700ff8
-        .equ    UNCLAIMED, 0x2800000
+        .equ    UNCLAIMED, 0x2701000
 
         .text
         .globl _start
@@ -152,17 +145,14 @@ _start:
         ld      t1, 0(c15)
         bnez    t5, fail
 
-        # The contrast that makes the refusal the slave's. One page above the
-        # last window is IO memory no device claims, and it reads as zero rather
-        # than faulting. `t5` and `t6` are set to a pair no trap can carry, so a
-        # fault here is a failure and not a silent pass.
+        # The unclaimed load must report its own address in mtval.
         li      gp, 11
-        li      t5, 0
-        li      t6, 0
         li      t0, UNCLAIMED
         csetaddr c16, c8, t0
+        li      t5, 5
+        li      t6, UNCLAIMED
         ld      t1, 0(c16)
-        bnez    t1, fail
+        bnez    t5, fail
 
         li      gp, 0
         j       pass

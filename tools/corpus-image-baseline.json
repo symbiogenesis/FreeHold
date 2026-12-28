@@ -143,8 +143,8 @@
     {
       "name": "platform-memseq",
       "source": "platform-memseq.s",
-      "source_sha256": "3e705b842974ba857abde9bcee67151b8331dedc4735625274e34faad94b032b",
-      "image_sha256": "6eb4b18cfd72e384e08a14eea91b5ac59cb34c1b9f02ad5324a5a99b18a4c87e",
+      "source_sha256": "dcdd03762c8009afccd78bea5db7db8af25bdb32c732251fa8c3ec0d1d910397",
+      "image_sha256": "83e8deae3f0162e429280400dfe522f53f4a83bbb85a92869c1e8809be17c3c5",
       "image_bytes": 1440
     },
     {
@@ -192,8 +192,8 @@
     {
       "name": "platform-rot",
       "source": "platform-rot.s",
-      "source_sha256": "9e5fe2bb73657a3221552167264c194547e463721d043296a4e53b6d275e3d8a",
-      "image_sha256": "7c0401590888e75b2335b35b8b72ecd7411112c02b0bc2470f9d56f5e19f0148",
+      "source_sha256": "ac9c1e0aa8bf4b3259b23a276eaa646c4c864e9df0c4b83507313fa66aa07759",
+      "image_sha256": "6f70b8853ee903b44ec694cac2b326d2a572756505e5293c48411556a386756e",
       "image_bytes": 1232
     },
     {

@@ -63,7 +63,7 @@ def _member(root: Path, inputs: dict[Path, bytes], name: str, expected: str, *, 
 _COPY_MODEL_REFRESH: Final[dict[str, tuple[str | None, str]]] = {
     sailbundle.BUNDLE: (
         "8d302aeb02143c17d1fa9119b520460ddbe86ecfdea2ada8fca0df240f015357",
-        "5a4a87491231be804bf7a2ef4ac9a34018365cde9075e733f9393a217a8c7342"),
+        "87dc258c4555a4c9599ccb190f317c13f1e704963cedeeb7c4984b350dbec886"),
     device_registers.DECLARATION: (
         "1faf9e9c5c90bf9c20748090408a9e22800609b8f6c519bca4d679f95c338d31",
         "32a09b40ff22d17f991064487f6cfb619a724cc968f3a9035675f2449290438c"),

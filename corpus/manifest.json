@@ -1,5 +1,5 @@
 {
-  "version": 14,
+  "version": 15,
   "trace_schema": 1,
   "members": [
     {
@@ -139,8 +139,8 @@
       "name": "platform-memseq",
       "source": "platform-memseq.s",
       "checks": 8,
-      "records": 494,
-      "digest": "843c0ea108bbdf86"
+      "records": 516,
+      "digest": "26017acd3b59dddc"
     },
     {
       "name": "memory-model",
@@ -188,8 +188,8 @@
       "name": "platform-rot",
       "source": "platform-rot.s",
       "checks": 11,
-      "records": 381,
-      "digest": "446a175c509aef82"
+      "records": 403,
+      "digest": "7dfa123b9dd9d628"
     },
     {
       "name": "block-authority",
