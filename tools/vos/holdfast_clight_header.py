@@ -122,6 +122,8 @@ def verify_header(report: Record, decision: Record, handoff: Record, dump: bytes
         if instance:
             sources = holdfast_handoff_census.PACKET_INSTANCE_SOURCES
             names.extend(holdfast_clight_instance.SOURCES)
+        if holdfast_handoff_census.requires_packet_execution(revision):
+            sources = holdfast_handoff_census.PACKET_EXECUTION_SOURCES
         for name in names:
             path = f"tools/toolchain/{name}"
             _match(closure[path], sources[path], f"header source {name}")

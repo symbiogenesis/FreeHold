@@ -7,7 +7,7 @@ from copy import deepcopy
 
 from tests.harness import Case, ensure
 from tests.test_holdfast_clight_header import Inputs, _refuse
-from vos import holdfast_clight_header, holdfast_clight_instance, holdfast_pin
+from vos import holdfast_clight_header, holdfast_clight_instance, holdfast_handoff_census, holdfast_pin
 from vos.corpus import find_root
 from vos.holdfast_clight import _canonical
 from vos.jsonutil import unique_object
@@ -29,6 +29,11 @@ def _compiler() -> None:
     inputs = _fixture()
     holdfast_clight_header.verify_header(*inputs)
     report, decision, handoff, dump = inputs
+    current = deepcopy(handoff)
+    current["git_revision"] = holdfast_handoff_census.PACKET_EXECUTION_REVISION
+    _refuse((report, decision, current, dump), "source solver_ledger.py")
+    current["source_closure"].update(holdfast_handoff_census.PACKET_EXECUTION_SOURCES)
+    _refuse((report, decision, current, dump), "header source closure")
     for name in ("PacketProgram.ml", "PacketClightInstance.v", "PacketClightOperations.v", "packet_clight_instance.py"):
         changed = deepcopy(handoff)
         changed["source_closure"][f"tools/toolchain/{name}"] = "0" * 64
