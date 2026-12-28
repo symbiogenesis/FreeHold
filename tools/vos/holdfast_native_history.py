@@ -1,0 +1,102 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Check the Stage 0 byte histories at the boundary of each erased helper."""
+
+from collections.abc import Iterator, Mapping
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+from vos.holdfast_native_execution import Machine, Span
+
+if TYPE_CHECKING:
+    from vos.holdfast_native_execution import ByteEvent, Node
+
+
+def _record(
+    before: bytes, events: list[ByteEvent], destination: Span, *, suspended: bool = False, origin: int = 4096,
+) -> bytes:
+    """Reconstruct the last scalar store at every byte of the initialized caller arena."""
+    memory = bytearray(before)
+    for op, offset, value in events:
+        if type(offset) is not int or not 0 <= offset < len(memory) or not 0 <= origin + offset < (1 << 36):
+            raise ValueError("Stage 0 history leaves the physical arena")
+        if type(value) is not int or not 0 <= value <= 255:
+            raise ValueError("Stage 0 history requires a byte")
+        if op == "W":
+            if suspended or not destination.writable or not 0 <= offset - destination.base < destination.length:
+                raise ValueError("Stage 0 history has no live write authority")
+            memory[offset] = value
+        elif op != "R" or memory[offset] != value:
+            raise ValueError("Stage 0 history disagrees with the last store")
+    return bytes(memory)
+
+
+@dataclass(frozen=True)
+class _Probe:
+    function: str
+    destination: Span
+    args: tuple[object, ...]
+    before: bytes
+    events: list[ByteEvent]
+    result: object = None
+    trap: bool = False
+
+
+def _probes() -> Iterator[_Probe]:
+    for length in (8, 7):
+        values = tuple(range(1, 9))
+        writes = [("W", 2 + i, byte) for i, byte in enumerate(values[:length])]
+        yield _Probe("WritePacket8", Span(2, length, True), values, b"\xff" * 12, writes, trap=length < 8)
+    for length in (9, 3):
+        writes = [("W", 2 + i, 0) for i in range(length)]
+        writes.append(("W", 2, 86))
+        if length >= 4:
+            writes.append(("W", 5, 1))
+        yield _Probe("PrepareSliceHeader", Span(2, length, True), (), b"\xff" * 12, writes,
+                     Span(2, 4, False), trap=length < 4)
+    for checksum in (107, 106):
+        data = bytes((86, 2, checksum, 1, 17, 34, 222, 173))
+        events = [("W", i, 0) for i in range(8)]
+        events.extend(("R", 9 + i, byte) for i, byte in enumerate(data[:6]))
+        result: object = ("Err", "ChecksumRejected")
+        if checksum == 107:
+            events.extend(("W", i, byte) for i, byte in enumerate(data[:4]))
+            for i in (4, 5):
+                events.extend((("R", 9 + i, data[i]), ("W", i, data[i])))
+            result = ("Ok", ("ValidatedPacket", 2, Span(4, 2, False)))
+        yield _Probe("PrepareAndValidatePacket", Span(0, 9, True), (Span(9, 8, False),), b"\xaa" * 9 + data, events, result)
+    # The erased helper checks both slices before copying. The whole-service
+    # projection folds slices into indexed accesses and can trap after writes
+    # when called directly outside the helper's declared extent preconditions.
+    for extent, count in ((4, 2), (4, 3), (2, 2)):
+        trap = count > 2 or count + 1 > extent
+        events = [] if trap else [("R", 3, 21), ("W", 0, 21), ("R", 4, 22), ("W", 1, 22)]
+        yield _Probe("CopyStagedPrefix", Span(0, 2, True), (Span(2, extent, False), 1, count),
+                     bytes((90, 91, 100, 21, 22, 23)), events, trap=trap)
+
+
+def _run(program: Mapping[str, Node], probe: _Probe, after: bytes) -> None:
+    machine = Machine(program, bytearray(probe.before))
+    try:
+        result = machine.call(probe.function, probe.destination, *probe.args)
+    except ValueError as error:
+        if not probe.trap or str(error) != "Stage 0 span bounds exceeded":
+            raise
+    else:
+        if probe.trap or result != probe.result:
+            raise ValueError(f"{probe.function} history exit differs")
+    if machine.events != probe.events or machine.arena != after or machine.field_writes:
+        raise ValueError(f"{probe.function} history or caller frame differs")
+
+
+def exercise(programs: Mapping[str, Mapping[str, Node]] | None) -> dict[str, list[dict[str, object]]]:
+    """Compare actual raw client operations when available and reconstruct all retained cases offline."""
+    histories: dict[str, list[dict[str, object]]] = {}
+    for probe in _probes():
+        after = _record(probe.before, probe.events, probe.destination)
+        if programs is not None:
+            name = "copy_service" if probe.function == "CopyStagedPrefix" else "first_slice"
+            _run(programs[name], probe, after)
+        histories.setdefault(probe.function, []).append({
+            "bounds_trap": probe.trap, "accesses": len(probe.events), "after": after.hex(),
+        })
+    return histories

@@ -19,6 +19,7 @@ from vos import (
     holdfast_handoff_census,
     holdfast_native_copy,
     holdfast_native_execution,
+    holdfast_native_history,
     holdfast_native_service,
     holdfast_native_slots,
     holdfast_pin,
@@ -1201,6 +1202,8 @@ def _execute(
                     )
                 if holdfast_handoff_census.requires_packet_instance(inputs["holdfast_revision"]):
                     boundaries["copy_service"] = holdfast_native_copy.service_checks(service)
+                if holdfast_handoff_census.requires_packet_execution(inputs["holdfast_revision"]):
+                    boundaries["client_histories"] = holdfast_native_history.exercise(programs)
         if holdfast_handoff_census.requires_representation(inputs["holdfast_revision"]):
             boundaries["packet_memory"] = memory
         return {**boundaries, "qualification_sha256": digest, "matched_packet_calls": list(memory),
@@ -1413,6 +1416,8 @@ def verify_retained_execution(
             )
         if holdfast_handoff_census.requires_packet_instance(inputs["holdfast_revision"]):
             boundaries["copy_service"] = holdfast_native_copy.service_checks(None)
+        if holdfast_handoff_census.requires_packet_execution(inputs["holdfast_revision"]):
+            boundaries["client_histories"] = holdfast_native_history.exercise(None)
     if holdfast_handoff_census.requires_representation(inputs["holdfast_revision"]):
         boundaries["packet_memory"] = holdfast_native_execution.expected_packet_memory(calls)
     if inputs["holdfast_revision"] not in _PRE_AUTHORITY_EXECUTION:
@@ -1449,6 +1454,7 @@ def verify_retained_execution(
     return {"revision": route["revision"], "execution_manifest_sha256": expected_manifest_sha256,
             **({"copy_slots": boundaries["copy_slots"]} if "copy_slots" in boundaries else {}),
             **({"copy_service": boundaries["copy_service"]} if "copy_service" in boundaries else {}),
+            **({"client_histories": boundaries["client_histories"]} if "client_histories" in boundaries else {}),
             **({"copy_trial": boundaries["copy_trial"], "copy_transitions": boundaries["copy_transitions"]}
                if schema2 else {}),
             "packet_memory_sha256": _sha(_canonical(execution["packet_memory"])) if "packet_memory" in execution else None,

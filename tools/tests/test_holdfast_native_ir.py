@@ -17,6 +17,7 @@ from tests.harness import Case, ensure
 from tests.retained import copy_records
 from vos import (
     holdfast_handoff_census,
+    holdfast_native_history,
     holdfast_native_ir,
     holdfast_native_replay,
     holdfast_native_service,
@@ -933,6 +934,41 @@ def _execution_spans() -> None:
     ensure(arena == b"abcdbcZ", "refusals preserve backing bytes")
 
 
+def _client_history_controls() -> None:
+    history = holdfast_native_history
+    cases = history.exercise(None)
+    ensure([row["accesses"] for row in cases["PrepareAndValidatePacket"]] == [22, 14], "validator history")
+    ensure([row["accesses"] for row in cases["CopyStagedPrefix"]] == [4, 0, 0], "pre-copy slice guards")
+    destination = execution.Span(1, 1, True)
+    events = [("R", 1, 9), ("W", 1, 21), ("R", 1, 21)]
+    ensure(history._record(b"\0\t", events, destination, origin=(1 << 36) - 2) == b"\0\x15", "last byte")
+    _reject_execution(lambda: history._record(b"\0\t", events, destination, suspended=True), "write authority")
+    _reject_execution(lambda: history._record(b"\0\t", events, destination, origin=(1 << 36) - 1), "physical")
+    for event, reason in ((("W", 0, 1), "write authority"), (("R", 1, 9), "last store"),
+                          (("W", 1, 256), "requires a byte"), (("R", -1, 21), "physical")):
+        _reject_execution(lambda altered=[*events, event]: history._record(b"\0\t", altered, destination), reason)
+
+    # Use a synthetic writer so the real interpreter must trap on the eighth
+    # store, leaving the exact earlier writes and both guard regions intact.
+    writer = next(probe for probe in history._probes() if probe.function == "WritePacket8" and probe.trap)
+    after = bytes.fromhex("ffff01020304050607ffffff")
+    stores = [{"op": "mem_write", "cap": {"op": "var", "name": "pkt"},
+               "index": _literal(i), "value": _literal(i + 1)} for i in range(8)]
+    fn: dict[str, Any] = {
+        "parameters": [{"name": "pkt", "mode": "ref"}, *({"name": f"b{i}", "mode": "byval"} for i in range(8))],
+        "result_type": "Unit", "frame": {"body": {"op": "seq", "stmts": stores}},
+    }
+
+    def run() -> None:
+        history._run({"WritePacket8": fn}, writer, after)
+
+    run()
+    stores[0], stores[1] = stores[1], stores[0]
+    _reject_execution(run, "history or caller frame")
+    stores.pop()
+    _reject_execution(run, "history exit")
+
+
 def _packet_memory() -> None:
     inputs = {
         "empty": "56005a01", "full": "56041e0110203040", "partial": "56026b011122dead",
@@ -1165,6 +1201,7 @@ def cases() -> list[Case]:
         Case("holdfast-native-ir-static-span-authority", _static_span_authority),
         Case("holdfast-native-ir-packet-differential", _packet_differential),
         Case("holdfast-native-ir-packet-memory", _packet_memory),
+        Case("holdfast-native-ir-byte-history-controls", _client_history_controls),
         Case("holdfast-native-ir-copy-guard-refusals", _copy_guard_refusals),
         Case("holdfast-native-ir-copy-entry-authority", _copy_entry_authority),
         Case("holdfast-native-ir-authored-module-constants", _native_constants),
