@@ -81,8 +81,44 @@ def _messages() -> None:
     _compare({"minLength": 1}, "")
     _compare({"maxLength": 0}, "a")
     _compare({"minItems": 2, "minProperties": 1}, [])
+    _compare({"minProperties": 1}, {})
     _compare({"minProperties": 2}, {"x": "y"})
+    _compare({"maxProperties": 0}, {"a": 1})
+    _compare({"unevaluatedProperties": False}, {"z": 0, "a": 2})
     _compare({"maxProperties": 1}, {"z": "Z", "a": "A"})
+
+
+def _resources() -> None:
+    draft = "http://json-schema.org/draft-07/schema#"
+    base = "https://example.invalid/schema/"
+    schema = {"$schema": draft, "$id": base + "bom-1.5.schema.json",
+              "properties": {"signature": {"$ref": "#/definitions/signature"},
+                             "license": {"$ref": "spdx.schema.json"}},
+              "definitions": {"signature": {"$ref": "jsf-0.82.schema.json#/definitions/signature"}}}
+    jsf = "jsf-0.82.schema.json"
+    spdx = "spdx.schema.json"
+    resources: dict[str, dict[str, Any]] = {
+        jsf: {"$schema": draft, "$id": base + jsf, "definitions": {
+            "signature": {"properties": {"signer": {"$ref": "#/definitions/signer"}}},
+            "signer": {"required": ["algorithm", "value"]}}},
+        spdx: {"$schema": draft, "$id": base + spdx, "enum": ["Apache-2.0", "MIT"]},
+    }
+    documents = [(doc["$id"], doc) for doc in resources.values()]
+    registry = jsonschema_rs.Registry(documents, draft=jsonschema_rs.Draft7)
+    native = jsonschema_rs.Draft7Validator(schema, registry=registry, offline=True)
+    oracle = jsonschema.Draft7Validator(schema, registry=Registry().with_contents(documents))
+    value = {"license": "unknown-id", "signature": {"signer": {}}}
+    errors = list(native.iter_errors(value))
+    expected = [(e.json_path, e.message) for e in oracle.iter_errors(value)]
+    findings = translate(schema, value, errors, resources=resources)
+    ensure(len(expected) == 3 and findings is not None
+           and [(f.json_path, f.message) for f in findings] == expected,
+           f"relative resource lost diagnostic order or local scope: {findings}")
+    ensure(translate(schema, value, errors) is None, "an unbound resource was resolved")
+    for missing in resources:
+        incomplete = {name: doc for name, doc in resources.items() if name != missing}
+        ensure(translate(schema, value, errors, resources=incomplete) is None,
+               f"missing resource {missing} lost a finding")
 
 
 def _fallback() -> None:
@@ -105,4 +141,5 @@ def _fallback() -> None:
 def cases() -> list[Case]:
     return [Case("native-findings-in-schema-order", _traversal_order),
             Case("native-keyword-messages", _messages),
+            Case("offline-named-resources-preserve-diagnostic-scope", _resources),
             Case("ambiguous-native-findings-fall-back-together", _fallback)]

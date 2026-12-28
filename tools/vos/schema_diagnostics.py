@@ -90,7 +90,8 @@ def _message(kind: ValidationErrorKind, constraint: object, value: object) -> st
 
 
 def _ordered(root: Mapping[str, Any] | bool, instance: object,
-             error: ValidationError) -> tuple[list[int], Finding] | None:
+             error: ValidationError, resources: Mapping[str, Mapping[str, Any]] | None,
+             ) -> tuple[list[int], Finding] | None:
     """Recover traversal order from schema positions and data indices along the evaluation."""
     path = tuple(error.instance_path)
     kind = error.kind
@@ -111,10 +112,22 @@ def _ordered(root: Mapping[str, Any] | bool, instance: object,
         order.append(tuple(node).index("if" if keyword in ("then", "else") else keyword))
         rule = node[keyword]
         if keyword == "$ref":
-            if not isinstance(rule, str) or not rule.startswith("#/") or "%" in rule:
+            if not isinstance(rule, str) or not rule or "%" in rule:
                 return None
+            name, separator, pointer = rule.partition("#")
+            if name:
+                # Only exact, caller-provided filenames may change the document.
+                if resources is None or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", name):
+                    return None
+                if name not in resources:
+                    return None
+                root = resources[name]
             node = root
-            for token in rule[2:].split("/"):
+            if not separator:
+                continue
+            if not pointer.startswith("/"):
+                return None
+            for token in pointer[1:].split("/"):
                 if not isinstance(node, dict):
                     return None
                 node = node[token.replace("~1", "/").replace("~0", "~")]
@@ -160,12 +173,13 @@ def _ordered(root: Mapping[str, Any] | bool, instance: object,
 
 
 def translate(schema: Mapping[str, Any] | bool, instance: object,
-              errors: Iterable[ValidationError]) -> list[Finding] | None:
+              errors: Iterable[ValidationError], *,
+              resources: Mapping[str, Mapping[str, Any]] | None = None) -> list[Finding] | None:
     """Translate a complete rejection or defer the whole set if any path is ambiguous."""
     findings: list[tuple[list[int], Finding]] = []
     for error in errors:
         try:
-            result = _ordered(schema, instance, error)
+            result = _ordered(schema, instance, error, resources)
         except (LookupError, StopIteration, TypeError, ValueError):
             return None
         if result is None:
