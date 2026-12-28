@@ -4,13 +4,15 @@
 import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
+from functools import cached_property
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from jsonschema_rs import ValidationError, ValidationErrorKind
+    from jsonschema_rs import ValidationError, ValidationErrorKind, Validator
 
 
 _DOT_NAME = re.compile(r"[a-zA-Z][a-zA-Z0-9_]*$")
+_EVALUATED_AT = {"then": "if", "else": "if", "minContains": "contains", "maxContains": "contains"}
 _BOUNDS = {
     "minimum": "is less than the minimum of",
     "maximum": "is greater than the maximum of",
@@ -89,9 +91,69 @@ def _message(kind: ValidationErrorKind, constraint: object, value: object) -> st
     return None
 
 
+def _pointer(parts: Iterable[str | int]) -> str:
+    return "".join("/" + str(part).replace("~", "~0").replace("/", "~1") for part in parts)
+
+
+@dataclass
+class _ArrayDetails:
+    """Recover positions only for failures whose error kinds omit them."""
+
+    compiled: Validator | None
+    instance: object
+
+    @cached_property
+    def positions(self) -> dict[tuple[str, str], list[int]]:
+        positions: dict[tuple[str, str], list[int]] = {}
+        if self.compiled is None:
+            return positions
+        # Index by both paths. One rule can apply to many arrays, and several
+        # branches can apply different rules to the very same array.
+        for unit in self.compiled.evaluate(self.instance).list()["details"]:
+            errors = unit.get("errors", {})
+            if not errors:
+                continue
+            route, path = unit["evaluationPath"], unit["instanceLocation"]
+            if "minContains" in errors:
+                matches = unit.get("droppedAnnotations", [])
+                if isinstance(matches, list):
+                    indices = [i for i in matches if type(i) is int]
+                    if len(indices) == len(matches):
+                        positions[route, path] = indices
+            elif "falseSchema" in errors and route.endswith("/unevaluatedItems"):
+                parent, _, index = path.rpartition("/")
+                positions.setdefault((route, parent), []).append(int(index))
+        return positions
+
+    def message(self, error: ValidationError, rule: object, value: list[Any]) -> str | None:
+        from jsonschema_rs import Draft6Validator, Draft7Validator
+
+        key = error.kind.name
+        if key == "maxContains":
+            return f"Too many items match the given schema (expected at most {rule})"
+        if key == "unevaluatedItems":
+            if rule is not False:
+                return None
+            indices = self.positions[_pointer(error.evaluation_path), _pointer(error.instance_path)]
+            if len(indices) != len(error.kind.as_dict()["unexpected"]):
+                return None
+            items = ", ".join(repr(value[i]) for i in indices)
+            verb = "was" if len(indices) == 1 else "were"
+            return f"Unevaluated items are not allowed ({items} {verb} unexpected)"
+        if key == "minContains" and rule != 1:
+            route = _pointer(error.evaluation_path[:-1]) + "/contains"
+            count = len(self.positions[route, _pointer(error.instance_path)])
+            if count:
+                return f"Too few items match the given schema (expected at least {rule} but only {count} matched)"
+        if isinstance(self.compiled, (Draft6Validator, Draft7Validator)):
+            return f"None of {value!r} are valid under the given schema"
+        return f"{value!r} does not contain items matching the given schema"
+
+
 def _ordered(root: Mapping[str, Any] | bool, instance: object,
              error: ValidationError, resources: Mapping[str, Mapping[str, Any]] | None,
-             ranks: dict[tuple[int, ...], dict[str, int]]) -> tuple[list[int], Finding] | None:
+             ranks: dict[tuple[int, ...], dict[str, int]],
+             arrays: _ArrayDetails) -> tuple[list[int], Finding] | None:
     """Recover traversal order from schema positions and data indices along the evaluation."""
     path = tuple(error.instance_path)
     kind = error.kind
@@ -106,9 +168,16 @@ def _ordered(root: Mapping[str, Any] | bool, instance: object,
             return None
         if node is not root and ("$id" in node or "id" in node):
             return None
-        # Branches are evaluated when their condition is encountered.
-        order.append(tuple(node).index("if" if keyword in ("then", "else") else keyword))
+        order.append(tuple(node).index(_EVALUATED_AT.get(keyword, keyword)))
         rule = node[keyword]
+        if keyword == "additionalProperties" and "unevaluatedProperties" in node:
+            # Python can also report a failed extra as unevaluated. A native
+            # error for the extra alone cannot tell us if that finding is due.
+            return None
+        if keyword in ("$ref", "then", "else") and "unevaluatedItems" in node:
+            # Python retains matches from a failed reference or chosen branch.
+            # Rust can discard them when collecting unevaluated item indices.
+            return None
         if keyword == "$ref":
             if not isinstance(rule, str) or not rule or "%" in rule:
                 return None
@@ -200,7 +269,10 @@ def _ordered(root: Mapping[str, Any] | bool, instance: object,
                 return order, Finding(path, f"{missing!r} is a required property")
             if keyword == "additionalProperties" and "patternProperties" in node:
                 return None
-            message = _message(kind, rule, value)
+            if keyword in ("contains", "minContains", "maxContains", "unevaluatedItems"):
+                message = arrays.message(error, rule, value)
+            else:
+                message = _message(kind, rule, value)
             return (order, Finding(path, message)) if message is not None else None
     if node is False and kind.name == "falseSchema" and depth == len(path):
         return order, Finding(path, f"False schema does not allow {value!r}")
@@ -209,13 +281,15 @@ def _ordered(root: Mapping[str, Any] | bool, instance: object,
 
 def translate(schema: Mapping[str, Any] | bool, instance: object,
               errors: Iterable[ValidationError], *,
+              compiled: Validator | None = None,
               resources: Mapping[str, Mapping[str, Any]] | None = None) -> list[Finding] | None:
     """Translate a complete rejection or defer the whole set if any path is ambiguous."""
     findings: list[tuple[list[int], Finding]] = []
     ranks: dict[tuple[int, ...], dict[str, int]] = {}
+    arrays = _ArrayDetails(compiled, instance)
     for error in errors:
         try:
-            result = _ordered(schema, instance, error, resources, ranks)
+            result = _ordered(schema, instance, error, resources, ranks, arrays)
         except (LookupError, StopIteration, TypeError, ValueError):
             return None
         if result is None:

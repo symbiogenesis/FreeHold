@@ -42,7 +42,7 @@ def _compare(schema: dict[str, Any] | bool, value: object, *,
     ensure(bool(errors) and bool(expected), f"expected rejection by both engines: {schema!r}")
     streams: tuple[Iterable[jsonschema_rs.ValidationError], ...] = (errors, reversed(errors))
     for stream in streams:
-        findings = translate(schema, value, stream)
+        findings = translate(schema, value, stream, compiled=native)
         if findings is None:
             raise AssertionError(f"unexpected fallback: {schema!r} on {value!r}")
         actual = [(f.absolute_path, f.json_path, f.message) for f in findings]
@@ -119,6 +119,24 @@ def _property_names_and_false_schemas() -> None:
     _compare({"allOf": [False, {"if": True, "then": False}]}, 2)
 
 
+def _array_positions() -> None:
+    for key in ("minContains", "maxContains"):
+        for limit, data in ((2, []), (2, [None, 1]), (1, [1, 2, None])):
+            rule = {key: limit, "maxItems": 0, "contains": {"type": "integer"}}
+            _compare(rule, data)
+
+    # Test both axes of the position lookup, including escaped pointer segments.
+    rules = {"allOf": [{"contains": {"type": kind}, "minContains": 3}
+                       for kind in ("number", "string")], "unevaluatedItems": False}
+    schema = {"$defs": {"rows": rules},
+              "properties": {"a~/b": {"items": {"$ref": "#/$defs/rows"}}}}
+    _compare(schema, {"a~/b": [[1, "ok", 2], [True, "ok", "ok"], []]})
+    # The binding sorts object keys in error text. Preserve the original
+    # order, including when two items have equal values.
+    _compare({"prefixItems": [{}], "unevaluatedItems": False},
+             [{"a": 1, "b": 2}, {"b": 2, "a": 1}, False, None, "x"])
+
+
 def _messages() -> None:
     _compare(False, {"z": 1, "a": 0})
     _compare({"type": "integer"}, 1.0, custom=True)
@@ -178,6 +196,7 @@ def _fallback() -> None:
     for schema, value in [
         ({"required": ["missing"], "properties": {"x": {"items": False}}}, {"x": [1]}),
         ({"items": False}, [0, 1]),
+        ({"additionalProperties": False, "unevaluatedProperties": False}, {"x": 1}),
         ({"patternProperties": {"x": {}}, "additionalProperties": False}, {"a": "b"}),
         ({"patternProperties": {"x": {}}, "additionalProperties": {"type": "integer"}}, {"a": "b"}),
         ({"$defs": {"target": {"$anchor": "word", "type": "string"}}, "$ref": "#word"}, 3),
@@ -194,6 +213,7 @@ def cases() -> list[Case]:
             Case("object-key-traversal-order", _object_keys),
             Case("object-key-traversal-under-hash-seeds", _hash_seeds),
             Case("property-names-and-nested-false-paths", _property_names_and_false_schemas),
+            Case("array-counts-and-unevaluated-indices", _array_positions),
             Case("native-keyword-messages", _messages),
             Case("offline-named-resources-preserve-diagnostic-scope", _resources),
             Case("ambiguous-native-findings-fall-back-together", _fallback)]
