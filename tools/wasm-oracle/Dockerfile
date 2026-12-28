@@ -20,9 +20,12 @@
 # 9.1.1 still select this digest; no newer 9.1 release or 4.14.4 image is published.
 FROM rocq/rocq-prover:9.1.1-ocaml-4.14.2-flambda@sha256:9a1e969649a3cc3c6f310d5be5a842e2187384560337c6c0807aba9f8565efba
 
+# The base image's login shell activates its own switch and resets PATH.
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 USER root
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends clang curl xz-utils util-linux ca-certificates rsync diffutils \
+    && apt-get install -y --no-install-recommends build-essential clang curl xz-utils util-linux \
+       ca-certificates rsync diffutils git unzip patch pkg-config m4 libgmp-dev \
     && install -d -o rocq -g rocq /home/rocq/freehold /home/rocq/oracle \
     && rm -rf /var/lib/apt/lists/*
 # On a TLS-intercepting network (Cisco Umbrella here), place the proxy root CA
@@ -38,9 +41,9 @@ ARG TOOLCHAIN_SWITCH
 ARG OCAML_VERSION
 WORKDIR /home/rocq/freehold
 ENV OPAMROOT=/home/rocq/freehold/opam
-ENV PATH=/home/rocq/freehold/bin:${PATH}
+ENV PATH=/home/rocq/freehold/bin:/usr/local/bin:/usr/bin:/bin
 RUN --mount=from=oracle-inputs,source=inputs.tar,target=/tmp/inputs.tar \
-    unset OPAMSWITCH OPAM_SWITCH_PREFIX \
+    unset OPAMSWITCH OPAM_SWITCH_PREFIX OCAML_TOPLEVEL_PATH CAML_LD_LIBRARY_PATH OCAMLPATH COQPATH ROCQPATH \
     && printf '%s  /tmp/inputs.tar\n' "${INPUT_SHA256}" | sha256sum --check --strict - \
     && tar -xf /tmp/inputs.tar \
     && test "$(command -v opam)" = "$PWD/bin/opam" \
@@ -56,8 +59,9 @@ RUN --mount=from=oracle-inputs,source=inputs.tar,target=/tmp/inputs.tar \
     && opam switch set-invariant --switch="${TOOLCHAIN_SWITCH}" --no-action \
        "ocaml-base-compiler.${OCAML_VERSION}" -y
 ENV OPAMSWITCH=${TOOLCHAIN_SWITCH}
-ENV PATH=${OPAMROOT}/${OPAMSWITCH}/bin:${PATH}
+ENTRYPOINT ["/home/rocq/freehold/bin/opam", "exec", "--"]
 
 WORKDIR /home/rocq/oracle
+RUN opam exec -- bash -ec 'test "$OPAM_SWITCH_PREFIX" = "$OPAMROOT/$OPAMSWITCH" && test "$(command -v rocq)" = "$OPAM_SWITCH_PREFIX/bin/rocq"'
 COPY --chown=rocq:rocq wasm-oracle/demo.v wasm-oracle/run_demo.mjs wasm-oracle/node.sh ./
 RUN sh node.sh --version

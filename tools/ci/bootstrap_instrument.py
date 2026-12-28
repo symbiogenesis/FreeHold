@@ -337,6 +337,7 @@ def provision(args: argparse.Namespace, runner: Runner = _run) -> int:
     for argv in opam_client.frozen_route(opam, sources, names):
         _checked(runner, argv, build_env)
     repositories = opam_client.verify_frozen_root(opam, sources, names)
+    opam_client.prepare_menhir(opam / "download-cache", opam / "repo")
     route.update_receipt(root, opam_root_format=opam_client.OPAM_ROOT_FORMAT,
                          opam_repositories=repositories)
     for argv in steps:

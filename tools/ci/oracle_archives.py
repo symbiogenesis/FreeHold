@@ -9,7 +9,7 @@ import subprocess
 import tarfile
 from pathlib import Path
 
-from vos import receipts
+from vos import opam_client, receipts
 
 
 def _checksum(recipe: Path, algorithm: str) -> str:
@@ -39,19 +39,14 @@ def _restore_prefix(archive: bytes) -> bytes:
 
 def prepare(cache: Path, sources: Path) -> tuple[Path, ...]:
     """Use exact mirrors for the unavailable releases and restore the renamed archive."""
-    menhir = _checksum(sources / "default/packages/menhir/menhir.20260209/opam", "sha512")
+    parser = opam_client.prepare_menhir(cache, sources)
     flocq = _checksum(sources / "rocq-released/packages/coq-flocq/coq-flocq.4.2.2/opam", "sha512")
     wasm = _checksum(sources / "rocq-released/packages/coq-wasm/coq-wasm.2.2.0/opam", "sha256")
-    parser = cache / "sha512" / menhir[:2] / menhir
     floating = cache / "sha512" / flocq[:2] / flocq
     module = cache / "sha256" / wasm[:2] / wasm
-    for path in (parser, floating, module):
+    for path in (floating, module):
         if path.is_symlink() or not path.resolve().is_relative_to(cache.resolve()):
             raise ValueError(f"indirect oracle cache entry: {path}")
-    receipts.download(f"https://opam.ocaml.org/cache/sha512/{menhir[:2]}/{menhir}", parser,
-                      "69f0414b047d1d5b3507eb8277cd328a60d430bdff51de912b47adb2c25de4f3")
-    if hashlib.sha512(parser.read_bytes()).hexdigest() != menhir:
-        raise ValueError("cached Menhir archive differs from the frozen recipe")
     receipts.download("https://api.opensuse.org/public/source/openSUSE:Factory/flocq/"
                       "flocq-4.2.2.tar.gz?rev=37645c6bb76a550c19d43d957cd52ab4", floating,
                       "5cd63adfc1df7ec47c5abbe71591772ae6d61edeffe9d9103fdfc5566589cc5a")

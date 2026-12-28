@@ -758,6 +758,8 @@ jobs:
               cp -- "$details/$part.log" "$VOS_LOG_DIR/framesim-assertion-policy/"
             fi
           done
+          /usr/bin/time -f "$GUEST_TIME" python3 tools/run.py test --only test_rtl_r2_r3_cosim --slow \
+            2>&1 | tee "$VOS_LOG_DIR/rtl-extended-frames.log" || status=$?
           exit "$status"
 
       - name: Report guest results

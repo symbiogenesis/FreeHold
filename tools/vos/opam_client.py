@@ -392,6 +392,20 @@ def verified_frozen_repositories(root: Path, found: list[dict[str, str]]) -> Non
         _verified_metadata(root / "repo" / name, pin)
 
 
+def prepare_menhir(cache: Path, sources: Path) -> Path:
+    """Supply the frozen parser archive to all five packages sharing its source."""
+    recipe = sources / "default/packages/menhir/menhir.20260209/opam"
+    (digest,) = re.findall(r'"sha512=([a-f0-9]{128})"', recipe.read_text(encoding="utf-8"))
+    target = cache / "sha512" / digest[:2] / digest
+    if target.is_symlink() or not target.resolve().is_relative_to(cache.resolve()):
+        raise ValueError(f"indirect Menhir cache entry: {target}")
+    receipts.download(f"https://opam.ocaml.org/cache/sha512/{digest[:2]}/{digest}", target,
+                      "69f0414b047d1d5b3507eb8277cd328a60d430bdff51de912b47adb2c25de4f3")
+    if hashlib.sha512(target.read_bytes()).hexdigest() != digest:
+        raise ValueError("cached Menhir archive differs from the frozen recipe")
+    return target
+
+
 def frozen_route(root: Path, sources: Path, names: tuple[str, ...]) -> Iterator[tuple[str, ...]]:
     """Prepare the reviewed local inputs before each outstanding initialization step."""
     if root.is_symlink() or (root / "repo").is_symlink():

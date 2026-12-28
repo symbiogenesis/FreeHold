@@ -1483,10 +1483,10 @@ CASES: list[Case] = [
     ("K-81", "a copied model transplant edition changed outside its exact retained-source residue",
      _literal("docs/implementation/retained-evidence/close3-q35p-20261013/bindings.sail.txt",
               "bb07488d", "bb07488e")),
-    ("K-81", "a watched PR workflow identifier changed outside its exact scoped capture",
+    ("K-81", "a watched PR run ID repeated as a source revision beside its URL",
      _literal("docs/implementation/upstream-prs.md",
               "actions/runs/33583780921): **success**",
-              "actions/runs/33583780922): **success**")),
+              "actions/runs/33583780921): **success** at commit 33583780921")),
     ("K-81", "a declared workflow identifier used as a source pin outside its tracker scope",
      _literal("docs/implementation/fiat-crypto-emission.md",
               "88d4884b1206953d47654a6d91b0fab7849a4866", "33583780870")),
@@ -1548,8 +1548,8 @@ CASES: list[Case] = [
     ("K-88", "a second host row's generated artifact granting a permission its "
              "composition withholds",
      _literal(SOC_MAP,
-              "io: 1'b1, executable: 1'b0, readable: 1'b1, writable: 1'b0",
-              "io: 1'b1, executable: 1'b1, readable: 1'b1, writable: 1'b0")),
+              "io: 1'b1, first_class: 1'b0, executable: 1'b0, readable: 1'b1, writable: 1'b0",
+              "io: 1'b1, first_class: 1'b0, executable: 1'b1, readable: 1'b1, writable: 1'b0")),
     ("K-88", "a third host row's generated artifact declaring a fetch constant its "
              "proof file does not",
      _literal(MEMORY_PLAN, '"second_fetch": 15', '"second_fetch": 16')),

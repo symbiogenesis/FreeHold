@@ -155,6 +155,8 @@ def _archive_recovery() -> None:
         compress.return_value = subprocess.CompletedProcess([], 0, stdout=module)
         _, _, published = oracle_archives.prepare(cache, root)
         ensure(published.read_bytes() == module, "publish the byte-exact original")
+        with patch.object(receipts, "download", side_effect=lambda url, target, expected: target.write_bytes(b"drift")):
+            _refuse(lambda: opam_client.prepare_menhir(cache, root), "cached Menhir")
         published.write_bytes(b"changed")
         _refuse(lambda: oracle_archives.prepare(cache, root), "cached WasmCert")
 
@@ -176,7 +178,11 @@ def _docker_transfer() -> None:
         archive = Path(context) / "inputs.tar"
         ensure(check and "--platform=linux/amd64" in argv
                and f"INPUT_SHA256={receipts.digest(archive)}" in argv, "unbound image inputs")
+        ensure(argv[-1] == str(oracle.TOOLS) and argv[argv.index("-f") + 1] == str(oracle.TOOLS / "wasm-oracle/Dockerfile")
+               and f"TOOLCHAIN_SWITCH={gallina.ORACLE_SWITCH}" in argv
+               and f"OCAML_VERSION={gallina.ORACLE_OCAML_VERSION}" in argv, "wrong Docker switch or context")
         with tarfile.open(archive) as bundle:
+            ensure(bundle.getmember("bin/opam").mode == 0o755, "the staged opam client must be executable")
             actual = {}
             for member in bundle:
                 if member.isfile() and (stream := bundle.extractfile(member)) is not None:
