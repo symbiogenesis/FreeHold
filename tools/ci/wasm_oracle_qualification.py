@@ -289,7 +289,7 @@ def native(tmp: Path, stage: str, machine: str, revision: str, run_url: str, run
     candidate = stage != "qualified"
     switch = bootstrap.recipe(candidate)[0]
     with (out / "packages.log").open("w", encoding="utf-8") as log:
-        guest.system_packages(True, log, (*guest.packages(("rocq",)), "clang", "curl", "gzip", "xz-utils"))
+        guest.system_packages(True, log, (*guest.packages(("rocq",)), "clang", "ccache", "curl", "gzip", "xz-utils"))
     if not candidate:
         with (out / "application.log").open("w", encoding="utf-8") as log:
             subprocess.run([sys.executable, str(TOOLS / "run.py"), "test", "--only", "test_wasm_host"],
