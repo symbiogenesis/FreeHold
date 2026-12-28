@@ -21,6 +21,10 @@ from vos.pyversion import require_supported  # noqa: E402
 CANDIDATES = Path("docs/implementation/evidence/opam-20261224")
 PIN = Path("tools/vos/proofenv.py")
 LOCKS = {"rocq": "proof-gate.lock", "sail": "sail.lock"}
+TRIAL_SHA256 = {
+    "proof-gate.lock": "e6046458df970a467ae9a5167d69ab67c15938b8e83da339d51fa36782f50318",
+    "sail.lock": "8a0868db08830124ed9c693d03499ddf257ac4021f1891530f9c82b71f4d264d",
+}
 VERSION = "9.3.1"
 # The [release regressions](../../docs/implementation/evidence/opam-20261224/rocq-regressions.md)
 # use the same source archive opam downloaded to build the prover.
@@ -29,20 +33,39 @@ BUGS = (15842, 22287, 22386, 22387, 22389, 22424, 22510, 22555, 22645)
 EXPECTED_AXIOMS = {15842: ["bug_15842.DONTFAIL.id"], 22510: ["bug_22510.prop_ext"]}
 
 
-def stage(root: Path) -> None:
-    """Change only the two snapshots and the expected prover in the runner copy."""
+def trial_exports(root: Path) -> dict[str, bytes]:
+    """Bind the two reviewed exports and require the same base for replay consumers."""
+    from ci import sail_support_route as support
+    from vos import compiler_component, receipts
+
+    exports = {name: (root / CANDIDATES / name).read_bytes() for name in LOCKS.values()}
+    if {name: receipts.digest_bytes(data) for name, data in exports.items()} != TRIAL_SHA256:
+        raise ValueError("candidate opam exports differ from the reviewed locks")
+    replay = support.asset(root, support.CANDIDATE_LOCK).read_text(encoding="utf-8")
+    proof = compiler_component.installed(exports[LOCKS["rocq"]].decode())
+    if set(compiler_component.installed(replay)) != {*proof, "rocq-stdpp.1.13.0"}:
+        raise ValueError("the candidate replay base differs from the proof switch plus stdpp")
+    return exports
+
+
+def replacements(root: Path) -> dict[Path, bytes]:
+    """Review exactly the snapshots and expected prover the runner would use."""
     source = (root / PIN).read_bytes()
     old = b'\nROCQ_VERSION = "9.3.0"\n'
     if source.count(old) != 1:
         raise ValueError("the production Rocq pin has moved, review the trial")
-    replacements = {root / PIN: source.replace(old, f'\nROCQ_VERSION = "{VERSION}"\n'.encode())}
-    for name in LOCKS.values():
+    changes = {root / PIN: source.replace(old, f'\nROCQ_VERSION = "{VERSION}"\n'.encode())}
+    for name, candidate in trial_exports(root).items():
         destination = root / "tools/opam" / name
-        candidate = (root / CANDIDATES / name).read_bytes()
         if not candidate or candidate == destination.read_bytes():
             raise ValueError(f"{name} needs a distinct candidate export")
-        replacements[destination] = candidate
-    for path, data in replacements.items():
+        changes[destination] = candidate
+    return changes
+
+
+def stage(root: Path) -> None:
+    """Change only the two snapshots and the expected prover in the runner copy."""
+    for path, data in replacements(root).items():
         with atomic_path(path) as pending:
             pending.write_bytes(data)
 
@@ -124,11 +147,12 @@ def verify(root: Path, guest: Path, selected: list[str]) -> None:
             or record["source_revision"] != os.environ["GUEST_REVISION"]):
         raise ValueError("candidate bootstrap differs from the requested prover, tools or revision")
     snapshots = {}
+    exports = trial_exports(root)
     for name, switch in (("rocq", env.ROCQ_SWITCH), ("sail", env.SAIL_SWITCH)):
         if name not in selected:
             continue
         filename = LOCKS[name]
-        expected = (root / CANDIDATES / filename).read_bytes()
+        expected = exports[filename]
         output = logs / filename
         # Import into an empty switch leaves its compiler invariant empty. Restore
         # that metadata without allowing a second solver run to change any package.
@@ -163,6 +187,9 @@ def main() -> None:
         raise SystemExit("the opam trial requires a cold manual Guest CI checkout on main")
     match sys.argv[1:]:
         case ["stage"]:
+            # Never cache the production version while preparing a same-size
+            # source replacement for the next interpreter on this runner.
+            sys.dont_write_bytecode = True
             subprocess.run(["git", "diff", "--exit-code", "HEAD", "--", PIN, "tools/opam", CANDIDATES],
                            cwd=ROOT, check=True)
             stage(ROOT)
