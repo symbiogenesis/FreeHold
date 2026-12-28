@@ -2592,7 +2592,7 @@
       "id": "Sail runtime qualification",
       "tool": "Sail runtime qualification",
       "license": "`BSD-2-Clause` with the same cJSON `MIT` exception",
-      "standing": "The [hosted comparison](tools/ci/README.md#sail-runtime-qualification) builds upstream runtime tests and the emulator dump consumer. The [base](https://github.com/rems-project/sail/blob/${sail_runtime_base_0}/LICENSE) and [candidate](https://github.com/rems-project/sail/blob/${sail_runtime_candidate_0}/LICENSE) carry the release's `LICENSE`, `THIRD_PARTY_FILES.md` and `lib/CJSON_LICENSE` unchanged. The evidence artifact retains source archives with their notices and any supplied patch. The repository and model snapshots include no candidate source or binary.",
+      "standing": "The [hosted comparison](tools/ci/README.md#sail-runtime-qualification) builds upstream runtime tests and the emulator dump consumer. The [model comparison](tools/ci/README.md#hosted-model-snapshots) also builds an isolated simulator against the candidate. The [base](https://github.com/rems-project/sail/blob/${sail_runtime_base_0}/LICENSE) and [candidate](https://github.com/rems-project/sail/blob/${sail_runtime_candidate_0}/LICENSE) carry the release's `LICENSE`, `THIRD_PARTY_FILES.md` and `lib/CJSON_LICENSE` unchanged. The evidence artifact retains source archives with their notices and any supplied patch. The repository and model snapshots include no candidate source or binary.",
       "reviews": [
         "sail_runtime_base",
         "sail_runtime_candidate"
