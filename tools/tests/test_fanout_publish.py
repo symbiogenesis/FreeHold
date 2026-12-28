@@ -252,12 +252,15 @@ def _preparation_timeouts() -> None:
             state, path = init(root, lane)
 
             def launch(argv: list[str], *, cwd: Path, check: bool,
-                       timeout: int, selector: str = selector) -> subprocess.CompletedProcess[bytes]:
+                       timeout: int, env: dict[str, str] | None = None,
+                       selector: str = selector) -> subprocess.CompletedProcess[bytes]:
                 if argv[-1] == selector:
+                    ensure(env is not None and env.get("VOS_ARENAPLAN_OFFLINE") == "1",
+                           "preparation must keep ArenaPlan offline")
                     ensure(cwd == root and timeout == 300,
                            "preparation uses the settled checkout and bounded local timeout")
                     raise subprocess.TimeoutExpired(argv, timeout)
-                return subprocess.run(argv, cwd=cwd, check=check, timeout=timeout)
+                return subprocess.run(argv, cwd=cwd, check=check, timeout=timeout, env=env)
 
             with (_local_only(), patch.object(fanout, "subprocess", SimpleNamespace(
                     run=launch, SubprocessError=subprocess.SubprocessError)),
