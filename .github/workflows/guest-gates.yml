@@ -381,7 +381,7 @@ jobs:
             --root "$HOME/freehold-guest" --install-system "${toolchain_options[@]}" \
             --github-env "$GITHUB_ENV" --github-path "$GITHUB_PATH" \
             2>&1 | tee "$RUNNER_TEMP/guest-bootstrap-console.log"
-          if [[ "$GUEST_OPAM_CANDIDATE" == true ]]; then
+          if [[ "$GUEST_COLD" == true ]]; then
             python3 tools/ci/opam_candidate.py verify "${toolchain_options[@]}"
           fi
 

@@ -88,28 +88,28 @@
       "--static"
     ]
   },
-  "generator_sha256": "32ff03fdceebe318d7bb9caea4bcc23761fc95b9c17ca62e267f70e0164c8dd2",
+  "generator_sha256": "50b8882751dee6ba69cf5187e23f9ddd3903d31977ecb2c128389b7b49fc9e57",
   "build_command": [
     "opam",
     "exec",
-    "--switch=verifiedos-rocq-9.3.0-ocaml-5.4.1",
+    "--switch=verifiedos-rocq-9.3.1-ocaml-5.4.1",
     "--",
     "make",
     "-j2",
     "SKIP_BEDROCK2=1",
-    "COQC=/root/.opam/verifiedos-rocq-9.3.0-ocaml-5.4.1/bin/rocq c",
+    "COQC=/root/.opam/verifiedos-rocq-9.3.1-ocaml-5.4.1/bin/rocq c",
     "standalone-unified-ocaml"
   ],
   "build_environment": {
-    "switch": "verifiedos-rocq-9.3.0-ocaml-5.4.1",
-    "prover": "9.3.0",
+    "export_after_sha256": "c7cfe26d2f93d755ae37b4eeccb6265adb5605380494083ac5b7a7a7a1a3da31",
+    "export_before_sha256": "c7cfe26d2f93d755ae37b4eeccb6265adb5605380494083ac5b7a7a7a1a3da31",
+    "lock_sha256": "c7cfe26d2f93d755ae37b4eeccb6265adb5605380494083ac5b7a7a7a1a3da31",
     "ocaml": "5.4.1",
-    "lock_sha256": "3e70338fb77832f9e09ee8780cd10524e002420b1ca9aa5f56a15777765e1b32",
-    "export_before_sha256": "3e70338fb77832f9e09ee8780cd10524e002420b1ca9aa5f56a15777765e1b32",
-    "export_after_sha256": "3e70338fb77832f9e09ee8780cd10524e002420b1ca9aa5f56a15777765e1b32"
+    "prover": "9.3.1",
+    "switch": "verifiedos-rocq-9.3.1-ocaml-5.4.1"
   },
   "source_index_revision": "88d4884b1206953d47654a6d91b0fab7849a4866",
-  "generator_executable": "/root/build/lane-pin-upstreams-1224/source/src/ExtractionOCaml/fiat_crypto",
+  "generator_executable": "/root/build/lane-fiat-replay/source/src/ExtractionOCaml/fiat_crypto",
   "outputs": {
     "25519_32.h": {
       "raw_sha256": "0600b8d461d3bf94199efced49097c7682623ed27a4c146d7dde103859338ef0",

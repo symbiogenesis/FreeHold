@@ -72,7 +72,7 @@ def replay_identity(mode: str) -> None:
         proposed = upload / "review.patch"
         if mode == "true":
             proposed.write_bytes(replay.review_patch(upload, lock))
-            check_patch(proposed, lock)
+            ensure(not proposed.read_bytes(), "a repeated trial cannot propose an already adopted lock")
         else:
             refuses(partial(replay.review_patch, upload, lock))
 
@@ -137,17 +137,35 @@ def replay_identity(mode: str) -> None:
         check()
 
 
-def check_patch(patch_file: Path, lock: Path) -> None:
+def pending_adoption() -> None:
+    """Before adoption the review patch still carries all six bindings together."""
     targets = {fiat.PROOF_LOCK, fiat.MANIFEST, support.RECIPE, "tools/vos/proofenv.py",
                "tools/opam/proof-gate.lock", "tools/opam/sail.lock"}
-    headers = [line for line in patch_file.read_text(encoding="utf-8").splitlines() if line.startswith("+++ ")]
-    ensure(sorted(headers) == sorted("+++ b/" + name for name in targets),
-           "review patch must stay within the six proof, replay and Sail inputs")
-    with tempfile.TemporaryDirectory(prefix="fiat-review-") as directory:
+    with tempfile.TemporaryDirectory(prefix="fiat-review-") as directory, patch.dict(
+            os.environ, SAIL_SUPPORT_OPAM_CANDIDATE="true"):
         root = Path(directory)
+        lock = replay.selected_lock()
+        patch_file = root / "review.patch"
+        shutil.copyfile(replay.ROOT / fiat.MANIFEST, root / "manifest.json")
+        old = lock.read_bytes().replace(b"9.3.1", b"9.3.0").replace(b"3.25.0", b"3.24.2")
         for name in targets:
             (root / name).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(replay.ROOT / name, root / name)
+            data = (replay.ROOT / name).read_bytes().replace(b"9.3.1", b"9.3.0").replace(b"3.25.0", b"3.24.2")
+            (root / name).write_bytes(data.replace(receipts.digest(lock).encode(), receipts.digest_bytes(old).encode()))
+        recipe = support.recipe(replay.ROOT)
+        for entry in (recipe["frozen_inventory"], *recipe["patches"], *recipe["probes"].values()):
+            path = entry["path"]
+            (root / path).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(replay.ROOT / path, root / path)
+        reviewed = replay.opam_candidate.CANDIDATES
+        (root / reviewed).mkdir(parents=True)
+        for name in ("rocq.lock", *replay.opam_candidate.LOCKS.values()):
+            shutil.copyfile(replay.ROOT / reviewed / name, root / reviewed / name)
+        with patch.object(replay, "ROOT", root):
+            patch_file.write_bytes(replay.review_patch(root, replay.selected_lock()))
+        headers = [line for line in patch_file.read_text(encoding="utf-8").splitlines() if line.startswith("+++ ")]
+        ensure(sorted(headers) == sorted("+++ b/" + name for name in targets),
+               "review patch must stay within the six proof, replay and Sail inputs")
         subprocess.run(["git", "apply", "--check", str(patch_file)], cwd=root, check=True)
         ensure(receipts.digest(lock).encode() in patch_file.read_bytes(), "missing replay lock digest")
 
@@ -217,6 +235,7 @@ def wiring() -> None:
 
 def cases() -> list[Case]:
     return [Case("candidate Fiat replay binds lock, generation and vectors", partial(replay_identity, "true")),
+            Case("review patch binds a pending adoption", pending_adoption),
             Case("production Fiat replay binds lock, generation and vectors", partial(replay_identity, "false")),
             Case("Fiat archive collection uses the exact parent and nested gitlinks", archive_fixture),
             Case("Fiat replay requires its own successful current job", wiring)]
