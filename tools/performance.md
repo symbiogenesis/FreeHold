@@ -229,6 +229,9 @@ oracle that requires exact integers. Before timing, it checks the boolean
 verdict separately from the ordered JSONPath messages. Cases include native
 fractional numbers, errors under a local reference, a nonfinite input,
 decimal multiples and rejection of a whole-valued float in an integer field.
+Property-name errors and array positions exercise native diagnostics.
+Overlapping additional and unevaluated property constraints require Python
+replay to preserve both findings.
 The [untimed controls](tests/test_schema_benchmark.py) refuse a changed
 decision, error order or unexpected Python replay. The comparison exhausts
 the adapter's `findings` and the oracle's `iter_errors` on the same values

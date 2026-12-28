@@ -62,16 +62,30 @@ On rejection the [translator](vos/schema_diagnostics.py) walks the native
 evaluation path against the original schema and data. This recovers property
 and keyword positions, array indices, required-member order and the original
 spelling of values. Simple JSON Pointers and the pinned release resources
-can be followed in memory. [Differential tests](tests/test_schema_diagnostics.py)
-also feed errors in reverse order.
+can be followed in memory. A `propertyNames` error names the enclosing
+object and follows key insertion order. For schema-valued
+`additionalProperties`, the translator reproduces Python's set traversal
+using every extra key, including valid members. [Differential tests](tests/test_schema_diagnostics.py)
+vary the hash seed and reverse the native error stream.
 
-If any path or message is ambiguous, the reader replays the entire instance
-through `jsonschema` to preserve the first error and avoid partial reports.
-Examples include `propertyNames`, errors behind dynamic references and
-several failing keys under one schema-valued `additionalProperties`. Python
-visits those keys in set order. The [tracked schema controls](tests/test_schema.py#_tracked_schemas)
-compare root-level fixtures for every indexed strict schema against the
-offline Python validator. Generated nested cases exercise mutable bindings.
+For `minContains` and `unevaluatedItems`, the binding can omit which
+items matched or failed. When needed the reader requests a detailed
+evaluation once and looks up indices by both evaluation path and instance
+path. This preserves the original key order even for equal objects.
+The [nested controls](tests/test_schema.py#_nested_readers) exercise calibration,
+device registers, proof readings and development tools with both legacy
+imports blocked.
+
+If a path, message or set of findings is ambiguous, the shared reader
+replays the entire instance through `jsonschema`. This includes dynamic
+references, grouped `items: false` errors and failed extra properties
+beside `unevaluatedProperties`. A failed reference or conditional branch
+can also leave different items marked as evaluated. In Draft 2019-09,
+even acceptance can differ. With `contains: {type: integer}` and
+`unevaluatedItems: false`, Python accepts `[1]` and Rust rejects it.
+Sail uses Python for that draft's unevaluated keywords.
+[Draft and branch controls](tests/test_schema.py#_evaluated_members) ·
+[Tracked schema controls](tests/test_schema.py#_tracked_schemas)
 
 ## Rust-only qualification
 
@@ -97,12 +111,29 @@ replay.
 The [release validator](vos/cli/release.py#_validate_sbom) checks the pinned
 CycloneDX, SPDX and JSF bytes before binding a Rust Draft 7 registry.
 Registry construction refuses retrieval and validation runs offline with
-format checks disabled. The translator uses only the already checked resource
-map. The [release controls](tests/test_release.py#offline_schema) exercise
-successful validation and ordinary refusals with both Python packages blocked.
-They also check resource digests and missing references.
+format checks disabled. This reader validates only the release producer's
+plain JSON and has no Python validator fallback. It refuses unsupported
+producer data and retains the native path and message if a rejection
+cannot be translated. The [release controls](tests/test_release.py) cover
+emission, checking, malformed output, resource digests and missing references.
 [Migration contract](../PLAN.md#dependency-review-implementation) ·
 [Review inventory](../THIRD-PARTY.md) · [Hosted performance checks](performance.md)
+
+### Upstream API fit
+
+The following proposals describe possible simplifications beyond the locked wheel.
+
+* [Type predicates](https://github.com/Stranger6667/jsonschema/pull/2540)
+  would let strict readers narrow only `integer`. The controls must retain
+  `number` as an alternative for `1.0` and leave Sail's draft policy intact.
+* [Duplicate rejection](https://github.com/Stranger6667/jsonschema/pull/2539)
+  applies to schema text. Readers also need the original object for
+  diagnostics, and duplicates disappear once a mapping has been constructed.
+  Keep the [shared decoder](vos/jsonutil.py#unique_object) at that boundary.
+* [JSONPath](https://github.com/Stranger6667/jsonschema/pull/2538) would
+  supply a path for native errors. Compare escaping for control characters
+  and parent paths for false subschemas before replacing the local formatter.
+  Keyword order and message text remain separate obligations.
 
 ## Published wheel evidence
 
