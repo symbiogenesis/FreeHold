@@ -2,8 +2,10 @@
 """Offline controls for the fresh, replay and cross-architecture oracle checks."""
 
 import json
+import os
 import shutil
 import subprocess
+import threading
 from collections.abc import Callable
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -89,6 +91,69 @@ def _consumers() -> None:
                                  ("assumption", "ipc_oracle.sample has unexpected assumptions")):
                 fault = case
                 _refuse(lambda case=case: oracle.consumers(root / case, root, "test", root), reason)
+
+
+def _hosted_schedule() -> None:
+    def exercise(tmp: Path, jobs: int, failure: str) -> None:
+        root, out = tmp / "oracle-tools", tmp / "evidence"
+        switch = gallina.ORACLE_SWITCH
+        barrier = threading.Barrier(2, timeout=5)
+        finished: list[str] = []
+
+        def finish(name: str) -> None:
+            if jobs > 1:
+                barrier.wait()
+            elif name == "vectors":
+                ensure(finished == ["scalar"], "consumer work exceeded the single worker budget")
+            finished.append(name)
+            if failure == name:
+                raise ValueError(name + " failed")
+
+        def scalar(work: Path, evidence: Path, name: str, prefix: Path) -> None:
+            ensure(work == root / "consumers" and evidence == out and name == switch
+                   and prefix == root / "opam-oracle" / switch, "unexpected scalar staging")
+            finish("scalar")
+
+        def run(argv: list[str], *, check: bool, **_kwargs: object) -> None:
+            ensure(check, "hosted commands must propagate errors")
+            if argv[-1] == "test_wasm_host":
+                return
+            if argv[1].endswith("bootstrap_oracle.py"):
+                for suffix in ("json", "export"):
+                    (root / f"{switch}.{suffix}").write_bytes(b"fixture")
+                return
+            ensure(argv[1:] == [str(oracle.ORACLE / "compare_component.py"), "--engines-only",
+                                "--switch", switch, "--oracle-snapshot", str(bootstrap.LOCK),
+                                "--trial-wasmtime", "--out", str(out / "vectors")], "unexpected vector staging")
+            finish("vectors")
+
+        def measure(folder: Path, revision: str, machine: str) -> None:
+            ensure(sorted(finished) == ["scalar", "vectors"] and folder == out / "vectors",
+                   "paired timing began before both consumers finished")
+
+        def native() -> None:
+            oracle.native(tmp, "qualified", "x86_64", _REVISION, _RUN, 1)
+
+        with (patch.dict(os.environ), patch.object(oracle.env, "worker_jobs", return_value=jobs),
+              patch.object(oracle.guest, "prepare_root", oracle.guest.claim_root),
+              patch.object(oracle.guest, "system_packages") as packages,
+              patch.object(oracle, "consumers", scalar), patch.object(subprocess, "run", run),
+              patch.object(oracle, "measure", side_effect=measure) as timed,
+              patch.object(oracle, "stage_record", return_value={}) as record):
+            if failure:
+                _refuse(native, failure + " failed")
+                timed.assert_not_called()
+                record.assert_not_called()
+            else:
+                native()
+                timed.assert_called_once()
+                record.assert_called_once()
+            ensure("ccache" in packages.call_args.args[2], "missing bootstrap compiler cache")
+            ensure(sorted(finished) == ["scalar", "vectors"], "unfinished consumer work")
+
+    for jobs, failure in ((1, ""), (2, ""), (2, "scalar"), (2, "vectors")):
+        with TemporaryDirectory() as directory:
+            exercise(Path(directory), jobs, failure)
 
 
 def _stage(folder: Path, stage: str, machine: str, export: bytes = b"candidate") -> None:
@@ -355,6 +420,7 @@ def _target_driver() -> None:
 
 def cases() -> list[Case]:
     return [Case("independent kernel and both scalar engines distinguish failure and refusal", _consumers),
+            Case("bounded consumer overlap requires both successes before timing", _hosted_schedule),
             Case("oracle joins require an exact replay and unchanged assumptions on both hosts", _join),
             Case("both replay imports start beside the candidate builds", _workflow),
             Case("engine comparison redecodes both vectors and checks controls", _vector_evidence),

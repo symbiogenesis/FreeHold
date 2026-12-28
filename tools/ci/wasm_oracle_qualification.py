@@ -12,6 +12,7 @@ import statistics
 import subprocess
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -289,7 +290,7 @@ def native(tmp: Path, stage: str, machine: str, revision: str, run_url: str, run
     candidate = stage != "qualified"
     switch = bootstrap.recipe(candidate)[0]
     with (out / "packages.log").open("w", encoding="utf-8") as log:
-        guest.system_packages(True, log, (*guest.packages(("rocq",)), "clang", "curl", "gzip", "xz-utils"))
+        guest.system_packages(True, log, (*guest.packages(("rocq",)), "clang", "ccache", "curl", "gzip", "xz-utils"))
     if not candidate:
         with (out / "application.log").open("w", encoding="utf-8") as log:
             subprocess.run([sys.executable, str(TOOLS / "run.py"), "test", "--only", "test_wasm_host"],
@@ -313,11 +314,17 @@ def native(tmp: Path, stage: str, machine: str, revision: str, run_url: str, run
     opam = active / ("opam-candidate" if candidate else "opam-oracle")
     os.environ.update(OPAMROOT=str(opam), NODE_TOOLCHAIN_ROOT=str(tmp / "oracle-node"),
                       PATH=str(active / "bin") + os.pathsep + os.environ["PATH"])
-    consumers(active / "consumers", out, switch, opam / switch)
     snapshot = active / f"{switch}.export" if candidate else bootstrap.LOCK
-    subprocess.run([sys.executable, str(ORACLE / "compare_component.py"), "--engines-only",
-                    "--switch", switch, "--oracle-snapshot", str(snapshot),
-                    "--trial-wasmtime", "--out", str(out / "vectors")], check=True)
+    compare = [sys.executable, str(ORACLE / "compare_component.py"), "--engines-only",
+               "--switch", switch, "--oracle-snapshot", str(snapshot),
+               "--trial-wasmtime", "--out", str(out / "vectors")]
+    # Both checks read the finished switch and stage separate proof trees.
+    # Wait for both before measuring so the benchmark has the runner to itself.
+    with ThreadPoolExecutor(max_workers=min(2, env.worker_jobs(2048, label="oracle"))) as pool:
+        scalar = pool.submit(consumers, active / "consumers", out, switch, opam / switch)
+        comparison = pool.submit(subprocess.run, compare, check=True)
+        scalar.result()
+        comparison.result()
     measure(out / "vectors", revision, machine)
     receipts.write(out / "stage.json", stage_record(out, stage, machine, revision, run_url, run_attempt))
 
