@@ -981,7 +981,7 @@ class SailSupportCensusTests(unittest.TestCase):
     def test_control_mutations_share_untouched_evidence_and_match_whole_copy_refusals(self) -> None:
         value, searches, readings = _controls_fixture()
         # Native JSON has no Python cross-table aliases. Use that same small-fixture
-        # shape to compare the former full-copy path with the bounded table copies.
+        # shape to compare the former full-copy path with the bounded row copies.
         value = json.loads(json.dumps(value))
         original = copy.deepcopy(value)
         original_searches, original_readings = dict(searches), dict(readings)
@@ -995,11 +995,17 @@ class SailSupportCensusTests(unittest.TestCase):
             return set()
         clone = _ADAPTER["_control_copy"]
         observed: list[str] = []
-        def isolated_table(evidence: dict[str, Any], table: str) -> dict[str, Any]:
+        def isolated_row(evidence: dict[str, Any], table: str, index: int) -> dict[str, Any]:
             self.assertIs(evidence, value)
-            candidate = clone(evidence, table)
+            self.assertEqual(value, original, "an earlier mutant changed the evidence")
+            candidate = clone(evidence, table, index)
             self.assertIsNot(candidate, evidence)
-            self.assertTrue(mutable_ids(candidate[table]).isdisjoint(mutable_ids(evidence[table])))
+            self.assertIsNot(candidate[table], evidence[table])
+            for i, row in enumerate(candidate[table]):
+                if i == index:
+                    self.assertTrue(mutable_ids(row).isdisjoint(mutable_ids(evidence[table])))
+                else:
+                    self.assertIs(row, evidence[table][i])
             for key in evidence.keys() - {table}:
                 self.assertIs(candidate[key], evidence[key], key)
             # In particular, the full native resolver matrices and context graph
@@ -1009,12 +1015,12 @@ class SailSupportCensusTests(unittest.TestCase):
             observed.append(table)
             return candidate
         qualify = _ADAPTER["qualify_controls"]
-        with patch.dict(qualify.__globals__, {"_control_copy": isolated_table}):
+        with patch.dict(qualify.__globals__, {"_control_copy": isolated_row}):
             bounded = qualify(value, searches, readings)
         self.assertEqual(len(observed), 12)
         self.assertEqual(set(observed), {"fields", "declarations", "resolutions", "modules"})
         self.assertEqual(value, original)
-        with patch.dict(qualify.__globals__, {"_control_copy": lambda evidence, _table: copy.deepcopy(evidence)}):
+        with patch.dict(qualify.__globals__, {"_control_copy": lambda evidence, _table, _index: copy.deepcopy(evidence)}):
             former = qualify(value, searches, readings)
         self.assertEqual(bounded, former)
         self.assertEqual(value, original)
@@ -1022,7 +1028,7 @@ class SailSupportCensusTests(unittest.TestCase):
         self.assertEqual(readings, original_readings)
         for forbidden in ("resolvers", "contexts", "environment", "unknown"):
             with self.subTest(table=forbidden), self.assertRaises(ValueError):
-                clone(value, forbidden)
+                clone(value, forbidden, 0)
 
     def test_structural_keys_preserve_native_identity_and_resolver_inputs(self) -> None:
         paths = [_path("A"), _path("A.B"), _path("A.B.C"),

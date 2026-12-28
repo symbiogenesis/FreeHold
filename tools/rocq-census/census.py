@@ -1356,11 +1356,13 @@ def census(metadata: object, searches: dict[str, str], readings: _Readings, *,
     return _read_census(metadata, searches, readings, expected_modules=expected_modules)[0]
 
 
-def _control_copy(value: dict[str, Any], table: str) -> dict[str, Any]:
-    """Isolate the one mutated table; full immutable native evidence remains shared."""
+def _control_copy(value: dict[str, Any], table: str, index: int) -> dict[str, Any]:
+    """Give each corruption its own table list and private copy of the selected row."""
     _require(table in {"fields", "declarations", "resolutions", "modules"},
              "unsupported native-evidence mutation table")
-    return value | {table: copy.deepcopy(value[table])}
+    rows = value[table].copy()
+    rows[index] = copy.deepcopy(rows[index])
+    return value | {table: rows}
 
 
 def qualify_controls(metadata: object, searches: dict[str, str], readings: _Readings, *,
@@ -1385,52 +1387,66 @@ def qualify_controls(metadata: object, searches: dict[str, str], readings: _Read
              and named["HiddenAlias"]["implementation"]["kind"] == "Algebraic", "native positive-control shapes differ")
     if positive_check is not None:
         positive_check(all_accepted)
-    empty_id = named["Empty"]["id"]
+    empty = next(i for i, row in enumerate(value["modules"]) if row["id"] == named["Empty"]["id"])
     del all_accepted, accepted, modules, named
-    concrete = next((row for row in value["declarations"] if row["classification"] == "owned" and row["kind"] == "constant"), None)
-    interface = next((row for row in value["declarations"] if row["classification"] == "interface"), None)
+    declarations = value["declarations"]
+    concrete = next((i for i, row in enumerate(declarations)
+                     if row["classification"] == "owned" and row["kind"] == "constant"), None)
+    interface = next((i for i, row in enumerate(declarations) if row["classification"] == "interface"), None)
     if concrete is None or interface is None or not value["resolution_requests"]:
         raise CensusError("native controls lack owned/interface/resolution witnesses")
-    concrete_id, interface_id = concrete["id"], interface["id"]
-    concrete_reference = concrete["native_reference"]
-    substituted = next((row for row in value["declarations"] if row["implementation_connection"] is not None
+    concrete_reference = declarations[concrete]["native_reference"]
+    substituted = next((i for i, row in enumerate(declarations) if row["implementation_connection"] is not None
                         and row["implementation_connection"]["source_field"] != row["implementation_connection"]["instantiated_field"]
                         and any(step["tag"] == "substitution" for step in row["implementation_connection"]["steps"])), None)
     if substituted is None:
         raise CensusError("native controls lack a nontrivial substitution witness")
-    substituted_id = substituted["id"]
-    source_steps = substituted["implementation_connection"]["steps"]
-    changed_inline_code = not concrete["implementation_connection"]["instantiated_metadata"]["inline_code"]
     nested_module_ids = {module["id"] for module in value["modules"] if module["parent_field_id"] is not None}
-    nested_field = next((field for field in value["fields"] if field["parent_module_id"] in nested_module_ids), None)
+    nested_field = next((i for i, field in enumerate(value["fields"]) if field["parent_module_id"] in nested_module_ids), None)
     if nested_field is None:
         raise CensusError("native controls lack a nested field omission witness")
-    nested_field_id = nested_field["id"]
     report: dict[str, Any] = {"schema": "verifiedos-sail-support-adapter-controls/1",
                               "evidence_kind": "adapter-over-native-emitted-evidence",
                               "positive": dict.fromkeys(sorted(required), "accepted"), "refusals": {}}
-    mutations: dict[str, tuple[str, Callable[[dict[str, Any]], None]]] = {
-        "omitted-nested-field": ("fields", lambda item: item["fields"].remove(next(field for field in item["fields"] if field["id"] == nested_field_id))),
-        "missing-implementation-connection": ("declarations", lambda item: next(row for row in item["declarations"] if row["id"] == concrete_id).update(implementation_connection=None)),
-        "signature-as-global": ("declarations", lambda item: next(row for row in item["declarations"] if row["id"] == interface_id).update(native_reference=concrete_reference)),
-        "foreign-declaration": ("resolutions", lambda item: item["resolutions"][0]["candidates"][0].update(declaration_id="foreign", abbreviation_id=None)),
-        "ambiguous-resolution": ("resolutions", lambda item: item["resolutions"][0]["candidates"].append(copy.deepcopy(item["resolutions"][0]["candidates"][0]))),
-        "duplicate-declaration": ("declarations", lambda item: item["declarations"].append(copy.deepcopy(item["declarations"][0]))),
-        "unproved-empty": ("modules", lambda item: next(row for row in item["modules"] if row["id"] == empty_id).update(empty_evidence="nonempty")),
-        "unsupported-native-form": ("fields", lambda item: item["fields"][0].update(kind="rewrite-rule")),
-        "reordered-implementation-trace": ("declarations", lambda item: next(row for row in item["declarations"] if row["id"] == concrete_id)["implementation_connection"]["steps"].reverse()),
-        "instantiated-metadata-drift": ("declarations", lambda item: next(row for row in item["declarations"] if row["id"] == concrete_id)["implementation_connection"]["instantiated_metadata"].update(inline_code=changed_inline_code)),
-        "missing-substitution": ("declarations", lambda item: next(row for row in item["declarations"] if row["id"] == substituted_id)["implementation_connection"].update(
-            steps=[copy.deepcopy(step) for step in source_steps if step["tag"] != "substitution"])),
-    }
-    def swapped_substitution(item: dict[str, Any]) -> None:
-        link = next(row for row in item["declarations"] if row["id"] == substituted_id)["implementation_connection"]
+
+    def omit_field(rows: list[dict[str, Any]], index: int) -> None:
+        del rows[index]
+
+    def change_inline(rows: list[dict[str, Any]], index: int) -> None:
+        target = rows[index]["implementation_connection"]["instantiated_metadata"]
+        target["inline_code"] = not target["inline_code"]
+
+    def remove_substitution(rows: list[dict[str, Any]], index: int) -> None:
+        link = rows[index]["implementation_connection"]
+        link["steps"] = [step for step in link["steps"] if step["tag"] != "substitution"]
+
+    def swapped_substitution(rows: list[dict[str, Any]], index: int) -> None:
+        link = rows[index]["implementation_connection"]
         step = next(step for step in link["steps"] if step["tag"] == "substitution")
         step["source"], step["target"] = step["target"], step["source"]
-    mutations["swapped-substitution-endpoints"] = "declarations", swapped_substitution
-    for name, (table, mutate) in mutations.items():
-        candidate = _control_copy(value, table)
-        mutate(candidate)
+
+    mutations: dict[str, tuple[str, int, Callable[[list[dict[str, Any]], int], None]]] = {
+        "omitted-nested-field": ("fields", nested_field, omit_field),
+        "missing-implementation-connection": ("declarations", concrete,
+            lambda rows, i: rows[i].update(implementation_connection=None)),
+        "signature-as-global": ("declarations", interface,
+            lambda rows, i: rows[i].update(native_reference=copy.deepcopy(concrete_reference))),
+        "foreign-declaration": ("resolutions", 0,
+            lambda rows, i: rows[i]["candidates"][0].update(declaration_id="foreign", abbreviation_id=None)),
+        "ambiguous-resolution": ("resolutions", 0,
+            lambda rows, i: rows[i]["candidates"].append(copy.deepcopy(rows[i]["candidates"][0]))),
+        "duplicate-declaration": ("declarations", 0, lambda rows, i: rows.append(copy.deepcopy(rows[i]))),
+        "unproved-empty": ("modules", empty, lambda rows, i: rows[i].update(empty_evidence="nonempty")),
+        "unsupported-native-form": ("fields", 0, lambda rows, i: rows[i].update(kind="rewrite-rule")),
+        "reordered-implementation-trace": ("declarations", concrete,
+            lambda rows, i: rows[i]["implementation_connection"]["steps"].reverse()),
+        "instantiated-metadata-drift": ("declarations", concrete, change_inline),
+        "missing-substitution": ("declarations", substituted, remove_substitution),
+        "swapped-substitution-endpoints": ("declarations", substituted, swapped_substitution),
+    }
+    for name, (table, index, mutate) in mutations.items():
+        candidate = _control_copy(value, table, index)
+        mutate(candidate[table], index)
         try:
             census(candidate, searches, readings, expected_modules=expected_roots)
         except (CensusError, proofaudit.AuditError) as error:
