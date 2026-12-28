@@ -233,7 +233,11 @@ With both pins populated, `python tools/run.py rtl scalar-run` builds the
 under Verilator and runs the [first capability comparison](../assurance/rtl-cosimulation-harness.md#first-capability-comparison).
 The [driver](../../tools/vos/rtl_execution.py) reassembles each ELF and
 checks source, image and trace identity against the retained Sail campaign.
-[Scalar observer with the current corpus](../implementation/retained-evidence/r2-capability-observer-20261227/manifest.json), SHA256 `cdeba69d42a0e6516b24009a3926b12771ffde7d6d5f768c11c2400f120ae559`.
+[Scalar observer with corpus v15](../implementation/retained-evidence/r2-capability-observer-v15-20261228/manifest.json), SHA256 `87f9e6ea876e67006b0dd505bf54be54885cf1f2d01858615f0630842801499c`.
+The focused Sail replay reproduced the tagged, filtered and adjacent-granule
+traces byte for byte. It ran the synthetic observer controls without executing RTL.
+[Previous scalar observer with corpus v14](../implementation/retained-evidence/r2-capability-observer-20261227/manifest.json), SHA256 `cdeba69d42a0e6516b24009a3926b12771ffde7d6d5f768c11c2400f120ae559`.
+
 With a built Sail simulator, select any combination of these comparisons.
 
 * `--integer` runs [base integer](../../corpus/base-integer.s),
