@@ -245,6 +245,17 @@ which engine runs first. The job discards a warmup, validates every answer
 and records samples and medians in `timings.json`. A timing applies only to
 the measured command and machine.
 
+At `191abc0d8`, the qualified switch produced matching positive IPC answers
+on both engines. Across seven pairs the median on
+[Linux Arm64](https://github.com/symbiogenesis/FreeHold/actions/runs/52205235713/job/161436209393)
+was 37.2 ms for Node and 265.6 ms for Wasmtime. On
+[Linux x64](https://github.com/symbiogenesis/FreeHold/actions/runs/52205235713/job/161436209419)
+it was 70.5 ms for Node and 385.9 ms for Wasmtime. This workload includes
+the Python binding check on each Wasmtime invocation. The measurements
+show a higher elapsed time for that command. They do not isolate engine
+throughput or establish qualification of the combined run.
+[Paired IPC process timings on the qualified switch](../../docs/implementation/retained-evidence/wasm-ipc-52205235713-1/manifest.json), SHA256 `129dd666f8679b93e6332a0eb6005d85a56878404eb408165f4d41f272f4bad7`.
+
 The [join](../ci/wasm_oracle_qualification.py#join) requires identical consumer
 sources, statements, assumptions and kernel axioms across both architectures
 and every stage in one workflow attempt. Rerun all jobs together to refresh

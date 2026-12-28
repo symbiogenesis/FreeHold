@@ -52,6 +52,13 @@ the [oracle matrix](../wasm-oracle/README.md#hosted-oracle-qualification),
 process times for the IPC modules and time to write and flush the sparse
 memory dump. A passing comparison can show a slowdown.
 
+The [Sail support import](sail_support_route.py#install_support) starts in an
+empty switch and checks the installed patch metadata before adding the
+reviewed package repository. The subsequent `opam reinstall --with-test`
+uses that repository first. The public package with the same version can
+otherwise downgrade Rocq and Dune. Both jobs check every installed version
+and the import must reproduce the frozen export byte for byte.
+
 1. Keep the run URL, attempt and original artifacts. From the same successful
    attempt download `dependency-review-<sha>-<attempt>` and
    `model-snapshot-<sha>-<ARM64 or X64>`. Check the revision, file digests
