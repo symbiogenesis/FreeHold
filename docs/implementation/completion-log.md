@@ -4559,15 +4559,19 @@ On 2026-12-28 at `01a5f088e` and `8aa45f3cd`, the
 with the pinned Q39 compiler passed all four cases. Both clock reads
 followed the deadline by 59 logical ticks. The second visit saw the
 fresh publication before notification. Each resume preserved the
-registers and tags. The client received byte 124 once. The 20 scalar
-join and two supervisor wiring cases passed.
+registers and tags. The client received byte 124 once. Both supervisor
+wiring cases passed. At `7538c3de8`, 21 scalar join tests passed,
+including compiler identity drift during qualification. All four focused
+cases passed again with the merged projections. Every image and
+observation matched the retained run. Byte comparison of each trace
+found only the expected change to the console path in its first line.
 [Scheduled recovery observations](retained-evidence/m71b-scheduled-copy-20261228/manifest.json), SHA256 `55bc66487ec8a56408f12ebc08beb793c22d2bc921df0b593320c18050ef6b70`.
 
 Of M7.1b-ii-b's 1.7–4.3 h, 0.3–0.7 h covered these scheduled observations.
 The split has no independent estimate for calibration. The remaining
 1.4–3.6 h retains authenticated full-roster recovery, external clients,
 delayed replies, the other publication cuts and independent peer timing.
-The replay used the recovery lane's projection and focused simulator.
+Both replays used the recovery lane's focused simulator.
 
 Landed: Tier A.
 
@@ -4724,10 +4728,10 @@ both client imports through the common call and restore. All three
 rebuild tests passed, including changed slot, argument and spill controls.
 At `91b1b24e1` the three [copy preflight tests](../../tools/tests/test_tal_copy_checker.py)
 passed with the private control-flow checks. With the merged sources at
-`8e159fd97` and regenerated bindings, `boot rebuild-roster` reproduced all
+`7538c3de8` and regenerated bindings, `boot rebuild-roster` reproduced all
 2,616,008 signed payload bytes using the qualified Q39 compiler.
 The binary manifest and graph matched the capture. The copy export had
-SHA256 `960b5db494696589fcb7108255d6f9918d4d443a993afbbd62bca275bfba871a`.
+SHA256 `93ab2a68bca57eb0b02885029d1f0776bf350eb61eb6903ed6f7472c601490e1`.
 This rebuild did not execute the image.
 
 Of M7.1d-ii-b's 1.4–2.6 h, 0.2–0.4 h covered the installed export and
