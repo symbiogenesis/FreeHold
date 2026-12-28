@@ -17,6 +17,7 @@ from tests.harness import Case, ensure
 from tests.retained import copy_records
 from vos import (
     holdfast_handoff_census,
+    holdfast_native_history,
     holdfast_native_ir,
     holdfast_native_replay,
     holdfast_native_service,
@@ -616,6 +617,76 @@ def _service_identity() -> None:
         _reject_execution(lambda altered=changed: check(altered), "native service proof")
 
 
+def _trace_inputs() -> None:
+    # Cross a string chunk boundary immediately before a JSON quote.
+    erased = b'{"name":"' + b"x" * 247 + b'"}'
+    unit = (b'Definition client_json := String.concat "" [\n"{""name"":""' + b"x" * 247
+            + b'";\n"""}"].\nTheorem projected_frames :')
+    holdfast_native_ir._frame_input(unit, erased)
+    for mutant in (unit.replace(b"xx", b"xy", 1), unit + unit, unit.replace(b'"""}', b'""}')):
+        _reject_execution(lambda bad=mutant: holdfast_native_ir._frame_input(bad, erased), "embed different")
+    call = {"input": "1122", "before": "a5", "case": "probe"}
+    before = "; ".join(map(str, bytes(64) + b"\xa5" + bytes(63) + b"\x11\x22" + bytes(6)))
+    row = f"  run_packet [{before}] 1 128 2 = Some [Read 128 17; Read 128 17; Write 64 17].".encode()
+    events = {"probe": [("R", 128, 17), ("R", 128, 17), ("W", 64, 17)]}
+    holdfast_native_ir._packet_equations(row, [call], events)
+    for altered in (row.replace(b"Read 128 17; ", b"", 1), row.replace(b"165", b"164"), row.replace(b"2 =", b"1 =")):
+        _reject_execution(lambda bad=altered: holdfast_native_ir._packet_equations(bad, [call], events), "equation")
+
+
+def _trace_proofs() -> None:
+    # The independent client bytes and frame bounds predate the new proof reports.
+    evidence = ROOT / holdfast_pin.EVIDENCE_REL
+    old = _read(evidence / "holdfast-native-ir-36bfa91-20261227/native-observations.json")
+    checked = _read(evidence / "holdfast-native-execution-36bfa91-20261227/verification.json")
+    development = checked["development_execution"]
+    revision = holdfast_handoff_census.PACKET_EXECUTION_REVISION
+    sources = holdfast_handoff_census.PACKET_EXECUTION_SOURCES
+    reports = deepcopy(old["client_proofs"])
+
+    def check(proofs: object) -> dict[str, object]:
+        return holdfast_native_ir._client_proofs(proofs, sources, checked["clients"], revision, comparison=development)
+
+    _reject_execution(lambda: check(old["client_proofs"]), "native packet proof")
+    packet = reports["packet"]
+    packet["functions"] = ["WritePacket8", "PrepareSliceHeader", *packet["functions"]]
+    packet["projection_sha256"] = holdfast_native_ir._PACKET_PROJECTION
+    packet["helper_probes"] = {"cases": 4, "theorems": ["PacketHelpers.eight_writes", "PacketHelpers.clear_and_narrow"]}
+    packet["ordered_accesses"] = {
+        "cases": 9, "packet_memory_sha256": "856449c9b35b0f711543b0f1f274133f8e2ee303a99dca6f7a4c080da11ab92d",
+        "proof_sha256": holdfast_native_ir._PACKET_ACCESSES,
+        "theorems": ["StageTrace.forget_events", "StageTrace.trace_memory", "packet_accesses"],
+    }
+    service = reports["service"]
+    service["theorems"].extend(holdfast_native_service.HISTORY)
+    service["trace_theorems"] = packet["ordered_accesses"]["theorems"][:2]
+    service["ordered_accesses"] = holdfast_native_ir._service_accesses(development["copy_trial"], sources)
+    for proof, client, names in ((packet, "first_slice", packet["functions"]),
+                                 (service, "copy_service", list(holdfast_native_service.FRAME_FUNCTIONS))):
+        proof["frames"] = {
+            "projected_functions": names, "proof_sha256": holdfast_native_ir._FRAME_INPUTS[client],
+            "static_frame_bounds": deepcopy(development["static_frame_bounds"][client]),
+            "theorems": list(holdfast_native_ir._FRAME_THEOREMS),
+        }
+    ensure(check(reports)["service_theorems"] == 27, "missing service history")
+    ensure(holdfast_native_ir._proof_bounds(reports) == development["static_frame_bounds"], "frame binding")
+    for kind, change in (
+        ("packet", lambda r: r["helper_probes"].update(cases=3)),
+        ("packet", lambda r: r["frames"]["projected_functions"].pop()),
+        ("packet", lambda r: r["frames"]["theorems"].remove("StageAuthority.checked_execution")),
+        ("packet", lambda r: r["ordered_accesses"].update(packet_memory_sha256="a" * 64)),
+        ("service", lambda r: r["theorems"].remove("wrapped_history")),
+        ("service", lambda r: r["frames"]["static_frame_bounds"]["Submit"].update(slots=50)),
+        ("service", lambda r: r["frames"].update(proof_sha256=packet["frames"]["proof_sha256"])),
+        ("service", lambda r: r["ordered_accesses"].update(extracted_ml_sha256="b" * 64)),
+        ("service", lambda r: r["ordered_accesses"]["frozen"].update(calls=1199)),
+        ("service", lambda r: r["ordered_accesses"]["controls"].update(arena_accesses_sha256="c" * 64)),
+    ):
+        altered = deepcopy(reports)
+        change(altered[kind])
+        _reject_execution(lambda bad=altered: check(bad), f"native {kind} proof")
+
+
 def _service_dispatch() -> None:
     baseline = ROOT / holdfast_pin.EVIDENCE_REL / "holdfast-native-ir-36bfa91-20261227"
     observations = holdfast_native_ir._json(read_record(baseline / "native-observations.json"), "native fixture")
@@ -933,6 +1004,41 @@ def _execution_spans() -> None:
     ensure(arena == b"abcdbcZ", "refusals preserve backing bytes")
 
 
+def _client_history_controls() -> None:
+    history = holdfast_native_history
+    cases = history.exercise(None)
+    ensure([row["accesses"] for row in cases["PrepareAndValidatePacket"]] == [22, 14], "validator history")
+    ensure([row["accesses"] for row in cases["CopyStagedPrefix"]] == [4, 0, 0], "pre-copy slice guards")
+    destination = execution.Span(1, 1, True)
+    events = [("R", 1, 9), ("W", 1, 21), ("R", 1, 21)]
+    ensure(history._record(b"\0\t", events, destination, origin=(1 << 36) - 2) == b"\0\x15", "last byte")
+    _reject_execution(lambda: history._record(b"\0\t", events, destination, suspended=True), "write authority")
+    _reject_execution(lambda: history._record(b"\0\t", events, destination, origin=(1 << 36) - 1), "physical")
+    for event, reason in ((("W", 0, 1), "write authority"), (("R", 1, 9), "last store"),
+                          (("W", 1, 256), "requires a byte"), (("R", -1, 21), "physical")):
+        _reject_execution(lambda altered=[*events, event]: history._record(b"\0\t", altered, destination), reason)
+
+    # Use a synthetic writer so the real interpreter must trap on the eighth
+    # store, leaving the exact earlier writes and both guard regions intact.
+    writer = next(probe for probe in history._probes() if probe.function == "WritePacket8" and probe.trap)
+    after = bytes.fromhex("ffff01020304050607ffffff")
+    stores = [{"op": "mem_write", "cap": {"op": "var", "name": "pkt"},
+               "index": _literal(i), "value": _literal(i + 1)} for i in range(8)]
+    fn: dict[str, Any] = {
+        "parameters": [{"name": "pkt", "mode": "ref"}, *({"name": f"b{i}", "mode": "byval"} for i in range(8))],
+        "result_type": "Unit", "frame": {"body": {"op": "seq", "stmts": stores}},
+    }
+
+    def run() -> None:
+        history._run({"WritePacket8": fn}, writer, after)
+
+    run()
+    stores[0], stores[1] = stores[1], stores[0]
+    _reject_execution(run, "history or caller frame")
+    stores.pop()
+    _reject_execution(run, "history exit")
+
+
 def _packet_memory() -> None:
     inputs = {
         "empty": "56005a01", "full": "56041e0110203040", "partial": "56026b011122dead",
@@ -1159,12 +1265,15 @@ def cases() -> list[Case]:
         Case("holdfast-native-ir-pilot-replay-identity", _pilot_replay_identity),
         Case("holdfast-native-ir-packet-and-payload-proof-identity", _client_proof_identity),
         Case("holdfast-native-ir-service-proof-identity", _service_identity),
+        Case("holdfast-native-ir-frame-and-packet-inputs", _trace_inputs),
+        Case("holdfast-native-ir-trace-certificates", _trace_proofs),
         Case("holdfast-native-ir-service-dispatch", _service_dispatch),
         Case("holdfast-native-ir-retained-execution", _execution_receipts),
         Case("holdfast-native-ir-execution-span-authority", _execution_spans),
         Case("holdfast-native-ir-static-span-authority", _static_span_authority),
         Case("holdfast-native-ir-packet-differential", _packet_differential),
         Case("holdfast-native-ir-packet-memory", _packet_memory),
+        Case("holdfast-native-ir-byte-history-controls", _client_history_controls),
         Case("holdfast-native-ir-copy-guard-refusals", _copy_guard_refusals),
         Case("holdfast-native-ir-copy-entry-authority", _copy_entry_authority),
         Case("holdfast-native-ir-authored-module-constants", _native_constants),

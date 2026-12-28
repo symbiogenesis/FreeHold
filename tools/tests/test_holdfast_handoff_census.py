@@ -159,7 +159,10 @@ def _reconstruction_census() -> None:
     reject(handoff, "source_closure")
     closure = handoff["source_closure"]
     del closure["tools/toolchain/verifiedos_handoff.py"]
-    closure.update(holdfast_handoff_census.PACKET_INSTANCE_SOURCES)
+    closure.update(holdfast_handoff_census.PACKET_EXECUTION_SOURCES)
+    graded = handoff["local_producers"]["Q25fd"]
+    graded.update(module_path="tools/toolchain/graded_core_closure.py", optional_sibling_modules={},
+                  live_check={"ran": True, "accepted": True, "rocq_replayed": True})
     pools = handoff["local_producers"]["Q25bx"]["live_check"]
     pools.update({"case_count": 5, "rocq_replayed": True})
     loan = handoff["local_producers"]["Q25fg"]
@@ -188,7 +191,13 @@ def _reconstruction_census() -> None:
     changed = deepcopy(handoff)
     changed["local_producers"]["Q25bx"]["live_check"]["rocq_replayed"] = False
     reject(changed, "Q25bx rocq_replayed")
+    changed = deepcopy(handoff)
+    changed["local_producers"]["Q25fd"]["live_check"]["rocq_replayed"] = False
+    reject(changed, "Q25fd rocq_replayed")
     for path in (
+        "tools/rocq/packet_execution.v", "tools/rocq/packet_session.v", "tools/rocq/packet_frame_integrity.v",
+        "tools/toolchain/native_runtime.py", "tools/toolchain/packet_flow.py", "tools/rocq/native_stage0_frames.v",
+        "tools/toolchain/native_service_driver.ml", "tools/rocq/native_service_history.v",
         "tools/toolchain/__init__.py", "tools/toolchain/hashing.py", "tools/toolchain/commit_trace.py",
         "tools/toolchain/source.py", "tools/toolchain/elaborate_protocol.py", "tools/toolchain/elaborate.py",
         "tools/toolchain/elaborate_types.py", "tools/toolchain/native_stage0_ir.py",
@@ -284,6 +293,10 @@ def _native_export_transition() -> None:
     ensure(not instance(holdfast_handoff_census.PACKET_SUCCESS_REVISION), "success predates instantiated operations")
     for revision in (holdfast_handoff_census.PACKET_INSTANCE_REVISION, "1" * 40):
         ensure(instance(revision), "new pins require the checked instance and all protected exits")
+    execution = holdfast_handoff_census.requires_packet_execution
+    ensure(not execution(holdfast_handoff_census.PACKET_INSTANCE_REVISION), "instance predates execution")
+    for revision in (holdfast_handoff_census.PACKET_EXECUTION_REVISION, "1" * 40):
+        ensure(execution(revision), "new pins require checked caller and native trace evidence")
     for requires in (holdfast_handoff_census.requires_packet_loop, holdfast_handoff_census.requires_slots):
         ensure(not requires(handoff["git_revision"]), "first schema 2 pin predates the new replays")
         ensure(requires("1" * 40), "future pins must retain the caller, loop and slot checks")

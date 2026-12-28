@@ -65,6 +65,10 @@ def _identity() -> None:
         producer["version"] = digest_bytes(_encode(producer))
         _refuse(frontend, updated, emitted, handoff, packet, "lowering producer")
 
+    # Changing the producer revision cannot authorize the same bytecode inspection.
+    handoff["git_revision"] = packet["producer_revision"] = holdfast_handoff_census.PACKET_EXECUTION_REVISION
+    _refuse(frontend, doc, emitted, handoff, packet, "parser input inventory")
+
 
 def _origins() -> None:
     frontend, doc, emitted, handoff, packet = _fixture()

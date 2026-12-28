@@ -120,6 +120,11 @@ def _cmd_readiness(root: Path, args: argparse.Namespace) -> int:
             scorecard["ready_locally"].append("q25dd_service_control_flow_proof")
         if "packet_projection_sha256" in native:
             scorecard["ready_locally"].extend(("q25dd_packet_execution_proof", "q25dd_payload_round_trip_proof"))
+        if "client_histories" in native_execution:
+            scorecard["ready_locally"].extend((
+                "q25dd_client_frame_certificates", "q25dd_ordered_packet_and_service_accesses",
+                "q25dd_helper_byte_histories",
+            ))
     if args.portable_bundle:
         cfg_path = root / "model" / "config" / "verifiedos.json"
         scorecard["portable_bundle"] = holdfast_readiness.verify_portable_bundle(
@@ -349,7 +354,7 @@ def _cmd_sync(root: Path, args: argparse.Namespace) -> int:
 
 
 def _cmd_replay(root: Path, args: argparse.Namespace) -> int:
-    from vos import holdfast_pin_replay
+    from vos import holdfast_pilot, holdfast_pin_replay
 
     repo = _resolve_holdfast_path(root, args.holdfast)
     date_stamp = args.date or datetime.now().astimezone().strftime("%Y%m%d")
@@ -357,10 +362,21 @@ def _cmd_replay(root: Path, args: argparse.Namespace) -> int:
     staging_path = Path(args.staging_dir)
     if not staging_path.is_absolute():
         staging_path = root / staging_path
+    revision = args.revision
+    header, history = args.prepared_header_sha256, args.prepared_history_sha256
+    if args.prepared_replays_sha256 is not None:
+        if args.prepared_pilot is None or header is not None or history is not None:
+            raise ValueError("--prepared-replays-sha256 requires --prepared-pilot without individual report digests")
+        pin = holdfast_pin.load_pin(root)
+        base, *_ = holdfast_pin_replay._resolve_baseline_bundle(root / holdfast_pin.EVIDENCE_REL, pin, "q25ba")
+        revision = holdfast_pin._git(repo, "rev-parse", "--verify", f"{revision or 'HEAD'}^{{commit}}").decode().strip()
+        header, history = holdfast_pilot.prepared_replays(
+            args.prepared_pilot, args.prepared_replays_sha256, base=base, target=revision,
+        )
     staged = holdfast_pin_replay.stage_replay(
         root,
         repo,
-        target_revision=args.revision,
+        target_revision=revision,
         only=only,
         date_stamp=date_stamp,
         staging_dir=staging_path,
@@ -373,8 +389,8 @@ def _cmd_replay(root: Path, args: argparse.Namespace) -> int:
         allow_gallina_change=args.allow_gallina_change,
         fresh=args.fresh,
         prepared_pilot=args.prepared_pilot,
-        prepared_header_sha256=args.prepared_header_sha256,
-        prepared_history_sha256=args.prepared_history_sha256,
+        prepared_header_sha256=header,
+        prepared_history_sha256=history,
     )
     print(json.dumps({
         "previous_revision": staged["previous_revision"],
@@ -577,6 +593,10 @@ def main(argv: list[str] | None = None) -> int:
     p_replay.add_argument(
         "--prepared-pilot", type=Path,
         help="check prepare-freehold output from the selected guest lane, including its original run artifacts",
+    )
+    p_replay.add_argument(
+        "--prepared-replays-sha256",
+        help="with --prepared-pilot, verify the combined prepare-freehold --with-replays index and both reports",
     )
     p_replay.add_argument(
         "--prepared-header-sha256",

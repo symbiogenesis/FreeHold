@@ -326,9 +326,9 @@ plugin populations and between stock repeats. [Pinned Sail option](https://githu
 ## Bound and remaining acceptance
 
 <!-- holdfast-pin:q35-bindings:start -->
-The native handoff at `36bfa91` matches the 9 HoldFast producer contracts' Owner, Start and Check clauses against `aa48543` while recording updates in 5 producer boundary file(s) (`compiler-route-contract.md`, `first-release.md`, `rocq.lock`, `packet_protected.py`, `parser_checked.py`). The model at replay passed the emitter preflight. The handoff rechecks both historical emulator toolchain identities and the historical private caller inputs, including canonical and support modules, locked Rocq binaries, stdpp and proof readers. The matching inputs support reuse of the `db9179c` audit of 1,079 closed declarations and both recursive kernel contexts, each with 31 classified floating-point axioms. All 29 focused emitter and tag-outcome cases pass. Both the stale-pin and substituted-machine-term controls refuse.
-[Native Q35 handoff at 36bfa91](../implementation/retained-evidence/holdfast-q35-36bfa91-20261227/manifest.json),
-SHA256 `edd23fd91b3895ff2169edb1d8259aabbfaf7a9d49b0ccc9cf20cbfc3d3dc84c`.
+The native handoff at `c010e0b` matches the 9 HoldFast producer contracts' Owner, Start and Check clauses against `36bfa91` while recording updates in 6 producer boundary file(s) (`compiler-route-contract.md`, `first-release.md`, `first_slice.py`, `freehold_handoff.py`, `packet_protected.py`, `parser_checked.py`). The model at replay passed the emitter preflight. The handoff rechecks both historical emulator toolchain identities and the historical private caller inputs, including canonical and support modules, locked Rocq binaries, stdpp and proof readers. The matching inputs support reuse of the `db9179c` audit of 1,079 closed declarations and both recursive kernel contexts, each with 31 classified floating-point axioms. All 29 focused emitter and tag-outcome cases pass. Both the stale-pin and substituted-machine-term controls refuse.
+[Native Q35 handoff at c010e0b](../implementation/retained-evidence/holdfast-q35-c010e0b-20261228/manifest.json),
+SHA256 `97069291cc49717e4757d06563a3f85552a20a7b70721f0a44a406aeb3d7dada`.
 <!-- holdfast-pin:q35-bindings:end -->
 
 The [offline Q35 receipt reader](../../tools/vos/holdfast_q35.py) binds the active
@@ -341,7 +341,8 @@ SHA256 `5d982e0fde22bb33bf94750e945248de717f067cab5318f82e0fbf3045582420`,
 includes the [BF16 guard repair](../implementation/upstream-adoption.md#bf16-widening-legality).
 The [`aa48543` handoff](../implementation/retained-evidence/holdfast-q35-aa48543-20261224/manifest.json),
 SHA256 `44ba5da827ee5d976879c1da4b63c277c749265d7988f08f35bbefe7060ee857`, covers the vector legality checks, WFI and WRS
-completion and BF16 disassembly. The `36bfa91` handoff checks the emitter
+completion and BF16 disassembly. The [`36bfa91` handoff](../implementation/retained-evidence/holdfast-q35-36bfa91-20261227/manifest.json),
+SHA256 `edd23fd91b3895ff2169edb1d8259aabbfaf7a9d49b0ccc9cf20cbfc3d3dc84c`, checks the emitter
 preflight for the IO route and UART. It predates the corrected IO tests.
 The reader verifies its original preflight and emulator pair separately
 from the [current pair](#paired-emulator-emission).
@@ -358,7 +359,7 @@ Q35p-ii and Q35b-ii remain due.
 HoldFast's packet layout proof derives framing and field readability from
 abstract entry premises. The deployed caller must establish those premises,
 including live capabilities and initialized fields before the first metadata
-read. [HoldFast foreign entry](https://github.com/symbiogenesis/HoldFast/blob/36bfa917324e3dab62120d51f4c0c2745f001fac/docs/language/first-release.md#foreign-entry)
+read. [HoldFast foreign entry](https://github.com/symbiogenesis/HoldFast/blob/c010e0bda406c413f9c37d86075900be1d0b8254/docs/language/first-release.md#foreign-entry)
 
 The [native handoff driver](../../tools/vos/holdfast_pin_replay.py#rebind_q35)
 checks the historical emulator identities against the [frozen `9cdf5ce` record](../implementation/retained-evidence/holdfast-q35-9cdf5ce-20261129/manifest.json),

@@ -2884,6 +2884,9 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
     if (holdfast_handoff_census.requires_packet_instance(revision)
             and not holdfast_handoff_census.requires_packet_instance(q25ba_rev)):
         raise ReadinessError("q25ba: the active pin requires the Clight instance and protected histories")
+    if (holdfast_handoff_census.requires_packet_execution(revision)
+            and not holdfast_handoff_census.requires_packet_execution(q25ba_rev)):
+        raise ReadinessError("q25ba: the active pin requires the linked packet execution and native parser")
     handoff_verify_path = q25ba_dir / "handoff-verify.json"
     handoff_verify = _retained_json(handoff_verify_path) if record_exists(handoff_verify_path) else {}
     handoff = _load_json_object(q25ba_dir / "verifiedos-handoff.json.gz", gzipped=True)
@@ -3215,6 +3218,8 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
                 ready_locally.append("q25ba_clight_instance_operations")
         if "protected_history" in readiness_audits:
             ready_locally.append("q25ba_protected_all_exit_histories")
+            if holdfast_handoff_census.requires_packet_execution(q25ba_rev):
+                ready_locally.extend(("q25ba_linked_packet_execution", "q25ba_native_parser_runtime"))
         if "development_clients" in readiness_audits:
             ready_locally.extend(("indexed_staging_host_accesses", "q25bx_elastic_pool_histories"))
         if "Q25fe_smt_trial" in readiness_audits:

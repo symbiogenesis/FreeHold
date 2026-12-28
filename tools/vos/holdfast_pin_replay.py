@@ -875,6 +875,11 @@ def _run_holdfast_cli(
     )
 
 
+def _parser_python(source: Path) -> Path:
+    """Use the parser's locked runtime even when tests also installed the development group."""
+    return source / "out/venv-linux-runtime/bin/python"
+
+
 def _run_holdfast_probe(
     source: Path,
     script: str,
@@ -884,7 +889,7 @@ def _run_holdfast_probe(
     extra_pythonpath: list[Path] | None = None,
     timeout: int = 300,
 ) -> dict[str, Any]:
-    python_bin = source / "out/venv-linux/bin/python"
+    python_bin = _parser_python(source)
     _require(python_bin.is_file(), f"HoldFast venv Python missing at {python_bin}")
     probe_env = dict(env)
     paths = [str(source / "tools")]
@@ -920,13 +925,13 @@ def _warm_holdfast_toolchain(source: Path, lane: Path, build_root: Path) -> None
         source,
         "import json\nfrom pathlib import Path\nfrom toolchain import parser, toolenv\n"
         "with parser.cached_build(Path('.')) as pbin:\n"
-        "    token = toolenv.environment_token(Path('.'), 'linux') if hasattr(toolenv, 'environment_token') else None\n"
+        "    token = toolenv.environment_token(Path('.'), 'linux', runtime=True)\n"
         "    print(json.dumps({'parser': str(pbin), 'token': token}))\n",
         [],
         env=warm_env,
     )
     token = probe.get("token")
-    venv_python = source / "out/venv-linux/bin/python"
+    venv_python = _parser_python(source)
     if isinstance(token, str) and token and venv_python.is_file():
         with _VENV_TOKEN_LOCK:
             _HOLDFAST_VENV_TOKENS[source.resolve()] = (venv_python, token)

@@ -1,0 +1,22 @@
+{
+  "files": {
+    "input-bindings.json": {
+      "bytes": 5517,
+      "encoding": "identity",
+      "path": "input-bindings.json",
+      "sha256": "097bebf367dc3da1ee49df0b5f566f19a06469e79ec5d348b8e4aa16bf0beabc"
+    },
+    "native-observations.json": {
+      "bytes": 30545,
+      "encoding": "identity",
+      "path": "native-observations.json",
+      "sha256": "7468fd703fd4480b411a73eb43122b04fa6764b1436e184371e534235fa0e75e"
+    },
+    "native-stage0-ir.json": {
+      "bytes": 6652,
+      "encoding": "identity",
+      "path": "native-stage0-ir.json",
+      "sha256": "4f1040d78e43e15fdc3cdbd5f97bfe5ea90ecf4b9b3ca336ff1b384b4a2faec9"
+    }
+  }
+}

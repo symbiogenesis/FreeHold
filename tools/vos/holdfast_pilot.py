@@ -20,6 +20,35 @@ def _digest(value: object) -> bool:
     return isinstance(value, str) and ir._SHA256.fullmatch(value) is not None
 
 
+def prepared_replays(pilot: Path, expected: str, *, base: str, target: str) -> tuple[str, str]:
+    """Resolve both prepared reports from one reviewed index without following producer paths."""
+    from vos.retained_evidence import _no_links
+
+    _no_links(pilot)
+    pilot = pilot.resolve(strict=True)
+    ir._require(pilot.name == "review" and pilot.is_dir(), "expected the prepared review directory")
+
+    def read(path: Path) -> bytes:
+        ir._require(path.is_file() and not path.is_symlink(), f"missing or redirected prepared report: {path}")
+        return path.read_bytes()
+
+    raw = read(pilot.parent / "replays.json")
+    ir._equal(ir._sha(raw), expected, "prepared replay index digest")
+    index = ir._json(raw, "prepared replay index")
+    review = read(pilot / "review.json")
+    claims = {name: dict.fromkeys(keys, False) for name, keys in ir._DEPLOYED_CLAIMS.items()}
+    header = ir._sha(read(pilot.parent / "packet-header.json"))
+    history = ir._sha(read(pilot.parent / "protected-history.json"))
+    shared = {"schema": 1, "git_revision": target, "base_revision": base, "deployed_claims": claims, **_FLAGS}
+    ir._equal(index, {
+        **shared, "scope": "holdfast-freehold-prepared-replays", "prepared_pilot": str(pilot),
+        "review_sha256": ir._sha(review), "prepared_header_sha256": header, "prepared_history_sha256": history,
+    }, "prepared replay index")
+    document = ir._json(review, "prepared pilot review")
+    ir._equal({key: document.get(key) for key in shared}, shared, "prepared review identity")
+    return header, history
+
+
 def _inventory(manifest: Mapping[str, Any]) -> dict[str, Any]:
     revision = manifest.get("git_revision")
     ir._require(isinstance(revision, str) and ir._REVISION.fullmatch(revision) is not None,
