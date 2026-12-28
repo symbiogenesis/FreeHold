@@ -34,12 +34,43 @@ _V2_OBSERVATIONS: Final = "verifiedos-holdfast-native-ir-observations/3"
 _SLOT_OBSERVATIONS: Final = "verifiedos-holdfast-native-ir-observations/4"
 _CLIENT_OBSERVATIONS: Final = "verifiedos-holdfast-native-ir-observations/5"
 _SERVICE_OBSERVATIONS: Final = "verifiedos-holdfast-native-ir-observations/6"
+_TRACE_OBSERVATIONS: Final = "verifiedos-holdfast-native-ir-observations/7"
 # The service proof folds local slices into indexed accesses. Keep the
 # payload and slot projections to check narrowing, spills and word access.
 _PROJECTIONS: Final = {
     "packet": ("first_slice", "b0dea4ee149c501554e1bf26909fdf0e232f4b388f4eebf66de0850e15bbbf04"),
     "payload": ("copy_service", "b51d79697827bfa5693e0c90f7ed084f3ba72e1e240f2f76e406d813772a6d0e"),
 }
+_PACKET_PROJECTION: Final = "c05cf7adbec9e95bbd0479688cc5fb842bbf83912e7aaeabcf9857655db9d43a"
+# The dispatcher lists the checksum before the copy, reversing their declaration order.
+_PACKET_FUNCTIONS: Final = ("ComputePacketChecksum", "CopyPacketToDst", "PrepareAndValidatePacket")
+_PACKET_ACCESSES: Final = "f10b8af82128e7e007670875e6e2105b0edd2ae72ffd55d8f4155bec6e2316ec"
+_FRAME_INPUTS: Final = {
+    "first_slice": "ac6d3d327a0638b1629ed8b190e75e3a8dcd41894b2a7ccee219f5c38919c6ff",
+    "copy_service": "703162bfeb19161e3a20b29e3e7ebca2875b4ebce3d2adb9f77f67196585cedd",
+}
+_ERASED_CLIENTS: Final = {
+    "first_slice": "59c5a7dbbdad537f9630a554c459f4d0d2368bf788b6aaee7812f6bd4753283e",
+    "copy_service": "1f949d5e7983ba7a7bf42c102e9aa03a0f1d5277810b2e7197ef8ab1d45659cc",
+}
+_FRAME_TABLES: Final = {
+    "first_slice": "0de079aba9972f34dd2e382e21a028521be131c7cf7764b310d2ac854a4f722e",
+    "copy_service": "09571e13c60d1f7139b27b6688f493c776612cf4ba754b7b711020d90fee1755",
+}
+_FRAME_THEOREMS: Final = (
+    "StageFrames.upper", "StageFrames.attained", "StageFrames.sufficient", "StageProjection.observations",
+    "StageJSON.malformed", "StageExport.observations", "StageAuthority.trace_authority",
+    "StageAuthority.frame_trace", "StageAuthority.replay_history", "StageAuthority.checked_execution",
+    "StageAuthority.represented_execution", "StageAuthority.history_controls", "client_histories", "projected_frames",
+)
+_TRACE_THEOREMS: Final = ("StageTrace.forget_events", "StageTrace.trace_memory")
+_TRACE_SOURCES: Final = (
+    "tools/rocq/native_service_history.v", "tools/rocq/native_stage0_authority.v", "tools/rocq/native_stage0_export.v",
+    "tools/rocq/native_stage0_frames.v", "tools/rocq/native_stage0_packet_helpers.v", "tools/rocq/native_stage0_projection.v",
+    "tools/rocq/native_stage0_trace.v", "tools/rocq/packet_entry_bridge.v", "tools/rocq/packet_entry_exclusion.v",
+    "tools/toolchain/native_service_driver.ml", "tools/toolchain/native_service_observations.py",
+    "tools/toolchain/native_stage0_frames.py", "tools/toolchain/native_stage0_projection.py", "tools/toolchain/packet_entry.py",
+)
 _PILOT_CLIENTS: Final = {"first_slice": "packet-ir.json", "copy_service": "copy-ir.json"}
 _LEGACY_OBSERVATION_SCHEMA: Final = "verifiedos-holdfast-native-ir-observations/1"
 _PRE_BOUNDARY_EXECUTION: Final = frozenset((
@@ -655,19 +686,53 @@ def _check_pilot(
 
 
 def _projections(revision: str) -> dict[str, tuple[str, str]]:
+    if holdfast_handoff_census.requires_packet_execution(revision):
+        return {"packet": ("first_slice", _PACKET_PROJECTION), "payload": _PROJECTIONS["payload"],
+                "service": ("copy_service", holdfast_native_service.PROJECTION)}
     if holdfast_handoff_census.requires_packet_instance(revision):
         return {**_PROJECTIONS, "service": ("copy_service", holdfast_native_service.PROJECTION)}
     return _PROJECTIONS
 
 
+def _client_schema(revision: str) -> str:
+    if holdfast_handoff_census.requires_packet_execution(revision):
+        return _TRACE_OBSERVATIONS
+    return _SERVICE_OBSERVATIONS if holdfast_handoff_census.requires_packet_instance(revision) else _CLIENT_OBSERVATIONS
+
+
+def _frame_input(raw: bytes, erased: bytes) -> None:
+    """Require the exact canonical execution input in the projected frame theorem."""
+    start = b'Definition client_json := String.concat "" [\n'
+    chunks = [b'"' + erased[i:i + 256].replace(b'"', b'""') + b'"' for i in range(0, len(erased), 256)]
+    _require(raw.count(start) == 1 and start + b";\n".join(chunks) + b"].\nTheorem projected_frames :" in raw,
+             "projected frames embed different Stage 0 bytes")
+
+
+def _service_accesses(trial: Mapping[str, Any], sources: Mapping[str, str]) -> dict[str, object]:
+    """Compare both extracted service runs to the independent caller and byte histories."""
+    result: dict[str, object] = {
+        "driver_sha256": sources["tools/toolchain/native_service_driver.ml"],
+        "extraction_sha256": "44f9158f64ae4507b56d30335621b81c53eba7558deea23f2f99798f21b1773a",
+        "extracted_ml_sha256": "07290dd52c918848038e3eafdf6eddaf755d510a6fcdbd14a8d96c527c1d570c",
+        "caller_sha256": {Path(path).name: digest for path, digest in trial["caller_sha256"].items()},
+    }
+    for label in ("frozen", "controls"):
+        row = trial[label]
+        result[label] = {"calls": sum(row["counts"].values()), "cases_sha256": row["cases_sha256"],
+                         "arena_accesses": row["arena_accesses"], "arena_accesses_sha256": row["arena_accesses_sha256"]}
+    return result
+
+
 def _client_proofs(
     reports: object, sources: Mapping[str, str], clients: Mapping[str, Mapping[str, object]], revision: str,
+    *, comparison: Mapping[str, Any] | None = None,
 ) -> dict[str, object]:
     """Require the exact projected programs, theorem inventories and developer-only verdicts."""
     proofs = _obj(reports, "native client proofs")
     projections = _projections(revision)
     _require(proofs.keys() == projections.keys(), "native client proof inventory mismatch")
     summary: dict[str, object] = {}
+    traces = holdfast_handoff_census.requires_packet_execution(revision)
     for kind, (name, digest) in projections.items():
         expected: dict[str, object] = {
             "scope": f"stage0-schema2-{kind}-replay", "accepted": True, "production_admission": False,
@@ -677,17 +742,53 @@ def _client_proofs(
         if kind == "packet":
             theorems = ["validator_execution", "classifier_agrees", "authored_execution", "destination_bytes",
                         "untouched_frame", "packet_unchanged", "view_authority"]
-            expected["functions"] = ["ComputePacketChecksum", "CopyPacketToDst", "PrepareAndValidatePacket"]
+            expected["functions"] = list(_PACKET_FUNCTIONS)
         elif kind == "service":
             expected["functions"] = list(holdfast_native_service.FUNCTIONS)
             theorems = [name for unit in holdfast_native_service.UNITS.values() for name in unit]
         else:
             theorems = ["copy_loop", "submit_copy", "take_copy", "round_trip", "short_stage", "short_destination"]
             expected.update(function="CopyStagedPrefix", fragments=["Submit payload copy", "Take payload call"])
+        if traces and kind in ("packet", "service"):
+            if comparison is None:
+                raise ValueError("missing independent Stage 0 comparison")
+            _equal(clients[name]["erased_ir_sha256"], _ERASED_CLIENTS[name], f"{name} frame export")
+            if kind == "packet":
+                functions = ("WritePacket8", "PrepareSliceHeader", *_PACKET_FUNCTIONS)
+                expected["functions"] = list(functions)
+                expected["helper_probes"] = {"cases": 4, "theorems": [
+                    "PacketHelpers.eight_writes", "PacketHelpers.clear_and_narrow",
+                ]}
+                memory = comparison["packet_memory"]
+                expected["ordered_accesses"] = {
+                    "cases": len(memory), "packet_memory_sha256": _sha(_canonical(memory)),
+                    "proof_sha256": _PACKET_ACCESSES, "theorems": [*_TRACE_THEOREMS, "packet_accesses"],
+                }
+            else:
+                functions = holdfast_native_service.FRAME_FUNCTIONS
+                theorems.extend(holdfast_native_service.HISTORY)
+                expected["trace_theorems"] = list(_TRACE_THEOREMS)
+                expected["ordered_accesses"] = _service_accesses(comparison["copy_trial"], sources)
+            peaks = comparison["static_frame_bounds"][name]
+            _equal(_sha(_canonical(peaks)), _FRAME_TABLES[name], f"{name} static frame maxima")
+            expected["frames"] = {"projected_functions": list(functions), "theorems": list(_FRAME_THEOREMS),
+                                  "static_frame_bounds": peaks, "proof_sha256": _FRAME_INPUTS[name]}
+            summary[f"{kind}_frame_proof_sha256"] = _FRAME_INPUTS[name]
+            summary[f"{kind}_ordered_accesses"] = expected["ordered_accesses"]
         _equal(proofs[kind], {**expected, "theorems": theorems}, f"native {kind} proof")
         summary[f"{kind}_theorems"] = len(theorems)
         summary[f"{kind}_projection_sha256"] = digest
     return summary
+
+
+def _proof_bounds(reports: object) -> dict[str, Any]:
+    proofs = _obj(reports, "native client proofs")
+    result = {}
+    for kind, name in (("packet", "first_slice"), ("service", "copy_service")):
+        proof = _obj(proofs.get(kind), f"native {kind} proof")
+        frames = _obj(proof.get("frames"), f"native {kind} frames")
+        result[name] = _obj(frames.get("static_frame_bounds"), f"{name} frame bounds")
+    return result
 
 
 def _read_client_proofs(ir_dir: Path, revision: str) -> dict[str, object]:
@@ -739,6 +840,10 @@ def _read_exports(
             baseline = _json(original, name)
             _validate_client(name, baseline, summary, source_sha)
             observed[name] = _validate_client(name, doc, summary, source_sha, schema=2)
+            if holdfast_handoff_census.requires_packet_execution(inputs["holdfast_revision"]):
+                certificate = (ir_dir / f"{name}-frames.v").read_bytes()
+                _frame_input(certificate, _canonical(doc["erased_ir"]))
+                _equal(_sha(certificate), _FRAME_INPUTS[name], f"{name} frame proof")
             extensions[name] = {"schema1_sha256": _sha(original), **_check_extensions(doc, baseline, source)}
         else:
             observed[name] = _validate_client(name, doc, summary, source_sha)
@@ -757,8 +862,7 @@ def _read_exports(
                          projection=(ir_dir / "emitted_slots.v").read_bytes())
         extra["slot_replay"] = slot_report
     if holdfast_handoff_census.requires_rejections(inputs["holdfast_revision"]):
-        schema = (_SERVICE_OBSERVATIONS if holdfast_handoff_census.requires_packet_instance(inputs["holdfast_revision"])
-                  else _CLIENT_OBSERVATIONS)
+        schema = _client_schema(inputs["holdfast_revision"])
         extra["client_proofs"] = _read_client_proofs(ir_dir, inputs["holdfast_revision"])
     return ({"schema": schema, "report_sha256": _sha(report_raw), **extra,
              "client_ir_sha256": digests,
@@ -975,6 +1079,9 @@ def _active_bundle(root: Path) -> tuple[dict[str, Any], Path, dict[str, Any]]:
                     expected_sources = holdfast_handoff_census.PACKET_INSTANCE_SOURCES
                     paths.extend(f"tools/rocq/{unit}.v" for unit in holdfast_native_service.UNITS if unit != "native_service")
                     paths.extend(("tools/toolchain/cli/holdfast_parser.py", "tools/toolchain/solver_ledger.py"))
+                if holdfast_handoff_census.requires_packet_execution(str(revision)):
+                    expected_sources = holdfast_handoff_census.PACKET_EXECUTION_SOURCES
+                    paths.extend(_TRACE_SOURCES)
             for path in paths:
                 _equal(closure.get(path), expected_sources[path], f"native proof source {path}")
                 sources[path] = expected_sources[path]
@@ -1172,14 +1279,36 @@ def _packet_inputs(
     return _sha(raw), calls, controls
 
 
+def _packet_equations(
+    raw: bytes, calls: list[dict[str, Any]], memory: Mapping[str, list[holdfast_native_execution.ByteEvent]],
+) -> None:
+    """Compare every proof equation to the qualified caller bytes and the ordered IR log."""
+    rows = [line for line in raw.decode("ascii").splitlines() if line.startswith("  run_packet ")]
+    for call, row in zip(calls, rows, strict=True):
+        data = bytes.fromhex(call["input"])
+        before = bytes.fromhex(call["before"])
+        src = 68 if call["case"] == "overlap" else 128
+        arena = bytearray(136)
+        arena[64:64 + len(before)] = before
+        arena[src:src + len(data)] = data
+        prefix = f"  run_packet [{'; '.join(map(str, arena))}] {len(before)} {src} {len(data)} = Some ["
+        log = "; ".join(f"{'Read' if op == 'R' else 'Write'} {offset} {byte}" for op, offset, byte in memory[call["case"]])
+        _require(row.removesuffix(" /\\").removesuffix(".") == prefix + log + "]",
+                 f"packet proof equation differs for {call['case']}")
+
+
 def _execute(
-    programs: dict[str, dict[str, Any]], inputs: dict[str, Any], qmanifest: Path, qfiles: dict[str, Any],
+    programs: dict[str, dict[str, Any]], inputs: dict[str, Any], qmanifest: Path, qfiles: dict[str, Any], ir_dir: Path,
 ) -> dict[str, object]:
     from vos.holdfast_q25ba import EXPECTED_ENTRY_MISMATCHES
 
     digest, calls, controls = _packet_inputs(inputs, qmanifest, qfiles)
     try:
         memory = holdfast_native_execution.packet_checks(programs["first_slice"], calls)
+        if holdfast_handoff_census.requires_packet_execution(inputs["holdfast_revision"]):
+            proof = (ir_dir / "observed_packet.v").read_bytes()
+            _equal(_sha(proof), _PACKET_ACCESSES, "packet access proof")
+            _packet_equations(proof, calls, memory)
         detected = {}
         for name, case in _PACKET_CONTROLS:
             holdfast_native_execution.packet_control(
@@ -1240,7 +1369,7 @@ def verify_active(
     client_proofs = holdfast_handoff_census.requires_rejections(inputs["holdfast_revision"])
     service = holdfast_handoff_census.requires_packet_instance(inputs["holdfast_revision"])
     if client_proofs:
-        expected_schema = _SERVICE_OBSERVATIONS if service else _CLIENT_OBSERVATIONS
+        expected_schema = _client_schema(inputs["holdfast_revision"])
     _equal(observations.get("schema"), _LEGACY_OBSERVATION_SCHEMA if legacy else expected_schema, "native observation schema")
     fields = {"schema", "report_sha256", "client_ir_sha256", "clients", "proof_replayed", "source_interpretation_checked"}
     if schema2:
@@ -1313,12 +1442,9 @@ def verify_active(
         ))
         if pilot:
             _check_pilot(inputs["pilot_native_sha256"], ir_digests, observations["slot_replay"])
-    if client_proofs:
-        execution.update(_client_proofs(
-            observations["client_proofs"], inputs["sources_sha256"], clients, inputs["holdfast_revision"],
-        ))
-        if service:
-            holdfast_native_service.verify_frames(call_frames["copy_service"])
+    if service:
+        holdfast_native_service.verify_frames(call_frames["copy_service"])
+    comparison: dict[str, Any] | None = None
     if ir_dir is not None:
         client_raw = {name: (ir_dir / f"{name}-ir.json").read_bytes() for name in _CLIENTS}
         _equal({name: _sha(raw) for name, raw in client_raw.items()}, ir_digests, "native IR input digest")
@@ -1328,11 +1454,23 @@ def verify_active(
             recomputed["schema"] = _LEGACY_OBSERVATION_SCHEMA
         _equal(recomputed, observations, "recomputed native IR observations")
         authority = {name: _span_authority(program) for name, program in programs.items()}
-        development = _execute(programs, inputs, qmanifest, qfiles)
+        development = _execute(programs, inputs, qmanifest, qfiles, ir_dir)
         if not legacy and inputs["holdfast_revision"] not in _PRE_AUTHORITY_EXECUTION:
             _equal(authority, _authority_inventory(observations), "span authority census")
             development["span_authority_sites"] = authority
         execution["development_execution"] = development
+        comparison = development
+    elif holdfast_handoff_census.requires_packet_execution(inputs["holdfast_revision"]):
+        _, calls, _ = _packet_inputs(inputs, qmanifest, qfiles)
+        peaks = _proof_bounds(observations["client_proofs"])
+        _retained_frame_bounds(peaks, observations)
+        comparison = {"static_frame_bounds": peaks, "copy_trial": holdfast_native_copy.expected_trial(),
+                      "packet_memory": holdfast_native_execution.expected_packet_memory(calls)}
+    if client_proofs:
+        execution.update(_client_proofs(
+            observations["client_proofs"], inputs["sources_sha256"], clients, inputs["holdfast_revision"],
+            comparison=comparison,
+        ))
     return {"schema": SCHEMA, "revision": inputs["holdfast_revision"], "native_manifest_sha256": expected_manifest_sha256,
             "handoff_sha256": inputs["holdfast_handoff_sha256"], "clients": clients, "theorems": len(_THEOREMS),
             "refusal_controls": len(_CONTROLS), "proof_replayed": False, "production_admission": False,
@@ -1451,6 +1589,8 @@ def verify_retained_execution(
         "full_interpretation_checked": False,
     }, "native execution coverage or claims")
     _retained_frame_bounds(execution.get("static_frame_bounds"), observations)
+    if holdfast_handoff_census.requires_packet_execution(inputs["holdfast_revision"]):
+        _equal(execution["static_frame_bounds"], _proof_bounds(observations["client_proofs"]), "executed frame maxima")
     return {"revision": route["revision"], "execution_manifest_sha256": expected_manifest_sha256,
             **({"copy_slots": boundaries["copy_slots"]} if "copy_slots" in boundaries else {}),
             **({"copy_service": boundaries["copy_service"]} if "copy_service" in boundaries else {}),

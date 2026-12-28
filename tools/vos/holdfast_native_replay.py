@@ -39,6 +39,25 @@ def _stage_pilot(directory: Path, expected: Mapping[str, str], work: Path) -> No
         (work / target).write_bytes(raw)
 
 
+def _project_frames(work: Path) -> None:
+    """Recover the proof inputs from the execution bytes without repeating kernel verification."""
+    replay._run_holdfast_probe(
+        work / "source",
+        """import json, sys
+from pathlib import Path
+from toolchain import native_packet_replay as packet, native_service_replay as service
+
+work = Path(sys.argv[1])
+for client, producer in (("first_slice", packet), ("copy_service", service)):
+    program = json.loads((work / (client + "-ir.json")).read_bytes())["erased_ir"]
+    (work / (client + "-frames.v")).write_bytes(producer.frame_certificate(program).unit)
+(work / "observed_packet.v").write_bytes(packet._observations())
+print("{}")
+""",
+        [str(work)], env=replay._holdfast_env(work, build_root=work / "build"),
+    )
+
+
 def emit(holdfast_repo: Path, revision: str, menhir_revision: str, work: Path, *, prepared: bool = False) -> None:
     """Keep the external source and intermediate representations in the native lane."""
     source, build = replay.prepare_holdfast_clone(
@@ -158,6 +177,8 @@ def _stage_observations(root: Path, work: Path, inputs: dict[str, Any]) -> dict[
     for path, digest in inputs["sources_sha256"].items():
         if receipts.digest(work / "source" / path) != digest:
             raise ValueError(f"native producer input differs from the verified Q25ba handoff: {path}")
+    if holdfast_handoff_census.requires_packet_execution(revision):
+        _project_frames(work)
     report = work / "native-stage0-ir.json"
     clients = {name: (work / f"{name}-ir.json").read_bytes() for name in ("first_slice", "copy_service")}
     observed = holdfast_native_ir.observe_documents(report.read_bytes(), clients, ir_dir=work, inputs=inputs)
