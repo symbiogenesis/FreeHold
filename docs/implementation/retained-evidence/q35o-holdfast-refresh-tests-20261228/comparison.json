@@ -1,0 +1,38 @@
+{
+  "candidate": {
+    "declarations": 3593,
+    "frozen": {
+      "bytes": 176530310,
+      "sha256": "bdbeb043d438105755967f9fdfd4669a34fa65c92baf8d3dec0ed48a97d351e7"
+    },
+    "print_targets": 3593
+  },
+  "differences": {
+    "added": [],
+    "changed": {},
+    "missing": []
+  },
+  "elapsed_seconds": 113.107,
+  "library_inputs_unchanged": true,
+  "object_sha256": {
+    "candidate": {
+      "riscv_extras.vo": "97353a41d8b74f0f94e31376537b8702175dd09bc1657ee84b012c33c8b31963",
+      "rv64d.vo": "daf9ef86181fd09af75566cec84017c4c09f589fb105e55c786972abd38595be",
+      "rv64d_types.vo": "0bde573829190c389944ff2cc0d1890aac457825866d0a20470ee1700665250f"
+    },
+    "original": {
+      "riscv_extras.vo": "793dcc7086c19d69a0f0b38a38b8d516a5d4d8d57f396a169b3dc8b7a671daee",
+      "rv64d.vo": "6bfa6eadba9249dbafbc6fe0993002fc55bf9394ad80f9991ef4d3eac5df97e9",
+      "rv64d_types.vo": "cc5cd577c02082bc2f2477b082d372e29133fc6fec772a7216ae4faa32a820e6"
+    }
+  },
+  "original": {
+    "declarations": 3593,
+    "frozen": {
+      "bytes": 176530310,
+      "sha256": "bdbeb043d438105755967f9fdfd4669a34fa65c92baf8d3dec0ed48a97d351e7"
+    },
+    "print_targets": 3593
+  },
+  "status": "identical"
+}

@@ -32,8 +32,10 @@ _BF16_PAIR: Final = "q35p-holdfast-emulator-refresh-20261215"
 _BF16_PAIR_SHA: Final = "4f8967990ff4976e1d65e14f8c904668a032cfde8738b44f478e371bfc3b905b"
 _VECTOR_PAIR: Final = "q35p-holdfast-emulator-refresh-20261224"
 _VECTOR_PAIR_SHA: Final = "89c0cd9ae70af0e46718fca78b93c3d6caeabf53a51940f087cdedc2b52ca57c"
-_CURRENT_PAIR: Final = "q35p-holdfast-emulator-refresh-20261227"
-_CURRENT_PAIR_SHA: Final = "61142c6b1e68bbb9a40e30c9982cdd52d4cd6e3757c56cde92fffac35ab3dc27"
+_IO_PAIR: Final = "q35p-holdfast-emulator-refresh-20261227"
+_IO_PAIR_SHA: Final = "61142c6b1e68bbb9a40e30c9982cdd52d4cd6e3757c56cde92fffac35ab3dc27"
+_CURRENT_PAIR: Final = "q35p-holdfast-emulator-tests-20261228"
+_CURRENT_PAIR_SHA: Final = "f11e725e130dd9ae878c75751c4e05a4fe9d05689f05e5cf5576a2b17b399963"
 _OUTPUTS: Final = ("sail_riscv_config_schema.json", "sail_riscv_model.cpp", "sail_riscv_model.h")
 _RETURNS: Final = "q35d-stage0-returns-d52b107-20261212"
 _RETURNS_SHA: Final = "67cfd37b808beae2d3294ba95b692761da9b2d9d4395cbefa905c8e0360d41ef"
@@ -44,7 +46,8 @@ _VECTOR_HANDOFF_REVISION: Final = holdfast_handoff_census.PACKET_SUCCESS_REVISIO
 _COFIX_HANDOFF_REVISION: Final = holdfast_handoff_census.PACKET_INSTANCE_REVISION
 _VECTOR_PREFLIGHT: Final = "8f03733b0f169418aae4ead8c35b8ddf1f1299c96714e086ce1a2350a0def3ed"
 _BF16_PREFLIGHT: Final = "c057c9dcb51cd3b5214312901edb33dbfa99e3c56a5a4db66bbd57a5bda54d39"
-_CURRENT_PREFLIGHT: Final = "4ee5225b05c788ff8e22a36cd1db9111b32d1d7a098fb19d8fc5f0a9b39d2f40"
+_IO_PREFLIGHT: Final = "4ee5225b05c788ff8e22a36cd1db9111b32d1d7a098fb19d8fc5f0a9b39d2f40"
+_CURRENT_PREFLIGHT: Final = "d3c1c1e0e708f1bd8d6e9e4ceaf52d44d902e2d2c288e1fdcdad72930bba24c4"
 _PRODUCERS: Final = frozenset((
     "q25am", "q25an", "q25ao", "q25ap", "q25aq", "q25ar", "q25as", "q25at", "q25ba",
 ))
@@ -333,13 +336,14 @@ def _emulator(
         _PRE_BF16_REVISION: ("Stage 0", stage0_preflight),
         _BF16_HANDOFF_REVISION: ("BF16", _BF16_PREFLIGHT),
         _VECTOR_HANDOFF_REVISION: ("vector and WFI", _VECTOR_PREFLIGHT),
+        _COFIX_HANDOFF_REVISION: ("IO", _IO_PREFLIGHT),
     }
     if revision in handoffs:
         label, expected_digest = handoffs[revision]
         _require(recorded_digest == expected_digest,
                  f"Q35 recorded emitter preflight differs from the historical {label} handoff")
         _require(live_digest == _CURRENT_PREFLIGHT and recorded_digest != live_digest,
-                 "Q35 live emitter preflight differs from the reviewed IO refresh")
+                 "Q35 live emitter preflight differs from the reviewed test refresh")
     else:
         _require(recorded_digest == live_digest, "Q35 recorded emitter preflight differs from live checkout")
     model = cast(Mapping[str, Any], live["model_inputs"])
@@ -387,6 +391,8 @@ def _emulator(
         _sequential_pair(evidence, pair, actual["model_inputs"], _BF16_PAIR, _BF16_PAIR_SHA)
     elif revision == _VECTOR_HANDOFF_REVISION:
         _sequential_pair(evidence, pair, actual["model_inputs"], _VECTOR_PAIR, _VECTOR_PAIR_SHA)
+    elif revision == _COFIX_HANDOFF_REVISION:
+        _sequential_pair(evidence, pair, actual["model_inputs"], _IO_PAIR, _IO_PAIR_SHA)
     current_pair = _sequential_pair(evidence, pair, model, _CURRENT_PAIR, _CURRENT_PAIR_SHA)
     return {"current_model_inputs": model, "handoff_model_inputs": actual["model_inputs"],
             "handoff_preflight_matches_live": recorded_digest == live_digest,

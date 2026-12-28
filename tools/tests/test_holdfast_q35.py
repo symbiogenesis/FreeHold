@@ -43,7 +43,7 @@ def retained_q35() -> None:
            "production inputs remain pending")
     emission = result["emitter"]
     current = pin["revision"] not in (holdfast_q35._PRE_BF16_REVISION, holdfast_q35._BF16_HANDOFF_REVISION,
-                                      holdfast_q35._VECTOR_HANDOFF_REVISION)
+                                      holdfast_q35._VECTOR_HANDOFF_REVISION, holdfast_q35._COFIX_HANDOFF_REVISION)
     ensure(emission["handoff_preflight_matches_live"] is current
            and emission["current_sequential_pair"]["manifest_sha256"] == holdfast_q35._CURRENT_PAIR_SHA
            and (emission["handoff_model_inputs"] == emission["current_model_inputs"]) is current
@@ -110,7 +110,8 @@ def _fixture(root: Path, pin: dict[str, Any]) -> Path:
         emitter.SCOPED, emitter.BUILD_INPUT, emitter.REPLAY, emitter.FROZEN, emitter.REFRESH,
         *(evidence / name for name in (
             "holdfast-q35-db9179c-20261202", "holdfast-q35-9cdf5ce-20261129",
-            holdfast_q35._PAIR, holdfast_q35._BF16_PAIR, holdfast_q35._VECTOR_PAIR, holdfast_q35._CURRENT_PAIR,
+            holdfast_q35._PAIR, holdfast_q35._BF16_PAIR, holdfast_q35._VECTOR_PAIR,
+            holdfast_q35._IO_PAIR, holdfast_q35._CURRENT_PAIR,
             "q35-holdfast-canonical-20261124",
             "q35p-canonical-callers-20261125", "q35p-canonical-tag-effects-20261127",
             "holdfast-q35-d52b107-20261206", q35d.CANONICAL, q35d.ENTRY, holdfast_q35._RETURNS,
@@ -248,7 +249,7 @@ def emitter_transition() -> None:
         changed = deepcopy(live)
         changed[group][field] = "0" * 64
         with patch.object(emitter, "preflight_checkout", return_value=changed):
-            reject("reviewed IO refresh")
+            reject("reviewed test refresh")
 
     # Replacing the recorded preflight with today's live inputs would invent a replay.
     report["emitter_preflight"] = live
@@ -281,8 +282,19 @@ def emitter_transition() -> None:
     for stale in (retained, bf16, live):
         report["emitter_preflight"] = stale
         reject("historical vector and WFI handoff")
+    report = json.loads(read_record(evidence / "holdfast-q35-36bfa91-20261227/report.json"))
+    io = report["emitter_preflight"]
+    ensure(verify()["handoff_preflight_matches_live"] is False, "credited a historical IO replay")
+    with patch.object(holdfast_q35, "_IO_PAIR_SHA", "0" * 64):
+        reject("manifest digest mismatch")
+    with (patch.object(holdfast_q35, "_IO_PAIR", holdfast_q35._CURRENT_PAIR),
+          patch.object(holdfast_q35, "_IO_PAIR_SHA", holdfast_q35._CURRENT_PAIR_SHA)):
+        reject("Sail sources differ")
+    for stale in (vector, live):
+        report["emitter_preflight"] = stale
+        reject("historical IO handoff")
     report["holdfast"]["revision"] = "a" * 40
-    for stale in (bf16, vector):
+    for stale in (bf16, vector, io):
         report["emitter_preflight"] = stale
         reject("differs from live checkout")
     report["emitter_preflight"] = live
