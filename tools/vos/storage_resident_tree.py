@@ -1,0 +1,90 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Reconstruct the typed successor checkpoint and leaf from the native publisher."""
+
+import hmac
+import json
+import shutil
+import subprocess
+from pathlib import Path
+
+from vos import receipts
+from vos.jsonutil import unique_object
+from vos.storage_target_join import EXCHANGE
+
+BLOCK = 320
+CHECKPOINT = 348
+_INCLUDE = ("components/storage/include", "kernel/include", "components/supervisor/include")
+_SOURCES = ("node_image", "tree_image", "tree_update", "typed_tree", "resident_scalar", "crypto_core",
+            "storage_publish", "storage_typed_device", "storage_pio", "typed_entry", "storage_typed_pio",
+            "resident_reads")
+
+
+def _sources(root: Path) -> list[Path]:
+    return [
+        *(root / "components/storage/src" / f"{name}.c" for name in _SOURCES),
+        *(root / "components/storage/host" / f"{name}.c" for name in ("typed_device", "resident_sweep")),
+        *(root / "kernel/src" / f"{name}.c" for name in ("context", "effects")),
+        *(root / "components/supervisor/src" / f"{name}.c" for name in ("supervisor", "effects", "manifest")),
+    ]
+
+
+def inputs(root: Path) -> list[Path]:
+    return [
+        *_sources(root),
+        *(path for folder in (*_INCLUDE, "components/storage/host") for path in (root / folder).glob("*.h")),
+        root / "components/storage/test/resident_tree_target.c",
+        root / "components/storage/test/resident_verify_import.s",
+        root / "tools/vos/storage_resident_tree.py",
+    ]
+
+
+def provision(core: bytes, trees: tuple[bytes, ...], rows: tuple[bytes, ...]) -> bytes:
+    """Check both MACs independently under the native campaign's public fixture key."""
+    if len(trees) != 2 or len(rows) != 4:
+        raise ValueError("both domain trees and all resident rows required")
+    slots = bytearray(core)
+    for slot, tree in enumerate(trees):
+        pos = slot * 384
+        domain_epoch = core[pos + 8:pos + 24]
+        key = hmac.digest(bytes.fromhex("57190e").ljust(32, b"\0"), b"VOSCMIT1" + domain_epoch, "sha256")
+        checkpoint, block = tree[:CHECKPOINT], tree[CHECKPOINT:]
+        if (len(block) != BLOCK or checkpoint[16:32] != domain_epoch
+                or hmac.digest(key, checkpoint, "sha256") != rows[2 * slot + 1][164:196]):
+            raise ValueError("wrong native successor checkpoint")
+        message = b"VOSKDIG1" + domain_epoch[:8] + BLOCK.to_bytes(8, "little") + block
+        if hmac.digest(core[pos + 56:pos + 88], message, "sha256") != checkpoint[120:152]:
+            raise ValueError("wrong native successor root block")
+        slots[pos + 88:pos + 120] = key
+    return bytes(slots)
+
+
+def publish(root: Path, work: Path) -> tuple[tuple[bytes, ...], dict[str, str]]:
+    """Run the native two-volume transaction and match every historical admission byte."""
+    cc = shutil.which("cc")
+    if cc is None:
+        raise FileNotFoundError("native storage publisher requires cc")
+    producer = receipts.digest(Path(cc))
+    binary = work / "publisher"
+    build = subprocess.run([cc, "-std=c17", "-O2", "-Wall", "-Wextra", "-Werror", "-Wstrict-prototypes",
+                            "-pedantic", "-DVOS_HOST_MODEL", "-DVOS_STORAGE_FIXED_TYPED_PIO",
+                            *(f"-I{root / folder}" for folder in _INCLUDE), *_sources(root), "-o", binary],
+                           cwd=work, capture_output=True, text=True, timeout=90, check=False)
+    if build.returncode:
+        raise ValueError(f"native storage publication build failed: {build.stderr}")
+    identity = receipts.digest(binary)
+    result = subprocess.run([binary, "tree-export"], cwd=work, capture_output=True, text=True,
+                            timeout=30, check=False)
+    if result.returncode or receipts.digest(binary) != identity or receipts.digest(Path(cc)) != producer:
+        raise ValueError(f"native storage publication failed or changed: {result.stderr}")
+    lines = result.stdout.splitlines()
+    previous = json.loads((root / EXCHANGE / "crypto.json").read_bytes(), object_pairs_hook=unique_object)
+    if len(lines) != 6 or lines[:2] + lines[3:5] != previous["native"].splitlines():
+        raise ValueError("native publication disagrees with the admitted versions")
+    trees = []
+    for index in (2, 5):
+        cp, block = map(bytes.fromhex, lines[index].split())
+        if len(cp) != CHECKPOINT or len(block) != BLOCK:
+            raise ValueError("unexpected successor checkpoint or leaf length")
+        trees.append(cp + block)
+    return tuple(trees), {"cc_sha256": producer, "publisher_sha256": identity,
+                          "export_sha256": receipts.digest_bytes(result.stdout.encode())}

@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 """Controls for the [live storage import adapter](../vos/storage_resident_join.py)."""
 
+import tempfile
 from collections.abc import Callable
+from pathlib import Path
 
 from tests.harness import TOOLS, Case, ensure
-from vos import dialect, image
+from vos import dialect, image, storage_resident_tree
 from vos import storage_resident_join as resident
 
 _ROOT = TOOLS.parent
@@ -47,6 +49,21 @@ resident_entry:
     _refuses(lambda: resident._client_stream(raw.replace(" transcript_only", ".globl other"), source),
              "transcript definitions")
     _refuses(lambda: resident._client_stream(raw + raw, source), "ambiguous storage imports")
+    verify = """ cjal cra, vos_crypto_core_domain_binding
+ cjal cra, vos_crypto_core_keyed_digest
+ cjal cra, vos_crypto_core_verify_commit_mac
+"""
+    checked = raw.replace("test:\n", "test:\n" + verify).replace(
+        ".globl vos_storage_typed_lookup", ".globl vos_crypto_core_verify_commit_mac\n"
+        "vos_crypto_core_verify_commit_mac:\n transcript_only\n.globl vos_storage_typed_lookup")
+    imports = source + "\n" + (_ROOT / "components/storage/test/resident_verify_import.s").read_text(encoding="utf-8")
+    adapted = resident._client_stream(checked, imports, authenticated=True)
+    ensure("transcript_only" not in adapted and "resume_verify" in resident._assemble(adapted, 0x80640000).symbols,
+           "missing protected verifier linkage")
+    _refuses(lambda: resident._client_stream(checked, source), "transcript definitions")
+    _refuses(lambda: resident._client_stream(raw, imports, authenticated=True), "transcript definitions")
+    omitted = checked.replace(" cjal cra, vos_crypto_core_verify_commit_mac", "")
+    _refuses(lambda: resident._client_stream(omitted, imports, authenticated=True), "call sites")
 
 
 def _windows() -> None:
@@ -121,6 +138,47 @@ def _paired_sources() -> None:
     for text in (shared, roster):
         ensure(text.count("static int run_pair(") == text.count("int resident_entry(") == 1,
                "ambiguous resident client")
+    authenticated = resident._owner(storage, paired=True, authenticated=True)
+    ensure("return vos_typed_tree_lookup(" in authenticated and "Project the length" not in authenticated,
+           "native lookup in authenticated client")
+    ensure("return vos_typed_tree_lookup(" not in roster and "return vos_typed_tree_lookup(" not in shared,
+           "retained roster or paired baseline changed")
+    _refuses(lambda: resident._owner(storage, authenticated=True), "standalone paired")
+
+
+def _native_successor() -> None:
+    """Challenge the actual two-store export, expected MAC and observed verdict."""
+    with tempfile.TemporaryDirectory() as directory:
+        trees, _ = storage_resident_tree.publish(_ROOT, Path(directory))
+    core, rows = resident._rows(_ROOT)
+    keys = storage_resident_tree.provision(core, trees, rows)
+    _refuses(lambda: storage_resident_tree.provision(core, trees[::-1], rows), "checkpoint")
+    _refuses(lambda: storage_resident_tree.provision(core, trees[:1], rows), "both domain trees")
+    for slot, tree in enumerate(trees):
+        for offset, reason in ((184, "checkpoint"), (storage_resident_tree.CHECKPOINT + 128, "root block")):
+            damaged = bytearray(tree)
+            damaged[offset] ^= 1
+            changed = list(trees)
+            changed[slot] = bytes(damaged)
+            _refuses(lambda blocks=tuple(changed): storage_resident_tree.provision(core, blocks, rows), reason)
+        base = 0x80600000
+        sections = (image.FixedSection(".storage.fixture", base + resident._KEYS, keys),)
+        seen = resident.PairedObserver(resident.Product(base, 0, 0, sections, {}, rows, "", "", trees))
+        seen.slot = slot
+        seen.digest_bytes = storage_resident_tree.CHECKPOINT
+        seen.payload = dict(enumerate(tree[:seen.digest_bytes]))
+        seen.reply = dict(enumerate(rows[slot * 2 + 1][164:196]))
+        seen.registers[10] = (0, 1)
+        seen._verified_checkpoint()
+        seen.payload[184] ^= 1
+        _refuses(seen._verified_checkpoint, "verdict")
+        seen.registers[10] = (0, 0)
+        seen._verified_checkpoint()
+        ensure(seen.auth_events == [("checkpoint", True), ("checkpoint", False)], "checkpoint observations")
+        seen.reply[0] ^= 1
+        _refuses(seen._verified_checkpoint, "expected MAC")
+        seen.reply.clear()
+        _refuses(seen._verified_checkpoint, "missing checkpoint bytes")
 
 
 def _sweep() -> None:
@@ -161,4 +219,5 @@ def _sweep() -> None:
 def cases() -> list[Case]:
     return [Case("resident_import_linkage", _imports), Case("resident_window_attribution", _windows),
             Case("resident_retired_store_coverage", _writers), Case("resident_paired_sources", _paired_sources),
+            Case("resident_native_successor", _native_successor, lane="guest"),
             Case("resident_reclamation_coverage", _sweep)]

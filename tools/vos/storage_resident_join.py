@@ -25,6 +25,7 @@ from vos import (
     image,
     kernel_target,
     receipts,
+    storage_resident_tree,
 )
 from vos.holdfast_packet_caller import _data_capability
 from vos.storage_target_join import EXCHANGE, PLACEMENT, PROFILE, _load_fixture
@@ -61,8 +62,8 @@ def _rows(root: Path) -> tuple[bytes, tuple[bytes, ...]]:
     return bytes(prepared), tuple(rows)
 
 
-def _owner(storage: Path, *, paired: bool = False) -> str:
-    """Select the real owner and PIO verifier with the retained native lookup fixture."""
+def _owner(storage: Path, *, paired: bool = False, authenticated: bool = False) -> str:
+    """Select the real owner and PIO verifier with the requested lookup."""
     def part(path: str, first: str, after: str) -> str:
         source = (storage / path).read_text(encoding="utf-8")
         if source.count(first) != 1 or source.count(after) != 1:
@@ -73,10 +74,24 @@ def _owner(storage: Path, *, paired: bool = False) -> str:
     pio = "src/storage_typed_pio.c"
     publish = "src/storage_publish.c"
     fixture = "test/resident_pio_target.c"
+    codec = part("src/typed_entry.c", "static void put_word(", "static int valid_extent(")
     if paired:
-        client = part(fixture, "/* Project the length", "static int delivery(")
+        if authenticated:
+            codec = "\n".join((
+                "#define VOS_RESIDENT_TREE",
+                "enum { TREE_CHECKPOINT_BYTES = CHECKPOINT_HEADER_BYTES + 24 + 3 * CHECKPOINT_AUTH_BYTES,",
+                "       TREE_BLOCK_BYTES = VOS_NODE_HEADER_BYTES + 2 * VOS_STORAGE_TYPED_ENTRY_BYTES };",
+                '#include "typed_entry.c"',
+                part("src/typed_tree.c", "#define TYPED_NODE_MAGIC", "struct typed_update {"),
+            ))
+            client = (storage / "test/resident_tree_target.c").read_text(encoding="utf-8")
+            client += part(fixture, "struct service {", "static int delivery(")
+        else:
+            client = part(fixture, "/* Project the length", "static int delivery(")
         client += (storage / "test/resident_traffic_target.c").read_text(encoding="utf-8")
     else:
+        if authenticated:
+            raise ValueError("authenticated lookup requires the standalone paired client")
         client = part(fixture, "/* Project the length", "int resident_exchange(")
         if client.count("round < 3u") != 1:
             raise ValueError("unexpected resident workload")
@@ -84,7 +99,7 @@ def _owner(storage: Path, *, paired: bool = False) -> str:
     return "\n".join((
         '#include "resident_reads.c"',
         '#include "vos_storage_wire.h"',
-        part("src/typed_entry.c", "static void put_word(", "static int valid_extent("),
+        codec,
         part(pio, "/* Use only stable private links",
              "#ifdef VOS_STORAGE_FIXED_TYPED_PIO\nint vos_storage_typed_pio_bound("),
         part(pio, "static uint32_t resident_pinned(", "static int publish_resident("),
@@ -116,10 +131,11 @@ def _compile(root: Path, work: Path, compiler: Path, source: Path) -> str:
 
 _BIND = "vos_crypto_core_domain_binding"
 _DIGEST = "vos_crypto_core_keyed_digest"
+_VERIFY = "vos_crypto_core_verify_commit_mac"
 
 
-def _client_stream(raw: str, imports: str) -> str:
-    """Link the two explicit ABI imports in place of the transcript definitions.
+def _client_stream(raw: str, imports: str, *, authenticated: bool = False) -> str:
+    """Link the explicit ABI imports in place of the transcript definitions.
 
     Q39 refuses externals. Preserve all other instructions and check each
     direct call. This assembly adaptation still needs correspondence.
@@ -129,20 +145,22 @@ def _client_stream(raw: str, imports: str) -> str:
         raise ValueError("ambiguous storage imports")
     before, tail = raw.split(begin)
     removed, after = tail.split(end)
-    if ([line for line in removed.splitlines() if line.startswith(".globl ")] != [f".globl {_DIGEST}"]
-            or not removed.startswith(f"{_BIND}:\n") or removed.count(f"{_DIGEST}:\n") != 1):
+    other = [_DIGEST, _VERIFY] if authenticated else [_DIGEST]
+    if ([line for line in removed.splitlines() if line.startswith(".globl ")] != [f".globl {name}" for name in other]
+            or not removed.startswith(f"{_BIND}:\n") or any(removed.count(f"{name}:\n") != 1 for name in other)):
         raise ValueError("unexpected compiled transcript definitions")
     remainder = before + end + after
-    for target, count in ((_BIND, 2), (_DIGEST, 1)):
+    expected = {_BIND: 3, _DIGEST: 2, _VERIFY: 1} if authenticated else {_BIND: 2, _DIGEST: 1}
+    for target, count in expected.items():
         sites = [line.strip() for line in remainder.splitlines() if target in line]
         if sites != [f"cjal cra, {target}"] * count:
             raise ValueError(f"unexpected call sites for {target}")
     return f".equ stack_bytes, {_STACK}\n" + imports + "\n" + remainder
 
 
-def _assemble(source: str, base: int) -> copy_activation.Controller:
+def _assemble(source: str, base: int, *, reservation: int = 0x10000) -> copy_activation.Controller:
     sections, symbols, entry = asm.Assembler(source, "resident", text_base=base).assemble()
-    if sections[1].data or entry != base or not 0 < len(sections[0].data) < 0x10000:
+    if sections[1].data or entry != base or not 0 < len(sections[0].data) < reservation:
         raise ValueError("unexpected resident code layout")
     return copy_activation.Controller(source, copy_activation.padded(bytes(sections[0].data), base), b"", symbols)
 
@@ -160,23 +178,28 @@ def _narrow(reg: int, length: str, mask: int) -> list[str]:
             f"cgetlen x5, c{reg}", f"bne x5, {length}, refuse"]
 
 
-def _edge(client: copy_activation.Controller, digest: bool) -> list[str]:
-    edge = "digest" if digest else "binding"
+def _edge(client: copy_activation.Controller, edge: str, *, authenticated: bool = False) -> list[str]:
     lines = [f"edge_{edge}:", *_check_caller(client, f"resume_{edge}"),
              "cgettag x7, c11", "bnez x7, refuse", "ld x7, 16(c31)", "bne x11, x7, refuse",
              "li x6, 32"]
-    if digest:
+    if edge == "verify":
+        lines += ["cgettag x7, c13", "bnez x7, refuse", f"li x7, {storage_resident_tree.CHECKPOINT}",
+                  "bne x13, x7, refuse", *_narrow(12, "x13", 2), *_narrow(14, "x6", 2)]
+    elif edge == "digest":
         lines += ["cgettag x7, c13", "bnez x7, refuse", "li x7, 39", "beq x13, x7, length_ok",
+                  *([f"li x7, {storage_resident_tree.BLOCK}", "beq x13, x7, length_ok"] if authenticated else []),
                   "li x7, 164", "bne x13, x7, refuse", "length_ok:",
                   *_narrow(12, "x13", 2), *_narrow(14, "x6", 6)]
     else:
         lines += [*_narrow(12, "x6", 6), "li x13, 0", "cmove c14, cnull"]
-    return [*lines, f"li x6, {int(digest)}", f"lc c7, {56 if digest else 48}(c31)", "j invoke"]
+    code, offset = {"binding": (0, 48), "digest": (1, 56), "verify": (2, 184)}[edge]
+    return [*lines, f"li x6, {code}", f"lc c7, {offset}(c31)", "j invoke"]
 
 
 def _kernel(base: int, client: copy_activation.Controller, core: copy_activation.Controller,
             tohost: int, successor: int | None, domain: int,
-            sweep: tuple[tuple[int, int], ...] = (), *, delayed: bool = False) -> copy_activation.Controller:
+            sweep: tuple[tuple[int, int], ...] = (), *, delayed: bool = False,
+            authenticated: bool = False) -> copy_activation.Controller:
     """Bootstrap the service, then each owner from disjoint per-slot grants."""
     lines = [".text", "_start:", "cmove c4, c1"]
 
@@ -201,13 +224,17 @@ def _kernel(base: int, client: copy_activation.Controller, core: copy_activation
         lines += [f"sc c7, {offset}(c31)"]
     for slot in range(2):
         bank = base + _BANK * (slot + 1)
-        for offset, length, mask, index in _GRANTS:
+        for offset, length, mask, index in _grants(authenticated):
             grant(7, _service(slot) if sweep and index == 1 else bank + offset, length, mask)
             lines += [f"sc c7, {96 + slot * 40 + index * 8}(c31)"]
-    for i, name in enumerate((_BIND, _DIGEST)):
+    imports = [(_BIND, 48), (_DIGEST, 56)]
+    if authenticated:
+        imports.append((_VERIFY, 184))
+    for name, offset in imports:
         code(base + _CRYPTO, len(core.text), core.symbols[name][1])
-        lines += ["csealentry c7, c7", f"sc c7, {48 + 8 * i}(c31)"]
-    code(base + _CLIENT, len(client.text), base + _CLIENT)
+        lines += ["csealentry c7, c7", f"sc c7, {offset}(c31)"]
+    entry = client.symbols["_start"][1]
+    code(entry, len(client.text), entry)
     lines += ["csealentry c7, c7", "sc c7, 176(c31)"]
     code(base, _SWITCH_BYTES, "trap", 0x9ca)
     lines += ["cspecialrw cnull, mtcc, c7", "cmove c5, cnull", "cspecialrw cnull, mepcc, c5",
@@ -222,11 +249,15 @@ def _kernel(base: int, client: copy_activation.Controller, core: copy_activation
               "li x5, 40", "mul x5, x5, x11", "cincoffset c6, c31, x5",
               "lc c10, 96(c6)", "lc c12, 104(c6)", "lc c13, 112(c6)", "lc c14, 120(c6)",
               "lc c2, 128(c6)", "sc c2, 32(c31)"]
-    for i, target in enumerate(("edge_binding", "edge_digest", "done")):
+    targets = ["edge_binding", "edge_digest", "done"]
+    if authenticated:
+        targets.append("edge_verify")
+    for i, target in enumerate(targets):
         code(base, _SWITCH_BYTES, target, 0x9cb)
         lines += ["csealentry c7, c7", f"sc c7, {i * 8}(c2)"]
     lines += ["lc c7, 176(c31)", "cclear 0, 0x837b", "cclear 1, 0xffff", "enter_client:", "cjr c7",
-              *_edge(client, False), *_edge(client, True),
+              *_edge(client, "binding"), *_edge(client, "digest", authenticated=authenticated),
+              *(_edge(client, "verify") if authenticated else []),
               "invoke:", "cincoffsetimm c30, c31, 256", "li x5, 1", "sd x5, 0(c31)",
               "sc c2, 0(c30)", "sc c1, 8(c30)", "sd x6, 16(c30)", "sd x5, 24(c30)",
               "sd x5, 40(c30)", "sd x5, 48(c30)", "lc c2, 24(c31)", "sc c2, 56(c30)",
@@ -276,6 +307,10 @@ _ROWS = 0xc2000
 _CLIENT_STACK = 0xd0000
 _GRANTS = ((_ROWS, 1024, 2, 0), (_SERVICES, 8192, 0xfe, 1), (0, 524288, 0xfe, 2),
            (0x80000, 262144, 0xfe, 3), (_CLIENT_STACK, _STACK, 0xfe, 4))
+
+
+def _grants(authenticated: bool) -> tuple[tuple[int, int, int, int], ...]:
+    return ((_ROWS, 2048, 2, 0), *_GRANTS[1:]) if authenticated else _GRANTS
 
 
 def _service(slot: int) -> int:
@@ -338,6 +373,7 @@ class Product:
     rows: tuple[bytes, ...]
     compiler_sha256: str
     source_sha256: str
+    trees: tuple[bytes, ...] = ()
 
 
 _TRAFFIC_DEFECTS = {
@@ -349,14 +385,15 @@ _TRAFFIC_DEFECTS = {
 
 def build(root: Path, work: Path, compiler: Path, *, base: int, successor: int | None = None,
           tohost: int | None = None, control: str | None = None, paired: bool = False,
-          reclaim: bool = False) -> Product:
+          reclaim: bool = False, trees: tuple[bytes, ...] = ()) -> Product:
     """Build a development image with the store root in c1 on entry and success."""
     return _build(root, work, compiler, lock=root / compiler_provenance.LOCK, base=base, successor=successor,
-                  tohost=tohost, control=control, paired=paired, reclaim=reclaim)
+                  tohost=tohost, control=control, paired=paired, reclaim=reclaim, trees=trees)
 
 
 def _build(root: Path, work: Path, compiler: Path, *, lock: Path, base: int, successor: int | None,
-           tohost: int | None, control: str | None = None, paired: bool = False, reclaim: bool = False) -> Product:
+           tohost: int | None, control: str | None = None, paired: bool = False, reclaim: bool = False,
+           trees: tuple[bytes, ...] = ()) -> Product:
     """Share storage construction with the replay of the sealed development roster."""
     if base % _BANK or control not in (None, "slot", "length", "output", "delayed", *_TRAFFIC_DEFECTS):
         raise ValueError("unexpected storage placement or control")
@@ -366,7 +403,9 @@ def _build(root: Path, work: Path, compiler: Path, *, lock: Path, base: int, suc
     storage = root / "components/storage"
     work.mkdir(parents=True, exist_ok=True)
     source = work / "resident.c"
-    text = _owner(storage, paired=paired)
+    if trees and (successor is not None or tohost is not None or not paired):
+        raise ValueError("authenticated lookup requires a standalone paired image")
+    text = _owner(storage, paired=paired, authenticated=bool(trees))
     if control in _TRAFFIC_DEFECTS:
         text = text.replace('#include "resident_reads.c"', (storage / "src/resident_reads.c").read_text(encoding="utf-8"))
         if text.count("/* BEGIN_TRAFFIC:") != 1:
@@ -375,39 +414,54 @@ def _build(root: Path, work: Path, compiler: Path, *, lock: Path, base: int, suc
     source.write_text(text, encoding="utf-8")
     raw = _compile(root, work, compiler, source)
     imports = (storage / "test/resident_imports.s").read_text(encoding="utf-8")
+    if trees:
+        imports += "\n" + (storage / "test/resident_verify_import.s").read_text(encoding="utf-8")
     if control in ("slot", "length", "output"):
         site = "lc c5, 8(c2)"
         if imports.count(site) != 1:
             raise ValueError("ambiguous storage digest control")
         mutation = {"slot": "xori x11, x11, 1", "length": "addi x13, x13, 1", "output": "cmove c14, cnull"}
         imports = imports.replace(site, site + "\n    " + mutation[control])
-    client = _assemble(_client_stream(raw, imports), base + _CLIENT)
+    client_base = base + (0x40000 if trees else _CLIENT)
+    client = _assemble(_client_stream(raw, imports, authenticated=bool(trees)), client_base,
+                       reservation=0x20000 if trees else 0x10000)
     crypto = _assemble(_compile(root, work, compiler, storage / "src/crypto_core.c"), base + _CRYPTO)
     if compiler_provenance.read(compiler, lock) != (provenance, files):
         raise ValueError("storage compiler changed")
     keys, rows = _rows(root)
+    if trees:
+        keys = storage_resident_tree.provision(keys, trees, rows)
     report = base + _PRIVATE + 544 if tohost is None else tohost
     if reclaim and (not paired or successor is not None or tohost is not None):
         raise ValueError("reclamation requires standalone paired clients")
     sweep = tuple(kernel_target.revocation_window(root, _service(i)) for i in range(2)) if reclaim else ()
     kernel = _kernel(base, client, crypto, report, successor, int.from_bytes(rows[0][116:124], "big"), sweep,
-                     delayed=control == "delayed")
+                     delayed=control == "delayed", authenticated=bool(trees))
     switcher = kernel.text.ljust(_SWITCH_BYTES, b"\0")
     sections = [
         image.FixedSection(".storage.switch", base, switcher, executable=True),
         image.FixedSection(".storage.crypto", base + _CRYPTO, crypto.text, executable=True),
-        image.FixedSection(".storage.client", base + _CLIENT, client.text, executable=True),
+        image.FixedSection(".storage.client", client_base, client.text, executable=True),
         image.FixedSection(".storage.private", base + _PRIVATE, bytes(576 if reclaim else 552), writable=True),
         image.FixedSection(".storage.stack", base + _CRYPTO_STACK, bytes(_SERVICE_STACK), writable=True),
         image.FixedSection(".storage.fixture", base + _KEYS, keys),
     ]
     for slot in range(2):
-        for offset, size, mask, index in _GRANTS:
+        for offset, size, mask, index in _grants(bool(trees)):
             data = b"".join(rows[2 * slot:2 * slot + 2]) if offset == _ROWS else b""
+            if trees and offset == _ROWS:
+                data += trees[slot]
             address = _service(slot) if reclaim and index == 1 else base + (slot + 1) * _BANK + offset
             sections.append(image.FixedSection(f".storage.{slot}.{index}", address, data.ljust(size, b"\0"),
                                                writable=mask != 2))
     symbols: dict[str, tuple[str, int]] = {}
+    if trees:
+        for image_name, program, names in (("switch", kernel, ("edge_verify",)),
+                                           ("client", client, ("resume_verify", "vos_typed_tree_lookup",
+                                                               "vos_resident_replace", "vos_resident_retire_predecessor")),
+                                           ("crypto", crypto, (_VERIFY,))):
+            for label in names:
+                symbols[f"storage.{image_name}.{label}"] = (f".storage.{image_name}", program.symbols[label][1])
     if reclaim:
         for label, (_, pc) in kernel.symbols.items():
             if label.startswith(("before_", "scan_", "after_", "zero_")) or label == "publish":
@@ -427,8 +481,8 @@ def _build(root: Path, work: Path, compiler: Path, *, lock: Path, base: int, suc
             symbols[f"storage.{name}.{label}"] = (f".storage.{name}", program.symbols[label][1])
     if tohost is None:
         symbols["tohost"] = (".storage.private", report)
-    return Product(base, crypto.symbols[_BIND][1], base + _CLIENT, tuple(sections), symbols, rows,
-                   str(provenance["compiler_sha256"]), receipts.digest_bytes(text.encode()))
+    return Product(base, crypto.symbols[_BIND][1], client_base, tuple(sections), symbols, rows,
+                   str(provenance["compiler_sha256"]), receipts.digest_bytes(text.encode()), trees)
 
 
 class Observer:
@@ -455,6 +509,7 @@ class Observer:
         self.payload: dict[int, int] = {}
         self.reply: dict[int, int] = {}
         self.rounds: list[bytes] = []
+        self.auth_events: list[tuple[str, bool]] = []
         self.edge = self.kind = ""
         self.counts: Counter[str] = Counter()
         self.calls: Counter[str] = Counter()
@@ -498,23 +553,23 @@ class Observer:
             self.bank = self.base + (self.slot + 1) * _BANK
             self.service = (_service(self.slot) if "storage.switch.publish" in self.product.symbols
                             else self.bank + _SERVICES)
-            for offset, size, mask, index in _GRANTS[:4]:
+            for offset, size, mask, index in _grants(bool(self.product.trees))[:4]:
                 reg = (10, 12, 13, 14)[index]
                 address = self.service if index == 1 else self.bank + offset
                 if self.registers[reg] != (1, _data_capability(address, size, 1 if mask == 2 else 9)):
                     raise ValueError("storage cross-instance grant")
-        if name in ("edge_binding", "edge_digest", "call_ready"):
+        if name in ("edge_binding", "edge_digest", "edge_verify", "call_ready"):
             if self.edge or self.kind:
                 raise ValueError("nested storage call")
-            self.edge = _DIGEST if name == "edge_digest" else _BIND
+            self.edge = {"edge_digest": _DIGEST, "edge_verify": _VERIFY}.get(name, _BIND)
             self.stack_cleared = self.frame_cleared = 0
-        elif name in (_BIND, _DIGEST):
+        elif name in (_BIND, _DIGEST, _VERIFY):
             self._entry(name)
         elif name in ("return_ready", "return_core"):
             self._returned()
-        elif name in ("resume_binding", "resume_digest") and self.edge:
-            # Both imports reach the common restore at the digest link.
-            if (self.edge != (_BIND if name == "resume_binding" else _DIGEST)
+        elif name in ("resume_binding", "resume_digest", "resume_verify") and self.edge:
+            # All imports reach the common restore at the digest link.
+            if (self.edge != {"resume_binding": _BIND, "resume_digest": _DIGEST, "resume_verify": _VERIFY}[name]
                     or self.kind or (self.stack_cleared, self.frame_cleared) != (_SERVICE_STACK, 256)):
                 raise ValueError("incomplete crypto return cleanup")
             self.edge = ""
@@ -538,20 +593,26 @@ class Observer:
         if self.registers[10] != (1, _data_capability(self.base + _KEYS, 2048, 1)):
             raise ValueError("crypto grant mismatch")
         self.kind = name
-        if name == _DIGEST:
+        if name in (_DIGEST, _VERIFY):
+            widths = (39, 164)
+            if self.product.trees:
+                widths = ((storage_resident_tree.CHECKPOINT,) if name == _VERIFY
+                          else (*widths, storage_resident_tree.BLOCK))
             tag, self.digest_bytes = self.registers[13]
             self.input_address = self.registers[12][1] & 0xffffffff
-            if (tag or self.digest_bytes not in (39, 164) or
+            if (tag or self.digest_bytes not in widths or
                     self.registers[12] != (1, _data_capability(self.input_address, self.digest_bytes, 1))):
                 raise ValueError("resident input grant")
             self.payload.clear()
             self.reply.clear()
             self.output_address = self.registers[14][1] & 0xffffffff
-            if self.registers[14] != (1, _data_capability(self.output_address, 32, 2)):
+            if self.registers[14] != (1, _data_capability(self.output_address, 32, 1 if name == _VERIFY else 2)):
                 raise ValueError("resident digest output grant")
 
     def _returned(self) -> None:
-        if not self.kind or self.registers[10] != (0, 1):
+        if self.kind == _VERIFY:
+            self._verified_checkpoint()
+        elif not self.kind or self.registers[10] != (0, 1):
             raise ValueError("unsuccessful crypto return")
         if self.kind == _DIGEST:
             if len(self.payload) != self.digest_bytes or len(self.reply) != 32:
@@ -562,11 +623,34 @@ class Observer:
             data = b"VOSKDIG1" + self.keys[pos + 8:pos + 16] + len(payload).to_bytes(8, "little") + payload
             if hmac.digest(key, data, "sha256") != bytes(self.reply[i] for i in range(32)):
                 raise ValueError("wrong protected digest")
-            if self.active:
+            if self.digest_bytes == storage_resident_tree.BLOCK:
+                self._auth_event("root", payload)
+            elif self.active:
                 self.rounds.append(payload)
         if self.slot == -1:
             self.edge = ""
         self.kind = ""
+
+    def _auth_event(self, kind: str, payload: bytes) -> None:
+        tree = self.product.trees[self.slot]
+        expected = (tree[:storage_resident_tree.CHECKPOINT] if kind == "checkpoint"
+                    else tree[storage_resident_tree.CHECKPOINT:])
+        damaged = bytearray(expected)
+        damaged[184 if kind == "checkpoint" else 128] ^= 1
+        if payload != expected and payload != damaged:
+            raise ValueError(f"unexpected {kind} bytes")
+        self.auth_events.append((kind, payload == expected))
+
+    def _verified_checkpoint(self) -> None:
+        if len(self.payload) != storage_resident_tree.CHECKPOINT or len(self.reply) != 32:
+            raise ValueError("missing checkpoint bytes")
+        payload = bytes(self.payload[i] for i in range(self.digest_bytes))
+        expected = bytes(self.reply[i] for i in range(32))
+        pos = self.slot * 384
+        valid = hmac.digest(self.keys[pos + 88:pos + 120], payload, "sha256") == expected
+        if self.registers[10] != (0, int(valid)) or expected != self.product.rows[2 * self.slot + 1][164:196]:
+            raise ValueError("wrong protected checkpoint verdict or expected MAC")
+        self._auth_event("checkpoint", payload)
 
     def _window(self, order: int) -> None:
         args = [self.registers[i] for i in range(10, 15)]
@@ -614,6 +698,13 @@ class Observer:
             slot = self.base + _KEYS + 384 * max(0, self.slot)
             if not self.kind or kind != "R" or not slot <= address < limit <= slot + 384:
                 raise ValueError("crypto slot access outside assigned domain")
+        if self.kind == _VERIFY and kind == "R":
+            for target, length, observed in ((self.input_address, self.digest_bytes, self.payload),
+                                              (self.output_address, 32, self.reply)):
+                if target <= address < target + length:
+                    if width != 1 or tag:
+                        raise ValueError("unexpected checkpoint memory width")
+                    observed[address - target] = value
         if self.kind == _DIGEST:
             target = self.input_address if kind == "R" else self.output_address
             if target <= address < target + (self.digest_bytes if kind == "R" else 32):
@@ -658,14 +749,14 @@ class Observer:
     def finish(self) -> dict[str, Any]:
         if (not self.finished or self.active or len(self.windows) != 2 or self.counts["done"] != 2
                 or self.counts["return_core"] != self.counts["restore"]
-                or self.counts["return_core"] + 1 != self.counts[_BIND] + self.counts[_DIGEST]):
+                or self.counts["return_core"] + 1 != self.counts[_BIND] + self.counts[_DIGEST] + self.counts[_VERIFY]):
             raise ValueError("incomplete protected storage trace")
         if any(window["common_stores"] for window in self.windows):
             raise ValueError("common owner writes during resident reads")
         return {"windows": self.windows, "live_digests": self.counts[_DIGEST],
                 "live_domain_queries": self.counts[_BIND], "scrubbed_returns": self.counts["restore"],
                 "compiler_sha256": self.product.compiler_sha256, "owner_source_sha256": self.product.source_sha256,
-                "native_successor_lookup": True, "production_admission": False}
+                "native_successor_lookup": not self.product.trees, "production_admission": False}
 
 
 @lru_cache(maxsize=16384)
@@ -748,6 +839,7 @@ class PairedObserver(Observer):
         super()._visit(name, order)
         if self.pc == self.product.storage_entry:
             self.cuts.clear()
+            self.auth_events.clear()
             self.late_output.clear()
         if name.startswith("vos_resident_"):
             self.cuts[name.removeprefix("vos_resident_")] += 1
@@ -761,8 +853,27 @@ class PairedObserver(Observer):
         if name == "done":
             expected = {"admit": 3, "renew": 3, "close": 2, "grants": 2, "crash": 1, "retire": 1,
                         "begin": 10, "complete": 12}
+            failures = 4
+            predecessor: list[tuple[int, int]] = []
+            if self.product.trees:
+                expected.update({"admit": 4, "begin": 11, "complete": 16, "replace": 1, "retire_predecessor": 1})
+                failures += 2
+                checks = [("checkpoint", True), ("root", True)] * 6
+                checks.extend([("checkpoint", False), ("checkpoint", True), ("root", False),
+                               ("checkpoint", True), ("root", True)])
+                predecessor.append((0, 0xa5))
+                if self.slot:
+                    checks.extend([("checkpoint", True), ("root", True)] * 2)
+                    predecessor.extend(enumerate(self.product.rows[2 * self.slot][1:39]))
+                else:
+                    expected["generation"] = 1
+                if self.auth_events != checks:
+                    raise ValueError("missing checkpoint or root fault and recovery")
+                self.windows[self.slot]["authentication"] = self.auth_events.copy()
+                self.windows[self.slot]["predecessor_bytes"] = len(predecessor) - 1
             peer = self.product.rows[2 * self.slot + 1][1]
-            if self.cuts != expected or self.late_output != [(0, 0xa5)] * 4 + [(0, peer)] + [(0, 0xa5)] * 2:
+            replies = [(0, 0xa5)] * failures + [(0, peer)] + [(0, 0xa5)] * 2 + predecessor
+            if self.cuts != expected or self.late_output != replies:
                 raise ValueError("incomplete paired resident lifecycle or late output")
             self.windows[self.slot]["lifecycle_calls"] = dict(self.cuts)
 
@@ -786,6 +897,10 @@ class PairedObserver(Observer):
                           "vos_storage_typed_verify_resident_pio": 6,
                           "vos_storage_typed_verify_retained_pio": 0, "vos_storage_typed_lookup": 6,
                           _DIGEST: 12, _BIND: 6}
+        if self.product.trees:
+            expected_calls.update({_VERIFY: 6, _DIGEST: 18, _BIND: 12, "vos_typed_tree_lookup": 6})
+            if self.auth_events != [("checkpoint", True), ("root", True)] * 6:
+                raise ValueError("incomplete paired tree authentication")
         forbidden = ("admit", "renew", "close", "grants", "crash", "generation", "retire")
         if (any(self.calls[k] != v for k, v in expected_calls.items()) or
                 any(self.calls["vos_resident_" + name] for name in forbidden) or
