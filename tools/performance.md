@@ -227,14 +227,16 @@ The [schema comparison](ci/schema_benchmark.py) binds each schema independently
 to the complete [adapter](vos/schema.py) and an offline Python Draft 2020-12
 oracle that requires exact integers. Before timing, it checks the boolean
 verdict separately from the ordered JSONPath messages. Cases include native
-fractional numbers, errors under a local reference, a nonfinite input and
-rejection of a whole-valued float in an integer field. The [untimed controls](tests/test_schema_benchmark.py)
-also check route selection and refuse a changed decision or error order.
-Both validators exhaust `iter_errors` on the same values in one process.
-Timing includes the adapter's input walk, pattern callback and diagnostic retries.
+fractional numbers, errors under a local reference, a nonfinite input,
+decimal multiples and rejection of a whole-valued float in an integer field.
+The [untimed controls](tests/test_schema_benchmark.py) refuse a changed
+decision, error order or unexpected Python replay. The comparison exhausts
+the adapter's `findings` and the oracle's `iter_errors` on the same values
+in one process. Timing includes the adapter's input walk, keyword callbacks,
+diagnostic translation and retries.
 File I/O and schema construction stay outside timed calls. The workflow records
 separate samples and medians in `schema.json` for acceptance, rejection and each
-fallback for input types, conversion errors and schema features.
+fallback for input types, conversion errors, schema features and diagnostics.
 
 The [retained comparison evidence](../docs/performance/tool-benchmarks-2026-10-30/README.md)
 covers the first-character filter and proof-header repair. Both complete checker

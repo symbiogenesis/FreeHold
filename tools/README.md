@@ -1100,13 +1100,15 @@ regression when repairing the implementation.
 ## JSON Schema validation
 
 [The shared validator](vos/schema.py) uses `jsonschema-rs` for eligible
-boolean decisions and successful validation. Strict readers bind Draft 2020-12
-and require decoded integers. [Sail configuration](vos/config.py) selects
-the declared draft, including its integer policy. The cache separates those
-bindings. Private schemas can reuse a binding with `owned=True`. For mutable
-schemas the default checks the current contents on each call. Python handles
-unsupported schemas and values and supplies ordered diagnostics on request.
-Both engines resolve references offline.
+decisions and [ordered findings](vos/schema_diagnostics.py). Strict readers
+bind Draft 2020-12 and require decoded integers. [Sail configuration](vos/config.py)
+selects the declared draft, including its integer policy. The cache separates
+these bindings. Private schemas can reuse a binding with `owned=True`. For
+mutable schemas the default checks the current contents on each call.
+Use `findings` for paths and messages. A rejection through `iter_errors`
+requests full Python exception objects. Unsupported schemas, values and
+ambiguous diagnostic sets also use `jsonschema`. Both engines resolve
+references offline.
 The focused controls include integral floats, decimal multiples, large integers
 and regex behavior. Full native census timing stays with its hosted contract.
 [Compatibility and Rust-only migration](jsonschema-rs.md) ·
