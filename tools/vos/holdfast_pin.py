@@ -581,6 +581,12 @@ def _render_pin_region(
             f"separate cases across all exits, with {history['retired']:,} retired instructions and "
             f"{history['theorems']} theorems with no axioms. "
         ) if history else ""
+        if history and "frame_bound_bytes" in history:
+            histories += (
+                f"The [linked execution reader](tools/vos/holdfast_packet_execution.py#Linked) checks "
+                f"{history['indirect_accesses']:,} indirect accesses. The observed peak including the caller is "
+                f"{history['observed_peak_frame_bytes']} bytes against a {history['frame_bound_bytes']}-byte bound. "
+            )
         return (
             f"The `{short}` handoff reconstructs the protected component from the checked lowering, "
             f"reassembles all {protected_count} development ELFs and replays their Sail traces. "
