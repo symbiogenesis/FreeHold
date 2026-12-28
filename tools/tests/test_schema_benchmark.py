@@ -23,6 +23,7 @@ def _hosted_only() -> None:
 def _routes() -> None:
     fixtures = benchmark._fixtures()
     ensure(set(fixtures) == {"accepted", "rejected", "fractional_number", "domain_fallback", "integral_float",
+                             "property_names", "array_positions",
                              "conversion_fallback", "schema_fallback", "decimal_multiple", "diagnostic_fallback"},
            "missing comparison case")
     for name, (bound, value) in fixtures.items():

@@ -62,6 +62,8 @@ def _fixtures() -> dict[str, tuple[_Validators, object]]:
     bound = _bind(schema)
     decimal = _bind({"multipleOf": 0.1})
     names = _bind({"required": ["missing"], "propertyNames": {"pattern": "^z"}})
+    arrays = _bind({"contains": {"type": "integer"}, "minContains": 2, "unevaluatedItems": False})
+    overlap = _bind({"additionalProperties": False, "unevaluatedProperties": False})
     fallback = _bind(schema | {"patternProperties": {"^note$": {"type": "string"}}})
     value = {"names": ["alpha", "beta", "gamma"], "score": 3, "count": 3, "note": "text"}
     return {
@@ -71,7 +73,9 @@ def _fixtures() -> dict[str, tuple[_Validators, object]]:
         "domain_fallback": (bound, value | {"score": float("inf")}),
         "integral_float": (bound, value | {"count": 3.0}),
         "decimal_multiple": (decimal, 0.3),
-        "diagnostic_fallback": (names, {"other": 3}),
+        "property_names": (names, {"other": 3, "another": 4}),
+        "array_positions": (arrays, [1, "other", False]),
+        "diagnostic_fallback": (overlap, {"other": 3}),
         "conversion_fallback": (bound, value | {"note": "\ud800"}),
         "schema_fallback": (fallback, value),
     }
@@ -92,7 +96,8 @@ def _check_case(name: str, bound: _Validators, value: object) -> None:
     findings = list(bound.adapter.findings(value))
     if route == "rejected" and any(not isinstance(e, Finding) for e in findings):
         route = "diagnostic_fallback"
-    expected = {"integral_float": "rejected", "decimal_multiple": "rejected", "fractional_number": "accepted"}
+    expected = {"integral_float": "rejected", "decimal_multiple": "rejected", "fractional_number": "accepted",
+                "property_names": "rejected", "array_positions": "rejected"}
     if route != expected.get(name, name):
         raise RuntimeError(f"{name} used {route}")
     oracle = [(e.json_path, e.message) for e in bound.oracle.iter_errors(value)]
