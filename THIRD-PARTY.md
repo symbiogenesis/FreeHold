@@ -26,11 +26,12 @@ Contents: [Vendored](#vendored-and-redistributed-here) · [Fetched](#fetched-at-
 
 ## Vendored, and redistributed here
 
-Each component retains its upstream license file unmodified. ArenaPlan shares the
-identical root license text.
+Each component retains its upstream license file unmodified. ArenaPlan and GitFanout
+share the identical root license text.
 
 | Component | Version or pin | Upstream | License | License text |
 | --- | --- | --- | --- | --- |
+| [GitFanout Python package](tools/gitfanout/) | [Git commit and file hashes](tools/gitfanout-pin.json) | [symbiogenesis/GitFanout](https://github.com/symbiogenesis/GitFanout) | `Apache-2.0` | [LICENSE.md](LICENSE.md) |
 | [ArenaPlan Rocq models](tools/README.md#updating-arenaplan) | [Git commit and file hashes](tools/memory-planner/arenaplan.json) | [symbiogenesis/ArenaPlan](https://github.com/symbiogenesis/ArenaPlan) | `Apache-2.0` | [LICENSE.md](LICENSE.md) |
 | [CycloneDX 1.5 and referenced JSON schemas](tools/cyclonedx/) | [`840bcd79`](https://github.com/CycloneDX/specification/tree/840bcd79c9a190ed51d1eda2db904abc85f78f32/schema) | OWASP Foundation | `Apache-2.0` | [LICENSE.md](tools/cyclonedx/LICENSE.md) |
 | Curated Sail model, `model/` | `8f91355e` | `riscv/sail-riscv` | `BSD-2-Clause` | [model/LICENCE](model/LICENCE) |
@@ -38,6 +39,10 @@ identical root license text.
 | Transcribed capability-helper properties, `model/model/unit_tests/cap_properties.sail` | `4da8fd10` | `CTSRD-CHERI/sail-cheri-riscv-verif` | `BSD-2-Clause` | [model/LICENCE.cheri-verif](model/LICENCE.cheri-verif) |
 | ELFIO | `660e9051`, on `main`; the header reports 3.14 | Serge Lamikhov-Center | `MIT` | `model/dependencies/elfio/LICENSE.txt` |
 | Berkeley SoftFloat | `c7108fe3`, on `master`, with one locally changed file | The Regents of the University of California, John R. Hauser | `BSD-3-Clause` | `model/dependencies/softfloat/berkeley-softfloat-3/COPYING.txt` |
+
+FreeHold redistributes GitFanout's Python package unchanged for offline worktree
+management and local integration. [Update procedure](tools/README.md#updating-gitfanout)
+GitFanout is copyright 2026 Edward Miller, adapted from FreeHold and HoldFast.
 
 FreeHold redistributes ArenaPlan's [contract](proofs/MemoryPlannerContracts.v),
 [resource](proofs/MemoryPlannerResources.v) and [encoding](proofs/MemoryPlannerCertificates.v)

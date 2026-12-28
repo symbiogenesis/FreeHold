@@ -1265,6 +1265,31 @@ do not join that identity. A later unrelated commit does not invalidate unchange
 build inputs: the observed build revision remains provenance beside the reuse
 identity, and artifact hashes retain the actual built bytes and version stamp.
 
+## Updating GitFanout
+
+The [GitFanout project](https://github.com/symbiogenesis/GitFanout) owns
+[worktree provisioning](gitfanout/worktree.py), [batch integration](gitfanout/manager.py)
+and [retirement](gitfanout/retire.py). FreeHold supplies its
+[build lane mapping](vos/cli/worktree.py), [local preparation and CI selection](vos/cli/fanout.py)
+and [guest output policy](vos/fanout_retire.py). The runner loads the
+[tracked package](gitfanout/) offline from a clean checkout.
+
+Make shared changes upstream. Review the selected commit and its license
+and notices under the [incorporation rules](../AGENTS.md#before-incorporating-an-upstream).
+From a FreeHold worktree, use a local GitFanout checkout and the full reviewed commit ID.
+
+```console
+python <GitFanout>/sync.py tools --revision <commit>
+python <GitFanout>/sync.py tools --revision <commit> --check
+python tools/run.py test --only test_gitfanout
+python tools/run.py test --only test_worktree
+python tools/run.py test --only test_fanout
+```
+
+The export reads committed Git blobs. Review and commit the package and
+[revision and hashes](gitfanout-pin.json) together. The offline test checks
+the local inventory and bytes. The exporter's check compares them with Git.
+
 ## Worktree isolation during fan-out
 
 The parent creates a dedicated worktree for each **writing** worker and any
@@ -1291,7 +1316,10 @@ $ python tools/run.py worktree create review-20260909-a review-20260909-b --base
 $ python tools/run.py worktree verify <absolute-worktree> --base <revision> --exact --json
 ```
 
-Use a unique lowercase lane name. Creation requires a fresh path and branch
+Use a unique lowercase lane name across all projects that share the guest build
+root. For example, use a `fh-` prefix here and `hf-` in HoldFast. Git derives lane
+names from worktree metadata, so matching names can share a guest directory.
+Creation requires a fresh path and branch
 (default `work/<lane>`) and checks the exact starting commit. Symbolic bases
 resolve in the invoking checkout. For the contained compiler, pass
 `--repo <absolute-checkout>` to `create`, `list` or `verify`. The explicit

@@ -1,7 +1,9 @@
 # Fan-out completion contract
 
 `python tools/run.py fanout` integrates worktrees on local `main`, records
-recommended validation and retires eligible lanes.
+recommended validation and retires eligible lanes. The
+[GitFanout package](README.md#updating-gitfanout) owns the Git operations,
+journal and retirement. FreeHold owns the validation policy and guest output selection.
 
 ## Publication and completion invariant
 
@@ -82,7 +84,8 @@ verdicts before completing.
 `status` reads `out/fanout/<batch>/state.json`, which records the local
 `main` checkout, base, selected paths and heads, lane ownership, CI policy,
 comparison base, changed paths, recommended checks, settled revision and deferred
-acceptance checks. A completed batch at the same revision returns without
+acceptance checks. New journals identify the FreeHold policy. Existing FreeHold
+journals remain readable. A completed batch at the same revision returns without
 rerunning preparation or retirement. Initialize a new batch for another revision.
 
 ## Required behavior
