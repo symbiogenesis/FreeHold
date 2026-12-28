@@ -202,6 +202,21 @@ def cmd_verify_roster(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_export_roster_copy(_args: argparse.Namespace) -> int:
+    from vos import composer, dialect, roster_rebuild
+
+    try:
+        result = composer.canonical_bytes(roster_rebuild.export_copy(corpus.find_root()))
+    except OSError as error:
+        print(f"FAIL boot export-roster-copy: {error}")
+        return 2
+    except (RuntimeError, ValueError, KeyError, TypeError, dialect.AsmError) as error:
+        print(f"FAIL boot export-roster-copy: {error}")
+        return 1
+    print(result.decode("utf-8"), end="")
+    return 0
+
+
 def cmd_rebuild_roster(args: argparse.Namespace) -> int:
     from vos import dialect, roster_rebuild
 
@@ -418,6 +433,9 @@ def main(argv: list[str] | None = None) -> int:
     verify.add_argument("--report-sha256", required=True, help="independent SHA-256 from probe-roster")
     verify.add_argument("--out", required=True, help="fresh checkout-relative directory under out/")
     verify.set_defaults(run=cmd_verify_roster)
+    installed = sub.add_parser("export-roster-copy", suggest_on_error=True,
+                               help="recover the installed copy service and its grants from the signed scalar replay")
+    installed.set_defaults(run=cmd_export_roster_copy)
     rebuild = sub.add_parser("rebuild-roster", suggest_on_error=True,
                              help="rebuild and compare the installed products of the retained scalar capture")
     rebuild.add_argument("--ccomp", type=Path, required=True, help="qualified contained compiler")

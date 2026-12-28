@@ -686,6 +686,7 @@ _RUNS: dict[tuple[str, str], Argv] = {
     ("memory-planner", "structure-corpus"): lambda _: ["--two-stack-max-objects", "8"],
     ("memory-certificates", "encode"): _memory_encoding,
     ("boot", "roster"): lambda _: [],
+    ("boot", "export-roster-copy"): lambda _: [],
     ("boot", "prepare-fixed-fixture"): _fixed_boot_fixture,
     ("copy-service", "prepare-package"): _copy_package_fixture,
     ("holdfast-pin", "status"): partial(_holdfast_pin_fixture, "status"),

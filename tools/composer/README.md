@@ -995,6 +995,32 @@ wiring. Production admission, the full model corpus and the measured installed
 workload remain open. The [two measurement analyzers](../../docs/implementation/contracts/roster-measurement.md#replay-both-measurements-from-the-retained-images)
 use separate timed copy captures with explicit trial limits.
 
+### Exporting the installed copy service
+
+Run `python tools/run.py boot export-roster-copy` on the host to print the
+[installed member record](../vos/roster_rebuild.py#export_copy) as JSON.
+It reconstructs the [single-image replay](#single-image-scalar-replay)
+and its signature controls from the retained manifests. It also rebuilds
+the protected copy member at the address in the signed payload. The
+complete executable, public entries, client, switcher and data initializer
+must match their physical loads. The record includes the code bytes,
+ELF offsets, lowering inputs, source changes since capture, current and
+captured table identities and the bounds for every public entry.
+
+The [instruction reader](../vos/roster_copy.py#inspect) checks the grants
+against the client and service roles. It follows the client imports through
+the switcher's argument checks, each saved frame, the protected return,
+restoration and terminal cleanup. It checks the trap and refusal paths even
+when the recorded run succeeded. The observed entry roots, sentry, call and
+return addresses and public memory effects must match the decoded handoff.
+Run `python tools/run.py test --only test_roster_copy` for the
+[changed instruction and observation controls](../tests/test_roster_copy.py).
+
+The switcher starts with development reset authority. This export retains
+the historical executions, including their public keys. It supplies no
+fresh execution, production root distribution, general proof of the
+switcher or [admission verdict](../../docs/implementation/contracts/production-admission.md#first-case-eligibility-and-consumer-disposition).
+
 ### Rebuilding the signed development roster
 
 Run `python tools/run.py boot rebuild-roster --ccomp CCOMP` with the

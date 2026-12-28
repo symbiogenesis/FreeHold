@@ -24,10 +24,12 @@ from vos import (
     composition_roster_image,
     copy_activation,
     copy_envelope,
+    copy_service,
     fixed_composition,
     image,
     jsonc,
     receipts,
+    roster_copy,
     roster_wiring,
     shared_simulator,
     simulator_build,
@@ -110,6 +112,12 @@ def _bind(root: Path, report_raw: bytes, captured: bytes, profile: bytes,
     payload = bytes(image.read_only_section(captured, ".boot_snapshot").data)
     layout = handoff._decode(payload)
     _check_payload(record, payload, layout)
+    exports = {name.removeprefix("copy-service."): pc for name, (section, pc) in layout.symbols.items()
+               if section == ".text.copy-service"}
+    wiring = roster_copy.inspect(layout.sections, exports, layout.tohost, copy_service.configuration(root),
+                                 record["observations"]["copy"])
+    if "copy_wiring" in record and composer.canonical_bytes(record["copy_wiring"]) != composer.canonical_bytes(wiring):
+        raise ValueError("copy wiring differs from installed instructions")
     policy, graph, tables = composition_roster_image.load_checked_tables(root)
     if (record["tables"] != tables or layout.manifest.name != supervisor_manifest.SECTION
             or layout.manifest.data != policy or image.read_only_section(payload, ".handler_graph").data != graph):
