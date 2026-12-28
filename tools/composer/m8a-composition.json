@@ -100,11 +100,11 @@
         },
         {
           "path": "tools/vos/schema.py",
-          "sha256": "a0c06d35a03415f7b3366b609ec3e2f6da2f54d80a969d094d30bd47b5661e62"
+          "sha256": "70d4206eb3df6c5c9900d3f4783de70bef3d7c20d9753a19e95678eb2b1c64ca"
         },
         {
           "path": "tools/vos/schema_diagnostics.py",
-          "sha256": "606b53515ae4cc31fe83e646cfcc02805906eb8f8feca6321c9629c6eb126309"
+          "sha256": "3e2e7dcf85e1dc1f50260d249d2768bb09ec0217fe6e9fe4b3377a3f243353c7"
         },
         {
           "path": "tools/vos/socmap.py",
@@ -245,11 +245,11 @@
         },
         {
           "path": "tools/vos/schema.py",
-          "sha256": "a0c06d35a03415f7b3366b609ec3e2f6da2f54d80a969d094d30bd47b5661e62"
+          "sha256": "70d4206eb3df6c5c9900d3f4783de70bef3d7c20d9753a19e95678eb2b1c64ca"
         },
         {
           "path": "tools/vos/schema_diagnostics.py",
-          "sha256": "606b53515ae4cc31fe83e646cfcc02805906eb8f8feca6321c9629c6eb126309"
+          "sha256": "3e2e7dcf85e1dc1f50260d249d2768bb09ec0217fe6e9fe4b3377a3f243353c7"
         },
         {
           "path": "tools/vos/socmap.py",
@@ -846,11 +846,11 @@
         },
         {
           "path": "tools/vos/schema.py",
-          "sha256": "a0c06d35a03415f7b3366b609ec3e2f6da2f54d80a969d094d30bd47b5661e62"
+          "sha256": "70d4206eb3df6c5c9900d3f4783de70bef3d7c20d9753a19e95678eb2b1c64ca"
         },
         {
           "path": "tools/vos/schema_diagnostics.py",
-          "sha256": "606b53515ae4cc31fe83e646cfcc02805906eb8f8feca6321c9629c6eb126309"
+          "sha256": "3e2e7dcf85e1dc1f50260d249d2768bb09ec0217fe6e9fe4b3377a3f243353c7"
         },
         {
           "path": "tools/vos/shared_simulator.py",
@@ -891,7 +891,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/copy-service.json",
-        "sha256": "a985095e8273c3ad93a0df30eba93572d4acc31ba041fe40f734ed4631266ac4"
+        "sha256": "f0f8ed6f7f36b808589393aef6d5e01e0157e18599580640d406c1c23e1441c0"
       },
       "artifact_slot": "copy-service-artifact",
       "entry": null,
@@ -1342,11 +1342,11 @@
         },
         {
           "path": "tools/vos/schema.py",
-          "sha256": "a0c06d35a03415f7b3366b609ec3e2f6da2f54d80a969d094d30bd47b5661e62"
+          "sha256": "70d4206eb3df6c5c9900d3f4783de70bef3d7c20d9753a19e95678eb2b1c64ca"
         },
         {
           "path": "tools/vos/schema_diagnostics.py",
-          "sha256": "606b53515ae4cc31fe83e646cfcc02805906eb8f8feca6321c9629c6eb126309"
+          "sha256": "3e2e7dcf85e1dc1f50260d249d2768bb09ec0217fe6e9fe4b3377a3f243353c7"
         },
         {
           "path": "tools/vos/shared_simulator.py",
@@ -1379,7 +1379,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/composer.json",
-        "sha256": "fa33141cceeca90a31521ac179e256f2cae4382ad3c5dba4e4718a2bc56fde6e"
+        "sha256": "3c4b28793638e0b315b67655b449f89011f51b54e8778357d5550a05bff692e3"
       },
       "artifact_slot": "composer-artifact",
       "entry": null,
@@ -1586,11 +1586,11 @@
         },
         {
           "path": "tools/vos/schema.py",
-          "sha256": "a0c06d35a03415f7b3366b609ec3e2f6da2f54d80a969d094d30bd47b5661e62"
+          "sha256": "70d4206eb3df6c5c9900d3f4783de70bef3d7c20d9753a19e95678eb2b1c64ca"
         },
         {
           "path": "tools/vos/schema_diagnostics.py",
-          "sha256": "606b53515ae4cc31fe83e646cfcc02805906eb8f8feca6321c9629c6eb126309"
+          "sha256": "3e2e7dcf85e1dc1f50260d249d2768bb09ec0217fe6e9fe4b3377a3f243353c7"
         },
         {
           "path": "tools/vos/socmap.py",
@@ -1607,7 +1607,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/admission.json",
-        "sha256": "8b1c0fa294c55a8f394c9197cc88ceb0f9197ef0f70dfaa08aa1dd9c9cd45d62"
+        "sha256": "dac647ed3eb4e8d39ffb4c2d86839ca7e7143261085a0e91d7ac56a6b2ac37ac"
       },
       "artifact_slot": "admission-artifact",
       "entry": null,

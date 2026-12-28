@@ -436,11 +436,11 @@
     },
     {
       "path": "tools/vos/schema.py",
-      "sha256": "a0c06d35a03415f7b3366b609ec3e2f6da2f54d80a969d094d30bd47b5661e62"
+      "sha256": "70d4206eb3df6c5c9900d3f4783de70bef3d7c20d9753a19e95678eb2b1c64ca"
     },
     {
       "path": "tools/vos/schema_diagnostics.py",
-      "sha256": "606b53515ae4cc31fe83e646cfcc02805906eb8f8feca6321c9629c6eb126309"
+      "sha256": "3e2e7dcf85e1dc1f50260d249d2768bb09ec0217fe6e9fe4b3377a3f243353c7"
     },
     {
       "path": "tools/vos/shared_simulator.py",
