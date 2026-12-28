@@ -55,7 +55,7 @@ def _compiled_domain(value: object, *, schema: bool = False, integral_floats: bo
             if schema and not _PYTHON_KEYWORDS.isdisjoint(current):
                 return False
             if schema and "$schema" in current:
-                draft = current["$schema"]
+                draft = current.get("$schema")
                 if current is not value or type(draft) is not str or draft not in _ROOT_DRAFTS:
                     return False
             # The compiled meta-schema does not check regex syntax in unused
@@ -169,7 +169,7 @@ class Validator:
         return self._fallback if self._owned else _python_validator(self._schema)
 
     def iter_errors(self, instance: object) -> Iterator[ValidationError]:
-        if _native_verdict(self._compiled, instance):
+        if _native_verdict(self._compiled, instance) is True:
             return iter(())
         return iter(self._python.iter_errors(instance))
 
