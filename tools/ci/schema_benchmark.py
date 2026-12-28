@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from ci import paired_benchmark
-from vos.schema import _compiled_authored_schema, _compiled_domain
+from vos.schema import _compiled_authored_schema
 
 if TYPE_CHECKING:
     from jsonschema.protocols import Validator as PythonValidator
@@ -59,6 +59,7 @@ def _fixtures() -> dict[str, tuple[_Validators, object]]:
         "required": ["names", "score", "count", "note"],
     }
     bound = _bind(schema)
+    decimal = _bind({"multipleOf": 0.1})
     fallback = _bind(schema | {"patternProperties": {"^note$": {"type": "string"}}})
     value = {"names": ["alpha", "beta", "gamma"], "score": 3, "count": 3, "note": "text"}
     return {
@@ -67,6 +68,7 @@ def _fixtures() -> dict[str, tuple[_Validators, object]]:
         "fractional_number": (bound, value | {"score": 3.5}),
         "domain_fallback": (bound, value | {"score": float("inf")}),
         "integral_float": (bound, value | {"count": 3.0}),
+        "decimal_multiple": (decimal, 0.3),
         "conversion_fallback": (bound, value | {"note": "\ud800"}),
         "schema_fallback": (fallback, value),
     }
@@ -74,22 +76,22 @@ def _fixtures() -> dict[str, tuple[_Validators, object]]:
 
 def _check_case(name: str, bound: _Validators, value: object) -> None:
     """Require the named route and the same ordered diagnostics before timing."""
-    compiled = bound.adapter._compiled
-    if compiled is None:
+    compiled = bound.adapter._engine(value)
+    if bound.adapter._compiled is None:
         route = "schema_fallback"
-    elif not _compiled_domain(value):
+    elif compiled is None:
         route = "domain_fallback"
     else:
         try:
             route = "accepted" if compiled.is_valid(value) else "rejected"
         except UnicodeEncodeError:
             route = "conversion_fallback"
-    expected = {"integral_float": "domain_fallback", "fractional_number": "accepted"}
+    expected = {"integral_float": "rejected", "decimal_multiple": "rejected", "fractional_number": "accepted"}
     if route != expected.get(name, name):
         raise RuntimeError(f"{name} used {route}")
     oracle = [(e.json_path, e.message) for e in bound.oracle.iter_errors(value)]
     actual = [(e.json_path, e.message) for e in bound.adapter.iter_errors(value)]
-    if actual != oracle or bool(oracle) != (name in {"rejected", "integral_float"}):
+    if actual != oracle or bool(oracle) != (route == "rejected"):
         raise RuntimeError(f"{name} has unexpected diagnostics: {actual!r} vs {oracle!r}")
     if bound.adapter.is_valid(value) != (not oracle):
         raise RuntimeError(f"{name} boolean verdict disagrees with the Python oracle")

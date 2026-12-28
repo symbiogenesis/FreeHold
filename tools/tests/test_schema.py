@@ -14,8 +14,8 @@ from referencing.exceptions import Unresolvable
 from tests.harness import Case, ensure, run_generated
 from vos.schema import (
     _compiled_authored_schema,
-    _compiled_domain,
     _compiled_validator,
+    _domain,
     _python_validator,
     config_errors,
     strict_integer_validator,
@@ -98,6 +98,17 @@ if list(schema.config_errors({"type": "integer"}, 1.0)):
     raise AssertionError("valid whole-valued configuration rejected")
 if list(schema.strict_integer_validator({"type": "number"}).iter_errors(3.5)):
     raise AssertionError("valid fractional value rejected")
+for policy, value, valid in (
+    ({"type": ["integer", "null"]}, -0.0, False),
+    ({"type": "number"}, 1.0, True),
+    ({"const": 1}, 1.0, True),
+    ({"not": {"type": "integer"}}, 1.0, True),
+    ({"oneOf": [{"type": "integer"}, {"type": "number"}]}, 1.0, True),
+    ({"multipleOf": 0.1}, 0.3, False),
+    ({"multipleOf": 0.1}, 0.5, True),
+):
+    if schema.strict_integer_validator(policy, check_schema=True).is_valid(value) != valid:
+        raise AssertionError(f"wrong native decision on {policy} for {value}")
 for name in ("ruff", "ty"):
     settings = tomllib.loads(Path(f"tools/{name}.toml").read_text(encoding="utf-8"))
     schema.validate(Path(f"tools/{name}-config.schema.json"), settings)
@@ -148,7 +159,7 @@ def _python_values_and_patterns() -> None:
     cyclic: list[object] = []
     cyclic.append(cyclic)
     for value in ([shared, shared], cyclic, Array(), Integer(1)):
-        ensure(not _compiled_domain(value), "non-plain or repeated data reached native conversion")
+        ensure(_domain(value) is None, "non-plain or repeated data reached native conversion")
     fixtures: list[tuple[dict[str, object], object, bool]] = [
         ({"type": "number"}, 3.5, True),
         ({"type": "integer"}, 3.5, False),
@@ -248,8 +259,9 @@ def _reference_comparisons() -> None:
                 ensure(caller.is_valid(value) == expected and bool(diagnostics) != expected
                        and [(e.json_path, e.message) for e in authored.iter_errors(value)] == diagnostics,
                        f"reference verdict changed for {schema!r} on {value!r}")
-                if compiled is not None and _compiled_domain(value):
-                    ensure(compiled.is_valid(value) == expected,
+                if compiled is not None and _domain(value) is not None:
+                    engine = authored._engine(value)
+                    ensure(engine is not None and engine.is_valid(value) == expected,
                            f"compiled reference disagreed for {schema!r} on {value!r}")
 
     # A branch without an if can still be the target of an explicit reference.
@@ -344,6 +356,32 @@ def _numeric_boundaries() -> None:
                     ensure(strict.is_valid(value) == expected
                            and (not list(config_errors(policy, value))) == expected,
                            f"numeric decision changed for {policy!r} on {value!r}")
+
+
+def _numeric_keywords() -> None:
+    from jsonschema import Draft202012Validator
+    from referencing import Registry
+
+    # Use actual keyword dispatch inside references and branches. Rejecting all
+    # whole floats up front would change const, enum, not and oneOf decisions.
+    for divisor in (0.1, 1.0, 5e-324, 1e308):
+        number = {"multipleOf": divisor}
+        integer = {"type": ["integer", "null"]}
+        for rule in (number, {"not": number}, {"if": number, "then": integer},
+                     {"oneOf": [integer, number]}, {"enum": [0, 1]}, {"multipleOf": 3}):
+            schema = {"$defs": {"value": rule, "decimal": number},
+                      "properties": {"n": {"$ref": "#/$defs/value"}}}
+            oracle = _python_validator(schema)
+            draft = Draft202012Validator(schema, registry=Registry())
+            strict = strict_integer_validator(schema, owned=True)
+            selected = _compiled_validator(schema, select_draft=True)
+            for value in (True, None, "a", 0, -0.0, 0.3, 0.5, 1, 1.0, 5e-324, 2**128):
+                data = {"n": value, "other": 1.0}
+                engine = strict._engine(data)
+                ensure(engine is not None and selected is not None
+                       and engine.is_valid(data) == oracle.is_valid(data)
+                       and selected.is_valid(data) == draft.is_valid(data),
+                       f"numeric keyword policy changed for {rule!r} on {value!r}")
 
 
 def _edited_subschema() -> None:
@@ -454,6 +492,7 @@ def _authored_acceleration() -> None:
 def cases() -> list[Case]:
     return [Case("generated-strict-integer-values", _integer_values),
             Case("compiled-number-boundaries", _numeric_boundaries),
+            Case("compiled-numeric-keywords", _numeric_keywords),
             Case("generated-schema-verdicts-and-ordered-diagnostics", _generated_comparisons),
             Case("caller-schema-policy-and-diagnostics", _caller_schema_policy),
             Case("python-values-and-patterns", _python_values_and_patterns),
