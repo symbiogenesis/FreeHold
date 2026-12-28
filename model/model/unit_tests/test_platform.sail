@@ -299,21 +299,24 @@ function test_the_revocation_window_and_the_plane_are_one_structure() -> unit = 
 // window is the same fail-stop sentinel event a non-ON decode already is
 // (R-15-189h, R-15-247k) rather than a door software may knock on.
 //
-// The contrast at the end is the point of claiming the window rather than
-// leaving it unmapped: an IO address no device claims falls through to the RAM
-// path and reads as zero (sys/mem.sail), which is silence and not a refusal, so
-// a slave that means to refuse has to be in the map to do it.
+// Both the sequencer and an [unclaimed IO address outside ROM](../../../docs/hardware/platform-device-contracts.md#unclaimed-io-and-the-attested-device-tree)
+// fault on a load. Only the mapped request reaches device dispatch.
 $[test]
 function test_the_sequencer_answers_no_requester() -> unit = {
   assert(plat_have_memory_sequencer);
   let door   = Physaddr(plat_memory_sequencer_base);
   let inside = Physaddr(plat_memory_sequencer_base + 0x0000000000000800);
+  assert(within_platform_device(door, 8) & within_platform_device(inside, 8));
+  match phys_access_check(Load(Data), door, 8) {
+    Ok(_)  => (),
+    Err(_) => assert(false, "the sequencer load must reach the device"),
+  };
 
   // Both directions, at every width a requester can name, at the window's first
   // address and inside it.
   match mem_read(Load(Data), door, 8, false, false) {
-    Err(_, _) => (),
-    Ok(_)     => assert(false, "a doubleword read of the sequencer window must fault"),
+    Err(p, E_Load_Access_Fault()) => assert(p == door),
+    _ => assert(false, "a doubleword read of the sequencer window must fault"),
   };
   match mem_read(Load(Data), door, 4, false, false) {
     Err(_, _) => (),
@@ -343,12 +346,16 @@ function test_the_sequencer_answers_no_requester() -> unit = {
     Ok(_)     => assert(false, "a capability-width read of the sequencer window must fault"),
   };
 
-  // And the refusal is the slave's rather than the address map's: one page above
-  // the window is IO memory no device claims, and it answers.
+  // The same load in the IO gap must fail before device dispatch.
   let unclaimed = Physaddr(plat_memory_sequencer_base + 0x0000000000010000);
+  assert(not(within_platform_device(unclaimed, 8) | within_platform_rom(unclaimed, 8)));
+  match phys_access_check(Load(Data), unclaimed, 8) {
+    Err(E_Load_Access_Fault()) => (),
+    _ => assert(false, "the access check must reject an unclaimed IO load"),
+  };
   match mem_read(Load(Data), unclaimed, 8, false, false) {
-    Ok(v)     => assert(v == zeros()),
-    Err(_, _) => assert(false, "an unclaimed IO address reads rather than faults, which is what the window is claimed to prevent"),
+    Err(p, E_Load_Access_Fault()) => assert(p == unclaimed),
+    _ => assert(false, "an unclaimed IO load outside ROM must fault"),
   };
 }
 

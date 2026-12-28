@@ -1,13 +1,13 @@
 {
   "format": "verifiedos-sail-sources-1",
-  "bundle_sha256": "5a4a87491231be804bf7a2ef4ac9a34018365cde9075e733f9393a217a8c7342",
+  "bundle_sha256": "87dc258c4555a4c9599ccb190f317c13f1e704963cedeeb7c4984b350dbec886",
   "project_file": {
     "path": "model/model/riscv.sail_project",
     "sha256": "c93bc6e17a22c6a054e1904620a5ad30aa729b9d38bde632b0c2fa52a2260600"
   },
   "sources": {
     "files": 137,
-    "aggregate": "edf531e80ac5296b14df3282f03dbda2f6fddfb5f4cd9bfa2b7b82bdaa3db35f",
+    "aggregate": "96bf3b3962b27e7eae1a82e6440193c16d35feef5431cadb9b130001884c32a1",
     "sha256": {
       "model/model/core/addr_checks.sail": "95719808062e1e1cf168dabd46c1fa1fb548705bbcfdb1d65f00e19f71f91c44",
       "model/model/core/addr_checks_common.sail": "7089db8f9641d448872104951d9b6249ca4467bf5b4c280d51240b851f9685a5",
@@ -140,9 +140,9 @@
       "model/model/unit_tests/test_keccak.sail": "6d48759f9cb29bdd575537f53c89ab59813628d0e966d393945077654bec2ea3",
       "model/model/unit_tests/test_matrix_scratchpad.sail": "0a168a89b62e43ef0db6a8285aeb140c61ac7d8e059f4d18bce3905d3586896f",
       "model/model/unit_tests/test_memory_model.sail": "2a9ab03369d401a51d8250a0dfb2aacc50cb107e406bd8d9f1796868a30be4a2",
-      "model/model/unit_tests/test_platform.sail": "098fe90966d93ff1c83435cc33fd934c6617f2807b02e0243e9fba148cf0b639",
+      "model/model/unit_tests/test_platform.sail": "e12e4dfaed36938f22c9071e728c4fe266f297a7b826c8385e4edc90d6064be3",
       "model/model/unit_tests/test_privilege.sail": "e3ca60d38b3cca5690257cb48324dbc89831f22469b461a18255e090f219a16e",
-      "model/model/unit_tests/test_rot.sail": "2da54660db1a71503e11a911de32238418b140763ddaef6f8c54d5c0de9ea61a",
+      "model/model/unit_tests/test_rot.sail": "f1d28f83833de5271297dda70054698e7ffb608dd2d39ff2f1249ebde4ac5c79",
       "model/model/unit_tests/test_vector_bf16.sail": "eb2e2e54a302b44d3b340d8b79c6c7ba7dda3ab18b5fd732ca5ba10bc648b477",
       "model/model/unit_tests/test_vector_bitcount.sail": "8e854748dc7a3482c8b1e9a6d89cb072270131d7f845b4297a24a59422866c2e",
       "model/model/unit_tests/test_vector_cap.sail": "ffc89b7f0d56e51ebf3afe4703274342f4373546b89607403cfac49bdc781c3a"

@@ -405,12 +405,9 @@ function replay_test_rejected_pet() -> bool = {
 }
 
 // **The windows are in the address map of every composition and answer the RoT
-// alone** (R-15-194). This is the C-class side, which is the side the harness's
-// own configuration composes and the only side a corpus program reaches: the
-// window is claimed, so every access to it faults in both directions at every
-// width, where an IO address no device claims falls through to the RAM path and
-// reads as zero. Claiming the window is what makes the refusal a thing a program
-// can run into rather than a silence (sys/mem.sail, M0.16).
+// alone** (R-15-194). The harness composes a C-class hart. Check that each
+// window is claimed before testing its refusal in both directions. A fault
+// alone would also be consistent with an unclaimed IO address outside ROM.
 // The walk is a recursion rather than a loop body because Sail's `foreach` runs
 // over an integer range and the window bases are a list; it is here rather than in
 // sys/platform.sail because it is a property's helper and not the machine's.
