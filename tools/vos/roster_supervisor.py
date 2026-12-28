@@ -192,7 +192,7 @@ def export(root: Path, payload: bytes, report: dict[str, Any], lifecycle: roster
     member, = (m for m in raw["members"] if m["id"] == "supervisor")
     package = composition._package(root, member)
     unit = composition.reference(root, "components/supervisor/test/context_join.c")
-    if (not package or report["inputs"][member["descriptor"]["path"]] != member["descriptor"]["sha256"]
+    if (package is None or report["inputs"][member["descriptor"]["path"]] != member["descriptor"]["sha256"]
             or any(report["inputs"][source["path"]] != source["sha256"] for source in [*package["sources"], unit])):
         raise ValueError("supervisor publisher sources differ from capture")
     manifest = composition._manifest(raw)

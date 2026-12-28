@@ -8,7 +8,7 @@ _ROW = re.compile(r"^\| `([^`]+\.c)` \| `([0-9a-f]{64})` \| (\d+) \| (\d+) \|", 
 
 
 def records(path: Path) -> dict[str, tuple[str, int, int]]:
-    result = {}
+    result: dict[str, tuple[str, int, int]] = {}
     for name, sha, size, lines in _ROW.findall(path.read_text(encoding="utf-8")):
         if name in result:
             raise ValueError(f"duplicate Bedrock2 digest for {name}")
