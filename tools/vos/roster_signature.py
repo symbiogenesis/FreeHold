@@ -41,7 +41,7 @@ from vos.jsonutil import unique_object
 from vos.receipts import digest_bytes
 
 
-def _check_payload(record: dict[str, Any], payload: bytes, layout: handoff._Payload) -> None:
+def _check_payload(record: dict[str, Any], payload: bytes, layout: handoff._Payload) -> list[dict[str, int | str]]:
     """Reconcile the pinned observations with the actual signed sections and public entries."""
     inventory = [{"section": s.name, "base": s.addr, "bytes": len(s.data), "flags": s.p_flags,
                   "sha256": digest_bytes(s.data)} for s in layout.sections]
@@ -90,6 +90,7 @@ def _check_payload(record: dict[str, Any], payload: bytes, layout: handoff._Payl
                 or sentry["bytes"] != len(service.data) or sentry["permission_code"] != 10
                 or sentry["cursor"] != (exports[name] if index else start)):
             raise ValueError("copy-service call differs from installed entry or bounds")
+    return grants
 
 
 def _bind(root: Path, report_raw: bytes, captured: bytes, profile: bytes,

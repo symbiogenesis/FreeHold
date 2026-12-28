@@ -24,6 +24,7 @@ from vos import (
     receipts,
     roster_copy,
     roster_signature,
+    roster_storage,
     roster_supervisor,
     roster_target,
     roster_wiring,
@@ -38,7 +39,8 @@ _TARGET: Final = "docs/implementation/retained-evidence/m71-target-signature-202
 _TARGET_MANIFEST: Final = "4493106575252714065391ef9219ea7409572ae6ac08558d1fd265ac0f58df10"
 
 
-def retained(root: Path, inputs: dict[Path, bytes]) -> tuple[dict[str, Any], bytes]:
+def _retained(root: Path, inputs: dict[Path, bytes]) -> tuple[dict[str, Any], bytes, handoff._Payload,
+                                                           list[dict[str, int | str]]]:
     """Pin both reports before using any address, digest, compiler or key in them."""
     source = root / _CAPTURE
     manifest = json.loads(composition_copy._capture(inputs, source / "manifest.json", _CAPTURE_MANIFEST),
@@ -58,7 +60,7 @@ def retained(root: Path, inputs: dict[Path, bytes]) -> tuple[dict[str, Any], byt
     profile = member("profile.json.gz")
     payload = bytes(image.read_only_section(captured, ".boot_snapshot").data)
     layout = handoff._decode(payload)
-    roster_signature._check_payload(report, payload, layout)
+    storage_grants = roster_signature._check_payload(report, payload, layout)
     if (report["capture_replayed"] is not True or report["htif_exit"] != 0
             or report["expected"]["image_sha256"] != digest_bytes(captured)
             or report["configuration_sha256"] != digest_bytes(profile)
@@ -73,7 +75,27 @@ def retained(root: Path, inputs: dict[Path, bytes]) -> tuple[dict[str, Any], byt
         variant = target if base is None else handoff._flip_load(target, base)
         if (row["mode"], row["htif_exit"], row["image_sha256"]) != (mode, exit_code, digest_bytes(variant)):
             raise ValueError(f"{mode} wrapper differs from target evidence")
+    return report, payload, layout, storage_grants
+
+
+def retained(root: Path, inputs: dict[Path, bytes]) -> tuple[dict[str, Any], bytes]:
+    report, payload, _, _ = _retained(root, inputs)
     return report, payload
+
+
+def export_storage(root: Path) -> dict[str, Any]:
+    """Reuse the pinned execution and switcher inspection for both storage instances."""
+    root = root.resolve()
+    inputs: dict[Path, bytes] = {}
+    report, payload, layout, grants = _retained(root, inputs)
+    result = roster_storage.inspect(root, inputs, report, layout, grants)
+    composition_copy._stable(inputs)
+    return {"schema_version": 1, "scope": "storage and crypto in the signed scalar development image",
+            "capture_manifest_sha256": _CAPTURE_MANIFEST, "target_manifest_sha256": _TARGET_MANIFEST,
+            "payload_sha256": digest_bytes(payload), "image_sha256": report["expected"]["image_sha256"],
+            "profile_sha256": report["configuration_sha256"], "compiler": report["compiler"],
+            "tables": report["tables"], "current_execution": False, "full_roster": False,
+            "production_admission": False, "rot_release": False, "final_target_acceptance": False, **result}
 
 
 def compare(reference: bytes, candidate: bytes) -> None:

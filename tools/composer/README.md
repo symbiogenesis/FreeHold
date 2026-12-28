@@ -1087,3 +1087,36 @@ The privileged consumer remains in the kernel. The
 still needs production wiring, recovery across service faults, a typing
 derivation and checked source correspondence. The historical reactions and
 finite instruction account give no physical WCET or new execution verdict.
+
+### Exporting the resident storage and crypto members
+
+Run `python tools/run.py boot export-roster-storage` on the host. The
+[exporter](../vos/roster_rebuild.py#export_storage) checks the
+[single-image capture](#single-image-scalar-replay) and its signed wrappers
+once. It reuses the installed switcher grants for both storage instances.
+The JSON record includes the three executable regions in full, physical
+load offsets, initializer identities, sentry cursors, call sites, return
+addresses, source identities and observations for each bank.
+
+The [instruction reader](../vos/roster_storage.py#_code) separates the
+executable alignment traps from each compiled body. It checks every
+instruction, including code outside the direct paths from the installed
+entries. The client may call out of its body only through the two
+[assembled imports](../../components/storage/test/resident_imports.s).
+The checker follows direct transfers and call continuations, requires
+the canonical indirect return form in the bodies and checks that every
+direct import call is reachable in that graph. The
+[instance comparison](../vos/roster_storage.py#_instances) binds each
+bank and the public fixture to the retained exchange. It checks delivered
+lengths, call counts and common-store exclusions in both read windows.
+Run `python tools/run.py test --only test_roster_storage` for
+[changed code, placement and observation controls](../tests/test_roster_storage.py).
+
+The export reports captured and current descriptor digests separately.
+The [qualified rebuild](#rebuilding-the-signed-development-roster)
+compares sentries with compiler symbols. The offline reader recovers
+their addresses from instructions. Neither static reachability nor the
+recorded execution establishes all-path behavior. The native successor
+lookup, adapted imports and public fixture remain development inputs.
+The combined [storage proof route](../../docs/implementation/contracts/production-admission.md#storage-role-decision-still-owed)
+remains unresolved.
