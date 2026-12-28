@@ -22,11 +22,12 @@ from unittest.mock import patch
 
 from tests.harness import TOOLS, Case, ensure, sandbox_tree
 from tests.test_worktree import _commit, _git
-from vos import fanout_retire as retire
+from vos import fanout_retire as outputs
 from vos.cli import memory_planner_candidates as candidates
 from vos.cli import model as model_cli
 from vos.cli import proofs as proofs_cli
-from vos.cli import worktree
+from vos.cli.worktree import worktree
+from vos.fanout_retire import retire
 
 # Each case writes only under the sandbox or temporary directory it creates, and patches
 # only inside a `with`, so the cases share no state, and a sharded run spreads them over
@@ -333,7 +334,7 @@ def _hold(fd: int) -> None:
 
 
 def _native_outputs_and_lock() -> None:
-    with sandbox_tree(FILES) as root, patch.object(retire.env, "filesystem", return_value="ext4"):
+    with sandbox_tree(FILES) as root, patch.object(outputs.env, "filesystem", return_value="ext4"):
         lane = root / "build" / "lane-worker"
         logs = root / "logs"
         lane.mkdir(parents=True)
@@ -346,24 +347,24 @@ def _native_outputs_and_lock() -> None:
         lock.write_text("", encoding="utf-8")
         with lock.open() as handle:
             _hold(handle.fileno())
-            _refused(lambda: retire.retain_native("worker", str(lane), str(logs), "a" * 20), "lock is active")
+            _refused(lambda: outputs.retain_native("worker", str(lane), str(logs), "a" * 20), "lock is active")
         ensure((lane / "result.bin").exists(), "locked native lane is unchanged")
-        result = retire.retain_native("worker", str(lane), str(logs), "a" * 20)
+        result = outputs.retain_native("worker", str(lane), str(logs), "a" * 20)
         archive = Path(str(result["archive"]))
         ensure(not lane.exists() and (archive / "lane" / "result.bin").read_bytes() == b"proof", "native build retained")
         ensure((archive / "logs" / "model-build-worker.log").exists() and other.exists(), "only lane logs moved")
-        ensure(retire.retain_native("worker", str(lane), str(logs), "a" * 20)["retained"] == [], "native retry is idempotent")
+        ensure(outputs.retain_native("worker", str(lane), str(logs), "a" * 20)["retained"] == [], "native retry is idempotent")
 
 
 def _native_directory_lock() -> None:
-    with sandbox_tree(FILES) as root, patch.object(retire.env, "filesystem", return_value="ext4"):
+    with sandbox_tree(FILES) as root, patch.object(outputs.env, "filesystem", return_value="ext4"):
         lane = root / "build" / "lane-worker"
         proofs = lane / "proof-gate"
         proofs.mkdir(parents=True)
         fd = os.open(proofs, os.O_RDONLY)
         try:
             _hold(fd)
-            _refused(lambda: retire.retain_native("worker", str(lane), str(root / "logs"), "b" * 20), "lock is active")
+            _refused(lambda: outputs.retain_native("worker", str(lane), str(root / "logs"), "b" * 20), "lock is active")
         finally:
             os.close(fd)
         ensure(proofs.exists(), "proof directory lock protects native outputs")
@@ -373,7 +374,7 @@ def _native_linked_proof_workspace() -> None:
     """`proofs.workspace` resolves the lane's `proof-gate`, so through a relative link
     the gate flocks a directory whose name retirement does not hold: the link itself
     is selected and refused, idle or held."""
-    with sandbox_tree(FILES) as root, patch.object(retire.env, "filesystem", return_value="ext4"):
+    with sandbox_tree(FILES) as root, patch.object(outputs.env, "filesystem", return_value="ext4"):
         lane = root / "build" / "lane-worker"
         target = lane / "proof-gate-real"
         target.mkdir(parents=True)
@@ -383,22 +384,22 @@ def _native_linked_proof_workspace() -> None:
         fd = os.open(held, os.O_RDONLY)
         try:
             _hold(fd)
-            _refused(lambda: retire.retain_native("worker", str(lane), str(root / "logs"), "5" * 20),
+            _refused(lambda: outputs.retain_native("worker", str(lane), str(root / "logs"), "5" * 20),
                      "redirects")
         finally:
             os.close(fd)
-        _refused(lambda: retire.retain_native("worker", str(lane), str(root / "logs"), "5" * 20),
+        _refused(lambda: outputs.retain_native("worker", str(lane), str(root / "logs"), "5" * 20),
                  "redirects")
         ensure(target.is_dir() and (lane / "proof-gate").is_symlink(), "a linked workspace stays in place")
 
 
 def _lock_taken_late(name: str) -> None:
     """Create and take the lane's `name` just after the selection first walks the lane."""
-    with sandbox_tree(FILES) as root, patch.object(retire.env, "filesystem", return_value="ext4"):
+    with sandbox_tree(FILES) as root, patch.object(outputs.env, "filesystem", return_value="ext4"):
         lane = root / "build" / "lane-worker"
         lane.mkdir(parents=True)
         (lane / "result.bin").write_bytes(b"proof")
-        late, walk = lane / name, retire._tree_safe
+        late, walk = lane / name, outputs._tree_safe
         held: list[int] = []
 
         def racing(path: Path, *, checkout: bool = False) -> list[Path]:
@@ -413,8 +414,8 @@ def _lock_taken_late(name: str) -> None:
             return found
 
         try:
-            with patch.object(retire, "_tree_safe", side_effect=racing):
-                _refused(lambda: retire.retain_native("worker", str(lane), str(root / "logs"), "6" * 20),
+            with patch.object(outputs, "_tree_safe", side_effect=racing):
+                _refused(lambda: outputs.retain_native("worker", str(lane), str(root / "logs"), "6" * 20),
                          f"native output locks changed while retirement took them: {late}")
         finally:
             for fd in held:
@@ -435,7 +436,7 @@ def _native_hard_linked_locks() -> None:
     them, so two selected paths can name one file: retirement locks it once and the
     idle lane retires, while a producer holding it through either link refuses it. The
     oracle family's locks, selected outside the lane, are held once the same way."""
-    with sandbox_tree(FILES) as root, patch.object(retire.env, "filesystem", return_value="ext4"):
+    with sandbox_tree(FILES) as root, patch.object(outputs.env, "filesystem", return_value="ext4"):
         lane = root / "build" / "lane-worker"
         cached = lane / "uv-cache" / "archive-v0" / "entry" / "empty_template_renv.lock"
         installed = lane / "venv-model" / "lib" / "pre_commit" / "empty_template_renv.lock"
@@ -458,29 +459,29 @@ def _native_hard_linked_locks() -> None:
         for link in (cached, installed):
             with link.open() as handle:
                 _hold(handle.fileno())
-                _refused(lambda: retire.retain_native("worker", str(lane), str(root / "logs"), "7" * 20),
+                _refused(lambda: outputs.retain_native("worker", str(lane), str(root / "logs"), "7" * 20),
                          "native output lock is active")
             ensure(cached.exists() and installed.exists(), f"a lock held through {link} keeps the lane in place")
-        result = retire.retain_native("worker", str(lane), str(root / "logs"), "7" * 20)
+        result = outputs.retain_native("worker", str(lane), str(root / "logs"), "7" * 20)
         saved = Path(str(result["archive"])) / "lane"
         ensure(not lane.exists() and (saved / cached.relative_to(lane)).stat().st_ino
                == (saved / installed.relative_to(lane)).stat().st_ino,
                "the idle lane retires with both links to its lock")
-    with sandbox_tree(FILES) as root, patch.object(retire.env, "filesystem", return_value="ext4"):
+    with sandbox_tree(FILES) as root, patch.object(outputs.env, "filesystem", return_value="ext4"):
         build, logs = root / "build", root / "logs"
         lane = build / "lane-worker"
         lane.mkdir(parents=True)
         logs.mkdir()
         log = logs / "oracle-build-worker.log"
         log.write_text("oracle", encoding="utf-8")
-        unkeyed = retire.env._lock_path(build / retire.env.ORACLE_TREE)
-        edition = retire.env._lock_path(build / f"sail-{retire.env.SAIL_VERSION}" / retire.env.ORACLE_TREE)
+        unkeyed = outputs.env._lock_path(build / outputs.env.ORACLE_TREE)
+        edition = outputs.env._lock_path(build / f"sail-{outputs.env.SAIL_VERSION}" / outputs.env.ORACLE_TREE)
         edition.parent.mkdir()
         unkeyed.write_text("", encoding="utf-8")
         os.link(unkeyed, edition)
-        ensure({unkeyed, edition} <= retire._native_locks([], lane, oracle=True),
+        ensure({unkeyed, edition} <= outputs._native_locks([], lane, oracle=True),
                "precondition: the oracle family's selection names both links")
-        result = retire.retain_native("worker", str(lane), str(logs), "7b" * 10)
+        result = outputs.retain_native("worker", str(lane), str(logs), "7b" * 10)
         ensure((Path(str(result["archive"])) / "logs" / log.name).exists() and not log.exists()
                and unkeyed.exists() and edition.exists(),
                "an oracle lock reached through two links does not refuse its own retirement")
@@ -490,11 +491,11 @@ def _native_lock_replaced_late() -> None:
     """A producer that replaces a lock retirement holds and takes the new file is not
     excluded by retirement's descriptor on the old one: the repeated selection compares
     the file each lock names, not only its path, and the lane stays in place."""
-    with sandbox_tree(FILES) as root, patch.object(retire.env, "filesystem", return_value="ext4"):
+    with sandbox_tree(FILES) as root, patch.object(outputs.env, "filesystem", return_value="ext4"):
         lane = root / "build" / "lane-worker"
         lane.mkdir(parents=True)
         (lane / "result.bin").write_bytes(b"proof")
-        lock, walk = lane / "model.lock", retire._tree_safe
+        lock, walk = lane / "model.lock", outputs._tree_safe
         lock.write_text("", encoding="utf-8")
         walks: list[Path] = []
         held: list[int] = []
@@ -509,8 +510,8 @@ def _native_lock_replaced_late() -> None:
             return walk(path, checkout=checkout)
 
         try:
-            with patch.object(retire, "_tree_safe", side_effect=racing):
-                _refused(lambda: retire.retain_native("worker", str(lane), str(root / "logs"), "9" * 20),
+            with patch.object(outputs, "_tree_safe", side_effect=racing):
+                _refused(lambda: outputs.retain_native("worker", str(lane), str(root / "logs"), "9" * 20),
                          f"native output locks changed while retirement took them: {lock}")
         finally:
             for fd in held:
@@ -536,7 +537,8 @@ import sys
 from pathlib import Path
 from unittest.mock import patch
 
-from vos import fanout_retire as retire
+from vos import fanout_retire as outputs
+from vos.fanout_retire import retire
 
 libc = ctypes.CDLL(None, use_errno=True)
 header, data = (ctypes.c_uint32 * 2)(0x20080522, 0), (ctypes.c_uint32 * 6)()
@@ -573,20 +575,20 @@ def outcome(action):
 
 
 try:
-    found["checkout"] = outcome(lambda: retire._tree_safe(lane, checkout=True))
-    with patch.object(retire.env, "filesystem", return_value="ext4"):
-        found["native"] = outcome(lambda: retire.retain_native("worker", str(lane), str(logs), "8" * 20))
+    found["checkout"] = outcome(lambda: outputs._tree_safe(lane, checkout=True))
+    with patch.object(outputs.env, "filesystem", return_value="ext4"):
+        found["native"] = outcome(lambda: outputs.retain_native("worker", str(lane), str(logs), "8" * 20))
     found["in-place"] = lane.is_dir()
 finally:
     for path in (sealed, build / "fanout-retained" / ("8" * 20) / "worker" / "lane" / "sealed"):
         if path.is_dir():
             path.chmod(0o755)
     os.close(producer)
-edition = build / f"sail-{retire.env.SAIL_VERSION}"
+edition = build / f"sail-{outputs.env.SAIL_VERSION}"
 edition.mkdir()
 log = logs / "oracle-build-oracle.log"
 log.write_text("oracle", encoding="utf-8")
-lock = retire.env._lock_path(edition / retire.env.ORACLE_TREE)
+lock = outputs.env._lock_path(edition / outputs.env.ORACLE_TREE)
 lock.write_text("", encoding="utf-8")
 builder = os.open(lock, os.O_RDONLY)
 fcntl.flock(builder, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -597,8 +599,8 @@ try:
         found["edition-control"] = "listed"
     except PermissionError:
         found["edition-control"] = "unlistable"
-    with patch.object(retire.env, "filesystem", return_value="ext4"):
-        found["oracle"] = outcome(lambda: retire.retain_native("oracle", str(build / "lane-oracle"),
+    with patch.object(outputs.env, "filesystem", return_value="ext4"):
+        found["oracle"] = outcome(lambda: outputs.retain_native("oracle", str(build / "lane-oracle"),
                                                                str(logs), "9" * 20))
     found["oracle-log-in-place"] = log.is_file()
 finally:
@@ -629,13 +631,13 @@ def _native_unlistable_directory() -> None:
     ensure(found["edition-control"] == "unlistable",
            f"precondition: the probe cannot list the oracle edition directory, got {found}")
     ensure(str(found["oracle"]).startswith("refused: directory cannot be listed: ")
-           and str(found["oracle"]).endswith(f"/build/sail-{retire.env.SAIL_VERSION} (Permission denied)")
+           and str(found["oracle"]).endswith(f"/build/sail-{outputs.env.SAIL_VERSION} (Permission denied)")
            and found["oracle-log-in-place"],
            f"the oracle family's selection refuses naming the unlistable edition, got {found}")
 
 
 def _venv_links_and_target_locks() -> None:
-    with sandbox_tree(FILES) as root, patch.object(retire.env, "filesystem", return_value="ext4"):
+    with sandbox_tree(FILES) as root, patch.object(outputs.env, "filesystem", return_value="ext4"):
         lane = root / "build" / "lane-worker"
         library = lane / "venv-linux" / "lib"
         library.mkdir(parents=True)
@@ -644,9 +646,9 @@ def _venv_links_and_target_locks() -> None:
         lock.write_text("", encoding="utf-8")
         with lock.open() as handle:
             _hold(handle.fileno())
-            _refused(lambda: retire.retain_native("worker", str(lane), str(root / "logs"), "c" * 20),
+            _refused(lambda: outputs.retain_native("worker", str(lane), str(root / "logs"), "c" * 20),
                      "lock is active")
-        result = retire.retain_native("worker", str(lane), str(root / "logs"), "c" * 20)
+        result = outputs.retain_native("worker", str(lane), str(root / "logs"), "c" * 20)
         saved = Path(str(result["archive"])) / "lane" / "venv-linux"
         ensure((saved / "lib64").is_symlink() and (saved / "lib64").resolve() == saved / "lib",
                "relative environment link and target survive together")
@@ -673,18 +675,18 @@ def _log_inventory_covers_callers() -> None:
             candidates = [argument.body, argument.orelse] if isinstance(argument, ast.IfExp) else [argument]
             stems.update(item.value for item in candidates
                          if isinstance(item, ast.Constant) and isinstance(item.value, str))
-    ensure(stems <= retire._LOG_STEMS, f"unclassified Environment.log callers: {stems - retire._LOG_STEMS}")
+    ensure(stems <= outputs._LOG_STEMS, f"unclassified Environment.log callers: {stems - outputs._LOG_STEMS}")
 
 
 def _native_exact_log_ownership() -> None:
-    with sandbox_tree(FILES) as root, patch.object(retire.env, "filesystem", return_value="ext4"):
+    with sandbox_tree(FILES) as root, patch.object(outputs.env, "filesystem", return_value="ext4"):
         lane, logs = root / "build" / "lane-worker", root / "logs"
         lane.mkdir(parents=True)
         logs.mkdir()
         for name in ("model-build-worker.log", "model-build-worker.json", "model-build-fast-worker.log",
                      "model-build-fast-worker.json", "build-other-worker.log", "model-build-other-worker.log"):
             (logs / name).write_text(name, encoding="utf-8")
-        result = retire.retain_native("worker", str(lane), str(logs), "d" * 20,
+        result = outputs.retain_native("worker", str(lane), str(logs), "d" * 20,
                                       ["worker", "fast-worker", "other-worker"])
         saved = Path(str(result["archive"])) / "logs"
         ensure((saved / "model-build-worker.log").exists() and (saved / "model-build-worker.json").exists(),
@@ -698,7 +700,7 @@ def _native_exact_log_ownership() -> None:
 
 
 def _native_log_directories_and_companions() -> None:
-    with sandbox_tree(FILES) as root, patch.object(retire.env, "filesystem", return_value="ext4"):
+    with sandbox_tree(FILES) as root, patch.object(outputs.env, "filesystem", return_value="ext4"):
         lane, logs = root / "build" / "lane-worker", root / "logs"
         lane.mkdir(parents=True)
         relative = ["worker/composer-reference", "worker/copy-service", "worker/supervisor",
@@ -712,7 +714,7 @@ def _native_log_directories_and_companions() -> None:
                      "testrig-worker.log", "testrig-worker.trace", "testrig-worker.log.lock",
                      "sail-isla-provision-00-worker.log", "sail-isla-qualify-100-worker.log"):
             (logs / name).write_text(name, encoding="utf-8")
-        result = retire.retain_native("worker", str(lane), str(logs), "e" * 20)
+        result = outputs.retain_native("worker", str(lane), str(logs), "e" * 20)
         saved = Path(str(result["archive"])) / "logs"
         ensure(all((saved / name / "evidence.bin").read_bytes() == b"evidence" for name in relative),
                "all current log directory layouts retain their full contents")
@@ -724,7 +726,7 @@ def _native_log_directories_and_companions() -> None:
 
 
 def _native_log_locks_and_peer_directories() -> None:
-    with sandbox_tree(FILES) as root, patch.object(retire.env, "filesystem", return_value="ext4"):
+    with sandbox_tree(FILES) as root, patch.object(outputs.env, "filesystem", return_value="ext4"):
         lane, logs = root / "build" / "lane-worker", root / "logs"
         lane.mkdir(parents=True)
         logs.mkdir()
@@ -732,19 +734,19 @@ def _native_log_locks_and_peer_directories() -> None:
         lock.write_text("", encoding="utf-8")
         with lock.open() as handle:
             _hold(handle.fileno())
-            _refused(lambda: retire.retain_native("worker", str(lane), str(logs), "f" * 20), "lock is active")
+            _refused(lambda: outputs.retain_native("worker", str(lane), str(logs), "f" * 20), "lock is active")
         folder = logs / "worker" / "supervisor"
         folder.mkdir(parents=True)
         fd = os.open(folder, os.O_RDONLY)
         try:
             _hold(fd)
-            _refused(lambda: retire.retain_native("worker", str(lane), str(logs), "f" * 20), "lock is active")
+            _refused(lambda: outputs.retain_native("worker", str(lane), str(logs), "f" * 20), "lock is active")
         finally:
             os.close(fd)
         shared = logs / "sail-assist-worker"
         shared.mkdir()
         (shared / "evidence.bin").write_bytes(b"retain")
-        result = retire.retain_native("worker", str(lane), str(logs), "f" * 20,
+        result = outputs.retain_native("worker", str(lane), str(logs), "f" * 20,
                                       ["worker", "sail-assist-worker"])
         ensure((shared / "evidence.bin").exists() and "registered peer" in str(result["deferred"]),
                "a peer's nested log namespace protects an overlapping output directory")
@@ -753,29 +755,29 @@ def _native_log_locks_and_peer_directories() -> None:
 def _native_oracle_locks_of_every_edition() -> None:
     """A lane's oracle log is moved only while no oracle build holds its tree: the log's
     name says neither which Sail edition's checkout wrote it nor which oracle pin."""
-    with sandbox_tree(FILES) as root, patch.object(retire.env, "filesystem", return_value="ext4"):
+    with sandbox_tree(FILES) as root, patch.object(outputs.env, "filesystem", return_value="ext4"):
         build, logs = root / "build", root / "logs"
         lane = build / "lane-worker"
         lane.mkdir(parents=True)
         logs.mkdir()
         log = logs / "oracle-build-worker.log"
         log.write_text("oracle", encoding="utf-8")
-        family = retire.env.ORACLE_TREE.rsplit("-", 1)[0]
-        for edition, tree in (("sail-0.0.1", retire.env.ORACLE_TREE),
-                              (f"sail-{retire.env.SAIL_VERSION}", retire.env.ORACLE_TREE),
+        family = outputs.env.ORACLE_TREE.rsplit("-", 1)[0]
+        for edition, tree in (("sail-0.0.1", outputs.env.ORACLE_TREE),
+                              (f"sail-{outputs.env.SAIL_VERSION}", outputs.env.ORACLE_TREE),
                               ("sail-0.0.1", f"{family}-00000000"),
                               (".", f"{family}-00000000")):
-            lock = retire.env._lock_path(build / edition / tree)
+            lock = outputs.env._lock_path(build / edition / tree)
             lock.parent.mkdir(exist_ok=True)
             lock.write_text("", encoding="utf-8")
             with lock.open() as handle:
                 _hold(handle.fileno())
-                _refused(lambda: retire.retain_native("worker", str(lane), str(logs), "0a" * 10),
+                _refused(lambda: outputs.retain_native("worker", str(lane), str(logs), "0a" * 10),
                          "native output lock is active")
             ensure(log.exists() and lane.exists(),
                    f"an oracle build of {tree} under {edition} keeps the lane's log and "
                    "outputs in place")
-        result = retire.retain_native("worker", str(lane), str(logs), "0a" * 10)
+        result = outputs.retain_native("worker", str(lane), str(logs), "0a" * 10)
         saved = Path(str(result["archive"])) / "logs" / log.name
         ensure(saved.read_text(encoding="utf-8") == "oracle" and not log.exists(),
                "with no oracle build running, the lane's oracle log travels with it")
@@ -787,15 +789,15 @@ def _persistence_campaign_lock() -> None:
     `persistence.lock` the campaign holds in its corpus directory, and a finished one
     retires with its images and that lock. The stand-in emulator writes its image,
     attempts the retirement and returns no verdict, which ends the campaign."""
-    with sandbox_tree(FILES) as root, patch.object(retire.env, "filesystem", return_value="ext4"):
-        e = retire.env.Environment(TOOLS.parent, TOOLS.parent / "model", root / "build", root / "logs",
+    with sandbox_tree(FILES) as root, patch.object(outputs.env, "filesystem", return_value="ext4"):
+        e = outputs.env.Environment(TOOLS.parent, TOOLS.parent / "model", root / "build", root / "logs",
                                    "worker", 4, 4096, 2, 2)
         seen: list[str] = []
 
         def emulator(argv: list[str], **_: object) -> subprocess.CompletedProcess[str]:
             Path(argv[argv.index("--blkdev-image-create") + 1]).write_bytes(b"image")
             try:
-                retire.retain_native("worker", str(e.lane_root), str(root / "logs"), "3" * 20)
+                outputs.retain_native("worker", str(e.lane_root), str(root / "logs"), "3" * 20)
             except retire.RetirementError as exc:
                 seen.append(str(exc))
             return subprocess.CompletedProcess(argv, 1, "", "")
@@ -808,7 +810,7 @@ def _persistence_campaign_lock() -> None:
                    "the stand-in emulator's missing verdict ends the campaign")
         ensure(seen == [f"native output lock is active: {e.lane_root / 'corpus' / 'persistence.lock'}"],
                f"a retirement during the campaign refuses on its directory's lock, got {seen}")
-        result = retire.retain_native("worker", str(e.lane_root), str(root / "logs"), "3" * 20)
+        result = outputs.retain_native("worker", str(e.lane_root), str(root / "logs"), "3" * 20)
         saved = Path(str(result["archive"])) / "lane" / "corpus"
         ensure(len(list(saved.glob("persistence-*/durable.img"))) == 1
                and (saved / "persistence.lock").is_file() and not e.lane_root.exists(),
@@ -820,7 +822,7 @@ def _idealloc_build_lock() -> None:
     output, names the retirement does not select; a live candidate run is seen through
     the `<output>.lock` it holds beside that output from its build through its
     evidence, and a finished one retires."""
-    with sandbox_tree(FILES) as root, patch.object(retire.env, "filesystem", return_value="ext4"):
+    with sandbox_tree(FILES) as root, patch.object(outputs.env, "filesystem", return_value="ext4"):
         lane = root / "build" / "lane-worker"
         output = lane / "memory-planner-idealloc"
         checkout = root / "checkout"
@@ -850,7 +852,7 @@ def _idealloc_build_lock() -> None:
             with lock.open() as handle:
                 _hold(handle.fileno())
                 try:
-                    retire.retain_native("worker", str(lane), str(root / "logs"), "4" * 20)
+                    outputs.retain_native("worker", str(lane), str(root / "logs"), "4" * 20)
                 except retire.RetirementError as exc:
                     seen.append(str(exc))
             raise ValueError("the stand-in toolchain stops the build")
@@ -866,7 +868,7 @@ def _idealloc_build_lock() -> None:
             ensure(stopped, "the stand-in toolchain ends the build")
         ensure(seen == [f"native output lock is active: {lane / 'memory-planner-idealloc.lock'}"],
                f"a retirement during the build refuses on its output lock, got {seen}")
-        result = retire.retain_native("worker", str(lane), str(root / "logs"), "4" * 20)
+        result = outputs.retain_native("worker", str(lane), str(root / "logs"), "4" * 20)
         saved = Path(str(result["archive"])) / "lane" / "memory-planner-idealloc"
         ensure((saved / "target" / "release" / ".cargo-lock").exists() and not lane.exists(),
                "after the build the lane retires with its outputs")
@@ -887,7 +889,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 from vos import env
-from vos import fanout_retire as retire
+from vos import fanout_retire as outputs
+from vos.fanout_retire import retire
 
 root, limit = Path(sys.argv[1]).resolve(), int(sys.argv[2])
 build, logs = root / "build", root / "logs"
@@ -906,7 +909,7 @@ found = {"limit": resource.getrlimit(resource.RLIMIT_NOFILE)[0]}
 
 def outcome(name, batch):
     try:
-        retire.retain_native(name, str(build / f"lane-{name}"), str(logs), batch)
+        outputs.retain_native(name, str(build / f"lane-{name}"), str(logs), batch)
     except retire.RetirementError as exc:
         return f"refused: {exc}"
     except OSError as exc:
@@ -923,7 +926,7 @@ def free():
 # Positive control: a descriptor held on every directory of this lane exceeds the lowered limit.
 held = []
 try:
-    for path in [lane, *(path for path in retire._tree_safe(lane)
+    for path in [lane, *(path for path in outputs._tree_safe(lane)
                          if path.is_dir() or path.name.endswith(".lock"))]:
         held.append(os.open(path, os.O_RDONLY))
     found["control"] = "opened"
@@ -932,7 +935,7 @@ except OSError as exc:
 finally:
     for fd in held:
         os.close(fd)
-with patch.object(retire.env, "filesystem", return_value="ext4"):
+with patch.object(outputs.env, "filesystem", return_value="ext4"):
     handle = env.hold_lock(lane / "opam" / "package-0001" / "lib" / "cache", "a nested producer")
     found["nested"] = outcome("worker", "1" * 20)
     handle.close()
@@ -1380,9 +1383,9 @@ def _producer_lock_inventory() -> None:
     occurrence the scans cannot classify fails, as does any POSIX record lock, which a
     `flock` neither excludes nor is excluded by."""
     lock_files = {("vos/env.py", "_flock"), ("vos/env.py", "_unlock"),  # env._lock_path
-                  ("vos/cli/fanout.py", "_exclusive"),  # out/fanout/.lock, host side
+                  ("gitfanout/manager.py", "_exclusive"),  # out/fanout/.lock, host side
                   ("vos/openssl.py", "install"),  # <private prefix>/.install.lock
-                  ("vos/fanout_retire.py", "retain_native")}  # the retirement itself
+                  ("gitfanout/native.py", "move_locked")}  # the retirement itself
     directories = {("vos/cli/proofs.py", "_hold")}
     locks = _PythonLocks()
     campaign: ast.Module | None = None
@@ -1393,7 +1396,7 @@ def _producer_lock_inventory() -> None:
         if name == "vos/block_persistence.py":
             campaign = tree
     sites = locks.sites
-    ensure(directories | {("vos/env.py", "_flock"), ("vos/cli/fanout.py", "_exclusive")} <= sites,
+    ensure(directories | {("vos/env.py", "_flock"), ("gitfanout/manager.py", "_exclusive")} <= sites,
            f"precondition: the scan finds the known flock sites, got {sites}")
     ensure(sites <= lock_files | directories, f"unclassified flock sites: {sites - lock_files - directories}")
     ensure(not locks.records, f"unclassified POSIX record locks: {locks.records}")
@@ -1428,7 +1431,7 @@ def _producer_lock_inventory() -> None:
             patch.object(proofs_cli.proofenv, "lane_root", return_value=lane), \
             patch.object(proofs_cli.proofenv, "filesystem", return_value="ext4"):
         held = proofs_cli.workspace(Path("/nonexistent/checkout").resolve())
-    ensure(held.parent == lane and held.name in retire._DIRECTORY_LOCKS,
+    ensure(held.parent == lane and held.name in outputs._DIRECTORY_LOCKS,
            f"the proof workspace {held} must be a directory lock retirement holds")
     installers = 0
     for script in _checkout_sources((".sh",)):

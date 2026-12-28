@@ -15,7 +15,7 @@ from unittest.mock import patch
 
 from tests.harness import TOOLS, Case, ensure, sandbox_tree
 from vos import env
-from vos.cli import worktree
+from vos.cli.worktree import worktree
 
 # Each case writes only under the sandbox repositories and temporary directories it
 # creates, and patches only inside a `with`, so the cases share no state, and a sharded
@@ -193,7 +193,7 @@ def _git_dir_override() -> None:
         _commit(path, "different worker HEAD")
         before = [_git(where, "show-ref") for where in (root, foreign)]
         script = ("import sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]); "
-                  "from vos.cli import worktree; worktree.find_root = lambda: Path(sys.argv[2]); "
+                  "from vos.cli.worktree import worktree; worktree.find_root = lambda: Path(sys.argv[2]); "
                   "raise SystemExit(worktree.main(sys.argv[3:]))")
         for args in (["create", "blocked-lane", "--base", "HEAD"],
                      ["verify", str(path), "--base", base, "--exact"]):

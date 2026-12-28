@@ -10,10 +10,12 @@ from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
 
+from gitfanout.manager import _exclusive, _location
 from tests.fanout_fixture import commit, finish_args, fixture, git, init, refuses
 from tests.harness import Case, ensure
-from vos import ci_scope, fanout_ci, fanout_retire
+from vos import ci_scope, fanout_ci
 from vos.cli import fanout
+from vos.fanout_retire import retire as fanout_retire
 
 # Each case builds its own repository, remote and lane through fanout_fixture, so the
 # cases share no state, and a sharded run spreads them over every shard
@@ -27,18 +29,18 @@ def _roundtrip_and_handoff() -> None:
         git(lane, "add", "--", "worker.txt")
         head = commit(lane, "worker")
         state, path = init(root, lane)
-        ensure(fanout._load(path, root) == state, "journal round-trips")
-        fanout.integrate(root, state, path)
+        ensure(fanout.manager._load(path, root) == state, "journal round-trips")
+        fanout.manager.integrate(root, state, path)
         git(root, "merge-base", "--is-ancestor", head, "HEAD")
         ensure((root / "worker.txt").read_text(encoding="utf-8") == "landed\n",
                "worker changes reach integration")
         ensure(git(root, "log", "-1", "--format=%s") == "Merge work/worker: worker",
                "the merge subject names the lane and its work")
         revision = git(root, "rev-parse", "HEAD")
-        fanout.integrate(root, state, path)
+        fanout.manager.integrate(root, state, path)
         ensure(git(root, "rev-parse", "HEAD") == revision, "resume does not merge twice")
         commit(lane, "changed handoff")
-        refuses(lambda: fanout.integrate(root, state, path), "handoff changed")
+        refuses(lambda: fanout.manager.integrate(root, state, path), "handoff changed")
 
 
 def _conflict() -> None:
@@ -50,7 +52,7 @@ def _conflict() -> None:
         git(root, "add", "--", "README.md")
         commit(root, "integrator edit")
         state, path = init(root, lane)
-        refuses(lambda: fanout.integrate(root, state, path), "")
+        refuses(lambda: fanout.manager.integrate(root, state, path), "")
         ensure("UU README.md" in git(root, "status", "--porcelain"),
                "conflict left for integrator, never reset")
         ensure(lane.exists() and state["ci"] is None, "conflict neither dispatches nor retires")
@@ -58,30 +60,30 @@ def _conflict() -> None:
 
 def _paths_and_journal() -> None:
     with fixture() as (root, lane, _):
-        refuses(lambda: fanout._location(root, "../escape"), "portable")
+        refuses(lambda: _location(root, "../escape"), "portable")
         state, path = init(root, lane)
         refuses(lambda: init(root, lane), "already exists")
         value = dict(state)
         value["root"] = str(lane)
         path.write_text(json.dumps(value), encoding="utf-8")
-        refuses(lambda: fanout._load(path, root), "different integration")
+        refuses(lambda: fanout.manager._load(path, root), "different integration")
         fanout._save(path, state)
-        refuses(lambda: fanout._prepare(root, ["../outside"], "bad"), "individual file")
-        refuses(lambda: fanout._prepare(root, ["tools"], "bad"), "individual file")
-        refuses(lambda: fanout._prepare(root, ["README.md"], None), "together")
-        with fanout._exclusive(root):
+        refuses(lambda: fanout.manager._prepare(root, ["../outside"], "bad"), "individual file")
+        refuses(lambda: fanout.manager._prepare(root, ["tools"], "bad"), "individual file")
+        refuses(lambda: fanout.manager._prepare(root, ["README.md"], None), "together")
+        with _exclusive(root):
             refuses(lambda: _lock_again(root), "another fanout")
 
 
 def _lock_again(root: Path) -> None:
-    with fanout._exclusive(root):
+    with _exclusive(root):
         raise AssertionError("second lock must be refused")
 
 
 def _compatible_native_lock() -> None:
     """A worker with the earlier native lock must still exclude the current one."""
     with fixture() as (root, _, _):
-        lock = fanout._location(root, "lock").parent / ".lock"
+        lock = _location(root, "lock").parent / ".lock"
         lock.parent.mkdir(parents=True, exist_ok=True)
         lock.write_bytes(b"0")
         with lock.open("r+b") as peer:
@@ -92,14 +94,15 @@ def _compatible_native_lock() -> None:
                 import fcntl
                 fcntl.flock(peer.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
             refuses(lambda: _lock_again(root), "another fanout")
-        with patch.object(fanout, "lock_descriptor", side_effect=OSError("unavailable")):
+        lock_api = "msvcrt.locking" if sys.platform == "win32" else "fcntl.flock"
+        with patch(lock_api, side_effect=OSError("unavailable")):
             try:
                 _lock_again(root)
-            except OSError as error:
-                ensure(str(error) == "unavailable", "native failure must be reported")
+            except ValueError as error:
+                ensure(str(error.__cause__) == "unavailable", "native failure must be reported")
             else:
                 raise AssertionError("unavailable native locks must refuse integration")
-        with fanout._exclusive(root):
+        with _exclusive(root):
             refuses(lambda: _lock_again(root), "another fanout")
         ensure(lock.read_bytes() == b"0", "the lock must stay present and retain its contents")
 
@@ -108,7 +111,7 @@ def _explicit_commit() -> None:
     with fixture() as (root, _, _):
         (root / "deliverable.txt").write_text("new\n", encoding="utf-8")
         (root / "unrelated.txt").write_text("other session\n", encoding="utf-8")
-        refuses(lambda: fanout._prepare(root, ["deliverable.txt"], "deliver explicit file"),
+        refuses(lambda: fanout.manager._prepare(root, ["deliverable.txt"], "deliver explicit file"),
                  "uncommitted inputs")
         ensure(git(root, "show", "HEAD:deliverable.txt") == "new", "explicit path committed")
         ensure("?? unrelated.txt" in git(root, "status", "--porcelain"),
@@ -122,7 +125,7 @@ def _explicit_binary_commit() -> None:
         (root / "unrelated.txt").write_text("other session\n", encoding="utf-8")
         output = StringIO()
         with redirect_stdout(output):
-            refuses(lambda: fanout._prepare(root, ["evidence.gz"], "deliver binary file"),
+            refuses(lambda: fanout.manager._prepare(root, ["evidence.gz"], "deliver binary file"),
                      "uncommitted inputs")
         preview = output.getvalue()
         ensure(f"new binary file: evidence.gz ({len(payload)} bytes; "
@@ -158,32 +161,32 @@ def _reading_base_fixed_at_init() -> None:
                    f"a refused reading base {value!r} recorded a batch")
         state, path = init(root, lane, base)
         ensure(state["reading_base"] == base, "init fixes the reading base in the journal")
-        ensure(fanout._load(path, root) == state, "the reading base round-trips")
+        ensure(fanout.manager._load(path, root) == state, "the reading base round-trips")
         # A CI record must name the batch's reading base, or none where the batch has none.
         state["ci"] = fanout_ci.new_state("example/repo", "main", head, True)
         fanout._save(path, state)
-        refuses(lambda: fanout._load(path, root), "CI reading base differs")
+        refuses(lambda: fanout.manager._load(path, root), "CI reading base differs")
         state["ci"] = fanout_ci.new_state("example/repo", "main", head, True, base)
         fanout._save(path, state)
-        ensure(fanout._load(path, root) == state, "an agreeing CI record loads")
+        ensure(fanout.manager._load(path, root) == state, "an agreeing CI record loads")
     with fixture() as (root, lane, _):
         state, path = init(root, lane)
         ensure(state["reading_base"] is None, "without the option a batch names no reading base")
         # A journal without the field resumes with no reading base.
         legacy = {key: value for key, value in state.items() if key != "reading_base"}
         path.write_text(json.dumps(legacy), encoding="utf-8")
-        ensure(fanout._load(path, root).get("reading_base") is None,
+        ensure(fanout.manager._load(path, root).get("reading_base") is None,
                "a journal without the field names no reading base")
         for bad in ("A" * 40, "a" * 7, 5, ""):
             path.write_text(json.dumps({**legacy, "reading_base": bad}), encoding="utf-8")
-            refuses(lambda: fanout._load(path, root), "invalid reading base")
+            refuses(lambda: fanout.manager._load(path, root), "invalid reading base")
 
 
 def _dirty_handoff() -> None:
     with fixture() as (root, lane, _):
         state, path = init(root, lane)
         (lane / "uncommitted.txt").write_text("work in progress", encoding="utf-8")
-        refuses(lambda: fanout.integrate(root, state, path), "uncommitted inputs")
+        refuses(lambda: fanout.manager.integrate(root, state, path), "uncommitted inputs")
         ensure(state["status"] == "initialized", "dirty worker never enters integration")
 
 
@@ -192,10 +195,10 @@ def _local_revision_shape() -> None:
         state, path = init(root, lane)
         for bad in ("", "A" * 40, "a" * 7, 5, None):
             path.write_text(json.dumps({**state, "revision": bad}), encoding="utf-8")
-            refuses(lambda: fanout._load(path, root), "revision")
+            refuses(lambda: fanout.manager._load(path, root), "revision")
         revision = git(root, "rev-parse", "HEAD")
         path.write_text(json.dumps({**state, "revision": revision}), encoding="utf-8")
-        ensure(fanout._load(path, root).get("revision") == revision,
+        ensure(fanout.manager._load(path, root).get("revision") == revision,
                "the settled local revision is a full lowercase commit identity")
 
 
@@ -376,7 +379,7 @@ def _precompletion_surface_selectors() -> None:
         with (patch.object(fanout_retire, "_guest", return_value={}),
               patch.object(fanout, "_precompletion") as preparation,
               redirect_stdout(out)):
-            ensure(fanout.finish(root, state, path, finish_args()),
+            ensure(fanout.manager.finish(root, state, path, finish_args()),
                    "prose-only batch completes")
             preparation.assert_not_called()
         ensure("Prose-only changes: omit unchanged Python preparation checks" in out.getvalue(),
