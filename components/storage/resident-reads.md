@@ -471,7 +471,8 @@ withheld the system reply after the generation change. Before returning,
 this separate owner checked that retirement without the barrier left the
 predecessor bytes intact in quarantine.
 
-Adding `--reclaim` repeated the authenticated reads and the
+The retained `--reclaim` run used the native successor plaintext. It
+repeated the authenticated reads and the
 [physical sweep](#physical-sweep-of-both-resident-service-allocations)
 of both paired service allocations. The clean run scanned 1,659,456 bytes,
 cleared 14 tags and zeroed all 16,384 bytes before reuse. Omitting the
@@ -485,6 +486,41 @@ adapted assembly imports and the single-hart switcher. The installed PIO
 path, arbitrary tree shapes, real key installation, correspondence and
 the complete machine holder and writer inventory remain open. The signed
 development roster continues to use its original storage client.
+
+### Protected extent opening before resident admission
+
+The [authenticated command](#authenticated-successor-lookup-on-purecap)
+now gives each [client](test/resident_traffic_target.c) the successor's
+ciphertext. The [grant builder](../../tools/vos/storage_resident_join.py#_tree_inputs)
+withholds its plaintext and the separately calculated tag, nonce and
+associated data. The client calls the [typed extent reader](src/storage_publish.c)
+to look up the descriptor in the authenticated leaf, derive the nonce and
+associated data, open the extent and verify its content digest before publication.
+
+The [import adapter](test/resident_tree_target.c) packs a fixed request
+containing the tag, ciphertext, nonce and associated data. The
+[switcher](../../tools/vos/storage_resident_join.py#_edge) checks the
+caller, slot and length and narrows the grants to a read-only request and
+the exact reply span. The [crypto entry](test/resident_open_target.c)
+expands the selected public fixture key on its own stack and calls
+`vos_crypto_core_open`. The switcher clears the stack and activation
+frame before restoring the caller.
+
+The [observer](../../tools/vos/storage_resident_join.py#PairedObserver)
+expects one changed ciphertext byte before the intact request. It checks
+the request bytes, crypto verdict and all reply stores against the native
+exchange. Refusal must zero the crypto scratch reply and leave the reader's
+plaintext and length outputs untouched. Success must write the exact
+payload and length, then publish from that same buffer. The native
+publisher still supplies the opened tree node and the pinned predecessor.
+Production key installation and reading the installed device remain open.
+
+On the shared focused Sail build, both volumes refused the changed
+ciphertext and published the 39-byte successor on retry. The paired
+reads delivered the expected bytes without common stores. This run
+stopped at quarantine. The earlier sweep used the separate input layout
+described above.
+[Protected extent opening on both Sail volumes](../../docs/implementation/retained-evidence/q44-resident-open-20261228/manifest.json), SHA256 `3b08dbfe331c639a7995f0b2e27e6d6af93feb4347998390dac9ceb9a2c7e396`.
 
 ### Physical sweep of both resident service allocations
 

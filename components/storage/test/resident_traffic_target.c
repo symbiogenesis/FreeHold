@@ -8,7 +8,7 @@ _Static_assert(sizeof(((struct vos_resident_owner *)0)->sequence) == 16u, "paire
 #ifdef VOS_RESIDENT_TREE
 /* A separate owner holds an outstanding read across publication. Keep the
  * paired owner's closed backing undisturbed until the switcher reclaims it. */
-static int predecessor(struct service *s, const uint8_t *pair, int user)
+static int predecessor(struct service *s, const uint8_t *pair, const uint8_t *payload, int user)
 {
     struct vos_resident_owner previous;
     struct vos_resident_handle handle;
@@ -28,7 +28,7 @@ static int predecessor(struct service *s, const uint8_t *pair, int user)
                             1u, 10u, &handle) ||
         !vos_resident_begin(&previous, &handle, next->domain, 0u, handle.length, 2u, &sequence)) return 0;
     if (!user) vos_resident_generation(&previous, 3u);
-    if (!vos_resident_replace(&previous, next, pair + ROW_BYTES, PAYLOAD_BYTES)) return 0;
+    if (!vos_resident_replace(&previous, next, payload, PAYLOAD_BYTES)) return 0;
     size_t length = 999u;
     s->output[0] = 0xa5u;
     if (vos_resident_complete(&previous, &handle, next->domain, sequence, 3u,
@@ -47,7 +47,7 @@ static int predecessor(struct service *s, const uint8_t *pair, int user)
 }
 #endif
 
-static int receive(struct service *s, const struct vos_resident_handle *h,
+static int receive(struct service *s, const uint8_t *payload, const struct vos_resident_handle *h,
                    uint64_t sequence, uint64_t now, size_t offset, size_t count, int expected)
 {
     size_t copied = 999u;
@@ -58,7 +58,7 @@ static int receive(struct service *s, const struct vos_resident_handle *h,
     if (ok != expected) return 0;
     if (!ok) return copied == 999u && s->output[0] == 0xa5u;
     return copied == count && !s->owner.pending[h->holder].active &&
-           equal_bytes_ct(s->output, s->core.pair + ROW_BYTES + h->start + offset, count);
+           equal_bytes_ct(s->output, payload + h->start + offset, count);
 }
 
 static int run_pair(const uint8_t *pair, uint32_t slot, struct service *s,
@@ -106,8 +106,26 @@ static int run_pair(const uint8_t *pair, uint32_t slot, struct service *s,
     r->identity.kind = slot == VOS_CRYPTO_DOMAIN_USER ? VOS_RESIDENT_USER : VOS_RESIDENT_SYSTEM;
     copy_bytes(r->identity.root, row + ROOT, 32u);
     struct vos_resident_owner *owner = &s->owner;
+    const uint8_t *payload = row;
+#ifdef VOS_RESIDENT_TREE
+    store->key_epoch = 1u;
+    uint8_t opened[PAYLOAD_BYTES];
+    uint8_t damaged[PAYLOAD_BYTES];
+    copy_bytes(damaged, row + CIPHER, PAYLOAD_BYTES);
+    damaged[0] ^= 1u;
+    for (size_t i = 0u; i < sizeof(opened); ++i) opened[i] = 0xa5u;
+    size_t length = 999u;
+    if (vos_storage_typed_read_extent(store, domain, &r->key, damaged, sizeof(damaged),
+                                      opened, sizeof(opened), &length) || length != 999u) return 19;
+    for (size_t i = 0u; i < sizeof(opened); ++i)
+        if (opened[i] != 0xa5u) return 20;
+    if (!vos_storage_typed_read_extent(store, domain, &r->key, row + CIPHER, PAYLOAD_BYTES,
+                                       opened, sizeof(opened), &length) ||
+        length != PAYLOAD_BYTES) return 21;
+    payload = opened;
+#endif
     if (!vos_resident_init(owner, 1u, 3u, 99u) ||
-        !vos_resident_publish(owner, &r->identity, row, r->length)) return 2;
+        !vos_resident_publish(owner, &r->identity, payload, r->length)) return 2;
     for (uint32_t i = 0u; i < 2u; ++i) {
         if (!vos_resident_admit(owner, i, domain, &r->identity, i, r->length - i,
                                 1u, 10u, &s->handle[i])) return 3;
@@ -129,7 +147,7 @@ static int run_pair(const uint8_t *pair, uint32_t slot, struct service *s,
             const uint32_t i = 1u - j;
             const struct vos_resident_handle *h = &s->handle[i];
             const size_t count = round == 0u ? h->length : 2u - round;
-            if (!receive(s, h, seq[i], 2u + round, h->length - count, count, 1)) return 7;
+            if (!receive(s, payload, h, seq[i], 2u + round, h->length - count, count, 1)) return 7;
         }
     }
     if (!read_window(start, end, cgetaddr(s->output), slot, 0u)) return 8;
@@ -141,7 +159,7 @@ static int run_pair(const uint8_t *pair, uint32_t slot, struct service *s,
     const struct vos_resident_handle *peer = &s->handle[1];
     const struct vos_resident_handle old = s->handle[0];
     vos_resident_grants(owner, 2u);
-    if (!receive(s, &old, seq[0], 6u, 0u, 1u, 0) ||
+    if (!receive(s, payload, &old, seq[0], 6u, 0u, 1u, 0) ||
         vos_resident_renew(owner, &old, domain, 6u, 15u) ||
         !vos_resident_renew(owner, peer, domain, 6u, 15u) ||
         vos_resident_renew(owner, peer, domain, 6u, 16u)) return 10;
@@ -152,29 +170,29 @@ static int run_pair(const uint8_t *pair, uint32_t slot, struct service *s,
                             7u, 16u, &s->handle[0]) || s->handle[0].token <= old.token ||
         !vos_resident_begin(owner, &s->handle[0], domain, 0u, 1u, 8u, &seq[0]) ||
         seq[0] != 5u || vos_resident_close(owner, &old, domain) ||
-        !receive(s, &old, seq[0], 8u, 0u, 1u, 0)) return 12;
+        !receive(s, payload, &old, seq[0], 8u, 0u, 1u, 0)) return 12;
     owner->common.backing[0].bytes[0] ^= 1u;
-    if (!receive(s, peer, seq[1], 10u, 0u, 1u, 0)) return 13;
+    if (!receive(s, payload, peer, seq[1], 10u, 0u, 1u, 0)) return 13;
     owner->common.backing[0].bytes[0] ^= 1u;
 #ifdef VOS_RESIDENT_TREE
     /* Neither change affects the requested key or its returned bytes.
      * The first changes a manifest digest, the second its neighbor's tag. */
     store->active_checkpoint_bytes[184] ^= 1u;
-    if (!receive(s, peer, seq[1], 10u, 0u, 1u, 0)) return 16;
+    if (!receive(s, payload, peer, seq[1], 10u, 0u, 1u, 0)) return 16;
     store->active_checkpoint_bytes[184] ^= 1u;
     block[VOS_NODE_HEADER_BYTES + VOS_STORAGE_TYPED_KEY_BYTES + 48u] ^= 1u;
-    if (!receive(s, peer, seq[1], 10u, 0u, 1u, 0)) return 17;
+    if (!receive(s, payload, peer, seq[1], 10u, 0u, 1u, 0)) return 17;
     block[VOS_NODE_HEADER_BYTES + VOS_STORAGE_TYPED_KEY_BYTES + 48u] ^= 1u;
 #endif
-    if (!receive(s, peer, seq[1], 11u, 0u, 1u, 1) ||
+    if (!receive(s, payload, peer, seq[1], 11u, 0u, 1u, 1) ||
         !vos_resident_begin(owner, peer, domain, 0u, 0u, 12u, &seq[1]) ||
-        !receive(s, peer, seq[1], 15u, 0u, 0u, 0)) return 14;
+        !receive(s, payload, peer, seq[1], 15u, 0u, 0u, 0)) return 14;
     if (!vos_resident_crash(owner, 2u) || owner->pending[0].active || owner->pending[1].active ||
-        !receive(s, &s->handle[0], seq[0], 15u, 0u, 1u, 0) ||
+        !receive(s, payload, &s->handle[0], seq[0], 15u, 0u, 1u, 0) ||
         vos_resident_retire(owner, 0) || !owner->common.backing[0].occupied ||
-        !equal_bytes_ct(owner->common.backing[0].bytes, row, PAYLOAD_BYTES)) return 15;
+        !equal_bytes_ct(owner->common.backing[0].bytes, payload, PAYLOAD_BYTES)) return 15;
 #ifdef VOS_RESIDENT_TREE
-    if (!predecessor(s, pair, slot == VOS_CRYPTO_DOMAIN_USER)) return 18;
+    if (!predecessor(s, pair, payload, slot == VOS_CRYPTO_DOMAIN_USER)) return 18;
 #endif
     return 0;
 }

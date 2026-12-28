@@ -13,6 +13,7 @@ from vos.storage_target_join import EXCHANGE
 
 BLOCK = 320
 CHECKPOINT = 348
+OPEN_REQUEST = 16 + 39 + 12 + 56
 _INCLUDE = ("components/storage/include", "kernel/include", "components/supervisor/include")
 _SOURCES = ("node_image", "tree_image", "tree_update", "typed_tree", "resident_scalar", "crypto_core",
             "storage_publish", "storage_typed_device", "storage_pio", "typed_entry", "storage_typed_pio",
@@ -33,6 +34,7 @@ def inputs(root: Path) -> list[Path]:
         *_sources(root),
         *(path for folder in (*_INCLUDE, "components/storage/host") for path in (root / folder).glob("*.h")),
         root / "components/storage/test/resident_tree_target.c",
+        root / "components/storage/test/resident_open_target.c",
         root / "components/storage/test/resident_verify_import.s",
         root / "tools/vos/storage_resident_tree.py",
     ]
@@ -43,10 +45,11 @@ def provision(core: bytes, trees: tuple[bytes, ...], rows: tuple[bytes, ...]) ->
     if len(trees) != 2 or len(rows) != 4:
         raise ValueError("both domain trees and all resident rows required")
     slots = bytearray(core)
+    master = bytes.fromhex("57190e").ljust(32, b"\0")
     for slot, tree in enumerate(trees):
         pos = slot * 384
         domain_epoch = core[pos + 8:pos + 24]
-        key = hmac.digest(bytes.fromhex("57190e").ljust(32, b"\0"), b"VOSCMIT1" + domain_epoch, "sha256")
+        key = hmac.digest(master, b"VOSCMIT1" + domain_epoch, "sha256")
         checkpoint, block = tree[:CHECKPOINT], tree[CHECKPOINT:]
         if (len(block) != BLOCK or checkpoint[16:32] != domain_epoch
                 or hmac.digest(key, checkpoint, "sha256") != rows[2 * slot + 1][164:196]):
@@ -55,6 +58,7 @@ def provision(core: bytes, trees: tuple[bytes, ...], rows: tuple[bytes, ...]) ->
         if hmac.digest(core[pos + 56:pos + 88], message, "sha256") != checkpoint[120:152]:
             raise ValueError("wrong native successor root block")
         slots[pos + 88:pos + 120] = key
+        slots[pos + 24:pos + 56] = hmac.digest(master, b"VOSAEAD1" + domain_epoch, "sha256")
     return bytes(slots)
 
 

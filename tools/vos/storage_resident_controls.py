@@ -29,7 +29,7 @@ def _control(work: Path, case: str, product: resident.Product, simulator: Path, 
     identity = receipts.digest(elf)
     log = work / "control.log"
     refusal = case in ("slot", "length", "output")
-    limit = "30000000" if product.trees else "8000000"
+    limit = "48000000" if product.trees else "8000000"
     args = [str(simulator), "--config", str(profile), "--inst-limit", limit, "--trace-commit", str(elf)]
     with log.open("wb") as output:
         process = subprocess.run(args, cwd=work, stdout=output, stderr=subprocess.STDOUT, timeout=600, check=False)
@@ -146,7 +146,7 @@ def run(root: Path, work: Path, compiler: Path, simulator: Path, receipt: Path,
     if authenticated:
         trees, native = storage_resident_tree.publish(root, work)
         extra = {"native": native, "tree_sha256": [receipts.digest_bytes(tree) for tree in trees],
-                 "retained_q39_lock": True, "target_device_open": False}
+                 "retained_q39_lock": True, "target_device_open": False, "protected_extent_open": True}
         # The client exercises both authentication failures and a clean retry on the same pending read.
         names = ("clean",)
     if reclaim:
@@ -168,7 +168,7 @@ def run(root: Path, work: Path, compiler: Path, simulator: Path, receipt: Path,
     if reclaim:
         scope = "paired readers through physical reuse of both service grants"
     if authenticated:
-        scope += " with protected checkpoint and root verification and target typed lookup"
+        scope += " with protected checkpoint, root verification, extent open and target typed lookup"
     return {**extra, "scope": scope, "inputs": bound,
             "compiler": producer[0], "simulator_sha256": sim, "build_receipt_sha256": build,
             "cases": cases, "native_successor_lookup": not authenticated, "production_admission": False}
