@@ -626,6 +626,18 @@ def _install_over(standing: Callable[[Path], None] | None,
         return _Installed(code, record, commands, toolchains.called)
 
 
+def _sail_archive() -> None:
+    with (tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, OPAMROOT="original"),
+          patch.object(bootstrap.opam_client, "install"),
+          patch.object(bootstrap, "initialize_repositories", return_value=("kept", [])),
+          patch.object(bootstrap.opam_client, "prepare_menhir") as prepare,
+          patch.object(bootstrap, "install_toolchains"), patch.object(bootstrap.receipts, "digest")):
+        root = Path(directory)
+        bootstrap.install_layers(root, 2, io.StringIO(), ("sail", "rocq"), {})
+        sail = root / bootstrap.OPAM_ROOTS["sail"]
+        prepare.assert_called_once_with(sail / "download-cache", sail / "repo")
+
+
 def _repository_state_is_recorded() -> None:
     run = _install_over(None)
     ensure(run.code == 0 and run.installed, f"the fixture installs, got {run.record}")
@@ -752,6 +764,7 @@ def cases() -> list[Case]:
         Case("opam reads of the private root decline its questions", _opam_reads_decline),
         Case("failed process remains failure", _failed_child_remains_failure),
         Case("private solver precedes Sail startup", _solver_available_before_sail),
+        Case("only the Sail layer needs the mirrored Menhir archive", _sail_archive),
         Case("selected toolchains alone are installed", _selected_toolchains_only),
         Case("failed Sail probe stops subsequent builds", _sail_probe_failure_stops_remaining_builds),
         Case("foreign directory not adopted", _foreign_directory_is_not_adopted),

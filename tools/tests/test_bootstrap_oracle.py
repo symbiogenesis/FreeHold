@@ -155,6 +155,8 @@ def _archive_recovery() -> None:
         compress.return_value = subprocess.CompletedProcess([], 0, stdout=module)
         _, _, published = oracle_archives.prepare(cache, root)
         ensure(published.read_bytes() == module, "publish the byte-exact original")
+        with patch.object(receipts, "download", side_effect=lambda url, target, expected: target.write_bytes(b"drift")):
+            _refuse(lambda: opam_client.prepare_menhir(cache, root), "cached Menhir")
         published.write_bytes(b"changed")
         _refuse(lambda: oracle_archives.prepare(cache, root), "cached WasmCert")
 
