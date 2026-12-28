@@ -561,6 +561,9 @@ class SailSupportCensusTests(unittest.TestCase):
         candidate = copy.deepcopy(value)
         candidate["modules"][0]["signature"]["field_count"] = 1.0
         fixtures.append(candidate)
+        candidate = copy.deepcopy(value)
+        candidate["modules"][0]["signature"]["field_count"] = 1.5
+        fixtures.append(candidate)
         mutations = [lambda item: item["roots"][0]["native_path"].update(tag=None),
                      lambda item: item["modules"][0].update(parent_field_id=False),
                      lambda item: item["resolvers"][0]["module_effects"][0].update(is_alias=1),
@@ -578,7 +581,10 @@ class SailSupportCensusTests(unittest.TestCase):
                     accepted = False
                 else:
                     accepted = True
-                self.assertEqual(accepted, oracle.is_valid(fixture))
+                expected = oracle.is_valid(fixture)
+                # A successful diagnostic retry would mask a false native rejection.
+                self.assertEqual(_ADAPTER["_DEFAULT_RS_VALIDATOR"].is_valid(fixture), expected)
+                self.assertEqual(accepted, expected)
         # A new schema construct is a refusal until this strict reader is extended.
         changed_schema = copy.deepcopy(_SCHEMA)
         changed_schema["$defs"]["term"]["unevaluatedProperties"] = False

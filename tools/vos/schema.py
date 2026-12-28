@@ -17,21 +17,32 @@ if TYPE_CHECKING:
 
 
 _DRAFT = "https://json-schema.org/draft/2020-12/schema"
+_ROOT_DRAFTS = {
+    _DRAFT, "https://json-schema.org/draft/2019-09/schema",
+    "http://json-schema.org/draft-07/schema#", "http://json-schema.org/draft-06/schema#",
+    "http://json-schema.org/draft-04/schema#",
+}
 _PLAIN_SCALARS = {bool, int, str, type(None)}
-_PYTHON_KEYWORDS = {"$dynamicRef", "$recursiveRef", "patternProperties"}
+_PYTHON_KEYWORDS = {"$recursiveRef", "patternProperties"}
 
 
 def _is_integer(checker: object, value: object) -> bool:
     return type(value) is int
 
 
-def _compiled_domain(value: object, *, schema: bool = False) -> bool:
-    """Use the compiled engine for plain, acyclic JSON without floating-point semantics."""
+def _compiled_domain(value: object, *, schema: bool = False, integral_floats: bool = False) -> bool:
+    """Keep non-JSON values, ambiguous numbers and mixed dialects on the Python path."""
     stack = [value]
     seen: set[int] = set()
     while stack:
         current = stack.pop()
         if type(current) in _PLAIN_SCALARS:
+            continue
+        if type(current) is float:
+            # Keep decimal constraints (especially multipleOf) in Python. With integer
+            # constraints, only a whole float can satisfy a mathematical integer test.
+            if schema or not abs(current) < 2**53 or (current.is_integer() and not integral_floats):
+                return False
             continue
         if id(current) in seen:
             if schema:  # Serialization checks cycles in schemas separately.
@@ -41,9 +52,12 @@ def _compiled_domain(value: object, *, schema: bool = False) -> bool:
         if type(current) is dict:
             if any(type(key) is not str for key in current):
                 return False
-            if schema and (current.get("$schema", _DRAFT) != _DRAFT
-                           or not _PYTHON_KEYWORDS.isdisjoint(current)):
+            if schema and not _PYTHON_KEYWORDS.isdisjoint(current):
                 return False
+            if schema and "$schema" in current:
+                draft = current["$schema"]
+                if current is not value or type(draft) is not str or draft not in _ROOT_DRAFTS:
+                    return False
             # The compiled meta-schema does not check regex syntax in unused
             # definitions. Defer ambiguous strings to the Python schema check.
             if schema and isinstance(pattern := current.get("pattern"), str):
@@ -72,36 +86,46 @@ class _PythonPattern:
 
 
 @lru_cache(maxsize=64)
-def _compile(raw: str) -> CompiledValidator | None:
-    from jsonschema_rs import Draft202012Validator, ValidationError
+def _compile(raw: str, *, select_draft: bool) -> CompiledValidator | None:
+    from jsonschema_rs import Draft202012Validator, ReferencingError, validator_for
 
     try:
-        return Draft202012Validator(raw, offline=True, validate_formats=False,
-                                    keywords={"pattern": _PythonPattern})
-    except (ValidationError, TypeError, ValueError, OverflowError, RecursionError, re.PatternError):
+        # Strict readers bind a 2020-12 root even for older editor schemas. Sail
+        # follows the declared draft. The policy is part of the compilation key.
+        bind = validator_for if select_draft else Draft202012Validator
+        return bind(raw, offline=True, validate_formats=False, keywords={"pattern": _PythonPattern})
+    except (ReferencingError, TypeError, ValueError, OverflowError, RecursionError, re.PatternError):
         # The compilation can reject a schema with a reference that Python only
         # resolves when reached, or a construct Python accepts in its own dialect.
         return None
 
 
-def _compiled_validator(schema: Mapping[str, Any] | bool) -> CompiledValidator | None:
+def _compiled_validator(schema: Mapping[str, Any] | bool, *,
+                        select_draft: bool = False) -> CompiledValidator | None:
     if type(schema) not in (dict, bool) or not _compiled_domain(schema, schema=True):
         return None
     try:
         raw = json.dumps(schema, allow_nan=False, separators=(",", ":"))
     except (TypeError, ValueError, RecursionError):
         return None
-    return _compile(raw)
+    return _compile(raw, select_draft=select_draft)
 
 
-def _accepted(compiled: CompiledValidator | None, instance: object) -> bool:
-    if compiled is None or not _compiled_domain(instance):
-        return False
+def _native_verdict(compiled: CompiledValidator | None, instance: object, *,
+                    integral_floats: bool = False) -> bool | None:
+    """Return None when the caller needs a compatibility decision."""
+    if compiled is None or not _compiled_domain(instance, integral_floats=integral_floats):
+        return None
     try:
         return compiled.is_valid(instance)
     except (TypeError, ValueError, OverflowError, RecursionError):
         # Python also supports data the native binding cannot represent.
-        return False
+        return None
+
+
+def _accepted(compiled: CompiledValidator | None, instance: object) -> bool:
+    """Draft-selected readers need Python diagnostics after a native rejection."""
+    return _native_verdict(compiled, instance, integral_floats=True) is True
 
 
 @cache
@@ -140,14 +164,18 @@ class Validator:
     def _fallback(self) -> PythonValidator:
         return _python_validator(self._schema)
 
+    @property
+    def _python(self) -> PythonValidator:
+        return self._fallback if self._owned else _python_validator(self._schema)
+
     def iter_errors(self, instance: object) -> Iterator[ValidationError]:
-        if _accepted(self._compiled, instance):
+        if _native_verdict(self._compiled, instance):
             return iter(())
-        validator = self._fallback if self._owned else _python_validator(self._schema)
-        return iter(validator.iter_errors(instance))
+        return iter(self._python.iter_errors(instance))
 
     def is_valid(self, instance: object) -> bool:
-        return next(self.iter_errors(instance), None) is None
+        verdict = _native_verdict(self._compiled, instance)
+        return self._python.is_valid(instance) if verdict is None else verdict
 
 
 def strict_integer_validator(schema: Mapping[str, Any] | bool, *,
@@ -158,7 +186,7 @@ def strict_integer_validator(schema: Mapping[str, Any] | bool, *,
 
 def config_errors(schema: Mapping[str, Any] | bool, instance: object) -> Iterator[ValidationError]:
     """Sail selects its own draft and allows integral floats in modern drafts."""
-    if _accepted(_compiled_validator(schema), instance):
+    if _accepted(_compiled_validator(schema, select_draft=True), instance):
         return iter(())
     from jsonschema.validators import validator_for
     from referencing import Registry

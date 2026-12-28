@@ -78,9 +78,9 @@ _COPY_MODEL_REFRESH: Final[dict[str, tuple[str | None, str]]] = {
 }
 _COPY_PYTHON_REFRESH: Final = {
     toolenv.PROJECT: ("93ba42de31dc5b6d6e59d115ef1e939ef6d3384c5e317b270fcbc824a7763d74",
-                      "bf14622d49d16ac9134e5c5fbcd765e83dbc38b41cd44f18f16fb6c4f78f4d8c"),
+                      "9e023c132aa3076179c6132a460b8bdfdb61aa1df2ad917e67aa95370c753dce"),
     toolenv.LOCK: ("9256c26902bbcfc59cb0524463256926870cf65e5ad24f9bfacd03a784766d61",
-                   "bfd591892a4e569cd036ec5b0cb60baf00369c63598792a321eddb5f61c9426e"),
+                   "c83b6f85a03ba9febb0cf69d3c72eaa505df4f3c29d87ee8e5091d65b54c20d2"),
 }
 
 

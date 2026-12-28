@@ -15,7 +15,9 @@ from tests.harness import Case, ensure, run_generated
 from vos.schema import (
     _compiled_authored_schema,
     _compiled_domain,
+    _compiled_validator,
     _python_validator,
+    config_errors,
     strict_integer_validator,
     validate,
 )
@@ -76,11 +78,12 @@ def _lazy_import() -> None:
     ensure(done.returncode == 0, f"schema helper eagerly loads jsonschema: {done.stderr}")
 
 
-def _native_only_acceptance() -> None:
+def _native_decisions() -> None:
     """Exercise checked, mutable, authored and Sail schemas in a clean interpreter."""
     code = r"""
 import json
 import sys
+import tomllib
 from pathlib import Path
 from vos import devtools, schema
 
@@ -89,8 +92,15 @@ for owned in (True, False):
     bound = schema.strict_integer_validator(policy, check_schema=True, owned=owned)
     if not bound.is_valid("\u00e9"):
         raise AssertionError("lost local reference or Python regex policy")
-if list(schema.config_errors({"type": "integer"}, 1)):
-    raise AssertionError("valid configuration rejected")
+    if bound.is_valid("-"):
+        raise AssertionError("a native rejection needs no diagnostic retry")
+if list(schema.config_errors({"type": "integer"}, 1.0)):
+    raise AssertionError("valid whole-valued configuration rejected")
+if list(schema.strict_integer_validator({"type": "number"}).iter_errors(3.5)):
+    raise AssertionError("valid fractional value rejected")
+for name in ("ruff", "ty"):
+    settings = tomllib.loads(Path(f"tools/{name}.toml").read_text(encoding="utf-8"))
+    schema.validate(Path(f"tools/{name}-config.schema.json"), settings)
 schema.validate(Path(devtools.SCHEMA), json.loads(Path(devtools.DATA).read_bytes()))
 if "jsonschema_rs" not in sys.modules or {"jsonschema", "referencing"}.intersection(sys.modules):
     raise AssertionError("ordinary validation must load only the compiled validator")
@@ -102,6 +112,29 @@ if len(errors) != 1 or errors[0].json_path != "$" or "jsonschema" not in sys.mod
     done = subprocess.run([sys.executable, "-c", code], cwd=root, capture_output=True,
                           text=True, check=False, env={**os.environ, "PYTHONPATH": str(root / "tools")})
     ensure(done.returncode == 0, f"unexpected validation engine: {done.stderr}")
+
+
+def _draft_selection() -> None:
+    # Bind the same bytes under both policies in both orders. A cache keyed
+    # only by schema text can silently lose a sibling of a Draft 7 reference.
+    for first in (True, False):
+        policy = {"$schema": "http://json-schema.org/draft-07/schema#",
+                  "title": str(first), "definitions": {"text": {"type": "string"}},
+                  "$ref": "#/definitions/text", "maxLength": 1}
+        for select in (first, not first, first):
+            compiled = _compiled_validator(policy, select_draft=select)
+            ensure(compiled is not None and compiled.is_valid("ab") == select,
+                   "wrong root draft in the compiled cache")
+        ensure(not list(config_errors(policy, "ab"))
+               and not strict_integer_validator(policy).is_valid("ab"),
+               "the two readers must bind distinct root policies")
+    for draft in ("04", "06", "07"):
+        declared = {"$schema": f"http://json-schema.org/draft-{draft}/schema#",
+                    "type": "integer"}
+        compiled = _compiled_validator(declared, select_draft=True)
+        ensure(compiled is not None and compiled.is_valid(1.0) == (draft != "04")
+               and bool(list(config_errors(declared, 1.0))) == (draft == "04"),
+               f"Draft {draft} integer semantics changed")
 
 
 def _python_values_and_patterns() -> None:
@@ -117,6 +150,14 @@ def _python_values_and_patterns() -> None:
     for value in ([shared, shared], cyclic, Array(), Integer(1)):
         ensure(not _compiled_domain(value), "non-plain or repeated data reached native conversion")
     fixtures: list[tuple[dict[str, object], object, bool]] = [
+        ({"type": "number"}, 3.5, True),
+        ({"type": "integer"}, 3.5, False),
+        ({"not": {"type": "integer"}}, 1.0, True),
+        ({"oneOf": [{"type": "integer"}, {"type": "number"}]}, 1.0, True),
+        ({"uniqueItems": True}, [0, 0.0], False),
+        ({"const": 0}, 5e-324, False),
+        ({"multipleOf": 1}, 5e-324, False),
+        ({"minimum": 2**53 + 1}, float(2**53), False),
         ({"minimum": 2**53 + 1}, 2**53, False),
         ({"minimum": 2**53 + 1}, 2**53 + 1, True),
         ({"type": "integer", "minimum": 2**128}, 2**128, True),
@@ -162,6 +203,16 @@ def _python_values_and_patterns() -> None:
 
 
 def _reference_policy() -> None:
+    # Even when neither branch exists, Python evaluates the condition.
+    condition_only = {"if": {"$ref": "https://example.invalid/outside"}}
+    ensure(_compiled_validator(condition_only) is None, "ignored an unresolved if reference")
+    try:
+        strict_integer_validator(condition_only).is_valid("resolve")
+    except Unresolvable:
+        pass
+    else:
+        raise AssertionError("unresolved condition did not reach the offline reader")
+
     for branch, active in (("then", True), ("else", False)):
         external = {"$ref": "https://example.invalid/outside"}
         ensure(strict_integer_validator({branch: external}).is_valid("resolve"),
@@ -226,13 +277,16 @@ def _reference_comparisons() -> None:
 
     draft7 = "http://json-schema.org/draft-07/schema#"
     compare({"$schema": draft7, "$defs": {"text": {"type": "string"}},
-             "$ref": "#/$defs/text", "maxLength": 1}, ["a"], ["ab", 0], native=False)
+             "$ref": "#/$defs/text", "maxLength": 1}, ["a"], ["ab", 0], native=True)
     compare({"$defs": {"items": {"$schema": draft7, "type": "array",
                                  "contains": {"type": "integer"}, "minContains": 2}},
              "$ref": "#/$defs/items"}, [[1]], [["x"]], native=False)
     compare({"$dynamicAnchor": "node", "type": "object", "properties": {
         "count": {"type": "integer"}, "child": {"$dynamicRef": "#node"}}},
-        [{"child": {"count": 1}}], [{"child": {"count": 1.0}}, {"child": 1}], native=False)
+        [{"child": {"count": 1}}], [{"child": {"count": 1.0}}, {"child": 1}], native=True)
+    compare({"$id": "https://example.invalid/base/", "$defs": {
+        "target": {"$id": "nested/", "$dynamicAnchor": "value", "type": "integer"}},
+        "$dynamicRef": "nested/#value"}, [1], [False, "abc", 1.0], native=True)
     # The caller binds a 2020-12 root and ignores the older recursive keyword.
     compare({"$schema": "https://json-schema.org/draft/2019-09/schema", "type": "object",
              "properties": {"child": {"$recursiveRef": "#"}}},
@@ -269,6 +323,27 @@ def _generated_comparisons() -> None:
                        f"schema {rule!r} returned {observed!r}, expected {expected!r}")
 
     run_generated(compare, max_examples=64)
+
+
+def _numeric_boundaries() -> None:
+    from math import nextafter
+
+    from jsonschema import Draft202012Validator
+    from referencing import Registry
+
+    values = (0.0, -0.0, 1.0, -1.0, 3.5, 5e-324, -5e-324, nextafter(1.0, 0.0),
+              nextafter(1.0, 2.0), 2**52 - 0.5, float(2**53 - 1), float(2**53))
+    for keyword in ("const", "minimum", "exclusiveMaximum", "multipleOf"):
+        for number in (1, 3, 2**53 + 1, 2**128):
+            # Negation turns an incorrect native rejection into a false acceptance.
+            for policy in ({keyword: number}, {"not": {keyword: number}}):
+                strict = strict_integer_validator(policy, owned=True)
+                oracle = Draft202012Validator(policy, registry=Registry())
+                for value in values:
+                    expected = oracle.is_valid(value)
+                    ensure(strict.is_valid(value) == expected
+                           and (not list(config_errors(policy, value))) == expected,
+                           f"numeric decision changed for {policy!r} on {value!r}")
 
 
 def _edited_subschema() -> None:
@@ -378,6 +453,7 @@ def _authored_acceleration() -> None:
 
 def cases() -> list[Case]:
     return [Case("generated-strict-integer-values", _integer_values),
+            Case("compiled-number-boundaries", _numeric_boundaries),
             Case("generated-schema-verdicts-and-ordered-diagnostics", _generated_comparisons),
             Case("caller-schema-policy-and-diagnostics", _caller_schema_policy),
             Case("python-values-and-patterns", _python_values_and_patterns),
@@ -387,4 +463,5 @@ def cases() -> list[Case]:
             Case("authored-schema-refusals", _authored_schema),
             Case("authored-native-validation-retains-constraints", _authored_acceleration),
             Case("lazy-jsonschema-import", _lazy_import),
-            Case("native-only-acceptance", _native_only_acceptance)]
+            Case("compiled-root-draft-selection", _draft_selection),
+            Case("native-decisions-before-diagnostics", _native_decisions)]

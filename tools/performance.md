@@ -225,9 +225,10 @@ Neither diagnostic supplies paired timings or a qualification verdict.
 
 The [schema comparison](ci/schema_benchmark.py) binds each schema independently
 to the complete [adapter](vos/schema.py) and an offline Python Draft 2020-12
-oracle that requires exact integers. Before timing, it compares decisions and
-ordered JSONPath messages, including errors under a local reference and rejection
-of a whole-valued float in an integer field. The [untimed controls](tests/test_schema_benchmark.py)
+oracle that requires exact integers. Before timing, it checks the boolean
+verdict separately from the ordered JSONPath messages. Cases include native
+fractional numbers, errors under a local reference, a nonfinite input and
+rejection of a whole-valued float in an integer field. The [untimed controls](tests/test_schema_benchmark.py)
 also check route selection and refuse a changed decision or error order.
 Both validators exhaust `iter_errors` on the same values in one process.
 Timing includes the adapter's input walk, pattern callback and diagnostic retries.
