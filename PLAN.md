@@ -1436,10 +1436,11 @@ The standalone [Q25 series](https://github.com/symbiogenesis/HoldFast/blob/36bfa
   * [Q44-v](docs/implementation/completion-log.md#q44-v-sweep-and-reuse-native-resident-buffers-across-paired-recovery) checks native private-buffer reuse and recovery of both volumes on one device and crypto core.
   * [Q44-vi](docs/implementation/completion-log.md#q44-vi-observe-the-resident-owner-on-standalone-purecap-sail) checks returned bytes and common stores for both root kinds on standalone purecap Sail.
   * [Q44-vii](docs/implementation/completion-log.md#q44-vii-check-paired-protected-reads-and-physical-reuse-on-purecap) checks two holders per domain, common writes and physical reuse on the focused scalar target.
-  * [ ] **Q44-ii · Complete purecap target resident-read and two-instance storage join** · 2 h, range 1.5–2.5 · I
+  * [Q44-viii](docs/implementation/completion-log.md#q44-viii-authenticate-resident-successor-lookups-and-pinned-reads-on-purecap-sail) checks authenticated lookup, predecessor delivery and reuse on both standalone volumes.
+  * [ ] **Q44-ii · Complete purecap target resident-read and two-instance storage join** · 1.5 h, range 1.1–1.9 · I
     * The [purecap resident clients](components/storage/resident-reads.md#protected-calls-during-purecap-resident-completion) completed both domains through protected imports in the [single-image replay](tools/composer/README.md#single-image-scalar-replay). Neither read window wrote common owner state. The compiled reacquisition control wrote twice in the system window and four times in the user window despite returning the correct bytes. Native successor lookup, public test keys and the post-compilation import adaptation limit this evidence.
     * **Live protected-call checkpoint:** [Live protected storage and crypto-core join](components/storage/README.md#live-protected-storage-and-crypto-core-join) ran Q39 `qual-v2-1` compiled `crypto_core.c` and switcher calls on the shared focused Sail simulator across both `slot 0` and `slot 1` (8 cases: 2 passing at `162,352` retired instructions with `1,552` scrubbed granules zeroed; 6 wrong-slot/length+1/output-substitution refusals at HTIF `91` with `512` granules zeroed and no reply digest). [Live protected storage and crypto-core Sail join](docs/implementation/retained-evidence/m53d-q44-live-protected-join-20261225/manifest.json), SHA256 `59f5ededa3855fc1f6ec2f626a94392a4d17fc0db3e7bda295ad0b35926118e3`.
-    * **Acceptance remains open.** Replace the native successor lookup, check authenticated predecessor lifetime and cover the installed writers and holders across kernel, saved contexts and devices. Establish verifier and barrier soundness, purecap correspondence, scheduled sweep and service reactivation with M5.3d-ii.
+    * **Acceptance remains open.** Install the authenticated reader with the actual device and publication paths. Check predecessor lifetime across arbitrary tree shapes and cover the installed writers and holders across kernel, saved contexts and devices. Establish verifier and barrier soundness, purecap correspondence, scheduled sweep and service reactivation with M5.3d-ii.
     * **Dispatch. Start:** landed `Q44-i` host C-to-Gallina correspondence, [ResidentReads.v](proofs/ResidentReads.v), and [the resident-object read contract](docs/implementation/contracts/resident-object-reads.md). **Join:** M5.3d-ii's executable purecap authentication, storage and two-instance target path; M5.4 consumes the same lifetime and identity interface rather than creating another cache or reader proof.
 
 * [ ] **Q45 · Qualify the Rocq dependency refresh**
@@ -2676,6 +2677,7 @@ One row per completed item marked `agent-parallel`, using the [calibration recor
 | R1c-ii-f | n/a | n/a |
 | Q44-vii | n/a | n/a |
 | M7.1d-ii-h | n/a | n/a |
+| Q44-viii | n/a | n/a |
 
 ## Static-memory research
 

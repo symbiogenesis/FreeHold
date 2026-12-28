@@ -5437,6 +5437,33 @@ Calibration: retained estimate 8 h (range 5–11 h); actual execution time recor
 
 Landed: Tier A. Local correspondence proofs, tampered-model rejection, ASan/UBSan execution, and mutant checks passed; hosted proof CI remains user-managed.
 
+<a id="q44-viii-authenticate-resident-successor-lookups-and-pinned-reads-on-purecap-sail"></a>
+
+### Q44-viii · Authenticate resident successor lookups and pinned reads on purecap Sail
+
+**Archived estimate** · Q · 0.30 h actual · agent-parallel
+
+On 2026-12-28 at `9afd4ee8f` and `fc16329f8`, the
+[one-leaf target lookup](../../components/storage/resident-reads.md#authenticated-successor-lookup-on-purecap)
+used Q39 `qual-v2-1` and the shared focused Sail build from `4c5ef5f6b`.
+Each volume delivered 79 bytes in six reads with no common stores.
+Changed checkpoint and neighbor inputs withheld the reply until retry.
+The pinned user read returned its original 38-byte suffix after replacement.
+The system read refused the changed generation. Reclamation swept
+1,659,456 bytes, cleared 14 tags and zeroed 16,384 bytes before reuse.
+The delayed holder stopped both releases at HTIF 92. The five focused
+host cases and the native publication and changed-input checks passed.
+[Target observations](retained-evidence/q44-resident-tree-20261228/manifest.json), SHA256 `8bddad2a3f77579ca61f0b601dbc973bc7111f48769f9f2865113d97edc4e6a6`.
+
+Native publication, ciphertext opening and admission records, public
+test keys and adapted imports limit this standalone campaign.
+Of Q44-ii's 1.5–2.5 h, 0.4–0.6 h covered the target lookup and pinned
+reads. There was no separate prior estimate for calibration. The remaining
+1.1–1.9 h retains the installed storage join, writer and holder coverage,
+correspondence, barrier and service reactivation.
+
+Landed: Tier A.
+
 <a id="q44-vii-check-paired-protected-reads-and-physical-reuse-on-purecap"></a>
 
 ### Q44-vii · Check paired protected reads and physical reuse on purecap
