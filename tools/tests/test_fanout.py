@@ -342,7 +342,7 @@ def _precompletion_surface_selectors() -> None:
     with patch.object(fanout, "subprocess") as runner:
         runner.run.return_value.returncode = 1
         for command in fanout._ALL_PRECOMPLETION:
-            label, code = fanout._run_precompletion(Path("."), command)
+            label, code = fanout._run_precompletion(Path(), command)
             ensure(code == 1 and label == " ".join(command), "preparation must preserve failed verdicts")
             ensure(runner.run.call_args.kwargs["timeout"] == (900 if command == k24_cmd else 300),
                    "only the K-24 repair sequence gets a longer deadline")
