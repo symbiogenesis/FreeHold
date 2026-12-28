@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""CI-only qualification of an exact Sail runtime patch against a pinned base.
+"""CI-only qualification of a pinned Sail runtime or an exact source patch.
 
 The payload is source, never credentials. Before executing it, the route verifies
 its digest, limits its paths, and retains the complete patch and source identities.
@@ -19,20 +19,31 @@ import re
 import shutil
 import statistics
 import subprocess
+import sys
 import tarfile
 import time
 import urllib.request
 from pathlib import Path
 from typing import Any, TypedDict
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from vos import sail_source
+from vos.jsonutil import unique_object
+
 BASE = "8857cacf492c71b537e879a862ab5b62ba4abf81"
-URL = "https://codeload.github.com/rems-project/sail/tar.gz/" + BASE
+CANDIDATE = "75116a2423ad5ea8eba121fb859ac672ac0722c5"
+ARCHIVES = {
+    BASE: "48f05a88ba93cc24a40c8f61da17dfa38c2214c8767006b064a0bac2c4e119db",
+    CANDIDATE: "bc3404a85a97f1b89b50b0c2601ccadb797a54a171cd0f8da8c4f6349730b590",
+}
 REVISION = re.compile(r"[0-9a-f]{40}")
 SHA256 = re.compile(r"[0-9a-f]{64}")
 PATHS = {"lib/rts.c", "lib/rts.h", "test/oneoff/rts_memory/test.c",
          "test/oneoff/rts_memory/test.sh"}
 REPETITIONS = 7
 FLAGS = ["-std=gnu11", "-O3", "-DNDEBUG", "-fno-lto"]
+DUMP_SIZE = 2 * 1024 * 1024 + 19
+DUMP_ITERATIONS = 8
 
 
 class Sample(TypedDict):
@@ -65,7 +76,7 @@ def extract(archive: Path, destination: Path) -> Path:
 def parse_samples(stdout: str) -> list[Sample]:
     rows: list[Sample] = []
     for line in stdout.splitlines():
-        row = json.loads(line)
+        row = json.loads(line, object_pairs_hook=unique_object)
         if (not isinstance(row, dict) or set(row) != {"case", "bytes", "iterations", "seconds", "checksum"}
                 or not isinstance(row["case"], str) or not re.fullmatch(r"[A-Za-z0-9_]+", row["case"])
                 or type(row["bytes"]) is not int or row["bytes"] <= 0
@@ -90,6 +101,38 @@ def parse_samples(stdout: str) -> list[Sample]:
     return rows
 
 
+def dump_sample(stdout: str, output: Path) -> Sample:
+    row = json.loads(stdout, object_pairs_hook=unique_object)
+    if (not isinstance(row, dict) or set(row) != {"bytes", "iterations", "seconds"}
+            or type(row["bytes"]) is not int or row["bytes"] != DUMP_SIZE
+            or type(row["iterations"]) is not int or row["iterations"] != DUMP_ITERATIONS
+            or type(row["seconds"]) not in (int, float)
+            or not math.isfinite(row["seconds"]) or row["seconds"] <= 0):
+        raise ValueError("malformed dump sample or different work")
+    # The high block was never allocated. Check every byte, including each
+    # partially written chunk, independently of either runtime's read API.
+    pattern = bytes((i * 29 + 19) & 255 for i in range(256))
+    expected = (pattern * 4096 + pattern[:37]).ljust(DUMP_SIZE, b"\x00")
+    checksum = hashlib.sha256()
+    with output.open("rb") as stream:
+        for iteration in range(DUMP_ITERATIONS):
+            actual = stream.read(DUMP_SIZE)
+            if actual != expected:
+                raise ValueError(f"dump bytes differ at iteration {iteration}")
+            checksum.update(actual)
+        if stream.read(1):
+            raise ValueError("excess dump bytes")
+    return Sample(case="emulator_dump_sparse", bytes=DUMP_SIZE, iterations=DUMP_ITERATIONS,
+                  seconds=float(row["seconds"]), checksum=checksum.hexdigest())
+
+
+def check_reader(symbols: str, *, bulk: bool) -> None:
+    expected = "read_mem_bytes" if bulk else "read_mem"
+    references = re.findall(r"\bU (read_mem(?:_bytes)?)$", symbols, re.MULTILINE)
+    if references != [expected]:
+        raise ValueError(f"dump consumer must use only {expected}, found {references}")
+
+
 def milliseconds(value: dict[str, float]) -> str:
     return f"{value['median_seconds'] * 1000:.3f} ({value['min_seconds'] * 1000:.3f}–{value['max_seconds'] * 1000:.3f})"
 
@@ -100,6 +143,7 @@ class Campaign:
             raise ValueError("qualification requires a fresh absolute runner temp directory")
         root.mkdir()
         self.root, self.checkout = root, checkout
+        self.locked = sail_source.load(checkout)
         self.upload = root / "upload"
         self.upload.mkdir()
         self.environment = os.environ.copy()
@@ -107,16 +151,15 @@ class Campaign:
         for key in ("GH_TOKEN", "GITHUB_TOKEN", "CANDIDATE_PATCH_GZIP_BASE64"):
             self.environment.pop(key, None)
         self.report: dict[str, Any] = {
-            "schema": "verifiedos-sail-runtime-qualification/1", "status": "pending",
+            "schema": "verifiedos-sail-runtime-qualification/2", "status": "pending",
             "verifiedos_revision": os.environ["TESTED_REVISION"], "sail_base": BASE,
-            "candidate_revision": os.environ["CANDIDATE_REVISION"],
-            "patch_sha256": os.environ["CANDIDATE_PATCH_SHA256"],
+            "dump_base": self.locked, "archives": {},
             "run_id": os.environ.get("GITHUB_RUN_ID"),
             "run_attempt": os.environ.get("GITHUB_RUN_ATTEMPT"),
             "compiler_flags": FLAGS, "repetitions": REPETITIONS,
             "platform": platform.platform(), "machine": platform.machine(), "commands": [],
             "method": "one discarded warmup; paired alternating process order; median, min, max; validation outside timers",
-            "scope": "focused runtime calls on eight allocated sparse 16 MiB blocks; no emulator speedup claim",
+            "scope": "upstream runtime microbenchmarks and the emulator dump helper only",
         }
         self.save()
 
@@ -138,12 +181,28 @@ class Campaign:
             raise RuntimeError(f"{name} failed ({result.returncode}): {result.stderr[-4000:]}")
         return result.stdout
 
-    def sources(self) -> tuple[Path, Path]:
-        expected = os.environ["CANDIDATE_PATCH_SHA256"]
-        candidate = os.environ["CANDIDATE_REVISION"]
-        if SHA256.fullmatch(expected) is None or REVISION.fullmatch(candidate) is None:
-            raise ValueError("candidate requires full commit and patch SHA-256 identities")
-        encoded = os.environ["CANDIDATE_PATCH_GZIP_BASE64"]
+    def archive(self, label: str, revision: str) -> Path:
+        if revision == self.locked["revision"]:
+            expected, url = self.locked["sha256"], self.locked["url"]
+            archive = self.upload / f"sail-{label}.tbz"
+        else:
+            expected = ARCHIVES[revision]
+            archive = self.upload / f"sail-{label}.tar.gz"
+            url = "https://codeload.github.com/rems-project/sail/tar.gz/" + revision
+        # Both the shared release pin and the codeload prefix require HTTPS.
+        # Authenticate the compressed bytes before tarfile sees them.
+        with urllib.request.urlopen(url, timeout=120) as response, archive.open("wb") as stream:  # noqa: S310
+            shutil.copyfileobj(response, stream)
+        actual = digest(archive)
+        self.report["archives"][label] = {"url": url, "revision": revision, "sha256": actual}
+        if actual != expected:
+            raise ValueError(f"{label} archive SHA-256 differs")
+        source = extract(archive, self.root / label)
+        if label == "locked" and source.name != self.locked["directory"]:
+            raise ValueError("unexpected locked release directory")
+        return source
+
+    def patched(self, baseline: Path, encoded: str, expected: str) -> Path:
         if len(encoded) > 60000:
             raise ValueError("compressed patch exceeds dispatch budget")
         compressed = base64.b64decode(encoded, validate=True)
@@ -153,14 +212,6 @@ class Campaign:
             raise ValueError("candidate patch length or SHA-256 differs")
         patch_path = self.upload / "candidate.patch"
         patch_path.write_bytes(patch)
-        archive = self.upload / "sail-base.tar.gz"
-        # This literal HTTPS URL names a full upstream commit; the archive and its
-        # byte hash remain in the artifact independently of GitHub's archive cache.
-        with urllib.request.urlopen(URL, timeout=120) as response, archive.open("wb") as stream:
-            shutil.copyfileobj(response, stream)
-        self.report["source_url"] = URL
-        self.report["source_archive_sha256"] = digest(archive)
-        baseline = extract(archive, self.root / "base")
         modified = self.root / "candidate"
         shutil.copytree(baseline, modified, symlinks=True)
         numstat = self.run("patch-paths", ["git", "apply", "--numstat", str(patch_path)], modified)
@@ -169,11 +220,29 @@ class Campaign:
             raise ValueError("patch must change only runtime implementation, header and focused tests")
         self.run("patch-check", ["git", "apply", "--check", "--whitespace=error-all", str(patch_path)], modified)
         self.run("patch-apply", ["git", "apply", str(patch_path)], modified)
+        return modified
+
+    def sources(self) -> tuple[Path, Path, Path]:
+        expected = os.environ.get("CANDIDATE_PATCH_SHA256", "")
+        candidate = os.environ.get("CANDIDATE_REVISION", "")
+        encoded = os.environ.get("CANDIDATE_PATCH_GZIP_BASE64", "")
+        if candidate or expected or encoded:
+            if not (REVISION.fullmatch(candidate) and SHA256.fullmatch(expected) and encoded):
+                raise ValueError("patch mode requires full commit, patch SHA-256 and compressed diff")
+            self.report.update(source_mode="patch", candidate_revision=candidate, patch_sha256=expected)
+        else:
+            self.report.update(source_mode="pinned", candidate_revision=CANDIDATE)
+        baseline = self.archive("base", BASE)
+        modified = (self.patched(baseline, encoded, expected) if encoded
+                    else self.archive("candidate", CANDIDATE))
+        locked = self.archive("locked", self.locked["revision"])
         self.report["source_files"] = {
             name: {"base": digest(baseline / name) if (baseline / name).is_file() else None,
-                   "candidate": digest(modified / name)} for name in sorted(PATHS)}
+                   "candidate": digest(modified / name),
+                   "locked": digest(locked / name) if (locked / name).is_file() else None}
+            for name in sorted(PATHS)}
         self.save()
-        return baseline, modified
+        return baseline, modified, locked
 
     def qualify(self, candidate: Path) -> None:
         for label, cc, cxx, flags in (
@@ -187,14 +256,46 @@ class Campaign:
             self.run("regression-" + label, ["bash", "test/oneoff/rts_memory/test.sh"],
                      candidate, environment=environment)
 
-    def benchmark(self, baseline: Path, candidate: Path) -> None:
+    def build_dump(self, label: str, runtime: Path, *, bulk: bool) -> Path:
+        build = self.root / f"dump-{label}"
+        source = self.checkout / "tools/ci/sail-dump"
+        self.run(f"configure-dump-{label}", [
+            "cmake", "-S", str(source), "-B", str(build), "-G", "Unix Makefiles",
+            "-Dsail_dir=" + str(runtime), "-DVOS_QUALIFY_BULK_DUMP=" + ("ON" if bulk else "OFF"),
+            "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_C_COMPILER=gcc", "-DCMAKE_CXX_COMPILER=g++",
+            "-DCMAKE_C_FLAGS=-fno-lto", "-DCMAKE_CXX_FLAGS=-fno-lto", "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON",
+        ], self.root)
+        self.run(f"build-dump-{label}", ["cmake", "--build", str(build), "--verbose"], self.root)
+        shutil.copyfile(build / "compile_commands.json", self.upload / f"dump-{label}-commands.json")
+        for unit in ("memory_dump", "benchmark"):
+            # Inspect the unlinked consumer objects. Presence of a symbol in
+            # the runtime alone cannot tell which reader the dump called.
+            obj, = build.rglob(f"{unit}.cpp.o")
+            symbols = self.run(f"reader-{unit}-{label}", ["nm", "-u", str(obj)], build)
+            check_reader(symbols, bulk=bulk)
+        control, measure = build / "dump_control", build / "dump_measure"
+        self.report.setdefault("dump_binaries", {})[label] = {
+            "bulk": bulk, "control_sha256": digest(control), "measurement_sha256": digest(measure)}
+        if self.run(f"control-dump-{label}", [str(control)], build).strip() != "memory dump: OK":
+            raise ValueError(f"dump control did not complete for {label}")
+        return measure
+
+    def benchmark(self, baseline: Path, candidate: Path, locked: Path) -> None:
         source = self.checkout / "tools/ci/sail_runtime_benchmark.c"
         shutil.copyfile(source, self.upload / source.name)
         self.report["benchmark_sha256"] = digest(source)
+        self.report["dump_sources"] = {name: digest(self.checkout / name) for name in (
+            "tools/ci/sail-dump/CMakeLists.txt", "tools/ci/sail-dump/benchmark.cpp",
+            "model/sail_runtime/CMakeLists.txt", "model/c_emulator/memory_dump.h",
+            "model/test/unit_tests/memory_dump.cpp")}
         self.run("compiler", ["gcc", "--version"], self.root)
+        self.run("compiler-cxx", ["g++", "--version"], self.root)
         self.run("cpu", ["lscpu"], self.root)
         self.run("kernel", ["uname", "-a"], self.root)
-        self.run("packages", ["dpkg-query", "-W", "gcc", "g++", "clang", "libgmp-dev"], self.root)
+        self.run("packages", ["dpkg-query", "-W", "gcc", "g++", "clang", "libgmp-dev",
+                              "binutils", "cmake", "make"], self.root)
+        dumps = {"before": self.build_dump("before", locked, bulk=False),
+                 "after": self.build_dump("after", candidate, bulk=True)}
         binaries: dict[str, Path] = {}
         for label, tree in (("before", baseline), ("after", candidate)):
             binary = self.root / (label + "-benchmark")
@@ -217,6 +318,10 @@ class Campaign:
                 phase = "warmup" if repetition < 0 else str(repetition + 1)
                 rows = parse_samples(self.run(f"benchmark-{phase}-{label}",
                     [str(binaries[label]), str(image)], self.root))
+                output = self.root / f"dump-{phase}-{label}.bin"
+                timing = self.run(f"dump-{phase}-{label}", [str(dumps[label]), str(output)], self.root)
+                rows.append(dump_sample(timing, output))
+                output.unlink()
                 identity = [(row["case"], row["bytes"], row["iterations"], row["checksum"]) for row in rows]
                 if oracle is None:
                     oracle = identity
@@ -237,15 +342,17 @@ class Campaign:
             row["speedup"] = row["before"]["median_seconds"] / row["after"]["median_seconds"]
             comparisons.append(row)
         self.report["comparisons"] = comparisons
+        source_hash = self.report.get("patch_sha256") or ARCHIVES[CANDIDATE]
         summary = ["## Sail runtime qualification", "",
-            f"Base `{BASE}`; candidate `{self.report['candidate_revision']}`; patch SHA-256 `{self.report['patch_sha256']}`.", "",
-            "GCC and Clang C/C++ regressions and ASan/UBSan passed. Seven repetitions after one discarded warmup; alternating before/after order.", "",
-            "Buffer rows compare existing byte loops with the new API. `fast_read_ram` and `load_raw` rows call the existing entry points in each revision. Initialization and result validation are outside timers. Eight allocated sparse 16 MiB blocks; head-of-list and eight-block-tail controls; warm image reads. These are runtime measurements, not whole-emulator speedups.", "",
+            f"Candidate `{self.report['candidate_revision']}` ({self.report['source_mode']}, SHA-256 `{source_hash}`).", "",
+            "GCC and Clang C/C++ regressions, ASan/UBSan and both dump controls passed. Seven paired repetitions alternate process order after one discarded warmup.", "",
+            f"Runtime rows start from `{BASE}`. Buffer rows compare byte loops with the new API. The other runtime rows cover scalar reads and warm image loading.", "",
+            f"The emulator dump row starts from Sail {self.locked['version']} (`{self.locked['revision']}`). It includes writes and flushes. Each output matched the independent byte pattern and sparse zeros through the last partial chunk. Setup and result checks are outside all timers. Ratios apply only to these operations.", "",
             "| Case | Before median (min–max), ms | After median (min–max), ms | Ratio |",
             "| --- | ---: | ---: | ---: |"]
         summary.extend(f"| `{row['case']}` | {milliseconds(row['before'])} | {milliseconds(row['after'])} | {row['speedup']:.2f}x |"
                        for row in comparisons)
-        summary.append("\nRaw samples, commands, compiler/CPU identity, source archive, harness and exact patch are retained in the artifact.\n")
+        summary.append("\nThe artifact retains samples, commands, compiler/CPU identity, source archives, harness identities and any patch.\n")
         rendered = "\n".join(summary)
         (self.upload / "summary.md").write_text(rendered, encoding="utf-8", newline="")
         with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8", newline="") as stream:
@@ -266,9 +373,9 @@ def main() -> None:
                     os.environ["GITHUB_SHA"]], check=True)
     campaign = Campaign(Path(os.environ["RUNNER_TEMP"]) / "sail-runtime-qualification", checkout)
     try:
-        baseline, candidate = campaign.sources()
+        baseline, candidate, locked = campaign.sources()
         campaign.qualify(candidate)
-        campaign.benchmark(baseline, candidate)
+        campaign.benchmark(baseline, candidate, locked)
         campaign.report["status"] = "passed"
     except Exception as error:
         campaign.report["status"] = "failed"
