@@ -38,6 +38,11 @@ def refuses(call: Callable[[], object]) -> None:
 
 def canonical_json_streaming() -> None:
     payload = {"z": [None, True, 3, {"unicode": "λ雪", "escaped": "line\n\"\\"}], "a": {"value": -0.25}}
+    for document in ({}, [], [payload, 1, False, {}, []],
+                     {"root": {"symbols": [payload, payload], "tree": {"leaf": [payload]}, "empty": []}}):
+        text = json.dumps(document, indent=2, sort_keys=True, allow_nan=False) + "\n"
+        ensure("".join(route.json_chunks(document)) == text, "streamed table rows differ from canonical JSON")
+    refuses(lambda: list(route.json_chunks({"root": {"symbols": [{"value": float("nan")}]}})))
     expected = (json.dumps(payload, indent=2, sort_keys=True, allow_nan=False) + "\n").encode("utf-8")
     with tempfile.TemporaryDirectory(prefix="vos-canonical-json-") as directory:
         path = Path(directory) / "audit.json"
@@ -626,6 +631,28 @@ def request_file_protocol() -> None:
         route.select_requests(environment, source=Path("relative.json"))
         refuses(lambda: route.request_source(environment, private))
         refuses(lambda: route.select_requests(environment, direct="[]", source=source))
+
+
+def census_name_sharing() -> None:
+    """Parsing shares only exact repeated native names, preserving malformed inputs and member order."""
+    with tempfile.TemporaryDirectory(prefix="vos-census-names-") as directory:
+        path = Path(directory) / "native.json"
+        parent = {"tag": "MPfile", "directory_reversed": ["M", "A"]}
+        dotted = {"tag": "MPdot", "parent": parent, "label": "S"}
+        name = {"path": dotted, "label": "field"}
+        variants = [name, name, name | {"label": "other"}, dict(reversed(list(name.items()))),
+                    name | {"extra": 1}, dotted | {"label": False}, dotted | {"label": 0},
+                    *(parent | {"directory_reversed": parts} for parts in
+                      ([1], [True], [1.0], ["1"], ["A", "M"], [{}], "invalid"))]
+        wire = json.dumps({"schema": route.CENSUS_SCHEMA, "names": variants})
+        path.write_text(wire, encoding="utf-8")
+        parsed = route.census_file(path)
+        ensure(json.dumps(parsed) == wire, "sharing changed a value, scalar type or key order")
+        rows = parsed["names"]
+        ensure(rows[0] is rows[1] and rows[0]["path"] is rows[2]["path"], "repeated paths should share storage")
+        ensure(rows[0] is not route.census_file(path)["names"][0], "a new read must own its graph")
+        path.write_text(wire.replace('"label": "field"', '"label": "field", "label": "field"'), encoding="utf-8")
+        refuses(lambda: route.census_file(path))
 
 
 def native_output_file_protocol() -> None:
@@ -1301,5 +1328,6 @@ def cases() -> list[Case]:
             Case("native-control-census-bindings", native_control_census_bindings),
             Case("native-command-intent-interruption", command_intent_and_interruption),
             Case("native-request-file-protocol", request_file_protocol),
+            Case("native-census-name-sharing", census_name_sharing),
             Case("native-output-file-protocol", native_output_file_protocol),
             Case("native-standalone-replay", standalone_native_replay)]

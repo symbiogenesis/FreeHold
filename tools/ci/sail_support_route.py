@@ -31,7 +31,7 @@ TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
 
 from ci import bootstrap_instrument  # noqa: E402
-from vos import compiler_component, opam_client, proofaudit, receipts  # noqa: E402
+from vos import compiler_component, jsonutil, opam_client, proofaudit, receipts  # noqa: E402
 
 SCHEMA = "verifiedos-sail-support-qualification/1"
 RECIPE = "tools/opam/sail-support-qualification.json"
@@ -81,13 +81,12 @@ def census_api(side: Path) -> CensusAPI:
     return cast("CensusAPI", SimpleNamespace(**runpy.run_path(str(side / "tools/rocq-census/census.py"))))
 
 
+def duplicate_key(key: str) -> ValueError:
+    return ValueError("duplicate JSON object key: " + key)
+
+
 def json_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-    result: dict[str, Any] = {}
-    for key, value in pairs:
-        if key in result:
-            raise ValueError("duplicate JSON object key: " + key)
-        result[key] = value
-    return result
+    return jsonutil.unique_object(pairs, duplicate_error=duplicate_key)
 
 
 def decode(text: str) -> object:
@@ -101,8 +100,31 @@ def load(path: Path) -> dict[str, Any]:
     return cast("dict[str, Any]", value)
 
 
+_CANONICAL = json.JSONEncoder(indent=2, sort_keys=True, allow_nan=False)
+
+
 def json_chunks(value: object) -> Iterator[str]:
-    yield from json.JSONEncoder(indent=2, sort_keys=True, allow_nan=False).iterencode(value)
+    """Stream audit tables one record at a time using the native JSON encoder."""
+    def chunks(item: object, depth: int) -> Iterator[str]:
+        indent = "\n" + "  " * depth
+        if depth < 3 and isinstance(item, dict) and item and all(isinstance(key, str) for key in item):
+            yield "{"
+            for index, key in enumerate(sorted(item)):
+                yield ("," if index else "") + indent + "  " + _CANONICAL.encode(key) + ": "
+                yield from chunks(item[key], depth + 1)
+            yield indent + "}"
+        elif depth < 3 and isinstance(item, list) and item:
+            yield "["
+            for index, entry in enumerate(item):
+                yield ("," if index else "") + indent + "  "
+                yield from chunks(entry, depth + 1)
+            yield indent + "]"
+        else:
+            # Embedded newlines in strings are escaped by the encoder. Only
+            # indentation breaks need shifting to the enclosing table depth.
+            yield _CANONICAL.encode(item).replace("\n", indent)
+
+    yield from chunks(value, 0)
     yield "\n"
 
 
@@ -196,8 +218,31 @@ def output_envelope(stdout: str, expected_path: str) -> dict[str, Any]:
 
 
 def census_file(path: Path) -> dict[str, Any]:
+    """Share repeated native names within this read-only graph, never validation results."""
+    names: dict[tuple[object, ...], dict[str, Any]] = {}
+
+    def native_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        # Only share exact wire shapes. Parents held by a pooled row stay
+        # alive for the entire parse, so their identities cannot be recycled.
+        key: tuple[object, ...]
+        match pairs:
+            case [("tag", "MPfile"), ("directory_reversed", list() as parts)] if all(type(p) is str for p in parts):
+                key = ("file", *parts)
+            case [("tag", "MPdot"), ("parent", dict() as parent), ("label", str() as label)]:
+                key = ("dot", id(parent), label)
+            case [("path", dict() as parent), ("label", str() as label)]:
+                key = ("kernel", id(parent), label)
+            case _:
+                return json_object(pairs)
+        if (existing := names.get(key)) is not None:
+            return existing
+        row = json_object(pairs)
+        if len(names) < 65536:
+            names[key] = row
+        return row
+
     with path.open(encoding="utf-8") as stream:
-        value = json.load(stream, object_pairs_hook=json_object)
+        value = json.load(stream, object_pairs_hook=native_object)
     if not isinstance(value, dict) or value.get("schema") != CENSUS_SCHEMA:
         raise ValueError("native census output file contains no census object")
     return cast("dict[str, Any]", value)
@@ -395,7 +440,9 @@ class Campaign:
         self.save()
 
     def save(self) -> None:
-        write(self.upload / "receipt.json", self.report)
+        # Only the command journal is rewritten at every launch and exit.
+        # Bulk census data and derived audits stay in their streaming files.
+        (self.upload / "receipt.json").write_text(_CANONICAL.encode(self.report) + "\n", encoding="utf-8", newline="")
 
     def update_command(self, label: str, **fields: object) -> None:
         with self._lock:
