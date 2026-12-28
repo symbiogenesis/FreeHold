@@ -7,14 +7,17 @@ import json
 import re
 import tomllib
 from itertools import accumulate, pairwise
+from pathlib import PurePosixPath
 from typing import Any, Final
 
+from vos import holdfast_frontend
 from vos.jsonutil import unique_object
 from vos.receipts import digest_bytes
 
 type Document = dict[str, Any]
 type Key = tuple[str | int, ...]
 type Origins = dict[str, list[int]]
+type Signatures = dict[tuple[str, str], str]
 
 COPY_OPERATIONS: Final = frozenset({"read_extent", "write_extent", "flush", "query_geometry", "poll_status"})
 _CLAIMS: Final = ["copy_bounds", "slot_modulo", "block_direction", "packet_extent"]
@@ -66,17 +69,16 @@ def _name(field: str) -> str:
     return field.title().replace("_", "")
 
 
-def _projection(module: str, raw: bytes) -> Document:
+def _projection(module: str, raw: bytes) -> tuple[Document, Signatures]:
     """Derive each definition and its path from the declaration, independently of the lock."""
     root = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_object)
     positions = _locations(raw, root)
     origins: Origins = {}
-    definitions: dict[str, str] = {}
+    definitions: dict[str, int | bool] = {}
 
     def define(name: str, value: int | bool, *path: str | int) -> None:
         origins[name] = positions[path]
-        kind = "bool" if type(value) is bool else "Nat"
-        definitions[name] = f"public definition {kind} {name}() => {str(value).lower()};"
+        definitions[name] = value
 
     if module == "FreeHold.Ring":
         world = root["worlds"][0]
@@ -120,28 +122,45 @@ def _projection(module: str, raw: bytes) -> Document:
                     define(_name(group) + _name(name) + _name(field), item[field], section, name, field)
     else:
         raise ValueError(f"unsupported interface module {module}")
-    source = f"module {module};\n" + "".join(f"\n{definitions[key]}\n" for key in sorted(definitions))
-    return {"source_sha256": digest_bytes(source.encode("ascii")), "origins": origins}
+    # Signature spans refer to the mapped ASCII source. Origins above refer to the input JSON.
+    signatures: Signatures = {}
+    source = f"module {module};\n"
+    for name, value in sorted(definitions.items()):
+        kind = "bool" if type(value) is bool else "Nat"
+        source += "\npublic definition "
+        span = [len(source), len(source) + len(kind)]
+        source += f"{kind} {name}() => {str(value).lower()};\n"
+        result = {"kind": "type", "span": span, "name": {"text": kind, "span": span}, "arguments": []}
+        signatures[module, name] = digest_bytes(_encoded({
+            "kind": "definition", "name": name, "result": result, "parameters": [], "contracts": [],
+        }))
+    return {"source_sha256": digest_bytes(source.encode("ascii")), "origins": origins}, signatures
 
 
-def _entry(files: dict[str, bytes]) -> Document:
+def _entry(files: dict[str, bytes]) -> tuple[Document, Signatures]:
     manifest = files["holdfast-package.toml"]
     spec = tomllib.loads(manifest.decode("ascii"))
     entry = {key: spec[key] for key in ("revision", "edition", "target", "modules", "dependencies")}
     entry["manifest_sha256"] = digest_bytes(manifest)
     entry["files"] = {name: digest_bytes(files[name]) for name in spec["inputs"]}
-    entry["mappings"] = {module: binding | _projection(module, files[binding["input"]])
-                         for module, binding in spec["mappings"].items()}
+    signatures: Signatures = {}
+    entry["mappings"] = {}
+    for module, binding in spec["mappings"].items():
+        projection, module_signatures = _projection(module, files[binding["input"]])
+        entry["mappings"][module] = binding | projection
+        signatures.update(module_signatures)
     entry["instance"] = digest_bytes(_encoded([spec["name"], entry, {}]))
-    return entry
+    return entry, signatures
+
+
+def _unit_name(entry: Document, module: str) -> str:
+    key = f"{entry['instance']}_{module.encode('ascii').hex()}"
+    return f"HoldFastUnit_{digest_bytes(key.encode('ascii'))}.v"
 
 
 def _unit_names(entry: Document) -> set[str]:
     units = {"HoldFastPreludeV1.v", "copy_service_laws.v", "InterfaceReview.v"}
-    for name in entry["mappings"]:
-        key = f"{entry['instance']}_{name.encode('ascii').hex()}"
-        units.add(f"HoldFastUnit_{digest_bytes(key.encode('ascii'))}.v")
-    return units
+    return units | {_unit_name(entry, name) for name in entry["mappings"]}
 
 
 def _links(origins: Origins) -> Origins:
@@ -168,19 +187,30 @@ def _producer(value: object) -> Document:
     if (not isinstance(value, dict) or value.keys() != hashes | {"parser_inputs", "parser_toolchain", "python"}
             or not all(_digest(value[key]) for key in hashes)
             or not isinstance(value["python"], str) or not value["python"]
-            or not _digests(value["parser_inputs"]) or not isinstance(value["parser_toolchain"], dict)):
+            or not _digests(value["parser_inputs"], holdfast_frontend.parser_inputs(native=native))
+            or not isinstance(value["parser_toolchain"], dict)):
         raise ValueError("missing or invalid lock producer identity")
     toolchain = value["parser_toolchain"]
     tools = toolchain.get("binary_sha256")
-    if not _digests(tools, {"menhir", "ocamlc", "ocamllex", "ocamlopt" if native else "ocamlrun"}):
+    fields = {"menhir", "menhir_executable", "menhir_revision", "menhir_archive_sha512", "switch", "ocamlc",
+              "ocamllex", "ocamlopt" if native else "bytecode_interpreter"}
+    if (toolchain.keys() != fields | {"binary_sha256"}
+            or not all(isinstance(toolchain[key], str) and toolchain[key] for key in fields)
+            or not _digests(tools, {"menhir", "ocamlc", "ocamllex", "ocamlopt" if native else "ocamlrun"})
+            or not re.fullmatch("[0-9a-f]{40}", toolchain["menhir_revision"])
+            or not re.fullmatch("[0-9a-f]{128}", toolchain["menhir_archive_sha512"])
+            or toolchain["ocamllex"] != f"The OCaml lexer generator, version {toolchain['ocamlc']}"):
         raise ValueError("invalid lock parser tool identities")
+    for field, tool in (("menhir_executable", "menhir"), ("bytecode_interpreter", "ocamlrun")):
+        if field in toolchain:
+            path = PurePosixPath(toolchain[field])
+            if not path.is_absolute() or ".." in path.parts or path.name != tool:
+                raise ValueError("invalid lock parser tool identities")
     if native:
         # The native runtime digest identifies the loader and shared libraries separately from the compiler.
-        version = toolchain.get("ocamlopt")
-        if ("bytecode_interpreter" in toolchain or not isinstance(version, str)
-                or not version or version != toolchain.get("ocamlc")):
+        if toolchain["ocamlopt"] != toolchain["ocamlc"]:
             raise ValueError("invalid native parser tool identities")
-    elif "ocamlopt" in toolchain or tools["ocamlrun"] != value[runtime]:
+    elif tools["ocamlrun"] != value[runtime]:
         raise ValueError("invalid lock parser tool identities")
     return value
 
@@ -206,7 +236,8 @@ def _lock_mismatch(lock: Document, entry: Document) -> str:
     return "lock differs from the canonical interface package"
 
 
-def _client(entry: Document, producer: Document, raw: bytes, report: object) -> Document:
+def _client(entry: Document, producer: Document, signatures: Signatures, units: Document,
+            raw: bytes, report: object) -> Document:
     """Compare the [review client](../README.md#offline-holdfast-interface-export) to the same mapped package."""
     review: Document = {
         "edition": "math-2", "revision": "v1", "target": "rocq-gallina", "dependencies": {"freehold": "v1"},
@@ -285,6 +316,25 @@ def _client(entry: Document, producer: Document, raw: bytes, report: object) -> 
     for key, value in required.items():
         if _encoded(report[key]) != _encoded(value):
             raise ValueError(f"client assurance report mismatch: {key}")
+
+    # The standalone proof report supplies the Gallina identity for every imported module.
+    # Reconstruct the client's binding even when its enclosing claim digest was recomputed.
+    context = {
+        "lock_sha256": lock_sha256, "closure_sha256": required["closure_sha256"], "package_instance": entry["instance"],
+        "kernel_checked": True, "engine_sha256": report["engine_sha256"], "policy_sha256": digest_bytes(_encoded(policy)),
+        "endpoint": policy["endpoint"], "package": "freehold", "clause_role": "baseline",
+    }
+    for row in claims:
+        if row["package"] != "freehold":
+            continue
+        module, name = row["module"], row["declaration"]
+        binding = digest_bytes(_encoded({
+            **context, "module": module, "declaration": name, "signature_sha256": signatures[module, name],
+            "source_sha256": entry["mappings"][module]["source_sha256"],
+            "gallina_sha256": units[_unit_name(entry, module)],
+        }))
+        if binding != row["binding_sha256"]:
+            raise ValueError(f"wrong mapped assurance binding for {module}.{name}")
     return {"instance": review["instance"], "reported_kernel_proofs": sorted(proofs), "claims": len(claims)}
 
 
@@ -294,7 +344,7 @@ def compare(files: dict[str, bytes], raw: bytes, lock: object, report: object, *
     if not isinstance(lock, dict) or not lock or not isinstance(report, dict) or not report:
         raise ValueError("expected nonempty lock and report objects")
     producer = _producer(lock.get("producer"))
-    entry = _entry(files)
+    entry, signatures = _entry(files)
     expected = {"schema": 1, "root": ["freehold", "v1"], "packages": {"freehold": entry}, "producer": producer}
     if raw != _encoded(expected) + b"\n":
         raise ValueError(_lock_mismatch(lock, entry))
@@ -331,7 +381,8 @@ def compare(files: dict[str, bytes], raw: bytes, lock: object, report: object, *
     for (_, end, left), (start, _, right) in pairwise(sorted(copy_spans)):
         if end > start:
             raise ValueError(f"overlapping copy origins for {left} and {right}")
-    return {**({"client": _client(entry, producer, *client)} if client is not None else {}),
+    result = {} if client is None else {"client": _client(entry, producer, signatures, report["units_sha256"], *client)}
+    return {**result,
             "status": "compared", "scope": "offline interface consistency", "instance": entry["instance"],
             "reported_claims": report["claims"], "frontend_sha256": producer["frontend_sha256"],
             "mapped_sha256": {name: row["source_sha256"] for name, row in mappings.items()}}

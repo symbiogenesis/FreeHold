@@ -28,6 +28,8 @@ _RING = ring.DECLARATION
 _REGISTERS = device_registers.DECLARATION
 _PACKET = composition_packet.CALL_LAYOUT_REL
 _RETURNED = ("out/interfaces.lock", "out/interfaces-report.json")
+_BYTECODE = TOOLS.parent / EVIDENCE / "holdfast-interfaces-36bfa91-20261227"
+_NATIVE = TOOLS.parent / EVIDENCE / "holdfast-interfaces-c010e0b-20261228"
 
 
 @contextmanager
@@ -285,7 +287,7 @@ def _client_foreign_authority() -> None:
 def _moved_registers() -> None:
     """A UART declaration moved the byte ranges of unchanged block-register definitions."""
     old = TOOLS.parent / EVIDENCE / "holdfast-interfaces-aa48543-20261224"
-    new = TOOLS.parent / EVIDENCE / "holdfast-interfaces-36bfa91-20261227"
+    new = _BYTECODE
     previous = _retained_inputs(old)
     current = _retained_inputs(new)
 
@@ -311,16 +313,57 @@ def _moved_registers() -> None:
             raise AssertionError(f"expected stale input refusal: {reason}")
 
 
+def _native_comparison() -> None:
+    """Unchanged declarations still require new assurance bindings after a parser transition."""
+    files, raw, lock, report = _retained_inputs(_NATIVE)
+    previous = _retained_inputs(_BYTECODE)
+    if not isinstance(report, dict):
+        raise AssertionError("missing native interface report")
+    client = read_record(_NATIVE / "review.lock")
+    claims = json.loads(read_record(_NATIVE / "review-assurance.json"), object_pairs_hook=unique_object)
+    old_client = read_record(_BYTECODE / "review.lock")
+    old_claims = json.loads(read_record(_BYTECODE / "review-assurance.json"), object_pairs_hook=unique_object)
+    compare = holdfast_interface_review.compare
+    current = compare(files, raw, lock, report, client=(client, claims))
+    prior = compare(*previous, client=(old_client, old_claims))
+    ensure(files == previous[0] and lock["packages"] == previous[2]["packages"]
+           and current["client"] == prior["client"] and current["frontend_sha256"] != prior["frontend_sha256"]
+           and "parser_runtime_sha256" in lock["producer"] and "ocamlrun_sha256" in previous[2]["producer"],
+           "native parser transition changed package identities or reused the previous producer")
+
+    def refuses(standalone: object, client_lock: bytes, answer: dict[str, Any], reason: str) -> None:
+        answer["claims_sha256"] = receipts.digest_bytes(holdfast_interface_review._encoded(answer["claims"]))
+        try:
+            compare(files, raw, lock, standalone, client=(client_lock, answer))
+        except ValueError as error:
+            ensure(reason in str(error), f"wrong native comparison refusal: {error}")
+        else:
+            raise AssertionError(f"expected native comparison refusal: {reason}")
+
+    refuses(previous[3], client, claims, "interface report mismatch: lock_sha256")
+    refuses(report, old_client, old_claims, "client lock differs")
+    refuses(report, client, old_claims, "client assurance report mismatch: lock_sha256")
+    refuses(report, client, claims | {"claims": old_claims["claims"]}, "wrong mapped assurance binding")
+    swapped = deepcopy(claims)
+    a, b = (next(row for row in swapped["claims"] if row["declaration"] == name)
+            for name in ("LimitReadExtent", "LimitWriteExtent"))
+    a["binding_sha256"], b["binding_sha256"] = b["binding_sha256"], a["binding_sha256"]
+    refuses(report, client, swapped, "wrong mapped assurance binding for FreeHold.Ring.Limit")
+    for module in lock["packages"]["freehold"]["mappings"]:
+        changed = deepcopy(report)
+        unit = holdfast_interface_review._unit_name(lock["packages"]["freehold"], module)
+        changed["units_sha256"][unit] = "1" * 64
+        refuses(changed, client, claims, f"wrong mapped assurance binding for {module}")
+
+
 def _return_files(root: Path) -> tuple[dict[str, Any], dict[str, Any]]:
-    """Supply synthetic external identities for offline refusal tests."""
+    """Pair a real producer with synthetic interface receipts for offline refusal tests."""
     holdfast_interfaces.run(root, _WORKSPACE, check=False)
     files = {path.name: path.read_bytes() for path in (root / _WORKSPACE / "freehold/v1").iterdir()}
-    entry = holdfast_interface_review._entry(files)
+    entry, _ = holdfast_interface_review._entry(files)
     mappings = entry["mappings"]
     sha = receipts.digest_bytes(b"test identity")
-    binaries = dict.fromkeys(("menhir", "ocamlc", "ocamllex", "ocamlrun"), sha)
-    producer = {"python": "test", "python_sha256": sha, "parser_sha256": sha, "ocamlrun_sha256": sha,
-                "frontend_sha256": sha, "parser_inputs": {"reader": sha}, "parser_toolchain": {"binary_sha256": binaries}}
+    producer = _retained_inputs(_BYTECODE)[2]["producer"]
     lock = {"schema": 1, "root": ["freehold", "v1"], "packages": {"freehold": entry}, "producer": producer}
     lock_file = root / _RETURNED[0]
     lock_file.write_bytes(holdfast_interface_review._encoded(lock) + b"\n")
@@ -343,14 +386,9 @@ def _parser_identities() -> None:
     with _fixture() as root:
         lock, report = _return_files(root)
         bytecode = lock["producer"]
-        native = deepcopy(bytecode)
-        del native["ocamlrun_sha256"]
-        native["parser_runtime_sha256"] = receipts.digest_bytes(b"native runtime")
+        native = _retained_inputs(_NATIVE)[2]["producer"]
         chain = native["parser_toolchain"]
         binaries = chain["binary_sha256"]
-        del binaries["ocamlrun"]
-        binaries["ocamlopt"] = receipts.digest_bytes(b"native compiler")
-        chain["ocamlopt"] = chain["ocamlc"] = "5.5.2"
 
         def publish(producer: dict[str, Any]) -> None:
             raw = holdfast_interface_review._encoded(lock | {"producer": producer}) + b"\n"
@@ -367,6 +405,9 @@ def _parser_identities() -> None:
             native | {"ocamlrun_sha256": bytecode["ocamlrun_sha256"]},
             {k: v for k, v in native.items() if k != "parser_runtime_sha256"},
             native | {"parser_runtime_sha256": "bad"},
+            native | {"parser_inputs": bytecode["parser_inputs"]},
+            bytecode | {"parser_inputs": native["parser_inputs"]},
+            native | {"parser_inputs": {"reader": "0" * 64}},
         ):
             publish(producer)
             _refuses(root, "producer identity", check=True, comparison=_RETURNED)
@@ -376,6 +417,10 @@ def _parser_identities() -> None:
             native | {"parser_toolchain": bytecode["parser_toolchain"]},
             bytecode | {"parser_toolchain": chain},
             native | {"parser_toolchain": chain | {"bytecode_interpreter": "ocamlrun"}},
+            native | {"parser_toolchain": chain | {"menhir_executable": "menhir"}},
+            native | {"parser_toolchain": chain | {"menhir_revision": "0" * 64}},
+            native | {"parser_toolchain": chain | {"menhir_archive_sha512": "f" * 64}},
+            native | {"parser_toolchain": chain | {"ocamllex": chain["ocamlopt"]}},
             native | {"parser_toolchain": chain | {"ocamlopt": "other"}},
             native | {"parser_toolchain": chain | {"ocamlc": None, "ocamlopt": None}},
             native | {"parser_toolchain": chain | {"binary_sha256": binaries | {"ocamlrun": "0" * 64}}},
@@ -477,6 +522,7 @@ def cases() -> list[Case]:
             Case("review-client-comparison", _client_comparison),
             Case("review-client-foreign-authority", _client_foreign_authority),
             Case("review-client-moved-register-origins", _moved_registers),
+            Case("review-client-native-assurance-bindings", _native_comparison),
             Case("parser-identities", _parser_identities),
             Case("compare-origins", _compare_origins),
             Case("compare-report", _compare_report),
