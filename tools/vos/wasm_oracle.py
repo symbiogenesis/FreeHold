@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Bounded decoding for the optional [Wasm trial](../wasm-oracle/README.md#wasmtime-trial)."""
+"""Bounded decoding for the [native Wasm oracle](../wasm-oracle/README.md#pinned-environment)."""
 
 import hashlib
 import struct
