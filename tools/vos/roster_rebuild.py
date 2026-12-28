@@ -24,6 +24,7 @@ from vos import (
     receipts,
     roster_copy,
     roster_signature,
+    roster_supervisor,
     roster_target,
     roster_wiring,
     storage_resident_join,
@@ -161,7 +162,7 @@ def export_copy(root: Path) -> dict[str, Any]:
     return record
 
 
-def run(root: Path, lane: Path, compiler: Path) -> dict[str, object]:
+def run(root: Path, lane: Path, compiler: Path, *, export_supervisor: bool = False) -> dict[str, object]:
     """Compare the complete fresh payload against the historical signed snapshot."""
     root = root.resolve()
     inputs: dict[Path, bytes] = {}
@@ -190,6 +191,7 @@ def run(root: Path, lane: Path, compiler: Path) -> dict[str, object]:
         lifecycle = roster_target._lifecycle(root, work / "lifecycle", compiler, storage.entry, probe.tohost, policy)
         payload, sections, entries = roster_target._payload(lifecycle, storage, probe, member, graph)
         compare(reference, payload)
+        publisher = roster_supervisor.export(root, payload, report, lifecycle, tables)
         storage_grants = roster_wiring.storage_sites(
             sections, tohost=probe.tohost, binding=storage.crypto_entry, symbols=storage.symbols)
         if ({name: pc for pc, name in entries.items()} | {"mmode-firmware": handoff.ENTRY} != report["entries"]
@@ -209,6 +211,8 @@ def run(root: Path, lane: Path, compiler: Path) -> dict[str, object]:
         "tables": tables, "capture_tables": report["tables"], "entries": report["entries"],
         "kernel_grants": lifecycle.grants, "storage_grants": storage_grants,
         "copy_wiring": installed["wiring"], "copy_export_sha256": digest_bytes(composer.canonical_bytes(installed)),
+        "supervisor_export_sha256": digest_bytes(composer.canonical_bytes(publisher)),
+        **({"supervisor_export": publisher} if export_supervisor else {}),
         "current_execution": False, "full_roster": False,
         "production_admission": False, "rot_release": False, "final_target_acceptance": False,
     }

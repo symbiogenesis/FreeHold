@@ -1062,3 +1062,28 @@ on a changed model. The broad privileged continuations, import
 adaptation and public keys remain development inputs. Executed effects
 inside the callbacks, all-path authority and production admission retain
 their own checks.
+
+### Exporting the installed supervisor
+
+Add `--export-supervisor` to [the qualified rebuild](#rebuilding-the-signed-development-roster)
+to include the [publisher record](../vos/roster_supervisor.py#export) alongside
+its digest. The rebuild assembles the C publisher again in isolation at its
+installed address. It checks the function addresses, all direct transfer
+targets, the return instruction form and every byte through the executable
+alignment. The export includes the full supervisor text, immutable policy,
+source descriptor and separate harness unit, physical offsets, zero-filled
+context extents, grant sites and observed request and acknowledgment words.
+
+The reader follows the entry guards from the kernel's restored capabilities
+to the reaction, sequence-last publication, idle loop and refusal path. It
+checks the retained start, retirement and restart against the installed
+order, authority edges and backoff, including unused context words. The
+reaction account uses the compiled functions and the policy's actual
+backoff table. Run `python tools/run.py test --only test_roster_supervisor`
+for [instruction, grant and history controls](../tests/test_roster_supervisor.py).
+
+The privileged consumer remains in the kernel. The
+[contained supervisor boundary](../../docs/implementation/contracts/production-admission.md#contained-supervisor-and-trusted-lifecycle-split)
+still needs production wiring, recovery across service faults, a typing
+derivation and checked source correspondence. The historical reactions and
+finite instruction account give no physical WCET or new execution verdict.
