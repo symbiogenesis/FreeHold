@@ -1,12 +1,14 @@
 # jsonschema-rs compatibility and migration
 
-FreeHold uses the locked `jsonschema-rs` wheel to check eligible Draft 2020-12
-schemas and accept plain JSON values without loading `jsonschema` or
-`referencing`. A reader that owns an immutable schema can reuse its compiled
-validator. For a mutable schema the adapter looks up the binding by current
-contents on every call, so edits to a subschema take effect immediately.
-The Python validator handles unsupported inputs and supplies complete
-diagnostics after a native rejection. [Shared validator](vos/schema.py) ·
+FreeHold uses the locked `jsonschema-rs` wheel for both outcomes of
+`is_valid` on eligible inputs. Successful `iter_errors` calls also avoid
+loading `jsonschema` and `referencing`. Python handles unsupported inputs
+and supplies complete diagnostics when a reader asks for errors.
+A reader that owns an immutable schema can reuse its compiled validator.
+For a mutable schema the adapter checks the current contents on every call.
+The cache distinguishes strict Draft 2020-12 bindings, including the Ruff
+and ty editor schemas, from Sail's draft selection.
+[Shared validator](vos/schema.py) ·
 [Locked versions](uv.lock) · [Schema controls](tests/test_schema.py)
 
 ## Differences that still matter
@@ -17,6 +19,13 @@ format assertions. The strict adapter's Python fallback uses `jsonschema`
 [Sail configuration reader](vos/config.py) respects the schema's declared
 draft, including its handling of whole-valued floats. Both readers resolve
 references offline.
+
+The compiled path admits fractional input numbers with magnitude below
+`2**53`. Sail and CycloneDX also admit whole-valued floats in that range
+and let their draft decide whether they satisfy an integer constraint.
+Strict readers send whole-valued floats to Python to preserve the decoded
+type through unions, negation and references. Floating-point constraints,
+nonfinite inputs and larger floats also use Python.
 
 | Boundary | Raw Rust 0.68.0 | FreeHold strict adapter |
 | --- | --- | --- |
@@ -51,17 +60,23 @@ Both validators skip implicit evaluation of `then` and `else` without a sibling
 anchor or resource ID. The [reference tests](tests/test_schema.py) compare
 both engines on valid and invalid inputs for each route. With an `if`, the
 binding can still reject an unreachable external reference at compile time.
+The [0.68.0 release](https://github.com/Stranger6667/jsonschema/releases/tag/python-v0.68.0)
+checks references under a lone `if` and resolves dynamic references to
+relative resource IDs ending in a slash. The controls check both cases.
 Authored schema files reject duplicate members before either engine runs.
 The adapter checks Python regex syntax even in unused definitions and delegates
 ambiguous cases to Python. It preserves branch selection, numeric semantics
 and ordered errors through the fallback. The [hosted comparison](ci/schema_benchmark.py)
 binds an independent Python oracle and checks decisions and ordered diagnostics
 before timing. Python retirement still requires equivalent behavior without
-that fallback and complete hosted census replay. The separate
-[release validator](vos/cli/release.py#_validate_sbom) uses Python Draft 7
-with the pinned CycloneDX, SPDX and JSF resources. Preserve the
-[offline conformance and refusal cases](tests/test_release.py#offline_schema)
-when qualifying its replacement.
+that fallback and complete hosted census replay.
+
+The [release validator](vos/cli/release.py#_validate_sbom) checks the pinned
+CycloneDX, SPDX and JSF bytes before binding a Rust Draft 7 registry.
+Registry construction refuses retrieval and validation runs offline with
+format checks disabled. Python supplies the first ordered error on rejection
+and handles unsupported values. The [release controls](tests/test_release.py#offline_schema)
+exercise both external resources, format handling, digest checks and refusal paths.
 [Migration contract](../PLAN.md#dependency-review-implementation) ·
 [Review inventory](../THIRD-PARTY.md) · [Hosted performance checks](performance.md)
 

@@ -1099,13 +1099,14 @@ regression when repairing the implementation.
 
 ## JSON Schema validation
 
-[The shared validator](vos/schema.py) accepts eligible Draft 2020-12 data
-through `jsonschema-rs` without loading the Python validator. Private schemas
-can reuse a binding with `owned=True`. For mutable schemas the default checks
-the current contents on each call. Python handles unsupported schemas and
-values, including floats, and supplies ordered diagnostics. Both engines resolve
-references offline. [Sail configuration](vos/config.py) keeps draft selection
-and its own integer policy.
+[The shared validator](vos/schema.py) uses `jsonschema-rs` for eligible
+boolean decisions and successful validation. Strict readers bind Draft 2020-12
+and require decoded integers. [Sail configuration](vos/config.py) selects
+the declared draft, including its integer policy. The cache separates those
+bindings. Private schemas can reuse a binding with `owned=True`. For mutable
+schemas the default checks the current contents on each call. Python handles
+unsupported schemas and values and supplies ordered diagnostics on request.
+Both engines resolve references offline.
 The focused controls include integral floats, decimal multiples, large integers
 and regex behavior. Full native census timing stays with its hosted contract.
 [Compatibility and Rust-only migration](jsonschema-rs.md) ·
@@ -1466,8 +1467,10 @@ To refresh resolution within the declared constraints and the
 cooldown binds the dependency groups' exact `==` pins too: a pin to a release
 uploaded within the cooldown does not resolve, and uv reports the requirement
 unsatisfiable because the release was published after the cutoff. Wait until a
-new release has aged past the cooldown. Do not add or extend
-`exclude-newer-package` entries for future upgrades.
+new release has aged past the cooldown. Remove the
+[one-time schema wheel cutoff](jsonschema-rs.md#published-wheel-evidence)
+on the next dependency refresh. Do not add or extend `exclude-newer-package`
+entries for future upgrades.
 Normal commands synchronize each checkout on its next
 invocation, so no manual reinstall window exists across worktrees or OSes.
 
