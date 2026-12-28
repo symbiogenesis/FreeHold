@@ -1526,8 +1526,8 @@ standalone Oxfmt against its archive and executable digests. It formats
 Markdown, YAML and commented JSON with the [model settings](ci/model-oxfmt.json).
 Local preparation and ordinary Host CI model hooks need no Node or npm installation.
 
-The [manual comparison](../.github/workflows/model-hook-qualification.yml)
-checks both Linux architectures. Only this comparison fetches the hashed
+Select `model-hooks` in [Sail and model checks](../.github/workflows/sail-runtime-qualification.yml)
+on `main` to compare both Linux architectures. Only this comparison fetches the hashed
 Prettier archive, using the [oracle runtime](wasm-oracle/node.sh) in a fresh
 directory. [Formatter controls](ci/model_hook_comparison.py) compare reviewed
 comments and output bytes, refusals, the second pass and repeated check times

@@ -122,8 +122,8 @@ This is the semantic boundary owned by Q35p.
 ## Remaining acceptance
 
 Q35p's semantic qualification and Q35q's [native census](sail-support-inventory.md)
-are independent prerequisites. The manual [emitter qualification workflow](../../.github/workflows/sail-emitter-qualification.yml)
-cold-builds the checksum-bound syntax patch, compares stock and candidate canonical
+are independent prerequisites. In [Sail and model checks](../../.github/workflows/sail-runtime-qualification.yml),
+select `emitter` on `main`. This check cold-builds the checksum-bound syntax patch, compares stock and candidate canonical
 emission receipts and requires the candidate to repeat byte for byte. Its
 driver records the paths and hashes of Sail and Z3 from the runner's cold
 installation before emission. It checks the release revision against the

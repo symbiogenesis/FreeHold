@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-# Standalone upstream runtime measurements; supplies no model or proof admission.
-name: sail-runtime-qualification
-run-name: sail-runtime-qualification:${{ inputs.candidate_revision || 'pinned' }}
+name: Sail and model checks
+run-name: ${{ format('{0}:{1}', inputs.check || 'runtime', inputs.candidate_revision || inputs.revision || github.sha) }}
 
 on:
+  # Dependency qualification always uses the pinned runtime.
   workflow_call:
     inputs:
       revision:
@@ -11,79 +11,131 @@ on:
         required: true
   workflow_dispatch:
     inputs:
+      check:
+        description: Check to run
+        type: choice
+        options: [runtime, emitter, model-hooks]
+        default: runtime
       revision:
-        description: Full FreeHold commit SHA already on main
+        description: Full FreeHold commit on main (empty selects current main)
         type: string
-        required: true
+        default: ""
       candidate_revision:
-        description: Optional patch mode only. Full local Sail commit SHA (label)
+        description: Runtime patch only. Full local Sail commit SHA (label)
         type: string
-        required: false
       patch_sha256:
-        description: Optional patch mode only. SHA-256 of the diff from the pinned base
+        description: Runtime patch only. SHA-256 of the diff from the pinned base
         type: string
-        required: false
       patch_gzip_base64:
-        description: Optional patch mode only. Base64 of gzip-compressed git diff
+        description: Runtime patch only. Base64 of gzip-compressed git diff
         type: string
-        required: false
 
 permissions:
   contents: read
+defaults:
+  run:
+    shell: bash
 
 jobs:
   qualify:
-    runs-on: ubuntu-26.04
-    timeout-minutes: 15
+    name: ${{ inputs.check || 'runtime' }} (${{ matrix.runner }})
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: ${{ fromJSON(inputs.check == 'model-hooks' && '["ubuntu-26.04","ubuntu-26.04-arm"]' || '["ubuntu-26.04"]') }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: ${{ inputs.check == 'emitter' && 175 || inputs.check == 'model-hooks' && 20 || 15 }}
+    env:
+      PYTHONUTF8: "1"
+      PYTHONUNBUFFERED: "1"
+      CHECK: ${{ inputs.check || 'runtime' }}
+      TESTED_REVISION: ${{ inputs.revision || github.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.revision }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
           submodules: false
-
+      - name: Verify and select the requested main revision
+        id: dispatch
+        env:
+          HAS_PATCH: ${{ inputs.candidate_revision != '' || inputs.patch_sha256 != '' || inputs.patch_gzip_base64 != '' }}
+        run: |
+          case "$CHECK" in
+            runtime) ;;
+            emitter|model-hooks)
+              if [[ "$HAS_PATCH" == true ]]; then
+                echo "::error::Only the runtime check accepts a patch"
+                exit 1
+              fi ;;
+            *) exit 1 ;;
+          esac
+          if [[ "$GITHUB_REF" != refs/heads/main || ! "$TESTED_REVISION" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Dispatch requires main and a full lowercase commit SHA"
+            exit 1
+          fi
+          git merge-base --is-ancestor "$TESTED_REVISION" "$GITHUB_SHA"
+          git checkout --detach "$TESTED_REVISION"
+          test "$(git rev-parse HEAD)" = "$TESTED_REVISION"
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version-file: tools/pyproject.toml
-
-      - name: Verify dispatched revision belongs to main
-        id: dispatch
-        shell: python
-        env:
-          TESTED_REVISION: ${{ inputs.revision }}
-          DISPATCH_REF: ${{ github.ref }}
-          DISPATCH_MAIN_SHA: ${{ github.sha }}
-        run: |
-          import os
-          import re
-          import subprocess
-
-          revision = os.environ["TESTED_REVISION"]
-          if os.environ["DISPATCH_REF"] != "refs/heads/main" or not re.fullmatch(r"[0-9a-f]{40}", revision):
-              raise SystemExit("Dispatch requires main and a full lowercase commit SHA")
-          actual = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
-          if actual != revision:
-              raise SystemExit("Checkout differs from requested revision")
-          subprocess.run(["git", "merge-base", "--is-ancestor", revision,
-                          os.environ["DISPATCH_MAIN_SHA"]], check=True)
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        if: env.CHECK != 'runtime'
+        with:
+          version-file: tools/pyproject.toml
+          enable-cache: false
 
       - name: Install runtime headers
+        if: env.CHECK == 'runtime'
         run: sudo apt-get update && sudo apt-get install --no-install-recommends -y libgmp-dev gcc g++ clang cmake make
 
       - name: Qualify and measure the runtime and emulator dump
+        if: env.CHECK == 'runtime'
         env:
-          TESTED_REVISION: ${{ inputs.revision }}
           CANDIDATE_REVISION: ${{ inputs.candidate_revision }}
           CANDIDATE_PATCH_SHA256: ${{ inputs.patch_sha256 }}
           CANDIDATE_PATCH_GZIP_BASE64: ${{ inputs.patch_gzip_base64 }}
         run: python tools/ci/sail_runtime_qualification.py
 
       - name: Retain sources, commands and raw measurements
-        if: ${{ always() && steps.dispatch.outcome == 'success' }}
+        if: ${{ always() && steps.dispatch.outcome == 'success' && env.CHECK == 'runtime' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sail-runtime-${{ inputs.candidate_revision || 'pinned' }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/sail-runtime-qualification/upload
           if-no-files-found: error
           retention-days: 90
+
+      - name: Cold provision locked Sail and Z3
+        if: env.CHECK == 'emitter'
+        timeout-minutes: 120
+        run: |
+          python3 tools/ci/bootstrap_guest.py --root "$RUNNER_TEMP/sail-emitter-toolchain" \
+            --install-system --toolchain sail --github-env "$GITHUB_ENV" \
+            --github-path "$GITHUB_PATH" 2>&1 | tee "$RUNNER_TEMP/sail-emitter-bootstrap.log"
+      - name: Rebuild and qualify the immutable canonical emitter
+        if: env.CHECK == 'emitter'
+        timeout-minutes: 52
+        run: python3 tools/ci/sail_emitter_qualification.py --root "$RUNNER_TEMP/sail-emitter"
+      - name: Retain source, build and emission identities
+        if: ${{ always() && steps.dispatch.outcome == 'success' && env.CHECK == 'emitter' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sail-emitter-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/sail-emitter-bootstrap.log
+            ${{ runner.temp }}/sail-emitter-toolchain/logs/bootstrap.json
+            ${{ runner.temp }}/sail-emitter/upload/
+          if-no-files-found: warn
+
+      - name: Check model hooks and compare accepted formatter bytes
+        if: env.CHECK == 'model-hooks'
+        env:
+          UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/venv-model
+        run: |
+          uv run --project tools --locked --exact --only-group model --no-python-downloads \
+            python tools/ci/model_hooks.py --all-files
+          uv run --project tools --locked --exact --only-group model --no-python-downloads \
+            python tools/ci/model_hook_comparison.py
