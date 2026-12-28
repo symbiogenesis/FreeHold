@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 """Guest planning rejects malformed selections before allocating toolchain runners."""
 
+import io
 import json
 import os
 import re
 import subprocess
+import tarfile
 import tempfile
 import textwrap
 from pathlib import Path
@@ -14,6 +16,7 @@ from ci import opam_candidate as trial
 from ci.report_guest import report
 from tests import test_fanout_ci as workflows
 from tests.harness import TOOLS, Case, ensure
+from tests.test_proofaudit import KERNEL_CLEAN
 from vos import env, receipts
 
 WORKFLOW = TOOLS.parent / ".github/workflows/guest-gates.yml"
@@ -141,11 +144,13 @@ def _candidate_exports() -> None:
         (logs / "bootstrap.json").write_text(json.dumps(record), encoding="utf-8")
         with (patch.dict(os.environ, GUEST_REVISION=revision),
               patch.object(env, "ROCQ_SWITCH", f"verifiedos-rocq-{trial.VERSION}-ocaml-{env.OCAML_VERSION}"),
+              patch.object(trial, "regressions") as regressions,
               patch.object(subprocess, "run") as invariant,
               patch.object(subprocess, "check_output", side_effect=[
                   exports["rocq"], exports["sail"], b"trial diff",
                   (TOOLS / "opam/proof-gate.lock").read_bytes()]) as exported):
             trial.verify(root, root, requested)
+            regressions.assert_not_called()
             ensure(invariant.call_count == 2 and all(
                 call.args[0][1:3] == ["switch", "set-invariant"]
                 and call.args[0][-3:] == ["--no-action", f"ocaml-base-compiler.{env.OCAML_VERSION}", "-y"]
@@ -161,6 +166,71 @@ def _candidate_exports() -> None:
                 ensure("differs from proof-gate.lock" in str(error), "name the mismatched export")
             else:
                 raise AssertionError("a production export passed the candidate check")
+            record["toolchains"] = ["rocq"]
+            record["snapshots"] = {"rocq": receipts.digest_bytes(exports["rocq"])}
+            (logs / "bootstrap.json").write_text(json.dumps(record), encoding="utf-8")
+            exported.side_effect = [exports["rocq"], b"trial diff"]
+            trial.verify(root, root, ["rocq"])
+            regressions.assert_called_once_with(root, root, root / "opam-rocq", env.ROCQ_SWITCH)
+
+
+def _release_archive() -> None:
+    with tempfile.TemporaryDirectory() as scratch:
+        opam = Path(scratch)
+        buffer = io.BytesIO()
+        with tarfile.open(fileobj=buffer, mode="w:gz") as archive:
+            fixture = tarfile.TarInfo(f"rocq-{trial.VERSION}/test-suite/bugs/bug_22386.v")
+            fixture.size = 1
+            archive.addfile(fixture, io.BytesIO(b"x"))
+            archive.addfile(tarfile.TarInfo("other.v"), io.BytesIO())
+        digest = receipts.digest_bytes(buffer.getvalue())
+        source = opam / "download-cache/sha256" / digest[:2] / digest
+        source.parent.mkdir(parents=True)
+        source.write_bytes(buffer.getvalue())
+        with patch.object(trial, "RELEASE_SHA256", digest), patch.object(trial, "BUGS", (22386,)):
+            work = opam / "work"
+            trial.release_sources(opam, work)
+            ensure(list(work.iterdir()) == [work / "bug_22386.v"]
+                   and (work / "bug_22386.v").read_bytes() == b"x", "extract only selected assertions")
+            source.write_bytes(buffer.getvalue() + b"!")
+            try:
+                trial.release_sources(opam, opam / "changed")
+            except ValueError as error:
+                ensure("reviewed archive" in str(error) and not (opam / "changed").exists(),
+                       "reject modified source before staging")
+            else:
+                raise AssertionError("changed Rocq release archive was trusted")
+
+
+def _regression_checks() -> None:
+    sealed = KERNEL_CLEAN.replace("Axioms: <none>", "Axioms:\n    bug_15842.DONTFAIL.id")
+    unsafe = sealed.replace("unsafe (co)fixpoints: <none>", "unsafe (co)fixpoints:\n    Bad.loop")
+    for norec, recursive, accepted in ((sealed, sealed, True), (KERNEL_CLEAN, sealed, False),
+                                       (sealed, KERNEL_CLEAN, False), (sealed, unsafe, False)):
+        with tempfile.TemporaryDirectory() as scratch:
+            guest = Path(scratch)
+            work = guest / "build/rocq-regressions"
+            tools = guest / "opam/switch/bin"
+            for file in (guest / "logs/proof-gate.lock", work / "bug_15842.v", work / "resolver/tools.txt",
+                         tools / "rocq", tools / "rocqchk"):
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.touch()
+            outputs = [(f"The Rocq Prover, version {trial.VERSION}", ""),
+                       (f"The Rocq Proof Checker, version {trial.VERSION}", ""),
+                       ("", ""), ("", norec), ("", recursive), ("", "")]
+            with (patch.object(trial, "release_sources"), patch.object(trial, "BUGS", (15842,)),
+                  patch.object(subprocess, "run", side_effect=[
+                      subprocess.CompletedProcess([], 0, stdout=out, stderr=err) for out, err in outputs]) as run):
+                try:
+                    trial.regressions(guest, guest, guest / "opam", "switch")
+                except ValueError as error:
+                    ensure(not accepted and ("context" in str(error) or "unsafe" in str(error)), str(error))
+                else:
+                    calls = [call.args[0] for call in run.call_args_list]
+                    ensure(accepted and "-norec" in calls[3] and "-norec" not in calls[4]
+                           and calls[5][0] == "bash", "both checker modes and the resolver must run")
+            ensure((guest / "logs/rocq-regressions/result.json").exists() == accepted,
+                   "publish a regression receipt only on exact contexts")
 
 
 def _run(lanes: str, *, event: str = "workflow_dispatch", force_all: bool = False
@@ -222,6 +292,8 @@ def cases() -> list[Case]:
     return [Case("guest selection precedes toolchain runner allocation", _wiring),
             Case("candidate runs cannot supply production evidence", _candidate_is_separate),
             Case("candidate snapshots must match the re-export", _candidate_exports),
+            Case("only verified release fixtures are staged", _release_archive),
+            Case("candidate kernel contexts must match in both modes", _regression_checks),
             Case("guest selections preserve lane and toolchain ownership", _selection, lane="guest"),
             Case("invalid guest selections allocate no matrix", _refusals, lane="guest"),
             Case("full acceptance overrides selective handoffs", _full_overrides, lane="guest")]

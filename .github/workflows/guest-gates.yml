@@ -40,7 +40,7 @@ on:
         type: boolean
         default: false
       opam_candidate:
-        description: Qualify the Q45 Sail and Rocq snapshots in all three cold lanes
+        description: Test the Q45 snapshots in all cold lanes and replay the Rocq compiler and checker regressions
         type: boolean
         default: false
       reading_base:

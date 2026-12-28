@@ -1,0 +1,128 @@
+{
+  "base_result_sha256": "e31f0c07abe16427452e90c497606748731f9eb50c077fe5106b351748b943c4",
+  "base_sources_objects_and_tools_unchanged": true,
+  "build": {
+    "additional_source_bytes_match_archive": true,
+    "additional_targets": [
+      [
+        "make",
+        "COMPCERT=bundled",
+        "ZLIST=platform",
+        "BITSIZE=64",
+        "IGNORECOQVERSION=true",
+        "veric/version.vo"
+      ],
+      [
+        "make",
+        "-j6",
+        "COMPCERT=bundled",
+        "ZLIST=platform",
+        "BITSIZE=64",
+        "IGNORECOQVERSION=true",
+        "floyd/proofauto.vo"
+      ]
+    ],
+    "exit_codes": [
+      0,
+      0
+    ],
+    "generated_source": "veric/version.v",
+    "objects": {
+      "files": 228,
+      "sha256": "f0a789f085f486767eaf8881d9e857926f3e84f248c5a1a7eb80f8bbc122a83a"
+    },
+    "population_encoding": "SHA-256 of UTF-8 lines sorted by relative path, each containing the lowercase SHA-256, two spaces, relative path and LF.",
+    "sha256": {
+      "floyd/proofauto.v": "20ac06f3cbf0fef82a5ee16a15d08bf85d85142f1612d2ae165c5786da6281c8",
+      "floyd/proofauto.vo": "5907aaa24a27febee66fd814f769e8780fa4a38179e1ec65a3efd58ee64629fd",
+      "util/make_version": "ee67fa76723d726edb616dc2dde0a0882153e6f8cd3b6e037b5a2a89a5853803",
+      "veric/version.v": "229a29664884f2fc0c557ed279b6722073bfa6cea37f2f841f33a55962823bf3",
+      "veric/version.vo": "b9917e6f830eb609c7596f5d27689ad1e66ab3bfb6af7fe6bdb4ea084ff65aee"
+    },
+    "sources": {
+      "files": 228,
+      "sha256": "81ffb19c439b08eda8cabea2a84622928ee831b7e330837c55a737dea497955c"
+    }
+  },
+  "checker": {
+    "absent_from_base": [
+      "VST.floyd.canon.Conseq.semax_pre_post"
+    ],
+    "absent_from_proofauto": [],
+    "argv": [
+      "rocqchk",
+      "-silent",
+      "-o",
+      "-Q",
+      "msl",
+      "VST.msl",
+      "-Q",
+      "sepcomp",
+      "VST.sepcomp",
+      "-Q",
+      "veric",
+      "VST.veric",
+      "-Q",
+      "floyd",
+      "VST.floyd",
+      "-Q",
+      "progs64",
+      "VST.progs64",
+      "-Q",
+      "concurrency",
+      "VST.concurrency",
+      "-Q",
+      "atomics",
+      "VST.atomics",
+      "-Q",
+      "wand_demo",
+      "wand_demo",
+      "-Q",
+      "sha",
+      "sha",
+      "-Q",
+      "hmacfcf",
+      "hmacfcf",
+      "-Q",
+      "tweetnacl20140427",
+      "tweetnacl20140427",
+      "-Q",
+      "hmacdrbg",
+      "hmacdrbg",
+      "-Q",
+      "aes",
+      "aes",
+      "-Q",
+      "mailbox",
+      "mailbox",
+      "-Q",
+      "compcert/lib",
+      "compcert.lib",
+      "-Q",
+      "compcert/common",
+      "compcert.common",
+      "-Q",
+      "compcert/x86_64",
+      "compcert.x86_64",
+      "-Q",
+      "compcert/x86",
+      "compcert.x86",
+      "-Q",
+      "compcert/cfrontend",
+      "compcert.cfrontend",
+      "-Q",
+      "compcert/export",
+      "compcert.export",
+      "VST.floyd.proofauto"
+    ],
+    "exit_code": 0,
+    "qualification": "Resolver check only. The unclassified assumption list is retained in proofauto.log.",
+    "reported_axiom_names": 280,
+    "stderr_sha256": "06c4b3422cacc8523ab4ae5e9da832c50b8166187c3ac508d9134a7c02a66418",
+    "stdout_bytes": 0,
+    "unsafe_sections_empty": true
+  },
+  "recorded_utc": "2026-12-27T23:36:53.232319+00:00",
+  "scope": "F-486 recursive check of VST.floyd.proofauto in the same isolated switch as the base client",
+  "switch_sha256": "aa96b857f68cdf41f0810e56c0fe5e60c5052a8fcb3b31bff0cd4edc8d6a54f0"
+}

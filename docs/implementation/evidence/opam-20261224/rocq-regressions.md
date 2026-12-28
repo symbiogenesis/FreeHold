@@ -64,8 +64,9 @@ and obtained a recursive `rocqchk -silent -o` summary with no axioms from each.
 The 9.3.1 comparison passed. `Minimal`, `VstShape` and `AliasTypedField`
 changed from 129 to zero. The controls kept their zero exits.
 
-This resolves the standalone alias-field symptom in F-780. The full VST
-2.17 Floyd closure still needs rebuilding and recursive checking for F-486.
+This resolves the standalone alias-field symptom in F-780. The
+[private VST 2.17 check](../../../assurance/checker-resolver-anomaly.md#recursive-floyd-check-on-rocq-931)
+records the separate F-486 result.
 The [separate serialized-alias fix](../../upstream-prs.md#upstream-r-1)
 and [admitted-library context check](../../../../tools/opam/README.md#merged-checker-and-printer-improvements)
 have independent acceptance requirements.

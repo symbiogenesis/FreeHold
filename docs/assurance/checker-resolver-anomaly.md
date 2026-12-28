@@ -6,7 +6,7 @@ Q35h investigates F-486, the `rocqchk` anomaly first recorded by [Q35e](c-refine
 
 Neither `-admit` nor `-norec` checks around the defect: each leaves a module unchecked. The smallest measured admission, naming every other library as a root, produces 282 assumption names instead of Q35e's 380. These include 60 sealed fields from the unchecked soundness module, which the gate refuses. A source workaround making twelve VST seals transparent remains unmeasured: it needs the rebuild excluded from Q35h and a carried patch requiring M1.1a's approval.
 
-**Post-fix result.** Rocq 9.2.1 and 9.3.1 ship [#22556](https://github.com/rocq-prover/rocq/pull/22556), which corrects substitution of implementation delta-resolvers and adds `test-suite/bugs/bug_22555.v`. The [9.3.1 candidate](../implementation/evidence/opam-20261224/rocq-regressions.md#freehold-resolver-tests) recursively checks both reproductions, the alias-field variant and every control without reporting axioms. The production 9.3.0 checker remains affected. F-486 still requires a fresh VST build and recursive check. [Release and backport status](../implementation/upstream-prs.md#upstream-r-1)
+**Post-fix result.** Rocq 9.2.1 and 9.3.1 ship [#22556](https://github.com/rocq-prover/rocq/pull/22556), which corrects substitution of implementation delta-resolvers and adds `test-suite/bugs/bug_22555.v`. The [9.3.1 candidate](../implementation/evidence/opam-20261224/rocq-regressions.md#freehold-resolver-tests) recursively checks both reproductions, the alias-field variant and every control without reporting axioms. Its [recursive Floyd check](#recursive-floyd-check-on-rocq-931) also returns a complete context summary for the affected VST library. The production 9.3.0 checker remains affected. [Release and backport status](../implementation/upstream-prs.md#upstream-r-1)
 
 ## Identity and method
 
@@ -85,9 +85,57 @@ On VST itself the lever's smallest form admits `VST.floyd.SeparationLogicAsLogic
 
 [`AliasTypedField.v`](../../tools/checker-reproductions/resolver-roots/AliasTypedField.v) is `VstShape.v` with one constant in the sealed module, `conseq (x : CSHL_Def.t)`, typed through the module's own alias field. `rocq c` accepts it. The pre-fix `rocqchk` binaries abort with exit 129, with the resolver-roots message at 9.1.1 and `Fatal Error: Type error: IllFormedConstant` at 9.2.0, 9.3.0 and master at `981bb63f`. The same constant typed through `Def.t` restores the resolver-roots message on all of those checkers. The checker's `IllFormedConstant` is its refusal of a constant whose canonical name disagrees with the one its resolver computes, the error #21816 reports from the compiler side; the two symptoms are read as one defect met from two directions, the second needing a constant for the checker to type before it merges the resolvers. The file alone checks when the application is removed, as the reduction's control shows for the first symptom.
 
+## Recursive Floyd check on Rocq 9.3.1
+
+The 2026-12-27 private aarch64 Linux check used a separate copy of the
+[candidate proof switch](../implementation/evidence/opam-20261224/proof-gate.lock)
+and the [bundled CompCert route](c-refinement-foundation-qualification.md#vsts-non-iris-line).
+The VST 2.17 archive, platform Flocq 4.2.2 and zlist 2.13 matched the
+reviewed hashes. The [openSUSE mirror](https://api.opensuse.org/public/source/openSUSE:Factory/flocq/flocq-4.2.2.tar.gz)
+supplied the Flocq archive at the [opam SHA-512](https://rocq-prover.org/p/coq-flocq/4.2.2).
+The copied OCaml tools needed relocated library and interpreter paths.
+The Rocq compiler and checker matched the [release test binaries](../implementation/evidence/opam-20261224/rocq-regressions.md#inputs).
+The switch kept every installed candidate version and added only the
+prerequisites recorded in its export. No VST or CompCert source was installed
+in the production proof switch.
+
+`VST.floyd.base` directly loads `VST.floyd.SeparationLogicAsLogicSoundness`
+and exports its sealed `MainTheorem` fields. Both this client and the
+`VST.floyd.proofauto` library used by Q35e compiled with their dependencies
+from the unmodified release. The recursive checker exited zero for each
+root. The [context parser](../../tools/vos/proofaudit.py#kernel_context)
+accepted both summaries with empty unsafe sections. The build emitted
+warnings, including deprecations. The version override below bypasses the
+Makefile's compiler version list, as in the earlier bundled build.
+
+The [Rocq 9.3.1 Floyd checks](../implementation/retained-evidence/vst-floyd-20261227/manifest.json), SHA256 `add0d0ec91dff49fa22c8c194177babfde211a5c6df5bde4eac179f7a400717e`,
+retain the switch export, source and object identities and both raw summaries.
+The checker reports all the base client's axiom names in `proofauto` and
+adds `VST.floyd.canon.Conseq.semax_pre_post`. These library checks leave
+F-463's assumption classification open. They do not repeat
+[Q35e's generated Clight client](c-refinement-foundation-qualification.md#vsts-non-iris-line)
+or qualify its producer.
+
+To repeat the checks, activate the private switch with the exported
+prerequisites and start in a fresh VST 2.17 release tree. Use the load
+paths generated by VST. Build `veric/version.vo` explicitly because the
+first dependency scan precedes generation of its source.
+
+```bash
+set -euo pipefail
+opts=(COMPCERT=bundled ZLIST=platform BITSIZE=64 IGNORECOQVERSION=true)
+make "${opts[@]}" _CoqProject
+read -r -a flags < _CoqProject
+make -j6 "${opts[@]}" floyd/base.vo
+rocqchk -silent -o "${flags[@]}" VST.floyd.base
+make "${opts[@]}" veric/version.vo
+make -j6 "${opts[@]}" floyd/proofauto.vo
+rocqchk -silent -o "${flags[@]}" VST.floyd.proofauto
+```
+
 ## Disposition
 
-- **F-486** stays open for release adoption and VST requalification. The 9.3.1 checker passes `Minimal.v` and `VstShape.v`. Only a recursive check of a rebuilt Floyd client can establish the result for the VST library.
+- **F-486** has a successful [recursive Floyd check](#recursive-floyd-check-on-rocq-931) on the 9.3.1 candidate. Production adoption still requires [Q45 qualification](../../tools/opam/README.md#rocq-dependency-refresh).
 - **F-463** retains the pre-fix measurements. The smallest summary obtained by admitting VST's soundness module names 282 constants. The receipt covers the 17 declared assumptions, F-487's 204 fields, `semax_pre_post` and the soundness module's 60 sealed fields.
 - **Q35i** reads the `-admit` and `-norec` semantics above and the lever: a library named on the command line is checked inside an admitted closure, and the admitted module's own sealed fields are named as axioms regardless. It and F-463 also hold the source-side route as an option: twelve seals in VST's two Floyd functors made transparent, unmeasured here and conditional on M1.1a's and the opam guide's reading of a carried patch.
 - **F-780** closes for the standalone second symptom. The [9.3.1 post-fix check](../implementation/evidence/opam-20261224/rocq-regressions.md#freehold-resolver-tests) of `AliasTypedField.v` returned zero with an axiom-free summary. F-486 owns the separate VST check.
