@@ -131,8 +131,14 @@ Because no upstream toolchain assembles this purecap dialect, the tools lane pro
 
 The [Sail commit callback](../../model/c_emulator/riscv_callbacks_commit.cpp)
 emits one `I` record per traced step, followed by that step's effects. This
-includes steps that trap or take an interrupt. Waiting steps emit no record.
+includes steps that trap or take an interrupt. While an instruction waits,
+the callback buffers its fetched opcode and effects until it completes.
 Hexadecimal fields are uppercase and unprefixed. Counts are decimal.
+
+In [the kernel snapshot](../../corpus/kernel-instance.s), each partition's
+final `wfi` completes with opcode `10500073` and a write setting the timer
+pending bit in `mip` (`C 344 0000000000000080`). The following step takes
+the interrupt without a fetch, so its opcode is zero and it reports `T 1 7`.
 
 | Record | Fields | What it says |
 | --- | --- | --- |
