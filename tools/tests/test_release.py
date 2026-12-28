@@ -3,6 +3,7 @@
 
 import json
 import shutil
+import sys
 import tempfile
 from pathlib import Path
 from unittest import TestCase
@@ -71,11 +72,20 @@ def offline_schema() -> None:
             "metadata": {"licenses": [{"license": {"id": "Apache-2.0"}}]},
             "signature": {"algorithm": "urn:example:fixture", "value": "fixture"}}
     with patch("socket.getaddrinfo", side_effect=AssertionError("unexpected network lookup")):
-        release._validate_sbom(sbom)
-        with test.assertRaisesRegex(ValueError, "CycloneDX 1.5"):
+        with patch.dict(sys.modules, {"jsonschema": None, "referencing": None}):
+            release._validate_sbom(sbom)
+            release._validate_sbom({**sbom, "serialNumber": "urn:uuid:3e671687-395b-41f5-a30f-a58921a69b79\n"})
+        release._validate_sbom({**sbom, "version": 1.0})
+        with test.assertRaisesRegex(ValueError, r"CycloneDX 1\.5 \$\.metadata\.licenses:"):
             release._validate_sbom({**sbom, "metadata": {"licenses": [{"license": {"id": "unknown-id"}}]}})
-        with test.assertRaisesRegex(ValueError, "CycloneDX 1.5"):
+        with test.assertRaisesRegex(ValueError, r"CycloneDX 1\.5 \$\.signature:"):
             release._validate_sbom({**sbom, "signature": {"algorithm": "urn:example:fixture"}})
+        # Without format assertions the enum and string branches both match RS256.
+        with test.assertRaisesRegex(ValueError, r"CycloneDX 1\.5 \$\.signature:"):
+            release._validate_sbom({**sbom, "signature": {"algorithm": "RS256", "value": "fixture"}})
+        with test.assertRaises(ValueError) as caught:
+            release._validate_sbom({"version": 0, **sbom, "bomFormat": "bad"})
+        test.assertEqual(str(caught.exception), "CycloneDX 1.5 $.bomFormat: 'bad' is not one of ['CycloneDX']")
         with test.assertRaisesRegex(ValueError, "CycloneDX 1.5"):
             release._validate_sbom({**sbom, "specVersion": "1.6"})
 
@@ -92,6 +102,17 @@ def offline_schema() -> None:
                 with test.assertRaises(FileNotFoundError):
                     release._validate_sbom(sbom)
                 path.write_bytes(original)
+
+            # Even a freshly pinned revision must close every reference offline.
+            bom = schemas / release._BOM_SCHEMA
+            bom.write_bytes(bom.read_bytes().replace(b'"spdx.schema.json"', b'"urn:freehold:missing"'))
+            with (patch.dict(release._SCHEMA_HASHES, {bom.name: receipts.digest(bom)}),
+                  test.assertRaisesRegex(ValueError, "unresolved offline CycloneDX reference")):
+                release._validate_sbom(sbom)
+            bom.write_bytes(b'{"type":"object","type":"string"}')
+            with (patch.dict(release._SCHEMA_HASHES, {bom.name: receipts.digest(bom)}),
+                  test.assertRaisesRegex(ValueError, "duplicate JSON key")):
+                release._validate_sbom(sbom)
 
 
 def cases() -> list[Case]:
