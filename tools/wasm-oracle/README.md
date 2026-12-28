@@ -218,9 +218,15 @@ single-engine result to both engines' hosted observations.
 Manually dispatch [wasm-oracle-qualification](../../.github/workflows/wasm-oracle-qualification.yml)
 on `main` to test that revision on Linux x64 and arm64. Each architecture
 builds the qualified switch and the [Q45 candidate](../opam/README.md#rocq-dependency-refresh)
-in separate fresh jobs. Another runner imports the candidate’s frozen export
-into an empty root with `--replay-candidate`. Each replay requires its original
-architecture, revision, verified receipt and byte-identical re-export.
+in separate fresh jobs. A third runner starts the [independent import](../ci/bootstrap_oracle.py#projected_replay)
+concurrently. It resolves the candidate recipe with the pinned opam client's
+`--fake` option in a disposable root, writes a full frozen export and removes
+that root. The runner then imports the proposed bytes into an empty switch
+with fresh repositories and a separate download cache. This real installation
+runs every replay check. The join verifies the candidate build receipt and
+requires byte equality among the actual build export, the replay input and
+the re-export on that architecture. A different resolution fails qualification.
+The standalone `--replay-candidate` command still reads the completed build.
 An independent amd64 Docker job builds the qualified image and runs the demo.
 
 The [native checks](../ci/wasm_oracle_qualification.py#consumers) compile the

@@ -34,7 +34,7 @@ from vos import (  # noqa: E402
 )
 
 ORACLE = TOOLS / "wasm-oracle"
-STAGES = {"qualified": (), "candidate": ("--candidate",), "replay": ("--replay-candidate",)}
+STAGES = {"qualified": (), "candidate": ("--candidate",), "replay": ("--projected-replay",)}
 MACHINES = {"ARM64": "aarch64", "X64": "x86_64"}
 SCALARS = {"demo": "oracle_demo", "ipc_oracle": "ipc_oracle", "ipc_negative": "ipc_oracle"}
 WASM = "ipc_oracle.ipc_checks.wasm"
@@ -241,6 +241,9 @@ def stage_record(out: Path, stage: str, machine: str, revision: str, run_url: st
             and receipt["lock_sha256"] == lock and receipt["export_sha256"] == export
             and receipt["opam_sha256"] == opam_client.OPAM_HASHES[machine][1],
             "switch identity, fresh installation, export or replay differs")
+    if stage == "replay":
+        require((out / "replay.export").read_bytes() == (out / "switch.export").read_bytes(),
+                "independent replay input differs from its re-export")
     vectors(out / "vectors", switch, lock or export, machine)
     producer = read(out / "vectors/producer/identity.json")
     require(producer["package_export_sha256"] == export
@@ -264,6 +267,7 @@ def stage_record(out: Path, stage: str, machine: str, revision: str, run_url: st
                 and "no cases selected" not in log, "incomplete application host controls")
     names = ("switch.json", "switch.export", "consumers.json", "commands.json", "producers.json", "timings.json",
              *(("application.log",) if stage == "qualified" else ()),
+             *(("replay.export",) if stage == "replay" else ()),
              *(f"vectors/{name}" for name in VECTOR_FILES))
     return {"schema": 2, "stage": stage, "machine": machine, "revision": revision,
             "run_url": run_url, "run_attempt": run_attempt,
@@ -284,13 +288,6 @@ def native(tmp: Path, stage: str, machine: str, revision: str, run_url: str, run
     root = guest.prepare_root(root)
     candidate = stage != "qualified"
     switch = bootstrap.recipe(candidate)[0]
-    if stage == "replay":
-        incoming = tmp / "candidate"
-        verify(incoming, "candidate", machine, revision, run_url, run_attempt)
-        for suffix in ("export", "json"):
-            shutil.copyfile(incoming / f"switch.{suffix}", root / f"{switch}.{suffix}")
-        bootstrap.replay_input(root)
-
     with (out / "packages.log").open("w", encoding="utf-8") as log:
         guest.system_packages(True, log, (*guest.packages(("rocq",)), "clang", "curl", "gzip", "xz-utils"))
     if not candidate:
@@ -305,6 +302,12 @@ def native(tmp: Path, stage: str, machine: str, revision: str, run_url: str, run
         log_path = active / f"{switch}.log"
         if log_path.exists():
             shutil.copyfile(log_path, out / "bootstrap.log")
+        if stage == "replay" and (root / "projection.log").exists():
+            shutil.copyfile(root / "projection.log", out / "projection.log")
+    if stage == "candidate":
+        bootstrap.replay_input(root)
+    if stage == "replay":
+        shutil.copyfile(root / f"{switch}.export", out / "replay.export")
     for suffix in ("export", "json"):
         shutil.copyfile(active / f"{switch}.{suffix}", out / f"switch.{suffix}")
     opam = active / ("opam-candidate" if candidate else "opam-oracle")
@@ -317,6 +320,26 @@ def native(tmp: Path, stage: str, machine: str, revision: str, run_url: str, run
                     "--trial-wasmtime", "--out", str(out / "vectors")], check=True)
     measure(out / "vectors", revision, machine)
     receipts.write(out / "stage.json", stage_record(out, stage, machine, revision, run_url, run_attempt))
+
+
+def _compare_replay(candidate: Path, replay: Path, machine: str) -> None:
+    """Check the original build receipt against the independent runner's input location."""
+    receipt = read(replay / "switch.json")
+    recipe = receipt.get("recipe")
+    if not (isinstance(recipe, list) and len(recipe) > 1 and isinstance(recipe[1], list)
+            and len(recipe[1]) > 3 and isinstance(recipe[1][3], str)):
+        raise ValueError("missing replay import command")
+    snapshot = Path(recipe[1][3])
+    root = snapshot.parent
+    switch, commands = bootstrap.recipe(True, snapshot)
+    require(root.is_absolute() and root.name == "oracle-tools" and snapshot.name == f"{switch}.export"
+            and recipe == [list(command) for command in commands]
+            and receipt["repositories"] == opam_client.frozen_manifest(
+                root / "replay/opam-repositories", bootstrap.REPOSITORIES), "independent replay recipe differs")
+    export = candidate / "switch.export"
+    bootstrap.verify_candidate(root, read(candidate / "switch.json"), export)
+    require(export.read_bytes() == (replay / "replay.export").read_bytes(),
+            f"independent replay differs from the original {machine} candidate")
 
 
 def join(incoming: Path, revision: str, run_url: str, *, run_attempt: int | None = None) -> dict[str, str]:
@@ -336,8 +359,7 @@ def join(incoming: Path, revision: str, run_url: str, *, run_attempt: int | None
             require(read(folder / "consumers.json") == read(baseline / "consumers.json"),
                     f"{stage} on {machine}: consumer sources, statements, assumptions or kernel context differ")
             if stage == "replay":
-                require(receipts.digest(folder / "switch.export") == receipts.digest(candidate / "switch.export"),
-                        f"independent replay differs from the original {machine} candidate")
+                _compare_replay(candidate, folder, machine)
     return stages
 
 
