@@ -1145,6 +1145,20 @@ def _route_selection_and_joined_readiness() -> None:
             ensure({"q25ba_protected_histories_match_fixed_package", "q25dd_service_control_flow_proof",
                     "q25ba_clight_instance_operations"} <= set(scorecard["ready_locally"]),
                    "instance, service and protected code checks must all join")
+        if holdfast_handoff_census.requires_packet_execution(pin["revision"]):
+            proof = joined["native_ir"]
+            executed = joined["native_execution"]
+            ensure({"q25dd_client_frame_certificates", "q25dd_ordered_packet_and_service_accesses",
+                    "q25dd_helper_byte_histories"} <= set(scorecard["ready_locally"]),
+                   "frame and ordered access checks must join the active receipts")
+            ensure(proof["packet_ordered_accesses"]["packet_memory_sha256"] == executed["packet_memory_sha256"],
+                   "packet proof and interpreted memory disagree")
+            for label in ("frozen", "controls"):
+                trial = executed["copy_trial"][label]
+                observed = proof["service_ordered_accesses"][label]
+                ensure(observed["calls"] == sum(trial["counts"].values()) and all(
+                    trial[key] == observed[key] for key in ("cases_sha256", "arena_accesses", "arena_accesses_sha256")
+                ), f"extracted service differs from the interpreted {label} trial")
         ensure(joined["packet_package"]["exact_elf_cas_replayed"] is False,
                "offline metadata cannot claim a new ELF/CAS replay")
         ensure(joined["native_ir"]["raw_ir_rechecked"] is False,

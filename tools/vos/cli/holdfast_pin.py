@@ -120,6 +120,11 @@ def _cmd_readiness(root: Path, args: argparse.Namespace) -> int:
             scorecard["ready_locally"].append("q25dd_service_control_flow_proof")
         if "packet_projection_sha256" in native:
             scorecard["ready_locally"].extend(("q25dd_packet_execution_proof", "q25dd_payload_round_trip_proof"))
+        if "client_histories" in native_execution:
+            scorecard["ready_locally"].extend((
+                "q25dd_client_frame_certificates", "q25dd_ordered_packet_and_service_accesses",
+                "q25dd_helper_byte_histories",
+            ))
     if args.portable_bundle:
         cfg_path = root / "model" / "config" / "verifiedos.json"
         scorecard["portable_bundle"] = holdfast_readiness.verify_portable_bundle(
