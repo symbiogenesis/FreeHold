@@ -40,6 +40,7 @@ def _classifications() -> None:
                  "docs/assurance/differential-corpus.md", "docs/assurance/crown-jewels.md",
                  "docs/assurance/wire-format-inventory.md",
                  "rtl/synthesis-provenance.md", "tools/tests/fixtures/input.md",
+                 "tools/bedrock2-lowering/DIGESTS.md",
                  "tools/ci/bootstrap_guest.py", ".github/workflows/host-gates.yml",
                  ".github/actions/setup-target-sail/action.yml",
                  "unknown/new.file", "../README.md", "/README.md", "docs//README.md"):
