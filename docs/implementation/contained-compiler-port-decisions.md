@@ -26,10 +26,53 @@ records the distinct executable identities and their successful provenance
 checks against the candidate lock. Both builds agree with
 [`qual-v2-1`](#qualification-and-reuse-verdict) on the kernel roots, axiom
 names, source classifications, admissions and every extracted OCaml source
-and interface byte. Adoption still requires the
-[consumer replays and restaging](#consumer-qualification-and-restaging-verdict)
-on the selected compiler and the hosted verdicts. The qualified lock and
-firmware bindings remain unchanged.
+and interface byte. Adoption still requires completing the
+[consumer replays and production restaging](#consumer-qualification-and-restaging-verdict)
+on the selected compiler and obtaining hosted verdicts. The qualified lock
+and firmware bindings remain unchanged.
+
+### Firmware restaging rehearsal
+
+The [Q45 firmware restaging rehearsal](retained-evidence/q39/rocq-931-firmware-restage-20261227/manifest.json),
+SHA256 `6a5ecb295d6cd80646c8f978f3f2b937ffe6fa73c196c45e461c6b1341c814c7`,
+records a passing local ARM64 run with build 1 and the candidate lock in a
+disposable source tree. The crypto stage reproduced on recheck. The
+[image-preserving chain stage](#preserve-signed-images-while-refreshing-compiler-bindings)
+and independent verification passed. OpenSSL accepted every retained
+signature and rejected every flipped control. Every assembly stream and
+signed image stayed byte-identical. Only compiler provenance, receipt
+hashes and the chain freeze's compiler binding changed in the private
+manifests. This rehearsal supplies no boot execution or timing verdict.
+
+To reproduce from the report's public revision, set `lane` to a fresh
+absolute native output directory for this worktree, `ccomp` to the absolute
+build 1 executable and `VOS_OPENSSL_ROOT` to the pinned OpenSSL installation.
+Run in Bash at the checkout root and compare the final manifest hashes
+with `candidate_sha256` in the report.
+
+```bash
+set -euo pipefail
+root=$PWD
+mkdir -p "$lane"
+mkdir "$lane/source"
+git -c core.autocrlf=false archive HEAD tools firmware kernel components rtl model interfaces \
+  docs/requirements-register.md docs/implementation/contracts corpus \
+  docs/implementation/evidence/opam-20261224/contained-compiler.lock | tar -x -C "$lane/source"
+cd "$lane/source"
+git init -q
+cp docs/implementation/evidence/opam-20261224/contained-compiler.lock tools/opam/contained-compiler.lock
+export PYTHONPYCACHEPREFIX="$lane/pycache" VOS_BUILD_ROOT="$lane/build" VOS_LOG_DIR="$lane/logs"
+export VOS_OPENSSL_ROOT OPENSSL_CONF="$VOS_OPENSSL_ROOT/ssl/openssl.cnf"
+export OPENSSL_MODULES="$VOS_OPENSSL_ROOT/lib/ossl-modules"
+compiler=(--ccomp "$ccomp" --ccomp-arg=-conf --ccomp-arg="$(dirname "$ccomp")/compcert.ini")
+python3 -B tools/run.py boot-crypto stage "${compiler[@]}" --out "$lane/crypto"
+python3 -B tools/run.py boot-crypto stage --check "${compiler[@]}" --out "$lane/crypto-check"
+python3 -B tools/run.py boot-crypto verify
+python3 -B tools/run.py boot-handoff chain-stage --preserve-images "${compiler[@]}" --out "$lane/chain"
+python3 -B tools/run.py boot-handoff chain-verify
+diff -rq --exclude=manifest.json "$root/firmware" firmware
+sha256sum firmware/{crypto,chain}/target/manifest.json
+```
 
 ## Candidate selection
 

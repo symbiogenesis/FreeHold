@@ -1,0 +1,157 @@
+{
+  "chain": {
+    "before_sha256": "4fa9d9bdb4b44caf2eba60304fe3dcf15deaaff5210724d59f58299f6329e626",
+    "candidate_sha256": "9c3a90d827d6309e9184f6411d45b970115e93f1ed1823b01e7bbe5f82d4ffb1",
+    "changed_fields": [
+      "compiler_provenance",
+      "compiler_receipts_sha256",
+      "freeze"
+    ],
+    "compiler_inputs_sha256": {
+      "compcert.ini": "e0efcb8f02d749b406ed243e21408307f2189af136ae562a48b0d2044581550f"
+    },
+    "compiler_receipts_sha256": {
+      "build-inputs.json": "6739a67253128e57e30e49f51bf9b25f36d7d481bdc72fd401615f3fe6d35516",
+      "build-result.json": "57ff2ba41c044926348b5927f9ace8dff03d90a1f4071146f248d0eb8297267a",
+      "contained-compiler.lock": "4e94ef28755025df60e5aedd50d451c486657f411e855cef637c1870a9d5e045"
+    },
+    "unchanged_files_sha256": {
+      "images.json": "3a16aed45e986151db08b82d13d859d3d8218eabc18f89c67cd3e37476eaacf0",
+      "mmode.s": "af370b153ab559c3fcc597d2496782275017e5bf170bc988836c6e09fb5d52af",
+      "rom.s": "98f3c3cf5c607ad36543e4da6d65f51ff85be8761f2d44b5fb39aeae8148975b",
+      "runtime-early-pet.s": "d6c3273d69a27607f2ac30aa3ed9c740609d21d003f3b17d5cbe05ff1a41c8cf",
+      "runtime-stall.s": "44aef17b2dbfb5ea8dc666d279eb53770fc1b8e381b8e7c525c024be05f928de",
+      "runtime.s": "7c6459361d5a315582bf883b93de496186adb04a027799f0ef94e5d4877c91c8"
+    }
+  },
+  "compiler": {
+    "build_receipt": "present",
+    "compiler_sha256": "1574d5e5ed94be87148ba553c9418f1e9542174efb07c3c6d98ebb395fdfda16",
+    "kind": "fresh clean build with post-compilation pre-query seal and fresh complete kernel audit",
+    "revision": "916797e3d57b71d659f54ef0dbf72927357c543d",
+    "source_count": 571,
+    "toolchain": {
+      "lock_sha256": "4e94ef28755025df60e5aedd50d451c486657f411e855cef637c1870a9d5e045",
+      "menhir": {
+        "executable_sha256": "3c5e00336ddbae63f0d3bfd73b8e7d1e1a2f4bd43a9183d500ee103ff4da1983",
+        "package": "menhir",
+        "reported_version": "menhir, version 20260209",
+        "version": "20260209"
+      },
+      "ocaml": {
+        "executable_sha256": "16b41b9efd25ff7ca50120f7e0ef2d455588aeb5cd410f76242aece8a82d51c1",
+        "package": "ocaml-base-compiler",
+        "reported_version": "4.14.5",
+        "version": "4.14.5"
+      },
+      "prover": {
+        "executable_sha256": "14bb524371bb54cf0c5d944e88b1f36e88aa9b4a12cef40b4050dcbb841d7d08",
+        "package": "rocq-core",
+        "reported_version": "The Rocq Prover, version 9.3.1\ncompiled with OCaml 4.14.5",
+        "version": "9.3.1"
+      }
+    }
+  },
+  "crypto": {
+    "before_sha256": "5030dcdd083e25eb4a2f9a7c7856aba95a34e819d5300c3563344d74cc0fafac",
+    "candidate_sha256": "3e8205fa2d62b08dbafccf0fa8802e0eb24d4a3c9e283cdbd7550ab967eabc33",
+    "changed_fields": [
+      "compiler_provenance",
+      "compiler_receipts_sha256"
+    ],
+    "compiler_inputs_sha256": {
+      "compcert.ini": "e0efcb8f02d749b406ed243e21408307f2189af136ae562a48b0d2044581550f"
+    },
+    "compiler_receipts_sha256": {
+      "build-inputs.json": "6739a67253128e57e30e49f51bf9b25f36d7d481bdc72fd401615f3fe6d35516",
+      "build-result.json": "57ff2ba41c044926348b5927f9ace8dff03d90a1f4071146f248d0eb8297267a",
+      "contained-compiler.lock": "4e94ef28755025df60e5aedd50d451c486657f411e855cef637c1870a9d5e045"
+    },
+    "unchanged_files_sha256": {
+      "mldsa-internal.s": "0251febe9822bb068393a759f5390af9d7a1416a2007dd1fbb04134ab0834862",
+      "mldsa-mu.s": "3eab90aa5d1f9e656e9842d00eed68e93f69a5b7dba033242402955f70bd40cc",
+      "mldsa.s": "a58e51e7bb98cf883a55a91c8059b0e8713c67f1e5bcefd14603969100caf637",
+      "slh-internal.s": "5666b361ec802c9012189ed35c59999517559163041c31cbdbccaf082ed30cf7",
+      "slh.s": "61afda4dd922ea6600b84ac72a54c6c8f52736bf32e08277751eab2a5cb760e7"
+    }
+  },
+  "exits": {
+    "boot-crypto stage": 0,
+    "boot-crypto stage --check": 0,
+    "boot-crypto verify": 0,
+    "boot-handoff chain-stage --preserve-images": 0,
+    "boot-handoff chain-verify": 0
+  },
+  "images_sha256": {
+    "kernel": "9df3c2d9aff04a64b3154164b66622426ad984d77cb1415ed77e169692f00b50",
+    "mmode-a": "d5b84157fbabd56bee8c9664d94466188a111eabd83df9cff6f86b8dd901b45a",
+    "mmode-a-below-floor": "b3065d4ef90a592e5909779179ffba478dc4e48f4730b50ceec2b146e9d23927",
+    "mmode-b": "dd78d9d5e483e7f7e6ac181227e2efaee51e9944f58695bbe71711c9eaf62be4",
+    "mmode-recovery": "3b64f6471fd5c048b3bdbe933f5e57f668bf1a8853eade6864f4958a003cbfc1",
+    "stage0": "953925ba55fe2513e425741f36b72be2ea89f109d470bb142d7a1fd3d4b7ddff"
+  },
+  "machine": "aarch64",
+  "passed": true,
+  "production_lock_sha256": "982f22ed4165415d83b9fc73fd0337b6c49e9db732dd930c00e1d53726506cdf",
+  "public_revision": "dd2d208518746b143cdccaf63b7b8e9e73aa46e9",
+  "qualification_check_sha256": "4e85c7f82f23390eb3a250495fff4ae6f135515c361d3f4a224185612b5e8d65",
+  "schema": "freehold-q45-firmware-rehearsal/1",
+  "scope": "Private staging only. No lock adoption, hosted execution or boot-time measurement.",
+  "signature_verdicts": [
+    {
+      "accepted": true,
+      "image": "stage0",
+      "variant": "valid"
+    },
+    {
+      "accepted": false,
+      "image": "stage0",
+      "variant": "signature-flipped"
+    },
+    {
+      "accepted": true,
+      "image": "mmode-a",
+      "variant": "valid"
+    },
+    {
+      "accepted": false,
+      "image": "mmode-a",
+      "variant": "signature-flipped"
+    },
+    {
+      "accepted": true,
+      "image": "mmode-b",
+      "variant": "valid"
+    },
+    {
+      "accepted": true,
+      "image": "mmode-recovery",
+      "variant": "valid"
+    },
+    {
+      "accepted": true,
+      "image": "mmode-a-below-floor",
+      "variant": "valid"
+    },
+    {
+      "accepted": true,
+      "image": "kernel",
+      "variant": "valid"
+    },
+    {
+      "accepted": false,
+      "image": "kernel",
+      "variant": "signature-flipped"
+    }
+  ],
+  "verifier": {
+    "binaries": {
+      "libcrypto.so.3": "a6c820bba2a3c8662a99e51494e3b7ea5e1f3cf09a5cecb9646127fcc62c75e5",
+      "libssl.so.3": "ebef3915bc2d2ad3fc8c90e39373f31c6caa7f086bd902210a07efda47d952ab",
+      "openssl": "0f72236231a8bb7b00c9f30040b8d0d7cd13909d9a872cac9cd016752ac9852e"
+    },
+    "build_manifest_sha256": "2697ff4dda10813990643baf773a1b64a2f5342596c0380281996eea2575b22d",
+    "configuration_sha256": "a65a2cb9f4ee8ffdc7ef4f0ac600c0bdafb95b7b1ab457188ac610a62f5ad6b3",
+    "version": "3.5.9"
+  }
+}
