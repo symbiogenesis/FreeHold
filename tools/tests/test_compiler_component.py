@@ -71,6 +71,29 @@ def _every_coordinate_and_shape() -> None:
             raise AssertionError(f"{label} observation accepted")
 
 
+def _semantic_controls() -> None:
+    site = "c_no_proper_mask_is_the_surface"
+    ids = ("before", site, "after")
+    good = cc.Observation((True, True, True), 0)
+    changed = cc.Observation((True, False, True), 2)
+    controls = cc.comparison_controls(ids, (good, good), (changed, changed), names=("wasmtime", "node"))
+    ensure(controls == ["mutated-wasmtime: component value differs at 2",
+                        "mutated-node: component value differs at 2"], "both engine crosses refused")
+    for label, names, answer in (
+        ("unchanged", ids, good),
+        ("different first failure", ids, cc.Observation((False, True, True), 1)),
+        ("extra failure", ids, cc.Observation((True, False, False), 2)),
+        ("incorrect first failure", ids, cc.Observation(changed.values, 1)),
+        ("missing site", ("before", "other", "after"), changed),
+        ("duplicate site", ("before", site, site), changed),
+    ):
+        try:
+            cc.comparison_controls(names, (good, good), (answer, answer), names=("host", "target"))
+        except ValueError:
+            continue
+        raise AssertionError(f"two consumers agreeing on {label} passed")
+
+
 def _declared_switch_and_prover_release() -> None:
     root = Path(__file__).resolve().parents[2]
     lock = (root / "tools/opam/certirocq.lock").read_text(encoding="utf-8")
@@ -238,6 +261,7 @@ def _wasmtime_files() -> None:
 def cases() -> list[Case]:
     return [Case("source-owned-component-wrappers", _population_and_wrappers),
             Case("component-coordinate-and-shape-refusals", _every_coordinate_and_shape),
+            Case("component-mask-boundary-exact-failure", _semantic_controls),
             Case("checked-wasm-vector-memory", _memory_vector),
             Case("wasmtime-binding-and-native-bytes", _wasmtime_files),
             Case("declared-switch-and-prover-release", _declared_switch_and_prover_release),

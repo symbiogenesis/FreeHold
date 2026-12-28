@@ -17,6 +17,7 @@ TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
 
 from ci import bootstrap_guest as guest  # noqa: E402 (also checks the Python release)
+from ci import oracle_archives  # noqa: E402
 from vos import compiler_component, env, gallina, jsonutil, opam_client, receipts  # noqa: E402
 
 LOCK = TOOLS / "opam/certirocq.lock"
@@ -94,6 +95,7 @@ def native(root: Path, candidate: bool, replay: Path | None = None) -> None:
     with (root / f"{switch}.log").open("w", encoding="utf-8") as log:
         how, repositories = guest.initialize_repositories(opam, log, root / "opam-repositories",
                                                          REPOSITORIES)
+        oracle_archives.prepare(opam / "download-cache", root / "opam-repositories")
         guest.install_switch(steps, log)
         guest.run(("opam", "switch", "export", "--full", "--freeze", f"--switch={switch}",
                    str(export)), log, declining=True)
@@ -133,11 +135,16 @@ def docker(root: Path) -> None:
     sources = root / "opam-repositories"
     for name in REPOSITORIES:
         opam_client.prepare_frozen_repository(sources, root / "downloads/opam-repositories", name)
+    cache = root / "downloads/download-cache"
+    packages = oracle_archives.prepare(cache, sources)
     with TemporaryDirectory(dir=root, prefix="docker-") as directory:
         archive = Path(directory) / "inputs.tar"
         with tarfile.open(archive, "w") as bundle:
             bundle.add(binary, arcname="bin/opam", filter=_docker_member)
             bundle.add(LOCK, arcname="certirocq.lock", filter=_docker_member)
+            for package in packages:
+                bundle.add(package, arcname="download-cache/" + package.relative_to(cache).as_posix(),
+                           filter=_docker_member)
             for name in REPOSITORIES:
                 bundle.add(sources / name, arcname=f"repositories/{name}", filter=_docker_member)
         subprocess.run(("docker", "build", "--platform=linux/amd64", "--build-context",

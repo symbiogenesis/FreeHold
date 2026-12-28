@@ -1,7 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 """Offline controls for the CertiRocq installation, replay and Docker input selection."""
 
+import gzip
+import hashlib
+import io
 import os
+import subprocess
 import tarfile
 import tempfile
 from collections.abc import Callable
@@ -10,6 +14,7 @@ from typing import IO
 from unittest.mock import patch
 
 from ci import bootstrap_oracle as oracle
+from ci import oracle_archives
 from tests.harness import Case, ensure
 from vos import gallina, opam_client, receipts
 
@@ -76,6 +81,7 @@ def _private_replay() -> None:
           patch.dict(opam_client.OPAM_HASHES, {}, clear=True),
           patch.object(oracle.env, "worker_jobs", return_value=1),
           patch.object(opam_client, "install", side_effect=_install),
+          patch.object(oracle_archives, "prepare", return_value=()),
           patch.object(oracle.guest, "initialize_repositories", side_effect=initialize),
           patch.object(oracle.guest, "install_switch") as install,
           patch.object(oracle.guest, "run", side_effect=export)):
@@ -102,10 +108,68 @@ def _private_replay() -> None:
         _refuse(lambda: oracle.replay_input(root), "differs from its build receipt")
 
 
+def _archive_recovery() -> None:
+    def archive(directory: str) -> bytes:
+        output = io.BytesIO()
+        with tarfile.open(fileobj=output, mode="w:") as tar:
+            data = b"payload WasmCert-Rocq-2.2.0/ stays unchanged"
+            entry = tarfile.TarInfo(directory + "/test.v")
+            entry.size = len(data)
+            tar.addfile(entry, io.BytesIO(data))
+        return gzip.compress(output.getvalue())
+
+    renamed = archive("WasmCert-Rocq-2.2.0")
+    restored = oracle_archives._restore_prefix(renamed)
+    with tarfile.open(fileobj=io.BytesIO(restored), mode="r:") as tar:
+        ensure(tar.getnames() == ["WasmCert-Coq-2.2.0/test.v"], "restore the Git archive prefix")
+        stream = tar.extractfile(tar.getmembers()[0])
+        ensure(stream is not None and stream.read() == b"payload WasmCert-Rocq-2.2.0/ stays unchanged",
+               "only header bytes may change")
+    _refuse(lambda: oracle_archives._restore_prefix(archive("other")), "unexpected WasmCert")
+    parser, module = b"parser", b"verified release"
+
+    def download(url: str, target: Path, expected: str) -> None:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if "opam.ocaml.org" in url:
+            ensure(url.endswith(hashlib.sha512(parser).hexdigest()), "mirror must use the frozen digest")
+            target.write_bytes(parser)
+        elif "api.opensuse.org" in url:
+            target.write_bytes(b"Flocq")
+        else:
+            target.write_bytes(renamed)
+
+    with (tempfile.TemporaryDirectory() as scratch, patch.object(receipts, "download", side_effect=download),
+          patch.object(oracle_archives.subprocess, "run") as compress):
+        root = Path(scratch)
+        cache = root / "cache"
+        for family, digest in (
+            ("default/packages/menhir/menhir.20260209", "sha512=" + hashlib.sha512(parser).hexdigest()),
+            ("rocq-released/packages/coq-flocq/coq-flocq.4.2.2", "sha512=" + hashlib.sha512(b"Flocq").hexdigest()),
+            ("rocq-released/packages/coq-wasm/coq-wasm.2.2.0", "sha256=" + receipts.digest_bytes(module)),
+        ):
+            path = root / family / "opam"
+            path.parent.mkdir(parents=True)
+            path.write_text(f'checksum: "{digest}"\n', encoding="utf-8")
+        compress.return_value = subprocess.CompletedProcess([], 0, stdout=b"changed")
+        _refuse(lambda: oracle_archives.prepare(cache, root), "restored WasmCert")
+        compress.return_value = subprocess.CompletedProcess([], 0, stdout=module)
+        _, _, published = oracle_archives.prepare(cache, root)
+        ensure(published.read_bytes() == module, "publish the byte-exact original")
+        published.write_bytes(b"changed")
+        _refuse(lambda: oracle_archives.prepare(cache, root), "cached WasmCert")
+
+
 def _docker_transfer() -> None:
     def prepare(sources: Path, downloads: Path, name: str) -> None:
         (sources / name).mkdir(parents=True)
         (sources / name / "repo").write_bytes(name.encode())
+
+    def archives(cache: Path, sources: Path) -> tuple[Path, ...]:
+        path = cache / "sha256/ab/abc"
+        path.parent.mkdir(parents=True)
+        path.write_bytes(b"verified")
+        (cache / "unrelated").write_bytes(b"ignore")
+        return (path,)
 
     def build(argv: tuple[str, ...], *, check: bool) -> None:
         context = argv[argv.index("--build-context") + 1].removeprefix("oracle-inputs=")
@@ -121,12 +185,14 @@ def _docker_transfer() -> None:
                     with stream:
                         actual[member.name] = stream.read()
         ensure(actual == {"bin/opam": b"x86_64", "certirocq.lock": oracle.LOCK.read_bytes(),
+                          "download-cache/sha256/ab/abc": b"verified",
                           **{f"repositories/{name}/repo": name.encode() for name in oracle.REPOSITORIES}},
                "Docker inputs differ from the reviewed client, snapshot and repositories")
 
     with (tempfile.TemporaryDirectory() as scratch,
           patch.object(opam_client, "install", side_effect=_install),
           patch.object(opam_client, "prepare_frozen_repository", side_effect=prepare),
+          patch.object(oracle_archives, "prepare", side_effect=archives),
           patch.object(oracle.subprocess, "run", side_effect=build) as docker):
         oracle.docker(Path(scratch))
         docker.assert_called_once()
@@ -134,5 +200,6 @@ def _docker_transfer() -> None:
 
 def cases() -> list[Case]:
     return [Case("qualified lock and candidate provenance stay separate", _boundaries),
+            Case("restore only byte-exact frozen archives", _archive_recovery),
             Case("candidate clean import compares full exports", _private_replay),
             Case("Docker receives the authenticated amd64 bundle", _docker_transfer)]

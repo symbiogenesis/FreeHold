@@ -46,6 +46,7 @@ RUN --mount=from=oracle-inputs,source=inputs.tar,target=/tmp/inputs.tar \
     && test "$(command -v opam)" = "$PWD/bin/opam" \
     && opam init --bare --no-setup --no-opamrc -y default "file://$PWD/repositories/default" \
     && opam repository add rocq-released "file://$PWD/repositories/rocq-released" --dont-select -y \
+    && cp -R download-cache "$OPAMROOT/" \
     && diff -r --no-dereference repositories/default "$OPAMROOT/repo/default" \
     && diff -r --no-dereference repositories/rocq-released "$OPAMROOT/repo/rocq-released" \
     && rm -f "$OPAMROOT"/repo/state-*.cache \

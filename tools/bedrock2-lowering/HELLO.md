@@ -56,7 +56,8 @@ python tools/run.py model simulator --out /root/build/lane-<lane>/q39/simulator-
 
 The recipe binds
 the original source closure, lowering lock, installed prover and complete Rocq
-library trees, compiler, preprocessed C, compiler configuration, model receipt,
+library trees including the native plugins under `lib/rocq-runtime`, compiler,
+preprocessed C, compiler configuration, model receipt,
 assembly, image and trace. Source and producer identities are checked again before
 publishing `result.json`. `--check` compares regenerated assembly byte-for-byte with
 the tracked member. `--export` intentionally replaces that member after a reviewed

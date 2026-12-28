@@ -1,0 +1,55 @@
+{
+  "action": "kept",
+  "candidate": false,
+  "export_sha256": "632f52a832d91c7b44769ce0c3b768d640c9c2e99be3cb739f1ca4b3b66d7950",
+  "installed_recipe_sha256": "30533c901319fa321013482db08de952d2c1b66fe00ae8af17bae533f9a056a4",
+  "lock_sha256": "8437b97944f4dcc666d2df1f2ed4db67221bf23be3efbc3ce1b483b70c04f3b1",
+  "opam_sha256": "8b24ef2f3f44a31763f54878454fb52afa1f2db7e00abed58b8d4e7ee7e290a6",
+  "recipe": [
+    [
+      "opam",
+      "switch",
+      "create",
+      "verifiedos-certirocq-0.9.1-ocaml-4.14.4",
+      "--repos=rocq-released,default",
+      "--empty",
+      "--no-switch",
+      "-y"
+    ],
+    [
+      "opam",
+      "switch",
+      "import",
+      "/mnt/c/Users/symbi/source/repos/FreeHold/.worktrees/dq-join/tools/opam/certirocq.lock",
+      "--switch=verifiedos-certirocq-0.9.1-ocaml-4.14.4",
+      "-y"
+    ],
+    [
+      "opam",
+      "switch",
+      "set-invariant",
+      "--switch=verifiedos-certirocq-0.9.1-ocaml-4.14.4",
+      "--no-action",
+      "ocaml-base-compiler.4.14.4",
+      "-y"
+    ]
+  ],
+  "repositories": [
+    {
+      "archive_sha256": "0fffa2786af054d93c1a7fac3b07e71a8f792cb8cf576883dbd98d6e944afc18",
+      "metadata_sha256": "a36e1ecd3780714361c8525dfda17b993322c993869e63607077fc261111f279",
+      "name": "default",
+      "stamp": "da01f8fcf288d1fb5e87ecc68850f0c4b113f901",
+      "url": "file:///root/build/lane-dq-join/oracle-tools/opam-repositories/default"
+    },
+    {
+      "archive_sha256": "ab705b875d930a15d02856e43bd8c94fbee2e0f2a6cd08e803a9245f179c1036",
+      "metadata_sha256": "f67b99ebf36675ab7931db1a7a377948827d747c7c4b55ac96bb65db538f5bfa",
+      "name": "rocq-released",
+      "stamp": "39ff49be3a18fbb4e1b482004f793b3d7c026a0d",
+      "url": "file:///root/build/lane-dq-join/oracle-tools/opam-repositories/rocq-released"
+    }
+  ],
+  "schema": 1,
+  "switch": "verifiedos-certirocq-0.9.1-ocaml-4.14.4"
+}

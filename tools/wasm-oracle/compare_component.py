@@ -11,6 +11,7 @@ this installs nothing. See compiler-component.md for scope.
 import argparse
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -58,23 +59,127 @@ def compile_reference(root: Path, work: Path, before: dict[str, str],
     return staged
 
 
-def main() -> int:
+class Target:
+    """Private compiler and full-suite emulator inputs for the two-arm comparison."""
+
+    def __init__(self, args: argparse.Namespace, root: Path, out: Path) -> None:
+        compiler = Path(args.compiler).resolve()
+        config = out / "compcert.ini"
+        config.write_bytes(args.compiler_config.read_bytes())
+        snapshot = Path(args.model_snapshot).resolve()
+        simulator = snapshot / "sail_riscv_sim"
+        model_path = snapshot / "model-build.json"
+        model_receipt_sha256 = sha(model_path)
+        model = json.loads(model_path.read_text(encoding="utf-8"), object_pairs_hook=unique_object)
+        stages = model.get("stages")
+        require(type(model.get("exit_code")) is int and model["exit_code"] == 0
+                and isinstance(stages, dict) and set(stages) == {"configure", "build", "ctest"}
+                and all(type(code) is int and code == 0 for code in stages.values()),
+                "model build did not pass")
+        require(sha(simulator) == model["artifacts"]["c_emulator/sail_riscv_sim"], "model binary drift")
+        model_sources = {name: digest for name, digest in model["identity"]["inputs"].items()
+                         if name.startswith("model/")}
+        require(receipts.inputs(root, "model") == model_sources, "complete model source roster differs")
+        require(sha(snapshot / "model-build.log") == model["log_sha256"], "model log drift")
+        profile = out / "profile.json"
+        profile.write_bytes((root / "model/config/verifiedos.json").read_bytes())
+        self.compiler = compiler
+        self.config = config
+        self.simulator = simulator
+        self.profile = profile
+        self.model_identity = model["identity"]
+        self.model_sources = model_sources
+        self.model_receipt = model_path
+        self.receipt_sha256 = model_receipt_sha256
+        self.tools = {str(path): sha(path) for path in (compiler, config, simulator, profile,
+                                                        snapshot / "model-build.log")}
+
+    def verify(self, root: Path) -> None:
+        require(receipts.inputs(root, "model") == self.model_sources
+                and sha(self.model_receipt) == self.receipt_sha256,
+                "model source roster or receipt changed during comparison")
+
+    def execute(self, stage: Path, label: str, source: Path, ids: tuple[str, ...], *,
+                mutant: bool) -> tuple[cc.Observation, dict[str, object]]:
+        compiled = cd.compile_c([str(self.compiler), "-conf", str(self.config), "-fverifiedos-typed"],
+                                source, stage / "compiled")
+        save(stage / "compile.json", cd.compiled_json(compiled))
+        require(compiled.stream is not None and compiled.exit_code == 0, "component C lowering failed: " + compiled.diagnostics)
+        if compiled.stream is None:
+            raise ValueError("missing compiler stream")
+        setup = "        li t0, __vos_observed\n        csetaddr ca0, c4, t0\n        call main\n"
+        prologue = cd.PROLOGUE.replace("        call    main\n", setup)
+        stream = cd.compose(compiled.stream, prologue) + f"\n.align 3\n__vos_observed:\n.space {(len(ids)+1)*8}\n"
+        (stage / "composed.s").write_text(stream, encoding="utf-8", newline="\n")
+        sections, symbols, entry = asm.Assembler(stream, label).assemble()
+        elf = stage / "ipc_vector.elf"
+        image.write_elf(elf, sections, symbols, entry)
+        argv = [str(self.simulator), "--config", str(self.profile), "--trace-commit", "--inst-limit", "10000000", str(elf)]
+        before = time.monotonic()
+        target = subprocess.run(argv, cwd=stage, text=True, capture_output=True, timeout=180, check=False)
+        require(target.returncode == int(mutant), "unexpected emulator process status")
+        raw = target.stdout + target.stderr
+        (stage / "trace.log").write_text(raw, encoding="utf-8", newline="\n")
+        verdict, code, _ = cd.htif_verdict(raw, target.returncode)
+        require(code is not None and verdict in ("pass", "fail") and code < cd.TRAP_BASE, "target fault or incomplete output")
+        start_address = symbols["__vos_observed"][1]
+        slots: dict[int, int] = {}
+        for record in trace.normalize_commit(raw.splitlines()):
+            words = record.split()
+            if words[0] != "W":
+                continue
+            address, width = int(words[1], 16), int(words[2])
+            if address < start_address + (len(ids)+1)*8 and address + width > start_address:
+                require(width == 8 and address % 8 == 0 and words[3] == "0", "malformed component output store")
+                index = (address - start_address) // 8
+                require(index not in slots, "duplicate component output store")
+                slots[index] = int(words[4], 16)
+        require(set(slots) == set(range(len(ids)+1)) and slots[len(ids)] == len(ids), "missing or extra target observation")
+        require(all(slots[i] in (0, 1) for i in range(len(ids))), "non-Boolean target observation")
+        if code is None:
+            raise ValueError("missing target first failure")
+        target_text = cc.encode(ids, tuple(bool(slots[i]) for i in range(len(ids))), code)
+        (stage / "target.json").write_text(target_text, encoding="utf-8", newline="\n")
+        return cc.decode(target_text, ids), {"target_argv": argv, "target_exit": target.returncode,
+                                            "target_seconds": time.monotonic() - before}
+
+
+def arguments(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ("compiler", "compiler-config", "model-snapshot", "out"):
-        parser.add_argument("--" + name, required=True, type=Path)
+    parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--engines-only", action="store_true",
+                        help="compare Node and Wasmtime on fresh vectors without the private target arm")
+    for name in ("compiler", "compiler-config", "model-snapshot"):
+        parser.add_argument("--" + name, type=Path)
     parser.add_argument("--switch", default=SWITCH)
     parser.add_argument("--trial-wasmtime", action="store_true",
                         help="require the optional Wasmtime controls and vector agreement with Node")
     parser.add_argument("--oracle-snapshot", type=Path,
                         help="candidate frozen opam export; defaults to the declared oracle snapshot")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
+    inputs = (args.compiler, args.compiler_config, args.model_snapshot)
+    if args.engines_only:
+        if any(inputs) or not args.trial_wasmtime:
+            parser.error("--engines-only requires --trial-wasmtime and no target inputs")
+    elif not all(inputs):
+        parser.error("component comparison requires --compiler, --compiler-config and --model-snapshot")
+    return args
+
+
+def main() -> int:
+    args = arguments(None)
     root = Path(__file__).resolve().parents[2]
     proof_entries = ("EndpointIPC.v",)
     proof_inputs = proof_staging.inputs(root, proof_entries)
     oracle_snapshot = (args.oracle_snapshot or root / SNAPSHOT).resolve()
     out = Path(args.out).resolve()
-    require(sys.platform != "win32" and out.is_relative_to(Path("/root/build"))
-            and any(part.startswith("lane-") for part in out.parts), "use a dedicated native lane")
+    temporary = os.environ.get("RUNNER_TEMP")
+    hosted = (args.engines_only and os.environ.get("GITHUB_ACTIONS") == "true"
+              and temporary and Path(temporary).is_absolute()
+              and Path(temporary).resolve() in out.parents)
+    local = (out.is_relative_to(Path("/root/build")) and len(out.parts) > 4
+             and out.parts[3].startswith("lane-"))
+    require(sys.platform == "linux" and bool(local or hosted), "use a dedicated native lane or runner output")
     out.mkdir(parents=True, exist_ok=False)
     started = time.monotonic()
     steps: list[dict[str, object]] = []
@@ -112,23 +217,7 @@ def main() -> int:
     selected += [root / name for name in proof_inputs]
     selected += sorted((root / "tools/vos").rglob("*.py"))
     sources = {str(path): sha(path) for path in selected}
-    compiler = Path(args.compiler).resolve()
-    config = out / "compcert.ini"
-    config.write_bytes(args.compiler_config.read_bytes())
-    snapshot = Path(args.model_snapshot).resolve()
-    simulator = snapshot / "sail_riscv_sim"
-    model_path = snapshot / "model-build.json"
-    model_receipt_sha256 = sha(model_path)
-    model = json.loads(model_path.read_text(encoding="utf-8"), object_pairs_hook=unique_object)
-    require(model.get("exit_code") == 0 and model.get("stages") ==
-            {"configure": 0, "build": 0, "ctest": 0}, "model build did not pass")
-    require(sha(simulator) == model["artifacts"]["c_emulator/sail_riscv_sim"], "model binary drift")
-    model_sources = {name: digest for name, digest in model["identity"]["inputs"].items()
-                     if name.startswith("model/")}
-    require(receipts.inputs(root, "model") == model_sources, "complete model source roster differs")
-    require(sha(snapshot / "model-build.log") == model["log_sha256"], "model log drift")
-    profile = out / "profile.json"
-    profile.write_bytes((root / "model/config/verifiedos.json").read_bytes())
+    target = None if args.engines_only else Target(args, root, out)
     producer = out / "producer"
     producer.mkdir()
     execute("package-export", ["opam", "switch", "export", "--full", "--freeze", "--switch=" + args.switch,
@@ -167,8 +256,9 @@ def main() -> int:
         trial = execute("wasmtime-identity", [*candidate, "--identity"], out).stdout
         tool_ids[sys.executable] = sha(Path(sys.executable))
         execute("wasmtime-controls", [*candidate, "--controls"], out)
-    tool_ids.update({str(node): sha(node), str(compiler): sha(compiler), str(simulator): sha(simulator),
-                     str(config): sha(config), str(profile): sha(profile)})
+    tool_ids[str(node)] = sha(node)
+    if target is not None:
+        tool_ids.update(target.tools)
     representation = prefix / "lib/coq/user-contrib/CertiRocq/CodegenWasm/LambdaANF_to_Wasm.v"
     shutil.copy2(representation, producer / "LambdaANF_to_Wasm.v")
     # For full snapshots, recipe comparison includes source/patch provenance: a package
@@ -192,6 +282,7 @@ def main() -> int:
     c_source = (root / "tools/wasm-oracle/ipc_oracle.c").read_text(encoding="utf-8")
     observed_g, observed_c, ids = cc.wrappers(gallina_source, c_source)
     save(out / "population.json", ids)
+    population_digest = sha(out / "population.json")
     observations: dict[str, tuple[cc.Observation, cc.Observation]] = {}
     rows: list[dict[str, object]] = []
     proof_stages: list[proof_staging.Staged] = []
@@ -211,16 +302,16 @@ def main() -> int:
         staged = compile_reference(root, stage, proof_inputs, compile_source)
         proof_stages.append(staged)
         (stage / "ipc_oracle.v").write_text(g, encoding="utf-8", newline="\n")
-        source = stage / "ipc_vector.c"
-        source.write_text(c, encoding="utf-8", newline="\n")
         execute(label + "-ipc_oracle",
                 ["opam", "exec", "--switch=" + args.switch, "--", str(coqc), "ipc_oracle.v"], stage)
         staged.validate(root)
         wasm = stage / "ipc_oracle.ipc_checks.wasm"
         require(wasm.is_file() and wasm.stat().st_size > 0, "Wasm compiler emitted no current module")
+        wasm_digest = sha(wasm)
         host = execute(label + "-wasm", [str(node), "--stack-size=10000000", str(root / "tools/wasm-oracle/run_vector.mjs"),
                                          str(wasm), str(out / "population.json")], stage)
-        host_observation = cc.decode(host.stdout, ids)
+        node_observation = cc.decode(host.stdout, ids)
+        host_observation = node_observation
         if trial is not None:
             alternate = execute(label + "-wasmtime", [*candidate, str(wasm), str(out / "population.json")], stage)
             candidate_observation = cc.decode(alternate.stdout, ids)
@@ -228,73 +319,24 @@ def main() -> int:
             (stage / "wasmtime.json").write_text(alternate.stdout, encoding="utf-8", newline="\n")
             # Exercise the candidate itself in all subsequent target and corruption comparisons.
             host_observation = candidate_observation
-        compiled = cd.compile_c([str(compiler), "-conf", str(config), "-fverifiedos-typed"], source, stage / "compiled")
-        save(stage / "compile.json", cd.compiled_json(compiled))
-        require(compiled.stream is not None and compiled.exit_code == 0, "component C lowering failed: " + compiled.diagnostics)
-        if compiled.stream is None:
-            raise ValueError("missing compiler stream")
-        setup = "        li t0, __vos_observed\n        csetaddr ca0, c4, t0\n        call main\n"
-        prologue = cd.PROLOGUE.replace("        call    main\n", setup)
-        stream = cd.compose(compiled.stream, prologue) + f"\n.align 3\n__vos_observed:\n.space {(len(ids)+1)*8}\n"
-        (stage / "composed.s").write_text(stream, encoding="utf-8", newline="\n")
-        sections, symbols, entry = asm.Assembler(stream, label).assemble()
-        elf = stage / "ipc_vector.elf"
-        image.write_elf(elf, sections, symbols, entry)
-        argv = [str(simulator), "--config", str(profile), "--trace-commit", "--inst-limit", "10000000", str(elf)]
-        before = time.monotonic()
-        target = subprocess.run(argv, cwd=stage, text=True, capture_output=True, timeout=180, check=False)
-        require(target.returncode == int(mutant), "unexpected emulator process status")
-        raw = target.stdout + target.stderr
-        (stage / "trace.log").write_text(raw, encoding="utf-8", newline="\n")
-        verdict, code, _ = cd.htif_verdict(raw, target.returncode)
-        require(code is not None and verdict in ("pass", "fail") and code < cd.TRAP_BASE, "target fault or incomplete output")
-        start_address = symbols["__vos_observed"][1]
-        slots: dict[int, int] = {}
-        for record in trace.normalize_commit(raw.splitlines()):
-            words = record.split()
-            if words[0] != "W":
-                continue
-            address, width = int(words[1], 16), int(words[2])
-            if address < start_address + (len(ids)+1)*8 and address + width > start_address:
-                require(width == 8 and address % 8 == 0 and words[3] == "0", "malformed component output store")
-                index = (address - start_address) // 8
-                require(index not in slots, "duplicate component output store")
-                slots[index] = int(words[4], 16)
-        require(set(slots) == set(range(len(ids)+1)) and slots[len(ids)] == len(ids), "missing or extra target observation")
-        require(all(slots[i] in (0, 1) for i in range(len(ids))), "non-Boolean target observation")
-        if code is None:
-            raise ValueError("missing target first failure")
-        target_text = cc.encode(ids, tuple(bool(slots[i]) for i in range(len(ids))), code)
-        (stage / "target.json").write_text(target_text, encoding="utf-8", newline="\n")
         (stage / "host.json").write_text(host.stdout, encoding="utf-8", newline="\n")
-        target_observation = cc.decode(target_text, ids)
-        cc.compare(host_observation, target_observation)
-        require(bool(host_observation.first_failure) == mutant, "semantic control failed to distinguish the positive")
-        observations[label] = host_observation, target_observation
-        rows.append({"name": label, "population": len(ids), "first_failure": code,
-                     "false_positions": [i for i, value in enumerate(host_observation.values, 1) if not value],
-                     "target_argv": argv, "target_exit": target.returncode, "target_seconds": time.monotonic()-before,
+        details: dict[str, object] = {}
+        if target is None:
+            peer = node_observation
+        else:
+            source = stage / "ipc_vector.c"
+            source.write_text(c, encoding="utf-8", newline="\n")
+            peer, details = target.execute(stage, label, source, ids, mutant=mutant)
+        require(sha(wasm) == wasm_digest and sha(out / "population.json") == population_digest,
+                "Wasm or population changed during comparison")
+        observations[label] = host_observation, peer
+        rows.append({"name": label, "population": len(ids), "first_failure": peer.first_failure,
+                     "false_positions": [i for i, value in enumerate(peer.values, 1) if not value],
+                     **details,
                      "files": {str(path.relative_to(stage)): sha(path) for path in stage.rglob("*") if path.is_file()}})
-        print(label, "agrees at", len(ids), "positions; first failure", code, flush=True)
-    cross_controls: list[str] = []
-    for name, left, right in (("mutated-host", observations["mask-mutant"][0], observations["positive"][1]),
-                              ("mutated-target", observations["positive"][0], observations["mask-mutant"][1])):
-        try:
-            cc.compare(left, right)
-        except ValueError as err:
-            cross_controls.append(name + ": " + str(err))
-        else:
-            raise ValueError("cross control survived")
-    for i in range(len(ids)):
-        values = list(observations["positive"][0].values)
-        values[i] = not values[i]
-        wrong = cc.decode(cc.encode(ids, tuple(values), i+1), ids)
-        try:
-            cc.compare(observations["positive"][0], wrong)
-        except ValueError:
-            pass
-        else:
-            raise ValueError(f"coordinate control survived: {i+1}")
+    cross_controls = cc.comparison_controls(
+        ids, observations["positive"], observations["mask-mutant"],
+        names=("wasmtime", "node") if target is None else ("host", "target"))
     if trial is not None:
         require(execute("wasmtime-final", [*candidate, "--identity"], out).stdout == trial,
                 "Wasmtime installation changed during comparison")
@@ -311,20 +353,27 @@ def main() -> int:
                                  str(producer / "packages.final.export")], out)
     require(cc.matches_oracle_snapshot((producer / "packages.final.export").read_text(encoding="utf-8"),
                                       package_export), "oracle packages or source recipe changed during comparison")
-    require(receipts.inputs(root, "model") == model_sources and sha(model_path) == model_receipt_sha256,
-            "model source roster or receipt changed during comparison")
+    if target is not None:
+        target.verify(root)
     require({str(path) for path in (root / "tools/vos").rglob("*.py")} <= set(sources),
             "tool source membership changed during comparison")
-    save(out / "result.json", {"schema": "verifiedos-reference-component-comparison-v1", "passed": True,
+    if target is None:
+        schema = "freehold-wasm-engine-comparison/1"
+        scope = "Node and Wasmtime only. No contained compiler or Sail comparison."
+    else:
+        schema = "verifiedos-reference-component-comparison-v1"
+        scope = "finite authored-C reference comparison; no extraction/refinement proof"
+    save(out / "result.json", {"schema": schema, "passed": True, "target_compared": target is not None,
         "wasmtime_compared": trial is not None,
         "sources": sources, "proof_inputs": proof_inputs, "tools": tool_ids,
         "producer_identity_sha256": sha(producer / "identity.json"),
-        "population_sha256": sha(out / "population.json"), "rows": rows, "cross_controls": cross_controls,
-        "coordinate_controls": len(ids), "model_source_identity": model["identity"],
-        "model_receipt_sha256": model_receipt_sha256,
+        "population_sha256": population_digest, "rows": rows, "cross_controls": cross_controls,
+        "coordinate_controls": len(ids), "model_source_identity": target.model_identity if target else None,
+        "model_receipt_sha256": target.receipt_sha256 if target else None,
         "steps_sha256": sha(out / "steps.json"), "seconds": time.monotonic()-started,
-        "scope": "finite authored-C reference comparison; no extraction/refinement proof"
-                 + ("" if declared else "; Wasm producer outside the declared oracle switch")})
+        "scope": scope + ("" if declared else "; Wasm producer outside the declared oracle switch")})
+    for row in rows:
+        print(row["name"], "agrees at", len(ids), "positions; first failure", row["first_failure"])
     return 0
 
 

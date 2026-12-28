@@ -23,7 +23,7 @@ controls, including on the run a weekly job reuses at an unchanged revision.
 These controls use the installed tools and build without production compiler
 qualification or staged boot inputs.
 
-Manual model snapshots, OpenSSL oracles, QuickChick qualification, portable
+Manual model snapshots, OpenSSL and Wasm oracles, QuickChick qualification, portable
 Sail support and Sail runtime and guardrail measurements have their own inputs
 and receipts. Their verdicts apply only to those routes.
 
@@ -343,9 +343,12 @@ Verilator pins, Python lockfile, generated model bundle and gate commands. Boots
 starts from a supported Ubuntu runner with Python and uv installed and initializes
 its own opam root without borrowing the developer's switches. Install only the
 toolchains consumed by this pipeline. QuickChick's switch is built and checked only on
-the [instrument switch route](#instrument-switch-route), the incomplete CertiRocq oracle
-is built only locally, and compiler experiments and imported-core elaboration remain
-separate loops.
+the [instrument switch route](#instrument-switch-route). The
+[Wasm oracle workflow](../wasm-oracle/README.md#hosted-oracle-qualification)
+compares CertiRocq consumers and both Wasm engines on Linux. The private
+[contained compiler comparison](../wasm-oracle/README.md#the-purecap-counterpart-ipc_oraclec-m12f)
+requires a [full model snapshot](#hosted-model-snapshots). Imported-core
+elaboration remains a separate loop.
 
 Builds, toolchains and logs use explicit native Linux directories outside the source
 checkout. Local Windows runs keep them in their assigned guest lane. Bootstrap must
