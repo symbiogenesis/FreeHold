@@ -18,19 +18,12 @@
    properties in [IPCProperties.v](IPCProperties.v). The comments beside
    each `QuickChick` command describe its generator's domain.
 
-   The pinned QuickChick needs the subtraction override below. The
-   [candidate staging step](../vos/cli/quickchick.py#stage_properties)
-   omits it for both properties and seeded mutants. The release has its
-   own truncating subtraction, checked by [ReleaseExtraction.v](ReleaseExtraction.v).
-   Both switches retain the fixed seed that `run.py quickchick properties`
-   reads and reports, so every property set replays.
-
-   It needs `coq-quickchick`, which this repository installs in a switch of
-   its own, the one tools/vos/gallina.py's QUICKCHICK_SWITCH names, from the
-   snapshot tools/opam/quickchick.lock fixes. `run.py quickchick check` says
-   which QuickChick that switch holds, by its release or, for a build from a
-   commit pin, by the commit, and tools/opam/README.md states why the switch
-   is separate from the proof gate's and what the snapshot installs.
+   Properties and seeded mutants use the release's truncating subtraction,
+   checked by [ReleaseExtraction.v](ReleaseExtraction.v). Both switches use
+   the fixed seed that `run.py quickchick properties` reads and reports.
+   The [QuickChick snapshot](../opam/quickchick.lock) provisions a switch
+   separate from the proof gate. `run.py quickchick check` verifies the
+   installed QuickChick and Simple IO releases.
 
    The properties are the computable shadows of theorems the shipped proofs
    prove, and that is the point of stating them here rather than only there. A
@@ -115,10 +108,6 @@ Open Scope string_scope.
    plugin marks opaque; the warnings are about the extraction and not about
    the properties, and they are what a run would otherwise be read through. *)
 Set Warnings "-extraction-opaque-accessed,-extraction".
-
-(* The pinned version uses OCaml's `(-)`, which can return negative values.
-   Restore the truncating subtraction used by Stdlib's ExtrOcamlNatInt. *)
-Extract Constant Nat.sub => "fun n m -> Stdlib.max 0 (n-m)".
 
 (* QuickChick draws from `Random.State.make_self_init ()`, seeded from
    system-dependent data. Every set here is drawn from this one seed

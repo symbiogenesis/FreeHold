@@ -527,7 +527,9 @@ def _the_randomized_harness_compiles_its_closure_alone() -> None:
         return subprocess.CompletedProcess([], 0, said, "")
 
     with (_tree(files) as td, tempfile.TemporaryDirectory(prefix="vos-work-") as wd,
-          patch.object(quickchick, "installed", return_value=quickchick.INSTALL_PIN),
+          patch.object(quickchick, "installed",
+                       side_effect=[quickchick.INSTALL_VERSION, quickchick.INSTALL_SIMPLE_IO]),
+          patch.object(quickchick, "_release_extraction", return_value=True),
           patch.object(gallina, "prover", return_value=gallina.Prover("s", ("rocq", "c"))),
           patch.object(gallina, "compile_one", side_effect=compile_one),
           redirect_stdout(io.StringIO()) as output):
@@ -544,8 +546,8 @@ def _the_randomized_harness_compiles_its_closure_alone() -> None:
            f"the report must carry the seed and the walks: {output.getvalue()}")
 
 
-def _the_recipe_tests_upstream_extraction() -> None:
-    """The candidate runs both probes before properties and uses upstream subtraction in seed."""
+def _both_switches_test_upstream_extraction() -> None:
+    """Both switches run the probes before properties and use upstream subtraction in seed."""
     rig = env.OPAM_LOCKS.parent / "quickchick"
     drawn = (rig / gallina.RANDOMIZED).read_text(encoding="utf-8")
     files = {"proofs/A.v": _A,
@@ -566,8 +568,7 @@ def _the_recipe_tests_upstream_extraction() -> None:
             return answer
         if source.name == gallina.RANDOMIZED:
             text = source.read_text(encoding="utf-8")
-            ensure((text == drawn) == (found == locked)
-                   and ("Extract Constant Nat.sub" in text) == (found == locked)
+            ensure(text == drawn and "Extract Constant Nat.sub" not in text
                    and gallina.seed(source) == gallina.seed(rig / gallina.RANDOMIZED),
                    f"wrong subtraction or seed for {found.switch}")
         said = ('= ["prop_w 9 9 0 -"] : list string\n' if source.name == gallina.EXHAUSTIVE
@@ -576,29 +577,31 @@ def _the_recipe_tests_upstream_extraction() -> None:
 
     with (_tree(files) as td, tempfile.TemporaryDirectory(prefix="vos-work-") as wd,
           patch.object(gallina, "compile_one", side_effect=compile_one),
-          patch.object(quickchick, "_held", return_value=(
-              release.switch, quickchick.RECIPE_VERSION, release, [])),
+          patch.object(quickchick, "_held") as held,
           redirect_stdout(io.StringIO())):
         root, work = Path(td), Path(wd) / "gallina"
-        for code, message, expected in ((0, marker, 1), (0, passed, 1),
-                                         (0, marker + "*** Failed\n", 1),
-                                         (1, marker + passed, 1), (0, marker + passed, 0)):
-            compiled.clear()
-            answer = subprocess.CompletedProcess([], code, message, "")
-            result = quickchick._properties(argparse.Namespace(recipe=True), Mock(), root, work)
-            ensure(result == expected and compiled[0] == gallina.RELEASE_EXTRACTION
-                   and (gallina.RANDOMIZED in compiled) == (expected == 0),
-                   f"release probe exit {code}, {message!r}: {result}, {compiled}")
-        for prover in (locked, release):
+        for prover, version in ((locked, quickchick.INSTALL_VERSION),
+                                (release, quickchick.RECIPE_VERSION)):
+            held.return_value = (prover.switch, version, prover, [])
+            args = argparse.Namespace(recipe=prover == release)
+            for code, message, expected in ((0, marker, 1), (0, passed, 1),
+                                             (0, marker + "*** Failed\n", 1),
+                                             (1, marker + passed, 1), (0, marker + passed, 0)):
+                compiled.clear()
+                answer = subprocess.CompletedProcess([], code, message, "")
+                result = quickchick._properties(args, Mock(), root, work)
+                ensure(result == expected and compiled[0] == gallina.RELEASE_EXTRACTION
+                       and (gallina.RANDOMIZED in compiled) == (expected == 0),
+                       f"release probe exit {code}, {message!r}: {result}, {compiled}")
             compiled.clear()
             got, why = seed._quickchick_baseline(root, prover, work, gallina.RANDOMIZED)
             ensure(got == [] and gallina.RANDOMIZED in compiled
                    and gallina.RELEASE_EXTRACTION not in compiled, f"{prover.switch}: {why}")
         original = root / gallina.HARNESS_DIR / gallina.RANDOMIZED
         ensure(original.read_text(encoding="utf-8") == drawn, "staging changed the source")
-        original.write_text(drawn * 2, encoding="utf-8")
-        ensure(bool(quickchick.stage_properties(root, work, release)),
-               "a second extraction override must stop the trial")
+        original.write_text(drawn + 'Extract Constant Nat.sub => "(-)".\n', encoding="utf-8")
+        ensure(bool(quickchick.stage_properties(root, work)),
+               "a local subtraction override must stop the run")
 
 
 def _the_randomized_half_refuses_what_does_not_replay_or_hold() -> None:
@@ -629,7 +632,9 @@ def _the_randomized_half_refuses_what_does_not_replay_or_hold() -> None:
         if seeded:
             files[f"tools/quickchick/{gallina.RANDOMIZED}"] = _SEEDED + "Require Import A.\n"
         with (_tree(files) as td, tempfile.TemporaryDirectory(prefix="vos-work-") as wd,
-              patch.object(quickchick, "installed", return_value=quickchick.INSTALL_PIN),
+              patch.object(quickchick, "installed",
+                           side_effect=[quickchick.INSTALL_VERSION, quickchick.INSTALL_SIMPLE_IO]),
+              patch.object(quickchick, "_release_extraction", return_value=True),
               patch.object(gallina, "prover",
                            return_value=gallina.Prover("s", ("rocq", "c"))),
               patch.object(gallina, "compile_one", side_effect=compile_one) as compiled,
@@ -650,7 +655,8 @@ def _instrument_commands_report_stopped_compiles() -> None:
     files[f"{gallina.HARNESS_DIR}/{gallina.EXHAUSTIVE}"] += _DECLARED_WALK
     found = gallina.Prover("s", ("rocq", "c"))
     commands = (
-        (quickchick, "properties", [gallina.RANDOMIZED, gallina.EXHAUSTIVE]),
+        (quickchick, "properties", [gallina.RELEASE_EXTRACTION, gallina.RANDOMIZED,
+                                    gallina.EXHAUSTIVE]),
         (quickchick, "vectors", [gallina.ENUMERATIVE]),
         (quickchick, "freeze", [gallina.FREEZE]),
         (kernel, "vectors", [gallina.KERNEL]),
@@ -669,7 +675,9 @@ def _instrument_commands_report_stopped_compiles() -> None:
                             if cause.startswith("timed"):
                                 raise gallina.CompileTimeout(relative, 7, ["rocq"])
                             return subprocess.CompletedProcess([], -9, "", "")
-                        return subprocess.CompletedProcess([], 0, "+++ Passed 10000 tests\n", "")
+                        marker = ("polymorphic extraction passed\n"
+                                  if source.name == gallina.RELEASE_EXTRACTION else "")
+                        return subprocess.CompletedProcess([], 0, marker + "+++ Passed 10000 tests\n", "")
 
                     with (patch.object(cli, "find_root", return_value=root),
                           patch.object(env, "load", return_value=Mock(lane="test", lane_root=lane)),
@@ -976,20 +984,20 @@ def _a_compile_a_signal_ended_is_no_refusal() -> None:
 
 
 def _quickchick_rejects_another_source() -> None:
-    """Each mode accepts its own source and rejects crossed sources before staging."""
-    other = quickchick.INSTALL_PIN.rsplit("#", 1)[0] + "#" + "0" * 40
-    for recipe, expected, crossed in ((False, quickchick.INSTALL_PIN, quickchick.RECIPE_VERSION),
-                                      (True, quickchick.RECIPE_VERSION, quickchick.INSTALL_PIN)):
-        asked: list[str] = []
+    """Each mode refuses stale, missing and pinned releases before staging."""
+    pinned = "pinned to git+https://example.invalid/source.git#" + "0" * 40
+    for recipe, expected, simple_io in (
+            (False, quickchick.INSTALL_VERSION, quickchick.INSTALL_SIMPLE_IO),
+            (True, quickchick.RECIPE_VERSION, quickchick.RECIPE_SIMPLE_IO)):
         switch = gallina.QUICKCHICK_RECIPE_SWITCH if recipe else gallina.QUICKCHICK_SWITCH
         release = (gallina.QUICKCHICK_RECIPE_ROCQ_VERSION if recipe
                    else gallina.QUICKCHICK_ROCQ_VERSION)
-        for held_source in ("2.2.0", other, crossed):
-            def held(switch: str, source: str = held_source, asked: list[str] = asked) -> str:
-                asked.append(switch)
-                return source
-
-            with (patch.object(quickchick, "installed", side_effect=held),
+        for source, io_source in (("2.2.0", simple_io), (pinned, simple_io),
+                                  (None, simple_io), (expected, None), (expected, pinned),
+                                  (expected, "1.11.0")):
+            held_source = source if source != expected else io_source
+            required = expected if source != expected else simple_io
+            with (patch.object(quickchick, "installed", side_effect=[source, io_source] * 2),
                   patch.object(gallina, "prover", return_value=["rocq", "c"]),
                   patch.object(gallina, "version", return_value=release),
                   patch.object(gallina, "stage") as stage,
@@ -1000,9 +1008,10 @@ def _quickchick_rejects_another_source() -> None:
                                               Path(), Path()) == 1,
                        f"recipe={recipe}: {held_source} must not run the properties")
                 ensure(stage.call_count == 0, "another source must be refused before staging")
-                ensure(held_source in output.getvalue() and expected in output.getvalue(),
+                ensure((held_source or "no installed package") in output.getvalue()
+                       and required in output.getvalue(),
                        "a refusal must name the installed and the selected source")
-        with (patch.object(quickchick, "installed", return_value=expected),
+        with (patch.object(quickchick, "installed", side_effect=[expected, simple_io]) as held,
               patch.object(gallina, "prover", return_value=["rocq", "c"]) as prover,
               patch.object(gallina, "version", return_value=release),
               redirect_stdout(io.StringIO()) as output):
@@ -1011,7 +1020,9 @@ def _quickchick_rejects_another_source() -> None:
                    and f"`run.py quickchick properties{flag}` runs" in output.getvalue()
                    and expected in output.getvalue(),
                    f"the selected source must pass the check in its mode: {output.getvalue()}")
-        ensure(set(asked) == {switch} and prover.call_args.args == (switch,),
+        ensure([call.args for call in held.call_args_list]
+               == [(switch, quickchick.PACKAGE), (switch, quickchick.SIMPLE_IO)]
+               and prover.call_args.args == (switch,),
                f"recipe={recipe} must read QuickChick and Rocq in {switch}")
 
 
@@ -1027,30 +1038,27 @@ def _the_quickchick_lock_is_the_qualified_switch() -> None:
            and f'"rocq-stdlib.{quickchick.STDLIB}"' in installed
            and f'"coq-ext-lib.{quickchick.EXTLIB}"' in installed,
            "the QuickChick lock is not at the Rocq, OCaml, dune, Stdlib and ExtLib its recipe states")
-    pinned = text.split("pinned:", 1)[-1].split("]", 1)[0]
-    ensure(set(re.findall(r'"([^" ]+)"', pinned))
-           == {f"{name}.dev" for name, _, _ in quickchick.PINS},
-           "the QuickChick lock does not carry exactly the qualified source pins")
-    for name, url, commit in quickchick.PINS:
-        block = text.split(f'package "{name}" {{', 1)
-        ensure(len(block) == 2 and f'"git+{url}#{commit}"' in block[1].split("\n}", 1)[0]
-               and f'"{name}.dev"' in pinned,
-               f"the QuickChick lock does not pin {name} to {commit}")
-    ensure(quickchick.INSTALL_PIN in text,
-           "the default source check does not hold the qualified lock's QuickChick pin")
+    ensure(f'"{quickchick.PACKAGE}.{quickchick.INSTALL_VERSION}"' in installed
+           and f'"{quickchick.SIMPLE_IO}.{quickchick.INSTALL_SIMPLE_IO}"' in installed
+           and not any(marker in text for marker in ("pinned:", "package ", ".dev", "coq-simple-io.")),
+           "the qualified switch requires both released packages without any source pin")
     convention = (f"verifiedos-quickchick-{gallina.QUICKCHICK_ROCQ_VERSION}-ocaml-"
                   f"{env.OCAML_VERSION}")
     ensure(convention == gallina.QUICKCHICK_SWITCH,
            "the lock's switch must follow the qualified compiler and prover")
-    ensure(quickchick.INSTALL[-1][3:5] == (str(env.OPAM_LOCKS / "quickchick.lock"),
-                                            f"--switch={gallina.QUICKCHICK_SWITCH}"),
-           f"the install does not import the snapshot into the switch: {quickchick.INSTALL}")
+    _, imported, invariant = quickchick.INSTALL
+    switch = f"--switch={gallina.QUICKCHICK_SWITCH}"
+    ensure(imported == ("opam", "switch", "import", str(env.OPAM_LOCKS / "quickchick.lock"),
+                        switch, "-y")
+           and invariant == ("opam", "switch", "set-invariant", switch, "--no-action",
+                             f"ocaml-base-compiler.{env.OCAML_VERSION}", "-y"),
+           f"the install must import and restore the qualified invariant: {quickchick.INSTALL}")
 
 
 def _the_recipe_installs_released_packages() -> None:
     """The hosted recipe selects exact releases in the candidate switch."""
     convention = (f"verifiedos-quickchick-{gallina.QUICKCHICK_RECIPE_ROCQ_VERSION}-ocaml-"
-                  f"{env.OCAML_VERSION}")
+                  f"{env.OCAML_VERSION}-recipe")
     switch = gallina.QUICKCHICK_RECIPE_SWITCH
     ensure(switch == convention and switch != gallina.QUICKCHICK_SWITCH,
            "the candidate switch must name its own prover and compiler")
@@ -1083,11 +1091,13 @@ def _the_installed_quickchick_is_read_without_answering() -> None:
     exit 0 reads as holding none."""
     answers = {"OPAMYES": "1", "OpamConfirmLevel": "unsafe-yes", "OPAMROOT": "/elsewhere"}
     version = quickchick.RECIPE_VERSION
-    printed = {"pinned": (0, f"dev {quickchick.INSTALL_PIN}\n", quickchick.INSTALL_PIN),
+    pin = "git+https://example.invalid/source.git#" + "0" * 40
+    printed = {"pinned": (0, f"dev {pin}\n", f"pinned to {pin}"),
                "released": (0, f"{version}\n", version),
                "single dash": (0, f"{version} -\n", version),
                "double dash": (0, f"{version} --\n", version),
-               "pinned release": (0, f"{version} {quickchick.INSTALL_PIN}\n", quickchick.INSTALL_PIN),
+               "pinned release": (0, f"{version} {pin}\n", f"pinned to {pin}"),
+               "version pin": (0, f"{version} {version}\n", f"pinned to {version}"),
                "ambiguous": (0, f"2.2.0\n{version}\n", None),
                "extra field": (0, f"dev unexpected {version}\n", None),
                "absent": (0, "", None),
@@ -1097,7 +1107,7 @@ def _the_installed_quickchick_is_read_without_answering() -> None:
               patch.object(quickchick.subprocess, "run",
                            return_value=subprocess.CompletedProcess(["opam"], code, out,
                                                                     "")) as run):
-            read = quickchick.installed("s")
+            read = quickchick.installed("s", quickchick.PACKAGE)
         passed = run.call_args.kwargs.get("env") or {}
         ensure(run.call_args.args[0] == ["opam", "list", "--switch", "s", "--installed",
                                          "--short", "--columns=version,pin",
@@ -1238,7 +1248,7 @@ def cases() -> list[Case]:
              _the_randomized_support_is_built_for_that_half_alone),
         Case("the randomized harness compiles its closure alone",
              _the_randomized_harness_compiles_its_closure_alone),
-        Case("the recipe tests upstream extraction", _the_recipe_tests_upstream_extraction),
+        Case("both switches test upstream extraction", _both_switches_test_upstream_extraction),
         Case("the randomized half refuses what does not replay or hold",
              _the_randomized_half_refuses_what_does_not_replay_or_hold),
         Case("instrument commands report a stopped compile and its source",

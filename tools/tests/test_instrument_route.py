@@ -1068,8 +1068,9 @@ def _import_comparison() -> None:
                                   ({"identical": True, "sha256": "e" * 64}, route.FAILED),
                                   ({"identical": True, "sha256": "f" * 64}, route.PASSED)):
         rebuilt = imported | {"closure": releases, "reexport": observation}
-        ensure(route.compare_import(candidate, rebuilt, RUN_ID)["verdict"] == expected,
-               f"a release requires an exact independent re-export: {observation}")
+        for flag in ("", "--recipe"):
+            ensure(route.compare_import(candidate | {"flag": flag}, rebuilt, RUN_ID)["verdict"]
+                   == expected, f"a release requires an exact independent re-export: {observation}")
     cases: list[tuple[dict[str, object], dict[str, object], str]] = [
         ({}, {"steps": {"check": {"verdict": route.FAILED}}}, "not exit 0"),
         ({}, {"closure": [*_closure(), {"name": "extra", "version": "1", "pin": ""}]},

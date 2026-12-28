@@ -1393,9 +1393,10 @@ CASES: list[Case] = [
     ("K-118", "a CertiRocq snapshot release its development-tool row does not state",
      _first_match("tools/opam/certirocq.lock", r'"yojson\.([^"]+)"',
                   lambda m: f'"yojson.{m[1]}.1"')),
-    ("K-118", "an opam snapshot's pinned commit its development-tool row does not state",
-     _first_match("tools/opam/quickchick.lock", r"(QuickChick\.git#)([0-9a-f])",
-                  lambda m: m[1] + ("1" if m[2] != "1" else "2"))),
+    ("K-118", "a QuickChick release its development-tool row does not state",
+     _first_match("tools/opam/quickchick.lock",
+                  r'(?s)(installed:\s*\[.*?"coq-quickchick\.)([^"]+)"',
+                  lambda m: f'{m[1]}{m[2]}.1"')),
     ("K-118", "an unreviewed transitive Python distribution in the lock",
      _first_match("tools/uv.lock", r"\Z",
                   lambda _: '\n[[package]]\nname = "unreviewed-dependency"\nversion = "1.0.0"\n'

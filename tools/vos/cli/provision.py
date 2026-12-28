@@ -236,12 +236,12 @@ def _installed(switch: str, package: str) -> str:
                  "--columns=version", package))
 
 
-def _switch_at(switch: str, package: str, pin: str, *, pinned: bool = False) -> Found:
+def _switch_at(switch: str, package: str, pin: str, *, unpinned: bool = False) -> Found:
     """Probe whether `switch` has `package` at `pin`, marking unrepairable if root/client differs."""
     older = _older_root()
     client = _client()
     found = _switch_found(switch, package, pin, older=bool(older), client=client,
-                          pinned=pinned)
+                          unpinned=unpinned)
     if found.present:
         return found
     if older:
@@ -257,17 +257,20 @@ def _switch_at(switch: str, package: str, pin: str, *, pinned: bool = False) -> 
 
 
 def _switch_found(switch: str, package: str, pin: str, *, older: bool,
-                  client: tuple[str | None, str], pinned: bool = False) -> Found:
-    """Check whether `switch` is listed and holds `package` at version or source `pin`."""
+                  client: tuple[str | None, str], unpinned: bool = False) -> Found:
+    """Check whether `switch` is listed and holds `package` at the required version."""
     listed = switches()
     if switch not in listed:
         root = env.opam_root()
         if older and not listed and switch in opam_client.root_switches(root):
             return Found(False, _unlisted(switch, root, client))
         return Found(False, f"opam has no {switch} switch")
-    if pinned:
-        return _pinned_source(switch, package, pin)
-    found = _installed(switch, package)
+    if unpinned:
+        found = quickchick.package_source(_say(("opam", "list", "--switch", switch,
+                                               "--installed", "--short", "--columns=version,pin",
+                                               package)))
+    else:
+        found = _installed(switch, package)
     if not found:
         return Found(False, f"the {switch} switch carries no {package}")
     return Found(found == pin, f"{package} {found} in {switch}")
@@ -302,15 +305,16 @@ def _oracle_switch() -> Found:
     return Found(True, f"{found.saw}; frozen and installed CertiRocq recipes and packages match the snapshot")
 
 
-def _pinned_source(switch: str, package: str, pin: str) -> Found:
-    """Verify `package` in `switch` is built from pinned source `pin` (`git+URL#commit`)."""
-    fields = _say(("opam", "list", "--switch", switch, "--installed", "--short",
-                   "--columns=version,pin", package)).split()
-    if not fields:
-        return Found(False, f"the {switch} switch carries no {package}")
-    if len(fields) < 2:
-        return Found(False, f"{package} {fields[0]} in {switch}, from no pinned source")
-    return Found(fields[-1] == pin, f"{package} built from {fields[-1]} in {switch}")
+def _quickchick_switch() -> Found:
+    """Require the released QuickChick and Simple IO pair from the qualified switch."""
+    switch = gallina.QUICKCHICK_SWITCH
+    checked = _switch_at(switch, quickchick.PACKAGE, quickchick.INSTALL_VERSION, unpinned=True)
+    if not checked.present:
+        return checked
+    simple_io = _switch_at(switch, quickchick.SIMPLE_IO, quickchick.INSTALL_SIMPLE_IO, unpinned=True)
+    if not simple_io.present:
+        return simple_io
+    return Found(True, f"{checked.saw}, {simple_io.saw}")
 
 
 def _unlisted(switch: str, root: Path, client: tuple[str | None, str]) -> str:
@@ -707,9 +711,8 @@ FACTS: tuple[Fact, ...] = (
     Fact("the QuickChick switch", TOOLCHAIN,
          "run.py quickchick check and properties, and run.py seed coq --quickchick",
          "tools/vos/gallina.py's QUICKCHICK_SWITCH and "
-         "tools/vos/cli/quickchick.py's PACKAGE and INSTALL_PIN",
-         partial(_switch_at, gallina.QUICKCHICK_SWITCH, quickchick.PACKAGE,
-                 quickchick.INSTALL_PIN, pinned=True)),
+         "tools/vos/cli/quickchick.py's INSTALL_VERSION and INSTALL_SIMPLE_IO",
+         _quickchick_switch),
     Fact("verilator", TOOLCHAIN,
          "run.py rtl lint, elaborate and crosscheck",
          f"tools/vos/cli/rtl.py's VERILATOR_PIN, which is {rtl.VERILATOR_PIN} and "

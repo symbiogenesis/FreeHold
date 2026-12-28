@@ -212,28 +212,19 @@ def _line_difference_includes_length_change() -> None:
 
 
 def _seed_coq_holds_the_installed_quickchick() -> None:
-    """`seed coq --quickchick` holds what QuickChick's switch carries as `quickchick
-    check` holds it: each mode accepts its own source and refuses the other's source
-    before a tree is staged. Other releases and unknown commits fail. The selected
-    source runs the population in the switch it was asked of."""
-    other = quickchick.INSTALL_PIN.rsplit("#", 1)[0] + "#" + "0" * 40
+    """Check both releases before staging, then run the population in the selected switch."""
+    other = "pinned to git+https://example.invalid/source.git#" + "0" * 40
     for recipe, source, code in ((False, "2.2.0", 1), (True, "2.2.0", 1),
                                  (False, other, 1),
                                  (True, other, 1),
-                                 (False, quickchick.RECIPE_VERSION, 1),
-                                 (True, quickchick.INSTALL_PIN, 1),
-                                 (False, quickchick.INSTALL_PIN, 0),
+                                 (False, quickchick.INSTALL_VERSION, 0),
                                  (True, quickchick.RECIPE_VERSION, 0)):
         switch = gallina.QUICKCHICK_RECIPE_SWITCH if recipe else gallina.QUICKCHICK_SWITCH
-        wanted = quickchick.RECIPE_VERSION if recipe else quickchick.INSTALL_PIN
-        asked: list[str] = []
-
-        def held(name: str, source: str = source, asked: list[str] = asked) -> str:
-            asked.append(name)
-            return source
+        wanted = quickchick.RECIPE_VERSION if recipe else quickchick.INSTALL_VERSION
+        simple_io = quickchick.RECIPE_SIMPLE_IO if recipe else quickchick.INSTALL_SIMPLE_IO
 
         with (patch.object(seed, "lane_env", return_value=Mock(lane_root=Path("lane"))),
-              patch.object(quickchick, "installed", side_effect=held),
+              patch.object(quickchick, "installed", side_effect=[source, simple_io]) as held,
               patch.object(gallina, "prover",
                            side_effect=lambda name: gallina.Prover(name, ("rocq", "c"))),
               patch.object(env, "hold_lock"),
@@ -242,7 +233,8 @@ def _seed_coq_holds_the_installed_quickchick() -> None:
             got = seed.cmd_coq(argparse.Namespace(file=seed.COQ_SUBJECT, quickchick=True,
                                                   recipe=recipe, jobs=1))
         said = output.getvalue()
-        ensure(got == code and asked == [switch],
+        asked = [call.args for call in held.call_args_list]
+        ensure(got == code and asked == [(switch, quickchick.PACKAGE), (switch, quickchick.SIMPLE_IO)],
                f"recipe={recipe} holding {source} exited {got} having asked {asked}: {said}")
         if code:
             ensure(not ran.called and source in said and wanted in said,
@@ -613,8 +605,8 @@ def _the_randomized_mode_refuses_a_subject_outside_its_closure() -> None:
     def absent(switch: str) -> None:
         asked.append(switch)
 
-    def unheld(switch: str) -> None:
-        held.append(switch)
+    def unheld(switch: str, package: str) -> None:
+        held.append(f"{switch}/{package}")
 
     with (_closed_tree() as root, patch.object(seed, "find_root", return_value=root),
           patch.object(seed, "lane_env", return_value=Mock()),
@@ -639,7 +631,8 @@ def _the_randomized_mode_refuses_a_subject_outside_its_closure() -> None:
             ensure("no prover" in said.getvalue(),
                    f"{rel} reaches the prover's lookup: {said.getvalue()}")
     ensure(asked == [gallina.QUICKCHICK_SWITCH, gallina.VECTOR_SWITCH]
-           and held == [gallina.QUICKCHICK_SWITCH],
+           and held == [f"{gallina.QUICKCHICK_SWITCH}/{package}"
+                        for package in (quickchick.PACKAGE, quickchick.SIMPLE_IO)],
            f"the admitted subjects asked for their mode's switch: {asked} {held}")
 
 

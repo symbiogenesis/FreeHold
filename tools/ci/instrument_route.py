@@ -1146,7 +1146,7 @@ def pins_of(closure: Sequence[Package]) -> dict[str, tuple[str, str]]:
 
 def compare_import(build: dict[str, object], imported: dict[str, object],
                    run_id: str) -> dict[str, object]:
-    """Check source identities and require an exact re-export for the released recipe."""
+    """Check source identities and require an exact re-export for released QuickChick."""
     reasons: list[str] = []
     if build.get("job") != "build":
         reasons.append(f"the build receipt names job {build.get('job')!r}")
@@ -1182,8 +1182,7 @@ def compare_import(build: dict[str, object], imported: dict[str, object],
         reasons.append(f"the pins differ: the build's {pins_of(built)}, the import's "
                        f"{pins_of(taken)}")
     observed = imported.get("reexport")
-    if build.get("flag") == "--recipe" and any(
-            p.name == "coq-quickchick" and not p.pin for p in built or []):
+    if any(p.name == "coq-quickchick" and not p.pin for p in built or []):
         record = as_object(observed) if isinstance(observed, dict) else {}
         if record.get("identical") is not True or record.get("sha256") != exported.get("sha256"):
             reasons.append("the released recipe's re-export must match the build byte for byte")
