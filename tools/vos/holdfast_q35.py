@@ -41,6 +41,7 @@ _RETURNS_SHA: Final = "67cfd37b808beae2d3294ba95b692761da9b2d9d4395cbefa905c8e03
 _PRE_BF16_REVISION: Final = "a7980fcfa2b7b06a6508341a07cd735549745c27"
 _BF16_HANDOFF_REVISION: Final = "5a307810fc61671992de7f0224fe676b34da3f98"
 _VECTOR_HANDOFF_REVISION: Final = holdfast_handoff_census.PACKET_SUCCESS_REVISION
+_COFIX_HANDOFF_REVISION: Final = holdfast_handoff_census.PACKET_INSTANCE_REVISION
 _VECTOR_PREFLIGHT: Final = "8f03733b0f169418aae4ead8c35b8ddf1f1299c96714e086ce1a2350a0def3ed"
 _BF16_PREFLIGHT: Final = "c057c9dcb51cd3b5214312901edb33dbfa99e3c56a5a4db66bbd57a5bda54d39"
 _CURRENT_PREFLIGHT: Final = "4ee5225b05c788ff8e22a36cd1db9111b32d1d7a098fb19d8fc5f0a9b39d2f40"
@@ -54,12 +55,16 @@ _READER: Final = "tools/vos/proofaudit.py"
 # pattern used by the [proof citation reader](proofcites.py). Sharing indexed
 # sentences changes only precompile scans. Gating `coinductive_forms` in
 # `precompile_refusals` on `proofenv.ROCQ_VERSION != "9.3.1"` preserves locked
-# Rocq 9.3.0. The caller's inventory, assumption and kernel readers are unchanged.
+# Rocq 9.3.0. The [oracle reader](proofaudit.py#oracle_kernel_context) accepts
+# Rocq 9.1's shorter summary. The [caller reader](proofaudit.py#kernel_context)
+# still requires the indices section, with the same theory and unsafe checks.
 _NATIVE_READERS: Final = "fef09e1bb2056ad1e696a65d0074c0cef5da4bb2022a29deea1a34298ed83396"
 _OPT_IN_READERS: Final = "5a0a3bd7b0a4ed0abbda567200b8f93371a1a769fe5f0e501bcdb5d4db002d82"
 _ISOLATED_READERS: Final = "1e5c29e384fc3d8525168ff18955d4230a05a60dab0704d158c68d81d30b4be7"
 _INDEXED_READERS: Final = "9ad5165f8ed34446b01211d0bef5e73d772c86046f9d63721c51b0d243b056cd"
 _COFIX_GUARD_READERS: Final = "405640bfe9dd7324dc230ebb341de247553a61ff0e939c85826d3a8d9a5e6706"
+_ORACLE_READERS: Final = "ce4e5e6af4d0487057835044b31ea8fcabf06c82f7e2eef107f5ba30c4275564"
+_COFIX_DRIVER: Final = "faca288d2371c3b5da5196ec7dddca1acea6f81a24f961bdf683467597364b74"
 _OPT_IN_DRIVER: Final = "ac225a9f90cb1a4dcc2e994c347736b9530cc1422eb834615dc86067af3433d0"
 _ISOLATED_DRIVER: Final = "58cc97e6c53543f4b27c13fdbc5c5e329610218c9fbe6a40c8206e25fe7b3e30"
 # The BF16 handoff used the indexed readers and the driver preserved at 1aba64d8b.
@@ -147,6 +152,7 @@ def verify_reader_sources(root: Path, recorded: Mapping[str, str]) -> dict[str, 
         _require(_inventory_digest(recorded) == _NATIVE_READERS
                  and _inventory_digest(live) in {
                      _OPT_IN_READERS, _ISOLATED_READERS, _INDEXED_READERS, _COFIX_GUARD_READERS,
+                     _ORACLE_READERS,
                  },
                  "Q35 live proof reader closure differs")
     return live
@@ -186,13 +192,15 @@ def _caller(root: Path, evidence: Path, report: Mapping[str, Any]) -> dict[str, 
     recorded_readers = inputs["reading_sources_sha256"]
     readers = verify_reader_sources(root, recorded_readers)
     reported = report["current_reader_sources_sha256"]
-    retained_driver = {
-        _BF16_HANDOFF_REVISION: _INDEXED_DRIVER,
-        holdfast_handoff_census.PACKET_SUCCESS_REVISION: _DECEMBER_HANDOFF_DRIVER,
+    retained_reading = {
+        _BF16_HANDOFF_REVISION: (_INDEXED_DRIVER, _INDEXED_READERS, "indexed"),
+        _VECTOR_HANDOFF_REVISION: (_DECEMBER_HANDOFF_DRIVER, _INDEXED_READERS, "indexed"),
+        _COFIX_HANDOFF_REVISION: (_COFIX_DRIVER, _COFIX_GUARD_READERS, "cofix"),
     }.get(report["holdfast"]["revision"])
-    if retained_driver is not None:
-        _require(report["driver_sha256"] == retained_driver and _inventory_digest(reported) == _INDEXED_READERS,
-                 "Q35 recorded current readers differ from the indexed handoff or its driver")
+    if retained_reading is not None:
+        driver, inventory, label = retained_reading
+        _require(report["driver_sha256"] == driver and _inventory_digest(reported) == inventory,
+                 f"Q35 recorded current readers differ from the {label} handoff or its driver")
     if reported != readers:
         transition = report["driver_sha256"], _inventory_digest(reported), _inventory_digest(readers)
         _require(transition in {
@@ -200,8 +208,9 @@ def _caller(root: Path, evidence: Path, report: Mapping[str, Any]) -> dict[str, 
             (_ISOLATED_DRIVER, _ISOLATED_READERS, _INDEXED_READERS),
             (_INDEXED_DRIVER, _INDEXED_READERS, _COFIX_GUARD_READERS),
             (_DECEMBER_HANDOFF_DRIVER, _INDEXED_READERS, _COFIX_GUARD_READERS),
+            (_COFIX_DRIVER, _COFIX_GUARD_READERS, _ORACLE_READERS),
         }, "Q35 recorded current readers differ")
-    elif retained_driver is None:
+    elif retained_reading is None:
         _require(report["driver_sha256"] == receipts.digest(_path(root, report["driver_path"])),
                  "Q35 recorded current readers differ from the live driver")
     closure.verify_frozen_canonical_closure(

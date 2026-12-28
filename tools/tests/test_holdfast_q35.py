@@ -372,6 +372,10 @@ def reader_sources() -> None:
         _report_variant(root, pin, manifest,
                         lambda r: r.update(driver_sha256="0" * 64),
                         "recorded current readers differ")
+        if pin["revision"] == holdfast_q35._COFIX_HANDOFF_REVISION:
+            _report_variant(root, pin, manifest,
+                            lambda r: r.update(current_reader_sources_sha256=live),
+                            "cofix handoff or its driver")
         if pin["revision"] == holdfast_q35._BF16_HANDOFF_REVISION:
             _report_variant(root, pin, manifest,
                             lambda r: r.update(driver_sha256=receipts.digest(root / r["driver_path"])),
