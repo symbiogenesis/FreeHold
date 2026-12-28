@@ -157,6 +157,7 @@ def validate(root: Path, upload: Path, lock: Path) -> None:
         report = support.load(upload / name)
         expected = [{"command": ["fiat_crypto", *recipe], "exit": 0,
                      "stdout": f"{header}.run{run}.stdout", "stderr": f"{header}.run{run}.stderr",
+                     "stderr_sha256": receipts.digest_bytes(b""),
                      "stdout_sha256": current["outputs"][header]["raw_sha256"]}
                     for header, recipe in fiat.RECIPES.items() for run in (1, 2)]
         if report != {**generator, "outputs": current["outputs"], "invocations": expected}:

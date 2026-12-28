@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Fixture-only controls for the independent hosted Fiat-Crypto replay."""
 
+import gzip
+import json
 import os
 import shutil
 import subprocess
@@ -15,7 +17,7 @@ from ci import fiat_qualification as replay
 from ci import sail_support_route as support
 from tests import test_fanout_ci as workflows
 from tests.harness import TOOLS, Case, ensure
-from vos import receipts
+from vos import jsonutil, receipts
 
 
 def refuses(action: Callable[[], object]) -> None:
@@ -42,15 +44,18 @@ def fixture(upload: Path, lock: Path) -> None:
     receipts.write(upload / "build.json", {**generator, "command": manifest["build_command"],
         "environment": environment, "exit": 0, "source_pin": fiat.PIN})
     outputs = manifest["outputs"]
-    invocations = [{"command": ["fiat_crypto", *recipe], "exit": 0,
-                    "stdout": f"{name}.{run}.stdout", "stdout_sha256": outputs[name]["raw_sha256"],
-                    "stderr": f"{name}.{run}.stderr"}
-                   for name, recipe in fiat.RECIPES.items() for run in ("run1", "run2")]
+    # Use [real invocation rows](../../docs/implementation/retained-evidence/dependencies-20261019/fiat/independent-emission.json)
+    # and [vector results](../../docs/implementation/retained-evidence/dependencies-20261019/fiat/vectors.json.archive.gz).
+    # Raw generator bytes are identical. The wrapper and generator identities changed.
+    retained = (replay.ROOT / replay.LICENSES).parent
+    emission = support.load(retained / "independent-emission.json")
     for name in ("emit.json", "check.json"):
-        receipts.write(upload / name, {**generator, "invocations": invocations, "outputs": outputs})
-    receipts.write(upload / "fiat-vectors.json", {"fields": {
-        name: {"pairs": 377, "operation_results": 3393, "header_sha256": outputs[name + "_32.h"]["header_sha256"]}
-        for name in ("25519", "p256")}})
+        receipts.write(upload / name, {**emission, **generator, "outputs": outputs})
+    vectors = json.loads(gzip.decompress((retained / "vectors.json.archive.gz").read_bytes()),
+                         object_pairs_hook=jsonutil.unique_object)
+    for field, entry in vectors["fields"].items():
+        entry["header_sha256"] = outputs[field + "_32.h"]["header_sha256"]
+    receipts.write(upload / "fiat-vectors.json", vectors)
     (upload / "build.log").write_bytes(b"fixture")
     for name in ("rocq.lock", "after.lock"):
         shutil.copyfile(lock, upload / name)
@@ -114,6 +119,15 @@ def replay_identity(mode: str) -> None:
             elif name == "fiat-vectors.json":
                 changed["fields"]["p256"]["operation_results"] -= 1
             else:
+                changed["invocations"][0]["stderr_sha256"] = receipts.digest_bytes(b"diagnostic")
+                receipts.write(path, changed)
+                rebind()
+                refuses(check)
+                del changed["invocations"][0]["stderr_sha256"]
+                receipts.write(path, changed)
+                rebind()
+                refuses(check)
+                changed = json.loads(original, object_pairs_hook=jsonutil.unique_object)
                 changed["invocations"].pop()
             receipts.write(path, changed)
             rebind()
