@@ -19,6 +19,11 @@ from vos import ring as ring_owner
 from vos.cli import ring_measurement as cli
 from vos.ring_measurement import COST_FIELDS, REQUEST_BOUNDS, Analysis, analyze
 
+_CLI_SOURCES = ("tools/vos/ring_measurement.py", "tools/vos/jsonutil.py",
+                "tools/vos/cli/ring_measurement.py", "tools/vos/roster_measurement.py",
+                "tools/vos/ring.py", "tools/vos/schema.py", "tools/vos/schema_diagnostics.py",
+                "docs/implementation/contracts/roster-measurement.md")
+
 
 def _blob(value: object) -> bytes:
     return json.dumps(value).encode("utf-8")
@@ -562,8 +567,7 @@ def _cli_evidence() -> None:
                     ensure(report["milestone_acceptance"] == "open", "no target acceptance")
                     if exit_code != 2:
                         ensure(report["capture_sha256"] == _hash(capture_path.read_bytes()), "byte identity")
-                        ensure(len(report["sources_sha256"]) == 7
-                               and "tools/vos/jsonutil.py" in report["sources_sha256"],
+                        ensure(report["sources_sha256"].keys() == set(_CLI_SOURCES),
                                "source and contract identities")
         with redirect_stdout(StringIO()):
             ensure(cli.main([str(root / "missing"), "--expected-identity", str(expected_path)]) == 2,
@@ -571,12 +575,8 @@ def _cli_evidence() -> None:
 
 
 def _cli_refusal_evidence() -> None:
-    source_names = ("tools/vos/ring_measurement.py", "tools/vos/jsonutil.py",
-                    "tools/vos/cli/ring_measurement.py", "tools/vos/roster_measurement.py",
-                    "tools/vos/ring.py", "tools/vos/schema.py",
-                    "docs/implementation/contracts/roster-measurement.md")
     checkout = corpus.find_root()
-    source_hashes = {name: _hash((checkout / name).read_bytes()) for name in source_names}
+    source_hashes = {name: _hash((checkout / name).read_bytes()) for name in _CLI_SOURCES}
     declaration_hash = _hash((checkout / ring_owner.DECLARATION).read_bytes())
     with tempfile.TemporaryDirectory(prefix="vos-ring-refusal-evidence-") as directory:
         root = Path(directory)
@@ -627,11 +627,7 @@ def _cli_refusal_evidence() -> None:
 
 def _cli_missing_input_evidence() -> None:
     checkout = corpus.find_root()
-    source_names = ("tools/vos/ring_measurement.py", "tools/vos/jsonutil.py",
-                    "tools/vos/cli/ring_measurement.py", "tools/vos/roster_measurement.py",
-                    "tools/vos/ring.py", "tools/vos/schema.py",
-                    "docs/implementation/contracts/roster-measurement.md")
-    sources = {name: (checkout / name).read_bytes() for name in source_names}
+    sources = {name: (checkout / name).read_bytes() for name in _CLI_SOURCES}
     capture, expected = _fixture()
     capture_blob = b"\n" + _blob(capture) + b"\n"
     expected_blob = _blob({**expected, "capture_sha256": _hash(capture_blob)})
@@ -823,7 +819,7 @@ def _cli_large_integer_refusal() -> None:
                            and report["capture_sha256"] == _hash(raw)
                            and report["expected_identity_sha256"] == _hash(_blob(expected))
                            and report["declaration_sha256"] == capture["declaration_sha256"]
-                           and len(report["sources_sha256"]) == 7
+                           and report["sources_sha256"].keys() == set(_CLI_SOURCES)
                            and report["milestone_acceptance"] == "open",
                            "both outcomes preserve input and implementation identities")
                     if refused:
