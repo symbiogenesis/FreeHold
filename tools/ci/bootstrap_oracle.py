@@ -243,7 +243,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     try:
         root = guest.prepare_root(args.root)
-        if diagnostics := os.environ.get("ORACLE_OPAM_JSON"):
+        if diagnostics := os.environ.get("ORACLE_OPAM_JSON", ""):
             # Keep per-package durations local to the bootstrap subprocess.
             os.environ["OPAMJSON"] = diagnostics
         with env.hold_lock(root / "bootstrap", "oracle bootstrap"):
