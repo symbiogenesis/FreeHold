@@ -4548,6 +4548,29 @@ The client admits one exact-length transfer per generation. The fixture supplies
 
 Landed: Tier A.
 
+<a id="m71b-ii-d-check-timer-visits-during-copy-recovery"></a>
+
+#### M7.1b-ii-d · Check timer visits during copy recovery
+
+**Archived estimate** · M7 · 0.34 h actual · agent-parallel
+
+On 2026-12-28 at `01a5f088e` and `8aa45f3cd`, the
+[focused recovery run](../../components/supervisor/README.md#timer-visits-during-copy-recovery)
+with the pinned Q39 compiler passed all four cases. Both clock reads
+followed the deadline by 59 logical ticks. The second visit saw the
+fresh publication before notification. Each resume preserved the
+registers and tags. The client received byte 124 once. The 20 scalar
+join and two supervisor wiring cases passed.
+[Scheduled recovery observations](retained-evidence/m71b-scheduled-copy-20261228/manifest.json), SHA256 `55bc66487ec8a56408f12ebc08beb793c22d2bc921df0b593320c18050ef6b70`.
+
+Of M7.1b-ii-b's 1.7–4.3 h, 0.3–0.7 h covered these scheduled observations.
+The split has no independent estimate for calibration. The remaining
+1.4–3.6 h retains authenticated full-roster recovery, external clients,
+delayed replies, the other publication cuts and independent peer timing.
+The replay used the recovery lane's projection and focused simulator.
+
+Landed: Tier A.
+
 <a id="m71d-i-emit-the-scalar-package-graph-and-qualified-standalone-copy-product"></a>
 
 #### M7.1d-i · Emit the scalar package graph and qualified standalone copy product
@@ -4679,6 +4702,32 @@ reconstruction and installed grant checks. This split has no independent
 earlier estimate for calibration. The remaining 1.4–2.6 h retains
 production members, role coverage, final graph and admission bindings.
 M7.1b-ii-b still owns fresh execution of the complete authenticated lifecycle.
+
+Landed: Tier A.
+
+<a id="m71d-ii-h-export-the-installed-copy-member-and-check-the-protected-callbacks"></a>
+
+#### M7.1d-ii-h · Export the installed copy member and check the protected callbacks
+
+**Archived estimate** · M7 · 0.28 h actual · agent-parallel
+
+On 2026-12-28 at `c890ebc1b`, the
+[installed copy export](../../tools/composer/README.md#exporting-the-installed-copy-service)
+matched the qualified member and all eight ABI entries to the signed
+development payload, SHA256
+`5651cb335c16c9510b04983ab6ef02bbe0cf92b510142c1ca628c0ac97b6db5c`.
+The reader checked 19 grants and three calls through protected return.
+The copy and signature tests passed, including changed masks, return
+addresses, roots, effects and missing scrub controls. At `7964071b0` the
+[storage reader](../../tools/vos/roster_wiring.py#storage_sites) checked
+both client imports through the common call and restore. All three
+rebuild tests passed, including changed slot, argument and spill controls.
+
+Of M7.1d-ii-b's 1.4–2.6 h, 0.2–0.4 h covered the installed export and
+callback checks. The split has no independent estimate for calibration.
+The remaining 1.2–2.2 h retains production descriptors and root
+distribution, complete grant coverage and the admission handoff. The
+historical runs use development credentials and trusted reset authorities.
 
 Landed: Tier A.
 
@@ -5066,6 +5115,35 @@ The UART receive offers in this check come from the harness.
 
 Landed: Tier A.
 
+<a id="r1b-vi-check-scheduled-store-retirement-and-live-platform-devices"></a>
+
+#### R1b-vi · Check scheduled store retirement and live platform devices
+
+**Archived estimate** · RTL · 0.34 h actual · agent-parallel
+
+On 2026-12-28 at `d7cec5f28` and `6e7a7d0a2`, Verilator 5.054 and
+the shared focused Sail model matched 204 revocation records at each
+of 64 SRAM service phases. The bench detected early retirement. A denied
+write stayed pending without mutation for 32 cycles. The
+[live device comparison](../hardware/core-port-contract.md#scheduled-stores-and-platform-devices)
+matched 22,907 records and 4,125 loads across the complete device tree,
+UART and block transactions. Independent checks observed one transmitted
+byte and four backend commits. The memory, trap and tag controls,
+`rtl widthcheck`, `rtl flatcheck` and focused elaboration, width and
+execution tests passed.
+[Scalar execution evidence](retained-evidence/r1b-ordered-20261228/manifest.json), SHA256 `1197d343a17e3f1d497e06c3661be64f6550162cc5d76fa2f8aa39d849896e7a`.
+
+Of R1b-iii's 18–36 h, 4–8 h covered mapped retirement and scheduled
+SRAM and forwarding comparisons. Of R1c-ii-b's 1.5–3 h, 0.5–1 h
+covered the live device attachment and checks. The joint run has no
+separate prior estimate for calibration. R1b-iii retains 14–28 h for
+encoded fetch, remaining operations, fault delivery, production grants,
+timing and netlist checks. R1c-ii-b retains 1–2 h for the production
+fabric, reset sequencing and installed boot. The run used canonical
+fetch, an always-ready transmitter and an in-memory backend.
+
+Landed: Tier A.
+
 <a id="r3a-rehearse-verified-image-loading-and-reset-release"></a>
 
 #### R3a · Rehearse verified image loading and reset release
@@ -5410,6 +5488,33 @@ Landed: Tier A. Local C17 compilation, ASan/UBSan test run, differential trace c
 Calibration: retained estimate 8 h (range 5–11 h); actual execution time recorded as `n/a · agent-parallel` in the agent-parallel series; excluded from the human fit.
 
 Landed: Tier A. Local correspondence proofs, tampered-model rejection, ASan/UBSan execution, and mutant checks passed; hosted proof CI remains user-managed.
+
+<a id="q44-viii-authenticate-resident-successor-lookups-and-pinned-reads-on-purecap-sail"></a>
+
+### Q44-viii · Authenticate resident successor lookups and pinned reads on purecap Sail
+
+**Archived estimate** · Q · 0.30 h actual · agent-parallel
+
+On 2026-12-28 at `9afd4ee8f` and `fc16329f8`, the
+[one-leaf target lookup](../../components/storage/resident-reads.md#authenticated-successor-lookup-on-purecap)
+used Q39 `qual-v2-1` and the shared focused Sail build from `4c5ef5f6b`.
+Each volume delivered 79 bytes in six reads with no common stores.
+Changed checkpoint and neighbor inputs withheld the reply until retry.
+The pinned user read returned its original 38-byte suffix after replacement.
+The system read refused the changed generation. Reclamation swept
+1,659,456 bytes, cleared 14 tags and zeroed 16,384 bytes before reuse.
+The delayed holder stopped both releases at HTIF 92. The five focused
+host cases and the native publication and changed-input checks passed.
+[Target observations](retained-evidence/q44-resident-tree-20261228/manifest.json), SHA256 `8bddad2a3f77579ca61f0b601dbc973bc7111f48769f9f2865113d97edc4e6a6`.
+
+Native publication, ciphertext opening and admission records, public
+test keys and adapted imports limit this standalone campaign.
+Of Q44-ii's 1.5–2.5 h, 0.4–0.6 h covered the target lookup and pinned
+reads. There was no separate prior estimate for calibration. The remaining
+1.1–1.9 h retains the installed storage join, writer and holder coverage,
+correspondence, barrier and service reactivation.
+
+Landed: Tier A.
 
 <a id="q44-vii-check-paired-protected-reads-and-physical-reuse-on-purecap"></a>
 

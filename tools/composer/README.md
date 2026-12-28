@@ -995,6 +995,32 @@ wiring. Production admission, the full model corpus and the measured installed
 workload remain open. The [two measurement analyzers](../../docs/implementation/contracts/roster-measurement.md#replay-both-measurements-from-the-retained-images)
 use separate timed copy captures with explicit trial limits.
 
+### Exporting the installed copy service
+
+Run `python tools/run.py boot export-roster-copy` on the host to print the
+[installed member record](../vos/roster_rebuild.py#export_copy) as JSON.
+It reconstructs the [single-image replay](#single-image-scalar-replay)
+and its signature controls from the retained manifests. It also rebuilds
+the protected copy member at the address in the signed payload. The
+complete executable, public entries, client, switcher and data initializer
+must match their physical loads. The record includes the code bytes,
+ELF offsets, lowering inputs, source changes since capture, current and
+captured table identities and the bounds for every public entry.
+
+The [instruction reader](../vos/roster_copy.py#inspect) checks the grants
+against the client and service roles. It follows the client imports through
+the switcher's argument checks, each saved frame, the protected return,
+restoration and terminal cleanup. It checks the trap and refusal paths even
+when the recorded run succeeded. The observed entry roots, sentry, call and
+return addresses and public memory effects must match the decoded handoff.
+Run `python tools/run.py test --only test_roster_copy` for the
+[changed instruction and observation controls](../tests/test_roster_copy.py).
+
+The switcher starts with development reset authority. This export retains
+the historical executions, including their public keys. It supplies no
+fresh execution, production root distribution, general proof of the
+switcher or [admission verdict](../../docs/implementation/contracts/production-admission.md#first-case-eligibility-and-consumer-disposition).
+
 ### Rebuilding the signed development roster
 
 Run `python tools/run.py boot rebuild-roster --ccomp CCOMP` with the
@@ -1014,9 +1040,13 @@ trap save, retirement, supervisor restoration and the final storage
 transfer from the assembled instructions. The
 [storage reader](../vos/roster_wiring.py#storage_sites) checks the
 switcher's grants against separate role constraints for the two banks,
-crypto stack, fixture and readiness reply. It follows the slot selection,
-sealed callbacks and exit scrubs through the transfer to the copy
-switcher. The rebuild and fresh capture check sentry cursors against
+crypto stack, fixture and readiness reply. It decodes the client import
+instructions and checks the resulting return addresses against the
+switcher's caller checks. Both callback paths must select the declared
+slot and operation, narrow their arguments and reach the same frame
+push. The reader follows the call through return checks, stack and frame
+clearing, client restoration and transfer to the copy switcher.
+The rebuild and fresh capture check sentry cursors against
 the compiled symbols. The historical ELF exports only the crypto
 readiness entry. Its other crypto and callback targets need the rebuild
 for that comparison.

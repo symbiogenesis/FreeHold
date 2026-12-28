@@ -233,9 +233,13 @@ retains the caller-owned ring and authority obligations. The
 reassembles the complete standalone compiler stream and both runtime adapters
 without the caller or comparison harness. The
 [qualified exporter](../../../tools/composer/README.md#qualified-copy-service-bytes)
-supplies the complete code object and two placement replays. Actual installed
-activation and target authority wiring remain prerequisites for selecting the
-first accepted case. The
+supplies the complete code object and two placement replays. The
+[signed development export](../../../tools/composer/README.md#exporting-the-installed-copy-service)
+identifies its installed text, entry prefix, initializer, caller, switcher
+and grants. It binds the captured calls and the current projected graph
+and policy to the same payload. Production activation, root distribution
+and target authority wiring remain prerequisites for selecting the first
+accepted case. The
 [scalar join](../../../tools/vos/scalar_join.py#source) embeds the compiled copy
 stream, atomic/notification adapters and partition entry in a shared kernel and
 supervisor image. The

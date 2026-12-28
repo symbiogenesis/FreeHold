@@ -22,6 +22,7 @@ from vos import (
     copy_service,
     image,
     receipts,
+    roster_copy,
     roster_signature,
     roster_target,
     roster_wiring,
@@ -85,6 +86,81 @@ def compare(reference: bytes, candidate: bytes) -> None:
         raise ValueError("installed section population or ELF metadata differs")
 
 
+def _installed_copy(payload: bytes, capture: dict[str, Any], qualified: dict[str, Any],
+                    member: composition_copy_member._Member, probe: composition_copy_probe._Case,
+                    config: copy_service.Config, projections: tuple[bytes, bytes, dict[str, str]]) -> dict[str, Any]:
+    """Join the complete member and both sides of its activation to the signed payload."""
+    layout = handoff._decode(payload)
+    target = qualified["target_record"]
+    details = member.details
+    sections = {s.name: (s, offset) for s, offset in zip(layout.sections, layout.offsets, strict=True)}
+    if (digest_bytes(payload) != capture["installation"]["payload_sha256"]
+            or layout.tohost != probe.tohost or layout.symbols["tohost"][0] != ".copy.data"
+            or capture["compiler"] != target["compiler_provenance"]
+            or capture["compiler_sha256"] != details["compiler_sha256"]):
+        raise ValueError("copy payload, compiler or HTIF differs")
+    policy, graph, tables = projections
+    if (layout.manifest.data != policy or sections[".handler_graph"][0].data != graph
+            or any(tables[k] != capture["tables"][k] for k in ("graph_sha256", "manifest_bin_sha256"))):
+        raise ValueError("copy installation uses another graph or policy")
+    sources = {row["path"]: row["sha256"] for row in capture["copy_sources"]["sources"]}
+    if (capture["copy_sources"]["id"] != member.producer["id"]
+            or len(sources) != len(capture["copy_sources"]["sources"])
+            or any(sources.get(name) != sha for name, sha in qualified["source_record"]["sources"].items()
+                   if name.startswith("components/copy-service/") or name == "interfaces/ring-reference.json")):
+        raise ValueError("installed copy source or ring declaration differs")
+    bindings = {}
+    names = (".copy.switcher", ".copy.data", ".copy.client", ".text.copy-service")
+    for name, region in zip(names, probe.loads.segments, strict=True):
+        section, offset = sections[name]
+        if (section.addr, section.p_flags, section.data) != (region.address, region.flags, region.data):
+            raise ValueError(f"copy product differs in {name}")
+        bindings[name] = {"payload_offset": offset, "address": section.addr, "bytes": len(section.data),
+                          "flags": section.p_flags, "sha256": digest_bytes(section.data)}
+    exports = {"_start": details["entry"], **details["public_abi_addresses"]}
+    composition_copy._production_copy_symbols(payload, probe.loads.segments[-1], exports, closed=True)
+    observed = capture["observations"]["copy"]
+    wiring = roster_copy.inspect(layout.sections, exports, layout.tohost, config, observed)
+    for row in observed["calls"]:
+        displacement = row["stack_displacement_bytes"]
+        if type(displacement) is not int or not 0 <= displacement <= details["service_stack_bytes"][row["entry"]]:
+            raise ValueError("copy call outside the checked stack bound")
+    return {
+        "schema_version": 1, "scope": "installed copy-service in the signed scalar development image",
+        "capture_manifest_sha256": _CAPTURE_MANIFEST, "target_manifest_sha256": _TARGET_MANIFEST,
+        "payload_sha256": digest_bytes(payload), "image_sha256": capture["expected"]["image_sha256"],
+        "profile_sha256": capture["configuration_sha256"], "capture_tables": capture["tables"],
+        "current_tables": tables, "tohost": layout.tohost, "regions": bindings,
+        "text_hex": member.text.hex(), "assembly_sha256": digest_bytes(member.assembly),
+        "entries": exports, "entry_prefix_bytes": details["entry_bytes"],
+        "member_initializer": qualified["initializer"], "member_rodata": qualified["rodata"],
+        "compiler_qualification": qualified["compiler_qualification"], "source_record": qualified["source_record"],
+        "target_record": target, "current_preparation": qualified["current_preparation"],
+        "captured_producer": capture["copy_sources"], "reconstruction": member.producer,
+        "stack_bounds_bytes": details["service_stack_bytes"], "wiring": wiring,
+        "installed_copy_structure": capture["installed_copy_structure"],
+        "observed_calls": observed["calls"], "current_execution": False, "full_roster": False,
+        "production_admission": False, "rot_release": False, "final_target_acceptance": False,
+    }
+
+
+def export_copy(root: Path) -> dict[str, Any]:
+    """Recover the installed member without rebuilding or launching the rest of the roster."""
+    root = root.resolve()
+    inputs: dict[Path, bytes] = {}
+    capture, payload = retained(root, inputs)
+    qualified, producer = composition_copy_member._recover(root, inputs)
+    member = composition_copy_member._assemble(qualified, producer, capture["entries"]["copy-service"])
+    config = copy_service.configuration(root)
+    probe = composition_copy_probe._case(member, config, guard=False)
+    projections = composition_roster_image.load_checked_tables(root)
+    record = _installed_copy(payload, capture, qualified, member, probe, config, projections)
+    composition_copy._stable(inputs)
+    if composition_roster_image.load_checked_tables(root) != projections:
+        raise ValueError("copy installation tables changed during export")
+    return record
+
+
 def run(root: Path, lane: Path, compiler: Path) -> dict[str, object]:
     """Compare the complete fresh payload against the historical signed snapshot."""
     root = root.resolve()
@@ -95,11 +171,12 @@ def run(root: Path, lane: Path, compiler: Path) -> dict[str, object]:
     provenance, files = compiler_provenance.read(compiler, lock)
     if report["compiler"] != provenance or report["compiler_sha256"] != provenance["compiler_sha256"]:
         raise ValueError("expected the capture's qualified compiler")
-    policy, graph, tables = composition_roster_image.load_checked_tables(root)
-    if any(tables[key] != report["tables"][key] for key in ("manifest_bin_sha256", "graph_sha256")):
-        raise ValueError("installed graph or policy differs from current projections")
-    member = composition_copy_member._assemble(*composition_copy_member._recover(root, inputs), "upper")
-    probe = composition_copy_probe._case(member, copy_service.configuration(root), guard=False)
+    policy, graph, tables = projections = composition_roster_image.load_checked_tables(root)
+    qualified, producer = composition_copy_member._recover(root, inputs)
+    member = composition_copy_member._assemble(qualified, producer, "upper")
+    config = copy_service.configuration(root)
+    probe = composition_copy_probe._case(member, config, guard=False)
+    installed = _installed_copy(reference, report, qualified, member, probe, config, projections)
     lane.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="roster-rebuild-", dir=lane) as temporary:
         work = Path(temporary)
@@ -131,6 +208,7 @@ def run(root: Path, lane: Path, compiler: Path) -> dict[str, object]:
         "section_count": len(sections), "loaded_bytes": sum(len(s.data) for s in sections),
         "tables": tables, "capture_tables": report["tables"], "entries": report["entries"],
         "kernel_grants": lifecycle.grants, "storage_grants": storage_grants,
+        "copy_wiring": installed["wiring"], "copy_export_sha256": digest_bytes(composer.canonical_bytes(installed)),
         "current_execution": False, "full_roster": False,
         "production_admission": False, "rot_release": False, "final_target_acceptance": False,
     }

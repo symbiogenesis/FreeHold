@@ -29,6 +29,7 @@ from vos import (
     lifecycle_target,
     package_artifacts,
     receipts,
+    roster_copy,
     roster_wiring,
     scalar_wiring,
     shared_simulator,
@@ -317,6 +318,8 @@ def run(root: Path, lane: Path, build: Path, compiler: Path, output: str, *,
         print(f"Capturing {len(entries)} first entries from {len(blob):,} ELF bytes", flush=True)
         observed = _execute(work, simulator, profile_bytes, blob, payload, executable, entries,
                             storage, lifecycle, probe, member, config)
+        wiring = roster_copy.inspect(sections, {"_start": copy_entry, **member.details["public_abi_addresses"]},
+                                     probe.tohost, config, observed["copy"])
         print(f"Replaying {observed['expected']}", flush=True)
         replay, drift = boot.observe_staged_image(
             simulator, work, profile_bytes, blob, entries, probe.tohost, inst_limit=24000000, timeout=900,
@@ -337,6 +340,7 @@ def run(root: Path, lane: Path, build: Path, compiler: Path, output: str, *,
     record = {
         **summary, "compiler": provenance, "tables": tables, "inputs": sources,
         "copy_sources": member.producer, "installed_copy_structure": structural,
+        "copy_wiring": wiring,
         "storage_source_sha256": storage.source_sha256, "installation": installed.report,
         "observations": observed, "timer_account": lifecycle.bound,
         "kernel_grants": lifecycle.grants, "storage_grants": storage_grants,
