@@ -1,0 +1,64 @@
+{
+  "files": {
+    "freehold/v1/device-registers.json": {
+      "bytes": 43194,
+      "encoding": "identity",
+      "path": "freehold/v1/device-registers.json",
+      "sha256": "32a09b40ff22d17f991064487f6cfb619a724cc968f3a9035675f2449290438c"
+    },
+    "freehold/v1/holdfast-package.toml": {
+      "bytes": 513,
+      "encoding": "identity",
+      "path": "freehold/v1/holdfast-package.toml",
+      "sha256": "da6b2cebf5a13a7a8cd0edd3069a6c1a7168be15e2a3e4cc6fe7c9dc482345cb"
+    },
+    "freehold/v1/holdfast-packet-call.json": {
+      "bytes": 1000,
+      "encoding": "identity",
+      "path": "freehold/v1/holdfast-packet-call.json",
+      "sha256": "75de0e4f2531e678deca358708e4e086984c332f37082b444369d1f864c382b0"
+    },
+    "freehold/v1/ring-reference.json": {
+      "bytes": 11136,
+      "encoding": "identity",
+      "path": "freehold/v1/ring-reference.json",
+      "sha256": "96e0d8fc6993846ba43ea85d497132bf4852181a3a48800ba3a94d8c95cd74f0"
+    },
+    "interfaces-report.json": {
+      "bytes": 3340,
+      "encoding": "identity",
+      "path": "interfaces-report.json",
+      "sha256": "cc86d64aaec63fb0ae37590a82c8d9c7104859a9f573e4f8c884400e2b0c4b53"
+    },
+    "interfaces.lock": {
+      "bytes": 6323,
+      "encoding": "identity",
+      "path": "interfaces.lock",
+      "sha256": "8c625c490ffb0aea5c250b3721ece75128d7ba16337c694310331d114ac48a88"
+    },
+    "review-assurance.json": {
+      "bytes": 44910,
+      "encoding": "identity",
+      "path": "review-assurance.json",
+      "sha256": "d11a804e9b92163560e2a4ebb8e777f1ad1bbcf7d3345787167ef2d81463752e"
+    },
+    "review.lock": {
+      "bytes": 6728,
+      "encoding": "identity",
+      "path": "review.lock",
+      "sha256": "27fc4e7c6480bd2a872d238f63260fe591582e88455afa8b83e8110dc68022ef"
+    },
+    "stale-lock.log": {
+      "bytes": 69,
+      "encoding": "identity",
+      "path": "stale-lock.log",
+      "sha256": "d634740f14f6b036e850a5b15a26ae4867db960c2bb52fa54a76097cb95b31c7"
+    },
+    "stale-review.log": {
+      "bytes": 69,
+      "encoding": "identity",
+      "path": "stale-review.log",
+      "sha256": "d634740f14f6b036e850a5b15a26ae4867db960c2bb52fa54a76097cb95b31c7"
+    }
+  }
+}

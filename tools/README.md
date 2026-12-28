@@ -705,14 +705,14 @@ no assumptions. A successful comparison establishes local consistency only.
 HoldFast must still replay the lock and proofs. FreeHold does not authenticate
 the producer or check the copy-source locations against the external source.
 
-The [lock reader](vos/holdfast_interface_review.py#_producer) checks two
-parser formats. Both identify Menhir, `ocamlc` and `ocamllex`. Native builds
-require matching `ocamlopt` and `ocamlc` versions. They identify the loader
-and shared libraries separately in `parser_runtime_sha256`. Bytecode builds
-identify `ocamlrun` and repeat its digest in `ocamlrun_sha256`.
-Mixed inventories fail comparison. HoldFast
-checks the runtime files during replay. FreeHold requires the same producer
-in the standalone lock and any importing client lock.
+The [lock reader](vos/holdfast_interface_review.py#_producer) checks each
+parser format's [source inventory](vos/holdfast_frontend.py#parser_inputs),
+the Menhir revision and archive digest formats, and the `ocamllex` version
+against `ocamlc`. Native builds require a matching `ocamlopt` version and
+identify the loader and shared libraries in `parser_runtime_sha256`.
+Bytecode builds identify `ocamlrun` and repeat its digest in `ocamlrun_sha256`.
+Mixed inventories fail comparison. HoldFast checks the runtime files during
+replay. FreeHold requires the same producer in both locks.
 
 Run `python tools/run.py test --only test_holdfast_interfaces` to check the
 reader against the export from FreeHold `b5d940121` and the lock and report
@@ -727,7 +727,7 @@ workspace. Put HoldFast's `examples/interface-packages/review/` beside
 
 ```text
 python tools/run.py holdfast-parser lock-package CLIENTS review v1 --output review.lock
-python tools/run.py holdfast-parser check-assurance CLIENTS review.lock --preset safe --replay > review-assurance.json
+python tools/run.py holdfast-parser check-assurance CLIENTS review.lock --preset safe --replay-rocq > review-assurance.json
 ```
 
 Copy both new files to FreeHold's `out/` and include them in the comparison.
@@ -742,16 +742,27 @@ the lock from the standalone producer and package, and the reviewed
 of every mapped definition, the client declarations and the reported
 kernel proofs of `Slot` and `Boundaries`. It requires explicit empty lists
 of foreign grants and requirements. Only the retained `5a30781` client
-lock predates both inventories. HoldFast owns the proof replay and the
-individual claim bindings to generated Gallina.
+lock predates both inventories.
 
-At `36bfa91`, HoldFast checked the four interface laws without assumptions
-and replayed the importing client's Safe claims. FreeHold compared both
-reports and locks with a fresh export from `d2b809750`. The UART declarations
-moved the block register fields without changing the mapped definitions.
-Both package instances changed. HoldFast refused both previous locks and
-refused the new standalone lock against the previous register input. The
-offline test rejects exchanged origins and a stale client lock.
+For each imported definition the reader reconstructs the signature,
+including the type's position in the [mapped source](vos/holdfast_interface_review.py#_projection).
+It recomputes the claim binding using that signature, the module's Gallina
+digest from the standalone report, the client lock and dependency closure,
+the Safe policy and the reported assurance engine. This detects claims
+exchanged between equal payload limits even after the claim list is rehashed.
+HoldFast owns proof replay and the bindings for the client's own declarations.
+
+At `c010e0bd`, HoldFast checked the interface laws without assumptions
+and accepted the importing client's Safe report. FreeHold compared the
+locks and reports with a fresh export from `0ddd8772c`. The export and
+both package instances match `36bfa91`. The native producer rejected both
+bytecode locks. The [offline controls](tests/test_holdfast_interfaces.py#_native_comparison)
+also reject stale claims and substitutions of each mapped proof unit.
+[HoldFast native parser interface comparison and client replay](../docs/implementation/retained-evidence/holdfast-interfaces-c010e0b-20261228/manifest.json), SHA256 `12b9eddb14e8ab7332dbe8406e5e43109c089b81906506f21467baed759fcde2`.
+
+The bytecode fixture includes the UART declarations that moved the block
+register fields without changing the mapped definitions. Its previous
+input and both previous locks failed comparison.
 [HoldFast interface comparison and client replay at `36bfa91`](../docs/implementation/retained-evidence/holdfast-interfaces-36bfa91-20261227/manifest.json), SHA256 `32fa4972316af87e6cce4a59a92a8b1b91a2d8df02b5adf8a9a3d8ecd34c7a70`.
 
 The earlier register input is retained with the
