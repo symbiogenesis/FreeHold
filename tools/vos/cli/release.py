@@ -55,12 +55,16 @@ def _validate_sbom(sbom: dict[str, Any]) -> None:
         compiled = jsonschema_rs.Draft7Validator(
             schemas[_BOM_SCHEMA], registry=local, offline=True, validate_formats=False,
             keywords={"pattern": schema._PythonPattern})
-        if schema._accepted(compiled, sbom):
-            return
+        if schema._domain(sbom) is not None:
+            findings = schema._native_findings(schemas[_BOM_SCHEMA], compiled, sbom, resources=schemas)
+            if findings is not None:
+                if findings:
+                    raise ValueError(f"CycloneDX 1.5 {findings[0].json_path}: {findings[0].message}")
+                return
     except jsonschema_rs.ReferencingError as exc:
         raise ValueError(f"unresolved offline CycloneDX reference: {exc}") from exc
 
-    # Keep Python's first diagnostic and support values outside the compiled domain.
+    # Retain the pinned registry for unsupported values and ambiguous diagnostics.
     from jsonschema import Draft7Validator
     from referencing import Registry
     from referencing.exceptions import Unresolvable

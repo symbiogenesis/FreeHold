@@ -173,7 +173,7 @@ class Server:
             if operation is None:
                 fail(-32602, "Unknown tool")
             validator = _tool_validator(operation)
-            invalid = next(iter(validator.iter_errors(arguments)), None)
+            invalid = next(validator.findings(arguments), None)
             if invalid:
                 value: dict[str, Any] = {"isError": True,
                                         "content": [{"type": "text", "text": invalid.message}]}

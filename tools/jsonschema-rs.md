@@ -1,9 +1,10 @@
 # jsonschema-rs compatibility and migration
 
 FreeHold uses the locked `jsonschema-rs` wheel for both outcomes of
-`is_valid` on eligible inputs. Successful `iter_errors` calls also avoid
-loading `jsonschema` and `referencing`. Python handles unsupported inputs
-and supplies complete diagnostics when a reader asks for errors.
+`is_valid` on eligible inputs. Tool readers use `findings` for ordered
+paths and messages. Ordinary acceptance and supported rejections avoid
+loading `jsonschema` and `referencing`. The full `iter_errors` interface
+retains Python exception objects for consumers of their detailed context.
 A reader that owns an immutable schema can reuse its compiled validator.
 For a mutable schema the adapter checks the current contents on every call.
 The cache distinguishes strict Draft 2020-12 bindings, including the Ruff
@@ -20,12 +21,16 @@ format assertions. The strict adapter's Python fallback uses `jsonschema`
 draft, including its handling of whole-valued floats. Both readers resolve
 references offline.
 
-The compiled path admits fractional input numbers with magnitude below
-`2**53`. Sail and CycloneDX also admit whole-valued floats in that range
-and let their draft decide whether they satisfy an integer constraint.
-Strict readers send whole-valued floats to Python to preserve the decoded
-type through unions, negation and references. Floating-point constraints,
-nonfinite inputs and larger floats also use Python.
+The compiled path admits finite input floats with magnitude below `2**53`.
+Sail and CycloneDX let their draft decide whether a whole-valued float
+satisfies an integer constraint. Strict readers select a second compiled
+binding only when the instance contains a whole-valued float. Its `type`
+callback checks the decoded type inside unions, negation and references.
+This leaves `const`, `enum` and `uniqueItems` free to apply numeric equality.
+A floating `multipleOf` divisor selects a callback for Python binary division
+and an exact ratio check on quotient overflow. Other floating constraints,
+nonfinite inputs, larger floats and integers wider than 1023 bits use
+`jsonschema`. The integer bound avoids overflow converting to a float.
 
 | Boundary | Raw Rust 0.68.0 | FreeHold strict adapter |
 | --- | --- | --- |
@@ -41,7 +46,7 @@ nonfinite inputs and larger floats also use Python.
 | External `$ref` in a dormant `then` or `else` with a sibling `if` | Fails during construction | Only a reference in a branch the instance reaches must resolve offline. |
 | An invalid subschema at an absent property | Construction checks the schema | The caller decides whether to check the whole schema at binding time. |
 | Invalid regex in an unused `$defs` entry | Construction can succeed | A requested schema check must reject the invalid pattern. |
-| Wrong value type | Reports Rust paths and messages | Preserves Python exception types, paths, wording and error order. The authored helper sorts by JSONPath. |
+| Wrong value type | Reports Rust paths and messages | Translates the path and message in schema order. The authored helper sorts by JSONPath. |
 
 A bare object schema accepts an integer-keyed dict. Closing that schema with
 `additionalProperties: false` rejects the extra key. Draft 2020-12 permits whole-valued
@@ -50,6 +55,23 @@ readers rely on the decoded integer and Python regex policies above. The
 focused controls also cover local references, evaluated properties and items,
 and large integers. [Draft validation vocabulary](https://json-schema.org/draft/2020-12/draft-bhutton-json-schema-validation-01) ·
 [Pinned binding](https://pypi.org/project/jsonschema-rs/0.68.0/)
+
+## Ordered diagnostics
+
+On rejection the [translator](vos/schema_diagnostics.py) walks the native
+evaluation path against the original schema and data. This recovers property
+and keyword positions, array indices, required-member order and the original
+spelling of values. Simple JSON Pointers and the pinned release resources
+can be followed in memory. [Differential tests](tests/test_schema_diagnostics.py)
+also feed errors in reverse order.
+
+If any path or message is ambiguous, the reader replays the entire instance
+through `jsonschema` to preserve the first error and avoid partial reports.
+Examples include `propertyNames`, errors behind dynamic references and
+several failing keys under one schema-valued `additionalProperties`. Python
+visits those keys in set order. The [tracked schema controls](tests/test_schema.py#_tracked_schemas)
+compare root-level fixtures for every indexed strict schema against the
+offline Python validator. Generated nested cases exercise mutable bindings.
 
 ## Rust-only qualification
 
@@ -64,19 +86,21 @@ The [0.68.0 release](https://github.com/Stranger6667/jsonschema/releases/tag/pyt
 checks references under a lone `if` and resolves dynamic references to
 relative resource IDs ending in a slash. The controls check both cases.
 Authored schema files reject duplicate members before either engine runs.
-The adapter checks Python regex syntax even in unused definitions and delegates
-ambiguous cases to Python. It preserves branch selection, numeric semantics
-and ordered errors through the fallback. The [hosted comparison](ci/schema_benchmark.py)
-binds an independent Python oracle and checks decisions and ordered diagnostics
-before timing. Python retirement still requires equivalent behavior without
-that fallback and complete hosted census replay.
+The adapter checks Python regex syntax even in unused definitions. Schemas
+with `patternProperties`, mixed drafts or unresolved dormant references can
+still require Python. The [hosted comparison](ci/schema_benchmark.py) binds
+an independent Python oracle and checks decisions, diagnostic order and
+which engine supplied the findings before timing. Python retirement still
+requires equivalent behavior without the fallback and complete hosted census
+replay.
 
 The [release validator](vos/cli/release.py#_validate_sbom) checks the pinned
 CycloneDX, SPDX and JSF bytes before binding a Rust Draft 7 registry.
 Registry construction refuses retrieval and validation runs offline with
-format checks disabled. Python supplies the first ordered error on rejection
-and handles unsupported values. The [release controls](tests/test_release.py#offline_schema)
-exercise both external resources, format handling, digest checks and refusal paths.
+format checks disabled. The translator uses only the already checked resource
+map. The [release controls](tests/test_release.py#offline_schema) exercise
+successful validation and ordinary refusals with both Python packages blocked.
+They also check resource digests and missing references.
 [Migration contract](../PLAN.md#dependency-review-implementation) ·
 [Review inventory](../THIRD-PARTY.md) · [Hosted performance checks](performance.md)
 

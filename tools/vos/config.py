@@ -17,7 +17,7 @@ from typing import cast
 from . import jsonc
 from .jsonc import Json
 from .jsonutil import unique_object
-from .schema import config_errors, schema_errors
+from .schema import config_errors, schema_source
 
 
 @lru_cache(maxsize=128)
@@ -143,14 +143,15 @@ def validate(schema_path: Path, config_path: Path) -> tuple[int, list[str]]:
     except (OSError, ValueError) as error:
         return 1, [f"{config_path}: cannot read a valid configuration: {error}"]
     try:
-        schema = json.loads(schema_path.read_text(encoding="utf-8"), object_pairs_hook=unique_object)
-        if not isinstance(schema, (dict, bool)):
-            return 1, [f"{schema_path}: cannot read a valid schema: expected an object or boolean"]
-        errors = sorted(config_errors(schema, config), key=lambda e: list(e.absolute_path))
+        with schema_source(schema_path):
+            schema = json.loads(schema_path.read_text(encoding="utf-8"), object_pairs_hook=unique_object)
+            if not isinstance(schema, (dict, bool)):
+                return 1, [f"{schema_path}: cannot read a valid schema: expected an object or boolean"]
+            errors = sorted(config_errors(schema, config), key=lambda e: list(e.absolute_path))
     except ModuleNotFoundError as error:
         return 1, [f"{error.name} is not installed: use tools/run.py to synchronize tools/uv.lock"]
-    except schema_errors() as error:
-        return 1, [f"{schema_path}: cannot read a valid schema: {error}"]
+    except ValueError as error:
+        return 1, [str(error)]
 
     out = [f"SCHEMA MISMATCH at {'/'.join(str(p) for p in e.absolute_path) or '<root>'}: "
            f"{e.message}" for e in errors]

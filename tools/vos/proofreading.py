@@ -317,7 +317,7 @@ def _reading_validator() -> schema_mod.Validator:
 
 def validate(reading: object) -> Reading:
     """Validate `reading` against `SCHEMA_PATH`."""
-    failure = next(iter(_reading_validator().iter_errors(reading)), None)
+    failure = next(_reading_validator().findings(reading), None)
     if failure is not None:
         raise ReadingError(f"not a proof reading at {failure.json_path}: {failure.message}")
     return cast("Reading", reading)

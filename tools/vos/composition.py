@@ -187,7 +187,7 @@ def _package(root: Path, member: dict[str, Any]) -> dict[str, Any] | None:
         validator = _schema_validator(_path(root, PACKAGE_SCHEMA), "package")
         if session is not None and session.root == root:
             session.package_validator = validator
-    errors = list(validator.iter_errors(value))
+    errors = list(validator.findings(value))
     if errors or type(value["schema_version"]) is not int:
         detail = f"{errors[0].json_path}: {errors[0].message}" if errors else "expected an integer version"
         raise CompositionError(f"{member['id']}: package descriptor schema: {detail}")
@@ -333,7 +333,7 @@ def _load(root: Path, source: str) -> tuple[dict[str, Any], dict[str, str], boot
         raw = _decode_json(path, data)
         # JSON Schema accepts integral floats as integers. The typed graph and C
         # manifest require actual integer values, without coercing declared bytes.
-        errors = list(validator.iter_errors(raw))
+        errors = list(validator.findings(raw))
         if errors:
             raise CompositionError(f"composition schema: {errors[0].json_path}: {errors[0].message}")
         raw = cast("dict[str, Any]", raw)

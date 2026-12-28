@@ -379,7 +379,7 @@ def declaration(root: Path, *, blob: bytes | None = None) -> Declaration:
     except json.JSONDecodeError as exc:
         raise RingError(f"{DECLARATION} is not JSON: {exc}") from exc
 
-    error = next(iter(_declaration_validator().iter_errors(loaded)), None)
+    error = next(_declaration_validator().findings(loaded), None)
     if error is not None:
         where = "/".join(str(part) for part in error.absolute_path) or "<root>"
         raise RingError(f"{DECLARATION} at {where}: {error.message}")

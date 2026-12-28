@@ -12,15 +12,17 @@ from jsonschema.exceptions import SchemaError, ValidationError
 from referencing.exceptions import Unresolvable
 
 from tests.harness import Case, ensure, run_generated
+from vos import corpus
 from vos.schema import (
     _compiled_authored_schema,
-    _compiled_domain,
     _compiled_validator,
+    _domain,
     _python_validator,
     config_errors,
     strict_integer_validator,
     validate,
 )
+from vos.schema_diagnostics import Finding
 
 
 def _integer_values() -> None:
@@ -36,7 +38,7 @@ def _integer_values() -> None:
     spellings.extend((str(2 ** 128), str(-(2 ** 128))))
     for spelling in spellings:
         value = json.loads(spelling)
-        errors = list(validator.iter_errors({"items": [0, value], "enabled": True}))
+        errors = list(validator.findings({"items": [0, value], "enabled": True}))
         expected = spelling.lstrip("-").isdigit()
         ensure(bool(errors) != expected, f"wrong strict-integer decision for {spelling}")
         if errors:
@@ -62,7 +64,7 @@ def _caller_schema_policy() -> None:
     ensure(not strict_integer_validator(False).is_valid(None), "false schema changed")
     errors = list(strict_integer_validator({
         "properties": {"second": {"type": "integer"}, "first": {"type": "integer"}}
-    }).iter_errors({"first": False, "second": 1.0}))
+    }).findings({"first": False, "second": 1.0}))
     ensure([(error.json_path, error.message) for error in errors] == [
         ("$.second", "1.0 is not of type 'integer'"),
         ("$.first", "False is not of type 'integer'"),
@@ -83,9 +85,10 @@ def _native_decisions() -> None:
     code = r"""
 import json
 import sys
+import tempfile
 import tomllib
 from pathlib import Path
-from vos import devtools, schema
+from vos import config, devtools, schema
 
 policy = {"$defs": {"name": {"pattern": r"^\w+$"}}, "$ref": "#/$defs/name"}
 for owned in (True, False):
@@ -96,12 +99,43 @@ for owned in (True, False):
         raise AssertionError("a native rejection needs no diagnostic retry")
 if list(schema.config_errors({"type": "integer"}, 1.0)):
     raise AssertionError("valid whole-valued configuration rejected")
+draft4 = {"$schema": "http://json-schema.org/draft-04/schema#", "type": "integer"}
+if [e.message for e in schema.config_errors(draft4, 1.0)] != ["1.0 is not of type 'integer'"]:
+    raise AssertionError("wrong Draft 4 diagnostic")
 if list(schema.strict_integer_validator({"type": "number"}).iter_errors(3.5)):
     raise AssertionError("valid fractional value rejected")
+for policy, value, valid in (
+    ({"type": ["integer", "null"]}, -0.0, False),
+    ({"type": "number"}, 1.0, True),
+    ({"const": 1}, 1.0, True),
+    ({"not": {"type": "integer"}}, 1.0, True),
+    ({"oneOf": [{"type": "integer"}, {"type": "number"}]}, 1.0, True),
+    ({"multipleOf": 0.1}, 0.3, False),
+    ({"multipleOf": 0.1}, 0.5, True),
+):
+    checked = schema.strict_integer_validator(policy, check_schema=True)
+    if checked.is_valid(value) != valid or bool(list(checked.findings(value))) == valid:
+        raise AssertionError(f"wrong native decision on {policy} for {value}")
 for name in ("ruff", "ty"):
     settings = tomllib.loads(Path(f"tools/{name}.toml").read_text(encoding="utf-8"))
     schema.validate(Path(f"tools/{name}-config.schema.json"), settings)
 schema.validate(Path(devtools.SCHEMA), json.loads(Path(devtools.DATA).read_bytes()))
+with tempfile.TemporaryDirectory(prefix="vos-schema-native-") as temporary:
+    spec, data = Path(temporary) / "schema.json", Path(temporary) / "data.json"
+    data.write_text("{}", encoding="utf-8")
+    spec.write_text('{"type":"string","type":"object"}', encoding="utf-8")
+    try:
+        schema.validate(spec, {})
+    except ValueError as error:
+        if "duplicate JSON key" not in str(error):
+            raise
+    else:
+        raise AssertionError("duplicate key accepted")
+    status, lines = config.validate(spec, data)
+    if status != 1 or "duplicate JSON key" not in lines[0]:
+        raise AssertionError("duplicate Sail key accepted")
+if [error.json_path for error in bound.findings("-")] != ["$"]:
+    raise AssertionError("lost referenced pattern finding")
 if "jsonschema_rs" not in sys.modules or {"jsonschema", "referencing"}.intersection(sys.modules):
     raise AssertionError("ordinary validation must load only the compiled validator")
 errors = list(bound.iter_errors("-"))
@@ -112,6 +146,27 @@ if len(errors) != 1 or errors[0].json_path != "$" or "jsonschema" not in sys.mod
     done = subprocess.run([sys.executable, "-c", code], cwd=root, capture_output=True,
                           text=True, check=False, env={**os.environ, "PYTHONPATH": str(root / "tools")})
     ensure(done.returncode == 0, f"unexpected validation engine: {done.stderr}")
+
+
+def _tracked_schemas() -> None:
+    """Exercise root constraints of each strict schema against the offline oracle."""
+    root = corpus.find_root()
+    paths = [name for name in corpus.read_index(root).files
+             if name.endswith(".schema.json") and not name.startswith("tools/cyclonedx/")]
+    ensure("tools/development-tools.schema.json" in paths, "empty strict schema selection")
+    for path in paths:
+        text = (root / path).read_text(encoding="utf-8")
+        oracle = _python_validator(json.loads(text))
+        candidate = _compiled_authored_schema(text)
+        ensure(candidate._compiled is not None, f"{path} no longer compiles")
+        for value in (None, False, 1, 1.0, "x", [], {}, {"count": 1, "bad": True}):
+            expected = [(tuple(e.absolute_path), e.json_path, e.message)
+                        for e in oracle.iter_errors(value)]
+            findings = list(candidate.findings(value))
+            ensure(all(isinstance(f, Finding) for f in findings)
+                   and [(tuple(f.absolute_path), f.json_path, f.message) for f in findings] == expected
+                   and candidate.is_valid(value) == (not expected),
+                   f"{path} diverged or needed Python on {value!r}")
 
 
 def _draft_selection() -> None:
@@ -148,7 +203,7 @@ def _python_values_and_patterns() -> None:
     cyclic: list[object] = []
     cyclic.append(cyclic)
     for value in ([shared, shared], cyclic, Array(), Integer(1)):
-        ensure(not _compiled_domain(value), "non-plain or repeated data reached native conversion")
+        ensure(_domain(value) is None, "non-plain or repeated data reached native conversion")
     fixtures: list[tuple[dict[str, object], object, bool]] = [
         ({"type": "number"}, 3.5, True),
         ({"type": "integer"}, 3.5, False),
@@ -198,7 +253,8 @@ def _python_values_and_patterns() -> None:
         findings = list(authored.iter_errors(value))
         ensure(all(isinstance(error, ValidationError) for error in findings)
                and [(e.json_path, e.message) for e in findings] ==
-               [(e.json_path, e.message) for e in errors],
+               [(e.json_path, e.message) for e in errors] ==
+               [(e.json_path, e.message) for e in authored.findings(value)],
                f"authored validation differs from Python for {schema!r} on {value!r}")
 
 
@@ -246,10 +302,11 @@ def _reference_comparisons() -> None:
             for value in values:
                 diagnostics = [(e.json_path, e.message) for e in oracle.iter_errors(value)]
                 ensure(caller.is_valid(value) == expected and bool(diagnostics) != expected
-                       and [(e.json_path, e.message) for e in authored.iter_errors(value)] == diagnostics,
+                       and [(e.json_path, e.message) for e in authored.findings(value)] == diagnostics,
                        f"reference verdict changed for {schema!r} on {value!r}")
-                if compiled is not None and _compiled_domain(value):
-                    ensure(compiled.is_valid(value) == expected,
+                if compiled is not None and _domain(value) is not None:
+                    engine = authored._engine(value)
+                    ensure(engine is not None and engine.is_valid(value) == expected,
                            f"compiled reference disagreed for {schema!r} on {value!r}")
 
     # A branch without an if can still be the target of an explicit reference.
@@ -318,7 +375,7 @@ def _generated_comparisons() -> None:
             definitions["item"] = rule
             expected = [(e.json_path, e.message) for e in _python_validator(schema).iter_errors(value)]
             for validator in (caller, _compiled_authored_schema(json.dumps(schema))):
-                observed = [(e.json_path, e.message) for e in validator.iter_errors(value)]
+                observed = [(e.json_path, e.message) for e in validator.findings(value)]
                 ensure(observed == expected and validator.is_valid(value) == (not expected),
                        f"schema {rule!r} returned {observed!r}, expected {expected!r}")
 
@@ -346,13 +403,39 @@ def _numeric_boundaries() -> None:
                            f"numeric decision changed for {policy!r} on {value!r}")
 
 
+def _numeric_keywords() -> None:
+    from jsonschema import Draft202012Validator
+    from referencing import Registry
+
+    # Use actual keyword dispatch inside references and branches. Rejecting all
+    # whole floats up front would change const, enum, not and oneOf decisions.
+    for divisor in (0.1, 1.0, 5e-324, 1e308):
+        number = {"multipleOf": divisor}
+        integer = {"type": ["integer", "null"]}
+        for rule in (number, {"not": number}, {"if": number, "then": integer},
+                     {"oneOf": [integer, number]}, {"enum": [0, 1]}, {"multipleOf": 3}):
+            schema = {"$defs": {"value": rule, "decimal": number},
+                      "properties": {"n": {"$ref": "#/$defs/value"}}}
+            oracle = _python_validator(schema)
+            draft = Draft202012Validator(schema, registry=Registry())
+            strict = strict_integer_validator(schema, owned=True)
+            selected = _compiled_validator(schema, select_draft=True)
+            for value in (True, None, "a", 0, -0.0, 0.3, 0.5, 1, 1.0, 5e-324, 2**128):
+                data = {"n": value, "other": 1.0}
+                engine = strict._engine(data)
+                ensure(engine is not None and selected is not None
+                       and engine.is_valid(data) == oracle.is_valid(data)
+                       and selected.is_valid(data) == draft.is_valid(data),
+                       f"numeric keyword policy changed for {rule!r} on {value!r}")
+
+
 def _edited_subschema() -> None:
     properties: dict[str, object] = {"count": {}}
     validator = strict_integer_validator({"properties": properties})
     value = {"count": "text"}
     ensure(validator.is_valid(value), "initial property should accept text")
     properties["count"] = {"type": "integer"}
-    errors = list(validator.iter_errors(value))
+    errors = list(validator.findings(value))
     ensure(not validator.is_valid(value) and [e.json_path for e in errors] == ["$.count"],
            "a stale bound schema hid an edited property constraint")
     properties["count"] = {"patternProperties": {"^x": False}}
@@ -454,6 +537,7 @@ def _authored_acceleration() -> None:
 def cases() -> list[Case]:
     return [Case("generated-strict-integer-values", _integer_values),
             Case("compiled-number-boundaries", _numeric_boundaries),
+            Case("compiled-numeric-keywords", _numeric_keywords),
             Case("generated-schema-verdicts-and-ordered-diagnostics", _generated_comparisons),
             Case("caller-schema-policy-and-diagnostics", _caller_schema_policy),
             Case("python-values-and-patterns", _python_values_and_patterns),
@@ -464,4 +548,5 @@ def cases() -> list[Case]:
             Case("authored-native-validation-retains-constraints", _authored_acceleration),
             Case("lazy-jsonschema-import", _lazy_import),
             Case("compiled-root-draft-selection", _draft_selection),
+            Case("tracked-strict-schema-diagnostics", _tracked_schemas),
             Case("native-decisions-before-diagnostics", _native_decisions)]

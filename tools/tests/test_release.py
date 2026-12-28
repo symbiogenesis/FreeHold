@@ -71,11 +71,11 @@ def offline_schema() -> None:
     sbom = {"bomFormat": "CycloneDX", "specVersion": "1.5",
             "metadata": {"licenses": [{"license": {"id": "Apache-2.0"}}]},
             "signature": {"algorithm": "urn:example:fixture", "value": "fixture"}}
-    with patch("socket.getaddrinfo", side_effect=AssertionError("unexpected network lookup")):
-        with patch.dict(sys.modules, {"jsonschema": None, "referencing": None}):
-            release._validate_sbom(sbom)
-            release._validate_sbom({**sbom, "serialNumber": "urn:uuid:3e671687-395b-41f5-a30f-a58921a69b79\n"})
-            release._validate_sbom({**sbom, "version": 1.0})
+    with (patch("socket.getaddrinfo", side_effect=AssertionError("unexpected network lookup")),
+          patch.dict(sys.modules, {"jsonschema": None, "referencing": None})):
+        release._validate_sbom(sbom)
+        release._validate_sbom({**sbom, "serialNumber": "urn:uuid:3e671687-395b-41f5-a30f-a58921a69b79\n"})
+        release._validate_sbom({**sbom, "version": 1.0})
         with test.assertRaisesRegex(ValueError, r"CycloneDX 1\.5 \$\.metadata\.licenses:"):
             release._validate_sbom({**sbom, "metadata": {"licenses": [{"license": {"id": "unknown-id"}}]}})
         with test.assertRaisesRegex(ValueError, r"CycloneDX 1\.5 \$\.signature:"):
