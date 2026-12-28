@@ -19,7 +19,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 import fiat_crypto_emit as fiat  # noqa: E402
 from ci import bootstrap_instrument, opam_candidate  # noqa: E402
 from ci import sail_support_route as support  # noqa: E402
-from vos import compiler_component, opam_client, receipts  # noqa: E402
+from vos import compiler_component, opam_client, proofenv, receipts  # noqa: E402
 from vos.pyversion import require_supported  # noqa: E402
 
 VECTORS = "tools/fiat_crypto_vectors.py"
@@ -96,7 +96,8 @@ def build_generator(source: Path, upload: Path, lock: Path) -> Path:
     client = NATIVE / "bin/opam"
     client.parent.mkdir()
     opam_client.install(client, platform.machine())
-    os.environ.update(OPAMROOT=str(OPAM), OPAMJOBS="2", OPAMYES="1", OPAMCOLOR="never",
+    jobs = proofenv.worker_jobs(2048, label="Fiat replay")
+    os.environ.update(OPAMROOT=str(OPAM), OPAMJOBS=str(jobs), OPAMYES="1", OPAMCOLOR="never",
                       PATH=str(client.parent) + os.pathsep + os.environ["PATH"])
     repositories = opam_client.ROCQ_REPOSITORIES
     metadata = NATIVE / "repositories"

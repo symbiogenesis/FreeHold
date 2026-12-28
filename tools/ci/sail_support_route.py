@@ -31,7 +31,7 @@ TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
 
 from ci import bootstrap_instrument  # noqa: E402
-from vos import compiler_component, jsonutil, opam_client, proofaudit, receipts  # noqa: E402
+from vos import compiler_component, jsonutil, opam_client, proofaudit, proofenv, receipts  # noqa: E402
 
 SCHEMA = "verifiedos-sail-support-qualification/1"
 RECIPE = "tools/opam/sail-support-qualification.json"
@@ -427,7 +427,7 @@ class Campaign:
         self.upload = root / "upload"
         self.upload.mkdir()
         self.environment = dict(os.environ, OPAMROOT=str(root / "opam"), OPAMYES="1",
-                                OPAMROOTISOK="1", OPAMJOBS="2", OPAMCOLOR="never")
+                                OPAMROOTISOK="1", OPAMCOLOR="never")
         self.environment.pop(OUTPUT_VARIABLE, None)
         self.environment.pop(PROGRESS_VARIABLE, None)
         self._lock = threading.Lock()
@@ -1418,6 +1418,8 @@ def qualify(campaign: Campaign, found: dict[str, Any], imported: Path | None) ->
     root, side = campaign.root, campaign.side
     os.chdir(root)
     bootstrap_instrument.system_packages(True)
+    campaign.report["opam_jobs"] = proofenv.worker_jobs(2048, label="Sail support")
+    campaign.environment["OPAMJOBS"] = str(campaign.report["opam_jobs"])
     (root / "bin").mkdir()
     opam_client.install(root / "bin/opam", platform.machine())
     campaign.environment["PATH"] = str(root / "bin") + os.pathsep + os.environ.get("PATH", "")
