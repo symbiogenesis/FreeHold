@@ -271,7 +271,7 @@ def _switch_found(switch: str, package: str, pin: str, *, older: bool,
                                                package)))
     else:
         found = _installed(switch, package)
-    if not found:
+    if found is None or found == "":
         return Found(False, f"the {switch} switch carries no {package}")
     return Found(found == pin, f"{package} {found} in {switch}")
 

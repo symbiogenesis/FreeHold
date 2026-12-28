@@ -220,9 +220,21 @@ def recomputed_manifest_controls() -> None:
         register.write_text(text.replace("`riscv_f32ToBF16`", "`riscv_some_other_axiom`"), encoding="utf-8")
         _refuses(root, pin, "R-06-011 classified canonical FP axiom names")
         register.write_text(text, encoding="utf-8")
-        source = root / "tools/opam/rocq.lock"
-        source.write_bytes(source.read_bytes() + b"\n")
-        _refuses(root, pin, "live caller input differs")
+        report = json.loads(manifest.with_name("report.json").read_bytes())
+        historical = report["retained_caller_replay"]["checkout_sha256"]
+        for path in ("tools/opam/rocq.lock", "tools/opam/sail.lock", "tools/opam/sail-support-qualification.json"):
+            source = root / path
+            original = source.read_bytes()
+            source.write_bytes(original + b"\n")
+            _refuses(root, pin, "live caller input differs")
+            source.write_bytes(original)
+            mixed = {**historical, path: receipts.digest(source)}
+            try:
+                holdfast_q35.verify_caller_inputs(root, mixed)
+            except holdfast_q35.Q35ReceiptError as exc:
+                ensure("native producer differs" in str(exc), str(exc))
+            else:
+                raise AssertionError(f"substituted production input in the historical replay: {path}")
 
 
 def emitter_transition() -> None:
@@ -392,7 +404,7 @@ def reader_sources() -> None:
             _report_variant(root, pin, manifest,
                             lambda r: r.update(driver_sha256=receipts.digest(root / r["driver_path"])),
                             "indexed handoff or its driver")
-        for name in (grammar, "tools/vos/proofaudit.py"):
+        for name in (grammar, "tools/vos/proofaudit.py", "tools/vos/proofenv.py"):
             path = root / name
             source = path.read_bytes()
             path.write_bytes(source + b"\n")
