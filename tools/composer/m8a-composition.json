@@ -530,7 +530,7 @@
         },
         {
           "path": "tools/generated/sail_riscv_model.json",
-          "sha256": "5a4a87491231be804bf7a2ef4ac9a34018365cde9075e733f9393a217a8c7342"
+          "sha256": "87dc258c4555a4c9599ccb190f317c13f1e704963cedeeb7c4984b350dbec886"
         },
         {
           "path": "tools/vos/__init__.py",
@@ -879,7 +879,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/copy-service.json",
-        "sha256": "cb180aeabab67559aecfe582218408e6417b012743ced2fb21d554a814900e7c"
+        "sha256": "cd41ab6c2afc62dcbf83d70216bd2fb35fdc3f4c739199bc7194d59c9ee09bcb"
       },
       "artifact_slot": "copy-service-artifact",
       "entry": null,
@@ -1074,7 +1074,7 @@
         },
         {
           "path": "tools/vos/composition_copy_install.py",
-          "sha256": "a9f829609ba84dc4ea4397bd922dca8c1da0fd0a9d331b6f1e1fe6fc7a126985"
+          "sha256": "ad3d73eb1ba01015409b4dfe560b55d9261a915c6c10d2a123176c50be986678"
         },
         {
           "path": "tools/vos/composition_copy_member.py",
@@ -1363,7 +1363,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/composer.json",
-        "sha256": "1b3915d34293a2d88ed0ccba72f38a2288b3681b2b4e61da033bdeb5f8622a93"
+        "sha256": "fab1102a90f58ba59648d166df8e092c4d3816c7085cbb154ad8dcba68cd9364"
       },
       "artifact_slot": "composer-artifact",
       "entry": null,
