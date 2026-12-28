@@ -206,6 +206,13 @@ mutant. The candidate then faces the same target, crossed and corruption
 checks as the default runner. A resource refusal or an absent wheel fails
 the trial. This experiment supplies finite host evidence only.
 
+To exercise the single-engine candidate, replace `--trial-wasmtime` with
+`--engine wasmtime`. This mode runs the full target comparison using only
+Wasmtime for the host vector. It requires the verified wheel and has no Node
+fallback. The default remains `--engine node`. The
+[private target qualification](#private-target-qualification) connects the
+single-engine result to both engines' hosted observations.
+
 ## Hosted oracle qualification
 
 Manually dispatch [wasm-oracle-qualification](../../.github/workflows/wasm-oracle-qualification.yml)
@@ -225,9 +232,23 @@ each local constant’s type and requires `Print Assumptions` to report it
 closed under the global context. Recursive `coqchk -silent -o` checks the
 roots without admissions and reports dependency axioms separately.
 
+On each architecture the qualified job runs the
+[application host controls](../../components/wasm-host/README.md#validation),
+including strict C17 execution, sanitizers and compiled mutants. Every
+native job retains the imported-memory transcript, including refusal reasons,
+module digests and full page digests. The
+[paired measurements](../ci/wasm_oracle_qualification.py#measure) time fresh
+engine processes on the same positive and widened-mask modules. Each sample
+includes process start, module loading, execution and vector output. The
+Wasmtime command also checks its binding identity. Each pair alternates
+which engine runs first. The job discards a warmup, validates every answer
+and records samples and medians in `timings.json`. A timing applies only to
+the measured command and machine.
+
 The [join](../ci/wasm_oracle_qualification.py#join) requires identical consumer
 sources, statements, assumptions and kernel axioms across both architectures
-and every stage. It decodes the Node and Wasmtime observations against the
+and every stage in one workflow attempt. Rerun all jobs together to refresh
+the evidence. The join decodes the Node and Wasmtime observations against the
 Gallina population, checks the exact seeded failure and verifies both crossed
 controls and all single-position corruptions. The `oracle-<stage>-<architecture>`
 artifacts retain the switch receipt and export, commands, producer identities,
@@ -235,10 +256,48 @@ kernel results and vectors. Keep these artifacts with the workflow run and
 revision when assessing adoption.
 
 This hosted route runs `compare_component.py --engines-only --trial-wasmtime`.
-Its results carry `target_compared: false`. The
-[contained-compiler comparison](#the-purecap-counterpart-ipc_oraclec-m12f)
-remains a separate acceptance step before changing either the qualified
-snapshot or the default runtime.
+Its results carry `target_compared: false`. Complete the following private
+step before changing either the qualified snapshot or the default runtime.
+
+## Private target qualification
+
+Use a clean linked worktree at the exact hosted revision. In the Linux
+guest, set `lane_root` and activate the [qualified switch](#build-and-run).
+Use only artifacts from verified successful runs of this repository.
+Place each unpacked `oracle-*` artifact in its own original directory under
+`$lane_root/incoming`. Unpack the [hosted model snapshot](../ci/README.md#hosted-model-snapshots)
+for this architecture and revision under `$lane_root`. The snapshot contains
+executable code and the candidate export contains build instructions. File
+digests detect drift after download and cannot authenticate the workflow
+that produced them.
+
+```sh
+export UV_PROJECT_ENVIRONMENT="$lane_root/wasm-trial/venv"
+export PYTHONPYCACHEPREFIX="$lane_root/pycache"
+uv run --project tools --locked --group wasm python3 tools/ci/wasm_oracle_qualification.py \
+    --stage target --incoming "$lane_root/incoming" \
+    --compiler /native/contained/ccomp --compiler-config /native/compcert.ini \
+    --model-snapshot "$lane_root/model-snapshot" --out "$lane_root/wasm-target"
+```
+
+For the [Q45 trial](../opam/README.md#rocq-dependency-refresh), add
+`--candidate-oracle` to import this architecture’s reviewed candidate export
+into a new private root under the output directory. Its re-export must match
+exactly. The qualified switch need not be active for this mode. Independently,
+add `--candidate-compiler` to select the
+[candidate compiler lock](../../docs/implementation/contained-compiler-port-decisions.md#q45-contained-compiler-candidate)
+and supply the corresponding sealed compiler and configuration. Each run
+needs a fresh output directory.
+
+The [target driver](../ci/wasm_oracle_qualification.py#target_run) rechecks
+the matrix, snapshot and [compiler provenance](../vos/compiler_provenance.py#read).
+It runs the [complete comparison](#the-purecap-counterpart-ipc_oraclec-m12f)
+with Wasmtime as the sole local host. It requires the fresh modules,
+package export, representation and Wasmtime wheel to match the corresponding
+hosted trial and repeats the target, crossed and corruption checks with both
+hosted engine vectors. Retain `qualification.json`, the referenced private
+comparison and the original artifacts together. The verdict covers this
+finite comparison. Production adoption and the hosted verdicts remain separate.
 
 ## Keeping the VM under a long build
 

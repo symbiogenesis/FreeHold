@@ -146,8 +146,7 @@ def main() -> int:
         if args.controls:
             from vos.wasm_controls import controls
 
-            controls(runtime, ROOT)
-            output = "ok Wasmtime: scalar, vector, limits and imported memory"
+            output = json.dumps(controls(runtime, ROOT), sort_keys=True)
         else:
             ids = None
             if args.population:

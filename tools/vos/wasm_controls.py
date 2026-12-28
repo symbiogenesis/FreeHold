@@ -124,7 +124,7 @@ def _object_controls(runtime: Runtime) -> list[list[str]]:
     return observations
 
 
-def controls(runtime: Runtime, root: Path) -> None:
+def controls(runtime: Runtime, root: Path) -> dict[str, object]:
     api = runtime.api
 
     def fixture(result: int, *, body: str = "", oom: int = 0, pages: int = 1, cells: bytes = b"") -> bytes:
@@ -155,6 +155,7 @@ def controls(runtime: Runtime, root: Path) -> None:
             if answer.values != (True, raw == 3):
                 raise ValueError("unexpected vector result")
 
+    refused = []
     for label, invalid, ids in (
         ("malformed", b"\0asm", None),
         ("text", b"(module)", None),
@@ -172,9 +173,12 @@ def controls(runtime: Runtime, root: Path) -> None:
         try:
             runtime.run(invalid, ids, fuel=1000)
         except (ValueError, api.Trap, api.WasmtimeError):
+            refused.append(label)
             continue
         raise ValueError(f"Wasmtime accepted the {label} control")
 
     node_page = _node(root, "components/wasm-host/test/object_access.mjs", "--transcript")
-    if _object_controls(runtime) != json.loads(node_page, object_pairs_hook=unique_object):
+    transcript = _object_controls(runtime)
+    if transcript != json.loads(node_page, object_pairs_hook=unique_object):
         raise ValueError("imported-memory decisions, module bytes or page bytes differ")
+    return {"passed": True, "refused": refused, "imported_memory": transcript}

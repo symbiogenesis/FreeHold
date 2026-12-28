@@ -2,6 +2,7 @@
 """Offline controls for the fresh, replay and cross-architecture oracle checks."""
 
 import json
+import shutil
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
@@ -15,6 +16,8 @@ from vos import compiler_component as component
 from vos import gallina, opam_client, proofaudit, receipts
 
 _REVISION = "1" * 40
+_REPO = "https://github.com/owner/repo"
+_RUN = _REPO + "/actions/runs/123"
 
 
 def _refuse(check: Callable[[], object], reason: str) -> None:
@@ -97,35 +100,52 @@ def _stage(folder: Path, stage: str, machine: str, export: bytes = b"candidate")
     lock = receipts.digest(bootstrap.LOCK) if stage == "qualified" else digest if stage == "replay" else None
     receipts.write(folder / "switch.json", {
         "schema": 1, "switch": switch, "action": "created", "candidate": stage != "qualified",
+        "installed_recipe_sha256": digest,
         "export_sha256": digest, "lock_sha256": lock, "opam_sha256": opam_client.OPAM_HASHES[machine][1]})
     receipts.write(folder / "consumers.json", {"symbols": {"demo": []}, "kernel_axioms": ["Core.f"]})
     receipts.write(folder / "commands.json", [])
     receipts.write(folder / "producers.json", {})
     identity = vectors / "producer/identity.json"
     receipts.write(identity, {"switch": switch, "oracle_snapshot_sha256": lock or digest,
-                              "wasmtime": {"machine": machine, "lock_sha256": receipts.digest(TOOLS / "uv.lock")}})
+                              "certirocq_recipe_sha256": digest, "representation_sha256": digest,
+                              "installed_metadata_sha256": digest, "package_export_sha256": digest,
+                              "wasmtime": {"machine": machine, "lock_sha256": receipts.digest(TOOLS / "uv.lock"),
+                                           "wheel": digest, "release": "test", "binding_sha256": digest}})
     ids = component.population(oracle.ipc_source())
     receipts.write(vectors / "population.json", ids)
-    receipts.write(vectors / "steps.json", [])
+    transcript = vectors / "wasmtime-controls.stdout"
+    receipts.write(transcript, {"passed": True, "refused": ["trap"], "imported_memory": [["copied"]]})
+    receipts.write(vectors / "steps.json", [{"name": "wasmtime-controls", "exit": 0,
+                                            "stdout_sha256": receipts.digest(transcript)}])
+    (folder / "application.log").write_bytes(b"ok test_wasm_host: fixture")
     failed = ids.index("c_no_proper_mask_is_the_surface") + 1
     rows = []
+    measurements = {}
     for name, first in (("positive", 0), ("mask-mutant", failed)):
         path = vectors / name
         path.mkdir(exist_ok=True)
         observation = component.encode(ids, tuple(i != first for i in range(1, len(ids) + 1)), first)
         files = {}
+        (path / oracle.WASM).write_bytes(name.encode())
+        files[oracle.WASM] = receipts.digest(path / oracle.WASM)
+        measurements[name] = {"module_sha256": files[oracle.WASM],
+                              "samples_ns": {key: [2] * oracle.PAIRS for key in ("node", "wasmtime")},
+                              "median_ns": {"node": 2, "wasmtime": 2}}
         for filename in ("host.json", "wasmtime.json"):
             (path / filename).write_bytes(observation.encode())
             files[filename] = receipts.digest(path / filename)
         rows.append({"name": name, "population": len(ids), "first_failure": first,
                      "false_positions": [first] if first else [], "files": files})
     receipts.write(vectors / "result.json", {
-        "schema": "freehold-wasm-engine-comparison/1", "passed": True, "wasmtime_compared": True,
+        "schema": "freehold-wasm-engine-comparison/1", "passed": True, "wasmtime_compared": True, "engine": "node",
         "target_compared": False, "rows": rows, "population_sha256": receipts.digest(vectors / "population.json"),
         "producer_identity_sha256": receipts.digest(identity), "coordinate_controls": len(ids),
         "steps_sha256": receipts.digest(vectors / "steps.json"),
         "cross_controls": [f"mutated-{engine}: component value differs at {failed}" for engine in ("wasmtime", "node")]})
-    receipts.write(folder / "stage.json", oracle.stage_record(folder, stage, machine, _REVISION))
+    receipts.write(folder / "timings.json", {
+        "revision": _REVISION, "machine": machine, "measurements": measurements,
+        "producer_identity_sha256": receipts.digest(identity), "pairs": oracle.PAIRS})
+    receipts.write(folder / "stage.json", oracle.stage_record(folder, stage, machine, _REVISION, _RUN, 1))
 
 
 def _join() -> None:
@@ -134,17 +154,23 @@ def _join() -> None:
         for arch, machine in oracle.MACHINES.items():
             for stage in oracle.STAGES:
                 _stage(incoming / f"oracle-{stage}-{arch}", stage, machine)
-        oracle.join(incoming, _REVISION)
-        _refuse(lambda: oracle.join(incoming, "2" * 40), "revision")
+        (incoming / "unrelated").mkdir()
+        ensure(len(oracle.join(incoming, _REVISION, _RUN)) == len(oracle.MACHINES) * len(oracle.STAGES),
+               "missing stage receipts")
+        _refuse(lambda: oracle.join(incoming, "2" * 40, _RUN), "producer")
+        _refuse(lambda: oracle.join(incoming, _REVISION, _RUN + "0"), "revision")
+        _refuse(lambda: oracle.join(incoming, _REVISION, _RUN, run_attempt=2), "attempt")
         replay = incoming / "oracle-replay-ARM64"
+        receipts.write(replay / "stage.json", {**oracle.read(replay / "stage.json"), "run_attempt": 2})
+        _refuse(lambda: oracle.join(incoming, _REVISION, _RUN), "attempt")
         _stage(replay, "replay", "aarch64", b"other")
-        _refuse(lambda: oracle.join(incoming, _REVISION), "independent replay")
+        _refuse(lambda: oracle.join(incoming, _REVISION, _RUN), "independent replay")
         _stage(replay, "replay", "aarch64")
         receipts.write(replay / "consumers.json", {"symbols": {"demo": ["Extra.axiom"]}, "kernel_axioms": []})
-        receipts.write(replay / "stage.json", oracle.stage_record(replay, "replay", "aarch64", _REVISION))
-        _refuse(lambda: oracle.join(incoming, _REVISION), "assumptions")
+        receipts.write(replay / "stage.json", oracle.stage_record(replay, "replay", "aarch64", _REVISION, _RUN, 1))
+        _refuse(lambda: oracle.join(incoming, _REVISION, _RUN), "assumptions")
         _stage(replay, "replay", "x86_64")
-        _refuse(lambda: oracle.join(incoming, _REVISION), "switch identity")
+        _refuse(lambda: oracle.join(incoming, _REVISION, _RUN), "switch identity")
 
 
 def _vector_evidence() -> None:
@@ -155,19 +181,140 @@ def _vector_evidence() -> None:
         path = vectors / "result.json"
         report = oracle.read(path)
         receipts.write(path, {**report, "coordinate_controls": 0})
-        _refuse(lambda: oracle.stage_record(out, "candidate", "x86_64", _REVISION), "controls")
+        _refuse(lambda: oracle.stage_record(out, "candidate", "x86_64", _REVISION, _RUN, 1), "controls")
         for engine in ("host.json", "wasmtime.json"):
             mutant = vectors / "mask-mutant" / engine
             mutant.write_bytes((vectors / "positive" / engine).read_bytes())
             report["rows"][1]["files"][engine] = receipts.digest(mutant)
         receipts.write(path, report)
-        _refuse(lambda: oracle.stage_record(out, "candidate", "x86_64", _REVISION), "component value")
+        _refuse(lambda: oracle.stage_record(out, "candidate", "x86_64", _REVISION, _RUN, 1), "component value")
         population = vectors / "population.json"
         receipts.write(population, json.loads(population.read_bytes())[::-1])
-        _refuse(lambda: oracle.stage_record(out, "candidate", "x86_64", _REVISION), "population")
+        _refuse(lambda: oracle.stage_record(out, "candidate", "x86_64", _REVISION, _RUN, 1), "population")
+
+
+def _hosted_controls() -> None:
+    with TemporaryDirectory() as directory:
+        out = Path(directory)
+        _stage(out, "qualified", "x86_64")
+
+        def check() -> None:
+            oracle.stage_record(out, "qualified", "x86_64", _REVISION, _RUN, 1)
+
+        log = out / "application.log"
+        log.write_bytes(log.read_bytes() + b"\nskipped test_wasm_host: native controls")
+        _refuse(check, "application host")
+        _stage(out, "qualified", "x86_64")
+        timings = oracle.read(out / "timings.json")
+        timings["measurements"]["positive"]["samples_ns"]["node"].pop()
+        receipts.write(out / "timings.json", timings)
+        _refuse(check, "paired timings")
+        receipts.write(out / "vectors/wasmtime-controls.stdout", {"passed": True})
+        _refuse(check, "imported memory")
+
+
+def _snapshot() -> None:
+    with TemporaryDirectory() as directory:
+        out = Path(directory)
+        names = ("model-build.json", "model-build.log", "sail_riscv_sim", "system-libraries.json")
+        for name in names:
+            (out / name).write_bytes(name.encode())
+        receipts.write(out / "snapshot.json", {"architecture": "aarch64", "revision": _REVISION,
+                                               "files": receipts.file_digests(out, names), "run_url": _RUN})
+        oracle.model_snapshot(out, _REVISION, "aarch64", _REPO)
+        _refuse(lambda: oracle.model_snapshot(out, _REVISION, "x86_64", _REPO), "architecture")
+        _refuse(lambda: oracle.model_snapshot(out, "2" * 40, "aarch64", _REPO), "revision")
+        _refuse(lambda: oracle.model_snapshot(out, _REVISION, "aarch64", _REPO + "2"), "repository")
+        (out / "sail_riscv_sim").write_bytes(b"changed")
+        _refuse(lambda: oracle.model_snapshot(out, _REVISION, "aarch64", _REPO), "inventory")
+
+
+def _target_comparison() -> None:
+    with TemporaryDirectory() as directory:
+        root = Path(directory)
+        _stage(root, "candidate", "aarch64")
+        hosted = root / "vectors"
+        local = shutil.copytree(hosted, root / "local")
+        compiler = root / "ccomp"
+        compiler.write_bytes(b"compiler")
+
+        def check() -> None:
+            oracle.compare_target(hosted, local, root / "switch.export", "aarch64", compiler, "model")
+
+        _refuse(check, "comparison")
+        report = oracle.read(local / "result.json")
+        report.update(schema="verifiedos-reference-component-comparison-v1", engine="wasmtime", target_compared=True,
+                      tools={str(compiler.resolve()): receipts.digest(compiler)}, model_receipt_sha256="model")
+        report["cross_controls"] = [name.replace("wasmtime", "host").replace("node", "target")
+                                    for name in report["cross_controls"]]
+        for row in report["rows"]:
+            path = local / row["name"]
+            shutil.copyfile(path / "wasmtime.json", path / "target.json")
+            row["files"]["target.json"] = receipts.digest(path / "target.json")
+        receipts.write(local / "result.json", report)
+        check()
+        compiler.write_bytes(b"stale")
+        _refuse(check, "compiler")
+        compiler.write_bytes(b"compiler")
+        (local / "positive" / oracle.WASM).write_bytes(b"stale")
+        _refuse(check, "module differs")
+        report["engine"] = "node"
+        receipts.write(local / "result.json", report)
+        _refuse(check, "comparison")
+
+
+def _target_driver() -> None:
+    """Exercise candidate selection without an opam installation or a private compiler."""
+    with TemporaryDirectory() as directory:
+        lane = Path(directory)
+        model = lane / "model"
+        model.mkdir()
+        names = ("model-build.json", "model-build.log", "sail_riscv_sim", "system-libraries.json")
+        for name in names:
+            (model / name).write_bytes(name.encode())
+        receipts.write(model / "snapshot.json", {"architecture": "aarch64", "revision": _REVISION,
+                                                 "files": receipts.file_digests(model, names), "run_url": _RUN})
+        incoming = lane / "incoming"
+        for arch, machine in oracle.MACHINES.items():
+            for stage in oracle.STAGES:
+                _stage(incoming / f"oracle-{stage}-{arch}", stage, machine)
+        out = lane / "target"
+        args = oracle.arguments(["--stage", "target", "--candidate-oracle", "--candidate-compiler",
+                                 "--incoming", str(incoming), "--model-snapshot", str(model),
+                                 "--compiler", "ccomp", "--compiler-config", "compcert.ini", "--out", str(out)])
+        selected = incoming.resolve() / "oracle-candidate-ARM64/switch.export"
+
+        def run(argv: list[str], *, check: bool) -> None:
+            ensure(check and argv[argv.index("--engine") + 1] == "wasmtime" and "--trial-wasmtime" not in argv,
+                   "the native run must exercise standalone Wasmtime")
+            ensure(argv[argv.index("--oracle-snapshot") + 1] == str(selected), "wrong oracle export")
+            receipts.write(out / "vectors/result.json", {"test": True})
+
+        tools = oracle.paired_benchmark
+        with (patch.object(oracle, "sys", platform="linux", executable="python"),
+              patch.object(oracle.env, "lane_of", return_value="test"),
+              patch.object(oracle.env, "lane_root", return_value=lane),
+              patch.object(tools, "require_clean_checkout"), patch.object(tools, "verify_unchanged_checkout"),
+              patch.object(oracle.compiler_provenance, "read", return_value=({}, {})) as provenance,
+              patch.object(oracle.guest, "prepare_root", return_value=out / "oracle-tools"),
+              patch.object(bootstrap, "native") as install,
+              patch.object(oracle.subprocess, "run", side_effect=run),
+              patch.object(oracle, "compare_target") as checked):
+            oracle.target_run(args, _REVISION, "aarch64")
+            install.assert_called_once_with(out / "oracle-tools", True, selected)
+            checked.assert_called_once()
+            ensure("opam-20261224" in str(provenance.call_args.args[1]), "production lock used for Q45")
+            result = oracle.read(out / "qualification.json")
+            ensure(result["passed"] is True and result["oracle_snapshot_sha256"] == receipts.digest(selected)
+                   and result["result_sha256"] == receipts.digest(out / "vectors/result.json"), "unbound result")
+            _refuse(lambda: oracle.target_run(args, _REVISION, "aarch64"), "fresh output")
 
 
 def cases() -> list[Case]:
     return [Case("independent kernel and both scalar engines distinguish failure and refusal", _consumers),
             Case("oracle joins require an exact replay and unchanged assumptions on both hosts", _join),
-            Case("engine comparison redecodes both vectors and checks controls", _vector_evidence)]
+            Case("engine comparison redecodes both vectors and checks controls", _vector_evidence),
+            Case("paired timings, imported memory and native application controls are mandatory", _hosted_controls),
+            Case("complete model snapshot matches the run and architecture", _snapshot),
+            Case("standalone Wasmtime target requires the exact hosted modules", _target_comparison),
+            Case("candidate export and private compiler select one fresh target run", _target_driver)]
