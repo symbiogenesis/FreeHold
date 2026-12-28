@@ -91,7 +91,7 @@ def _message(kind: ValidationErrorKind, constraint: object, value: object) -> st
 
 def _ordered(root: Mapping[str, Any] | bool, instance: object,
              error: ValidationError, resources: Mapping[str, Mapping[str, Any]] | None,
-             ) -> tuple[list[int], Finding] | None:
+             extra_names: dict[tuple[int, ...], str]) -> tuple[list[int], Finding] | None:
     """Recover traversal order from schema positions and data indices along the evaluation."""
     path = tuple(error.instance_path)
     kind = error.kind
@@ -139,6 +139,17 @@ def _ordered(root: Mapping[str, Any] | bool, instance: object,
             node = rule[index]
         elif keyword in ("then", "else"):
             node = rule
+        elif keyword == "additionalProperties" and isinstance(rule, dict):
+            name = path[depth]
+            if not isinstance(name, str) or "patternProperties" in node or name in node.get("properties", {}):
+                return None
+            # Python visits extras in set order. Only one failing name at this
+            # location has a determinate order, even if it produces many errors.
+            if extra_names.setdefault(tuple(order), name) != name:
+                return None
+            value = value[name]
+            depth += 1
+            node = rule
         elif keyword in ("properties", "prefixItems", "items"):
             step = path[depth]
             if keyword == "properties":
@@ -177,9 +188,10 @@ def translate(schema: Mapping[str, Any] | bool, instance: object,
               resources: Mapping[str, Mapping[str, Any]] | None = None) -> list[Finding] | None:
     """Translate a complete rejection or defer the whole set if any path is ambiguous."""
     findings: list[tuple[list[int], Finding]] = []
+    extra_names: dict[tuple[int, ...], str] = {}
     for error in errors:
         try:
-            result = _ordered(schema, instance, error, resources)
+            result = _ordered(schema, instance, error, resources, extra_names)
         except (LookupError, StopIteration, TypeError, ValueError):
             return None
         if result is None:

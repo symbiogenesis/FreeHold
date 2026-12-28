@@ -67,6 +67,18 @@ def _traversal_order() -> None:
              {"0": True, "extra": 1})
 
 
+def _additional_properties() -> None:
+    schema = {
+        "$defs": {"register": {"required": ["width", "offset"],
+                               "properties": {"name": {"type": "string"}}}},
+        "items": {"properties": {"version": {"const": 1}},
+                  "additionalProperties": {"$ref": "#/$defs/register"}},
+    }
+    valid = {f"r{i}": {"width": 8, "offset": i} for i in range(10)}
+    _compare(schema, [{**valid, "r4": {"name": 4}, "version": 1},
+                      {**valid, "r8": {"name": 8}, "version": 2}])
+
+
 def _messages() -> None:
     _compare(False, {"z": 1, "a": 0})
     _compare({"type": "integer"}, 1.0, custom=True)
@@ -129,6 +141,7 @@ def _fallback() -> None:
         ({"items": False}, [0, 1]),
         ({"additionalProperties": {"type": "integer"}}, {"z": "a", "x": "b"}),
         ({"patternProperties": {"x": {}}, "additionalProperties": False}, {"a": "b"}),
+        ({"patternProperties": {"x": {}}, "additionalProperties": {"type": "integer"}}, {"a": "b"}),
         ({"$defs": {"target": {"$anchor": "word", "type": "string"}}, "$ref": "#word"}, 3),
     ]:
         errors = jsonschema_rs.Draft202012Validator(schema, offline=True).iter_errors(value)
@@ -140,6 +153,7 @@ def _fallback() -> None:
 
 def cases() -> list[Case]:
     return [Case("native-findings-in-schema-order", _traversal_order),
+            Case("single-failing-additional-property-per-object", _additional_properties),
             Case("native-keyword-messages", _messages),
             Case("offline-named-resources-preserve-diagnostic-scope", _resources),
             Case("ambiguous-native-findings-fall-back-together", _fallback)]
