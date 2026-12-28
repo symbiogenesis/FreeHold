@@ -430,6 +430,36 @@ def _install_verifies_and_never_replaces() -> None:
                "a different file at the destination is kept, not replaced")
 
 
+def _compiler_install_mirror() -> None:
+    from urllib.error import URLError
+
+    with tempfile.TemporaryDirectory(prefix="vos-opam-install-") as temporary:
+        root = Path(temporary)
+        recipe = root / "repo/default/packages/ocaml-compiler/ocaml-compiler.5.4.1/opam"
+        recipe.parent.mkdir(parents=True)
+        data = b"compiler install"
+        digest = hashlib.sha256(data).hexdigest()
+        recipe.write_text(f'url {{ checksum: "sha256={("0" * 64)}" }}\n'
+                          'extra-source "ocaml-compiler.install" {\n'
+                          f'  checksum: [ "sha256={digest}" ]\n}}\n', encoding="utf-8")
+        target = root / "download-cache/sha256" / digest[:2] / digest
+        with patch("urllib.request.urlopen", side_effect=URLError("temporary outage")):
+            opam_client.prepare_compiler_install(root)
+        ensure(not target.exists(), "mirror failure left bytes in the cache")
+        with patch("urllib.request.urlopen", return_value=io.BytesIO(data)) as get:
+            opam_client.prepare_compiler_install(root)
+            opam_client.prepare_compiler_install(root)
+            get.assert_called_once_with(f"https://opam.ocaml.org/cache/sha256/{digest[:2]}/{digest}", timeout=120)
+        ensure(target.read_bytes() == data, "the extra source was not cached by its own checksum")
+        target.write_bytes(b"changed")
+        try:
+            opam_client.prepare_compiler_install(root)
+        except ValueError as error:
+            ensure(digest in str(error), f"wrong corruption refusal: {error}")
+        else:
+            raise AssertionError("compiler cache corruption was treated as a network failure")
+
+
 def _frozen_metadata_refuses_changed_definitions() -> None:
     with tempfile.TemporaryDirectory(prefix="vos-opam-metadata-") as temporary:
         folder = Path(temporary)
@@ -465,6 +495,7 @@ def _frozen_metadata_refuses_changed_definitions() -> None:
 
 def cases() -> list[Case]:
     return [
+        Case("OCaml extra source is mirrored by its own frozen checksum", _compiler_install_mirror),
         Case("frozen opam repository definitions are rechecked",
              _frozen_metadata_refuses_changed_definitions),
         Case("reads-every-layout", _reads_every_layout),

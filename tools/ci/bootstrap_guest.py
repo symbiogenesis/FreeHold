@@ -314,6 +314,7 @@ def install_layers(root: Path, jobs: int, log: IO[str], selected: tuple[str, ...
                 os.environ["OPAMROOT"] = str(opam)
                 names = OPAM_METADATA[name]
                 how, found = initialize_repositories(opam, log, sources, names)
+                opam_client.prepare_compiler_install(opam)
                 if name == "sail":
                     opam_client.prepare_menhir(opam / "download-cache", opam / "repo")
                 roots[name] = {"action": how, "format": opam_client.OPAM_ROOT_FORMAT,
