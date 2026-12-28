@@ -4,6 +4,20 @@
 name: model-snapshot
 run-name: ${{ format('model-snapshot:{0}:{1}', inputs.architecture, inputs.revision || github.sha) }}
 on:
+  workflow_call:
+    inputs:
+      revision:
+        type: string
+        required: true
+      architecture:
+        type: string
+        required: true
+      compare_bulk_dump:
+        type: boolean
+        default: false
+      compare_no_gdb:
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       revision:
@@ -19,10 +33,14 @@ on:
         description: Compare fresh focused builds with and without the debugger after packaging
         type: boolean
         default: false
+      compare_bulk_dump:
+        description: Rebuild with the pinned Sail bulk runtime and compare against the packaged emulator
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
-  group: ${{ github.workflow }}-${{ github.run_id }}
+  group: model-snapshot-${{ inputs.architecture }}-${{ github.run_id }}
   cancel-in-progress: false
 defaults:
   run:
@@ -34,7 +52,7 @@ env:
 jobs:
   snapshot:
     runs-on: ${{ inputs.architecture == 'arm64' && 'ubuntu-26.04-arm' || 'ubuntu-26.04' }}
-    timeout-minutes: ${{ inputs.compare_no_gdb && 240 || 120 }}
+    timeout-minutes: ${{ inputs.compare_no_gdb && inputs.compare_bulk_dump && 340 || inputs.compare_no_gdb && 240 || inputs.compare_bulk_dump && 220 || 120 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -52,12 +70,16 @@ jobs:
         env:
           DISPATCH_REF: ${{ github.ref }}
           DISPATCH_MAIN_SHA: ${{ github.sha }}
+          SNAPSHOT_ARCH: ${{ inputs.architecture }}
+          HOST_ARCH: ${{ runner.arch }}
         run: |
           import os
           import re
           import subprocess
 
           revision = os.environ["TESTED_REVISION"]
+          if {"arm64": "ARM64", "x64": "X64"}.get(os.environ["SNAPSHOT_ARCH"]) != os.environ["HOST_ARCH"]:
+              raise SystemExit("Snapshot architecture differs from the runner")
           if os.environ["DISPATCH_REF"] != "refs/heads/main" or not re.fullmatch(r"[0-9a-f]{40}", revision):
               raise SystemExit("Dispatch must use main and a full lowercase commit SHA")
           actual = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
@@ -220,6 +242,27 @@ jobs:
             ${{ runner.temp }}/model-snapshot-root/logs/model-build.json
             ${{ runner.temp }}/model-snapshot-root/logs/model-build.log
           if-no-files-found: warn
+          overwrite: true
+          retention-days: 30
+      - name: Rebuild with the pinned bulk runtime and compare the packaged snapshot
+        id: bulk
+        if: ${{ inputs.compare_bulk_dump }}
+        timeout-minutes: 95
+        env:
+          UV_PROJECT_ENVIRONMENT: out/venv-linux
+          CCACHE_DISABLE: "1"
+          VOS_SAIL_CACHE_DIR: ""
+          VOS_MODEL_OFFLINE: "1"
+        run: uv run --project tools --locked --exact --no-python-downloads python tools/ci/sail_runtime_model.py
+      - name: Preserve the isolated bulk comparison and full-suite diagnostics
+        if: ${{ always() && inputs.compare_bulk_dump && steps.bulk.outcome != 'skipped' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: model-bulk-${{ env.TESTED_REVISION }}-${{ runner.arch }}
+          path: |
+            ${{ runner.temp }}/model-snapshot-root/build/bulk-comparison/results.json
+            ${{ runner.temp }}/model-snapshot-root/build/bulk-comparison/*.log
+          if-no-files-found: error
           overwrite: true
           retention-days: 30
       - name: Compare the focused simulator with and without GDB
