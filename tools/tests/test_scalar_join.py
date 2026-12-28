@@ -446,7 +446,12 @@ def generated_pipeline(generated: bool = True, drift: str = "", *,
         ensure(compiled_roles == ["kernel", "supervisor", "copy"], "joined compile membership changed")
         expected_controls = ["none", "stale", "incomplete", "manifest-write"] if generated else ["none", "stale", "incomplete"]
         if installed:
-            expected_controls = ["none", "interrupted", "manifest-write"] if focused else [*expected_controls, "interrupted"]
+            expected_controls = (["none", "interrupted", "scheduled", "manifest-write"] if focused
+                                 else [*expected_controls, "interrupted", "scheduled"])
+            scheduled = emitted[expected_controls.index("scheduled") + 1]
+            ensure("scalar_visit_clock:" in scheduled and "vos_copy_partition_live_wait:" in scheduled
+                   and "vos_copy_partition_empty_wait:" in scheduled and "j vos_restore_setup" in scheduled,
+                   "scheduled case lacks queue waits or timer restoration")
         ensure(sorted(executed) == sorted(expected_controls), "joined controls omitted a required path")
         ensure(report["ok"] is True and report["production_admission"] is False and
                report["milestone_acceptance"] == "open", "fixture execution promoted acceptance")
@@ -679,6 +684,45 @@ def interrupted_trace_controls() -> None:
                "accepted a late, stale or refused restart")
 
 
+def scheduled_queue_visits() -> None:
+    symbols = {"lifecycle_owned_span": 0x4000, "service_state": 0x2000, "vos_restore_dispatch": 0x0800,
+               "vos_copy_partition_empty_wait": 0x1000, "vos_copy_partition_empty_resume": 0x1004,
+               "vos_copy_partition_live_wait": 0x1100, "vos_copy_partition_live_resume": 0x1104,
+               "scalar_visit_clock": 20, "scalar_visit_produced": 24, "scalar_visit_consumed": 28,
+               "scalar_visit_armed": 32, "scalar_visit_generation": 36, "scalar_visit_deadline": 48}
+    recovery = scalar_join._Recovery(symbols, 0x5000)
+    recovery.events = [(1, "generation", 2), (25, "publish-request-7", 124), (45, "notify", 1)]
+
+    def visits(*, changed_tag: bool = False, wrong_load: bool = False) -> scalar_join._TimedVisits:
+        reader = scalar_join._TimedVisits(symbols, (0x6000, 0x7000))
+        regs = {1: (1, 7)}
+        for i in range(2):
+            pc, start, deadline = 0x1000 + i * 256, i * 20 + 10, 100 * (1 + i)
+            reader.instruction(start, pc, pc - 4, regs)
+            reader.effect(start, "T", pc, (1, 7))
+            reader.effect(start + 1, "R", 20, (0x7000, 8, 0, deadline + 20))
+            reader.effect(start + 2, "R", 24, (0x4000, 1, 0, i))
+            reader.effect(start + 3, "R", 28, (0x4001, 1, 0, 0))
+            reader.effect(start + 4, "R", 32, (0x4004, 1 if wrong_load else 4, 0, 0))
+            reader.effect(start + 5, "R", 36, (0x4008, 4, 0, 2))
+            reader.effect(start + 6, "W", 48, (0x6000, 8, 0, deadline + 100))
+            reader.instruction(start + 7, pc + 4, 0x0800, {1: (0, 7)} if changed_tag else regs)
+        return reader
+
+    reader = visits()
+    ensure(reader.valid(recovery, 100, 100), f"ordered timer visits refused: {reader.events}")
+    ensure(not visits(changed_tag=True).valid(recovery, 100, 100), "dropped tag survived a timer visit")
+    ensure(not visits(wrong_load=True).valid(recovery, 100, 100), "short armed load accepted")
+    original = reader.events
+    for i, (order, event, value) in enumerate(original):
+        for changed in ([], [(order, event, value + 1)], [original[i]] * 2):
+            reader.events = original[:i] + changed + original[i + 1:]
+            ensure(not reader.valid(recovery, 100, 100), f"accepted changed timer visit: {event}")
+    reader.events = original
+    recovery.events[1] = (31, "publish-request-7", 124)
+    ensure(not reader.valid(recovery, 100, 100), "live sample before publication accepted")
+
+
 def image_launch_controls() -> None:
     with tempfile.TemporaryDirectory() as temporary:
         out = Path(temporary)
@@ -739,6 +783,7 @@ def cases() -> list[Case]:
             Case("joined locked compiler refusal precedes target compilation", locked_producer_refusal),
             Case("only focused replay of the exact Q39 compiler selects the retained lock", retained_compiler_selection),
             Case("copy recovery requires exact interrupted and fresh transfers", interrupted_trace_controls),
+            Case("two timer visits sample the fresh queue and preserve its registers", scheduled_queue_visits),
             Case("joined manifest, image and assembly drift block launch", image_launch_controls),
             Case("focused recovery binds the shared producer without promoting its verdict", focused_producer),
             Case("joined real boot observer streams target output and retains refusals", joined_boot_observer)]

@@ -74,7 +74,7 @@ def clear_span(prefix: str = PREFIX, base: int = 20) -> str:
             f"{prefix}_clear_end:\n")
 
 
-def entry(root: Path, *, interrupt_submission: bool = False) -> str:
+def entry(root: Path, *, interrupt_submission: bool = False, timed_visits: bool = False) -> str:
     """Actual non-ASR payload/notification entry; no kernel trap ownership.
 
     Inputs: c2 exact tail stack at top; c10 exact private span (data RW), x11
@@ -120,9 +120,22 @@ def entry(root: Path, *, interrupt_submission: bool = False) -> str:
              "    call vos_copy_target_ring_bytes", f"    li x5, {STACK_OFFSET}",
              f"    bgtu x10, x5, {p}_failed_fault", "    lc c10, 0(c2)",
              "    ld x11, 8(c2)", "    call vos_copy_init_generation",
-             f"    beqz x10, {p}_failed_fault", "    lc c10, 0(c2)",
-             "    call vos_copy_prepare_sleep", "    li x5, 1",
-             f"    bne x10, x5, {p}_failed_fault"]
+             f"    beqz x10, {p}_failed_fault"]
+
+    def visit(stage: str, number: int) -> None:
+        if timed_visits:
+            # WFI may return early. Only the timer advances the visit byte
+            # beside the read-only source. Wait for this exact visit.
+            lines.extend(["    ld x5, 8(c2)", "    li x6, 2",
+                          f"    bne x5, x6, {p}_{stage}_resume",
+                          f"{p}_{stage}_wait:", "    lc c7, 16(c2)", f"    li x5, {number}",
+                          f"{p}_{stage}_poll:", "    wfi", "    lbu x6, 1(c7)",
+                          f"    bne x6, x5, {p}_{stage}_poll",
+                          f"{p}_{stage}_resume:"])
+
+    visit("empty", 1)
+    lines += ["    lc c10, 0(c2)", "    call vos_copy_prepare_sleep", "    li x5, 1",
+              f"    bne x10, x5, {p}_failed_fault"]
 
     def submit(stale: bool) -> None:
         lines.extend(["    lc c10, 0(c2)", "    ld x11, 8(c2)"])
@@ -135,6 +148,7 @@ def entry(root: Path, *, interrupt_submission: bool = False) -> str:
 
     submit(True)
     submit(False)
+    visit("live", 2)
     if interrupt_submission:
         lines += ["    ld x5, 8(c2)", "    li x6, 2", f"    beq x5, x6, {p}_signal",
                   f"{p}_interrupted:", "    ld x5, 0(cnull)", f"    j {p}_failed_fault",
