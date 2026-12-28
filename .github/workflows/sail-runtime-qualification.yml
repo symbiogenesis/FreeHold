@@ -4,6 +4,11 @@ name: sail-runtime-qualification
 run-name: sail-runtime-qualification:${{ inputs.candidate_revision || 'pinned' }}
 
 on:
+  workflow_call:
+    inputs:
+      revision:
+        type: string
+        required: true
   workflow_dispatch:
     inputs:
       revision:

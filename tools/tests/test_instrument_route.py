@@ -300,8 +300,8 @@ def _workflow_contract_shape() -> None:
     lines = [line for line in text.splitlines() if not line.lstrip().startswith("#")]
     body = "\n".join(lines)
     triggers = text.split("\non:\n", 1)[1].split("\npermissions:", 1)[0]
-    ensure(re.findall(r"(?m)^  ([a-z_]+):", triggers) == ["workflow_dispatch"],
-           "dispatch is the only trigger: no push or schedule")
+    ensure(re.findall(r"(?m)^  ([a-z_]+):", triggers) == ["workflow_call", "workflow_dispatch"],
+           "manual qualification supports a same-revision caller and no push or schedule")
     ensure("\npermissions:\n  contents: read\n" in text and not re.search(r":\s*write\b", body),
            "the workflow reads contents and writes nothing")
     ensure("group: ${{ github.workflow }}-${{ github.run_id }}\n  cancel-in-progress: false"

@@ -21,6 +21,23 @@ name: instrument-switches
 run-name: ${{ format('{0}:{1}', github.workflow, inputs.title || inputs.revision || github.sha) }}
 
 on:
+  workflow_call:
+    inputs:
+      revision:
+        type: string
+        required: true
+      base_revision:
+        type: string
+        required: true
+      build:
+        type: string
+        required: true
+      sample:
+        type: string
+        required: true
+      title:
+        type: string
+        default: ""
   workflow_dispatch:
     inputs:
       revision:

@@ -1,0 +1,148 @@
+# SPDX-License-Identifier: Apache-2.0
+name: dependency-qualification
+run-name: dependency-qualification:${{ github.sha }}
+on:
+  workflow_dispatch:
+    inputs:
+      architecture:
+        description: Linux machine that will run the private compiler comparison
+        type: choice
+        options: [arm64, x64]
+        default: arm64
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    outputs:
+      base: ${{ steps.revisions.outputs.base }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+          submodules: false
+      - name: Select the first parent for QuickChick's qualified switch
+        id: revisions
+        shell: bash
+        env:
+          ARCHITECTURE: ${{ inputs.architecture }}
+        run: |
+          test "$GITHUB_REF" = refs/heads/main
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          [[ "$ARCHITECTURE" == arm64 || "$ARCHITECTURE" == x64 ]]
+          base=$(git rev-parse --verify 'HEAD^1')
+          git diff --exit-code "$base" HEAD -- tools/opam/quickchick.lock
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+
+  # The pinned actionlint requires ./ for calls within this commit.
+  production: # zizmor: ignore[self-repository]
+    needs: plan
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/guest-gates.yml
+    with:
+      revision: ${{ github.sha }}
+      cold: true
+      opam_candidate: false
+
+  candidate: # zizmor: ignore[self-repository]
+    needs: plan
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/guest-gates.yml
+    with:
+      revision: ${{ github.sha }}
+      cold: true
+      opam_candidate: true
+
+  support: # zizmor: ignore[self-repository]
+    needs: plan
+    uses: ./.github/workflows/sail-support-qualification.yml
+    with:
+      revision: ${{ github.sha }}
+      opam_candidate: true
+
+  quickchick: # zizmor: ignore[self-repository]
+    needs: plan
+    uses: ./.github/workflows/instrument-switches.yml
+    with:
+      revision: ${{ github.sha }}
+      base_revision: ${{ needs.plan.outputs.base }}
+      build: recipe
+      sample: "20"
+
+  oracle: # zizmor: ignore[self-repository]
+    needs: plan
+    uses: ./.github/workflows/wasm-oracle-qualification.yml
+
+  runtime: # zizmor: ignore[self-repository]
+    needs: plan
+    uses: ./.github/workflows/sail-runtime-qualification.yml
+    with:
+      revision: ${{ github.sha }}
+
+  snapshot: # zizmor: ignore[self-repository]
+    needs: plan
+    uses: ./.github/workflows/model-snapshot.yml
+    with:
+      revision: ${{ github.sha }}
+      architecture: ${{ inputs.architecture }}
+      compare_bulk_dump: true
+
+  join:
+    needs: [plan, production, candidate, support, quickchick, oracle, runtime, snapshot]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+          submodules: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: tools/pyproject.toml
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version-file: tools/pyproject.toml
+          enable-cache: false
+      - name: Require every qualification job before reading evidence
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        shell: python
+        run: |
+          import json
+          import os
+
+          for name, job in json.loads(os.environ["RESULTS"]).items():
+              if job["result"] != "success":
+                  raise SystemExit(f"{name} did not pass")
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: ${{ runner.temp }}/incoming
+      - name: Verify both cold runs and collect the candidate exports for review
+        shell: bash
+        env:
+          ARCHITECTURE: ${{ inputs.architecture }}
+          FIAT_RESULT_SHA256: ${{ needs.support.outputs.fiat_result_sha256 }}
+          FIAT_JOB: ${{ needs.support.result }}
+          TESTED_REVISION: ${{ github.sha }}
+          SAIL_SUPPORT_OPAM_CANDIDATE: "true"
+          UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/venv-join
+        run: |
+          uv run --project tools --locked --exact --no-python-downloads python tools/ci/dependency_qualification.py
+      - name: Retain the handoff for the private target run
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dependency-review-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/review
+          if-no-files-found: error
+          retention-days: 30
