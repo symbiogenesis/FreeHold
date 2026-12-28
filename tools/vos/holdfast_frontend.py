@@ -5,7 +5,7 @@ import hashlib
 import json
 import re
 from collections.abc import Mapping
-from typing import Any, Final
+from typing import Any, Final, cast
 
 from vos import holdfast_handoff_census
 from vos.jsonutil import unique_object
@@ -57,7 +57,10 @@ def _digest(value: object) -> str:
 
 def parser_inputs(*, native: bool) -> set[str]:
     """The native reader binds its loader and shared library inspection code too."""
-    return _PARSER_INPUTS | ({"tools/toolchain/native_runtime.py"} if native else set())
+    inputs = _PARSER_INPUTS.copy()
+    if native:
+        inputs.add("tools/toolchain/native_runtime.py")
+    return inputs
 
 
 def parser_runtime(packet: Record, closure: Record) -> tuple[str, str]:
@@ -81,7 +84,7 @@ def parser_runtime(packet: Record, closure: Record) -> tuple[str, str]:
     if not native:
         if "runtime_sha256" in parser or "ocamlopt" in tools:
             raise ValueError("unexpected native runtime for bytecode parser")
-        return "ocamlrun", binaries["ocamlrun"]
+        return "ocamlrun", cast(str, binaries["ocamlrun"])
     runtime = parser.get("runtime_sha256")
     version = tools.get("ocamlopt")
     if (not isinstance(runtime, str) or not re.fullmatch("[0-9a-f]{64}", runtime)

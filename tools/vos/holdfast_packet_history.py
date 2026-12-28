@@ -693,6 +693,6 @@ def verify(report: Record, handoff: Record, protected: Record, receipt: Record, 
         if linked is not None:
             result.update(frame_bound_bytes=execution.FRAME_BOUND, observed_peak_frame_bytes=peak + execution.CALLER_BYTES,
                           indirect_accesses=sum(linked.indirect.values()))
-        return result
     except (AttributeError, KeyError, IndexError, TypeError, OverflowError, dialect.AsmError) as error:
         raise ValueError(f"invalid protected packet history: {error}") from error
+    return result

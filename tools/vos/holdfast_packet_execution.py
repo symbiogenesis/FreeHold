@@ -175,7 +175,7 @@ def _sample(group: list[str]) -> str:
 
 
 def _rows(items: list[str], width: int) -> str:
-    return "[" + ";\n    ".join("; ".join(group) for group in batched(items, width)) + "]"
+    return "[" + ";\n    ".join("; ".join(group) for group in batched(items, width, strict=False)) + "]"
 
 
 def _session(calls: list[dict[str, Any]]) -> bytes:
@@ -257,7 +257,7 @@ class Linked:
         if start != asm.TEXT_BASE or len(raw) != 4 * size:
             raise ValueError(f"{name} linked text size differs")
         samples = [_sample(group) for group in trace.instruction_groups(records)]
-        transcript = " ++\n    ".join(_rows(list(part), 1) for part in batched(samples, 64))
+        transcript = " ++\n    ".join(_rows(list(part), 1) for part in batched(samples, 64, strict=False))
         roots = "; ".join(f"0x{value:016x}" for value in registers)
         args = "truncated_args" if key == "truncated" else f"ReviewedPacket.call_{key}"
         for filename, subject in (

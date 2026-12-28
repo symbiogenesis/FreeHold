@@ -318,7 +318,7 @@ def _native_comparison() -> None:
     files, raw, lock, report = _retained_inputs(_NATIVE)
     previous = _retained_inputs(_BYTECODE)
     if not isinstance(report, dict):
-        raise AssertionError("missing native interface report")
+        raise TypeError("missing native interface report")
     client = read_record(_NATIVE / "review.lock")
     claims = json.loads(read_record(_NATIVE / "review-assurance.json"), object_pairs_hook=unique_object)
     old_client = read_record(_BYTECODE / "review.lock")

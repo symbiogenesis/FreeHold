@@ -7,7 +7,12 @@ from copy import deepcopy
 
 from tests.harness import Case, ensure
 from tests.test_holdfast_clight_header import Inputs, _refuse
-from vos import holdfast_clight_header, holdfast_clight_instance, holdfast_handoff_census, holdfast_pin
+from vos import (
+    holdfast_clight_header,
+    holdfast_clight_instance,
+    holdfast_handoff_census,
+    holdfast_pin,
+)
 from vos.corpus import find_root
 from vos.holdfast_clight import _canonical
 from vos.jsonutil import unique_object
