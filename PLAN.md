@@ -481,24 +481,24 @@ These figures cover the priced reference-build, assessment and named hardening b
 <!-- estimate-summary:start -->
 | Measure | Value |
 | --- | --- |
-| Total estimate midpoint h | 4,899.1 |
-| Total estimate range h | 3,388.2–6,410.1 |
-| Completed scope h | 1,502.4 |
+| Total estimate midpoint h | 4,892.4 |
+| Total estimate range h | 3,384.1–6,400.7 |
+| Completed scope h | 1,503.7 |
 | Complete by estimate % | 30.7 |
-| Remaining h | 3,396.7 |
-| Committed remaining h | 1,926.7 |
-| Open class I h | 505.4 |
-| Open class X h | 2,891.3 |
+| Remaining h | 3,388.7 |
+| Committed remaining h | 1,918.7 |
+| Open class I h | 504.1 |
+| Open class X h | 2,884.6 |
 | Retained completion estimate h | 888.2 |
 | Unmeasured completed items | 90 |
-| Calibrated total h | 5,966.9 |
-| Committed M8a open h | 48.1 |
-| Committed M8b open h | 58.2 |
+| Calibrated total h | 5,957.7 |
+| Committed M8a open h | 46.8 |
+| Committed M8b open h | 51.5 |
 | Other committed open h | 1,820.4 |
 | Conditional open h | 1,005.5 |
 | Unfunded option open h | 464.5 |
 | Committed M8a open class X h | 11.5 |
-| Committed M8a open range h | 30.9–65.3 |
+| Committed M8a open range h | 30–63.6 |
 <!-- estimate-summary:end -->
 
 Item cells and [calibration records](#calibration-record) generate this summary. Completed scope includes retained estimates with unavailable actuals. The calibrated total uses [attended authority-pool ratios](#estimate-and-schedule-basis), keeping execution clocks separate. **Committed remaining** sums open M8a, M8b and other committed leaves; **Remaining** also includes conditional work and unfunded options. Reclassifying optional work changes commitment, not full backlog effort. Q34j holds optional Wasm work after the minimal workflow checkpoint; unselected optimizations remain uncommissioned.
@@ -1605,7 +1605,7 @@ No assessment completion automatically increases a performance estimate. For an 
     * **Reuse** the [SEC-ic3-sim and Certifaiger witness interface](docs/assurance/proof-reuse/hardware.md#sequential-equivalence-witnesses) on the selected commit. The [LRAT comparison](docs/implementation/upstream-prs.md#upstream-59) determines which proof inputs need separate capture. Replay initial states, transition closure and output agreement independently. Reject an unsupported reset or omitted constraint before comparison. Changing the recipient must defeat the witness. Extraction, cell correspondence and kernel checking remain local obligations.
     * **Start:** [digital equivalence at tapeout](docs/spec.md#r-18-013a), Q50a's reviewed manifest, Q50d's selected commit and reset boundary, and a frozen library and routed block. **Owns:** first independently extracted digital netlist and replayable certificate for a stateful authority commit across RTL, synthesized gates and routed layout. **Check:** accept the correct block, detect a changed recipient or reset behavior and refuse an unmodeled cell or mismatched extraction. **Join:** all reachable production logic, characterized cells and physical assumptions, layout identity and separate fabrication qualification. Price full-chip extraction and proof engineering against the selected flow before dispatch.
 
-**Q subtotal:** 3,110.2 h · 63% · 630.9 h complete · open range 1,394.3–3,564.3 h.
+**Q subtotal:** 3,110 h · 64% · 631.2 h complete · open range 1,393.9–3,563.7 h.
 
 ### M0 · Hardware reference
 
@@ -2081,7 +2081,7 @@ The same roster carries the ring-parameter measurement: queue depths, batch size
   * **Dispatch. Start:** the [roster measurement contract](docs/implementation/contracts/roster-measurement.md#ring-parameters) and existing ring declaration fix the analyzer's inputs and limits. **Owns:** ring capture analysis and per-operation accounting tests. **Check:** `run.py test --only ring_measurement` for host instrumentation, then the measurement below over the accepted capture. **Join:** M7.1's accepted roster and its executable queue/notification producer. Abstract declaration costs supply no target WCET or progress proof.
   * Queue depths, batch sizes, notification cadence, and slot budgets read off the composed system against the [§12](docs/spec.md#12-system-servers-contained-outside-the-tcb) per-operation accounting.
 
-**M7 subtotal:** 70.5 h · 1% · 40 h complete · open range 20.1–40.9 h.
+**M7 subtotal:** 70.3 h · 1% · 40.6 h complete · open range 19.6–39.8 h.
 
 ### RTL track
 
@@ -2221,7 +2221,7 @@ The RTL track, in parallel from the M0 freeze:
   * **Done when:** the evidence states a maximum confidentiality-relevant recoverability window for each claimed storage path, its tested scope and uncertainty; an operational minimum retention guarantee cannot supply it. The [remanence threat decision](docs/hardware/remanence-threat-decision.md) requires these lifetimes together with R5's bulk evidence for the production all-copy power-loss gate under Q50d. Missing evidence holds the production laptop release.
   * **Estimate boundary:** engineering protocol and evidence analysis only, sharing R5's lab infrastructure where possible. Specimen procurement, fabrication and lab calendar are external dependencies; new erase hardware, memory cryptography or laboratory campaigns receive a separate priced scope before commissioning. No physical qualification is credited at M8a.
 
-**RTL subtotal:** 139.1 h · 3% · 27.4 h complete · open range 75.5–148 h.
+**RTL subtotal:** 132.7 h · 3% · 27.7 h complete · open range 71–139 h.
 
 ### M8–M10 and later
 
