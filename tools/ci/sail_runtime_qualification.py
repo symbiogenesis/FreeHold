@@ -32,6 +32,7 @@ from vos.jsonutil import unique_object
 
 BASE = "8857cacf492c71b537e879a862ab5b62ba4abf81"
 CANDIDATE = "75116a2423ad5ea8eba121fb859ac672ac0722c5"
+CODELOAD = "https://codeload.github.com/rems-project/sail/tar.gz/"
 ARCHIVES = {
     BASE: "48f05a88ba93cc24a40c8f61da17dfa38c2214c8767006b064a0bac2c4e119db",
     CANDIDATE: "bc3404a85a97f1b89b50b0c2601ccadb797a54a171cd0f8da8c4f6349730b590",
@@ -126,9 +127,13 @@ def dump_sample(stdout: str, output: Path) -> Sample:
                   seconds=float(row["seconds"]), checksum=checksum.hexdigest())
 
 
+def reader_symbols(symbols: str) -> list[str]:
+    return sorted(re.findall(r"\bU (read_mem(?:_bytes)?)$", symbols, re.MULTILINE))
+
+
 def check_reader(symbols: str, *, bulk: bool) -> None:
     expected = "read_mem_bytes" if bulk else "read_mem"
-    references = re.findall(r"\bU (read_mem(?:_bytes)?)$", symbols, re.MULTILINE)
+    references = reader_symbols(symbols)
     if references != [expected]:
         raise ValueError(f"dump consumer must use only {expected}, found {references}")
 
@@ -188,7 +193,7 @@ class Campaign:
         else:
             expected = ARCHIVES[revision]
             archive = self.upload / f"sail-{label}.tar.gz"
-            url = "https://codeload.github.com/rems-project/sail/tar.gz/" + revision
+            url = CODELOAD + revision
         # Both the shared release pin and the codeload prefix require HTTPS.
         # Authenticate the compressed bytes before tarfile sees them.
         with urllib.request.urlopen(url, timeout=120) as response, archive.open("wb") as stream:  # noqa: S310
