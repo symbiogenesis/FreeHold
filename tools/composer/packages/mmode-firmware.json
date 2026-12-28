@@ -16,7 +16,7 @@
     },
     {
       "path": "firmware/chain/vos_chain.h",
-      "sha256": "e01a03ad104292b09a4d89e7826fae7ad70e01c91e5021a2274f82f271dd4ae8"
+      "sha256": "201be417f09ac4e112fb99d49ff58917195f6563fa8c295c1da15259e6e4cc6a"
     },
     {
       "path": "firmware/mmode/handoff.s",
@@ -48,7 +48,7 @@
       "id": "boot-handoff",
       "source": {
         "path": "docs/implementation/contracts/boot-handoff.md",
-        "sha256": "0e615964e3f0dcea961072556ce5b48a092f9f91792d3472ba18a98c6ebc3d7b"
+        "sha256": "487a7378a59946c9bf4712acf83155ec0ec59b7a009c3390b3985bd891de0b2c"
       }
     },
     {
