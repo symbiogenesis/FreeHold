@@ -446,6 +446,106 @@ PACKET_INSTANCE_SOURCES: Final = {
 }
 
 
+PACKET_EXECUTION_REVISION: Final = "c010e0bda406c413f9c37d86075900be1d0b8254"
+
+# Review the instruction, frame and reader laws together with the native
+# parser, both Stage 0 projections and the service observation driver.
+PACKET_EXECUTION_SOURCES: Final = {
+    **PACKET_INSTANCE_SOURCES,
+    "examples/pool_links.hf": "88ce54fa5ed7d26fc434dfdbf8f763868e4e0a9ea8255142f83e513404845a64",
+    "tools/pyproject.toml": "931b671816fba1f28c1dc5fc06726bb33a95322f9418586559803413c640331c",
+    "tools/rocq/mutation_cell_laws.v": "114a922f8468707ed16828a0f245e99fd19039b563dd46c1bc8394dc79e9f9b5",
+    "tools/rocq/native_service_history.v": "4a976140aea39a1090ee1e7a19d26b79a7e81e738547bb320ec9ce815a07c73d",
+    "tools/rocq/native_stage0_authority.v": "90b8312fb519a3bfaac0b35ff00778ca1f88a78294de2b65cc3916ed3974fdd9",
+    "tools/rocq/native_stage0_export.v": "c02c371de6d40130e3d2869ac267703cc70190fc4aa93ad190e3cb03764a5f4e",
+    "tools/rocq/native_stage0_frames.v": "d98782ab0670dfa343a98df44a60550020450cb6a86f8594222802f75abd104f",
+    "tools/rocq/native_stage0_opt_trace.v": "2ca47199b7f6c128caaa25a457d5605b2e0721bc4e339951949cbd907c3d0cf3",
+    "tools/rocq/native_stage0_packet_helpers.v": "9cc95caf2f7471b428418daa11604e979914d217fefa43a5252e6e1a77939281",
+    "tools/rocq/native_stage0_projection.v": "0ced7027184693057bfbbd5e6208929309b505de2763cb98c6d39e2dac62f801",
+    "tools/rocq/native_stage0_trace.v": "31e85e138c35f042c83a488adaf415a19e7147b056d73457d58f630a3ba2e058",
+    "tools/rocq/packet_caller_projection.v": "49624a9e507127d41203c0c194ecc377ef6f514fcd28ccaed45ded4e650581cc",
+    "tools/rocq/packet_caller_switch.v": "c788b6d13aeea4c7b9256c35f71116fb086482fb5da93241bc92ed32b0ea7124",
+    "tools/rocq/packet_caller_words.v": "9983239cd191eac0da1212e5b96ce683adeb2f9e4141c413a6ccd1a5685c2b9d",
+    "tools/rocq/packet_consumer.v": "c0b1e5151e4b208d1ee24d30ea608752baf687ee15ac467552d09a4026c90dc5",
+    "tools/rocq/packet_context.v": "230a728f5afca81b0d2f5c9492bfcd6492b59e0d02dda8c595dca25e85ebd6d2",
+    "tools/rocq/packet_context_review.v": "21b7e83604ba69e8aab82d7b4fbc9dd500a259174a1fdf13ce0444199cf71cec",
+    "tools/rocq/packet_context_roots.v": "6b81e44239bd0a1c2e89d56f398fe5f4fa2ab82ffc9ea70df48e99e8f87a4aa5",
+    "tools/rocq/packet_dispatch.v": "e5cfb81ab46d3d004642a189a48c402c0cf93dc2c7f724473aa2beab28f759e9",
+    "tools/rocq/packet_execution.v": "cfaa85cb37f412b98ca391a776cb0f342605c2d0f867c849a3754dc17b4969db",
+    "tools/rocq/packet_footprint.v": "d00b54000049813f1b7498f85ac1e80c747e182a482a433c2f50ef0df71a320d",
+    "tools/rocq/packet_frame_alias.v": "d66d8078af874e80045b5262c2082c3ea9f795a3b5f48cad474f47f0ee632f90",
+    "tools/rocq/packet_frame_bound.v": "47d26ba05194d55a8a76db71fc6fdc5fa2ca2d66176ee35c9ccd009288a59357",
+    "tools/rocq/packet_frame_entry.v": "2791c3ce7237ee59e413fb51fdb93bcdf8b16f64b1962b2cc3af4c831ca419a4",
+    "tools/rocq/packet_frame_integrity.v": "7fe43e82831665c0998b4eb31804b46052dd837e508ddac5ca6b94d5f0a9d73f",
+    "tools/rocq/packet_frame_paths.v": "17cccfa397d0b4901b9d8d6ec5d7f028d19c13cfbea92f40ed11e80fa6133317",
+    "tools/rocq/packet_guard_words.v": "c9204682e44de3530fa7804b9781a269812c6ef18144ab1ac005129b2e96f4d0",
+    "tools/rocq/packet_history.v": "96703e43e17606f7e3010a4a04aca482e194d1a070af7566384be9e9fbb1a2d1",
+    "tools/rocq/packet_history_claim.v": "a722e237355d2ece7144ceb7bf533d9dc39acd9423026eb6494b01c5db811f38",
+    "tools/rocq/packet_image_flow.v": "710635d170d365cc3d33e35a9421687c6a1455d1385a0841877aa61ccbf2fe4d",
+    "tools/rocq/packet_interruption.v": "db909b781d30cb3112776eab17baac77a4bc4dcde5dfa62c8a06544705371d5c",
+    "tools/rocq/packet_owner.v": "1f929621753401d0cf9c13187a46cddd1cbcdea970dee5feb12f6d5a9864088d",
+    "tools/rocq/packet_privacy.v": "c5355bf17b796a4fb1a9fef1351c2a9961c7f895bb823e24d80d3fa98fcbe0a3",
+    "tools/rocq/packet_publication.v": "a6920329dd2cfcdac635e6a9358af15b7e011e6edf4e841aef8d68e16ce9b8f4",
+    "tools/rocq/packet_publication_review.v": "c23bbf94194fa4a711360ba6b4b3ac8528e38427484f6c13af989c8f3e706f82",
+    "tools/rocq/packet_readers.v": "6feca266b80fedca965edd39e1c14fd5515e864c29df9f96c39507e5aeda1b5a",
+    "tools/rocq/packet_reentry.v": "de948efa1e75ade8fd9c17e8bdb4902a630a6bd0e026c31687e628ceea38dacf",
+    "tools/rocq/packet_registers.v": "11f30602ed8c418b16efd49dfdc086e95fce418a9d0f0b4ca2e192d9afcf8bbc",
+    "tools/rocq/packet_residue.v": "0a87a8bf57479da3c14407ec467a69c8c462e924fa710687a5f16135be269e66",
+    "tools/rocq/packet_revocation.v": "ddc905eb3ec01ff7ec82fa030e1a09ee87eed15606f029ee7691bd9f3f9abc32",
+    "tools/rocq/packet_scratch.v": "b7e8719befd101e0e7c0b891908c715e7e3256f3d62a7fcf745258c3c797e86b",
+    "tools/rocq/packet_scrub.v": "6a3d6914739199b9a66fe93fdaac68422872b22e1d46652861122d864caf3ead",
+    "tools/rocq/packet_session.v": "fb42c4c38e8be4adf9bf8dbce53cd84d897ce7d223f378113529545d66d577fc",
+    "tools/rocq/packet_steps.v": "7771d2c0aca3a476e5cb7c9333fe703e4bac303f58e7e17e4fc7749863f8575a",
+    "tools/rocq/packet_switcher.v": "b2fe60243a57a0ba5d379f5ad6a75f2ba78e4b71b8899b64cce2f25b579c2e76",
+    "tools/rocq/packet_switcher_review.v": "6cc4d567d45fe7519d233e24a6ad3b63dfdc15516ef0407bdef4197b016ad94e",
+    "tools/rocq/packet_view.v": "4c1206332920590f5554af9468b126060009820e52719fced63ccc50488c7d2e",
+    "tools/rocq/pool_lifetime.v": "a7300f94549509465c14a6fdcdd5b92a9aad226c2627cfa3dcdf572164dce612",
+    "tools/run.py": "383ed63d5d4fc366f002a0490017a80f3b53df59d7a89856507e7d20c970f653",
+    "tools/toolchain/GradedByte.v": "1f6dced0237390f9756bb28837b0cd929c455d67b15fc95208b68a187311ad0b",
+    "tools/toolchain/PoolBinding.v": "4c7035974c2840ead82a623fff268ce3ce8eb1dfe28da2a2b777848013928178",
+    "tools/toolchain/arena_systems_trial.py": "4f9570469cfeee3c7b20d2f81e5b1b97cf85838076fc4436b8922edbc851f62a",
+    "tools/toolchain/bounded_pool.py": "10d539351c3fabc45d2e54033ca93008e069c15ec43c3ae82945d36b38b6085b",
+    "tools/toolchain/cli/holdfast_parser.py": "8840b73d46fc02fbc75fa7b9a89f71387631bf4fe0c983ee549ea8aeaeaf8d82",
+    "tools/toolchain/commands.py": "4fb31c7547279fdf0f13b1ab818aa33604960c0f07f416faf2695e0d07494eec",
+    "tools/toolchain/elaborate_proofs.py": "e236caa94f84ce14962bec5ea00b00b732d6eea954df23939fe8c07fe4743f9e",
+    "tools/toolchain/first_slice.py": "cb4dfed7e6e5255c3ca97e5bfdcb0f9871c41211c7b3f4469aadf0e3a6c558a1",
+    "tools/toolchain/freehold_handoff.py": "0c1282d8a5d51ca7590336ae0f0a676d32d739d378528d0a886ca26328f5e4d7",
+    "tools/toolchain/freehold_pilot.py": "b7e525966014c65c0faeb6f62877e023324746f5d73f11f9adbeb9f1ed3582de",
+    "tools/toolchain/graded_core_closure.py": "b58c3ab6e762205436f8def71c404b14064ff5f48c62ac199199ad4fc335d82e",
+    "tools/toolchain/math_inspection.py": "ed637864a63eb789605c11870c9424c5a057828e1815183de096d547abbc2339",
+    "tools/toolchain/mutation_laws.py": "8f3aa38fb0a865ee68b15f20ebc19ad98a1815fbb4662958869091185c8eb7da",
+    "tools/toolchain/native_packet_replay.py": "1b4ac13171ff61d960e474636e5d3952f3e2768b31755c52b018fabe4795f10e",
+    "tools/toolchain/native_runtime.py": "27fb07a6897fcf87a20d8228a2eb291230141ddd0f680d8bd831e562f541967c",
+    "tools/toolchain/native_service_driver.ml": "85d8420e0590d016cd79c9c56debecec9fdd3e4e1d907f5fa0269c2265758ad8",
+    "tools/toolchain/native_service_observations.py": "0a91d8062ef6ad78d12b40dfbe6cd723af403c988e744f023cf6d394bb1cd839",
+    "tools/toolchain/native_service_replay.py": "2cb78a3386a8ec28a9af404991a4d718cc81c451b9cec8a011580cc5c45a9c73",
+    "tools/toolchain/native_stage0_frames.py": "a70b05d0ce050d52f26eaef7d4fcaa95fef9c583f7af1c510475623a49b74e69",
+    "tools/toolchain/native_stage0_opt.py": "ba85100d44277eeb8c5fc3c4ce8f0b93fab65780d9c6475492259250f81e800d",
+    "tools/toolchain/native_stage0_opt_replay.py": "3b31c221ca5da5e4a5a9e880dba3a1fc876239b8dd38fcb730f93d7740077c34",
+    "tools/toolchain/native_stage0_projection.py": "fd48657038e6fa9533d187cd23f22f3e5c001079369b94c98fd132e5a38410ab",
+    "tools/toolchain/packages.py": "342097ec36f0a058a2e3d2b841525112f2ad373a3113ffb7eb3f11d4ce6a071b",
+    "tools/toolchain/packet_bundle.py": "21252b70d33cf07049bc29f1ccf95432899823e5549460826fefea0d889d7d5b",
+    "tools/toolchain/packet_caller_words.py": "84d21961681f8e7b4a3fc946db19658f95e2fee838656bb7c6d2e54a3987ebd1",
+    "tools/toolchain/packet_clight_caller.py": "c62e548a125b3128ff9cbe5ac4a9b8f6ddd73a220b7af2d99c715f5d6b1d4e8d",
+    "tools/toolchain/packet_clight_loop.py": "857810c7a16d2f7ff813d53aa1c88f4811f5d54f248ccd648f1bc956a0151366",
+    "tools/toolchain/packet_clight_reader.py": "468808ec1639014d1b1c3c548b02415937f908c230d896982a62fa190d54a4c9",
+    "tools/toolchain/packet_costs.py": "b49bf9fee5b94cabcd575ebc9e5d74bfdc6d9646ab44f929ebc3d6421f69199d",
+    "tools/toolchain/packet_entry_audit.py": "68bacff12fa951c8e88a3f9c277871d8e07c1bb4fa79d97b4ada35de54cbe27c",
+    "tools/toolchain/packet_execution.py": "9f91bcc437526d4b5c3e9ea56d3ed8e2212c537d94e7f466732ba25c0aca6514",
+    "tools/toolchain/packet_flow.py": "6e30c4b73141bfb2e8f21c267b1b92849fb25c130b9b8b69b4663035d9ea0be1",
+    "tools/toolchain/packet_history.py": "7214264660b5534ee3352cd2423f1642983599e5b231e60276b1e40803d3d27a",
+    "tools/toolchain/packet_machine.py": "a3ace8f9eca74dd70a5c3e4d9bea38dee422b44d3a121fb2cef7ecda3dc8fa4e",
+    "tools/toolchain/packet_protected.py": "514bbfe97f4625073abe0e029c463ef373949295bbc82a80534808d7ca95e328",
+    "tools/toolchain/packet_runtime.py": "a4399d99121a660118891f4c5658c4fb5f8281afb549eeae8734590756af1be8",
+    "tools/toolchain/packet_trace.py": "06279dd3361fd9fe42da62897a121badb266031e9ba3db0815bed5b74281644a",
+    "tools/toolchain/packet_trace_reader.py": "879e98008c708104ba2322b127e38d98db147f7c19167cbf6f016a99d4f1f7d8",
+    "tools/toolchain/parser.py": "542a68009ea82150f11be33d4369b5838c7f22f3976a6dcda8e1c82c3c080016",
+    "tools/toolchain/solver_ledger.py": "5c1ddba4fe01b0f167a0a44b87e8767fe56afe28aaa1ff38e12bd0280bde0be8",
+    "tools/toolchain/toolenv.py": "dca05e994d8f2733e1f0ab3f70e17ce106b052ee6dd37c583d542938523e98f4",
+    "tools/uv.lock": "99a8f802a947f8e151d8e520ef7af7d201fc2f6f0d91c793a07379f580e9f58b",
+}
+
+
 def requires_clight(revision: str) -> bool:
     """New packet handoffs bind erased span resources and the Q39 replay together."""
     return requires_packet_reconstruction(revision) and revision != RECONSTRUCTION_REVISION
@@ -504,6 +604,11 @@ def requires_packet_success(revision: str) -> bool:
 def requires_packet_instance(revision: str) -> bool:
     """Require the specialized Clight instance and all-exit histories on later pins."""
     return requires_packet_success(revision) and revision != PACKET_SUCCESS_REVISION
+
+
+def requires_packet_execution(revision: str) -> bool:
+    """Require the native parser, checked caller and executed byte histories on subsequent pins."""
+    return requires_packet_instance(revision) and revision != PACKET_INSTANCE_REVISION
 
 
 def uses_mapped_frontend(revision: str) -> bool:
@@ -765,7 +870,8 @@ def validate_handoff_census(
         REJECTION_REVISION: REJECTION_SOURCES,
         COVERAGE_REVISION: COVERAGE_SOURCES,
         PACKET_SUCCESS_REVISION: PACKET_SUCCESS_SOURCES,
-    }.get(revision, PACKET_INSTANCE_SOURCES)
+        PACKET_INSTANCE_REVISION: PACKET_INSTANCE_SOURCES,
+    }.get(revision, PACKET_EXECUTION_SOURCES)
     for path, digest in reviewed_sources.items():
         _require(_closure_digest(closure, path) == digest, f"unreviewed source_closure input {path}")
     _require(_module_path("loop_borrowing") not in closure, "unreviewed Q25cf optional sibling")
@@ -777,6 +883,8 @@ def validate_handoff_census(
         stem, command, status, siblings = spec
         if item == "Q25fg" and requires_clight(revision):
             status, siblings = _CLOSED, ("loan_pair_routes",)
+        if item == "Q25fd" and requires_packet_execution(revision):
+            stem, siblings = "graded_core_closure", ()
         entry = _mapping(producers[item], item)
         path = _module_path(stem)
         expected: dict[str, object] = {
@@ -809,6 +917,8 @@ def validate_handoff_census(
                 }, item)
             else:
                 _require(live["accepted"] is True, f"{item} local producer did not accept")
+        if item == "Q25fd" and requires_packet_execution(revision):
+            _check_exact_fields(live, {"ran": True, "accepted": True, "rocq_replayed": True}, item)
         if item == "Q25as":
             _check_core_report(live, live=True, revision=revision)
             core_live = live
