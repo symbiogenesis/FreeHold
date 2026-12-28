@@ -280,8 +280,13 @@ kernel results and vectors. Keep these artifacts with the workflow run and
 revision when assessing adoption.
 
 The [combined run at `41b524832`](https://github.com/symbiogenesis/FreeHold/actions/runs/52224590044/attempts/1)
-passed the hosted matrix. The Wasmtime command again took longer than
-Node on the positive IPC vector in both qualified jobs. This hosted route
+passed the hosted matrix. On the positive IPC vector the qualified ARM64
+job measured median command times of 49.2 ms for Node and 365.4 ms for
+Wasmtime. The x64 medians were 61.8 ms and 303.2 ms respectively. These
+measurements include the Wasmtime binding check. The native default
+passes the vector and runtime controls but costs more per invocation.
+The [dependency evidence](../../PLAN.md#dependency-consolidation-and-qualification)
+retains the samples. This hosted route
 runs `compare_component.py --engines-only --trial-wasmtime`. Its results
 carry `target_compared: false`. The following private step checks the
 target separately on the tested revision.

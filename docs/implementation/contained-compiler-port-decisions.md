@@ -1,15 +1,11 @@
 # Contained compiler port decisions
 
-Q39 owns the contained compiler's locked switch, compatibility port and acceptance
-predicate in the [project plan](../../PLAN.md). The Rocq 9.3.0 / OCaml 4.14.4 /
-Menhir 20260209 compatibility port (`fed311f12316792afa3928f9a6ca720519f0c85d`)
-and reviewed private helper classification matcher
-(`916797e3d57b71d659f54ef0dbf72927357c543d`) now pass complete 215-root
-VM-profile `coqchk -o` qualification and whole-environment classification
-across both independently lock-imported switches and Q43 complete-tier
-default-index reuse. The [consumer and restaging checks](#consumer-qualification-and-restaging-verdict)
-pass locally. Hosted validation remains open. The project proof switch's lock
-is unchanged. F-565 and F-525 remain standing.
+Production uses [Q45 build 1](#q45-contained-compiler-candidate) and the
+[contained compiler lock](../../tools/opam/contained-compiler.lock). The
+[original Q39 lock](evidence/q39-20261203/contained-compiler.lock) identifies
+the two earlier sealed builds for the [Q39 consumer results](#consumer-qualification-and-restaging-verdict).
+The archived copy, roster and HoldFast checks still use that lock.
+New target receipts must identify the selected production toolchain.
 
 ## Q45 contained compiler candidate
 
@@ -26,10 +22,18 @@ records the distinct executable identities and their successful provenance
 checks against the candidate lock. Both builds agree with
 [`qual-v2-1`](#qualification-and-reuse-verdict) on the kernel roots, axiom
 names, source classifications, admissions and every extracted OCaml source
-and interface byte. Adoption still requires completing the
-[consumer replays and production restaging](#consumer-qualification-and-restaging-verdict)
-on the selected compiler and obtaining hosted verdicts. The qualified lock
-and firmware bindings remain unchanged.
+and interface byte. Two independent [HELLO reproductions](../../tools/bedrock2-lowering/HELLO.md#q45-candidate-reproduction)
+on the [hosted ARM64 snapshot](https://github.com/symbiogenesis/FreeHold/actions/runs/52224590044)
+matched the Q39 client, including all tagged reloads and all three fault
+controls. The [qualification record](../../PLAN.md#dependency-consolidation-and-qualification)
+binds the private target comparisons and both HELLO receipts to that run.
+
+Restaging [crypto](../../firmware/crypto/target/manifest.json) and the
+[boot chain](../../firmware/chain/target/manifest.json) with the first sealed
+compiler reproduced the rehearsal's manifest hashes. All ten assembly
+streams and six signed images stayed byte-identical. The crypto recheck
+and both independent manifest verifiers passed. The hosted target campaigns
+own execution of these staged products.
 
 ### Firmware restaging rehearsal
 
@@ -82,7 +86,7 @@ with exit 129 in `MenhirLibParser.Inter.ValidSafe.safe_is_validator`, reporting
 `Modops.ModuleTypingError`. A parser-only diagnostic reproduces the failure.
 This pairing supplies no passing kernel acceptance.
 
-The selected candidate is the Rocq 9.3.0 compatibility port with the locked
+Q39 selected the Rocq 9.3.0 compatibility port with the original
 OCaml 4.14.4 and Menhir 20260209 releases. Its portable lock contains released packages only. Q39
 requires two independent clean qualifications, including the independent
 lock-import build, before accepting that compiler.
@@ -504,7 +508,7 @@ this bounded Q39 replan commissions a proof-script-only repair in
   2. Byte-for-byte identical extracted `.ml` and `.mli` files across all
      `extraction/` outputs.
   3. Two fresh sealed Q39 qualifications on the resulting private revision
-     against [contained-compiler.lock](../../tools/opam/contained-compiler.lock)
+     against [the original Q39 lock](evidence/q39-20261203/contained-compiler.lock)
      (SHA-256 `982f22ed4165415d83b9fc73fd0337b6c49e9db732dd930c00e1d53726506cdf`,
      OCaml 4.14.4, Dune 3.24.2, Rocq 9.3.0, Menhir 20260209, `-ignore-coq-version`,
      `-bytecode-compiler yes` VM profile) across two independently lock-imported

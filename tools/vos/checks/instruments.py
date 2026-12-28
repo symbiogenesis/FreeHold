@@ -6,7 +6,7 @@ Rocq 9.3.0 introduced four syntax forms rejected by earlier releases:
 - record completion with `with` (`{| base with ... |}`, `rocq#22207`)
 - `&` and `of` binders (`rocq#21611`)
 
-While the proof gate uses Rocq 9.3.0, several secondary instruments (`INSTRUMENTS`, such
+While the proof gate uses Rocq 9.3, several secondary instruments (`INSTRUMENTS`, such
 as the CertiRocq Wasm oracle and Rupicola lowering) compile harnesses and proof sources
 under older opam switches. `K-104`:
 1. Verifies that every `tools/vos/` module calling [`prover`](../gallina.py#prover) is
