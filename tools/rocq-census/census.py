@@ -608,24 +608,45 @@ def _nodes(value: object) -> Iterator[dict[str, Any]]:
             pending.extend(reversed(current))
 
 
-def _domains(value: dict[str, Any]) -> tuple[set[str], set[str]]:
-    paths: set[str] = set()
-    kernels: set[str] = set()
-    domain = {key: item for key, item in value.items() if key != "resolvers"}
-    domain["resolver_roots_and_inlines"] = [{"root": row["root"], "inline_keys": row["inline_keys"]}
-                                            for row in value["resolvers"]]
-    for node in _nodes(domain):
-        if node.get("tag") in {"MPfile", "MPbound", "MPdot"}:
-            paths.add(_key(node))
-        if node.keys() == {"path", "label"}:
-            kernels.add(_key(node))
-    return paths, kernels
+# The closed path schema distinguishes file directories, bound identifiers
+# and dotted labels even when their printable spellings coincide.
+type _PathKey = tuple[tuple[str, ...], tuple[str, str] | None, tuple[str, ...]]
+type _KernelKey = tuple[_PathKey, str]
 
 
-def _native_semantics(value: dict[str, Any]) -> None:
-    """Cross-check repeated counts/body discriminators in all nested native metadata."""
+def _path_key(path: dict[str, Any]) -> _PathKey:
+    """Structural key for a schema-validated path, with labels from child to parent."""
+    labels: list[str] = []
+    while path["tag"] == "MPdot":
+        labels.append(path["label"])
+        path = path["parent"]
+    if path["tag"] == "MPfile":
+        return tuple(path["directory_reversed"]), None, tuple(labels)
+    identifier = path["identifier"]
+    # Keep the canonical JSON distinction between integer and integral float stamps.
+    bound = (identifier["id"], _key(identifier["stamp"]))
+    return tuple(identifier["directory_reversed"]), bound, tuple(labels)
+
+
+def _kernel_key(kernel: dict[str, Any]) -> _KernelKey:
+    return _path_key(kernel["path"]), kernel["label"]
+
+
+def _native_semantics(value: dict[str, Any]) -> tuple[set[_PathKey], set[_KernelKey], list[dict[str, Any]]]:
+    """Check native metadata and collect domain keys and pending joins in traversal order."""
+    paths: set[_PathKey] = set()
+    kernels: set[_KernelKey] = set()
+    references: list[dict[str, Any]] = []
     for node in _nodes(value):
-        if {"field_count", "fields"} <= node.keys():
+        if node.get("tag") in {"MPfile", "MPbound", "MPdot"}:
+            paths.add(_path_key(node))
+            continue
+        if node.keys() == {"path", "label"}:
+            kernels.add(_kernel_key(node))
+            continue
+        if "resolver_id" in node:
+            references.append(node)
+        if "field_count" in node and "fields" in node:
             _require(node["field_count"] == len(node["fields"]), "incomplete native structure fields")
             keys = [(field["namespace"], field["label"]) for field in node["fields"]]
             _require(len(set(keys)) == len(keys), "duplicate native structure namespace/label")
@@ -647,9 +668,9 @@ def _native_semantics(value: dict[str, Any]) -> None:
                          "native module formal lost its bound path")
                 signature = signature["result"]
             _require(signature["structure"]["path"] == node["path"], "native module signature structure has another owner path")
-        if {"packet_count", "packets"} <= node.keys():
+        if "packet_count" in node and "packets" in node:
             _require(node["packet_count"] == len(node["packets"]), "incomplete inductive packets")
-        if {"constructor_count", "constructors"} <= node.keys():
+        if "constructor_count" in node and "constructors" in node:
             _require(node["constructor_count"] == len(node["constructors"]), "incomplete inductive constructors")
         if "body_kind" in node:
             _require(node["transparent_body"] is None, "executable native body payload is prohibited")
@@ -662,12 +683,14 @@ def _native_semantics(value: dict[str, Any]) -> None:
         if {"algorithm", "encoding", "digest", "module_paths", "kernel_names"} == node.keys():
             _require(_BLAKE2B_DIGEST.fullmatch(node["digest"]) is not None,
                      "native body identity is not an exact lowercase BLAKE2b-256 digest")
+            references.append(node)
         if {"kind", "expression", "structure", "algebraic_type", "resolver_id"} == node.keys():
             kind = node["kind"]
             _require((node["expression"] is not None) == (kind == "Algebraic"),
                      "implementation expression discriminator disagrees")
             _require((node["structure"] is not None) == (kind == "Struct"),
                      "implementation structure discriminator disagrees")
+    return paths, kernels, references
 
 
 def _same_native(left: object, right: object, resolvers: dict[str, dict[str, Any]]) -> bool:
@@ -676,6 +699,8 @@ def _same_native(left: object, right: object, resolvers: dict[str, dict[str, Any
     The census's complete schema and resolver-membership scans precede every
     caller, so a short-circuit comparison cannot hide a malformed reference.
     """
+    if left == right:
+        return True
     compared: dict[tuple[str, str], bool] = {}
 
     def equal(first: object, second: object) -> bool:
@@ -703,7 +728,7 @@ def _same_native(left: object, right: object, resolvers: dict[str, dict[str, Any
     return equal(left, right)
 
 
-def _ordered_subset(keys: list[str], ranks: dict[str, int]) -> bool:
+def _ordered_subset[T](keys: list[T], ranks: dict[T, int]) -> bool:
     previous = -1
     for key in keys:
         rank = ranks.get(key)
@@ -776,10 +801,9 @@ def _trace(steps: list[dict[str, Any]], source: dict[str, Any], target: dict[str
         raise CensusError("abstract module supplied a concrete implementation")
 
 
-def _census(metadata: object, searches: dict[str, str], readings: dict[str, str], *,
-            expected_modules: list[str]) -> dict[str, dict[str, Any]]:
+def _census(value: dict[str, Any], searches: dict[str, str], readings: dict[str, str], *,
+            targets: list[tuple[str, str]], expected_modules: list[str]) -> dict[str, dict[str, Any]]:
     """Read evidence without mutating it; return guarded symbols and complete provenance."""
-    value = validate_schema(metadata)
     # The strict resolver schema contains only paths, kernel names and scalar
     # effects. Native metadata/body checks cannot match any resolver subtree.
     metadata_view = {key: item for key, item in value.items() if key != "resolvers"}
@@ -796,7 +820,7 @@ def _census(metadata: object, searches: dict[str, str], readings: dict[str, str]
     _require(value["resolution_requests"] == requests, "native requests differ from original Search rows")
     modules, fields, declarations, abbreviations, contexts, resolvers, descents = (
         _table(value, name) for name in ("modules", "fields", "declarations", "abbreviations", "contexts", "resolvers", "module_descents"))
-    _native_semantics(metadata_view)
+    paths, kernels, references = _native_semantics(metadata_view)
     fields_by_module: dict[str, set[str]] = {}
     declarations_by_field: dict[str, set[str]] = {}
     abbreviations_by_module: dict[str, set[str]] = {}
@@ -913,7 +937,6 @@ def _census(metadata: object, searches: dict[str, str], readings: dict[str, str]
     _require(used_contexts == set(contexts), "orphan native context")
 
     # Complete raw readings are retained separately from structural provenance.
-    targets = _reading_targets(value)
     _require(set(readings) == {kind + ":" + name for kind, name in targets}, "missing or foreign module readings")
     for kind, name in targets:
         _require(bool(proofaudit.QUALIFIED.fullmatch(name)) or bool(_SIMPLE_IDENTIFIER.fullmatch(name)),
@@ -943,52 +966,62 @@ def _census(metadata: object, searches: dict[str, str], readings: dict[str, str]
                     current = modules[parameters[0]["signature_module_id"]]
         _require(current["id"] == module["id"], "module reading coverage reaches another field")
 
-    paths, kernels = _domains(value)
-    path_order: list[str] | None = None
-    kernel_order: list[str] | None = None
+    # Resolver roots and inline keys contribute to the domain. Effect rows
+    # must cover that domain and cannot introduce keys of their own.
+    for resolver in resolvers.values():
+        for node in _nodes([resolver["root"], resolver["inline_keys"]]):
+            if node.get("tag") in {"MPfile", "MPbound", "MPdot"}:
+                paths.add(_path_key(node))
+            elif node.keys() == {"path", "label"}:
+                kernels.add(_kernel_key(node))
+    path_order: list[_PathKey] | None = None
+    kernel_order: list[_KernelKey] | None = None
     first_module_inputs: list[Any] | None = None
     first_kernel_inputs: list[Any] | None = None
     for resolver in resolvers.values():
         _require(resolver["owner_module_id"] in modules, "foreign native resolver")
         module_inputs = [effect["input"] for effect in resolver["module_effects"]]
         if path_order is None or module_inputs != first_module_inputs:
-            inputs = [_key(item) for item in module_inputs]
-            _require(len(inputs) == len(set(inputs)) and set(inputs) == paths, "incomplete native resolver module domain")
+            path_keys = [_path_key(item) for item in module_inputs]
+            _require(len(path_keys) == len(paths) and set(path_keys) == paths, "incomplete native resolver module domain")
             if path_order is None:
-                path_order = inputs
+                path_order = path_keys
                 first_module_inputs = module_inputs
-            _require(inputs == path_order, "native resolver module domains disagree on key order")
+            _require(path_keys == path_order, "native resolver module domains disagree on key order")
         kernel_inputs = [effect["input"] for effect in resolver["kernel_effects"]]
         if kernel_order is None or kernel_inputs != first_kernel_inputs:
-            inputs = [_key(item) for item in kernel_inputs]
-            _require(len(inputs) == len(set(inputs)) and set(inputs) == kernels, "incomplete native resolver kernel domain")
+            kernel_keys = [_kernel_key(item) for item in kernel_inputs]
+            _require(len(kernel_keys) == len(kernels) and set(kernel_keys) == kernels, "incomplete native resolver kernel domain")
             if kernel_order is None:
-                kernel_order = inputs
+                kernel_order = kernel_keys
                 first_kernel_inputs = kernel_inputs
-            _require(inputs == kernel_order, "native resolver kernel domains disagree on key order")
+            _require(kernel_keys == kernel_order, "native resolver kernel domains disagree on key order")
     if path_order is None or kernel_order is None:
         raise CensusError("missing native resolver domain order")
+    del paths, kernels
     path_ranks = {key: index for index, key in enumerate(path_order)}
     kernel_ranks = {key: index for index, key in enumerate(kernel_order)}
     for module in modules.values():
         resolver = resolvers.get(module["implementation"]["resolver_id"], {})
         _require(resolver.get("owner_module_id") == module["id"], "module implementation names a foreign resolver")
-    for node in _nodes(metadata_view):
+    for node in references:
         if "resolver_id" in node:
             _require(node["resolver_id"] in resolvers, "missing native resolver connection")
-        if {"algorithm", "encoding", "digest", "module_paths", "kernel_names"} != node.keys():
             continue
-        body_paths = [_key(path) for path in node["module_paths"]]
-        body_kernels = [_key(kernel) for kernel in node["kernel_names"]]
+        body_paths = [_path_key(path) for path in node["module_paths"]]
+        body_kernels = [_kernel_key(kernel) for kernel in node["kernel_names"]]
         body_path_set = set(body_paths)
         _require(_ordered_subset(body_paths, path_ranks),
                  "native body reference paths disagree with native key order")
         _require(_ordered_subset(body_kernels, kernel_ranks),
                  "native body kernel references disagree with native key order")
-        for reference in _nodes([node["module_paths"], node["kernel_names"]]):
-            if reference.get("tag") in {"MPfile", "MPbound", "MPdot"}:
-                _require(_key(reference) in body_path_set,
-                         "native body footprint omits a kernel path or parent module path")
+        # Requiring every immediate parent in this same set proves closure
+        # through all ancestors, including those of the referenced kernels.
+        _require(all(path in body_path_set for path, _ in body_kernels)
+                 and all((directory, bound, labels[1:]) in body_path_set
+                         for directory, bound, labels in body_paths if labels),
+                 "native body footprint omits a kernel path or parent module path")
+    del references
 
     concrete_nested = {identifier for identifier, module in modules.items()
                        if module["parent_field_id"] is not None and module["kind"] == "module"
@@ -1128,7 +1161,7 @@ def _census(metadata: object, searches: dict[str, str], readings: dict[str, str]
                          "native alias canonicalization has a foreign owner or resolver role")
             public = resolvers[public_id]
             for native_input in (link["implementation_reference"]["canonical"], reference["user"], reference["canonical"]):
-                index = kernel_ranks.get(_key(native_input))
+                index = kernel_ranks.get(_kernel_key(native_input))
                 _require(index is not None, "native alias canonicalization is outside the complete kernel domain")
                 effect = public["kernel_effects"][index]
                 _require(effect["input"] == native_input and effect["output"] == reference["canonical"],
@@ -1301,27 +1334,42 @@ def _census(metadata: object, searches: dict[str, str], readings: dict[str, str]
     return result
 
 
-def census(metadata: object, searches: dict[str, str], readings: dict[str, str], *,
-           expected_modules: list[str]) -> dict[str, dict[str, Any]]:
-    """Refuse malformed graph joins consistently, including missing foreign keys."""
+type _Readings = dict[str, str] | Callable[[list[tuple[str, str]]], dict[str, str]]
+
+
+def _read_census(metadata: object, searches: dict[str, str], readings: _Readings, *,
+                 expected_modules: list[str]) -> tuple[dict[str, dict[str, Any]], dict[str, str]]:
+    """Discover queries and classify one immutable graph under the same complete schema check."""
     try:
-        return _census(metadata, searches, readings, expected_modules=expected_modules)
+        value = validate_schema(metadata)
+        targets = _reading_targets(value)
+        if callable(readings):
+            readings = readings(targets.copy())
+        return _census(value, searches, readings, targets=targets, expected_modules=expected_modules), readings
     except (KeyError, IndexError, TypeError, RecursionError) as error:
         raise CensusError("incomplete or unsupported native census graph") from error
 
 
-def _control_copy(value: dict[str, Any], table: str) -> dict[str, Any]:
-    """Isolate the one mutated table; full immutable native evidence remains shared."""
+def census(metadata: object, searches: dict[str, str], readings: _Readings, *,
+           expected_modules: list[str]) -> dict[str, dict[str, Any]]:
+    """Check supplied readings or collect them for the exact validated targets."""
+    return _read_census(metadata, searches, readings, expected_modules=expected_modules)[0]
+
+
+def _control_copy(value: dict[str, Any], table: str, index: int) -> dict[str, Any]:
+    """Give each corruption its own table list and private copy of the selected row."""
     _require(table in {"fields", "declarations", "resolutions", "modules"},
              "unsupported native-evidence mutation table")
-    return value | {table: copy.deepcopy(value[table])}
+    rows = value[table].copy()
+    rows[index] = copy.deepcopy(rows[index])
+    return value | {table: rows}
 
 
-def qualify_controls(metadata: object, searches: dict[str, str], readings: dict[str, str], *,
+def qualify_controls(metadata: object, searches: dict[str, str], readings: _Readings, *,
                      positive_check: Callable[[dict[str, dict[str, Any]]], None] | None = None) -> dict[str, Any]:
     """Replay adapter controls and expose the accepted census for a read-only positive join."""
     expected_roots = ["CensusControls", "SailStdpp.TypeCasts", "SailStdpp.State_monad"]
-    all_accepted = census(metadata, searches, readings, expected_modules=expected_roots)
+    all_accepted, readings = _read_census(metadata, searches, readings, expected_modules=expected_roots)
     value = cast("dict[str, Any]", metadata)  # The complete public census boundary succeeded without mutation.
     accepted = all_accepted["CensusControls"]
     modules = accepted["modules"]
@@ -1339,52 +1387,66 @@ def qualify_controls(metadata: object, searches: dict[str, str], readings: dict[
              and named["HiddenAlias"]["implementation"]["kind"] == "Algebraic", "native positive-control shapes differ")
     if positive_check is not None:
         positive_check(all_accepted)
-    empty_id = named["Empty"]["id"]
+    empty = next(i for i, row in enumerate(value["modules"]) if row["id"] == named["Empty"]["id"])
     del all_accepted, accepted, modules, named
-    concrete = next((row for row in value["declarations"] if row["classification"] == "owned" and row["kind"] == "constant"), None)
-    interface = next((row for row in value["declarations"] if row["classification"] == "interface"), None)
+    declarations = value["declarations"]
+    concrete = next((i for i, row in enumerate(declarations)
+                     if row["classification"] == "owned" and row["kind"] == "constant"), None)
+    interface = next((i for i, row in enumerate(declarations) if row["classification"] == "interface"), None)
     if concrete is None or interface is None or not value["resolution_requests"]:
         raise CensusError("native controls lack owned/interface/resolution witnesses")
-    concrete_id, interface_id = concrete["id"], interface["id"]
-    concrete_reference = concrete["native_reference"]
-    substituted = next((row for row in value["declarations"] if row["implementation_connection"] is not None
+    concrete_reference = declarations[concrete]["native_reference"]
+    substituted = next((i for i, row in enumerate(declarations) if row["implementation_connection"] is not None
                         and row["implementation_connection"]["source_field"] != row["implementation_connection"]["instantiated_field"]
                         and any(step["tag"] == "substitution" for step in row["implementation_connection"]["steps"])), None)
     if substituted is None:
         raise CensusError("native controls lack a nontrivial substitution witness")
-    substituted_id = substituted["id"]
-    source_steps = substituted["implementation_connection"]["steps"]
-    changed_inline_code = not concrete["implementation_connection"]["instantiated_metadata"]["inline_code"]
     nested_module_ids = {module["id"] for module in value["modules"] if module["parent_field_id"] is not None}
-    nested_field = next((field for field in value["fields"] if field["parent_module_id"] in nested_module_ids), None)
+    nested_field = next((i for i, field in enumerate(value["fields"]) if field["parent_module_id"] in nested_module_ids), None)
     if nested_field is None:
         raise CensusError("native controls lack a nested field omission witness")
-    nested_field_id = nested_field["id"]
     report: dict[str, Any] = {"schema": "verifiedos-sail-support-adapter-controls/1",
                               "evidence_kind": "adapter-over-native-emitted-evidence",
                               "positive": dict.fromkeys(sorted(required), "accepted"), "refusals": {}}
-    mutations: dict[str, tuple[str, Callable[[dict[str, Any]], None]]] = {
-        "omitted-nested-field": ("fields", lambda item: item["fields"].remove(next(field for field in item["fields"] if field["id"] == nested_field_id))),
-        "missing-implementation-connection": ("declarations", lambda item: next(row for row in item["declarations"] if row["id"] == concrete_id).update(implementation_connection=None)),
-        "signature-as-global": ("declarations", lambda item: next(row for row in item["declarations"] if row["id"] == interface_id).update(native_reference=concrete_reference)),
-        "foreign-declaration": ("resolutions", lambda item: item["resolutions"][0]["candidates"][0].update(declaration_id="foreign", abbreviation_id=None)),
-        "ambiguous-resolution": ("resolutions", lambda item: item["resolutions"][0]["candidates"].append(copy.deepcopy(item["resolutions"][0]["candidates"][0]))),
-        "duplicate-declaration": ("declarations", lambda item: item["declarations"].append(copy.deepcopy(item["declarations"][0]))),
-        "unproved-empty": ("modules", lambda item: next(row for row in item["modules"] if row["id"] == empty_id).update(empty_evidence="nonempty")),
-        "unsupported-native-form": ("fields", lambda item: item["fields"][0].update(kind="rewrite-rule")),
-        "reordered-implementation-trace": ("declarations", lambda item: next(row for row in item["declarations"] if row["id"] == concrete_id)["implementation_connection"]["steps"].reverse()),
-        "instantiated-metadata-drift": ("declarations", lambda item: next(row for row in item["declarations"] if row["id"] == concrete_id)["implementation_connection"]["instantiated_metadata"].update(inline_code=changed_inline_code)),
-        "missing-substitution": ("declarations", lambda item: next(row for row in item["declarations"] if row["id"] == substituted_id)["implementation_connection"].update(
-            steps=[copy.deepcopy(step) for step in source_steps if step["tag"] != "substitution"])),
-    }
-    def swapped_substitution(item: dict[str, Any]) -> None:
-        link = next(row for row in item["declarations"] if row["id"] == substituted_id)["implementation_connection"]
+
+    def omit_field(rows: list[dict[str, Any]], index: int) -> None:
+        del rows[index]
+
+    def change_inline(rows: list[dict[str, Any]], index: int) -> None:
+        target = rows[index]["implementation_connection"]["instantiated_metadata"]
+        target["inline_code"] = not target["inline_code"]
+
+    def remove_substitution(rows: list[dict[str, Any]], index: int) -> None:
+        link = rows[index]["implementation_connection"]
+        link["steps"] = [step for step in link["steps"] if step["tag"] != "substitution"]
+
+    def swapped_substitution(rows: list[dict[str, Any]], index: int) -> None:
+        link = rows[index]["implementation_connection"]
         step = next(step for step in link["steps"] if step["tag"] == "substitution")
         step["source"], step["target"] = step["target"], step["source"]
-    mutations["swapped-substitution-endpoints"] = "declarations", swapped_substitution
-    for name, (table, mutate) in mutations.items():
-        candidate = _control_copy(value, table)
-        mutate(candidate)
+
+    mutations: dict[str, tuple[str, int, Callable[[list[dict[str, Any]], int], None]]] = {
+        "omitted-nested-field": ("fields", nested_field, omit_field),
+        "missing-implementation-connection": ("declarations", concrete,
+            lambda rows, i: rows[i].update(implementation_connection=None)),
+        "signature-as-global": ("declarations", interface,
+            lambda rows, i: rows[i].update(native_reference=copy.deepcopy(concrete_reference))),
+        "foreign-declaration": ("resolutions", 0,
+            lambda rows, i: rows[i]["candidates"][0].update(declaration_id="foreign", abbreviation_id=None)),
+        "ambiguous-resolution": ("resolutions", 0,
+            lambda rows, i: rows[i]["candidates"].append(copy.deepcopy(rows[i]["candidates"][0]))),
+        "duplicate-declaration": ("declarations", 0, lambda rows, i: rows.append(copy.deepcopy(rows[i]))),
+        "unproved-empty": ("modules", empty, lambda rows, i: rows[i].update(empty_evidence="nonempty")),
+        "unsupported-native-form": ("fields", 0, lambda rows, i: rows[i].update(kind="rewrite-rule")),
+        "reordered-implementation-trace": ("declarations", concrete,
+            lambda rows, i: rows[i]["implementation_connection"]["steps"].reverse()),
+        "instantiated-metadata-drift": ("declarations", concrete, change_inline),
+        "missing-substitution": ("declarations", substituted, remove_substitution),
+        "swapped-substitution-endpoints": ("declarations", substituted, swapped_substitution),
+    }
+    for name, (table, index, mutate) in mutations.items():
+        candidate = _control_copy(value, table, index)
+        mutate(candidate[table], index)
         try:
             census(candidate, searches, readings, expected_modules=expected_roots)
         except (CensusError, proofaudit.AuditError) as error:
