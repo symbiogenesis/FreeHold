@@ -67,14 +67,13 @@ checkpoints completed phases and cases atomically and times running spans as of
 that snapshot. Failed diagnostic writes preserve the prior snapshot and verdict.
 Successful records list only completed units in deterministic order.
 
-For a same-runner comparison, dispatch Host CI with the full `performance_base`
-SHA of a proper ancestor of `revision` on `main`. After its regular checks,
-Ubuntu's unpartitioned job alternates two baseline and two current runs in fresh
-interpreters against the same unchanged index. Both tools must produce clean,
-identical diagnostics and decisions. The `archive-scan-comparison` artifact
-records revisions, interpreter, group timings and process durations. The hosted
-comparison supplies performance evidence alongside Host and Guest validation.
-[Comparison controller](ci/archive_scan_benchmark.py)
+For a same-runner checker comparison, dispatch
+[guardrail-performance](../.github/workflows/guardrail-performance.yml) on
+`main` with `suite: checker`. Set `performance_base` to the full commit SHA of
+a proper ancestor of `revision`. The [comparison controller](ci/archive_scan_benchmark.py)
+requires clean, identical diagnostics and decisions. The checker artifact's
+`checker.json` records revisions, interpreter, group timings and process durations.
+[Comparison and profiling options](performance.md#october-30-guardrail-algorithms)
 
 New commits cancel older runs of the same pull request. Main pushes cancel only
 redundant runs of the same event SHA. Each dispatch has its own group.

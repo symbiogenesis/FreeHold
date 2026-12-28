@@ -41,10 +41,6 @@ on:
         description: Optional run title text after the workflow name (empty shows the revision)
         type: string
         default: ""
-      performance_base:
-        description: Optional proper main ancestor for a hosted checker comparison
-        type: string
-        default: ""
   push:
     branches: [main]
   pull_request:
@@ -150,8 +146,7 @@ jobs:
           # read only the checked-out commit, so they fetch it alone. The dispatch arm
           # is the string '0' because a bare 0 is falsy and would select the other arm.
           fetch-depth: ${{ github.event_name == 'workflow_dispatch' && '0' || '1' }}
-          # Only the comparison job extracts files from a historical tree.
-          filter: ${{ github.event_name == 'workflow_dispatch' && !(matrix.platform == 'Ubuntu' && matrix.shard == 'unpartitioned') && 'blob:none' || '' }}
+          filter: ${{ github.event_name == 'workflow_dispatch' && 'blob:none' || '' }}
           persist-credentials: false
           # The checker reads gitlinks from the index; submodule sources are unnecessary.
           submodules: false
@@ -169,7 +164,6 @@ jobs:
           REQUESTED_REVISION: ${{ inputs.revision || github.sha }}
           DISPATCH_REF: ${{ github.ref }}
           DISPATCH_MAIN_SHA: ${{ github.sha }}
-          PERFORMANCE_BASE: ${{ inputs.performance_base }}
         run: |
           import os
           import re
@@ -183,11 +177,6 @@ jobs:
               raise SystemExit("Checkout does not match the requested revision")
           subprocess.run(["git", "merge-base", "--is-ancestor", revision,
                           os.environ["DISPATCH_MAIN_SHA"]], check=True)
-          base = os.environ["PERFORMANCE_BASE"]
-          if base:
-              if not re.fullmatch(r"[0-9a-f]{40}", base) or base == revision:
-                  raise SystemExit("Performance base must be a full SHA preceding the revision")
-              subprocess.run(["git", "merge-base", "--is-ancestor", base, revision], check=True)
 
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
@@ -277,27 +266,6 @@ jobs:
         with:
           path: ${{ runner.temp }}/toolchains/archives
           key: actionlint-archive-${{ steps.actionlint.outputs.identity }}
-
-      - name: Compare checker implementations on the same corpus
-        if: ${{ success() && github.event_name == 'workflow_dispatch' && inputs.performance_base != '' && matrix.platform == 'Ubuntu' && matrix.shard == 'unpartitioned' }}
-        shell: bash
-        env:
-          PERFORMANCE_BASE: ${{ inputs.performance_base }}
-          UV_PROJECT_ENVIRONMENT: out/venv-linux
-        run: |
-          uv run --project tools --locked --exact --no-python-downloads python \
-            tools/ci/archive_scan_benchmark.py --base "$PERFORMANCE_BASE" \
-            --output "$RUNNER_TEMP/archive-scan-comparison.json"
-
-      - name: Retain checker comparison
-        if: ${{ !cancelled() && steps.dispatch.outcome != 'failure' && github.event_name == 'workflow_dispatch' && inputs.performance_base != '' && matrix.platform == 'Ubuntu' && matrix.shard == 'unpartitioned' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: archive-scan-comparison
-          overwrite: true
-          path: ${{ runner.temp }}/archive-scan-comparison.json
-          if-no-files-found: error
-          retention-days: 14
 
       - name: Report gate results
         if: ${{ !cancelled() && steps.dispatch.outcome != 'failure' && steps.python.outcome == 'success' }}

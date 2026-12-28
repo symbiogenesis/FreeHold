@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Equivalent-work comparisons only. This route supplies no Host or Guest CI verdict.
 name: guardrail-performance
-run-name: ${{ format('guardrail-performance:{0}', inputs.revision || github.sha) }}
+run-name: ${{ format('guardrail-performance:{0}:{1}', inputs.suite, inputs.revision || github.sha) }}
 on:
   workflow_dispatch:
     inputs:
@@ -13,22 +13,22 @@ on:
         description: Full proper main ancestor holding the baseline tools
         type: string
         required: true
-      census:
-        description: Include native census replay (requires complete retained control inputs)
-        type: boolean
-        default: false
-      profile_only:
-        description: Profile only the checker, or only the census when census is selected
-        type: boolean
-        default: false
+      suite:
+        description: Select comparisons or a profile. Census runs require complete retained controls.
+        type: choice
+        options: [standard, with-census, checker, profile-checker, profile-census]
+        default: standard
 permissions:
   contents: read
-concurrency:
-  group: ${{ github.workflow }}-${{ github.run_id }}
-  cancel-in-progress: false
+defaults:
+  run:
+    shell: bash
 env:
   PYTHONUTF8: "1"
   PYTHONUNBUFFERED: "1"
+  UV_PROJECT_ENVIRONMENT: out/venv-linux
+  REQUESTED_REVISION: ${{ inputs.revision || github.sha }}
+  PERFORMANCE_BASE: ${{ inputs.performance_base }}
 jobs:
   compare:
     name: guardrail comparison (${{ matrix.scope }})
@@ -37,13 +37,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scope: [checker, runner, schema, proof-identity, census]
-        exclude:
-          - scope: ${{ inputs.census && 'none' || 'census' }}
-          - scope: ${{ inputs.profile_only && inputs.census && 'checker' || 'none' }}
-          - scope: ${{ inputs.profile_only && 'runner' || 'none' }}
-          - scope: ${{ inputs.profile_only && 'schema' || 'none' }}
-          - scope: ${{ inputs.profile_only && 'proof-identity' || 'none' }}
+        scope: >-
+          ${{ fromJSON('{
+            "standard": ["checker","runner","schema","proof-identity"],
+            "with-census": ["checker","runner","schema","proof-identity","census"],
+            "checker": ["checker"],
+            "profile-checker": ["checker"],
+            "profile-census": ["census"]
+          }')[inputs.suite] }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -55,12 +56,10 @@ jobs:
         with:
           python-version-file: tools/pyproject.toml
 
-      - name: Verify requested inputs belong to main
+      - name: Verify dispatched revision belongs to main
         id: dispatch
         shell: python
         env:
-          REQUESTED_REVISION: ${{ inputs.revision || github.sha }}
-          PERFORMANCE_BASE: ${{ inputs.performance_base }}
           DISPATCH_REF: ${{ github.ref }}
           DISPATCH_MAIN_SHA: ${{ github.sha }}
         run: |
@@ -77,6 +76,8 @@ jobs:
               raise SystemExit('Checkout differs from requested revision')
           subprocess.run(['git', 'merge-base', '--is-ancestor', revision,
                           os.environ['DISPATCH_MAIN_SHA']], check=True)
+          if subprocess.check_output(['git', 'cat-file', '-t', base], text=True).strip() != 'commit':
+              raise SystemExit('Performance base must name a commit')
           subprocess.run(['git', 'merge-base', '--is-ancestor', base, revision], check=True)
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
@@ -90,7 +91,6 @@ jobs:
       - name: Identify proof toolchain recipe
         id: recipe
         if: ${{ matrix.scope == 'proof-identity' }}
-        shell: bash
         run: |
           identity=$(python3 tools/ci/bootstrap_guest.py --print-recipe-identity --toolchain rocq)
           [[ "$identity" =~ ^[0-9a-f]{64}$ ]] || exit 1
@@ -110,27 +110,19 @@ jobs:
       - name: Probe or install the locked proof toolchain
         if: ${{ matrix.scope == 'proof-identity' }}
         timeout-minutes: 120
-        shell: bash
         run: |
           python3 tools/ci/bootstrap_guest.py --root "$HOME/freehold-guest" \
             --toolchain rocq --install-system --github-env "$GITHUB_ENV" --github-path "$GITHUB_PATH"
       - name: Compare complete checker reports
-        if: ${{ matrix.scope == 'checker' && !inputs.profile_only }}
+        if: ${{ matrix.scope == 'checker' && inputs.suite != 'profile-checker' }}
         timeout-minutes: 60
-        shell: bash
-        env:
-          PERFORMANCE_BASE: ${{ inputs.performance_base }}
-          UV_PROJECT_ENVIRONMENT: out/venv-linux
         run: |
           uv run --project tools --locked --exact --no-python-downloads python \
             tools/ci/archive_scan_benchmark.py --base "$PERFORMANCE_BASE" \
             --output "$RUNNER_TEMP/performance/checker.json"
       - name: Capture checker call costs separately
-        if: ${{ matrix.scope == 'checker' }}
+        if: ${{ matrix.scope == 'checker' && inputs.suite != 'checker' }}
         timeout-minutes: 60
-        shell: bash
-        env:
-          UV_PROJECT_ENVIRONMENT: out/venv-linux
         run: |
           mkdir -p "$RUNNER_TEMP/performance"
           uv run --project tools --locked --exact --no-python-downloads python \
@@ -140,10 +132,6 @@ jobs:
       - name: Compare complete Markdown and repair work
         if: ${{ matrix.scope == 'runner' }}
         timeout-minutes: 120
-        shell: bash
-        env:
-          PERFORMANCE_BASE: ${{ inputs.performance_base }}
-          UV_PROJECT_ENVIRONMENT: out/venv-linux
         run: |
           uv run --project tools --locked --exact --no-python-downloads python \
             tools/ci/runner_benchmark.py --base "$PERFORMANCE_BASE" \
@@ -151,10 +139,6 @@ jobs:
       - name: Compare the bound schema adapter with its Python validator
         if: ${{ matrix.scope == 'schema' }}
         timeout-minutes: 10
-        shell: bash
-        env:
-          REQUESTED_REVISION: ${{ inputs.revision || github.sha }}
-          UV_PROJECT_ENVIRONMENT: out/venv-linux
         run: |
           uv run --project tools --locked --exact --no-python-downloads python \
             tools/ci/schema_benchmark.py --revision "$REQUESTED_REVISION" \
@@ -162,41 +146,30 @@ jobs:
       - name: Compare installed proof identities and run native controls
         if: ${{ matrix.scope == 'proof-identity' }}
         timeout-minutes: 60
-        shell: bash
-        env:
-          PERFORMANCE_BASE: ${{ inputs.performance_base }}
         run: |
           python3 tools/run.py test --only proofcache --jobs 1
           uv run --project tools --locked --exact --no-python-downloads python \
             tools/ci/proof_identity_benchmark.py --base "$PERFORMANCE_BASE" \
             --output "$RUNNER_TEMP/performance/proof-identity.json"
       - name: Compare complete native census replay
-        if: ${{ matrix.scope == 'census' && !inputs.profile_only }}
+        if: ${{ matrix.scope == 'census' && inputs.suite == 'with-census' }}
         timeout-minutes: 330
-        shell: bash
-        env:
-          PERFORMANCE_BASE: ${{ inputs.performance_base }}
-          UV_PROJECT_ENVIRONMENT: out/venv-linux
         run: |
           uv run --project tools --locked --exact --no-python-downloads python \
             tools/ci/census_benchmark.py --base "$PERFORMANCE_BASE" \
             --output "$RUNNER_TEMP/performance/census.json"
       - name: Sample the complete candidate census replay
-        if: ${{ matrix.scope == 'census' && inputs.profile_only }}
+        if: ${{ matrix.scope == 'census' && inputs.suite == 'profile-census' }}
         timeout-minutes: 85
-        shell: bash
-        env:
-          PERFORMANCE_BASE: ${{ inputs.performance_base }}
-          UV_PROJECT_ENVIRONMENT: out/venv-linux
         run: |
           uv run --project tools --locked --exact --no-python-downloads python \
             tools/ci/census_benchmark.py --profile --base "$PERFORMANCE_BASE" \
             --output "$RUNNER_TEMP/performance/census-profile.json"
       - name: Retain measurements or partial failure evidence
-        if: ${{ !cancelled() && steps.dispatch.outcome != 'failure' }}
+        if: ${{ !cancelled() && steps.dispatch.outcome == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: guardrail-performance-${{ matrix.scope }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/performance/
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 14
