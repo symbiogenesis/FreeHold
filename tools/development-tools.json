@@ -1563,7 +1563,7 @@
     {
       "id": "dune_109",
       "tool": "dune",
-      "subject": "the Sail and proof snapshots' release",
+      "subject": "the Sail, proof, replay and contained compiler snapshots' release",
       "reviewed": [
         "3.25.0"
       ],
@@ -1581,6 +1581,11 @@
         {
           "kind": "opam",
           "path": "tools/opam/rocq.lock",
+          "key": "dune"
+        },
+        {
+          "kind": "opam",
+          "path": "tools/opam/contained-compiler.lock",
           "key": "dune"
         }
       ]
@@ -2560,7 +2565,7 @@
       "id": "dune",
       "tool": "dune",
       "license": "`MIT`",
-      "standing": "Builds the OCaml and Rocq packages the switches install, ${dune_109_0} in the Sail and proof snapshots and older releases in the other switches. `LICENSE.md`, blob `06829595d1f3dc0433b2d5562b264ffb780d2197`, copyright 2016 Jane Street Group, LLC, is byte-identical at the `${dune_110_1}` and `${dune_110_0}` tags. Nothing is redistributed here.",
+      "standing": "Builds the OCaml and Rocq packages the switches install, ${dune_109_0} in the Sail, proof, replay and contained compiler snapshots and the earlier reviewed release in the remaining switches. `LICENSE.md`, blob `06829595d1f3dc0433b2d5562b264ffb780d2197`, copyright 2016 Jane Street Group, LLC, is byte-identical at the `${dune_110_1}` and `${dune_110_0}` tags. Nothing is redistributed here.",
       "reviews": [
         "dune_109",
         "dune_110"
