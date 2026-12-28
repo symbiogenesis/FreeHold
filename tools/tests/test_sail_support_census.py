@@ -237,7 +237,18 @@ def _finish(value: dict[str, Any], searches: dict[str, str]) -> tuple[dict[str, 
                 chain.insert(0, owner + ":descent")
                 owner = fields[modules[owner]["parent_field_id"]]["parent_module_id"]
             declaration["implementation_connection"]["enclosing_descent_ids"] = chain
-    paths, kernels = _ADAPTER["_domains"](value)
+    # Construct native resolver fixtures with the former canonical JSON domain
+    # algorithm, independently of the structural keys the validator now uses.
+    domain = {key: item for key, item in value.items() if key != "resolvers"}
+    domain["resolver_roots_and_inlines"] = [{"root": row["root"], "inline_keys": row["inline_keys"]}
+                                            for row in value["resolvers"]]
+    paths: set[str] = set()
+    kernels: set[str] = set()
+    for node in _ADAPTER["_nodes"](domain):
+        if node.get("tag") in {"MPfile", "MPbound", "MPdot"}:
+            paths.add(_ADAPTER["_key"](node))
+        if node.keys() == {"path", "label"}:
+            kernels.add(_ADAPTER["_key"](node))
     for resolver in value["resolvers"]:
         resolver["module_effects"] = [{"input": json.loads(path), "output": json.loads(path), "is_alias": False} for path in sorted(paths)]
         resolver["kernel_effects"] = [{"input": json.loads(kernel), "output": json.loads(kernel)} for kernel in sorted(kernels)]
@@ -1013,6 +1024,35 @@ class SailSupportCensusTests(unittest.TestCase):
             with self.subTest(table=forbidden), self.assertRaises(ValueError):
                 clone(value, forbidden)
 
+    def test_structural_keys_preserve_native_identity_and_resolver_inputs(self) -> None:
+        paths = [_path("A"), _path("A.B"), _path("A.B.C"),
+                 {"tag": "MPfile", "directory_reversed": ["B", "A"]},
+                 {"tag": "MPdot", "parent": _path("A"), "label": "B.C"}]
+        for stamp, name, directory in product((0, 0.0, -0.0, 1), ("A", "雪"), ([], ["A"])):
+            identifier = {"id": name, "stamp": stamp, "directory_reversed": directory}
+            bound = {"tag": "MPbound", "identifier": identifier}
+            paths.extend([bound, {"tag": "MPdot", "parent": bound, "label": "B"}])
+        paths.extend(dict(reversed(list(path.items()))) for path in paths.copy())
+        kernels = [{"path": path, "label": label} for path in paths for label in ("x", "A.B")]
+        for rows, encode in ((paths, _ADAPTER["_path_key"]), (kernels, _ADAPTER["_kernel_key"])):
+            encoded = [(encode(item), _ADAPTER["_key"](item)) for item in rows]
+            for (first, a), (second, b) in product(encoded, repeat=2):
+                self.assertEqual(first == second, a == b, (a, b))
+
+        value, searches, _ = _fixture()
+        resolver = value["resolvers"][0]
+        resolver["root"] = _path("Outer.Inner")
+        resolver["inline_keys"] = [{"level": 0, "key": {"path": _path("Other.Nested"), "label": "inline"}}]
+        value, searches, readings = _finish(value, searches)
+        census = _ADAPTER["census"]
+        census(value, searches, readings, expected_modules=["Root"])
+        for effects in ("module_effects", "kernel_effects"):
+            saved = resolver[effects][-1]
+            resolver[effects][-1] = resolver[effects][0]
+            with self.assertRaisesRegex(ValueError, "incomplete native resolver"):
+                census(value, searches, readings, expected_modules=["Root"])
+            resolver[effects][-1] = saved
+
     def test_rank_order_matches_former_subsequence_predicate_exhaustively(self) -> None:
         for size in range(4):
             for domain in permutations(("a", "b", "c"), size):
@@ -1039,11 +1079,11 @@ class SailSupportCensusTests(unittest.TestCase):
         def metadata_nodes(item: object) -> Iterator[dict[str, Any]]:
             self.assertNotIn(id(item), matrix_ids)
             yield from nodes(item)
-        def native_metadata(metadata: dict[str, Any]) -> None:
+        def native_metadata(metadata: dict[str, Any]) -> tuple[set[object], set[object], list[dict[str, Any]]]:
             self.assertEqual(metadata.keys(), value.keys() - {"resolvers"})
             for key, item in metadata.items():
                 self.assertIs(item, value[key])
-            semantics(metadata)
+            return semantics(metadata)
         with patch.dict(namespace, {"validate_schema": whole_schema, "_nodes": metadata_nodes,
                                     "_native_semantics": native_metadata}):
             _ADAPTER["reading_targets"](value)
@@ -1418,6 +1458,7 @@ def cases() -> list[Case]:
             Case("linear-population-joins-keep-refusals-and-lazy-search-types", checks.test_linear_population_joins_keep_refusals_and_search_type_fallback_lazy),
             Case("direct-native-comparison-keeps-complete-resolver-effects", checks.test_direct_native_comparison_matches_normalization_and_complete_resolver_effects),
             Case("control-mutations-share-native-evidence-and-match-whole-copy-refusals", checks.test_control_mutations_share_untouched_evidence_and_match_whole_copy_refusals),
+            Case("structural-domain-keys-preserve-canonical-native-identity", checks.test_structural_keys_preserve_native_identity_and_resolver_inputs),
             Case("body-footprint-rank-order-equals-former-subsequence-predicate", checks.test_rank_order_matches_former_subsequence_predicate_exhaustively),
             Case("metadata-walks-skip-only-schema-valid-resolver-effects", checks.test_metadata_walks_skip_resolver_effects_after_full_schema_validation),
             Case("body-identities-refuse-executable-asts-and-incomplete-reference-domains", checks.test_body_identity_replaces_executable_ast_and_retains_complete_reference_domain),
