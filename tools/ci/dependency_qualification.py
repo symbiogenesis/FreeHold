@@ -33,7 +33,7 @@ from vos.pyversion import require_supported  # noqa: E402
 def read(path: Path) -> dict[str, Any]:
     row = json.loads(path.read_bytes(), object_pairs_hook=unique_object)
     if not isinstance(row, dict):
-        raise ValueError(f"expected a receipt at {path}")
+        raise TypeError(f"expected a receipt at {path}")
     return row
 
 
