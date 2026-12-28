@@ -1144,8 +1144,9 @@ file hashes in the [release tool](vos/cli/release.py#_validate_sbom) and run
 `python tools/run.py test --only test_release`. Actual proof acceptance
 remains with the proof gate.
 
-The [dependency advisory workflow](../.github/workflows/dependency-advisories.yml)
-queries OSV from `main` weekly and on user dispatch. Its JSON report binds
+[Dependency checks](../.github/workflows/dependency-qualification.yml)
+queries OSV from `main` weekly. To request the same report manually,
+select `advisories` on `main`. Its JSON report binds
 results to the lock or selected commit that supplied each identity. It covers
 the locked Python, Cargo and opam populations, the CycloneDX schema commit,
 tracked upstream gitlinks, reviewed actions and hooks, standalone tool releases,
@@ -1526,8 +1527,8 @@ standalone Oxfmt against its archive and executable digests. It formats
 Markdown, YAML and commented JSON with the [model settings](ci/model-oxfmt.json).
 Local preparation and ordinary Host CI model hooks need no Node or npm installation.
 
-The [manual comparison](../.github/workflows/model-hook-qualification.yml)
-checks both Linux architectures. Only this comparison fetches the hashed
+Select `model-hooks` in [Sail and model checks](../.github/workflows/sail-runtime-qualification.yml)
+on `main` to compare both Linux architectures. Only this comparison fetches the hashed
 Prettier archive, using the [oracle runtime](wasm-oracle/node.sh) in a fresh
 directory. [Formatter controls](ci/model_hook_comparison.py) compare reviewed
 comments and output bytes, refusals, the second pass and repeated check times

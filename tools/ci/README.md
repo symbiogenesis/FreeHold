@@ -23,9 +23,14 @@ controls, including on the run a weekly job reuses at an unchanged revision.
 These controls use the installed tools and build without production compiler
 qualification or staged boot inputs.
 
-Manual model snapshots, OpenSSL and Wasm oracles, QuickChick qualification, portable
-Sail support and Sail runtime and guardrail measurements have their own inputs
-and receipts. Their verdicts apply only to those routes.
+In [Sail and model checks](../../.github/workflows/sail-runtime-qualification.yml),
+choose `runtime` for [runtime measurements](#sail-runtime-qualification),
+`emitter` for [canonical regeneration](../../docs/assurance/sail-rocq-emission.md#remaining-acceptance)
+or `model-hooks` for the [formatter comparison](../README.md#model-hook-dependencies).
+Dispatch from `main`. Leave `revision` empty for that commit or specify the
+full lowercase SHA of an earlier commit on `main`. Each run checks one selection.
+Model snapshots, OpenSSL and Wasm oracles, QuickChick qualification, portable
+Sail support and guardrail measurements retain separate inputs and verdicts.
 
 Reruns replace artifacts with stable names. Sail support names artifacts by
 attempt and joins only the current attempt. Use **Re-run all jobs** for an
@@ -35,8 +40,10 @@ independent cold campaign.
 ## Combined dependency qualification
 
 After publishing the intended revision on `main`, run
-[dependency-qualification](../../.github/workflows/dependency-qualification.yml)
-on that branch. Select the Linux architecture of the private compiler host.
+[Dependency checks](../../.github/workflows/dependency-qualification.yml)
+on that branch with `task` set to `qualification`. The weekly schedule and the
+manual `advisories` task run only the [advisory report](../README.md#release-assembly-and-dependency-advisories).
+For qualification, select the Linux architecture of the private compiler host.
 Use `arm64` for the retained Q45 compiler. The Wasm jobs always cover Linux
 ARM64 and x64. The workflow takes the dispatched commit and its first parent
 and requires an unchanged qualified QuickChick lock between them. Use
@@ -761,9 +768,9 @@ base can still diagnose the build, extraction, properties and import.
 
 ## Sail runtime qualification
 
-[sail-runtime-qualification.yml](../../.github/workflows/sail-runtime-qualification.yml)
-measures an upstream Sail runtime candidate on GitHub Actions. Dispatch on
-`main` with only `revision`, the full FreeHold commit already on main. The
+The default `runtime` check in [Sail and model checks](#workflow-boundaries)
+measures an upstream Sail runtime candidate. The combined dependency workflow
+always requests the pinned runtime. The
 [driver](sail_runtime_qualification.py) verifies SHA-256 before extracting
 the [locked release](../sail-source.json), the upstream base and the pinned
 [Sail #1789 candidate](https://github.com/rems-project/sail/pull/1789).

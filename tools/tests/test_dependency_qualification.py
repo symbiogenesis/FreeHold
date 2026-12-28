@@ -194,15 +194,34 @@ def workflow() -> None:
     triggers, jobs = fields["on"], fields["jobs"]
     if not isinstance(triggers, yamlutil.MappingNode) or not isinstance(jobs, yamlutil.MappingNode):
         raise TypeError("missing triggers or jobs")
-    ensure(set(yamlutil.fields(triggers)) == {"workflow_dispatch"}, "manual qualification only")
+    events = yamlutil.fields(triggers)
+    ensure(set(events) == {"workflow_dispatch", "schedule"} and "cron: '37 5 * * 2'" in source
+           and "options: [qualification, advisories]" in source and "default: qualification" in source,
+           "retain weekly advisories and default manual qualification")
     entries = yamlutil.fields(jobs)
+    plan, report = entries["plan"], entries["advisories"]
+    if not isinstance(plan, yamlutil.MappingNode) or not isinstance(report, yamlutil.MappingNode):
+        raise TypeError("expected qualification and advisory jobs")
+    ensure(yamlutil.fields(plan)["if"].value == "github.event_name == 'workflow_dispatch' && inputs.task == 'qualification'"
+           and yamlutil.fields(report)["if"].value ==
+           "github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || inputs.task == 'advisories')"
+           and "needs" not in yamlutil.fields(report)
+           and "dependency-audit --query --runner-packages" in source
+           and action_inputs(report, "upload-artifact")[0]["name"] == "dependency-advisories",
+           "the schedule and advisory dispatch must run only the report")
+    for name, job in entries.items():
+        if name not in {"advisories", "plan", "join"}:
+            ensure(isinstance(job, yamlutil.MappingNode) and yamlutil.fields(job)["needs"].value == "plan"
+                   and "if" not in yamlutil.fields(job), f"{name} must wait for a successful manual plan")
     join = entries["join"]
     if not isinstance(join, yamlutil.MappingNode):
         raise TypeError("expected a final job")
     needs = yamlutil.fields(join)["needs"]
     ensure(isinstance(needs, yamlutil.SequenceNode) and {item.value for item in needs.value} ==
-           set(entries) - {"join"} == {"plan", "production", "candidate", "support", "quickchick",
-                                      "oracle", "runtime", "snapshot"}, "incomplete hosted qualification")
+           set(entries) - {"join", "advisories"} == {"plan", "production", "candidate", "support", "quickchick",
+                                                     "oracle", "runtime", "snapshot"}
+           and yamlutil.fields(join)["if"].value == "${{ !cancelled() && needs.plan.result == 'success' }}",
+           "only a successful manual plan can join the complete qualification")
     ensure(source.count("cold: true") == 2 and source.count("opam_candidate: true") == 2
            and "opam_candidate: false" in source and "compare_bulk_dump: true" in source
            and f'sample: "{instrument_route.FULL_SAMPLE}"' in source and "build: recipe" in source

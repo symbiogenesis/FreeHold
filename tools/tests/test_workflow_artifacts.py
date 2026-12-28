@@ -39,6 +39,31 @@ def bulk_environment() -> None:
            "the bulk comparison must use the production model's checkout-relative Python environment")
 
 
+def sail_checks() -> None:
+    source = (TOOLS.parent / ".github/workflows/sail-runtime-qualification.yml").read_text(encoding="utf-8")
+    call, manual = source.split("  workflow_dispatch:", 1)
+    ensure(re.findall(r"^      ([a-z_]+):", call, re.MULTILINE) == ["revision"]
+           and "options: [runtime, emitter, model-hooks]" in manual and "default: runtime" in manual,
+           "dependency qualification can only request the pinned runtime")
+    job = workflows._workflow_jobs(source)["qualify"]
+    ensure("CHECK: ${{ inputs.check || 'runtime' }}" in job
+           and """inputs.check == 'model-hooks' && '["ubuntu-26.04","ubuntu-26.04-arm"]' || '["ubuntu-26.04"]'""" in job,
+           "only the formatter comparison needs both architectures")
+    steps = workflows._step_texts(job)
+    for check, command in (("runtime", "sail_runtime_qualification.py"), ("emitter", "sail_emitter_qualification.py"),
+                           ("model-hooks", "model_hook_comparison.py")):
+        step, = (item for item in steps if command in item)
+        ensure(workflows._step_values(step, "if") == [f"env.CHECK == '{check}'"],
+               f"only {check} can run {command}")
+    for check in ("runtime", "emitter"):
+        upload, = (item for item in steps if f"name: sail-{check}-" in item)
+        condition, = workflows._step_values(upload, "if")
+        ensure("always() && steps.dispatch.outcome == 'success'" in condition and f"env.CHECK == '{check}'" in condition
+               and "${{ github.run_id }}-${{ github.run_attempt }}" in upload,
+               f"only a guarded {check} run can publish its own attempt's evidence")
+
+
 def cases() -> list[Case]:
     return [Case("stable-artifact-rerun-replacement", stable_uploads_replace),
+            Case("sail-check-selection", sail_checks),
             Case("bulk-production-environment", bulk_environment)]
