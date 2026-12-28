@@ -1,0 +1,29 @@
+{
+  "certirocq_recipe_sha256": "c708792422adbbb2d44bfa92843a3fa312962f2c4c3dea57e7a0f23131d43cc5",
+  "installed_metadata": "/root/build/lane-dq-join/oracle-tools/opam-oracle/verifiedos-certirocq-0.9.1-ocaml-4.14.4/.opam-switch/packages/rocq-certirocq.0.9.1+9.1/opam",
+  "installed_metadata_sha256": "30533c901319fa321013482db08de952d2c1b66fe00ae8af17bae533f9a056a4",
+  "libraries_sha256": "f165ad450e2aa4d910fb30d9a8cac7dcc54d4e9fc05b50e69526a21611c51a35",
+  "oracle_snapshot": "/mnt/c/Users/symbi/source/repos/FreeHold/.worktrees/dq-join/tools/opam/certirocq.lock",
+  "oracle_snapshot_sha256": "8437b97944f4dcc666d2df1f2ed4db67221bf23be3efbc3ce1b483b70c04f3b1",
+  "package_export_sha256": "632f52a832d91c7b44769ce0c3b768d640c9c2e99be3cb739f1ca4b3b66d7950",
+  "representation_sha256": "b95c5d11554492ec5cc313cca80611eeb0feead433eabde3fb2ad59a8a9e3ac2",
+  "scope": "legacy oracle switch, matching its snapshot's installed package versions",
+  "source_provenance_checked": false,
+  "switch": "verifiedos-certirocq-0.9.1-ocaml-4.14.4",
+  "tools": {
+    "/root/build/lane-dq-join/oracle-node/node-v26.15.1-linux-arm64/bin/node": "62ef2e996f2243b00e542354359321a1fad6325906847ae49f6df1db3c2b5f5b",
+    "/root/build/lane-dq-join/oracle-tools/opam-oracle/verifiedos-certirocq-0.9.1-ocaml-4.14.4/bin/coqc": "01ec4c9e9ec7218ed369c649312e4c80dc7362a22d51a52ede38e23927bc6897",
+    "/root/build/lane-dq-join/oracle-tools/opam-oracle/verifiedos-certirocq-0.9.1-ocaml-4.14.4/bin/ocamlrun": "8bbf9439df56d139af6afd46dbf4aa0e809696aadb02d458f1a9d40506c08c24",
+    "/root/build/lane-dq-join/venv-oracle/bin/python": "abc86eafb1d5a3a91cd048a26a699dc390df47e5a1ffb611680526673ca58ead"
+  },
+  "wasmtime": {
+    "binding_sha256": "2e3c1b9d692aaaa70e6afeed3c295da6c37f1167ed1be83f15b1a1baf4b40871",
+    "lock_sha256": "bfd591892a4e569cd036ec5b0cb60baf00369c63598792a321eddb5f61c9426e",
+    "machine": "aarch64",
+    "package": "/root/build/lane-dq-join/venv-oracle/lib/python3.15/site-packages/wasmtime",
+    "python": "/root/build/lane-dq-join/venv-oracle/bin/python",
+    "python_sha256": "abc86eafb1d5a3a91cd048a26a699dc390df47e5a1ffb611680526673ca58ead",
+    "release": "51.0.0",
+    "wheel": "sha256:4c1ea115c98b1b0fe6dca5f7feb72691ec570fd153a6f9402920233118cacadb"
+  }
+}

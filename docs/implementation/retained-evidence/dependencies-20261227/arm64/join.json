@@ -1,0 +1,79 @@
+{
+  "controls": {
+    "host": {
+      "coordinate_controls": 84,
+      "cross": [
+        "mutated-host: component value differs at 40",
+        "mutated-target: component value differs at 40"
+      ]
+    },
+    "wasmtime": {
+      "coordinate_controls": 84,
+      "cross": [
+        "mutated-wasmtime: component value differs at 40",
+        "mutated-target: component value differs at 40"
+      ]
+    }
+  },
+  "engines": "8caf81a585a32679113fb079cadce1f20bb7ab0c956fddc9c12bacc376b6ded8",
+  "machine": "aarch64",
+  "model_receipt": "b28778eb0eabc56068cc5c224c4badba50795c9bda9e235554dd304fb3d1ed0e",
+  "models": [
+    {
+      "cases": {
+        "mask-mutant": {
+          "compiled/ipc_vector.s": "69bd871a32a02a69ab07fd8380e5c6342466541ca8a43a5376d1776db74ec96c",
+          "composed.s": "821662d1050a1a33a1024e5c54321b1ed26c6d991455f87c9a095043f6eba13a",
+          "ipc_vector.c": "71d2c57a0e90b96caa5f95b6f9dc2d79176505ca6515059845c1f487964d6529",
+          "ipc_vector.elf": "d572cc78705ebb8df08e884e0544ad7390311d315c07e7698ce48931912029a0"
+        },
+        "positive": {
+          "compiled/ipc_vector.s": "c63f9949143d6c82714b65d0131119ccac962a296982b7fa1b58aeacc5d39b9e",
+          "composed.s": "0ed17395463042cace3f1a54df14cd85d4a601792a1841c56251ee97fabac867",
+          "ipc_vector.c": "bf20f4d2474d452a972e07479e848619a1bf631360fa85454901cab17d7537b1",
+          "ipc_vector.elf": "aa6818ff6c482cd5be3caa2c552d97c194ae12bc5121ccbf859b39e5703eddd7"
+        }
+      },
+      "compiler": "6f0d0523cdb94a6861aba9c6f393be77e7850097a27086e72518a14652dc9159",
+      "id": "target-diagnostic"
+    },
+    {
+      "cases": {
+        "mask-mutant": {
+          "compiled/ipc_vector.s": "69bd871a32a02a69ab07fd8380e5c6342466541ca8a43a5376d1776db74ec96c",
+          "composed.s": "821662d1050a1a33a1024e5c54321b1ed26c6d991455f87c9a095043f6eba13a",
+          "ipc_vector.c": "71d2c57a0e90b96caa5f95b6f9dc2d79176505ca6515059845c1f487964d6529",
+          "ipc_vector.elf": "d572cc78705ebb8df08e884e0544ad7390311d315c07e7698ce48931912029a0"
+        },
+        "positive": {
+          "compiled/ipc_vector.s": "c63f9949143d6c82714b65d0131119ccac962a296982b7fa1b58aeacc5d39b9e",
+          "composed.s": "0ed17395463042cace3f1a54df14cd85d4a601792a1841c56251ee97fabac867",
+          "ipc_vector.c": "bf20f4d2474d452a972e07479e848619a1bf631360fa85454901cab17d7537b1",
+          "ipc_vector.elf": "aa6818ff6c482cd5be3caa2c552d97c194ae12bc5121ccbf859b39e5703eddd7"
+        }
+      },
+      "compiler": "1574d5e5ed94be87148ba553c9418f1e9542174efb07c3c6d98ebb395fdfda16",
+      "id": "target-candidate-1"
+    },
+    {
+      "cases": {
+        "mask-mutant": {
+          "compiled/ipc_vector.s": "69bd871a32a02a69ab07fd8380e5c6342466541ca8a43a5376d1776db74ec96c",
+          "composed.s": "821662d1050a1a33a1024e5c54321b1ed26c6d991455f87c9a095043f6eba13a",
+          "ipc_vector.c": "71d2c57a0e90b96caa5f95b6f9dc2d79176505ca6515059845c1f487964d6529",
+          "ipc_vector.elf": "d572cc78705ebb8df08e884e0544ad7390311d315c07e7698ce48931912029a0"
+        },
+        "positive": {
+          "compiled/ipc_vector.s": "c63f9949143d6c82714b65d0131119ccac962a296982b7fa1b58aeacc5d39b9e",
+          "composed.s": "0ed17395463042cace3f1a54df14cd85d4a601792a1841c56251ee97fabac867",
+          "ipc_vector.c": "bf20f4d2474d452a972e07479e848619a1bf631360fa85454901cab17d7537b1",
+          "ipc_vector.elf": "aa6818ff6c482cd5be3caa2c552d97c194ae12bc5121ccbf859b39e5703eddd7"
+        }
+      },
+      "compiler": "6442966665f954aad77312385bd415d2532004ac1eeb10688371917c0364f977",
+      "id": "target-candidate-2"
+    }
+  ],
+  "scope": "Focused ARM64 diagnostic with a separately verified simulator. No bundled CTest, no full M1.2f acceptance and no switch promotion.",
+  "simulator": "4f76a9ae752e4ea652d21d8d038bb05b271e82af18805d694b2911bb73ae78ac"
+}

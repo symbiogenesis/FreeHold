@@ -2797,6 +2797,28 @@ and release acceptance checks.
 
 ### Dependency consolidation and qualification
 
+The [ARM64 dependency comparisons](docs/implementation/retained-evidence/dependencies-20261227/arm64/manifest.json),
+SHA256 `35ad8d170060db76fe053c6fe82175511f4d956e7179a965bd6107da81f47620`,
+cover the qualified CertiRocq lock on a private installation. The import
+resumed after archive recovery. The demo, IPC and widened-mask consumers
+passed kernel conversion and recursive checking. Every local declaration
+was closed. The dependency axioms are recorded separately. Node, Wasmtime
+and the focused purecap simulator agreed on both vectors, including the sole
+failure at position 40. Both crossed comparisons and every single-position
+corruption were detected for each engine against the target.
+
+Both [Rocq compiler candidates](docs/implementation/contained-compiler-port-decisions.md#q45-contained-compiler-candidate)
+matched the current compiler's assembly and images for both IPC cases.
+The seed-1 ordinary and perturbed programs and the 270-argument pair also
+matched on traces. The [locked HELLO recipe](tools/bedrock2-lowering/HELLO.md#reproduction)
+reproduced its client and refused the candidate executables. Compiling the
+same derived C separately with each candidate reproduced the assembly,
+image, tagged reloads and three fault verdicts. This diagnostic used the
+focused simulator without bundled CTest. The
+[hosted oracle matrix](tools/wasm-oracle/README.md#hosted-oracle-qualification),
+complete model comparison, independent HELLO reproductions and firmware
+restaging on the selected compiler remain required before adoption.
+
 - **Model checks. Start** from the hosted model hook selection and K-118.
   **Owns** the model hook configuration, shared preparation driver, workflow,
   review inventory and locked Linux wheels. **Check** the same paths, advisory

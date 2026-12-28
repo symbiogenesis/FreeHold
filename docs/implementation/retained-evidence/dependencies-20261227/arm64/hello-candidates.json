@@ -1,0 +1,114 @@
+{
+  "cases": [
+    {
+      "assembly": "e126ecf0e0ef047c2669881fc5cd18955f0900d87d86ee4a32897c1c14b97975",
+      "client_c": "64840da4d840a07883bdd6f87c5f5849f9efcbf3798c4e0f647e5dfac4adba17",
+      "code": 0,
+      "compiler": "1574d5e5ed94be87148ba553c9418f1e9542174efb07c3c6d98ebb395fdfda16",
+      "controls": {
+        "missing-client-store": {
+          "assembled": true,
+          "code": 284,
+          "digest": "bfcb237563a8e7b2",
+          "image_sha256": "7ebc49d4e0b3a340db614f0b6bd11a8787c444345a49b28f19ed48ab003e7345",
+          "records": 2530,
+          "verdict": "trap"
+        },
+        "untagged-client-slot": {
+          "assembled": true,
+          "code": 284,
+          "digest": "cffc3655327b66e9",
+          "image_sha256": "a6d1ea29e8c109cb90ef7ee5ed2b6cf72da72a2628238730892b90bae452bd66",
+          "records": 2544,
+          "verdict": "trap"
+        },
+        "wrong-gallina-character": {
+          "assembled": true,
+          "code": 2,
+          "digest": "656ab18936f80a8c",
+          "image_sha256": "302877b1ac53e7f1d9ce24b1982a4029d3246e61f3af8670c0cdc3d5588d284e",
+          "records": 4827,
+          "verdict": "fail"
+        }
+      },
+      "image": "bb5ccdfae4b64bfcc30c95d125477ca7d7fc8a3820da710598e0b770790811d0",
+      "output_hex": "48656c6c6f2c20776f726c64210a",
+      "production_refused": true,
+      "records": 5045,
+      "slots": [
+        2147533168,
+        2147533176,
+        2147533184,
+        2147533192,
+        2147533200,
+        2147533208,
+        2147533216,
+        2147533224,
+        2147533232,
+        2147533240,
+        2147533248,
+        2147533256,
+        2147533264,
+        2147533272
+      ],
+      "trace": "de14cb6d7364f336",
+      "verdict": "pass"
+    },
+    {
+      "assembly": "e126ecf0e0ef047c2669881fc5cd18955f0900d87d86ee4a32897c1c14b97975",
+      "client_c": "64840da4d840a07883bdd6f87c5f5849f9efcbf3798c4e0f647e5dfac4adba17",
+      "code": 0,
+      "compiler": "6442966665f954aad77312385bd415d2532004ac1eeb10688371917c0364f977",
+      "controls": {
+        "missing-client-store": {
+          "assembled": true,
+          "code": 284,
+          "digest": "bfcb237563a8e7b2",
+          "image_sha256": "7ebc49d4e0b3a340db614f0b6bd11a8787c444345a49b28f19ed48ab003e7345",
+          "records": 2530,
+          "verdict": "trap"
+        },
+        "untagged-client-slot": {
+          "assembled": true,
+          "code": 284,
+          "digest": "cffc3655327b66e9",
+          "image_sha256": "a6d1ea29e8c109cb90ef7ee5ed2b6cf72da72a2628238730892b90bae452bd66",
+          "records": 2544,
+          "verdict": "trap"
+        },
+        "wrong-gallina-character": {
+          "assembled": true,
+          "code": 2,
+          "digest": "656ab18936f80a8c",
+          "image_sha256": "302877b1ac53e7f1d9ce24b1982a4029d3246e61f3af8670c0cdc3d5588d284e",
+          "records": 4827,
+          "verdict": "fail"
+        }
+      },
+      "image": "bb5ccdfae4b64bfcc30c95d125477ca7d7fc8a3820da710598e0b770790811d0",
+      "output_hex": "48656c6c6f2c20776f726c64210a",
+      "production_refused": true,
+      "records": 5045,
+      "slots": [
+        2147533168,
+        2147533176,
+        2147533184,
+        2147533192,
+        2147533200,
+        2147533208,
+        2147533216,
+        2147533224,
+        2147533232,
+        2147533240,
+        2147533248,
+        2147533256,
+        2147533264,
+        2147533272
+      ],
+      "trace": "de14cb6d7364f336",
+      "verdict": "pass"
+    }
+  ],
+  "production_sha256": "ee177b3b5cb9a2e69beb94ebaddb3f0182458d1da9b2397f7b76261b7f54534d",
+  "scope": "candidate code generation only with the C checked by the locked production HELLO recipe, no HELLO adoption"
+}
