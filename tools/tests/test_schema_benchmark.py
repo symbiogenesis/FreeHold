@@ -22,7 +22,7 @@ def _hosted_only() -> None:
 
 def _routes() -> None:
     fixtures = benchmark._fixtures()
-    ensure(set(fixtures) == {"accepted", "rejected", "domain_fallback", "integral_float",
+    ensure(set(fixtures) == {"accepted", "rejected", "fractional_number", "domain_fallback", "integral_float",
                              "conversion_fallback", "schema_fallback"}, "missing comparison case")
     for name, (bound, value) in fixtures.items():
         benchmark._check_case(name, bound, value)
@@ -56,6 +56,14 @@ def _integer_oracle() -> None:
             ensure("diagnostics" in str(exc), "a different verdict must refuse comparison")
         else:
             raise AssertionError("adapter acceptance of an integral float was ignored")
+    bound, value = benchmark._fixtures()["rejected"]
+    with patch.object(type(bound.adapter), "is_valid", return_value=True):
+        try:
+            benchmark._check_case("rejected", bound, value)
+        except RuntimeError as exc:
+            ensure("boolean verdict" in str(exc), "wrong native decision must refuse comparison")
+        else:
+            raise AssertionError("a wrong boolean verdict escaped through correct diagnostics")
 
 
 def cases() -> list[Case]:

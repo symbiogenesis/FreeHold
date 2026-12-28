@@ -64,7 +64,8 @@ def _fixtures() -> dict[str, tuple[_Validators, object]]:
     return {
         "accepted": (bound, value),
         "rejected": (bound, value | {"names": ["alpha", "B", 3], "count": False}),
-        "domain_fallback": (bound, value | {"score": 3.5}),
+        "fractional_number": (bound, value | {"score": 3.5}),
+        "domain_fallback": (bound, value | {"score": float("inf")}),
         "integral_float": (bound, value | {"count": 3.0}),
         "conversion_fallback": (bound, value | {"note": "\ud800"}),
         "schema_fallback": (fallback, value),
@@ -83,12 +84,15 @@ def _check_case(name: str, bound: _Validators, value: object) -> None:
             route = "accepted" if compiled.is_valid(value) else "rejected"
         except UnicodeEncodeError:
             route = "conversion_fallback"
-    if route != ("domain_fallback" if name == "integral_float" else name):
+    expected = {"integral_float": "domain_fallback", "fractional_number": "accepted"}
+    if route != expected.get(name, name):
         raise RuntimeError(f"{name} used {route}")
     oracle = [(e.json_path, e.message) for e in bound.oracle.iter_errors(value)]
     actual = [(e.json_path, e.message) for e in bound.adapter.iter_errors(value)]
     if actual != oracle or bool(oracle) != (name in {"rejected", "integral_float"}):
         raise RuntimeError(f"{name} has unexpected diagnostics: {actual!r} vs {oracle!r}")
+    if bound.adapter.is_valid(value) != (not oracle):
+        raise RuntimeError(f"{name} boolean verdict disagrees with the Python oracle")
 
 
 def _compare(bound: _Validators, value: object) -> dict[str, object]:
