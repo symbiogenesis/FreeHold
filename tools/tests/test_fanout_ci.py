@@ -1119,25 +1119,52 @@ def _workflow_instrument_guards() -> None:
                f"an unguarded checkout must be refused ({fragment!r}): {found!r}")
 
 
+def _workflow_performance_suites() -> None:
+    host = (ROOT / ".github/workflows" / ci.HOST).read_text(encoding="utf-8")
+    ensure("performance_base" not in host and "archive_scan_benchmark" not in host,
+           "Host CI must leave comparisons to the performance workflow")
+    contents = (ROOT / ".github/workflows" / _PERFORMANCE).read_text(encoding="utf-8")
+    choices = contents.split("        options: [", 1)[1].split("]", 1)[0].split(", ")
+    compare = _workflow_jobs(contents)["compare"]
+    scopes = json.loads(compare.split("fromJSON('", 1)[1].split("')[inputs.suite]", 1)[0])
+    standard = ["checker", "runner", "schema", "proof-identity"]
+    ensure(set(choices) == set(scopes) and scopes == {
+        "standard": standard, "with-census": [*standard, "census"],
+        "checker": ["checker"], "profile-checker": ["checker"], "profile-census": ["census"],
+    }, "each choice must allocate the requested runners and keep native census opt-in")
+    for output, condition in (
+            ("checker.json", "matrix.scope == 'checker' && inputs.suite != 'profile-checker'"),
+            ("profiled-checker.json", "matrix.scope == 'checker' && inputs.suite != 'checker'"),
+            ("census.json", "matrix.scope == 'census' && inputs.suite == 'with-census'"),
+            ("census-profile.json", "matrix.scope == 'census' && inputs.suite == 'profile-census'")):
+        step, = (item for item in _step_texts(compare) if f"/performance/{output}" in item)
+        ensure(_step_values(step, "if") == ["${{ " + condition + " }}"],
+               f"{output} must run only for its selected comparison or profile")
+
+
 def _workflow_checkout_validation() -> None:
     scripts: dict[tuple[str, str], str] = {}
     for workflow, job in _DISPATCH_JOBS:
-        if workflow not in (ci.HOST, ci.GUEST):
+        if workflow == _CAMPAIGN:
             continue
         contents = (ROOT / ".github/workflows" / workflow).read_text(encoding="utf-8")
         checks = [step for step in _step_texts(_workflow_jobs(contents)[job])
                   if _step_values(step, "name") == [_GUARD]]
         ensure(len(checks) == 1, f"{workflow}'s {job} states one dispatch check")
         step = checks[0]
-        wanted = ["          REQUESTED_REVISION: ${{ inputs.revision || github.sha }}",
-                  "          DISPATCH_REF: ${{ github.ref }}",
+        wanted = ["          DISPATCH_REF: ${{ github.ref }}",
                   "          DISPATCH_MAIN_SHA: ${{ github.sha }}"]
-        if workflow == ci.HOST and job == "host-gates-shard":
-            wanted.append("          PERFORMANCE_BASE: ${{ inputs.performance_base }}")
-        elif workflow == ci.GUEST:
+        requested = "REQUESTED_REVISION: ${{ inputs.revision || github.sha }}"
+        if workflow == _PERFORMANCE:
+            ensure(f"\n  {requested}\n" in contents and "\n  PERFORMANCE_BASE: ${{ inputs.performance_base }}\n" in contents,
+                   "performance jobs share the requested revision and base with their guard")
+        else:
+            wanted.append("          " + requested)
+        if workflow == ci.GUEST:
             wanted.append("          READING_BASE: ${{ inputs.reading_base }}")
+        condition = [] if workflow == _PERFORMANCE else ["${{ github.event_name == 'workflow_dispatch' }}"]
         ensure(_step_values(step, "id") == ["dispatch"]
-               and _step_values(step, "if") == ["${{ github.event_name == 'workflow_dispatch' }}"]
+               and _step_values(step, "if") == condition
                and _step_values(step, "shell") == ["python"]
                and _step_values(step, "run") == ["|"]
                and not any(_step_values(step, key)
@@ -1152,6 +1179,8 @@ def _workflow_checkout_validation() -> None:
     ensure(bool(instrument), f"{INSTRUMENT}'s guard steps are read")
     with sandbox_tree({"README.md": "workflow fixture\n"}) as root:
         _fixture_identity(root)
+        _git(root, "commit", "--allow-empty", "-qm", "performance baseline")
+        baseline = _git(root, "rev-parse", "HEAD")
         _git(root, "commit", "--allow-empty", "-qm", "base")
         base = _git(root, "rev-parse", "HEAD")
         _git(root, "commit", "--allow-empty", "-qm", "advance main")
@@ -1194,7 +1223,8 @@ def _workflow_checkout_validation() -> None:
                  (base, base, advanced, "refs/heads/work/stranded", False))
         for checkout, requested, main, ref, passes in cases:
             for (workflow, job), script in scripts.items():
-                done = guard(script, checkout, requested, main, ref)
+                done = guard(script, checkout, requested, main, ref,
+                             performance_base=baseline if workflow == _PERFORMANCE else "")
                 ensure((done.returncode == 0) == passes,
                        f"{workflow}'s {job} checkout guard gave wrong verdict: {done.stderr}")
             for path, script in instrument:
@@ -1223,15 +1253,15 @@ def _workflow_checkout_validation() -> None:
                        f"reading base {reading_base!r} must be refused with {refusal!r}: "
                        f"{done.stderr}")
 
-        # Only the shard job takes a performance comparison base. Its actual guard
-        # accepts a proper ancestor and refuses malformed or unrelated bases.
-        host = scripts[ci.HOST, "host-gates-shard"]
+        # Every comparison requires a proper ancestor before any benchmark runs.
+        performance = scripts[_PERFORMANCE, "compare"]
         for checkout, performance_base, passes in (
                 (advanced, base, True), (advanced, advanced, False),
+                (advanced, "", False), (advanced, tag, False),
                 (advanced, base[:7], False), (advanced, "A" * 40, False),
                 (advanced, "f" * 40, False), (advanced, tree, False),
                 (advanced, sibling, False), (base, advanced, False)):
-            done = guard(host, checkout, checkout, advanced, "refs/heads/main",
+            done = guard(performance, checkout, checkout, advanced, "refs/heads/main",
                          performance_base=performance_base)
             ensure((done.returncode == 0) == passes,
                    f"performance base {performance_base!r} gave wrong verdict: {done.stderr}")
@@ -1293,6 +1323,9 @@ def _workflow_dispatch_checkout_keeps_history() -> None:
     guest = (ROOT / ".github/workflows" / ci.GUEST).read_text(encoding="utf-8")
     ensure(not _checkout_depth_faults(guest, "guest-gates"),
            "guest dispatches need full history for the ancestry and reading checks")
+    performance = (ROOT / ".github/workflows" / _PERFORMANCE).read_text(encoding="utf-8")
+    ensure(not _checkout_depth_faults(performance, "compare"),
+           "comparisons need the ancestry and historical tools")
 
 
 def _sparse_planning() -> None:
@@ -1327,13 +1360,14 @@ def _sparse_planning() -> None:
 
 # The step that checks a dispatched revision, and the conjunct each later step that runs
 # checked-out code after a failure states, in every job of each workflow that checks one:
-# Host CI, Guest CI and the boot signature target campaign.
+# Host CI, Guest CI, guardrail comparisons and the boot signature target campaign.
 _DISPATCH_CHECK = "Verify dispatched revision belongs to main"
 _DISPATCH_GUARD = "steps.dispatch.outcome != 'failure'"
 _CAMPAIGN = "boot-crypto-target.yml"
+_PERFORMANCE = "guardrail-performance.yml"
 _DISPATCH_JOBS = ((ci.HOST, "scope"), (ci.HOST, "host-gates-shard"),
                   (ci.HOST, "docs-checks"), (ci.HOST, "model-hooks"),
-                  (ci.GUEST, "guest-gates"), (_CAMPAIGN, "plan"),
+                  (ci.GUEST, "guest-gates"), (_PERFORMANCE, "compare"), (_CAMPAIGN, "plan"),
                   (_CAMPAIGN, "interface"), (_CAMPAIGN, "campaign"))
 
 
@@ -1439,7 +1473,7 @@ def _workflow_refused_dispatch() -> None:
     # failure also requires its job's check not to have failed, in every checking job.
     guard = f" && {_DISPATCH_GUARD}"
     check = "        id: dispatch\n"
-    named = {"scope": (), "docs-checks": (),
+    named = {"scope": (), "docs-checks": (), "compare": (),
              "host-gates-shard": ("Analyze workflows", "Report gate results"),
              "model-hooks": ("Model hooks",),
              "guest-gates": ("Model evidence", "Proof gate",
@@ -1560,6 +1594,7 @@ def cases() -> list[Case]:
             Case("workflow-host-aggregate-needs", _workflow_host_aggregate_needs),
             Case("workflow-gate-on-every-runner", _workflow_gate_on_every_runner),
             Case("workflow-runner-labels-any-style", _workflow_runner_labels_any_style),
+            Case("workflow-performance-suites", _workflow_performance_suites),
             Case("workflow-checkout-validation", _workflow_checkout_validation),
             Case("workflow-dispatch-checkout-keeps-history",
                  _workflow_dispatch_checkout_keeps_history),

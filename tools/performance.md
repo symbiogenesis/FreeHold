@@ -117,13 +117,12 @@ become a cached absence verdict. The archive remains in the audit's scope.
 Hosted gate timings record bytecode and sandbox phases beside the baseline, cases
 and repair path. The selftest checkpoints completed and active work so timeout
 reports preserve progress without claiming a verdict. Complete timing runs and
-benchmarks stay on CI. Host CI's optional `performance_base` dispatch input runs
-[paired checker measurements](ci/archive_scan_benchmark.py) on Ubuntu: baseline
-tools from that proper ancestor and candidate tools read the same indexed candidate
-corpus in fresh processes, with two alternating repetitions each. The retained
-artifact compares entire reports and records group and process time. It establishes
-an improvement only for its named source revisions and corpus; separate historical
-runner timings do not establish a paired speedup.
+benchmarks stay on CI. For [paired checker measurements](ci/archive_scan_benchmark.py)
+alone, select `suite: checker` in the [performance workflow](../.github/workflows/guardrail-performance.yml).
+Baseline and candidate tools read the same indexed candidate corpus on one Ubuntu
+runner in fresh processes, with two alternating repetitions each. The retained
+artifact compares entire reports and records group and process time. An improvement
+applies only to those source revisions and that corpus.
 
 The behavioral tests cover
 [source snapshots](tests/test_gallina.py),
@@ -202,19 +201,21 @@ with separate reports and actual-byte assertions. All five full repair checks
 remain. Proof-context snapshots hash each distinct loaded library path once and
 read it afresh at the next snapshot.
 
-The [hosted comparison workflow](../.github/workflows/guardrail-performance.yml)
-compares baseline and candidate tools against the same indexed corpus in fresh
-processes, with alternating repetitions. Its checker, runner and installed proof
-context jobs record equal outputs, elapsed time and peak memory; the proof job
-also runs the existing bounded native cache controls. Native census replay is an
-explicit selection requiring complete retained inputs. These jobs supply no Host
-or Guest CI verdict and do not replace either workflow's handoff.
+Dispatch [guardrail-performance](../.github/workflows/guardrail-performance.yml)
+on `main`. Set `revision` to a full commit SHA on `main` or leave it empty for the
+dispatch commit. Set `performance_base` to a proper ancestor's full commit SHA.
+The default `standard` suite compares the checker, runner, schema adapter and
+installed proof context. Select `with-census` to include native census replay
+when the complete retained inputs are available.
+
+The checker, runner and installed proof context jobs record equal outputs,
+elapsed time and peak memory. The proof job also runs the bounded native
+cache controls. Host and Guest CI supply their own verdicts.
 Checker and proof-context RSS figures describe their worker process, not the sum
 of its descendants or the full kernel check's residency.
-After the unprofiled checker pairs, a separate candidate-only profiler run retains
-diagnostic call costs. Its overhead supplies no baseline/candidate timing evidence.
-Select `profile_only` for checker diagnostics alone. Select both `profile_only`
-and `census` to sample one candidate census replay instead. The
+The `standard` and `with-census` suites profile the candidate separately after
+the unprofiled checker pairs. Select `profile-checker` for checker diagnostics
+alone or `profile-census` to sample one candidate census replay. The
 [controller](ci/census_benchmark.py#compare) requires complete retained controls
 before expanding either dataset. It authenticates both datasets and launches
 the same worker under [Python's sampling profiler](https://docs.python.org/3.15/library/profiling.sampling.html).
