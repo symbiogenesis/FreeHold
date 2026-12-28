@@ -602,7 +602,7 @@
         },
         {
           "path": "tools/vos/compiler_component.py",
-          "sha256": "b28970677b01afa845c0bd5d3a5bf8a0c1e26c1c39c545b6384704392cacdcb3"
+          "sha256": "804e989a323bab5385576c69830735018d85e1ad38edd9813d9fc815a7e7f6a4"
         },
         {
           "path": "tools/vos/compiler_diff.py",
@@ -879,7 +879,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/copy-service.json",
-        "sha256": "40f78cd4b6e793cfff2cc720bd5111e6f91455bb05dde7c5f8d509756706b8b5"
+        "sha256": "9db079cece3141f0905be00f5f30a3e4c87bc5ea9aba3ce710a01bb13cae0ad2"
       },
       "artifact_slot": "copy-service-artifact",
       "entry": null,
@@ -1046,7 +1046,7 @@
         },
         {
           "path": "tools/vos/compiler_component.py",
-          "sha256": "b28970677b01afa845c0bd5d3a5bf8a0c1e26c1c39c545b6384704392cacdcb3"
+          "sha256": "804e989a323bab5385576c69830735018d85e1ad38edd9813d9fc815a7e7f6a4"
         },
         {
           "path": "tools/vos/compiler_diff.py",
@@ -1363,7 +1363,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/composer.json",
-        "sha256": "60324cc93f314808184ebded963e429eccd73f7f29337cffe972685606ed6d58"
+        "sha256": "f886cadbeaa8b7ba056f0c3ff703f741c2c8ed62e1823325d3359cb83f4de503"
       },
       "artifact_slot": "composer-artifact",
       "entry": null,

@@ -152,7 +152,7 @@
     },
     {
       "path": "tools/vos/compiler_component.py",
-      "sha256": "b28970677b01afa845c0bd5d3a5bf8a0c1e26c1c39c545b6384704392cacdcb3"
+      "sha256": "804e989a323bab5385576c69830735018d85e1ad38edd9813d9fc815a7e7f6a4"
     },
     {
       "path": "tools/vos/compiler_diff.py",
