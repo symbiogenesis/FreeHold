@@ -92,7 +92,8 @@ class Progress:
                 return
             with self.lock:
                 # The completion can arrive before its start on the other channel.
-                if self.units[name].get("status") == "queued":
+                # Nested runner fixtures can emit starts outside this shard.
+                if name in self.units and self.units[name].get("status") == "queued":
                     self.units[name].update(status="running", at=at)
                     self.running[name] = started
                     self._checkpoint()
