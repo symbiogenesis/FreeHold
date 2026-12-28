@@ -60,9 +60,16 @@ def check_export(export: str, metadata: str, candidate: bool) -> None:
 
 def replay_input(root: Path) -> Path:
     """Recover the successful candidate export at its recorded digest."""
-    switch, steps = recipe(True)
+    switch, _ = recipe(True)
     record = json.loads((root / f"{switch}.json").read_bytes(), object_pairs_hook=jsonutil.unique_object)
     export = root / f"{switch}.export"
+    verify_candidate(root, record, export)
+    return export
+
+
+def verify_candidate(root: Path, record: object, export: Path) -> None:
+    """Bind the build's recipe and repository identities to the actual candidate export."""
+    switch, steps = recipe(True)
     repositories = opam_client.frozen_manifest(root / "opam-repositories", REPOSITORIES)
     if (not isinstance(record, dict) or record.get("schema") != 1 or record.get("candidate") is not True
             or record.get("opam_sha256") not in {digest for _, digest in opam_client.OPAM_HASHES.values()}
@@ -70,7 +77,47 @@ def replay_input(root: Path) -> Path:
             or record.get("switch") != switch or record.get("recipe") != [list(step) for step in steps]
             or record.get("export_sha256") != receipts.digest(export)):
         raise ValueError("candidate export differs from its build receipt")
-    return export
+
+
+def _client(binary: Path, opam: Path) -> None:
+    opam_client.install(binary, platform.machine())
+    jobs = env.worker_jobs(2048, label="oracle")
+    for key in ("OPAMSWITCH", "OPAM_SWITCH_PREFIX", "OPAMFAKE", "OPAMDRYRUN"):
+        os.environ.pop(key, None)
+    os.environ.update(OPAMROOT=str(opam), OPAMJOBS=str(jobs), OPAMYES="1",
+                      PATH=str(binary.parent) + os.pathsep + os.environ.get("PATH", ""))
+
+
+def _export(switch: str, path: Path) -> tuple[str, ...]:
+    return ("opam", "switch", "export", "--full", "--freeze", f"--switch={switch}", str(path))
+
+
+def projected_replay(root: Path) -> None:
+    """Resolve the build recipe in isolation, then import its proposed lock from scratch.
+
+    Only the [hosted join](wasm_oracle_qualification.py#join) can establish that this
+    input equals the independent real build's export on the same architecture.
+    """
+    switch, steps = recipe(True)
+    export = root / f"{switch}.export"
+    replay = root / "replay"
+    if export.exists() or export.is_symlink() or replay.exists() or replay.is_symlink():
+        raise ValueError("projected replay needs a fresh input and an empty root")
+    with (TemporaryDirectory(dir=root, prefix="resolve-") as directory,
+          (root / "projection.log").open("w", encoding="utf-8") as log):
+        scratch = Path(directory)
+        opam = scratch / "opam"
+        original_path = os.environ["PATH"]
+        try:
+            _client(scratch / "bin/opam", opam)
+            guest.initialize_repositories(opam, log, scratch / "opam-repositories", REPOSITORIES)
+            for step in steps:
+                guest.run((*step, "--fake"), log)
+            guest.run(_export(switch, export), log, declining=True)
+        finally:
+            os.environ["PATH"] = original_path
+            os.environ.pop("OPAMROOT", None)
+    native(guest.prepare_root(replay), True, export)
 
 
 def native(root: Path, candidate: bool, replay: Path | None = None) -> None:
@@ -86,19 +133,13 @@ def native(root: Path, candidate: bool, replay: Path | None = None) -> None:
     export = root / f"{switch}.export"
     for path in (activation, receipt, export):
         path.unlink(missing_ok=True)
-    opam_client.install(binary, platform.machine())
-    jobs = env.worker_jobs(2048, label="oracle")
-    os.environ.pop("OPAMSWITCH", None)
-    os.environ.pop("OPAM_SWITCH_PREFIX", None)
-    os.environ.update(OPAMROOT=str(opam), OPAMJOBS=str(jobs), OPAMYES="1",
-                      PATH=str(binary.parent) + os.pathsep + os.environ.get("PATH", ""))
+    _client(binary, opam)
     with (root / f"{switch}.log").open("w", encoding="utf-8") as log:
         how, repositories = guest.initialize_repositories(opam, log, root / "opam-repositories",
                                                          REPOSITORIES)
         oracle_archives.prepare(opam / "download-cache", root / "opam-repositories")
         guest.install_switch(steps, log)
-        guest.run(("opam", "switch", "export", "--full", "--freeze", f"--switch={switch}",
-                   str(export)), log, declining=True)
+        guest.run(_export(switch, export), log, declining=True)
     metadata = (opam / switch / ".opam-switch/packages"
                 / f"rocq-certirocq.{gallina.CERTIROCQ_VERSION}" / "opam")
     if snapshot is not None and input_digest != receipts.digest(snapshot):
@@ -162,6 +203,8 @@ def main(argv: list[str] | None = None) -> int:
     modes.add_argument("--docker", action="store_true", help="build the amd64 image with the qualified lock")
     modes.add_argument("--candidate", action="store_true", help="build the isolated Q45 candidate")
     modes.add_argument("--replay-candidate", action="store_true", help="re-import and compare a candidate export")
+    modes.add_argument("--projected-replay", action="store_true",
+                       help="import a proposed candidate lock pending hosted comparison with the real build")
     args = parser.parse_args(argv)
     if sys.platform != "linux":
         print("FAIL run the oracle bootstrap in the Linux guest", file=sys.stderr)
@@ -174,6 +217,8 @@ def main(argv: list[str] | None = None) -> int:
             elif args.replay_candidate:
                 export = replay_input(root)
                 native(guest.prepare_root(root / "replay"), True, export)
+            elif args.projected_replay:
+                projected_replay(root)
             else:
                 native(root, args.candidate)
     except (OSError, ValueError, subprocess.SubprocessError, tarfile.TarError) as error:

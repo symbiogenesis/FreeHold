@@ -13,7 +13,7 @@ from ci import bootstrap_oracle as bootstrap
 from ci import wasm_oracle_qualification as oracle
 from tests.harness import TOOLS, Case, ensure
 from vos import compiler_component as component
-from vos import gallina, opam_client, proofaudit, receipts
+from vos import gallina, opam_client, proofaudit, receipts, yamlutil
 
 _REVISION = "1" * 40
 _REPO = "https://github.com/owner/repo"
@@ -94,12 +94,18 @@ def _consumers() -> None:
 def _stage(folder: Path, stage: str, machine: str, export: bytes = b"candidate") -> None:
     vectors = folder / "vectors"
     (vectors / "producer").mkdir(parents=True, exist_ok=True)
-    switch = bootstrap.recipe(stage != "qualified")[0]
+    root = folder.parent / "oracle-tools"
+    switch, commands = bootstrap.recipe(stage != "qualified")
+    if stage == "replay":
+        (folder / "replay.export").write_bytes(export)
+        commands = bootstrap.recipe(True, root / f"{switch}.export")[1]
+        root /= "replay"
     (folder / "switch.export").write_bytes(export)
     digest = receipts.digest(folder / "switch.export")
     lock = receipts.digest(bootstrap.LOCK) if stage == "qualified" else digest if stage == "replay" else None
     receipts.write(folder / "switch.json", {
         "schema": 1, "switch": switch, "action": "created", "candidate": stage != "qualified",
+        "recipe": commands, "repositories": opam_client.frozen_manifest(root / "opam-repositories", bootstrap.REPOSITORIES),
         "installed_recipe_sha256": digest,
         "export_sha256": digest, "lock_sha256": lock, "opam_sha256": opam_client.OPAM_HASHES[machine][1]})
     receipts.write(folder / "consumers.json", {"symbols": {"demo": []}, "kernel_axioms": ["Core.f"]})
@@ -166,11 +172,48 @@ def _join() -> None:
         _stage(replay, "replay", "aarch64", b"other")
         _refuse(lambda: oracle.join(incoming, _REVISION, _RUN), "independent replay")
         _stage(replay, "replay", "aarch64")
+        (replay / "replay.export").write_bytes(b"different input")
+        _refuse(lambda: oracle.join(incoming, _REVISION, _RUN), "replay input")
+        _stage(replay, "replay", "aarch64")
+        for stage in ("candidate", "replay"):
+            folder = incoming / f"oracle-{stage}-ARM64"
+            reason = "build receipt" if stage == "candidate" else "replay recipe"
+            for field in ("recipe", "repositories"):
+                row = oracle.read(folder / "switch.json")
+                row[field].pop()
+                receipts.write(folder / "switch.json", row)
+                receipts.write(folder / "stage.json", oracle.stage_record(folder, stage, "aarch64", _REVISION, _RUN, 1))
+                _refuse(lambda: oracle.join(incoming, _REVISION, _RUN), reason)
+                _stage(folder, stage, "aarch64")
+        _stage(replay, "replay", "aarch64")
         receipts.write(replay / "consumers.json", {"symbols": {"demo": ["Extra.axiom"]}, "kernel_axioms": []})
         receipts.write(replay / "stage.json", oracle.stage_record(replay, "replay", "aarch64", _REVISION, _RUN, 1))
         _refuse(lambda: oracle.join(incoming, _REVISION, _RUN), "assumptions")
         _stage(replay, "replay", "x86_64")
         _refuse(lambda: oracle.join(incoming, _REVISION, _RUN), "switch identity")
+
+
+def _workflow() -> None:
+    def fields(node: yamlutil.Node) -> dict[str, yamlutil.Node]:
+        if not isinstance(node, yamlutil.MappingNode):
+            raise TypeError("expected a workflow mapping")
+        return yamlutil.fields(node)
+
+    source = (TOOLS.parent / ".github/workflows/wasm-oracle-qualification.yml").read_text(encoding="utf-8")
+    jobs = fields(fields(yamlutil.read(source))["jobs"])
+    matrix_job = fields(jobs["fresh"])
+    strategy = fields(matrix_job["strategy"])
+    matrix = fields(strategy["matrix"])
+    ensure("needs" not in matrix_job and set(jobs) == {"fresh", "join", "docker"}
+           and fields(jobs["join"])["needs"].value == "fresh" and strategy["fail-fast"].value == "false",
+           "the join needs all independent fresh installations")
+    for key, expected in (("runner", ["ubuntu-26.04", "ubuntu-26.04-arm"]), ("stage", list(oracle.STAGES))):
+        values = matrix[key]
+        ensure(isinstance(values, yamlutil.SequenceNode) and [item.value for item in values.value] == expected,
+               f"incomplete oracle matrix {key}")
+    ensure(oracle.STAGES["replay"] == ("--projected-replay",) and "evidence/*.export" in source
+           and "continue-on-error" not in source and 'wasm_oracle_qualification.py --stage "$STAGE"' in source,
+           "the replay must run the same checks and retain the input and output locks")
 
 
 def _vector_evidence() -> None:
@@ -313,6 +356,7 @@ def _target_driver() -> None:
 def cases() -> list[Case]:
     return [Case("independent kernel and both scalar engines distinguish failure and refusal", _consumers),
             Case("oracle joins require an exact replay and unchanged assumptions on both hosts", _join),
+            Case("both replay imports start beside the candidate builds", _workflow),
             Case("engine comparison redecodes both vectors and checks controls", _vector_evidence),
             Case("paired timings, imported memory and native application controls are mandatory", _hosted_controls),
             Case("complete model snapshot matches the run and architecture", _snapshot),

@@ -108,6 +108,64 @@ def _private_replay() -> None:
         _refuse(lambda: oracle.replay_input(root), "differs from its build receipt")
 
 
+def _projected_replay() -> None:
+    switch, steps = oracle.recipe(True)
+    planned: list[tuple[str, ...]] = []
+    roots: list[Path] = []
+
+    def initialize(opam: Path, log: IO[str], sources: Path, names: tuple[str, ...]
+                   ) -> tuple[str, list[dict[str, str]]]:
+        ensure(opam == Path(os.environ["OPAMROOT"]) and not opam.exists()
+               and sources == opam.parent / "opam-repositories" and not sources.exists()
+               and names == opam_client.ROCQ_REPOSITORIES, "each root needs independent metadata")
+        ensure("OPAMFAKE" not in os.environ and "OPAMDRYRUN" not in os.environ,
+               "ambient simulation options leaked into opam")
+        if roots:
+            ensure(not roots[0].parent.exists() and str(roots[0].parent) not in os.environ["PATH"],
+                   "the planner must be gone before the real installation")
+        roots.append(opam)
+        opam.mkdir()
+        return "created", opam_client.frozen_manifest(sources, names)
+
+    def run(argv: tuple[str, ...], log: IO[str], *, declining: bool = False) -> None:
+        if "--fake" in argv:
+            ensure(len(roots) == 1, "only the disposable root may use --fake")
+            planned.append(argv)
+            return
+        ensure(declining and argv[:5] == ("opam", "switch", "export", "--full", "--freeze"),
+               "the planner and real switch both require full frozen exports")
+        Path(argv[-1]).write_bytes(_candidate().encode())
+        if len(roots) == 2:
+            metadata = roots[1] / switch / ".opam-switch/packages" / f"rocq-certirocq.{gallina.CERTIROCQ_VERSION}"
+            metadata.mkdir(parents=True)
+            (metadata / "opam").write_bytes(_METADATA.encode())
+
+    with (tempfile.TemporaryDirectory() as scratch, patch.dict(os.environ, OPAMFAKE="true", OPAMDRYRUN="1"),
+          patch.object(oracle.env, "worker_jobs", return_value=1),
+          patch.object(opam_client, "install", side_effect=_install),
+          patch.object(oracle_archives, "prepare") as archives,
+          patch.object(oracle.guest, "prepare_root", side_effect=oracle.guest.claim_root),
+          patch.object(oracle.guest, "initialize_repositories", side_effect=initialize),
+          patch.object(oracle.guest, "install_switch") as install,
+          patch.object(oracle.guest, "run", side_effect=run)):
+        root = Path(scratch)
+        source = root / f"{switch}.export"
+        oracle.projected_replay(root)
+        ensure(planned == [(*step, "--fake") for step in steps], "planner altered the candidate recipe")
+        archives.assert_called_once_with(roots[1] / "download-cache", root / "replay/opam-repositories")
+        ensure(install.call_count == 1 and install.call_args.args[0] == oracle.recipe(True, source)[1],
+               "the replay must perform a real empty-switch import")
+        ensure((root / f"replay/{switch}.json").is_file() and not (root / f"{switch}.json").exists(),
+               "only the real import may publish an installation receipt")
+        _refuse(lambda: oracle.projected_replay(root), "fresh input")
+        failed = root / "failed"
+        failed.mkdir()
+        roots.clear()
+        with patch.object(oracle.guest, "run", side_effect=ValueError("resolver failed")):
+            _refuse(lambda: oracle.projected_replay(failed), "resolver failed")
+        ensure(not roots[0].parent.exists() and install.call_count == 1, "failed plan reached the real import")
+
+
 def _archive_recovery() -> None:
     def archive(directory: str) -> bytes:
         output = io.BytesIO()
@@ -208,4 +266,5 @@ def cases() -> list[Case]:
     return [Case("qualified lock and candidate provenance stay separate", _boundaries),
             Case("restore only byte-exact frozen archives", _archive_recovery),
             Case("candidate clean import compares full exports", _private_replay),
+            Case("disposable opam resolution precedes a separate real import", _projected_replay),
             Case("Docker receives the authenticated amd64 bundle", _docker_transfer)]
