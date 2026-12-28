@@ -3,7 +3,7 @@
 name = "freehold-tools"
 version = "0"
 requires-python = "==3.15.3"
-dependencies = ["filelock==4.7.0", "jsonschema", "jsonschema-rs==0.67.0", "markdown-it-py==4.4.0", "referencing==0.37.0", "ruamel.yaml==0.19.1"]
+dependencies = ["filelock==4.7.0", "jsonschema", "jsonschema-rs==0.68.0", "markdown-it-py==4.4.0", "referencing==0.37.0", "ruamel.yaml==0.19.1"]
 
 [dependency-groups]
 dev = ["ty==1.5.0", "ruff==0.17.8", "hypothesis==6.178.0"]
@@ -18,3 +18,5 @@ python-downloads = "never"
 no-build = true
 # The release cooldown; tools/README.md gives the policy.
 exclude-newer = "3 days"
+# One-time exception for the reviewed 0.68.0 files. Remove on the next refresh.
+exclude-newer-package = { jsonschema-rs = "2026-12-27T22:38:00Z" }

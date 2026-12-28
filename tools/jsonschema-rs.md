@@ -18,7 +18,7 @@ format assertions. The strict adapter's Python fallback uses `jsonschema`
 draft, including its handling of whole-valued floats. Both readers resolve
 references offline.
 
-| Boundary | Raw Rust 0.67.0 | FreeHold strict adapter |
+| Boundary | Raw Rust 0.68.0 | FreeHold strict adapter |
 | --- | --- | --- |
 | `type: integer` with `1.0` or `1e0` | Accepts whole-valued floats | Requires an exact decoded `int`. |
 | `multipleOf: 0.1` | Accepts `0.3` and `0.5`, rejects `0.35` | Accepts `0.5` and rejects both `0.3` and `0.35` under Python binary float arithmetic. |
@@ -40,7 +40,7 @@ numbers as integers and recommends ECMAScript regex syntax. FreeHold's typed
 readers rely on the decoded integer and Python regex policies above. The
 focused controls also cover local references, evaluated properties and items,
 and large integers. [Draft validation vocabulary](https://json-schema.org/draft/2020-12/draft-bhutton-json-schema-validation-01) ·
-[Pinned binding](https://pypi.org/project/jsonschema-rs/0.67.0/)
+[Pinned binding](https://pypi.org/project/jsonschema-rs/0.68.0/)
 
 ## Rust-only qualification
 
@@ -67,16 +67,20 @@ when qualifying its replacement.
 
 ## Published wheel evidence
 
-For 0.67.0, locked CPython 3.15 dry runs with all dependency groups and
-source builds disabled resolved on Windows and glibc Linux, each on x86-64
-and ARM64. These were cross-platform resolution checks. The
-[package policy](pyproject.toml) requires a published wheel.
+The [manifest](pyproject.toml) grants 0.68.0 a one-time release cutoff.
+Remove the package override on the next refresh. The three-day cooldown
+continues to apply to other packages.
 
-The downloaded `cp310-abi3` wheels for those targets matched the SHA-256
-digests in the [lock](uv.lock) and the [PyPI publish attestations](https://pypi.org/project/jsonschema-rs/0.67.0/#files).
+Locked, wheel-only CPython 3.15.3 dry runs resolved the default groups on
+Windows and glibc Linux, each on x86-64 and ARM64. All groups resolved on
+both Linux targets and Windows x86-64. The optional model group's `typos`
+pin lacks a Windows ARM64 wheel. These are cross-platform resolution checks.
+
+The downloaded 0.68.0 `cp310-abi3` wheels for those targets matched the SHA-256
+digests in the [lock](uv.lock) and the [PyPI publish attestations](https://pypi.org/project/jsonschema-rs/0.68.0/#files).
 Each signature verified with its embedded certificate key. The certificates name
-the [release workflow](https://github.com/Stranger6667/jsonschema/blob/e7864429590c5c1071d67d24577160928c09963a/.github/workflows/python-release.yml)
-at `python-v0.67.0` and the reviewed commit `e7864429590c5c1071d67d24577160928c09963a`.
+the [release workflow](https://github.com/Stranger6667/jsonschema/blob/3694fa1551a1a4cf0a4e9b56487dc239e4efdf23/.github/workflows/python-release.yml)
+at `python-v0.68.0` and the reviewed commit `3694fa1551a1a4cf0a4e9b56487dc239e4efdf23`.
 The [publish predicate](https://docs.pypi.org/attestations/publish/v1/) identifies
 the uploader. Independent certificate-chain and transparency-log verification
 and reproducible builds remain outside this check.
