@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Run a CertiRocq scalar or complete Boolean vector with the optional Wasmtime wheel."""
+"""Run a CertiRocq scalar or complete Boolean vector with the locked Wasmtime wheel."""
 
 import argparse
 import importlib
@@ -35,7 +35,7 @@ def identity() -> dict[str, str]:
     pyversion.require_supported(ROOT)
     machine = platform.machine()
     if sys.platform != "linux" or machine not in _BINDINGS:
-        raise ValueError("the Wasmtime trial requires Linux aarch64 or x86_64")
+        raise ValueError("the Wasmtime oracle requires Linux aarch64 or x86_64")
     lock = ROOT / "tools/uv.lock"
     packages = tomllib.loads(lock.read_text(encoding="utf-8"))["package"]
     (release,) = (p for p in packages if p["name"] == "wasmtime")
@@ -43,7 +43,7 @@ def identity() -> dict[str, str]:
                 and w["url"].endswith(f"_{machine}.whl"))
     spec = importlib.util.find_spec("wasmtime")
     if spec is None or spec.origin is None or importlib.metadata.version("wasmtime") != release["version"]:
-        raise ValueError("install the locked optional wasm group")
+        raise ValueError("run the oracle with uv run --project tools --locked --group wasm")
     package = Path(spec.origin).parent
     digest = wasm_oracle.binding_digest(package)
     if Path(spec.origin) != package / "__init__.py" or digest != _BINDINGS[machine]:
@@ -135,7 +135,7 @@ def main() -> int:
 
         stack = resource.getrlimit(resource.RLIMIT_STACK)[0]
         if stack != resource.RLIM_INFINITY and stack < _STACK + _MIB:
-            raise ValueError("insufficient host stack for the bounded Wasm trial")
+            raise ValueError("insufficient host stack for the bounded Wasm oracle")
         soft, hard = resource.getrlimit(resource.RLIMIT_AS)
         if soft == resource.RLIM_INFINITY or soft > 4096 * _MIB:
             resource.setrlimit(resource.RLIMIT_AS, (4096 * _MIB, hard))
@@ -167,5 +167,5 @@ if __name__ == "__main__":
     try:
         raise SystemExit(main())
     except (ImportError, KeyError, OSError, ValueError, TypeError) as error:
-        print(f"Wasmtime trial failed: {error}", file=sys.stderr)
+        print(f"Wasmtime oracle failed: {error}", file=sys.stderr)
         raise SystemExit(1) from error

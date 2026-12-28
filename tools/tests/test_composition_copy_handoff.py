@@ -108,9 +108,10 @@ def _compiler() -> None:
         product.QUALIFIED_ACTIVATION_SHA256)
     receipt = (target["compiler_provenance"], target["compiler_receipts_sha256"])
     run = partial(handoff._qualified, root, {}, Path("ccomp"))
-    with (patch.object(compiler_provenance, "read", return_value=receipt),
+    with (patch.object(compiler_provenance, "read", return_value=receipt) as read,
           patch.object(copy_package, "_target_inputs", return_value=([], target["compiler_inputs_sha256"]))):
         run(target)
+        read.assert_called_once_with(Path("ccomp"), compiler_provenance.q39_lock(root))
         for key, phrase in (("compiler_provenance", "qualified"),
                             ("compiler_receipts_sha256", "receipts"), ("compiler_inputs_sha256", "inputs")):
             _refused(partial(run, {**target, key: {}}), phrase)

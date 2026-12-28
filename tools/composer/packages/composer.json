@@ -160,7 +160,7 @@
     },
     {
       "path": "tools/vos/compiler_provenance.py",
-      "sha256": "f4d823746bb200d3ac0728f31dc4f08f8e8f7d6f6c793f80cf3730775de746f8"
+      "sha256": "d0f76a676085453f62390e551a23908b4a4a0182c81c3d184e52fa51e9a4cfcb"
     },
     {
       "path": "tools/vos/compose.py",
@@ -168,7 +168,7 @@
     },
     {
       "path": "tools/vos/composition_copy.py",
-      "sha256": "198c9d1571ba7017a99e481fcdee1671d1389625c8a4eb2e37de51ccb469e905"
+      "sha256": "7c85d8ee11d789279a14faf7a1cc532e54e12d27db13b72557721627d9ec79be"
     },
     {
       "path": "tools/vos/composition_copy_activation.py",
@@ -176,7 +176,7 @@
     },
     {
       "path": "tools/vos/composition_copy_handoff.py",
-      "sha256": "568b525e3d276684166b7701ca1221e4a4c75cba721effd0ba989ee676205f89"
+      "sha256": "253b244e4c7f1a00b71b3f3d2d12675b0654b560f040cb9b6d68e1edbf32d5ba"
     },
     {
       "path": "tools/vos/composition_copy_install.py",
@@ -228,7 +228,7 @@
     },
     {
       "path": "tools/vos/copy_package.py",
-      "sha256": "c49e8353a8a968b905494eda0f426305eaf94c9e5d4a8a9216372a578253e8d4"
+      "sha256": "0b3509a8165c857a13159370ce955ec025792ac5bad351d1094e58ab7f82cb02"
     },
     {
       "path": "tools/vos/copy_package_sources.py",

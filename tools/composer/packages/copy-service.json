@@ -168,7 +168,7 @@
     },
     {
       "path": "tools/vos/compiler_provenance.py",
-      "sha256": "f4d823746bb200d3ac0728f31dc4f08f8e8f7d6f6c793f80cf3730775de746f8"
+      "sha256": "d0f76a676085453f62390e551a23908b4a4a0182c81c3d184e52fa51e9a4cfcb"
     },
     {
       "path": "tools/vos/compose.py",
@@ -200,7 +200,7 @@
     },
     {
       "path": "tools/vos/copy_package.py",
-      "sha256": "c49e8353a8a968b905494eda0f426305eaf94c9e5d4a8a9216372a578253e8d4"
+      "sha256": "0b3509a8165c857a13159370ce955ec025792ac5bad351d1094e58ab7f82cb02"
     },
     {
       "path": "tools/vos/copy_package_sources.py",

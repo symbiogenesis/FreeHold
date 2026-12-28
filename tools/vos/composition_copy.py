@@ -438,7 +438,7 @@ def export_qualified(root: Path, prepared: Path, target: Path, *,
             or record["assembly_sha256"] != production.digest(raw)
             or record["installed_entry_set"] is not None or record["production_admission"] is not False):
         raise production.CompositionError("qualified copy target record does not bind the standalone stream")
-    lock = root / compiler_provenance.LOCK
+    lock = compiler_provenance.q39_lock(root)
     _capture(inputs, lock)
     producer = compiler_provenance.portable(record["compiler_provenance"], lock)
     if not any(item["passed"] is True and all(item[key] == producer[key] for key in (
