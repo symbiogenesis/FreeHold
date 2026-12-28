@@ -131,7 +131,7 @@ IMPORTED_FORMAT_PACKAGE = "core/include/cva6_cheri_pkg.sv"
 
 SUBSTITUTIONS: tuple[Substitution, ...] = (
     Substitution(imported=(IMPORTED_FORMAT_PACKAGE,), authored=ADAPTER_PACKAGE,
-                 requires=(FORMAT_PACKAGE, WIDTH_PACKAGE)),
+                 requires=(socmap.ARTIFACT, FORMAT_PACKAGE, WIDTH_PACKAGE)),
 )
 
 # The [flat port trial](../../../docs/hardware/core-port-contract.md#cache-free-core-elaboration-trial)
@@ -768,7 +768,7 @@ def cmd_widthcheck(_args: argparse.Namespace) -> int:
     """Execute the frozen transport-width and exhaustive store-lane bit checks."""
     root = find_root()
     work = _equiv_dir(env.load()) / "scalar-width"
-    sources = (FORMAT_PACKAGE, WIDTH_PACKAGE, ADAPTER_PACKAGE,
+    sources = (socmap.ARTIFACT, FORMAT_PACKAGE, WIDTH_PACKAGE, ADAPTER_PACKAGE,
                "tools/cheri-equiv/vos_scalar_width_tb.sv")
     return _run_bench(root, work, sources, top="vos_scalar_width_tb", name="widthcheck")
 
@@ -791,7 +791,7 @@ def cmd_scalarcheck(_args: argparse.Namespace) -> int:
     # Only these units and their packages are needed. Imported packages have
     # existing diagnostics. Apply the same width policy as core elaboration.
     needed = {"config_pkg.sv", Path(provenance.CONFIG).name, "riscv_pkg.sv",
-              *(Path(name).name for name in (FORMAT_PACKAGE, WIDTH_PACKAGE, ADAPTER_PACKAGE)),
+              *(Path(name).name for name in (socmap.ARTIFACT, FORMAT_PACKAGE, WIDTH_PACKAGE, ADAPTER_PACKAGE)),
               "ariane_pkg.sv", "build_config_pkg.sv", "branch_unit.sv", "cheri_unit.sv", "decoder.sv"}
     units = tuple(line for line in staged.lines if Path(line).name in needed)
     if Counter(Path(line).name for line in units) != Counter(needed):
@@ -1089,7 +1089,7 @@ def _elaborate(binary: str, root: Path, files: FileList, ast: Path,
 
 def _execution_inputs(root: Path, sources: tuple[str, ...]) -> dict[str, object]:
     """Identify the selected trees, curated sources and ABI of the simulated core."""
-    owners = (*sources, FORMAT_PACKAGE, ADAPTER_PACKAGE, WIDTH_PACKAGE, provenance.CONFIG,
+    owners = (*sources, socmap.ARTIFACT, FORMAT_PACKAGE, ADAPTER_PACKAGE, WIDTH_PACKAGE, provenance.CONFIG,
               FLAT_PORT.authored, rtl_width.REGISTRY, "tools/vos/rtl_width.py",
               "tools/vos/cli/rtl.py", "tools/vos/rtl_execution.py", "tools/vos/rtltrace.py",
               "tools/vos/capability_traffic.py", "tools/vos/capability_observer.py",
@@ -1140,7 +1140,8 @@ def _scalar_run(args: argparse.Namespace) -> int:
     work = _equiv_dir(lane) / "scalar-run"
     top = "vos_scalar_core_tb"
     bench = f"tools/cheri-equiv/{top}.sv"
-    sources = (*GENERATED, *DEVICE_SOURCES, *SRAM_SOURCES, SCALAR_BUS,
+    # The staged core already includes the physical map for store classification.
+    sources = (*(name for name in GENERATED if name != socmap.ARTIFACT), *DEVICE_SOURCES, *SRAM_SOURCES, SCALAR_BUS,
                "tools/rvfi-harness/vos_rvfi_frame_v2_pkg.sv",
                "tools/rvfi-harness/vos_rvfi_frame_v2.sv",
                "tools/rvfi-harness/vos_rvfi_gpr_probe.sv", bench)
@@ -1232,7 +1233,7 @@ def _flatcheck(root: Path, work: Path, binary: str) -> int:
     print(f"Verilator {VERILATOR_PIN}: {warnings.total()} warnings {dict(warnings)}")
     needed = {"config_pkg.sv", Path(provenance.CONFIG).name, "riscv_pkg.sv", "ariane_pkg.sv",
               "build_config_pkg.sv", "axi_pkg.sv", Path(FLAT_PORT.authored).name,
-              *(Path(name).name for name in (FORMAT_PACKAGE, WIDTH_PACKAGE, ADAPTER_PACKAGE))}
+              *(Path(name).name for name in (socmap.ARTIFACT, FORMAT_PACKAGE, WIDTH_PACKAGE, ADAPTER_PACKAGE))}
     listing = ast.with_suffix(".f").read_text(encoding="utf-8").splitlines()
     units = tuple(line for line in listing if Path(line).name in needed)
     if Counter(Path(line).name for line in units) != Counter(needed):

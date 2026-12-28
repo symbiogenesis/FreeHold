@@ -4,6 +4,7 @@
 import json
 import subprocess
 import tempfile
+from collections import deque
 from dataclasses import asdict, dataclass, replace
 from itertools import pairwise, zip_longest
 from pathlib import Path
@@ -223,7 +224,57 @@ def _check_fetches(program: Program, fetched: list[str]) -> None:
         raise ValueError("fetched words differ from the canonical success path")
 
 
-def _expected_transfers(program: Program, forwarded: bool) -> list[str]:
+_GRANT_PERIOD = 64
+
+
+def _scheduled_paths(program: Program, phase: int, events: list[str]) -> dict[int, bool]:
+    """Predict unmerged codeword issues on the bounded revocation path.
+
+    Every consecutive pair of stores to one SRAM row on this path is
+    separated by a load or a device drain. An issued head still forwards
+    on its departure edge. A new store first becomes eligible one edge later.
+    """
+    accesses = deque((order, row.split()) for order, group in enumerate(trace.instruction_groups(program.golden))
+                     for row in group if row.startswith(("W ", "R ")))
+    pending: deque[tuple[int, int, int, int]] = deque()
+    paths: dict[int, bool] = {}
+    prior = -1
+    due = None
+    for event in events:
+        _, tick, kind, location, *data = event.split()
+        cycle, addr = int(tick), int(location, 16)
+        if cycle < prior or cycle < 0 or (due is not None and cycle > due):
+            raise ValueError(f"out-of-order observation or missed SRAM grant at {cycle}")
+        prior = cycle
+        if kind == "I":
+            if (not pending or cycle != due
+                    or (addr, *(int(value, 16) for value in data)) != pending.popleft()):
+                raise ValueError(f"unexpected SRAM issue at {cycle}")
+            due = cycle + _GRANT_PERIOD if pending else None
+            continue
+        if not accesses or data:
+            raise ValueError(f"unexpected access at {cycle}")
+        order, (op, address, width, tag, value) = accesses.popleft()
+        if addr != int(address, 16) or kind != ("M" if addr == program.bitmap else op):
+            raise ValueError(f"scheduled access diverged at {order}")
+        if kind == "M":
+            if pending:
+                raise ValueError(f"undrained device access at {order}")
+        elif kind == "W":
+            if not pending:
+                due = cycle + ((phase - cycle) % _GRANT_PERIOD or _GRANT_PERIOD)
+            lane = addr % 32
+            pending.append((addr - lane, ((1 << int(width)) - 1) << lane,
+                            int(tag) << (lane // 8), int(value, 16) << (8 * lane)))
+        else:
+            paths[order] = any(row == addr & ~31 and mask & (0xff << (addr & 24))
+                               for row, mask, _, _ in pending)
+    if pending or accesses:
+        raise ValueError("incomplete scheduled SRAM observations")
+    return paths
+
+
+def _expected_transfers(program: Program, forwarded: bool, paths: dict[int, bool] | None = None) -> list[str]:
     """Device grants drain all earlier stores. Only subsequent writes can forward."""
     expected = []
     pending: set[int] = set()
@@ -243,18 +294,22 @@ def _expected_transfers(program: Program, forwarded: bool) -> list[str]:
             if mapped:
                 expected.append(f"M {kind} {address} {value}")
                 pending.clear()
+                if kind == "W":
+                    expected.append(f"D {order} {pc} {address}")
             if kind == "W":
                 expected.append(f"B {address}")
             else:
-                path = 2 if mapped else int(forwarded and granule in pending)
+                path = 2 if mapped else int(paths[order] if paths is not None else forwarded and granule in pending)
                 expected.append(f"L {order} {pc} {path} {address} {tag}{value}")
     return [*expected, f"EXIT {program.tohost:016X}"]
 
 
-def _observations(program: Program, log: str, forwarded: bool) -> list[capability_observer.Sample]:
+def _observations(program: Program, log: str, forwarded: bool, phase: int | None = None
+                  ) -> list[capability_observer.Sample]:
     """Check independent fetch, store, response and HTIF events through the final bus reply."""
     transfers: list[str] = []
     predictions: list[str] = []
+    schedule: list[str] = []
     fetched: list[str] = []
     replay = None
     samples: list[capability_observer.Sample] = []
@@ -271,10 +326,12 @@ def _observations(program: Program, log: str, forwarded: bool) -> list[capabilit
             if replay is not None or not fetched or line.split()[1] != fetched[-1].split()[1]:
                 raise ValueError("unexpected frontend replay")
             replay = fetched[-1]
-        elif line.startswith(("W ", "M ", "B ", "EXIT ")):
+        elif line.startswith(("W ", "M ", "D ", "B ", "EXIT ")):
             transfers.append(line)
         elif line.startswith(("P ", "A ")):
             predictions.append(line)
+        elif phase is not None and line.startswith("S "):
+            schedule.append(line)
         elif line.startswith("L "):
             _, order, pc, path, addr, raw, rd, delivered = line.split()
             transfers.append(line.rsplit(" ", 2)[0])
@@ -283,7 +340,8 @@ def _observations(program: Program, log: str, forwarded: bool) -> list[capabilit
                 int(addr, 16), int(raw, 16), int(rd), int(delivered, 16)))
         elif line and not line.startswith("- "):
             raise ValueError(f"unexpected simulation output: {line}")
-    expected = _expected_transfers(program, forwarded)
+    paths = None if phase is None else _scheduled_paths(program, phase, schedule)
+    expected = _expected_transfers(program, forwarded, paths)
     controls = _prediction_events(program) if program.name == "prediction" else []
     for index, (want, got) in enumerate(zip_longest(controls, predictions)):
         if want != got:
@@ -331,18 +389,20 @@ def _check_control(program: Program, baseline: Capture, changed: Capture, fault:
 
 
 def _simulate(binary: Path, case: Path, program: Program, forwarded: bool,
-              *args: str) -> Capture:
+              *args: str, phase: int | None = None) -> Capture:
     case.mkdir()
     _install(program, case)
     argv = [str(binary), *args]
     if forwarded:
         argv.append("+forward")
+    if phase is not None:
+        argv.append(f"+phase={phase}")
     done = subprocess.run(argv, cwd=case, capture_output=True, text=True, check=False, timeout=30)
     log = done.stdout + done.stderr
     (case / "check.log").write_text(log, encoding="utf-8")
     if done.returncode:
         raise ValueError(f"{case.name} simulation failed:\n{log}")
-    samples = _observations(program, log, forwarded)
+    samples = _observations(program, log, forwarded, phase)
     return Capture((case / "rtl.frame").read_bytes(), samples)
 
 
@@ -459,6 +519,30 @@ def _check_memory(program: Program, capture: Capture) -> None:
             raise capability_observer.LoadMismatchError(order, "register delivery")
 
 
+def _device_controls(binary: Path, output: Path, program: Program) -> dict[str, str]:
+    """Exercise the live pipeline at the first mapped store in the reference."""
+    events = _expected_transfers(program, False)
+    index = next(i for i, event in enumerate(events) if event.startswith("D "))
+    withheld = events[index].replace("D ", "WITHHELD ", 1)
+    early = "device store retired before successful response"
+    for mode in ("deny", "early"):
+        case = output / f"{program.name}-{mode}"
+        case.mkdir()
+        _install(program, case)
+        done = subprocess.run([str(binary), f"+{mode}"], cwd=case, capture_output=True,
+                              text=True, check=False, timeout=30)
+        log = done.stdout + done.stderr
+        (case / "check.log").write_text(log, encoding="utf-8")
+        if mode == "deny":
+            transfers = [line for line in log.upper().splitlines()
+                         if not line.startswith(("F ", "REPLAY ", "- "))]
+            if done.returncode or transfers != [*events[:index - 1], withheld]:
+                raise ValueError(f"denied store control failed: {log}")
+        elif not done.returncode or log.count(early) != 1:
+            raise ValueError(f"premature retirement control failed: {log}")
+    return {"deny": withheld, "early": early}
+
+
 def run(root: Path, work: Path, *, integer: bool, memory: bool = False, models: bool = False,
         prediction: bool = False, capabilities: bool = False,
         traps: bool = False) -> tuple[Path, dict[str, object]]:
@@ -503,6 +587,7 @@ def run(root: Path, work: Path, *, integer: bool, memory: bool = False, models: 
                         print(f"PASS {control}: detected {verdict} mismatch")
     simulator = None
     model_comparison = None
+    store_controls = None
     scan = None
     if integer or memory or models or prediction or capabilities or traps:
         lane = env.load()
@@ -544,6 +629,19 @@ def run(root: Path, work: Path, *, integer: bool, memory: bool = False, models: 
                     _check_memory(program, capture)
                     print(f"PASS {label}: {len(program.golden)} records, {len(capture.samples)} loads")
                     record(label, program, capture, "matched")
+                if program.bitmap is not None:
+                    store_controls = _device_controls(binary, output, program)
+                    print("PASS mapped stores: denied write withheld, detected early retirement")
+                    paths: set[str] = set()
+                    for phase in range(_GRANT_PERIOD):
+                        label = f"{program.name}-phase-{phase}"
+                        capture = _simulate(binary, output / label, program, False, phase=phase)
+                        _check_memory(program, capture)
+                        paths.update(sample.source for sample in capture.samples)
+                        record(label, program, capture, "matched")
+                    if paths != {"bank", "forwarded", "bitmap"}:
+                        raise ValueError("scheduled revocation missed a load path")
+                    print(f"PASS scheduled revocation: {_GRANT_PERIOD} phases, all load paths")
         if models:
             model_comparison = bmc_vectors.compare_scalar(lane, binary, output / "models")
         if receipts.digest(lane.simulator) != simulator:
@@ -554,4 +652,5 @@ def run(root: Path, work: Path, *, integer: bool, memory: bool = False, models: 
         "schema": "vos.scalar-execution/1", "simulator_sha256": simulator, "binary_sha256": binary_hash,
         "reference": _CAPTURE, "report_sha256": receipts.digest(root / _CAPTURE / "report.json"),
         "runs": results, "model_comparison": model_comparison, "prediction_scan": scan,
+        "store_controls": store_controls,
     }

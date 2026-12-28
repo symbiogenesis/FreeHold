@@ -82,7 +82,7 @@ def _memory() -> None:
     events = [*(f"F {pc} 00000013" for pc in pcs),
               f"W {addr} 8 1 {bits}", f"B {addr}",
               f"L 1 {pcs[1]} 1 {addr} 1{bits} 7 1{bits}",
-              f"W {bitmap} 8 0 {mask}", f"M W {bitmap} {mask}", f"B {bitmap}",
+              f"W {bitmap} 8 0 {mask}", f"M W {bitmap} {mask}", f"D 2 {pcs[2]} {bitmap}", f"B {bitmap}",
               f"M R {bitmap} {mask}", f"L 3 {pcs[3]} 2 {bitmap} 0{mask} 7 0{mask}",
               f"L 4 {pcs[4]} 0 {addr} 1{bits} 7 0{bits}",
               f"W {addr} 1 0 {byte}", f"B {addr}",
@@ -95,6 +95,9 @@ def _memory() -> None:
            "wrong device drain or response attribution")
     for target, change in (
         (f"M W {bitmap} {mask}", ""),
+        (f"D 2 {pcs[2]}", f"D 1 {pcs[1]}"),
+        (f"D 2 {pcs[2]} {bitmap}", ""),
+        (f"M W {bitmap} {mask}\nD 2 {pcs[2]} {bitmap}", f"D 2 {pcs[2]} {bitmap}\nM W {bitmap} {mask}"),
         (f"M R {bitmap} {mask}", f"M R {bitmap} {bits}"),
         (f"B {bitmap}", f"B {bitmap}\nB {bitmap}"),
         (f"{pcs[4]} 0", f"{pcs[4]} 1"),
@@ -124,6 +127,45 @@ def _displacements() -> None:
             target = asm.TEXT_BASE + offset
             word = dialect.encode(name, [*args, target], asm.TEXT_BASE)
             ensure(execution._target(asm.TEXT_BASE, word) == target, "displacement changed")
+
+
+def _scheduled_grants() -> None:
+    program = execution._program(TOOLS.parent, "tagged")
+    first, last = "0000000080008000", "000000008000801F"
+    bitmap = "0000000002200000"
+    period = execution._GRANT_PERIOD
+    records = [f"W {first} 8 1 00000000000000A5",
+               f"R {first} 8 1 00000000000000A5",
+               f"R {first} 8 1 00000000000000A5",
+               f"W {last} 1 0 FF",
+               f"W {bitmap} 8 0 0000000000000001"]
+    golden = [line for i, row in enumerate(records)
+              for line in (f"I {0x80000000 + i * 4:016X} 00000013", row)]
+    program = replace(program, golden=golden, bitmap=int(bitmap, 16))
+    end = 2 * period
+    events = [f"S 0 W {first}", f"S {period} R {first}", f"S {period} I {first} FF 1 A5",
+              f"S {period + 1} R {first}", f"S {period + 2} W {last}",
+              f"S {end} I {first} 80000000 0 FF{'0' * 62}", f"S {end + 1} M {bitmap}"]
+    ensure(execution._scheduled_paths(program, 0, events) == {1: True, 2: False},
+           "departing codeword must forward on the same edge only")
+    for change in (events[:-1], [*events[:2], *events[3:]], [*events[:-2], events[-1]],
+                   [*events[:-2], f"S {end} M {bitmap}", events[-2]]):
+        try:
+            execution._scheduled_paths(program, 0, change)
+        except ValueError:
+            continue
+        raise AssertionError("missing issue, missing grant or early device access accepted")
+    for part, replacement in ((1, str(period - 1)), (1, str(period + 1)), (3, last),
+                              (4, "FE"), (5, "0"), (6, "A4")):
+        changed = list(events)
+        fields = changed[2].split()
+        fields[part] = replacement
+        changed[2] = " ".join(fields)
+        try:
+            execution._scheduled_paths(program, 0, changed)
+        except ValueError:
+            continue
+        raise AssertionError("changed issue phase, row, byte mask, tags or data accepted")
 
 
 def _replay(name: str, source: str) -> tuple[execution.Program, list[str], bytes]:
@@ -184,4 +226,5 @@ def cases() -> list[Case]:
             Case("static-prediction-displacements", _displacements),
             Case("static-prediction-replay", _prediction_replay),
             Case("synchronous-trap-replay", _trap_replay),
+            Case("scheduled-issue-grants", _scheduled_grants),
             Case("device-drain-and-narrow-readback", _memory)]

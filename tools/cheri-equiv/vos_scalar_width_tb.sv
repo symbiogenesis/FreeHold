@@ -2,6 +2,7 @@
 module vos_scalar_width_tb;
   import vos_cheri_pkg::*;
   import vos_scalar_width_pkg::*;
+  import vos_soc_map_pkg::*;
   logic [MemoryBits-1:0] data_word;
   logic [MemoryBits-1:0] expected_word;
   logic [MemoryBits-1:0] lfsr;
@@ -46,6 +47,24 @@ module vos_scalar_width_tb;
     end
 
     integers = 0;
+    for (int i = 0; i < VosRegionCount; i++) begin
+      logic [63:0] first, limit;
+      logic sram;
+      first = VosRegions[i].base;
+      limit = first + VosRegions[i].size;
+      sram = VosRegions[i].first_class && VosRegions[i].writable && !VosRegions[i].io;
+      for (int size = 0; size < 4; size++) begin
+        if (bufferable_store(first, size[2:0]) !== sram ||
+            bufferable_store(limit - (64'd1 << size), size[2:0]) !== sram ||
+            bufferable_store(first | (64'd1 << VosPhysAddrBits), size[2:0]) ||
+            (size > 0 && bufferable_store(limit - 1, size[2:0])))
+          $fatal(1, "wrong buffering class at region %0d size %0d", i, size);
+      end
+      if (bufferable_store(first, 3'd4)) $fatal(1, "unsupported store size");
+    end
+    for (int i = 0; i < VosApertureCount; i++)
+      if (bufferable_store(VosApertures[i].base, 3'd2)) $fatal(1, "buffered aperture %0d", i);
+    $display("store classification: region edges, sizes, high aliases and apertures PASS");
     check_integer('0);
     check_integer('1);
     check_integer({(MemoryBits / 2){2'b01}});

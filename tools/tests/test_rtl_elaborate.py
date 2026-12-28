@@ -232,6 +232,7 @@ def _declared_row_is_taken_and_attributes_nothing() -> None:
     # attributes nothing on either side, both files declaring a package and no module.
     tree = dict(_TREE)
     tree[f"{rtl.CORE}/{rtl.IMPORTED_FORMAT_PACKAGE}"] = "package cva6_cheri_pkg;\nendpackage\n"
+    tree[rtl.socmap.ARTIFACT] = "package vos_soc_map_pkg;\nendpackage\n"
     tree[rtl.FORMAT_PACKAGE] = "package vos_cheri_pkg;\nendpackage\n"
     tree[rtl.WIDTH_PACKAGE] = "package vos_scalar_width_pkg;\nendpackage\n"
     tree[rtl.ADAPTER_PACKAGE] = ("package cva6_cheri_pkg;\n  import vos_cheri_pkg::*;\n"
@@ -253,9 +254,11 @@ def _declared_row_is_taken_and_attributes_nothing() -> None:
     where = files.lines.index(authored)
     ensure(files.lines[where - 2:where] == (str(root / rtl.FORMAT_PACKAGE), str(root / rtl.WIDTH_PACKAGE)),
            "format and width packages are placed in dependency order")
-    ensure(files.lines[where - 3].endswith("store_unit.sv"),
+    ensure(files.lines[where - 3] == str(root / rtl.socmap.ARTIFACT),
+           "store classification needs the composed physical map before the width package")
+    ensure(files.lines[where - 4].endswith("store_unit.sv"),
            f"at the imported package's own line of the manifest, got "
-           f"{files.lines[where - 3]!r}")
+           f"{files.lines[where - 4]!r}")
 
 
 def _required_source_is_placed_once_and_refused_when_absent() -> None:
