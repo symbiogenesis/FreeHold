@@ -118,11 +118,24 @@ def _candidate_exports() -> None:
         root = Path(temp)
         logs = root / "logs"
         logs.mkdir()
-        for relative in (trial.PIN, *(base / name for name in trial.LOCKS.values()
+        for relative in (trial.PIN, trial.CANDIDATES / "rocq.lock", *(base / name for name in trial.LOCKS.values()
                                      for base in (trial.CANDIDATES, Path("tools/opam")))):
             (root / relative).parent.mkdir(parents=True, exist_ok=True)
             (root / relative).write_bytes((TOOLS.parent / relative).read_bytes())
         before = (root / trial.PIN).read_bytes()
+        for name in ("rocq.lock", *trial.LOCKS.values()):
+            target = root / trial.CANDIDATES / name
+            original = target.read_bytes()
+            target.write_bytes(original.replace(b"dune.3.25.0", b"dune.3.24.2"))
+            try:
+                trial.stage(root)
+            except ValueError:
+                ensure((root / trial.PIN).read_bytes() == before and all(
+                    (root / "tools/opam" / filename).read_bytes() == (TOOLS / "opam" / filename).read_bytes()
+                    for filename in trial.LOCKS.values()), "refuse unreviewed exports before changing any inputs")
+            else:
+                raise AssertionError(f"staged a changed candidate {name}")
+            target.write_bytes(original)
         trial.stage(root)
         ensure((root / trial.PIN).read_bytes() == before.replace(
             b'ROCQ_VERSION = "9.3.0"', f'ROCQ_VERSION = "{trial.VERSION}"'.encode()),

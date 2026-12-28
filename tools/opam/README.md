@@ -280,8 +280,34 @@ Adopt Sail and the proof gate together after the
 and Guest CI acceptance. The [emission manifest](../generated/fiat-crypto/manifest.json)
 and [Sail support qualification](sail-support-qualification.json) bind
 the exact SHA-256 of the historical `rocq.lock`. Refresh both identities
-and the `dune_109` and `dune_110` entries in
+and the Rocq and Dune reviews in
 [development-tools.json](../development-tools.json) with the accepted exports.
+
+The [Guest staging check](../ci/opam_candidate.py#trial_exports) verifies
+the reviewed proof and Sail export digests before installation and again
+at re-export. The replay base must contain exactly the proof packages plus
+the selected stdpp release. The [Sail support workflow](../../.github/workflows/sail-support-qualification.yml)
+uses that base for both the [support campaign](sail-compatibility.md#standalone-hosted-source-campaign)
+and an independent [Fiat-Crypto replay](../ci/fiat_qualification.py#build).
+Select `opam_candidate: true` on the same main revision as Guest CI.
+The replay uses a private native mount and runs as the runner user. It
+checks the pinned gitlinks, archives and license bytes, imports a fresh
+switch, compares exports before and after building the generator, repeats
+emission and checks both headers against the tracked bytes before running
+the native vectors.
+
+The `fiat-replay-<run_id>-<attempt>` artifact holds the exports, build log,
+build receipt, manifest, emission and vector results. The [join](../ci/fiat_qualification.py#verify)
+checks the job output digest and verifies these files against the exact
+attempt, revision and selected lock. The candidate artifact also includes
+a [review patch](../ci/fiat_qualification.py#review_patch) for the proof,
+Sail and replay locks, expected prover, Sail support recipe and generated
+Fiat manifest. No job applies it. Match the patch to the independently
+re-exported Guest locks. Complete the QuickChick, CertiRocq and contained
+compiler checks before adoption. Update the shared tool reviews and
+version-specific test and mutation fixtures with the qualified exports.
+Revalidate the settled production revision with Host CI, cold Guest CI
+and the support workflow with `opam_candidate: false`.
 
 **Qualification status as of 2026-12-27**
 
@@ -318,10 +344,10 @@ and the `dune_109` and `dune_110` entries in
   `0600b8d461d3bf94199efced49097c7682623ed27a4c146d7dde103859338ef0`; `p256_32.h`:
   `1cce0302f067c020553c06eae6547430bd6f1ff8d9198cd1258de2c8888ea0ca`). The
   production manifest stays bound to `tools/opam/rocq.lock` until hosted adoption.
-- Opt-in `opam_candidate` runs are wired for cold [Guest CI](../ci/README.md#q45-candidate-run),
-  Sail support qualification, and the QuickChick release recipe (with
-  compiler-invariant restore, exact re-export check, and 20-mutant seeded
-  comparison). [proofaudit.py](../vos/proofaudit.py) exercises Rocq's cofixpoint
+- Opt-in `opam_candidate` runs select cold [Guest CI](../ci/README.md#q45-candidate-run),
+  Sail support qualification and Fiat replay. The [QuickChick release recipe](../ci/README.md#instrument-switch-route)
+  separately requires compiler-invariant restore, exact re-export and a
+  20-mutant seeded comparison. [proofaudit.py](../vos/proofaudit.py) exercises Rocq's cofixpoint
   checks only on the regression-tested 9.3.1 pin while preserving refusal on
   9.3.0 and unknown versions.
 - Production snapshots remain unchanged pending hosted qualification.
