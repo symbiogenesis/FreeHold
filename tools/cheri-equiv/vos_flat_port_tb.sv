@@ -43,6 +43,8 @@ module vos_flat_port_tb;
   typedef struct packed {
     logic data_gnt, data_rvalid, data_rid, data_ruser, data_strip_tag;
     data_t data_rdata;
+    logic data_fault;
+    addr_t fault_addr;
   } response_t;
   localparam data_t Word = 64'habcd9876_1234fedc;
   localparam addr_t Base = 64'h00000008_80000000;
@@ -137,7 +139,11 @@ module vos_flat_port_tb;
     check(!insn.valid && insn.ready, "single response");
   endtask
 
-  task automatic load(input logic killed, input logic strip, input logic narrow, input logic failed);
+  task automatic load(input logic killed, input logic strip, input logic narrow,
+                      input logic [1:0] status, input logic bad_id = 0, input logic last = 1);
+    logic malformed, fault;
+    malformed = bad_id || !last || status == 1;
+    fault = !malformed && status[1];
     ports[1].data_req = 1;
     ports[1].data_id = 1;
     ports[1].data_size = narrow ? 2 : 3;
@@ -155,7 +161,7 @@ module vos_flat_port_tb;
     #1;
     if (killed)
       check(replies[1].data_rvalid && replies[1].data_rid && !replies[1].data_ruser
-            && replies[1].data_rdata == 0, "release canceled ID");
+            && !replies[1].data_fault && replies[1].data_rdata == 0, "release canceled ID");
     tick();
     ports[1] = '0;
     if (killed) begin
@@ -171,24 +177,32 @@ module vos_flat_port_tb;
     tick();
     rsp = '0;
     rsp.r_valid = 1;
-    rsp.r.id = 2;
+    rsp.r.id = bad_id ? 1 : 2;
     rsp.r.user = 1;
-    rsp.r.last = 1;
-    rsp.r.resp = failed ? 2 : 0;
+    rsp.r.last = last;
+    rsp.r.resp = status;
     rsp.r.data = Word;
     #1;
-    check(req.r_ready && replies[1].data_rvalid == !failed, "read verdict");
-    if (!failed)
+    check(req.r_ready && replies[1].data_rvalid == !malformed && replies[1].data_fault == fault,
+          "read verdict");
+    if (fault || malformed)
+      check(replies[1].data_rid && !replies[1].data_ruser && replies[1].data_rdata == 0 &&
+            replies[1].fault_addr == (fault ? Base + 24 : '0), "failed load discloses no data");
+    else
       check(replies[1].data_rid && replies[1].data_rdata == Word &&
             replies[1].data_strip_tag == (strip || narrow) &&
             replies[1].data_ruser == !(strip || narrow), "load tag and ID");
     tick();
     rsp = '0;
-    check(!replies[1].data_rvalid && insn.ready == !failed, "no retry on error");
+    check(!replies[1].data_rvalid && !replies[1].data_fault && insn.ready == !malformed, "no retry on error");
   endtask
 
-  task automatic store(input logic data_first, input logic partial_word, input logic failed);
-    ports[3].address_tag = Base[Cfg.PLEN-1:Cfg.DCACHE_INDEX_WIDTH];
+  task automatic store(input logic data_first, input logic partial_word, input logic [1:0] status,
+                       input addr_t target = Base, input logic bad_id = 0, input int changed = 0);
+    logic halt, fault;
+    halt = bad_id || changed != 0 || status == 1 || (status[1] && target != Base);
+    fault = status[1] && !halt;
+    ports[3].address_tag = target[Cfg.PLEN-1:Cfg.DCACHE_INDEX_WIDTH];
     ports[3].data_req = 1;
     ports[3].data_we = 1;
     ports[3].data_size = partial_word ? 2 : 3;
@@ -201,7 +215,7 @@ module vos_flat_port_tb;
     tick();
     flush = 1;
     ports[1] = '0;
-    check(!empty && !safe && req.aw_valid && req.aw.addr == Base && req.aw.id == 3
+    check(!empty && !safe && req.aw_valid && req.aw.addr == target && req.aw.id == 3
           && req.w_valid && req.w.data == Word && req.w.user == !partial_word
           && req.w.strb == ports[3].data_be && req.w.last, "store tag");
     rsp.w_ready = data_first;
@@ -210,7 +224,7 @@ module vos_flat_port_tb;
     rsp = '0;
     repeat (2) begin
       check(req.aw_valid == data_first && req.w_valid == !data_first && !ack
-            && !replies[3].data_gnt && req.aw.addr == Base && req.w.data == Word, "split write stall");
+            && !replies[3].data_gnt && req.aw.addr == target && req.w.data == Word, "split write stall");
       tick();
     end
     rsp.w_ready = !data_first;
@@ -219,19 +233,30 @@ module vos_flat_port_tb;
     rsp = '0;
     check(req.b_ready && !ack && !replies[3].data_gnt, "await completion");
     rsp.b_valid = 1;
-    rsp.b.id = 3;
-    rsp.b.resp = failed ? 2 : 0;
+    rsp.b.id = bad_id ? 2 : 3;
+    rsp.b.resp = status;
+    case (changed)
+      1: ports[3].data_req = 0;
+      2: ports[3].address_index = 8;
+      3: ports[3].data_wdata = ~Word;
+      4: ports[3].data_wuser = 0;
+      5: ports[3].data_be = 8'h0f;
+      6: ports[3].data_size = 2;
+      default: ;
+    endcase
     #1;
-    check(replies[3].data_gnt == !failed && !ack, "store completion");
+    check(replies[3].data_gnt == (!halt && !fault) && !ack && replies[3].data_fault == fault &&
+          replies[3].fault_addr == (fault ? target : '0), "store completion");
     tick();
     ports = '0;
     rsp = '0;
-    check(ack == !failed && empty == !failed && safe == !failed, "flush after completion");
+    check(ack == !halt && empty == !halt && safe == !halt && !replies[3].data_fault,
+          "flush after completion");
     tick();
     check(!ack, "one ack");
     flush = 0;
     tick();
-    check(insn.ready == !failed, "error latches until reset");
+    check(insn.ready == !halt, "malformed response or late error latches until reset");
   endtask
 
   initial begin
@@ -244,10 +269,28 @@ module vos_flat_port_tb;
     load(0, 0, 0, 0);
     load(0, 1, 0, 0);
     load(0, 0, 1, 0);
+    load(0, 0, 0, 2);
+    load(0, 0, 1, 3);
+    load(0, 0, 0, 2, 1);
+    reset();
+    load(0, 0, 0, 3, 0, 0);
+    reset();
     load(0, 0, 0, 1);
     reset();
     store(1, 0, 0);
     store(0, 1, 0);
+    store(1, 0, 2);
+    store(0, 1, 3);
+    store(0, 0, 2, 64'h8000_0000);
+    reset();
+    store(0, 0, 3, Base, 1);
+    for (int mutation = 1; mutation <= 6; mutation++) begin
+      reset();
+      store(1, 0, 2, Base, 0, mutation);
+      reset();
+      store(0, 0, 0, Base, 0, mutation);
+    end
+    reset();
     store(1, 0, 1);
     reset();
     ports[0].data_req = 1;

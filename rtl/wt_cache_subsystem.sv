@@ -52,9 +52,10 @@ module wt_cache_subsystem #(
   logic [7:0] lanes_q;
   logic [2:0] size_q;
   logic [CVA6Cfg.DcacheIdWidth-1:0] id_q;
-  logic write_tag_q, strip_q, fetch_active_q, discard_q;
+  logic store_user_q, strip_q, fetch_active_q, discard_q;
   logic aw_done_q, w_done_q, flush_seen_q;
   logic unsupported, available, cancel_fetch, writing, sending, receiving, read_ok, write_ok;
+  logic load_fault, store_fault, store_held;
 
   assign load = dcache_req_ports_i[1];
   assign store = dcache_req_ports_i[3];
@@ -78,7 +79,18 @@ module wt_cache_subsystem #(
   assign receiving = rst_ni && phase_q == WaitRead && noc_resp_i.r_valid;
   assign read_ok = noc_resp_i.r.last && noc_resp_i.r.resp == 0 &&
                    noc_resp_i.r.id == (fetch_active_q ? 4'd1 : 4'd2);
-  assign write_ok = noc_resp_i.b.resp == 0 && noc_resp_i.b.id == 4'd3;
+  assign store_held = store.data_req && store.data_we &&
+                      64'({store.address_tag, store.address_index}) == addr_q &&
+                      store.data_size == size_q && store.data_be == lanes_q &&
+                      store.data_wdata == data_q && store.data_wuser == store_user_q;
+  assign write_ok = store_held && noc_resp_i.b.resp == 0 && noc_resp_i.b.id == 4'd3;
+  // SLVERR and DECERR describe this instruction only if the reply matches
+  // the pending transaction. A buffered store has already retired. Keep its
+  // late failure and malformed replies latched until reset.
+  assign load_fault = receiving && !fetch_active_q && noc_resp_i.r.last &&
+                      noc_resp_i.r.id == 4'd2 && noc_resp_i.r.resp[1];
+  assign store_fault = store_held && noc_req_o.b_ready && noc_resp_i.b_valid && noc_resp_i.b.id == 4'd3 &&
+                       noc_resp_i.b.resp[1] && !vos_scalar_width_pkg::bufferable_store(addr_q, size_q);
   always_comb begin
     noc_req_o = '0;
     noc_req_o.ar_valid = rst_ni && phase_q == RequestRead;
@@ -97,7 +109,7 @@ module wt_cache_subsystem #(
     noc_req_o.w.data = data_q;
     noc_req_o.w.strb = lanes_q;
     noc_req_o.w.last = 1'b1;
-    noc_req_o.w.user = write_tag_q;
+    noc_req_o.w.user = store_user_q && size_q == 3 && &lanes_q && addr_q[2:0] == 0;
     noc_req_o.b_ready = rst_ni && phase_q == WaitWrite;
   end
 
@@ -135,12 +147,19 @@ module wt_cache_subsystem #(
   always_comb begin
     dcache_req_ports_o = '0;
     dcache_req_ports_o[3].data_gnt = noc_req_o.b_ready && noc_resp_i.b_valid && write_ok;
+    dcache_req_ports_o[3].data_fault = store_fault;
+    dcache_req_ports_o[3].fault_addr = store_fault ? addr_q : '0;
     dcache_req_ports_o[1].data_gnt = available && !store.data_req && load.data_req && !load.data_we;
     dcache_req_ports_o[1].data_rid = id_q;
     if (rst_ni && phase_q == LoadTag && load.kill_req) begin
       // Release the imported load-buffer entry on the kill edge, when its
       // valid result is suppressed. No access is issued to memory.
       dcache_req_ports_o[1].data_rvalid = 1'b1;
+      dcache_req_ports_o[1].data_strip_tag = 1'b1;
+    end else if (load_fault) begin
+      dcache_req_ports_o[1].data_rvalid = 1'b1;
+      dcache_req_ports_o[1].data_fault = 1'b1;
+      dcache_req_ports_o[1].fault_addr = addr_q;
       dcache_req_ports_o[1].data_strip_tag = 1'b1;
     end else if (receiving && !fetch_active_q && read_ok) begin
       dcache_req_ports_o[1].data_rvalid = 1'b1;
@@ -163,7 +182,7 @@ module wt_cache_subsystem #(
       size_q <= '0;
       data_q <= '0;
       lanes_q <= '0;
-      write_tag_q <= 0;
+      store_user_q <= 0;
       strip_q <= 0;
       fetch_q <= '0;
     end else begin
@@ -180,8 +199,7 @@ module wt_cache_subsystem #(
             size_q <= store.data_size;
             lanes_q <= store.data_be;
             data_q <= store.data_wdata;
-            write_tag_q <= store.data_wuser && store.data_size == 3 &&
-                           &store.data_be && store.address_index[2:0] == 0;
+            store_user_q <= store.data_wuser;
             aw_done_q <= 0;
             w_done_q <= 0;
             phase_q <= store.data_we && store.data_size <= 3 ? RequestWrite : Fault;
@@ -213,14 +231,14 @@ module wt_cache_subsystem #(
           end
         end
         RequestRead: if (noc_resp_i.ar_ready) phase_q <= WaitRead;
-        WaitRead: if (receiving) phase_q <= read_ok || fetch_active_q ? Idle : Fault;
+        WaitRead: if (receiving) phase_q <= read_ok || load_fault || fetch_active_q ? Idle : Fault;
         RequestWrite: begin
           if (noc_resp_i.aw_ready) aw_done_q <= 1'b1;
           if (noc_resp_i.w_ready) w_done_q <= 1'b1;
           if ((aw_done_q || noc_resp_i.aw_ready) && (w_done_q || noc_resp_i.w_ready))
             phase_q <= WaitWrite;
         end
-        WaitWrite: if (noc_resp_i.b_valid) phase_q <= write_ok ? Idle : Fault;
+        WaitWrite: if (noc_resp_i.b_valid) phase_q <= write_ok || store_fault ? Idle : Fault;
         default: phase_q <= Fault;
       endcase
     end

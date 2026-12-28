@@ -195,16 +195,18 @@ drain without delivery. Keep address and data stable under backpressure.
 Require the focused Verilator bench to check both fetch lanes, fetch
 redirect, separate address and write handshakes, aligned and partial tags,
 split address and load ID, permission stripping, kill, flush acknowledgment
-and refusal on an error response. A data error must withhold completion
-until reset because these record types have no data fault field. An
-instruction error returns a fetch exception. Require complete staged core
+and refusal on an error response. Check the
+[data access faults](#data-access-faults) separately from malformed replies
+and late failures of retired stores. An instruction error returns a fetch
+exception. Require complete staged core
 elaboration with the replacement present and the imported instruction,
 data and write-buffer modules absent. Record the cell and variable counts.
 
 The trial does not change the synthesis selection. It checks interface
-feasibility. It leaves bus fault delivery to the pipeline, actual authority
+feasibility. The separate live comparison checks pipeline delivery. Actual authority
 signals, scheduled SRAM service, store ordering through the fabric,
-encoded fetch, timing, retirement and the production absence audit open.
+encoded fetch, timing, retirement and the production absence audit retain
+their own acceptance requirements.
 
 ### Joined trial evidence
 
@@ -259,8 +261,9 @@ With a built Sail simulator, select any combination of these comparisons.
   `python tools/run.py testrig bmc-models` report.
 * `--prediction` checks the [static prediction path](#static-prediction) and
   compares a generated program with live Sail.
-* `--traps` compares [synchronous traps](#synchronous-traps), the handler
-  and return path with live Sail.
+* `--traps` compares [synchronous traps](#synchronous-traps),
+  [data access faults](#data-access-faults), the handler and return path
+  with live Sail.
 * `--capabilities` runs [cap-derive](../../corpus/cap-derive.s) and
   [cap-control](../../corpus/cap-control.s) against their Sail manifest.
   The final return in the bounded callee falls at the end of the executable.
@@ -326,8 +329,8 @@ writebacks with the same vector digest.
 This checkpoint covers successful first-class SRAM and bitmap accesses. The core
 performs permission checks and the adapter applies the load's strip bit.
 The bench ties the additional fabric authority and ordinary-access inputs
-high and its strip input low. Interrupts stay inactive. A bus error always
-fails the run. Only the trap workload permits synchronous exceptions.
+high and its strip input low except in the explicit denial control.
+Interrupts stay inactive. Unexpected bus errors fail the run.
 The two service patterns exercise data paths without establishing timing.
 
 ### Synchronous traps
@@ -384,9 +387,9 @@ holds a mapped store at retirement while the bus drains older SRAM writes.
 The bench checks the pending PC, store address and data, one acceptance
 at the selected slave and successful write response before retirement.
 Forcing the first bitmap store to retire early must fail. Denying it at
-the fabric must produce an error with no slave strobe, then keep the store
-pending without retry or bitmap mutation for 32 cycles. This control
-demonstrates a stall. Architectural fault delivery remains open.
+the fabric must produce a store access fault with no slave strobe, grant
+or bitmap mutation. The bench checks the saved PC, cause and address and
+requires the pending head to be flushed on the trap edge.
 
 For scheduled revocation, grant SRAM write service once every 64 cycles
 and vary the initial phase across the entire period. The
@@ -419,6 +422,45 @@ byte and four backend commits. The synchronous trap, base memory and
 capability comparisons and eight tag controls also passed.
 [Scheduled scalar stores and live platform devices](../implementation/retained-evidence/r1b-ordered-20261228/manifest.json), SHA256 `1197d343a17e3f1d497e06c3661be64f6550162cc5d76fa2f8aa39d849896e7a`.
 
+### Data access faults
+
+The [flat adapter](../../rtl/wt_cache_subsystem.sv) returns the latched
+physical address in `fault_addr` with `data_fault` on a matched AXI slave
+or decode error. The [file list](../../tools/vos/cli/rtl.py#_file_list)
+selects this response with `VOS_FLAT_PORT`. The staged comparison with
+the imported cache ties these fields low. The [staged core edits](../../tools/rtl-width-transforms.json)
+deliver a failed load through its original load-buffer ID with zero data
+and a clear tag. Only a live entry can raise the load access fault.
+An unbuffered store still owns the retirement head. Its error raises a
+store access fault without granting the store or retiring it. Both
+faults use the original address for `mtval`.
+
+The adapter checks the pending store's request, address, size, lanes,
+data and tag again on the response. A changed store, wrong response ID,
+missing final read beat or unexpected exclusive response stops the data
+path until reset. A failure after buffered retirement also stops the
+adapter. The core cannot assign that error to the current instruction.
+Production containment of such failures remains open.
+
+The [access program](../../tools/vos/rtl_execution.py#_access_fault_source)
+reads the UART transmit register, writes the status register and issues
+an integer read, store and capability load just beyond the UART aperture.
+The bus must return slave errors for the first pair and decode errors
+without a device strobe for the other accesses. The handler checks each
+cause and address, advances the saved PC and returns. The live comparison
+checks the unchanged destination, each response and the entire trap and
+return sequence against Sail.
+
+At `d650465ec` on 2026-12-28, Verilator 5.054 passed 299 adapter checks
+under `rtl flatcheck`. The staged flat core had 38 module kinds, 109 cells
+and 3,208 declared variables. No imported cache arrays remained.
+`rtl scalar-run --memory --devices --traps` matched 221 Sail records
+over 108 retirements in the access program, including five traps and
+returns. The denied bitmap store raised a store access fault and the
+early retirement control failed as required. The successful device,
+scheduled memory, synchronous trap and tag comparisons also passed.
+[Live scalar data fault comparison](../implementation/retained-evidence/r1b-faults-20261228/manifest.json), SHA256 `11b22645e68dc5bb8470ed20577a675905045b15d4fb91de9a82c02c0be7267b`.
+
 ## What stays owed at the boundary
 
 The [staged core](scalar-width-transform-contract.md#acceptance-evidence)
@@ -426,7 +468,7 @@ uses the cursor for boot, commit, exception return, trap vector and data
 addresses. Extend exception and CSR checks to authority changes, verify
 the remaining instructions and static prediction under encoded fetch. Bind composition
 authority, encoded fetch, the production scheduler in both classes and
-device fault delivery. Cover the
+late store failure handling. Cover the
 remaining `cloadtags` and `cbo.zero` phase of the full program.
 R1c-ii and the fabric own the AXI tag plane.
 Whole-SoC elaboration needs these connections.
