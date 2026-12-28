@@ -4548,6 +4548,29 @@ The client admits one exact-length transfer per generation. The fixture supplies
 
 Landed: Tier A.
 
+<a id="m71b-ii-d-check-timer-visits-during-copy-recovery"></a>
+
+#### M7.1b-ii-d · Check timer visits during copy recovery
+
+**Archived estimate** · M7 · 0.34 h actual · agent-parallel
+
+On 2026-12-28 at `01a5f088e` and `8aa45f3cd`, the
+[focused recovery run](../../components/supervisor/README.md#timer-visits-during-copy-recovery)
+with the pinned Q39 compiler passed all four cases. Both clock reads
+followed the deadline by 59 logical ticks. The second visit saw the
+fresh publication before notification. Each resume preserved the
+registers and tags. The client received byte 124 once. The 20 scalar
+join and two supervisor wiring cases passed.
+[Scheduled recovery observations](retained-evidence/m71b-scheduled-copy-20261228/manifest.json), SHA256 `55bc66487ec8a56408f12ebc08beb793c22d2bc921df0b593320c18050ef6b70`.
+
+Of M7.1b-ii-b's 1.7–4.3 h, 0.3–0.7 h covered these scheduled observations.
+The split has no independent estimate for calibration. The remaining
+1.4–3.6 h retains authenticated full-roster recovery, external clients,
+delayed replies, the other publication cuts and independent peer timing.
+The replay used the recovery lane's projection and focused simulator.
+
+Landed: Tier A.
+
 <a id="m71d-i-emit-the-scalar-package-graph-and-qualified-standalone-copy-product"></a>
 
 #### M7.1d-i · Emit the scalar package graph and qualified standalone copy product
@@ -5089,6 +5112,35 @@ comparison. The split has no separate prior estimate for calibration.
 The remaining 1.5–3 h retains real core and fabric authority,
 sequencing, whole-system elaboration and integrated boot under F-229f.
 The UART receive offers in this check come from the harness.
+
+Landed: Tier A.
+
+<a id="r1b-vi-check-scheduled-store-retirement-and-live-platform-devices"></a>
+
+#### R1b-vi · Check scheduled store retirement and live platform devices
+
+**Archived estimate** · RTL · 0.34 h actual · agent-parallel
+
+On 2026-12-28 at `d7cec5f28` and `6e7a7d0a2`, Verilator 5.054 and
+the shared focused Sail model matched 204 revocation records at each
+of 64 SRAM service phases. The bench detected early retirement. A denied
+write stayed pending without mutation for 32 cycles. The
+[live device comparison](../hardware/core-port-contract.md#scheduled-stores-and-platform-devices)
+matched 22,907 records and 4,125 loads across the complete device tree,
+UART and block transactions. Independent checks observed one transmitted
+byte and four backend commits. The memory, trap and tag controls,
+`rtl widthcheck`, `rtl flatcheck` and focused elaboration, width and
+execution tests passed.
+[Scalar execution evidence](retained-evidence/r1b-ordered-20261228/manifest.json), SHA256 `1197d343a17e3f1d497e06c3661be64f6550162cc5d76fa2f8aa39d849896e7a`.
+
+Of R1b-iii's 18–36 h, 4–8 h covered mapped retirement and scheduled
+SRAM and forwarding comparisons. Of R1c-ii-b's 1.5–3 h, 0.5–1 h
+covered the live device attachment and checks. The joint run has no
+separate prior estimate for calibration. R1b-iii retains 14–28 h for
+encoded fetch, remaining operations, fault delivery, production grants,
+timing and netlist checks. R1c-ii-b retains 1–2 h for the production
+fabric, reset sequencing and installed boot. The run used canonical
+fetch, an always-ready transmitter and an in-memory backend.
 
 Landed: Tier A.
 
