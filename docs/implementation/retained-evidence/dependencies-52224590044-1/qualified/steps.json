@@ -1,0 +1,216 @@
+[
+  {
+    "argv": [
+      "opam",
+      "switch",
+      "export",
+      "--full",
+      "--freeze",
+      "--switch=verifiedos-certirocq-0.9.1-ocaml-4.14.4",
+      "/root/build/lane-ship-a/wasm-target-2/vectors/producer/packages.export"
+    ],
+    "cwd": "/root/build/lane-ship-a/wasm-target-2/vectors",
+    "exit": 0,
+    "name": "package-export",
+    "seconds": 0.39438872000027914,
+    "stderr_sha256": "73f7d708ddfeaa846af9ef6a9759e091a31ec9c2d32a6cf62dfb0f5bf1bf1d3a",
+    "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "argv": [
+      "opam",
+      "var",
+      "prefix",
+      "--switch=verifiedos-certirocq-0.9.1-ocaml-4.14.4"
+    ],
+    "cwd": "/root/build/lane-ship-a/wasm-target-2/vectors",
+    "exit": 0,
+    "name": "switch-prefix",
+    "seconds": 0.012000301001535263,
+    "stderr_sha256": "73f7d708ddfeaa846af9ef6a9759e091a31ec9c2d32a6cf62dfb0f5bf1bf1d3a",
+    "stdout_sha256": "8a9fb2a9841cc949247a698e588485cfdf99a0a73405ba9959f23dd3b09512da"
+  },
+  {
+    "argv": [
+      "opam",
+      "exec",
+      "--switch=verifiedos-certirocq-0.9.1-ocaml-4.14.4",
+      "--",
+      "/root/build/lane-ship-a/oracle-tools/opam-oracle/verifiedos-certirocq-0.9.1-ocaml-4.14.4/bin/coqc",
+      "--version"
+    ],
+    "cwd": "/root/build/lane-ship-a/wasm-target-2/vectors",
+    "exit": 0,
+    "name": "prover-version",
+    "seconds": 0.01199890099815093,
+    "stderr_sha256": "73f7d708ddfeaa846af9ef6a9759e091a31ec9c2d32a6cf62dfb0f5bf1bf1d3a",
+    "stdout_sha256": "25dc95d08899a577f7e8b2a5307dfdb9cfd8e3c9e003a9e09ae08769445cbf40"
+  },
+  {
+    "argv": [
+      "/root/build/lane-ship-a/wasm-trial/venv/bin/python3",
+      "/mnt/c/Users/symbi/source/repos/FreeHold/.worktrees/ship-a/tools/wasm-oracle/run_wasmtime.py",
+      "--identity"
+    ],
+    "cwd": "/root/build/lane-ship-a/wasm-target-2/vectors",
+    "exit": 0,
+    "name": "wasmtime-identity",
+    "seconds": 0.3097741150049842,
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "stdout_sha256": "09271130020f66be6ef17fb012c334d8904a137a1843246f6268bd136ecd1229"
+  },
+  {
+    "argv": [
+      "opam",
+      "exec",
+      "--switch=verifiedos-certirocq-0.9.1-ocaml-4.14.4",
+      "--",
+      "/root/build/lane-ship-a/oracle-tools/opam-oracle/verifiedos-certirocq-0.9.1-ocaml-4.14.4/bin/coqc",
+      "ProofSupport.v"
+    ],
+    "cwd": "/root/build/lane-ship-a/wasm-target-2/vectors/positive",
+    "exit": 0,
+    "name": "positive-ProofSupport",
+    "seconds": 0.3420609169988893,
+    "stderr_sha256": "73f7d708ddfeaa846af9ef6a9759e091a31ec9c2d32a6cf62dfb0f5bf1bf1d3a",
+    "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "argv": [
+      "opam",
+      "exec",
+      "--switch=verifiedos-certirocq-0.9.1-ocaml-4.14.4",
+      "--",
+      "/root/build/lane-ship-a/oracle-tools/opam-oracle/verifiedos-certirocq-0.9.1-ocaml-4.14.4/bin/coqc",
+      "EndpointIPC.v"
+    ],
+    "cwd": "/root/build/lane-ship-a/wasm-target-2/vectors/positive",
+    "exit": 0,
+    "name": "positive-EndpointIPC",
+    "seconds": 0.3800738190038828,
+    "stderr_sha256": "73f7d708ddfeaa846af9ef6a9759e091a31ec9c2d32a6cf62dfb0f5bf1bf1d3a",
+    "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "argv": [
+      "opam",
+      "exec",
+      "--switch=verifiedos-certirocq-0.9.1-ocaml-4.14.4",
+      "--",
+      "/root/build/lane-ship-a/oracle-tools/opam-oracle/verifiedos-certirocq-0.9.1-ocaml-4.14.4/bin/coqc",
+      "ipc_oracle.v"
+    ],
+    "cwd": "/root/build/lane-ship-a/wasm-target-2/vectors/positive",
+    "exit": 0,
+    "name": "positive-ipc_oracle",
+    "seconds": 2.358520273002796,
+    "stderr_sha256": "73f7d708ddfeaa846af9ef6a9759e091a31ec9c2d32a6cf62dfb0f5bf1bf1d3a",
+    "stdout_sha256": "cf28e764574b9ae995a7f4c57d8f30ea045178db576c3e436867845672d19a16"
+  },
+  {
+    "argv": [
+      "/root/build/lane-ship-a/wasm-trial/venv/bin/python3",
+      "/mnt/c/Users/symbi/source/repos/FreeHold/.worktrees/ship-a/tools/wasm-oracle/run_wasmtime.py",
+      "/root/build/lane-ship-a/wasm-target-2/vectors/positive/ipc_oracle.ipc_checks.wasm",
+      "/root/build/lane-ship-a/wasm-target-2/vectors/population.json"
+    ],
+    "cwd": "/root/build/lane-ship-a/wasm-target-2/vectors/positive",
+    "exit": 0,
+    "name": "positive-wasm",
+    "seconds": 0.6714392560024862,
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "stdout_sha256": "c602d435f0d16d40915399f864807b4bc434ffa797b1609f9bdd5b3b4a07757a"
+  },
+  {
+    "argv": [
+      "opam",
+      "exec",
+      "--switch=verifiedos-certirocq-0.9.1-ocaml-4.14.4",
+      "--",
+      "/root/build/lane-ship-a/oracle-tools/opam-oracle/verifiedos-certirocq-0.9.1-ocaml-4.14.4/bin/coqc",
+      "ProofSupport.v"
+    ],
+    "cwd": "/root/build/lane-ship-a/wasm-target-2/vectors/mask-mutant",
+    "exit": 0,
+    "name": "mask-mutant-ProofSupport",
+    "seconds": 0.208560116996523,
+    "stderr_sha256": "73f7d708ddfeaa846af9ef6a9759e091a31ec9c2d32a6cf62dfb0f5bf1bf1d3a",
+    "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "argv": [
+      "opam",
+      "exec",
+      "--switch=verifiedos-certirocq-0.9.1-ocaml-4.14.4",
+      "--",
+      "/root/build/lane-ship-a/oracle-tools/opam-oracle/verifiedos-certirocq-0.9.1-ocaml-4.14.4/bin/coqc",
+      "EndpointIPC.v"
+    ],
+    "cwd": "/root/build/lane-ship-a/wasm-target-2/vectors/mask-mutant",
+    "exit": 0,
+    "name": "mask-mutant-EndpointIPC",
+    "seconds": 0.3586247299972456,
+    "stderr_sha256": "73f7d708ddfeaa846af9ef6a9759e091a31ec9c2d32a6cf62dfb0f5bf1bf1d3a",
+    "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "argv": [
+      "opam",
+      "exec",
+      "--switch=verifiedos-certirocq-0.9.1-ocaml-4.14.4",
+      "--",
+      "/root/build/lane-ship-a/oracle-tools/opam-oracle/verifiedos-certirocq-0.9.1-ocaml-4.14.4/bin/coqc",
+      "ipc_oracle.v"
+    ],
+    "cwd": "/root/build/lane-ship-a/wasm-target-2/vectors/mask-mutant",
+    "exit": 0,
+    "name": "mask-mutant-ipc_oracle",
+    "seconds": 2.1062065689984593,
+    "stderr_sha256": "73f7d708ddfeaa846af9ef6a9759e091a31ec9c2d32a6cf62dfb0f5bf1bf1d3a",
+    "stdout_sha256": "ba625c9a18aa07a9985ee8923c7cc48b9cbee9186eb048d56f04a4fa68e76b6c"
+  },
+  {
+    "argv": [
+      "/root/build/lane-ship-a/wasm-trial/venv/bin/python3",
+      "/mnt/c/Users/symbi/source/repos/FreeHold/.worktrees/ship-a/tools/wasm-oracle/run_wasmtime.py",
+      "/root/build/lane-ship-a/wasm-target-2/vectors/mask-mutant/ipc_oracle.ipc_checks.wasm",
+      "/root/build/lane-ship-a/wasm-target-2/vectors/population.json"
+    ],
+    "cwd": "/root/build/lane-ship-a/wasm-target-2/vectors/mask-mutant",
+    "exit": 0,
+    "name": "mask-mutant-wasm",
+    "seconds": 0.4562873309987481,
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "stdout_sha256": "0881af326f28d22e62520b1381c199b45c529a889307cf2647f4df96e123e7e8"
+  },
+  {
+    "argv": [
+      "/root/build/lane-ship-a/wasm-trial/venv/bin/python3",
+      "/mnt/c/Users/symbi/source/repos/FreeHold/.worktrees/ship-a/tools/wasm-oracle/run_wasmtime.py",
+      "--identity"
+    ],
+    "cwd": "/root/build/lane-ship-a/wasm-target-2/vectors",
+    "exit": 0,
+    "name": "wasmtime-final",
+    "seconds": 0.3890444260032382,
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "stdout_sha256": "09271130020f66be6ef17fb012c334d8904a137a1843246f6268bd136ecd1229"
+  },
+  {
+    "argv": [
+      "opam",
+      "switch",
+      "export",
+      "--full",
+      "--freeze",
+      "--switch=verifiedos-certirocq-0.9.1-ocaml-4.14.4",
+      "/root/build/lane-ship-a/wasm-target-2/vectors/producer/packages.final.export"
+    ],
+    "cwd": "/root/build/lane-ship-a/wasm-target-2/vectors",
+    "exit": 0,
+    "name": "package-reexport",
+    "seconds": 0.2399700159949134,
+    "stderr_sha256": "73f7d708ddfeaa846af9ef6a9759e091a31ec9c2d32a6cf62dfb0f5bf1bf1d3a",
+    "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  }
+]

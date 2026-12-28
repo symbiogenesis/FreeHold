@@ -1,0 +1,55 @@
+{
+  "compiler": {
+    "build_receipt": "present",
+    "compiler_sha256": "1574d5e5ed94be87148ba553c9418f1e9542174efb07c3c6d98ebb395fdfda16",
+    "kind": "fresh clean build with post-compilation pre-query seal and fresh complete kernel audit",
+    "revision": "916797e3d57b71d659f54ef0dbf72927357c543d",
+    "source_count": 571,
+    "toolchain": {
+      "lock_sha256": "4e94ef28755025df60e5aedd50d451c486657f411e855cef637c1870a9d5e045",
+      "menhir": {
+        "executable_sha256": "3c5e00336ddbae63f0d3bfd73b8e7d1e1a2f4bd43a9183d500ee103ff4da1983",
+        "package": "menhir",
+        "reported_version": "menhir, version 20260209",
+        "version": "20260209"
+      },
+      "ocaml": {
+        "executable_sha256": "16b41b9efd25ff7ca50120f7e0ef2d455588aeb5cd410f76242aece8a82d51c1",
+        "package": "ocaml-base-compiler",
+        "reported_version": "4.14.5",
+        "version": "4.14.5"
+      },
+      "prover": {
+        "executable_sha256": "14bb524371bb54cf0c5d944e88b1f36e88aa9b4a12cef40b4050dcbb841d7d08",
+        "package": "rocq-core",
+        "reported_version": "The Rocq Prover, version 9.3.1\ncompiled with OCaml 4.14.5",
+        "version": "9.3.1"
+      }
+    }
+  },
+  "compiler_inputs": {
+    "/mnt/c/Users/symbi/source/repos/FreeHold/.worktrees/ship-b/docs/implementation/evidence/opam-20261224/contained-compiler.lock": "4e94ef28755025df60e5aedd50d451c486657f411e855cef637c1870a9d5e045",
+    "/root/build/fanout-retained/c7f20e951d91d2245fe9/dq-oracle/lane/q39-trial/build-1/qualified/compiler/build-inputs.json": "6739a67253128e57e30e49f51bf9b25f36d7d481bdc72fd401615f3fe6d35516",
+    "/root/build/fanout-retained/c7f20e951d91d2245fe9/dq-oracle/lane/q39-trial/build-1/qualified/compiler/build-result.json": "57ff2ba41c044926348b5927f9ace8dff03d90a1f4071146f248d0eb8297267a"
+  },
+  "engine": "wasmtime",
+  "machine": "aarch64",
+  "model_run_url": "https://github.com/symbiogenesis/FreeHold/actions/runs/52224590044",
+  "model_snapshot_sha256": "970ad46fd72c674007ec80e73b4a69df82d1a554a18a65aa4652a856a2e7d46b",
+  "oracle_snapshot_sha256": "f6bff18aa73e6b475477d561469bd35cd394d79d0edaf744526c33d994b8c552",
+  "passed": true,
+  "result_sha256": "7c487a4044518ceea2258ab75ddaab4d93f113a368f530c29335f5c1f4729353",
+  "revision": "41b52483276dd34511fc2bfb47cef31d03b70a76",
+  "run_attempt": 1,
+  "run_url": "https://github.com/symbiogenesis/FreeHold/actions/runs/52224590044",
+  "schema": "freehold-wasm-target-qualification/1",
+  "stages": {
+    "oracle-candidate-ARM64": "53da3be4ec394b97731afa93868a9385e63a6ab791d3b3f4918efea9ef0d0314",
+    "oracle-candidate-X64": "494da659835a1eca2e4d3319d102c63298a1a21ec035393e6cdd557570a342aa",
+    "oracle-qualified-ARM64": "b0f792d1768625fff1e5d601efa0afbbd48e7f9cbb6256c347bfff6b0da8200e",
+    "oracle-qualified-X64": "9399921e50045b4e11b856416b0295b2ce8da306353bc5208815bc40694100b9",
+    "oracle-replay-ARM64": "6355608df0fa334c6b9bc4deca361c68a8f71ec15f6bb4cc3eca06bfa5cb2272",
+    "oracle-replay-X64": "5d0aa85f7698d9d940e4b20423e2c8087ba5c89bc3c90b53dea4f1668c7582ad"
+  },
+  "switch": "verifiedos-certirocq-0.9.1-ocaml-4.14.5"
+}

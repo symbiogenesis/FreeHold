@@ -2806,20 +2806,31 @@ and the focused purecap simulator agreed on both vectors, including the sole
 failure at position 40. Both crossed comparisons and every single-position
 corruption were detected for each engine against the target.
 
-Both [Rocq compiler candidates](docs/implementation/contained-compiler-port-decisions.md#q45-contained-compiler-candidate)
-matched the current compiler's assembly and images for both IPC cases.
-The seed-1 ordinary and perturbed programs and the 270-argument pair also
-matched on traces. The [locked HELLO recipe](tools/bedrock2-lowering/HELLO.md#reproduction)
-reproduced its client and refused the candidate executables. Compiling the
-same derived C separately with each candidate reproduced the assembly,
-image, tagged reloads and three fault verdicts. This diagnostic used the
-focused simulator without bundled CTest. The
-[firmware rehearsal](docs/implementation/contained-compiler-port-decisions.md#firmware-restaging-rehearsal)
-with the first sealed compiler preserved all assembly and signed image bytes.
-Run the [combined dependency qualification](tools/ci/README.md#combined-dependency-qualification)
-on the intended main revision. The hosted verdicts, private target comparisons,
-independent HELLO reproductions, production restaging and revalidation remain
-required before adoption.
+Both [Rocq compiler builds](docs/implementation/contained-compiler-port-decisions.md#q45-contained-compiler-candidate)
+matched the previous compiler's IPC assembly and images. The ordinary and
+perturbed seed-1 programs and the 270-argument pair matched on traces.
+
+[Combined qualification](https://github.com/symbiogenesis/FreeHold/actions/runs/52224590044)
+passed on `41b52483276dd34511fc2bfb47cef31d03b70a76`, attempt 1.
+The [Hosted and private dependency checks](docs/implementation/retained-evidence/dependencies-52224590044-1/manifest.json),
+SHA256 `db83afd63fd7e3154d62fcb627af33f2108016008fe33284c432d36e91e2775b`,
+bind the review, ARM64 model snapshot inventory, paired timings, private
+comparisons, independent HELLO receipts and firmware restaging. The original
+review and executable snapshot archives stay in native storage. Both private
+comparisons matched the hosted Wasm modules and both engines on every IPC
+observation. The candidate switch reproduced its frozen export. Both HELLO
+runs reproduced the Q39 client, trace and fault controls. Q45 build 1
+reproduced the [firmware rehearsal](docs/implementation/contained-compiler-port-decisions.md#firmware-restaging-rehearsal)
+without changing assembly or signed images.
+
+The native oracle defaults to Wasmtime. The [timing samples](tools/wasm-oracle/README.md#hosted-oracle-qualification)
+show higher command latency on both architectures. Node remains the
+comparison engine. The [adopted switches](tools/opam/README.md#rocq-dependency-refresh)
+use Rocq 9.3.1 for proofs, replay, QuickChick and the contained compiler.
+CertiRocq retains its production snapshot. Q45-ii still requires Host CI,
+cold Guest CI, production Sail support and affected consumer runs on the
+adoption revision. [Sail bulk reads](docs/implementation/upstream-prs.md#upstream-6)
+remain gated on upstream acceptance and model revalidation.
 
 - **Model checks. Start** from the hosted model hook selection and K-118.
   **Owns** the model hook configuration, shared preparation driver, workflow,

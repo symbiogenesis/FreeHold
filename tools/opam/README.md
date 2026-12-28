@@ -118,6 +118,11 @@ The base and both candidate runs decided the same 20 mutants with matching
 verdicts. QuickChick 2.2.1 and Simple IO 1.12.0 replace the former source
 pins. The switch retains released `coq-ext-lib` 0.13.2.
 
+The [earlier ExtLib qualification](../../docs/implementation/retained-evidence/out/instrument-ci/37571154640/artifacts/instrument-join-1f11f2be8a5c44fb3600675bd03e620ef0102f81/report.json),
+SHA-256 `9eceede2ed458b4ce5a2ea7a5906a9103d27a5b026fbfc825b5f3b129eada89f`,
+records the clean build, property checks and independent import of
+0.13.2 with the former QuickChick and Simple IO pins.
+
 The Rupicola switch uses Rocq 9.2.1. The released lowering packages
 allow the solver to select Rocq 9.3.1, but Bedrock2 0.0.9 fails to compile
 there. On the unmodified
