@@ -159,7 +159,7 @@ Proposed PRs remain unsubmitted until an authored PR is mapped. Backport follow-
 - [Checker fix 22556](https://github.com/rocq-prover/rocq/pull/22556) addresses the separate sealed-module delta-resolver anomaly. The [recursive Floyd checks](../assurance/checker-resolver-anomaly.md#recursive-floyd-check-on-rocq-931) of the rebuilt VST 2.17 base and proofauto modules passed on the 9.3.1 candidate. The generated Clight client and assumption review remain separate.
 - [Merged fix 22624](https://github.com/rocq-prover/rocq/pull/22624), tracked in candidate 20, addresses the locked-version universe-checking inconsistency 22287. Its bug_22287.v regression passed locally on the 9.3.1 candidate switch.
 - [Merged fix 22456](https://github.com/rocq-prover/rocq/pull/22456), tracked in candidate 39, validates serialized delta aliases. Check release carriage independently of the other checker fix.
-- [The prover lock guide](../../tools/opam/README.md) owns the recorded defects, local restrictions, residual exposure and exact lock-move predicate. The [local Rocq 9.3.1 checks](evidence/opam-20261224/rocq-regressions.md) supply pre-adoption evidence; production lock movement awaits hosted Q45-ii qualification.
+- [The prover lock guide](../../tools/opam/README.md) owns the recorded defects, local restrictions, residual exposure and exact lock-move predicate. The [local Rocq 9.3.1 checks](evidence/opam-20261224/rocq-regressions.md) and the [hosted comparison](https://github.com/symbiogenesis/FreeHold/actions/runs/52224590044) support the 9.3.1 pin.
 - Rocq 9.3.1 is published and tracked in [R-2](#upstream-r-2).
 
 [Next action in PLAN.md](../../PLAN.md#upstream-contributions-and-adoption).
@@ -577,6 +577,7 @@ Current head: `75116a2423ad5ea8eba121fb859ac672ac0722c5`.
 - [FreeHold focused runtime qualification](https://github.com/symbiogenesis/FreeHold/actions/runs/39372528576) passed for exact PR head 75116a2423ad5ea8eba121fb859ac672ac0722c5 using harness revision 95ba606d6f18012560ac439d4323ebab0669b52f. This is separate focused evidence, not an upstream matrix pass.
 - The [emulator dump](../../model/c_emulator/memory_dump.h) uses scalar reads with the locked runtime. Both builds passed the [native dump controls](../../model/test/unit_tests/memory_dump.cpp) on Linux arm64, including sparse holes, full chunks, a partial tail and output failures.
 - The [hosted runtime comparison](https://github.com/symbiogenesis/FreeHold/actions/runs/52205235713/job/161436209454) measured seven samples per version, each writing and flushing eight sparse dumps of 2,097,171 bytes. The median fell from 48.995 ms with scalar reads to 7.140 ms with bulk reads (6.86×). All samples had the same checksum. This measures the [dump workload](../../tools/ci/README.md#sail-runtime-qualification) alone.
+- The [combined qualification](https://github.com/symbiogenesis/FreeHold/actions/runs/52224590044) passed on FreeHold `41b524832` with the same upstream head. The median for eight sparse writes and flushes was 26.526 ms on scalar reads and 5.528 ms on bulk reads (4.80×). This measures dump time only.
 - The [full simulator job](https://github.com/symbiogenesis/FreeHold/actions/runs/52212417267/job/161459288192) passed at FreeHold `c4525f944` on Linux ARM64. Both builds passed the same CTest suite. The scalar and bulk readers produced identical hashes for the 8 GiB and 2 GiB dumps, device tree, ISA string and both normalized traces. The [snapshot](../../tools/ci/README.md#hosted-model-snapshots) still uses scalar reads. The separate Guest model failures prevented combined acceptance on this revision.
   [ARM64 simulator comparison](retained-evidence/sail-bulk-arm64-20261228/manifest.json), SHA256 `3bbf36cf99c84c688908d2eac0bb57962ecf97cfab1412b9cbc450d73eefb2d7`.
 
@@ -1067,7 +1068,7 @@ Current head: `4ae830a3f263495474eb814e658f680bce553f47`.
 
 **Priority:** Highest.
 
-**Project benefit:** Brings six fixes tracked against the locked Rocq 9.3.0 toolchain to the published 9.3.1 maintenance release.
+**Project benefit:** Brings six fixes tracked against the previous Rocq 9.3.0 toolchain to the published 9.3.1 maintenance release.
 
 **Static review:** The [backport commits](https://github.com/rocq-prover/rocq/pull/23012/commits) include 22388, 22392, 22394, 22494, 22556 and 22624 without 22456. Rocq 9.3.1 is published, and the local candidate proof switch passed all nine regression fixtures (`bug_15842`, `bug_22287`, `bug_22386`, `bug_22387`, `bug_22389`, `bug_22424`, `bug_22510`, `bug_22555`, `bug_22645`) and all six standalone resolver reproductions.
 
@@ -1112,7 +1113,7 @@ Current head: `fef0f3b5dc8274d87b0d59001115bb09075244db`.
 
 **Priority:** Highest.
 
-**Project benefit:** Addresses the universe-checking inconsistency already reproduced against locked Rocq 9.3.0 and the dependency-source exposure outside the authored-source lexical restriction.
+**Project benefit:** Addresses the universe-checking inconsistency already reproduced against Rocq 9.3.0 and the dependency-source exposure outside the authored-source lexical restriction.
 
 **Static review:** Existing upstream PR, not a new implementation commission. It fixes issue 22287 and includes bug_22287.v; it shipped in Rocq 9.3.1. On the local 9.3.1 candidate switch, bug_22287.v passed compilation as well as nonrecursive and recursive kernel checking with no axioms.
 

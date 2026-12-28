@@ -74,7 +74,8 @@ and the import must reproduce the frozen export byte for byte.
 3. Review the switch exports and `exports/review.patch` against the
    [Rocq adoption requirements](../opam/README.md#rocq-dependency-refresh).
    The patch covers only the proof, Sail and replay selections and their
-   immediate bindings. Review the remaining switches, inventory, consumers,
+   immediate bindings. After adoption the patch is empty when the reviewed
+   files already match production. Review the remaining switches, inventory, consumers,
    [firmware restaging](../../docs/implementation/contained-compiler-port-decisions.md#firmware-restaging-rehearsal)
    and [upstream Sail prerequisite](../../PLAN.md#upstream-contributions-and-adoption)
    before changing the corresponding production defaults. Repeat Host CI,
@@ -154,8 +155,10 @@ lookup causes the weekly run to execute all lanes.
 To qualify the [Sail and proof snapshots](../opam/README.md#rocq-dependency-refresh),
 set `opam_candidate: true` in a manual Guest CI dispatch. This selects all
 three lanes cold. After the revision check, [the staging step](opam_candidate.py#stage)
-copies the two reviewed exports and changes the expected Rocq version to
-9.3.1 in the runner checkout. It refuses a changed production pin.
+checks the reviewed exports and the 9.3.1 pin against the production
+checkout. A changed production snapshot fails the check. Cold production
+runs also re-export the installed switches and run the Rocq regression
+suite on the proofs lane.
 Each lane [checks its switches](opam_candidate.py#verify) before running any
 consumer. Empty-switch import omits the compiler invariant. Restoring it
 with `--no-action` leaves the installed packages unchanged. Each new export
@@ -651,15 +654,15 @@ into `gallina.QUICKCHICK_RECIPE_SWITCH` when `build=recipe`, `quickchick.INSTALL
 Checks against a `RECIPE` switch pass `--recipe`. The
 [candidate recipe](../opam/README.md#rocq-dependency-refresh) requires the
 published QuickChick release in its own switch. Default checks require the
-qualified lock's commit in the provisioned switch.
+released packages in the imported production lock. Both switches must be
+free of source pins.
 
-For a recipe build, `quickchick properties --recipe` first runs
+Both build modes exercise
 [ReleaseExtraction.v](../quickchick/ReleaseExtraction.v). The probe requires
 output from a universe-polymorphic Simple IO application and a passing
 QuickChick check of subtraction, integer conversions and large-range draws.
-Both properties and seeded mutation runs omit the pinned switch's `Nat.sub`
-override in the [staged copy](../vos/cli/quickchick.py#stage_properties)
-of [Properties.v](../quickchick/Properties.v). Both retain its fixed seed.
+Properties and seeded mutation runs retain the fixed seed in
+[Properties.v](../quickchick/Properties.v) and use the release's extraction of `Nat.sub`.
 
 - **Build job:** Builds the candidate switch, runs `quickchick check` and
   `quickchick properties`, and exports the switch (uploading the export only if all checks
@@ -667,7 +670,7 @@ of [Properties.v](../quickchick/Properties.v). Both retain its fixed seed.
 - **Import job:** On a separate runner, verifies the build job's export SHA-256, imports it
   into a fresh root using [the lock guide's](../opam/README.md) create-and-import form,
   runs `quickchick check`, and verifies the exit code, installed package closure, and
-  pin URLs/commits. For the released recipe, the importer restores the compiler
+  absence of source pins. For released packages, the importer restores the compiler
   invariant from the recipe with `opam switch set-invariant --no-action`, leaving
   the imported packages unchanged. The import check requires a byte-identical
   re-export. Historical pinned recipes record byte differences as observations.
