@@ -8,11 +8,11 @@ import re
 import stat
 import sys
 from pathlib import Path, PurePosixPath
-from typing import Any
+from typing import Any, Never
 
 from filelock import FileLock, Timeout
 
-from vos import receipts
+from vos import receipts, schema
 from vos.jsonutil import unique_object
 
 SBOM = "release.cdx.json"
@@ -30,11 +30,14 @@ _SCHEMA_HASHES = {
 }
 
 
+def _refuse_reference(uri: str) -> Never:
+    """Registry construction can follow references before the validator is bound."""
+    raise ValueError(f"unresolved offline CycloneDX reference: {uri}")
+
+
 def _validate_sbom(sbom: dict[str, Any]) -> None:
     """Check the producer independently against the pinned offline schema closure."""
-    from jsonschema import Draft7Validator
-    from referencing import Registry
-    from referencing.exceptions import Unresolvable
+    import jsonschema_rs
 
     # The upstream schema only requires a string for specVersion.
     if sbom.get("specVersion") != "1.5":
@@ -45,7 +48,24 @@ def _validate_sbom(sbom: dict[str, Any]) -> None:
         if hashlib.sha256(raw).hexdigest() != expected:
             raise ValueError(f"CycloneDX schema digest differs: {name}")
         schemas[name] = json.loads(raw, object_pairs_hook=unique_object)
-    registry = Registry().with_contents((doc["$id"], doc) for doc in schemas.values())
+    resources = [(doc["$id"], doc) for doc in schemas.values()]
+    try:
+        local = jsonschema_rs.Registry(resources, draft=jsonschema_rs.Draft7,
+                                       retriever=_refuse_reference)
+        compiled = jsonschema_rs.Draft7Validator(
+            schemas[_BOM_SCHEMA], registry=local, offline=True, validate_formats=False,
+            keywords={"pattern": schema._PythonPattern})
+        if schema._accepted(compiled, sbom):
+            return
+    except jsonschema_rs.ReferencingError as exc:
+        raise ValueError(f"unresolved offline CycloneDX reference: {exc}") from exc
+
+    # Keep Python's first diagnostic and support values outside the compiled domain.
+    from jsonschema import Draft7Validator
+    from referencing import Registry
+    from referencing.exceptions import Unresolvable
+
+    registry = Registry().with_contents(resources)
     validator = Draft7Validator(schemas[_BOM_SCHEMA], registry=registry)
     try:
         error = next(iter(validator.iter_errors(sbom)), None)
