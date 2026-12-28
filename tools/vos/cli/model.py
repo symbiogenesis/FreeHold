@@ -239,6 +239,8 @@ def configure_command(e: env.Environment, build_dir: Path,
         "-DENABLE_RISCV_TESTS=TRUE",
         "-DCMAKE_FIND_USE_PACKAGE_REGISTRY=FALSE",
         "-DCMAKE_FIND_USE_SYSTEM_PACKAGE_REGISTRY=FALSE",
+        # A previous comparison must never select the runtime of a normal build.
+        "-UVOS_BULK_RUNTIME",
         *e.compilers, *e.ccache, *(extra or []),
         f"-DTEST_DOWNLOAD_VERSION={test_version}",
         *selected_sail,

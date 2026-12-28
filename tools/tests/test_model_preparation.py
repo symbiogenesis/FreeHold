@@ -79,6 +79,16 @@ def _offline_selection() -> None:
                    "the command-line offline request must reach the selected command")
 
 
+def _runtime_selection() -> None:
+    e = _environment(Path("checkout"))
+    option = "-DVOS_BULK_RUNTIME=/isolated/candidate"
+    with patch.object(model.model_corpus, "test_corpus_version", return_value="fixture"):
+        for extra in ([], [option]):
+            argv = model.configure_command(e, e.build_dir, extra)
+            ensure([arg for arg in argv if "VOS_BULK_RUNTIME" in arg] == ["-UVOS_BULK_RUNTIME", *extra],
+                   "configure must clear any cached candidate before selecting an explicit trial")
+
+
 def _native_refusal_is_not_success() -> None:
     with tempfile.TemporaryDirectory(prefix="vos-model-native-refusal-") as directory:
         e = _environment(Path(directory))
@@ -154,6 +164,7 @@ def _installed_generator_drift() -> None:
 
 def cases() -> list[Case]:
     return [Case("verified acquisition gates configuration", _acquisition_precedes_configuration),
+            Case("production clears cached bulk runtime selection", _runtime_selection),
             Case("offline environment and CLI selection", _offline_selection),
             Case("native input drift refuses complete build evidence", _native_refusal_is_not_success),
             Case("CMake provisioning reads the supported floor", _cmake_floor),

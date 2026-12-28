@@ -1,3 +1,10 @@
+set(VOS_BULK_RUNTIME "" CACHE PATH "Sail source tree for the isolated bulk dump comparison")
+if(VOS_BULK_RUNTIME)
+    # Select runtime sources and headers together, only in this subdirectory.
+    # The generator always uses the installed Sail libraries.
+    set(sail_dir "${VOS_BULK_RUNTIME}")
+endif()
+
 add_library(sail_runtime
     "${sail_dir}/lib/elf.c"
     "${sail_dir}/lib/elf.h"
@@ -20,6 +27,9 @@ target_include_directories(sail_runtime
 )
 target_compile_options(sail_runtime PRIVATE -Wno-extra -Wno-unused)
 target_link_libraries(sail_runtime PUBLIC GMP::GMP)
+if(VOS_BULK_RUNTIME)
+    target_compile_definitions(sail_runtime INTERFACE VOS_QUALIFY_BULK_DUMP)
+endif()
 
 if (COVERAGE)
     find_package(Threads REQUIRED)
