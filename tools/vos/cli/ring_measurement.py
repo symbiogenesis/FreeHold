@@ -122,7 +122,8 @@ def main(argv: list[str] | None = None) -> int:
             *(("tools/vos/ring_bursts.py",) if args.bursts is not None else ()),
             *(("tools/vos/allocation_churn.py",) if args.allocation_capture is not None else ()),
             "tools/vos/cli/ring_measurement.py", "tools/vos/roster_measurement.py",
-            "tools/vos/ring.py", "tools/vos/schema.py", "docs/implementation/contracts/roster-measurement.md",
+            "tools/vos/ring.py", "tools/vos/schema.py", "tools/vos/schema_diagnostics.py",
+            "docs/implementation/contracts/roster-measurement.md",
         ))
         report["sources_sha256"] = sources
         paths = [("capture", args.capture), ("expected_identity", args.expected_identity),

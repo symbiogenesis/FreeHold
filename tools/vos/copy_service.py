@@ -186,6 +186,7 @@ def check(root: Path, work: Path) -> tuple[int, list[str]]:
     identities += [root / "tools" / "vos" / "copy_service.py", root / "interfaces" / "ring-reference.json"]
     identities += [root / "tools" / "vos" / "ring.py",
                    root / "tools" / "vos" / "schema.py",
+                   root / "tools" / "vos" / "schema_diagnostics.py",
                    root / "tools" / "vos" / "jsonutil.py"]
     identities += [root / "tools" / "vos" / name for name in
                    ("receipts.py", "proofenv.py", "atomic.py")]
