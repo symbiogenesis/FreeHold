@@ -4722,6 +4722,13 @@ addresses, roots, effects and missing scrub controls. At `7964071b0` the
 [storage reader](../../tools/vos/roster_wiring.py#storage_sites) checked
 both client imports through the common call and restore. All three
 rebuild tests passed, including changed slot, argument and spill controls.
+At `91b1b24e1` the three [copy preflight tests](../../tools/tests/test_tal_copy_checker.py)
+passed with the private control-flow checks. With the merged sources at
+`8e159fd97` and regenerated bindings, `boot rebuild-roster` reproduced all
+2,616,008 signed payload bytes using the qualified Q39 compiler.
+The binary manifest and graph matched the capture. The copy export had
+SHA256 `960b5db494696589fcb7108255d6f9918d4d443a993afbbd62bca275bfba871a`.
+This rebuild did not execute the image.
 
 Of M7.1d-ii-b's 1.4–2.6 h, 0.2–0.4 h covered the installed export and
 callback checks. The split has no independent estimate for calibration.
