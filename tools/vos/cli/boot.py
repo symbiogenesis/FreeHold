@@ -203,16 +203,18 @@ def cmd_verify_roster(args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_export_roster_copy(_args: argparse.Namespace) -> int:
+def cmd_export_roster(args: argparse.Namespace) -> int:
     from vos import composer, dialect, roster_rebuild
 
+    command = args.command
+    export = roster_rebuild.export_storage if command == "export-roster-storage" else roster_rebuild.export_copy
     try:
-        result = composer.canonical_bytes(roster_rebuild.export_copy(corpus.find_root()))
+        result = composer.canonical_bytes(export(corpus.find_root()))
     except OSError as error:
-        print(f"FAIL boot export-roster-copy: {error}")
+        print(f"FAIL boot {command}: {error}")
         return 2
     except (RuntimeError, ValueError, KeyError, TypeError, dialect.AsmError) as error:
-        print(f"FAIL boot export-roster-copy: {error}")
+        print(f"FAIL boot {command}: {error}")
         return 1
     print(result.decode("utf-8"), end="")
     return 0
@@ -222,7 +224,8 @@ def cmd_rebuild_roster(args: argparse.Namespace) -> int:
     from vos import dialect, roster_rebuild
 
     try:
-        result = roster_rebuild.run(corpus.find_root(), env.load().lane_root, args.ccomp)
+        result = roster_rebuild.run(corpus.find_root(), env.load().lane_root, args.ccomp,
+                                    export_supervisor=args.export_supervisor)
     except (OSError, subprocess.TimeoutExpired) as error:
         print(f"FAIL boot rebuild-roster: {error}")
         return 2
@@ -438,10 +441,15 @@ def main(argv: list[str] | None = None) -> int:
     verify.set_defaults(run=cmd_verify_roster)
     installed = sub.add_parser("export-roster-copy", suggest_on_error=True,
                                help="recover the installed copy service and its grants from the signed scalar replay")
-    installed.set_defaults(run=cmd_export_roster_copy)
+    installed.set_defaults(run=cmd_export_roster)
+    storage = sub.add_parser("export-roster-storage", suggest_on_error=True,
+                             help="inspect the installed storage clients and crypto compartment in the signed replay")
+    storage.set_defaults(run=cmd_export_roster)
     rebuild = sub.add_parser("rebuild-roster", suggest_on_error=True,
                              help="rebuild and compare the installed products of the retained scalar capture")
     rebuild.add_argument("--ccomp", type=Path, required=True, help="qualified contained compiler")
+    rebuild.add_argument("--export-supervisor", action="store_true",
+                         help="include the complete installed supervisor, grants and lifecycle observations")
     rebuild.set_defaults(run=cmd_rebuild_roster)
     measure = sub.add_parser("measure-copy", suggest_on_error=True,
                              help="measure timed copy-service bursts and executable slot debits on Sail")

@@ -1062,3 +1062,61 @@ on a changed model. The broad privileged continuations, import
 adaptation and public keys remain development inputs. Executed effects
 inside the callbacks, all-path authority and production admission retain
 their own checks.
+
+### Exporting the installed supervisor
+
+Add `--export-supervisor` to [the qualified rebuild](#rebuilding-the-signed-development-roster)
+to include the [publisher record](../vos/roster_supervisor.py#export) alongside
+its digest. The rebuild assembles the C publisher again in isolation at its
+installed address. It checks the function addresses, all direct transfer
+targets, the return instruction form and every byte through the executable
+alignment. The export includes the full supervisor text, immutable policy,
+source descriptor and separate harness unit, physical offsets, zero-filled
+context extents, grant sites and observed request and acknowledgment words.
+
+The reader follows the entry guards from the kernel's restored capabilities
+to the reaction, sequence-last publication, idle loop and refusal path. It
+checks the retained start, retirement and restart against the installed
+order, authority edges and backoff, including unused context words. The
+reaction account uses the compiled functions and the policy's actual
+backoff table. Run `python tools/run.py test --only test_roster_supervisor`
+for [instruction, grant and history controls](../tests/test_roster_supervisor.py).
+
+The privileged consumer remains in the kernel. The
+[contained supervisor boundary](../../docs/implementation/contracts/production-admission.md#contained-supervisor-and-trusted-lifecycle-split)
+still needs production wiring, recovery across service faults, a typing
+derivation and checked source correspondence. The historical reactions and
+finite instruction account give no physical WCET or new execution verdict.
+
+### Exporting the resident storage and crypto members
+
+Run `python tools/run.py boot export-roster-storage` on the host. The
+[exporter](../vos/roster_rebuild.py#export_storage) checks the
+[single-image capture](#single-image-scalar-replay) and its signed wrappers
+once. It reuses the installed switcher grants for both storage instances.
+The JSON record includes the three executable regions in full, physical
+load offsets, initializer identities, sentry cursors, call sites, return
+addresses, source identities and observations for each bank.
+
+The [instruction reader](../vos/roster_storage.py#_code) separates the
+executable alignment traps from each compiled body. It checks every
+instruction, including code outside the direct paths from the installed
+entries. The client may call out of its body only through the two
+[assembled imports](../../components/storage/test/resident_imports.s).
+The checker follows direct transfers and call continuations, requires
+the canonical indirect return form in the bodies and checks that every
+direct import call is reachable in that graph. The
+[instance comparison](../vos/roster_storage.py#_instances) binds each
+bank and the public fixture to the retained exchange. It checks delivered
+lengths, call counts and common-store exclusions in both read windows.
+Run `python tools/run.py test --only test_roster_storage` for
+[changed code, placement and observation controls](../tests/test_roster_storage.py).
+
+The export reports captured and current descriptor digests separately.
+The [qualified rebuild](#rebuilding-the-signed-development-roster)
+compares sentries with compiler symbols. The offline reader recovers
+their addresses from instructions. Neither static reachability nor the
+recorded execution establishes all-path behavior. The native successor
+lookup, adapted imports and public fixture remain development inputs.
+The combined [storage proof route](../../docs/implementation/contracts/production-admission.md#storage-role-decision-still-owed)
+remains unresolved.
