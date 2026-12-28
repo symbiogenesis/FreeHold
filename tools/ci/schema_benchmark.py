@@ -17,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from ci import paired_benchmark
 from vos.schema import _compiled_authored_schema
+from vos.schema_diagnostics import Finding
 
 if TYPE_CHECKING:
     from jsonschema.protocols import Validator as PythonValidator
@@ -60,6 +61,7 @@ def _fixtures() -> dict[str, tuple[_Validators, object]]:
     }
     bound = _bind(schema)
     decimal = _bind({"multipleOf": 0.1})
+    names = _bind({"required": ["missing"], "propertyNames": {"pattern": "^z"}})
     fallback = _bind(schema | {"patternProperties": {"^note$": {"type": "string"}}})
     value = {"names": ["alpha", "beta", "gamma"], "score": 3, "count": 3, "note": "text"}
     return {
@@ -69,6 +71,7 @@ def _fixtures() -> dict[str, tuple[_Validators, object]]:
         "domain_fallback": (bound, value | {"score": float("inf")}),
         "integral_float": (bound, value | {"count": 3.0}),
         "decimal_multiple": (decimal, 0.3),
+        "diagnostic_fallback": (names, {"other": 3}),
         "conversion_fallback": (bound, value | {"note": "\ud800"}),
         "schema_fallback": (fallback, value),
     }
@@ -86,19 +89,22 @@ def _check_case(name: str, bound: _Validators, value: object) -> None:
             route = "accepted" if compiled.is_valid(value) else "rejected"
         except UnicodeEncodeError:
             route = "conversion_fallback"
+    findings = list(bound.adapter.findings(value))
+    if route == "rejected" and any(not isinstance(e, Finding) for e in findings):
+        route = "diagnostic_fallback"
     expected = {"integral_float": "rejected", "decimal_multiple": "rejected", "fractional_number": "accepted"}
     if route != expected.get(name, name):
         raise RuntimeError(f"{name} used {route}")
     oracle = [(e.json_path, e.message) for e in bound.oracle.iter_errors(value)]
-    actual = [(e.json_path, e.message) for e in bound.adapter.iter_errors(value)]
-    if actual != oracle or bool(oracle) != (route == "rejected"):
+    actual = [(e.json_path, e.message) for e in findings]
+    if actual != oracle or bool(oracle) != (route in {"rejected", "diagnostic_fallback"}):
         raise RuntimeError(f"{name} has unexpected diagnostics: {actual!r} vs {oracle!r}")
     if bound.adapter.is_valid(value) != (not oracle):
         raise RuntimeError(f"{name} boolean verdict disagrees with the Python oracle")
 
 
 def _compare(bound: _Validators, value: object) -> dict[str, object]:
-    engines = {"baseline": bound.oracle.iter_errors, "candidate": bound.adapter.iter_errors}
+    engines = {"baseline": bound.oracle.iter_errors, "candidate": bound.adapter.findings}
     samples: dict[str, list[float]] = {key: [] for key in engines}
     for iteration in range(_REPETITIONS):
         for key in paired_benchmark.paired_order(iteration):

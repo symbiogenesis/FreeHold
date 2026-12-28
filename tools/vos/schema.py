@@ -4,7 +4,8 @@
 import json
 import math
 import re
-from collections.abc import Iterator, Mapping
+from collections.abc import Generator, Iterator, Mapping
+from contextlib import contextmanager
 from functools import cache, cached_property, lru_cache
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
@@ -16,6 +17,8 @@ if TYPE_CHECKING:
     from jsonschema.protocols import Validator as PythonValidator
     from jsonschema_rs import KeywordValidator
     from jsonschema_rs import Validator as CompiledValidator
+
+    from vos.schema_diagnostics import Finding
 
 
 _DRAFT = "https://json-schema.org/draft/2020-12/schema"
@@ -179,9 +182,24 @@ def _native_verdict(compiled: CompiledValidator | None, instance: object) -> boo
         return None
 
 
-def _accepted(compiled: CompiledValidator | None, instance: object) -> bool:
-    """Draft-selected readers need Python diagnostics after a native rejection."""
-    return _domain(instance) is not None and _native_verdict(compiled, instance) is True
+def _native_findings(schema: Mapping[str, Any] | bool, compiled: CompiledValidator | None,
+                     instance: object, *,
+                     resources: Mapping[str, Mapping[str, Any]] | None = None) -> list[Finding] | None:
+    """Translate the entire rejection or ask the caller to replay it on Python."""
+    if compiled is None:
+        return None
+    verdict = _native_verdict(compiled, instance)
+    if verdict is None:
+        return None
+    if verdict:
+        return []
+    from vos.schema_diagnostics import translate
+
+    try:
+        # A missing finding must never turn a native rejection into acceptance.
+        return translate(schema, instance, compiled.iter_errors(instance), resources=resources) or None
+    except (TypeError, ValueError, OverflowError, RecursionError):
+        return None
 
 
 @cache
@@ -237,8 +255,16 @@ class Validator:
         return self._fallback if self._owned else _python_validator(self._schema)
 
     def iter_errors(self, instance: object) -> Iterator[ValidationError]:
+        """Retain full exception objects for callers inspecting Python-specific details."""
         if _native_verdict(self._engine(instance), instance) is True:
             return iter(())
+        return iter(self._python.iter_errors(instance))
+
+    def findings(self, instance: object) -> Iterator[Finding | ValidationError]:
+        """Return the ordered paths and messages used by the tool readers."""
+        native = _native_findings(self._schema, self._engine(instance), instance)
+        if native is not None:
+            return iter(native)
         return iter(self._python.iter_errors(instance))
 
     def is_valid(self, instance: object) -> bool:
@@ -252,10 +278,12 @@ def strict_integer_validator(schema: Mapping[str, Any] | bool, *,
     return Validator(schema, owned=owned, check_schema=check_schema)
 
 
-def config_errors(schema: Mapping[str, Any] | bool, instance: object) -> Iterator[ValidationError]:
+def config_errors(schema: Mapping[str, Any] | bool, instance: object) -> Iterator[Finding | ValidationError]:
     """Sail selects its own draft and allows integral floats in modern drafts."""
-    if _accepted(_compiled_validator(schema, select_draft=True), instance):
-        return iter(())
+    if _domain(instance) is not None:
+        native = _native_findings(schema, _compiled_validator(schema, select_draft=True), instance)
+        if native is not None:
+            return iter(native)
     from jsonschema.validators import validator_for
     from referencing import Registry
 
@@ -270,21 +298,34 @@ def _compiled_authored_schema(raw_text: str) -> Validator:
     return strict_integer_validator(schema, check_schema=True, owned=True)
 
 
-def schema_errors() -> tuple[type[Exception], ...]:
-    """Load compatibility exceptions only when handling a schema failure."""
+def _compatibility_errors() -> tuple[type[Exception], ...]:
     from jsonschema.exceptions import SchemaError
     from referencing.exceptions import Unresolvable
 
-    return OSError, ValueError, SchemaError, Unresolvable
+    return SchemaError, Unresolvable
+
+
+@contextmanager
+def schema_source(path: Path) -> Generator[None]:
+    """Keep I/O and duplicate-member refusals independent of the compatibility packages."""
+    try:
+        yield
+    except (OSError, ValueError) as error:
+        problem = error
+    except ModuleNotFoundError:
+        raise
+    except _compatibility_errors() as error:
+        problem = error
+    else:
+        return
+    raise ValueError(f"{path}: cannot read a valid schema: {problem}") from problem
 
 
 def validate(schema_path: Path, value: object) -> None:
     """Validate against an authored schema and report every finding by data path."""
-    try:
+    with schema_source(schema_path):
         bound = _compiled_authored_schema(schema_path.read_text(encoding="utf-8"))
-        errors = sorted(bound.iter_errors(value), key=lambda error: error.json_path)
-    except schema_errors() as error:
-        raise ValueError(f"{schema_path}: cannot read a valid schema: {error}") from error
+        errors = sorted(bound.findings(value), key=lambda error: error.json_path)
     if errors:
         raise ValueError(f"{schema_path}: " + "; ".join(
             f"{error.json_path}: {error.message}" for error in errors))

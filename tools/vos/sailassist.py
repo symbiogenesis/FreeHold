@@ -65,7 +65,7 @@ def _view_validator(kind: str) -> schema_mod.Validator:
 
 
 def validate(value: dict[str, Any], kind: str) -> None:
-    failure = next(iter(_view_validator(kind).iter_errors(value)), None)
+    failure = next(_view_validator(kind).findings(value), None)
     if failure:
         raise ValueError(f"{kind}: {failure.json_path}: {failure.message}")
 
