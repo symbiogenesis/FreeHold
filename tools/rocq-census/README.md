@@ -1,6 +1,10 @@
 # Locked Rocq native module census
 
-This original producer reads Rocq 9.3.0's installed native module/declaration API.
+This producer uses the native module and declaration API introduced here
+with Rocq 9.3.0. The [hosted support campaign](../opam/sail-compatibility.md#standalone-hosted-source-campaign)
+builds it with Rocq 9.3.1. The `rocq-9.3.0-constructor-api` label identifies
+the API used by the serializer. The campaign records the installed runtime
+and tool digests separately.
 The [support census contract](../../docs/implementation/contracts/sail-support-census.md)
 owns its acceptance boundary. The [inventory note](../../docs/assurance/sail-support-inventory.md)
 records executed evidence and remaining obligations.
