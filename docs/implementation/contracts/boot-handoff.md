@@ -642,7 +642,7 @@ other section restates (F-750, F-751).
 | `chain.boot_attempt_bound` | 3 | RotFirmware.v's `boot_bound` for this composition |
 | `chain.reset_steps` | 3 | the bring-up reset table's steps (section 9.6) |
 | `chain.measure_extensions` | 6 | items 1 to 6, against `VOS_MEASURE_LOG_CAPACITY` |
-| `chain.slow_clock_boot_ns` | 160000000 | the external slow clock's host period for boot runs |
+| `chain.slow_clock_boot_ns` | 32000000 | the external slow clock's host period for boot runs |
 | `chain.slow_clock_watchdog_ns` | 1000000 | its period for the watchdog cases' runtime-only runs |
 | `chain.control_inst_limit` | 50000000 | the detached-clock control's instruction limit |
 | `chain.mmode_exit_base` | 64 | the M-mode stage reports a refusal as HTIF exit 64 plus its code |
@@ -1097,20 +1097,24 @@ The external slow clock is the host's, with no ratio to retirement
 shipped configurations. Which host period a run gets is this contract's, per run
 kind, and every receipt records it:
 
-- **Boot runs** run at `chain.slow_clock_boot_ns` (160 ms a tick). The late bound is then 10,486 s of host time, which holds the
-  ROM phase, one SLH verification observed at 2,100 to 4,300 s on hosted runners
-  plus its reads and placement, under the window before the runtime arms; after
-  arming, the runtime's verification of stage 1 takes 13,000 to 27,000 ticks,
-  inside the window, so the pet point after it is an accepted pet, and the
-  three step completions, microseconds apart, are skipped pets. A boot run that
-  releases therefore records at least one accepted pet, no bite and a bitten
-  door reading zero.
+- **Boot runs** use `chain.slow_clock_boot_ns` (32 ms per tick). The early and
+  late bounds correspond to 32.768 and 2,097.152 seconds after arming. The ROM
+  must also finish before the pre-arm watchdog expires. The three step
+  completions normally precede the window. Stage 1 verification must leave
+  time for an accepted pet before release. A release requires at least one
+  accepted pet, no bite and a zero reading from the bitten door.
+
+  The [hosted boot campaign](https://github.com/symbiogenesis/FreeHold/actions/runs/52252814803)
+  at `69391e42b` recorded 692, 545 and 654 ticks at the last door read on
+  cold boot, recovery and revert respectively. At 160 ms per tick, all three
+  skipped all four pet points. The new period places the observed elapsed
+  times inside the window. Only a fresh campaign can establish the observed
+  pet and release verdicts with this clock.
 - **The watchdog cases** run runtime-only at `chain.slow_clock_watchdog_ns` (1 ms
   a tick), where the late bound is 65.5 s after arming and the stall is reached
-  in microseconds. No one period serves both: at the boot period a stall bites
-  three hours after the ROM phase, and at the watchdog period the ROM phase
-  itself would bite, so no run observes a bite after a complete ROM phase
-  (F-740).
+  in microseconds. At the boot period a stall would take about 35 minutes
+  to bite. At the watchdog period the observed ROM phase would exceed the
+  late bound. No run observes a bite after a complete ROM phase (F-740).
 - **Service runs and the main-die run** run with no external clock. The main
   die's doors refuse every requester, and a service run pets nothing.
 

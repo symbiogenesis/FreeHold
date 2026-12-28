@@ -216,7 +216,7 @@
     "firmware/chain/mmode.c": "fab18e306ba3585781b454ed5fe73b7cec4498d2db6ed6605ed53f7a23d0692b",
     "firmware/chain/rom.c": "1fce07f2c434ba867bb24ab19476a79a471537f96d79656c220945f4569c0116",
     "firmware/chain/runtime.c": "2f585d7d836eba2e5ac114c361f309387b67928cbc09eab5962296a3ffabf752",
-    "firmware/chain/vos_chain.h": "e01a03ad104292b09a4d89e7826fae7ad70e01c91e5021a2274f82f271dd4ae8",
+    "firmware/chain/vos_chain.h": "201be417f09ac4e112fb99d49ff58917195f6563fa8c295c1da15259e6e4cc6a",
     "firmware/crypto/keccak.c": "c958e23cb6fb5e1bf008b441b0e8249710db8450b74c5df3e3388eca5a0ef9cb",
     "firmware/crypto/mldsa87.c": "8a71504305a89f2515b1fbe19943a0398411d9d8757f61d7b58998c4bfd800c5",
     "firmware/crypto/slh256s.c": "9138f83951aa9c4d8bbb72c0a8f6f56c916584064887451ffa65ef2062a9764f",
