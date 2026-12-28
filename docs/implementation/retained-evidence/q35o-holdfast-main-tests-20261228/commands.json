@@ -1,0 +1,446 @@
+[
+  {
+    "argv": [
+      "/root/.opam/verifiedos-rocq-9.3.0-ocaml-5.4.1/bin/rocq",
+      "c",
+      "-q",
+      "-boot",
+      "-R",
+      "/root/.opam/verifiedos-rocq-9.3.0-ocaml-5.4.1/lib/coq/theories",
+      "Corelib",
+      "-Q",
+      "/root/.opam/verifiedos-rocq-9.3.0-ocaml-5.4.1/lib/coq/user-contrib/Stdlib",
+      "Stdlib",
+      "-Q",
+      "/root/build/fanout-retained/4b3b843a3b9fe80d0323/holdfast-20261124-canonical/lane/replay-inputs/private/lib/coq/user-contrib/stdpp",
+      "stdpp",
+      "-R",
+      "/root/build/fanout-retained/4b3b843a3b9fe80d0323/holdfast-20261124-canonical/lane/replay-inputs/canonical-support",
+      "SailStdpp",
+      "-R",
+      "/root/build/lane-qualify-emission/frozen-main/original",
+      "",
+      "/root/build/lane-qualify-emission/frozen-main/original/riscv_extras.v"
+    ],
+    "cwd": "/root/build/lane-qualify-emission/frozen-main/original",
+    "elapsed_seconds": 0.584,
+    "exit": 0,
+    "mode": "original",
+    "phase": "compile_riscv_extras.v",
+    "stderr": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "stdout": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  },
+  {
+    "argv": [
+      "/root/.opam/verifiedos-rocq-9.3.0-ocaml-5.4.1/bin/rocq",
+      "c",
+      "-q",
+      "-boot",
+      "-R",
+      "/root/.opam/verifiedos-rocq-9.3.0-ocaml-5.4.1/lib/coq/theories",
+      "Corelib",
+      "-Q",
+      "/root/.opam/verifiedos-rocq-9.3.0-ocaml-5.4.1/lib/coq/user-contrib/Stdlib",
+      "Stdlib",
+      "-Q",
+      "/root/build/fanout-retained/4b3b843a3b9fe80d0323/holdfast-20261124-canonical/lane/replay-inputs/private/lib/coq/user-contrib/stdpp",
+      "stdpp",
+      "-R",
+      "/root/build/fanout-retained/4b3b843a3b9fe80d0323/holdfast-20261124-canonical/lane/replay-inputs/canonical-support",
+      "SailStdpp",
+      "-R",
+      "/root/build/lane-qualify-emission/frozen-main/original",
+      "",
+      "/root/build/lane-qualify-emission/frozen-main/original/rv64d_types.v"
+    ],
+    "cwd": "/root/build/lane-qualify-emission/frozen-main/original",
+    "elapsed_seconds": 9.312,
+    "exit": 0,
+    "mode": "original",
+    "phase": "compile_rv64d_types.v",
+    "stderr": {
+      "bytes": 233778,
+      "sha256": "2cd0ede726b6f0c8b8820cae4f9e425259b578f7f509973c7fad907cff8a11e7"
+    },
+    "stdout": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  },
+  {
+    "argv": [
+      "/root/.opam/verifiedos-rocq-9.3.0-ocaml-5.4.1/bin/rocq",
+      "c",
+      "-q",
+      "-boot",
+      "-R",
+      "/root/.opam/verifiedos-rocq-9.3.0-ocaml-5.4.1/lib/coq/theories",
+      "Corelib",
+      "-Q",
+      "/root/.opam/verifiedos-rocq-9.3.0-ocaml-5.4.1/lib/coq/user-contrib/Stdlib",
+      "Stdlib",
+      "-Q",
+      "/root/build/fanout-retained/4b3b843a3b9fe80d0323/holdfast-20261124-canonical/lane/replay-inputs/private/lib/coq/user-contrib/stdpp",
+      "stdpp",
+      "-R",
+      "/root/build/fanout-retained/4b3b843a3b9fe80d0323/holdfast-20261124-canonical/lane/replay-inputs/canonical-support",
+      "SailStdpp",
+      "-R",
+      "/root/build/lane-qualify-emission/frozen-main/original",
+      "",
+      "/root/build/lane-qualify-emission/frozen-main/original/rv64d.v"
+    ],
+    "cwd": "/root/build/lane-qualify-emission/frozen-main/original",
+    "elapsed_seconds": 31.258,
+    "exit": 0,
+    "mode": "original",
+    "phase": "compile_rv64d.v",
+    "stderr": {
+      "bytes": 1146,
+      "sha256": "210d436a5948a35e6bebf4013e4e6dbd813624c20fb8dca6ea6ef9d1b7167aeb"
+    },
+    "stdout": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  },
+  {
+    "argv": [
+      "/root/.opam/verifiedos-rocq-9.3.0-ocaml-5.4.1/bin/rocq",
+      "c",
+      "-q",
+      "-boot",
+      "-R",
+      "/root/.opam/verifiedos-rocq-9.3.0-ocaml-5.4.1/lib/coq/theories",
+      "Corelib",
+      "-Q",
+      "/root/.opam/verifiedos-rocq-9.3.0-ocaml-5.4.1/lib/coq/user-contrib/Stdlib",
+      "Stdlib",
+      "-Q",
+      "/root/build/fanout-retained/4b3b843a3b9fe80d0323/holdfast-20261124-canonical/lane/replay-inputs/private/lib/coq/user-contrib/stdpp",
+      "stdpp",
+      "-R",
+      "/root/build/fanout-retained/4b3b843a3b9fe80d0323/holdfast-20261124-canonical/lane/replay-inputs/canonical-support",
+      "SailStdpp",
+      "-R",
+      "/root/build/lane-qualify-emission/frozen-main/candidate",
+      "",
+      "/root/build/lane-qualify-emission/frozen-main/candidate/riscv_extras.v"
+    ],
+    "cwd": "/root/build/lane-qualify-emission/frozen-main/candidate",
+    "elapsed_seconds": 0.482,
+    "exit": 0,
+    "mode": "candidate",
+    "phase": "compile_riscv_extras.v",
+    "stderr": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "stdout": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  },
+  {
+    "argv": [
+      "/root/.opam/verifiedos-rocq-9.3.0-ocaml-5.4.1/bin/rocq",
+      "c",
+      "-q",
+      "-boot",
+      "-R",
+      "/root/.opam/verifiedos-rocq-9.3.0-ocaml-5.4.1/lib/coq/theories",
+      "Corelib",
+      "-Q",
+      "/root/.opam/verifiedos-rocq-9.3.0-ocaml-5.4.1/lib/coq/user-contrib/Stdlib",
+      "Stdlib",
+      "-Q",
+      "/root/build/fanout-retained/4b3b843a3b9fe80d0323/holdfast-20261124-canonical/lane/replay-inputs/private/lib/coq/user-contrib/stdpp",
+      "stdpp",
+      "-R",
+      "/root/build/fanout-retained/4b3b843a3b9fe80d0323/holdfast-20261124-canonical/lane/replay-inputs/canonical-support",
+      "SailStdpp",
+      "-R",
+      "/root/build/lane-qualify-emission/frozen-main/candidate",
+      "",
+      "/root/build/lane-qualify-emission/frozen-main/candidate/rv64d_types.v"
+    ],
+    "cwd": "/root/build/lane-qualify-emission/frozen-main/candidate",
+    "elapsed_seconds": 9.707,
+    "exit": 0,
+    "mode": "candidate",
+    "phase": "compile_rv64d_types.v",
+    "stderr": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "stdout": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  },
+  {
+    "argv": [
+      "/root/.opam/verifiedos-rocq-9.3.0-ocaml-5.4.1/bin/rocq",
+      "c",
+      "-q",
+      "-boot",
+      "-R",
+      "/root/.opam/verifiedos-rocq-9.3.0-ocaml-5.4.1/lib/coq/theories",
+      "Corelib",
+      "-Q",
+      "/root/.opam/verifiedos-rocq-9.3.0-ocaml-5.4.1/lib/coq/user-contrib/Stdlib",
+      "Stdlib",
+      "-Q",
+      "/root/build/fanout-retained/4b3b843a3b9fe80d0323/holdfast-20261124-canonical/lane/replay-inputs/private/lib/coq/user-contrib/stdpp",
+      "stdpp",
+      "-R",
+      "/root/build/fanout-retained/4b3b843a3b9fe80d0323/holdfast-20261124-canonical/lane/replay-inputs/canonical-support",
+      "SailStdpp",
+      "-R",
+      "/root/build/lane-qualify-emission/frozen-main/candidate",
+      "",
+      "/root/build/lane-qualify-emission/frozen-main/candidate/rv64d.v"
+    ],
+    "cwd": "/root/build/lane-qualify-emission/frozen-main/candidate",
+    "elapsed_seconds": 26.129,
+    "exit": 0,
+    "mode": "candidate",
+    "phase": "compile_rv64d.v",
+    "stderr": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "stdout": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  },
+  {
+    "argv": [
+      "/root/.opam/verifiedos-rocq-9.3.0-ocaml-5.4.1/bin/rocq",
+      "c",
+      "-q",
+      "-boot",
+      "-R",
+      "/root/.opam/verifiedos-rocq-9.3.0-ocaml-5.4.1/lib/coq/theories",
+      "Corelib",
+      "-Q",
+      "/root/.opam/verifiedos-rocq-9.3.0-ocaml-5.4.1/lib/coq/user-contrib/Stdlib",
+      "Stdlib",
+      "-Q",
+      "/root/build/fanout-retained/4b3b843a3b9fe80d0323/holdfast-20261124-canonical/lane/replay-inputs/private/lib/coq/user-contrib/stdpp",
+      "stdpp",
+      "-R",
+      "/root/build/fanout-retained/4b3b843a3b9fe80d0323/holdfast-20261124-canonical/lane/replay-inputs/canonical-support",
+      "SailStdpp",
+      "-R",
+      "/root/build/lane-qualify-emission/frozen-main/original",
+      "",
+      "/root/build/lane-qualify-emission/frozen-main/original/VosReadingInventory_rv64d.v"
+    ],
+    "cwd": "/root/build/lane-qualify-emission/frozen-main/original",
+    "elapsed_seconds": 0.532,
+    "exit": 0,
+    "mode": "original",
+    "phase": "Inventory_rv64d",
+    "stderr": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "stdout": {
+      "bytes": 544360,
+      "sha256": "d55e04a2c4281c0f08d5d3751a388c5d446108e701834daaf1657b315b9a20de"
+    }
+  },
+  {
+    "argv": [
+      "/root/.opam/verifiedos-rocq-9.3.0-ocaml-5.4.1/bin/rocq",
+      "c",
+      "-q",
+      "-boot",
+      "-R",
+      "/root/.opam/verifiedos-rocq-9.3.0-ocaml-5.4.1/lib/coq/theories",
+      "Corelib",
+      "-Q",
+      "/root/.opam/verifiedos-rocq-9.3.0-ocaml-5.4.1/lib/coq/user-contrib/Stdlib",
+      "Stdlib",
+      "-Q",
+      "/root/build/fanout-retained/4b3b843a3b9fe80d0323/holdfast-20261124-canonical/lane/replay-inputs/private/lib/coq/user-contrib/stdpp",
+      "stdpp",
+      "-R",
+      "/root/build/fanout-retained/4b3b843a3b9fe80d0323/holdfast-20261124-canonical/lane/replay-inputs/canonical-support",
+      "SailStdpp",
+      "-R",
+      "/root/build/lane-qualify-emission/frozen-main/original",
+      "",
+      "/root/build/lane-qualify-emission/frozen-main/original/VosReadingFacts_rv64d.v"
+    ],
+    "cwd": "/root/build/lane-qualify-emission/frozen-main/original",
+    "elapsed_seconds": 2.037,
+    "exit": 0,
+    "mode": "original",
+    "phase": "Facts_rv64d",
+    "stderr": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "stdout": {
+      "bytes": 2455134,
+      "sha256": "5065e625b622ae228cc1e5302115bf38d7aa249de40707df4d8311cf0ffe6da7"
+    }
+  },
+  {
+    "argv": [
+      "/root/.opam/verifiedos-rocq-9.3.0-ocaml-5.4.1/bin/rocq",
+      "c",
+      "-q",
+      "-boot",
+      "-R",
+      "/root/.opam/verifiedos-rocq-9.3.0-ocaml-5.4.1/lib/coq/theories",
+      "Corelib",
+      "-Q",
+      "/root/.opam/verifiedos-rocq-9.3.0-ocaml-5.4.1/lib/coq/user-contrib/Stdlib",
+      "Stdlib",
+      "-Q",
+      "/root/build/fanout-retained/4b3b843a3b9fe80d0323/holdfast-20261124-canonical/lane/replay-inputs/private/lib/coq/user-contrib/stdpp",
+      "stdpp",
+      "-R",
+      "/root/build/fanout-retained/4b3b843a3b9fe80d0323/holdfast-20261124-canonical/lane/replay-inputs/canonical-support",
+      "SailStdpp",
+      "-R",
+      "/root/build/lane-qualify-emission/frozen-main/original",
+      "",
+      "/root/build/lane-qualify-emission/frozen-main/original/VosReadingBodies_rv64d.v"
+    ],
+    "cwd": "/root/build/lane-qualify-emission/frozen-main/original",
+    "elapsed_seconds": 12.485,
+    "exit": 0,
+    "mode": "original",
+    "phase": "Bodies_rv64d",
+    "stderr": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "stdout": {
+      "bytes": 174158489,
+      "sha256": "5242fc50e16c926deecadac1146d59ce83072fee3591cedff9aabd29089cf209"
+    }
+  },
+  {
+    "argv": [
+      "/root/.opam/verifiedos-rocq-9.3.0-ocaml-5.4.1/bin/rocq",
+      "c",
+      "-q",
+      "-boot",
+      "-R",
+      "/root/.opam/verifiedos-rocq-9.3.0-ocaml-5.4.1/lib/coq/theories",
+      "Corelib",
+      "-Q",
+      "/root/.opam/verifiedos-rocq-9.3.0-ocaml-5.4.1/lib/coq/user-contrib/Stdlib",
+      "Stdlib",
+      "-Q",
+      "/root/build/fanout-retained/4b3b843a3b9fe80d0323/holdfast-20261124-canonical/lane/replay-inputs/private/lib/coq/user-contrib/stdpp",
+      "stdpp",
+      "-R",
+      "/root/build/fanout-retained/4b3b843a3b9fe80d0323/holdfast-20261124-canonical/lane/replay-inputs/canonical-support",
+      "SailStdpp",
+      "-R",
+      "/root/build/lane-qualify-emission/frozen-main/candidate",
+      "",
+      "/root/build/lane-qualify-emission/frozen-main/candidate/VosReadingInventory_rv64d.v"
+    ],
+    "cwd": "/root/build/lane-qualify-emission/frozen-main/candidate",
+    "elapsed_seconds": 0.537,
+    "exit": 0,
+    "mode": "candidate",
+    "phase": "Inventory_rv64d",
+    "stderr": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "stdout": {
+      "bytes": 544360,
+      "sha256": "d55e04a2c4281c0f08d5d3751a388c5d446108e701834daaf1657b315b9a20de"
+    }
+  },
+  {
+    "argv": [
+      "/root/.opam/verifiedos-rocq-9.3.0-ocaml-5.4.1/bin/rocq",
+      "c",
+      "-q",
+      "-boot",
+      "-R",
+      "/root/.opam/verifiedos-rocq-9.3.0-ocaml-5.4.1/lib/coq/theories",
+      "Corelib",
+      "-Q",
+      "/root/.opam/verifiedos-rocq-9.3.0-ocaml-5.4.1/lib/coq/user-contrib/Stdlib",
+      "Stdlib",
+      "-Q",
+      "/root/build/fanout-retained/4b3b843a3b9fe80d0323/holdfast-20261124-canonical/lane/replay-inputs/private/lib/coq/user-contrib/stdpp",
+      "stdpp",
+      "-R",
+      "/root/build/fanout-retained/4b3b843a3b9fe80d0323/holdfast-20261124-canonical/lane/replay-inputs/canonical-support",
+      "SailStdpp",
+      "-R",
+      "/root/build/lane-qualify-emission/frozen-main/candidate",
+      "",
+      "/root/build/lane-qualify-emission/frozen-main/candidate/VosReadingFacts_rv64d.v"
+    ],
+    "cwd": "/root/build/lane-qualify-emission/frozen-main/candidate",
+    "elapsed_seconds": 2.029,
+    "exit": 0,
+    "mode": "candidate",
+    "phase": "Facts_rv64d",
+    "stderr": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "stdout": {
+      "bytes": 2455138,
+      "sha256": "303cd1db4662a62350c8038e14671dd5acedeffc4e12dd6d5ae69274020cb55f"
+    }
+  },
+  {
+    "argv": [
+      "/root/.opam/verifiedos-rocq-9.3.0-ocaml-5.4.1/bin/rocq",
+      "c",
+      "-q",
+      "-boot",
+      "-R",
+      "/root/.opam/verifiedos-rocq-9.3.0-ocaml-5.4.1/lib/coq/theories",
+      "Corelib",
+      "-Q",
+      "/root/.opam/verifiedos-rocq-9.3.0-ocaml-5.4.1/lib/coq/user-contrib/Stdlib",
+      "Stdlib",
+      "-Q",
+      "/root/build/fanout-retained/4b3b843a3b9fe80d0323/holdfast-20261124-canonical/lane/replay-inputs/private/lib/coq/user-contrib/stdpp",
+      "stdpp",
+      "-R",
+      "/root/build/fanout-retained/4b3b843a3b9fe80d0323/holdfast-20261124-canonical/lane/replay-inputs/canonical-support",
+      "SailStdpp",
+      "-R",
+      "/root/build/lane-qualify-emission/frozen-main/candidate",
+      "",
+      "/root/build/lane-qualify-emission/frozen-main/candidate/VosReadingBodies_rv64d.v"
+    ],
+    "cwd": "/root/build/lane-qualify-emission/frozen-main/candidate",
+    "elapsed_seconds": 11.58,
+    "exit": 0,
+    "mode": "candidate",
+    "phase": "Bodies_rv64d",
+    "stderr": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "stdout": {
+      "bytes": 174158489,
+      "sha256": "5242fc50e16c926deecadac1146d59ce83072fee3591cedff9aabd29089cf209"
+    }
+  }
+]

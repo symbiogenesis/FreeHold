@@ -14,16 +14,20 @@ Production support carriage remains with Q35q and Q35n-ii.
 
 ## Retained evidence
 
-- [Current canonical emissions](../implementation/retained-evidence/q35o-holdfast-refresh-20261227/manifest.json), SHA256 `2576e8cf4f744c69965cfd981b837ec83e06db98e017ba00b72115697b04c771`.
-  At `b1e080bdf`, the [IO route and UART](../hardware/platform-device-contracts.md#unclaimed-io-and-the-attested-device-tree)
-  changed both emitted modules with the same frozen profile.
-- [Current canonical frozen comparisons](../implementation/retained-evidence/q35o-holdfast-main-20261227/manifest.json), SHA256 `9897f3e683c096eba5112a92eb6ef2aac3c0ee0586059a816b00f80d2ab2b54e`.
+- [Current canonical emissions](../implementation/retained-evidence/q35o-holdfast-refresh-tests-20261228/manifest.json), SHA256 `c78cff32b007a9f0b373681845c1272ceb0cfd580a89ba1f0061f824bb1e3b90`.
+  The corrected [unclaimed IO](../hardware/platform-device-contracts.md#unclaimed-io-and-the-attested-device-tree)
+  tests at `9e210bcb9` changed the main module in each emission. Both
+  type modules and the classified axioms stayed unchanged.
+- [Current canonical frozen comparisons](../implementation/retained-evidence/q35o-holdfast-main-tests-20261228/manifest.json), SHA256 `ab6add26d1469bc4cc57edb46f5575436c27f7d31893667305260e3f247fe1f2`.
   The two emitters agree on all 4,165 type-module declarations and 3,593
   main-module declarations. Both comparisons used the same library bytes.
-- [Current canonical candidate replay](../implementation/retained-evidence/q35-holdfast-canonical-20261227/manifest.json), SHA256 `bf1d0cdbd57b2e547a370fc0ed8032d7aea45cb57e4777b8c454db93842a919d`.
+- [Current canonical candidate replay](../implementation/retained-evidence/q35-holdfast-canonical-tests-20261228/manifest.json), SHA256 `0805a428fe8f15d13c77122cd9cea08c54da5d74ffacd1785ba74ee79ee1dabf`.
   Strict compilation of the handwritten support and both emitted modules
   produced no diagnostics. The recursive kernel check found the 31
   classified floating-point axioms.
+- [December 27 IO and UART emissions](../implementation/retained-evidence/q35o-holdfast-refresh-20261227/manifest.json), SHA256 `2576e8cf4f744c69965cfd981b837ec83e06db98e017ba00b72115697b04c771`.
+- [December 27 frozen comparisons](../implementation/retained-evidence/q35o-holdfast-main-20261227/manifest.json), SHA256 `9897f3e683c096eba5112a92eb6ef2aac3c0ee0586059a816b00f80d2ab2b54e`.
+- [December 27 candidate replay](../implementation/retained-evidence/q35-holdfast-canonical-20261227/manifest.json), SHA256 `bf1d0cdbd57b2e547a370fc0ed8032d7aea45cb57e4777b8c454db93842a919d`.
 - [December 4 emission receipts](../implementation/retained-evidence/q35o-holdfast-refresh-20261204/manifest.json), SHA256 `0c9b30c1afdef682066b2c526cc60ac0f6d37f53fc64352c0053b7547e051cc4`.
   These inputs underpin the [retained HoldFast evaluation](canonical-machine-term.md#8-what-stays-owed-and-the-blocking-input).
 - [December 4 canonical main frozen comparison](../implementation/retained-evidence/q35o-holdfast-main-20261204/manifest.json), SHA256 `3889781c0c4915ab855ffc328027a9161add68e949afff3350d711c2c206a4e3`.
