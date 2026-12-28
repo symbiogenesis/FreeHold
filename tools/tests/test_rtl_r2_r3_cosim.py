@@ -1,8 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Verilator 5.054 tests for extended v2 RVFI frames, mutants, and F-470 BMC oracles."""
 
-import sys
-
 from tests.harness import TOOLS, Case, ensure
 from vos import rtl_r2_r3_cosim
 
@@ -24,8 +22,6 @@ def _corpus_and_oracle() -> None:
 
 
 def _verilator_ext_and_bmc() -> None:
-    if sys.platform == "win32":
-        return
     ext = rtl_r2_r3_cosim.run_ext_frame_and_mutants(_ROOT)
     ensure(ext["passed"] is True and len(ext["killed_mutants"]) == 5,
            f"expected 5 killed ext frame mutants: {ext}")
@@ -36,5 +32,5 @@ def _verilator_ext_and_bmc() -> None:
 def cases() -> list[Case]:
     return [
         Case("rtl_r2_r3_corpus_and_oracle", _corpus_and_oracle),
-        Case("rtl_r2_r3_verilator_ext_and_bmc", _verilator_ext_and_bmc),
+        Case("rtl_r2_r3_verilator_ext_and_bmc", _verilator_ext_and_bmc, slow=True, lane="guest"),
     ]

@@ -767,6 +767,9 @@ def _framesim_is_required_and_reported() -> None:
            "the frame/assertion controls must gate RTL without a model-build dependency")
     ensure('tee "$VOS_LOG_DIR/rtl-framesim.log"' in step,
            "the native frame/assertion diagnostics must survive the runner")
+    ensure("test --only test_rtl_r2_r3_cosim --slow" in step
+           and 'tee "$VOS_LOG_DIR/rtl-extended-frames.log" || status=$?' in step,
+           "extended frames and arithmetic controls need the RTL job's pinned Verilator")
     ensure('|| status=$?' in step and 'exit "$status"' in step
            and '"$VOS_LOG_DIR/framesim-assertion-policy/"' in step,
            "retaining assertion diagnostics must preserve the native command's failure")

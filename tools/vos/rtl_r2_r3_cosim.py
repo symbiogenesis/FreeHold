@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 """R2d Verilator extended v2 RVFI frame, mutation-kill, and F-470 BMC verification helpers."""
 
-import shutil
 import subprocess
 import tempfile
 from pathlib import Path
 from typing import Any
 
 from vos import corpus, env
+from vos.cli import rtl
 
 EXT_WRITER = "tools/rvfi-harness/vos_rvfi_frame_v2_ext.sv"
 EXT_PKG = "tools/rvfi-harness/vos_rvfi_frame_v2_pkg.sv"
@@ -177,12 +177,10 @@ def _verify_expected_ext(parsed: dict[str, Any]) -> None:
 
 
 def _find_verilator() -> str:
-    pinned = Path("/root/build/toolchains/verilator-5.054/bin/verilator")
-    if pinned.is_file():
-        return str(pinned)
-    found = shutil.which("verilator")
+    errors: list[str] = []
+    found = rtl._require_verilator(errors)
     if found is None:
-        raise FileNotFoundError("verilator not found")
+        raise RuntimeError("\n".join(errors))
     return found
 
 
