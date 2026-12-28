@@ -100,6 +100,7 @@ jobs:
       INSTRUMENT_JOB: plan
     steps:
       # The dispatching commit alone; no requested revision is checked out here.
+      # Only this planner reads historical file contents to inspect the recipes.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
@@ -190,6 +191,7 @@ jobs:
           ref: ${{ needs.plan.outputs.revision }}
           path: side
           fetch-depth: 0
+          filter: blob:none
           persist-credentials: false
           submodules: false
 
@@ -314,6 +316,7 @@ jobs:
           ref: ${{ needs.plan.outputs.revision }}
           path: side
           fetch-depth: 0
+          filter: blob:none
           persist-credentials: false
           submodules: false
 
@@ -447,6 +450,7 @@ jobs:
           ref: ${{ matrix.run == 'base' && needs.plan.outputs.base_revision || needs.plan.outputs.revision }}
           path: side
           fetch-depth: 0
+          filter: blob:none
           persist-credentials: false
           submodules: false
 
