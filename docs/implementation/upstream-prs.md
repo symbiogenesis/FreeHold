@@ -575,7 +575,7 @@ Current head: `75116a2423ad5ea8eba121fb859ac672ac0722c5`.
 
 - The matrix and formatting workflows report failure on the reviewed head with zero jobs recorded. The separate local harness supplies focused runtime evidence.
 - [FreeHold focused runtime qualification](https://github.com/symbiogenesis/FreeHold/actions/runs/39372528576) passed for exact PR head 75116a2423ad5ea8eba121fb859ac672ac0722c5 using harness revision 95ba606d6f18012560ac439d4323ebab0669b52f. This is separate focused evidence, not an upstream matrix pass.
-- The [emulator dump](../../model/c_emulator/memory_dump.h) uses scalar reads with the locked runtime. The [isolated comparison](../../tools/ci/README.md#sail-runtime-qualification) selects the bulk reader for the candidate only. Both builds passed the [native dump controls](../../model/test/unit_tests/memory_dump.cpp) on Linux arm64, including sparse holes, full chunks, a partial tail and output failures. Hosted equivalent-work measurements remain open.
+- The [emulator dump](../../model/c_emulator/memory_dump.h) uses scalar reads with the locked runtime. The [isolated comparison](../../tools/ci/README.md#sail-runtime-qualification) selects the bulk reader for the candidate only. Both builds passed the [native dump controls](../../model/test/unit_tests/memory_dump.cpp) on Linux arm64, including sparse holes, full chunks, a partial tail and output failures. Hosted equivalent-work measurements and the [full simulator comparison](../../tools/ci/README.md#hosted-model-snapshots) remain open.
 
 [Next action in PLAN.md](../../PLAN.md#upstream-contributions-and-adoption).
 

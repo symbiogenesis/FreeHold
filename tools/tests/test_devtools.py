@@ -487,6 +487,25 @@ def _local_paths_fail_closed() -> None:
                f"untracked working-tree metadata cannot authorize a local action: {faults!r}")
 
 
+def _local_workflow_calls() -> None:
+    files = _files()
+    caller, called = ".github/workflows/caller.yml", ".github/workflows/a.yml"
+    files[called] = "on:\n  workflow_call:\n" + files[called]
+    files[caller] = f"jobs:\n  test:\n    uses: ./{called}\n"
+    _expected, faults = _inspect(files)
+    ensure(not faults, f"a job can call an audited workflow at its own revision: {faults!r}")
+    for change, reason in (
+            ({called: files[called].replace("workflow_call", "workflow_dispatch")}, "workflow_call"),
+            ({called: files[called].replace("a" * 40, "b" * 40)}, "a changed identity"),
+            ({caller: files[caller].replace("a.yml", "missing.yml")}, "tracked local workflow"),
+            ({caller: files[caller].replace("a.yml", "a.yml@main")}, "tracked local workflow"),
+            ({caller: files[caller].replace("a.yml", "../workflows/a.yml")}, "tracked local workflow"),
+            ({caller: "steps:\n  - uses: ./" + called + "\n"}, "canonical .github/actions"),
+            ({called: files[called] + files[caller]}, "recursive local action cycle")):
+        _expected, faults = _inspect({**files, **change})
+        ensure(any(reason in fault for fault in faults), f"workflow call escaped {reason}: {faults!r}")
+
+
 def _local_alias_requires_its_own_dispatch_checkout() -> None:
     files = _local_files(alias=True)
     workflow = ".github/workflows/a.yml"
@@ -549,6 +568,7 @@ def cases() -> list[Case]:
                  _action_declarations_generate_pinned_terms_without_independent_urls),
             Case("local-composites-keep-pin-and-population-policy", _local_composites_keep_pin_and_population_policy),
             Case("local-paths-fail-closed", _local_paths_fail_closed),
+            Case("local-workflow-calls", _local_workflow_calls),
             Case("local-alias-requires-its-own-dispatch-checkout", _local_alias_requires_its_own_dispatch_checkout),
             Case("local-metadata-symlinks-refuse", _local_metadata_symlinks_refuse, lane="guest"),
             Case("shipped-review-view-and-owners-agree", _shipped_review_view_and_owners_agree)]

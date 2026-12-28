@@ -21,6 +21,26 @@ name: guest-gates
 run-name: ${{ format('{0}:{1}{2}', github.workflow, inputs.opam_candidate && 'opam-candidate-' || '', inputs.title || inputs.revision || github.sha) }}
 
 on:
+  workflow_call:
+    inputs:
+      revision:
+        type: string
+        required: true
+      lanes:
+        type: string
+        default: all
+      cold:
+        type: boolean
+        default: true
+      opam_candidate:
+        type: boolean
+        default: false
+      reading_base:
+        type: string
+        default: ""
+      title:
+        type: string
+        default: ""
   workflow_dispatch:
     inputs:
       revision:
@@ -56,7 +76,7 @@ permissions:
 
 concurrency:
   # Every accepted handoff keeps its run, including multiple queued main revisions.
-  group: ${{ github.workflow }}-${{ github.run_id }}
+  group: guest-${{ inputs.opam_candidate == true }}-${{ github.workflow }}-${{ github.run_id }}
   cancel-in-progress: false
 
 env:

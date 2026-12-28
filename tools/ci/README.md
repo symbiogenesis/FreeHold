@@ -32,6 +32,48 @@ attempt and joins only the current attempt. Use **Re-run all jobs** for an
 independent cold campaign.
 [Preparation and artifact controls](failure-prevention.md#command-and-workflow-preparation)
 
+## Combined dependency qualification
+
+After publishing the intended revision on `main`, run
+[dependency-qualification](../../.github/workflows/dependency-qualification.yml)
+on that branch. Select the Linux architecture of the private compiler host.
+Use `arm64` for the retained Q45 compiler. The Wasm jobs always cover Linux
+ARM64 and x64. The workflow takes the dispatched commit and its first parent
+and requires an unchanged qualified QuickChick lock between them. Use
+**Re-run all jobs** for a new attempt.
+
+The [evidence check](dependency_qualification.py#collect) requires successful
+production and [candidate](#q45-candidate-run) cold Guest lanes, the Rocq
+regression checks, independent Sail support build and import, Fiat-Crypto
+replay, the [QuickChick release comparison](#instrument-switch-route),
+the [oracle matrix](../wasm-oracle/README.md#hosted-oracle-qualification),
+[pinned runtime measurements](#sail-runtime-qualification) and a
+[full model comparison](#hosted-model-snapshots). The summary reports paired
+process times for the IPC modules and time to write and flush the sparse
+memory dump. A passing comparison can show a slowdown.
+
+1. Keep the run URL, attempt and original artifacts. From the same successful
+   attempt download `dependency-review-<sha>-<attempt>` and
+   `model-snapshot-<sha>-<ARM64 or X64>`. Check the revision, file digests
+   and snapshot archive SHA-256 in `review.json` before using the files.
+   Extract the review into the private lane's `incoming` directory and the
+   snapshot tarball into the lane root.
+2. Run the [private target comparison](../wasm-oracle/README.md#private-target-qualification)
+   with the qualified inputs. Repeat with `--candidate-oracle --candidate-compiler`
+   and the first sealed Q45 compiler in a fresh output directory. Reproduce
+   [HELLO independently in two worktrees](../bedrock2-lowering/HELLO.md#q45-candidate-reproduction)
+   against the same tested snapshot. Retain the receipts beside the hosted
+   evidence. No private compiler enters the workflow.
+3. Review the switch exports and `exports/review.patch` against the
+   [Rocq adoption requirements](../opam/README.md#rocq-dependency-refresh).
+   The patch covers only the proof, Sail and replay selections and their
+   immediate bindings. Review the remaining switches, inventory, consumers,
+   [firmware restaging](../../docs/implementation/contained-compiler-port-decisions.md#firmware-restaging-rehearsal)
+   and [upstream Sail prerequisite](../../PLAN.md#upstream-contributions-and-adoption)
+   before changing the corresponding production defaults. Repeat Host CI,
+   cold Guest CI, production Sail support and affected consumer checks on
+   the actual adoption revision. The trial applies no patch or promotion.
+
 ## Change selection
 
 Host CI starts on every push and pull request to `main`. A planning job reads
@@ -114,8 +156,10 @@ must match the selected snapshot byte for byte.
 
 The trial saves no caches. Its `opam-candidate-*` artifacts include the
 runner diff, verified exports and a marked `results.json`. The weekly
-production check requires ordinary `guest-*` artifacts. Run the regular
-cold handoff separately on the same revision.
+production check requires ordinary `guest-*` artifacts. The
+[combined workflow](#combined-dependency-qualification) includes a separate
+cold production run. For a standalone trial, dispatch the regular cold
+handoff on the same revision.
 
 ### Runner resources
 
@@ -451,6 +495,15 @@ it on `main`, with a full `revision` already on `main` and the consuming machine
 model build, including the full CTest suite, on GitHub Actions. It runs neither
 the contained compiler nor the complete Guest CI lanes.
 
+Set `compare_bulk_dump` to [build a second full simulator](sail_runtime_model.py#compare)
+with the pinned bulk runtime in an isolated build directory. Both builds must
+pass the same CTest suite. The comparison checks reader symbols, schema,
+ISA string, device tree and normalized traces for `base-integer` and
+`base-memory`. It compares the length and SHA-256 of each complete memory
+region streamed through named pipes. The `model-bulk` artifact carries the
+comparison and logs. The packaged simulator always uses the locked scalar
+reader.
+
 Set `compare_no_gdb` to run an optional [debugger comparison](model_debugger_comparison.py)
 after packaging. It builds the focused simulator target once per mode in
 fresh directories, first with the debugger and then without. Both use the
@@ -542,6 +595,12 @@ The instrument receipt records the repository and archive identities.
 The job can restore the uv download cache created by Guest CI.
 The [local switch installation instructions](../opam/README.md#local-switch-installation)
 cover CertiRocq and the other separately installed switches.
+
+The [combined workflow](#combined-dependency-qualification) calls this same
+route for a fresh recipe build, independent import and full seeded sample.
+Its final job runs the [closing evidence checks](../vos/cli/instrument_ci.py#closing_evidence)
+on the downloaded artifacts. Use `run.py instrument-ci read` for standalone
+instrument runs.
 
 **Dispatch and plan.** `run.py instrument-ci dispatch` sends one dispatch with the
 inputs `revision`, `base_revision`, `build` (`install` or `recipe`), `sample` (a whole
@@ -708,4 +767,6 @@ seven paired samples alternate process order on one runner, and summaries
 report median, minimum, maximum and ratio. The artifact retains the source
 archives, any patch, harness and binary identities, commands, compiler and CPU
 details, raw samples and output hashes. These results apply only to the measured
-operations. The model and snapshots keep the locked runtime and scalar reader.
+operations. The [full simulator comparison](#hosted-model-snapshots) separately
+checks the pinned runtime against the production model and preserves the
+locked runtime and scalar reader in the snapshot.

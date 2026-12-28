@@ -111,18 +111,21 @@ from the same trusted sparse checkout and retains its own deadline and log.
 Acceptance checks each caller's guard order, cache identities and build step
 binding. Hosted workflow analysis retains syntax and security checks.
 
-The dependency audit reads tracked local composite actions as authored source and
+The dependency audit resolves a job's local workflow call to a tracked file in
+the same revision with a declared `workflow_call` trigger. It refuses cycles,
+missing targets, symlinks, ref overrides and workflow calls from steps.
+It reads tracked local composite actions as authored source and
 checks their nested external actions against the same structured licence reviews
-as workflow references. A local reference must resolve to tracked composite
+as workflow references. A step's local reference must resolve to tracked composite
 metadata without a dynamic path, traversal or symlink. The target workflows'
 `.target-ci` checkout is an alias for that source only when an earlier checkout
 of this repository at the dispatching commit supplies the referenced action.
 Focused controls refuse missing metadata, an untrusted alias and an altered pin
 inside the composite; the checker retains a mutant for a nested external action.
 
-The target alias retains workspace-relative action syntax because the reviewed
+The target alias and local workflow calls retain relative syntax because the reviewed
 actionlint release cannot parse GitHub's newer self-repository references. Each
-alias call documents a line-local exception to zizmor's `self-repository`
+call documents a line-local exception to zizmor's `self-repository`
 recommendation. The checkout-provenance and dependency audits still decide its
 source; no other analyzer rule is excluded.
 
