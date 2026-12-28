@@ -1,8 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 """Compare ordered Rust diagnostics against an independent Python validator."""
 
+import os
+import subprocess
+import sys
 from collections.abc import Iterable
 from itertools import permutations
+from pathlib import Path
 from typing import Any
 
 import jsonschema
@@ -67,7 +71,7 @@ def _traversal_order() -> None:
              {"0": True, "extra": 1})
 
 
-def _additional_properties() -> None:
+def _object_keys() -> None:
     schema = {
         "$defs": {"register": {"required": ["width", "offset"],
                                "properties": {"name": {"type": "string"}}}},
@@ -77,6 +81,42 @@ def _additional_properties() -> None:
     valid = {f"r{i}": {"width": 8, "offset": i} for i in range(10)}
     _compare(schema, [{**valid, "r4": {"name": 4}, "version": 1},
                       {**valid, "r8": {"name": 8}, "version": 2}])
+    failures = {**valid, "r2": {"name": 2}, "r7": {}, "r6": {"width": 1}, "version": 2}
+    _compare(schema, [failures, dict(reversed(failures.items()))])
+    _compare({"additionalProperties": {"type": "integer"}}, {"z": "a", "x": "b"})
+
+    # Check names in insertion order and their values in set order, with
+    # several independent groups of failing keys under the same rule.
+    modules = {
+        "$defs": {"module": {"pattern": "^[A-Z]", "minLength": 2}},
+        "properties": {"modules": {
+            "propertyNames": {"$ref": "#/$defs/module"},
+            "additionalProperties": {"propertyNames": {"pattern": "^[a-z]+$"},
+                                     "additionalProperties": {"type": "string"}}}},
+    }
+    data = {"z": {"Z": 1, "A": [], "name": "ok"}, "Alpha": {}, "bad": {"B": 3, "C": 4}}
+    _compare(modules, {"modules": data})
+    _compare(modules, {"modules": dict(reversed(data.items()))})
+
+
+def _hash_seeds() -> None:
+    for seed in ("0", "1", "12345"):
+        child = subprocess.run(
+            [sys.executable, "-c", "from tests.test_schema_diagnostics import _object_keys; _object_keys()"],
+            cwd=Path(__file__).resolve().parents[1], check=False, capture_output=True, text=True,
+            env={**os.environ, "PYTHONHASHSEED": seed})
+        ensure(child.returncode == 0, f"object diagnostics differ under hash seed {seed}: {child.stderr}")
+
+
+def _property_names_and_false_schemas() -> None:
+    _compare({"required": ["missing"], "propertyNames": {"pattern": "^a"}}, {"extra": 1})
+    _compare({"propertyNames": {"pattern": "^a"}}, {"z": 1, "b": 2}, custom=True)
+    _compare({"propertyNames": False}, {"z": 1, "a": "two"})
+    _compare({"items": {"properties": {"x": False}}}, [{"x": 1}, {"x": 2}])
+    _compare({"prefixItems": [True, False, False]}, ["good", "bad", "also bad"])
+    _compare({"$defs": {"no": False}, "properties": {"forbidden": {"$ref": "#/$defs/no"}}},
+             {"forbidden": 2})
+    _compare({"allOf": [False, {"if": True, "then": False}]}, 2)
 
 
 def _messages() -> None:
@@ -136,10 +176,8 @@ def _resources() -> None:
 def _fallback() -> None:
     # A partially translated rejection would silently discard other findings.
     for schema, value in [
-        ({"required": ["missing"], "propertyNames": {"pattern": "^a"}}, {"extra": 1}),
-        ({"properties": {"x": False}}, {"x": 1}),
+        ({"required": ["missing"], "properties": {"x": {"items": False}}}, {"x": [1]}),
         ({"items": False}, [0, 1]),
-        ({"additionalProperties": {"type": "integer"}}, {"z": "a", "x": "b"}),
         ({"patternProperties": {"x": {}}, "additionalProperties": False}, {"a": "b"}),
         ({"patternProperties": {"x": {}}, "additionalProperties": {"type": "integer"}}, {"a": "b"}),
         ({"$defs": {"target": {"$anchor": "word", "type": "string"}}, "$ref": "#word"}, 3),
@@ -153,7 +191,9 @@ def _fallback() -> None:
 
 def cases() -> list[Case]:
     return [Case("native-findings-in-schema-order", _traversal_order),
-            Case("single-failing-additional-property-per-object", _additional_properties),
+            Case("object-key-traversal-order", _object_keys),
+            Case("object-key-traversal-under-hash-seeds", _hash_seeds),
+            Case("property-names-and-nested-false-paths", _property_names_and_false_schemas),
             Case("native-keyword-messages", _messages),
             Case("offline-named-resources-preserve-diagnostic-scope", _resources),
             Case("ambiguous-native-findings-fall-back-together", _fallback)]

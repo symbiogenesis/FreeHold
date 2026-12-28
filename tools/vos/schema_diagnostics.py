@@ -91,12 +91,10 @@ def _message(kind: ValidationErrorKind, constraint: object, value: object) -> st
 
 def _ordered(root: Mapping[str, Any] | bool, instance: object,
              error: ValidationError, resources: Mapping[str, Mapping[str, Any]] | None,
-             extra_names: dict[tuple[int, ...], str]) -> tuple[list[int], Finding] | None:
+             ranks: dict[tuple[int, ...], dict[str, int]]) -> tuple[list[int], Finding] | None:
     """Recover traversal order from schema positions and data indices along the evaluation."""
     path = tuple(error.instance_path)
     kind = error.kind
-    if root is False and kind.name == "falseSchema" and not path:
-        return [], Finding((), f"False schema does not allow {instance!r}")
 
     node: Any = root
     value: Any = instance
@@ -139,14 +137,31 @@ def _ordered(root: Mapping[str, Any] | bool, instance: object,
             node = rule[index]
         elif keyword in ("then", "else"):
             node = rule
+        elif keyword == "propertyNames":
+            # The wrapped error describes a name, but the path stays at its object.
+            inner = kind.as_dict()["error"]
+            name = inner.instance
+            if not isinstance(value, dict) or not isinstance(name, str):
+                return None
+            scope = tuple(order)
+            if scope not in ranks:
+                ranks[scope] = {key: i for i, key in enumerate(value)}
+            order.append(ranks[scope][name])
+            kind = inner.kind
+            value = name
+            node = rule
         elif keyword == "additionalProperties" and isinstance(rule, dict):
             name = path[depth]
-            if not isinstance(name, str) or "patternProperties" in node or name in node.get("properties", {}):
+            if not isinstance(value, dict) or not isinstance(name, str) or "patternProperties" in node:
                 return None
-            # Python visits extras in set order. Only one failing name at this
-            # location has a determinate order, even if it produces many errors.
-            if extra_names.setdefault(tuple(order), name) != name:
-                return None
+            # Python visits a set built from every extra in input order. Even
+            # successful members can change the positions of the failing ones.
+            scope = tuple(order)
+            if scope not in ranks:
+                declared = node.get("properties", {})
+                extras = (key for key in value if key not in declared)
+                ranks[scope] = {key: i for i, key in enumerate(set(extras))}
+            order.append(ranks[scope][name])
             value = value[name]
             depth += 1
             node = rule
@@ -168,7 +183,14 @@ def _ordered(root: Mapping[str, Any] | bool, instance: object,
                 else:
                     node = rule
             value = value[step]
-            depth += 1
+            if node is False:
+                # Direct false properties and positional schemas report at
+                # their parent. A blanket false items rule can group failures.
+                if rule is False:
+                    return None
+                path = path[:-1]
+            else:
+                depth += 1
         else:
             if keyword != kind.name or depth != len(path) or next(route, None) is not None:
                 return None
@@ -180,6 +202,8 @@ def _ordered(root: Mapping[str, Any] | bool, instance: object,
                 return None
             message = _message(kind, rule, value)
             return (order, Finding(path, message)) if message is not None else None
+    if node is False and kind.name == "falseSchema" and depth == len(path):
+        return order, Finding(path, f"False schema does not allow {value!r}")
     return None
 
 
@@ -188,10 +212,10 @@ def translate(schema: Mapping[str, Any] | bool, instance: object,
               resources: Mapping[str, Mapping[str, Any]] | None = None) -> list[Finding] | None:
     """Translate a complete rejection or defer the whole set if any path is ambiguous."""
     findings: list[tuple[list[int], Finding]] = []
-    extra_names: dict[tuple[int, ...], str] = {}
+    ranks: dict[tuple[int, ...], dict[str, int]] = {}
     for error in errors:
         try:
-            result = _ordered(schema, instance, error, resources, extra_names)
+            result = _ordered(schema, instance, error, resources, ranks)
         except (LookupError, StopIteration, TypeError, ValueError):
             return None
         if result is None:
