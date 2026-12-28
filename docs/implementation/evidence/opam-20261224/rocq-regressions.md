@@ -4,9 +4,9 @@ On 2026-12-24, the [candidate proof switch](proof-gate.lock) passed the
 focused compiler and kernel checks below. This covers the upstream cofixpoint
 fixes required by the [proof audit](../../../../tools/opam/README.md)
 and the resolver cases in [Q35h](../../../assurance/checker-resolver-anomaly.md).
-The production [proof switch](../../../../tools/opam/proof-gate.lock) still
-uses 9.3.0. Its source restrictions remain in force pending
-[qualified adoption](../../../../tools/opam/README.md#rocq-dependency-refresh).
+The [proof switch](../../../../tools/opam/proof-gate.lock) now uses this
+export. [Cold Guest CI](../../../../tools/opam/README.md#rocq-dependency-refresh)
+replays the checks after independently exporting the installed switch.
 
 ## Inputs
 

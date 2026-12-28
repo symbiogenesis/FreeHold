@@ -39,7 +39,7 @@ In the WSL guest, with the switch's name and an output directory on the guest's 
 filesystem:
 
 ```
-bash tools/checker-reproductions/resolver-roots/run.sh verifiedos-rocq-9.3.0-ocaml-5.4.1 /root/build/lane-<name>/resolver-roots
+bash tools/checker-reproductions/resolver-roots/run.sh verifiedos-rocq-9.3.1-ocaml-5.4.1 /root/build/lane-<name>/resolver-roots
 ```
 
 The script copies the files, compiles each with the switch's `rocq c -q -Q . Repro`,

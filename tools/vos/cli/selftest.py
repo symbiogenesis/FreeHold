@@ -1620,7 +1620,7 @@ CASES: list[Case] = [
               '"build_environment": {', '"lost_build_environment": {')),
     ("K-88", "the Fiat receipt names a prover outside the locked build environment",
      _literal("tools/generated/fiat-crypto/manifest.json",
-              '"prover": "9.3.0"', '"prover": "9.2.0"')),
+              '"prover": "9.3.1"', '"prover": "9.3.0"')),
     ("K-88", "the Fiat wrapper changed without regenerating its emission",
      _literal("tools/fiat_crypto_emit.py", "FreeHold added the inclusion wrapper",
               "FreeHold revised the inclusion wrapper")),

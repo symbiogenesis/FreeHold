@@ -53,17 +53,19 @@ The generation half is accepted only when:
 
 If the current generator cannot be built or run, record the exact failed tuple and command. The destination and acceptance contract remain an authored checkpoint; no emission or reproducibility result may be fabricated from the historical build, upstream checked-in output or a successful package installation.
 
-## Current 2026-12-24 emission and replay
+## Current emission and replay <a id="current-2026-12-24-emission-and-replay"></a>
 
-The selected parent `88d4884b1206953d47654a6d91b0fab7849a4866` was archived
-with its exact nested revisions and built in a fresh native tree under the
-unchanged locked Rocq 9.3.0 / OCaml 5.4.1 switch in 1,084.79 seconds (exit 0).
-The before and after switch exports match `tools/opam/rocq.lock` byte for byte
-(`3e70338fb77832f9e09ee8780cd10524e002420b1ca9aa5f56a15777765e1b32`). The
-generator executable has SHA-256
-`32ff03fdceebe318d7bb9caea4bcc23761fc95b9c17ca62e267f70e0164c8dd2`. All 4,094
-archived regular files matched the post-build source bytes, and all 18 parent
-and nested license instruments match the 2026-10-19
+[Hosted qualification](https://github.com/symbiogenesis/FreeHold/actions/runs/52224590044)
+at `41b52483276dd34511fc2bfb47cef31d03b70a76`, attempt 1, rebuilt
+`88d4884b1206953d47654a6d91b0fab7849a4866` with its exact nested revisions
+in a fresh Rocq 9.3.1 and OCaml 5.4.1 switch. The before and after exports
+matched the [replay lock](../../tools/opam/rocq.lock) byte for byte
+(SHA-256 `c7cfe26d2f93d755ae37b4eeccb6265adb5605380494083ac5b7a7a7a1a3da31`).
+The generator executable has SHA-256
+`50b8882751dee6ba69cf5187e23f9ddd3903d31977ecb2c128389b7b49fc9e57`.
+The [source check](../../tools/fiat_crypto_emit.py#verify_source_tree)
+requires the pinned parent Git index and unchanged archive contents after
+the build. The parent and nested license instruments match the 2026-10-19
 [license receipt](retained-evidence/dependencies-20261019/fiat/licenses.json)
 byte for byte.
 
@@ -74,8 +76,7 @@ emission byte for byte (`25519_32.h`:
 `0600b8d461d3bf94199efced49097c7682623ed27a4c146d7dde103859338ef0`; `p256_32.h`:
 `1cce0302f067c020553c06eae6547430bd6f1ff8d9198cd1258de2c8888ea0ca`). Repeated
 emission, `--check`, and the [native vector check](../../tools/fiat_crypto_vectors.py)
-under GCC 15.2.0 (`-std=c17 -O2 -Wall -Wextra -Wstrict-prototypes -Werror`)
-passed all 6,786 operation results across 377 pairs per field. It makes no
+passed all 6,786 operation results across 377 pairs per field. This makes no
 divstep, target-refinement or timing claim.
 
 The earlier 2026-10-19 emission at `1e721c6f18c43b90922e7bc57fd64848e5cff2be`
@@ -89,10 +90,16 @@ and [license receipt](retained-evidence/dependencies-20261019/fiat/licenses.json
 
 ## Reproduction procedure
 
-Initialize the exact parent and nested gitlinks in an isolated source checkout. Archive each repository separately with `git -C <repository> -c core.autocrlf=false -c core.eol=lf archive --format=tar HEAD`, and unpack it at its recorded relative path into a fresh native build tree. Both overrides are required because host checkouts may have CRLF scripts. From the unpacked Fiat root, the successful command is:
+Initialize the exact parent and nested gitlinks in an isolated checkout.
+The [hosted archive step](../../tools/ci/fiat_qualification.py#sources)
+uses `git -C <repository> -c core.autocrlf=false -c core.eol=lf archive --format=tar HEAD`
+for each repository to preserve script line endings. Clone the pinned parent
+with `--no-checkout` and run `git read-tree HEAD` in the new tree before
+unpacking the archives at their recorded relative paths. The generator build
+queries that index. From the unpacked Fiat root run
 
 ```
-opam exec --switch=verifiedos-rocq-9.3.0-ocaml-5.4.1 -- make -j2 SKIP_BEDROCK2=1 'COQC=/root/.opam/verifiedos-rocq-9.3.0-ocaml-5.4.1/bin/rocq c' standalone-unified-ocaml
+opam exec --switch=verifiedos-rocq-9.3.1-ocaml-5.4.1 -- make -j2 SKIP_BEDROCK2=1 'COQC=/root/.opam/verifiedos-rocq-9.3.1-ocaml-5.4.1/bin/rocq c' standalone-unified-ocaml
 ```
 
 The explicit `COQC` applies to recursive builds too. The manifest names the actual executable and the full build recipe; the environment binds the measured prover and OCaml versions to the current proof lock and both export hashes. The host inspector refuses missing or changed identities, a changed lock, unequal exports and a build recipe that does not use that compiler explicitly. A build receipt records an observed build rather than attesting that an arbitrary executable came from a claimed archive.

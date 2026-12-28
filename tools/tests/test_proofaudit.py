@@ -592,6 +592,7 @@ _PREFIXES = ("- ", "+ ", "* ", "{ ", "} ", "1: { ", "[a]: { ", "!: { ", "Time ",
              "NonCumulative ", "Private ", "Program ")
 
 
+@patch.object(gate.proofenv, "ROCQ_VERSION", "9.3.0")
 def _coinductive_forms_are_refused_before_compiling() -> None:
     # Under the gate's flags the pinned Rocq 9.3.0 compiles each whole and each inner
     # form here after the stream, `CoInductive trivial : Prop := keep : trivial -> trivial`,
@@ -663,6 +664,7 @@ def _coinductive_forms_are_refused_before_compiling() -> None:
                    f"a coinductive form was not refused by name: {text!r}: {checked.error!r}")
 
 
+@patch.object(gate.proofenv, "ROCQ_VERSION", "9.3.0")
 def _hiding_tokens_are_refused_before_compiling() -> None:
     # Each declares a token whose trailing ASCII letters, digits, quotes and underscores
     # hold a letter, ending where a word joined to it would still read as one identifier,
@@ -690,6 +692,7 @@ def _hiding_tokens_are_refused_before_compiling() -> None:
                    f"a hiding token was not refused by name: {text!r}: {checked.error!r}")
 
 
+@patch.object(gate.proofenv, "ROCQ_VERSION", "9.3.0")
 def _coinductive_controls_reach_the_compiler() -> None:
     # The pinned Rocq 9.3.0 compiles each identifier here, and reads `co(* c *)fix` as two
     # words, refusing the definition as a syntax error. A letter that continues a numeral
@@ -763,6 +766,7 @@ def _only_the_reviewed_prover_can_check_cofixpoints() -> None:
                    f"cofixpoint qualification must preserve the refusal of {refused}")
 
 
+@patch.object(gate.proofenv, "ROCQ_VERSION", "9.3.0")
 def _precompile_scans_share_sentences() -> None:
     text = ('(* Load "hidden.v". *) Set Warnings "none".\n'
             'Time Module Type M. Load "one.v". Load "two.v".\n'
