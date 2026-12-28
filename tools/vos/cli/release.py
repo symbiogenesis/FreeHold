@@ -12,7 +12,7 @@ from typing import Any, Never
 
 from filelock import FileLock, Timeout
 
-from vos import receipts, schema
+from vos import receipts, schema, schema_diagnostics
 from vos.jsonutil import unique_object
 
 SBOM = "release.cdx.json"
@@ -55,28 +55,29 @@ def _validate_sbom(sbom: dict[str, Any]) -> None:
         compiled = jsonschema_rs.Draft7Validator(
             schemas[_BOM_SCHEMA], registry=local, offline=True, validate_formats=False,
             keywords={"pattern": schema._PythonPattern})
-        if schema._domain(sbom) is not None:
-            findings = schema._native_findings(schemas[_BOM_SCHEMA], compiled, sbom, resources=schemas)
-            if findings is not None:
-                if findings:
-                    raise ValueError(f"CycloneDX 1.5 {findings[0].json_path}: {findings[0].message}")
-                return
     except jsonschema_rs.ReferencingError as exc:
         raise ValueError(f"unresolved offline CycloneDX reference: {exc}") from exc
 
-    # Retain the pinned registry for unsupported values and ambiguous diagnostics.
-    from jsonschema import Draft7Validator
-    from referencing import Registry
-    from referencing.exceptions import Unresolvable
-
-    registry = Registry().with_contents(resources)
-    validator = Draft7Validator(schemas[_BOM_SCHEMA], registry=registry)
+    # The producer emits plain JSON. Refuse values the binding could coerce,
+    # such as tuples to arrays or nonfinite numbers to null.
+    if schema._domain(sbom) is None:
+        raise ValueError("CycloneDX 1.5: unsupported producer value")
     try:
-        error = next(iter(validator.iter_errors(sbom)), None)
-    except Unresolvable as exc:
-        raise ValueError(f"unresolved offline CycloneDX reference: {exc}") from exc
-    if error:
-        raise ValueError(f"CycloneDX 1.5 {error.json_path}: {error.message}")
+        if compiled.is_valid(sbom):
+            return
+        errors = list(compiled.iter_errors(sbom))
+    except (TypeError, ValueError, OverflowError, RecursionError) as exc:
+        raise ValueError(f"CycloneDX 1.5: cannot validate producer data: {exc}") from exc
+    if not errors:
+        raise ValueError("CycloneDX 1.5: validator rejected producer data without a diagnostic")
+    findings = schema_diagnostics.translate(schemas[_BOM_SCHEMA], sbom, errors, resources=schemas)
+    # A new schema keyword can lack a translation. Preserve the native refusal
+    # and its location even then.
+    if findings is not None and findings:
+        first = findings[0]
+    else:
+        first = schema_diagnostics.Finding(tuple(errors[0].instance_path), errors[0].message)
+    raise ValueError(f"CycloneDX 1.5 {first.json_path}: {first.message}")
 
 
 def _object(value: object, label: str, keys: set[str] | None = None) -> dict[str, Any]:
