@@ -493,8 +493,8 @@ These figures cover the priced reference-build, assessment and named hardening b
 | Unmeasured completed items | 90 |
 | Calibrated total h | 5,966.9 |
 | Committed M8a open h | 48.1 |
-| Committed M8b open h | 61.2 |
-| Other committed open h | 1,817.4 |
+| Committed M8b open h | 58.2 |
+| Other committed open h | 1,820.4 |
 | Conditional open h | 1,005.5 |
 | Unfunded option open h | 464.5 |
 | Committed M8a open class X h | 11.5 |
