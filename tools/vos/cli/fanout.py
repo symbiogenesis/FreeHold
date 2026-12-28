@@ -344,6 +344,7 @@ _SELFTEST_K24_PATHS = frozenset({
     "docs/spec.md",
     "tools/vos/cli/selftest.py",
 })
+_SELFTEST_K24 = ("selftest", "--rule", "K-24")
 
 
 def _is_ci_surface(path: str) -> bool:
@@ -367,7 +368,7 @@ _PRECOMPLETION_RULES: tuple[tuple[tuple[str, ...], Callable[[str], bool]], ...] 
     (("test", "--only", "test_guest_report"), _is_ci_surface),
     (("test", "--only", "test_boot_crypto_plan"), _is_ci_surface),
     (("test", "--only", "test_evidence"), lambda p: p in _EVIDENCE_PATHS),
-    (("selftest", "--rule", "K-24"), lambda p: p in _SELFTEST_K24_PATHS),
+    (_SELFTEST_K24, lambda p: p in _SELFTEST_K24_PATHS),
 )
 _ALL_PRECOMPLETION: tuple[tuple[str, ...], ...] = tuple(
     command for command, _ in _PRECOMPLETION_RULES
@@ -387,8 +388,10 @@ def _precompletion_commands(selection: ci_scope.Selection | None) -> tuple[tuple
 
 def _run_precompletion(root: Path, command: tuple[str, ...]) -> tuple[str, int]:
     label = " ".join(command)
+    # K-24 exercises the [repair path](selftest.py#_repair_path) with five sequential checker calls.
+    timeout_seconds = 900 if command == _SELFTEST_K24 else 300
     result = subprocess.run([sys.executable, str(root / "tools" / "run.py"), *command],
-                            cwd=root, check=False, timeout=300,
+                            cwd=root, check=False, timeout=timeout_seconds,
                             env={**os.environ, "VOS_ARENAPLAN_OFFLINE": "1"})
     return label, result.returncode
 

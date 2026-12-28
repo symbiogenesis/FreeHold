@@ -339,6 +339,13 @@ def _precompletion_surface_selectors() -> None:
                f"{path} must select test_evidence without duplicates: {selected}")
 
     k24_cmd = ("selftest", "--rule", "K-24")
+    with patch.object(fanout, "subprocess") as runner:
+        runner.run.return_value.returncode = 1
+        for command in fanout._ALL_PRECOMPLETION:
+            label, code = fanout._run_precompletion(Path("."), command)
+            ensure(code == 1 and label == " ".join(command), "preparation must preserve failed verdicts")
+            ensure(runner.run.call_args.kwargs["timeout"] == (900 if command == k24_cmd else 300),
+                   "only the K-24 repair sequence gets a longer deadline")
     ensure(ci_scope.classify(["docs/spec.md"])["host_full"] is True,
            "docs/spec.md must classify as executable prose so precompletion runs")
     ensure(fanout._precompletion_commands(sel(["docs/spec.md"])) == (

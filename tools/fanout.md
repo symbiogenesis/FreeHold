@@ -59,9 +59,11 @@ full-validation policy selects full validation. Cold runs and proof readings
 keep the path-based Host CI selection. An unchanged resume uses the frozen
 decision.
 
-If the selection calls for full Host CI, `finish` runs only the applicable
-local preparation checks concurrently (each with a five-minute limit) and
-prints any omitted unchanged checks as not required: `typecheck` when `tools/`
+If the selection calls for full Host CI, `finish` runs the applicable local
+preparation checks concurrently. Each has a five-minute limit except
+`selftest --rule K-24`, which has fifteen minutes for the mutations and
+the five sequential checker calls in its repair test. The command marks
+omitted checks as not required. It selects `typecheck` when `tools/`
 changed, `test --only test_lanes` when code, hardware, proof or contract
 surfaces changed, and `test --only test_retained_evidence` when `tools/`,
 retained evidence, Markdown or JSON files changed (`--full-ci` or unavailable
