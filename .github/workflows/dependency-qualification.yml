@@ -23,6 +23,8 @@ jobs:
         with:
           ref: ${{ github.sha }}
           fetch-depth: 2
+          sparse-checkout: tools/opam/quickchick.lock
+          sparse-checkout-cone-mode: false
           persist-credentials: false
           submodules: false
       - name: Select the first parent for QuickChick's qualified switch
@@ -125,8 +127,16 @@ jobs:
           for name, job in json.loads(os.environ["RESULTS"]).items():
               if job["result"] != "success":
                   raise SystemExit(f"{name} did not pass")
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      # The support workflow verifies both raw censuses before publishing its report.
+      - name: Collect receipts and exports for this attempt
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
+          pattern: '{guest,opam-candidate,sail-support-join,fiat-replay,sail-runtime-pinned}-*-${{ github.run_attempt }}'
+          path: ${{ runner.temp }}/incoming
+      - name: Collect evidence with stable artifact names
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: '{instrument,oracle,model-bulk,model-snapshot}-*'
           path: ${{ runner.temp }}/incoming
       - name: Verify both cold runs and collect the candidate exports for review
         shell: bash

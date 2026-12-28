@@ -172,6 +172,19 @@ def handoff() -> None:
         refuses(run.replay)
 
 
+def action_inputs(job: yamlutil.Node, name: str) -> list[dict[str, str]]:
+    inputs: list[dict[str, str]] = []
+    for step in yamlutil.mappings(job):
+        fields = yamlutil.fields(step)
+        action = fields.get("uses")
+        if isinstance(action, yamlutil.ScalarNode) and action.value.startswith(f"actions/{name}@"):
+            options = fields["with"]
+            if not isinstance(options, yamlutil.MappingNode):
+                raise TypeError("expected action options")
+            inputs.append({key: value.value for key, value in yamlutil.fields(options).items()})
+    return inputs
+
+
 def workflow() -> None:
     source = (TOOLS.parent / ".github/workflows/dependency-qualification.yml").read_text(encoding="utf-8")
     root = yamlutil.read(source)
@@ -195,6 +208,16 @@ def workflow() -> None:
            and f'sample: "{instrument_route.FULL_SAMPLE}"' in source and "build: recipe" in source
            and "continue-on-error" not in source and "secrets:" not in source,
            "retain the complete trial and the distinct production baseline")
+    checkout, = action_inputs(entries["plan"], "checkout")
+    ensure(checkout["fetch-depth"] == "2" and checkout["sparse-checkout"] == instrument_route.LOCK
+           and checkout["sparse-checkout-cone-mode"] == "false"
+           and f'git diff --exit-code "$base" HEAD -- {instrument_route.LOCK}' in source,
+           "the planner needs the parent and compares the qualified switch before starting jobs")
+    ensure(action_inputs(join, "download-artifact") == [
+        {"pattern": "{guest,opam-candidate,sail-support-join,fiat-replay,sail-runtime-pinned}-*-${{ github.run_attempt }}",
+         "path": "${{ runner.temp }}/incoming"},
+        {"pattern": "{instrument,oracle,model-bulk,model-snapshot}-*", "path": "${{ runner.temp }}/incoming"},
+    ], "collect all handoff inputs without fetching raw support graphs, diagnostics or previous attempts")
 
 
 def cases() -> list[Case]:

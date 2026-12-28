@@ -325,6 +325,14 @@ def _workflow_contract_shape() -> None:
     ensure(body.count("retention-days: 30") == 5 and body.count("overwrite: true") == 5,
            "each artifact is replaced on a rerun and kept 30 days")
     for job, block in _workflow_jobs().items():
+        if job == "plan":
+            ensure("fetch-depth: 0" in block and "filter:" not in block,
+                   "planning inspects recipe and seed declarations at historical commits")
+        elif job in {"build", "import", "seed"}:
+            ensure("path: side\n          fetch-depth: 0\n          filter: blob:none" in block,
+                   f"{job} needs full ancestry and the checked-out side's file contents")
+        elif job == "join":
+            ensure("pattern: instrument-*" in block, "join collects only instrument evidence")
         staged = re.search(
             r"- name: Stage[^\n]*\n        if: \$\{\{ always\(\)"
             r"(?: && steps\.route-python\.outcome == 'success')? \}\}", block)
