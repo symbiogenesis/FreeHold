@@ -8,7 +8,7 @@ from collections.abc import Mapping
 from pathlib import PurePosixPath
 from typing import Any, Final
 
-from vos import copy_q25bb_client, holdfast_handoff_census, holdfast_pin
+from vos import copy_q25bb_client, holdfast_frontend, holdfast_handoff_census, holdfast_pin
 from vos.corpus import find_root
 from vos.jsonutil import unique_object
 from vos.retained_evidence import read_record
@@ -52,13 +52,6 @@ _ORDERED_LOWERING_PROVIDERS: Final = {
         "provider_c_sha256": "92c30f83399ad91c23499a7aa622cab34972ef0ec65bfe9cb6dc14a6b9041afb",
         "provider_object_sha256": "f25c31cae5b2ef39da7e7c35fa3ba5da2ba9b977808fc469cbe4f5b0f9d11e7a",
     },
-}
-_PARSER_INPUTS: Final = {
-    "tools/opam/menhir.lock",
-    *(f"tools/toolchain/{name}.py" for name in (
-        "_isolated_worker", "atomic", "hashing", "jsonutil", "menhir_fork", "parser", "proofenv",
-    )),
-    *(f"tools/toolchain/parser/{name}" for name in ("ast.ml", "lexer.mll", "main.ml", "parser.mly")),
 }
 
 # Independent scope of the reviewed package frontend. A new producer input
@@ -111,17 +104,10 @@ def _producer(packet: Document, closure: Mapping[str, Any], lock: Document) -> D
     parser = packet["parser"]
     tools = parser["toolchain"]
     execution = packet["execution_inputs"]
-    parser_inputs = parser["inputs"]
-    if not isinstance(parser_inputs, dict) or parser_inputs.keys() != _PARSER_INPUTS:
-        raise ValueError("q25bb parser input inventory differs")
-    for path, digest in parser_inputs.items():
-        _equal(digest, _digest(closure[path], path), "parser input " + path)
+    runtime, digest = holdfast_frontend.parser_runtime(packet, closure)
     parser_sha = _digest(parser["generated_sha256"]["holdfast-parser"], "parser")
     _equal(parser_sha, packet["parser_outputs"]["holdfast-parser"], "parser output")
     binary = tools["binary_sha256"]
-    _equal(sorted(binary), ["menhir", "ocamlc", "ocamllex", "ocamlrun"], "parser tool inventory")
-    for key, value in binary.items():
-        _digest(value, key)
     # Different replay lanes can use different native build roots.
     path = PurePosixPath(lock["producer"]["parser_toolchain"]["menhir_executable"])
     expected = PurePosixPath(tools["menhir_executable"])
@@ -151,9 +137,9 @@ def _producer(packet: Document, closure: Mapping[str, Any], lock: Document) -> D
         packet_menhir, copy_menhir = _ORDERED_LOWERING_MENHIR
         _equal(binary["menhir"], packet_menhir, "ordered lowering packet Menhir identity")
         binary = binary | {"menhir": copy_menhir}
-    return {"frontend_sha256": _sha(_encoded(sources)), "parser_inputs": parser_inputs,
+    return {"frontend_sha256": _sha(_encoded(sources)), "parser_inputs": parser["inputs"],
             "parser_toolchain": tools | {"menhir_executable": str(path), "binary_sha256": binary}, "parser_sha256": parser_sha,
-            "ocamlrun_sha256": binary["ocamlrun"], "python": execution["python_version"],
+            f"{runtime}_sha256": digest, "python": execution["python_version"],
             "python_sha256": _digest(execution["files"]["python"]["sha256"], "Python")}
 
 

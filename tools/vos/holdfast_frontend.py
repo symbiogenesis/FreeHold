@@ -32,6 +32,13 @@ _ADD: Final = "PacketSpanLayout.packet_usize_add_no_overflow"
 _WRAPPING: Final = "RuntimePrimitives.wrapping_in_range"
 _PACKET_ADDITION: Final = {"holdfast_op": _ADD, "c_symbol": _ADD, "rocq_theorem": _ADD}
 _RUNTIME_USIZE: Final = {"holdfast_op": "usize", "c_symbol": "unsigned long", "rocq_theorem": _WRAPPING}
+_PARSER_INPUTS: Final = {
+    "tools/opam/menhir.lock",
+    *(f"tools/toolchain/{name}.py" for name in (
+        "_isolated_worker", "atomic", "hashing", "jsonutil", "menhir_fork", "parser", "proofenv",
+    )),
+    *(f"tools/toolchain/parser/{name}" for name in ("ast.ml", "lexer.mll", "main.ml", "parser.mly")),
+}
 
 
 def _match(actual: object, expected: object, field: str) -> None:
@@ -48,6 +55,47 @@ def _digest(value: object) -> str:
     return digest_bytes(json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("ascii"))
 
 
+def parser_inputs(*, native: bool) -> set[str]:
+    """The native reader binds its loader and shared library inspection code too."""
+    return _PARSER_INPUTS | ({"tools/toolchain/native_runtime.py"} if native else set())
+
+
+def parser_runtime(packet: Record, closure: Record) -> tuple[str, str]:
+    """Bind the packet parser to the runtime used by lowering and package locks."""
+    parser = packet["parser"]
+    native = holdfast_handoff_census.requires_packet_execution(packet["producer_revision"])
+    inputs = parser["inputs"]
+    if not isinstance(inputs, dict) or inputs.keys() != parser_inputs(native=native):
+        raise ValueError("parser input inventory differs")
+    for path, digest in inputs.items():
+        if not isinstance(digest, str) or not re.fullmatch("[0-9a-f]{64}", digest) or closure[path] != digest:
+            raise ValueError(f"parser input differs: {path}")
+    _match([parser["schema"], parser["scope"], parser["status"]],
+           [2 if native else 1, "holdfast-syntax-only-development-parser", "built"], "parser build")
+    tools = parser["toolchain"]
+    binaries = tools["binary_sha256"]
+    if (not isinstance(binaries, dict)
+            or binaries.keys() != {"menhir", "ocamlc", "ocamllex", "ocamlopt" if native else "ocamlrun"}
+            or not all(isinstance(sha, str) and re.fullmatch("[0-9a-f]{64}", sha) for sha in binaries.values())):
+        raise ValueError("parser tool inventory differs")
+    if not native:
+        if "runtime_sha256" in parser or "ocamlopt" in tools:
+            raise ValueError("unexpected native runtime for bytecode parser")
+        return "ocamlrun", binaries["ocamlrun"]
+    runtime = parser.get("runtime_sha256")
+    version = tools.get("ocamlopt")
+    if (not isinstance(runtime, str) or not re.fullmatch("[0-9a-f]{64}", runtime)
+            or "bytecode_interpreter" in tools or not isinstance(version, str)
+            or not version or version != tools.get("ocamlc")):
+        raise ValueError("invalid native parser runtime or compiler")
+    _match(parser["commands"], [
+        ["ocamlopt", "-c", "ast.ml"], [tools["menhir_executable"], "--strict", "--infer", "--explain", "parser.mly"],
+        ["ocamllex", "lexer.mll"], *[["ocamlopt", "-c", src] for src in ("parser.mli", "parser.ml", "lexer.ml", "main.ml")],
+        ["ocamlopt", "-o", "holdfast-parser", "ast.cmx", "parser.cmx", "lexer.cmx", "main.cmx"],
+    ], "native parser commands")
+    return "parser_runtime", runtime
+
+
 def _producer(binding: Record, handoff: Record, packet: Record) -> None:
     """Rebuild the inspection compiler inventory from the committed pilot and its parser."""
     _match(packet["producer_revision"], handoff["git_revision"], "lowering revision")
@@ -61,7 +109,8 @@ def _producer(binding: Record, handoff: Record, packet: Record) -> None:
     })
     parser = packet["parser"]
     dependencies["holdfast-parser"] = parser["generated_sha256"]["holdfast-parser"]
-    dependencies["ocamlrun"] = parser["toolchain"]["binary_sha256"]["ocamlrun"]
+    runtime, digest = parser_runtime(packet, closure)
+    dependencies[runtime] = digest
     producer = binding["producer"]
     # The runtime digest includes the Python shared library, outside the packet inventory.
     if not re.fullmatch("[a-f0-9]{64}", producer["interpreter_sha256"]):
