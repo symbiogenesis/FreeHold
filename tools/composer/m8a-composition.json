@@ -72,7 +72,7 @@
         },
         {
           "path": "tools/vos/proofenv.py",
-          "sha256": "fdfcb69c347acc4b39e0f4ce27bb47eb407854c8c6bafee7150b9d912ca93b4a"
+          "sha256": "6e298b647f814381f9127152bcd8dc1e2a76181f264de9c8b74c0baa11e0c92d"
         },
         {
           "path": "tools/vos/prooflex.py",
@@ -209,7 +209,7 @@
         },
         {
           "path": "tools/vos/proofenv.py",
-          "sha256": "fdfcb69c347acc4b39e0f4ce27bb47eb407854c8c6bafee7150b9d912ca93b4a"
+          "sha256": "6e298b647f814381f9127152bcd8dc1e2a76181f264de9c8b74c0baa11e0c92d"
         },
         {
           "path": "tools/vos/prooflex.py",
@@ -710,7 +710,7 @@
         },
         {
           "path": "tools/vos/gallina.py",
-          "sha256": "8be2ea95e79ed1a42417fd6894133b83bbbbfbed9971a223d4af4a7c2dd9e9bb"
+          "sha256": "8227709546b091a718262aa7f997aab2bd9404ab354f43a152671a105a1524e1"
         },
         {
           "path": "tools/vos/image.py",
@@ -774,7 +774,7 @@
         },
         {
           "path": "tools/vos/proofenv.py",
-          "sha256": "fdfcb69c347acc4b39e0f4ce27bb47eb407854c8c6bafee7150b9d912ca93b4a"
+          "sha256": "6e298b647f814381f9127152bcd8dc1e2a76181f264de9c8b74c0baa11e0c92d"
         },
         {
           "path": "tools/vos/prooflex.py",
@@ -879,7 +879,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/copy-service.json",
-        "sha256": "41e59fc2d52d39376c844509950cf0f9de26e2f348d956f9d6544640e71cc049"
+        "sha256": "8931c2824cc6eac0005f4bfd83470172a5ef4620822bf33b02e71cb77d71d535"
       },
       "artifact_slot": "copy-service-artifact",
       "entry": null,
@@ -1210,7 +1210,7 @@
         },
         {
           "path": "tools/vos/gallina.py",
-          "sha256": "8be2ea95e79ed1a42417fd6894133b83bbbbfbed9971a223d4af4a7c2dd9e9bb"
+          "sha256": "8227709546b091a718262aa7f997aab2bd9404ab354f43a152671a105a1524e1"
         },
         {
           "path": "tools/vos/holdfast_packet_caller.py",
@@ -1266,7 +1266,7 @@
         },
         {
           "path": "tools/vos/proofenv.py",
-          "sha256": "fdfcb69c347acc4b39e0f4ce27bb47eb407854c8c6bafee7150b9d912ca93b4a"
+          "sha256": "6e298b647f814381f9127152bcd8dc1e2a76181f264de9c8b74c0baa11e0c92d"
         },
         {
           "path": "tools/vos/prooflex.py",
@@ -1363,7 +1363,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/composer.json",
-        "sha256": "12e5a9a8f5520495602ba76d2c749172f2a4c0e0f055fbb6d3d6483d3304c858"
+        "sha256": "b7a01b29e5a5f0d3af0960ce534e9cc103c1d139bd3ac43dc0f62401c242f57c"
       },
       "artifact_slot": "composer-artifact",
       "entry": null,
@@ -1530,7 +1530,7 @@
         },
         {
           "path": "tools/vos/proofenv.py",
-          "sha256": "fdfcb69c347acc4b39e0f4ce27bb47eb407854c8c6bafee7150b9d912ca93b4a"
+          "sha256": "6e298b647f814381f9127152bcd8dc1e2a76181f264de9c8b74c0baa11e0c92d"
         },
         {
           "path": "tools/vos/prooflex.py",
@@ -1587,7 +1587,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/admission.json",
-        "sha256": "83e40c837e3dff0851044a33f089702a668683d327ce05111b3449b355d93f84"
+        "sha256": "da6a3af1e7205af0c22370e5a210dcafb089eb685c9bfd574ee0ded4bb536d7d"
       },
       "artifact_slot": "admission-artifact",
       "entry": null,
