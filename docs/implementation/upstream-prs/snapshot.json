@@ -92,11 +92,12 @@
       "benefit": "Reduces byte-at-a-time sparse-memory overhead in model loading, dumps and debugger transfers.",
       "reviewed_head": "75116a2423ad5ea8eba121fb859ac672ac0722c5",
       "review": "Adds bulk sparse-memory access and buffered load_raw while retaining byte/scalar behavior, sparse zero reads, address wrapping and capability tags. Boundary, hole, interoperability, loader-tail and cleanup regressions are included. The author's follow-up awaits maintainer review.",
-      "next_action": "Run the hosted emulator dump comparison on the pinned candidate. Keep production on scalar reads pending upstream acceptance, a qualified runtime and model validation.",
+      "next_action": "Complete the [full model comparison](../../tools/ci/README.md#combined-dependency-qualification) on the measured candidate. Keep production on scalar reads pending upstream acceptance, a qualified runtime and model validation."
       "evidence": [
         "The matrix and formatting workflows report failure on the reviewed head with zero jobs recorded. The separate local harness supplies focused runtime evidence.",
         "[FreeHold focused runtime qualification](https://github.com/symbiogenesis/FreeHold/actions/runs/39372528576) passed for exact PR head 75116a2423ad5ea8eba121fb859ac672ac0722c5 using harness revision 95ba606d6f18012560ac439d4323ebab0669b52f. This is separate focused evidence, not an upstream matrix pass.",
-        "The [emulator dump](../../model/c_emulator/memory_dump.h) uses scalar reads with the locked runtime. The [isolated comparison](../../tools/ci/README.md#sail-runtime-qualification) selects the bulk reader for the candidate only. Both builds passed the [native dump controls](../../model/test/unit_tests/memory_dump.cpp) on Linux arm64, including sparse holes, full chunks, a partial tail and output failures. Hosted equivalent-work measurements remain open."
+        "The [emulator dump](../../model/c_emulator/memory_dump.h) uses scalar reads with the locked runtime. Both builds passed the [native dump controls](../../model/test/unit_tests/memory_dump.cpp) on Linux arm64, including sparse holes, full chunks, a partial tail and output failures.",
+        "The [hosted runtime comparison](https://github.com/symbiogenesis/FreeHold/actions/runs/52205235713/job/161436209454) measured seven samples per version, each writing and flushing eight sparse dumps of 2,097,171 bytes. The median fell from 48.995 ms with scalar reads to 7.140 ms with bulk reads (6.86×). All samples had the same checksum. This measures the [dump workload](../../tools/ci/README.md#sail-runtime-qualification) alone. The [full simulator comparison](../../tools/ci/README.md#hosted-model-snapshots) remains open."
       ]
     },
     {
