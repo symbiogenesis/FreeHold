@@ -1,16 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 """Live protected storage <-> crypto-core Sail join runner (`M5.3d-ii-b-ii-b`, `Q44-ii`).
 
-Compiles `components/storage/src/crypto_core.c` with the sealed Q39 compiler and runs
-ONE combined purecap Sail image uniting an unprivileged storage caller compartment,
-a depth-one purecap sentry switcher, and the separate `crypto-core` compartment:
-- Live `vos_crypto_core_keyed_digest` across BOTH domains (slot 0 system-integrity,
-  slot 1 user-data) on byte-identical payloads confirming distinct digests (R-10-016).
-- Live `vos_crypto_core_open` across BOTH domains confirming authenticated plaintext
-  release and 1-bit ciphertext corruption refusal (zero bytes released, R-10-001/R-10-022).
-- Switcher refusal controls: wrong slot, invalid length, read-only output capability,
-  and exact clearing of the 4 KiB crypto stack + activation frame before return.
-- Zero `common`-state owner stores on repeated resident reads verified via trace.
+Each image invokes the [crypto core](../../components/storage/src/crypto_core.c)
+through the assembly digest switcher on one slot. The paired
+[resident clients](storage_resident_join.py#PairedObserver) exercise protected
+extent opening and classify the stores during repeated reads.
 """
 
 import json

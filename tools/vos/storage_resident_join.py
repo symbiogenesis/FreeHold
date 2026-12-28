@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Compile two isolated resident clients with live protected digest and domain queries.
+"""Compile two isolated resident clients with live protected crypto calls.
 
 The [resident exchange](../../components/storage/resident-reads.md#typed-receipt-replay-on-purecap)
-supplies the native successor lookup and public test vectors. Keep crypto code
-out of the storage stream and bind both sentries to the current instance.
+supplies public test vectors. The authenticated client looks up and opens its
+own successor. Keep crypto code out of storage and bind sentries to the current instance.
 """
 
 import hmac
@@ -35,7 +35,7 @@ _SERVICE_STACK = 4096
 _ROUNDS = 2
 
 
-def _rows(root: Path) -> tuple[bytes, tuple[bytes, ...]]:
+def _rows(root: Path, *, authenticated: bool = False) -> tuple[bytes, tuple[bytes, ...]]:
     """Project the payload and receipt fields of both retained replacements."""
     core, slots = _load_fixture(root)
     record = json.loads((root / EXCHANGE / "crypto.json").read_bytes())
@@ -52,6 +52,15 @@ def _rows(root: Path) -> tuple[bytes, tuple[bytes, ...]]:
         row = data.ljust(64, b"\0") + header + key + mac + extent[64:] + digest
         if index % 2 == 0 and (row[64:228], digest) != (slots[slot]["record"], slots[slot]["root"]):
             raise ValueError("resident fixture changed")
+        if authenticated:
+            block, size, node, version, epoch, kind = struct.unpack("<4Q2I", extent[8:48])
+            if (extent[:8] != b"VOSEXT01" or size != len(data) or version != generation or
+                    node >= 1 << 24 or epoch != 1 or kind > 1):
+                raise ValueError("unexpected resident extent")
+            nonce = struct.pack("<Q", version) + node.to_bytes(3, "little") + bytes([epoch * 2 + kind])
+            aad = struct.pack("<8s5Q2I", b"VOSEXTA1", int.from_bytes(key[:8], "big"), epoch,
+                              block, node, version, kind, 0)
+            row += extent[48:64] + cipher + nonce + aad
         rows.append(row.ljust(384, b"\0"))
     if len(rows) != 4 or any(a[:39] != b[:39] or a[196:228] == b[196:228]
                               for a, b in zip(rows[:2], rows[2:], strict=True)):
@@ -82,9 +91,16 @@ def _owner(storage: Path, *, paired: bool = False, authenticated: bool = False) 
                 "enum { TREE_CHECKPOINT_BYTES = CHECKPOINT_HEADER_BYTES + 24 + 3 * CHECKPOINT_AUTH_BYTES,",
                 "       TREE_BLOCK_BYTES = VOS_NODE_HEADER_BYTES + 2 * VOS_STORAGE_TYPED_ENTRY_BYTES };",
                 '#include "typed_entry.c"',
+                part("src/node_image.c", "static int geometry_ok(", "static int shape_ok("),
+                part("src/node_image.c", "static void put_integer(", "static uint64_t get_integer("),
+                part("src/node_image.c", "int vos_node_derive_nonce(", "int vos_node_decode_nonce("),
+                part(publish, "#define TYPED_EXTENT_AAD_TAG", "#define TYPED_PAYLOAD_MANIFEST_TAG"),
+                part(publish, "static int derive_extent_nonce_and_aad(", "DEFINE_STORAGE_FRAME_OPS(typed_,"),
                 part("src/typed_tree.c", "#define TYPED_NODE_MAGIC", "struct typed_update {"),
             ))
             client = (storage / "test/resident_tree_target.c").read_text(encoding="utf-8")
+            client += part(publish, "int vos_storage_typed_read_extent(",
+                           "size_t vos_storage_wire_serialize_typed_checkpoint(")
             client += part(fixture, "struct service {", "static int delivery(")
         else:
             client = part(fixture, "/* Project the length", "static int delivery(")
@@ -132,6 +148,7 @@ def _compile(root: Path, work: Path, compiler: Path, source: Path) -> str:
 _BIND = "vos_crypto_core_domain_binding"
 _DIGEST = "vos_crypto_core_keyed_digest"
 _VERIFY = "vos_crypto_core_verify_commit_mac"
+_OPEN = "resident_open"
 
 
 def _client_stream(raw: str, imports: str, *, authenticated: bool = False) -> str:
@@ -145,12 +162,12 @@ def _client_stream(raw: str, imports: str, *, authenticated: bool = False) -> st
         raise ValueError("ambiguous storage imports")
     before, tail = raw.split(begin)
     removed, after = tail.split(end)
-    other = [_DIGEST, _VERIFY] if authenticated else [_DIGEST]
+    other = [_DIGEST, _VERIFY, _OPEN] if authenticated else [_DIGEST]
     if ([line for line in removed.splitlines() if line.startswith(".globl ")] != [f".globl {name}" for name in other]
             or not removed.startswith(f"{_BIND}:\n") or any(removed.count(f"{name}:\n") != 1 for name in other)):
         raise ValueError("unexpected compiled transcript definitions")
     remainder = before + end + after
-    expected = {_BIND: 3, _DIGEST: 2, _VERIFY: 1} if authenticated else {_BIND: 2, _DIGEST: 1}
+    expected = {_BIND: 3, _DIGEST: 3, _VERIFY: 1, _OPEN: 1} if authenticated else {_BIND: 2, _DIGEST: 1}
     for target, count in expected.items():
         sites = [line.strip() for line in remainder.splitlines() if target in line]
         if sites != [f"cjal cra, {target}"] * count:
@@ -185,6 +202,9 @@ def _edge(client: copy_activation.Controller, edge: str, *, authenticated: bool 
     if edge == "verify":
         lines += ["cgettag x7, c13", "bnez x7, refuse", f"li x7, {storage_resident_tree.CHECKPOINT}",
                   "bne x13, x7, refuse", *_narrow(12, "x13", 2), *_narrow(14, "x6", 2)]
+    elif edge == "open":
+        lines += ["cgettag x7, c13", "bnez x7, refuse", f"li x7, {storage_resident_tree.OPEN_REQUEST}",
+                  "bne x13, x7, refuse", "li x6, 39", *_narrow(12, "x13", 2), *_narrow(14, "x6", 6)]
     elif edge == "digest":
         lines += ["cgettag x7, c13", "bnez x7, refuse", "li x7, 39", "beq x13, x7, length_ok",
                   *([f"li x7, {storage_resident_tree.BLOCK}", "beq x13, x7, length_ok"] if authenticated else []),
@@ -192,7 +212,7 @@ def _edge(client: copy_activation.Controller, edge: str, *, authenticated: bool 
                   *_narrow(12, "x13", 2), *_narrow(14, "x6", 6)]
     else:
         lines += [*_narrow(12, "x6", 6), "li x13, 0", "cmove c14, cnull"]
-    code, offset = {"binding": (0, 48), "digest": (1, 56), "verify": (2, 184)}[edge]
+    code, offset = {"binding": (0, 48), "digest": (1, 56), "verify": (2, 184), "open": (3, 192)}[edge]
     return [*lines, f"li x6, {code}", f"lc c7, {offset}(c31)", "j invoke"]
 
 
@@ -229,7 +249,7 @@ def _kernel(base: int, client: copy_activation.Controller, core: copy_activation
             lines += [f"sc c7, {96 + slot * 40 + index * 8}(c31)"]
     imports = [(_BIND, 48), (_DIGEST, 56)]
     if authenticated:
-        imports.append((_VERIFY, 184))
+        imports.extend(((_VERIFY, 184), (_OPEN, 192)))
     for name, offset in imports:
         code(base + _CRYPTO, len(core.text), core.symbols[name][1])
         lines += ["csealentry c7, c7", f"sc c7, {offset}(c31)"]
@@ -249,15 +269,16 @@ def _kernel(base: int, client: copy_activation.Controller, core: copy_activation
               "li x5, 40", "mul x5, x5, x11", "cincoffset c6, c31, x5",
               "lc c10, 96(c6)", "lc c12, 104(c6)", "lc c13, 112(c6)", "lc c14, 120(c6)",
               "lc c2, 128(c6)", "sc c2, 32(c31)"]
-    targets = ["edge_binding", "edge_digest", "done"]
+    targets = [(0, "edge_binding"), (8, "edge_digest"), (16, "done")]
     if authenticated:
-        targets.append("edge_verify")
-    for i, target in enumerate(targets):
+        targets.extend(((24, "edge_verify"), (48, "edge_open")))
+    for offset, target in targets:
         code(base, _SWITCH_BYTES, target, 0x9cb)
-        lines += ["csealentry c7, c7", f"sc c7, {i * 8}(c2)"]
+        lines += ["csealentry c7, c7", f"sc c7, {offset}(c2)"]
     lines += ["lc c7, 176(c31)", "cclear 0, 0x837b", "cclear 1, 0xffff", "enter_client:", "cjr c7",
               *_edge(client, "binding"), *_edge(client, "digest", authenticated=authenticated),
               *(_edge(client, "verify") if authenticated else []),
+              *(_edge(client, "open") if authenticated else []),
               "invoke:", "cincoffsetimm c30, c31, 256", "li x5, 1", "sd x5, 0(c31)",
               "sc c2, 0(c30)", "sc c1, 8(c30)", "sd x6, 16(c30)", "sd x5, 24(c30)",
               "sd x5, 40(c30)", "sd x5, 48(c30)", "lc c2, 24(c31)", "sc c2, 56(c30)",
@@ -311,6 +332,16 @@ _GRANTS = ((_ROWS, 1024, 2, 0), (_SERVICES, 8192, 0xfe, 1), (0, 524288, 0xfe, 2)
 
 def _grants(authenticated: bool) -> tuple[tuple[int, int, int, int], ...]:
     return ((_ROWS, 2048, 2, 0), *_GRANTS[1:]) if authenticated else _GRANTS
+
+
+def _tree_inputs(old: bytes, new: bytes, tree: bytes) -> bytes:
+    """The native predecessor stays pinned. Only the observer gets the successor plaintext."""
+    # The target recovers the tag from its leaf and derives its own nonce and AAD.
+    successor = bytes(64) + new[64:260] + bytes(16) + new[276:315] + bytes(384 - 315)
+    data = old + successor + tree
+    if len(data) > 2048 or new[:39] in data:
+        raise ValueError("unexpected successor plaintext or oversized resident input")
+    return data
 
 
 def _service(slot: int) -> int:
@@ -425,10 +456,11 @@ def _build(root: Path, work: Path, compiler: Path, *, lock: Path, base: int, suc
     client_base = base + (0x40000 if trees else _CLIENT)
     client = _assemble(_client_stream(raw, imports, authenticated=bool(trees)), client_base,
                        reservation=0x20000 if trees else 0x10000)
-    crypto = _assemble(_compile(root, work, compiler, storage / "src/crypto_core.c"), base + _CRYPTO)
+    crypto_source = storage / ("test/resident_open_target.c" if trees else "src/crypto_core.c")
+    crypto = _assemble(_compile(root, work, compiler, crypto_source), base + _CRYPTO)
     if compiler_provenance.read(compiler, lock) != (provenance, files):
         raise ValueError("storage compiler changed")
-    keys, rows = _rows(root)
+    keys, rows = _rows(root, authenticated=bool(trees))
     if trees:
         keys = storage_resident_tree.provision(keys, trees, rows)
     report = base + _PRIVATE + 544 if tohost is None else tohost
@@ -450,16 +482,17 @@ def _build(root: Path, work: Path, compiler: Path, *, lock: Path, base: int, suc
         for offset, size, mask, index in _grants(bool(trees)):
             data = b"".join(rows[2 * slot:2 * slot + 2]) if offset == _ROWS else b""
             if trees and offset == _ROWS:
-                data += trees[slot]
+                data = _tree_inputs(rows[2 * slot], rows[2 * slot + 1], trees[slot])
             address = _service(slot) if reclaim and index == 1 else base + (slot + 1) * _BANK + offset
             sections.append(image.FixedSection(f".storage.{slot}.{index}", address, data.ljust(size, b"\0"),
                                                writable=mask != 2))
     symbols: dict[str, tuple[str, int]] = {}
     if trees:
-        for image_name, program, names in (("switch", kernel, ("edge_verify",)),
-                                           ("client", client, ("resume_verify", "vos_typed_tree_lookup",
+        for image_name, program, names in (("switch", kernel, ("edge_verify", "edge_open")),
+                                           ("client", client, ("resume_verify", "resume_open", "vos_typed_tree_lookup",
+                                                               "vos_storage_typed_read_extent", "vos_resident_publish",
                                                                "vos_resident_replace", "vos_resident_retire_predecessor")),
-                                           ("crypto", crypto, (_VERIFY,))):
+                                           ("crypto", crypto, (_VERIFY, _OPEN, "vos_crypto_core_open"))):
             for label in names:
                 symbols[f"storage.{image_name}.{label}"] = (f".storage.{image_name}", program.symbols[label][1])
     if reclaim:
@@ -510,6 +543,7 @@ class Observer:
         self.reply: dict[int, int] = {}
         self.rounds: list[bytes] = []
         self.auth_events: list[tuple[str, bool]] = []
+        self.opens: list[bool] = []
         self.edge = self.kind = ""
         self.counts: Counter[str] = Counter()
         self.calls: Counter[str] = Counter()
@@ -558,18 +592,19 @@ class Observer:
                 address = self.service if index == 1 else self.bank + offset
                 if self.registers[reg] != (1, _data_capability(address, size, 1 if mask == 2 else 9)):
                     raise ValueError("storage cross-instance grant")
-        if name in ("edge_binding", "edge_digest", "edge_verify", "call_ready"):
+        if name in ("edge_binding", "edge_digest", "edge_verify", "edge_open", "call_ready"):
             if self.edge or self.kind:
                 raise ValueError("nested storage call")
-            self.edge = {"edge_digest": _DIGEST, "edge_verify": _VERIFY}.get(name, _BIND)
+            self.edge = {"edge_digest": _DIGEST, "edge_verify": _VERIFY, "edge_open": _OPEN}.get(name, _BIND)
             self.stack_cleared = self.frame_cleared = 0
-        elif name in (_BIND, _DIGEST, _VERIFY):
+        elif name in (_BIND, _DIGEST, _VERIFY, _OPEN):
             self._entry(name)
         elif name in ("return_ready", "return_core"):
             self._returned()
-        elif name in ("resume_binding", "resume_digest", "resume_verify") and self.edge:
+        elif name in ("resume_binding", "resume_digest", "resume_verify", "resume_open") and self.edge:
             # All imports reach the common restore at the digest link.
-            if (self.edge != {"resume_binding": _BIND, "resume_digest": _DIGEST, "resume_verify": _VERIFY}[name]
+            if (self.edge != {"resume_binding": _BIND, "resume_digest": _DIGEST,
+                              "resume_verify": _VERIFY, "resume_open": _OPEN}[name]
                     or self.kind or (self.stack_cleared, self.frame_cleared) != (_SERVICE_STACK, 256)):
                 raise ValueError("incomplete crypto return cleanup")
             self.edge = ""
@@ -593,11 +628,11 @@ class Observer:
         if self.registers[10] != (1, _data_capability(self.base + _KEYS, 2048, 1)):
             raise ValueError("crypto grant mismatch")
         self.kind = name
-        if name in (_DIGEST, _VERIFY):
+        if name in (_DIGEST, _VERIFY, _OPEN):
             widths = (39, 164)
             if self.product.trees:
-                widths = ((storage_resident_tree.CHECKPOINT,) if name == _VERIFY
-                          else (*widths, storage_resident_tree.BLOCK))
+                widths = {_VERIFY: (storage_resident_tree.CHECKPOINT,), _OPEN: (storage_resident_tree.OPEN_REQUEST,),
+                          _DIGEST: (*widths, storage_resident_tree.BLOCK)}[name]
             tag, self.digest_bytes = self.registers[13]
             self.input_address = self.registers[12][1] & 0xffffffff
             if (tag or self.digest_bytes not in widths or
@@ -606,12 +641,15 @@ class Observer:
             self.payload.clear()
             self.reply.clear()
             self.output_address = self.registers[14][1] & 0xffffffff
-            if self.registers[14] != (1, _data_capability(self.output_address, 32, 1 if name == _VERIFY else 2)):
-                raise ValueError("resident digest output grant")
+            length = 39 if name == _OPEN else 32
+            if self.registers[14] != (1, _data_capability(self.output_address, length, 1 if name == _VERIFY else 2)):
+                raise ValueError("resident output grant")
 
     def _returned(self) -> None:
         if self.kind == _VERIFY:
             self._verified_checkpoint()
+        elif self.kind == _OPEN:
+            self._opened_extent()
         elif not self.kind or self.registers[10] != (0, 1):
             raise ValueError("unsuccessful crypto return")
         if self.kind == _DIGEST:
@@ -630,6 +668,18 @@ class Observer:
         if self.slot == -1:
             self.edge = ""
         self.kind = ""
+
+    def _opened_extent(self) -> None:
+        row = self.product.rows[self.slot * 2 + 1]
+        expected = bytearray(row[260:260 + storage_resident_tree.OPEN_REQUEST])
+        valid = bool(self.opens)
+        if not valid:
+            expected[16] ^= 1
+        if (self.active or len(self.opens) >= 2 or self.payload != dict(enumerate(expected)) or
+                self.registers[10] != (0, int(valid)) or
+                self.reply != dict(enumerate(row[:39] if valid else bytes(39)))):
+            raise ValueError("unexpected extent open request, verdict or output")
+        self.opens.append(valid)
 
     def _auth_event(self, kind: str, payload: bytes) -> None:
         tree = self.product.trees[self.slot]
@@ -711,6 +761,16 @@ class Observer:
                 if width != 1 or tag:
                     raise ValueError("unexpected digest memory width")
                 (self.payload if kind == "R" else self.reply)[address - target] = value
+        if self.kind == _OPEN:
+            if kind == "R" and self.input_address <= address < self.input_address + self.digest_bytes:
+                index = address - self.input_address
+                if width != 1 or tag or self.payload.setdefault(index, value) != value:
+                    raise ValueError("unexpected protected extent input")
+            stack = self.base + _CRYPTO_STACK
+            if kind == "W" and not stack <= address < limit <= stack + _SERVICE_STACK:
+                if width != 1 or tag or address != self.output_address + len(self.reply) or len(self.reply) >= 39:
+                    raise ValueError("unexpected protected extent output")
+                self.reply[len(self.reply)] = value
         if kind != "W":
             return None
         label = self.labels.get(self.pc)
@@ -749,7 +809,7 @@ class Observer:
     def finish(self) -> dict[str, Any]:
         if (not self.finished or self.active or len(self.windows) != 2 or self.counts["done"] != 2
                 or self.counts["return_core"] != self.counts["restore"]
-                or self.counts["return_core"] + 1 != self.counts[_BIND] + self.counts[_DIGEST] + self.counts[_VERIFY]):
+                or self.counts["return_core"] + 1 != sum(self.counts[k] for k in (_BIND, _DIGEST, _VERIFY, _OPEN))):
             raise ValueError("incomplete protected storage trace")
         if any(window["common_stores"] for window in self.windows):
             raise ValueError("common owner writes during resident reads")
@@ -791,6 +851,9 @@ class PairedObserver(Observer):
         self.prefixes: list[dict[str, Any]] = []
         self.cuts: Counter[str] = Counter()
         self.late_output: list[tuple[int, int]] = []
+        self.open_output: tuple[int, int] | None = None
+        self.open_writes: list[tuple[int, ...]] = []
+        self.published = False
 
     @override
     def feed(self, kind: str, order: int | None, fields: tuple[int, ...]) -> None:
@@ -812,6 +875,11 @@ class PairedObserver(Observer):
 
     @override
     def _memory(self, kind: str, fields: tuple[int, ...]) -> str | None:
+        if self.open_output is not None and kind == "W":
+            out, length = self.open_output
+            address, width, _, _ = fields
+            if any(address < at + size and at < address + width for at, size in ((out, 39), (length, 8))):
+                self.open_writes.append(fields)
         if self.active and kind == "W":
             if fields != self.expected_write:
                 raise ValueError(f"unexpected resident store {fields}, expected {self.expected_write}")
@@ -840,10 +908,33 @@ class PairedObserver(Observer):
         if self.pc == self.product.storage_entry:
             self.cuts.clear()
             self.auth_events.clear()
+            self.opens.clear()
+            self.published = False
             self.late_output.clear()
+        if name == "vos_storage_typed_read_extent":
+            out, length = (self.registers[i][1] & ((1 << 36) - 1) for i in (15, 17))
+            stack = self.bank + _CLIENT_STACK
+            if (self.published or self.open_writes or self.registers[14] != (0, 39) or
+                    self.registers[16] != (0, 39) or not self.registers[15][0] or not self.registers[17][0] or
+                    not stack + 56 <= out <= stack + _STACK - 39 or not stack + 56 <= length <= stack + _STACK - 8 or
+                    not (out + 39 <= length or length + 8 <= out) or
+                    self.counts[name] != len(self.opens) + 1 + 2 * self.slot or
+                    (self.open_output is not None and self.open_output != (out, length))):
+                raise ValueError("extent reader changed outputs on refusal or used wrong arguments")
+            self.open_output = out, length
+        if name == "vos_crypto_core_open" and (
+                self.kind != _OPEN or self.counts[name] != len(self.opens) + 1 + 2 * self.slot):
+            raise ValueError("unexpected crypto core open call")
+        if name == "vos_resident_publish" and not self.published:
+            self._publication()
         if name.startswith("vos_resident_"):
             self.cuts[name.removeprefix("vos_resident_")] += 1
         if name == "read_window" and self.active:
+            if self.product.trees:
+                if (not self.published or self.cuts.pop("publish", 0) != 1 or
+                        self.auth_events != [("checkpoint", True), ("root", True)] * 2):
+                    raise ValueError("missing authenticated extent admission")
+                self.auth_events.clear()
             if self.cuts != {"admit": 2}:
                 raise ValueError("paired reservations must precede all reads")
             self.writers.clear()
@@ -856,7 +947,8 @@ class PairedObserver(Observer):
             failures = 4
             predecessor: list[tuple[int, int]] = []
             if self.product.trees:
-                expected.update({"admit": 4, "begin": 11, "complete": 16, "replace": 1, "retire_predecessor": 1})
+                expected.update({"admit": 4, "begin": 11, "complete": 16, "replace": 1, "retire_predecessor": 1,
+                                 "publish": 1})
                 failures += 2
                 checks = [("checkpoint", True), ("root", True)] * 6
                 checks.extend([("checkpoint", False), ("checkpoint", True), ("root", False),
@@ -871,11 +963,27 @@ class PairedObserver(Observer):
                     raise ValueError("missing checkpoint or root fault and recovery")
                 self.windows[self.slot]["authentication"] = self.auth_events.copy()
                 self.windows[self.slot]["predecessor_bytes"] = len(predecessor) - 1
+                self.windows[self.slot]["extent_open_verdicts"] = self.opens.copy()
             peer = self.product.rows[2 * self.slot + 1][1]
             replies = [(0, 0xa5)] * failures + [(0, peer)] + [(0, 0xa5)] * 2 + predecessor
             if self.cuts != expected or self.late_output != replies:
                 raise ValueError("incomplete paired resident lifecycle or late output")
             self.windows[self.slot]["lifecycle_calls"] = dict(self.cuts)
+
+    def _publication(self) -> None:
+        if (self.open_output is None or self.opens != [False, True] or
+                self.counts["vos_storage_typed_read_extent"] != 2 * (self.slot + 1) or
+                self.counts["vos_crypto_core_open"] != 2 * (self.slot + 1)):
+            raise ValueError("missing live protected extent calls")
+        out, length = self.open_output
+        data = self.product.rows[2 * self.slot + 1][:39]
+        expected = [(out + i, 1, 0, byte) for i, byte in enumerate(data)]
+        if (self.open_writes != [*expected, (length, 8, 0, 39)] or self.registers[13] != (0, 39)
+                or not self.registers[12][0] or self.registers[12][1] & ((1 << 36) - 1) != out):
+            raise ValueError("extent publication differs from authenticated reader output")
+        self.open_output = None
+        self.open_writes.clear()
+        self.published = True
 
     def _prefix(self) -> None:
         completed = self.calls["vos_resident_complete"]

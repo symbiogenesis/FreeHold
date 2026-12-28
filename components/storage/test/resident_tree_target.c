@@ -8,6 +8,14 @@ int vos_crypto_core_verify_commit_mac(const struct vos_crypto_core *core, uint32
     return 0;
 }
 
+/* A single bounded byte string keeps all input grants read-only across
+ * the switch. This definition too is replaced by a sentry import. */
+int resident_open(const struct vos_crypto_core *core, uint32_t slot,
+                  const uint8_t *request, size_t length, uint8_t *reply)
+{
+    return 0;
+}
+
 /* The two admitted reservations use the same one-leaf, rollbackable tree.
  * The native publisher supplies the checkpoint wire bytes and the already
  * opened block. Authenticate both here on each lookup. */
@@ -50,4 +58,20 @@ int vos_storage_typed_lookup(const struct vos_storage_typed_store *store,
     };
     const struct vos_tree_limits limits = {.height = 0u, .depth_limit = 2u, .visit_limit = 8u};
     return vos_typed_tree_lookup(&image, &limits, root, key, extent);
+}
+
+int vos_crypto_core_open(const struct vos_crypto_core *core, uint32_t slot,
+                         const uint8_t nonce[VOS_CRYPTO_NONCE_BYTES],
+                         const uint8_t *aad, size_t aad_length,
+                         const uint8_t *ciphertext, size_t length,
+                         const uint8_t tag[VOS_CRYPTO_TAG_BYTES], uint8_t *plaintext)
+{
+    uint8_t request[AAD + 56u - TAG];
+    if (length != PAYLOAD_BYTES || aad_length != 56u || nonce == NULL || tag == NULL ||
+        aad == NULL || ciphertext == NULL || plaintext == NULL) return 0;
+    copy_bytes(request, tag, VOS_CRYPTO_TAG_BYTES);
+    copy_bytes(request + (CIPHER - TAG), ciphertext, length);
+    copy_bytes(request + (NONCE - TAG), nonce, VOS_CRYPTO_NONCE_BYTES);
+    copy_bytes(request + (AAD - TAG), aad, aad_length);
+    return resident_open(core, slot, request, sizeof(request), plaintext);
 }

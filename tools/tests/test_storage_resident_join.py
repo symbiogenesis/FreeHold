@@ -51,19 +51,73 @@ resident_entry:
     _refuses(lambda: resident._client_stream(raw + raw, source), "ambiguous storage imports")
     verify = """ cjal cra, vos_crypto_core_domain_binding
  cjal cra, vos_crypto_core_keyed_digest
+ cjal cra, vos_crypto_core_keyed_digest
+ cjal cra, resident_open
  cjal cra, vos_crypto_core_verify_commit_mac
 """
     checked = raw.replace("test:\n", "test:\n" + verify).replace(
         ".globl vos_storage_typed_lookup", ".globl vos_crypto_core_verify_commit_mac\n"
-        "vos_crypto_core_verify_commit_mac:\n transcript_only\n.globl vos_storage_typed_lookup")
+        "vos_crypto_core_verify_commit_mac:\n transcript_only\n.globl resident_open\nresident_open:\n"
+        " transcript_only\n.globl vos_storage_typed_lookup")
     imports = source + "\n" + (_ROOT / "components/storage/test/resident_verify_import.s").read_text(encoding="utf-8")
     adapted = resident._client_stream(checked, imports, authenticated=True)
-    ensure("transcript_only" not in adapted and "resume_verify" in resident._assemble(adapted, 0x80640000).symbols,
+    labels = resident._assemble(adapted, 0x80640000).symbols
+    ensure("transcript_only" not in adapted and "resume_verify" in labels and "resume_open" in labels,
            "missing protected verifier linkage")
     _refuses(lambda: resident._client_stream(checked, source), "transcript definitions")
     _refuses(lambda: resident._client_stream(raw, imports, authenticated=True), "transcript definitions")
     omitted = checked.replace(" cjal cra, vos_crypto_core_verify_commit_mac", "")
     _refuses(lambda: resident._client_stream(omitted, imports, authenticated=True), "call sites")
+    bypass = checked.replace(" cjal cra, resident_open", " call resident_open")
+    _refuses(lambda: resident._client_stream(bypass, imports, authenticated=True), "call sites")
+
+
+def _extent_open() -> None:
+    core, rows = resident._rows(_ROOT, authenticated=True)
+    base = 0x80600000
+    sections = (image.FixedSection(".storage.fixture", base + resident._KEYS, core),)
+    seen = resident.PairedObserver(resident.Product(base, 0, 0, sections, {}, rows, "", ""))
+    seen.slot = 0
+    row = rows[1]
+    request = row[260:260 + storage_resident_tree.OPEN_REQUEST]
+    grant = resident._tree_inputs(rows[0], row, b"tree")
+    ensure(row[:39] not in grant and grant[384 + 276:384 + 315] == request[16:55],
+           "successor plaintext leaked or missing ciphertext")
+    _refuses(lambda: resident._tree_inputs(rows[0], row, row[:39]), "successor plaintext")
+    ensure(request[-56:-48] == b"VOSEXTA1" and request[-48:-40] == row[116:124][::-1],
+           "wrong typed extent domain")
+    seen.payload = dict(enumerate(request))
+    seen.payload[16] ^= 1
+    seen.reply = dict(enumerate(bytes(39)))
+    seen.registers[10] = (0, 0)
+    seen.kind = resident._OPEN
+    seen.output_address = base
+    _refuses(lambda: seen._memory("W", (base, 1, 0, 99)), "protected extent output")
+    seen.reply[0] = row[0]
+    _refuses(seen._opened_extent, "verdict")
+    seen.reply[0] = 0
+    seen._opened_extent()
+    seen.payload[16] ^= 1
+    seen.reply = dict(enumerate(row[:39]))
+    _refuses(seen._opened_extent, "verdict")
+    seen.registers[10] = (0, 1)
+    seen.payload[0] ^= 1
+    _refuses(seen._opened_extent, "verdict")
+    seen.payload[0] ^= 1
+    seen._opened_extent()
+    seen.open_output = (base, base + 64)
+    seen.registers.update({12: (1, base), 13: (0, 39)})
+    _refuses(seen._publication, "missing live")
+    seen.counts["vos_crypto_core_open"] = 2
+    seen.counts["vos_storage_typed_read_extent"] = 2
+    seen.open_writes = [(base + i, 1, 0, b) for i, b in enumerate(row[:39])]
+    _refuses(seen._publication, "publication differs")
+    seen.open_writes.append((base + 64, 8, 0, 39))
+    seen.registers[12] = (1, base + 1)
+    _refuses(seen._publication, "publication differs")
+    seen.registers[12] = (1, base)
+    seen._publication()
+    ensure(seen.published and seen.opens == [False, True], "extent publication lost")
 
 
 def _windows() -> None:
@@ -218,6 +272,7 @@ def _sweep() -> None:
 
 def cases() -> list[Case]:
     return [Case("resident_import_linkage", _imports), Case("resident_window_attribution", _windows),
+            Case("resident_extent_open", _extent_open),
             Case("resident_retired_store_coverage", _writers), Case("resident_paired_sources", _paired_sources),
             Case("resident_native_successor", _native_successor, lane="guest"),
             Case("resident_reclamation_coverage", _sweep)]
