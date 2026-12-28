@@ -1047,8 +1047,8 @@ Sorted reference payload SHA-256: `23b690105f12b96f3ef7a997cf508a5b775e70bcaf077
 | [tools/vos/receipts.py](../../tools/vos/receipts.py) | `4f636a0e3a28476dbdd6c3cdfcef7572c40542cb8c45e765f98afff401435514` |
 | [tools/vos/rocqterm.py](../../tools/vos/rocqterm.py) | `615415810520768480e6e41e3b20bb183bd33f638c5b0321711c37fb5084fa07` |
 | [tools/vos/sailbundle.py](../../tools/vos/sailbundle.py) | `c40daebc10e32481b5505fa7c0d9bccf9de837196d8cbe980817cf60f74f39ef` |
-| [tools/vos/schema.py](../../tools/vos/schema.py) | `a0c06d35a03415f7b3366b609ec3e2f6da2f54d80a969d094d30bd47b5661e62` |
-| [tools/vos/schema_diagnostics.py](../../tools/vos/schema_diagnostics.py) | `606b53515ae4cc31fe83e646cfcc02805906eb8f8feca6321c9629c6eb126309` |
+| [tools/vos/schema.py](../../tools/vos/schema.py) | `70d4206eb3df6c5c9900d3f4783de70bef3d7c20d9753a19e95678eb2b1c64ca` |
+| [tools/vos/schema_diagnostics.py](../../tools/vos/schema_diagnostics.py) | `3e2e7dcf85e1dc1f50260d249d2768bb09ec0217fe6e9fe4b3377a3f243353c7` |
 | [tools/vos/socmap.py](../../tools/vos/socmap.py) | `39bc697a87a03166b464382a6c4563023c9f57e7a3d1e4f4a25edceb44b9fe53` |
 
 Before adopting a compact dictionary, name a real consumer, record its table shapes and access trace or justified query distribution, compare sorted arrays and generated perfect hashing, and declare finite byte/work thresholds. Construction and any randomized seed need their own bounds. Timing comparisons and benchmarks run on CI. Dynamic service indexes separately owe update, exhaustion and recovery behavior.
