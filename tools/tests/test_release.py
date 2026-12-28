@@ -15,7 +15,8 @@ from vos.cli import release
 
 
 def release_manifest() -> None:
-    with tempfile.TemporaryDirectory(prefix="vos-release-") as prefix:
+    with (patch.dict(sys.modules, {"jsonschema": None, "referencing": None}),
+          tempfile.TemporaryDirectory(prefix="vos-release-") as prefix):
         stage = Path(prefix) / "stage"
         stage.mkdir()
         (stage / "image.bin").write_bytes(b"image")
@@ -115,6 +116,22 @@ def offline_schema() -> None:
                 release._validate_sbom(sbom)
 
 
+def native_refusals() -> None:
+    test = TestCase()
+    sbom = {"bomFormat": "CycloneDX", "specVersion": "1.5"}
+    with patch.dict(sys.modules, {"jsonschema": None, "referencing": None}):
+        for bad in ({"components": ()}, {"version": float("nan")}, {"version": 1e20}):
+            with test.assertRaisesRegex(ValueError, "unsupported producer value"):
+                release._validate_sbom({**sbom, **bad})
+        with test.assertRaisesRegex(ValueError, "cannot validate producer data"):
+            release._validate_sbom({**sbom, "serialNumber": "\ud800"})
+        # Even without a compatible message, keep the path and reject the SBOM.
+        with (patch.object(release.schema_diagnostics, "translate", return_value=None),
+              test.assertRaisesRegex(ValueError, r"CycloneDX 1\.5 \$\.components\[0\]\.type:")):
+            release._validate_sbom({**sbom, "components": [{"name": "x", "type": "unknown"}]})
+
+
 def cases() -> list[Case]:
     return [Case("release-binds-shipped-population", release_manifest),
-            Case("release-pinned-offline-schema-closure", offline_schema)]
+            Case("release-pinned-offline-schema-closure", offline_schema),
+            Case("release-native-refusals-without-legacy-imports", native_refusals)]
