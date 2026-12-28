@@ -1627,11 +1627,11 @@ A defect this repository's own work introduced and the same item closed is a `me
 
 **F-565** upstream-defect: the previous proof switch's Rocq 9.3.0 carries the cofixpoint guard-checker inconsistencies #22386 and #22389, which Rocq's critical-bug list reports fixed in V9.3
 · Raised: Q39
-· Disposition: fixed in the proof lock by #22388 and #22392. [Rocq 9.3.1](../implementation/evidence/opam-20261224/rocq-regressions.md#release-tests) passes both regressions. The proof audit retains the cofixpoint guard on other versions. Production revalidation belongs to Q45-ii.
+· Disposition: closed by #22388 and #22392 in the proof lock. [Rocq 9.3.1](../implementation/evidence/opam-20261224/rocq-regressions.md#release-tests) passes both regressions. The proof audit retains the cofixpoint guard on other versions. Production revalidation belongs to Q45-ii.
 
 **F-525** upstream-defect: the previous proof switch's Rocq 9.3.0 carries #22387, module subtyping of inductives whose constructor types differ in let-ins, which Rocq's critical-bug list reports fixed in 9.2.0 and 9.3
 · Raised: Q39
-· Disposition: fixed in the proof lock by #22394. The proof audit still refuses functors and module signatures in authored sources. [Rocq 9.3.1](../implementation/evidence/opam-20261224/rocq-regressions.md#release-tests) passes the module-subtyping regressions.
+· Disposition: closed by #22394 in the proof lock. The proof audit still refuses functors and module signatures in authored sources. [Rocq 9.3.1](../implementation/evidence/opam-20261224/rocq-regressions.md#release-tests) passes the module-subtyping regressions.
 
 **F-784** measurement: OpenTitan AST's pinned secondary partition ties detector pairs inactive, and its software-selected sensor/alert policy supplies no FreeHold physical detector or immutable fail-stop qualification
 · Raised: Q41
