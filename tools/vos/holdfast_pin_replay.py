@@ -1046,7 +1046,7 @@ def _verify_q35_recorded_inputs(
     caller_dir: Path,
     caller_manifest: Mapping[str, Any],
     caller_report: Mapping[str, Any],
-) -> dict[str, Any]:
+) -> tuple[dict[str, Any], dict[str, Any]]:
     closure = importlib.import_module("sail-tag-outcomes.canonical_closure")
     recorded = _bundle_member_json(caller_dir, caller_manifest, "inputs.json.gz")
     recipe = json.loads((root / "tools/sail-tag-outcomes/candidate.json").read_text(encoding="utf-8"))
@@ -1066,8 +1066,7 @@ def _verify_q35_recorded_inputs(
     }
     checked = {path: str(recorded[key]) for key, path in bound_files.items()}
     checked.update(cast(Mapping[str, str], caller_report["private_replay"]["verifiedos_producer_lock_sha256"]))
-    for path, expected in checked.items():
-        closure.require_sha(root / path, expected)
+    support = holdfast_q35.verify_caller_inputs(root, checked)
     holdfast_q35.verify_reader_sources(root, recorded["reading_sources_sha256"])
     assumptions = _bundle_member_json(caller_dir, caller_manifest, "assumptions.json.gz")
     kernel = _bundle_member_json(caller_dir, caller_manifest, "kernel-check.json")
@@ -1082,26 +1081,25 @@ def _verify_q35_recorded_inputs(
         "historical_closed_declarations": assumptions["total_declarations"],
         "historical_recursive_kernel_targets": kernel["target_modules"],
         "historical_recursive_kernel_axioms": kernel["expected_axioms"],
-    }
+    }, support
 
 
 def _verify_q35_private_replay(
     root: Path,
     caller_dir: Path,
     caller_manifest: Mapping[str, Any],
+    support_cfg: Mapping[str, Any],
 ) -> dict[str, Any]:
     closure = importlib.import_module("sail-tag-outcomes.canonical_closure")
     common = importlib.import_module("sail-tag-outcomes._common")
     recorded = _bundle_member_json(caller_dir, caller_manifest, "inputs.json.gz")
     recipe_path = root / "tools/sail-tag-outcomes/candidate.json"
     recipe = json.loads(recipe_path.read_text(encoding="utf-8"))
-    support_path = root / "tools/opam/sail-support-qualification.json"
     diag = root / closure.CANONICAL_DIAGNOSTIC_MANIFEST_REL
     baseline = recipe["frozen_canonical_conservativity_manifest"]
     bound_files = {
         "driver_sha256": root / "tools/sail-tag-outcomes/canonical_closure.py",
         "candidate_recipe_sha256": recipe_path,
-        "support_recipe_sha256": support_path,
         "canonical_diagnostic_manifest_sha256": diag,
         "canonical_callers_manifest_sha256": root / closure.CANONICAL_CALLERS_MANIFEST_REL,
         "frozen_canonical_conservativity_manifest_sha256": root / baseline["path"],
@@ -1115,7 +1113,6 @@ def _verify_q35_private_replay(
     }
     for key, path in bound_files.items():
         closure.require_sha(path, recorded[key])
-    support_cfg = json.loads(support_path.read_text(encoding="utf-8"))
     whole_term = closure.verify_whole_term_inputs(
         Path(closure.DEFAULT_WHOLE_TERM_DIR), diag.parent / "compile-result.json",
     )
@@ -1260,9 +1257,9 @@ def rebind_q35(
     caller_dir = evidence / _Q35_CALLER_BUNDLE
     caller_manifest = _load_bound_json(caller_dir / "manifest.json", _Q35_CALLER_MANIFEST_SHA)
     caller_report = _bundle_member_json(caller_dir, caller_manifest, "report.json")
-    retained = _verify_q35_recorded_inputs(root, caller_dir, caller_manifest, caller_report)
+    retained, support = _verify_q35_recorded_inputs(root, caller_dir, caller_manifest, caller_report)
     _require(retained == previous["retained_caller_replay"], "retained caller reading changed")
-    private = _verify_q35_private_replay(root, caller_dir, caller_manifest)
+    private = _verify_q35_private_replay(root, caller_dir, caller_manifest, support)
     _require(private == previous["private_replay"], "private caller inputs changed")
     preflight, emulator_pair, pair_inputs = _verify_q35_emitter(root, previous)
     readers = holdfast_q35.verify_reader_sources(root, retained["reader_sources_sha256"])

@@ -52,6 +52,12 @@ _PRODUCERS: Final = frozenset((
     "q25am", "q25an", "q25ao", "q25ap", "q25aq", "q25ar", "q25as", "q25at", "q25ba",
 ))
 _READER: Final = "tools/vos/proofaudit.py"
+# The replay predates Q45. Bind its two locks and support recipe as a unit.
+# The support recipe changed only in the SHA-256 of the Rocq base lock.
+_SUPPORT_RECIPE: Final = "tools/opam/sail-support-qualification.json"
+_PRODUCER_FILES: Final = ("tools/opam/rocq.lock", "tools/opam/sail.lock", _SUPPORT_RECIPE)
+_NATIVE_PRODUCER: Final = "1715026098fe017c677f843c4315ac6a3b48e9ab15d7280c7bdfdbf4cbf344c9"
+_Q45_PRODUCER: Final = "fae9228ac9754fd91d6f201201bdde4cb86918071981a3e4ae895134e67e31f0"
 # Each digest covers the entire path-to-SHA256 map. The native caller uses the
 # default printing mode. The opt-in printer leaves that mode intact. The next
 # revision isolates [requirement IDs](requirement_ids.py) without changing the
@@ -67,6 +73,8 @@ _ISOLATED_READERS: Final = "1e5c29e384fc3d8525168ff18955d4230a05a60dab0704d158c6
 _INDEXED_READERS: Final = "9ad5165f8ed34446b01211d0bef5e73d772c86046f9d63721c51b0d243b056cd"
 _COFIX_GUARD_READERS: Final = "405640bfe9dd7324dc230ebb341de247553a61ff0e939c85826d3a8d9a5e6706"
 _ORACLE_READERS: Final = "ce4e5e6af4d0487057835044b31ea8fcabf06c82f7e2eef107f5ba30c4275564"
+# Only the selected Rocq patch release in [proofenv](proofenv.py) changed.
+_Q45_READERS: Final = "f3de18aa875b0532d7c4976a9ff21e996930a2f481dfd46ce260f6896043bbe6"
 _COFIX_DRIVER: Final = "faca288d2371c3b5da5196ec7dddca1acea6f81a24f961bdf683467597364b74"
 _OPT_IN_DRIVER: Final = "ac225a9f90cb1a4dcc2e994c347736b9530cc1422eb834615dc86067af3433d0"
 _ISOLATED_DRIVER: Final = "58cc97e6c53543f4b27c13fdbc5c5e329610218c9fbe6a40c8206e25fe7b3e30"
@@ -147,6 +155,21 @@ def _inventory_digest(record: Mapping[str, object]) -> str:
     return receipts.digest_bytes(json.dumps(record, sort_keys=True, separators=(",", ":")).encode())
 
 
+def verify_caller_inputs(root: Path, recorded: Mapping[str, str]) -> dict[str, Any]:
+    """Check the historical caller inventory and return the verified support recipe."""
+    _require(set(_PRODUCER_FILES) <= recorded.keys(), "Q35 producer inventory incomplete")
+    original = {name: recorded[name] for name in _PRODUCER_FILES}
+    _require(_inventory_digest(original) == _NATIVE_PRODUCER, "Q35 native producer differs")
+    recipe = _path(root, _SUPPORT_RECIPE).read_bytes()
+    live = {name: receipts.digest_bytes(recipe) if name == _SUPPORT_RECIPE else receipts.digest(_path(root, name))
+            for name in _PRODUCER_FILES}
+    _require(_inventory_digest(live) == _Q45_PRODUCER, "Q35 live caller input differs: producer locks or recipe")
+    for path, expected in recorded.items():
+        if path not in _PRODUCER_FILES:
+            _require(receipts.digest(_path(root, path)) == expected, f"Q35 live caller input differs: {path}")
+    return _json(recipe, _SUPPORT_RECIPE)
+
+
 def verify_reader_sources(root: Path, recorded: Mapping[str, str]) -> dict[str, str]:
     """Check the native caller's exact source transition and return the live manifest."""
     live = {name: receipts.digest(_path(root, name))
@@ -155,7 +178,7 @@ def verify_reader_sources(root: Path, recorded: Mapping[str, str]) -> dict[str, 
         _require(_inventory_digest(recorded) == _NATIVE_READERS
                  and _inventory_digest(live) in {
                      _OPT_IN_READERS, _ISOLATED_READERS, _INDEXED_READERS, _COFIX_GUARD_READERS,
-                     _ORACLE_READERS,
+                     _ORACLE_READERS, _Q45_READERS,
                  },
                  "Q35 live proof reader closure differs")
     return live
@@ -177,7 +200,7 @@ def _caller(root: Path, evidence: Path, report: Mapping[str, Any]) -> dict[str, 
     bound_files = {
         "driver_sha256": "tools/sail-tag-outcomes/canonical_closure.py",
         "candidate_recipe_sha256": recipe_rel,
-        "support_recipe_sha256": "tools/opam/sail-support-qualification.json",
+        "support_recipe_sha256": _SUPPORT_RECIPE,
         "canonical_diagnostic_manifest_sha256": closure.CANONICAL_DIAGNOSTIC_MANIFEST_REL,
         "canonical_callers_manifest_sha256": closure.CANONICAL_CALLERS_MANIFEST_REL,
         "frozen_canonical_conservativity_manifest_sha256": frozen["path"],
@@ -188,9 +211,7 @@ def _caller(root: Path, evidence: Path, report: Mapping[str, Any]) -> dict[str, 
     }
     checked = {path: inputs[key] for key, path in bound_files.items()}
     checked.update(native["private_replay"]["verifiedos_producer_lock_sha256"])
-    for path, expected in checked.items():
-        _require(receipts.digest(_path(root, path)) == expected,
-                 f"Q35 live caller input differs: {path}")
+    verify_caller_inputs(root, checked)
 
     recorded_readers = inputs["reading_sources_sha256"]
     readers = verify_reader_sources(root, recorded_readers)
@@ -212,6 +233,7 @@ def _caller(root: Path, evidence: Path, report: Mapping[str, Any]) -> dict[str, 
             (_INDEXED_DRIVER, _INDEXED_READERS, _COFIX_GUARD_READERS),
             (_DECEMBER_HANDOFF_DRIVER, _INDEXED_READERS, _COFIX_GUARD_READERS),
             (_COFIX_DRIVER, _COFIX_GUARD_READERS, _ORACLE_READERS),
+            (_COFIX_DRIVER, _COFIX_GUARD_READERS, _Q45_READERS),
         }, "Q35 recorded current readers differ")
     elif retained_reading is None:
         _require(report["driver_sha256"] == receipts.digest(_path(root, report["driver_path"])),
