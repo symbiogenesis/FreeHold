@@ -326,7 +326,7 @@
       "benefit": "Addresses known locked-prover defects and creates a path to retiring the specific local proof restrictions after qualified release adoption.",
       "reviewed_head": null,
       "review": "Rocq 9.2.1 shipped fixes 22388, 22392, 22394 and 22556. The published Rocq 9.3.1 release carries all four plus 22494 and 22624 through [R-2](#upstream-r-2), and passed local regression and resolver checks. The release excludes checker fix 22456, assigned to 9.4+rc1. [Rocq 9.3.1 release](https://github.com/rocq-prover/rocq/releases/tag/V9.3.1)",
-      "next_action": "Check with release maintainers about 22456 and verify its regression separately from the 9.3.1 bundle. Keep the remaining guards during Q45-ii production revalidation.",
+      "next_action": "Check with release maintainers about 22456 and verify its regression separately from the 9.3.1 bundle. Keep the guards for unresolved defects.",
       "evidence": [
         "[Fix 22388](https://github.com/rocq-prover/rocq/pull/22388) corrects the environment used for cofixpoint recursive trees; [fix 22392](https://github.com/rocq-prover/rocq/pull/22392) rejects recursive calls outside the main nested-cofixpoint branch; [fix 22394](https://github.com/rocq-prover/rocq/pull/22394) repairs inductive subtyping with constructor let-ins.",
         "[Fix 22494](https://github.com/rocq-prover/rocq/pull/22494) repairs inductive-subtyping conditions, including uniform-parameter consistency in [issue 22510](https://github.com/rocq-prover/rocq/issues/22510). Its bug_15842.v and bug_22510.v regressions passed locally on the 9.3.1 candidate switch.",
@@ -349,7 +349,7 @@
       "benefit": "Brings six fixes tracked against the previous Rocq 9.3.0 toolchain to the published 9.3.1 maintenance release.",
       "reviewed_head": "4ae830a3f263495474eb814e658f680bce553f47",
       "review": "The [backport commits](https://github.com/rocq-prover/rocq/pull/23012/commits) include 22388, 22392, 22394, 22494, 22556 and 22624 without 22456. Rocq 9.3.1 is published, and the local candidate proof switch passed all nine regression fixtures (`bug_15842`, `bug_22287`, `bug_22386`, `bug_22387`, `bug_22389`, `bug_22424`, `bug_22510`, `bug_22555`, `bug_22645`) and all six standalone resolver reproductions.",
-      "next_action": "Revalidate the adopted lock through Q45-ii. Keep checker fix 22456 tracked separately under [R-1](#upstream-r-1).",
+      "next_action": "The adopted lock passed [cold Guest CI](https://github.com/symbiogenesis/FreeHold/actions/runs/52252835352). Complete the Q45-ii boot-chain campaign. Keep checker fix 22456 tracked separately under [R-1](#upstream-r-1).",
       "evidence": [
         "The [9.3.1 release](https://github.com/rocq-prover/rocq/releases/tag/V9.3.1) is published and passed the local [regression and resolver checks](evidence/opam-20261224/rocq-regressions.md), changing `Minimal`, `VstShape` and `AliasTypedField` from exit 129 to zero.",
         "The [maintenance changelog](https://github.com/rocq-prover/rocq/blob/4ae830a3f263495474eb814e658f680bce553f47/doc/sphinx/changes.rst#L119-L130) changes the compiled-library magic number from 90300 to 90301. The [nested fixpoint regression](https://github.com/rocq-prover/rocq/blob/4ae830a3f263495474eb814e658f680bce553f47/test-suite/bugs/bug_22645.v#L1-L2) disables native compilation for issue 16599, leaving that path untested by this case.",
@@ -368,7 +368,7 @@
       "benefit": "Addresses the universe-checking inconsistency already reproduced against Rocq 9.3.0 and the dependency-source exposure outside the authored-source lexical restriction.",
       "reviewed_head": "fef0f3b5dc8274d87b0d59001115bb09075244db",
       "review": "Existing upstream PR, not a new implementation commission. It fixes issue 22287 and includes bug_22287.v; it shipped in Rocq 9.3.1. On the local 9.3.1 candidate switch, bug_22287.v passed compilation as well as nonrecursive and recursive kernel checking with no axioms.",
-      "next_action": "Verify the 9.3.1 regression in cold production Guest CI. Retain the exact audits.",
+      "next_action": "Retain the exact audits. [Cold production Guest CI](https://github.com/symbiogenesis/FreeHold/actions/runs/52252835352) passed the compiler and both kernel checks for `bug_22287` on Rocq 9.3.1.",
       "evidence": [
         "[The prover lock guide](../../tools/opam/README.md) records the locked-version reproduction, current mitigations and residual dependency exposure.",
         "[Issue 22287](https://github.com/rocq-prover/rocq/issues/22287) is the existing report; do not open a duplicate. Acceptance retains the current exact audits and requires qualified release adoption.",
