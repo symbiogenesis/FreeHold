@@ -1040,7 +1040,7 @@ Sorted reference payload SHA-256: `23b690105f12b96f3ef7a997cf508a5b775e70bcaf077
 | [tools/vos/jsonc.py](../../tools/vos/jsonc.py) | `27ebc626a23cbfc20e13ac1f5261a8ed37edf740c94c67be17084fa20271f809` |
 | [tools/vos/jsonutil.py](../../tools/vos/jsonutil.py) | `651b6cf84e7e3d3af970df71a286b5c700eea9b2b1b88f2db7dd44f572bfd8e5` |
 | [tools/vos/proof_staging.py](../../tools/vos/proof_staging.py) | `ab0615ff765fa486883a2f9846bc7660efe7ef225d562dfe5a0a800addf8d32c` |
-| [tools/vos/proofenv.py](../../tools/vos/proofenv.py) | `fdfcb69c347acc4b39e0f4ce27bb47eb407854c8c6bafee7150b9d912ca93b4a` |
+| [tools/vos/proofenv.py](../../tools/vos/proofenv.py) | `6e298b647f814381f9127152bcd8dc1e2a76181f264de9c8b74c0baa11e0c92d` |
 | [tools/vos/prooflex.py](../../tools/vos/prooflex.py) | `d3cc29a77d0f9b214afeaa4bb7b54a8ffefac77e04bc7881ff5d25f237731913` |
 | [tools/vos/proofs.py](../../tools/vos/proofs.py) | `e97b1c3c7ae00098c9204396b27897eabdfc13cb4636d8daf4361421de51c226` |
 | [tools/vos/python_dependencies.py](../../tools/vos/python_dependencies.py) | `2bc88450098ad7d153e54e93180c375ad26806bb9829f051d110f777d9eea864` |

@@ -75,10 +75,10 @@ def _host_record() -> None:
         emitter.write_bytes(b"fixture emitter")
         lock = root / fiat.PROOF_LOCK
         lock.parent.mkdir(parents=True)
-        lock.write_bytes(b'installed: ["rocq-core.9.3.0" "ocaml-base-compiler.5.4.1"]\n')
+        lock.write_bytes(b'installed: ["rocq-core.9.3.1" "ocaml-base-compiler.5.4.1"]\n')
         lock_hash = fiat.digest(lock.read_bytes())
-        switch = "verifiedos-rocq-9.3.0-ocaml-5.4.1"
-        environment = {"switch": switch, "prover": "9.3.0", "ocaml": "5.4.1",
+        switch = "verifiedos-rocq-9.3.1-ocaml-5.4.1"
+        environment = {"switch": switch, "prover": "9.3.1", "ocaml": "5.4.1",
                        "lock_sha256": lock_hash, "export_before_sha256": lock_hash,
                        "export_after_sha256": lock_hash}
         raw = b"/* emitted fixture body */\n"

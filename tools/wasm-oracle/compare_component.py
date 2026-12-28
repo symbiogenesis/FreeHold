@@ -2,10 +2,12 @@
 # SPDX-License-Identifier: Apache-2.0
 """Fresh, source-bound reference IPC comparison through the Wasm oracle's switch.
 
-Run in WSL with --out in the assigned native lane. The switch is the oracle's
-declared one, imported from tools/opam/certirocq.lock, unless --switch names
-another. --oracle-snapshot selects a candidate's frozen export for qualification;
-this installs nothing. See compiler-component.md for scope.
+Run in WSL with the locked wasm group and --out in the assigned native lane.
+Wasmtime is the default. --engine node selects Node and --trial-wasmtime
+compares both engines. Unless --switch names another, use the switch imported
+from the [qualified snapshot](../opam/certirocq.lock). --oracle-snapshot
+selects a candidate's frozen export for qualification without installing it.
+See the [component contract](../../docs/implementation/contracts/compiler-component.md).
 """
 
 import argparse
@@ -153,13 +155,16 @@ def arguments(argv: list[str] | None) -> argparse.Namespace:
         parser.add_argument("--" + name, type=Path)
     parser.add_argument("--switch", default=SWITCH)
     engines = parser.add_mutually_exclusive_group()
-    engines.add_argument("--engine", choices=("node", "wasmtime"), default="node",
-                         help="single host engine for the target comparison (default: node)")
+    engines.add_argument("--engine", choices=("node", "wasmtime"),
+                         help="single host engine for the target comparison (default: wasmtime)")
     engines.add_argument("--trial-wasmtime", action="store_true",
-                         help="require the optional Wasmtime controls and vector agreement with Node")
+                         help="run Node and Wasmtime, require vector agreement and check runtime controls")
     parser.add_argument("--oracle-snapshot", type=Path,
                         help="candidate frozen opam export; defaults to the declared oracle snapshot")
     args = parser.parse_args(argv)
+    # Dual-engine receipts always bind host.json to Node and wasmtime.json to Wasmtime.
+    if args.engine is None:
+        args.engine = "node" if args.trial_wasmtime else "wasmtime"
     inputs = (args.compiler, args.compiler_config, args.model_snapshot)
     if args.engines_only:
         if any(inputs) or not args.trial_wasmtime:
@@ -211,7 +216,7 @@ def main() -> int:
         "tools/wasm-oracle/compare_component.py", "tools/vos/compiler_component.py", "tools/vos/compiler_diff.py",
         "tools/generated/dialect-table.json", "docs/implementation/contracts/compiler-component.md")]
     selected.append(oracle_snapshot)
-    candidate = [sys.executable, str(root / "tools/wasm-oracle/run_wasmtime.py")]
+    wasmtime = [sys.executable, str(root / "tools/wasm-oracle/run_wasmtime.py")]
     if args.engine == "node":
         selected.extend(root / "tools/wasm-oracle" / name for name in ("node.sh", "run_vector.mjs"))
     if args.trial_wasmtime or args.engine == "wasmtime":
@@ -254,19 +259,19 @@ def main() -> int:
     version = execute("prover-version", ["opam", "exec", "--switch=" + args.switch, "--", str(coqc), "--version"], out)
     require(cc.reports_release(version.stdout, ROCQ_VERSION),
             f"the {args.switch} switch's prover is not Rocq {ROCQ_VERSION}")
-    host_command = candidate
+    host_command = wasmtime
     if args.engine == "node":
         node_sh = root / "tools/wasm-oracle/node.sh"
         node_probe = execute("node-identity", ["sh", str(node_sh), "-p", "process.execPath"], out)
         node = Path(node_probe.stdout.strip())
         tool_ids[str(node)] = sha(node)
         host_command = [str(node), "--stack-size=10000000", str(root / "tools/wasm-oracle/run_vector.mjs")]
-    trial = None
+    wasmtime_identity = None
     if args.trial_wasmtime or args.engine == "wasmtime":
-        trial = execute("wasmtime-identity", [*candidate, "--identity"], out).stdout
+        wasmtime_identity = execute("wasmtime-identity", [*wasmtime, "--identity"], out).stdout
         tool_ids[sys.executable] = sha(Path(sys.executable))
     if args.trial_wasmtime:
-        execute("wasmtime-controls", [*candidate, "--controls"], out)
+        execute("wasmtime-controls", [*wasmtime, "--controls"], out)
     if target is not None:
         tool_ids.update(target.tools)
     representation = prefix / "lib/coq/user-contrib/CertiRocq/CodegenWasm/LambdaANF_to_Wasm.v"
@@ -276,7 +281,8 @@ def main() -> int:
     declared = args.switch == SWITCH and oracle_snapshot == (root / SNAPSHOT).resolve()
     legacy = cc.legacy_oracle_snapshot(oracle_snapshot.read_text(encoding="utf-8"))
     save(producer / "identity.json", {"switch": args.switch, "tools": tool_ids,
-        "wasmtime": json.loads(trial, object_pairs_hook=unique_object) if trial is not None else None,
+        "wasmtime": (json.loads(wasmtime_identity, object_pairs_hook=unique_object)
+                     if wasmtime_identity is not None else None),
         "package_export_sha256": sha(producer / "packages.export"), "libraries_sha256": sha(producer / "libraries.json"),
         "oracle_snapshot": str(oracle_snapshot), "oracle_snapshot_sha256": sha(oracle_snapshot),
         "installed_metadata": str(installed_metadata),
@@ -322,12 +328,10 @@ def main() -> int:
         primary = cc.decode(host.stdout, ids)
         host_observation = primary
         if args.trial_wasmtime:
-            alternate = execute(label + "-wasmtime", [*candidate, str(wasm), str(out / "population.json")], stage)
-            candidate_observation = cc.decode(alternate.stdout, ids)
-            cc.compare(host_observation, candidate_observation)
+            alternate = execute(label + "-wasmtime", [*wasmtime, str(wasm), str(out / "population.json")], stage)
+            host_observation = cc.decode(alternate.stdout, ids)
+            cc.compare(primary, host_observation)
             (stage / "wasmtime.json").write_text(alternate.stdout, encoding="utf-8", newline="\n")
-            # Exercise the candidate itself in all subsequent target and corruption comparisons.
-            host_observation = candidate_observation
         (stage / "host.json").write_text(host.stdout, encoding="utf-8", newline="\n")
         details: dict[str, object] = {}
         if target is None:
@@ -346,8 +350,8 @@ def main() -> int:
     cross_controls = cc.comparison_controls(
         ids, observations["positive"], observations["mask-mutant"],
         names=("wasmtime", "node") if target is None else ("host", "target"))
-    if trial is not None:
-        require(execute("wasmtime-final", [*candidate, "--identity"], out).stdout == trial,
+    if wasmtime_identity is not None:
+        require(execute("wasmtime-final", [*wasmtime, "--identity"], out).stdout == wasmtime_identity,
                 "Wasmtime installation changed during comparison")
     require(all(sha(Path(path)) == digest for path, digest in sources.items()), "source changed during comparison")
     for staged in proof_stages:
@@ -373,7 +377,7 @@ def main() -> int:
         schema = "verifiedos-reference-component-comparison-v1"
         scope = "finite authored-C reference comparison; no extraction/refinement proof"
     save(out / "result.json", {"schema": schema, "passed": True, "target_compared": target is not None,
-        "engine": args.engine, "wasmtime_compared": trial is not None,
+        "engine": args.engine, "wasmtime_compared": wasmtime_identity is not None,
         "sources": sources, "proof_inputs": proof_inputs, "tools": tool_ids,
         "producer_identity_sha256": sha(producer / "identity.json"),
         "population_sha256": population_digest, "rows": rows, "cross_controls": cross_controls,

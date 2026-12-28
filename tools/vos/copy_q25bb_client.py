@@ -58,8 +58,7 @@ FROZEN_MEMBERS: Final[dict[str, tuple[int, str]]] = {
     ),
 }
 COMPILER_SHA256: Final = "3dae6ac7bd5a074053130fdcaaab84c42030bdc24be9fff6a4b244db272252f8"
-# [Q39's primary qualified compiler](../../docs/implementation/contained-compiler-port-decisions.md#qualification-and-reuse-verdict)
-Q39_COMPILER_SHA256: Final = "72f7895dafb721732fbc31c8cd48fd0ac9d900dadc4f704405a5bd5d133cce7a"
+Q39_COMPILER_SHA256: Final = compiler_provenance.Q39_COMPILER_SHA256
 COMPCERT_INI_SHA256: Final = "e0efcb8f02d749b406ed243e21408307f2189af136ae562a48b0d2044581550f"
 RING_BYTES: Final = copy_target.RING_BYTES
 DATA_BASE: Final = 0x80200000
@@ -792,7 +791,7 @@ def _replay(
     compiler_sha = _sha256(compiler.read_bytes())
     _require(compiler_sha in (COMPILER_SHA256, Q39_COMPILER_SHA256), "retained compiler binary differs")
     _require(_sha256(config_path.read_bytes()) == COMPCERT_INI_SHA256, "retained compcert.ini differs")
-    lock = root / compiler_provenance.LOCK
+    lock = compiler_provenance.q39_lock(root)
     producer_files: dict[str, str] = {}
     producer_evidence: dict[str, object]
     if compiler_sha == Q39_COMPILER_SHA256:
@@ -1027,7 +1026,7 @@ def _replay(
         "native_parity_matched": True,
         **NON_ACCEPTANCE_FLAGS,
     }
-    validate_bundle(report, envelope, controls_doc, native_parity_doc, compiler_lock=lock)
+    validate_bundle(report, envelope, controls_doc, native_parity_doc, root=root)
     report_bytes = (json.dumps(report, indent=2, sort_keys=True) + "\n").encode("utf-8")
     (output / "report.json").write_bytes(report_bytes)
     return report
@@ -1172,7 +1171,7 @@ def validate_bundle(
     expected_controls: Mapping[str, tuple[str, tuple[int, ...], str]] = NEGATIVE_CONTROL_SPECS,
     require_native_parity: bool = True,
     expected_revision: str | None = None,
-    compiler_lock: Path | None = None,
+    root: Path | None = None,
 ) -> None:
     """Validate `report.json`, `envelope.json`, `controls.json`, and `native-parity.json` invariants."""
     _check_non_acceptance(report, "report")
@@ -1210,7 +1209,7 @@ def validate_bundle(
         _require("qualified_target_entry_producer_refusal" not in report,
                  "report: qualified compiler includes a producer refusal")
         producer = compiler_provenance.portable(
-            report.get("compiler_provenance"), compiler_lock or corpus.find_root() / compiler_provenance.LOCK,
+            report.get("compiler_provenance"), compiler_provenance.q39_lock(root or corpus.find_root()),
         )
         _require(producer["compiler_sha256"] == compiler_sha, "report: compiler provenance digest mismatch")
     else:

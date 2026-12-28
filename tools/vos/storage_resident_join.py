@@ -351,11 +351,18 @@ def build(root: Path, work: Path, compiler: Path, *, base: int, successor: int |
           tohost: int | None = None, control: str | None = None, paired: bool = False,
           reclaim: bool = False) -> Product:
     """Build a development image with the store root in c1 on entry and success."""
+    return _build(root, work, compiler, lock=root / compiler_provenance.LOCK, base=base, successor=successor,
+                  tohost=tohost, control=control, paired=paired, reclaim=reclaim)
+
+
+def _build(root: Path, work: Path, compiler: Path, *, lock: Path, base: int, successor: int | None,
+           tohost: int | None, control: str | None = None, paired: bool = False, reclaim: bool = False) -> Product:
+    """Share storage construction with the replay of the sealed development roster."""
     if base % _BANK or control not in (None, "slot", "length", "output", "delayed", *_TRAFFIC_DEFECTS):
         raise ValueError("unexpected storage placement or control")
     if control == "delayed" and not reclaim:
         raise ValueError("delayed holder requires the sweep campaign")
-    provenance, files = compiler_provenance.read(compiler, root / compiler_provenance.LOCK)
+    provenance, files = compiler_provenance.read(compiler, lock)
     storage = root / "components/storage"
     work.mkdir(parents=True, exist_ok=True)
     source = work / "resident.c"
@@ -376,7 +383,7 @@ def build(root: Path, work: Path, compiler: Path, *, base: int, successor: int |
         imports = imports.replace(site, site + "\n    " + mutation[control])
     client = _assemble(_client_stream(raw, imports), base + _CLIENT)
     crypto = _assemble(_compile(root, work, compiler, storage / "src/crypto_core.c"), base + _CRYPTO)
-    if compiler_provenance.read(compiler, root / compiler_provenance.LOCK) != (provenance, files):
+    if compiler_provenance.read(compiler, lock) != (provenance, files):
         raise ValueError("storage compiler changed")
     keys, rows = _rows(root)
     report = base + _PRIVATE + 544 if tohost is None else tohost

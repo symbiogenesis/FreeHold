@@ -1,0 +1,679 @@
+{
+  "differing_sides": [],
+  "dispatching_commit": "41b52483276dd34511fc2bfb47cef31d03b70a76",
+  "jobs": {
+    "build": {
+      "artifact": "instrument-build-41b52483276dd34511fc2bfb47cef31d03b70a76",
+      "export": {
+        "bytes": 1990,
+        "path": "export/quickchick.lock",
+        "sha256": "187b225dfe950b6154bfe3024a096d533938b6f7f32ccf76ee29ef6ca0958b81"
+      },
+      "flag": "--recipe",
+      "opam_client": "2.6.1",
+      "recipe": "RECIPE",
+      "result": "success",
+      "runner_image": "ubuntu26-20261214.36.1",
+      "source_revision": "41b52483276dd34511fc2bfb47cef31d03b70a76",
+      "steps": {
+        "check": {
+          "exit": 0,
+          "limit_s": 600,
+          "maxrss_kb": 162336,
+          "peak_from": "GNU time",
+          "peak_rss_kb": 162336,
+          "reason": "exit 0",
+          "sampled_rss_kb": null,
+          "sampled_tree_rss_kb": null,
+          "seconds": 1.2,
+          "verdict": "passed"
+        },
+        "export": {
+          "exit": 0,
+          "limit_s": 600,
+          "maxrss_kb": 162332,
+          "peak_from": "GNU time",
+          "peak_rss_kb": 162332,
+          "reason": "exit 0",
+          "sampled_rss_kb": null,
+          "sampled_tree_rss_kb": null,
+          "seconds": 0.2,
+          "verdict": "passed"
+        },
+        "properties": {
+          "exit": 0,
+          "limit_s": 2100,
+          "maxrss_kb": 622184,
+          "peak_from": "GNU time",
+          "peak_rss_kb": 622184,
+          "reason": "exit 0",
+          "sampled_rss_kb": null,
+          "sampled_tree_rss_kb": null,
+          "seconds": 20.6,
+          "verdict": "passed"
+        },
+        "provision": {
+          "exit": 0,
+          "limit_s": 9600,
+          "maxrss_kb": 1744808,
+          "peak_from": "GNU time",
+          "peak_rss_kb": 1744808,
+          "reason": "exit 0",
+          "sampled_rss_kb": 1284976,
+          "sampled_tree_rss_kb": 2575936,
+          "seconds": 782.2,
+          "verdict": "passed"
+        }
+      },
+      "switch": "verifiedos-quickchick-9.3.1-ocaml-5.4.1",
+      "uname_m": "x86_64",
+      "verdict": "passed"
+    },
+    "import": {
+      "artifact": "instrument-import-41b52483276dd34511fc2bfb47cef31d03b70a76",
+      "comparison": {
+        "check": "passed",
+        "closure_equal": true,
+        "pins": {},
+        "pins_equal": true,
+        "reasons": [],
+        "reexport": {
+          "bytes": 1990,
+          "identical": true,
+          "sha256": "187b225dfe950b6154bfe3024a096d533938b6f7f32ccf76ee29ef6ca0958b81"
+        },
+        "verdict": "passed"
+      },
+      "flag": "--recipe",
+      "opam_client": "2.6.1",
+      "recipe": "import into RECIPE's switch",
+      "result": "success",
+      "runner_image": "ubuntu26-20261214.36.1",
+      "source_revision": "41b52483276dd34511fc2bfb47cef31d03b70a76",
+      "steps": {
+        "check": {
+          "exit": 0,
+          "limit_s": 600,
+          "maxrss_kb": 162336,
+          "peak_from": "GNU time",
+          "peak_rss_kb": 162336,
+          "reason": "exit 0",
+          "sampled_rss_kb": null,
+          "sampled_tree_rss_kb": null,
+          "seconds": 1.0,
+          "verdict": "passed"
+        },
+        "compare": {
+          "exit": 0,
+          "limit_s": 300,
+          "maxrss_kb": 29404,
+          "peak_from": "GNU time",
+          "peak_rss_kb": 29404,
+          "reason": "exit 0",
+          "sampled_rss_kb": null,
+          "sampled_tree_rss_kb": null,
+          "seconds": 0.1,
+          "verdict": "passed"
+        },
+        "import": {
+          "exit": 0,
+          "limit_s": 9600,
+          "maxrss_kb": 1744736,
+          "peak_from": "GNU time",
+          "peak_rss_kb": 1744736,
+          "reason": "exit 0",
+          "sampled_rss_kb": 1470756,
+          "sampled_tree_rss_kb": 2471120,
+          "seconds": 632.1,
+          "verdict": "passed"
+        }
+      },
+      "switch": "verifiedos-quickchick-9.3.1-ocaml-5.4.1",
+      "uname_m": "x86_64",
+      "verdict": "passed"
+    },
+    "seed-base": {
+      "artifact": "instrument-seed-base-de386dca38c47e7cea12a670e9a043e184d8b27e",
+      "flag": "",
+      "opam_client": "2.6.1",
+      "recipe": "INSTALL",
+      "result": "success",
+      "runner_image": "ubuntu26-20261214.36.1",
+      "source_revision": "de386dca38c47e7cea12a670e9a043e184d8b27e",
+      "steps": {
+        "population": {
+          "exit": 0,
+          "limit_s": 300,
+          "maxrss_kb": 59844,
+          "peak_from": "GNU time",
+          "peak_rss_kb": 59844,
+          "reason": "exit 0",
+          "sampled_rss_kb": null,
+          "sampled_tree_rss_kb": null,
+          "seconds": 0.6,
+          "verdict": "passed"
+        },
+        "provision": {
+          "exit": 0,
+          "limit_s": 9600,
+          "maxrss_kb": 1803356,
+          "peak_from": "GNU time",
+          "peak_rss_kb": 1803356,
+          "reason": "exit 0",
+          "sampled_rss_kb": 1417208,
+          "sampled_tree_rss_kb": 2822204,
+          "seconds": 769.6,
+          "verdict": "passed"
+        },
+        "seed": {
+          "exit": 1,
+          "limit_s": 10500,
+          "maxrss_kb": 621772,
+          "peak_from": "sampler",
+          "peak_rss_kb": 621868,
+          "reason": "the run finished: its journal closes on every mutant it picked, and it exited 1",
+          "sampled_rss_kb": 621868,
+          "sampled_tree_rss_kb": 768988,
+          "seconds": 153.9,
+          "verdict": "completed"
+        }
+      },
+      "switch": "verifiedos-quickchick-9.3.0-ocaml-5.4.1",
+      "uname_m": "x86_64",
+      "verdict": "passed"
+    },
+    "seed-candidate-1": {
+      "artifact": "instrument-seed-candidate-1-41b52483276dd34511fc2bfb47cef31d03b70a76",
+      "flag": "--recipe",
+      "opam_client": "2.6.1",
+      "recipe": "RECIPE",
+      "result": "success",
+      "runner_image": "ubuntu26-20261214.36.1",
+      "source_revision": "41b52483276dd34511fc2bfb47cef31d03b70a76",
+      "steps": {
+        "population": {
+          "exit": 0,
+          "limit_s": 300,
+          "maxrss_kb": 54432,
+          "peak_from": "GNU time",
+          "peak_rss_kb": 54432,
+          "reason": "exit 0",
+          "sampled_rss_kb": null,
+          "sampled_tree_rss_kb": null,
+          "seconds": 0.6,
+          "verdict": "passed"
+        },
+        "provision": {
+          "exit": 0,
+          "limit_s": 9600,
+          "maxrss_kb": 1744672,
+          "peak_from": "GNU time",
+          "peak_rss_kb": 1744672,
+          "reason": "exit 0",
+          "sampled_rss_kb": 1258092,
+          "sampled_tree_rss_kb": 1945532,
+          "seconds": 663.7,
+          "verdict": "passed"
+        },
+        "seed": {
+          "exit": 1,
+          "limit_s": 10500,
+          "maxrss_kb": 622268,
+          "peak_from": "GNU time",
+          "peak_rss_kb": 622268,
+          "reason": "the run finished: its journal closes on every mutant it picked, and it exited 1",
+          "sampled_rss_kb": 601132,
+          "sampled_tree_rss_kb": 718968,
+          "seconds": 139.6,
+          "verdict": "completed"
+        }
+      },
+      "switch": "verifiedos-quickchick-9.3.1-ocaml-5.4.1",
+      "uname_m": "x86_64",
+      "verdict": "passed"
+    },
+    "seed-candidate-2": {
+      "artifact": "instrument-seed-candidate-2-41b52483276dd34511fc2bfb47cef31d03b70a76",
+      "flag": "--recipe",
+      "opam_client": "2.6.1",
+      "recipe": "RECIPE",
+      "result": "success",
+      "runner_image": "ubuntu26-20261214.36.1",
+      "source_revision": "41b52483276dd34511fc2bfb47cef31d03b70a76",
+      "steps": {
+        "population": {
+          "exit": 0,
+          "limit_s": 300,
+          "maxrss_kb": 57692,
+          "peak_from": "GNU time",
+          "peak_rss_kb": 57692,
+          "reason": "exit 0",
+          "sampled_rss_kb": null,
+          "sampled_tree_rss_kb": null,
+          "seconds": 0.6,
+          "verdict": "passed"
+        },
+        "provision": {
+          "exit": 0,
+          "limit_s": 9600,
+          "maxrss_kb": 1744716,
+          "peak_from": "GNU time",
+          "peak_rss_kb": 1744716,
+          "reason": "exit 0",
+          "sampled_rss_kb": 1260264,
+          "sampled_tree_rss_kb": 2345736,
+          "seconds": 788.0,
+          "verdict": "passed"
+        },
+        "seed": {
+          "exit": 1,
+          "limit_s": 10500,
+          "maxrss_kb": 622300,
+          "peak_from": "GNU time",
+          "peak_rss_kb": 622300,
+          "reason": "the run finished: its journal closes on every mutant it picked, and it exited 1",
+          "sampled_rss_kb": 600976,
+          "sampled_tree_rss_kb": 718200,
+          "seconds": 159.2,
+          "verdict": "completed"
+        }
+      },
+      "switch": "verifiedos-quickchick-9.3.1-ocaml-5.4.1",
+      "uname_m": "x86_64",
+      "verdict": "passed"
+    }
+  },
+  "passed_over": [],
+  "refusals": [],
+  "request": {
+    "base_revision": "de386dca38c47e7cea12a670e9a043e184d8b27e",
+    "build": "recipe",
+    "ref": "refs/heads/main",
+    "revision": "41b52483276dd34511fc2bfb47cef31d03b70a76",
+    "sample": "20",
+    "title": ""
+  },
+  "run_attempt": "1",
+  "run_id": "52224590044",
+  "schema": 1,
+  "seed": {
+    "base_differences": [],
+    "candidate_differences": [],
+    "mutants": [
+      {
+        "base": [
+          "survived"
+        ],
+        "candidate-1": [
+          "survived"
+        ],
+        "candidate-2": [
+          "survived"
+        ],
+        "mutant": "proofs/CyclicExecutive.v:1032 `100` -> `101`",
+        "operator": [
+          "const-inc"
+        ],
+        "rewrite": "`100` -> `101`",
+        "site": "proofs/CyclicExecutive.v:1032"
+      },
+      {
+        "base": [
+          "survived"
+        ],
+        "candidate-1": [
+          "survived"
+        ],
+        "candidate-2": [
+          "survived"
+        ],
+        "mutant": "proofs/CyclicExecutive.v:1032 `true` -> `false`",
+        "operator": [
+          "true-to-false"
+        ],
+        "rewrite": "`true` -> `false`",
+        "site": "proofs/CyclicExecutive.v:1032"
+      },
+      {
+        "base": [
+          "killed"
+        ],
+        "candidate-1": [
+          "killed"
+        ],
+        "candidate-2": [
+          "killed"
+        ],
+        "mutant": "proofs/CyclicExecutive.v:1129 `andb` -> `orb`",
+        "operator": [
+          "andb-to-orb"
+        ],
+        "rewrite": "`andb` -> `orb`",
+        "site": "proofs/CyclicExecutive.v:1129"
+      },
+      {
+        "base": [
+          "killed"
+        ],
+        "candidate-1": [
+          "killed"
+        ],
+        "candidate-2": [
+          "killed"
+        ],
+        "mutant": "proofs/CyclicExecutive.v:1136 `100` -> `101`",
+        "operator": [
+          "const-inc"
+        ],
+        "rewrite": "`100` -> `101`",
+        "site": "proofs/CyclicExecutive.v:1136"
+      },
+      {
+        "base": [
+          "killed"
+        ],
+        "candidate-1": [
+          "killed"
+        ],
+        "candidate-2": [
+          "killed"
+        ],
+        "mutant": "proofs/CyclicExecutive.v:179 ` + ` -> ` - `",
+        "operator": [
+          "plus-to-minus"
+        ],
+        "rewrite": "` + ` -> ` - `",
+        "site": "proofs/CyclicExecutive.v:179"
+      },
+      {
+        "base": [
+          "killed"
+        ],
+        "candidate-1": [
+          "killed"
+        ],
+        "candidate-2": [
+          "killed"
+        ],
+        "mutant": "proofs/CyclicExecutive.v:188 `andb` -> `orb`",
+        "operator": [
+          "andb-to-orb"
+        ],
+        "rewrite": "`andb` -> `orb`",
+        "site": "proofs/CyclicExecutive.v:188"
+      },
+      {
+        "base": [
+          "killed"
+        ],
+        "candidate-1": [
+          "killed"
+        ],
+        "candidate-2": [
+          "killed"
+        ],
+        "mutant": "proofs/CyclicExecutive.v:235 `Nat.leb` -> `Nat.ltb`",
+        "operator": [
+          "leb-to-ltb"
+        ],
+        "rewrite": "`Nat.leb` -> `Nat.ltb`",
+        "site": "proofs/CyclicExecutive.v:235"
+      },
+      {
+        "base": [
+          "killed"
+        ],
+        "candidate-1": [
+          "killed"
+        ],
+        "candidate-2": [
+          "killed"
+        ],
+        "mutant": "proofs/CyclicExecutive.v:246 `true` -> `false`",
+        "operator": [
+          "true-to-false"
+        ],
+        "rewrite": "`true` -> `false`",
+        "site": "proofs/CyclicExecutive.v:246"
+      },
+      {
+        "base": [
+          "killed"
+        ],
+        "candidate-1": [
+          "killed"
+        ],
+        "candidate-2": [
+          "killed"
+        ],
+        "mutant": "proofs/CyclicExecutive.v:252 ` + ` -> ` - `",
+        "operator": [
+          "plus-to-minus"
+        ],
+        "rewrite": "` + ` -> ` - `",
+        "site": "proofs/CyclicExecutive.v:252"
+      },
+      {
+        "base": [
+          "killed"
+        ],
+        "candidate-1": [
+          "killed"
+        ],
+        "candidate-2": [
+          "killed"
+        ],
+        "mutant": "proofs/CyclicExecutive.v:257 `andb` -> `orb`",
+        "operator": [
+          "andb-to-orb"
+        ],
+        "rewrite": "`andb` -> `orb`",
+        "site": "proofs/CyclicExecutive.v:257"
+      },
+      {
+        "base": [
+          "killed"
+        ],
+        "candidate-1": [
+          "killed"
+        ],
+        "candidate-2": [
+          "killed"
+        ],
+        "mutant": "proofs/CyclicExecutive.v:858 `0` -> `1`",
+        "operator": [
+          "const-inc"
+        ],
+        "rewrite": "`0` -> `1`",
+        "site": "proofs/CyclicExecutive.v:858"
+      },
+      {
+        "base": [
+          "killed"
+        ],
+        "candidate-1": [
+          "killed"
+        ],
+        "candidate-2": [
+          "killed"
+        ],
+        "mutant": "proofs/CyclicExecutive.v:860 `150` -> `151`",
+        "operator": [
+          "const-inc"
+        ],
+        "rewrite": "`150` -> `151`",
+        "site": "proofs/CyclicExecutive.v:860"
+      },
+      {
+        "base": [
+          "survived"
+        ],
+        "candidate-1": [
+          "survived"
+        ],
+        "candidate-2": [
+          "survived"
+        ],
+        "mutant": "proofs/CyclicExecutive.v:860 `true` -> `false`",
+        "operator": [
+          "true-to-false"
+        ],
+        "rewrite": "`true` -> `false`",
+        "site": "proofs/CyclicExecutive.v:860"
+      },
+      {
+        "base": [
+          "killed"
+        ],
+        "candidate-1": [
+          "killed"
+        ],
+        "candidate-2": [
+          "killed"
+        ],
+        "mutant": "proofs/CyclicExecutive.v:863 `130` -> `131`",
+        "operator": [
+          "const-inc"
+        ],
+        "rewrite": "`130` -> `131`",
+        "site": "proofs/CyclicExecutive.v:863"
+      },
+      {
+        "base": [
+          "killed"
+        ],
+        "candidate-1": [
+          "killed"
+        ],
+        "candidate-2": [
+          "killed"
+        ],
+        "mutant": "proofs/CyclicExecutive.v:877 `0` -> `1`",
+        "operator": [
+          "const-inc"
+        ],
+        "rewrite": "`0` -> `1`",
+        "site": "proofs/CyclicExecutive.v:877"
+      },
+      {
+        "base": [
+          "survived"
+        ],
+        "candidate-1": [
+          "survived"
+        ],
+        "candidate-2": [
+          "survived"
+        ],
+        "mutant": "proofs/CyclicExecutive.v:897 `0` -> `1`",
+        "operator": [
+          "const-inc"
+        ],
+        "rewrite": "`0` -> `1`",
+        "site": "proofs/CyclicExecutive.v:897"
+      },
+      {
+        "base": [
+          "killed"
+        ],
+        "candidate-1": [
+          "killed"
+        ],
+        "candidate-2": [
+          "killed"
+        ],
+        "mutant": "proofs/CyclicExecutive.v:917 `60` -> `61`",
+        "operator": [
+          "const-inc"
+        ],
+        "rewrite": "`60` -> `61`",
+        "site": "proofs/CyclicExecutive.v:917"
+      },
+      {
+        "base": [
+          "survived"
+        ],
+        "candidate-1": [
+          "survived"
+        ],
+        "candidate-2": [
+          "survived"
+        ],
+        "mutant": "proofs/CyclicExecutive.v:921 `0` -> `1`",
+        "operator": [
+          "const-inc"
+        ],
+        "rewrite": "`0` -> `1`",
+        "site": "proofs/CyclicExecutive.v:921"
+      },
+      {
+        "base": [
+          "survived"
+        ],
+        "candidate-1": [
+          "survived"
+        ],
+        "candidate-2": [
+          "survived"
+        ],
+        "mutant": "proofs/CyclicExecutive.v:956 `Nat.leb` -> `Nat.ltb`",
+        "operator": [
+          "leb-to-ltb"
+        ],
+        "rewrite": "`Nat.leb` -> `Nat.ltb`",
+        "site": "proofs/CyclicExecutive.v:956"
+      },
+      {
+        "base": [
+          "survived"
+        ],
+        "candidate-1": [
+          "survived"
+        ],
+        "candidate-2": [
+          "survived"
+        ],
+        "mutant": "proofs/CyclicExecutive.v:98 `0` -> `1`",
+        "operator": [
+          "const-inc"
+        ],
+        "rewrite": "`0` -> `1`",
+        "site": "proofs/CyclicExecutive.v:98"
+      }
+    ],
+    "other_verdicts": [],
+    "runs": {
+      "base": {
+        "complete": true,
+        "decided": 20,
+        "exit": 1,
+        "picked": 20,
+        "scope": "over 20 of 160 mutant(s), which is a sample and not the population",
+        "shortfall": null,
+        "undecided": 0,
+        "verdicts": 20
+      },
+      "candidate-1": {
+        "complete": true,
+        "decided": 20,
+        "exit": 1,
+        "picked": 20,
+        "scope": "over 20 of 160 mutant(s), which is a sample and not the population",
+        "shortfall": null,
+        "undecided": 0,
+        "verdicts": 20
+      },
+      "candidate-2": {
+        "complete": true,
+        "decided": 20,
+        "exit": 1,
+        "picked": 20,
+        "scope": "over 20 of 160 mutant(s), which is a sample and not the population",
+        "shortfall": null,
+        "undecided": 0,
+        "verdicts": 20
+      }
+    }
+  },
+  "verdict": "passed"
+}

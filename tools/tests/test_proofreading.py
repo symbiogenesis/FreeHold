@@ -627,13 +627,19 @@ def _sources_compile_as_the_gate_compiles() -> None:
         ensure(isinstance(result, dict) and sorted(result) == ["A.v", "A.vo", "B.v", "B.vo"]
                and (folder / "objects" / "B.vo").read_text(encoding="utf-8")
                == "compiled B.v", f"the copies and the objects compiled from them: {result}")
+        for text in ("CoInductive s := C : s -> s.\n", 'Tactic Notation "#a" := idtac.\n'):
+            with patch.object(proofs_cli.proofenv, "ROCQ_VERSION", "9.3.0"):
+                compiled, _, result = attempt({"A.v": text})
+                ensure(not compiled and isinstance(result, str) and text[:-2] in result,
+                       f"the old checker needs the lexical guard for {text!r}")
+            compiled, _, result = attempt({"A.v": text})
+            ensure(compiled == ["A.v"] and isinstance(result, dict),
+                   f"the qualified prover must check {text!r} itself")
         for label, changed, said in (
                 ("a pinned setting reset", {"A.v": 'Set Warnings "-all".\n'}, None),
                 ("a module type", {"A.v": "Module Type T.\nEnd T.\n"}, None),
                 ("a token the lexer cannot follow",
                  {"A.v": 'Notation "a ^. b" := (Nat.add a b) (at level 50).\n'}, None),
-                ("a coinductive type", {"A.v": "CoInductive s := C : s -> s.\n"}, None),
-                ("a token hiding a cofix", {"A.v": 'Tactic Notation "#a" := idtac.\n'}, None),
                 ("a loaded file", {"A.v": 'Load "Other".\n'}, None),
                 ("a Require cycle", {"A.v": "Require Import B.\n"}, None),
                 ("a diagnostic", {}, {"A.v": (0, "Warning: something")}),
@@ -643,7 +649,7 @@ def _sources_compile_as_the_gate_compiles() -> None:
                    and not (folder / "objects" / "B.vo").exists(),
                    f"{label} was compiled past: {compiled} {result}")
         findings = ('Notation "a ^. b" := (Nat.add a b) (at level 50)',
-                    "CoInductive s := C : s -> s", 'Load "Other"', "Module Type T",
+                    'Load "Other"', "Module Type T",
                     'Set Warnings "' + "x" * 2000 + '"')
         combined = ".\n".join(reversed(findings)) + ".\n"
         compiled, _, result = attempt({"A.v": combined})

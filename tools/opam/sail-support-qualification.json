@@ -1,7 +1,7 @@
 {
   "base_lock": {
     "path": "tools/opam/rocq.lock",
-    "sha256": "3e70338fb77832f9e09ee8780cd10524e002420b1ca9aa5f56a15777765e1b32"
+    "sha256": "c7cfe26d2f93d755ae37b4eeccb6265adb5605380494083ac5b7a7a7a1a3da31"
   },
   "dependency_source_settings": "Original locked package build settings; no strict dependency source port.",
   "frozen_inventory": {

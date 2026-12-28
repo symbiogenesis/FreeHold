@@ -338,7 +338,7 @@ def _quickchick_baseline(root: Path, found: gallina.Prover, work: Path,
                          harness_name: str, journal: Journal | None = None
                          ) -> tuple[list[str] | None, str]:
     """Stage and verify the unmutated QuickChick and walk harnesses in `work`."""
-    if problem := quickchick.stage_properties(root, work, found):
+    if problem := quickchick.stage_properties(root, work):
         return None, problem
     drawn = work / "harness" / harness_name
     walker = work / "harness" / gallina.EXHAUSTIVE

@@ -91,7 +91,8 @@ def run(root: Path, lane: Path, compiler: Path) -> dict[str, object]:
     inputs: dict[Path, bytes] = {}
     sources = receipts.inputs(root, *roster_target._INPUTS)
     report, reference = retained(root, inputs)
-    provenance, files = compiler_provenance.read(compiler)
+    lock = compiler_provenance.q39_lock(root)
+    provenance, files = compiler_provenance.read(compiler, lock)
     if report["compiler"] != provenance or report["compiler_sha256"] != provenance["compiler_sha256"]:
         raise ValueError("expected the capture's qualified compiler")
     policy, graph, tables = composition_roster_image.load_checked_tables(root)
@@ -102,8 +103,9 @@ def run(root: Path, lane: Path, compiler: Path) -> dict[str, object]:
     lane.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="roster-rebuild-", dir=lane) as temporary:
         work = Path(temporary)
-        storage = storage_resident_join.build(root, work / "storage", compiler, base=roster_target._STORAGE_BASE,
-                                              successor=probe.loads.entry, tohost=probe.tohost)
+        storage = storage_resident_join._build(root, work / "storage", compiler, lock=lock,
+                                               base=roster_target._STORAGE_BASE, successor=probe.loads.entry,
+                                               tohost=probe.tohost)
         if (storage.compiler_sha256 != member.details["compiler_sha256"]
                 or storage.compiler_sha256 != provenance["compiler_sha256"]
                 or storage.source_sha256 != report["storage_source_sha256"]):
@@ -117,7 +119,7 @@ def run(root: Path, lane: Path, compiler: Path) -> dict[str, object]:
                 or probe.tohost != report["tohost"] or lifecycle.bound != report["timer_account"]):
             raise ValueError("reconstructed entry, HTIF or timer account differs")
     composition_copy._stable(inputs)
-    if (compiler_provenance.read(compiler) != (provenance, files)
+    if (compiler_provenance.read(compiler, lock) != (provenance, files)
             or receipts.inputs(root, *roster_target._INPUTS) != sources
             or composition_roster_image.load_checked_tables(root) != (policy, graph, tables)):
         raise ValueError("roster rebuild inputs changed")

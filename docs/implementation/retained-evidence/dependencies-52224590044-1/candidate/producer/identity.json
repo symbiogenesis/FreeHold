@@ -1,0 +1,33 @@
+{
+  "certirocq_recipe_sha256": "c708792422adbbb2d44bfa92843a3fa312962f2c4c3dea57e7a0f23131d43cc5",
+  "installed_metadata": "/root/build/lane-ship-b/wasm-target/oracle-tools/opam-candidate/verifiedos-certirocq-0.9.1-ocaml-4.14.5/.opam-switch/packages/rocq-certirocq.0.9.1+9.1/opam",
+  "installed_metadata_sha256": "30533c901319fa321013482db08de952d2c1b66fe00ae8af17bae533f9a056a4",
+  "libraries_sha256": "f3bb8d41dc62b8a04536db2498ab47622b2bfeaf17d6c59cf3345bc3a67084d5",
+  "oracle_snapshot": "/root/build/lane-ship-b/incoming/oracle-candidate-ARM64/switch.export",
+  "oracle_snapshot_sha256": "f6bff18aa73e6b475477d561469bd35cd394d79d0edaf744526c33d994b8c552",
+  "package_export_sha256": "f6bff18aa73e6b475477d561469bd35cd394d79d0edaf744526c33d994b8c552",
+  "representation_sha256": "b95c5d11554492ec5cc313cca80611eeb0feead433eabde3fb2ad59a8a9e3ac2",
+  "scope": "candidate oracle switch, matching the selected frozen snapshot",
+  "source_provenance_checked": true,
+  "switch": "verifiedos-certirocq-0.9.1-ocaml-4.14.5",
+  "tools": {
+    "/root/build/fanout-retained/c7f20e951d91d2245fe9/dq-oracle/lane/q39-trial/build-1/qualified/compiler/ccomp": "1574d5e5ed94be87148ba553c9418f1e9542174efb07c3c6d98ebb395fdfda16",
+    "/root/build/lane-ship-b/model-snapshot/model-build.log": "4f8ba2166cda8e13f41c4cad72e3b8f0d13822cf5c8b0e90672491c9821a6858",
+    "/root/build/lane-ship-b/model-snapshot/sail_riscv_sim": "b366646b7a80fe8ca358952a064f9d7a7851552bab9ad2b5d1bee75f4c3c10ad",
+    "/root/build/lane-ship-b/wasm-target/oracle-tools/opam-candidate/verifiedos-certirocq-0.9.1-ocaml-4.14.5/bin/coqc": "164b1de79099864994b1490370927cb872639794bb3f446b6053f9d0fe1f8134",
+    "/root/build/lane-ship-b/wasm-target/oracle-tools/opam-candidate/verifiedos-certirocq-0.9.1-ocaml-4.14.5/bin/ocamlrun": "a708bf4be7b643fe8dcf00330832f056c9f246c894c790916cbc62a04e15a8ac",
+    "/root/build/lane-ship-b/wasm-target/vectors/compcert.ini": "e0efcb8f02d749b406ed243e21408307f2189af136ae562a48b0d2044581550f",
+    "/root/build/lane-ship-b/wasm-target/vectors/profile.json": "7ff6f9dec6fbe0c164d52eea4862cc2cd29fd5d73fe59f498ca6011a1b6f88c2",
+    "/root/build/lane-ship-b/wasm-trial/venv/bin/python3": "abc86eafb1d5a3a91cd048a26a699dc390df47e5a1ffb611680526673ca58ead"
+  },
+  "wasmtime": {
+    "binding_sha256": "2e3c1b9d692aaaa70e6afeed3c295da6c37f1167ed1be83f15b1a1baf4b40871",
+    "lock_sha256": "c83b6f85a03ba9febb0cf69d3c72eaa505df4f3c29d87ee8e5091d65b54c20d2",
+    "machine": "aarch64",
+    "package": "/root/build/lane-ship-b/wasm-trial/venv/lib/python3.15/site-packages/wasmtime",
+    "python": "/root/build/lane-ship-b/wasm-trial/venv/bin/python3",
+    "python_sha256": "abc86eafb1d5a3a91cd048a26a699dc390df47e5a1ffb611680526673ca58ead",
+    "release": "51.0.0",
+    "wheel": "sha256:4c1ea115c98b1b0fe6dca5f7feb72691ec570fd153a6f9402920233118cacadb"
+  }
+}

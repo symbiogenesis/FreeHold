@@ -1392,8 +1392,8 @@ The standalone [Q25 series](https://github.com/symbiogenesis/HoldFast/blob/36bfa
 * [ ] **Q39 · Build the contained compiler in a locked prover switch and bind its toolchain identity**
   * [Q39-i](docs/implementation/completion-log.md#q39-i-qualify-the-locked-compiler-pair-and-target-consumers) accepts the two sealed qualification builds, exact audits, and bound consumer replays.
   * **Private copy decision:** The user owns the choice of a private backup or remote for the contained compiler source under M1.1a's containment terms. Q39's check consumes no such copy. F-521 retains the decision.
-  * Finding: **The locked proof switch's Rocq 9.3.0 carries the cofixpoint guard-checker inconsistencies [#22386](https://github.com/rocq-prover/rocq/issues/22386) and [#22389](https://github.com/rocq-prover/rocq/issues/22389), which Rocq's critical-bug list reports fixed in V9.3.** Their fixes, [#22388](https://github.com/rocq-prover/rocq/pull/22388) and [#22392](https://github.com/rocq-prover/rocq/pull/22392), shipped in [Rocq 9.2.1](https://github.com/rocq-prover/rocq/releases/tag/V9.2.1) and are in the [v9.3 backport](docs/implementation/upstream-prs.md#upstream-r-2). The locked `V9.3.0` source predates both fixes. No authored proof under `proofs/` uses `CoFixpoint`, `CoInductive` or `cofix`. Q38k's audit refuses coinductive types, cofixpoints and the cofix tactics in the sources the gate compiles until a lock move takes a Rocq release carrying both fixes. F-565.
-  * Finding: **Rocq 9.3.0 also carries [#22387](https://github.com/rocq-prover/rocq/issues/22387), module subtyping that accepts inductives whose constructor types differ in let-ins, which the critical-bug list reports fixed in 9.2.0 and 9.3.** Its fix, [#22394](https://github.com/rocq-prover/rocq/pull/22394), shipped in [Rocq 9.2.1](https://github.com/rocq-prover/rocq/releases/tag/V9.2.1) and is in the [v9.3 backport](docs/implementation/upstream-prs.md#upstream-r-2). The locked `V9.3.0` predates the fix and its regression. The proof audit refuses functors and module signatures in authored sources. Dependency sources remain outside that audit. F-525.
+  * Finding: **Rocq 9.3.0 had two cofixpoint guard inconsistencies (F-565).** [Rocq 9.3.1](docs/implementation/upstream-prs.md#upstream-r-2) carries both fixes. The hosted comparison passed the [guard regressions](docs/implementation/evidence/opam-20261224/rocq-regressions.md#release-tests) on the selected release.
+  * Finding: **Rocq 9.3.0 accepted an inductive subtyping mismatch in constructor let-ins (F-525).** The selected 9.3.1 release passed the module-subtyping regressions. The separate [serialized alias check](docs/implementation/upstream-prs.md#upstream-r-1) remains open.
   * [ ] **Q39-ii · Accept hosted validation of the locked compiler and its consumers** · 1 h, range 0.5–1.5 · I
     * **Start:** Q39-i's bound compiler and consumer receipts. **Owns:** the shared hosted acceptance review for Q39 and Q43. **Check:** passing Host CI and cold Guest CI across every lane for the settled inputs. Compare those inputs with the [compiler qualification and consumer receipts](docs/implementation/contained-compiler-port-decisions.md#consumer-qualification-and-restaging-verdict) and replay affected checks after drift. **Join:** the final shared M7.1 capture and its compiler provenance.
 
@@ -2774,8 +2774,7 @@ independent comparison instruments at their existing assurance boundaries.
   hosted release, dependency report and affected model/proof checks.
 
 The [upstream adoption tracker](docs/implementation/upstream-prs.md) governs
-changes that need consumer qualification. The proof lock stays on Rocq 9.3.0
-pending [qualification of Rocq 9.3.1](tools/opam/README.md#rocq-dependency-refresh). The locked Sail
+changes that need consumer qualification. The proof lock selects [Rocq 9.3.1](tools/opam/README.md#rocq-dependency-refresh). The locked Sail
 release remains the baseline for the SystemVerilog signedness comparison, and
 the LSP retains its dependency-refresh patch pending the symlink-retarget
 control. The Sail-RISC-V comparison pin carries no resolution of the open
@@ -2807,20 +2806,31 @@ and the focused purecap simulator agreed on both vectors, including the sole
 failure at position 40. Both crossed comparisons and every single-position
 corruption were detected for each engine against the target.
 
-Both [Rocq compiler candidates](docs/implementation/contained-compiler-port-decisions.md#q45-contained-compiler-candidate)
-matched the current compiler's assembly and images for both IPC cases.
-The seed-1 ordinary and perturbed programs and the 270-argument pair also
-matched on traces. The [locked HELLO recipe](tools/bedrock2-lowering/HELLO.md#reproduction)
-reproduced its client and refused the candidate executables. Compiling the
-same derived C separately with each candidate reproduced the assembly,
-image, tagged reloads and three fault verdicts. This diagnostic used the
-focused simulator without bundled CTest. The
-[firmware rehearsal](docs/implementation/contained-compiler-port-decisions.md#firmware-restaging-rehearsal)
-with the first sealed compiler preserved all assembly and signed image bytes.
-Run the [combined dependency qualification](tools/ci/README.md#combined-dependency-qualification)
-on the intended main revision. The hosted verdicts, private target comparisons,
-independent HELLO reproductions, production restaging and revalidation remain
-required before adoption.
+Both [Rocq compiler builds](docs/implementation/contained-compiler-port-decisions.md#q45-contained-compiler-candidate)
+matched the previous compiler's IPC assembly and images. The ordinary and
+perturbed seed-1 programs and the 270-argument pair matched on traces.
+
+[Combined qualification](https://github.com/symbiogenesis/FreeHold/actions/runs/52224590044)
+passed on `41b52483276dd34511fc2bfb47cef31d03b70a76`, attempt 1.
+The [Hosted and private dependency checks](docs/implementation/retained-evidence/dependencies-52224590044-1/manifest.json),
+SHA256 `db83afd63fd7e3154d62fcb627af33f2108016008fe33284c432d36e91e2775b`,
+bind the review, ARM64 model snapshot inventory, paired timings, private
+comparisons, independent HELLO receipts and firmware restaging. The original
+review and executable snapshot archives stay in native storage. Both private
+comparisons matched the hosted Wasm modules and both engines on every IPC
+observation. The candidate switch reproduced its frozen export. Both HELLO
+runs reproduced the Q39 client, trace and fault controls. Q45 build 1
+reproduced the [firmware rehearsal](docs/implementation/contained-compiler-port-decisions.md#firmware-restaging-rehearsal)
+without changing assembly or signed images.
+
+The native oracle defaults to Wasmtime. The [timing samples](tools/wasm-oracle/README.md#hosted-oracle-qualification)
+show higher command latency on both architectures. Node remains the
+comparison engine. The [adopted switches](tools/opam/README.md#rocq-dependency-refresh)
+use Rocq 9.3.1 for proofs, replay, QuickChick and the contained compiler.
+CertiRocq retains its production snapshot. Q45-ii still requires Host CI,
+cold Guest CI, production Sail support and affected consumer runs on the
+adoption revision. [Sail bulk reads](docs/implementation/upstream-prs.md#upstream-6)
+remain gated on upstream acceptance and model revalidation.
 
 - **Model checks. Start** from the hosted model hook selection and K-118.
   **Owns** the model hook configuration, shared preparation driver, workflow,
@@ -2846,13 +2856,13 @@ required before adoption.
   the advisory report. **Execute** reuse authoritative manifests and keep
   advisory coverage distinct from release contents.
 - **Wasm runner trial. Start** from the scalar, vector and imported-memory
-  controls. **Owns** a locked, optional Python Wasmtime runner and comparison
+  controls. **Owns** the locked native Wasmtime runner and Node comparison
   path. **Check** bound resource use, reject traps, malformed values, cycles,
   memory violations and unintended writes. **Join** both Linux architectures,
   the [complete vector experiment](tools/wasm-oracle/README.md#the-purecap-counterpart-ipc_oraclec-m12f)
   with fresh producer identities and the application host controls.
-  **Execute** compare against the pinned runtime and retain it until the
-  positive, crossed, first-failure and corruption controls qualify its successor.
+  **Execute** keep Node as the independent reference for positive, crossed,
+  first-failure and corruption controls.
 - **Emulator dependencies. Start** from the locked Sail runtime and emulator
   build. **Owns** memory dump and debugger dependency selection. **Check**
   preserve dump bytes across boundaries and partial tails, refusal behavior,
@@ -3455,7 +3465,7 @@ Candidate IDs link to the [review evidence](docs/implementation/upstream-prs.md)
 | [3](docs/implementation/upstream-prs.md#upstream-3) | `tchajed/coq-record-update` — Support Rocq 9.3 postfix update syntax | n/a | [#68](https://github.com/tchajed/coq-record-update/pull/68) | Merged | Use the [private opam pin](docs/assurance/machine-logic-dependency-trial.md#recordupdate-through-opam) for the frozen Islaris and Lithium client comparison. Require strict compilation, unchanged elaborated readings and exact kernel assumption closure before qualified carriage. |
 | [4](docs/implementation/upstream-prs.md#upstream-4) | `rocq-prover/rocq` — Opt-in axiom-free checker exit status | n/a | [#22609](https://github.com/rocq-prover/rocq/pull/22609) | Merged | At qualified prover adoption, qualify -axiom-free without -o across recursive, -norec, -admit, sealed, primitive and rewrite-permission cases with candidates 10, 21, 22 and 47 before replacing context-summary parsing. |
 | [5](docs/implementation/upstream-prs.md#upstream-5) | `rems-project/sail` — Expose opt-in constructor splitting for C/C++ | n/a | [#1788](https://github.com/rems-project/sail/pull/1788) | Open (merge conflict) | Reconcile the patch with parameterized constructor splitting on `sail2`. Replay generated calls, refusal fixtures and the C/C++ matrix on the revised head before qualifying the generated model. |
-| [6](docs/implementation/upstream-prs.md#upstream-6) | `rems-project/sail` — Bulk physical-memory transfer and raw loading | n/a | [#1789](https://github.com/rems-project/sail/pull/1789) | Open | The ARM64 simulator comparison passed. Keep production on scalar reads pending upstream acceptance, [combined qualification](tools/ci/README.md#combined-dependency-qualification) and model revalidation with the adopted runtime. |
+| [6](docs/implementation/upstream-prs.md#upstream-6) | `rems-project/sail` — Bulk physical-memory transfer and raw loading | n/a | [#1789](https://github.com/rems-project/sail/pull/1789) | Open | The [combined qualification](tools/ci/README.md#combined-dependency-qualification) passed. Keep scalar reads until upstream accepts the change and the adopted runtime passes model revalidation. |
 | [7](docs/implementation/upstream-prs.md#upstream-7) | `riscv/sail-riscv` — Regenerate outputs when the Sail toolchain changes | n/a | n/a | **TBD** | TBD: package the local content-fingerprint and regeneration controls for upstream review after hosted qualification. |
 | [8](docs/implementation/upstream-prs.md#upstream-8) | `katamaran-project/katamaran` — Remove unused Program.Equality imports | n/a | [#73](https://github.com/katamaran-project/katamaran/pull/73) | Merged | Use the selected reference containing the merged import cleanup for the separately commissioned machine-logic compatibility continuation; qualify the complete closure at locked Rocq 9.3 before carriage. |
 | [9](docs/implementation/upstream-prs.md#upstream-9) | `rems-project/coq-sail` — Make classical real-number dependencies optional | n/a | [Reference](https://github.com/rems-project/coq-sail/blob/e7b914cddc032e3676eebd87a808229828013e9c/src/Values.v#L73) | **TBD** | TBD: agree library API and conditional Sail-import design. |
@@ -3470,9 +3480,9 @@ Candidate IDs link to the [review evidence](docs/implementation/upstream-prs.md)
 | [17](docs/implementation/upstream-prs.md#upstream-17) | `rems-project/coq-sail` — Support strict Rocq 9.3 source syntax and scoped notation | Highest | [Reference](https://github.com/rems-project/coq-sail/tree/e7b914cddc032e3676eebd87a808229828013e9c) | **TBD** | Prepare the retained support changes with candidate 18 first. Test the shared notation on strict Rocq 9.3 clients and compare elaborated readings and exact assumptions. Keep candidates 1, 9 and 16 separate. |
 | [18](docs/implementation/upstream-prs.md#upstream-18) | `rems-project/sail` — Emit strict Rocq 9.3 syntax with compatible notation scope | Highest | [Reference](https://github.com/rems-project/sail/blob/8857cacf492c71b537e879a862ab5b62ba4abf81/src/sail_coq_backend/pretty_print_coq.ml) | **TBD** | Pair the emitter with 17 and replay the frozen canonical comparison, including the upstream monadic-value and unification regressions. Q35o-ii and Q35q/Q35n-ii feed Q35p-ii before Q35b-ii can qualify the full term. |
 | [19](docs/implementation/upstream-prs.md#upstream-19) | `rocq-prover/rocq` — Warn when module printing falls back to names only | n/a | [#22614](https://github.com/rocq-prover/rocq/pull/22614) | Merged | After qualified prover adoption, promote module-printing-fallback to an error in rich-print census queries. Qualify the local rocq-census producer separately under Q35q, including complete metadata coverage, implementation connections, exact assumption audits and hosted kernel evidence. |
-| [R-1](docs/implementation/upstream-prs.md#upstream-r-1) | `rocq-prover/rocq` — Track regression-backed Rocq soundness backports | Highest | [Reference](https://github.com/rocq-prover/rocq/blob/74165991678536f8f31f3c7740477ce20cfdafd4/CONTRIBUTING.md#release-management) | Backport follow-up | Check with release maintainers about 22456 and verify its regression separately from the 9.3.1 bundle. Complete Q45-ii consumer and hosted qualification before moving the production lock or retiring remaining guards. |
-| [R-2](docs/implementation/upstream-prs.md#upstream-r-2) | `rocq-prover/rocq` — Backport fixes to Rocq 9.3.1 | Highest | [#23012](https://github.com/rocq-prover/rocq/pull/23012) | Merged (watch) | Complete Q45-ii consumer and hosted qualification before moving the production lock. Keep checker fix 22456 tracked separately under [R-1](docs/implementation/upstream-prs.md#upstream-r-1). |
-| [20](docs/implementation/upstream-prs.md#upstream-20) | `rocq-prover/rocq` — Keep universe-checking flags consistent across module boundaries | Highest | [#22624](https://github.com/rocq-prover/rocq/pull/22624) | Merged (watch) | Complete hosted Q45-ii adoption of Rocq 9.3.1 before changing the production prover lock or retiring local restrictions. |
+| [R-1](docs/implementation/upstream-prs.md#upstream-r-1) | `rocq-prover/rocq` — Track regression-backed Rocq soundness backports | Highest | [Reference](https://github.com/rocq-prover/rocq/blob/74165991678536f8f31f3c7740477ce20cfdafd4/CONTRIBUTING.md#release-management) | Backport follow-up | Check with release maintainers about 22456 and verify its regression separately from the 9.3.1 bundle. Keep the remaining guards during Q45-ii production revalidation. |
+| [R-2](docs/implementation/upstream-prs.md#upstream-r-2) | `rocq-prover/rocq` — Backport fixes to Rocq 9.3.1 | Highest | [#23012](https://github.com/rocq-prover/rocq/pull/23012) | Merged (watch) | Revalidate the adopted lock through Q45-ii. Keep checker fix 22456 tracked separately under [R-1](docs/implementation/upstream-prs.md#upstream-r-1). |
+| [20](docs/implementation/upstream-prs.md#upstream-20) | `rocq-prover/rocq` — Keep universe-checking flags consistent across module boundaries | Highest | [#22624](https://github.com/rocq-prover/rocq/pull/22624) | Merged (watch) | Verify the 9.3.1 regression in cold production Guest CI. Retain the exact audits. |
 | [21](docs/implementation/upstream-prs.md#upstream-21) | `rocq-prover/rocq` — Report unchecked sort eliminations in assumption and checker output | High | [#22294](https://github.com/rocq-prover/rocq/pull/22294) | Merged (watch) | The CIC dependency census rejects the new diagnostic. At qualified prover adoption, replay the compiler and checker refusals and clean output, including the conditionally absent empty checker section. |
 | [22](docs/implementation/upstream-prs.md#upstream-22) | `rocq-prover/rocq` — Expose assumptions reached through sealed inductive declarations | High | [#22623](https://github.com/rocq-prover/rocq/pull/22623) | Merged (watch) | Qualify the merged collection change with candidates 4 and 10; update changed axiom names and context parsing, and replay recursive/admitted/sealed and unused-functor regressions before prover adoption. |
 | [23](docs/implementation/upstream-prs.md#upstream-23) | `secure-compilation/SECOMP` — Remove the unused inconsistent ec_public_first_order axiom | High | [#27](https://github.com/secure-compilation/SECOMP/pull/27) | Open (watch) | Track upstream review and take the reviewed removal through Q39's contained-source qualification and whole-environment audit. |

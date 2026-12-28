@@ -309,19 +309,19 @@ package "rocq-certirocq" {
             say.assert_not_called()
 
 
-def _a_pinned_source_is_held_by_its_commit() -> None:
-    """QuickChick's switch builds a commit no release carries, and a pinned build calls
-    itself `dev`, so its fact holds the source opam states rather than a version: the
-    pinned commit passes, another commit, an unpinned release and an absent package do
-    not, each said apart. Only the hosted instrument route installs this switch."""
-    pin = quickchick.INSTALL_PIN
-    other = pin.rsplit("#", 1)[0] + "#" + "0" * 40
+def _quickchick_requires_both_releases() -> None:
+    """Refuse stale, pinned and absent packages, leaving installation to the hosted route."""
+    qc, io = quickchick.INSTALL_VERSION, quickchick.INSTALL_SIMPLE_IO
+    pin = "git+https://example.invalid/source.git#" + "0" * 40
     answers = {
-        f"dev {pin}": (True, f"built from {pin}"),
-        f"dev {other}": (False, f"built from {other}"),
-        quickchick.RECIPE_VERSION: (False, "from no pinned source"),
-        "2.2.0": (False, "from no pinned source"),
-        "": (False, "carries no coq-quickchick"),
+        (qc, io): (True, f"{quickchick.SIMPLE_IO} {io}"),
+        (f"dev {pin}", io): (False, f"pinned to {pin}"),
+        (f"{qc} {pin}", io): (False, f"pinned to {pin}"),
+        (qc, f"{io} {pin}"): (False, f"pinned to {pin}"),
+        ("2.2.0", io): (False, "2.2.0"),
+        (qc, "1.11.0"): (False, "1.11.0"),
+        ("", io): (False, f"carries no {quickchick.PACKAGE}"),
+        (qc, ""): (False, f"carries no {quickchick.SIMPLE_IO}"),
     }
     fact = next(fact for fact in provision.FACTS if fact.name == "the QuickChick switch")
     with tempfile.TemporaryDirectory(prefix="vos-test-") as td:
@@ -333,8 +333,13 @@ def _a_pinned_source_is_held_by_its_commit() -> None:
                       patch.object(provision, "switches",
                                    return_value=(gallina.QUICKCHICK_SWITCH,)),
                       patch.object(provision, "_client", return_value=(None, "")),
-                      patch.object(provision, "_say", return_value=answer)):
+                      patch.object(provision, "_say", side_effect=answer) as say):
                     found = fact.probe()
+                ensure(all(call.args[0][-2:] == ("--columns=version,pin", package)
+                           for call, package in zip(say.call_args_list,
+                                                    (quickchick.PACKAGE, quickchick.SIMPLE_IO),
+                                                    strict=False)),
+                       "the switch probe must read package versions and pins")
                 ensure(found.present is present and said in found.saw
                        and found.repairable is (present or root != older),
                        f"{answer!r} over the {root.name} root read as {found}")
@@ -1383,7 +1388,7 @@ def cases() -> list[Case]:
         Case("probes-answer-no-question", _probes_answer_no_question),
         Case("opam-probe-preserves-build-suffix", _opam_probe_preserves_build_suffix),
         Case("oracle-probe-requires-frozen-source", _oracle_probe_requires_frozen_source),
-        Case("a-pinned-source-is-held-by-its-commit", _a_pinned_source_is_held_by_its_commit),
+        Case("quickchick-requires-both-releases", _quickchick_requires_both_releases),
         Case("opam-probe-holds-the-reviewed-client", _opam_probe_holds_the_reviewed_client),
         Case("opam-probe-holds-the-root", _opam_probe_holds_the_root),
         Case("opam-row-plans-only-what-is-absent", _opam_row_plans_only_what_is_absent),

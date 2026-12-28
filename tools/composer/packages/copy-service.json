@@ -168,7 +168,7 @@
     },
     {
       "path": "tools/vos/compiler_provenance.py",
-      "sha256": "f4d823746bb200d3ac0728f31dc4f08f8e8f7d6f6c793f80cf3730775de746f8"
+      "sha256": "d0f76a676085453f62390e551a23908b4a4a0182c81c3d184e52fa51e9a4cfcb"
     },
     {
       "path": "tools/vos/compose.py",
@@ -200,7 +200,7 @@
     },
     {
       "path": "tools/vos/copy_package.py",
-      "sha256": "c49e8353a8a968b905494eda0f426305eaf94c9e5d4a8a9216372a578253e8d4"
+      "sha256": "0b3509a8165c857a13159370ce955ec025792ac5bad351d1094e58ab7f82cb02"
     },
     {
       "path": "tools/vos/copy_package_sources.py",
@@ -268,7 +268,7 @@
     },
     {
       "path": "tools/vos/gallina.py",
-      "sha256": "8be2ea95e79ed1a42417fd6894133b83bbbbfbed9971a223d4af4a7c2dd9e9bb"
+      "sha256": "8227709546b091a718262aa7f997aab2bd9404ab354f43a152671a105a1524e1"
     },
     {
       "path": "tools/vos/image.py",
@@ -332,7 +332,7 @@
     },
     {
       "path": "tools/vos/proofenv.py",
-      "sha256": "fdfcb69c347acc4b39e0f4ce27bb47eb407854c8c6bafee7150b9d912ca93b4a"
+      "sha256": "6e298b647f814381f9127152bcd8dc1e2a76181f264de9c8b74c0baa11e0c92d"
     },
     {
       "path": "tools/vos/prooflex.py",

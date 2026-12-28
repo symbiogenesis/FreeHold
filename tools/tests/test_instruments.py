@@ -409,6 +409,10 @@ def _the_live_rows_read_their_instruments() -> None:
     ensure(len(randomized) == 4 and all(walked in row.harnesses for row in randomized),
            f"the randomized half's four rows compile the walk harness beside the drawn one: "
            f"{[row.name for row in randomized]}")
+    probe = f"{k117.RIG}/{gallina.RELEASE_EXTRACTION}"
+    ensure({row.name for row in randomized if probe in row.harnesses}
+           == {"quickchick properties", "quickchick properties --recipe"},
+           "both properties modes check extraction and neither seed mode runs the probe")
 
 
 def _the_live_reading_reaches_only_the_older_instruments_proofs() -> None:

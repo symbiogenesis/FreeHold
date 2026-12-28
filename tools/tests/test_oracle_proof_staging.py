@@ -112,14 +112,22 @@ def _wasm_arguments() -> None:
     compiler = ["--compiler", "ccomp", "--compiler-config", "compcert.ini"]
     target = [*compiler, "--model-snapshot", "snapshot"]
     trial = ["--engines-only", "--trial-wasmtime"]
-    ensure(parse(out + trial).engines_only, "explicit engine trial accepted")
     default = parse(out + target)
-    ensure(not default.engines_only and default.engine == "node", "Node target comparison remains the default")
+    ensure(not default.engines_only and default.engine == "wasmtime" and not default.trial_wasmtime,
+           "the default must use only Wasmtime against the private target")
+    for scope in (trial, [*target, "--trial-wasmtime"]):
+        comparison = parse(out + scope)
+        ensure(comparison.engine == "node" and comparison.trial_wasmtime
+               and comparison.engines_only == (scope == trial),
+               "both qualification modes must run Node as the independent reference")
+    reference = parse([*out, *target, "--engine", "node"])
+    ensure(reference.engine == "node" and not reference.trial_wasmtime, "explicit Node host selected")
     engine = ["--engine", "wasmtime"]
     selected = parse(out + target + engine)
     ensure(selected.engine == "wasmtime" and not selected.trial_wasmtime, "single Wasmtime host selected")
     for options in ([], ["--trial-wasmtime"], ["--engines-only"], target + trial, compiler, trial + compiler,
-                    engine + trial, [*target, *engine, "--trial-wasmtime"], [*engine, "--engines-only"]):
+                    engine + trial, [*target, *engine, "--trial-wasmtime"], [*engine, "--engines-only"],
+                    [*target, "--engine", "node", "--trial-wasmtime"]):
         with contextlib.redirect_stderr(io.StringIO()):
             try:
                 parse(out + options)
@@ -199,6 +207,6 @@ def cases() -> list[Case]:
             Case("shared source and object drift refuse", _shared_source_and_object_drift),
             Case("producer drift refuses", _producer_drift),
             Case("Wasm compilation follows imports and detects drift", _wasm_compile_order_and_drift),
-            Case("Wasm trial cannot silently omit the private target", _wasm_arguments),
+            Case("Wasmtime default and independent Node comparisons preserve target scope", _wasm_arguments),
             Case("Wasm target requires successful full CTest status", _wasm_target_requires_ctest),
             Case("ML-DSA compiles the selected closure", _mldsa_build_closure)]

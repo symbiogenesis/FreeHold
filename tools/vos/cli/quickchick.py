@@ -9,7 +9,7 @@ Harnesses under `tools/quickchick/`:
   [quickchick/Walks.v](../../quickchick/Walks.v): seeded QuickChick property sets and
   exhaustive small-domain walks, run in the QuickChick switch (or `--recipe` switch).
 - [quickchick/ReleaseExtraction.v](../../quickchick/ReleaseExtraction.v): the
-  candidate's polymorphic Simple IO call and QuickChick arithmetic.
+  release's polymorphic Simple IO call and QuickChick arithmetic.
 - [quickchick/FreezeModel.v](../../quickchick/FreezeModel.v): cross-checks the freeze
   density model (R-15-036i) against [vos/freezemodel.py](../freezemodel.py) and the
   register's anchor figures (R-15-036h, R-15-036j).
@@ -21,6 +21,7 @@ Harnesses under `tools/quickchick/`:
 """
 
 import argparse
+import re
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
@@ -30,18 +31,16 @@ from vos.corpus import find_root
 
 # Provisioned QuickChick opam switch imported from `tools/opam/quickchick.lock`.
 PACKAGE = "coq-quickchick"
-PINS: tuple[tuple[str, str, str], ...] = (
-    ("coq-simple-io", "https://github.com/Lysxia/rocq-simple-io.git",
-     "d035c0a85f0bde4ad56c31a9fa9ef3cb5e8d0f18"),
-    (PACKAGE, "https://github.com/QuickChick/QuickChick.git",
-     "3d4d6c0e9f72172a9f0b26db61c5496ec8e0f568"),
-)
-INSTALL_PIN = next(f"git+{url}#{commit}" for name, url, commit in PINS if name == PACKAGE)
+SIMPLE_IO = "rocq-simple-io"
+INSTALL_VERSION = "2.2.1"
+INSTALL_SIMPLE_IO = "1.12.0"
 INSTALL: tuple[tuple[str, ...], ...] = (
     ("opam", "switch", "create", gallina.QUICKCHICK_SWITCH,
      "--repos=rocq-released,default", "--empty", "--no-switch", "-y"),
     ("opam", "switch", "import", str(env.OPAM_LOCKS / "quickchick.lock"),
      f"--switch={gallina.QUICKCHICK_SWITCH}", "-y"),
+    ("opam", "switch", "set-invariant", f"--switch={gallina.QUICKCHICK_SWITCH}",
+     "--no-action", f"ocaml-base-compiler.{env.OCAML_VERSION}", "-y"),
 )
 
 # [Candidate recipe](../../opam/README.md#rocq-dependency-refresh) from released packages.
@@ -61,41 +60,47 @@ RECIPE: tuple[tuple[str, ...], ...] = (
      f"dune.{DUNE}", f"coq-ext-lib.{EXTLIB}", f"ocaml_intrinsics_kernel.{INTRINSICS}",
      "cmdliner.2.1.2", "csexp.1.6.0", "elpi.4.1.3", "rocq-elpi.3.8.0",
      "rocq-hierarchy-builder.1.10.4",
-     f"rocq-simple-io.{RECIPE_SIMPLE_IO}", f"{PACKAGE}.{RECIPE_VERSION}"),
+     f"{SIMPLE_IO}.{RECIPE_SIMPLE_IO}", f"{PACKAGE}.{RECIPE_VERSION}"),
 )
 
 
-def installed(switch: str) -> str | None:
-    """Return the installed `coq-quickchick` pin (`git+URL#commit`) or version in `switch`, or `None`."""
-    done = subprocess.run(["opam", "list", "--switch", switch, "--installed",
-                           "--short", "--columns=version,pin", PACKAGE],
-                          capture_output=True, encoding="utf-8", errors="replace",
-                          check=False, stdin=subprocess.DEVNULL,
-                          env=env.declining_environment())
-    rows = done.stdout.strip().splitlines()
-    if done.returncode or len(rows) != 1:
+def package_source(output: str) -> str | None:
+    """Read a single version,pin row, keeping even a version pin distinct from a release."""
+    rows = output.strip().splitlines()
+    if len(rows) != 1:
         return None
     match rows[0].split():
         case [version] | [version, "-" | "--"]:
             return version
         case [_, pin]:
-            return pin
+            return f"pinned to {pin}"
         case _:
             return None
+
+
+def installed(switch: str, package: str) -> str | None:
+    """Read a package's version and pin in the selected switch."""
+    done = subprocess.run(["opam", "list", "--switch", switch, "--installed",
+                           "--short", "--columns=version,pin", package],
+                          capture_output=True, encoding="utf-8", errors="replace",
+                          check=False, stdin=subprocess.DEVNULL,
+                          env=env.declining_environment())
+    return None if done.returncode else package_source(done.stdout)
 
 
 def _held(recipe: bool) -> tuple[str, str | None, gallina.Prover | None, list[str]]:
     """Inspect the selected switch and return `(switch, source, prover, reasons)`."""
     switch = gallina.QUICKCHICK_RECIPE_SWITCH if recipe else gallina.QUICKCHICK_SWITCH
-    expected = RECIPE_VERSION if recipe else INSTALL_PIN
-    held = installed(switch)
+    expected = RECIPE_VERSION if recipe else INSTALL_VERSION
+    simple_io = RECIPE_SIMPLE_IO if recipe else INSTALL_SIMPLE_IO
+    held = installed(switch, PACKAGE)
     found = gallina.prover(switch)
     why: list[str] = []
-    if held is None:
-        why.append(f"opam lists no {PACKAGE} in the {switch} switch")
-    elif held != expected:
-        why.append(f"requires {PACKAGE} built from {expected}; the {switch} switch "
-                   f"holds {held}")
+    for package, release, source in ((PACKAGE, expected, held),
+                                     (SIMPLE_IO, simple_io, installed(switch, SIMPLE_IO))):
+        if source != release:
+            why.append(f"requires {package} {release} in {switch}, "
+                       f"found {source or 'no installed package'}")
     if found is None:
         why.append(f"the {switch} switch has no prover this repository can call: "
                    "`rocq c` is Rocq 9's spelling and Coq 8 ships `coqc` alone")
@@ -107,9 +112,10 @@ def _install(recipe: bool) -> tuple[tuple[str, ...], ...]:
 
 
 def cmd_check(args: argparse.Namespace) -> int:
-    """Check the selected QuickChick release or commit and report the installed prover."""
+    """Check the selected QuickChick and Simple IO releases and report the installed prover."""
     switch, held, found, why = _held(args.recipe)
-    expected = RECIPE_VERSION if args.recipe else INSTALL_PIN
+    expected = RECIPE_VERSION if args.recipe else INSTALL_VERSION
+    simple_io = RECIPE_SIMPLE_IO if args.recipe else INSTALL_SIMPLE_IO
     prover_version = gallina.version(found) if found else "no `rocq` binary"
     out: list[str] = ["== the randomized half's switch",
                       f"   {switch}  {PACKAGE} {held or 'not installed'}  {prover_version}"]
@@ -117,12 +123,11 @@ def cmd_check(args: argparse.Namespace) -> int:
     out.append("")
     if not why:
         recipe = " --recipe" if args.recipe else ""
-        out.append(f"ok {PACKAGE} is built from {expected} in {switch} under {prover_version}; "
+        out.append(f"ok {PACKAGE} {expected} and {SIMPLE_IO} {simple_io} in {switch} under {prover_version}; "
                    f"`run.py quickchick properties{recipe}` runs the randomized half")
         print("\n".join(out))
         return 0
-    out.append(f"FAIL {PACKAGE} built from {expected} is not installed in {switch}, so "
-               "the randomized half does not run")
+    out.append(f"FAIL {switch} cannot run the randomized half")
     out.append("     the enumerative half does: `run.py quickchick vectors`")
     out.append("     the install, as one priced step:")
     out.append(f"       {env.install_line(_install(args.recipe))}")
@@ -173,19 +178,12 @@ def cmd_properties(args: argparse.Namespace) -> int:
     return _with_workspace(args, _properties)
 
 
-def stage_properties(root: Path, work: Path, found: gallina.Prover) -> str:
-    """Stage both randomized routes with the subtraction override only on the pinned switch."""
+def stage_properties(root: Path, work: Path) -> str:
+    """Use the release's subtraction in properties and seeded mutants alike."""
     gallina.stage(root, work)
-    if found.switch != gallina.QUICKCHICK_RECIPE_SWITCH:
-        return ""
     drawn = work / "harness" / gallina.RANDOMIZED
-    if not drawn.is_file():
-        return f"missing {gallina.RANDOMIZED} in {gallina.HARNESS_DIR}"
-    override = b'Extract Constant Nat.sub => "fun n m -> Stdlib.max 0 (n-m)".'
-    source = drawn.read_bytes()
-    if source.count(override) != 1:
-        return f"{drawn.name} must have exactly one pinned subtraction override"
-    drawn.write_bytes(source.replace(override, b""))
+    if drawn.is_file() and re.search(rb"\bExtract\s+Constant\s+Nat\.sub\b", drawn.read_bytes()):
+        return f"{drawn.name} must use QuickChick's subtraction without an override"
     return ""
 
 
@@ -211,7 +209,7 @@ def _properties(args: argparse.Namespace, e: env.Environment, root: Path, work: 
                          f"       {env.install_line(_install(args.recipe))}"]))
         return 1
 
-    if problem := stage_properties(root, work, found):
+    if problem := stage_properties(root, work):
         print(f"FAIL {problem}")
         return 1
     drawn = work / "harness" / gallina.RANDOMIZED
@@ -227,7 +225,7 @@ def _properties(args: argparse.Namespace, e: env.Environment, root: Path, work: 
               "states the seed in one "
               '`Extract Constant newRandomSeed => "(Random.State.make [|N|])".` after it')
         return 1
-    if args.recipe and not _release_extraction(found, work):
+    if not _release_extraction(found, work):
         print(f"FAIL {gallina.RELEASE_EXTRACTION} did not confirm polymorphic IO and "
               f"extracted arithmetic in {switch}")
         return 1
@@ -320,7 +318,7 @@ def _freeze(args: argparse.Namespace, e: env.Environment, root: Path, work: Path
 
 
 COMMANDS: cli.Table = {
-    "check": (cmd_check, "verify the installed QuickChick release or commit"),
+    "check": (cmd_check, "verify the installed QuickChick and Simple IO releases"),
     "vectors": (cmd_vectors, "the enumerative half: generated inputs, as text"),
     "properties": (cmd_properties, "the randomized half: QuickChick's draws and the "
                                    "walks over domains no larger than them"),

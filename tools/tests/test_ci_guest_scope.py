@@ -97,6 +97,7 @@ def _candidate_is_separate() -> None:
            "trial runs must identify themselves and rebuild cold")
     ensure(body.index("id: dispatch") < body.index("python3 tools/ci/opam_candidate.py stage")
            < body.index("id: recipe") < body.index("id: bootstrap")
+           < body.index('if [[ "$GUEST_COLD" == true ]]; then', body.index("id: bootstrap"))
            < body.index('python3 tools/ci/opam_candidate.py verify "${toolchain_options[@]}"')
            < body.index("id: proofs"), "verify the revision, stage, install and compare exports in order")
     for step in workflows._step_texts(body):
@@ -118,11 +119,23 @@ def _candidate_exports() -> None:
         root = Path(temp)
         logs = root / "logs"
         logs.mkdir()
-        for relative in (trial.PIN, trial.CANDIDATES / "rocq.lock", *(base / name for name in trial.LOCKS.values()
+        for relative in (trial.PIN, *(base / name for name in ("rocq.lock", *trial.LOCKS.values())
                                      for base in (trial.CANDIDATES, Path("tools/opam")))):
             (root / relative).parent.mkdir(parents=True, exist_ok=True)
             (root / relative).write_bytes((TOOLS.parent / relative).read_bytes())
         before = (root / trial.PIN).read_bytes()
+        ensure(not trial.replacements(root), "a qualified replay must not modify the production locks")
+        for name in ("rocq.lock", *trial.LOCKS.values()):
+            target = root / "tools/opam" / name
+            original = target.read_bytes()
+            target.write_bytes(original.replace(b"dune.3.25.0", b"dune.3.24.2"))
+            try:
+                trial.stage(root)
+            except ValueError:
+                ensure(target.read_bytes() != original, "never repair a partial adoption during replay")
+            else:
+                raise AssertionError(f"ignored a changed production {name}")
+            target.write_bytes(original)
         for name in ("rocq.lock", *trial.LOCKS.values()):
             target = root / trial.CANDIDATES / name
             original = target.read_bytes()
@@ -136,16 +149,22 @@ def _candidate_exports() -> None:
             else:
                 raise AssertionError(f"staged a changed candidate {name}")
             target.write_bytes(original)
+        old = before.replace(b'ROCQ_VERSION = "9.3.1"', b'ROCQ_VERSION = "9.3.0"')
+        (root / trial.PIN).write_bytes(old)
+        for filename in trial.LOCKS.values():
+            path = root / "tools/opam" / filename
+            path.write_bytes(path.read_bytes().replace(b"3.25.0", b"3.24.2").replace(b"9.3.1", b"9.3.0"))
         trial.stage(root)
-        ensure((root / trial.PIN).read_bytes() == before.replace(
-            b'ROCQ_VERSION = "9.3.0"', f'ROCQ_VERSION = "{trial.VERSION}"'.encode()),
+        ensure((root / trial.PIN).read_bytes() == before,
             "only the expected prover version changes in the runner's proof environment")
+        (root / trial.PIN).write_bytes(before.replace(b"9.3.1", b"9.3.2"))
         try:
             trial.stage(root)
         except ValueError as error:
             ensure("pin has moved" in str(error), "do not stage on a different production pin")
         else:
             raise AssertionError("staged the candidate over an unexpected prover pin")
+        (root / trial.PIN).write_bytes(before)
 
         requested = ["sail", "rocq"]
         revision = "a" * 40
@@ -155,13 +174,13 @@ def _candidate_exports() -> None:
                   "exit_code": 0, "snapshots": {key: receipts.digest(root / trial.CANDIDATES / name)
                                                 for key, name in trial.LOCKS.items()}}
         (logs / "bootstrap.json").write_text(json.dumps(record), encoding="utf-8")
-        with (patch.dict(os.environ, GUEST_REVISION=revision),
+        with (patch.dict(os.environ, GUEST_REVISION=revision, GUEST_OPAM_CANDIDATE="true"),
               patch.object(env, "ROCQ_SWITCH", f"verifiedos-rocq-{trial.VERSION}-ocaml-{env.OCAML_VERSION}"),
               patch.object(trial, "regressions") as regressions,
               patch.object(subprocess, "run") as invariant,
               patch.object(subprocess, "check_output", side_effect=[
                   exports["rocq"], exports["sail"], b"trial diff",
-                  (TOOLS / "opam/proof-gate.lock").read_bytes()]) as exported):
+                  exports["rocq"].replace(b"9.3.1", b"9.3.0")]) as exported):
             trial.verify(root, root, requested)
             regressions.assert_not_called()
             ensure(invariant.call_count == 2 and all(
@@ -178,13 +197,43 @@ def _candidate_exports() -> None:
             except ValueError as error:
                 ensure("differs from proof-gate.lock" in str(error), "name the mismatched export")
             else:
-                raise AssertionError("a production export passed the candidate check")
+                raise AssertionError("a stale export passed the candidate check")
             record["toolchains"] = ["rocq"]
             record["snapshots"] = {"rocq": receipts.digest_bytes(exports["rocq"])}
             (logs / "bootstrap.json").write_text(json.dumps(record), encoding="utf-8")
             exported.side_effect = [exports["rocq"], b"trial diff"]
             trial.verify(root, root, ["rocq"])
             regressions.assert_called_once_with(root, root, root / "opam-rocq", env.ROCQ_SWITCH)
+            regressions.reset_mock()
+            os.environ["GUEST_OPAM_CANDIDATE"] = "false"
+            (logs / "opam-candidate.patch").unlink()
+            exported.side_effect = [exports["rocq"]]
+            trial.verify(root, root, ["rocq"])
+            regressions.assert_called_once_with(root, root, root / "opam-rocq", env.ROCQ_SWITCH)
+            ensure(not (logs / "opam-candidate.patch").exists(),
+                   "a production regression replay must not generate a candidate patch")
+
+
+def _cold_verification() -> None:
+    with (patch.dict(os.environ, GUEST_COLD="true", GITHUB_ACTIONS="true", GITHUB_EVENT_NAME="schedule",
+                     GITHUB_WORKSPACE=str(trial.ROOT), GITHUB_REF="refs/heads/main", GUEST_OPAM_CANDIDATE="false"),
+          patch.object(trial, "verify") as verify, patch.object(trial, "stage") as stage,
+          patch.object(trial.sys, "argv", ["opam_candidate.py", "verify", "--toolchain", "rocq"])):
+        trial.main()
+        verify.assert_called_once_with(trial.ROOT, Path.home() / "freehold-guest", ["rocq"])
+        for event, candidate, command in (("schedule", "true", "verify"),
+                                          ("workflow_dispatch", "false", "stage"),
+                                          ("push", "false", "verify")):
+            os.environ.update(GITHUB_EVENT_NAME=event, GUEST_OPAM_CANDIDATE=candidate)
+            trial.sys.argv[1:] = [command, "--toolchain", "rocq"] if command == "verify" else [command]
+            try:
+                trial.main()
+            except SystemExit as error:
+                ensure(error.code != 0, "expected a refusal")
+            else:
+                raise AssertionError(f"unexpected permission to {command} on {event}")
+        stage.assert_not_called()
+        ensure(verify.call_count == 1, "only the scheduled production check can verify here")
 
 
 def _release_archive() -> None:
@@ -305,6 +354,7 @@ def cases() -> list[Case]:
     return [Case("guest selection precedes toolchain runner allocation", _wiring),
             Case("candidate runs cannot supply production evidence", _candidate_is_separate),
             Case("candidate snapshots must match the re-export", _candidate_exports),
+            Case("scheduled cold proof checks preserve the staging boundary", _cold_verification),
             Case("only verified release fixtures are staged", _release_archive),
             Case("candidate kernel contexts must match in both modes", _regression_checks),
             Case("guest selections preserve lane and toolchain ownership", _selection, lane="guest"),

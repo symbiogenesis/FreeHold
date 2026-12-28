@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any, cast
 
 from tests.harness import TOOLS, Case, ensure
+from vos import compiler_provenance
 from vos import copy_q25bb_client as q25bb
 from vos.retained_evidence import read_record
 
@@ -484,6 +485,24 @@ def _qualified_compiler_provenance() -> None:
         key: primary[key] for key in ("build_receipt", "compiler_sha256", "revision", "source_count")
     } | {"toolchain": toolchain}
     q25bb.validate_bundle(qualified, envelope, controls, native_parity)
+
+    with tempfile.TemporaryDirectory(prefix="q25bb-lock-") as directory:
+        root = Path(directory)
+        archive, current = root / compiler_provenance.Q39_LOCK, root / compiler_provenance.LOCK
+        archive.parent.mkdir(parents=True)
+        current.parent.mkdir(parents=True)
+        archive.write_bytes(compiler_provenance.q39_lock(REPO_ROOT).read_bytes())
+        current.write_bytes(archive.read_bytes() + b"\n")
+        q25bb.validate_bundle(qualified, envelope, controls, native_parity, root=root)
+        _refuse(lambda: compiler_provenance.portable(qualified["compiler_provenance"], current),
+                "does not bind the recorded lock")
+        substituted = copy.deepcopy(qualified)
+        substituted["compiler_provenance"]["toolchain"]["lock_sha256"] = hashlib.sha256(current.read_bytes()).hexdigest()
+        _refuse(lambda: q25bb.validate_bundle(substituted, envelope, controls, native_parity, root=root),
+                "does not bind the recorded lock")
+        archive.write_bytes(current.read_bytes())
+        _refuse(lambda: q25bb.validate_bundle(substituted, envelope, controls, native_parity, root=root),
+                "retained Q39 compiler lock differs")
 
     for changes, diagnostic in (
         ({"compiler_provenance": None}, "requires complete contained compiler provenance"),

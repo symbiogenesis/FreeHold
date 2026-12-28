@@ -1,15 +1,15 @@
 # OCaml toolchain resolutions
 
-Each `.lock` file records the complete compiler, root-package and installed-package versions of a project switch in the portable `opam switch export` format. Source pins and compatibility patches follow the qualification rule below. The current snapshots carry pins only in QuickChick; candidate recipes may advance ahead of their qualified snapshots under the refresh contract below. The package repositories supply release metadata and verify downloaded archives against their checksums. Updating repository metadata does not change the versions an import requests.
+Each `.lock` file records the complete compiler, root-package and installed-package versions of a project switch in the portable `opam switch export` format. Source pins and compatibility patches follow the qualification rule below. The current snapshots select released packages. Candidate recipes may advance under the refresh contract below. The package repositories supply release metadata and verify downloaded archives against their checksums. Updating repository metadata does not change the versions an import requests.
 
 | Snapshot | Project switch | Key tool versions |
 | --- | --- | --- |
-| [sail.lock](sail.lock) | `verifiedos-sail-0.20.3-ocaml-5.4.1` | Sail 0.20.3 |
-| [proof-gate.lock](proof-gate.lock) | `verifiedos-rocq-9.3.0-ocaml-5.4.1` | Rocq 9.3.0, Stdlib 9.2.0 |
+| [sail.lock](sail.lock) | `verifiedos-sail-0.20.3-ocaml-5.4.1` | Sail 0.20.3, Dune 3.25.0, csexp 1.6.0 |
+| [proof-gate.lock](proof-gate.lock) | `verifiedos-rocq-9.3.1-ocaml-5.4.1` | Rocq 9.3.1, Stdlib 9.2.0, Dune 3.25.0 |
 | [certirocq.lock](certirocq.lock) | `verifiedos-certirocq-0.9.1-ocaml-4.14.4` | CertiRocq 0.9.1+9.1, Rocq 9.1.1, CompCert 3.18 |
-| [quickchick.lock](quickchick.lock) | `verifiedos-quickchick-9.3.0-ocaml-5.4.1` | QuickChick and `coq-simple-io` at pinned commits, ExtLib 0.13.2, Rocq 9.3.0, Stdlib 9.2.0, dune 3.23.1 |
+| [quickchick.lock](quickchick.lock) | `verifiedos-quickchick-9.3.1-ocaml-5.4.1` | QuickChick 2.2.1, Simple IO 1.12.0, ExtLib 0.13.2, Rocq 9.3.1, Stdlib 9.2.0, Dune 3.23.1 |
 | [rupicola.lock](rupicola.lock) | `verifiedos-rupicola-9.2.1-ocaml-5.4.1` | Rupicola 0.0.11, bedrock2 compiler 0.0.9, Rocq 9.2.1 |
-| [contained-compiler.lock](contained-compiler.lock) | `verifiedos-contained-compiler-9.3.0-ocaml-4.14.4` | Rocq 9.3.0, Stdlib 9.2.0, OCaml 4.14.4, dune 3.24.2, Menhir 20260209 |
+| [contained-compiler.lock](contained-compiler.lock) | `verifiedos-contained-compiler-9.3.1-ocaml-4.14.5` | Rocq 9.3.1, Stdlib 9.2.0, OCaml 4.14.5, Dune 3.25.0, Menhir 20260209 |
 
 The [December dependency review](#rocq-dependency-refresh) checked the
 existing snapshots against refreshed repository metadata. The qualified
@@ -21,43 +21,59 @@ CertiRocq's OCaml 4.14 closure also excludes Jane Street PPX packages that
 require OCaml 5.1. Rupicola's Rocq 9.2 runtime and the QuickChick 2.2.1
 package each require Dune below 3.24.
 
-The current QuickChick lock is the byte-exact export from the
-[2026-10-19 hosted recipe run](https://github.com/symbiogenesis/FreeHold/actions/runs/39348906266),
-tested at `b9b451560f1f551ee8dae37f8828fcac60978d0b`. Its fresh build, property
-checks, independent clean import and export comparison passed. The lock selects
-ppxlib 0.39.0. The separate lock-adoption commit
-`4550a7da9c6db9c13d26546a471639b424d75c5d` preserves the tested route inputs;
-`instrument-ci read --closing` confirms that binding. This qualification does not
-state a Host CI or Guest CI verdict for later integration commits.
+[Hosted qualification](https://github.com/symbiogenesis/FreeHold/actions/runs/52224590044)
+at `41b52483276dd34511fc2bfb47cef31d03b70a76`, attempt 1, supplied the
+proof, Sail, replay and QuickChick exports. Its production comparison used
+the previous locks. Keep those results separate from acceptance of the
+revision that installs the new defaults.
 
 The Sail, proof, QuickChick and Rupicola switches use OCaml 5.4.1 and ocamlfind 1.9.8. OCaml 5.5.2 is available, but the [released findlib package](https://opam.ocaml.org/packages/ocamlfind/ocamlfind.1.9.8/) requires OCaml below 5.5.0; its 5.5-compatible package is `1.9.9~preview`, marked `avoid-version`.
 
-The Sail switch locks Sail 0.20.3, and [Q37's note](../../docs/implementation/completion-log.md#q37-upgrade-the-sail-switch-to-sail-0203) compares its outputs over the model with 0.20.2's. Its [release notes](https://github.com/rems-project/sail/releases/tag/0.20.3) list reduced memory use in the Lean and Rocq conversion, colon-separated `SAIL_PLUGIN_DIR` lists, a `--tool` subcommand mechanism carrying a JSON comment stripper and moving `--fmt`'s arguments after it, and `where` reserved as a keyword. No project tool passes `--fmt`, `SAIL_PLUGIN_DIR` or `strip_json`, and the model's Sail sources use `where` only in comments and one string literal. The release's library declares in an implicit `corelib` project what 0.20.2 declared in `flow.sail` or built into the compiler: the integer comparisons, `__id`, `__size`, `__deref`, `internal_pick` and the `undefined_*` builtins. It also spells the Rocq externs of Euclidean division `e_div` and `e_modulo`. Sail is the model's acceptance compiler. Its paired Rocq support library, `rocq-sail-stdpp`, is published as 0.20.2 and 0.20.3, the latter tagged on 2026-09-24 and published in `rocq-released` on 2026-09-28 by [rocq-prover/opam#3872](https://github.com/rocq-prover/opam/pull/3872), each conflicting with every Sail version but its own and requiring `rocq-core` below 9.3, so the locked Sail's Rocq output pairs with 0.20.3. That bound is the published package's: the 0.20.3 source's own opam file requires `rocq-core` 9.0 or later with no upper bound. The proof switch takes dune 3.24.2, the Sail switch's edition: `rocq-runtime` 9.3.0 requires dune 3.21 or later with no upper bound, and `rocq-stdlib` 9.2.0 and `rocq-stdpp` 1.13.0 build against Rocq 9.3.0 unchanged.
+The Sail switch locks Sail 0.20.3, and [Q37's note](../../docs/implementation/completion-log.md#q37-upgrade-the-sail-switch-to-sail-0203) compares its outputs over the model with 0.20.2's. Its [release notes](https://github.com/rems-project/sail/releases/tag/0.20.3) list reduced memory use in the Lean and Rocq conversion, colon-separated `SAIL_PLUGIN_DIR` lists, a `--tool` subcommand mechanism carrying a JSON comment stripper and moving `--fmt`'s arguments after it, and `where` reserved as a keyword. No project tool passes `--fmt`, `SAIL_PLUGIN_DIR` or `strip_json`, and the model's Sail sources use `where` only in comments and one string literal. The release's library declares in an implicit `corelib` project what 0.20.2 declared in `flow.sail` or built into the compiler: the integer comparisons, `__id`, `__size`, `__deref`, `internal_pick` and the `undefined_*` builtins. It also spells the Rocq externs of Euclidean division `e_div` and `e_modulo`. Sail is the model's acceptance compiler. Its paired Rocq support library, `rocq-sail-stdpp`, is published as 0.20.2 and 0.20.3, the latter tagged on 2026-09-24 and published in `rocq-released` on 2026-09-28 by [rocq-prover/opam#3872](https://github.com/rocq-prover/opam/pull/3872), each conflicting with every Sail version but its own and requiring `rocq-core` below 9.3, so the locked Sail's Rocq output pairs with 0.20.3. That bound is the published package's: the 0.20.3 source's own opam file requires `rocq-core` 9.0 or later with no upper bound. The proof, replay and Sail switches use Dune 3.25.0.
+Rocq 9.3.1 retains `rocq-stdlib` 9.2.0 and the replay switch adds
+`rocq-stdpp` 1.13.0.
 
-The proof switch carries no Sail support library: no proof or tool loads one. `rocq-sail-stdpp` 0.20.2 requires `rocq-core` below 9.3, and built against Rocq 9.3.0 with that bound ignored it fails, because 9.3 rejects a `Proof` command that follows a tactic. The 0.20.3 release archive's 30 `src-stdpp` modules compile at Rocq 9.3.0 unchanged: on 2026-10-03 the locked `rocq c` compiled each with exit 0, after `rocq-stdpp-bitvector` 1.13.0's three, nothing installed. The [paired-release trial](sail-compatibility.md#trial-result) now passes the package's real Dune build and package tests at the locked versions without a source patch. Its published bound prevents ordinary installation; strict-source diagnostics and the five undeclared axioms remain independent carriage obligations. The [bounded compatibility trial](sail-compatibility.md) may qualify the paired release with reviewed metadata and source patches without waiting for another release. Add it back as a root of the proof switch and export the lock again only after that route or a compatible release has passed its complete acceptance predicate. Until then no project switch builds the model's Rocq output, whose [`riscv_extras.v`](../../model/handwritten_support/riscv_extras.v) requires `SailStdpp.Base`. Both releases load five Stdlib axioms into that output. [The canonical-term record](../../docs/assurance/canonical-machine-term.md#routes-that-take-the-five-out) states what carrying Q35g's change to the library, which removes them, would take of this guide.
+The proof switch carries no Sail support library. The
+[standalone hosted campaign](sail-compatibility.md#standalone-hosted-source-campaign)
+built the reviewed package with its source patches and ran the package tests,
+strict compilation, assumption audits and recursive checks. A second runner
+imported the full frozen export, repeated acceptance and reproduced the export.
+The campaign is separate from installing the published package or accepting
+the full model's Rocq output. The [canonical-term record](../../docs/assurance/canonical-machine-term.md#routes-that-take-the-five-out)
+owns the additional proof obligations.
 
 The default proof snapshot contains the libraries loaded by the tracked proofs. The [specification](../../docs/spec.md#r-05-018b) makes qualified stdlib, stdpp and coqutil imports the first choice for new list, map, word or arithmetic helpers. Q35e's [private qualification switches](c-refinement-qualification-switches.md) keep their own stdpp dependencies. When a qualified Sail support or proof consumer needs stdpp, record its version and assumptions in that switch.
 
-[The historical Rocq snapshot](rocq.lock) retains stdpp 1.13.0 and the exact
+[The Rocq replay snapshot](rocq.lock) retains stdpp 1.13.0 and the exact
 bytes consumed by the [Fiat-Crypto emission receipt](../../docs/implementation/fiat-crypto-emission.md)
 and the standalone [Sail support qualification](sail-support-qualification.json).
 Use the proof gate's snapshot for local provisioning and Guest CI.
 
-The proof switch locks Rocq 9.3.0 (`rocq-core` and `rocq-runtime` 9.3.0 from the default opam repository via [ocaml/opam-repository#30776](https://github.com/ocaml/opam-repository/pull/30776), with `rocq-stdlib` 9.2.0 from `rocq-released`) and pairs it with source and kernel audits for upstream issues:
+The proof switch locks `rocq-core` and `rocq-runtime` 9.3.1 with
+`rocq-stdlib` 9.2.0. Its source and kernel audits cover the following issues.
 
 - **Fixed in Rocq 9.3.0 ([#21839](https://github.com/rocq-prover/rocq/issues/21839), [#22382](https://github.com/rocq-prover/rocq/issues/22382), and `Print Assumptions` type traversal):** Rocq 9.2.0's kernel and `rocqchk -o` accepted proofs of `False` in ordinary fixpoint code (listed on the upstream [critical-bug list](https://github.com/rocq-prover/rocq/blob/master/dev/doc/critical-bugs.md)); Rocq 9.3.0 rejects all three upstream counterexamples as ill-formed recursive definitions. Rocq 9.3.0 also makes `Print Assumptions` and `Print All Dependencies` traverse definition types ([changelog](https://github.com/rocq-prover/rocq/blob/V9.3.0/doc/sphinx/changes.rst)), adds the `indices_matter=false` section required by the [kernel recheck](../README.md#current-evidence-and-generated-documentation), reserves `is` and `of` as keywords, and defaults `missing-proof-command` to a warning.
-- **`Local Unset Universe Checking` leak ([#22287](https://github.com/rocq-prover/rocq/issues/22287), [CVE-2026-72714](https://api.osv.dev/v1/vulns/CVE-2026-72714)):** Leaves universe checking disabled after a module running `Local Unset Universe Checking` closes, allowing a Hurkens-paradox proof of `False` to report `Closed under the global context` in `rocq c` (though `rocqchk` 9.2.0 and 9.3.0 reject the upstream reproducer). The proof gate's source audit rejects setting or unsetting `Universe Checking` under any locality prefix in authored sources.
-- **Module-subtyping inductive mismatches ([#22510](https://github.com/rocq-prover/rocq/issues/22510) / [#22494](https://github.com/rocq-prover/rocq/pull/22494) and [#22387](https://github.com/rocq-prover/rocq/issues/22387) / [#22394](https://github.com/rocq-prover/rocq/pull/22394), F-525):** Unreleased in 9.3.0; exploiting either requires module subtyping (functors or module signatures, plus propositional extensionality for #22510), which the proof gate's source and assumption audits reject in authored sources.
-- **Cofixpoint guard-checker defects ([#22386](https://github.com/rocq-prover/rocq/issues/22386) / [#22388](https://github.com/rocq-prover/rocq/pull/22388) and [#22389](https://github.com/rocq-prover/rocq/issues/22389) / [#22392](https://github.com/rocq-prover/rocq/pull/22392), F-565):** Both fixes landed on `master` after the 9.3 branch cut and remain absent from Rocq 9.3.0. Before compilation, the proof gate rejects any sentence in an authored proof source containing `CoInductive`, `CoFixpoint`, `cofix`, Ltac2's `cofix_` tactic, or `CoFix` outside comments and strings, as well as custom notation declarations that could disguise those tokens. This lexical guard retires only when the proof switch upgrades to a Rocq release whose `kernel/inductive.ml` carries both `let check_one_cofix ?evars env nbfix def vlra =` (#22388) and `raise (CoFixGuardError (env, RecCallInNonMainMutual c))` (#22392) alongside `test-suite/bugs/bug_22386.v` and `test-suite/bugs/bug_22389.v`.
+- **Universe checking.** The regression for
+  [#22287](https://github.com/rocq-prover/rocq/issues/22287)
+  exercises the module-local setting leak. The source audit still rejects
+  setting or unsetting `Universe Checking` under any locality prefix.
+- **Module subtyping.** The regressions for
+  [#22510](https://github.com/rocq-prover/rocq/issues/22510) and
+  [#22387](https://github.com/rocq-prover/rocq/issues/22387) exercise
+  inductive mismatches. The gate retains its module and assumption audits.
+- **Cofixpoints.** The [reviewed release archive](../../docs/implementation/evidence/opam-20261224/rocq-regressions.md#inputs)
+  carries the guard checks for [#22386](https://github.com/rocq-prover/rocq/issues/22386)
+  and [#22389](https://github.com/rocq-prover/rocq/issues/22389).
+  The source audit delegates cofixpoints to this exact release. On 9.3.0 and
+  other unqualified pins it still refuses coinductive forms and notation
+  tokens that could disguise them.
 
-The locked Rocq 9.3.0 checker predates the resolver-roots fix from
-[#22556](https://github.com/rocq-prover/rocq/pull/22556). Rocq 9.2.1 and
-[9.3.1](https://github.com/rocq-prover/rocq/releases/tag/V9.3.1) ship this fix.
-The 9.3.1 tag includes the [reviewed backports](../../docs/implementation/upstream-prs.md#upstream-r-2).
-The release archive contains both cofixpoint checks above and their regressions.
+[Rocq 9.3.1](https://github.com/rocq-prover/rocq/releases/tag/V9.3.1)
+includes the resolver-roots fix from [#22556](https://github.com/rocq-prover/rocq/pull/22556)
+and the [reviewed backports](../../docs/implementation/upstream-prs.md#upstream-r-2).
 The [object format](https://github.com/rocq-prover/rocq/blob/V9.3.1/doc/sphinx/changes.rst#changes-in-931)
 changed from 90300 to 90301. Rebuild dependencies and proofs from source
-in a clean switch before proof-lock adoption and VST requalification. Check the
+in a clean switch for this release and for VST requalification. Check the
 [remaining checker fix](../../docs/implementation/upstream-prs.md#upstream-r-1)
 separately before retiring any restriction.
 
@@ -86,48 +102,26 @@ the qualified, unpatched release.
 
 CertiRocq and its Wasm library require Rocq below 9.2, and the oracle switch's Coq 9.1.1 compatibility package fixes the standard library at 9.0.0. Those library constraints do not limit the proof gate, QuickChick or Rupicola switch.
 
-The contained-compiler snapshot is an actual fresh export with an explicit
-OCaml 4.14.4 compiler invariant. The
-[native compiler and OpenSSL refresh evidence](../../docs/implementation/retained-evidence/dependencies-20261019/native-toolchains/manifest.json),
-SHA-256 `123319f4a3241d7c916fa6f9e6374bd0743844055de530ae3dfeea69dd10a8eb`,
-binds the isolated build and unchanged-source consumer comparison: 216 expected
-proof objects, 334 identical extracted files and byte-identical assembly under
-the same Clang preprocessing configuration. Only OCaml 4.14.2 to 4.14.4 and
-dune 3.23.1 to 3.24.2 change in this closure. This local consumer check leaves
-Q39's separate whole-environment kernel acceptance open.
+The contained-compiler snapshot records OCaml 4.14.5 with an explicit
+compiler invariant. The [sealed compiler builds](../../docs/implementation/contained-compiler-port-decisions.md#q45-contained-compiler-candidate)
+reproduced its export and passed the complete VM kernel checks.
 
 **Qualified compatibility sources.** A reviewed recipe may select an immutable upstream commit or a checksummed release archive with bounded compatibility patches when no released package serves the locked toolchain. This applies beyond QuickChick. Its contract must name the affected consumer, unchanged semantic guarantees, exact package versions, source and patch digests, actual licence readings, stopping condition and retirement condition. A mutable branch, unrecorded patch or resolver-selected downgrade is refused. Preserve the locked prover and every dependency version unless the owner separately approves and qualifies a change; a library downgrade is not a shortcut around a compatibility failure. Keep trials in the assigned native lane and preserve shared switches byte for byte. Compile the complete selected closure under the consumer's existing settings, compare frozen elaborated readings where source semantics change, audit exact assumptions and run recursive kernel checks. A changed statement, definition or assumption returns to its owner. The affected hosted acceptance, fresh when required, must pass before exporting a production snapshot. A metadata-only build supplies no semantic or assumption acceptance. The [Sail support trial](sail-compatibility.md) is the first bounded non-QuickChick route.
 
-**Qualified QuickChick pins.** The table records the commits in
-[quickchick.lock](quickchick.lock). Each opam pin binds a package to a
-`git+URL#COMMIT` source. Import fails if the commit is unavailable.
-[quickchick.py](../vos/cli/quickchick.py) uses `PINS` for that snapshot.
-The separate [candidate recipe](#rocq-dependency-refresh) installs published
-releases of both QuickChick and Simple IO.
+**Qualified QuickChick releases.** The
+[retained comparison](../../docs/implementation/retained-evidence/out/instrument-ci/52224590044/artifacts/instrument-join-41b52483276dd34511fc2bfb47cef31d03b70a76/report.json),
+SHA-256 `a322acae9591dad5af147cf6266f73f8dabf87cfa568f467a4b56ce2437862fe`,
+records a fresh build, property checks and independent import. The
+[tracked export](quickchick.lock) and re-export have SHA-256
+`187b225dfe950b6154bfe3024a096d533938b6f7f32ccf76ee29ef6ca0958b81`.
+The base and both candidate runs decided the same 20 mutants with matching
+verdicts. QuickChick 2.2.1 and Simple IO 1.12.0 replace the former source
+pins. The switch retains released `coq-ext-lib` 0.13.2.
 
-When a published package admits the locked prover and builds with the other
-roots, replace its candidate pin and update the
-[license inventory](../../THIRD-PARTY.md#development-tools-contained-by-use).
-Update the table and `PINS` only when adopting a qualified hosted export.
-
-The recipe and snapshot take released `coq-ext-lib` 0.13.2, whose compiled
-sources match the former pin and whose published bounds admit Rocq 9.3.0. The
-[hosted qualification](https://github.com/symbiogenesis/FreeHold/actions/runs/37571154640)
-passes the clean recipe build, randomized property checks and import into a second
-fresh root at revision `1f11f2be8a5c44fb3600675bd03e620ef0102f81`. Its
-[retained report](../../docs/implementation/retained-evidence/out/instrument-ci/37571154640/artifacts/instrument-join-1f11f2be8a5c44fb3600675bd03e620ef0102f81/report.json),
-SHA-256 `9eceede2ed458b4ce5a2ea7a5906a9103d27a5b026fbfc825b5f3b129eada89f`, records the
-snapshot export, SHA-256 `91bf54af8abad50f2809f7a1797e4e8f84cd36653cc77c073681c6036e7cd7d0`,
-and the byte-identical re-export. The remaining commit pins are listed below.
-
-| Package | Upstream | Commit | Original constraint | Adoption requirement |
-| --- | --- | --- | --- | --- |
-| `coq-quickchick` | [QuickChick/QuickChick](https://github.com/QuickChick/QuickChick) | `3d4d6c0e9f72172a9f0b26db61c5496ec8e0f568` | QuickChick 2.2.0 requires the old Simple IO package, whose release caps Coq below 9.2. Rocq V9.3.0's CI overlay builds this commit, which adapts the plugin to [rocq#22207](https://github.com/rocq-prover/rocq/pull/22207)'s record syntax. | The hosted export of the candidate below |
-| `coq-simple-io` | [Lysxia/rocq-simple-io](https://github.com/Lysxia/rocq-simple-io) | `d035c0a85f0bde4ad56c31a9fa9ef3cb5e8d0f18` | Release 1.11.0 caps Coq below 9.2 and Dune below 3.22. Rocq's overlay selects this commit to permit the newer toolchain. | The hosted export using `rocq-simple-io` 1.12.0 |
-
-The qualified QuickChick snapshot uses Dune 3.23.1. Its MathComp dependency brings in
-`rocq-elpi` 3.5.1 through `rocq-hierarchy-builder`. That version of Elpi requires
-dune 3.13 or later and below 3.24.
+The [earlier ExtLib qualification](../../docs/implementation/retained-evidence/out/instrument-ci/37571154640/artifacts/instrument-join-1f11f2be8a5c44fb3600675bd03e620ef0102f81/report.json),
+SHA-256 `9eceede2ed458b4ce5a2ea7a5906a9103d27a5b026fbfc825b5f3b129eada89f`,
+records the clean build, property checks and independent import of
+0.13.2 with the former QuickChick and Simple IO pins.
 
 The Rupicola switch uses Rocq 9.2.1. The released lowering packages
 allow the solver to select Rocq 9.3.1, but Bedrock2 0.0.9 fails to compile
@@ -150,8 +144,9 @@ initialized root without running `opam init` (which would modify shell profiles)
 upgrading an older root format automatically. See [the CI guide](../ci/README.md) for
 invocation, placement, and environment setup. QuickChick's switch is built and checked
 only on [the instrument switch route](../ci/README.md#instrument-switch-route), and
-CertiRocq's only locally; the remaining experimental switches are imported manually into
-an initialized root.
+the [Wasm oracle route](../wasm-oracle/README.md#hosted-oracle-qualification)
+tests CertiRocq. Import the remaining experimental switches manually into an
+initialized root.
 
 ## Local switch installation
 
@@ -178,9 +173,8 @@ installing it. QuickChick builds, checks and lock exports belong to the
 
 The contained compiler has its own switch and source-containment boundary. Import
 `contained-compiler.lock` by the same create-and-import route, using the switch
-name in the table. The qualifying native switches are named `q39-port` and
-`q39-replay` in the private root
-`/root/build/lane-checklist-20261010-c/q39/opam-root`; the table gives the portable
+name in the table. The [private builds](../../docs/implementation/retained-evidence/q39/rocq-931-qualification-20261227/report.json)
+each use `contained-compiler` in a separate root. The table gives the portable
 project name for a fresh import. The export records released packages only and
 contains no compiler source. The [port decisions](../../docs/implementation/contained-compiler-port-decisions.md)
 record the rejected Rocq 9.1 pairing, bounded compatibility work, frozen comparison
@@ -213,7 +207,7 @@ published releases of its dependencies at the review date.
 The hosted recipe selects
 [QuickChick 2.2.1](https://github.com/rocq-prover/opam/blob/39ff49be3a18fbb4e1b482004f793b3d7c026a0d/released/packages/coq-quickchick/coq-quickchick.2.2.1/opam)
 and [Simple IO 1.12.0](https://github.com/rocq-prover/opam/blob/39ff49be3a18fbb4e1b482004f793b3d7c026a0d/released/packages/rocq-simple-io/rocq-simple-io.1.12.0/opam)
-in `verifiedos-quickchick-9.3.1-ocaml-5.4.1`. Simple IO needs Dune 3.23
+in `verifiedos-quickchick-9.3.1-ocaml-5.4.1-recipe`. Simple IO needs Dune 3.23
 or later and QuickChick needs Dune below 3.24. The solver accepted Dune
 3.23.1, Rocq 9.3.1, Stdlib 9.2.0 and the updated library versions in
 [the recipe](../vos/cli/quickchick.py). QuickChick 2.2.1 changes extraction of `Nat.sub`,
@@ -222,9 +216,10 @@ Simple IO propagates the universe state returned by
 `interp_constr`. Qualification must exercise polymorphic extraction and the
 existing property harness. [Selected licenses](../../THIRD-PARTY.md#development-tools-contained-by-use)
 
-Ordinary checks and provisioning require the qualified lock's commit.
-`--recipe` requires the published version. Focused controls must accept each
-source in its own mode and reject crossed sources before staging.
+The default installation imports the qualified export and restores its
+compiler invariant with `--no-action`. The `--recipe` mode resolves releases
+in a separate switch. Both check the release identities and reject source
+pins. Both exercise polymorphic extraction in the property harness.
 Candidate adoption requires a passing fresh build, property checks, independent
 import and seeded comparison against the qualified lock through the
 [hosted instrument route](../ci/README.md#instrument-switch-route).
@@ -275,13 +270,13 @@ matched an empty-switch import dry run at every installed version.
   the compatibility metapackage. A Stdlib list import passed `coqc` and
   VM-profile `coqchk` with no axioms.
 
-Adopt Sail and the proof gate together after the
-[Fiat-Crypto rebuild, re-emission and vector checks](../../docs/implementation/fiat-crypto-emission.md#reproduction-procedure)
-and Guest CI acceptance. The [emission manifest](../generated/fiat-crypto/manifest.json)
-and [Sail support qualification](sail-support-qualification.json) bind
-the exact SHA-256 of the historical `rocq.lock`. Refresh both identities
-and the Rocq and Dune reviews in
-[development-tools.json](../development-tools.json) with the accepted exports.
+Keep the proof and Sail snapshots together with the replay inputs.
+The [Fiat-Crypto rebuild and vector checks](../../docs/implementation/fiat-crypto-emission.md#reproduction-procedure)
+use the [replay export](rocq.lock). Its SHA-256 binds the
+[emission manifest](../generated/fiat-crypto/manifest.json) and
+[Sail support qualification](sail-support-qualification.json).
+Refresh these identities and the Rocq and Dune reviews in
+[development-tools.json](../development-tools.json) together.
 
 The [Guest staging check](../ci/opam_candidate.py#trial_exports) verifies
 the reviewed proof and Sail export digests before installation and again
@@ -289,7 +284,8 @@ at re-export. The replay base must contain exactly the proof packages plus
 the selected stdpp release. The [Sail support workflow](../../.github/workflows/sail-support-qualification.yml)
 uses that base for both the [support campaign](sail-compatibility.md#standalone-hosted-source-campaign)
 and an independent [Fiat-Crypto replay](../ci/fiat_qualification.py#build).
-Select `opam_candidate: true` on the same main revision as Guest CI.
+Select `opam_candidate: false` to revalidate production on the same main
+revision as cold Guest CI. Selecting `true` replays the reviewed trial.
 The replay uses a private native mount and runs as the runner user. It
 checks the pinned gitlinks, archives and license bytes, imports a fresh
 switch, compares exports before and after building the generator, repeats
@@ -302,19 +298,21 @@ checks the job output digest and verifies these files against the exact
 attempt, revision and selected lock. The candidate artifact also includes
 a [review patch](../ci/fiat_qualification.py#review_patch) for the proof,
 Sail and replay locks, expected prover, Sail support recipe and generated
-Fiat manifest. No job applies it. Match the patch to the independently
+Fiat manifest. Repeating the trial with the reviewed locks already adopted
+produces an empty patch. A partial adoption fails verification.
+No job applies the patch. Match its changes to the independently
 re-exported Guest locks. Complete the QuickChick, CertiRocq and contained
 compiler checks before adoption. Update the shared tool reviews and
 version-specific test and mutation fixtures with the qualified exports.
 Revalidate the settled production revision with Host CI, cold Guest CI
 and the support workflow with `opam_candidate: false`.
 
-**Qualification status as of 2026-12-27**
+**Qualification evidence**
 
 - The [Rocq 9.3.1 regression and resolver checks](../../docs/implementation/evidence/opam-20261224/rocq-regressions.md)
   passed on the candidate proof switch, including the cofixpoint, inductive-subtyping,
-  universe-checking and standalone alias-field cases. The opt-in Guest proofs lane
-  now [replays these checks](../ci/opam_candidate.py#regressions) after matching
+  universe-checking and standalone alias-field cases. The cold Guest proofs lane
+  [replays these checks](../ci/opam_candidate.py#regressions) after matching
   its switch export. It authenticates the source archive already in opam's
   download cache and checks the exact assumptions in both checker modes.
   The `rocq-regressions/` logs retain command outputs, fixture and tool digests
@@ -334,28 +332,22 @@ and the support workflow with `opam_candidate: false`.
   imported the lock into an empty opam root. Both switches reproduced the
   candidate export exactly. Both builds matched `qual-v2-1` on kernel roots,
   axiom names, source classifications and admissions. Every extracted OCaml
-  source and interface matched byte for byte. Adoption still requires full
-  consumer requalification, firmware restaging and hosted validation.
-- Rebuilding Fiat-Crypto under the unchanged
-  [candidate replay lock](../../docs/implementation/evidence/opam-20261224/rocq.lock)
-  (1,111.91 s, exit 0, generator SHA-256
-  `fcf6c9a1883fd1c43de419b44d97f2853462fd8232bbff7ccf387bb07d4f59fe`)
-  produced byte-identical raw field headers on repeated runs (`25519_32.h`:
-  `0600b8d461d3bf94199efced49097c7682623ed27a4c146d7dde103859338ef0`; `p256_32.h`:
-  `1cce0302f067c020553c06eae6547430bd6f1ff8d9198cd1258de2c8888ea0ca`). The
-  production manifest stays bound to `tools/opam/rocq.lock` until hosted adoption.
+  source and interface matched byte for byte. The [firmware rehearsal](../../docs/implementation/contained-compiler-port-decisions.md#firmware-restaging-rehearsal)
+  preserved the signed images. Production restaging and consumer validation
+  have separate receipts.
+- The [Fiat-Crypto replay](../../docs/implementation/fiat-crypto-emission.md#current-2026-12-24-emission-and-replay)
+  matched the replay export before and after the build, reproduced the
+  original header bytes on repeated emissions and passed the native vectors.
 - Opt-in `opam_candidate` runs select cold [Guest CI](../ci/README.md#q45-candidate-run),
   Sail support qualification and Fiat replay. The [QuickChick release recipe](../ci/README.md#instrument-switch-route)
   separately requires compiler-invariant restore, exact re-export and a
   20-mutant seeded comparison. [proofaudit.py](../vos/proofaudit.py) exercises Rocq's cofixpoint
   checks only on the regression-tested 9.3.1 pin while preserving refusal on
   9.3.0 and unknown versions.
-- Production snapshots remain unchanged pending hosted qualification.
 
 The [compiler provenance check](../vos/compiler_provenance.py) binds retained
-target receipts to the qualified lock's SHA-256. Keep that lock with the
-sealed compiler pair until the [candidate adoption checks](../../docs/implementation/contained-compiler-port-decisions.md#q45-contained-compiler-candidate)
-pass.
+target receipts to the qualified lock's SHA-256. Preserve each lock with
+its sealed compiler pair and corresponding consumer evidence.
 
 Rupicola and CertiRocq retain Dune 3.23.1 because their `rocq-runtime`
 packages require Dune below 3.24. CertiRocq's
@@ -369,15 +361,15 @@ released lowering-package refusals above remain applicable.
 
 [Q45-i](../../docs/implementation/completion-log.md#q45-i-separate-the-quickchick-candidate-recipe-from-the-qualified-lock)
 accepts candidate and qualified source separation. Q45-ii in [the plan](../../PLAN.md)
-owns native consumer checks, hosted qualification and lock adoption. Production
-snapshots retain their previously qualified versions until those checks pass.
+owns native consumer checks, hosted qualification and lock adoption.
+The CertiRocq producer stays on its qualified OCaml 4.14.4 export.
 
 ## Merged checker and printer improvements
 
 Rocq [PR 22609](https://github.com/rocq-prover/rocq/pull/22609),
 [PR 22611](https://github.com/rocq-prover/rocq/pull/22611) and
 [PR 22614](https://github.com/rocq-prover/rocq/pull/22614) are merged into `master`
-for milestone `9.4+rc1`. The proof switch still locks Rocq 9.3.0, which contains
+for milestone `9.4+rc1`. The proof switch locks Rocq 9.3.1, which contains
 none of these changes. Their [tracker entries](../../docs/implementation/upstream-prs.md)
 record the merge revisions and public checks. A qualified prover-lock move must
 precede relying on these improvements in production.

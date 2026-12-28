@@ -1,11 +1,14 @@
 # Sail support compatibility qualification
 
-The first bounded compatibility route selects the Sail 0.20.3 paired
+The first bounded compatibility trial selected the Sail 0.20.3 paired
 `rocq-sail-stdpp` 0.20.3 source at
 `e7b914cddc032e3676eebd87a808229828013e9c`, keeping Rocq 9.3.0,
 Stdlib 9.2.0, stdpp/bitvector 1.13.0, OCaml 5.4.1 and Dune 3.24.2.
-Its purpose is to remove artificial release waiting without downgrading the
-prover or reducing the canonical machine term's guarantees. The
+The [hosted campaign](#standalone-hosted-source-campaign) now uses
+the [replay lock](rocq.lock) with Rocq 9.3.1 and Dune 3.25.0. Its
+[qualification run](https://github.com/symbiogenesis/FreeHold/actions/runs/52224590044)
+tested this export with the reviewed compatibility patches and repeated
+the checks in an independent import. The
 [canonical-term record](../../docs/assurance/canonical-machine-term.md#routes-that-take-the-five-out)
 owns the distinct five-axiom removal and model emission obligations.
 

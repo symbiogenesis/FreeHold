@@ -31,7 +31,7 @@ MOUNTINFO = Path("/proc/self/mountinfo")
 OCAML_VERSION = "5.4.1"
 OPAM_LOCKS = Path(__file__).resolve().parents[1] / "opam"
 
-ROCQ_VERSION = "9.3.0"
+ROCQ_VERSION = "9.3.1"
 ROCQ_SWITCH = f"verifiedos-rocq-{ROCQ_VERSION}-ocaml-{OCAML_VERSION}"
 
 ROCQ_INSTALL: tuple[tuple[str, ...], ...] = (

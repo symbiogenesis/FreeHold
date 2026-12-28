@@ -100,6 +100,19 @@ def _release_import_restores_the_compiler() -> None:
     ensure(bootstrap.plan_build(release, "recipe", None)[1] == steps
            and len(bootstrap.plan_build(release, "install", export)[1]) == 2,
            "the fresh recipe and qualified import keep their own commands")
+    invariant = ["opam", "switch", "set-invariant", f"--switch={_SWITCH}",
+                 "--no-action", compiler, "-y"]
+    _, imported, _, flag = bootstrap.plan_build(
+        _decl(install=[*_INSTALL, invariant]), "install", export)
+    ensure(imported[1][3] == str(export) and imported[2:] == [invariant] and flag == "",
+           "the qualified import restores the same invariant on independent re-export")
+    for bad_steps in ([invariant, invariant], [invariant[:-1]], [[*invariant[:5], "ocaml", "-y"]]):
+        try:
+            bootstrap.plan_build(_decl(install=[*_INSTALL, *bad_steps]), "install", export)
+        except ValueError as error:
+            ensure("one exact OCaml compiler" in str(error), str(error))
+            continue
+        raise AssertionError(f"ambiguous or malformed invariant accepted: {bad_steps}")
     for flags in ([], ["--packages=ocaml"], [f"--packages={compiler}"] * 2):
         bad = _decl(recipe=[[*_RECIPE[0], *flags]], recipe_version="2.2.1")
         try:

@@ -1,0 +1,26 @@
+{
+  "files": {
+    "application.log": "cd259d236c6e2a7b7d50cd5ce5ab130252e47a13cebbe56fe3ed61b96bc93bc7",
+    "commands.json": "e109ec771b21b5c1d0542b2a6fd0cc86ab687b5a9e70c641c2c5bf62dde28cd9",
+    "consumers.json": "5fff4ce27e3b520f209d8502d2e848dc91ca10f5d42e226bf2a06af8e8c8b68c",
+    "producers.json": "484cb8dd395f1ddbbbbfb71296c1c6ff4a1b71f535ae045c56725e6975745833",
+    "switch.export": "632f52a832d91c7b44769ce0c3b768d640c9c2e99be3cb739f1ca4b3b66d7950",
+    "switch.json": "1299247006965f1acf710039fdfdee4bce323c52fee9b0cdc039ad9f0003f84f",
+    "timings.json": "91a1edaf8b740588ede99bca36cc53732ff690a5804d56dbf56680f12b48f368",
+    "vectors/mask-mutant/host.json": "0881af326f28d22e62520b1381c199b45c529a889307cf2647f4df96e123e7e8",
+    "vectors/mask-mutant/wasmtime.json": "0881af326f28d22e62520b1381c199b45c529a889307cf2647f4df96e123e7e8",
+    "vectors/population.json": "edd034d4035a3e4b65ee08d5371bf353de5c3d62d022ab6cbd98cf6028141b7f",
+    "vectors/positive/host.json": "c602d435f0d16d40915399f864807b4bc434ffa797b1609f9bdd5b3b4a07757a",
+    "vectors/positive/wasmtime.json": "c602d435f0d16d40915399f864807b4bc434ffa797b1609f9bdd5b3b4a07757a",
+    "vectors/producer/identity.json": "5d7759c43fc656acc35384b6943fbd08b24dc76137ff5cd0e0ed74182da85857",
+    "vectors/result.json": "f1aa33f7c816265032e07e2764b28b7fde39fdd0b9a51bac4280001e542bf198",
+    "vectors/steps.json": "708c2d75d90fdeadb81760eb277f17bb5afab8a3a169b9d7aa7919d80d2471b3",
+    "vectors/wasmtime-controls.stdout": "738eb47e05676fb0d75967dea52a7c3df06c17361566cfe2348e3ebdd3e13c1d"
+  },
+  "machine": "aarch64",
+  "revision": "41b52483276dd34511fc2bfb47cef31d03b70a76",
+  "run_attempt": 1,
+  "run_url": "https://github.com/symbiogenesis/FreeHold/actions/runs/52224590044",
+  "schema": 2,
+  "stage": "qualified"
+}

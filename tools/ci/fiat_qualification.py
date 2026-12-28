@@ -181,6 +181,11 @@ def review_patch(upload: Path, lock: Path) -> bytes:
     if old["path"] != fiat.PROOF_LOCK or recipe.read_bytes().count(previous) != 1:
         raise ValueError("review the changed Sail support lock binding")
     changes = opam_candidate.replacements(ROOT)
+    if not changes:
+        # Replaying an adopted lock cannot propose new production generator provenance.
+        if previous != receipts.digest(lock).encode():
+            raise ValueError("the production replay lock differs from the reviewed export")
+        return b""
     changes[ROOT / fiat.PROOF_LOCK] = lock.read_bytes()
     changes[ROOT / fiat.MANIFEST] = (upload / "manifest.json").read_bytes()
     changes[recipe] = recipe.read_bytes().replace(previous, receipts.digest(lock).encode())

@@ -11,7 +11,6 @@ from pathlib import Path
 from typing import Any, Final, cast
 
 from vos import (
-    compiler_provenance,
     composition_packet,
     copy_envelope,
     copy_q25bb_client,
@@ -2636,7 +2635,7 @@ def _verify_copy_target_replay(
     try:
         copy_q25bb_client.validate_bundle(
             report, envelope, controls, parity,
-            expected_revision=artifact_revision, compiler_lock=root / compiler_provenance.LOCK,
+            expected_revision=artifact_revision, root=root,
         )
     except (OSError, ValueError, KeyError, TypeError) as error:
         raise ReadinessError(f"q25bb retained target replay: {error}") from error

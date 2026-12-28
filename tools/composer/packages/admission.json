@@ -152,7 +152,7 @@
     },
     {
       "path": "tools/vos/proofenv.py",
-      "sha256": "fdfcb69c347acc4b39e0f4ce27bb47eb407854c8c6bafee7150b9d912ca93b4a"
+      "sha256": "6e298b647f814381f9127152bcd8dc1e2a76181f264de9c8b74c0baa11e0c92d"
     },
     {
       "path": "tools/vos/prooflex.py",

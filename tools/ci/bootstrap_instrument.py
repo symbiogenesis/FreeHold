@@ -132,6 +132,14 @@ def plan_build(decl: dict[str, object], build: str,
         return name, steps, switch, flag
     form = [["opam", "switch", "create", switch, REPOS, "--empty", "--no-switch", "-y"],
             ["opam", "switch", "import", str(imported), f"--switch={switch}", "-y"]]
+    invariants = [step for step in steps if step[:3] == ["opam", "switch", "set-invariant"]]
+    if build == "install" and invariants:
+        if (len(invariants) != 1 or len(invariants[0]) != 7
+                or invariants[0][3:5] != [f"--switch={switch}", "--no-action"]
+                or not re.fullmatch(r"ocaml-base-compiler\.\d+\.\d+\.\d+", invariants[0][5])
+                or invariants[0][-1] != "-y"):
+            raise ValueError("the release import must restore one exact OCaml compiler invariant")
+        form.append(invariants[0])
     if build == "recipe" and decl.get("recipe_version") is not None:
         # Imports into an empty switch lose the compiler invariant. Restore
         # only the metadata so the solver cannot change the imported closure.

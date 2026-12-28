@@ -1010,7 +1010,7 @@ A defect this repository's own work introduced and the same item closed is a `me
 
 **F-486** upstream-defect: `rocqchk` 9.2.0 raises an "Incompatible resolver roots" anomaly checking VST 2.17's `VST.floyd.SeparationLogicAsLogicSoundness`, which every Verifiable C client loads, so the gate reads no summary for any Floyd client over either CompCert route
 · Raised: Q35e
-· Disposition: open for release adoption and VST requalification. The [9.3.1 candidate](../implementation/evidence/opam-20261224/rocq-regressions.md#freehold-resolver-tests) passes the standalone cases. The locked 9.3.0 checker remains affected. [Q35h's record](checker-resolver-anomaly.md#disposition)
+· Disposition: open for VST requalification. The [9.3.1 checker](../implementation/evidence/opam-20261224/rocq-regressions.md#freehold-resolver-tests) passes the standalone cases. The earlier 9.3.0 checker remains affected. [Q35h's record](checker-resolver-anomaly.md#disposition)
 
 **F-487** owed-act: the kernel checker's summary names checked fields of alias-sealed and functor-sealed modules as axioms, 204 fields of VST's `Share` and `R` in the recursively checked `SequentialClight` closure, and no rule decides whether the gate covers them by the same run's checking evidence or an R-05-164 amendment enumerates them
 · Raised: Q35e
@@ -1625,13 +1625,13 @@ A defect this repository's own work introduced and the same item closed is a `me
 · Raised: Q38l
 · Disposition: standing, such a run deciding no verdict and costing only runner time
 
-**F-565** upstream-defect: the locked proof switch's Rocq 9.3.0 carries the cofixpoint guard-checker inconsistencies #22386 and #22389, which Rocq's critical-bug list reports fixed in V9.3
+**F-565** upstream-defect: the previous proof switch's Rocq 9.3.0 carries the cofixpoint guard-checker inconsistencies #22386 and #22389, which Rocq's critical-bug list reports fixed in V9.3
 · Raised: Q39
-· Disposition: standing until the proof lock adopts a release carrying #22388 and #22392. The [9.3.1 candidate](../implementation/evidence/opam-20261224/rocq-regressions.md#release-tests) passes both regressions. The proof audit continues to refuse coinductive types and cofixpoints.
+· Disposition: closed by #22388 and #22392 in the proof lock. [Rocq 9.3.1](../implementation/evidence/opam-20261224/rocq-regressions.md#release-tests) passes both regressions. The proof audit retains the cofixpoint guard on other versions. Production revalidation belongs to Q45-ii.
 
-**F-525** upstream-defect: the locked proof switch's Rocq 9.3.0 carries #22387, module subtyping of inductives whose constructor types differ in let-ins, which Rocq's critical-bug list reports fixed in 9.2.0 and 9.3
+**F-525** upstream-defect: the previous proof switch's Rocq 9.3.0 carries #22387, module subtyping of inductives whose constructor types differ in let-ins, which Rocq's critical-bug list reports fixed in 9.2.0 and 9.3
 · Raised: Q39
-· Disposition: standing, covered by the proof audit's refusal of functors and module signatures in authored sources. The [9.3.1 candidate](../implementation/evidence/opam-20261224/rocq-regressions.md#release-tests) passes the module-subtyping regressions.
+· Disposition: closed by #22394 in the proof lock. The proof audit still refuses functors and module signatures in authored sources. [Rocq 9.3.1](../implementation/evidence/opam-20261224/rocq-regressions.md#release-tests) passes the module-subtyping regressions.
 
 **F-784** measurement: OpenTitan AST's pinned secondary partition ties detector pairs inactive, and its software-selected sensor/alert policy supplies no FreeHold physical detector or immutable fail-stop qualification
 · Raised: Q41

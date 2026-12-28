@@ -263,9 +263,13 @@ def _check_preprocessed_headers(unit: Path, source: Path, allowed: set[Path]) ->
 
 def lower(root: Path, prepared: Path, output: Path, compiler: Path) -> dict[str, object]:
     """Lower the complete prepared unit and adapters without selecting an installed layout."""
+    return _lower(root, prepared, output, compiler, lock=root.resolve() / compiler_provenance.LOCK)
+
+
+def _lower(root: Path, prepared: Path, output: Path, compiler: Path, *, lock: Path) -> dict[str, object]:
+    """Share the lowering with the replay of the sealed copy handoff."""
     root, output, compiler = root.resolve(), output.absolute(), compiler.resolve(strict=True)
     captured, paths, source_record, outputs = _checked_sources_detail(root, prepared)
-    lock = root / compiler_provenance.LOCK
     provenance, provenance_files = compiler_provenance.read(compiler, lock=lock)
     arguments, inputs = _target_inputs(compiler)
     table = root / dialect.TABLE_PATH

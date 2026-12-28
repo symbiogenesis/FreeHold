@@ -6,7 +6,7 @@ Rocq 9.3.0 introduced four syntax forms rejected by earlier releases:
 - record completion with `with` (`{| base with ... |}`, `rocq#22207`)
 - `&` and `of` binders (`rocq#21611`)
 
-While the proof gate uses Rocq 9.3.0, several secondary instruments (`INSTRUMENTS`, such
+While the proof gate uses Rocq 9.3, several secondary instruments (`INSTRUMENTS`, such
 as the CertiRocq Wasm oracle and Rupicola lowering) compile harnesses and proof sources
 under older opam switches. `K-104`:
 1. Verifies that every `tools/vos/` module calling [`prover`](../gallina.py#prover) is
@@ -102,7 +102,8 @@ INSTRUMENTS: tuple[Instrument, ...] = (
                support=True, whole=True),
     Instrument("quickchick properties", "tools/vos/cli/quickchick.py",
                gallina.QUICKCHICK_SWITCH, gallina.QUICKCHICK_ROCQ_VERSION,
-               (f"{RIG}/{gallina.RANDOMIZED}", f"{RIG}/{gallina.EXHAUSTIVE}")),
+               (f"{RIG}/{gallina.RANDOMIZED}", f"{RIG}/{gallina.EXHAUSTIVE}",
+                f"{RIG}/{gallina.RELEASE_EXTRACTION}")),
     # `seed coq --quickchick` runs in the switch quickchick.py's holder chooses, which
     # holds the QuickChick there as `quickchick check` does. It compiles Properties.v's
     # closure alone, the walk harness beside it, a subject outside that closure refused,
@@ -111,7 +112,6 @@ INSTRUMENTS: tuple[Instrument, ...] = (
                gallina.QUICKCHICK_SWITCH, gallina.QUICKCHICK_ROCQ_VERSION,
                (f"{RIG}/{gallina.RANDOMIZED}", f"{RIG}/{gallina.EXHAUSTIVE}"),
                support=True),
-    # The candidate properties run also checks the release's own extraction.
     Instrument("quickchick properties --recipe", "tools/vos/cli/quickchick.py",
                gallina.QUICKCHICK_RECIPE_SWITCH, gallina.QUICKCHICK_RECIPE_ROCQ_VERSION,
                (f"{RIG}/{gallina.RANDOMIZED}", f"{RIG}/{gallina.EXHAUSTIVE}",

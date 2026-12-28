@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Stage and verify the Q45 trial in a disposable Guest CI checkout."""
+"""Stage the reviewed Q45 trial and verify cold Guest CI installations."""
 
 import argparse
 import io
@@ -33,29 +33,39 @@ BUGS = (15842, 22287, 22386, 22387, 22389, 22424, 22510, 22555, 22645)
 EXPECTED_AXIOMS = {15842: ["bug_15842.DONTFAIL.id"], 22510: ["bug_22510.prop_ext"]}
 
 
-def trial_exports(root: Path) -> dict[str, bytes]:
+def trial_exports(root: Path, *, candidate: bool = True) -> dict[str, bytes]:
     """Bind the two reviewed exports and require the same base for replay consumers."""
     from ci import sail_support_route as support
     from vos import compiler_component, receipts
 
-    exports = {name: (root / CANDIDATES / name).read_bytes() for name in LOCKS.values()}
+    owner = CANDIDATES if candidate else Path("tools/opam")
+    exports = {name: (root / owner / name).read_bytes() for name in LOCKS.values()}
     if {name: receipts.digest_bytes(data) for name, data in exports.items()} != TRIAL_SHA256:
-        raise ValueError("candidate opam exports differ from the reviewed locks")
-    replay = support.asset(root, support.CANDIDATE_LOCK).read_text(encoding="utf-8")
+        raise ValueError("opam exports differ from the reviewed locks")
+    lock = support.CANDIDATE_LOCK
+    if not candidate:
+        lock = lock | {"path": "tools/opam/rocq.lock"}
+    replay = support.asset(root, lock).read_text(encoding="utf-8")
     proof = compiler_component.installed(exports[LOCKS["rocq"]].decode())
     if set(compiler_component.installed(replay)) != {*proof, "rocq-stdpp.1.13.0"}:
-        raise ValueError("the candidate replay base differs from the proof switch plus stdpp")
+        raise ValueError("the replay base differs from the proof switch plus stdpp")
     return exports
 
 
 def replacements(root: Path) -> dict[Path, bytes]:
     """Review exactly the snapshots and expected prover the runner would use."""
     source = (root / PIN).read_bytes()
+    exports = trial_exports(root)
+    reviewed = f'\nROCQ_VERSION = "{VERSION}"\n'.encode()
+    if source.count(reviewed) == 1:
+        # A replay after adoption must never repair a partially promoted checkout.
+        trial_exports(root, candidate=False)
+        return {}
     old = b'\nROCQ_VERSION = "9.3.0"\n'
     if source.count(old) != 1:
         raise ValueError("the production Rocq pin has moved, review the trial")
-    changes = {root / PIN: source.replace(old, f'\nROCQ_VERSION = "{VERSION}"\n'.encode())}
-    for name, candidate in trial_exports(root).items():
+    changes = {root / PIN: source.replace(old, reviewed)}
+    for name, candidate in exports.items():
         destination = root / "tools/opam" / name
         if not candidate or candidate == destination.read_bytes():
             raise ValueError(f"{name} needs a distinct candidate export")
@@ -145,9 +155,10 @@ def verify(root: Path, guest: Path, selected: list[str]) -> None:
     if (record["rocq"] != VERSION
             or record["exit_code"] != 0 or record["toolchains"] != selected
             or record["source_revision"] != os.environ["GUEST_REVISION"]):
-        raise ValueError("candidate bootstrap differs from the requested prover, tools or revision")
+        raise ValueError("cold bootstrap differs from the requested prover, tools or revision")
     snapshots = {}
-    exports = trial_exports(root)
+    candidate = os.environ["GUEST_OPAM_CANDIDATE"] == "true"
+    exports = trial_exports(root, candidate=candidate)
     for name, switch in (("rocq", env.ROCQ_SWITCH), ("sail", env.SAIL_SWITCH)):
         if name not in selected:
             continue
@@ -169,24 +180,27 @@ def verify(root: Path, guest: Path, selected: list[str]) -> None:
             raise ValueError(f"imported {switch} differs from {filename}")
         snapshots[name] = receipts.digest(output)
     if not snapshots or snapshots != record["snapshots"]:
-        raise ValueError("bootstrap did not consume the candidate exports")
-    diff = subprocess.check_output(["git", "diff", "HEAD", "--", PIN, "tools/opam"], cwd=root)
-    with atomic_path(logs / "opam-candidate.patch") as pending:
-        pending.write_bytes(diff)
+        raise ValueError("bootstrap did not consume the reviewed exports")
+    if candidate:
+        diff = subprocess.check_output(["git", "diff", "HEAD", "--", PIN, "tools/opam"], cwd=root)
+        with atomic_path(logs / "opam-candidate.patch") as pending:
+            pending.write_bytes(diff)
     if selected == ["rocq"]:
         regressions(root, guest, guest / OPAM_ROOTS["rocq"], env.ROCQ_SWITCH)
 
 
 def main() -> None:
     require_supported(ROOT)
+    trial = os.environ.get("GUEST_OPAM_CANDIDATE")
+    event = os.environ.get("GITHUB_EVENT_NAME")
     if (os.environ.get("GITHUB_ACTIONS") != "true" or os.environ.get("GUEST_COLD") != "true"
-            or os.environ.get("GITHUB_EVENT_NAME") != "workflow_dispatch"
+            or trial not in {"true", "false"}
+            or not (event == "workflow_dispatch" or (event == "schedule" and trial == "false"))
             or os.environ.get("GITHUB_REF") != "refs/heads/main"
-            or os.environ.get("GUEST_OPAM_CANDIDATE") != "true"
             or Path(os.environ["GITHUB_WORKSPACE"]).resolve() != ROOT):
-        raise SystemExit("the opam trial requires a cold manual Guest CI checkout on main")
+        raise SystemExit("opam verification requires a cold Guest CI checkout on main")
     match sys.argv[1:]:
-        case ["stage"]:
+        case ["stage"] if trial == "true":
             # Never cache the production version while preparing a same-size
             # source replacement for the next interpreter on this runner.
             sys.dont_write_bytecode = True

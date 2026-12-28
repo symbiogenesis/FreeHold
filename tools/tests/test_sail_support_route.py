@@ -93,6 +93,9 @@ def opam_candidate_selection() -> None:
            and selected["base_lock"]["path"] == "docs/implementation/evidence/opam-20261224/rocq.lock",
            "the candidate replaces only the base export, preserving probes, patches and frozen readings")
     expected = route.expected_closure(side, selected)
+    ensure(route.expected_closure(side, default) == expected
+           and default["base_lock"]["sha256"] == route.CANDIDATE_LOCK["sha256"],
+           "production must consume the reviewed replay export")
     ensure(expected["rocq-core"] == "9.3.1" and expected["rocq-stdpp"] == "1.13.0"
            and expected["dune"] == "3.25.0", "candidate must use the reviewed replay closure")
     with patch.dict(route.CANDIDATE_LOCK, {"sha256": "0" * 64}):
