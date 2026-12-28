@@ -245,6 +245,23 @@ def _oracle_agrees_with_the_case_table() -> None:
 # --- captures --------------------------------------------------------------------------
 
 
+def _release_clock() -> None:
+    """Check timing margins and keep four missed pets a hard failure."""
+    f = bc.facts(ROOT)
+    periods = target.periods(f)
+    inputs = _inputs(f)
+    # [Hosted R1 observations](https://github.com/symbiogenesis/FreeHold/actions/runs/52252814803)
+    # are elapsed-time samples only. A new release must still show an actual accepted pet.
+    for case, ticks in (("cold-boot", 692), ("recovery-latched", 545), ("revert-past-bound", 654)):
+        elapsed_ns = ticks * 160_000_000
+        ensure(f.early * periods["boot"] <= elapsed_ns <= f.late * periods["boot"],
+               f"{case} lies outside the boot watchdog window")
+        owed = bc.boot_capture(f, bc.plan(f, bc.SPECS[case], inputs))
+        missed = _satisfy(owed, {**_RELEASED, "pets_accepted": 0, "pets_skipped": 4, "ticks_at_end": ticks})
+        problems, _ = bc.compare("R1", owed, missed)
+        ensure(any("pets_accepted" in problem for problem in problems), f"{case} released without a pet")
+
+
 def _captures_are_held_exactly() -> None:
     f = bc.facts(ROOT)
     inputs = _inputs(f)
@@ -1294,6 +1311,7 @@ def cases() -> list[Case]:
             Case("records follow the contract's tables", _records_follow_the_contract),
             Case("selection and counting follow section 9.6", _selection_and_counting),
             Case("the oracle agrees with the case table", _oracle_agrees_with_the_case_table),
+            Case("boot clock covers the hosted samples and still requires a pet", _release_clock),
             Case("captures are held exactly, silent fields named", _captures_are_held_exactly),
             Case("endings are section 9.2's and nothing else", _endings_are_section_9_2s),
             Case("runs decide their captures and programs", _runs_decide_their_captures),

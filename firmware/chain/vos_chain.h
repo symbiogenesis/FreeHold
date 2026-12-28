@@ -142,7 +142,7 @@
 
 // The external slow clock's host period for each run kind (section 9.10), in
 // nanoseconds per tick: an emulation fact handed to `--rot-slow-clock-ns`.
-#define VOS_CHAIN_SLOW_CLOCK_BOOT_NS 160000000u
+#define VOS_CHAIN_SLOW_CLOCK_BOOT_NS 32000000u
 #define VOS_CHAIN_SLOW_CLOCK_WATCHDOG_NS 1000000u
 // The instruction limit of the detached-clock control run.
 #define VOS_CHAIN_CONTROL_INST_LIMIT 50000000u
