@@ -2084,7 +2084,7 @@ A defect this repository's own work introduced and the same item closed is a `me
 
 **F-111** method: a window that refuses and a window that is absent are different facts, and only the first can be stated by claiming the address
 · Raised: M0.16
-· Disposition: standing, an unclaimed address falling through to memory and reading as zero, which is silence rather than refusal
+· Disposition: standing. A device can refuse a request within its aperture. The [unclaimed IO route](../hardware/platform-device-contracts.md#unclaimed-io-and-the-attested-device-tree) rejects reads in the gaps above the sequencer and watchdog during decode. Both cases raise a load access fault with the requested address in `mtval`.
 
 **F-112** measurement: refresh and discharge are modeled differently on purpose, only one of them having architectural content to execute
 · Raised: M0.16
