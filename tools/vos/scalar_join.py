@@ -997,7 +997,16 @@ def run(root: Path, out: Path, ccomp: Path, arguments: list[str], simulator: Pat
     receipts.write(out / "report.json", {"ok": False, "status": "incomplete",
                                        "generated_manifest": generated_manifest})
     try:
-        provenance, provenance_files = compiler_provenance.read(ccomp)
+        # Only the development probe can replay the retained Q39 producer.
+        # Complete target runs always require the active lock.
+        replay = (focused_simulator_root is not None
+                  and receipts.digest(ccomp) == compiler_provenance.Q39_COMPILER_SHA256)
+        if replay:
+            provenance, provenance_files = compiler_provenance.read(ccomp, compiler_provenance.q39_lock(root))
+            if provenance["compiler_sha256"] != compiler_provenance.Q39_COMPILER_SHA256:
+                raise ValueError("retained Q39 compiler changed during qualification")
+        else:
+            provenance, provenance_files = compiler_provenance.read(ccomp)
     except (OSError, ValueError, TypeError) as error:
         receipts.write(out / "report.json", {"status": "refused", "ok": False,
             "stage": "compiler-provenance", "reason": str(error),
@@ -1006,6 +1015,8 @@ def run(root: Path, out: Path, ccomp: Path, arguments: list[str], simulator: Pat
         raise
     inputs, model = receipts.inputs(root, *INPUTS), receipts.inputs(root, "model")
     external = {"compiler": receipts.digest(ccomp), "simulator": receipts.digest(simulator)}
+    if external["compiler"] != provenance["compiler_sha256"]:
+        raise ValueError("compiler changed after qualification")
     model_receipt = model_build_receipt.capture(build_receipt)
     external["build_receipt"] = model_receipt.sha256
     private = compiler_inputs(arguments)

@@ -493,6 +493,32 @@ def locked_producer_refusal() -> None:
                "preflight refusal invented target execution or lost the selected mode")
 
 
+def retained_compiler_selection() -> None:
+    with tempfile.TemporaryDirectory() as temporary:
+        root = Path(temporary)
+        compiler = compiler_fixture.create(root)
+        provenance = scalar_join.compiler_provenance
+        retained = root / provenance.Q39_LOCK
+        for focused, exact in ((False, True), (True, True), (True, False)):
+            identity = scalar_join.receipts.digest(compiler) if exact else "0" * 64
+            with (patch.object(provenance, "Q39_COMPILER_SHA256", identity),
+                  patch.object(provenance, "q39_lock", return_value=retained) as select,
+                  patch.object(provenance, "read", side_effect=ValueError("test refusal")) as read):
+                try:
+                    scalar_join.run(root, root / "out", compiler, [], root / "sim", root / "receipt",
+                                    image_manifest=True, focused_simulator_root=root if focused else None)
+                except ValueError as error:
+                    ensure(str(error) == "test refusal", "wrong compiler refusal")
+                else:
+                    raise AssertionError("compiler refusal did not stop execution")
+                if focused and exact:
+                    select.assert_called_once_with(root)
+                    read.assert_called_once_with(compiler, retained)
+                else:
+                    select.assert_not_called()
+                    read.assert_called_once_with(compiler)
+
+
 def joined_boot_observer() -> None:
     """Exercise the real streaming boot observer and joined receipt on scripted processes."""
     for scenario in ("normal", "stale", "incomplete", "manifest-write", "unexpected-copy",
@@ -711,6 +737,7 @@ def cases() -> list[Case]:
             Case("ordinary scalar comparison keeps its manifest", lambda: generated_pipeline(False)),
             Case("joined manifest compile and execution drift refuse", generated_drift),
             Case("joined locked compiler refusal precedes target compilation", locked_producer_refusal),
+            Case("only focused replay of the exact Q39 compiler selects the retained lock", retained_compiler_selection),
             Case("copy recovery requires exact interrupted and fresh transfers", interrupted_trace_controls),
             Case("joined manifest, image and assembly drift block launch", image_launch_controls),
             Case("focused recovery binds the shared producer without promoting its verdict", focused_producer),
