@@ -1253,7 +1253,10 @@ def validate_native_qualification(artifact_root: Path, side: Path, revision: str
         # Keep each complete native graph and every derived row in this call's
         # scope, so the next dataset is parsed only after these references die.
         searches = load(artifact_root / (prefix + "-search.json"))
-        readings = load(artifact_root / (prefix + "-readings.json"))
+        raw_readings = load(artifact_root / (prefix + "-readings.json"))
+        if not all(isinstance(reading, str) for reading in raw_readings.values()):
+            raise ValueError("retained Print readings must be strings")
+        readings = cast("dict[str, str]", raw_readings)
         metadata = replay_census_output(commands[prefix + "-native-census"], streams[prefix + "-native-census"][0],
             artifact_root, PurePosixPath(opam["root"]).parent, prefix)
         check_query(prefix + "-native-census",

@@ -621,15 +621,15 @@ def _path_key(path: dict[str, Any]) -> _PathKey:
         labels.append(path["label"])
         path = path["parent"]
     if path["tag"] == "MPfile":
-        return tuple(path["directory_reversed"]), None, tuple(labels)
+        return tuple(cast("list[str]", path["directory_reversed"])), None, tuple(labels)
     identifier = path["identifier"]
     # Keep the canonical JSON distinction between integer and integral float stamps.
-    bound = (identifier["id"], _key(identifier["stamp"]))
-    return tuple(identifier["directory_reversed"]), bound, tuple(labels)
+    bound = (cast("str", identifier["id"]), _key(identifier["stamp"]))
+    return tuple(cast("list[str]", identifier["directory_reversed"])), bound, tuple(labels)
 
 
 def _kernel_key(kernel: dict[str, Any]) -> _KernelKey:
-    return _path_key(kernel["path"]), kernel["label"]
+    return _path_key(kernel["path"]), cast("str", kernel["label"])
 
 
 def _native_semantics(value: dict[str, Any]) -> tuple[set[_PathKey], set[_KernelKey], list[dict[str, Any]]]:
@@ -1343,9 +1343,8 @@ def _read_census(metadata: object, searches: dict[str, str], readings: _Readings
     try:
         value = validate_schema(metadata)
         targets = _reading_targets(value)
-        if callable(readings):
-            readings = readings(targets.copy())
-        return _census(value, searches, readings, targets=targets, expected_modules=expected_modules), readings
+        resolved = readings if isinstance(readings, dict) else readings(targets.copy())
+        return _census(value, searches, resolved, targets=targets, expected_modules=expected_modules), resolved
     except (KeyError, IndexError, TypeError, RecursionError) as error:
         raise CensusError("incomplete or unsupported native census graph") from error
 
