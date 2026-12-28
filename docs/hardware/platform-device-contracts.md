@@ -236,13 +236,14 @@ accesses and delayed response acceptance. The shim grants a write before
 the device effect and exposes only EXOKAY comparisons on its client side.
 The test checks the B and R response codes directly. The
 [live core trial](core-port-contract.md#scheduled-stores-and-platform-devices)
-waits for successful device writes before retirement and checks that a
-denied bitmap write stalls. The pipeline still needs to deliver bus faults.
+waits for successful device writes before retirement. It checks a
+denied bitmap write and [data access faults](core-port-contract.md#data-access-faults)
+on UART register and unclaimed IO accesses.
 
 These simulations supply the access decisions and service slots. They
-leave the actual pipeline and cache substitution, second-class memory,
-authenticated DTB loading, integrated reset, shared fabric ordering,
-error delivery and commit comparison to the core and SoC joins.
+leave second-class memory, authenticated DTB loading, integrated reset,
+shared fabric ordering, late buffered-store errors and full corpus
+comparison to the core and SoC joins.
 
 ## Mapped revocation and load filter
 
