@@ -40,8 +40,10 @@ independent cold campaign.
 ## Combined dependency qualification
 
 After publishing the intended revision on `main`, run
-[dependency-qualification](../../.github/workflows/dependency-qualification.yml)
-on that branch. Select the Linux architecture of the private compiler host.
+[Dependency checks](../../.github/workflows/dependency-qualification.yml)
+on that branch with `task` set to `qualification`. The weekly schedule and the
+manual `advisories` task run only the [advisory report](../README.md#release-assembly-and-dependency-advisories).
+For qualification, select the Linux architecture of the private compiler host.
 Use `arm64` for the retained Q45 compiler. The Wasm jobs always cover Linux
 ARM64 and x64. The workflow takes the dispatched commit and its first parent
 and requires an unchanged qualified QuickChick lock between them. Use

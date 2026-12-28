@@ -1144,8 +1144,9 @@ file hashes in the [release tool](vos/cli/release.py#_validate_sbom) and run
 `python tools/run.py test --only test_release`. Actual proof acceptance
 remains with the proof gate.
 
-The [dependency advisory workflow](../.github/workflows/dependency-advisories.yml)
-queries OSV from `main` weekly and on user dispatch. Its JSON report binds
+[Dependency checks](../.github/workflows/dependency-qualification.yml)
+queries OSV from `main` weekly. To request the same report manually,
+select `advisories` on `main`. Its JSON report binds
 results to the lock or selected commit that supplied each identity. It covers
 the locked Python, Cargo and opam populations, the CycloneDX schema commit,
 tracked upstream gitlinks, reviewed actions and hooks, standalone tool releases,

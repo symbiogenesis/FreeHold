@@ -1,11 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-name: dependency-qualification
-run-name: dependency-qualification:${{ github.sha }}
+name: Dependency checks
+run-name: dependency-${{ inputs.task || 'advisories' }}:${{ github.sha }}
 on:
+  schedule:
+    - cron: '37 5 * * 2'
   workflow_dispatch:
     inputs:
+      task:
+        description: Run full qualification or query dependency advisories
+        type: choice
+        options: [qualification, advisories]
+        default: qualification
       architecture:
-        description: Linux machine that will run the private compiler comparison
+        description: Qualification only. Linux architecture for the private compiler comparison
         type: choice
         options: [arm64, x64]
         default: arm64
@@ -13,7 +20,34 @@ permissions:
   contents: read
 
 jobs:
+  advisories:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || inputs.task == 'advisories')
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: tools/pyproject.toml
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version-file: tools/pyproject.toml
+          enable-cache: false
+      - name: Query exact locked identities
+        run: python3 tools/run.py dependency-audit --query --runner-packages --out out/dependency-advisories.json
+      - name: Retain the advisory report
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dependency-advisories
+          path: out/dependency-advisories.json
+          if-no-files-found: error
+          overwrite: true
+
   plan:
+    if: github.event_name == 'workflow_dispatch' && inputs.task == 'qualification'
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     outputs:
