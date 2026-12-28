@@ -242,6 +242,28 @@ the re-export on that architecture. A different resolution fails qualification.
 The standalone `--replay-candidate` command still reads the completed build.
 An independent amd64 Docker job builds the qualified image and runs the demo.
 
+The hosted builds use a [GNU Make fragment](certirocq.mk) for CertiRocq
+alone. The [bootstrap](../ci/bootstrap_oracle.py#native) adds package-specific
+opam wrappers for the installation and removes them before export. The
+generated proof build uses opam's worker budget. Both extraction scripts
+write to the same directory at first, so the vanilla extraction waits for
+the other one. With two or more workers, the compiler and checker bootstraps
+run side by side. Each keeps its internal build order.
+
+Installation regenerates the compiler C. A private ccache in that package's
+build directory can serve identical compilations within the same installation.
+It checks compiler bytes and runs the preprocessor again to pick up changed
+headers. No job restores a previous build. The Docker build receives the
+same Make fragment in its authenticated input archive.
+
+To compare the original CertiRocq build schedule, select `stock_certirocq`
+on manual dispatch. This disables the Make fragment and its C cache for
+both native and Docker jobs. Each native artifact includes `opam-*.json`
+with opam's per-package durations. The switch receipt records the job count
+and the fragment digest when enabled. Compare build and install times for
+`rocq-certirocq` separately from the full step times. Results from different
+runners are diagnostic. [Performance acceptance](../performance.md#scope-and-acceptance)
+
 The [native checks](../ci/wasm_oracle_qualification.py#consumers) compile the
 local proof closure, demo, IPC and widened-mask control in each switch.
 Kernel conversion checks the expected Booleans and population size. Node and
@@ -250,6 +272,9 @@ status. A trap with exit 1 cannot stand in for `false`. The driver records
 each local constant’s type and requires `Print Assumptions` to report it
 closed under the global context. Recursive `coqchk -silent -o` checks the
 roots without admissions and reports dependency axioms separately.
+When the runner has room for two workers, the scalar checks and the
+complete-vector comparison use separate staging directories concurrently.
+Both must finish successfully before the paired process measurements start.
 
 On each architecture the qualified job runs the
 [application host controls](../../components/wasm-host/README.md#validation),

@@ -4,6 +4,7 @@
 import gzip
 import hashlib
 import io
+import json
 import os
 import subprocess
 import tarfile
@@ -77,7 +78,7 @@ def _private_replay() -> None:
                "the candidate must use its own verified root")
         return "created", opam_client.frozen_manifest(sources, names)
 
-    with (tempfile.TemporaryDirectory() as scratch, patch.dict(os.environ, {}),
+    with (tempfile.TemporaryDirectory() as scratch, patch.dict(os.environ, ORACLE_BUILD="stock"),
           patch.dict(opam_client.OPAM_HASHES, {}, clear=True),
           patch.object(oracle.env, "worker_jobs", return_value=1),
           patch.object(opam_client, "install", side_effect=_install),
@@ -112,6 +113,7 @@ def _projected_replay() -> None:
     switch, steps = oracle.recipe(True)
     planned: list[tuple[str, ...]] = []
     roots: list[Path] = []
+    hooks: list[str] = []
 
     def initialize(opam: Path, log: IO[str], sources: Path, names: tuple[str, ...]
                    ) -> tuple[str, list[dict[str, str]]]:
@@ -128,6 +130,10 @@ def _projected_replay() -> None:
         return "created", opam_client.frozen_manifest(sources, names)
 
     def run(argv: tuple[str, ...], log: IO[str], *, declining: bool = False) -> None:
+        if argv[:3] == ("opam", "option", "--global"):
+            ensure(len(roots) == 2 and not declining, "hooks belong only to the real install")
+            hooks.append(argv[-1])
+            return
         if "--fake" in argv:
             ensure(len(roots) == 1, "only the disposable root may use --fake")
             planned.append(argv)
@@ -140,7 +146,8 @@ def _projected_replay() -> None:
             metadata.mkdir(parents=True)
             (metadata / "opam").write_bytes(_METADATA.encode())
 
-    with (tempfile.TemporaryDirectory() as scratch, patch.dict(os.environ, OPAMFAKE="true", OPAMDRYRUN="1"),
+    with (tempfile.TemporaryDirectory() as scratch,
+          patch.dict(os.environ, OPAMFAKE="true", OPAMDRYRUN="1", ORACLE_BUILD="parallel"),
           patch.object(oracle.env, "worker_jobs", return_value=1),
           patch.object(opam_client, "install", side_effect=_install),
           patch.object(oracle_archives, "prepare") as archives,
@@ -157,6 +164,13 @@ def _projected_replay() -> None:
                "the replay must perform a real empty-switch import")
         ensure((root / f"replay/{switch}.json").is_file() and not (root / f"{switch}.json").exists(),
                "only the real import may publish an installation receipt")
+        record = json.loads((root / f"replay/{switch}.json").read_bytes())
+        ensure(record["jobs"] == 1 and record["makefile_sha256"] == receipts.digest(oracle.MAKEFILE),
+               "missing replay build settings")
+        ensure(hooks == [f"wrap-{phase}-commands{op}={oracle.BUILD_HOOK}" for phase, op in
+                         (("build", "+"), ("install", "+"), ("install", "-"), ("build", "-"))]
+               and f'name = "rocq-certirocq" & version = "{gallina.CERTIROCQ_VERSION}"' in oracle.BUILD_HOOK,
+               "apply the performance settings only to the selected package and remove both hooks")
         _refuse(lambda: oracle.projected_replay(root), "fresh input")
         failed = root / "failed"
         failed.mkdir()
@@ -164,6 +178,13 @@ def _projected_replay() -> None:
         with patch.object(oracle.guest, "run", side_effect=ValueError("resolver failed")):
             _refuse(lambda: oracle.projected_replay(failed), "resolver failed")
         ensure(not roots[0].parent.exists() and install.call_count == 1, "failed plan reached the real import")
+        roots.clear()
+        retry = root / "retry"
+        retry.mkdir()
+        install.side_effect = ValueError("installation failed")
+        _refuse(lambda: oracle.projected_replay(retry), "installation failed")
+        ensure(hooks[4:] == hooks[:4] and not (retry / f"replay/{switch}.json").exists(),
+               "a failed installation must remove its hooks and publish no receipt")
 
 
 def _archive_recovery() -> None:
@@ -248,18 +269,69 @@ def _docker_transfer() -> None:
                            "Docker transport depends on local file timestamps or ownership")
                     with stream:
                         actual[member.name] = stream.read()
+        ensure(f"ORACLE_HOOK={oracle.BUILD_HOOK if parallel else ''}" in argv
+               and f"ORACLE_JOBS={'3' if parallel else ''}" in argv, "Docker chose different build settings")
         ensure(actual == {"bin/opam": b"x86_64", "certirocq.lock": oracle.LOCK.read_bytes(),
+                          **({oracle.MAKEFILE.name: oracle.MAKEFILE.read_bytes()} if parallel else {}),
                           "download-cache/sha256/ab/abc": b"verified",
                           **{f"repositories/{name}/repo": name.encode() for name in oracle.REPOSITORIES}},
                "Docker inputs differ from the reviewed client, snapshot and repositories")
 
-    with (tempfile.TemporaryDirectory() as scratch,
-          patch.object(opam_client, "install", side_effect=_install),
-          patch.object(opam_client, "prepare_frozen_repository", side_effect=prepare),
-          patch.object(oracle_archives, "prepare", side_effect=archives),
-          patch.object(oracle.subprocess, "run", side_effect=build) as docker):
-        oracle.docker(Path(scratch))
-        docker.assert_called_once()
+    for parallel in (False, True):
+        with (tempfile.TemporaryDirectory() as scratch,
+              patch.dict(os.environ, ORACLE_BUILD="parallel" if parallel else "stock"),
+              patch.object(oracle.env, "worker_jobs", return_value=3),
+              patch.object(opam_client, "install", side_effect=_install),
+              patch.object(opam_client, "prepare_frozen_repository", side_effect=prepare),
+              patch.object(oracle_archives, "prepare", side_effect=archives),
+              patch.object(oracle.subprocess, "run", side_effect=build) as docker):
+            oracle.docker(Path(scratch))
+            docker.assert_called_once()
+
+
+def _make_schedule() -> None:
+    """Exercise the nested make jobserver, extraction ordering and package-local C objects."""
+    with tempfile.TemporaryDirectory() as scratch:
+        root = Path(scratch)
+        theories = root / "theories"
+        plugin = root / "bootstrap/certirocqc"
+        theories.mkdir()
+        plugin.mkdir(parents=True)
+        (root / "Makefile").write_bytes(
+            b".PHONY: bootstrap\nall:\n\t@$(MAKE) -C theories\n"
+            b"bootstrap:\n\t@$(MAKE) -C bootstrap all\n"
+            b"install:\n\t@echo outer=$(filter -j%,$(MAKEFLAGS))\n")
+        (theories / "Makefile").write_bytes(
+            b"all: ExtractionVanilla/extraction.vo Extraction/extraction.vo\n"
+            b"\t@echo proofs=$(filter -j%,$(MAKEFLAGS))\n"
+            b"Extraction/extraction.vo:\n\t@touch extracted\n"
+            b'ExtractionVanilla/extraction.vo:\n\t@test "$|" = Extraction/extraction.vo && test -f extracted\n')
+        (plugin.parent / "Makefile").write_bytes(b"all:\n\t@echo plugins=$(filter -j%,$(MAKEFLAGS))\n")
+
+        def make(cwd: Path, goal: str, jobs: int = 3) -> str:
+            environment = {**os.environ, "MAKEFILES": str(oracle.MAKEFILE), "ORACLE_JOBS": str(jobs),
+                           "MAKEFLAGS": "", "MAKELEVEL": "0", "CCACHE_DIR": str(root / "outside")}
+            return subprocess.run(["make", "-s", goal], cwd=cwd, env=environment, check=True,
+                                  text=True, stdout=subprocess.PIPE, timeout=30).stdout.strip()
+
+        ensure(make(root, "all") == "proofs=-j3" and make(root, "bootstrap") == "plugins=-j2"
+               and make(root, "bootstrap", 1) == "plugins=" and make(root, "install") == "outer=",
+               "the dependency graph, bootstrap pair and serial install need distinct job limits")
+        (plugin / "Makefile").write_bytes(
+            b"CCOMPILER := clang\nCCOMPCOMPILER := $(CCOMPILER)\nall:\n"
+            b"\t@$(CCOMPCOMPILER) -std=c17 -O2 -g -c example.c -o example.o\n"
+            b"\t@ccache --print-stats\n")
+        header = plugin / "value.h"
+        header.write_bytes(b"#define VALUE 1\n")
+        (plugin / "example.c").write_bytes(b'#include "value.h"\nint example(void) { return VALUE; }\n')
+        make(plugin, "all")
+        original = (plugin / "example.o").read_bytes()
+        (plugin / "example.o").unlink()
+        ensure("preprocessed_cache_hit\t1" in make(plugin, "all")
+               and (plugin / "example.o").read_bytes() == original, "identical generated C missed")
+        header.write_bytes(b"#define VALUE 2\n")
+        ensure("cache_miss\t2" in make(plugin, "all") and (plugin / "example.o").read_bytes() != original
+               and not (root / "outside").exists(), "stale header or a cache shared outside the build")
 
 
 def cases() -> list[Case]:
@@ -267,4 +339,6 @@ def cases() -> list[Case]:
             Case("restore only byte-exact frozen archives", _archive_recovery),
             Case("candidate clean import compares full exports", _private_replay),
             Case("disposable opam resolution precedes a separate real import", _projected_replay),
-            Case("Docker receives the authenticated amd64 bundle", _docker_transfer)]
+            Case("Docker receives the authenticated amd64 bundle", _docker_transfer),
+            Case("GNU make schedules independent work and rechecks C inputs", _make_schedule,
+                 lane="toolchain", slow=True)]

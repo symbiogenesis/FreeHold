@@ -7,9 +7,11 @@ import json
 import os
 import platform
 import shlex
+import shutil
 import subprocess
 import sys
 import tarfile
+from contextlib import ExitStack
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -22,6 +24,16 @@ from vos import compiler_component, env, gallina, jsonutil, opam_client, receipt
 
 LOCK = TOOLS / "opam/certirocq.lock"
 REPOSITORIES = opam_client.ROCQ_REPOSITORIES
+MAKEFILE = TOOLS / "wasm-oracle/certirocq.mk"
+# Both recipes place the make fragment beside the private opam root. Keep
+# opam's existing sandbox wrappers and the exported package recipes intact.
+BUILD_HOOK = ('[["env" "MAKEFILES=%{root}%/../certirocq.mk" "ORACLE_JOBS=%{jobs}%"] '
+              f'{{name = "rocq-certirocq" & version = "{gallina.CERTIROCQ_VERSION}"}}]')
+
+
+def parallel_build() -> bool:
+    """Only hosted qualification requests the package-specific build settings."""
+    return os.environ.get("ORACLE_BUILD") == "parallel"
 
 
 def recipe(candidate: bool, replay: Path | None = None) -> tuple[str, tuple[tuple[str, ...], ...]]:
@@ -138,7 +150,20 @@ def native(root: Path, candidate: bool, replay: Path | None = None) -> None:
         how, repositories = guest.initialize_repositories(opam, log, root / "opam-repositories",
                                                          REPOSITORIES)
         oracle_archives.prepare(opam / "download-cache", root / "opam-repositories")
-        guest.install_switch(steps, log)
+        makefile_digest = None
+        with ExitStack() as cleanup:
+            if parallel_build():
+                include = root / MAKEFILE.name
+                makefile_digest = receipts.digest(MAKEFILE)
+                with receipts.atomic_path(include) as pending:
+                    shutil.copyfile(MAKEFILE, pending)
+                for phase in ("build", "install"):
+                    option = f"wrap-{phase}-commands"
+                    guest.run(("opam", "option", "--global", f"{option}+={BUILD_HOOK}"), log)
+                    cleanup.callback(guest.run, ("opam", "option", "--global", f"{option}-={BUILD_HOOK}"), log)
+            guest.install_switch(steps, log)
+            if makefile_digest is not None and receipts.digest(root / MAKEFILE.name) != makefile_digest:
+                raise ValueError("CertiRocq build settings changed during installation")
         guest.run(_export(switch, export), log, declining=True)
     metadata = (opam / switch / ".opam-switch/packages"
                 / f"rocq-certirocq.{gallina.CERTIROCQ_VERSION}" / "opam")
@@ -149,6 +174,8 @@ def native(root: Path, candidate: bool, replay: Path | None = None) -> None:
     check_export(export.read_text(encoding="utf-8"), metadata.read_text(encoding="utf-8"), candidate)
     receipts.write(receipt, {"schema": 1, "switch": switch, "candidate": candidate,
                              "opam_sha256": receipts.digest(binary), "action": how,
+                             "jobs": int(os.environ["OPAMJOBS"]),
+                             "makefile_sha256": makefile_digest,
                              "repositories": repositories, "recipe": steps,
                              "lock_sha256": input_digest,
                              "export_sha256": receipts.digest(export),
@@ -178,11 +205,14 @@ def docker(root: Path) -> None:
         opam_client.prepare_frozen_repository(sources, root / "downloads/opam-repositories", name)
     cache = root / "downloads/download-cache"
     packages = oracle_archives.prepare(cache, sources)
+    hook = BUILD_HOOK if parallel_build() else ""
     with TemporaryDirectory(dir=root, prefix="docker-") as directory:
         archive = Path(directory) / "inputs.tar"
         with tarfile.open(archive, "w") as bundle:
             bundle.add(binary, arcname="bin/opam", filter=_docker_member)
             bundle.add(LOCK, arcname="certirocq.lock", filter=_docker_member)
+            if hook:
+                bundle.add(MAKEFILE, arcname=MAKEFILE.name, filter=_docker_member)
             for package in packages:
                 bundle.add(package, arcname="download-cache/" + package.relative_to(cache).as_posix(),
                            filter=_docker_member)
@@ -191,6 +221,8 @@ def docker(root: Path) -> None:
         subprocess.run(("docker", "build", "--platform=linux/amd64", "--build-context",
                         f"oracle-inputs={directory}", "--build-arg",
                         f"INPUT_SHA256={receipts.digest(archive)}", "--build-arg",
+                        f"ORACLE_HOOK={hook}", "--build-arg",
+                        f"ORACLE_JOBS={env.worker_jobs(2048, label='oracle') if hook else ''}", "--build-arg",
                         f"OCAML_VERSION={gallina.ORACLE_OCAML_VERSION}", "--build-arg",
                         f"TOOLCHAIN_SWITCH={gallina.ORACLE_SWITCH}", "-t", "wasm-oracle",
                         "-f", str(TOOLS / "wasm-oracle/Dockerfile"), str(TOOLS)), check=True)
@@ -211,6 +243,9 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     try:
         root = guest.prepare_root(args.root)
+        if diagnostics := os.environ.get("ORACLE_OPAM_JSON"):
+            # Keep per-package durations local to the bootstrap subprocess.
+            os.environ["OPAMJSON"] = diagnostics
         with env.hold_lock(root / "bootstrap", "oracle bootstrap"):
             if args.docker:
                 docker(root)
