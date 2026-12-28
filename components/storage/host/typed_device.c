@@ -4,6 +4,7 @@
 #include "resident_write_guard.h"
 #include "vos_crypto_core.h"
 #include "vos_storage_typed_pio.h"
+#include "vos_storage_wire.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -847,10 +848,35 @@ static int contain_versions(struct vos_resident_owner *owner, struct resident_en
 }
 
 static int export_resident;
+static int export_tree;
 
 static void print_hex(const uint8_t *bytes, size_t length)
 {
     for (size_t i = 0u; i < length; ++i) printf("%02x", (unsigned)bytes[i]);
+}
+
+/* Export the authenticated one-leaf successor from the same publication
+ * as the two reservations. The public test keys stay in the crypto core. */
+static int export_successor(const struct vos_storage_typed_store *store)
+{
+    const struct vos_storage_typed_checkpoint *cp = &store->medium->checkpoint;
+    const size_t block = store->medium->geometry.block_bytes;
+    REQUIRE(cp->height == 0u && cp->root < cp->used && cp->used <= 4u && block == 320u);
+    REQUIRE(cp->snapshot_count == 1u && cp->dead_count <= 1u && cp->fresh_key_count == 0u);
+    uint8_t serialized[CHECKPOINT_HEADER_BYTES + 8u + 16u + 4u * CHECKPOINT_AUTH_BYTES];
+    const size_t length = vos_storage_wire_serialize_typed_checkpoint(cp, serialized);
+    REQUIRE(length && length <= sizeof(serialized));
+    REQUIRE(vos_crypto_core_verify_commit_mac(store->crypto, store->crypto_slot, serialized,
+                                              length, cp->checkpoint_mac));
+    const uint8_t *root = store->plain_arena + (size_t)cp->root * block;
+    uint8_t digest[VOS_CRYPTO_DIGEST_BYTES];
+    REQUIRE(vos_storage_typed_object_digest(store, root, block, digest));
+    REQUIRE(memcmp(digest, cp->root_digest, sizeof(digest)) == 0);
+    print_hex(serialized, length);
+    putchar(' ');
+    print_hex(root, block);
+    putchar('\n');
+    return !ferror(stdout);
 }
 
 /* Only published fixture bytes and public context identifiers cross the
@@ -1042,6 +1068,7 @@ static int version_check(struct capture *capture, struct resident_environment *e
     if (export_resident) {
         REQUIRE(export_admission(old, payload));
         REQUIRE(export_admission(next, replacement));
+        if (export_tree) REQUIRE(export_successor(store));
     }
 
     if (change == CLOSE_FIRST) {
@@ -1921,7 +1948,8 @@ int main(int argc, char **argv)
     if (argc == 2 && strcmp(argv[1], "versions") == 0) {
         return version_campaign() ? 0 : 1;
     }
-    if (argc == 2 && strcmp(argv[1], "resident-export") == 0) {
+    if (argc == 2 && (strcmp(argv[1], "resident-export") == 0 || strcmp(argv[1], "tree-export") == 0)) {
+        export_tree = strcmp(argv[1], "tree-export") == 0;
         export_resident = 1;
         return version_controls(0u, VOS_CRYPTO_DOMAIN_SYSTEM, NEW_VERSION) &&
                version_controls(1u, VOS_CRYPTO_DOMAIN_USER, NEW_VERSION) ? 0 : 1;

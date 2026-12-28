@@ -1,9 +1,51 @@
 // SPDX-License-Identifier: Apache-2.0
 /* The protected client builder supplies the live owner, fixed PIO verifier,
- * native lookup and service layout from [the exchange](resident_pio_target.c).
+ * service layout from [the exchange](resident_pio_target.c) and selected lookup.
  * Use the authenticated successor as the only resident version. */
 _Static_assert(sizeof(struct vos_resident_request) == 40u, "paired request trace stride");
 _Static_assert(sizeof(((struct vos_resident_owner *)0)->sequence) == 16u, "paired sequences");
+
+#ifdef VOS_RESIDENT_TREE
+/* A separate owner holds an outstanding read across publication. Keep the
+ * paired owner's closed backing undisturbed until the switcher reclaims it. */
+static int predecessor(struct service *s, const uint8_t *pair, int user)
+{
+    struct vos_resident_owner previous;
+    struct vos_resident_handle handle;
+    uint64_t sequence;
+    struct vos_storage_typed_resident_receipt *old = &s->receipt[0];
+    const struct vos_resident_identity *next = &s->receipt[1].identity;
+    *old = s->receipt[1];
+    old->pinned = get_le32(pair + RECORD + 48u);
+    copy_bytes(old->checkpoint_mac, pair + CHECKPOINT, 32u);
+    if (!vos_storage_typed_key_decode(pair + TYPED_KEY, 48u, &old->key)) return 0;
+    old->identity.version = old->key.version;
+    old->identity.generation = 2u;
+    copy_bytes(old->identity.root, pair + ROOT, 32u);
+    if (!vos_resident_init(&previous, 1u, 2u, 99u) ||
+        !vos_resident_publish(&previous, &old->identity, pair, PAYLOAD_BYTES) ||
+        !vos_resident_admit(&previous, 0u, next->domain, &old->identity, 1u, PAYLOAD_BYTES - 1u,
+                            1u, 10u, &handle) ||
+        !vos_resident_begin(&previous, &handle, next->domain, 0u, handle.length, 2u, &sequence)) return 0;
+    if (!user) vos_resident_generation(&previous, 3u);
+    if (!vos_resident_replace(&previous, next, pair + ROW_BYTES, PAYLOAD_BYTES)) return 0;
+    size_t length = 999u;
+    s->output[0] = 0xa5u;
+    if (vos_resident_complete(&previous, &handle, next->domain, sequence, 3u,
+                              VOS_RESIDENT_EXACT, old, s->output, sizeof(s->output), &length) ||
+        length != 999u || s->output[0] != 0xa5u || !previous.pending[0].active) return 0;
+    const int accepted = vos_resident_complete(&previous, &handle, next->domain, sequence, 4u,
+                                               VOS_RESIDENT_RETAINED, old, s->output,
+                                               sizeof(s->output), &length);
+    if (accepted != user || previous.pending[0].active != (uint32_t)!user) return 0;
+    if (user) {
+        if (length != handle.length || !equal_bytes_ct(s->output, pair + 1u, length)) return 0;
+    } else if (length != 999u || s->output[0] != 0xa5u) return 0;
+    return !vos_resident_retire_predecessor(&previous, &old->identity, 0) &&
+           !previous.pending[0].active && previous.common.backing[0].occupied &&
+           equal_bytes_ct(previous.common.backing[0].bytes, pair, PAYLOAD_BYTES);
+}
+#endif
 
 static int receive(struct service *s, const struct vos_resident_handle *h,
                    uint64_t sequence, uint64_t now, size_t offset, size_t count, int expected)
@@ -40,6 +82,12 @@ static int run_pair(const uint8_t *pair, uint32_t slot, struct service *s,
     medium->checkpoint.snapshots[0] = 2u;
     medium->checkpoint.commit_mode = VOS_STORAGE_COMMIT_ROLLBACKABLE;
     copy_bytes(medium->checkpoint.checkpoint_mac, row + CHECKPOINT, 32u);
+#ifdef VOS_RESIDENT_TREE
+    const uint8_t *checkpoint = pair + 2u * ROW_BYTES;
+    copy_bytes(store->active_checkpoint_bytes, checkpoint, TREE_CHECKPOINT_BYTES);
+    uint8_t *block = store->plain_arena + 2u * TREE_BLOCK_BYTES;
+    copy_bytes(block, checkpoint + TREE_CHECKPOINT_BYTES, TREE_BLOCK_BYTES);
+#endif
 
     struct vos_storage_typed_resident_receipt *r = &s->receipt[1];
     r->pio = &s->pio;
@@ -108,6 +156,16 @@ static int run_pair(const uint8_t *pair, uint32_t slot, struct service *s,
     owner->common.backing[0].bytes[0] ^= 1u;
     if (!receive(s, peer, seq[1], 10u, 0u, 1u, 0)) return 13;
     owner->common.backing[0].bytes[0] ^= 1u;
+#ifdef VOS_RESIDENT_TREE
+    /* Neither change affects the requested key or its returned bytes.
+     * The first changes a manifest digest, the second its neighbor's tag. */
+    store->active_checkpoint_bytes[184] ^= 1u;
+    if (!receive(s, peer, seq[1], 10u, 0u, 1u, 0)) return 16;
+    store->active_checkpoint_bytes[184] ^= 1u;
+    block[VOS_NODE_HEADER_BYTES + VOS_STORAGE_TYPED_KEY_BYTES + 48u] ^= 1u;
+    if (!receive(s, peer, seq[1], 10u, 0u, 1u, 0)) return 17;
+    block[VOS_NODE_HEADER_BYTES + VOS_STORAGE_TYPED_KEY_BYTES + 48u] ^= 1u;
+#endif
     if (!receive(s, peer, seq[1], 11u, 0u, 1u, 1) ||
         !vos_resident_begin(owner, peer, domain, 0u, 0u, 12u, &seq[1]) ||
         !receive(s, peer, seq[1], 15u, 0u, 0u, 0)) return 14;
@@ -115,5 +173,8 @@ static int run_pair(const uint8_t *pair, uint32_t slot, struct service *s,
         !receive(s, &s->handle[0], seq[0], 15u, 0u, 1u, 0) ||
         vos_resident_retire(owner, 0) || !owner->common.backing[0].occupied ||
         !equal_bytes_ct(owner->common.backing[0].bytes, row, PAYLOAD_BYTES)) return 15;
+#ifdef VOS_RESIDENT_TREE
+    if (!predecessor(s, pair, slot == VOS_CRYPTO_DOMAIN_USER)) return 18;
+#endif
     return 0;
 }

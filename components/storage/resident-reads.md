@@ -394,9 +394,10 @@ system and four user common writes.
 [Protected resident storage controls on the shared Sail simulator](../../docs/implementation/retained-evidence/m53d-q44-resident-controls-20261227/manifest.json), SHA256 `86d4db4c2f364650b379759121cfebd1f20060f5d2cfa5aba918abb4922a1337`.
 
 The [qualification predicate](../../docs/implementation/contracts/resident-object-reads.md#qualification-and-controls)
-still needs target tree authentication, actual provisioning, the remaining
-writers and lifecycle cuts, and containment and sweep through physical
-reuse. The controls supply no production admission verdict.
+still needs the installed tree, actual provisioning, the remaining writers
+and lifecycle cuts, and containment and sweep through physical reuse.
+The [standalone authenticated reader](#authenticated-successor-lookup-on-purecap)
+checks one tree shape on the target.
 
 ### Paired reads of one version on purecap
 
@@ -426,8 +427,64 @@ returned the expected bytes and exited with HTIF 0.
 Outside the windows the client exercises revocation, renewal, close,
 readmission and a stale handle. The renewed peer refuses changed backing
 outside its window, then delivers its original byte. Expiry and crash
-cancel access. The absent barrier keeps the backing in quarantine. This
-finite target still uses the native successor lookup and public test keys.
+cancel access. The absent barrier keeps the backing in quarantine. The
+baseline uses the native successor lookup and public test keys.
+
+### Authenticated successor lookup on purecap
+
+```console
+python tools/run.py boot probe-resident --authenticated --build BUILD --ccomp CCOMP --out out/resident-tree
+```
+
+Use a fresh output directory. This development replay requires the
+[retained Q39 compiler and lock](../../tools/vos/compiler_provenance.py#q39_lock).
+For a shared focused Sail build, add `--build-source CHECKOUT` for its
+original checkout. The [native publisher](host/typed_device.c) exports
+the serialized successor checkpoint and its opened root block from both
+volumes. The [input check](../../tools/vos/storage_resident_tree.py#publish)
+matches all four admission rows to the [retained exchange](#typed-receipt-replay-on-purecap).
+The runner verifies both checkpoint MACs and both root digests before
+placing the snapshots in read-only grants.
+
+The [target lookup](test/resident_tree_target.c) calls a
+[verification sentry](test/resident_verify_import.s) with read-only
+grants for the checkpoint and expected MAC. It checks the authenticated
+domain, key epoch, generation, rollbackable mode, snapshot and root
+coordinates against the live instance and fixed one-leaf shape. It
+checks the full block digest through the protected crypto core before
+the [typed tree reader](src/typed_tree.c) decodes the two entries,
+checks their order and looks up the six-word key. The PIO verifier then
+compares the returned extent length and content digest with the admitted
+bytes. The [observer](../../tools/vos/storage_resident_join.py#PairedObserver)
+recomputes the protected verdicts from traced inputs and checks the
+actual calls and reply stores.
+
+Each volume delivered 79 bytes over six reads, with 42 private stores
+and no common stores. Outside these windows the client changed a byte
+of the checkpoint's manifest digest and then a tag byte of the neighboring
+extent. Each change left the requested key and its payload untouched.
+Both attempts withheld the reply. Restoring the inputs allowed the same
+pending request to complete. A separate owner kept a pending read across
+replacement. Exact-checkpoint completion refused both old requests.
+Retained completion delivered the original 38-byte user suffix and
+withheld the system reply after the generation change. Before returning,
+this separate owner checked that retirement without the barrier left the
+predecessor bytes intact in quarantine.
+
+Adding `--reclaim` repeated the authenticated reads and the
+[physical sweep](#physical-sweep-of-both-resident-service-allocations)
+of both paired service allocations. The clean run scanned 1,659,456 bytes,
+cleared 14 tags and zeroed all 16,384 bytes before reuse. Omitting the
+user typed store left aliases live. The switcher stopped at HTIF 92
+before zeroing or reusing either allocation.
+[Authenticated typed-tree replay and physical reuse on both volumes](../../docs/implementation/retained-evidence/q44-resident-tree-20261228/manifest.json), SHA256 `8bddad2a3f77579ca61f0b601dbc973bc7111f48769f9f2865113d97edc4e6a6`.
+
+The native side still publishes the transaction, opens the node ciphertext
+and supplies the admission records. The test uses public fixture keys,
+adapted assembly imports and the single-hart switcher. The installed PIO
+path, arbitrary tree shapes, real key installation, correspondence and
+the complete machine holder and writer inventory remain open. The signed
+development roster continues to use its original storage client.
 
 ### Physical sweep of both resident service allocations
 

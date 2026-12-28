@@ -15,6 +15,7 @@ from vos import (
     receipts,
     shared_simulator,
     simulator_build,
+    storage_resident_tree,
     trace,
 )
 from vos import storage_resident_join as resident
@@ -28,9 +29,10 @@ def _control(work: Path, case: str, product: resident.Product, simulator: Path, 
     identity = receipts.digest(elf)
     log = work / "control.log"
     refusal = case in ("slot", "length", "output")
-    args = [str(simulator), "--config", str(profile), "--inst-limit", "8000000", "--trace-commit", str(elf)]
+    limit = "30000000" if product.trees else "8000000"
+    args = [str(simulator), "--config", str(profile), "--inst-limit", limit, "--trace-commit", str(elf)]
     with log.open("wb") as output:
-        process = subprocess.run(args, cwd=work, stdout=output, stderr=subprocess.STDOUT, timeout=300, check=False)
+        process = subprocess.run(args, cwd=work, stdout=output, stderr=subprocess.STDOUT, timeout=600, check=False)
     with log.open("rb") as stream:
         stream.seek(max(0, log.stat().st_size - 1024))
         result, code, _ = compiler_diff.htif_verdict(stream.read().decode(), process.returncode)
@@ -101,7 +103,8 @@ def _control(work: Path, case: str, product: resident.Product, simulator: Path, 
 
 
 def run(root: Path, work: Path, compiler: Path, simulator: Path, receipt: Path,
-        build_source: Path | None = None, *, traffic: bool = False, reclaim: bool = False) -> dict[str, Any]:
+        build_source: Path | None = None, *, traffic: bool = False, reclaim: bool = False,
+        authenticated: bool = False) -> dict[str, Any]:
     """The roster supplies its own success trace. Paired readers run their own baseline."""
     storage = root / "components/storage"
     paths = [root / PROFILE, root / PLACEMENT, root / EXCHANGE / "crypto.json",
@@ -120,25 +123,42 @@ def run(root: Path, work: Path, compiler: Path, simulator: Path, receipt: Path,
                       root / "tools/vos/holdfast_packet_caller.py"])
     if reclaim:
         paths.extend([root / "tools/vos/kernel_target.py", root / "model/model/core/cap_format.sail"])
+    if authenticated:
+        if not traffic:
+            raise ValueError("authenticated replay requires paired readers")
+        paths.extend(storage_resident_tree.inputs(root))
+        paths.append(compiler_provenance.q39_lock(root))
 
     def inputs() -> dict[str, str]:
         return {p.relative_to(root).as_posix(): receipts.digest(p) for p in paths}
 
     bound = inputs()
-    producer = compiler_provenance.read(compiler, root / compiler_provenance.LOCK)
+    lock = compiler_provenance.q39_lock(root) if authenticated else root / compiler_provenance.LOCK
+    producer = compiler_provenance.read(compiler, lock)
+    if authenticated and producer[0]["compiler_sha256"] != compiler_provenance.Q39_COMPILER_SHA256:
+        raise ValueError("authenticated development replay requires the exact retained Q39 compiler")
     shared_simulator.read(root, simulator, receipt, build_source)
     sim, build = receipts.digest(simulator), receipts.digest(receipt)
     cases = []
     names = ("clean", *resident._TRAFFIC_DEFECTS) if traffic else ("slot", "length", "output", "reacquire")
+    trees: tuple[bytes, ...] = ()
+    extra: dict[str, Any] = {}
+    if authenticated:
+        trees, native = storage_resident_tree.publish(root, work)
+        extra = {"native": native, "tree_sha256": [receipts.digest_bytes(tree) for tree in trees],
+                 "retained_q39_lock": True, "target_device_open": False}
+        # The client exercises both authentication failures and a clean retry on the same pending read.
+        names = ("clean",)
     if reclaim:
         names = ("delayed", "clean")
     for name in names:
         print(f"Protected resident case {name}", flush=True)
-        target = resident.build(root, work / name, compiler, base=0x80600000, paired=traffic, reclaim=reclaim,
-                                control=None if name == "clean" else name)
+        target = resident._build(root, work / name, compiler, lock=lock, base=0x80600000,
+                                 successor=None, tohost=None, paired=traffic, reclaim=reclaim, trees=trees,
+                                 control=None if name == "clean" else name)
         cases.append(_control(work / name, name, target, simulator, root / PROFILE, traffic=traffic,
                               reclaim_root=root if reclaim else None))
-    if (inputs() != bound or compiler_provenance.read(compiler, root / compiler_provenance.LOCK) != producer
+    if (inputs() != bound or compiler_provenance.read(compiler, lock) != producer
             or receipts.digest(simulator) != sim or receipts.digest(receipt) != build):
         raise ValueError("resident control inputs changed")
     if len({case["elf_sha256"] for case in cases}) != len(cases):
@@ -147,13 +167,16 @@ def run(root: Path, work: Path, compiler: Path, simulator: Path, receipt: Path,
              else "two-instance protected resident refusal controls")
     if reclaim:
         scope = "paired readers through physical reuse of both service grants"
-    return {"scope": scope, "inputs": bound,
+    if authenticated:
+        scope += " with protected checkpoint and root verification and target typed lookup"
+    return {**extra, "scope": scope, "inputs": bound,
             "compiler": producer[0], "simulator_sha256": sim, "build_receipt_sha256": build,
-            "cases": cases, "native_successor_lookup": True, "production_admission": False}
+            "cases": cases, "native_successor_lookup": not authenticated, "production_admission": False}
 
 
 def paired(root: Path, lane: Path, build: Path, compiler: Path, output: str,
-           build_source: Path | None = None, *, reclaim: bool = False) -> dict[str, Any]:
+           build_source: Path | None = None, *, reclaim: bool = False,
+           authenticated: bool = False) -> dict[str, Any]:
     """Keep full commit logs in the private build lane and export only a verified report."""
     destination = fixed_composition.store_path(root, output)
     if destination.exists():
@@ -161,7 +184,8 @@ def paired(root: Path, lane: Path, build: Path, compiler: Path, output: str,
     simulator = build.resolve() / "build" / simulator_build.ARTIFACT
     receipt = build.resolve() / "simulator-build.json"
     with tempfile.TemporaryDirectory(prefix="resident-", dir=lane) as temporary:
-        report = run(root, Path(temporary), compiler, simulator, receipt, build_source, traffic=True, reclaim=reclaim)
+        report = run(root, Path(temporary), compiler, simulator, receipt, build_source, traffic=True,
+                     reclaim=reclaim, authenticated=authenticated)
     destination.mkdir(parents=True)
     path = destination / "report.json"
     path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
