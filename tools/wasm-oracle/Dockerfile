@@ -24,7 +24,7 @@ FROM rocq/rocq-prover:9.1.1-ocaml-4.14.2-flambda@sha256:9a1e969649a3cc3c6f310d5b
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 USER root
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends build-essential clang curl xz-utils util-linux \
+    && apt-get install -y --no-install-recommends build-essential clang ccache curl xz-utils util-linux \
        ca-certificates rsync diffutils git unzip patch pkg-config m4 libgmp-dev \
     && install -d -o rocq -g rocq /home/rocq/freehold /home/rocq/oracle \
     && rm -rf /var/lib/apt/lists/*
@@ -39,6 +39,8 @@ USER rocq
 ARG INPUT_SHA256
 ARG TOOLCHAIN_SWITCH
 ARG OCAML_VERSION
+ARG ORACLE_HOOK
+ARG ORACLE_JOBS
 WORKDIR /home/rocq/freehold
 ENV OPAMROOT=/home/rocq/freehold/opam
 ENV PATH=/home/rocq/freehold/bin:/usr/local/bin:/usr/bin:/bin
@@ -53,9 +55,18 @@ RUN --mount=from=oracle-inputs,source=inputs.tar,target=/tmp/inputs.tar \
     && diff -r --no-dereference repositories/default "$OPAMROOT/repo/default" \
     && diff -r --no-dereference repositories/rocq-released "$OPAMROOT/repo/rocq-released" \
     && rm -f "$OPAMROOT"/repo/state-*.cache \
+    && if [[ -n "$ORACLE_HOOK" ]]; then \
+         export OPAMJOBS="$ORACLE_JOBS" \
+         && opam option --global "wrap-build-commands+=$ORACLE_HOOK" \
+         && opam option --global "wrap-install-commands+=$ORACLE_HOOK"; \
+       fi \
     && opam switch create "${TOOLCHAIN_SWITCH}" --empty \
        --repos=rocq-released,default --no-switch -y \
     && opam switch import --switch="${TOOLCHAIN_SWITCH}" certirocq.lock -y \
+    && if [[ -n "$ORACLE_HOOK" ]]; then \
+         opam option --global "wrap-build-commands-=$ORACLE_HOOK" \
+         && opam option --global "wrap-install-commands-=$ORACLE_HOOK"; \
+       fi \
     && opam switch set-invariant --switch="${TOOLCHAIN_SWITCH}" --no-action \
        "ocaml-base-compiler.${OCAML_VERSION}" -y
 ENV OPAMSWITCH=${TOOLCHAIN_SWITCH}

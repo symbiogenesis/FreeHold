@@ -3,6 +3,11 @@ name: wasm-oracle-qualification
 run-name: ${{ format('wasm-oracle-qualification:{0}', github.sha) }}
 on:
   workflow_dispatch:
+    inputs:
+      stock_certirocq:
+        description: Use the original CertiRocq build schedule for comparison
+        type: boolean
+        default: false
   workflow_call:
 permissions:
   contents: read
@@ -12,6 +17,7 @@ defaults:
 env:
   PYTHONUTF8: "1"
   PYTHONUNBUFFERED: "1"
+  ORACLE_BUILD: ${{ inputs.stock_certirocq && 'stock' || 'parallel' }}
 
 jobs:
   fresh:
@@ -42,9 +48,10 @@ jobs:
         env:
           STAGE: ${{ matrix.stage }}
           ORACLE_RUNNER: ${{ runner.environment }}
+          ORACLE_OPAM_JSON: ${{ runner.temp }}/evidence/opam-%.json
           UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/venv-oracle
         run: |
-          uv run --project tools --locked --exact --no-dev --group wasm --no-python-downloads \
+          time uv run --project tools --locked --exact --no-dev --group wasm --no-python-downloads \
             python tools/ci/wasm_oracle_qualification.py --stage "$STAGE"
       - name: Preserve receipts and observations
         if: ${{ always() }}
@@ -111,7 +118,7 @@ jobs:
           python-version-file: tools/pyproject.toml
       - name: Build the qualified container and run the demo
         run: |
-          python3 tools/ci/bootstrap_oracle.py --root "$RUNNER_TEMP/docker-tools" --docker
+          time python3 tools/ci/bootstrap_oracle.py --root "$RUNNER_TEMP/docker-tools" --docker
           result=$(docker run --rm wasm-oracle bash -ec \
             'rocq c demo.v >&2 && sh node.sh --stack-size=10000000 run_demo.mjs demo.oracle_demo.wasm')
           echo "$result"
