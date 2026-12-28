@@ -1135,8 +1135,9 @@ Publish the checked stage with `release-manifest.json` and `release.cdx.json`
 alongside its payload and proof artifacts. The check recomputes both documents,
 refuses extra or missing files, verifies content hashes and requires proof
 artifacts. Both commands independently check the producer's SBOM against
-the [pinned CycloneDX 1.5 schemas](cyclonedx/) with an offline Draft 7
-registry. A missing or changed schema stops validation before publication.
+the [pinned CycloneDX 1.5 schemas](cyclonedx/) with an offline `jsonschema-rs`
+Draft 7 registry. A missing or changed schema or an unsupported producer
+value stops validation before publication.
 To update the schemas, review [the upstream terms](../THIRD-PARTY.md#vendored-and-redistributed-here),
 take the BOM and both references from one revision, update the commit and
 file hashes in the [release tool](vos/cli/release.py#_validate_sbom) and run
