@@ -923,6 +923,8 @@ def _file_list(root: Path, config: Path,
     hit: dict[Substitution, set[str]] = {}
     placed: set[str] = set()
     lines: list[str] = []
+    if FLAT_PORT in subs:
+        lines.append("+define+VOS_FLAT_PORT")
     for raw in text.replace("\r\n", "\n").split("\n"):
         line = raw.strip()
         if not line or UNREACHED.search(line):
@@ -1653,7 +1655,7 @@ def _flags(name: str, sub: argparse.ArgumentParser) -> None:
         sub.add_argument("--capabilities", action="store_true",
                          help="compare cap-derive and cap-control against live Sail")
         sub.add_argument("--traps", action="store_true",
-                         help="compare capability traps, handler CSRs and mret with live Sail")
+                         help="compare capability and device faults, handler CSRs and mret with live Sail")
         sub.add_argument("--models", action="store_true",
                          help="also execute the replacement RVFI model vectors on the staged core and Sail")
         sub.add_argument("--memory", action="store_true",

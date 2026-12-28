@@ -34,7 +34,7 @@ module vos_scalar_core_tb #(
   data_t raw;
   logic raw_tag, forwarded;
   logic slot;
-  logic deny, early;
+  logic deny, early, access_faults;
   localparam addr_t BitmapBase = VosApertures[VosApRevocation].base;
   localparam addr_t BitmapEnd = BitmapBase + VosApertures[VosApRevocation].size;
   localparam addr_t UartBase = VosApertures[VosApUart].base;
@@ -318,8 +318,8 @@ module vos_scalar_core_tb #(
     logic [63:0] pc;
     logic [Cfg.REGLEN-1:0] vector_state, saved_state;
     logic [63:0] status_state, cause_state, value_state;
-    logic mapped_write, mapped_accepted;
-    addr_t waiting_pc, waiting_addr;
+    logic mapped_write, mapped_accepted, slave_refused, load_refused;
+    addr_t waiting_pc, waiting_addr, refused_addr;
     data_t waiting_data;
     boot = '0;
     devices = $test$plusargs("devices");
@@ -339,6 +339,10 @@ module vos_scalar_core_tb #(
     end
     deny = $test$plusargs("deny");
     early = $test$plusargs("early");
+    access_faults = $test$plusargs("access");
+    slave_refused = 0;
+    load_refused = 0;
+    refused_addr = 0;
     scheduled = $value$plusargs("phase=%d", grant_phase) != 0;
     if (scheduled && grant_phase >= GrantPeriod) $fatal(1, "bad grant phase");
     mapped_write = 0;
@@ -376,12 +380,23 @@ module vos_scalar_core_tb #(
     running = 1;
     for (int cycle = 0; cycle < (devices ? 1000000 : 5000); cycle++) begin
       #1;
-      if (core.ex_commit.valid && (!trap_run || finished || retired || writing || read_pending ||
-          issued_pc[`COMMIT.trans_id] != `COMMIT.pc || `STORES.commit_i))
+      if (core.ex_commit.valid && ((!trap_run && !deny) || finished || retired || writing || read_pending ||
+          issued_pc[`COMMIT.trans_id] != `COMMIT.pc ||
+          (`STORES.commit_i && (!mapped_write || !rsp.b_valid || !req.b_ready || !rsp.b.resp[1]))))
         $fatal(1, "trap pc %h cause %h tval %h",
         `COMMIT.pc, core.ex_commit.cause, core.ex_commit.tval);
-      if (trap_run && ((req.ar_valid && !req.ar.prot[2]) || (req.aw_valid && req.aw.addr != tohost)))
+      if (trap_run && !access_faults &&
+          ((req.ar_valid && !req.ar.prot[2]) || (req.aw_valid && req.aw.addr != tohost)))
         $fatal(1, "faulting access reached data bus");
+      if (load_refused) begin
+        if (retired || writing || (req.ar_valid && !req.ar.prot[2]) || req.aw_valid)
+          $fatal(1, "instruction advanced after refused load");
+        if (trapping) begin
+          if (core.ex_commit.cause != riscv::LD_ACCESS_FAULT || core.ex_commit.tval != refused_addr)
+            $fatal(1, "incorrect load access fault");
+          load_refused = 0;
+        end
+      end
       if (vector_pending && (trapping || retired)) begin
         if (vector_pc != `COMMIT.pc) $fatal(1, "wrong trap vector");
         vector_pending = 0;
@@ -411,7 +426,7 @@ module vos_scalar_core_tb #(
         addr = req.aw.addr;
         size = req.aw.size;
         if (req.aw.id != 3 || req.aw.size > 3) $fatal(1, "incorrect write type");
-        if (mapped(addr)) begin
+        if (mapped(addr) || (access_faults && addr != tohost)) begin
           if (mapped_write || !`STORES.commit_i || !`HEAD.valid ||
               64'(`HEAD.address) != addr || `STORES.commit_status_cnt_q != 0)
             $fatal(1, "device request bypassed its retirement head");
@@ -461,10 +476,17 @@ module vos_scalar_core_tb #(
         load_addr = addr;
         $display("M R %h %h", addr, captured);
       end
-      if (deny && accepted) begin
+      if (access_faults && (accepted || bitmap || uart || block_port)) begin
+        if (slave_refused || !accepted || !empty || !uart || !soc.bus.devices.uart_error ||
+            bitmap || block_port || soc.bus.devices.req_addr_i != addr ||
+            soc.bus.devices.req_write_i != mapped_write || size != 2)
+          $fatal(1, "missing or unexpected UART refusal");
+        slave_refused = 1;
+      end else if (deny && accepted) begin
         if (!mapped_write || !empty || bitmap || !soc.bus.route_revocation_o ||
-            soc.bus.uart_valid_o || soc.bus.block_valid_o || soc.bus.devices.req_authorized_i)
+            uart || block_port || soc.bus.devices.req_authorized_i || slave_refused)
           $fatal(1, "denied device write reached a slave");
+        slave_refused = 1;
       end else if (accepted || bitmap || uart || block_port) begin
         if (!accepted || !empty || !$onehot({bitmap, uart, block_port}) ||
             soc.bus.devices.req_addr_i != addr ||
@@ -501,7 +523,15 @@ module vos_scalar_core_tb #(
         captured_forward = soc.bus.sram.forwarded_o;
         load_addr = addr;
       end
-      if (rsp.r_valid && req.r_ready) begin
+      if (rsp.r_valid && req.r_ready && access_faults && rsp.r.id == 2) begin
+        if (captured_valid || read_pending || load_refused || !rsp.r.last ||
+            rsp.r.resp != (slave_refused ? 2 : 3) || rsp.r.data != 0 || rsp.r.user)
+          $fatal(1, "incorrect refused read response");
+        load_refused = 1;
+        refused_addr = addr;
+        slave_refused = 0;
+        $display("E R %h %0d %0d", addr, 1 << size, rsp.r.resp);
+      end else if (rsp.r_valid && req.r_ready) begin
         if (rsp.r.resp != 0 || !rsp.r.last) $fatal(1, "read refused %h", addr);
         if (rsp.r.id == 2) begin
           if (!captured_valid || load_addr != addr || rsp.r.data != captured ||
@@ -517,22 +547,26 @@ module vos_scalar_core_tb #(
           $display("F %h %h", addr, addr[2] ? rsp.r.data[63:32] : rsp.r.data[31:0]);
         else $fatal(1, "unknown response");
       end
-      if (rsp.b_valid && req.b_ready) begin
-        if (deny && mapped_write) begin
-          if (rsp.b.resp != 2 || rsp.b.id != 3 || retired || mapped_accepted)
-            $fatal(1, "denied device store completed");
-          repeat (32) begin
-            tick();
-            if (retired || writing || accepted || bitmap || !`STORES.commit_i ||
-                `COMMIT.pc != waiting_pc || !`HEAD.valid || 64'(`HEAD.address) != waiting_addr ||
-                `HEAD.data != waiting_data || `STORES.commit_status_cnt_q != 0 ||
-                req.ar_valid || req.aw_valid || req.w_valid || |soc.bus.devices.sidecar.bitmap_q)
-              $fatal(1, "denied store advanced or retried");
-          end
-          $display("WITHHELD %0d %h %h", order, waiting_pc, waiting_addr);
+      if (rsp.b_valid && req.b_ready && mapped_write && (deny || access_faults)) begin
+        if (rsp.b.resp != (slave_refused ? 2 : 3) || rsp.b.id != 3 || retired || mapped_accepted ||
+            !trapping || core.ex_commit.cause != riscv::ST_ACCESS_FAULT ||
+            core.ex_commit.tval != waiting_addr || `STORES.req_port_i.data_gnt)
+          $fatal(1, "incorrect store access fault");
+        if (deny) begin
+          if (!slave_refused) $fatal(1, "missing fabric denial");
+          tick();
+          if (cap_addr_bits(`CSR.mepc_q) != waiting_pc || `CSR.mcause_q != riscv::ST_ACCESS_FAULT ||
+              `CSR.mtval_q != waiting_addr || |soc.bus.devices.sidecar.bitmap_q ||
+              `HEAD.valid || req.aw_valid || req.w_valid || accepted || bitmap)
+            $fatal(1, "denied store was not flushed precisely");
+          $display("FAULT %0d %h %h", order, waiting_pc, waiting_addr);
           $finish;
           break;
         end
+        $display("E W %h %0d %0d", addr, 1 << size, rsp.b.resp);
+        mapped_write = 0;
+        slave_refused = 0;
+      end else if (rsp.b_valid && req.b_ready) begin
         if (mapped_write) $fatal(1, "device response missed retirement");
         if (rsp.b.resp != 0 || rsp.b.id != 3) $fatal(1, "write refused %h", addr);
         $display("B %h", addr);

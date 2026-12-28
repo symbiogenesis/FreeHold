@@ -197,6 +197,31 @@ def _device_effects() -> None:
         raise AssertionError(f"changed device route or effect accepted: {before}")
 
 
+def _access_faults() -> None:
+    base = (TOOLS.parent / "corpus/cap-trap.s").read_text(encoding="utf-8")
+    source, faults = execution._access_fault_source(execution._trap_source(base), 0x2800000, 4096)
+    assembler = asm.Assembler(source, "access.s")
+    sections, symbols, entry = assembler.assemble()
+    records = [row for i, fault in enumerate(faults) for row in (
+        f"I {entry + 4 * i:016X} 00000013", f"C 343 {fault.address:016X}", f"T 0 {fault.cause}")]
+    program = execution.Program("access", image.elf_bytes(sections, symbols, entry),
+                                symbols["tohost"][1], symbols["halt"][1], records, faults=faults)
+    expected = ["E R 000000000280001C 4 2", "W 0000000002800014 4 0 0000000000000000",
+                "E W 0000000002800014 4 2", "E R 0000000002801000 8 3",
+                "W 0000000002801000 8 0 0000000000000000", "E W 0000000002801000 8 3",
+                "E R 0000000002801008 8 3", f"EXIT {program.tohost:016X}"]
+    ensure(execution._expected_transfers(program, False) == expected, "wrong refused transfer sequence")
+    for changed in (records[:-3], records + records[-3:], [*records[:2], "T 0 7", *records[3:]],
+                    [records[0], records[4], *records[2:]],
+                    [*records[:2], "X 6 0 0000000000000000", *records[2:]],
+                    [*records[:5], expected[1], *records[5:]]):
+        try:
+            execution._expected_transfers(replace(program, golden=changed), False)
+        except ValueError:
+            continue
+        raise AssertionError("missing, changed or effectful access fault accepted")
+
+
 def _replay(name: str, source: str) -> tuple[execution.Program, list[str], bytes]:
     path = TOOLS.parent / f"docs/implementation/retained-evidence/r1b-{name}-20261227/{name}.json"
     arm = json.loads(retained_evidence.read_record(path))["runs"][name]
@@ -255,6 +280,7 @@ def cases() -> list[Case]:
             Case("static-prediction-displacements", _displacements),
             Case("static-prediction-replay", _prediction_replay),
             Case("synchronous-trap-replay", _trap_replay),
+            Case("device-access-faults", _access_faults),
             Case("scheduled-issue-grants", _scheduled_grants),
             Case("live-device-paths-and-effects", _device_effects),
             Case("device-drain-and-narrow-readback", _memory)]

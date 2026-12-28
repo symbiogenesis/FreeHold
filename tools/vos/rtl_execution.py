@@ -32,6 +32,15 @@ _CAPTURE = "docs/implementation/retained-evidence/r2-capability-observer-wfi-202
 
 
 @dataclass(frozen=True)
+class AccessFault:
+    instruction: str
+    address: int
+    width: int
+    cause: int
+    response: int
+
+
+@dataclass(frozen=True)
 class Program:
     name: str
     elf: bytes
@@ -42,6 +51,7 @@ class Program:
     device_paths: dict[int, int] = field(default_factory=dict)
     devices: bytes = b""
     backend: tuple[str, ...] = ()
+    faults: tuple[AccessFault, ...] = ()
 
 
 def _program(root: Path, name: str) -> Program:
@@ -290,8 +300,19 @@ def _expected_transfers(program: Program, forwarded: bool, paths: dict[int, bool
     """Device grants drain all earlier stores. Only subsequent writes can forward."""
     expected = []
     pending: set[int] = set()
+    faults = iter(program.faults)
     for order, group in enumerate(trace.instruction_groups(program.golden)):
         _, pc, _ = group[0].split()
+        if group[-1] in ("T 0 5", "T 0 7"):
+            fault = next(faults, None)
+            if (fault is None or group[-1] != f"T 0 {fault.cause}" or
+                    f"C 343 {fault.address:016X}" not in group or
+                    any(row.startswith(("R ", "W ", "X ")) for row in group)):
+                raise ValueError(f"unexpected access fault at {pc}")
+            kind = "R" if fault.cause == 5 else "W"
+            if kind == "W":
+                expected.append(f"W {fault.address:016X} {fault.width} 0 0000000000000000")
+            expected.append(f"E {kind} {fault.address:016X} {fault.width} {fault.response}")
         for record in group[1:]:
             if not record.startswith(("W ", "R ")):
                 continue
@@ -314,6 +335,8 @@ def _expected_transfers(program: Program, forwarded: bool, paths: dict[int, bool
                 path = device if device is not None else int(
                     paths[order] if paths is not None else forwarded and granule in pending)
                 expected.append(f"L {order} {pc} {path} {address} {tag}{value}")
+    if next(faults, None) is not None:
+        raise ValueError("missing access fault")
     return [*expected, f"EXIT {program.tohost:016X}"]
 
 
@@ -340,7 +363,7 @@ def _observations(program: Program, log: str, forwarded: bool, phase: int | None
             if replay is not None or not fetched or line.split()[1] != fetched[-1].split()[1]:
                 raise ValueError("unexpected frontend replay")
             replay = fetched[-1]
-        elif line.startswith(("W ", "M ", "D ", "B ", "EXIT ")):
+        elif line.startswith(("W ", "M ", "D ", "B ", "E ", "EXIT ")):
             transfers.append(line)
         elif line.startswith(("P ", "A ")):
             predictions.append(line)
@@ -535,12 +558,35 @@ def _trap_source(source: str) -> str:
             .replace("        bnez    t5, fail", "        csrr    t4, mstatus\n        bnez    t5, fail"))
 
 
+def _access_fault_source(source: str, uart: int, size: int) -> tuple[str, tuple[AccessFault, ...]]:
+    """Exercise slave and decode errors through the checked trap handler."""
+    hole = uart + size
+    cases = (
+        AccessFault("lw t1", uart + 28, 4, 5, 2),  # write-only UART data
+        AccessFault("sw zero", uart + 20, 4, 7, 2),  # read-only UART status
+        AccessFault("ld t1", hole, 8, 5, 3),
+        AccessFault("sd zero", hole, 8, 7, 3),
+        AccessFault("lc c6", hole + 8, 8, 5, 3),
+    )
+    lines = [".text", ".globl _start", "_start:", "cmove c8, c1", "li t4, handler",
+             "csrw mtvec, t4", "li t1, 73", "li t2, 73"]
+    for index, fault in enumerate(cases, 1):
+        lines.extend((f"li gp, {index}", f"li t5, {fault.cause}", f"li t6, {fault.address}",
+                      "csetaddr c10, c8, t6", f"{fault.instruction}, 0(c10)",
+                      "bnez t5, fail", "bne t1, t2, fail"))
+    marker = "        li      gp, 0\n"
+    if source.count(marker) != 1:
+        raise ValueError("unexpected trap handler boundary")
+    return "\n".join(lines) + "\n" + source[source.index(marker):], cases
+
+
 def _check_traps(program: Program, capture: Capture) -> None:
     """Require the actual vector and each return to link the observed retirements."""
     _check_memory(program, capture)
     headers = [row.split() for row in capture.wire.decode("ascii").splitlines() if row.startswith("P ")]
     expected = [line for line in program.golden if line.startswith("T ")]
-    if expected != ["T 0 28"] * 6 + ["T 0 4", "T 0 2", "T 0 2"]:
+    causes = [fault.cause for fault in program.faults] if program.faults else [28] * 6 + [4, 2, 2]
+    if expected != [f"T 0 {cause}" for cause in causes]:
         raise ValueError("unexpected trap population")
     vector, = (row.split()[2] for row in program.golden if row.startswith("C 305 "))
     resume = None
@@ -616,7 +662,7 @@ def _device_controls(binary: Path, output: Path, program: Program) -> dict[str, 
     """Exercise the live pipeline at the first mapped store in the reference."""
     events = _expected_transfers(program, False)
     index = next(i for i, event in enumerate(events) if event.startswith("D "))
-    withheld = events[index].replace("D ", "WITHHELD ", 1)
+    fault = events[index].replace("D ", "FAULT ", 1)
     early = "device store retired before successful response"
     for mode in ("deny", "early"):
         case = output / f"{program.name}-{mode}"
@@ -629,11 +675,11 @@ def _device_controls(binary: Path, output: Path, program: Program) -> dict[str, 
         if mode == "deny":
             transfers = [line for line in log.upper().splitlines()
                          if not line.startswith(("F ", "REPLAY ", "- "))]
-            if done.returncode or transfers != [*events[:index - 1], withheld]:
+            if done.returncode or transfers != [*events[:index - 1], fault]:
                 raise ValueError(f"denied store control failed: {log}")
         elif not done.returncode or log.count(early) != 1:
             raise ValueError(f"premature retirement control failed: {log}")
-    return {"deny": withheld, "early": early}
+    return {"deny": fault, "early": early}
 
 
 def run(root: Path, work: Path, *, integer: bool, memory: bool = False, models: bool = False,
@@ -718,6 +764,17 @@ def run(root: Path, work: Path, *, integer: bool, memory: bool = False, models: 
             _check_traps(program, capture)
             record(program.name, program, capture, "matched")
             print(f"PASS traps: {len(program.golden)} records")
+            uart = config.integer(lane.profile, "platform", "uart", "base")
+            size = config.integer(lane.profile, "platform", "uart", "size")
+            if uart is None or size is None:
+                raise ValueError("missing UART geometry")
+            source, faults = _access_fault_source(source, uart, size)
+            (output / "access.s").write_text(source, encoding="utf-8")
+            program = replace(_sail(lane, output, "access", asm.Assembler(source, "access.s")), faults=faults)
+            capture = _simulate(binary, output / program.name, program, False, "+traps", "+access")
+            _check_traps(program, capture)
+            record(program.name, program, capture, "matched")
+            print(f"PASS access: {len(program.golden)} records, {len(faults)} access faults")
         members = ["base-integer", "mul-div", "bitmanip"] if integer else []
         if capabilities:
             members.extend(("cap-derive", "cap-control"))
@@ -737,7 +794,7 @@ def run(root: Path, work: Path, *, integer: bool, memory: bool = False, models: 
                     record(label, program, capture, "matched")
                 if program.bitmap is not None:
                     store_controls = _device_controls(binary, output, program)
-                    print("PASS mapped stores: denied write withheld, detected early retirement")
+                    print("PASS mapped stores: precise denied write fault, detected early retirement")
                     paths: set[str] = set()
                     for phase in range(_GRANT_PERIOD):
                         label = f"{program.name}-phase-{phase}"

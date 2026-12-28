@@ -1162,7 +1162,7 @@
     {
       "path": "core/store_buffer.sv",
       "source_sha256": "e5c47cbaae20e4791cd0717a493ccd554ac41c6976ee6d22cfb8821bf3c94343",
-      "output_sha256": "88bba19d0e38aa17e8422fcfe69fde7b5a42ca7425c8c07a0ef6e330bc71fdbf",
+      "output_sha256": "1aee73a8a3f9d6af1223df2b12aff285b947e88149d65a87393679b858f7a6f3",
       "edits": [
         {
           "old": "input logic commit_i,  // commit the instruction which was placed there most recently",
@@ -1218,13 +1218,18 @@
           "old": "commit_status_cnt_q == DEPTH_COMMIT) |-> !commit_i",
           "new": "commit_status_cnt_q == DEPTH_COMMIT) |-> !retire",
           "count": 1
+        },
+        {
+          "old": "rst_ni && flush_i |-> !commit_i",
+          "new": "rst_ni && flush_i |-> !retire && (!commit_i || (direct && req_port_i.data_fault))",
+          "count": 1
         }
       ]
     },
     {
       "path": "core/commit_stage.sv",
       "source_sha256": "27e4004bcd7cd29b94d1a863b77c44df1ff1e3563f17cf41f48c70aafd889639",
-      "output_sha256": "5a6733441fd20f17171f4a9b11ce6e182da588739c8449a4f2c17567074625c6",
+      "output_sha256": "80df244292ad64a72756aec0b0511545038cd1f841381faecd6b785be5a1b90c",
       "edits": [
         {
           "old": "    pcc_o = cva6_cheri_pkg::set_cap_reg_flags(pcc_o, commit_instr_i[0].int_mode);\n",
@@ -1245,13 +1250,23 @@
           "old": "          // check if the LSU is ready to accept another commit entry (e.g.: a non-speculative store)\n          if (commit_lsu_ready_i) begin\n            commit_lsu_o = 1'b1;\n            // stall in case the store buffer is not able to accept anymore instructions\n          end else begin\n            commit_ack_o[0] = 1'b0;\n          end\n",
           "new": "          commit_ack_o[0] = commit_drop_i[0] || commit_lsu_ready_i;\n          we_gpr_o[0] = 1'b0;\n",
           "count": 1
+        },
+        {
+          "old": "    input logic commit_lsu_ready_i,",
+          "new": "    input logic commit_lsu_ready_i,\n    input logic commit_lsu_fault_i,\n    input logic [CVA6Cfg.XLEN-1:0] commit_lsu_fault_addr_i,",
+          "count": 1
+        },
+        {
+          "old": "      // Earlier Exceptions",
+          "new": "      // A direct store is still at the retirement head on a bus error.\n      if (commit_lsu_o && commit_lsu_fault_i) begin\n        exception_o = '0;\n        exception_o.valid = 1'b1;\n        exception_o.cause = riscv::ST_ACCESS_FAULT;\n        exception_o.tval = commit_lsu_fault_addr_i;\n      end\n      // Earlier Exceptions",
+          "count": 1
         }
       ]
     },
     {
       "path": "core/cva6.sv",
       "source_sha256": "ef0401dbbd06fc459445b6093dd8b900036bd79863d54c1175bed03dc3dfe14e",
-      "output_sha256": "ad5d6b1504d020746b86b3f7d5012bb23e3d5f9f87ffab8941b937088edbfd4b",
+      "output_sha256": "0798f7c092b9cf2eb8c6b9ea967b7729a899104634f6ae75d68f8136f0197893",
       "edits": [
         {
           "old": "      logic                             clr_elevate;\n      logic                             clr_cap_level;\n",
@@ -1326,6 +1341,26 @@
         {
           "old": "      .ddc_o                   (ddc),\n",
           "new": "",
+          "count": 1
+        },
+        {
+          "old": "      logic                                 data_strip_tag;",
+          "new": "      logic                                 data_strip_tag;\n      logic                                 data_fault;\n      logic [CVA6Cfg.XLEN-1:0]              fault_addr;",
+          "count": 1
+        },
+        {
+          "old": "      .commit_lsu_ready_i    (lsu_commit_ready_ex_commit),",
+          "new": "      .commit_lsu_ready_i    (lsu_commit_ready_ex_commit),\n      .commit_lsu_fault_i    (dcache_req_ports_cache_ex[2].data_fault),\n      .commit_lsu_fault_addr_i(dcache_req_ports_cache_ex[2].fault_addr),",
+          "count": 1
+        },
+        {
+          "old": "  assign dcache_req_ports_cache_ex[1]  = dcache_req_from_cache[1];",
+          "new": "  // The imported comparison cache has no access-fault response.\n  function automatic dcache_req_o_t core_response(dcache_req_o_t response);\n    `ifndef VOS_FLAT_PORT\n    response.data_fault = 1'b0;\n    response.fault_addr = '0;\n    `endif\n    return response;\n  endfunction\n  assign dcache_req_ports_cache_ex[1]  = core_response(dcache_req_from_cache[1]);",
+          "count": 1
+        },
+        {
+          "old": "dcache_req_ports_cache_ex[2]  = dcache_req_from_cache[3];",
+          "new": "dcache_req_ports_cache_ex[2]  = core_response(dcache_req_from_cache[3]);",
           "count": 1
         }
       ]
@@ -1559,7 +1594,7 @@
     {
       "path": "core/load_unit.sv",
       "source_sha256": "466dcf8f2cbb3eb5e86c0483fe40524f29415b3cfb86097549a59bf8839ecd4c",
-      "output_sha256": "19474320d2d44ba278ce8f99f072284c4f8aa4105c63ada122b71c801d2320a0",
+      "output_sha256": "b839139e4ef23c1f6f8ff989f0ef5bc805a09363678ed61511b7677144a28209",
       "edits": [
         {
           "old": "    logic                                clr_elevate;\n    logic                                clr_cap_level;\n",
@@ -1574,6 +1609,16 @@
         {
           "old": "    if (result_o[CVA6Cfg.REGLEN-1]) begin\n      automatic cva6_cheri_pkg::cap_reg_t result_cap = result_o;\n      if (ldbuf_rdata.clr_elevate && result_cap.otype != cva6_cheri_pkg::UNSEALED_CAP) begin\n        result_cap.hperms.permit_elevate_level = 1'b0;\n      end\n      if (ldbuf_rdata.clr_cap_level) begin\n        result_cap.hperms.cap_level = 1'b0;\n      end\n      if (ldbuf_rdata.clr_load_mutable && result_cap.otype != cva6_cheri_pkg::UNSEALED_CAP) begin\n        result_cap.hperms.permit_load_mutable = 1'b0;\n        result_cap.hperms.permit_store = 1'b0;\n      end\n      result_o = result_cap;\n    end\n",
           "new": "    // The load's transitivity runs over a tagged result alone, with the tag it\n    // keeps: without load-global the result is local, and without\n    // load-mutable it loses its three store permissions (load_transitivity,\n    // cheri_mem.sail; R-15-074). An untagged value is data and is delivered\n    // unchanged. The revocation filter the same clause applies first is\n    // behaviour this datapath does not have (delta section 2.5, item 5).\n    if (CVA6Cfg.CheriPresent && result_o[CVA6Cfg.REGLEN-1] && !strip_tag_o &&\n        (ldbuf_rdata.clr_load_global || ldbuf_rdata.clr_load_mutable)) begin\n      automatic cva6_cheri_pkg::cap_reg_t result_cap = result_o;\n      automatic vos_cheri_pkg::cap_perms_t keep = '1;\n      if (ldbuf_rdata.clr_load_global) keep[vos_cheri_pkg::PermGlobal] = 1'b0;\n      if (ldbuf_rdata.clr_load_mutable) begin\n        keep[vos_cheri_pkg::PermStore] = 1'b0;\n        keep[vos_cheri_pkg::PermStoreCap] = 1'b0;\n        keep[vos_cheri_pkg::PermStoreLocal] = 1'b0;\n      end\n      result_o = vos_cheri_pkg::set_cap_perms(\n          result_cap, vos_cheri_pkg::get_cap_perms(result_cap) & keep);\n    end\n",
+          "count": 1
+        },
+        {
+          "old": "  end\n\n  // Check that NI operations follow the necessary conditions",
+          "new": "    if (req_port_i.data_rvalid && req_port_i.data_fault) begin\n      ex_o.cause = riscv::LD_ACCESS_FAULT;\n      ex_o.tval = req_port_i.fault_addr;\n      ex_o.tval2 = '0;\n    end\n  end\n\n  // Check that NI operations follow the necessary conditions",
+          "count": 1
+        },
+        {
+          "old": "        valid_o = 1'b1;\n        if (ldbuf_rdata.operation",
+          "new": "        valid_o = 1'b1;\n        ex_o.valid = req_port_i.data_fault;\n        if (ldbuf_rdata.operation",
           "count": 1
         }
       ]
