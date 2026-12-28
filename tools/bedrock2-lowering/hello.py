@@ -41,7 +41,6 @@ from vos.jsonc import Json  # noqa: E402
 from vos.jsonutil import unique_object  # noqa: E402
 
 regenerate = importlib.import_module("bedrock2-lowering.regenerate")
-Q39_SHA256 = "72f7895dafb721732fbc31c8cd48fd0ac9d900dadc4f704405a5bd5d133cce7a"
 Q45_BUILD = "docs/implementation/retained-evidence/q39/rocq-931-qualification-20261227/check-1.json"
 Q45_BUILD_SHA256 = "4e85c7f82f23390eb3a250495fff4ae6f135515c361d3f4a224185612b5e8d65"
 BASELINE = "docs/implementation/retained-evidence/dependencies-20261227/arm64/hello-production.json.gz"
@@ -274,7 +273,7 @@ def check_baseline(report: dict[str, object]) -> None:
     if receipts.digest_bytes(frozen) != BASELINE_SHA256:
         raise ValueError("Q39 client reference changed")
     production = json.loads(gzip.decompress(frozen), object_pairs_hook=unique_object)
-    if production["compiler_sha256"] != Q39_SHA256:
+    if production["compiler_sha256"] != compiler_provenance.Q39_COMPILER_SHA256:
         raise ValueError("client reference does not use the locked Q39 compiler")
     for key in ("client_c_sha256", "config_sha256", "assembly_sha256", "image_sha256", "member",
                 "slot_addresses", "output_hex", "verdict", "code", "controls"):
