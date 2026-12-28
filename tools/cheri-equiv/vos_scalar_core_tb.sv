@@ -3,7 +3,10 @@
 // Live runs use canonical fetch. The separate scan mode drives the frontend
 // response registers with the core in reset and never retires instructions.
 `include "axi/typedef.svh"
-module vos_scalar_core_tb;
+module vos_scalar_core_tb #(
+  parameter int unsigned BlockBytes = 8, BlockCount = 1,
+  parameter int unsigned ReadSteps = 1, WriteSteps = 1, FlushSteps = 1
+);
   import vos_rvfi_frame_v2_pkg::*;
   import vos_cheri_pkg::*;
   import vos_soc_map_pkg::*;
@@ -31,6 +34,27 @@ module vos_scalar_core_tb;
   data_t raw;
   logic raw_tag, forwarded;
   logic slot;
+  logic deny, early;
+  localparam addr_t BitmapBase = VosApertures[VosApRevocation].base;
+  localparam addr_t BitmapEnd = BitmapBase + VosApertures[VosApRevocation].size;
+  localparam addr_t UartBase = VosApertures[VosApUart].base;
+  localparam addr_t BlockBase = VosApertures[VosApBlkdev].base;
+  localparam int DtbWords = 32'((VosApertures[VosApBootRom].base - VosDtbAddress) >> 3);
+  logic [DtbWords-1:0][63:0] rom;
+  logic [BlockBytes*8-1:0] block_store[BlockCount], block_data, block_read;
+  logic [63:0] block_number, rom_addr;
+  logic [1:0] block_command;
+  logic backend_commit, rom_read, rom_hit, uart, block_port, devices;
+
+  function automatic logic aperture(input addr_t address, input int index);
+    return address >= VosApertures[index].base &&
+           address < VosApertures[index].base + VosApertures[index].size;
+  endfunction
+
+  function automatic logic mapped(input addr_t address);
+    return (address >= BitmapBase && address < BitmapEnd) ||
+           aperture(address, VosApUart) || aperture(address, VosApBlkdev);
+  endfunction
 
   cva6 #(.CVA6Cfg(Cfg), .noc_req_t(bus_req_t), .noc_resp_t(bus_resp_t)) core (
     .clk_i(clk), .rst_ni(running),
@@ -41,12 +65,14 @@ module vos_scalar_core_tb;
 
   assign req = running ? from_core : boot;
   assign rsp.b.user = '0;
-  vos_scalar_bus #(.Base(Base), .Rows(Rows), .Depth(Depth)) fabric (
+  vos_scalar_soc_top #(.Base(Base), .Rows(Rows), .Depth(Depth),
+    .BlockBytes(BlockBytes), .BlockCount(BlockCount), .ReadSteps(ReadSteps),
+    .WriteSteps(WriteSteps), .FlushSteps(FlushSteps)) soc (
     .clk_i(clk), .reset_i(reset), .slot_i(slot), .drain_i(drain), .drained_o(drained), .wbuffer_empty_o(empty),
     .aw_valid_i(req.aw_valid), .aw_ready_o(rsp.aw_ready), .aw_addr_i(req.aw.addr),
     .aw_id_i(req.aw.id), .aw_size_i(req.aw.size), .aw_len_i(req.aw.len), .aw_burst_i(req.aw.burst),
     .aw_prot_i(req.aw.prot), .aw_user_i(req.aw.user), .aw_lock_i(req.aw.lock), .aw_atop_i(req.aw.atop),
-    .aw_authorized_i(1'b1), .aw_ordinary_i(1'b1),
+    .aw_authorized_i(!deny || !mapped(req.aw.addr)), .aw_ordinary_i(1'b1),
     .w_valid_i(req.w_valid), .w_ready_o(rsp.w_ready), .w_data_i(req.w.data), .w_strb_i(req.w.strb),
     .w_user_i(req.w.user), .w_last_i(req.w.last),
     .b_valid_o(rsp.b_valid), .b_ready_i(req.b_ready), .b_id_o(rsp.b.id), .b_resp_o(rsp.b.resp),
@@ -56,15 +82,17 @@ module vos_scalar_core_tb;
     .ar_authorized_i(1'b1), .ar_ordinary_i(1'b1), .ar_strip_i(1'b0),
     .r_valid_o(rsp.r_valid), .r_ready_i(req.r_ready), .r_id_o(rsp.r.id), .r_resp_o(rsp.r.resp),
     .r_last_o(rsp.r.last), .r_user_o(rsp.r.user), .r_data_o(rsp.r.data),
-    .dtb_read_o(), .dtb_addr_o(), .dtb_present_i(1'b0), .dtb_data_i('0),
-    .route_uart_o(), .route_block_o(), .route_revocation_o(), .uart_valid_o(),
-    .block_valid_o(), .revocation_valid_o(bitmap), .memory_grant_o(), .device_accept_o(accepted),
+    .dtb_read_o(rom_read), .dtb_addr_o(rom_addr), .dtb_hit_o(rom_hit), .dtb_rom_i(rom),
+    .route_uart_o(), .route_block_o(), .route_revocation_o(), .uart_valid_o(uart),
+    .block_valid_o(block_port), .revocation_valid_o(bitmap), .memory_grant_o(), .device_accept_o(accepted),
     .raw_data_o(raw), .raw_tag_o(raw_tag), .forwarded_o(forwarded), .issue_o(issued), .issue_row_o(),
     .issue_be_o(), .issue_data_o(), .issue_tags_o(),
     .rx_valid_i(1'b0), .rx_data_i('0), .rx_ready_o(), .tx_valid_o(tx), .tx_data_o(tx_byte),
-    .tx_ready_i(1'b0), .step_i(1'b0), .backend_error_i(1'b0), .backend_read_i('0),
-    .backend_request_o(), .backend_commit_o(), .backend_tear_o(), .backend_command_o(),
-    .backend_block_o(), .backend_payload_o());
+    .tx_ready_i(1'b1), .step_i(running && !accepted), .backend_error_i(1'b0), .backend_read_i(block_read),
+    .backend_request_o(), .backend_commit_o(backend_commit), .backend_tear_o(), .backend_command_o(block_command),
+    .backend_block_o(block_number), .backend_payload_o(block_data));
+
+  assign block_read = block_store[int'(block_number)];
 
   task automatic tick;
     #1; clk = 1; #1; clk = 0; #1;
@@ -155,11 +183,36 @@ module vos_scalar_core_tb;
   logic [63:0] order = 0, branch_pc, target, next_pc, load_addr;
   logic [31:0] count;
   logic [63:0] captured;
-  logic captured_tag, captured_forward, captured_valid = 0, captured_device = 0;
+  logic captured_tag, captured_forward, captured_valid = 0;
+  int captured_device = 0;
   logic [2:0] size;
+  logic scheduled;
+  int unsigned stamp, grant_phase;
+  localparam int GrantPeriod = 64;
   // Force forwarding between device accesses. The ordered bus requires
   // outstanding writes to drain before it grants any device operation.
-  assign slot = !running || !forward_run || finished || fabric.sram_drain;
+  assign slot = !running || (scheduled ? stamp % GrantPeriod == grant_phase :
+                             !forward_run || finished || soc.bus.sram_drain);
+
+  // Sample at the edge where the SRAM sees each access. A load sees
+  // pending bytes even when their codeword is issued on that same edge.
+  always_ff @(posedge clk) begin
+    if (!running) stamp <= 0;
+    else begin
+      stamp <= stamp + 1;
+      if (scheduled) begin
+        if (soc.bus.sram.finish_load && soc.bus.sram.id_q == 2)
+          $display("S %0d R %h", stamp, soc.bus.sram.addr);
+        if (issued)
+          $display("S %0d I %h %h %h %h", stamp, Base + (64'(soc.bus.issue_row_o) << 5),
+                   soc.bus.issue_be_o, soc.bus.issue_tags_o, soc.bus.issue_data_o);
+        if (soc.bus.sram.store)
+          $display("S %0d W %h", stamp, soc.bus.sram.addr);
+        if (accepted)
+          $display("S %0d M %h", stamp, soc.bus.devices.req_addr_i);
+      end
+    end
+  end
 
   function automatic logic [7:0] lanes(addr_t address, logic [2:0] log_bytes);
     return (8'hff >> (8 - (1 << log_bytes))) << address[2:0];
@@ -265,7 +318,31 @@ module vos_scalar_core_tb;
     logic [63:0] pc;
     logic [Cfg.REGLEN-1:0] vector_state, saved_state;
     logic [63:0] status_state, cause_state, value_state;
+    logic mapped_write, mapped_accepted;
+    addr_t waiting_pc, waiting_addr;
+    data_t waiting_data;
     boot = '0;
+    devices = $test$plusargs("devices");
+    if (devices) begin
+      fd = $fopen("devices.txt", "r");
+      if (fd == 0) $fatal(1, "no device inputs");
+      for (int i = 0; i < DtbWords; i++) begin
+        if ($fscanf(fd, "%h", data) != 1) $fatal(1, "missing DTB word");
+        rom[i] = data;
+      end
+      for (int i = 0; i < BlockCount; i++)
+        for (int j = 0; j < BlockBytes; j += 8) begin
+          if ($fscanf(fd, "%h", data) != 1) $fatal(1, "missing block word");
+          block_store[i][j*8 +: 64] = data;
+        end
+      $fclose(fd);
+    end
+    deny = $test$plusargs("deny");
+    early = $test$plusargs("early");
+    scheduled = $value$plusargs("phase=%d", grant_phase) != 0;
+    if (scheduled && grant_phase >= GrantPeriod) $fatal(1, "bad grant phase");
+    mapped_write = 0;
+    mapped_accepted = 0;
     forward_run = $test$plusargs("forward");
     prediction_run = $test$plusargs("prediction");
     trap_run = $test$plusargs("traps");
@@ -297,7 +374,7 @@ module vos_scalar_core_tb;
         core.csr_regfile_i.mtvec_q !== RootCodeCap || core.csr_regfile_i.mepc_q !== RootCodeCap)
       $fatal(1, "invalid reset grants");
     running = 1;
-    for (int cycle = 0; cycle < 5000; cycle++) begin
+    for (int cycle = 0; cycle < (devices ? 1000000 : 5000); cycle++) begin
       #1;
       if (core.ex_commit.valid && (!trap_run || finished || retired || writing || read_pending ||
           issued_pc[`COMMIT.trans_id] != `COMMIT.pc || `STORES.commit_i))
@@ -334,43 +411,101 @@ module vos_scalar_core_tb;
         addr = req.aw.addr;
         size = req.aw.size;
         if (req.aw.id != 3 || req.aw.size > 3) $fatal(1, "incorrect write type");
+        if (mapped(addr)) begin
+          if (mapped_write || !`STORES.commit_i || !`HEAD.valid ||
+              64'(`HEAD.address) != addr || `STORES.commit_status_cnt_q != 0)
+            $fatal(1, "device request bypassed its retirement head");
+          mapped_write = 1;
+          waiting_addr = addr;
+          waiting_pc = `COMMIT.pc;
+          waiting_data = `HEAD.data;
+          if (early) begin
+            force core.lsu_commit_ready_ex_commit = 1'b1;
+            #1;
+          end
+        end
+      end
+      if (mapped_write && (!`STORES.commit_i || !`HEAD.valid ||
+          64'(`HEAD.address) != waiting_addr || `HEAD.data != waiting_data ||
+          `COMMIT.pc != waiting_pc || `STORES.commit_status_cnt_q != 0))
+        $fatal(1, "pending device operation changed");
+      if (storing && mapped(64'(`HEAD.address))) begin
+        if (!mapped_write || !mapped_accepted || !rsp.b_valid || !req.b_ready ||
+            rsp.b.id != 3 || rsp.b.resp != 0 || !`STORES.req_port_i.data_gnt)
+          $fatal(1, "device store retired before successful response");
+        $display("D %0d %h %h", order, `COMMIT.pc, waiting_addr);
+        mapped_write = 0;
+        mapped_accepted = 0;
       end
       if (req.w_valid && rsp.w_ready) begin
         if (!req.w.last || req.w.strb != lanes(addr, size)) $fatal(1, "invalid scalar write");
         $display("W %h %0d %b %h", addr, 1 << size, req.w.user, payload(req.w.data, addr, size));
       end
-      if (accepted || bitmap) begin
-        if (!accepted || !bitmap || !empty || size != 3 || fabric.devices.revocation_error ||
-            fabric.devices.sidecar.req_offset_i != addr - VosApertures[VosApRevocation].base ||
-            fabric.devices.req_addr_i != addr || fabric.uart_valid_o || fabric.block_valid_o)
+      if (tx) $display("TX %h", tx_byte);
+      if (backend_commit) begin
+        if (!devices || block_number >= 64'(BlockCount))
+          $fatal(1, "invalid backend transfer");
+        $display("K %0d %0d %h", block_command, block_number,
+                 block_command == 1 ? block_read : block_data);
+        if (block_command == 2) block_store[int'(block_number)] = block_data;
+      end
+      if (rom_read) begin
+        if (!devices || !rom_hit || !empty || captured_valid || read_pending ||
+            rom_addr != addr || accepted || size != 3)
+          $fatal(1, "unexpected tree access");
+        captured_device = 5;
+        captured_valid = 1;
+        captured = rom[$clog2(DtbWords)'((addr - VosDtbAddress) >> 3)];
+        captured_tag = 0;
+        captured_forward = 0;
+        load_addr = addr;
+        $display("M R %h %h", addr, captured);
+      end
+      if (deny && accepted) begin
+        if (!mapped_write || !empty || bitmap || !soc.bus.route_revocation_o ||
+            soc.bus.uart_valid_o || soc.bus.block_valid_o || soc.bus.devices.req_authorized_i)
+          $fatal(1, "denied device write reached a slave");
+      end else if (accepted || bitmap || uart || block_port) begin
+        if (!accepted || !empty || !$onehot({bitmap, uart, block_port}) ||
+            soc.bus.devices.req_addr_i != addr ||
+            (bitmap && (size != 3 || soc.bus.devices.revocation_error ||
+              soc.bus.devices.sidecar.req_offset_i != addr - BitmapBase)) ||
+            (uart && (!devices || size != 2 || soc.bus.devices.uart_error ||
+              soc.bus.devices.uart_device.req_offset_i != addr - UartBase)) ||
+            (block_port && (!devices || size != 3 || soc.bus.devices.block_error ||
+              soc.bus.devices.block_device.req_offset_i != addr - BlockBase)))
           $fatal(1, "unexpected or unordered mapped access");
-        if (fabric.devices.sidecar.req_write_i)
-          $display("M W %h %h", addr, fabric.devices.sidecar.req_data_i);
-        else begin
+        if (soc.bus.devices.req_write_i) begin
+          if (!mapped_write || mapped_accepted || soc.bus.devices.req_data_i != waiting_data)
+            $fatal(1, "unowned, repeated or changed device store");
+          mapped_accepted = 1;
+          $display("M W %h %h", addr, payload(soc.bus.devices.req_data_i, addr, size));
+        end else begin
           if (captured_valid || read_pending) $fatal(1, "overlapping device samples");
-          captured_device = 1;
+          captured_device = bitmap ? 2 : uart ? 3 : 4;
           captured_valid = 1;
-          captured = fabric.devices.sidecar.rsp_data_o;
+          captured = bitmap ? soc.bus.devices.sidecar.rsp_data_o :
+                     uart ? (soc.bus.devices.uart_data << (8 * addr[2:0])) : soc.bus.devices.block_data;
           captured_tag = 0;
           captured_forward = 0;
           load_addr = addr;
-          $display("M R %h %h", addr, captured);
+          $display("M R %h %h", addr, payload(captured, addr, size));
         end
       end
-      if (fabric.sram.data_rvalid_o && fabric.sram.data_rid_o == 2) begin
+      if (soc.bus.sram.data_rvalid_o && soc.bus.sram.data_rid_o == 2) begin
         if (captured_valid || read_pending) $fatal(1, "overlapping load samples");
         captured_valid = 1;
         captured_device = 0;
-        captured = fabric.sram.raw_data_o;
-        captured_tag = fabric.sram.raw_tag_o;
-        captured_forward = fabric.sram.forwarded_o;
+        captured = soc.bus.sram.raw_data_o;
+        captured_tag = soc.bus.sram.raw_tag_o;
+        captured_forward = soc.bus.sram.forwarded_o;
         load_addr = addr;
       end
       if (rsp.r_valid && req.r_ready) begin
         if (rsp.r.resp != 0 || !rsp.r.last) $fatal(1, "read refused %h", addr);
         if (rsp.r.id == 2) begin
           if (!captured_valid || load_addr != addr || rsp.r.data != captured ||
-              (captured_device ? (rsp.r.user || forwarded) :
+              (captured_device != 0 ? (rsp.r.user || forwarded) :
                 {captured, captured_tag, captured_forward} !== {raw, raw_tag, forwarded}))
             $fatal(1, "missing or mismatched data sample");
           captured_valid = 0;
@@ -383,19 +518,35 @@ module vos_scalar_core_tb;
         else $fatal(1, "unknown response");
       end
       if (rsp.b_valid && req.b_ready) begin
+        if (deny && mapped_write) begin
+          if (rsp.b.resp != 2 || rsp.b.id != 3 || retired || mapped_accepted)
+            $fatal(1, "denied device store completed");
+          repeat (32) begin
+            tick();
+            if (retired || writing || accepted || bitmap || !`STORES.commit_i ||
+                `COMMIT.pc != waiting_pc || !`HEAD.valid || 64'(`HEAD.address) != waiting_addr ||
+                `HEAD.data != waiting_data || `STORES.commit_status_cnt_q != 0 ||
+                req.ar_valid || req.aw_valid || req.w_valid || |soc.bus.devices.sidecar.bitmap_q)
+              $fatal(1, "denied store advanced or retried");
+          end
+          $display("WITHHELD %0d %h %h", order, waiting_pc, waiting_addr);
+          $finish;
+          break;
+        end
+        if (mapped_write) $fatal(1, "device response missed retirement");
         if (rsp.b.resp != 0 || rsp.b.id != 3) $fatal(1, "write refused %h", addr);
         $display("B %h", addr);
         if (addr == tohost) begin
           if (!finished || read_pending || captured_valid) $fatal(1, "incomplete exit");
           drain = 1;
           tick();
-          for (int pending = 0; pending < Depth && !drained; pending++) begin
-            if (!issued || req.aw_valid || req.w_valid)
+          for (int pending = 0; pending < Depth * GrantPeriod && !drained; pending++) begin
+            if (issued != slot || req.aw_valid || req.w_valid)
               $fatal(1, "invalid post-exit drain");
             tick();
           end
-          if (!drained || !empty || fabric.sram.memory_q[exit_row][tohost[4:3]] != 1 ||
-              fabric.sram.tags_q[exit_row][tohost[4:3]]) $fatal(1, "incorrect drained HTIF value");
+          if (!drained || !empty || soc.bus.sram.memory_q[exit_row][tohost[4:3]] != 1 ||
+              soc.bus.sram.tags_q[exit_row][tohost[4:3]]) $fatal(1, "incorrect drained HTIF value");
           $display("EXIT %h", addr);
           $finish;
           break;
@@ -445,12 +596,12 @@ module vos_scalar_core_tb;
         read_pending = 0;
         readback = cap_reg_to_cap_mem(`GPR.mem[rd]);
         $display("L %0d %h %0d %h %b%h %0d %h", order, pc,
-                 captured_device ? 2 : int'(captured_forward), load_addr,
+                 captured_device != 0 ? captured_device : int'(captured_forward), load_addr,
                  captured_tag, load_effect.value[63:0], rd, readback);
       end
       if (committed) order++;
       if (stop_frame) finished = 1;
-      if (cycle == 4999) $fatal(1, "no exit");
+      if (cycle == (devices ? 999999 : 4999)) $fatal(1, "no exit");
     end
   end
   `undef COMMIT

@@ -1160,13 +1160,90 @@
       ]
     },
     {
+      "path": "core/store_buffer.sv",
+      "source_sha256": "e5c47cbaae20e4791cd0717a493ccd554ac41c6976ee6d22cfb8821bf3c94343",
+      "output_sha256": "88bba19d0e38aa17e8422fcfe69fde7b5a42ca7425c8c07a0ef6e330bc71fdbf",
+      "edits": [
+        {
+          "old": "input logic commit_i,  // commit the instruction which was placed there most recently",
+          "new": "input logic commit_i,  // retirement request for the oldest store",
+          "count": 1
+        },
+        {
+          "old": "output logic commit_ready_o,  // commit queue is ready to accept another commit request",
+          "new": "output logic commit_ready_o,  // the oldest store may retire",
+          "count": 1
+        },
+        {
+          "old": "  struct packed {",
+          "new": "  typedef struct packed {",
+          "count": 1
+        },
+        {
+          "old": "  }\n      speculative_queue_n",
+          "new": "  } store_t;\n  store_t head, selected;\n  logic buffered, direct, retire;\n  store_t speculative_queue_n",
+          "count": 1
+        },
+        {
+          "old": "  assign store_buffer_empty_o =",
+          "new": "  // The speculative head holds the full operation until the retirement\n  // handshake. Only first-class stores may enter the committed FIFO.\n  assign head = speculative_queue_q[speculative_read_pointer_q];\n  assign buffered = vos_scalar_width_pkg::bufferable_store(64'(head.address), head.data_size);\n  assign direct = head.valid && !buffered && commit_status_cnt_q == 0;\n  assign selected = direct ? head : commit_queue_q[commit_read_pointer_q];\n  assign req_port_o.data_req = !stall_st_pending_i && selected.valid && (!direct || commit_i);\n  assign commit_ready_o = head.valid && (buffered ? (commit_status_cnt_q < DEPTH_COMMIT) :\n                          (direct && !stall_st_pending_i && req_port_i.data_gnt));\n  assign retire = commit_i && commit_ready_o;\n\n  assign store_buffer_empty_o =",
+          "count": 1
+        },
+        {
+          "old": "    if (commit_i) begin\n      // invalidate",
+          "new": "    if (retire) begin\n      // invalidate",
+          "count": 1
+        },
+        {
+          "old": "|| commit_i;",
+          "new": "|| retire;",
+          "count": 1
+        },
+        {
+          "old": "  // those signals can directly be output to the memory\n  assign req_port_o.address_index = commit_queue_q[commit_read_pointer_q].address[CVA6Cfg.DCACHE_INDEX_WIDTH-1:0];\n  // if we got a new request we already saved the tag from the previous cycle\n  assign req_port_o.address_tag   = commit_queue_q[commit_read_pointer_q].address[CVA6Cfg.DCACHE_TAG_WIDTH     +\n                                                                                    CVA6Cfg.DCACHE_INDEX_WIDTH-1 :\n                                                                                    CVA6Cfg.DCACHE_INDEX_WIDTH];\n  assign req_port_o.data_wdata = commit_queue_q[commit_read_pointer_q].data;\n  assign req_port_o.data_wuser = commit_queue_q[commit_read_pointer_q].cap_tag;\n  assign req_port_o.data_be = commit_queue_q[commit_read_pointer_q].be;\n  assign req_port_o.data_size = commit_queue_q[commit_read_pointer_q].data_size;\n",
+          "new": "  assign req_port_o.address_index = selected.address[CVA6Cfg.DCACHE_INDEX_WIDTH-1:0];\n  assign req_port_o.address_tag = selected.address[CVA6Cfg.PLEN-1:CVA6Cfg.DCACHE_INDEX_WIDTH];\n  assign req_port_o.data_wdata = selected.data;\n  assign req_port_o.data_wuser = selected.cap_tag;\n  assign req_port_o.data_be = selected.be;\n  assign req_port_o.data_size = selected.data_size;\n",
+          "count": 1
+        },
+        {
+          "old": "    commit_ready_o         = (commit_status_cnt_q < DEPTH_COMMIT);\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "    req_port_o.data_req    = 1'b0;\n\n    // there should be no commit when we are flushing\n    // if the entry in the commit queue is valid and not speculative anymore we can issue this instruction\n    if (commit_queue_q[commit_read_pointer_q].valid && !stall_st_pending_i) begin\n      req_port_o.data_req = 1'b1;\n      if (req_port_i.data_gnt) begin\n        // we can evict it from the commit buffer\n        commit_queue_n[commit_read_pointer_q].valid = 1'b0;\n        // advance the read_pointer\n        commit_read_pointer_n = commit_read_pointer_q + 1'b1;\n        commit_status_cnt--;\n      end\n    end\n    // we ignore the rvalid signal for now as we assume that the store\n    // happened if we got a grant\n\n    // shift the store request from the speculative buffer to the non-speculative\n    if (commit_i) begin\n",
+          "new": "    if (commit_queue_q[commit_read_pointer_q].valid && !stall_st_pending_i && req_port_i.data_gnt) begin\n      commit_queue_n[commit_read_pointer_q].valid = 1'b0;\n      commit_read_pointer_n = commit_read_pointer_q + 1'b1;\n      commit_status_cnt--;\n    end\n    if (retire && buffered) begin\n",
+          "count": 1
+        },
+        {
+          "old": "commit_status_cnt_q == DEPTH_COMMIT) |-> !commit_i",
+          "new": "commit_status_cnt_q == DEPTH_COMMIT) |-> !retire",
+          "count": 1
+        }
+      ]
+    },
+    {
       "path": "core/commit_stage.sv",
       "source_sha256": "27e4004bcd7cd29b94d1a863b77c44df1ff1e3563f17cf41f48c70aafd889639",
-      "output_sha256": "b517993eff5d6f25abc1eff7c222855e97f0b81f192e7abb617acd003b70d3c9",
+      "output_sha256": "5a6733441fd20f17171f4a9b11ce6e182da588739c8449a4f2c17567074625c6",
       "edits": [
         {
           "old": "    pcc_o = cva6_cheri_pkg::set_cap_reg_flags(pcc_o, commit_instr_i[0].int_mode);\n",
           "new": "",
+          "count": 1
+        },
+        {
+          "old": "  assign commit_tran_id_o = commit_instr_i[0].trans_id;",
+          "new": "  // Present a store only at a live, non-faulting retirement boundary.\n  // The valid signal must stay independent of completion on the LSU port.\n  assign commit_lsu_o = commit_instr_i[0].valid && !halt_i && !halt_for_single_step_i &&\n                        !commit_instr_i[0].ex.valid && !break_from_trigger_i && !commit_drop_i[0] &&\n                        commit_instr_i[0].fu == STORE && !(CVA6Cfg.RVA && instr_0_is_amo);\n  assign commit_tran_id_o = commit_instr_i[0].trans_id;",
+          "count": 1
+        },
+        {
+          "old": "    commit_lsu_o = 1'b0;\n",
+          "new": "",
+          "count": 1
+        },
+        {
+          "old": "          // check if the LSU is ready to accept another commit entry (e.g.: a non-speculative store)\n          if (commit_lsu_ready_i) begin\n            commit_lsu_o = 1'b1;\n            // stall in case the store buffer is not able to accept anymore instructions\n          end else begin\n            commit_ack_o[0] = 1'b0;\n          end\n",
+          "new": "          commit_ack_o[0] = commit_drop_i[0] || commit_lsu_ready_i;\n          we_gpr_o[0] = 1'b0;\n",
           "count": 1
         }
       ]

@@ -234,8 +234,10 @@ With the pinned CHERI-CVA6 checkout also populated, run
 and loads, bitmap publication and clearance, UART lane selection, denied
 accesses and delayed response acceptance. The shim grants a write before
 the device effect and exposes only EXOKAY comparisons on its client side.
-The test checks the B and R response codes directly. The core must consume
-those errors and wait for device completion before retirement.
+The test checks the B and R response codes directly. The
+[live core trial](core-port-contract.md#scheduled-stores-and-platform-devices)
+waits for successful device writes before retirement and checks that a
+denied bitmap write stalls. The pipeline still needs to deliver bus faults.
 
 These simulations supply the access decisions and service slots. They
 leave the actual pipeline and cache substitution, second-class memory,

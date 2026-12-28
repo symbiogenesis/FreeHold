@@ -229,7 +229,7 @@ The bench supplies its own AXI responses.
 ## Live scalar execution
 
 With both pins populated, `python tools/run.py rtl scalar-run` builds the
-[staged core and ordered bus](../../tools/cheri-equiv/vos_scalar_core_tb.sv)
+[staged core and scalar SoC top](../../tools/cheri-equiv/vos_scalar_core_tb.sv)
 under Verilator and runs the [first capability comparison](../assurance/rtl-cosimulation-harness.md#first-capability-comparison).
 The [driver](../../tools/vos/rtl_execution.py) reassembles each ELF and
 checks source, image and trace identity against the retained Sail campaign.
@@ -250,6 +250,9 @@ With a built Sail simulator, select any combination of these comparisons.
   It assembles the first eight revocation phases with an extra store of
   the interior cursor after publication, clears the bitmap and exits.
   Sail runs that same derived ELF to supply the retirement reference.
+  Repeat it across the [scheduled grants and store controls](#scheduled-stores-and-platform-devices).
+* `--devices` compares reads of the DTB reservation, UART traffic and
+  block transfers with Sail and checks the [physical effects](#scheduled-stores-and-platform-devices).
 * `--models` runs the operands from the
   [replacement instruction checks](../assurance/rtl-cosimulation-harness.md#replacement-instruction-checks)
   on the live core. Compare the vector digest with the independent
@@ -372,14 +375,58 @@ retirements and 179 Sail records. The [absence audit](absence-contract.md#5-the-
 still owns structural exclusion of mutable predictors.
 [Scalar prediction and resolution](../implementation/retained-evidence/r1b-prediction-20261227/manifest.json), SHA256 `caea48a26ead72566ef140a4053fceeabb96f38b50af4e643a6f0278373d7753`.
 
+### Scheduled stores and platform devices
+
+The [scalar SoC top](../../rtl/vos_scalar_soc_top.sv) connects the staged
+core to the ordered bus, mapped devices and immutable DTB image reader.
+The [store classification](scalar-width-transform-contract.md#seam-2-decisions)
+holds a mapped store at retirement while the bus drains older SRAM writes.
+The bench checks the pending PC, store address and data, one acceptance
+at the selected slave and successful write response before retirement.
+Forcing the first bitmap store to retire early must fail. Denying it at
+the fabric must produce an error with no slave strobe, then keep the store
+pending without retry or bitmap mutation for 32 cycles. This control
+demonstrates a stall. Architectural fault delivery remains open.
+
+For scheduled revocation, grant SRAM write service once every 64 cycles
+and vary the initial phase across the entire period. The
+[observer](../../tools/vos/rtl_execution.py#_scheduled_paths) predicts
+each physical issue from the admitted access times and Sail effects.
+It checks the issue cycle, row, byte enables, data and tags, predicts
+the source of each load including forwarding on the issue edge, and
+requires an empty queue at each mapped access and exit. The workload
+separates same-row writes with a read or a drain, so the observer can
+check individual issues without modelling merges.
+
+The [device program](../../tools/vos/rtl_execution.py#_device_program)
+reads each word of the composed DTB reservation twice, by integer and
+capability load. Both executions use the same compiled tree. Check every
+word against the input including zero padding and require clear tags.
+Check UART status around a four-byte write to the upper lane and one
+transmitted byte against Sail's terminal log. Read block one, overwrite
+block zero, flush and read it back. Check completion, error and payload
+reads, each acknowledgment and the backend command, block and payload at
+every commit. The bench uses an always-ready transmitter and an in-memory
+medium that advances between device accesses. The comparison covers
+completed operations and makes no timing or persistence claim.
+
+At `6e7a7d0a2` on 2026-12-28, `rtl scalar-run --memory --devices --traps`
+under Verilator 5.054 with a focused Sail build matched 204 records and
+nine loads on every scheduled revocation run. Both bank and forwarding
+paths occurred across the sweep. Both store controls behaved as required.
+The device program matched 22,907 records, 4,125 loads, one transmitted
+byte and four backend commits. The synchronous trap, base memory and
+capability comparisons and eight tag controls also passed.
+[Scheduled scalar stores and live platform devices](../implementation/retained-evidence/r1b-ordered-20261228/manifest.json), SHA256 `1197d343a17e3f1d497e06c3661be64f6550162cc5d76fa2f8aa39d849896e7a`.
+
 ## What stays owed at the boundary
 
 The [staged core](scalar-width-transform-contract.md#acceptance-evidence)
 uses the cursor for boot, commit, exception return, trap vector and data
 addresses. Extend exception and CSR checks to authority changes, verify
 the remaining instructions and static prediction under encoded fetch. Bind composition
-authority, encoded fetch, scheduled service in both classes and device
-responses. Repeat active revocation with scheduled grants and cover the
+authority, encoded fetch, the production scheduler in both classes and
+device fault delivery. Cover the
 remaining `cloadtags` and `cbo.zero` phase of the full program.
 R1c-ii and the fabric own the AXI tag plane.
 Whole-SoC elaboration needs these connections.

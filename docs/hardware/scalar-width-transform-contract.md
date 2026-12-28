@@ -53,6 +53,15 @@ alignment function rotates bytes within one frozen word and has no upper
 capability half; only the low address bits within that word select rotation.
 Full-width accesses still require alignment at their architectural boundary.
 
+The [store helper](../../rtl/vos_scalar_width_pkg.sv) checks the complete
+aligned access against the composed physical map. Only writable first-class
+memory outside IO permits retirement into the committed store queue. For
+other stores the staged commit and store buffer logic present the pending
+head directly when it is eligible to retire and older committed stores
+have left the queue. Completion requires the adapter's successful response.
+The [live controls](core-port-contract.md#scheduled-stores-and-platform-devices)
+check this handshake through the ordered bus.
+
 The imported bounds metadata temporaries disappear. Their declarations,
 assignments, and metadata-only helper arguments are removed together; the
 frozen helpers derive bounds directly from the capability record. No replacement

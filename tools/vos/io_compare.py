@@ -111,17 +111,22 @@ mirror:
 """
 
 
-def run_sail(root: Path, sim: Path, work: Path, first: int, end: int) -> Path:
-    """Generate and load a real blob, then require a final-word mismatch to fail the same ELF."""
-    profile = root / socmap.COMPOSITION
-    command = [str(sim), "--config", str(profile)]
+def device_tree(root: Path, sim: Path, work: Path) -> bytes:
+    """Compile the configured emulator's device tree, rejecting compiler diagnostics."""
+    command = [str(sim), "--config", str(root / socmap.COMPOSITION)]
     dts = subprocess.run([*command, "--print-device-tree"], cwd=work, capture_output=True,
                          check=True, timeout=60)
     built = subprocess.run(["dtc", "-I", "dts", "-O", "dtb"], input=dts.stdout,
                            cwd=work, capture_output=True, check=True, timeout=60)
     if built.stderr:
         raise ValueError(f"dtc diagnostic: {built.stderr!r}")
-    tree = built.stdout
+    return built.stdout
+
+
+def run_sail(root: Path, sim: Path, work: Path, first: int, end: int) -> Path:
+    """Generate and load a real blob, then require a final-word mismatch to fail the same ELF."""
+    command = [str(sim), "--config", str(root / socmap.COMPOSITION)]
+    tree = device_tree(root, sim, work)
     source = work / "probe.s"
     source.write_text(probe(root, first, end, tree), encoding="utf-8")
     elf = work / "probe.elf"
