@@ -17,22 +17,23 @@ cannot satisfy this check. Overlapping writes invalidate pending stored values.
 
 ## Reproduction
 
-Use the [pinned lowering switch](README.md#pinned-environment), Q39's locked
+Use the [pinned lowering switch](README.md#pinned-environment), Q45's sealed
 contained compiler and a current source-bound model simulator. All generated C, proof objects,
 images, logs and receipts stay under the selected native lane. For example, from
 the assigned Windows checkout:
 
 ```console
 python tools/bedrock2-lowering/hello.py --stage /root/build/lane-<lane>/hello \
-  --ccomp /root/build/lane-q39-replan-20261203/qual-v2-1/qualified/compiler/ccomp \
-  --config /root/build/lane-q39-replan-20261203/qual-v2-1/qualified/compiler/compcert.ini \
+  --ccomp /native/q45/build-1/qualified/compiler/ccomp \
+  --config /native/q45/build-1/qualified/compiler/compcert.ini \
   --simulator /root/build/lane-<lane>/simulator-dependency/build/c_emulator/sail_riscv_sim \
   --model-receipt /root/build/lane-<lane>/simulator-dependency/simulator-build.json \
   --check --controls
 ```
 
-The qualified Q39 primary build (`qual-v2-1`) is recorded in [the Q39 port decisions](../../docs/implementation/contained-compiler-port-decisions.md#qualification-and-reuse-verdict); native execution receipts keep their original lane paths. The selected compiler digest is
-`72f7895dafb721732fbc31c8cd48fd0ac9d900dadc4f704405a5bd5d133cce7a`.
+Both modes select [Q45 build 1](../../docs/implementation/contained-compiler-port-decisions.md#q45-contained-compiler-candidate).
+The recipe checks the [sealed receipt](../../docs/implementation/retained-evidence/q39/rocq-931-qualification-20261227/check-1.json)
+against the compiler, source manifest, build result and production lock.
 Its successful post-build qualification receipt and source manifest bind the released
 [contained toolchain lock](../opam/contained-compiler.lock), actual prover,
 OCaml and Menhir versions and executable hashes. Each qualification uses a new
@@ -95,16 +96,16 @@ python3 -B tools/bedrock2-lowering/hello.py --q45-candidate --check --controls \
 ```
 
 This mode requires the [build 1 qualification](../../docs/implementation/retained-evidence/q39/rocq-931-qualification-20261227/check-1.json)
-and [candidate lock](../../docs/implementation/evidence/opam-20261224/contained-compiler.lock).
-It refuses the second build, the production compiler, local simulator overrides
-and `--export`. The ordinary recipe still requires the Q39 compiler. The
+and [installed lock](../opam/contained-compiler.lock).
+It refuses the second build, the old Q39 compiler, local simulator overrides
+and `--export`. The
 [snapshot reader](../ci/wasm_oracle_qualification.py#model_snapshot) checks
 the complete unpacked file inventory, run URL, architecture and revision.
 The [model checks](hello.py#model_receipt) also require the normal full CTest
 receipt, matching build log, executable and current model sources. The hosted
 producer identities remain recorded in that receipt.
 
-Each candidate result must reproduce the [production client](../../docs/implementation/retained-evidence/dependencies-20261227/arm64/hello-production.json.gz),
+Each result must reproduce the [Q39 baseline client](../../docs/implementation/retained-evidence/dependencies-20261227/arm64/hello-production.json.gz),
 including its derived client C, configuration, assembly, image, commit trace
 digest, tagged reloads, greeting and three control results. Keep both
 `freehold-q45-gallina-hello/1` receipts and check that their lanes differ and

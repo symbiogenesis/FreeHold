@@ -4,36 +4,36 @@
   },
   "compiler_provenance": {
     "build_receipt": "present",
-    "compiler_sha256": "72f7895dafb721732fbc31c8cd48fd0ac9d900dadc4f704405a5bd5d133cce7a",
+    "compiler_sha256": "1574d5e5ed94be87148ba553c9418f1e9542174efb07c3c6d98ebb395fdfda16",
     "kind": "fresh clean build with post-compilation pre-query seal and fresh complete kernel audit",
     "revision": "916797e3d57b71d659f54ef0dbf72927357c543d",
     "source_count": 571,
     "toolchain": {
-      "lock_sha256": "982f22ed4165415d83b9fc73fd0337b6c49e9db732dd930c00e1d53726506cdf",
+      "lock_sha256": "4e94ef28755025df60e5aedd50d451c486657f411e855cef637c1870a9d5e045",
       "menhir": {
-        "executable_sha256": "2f76189c74d9628b13f5970fa51b662f535c3b90fe8777243f048ccea5e3be16",
+        "executable_sha256": "3c5e00336ddbae63f0d3bfd73b8e7d1e1a2f4bd43a9183d500ee103ff4da1983",
         "package": "menhir",
         "reported_version": "menhir, version 20260209",
         "version": "20260209"
       },
       "ocaml": {
-        "executable_sha256": "8cdaa808b53af2d8bcefecc51d632ca65babd1c0318798aa3fea77ea91d0cf95",
+        "executable_sha256": "16b41b9efd25ff7ca50120f7e0ef2d455588aeb5cd410f76242aece8a82d51c1",
         "package": "ocaml-base-compiler",
-        "reported_version": "4.14.4",
-        "version": "4.14.4"
+        "reported_version": "4.14.5",
+        "version": "4.14.5"
       },
       "prover": {
-        "executable_sha256": "ef64deb234272eaf236610d0e8f30978d682e9fc4daf1dce4349ed6c2256f404",
+        "executable_sha256": "14bb524371bb54cf0c5d944e88b1f36e88aa9b4a12cef40b4050dcbb841d7d08",
         "package": "rocq-core",
-        "reported_version": "The Rocq Prover, version 9.3.0\ncompiled with OCaml 4.14.4",
-        "version": "9.3.0"
+        "reported_version": "The Rocq Prover, version 9.3.1\ncompiled with OCaml 4.14.5",
+        "version": "9.3.1"
       }
     }
   },
   "compiler_receipts_sha256": {
-    "build-inputs.json": "3eaccd1e6e383513e8e0aed4ebb65aab0fe23d17184c67cbdbcc1516b10224a9",
-    "build-result.json": "fb6da50bc59e521d9266e23edd58f2c192845bb7cd2e609d99c67148257cb56f",
-    "contained-compiler.lock": "982f22ed4165415d83b9fc73fd0337b6c49e9db732dd930c00e1d53726506cdf"
+    "build-inputs.json": "6739a67253128e57e30e49f51bf9b25f36d7d481bdc72fd401615f3fe6d35516",
+    "build-result.json": "57ff2ba41c044926348b5927f9ace8dff03d90a1f4071146f248d0eb8297267a",
+    "contained-compiler.lock": "4e94ef28755025df60e5aedd50d451c486657f411e855cef637c1870a9d5e045"
   },
   "generator": "run.py boot-crypto stage",
   "modes": {
