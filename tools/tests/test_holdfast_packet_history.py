@@ -8,8 +8,17 @@ from copy import deepcopy
 from typing import Any
 
 from tests.harness import Case, ensure
-from vos import asm, dialect, holdfast_pin, trace
+from vos import (
+    asm,
+    composition_packet,
+    dialect,
+    holdfast_handoff_census,
+    holdfast_native_execution,
+    holdfast_pin,
+    trace,
+)
 from vos import holdfast_packet_caller as caller
+from vos import holdfast_packet_execution as execution
 from vos import holdfast_packet_history as history
 from vos.corpus import find_root
 from vos.jsonutil import unique_object
@@ -170,6 +179,78 @@ def _execution() -> None:
     _rebind(inputs, branches[0], branches[1], "replay PC or effects")
 
 
+def _linked() -> None:
+    """The executable and normalized traces are identical on both sides of the linked proof transition."""
+    report, _, protected, receipt, logs, core = _fixture()
+    layout = json.loads((find_root() / composition_packet.CALL_LAYOUT_REL).read_bytes(), object_pairs_hook=unique_object)
+    calls = receipt["target_entry_observations"]["first_slice"]["calls"]
+    scenarios = {item["case"]: item for item in calls}
+    accesses = holdfast_native_execution.expected_packet_memory(calls)
+    linked = execution.Linked(None, calls)
+    declarations = []
+    authority = {}
+    for name in history.ALL_CASES:
+        row = report["cases"][name]
+        records = history._records(report, name, row, logs[name], None)
+        call = caller.invocation(records, name, row["symbols"], row["result_address"], layout)
+        _, census = history._replay(records, call)
+        authority[name] = census
+        row["guard_data_authority"] = census
+        row["observed_peak_frame_bytes"] = {
+            "truncated": 320, "empty": 560, "full": 560, "partial": 560, "checksum": 496,
+        }.get(name, 432)
+        scenario = scenarios["short" if name == "truncated" else name]
+        review, _, _ = history._case(name, report, scenario, protected, logs, layout, b"", None,
+                                     accesses.get(name, []), linked)
+        declarations.append(review)
+    # Independent digests of the authority and kernel inventories in the linked producer report.
+    ensure(digest_bytes(history._canonical(authority)) == "2b129c18a141a19f8872142d56ce16e615dd23cc04d8cb85aa5c90f7f9e9c4cd",
+           "linked caller authority differs from the reviewed report")
+    ensure(digest_bytes(execution._session(calls)) == "1e39f033a0d523542098937fbcaf61a9b8689c4d5a1aa95448171b71a17f282b",
+           "successive call budget, stale handles or payload results differ")
+    sources = holdfast_handoff_census.PACKET_EXECUTION_SOURCES
+    proof = linked.proof(sources, core["rocq"]["unit_sha256"], history._review_source(declarations, linked=True))
+    ensure(digest_bytes(history._canonical(proof)) == "4c7e7a6eef9a7774f05fe5d73372dde45f1427afd0545f5e00c317dd414321c7",
+           "linked projection or proof facts differ from the reviewed report")
+    changes: list[Callable[[Data], object]] = [
+        lambda p: p["theorems"].remove("ExecutedPacket.successive_calls"),
+        lambda p: p["theorems"].remove("CallerPacket.switch_truncated"),
+        lambda p: p["theorems"].remove("ExecutedPacket.interrupted_full"),
+        lambda p: p["unit_sha256"].update({"ExecutedPacket.v": p["unit_sha256"]["ObservedPacket.v"]}),
+        lambda p: p["linked_control_flow"]["theorems"].remove("LinkedPacket.origins_full"),
+        lambda p: p["linked_control_flow"]["unit_sha256"].update({"LinkedPacket.v": "0" * 64}),
+        lambda p: p["linked_control_flow"]["axioms"].append("unproved_transfer"),
+        lambda p: p["linked_control_flow"].update(frame_bound_bytes=240),
+        lambda p: p["linked_control_flow"]["indirect_accesses"].update(truncated=False),
+        lambda p: p["linked_control_flow"]["executable_words"].update(full=0),
+    ]
+    for change in changes:
+        altered = deepcopy(proof)
+        change(altered)
+        try:
+            history._proof({"rocq": altered}, sources, core, declarations, None, linked)
+        except ValueError as error:
+            ensure("projection inventory" in str(error), f"unexpected proof failure: {error}")
+        else:
+            raise AssertionError("accepted altered linked packet proof")
+    changes = [
+        lambda c: c.update(observed_peak_frame_bytes=240),
+        lambda c: c["guard_data_authority"]["registers"].pop("c4"),
+        lambda c: c["guard_data_authority"]["registers"]["c13"].update(permissions=6),
+        lambda c: c["guard_data_authority"]["spills"].update({"0x8000c0f0": authority["full"]["registers"]["c2"]}),
+    ]
+    for change in changes:
+        altered = deepcopy(report)
+        change(altered["cases"]["full"])
+        try:
+            history._case("full", altered, scenarios["full"], protected, logs, layout, b"", None,
+                          accesses["full"], execution.Linked(None, calls))
+        except ValueError as error:
+            ensure("full instructions, entry or result" in str(error), f"unexpected caller failure: {error}")
+        else:
+            raise AssertionError("accepted altered linked packet authority or peak")
+
+
 def cases() -> list[Case]:
     return [
         Case("protected history inventory, toolchain, claims and cross-report bindings", _identity),
@@ -177,4 +258,5 @@ def cases() -> list[Case]:
         Case("protected history theorem types, units and assumption inventory", _proof),
         Case("protected history rehashed spills, payload access, publication and caller readback", _effects),
         Case("protected history rehashed root, arithmetic, capability and control effects", _execution),
+        Case("linked packet guard authority, stack, execution and successive reader proofs", _linked),
     ]

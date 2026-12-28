@@ -20,6 +20,7 @@ from vos import (
 )
 from vos import composition_packet as packet
 from vos import holdfast_packet_caller as caller
+from vos import holdfast_packet_execution as execution
 from vos import holdfast_packet_memory as memory
 from vos.corpus import find_root
 from vos.jsonutil import unique_object
@@ -296,13 +297,47 @@ class _Execution:
         return self._set(rd, 0, value)
 
 
-def _replay(records: list[str]) -> dict[str, int]:
+def _authority(machine: _Execution, call: caller.Invocation) -> dict[str, Any]:
+    """Count every data root at guard entry, including the stack and its ancestor."""
+    extents = [(role, call.bases[role], call.bases[role] + size) for role, _, size, _ in packet._GUARD_SPECS]
+    registers = {}
+    for reg, (tag, bits) in sorted(machine.registers.items()):
+        if not tag or bits >> 59 == caller._DEVELOPMENT_PCC >> 59:
+            continue
+        meta, cursor = divmod(bits, caller._ADDRESS_LIMIT)
+        lo, hi = machine.bounds[meta]
+        permissions = {1: 2, 2: 6, caller._STACK: 254, _ROOT: 255}[bits >> 59]
+        registers[f"c{reg}"] = {
+            "base": lo, "top": hi, "cursor": cursor, "permissions": permissions, "bits": f"{bits:016x}",
+            "overlaps": [role for role, start, end in extents if start < hi and lo < end],
+        }
+    # The outer return sentry is the only tagged spill. A dormant data alias
+    # in this slot or another granule would invalidate the switcher premise.
+    spill = call.bases["arena"] + 304
+    sentry = caller._DEVELOPMENT_PCC | caller._BACKWARD | (asm.TEXT_BASE + 80)
+    if (machine.tags != {spill} or bytes(machine.data[spill + i] for i in range(8)) != sentry.to_bytes(8, "little")
+            or tuple(registers) != ("c2", "c4", "c10", "c11", "c12", "c13")):
+        raise ValueError("unexpected packet guard register or spill authority")
+    overlapping = [reg for reg, item in registers.items() if item["overlaps"]]
+    return {
+        "guard_pc": machine.pc, "registers": registers, "spills": {},
+        "overlapping_registers": len(overlapping), "overlapping_spills": 0,
+        "other_overlapping_registers": [reg for reg in overlapping if reg in {"c2", "c4"}],
+    }
+
+
+def _replay(records: list[str], call: caller.Invocation | None) -> tuple[dict[str, int], dict[str, Any]]:
     """Decode the FreeHold dialect afresh and compare each successor and complete effect list."""
     names = {row: name for name, row in dialect.TABLE.items()}
     rows = packet._scalar_profile_rows_by_opcode()
     counts: Counter[str] = Counter()
     machine = _Execution()
+    authority = {}
     for record, *effects in trace.instruction_groups(records):
+        if call is not None and machine.pc == call.guard:
+            if authority:
+                raise ValueError("unexpected re-entry into the packet guard")
+            authority = _authority(machine, call)
         _, pc, encoded = record.split()
         word = int(encoded, 16)
         row, = (row for row in rows[word & 127] if packet._row_matches_word(word, row))
@@ -311,10 +346,10 @@ def _replay(records: list[str]) -> dict[str, int]:
         if machine.pc != int(pc, 16) or machine.step(op, args) != effects:
             raise ValueError(f"packet replay PC or effects differ for {op} at {pc}")
         counts[op] += 1
-    return dict(counts)
+    return dict(counts), authority
 
 
-def _review(name: str, call: caller.Invocation, events: list[memory.Access]) -> str:
+def _review(name: str, call: caller.Invocation, events: list[memory.Access], *, linked: bool) -> str:
     """Construct the expected theorem type from actual IDL arguments and byte effects."""
     arguments = []
     for role, _, size, mask in packet._GUARD_SPECS:
@@ -343,19 +378,34 @@ def _review(name: str, call: caller.Invocation, events: list[memory.Access]) -> 
         # The input map uses the most recent write first. Keep duplicate writes in the overlap case.
         initial = ";\n    ".join(reversed(stores))
         effects = ";\n    ".join(f"{'Read' if kind == 'R' else 'Write'} {at} {byte}" for kind, at, byte in events)
+        if linked:
+            return execution.review(label, caps[1:-1], initial, effects)
         claim = f"PacketHistoryReview.conclusion extracted_model erased_run\n    {caps} [{initial}] [{effects}]"
     return f"Definition reviewed_{label} :\n  {claim}\n  := ObservedPacket.observed_{label}.\n"
 
 
-def _proof(report: Record, closure: Record, core: Record, declarations: list[str], directory: Path | None) -> int:
+def _review_source(declarations: list[str], *, linked: bool) -> bytes:
+    imports = ("Require Import packet_history_review packet_history packet_publication_review packet_context_review.\n"
+               "Require Import packet_footprint PacketAuthoredBinding.\n" if linked else
+               "Require Import packet_history_review packet_history PacketAuthoredBinding.\n")
     preamble = (
         "From Stdlib Require Import Lists.List NArith.NArith.\n"
-        "Require Import packet_history_review packet_history PacketAuthoredBinding.\n"
+        f"{imports}"
         "Require ObservedPacket.\n"
         "Import ListNotations PacketHistory PacketAuthoredBinding.PacketAuthoredBinding.\n"
         "Local Open Scope N_scope.\n"
     )
-    review = digest_bytes((preamble + "".join(declarations)).encode("ascii"))
+    return (preamble + "".join(declarations)).encode("ascii")
+
+
+def _proof(report: Record, closure: Record, core: Record, declarations: list[str], directory: Path | None,
+           linked: execution.Linked | None) -> int:
+    review_source = _review_source(declarations, linked=linked is not None)
+    if linked is not None:
+        expected_proof = linked.proof(closure, core["rocq"]["unit_sha256"], review_source)
+        _match(report["rocq"], expected_proof, "theorem, assumption or projection inventory")
+        return len(expected_proof["theorems"])
+    review = digest_bytes(review_source)
     generated = {"ObservedPacket.v": _OBSERVED, "ReviewedPacket.v": review}
     if directory is not None:
         for filename, expected in generated.items():
@@ -410,14 +460,15 @@ def _spill(step: caller._Step, fields: list[str], registers: memory.Registers,
 
 
 def _body(call: caller.Invocation, expected: Record, accesses: list[memory.Access], *,
-          truncated: bool) -> tuple[list[memory.Access], int]:
+          truncated: bool, grants: list[str] | None) -> tuple[list[memory.Access], int]:
     """Check each argument access at its actual PC, through the original caller's return."""
     arena, result, dst, src = (call.bases[role] for role, *_ in packet._GUARD_SPECS)
     registers = call.registers.copy()
     registers[0] = (0, 0)
     stack = registers[2]
     frame = stack[1] % caller._ADDRESS_LIMIT
-    if (arena != frame or frame + 320 != call.stack_base + compiler_diff.STACK_BYTES
+    top = call.stack_base + compiler_diff.STACK_BYTES
+    if (arena != frame or frame + execution.CALLER_BYTES != top
             or (result, dst, src) != (arena + 136, arena + 192, arena + 232)):
         raise ValueError("packet history caller frame differs")
     # Every address within an argument retains its exact, narrowed metadata.
@@ -472,11 +523,17 @@ def _body(call: caller.Invocation, expected: Record, accesses: list[memory.Acces
                 at, width = int(fields[1], 16), int(fields[2])
                 if width not in {1, 4, 8} or at % width or len(fields[4]) != 2 * width:
                     raise ValueError("packet history transfer width or alignment differs")
-                if registers[2][1] % caller._ADDRESS_LIMIT <= at < at + width <= frame:
+                cursor = registers[2][1] % caller._ADDRESS_LIMIT
+                base_register = step.word >> 15 & 31
+                if grants is not None and base_register != 2:
+                    saved_links = [resume for resume, _ in reversed(links)]
+                    saved_links.append(asm.TEXT_BASE + 80)
+                    grants.append(execution.grant(step.pc, step.word, saved_links, top - cursor, top - at, width))
+                if cursor <= at < at + width <= frame:
                     _spill(step, fields, registers, spills)
                     continue
                 # A stack-derived pointer can address the same bytes. Require the packed IDL authority.
-                tag, base = registers[step.word >> 15 & 31]
+                tag, base = registers[base_register]
                 if tag != 1 or base // caller._ADDRESS_LIMIT != authority.get(at):
                     raise ValueError("packet history transfer lacks its argument authority")
                 if at < result:
@@ -503,15 +560,18 @@ def _readback(steps: list[caller._Step], error: int, result: int, *, truncated: 
 
 def _case(name: str, report: Record, call: Record, protected: Record, logs: Mapping[str, bytes],
           layout: dict[str, Any], component: bytes, directory: Path | None,
-          accesses: list[memory.Access]) -> tuple[str, int, int]:
+          accesses: list[memory.Access], linked: execution.Linked | None) -> tuple[str, int, int]:
     case = report["cases"][name]
     executable = _image(directory, name, case, component) if directory is not None else None
     records = _records(report, name, case, logs[name], executable)
     invocation = caller.invocation(records, name, case["symbols"], case["result_address"], layout)
     truncated = name == "truncated"
-    events, peak = _body(invocation, call, accesses, truncated=truncated)
-    counts = _replay(records)
+    grants: list[str] = []
+    events, peak = _body(invocation, call, accesses, truncated=truncated,
+                         grants=grants if linked is not None else None)
+    counts, authority = _replay(records, invocation if linked is not None else None)
     raw = case["symbols"][packet.RAW_ENTRY_SYMBOL]
+    words = (raw - asm.TEXT_BASE) // 4 + 12
     observation = {
         "guard_pc": invocation.guard, "resume_pc": invocation.resume,
         "body_pc": None if truncated else raw, "refusal_pc": invocation.refusal if truncated else None,
@@ -525,16 +585,24 @@ def _case(name: str, report: Record, call: Record, protected: Record, logs: Mapp
                f"{name} three-case protected report")
     if not truncated:
         observation["validator"] = {**call, "resume_pc": invocation.resume}
+    if linked is not None:
+        total = execution.CALLER_BYTES + peak
+        if total > execution.FRAME_BOUND:
+            raise ValueError("protected packet caller and validator exceed the linked frame bound")
+        observation["guard_data_authority"] = authority
+        observation["observed_peak_frame_bytes"] = total
+        registers = [int(reg["bits"], 16) for reg in authority["registers"].values()]
+        linked.observe(name, executable, words, grants, records, registers)
     _match(case, {
         **observation, "entry_binding": {
             "guard_symbol": packet.CHECKED_ENTRY_SYMBOL, "guard_bind": "STB_GLOBAL", "guard_pc": invocation.guard,
             "raw_symbol": packet.RAW_ENTRY_SYMBOL, "raw_bind": "STB_LOCAL", "raw_pc": raw,
         },
-        "scalar_words": (raw - asm.TEXT_BASE) // 4 + 12, "localized_exports": _LOCAL,
+        "scalar_words": words, "localized_exports": _LOCAL,
         "replayed_instructions": counts, "assembly_sha256": case["assembly_sha256"], "elf_sha256": case["elf_sha256"],
         "log_sha256": digest_bytes(logs[name]), "process": case["process"],
     }, f"{name} instructions, entry or result")
-    return _review(name, invocation, events), sum(counts.values()), peak
+    return _review(name, invocation, events, linked=linked is not None), sum(counts.values()), peak
 
 
 def _identity(report: Record, handoff: Record, protected: Record, receipt: Record) -> None:
@@ -544,8 +612,10 @@ def _identity(report: Record, handoff: Record, protected: Record, receipt: Recor
         "producer_revision", "producers", "rocq", "scope", "source_closure_sha256", "source_sha256",
     ]), "report fields")
     closure = handoff["source_closure"]
-    for path, digest in holdfast_handoff_census.PACKET_INSTANCE_SOURCES.items():
-        if path.startswith(("tools/rocq/packet_history", "tools/toolchain/packet_")):
+    linked = holdfast_handoff_census.requires_packet_execution(handoff["git_revision"])
+    sources = holdfast_handoff_census.PACKET_EXECUTION_SOURCES if linked else holdfast_handoff_census.PACKET_INSTANCE_SOURCES
+    for path, digest in sources.items():
+        if path.startswith(("tools/rocq/packet_", "tools/toolchain/packet_")):
             _match(closure[path], digest, path)
     _match(report["source_closure_sha256"], digest_bytes(_canonical(closure)), "source closure")
     _match(report["producer_revision"], handoff["git_revision"], "producer revision")
@@ -562,6 +632,19 @@ def _identity(report: Record, handoff: Record, protected: Record, receipt: Recor
     _match(report["scope"], _SCOPE, "scope")
     cases = report["cases"]
     _match(sorted(cases), sorted(ALL_CASES), "case inventory")
+    premises = {
+        **protected["execution_scope"]["premises"],
+        "cross_check": "The harness starts with a tagged data root at zero and the privileged code root. "
+                       "Replay covers exact bounds and the harness permission shapes.",
+    }
+    if linked:
+        premises.update({
+            "flow": "Sequential scalar instructions fall through. Sentry setup is uninterrupted. "
+                    "Returns follow saved continuations, with no trap or asynchronous transfers. "
+                    "Argument projections obey the 36-bit address bound.",
+            "caller": "Caller replay assumes the harness data and code roots, exact capability operations "
+                      "and uninterrupted execution from startup through the guard.",
+        })
     _match(report["execution_scope"], {
         "endpoint": _SCOPE, "validation": "simulator-observed", "instruction_limit": _LIMIT,
         "cases": {name: {
@@ -570,11 +653,7 @@ def _identity(report: Record, handoff: Record, protected: Record, receipt: Recor
                             else packet.RAW_ENTRY_SYMBOL, _RESUME],
             "observation": "Descriptor bound refusal before metadata reads" if name == "truncated" else row["outcome"],
         } for name, row in cases.items()},
-        "premises": {
-            **protected["execution_scope"]["premises"],
-            "cross_check": "The harness starts with a tagged data root at zero and the privileged code root. "
-                           "Replay covers exact bounds and the harness permission shapes.",
-        },
+        "premises": premises,
     }, "execution scope")
 
 
@@ -595,19 +674,25 @@ def verify(report: Record, handoff: Record, protected: Record, receipt: Record, 
         accesses = holdfast_native_execution.expected_packet_memory(calls)
         subjects = []
         declarations = []
+        linked = (execution.Linked(directory, calls)
+                  if holdfast_handoff_census.requires_packet_execution(handoff["git_revision"]) else None)
         retired = peak = 0
         for name in ALL_CASES:
             case = report["cases"][name]
             scenario = scenarios["short" if name == "truncated" else name]
             review, count, depth = _case(name, report, scenario, protected, logs, layout, component, directory,
-                                         accesses.get(name, []))
+                                         accesses.get(name, []), linked)
             declarations.append(review)
             retired += count
             peak = max(peak, depth)
             subjects.append([name, case["assembly_sha256"], case["elf_sha256"], case["process"]["stdout_sha256"]])
-        theorems = _proof(report, handoff["source_closure"], core, declarations, directory)
+        theorems = _proof(report, handoff["source_closure"], core, declarations, directory, linked)
         _match(digest_bytes(_canonical(sorted(subjects))), _SUBJECTS, "assembly, ELF or simulator bytes")
-        return {"cases": len(declarations), "theorems": theorems, "retired": retired, "peak_stack_bytes": peak,
-                "rx_sha256": _COMPONENT, "axioms": [], "deployed_claims_closed": False}
+        result = {"cases": len(declarations), "theorems": theorems, "retired": retired, "peak_stack_bytes": peak,
+                  "rx_sha256": _COMPONENT, "axioms": [], "deployed_claims_closed": False}
+        if linked is not None:
+            result.update(frame_bound_bytes=execution.FRAME_BOUND, observed_peak_frame_bytes=peak + execution.CALLER_BYTES,
+                          indirect_accesses=sum(linked.indirect.values()))
+        return result
     except (AttributeError, KeyError, IndexError, TypeError, OverflowError, dialect.AsmError) as error:
         raise ValueError(f"invalid protected packet history: {error}") from error

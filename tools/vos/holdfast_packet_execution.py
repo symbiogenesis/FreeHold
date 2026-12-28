@@ -1,0 +1,293 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Check the linked packet projections against the executable, guard state and ordered retirements."""
+
+import struct
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from itertools import batched
+from typing import TYPE_CHECKING, Any, Final
+
+from vos import asm, dialect, holdfast_packet_entry, trace
+from vos.holdfast_native_execution import PACKET_CASES
+from vos.receipts import digest_bytes
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from vos import image
+
+CALLER_BYTES: Final = 320
+FRAME_BOUND: Final = CALLER_BYTES + 240
+_CASES: Final = (*PACKET_CASES, "truncated")
+_NAMES: Final = tuple(name.replace("-", "_") for name in _CASES)
+# The reviewed projections apply to one set of development images. In a live replay
+# also compare each linked word, indirect transfer and transcript with its input.
+_GENERATED: Final = {
+    "ObservedPacket.v": "22cd0c5b266d5155cd10b71e0dad0ba18ae11dff854c97cb5cf6e4fc4856dd22",
+    "LinkedPacket.v": "19060c3d0455c5e0cca94078d664a2e9f93c8543adecdf7819c372447d346115",
+    "CallerPacket.v": "21ff0c4a962fb444e123ffc1d26f3f3281cbebc881a651b78078926ffd257bb4",
+    "ExecutedPacket.v": "da09e94a008e343bc64d4dabefe4836c71b876bc09476f4e3c4071a8c6ca5b7c",
+}
+_FLOW_UNITS: Final = (
+    "span_layout", "entry_exclusion", "entry_bridge", "guard_words", "image_flow",
+    "frame_bound", "frame_integrity", "frame_alias", "frame_paths",
+)
+_UNITS: Final = (
+    *_FLOW_UNITS, "history", "history_claim", "history_review", "publication", "publication_review",
+    "context", "context_roots", "reentry", "context_review", "switcher", "switcher_review", "footprint",
+    "caller_words", "caller_projection", "caller_switch", "frame_entry", "steps", "execution", "residue",
+    "view", "scratch", "registers", "scrub", "interruption", "consumer", "privacy", "revocation", "owner",
+    "readers", "dispatch", "session",
+)
+
+
+def _laws(module: str, names: str) -> list[str]:
+    return [f"{module}.{name}" for name in names.split()]
+
+
+def _per_case(module: str, case: str, names: str) -> list[str]:
+    return [f"{module}.{name}_{case}" for name in names.split()]
+
+
+def _flow() -> list[str]:
+    refs = [
+        *_laws("PacketGuardWords", "guard_decision metadata_before_entry"),
+        *_laws("PacketImageFlow", "targets_closed frame_preservation stack_safety no_bypass refused_call certify"),
+        *_laws("PacketFrameBound", "funding_preserved frame_bound"),
+        *_laws("PacketFrameIntegrity", "data_preserved simulation restored integrity direct_range "
+                                      "reload_available indirect_grants recorded_transfer"),
+        *_laws("PacketFrameAlias", "tag_available indirect_ok step_ok"),
+        *_laws("PacketFramePaths", "transfer_induction operands all_paths entered linked_transfers"),
+    ]
+    for name in _NAMES:
+        refs.extend(_per_case("LinkedPacket", name, "certified bounded stack startup paths"))
+        if name != "truncated":
+            refs.extend(_per_case("LinkedPacket", name, "grants origins"))
+    return refs
+
+
+def _caller() -> list[str]:
+    refs = [
+        *_laws("PacketCallerWords", "drive_reaches_site caller_dispatch caller_enters caller_refused"),
+        *_laws("PacketCallerProjection", "before_first_read join_history truncation retained_alias"),
+        *_laws("PacketCallerSwitch", "suspend return_from_switch controls resume_external external_read"),
+        "PacketFrameEntry.from_caller",
+    ]
+    for name in _NAMES[:-1]:
+        refs.extend(_per_case("CallerPacket", name, "roots switch supplied aliases delivered return"))
+    refs.extend(_per_case("CallerPacket", "truncated", "supplied roots switch"))
+    refs.append("CallerPacket.external_full")
+    return refs
+
+
+def _execution() -> list[str]:
+    refs = [
+        *_laws("PacketSteps", "sound compose"),
+        *_laws("PacketExecution", "evaluated object_byte evidence to_memory no_metadata"),
+        *_laws("PacketResidue", "instruction replay continuation progress arbitrary_state"),
+        *_laws("PacketView", "no_store grants consume"),
+        *_laws("PacketConsumer", "derived instruction confinement handoff"),
+        *_laws("PacketPrivacy", "instruction replay indistinguishable handoff"),
+        *_laws("PacketScratch", "loaded_bytes stored_bytes instruction all_transfers unchanged coverage"),
+        "PacketInterruption.interrupt",
+        *_laws("PacketRevocation", "erased revoke cannot_store terminate"),
+        *_laws("PacketOwner", "write_byte deny select_byte source exact_write restored checked_reader release"),
+        "ExecutedPacket.gate_instruction",
+        *_laws("PacketReaders", "endpoints invariant share stale close_any last_close finish"),
+        *_laws("PacketDispatch", "initial refinement histories wrong_invocation retired_forever completion "
+                                "indistinguishable privacy handoff"),
+        *_laws("PacketSession", "unavailable stale transition monotone no_revival route drain invocation "
+                               "issued_bound all_retired"),
+        "ExecutedPacket.successive_calls",
+        *_laws("PacketRegisters", "round_trip controls"),
+        *_laws("PacketScrub", "scrub stale"),
+        *_laws("PacketInterruption", "suspend_prefix every_cut"),
+    ]
+    for name in _NAMES:
+        if name != "truncated":
+            refs.extend(_per_case("ExecutedPacket", name,
+                                  "view confined private reuse readers dispatch lifetime scratch interrupted"))
+        refs.extend(_per_case("ExecutedPacket", name, "execution independent"))
+    return refs
+
+
+def _histories() -> list[str]:
+    refs = [
+        *_laws("PacketHistory", "publication_agrees replay_sound check_sound observed_sound"),
+        *_laws("PacketPublication", "confined interleaving release isolation root_separation root_controls noninterference"),
+        *_laws("PacketContext", "initial no_amplification confinement callbacks prefixes clean_root dormant_alias "
+                               "callback_roundtrip"),
+        *_laws("PacketContextRoots", "exact_closure decision private_tags controls"),
+        *_laws("PacketSwitcher", "suspended match_path indistinguishable deliver nested"),
+        "PacketSwitcherReview.reviewed_decision", "PacketSwitcher.deliver_from",
+        *_laws("PacketSwitcherReview", "reviewed_external reviewed_paths reviewed_switch reviewed_nested"),
+        *_laws("PacketReentry", "overlay_partition disjoint_call both_calls same_frame_excluded interpose"),
+        *_laws("PacketFootprint", "checked_access untouched sound"),
+    ]
+    for name in _NAMES[:-1]:
+        refs.extend(f"{kind}_{name}" for kind in ("observed", "isolated", "callbacks", "footprint"))
+    refs.extend((
+        "observed_truncated", "result_alias_exposed", "changed_histories_refused", "nested_checksum",
+        "same_frame_refused", "changed_footprints_refused", "PacketHistoryReview.reviewed_history",
+        "PacketPublicationReview.reviewed_isolation", "PacketContextReview.reviewed_callbacks",
+        "PacketContextReview.reviewed_reentry",
+    ))
+    for name in _NAMES[:-1]:
+        refs.extend(_per_case("ReviewedPacket", name, "reviewed reviewed_isolation reviewed_callbacks reviewed_footprint"))
+    refs.append("ReviewedPacket.reviewed_truncated")
+    return refs
+
+
+def review(name: str, arguments: str, stores: str, events: str) -> str:
+    """All four claims must bind the same arguments, including overwritten stores and repeated reads."""
+    subject = f"call_{name} stores_{name} trace_{name}"
+    lines = [
+        f"Definition call_{name} := {arguments}.",
+        f"Definition stores_{name} : B.Stores := [{stores}].",
+        f"Definition trace_{name} : list Event := [{events}].",
+    ]
+    for suffix, claim, lemma in (
+        ("", "PacketHistoryReview.conclusion", "observed"),
+        ("_isolation", "PacketPublicationReview.expected", "isolated"),
+        ("_callbacks", "PacketContextReview.expected_call", "callbacks"),
+    ):
+        lines.extend((
+            f"Definition reviewed{suffix}_{name} :",
+            f"  {claim} extracted_model erased_run {subject}",
+            f"  := ObservedPacket.{lemma}_{name}.",
+        ))
+    lines.extend((
+        f"Definition reviewed_footprint_{name} : PacketFootprint.guarantee {subject}",
+        f"  := ObservedPacket.footprint_{name}.",
+    ))
+    return "\n".join(lines) + "\n"
+
+
+def _sample(group: list[str]) -> str:
+    _, pc, word = group[0].split()
+    changes = []
+    for row in group[1:]:
+        kind, location, *middle, bits = row.split()
+        event = {"X": "Register", "S": "Special", "R": "Load", "W": "Store"}[kind]
+        index = location if kind in {"X", "S"} else f"{int(location, 16):#x}"
+        changes.append(f"{event} {index} {' '.join(middle)} {int(bits, 16):#x}")
+    return f"retired {int(pc, 16):#x} {int(word, 16):#x} [{'; '.join(changes)}]"
+
+
+def _rows(items: list[str], width: int) -> str:
+    return "[" + ";\n    ".join("; ".join(group) for group in batched(items, width)) + "]"
+
+
+def _session(calls: list[dict[str, Any]]) -> bytes:
+    """Use returned views to predict the checked reader's replies across all nine invocations."""
+    if tuple(case["case"] for case in calls) != PACKET_CASES:
+        raise ValueError("reader dispatch requires the ordered packet returns")
+    steps = [("Invoke LinkedPacket.image_truncated 0", "None")]
+    load = dialect.encode("lbu", [7, 0, 14], 0)
+    for serial, row in enumerate(calls, 1):
+        image_name = row["case"].replace("-", "_")
+        request = f"Invoke LinkedPacket.image_{image_name} 0"
+        first, second = f"(handle {serial} 0)", f"(handle {serial} 1)"
+        completed = "Some Rejected" if row["error"] else f"Some (Borrowed {first})"
+        steps.extend(((request, completed), (f"Ask (handle {serial - 1} 0) Close", "None")))
+        if row["error"]:
+            steps.append((f"Ask {first} Close", "None"))
+            continue
+        answer = "None"
+        view = row["view"]
+        if view["length"]:
+            offset = view["cursor"]
+            byte = bytes.fromhex(row["after"])[offset - 64]
+            answer = (f"Some (Answer (Executed (retired F.base {load} "
+                      f"[Load (C.frame+{offset}) 1 0 {byte}; Register 7 0 {byte}])))")
+        steps.extend((
+            (f"Ask {first} (Share 0)", f"Some (Answer (Issued {second}))"),
+            (f"Ask {first} Close", "Some (Answer Closed)"),
+            (request, "None"),
+            (f"Ask {second} (Resume [{load}])", answer),
+            (f"Ask {second} Close", "Some (Answer Closed)"),
+        ))
+    steps.append(("Invoke LinkedPacket.image_full 0", "None"))
+    requests, replies = (";\n   ".join(items) for items in zip(*steps, strict=True))
+    return (
+        f"Definition calls_run := run_session reader (budget {len(calls)} 2 2) PacketSession.initial\n"
+        f"  [{requests}].\nTheorem successive_calls : fst calls_run =\n  [{replies}] /\\\n"
+        f"  serial (snd calls_run) = {len(calls)}%nat /\\ idle (snd calls_run) = true."
+    ).encode("ascii")
+
+
+def grant(pc: int, word: int, links: list[int], cursor_depth: int, depth: int, width: int) -> str:
+    """Carry the complete live continuation stack, with the immediate caller first."""
+    if not width <= depth <= cursor_depth <= FRAME_BOUND:
+        raise ValueError("indirect packet transfer outside the linked stack")
+    returns = _rows([f"0x{address:08x}" for address in links], 8)
+    return f"PacketFrameIntegrity.observation {pc} {returns} 0x{word:08x} {cursor_depth} {depth} {width}"
+
+
+@dataclass
+class Linked:
+    """Collect each case exactly once while the independent reader is replaying its trace."""
+
+    directory: Path | None
+    calls: list[dict[str, Any]]
+    words: dict[str, int] = field(default_factory=dict, init=False)
+    indirect: dict[str, int] = field(default_factory=dict, init=False)
+    units: dict[str, bytes] = field(default_factory=dict, init=False)
+
+    def __post_init__(self) -> None:
+        if self.directory is not None:
+            self.units = {
+                name: holdfast_packet_entry._read_bound(self.directory / name, expected)
+                for name, expected in _GENERATED.items()
+            }
+            if self.units["ExecutedPacket.v"].count(_session(self.calls)) != 1:
+                raise ValueError("linked packet reader session differs from returned views")
+
+    def observe(self, name: str, executable: image.ExecutableImage | None, size: int, grants: list[str],
+                records: list[str], registers: list[int]) -> None:
+        if name in self.words or (name == "truncated") == bool(grants):
+            raise ValueError("invalid linked packet transfer population")
+        self.words[name] = size
+        self.indirect[name] = len(grants)
+        if executable is None:
+            return
+        key = name.replace("-", "_")
+        (start, raw), = executable.regions
+        words = _rows([f"0x{word:08x}" for word, in struct.iter_unpack("<I", raw)], 8)
+        if start != asm.TEXT_BASE or len(raw) != 4 * size:
+            raise ValueError(f"{name} linked text size differs")
+        samples = [_sample(group) for group in trace.instruction_groups(records)]
+        transcript = " ++\n    ".join(_rows(list(part), 1) for part in batched(samples, 64))
+        roots = "; ".join(f"0x{value:016x}" for value in registers)
+        args = "truncated_args" if key == "truncated" else f"ReviewedPacket.call_{key}"
+        for filename, subject in (
+            ("LinkedPacket.v", f"Theorem certified_{key} : certified image_{key}\n  {words} "),
+            ("LinkedPacket.v", f"Definition transfers_{key} : list PacketFrameIntegrity.Observation := {_rows(grants, 1)}."),
+            ("ExecutedPacket.v", f"Definition transcript_{key} : list Sample :=\n    {transcript}."),
+            ("CallerPacket.v", f"Theorem roots_{key} : census LinkedPacket.image_{key} {args} [{roots}]."),
+        ):
+            if self.units[filename].count(subject.encode("ascii")) != 1:
+                raise ValueError(f"{name} linked packet projection differs in {filename}")
+
+    def proof(self, closure: Mapping[str, str], core: Mapping[str, str], review_source: bytes) -> dict[str, Any]:
+        """Reconstruct both inventories from the reviewed source closure and checked program facts."""
+        if tuple(self.words) != _CASES:
+            raise ValueError("incomplete linked packet execution")
+        digest = digest_bytes(review_source)
+        if self.directory is not None:
+            holdfast_packet_entry._read_bound(self.directory / "ReviewedPacket.v", digest)
+
+        def sources(names: tuple[str, ...]) -> dict[str, str]:
+            return {f"packet_{unit}.v": closure[f"tools/rocq/packet_{unit}.v"] for unit in names}
+
+        flow = _flow()
+        return {
+            "axioms": [], "rocq_verified": True,
+            "theorems": [*_histories(), *flow, *_caller(), *_execution()],
+            "unit_sha256": {**core, **sources(_UNITS), **_GENERATED, "ReviewedPacket.v": digest},
+            "linked_control_flow": {
+                "axioms": [], "rocq_verified": True, "theorems": flow,
+                "unit_sha256": {**sources(_FLOW_UNITS), "LinkedPacket.v": _GENERATED["LinkedPacket.v"]},
+                "executable_words": self.words, "indirect_accesses": self.indirect, "frame_bound_bytes": FRAME_BOUND,
+            },
+        }
