@@ -9,7 +9,16 @@ from collections import deque
 from pathlib import Path
 from typing import cast
 
-from vos import asm, compiler_provenance, copy_service, image, model_build_receipt, receipts, trace
+from vos import (
+    asm,
+    assembly_sources,
+    compiler_provenance,
+    copy_service,
+    image,
+    model_build_receipt,
+    receipts,
+    trace,
+)
 from vos import compiler_diff as cd
 from vos.boot_target import compiler_inputs
 
@@ -17,8 +26,8 @@ RING_BYTES = 524288
 INPUTS = ("components/copy-service", "interfaces/ring-reference.json", "tools/vos/copy_service.py",
           "tools/vos/ring.py", "tools/vos/schema.py", "tools/vos/schema_diagnostics.py",
           "tools/vos/copy_target.py", "tools/vos/cli/copy_service.py",
-          "tools/vos/compiler_diff.py", "tools/vos/asm.py", "tools/vos/image.py",
-          "tools/generated/dialect-table.json", "tools/vos/jsonutil.py", "tools/vos/trace.py",
+          "tools/vos/compiler_diff.py", *assembly_sources.INPUTS,
+          "tools/vos/jsonutil.py", "tools/vos/trace.py",
           *model_build_receipt.INPUTS)
 
 

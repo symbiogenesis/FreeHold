@@ -14,7 +14,7 @@ from typing import cast
 from unittest.mock import patch
 
 from tests.harness import TOOLS, Case, ensure
-from vos import asm, boot, copy_envelope, env, toolenv, trace
+from vos import asm, assembly_sources, boot, copy_envelope, env, toolenv, trace
 from vos.cli import boot as cli
 
 ROOT = TOOLS.parent
@@ -344,8 +344,10 @@ def _roster_identity() -> None:
         ensure(identity is None and withheld is not None and needle in withheld,
                f"{edit}: the identity is withheld with its reason: {withheld}")
     produced = boot.producing_inputs(ROOT)
-    ensure(produced == ["tools/vos/asm.py", "tools/vos/image.py", "tools/vos/boot.py",
-                        "tools/vos/jsonutil.py"],
+    ensure(len(produced) == len(set(produced))
+           and set(produced) == {*assembly_sources.INPUTS, "tools/vos/boot.py", "tools/vos/jsonutil.py"}
+           and {"tools/vos/asm.py", "tools/vos/image.py", "tools/cheriasm-pin.json", "tools/cheriasm/asm.py"}
+           <= set(produced),
            f"the producing modules are bound as revision inputs: {produced}")
     with _scratch() as root:
         outside = boot.producing_inputs(root)

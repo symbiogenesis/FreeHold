@@ -4,6 +4,7 @@
 from typing import Any
 from unittest.mock import patch
 
+from cheriasm.pin import verify as verify_cheriasm
 from tests.harness import TOOLS, Case, ensure
 from vos import arenaplan_pin, corpus, devtools, opam_client
 from vos.cli import dependency_audit, release, rtl
@@ -33,6 +34,8 @@ def query_population() -> None:
 def _vendored_revisions() -> None:
     root = TOOLS.parent
     inventory, gaps = dependency_audit.collect(root)
+    ensure("tools/cheriasm-pin.json" in inventory["commit", "", verify_cheriasm(TOOLS)],
+           "missing shared assembler commit")
     identity = ("commit", "", arenaplan_pin.read(root).revision)
     ensure(arenaplan_pin.MANIFEST in inventory[identity], "missing external ArenaPlan commit")
     ensure("tools/vos/cli/release.py" in inventory["commit", "", release.CYCLONEDX_REVISION],

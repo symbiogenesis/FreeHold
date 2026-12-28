@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from ci import sail_emitter_qualification as emitter
-from vos import asm, env, holdfast_pin, holdfast_q35, image, receipts
+from vos import asm, assembly_sources, env, holdfast_pin, holdfast_q35, image, receipts
 
 ENTRY = "q35d-stage0-entry-d52b107-20261206"
 ENTRY_SHA = "907afbae1c23c4ed60ea0f75ff755814e49868cbc48a568cd40aafce729b24de"
@@ -20,6 +20,7 @@ CANONICAL_SHA = "26be7f155da68f460aa5b2bfbc08a8324a8ee73de9ee12a92f189e8ad69ce63
 TEMPLATE = "tools/q35d/Stage0.v.in"
 ORACLE = "proofs/CyclicExecutive.v"
 KERNEL = "corpus/kernel-instance.s"
+SOURCES = (KERNEL, ORACLE, TEMPLATE, "tools/vos/q35d.py", *assembly_sources.INPUTS, "model/config/verifiedos.json")
 LIMIT_SECONDS = 1800
 LIMIT_BYTES = 16_000_000_000
 
@@ -178,9 +179,7 @@ def stage(root: Path, term: Path) -> dict[str, object]:
         "prover": report["prover"], "argv": argv, "exit": result.returncode,
         "elapsed_seconds": float(elapsed), "peak_rss_kib": int(peak), "cases": cases,
         "refusal_controls": ["NoPMA", "ShortText", "NoOffset", "DropStackTag"],
-        "sources_sha256": {name: receipts.digest(root / name) for name in
-                           (KERNEL, ORACLE, TEMPLATE, "tools/vos/q35d.py", "tools/vos/asm.py",
-                            "tools/vos/image.py", "tools/vos/dialect.py", "model/config/verifiedos.json")},
+        "sources_sha256": receipts.file_digests(root, SOURCES),
         "production_qualification": False, "function_contracts_proved": False,
         "signed_image_bytes_independently_matched": False,
     }

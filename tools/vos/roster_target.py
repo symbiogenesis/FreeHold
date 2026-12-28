@@ -10,6 +10,7 @@ from typing import Final
 
 from vos import (
     asm,
+    assembly_sources,
     authenticated_kernel_boot,
     boot,
     boot_handoff,
@@ -46,7 +47,7 @@ from vos.receipts import digest_bytes
 _STORAGE_BASE: Final = 0x80600000
 _GRAPH_BASE: Final = 0x80500000
 _INPUTS: Final = (
-    "tools/vos", "tools/generated", "tools/composer", "tools/uv.lock", "tools/pyproject.toml",
+    "tools/vos", *assembly_sources.PACKAGE, "tools/generated", "tools/composer", "tools/uv.lock", "tools/pyproject.toml",
     "firmware", "kernel", "components/storage", "components/supervisor", "components/copy-service",
     boot.CONTRACT, boot_handoff.MAIN_CONFIG, compiler_provenance.Q39_LOCK, "interfaces",
     "model/model/sys/platform.sail", "model/model/core/cap_format.sail",

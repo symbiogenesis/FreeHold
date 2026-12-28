@@ -22,7 +22,16 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TypedDict
 
-from vos import asm, dialect, image, kernelrun, model_build_receipt, receipts, trace
+from vos import (
+    asm,
+    assembly_sources,
+    dialect,
+    image,
+    kernelrun,
+    model_build_receipt,
+    receipts,
+    trace,
+)
 from vos.compiler_diff import htif_verdict
 
 require_build = model_build_receipt.require_build
@@ -252,9 +261,9 @@ def run(root: Path, simulator: Path, out: Path, timeout: int, build_receipt: Pat
     out.mkdir(parents=True, exist_ok=True)
     profile = root / "model/config/verifiedos.json"
     input_paths = (
-        "tools/vos/kernel_restore.py", "tools/vos/kernelrun.py", "tools/vos/asm.py",
-        "tools/vos/image.py", "tools/vos/trace.py", "tools/vos/compiler_diff.py",
-        "tools/vos/cli/kernel.py", "tools/vos/dialect.py", "tools/generated/dialect-table.json",
+        "tools/vos/kernel_restore.py", "tools/vos/kernelrun.py", *assembly_sources.INPUTS,
+        "tools/vos/trace.py", "tools/vos/compiler_diff.py",
+        "tools/vos/cli/kernel.py",
         "docs/implementation/contracts/purecap-abi.md", "docs/hardware/isa-profile.md",
         *model_build_receipt.INPUTS)
     sources = receipts.inputs(root, *input_paths)

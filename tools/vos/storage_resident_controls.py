@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from vos import (
+    assembly_sources,
     compiler_diff,
     compiler_provenance,
     fixed_composition,
@@ -111,15 +112,16 @@ def run(root: Path, work: Path, compiler: Path, simulator: Path, receipt: Path,
              root / EXCHANGE / "manifest.json", storage / "test/resident_imports.s",
              storage / "test/resident_pio_target.c", storage / "test/resident_exchange.h",
              *(storage / "include").glob("*.h"),
+             *(root / name for name in assembly_sources.INPUTS),
              *(storage / f"src/{name}.c" for name in ("storage_publish", "typed_entry", "resident_reads",
                                                        "storage_typed_pio", "crypto_core")),
              *(root / f"tools/vos/{name}.py" for name in ("storage_resident_join", "storage_resident_controls",
-                                                           "storage_target_join", "copy_switch", "asm", "image",
+                                                           "storage_target_join", "copy_switch",
                                                            "copy_activation", "compiler_diff", "trace"))]
 
     if traffic:
-        paths.extend([storage / "test/resident_traffic_target.c", root / "tools/generated/dialect-table.json",
-                      root / "tools/vos/composition_packet.py", root / "tools/vos/dialect.py",
+        paths.extend([storage / "test/resident_traffic_target.c",
+                      root / "tools/vos/composition_packet.py",
                       root / "tools/vos/holdfast_packet_caller.py"])
     if reclaim:
         paths.extend([root / "tools/vos/kernel_target.py", root / "model/model/core/cap_format.sail"])

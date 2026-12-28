@@ -16,6 +16,7 @@ from pathlib import Path
 
 from vos import (
     asm,
+    assembly_sources,
     boot_handoff,
     compiler_diff,
     compiler_provenance,
@@ -361,8 +362,8 @@ def protected_run(root: Path, ccomp: Path, config: Path, runner: Path,
     external = {name: receipts.digest(path) for name, path in paths.items() if name != "model_receipt"}
     model_receipt = model_build_receipt.capture(build_receipt)
     external["model_receipt"] = model_receipt.sha256
-    source_paths = ("tools/vos/kernel_effects.py", "tools/vos/asm.py", "tools/vos/dialect.py",
-                    "tools/vos/image.py", "tools/vos/compiler_diff.py", *model_build_receipt.INPUTS)
+    source_paths = ("tools/vos/kernel_effects.py", *assembly_sources.INPUTS,
+                    "tools/vos/compiler_diff.py", *model_build_receipt.INPUTS)
     sources = receipts.inputs(root, *source_paths)
     model = receipts.inputs(root, "model")
     model_receipt.require_model(external["model"], model)

@@ -238,6 +238,7 @@ def _pin(root: Path, path: str, commit: str) -> None:
 _ORACLE_PIN = "1" * 40
 
 _IDENTITY_IMPLEMENTATION = {
+    **dict.fromkeys(model.assembly_sources.PACKAGE, ""),
     "tools/run.py": "",
     "tools/vos/__init__.py": "",
     "tools/vos/cli/__init__.py": "",

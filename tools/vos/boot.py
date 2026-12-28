@@ -43,7 +43,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Final, TextIO, cast
 
-from vos import jsonutil, source_bindings
+from vos import assembly_sources, jsonutil, source_bindings
 from vos.atomic import atomic_path
 from vos.receipts import digest as digest_file
 
@@ -629,11 +629,13 @@ def producing_inputs(root: Path) -> list[str]:
     """
     resolved = root.resolve()
     out: list[str] = []
-    for module_file in (asm.__file__, image.__file__, __file__, jsonutil.__file__):
+    checkout = Path(__file__).resolve().parents[2]
+    sources = (checkout / name for name in assembly_sources.INPUTS)
+    for module_file in (asm.__file__, image.__file__, __file__, jsonutil.__file__, *sources):
         path = Path(module_file).resolve()
         out.append(path.relative_to(resolved).as_posix() if path.is_relative_to(resolved)
                    else str(path))
-    return out
+    return list(dict.fromkeys(out))
 
 
 def _graph_attachment(root: Path, recipe: Recipe, roster: Roster,

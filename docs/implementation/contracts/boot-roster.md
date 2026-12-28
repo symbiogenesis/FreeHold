@@ -237,7 +237,7 @@ Composition refuses, with the cause named:
   of `tohost`, a unit defining a name it imports, and an entry that is not `_start` at the
   text base.
 
-**The producer is `asm`, [the in-tree assembler](../../../tools/vos/asm.py) at the recipe's
+**The producer is `asm`, [the FreeHold binding to CheriAsm](../../../tools/vos/asm.py) at the recipe's
 placement.** A member built by the accepted backend enters as the assembly that backend
 emits, which is the target loop's route through M1.4′'s assembler. Binding the compile
 step's own identity in the record is a schema change and joins at M1.2f. The link map
@@ -369,10 +369,10 @@ member extents and entries, and `record.json` last. The record carries the recip
 declaration digest, the SHA-256 of the roster, the configuration, every member's source
 and the image, the canonical digest of the composition (configuration digest, tohost and
 the placed members), the revision, and whether any input differs from that revision's
-bytes. The inputs that comparison reads include the modules that produce the image's bytes,
-[asm.py](../../../tools/vos/asm.py), [image.py](../../../tools/vos/image.py) and the harness
-itself, because a locally modified producer composes a different image from the same
-recipe. The record lists the joins that keep the composition unaccepted.
+bytes. The comparison covers the [assembly inputs](../../../tools/vos/assembly_sources.py#INPUTS)
+including CheriAsm, its pin, the FreeHold bindings and the generated instruction table.
+It also covers the harness because a locally modified producer can compose a different
+image from the same recipe. The record lists the joins that keep the composition unaccepted.
 
 The declaration digest is taken over the recipe with its `expected` block removed, in
 canonical JSON, because refreshing a measurement changes nothing the composition reads.

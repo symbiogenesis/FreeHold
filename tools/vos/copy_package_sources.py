@@ -4,7 +4,7 @@
 from pathlib import Path
 from typing import Final
 
-from vos import device_registers, python_dependencies, sailbundle
+from vos import assembly_sources, device_registers, python_dependencies, sailbundle
 
 C_FILES: Final = (
     "src/package_unit.c", "src/copy_service.c", "src/target_layout.c",
@@ -15,9 +15,9 @@ ADAPTERS: Final = ("src/atomic_target.s", "src/notification_target.s")
 DATA_INPUTS: Final = (
     "interfaces/ring-reference.json", "interfaces/device-registers.json",
     "interfaces/device-registers.schema.json", "model/config/verifiedos.json",
-    sailbundle.BUNDLE, *device_registers.MODEL_SOURCES, "tools/pyproject.toml", "tools/uv.lock",
+    assembly_sources.PIN, sailbundle.BUNDLE, *device_registers.MODEL_SOURCES, "tools/pyproject.toml", "tools/uv.lock",
 )
-ENTRYPOINTS: Final = ("tools/vos/copy_package.py", "tools/vos/cli/copy_service.py")
+ENTRYPOINTS: Final = ("tools/vos/copy_package.py", "tools/vos/cli/copy_service.py", "tools/cheriasm/__main__.py")
 
 
 def source_paths(root: Path) -> tuple[str, ...]:
