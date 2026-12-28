@@ -127,7 +127,7 @@ def supervisor_image_wiring() -> None:
     root = TOOLS.parent
     snapshot = supervisor.checked_manifest(root)
     policy = lifecycle_target.manifest_bytes(json.loads(snapshot["manifest.json"])["payload"])
-    for control in ("none", "interrupted"):
+    for control in ("none", "interrupted", "scheduled"):
         source = _source(image_manifest=True, defect=control)
         built, elf = scalar_wiring.assemble(source, policy)
         sites = scalar_wiring.verify(root, source, elf, manifest=policy)
@@ -139,7 +139,8 @@ def supervisor_image_wiring() -> None:
                                           size=512, checked_snapshot=snapshot,
                                           section_name=lifecycle_target.IMAGE_MANIFEST_SECTION)
         ensure(binding["authenticated_boot"] is False and "k_vos_join_manifest" not in built.symbols
-               and ("vos_copy_partition_interrupted" in built.symbols) == (control == "interrupted"),
+               and ("vos_copy_partition_interrupted" in built.symbols) == (control != "none")
+               and ("scalar_visit_deadline" in built.symbols) == (control == "scheduled"),
                "wrong installed producer or recovery cut")
         for original, altered, diagnostic in (
                 ("li x5, 3\n    candperm c11, c11, x5", "li x5, 7\n    candperm c11, c11, x5", "manifest c11"),

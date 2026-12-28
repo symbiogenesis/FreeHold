@@ -238,10 +238,11 @@ def source(root: Path, kernel: str, supervisor: str, copy: str,
            image_manifest: bool = False) -> str:
     """Compose stable owner hooks; never rewrite another emitter's assembly."""
     generated_manifest = generated_manifest or image_manifest
-    interrupted = defect == "interrupted"
+    scheduled = defect == "scheduled"
+    interrupted = defect in ("interrupted", "scheduled")
     if interrupted and not image_manifest:
         raise ValueError("interrupted publication requires the image manifest")
-    if defect not in ("none", "stale", "incomplete", "manifest-write", "interrupted"):
+    if defect not in ("none", "stale", "incomplete", "manifest-write") and not interrupted:
         raise ValueError("unknown scalar join control")
     if defect == "manifest-write" and not generated_manifest:
         raise ValueError("manifest-write control requires the checked production manifest")
@@ -367,9 +368,30 @@ def source(root: Path, kernel: str, supervisor: str, copy: str,
              f"    ld x6, {8 * layout['REQ_OPERATION']}(c12)", f"    li x7, {layout['OP_START']}",
              "    bne x6, x7, scalar_join_publish_current", "    addi x5, x5, -1",
              f"    sd x5, {8 * layout['REQ_EPOCH']}(c12)", "scalar_join_publish_current:"]
+    timer = [*address(20, "service_state"), "    ld x5, 0(c20)",
+             "    beqz x5, scalar_join_timer_supervisor"]
+    if scheduled:
+        # Two more periods in the last service row. Each timer takes a
+        # stable queue snapshot and restores the interrupted register image.
+        timer += ["    ld x5, 120(c31)", "    li x6, 3", "    bne x5, x6, scalar_join_timer_idle",
+                  "    lc c20, 24(c31)", "scalar_visit_clock:", "    ld x5, 0(c20)",
+                  "    lc c20, 96(c31)", "    fence rw, rw",
+                  "scalar_visit_produced:", "    lbu x5, 0(c20)",
+                  "scalar_visit_consumed:", "    lbu x6, 1(c20)",
+                  "scalar_visit_armed:", "    lwu x7, 4(c20)",
+                  "scalar_visit_generation:", "    lwu x8, 8(c20)",
+                  "    fence rw, rw", *address(20, "service_state"),
+                  "    lbu x5, 65(c20)", "    addi x5, x5, 1", "    sb x5, 65(c20)",
+                  "    ld x6, 48(c31)", f"    li x7, {service_slot}",
+                  "    add x6, x6, x7", "    sd x6, 48(c31)", "    lc c20, 16(c31)",
+                  "scalar_visit_deadline:", "    sd x6, 0(c20)",
+                  *address(31, "saved_clear"), "    j vos_restore_setup",
+                  "scalar_join_timer_idle:"]
+    timer += ["    ld x5, 16(c20)", "    bnez x5, lifecycle_control_pass",
+              "    j scalar_join_return_supervisor", "scalar_join_timer_supervisor:"]
     service = "\n".join([".align 16", "scalar_join_copy_code:", cd.normalize(copy),
              copy_target.adapter(root), copy_notification.adapter(root),
-             copy_partition.entry(root, interrupt_submission=interrupted),
+             copy_partition.entry(root, interrupt_submission=interrupted, timed_visits=scheduled),
              "scalar_join_copy_entry:", "    cspecialrw c5, pcc, cnull",
              "scalar_join_copy_base:", "    cgetbase x6, c5", "    li x7, scalar_join_copy_code",
              "    bne x6, x7, vos_copy_partition_failed_fault", "    j vos_copy_partition_entry",
@@ -383,10 +405,7 @@ def source(root: Path, kernel: str, supervisor: str, copy: str,
         retire_extra="\n".join(["    lc c20, 96(c31)", copy_partition.clear_span("scalar_join")]),
         fault_handler="" if defect == "manifest-write" else "\n".join(fault),
         supervisor_publish_extra="\n".join(publish_lines),
-        timer_extra="\n".join([*address(20, "service_state"), "    ld x5, 0(c20)",
-                                 "    beqz x5, scalar_join_timer_supervisor", "    ld x5, 16(c20)",
-                                 "    bnez x5, lifecycle_control_pass", "    j scalar_join_return_supervisor",
-                                 "scalar_join_timer_supervisor:"]),
+        timer_extra="\n".join(timer),
         dispatch_handler="\n".join([*roots(), "    ld x5, 120(c31)", "    li x6, 4",
                                       "    li x3, 27", "    bne x5, x6, lifecycle_fail"]))
 
@@ -453,6 +472,75 @@ class _Recovery:
                 < restart.trace_order < fresh.trace_order < orders[6])
 
 
+class _TimedVisits:
+    """Require two actual timer visits between restart and the first fresh reply."""
+
+    def __init__(self, symbols: dict[str, int], windows: tuple[int, int]) -> None:
+        self.points = {symbols[f"vos_copy_partition_{stage}_{role}"]: f"{role}-{stage}"
+                       for stage in ("empty", "live") for role in ("wait", "resume")}
+        self.dispatch = symbols["vos_restore_dispatch"]
+        ring = symbols["lifecycle_owned_span"]
+        self.loads = {symbols["scalar_visit_" + name]: (name, address, width)
+                      for name, address, width in (("clock", windows[1], 8), ("produced", ring, 1),
+                                                   ("consumed", ring + 1, 1), ("armed", ring + 4, 4),
+                                                   ("generation", ring + 8, 4))}
+        self.timer_store = symbols["scalar_visit_deadline"]
+        self.timer = windows[0]
+        self.saved: dict[int, tuple[int, int]] | None = None
+        self.restored = False
+        self.events: list[tuple[int, str, int]] = []
+
+    def instruction(self, order: int, pc: int, previous: int, registers: dict[int, tuple[int, int]]) -> None:
+        if previous == self.dispatch:
+            self.restored = self.saved == registers
+        if pc not in self.points:
+            return
+        role = self.points[pc]
+        if role.startswith("wait"):
+            self.saved = registers.copy()
+            self.restored = False
+            self.events.append((order, role, 1))
+        else:
+            self.events.append((order, role, int(self.restored)))
+            self.saved = None
+
+    def effect(self, order: int, kind: str, pc: int, fields: tuple[int, ...]) -> None:
+        if kind == "T" and self.saved is not None:
+            self.events.append((order, "timer", int(fields == (1, 7))))
+        elif kind == "R" and pc in self.loads:
+            name, address, width = self.loads[pc]
+            self.events.append((order, name, fields[3] if fields[:3] == (address, width, 0) else -1))
+        elif kind == "W" and fields[0] < self.timer + 8 and fields[0] + fields[1] > self.timer:
+            valid = pc == self.timer_store and fields[:3] == (self.timer, 8, 0)
+            self.events.append((order, "deadline", fields[3] if valid else -1))
+
+    def valid(self, recovery: _Recovery, deadline: int, period: int) -> bool:
+        if len(self.events) != 18 or period <= 0:
+            return False
+        delays = []
+        for index, name in enumerate(("empty", "live")):
+            rows = self.events[9 * index:9 * (index + 1)]
+            orders = [order for order, _, _ in rows]
+            # The interrupt follows the retired wait in the same commit record.
+            if orders[0] > orders[1] or orders[1:] != sorted(set(orders[1:])):
+                return False
+            sample = rows[2][2]
+            delays.append(sample - deadline)
+            deadline += period
+            if [(event, value) for _, event, value in rows] != [
+                (f"wait-{name}", 1), ("timer", 1), ("clock", sample), ("produced", index),
+                ("consumed", 0), ("armed", 0), ("generation", 2),
+                ("deadline", deadline), (f"resume-{name}", 1),
+            ]:
+                return False
+        observed = {event: order for order, event, _ in recovery.events}
+        return (0 <= delays[0] == delays[1] < period
+                and observed.get("generation", -1) > 0
+                and observed["generation"] < self.events[0][0] < self.events[8][0]
+                < observed.get("publish-request-7", -1) < self.events[9][0] < self.events[-1][0]
+                < observed.get("notify", -1))
+
+
 class _ScalarJoinObserver:
     """Single-pass stateful observer combining monitor and wire-trace decoding."""
 
@@ -506,7 +594,8 @@ class _ScalarJoinObserver:
                                      ("length", extent), ("permissions", perm)):
                 self.checks[symbols[f"supervisor_cap_{reg}_{suffix}"]] = (expected, [])
         self.send, _, _ = copy_notification.layout(Path(cast(str, bound["root"])))
-        self.recovery = _Recovery(symbols, self.send) if defect == "interrupted" else None
+        self.recovery = _Recovery(symbols, self.send) if defect in ("interrupted", "scheduled") else None
+        self.visits = _TimedVisits(symbols, windows) if defect == "scheduled" else None
         self.expected_slots = {symbols[name] + offset for name in ("saved_clear", "restore_context")
                                for offset in range(0, 264, 8)}
         self.mepcc: tuple[int, ...] | None = None
@@ -585,11 +674,17 @@ class _ScalarJoinObserver:
             return
         kind, parsed_order, fields, _ = parsed
         manifest = self.manifest
+        if self.visits is not None and len(self.generations) == 2 and kind in ("R", "W", "T"):
+            if kind == "T" and self.visits.saved is not None:
+                self.visits.saved = self.registers.copy()
+            self.visits.effect(self.order, kind, self.pc, fields)
         if kind == "I":
             self.previous_pc, self.pc = self.pc, fields[0]
             pc = self.pc
             order = parsed_order if parsed_order is not None else 0
             self.order = order
+            if self.visits is not None and self.phase == 3:
+                self.visits.instruction(order, pc, self.previous_pc, self.registers)
             self.no_ecall &= fields[1] != 0x73
             if manifest is not None:
                 manifest.instruction(pc, fields[1])
@@ -784,7 +879,7 @@ class _ScalarJoinObserver:
 
     def finish(self) -> dict[str, object]:
         wire = WireTrace(tuple(self.wt_requests), tuple(self.wt_acks), tuple(self.wt_reads))
-        expected_entries = 2 if self.defect in ("none", "interrupted") else 1
+        expected_entries = 2 if self.defect == "none" or self.recovery is not None else 1
         reqs = [list(item.words[:6]) for item in wire.requests]
         acks = [list(item.words[:12]) for item in wire.acknowledgments]
         manifest = self.manifest
@@ -854,6 +949,11 @@ class _ScalarJoinObserver:
             facts["final_copy_state"] = self.phase == (2 if self.defect == "stale" else 4)
         if self.recovery is not None:
             facts["interrupted_publication_and_fresh_result"] = self.recovery.valid(wire)
+            if self.visits is not None:
+                facts["scheduled_queue_visits"] = (
+                    bool(self.releases) and self.releases[-1]["kind"] == "copy"
+                    and self.visits.valid(self.recovery, cast(int, self.releases[-1]["expected_deadline"]),
+                                          cast(int, self.bound["copy_slot_steps"])))
         elif self.defect != "none":
             facts["refusal_preserves_next_idle_copy_row"] = (
                 bool(self.releases) and self.releases[-1]["idle"] is True and bool(self.idle_traps) and
@@ -880,6 +980,7 @@ class _ScalarJoinObserver:
                 "later_ack_reads": wire.later_reads, "release_instants": self.releases, "handler_steps": self.work_steps,
                 "retirement_acknowledgments": retirements, "retirement_finding": retirement_finding,
                 "copy_reset": copy_reset,
+                "scheduled_queue_visits": self.visits.events if self.visits is not None else None,
                 "copy_recovery_events": self.recovery.events if self.recovery is not None else None}
 
 
@@ -926,7 +1027,7 @@ def execute_case(case: TargetCase) -> dict[str, object]:
             raise ValueError("bound scalar assembly, manifest or ELF changed before launch")
         loaded = case.expected_manifest
     grants = None
-    if case.name in ("none", "interrupted"):
+    if case.name in ("none", "interrupted", "scheduled"):
         grants = scalar_wiring.verify(Path(cast(str, case.bound["root"])),
                                       assembly.decode("utf-8"), installed, manifest=loaded)
     log = case.out / f"{case.name}.trace"
@@ -997,7 +1098,16 @@ def run(root: Path, out: Path, ccomp: Path, arguments: list[str], simulator: Pat
     receipts.write(out / "report.json", {"ok": False, "status": "incomplete",
                                        "generated_manifest": generated_manifest})
     try:
-        provenance, provenance_files = compiler_provenance.read(ccomp)
+        # Only the development probe can replay the retained Q39 producer.
+        # Complete target runs always require the active lock.
+        replay = (focused_simulator_root is not None
+                  and receipts.digest(ccomp) == compiler_provenance.Q39_COMPILER_SHA256)
+        if replay:
+            provenance, provenance_files = compiler_provenance.read(ccomp, compiler_provenance.q39_lock(root))
+            if provenance["compiler_sha256"] != compiler_provenance.Q39_COMPILER_SHA256:
+                raise ValueError("retained Q39 compiler changed during qualification")
+        else:
+            provenance, provenance_files = compiler_provenance.read(ccomp)
     except (OSError, ValueError, TypeError) as error:
         receipts.write(out / "report.json", {"status": "refused", "ok": False,
             "stage": "compiler-provenance", "reason": str(error),
@@ -1006,6 +1116,8 @@ def run(root: Path, out: Path, ccomp: Path, arguments: list[str], simulator: Pat
         raise
     inputs, model = receipts.inputs(root, *INPUTS), receipts.inputs(root, "model")
     external = {"compiler": receipts.digest(ccomp), "simulator": receipts.digest(simulator)}
+    if external["compiler"] != provenance["compiler_sha256"]:
+        raise ValueError("compiler changed after qualification")
     model_receipt = model_build_receipt.capture(build_receipt)
     external["build_receipt"] = model_receipt.sha256
     private = compiler_inputs(arguments)
@@ -1079,11 +1191,11 @@ def run(root: Path, out: Path, ccomp: Path, arguments: list[str], simulator: Pat
     cases = []
     controls = ("none", "stale", "incomplete", "manifest-write") if generated_manifest else ("none", "stale", "incomplete")
     if image_manifest:
-        controls = (*controls, "interrupted")
+        controls = (*controls, "interrupted", "scheduled")
     if focused is not None:
         if not image_manifest:
             raise ValueError("the focused recovery probe requires an installed manifest")
-        controls = ("none", "interrupted", "manifest-write")
+        controls = ("none", "interrupted", "scheduled", "manifest-write")
     for defect in controls:
         emitted = source(root, kernel.stream, supervisor.stream, copy.stream, windows, bitmap, boundary,
                          service_slot, defect, generated_manifest=generated_manifest, image_manifest=image_manifest)

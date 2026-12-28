@@ -324,16 +324,20 @@ and release observations. The stale and incomplete cases still require
 an idle copy slot after refusal.
 
 `python tools/run.py copy-service probe-recovery` runs the ordinary,
-interrupted and manifest-write cases with a focused simulator for development.
+interrupted, scheduled and manifest-write cases with a focused simulator for development.
 Pass `--ccomp` and the joined compiler arguments, `--simulator`,
 `--build-receipt` and `--focused-simulator-root` naming the live producer
 checkout. The probe validates the [focused build](../../tools/vos/simulator_build.py#read)
 before and after execution and requires this checkout's exact model and
-profile. Bundled model tests and full model acceptance remain pending.
+profile. For the exact [Q39 qualified compiler](../../docs/implementation/contained-compiler-port-decisions.md#consumer-qualification-and-restaging-verdict)
+`qual-v2-1`, the development probe checks the retained build against its
+[frozen lock](../../tools/vos/compiler_provenance.py#q39_lock). Other producers
+and all complete target runs require the active compiler lock.
+Bundled model tests and full model acceptance remain pending.
 
-The Q39 probe passed with the checked projections regenerated for the
-supervisor worktree. All three runs exited successfully. In the interrupted
-trace, the kernel read back the retired grant bits, cleared the entire
+The three-case Q39 probe used the checked projections regenerated for the
+supervisor worktree. In the interrupted trace, the kernel read back the
+retired grant bits, cleared the entire
 524,288-byte private allocation and acknowledged epoch two. The second
 activation read byte 124. Only its publication produced a notification.
 The write control trapped at the named store before any request.
@@ -344,6 +348,36 @@ that activation. The [installed recovery contract](../../docs/implementation/con
 still requires an external client's interrupted result, delayed old replies,
 the other publication cuts and an independent peer under the authenticated
 full roster. Neither command supplies those claims.
+
+### Timer visits during copy recovery
+
+The scheduled case adds two timer periods to the final copy activation of
+the interrupted case. The service waits once after initializing the fresh
+queue and again after publishing request 7, before notification. The timer
+handler reads the clock, both queue indices, the armed word and the
+generation, then advances a visit counter in the second byte of the
+service's read-only input. The service rechecks that byte after each
+`wfi` because a wait can return before the timer fires. The kernel programs
+the next deadline from the previous deadline, restores the interrupted
+register image and resumes the same service.
+
+The [visit reader](../../tools/vos/scalar_join.py#_TimedVisits) checks
+the load sites, addresses and widths and requires the same delay from each
+deadline to the clock read, within the period. Both visits must see the
+second generation, an unchanged consumer index and a disarmed queue.
+Only the second visit sees the producer advance. On each return, the
+register words and tags must match the waiting context. The existing
+recovery reader still requires exactly one notification and the fresh byte.
+These periods belong to the finite experiment. The installed peer's release
+times and the full roster schedule remain open.
+
+All four development cases passed on the focused simulator with
+`qual-v2-1` and the checked projections from the recovery worktree.
+In the scheduled case, the first clock sample was 40,346,257 and the
+second was 40,608,401. Each followed its deadline by 59 logical ticks.
+The queue held zero requests at the first visit and one at the second.
+The service returned byte 124 once after the second visit.
+[Scheduled copy recovery on focused Sail](../../docs/implementation/retained-evidence/m71b-scheduled-copy-20261228/manifest.json), SHA256 `55bc66487ec8a56408f12ebc08beb793c22d2bc921df0b593320c18050ef6b70`.
 
 ### Native recovery during copy publication
 
