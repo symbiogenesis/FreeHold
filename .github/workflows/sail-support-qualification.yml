@@ -4,6 +4,21 @@
 name: sail-support-qualification
 run-name: ${{ format('sail-support:{0}', inputs.title || github.sha) }}
 on:
+  workflow_call:
+    outputs:
+      fiat_result_sha256:
+        description: Digest of the independent replay result
+        value: ${{ jobs.fiat-replay.outputs.result_sha256 }}
+    inputs:
+      revision:
+        type: string
+        required: true
+      opam_candidate:
+        type: boolean
+        default: false
+      title:
+        type: string
+        default: ""
   workflow_dispatch:
     inputs:
       revision:
@@ -11,7 +26,7 @@ on:
         type: string
         default: ""
       opam_candidate:
-        description: Test the reviewed Rocq 9.3.1 replay lock instead of the production base
+        description: Test the reviewed Rocq 9.3.1 replay lock for Sail support and Fiat-Crypto
         type: boolean
         default: false
       title:
@@ -21,7 +36,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: ${{ github.workflow }}-${{ github.run_id }}
+  group: sail-support-${{ github.run_id }}
   cancel-in-progress: false
 defaults:
   run:
@@ -55,6 +70,47 @@ jobs:
           name: sail-support-plan-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/sail-plan/
           if-no-files-found: warn
+  fiat-replay:
+    needs: plan
+    runs-on: ubuntu-26.04
+    timeout-minutes: 355
+    outputs:
+      result_sha256: ${{ steps.replay.outputs.result_sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+          submodules: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: tools/pyproject.toml
+      - name: Verify revision and install native prerequisites
+        run: python3 tools/ci/fiat_qualification.py prepare
+      - name: Cold replay lock, Fiat-Crypto build, repeated emission and native vectors
+        id: replay
+        run: |
+          # The emission contract fixes /root paths. Mount a disposable directory
+          # in a private namespace, then drop privileges before any build command.
+          mkdir "$RUNNER_TEMP/fiat-home"
+          sudo -n unshare --mount --propagation private bash -seu -- "$RUNNER_TEMP/fiat-home" \
+            env PATH="$PATH" HOME="$HOME" LD_LIBRARY_PATH="${LD_LIBRARY_PATH:-}" \
+            TESTED_REVISION="$TESTED_REVISION" GITHUB_SHA="$GITHUB_SHA" GITHUB_REF="$GITHUB_REF" \
+            GITHUB_ACTIONS="$GITHUB_ACTIONS" GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_RUN_ATTEMPT="$GITHUB_RUN_ATTEMPT" \
+            SAIL_SUPPORT_OPAM_CANDIDATE="$SAIL_SUPPORT_OPAM_CANDIDATE" GITHUB_OUTPUT="$GITHUB_OUTPUT" \
+            python3 -u tools/ci/fiat_qualification.py build "$RUNNER_TEMP/fiat-upload" <<'NATIVE'
+          mount --bind "$1" /root
+          shift
+          exec setpriv --reuid="$SUDO_UID" --regid="$SUDO_GID" --init-groups --reset-env "$@"
+          NATIVE
+      - name: Retain Fiat-Crypto provenance and check results
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fiat-replay-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/fiat-upload/
+          if-no-files-found: error
   build:
     needs: plan
     runs-on: ubuntu-26.04
@@ -125,7 +181,7 @@ jobs:
           path: ${{ runner.temp }}/sail-import/upload/
           if-no-files-found: warn
   join:
-    needs: [plan, build, import]
+    needs: [plan, build, import, fiat-replay]
     if: ${{ !cancelled() && needs.plan.result == 'success' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 355
@@ -149,6 +205,15 @@ jobs:
         with:
           pattern: sail-support-*-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/sail-artifacts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: fiat-replay-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/fiat-replay
+      - name: Require the Fiat-Crypto replay against this run's selected base
+        env:
+          FIAT_RESULT_SHA256: ${{ needs.fiat-replay.outputs.result_sha256 }}
+          FIAT_JOB: ${{ needs.fiat-replay.result }}
+        run: python3 tools/ci/fiat_qualification.py verify "$RUNNER_TEMP/fiat-replay"
       - name: Require both independent cold verdicts and matching artifacts
         run: |
           uv run --project tools --locked --exact --no-python-downloads python tools/ci/sail_support_route.py join \
