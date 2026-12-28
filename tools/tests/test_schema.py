@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from unittest.mock import patch
 
 from jsonschema.exceptions import SchemaError, ValidationError
 from referencing.exceptions import Unresolvable
@@ -167,6 +168,74 @@ def _tracked_schemas() -> None:
                    and [(tuple(f.absolute_path), f.json_path, f.message) for f in findings] == expected
                    and candidate.is_valid(value) == (not expected),
                    f"{path} diverged or needed Python on {value!r}")
+
+
+def _nested_readers() -> None:
+    """Require the compiled route on real owners with several interacting failures."""
+    root = corpus.find_root()
+    classes = json.loads((root / "interfaces/calibration-schema.json").read_bytes())
+    rows = classes["classes"]
+    samples = {
+        "interfaces/calibration-owner.schema.json": [
+            classes, classes | {"classes": rows[1:]},
+            classes | {"classes": [*rows, rows[0].copy(), {"extra": True}]},
+        ],
+        "tools/development-tools.schema.json": [{"rows": []}],
+        "tools/proof-reading.schema.json": [
+            {"modules": {"not valid": {}, "0": {"constants": {"bad": {}, "also bad": False}}},
+             "provenance": {"sources": {"x": "bad", "y": None}}},
+        ],
+        "interfaces/device-registers.schema.json": [{"platform": {"0": None, "bad key": None}}],
+    }
+    for name, samples_for_owner in samples.items():
+        text = (root / name).read_text(encoding="utf-8")
+        oracle = _python_validator(json.loads(text))
+        for value in samples_for_owner:
+            expected = [(tuple(e.absolute_path), e.json_path, e.message) for e in oracle.iter_errors(value)]
+            ensure(bool(expected) == (value is not classes), f"invalid control for {name}")
+            with patch.dict(sys.modules, {"jsonschema": None, "referencing": None}):
+                bound = _compiled_authored_schema(text)
+                actual = [(tuple(e.absolute_path), e.json_path, e.message) for e in bound.findings(value)]
+                ensure(actual == expected and bound.is_valid(value) == (not expected),
+                       f"nested diagnostics for {name} differed: {actual!r} vs {expected!r}")
+
+
+def _evaluated_members() -> None:
+    from jsonschema import Draft201909Validator
+
+    for rule, value in [({"contains": {"type": "integer"}, "unevaluatedItems": False}, [1]),
+                        ({"additionalProperties": {"type": "integer"}, "unevaluatedProperties": False}, {"x": 1})]:
+        schema = {"$schema": "https://json-schema.org/draft/2019-09/schema",
+                  "properties": {"nested": rule}}
+        instance = {"nested": value}
+        expected = [(e.json_path, e.message) for e in Draft201909Validator(schema).iter_errors(instance)]
+        actual = [(e.json_path, e.message) for e in config_errors(schema, instance)]
+        ensure(actual == expected, f"Draft 2019-09 evaluated members changed: {actual} vs {expected}")
+        ensure(_compiled_validator(schema) is not None and strict_integer_validator(schema).is_valid(instance),
+               "strict readers must retain Draft 2020-12 semantics")
+
+    for extra in (False, {"type": "string"}):
+        schema = {"additionalProperties": extra, "unevaluatedProperties": False}
+        expected = [e.message for e in _python_validator(schema).iter_errors({"x": 1})]
+        actual = [e.message for e in strict_integer_validator(schema).findings({"x": 1})]
+        ensure(len(expected) == 2 and actual == expected, "lost an unevaluated property diagnostic")
+
+    # A failed branch can still mark individual elements as evaluated in Python.
+    limited = {"contains": {"type": "integer"}, "maxContains": 0}
+    for branch in ({"if": True, "then": limited}, {"if": False, "else": limited},
+                   {"$defs": {"limited": limited}, "$ref": "#/$defs/limited"}):
+        schema = branch | {"unevaluatedItems": False}
+        value = [1, 1.0, False]
+        expected = [e.message for e in _python_validator(schema).iter_errors(value)]
+        actual = [e.message for e in strict_integer_validator(schema).findings(value)]
+        ensure(len(expected) == 2 and actual == expected, f"lost matches from {branch}")
+
+    for draft in ("06", "07"):
+        schema = {"$schema": f"http://json-schema.org/draft-{draft}/schema#", "contains": False}
+        errors = list(config_errors(schema, [1]))
+        ensure(len(errors) == 1 and isinstance(errors[0], Finding)
+               and errors[0].message == "None of [1] are valid under the given schema",
+               f"incorrect Draft {draft} contains diagnostic")
 
 
 def _draft_selection() -> None:
@@ -549,4 +618,6 @@ def cases() -> list[Case]:
             Case("lazy-jsonschema-import", _lazy_import),
             Case("compiled-root-draft-selection", _draft_selection),
             Case("tracked-strict-schema-diagnostics", _tracked_schemas),
+            Case("nested-schema-readers-without-legacy-imports", _nested_readers),
+            Case("evaluated-members-and-draft-diagnostics", _evaluated_members),
             Case("native-decisions-before-diagnostics", _native_decisions)]

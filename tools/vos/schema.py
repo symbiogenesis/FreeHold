@@ -22,8 +22,9 @@ if TYPE_CHECKING:
 
 
 _DRAFT = "https://json-schema.org/draft/2020-12/schema"
+_DRAFT_2019 = "https://json-schema.org/draft/2019-09/schema"
 _ROOT_DRAFTS = {
-    _DRAFT, "https://json-schema.org/draft/2019-09/schema",
+    _DRAFT, _DRAFT_2019,
     "http://json-schema.org/draft-07/schema#", "http://json-schema.org/draft-06/schema#",
     "http://json-schema.org/draft-04/schema#",
 }
@@ -37,11 +38,17 @@ def _is_integer(checker: object, value: object) -> bool:
     return type(value) is int
 
 
-def _domain(value: object, *, schema: bool = False) -> Literal["plain", "integral", "decimal"] | None:
+def _domain(value: object, *, schema: bool = False,
+            select_draft: bool = False) -> Literal["plain", "integral", "decimal"] | None:
     """Select the required keyword policy while checking conversion safety."""
     stack = [value]
     seen: set[int] = set()
     policy: Literal["plain", "integral", "decimal"] = "plain"
+    excluded = _PYTHON_KEYWORDS
+    if select_draft and type(value) is dict and value.get("$schema") == _DRAFT_2019:
+        # The 2019-09 readers disagree about which members count as evaluated
+        # after contains and schema-valued additionalProperties, even on success.
+        excluded = excluded | {"unevaluatedItems", "unevaluatedProperties"}
     while stack:
         current = stack.pop()
         if type(current) in _PLAIN_SCALARS:
@@ -63,7 +70,7 @@ def _domain(value: object, *, schema: bool = False) -> Literal["plain", "integra
         if type(current) is dict:
             if any(type(key) is not str for key in current):
                 return None
-            if schema and not _PYTHON_KEYWORDS.isdisjoint(current):
+            if schema and not excluded.isdisjoint(current):
                 return None
             if schema and "$schema" in current:
                 draft = current.get("$schema")
@@ -162,7 +169,10 @@ def _compile(raw: str, *, select_draft: bool, strict_floats: bool,
 
 def _compiled_validator(schema: Mapping[str, Any] | bool, *,
                         select_draft: bool = False, strict_floats: bool = False) -> CompiledValidator | None:
-    if type(schema) not in (dict, bool) or (policy := _domain(schema, schema=True)) is None:
+    if type(schema) not in (dict, bool):
+        return None
+    policy = _domain(schema, schema=True, select_draft=select_draft)
+    if policy is None:
         return None
     try:
         raw = json.dumps(schema, allow_nan=False, separators=(",", ":"))
@@ -197,7 +207,8 @@ def _native_findings(schema: Mapping[str, Any] | bool, compiled: CompiledValidat
 
     try:
         # A missing finding must never turn a native rejection into acceptance.
-        return translate(schema, instance, compiled.iter_errors(instance), resources=resources) or None
+        return translate(schema, instance, compiled.iter_errors(instance),
+                         compiled=compiled, resources=resources) or None
     except (TypeError, ValueError, OverflowError, RecursionError):
         return None
 
