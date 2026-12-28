@@ -152,7 +152,7 @@
     },
     {
       "path": "tools/vos/cli/model.py",
-      "sha256": "e96a2fff5ef15030661a4dde3af038afca0370b3c5ef2301104affc8911e1b15"
+      "sha256": "924f2d9031a0b1b3f81ec079c6c26fbc24b18a6cb217a2ae104884296967f402"
     },
     {
       "path": "tools/vos/commands.py",
