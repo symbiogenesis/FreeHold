@@ -395,7 +395,8 @@ def verified_frozen_repositories(root: Path, found: list[dict[str, str]]) -> Non
 def prepare_menhir(cache: Path, sources: Path) -> Path:
     """Supply the frozen parser archive to all five packages sharing its source."""
     recipe = sources / "default/packages/menhir/menhir.20260209/opam"
-    (digest,) = re.findall(r'"sha512=([a-f0-9]{128})"', recipe.read_text(encoding="utf-8"))
+    (value,) = re.findall(r'"sha512=([a-f0-9]{128})"', recipe.read_text(encoding="utf-8"))
+    digest = str(value)
     target = cache / "sha512" / digest[:2] / digest
     if target.is_symlink() or not target.resolve().is_relative_to(cache.resolve()):
         raise ValueError(f"indirect Menhir cache entry: {target}")
