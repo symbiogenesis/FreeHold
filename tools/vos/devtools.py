@@ -286,6 +286,25 @@ def _composite_action(tree: Node) -> None:
         raise ValueError("authored local action metadata needs composite runs with nonempty steps")
 
 
+def _workflow_jobs(tree: Node) -> set[int]:
+    jobs = yamlutil.fields(tree).get("jobs") if isinstance(tree, MappingNode) else None
+    return {id(job) for job in yamlutil.fields(jobs).values()
+            if isinstance(job, MappingNode)} if isinstance(jobs, MappingNode) else set()
+
+
+def _reusable_workflow(owners: Owners, reference: str) -> str:
+    """A job may call a tracked workflow in this same revision, with no ref override."""
+    path = reference.removeprefix("./")
+    if not re.fullmatch(r"\.github/workflows/[A-Za-z0-9_-]+\.ya?ml", path) or path not in owners.indexed:
+        raise ValueError("job needs a canonical, tracked local workflow")
+    _authored_action_file(owners, path)
+    tree = yamlutil.read(owners._text(path))
+    triggers = yamlutil.fields(tree).get("on") if isinstance(tree, MappingNode) else None
+    if not isinstance(triggers, MappingNode) or "workflow_call" not in yamlutil.fields(triggers):
+        raise ValueError(f"{path} does not declare workflow_call")
+    return path
+
+
 def _action_census(owners: Owners, actions: tuple[Action, ...], findings: list[str]) -> None:
     """Audit all authored action metadata; only reachable references use a review."""
     reviewed = {action.repository: action for action in actions}
@@ -323,6 +342,7 @@ def _action_census(owners: Owners, actions: tuple[Action, ...], findings: list[s
             continue
         source_lines = yamlutil.lines(source)
         previous = _action_previous_steps(tree)
+        jobs = _workflow_jobs(tree) if path in workflows else set()
         for mapping in yamlutil.mappings(tree):
             for key, value in mapping.value:
                 if key.value != "uses":
@@ -343,7 +363,11 @@ def _action_census(owners: Owners, actions: tuple[Action, ...], findings: list[s
                         unread = True
                         continue
                     try:
-                        dependencies[path].add(_local_action_file(owners, value.value, previous.get(id(mapping), [])))
+                        child = (_reusable_workflow(owners, value.value) if id(mapping) in jobs
+                                 else _local_action_file(owners, value.value, previous.get(id(mapping), [])))
+                        dependencies[path].add(child)
+                    except OwnerError:
+                        unread = True
                     except ValueError as error:
                         findings.append(f"{where}: {error}")
                         unread = True
@@ -383,7 +407,7 @@ def _action_census(owners: Owners, actions: tuple[Action, ...], findings: list[s
         for child in sorted(dependencies.get(path, ())):
             visit(child, (*active, path))
 
-    for path in metadata:
+    for path in dependencies:
         visit(path, ())
     reachable: set[str] = set()
     pending = workflows.copy()
