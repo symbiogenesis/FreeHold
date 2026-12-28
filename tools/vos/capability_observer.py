@@ -65,13 +65,16 @@ def check_path(records: list[str], sites: Sequence[Site],
         raise ValueError("adjacent-granule store, load, tag or exit mismatch")
 
 
+type LoadPath = Literal["bank", "forwarded", "bitmap", "uart", "block", "dtb"]
+
+
 @dataclass(frozen=True)
 class Sample:
     """Read the response before filtering and the committed register independently of RVFI."""
 
     order: int
     pc: int
-    source: Literal["bank", "forwarded", "bitmap"]
+    source: LoadPath
     address: int
     memory: int  # tag above the 64 data bits
     destination: int

@@ -1093,6 +1093,7 @@ def _execution_inputs(root: Path, sources: tuple[str, ...]) -> dict[str, object]
               FLAT_PORT.authored, rtl_width.REGISTRY, "tools/vos/rtl_width.py",
               "tools/vos/cli/rtl.py", "tools/vos/rtl_execution.py", "tools/vos/rtltrace.py",
               "tools/vos/capability_traffic.py", "tools/vos/capability_observer.py",
+              "tools/vos/io_compare.py", "tools/vos/block_authority.py",
               dialectgen.TABLE, "tools/vos/dialect.py", "tools/vos/bmc.py", "tools/vos/bmc_vectors.py",
               "tools/vos/config.py", "tools/vos/rvfi.py", "tools/vos/shared_simulator.py",
               "tools/vos/simulator_build.py",
@@ -1112,7 +1113,7 @@ def _execution_inputs(root: Path, sources: tuple[str, ...]) -> dict[str, object]
 def cmd_scalar_run(args: argparse.Namespace) -> int:
     """Run the staged core and the ordered bus together in the lane's simulator."""
     if args.focused_build is not None and not (args.integer or args.memory or args.models or args.prediction
-                                               or args.capabilities or args.traps):
+                                               or args.capabilities or args.traps or args.devices):
         print("FAIL scalar execution: a focused simulator requires a live comparison")
         return 1
     if args.focused_build is None and args.build_source is not None:
@@ -1142,12 +1143,11 @@ def _scalar_run(args: argparse.Namespace) -> int:
     bench = f"tools/cheri-equiv/{top}.sv"
     # The staged core already includes the physical map for store classification.
     sources = (*(name for name in GENERATED if name != socmap.ARTIFACT), *DEVICE_SOURCES, *SRAM_SOURCES, SCALAR_BUS,
-               "tools/rvfi-harness/vos_rvfi_frame_v2_pkg.sv",
+               "rtl/vos_scalar_soc_top.sv", "tools/rvfi-harness/vos_rvfi_frame_v2_pkg.sv",
                "tools/rvfi-harness/vos_rvfi_frame_v2.sv",
                "tools/rvfi-harness/vos_rvfi_gpr_probe.sv", bench)
     inputs = _execution_inputs(root, sources)
-    _check_device_registers(root)
-    _check_soc_map(root, sailbundle.load(root))
+    device_flags, device_args = _soc_top_inputs(root)
     files = _file_list(root, root / provenance.CONFIG, (*SUBSTITUTIONS, FLAT_PORT))
     if files.refusals or FLAT_PORT not in files.taken:
         raise ValueError(f"incomplete flat port substitution: {files.refusals}")
@@ -1156,7 +1156,7 @@ def _scalar_run(args: argparse.Namespace) -> int:
     listing.write_text("\n".join(staged.lines) + "\n", encoding="utf-8")
     prim = root / PRIM
     flags = ("-Wno-fatal", "-j", str(env.worker_jobs(2048, label="scalar execution")),
-             f"+define+VOS_TEST_BASE=64'h{asm.TEXT_BASE:x}",
+             f"+define+VOS_TEST_BASE=64'h{asm.TEXT_BASE:x}", *device_flags,
              *(arg for rel in PRIM_LIBRARIES for arg in ("-y", str(prim / rel))),
              f"+incdir+{(prim / PRIM_ASSERTIONS).parent}",
              "+define+PRIM_DEFAULT_IMPL=prim_pkg::ImplGeneric", "-f", str(listing))
@@ -1181,7 +1181,9 @@ def _scalar_run(args: argparse.Namespace) -> int:
     before = focused()
     report, observations = rtl_execution.run(root, work, integer=args.integer, memory=args.memory,
                                              models=args.models, prediction=args.prediction,
-                                             capabilities=args.capabilities, traps=args.traps)
+                                             capabilities=args.capabilities, traps=args.traps,
+                                             device_window=(int(device_args[-2]), int(device_args[-1]))
+                                             if args.devices else None)
     if before is not None:
         if focused() != before:
             raise ValueError("focused simulator changed during comparison")
@@ -1656,6 +1658,8 @@ def _flags(name: str, sub: argparse.ArgumentParser) -> None:
                          help="also execute the replacement RVFI model vectors on the staged core and Sail")
         sub.add_argument("--memory", action="store_true",
                          help="also compare base-memory and mapped revocation against live Sail")
+        sub.add_argument("--devices", action="store_true",
+                         help="compare the scalar core on the SoC top with Sail for DTB, UART and block IO")
         sub.add_argument("--integer", action="store_true",
                          help="also compare base-integer, mul-div and bitmanip against live Sail")
     if name == "install":

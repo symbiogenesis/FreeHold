@@ -168,6 +168,35 @@ def _scheduled_grants() -> None:
         raise AssertionError("changed issue phase, row, byte mask, tags or data accepted")
 
 
+def _device_effects() -> None:
+    program = execution._program(TOOLS.parent, "tagged")
+    rows = [(5, 0x1000, 8, "00000000EDFE0DD0"),
+            (3, 0x2800014, 4, "0000003C"),
+            (4, 0x2900100, 8, "0706050403020100")]
+    records: list[str] = []
+    observations: list[str] = []
+    for index, (path, addr, width, data) in enumerate(rows):
+        pc = f"{asm.TEXT_BASE + 4 * index:016X}"
+        value = data.zfill(16)
+        records.extend((f"I {pc} 00000013", f"R {addr:016X} {width} 0 {data}", f"X 5 0 {value}"))
+        observations.extend((f"F {pc} 00000013", f"M R {addr:016X} {value}",
+                             f"L {index} {pc} {path} {addr:016X} 0{value} 5 0{value}"))
+    backend = ("TX 41", "K 1 0 0706050403020100")
+    program = replace(program, golden=records, device_paths={addr: path for path, addr, _, _ in rows},
+                      backend=backend)
+    log = "\n".join([*observations, *backend, f"EXIT {program.tohost:016X}"])
+    observed = execution._observations(program, log, False)
+    ensure([sample.source for sample in observed] == ["dtb", "uart", "block"], "wrong load routes")
+    for before, after in (("TX 41", "TX 42"), ("K 1 0", "K 1 1"), (backend[1], ""),
+                          (backend[0], "TX 41\nTX 41"), (" 5 0000000000001000", " 4 0000000000001000"),
+                          ("00000000EDFE0DD0", "00000000EDFE0DD1")):
+        try:
+            execution._observations(program, log.replace(before, after, 1), False)
+        except ValueError:
+            continue
+        raise AssertionError(f"changed device route or effect accepted: {before}")
+
+
 def _replay(name: str, source: str) -> tuple[execution.Program, list[str], bytes]:
     path = TOOLS.parent / f"docs/implementation/retained-evidence/r1b-{name}-20261227/{name}.json"
     arm = json.loads(retained_evidence.read_record(path))["runs"][name]
@@ -227,4 +256,5 @@ def cases() -> list[Case]:
             Case("static-prediction-replay", _prediction_replay),
             Case("synchronous-trap-replay", _trap_replay),
             Case("scheduled-issue-grants", _scheduled_grants),
+            Case("live-device-paths-and-effects", _device_effects),
             Case("device-drain-and-narrow-readback", _memory)]

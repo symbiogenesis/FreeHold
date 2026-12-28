@@ -5,12 +5,13 @@ import json
 import subprocess
 import tempfile
 from collections import deque
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass, field, replace
 from itertools import pairwise, zip_longest
 from pathlib import Path
 
 from vos import (
     asm,
+    block_authority,
     bmc_vectors,
     capability_observer,
     capability_traffic,
@@ -19,6 +20,7 @@ from vos import (
     differential,
     env,
     image,
+    io_compare,
     jsonutil,
     receipts,
     retained_evidence,
@@ -37,6 +39,9 @@ class Program:
     halt: int
     golden: list[str]
     bitmap: int | None = None
+    device_paths: dict[int, int] = field(default_factory=dict)
+    devices: bytes = b""
+    backend: tuple[str, ...] = ()
 
 
 def _program(root: Path, name: str) -> Program:
@@ -83,6 +88,10 @@ def _install(program: Program, case: Path) -> None:
             for i in range(0, len(segment.data), 8):
                 data = int.from_bytes(segment.data[i:i + 8], "little")
                 print(f"{segment.address + i:x} {data:x}", file=stream)
+    if program.devices:
+        with (case / "devices.txt").open("w", encoding="ascii") as stream:
+            for i in range(0, len(program.devices), 8):
+                print(program.devices[i:i + 8][::-1].hex(), file=stream)
 
 
 _BRANCHES = ("beq", "bne", "blt", "bge", "bltu", "bgeu")
@@ -225,6 +234,9 @@ def _check_fetches(program: Program, fetched: list[str]) -> None:
 
 
 _GRANT_PERIOD = 64
+_LOAD_PATHS: dict[str, capability_observer.LoadPath] = {
+    "0": "bank", "1": "forwarded", "2": "bitmap", "3": "uart", "4": "block", "5": "dtb",
+}
 
 
 def _scheduled_paths(program: Program, phase: int, events: list[str]) -> dict[int, bool]:
@@ -287,11 +299,11 @@ def _expected_transfers(program: Program, forwarded: bool, paths: dict[int, bool
             value = bits.zfill(16)
             addr = int(address, 16)
             granule = addr // 8
-            mapped = addr == program.bitmap
+            device = 2 if addr == program.bitmap else program.device_paths.get(addr)
             if kind == "W":
                 expected.append(f"W {address} {width} {tag} {value}")
                 pending.add(granule)
-            if mapped:
+            if device is not None:
                 expected.append(f"M {kind} {address} {value}")
                 pending.clear()
                 if kind == "W":
@@ -299,7 +311,8 @@ def _expected_transfers(program: Program, forwarded: bool, paths: dict[int, bool
             if kind == "W":
                 expected.append(f"B {address}")
             else:
-                path = 2 if mapped else int(paths[order] if paths is not None else forwarded and granule in pending)
+                path = device if device is not None else int(
+                    paths[order] if paths is not None else forwarded and granule in pending)
                 expected.append(f"L {order} {pc} {path} {address} {tag}{value}")
     return [*expected, f"EXIT {program.tohost:016X}"]
 
@@ -310,6 +323,7 @@ def _observations(program: Program, log: str, forwarded: bool, phase: int | None
     transfers: list[str] = []
     predictions: list[str] = []
     schedule: list[str] = []
+    backend: list[str] = []
     fetched: list[str] = []
     replay = None
     samples: list[capability_observer.Sample] = []
@@ -332,15 +346,19 @@ def _observations(program: Program, log: str, forwarded: bool, phase: int | None
             predictions.append(line)
         elif phase is not None and line.startswith("S "):
             schedule.append(line)
+        elif line.startswith(("TX ", "K ")):
+            backend.append(line)
         elif line.startswith("L "):
             _, order, pc, path, addr, raw, rd, delivered = line.split()
             transfers.append(line.rsplit(" ", 2)[0])
             samples.append(capability_observer.Sample(
-                int(order), int(pc, 16), "bitmap" if path == "2" else "forwarded" if path == "1" else "bank",
+                int(order), int(pc, 16), _LOAD_PATHS[path],
                 int(addr, 16), int(raw, 16), int(rd), int(delivered, 16)))
         elif line and not line.startswith("- "):
             raise ValueError(f"unexpected simulation output: {line}")
     paths = None if phase is None else _scheduled_paths(program, phase, schedule)
+    if tuple(backend) != program.backend:
+        raise ValueError(f"physical device effects diverged: {backend}")
     expected = _expected_transfers(program, forwarded, paths)
     controls = _prediction_events(program) if program.name == "prediction" else []
     for index, (want, got) in enumerate(zip_longest(controls, predictions)):
@@ -397,6 +415,8 @@ def _simulate(binary: Path, case: Path, program: Program, forwarded: bool,
         argv.append("+forward")
     if phase is not None:
         argv.append(f"+phase={phase}")
+    if program.devices:
+        argv.append("+devices")
     done = subprocess.run(argv, cwd=case, capture_output=True, text=True, check=False, timeout=30)
     log = done.stdout + done.stderr
     (case / "check.log").write_text(log, encoding="utf-8")
@@ -428,6 +448,79 @@ def _member(lane: env.Environment, output: Path, name: str) -> Program:
             or member.checks != differential.count_checks(source)):
         raise ValueError(f"{name}: Sail manifest disagreement")
     return program
+
+
+def _device_program(lane: env.Environment, output: Path, first: int, limit: int) -> Program:
+    """Run one image with the same generated DTB, polled UART and initial block medium."""
+    uart = config.integer(lane.profile, "platform", "uart", "base")
+    block = block_authority.fixture(lane.root)
+    tree = io_compare.device_tree(lane.root, lane.simulator, output)
+    if (uart is None or first % 8 or limit % 8 or not tree.startswith(bytes.fromhex("d00dfeed"))
+            or not len(tree) <= limit - first <= 65536):
+        raise ValueError("missing UART or invalid DTB")
+    rom = tree.ljust(limit - first, b"\0")
+    words = range(0, len(rom), 8)
+    routes = {first + offset: 5 for offset in words}
+    routes.update({uart + 20: 3, uart + 28: 3})
+    routes.update({block.base + offset: 4 for offset in range(0, 256 + block.block_bytes, 8)})
+    lines = [".text", ".globl _start", "_start:", "cmove c8, c1",
+             f"li t0, {first}", "csetaddr c9, c8, t0", f"li t3, {len(words)}", "scan:",
+             "ld t0, 0(c9)", "lc c10, 0(c9)", "cincoffsetimm c9, c9, 8", "addi t3, t3, -1", "bnez t3, scan"]
+    lines.extend((f"li t0, {uart}", "csetaddr c9, c8, t0", "lw t1, 20(c9)", "li t0, 0x141",
+                  "sw t0, 28(c9)", "nop", "nop", "lw t1, 20(c9)", f"li t0, {block.base}",
+                  "csetaddr c9, c8, t0", "ld t1, 0(c9)", "ld t1, 8(c9)", "ld t1, 16(c9)"))
+    width = block.block_bytes
+    original = block.backing[width:2 * width]
+    replacement = bytes((i * 13 + 5) % 256 for i in range(width))
+    backend = ["TX 41"]
+    for command, number, payload in ((1, 1, original), (2, 0, replacement),
+                                     (3, 0, bytes(width)), (1, 0, replacement)):
+        lines.extend((f"li t0, {number}", "sd t0, 40(c9)"))
+        if command == 2:
+            for i in range(0, width, 8):
+                lines.extend((f"li t0, {int.from_bytes(payload[i:i + 8], 'little')}", f"sd t0, {256 + i}(c9)"))
+        lines.extend((f"li t0, {command}", "sd t0, 48(c9)", *(["nop"] * block.poll_limit),
+                      "ld t1, 24(c9)", "ld t2, 32(c9)"))
+        if command == 1:
+            lines.extend(f"ld t1, {256 + i}(c9)" for i in range(0, width, 8))
+        lines.extend(("li t0, 1", "sd t0, 56(c9)"))
+        backend.append(f"K {command} {number} {payload[::-1].hex().upper()}")
+    lines.extend(("li t0, 1", "li t1, tohost", "csetaddr c31, c8, t1", "sd t0, 0(c31)",
+                  "halt:", "j halt", ".data", ".align 3", "tohost:", ".dword 0"))
+    source = "\n".join(lines) + "\n"
+    (output / "devices.s").write_text(source, encoding="ascii")
+    assembler = asm.Assembler(source, "devices.s")
+    sections, symbols, entry = assembler.assemble()
+    elf = image.elf_bytes(sections, symbols, entry)
+    executable = output / "devices.elf"
+    executable.write_bytes(elf)
+    blob = output / "tree.dtb"
+    blob.write_bytes(tree)
+    terminal = output / "devices.terminal"
+    done = subprocess.run([str(lane.simulator), "--config", str(lane.profile), "--trace-commit",
+                           "--terminal-log", str(terminal), "--device-tree-blob", str(blob), "--inst-limit",
+                           "100000", str(executable)], cwd=output, capture_output=True, text=True,
+                          check=False, timeout=30)
+    log = done.stdout + done.stderr
+    if (done.returncode or "SUCCESS" not in log or terminal.read_bytes() != b"A" or
+            executable.read_bytes() != elf or blob.read_bytes() != tree):
+        raise ValueError(f"Sail device workload failed: {log[-800:]}")
+    golden = trace.normalize_commit(log.splitlines())
+    reads = [row for row in golden if row.startswith("R ")]
+    expected = [f"R {first + i:016X} 8 0 {rom[i:i + 8][::-1].hex().upper()}" for i in words for _ in range(2)]
+    expected.extend([f"R {uart + 20:016X} 4 0 0000003C"] * 2)
+    for offset, value in ((0, 1), (8, width), (16, block.block_count)):
+        expected.append(f"R {block.base + offset:016X} 8 0 {value:016X}")
+    for data in (original, b"", b"", replacement):
+        expected.extend((f"R {block.base + 24:016X} 8 0 0000000000000002",
+                         f"R {block.base + 32:016X} 8 0 0000000000000000"))
+        expected.extend(f"R {block.base + 256 + i:016X} 8 0 {data[i:i + 8][::-1].hex().upper()}"
+                        for i in range(0, len(data), 8))
+    for index, (want, got) in enumerate(zip_longest(expected, reads)):
+        if want != got:
+            raise ValueError(f"device read {index}: expected {want}, Sail returned {got}")
+    return Program("devices", elf, symbols["tohost"][1], symbols["halt"][1], golden,
+                   device_paths=routes, devices=rom + block.backing, backend=tuple(backend))
 
 
 def _trap_source(source: str) -> str:
@@ -545,7 +638,7 @@ def _device_controls(binary: Path, output: Path, program: Program) -> dict[str, 
 
 def run(root: Path, work: Path, *, integer: bool, memory: bool = False, models: bool = False,
         prediction: bool = False, capabilities: bool = False,
-        traps: bool = False) -> tuple[Path, dict[str, object]]:
+        traps: bool = False, device_window: tuple[int, int] | None = None) -> tuple[Path, dict[str, object]]:
     """Compare the selected workloads and seed both kinds of restricted-load failure."""
     binary = work / "obj_dir/scalar-run"
     binary_hash = receipts.digest(binary)
@@ -587,11 +680,24 @@ def run(root: Path, work: Path, *, integer: bool, memory: bool = False, models: 
                         print(f"PASS {control}: detected {verdict} mismatch")
     simulator = None
     model_comparison = None
+    device_inputs = None
     store_controls = None
     scan = None
-    if integer or memory or models or prediction or capabilities or traps:
+    if integer or memory or models or prediction or capabilities or traps or device_window is not None:
         lane = env.load()
         simulator = receipts.digest(lane.simulator)
+        if device_window is not None:
+            program = _device_program(lane, output, *device_window)
+            capture = _simulate(binary, output / program.name, program, False)
+            _check_memory(program, capture)
+            if {sample.source for sample in capture.samples} != {"dtb", "uart", "block"}:
+                raise ValueError("missing device load")
+            record(program.name, program, capture, "matched")
+            device_inputs = {"dtb_sha256": receipts.digest(output / "tree.dtb"),
+                             "source_sha256": receipts.digest(output / "devices.s"),
+                             "rom_and_medium_sha256": receipts.digest_bytes(program.devices)}
+            print(f"PASS devices: {len(program.golden)} records, {len(capture.samples)} loads, "
+                  f"{len(program.backend)} physical effects")
         if prediction:
             scan = _scan_predictions(binary, output)
             print(f"PASS frontend scan: {scan['checked']} predictions, detected forced taken history")
@@ -652,5 +758,5 @@ def run(root: Path, work: Path, *, integer: bool, memory: bool = False, models: 
         "schema": "vos.scalar-execution/1", "simulator_sha256": simulator, "binary_sha256": binary_hash,
         "reference": _CAPTURE, "report_sha256": receipts.digest(root / _CAPTURE / "report.json"),
         "runs": results, "model_comparison": model_comparison, "prediction_scan": scan,
-        "store_controls": store_controls,
+        "store_controls": store_controls, "device_inputs": device_inputs,
     }
