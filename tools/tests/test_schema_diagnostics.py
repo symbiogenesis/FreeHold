@@ -1,0 +1,108 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Compare ordered Rust diagnostics against an independent Python validator."""
+
+from collections.abc import Iterable
+from itertools import permutations
+from typing import Any
+
+import jsonschema
+import jsonschema_rs
+from referencing import Registry
+
+from tests.harness import Case, ensure
+from vos.schema_diagnostics import translate
+
+
+def _compare(schema: dict[str, Any] | bool, value: object, *,
+             custom: bool = False) -> None:
+    class Refusal:
+        """Force a custom keyword failure for a value the oracle also rejects."""
+
+        def __init__(self, parent_schema: dict[str, Any], value: object,
+                     schema_path: list[str | int]) -> None:
+            pass
+
+        def validate(self, instance: object) -> None:
+            raise ValueError("native callback text must not leak into diagnostics")
+
+    checker = jsonschema.Draft202012Validator.TYPE_CHECKER.redefine(
+        "integer", lambda _checker, item: type(item) is int)
+    oracle = jsonschema.validators.extend(jsonschema.Draft202012Validator, type_checker=checker)
+    expected = [(tuple(e.absolute_path), e.json_path, e.message)
+                for e in oracle(schema, registry=Registry()).iter_errors(value)]
+    keywords: dict[str, type[jsonschema_rs.KeywordValidator]] | None
+    keywords = {"type": Refusal, "pattern": Refusal, "multipleOf": Refusal} if custom else None
+    native = jsonschema_rs.Draft202012Validator(schema, offline=True, validate_formats=False,
+                                                keywords=keywords)
+    errors = list(native.iter_errors(value))
+    ensure(bool(errors) and bool(expected), f"expected rejection by both engines: {schema!r}")
+    streams: tuple[Iterable[jsonschema_rs.ValidationError], ...] = (errors, reversed(errors))
+    for stream in streams:
+        findings = translate(schema, value, stream)
+        if findings is None:
+            raise AssertionError(f"unexpected fallback: {schema!r} on {value!r}")
+        actual = [(f.absolute_path, f.json_path, f.message) for f in findings]
+        ensure(actual == expected, f"{schema!r} on {value!r} gave {actual!r}, expected {expected!r}")
+
+
+def _traversal_order() -> None:
+    schema: dict[str, Any] = {
+        "$defs": {"name/part~": {"pattern": "^[a-z]+$", "type": "string"}},
+        "properties": {
+            "names": {"items": {"$ref": "#/$defs/name~1part~0"}},
+            "count": {"minimum": 7, "type": "string", "enum": [1, 2]},
+            "_a'b\\c": {"const": True},
+        },
+        "required": ["missing2", "count", "missing1"],
+        "additionalProperties": False,
+    }
+    value = {"extraZ": 1, "count": 4, "_a'b\\c": False, "names": ["A", 2], "extraA": 2}
+    for keys in permutations(schema):
+        _compare({key: schema[key] for key in keys}, value)
+    _compare({"items": {"type": "integer"}, "prefixItems": [{"enum": [1]}, {"type": "string"}]},
+             ["x", 4, None, "y"])
+    _compare({"then": {"required": ["missing"]}, "minProperties": 2, "if": True}, {})
+    _compare({"if": False, "required": ["a"], "else": {"required": ["b"]}}, {})
+    _compare({"properties": {"0": {"type": ["string", "array"]}}, "unevaluatedProperties": False},
+             {"0": True, "extra": 1})
+
+
+def _messages() -> None:
+    _compare(False, {"z": 1, "a": 0})
+    _compare({"type": "integer"}, 1.0, custom=True)
+    _compare({"pattern": "^[a-z]+$"}, "!", custom=True)
+    _compare({"multipleOf": 0.1}, 0.3, custom=True)
+    _compare({"allOf": [{"minimum": 2, "multipleOf": 2, "exclusiveMinimum": 1},
+                        {"maximum": 0, "exclusiveMaximum": 1}],
+              "anyOf": [{"type": "boolean"}, {"type": "string"}]}, 1)
+    _compare({"oneOf": [{"type": "null"}, {"type": "string"}]}, False)
+    _compare({"oneOf": [{"type": "array"}, {"minimum": 2}, {}, {"type": "integer"}]}, 3)
+    _compare({"not": {"type": "array"}, "uniqueItems": True, "maxItems": 1}, [2, 2])
+    _compare({"minLength": 1}, "")
+    _compare({"maxLength": 0}, "a")
+    _compare({"minItems": 2, "minProperties": 1}, [])
+    _compare({"minProperties": 2}, {"x": "y"})
+    _compare({"maxProperties": 1}, {"z": "Z", "a": "A"})
+
+
+def _fallback() -> None:
+    # A partially translated rejection would silently discard other findings.
+    for schema, value in [
+        ({"required": ["missing"], "propertyNames": {"pattern": "^a"}}, {"extra": 1}),
+        ({"properties": {"x": False}}, {"x": 1}),
+        ({"items": False}, [0, 1]),
+        ({"additionalProperties": {"type": "integer"}}, {"z": "a", "x": "b"}),
+        ({"patternProperties": {"x": {}}, "additionalProperties": False}, {"a": "b"}),
+        ({"$defs": {"target": {"$anchor": "word", "type": "string"}}, "$ref": "#word"}, 3),
+    ]:
+        errors = jsonschema_rs.Draft202012Validator(schema, offline=True).iter_errors(value)
+        ensure(translate(schema, value, errors) is None, f"ambiguous path translated: {schema!r}")
+    draft4 = {"minimum": 2, "exclusiveMinimum": True}
+    errors = jsonschema_rs.Draft4Validator(draft4, offline=True).iter_errors(2)
+    ensure(translate(draft4, 2, errors) is None, "Draft 4 boolean limit rendered as a number")
+
+
+def cases() -> list[Case]:
+    return [Case("native-findings-in-schema-order", _traversal_order),
+            Case("native-keyword-messages", _messages),
+            Case("ambiguous-native-findings-fall-back-together", _fallback)]
