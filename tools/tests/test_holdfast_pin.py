@@ -186,7 +186,7 @@ def _live_pin_passes() -> None:
 
 
 def _frontend_impact() -> None:
-    for source in ("parser/parser.mly", "import_reads.py", "elaborate_statements.py", "loans.py"):
+    for source in ("parser/parser.mly", "parser.py", "native_runtime.py", "import_reads.py", "elaborate_statements.py", "loans.py"):
         path = f"tools/toolchain/{source}"
         ensure(path.startswith(holdfast_pin.Q25BA_IMPACT_PREFIXES), f"missing packet input {path}")
         ensure(path.startswith(holdfast_pin.Q25BB_IMPACT_PREFIXES), f"missing copy input {path}")

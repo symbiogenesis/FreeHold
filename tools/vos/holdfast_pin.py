@@ -44,6 +44,8 @@ _SHARED_FRONTEND: Final = (
     "tools/toolchain/elaborate",
     "tools/toolchain/import_reads.py",
     "tools/toolchain/loans.py",
+    "tools/toolchain/native_runtime.py",
+    "tools/toolchain/parser.py",
     "tools/toolchain/parser/",
     "tools/toolchain/sync_lowering.py",
 )
@@ -209,7 +211,7 @@ def inspect_holdfast(
     q35_producers = sorted(set(changed_files) & (q35_source_producers(current) | q35_source_producers(resolved)))
     q25ba_touched = sorted(
         path for path in changed_files
-        if path in holdfast_handoff_census.COVERAGE_SOURCES or path.startswith(Q25BA_IMPACT_PREFIXES)
+        if path in holdfast_handoff_census.PACKET_EXECUTION_SOURCES or path.startswith(Q25BA_IMPACT_PREFIXES)
     )
     q25bb_touched = sorted(
         path for path in changed_files if path.startswith(Q25BB_IMPACT_PREFIXES)
@@ -355,7 +357,9 @@ def _render_pin_region(
             f"SHA256 `{entry['sha256']}`."
         )
         parser_changes = comp.get("generated_parser_changes", {})
-        parser_match = "parser outputs, "
+        executable = comp.get("parser_executable_sha256")
+        rebuilt = isinstance(executable, dict) and executable["baseline"] != executable["current"]
+        parser_match = "generated lexer and parser sources, " if rebuilt else "parser outputs, "
         if "parser.mli" in parser_changes:
             parser_match = ""
         elif parser_changes:
@@ -387,6 +391,8 @@ def _render_pin_region(
                 f"and {classifier_count} classifier theorems and {layout_count} layout and guard theorems with "
                 f"{axiom_clause}. The comparison records the changed hashes."
             )
+        if rebuilt:
+            p2 += " The parser executable changed."
         if comp.get("compiler_change"):
             p2 += " The replay uses the locally qualified Q39 compiler."
         if comp.get("assumption_log_changes"):
