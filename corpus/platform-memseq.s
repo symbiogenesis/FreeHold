@@ -13,11 +13,9 @@
 # whole program adds is the fault a requester actually takes, at the widths and
 # through the authorities a requester actually has.
 #
-# The window is *in* the address map rather than absent from it, and check 7 is
-# why that matters: an IO address no device claims falls through to the RAM path
-# and reads as zero, which is silence and not a refusal. A slave that means to
-# refuse has to be in the map to do it, and the two answers one page apart are
-# what makes the refusal visible from here.
+# Check 7 also requires a load access fault in the gap above the sequencer.
+# The [unclaimed IO route](../docs/hardware/platform-device-contracts.md#unclaimed-io-and-the-attested-device-tree)
+# rejects this read before it can reach backing memory.
 #
 # Check 8 is the refresh side, and it is deliberately modest. A refresh restores
 # a charge no model represents and disturbs nothing observable, so what a program
@@ -29,8 +27,7 @@
 #
 # The handler is installed by writing MTCC, and each faulting check leaves the
 # cause it expects in `t5` and the trap value in `t6`, exactly as
-# [cap-trap.s](cap-trap.s) does. Check 7 leaves an impossible pair there, so a
-# trap it does not expect fails rather than passing quietly.
+# [cap-trap.s](cap-trap.s) does.
 
         .equ    SEQ, 0x2300000
         .equ    SEQ_8, 0x2300008
@@ -106,17 +103,14 @@ _start:
         ld      t1, 0(c11)
         bnez    t5, fail
 
-        # The contrast that makes the refusal the slave's. One page above the
-        # window is IO memory no device claims, and it reads as zero rather than
-        # faulting. `t5` and `t6` are set to a pair no trap can carry, so a fault
-        # here is a failure and not a silent pass.
+        # The unclaimed load must report its own address in mtval.
         li      gp, 7
-        li      t5, 0
-        li      t6, 0
         li      t0, UNCLAIMED
         csetaddr c12, c8, t0
+        li      t5, 5
+        li      t6, UNCLAIMED
         ld      t1, 0(c12)
-        bnez    t1, fail
+        bnez    t5, fail
 
         # And the refresh side: a capability and a data word on the second class
         # are unmoved by an interval of ticks. Refresh is not something a program
